@@ -43,6 +43,12 @@ function makePageStub(opts: { dialogVisibleAfterPolls: number }) {
     first() { return this; },
     async isVisible(_o?: any) { return state.dialogUp(); },
     async fill(v: string) { state.filled.push(v); },
+    async press(key: string) {
+      if (key === "Enter" && state.filled.length > 0) {
+        state.enters++;
+        state.joined = true; // correct passcode → conference goes live
+      }
+    },
     async waitFor(_o?: any) { if (!state.dialogUp()) throw new Error("timeout"); },
   };
   const hiddenLocator = {
@@ -53,14 +59,6 @@ function makePageStub(opts: { dialogVisibleAfterPolls: number }) {
   const page: any = {
     locator(sel: string) {
       return sel.includes('type="password"') ? pwLocator : hiddenLocator;
-    },
-    keyboard: {
-      async press(key: string) {
-        if (key === "Enter" && state.filled.length > 0) {
-          state.enters++;
-          state.joined = true; // correct passcode → conference goes live
-        }
-      },
     },
     async waitForTimeout(_ms: number) { state.ticks++; },
     // evaluate runs the probe fn in-node; getAppJoinedState reads globalThis.APP.

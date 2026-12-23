@@ -2,6 +2,7 @@ import { Page } from "playwright";
 import { log } from "../_host";
 import { BotConfig } from "../_host";
 import { jitsiPasswordInputSelector } from "./selectors";
+import { jitsiFrame } from "./frame";
 
 // Shared password-prompt fill, callable from BOTH the post-join check (join.ts)
 // and the admission poll loop (admission.ts). The prompt arrives over the XMPP
@@ -31,7 +32,7 @@ export async function fillPasswordPromptIfPresent(
   page: Page,
   botConfig: BotConfig,
 ): Promise<PasswordFillResult> {
-  const pwField = page.locator(jitsiPasswordInputSelector).first();
+  const pwField = (await jitsiFrame(page)).locator(jitsiPasswordInputSelector).first();
   const visible = await pwField.isVisible({ timeout: 300 }).catch(() => false);
   if (!visible) return "absent";
   if (submittedPages.has(page as unknown as object)) return "already-submitted";
@@ -45,7 +46,7 @@ export async function fillPasswordPromptIfPresent(
   }
   await pwField.fill(passcode);
   // Submit: Enter is the universal dialog confirm across jitsi versions.
-  await page.keyboard.press("Enter");
+  await pwField.press("Enter");
   submittedPages.add(page as unknown as object);
   log("[Jitsi] Submitted room password");
   return "submitted";

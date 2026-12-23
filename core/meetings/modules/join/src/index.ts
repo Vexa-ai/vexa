@@ -240,3 +240,4 @@ export { stopZoomIncomingVideo, incomingVideoStep, ZOOM_INCOMING_VIDEO_SELECTORS
 export { describeZoomSignInCookies, ZOOM_SIGNIN_COOKIE_NAMES } from "./zoom/session-diagnostic";
 export type { JarCookie } from "./zoom/session-diagnostic";
 export { joinJitsiMeeting, buildJitsiMeetingUrl, waitForJitsiMeetingAdmission, checkForJitsiAdmissionSilent, leaveJitsiMeeting, startJitsiRemovalMonitor };
+export { framesOf, resolveConferenceFrame } from "./jitsi/frame";

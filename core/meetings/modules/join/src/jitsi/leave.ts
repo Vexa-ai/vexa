@@ -2,6 +2,7 @@ import { Page } from "playwright";
 import { log, logJSON, callLeaveCallback, stopJitsiRecording } from "../_host";
 import { BotConfig } from "../_host";
 import { jitsiHangupButtonSelectors } from "./selectors";
+import { jitsiFrame } from "./frame";
 
 export async function leaveJitsiMeeting(
   page: Page | null,
@@ -35,7 +36,8 @@ export async function leaveJitsiMeeting(
     // Preferred: the app's own hangup — tears the conference down exactly as the
     // red button does (XMPP presence out + WebRTC close), immune to toolbar DOM
     // drift and to the moderator hangup MENU (leave vs end-for-all) some builds show.
-    const viaApp = await page.evaluate(async () => {
+    const frame = await jitsiFrame(page);
+    const viaApp = await frame.evaluate(async () => {
       try {
         const app = (globalThis as any).APP;
         if (app?.conference?.hangup) { await app.conference.hangup(); return true; }
@@ -48,7 +50,7 @@ export async function leaveJitsiMeeting(
     } else {
       // Fallback: click the hangup control. If a moderator hangup menu opens
       // ("Leave meeting" / "End meeting for all"), pick plain leave.
-      const clicked = await page.evaluate((selectors: string[]) => {
+      const clicked = await frame.evaluate((selectors: string[]) => {
         for (const sel of selectors) {
           const btn = document.querySelector(sel) as HTMLElement | null;
           if (btn) { btn.click(); return sel; }
@@ -59,7 +61,7 @@ export async function leaveJitsiMeeting(
         log(`[Jitsi] Clicked hangup (selector: ${clicked})`);
         await page.waitForTimeout(500);
         // Hangup-menu variant: a "Leave meeting" item appears after the click.
-        await page.evaluate(() => {
+        await frame.evaluate(() => {
           const items = Array.from(document.querySelectorAll('[role="menuitem"], button')) as HTMLElement[];
           const leave = items.find((el) => /^\s*leave\s*(meeting)?\s*$/i.test(el.textContent || ""));
           leave?.click();

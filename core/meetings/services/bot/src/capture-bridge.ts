@@ -39,7 +39,7 @@ import {
   type Page,
   type BrowserContext,
 } from '@vexa/remote-browser';
-import { getJoinBrowserArgs, describeZoomSignInCookies } from '@vexa/join';
+import { getJoinBrowserArgs, describeZoomSignInCookies, framesOf, resolveConferenceFrame } from '@vexa/join';
 import type { RecordingMasterFormat } from '@vexa/recording';
 import { isMixedLanePlatform, isPerTrackLanePlatform, type Invocation } from './config.js';
 import type { BotPipeline } from './pipeline.js';
@@ -767,6 +767,12 @@ export async function launchBrowser(inv: Invocation, opts: LaunchBrowserOptions 
   };
 }
 
+/** Where the meeting's media, controls and chat are. Jitsi may be embedded in an <iframe>, which the
+ *  page's own evaluate() does not reach; every other platform is the page itself. */
+async function meetingFrame(page: Page, inv: Invocation): Promise<Page> {
+  return inv.platform === 'jitsi' ? await resolveConferenceFrame(page) : page;
+}
+
 /**
  * Wire the page-side capture to pipeline.feedAudio. Exposes the Node bridge binding
  * `__vexaPerSpeakerAudioData(speakerIndex, samples[], tsMs?)` and starts the in-page capture
@@ -792,6 +798,7 @@ export async function startCaptureBridge(
   const useMix = mixed && !perTrack;                        // Teams/Jitsi: the pyannote mixed lane
   const jitsi = inv.platform === 'jitsi';
   const lane: 'gmeet' | 'mixed' = mixed ? 'mixed' : 'gmeet';
+  const target = await meetingFrame(page, inv);
 
   // ── O-TEL-1 raw-signal tap (a DUAL-sink) ──────────────────────────────────────────────────
   // When a TelemetrySink is wired, tee each raw frame to it BEFORE the pipeline consumes it, so a
@@ -891,7 +898,7 @@ export async function startCaptureBridge(
   // ── Start the page-side capture (VexaBrowserUtils preferred; production inline fallback). ──
   // The body of this callback runs IN THE BROWSER (Playwright serializes it); DOM globals are
   // reached via globalThis (this file type-checks against the Node lib — no DOM types here).
-  await page.evaluate(async ({ isMixed, isPerTrack, isJitsi, isTeams, isZoom, botName, mainAudioGraceMs, mainAudioSilenceMs, mainAudioEnergyRms }) => {
+  await target.evaluate(async ({ isMixed, isPerTrack, isJitsi, isTeams, isZoom, botName, mainAudioGraceMs, mainAudioSilenceMs, mainAudioEnergyRms }) => {
     const w = (globalThis as any) as Record<string, any>;
     if (isMixed) {
       // Zoom/Teams/Jitsi ride the WebRTC hook (installRemoteAudioHook, installed pre-nav), which mirrors
@@ -1442,7 +1449,7 @@ export async function startCaptureBridge(
   return async () => {
     if (countersTimer) clearInterval(countersTimer);
     activity?.unavailable();
-    await page.evaluate(() => {
+    await target.evaluate(() => {
       const w = (globalThis as any) as Record<string, any>;
       try { w.__vexaGmeetCapture?.stop?.(); } catch { /* best-effort */ }
       try { w.__vexaGmeetChat?.destroy?.(); w.__vexaGmeetChat = null; } catch { /* best-effort */ }
@@ -1487,7 +1494,13 @@ export async function startCaptureBridge(
  * closing page just rejects the evaluate. Returns whether a restart was actually requested.
  */
 export async function restartMixedCapture(page: Page): Promise<boolean> {
-  return await page.evaluate(() => {
+  // The capture runs in the frame it was started in; every other frame answers false.
+  for (const frame of framesOf(page)) if (await requestMixedCaptureRestart(frame)) return true;
+  return false;
+}
+
+async function requestMixedCaptureRestart(frame: Page): Promise<boolean> {
+  return await frame.evaluate(() => {
     const w = (globalThis as any) as Record<string, any>;
     if (!w.__vexaMixRescan) return false;   // not the mixed lane (or the bridge is already torn down)
     try {
@@ -1514,6 +1527,7 @@ export async function restartMixedCapture(page: Page): Promise<boolean> {
  */
 export async function startRecording(page: Page, inv: Invocation, recording: BotRecordingSink): Promise<() => Promise<void>> {
   const key = `${inv.platform}/${inv.nativeMeetingId ?? inv.connectionId ?? 'session'}`;
+  const target = await meetingFrame(page, inv);
   // Recording part interval (ms): the MediaRecorder timeslice = the durable-upload granularity.
   // Env-overridable (VEXA_RECORDING_TIMESLICE_MS) so a live multi-part run can shrink it to land
   // ≥2 parts in a short meeting (#509 A5); default 15000 (production parity). Each timeslice is a
@@ -1532,7 +1546,7 @@ export async function startRecording(page: Page, inv: Invocation, recording: Bot
   }).catch((e: Error) => { if (!String(e.message).includes('already registered')) throw e; });
 
   // Page-side: start the generic recording tap (finds + combines the page audio elements).
-  await page.evaluate(async (timesliceMs) => {
+  await target.evaluate(async (timesliceMs) => {
     const w = (globalThis as any) as Record<string, any>;
     if (w.VexaBrowserUtils?.createRecordingTap && !w.__vexaRecordingTap) {
       let recordingStartedAtMs: number | undefined;
@@ -1550,7 +1564,7 @@ export async function startRecording(page: Page, inv: Invocation, recording: Bot
 
   // Stop fn: stop the recorder so it flushes the final (isFinal) chunk → master assembly.
   return async () => {
-    await page.evaluate(async () => {
+    await target.evaluate(async () => {
       const w = (globalThis as any) as Record<string, any>;
       try { await w.__vexaRecordingTap?.stop?.(); } catch { /* best-effort */ }
     }).catch(() => { /* page already gone */ });
@@ -1588,7 +1602,7 @@ export function createSpeakController(page: Page, inv: Invocation): SpeakControl
   // (tts_sink → virtual_mic) is the actual audio path and is provided by the VM image.
   const setMic = async (on: boolean): Promise<void> => {
     // Runs IN THE BROWSER; reach the DOM via globalThis (no DOM types in this Node-typed file).
-    await page.evaluate(({ on, platform }) => {
+    await (await meetingFrame(page, inv)).evaluate(({ on, platform }) => {
       const doc = (globalThis as any).document;
       const click = (sel: string) => doc?.querySelector(sel)?.click();
       if (platform === 'teams') click('#microphone-button');
@@ -1713,7 +1727,7 @@ export function createChatSender(page: Page, inv: Invocation, opts: { landWaitMs
       const trusted = platform === 'google_meet' ? await sendGmeetTrusted(page, text, landWaitMs) : null;
       if (trusted) return report(text, trusted);
       // Runs IN THE BROWSER; the platform's sender lives on the injected bundle.
-      const r = await page.evaluate(async ({ text, platform, landWaitMs }): Promise<ChatSendResult> => {
+      const r = await (await meetingFrame(page, inv)).evaluate(async ({ text, platform, landWaitMs }): Promise<ChatSendResult> => {
         const u = (globalThis as any).VexaBrowserUtils;
         const log = (m: string) => (globalThis as any).logBot?.('[ChatSend] ' + m);
         if (platform === 'google_meet') {

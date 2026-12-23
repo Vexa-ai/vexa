@@ -199,6 +199,27 @@ const jitsiSent: string[] = [];
 g.APP = { conference: { _room: { sendTextMessage: (t: string) => jitsiSent.push(t) } } };
 const jok = await createChatSender(page, inv('jitsi')).send('hi jitsi');
 check('jitsi chat_send goes through sendJitsiChatMessage (the conference API)', jok.sent && JSON.stringify(jitsiSent) === '["hi jitsi"]', JSON.stringify(jitsiSent));
+// Embedded jitsi: the conference API is in an <iframe>, and the page around it has none.
+const embeddedSent: string[] = [];
+const embeddedFrame = {
+  async evaluate(fn: (arg: unknown) => unknown, arg: unknown) {
+    const saved = { APP: g.APP, bundle: g.VexaBrowserUtils };
+    g.APP = { conference: { _room: { sendTextMessage: (t: string) => embeddedSent.push(t) } } };
+    g.VexaBrowserUtils = { sendJitsiChatMessage: (t: string) => { g.APP.conference._room.sendTextMessage(t); return true; } };
+    try { return await fn(arg); } finally { g.APP = saved.APP; g.VexaBrowserUtils = saved.bundle; }
+  },
+};
+const embedder = {
+  async evaluate(fn: (arg: unknown) => unknown, arg: unknown) {
+    const saved = g.APP; g.APP = undefined;
+    try { return await fn(arg); } finally { g.APP = saved; }
+  },
+  mainFrame() { return embedder; },
+  frames() { return [embedder, embeddedFrame]; },
+};
+const eok = await createChatSender(embedder as never, inv('jitsi')).send('hi embedded');
+check('jitsi chat_send reaches a conference inside an iframe',
+  eok.sent && JSON.stringify(embeddedSent) === '["hi embedded"]' && jitsiSent.length === 1, JSON.stringify([eok, embeddedSent, jitsiSent]));
 let touched = false;
 const spyPage = { async evaluate() { touched = true; return true; } } as never;
 const zok = await createChatSender(spyPage, inv('zoom')).send('hi zoom');
