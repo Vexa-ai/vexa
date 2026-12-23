@@ -3,19 +3,18 @@
 # meetings/shared/deploy/bank-profile/run.sh — the bank profile: Vexa installed and used the way a bank's cluster
 # allows, on a kind cluster of its own. bank-ready = this run green on the exact release sha.
 #
-#   run.sh all              up → for each database variant (a, b): db → install → check → journey
-#                           → uninstall → down. Exit 0 only if every step of both variants passed.
+#   run.sh all              up → db → install → check → journey → uninstall → down. Exit 0 only if
+#                           every step passed.
 #   run.sh up               kind cluster on its own docker network, Calico (enforces NetworkPolicy),
 #                           images loaded, the bank's platform (PSA restricted + restricted-v2 SCC
 #                           webhook, egress default-deny, a namespace-scoped deployer) and the bank's
-#                           services (Postgres, S3, model, STT, IdP), all TLS under a corporate CA
-#   run.sh db a|b           reset the bank's database for variant a (app user has CREATEROLE only) or
-#                           b (the DB team pre-creates the roles; the app user has no role privilege)
-#   run.sh install a|b      helm install AS THE DEPLOYER (no cluster rights), values-openshift + bank
+#                           services (Postgres, S3, STT), STT over TLS under a corporate CA
+#   run.sh db               reset the bank's database: the app user owns it and holds no other right
+#   run.sh install          helm install AS THE DEPLOYER (no cluster rights), values-openshift + bank
 #   run.sh check            posture: every Pod's uid/caps/seccomp/RO-rootfs, the deployer's reach,
 #                           egress allowed only to declared endpoints, the CA doing the trusting
-#   run.sh journey          first OIDC sign-in → workspace → one chat turn on the stub model →
-#                           a meeting bot (mock) to active with a transcript segment
+#   run.sh journey          a person and their API key → a meeting bot (mock) to active with a
+#                           transcript segment
 #   run.sh uninstall        helm uninstall as the deployer, and what it leaves
 #   run.sh down             delete the cluster and its docker network
 #
@@ -60,8 +59,8 @@ secret() { # a value generated once per cluster and kept in the work dir (mode 6
 images() {
   local t="${IMAGE_TAG:?IMAGE_TAG is required}"
   printf '%s\n' "vexaai/vexa-gateway:$t" "vexaai/vexa-admin-api:$t" "vexaai/vexa-meeting-api:$t" \
-    "vexaai/vexa-runtime:$t" "vexaai/vexa-agent-api:$t" "vexaai/vexa-agent-worker:$t" "vexaai/vexa-mcp:$t" \
-    "vexaai/vexa-terminal:$t" "vexaai/vexa-credential-broker:$t" "vexaai/vexa-crm:$t" "vexaai/mock-bot:$t" \
+    "vexaai/vexa-runtime:$t" "vexaai/vexa-mcp:$t" \
+    "vexaai/vexa-dashboard:$t" "vexaai/vexa-credential-broker:$t" "vexaai/mock-bot:$t" \
     "$STUB_IMAGE" "$PG_IMAGE"
 }
 
@@ -136,25 +135,18 @@ YAML
     k -n "$ns" create configmap corp-root-ca --from-file=ca.crt="$WORK/ca.crt" --dry-run=client -o yaml | k apply -f - >/dev/null
   done
   k -n bank-platform create secret tls scc-tls --cert "$WORK/scc.crt" --key "$WORK/scc.key" --dry-run=client -o yaml | k apply -f - >/dev/null
-  for s in model stt idp vexa; do
-    k -n bank-ext create secret tls "$s-tls" --cert "$WORK/$s.crt" --key "$WORK/$s.key" --dry-run=client -o yaml | k apply -f - >/dev/null
-  done
-  k -n bank-ext create secret generic idp-signing-key --from-file=key.pem="$WORK/idp-signing.pem" --dry-run=client -o yaml | k apply -f - >/dev/null
-  k -n bank-ext create secret generic idp-client --from-literal=client-secret="$(secret oidc-client)" --dry-run=client -o yaml | k apply -f - >/dev/null
+  k -n bank-ext create secret tls stt-tls --cert "$WORK/stt.crt" --key "$WORK/stt.key" --dry-run=client -o yaml | k apply -f - >/dev/null
   k -n bank-db create secret generic pg-superuser --from-literal=password="$(secret pg-superuser)" --dry-run=client -o yaml | k apply -f - >/dev/null
   k -n bank-ext create secret generic s3-fixture-credentials --from-literal=AWS_ACCESS_KEY_ID="$(secret s3-id | cut -c1-20)" \
     --from-literal=AWS_SECRET_ACCESS_KEY="$(secret s3-key)" --dry-run=client -o yaml | k apply -f - >/dev/null
   k apply -f "$WORK/platform.yaml" >/dev/null
-  sed -e "s|__STUB_IMAGE__|$STUB_IMAGE|g" -e "s|__PG_IMAGE__|$PG_IMAGE|g" -e "s|__USER_EMAIL__|$USER_EMAIL|g" \
+  sed -e "s|__STUB_IMAGE__|$STUB_IMAGE|g" -e "s|__PG_IMAGE__|$PG_IMAGE|g" \
     "$HERE/manifests/bank-ext.yaml" | k apply -f - >/dev/null
   k -n bank-ext apply -f "$ROOT/meetings/shared/deploy/helm/tests/s3-fixture.yaml" >/dev/null
-  sed -e 's/s3-fixture-bucket/s3-sessions-bucket/g' -e 's/--bucket vexa-recordings/--bucket vexa-sessions/' \
-    "$ROOT/meetings/shared/deploy/helm/tests/s3-fixture.yaml" | python3 -c 'import sys,yaml; print(yaml.safe_dump([d for d in yaml.safe_load_all(sys.stdin) if d and d["kind"]=="Job"][0]))' \
-    | k -n bank-ext apply -f - >/dev/null
   k -n bank-platform rollout status deploy/scc --timeout=300s
-  for d in model stt idp vexa s3-fixture; do k -n bank-ext rollout status "meetings/shared/deploy/$d" --timeout=300s; done
+  for d in stt s3-fixture; do k -n bank-ext rollout status "deploy/$d" --timeout=300s; done
   k -n bank-db rollout status deploy/pg --timeout=300s
-  k -n bank-ext wait --for=condition=complete job/s3-fixture-bucket job/s3-sessions-bucket --timeout=300s
+  k -n bank-ext wait --for=condition=complete job/s3-fixture-bucket --timeout=300s
   k -n bank-users wait --for=condition=Ready pod/workstation --timeout=300s
   deployer_kubeconfig
   log "up: cluster $CLUSTER on $NET ($SUBNET), apiserver $apiserver"
@@ -174,9 +166,8 @@ certs() { # the corporate CA and every certificate it issues; each made once per
       printf 'subjectAltName=%s\nbasicConstraints=CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nauthorityKeyIdentifier=keyid,issuer\nsubjectKeyIdentifier=hash\n' "$san" > "$n.ext"
       openssl x509 -req -in "$n.csr" -CA ca.crt -CAkey ca.key -CAcreateserial -days 7 -extfile "$n.ext" -out "$n.crt" 2>/dev/null
     }
-    for s in model stt idp vexa; do issue "$s" "$s.bank-ext.svc.cluster.local" "$s.bank-ext.svc" "$s.bank-ext"; done
+    issue stt stt.bank-ext.svc.cluster.local stt.bank-ext.svc stt.bank-ext
     issue scc scc.bank-platform.svc scc.bank-platform.svc.cluster.local
-    [ -s idp-signing.pem ] || openssl genrsa -traditional -out idp-signing.pem 2048 2>/dev/null
     chmod 644 ./*.crt
   )
 }
@@ -225,72 +216,44 @@ KC
 psql_su() { k -n bank-db exec -i deploy/pg -- psql -v ON_ERROR_STOP=1 -U postgres -qAt "$@"; }
 
 cmd_db() {
-  local v="${1:?a or b}" app; app="$(secret db-app)"
+  local app; app="$(secret db-app)"
   psql_su -d postgres <<SQL
 DROP DATABASE IF EXISTS vexa WITH (FORCE);
-DROP DATABASE IF EXISTS flows WITH (FORCE);
-DROP ROLE IF EXISTS vexa_agent_sessions;
-DROP ROLE IF EXISTS vexa_crm;
 DROP ROLE IF EXISTS vexa;
 CREATE ROLE vexa LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '$app';
 CREATE DATABASE vexa OWNER vexa;
 SQL
-  if [ "$v" = a ]; then
-    # Way 1 of the install guide, Postgres 16: the app user may create roles, nothing more.
-    psql_su -d postgres -c "ALTER ROLE vexa CREATEROLE;"
-  else
-    # Way 2: the DB team creates the two roles with the passwords in the deployer's Secrets.
-    psql_su -d postgres <<SQL
-CREATE ROLE vexa_agent_sessions LOGIN NOINHERIT PASSWORD '$(secret sessions-role)';
-CREATE ROLE vexa_crm LOGIN NOINHERIT PASSWORD '$(secret crm-role)';
-SQL
-  fi
-  log "db $v: $(psql_su -d postgres -c "SELECT string_agg(rolname||'(super='||rolsuper||',createrole='||rolcreaterole||',createdb='||rolcreatedb||')', ' ' ORDER BY rolname) FROM pg_roles WHERE rolname LIKE 'vexa%'")"
-  echo "$v" > "$WORK/variant"
+  log "db: $(psql_su -d postgres -c "SELECT string_agg(rolname||'(super='||rolsuper||',createrole='||rolcreaterole||',createdb='||rolcreatedb||')', ' ' ORDER BY rolname) FROM pg_roles WHERE rolname LIKE 'vexa%'")"
 }
 
 # ── install ───────────────────────────────────────────────────────────────────────────────────────
 cmd_install() {
-  local v="${1:-$(cat "$WORK/variant")}" extra=() t0
+  local t0
   local s3id s3key; s3id="$(secret s3-id | cut -c1-20)"; s3key="$(secret s3-key)"
   # Everything below runs as the namespace-scoped deployer.
   kd create configmap corp-root-ca --from-file=ca.crt="$WORK/ca.crt" --dry-run=client -o yaml | kd apply -f - >/dev/null
   kd create secret generic bank-db-app --from-literal=POSTGRES_DB=vexa --from-literal=POSTGRES_USER=vexa \
     --from-literal=POSTGRES_PASSWORD="$(secret db-app)" --dry-run=client -o yaml | kd apply -f - >/dev/null
-  for s in recordings sessions; do
-    kd create secret generic "bank-s3-$s" --from-literal=AWS_ACCESS_KEY_ID="$s3id" \
-      --from-literal=AWS_SECRET_ACCESS_KEY="$s3key" --dry-run=client -o yaml | kd apply -f - >/dev/null
-  done
-  kd create secret generic bank-oidc --from-literal=client-secret="$(secret oidc-client)" --dry-run=client -o yaml | kd apply -f - >/dev/null
-  if [ "$v" = b ]; then
-    kd create secret generic bank-sessions-db --from-literal=password="$(secret sessions-role)" --dry-run=client -o yaml | kd apply -f - >/dev/null
-    kd create secret generic bank-crm-db --from-literal=password="$(secret crm-role)" --dry-run=client -o yaml | kd apply -f - >/dev/null
-    extra=(--set agentApi.sessions.existingSecret=bank-sessions-db --set crm.existingSecret=bank-crm-db)
-  fi
+  kd create secret generic bank-s3-recordings --from-literal=AWS_ACCESS_KEY_ID="$s3id" \
+    --from-literal=AWS_SECRET_ACCESS_KEY="$s3key" --dry-run=client -o yaml | kd apply -f - >/dev/null
   t0=$(date +%s)
   if helm --kubeconfig "$DEPLOYER_KC" upgrade --install "$NS" "$CHART" -n "$NS" \
       -f "$CHART/values-openshift.yaml" -f "$(bank_values)" \
       --set global.imageTag="$IMAGE_TAG" --set runtime.browserImage="vexaai/mock-bot:$IMAGE_TAG" \
-      --set secrets.internalApiSecret="$(secret internal-api)" "${extra[@]}" \
-      --wait --timeout 15m > "$WORK/helm-$v.log" 2>&1; then
-    pass "[$v] helm install (deployer)" "deployed in $(( $(date +%s) - t0 ))s as system:serviceaccount:$NS:bank-deployer"
+      --set secrets.internalApiSecret="$(secret internal-api)" \
+      --wait --timeout 15m > "$WORK/helm.log" 2>&1; then
+    pass "helm install (deployer)" "deployed in $(( $(date +%s) - t0 ))s as system:serviceaccount:$NS:bank-deployer"
   else
-    fail "[$v] helm install (deployer)" "$(tail -3 "$WORK/helm-$v.log" | tr '\n' ' ')"
+    fail "helm install (deployer)" "$(tail -3 "$WORK/helm.log" | tr '\n' ' ')"
     k -n "$NS" get pods -o wide >&2 || true
     k -n "$NS" get events --sort-by=.lastTimestamp 2>/dev/null | tail -25 >&2 || true
     return 1
   fi
-  local jobs; jobs="$(k -n "$NS" get jobs -o name)"
-  for j in $jobs; do
-    local line; line="$(k -n "$NS" logs "$j" --all-containers 2>/dev/null | grep -E 'session-schema|crm-schema|STOP' | tail -1)"
-    [ -n "$line" ] && pass "[$v] ${j#job.batch/}" "$line"
-  done
   psql_su -d vexa -c "SELECT 'roles: '||string_agg(rolname||' super='||rolsuper||' createrole='||rolcreaterole||' inherit='||rolinherit, '; ' ORDER BY rolname) FROM pg_roles WHERE rolname LIKE 'vexa%'" | tee -a "$REPORT"
 }
 
 # ── check ─────────────────────────────────────────────────────────────────────────────────────────
 cmd_check() {
-  local v; v="$(cat "$WORK/variant" 2>/dev/null || echo '?')"
   local uid ro; uid="$(cat "$WORK/scc-uid")"; ro="$(cat "$WORK/scc-ro")"
   # 1. every Pod in the release namespace, as admitted
   local out
@@ -315,35 +278,34 @@ for p in json.load(sys.stdin)["items"]:
     for s in p["status"].get("containerStatuses") or []:
         if not s.get("ready"): bad.append(pn + "/" + s["name"] + ": not ready")
 print(("; ".join(bad) if bad else f"{n} pods, every container uid {uid}, non-root, no escalation, caps drop ALL, seccomp RuntimeDefault; read-only root fs: {sorted(ro)}"))
-sys.exit(1 if bad else 0)' "$uid" "$ro")"; then pass "[$v] restricted-v2 posture" "$out"; else fail "[$v] restricted-v2 posture" "$out"; fi
+sys.exit(1 if bad else 0)' "$uid" "$ro")"; then pass "restricted-v2 posture" "$out"; else fail "restricted-v2 posture" "$out"; fi
   # a privileged Pod is refused in the namespace (the policy is live, not decorative)
   if out="$(kd run bank-negative --image="$STUB_IMAGE" --restart=Never --privileged --command -- true 2>&1)"; then
-    kd delete pod bank-negative --wait=false >/dev/null 2>&1; fail "[$v] negative: privileged Pod" "was admitted"
-  else pass "[$v] negative: privileged Pod" "refused: $(echo "$out" | grep -oE 'restricted-v2[^;]*|violates PodSecurity[^:]*' | head -1)"; fi
+    kd delete pod bank-negative --wait=false >/dev/null 2>&1; fail "negative: privileged Pod" "was admitted"
+  else pass "negative: privileged Pod" "refused: $(echo "$out" | grep -oE 'restricted-v2[^;]*|violates PodSecurity[^:]*' | head -1)"; fi
   # 2. the deployer's reach
   local can=()
   for q in "create clusterroles" "create namespaces" "get nodes" "list pods -n kube-system" "create mutatingwebhookconfigurations" "get secrets -n bank-db"; do
     # shellcheck disable=SC2086
     [ "$(kubectl --kubeconfig "$DEPLOYER_KC" auth can-i $q 2>/dev/null)" = yes ] && can+=("$q")
   done
-  if [ ${#can[@]} -eq 0 ]; then pass "[$v] deployer is namespace-scoped" "no cluster-scoped or other-namespace right (6 probes)"
-  else fail "[$v] deployer is namespace-scoped" "can: ${can[*]}"; fi
+  if [ ${#can[@]} -eq 0 ]; then pass "deployer is namespace-scoped" "no cluster-scoped or other-namespace right (6 probes)"
+  else fail "deployer is namespace-scoped" "can: ${can[*]}"; fi
   # the network itself reaches the internet: only the policy stands between a Vexa Pod and it
   if out="$(k -n bank-users exec workstation -- python3 -c 'import socket; ip=socket.getaddrinfo("api.anthropic.com",443,socket.AF_INET)[0][4][0]; socket.create_connection((ip,443),timeout=8).close(); print("reached api.anthropic.com", ip, "from bank-users (no egress policy there)")' 2>&1)"
-  then pass "[$v] control: egress without policy" "$out"; else fail "[$v] control: egress without policy" "$(echo "$out" | tail -1)"; fi
+  then pass "control: egress without policy" "$out"; else fail "control: egress without policy" "$(echo "$out" | tail -1)"; fi
   # 3. egress and the CA, from inside meeting-api (a Python image with the chart's CA bundle env)
   if out="$(k -n "$NS" exec -i deploy/vexa-meeting-api -c meeting-api -- python3 - <<'PY' 2>&1
 import os, socket, ssl, urllib.request
 ok = True
 def get(url, ctx=None):
     return urllib.request.urlopen(url, timeout=6, context=ctx).status
-for url in ("https://stt.bank-ext.svc.cluster.local/health", "https://model.bank-ext.svc.cluster.local/v1/models",
-            "https://idp.bank-ext.svc.cluster.local/adfs/.well-known/openid-configuration"):
+for url in ("https://stt.bank-ext.svc.cluster.local/health",):
     try: print("allowed+trusted", url, get(url))
     except Exception as e: ok = False; print("FAILED", url, type(e).__name__, e)
 # without the corporate CA the same endpoint is not trusted: the CA is what makes it work
 plain = ssl.create_default_context(cafile="/etc/ssl/certs/ca-certificates.crt")
-try: get("https://model.bank-ext.svc.cluster.local/v1/models", plain); ok = False; print("UNEXPECTED trusted without the corp CA")
+try: get("https://stt.bank-ext.svc.cluster.local/health", plain); ok = False; print("UNEXPECTED trusted without the corp CA")
 except Exception as e: print("untrusted without corp CA:", type(e).__name__)
 for host in ("api.anthropic.com", "api.openai.com", "1.1.1.1"):
     try: ip = socket.getaddrinfo(host, 443, socket.AF_INET)[0][4][0]
@@ -354,50 +316,38 @@ for host in ("api.anthropic.com", "api.openai.com", "1.1.1.1"):
 print("SSL_CERT_FILE=" + os.environ.get("SSL_CERT_FILE", ""))
 raise SystemExit(0 if ok else 1)
 PY
-)"; then pass "[$v] egress allowlist + corp CA" "$(echo "$out" | tr '\n' ' ' | cut -c1-600)"
-  else fail "[$v] egress allowlist + corp CA" "$(echo "$out" | tr '\n' ' ' | cut -c1-600)"; fi
+)"; then pass "egress allowlist + corp CA" "$(echo "$out" | tr '\n' ' ' | cut -c1-600)"
+  else fail "egress allowlist + corp CA" "$(echo "$out" | tr '\n' ' ' | cut -c1-600)"; fi
 }
 
 # ── journey ───────────────────────────────────────────────────────────────────────────────────────
 ws() { # step → run the user's side of a step from the workstation
-  k -n bank-users exec workstation -- env TERMINAL="https://vexa.bank-ext.svc.cluster.local" \
-    GATEWAY="http://vexa-gateway.$NS.svc.cluster.local:8000" KEY="${KEY:-}" EXPECT_EMAIL="$USER_EMAIL" \
+  k -n bank-users exec workstation -- env GATEWAY="http://vexa-gateway.$NS.svc.cluster.local:8000" KEY="${KEY:-}" \
     python3 /stub/journey.py "$1"
 }
 
 cmd_journey() {
-  local v; v="$(cat "$WORK/variant" 2>/dev/null || echo '?')"
-  local out step admin pf port uid since; since="$(date -u +%FT%TZ)"
-  KEY=""          # minted below for the person who signs in on THIS install
-  for step in ${BANK_STEPS:-signin workspace chat meeting}; do
-    if [ "$step" != signin ] && [ -z "${KEY:-}" ]; then
-      admin="$(k -n "$NS" get secret vexa-secrets -o jsonpath='{.data.ADMIN_API_TOKEN}' | base64 -d)"
-      port=$(( 20000 + RANDOM % 20000 ))
-      k -n "$NS" port-forward svc/vexa-admin-api "$port:8001" >/dev/null 2>&1 & pf=$!
-      for _ in $(seq 1 20); do curl -s -o /dev/null "http://127.0.0.1:$port/health" && break; sleep 1; done
-      uid="$(curl -fsS -H "X-Admin-API-Key: $admin" "http://127.0.0.1:$port/admin/users/email/$USER_EMAIL" \
-        | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])' 2>/dev/null || true)"
-      if [ -n "$uid" ]; then pass "[$v] user created by first sign-in" "admin-api user id $uid for $USER_EMAIL"
-      else fail "[$v] user created by first sign-in" "admin-api has no user $USER_EMAIL"; kill $pf; return 1; fi
-      KEY="$(curl -fsS -H "X-Admin-API-Key: $admin" -X POST \
-        "http://127.0.0.1:$port/admin/users/$uid/tokens?scopes=bot,tx,browser" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')"
-      kill $pf 2>/dev/null || true
-      export KEY
-    fi
-    if out="$(ws "$step" 2>&1)"; then pass "[$v] $step" "$(echo "$out" | grep '^RESULT' | cut -d' ' -f4- | cut -c1-400)"
-    else
-      fail "[$v] $step" "$(echo "$out" | tail -8 | tr '\n' ' ' | cut -c1-900)"
-      [ "$step" = signin ] && return 1
-    fi
-  done
-  # the Pods the runtime spawned (the meeting bot, the agent worker) went through the same admission
-  local spawned; spawned="$(k -n bank-platform logs deploy/scc --since-time="$since" 2>/dev/null | grep -oE "(ADMIT|DENY) $NS/$NS-(mtg|agent)-[^ ]+ [^ ]+ [0-9]*" | sort -u | tr '\n' ';')"
-  if echo "$spawned" | grep -q "ADMIT $NS/$NS-mtg-" && echo "$spawned" | grep -q "ADMIT $NS/$NS-agent-" && ! echo "$spawned" | grep -q DENY; then
-    pass "[$v] spawned Pods under restricted-v2" "$spawned"
-  else fail "[$v] spawned Pods under restricted-v2" "${spawned:-no bot or worker Pod admitted}"; fi
-  local calls; calls="$(k -n bank-ext logs deploy/model --since-time="$since" 2>/dev/null | grep -c 'POST /v1/chat/completions' || true)"
-  if [ "${calls:-0}" -gt 0 ]; then pass "[$v] model calls stayed in-cluster" "$calls chat/completions request(s) at the bank's model stub"
-  else fail "[$v] model calls stayed in-cluster" "the model stub saw no request"; fi
+  local out admin pf port uid since; since="$(date -u +%FT%TZ)"
+  admin="$(k -n "$NS" get secret vexa-secrets -o jsonpath='{.data.ADMIN_API_TOKEN}' | base64 -d)"
+  port=$(( 20000 + RANDOM % 20000 ))
+  k -n "$NS" port-forward svc/vexa-admin-api "$port:8001" >/dev/null 2>&1 & pf=$!
+  for _ in $(seq 1 20); do curl -s -o /dev/null "http://127.0.0.1:$port/health" && break; sleep 1; done
+  uid="$(curl -fsS -H "X-Admin-API-Key: $admin" -H 'Content-Type: application/json' -X POST \
+    -d "{\"email\": \"$USER_EMAIL\"}" "http://127.0.0.1:$port/admin/users" \
+    | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])' 2>/dev/null || true)"
+  if [ -n "$uid" ]; then pass "a person" "admin-api user id $uid for $USER_EMAIL"
+  else fail "a person" "admin-api created no user $USER_EMAIL"; kill $pf; return 1; fi
+  KEY="$(curl -fsS -H "X-Admin-API-Key: $admin" -X POST \
+    "http://127.0.0.1:$port/admin/users/$uid/tokens?scopes=bot,tx,browser" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')"
+  kill $pf 2>/dev/null || true
+  export KEY
+  if out="$(ws meeting 2>&1)"; then pass "meeting" "$(echo "$out" | grep '^RESULT' | cut -d' ' -f4- | cut -c1-400)"
+  else fail "meeting" "$(echo "$out" | tail -8 | tr '\n' ' ' | cut -c1-900)"; fi
+  # the bot Pod the runtime spawned went through the same admission
+  local spawned; spawned="$(k -n bank-platform logs deploy/scc --since-time="$since" 2>/dev/null | grep -oE "(ADMIT|DENY) $NS/$NS-mtg-[^ ]+ [^ ]+ [0-9]*" | sort -u | tr '\n' ';')"
+  if echo "$spawned" | grep -q "ADMIT $NS/$NS-mtg-" && ! echo "$spawned" | grep -q DENY; then
+    pass "spawned Pods under restricted-v2" "$spawned"
+  else fail "spawned Pods under restricted-v2" "${spawned:-no bot Pod admitted}"; fi
 }
 
 cmd_uninstall() {
@@ -418,12 +368,9 @@ cmd_down() {
 
 cmd_all() {
   cmd_up
-  for v in a b; do
-    log "── variant $v ──"
-    cmd_db "$v"
-    if cmd_install "$v"; then cmd_check; cmd_journey || true; fi
-    cmd_uninstall
-  done
+  cmd_db
+  if cmd_install; then cmd_check; cmd_journey || true; fi
+  cmd_uninstall
   [ "${KEEP:-0}" = 1 ] || cmd_down
   echo; cat "$REPORT"
   if grep -q '^FAIL' "$REPORT"; then echo "bank profile: RED"; exit 1; fi
@@ -431,8 +378,8 @@ cmd_all() {
 }
 
 case "${1:-}" in
-  up) cmd_up ;; db) cmd_db "${2:-}" ;; install) cmd_install "${2:-}" ;; check) cmd_check ;;
+  up) cmd_up ;; db) cmd_db ;; install) cmd_install ;; check) cmd_check ;;
   journey) cmd_journey ;; uninstall) cmd_uninstall ;; down) cmd_down ;; all) cmd_all ;;
-  *) sed -n '2,27p' "$0"; exit 2 ;;
+  *) sed -n '2,25p' "$0"; exit 2 ;;
 esac
 [ "$FAILED" = 0 ]
