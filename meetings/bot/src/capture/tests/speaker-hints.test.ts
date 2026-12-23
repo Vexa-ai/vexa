@@ -94,7 +94,7 @@ async function main(): Promise<void> {
       JSON.stringify(spy.hints));
   }
   // Zoom is no longer on the mixed transcriber (it rides the per-track lane; its watcher→resolver
-  // path is covered by zoom-speaker-wiring.test.ts) — and Teams rides the CSRC/GMeet lane above.
+  // path is covered by zoom-speakers.test.ts) — and Teams rides the CSRC/GMeet lane above.
   // Only jitsi and telemost forward hints to the legacy mixed recordHint.
   for (const platform of ['jitsi', 'telemost'] as const) {
     const kind = 'dom-active';

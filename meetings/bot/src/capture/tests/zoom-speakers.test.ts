@@ -261,5 +261,5 @@ Object.defineProperty(globalThis, 'performance', { configurable: true, value: re
 (g as any).setInterval = realSetInterval;
 (g as any).clearInterval = realClearInterval;
 
-if (failed) { console.error(`\n❌ zoom-speaker-wiring: ${failed} checks FAILED.`); process.exit(1); }
-console.log('\n✅ zoom-speaker-wiring: real bundle + real bridge carry Zoom active-speaker transitions page→Node to the seams the per-track lane actually uses (resolver, tape, presence, typed observations).');
+if (failed) { console.error(`\n❌ zoom-speakers: ${failed} checks FAILED.`); process.exit(1); }
+console.log('\n✅ zoom-speakers: real bundle + real bridge carry Zoom active-speaker transitions page→Node to the seams the per-track lane actually uses (resolver, tape, presence, typed observations).');
