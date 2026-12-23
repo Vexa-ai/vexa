@@ -26,7 +26,7 @@ import pytest
 
 from vexa_gateway import create_app
 from vexa_gateway.route_table import manifest as routes_manifest
-from vexa_gateway.app import MeetingPlatform
+from vexa_gateway.routing.routes.meetings import MeetingPlatform
 from conftest import VALID_KEY, FakeAuthorizer, FakeDownstream, FakeRedis
 
 _ROOT = routes_manifest._repo_root()

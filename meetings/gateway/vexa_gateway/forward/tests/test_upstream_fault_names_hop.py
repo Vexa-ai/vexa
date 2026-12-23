@@ -12,7 +12,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from vexa_gateway import app as gateway_app
+from vexa_gateway.forward import http as forward_http
 from vexa_gateway import create_app
 from conftest import VALID_KEY, FakeAuthorizer, FakeDownstream, FakeRedis
 
@@ -32,7 +32,7 @@ class _Failing(FakeDownstream):
 def _fast(monkeypatch):
     async def _no_wait(_s):
         return None
-    monkeypatch.setattr(gateway_app, "_retry_sleep", _no_wait)
+    monkeypatch.setattr(forward_http, "_retry_sleep", _no_wait)
 
 
 def _client(ds):

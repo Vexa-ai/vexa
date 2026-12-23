@@ -19,22 +19,15 @@ path, or one with `{name}` segments) are held to the same rule (`forwarded_param
 """
 from __future__ import annotations
 
-import json
 import re
 from typing import List, Optional, Tuple
 from urllib.parse import quote
 
 from fastapi import Request, Response
 
+from vexa_gateway.forward.http import invalid_path_param_response
+
 _ENCODED_SEPARATOR = re.compile(rb"%(?:2f|5c)", re.IGNORECASE)
-
-
-def invalid_path_param_response() -> Response:
-    return Response(
-        content=json.dumps({"detail": "invalid path parameter"}),
-        status_code=400,
-        media_type="application/json",
-    )
 
 
 def path_segment(value: str) -> Tuple[Optional[str], Optional[Response]]:

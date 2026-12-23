@@ -114,8 +114,8 @@ def test_a_credential_class_outside_the_three_words_is_not_carried(cls):
 @pytest.mark.parametrize("key", [SIGNING_KEY, None])
 def test_a_client_sent_credential_class_is_stripped(key):
     """`x-user-credential-class` is an `x-user-*` authority header: a client can never claim a session."""
-    from vexa_gateway.app import _is_authority_header
-    assert _is_authority_header("X-User-Credential-Class")
+    from vexa_gateway.admission import is_authority_header
+    assert is_authority_header("X-User-Credential-Class")
     client, downstream = _client(key=key, user={**USER, "credential_class": "key"})
     client.get("/meetings", headers={**AUTH, "X-User-Credential-Class": "session"})
     assert downstream.last["headers"]["x-user-credential-class"] == "key"

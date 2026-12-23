@@ -21,7 +21,7 @@ from fastapi import FastAPI
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
-import vexa_gateway.app as app_module
+from vexa_gateway.route_table import required_scopes
 from vexa_gateway import ROUTE_SCOPES, UNSCOPED_ROUTES, create_app, undeclared_routes
 from vexa_gateway import app as gateway_app
 from vexa_gateway.route_table import manifest as routes_manifest
@@ -345,14 +345,14 @@ def test_unscoped_routes_are_identity_only():
 
 
 def test_scope_lookup_denies_when_the_matched_route_is_unknowable():
-    """``_required_scopes`` is the single decision point, and its ``None`` means DENY. If Starlette
+    """``required_scopes`` is the single decision point, and its ``None`` means DENY. If Starlette
     ever stopped publishing the matched route, the edge must close, not open."""
 
     class _NoRoute:
         method = "GET"
         scope: dict = {}
 
-    assert app_module._required_scopes(_NoRoute()) is None
+    assert required_scopes(_NoRoute()) is None
 
 
 def test_route_scope_declarations_only_use_real_scopes():

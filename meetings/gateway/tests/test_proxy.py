@@ -226,14 +226,14 @@ def test_internal_tier_header_is_stripped_from_a_public_request():
 
 def test_authority_header_families_are_recognised_by_prefix():
     """The oracle behind the strip, stated directly — a list of eight names is what failed."""
-    from vexa_gateway.app import _is_authority_header
+    from vexa_gateway.admission import is_authority_header
 
     for name in ("x-internal-secret", "X-Internal-Secret", "x-internal-anything-new",
                  "x-vexa-internal-api-secret", "x-user-id", "x-user-invented-tomorrow",
                  "x-admin-api-key", "x-vexa-identity"):
-        assert _is_authority_header(name), name
+        assert is_authority_header(name), name
     for name in ("x-api-key", "content-type", "x-trace-id", "authorization", "mcp-session-id"):
-        assert not _is_authority_header(name), name
+        assert not is_authority_header(name), name
 
 
 def test_meeting_intent_put_forwards_to_meeting_api():

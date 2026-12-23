@@ -20,6 +20,7 @@ from vexa_gateway.admission.delegation import is_delegated
 from vexa_gateway.logs import log_event, set_user_id
 from vexa_gateway.admission.ws_auth import accept, ws_credential
 from vexa_gateway.ports import Authorizer, AuthUnavailable, RedisBus
+from vexa_gateway.route_table import ROUTE_SCOPES
 
 
 #: THE SOCKET IS HELD TO THE REST ROUTES' SCOPES, read from the same rows (the assembled routes.v1
@@ -46,8 +47,7 @@ WS_REAUTH_MAX_FAILURES = 2
 
 
 def _assembled_scopes() -> dict:
-    """The full-profile route table (`vexa_gateway.app.ROUTE_SCOPES`) — for a caller that names none."""
-    from vexa_gateway.app import ROUTE_SCOPES
+    """The full-profile route table (`route_table.ROUTE_SCOPES`) — for a caller that names none."""
     return ROUTE_SCOPES
 
 

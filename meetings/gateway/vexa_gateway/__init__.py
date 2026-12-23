@@ -23,9 +23,10 @@ shipped app; this package imports nothing from conformance.
 """
 from __future__ import annotations
 
-from vexa_gateway.app import CARRIED_DOMAINS, ROUTE_SCOPES, UNSCOPED_ROUTES, create_app, undeclared_routes
+from vexa_gateway.app import create_app
 from vexa_gateway.forward.multiplex import run_multiplex
 from vexa_gateway.ports import Authorizer, DownstreamClient, PubSub, RedisBus
+from vexa_gateway.route_table import CARRIED_DOMAINS, ROUTE_SCOPES, UNSCOPED_ROUTES, undeclared_routes
 
 __all__ = [
     "create_app",

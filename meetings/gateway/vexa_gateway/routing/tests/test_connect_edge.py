@@ -12,7 +12,7 @@ import json
 from fastapi.routing import APIRoute
 from starlette.testclient import TestClient
 
-from vexa_gateway import app as app_module
+from vexa_gateway.routing.routes.connect import CONNECT_MAX_BODY_BYTES, AddressCap
 from vexa_gateway import create_app
 from vexa_gateway.admission.ratelimit import PerUserRateLimiter
 
@@ -66,7 +66,7 @@ def test_no_other_forwarded_route_answers_without_a_key():
 
 def test_a_body_over_the_cap_is_refused_before_identity_is_called():
     client, down = _client()
-    big = {"provider": "google", "id_token": "x" * (app_module.CONNECT_MAX_BODY_BYTES + 1)}
+    big = {"provider": "google", "id_token": "x" * (CONNECT_MAX_BODY_BYTES + 1)}
     r = client.post("/connect", json=big)
     assert r.status_code == 413
     assert down.last is None
@@ -118,7 +118,7 @@ def test_a_chunked_body_over_the_cap_is_refused_while_it_streams_whatever_its_ty
 
 def test_the_address_cap_keeps_a_bounded_memory():
     now = [0.0]
-    cap = app_module.AddressCap(capacity=2, refill_per_sec=0, max_addresses=100, clock=lambda: now[0])
+    cap = AddressCap(capacity=2, refill_per_sec=0, max_addresses=100, clock=lambda: now[0])
     for i in range(10_000):
         cap.allow(f"2001:db8::{i:x}")
     assert len(cap) == 100, "rotating addresses cannot grow the cap's memory"
