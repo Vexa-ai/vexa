@@ -29,6 +29,7 @@ ENTRYPOINT = ROOT / "meetings" / "shared" / "deploy" / "lite" / "entrypoint.sh"
 DOCKERFILE = ROOT / "meetings" / "shared" / "deploy" / "lite" / "Dockerfile.lite"
 RENDERER = ROOT / "meetings" / "shared" / "deploy" / "lite" / "bin" / "render-supervisord"
 TOKEN = "t" * 64
+CALLBACK_SECRET = "c" * 64
 HOLDERS = {"runtime", "agent-api", "meeting-api"}
 
 
@@ -67,7 +68,7 @@ def _supervisord_env() -> dict[str, str]:
 
 def _rendered_programs(token: str = TOKEN) -> dict[str, tuple[str, dict[str, str]]]:
     """program → (command, effective environment) from the config the entrypoint renders."""
-    text = _load(RENDERER, "render_supervisord").render(SUPERVISORD.read_text(), token)
+    text = _load(RENDERER, "render_supervisord").render(SUPERVISORD.read_text(), token, CALLBACK_SECRET)
     parent = _supervisord_env()
     out = {}
     for name, body in re.findall(r"^\[program:([a-z-]+)\]\n(.*?)(?=^\[|\Z)", text, flags=re.S | re.M):
@@ -120,10 +121,19 @@ def test_only_the_runtime_and_its_two_callers_hold_the_caller_credential():
     assert not any(TOKEN in cmd for cmd, _env in programs.values())
 
 
-def test_the_caller_credential_is_never_exported_or_baked():
-    assert "RUNTIME_API_TOKEN" not in _exports()
-    assert "RUNTIME_API_TOKEN" not in _image_env()
-    assert re.search(r"^unset RUNTIME_API_TOKEN$", ENTRYPOINT.read_text(), flags=re.M)
+def test_only_the_runtime_and_meeting_api_hold_the_event_signing_secret():
+    programs = _rendered_programs()
+    held = {name: env["RUNTIME_CALLBACK_SECRET"] for name, (_cmd, env) in programs.items()
+            if "RUNTIME_CALLBACK_SECRET" in env}
+    assert held == {"runtime": CALLBACK_SECRET, "meeting-api": CALLBACK_SECRET}
+    assert not any(CALLBACK_SECRET in cmd for cmd, _env in programs.values())
+
+
+def test_the_rendered_secrets_are_never_exported_or_baked():
+    for key in ("RUNTIME_API_TOKEN", "RUNTIME_CALLBACK_SECRET"):
+        assert key not in _exports()
+        assert key not in _image_env()
+        assert re.search(rf"^unset {key}$", ENTRYPOINT.read_text(), flags=re.M)
 
 
 def test_supervisord_runs_the_rendered_config():
@@ -136,13 +146,14 @@ def test_supervisord_runs_the_rendered_config():
 def test_the_renderer_refuses_a_credential_that_could_break_the_config(tmp_path):
     render = _load(RENDERER, "render_supervisord").render
     for bad in ("", "short", 'a"' + "b" * 40, "a," + "b" * 40, "%(ENV_X)s" + "b" * 40):
-        try:
-            render(SUPERVISORD.read_text(), bad)
-        except ValueError:
-            continue
-        raise AssertionError(f"rendered with {bad!r}")
+        for pair in ((bad, CALLBACK_SECRET), (TOKEN, bad)):
+            try:
+                render(SUPERVISORD.read_text(), *pair)
+            except ValueError:
+                continue
+            raise AssertionError(f"rendered with {bad!r}")
     try:
-        render("[program:x]\n", TOKEN)
+        render("[program:x]\n", TOKEN, CALLBACK_SECRET)
     except ValueError:
         pass
     else:
@@ -155,11 +166,12 @@ def test_the_renderer_writes_a_root_only_copy(tmp_path):
     import sys
 
     out = tmp_path / "run" / "supervisord.conf"
-    subprocess.run([sys.executable, str(RENDERER), str(SUPERVISORD), str(out)], input=TOKEN,
+    subprocess.run([sys.executable, str(RENDERER), str(SUPERVISORD), str(out)], input=f"{TOKEN}\n{CALLBACK_SECRET}\n",
                    text=True, check=True)
     assert TOKEN in out.read_text() and "@RUNTIME_API_TOKEN@" not in out.read_text()
+    assert CALLBACK_SECRET in out.read_text() and "@RUNTIME_CALLBACK_SECRET@" not in out.read_text()
     assert out.stat().st_mode & 0o777 == 0o600
     assert (out.parent.stat().st_mode & 0o077) == 0
     bad = subprocess.run([sys.executable, str(RENDERER), str(SUPERVISORD), str(tmp_path / "x.conf")],
-                         input="short", text=True, capture_output=True)
+                         input=f"{TOKEN}\nshort\n", text=True, capture_output=True)
     assert bad.returncode == 1 and not (tmp_path / "x.conf").exists() and "short" not in bad.stderr

@@ -226,7 +226,9 @@ migrate-storage: preflight storage-up
 ##
 ## The admin key lives in .env too (ADMIN_TOKEN): unset, or one of the values admin-api, meeting-api
 ## and flows refuse at boot (ADMIN_PUBLISHED), is replaced by a minted key written back to .env, so an
-## install that kept a published key boots on its next `up`. Never printed.
+## install that kept a published key boots on its next `up`. Never printed. With a new admin key,
+## MEETING_TOKEN_SECRET and BOT_REDIS_PASSWORD_SECRET get a value of their own when they are empty; with
+## a kept one they stay empty, and the container gives them the admin key's value.
 ##
 ## Note this recipe does NOT `-e` the spawn-default flags (TRANSCRIBE_ENABLED/RECORDING_ENABLED);
 ## they ride `--env-file`, where an empty value must keep the default. That is enforced in code
@@ -240,7 +242,13 @@ up: preflight storage-up
 		ADMIN_TK=$$(openssl rand -hex 32); \
 		if grep -qE '^ADMIN_TOKEN=' "$(ENV_FILE)"; then sed -i.bak "s|^ADMIN_TOKEN=.*|ADMIN_TOKEN=$$ADMIN_TK|" "$(ENV_FILE)" && rm -f "$(ENV_FILE).bak"; \
 		else printf '\nADMIN_TOKEN=%s\n' "$$ADMIN_TK" >> "$(ENV_FILE)"; fi; \
-		echo "  Minted an admin key into $(ENV_FILE) (ADMIN_TOKEN)";; \
+		echo "  Minted an admin key into $(ENV_FILE) (ADMIN_TOKEN)"; \
+		for key in MEETING_TOKEN_SECRET BOT_REDIS_PASSWORD_SECRET; do \
+			[ -z "$$(envv $$key)" ] || continue; \
+			if grep -qE "^$$key=" "$(ENV_FILE)"; then sed -i.bak "s|^$$key=.*|$$key=$$(openssl rand -hex 32)|" "$(ENV_FILE)" && rm -f "$(ENV_FILE).bak"; \
+			else printf '%s=%s\n' "$$key" "$$(openssl rand -hex 32)" >> "$(ENV_FILE)"; fi; \
+			echo "  Minted $$key into $(ENV_FILE)"; \
+		done;; \
 	esac; \
 	TX_URL=$$(envv TRANSCRIPTION_SERVICE_URL); \
 	TX_TOKEN=$$(envv TRANSCRIPTION_SERVICE_TOKEN); \

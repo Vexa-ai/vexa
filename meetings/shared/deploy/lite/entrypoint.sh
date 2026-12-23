@@ -109,7 +109,8 @@ export VEXA_ROOM_WS_PRINCIPAL="${VEXA_ROOM_WS_PRINCIPAL:-true}"
 # MINTED per boot: admin-api, meeting-api, the dashboard and provision-key all read
 # it from this same environment. Set ADMIN_API_TOKEN (or ADMIN_TOKEN) explicitly when something
 # outside the container has to present it.
-export ADMIN_API_TOKEN="${ADMIN_API_TOKEN:-${ADMIN_TOKEN:-$(python3 -c "import secrets; print(secrets.token_hex(32))")}}"
+given_admin_token="${ADMIN_API_TOKEN:-${ADMIN_TOKEN:-}}"
+export ADMIN_API_TOKEN="${given_admin_token:-$(python3 -c "import secrets; print(secrets.token_hex(32))")}"
 # A given key that this repository ever published is refused here, as admin-api, meeting-api and
 # flows refuse it at boot (fact admin-token-placeholders); `make up` replaces one in .env.
 case "$ADMIN_API_TOKEN" in
@@ -118,6 +119,12 @@ case "$ADMIN_API_TOKEN" in
         echo "  make -C meetings/shared/deploy/lite up mints one into .env; by hand: openssl rand -hex 32." >&2
         exit 1;;
 esac
+# Two keys of meeting-api: one signs the token each bot carries, the other each bot's own Redis password
+# is derived from. Unset, each takes the admin key the operator gave, which earlier releases used for
+# both, so every token and password stays the same; with no admin key given each is minted.
+export MEETING_TOKEN_SECRET="${MEETING_TOKEN_SECRET:-${given_admin_token:-$(python3 -c "import secrets; print(secrets.token_hex(32))")}}"
+export BOT_REDIS_PASSWORD_SECRET="${BOT_REDIS_PASSWORD_SECRET:-${given_admin_token:-$(python3 -c "import secrets; print(secrets.token_hex(32))")}}"
+unset given_admin_token
 # The internal tier. lite is ONE container, so every service that shares this secret shares this
 # process's environment — which means the fallback can be MINTED per boot instead of shipped as
 # a literal. `lite-internal-secret` was published in this repository and was the exact value
@@ -130,7 +137,11 @@ export INTERNAL_API_SECRET="${INTERNAL_API_SECRET:-$(python3 -c "import secrets;
 # environment= of the runtime, agent-api and meeting-api only (bin/render-supervisord, below). Minted
 # per boot like the internal tier; pass RUNTIME_API_TOKEN to fix it.
 runtime_api_token="${RUNTIME_API_TOKEN:-$(python3 -c "import secrets; print(secrets.token_hex(32))")}"
+# The secret the runtime signs its events to meeting-api with, held by those two alone and rendered the
+# same way. Unset, it takes a given RUNTIME_API_TOKEN, which earlier releases signed with, or is minted.
+runtime_callback_secret="${RUNTIME_CALLBACK_SECRET:-${RUNTIME_API_TOKEN:-$(python3 -c "import secrets; print(secrets.token_hex(32))")}}"
 unset RUNTIME_API_TOKEN
+unset RUNTIME_CALLBACK_SECRET
 # The worker toolbelt: agent-api signs each worker's delegation token, admin-api verifies it.
 export VEXA_MCP_DELEGATION_SECRET="${VEXA_MCP_DELEGATION_SECRET:-$(python3 -c "import secrets; print(secrets.token_hex(32))")}"
 # The model proxy's sealing key (H5/W1): agent-api seals each turn's model route with it before the
@@ -375,15 +386,16 @@ case "$*" in
     *supervisord*) /usr/local/bin/provision-key.sh & ;;
 esac
 
-# The supervisor config supervisord runs: the shipped template with the runtime caller credential in
-# place, root-only. Refuses (and the container stops) on a credential that is short or not URL-safe.
+# The supervisor config supervisord runs: the shipped template with the runtime caller credential and
+# the event-signing secret in place, root-only. Refuses (and the container stops) on a value that is
+# short or not URL-safe.
 case "$*" in
     *supervisord*)
-        printf '%s' "$runtime_api_token" \
+        printf '%s\n%s\n' "$runtime_api_token" "$runtime_callback_secret" \
             | python3 /usr/local/bin/render-supervisord /etc/supervisor/conf.d/vexa.conf /run/vexa/supervisord.conf \
             || exit 1 ;;
 esac
-unset runtime_api_token
+unset runtime_api_token runtime_callback_secret
 # Valkey's password reaches it in a root-only config file, never on its command line: every process
 # in the container can read any process's command line.
 ( umask 077; printf 'requirepass "%s"\n' "$(printf '%s' "$REDIS_PASSWORD" | sed 's/[\\"]/\\&/g')" > /run/vexa/valkey.conf )

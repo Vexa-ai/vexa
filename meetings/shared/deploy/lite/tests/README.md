@@ -17,6 +17,10 @@
   unset or published `ADMIN_TOKEN` in `.env` with a minted key, the entrypoint refuses a published
   one, and the refused list is the one admin-api, meeting-api and flows use.
 
+- `test_meeting_keys.py` — offline: the keys that sign bots' tokens, derive their Redis passwords and sign
+  the runtime's events take the admin and runtime keys of an install that has them, a value of their own
+  on a new one, and may be equal.
+
 - `test_database_password.py`, `test_dispatch_signing_key.py`, `test_dashboard_secret.py` — offline: no
   published database password, dispatch signing key or dashboard secret; each is minted (and the last
   two kept across restarts) or refused.
