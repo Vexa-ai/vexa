@@ -9,7 +9,9 @@ import json
 import os
 import re
 from datetime import datetime, timedelta, timezone
+from typing import Optional
 
+from vexa_meeting_api.bots.commands import ActResults
 from vexa_meeting_api.doors.inbound.meeting_token import sign, verify_meeting_token
 from vexa_meeting_api.machinery.infra.logs import log_event
 from vexa_meeting_api.outputs.transcripts import segment_entry
@@ -45,10 +47,12 @@ async def consume_segments(
     group: str = CONSUMER_GROUP,
     consumer: str = SETTINGS.consumer,
     count: int = 10,
+    act_results: Optional[ActResults] = None,
 ) -> int:
     """Drain one batch: read, admit, ingest, acknowledge. Returns the segments stored."""
     batch = await redis.read_segments(group=group, consumer=consumer, stream=stream, count=count)
-    stored, _ = await _ingest_and_ack(store, redis, batch, stream=stream, group=group)
+    stored, _ = await _ingest_and_ack(store, redis, batch, stream=stream, group=group,
+                                     act_results=act_results)
     return stored
 
 
@@ -62,6 +66,7 @@ async def reclaim_segments(
     min_idle_ms: int = RECLAIM_MIN_IDLE_MS,
     ttl_ms: int = SETTINGS.consumer_ttl_ms,
     count: int = 10,
+    act_results: Optional[ActResults] = None,
 ) -> int:
     """Take over entries nobody acknowledged, because a replica crashed on them or could not store
     them, and drain them the way ``consume_segments`` does, so every entry is processed at least
@@ -73,7 +78,8 @@ async def reclaim_segments(
         waiting = await redis.reclaim_orphans(
             group=group, stream=stream, consumer=consumer, min_idle_ms=min_idle_ms, count=count
         )
-        stored, left = await _ingest_and_ack(store, redis, waiting, stream=stream, group=group, again=True)
+        stored, left = await _ingest_and_ack(store, redis, waiting, stream=stream, group=group, again=True,
+                                            act_results=act_results)
         total += stored
         if left or len(waiting) < count:
             break
@@ -103,7 +109,8 @@ async def prune_idle_consumers(
 
 
 async def _ingest_and_ack(store: TranscriptStore, redis: RedisBus, batch: "list[tuple[str, dict]]", *,
-                          stream: str, group: str, again: bool = False) -> "tuple[int, int]":
+                          stream: str, group: str, again: bool = False,
+                          act_results: Optional[ActResults] = None) -> "tuple[int, int]":
     """Ingest each admitted entry and acknowledge it once it is stored. ``again``: these entries were
     handed out before. Returns the segments stored and the entries left waiting.
 
@@ -117,7 +124,8 @@ async def _ingest_and_ack(store: TranscriptStore, redis: RedisBus, batch: "list[
         written_at = _written_at(message_id)
         try:
             if admitted(fields):
-                total += await ingest(store, redis, fields, written_at=written_at if again else None)
+                total += await ingest(store, redis, fields, written_at=written_at if again else None,
+                                      act_results=act_results)
             else:
                 _log("segment_entry_refused", message_id=message_id)
         except Exception as e:  # noqa: BLE001 — a fault of ours, never the entry's

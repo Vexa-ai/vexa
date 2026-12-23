@@ -15,7 +15,7 @@ from vexa_meeting_api.bots.hot import source as port
 from vexa_meeting_api.bots.hot import s3_source as src
 from vexa_meeting_api.bots.hot.s3_source import LINK_TTL_S, HotSourceError, S3Source
 
-SPEC = "vexa_meeting_api.bots.hot.s3_source:S3Source"
+SPEC = "s3"
 needs_botocore = unittest.skipUnless(importlib.util.find_spec("botocore"), "botocore is in the production group")
 
 
@@ -32,8 +32,8 @@ class EndpointConnectionError(Exception):
         super().__init__(f"Could not connect to the endpoint URL: {endpoint_url}")
 
 
-AK = "AKIATESTREADONLY0001"
-SK = "test-secret-value-never-printed-0001"
+AK = "not-a-real-access-key-id"
+SK = "not-a-real-secret-key"
 BUNDLE = "bundles/" + "a" * 64 + ".js"
 ENV = {"BOT_HOT_BUCKET": "hot-bucket", "BOT_HOT_S3_ACCESS_KEY": AK, "BOT_HOT_S3_SECRET_KEY": SK,
        "BOT_HOT_S3_ENDPOINT": "http://minio.internal:9000", "BOT_HOT_S3_BOT_ENDPOINT": "https://objects.example.test"}
@@ -97,7 +97,7 @@ class StartTests(unittest.TestCase):
             S3Source(env, client_factory=Factory(FakeS3()))
 
     def test_ambient_aws_credentials_do_not_stand_in(self):
-        ambient = {"AWS_ACCESS_KEY_ID": "AKIAAMBIENT", "AWS_SECRET_ACCESS_KEY": "ambient", "AWS_PROFILE": "default",
+        ambient = {"AWS_ACCESS_KEY_ID": "not-a-real-ambient-key-id", "AWS_SECRET_ACCESS_KEY": "ambient", "AWS_PROFILE": "default",
                    "BOT_HOT_BUCKET": "hot-bucket"}
         with mock.patch.dict(os.environ, ambient, clear=True), self.assertRaises(HotSourceError):
             S3Source()
@@ -120,6 +120,17 @@ class StartTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {**ENV, port.ENV_SOURCE: SPEC}, clear=True):
             self.assertIsInstance(port.load_source(), S3Source)
 
+    @needs_botocore
+    def test_its_full_path_loads_it_too(self):
+        path = "vexa_meeting_api.bots.hot.s3_source:S3Source"
+        with mock.patch.dict(os.environ, {**ENV, port.ENV_SOURCE: path}, clear=True):
+            self.assertIsInstance(port.load_source(), S3Source)
+
+    def test_a_path_that_does_not_exist_stops_the_start(self):
+        path = "meeting_api.bot_hot.s3_source:S3Source"
+        with mock.patch.dict(os.environ, {**ENV, port.ENV_SOURCE: path}, clear=True), self.assertRaises(ImportError):
+            port.load_source()
+
     def test_named_without_its_settings_stops_the_start(self):
         with mock.patch.dict(os.environ, {port.ENV_SOURCE: SPEC}, clear=True), self.assertRaises(HotSourceError):
             port.load_source()
@@ -127,6 +138,15 @@ class StartTests(unittest.TestCase):
     def test_a_botocore_it_cannot_use_stops_the_start(self):
         with mock.patch.object(src, "_isolated_session", side_effect=ImportError("moved")), self.assertRaises(ImportError):
             S3Source(dict(ENV))
+
+    @needs_botocore
+    def test_a_proxy_of_the_environment_is_used_except_for_the_hosts_it_leaves_out(self):
+        url = "https://store.example.test"
+        for more, proxy in (({}, "http://proxy.example.test:3128"), ({"NO_PROXY": "store.example.test"}, None)):
+            env = {"HTTPS_PROXY": "http://proxy.example.test:3128", **more}
+            with mock.patch.dict(os.environ, env, clear=True):
+                client = src.s3_client(endpoint_url=url, access_key=AK, secret_key=SK, region="us-east-1")
+            self.assertEqual(client._endpoint.http_session._proxy_config.proxy_url_for(url), proxy, more)
 
 
 class ReadTests(unittest.TestCase):
@@ -229,7 +249,7 @@ class LinkTests(unittest.TestCase):
 class RealClientOfflineTests(unittest.TestCase):
     """botocore's own client, built and presigning only: presigning makes no request."""
 
-    HOSTILE_ENV = {"AWS_ACCESS_KEY_ID": "AKIAAMBIENTAMBIENT00", "AWS_SECRET_ACCESS_KEY": "ambient-secret",
+    HOSTILE_ENV = {"AWS_ACCESS_KEY_ID": "not-a-real-ambient-key-id", "AWS_SECRET_ACCESS_KEY": "ambient-secret",
                    "AWS_SESSION_TOKEN": "ambient-token", "AWS_ENDPOINT_URL": "https://attacker.example.test",
                    "AWS_ENDPOINT_URL_S3": "https://attacker.example.test", "AWS_PROFILE": "nonexistent-profile",
                    "AWS_CONFIG_FILE": "/nonexistent", "AWS_SHARED_CREDENTIALS_FILE": "/nonexistent",

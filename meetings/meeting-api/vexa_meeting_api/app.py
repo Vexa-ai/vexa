@@ -6,7 +6,7 @@ sub-package of ``meeting_api`` mounted here (the v0.12 analog of the parent ``ma
 
   * **lifecycle** — the bot lifecycle callback receiver + meeting-state FSM (lifecycle.v1):
     POST ``/bots/internal/callback/lifecycle`` and POST ``/runtime/callback``, mounted by
-    ``lifecycle.mount.mount_lifecycle``.
+    ``bots.lifecycle.callbacks.router.mount_lifecycle``.
   * **bot_spawn** — POST ``/bots``: build the invocation.v1 invocation + mint the MeetingToken +
     spawn the meeting-bot over runtime.v1, eager-creating the MeetingSession on spawn.
   * **collector** — the folded-in transcript backend (collector domain):
@@ -39,7 +39,8 @@ from vexa_meeting_api.outputs import recordings as _recordings
 from vexa_meeting_api.doors.inbound import route_scopes
 from vexa_meeting_api.outputs.transcripts.app import build_router as _build_collector_router
 from vexa_meeting_api.outputs.transcripts.ports import RedisBus, TranscriptStore
-from vexa_meeting_api.bots.lifecycle.machine import LifecycleSink, MeetingStore
+from vexa_meeting_api.bots.lifecycle.record import MeetingStore
+from vexa_meeting_api.bots.lifecycle.sink import LifecycleSink
 from vexa_meeting_api.bots.lifecycle.callbacks.router import mount_lifecycle
 from vexa_meeting_api.machinery.infra.logs import TraceMiddleware
 from vexa_meeting_api.release_version import VERSION
@@ -64,8 +65,10 @@ def create_app(
     token_secret: Optional[str] = None,
     # user-stop (DELETE /bots) and live-change (PUT /bots/.../config) redis command publisher
     command_publisher: Optional["object"] = None,
-    # the caller's role in a meeting's workspace, for the live language change (lifecycle.
-    # reconfigure_router.WorkspaceRoles). None → identity's admin-api from ADMIN_API_URL /
+    # what a bot answered to a command it cannot carry out (bots.commands.ActResults). None → in this process
+    act_results: Optional["object"] = None,
+    # the caller's role in a meeting's workspace, for the live language change
+    # (doors/outbound/workspace_roles.py). None → identity's admin-api from ADMIN_API_URL /
     # INTERNAL_API_SECRET, or, without them, a reader that confirms no member's role.
     workspace_roles: Optional["object"] = None,
     # what a transcription backend says its model is, for GET /transcription/languages
@@ -296,6 +299,12 @@ def create_app(
     if command_publisher is None:
         command_publisher = InMemoryCommandPublisher()
     app.state.command_publisher = command_publisher
+
+    if act_results is None:
+        from vexa_meeting_api.bots.commands import ActResults
+
+        act_results = ActResults()
+    app.state.act_results = act_results
     # The stop router also gets the runtime client so a stop can directly tear down a still-booting bot's
     # workload (the leave command alone is fire-and-forget — a booting bot may never receive it → orphan).
     stop_router = build_stop_router(meeting_repo, command_publisher, runtime,
@@ -304,7 +313,8 @@ def create_app(
 
     # --- live language change: PUT /bots/{platform}/{native_meeting_id}/config (acts.v1 reconfigure,
     #     transcription-language.v1) over the same command bus ---
-    from vexa_meeting_api.bots.lifecycle.reconfigure import build_reconfigure_router, workspace_roles_from_env
+    from vexa_meeting_api.bots.lifecycle.reconfigure import build_reconfigure_router
+    from vexa_meeting_api.doors.outbound.workspace_roles import workspace_roles_from_env
 
     app.include_router(build_reconfigure_router(meeting_repo, command_publisher,
                                                 workspace_roles or workspace_roles_from_env()))
@@ -319,13 +329,13 @@ def create_app(
         lambda user_id: _bot_context.fetch_bot_context(user_id), language_probe or HealthProbe()))
 
     # --- chat-send: POST /bots/{platform}/{native_meeting_id}/chat → acts.v1 `chat_send` on the same
-    #     command bus (lifecycle/chat_router.py) ---
+    #     command bus (outputs/chat) ---
     from vexa_meeting_api.outputs.chat.router import build_chat_router
 
     app.include_router(build_chat_router(meeting_repo, command_publisher))
 
     # --- speak: POST/DELETE /bots/{platform}/{native_meeting_id}/speak → acts.v1 `speak` /
-    #     `speak_stop` on the same command bus (lifecycle/speak_router.py) ---
+    #     `speak_stop` on the same command bus (bots/commands/speak.py) ---
     from vexa_meeting_api.bots.commands.speak import build_speak_router
 
     app.include_router(build_speak_router(meeting_repo, command_publisher))

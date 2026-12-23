@@ -39,8 +39,8 @@ from vexa_meeting_api.bots.spawn import request_bot
 from vexa_meeting_api.bots.spawn import hot_launches as kept_launches
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
 from vexa_meeting_api.bots.spawn.ports import merge_data
-from vexa_meeting_api.bots.lifecycle.meet_respawn import decision as meet_respawn
-from vexa_meeting_api.bots.lifecycle.machine import LifecycleSink
+from vexa_meeting_api.bots.lifecycle import meet_respawn
+from vexa_meeting_api.bots.lifecycle.sink import LifecycleSink
 from vexa_meeting_api.events.webhooks.envelope import INTERNAL_DATA_KEYS
 from doubles.places import MEETINGS, REPO
 
@@ -1020,6 +1020,18 @@ def test_a_named_source_that_cannot_be_loaded_stops_the_start(monkeypatch, value
     from vexa_meeting_api.machinery.infra.declared_settings import ConfigError
     with pytest.raises(ConfigError):
         settings.check_bot_hot_source()
+
+
+@pytest.mark.parametrize("value", ["gcs", "S3", "s3_source"])
+def test_an_unknown_short_name_stops_the_start_and_is_named(monkeypatch, value):
+    monkeypatch.setattr(deployment, "_default", None)
+    monkeypatch.setenv(ENV_SOURCE, value)
+    from vexa_meeting_api.boot import settings
+    from vexa_meeting_api.machinery.infra.declared_settings import ConfigError
+    with pytest.raises(ConfigError) as refused:
+        settings.check_bot_hot_source()
+    assert ENV_SOURCE in str(refused.value) and repr(value) in str(refused.value) and "s3" in str(refused.value)
+    assert default_hot_bots() is None
 
 
 def test_what_a_source_returns_is_checked_like_anything_else():

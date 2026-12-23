@@ -10,7 +10,8 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 
 from vexa_meeting_api.bots.lifecycle import MeetingStore
-from vexa_meeting_api.bots.lifecycle.receiver import conforms, create_app
+from vexa_meeting_api.bots.lifecycle.callbacks.alone import create_app
+from vexa_meeting_api.bots.lifecycle.receiver import conforms
 
 ENDPOINT = "/bots/internal/callback/lifecycle"
 

@@ -1,6 +1,6 @@
 """Take in one message of the bots' segment stream: store what it says and publish it live.
 
-A message is one of five kinds (transcript.v1), and each has one handler below; ``ingest`` only
+A message is one of six kinds (transcript.v1), and each has one handler below; ``ingest`` only
 chooses it. Whether the entry may speak for its meeting is decided before it gets here
 (``stream_worker.admitted``). What is published is best-effort: the words are stored by then, so a
 failed publish is logged and never raised, or the batch would stay unacknowledged and be stored again.
@@ -11,6 +11,7 @@ import json
 from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, Optional
 
+from vexa_meeting_api.bots.commands import ActResults
 from vexa_meeting_api.machinery.infra.env_flags import env_flag
 from vexa_meeting_api.machinery.infra.logs import log_event
 from vexa_meeting_api.outputs.chat.segments import chat_channel, chat_frame, is_chat
@@ -21,19 +22,24 @@ Handler = Callable[[TranscriptStore, RedisBus, dict], Awaitable[int]]
 
 
 async def ingest(store: TranscriptStore, redis: RedisBus, message: dict, *,
-                 written_at: Optional[datetime] = None) -> int:
+                 written_at: Optional[datetime] = None, act_results: Optional[ActResults] = None) -> int:
     """Process one stream message (``{"payload": "<json>"}``). Returns how many segments were
     stored. A malformed message, or one of a kind that has no handler, stores nothing. A store that
     does not answer raises.
 
     ``written_at``, for a message that is taken again: when the bot wrote it. Only what is still news
-    since then is taken in (``_still_news``)."""
+    since then is taken in (``_still_news``).
+
+    ``act_results`` keeps what the bot answered to a command it cannot carry out; without it such an
+    answer is ignored."""
     data = _decode_payload(message)
     if data is not None and written_at is not None:
         data = await _still_news(store, data, written_at)
     if data is None:
         return 0
     kind = data.get("type", "transcription")
+    if kind == "act_result":
+        return await _keep_act_result(act_results, data)
     handler = HANDLERS.get(kind) if isinstance(kind, str) else None
     return await handler(store, redis, data) if handler else 0
 
@@ -137,7 +143,20 @@ async def _settle_chat_send(store: TranscriptStore, redis: RedisBus, data: dict)
     return 0
 
 
-#: transcript.v1 message type -> what is done with it. Any other type is ignored.
+async def _keep_act_result(act_results: Optional[ActResults], data: dict) -> int:
+    """``act_result``: the bot could not carry out a command. Kept for whoever sent it; not a word anyone
+    said, so it is neither stored nor published with the transcript. A fault never aborts the batch."""
+    meeting_id = _meeting_id(data)
+    if meeting_id is not None and act_results is not None:
+        try:
+            await act_results.keep(meeting_id, str(data.get("action") or ""), str(data.get("outcome") or ""))
+        except Exception as e:  # noqa: BLE001 — best-effort, like every typed bus message
+            _log_publish_failure(meeting_id, e)
+    return 0
+
+
+#: transcript.v1 message type -> what is done with it. ``act_result`` is handled in ``ingest``; any other
+#: type is ignored.
 HANDLERS: dict[str, Handler] = {
     "transcription": _store_segments,
     "transcript": _store_segments,

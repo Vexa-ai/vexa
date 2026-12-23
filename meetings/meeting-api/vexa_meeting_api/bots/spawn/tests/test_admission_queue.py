@@ -83,7 +83,7 @@ class _Roles:
         self.role, self.down = role, down
 
     async def role_of(self, user_id, workspace_id):
-        from vexa_meeting_api.bots.lifecycle.reconfigure import RoleUnavailable
+        from vexa_meeting_api.doors.outbound.workspace_roles import RoleUnavailable
         if self.down:
             raise RoleUnavailable("down")
         return self.role
@@ -526,14 +526,14 @@ async def test_a_stop_cancels_a_queued_request(monkeypatch):
 async def test_a_stop_clears_the_stored_start_even_when_read_before_it_was_queued(monkeypatch):
     # The stop path read the row as `scheduled`; a queued start claimed it before the write. The
     # write clears the stored start whatever status it was read with.
-    from vexa_meeting_api.bots.lifecycle.stop import router as stop_router
+    from vexa_meeting_api.bots.lifecycle.stop.endings import cancel_planned
 
     _context(monkeypatch, _ctx(**ON))
     repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
     await _spawn(repo, runtime, A, "m-1")
     q = await _spawn(repo, runtime, A, "m-2", passcode="p")
     stale = {**repo._meetings[q["id"]], "status": "scheduled"}
-    await stop_router._cancel_planned(repo, stale)
+    await cancel_planned(repo, stale)
     row = repo._meetings[q["id"]]
     assert row["status"] == "failed"
     assert row["data"]["queued_request"] is None
@@ -564,7 +564,7 @@ class _Authority:
         self.limit, self.reason, self.asked = limit, reason, 0
 
     async def decide(self, request):
-        from vexa_meeting_api.bots.authority.models import ServiceAuthorityDecision
+        from vexa_meeting_api.bots.authority import ServiceAuthorityDecision
         self.asked += 1
         allow = request.active_concurrency < self.limit
         return ServiceAuthorityDecision(

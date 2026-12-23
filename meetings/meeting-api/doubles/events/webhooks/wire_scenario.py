@@ -47,11 +47,11 @@ class Recorder:
 @contextmanager
 def _frozen_clock():
     """Every envelope timestamp the lifecycle path stamps itself comes from one fixed instant."""
-    import vexa_meeting_api.bots.lifecycle.machine as machine
-    import vexa_meeting_api.bots.lifecycle.callbacks.router as mount
+    import vexa_meeting_api.bots.lifecycle.sink as sink
+    import vexa_meeting_api.bots.lifecycle.callbacks.announce as announce
     import vexa_meeting_api.bots.lifecycle.status_webhook as webhook
 
-    saved = [(module, module.datetime) for module in (machine, mount, webhook)
+    saved = [(module, module.datetime) for module in (sink, announce, webhook)
              if hasattr(module, "datetime")]
     for module, _ in saved:
         module.datetime = _FrozenDatetime

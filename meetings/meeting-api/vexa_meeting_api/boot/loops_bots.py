@@ -13,14 +13,14 @@ from vexa_meeting_api.boot.parts import BootParts, Pass
 from vexa_meeting_api.boot.status_frames import status_publisher
 from vexa_meeting_api.bots import authority
 from vexa_meeting_api.bots.lifecycle import reconcile as sweeps
-from vexa_meeting_api.bots.lifecycle.machine import TransitionSource
-from vexa_meeting_api.bots.lifecycle.meet_respawn.decision import respawn_due
-from vexa_meeting_api.bots.lifecycle.reconfigure import workspace_roles_from_env
+from vexa_meeting_api.bots.lifecycle.status import TransitionSource
+from vexa_meeting_api.doors.outbound.workspace_roles import workspace_roles_from_env
 from vexa_meeting_api.bots.spawn import admission_queue as queue
 from vexa_meeting_api.bots.spawn import booking
 from vexa_meeting_api.bots.spawn.auto_join import sweep as auto_join_sweep
 from vexa_meeting_api.bots.spawn.bot_context import bot_context_fetcher
 from vexa_meeting_api.bots.spawn.request_bot import admit_queued_request
+from vexa_meeting_api.bots.spawn.respawn_sweep import respawn_due
 
 log = logging.getLogger("meeting_api.entrypoint")
 

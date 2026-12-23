@@ -3,7 +3,7 @@
   transcription, naming and capture values can be set within bounds, for test rooms, chosen people or
   workspaces, a share of launches, or everyone; one language can have its own transcription window. A bot checks every bundle against keys in its image and runs
   its own code when anything does not check out; a variant that joins badly stops being chosen. Off unless
-  `VEXA_BOT_HOT_SOURCE` names the source a deployment provides (`module:factory`); a named source that cannot be
+  `VEXA_BOT_HOT_SOURCE` names the source (`s3`, or a deployment's own as `module:factory`); a named source that cannot be
   loaded stops meeting-api at start. See `core/meetings/contracts/bot-hot.v1`.
 - **In every bot, also with hot bots off:** on Microsoft Teams the bot keeps the meeting from switching to audio codecs whose frames it
   cannot read (it changes the calling configuration the Teams page receives), and the times of

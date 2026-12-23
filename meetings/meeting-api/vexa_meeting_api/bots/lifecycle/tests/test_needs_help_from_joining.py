@@ -32,13 +32,9 @@ from fastapi.testclient import TestClient
 from vexa_meeting_api import create_app
 from vexa_meeting_api.bots.spawn.fakes import InMemoryMeetingRepo
 from vexa_meeting_api.bots.spawn.ports import WorkloadUnknown
-from vexa_meeting_api.bots.lifecycle.machine import (
-    BotStatus,
-    FailureStage,
-    LifecycleSink,
-    MeetingStore,
-    can_transition,
-)
+from vexa_meeting_api.bots.lifecycle.record import MeetingStore
+from vexa_meeting_api.bots.lifecycle.sink import LifecycleSink
+from vexa_meeting_api.bots.lifecycle.status import BotStatus, FailureStage, can_transition
 
 ENDPOINT = "/bots/internal/callback/lifecycle"
 NO_INDICATORS = (
@@ -282,12 +278,12 @@ def _sweep(repo, client, runtime, untracked_since=None) -> int:
 
 @pytest.mark.parametrize("status, torn_down", [("needs_help", ["wl-help"]), ("active", [])])
 def test_a_stop_deletes_the_bot_that_waits_for_help_and_only_asks_an_active_one(status, torn_down):
-    from vexa_meeting_api.bots.lifecycle.stop.router import _teardown_stopped
+    from vexa_meeting_api.bots.lifecycle.stop.teardown import teardown_stopped
 
     repo, runtime = InMemoryMeetingRepo(), _Runtime()
     m = _seed(repo, status=status)
     repo._meetings[m["id"]]["bot_container_id"] = "wl-help"
-    asyncio.run(_teardown_stopped(repo, runtime, [dict(repo._meetings[m["id"]])], {}))
+    asyncio.run(teardown_stopped(repo, runtime, [dict(repo._meetings[m["id"]])], {}))
     assert runtime.deleted == torn_down
 
 
@@ -337,11 +333,11 @@ def test_without_a_stop_the_bot_keeps_the_whole_wait():
 def test_user_stop_keeps_needs_help_instead_of_stopping():
     """`stopping` rehydrates as ACTIVE and is completed by the sweeps; writing it over a bot that
     never got in is the #807 laundering. A stop keeps `needs_help`."""
-    from vexa_meeting_api.bots.lifecycle.stop.router import _mark_stop_requested
+    from vexa_meeting_api.bots.lifecycle.stop.intent import mark_stop_requested
 
     repo = InMemoryMeetingRepo()
     m = _seed(repo, status="needs_help")
-    asyncio.run(_mark_stop_requested(repo, dict(repo._meetings[m["id"]])))
+    asyncio.run(mark_stop_requested(repo, dict(repo._meetings[m["id"]])))
     row = repo._meetings[m["id"]]
     assert row["status"] == "needs_help"
     assert row["data"].get("stop_requested") is True

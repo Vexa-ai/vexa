@@ -69,7 +69,7 @@ async def check_workspace(roles: Any, user_id: int, workspace_id: Optional[str])
     identity. Not a member or read-only: ``Refused``. Identity unreadable: ``StillQueued``."""
     if not workspace_id:
         return
-    from vexa_meeting_api.bots.lifecycle.reconfigure import RoleUnavailable
+    from vexa_meeting_api.doors.outbound.workspace_roles import RoleUnavailable
 
     try:
         role = await roles.role_of(user_id, workspace_id)

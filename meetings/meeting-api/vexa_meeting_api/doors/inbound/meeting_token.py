@@ -7,7 +7,7 @@ meeting-api is the only service that mints or verifies a MeetingToken. ``bot_spa
 ``session_uid``), and places it in the bot's invocation. The bot presents it as
 ``Authorization: Bearer <token>`` on the only three doors it calls:
 
-  * the lifecycle callback (``lifecycle.mount``), where the session is the event's
+  * the lifecycle callback (``bots.lifecycle.callbacks``), where the session is the event's
     ``connection_id``;
   * the recording chunk and signal-tape upload (``recordings.router``), where the session is the
     request's ``session_uid``;

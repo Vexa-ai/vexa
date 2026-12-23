@@ -1263,7 +1263,7 @@
     "-1"
    ],
    "default": "3",
-   "description": "Google Meet refusal: bot pods per meeting, the first included (1..5; 1 turns the respawn off). When Meet refuses an anonymous bot's join (google_meet_join_refused) the meeting stays joining and a new pod is started on the same row (lifecycle/meet_respawn.py)",
+   "description": "Google Meet refusal: bot pods per meeting, the first included (1..5; 1 turns the respawn off). When Meet refuses an anonymous bot's join (google_meet_join_refused) the meeting stays joining and a new pod is started on the same row (bots/lifecycle/meet_respawn)",
    "targets": []
   },
   {
@@ -1285,6 +1285,13 @@
    ],
    "default": "900",
    "description": "Google Meet refusal: no new pod starts later than this (s) after the meeting's first spawn (60..1800); past it the refusal is the meeting's terminal",
+   "targets": []
+  },
+  {
+   "key": "VEXA_MEET_ROOM_ROUTING",
+   "class": "defaulted",
+   "default": "(unset: off)",
+   "description": "Google Meet: how the first bot of a meeting joins when the request names no bot account. Off: as a guest. On (1, true, yes or on): what earlier bots met in the same room decides, so a room that refused guests gets a signed-in company account. Any other value is off. Read on every start of a bot (bots/spawn/room_memory.py)",
    "targets": []
   },
   {
@@ -1697,6 +1704,13 @@
    "targets": []
   },
   {
+   "key": "VEXA_BOT_ACCOUNT_MAX_MEETINGS",
+   "class": "defaulted",
+   "default": "10",
+   "description": "how many live meetings one bot account serves at once (1..100; any other value is the default). With every company account full the bot joins as a guest; a request that names a full account answers 409. Starts at the same moment can go past it. Read on every start of a bot (bots/bot_accounts/settings.py)",
+   "targets": []
+  },
+  {
    "key": "BOT_ACCOUNTS_REAPER_INTERVAL_S",
    "class": "defaulted",
    "type": "number",
@@ -1734,7 +1748,7 @@
    "targets": [
     "compose"
    ],
-   "description": "hot bots (bot_hot/, contract bot-hot.v1): the source a deployment provides, as `module:factory` (bots/hot/ports.py HotSource: read(key) and link(key)). Set: each launch's join code, page capture code and joining, transcription and naming values come from the signed rollout the source holds, are sent to the bot in VEXA_BOT_HOT_CONFIG and recorded in meetings.data.bot_hot. Set but malformed, not importable, or a factory that raises: meeting-api does not start. Unset, or with no readable rollout: every bot runs its image"
+   "description": "hot bots (bot_hot/, contract bot-hot.v1): where the rollout comes from: `s3` for an S3 bucket (its settings are BOT_HOT_*), or a source of the deployment's own as `module:factory` (bots/hot/ports.py HotSource: read(key) and link(key)). Set: each launch's join code, page capture code and joining, transcription and naming values come from the signed rollout the source holds, are sent to the bot in VEXA_BOT_HOT_CONFIG and recorded in meetings.data.bot_hot. Set but an unknown short name, malformed, not importable, or a factory that raises: meeting-api does not start. Unset, or with no readable rollout: every bot runs its image"
   },
   {
    "key": "VEXA_BOT_HOT_KEYS",
@@ -1744,6 +1758,13 @@
     "compose"
    ],
    "description": "the PUBLIC Ed25519 keys a rollout may be signed by, a JSON list of {\"id\", \"ed25519_public_pem\"}, as in the bot image's hot/keys.json"
+  },
+  {
+   "key": "VEXA_BOT_HOT_AUDIO_WITHIN_S",
+   "class": "defaulted",
+   "default": "(unset: judged when the launch ends, with a window of 300 s)",
+   "description": "hot bots: how long (s) a joined bot may hear no audio before its launch counts as failed for the automatic stop, and that running launches are judged too (60..3600; a whole number outside is held to the nearer end, anything else is unset). Read once at the start (bots/hot/autostop/thresholds.py)",
+   "targets": []
   },
   {
    "key": "BOT_HOT_BUCKET",

@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import Mapping, Optional
 from urllib.parse import quote
 
-from vexa_meeting_api.bots.hot.store import at_boot
+from vexa_meeting_api.bots.hot import at_boot
 from vexa_meeting_api.bots.lifecycle.reconcile import default_preactive_grace
 from vexa_meeting_api.bots.spawn.auth_session import auth_session_config
 from vexa_meeting_api.bots.spawn.auto_join.block_list import BLOCK_ENV, deployment_block

@@ -431,7 +431,7 @@ Off unless a source is named: every bot then runs its image.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `VEXA_BOT_HOT_SOURCE` | empty (hot bots off) | Where the rollout and its bundles come from, as `module:factory`. `vexa_meeting_api.bots.hot.s3_source:S3Source` reads them from an S3 bucket. A source that cannot be loaded, or lacks a setting it needs, stops meeting-api at start. |
+| `VEXA_BOT_HOT_SOURCE` | empty (hot bots off) | Where the rollout and its bundles come from: `s3` for an S3 bucket, or a source of your own as `module:factory`. An unknown name, or a source that cannot be loaded or lacks a setting it needs, stops meeting-api at start. |
 | `VEXA_BOT_HOT_KEYS` | empty (no rollout is accepted) | The public Ed25519 keys a rollout may be signed by: a JSON list of objects with `id` and `ed25519_public_pem`. |
 | `BOT_HOT_BUCKET` | none | The bucket that holds `rollout.json` and `bundles/`. The S3 source needs it. |
 | `BOT_HOT_S3_ACCESS_KEY` / `BOT_HOT_S3_SECRET_KEY` | none | A credential that may only read those objects. The S3 source needs both and uses no other credential. |

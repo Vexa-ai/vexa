@@ -38,7 +38,7 @@ ignored: an image that predates this contract runs as it is, and reports nothing
   refused rollout keeps the last good one; with none, bots run the image as it is.
 - meeting-api and the bots only read what the deployment's source holds (meeting-api through `VEXA_BOT_HOT_SOURCE`, the
   bots at the links it makes). Only the holder of the signing key writes it. meeting-api comes with one source, for an S3
-  bucket: `VEXA_BOT_HOT_SOURCE=vexa_meeting_api.bots.hot.s3_source:S3Source`
+  bucket: `VEXA_BOT_HOT_SOURCE=s3`
   ([its settings](../../../meeting-api/vexa_meeting_api/bots/hot/README.md)).
 - Every environment, a test stand too, must have a signing key of its own: nothing else in a rollout or a bundle says where it is for.
 - The repository's `hot/keys.json` is empty: a stock image never downloads anything.

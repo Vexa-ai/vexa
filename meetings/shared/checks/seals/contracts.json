@@ -59,7 +59,7 @@
   "meetings/shared/contracts/session-profile.v1": "b43e8b6438e84e496f3c4c5f85651fce844598489f167668e127e77fdaa22930",
   "meetings/shared/contracts/signin.v1": "882d71cc65fb430a86878ebfd8fb14de4ed60e333829930304dd5c11eccb24e1",
   "meetings/shared/contracts/subject-ticket.v1": "0c2880702eb11aacaa7012c80096ca923c4c3c1dd9f4ff5b6c741bd66cd75a03",
-  "meetings/shared/contracts/transcript.v1": "37dbbdb628512331cf7b4a4a168980cbf444a8822582099c0a4e52b931ffd803",
+  "meetings/shared/contracts/transcript.v1": "ba1b6b5ef2e14924bef16f2f86dba0b431f43af181eefc612fa57a8e4876c34f",
   "meetings/shared/contracts/transcription-language.v1": "bd045f0335fce7edb9e993d0ab5f8d20706381d6b2372c1eb81db5f0251933c1",
   "meetings/shared/contracts/transcription.v1": "97efb967bdc04688d9117237dd3dd69f02e7a401a96476ee9265b6b1508b9853",
   "meetings/shared/contracts/webhook.v1": "13c937e8c9822a723cd8b36459b3432ca1bc71f08d8169f8d40be39eaee5a7ca",
