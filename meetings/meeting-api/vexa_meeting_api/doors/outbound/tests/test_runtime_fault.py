@@ -1010,7 +1010,7 @@ def test_what_comes_after_the_budget_is_the_mask_and_never_raw():
 
 
 def test_a_full_bot_log_is_within_the_budget():
-    """50 KB is the most that is stored (lifecycle/machine.py)."""
+    """50 KB is the most that is stored (bots/lifecycle/record.py)."""
     for line in ("a" * 40, "a" * 100, "a" * 2000):
         data = {"bot_logs": [line] * (50 * 1024 // len(line)), "status_transition": [{"reason": "r" * 500}] * 40}
         assert st.safe_row_data(data) is data

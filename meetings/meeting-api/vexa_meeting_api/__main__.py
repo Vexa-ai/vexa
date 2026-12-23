@@ -715,7 +715,7 @@ def _attach_background_loops(
         # so the FSM → persist → webhook → ws-publish path fires identically (no duplicate logic).
         if meeting_repo is None or not hasattr(meeting_repo, "list_stale_stopping"):
             return
-        from vexa_meeting_api.bots.lifecycle.machine import TransitionSource as _TS
+        from vexa_meeting_api.bots.lifecycle.status import TransitionSource as _TS
         from vexa_meeting_api.bots.lifecycle.reconcile import (
             reconcile_stale_nonterminal_sweep,
             reconcile_stale_stopping_sweep,

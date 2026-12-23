@@ -11,7 +11,7 @@ import pytest
 
 from vexa_meeting_api.bots.spawn.ports import START_HEARD, WORKLOAD_LEFT
 from vexa_meeting_api.bots.lifecycle.stop import teardown
-from vexa_meeting_api.bots.lifecycle.machine import TransitionSource
+from vexa_meeting_api.bots.lifecycle.status import TransitionSource
 from vexa_meeting_api.bots.lifecycle.reconcile import workloads_left_sweep
 from tests.postgres.test_unstarted_requests import LOG, A, B, _old, _Runtime, _stop, _token_secret  # noqa: F401
 from tests.postgres.test_seat_count import SEATS, USER, _run, pytestmark  # noqa: F401

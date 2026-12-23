@@ -171,7 +171,7 @@ def delete_live_mode() -> str:
 # these; they sit BEFORE `requested` and are NEVER passed to the bot FSM (LifecycleSink.apply_change).
 _INTENT_STATUSES = frozenset({"idle", "scheduled"})
 # FSM-owned values the intent endpoint MUST reject (422) — the bot lifecycle owns everything from
-# `requested` onward (machine.py); the user cannot set these directly.
+# `requested` onward (bots/lifecycle/status.py); the user cannot set these directly.
 _FSM_OWNED_STATUSES = frozenset({
     "requested", "joining", "awaiting_admission", "needs_help",
     "active", "stopping", "completed", "failed",

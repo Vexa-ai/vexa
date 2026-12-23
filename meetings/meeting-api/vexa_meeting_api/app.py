@@ -41,7 +41,8 @@ from vexa_meeting_api.outputs import recordings as _recordings
 from vexa_meeting_api.doors.inbound import route_scopes
 from vexa_meeting_api.outputs.transcripts.app import build_router as _build_collector_router
 from vexa_meeting_api.outputs.transcripts.ports import RedisBus, TranscriptStore
-from vexa_meeting_api.bots.lifecycle.machine import LifecycleSink, MeetingStore
+from vexa_meeting_api.bots.lifecycle.record import MeetingStore
+from vexa_meeting_api.bots.lifecycle.sink import LifecycleSink
 from vexa_meeting_api.bots.lifecycle.callbacks.router import mount_lifecycle
 from vexa_meeting_api.machinery.infra.logs import TraceMiddleware
 from vexa_meeting_api.release_version import VERSION

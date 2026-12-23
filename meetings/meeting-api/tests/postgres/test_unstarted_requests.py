@@ -36,7 +36,7 @@ async def _stop(c, native):
 async def _sweep(c, **kw):
     """One pass of the general sweep and of the one for rows without a session."""
     from vexa_meeting_api.bots.lifecycle import reconcile
-    from vexa_meeting_api.bots.lifecycle.machine import TransitionSource
+    from vexa_meeting_api.bots.lifecycle.status import TransitionSource
 
     apply = c.client._transport.app.state.apply_lifecycle_event
 
@@ -677,7 +677,7 @@ def test_a_report_after_any_other_end_deletes_nothing(data):
 @pytest.mark.parametrize("why", ["another workload", "its bot is joining", "its bot is in the lobby",
                                  "the row went on to another workload"])
 def test_a_create_that_started_late_is_not_ended_by_a_start_failed(why):
-    from vexa_meeting_api.bots.lifecycle.machine import TransitionSource
+    from vexa_meeting_api.bots.lifecycle.status import TransitionSource
 
     redis = _RedisUsers()
 
