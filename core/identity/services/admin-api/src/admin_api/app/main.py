@@ -308,6 +308,8 @@ class TokenInfo(BaseModel):
     created_at: Optional[datetime] = None
     last_used_at: Optional[datetime] = None
     expires_at: Optional[datetime] = None
+    # The credential of a signed-in browser, not a key the person made (sessions.is_sign_in).
+    sign_in: bool = False
 
     model_config = {"from_attributes": True}
 
@@ -964,7 +966,8 @@ def create_app() -> FastAPI:
         rows = (await db.execute(
             select(APIToken).where(APIToken.user_id == user_id).order_by(APIToken.id)
         )).scalars().all()
-        return [TokenInfo.model_validate(t) for t in rows]
+        from .sessions import is_sign_in  # noqa: PLC0415
+        return [TokenInfo.model_validate(t).model_copy(update={"sign_in": is_sign_in(t)}) for t in rows]
 
     @app.delete("/admin/tokens/{token_id}", status_code=status.HTTP_204_NO_CONTENT,
                 dependencies=[Depends(verify_admin_token)])

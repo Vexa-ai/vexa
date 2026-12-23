@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUserId } from "@/lib/auth-utils";
+import { LOGIN_KEY_NAME } from "@/lib/vexa-admin-api";
 
 const getAdminConfig = () => {
   const VEXA_ADMIN_API_URL = process.env.VEXA_ADMIN_API_URL || "";
@@ -34,7 +35,8 @@ export async function GET(request: NextRequest) {
     }
 
     const userData = await response.json();
-    const keys = (userData.api_tokens || []).map(
+    const own = (userData.api_tokens || []).filter((t: { name?: string }) => t.name !== LOGIN_KEY_NAME);
+    const keys = own.map(
       (t: { id: number; token: string; scopes?: string[]; name?: string; created_at: string; last_used_at?: string; expires_at?: string }) => ({
         id: String(t.id),
         token: t.token,

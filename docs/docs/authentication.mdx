@@ -110,8 +110,11 @@ the older ones. So when you audit a user's tokens —
 curl "$ADMIN/admin/users/1/tokens" -H "X-Admin-API-Key: $ADMIN_TOKEN"
 ```
 
-— the `terminal-login`-named entries are login sessions (capped, not unbounded), while any
-differently-named entries are self-serve keys the user minted and are never pruned by login.
+— the entries with `"sign_in": true` are signed-in browsers: `terminal-login` (capped, not unbounded),
+and `webapp-login`, `dashboard-login` and `company:<id>` where those apps are used. The rest are keys
+someone asked for, and login never prunes them. Under **Settings → API tokens** the terminal lists a
+person's own keys, and folds their signed-in browsers into a group of their own, where each can be
+revoked. A key made there cannot take one of the sign-in names.
 
 ## Who may sign in to the terminal
 

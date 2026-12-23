@@ -262,11 +262,21 @@ export async function createUser(data: {
   });
 }
 
+/** The name of the key a sign-in puts in the browser's cookie. The key list leaves it out. */
+export const LOGIN_KEY_NAME = "dashboard-login";
+/** How long that key lives: the 30 days of the cookie that carries it. */
+const LOGIN_KEY_SECONDS = 60 * 60 * 24 * 30;
+
 /**
- * Create API token for user
+ * Mint the key a sign-in puts in the browser's cookie. It ends when the cookie does.
  */
 export async function createUserToken(userId: string): Promise<ApiResult<{ token: string }>> {
-  return adminRequest<{ token: string }>(`/admin/users/${userId}/tokens?scopes=bot,tx,browser`, {
+  const q = new URLSearchParams({
+    scopes: "bot,tx,browser",
+    name: LOGIN_KEY_NAME,
+    expires_in: String(LOGIN_KEY_SECONDS),
+  });
+  return adminRequest<{ token: string }>(`/admin/users/${encodeURIComponent(userId)}/tokens?${q}`, {
     method: "POST",
   });
 }

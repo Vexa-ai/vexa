@@ -6,7 +6,7 @@
  *  resolved from the auth cookies (currentUser.ts) — a user_id from the client is never accepted (P20).
  */
 import { NextResponse, type NextRequest } from "next/server";
-import { TERMINAL_LOGIN_TOKEN_NAME, listUserTokens, mintUserToken } from "../auth/adminApi";
+import { isSignInName, listUserTokens, mintUserToken } from "../auth/adminApi";
 import { currentUser } from "./currentUser";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +22,9 @@ export async function GET() {
   if (!listed.ok) {
     return NextResponse.json({ error: listed.error || "Failed to list tokens" }, { status: listed.status || 502, headers: NO_STORE });
   }
-  return NextResponse.json({ tokens: listed.data ?? [] }, { headers: NO_STORE });
+  // admin-api says which rows are signed-in browsers; the name answers for one that does not say.
+  const tokens = (listed.data ?? []).map((t) => ({ ...t, sign_in: t.sign_in ?? isSignInName(t.name) }));
+  return NextResponse.json({ tokens }, { headers: NO_STORE });
 }
 
 export async function POST(request: NextRequest) {
@@ -43,7 +45,7 @@ export async function POST(request: NextRequest) {
   const name = typeof body.name === "string" && body.name.trim() ? body.name.trim().slice(0, 255) : undefined;
   // The sign-in's own names are reserved: a self-serve key named like a login credential would pass as
   // one (the login-token prune bounds every key under that name).
-  if (name && (name.toLowerCase() === TERMINAL_LOGIN_TOKEN_NAME || /^company:/i.test(name))) {
+  if (name && isSignInName(name)) {
     return NextResponse.json({ error: `"${name}" is reserved for sign-in; choose another name` }, { status: 400, headers: NO_STORE });
   }
   const expiresIn = typeof body.expiresIn === "number" && Number.isFinite(body.expiresIn) && body.expiresIn > 0
