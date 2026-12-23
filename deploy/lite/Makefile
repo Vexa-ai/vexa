@@ -33,7 +33,7 @@ LAST_TAG_FILE  := $(ROOT)/deploy/lite/.last-tag
 NETWORK           ?= vexa-lite-net
 PG_CONTAINER      ?= vexa-lite-postgres
 # Pinned by digest, the same bytes as deploy/compose and the Helm chart (scripts/infra-image-digest.test.mjs).
-PG_IMAGE          ?= postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+PG_IMAGE          ?= postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
 STORAGE_CONTAINER ?= vexa-lite-storage
 APP_CONTAINER     ?= vexa-lite
 PG_VOLUME         ?= vexa-lite-pgdata
@@ -48,7 +48,7 @@ HOST_AGENT_PORT     ?= 8100
 # under data/<bucket>/ in STORAGE_VOLUME; S3 metadata (content type, ETag) rides in extended
 # attributes, so back the volume up with an attribute-preserving copy (rsync -aX, cp -a).
 # meeting-api keeps its MINIO_* variable names; they now point at this sidecar.
-STORAGE_IMAGE     ?= versity/versitygw:v1.10.0@sha256:89cad13cc981986ee284cbafea4613f9533ce6fd5f37a2c96c4c4fb8adb3a316
+STORAGE_IMAGE     ?= versity/versitygw:v1.12.0@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158
 STORAGE_VOLUME    ?= vexa-lite-storagedata
 # The storage root credentials have no default: they live in .env (MINIO_ACCESS_KEY, MINIO_SECRET_KEY),
 # minted there by storage-credentials.sh when unset or published. Set both here to use your own; a

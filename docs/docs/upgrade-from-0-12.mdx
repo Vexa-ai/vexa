@@ -558,6 +558,10 @@ A mailbox invitation now sends its bot from a keyed schedule one minute before t
 
 ## After the upgrade, once
 
+**Check your PostgreSQL indexes.** The bundled database is now PostgreSQL 17.12, which asks for a rebuild of
+some indexes that already exist. Vexa's own schema has none that must be rebuilt; indexes you added may. The read-only check is in
+[Deployment → One-time steps after upgrading](/deployment#postgresql-17-12).
+
 **Clear the transcript feeds of meetings deleted on 0.12.** Optional; it frees Redis memory and
 touches nothing else. Commands for each surface are in
 [Deployment → One-time steps after upgrading](/deployment#one-time-steps-after-upgrading).

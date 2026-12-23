@@ -1,10 +1,17 @@
 # deploy/Dockerfile · one image: brain-api (default; the worker is a thread inside it), brain-migrate, brain-verify.
 # Build from the repository top, with core/brain/ as the context:  docker build -f core/brain/deploy/Dockerfile --build-arg BRAIN_BUILD=<label> -t brain:<label> core/brain/
-FROM python:3.12-slim
+# The packages come from deploy/uv.lock, hashes checked; uv resolves the venv in the first stage and is not in the final image.
+FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS packages
+RUN pip install --no-cache-dir uv==0.13.4
+COPY deploy/pyproject.toml deploy/uv.lock /src/
+RUN UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT=/opt/venv uv sync --project /src --frozen --no-install-project --no-dev --no-cache
+
+FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
 RUN apt-get update && apt-get install -y --no-install-recommends postgresql-client \
  && rm -rf /var/lib/apt/lists/* \
- && pip install --no-cache-dir psycopg==3.3.9 psycopg-binary==3.3.9 psycopg-pool==3.3.3 cryptography==51.0.1 Pillow==13.0.0 \
  && useradd --uid 10001 --create-home brain
+COPY --from=packages /opt/venv /opt/venv
+ENV PATH=/opt/venv/bin:$PATH
 WORKDIR /app
 COPY core/api/ core/api/
 COPY core/sql/ core/sql/
@@ -24,7 +31,7 @@ COPY core/contracts/ core/contracts/
 COPY core/install.sh core/build-schema.sh core/
 COPY contracts.seal.json core.seal.json broker.seal.json schema.seal.json check ./
 COPY deploy/seal/ deploy/seal/
-COPY deploy/Dockerfile deploy/imagecheck.sh deploy/
+COPY deploy/Dockerfile deploy/pyproject.toml deploy/uv.lock deploy/imagecheck.sh deploy/
 RUN SEAL_IN_IMAGE=1 python deploy/bin/seal check
 RUN PYTHONPATH=core/api python -B -c "import agent.start"
 # STAND ONLY: the bootstrap stand-in (fixture core-company, its `root` is "all"); loaded only when BOOTSTRAP_FIXTURE=1

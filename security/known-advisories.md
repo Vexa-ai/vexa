@@ -7,16 +7,19 @@ the date it comes back for review. An entry is removed when the dependency that 
 ## Dependencies (OSV-Scanner)
 
 Allow files: [`osv-scanner.toml`](../osv-scanner.toml) (for `pnpm-lock.yaml`),
-[`clients/terminal/osv-scanner.toml`](../clients/terminal/osv-scanner.toml) and
-[`services/dashboard/osv-scanner.toml`](../services/dashboard/osv-scanner.toml). OSV-Scanner reads the
+[`clients/terminal/osv-scanner.toml`](../clients/terminal/osv-scanner.toml),
+[`core/identity/services/admin-api/osv-scanner.toml`](../core/identity/services/admin-api/osv-scanner.toml),
+[`core/brain/core/api/osv-scanner.toml`](../core/brain/core/api/osv-scanner.toml) and
+[`core/brain/deploy/osv-scanner.toml`](../core/brain/deploy/osv-scanner.toml). OSV-Scanner reads the
 file beside each lockfile.
 
 | Advisory | Package | Severity | Why it is accepted | Review by |
 |---|---|---|---|---|
-| [GHSA-hp3w-g68c-fv3c](https://osv.dev/GHSA-hp3w-g68c-fv3c) | `sprintf-js` 1.1.3 | Medium | No fixed release exists. Reached only through `roarr` ← `global-agent` ← `onnxruntime-node`, which formats its own log lines while its postinstall downloads the ONNX runtime; no request data reaches it. | 2026-12-31 |
 | [GHSA-238p-pmpm-9mq7](https://osv.dev/GHSA-238p-pmpm-9mq7) | `katex` 0.16.47 | Low | A trust bypass that needs prototype pollution to exist already. Reached through `mermaid` in the terminal's diagram rendering; the fix (0.18.2) is outside mermaid 11's `^0.16` range. | 2026-12-31 |
-| [GHSA-vfj7-8cjw-p6xm](https://osv.dev/GHSA-vfj7-8cjw-p6xm) | `braces` 3.0.3 (`services/dashboard`) | High | No fixed release exists. A dev dependency only (`eslint-config-next` → `@next/eslint-plugin-next` → `fast-glob` → `micromatch`), run at lint time over the repository's own globs; not in the dashboard image. | 2026-12-31 |
-| [GHSA-gcqx-w48m-w2h4](https://osv.dev/GHSA-gcqx-w48m-w2h4) | `deepmerge` 4.3.1 | Medium | No fixed release exists. Reached only through `puppeteer-extra-plugin-user-preferences` ← `puppeteer-extra-plugin-stealth` in the join and remote-browser bots, which merges the stealth plugins' own fixed Chrome preferences; Vexa passes no `userPrefs`, so no request data reaches it. | 2026-12-31 |
+| [GHSA-rr9w-vmjp-9cg9](https://osv.dev/GHSA-rr9w-vmjp-9cg9) | `pillow` 13.0.0 (`core/identity/services/admin-api`, `core/brain/core/api`, `core/brain/deploy`) | Medium | No fixed release exists. It is in `ImageMath`, which neither service calls: one re-encodes profile photos, the other (listed by its tests and by its image) reads fetched images. | 2027-03-31 |
+
+Three entries were removed on 2026-12-23, when their advisories had been withdrawn: `sprintf-js`
+(GHSA-hp3w-g68c-fv3c), `deepmerge` (GHSA-gcqx-w48m-w2h4) and `braces` (GHSA-vfj7-8cjw-p6xm).
 
 ### adm-zip (the advisory the report left open)
 
@@ -56,18 +59,41 @@ Allow file: [`.github/trivy-ignore-third-party.yaml`](../.github/trivy-ignore-th
 third-party images the repository pins ([`scripts/pinned-images.mjs`](../scripts/pinned-images.mjs): every compose
 file and Helm chart under `deploy/`, every tracked Dockerfile's base, `docker run` in `deploy/` scripts), never for
 Vexa's own images. Each entry is a fixed CRITICAL or HIGH advisory inside an upstream image, scoped by
-package URL to the package it was found in, and expires on 2026-12-31. Produced from a Trivy 0.74.0 scan
-on 2026-10-10.
+package URL to the package it was found in, and expires on the date it carries. Produced from a Trivy 0.74.0 scan
+on 2026-10-10; the entries that expire on 2027-03-31 were read against OSV on 2026-12-23.
 
 | Image | Role | Findings | Why it is accepted |
 |---|---|---|---|
-| `postgres:17-alpine` | Compose and Helm database | Go standard library inside `gosu` (1 critical, 24 high) | `gosu` runs once at container start to drop from root before exec'ing postgres and reads no network input. Clears when Docker rebuilds `gosu` with a newer Go; the digest pin moves with it. |
+| `postgres:17-alpine` | Compose and Helm database | Go standard library inside `gosu`; `krb5-libs`; BusyBox (3 critical, 16 high in all, 2026-12-23) | `gosu` runs once at container start to drop from root before exec'ing postgres and reads no network input. The `krb5` finding is in `kadmind`, which the image does not run; the BusyBox one is `wget` over FTP, which nothing here uses. Clears when Docker rebuilds the image; the digest pin moves with it. |
+| `edoburu/pgbouncer` (by digest) | Helm connection pooler | Alpine's OpenSSL (2 high) and BusyBox (1 high) | The OpenSSL findings are in its QUIC, CMS, DANE, AES-GCM-SIV and PEM bundle code; PgBouncer uses it for TLS over TCP only. The BusyBox one is `wget` over FTP. |
+| `caddy:2.11.9` (by digest) | Base of the brain's edge | Alpine's OpenSSL (2 high) and BusyBox (1 high) | Caddy is Go and does not load OpenSSL. The edge image upgrades Alpine's packages, so it carries neither. |
+| `versity/versitygw:v1.12.0` (by digest) | Object storage | BusyBox (1 high) | `wget` over FTP, which nothing here uses. |
+| `alpine:3.22` (by digest) | Base of the brain's pooler | Alpine's OpenSSL (2 high) and BusyBox (1 high) | The pooler image upgrades Alpine's packages, so it carries neither. |
+| `livekit/livekit-server:v1.14.1` (by digest) | Calls, off by default | BusyBox (1 high) | `wget` over FTP, which nothing here uses. v1.14.1 replaced v1.13.11 on 2026-12-23: it fixes the two critical and one high `pion/dtls` advisories, and its Alpine no longer has the OpenSSL findings. |
 | `mcr.microsoft.com/playwright:v1.56.0-noble` | Base of `vexa-lite` and `vexa-bot` | npm's bundled `tar`, `glob`, `minimatch`, `brace-expansion`, `picomatch`, `sigstore`, `pacote`, `ip-address`; Ubuntu OpenSSL and GnuPG | npm runs only while those images build. Moving the base moves the browser the bot joins meetings with, which is a release decision. |
-| `litellm/litellm:v1.103.9` | `llm-shim`, off by default (Compose profile) | Python `filelock` in LiteLLM's image | Every LiteLLM release scanned on 2026-10-27 (v1.103.9 to v1.106.4) carries it; the fix is a filelock major. v1.104 and later refuse to start without a master key, which this stateless shim does not set (llm-shim/README.md), so the pin stays on the v1.103 line until that is decided. |
+| `litellm/litellm:v1.103.11` | `llm-shim`, off by default (Compose profile) | Python `filelock` and `dnspython` in LiteLLM's image (2 high) | `dnspython` is used only for e-mail checks and a database the shim does not have. The `filelock` fix is a major version no LiteLLM release scanned on 2026-10-27 takes. v1.104 and later refuse to start without a master key, which this stateless shim does not set (llm-shim/README.md), so the pin stays on the v1.103 line until that is decided. |
 | `fedirz/faster-whisper-server:latest-cpu` (by digest) | Lite `LOCAL_STT`, opt-in | Python and Ubuntu packages, Pillow 10.4.0 among them | The image is no longer maintained upstream (its last CPU build is from 2024-10-01; the project continues as `ghcr.io/speaches-ai/speaches`). Pinned by digest so every install runs the bytes scanned here. speaches is not a drop-in replacement: it configures and loads models differently, and its `0.8.3-cpu` image scanned with more fixed CRITICAL and HIGH findings (45) than this one (19) on 2026-10-22. Replacing the sidecar is a separate change. |
-| `node:22-trixie-slim` (by digest) | Base of the terminal and of the mock-bot CI image | npm's bundled `brace-expansion`, `pacote`, `ip-address`, `picomatch`, `sigstore` | The terminal's runtime stage removes npm, and the built terminal image scans clean (`image-cve-scan.yml`). The mock bot is a CI test image, never published; it moved off `node:20-slim` (6 critical, 33 high) for this base. |
-| `nginx:alpine-slim` (by digest) | Transcription stack load balancer (`deploy/transcription`) | none | `nginx:alpine` of 2026-10-22 carried fixed `curl` and `brotli` advisories with no newer build; the stack moved to `nginx:alpine-slim` of 2026-10-24 (core modules only, all `nginx.conf` uses), which has no fixed CRITICAL or HIGH finding. |
-| `python:3.10-slim` | Base of the operator-built CPU transcription image | `wheel`, `jaraco.context` shipped with the base's packaging tools | Vexa publishes no transcription image; the operator's build inherits them. Part of the transcription image decision (S72). |
-| `nvidia/cuda:12.3.2-cudnn9-runtime-ubuntu22.04` | Base of the operator-built GPU transcription image | Ubuntu 22.04 OpenSSL and GnuPG | As above; moving the CUDA base is part of the transcription image decision (S72). |
+| `node:22-trixie-slim` (by digest) | Source of Node and npm in the agent worker; base of the mock-bot CI image | npm's bundled `tar`, `cross-spawn`, `brace-expansion`, `pacote`, `ip-address`, `picomatch`, `sigstore` (digest of 2026-12-19, scanned 2026-12-23) | npm runs while the worker image is built. The mock bot removes npm once its packages are installed and scans clean. |
+| `nginx:alpine-slim` (by digest) | Transcription stack load balancer (`deploy/transcription`) | BusyBox (1 high) | `wget` over FTP, which nothing here uses. The slim image (core modules only, all `nginx.conf` uses) carries neither `curl` nor `brotli`. |
+| `python:3.10-slim` | Base of the operator-built CPU transcription image | `wheel`, `jaraco.context` shipped with the base's packaging tools | Vexa publishes no transcription image; the operator's build inherits them. Our CPU image upgrades Debian's packages and removes the base's own pip, setuptools and wheel. |
+| `nvidia/cuda:12.3.2-cudnn9-runtime-ubuntu22.04` | Base of the operator-built GPU transcription image | Ubuntu 22.04 OpenSSL and GnuPG | As above; our GPU image upgrades Ubuntu's packages; moving the CUDA base itself is a separate decision. |
 
-`valkey/valkey`, `edoburu/pgbouncer`, `searxng/searxng` and `python:3.12-slim` (the base of every Python service image) had no fixed CRITICAL or HIGH finding. `versity/versitygw:v1.10.0` (built with Go 1.27.3) and `searxng/searxng:2026.10.24-ef0ec03da` scanned the same on 2026-10-25; they replace v1.9.0, which still carried CVE-2026-111943, and 2026.9.5, which carried `certifi` GHSA-6q48-6c7w-9gw2.
+`valkey/valkey`, `searxng/searxng:2026.10.24-ef0ec03da` and `python:3.12-slim` (the base of the Python service images; the digest
+of 2026-12-19) had no fixed CRITICAL or HIGH finding on 2026-12-23.
+
+### Open: fixed upstream, not accepted
+
+Found on 2026-12-23 with Trivy 0.74.0. These are in no allow file, so the image scan fails on them until the pin moves or they
+are read and accepted. Each pin is the current digest of its tag.
+
+| Image | Findings | What clears it |
+|---|---|---|
+| `edoburu/pgbouncer`, `nginx:alpine-slim` | BusyBox CVE-2026-140044 and CVE-2026-38754 (high) | A rebuild by the publisher. |
+| `alpine:3.22`, `caddy:2.11.9` | The same two. Our pooler and edge images upgrade BusyBox and do not carry them. | A rebuild by the publisher, for the scan of the base. |
+| `livekit/livekit-server:v1.14.1`, `versity/versitygw:v1.12.0` | Go standard library 1.27.4 (the same five) and `golang.org/x/net` CVE-2026-97044; BusyBox CVE-2026-38754 in LiveKit (high) | A release built with Go 1.27.5; both pins are the latest release. |
+| `postgres:17-alpine` | Go standard library in `gosu` (CVE-2026-97044, 97048, 97049, 97053) (high) | A rebuild by the publisher. `gosu` reads no network input. |
+| `litellm/litellm:v1.103.11` | OpenSSL 4.0.3, glibc 2.44, Node.js 26.13, `pypdf`, `dnspython` CVE-2026-128089 (29 high) | The v1.104 line and its master key: a decision. |
+| `mcr.microsoft.com/playwright:v1.56.0-noble` | npm's `cross-spawn` CVE-2026-137199 (critical), `tar`, `http-cache-semantics`; Ubuntu apt, glibc, dbus, shadow, brotli (high) | A newer Playwright, which moves the bot's browser: a decision. `vexa-lite` and `vexa-bot` upgrade Ubuntu's packages; `vexa-bot` also removes npm. |
+| `node:22-trixie-slim`, and so `vexa-agent`; `vexa-lite` | npm's `cross-spawn` CVE-2026-137199 (critical, Windows only) and `tar`, `http-cache-semantics` (high) | No npm release carries the fixed `tar` (npm 12.2.3 has 7.5.22). Removing npm from the agent's image takes the command from the agent's shell: a decision. |
+| `fedirz/faster-whisper-server:latest-cpu` | `certifi` CVE-2026-144304 (critical), Pillow CVE-2026-128067, Ubuntu apt, glibc, dbus, brotli (high) | Replacing the unmaintained image: a decision. |
+| `python:3.10-slim`, `nvidia/cuda:12.3.2-cudnn9-runtime-ubuntu22.04` | Debian and Ubuntu OpenSSL, apt, glibc, shadow, zlib, zstd (high) | A rebuild by the publisher, for the scan of the base; our transcription images upgrade these packages. |

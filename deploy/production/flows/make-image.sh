@@ -13,4 +13,5 @@ trap 'rm -rf "$context"' EXIT
 git -C "$root" -c tar.umask=022 archive --output "$context/source.tar" "$commit" core/flows behavior
 tar -xpf "$context/source.tar" -C "$context"
 rm "$context/source.tar"
+cp "$here/pyproject.toml" "$here/uv.lock" "$context/"
 docker build -f "$here/Dockerfile" -t "$1" "$context"
