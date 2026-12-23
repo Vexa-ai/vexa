@@ -49,7 +49,7 @@ teams-capture/
       codec.ts                      parse a tape, write a tape; writing re-parses what it wrote
       fixtures/                     authored tapes (data)
       tests/                        the tape's tests
-    tests/                          chat.ts's tests, and fake-dom.ts: the in-memory page, clock and frame pump the module's tests drive
+    tests/                          chat.ts's tests, and fake-dom.ts: the in-memory page the module's tests drive
 ```
 
 ## Reading order
@@ -70,10 +70,10 @@ speakers/watcher ─▶ scan ─▶ participants ─▶ tile-name ─▶ name-gu
         └─▶ diagnostics ─▶ observations
 captions/reader ─▶ presence, entries ─▶ speakers/name-guard        (the one rule for names is shared)
 producer-dom-trace/codec ─▶ admission ─▶ schema
-chat.ts, selectors.ts, observations.ts, schema.ts import nothing
+chat.ts, selectors.ts, schema.ts import nothing; observations.ts only a type
 ```
 
-No file imports Node, Playwright or another module of the bot. Tests may import Node and `src/tests/fake-dom.ts`.
+No file imports Node, Playwright or another module of the bot. Tests may import Node and `src/tests/fake-dom.ts`; `page.ts` and `tape.ts` in a `tests/` folder set up what its tests share.
 
 A limit: the bot injects this module into the page as one script. With the code in several files the bot's page bundle is produced by its bundler from `src/index.ts`; no file is copied into the page alone.
 

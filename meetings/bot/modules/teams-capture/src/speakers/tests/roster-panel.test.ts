@@ -1,7 +1,7 @@
 /**
- * The roster panel — the second DOM surface, and the m37 counter-example.
+ * The roster panel — the second DOM surface, and the meeting that showed why it is read.
  *
- * Every name path in this package rode the participant TILES until meeting 37 showed what that
+ * Every name path in this package rode the participant TILES until one meeting showed what that
  * costs: the page degraded to ONE tile with no voice outline, the tile-based roster walk resolved
  * nothing, and a meeting whose only participant was sitting named in the roster shipped as
  * "Speaker A". The panel is a different subtree with a different lifecycle; it survives the layout
@@ -12,8 +12,6 @@
  * captions lane applies to this too: the bot reads the page, it does not operate it. A closed panel
  * yields nothing, and `name-sources-absent` is how that gets said out loud instead of arriving as
  * an anonymous transcript nobody can explain afterwards.
- *
- * Run: npx tsx src/roster-panel.test.ts
  */
 import { readTeamsRosterPanel, readTeamsRosterPanelState } from '../roster-panel.js';
 import { isTeamsDisplayNameCandidate } from '../name-guard.js';
@@ -56,7 +54,7 @@ function makeDom(html: { panel?: string[]; panelSelector?: string; entrySelector
 Object.setPrototypeOf(makeDom, Object.prototype);
 
 {
-  // The m37 shape, with the panel present: tiles are useless, the panel is not.
+  // That meeting's shape, with the panel present: tiles are useless, the panel is not.
   const dom = makeDom({ panel: ['Casey Example'] });
   // The entries in this stub are plain objects, so instanceof HTMLElement must not gate them out.
   (globalThis as any).HTMLElement = Object;
@@ -76,7 +74,7 @@ Object.setPrototypeOf(makeDom, Object.prototype);
     JSON.stringify(state));
 }
 {
-  // A CLOSED panel is the m37 state. It must return nothing — and must not throw, because the scan
+  // A CLOSED panel is that meeting's state. It must return nothing — and must not throw, because the scan
   // that calls it runs on every heartbeat of every meeting.
   const empty = { querySelectorAll: () => [] } as unknown as ParentNode;
   let threw = false;
