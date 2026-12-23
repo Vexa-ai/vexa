@@ -120,7 +120,7 @@ def validate(patch: Any, current: dict | None = None) -> dict:  # noqa: C901 —
                 out["channels"]["email"] = _bool(v["email"], "channels.email")
             if v.get("whatsapp") not in (None, False):
                 _refuse("WhatsApp nudges come in a later release; email is the channel today",
-                        decision="0.13.4 decision 8")
+                        decision="email is the only channel in this release")
         elif key == "idle_min":
             out["idle_min"] = _int(value, "idle_min", *IDLE_RANGE)
         elif key == "digest":

@@ -24,8 +24,8 @@ def format_event(evt: dict) -> "str | None":
 def verdict(tally: dict) -> "tuple[int, str]":
     """Map an event tally → (exit_code, human verdict line). The one place the pass/fail rules live.
 
-    The bar is the TRANSCRIPT. It used to be notes + cards from the in-product processor, which PRD
-    decision 34 removed: whether the agent then makes something of a meeting is a question for a
+    The bar is the TRANSCRIPT. It used to be notes + cards from the in-product processor, which
+    is removed: whether the agent then makes something of a meeting is a question for a
     chat turn over the MCP, not for this feed."""
     transcript = tally.get("transcript", 0)
     if transcript == 0:

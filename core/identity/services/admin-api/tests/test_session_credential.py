@@ -1,4 +1,4 @@
-"""D13 (0.13.4): the `session` credential class — a signed-in browser is not an API key.
+"""The `session` credential class — a signed-in browser is not an API key.
 
 `POST /internal/sessions` is the one door that mints `api_tokens.kind = 'session'`: internal tier
 AND `X-Terminal-Session-Secret` (= `VEXA_TERMINAL_SESSION_SECRET`). `/internal/validate` answers

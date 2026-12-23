@@ -1,4 +1,4 @@
-"""The workspace registry (MIGRATION-0009, PRD 0.13.4 D5) on a real Postgres (docker).
+"""The workspace registry (MIGRATION-0009) on a real Postgres (docker).
 
 Membership, visibility, connections and invites are rows in identity's database; admin-api is their
 one writer and agent-api reaches them through `/internal/registry/*` with the internal secret."""
@@ -69,7 +69,7 @@ def test_invites_by_hash_and_drop(client):  # noqa: F811
 
 
 def test_closed_room_rows_round_trip_and_never_mix_with_workspaces(client):  # noqa: F811
-    """0.13.4 S4 (D36): a closed room's members are `room:<id>` rows; an open room has none here."""
+    """A closed room's members are `room:<id>` rows; an open room has none here."""
     rid = "s-" + "a" * 32
     assert client.get(f"/internal/registry/rooms/{rid}/members", headers=H).status_code == 404
     rows = [{"subject": "alice", "role": "owner", "added_by": "alice", "added_at": "t0"},

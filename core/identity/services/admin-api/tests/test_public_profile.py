@@ -184,7 +184,7 @@ def doors(monkeypatch):
 
 
 def test_the_old_profile_is_retired_writes_closed_reads_marked_page_redirected(doors, monkeypatch):
-    """PRD 0.13.4 D35 (coordinator ruling 2026-10-17): THE profile is the claimed CRM record. This one's
+    """THE profile is the claimed CRM record. This one's
     write path is closed (410, saying where it moved), its read is marked retired for one release, and
     its page redirects to /p/<handle>."""
     c, me, others = doors

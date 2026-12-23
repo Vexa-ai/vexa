@@ -57,7 +57,7 @@ class BoundTool:
 def _describe(op: dict) -> str:
     """The words an agent reads before it decides whether to call this tool.
 
-    THE SUMMARY IS NOT ENOUGH, and taking it first was a defect (F-D12, F-D26). FastAPI
+    THE SUMMARY IS NOT ENOUGH, and taking it first was a defect. FastAPI
     SYNTHESISES `summary` from the endpoint's function name whenever the route does not set one —
     so a route called `report_friction` publishes `summary: "Report Friction"`, and preferring it
     published a tool whose whole description was its own title, while the route's docstring, which

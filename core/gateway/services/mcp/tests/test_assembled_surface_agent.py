@@ -81,7 +81,7 @@ def test_an_assembled_agent_tool_carries_the_owning_route_s_description():
 
 
 def test_no_assembled_agent_tool_takes_a_credential_argument():
-    """PRD 40.8 — one authentication path into this edge: a bearer header, session-bound."""
+    """One authentication path into this edge: a bearer header, session-bound."""
     app = _boot(AGENT_API_URL="http://agent")
     banned = {"token", "api_key", "apikey", "access_token", "password", "secret"}
     for t in app.state.mcp.tools:

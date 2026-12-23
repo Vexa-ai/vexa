@@ -1,4 +1,4 @@
-"""The two admin-tier routes PRD decision 38 needs: delete ONE person, and bind ONE person's
+"""The two admin-tier routes: delete ONE person, and bind ONE person's
 model config.
 
 Both existed nowhere. Removing somebody meant `blank-instance.sh`, which deletes every person on
@@ -112,25 +112,25 @@ def test_an_admin_can_bind_one_subject_to_a_runner_and_an_endpoint(client):
     uid = _user(client, "qwen@rehearse.test")
     r = client.put(f"/admin/users/{uid}/models", headers=_admin(), json={
         "runner": "openai-agent", "mode": "custom",
-        "base_url": "http://192.168.1.6:8001/v1", "model": "qwen3.8-27b",
+        "base_url": "http://10.0.0.5:8001/v1", "model": "qwen3.8-27b",
         "extra_body": '{"chat_template_kwargs":{"enable_thinking":false}}'})
     assert r.status_code == 200, r.text
     eff = client.get(f"/internal/users/{uid}/model-config", headers=_internal()).json()["models"]
     assert eff["runner"] == "openai-agent"
     assert eff["model"] == "qwen3.8-27b"
-    assert eff["base_url"] == "http://192.168.1.6:8001/v1"
+    assert eff["base_url"] == "http://10.0.0.5:8001/v1"
     assert eff["extra_body"] == '{"chat_template_kwargs":{"enable_thinking":false}}'
 
 
 def test_binding_one_subject_leaves_every_other_subject_on_the_deployment_default(client):
-    """The whole point of the route: the founder's dispatches are untouched by CONSTRUCTION.
+    """The whole point of the route: everyone else's dispatches are untouched by CONSTRUCTION.
     A platform setting would have changed the model for everybody."""
     scratch = _user(client, "scratch@rehearse.test")
-    founder = _user(client, "founder@vexa.ai")
+    bystander = _user(client, "bystander@rehearse.test")
     client.put(f"/admin/users/{scratch}/models", headers=_admin(),
                json={"runner": "openai-agent", "mode": "custom",
-                     "base_url": "http://192.168.1.6:8001/v1"})
-    other = client.get(f"/internal/users/{founder}/model-config",
+                     "base_url": "http://10.0.0.5:8001/v1"})
+    other = client.get(f"/internal/users/{bystander}/model-config",
                        headers=_internal()).json()["models"]
     assert other == {}
 
@@ -141,7 +141,7 @@ def test_an_empty_string_clears_a_field(client):
     uid = _user(client, "clearme@rehearse.test")
     client.put(f"/admin/users/{uid}/models", headers=_admin(),
                json={"runner": "openai-agent", "mode": "custom",
-                     "base_url": "http://192.168.1.6:8001/v1", "model": "qwen3.8-27b"})
+                     "base_url": "http://10.0.0.5:8001/v1", "model": "qwen3.8-27b"})
     client.put(f"/admin/users/{uid}/models", headers=_admin(),
                json={"runner": "claude-code", "mode": "", "base_url": "", "model": "",
                      "extra_body": ""})

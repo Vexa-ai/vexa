@@ -41,8 +41,8 @@ class AgentApi(_Domain):
             return r.json()
 
     # `start_processing` / `stop_processing` lived here: POST /agent/meeting/process, the on/off
-    # switch for the in-product copilot that turned the live transcript into notes + cards. PRD
-    # decision 34 removed that pipeline and the endpoint with it — the product runs no model calls
+    # switch for the in-product copilot that turned the live transcript into notes + cards. That
+    # pipeline is removed, and the endpoint with it — the product runs no model calls
     # of its own beside the agent, so there is nothing to switch on. Use `chat` with an
     # `active={"kind": "meeting", ...}` reference to put the agent on a meeting instead.
 

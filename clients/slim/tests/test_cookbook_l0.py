@@ -37,8 +37,8 @@ async def test_connect_binds_key_and_verifies(monkeypatch):
 
 # ── Meeting (during) ────────────────────────────────────────────────────────────────────────────────
 async def test_agent_on_meeting_with_url_sends_the_bot(slim):
-    """It used to do a second thing after the bot — start the in-product processor. PRD decision 34
-    removed that producer, so putting an agent on a meeting is the bot plus a chat turn."""
+    """It used to do a second thing after the bot — start the in-product processor. That producer
+    is removed, so putting an agent on a meeting is the bot plus a chat turn."""
     await cb.agent_on_meeting(slim, "abc-defg-hij", meet_url="https://meet/x")
     assert slim.names() == ["send_bot"]
     assert slim.last("send_bot")["url"] == "https://meet/x"

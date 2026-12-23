@@ -1,7 +1,7 @@
 """A meeting's join retry lands away from the nodes its earlier attempts ran on (WorkloadSpec.avoidNodes).
 
 Google Meet refuses some anonymous knocks outright (HTTP 403, "You can't join this video call"). The
-founder ruled on 1 Nov 2026 that the platform retries the join from a different node before telling the
+platform retries the join from a different node before telling the
 user it failed: meeting-api spawns the next attempt and names the nodes already tried. The runtime turns
 that into a PREFERRED anti-affinity (never required: with every node tried, the Pod still schedules and
 the autoscaler is not asked for a node), merged with whatever placement the operator configured. A bot

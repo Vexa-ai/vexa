@@ -43,7 +43,7 @@ def test_db_pool_keys_declared_defaulted():
 
 
 def test_preflight_refuses_the_published_placeholder():
-    """F95 — the failure a required-explicit key does NOT catch.
+    """The failure a required-explicit key does NOT catch.
 
     `INTERNAL_API_SECRET` was never unset on a stock deploy: compose supplied
     `${INTERNAL_API_SECRET:-vexa-internal-secret}`, a literal in a public repository and the exact
@@ -99,7 +99,7 @@ def test_preflight_keeps_a_real_admin_token():
 
 
 def test_the_flows_publish_edge_is_declared_and_never_blocks_the_boot():
-    """PRD decision 42 item 2 — A PUBLISH EDGE IS NOT A DEPENDENCY, proven at the boot layer.
+    """A PUBLISH EDGE IS NOT A DEPENDENCY, proven at the boot layer.
 
     admin-api reads VEXA_FLOWS_API_URL and VEXA_FLOWS_API_KEY to hand `onboarding.completed` to
     flows. Every env read must be declared (check 5 of gate:config-contract), and the three classes
@@ -129,7 +129,7 @@ def test_the_flows_publish_edge_is_declared_and_never_blocks_the_boot():
 
 
 def test_the_flows_url_key_matches_meeting_api_and_agent_api():
-    """F208 — the flows publish-edge URL key must be spelled the same way admin-api, meeting-api
+    """The flows publish-edge URL key must be spelled the same way admin-api, meeting-api
     and agent-api already declare it, or a deployer is back to reading three files to learn what to
     set. Pinned properly for drift across all three by scripts/parity.json's
     flows-publish-edge-url-key fact (gate:fact-parity); this is the admin-api-local half."""

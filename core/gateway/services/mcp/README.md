@@ -41,8 +41,8 @@ Each tool answers two different questions, and conflating them is what issue #14
   hold that key, or **the boot is refused, naming the tool**. A tool that is listed and then refused
   by its own door is worse than one that is absent: an agent that cannot see a tool recovers.
   Because the key is the deployment's, the edge spends it only for the deployment's **admin
-  account** — the dedicated account that alone controls the company layer `_global` (founder ruling
-  2026-10-11): before the forward it asks the gateway's `/auth/me` (identity's `admin_account`) with
+  account** — the dedicated account that alone controls the company layer `_global`:
+  before the forward it asks the gateway's `/auth/me` (identity's `admin_account`) with
   the caller's credential. The instance admin (`is_admin`) is a person and does not count. A worker
   counts only when the person it acts for is the admin account **and** that person is in the loop
   (signed regime `human`); an unwatched run never does. Anything else — another person, an autonomous
@@ -250,7 +250,7 @@ caller's `X-API-Key`; fail-closed 401; downstream status/detail passthrough).
 - ✅ delivered — 15 built-in tools + 4 prompts over the public API, streamable-HTTP `/mcp` mount, plus every deployed domain's manifest tools
 - ✅ delivered — auth passthrough (Bearer / raw Authorization / X-API-Key → gateway `X-API-Key`)
 - ✅ delivered — compose service (`mcp`, port 8010) + healthcheck
-- 🟢 witnessed locally, undeployed — `report_issue` (biz#434). Module-tested against a fake sink,
+- 🟢 witnessed locally, undeployed — `report_issue`. Module-tested against a fake sink,
   and proven live on 2026-08-20: a minimal MCP client (`initialize` → `tools/list` → `tools/call`)
   drove the tool over streamable HTTP against the real cloud gateway with
   `VEXA_TICKET_SINK_FORMAT=github`; it filed a real issue, resolved the meeting join key through

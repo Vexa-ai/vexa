@@ -7,7 +7,7 @@ indistinguishable to a client — which is the point of assembling rather than p
 
 The forward carries THE CALLER'S IDENTITY and nothing else: the bearer the edge already resolved,
 travelling as `X-API-Key`, exactly as the seventeen do. There is no second credential and no way to
-pass one as an argument (PRD 40.8).
+pass one as an argument.
 """
 from __future__ import annotations
 
@@ -85,7 +85,7 @@ def test_calling_the_tool_forwards_to_the_owning_domain(wired):
 
 
 def test_the_caller_s_identity_travels_and_no_other_credential_does(wired):
-    """PRD 40.8: one authentication path. The bearer the edge resolved goes on, and nothing else."""
+    """One authentication path. The bearer the edge resolved goes on, and nothing else."""
     app, seen = wired
     TestClient(app).get("/tools/flows_list", headers={"X-API-Key": "the-caller-key"})
     fwd = seen[-1]
@@ -243,7 +243,7 @@ def test_a_body_only_call_with_nothing_declared_still_passes_the_raw_body_throug
     assert _json.loads(seen[-1].content) == {"reason": "operator override"}
 # ── the vocabulary an agent reads, and the shape it must NOT arrive in ──────────────────────────
 #
-# F-D26 had two halves and this edge is where they meet. An argument published as a bare string
+# The vocabulary defect had two halves and this edge is where they meet. An argument published as a bare string
 # makes an agent guess (twelve prod reports lost in twenty minutes); an argument published with an
 # `enum` makes the MCP SDK REFUSE the guess before the tool is ever called, which loses the same
 # report one hop earlier. Both were shipped, in that order, on this branch.

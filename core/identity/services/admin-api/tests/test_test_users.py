@@ -1,4 +1,4 @@
-"""The reserved-domain test users an app.dev admin signs in as (#1783 dev tooling).
+"""The reserved-domain test users an admin signs in as (#1783 dev tooling).
 
 `GET /admin/users/test-users` lists only `@example.test` accounts, admin token only."""
 from __future__ import annotations

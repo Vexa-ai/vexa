@@ -56,7 +56,7 @@ def test_a_client_supplied_signature_never_reaches_the_downstream():
 
 @pytest.mark.parametrize("cls", ["session", "key"])
 def test_the_credential_class_is_stamped_from_validate(cls):
-    """D13: identity's `credential_class` rides signed and as `x-user-credential-class`."""
+    """Identity's `credential_class` rides signed and as `x-user-credential-class`."""
     client, downstream = _client(user={**USER, "credential_class": cls})
     client.get("/meetings", headers=AUTH)
     fwd = downstream.last["headers"]

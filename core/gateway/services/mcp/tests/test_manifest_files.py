@@ -62,7 +62,7 @@ def test_the_full_deployment_and_the_smallest_one_both_assemble():
 
 
 def test_no_manifest_declares_a_credential_argument():
-    """PRD 40.8 — one authentication path: a bearer header, session-bound. `validate` enforces it;
+    """One authentication path: a bearer header, session-bound. `validate` enforces it;
     this states it as its own fact so the reason survives a refactor of the validator."""
     for doc, path in zip(_load(), MANIFESTS):
         for t in doc.get("tools") or []:

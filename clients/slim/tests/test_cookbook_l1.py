@@ -66,7 +66,7 @@ def slim() -> Slim:
 
 async def test_agent_on_meeting_wire(wire, slim):
     """ONE call on the wire: the bot. The second — POST /agent/meeting/process, the copilot's
-    on-switch — went with the pipeline PRD decision 34 removed, and that endpoint now 404s."""
+    on-switch — went with that pipeline, which is removed, and that endpoint now 404s."""
     await cb.agent_on_meeting(slim, "abc", meet_url="https://meet/x")
     paths = [(r.method, r.url.path) for r in wire.seen]
     assert paths == [("POST", "/bots")]

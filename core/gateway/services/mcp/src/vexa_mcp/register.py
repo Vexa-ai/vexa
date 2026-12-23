@@ -16,7 +16,7 @@ own credential — the one identity that controls the company layer `_global`, f
 confirmed with the gateway at call time (`_require_admin_account`).
 `none` sends neither.
 
-There is one authentication path INTO this edge (PRD 40.8) — a bearer in the header, the session
+There is one authentication path INTO this edge — a bearer in the header, the session
 bound by `Mcp-Session-Id` — so a tool cannot take a credential as an argument and this forward
 cannot invent one. What goes out of the edge is a different question, and it is the manifest that
 answers it; whether the deployment can answer it at all was already settled at assembly.
@@ -114,7 +114,7 @@ ADMIN_REFUSAL = ("this tool acts with the deployment's own operator key, so only
 async def _require_admin_account(caller_key: str, gateway_url: Optional[str],
                                  transport: Optional[httpx.AsyncBaseTransport]) -> None:
     """An `auth: admin` tool spends a key the DEPLOYMENT holds, so this edge spends it only for the
-    deployment's ADMIN ACCOUNT calling with its own credential (founder ruling 2026-10-11: the admin
+    deployment's ADMIN ACCOUNT calling with its own credential (the admin
     is a special account, and the only one with control of `_global`; flows authoring is that
     control). Asked of the gateway at call time (`/auth/me` answers `admin_account` from identity),
     never read from anything the caller sent. The instance admin (`is_admin`) is a person and is NOT
@@ -256,8 +256,8 @@ def _vocabulary(schema: dict) -> dict:
 
     An argument published as a bare `string` tells an agent nothing about which words the route
     understands, and an agent that has to guess a word guesses wrong: twelve friction reports were
-    thrown away on prod in twenty minutes because `kind` reached `tools/list` as an open string
-    (F-D26). So the vocabulary has to travel. The question is in which key.
+    thrown away on prod in twenty minutes because `kind` reached `tools/list` as an open string.
+    So the vocabulary has to travel. The question is in which key.
 
     IT MUST NOT TRAVEL AS `enum`, and that was caught on the station rather than reasoned out. The
     MCP SDK's own dispatcher validates a call's arguments against the tool's `inputSchema`

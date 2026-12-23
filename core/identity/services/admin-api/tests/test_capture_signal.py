@@ -30,7 +30,7 @@ from test_stack_admin_api import ADMIN_TOKEN, INTERNAL_SECRET, _admin, _dispose_
 # ── the resolver: pure, always runs (no docker) ────────────────────────────────────────────────
 
 def test_capture_signal_defaults_on_when_nothing_is_configured():
-    # Absence of every flag = ON. This is the founder ruling made executable: a deployment nobody
+    # Absence of every flag = ON. A deployment nobody
     # has configured still produces fixtures.
     assert _resolve_capture_signal({}, {}) is True
     assert _resolve_capture_signal({"diagnostics": {}}, {}) is True

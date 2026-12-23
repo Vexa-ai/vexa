@@ -42,7 +42,7 @@ def test_preflight_refuses_boot_without_the_identity_signing_key():
 
 
 def test_preflight_refuses_the_published_placeholder():
-    """F95 — the failure a required-explicit key does NOT catch.
+    """The failure a required-explicit key does NOT catch.
 
     `INTERNAL_API_SECRET` was never unset on a stock deploy: compose supplied
     `${INTERNAL_API_SECRET:-vexa-internal-secret}`, a literal in a public repository and the exact

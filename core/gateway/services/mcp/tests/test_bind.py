@@ -71,7 +71,7 @@ def test_a_bound_tool_takes_its_description_from_the_route():
     assert bound[0].name == "flows_list", "the MCP name is the manifest's, not the operationId's"
 
 
-# ── the description an agent actually reads (F-D12, F-D26) ──────────────────────────────────────
+# ── the description an agent actually reads ─────────────────────────────────────────────────────
 #
 # FastAPI SYNTHESISES `summary` from the endpoint's function name when the route sets none, so
 # every flows route publishes one whether or not anybody wrote it. Preferring it published tools
@@ -113,7 +113,7 @@ def test_a_route_with_only_a_summary_is_still_described_by_it():
 
 
 def test_an_argument_s_allowed_values_survive_the_binding():
-    """`kind` reaching an agent as a bare string with no allowed values is half of F-D26."""
+    """`kind` reaching an agent as a bare string with no allowed values is half of the defect."""
     op = {"summary": "s", "description": "d", "parameters": [
         {"name": "kind", "in": "query", "description": "which kind",
          "schema": {"type": "string", "enum": ["error", "ux", "other"]}}]}

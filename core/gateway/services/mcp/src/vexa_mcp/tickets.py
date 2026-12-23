@@ -196,5 +196,5 @@ def _caller_fingerprint(api_key: str) -> str:
     # codeql[py/weak-sensitive-data-hashing] lgtm[py/weak-sensitive-data-hashing]: this is a keyed
     # fingerprint of a credential used as a sink handle, never password storage or verification —
     # the key is the secret and the digest is never compared against user input; a slow hash here
-    # would only slow every ticket. Reviewed 2026-09-05 (v0.12.27 car 11).
+    # would only slow every ticket. Reviewed 2026-09-05 (v0.12.27).
     return hashlib.blake2b(api_key.encode("utf-8"), key=salt.encode("utf-8")[:64], digest_size=8).hexdigest()  # codeql[py/weak-sensitive-data-hashing] lgtm[py/weak-sensitive-data-hashing] keyed fingerprint, not password storage — see the note above

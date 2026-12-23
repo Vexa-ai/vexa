@@ -1,4 +1,4 @@
-"""F208 — admin-api's flows publish-edge URL key gains the VEXA_ prefix meeting-api and agent-api
+"""admin-api's flows publish-edge URL key gains the VEXA_ prefix meeting-api and agent-api
 already used; the bare `FLOWS_API_URL` name is honoured for one release so an unmigrated
 deployment keeps publishing, with a boot warning naming the rename. Offline, stdlib only — no
 docker, unlike test_onboarding_event.py's stack-backed suite.
@@ -29,7 +29,7 @@ def test_it_reads_the_canonical_name(monkeypatch):
 
 
 def test_it_falls_back_to_the_deprecated_name(monkeypatch):
-    """An unmigrated deployment — one that still exports the pre-F208 bare name and nothing else —
+    """An unmigrated deployment — one that still exports the old bare name and nothing else —
     keeps publishing rather than silently going dark."""
     _clear(monkeypatch)
     monkeypatch.setenv("FLOWS_API_URL", "http://flows-api:8200")

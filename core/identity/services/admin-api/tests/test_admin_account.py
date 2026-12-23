@@ -1,7 +1,6 @@
 """THE ADMIN ACCOUNT (app/admin_account.py) — the one identity that writes `_global`.
 
-Founder ruling 2026-10-11: *"admin is a special account that has global only and this being the only
-one that has control to global"*. Identity owns the answer; these are its deny tests:
+The admin account has the global layer only, and is the only account that controls it. Identity owns the answer; these are its deny tests:
 
   * nothing configured → no admin account, for anybody;
   * an address named AFTER its row exists is never promoted (an everyday account stays everyday);
@@ -17,7 +16,7 @@ from admin_api.app import admin_account as aa
 from admin_api.app import signin_allow as sa
 
 ADMIN = "admin@example.com"
-PERSON = "founder@example.com"
+PERSON = "person@example.com"
 
 
 # ── the pure rule ─────────────────────────────────────────────────────────────────────────────
@@ -130,7 +129,7 @@ def test_unconfigured_nobody_is_the_admin_account(client):
 
 @requires_docker
 def test_an_everyday_account_is_never_promoted(client, monkeypatch):
-    uid = _mk(client, PERSON)                         # the founder's own account, already here
+    uid = _mk(client, PERSON)                         # an everyday account, already here
     monkeypatch.setenv(aa.ENV_KEY, PERSON)            # …and then named
     assert _mk(client, PERSON) == uid                 # find-or-create finds, never re-stamps
     who = _who(client, _token(client, uid))

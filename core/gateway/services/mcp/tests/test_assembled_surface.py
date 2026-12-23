@@ -43,7 +43,7 @@ FLOWS_OPENAPI = {"paths": {
         {"name": "until", "in": "query", "schema": {"type": "string"}},
         {"name": "limit", "in": "query", "schema": {"type": "integer"}}]}},
     # `/friction` is spelled the way flows-api ACTUALLY publishes it, because the difference IS the
-    # F-D26 defect: a FastAPI-synthesised `summary` ("Report Friction") sitting beside the docstring
+    # defect: a FastAPI-synthesised `summary` ("Report Friction") sitting beside the docstring
     # that holds the real instructions, and a `kind` whose allowed values either reach the agent or
     # do not. The old fixture here wrote a hand-made summary and a bare-string `kind`, which is why
     # this suite was green while prod threw twelve reports away.
@@ -70,7 +70,7 @@ FLOWS_OPENAPI = {"paths": {
         "get": {"summary": "Your own filed reports, newest first", "parameters": [
             {"name": "since", "in": "query", "schema": {"type": "string"}},
             {"name": "limit", "in": "query", "schema": {"type": "integer"}}]}},
-    # The admin account's two reads (founder ruling 2026-10-11), operator-gated on flows-api.
+    # The admin account's two reads, operator-gated on flows-api.
     "/friction/all": {"get": {"summary": "Every friction report on this deployment", "parameters": [
         {"name": "since", "in": "query", "schema": {"type": "string"}},
         {"name": "kind", "in": "query", "schema": {"type": "string"}},
@@ -162,7 +162,7 @@ def _schema_of(tool):
 
 
 def test_report_friction_shows_an_agent_the_kind_vocabulary_in_tools_list():
-    """F-D26, end to end: the eight words reach the agent's own view of the tool."""
+    """End to end: the eight words reach the agent's own view of the tool."""
     app = _boot(FLOWS_API_URL="http://flows")
     tool = next(t for t in app.state.mcp.tools if t.name == "report_friction")
     kind = _schema_of(tool).get("properties", {}).get("kind", {})
@@ -176,7 +176,7 @@ def test_no_assembled_tool_publishes_an_enum_that_would_refuse_the_call():
     """THE STATION FINDING, pinned. The MCP SDK validates a call's arguments against the tool's
     `inputSchema` before dispatching (`jsonschema.validate` in `mcp/server/lowlevel/server.py`), so
     an `enum` in a published tool schema is a HARD GATE at this edge, not documentation. The first
-    cut of the F-D26 fix published one; `report_friction` with `kind="broke"` came back "Input
+    cut of the vocabulary fix published one; `report_friction` with `kind="broke"` came back "Input
     validation error" and the report died one hop earlier than the bug being fixed. Vocabulary is
     advertised with `examples`, which no validator enforces."""
     app = _boot(FLOWS_API_URL="http://flows")
@@ -197,7 +197,7 @@ def test_report_friction_is_described_by_its_instructions_not_by_its_title():
 
 
 def test_no_assembled_flows_tool_is_described_by_its_own_name_alone():
-    """The defect class behind F-D12 (`whats_waiting` read "Queue Waiting") and F-D26."""
+    """The defect class: `whats_waiting` read "Queue Waiting"."""
     app = _boot(FLOWS_API_URL="http://flows")
     declared = {t["name"] for t in FLOWS_MANIFEST["tools"]}
     thin = [t.name for t in app.state.mcp.tools
@@ -207,7 +207,7 @@ def test_no_assembled_flows_tool_is_described_by_its_own_name_alone():
 
 
 def test_no_assembled_tool_takes_a_credential_argument():
-    """PRD 40.8 — one authentication path into this edge: a bearer header, session-bound."""
+    """One authentication path into this edge: a bearer header, session-bound."""
     app = _boot(FLOWS_API_URL="http://flows")
     banned = {"token", "api_key", "apikey", "access_token", "password", "secret"}
     for t in app.state.mcp.tools:

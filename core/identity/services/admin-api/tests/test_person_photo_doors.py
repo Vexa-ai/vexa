@@ -3,7 +3,7 @@ own; a worker acting for them is refused; the bytes leave only over the internal
 captures the provider's picture.
 
 Offline tests stub the DB session and the store; the last test is a Postgres round trip (skips
-without docker — run it on bbb).
+without docker).
 """
 from __future__ import annotations
 
@@ -302,7 +302,7 @@ def test_the_signin_door_needs_the_secret(client, asked):
     assert asked == []
 
 
-# ── Postgres round trip (bbb) ────────────────────────────────────────────────────────────────────
+# ── Postgres round trip ──────────────────────────────────────────────────────────────────────────
 from conftest import requires_docker  # noqa: E402
 
 
@@ -395,7 +395,7 @@ def test_the_store_never_uses_the_root_pair_or_the_recordings_key(monkeypatch):
     photo_storage.reset_for_tests()
 
 
-# ── Postgres round trip (bbb) ────────────────────────────────────────────────────────────────────
+# ── Postgres round trip ──────────────────────────────────────────────────────────────────────────
 from conftest import requires_docker  # noqa: E402
 
 

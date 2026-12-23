@@ -1,4 +1,4 @@
-"""`python -m admin_api.migrate` — the schema's migrations path as a one-shot (F13).
+"""`python -m admin_api.migrate` — the schema's migrations path as a one-shot.
 
 meeting-api and admin-api share one schema, and only admin-api converges it (additive, never drops,
 idempotent, lock-retried). Run as a step BEFORE either service's new version starts, the new

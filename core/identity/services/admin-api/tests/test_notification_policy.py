@@ -1,4 +1,4 @@
-"""The person's NOTIFICATION POLICY (PRD 0.13.4 S6, D15): identity owns it, Settings → Notifications
+"""The person's NOTIFICATION POLICY: identity owns it, Settings → Notifications
 writes it through `/user/notifications`, and flows' delivery gate reads it on the internal settings
 door it already calls. Offline: the DB session and the caller are stubbed.
 """

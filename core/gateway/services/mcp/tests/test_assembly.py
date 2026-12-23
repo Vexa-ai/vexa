@@ -1,6 +1,6 @@
 """THE ASSEMBLER — one MCP server, built from the manifests of the domains that are deployed.
 
-PRD decision 40, founder rulings of 2026-09-02. A tool belongs to the domain that owns the door
+A tool belongs to the domain that owns the door
 behind it; this service is an EDGE that assembles what those domains declare, and holds no domain
 logic of its own. It also reads a MOUNTED manifest directory, so a private paid domain composes onto
 the line without a line of it living in this repo.
@@ -45,7 +45,7 @@ def _manifest(domain="flows", tools=None, **kw):
 
 # ── what a manifest must be ──────────────────────────────────────────────────────────────────
 def test_a_manifest_may_only_depend_on_identity():
-    """The independence ruling, checked where it is declared. Meetings, flows and agent each point
+    """The independence rule, checked where it is declared. Meetings, flows and agent each point
     at identity and nothing else, which is what makes every configuration a product."""
     with pytest.raises(m.ManifestError, match="depends_on"):
         m.validate(_manifest(depends_on=["identity", "agent"]))
@@ -153,7 +153,7 @@ def test_a_malformed_mounted_file_fails_the_boot_rather_than_being_skipped(tmp_p
         m.load_mounted(str(tmp_path))
 
 
-# ── one authentication path (PRD 40.8) ───────────────────────────────────────────────────────
+# ── one authentication path ──────────────────────────────────────────────────────────────────
 def test_a_tool_may_not_take_a_credential_as_an_argument():
     """The rig's 64 tools each carried `token=""` — a credential in an argument list, which is in
     the transcript forever and cannot be withdrawn. The edge has ONE path: a bearer header, with the

@@ -1,5 +1,5 @@
-"""Each meeting list_meetings returns carries its FULL REFERENCE (founder 2026-10-18: "we need full
-reference for everything"; many meetings are called the same). The agent copies `ref` into its reply,
+"""Each meeting list_meetings returns carries its FULL REFERENCE (many
+meetings are called the same). The agent copies `ref` into its reply,
 where it renders as a badge with the meeting time; the id is never read out."""
 from __future__ import annotations
 

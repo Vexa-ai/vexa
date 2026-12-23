@@ -64,7 +64,7 @@ def test_it_puts_the_fact_on_the_wire_under_the_operator_header(monkeypatch, wir
     assert wire[0]["url"] == "http://flows.example/events"
     assert wire[0]["body"] == {
         "event_type": "onboarding.completed", "source_event_id": "onboarding-7",
-        # `refs`, never `subject_refs` — F142's own regression, kept pinned here too.
+        # `refs`, never `subject_refs` — an earlier regression, kept pinned here too.
         "refs": {"subject": "7", "org": "", "seat": "member"},
     }
     assert wire[0]["headers"].get("x-flows-operator-key") == "op-key"

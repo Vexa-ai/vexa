@@ -1,6 +1,6 @@
 """Shared testcontainers fixtures for the Group-1 backing-stack evals.
 
-Autonomous + CI-runnable: ephemeral Postgres + Redis via docker (testcontainers). NO live bbb
+Autonomous + CI-runnable: ephemeral Postgres + Redis via docker (testcontainers). NO live
 stack, NO meetings. Skip-if-docker-unavailable mirrors `runtime/tests/test_docker_backend.py`
 (`_docker_ok` + module-level skipif) — the harness PASSES where docker exists, SKIPS where it
 does not.
@@ -110,7 +110,7 @@ class FakeLinkLedger:
         self.keys[key] = ex
         return True
 
-    # the shared rate counters (`/internal/rate/take`, PRD 0.13.4 M6)
+    # the shared rate counters (`/internal/rate/take`)
     async def incr(self, key: str) -> int:
         if self.down:
             raise ConnectionError("redis down")

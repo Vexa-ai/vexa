@@ -64,7 +64,7 @@ async def agent_on_meeting(slim: Slim, native: str, *, meet_url: "str | None" = 
     """Put a BOT on a meeting so a transcript flows. Returns the send result.
 
     It used to do a second thing — start the copilot processor, so the transcript became notes and
-    cards. PRD decision 34 removed that producer; putting an AGENT on a meeting is now a `chat`
+    cards. That producer is removed; putting an AGENT on a meeting is now a `chat`
     turn carrying an `active` meeting reference."""
     if not meet_url:
         return {"sent": False, "reason": "no meeting url — the bot is only sent when one is given"}
@@ -75,8 +75,8 @@ async def listen_to_meeting(slim: Slim, native: str, *, seconds: float = 30.0,
                             meet_url: "str | None" = None, platform: str = "google_meet") -> Harvest:
     """The happy path as one call — returns the same `Harvest` whether the meeting is live or finished.
 
-    The feed carries the meeting's TRANSCRIPT and nothing else (PRD decision 34 removed the
-    notes/cards producer that used to share it)."""
+    The feed carries the meeting's TRANSCRIPT and nothing else (the notes/cards
+    producer that used to share it is removed)."""
     await agent_on_meeting(slim, native, meet_url=meet_url, platform=platform)
     return await harvest(slim, native, seconds=seconds)
 
