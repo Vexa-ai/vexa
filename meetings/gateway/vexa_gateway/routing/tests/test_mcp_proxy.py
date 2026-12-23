@@ -407,6 +407,21 @@ def test_a_stream_row_mints_its_own_envelope_over_an_upstream_stream(forwarding)
     assert '"type":"token"' in r.text
 
 
+@pytest.mark.parametrize("method", ["POST", "GET"])
+@pytest.mark.parametrize("status, kind, body", [
+    (403, "application/json", b'{"detail": "refused"}'), (404, "application/json", b'{"detail": "unknown"}'),
+    (501, "application/json", b'{"detail": "not wired"}'), (503, "text/event-stream", b"data: down\n\n"),
+    (200, "application/json", b'{"queued": true}')])
+def test_an_answer_that_is_no_stream_keeps_its_own_status_and_body(forwarding, method, status, kind, body):
+    """A `stream` row relays a stream only when the service answered one with a 2xx. A refusal reaches the caller
+    as itself, not as a 200 event stream around it."""
+    ds = FakeDownstream(status_code=status, content_type=kind, stream_chunks=[body[:5], body[5:]])
+    r = TestClient(forwarding(ds)).request(method, "/account/feed", headers=AUTH)
+    assert (r.status_code, r.content) == (status, body)
+    assert r.headers["content-type"].startswith(kind)
+    assert "x-accel-buffering" not in r.headers
+
+
 # ------------------------------------------------- the mechanism, against a REAL silent upstream
 async def test_real_adapter_stream_leg_survives_a_silent_sse_upstream():
     """#795's mechanism, driven through the REAL ``HttpxDownstreamClient`` against a local socket
