@@ -7,6 +7,7 @@ from typing import Optional
 from vexa_meeting_api.bots.spawn.auth_session import auth_session_config
 from vexa_meeting_api.bots.spawn.errors import AuthSessionBusy
 from vexa_meeting_api.bots.spawn.ports import MeetingRepo
+from vexa_meeting_api.bots.spawn.steps.spawn_request import SpawnRequest
 from vexa_meeting_api.machinery.infra.logs import log_event
 
 BOT_ACCOUNT_PREFIX = "bot-account:"
@@ -24,21 +25,24 @@ class SignIn:
     s3: dict = field(default_factory=dict)          # the bots' read-only store keys; empty for a bot account
 
 
-def sign_in(bot_account: Optional[dict], *, respawn: bool) -> SignIn:
+def sign_in(ask: SpawnRequest) -> SignIn:
     """A bot account replaces the deployment's session (``BOT_AUTHENTICATED``), which is then not read at
     all: its store is not where the account's profile is.
 
     Raises ``AuthSessionNotConfigured`` for a deployment session that is set up by half, before any row
     is written: such a bot would join as a guest and nobody would know.
     """
-    account_id = (bot_account or {}).get("id") or None
+    if ask.own_login:
+        return SignIn()
+    account = ask.bot_account or {}
+    account_id = account.get("id") or None
     if account_id is not None:
         return SignIn(authenticated=True, userdata_path=BOT_ACCOUNT_PREFIX + account_id, bot_account_id=account_id,
-                      bot_account_verified_at=bot_account.get("verified_at") or None)
+                      bot_account_verified_at=account.get("verified_at") or None)
     session = auth_session_config()
     if session is None:
         return SignIn()
-    if respawn:
+    if ask.respawn_of is not None:
         raise ValueError("a Meet respawn is anonymous or joins as a bot account")
     return SignIn(authenticated=True, userdata_path=session.userdata_path, s3={
         "s3_endpoint": session.s3_endpoint,

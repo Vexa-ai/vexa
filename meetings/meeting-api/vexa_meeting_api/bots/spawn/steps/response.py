@@ -3,6 +3,25 @@ from __future__ import annotations
 
 from typing import Optional
 
+from vexa_meeting_api.bots.spawn.ports import MeetingRepo
+from vexa_meeting_api.bots.spawn.steps.spawn_request import SpawnRequest
+from vexa_meeting_api.machinery.infra.logs import log_event
+
+
+async def started_response(repo: MeetingRepo, ask: SpawnRequest, row: dict, *, continued: bool) -> dict:
+    """The meeting whose bot was started, with every session that ran on it."""
+    sessions = await repo.list_sessions(meeting_id=row["id"])
+    log_event(
+        "bot_join_requested", audience="user", span="bots.create",
+        user_id=ask.user_id, meeting_id=f"{ask.platform}/{ask.native_meeting_id}",
+        fields={
+            "platform": ask.platform, "status": row.get("status", "requested"),
+            "continued": continued, "session_count": len(sessions),
+            "respawn": ask.respawn_of is not None,
+        },
+    )
+    return meeting_response(row, sessions=sessions)
+
 
 def meeting_response(row: dict, *, sessions: Optional[list] = None) -> dict:
     """Shape a meeting row into an ``api.v1`` MeetingResponse-conforming dict (required:

@@ -5,10 +5,31 @@ Two addresses come out: the stored one never carries a passcode, the one the bot
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from typing import Optional
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
-from vexa_meeting_api.bots.spawn.meeting_host import TEAMS_HOST_SUFFIXES
+from vexa_meeting_api.bots.spawn.meeting_host import TEAMS_HOST_SUFFIXES, check_meeting_url_async
+from vexa_meeting_api.bots.spawn.steps.spawn_request import SpawnRequest
+
+
+@dataclass(frozen=True)
+class MeetingLink:
+    stored: Optional[str]      # what every reader of the meeting is served
+    join: Optional[str]        # what the bot opens
+
+
+async def meeting_link(ask: SpawnRequest) -> MeetingLink:
+    """The caller's link, held to the meeting host rule on every way a bot is requested
+    (``MeetingHostRefused``), or one built from the id on the platform's own host."""
+    if ask.no_page:
+        return MeetingLink(stored=None, join=None)
+    if ask.meeting_url:
+        await check_meeting_url_async(ask.platform, ask.meeting_url)
+    stored = ask.meeting_url or construct_meeting_url(
+        ask.platform, ask.native_meeting_id, teams_base_host=ask.teams_base_host)
+    return MeetingLink(stored=stored, join=apply_join_passcode(ask.platform, stored, ask.passcode))
+
 
 # Construct-URL templates per platform (the parent's ``Platform.construct_meeting_url``, core set).
 # NO jitsi template: a jitsi room name is scoped to a DEPLOYMENT (meet.jit.si is only the public

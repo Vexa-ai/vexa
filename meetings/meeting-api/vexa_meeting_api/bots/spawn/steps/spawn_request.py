@@ -1,11 +1,12 @@
 """One request for a bot, as every step of the start reads it."""
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Any, Optional
+from dataclasses import dataclass, replace
+from typing import Any, Awaitable, Callable, Optional
 
 from vexa_meeting_api.bots.spawn import admission_queue
 from vexa_meeting_api.bots.spawn.invocation import NO_BROWSER_PLATFORMS, PLATFORM_PROFILES
+from vexa_meeting_api.bots.spawn.shared_login import SharedLoginRefused, may_use
 
 VOICE_NOTE_PLATFORM = "voice_note"
 CALL_PLATFORM = "vexa_call"
@@ -13,27 +14,64 @@ CALL_PLATFORM = "vexa_call"
 
 @dataclass(frozen=True)
 class SpawnRequest:
-    """What was asked. Built once by ``request_bot``."""
+    """What was asked, and where the start runs. Its fields are the arguments of ``request_bot``."""
 
+    # the meeting
     user_id: int
     platform: str
     native_meeting_id: str
+    meeting_url: Optional[str] = None
+    passcode: Optional[str] = None
+    teams_base_host: Optional[str] = None
+    workspace_id: Optional[str] = None      # the workspace whose members see the meeting; kept by a new row only
+    room_principal: Optional[dict] = None   # {"principal", "principal_workspace"} when a room asked; user_id pays
+
+    # what the bot does in it
+    bot_name: Optional[str] = None
+    language: Optional[str] = None
+    allowed_languages: Optional[list] = None
+    task: Optional[str] = None
+    transcription_tier: str = "realtime"
     recording_enabled: bool = False
     transcribe_enabled: bool = True
+    voice_agent_enabled: bool = False       # the bot may speak in the call
+    automatic_leave: Optional[dict] = None
+    chat_notice: Optional[str] = None       # posted in the chat when the bot is let in
+    chat_stop_words: Optional[list] = None  # chat lines that make it leave
+    speaker_name: Optional[str] = None      # who a voice note's words are attributed to
+    call_invocation: Optional[dict] = None  # a call's invocation block and its row data; its room exists already
+    call_data: Optional[dict] = None
+
+    # who it joins as: the account the route resolved, and what the caller chose ("none" asks for a guest)
+    bot_account: Optional[dict] = None
+    bot_account_choice: Optional[str] = None
+
+    # the caller's cap: None checks none, 0 is a used-up quota and never "unlimited"
+    max_concurrent: Optional[int] = None
+    key_id: Optional[int] = None            # the caller's API key by its id; without one a request never waits
+    queue_when_full: bool = False           # over the ceiling, wait as a queued row instead of a refusal
+
+    # which row it runs on, when that is not a new one
     continue_meeting: bool = False
-    voice_agent_enabled: bool = False
-    workspace_id: Optional[str] = None
+    for_plan: bool = False                  # the plan whose time has come: it serves that plan's occurrence
+    respawn_of: Optional[dict] = None       # the row whose last bot Google Meet refused; it stays `joining`
+    avoid_nodes: Optional[list] = None      # nodes the refused bots ran on; the runtime prefers others
+    admit_queued: Optional[dict] = None     # the queued row this start got a seat for
+
+    # the person's webhook, delivered to by the lifecycle callback from the row
     webhook_url: Optional[str] = None
     webhook_secret: Optional[str] = None
     webhook_events: Optional[dict] = None
-    call_data: Optional[dict] = None
-    voice_note_max_sec: Optional[int] = None
-    room_principal: Optional[dict] = None
-    respawn_of: Optional[dict] = None
-    avoid_nodes: Optional[list] = None
-    queue_when_full: bool = False
-    admit_queued: Optional[dict] = None
-    key_id: Optional[int] = None
+
+    # the deployment
+    redis_url: Optional[str] = None
+    meeting_api_url: Optional[str] = None
+    token_secret: Optional[str] = None
+    redis_grant: Optional[Callable[[str, int], Awaitable[str]]] = None    # defines the bot's own Redis user
+    transcript_stream_purge: Optional[Callable[[int], Awaitable[None]]] = None
+
+    voice_note_max_sec: Optional[int] = None     # set by ``checked``
+    voice_note_idle_sec: Optional[int] = None
 
     @property
     def is_voice_note(self) -> bool:
@@ -62,6 +100,20 @@ class SpawnRequest:
     def new_meeting(self) -> bool:
         """Neither a Meet respawn nor a queued start."""
         return self.respawn_of is None and self.admit_queued is None
+
+    def checked(self) -> "SpawnRequest":
+        """The request with what its platform cannot do taken off. Raises ``SharedLoginRefused`` when the
+        platform's one login is not open to this person."""
+        if not may_use(self.platform, self.user_id):
+            raise SharedLoginRefused(self.platform)
+        if self.is_call and (self.call_invocation is None or self.call_data is None):
+            raise ValueError("a vexa_call is spawned with its prepared call block")
+        if self.is_voice_note:
+            from vexa_meeting_api.outputs.voice_notes import idle_timeout_sec, max_duration_sec
+
+            return replace(self, recording_enabled=False, voice_note_max_sec=max_duration_sec(),
+                           voice_note_idle_sec=idle_timeout_sec())
+        return replace(self, recording_enabled=False) if self.no_browser else self
 
 
 def may_queue(ask: SpawnRequest, bot_context: Any) -> bool:

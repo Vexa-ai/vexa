@@ -4,24 +4,28 @@ The row names the workload before the workload exists, so a stop and the sweeps 
 """
 from __future__ import annotations
 
-from typing import Any, Awaitable, Callable, Optional
+import os
+from typing import Any, Optional
 
 from vexa_meeting_api.bots.spawn.ports import NO_ANSWER, MeetingRepo, not_started
+from vexa_meeting_api.bots.spawn.steps.spawn_request import SpawnRequest
 from vexa_meeting_api.bots.workloads import QuotaExceeded, RuntimeClient, SpawnFailed
 from vexa_meeting_api.doors.outbound import runtime_fault
 from vexa_meeting_api.machinery.infra.logs import log_event
 
 
-async def bot_redis_url(repo: MeetingRepo, grant: Callable[[str, int], Awaitable[str]], *,
-                        session_uid: str, meeting_id: int, user_id: int) -> str:
-    """The Redis URL of a user defined for this session alone. When the user cannot be defined the row
-    fails and ``SpawnFailed`` is raised: the only other URL is the service's own."""
+async def bot_redis_url(repo: MeetingRepo, ask: SpawnRequest, *, session_uid: str, meeting_id: int) -> str:
+    """The Redis URL the bot connects with: of a user defined for this session alone, where the deployment
+    grants one. When that user cannot be defined the row fails and ``SpawnFailed`` is raised: the only
+    other URL is the service's own."""
+    if ask.redis_grant is None:
+        return ask.redis_url or os.getenv("REDIS_URL", "redis://redis:6379/0")
     try:
-        return await grant(session_uid, meeting_id)
+        return await ask.redis_grant(session_uid, meeting_id)
     except Exception as e:  # noqa: BLE001
         failed = SpawnFailed(kind=runtime_fault.CREDENTIAL, reference=f"mtg-{meeting_id}-{session_uid[:8]}")
         await _fail_row(repo, meeting_id, str(failed))
-        _log_failed(user_id, meeting_id, reason=str(failed), error=type(e).__name__)
+        _log_failed(ask.user_id, meeting_id, reason=str(failed), error=type(e).__name__)
         raise failed from e
 
 

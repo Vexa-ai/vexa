@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Optional
 
+from vexa_meeting_api.bots.spawn.steps.hot_choice import HotChoice
 from vexa_meeting_api.bots.spawn.steps.sign_in import BOT_ACCOUNT_PREFIX, SignIn
 from vexa_meeting_api.bots.spawn.steps.spawn_request import SpawnRequest
 
@@ -19,6 +20,20 @@ class RunFacts:
     respawn_block: Optional[dict] = None    # the Meet respawn budget a qualifying first start begins with
     hot_record: Optional[dict] = None       # which hot variant this launch is
     hot_used: Optional[dict] = None         # what the row remembers of that variant
+
+
+def run_facts(ask: SpawnRequest, *, language: dict, provider: Optional[str], authority: dict, signed_in: SignIn,
+              hot: HotChoice, bot_context: dict) -> RunFacts:
+    """The run's facts, with the Meet respawn budget when this first start may have one."""
+    respawn = _respawn()
+    block = None
+    if ask.respawn_of is None and not ask.no_page and respawn.qualifies(
+            ask.platform, signed_in.authenticated, hot.record):
+        block = respawn.initial_block({k: getattr(ask, k) for k in respawn.SPAWN_FIELDS},
+                                      rule=(bot_context or {}).get(respawn.POLICY_KEY),
+                                      account_choice=ask.bot_account_choice)
+    return RunFacts(language=language, provider=provider, authority=authority, signed_in=signed_in,
+                    respawn_block=block, hot_record=hot.record, hot_used=hot.used)
 
 
 def new_row(ask: SpawnRequest, facts: RunFacts, constructed_url: Optional[str]) -> dict:
