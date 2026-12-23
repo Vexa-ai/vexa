@@ -61,7 +61,6 @@ class _Session:
 def _client(monkeypatch, *, data=None, scopes=("bot",), expires_at=None):
     monkeypatch.setenv("INTERNAL_API_SECRET", INTERNAL)
     monkeypatch.setenv("VEXA_MCP_DELEGATION_SECRET", DLG)
-    monkeypatch.setenv("DEV_MODE", "false")
     monkeypatch.delenv("VEXA_ADMIN_EMAILS", raising=False)
     user = User(id=42, email="ada@example.com", max_concurrent_bots=2, data=data or {})
     tok = APIToken(id=5, token=KEY, user_id=42, scopes=list(scopes) if scopes is not None else None,

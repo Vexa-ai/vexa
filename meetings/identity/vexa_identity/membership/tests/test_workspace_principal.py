@@ -67,7 +67,6 @@ class _Session:
 def world(monkeypatch):
     monkeypatch.setenv("INTERNAL_API_SECRET", INTERNAL)
     monkeypatch.setenv("VEXA_MCP_DELEGATION_SECRET", DLG)
-    monkeypatch.setenv("DEV_MODE", "false")
     monkeypatch.setenv("VEXA_FEATURES", "all,public_profiles")
     owner = User(id=42, email="ada@example.com", max_concurrent_bots=2,
                  data={"is_admin": True, "memberships": [{"workspace_id": "ws_1", "role": "owner"},

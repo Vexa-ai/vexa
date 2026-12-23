@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from vexa_identity.schema.models import Principal, User
 from vexa_identity.db import get_db
-from vexa_identity.callers.internal_secret import check_internal_no_dev_bypass
+from vexa_identity.callers.internal_secret import check_internal
 
 KIND_PERSON = "person"
 KIND_WORKSPACE = "workspace"
@@ -86,13 +86,13 @@ def build_router() -> APIRouter:
     @router.post("/internal/principals/workspace", include_in_schema=False)
     async def internal_workspace_principal(body: WorkspacePrincipalRequest, request: Request,
                                            db: AsyncSession = Depends(get_db)):
-        """The workspace's principal, made on first ask. Internal tier, no dev-mode bypass."""
-        check_internal_no_dev_bypass(request)
+        """The workspace's principal, made on first ask. Internal tier."""
+        check_internal(request)
         return view(await ensure_workspace(db, body.workspace_id.strip(), body.bills_to))
 
     @router.get("/internal/principals/{principal_id}", include_in_schema=False)
     async def internal_principal(principal_id: int, request: Request, db: AsyncSession = Depends(get_db)):
-        check_internal_no_dev_bypass(request)
+        check_internal(request)
         p = await lookup(db, principal_id)
         if p is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Unknown principal")

@@ -449,7 +449,7 @@ router = APIRouter()
              response_model_exclude_unset=True)
 async def validate_token(payload: ValidateRequest, request: Request,
                          db: AsyncSession = Depends(get_db)):
-    check_internal(request)  # fail closed: no secret configured → 503 unless dev mode
+    check_internal(request)  # fail closed: no secret configured → 503
     token = payload.token or ""
     if not token:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="Missing token")

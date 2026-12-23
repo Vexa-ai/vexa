@@ -28,7 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from vexa_identity.signin import admin_claim
 from vexa_identity.schema.models import DEFAULT_ORG_ID, PERSONAL_ORG_PREFIX, Org, OrgMember, User
 from vexa_identity.db import get_db
-from vexa_identity.callers.internal_secret import check_internal_no_dev_bypass, internal_secret
+from vexa_identity.callers.internal_secret import check_internal, internal_secret
 
 ROLE_ADMIN = "admin"
 ROLE_MEMBER = "member"
@@ -182,8 +182,8 @@ def build_router(load_user) -> APIRouter:
     @router.get("/internal/users/{user_id}/org", include_in_schema=False)
     async def internal_user_org(user_id: str, request: Request, db: AsyncSession = Depends(get_db)):
         """The account's home org and its role there: the org agent-api resolves policy through.
-        No dev-mode bypass: it reads one named person by path id."""
-        check_internal_no_dev_bypass(request)
+        It reads one named person by path id."""
+        check_internal(request)
         user = await load_user(user_id, db)
         org_id = home_org(user)
         found = await org_for_viewer(db, user, org_id)
@@ -195,14 +195,14 @@ def build_router(load_user) -> APIRouter:
     @router.post("/internal/users/{user_id}/personal-org", include_in_schema=False)
     async def internal_make_personal(user_id: str, request: Request, db: AsyncSession = Depends(get_db)):
         """Make an account an individual one with its own org of one (and so its personal CRM).
-        Internal tier, no dev-mode bypass; explicit and idempotent; nothing calls it yet."""
-        check_internal_no_dev_bypass(request)
+        Internal tier; explicit and idempotent; nothing calls it yet."""
+        check_internal(request)
         user = await load_user(user_id, db)
         return {"user_id": user.id, "org": await make_personal(db, user)}
 
     @router.get("/internal/orgs/{org_id}", include_in_schema=False)
     async def internal_org(org_id: str, request: Request, db: AsyncSession = Depends(get_db)):
-        check_internal_no_dev_bypass(request)
+        check_internal(request)
         org = (await db.execute(select(Org).where(Org.id == org_id))).scalar_one_or_none()
         if org is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Unknown org")

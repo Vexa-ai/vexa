@@ -34,7 +34,6 @@ def client(pg_url, pg_async_url, monkeypatch):
     sync_engine.dispose()
     monkeypatch.setenv("ADMIN_API_TOKEN", ADMIN_TOKEN)
     monkeypatch.setenv("INTERNAL_API_SECRET", INTERNAL_SECRET)
-    monkeypatch.setenv("DEV_MODE", "false")
     monkeypatch.delenv("VEXA_ADMIN_EMAILS", raising=False)
     monkeypatch.delenv("VEXA_SIGNIN_ALLOW", raising=False)
     app_db.configure(pg_async_url)

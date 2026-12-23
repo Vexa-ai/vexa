@@ -71,7 +71,6 @@ class _Session:
 
 def _client(monkeypatch, session):
     monkeypatch.setenv("INTERNAL_API_SECRET", INTERNAL)
-    monkeypatch.setenv("DEV_MODE", "false")
     monkeypatch.delenv("VEXA_ADMIN_EMAILS", raising=False)
     app = create_app()
 

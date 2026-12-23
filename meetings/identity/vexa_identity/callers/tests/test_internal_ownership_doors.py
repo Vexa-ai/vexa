@@ -1,10 +1,9 @@
-"""DEV_MODE never opens a door that changes who holds what, or that reads one named person's data.
+"""No setting opens an internal route: without `INTERNAL_API_SECRET` each answers 503.
 
-`check_internal` lets `DEV_MODE=true` with no `INTERNAL_API_SECRET` through. That is a convenience
-for doors that answer about the instance and name nobody. On `/internal/release-admin` it was an
-instance takeover from network reach alone: the route strips the admin role AND answers a fresh
-claim code in its body. Every door below must answer 503 in dev mode without a secret, and 403 with
-a wrong one, before it reads or writes anything.
+`DEV_MODE=true` once let calls through while no secret was set. Every route below must answer 503
+without a secret whatever that name holds, and 403 with a wrong one, before it reads or writes
+anything. On `/internal/release-admin` an open route would be an instance takeover from network reach
+alone: it strips the admin role and answers a fresh claim code.
 """
 from __future__ import annotations
 
@@ -56,9 +55,8 @@ def test_a_wrong_secret_is_refused(make_client, method, path, body):
     assert SECRET != "wrong"
 
 
-def test_the_instance_doors_keep_the_dev_convenience(make_client, monkeypatch):
-    """`/internal/instance` names nobody; it stays open in dev mode with no secret."""
+def test_the_instance_state_is_closed_without_a_secret_too(make_client, monkeypatch):
     c = make_client(FakeDB(admin_exists=False))
     monkeypatch.setenv("DEV_MODE", "true")
     monkeypatch.delenv("INTERNAL_API_SECRET")
-    assert c.get("/internal/instance").status_code == 200
+    assert c.get("/internal/instance").status_code == 503

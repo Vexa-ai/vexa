@@ -8,8 +8,8 @@ must be a person's own act (a policy change, a routine's activation) had nothing
 `POST /internal/sessions` is the one door that mints `api_tokens.kind = 'session'`, and only the
 terminal holds both of its secrets:
 
-  * the internal tier (`X-Internal-Secret`, `check_internal_no_dev_bypass` — it mints a credential
-    for an account named by the caller, so there is no dev-mode escape), and
+  * the internal tier (`X-Internal-Secret`, `check_internal` — it mints a credential
+    for an account named by the caller), and
   * `X-Terminal-Session-Secret`, compared in constant time with `VEXA_TERMINAL_SESSION_SECRET`.
     Unset → 503 (the door is closed on this deployment); wrong or missing → 403.
 
@@ -42,7 +42,7 @@ from vexa_identity.schema.sync import LOGIN_LIFETIME_SECONDS
 from vexa_identity.people.key_hash import token_hash
 from vexa_identity.token_scope import generate_prefixed_token
 from vexa_identity.db import get_db
-from vexa_identity.callers.internal_secret import check_internal_no_dev_bypass
+from vexa_identity.callers.internal_secret import check_internal
 
 KIND_KEY = "key"
 KIND_SESSION = "session"
@@ -106,7 +106,7 @@ def build_router() -> APIRouter:
     @router.post("/internal/sessions", include_in_schema=False, status_code=status.HTTP_201_CREATED)
     async def mint_session(body: SessionMintRequest, request: Request,
                            db: AsyncSession = Depends(get_db)):
-        check_internal_no_dev_bypass(request)
+        check_internal(request)
         check_session_secret(request)
         user = await db.get(User, body.user_id)
         if user is None:

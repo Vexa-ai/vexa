@@ -23,7 +23,6 @@ SECRET, ADMIN = "erase-internal-secret", "erase-admin-token"
 def env(monkeypatch):
     monkeypatch.setenv("INTERNAL_API_SECRET", SECRET)
     monkeypatch.setenv("ADMIN_API_TOKEN", ADMIN)
-    monkeypatch.setenv("DEV_MODE", "false")
     monkeypatch.setenv("MEETING_API_URL", "http://meeting-api:8080/")
     monkeypatch.delenv("CRM_API_URL", raising=False)
 

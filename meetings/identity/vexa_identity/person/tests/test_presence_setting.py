@@ -90,7 +90,6 @@ def client(monkeypatch, people):
     monkeypatch.setenv("ADMIN_API_TOKEN", "admin-token-for-the-presence-test")
     monkeypatch.setenv("VEXA_MCP_DELEGATION_SECRET", DLG)
     monkeypatch.setenv("INTERNAL_API_SECRET", SECRET)
-    monkeypatch.setenv("DEV_MODE", "false")
 
     async def _admitted(jti):
         return True

@@ -40,7 +40,6 @@ def client(db, pg_async_url, monkeypatch):
     monkeypatch.setenv("ADMIN_API_TOKEN", ADMIN_TOKEN)
     monkeypatch.setenv("INTERNAL_API_SECRET", INTERNAL_SECRET)
     monkeypatch.setenv("VEXA_TERMINAL_SESSION_SECRET", SESSION_SECRET)
-    monkeypatch.setenv("DEV_MODE", "false")
     monkeypatch.setenv("DATABASE_URL", pg_async_url)
     app_db.configure(pg_async_url)
     with TestClient(create_app(), raise_server_exceptions=False) as c:

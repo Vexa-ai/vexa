@@ -66,7 +66,6 @@ def person():
 def client(monkeypatch, person):
     monkeypatch.setenv("ADMIN_API_TOKEN", "admin-token-for-the-delegated-settings-test")
     monkeypatch.setenv("VEXA_MCP_DELEGATION_SECRET", DLG)
-    monkeypatch.setenv("DEV_MODE", "false")
 
     async def _admitted(jti):
         return True

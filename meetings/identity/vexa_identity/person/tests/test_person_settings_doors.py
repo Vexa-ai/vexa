@@ -7,10 +7,10 @@ DEFAULTS — so on upgrade every person who had turned their minutes off started
 again, and everybody outside UTC had their times stated in the wrong clock. The vocabulary moved
 here to end "mail everybody everything, in UTC" and, wired up halfway, produced it.
 
-AND THE READ DOOR WAS OPEN IN DEV MODE. `_check_internal` lets `DEV_MODE=true` with no
+AND THE READ DOOR WAS OPEN IN DEV MODE. The check let `DEV_MODE=true` with no
 `INTERNAL_API_SECRET` through unauthenticated. On `/internal/validate` that is a local convenience;
 on a route whose PATH names the person, it is a cross-user read of private preferences by any
-caller. Both settings doors now use `_check_internal_no_dev_bypass`.
+caller. The one check has no such way round it any more.
 
 Offline — routes, refusals and the pure decision functions. No docker. The DB-backed round trips
 (write → read, import → keep/drop) are in `test_person_settings.py`, which needs a real Postgres.
@@ -62,12 +62,12 @@ def test_the_write_door_and_the_importer_are_routed(client):
 @pytest.mark.parametrize("method", ["GET", "PUT"])
 def test_dev_mode_does_not_open_a_cross_user_settings_door(client, monkeypatch, method):
     """`DEV_MODE=true` + no secret used to answer this route unauthenticated — for ANY user id the
-    caller cares to type. It is a 503 now: dev mode still works, it just has to name a secret."""
+    caller cares to type. It is a 503 now, whatever that name holds."""
     monkeypatch.setenv("DEV_MODE", "true")
     monkeypatch.delenv("INTERNAL_API_SECRET", raising=False)
     r = client.request(method, "/internal/users/1/settings", json={"timezone": "UTC"})
     assert r.status_code == 503
-    assert "never open" in str(r.json()["detail"])
+    assert "INTERNAL_API_SECRET not configured" in str(r.json()["detail"])
 
 
 @pytest.mark.parametrize("method", ["GET", "PUT"])

@@ -26,7 +26,6 @@ JTI = "0b6f2f3e-6a2c-4c7e-9f1d-2d3b4a5c6e7f"
 @pytest.fixture()
 def client(monkeypatch):
     monkeypatch.setenv("INTERNAL_API_SECRET", SECRET)
-    monkeypatch.setenv("DEV_MODE", "false")
     with TestClient(create_app()) as c:
         yield c
 

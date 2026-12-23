@@ -23,7 +23,6 @@ ROLES = {"ws_owner": "owner", "ws_edit": "contributor", "ws_view": "viewer", "ws
 def client(monkeypatch):
     monkeypatch.setenv("INTERNAL_API_SECRET", INTERNAL)
     monkeypatch.setenv("VEXA_MCP_DELEGATION_SECRET", DLG)
-    monkeypatch.setenv("DEV_MODE", "false")
     user = User(id=42, email="ada@example.com", max_concurrent_bots=2,
                 data={"memberships": [{"workspace_id": w, "role": r} for w, r in ROLES.items()]})
     app = create_app()
@@ -63,7 +62,6 @@ def test_a_worker_cannot_write_into_global_because_its_person_edits_it(monkeypat
     from vexa_identity.schema.models import User as _User
     monkeypatch.setenv("INTERNAL_API_SECRET", INTERNAL)
     monkeypatch.setenv("VEXA_MCP_DELEGATION_SECRET", DLG)
-    monkeypatch.setenv("DEV_MODE", "false")
     app = create_app()
     user = _User(id=42, email="ada@example.com", max_concurrent_bots=2,
                  data={"memberships": [{"workspace_id": "_global", "role": "owner"},

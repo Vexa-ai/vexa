@@ -94,7 +94,6 @@ class _DB:
 @pytest.fixture()
 def door(monkeypatch):
     monkeypatch.setenv("INTERNAL_API_SECRET", SECRET)
-    monkeypatch.setenv("DEV_MODE", "false")
     clients = []
 
     def _make(user):

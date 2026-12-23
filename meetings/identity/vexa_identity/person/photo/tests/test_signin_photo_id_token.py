@@ -130,7 +130,6 @@ def client(monkeypatch, person, net):
     SHARED.clear()
     monkeypatch.setenv("ADMIN_API_TOKEN", "admin-token-for-the-id-token-door")
     monkeypatch.setenv("INTERNAL_API_SECRET", SECRET)
-    monkeypatch.setenv("DEV_MODE", "false")
     monkeypatch.setenv("VEXA_PERSON_GRAVATAR", "false")
     monkeypatch.setenv("GOOGLE_CLIENT_ID", GOOGLE_CLIENT)
     monkeypatch.setenv("VEXA_OIDC_ISSUER", OIDC_ISSUER)

@@ -51,7 +51,6 @@ class _Session:
 def client(monkeypatch):
     monkeypatch.setenv("INTERNAL_API_SECRET", INTERNAL)
     monkeypatch.setenv("VEXA_MCP_DELEGATION_SECRET", DLG)
-    monkeypatch.setenv("DEV_MODE", "false")
     user = User(id=42, email="ada@example.com", max_concurrent_bots=2,
                 data={"memberships": [{"workspace_id": w, "role": "contributor"} for w in MEMBERSHIPS]})
     app = create_app()

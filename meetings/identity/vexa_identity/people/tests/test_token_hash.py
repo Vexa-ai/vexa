@@ -100,7 +100,6 @@ def world(monkeypatch):
     monkeypatch.setenv("INTERNAL_API_SECRET", INTERNAL)
     monkeypatch.setenv("VEXA_TERMINAL_SESSION_SECRET", SESSION_SECRET)
     monkeypatch.setenv("ADMIN_API_TOKEN", ADMIN)
-    monkeypatch.setenv("DEV_MODE", "false")
     monkeypatch.delenv("VEXA_ADMIN_EMAILS", raising=False)
     session = _Session()
     app = create_app()

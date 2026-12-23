@@ -15,7 +15,7 @@ FAILS CLOSED. A store that is unset, unreachable or erroring answers 503, and th
 sign-in (the link is not spent; the person can try again). Never "first", which would let a link be
 used twice whenever Redis is down.
 
-Internal tier without the dev-mode escape: a caller that could reach this unauthenticated could spend
+Internal tier: a caller that could reach this unauthenticated could spend
 somebody else's link by its jti.
 """
 from __future__ import annotations
@@ -27,7 +27,7 @@ from typing import Any, Literal, Optional
 from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
-from vexa_identity.callers.internal_secret import check_internal_no_dev_bypass
+from vexa_identity.callers.internal_secret import check_internal
 
 #: The record for a redeemed link: ``REDEEMED_PREFIX + jti``.
 REDEEMED_PREFIX = "vexa:signin-link:redeemed:"
@@ -71,7 +71,7 @@ router = APIRouter()
 @router.post("/internal/signin-links/redeem", include_in_schema=False,
              response_model=SigninLinkRedeemResponse)
 async def redeem_signin_link(payload: SigninLinkRedeemRequest, request: Request):
-    check_internal_no_dev_bypass(request)
+    check_internal(request)
     remaining = payload.expires_at - int(time.time())
     if remaining <= 0:
         raise HTTPException(status.HTTP_409_CONFLICT, detail="this sign-in link has expired")
@@ -119,7 +119,7 @@ class RateTakeResponse(BaseModel):
 
 @router.post("/internal/rate/take", include_in_schema=False, response_model=RateTakeResponse)
 async def rate_take(payload: RateTakeRequest, request: Request):
-    check_internal_no_dev_bypass(request)
+    check_internal(request)
     window = int(time.time()) // payload.window_sec
     key = f"{RATE_PREFIX}{payload.key}:{window}"
     try:

@@ -12,7 +12,7 @@ created_by, created_at, revoked, …}``), so the caller's logic does not change 
 roster or an invite list is replaced WHOLE, in one transaction: agent-api decides under its
 per-workspace lock and this records the decision atomically.
 
-Every door is internal-tier with no dev bypass: each reads or writes who may enter a workspace.
+Every door is internal-tier: each reads or writes who may enter a workspace.
 """
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from vexa_identity.schema.models import DEFAULT_ORG_ID, Invite, Membership, Workspace
 from vexa_identity.db import get_db
-from vexa_identity.callers.internal_secret import check_internal_no_dev_bypass
+from vexa_identity.callers.internal_secret import check_internal
 
 ROLES = ("viewer", "contributor", "owner")
 VISIBILITIES = ("open", "closed")
@@ -82,7 +82,7 @@ def build_router() -> APIRouter:
     @router.get("/workspaces/{workspace_id}")
     async def read_workspace(workspace_id: str, request: Request, db: AsyncSession = Depends(get_db)):
         """A workspace's row and roster; 404 when the registry has no row for it."""
-        check_internal_no_dev_bypass(request)
+        check_internal(request)
         wid = _wid(workspace_id)
         w = await db.get(Workspace, wid)
         if w is None:
@@ -95,7 +95,7 @@ def build_router() -> APIRouter:
         """Create or update a workspace. Any of ``members`` (the whole roster, replaced),
         ``visibility``, ``connections``, ``kind``, ``org_id``, ``slug``. The owner column follows the
         roster's first owner."""
-        check_internal_no_dev_bypass(request)
+        check_internal(request)
         wid = _wid(workspace_id)
         w = await db.get(Workspace, wid, with_for_update=True)
         if w is None:
@@ -142,7 +142,7 @@ def build_router() -> APIRouter:
     @router.delete("/workspaces/{workspace_id}")
     async def drop_workspace(workspace_id: str, request: Request, db: AsyncSession = Depends(get_db)):
         """Forget a workspace: its row, roster and invites (un-share, delete)."""
-        check_internal_no_dev_bypass(request)
+        check_internal(request)
         wid = _wid(workspace_id)
         await db.execute(delete(Membership).where(Membership.resource == resource(wid)))
         await db.execute(delete(Invite).where(Invite.resource == resource(wid)))
@@ -156,7 +156,7 @@ def build_router() -> APIRouter:
     @router.get("/principals/{principal_id}/memberships")
     async def principal_memberships(principal_id: str, request: Request, db: AsyncSession = Depends(get_db)):
         """Every workspace ``principal_id`` is a member of: ``[{workspace_id, role, added_at}]``."""
-        check_internal_no_dev_bypass(request)
+        check_internal(request)
         rows = (await db.execute(select(Membership).where(Membership.principal_id == str(principal_id))
                                  .where(Membership.resource.like(f"{WORKSPACE}%")))).scalars().all()
         return {"memberships": [{"workspace_id": m.resource[len(WORKSPACE):], "role": m.role,
@@ -166,7 +166,7 @@ def build_router() -> APIRouter:
     @router.get("/rooms/{room_id}/members")
     async def read_room(room_id: str, request: Request, db: AsyncSession = Depends(get_db)):
         """A closed room's member rows; 404 when the registry holds none for it (never "nobody")."""
-        check_internal_no_dev_bypass(request)
+        check_internal(request)
         rid = _wid(room_id)
         rows = (await db.execute(select(Membership).where(Membership.resource == f"{ROOM}{rid}")
                                  .order_by(Membership.position, Membership.principal_id))).scalars().all()
@@ -178,7 +178,7 @@ def build_router() -> APIRouter:
     async def write_room(room_id: str, request: Request, body: dict = Body(...),
                          db: AsyncSession = Depends(get_db)):
         """Replace a closed room's member rows whole, in one transaction (agent-api decides)."""
-        check_internal_no_dev_bypass(request)
+        check_internal(request)
         rid = _wid(room_id)
         rows = body.get("members")
         if not isinstance(rows, list):
@@ -199,7 +199,7 @@ def build_router() -> APIRouter:
 
     @router.delete("/rooms/{room_id}/members")
     async def drop_room(room_id: str, request: Request, db: AsyncSession = Depends(get_db)):
-        check_internal_no_dev_bypass(request)
+        check_internal(request)
         rid = _wid(room_id)
         out = await db.execute(delete(Membership).where(Membership.resource == f"{ROOM}{rid}"))
         await db.commit()
@@ -208,7 +208,7 @@ def build_router() -> APIRouter:
     @router.get("/principals/{principal_id}/rooms")
     async def principal_rooms(principal_id: str, request: Request, db: AsyncSession = Depends(get_db)):
         """Every closed room ``principal_id`` is a member of: ``[{room_id, role, added_at}]``."""
-        check_internal_no_dev_bypass(request)
+        check_internal(request)
         rows = (await db.execute(select(Membership).where(Membership.principal_id == str(principal_id))
                                  .where(Membership.resource.like(f"{ROOM}%")))).scalars().all()
         return {"rooms": [{"room_id": m.resource[len(ROOM):], "role": m.role, "added_at": m.added_at}
@@ -216,7 +216,7 @@ def build_router() -> APIRouter:
 
     @router.get("/workspaces/{workspace_id}/invites")
     async def read_invites(workspace_id: str, request: Request, db: AsyncSession = Depends(get_db)):
-        check_internal_no_dev_bypass(request)
+        check_internal(request)
         wid = _wid(workspace_id)
         rows = (await db.execute(select(Invite).where(Invite.resource == resource(wid))
                                  .order_by(Invite.created_at, Invite.id))).scalars().all()
@@ -226,7 +226,7 @@ def build_router() -> APIRouter:
     async def write_invites(workspace_id: str, request: Request, body: dict = Body(...),
                             db: AsyncSession = Depends(get_db)):
         """Replace a workspace's invite list whole (the caller holds its per-workspace lock)."""
-        check_internal_no_dev_bypass(request)
+        check_internal(request)
         wid = _wid(workspace_id)
         rows = body.get("invites")
         if not isinstance(rows, list):
@@ -247,7 +247,7 @@ def build_router() -> APIRouter:
     @router.get("/invites/{token_hash}")
     async def invite_by_hash(token_hash: str, request: Request, db: AsyncSession = Depends(get_db)):
         """The invite a token hash names, and its workspace; 404 when none does."""
-        check_internal_no_dev_bypass(request)
+        check_internal(request)
         i = (await db.execute(select(Invite).where(Invite.token_hash == str(token_hash)))).scalar_one_or_none()
         if i is None or not i.resource.startswith(WORKSPACE):
             raise HTTPException(404, detail="no such invite")

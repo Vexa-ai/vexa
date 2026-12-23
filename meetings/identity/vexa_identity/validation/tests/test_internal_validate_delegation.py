@@ -48,7 +48,6 @@ class _Session:
 def client(monkeypatch):
     monkeypatch.setenv("INTERNAL_API_SECRET", INTERNAL)
     monkeypatch.setenv("VEXA_MCP_DELEGATION_SECRET", DLG)
-    monkeypatch.setenv("DEV_MODE", "false")
     user = User(id=42, email="ada@example.com", max_concurrent_bots=2,
                 data={"is_admin": True, "memberships": [{"workspace_id": "ws_1"}]})
     app = create_app()
@@ -207,7 +206,6 @@ def test_the_person_behind_a_delegation_is_named_admin_or_not_and_the_worker_nev
 def test_a_person_who_is_not_the_admin_is_named_so(monkeypatch):
     monkeypatch.setenv("INTERNAL_API_SECRET", INTERNAL)
     monkeypatch.setenv("VEXA_MCP_DELEGATION_SECRET", DLG)
-    monkeypatch.setenv("DEV_MODE", "false")
     monkeypatch.delenv("VEXA_ADMIN_EMAILS", raising=False)
     app = create_app()
 

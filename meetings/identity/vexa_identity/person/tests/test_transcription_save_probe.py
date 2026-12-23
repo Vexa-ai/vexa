@@ -68,7 +68,6 @@ def client(pg_url, pg_async_url, monkeypatch):
     sync_engine.dispose()
     monkeypatch.setenv("ADMIN_API_TOKEN", ADMIN_TOKEN)
     monkeypatch.setenv("INTERNAL_API_SECRET", INTERNAL_SECRET)
-    monkeypatch.setenv("DEV_MODE", "false")
     # The stub lives on loopback, which the guard (rightly) never lets an operator allow. Only the
     # loopback verdict is lifted; the guard stays on, so any other private address is still refused
     # (see the guard tests below).

@@ -15,7 +15,6 @@ SECRET = "internal-secret-for-rates"
 @pytest.fixture()
 def client(monkeypatch):
     monkeypatch.setenv("INTERNAL_API_SECRET", SECRET)
-    monkeypatch.setenv("DEV_MODE", "false")
     with TestClient(create_app()) as c:
         yield c
 

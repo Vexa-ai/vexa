@@ -5,8 +5,7 @@ internal `X-Internal-Secret`) and assembles the routers below.
 
 - `main.py` — the admin tier (users, tokens), the user tier (`/user/*` self-serve), the instance and
   admin-claim doors, the person and membership doors, bot-context and model-config.
-- `internal_tier.py` — the two `X-Internal-Secret` checks every `/internal/*` door uses (one with the
-  dev-mode escape, one without).
+- `callers/internal_secret.py` — the `X-Internal-Secret` check every `/internal/*` route uses.
 - `principals.py` — the workspace principal (MIGRATION-0009): the numeric account a
   room's turn runs as, made idempotently by `POST /internal/principals/workspace` and checked by
   `validate.py` when a delegation token names `principal_kind: "workspace"`.

@@ -33,7 +33,7 @@ caused by the file being wired up halfway.
     migration. Body is the old ``.settings.json`` object verbatim, `bot_name` included; this is the
     one path that carries that key, into the bot's own store, and only when that store is empty.
 
-Both internal doors require ``INTERNAL_API_SECRET`` with NO dev-mode bypass: the person is named in
+Both internal doors require ``INTERNAL_API_SECRET``: the person is named in
 the path by the caller, so an unauthenticated answer is a cross-user read of private preferences.
 """
 from __future__ import annotations

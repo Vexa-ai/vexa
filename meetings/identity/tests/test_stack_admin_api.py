@@ -49,7 +49,6 @@ def client(pg_url, pg_async_url, monkeypatch):
 
     monkeypatch.setenv("ADMIN_API_TOKEN", ADMIN_TOKEN)
     monkeypatch.setenv("INTERNAL_API_SECRET", INTERNAL_SECRET)
-    monkeypatch.setenv("DEV_MODE", "false")
 
     app_db.configure(pg_async_url)
     app = create_app()
@@ -549,7 +548,6 @@ def test_internal_validate_fail_closed_when_secret_unset(pg_url, pg_async_url, m
     sync_engine.dispose()
 
     monkeypatch.delenv("INTERNAL_API_SECRET", raising=False)
-    monkeypatch.setenv("DEV_MODE", "false")
     monkeypatch.setenv("ADMIN_API_TOKEN", ADMIN_TOKEN)
 
     app_db.configure(pg_async_url)

@@ -18,7 +18,6 @@ from test_delegation_workspaces import _Session, INTERNAL
 @pytest.fixture()
 def client(monkeypatch):
     monkeypatch.setenv("INTERNAL_API_SECRET", INTERNAL)
-    monkeypatch.setenv("DEV_MODE", "false")
     app = create_app()
     user = User(id=33, email="reader@example.test", max_concurrent_bots=1,
                 data={"webhook_secret": "never-shipped"})

@@ -10,7 +10,7 @@ A worker's delegation token is REFUSED on the two writes, whatever its regime: o
 changes their own face. An agent may suggest a photo and say how; it never sets one. (The edge
 refuses the token on these rows too: they carry neither `delegation` nor `mcp_reentry`.)
 
-The internal tier, ``INTERNAL_API_SECRET`` with no dev-mode bypass (the person is named in the path):
+The internal tier, ``INTERNAL_API_SECRET`` (the person is named in the path):
 
     GET  /internal/users/{id}/photo         the bytes agent-api serves, after IT has checked that the
                                             viewer shares a workspace or a chat with this person
@@ -47,7 +47,7 @@ from vexa_identity.signin import idp_tokens
 from vexa_identity.person.photo import cleaning, photos
 from vexa_identity.person.photo import storage
 from vexa_identity.db import get_db
-from vexa_identity.callers.internal_secret import check_internal_no_dev_bypass
+from vexa_identity.callers.internal_secret import check_internal
 
 logger = logging.getLogger("admin_api.person_photos")
 
@@ -198,7 +198,7 @@ def build_router(get_current_person: Callable, *, store_of: Optional[Callable] =
     async def get_photo_internal(user_id: str, request: Request, db: AsyncSession = Depends(get_db)):
         """The bytes of the photo shown for this person, or 404. For agent-api, which has already
         decided the viewer may see it."""
-        check_internal_no_dev_bypass(request)
+        check_internal(request)
         try:
             uid = int(user_id)
         except (TypeError, ValueError):
@@ -218,7 +218,7 @@ def build_router(get_current_person: Callable, *, store_of: Optional[Callable] =
                                db: AsyncSession = Depends(get_db)):
         """What THIS sign-in says about the person's photo. Called by the terminal after the account
         is found or created; a failure here never refuses a sign-in (the terminal does not wait)."""
-        check_internal_no_dev_bypass(request)
+        check_internal(request)
         user = await _user(user_id, db)
         store = make_store(db)
         if getattr(store, "objects", True) is None:

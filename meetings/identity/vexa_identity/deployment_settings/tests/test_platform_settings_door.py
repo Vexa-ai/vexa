@@ -38,7 +38,6 @@ class _Rows:
 @pytest.fixture()
 def door(monkeypatch):
     monkeypatch.setenv("INTERNAL_API_SECRET", SECRET)
-    monkeypatch.setenv("DEV_MODE", "false")
     monkeypatch.delenv("VEXA_SIGNIN_ALLOW", raising=False)
 
     def _make(rows=None):

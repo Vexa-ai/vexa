@@ -11,7 +11,7 @@ unless ``public_profiles`` is switched on BY NAME (``VEXA_FEATURES``; ``all`` do
     Anyone signed in (the directory — no enumeration):
       GET  /user/directory/profiles?q=        ≥ 3 letters, ≤ 10 answers, rate-limited per person
       GET  /user/directory/profiles/{handle}  one published profile, by its opaque handle
-    crm-api, with the internal secret (no dev bypass):
+    crm-api, with the internal secret:
       GET  /internal/profiles/{handle}        the public view, read live — never copied
       POST /internal/profiles/{handle}/links  {org, linked} — kept only as a salted hash, for the count
 """
@@ -32,7 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from vexa_identity.schema.models import User
 from vexa_identity.person.profile import profile as pp
 from vexa_identity.db import get_db
-from vexa_identity.callers.internal_secret import check_internal_no_dev_bypass
+from vexa_identity.callers.internal_secret import check_internal
 
 LIMITER = pp.RateLimiter(per_minute=int(os.environ.get("VEXA_DIRECTORY_READS_PER_MINUTE", "30") or 30))
 PREFIXES = ("/user/profile", "/user/directory/", "/user/company-verification", "/internal/profiles/")
@@ -191,7 +191,7 @@ def build_router(get_person: Callable, get_person_for_update: Callable) -> APIRo
     async def legacy_profile(user_id: str, request: Request, db: AsyncSession = Depends(get_db)):
         """The person's old profile values (their own entries, with the public flags), for crm-api to
         carry into the record they just claimed. Internal tier only; never a public read."""
-        check_internal_no_dev_bypass(request)
+        check_internal(request)
         try:
             uid = int(user_id)
         except ValueError:
@@ -250,7 +250,7 @@ def build_router(get_person: Callable, get_person_for_update: Callable) -> APIRo
 
     @router.get("/internal/profiles/{handle}", include_in_schema=False)
     async def internal_profile(handle: str, request: Request, db: AsyncSession = Depends(get_db)):
-        check_internal_no_dev_bypass(request)
+        check_internal(request)
         owner = await user_by_handle(db, handle)
         view = pp.public_view(_data(owner), email=getattr(owner, "email", None)) if owner is not None else None
         if view is None:
@@ -259,7 +259,7 @@ def build_router(get_person: Callable, get_person_for_update: Callable) -> APIRo
 
     @router.post("/internal/profiles/{handle}/links", include_in_schema=False)
     async def internal_link(handle: str, body: LinkChange, request: Request, db: AsyncSession = Depends(get_db)):
-        check_internal_no_dev_bypass(request)
+        check_internal(request)
         owner = await user_by_handle(db, handle, for_update=True)
         if owner is None or (body.linked and pp.public_view(_data(owner)) is None):
             raise HTTPException(status.HTTP_404_NOT_FOUND, detail="no such profile")

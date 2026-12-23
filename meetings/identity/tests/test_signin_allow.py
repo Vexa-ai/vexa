@@ -244,7 +244,6 @@ class FakeDB:
 def make_client(monkeypatch):
     monkeypatch.setenv("ADMIN_API_TOKEN", ADMIN)
     monkeypatch.setenv("INTERNAL_API_SECRET", SECRET)
-    monkeypatch.setenv("DEV_MODE", "false")
     monkeypatch.delenv("VEXA_SIGNIN_ALLOW", raising=False)
     monkeypatch.delenv("VEXA_ADMIN_EMAILS", raising=False)
     clients = []

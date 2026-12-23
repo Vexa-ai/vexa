@@ -36,7 +36,6 @@ class _Session:
 @pytest.fixture
 def client(monkeypatch):
     monkeypatch.setenv("INTERNAL_API_SECRET", INTERNAL)
-    monkeypatch.setenv("DEV_MODE", "false")
     session = _Session({
         (5, 42): None,
         (6, 42): datetime.utcnow() - timedelta(seconds=5),

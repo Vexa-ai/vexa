@@ -74,7 +74,6 @@ def world(monkeypatch):
     monkeypatch.setenv("VEXA_TERMINAL_SESSION_SECRET", SESSION_SECRET)
     monkeypatch.setenv("ADMIN_API_TOKEN", ADMIN)
     monkeypatch.setenv("VEXA_MCP_DELEGATION_SECRET", DLG)
-    monkeypatch.setenv("DEV_MODE", "false")
     monkeypatch.delenv("VEXA_ADMIN_EMAILS", raising=False)
     users = {
         42: User(id=42, email="ada@example.com", max_concurrent_bots=2, data={}),

@@ -25,7 +25,6 @@ def test_invalid_cursor(cursor):
 @pytest.fixture
 def client(monkeypatch):
     monkeypatch.setenv("INTERNAL_API_SECRET", "test-secret")
-    monkeypatch.setenv("DEV_MODE", "false")
     app = create_app()
     queries = []
 

@@ -106,7 +106,6 @@ def client(pg_url, pg_async_url, monkeypatch, counter):
     sync_engine.dispose()
     monkeypatch.setenv("ADMIN_API_TOKEN", ADMIN_TOKEN)
     monkeypatch.setenv("INTERNAL_API_SECRET", INTERNAL_SECRET)
-    monkeypatch.setenv("DEV_MODE", "false")
     monkeypatch.setenv("GOOGLE_CLIENT_ID", TERMINAL_CLIENT)
     monkeypatch.setenv("VEXA_CONNECT_GOOGLE_CLIENT_IDS", f"555555555555-anotherlisted001.apps.googleusercontent.com, {BRAIN_CLIENT}")
     monkeypatch.setenv("VEXA_SIGNIN_ALLOW", "@corp.example")
