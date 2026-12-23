@@ -58,7 +58,7 @@ def test_a_workers_write_set_is_narrowed_by_its_ceiling(client):
 
 
 def test_a_worker_cannot_write_into_global_because_its_person_edits_it(monkeypatch):
-    """R1801-7: `_global` is in every subject's READ set; a worker whose ceiling does not name it
+    """`_global` is in every subject's READ set; a worker whose ceiling does not name it
     must not get it in its WRITE set, whatever role its person holds there."""
     from admin_api.schema.models import User as _User
     monkeypatch.setenv("INTERNAL_API_SECRET", INTERNAL)

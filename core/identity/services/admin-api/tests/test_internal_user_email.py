@@ -48,7 +48,7 @@ def test_anyone_else_is_refused(client, headers):
 
 
 def test_dev_mode_does_not_open_the_door(monkeypatch):
-    """R1801-9: a person's address by path id is not readable without the secret, dev mode or not."""
+    """A person's address by path id is not readable without the secret, dev mode or not."""
     monkeypatch.setenv("DEV_MODE", "true")
     monkeypatch.setenv("INTERNAL_API_SECRET", INTERNAL)
     app = create_app()

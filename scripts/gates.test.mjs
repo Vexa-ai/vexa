@@ -149,7 +149,7 @@ function withEdited(relPath, find, repl, fn) {
 }
 
 
-// ── gate:config-contract check 6 — the shared lite entrypoint (F130) ────────────────────────────
+// ── gate:config-contract check 6 — the shared lite entrypoint ────────────────────────────
 // Checks 3 and 4 walk compose, helm and the supervisord program env in BOTH directions.
 // deploy/lite/entrypoint.sh was read ONLY as check 3's fallback, so it was the one surface, in the
 // one direction, that nothing walked: an export whose declaration AND reader were both deleted left
@@ -455,7 +455,7 @@ test("runtime-parity RED: the bare `apt install` form (not just apt-get) is caug
 });
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════
-// #209 (F209) — gate:python used to `return fail(...)` INSIDE its per-package loop, so the first
+// #209 — gate:python used to `return fail(...)` INSIDE its per-package loop, so the first
 // red package stopped the run and every later package was never even invoked. This is the
 // mechanism behind #1434's "CI never executed core/flows, lite or the rig": #1473 fixed the
 // package that happened to be red, not the loop that stopped after it. Real uv-backed Python

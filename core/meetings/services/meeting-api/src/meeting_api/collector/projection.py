@@ -307,7 +307,7 @@ def visible_recordings(data: Optional[Dict[str, Any]], *, viewer_is_owner: bool)
     The OWNER always. Anybody else (a transcript-share reader, a member of the bound workspace)
     only when the owner allowed people they share with the recording (``share_settings``): the
     bytes are gated on the same switch in ``recordings/shared_access``, and metadata about a
-    recording you may not play is not yours to read either (R1801-10)."""
+    recording you may not play is not yours to read either."""
     from .share_access import recording_shared
 
     if not isinstance(data, dict):

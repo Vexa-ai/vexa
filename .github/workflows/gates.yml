@@ -34,7 +34,7 @@ jobs:
       # The `gate script tests` step below drives gate:python over its own planted fixture packages,
       # and that gate shells out to `uv run pytest`. With no uv on this job every planted package
       # died on `/bin/sh: 1: uv: not found` — the vacuity control included, so the four rows that
-      # give the F209 loop fix its meaning proved nothing and said so, on every run this branch has
+      # give the per-package loop fix its meaning proved nothing and said so, on every run this branch has
       # ever had (Vexa-ai/vexa#1625). A stub uv would be worse than none: those rows exist to prove
       # the gate tells a passing pytest from a failing one, the one distinction a stub cannot make.
       # Same action and pin as the `python` job; seconds here, because the fixture tree is two

@@ -690,8 +690,8 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
             continue
 
         inherited_ws = series_ws.get(ev["uid"])  # None = no binding OR tombstoned — both mean "don't"
-        # A NEW OCCURRENCE INHERITS THE SERIES' WORKSPACE ONLY WHILE ITS OWNER MAY STILL WRITE THERE
-        # (R1801-3). Binding publishes the meeting to every member, which takes edit access on every
+        # A NEW OCCURRENCE INHERITS THE SERIES' WORKSPACE ONLY WHILE ITS OWNER MAY STILL WRITE THERE.
+        # Binding publishes the meeting to every member, which takes edit access on every
         # other path (`workspace_write`); a person demoted to viewer, or removed, since they bound
         # an earlier occurrence must not keep publishing future ones into it. Unknown (identity did
         # not answer, or no door is wired) is "may write nowhere": the occurrence is created

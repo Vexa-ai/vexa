@@ -1,4 +1,4 @@
-"""A service being replaced is not a failed request (Vexa-ai/vexa#1783, friction 2026-10-14 09:30).
+"""A service being replaced is not a failed request (Vexa-ai/vexa#1783).
 
 `workspace_remove` on a workspace answered `502 upstream unreachable` twice in one second: the
 gateway accepted the DELETE while agent-api's container was being swapped by a deploy, and no

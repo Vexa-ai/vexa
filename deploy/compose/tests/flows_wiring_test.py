@@ -53,7 +53,7 @@ def test_flows_api_has_a_healthcheck_and_depends_on_identity_and_the_door_only()
     """`depends_on` names what flows-api cannot start without: its database, the identity it
     authenticates against, and the gateway whose service door is its only way to every other domain.
     NOT meeting-api, NOT agent-api — flows reaches those at step time and the whole point of
-    decision 40's assembly is that a deployment may not run them at all. A depends_on there would
+    the assembly is that a deployment may choose not to run them at all. A depends_on there would
     make an optional domain a boot requirement."""
     block = _service("flows-api")
     assert "healthcheck:" in block and "/health" in block
@@ -232,6 +232,6 @@ def test_the_agent_publish_edge_points_at_the_flows_service_by_default():
     assert re.search(r"VEXA_FLOWS_API_URL=\$\{VEXA_FLOWS_API_URL:-http://flows-api:8200\}", block), \
         "agent-api has no default route to the flows service, so the desk facts go nowhere"
     # The credential travels as the SAME variable flows-api itself reads — one operator key, passed
-    # through, never re-defaulted to a literal (F95). A target without its credential 401s, which
+    # through, never re-defaulted to a literal. A target without its credential 401s, which
     # looks exactly like a deployment running no flows and is not one.
     assert "VEXA_FLOWS_API_KEY=${VEXA_FLOWS_API_KEY:-}" in block

@@ -120,7 +120,7 @@ def record_redeem(data: dict, user_id: int, email: Optional[str], grant: dict) -
     roster = [v for v in (data.get("share_viewers") or []) if v.get("user_id") != user_id]
     # EVERY grant a reader came in through is kept (`grant_ids`), not only the latest: turning one
     # link off must take away exactly the access that link gave, and a reader who also holds a live
-    # invite keeps that one (R1801-4). `grant_id` stays as the latest, for the owner's list.
+    # invite keeps that one. `grant_id` stays as the latest, for the owner's list.
     ids = [i for i in (prior.get("grant_ids") or ([prior["grant_id"]] if prior.get("grant_id") else []))]
     if grant.get("id") and grant.get("id") not in ids:
         ids.append(grant.get("id"))
@@ -222,7 +222,7 @@ def _ids_of(entry: Optional[dict]) -> "list[str]":
 def revoke_grant(data: dict, grant_id: str) -> bool:
     """Revoke one grant, and drop every person who got in through it. False if no such grant.
 
-    Turning a link off takes back what it gave, now (R1801-4):
+    Turning a link off takes back what it gave, now:
       * a reader attributed to it loses access unless another LIVE grant they redeemed still admits
         them — a person who was also invited by address keeps that invite's access;
       * a reader with NO attribution at all — a redeem from before the roster recorded grants, not

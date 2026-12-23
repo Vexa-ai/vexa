@@ -1588,7 +1588,7 @@ def create_app() -> FastAPI:
     @app.get("/internal/users/{user_id}/email", include_in_schema=False)
     async def internal_user_email(user_id: int, request: Request,
                                   db: AsyncSession = Depends(get_db)):
-        # NO DEV-MODE BYPASS: this reads one named person's address by path id (R1801-9).
+        # NO DEV-MODE BYPASS: this reads one named person's address by path id.
         check_internal_no_dev_bypass(request)
         user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
         if not user or not user.email:

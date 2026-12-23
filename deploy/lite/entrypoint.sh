@@ -107,7 +107,7 @@ esac
 # process's environment — which means the fallback can be MINTED per boot instead of shipped as
 # a literal. `lite-internal-secret` was published in this repository and was the exact value
 # agent-api's _internal_caller compared against, so anyone who could reach the port was the
-# internal tier (F95). A random per-boot value keeps the one-command quickstart working and is
+# internal tier. A random per-boot value keeps the one-command quickstart working and is
 # nobody's to guess; set INTERNAL_API_SECRET explicitly when something outside talks in.
 export INTERNAL_API_SECRET="${INTERNAL_API_SECRET:-$(python3 -c "import secrets; print(secrets.token_hex(32))")}"
 # The runtime caller credential: the runtime refuses every workload/schedule call without it. It is

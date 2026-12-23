@@ -136,7 +136,7 @@ def test_the_internal_doors_refuse_anyone_but_the_internal_tier(client, two_orgs
 
 
 def test_dev_mode_does_not_open_the_doors(client, two_orgs, monkeypatch):
-    """R1801-9: a named person's org is not readable without the secret, dev mode or not."""
+    """A named person's org is not readable without the secret, dev mode or not."""
     monkeypatch.setenv("DEV_MODE", "true")
     monkeypatch.delenv("INTERNAL_API_SECRET", raising=False)   # dev mode with no secret named
     for path in (f"/internal/users/{two_orgs['b']}/org", f"/internal/orgs/{OTHER}"):

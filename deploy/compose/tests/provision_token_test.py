@@ -7,7 +7,7 @@ it CREATES A USER AND MINTS A SCOPED TOKEN. So the failure is not a wrong answer
 account with a live `bot,tx` token on somebody else's stack, and the operator is handed the token
 as though it were theirs.
 
-Same defect as F111, which is why flows deleted every host-port default it had
+The same defect is why flows deleted every host-port default it had
 (`core/flows/tests/test_flows_doors.py`): *"a door that is not configured must REFUSE, so the
 operator (or the test) is told which deployment it is missing rather than being handed somebody
 else's"*. A deployment default may name a SERVICE and lives in the deploy surface — here, the

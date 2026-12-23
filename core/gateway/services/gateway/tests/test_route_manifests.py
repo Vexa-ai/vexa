@@ -127,7 +127,7 @@ AGENT_CALLBACK_ROWS = frozenset({
     ("POST", "/agent/workspace/shared/{workspace_id}/attach"),
     ("POST", "/agent/workspace/status"),
     ("POST", "/agent/workspace/target"),
-    ("POST", "/agent/workspace/propose-target"),   # UI decision 6b — the agent asks, the person switches
+    ("POST", "/agent/workspace/propose-target"),   # the agent asks, the person switches
     ("GET", "/agent/workspace/tree"),
     ("GET", "/agent/workspace/states"),
     ("POST", "/agent/workspace/state"),

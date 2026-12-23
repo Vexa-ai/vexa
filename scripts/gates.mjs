@@ -354,7 +354,7 @@ function gateContractVersion() {
   if (changed.length) return fail(changed.map((k) =>
     `sealed contract changed: ${k} — a published .vN is frozen. BREAKING change → add the next version (vN+1); ` +
     `BACK-COMPATIBLE change → re-seal with \`pnpm seal:contracts\` in a lane:contract human-reviewed PR.`));
-  // A SEAL ENTRY WITH NO CONTRACT BEHIND IT (F93). The loop above walks the DIRS, so an entry for a
+  // A SEAL ENTRY WITH NO CONTRACT BEHIND IT. The loop above walks the DIRS, so an entry for a
   // deleted contract is never read and never fails — `processed-notes.v1` stayed sealed long after
   // the pipeline that produced it was removed. A stale pin is not harmless: it is the
   // seal file asserting that something is frozen when nothing is.
@@ -370,7 +370,7 @@ function gateContractVersion() {
 
 // gate:python — pytest in every Python package (a dir with pyproject.toml + tests/)
 //
-// F209: `catch (e) { return fail(...) }` used to sit INSIDE this loop, so the first red package
+// `catch (e) { return fail(...) }` used to sit INSIDE this loop, so the first red package
 // returned immediately and every later package was never even invoked — not run, not skipped,
 // just silently absent from the log. The gate under-reported by construction: this is the
 // mechanism behind #1434's "CI never executed core/flows, lite or the rig" (#1473 fixed the one
@@ -436,7 +436,7 @@ function gateCompose() {
 // holds (max-bots never overspills), every FSM reaches terminal under contention. OPT-IN + green-or-skip:
 // runs ONLY when COMPOSE_STRESS=1 (heavy → not in the routine `all`; `all` skips it green). Set
 // MOCK_BOT=1 + BROWSER_IMAGE=mock-bot:dev too; delegates to the same real-stack runner (stress_test.py
-// runs as part of the session). On a shared host (bbb) pass COMPOSE_PROJECT + STORAGE_HOST_PORT to isolate.
+// runs as part of the session). On a shared host pass COMPOSE_PROJECT + STORAGE_HOST_PORT to isolate.
 function gateComposeStress() {
   if (process.env.COMPOSE_STRESS !== "1") {
     console.log("  ✓ gate:compose-stress — opt-in (COMPOSE_STRESS=1 + MOCK_BOT=1 + BROWSER_IMAGE=mock-bot:dev) → skip");
@@ -937,7 +937,7 @@ function gateAccess() {
 // The KNOWN_GAPS.json ledger is the audited exception path: adding a row is a deliberate, diff-visible
 // change in the sealed contracts dir (it is NOT a *.schema.json, so it does not move the api.v1 seal hash).
 // RED if the proof is absent — an ungated contract is the gap this closes.
-// L4 extension (bbb): live input-fuzzing (schemathesis vs the running OpenAPI) is the dynamic half.
+// L4 extension: live input-fuzzing (schemathesis vs the running OpenAPI) is the dynamic half.
 function gateContractConformance() {
   const pkgs = pyPackages().filter((d) => existsSync(join(d, "tests", "test_contract_conformance.py")));
   if (!pkgs.length) return fail(["gate:contract-conformance — no tests/test_contract_conformance.py (api.v1↔impl conformance is unproven)"]);
@@ -1291,7 +1291,7 @@ const CONFIG_ADOPTED = [
     service: "agent-api",
     decl: "core/agent/control_plane/config.v1.json",
     preflight: "core/agent/control_plane/config_preflight.py",
-    // F91: the WORKER and the HARNESS adapters are part of this service's config surface. agent-api
+    // The WORKER and the HARNESS adapters are part of this service's config surface. agent-api
     // does not read their keys itself - it STAMPS them into every worker spec env (build_unit_env)
     // - so scanning only the control plane made every dial the turn actually runs on invisible to
     // the contract, and VEXA_LLM_EXTRA_BODY was declared nowhere at all.
@@ -1327,7 +1327,7 @@ const CONFIG_ADOPTED = [
     // over less than half the seam") named this brick by hand. `core/flows/src/flows_config.py`
     // was written to make this adoption a transcription — one table, both directions asserted by
     // its own test — and this entry is that transcription arriving.
-    // ONE DECLARATION, THREE COMPOSE LANES (F190 added `flows-worker`): `flows-api`,
+    // ONE DECLARATION, THREE COMPOSE LANES (`flows-worker` is the third): `flows-api`,
     // `flows-mailbox` and `flows-worker` are the same image under different commands and carry
     // the same environment, so the declaration belongs to the domain and the entry binds it to
     // the API lane — the other two lanes' compose blocks are unchecked by this gate exactly as
@@ -1512,7 +1512,7 @@ const liteEntrypointExports = () => {
   }
   return out;
 };
-// F130 — the keys deploy/lite/entrypoint.sh exports that NO config.v1-adopted service declares,
+// The keys deploy/lite/entrypoint.sh exports that NO config.v1-adopted service declares,
 // each naming the program it belongs to. entrypoint.sh is a SHARED surface: its exports land in the
 // environment every supervisord program inherits, so a key cannot be attributed to one service the
 // way a compose `environment:` block or a helm template can. The list is therefore the honest
@@ -1632,7 +1632,7 @@ function gateConfigContract() {
       }
     }
   }
-  // 6. the shared lite entrypoint, surface → declaration (F130). Checks 3 and 4 walk compose, helm
+  // 6. the shared lite entrypoint, surface → declaration. Checks 3 and 4 walk compose, helm
   //    and the supervisord program env in BOTH directions — but entrypoint.sh was read only in the
   //    declaration→surface direction (as check 3's fallback), so it was the one surface, in the one
   //    direction, that nothing walked: a key DELETED from a declaration while the entrypoint still
@@ -1870,7 +1870,7 @@ function gateLiteMakefile() {
 // cross-domain IMPORT and there are none; every cross-domain edge on this tree is a DOOR — an
 // env-configured base URL plus an HTTP call — and until this gate none of the suite read one. So
 // "identity is the only shared dependency; meetings, agents and flows work independently and in
-// any configuration" (40.7) was a sentence in a plan, not a property of the code.
+// any configuration" was a stated intent, not a property of the code.
 //
 // A domain may name its own door, identity's, and the runtime primitive's. Another domain's door
 // needs a DECLARATION — class `capability` with a degrade in that domain's config contract (the

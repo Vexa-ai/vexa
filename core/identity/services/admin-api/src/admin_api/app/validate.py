@@ -275,7 +275,7 @@ async def _validate_delegation(token: str, db: AsyncSession) -> Dict[str, Any]:
             ceiling["workspaces"], w, subject=ceiling_subject)]
     # The WRITE set is narrowed by the ceiling's own rule (`ceiling_allows`), never by the read
     # result: reads also include what every subject reads (`_global`), and a worker must not be
-    # able to put a meeting into `_global` because its person happens to edit it (R1801-7).
+    # able to put a meeting into `_global` because its person happens to edit it.
     if "writable_workspaces" in resp:
         resp["writable_workspaces"] = [w for w in resp["writable_workspaces"] if delegation_mod.ceiling_allows(
             ceiling["workspaces"], w, subject=ceiling_subject)]

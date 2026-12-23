@@ -134,7 +134,7 @@ async def test_one_failed_hop_does_not_revoke_but_a_sustained_outage_fails_close
 
 
 async def test_a_reader_removed_from_one_row_is_cut_even_if_the_same_code_reaches_another(monkeypatch):
-    """R1801-1: the re-check compares the ROW being streamed. After removal the authorizer still
+    """The re-check compares the ROW being streamed. After removal the authorizer still
     answers for the same (platform, native) — with a DIFFERENT row the reader can reach (a recurring
     meeting code, or their own bot in the same call). The stream of the removed row must stop."""
     _fast(monkeypatch)

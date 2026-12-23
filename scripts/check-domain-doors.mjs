@@ -75,7 +75,7 @@ const SCANNED_EXT = /\.(py|ts|tsx|js|jsx|mjs|cjs)$/;
 // kind: "domain" (owns state) · "edge" (exposes domains, owns nothing) · "client" (renders)
 //       · "primitive" (runtime: spawns what it is told)
 export const UNITS = [
-  // the MCP service lives under core/meetings today but is an EDGE (decision 40.5: one MCP server,
+  // the MCP service lives under core/meetings today but is an EDGE (one MCP server,
   // assembled at the gateway from domain-owned manifests, ADR-0037). Listed BEFORE core/meetings so the
   // longest-prefix rule classes it correctly.
   { unit: "mcp", kind: "edge", root: "core/gateway/services/mcp" },

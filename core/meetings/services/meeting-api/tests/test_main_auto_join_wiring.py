@@ -1,4 +1,4 @@
-"""F154 — the auto-join sweep's `_tick` closure passed `publish_status=publish_status` into
+"""The auto-join sweep's `_tick` closure passed `publish_status=publish_status` into
 `auto_join_tick(...)` while the `publish_status` function it referenced had been deleted by
 commit 1699aa3ac ("bot_name: no fourth store") — the commit correctly folded the two
 `fetch_bot_context` builders into one `_bot_context_fetcher()` helper but dropped

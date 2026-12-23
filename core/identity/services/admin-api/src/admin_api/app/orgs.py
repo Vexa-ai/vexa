@@ -172,7 +172,7 @@ def build_router(load_user) -> APIRouter:
     @router.get("/internal/users/{user_id}/org", include_in_schema=False)
     async def internal_user_org(user_id: str, request: Request, db: AsyncSession = Depends(get_db)):
         """The account's home org and its role there: the org agent-api resolves policy through.
-        No dev-mode bypass: it reads one named person by path id (R1801-9)."""
+        No dev-mode bypass: it reads one named person by path id."""
         check_internal_no_dev_bypass(request)
         user = await load_user(user_id, db)
         org_id = home_org(user)

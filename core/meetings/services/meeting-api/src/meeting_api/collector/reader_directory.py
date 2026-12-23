@@ -55,7 +55,7 @@ def writable_from_env() -> "Optional[WritableOf]":
     """The owner's CURRENT writable workspaces, from identity, for a caller with no signed request
     to read them off — the calendar sweep. ``None`` when no identity door is wired; the lookup
     itself answers ``None`` when identity cannot answer, and the caller must treat that as "may
-    write nowhere" (R1801-3)."""
+    write nowhere"."""
     base = (os.getenv("ADMIN_API_URL") or "").rstrip("/")
     secret = os.getenv("INTERNAL_API_SECRET") or ""
     if not base or not secret:

@@ -1,6 +1,6 @@
 """PUBLISHING MEETING FACTS INTO FLOWS — meetings tells, it does not ask.
 
-F168/F181: an ad hoc bot — one started via the MCP `request_meeting_bot` verb, never through a
+An ad hoc bot — one started via the MCP `request_meeting_bot` verb, never through a
 calendar invite — never produced a `post_meeting` reaction. Only `invite_intake` (flows' own flow)
 ever told flows that a meeting started or finished (`emit_started` / `emit_completed`,
 `flows_defs/production.py`); meeting-api's only outbound door was the operator
@@ -19,7 +19,7 @@ A PUBLISH EDGE IS NOT A DEPENDENCY:
 
 So `VEXA_FLOWS_API_URL` / `VEXA_FLOWS_API_KEY` are declared as a `publish-edge` in `config.v1.json`,
 matching agent-api's own spelling of the URL key (identity's admin-api spelled it bare
-`FLOWS_API_URL` until F208, which aligned it to the name the other two publishers already used; the
+`FLOWS_API_URL` until it was aligned to the name the other two publishers already used; the
 bare name is still honoured there for one release, with a boot warning).
 
 THE SOURCE_EVENT_ID MATCHES FLOWS' OWN SCHEME ON PURPOSE (`live-<meeting_id>` / `done-<meeting_id>`
@@ -97,7 +97,7 @@ async def publish(event_type: str, source_event_id: str, refs: dict,
     if not base:
         return False          # no flows domain here — the meeting still ran, nothing to tell
     # `refs` IS THE FIELD NAME ON THE WIRE (flows_integrations/flows_api.py `EventSubmission`), a
-    # plain pydantic BaseModel that IGNORES an unknown key rather than refusing it — the F142 shape,
+    # plain pydantic BaseModel that IGNORES an unknown key rather than refusing it — the shape
     # where a body spelled `subject_refs` was admitted 202 with `refs == {}` and every consumer
     # step failed non-retryably on a missing ref while everything upstream looked ordinary. Spelled
     # right here on purpose; `test_every_publisher_names_the_refs_field_the_intake_actually_reads`
@@ -237,7 +237,7 @@ def meeting_shared_source_id(grant_id, email) -> str:
     return f"share-{grant_id}-{hashlib.sha256(str(email).lower().encode()).hexdigest()[:12]}"
 
 
-#: The longest meeting title a share mail carries; longer titles are cut (R1801-2).
+#: The longest meeting title a share mail carries; longer titles are cut.
 SHARE_MAIL_TITLE_MAX = 200
 
 
@@ -254,7 +254,7 @@ def meeting_shared_refs(meeting_id, uid, email, grant_id, *, title="", inviter="
     """The refs `mail_meeting_share` reads. `uid` is the OWNER (the inviter), the one subject this
     deployment can read `_global` through and the identity flows mints the recipient's link as; the
     recipient is `email`, never `uid`. `grant_id` names the owner's grant for the record. NO TOKEN:
-    flows mints the recipient's own restricted link at send time (R1801-5)."""
+    flows mints the recipient's own restricted link at send time."""
     return {"uid": str(uid), "meeting_id": str(meeting_id), "email": str(email),
             "grant_id": str(grant_id or ""), "title": share_mail_title(title),
             "inviter": str(inviter or "")}

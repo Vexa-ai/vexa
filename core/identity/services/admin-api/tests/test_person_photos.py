@@ -1,4 +1,4 @@
-"""A person's photo (Vexa-ai/vexa#1783, UI decision 15g): what identity keeps, which one wins, that
+"""A person's photo (Vexa-ai/vexa#1783): what identity keeps, which one wins, that
 no metadata survives, and when — the only time — it looks anything up.
 
 Offline: an in-memory store and a fetch that records every URL it is asked for. No Postgres, no

@@ -524,7 +524,7 @@ async def test_sync_new_occurrence_inherits_series_workspace():
 @pytest.mark.parametrize("writable", [set(), {"another-room"}, None],
                          ids=["demoted-to-viewer", "removed", "identity-did-not-answer"])
 async def test_a_new_occurrence_does_not_inherit_a_workspace_its_owner_can_no_longer_write(writable):
-    """R1801-3: binding takes edit access on every path, the calendar series included. An owner who
+    """Binding takes edit access on every path, the calendar series included. An owner who
     bound last week's occurrence and has since been demoted or removed gets this week's created
     PRIVATE — and so does one whose rights could not be read right now."""
     store = InMemoryTranscriptStore()

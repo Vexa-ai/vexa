@@ -35,7 +35,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SKIP = new Set(["node_modules", "dist", ".turbo", "__pycache__", ".venv"]);
 const skippable = (n) => n.startsWith(".") || SKIP.has(n);
 
-// The trees that may hold Python packages (do NOT touch services/ / bbb / prod).
+// The trees that may hold Python packages (not services/).
 // `core/flows` was missing from this list for as long as the domain has existed, so its 21k lines
 // were the only Python in `core/` that gate:isolation-py, gate:graph-py and gate:test-isolation had
 // never read — the domain whose own README states the strictest boundary rule in the tree ("the

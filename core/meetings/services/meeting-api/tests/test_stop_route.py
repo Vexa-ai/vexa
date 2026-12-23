@@ -333,7 +333,7 @@ def test_stop_answers_before_the_booting_workload_teardown_finishes():
     )
 
 
-# ── stop is idempotent (friction 2026-10-13: stop_bot answered 404 for a bot already gone) ───────
+# ── stop is idempotent (stop_bot used to answer 404 for a bot already gone) ───────
 
 
 def test_stopping_a_meeting_that_already_ended_answers_success_with_its_status():

@@ -115,7 +115,7 @@ def test_a_valid_re_entry_is_refused_on_a_route_the_mcp_does_not_call_back():
         r = client.request(method, path, json={}, headers={"X-API-Key": DELEGATED,
                                                            "X-Vexa-Internal-Mcp-Identity": _reentry()})
         assert r.status_code == 403, (method, path, r.status_code)
-        # SAID FOR WHAT IT IS (friction 2026-10-13 21:46): the MCP is calling, so a tool calls this
+        # SAID FOR WHAT IT IS: the MCP is calling, so a tool calls this
         # route and this edge's manifest does not list it — an edge older than the service that
         # published the tool. Still refused, before any forward; the words say what to do.
         detail = r.json()["detail"]
@@ -135,7 +135,7 @@ def test_a_valid_re_entry_is_admitted_on_the_routes_the_mcp_declares_it_calls_ba
     if AGENT_CARRIED:
         routes += [("GET", "/agent/workspace/tree"), ("POST", "/agent/page/open"), ("PUT", "/agent/workspace/file"),
                    ("GET", "/agent/workspace/import/op-1/status"),
-                   # the tools behind the 2026-10-13 frictions: forget, and reading the person's chats
+                   # two tools a worker was once refused: forget, and reading the person's chats
                    ("POST", "/agent/workspace/forget"), ("GET", "/agent/chats/search"),
                    ("GET", "/agent/chats/pchat-abc/turns"), ("GET", "/agent/chat/folders")]
     for method, path in routes:

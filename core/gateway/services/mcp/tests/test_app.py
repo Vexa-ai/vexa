@@ -953,7 +953,7 @@ def test_a_short_transcript_is_one_complete_page(client, gateway, auth):
 
 
 # --- the caller chooses the page: `limit` and an upper bound `until_index` -------------------
-# Friction (2026-10-16): one get_meeting_transcript answer was 54 KB. The default page of 200 is
+# One get_meeting_transcript answer was 54 KB. The default page of 200 is
 # still too big for a caller that wants a slice; `limit` sizes the page and `until_index` stops it
 # at a fixed point, and the answer says whether more remains and where to resume.
 

@@ -152,7 +152,7 @@ _FSM_OWNED_STATUSES = frozenset({
 SHARE_MODES = frozenset({"open", "restricted"})
 # A workspace invite token handed through for the share mail (agent-api's `secrets.token_urlsafe`).
 _ONE_ADDRESS = re.compile(r"[^@\s,;<>()\[\]\\\"\x00-\x1f\x7f]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9.-]{0,253}[A-Za-z0-9])?\.[A-Za-z]{2,63}")
-#: Invite emails one owner may have flows send in an hour, across all their meetings (R1801-2).
+#: Invite emails one owner may have flows send in an hour, across all their meetings.
 SHARE_MAILS_PER_OWNER_PER_HOUR = 30
 SHARE_DEFAULT_TTL_SEC = 86_400                  # 24h — unchanged default
 SHARE_MIN_TTL_SEC = 60                          # a link nobody can redeem in time is not a share
@@ -1508,7 +1508,7 @@ def build_router(
     def _notify_payload(payload, mode: str, emails: list) -> bool:
         """`notify`: mail the invited address its link, through flows.
 
-        ONE RECIPIENT PER MAIL (R1801-2): a share mail goes only to a grant RESTRICTED to exactly one
+        ONE RECIPIENT PER MAIL: a share mail goes only to a grant RESTRICTED to exactly one
         address, so a single request can never fan one owner-worded mail out to a list, and "the link
         works only for this address" is true of every mail sent. The dialog mints one grant per
         person; a caller with ten people makes ten requests, each counted against the hourly cap."""
@@ -1525,7 +1525,7 @@ def build_router(
         """Hand ONE `meeting.shared` fact to flows, which mints the recipient's own link at send time
         and mails it. Returns `{address: True|False}` — whether the fact LANDED.
 
-        NO TOKEN TRAVELS (R1801-5). The fact names the meeting, the address and the grant the owner
+        NO TOKEN TRAVELS. The fact names the meeting, the address and the grant the owner
         just minted — never a secret: meeting-api keeps grants as hashes at rest, and the flows
         event store is not a second place to keep a working credential. The title is the owner's
         words and goes out as bounded plain text (`share_mail_title`)."""
@@ -1586,7 +1586,7 @@ def build_router(
                         "read back on every access check"),
             )
         emails = [str(e).strip() for e in emails if str(e).strip()]
-        # ONE ADDRESS PER ENTRY (R1801-2): an entry is matched against a verified address and may be
+        # ONE ADDRESS PER ENTRY: an entry is matched against a verified address and may be
         # the recipient of a mail, so a value that could expand into several recipients — a comma,
         # a semicolon, whitespace, angle brackets, a control character — is refused, not stored.
         bad = [e for e in emails if not _ONE_ADDRESS.fullmatch(e)]

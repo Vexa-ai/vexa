@@ -68,7 +68,7 @@ async def run_user_sync(
                 return stamp
             parsed = parse_ics(text, now=moment, redact_values=(cfg.get("ics_url") or "",))
         # The owner's CURRENT edit rights, read once per run: a series occurrence inherits its
-        # workspace only while they may still write there (R1801-3). None → may write nowhere.
+        # workspace only while they may still write there. None → may write nowhere.
         if writable_of is None:
             from ..collector.reader_directory import writable_from_env
             writable_of = writable_from_env()

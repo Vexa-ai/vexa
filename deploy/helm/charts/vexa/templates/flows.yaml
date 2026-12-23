@@ -510,8 +510,8 @@ spec:
       affinity:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- /* F192 — see the identical block on flows-worker above (reconciled the same way as
-      flows-mailbox's — merge of #1505/F192 with #1509/F-D5): every Deployment that opens
+      {{- /* See the identical block on flows-worker above (reconciled the same way as
+      flows-mailbox's — merge of #1505 with #1509): every Deployment that opens
       VEXA_FLOWS_DB_URL must be able to create the database it opens itself, not rely on
       flows-worker's pod happening to have won the startup race first. Helm TEMPLATE comment,
       not YAML — see the note on flows-mailbox's identical block for why. */}}

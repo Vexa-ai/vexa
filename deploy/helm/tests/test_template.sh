@@ -58,7 +58,7 @@ need 2 'name: MEETING_API_URL' "MEETING_API_URL set on gateway AND meeting-api"
 # while another replica remains Ready.
 need 1 'terminationGracePeriodSeconds: 30' "meeting-api termination budget rendered"
 need 1 '^[[:space:]]+- "sleep 5"$' "meeting-api preStop endpoint-drain delay rendered"
-# F13: the schema's migrations path runs as a PreSync/pre-upgrade Job BEFORE any new admin-api or
+# The schema's migrations path runs as a PreSync/pre-upgrade Job BEFORE any new admin-api or
 # meeting-api pod starts, so both roll new-beside-old. It is admin-api's own convergence
 # (`python -m admin_api.migrate`, additive) from the admin-api image — the meeting_api.database
 # module the old Job called no longer exists.
@@ -1481,7 +1481,7 @@ if grep -A4 -E '^[[:space:]]+- name: VEXA_MODEL_SECRET_OPENROUTER$' <<< "$mc" | 
    && grep -A5 -E '^[[:space:]]+- name: VEXA_MODEL_SECRET_OPENROUTER$' <<< "$mc" | has 'key: openrouter'; then
   echo "  OK: models.catalogSecrets delivers each secret_ref from its Secret"
 else echo "  FAIL: models.catalogSecrets"; fail=1; fi
-# A catalog secret is VEXA_MODEL_SECRET_<NAME> from a Secret the operator names (R1797-1): never one of
+# A catalog secret is VEXA_MODEL_SECRET_<NAME> from a Secret the operator names: never one of
 # agent-api's own variable names, never the chart's shared admin-token Secret by default.
 if helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" \
      --set-json 'models.catalogSecrets=[{"env":"INTERNAL_API_SECRET","secretName":"model-keys"}]' >/dev/null 2>&1; then

@@ -238,7 +238,7 @@ def _capture(monkeypatch, landed=True):
 
 
 def test_an_invite_with_notify_hands_flows_a_fact_with_no_token_in_it(monkeypatch):
-    """R1801-5: the fact names the meeting, the address and the grant — never the grant's secret.
+    """The fact names the meeting, the address and the grant — never the grant's secret.
     meeting-api keeps grants as hashes at rest; flows mints the recipient's own link at send time."""
     sent = _capture(monkeypatch)
     store, mid, client = _setup()
@@ -252,12 +252,12 @@ def test_an_invite_with_notify_hands_flows_a_fact_with_no_token_in_it(monkeypatc
     assert refs["email"] == INVITEE_EMAIL and refs["uid"] == str(OWNER) and refs["grant_id"] == r.json()["id"]
     assert "token" not in refs and r.json()["token"] not in str(refs), "no credential in the event"
     assert refs["inviter"] == "owner@example.test"
-    # R1801-2: the owner's title is ONE bounded line of plain text
+    # The owner's title is ONE bounded line of plain text
     assert "\r" not in refs["title"] and "\n" not in refs["title"] and len(refs["title"]) <= 200
 
 
 def test_no_mail_unless_asked_never_for_an_open_link_and_never_to_a_list(monkeypatch):
-    """R1801-2: a share mail goes to exactly one address per request."""
+    """A share mail goes to exactly one address per request."""
     sent = _capture(monkeypatch)
     store, mid, client = _setup()
     assert client.post(f"/meetings/{mid}/share", headers=_h(OWNER),
@@ -274,7 +274,7 @@ def test_no_mail_unless_asked_never_for_an_open_link_and_never_to_a_list(monkeyp
                                    "Ann <a@example.test>", "a@example.test\nBcc: b@example.test",
                                    "two words@example.test"])
 def test_an_entry_that_is_not_one_address_is_refused_on_every_mint(entry):
-    """R1801-2: an allow-list entry is one address. Anything that could expand into several
+    """An allow-list entry is one address. Anything that could expand into several
     recipients, or smuggle a header, is refused before it is stored."""
     store, mid, client = _setup()
     r = client.post(f"/meetings/{mid}/share", headers=_h(OWNER),
@@ -284,7 +284,7 @@ def test_an_entry_that_is_not_one_address_is_refused_on_every_mint(entry):
 
 
 def test_invite_mail_is_capped_per_owner_per_hour(monkeypatch):
-    """R1801-2: an owner cannot turn the share mail into a relay — past the hourly cap the request
+    """An owner cannot turn the share mail into a relay — past the hourly cap the request
     is refused before anything is minted, and the copied link remains the way to reach people."""
     from meeting_api.collector import app as collector_app
     monkeypatch.setattr(collector_app, "SHARE_MAILS_PER_OWNER_PER_HOUR", 2)
@@ -407,7 +407,7 @@ def test_the_identity_lookup_is_off_without_its_door(monkeypatch):
 
 
 
-# ── R1801-4: turning a link off takes back exactly what it gave ─────────────────────────────────
+# ── Turning a link off takes back exactly what it gave ─────────────────────────────────
 def _redeem(client, token, uid, email):
     return client.post("/transcripts/share/accept", json={"token": token}, headers=_h(uid, email))
 
@@ -452,7 +452,7 @@ def test_two_live_grants_for_one_address_are_one_pending_invite_withdrawn_togeth
     assert len(view["invites"]) == 1 and set(view["invites"][0]["ids"]) == {a["id"], b["id"]}
 
 
-# ── R1801-10: no recording metadata for a reader who may not play it ─────────────────────────────
+# ── No recording metadata for a reader who may not play it ─────────────────────────────
 def test_a_reader_without_recording_permission_sees_no_recording_metadata():
     store = InMemoryTranscriptStore()
     rec = [{"id": 5, "media_files": [{"id": 6, "storage_path": "s3://bucket/key", "duration_seconds": 9}]}]

@@ -24,7 +24,7 @@
       "line": 60,
       "from": "identity",
       "to": "flows",
-      "ruling": "F208 — the retired bare spelling, kept as a one-release deprecated-fallback literal in FLOWS_API_URL_ENV_DEPRECATED (config.v1.json now declares only VEXA_FLOWS_API_URL, matching meeting-api and agent-api). Not a new door: _flows_base() reads it only when VEXA_FLOWS_API_URL is unset, for an unmigrated deployment, and __main__.build_production_app() warns at boot when it fires. The entry closes when the fallback tuple is deleted next release."
+      "ruling": "The retired bare spelling, kept as a one-release deprecated-fallback literal in FLOWS_API_URL_ENV_DEPRECATED (config.v1.json now declares only VEXA_FLOWS_API_URL, matching meeting-api and agent-api). Not a new door: _flows_base() reads it only when VEXA_FLOWS_API_URL is unset, for an unmigrated deployment, and __main__.build_production_app() warns at boot when it fires. The entry closes when the fallback tuple is deleted next release."
     },
     {
       "path": "core/agent/control_plane/admin_panel.py",
@@ -248,7 +248,7 @@
       "line": 66,
       "from": "flows",
       "to": "terminal",
-      "ruling": "the EDGE mints what a client sees. The nudge mail (S6, D15) links to the card's decision page, so it needs the origin every mailed link needs; the sibling of flows_steps/common.py's entry, closing with it when the origin is minted at the edge."
+      "ruling": "the EDGE mints what a client sees. The nudge mail links to the card's decision page, so it needs the origin every mailed link needs; the sibling of flows_steps/common.py's entry, closing with it when the origin is minted at the edge."
     }
   ]
 }

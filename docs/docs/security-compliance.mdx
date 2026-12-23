@@ -317,7 +317,7 @@ decides to share it.
 6. **Held content is encrypted in agent-api.** It is stored with AES-GCM under a key derived from
    the deployment's internal secret, bound to the person and the code, and expires after 3 days.
    No held content is stored on a desk or a mount. Older `.vexa/held-writes/` files are moved off
-   every desk at boot (a post-meeting room mounts no attendee desk, decision 3). Only the person can list,
+   every desk at boot (a post-meeting room mounts no attendee desk). Only the person can list,
    open or discard held items (`GET /agent/held`); workers are refused.
 7. **The person releases a held write.** The person replies `confirm <code>` in their own chat,
    which releases that one write once. A worker's held file write is then written by agent-api

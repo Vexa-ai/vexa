@@ -1,4 +1,4 @@
-"""A gateway fault says which hop failed (Vexa-ai/vexa#1783, frictions 2026-10-13 11:33).
+"""A gateway fault says which hop failed (Vexa-ai/vexa#1783).
 
 A connection test answered `upstream timeout`, and the agent could not tell whether Vexa, the
 credential broker or the third-party service was slow. The gateway's own answers keep `detail` as

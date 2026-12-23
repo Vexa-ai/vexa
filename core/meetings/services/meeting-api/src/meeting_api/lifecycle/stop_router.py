@@ -134,7 +134,7 @@ def build_stop_router(repo: MeetingRepo, publisher: CommandPublisher, runtime=No
         except HTTPException as e:
             if e.status_code != 404:
                 raise
-            # IDEMPOTENT (friction 2026-10-13). "No active meeting" used to be the whole answer, so
+            # IDEMPOTENT. "No active meeting" used to be the whole answer, so
             # an agent stopping a bot that had already left — the meeting ended, the person pressed
             # Stop first, a retry after a timeout — read a 404 as "this meeting does not exist".
             # A meeting this caller HAS is answered as a success with the state it is in; only a

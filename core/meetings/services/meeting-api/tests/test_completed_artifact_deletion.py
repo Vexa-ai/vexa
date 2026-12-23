@@ -71,7 +71,7 @@ def test_owner_deletes_completed_artifacts_but_terminal_meeting_row_survives():
     assert response.status_code == 204
     assert storage.blobs == {}
     # 410, not 404: the meeting is still in the owner's list, so "not found" sent agents looking
-    # for a meeting that is right there (friction 2026-10-13, a deleted voice note).
+    # for a meeting that is right there (seen with a deleted voice note).
     assert client.get(
         "/transcripts/google_meet/private-room", headers={"x-user-id": str(OWNER)}
     ).status_code == 410
@@ -228,7 +228,7 @@ def test_the_erased_keys_are_the_ones_the_transcript_writers_use():
     assert f"proc:meeting:{MEETING_ID}" in keys
 
 
-# ── a deleted transcript answers 410 to whoever may see the meeting (friction 2026-10-13) ────────
+# ── a deleted transcript answers 410 to whoever may see the meeting ────────
 #
 # A voice note the owner deleted stays in `list_meetings` as history (its status, its times, its
 # `data.artifact_deletion` stamp). `get_meeting_transcript` on the pair that list returned answered

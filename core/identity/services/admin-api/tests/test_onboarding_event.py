@@ -178,7 +178,7 @@ def test_it_fires_with_no_flows_domain_and_no_agent_domain(client, monkeypatch):
     """THE POINT OF MOVING IT HERE. The publish is attempted whatever else is deployed; with no
     flows it is dropped, and onboarding still completes. No agent code is on the path at all."""
     monkeypatch.delenv("VEXA_FLOWS_API_URL", raising=False)
-    monkeypatch.delenv("FLOWS_API_URL", raising=False)  # F208 deprecated fallback
+    monkeypatch.delenv("FLOWS_API_URL", raising=False)  # the deprecated fallback name
     monkeypatch.delenv("AGENT_API_URL", raising=False)
     r = _create(client, "alone@vexa.ai")
     assert r.status_code in (200, 201), r.text
