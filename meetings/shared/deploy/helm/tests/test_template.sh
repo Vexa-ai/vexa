@@ -254,7 +254,7 @@ done
 RENDER_TSC_OV="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" \
   --set-json 'global.topologySpreadConstraints=[{"maxSkew":1,"topologyKey":"kubernetes.io/hostname","whenUnsatisfiable":"ScheduleAnyway"}]' \
   --set-json 'gateway.topologySpreadConstraints=[{"maxSkew":2,"topologyKey":"topology.kubernetes.io/zone","whenUnsatisfiable":"DoNotSchedule"}]')"
-gw_block="$(awk '/gateway/deployment.yaml/{f=1} f&&/topologySpreadConstraints:/{p=1} p{print} /^---/{if(p)exit}' <<< "$RENDER_TSC_OV")"
+gw_block="$(awk '/gateway\/deployment.yaml/{f=1} f&&/topologySpreadConstraints:/{p=1} p{print} /^---/{if(p)exit}' <<< "$RENDER_TSC_OV")"
 if grep -q 'topology.kubernetes.io/zone' <<< "$gw_block" && grep -q 'maxSkew: 2' <<< "$gw_block"; then
   echo "  OK: per-component topologySpreadConstraints override wins on gateway"
 else
@@ -959,7 +959,7 @@ if grep -A1 'name: VEXA_MCP_URL$' <<< "$RENDER" | has 'value: "http://vexa-vexa-
 else
   echo "  FAIL: agent-api VEXA_MCP_URL does not name the gateway's /mcp"; fail=1
 fi
-if grep -A1 'name: AGENT_API_URL$' <<< "$(awk '/mcp/deployment.yaml/{f=1} f{print} f&&/^---/{exit}' <<< "$RENDER")" \
+if grep -A1 'name: AGENT_API_URL$' <<< "$(awk '/mcp\/deployment.yaml/{f=1} f{print} f&&/^---/{exit}' <<< "$RENDER")" \
     | has 'vexa-vexa-agent-api:8100'; then
   echo "  OK: the MCP service assembles the agent domain's tools"
 else
@@ -969,7 +969,7 @@ fi
 # callbacks into meeting-api, and agent workers reach neither.
 need 1 'name: vexa-vexa-agent-api-ingress$'   "agent-api ingress NetworkPolicy"
 need 1 'name: vexa-vexa-meeting-api-ingress$' "meeting-api ingress NetworkPolicy"
-np_agent="$(awk '/network/ingress-services.yaml/{f=1} f&&/name: vexa-vexa-agent-api-ingress/{p=1} p{print} p&&/^---/{exit}' <<< "$RENDER")"
+np_agent="$(awk '/network\/ingress-services.yaml/{f=1} f&&/name: vexa-vexa-agent-api-ingress/{p=1} p{print} p&&/^---/{exit}' <<< "$RENDER")"
 np_meeting="$(awk '/name: vexa-vexa-meeting-api-ingress/{p=1} p{print} p&&/^---/{exit}' <<< "$RENDER")"
 for c in gateway mcp runtime; do
   if grep -q "app.kubernetes.io/component: $c\$" <<< "$np_agent"; then echo "  OK: agent-api admits $c"
@@ -1032,7 +1032,7 @@ refuse_rt="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --
 if grep -q 'secrets.runtimeApiToken must be 32+ bytes' <<< "$refuse_rt"; then echo "  OK: a short secrets.runtimeApiToken is refused"
 else echo "  FAIL: a short secrets.runtimeApiToken rendered"; fail=1; fi
 # The chart's redis requires a password; each of its six clients expands it into its URL.
-redis_dep="$(awk '/stores/redis-deployment.yaml/{f=1} f{print} f&&/^---/{exit}' <<< "$RENDER")"
+redis_dep="$(awk '/stores\/redis-deployment.yaml/{f=1} f{print} f&&/^---/{exit}' <<< "$RENDER")"
 if grep -q -- '- "--requirepass"' <<< "$redis_dep" && grep -A1 -- '- "--requirepass"' <<< "$redis_dep" | has '\$(REDIS_PASSWORD)'; then
   echo "  OK: redis requires a password"
 else echo "  FAIL: redis does not require a password"; fail=1; fi
@@ -1042,8 +1042,8 @@ else echo "  FAIL: $n_urls redis URL(s) carry the password, want 6"; fail=1; fi
 if grep -qE 'value: "redis://vexa-vexa-redis' <<< "$RENDER"; then
   echo "  FAIL: a redis URL without the password is rendered"; fail=1
 else echo "  OK: no password-less redis URL"; fi
-for f in deployment-admin-api deployment-agent-api deployment-gateway deployment-meeting-api deployment-runtime; do
-  block="$(awk "/$f.yaml/{f=1} f{print} f&&/^---/{exit}" <<< "$RENDER")"
+for f in identity/deployment deployment-agent-api gateway/deployment meeting-api/deployment runtime/deployment; do
+  block="$(awk "/${f/\//\\/}.yaml/{f=1} f{print} f&&/^---/{exit}" <<< "$RENDER")"
   pw_line="$(grep -n 'name: REDIS_PASSWORD$' <<< "$block" | sed -n 1p | cut -d: -f1)"
   url_line="$(grep -nE 'name: (VEXA_)?REDIS_URL$' <<< "$block" | sed -n 1p | cut -d: -f1)"
   if [ -n "$pw_line" ] && [ -n "$url_line" ] && [ "$pw_line" -lt "$url_line" ]; then :
@@ -1053,7 +1053,7 @@ echo "  OK: every redis client defines REDIS_PASSWORD before the URL that expand
 refuse_redis="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set secrets.redisPassword=short 2>&1 || true)"
 if grep -q 'secrets.redisPassword must be 32+' <<< "$refuse_redis"; then echo "  OK: a short secrets.redisPassword is refused"
 else echo "  FAIL: a short secrets.redisPassword rendered"; fail=1; fi
-if grep -A1 'name: INTERNAL_API_SECRET$' <<< "$(awk '/runtime/deployment.yaml/{f=1} f{print} f&&/^---/{exit}' <<< "$RENDER")" | has secretKeyRef; then
+if grep -A1 'name: INTERNAL_API_SECRET$' <<< "$(awk '/runtime\/deployment.yaml/{f=1} f{print} f&&/^---/{exit}' <<< "$RENDER")" | has secretKeyRef; then
   echo "  FAIL: the runtime still carries INTERNAL_API_SECRET"; fail=1
 else echo "  OK: the runtime carries no internal-tier secret"; fi
 
@@ -1314,7 +1314,7 @@ else echo "  FAIL: existingSecret wiring"; fail=1; fi
 # agent-api's VEXA_WORKSPACES_DIR, its store mountPath and the runtime's VEXA_WORKSPACE_MOUNT_TARGET
 # are one path: the runtime refuses every mount outside its target, so a difference refuses every dispatch.
 aa_block="$(awk '/deployment-agent-api.yaml/{f=1} f{print} f&&/^---/{exit}' <<< "$RENDER")"
-rt_block="$(awk '/runtime/deployment.yaml/{f=1} f{print} f&&/^---/{exit}' <<< "$RENDER")"
+rt_block="$(awk '/runtime\/deployment.yaml/{f=1} f{print} f&&/^---/{exit}' <<< "$RENDER")"
 ws_dir="$(grep -A1 'name: VEXA_WORKSPACES_DIR$' <<< "$aa_block" | sed -n 's/.*value: "\(.*\)"/\1/p')"
 ws_target="$(grep -A1 'name: VEXA_WORKSPACE_MOUNT_TARGET$' <<< "$rt_block" | sed -n 's/.*value: "\(.*\)"/\1/p')"
 ws_mount="$(grep -B1 'mountPath: ' <<< "$aa_block" | grep -A1 'name: workspaces$' | sed -n 's/.*mountPath: //p')"
@@ -1325,7 +1325,7 @@ else echo "  FAIL: workspace dir '$ws_dir', store mount '$ws_mount', runtime tar
 if grep -A1 'name: RUNTIME_EXTRA_MOUNT_SOURCES$' <<< "$rt_block" | has 'value: ""'; then :
 else echo "  FAIL: the runtime serves an out-of-store mount source nobody configured"; fail=1; fi
 glob_render="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set agentApi.globalSystemWorkspacePath=/srv/global)"
-glob_rt="$(awk '/runtime/deployment.yaml/{f=1} f{print} f&&/^---/{exit}' <<< "$glob_render")"
+glob_rt="$(awk '/runtime\/deployment.yaml/{f=1} f{print} f&&/^---/{exit}' <<< "$glob_render")"
 if grep -A1 'name: RUNTIME_EXTRA_MOUNT_SOURCES$' <<< "$glob_rt" | has 'value: "/srv/global"'; then
   echo "  OK: the runtime serves agent-api's _global tier as its one out-of-store mount source"
 else echo "  FAIL: agentApi.globalSystemWorkspacePath does not reach RUNTIME_EXTRA_MOUNT_SOURCES"; fail=1; fi
