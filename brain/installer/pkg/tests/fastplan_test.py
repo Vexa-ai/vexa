@@ -18,7 +18,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from where import PACKAGES, SAMPLES
+from where import FULL as PACKAGES, SAMPLES
 
 from pkg import hot, install as installer, plancache, wire
 from pkg.disk import folders, from_disk
@@ -165,7 +165,7 @@ def bumped(name, version):
     return sources
 
 
-# ── every package of brain/packages, installed on a brain with a clock ───────────────────────────────────────────────────────
+# ── every package of the folder, installed on a brain with a clock ───────────────────────────────────────────────────────
 
 brain = TimedBrain()
 todo = [n for n, _ in hot.order(sorted(WHERE), brain, SOURCES, WHERE)]
@@ -175,8 +175,7 @@ for name in todo:
         install(brain, name)
     except Refused as e:
         refused[name] = str(e)
-check("every package of brain/packages installs on the in-memory brain (the ones a fresh brain refuses, refused alike)",
-      len(todo) - len(refused) >= 20, refused)
+check("every package of the folder installs on the in-memory brain", len(todo) >= 12 and not refused, refused)
 
 # data written after the installs: a record of each strict kind that fits nothing (an undeclared field), and a substrate one
 strict = {}
@@ -198,7 +197,8 @@ for name in todo:
     if "scope" in a and any(v == "since" for v in a["scope"]["read"].values()):
         narrowed.append(name)
 check("no-op, every package: the plan from what changed makes the same ops, stops and stops_sha256 as the full plan", not nodiff, nodiff)
-check("no-op: the packages with kinds are planned from what changed (not every record read)", len(narrowed) >= 10, narrowed)
+with_types = {record_body["package"].lower() for record_body in (json.loads(r["body"]) for r in brain.of_kind("Type")) if record_body.get("package")}
+check("no-op: the packages with kinds are planned from what changed (not every record read)", len(narrowed) >= 8 and set(narrowed) == with_types & set(todo), (narrowed, with_types))
 
 diffs, reads = [], {}
 for name in todo:

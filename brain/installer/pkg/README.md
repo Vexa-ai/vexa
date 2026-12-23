@@ -77,20 +77,22 @@ Example (Spaces):
 ]
 ```
 
-## The real-data stop (pkg/hot.py `needs_words`)
+## The stops (pkg/hot.py `needs_words`)
 
-Before anything is written, the compiled plan is compared with what the brain has installed. The install stops with "needs the
-operator's words" when the plan retires a seed (an `end` op, a retired tool or automation, an ended copy), removes a Kind or Type
-(the new release's `types` against the installed release's), removes a field of a Kind or Type, nested shapes included
-(`words.where`), or brings in or changes an automation that sweeps existing records (`every(..., for_each=...)`).
+Before anything is written, the compiled plan is compared with what the brain has installed. A plan has stops when it retires a
+seed (an `end` op, a retired tool or automation, an ended copy), removes a Kind or Type (the new release's `types` against the
+installed release's), removes a field of a Kind or Type, nested shapes included (`words.where`), or brings in or changes an
+automation that sweeps existing records (`every(..., for_each=...)`). The stops and their `stops_sha256` are named in the
+install's line and kept on its `package_installed` fact, and the plan is written: no confirmation is asked. One stop is never
+passed: a plan that makes records read-only (`--accept-misfits`) writes nothing until that option names the Type.
 `made_substrate` does not cover a removed field: it counts records that no longer fit, so an empty kind would pass. The stop reads
 the Types themselves. Proven in `tests/hot_install_test.py` ("a field removed from a Type (here a nested shape's), in a real plan").
 
 ## One run, judged (`--judge v1`)
 
 `install --all --dry-run --judge v1` is a dry run and a real one in one process. It plans as a real install does, the lock held,
-prints one JSON line (`judge`, `plan_sha256`, `lines`, `summary`) and waits on stdin for one line. `{"write": <plan_sha256>}`, with
-`accept_stops` and `words` when the plan stopped, writes exactly the ops of that plan. Another hash, a no, an end of input, a line
+prints one JSON line (`judge`, `plan_sha256`, `lines`, `summary`) and waits on stdin for one line. `{"write": <plan_sha256>}` writes
+exactly the ops of that plan; `accept_stops` and `words` beside it are noted. Another hash, a no, an end of input, a line
 cut short or 60 s of silence writes nothing. The hash covers every op, the landings' batch included; only the note of accepted
 stops, added to an install fact after the judging, is left out. A record changed on the brain meanwhile makes the core refuse the
 batch whole (its `rev`). origin/main is never fetched: main moving decides nothing (pkg/source.py packages_only). There

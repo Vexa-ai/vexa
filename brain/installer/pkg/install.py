@@ -1267,9 +1267,11 @@ def holds_change(B, record_id, holder, groups=True):
     """the holder may change the record: a change grant it holds, or one a Group it is a member of holds (the core reads both:
     the connectors identity writes its Collections through the connectors Group, one hop)"""
     record = B.get(record_id)
-    holders = {holder} | set(readable_groups(B, holder) if holder and groups else ())   # an identity this install makes is in no Group yet
-    return bool(record) and any((grant.get("holder") or grant.get("src")) in holders and grant.get("kind") == "change"
-                                and not grant.get("until") for grant in record.get("grants", []))   # an ended grant gives nothing
+    changers = {grant.get("holder") or grant.get("src") for grant in (record or {}).get("grants", [])
+                if grant.get("kind") == "change" and not grant.get("until")}   # an ended grant gives nothing
+    if holder in changers or not changers:
+        return holder in changers                       # its own grant, or nobody's: its Groups are not read
+    return bool(holder and groups) and not changers.isdisjoint(readable_groups(B, holder))   # an identity this install makes is in no Group yet
 
 
 def retire_tools(B, name, manifest, rep):

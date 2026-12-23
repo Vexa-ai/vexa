@@ -17,7 +17,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from where import PACKAGES, SAMPLES, TESTS
+from where import FULL as PACKAGES, SAMPLES, TESTS
 
 import pkg.__main__ as pkg_main
 from pkg.compiler import compile_package

@@ -4,7 +4,7 @@ Run from brain/: PYTHONPATH=.:core/api python3 installer/pkg/tests/linked_filed_
 import os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from where import PACKAGES
+from where import FULL as PACKAGES
 from pkg import disk
 from pkg.compiler import linked_link_of, Packages
 from pkg.load import Refused

@@ -10,7 +10,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from where import OPEN, PACKAGES, SAMPLES
+from where import OPEN, FULL as PACKAGES, SAMPLES
 
 import jsonschema
 
@@ -432,7 +432,7 @@ PULL = b'''
 class PullReview(Tool):
     """Pull a record."""
     x = Field(max=9, required=True)
-    steps = [do.create(as_="n", body={"kind": "Thing", "uid": arg.x})]
+    steps = [do.create(as_="n", body={"kind": "Thing", "name": arg.x, "uid": arg.x})]
 
 
 package'''

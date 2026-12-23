@@ -1,6 +1,6 @@
 """A Type's Meta title = ["<field>", ...] (pkg/compiler.py title_fields): what a record of it is called, the first of those fields
 it holds, compiled into the Type body as title_fields. Lists and boxes read it before the record's kind, so a record is never
-called "StripeCustomer".
+called by its kind.
 
     python3 installer/pkg/tests/title_test.py
 
@@ -10,7 +10,7 @@ called "StripeCustomer".
 """
 import json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-from where import PACKAGES                                   # noqa: E402
+from where import FULL as PACKAGES                                   # noqa: E402
 from pkg.compiler import compile_package                     # noqa: E402
 from pkg.disk import from_disk                               # noqa: E402
 from pkg.load import Refused                                 # noqa: E402
@@ -68,15 +68,10 @@ for bad, what in (('title = ["nope"]', "no field of it"), ('title = ["count"]', 
 
 
 # ── 2. every installed Type declares one ──────────────────────────────────────────────────────────────────────────────────
-# The Types without a title on 13 Dec 2026, when Meta title came in. Only shrinks: give one a title, then take it off here.
+# The Types without a title. Only shrinks: give one a title, then take it off here.
 UNTITLED = {
-    "AccountNote", "AccountRow", "AccountWeeks", "ActionPoint", "AgentJob", "AgentReadsMyCalls", "Article", "BillingAccount", "BotRequest",
-    "Box", "Brief", "Category", "Company", "CompanyDomain", "Concern", "Connection", "Deal", "Doc", "Document", "EmailDomains",
-    "EmailDraft", "EmailThread", "Inbound", "InboxTriage", "Installed", "Issue", "JobPractice", "JobRule", "KeyConnection", "ListRule",
-    "Meeting", "NamedSource", "OAuthConnection", "Objective", "Page", "PanelPresence", "PastCall", "Person", "Picture", "Piece",
-    "Policy", "PrivateNote", "Question", "RepositoryFigures", "RepositoryVisits", "Roll", "SavedList", "Section", "Session", "Space",
-    "Statement", "Step", "Suggestion", "Task", "Ticket", "Topic", "Transcript", "UserJob", "VexaAccount", "VexaBot", "VexaUser",
-    "ViewWords", "WorkPlan",
+    "Account", "ActionPoint", "AgentJob", "Article", "Category", "Company", "Connection", "Document", "Inbound", "Installed", "JobPractice",
+    "Meeting", "Question", "ServiceNote", "SortRun", "Space", "Task", "Transcript", "UserJob", "ViewWords",
 }
 
 types, refused = {}, {}
@@ -100,8 +95,7 @@ print("     %d of %d Types declare no title yet: %s" % (len(missing), len(types)
 check("2 a new Type declares its title (Meta title)", not new, new)
 check("2 a Type that now has a title is off the UNTITLED list", not gained, gained)
 check("2 the UNTITLED list names only Types that exist", not gone, gone)
-check("2 Billing's StripeCustomer: name, else email, else its Stripe id", types.get("StripeCustomer", (None, None))[1] == ["name", "email", "stripe_customer"],
-      types.get("StripeCustomer"))
+check("2 People's Person: name, else email", types.get("Person", (None, None))[1] == ["name", "email"], types.get("Person"))
 
 print("%d failed" % failed if failed else "all pass")
 sys.exit(1 if failed else 0)

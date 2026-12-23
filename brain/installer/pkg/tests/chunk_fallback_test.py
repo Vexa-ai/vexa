@@ -11,7 +11,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from where import PACKAGES, SAMPLES
+from where import FULL as PACKAGES, SAMPLES
 
 from pkg import wire
 from pkg.disk import from_disk
@@ -150,6 +150,7 @@ except wire.Refused:
     check("a get_nodes refusal that is not a 5xx is not split: it fails", True)
 
 # a plan over a brain whose get_nodes fails on the chunks holding one record: the same ops as an unfailing run
+planned(built(NodesCore()))                    # releases never change, so pkg keeps those it read: from here on every run finds them kept
 whole = built(NodesCore())
 ops = planned(whole)
 asked = [i for part in whole.asked for i in part]

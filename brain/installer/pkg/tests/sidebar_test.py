@@ -2,7 +2,7 @@
 (Words, ui/icons): what load and the compiler refuse by name, and what they write into the release."""
 import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from where import PACKAGES, SAMPLES
+from where import FULL as PACKAGES, SAMPLES
 from pkg.disk import from_disk
 from pkg.compiler import compile_package
 from pkg.load import Refused, load
@@ -51,22 +51,21 @@ _first = PEOPLE["order"].lstrip("-")
 check("People's list shows at least one column drawn from a link (the test below means something)", bool(_drawn - {_first}), _drawn)
 check("compile: an Entry's order is its Type's first list order, then each of its columns but those drawn from links",
       person.get("list_orders") == [_first] + [c for c in PEOPLE["columns"] if c != _first and c not in _drawn], person.get("list_orders"))
-vexa = json.loads(compile_package(TREE, "people").get("types/VexaAccount.json") or "null")
+vexa = json.loads(compile_package(TREE, "people").get("types/Account.json") or "null")
 check("compile: a kind another list joins (view.joined) is listed by the field it is joined on, so the lookup is indexed",
       vexa is not None and "domain" in vexa.get("list_orders", []) and "person" in vexa.get("list_orders", []), vexa and vexa.get("list_orders"))
 check("compile: an Entry's columns are its Type's list columns", person.get("list_columns") == PEOPLE["columns"], person.get("list_columns"))
-check("Entry: a rank outside 1 to 99 is refused", "rank = 1 to 99" in (refusal("people", "    rank = 40", "    rank = 0") or ""))
+check("Entry: a rank outside 1 to 99 is refused", "/rank is at least 1" in (refusal("people", "    rank = 40", "    rank = 0") or ""))
 check("Entry: a column that is no field of its kind is refused",
       "which is no field of it" in (refusal("people", '"meetings", "last_met"]', '"meetings", "nickname"]') or ""))
-check("Entry: a column named twice is refused", "each once" in (refusal("people", '"meetings", "last_met"]', '"meetings", "meetings"]') or ""))
-check("Entry: a flag is True or left out", "= True, or leave it out" in (refusal("people", ENTRY, ENTRY + "    last = 1\n") or ""))
+check("Entry: a column named twice is refused", "holds an item twice" in (refusal("people", '"meetings", "last_met"]', '"meetings", "meetings"]') or ""))
+check("Entry: a flag is True or left out", "/last must be true" in (refusal("people", ENTRY, ENTRY + "    last = 1\n") or ""))
 check("Entry: an icon not in the Shell's set is refused", "not one of the Shell's" in (refusal("people", '    icon = "org"', '    icon = "rocket"') or ""))
 
 people = json.loads(compile_package(TREE, "people")["release.json"])["sidebar"]
 for _s in people:   # the entries' views are People's own page words, checked by its pages, not here
     for _e in _s["entries"]: _e.pop("view", None)
-# People declares two Entries (People and Companies, under the Shell's crm: Base 1.6.0 under), each as its package.py says; UserJob
-# (People 1.37.0, a job's page) and VexaAccount (People 1.28.0, an account's page the went-quiet list opens) have a page and no
+# People declares two Entries (People and Companies, under the Shell's crm), each as its package.py says; UserJob and Account have a page and no
 # Entry, so they follow it under the made-up plural with the Shell's default icon and no under (so under Settings)
 check("People declares its two Entries, Person's as People and Company's as Companies, each with its own icon",
       [(e["kind"], e["label"]) for e in ENTRIES] == [("Person", "People"), ("Company", "Companies")]
@@ -74,7 +73,7 @@ check("People declares its two Entries, Person's as People and Company's as Comp
 check("compile: People's declared entries replace the made-up plural (People, not Persons), with their icons",
       people == [{"section": "People", "entries": [{k: v for k, v in e.items() if k != "view"} for e in ENTRIES] + [
                                                   {"label": "User jobs", "kind": "UserJob", "icon": "default"},
-                                                  {"label": "Vexa accounts", "kind": "VexaAccount", "icon": "default"}]}], people)
+                                                  {"label": "Accounts", "kind": "Account", "icon": "default"}]}], people)
 cards = json.loads(compile_package(TREE, "cards")["release.json"])["sidebar"]
 check("compile: a Type with a page and no Entry gets the made-up plural, and its Type's icon (Meta icon)",
       [(e["label"], e["icon"]) for e in cards[0]["entries"]] == [("Tasks", "task"), ("Questions", "question")], cards)

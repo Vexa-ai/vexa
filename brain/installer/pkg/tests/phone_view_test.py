@@ -4,7 +4,7 @@ out, fold and only compile beside c, p and kids; anything else is refused; fold 
 phone presses open); out never on a node holding a press (a phone would have no way to do it)."""
 import ast, json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from where import PACKAGES, SAMPLES
+from where import FULL as PACKAGES, SAMPLES
 from pkg.disk import from_disk
 from pkg.compiler import compile_package
 import importlib

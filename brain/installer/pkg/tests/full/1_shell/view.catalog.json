@@ -1,0 +1,640 @@
+{
+ "version": 1,
+ "parts": {
+  "nav": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "label": {
+     "$ref": "#/$defs/text"
+    },
+    "kind": {
+     "$ref": "#/$defs/kind"
+    },
+    "reads": {
+     "$ref": "#/$defs/text"
+    },
+    "icon": {
+     "$ref": "#/$defs/field"
+    },
+    "rank": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 99
+    },
+    "under": {
+     "enum": [
+      "spaces",
+      "crm",
+      "settings"
+     ]
+    },
+    "fixed": {
+     "const": true
+    },
+    "last": {
+     "const": true
+    },
+    "hide_empty": {
+     "const": true
+    },
+    "order": {
+     "type": "string",
+     "pattern": "^-?[a-z][a-z0-9_]{0,63}$"
+    },
+    "columns": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 12,
+     "uniqueItems": true,
+     "items": {
+      "$ref": "#/$defs/field"
+     }
+    },
+    "view": {
+     "type": "object"
+    }
+   },
+   "required": [
+    "label"
+   ],
+   "$defs": {
+    "field": {
+     "type": "string",
+     "pattern": "^[a-z][a-z0-9_]{0,63}$"
+    },
+    "text": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 120,
+     "pattern": "\\S"
+    },
+    "kind": {
+     "type": "string",
+     "pattern": "^[A-Z][A-Za-z0-9]{0,63}$"
+    }
+   }
+  },
+  "collection": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "sub": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/field"
+     },
+     "minItems": 1
+    },
+    "headers": {
+     "type": "object",
+     "additionalProperties": {
+      "$ref": "#/$defs/text"
+     }
+    },
+    "as": {
+     "type": "object",
+     "additionalProperties": {
+      "enum": [
+       "text",
+       "number",
+       "when",
+       "since",
+       "due",
+       "chip"
+      ]
+     }
+    },
+    "group": {
+     "type": "string"
+    },
+    "blanks": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     }
+    },
+    "hide": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "field": {
+       "$ref": "#/$defs/field"
+      },
+      "among": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "string"
+       }
+      }
+     },
+     "required": [
+      "field",
+      "among"
+     ]
+    },
+    "cuts": {
+     "type": "object",
+     "minProperties": 1,
+     "maxProperties": 4,
+     "propertyNames": {
+      "pattern": "^[a-z][a-z0-9_]{0,39}$",
+      "not": {
+       "const": "all"
+      }
+     },
+     "additionalProperties": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "label": {
+        "$ref": "#/$defs/text"
+       },
+       "exists": {
+        "$ref": "#/$defs/field"
+       }
+      },
+      "required": [
+       "label",
+       "exists"
+      ]
+     }
+    },
+    "home": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 12,
+     "items": {
+      "$ref": "#/$defs/block"
+     }
+    },
+    "joined": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "$ref": "#/$defs/kind"
+      },
+      "by": {
+       "$ref": "#/$defs/field"
+      },
+      "match": {
+       "$ref": "#/$defs/field"
+      },
+      "columns": {
+       "type": "array",
+       "minItems": 1,
+       "maxItems": 6,
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "key": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+         },
+         "label": {
+          "$ref": "#/$defs/text"
+         },
+         "field": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+         },
+         "as": {
+          "enum": [
+           "text",
+           "number",
+           "when",
+           "since"
+          ]
+         },
+         "words": {
+          "type": "object"
+         },
+         "unless": {
+          "type": "object"
+         },
+         "quiet": {
+          "const": true
+         }
+        },
+        "required": [
+         "key",
+         "label",
+         "field"
+        ]
+       }
+      }
+     },
+     "required": [
+      "kind",
+      "by",
+      "match",
+      "columns"
+     ]
+    },
+    "linked": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "link": {
+        "type": "string"
+       },
+       "dir": {
+        "enum": [
+         "in",
+         "out"
+        ]
+       },
+       "kind": {
+        "$ref": "#/$defs/kind"
+       },
+       "names": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9
+       },
+       "count": {
+        "$ref": "#/$defs/field"
+       },
+       "newest": {
+        "$ref": "#/$defs/field"
+       },
+       "opens": {
+        "$ref": "#/$defs/field"
+       },
+       "fields": {
+        "type": "array",
+        "items": {
+         "$ref": "#/$defs/field"
+        }
+       },
+       "says": {
+        "type": "object",
+        "propertyNames": {
+         "enum": [
+          "never",
+          "off",
+          "cut",
+          "hidden",
+          "unread",
+          "unknown"
+         ]
+        },
+        "additionalProperties": {
+         "$ref": "#/$defs/text"
+        }
+       },
+       "searched": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "name": {
+           "$ref": "#/$defs/text"
+          },
+          "provider": {
+           "$ref": "#/$defs/text"
+          }
+         },
+         "required": [
+          "name"
+         ]
+        }
+       }
+      },
+      "required": [
+       "link",
+       "dir",
+       "kind"
+      ]
+     }
+    },
+    "live": {
+     "type": "object"
+    },
+    "tree": {
+     "type": "object"
+    }
+   },
+   "$defs": {
+    "field": {
+     "type": "string",
+     "pattern": "^[a-z][a-z0-9_]{0,63}$"
+    },
+    "text": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 120,
+     "pattern": "\\S"
+    },
+    "kind": {
+     "type": "string",
+     "pattern": "^[A-Z][A-Za-z0-9]{0,63}$"
+    },
+    "shown": {
+     "oneOf": [
+      {
+       "$ref": "#/$defs/field"
+      },
+      {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "field": {
+         "$ref": "#/$defs/field"
+        },
+        "label": {
+         "$ref": "#/$defs/text"
+        }
+       },
+       "required": [
+        "field"
+       ]
+      }
+     ]
+    },
+    "block": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "enum": [
+        "head",
+        "ask",
+        "cards",
+        "recent",
+        "rows"
+       ]
+      },
+      "kind": {
+       "$ref": "#/$defs/kind"
+      },
+      "title": {
+       "$ref": "#/$defs/text"
+      },
+      "ref": {
+       "$ref": "#/$defs/text"
+      },
+      "label": {
+       "$ref": "#/$defs/text"
+      },
+      "placeholder": {
+       "$ref": "#/$defs/text"
+      },
+      "where": {
+       "type": "object"
+      },
+      "lim": {
+       "type": "integer",
+       "minimum": -1000000
+      },
+      "counts": {
+       "type": "array",
+       "minItems": 1,
+       "maxItems": 6,
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "label": {
+          "$ref": "#/$defs/text"
+         },
+         "kind": {
+          "$ref": "#/$defs/kind"
+         },
+         "where": {
+          "type": "object"
+         }
+        },
+        "required": [
+         "label",
+         "kind"
+        ]
+       }
+      },
+      "line": {
+       "$ref": "#/$defs/shown"
+      },
+      "over": {
+       "$ref": "#/$defs/shown"
+      },
+      "pill": {
+       "$ref": "#/$defs/shown"
+      },
+      "foot": {
+       "$ref": "#/$defs/shown"
+      },
+      "sub": {
+       "$ref": "#/$defs/shown"
+      },
+      "links": {
+       "type": "array",
+       "minItems": 1,
+       "maxItems": 4,
+       "items": {
+        "$ref": "#/$defs/shown"
+       }
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "allOf": [
+      {
+       "if": {
+        "properties": {
+         "type": {
+          "const": "head"
+         }
+        }
+       },
+       "then": {
+        "propertyNames": {
+         "enum": [
+          "type",
+          "title",
+          "ref",
+          "counts"
+         ]
+        }
+       }
+      },
+      {
+       "if": {
+        "properties": {
+         "type": {
+          "const": "ask"
+         }
+        }
+       },
+       "then": {
+        "propertyNames": {
+         "enum": [
+          "type",
+          "kind",
+          "label",
+          "placeholder"
+         ]
+        }
+       }
+      },
+      {
+       "if": {
+        "properties": {
+         "type": {
+          "const": "cards"
+         }
+        }
+       },
+       "then": {
+        "propertyNames": {
+         "enum": [
+          "type",
+          "kind",
+          "where",
+          "title",
+          "lim",
+          "line",
+          "over",
+          "pill",
+          "foot",
+          "sub",
+          "links"
+         ]
+        }
+       }
+      },
+      {
+       "if": {
+        "properties": {
+         "type": {
+          "const": "recent"
+         }
+        }
+       },
+       "then": {
+        "propertyNames": {
+         "enum": [
+          "type",
+          "kind",
+          "lim",
+          "title",
+          "line",
+          "over",
+          "pill",
+          "foot",
+          "sub",
+          "links"
+         ]
+        }
+       }
+      },
+      {
+       "if": {
+        "properties": {
+         "type": {
+          "const": "rows"
+         }
+        }
+       },
+       "then": {
+        "propertyNames": {
+         "enum": [
+          "type",
+          "kind",
+          "where",
+          "title",
+          "lim",
+          "line",
+          "over",
+          "pill",
+          "foot",
+          "sub",
+          "links"
+         ]
+        }
+       }
+      },
+      {
+       "if": {
+        "properties": {
+         "type": {
+          "const": "head"
+         }
+        }
+       },
+       "then": {
+        "required": [
+         "title"
+        ]
+       }
+      },
+      {
+       "if": {
+        "properties": {
+         "type": {
+          "const": "ask"
+         }
+        }
+       },
+       "then": {
+        "required": [
+         "kind"
+        ]
+       }
+      },
+      {
+       "if": {
+        "properties": {
+         "type": {
+          "const": "cards"
+         }
+        }
+       },
+       "then": {
+        "required": [
+         "kind"
+        ]
+       }
+      },
+      {
+       "if": {
+        "properties": {
+         "type": {
+          "const": "recent"
+         }
+        }
+       },
+       "then": {
+        "required": [
+         "kind",
+         "lim"
+        ]
+       }
+      },
+      {
+       "if": {
+        "properties": {
+         "type": {
+          "const": "rows"
+         }
+        }
+       },
+       "then": {
+        "required": [
+         "kind"
+        ]
+       }
+      }
+     ]
+    }
+   }
+  }
+ }
+}

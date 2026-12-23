@@ -6,7 +6,7 @@ import json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [os.path.dirname(os.path.dirname(HERE)), HERE]
 from pkg import load as L
 from pkg.load import Refused
-from pkg.corepath import packages_root
+from where import FULL as ROOT
 
 failed = 0
 def check(name, ok, *why):
@@ -101,32 +101,27 @@ check("6a refused: a name the package neither declares nor imports", "not a Seed
 plain = pkg("app", app('[do.find(kind="Practice", where={"all": [{"path": "record.job", "op": "eq", "value": RecapPractice.job}]})]'))
 check("7 a load with no resolver leaves a tool reading another package's Seeded unread", plain.unexpanded == ["Go"] and "Go" not in plain.tools)
 
-# The real packages: every practiced job of Calls and Meetings is named by its practice, and compiles to the text it typed before
+# The example packages: every practiced job of Calls and Recorder is named by its practice
 from pkg.compiler import compile_package
 from pkg.disk import from_disk
-ROOT = packages_root()
 calls = compile_package(from_disk(ROOT), "calls")
-meetings = compile_package(from_disk(ROOT), "meetings")
+recorder = compile_package(from_disk(ROOT), "recorder")
 def part(parts, end):
     return json.loads(next(v for k, v in parts.items() if k.endswith(end)))
 def bodies(parts, end):
     j = part(parts, end)
     steps = j.get("steps") or (j.get("calls") or j.get("body", {}).get("calls"))
     return [s.get("body") for s in steps if isinstance(s.get("body"), dict) and s["body"].get("kind") == "AgentJob"]
-named = {"Recap this call": [(calls, "automations/recap-when-done.json"), (meetings, "automations/recap-from-hook.json"),
-                             (meetings, "automations/recap-from-sweep.json"), (meetings, "automations/recap-from-history.json")],
-         "Link this call's people": [(meetings, "automations/participants-from-sweep.json")]}   # PeopleAgainEveryHour is removed
-TYPED = set()   # PeopleAgainEveryHour, the last typed one, is removed
+named = {"Recap this call": [(calls, "automations/recap-when-done.json"), (recorder, "automations/recap-from-hook.json")]}
 for title, where in named.items():
     for parts, end in where:
         b = bodies(parts, end)
         check("8 %s: its job titled %s, its how naming that practice" % (end, title),
               len(b) == 1 and b[0]["title"] == title and "whose job is %s and" % title in b[0]["how"], b)
-ff = bodies(meetings, "automations/follow-from-hook.json")
+ff = bodies(recorder, "automations/follow-from-hook.json")
 check("8a FollowFromHook: titled Follow this call, its how naming the practice Follow a live call",
       ff[0]["title"] == "Follow this call" and "whose job is Follow a live call and" in ff[0]["how"], ff)
-src = {n: open(os.path.join(ROOT, d, "package.py")).read() for n, d in (("calls", "3_calls"), ("meetings", "2_meetings"))}
+src = {n: open(os.path.join(ROOT, d, "package.py")).read() for n, d in (("calls", "2_calls"), ("recorder", "3_recorder"))}
 check("9 the names are typed once, in the practices' bodies: no do.use(MakeAgentJob, title=\"<a practice's job>\") left",
-      all('title="%s"' % t not in s for t in named for n, s in src.items() if (n, t) not in TYPED) and 'job="Follow a live call"' not in src["meetings"]
-      and '"value": "Next moves"' not in src["calls"] and '"value": "Follow a live call"' not in src["calls"])
+      all('title="%s"' % t not in s for t in named for s in src.values()) and 'job="Follow a live call"' not in src["recorder"])
 sys.exit(failed > 0)

@@ -153,7 +153,7 @@ for u, okk in (("https://brain.example", True), ("http://10.0.0.1:8", False), ("
 
 # the one loop: plan against the brain, write one batch, plan again and find nothing to write
 from pkg.__main__ import install
-from where import PACKAGES, SAMPLES
+from where import FULL as PACKAGES, SAMPLES
 
 
 class BrainOverMcp:
@@ -277,7 +277,7 @@ def stalled(answers, tool, arguments):
         sent.append(body)
         a = left.pop(0)
         if a == "ok":
-            return 200, {}, json.dumps({"jsonrpc": "2.0", "id": body["id"], "result": {"structuredContent": {"fine": True}}}).encode()
+            return 200, {}, json.dumps({"jsonrpc": "2.0", "id": (json.loads(body) if isinstance(body, bytes) else body)["id"], "result": {"structuredContent": {"fine": True}}}).encode()
         if isinstance(a, bytes):
             return 200, {}, a
         return a, {}, b"<html>error code: %d</html>" % a

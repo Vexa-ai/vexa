@@ -9,7 +9,7 @@ import ast, json, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from where import PACKAGES                                   # noqa: E402
+from where import FULL as PACKAGES                                   # noqa: E402
 from pkg.compiler import compile_package                     # noqa: E402
 from pkg.disk import from_disk                               # noqa: E402
 from pkg.load import Refused                                 # noqa: E402
@@ -56,7 +56,7 @@ for k, v in out.items():
         if isinstance(b, dict) and b.get("kind") == "Tool":
             tools[b.get("name")] = b
 for name in ("add_to_space", "share_call_in_space"):
-    check("3. %s says refused" % name, (tools.get(name) or {}).get("refused") == "It cites a private source not shared with this space",
+    check("3. %s says refused" % name, (tools.get(name) or {}).get("refused") == "It cites a source this space cannot see",
           (tools.get(name) or {}).get("refused"))
 
 print("\n%d failed" % len(FAILED) if FAILED else "\nall ok")

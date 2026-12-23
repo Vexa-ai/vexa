@@ -11,7 +11,7 @@ So a Field kind_field compiles to the wrong type (W1/W1b: ViewWords.layer as a s
 Without Postgres binaries (initdb, pg_ctl, psql) the core half is skipped, said so, and the pure checks still run."""
 import json, os, re, shutil, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from where import OPEN, PACKAGES
+from where import OPEN, FULL as PACKAGES
 from pkg.disk import from_disk, folders
 from pkg.compiler import compile_package
 

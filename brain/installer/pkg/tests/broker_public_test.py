@@ -2,15 +2,15 @@
 
 The broker runs a Connection only from the running brain's Connections collection, and checks a public pin's caller by reading the
 automation that asks for it. So a Connection with auth "none" is filed there, and the automation that requests it is seen by the
-broker: see only, never change, and nothing else (19 Dec 2026: Trial20261217's trial-site read refused, undeclared_connection).
-Feed is compiled with one keyless Connection and one automation that reads it; a person's Connection (Email) is unchanged.
+broker: see only, never change, and nothing else.
+Feed is compiled with one keyless Connection and one automation that reads it; a person's Connection (Mail's) is unchanged.
 """
 import json
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from where import PACKAGES, SAMPLES
+from where import FULL as PACKAGES, SAMPLES
 
 from pkg.compiler import compile_package
 from pkg.disk import from_disk
@@ -79,9 +79,9 @@ check("the broker holds change nowhere new: only on a Connection with a hook",
       sorted(p for p in feed if p.endswith(".seed.json") and "@broker" in json.loads(feed[p]).get("change", []))
       == ["connections/example-feed.json.seed.json"])
 
-# a person's Connection (Gmail, under the person's own Grant) is not run from the broker's collection, and its callers stay unseen
-email = compile_package(REAL, "email")
-gmail = seed(email, "connections/gmail-mailbox.json")
+# a person's Connection (a mailbox, under the person's own Grant) is not run from the broker's collection, and its callers stay unseen
+email = compile_package(REAL, "mail")
+gmail = seed(email, "connections/example-mailbox.json")
 check("person Connection: not filed where the broker reads", "@seed:operator:connections" not in gmail.get("in", []), gmail)
 check("person Connection: the broker sees none of its callers or mappings",
       not [p for p in email if p.endswith(".seed.json") and "@broker" in json.loads(email[p]).get("see", [])])
