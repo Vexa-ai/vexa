@@ -6,6 +6,3 @@ whisper client) — and any OpenAI-audio-compatible client — sends audio and g
 without managing a GPU. It is deployed SEPARATELY from the main compose stack (the GPU
 workload is carved out); the stack reaches it via `TRANSCRIPTION_SERVICE_URL`.
 """
-from transcription.main import app
-
-__all__ = ["app"]

@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import numpy as np
 import soundfile as sf
 
-import transcription.main as svc
+import vexa_transcription.app as svc
 
 SAMPLE_RATE = 16000
 

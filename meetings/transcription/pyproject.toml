@@ -23,5 +23,5 @@ package = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src", "tests"]
+pythonpath = [".", "tests"]
 asyncio_mode = "auto"

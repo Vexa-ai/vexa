@@ -20,7 +20,7 @@ import uvicorn
 from faster_whisper import WhisperModel
 # faster-whisper uses CTranslate2 internally (no PyTorch needed)
 
-from .release_version import VERSION
+from .version import VERSION
 
 # Logging
 logging.basicConfig(
@@ -715,7 +715,7 @@ async def root():
 
 if __name__ == "__main__":
     uvicorn.run(
-        "transcription.main:app",
+        "vexa_transcription.app:app",
         host="0.0.0.0",
         port=8000,
         log_level="info"

@@ -15,7 +15,7 @@ import soundfile as sf
 
 
 def test_transcribe_requires_token_when_configured(client, monkeypatch):
-    import transcription.main as svc
+    import vexa_transcription.app as svc
 
     monkeypatch.setattr(svc, "API_TOKEN", "secret-token")
     # No X-API-Key / Bearer → rejected before any model work.
@@ -28,7 +28,7 @@ def test_transcribe_requires_token_when_configured(client, monkeypatch):
 
 
 def test_transcribe_rejects_missing_file(client, monkeypatch):
-    import transcription.main as svc
+    import vexa_transcription.app as svc
 
     # No token configured → auth open; FastAPI multipart validation rejects the missing file.
     monkeypatch.setattr(svc, "API_TOKEN", "")
@@ -57,7 +57,7 @@ class _FakeModel:
     ({}, False),
 ])
 def test_word_timestamps_are_read_from_either_spelling(client, monkeypatch, fields, words):
-    import transcription.main as svc
+    import vexa_transcription.app as svc
 
     fake = _FakeModel()
     monkeypatch.setattr(svc, "API_TOKEN", "")

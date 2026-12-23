@@ -29,14 +29,14 @@ from contextlib import contextmanager
 import numpy as np
 import soundfile as sf
 
-import transcription.main as svc
+import vexa_transcription.app as svc
 
 _ENV_KEYS = ("DEVICE", "MAX_ACTIVE_REQUESTS", "MAX_CONCURRENT_TRANSCRIPTIONS", "TRANSCRIPTION_TIMEOUT_S")
 
 
 @contextmanager
 def _reloaded_with_env(**env: str):
-    """Reload transcription.main with only the given env vars of interest set, then reload again
+    """Reload vexa_transcription.app with only the given env vars of interest set, then reload again
     on the way out so later tests see the module in its original (ambient-env) state."""
     saved = {k: os.environ.get(k) for k in _ENV_KEYS}
     try:

@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-import transcription.main as svc
+import vexa_transcription.app as svc
 
 GOLDEN = Path(__file__).resolve().parents[2] / "shared" / "contracts" / "transcription.v1" / "golden"
 REQUESTS = ("Request.minimal", "Request.full", "Request.fallback")

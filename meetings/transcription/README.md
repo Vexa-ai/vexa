@@ -29,7 +29,7 @@ It imports only third-party libraries and its own module — no cross-brick edge
 ## Run
 
 ```bash
-python -m transcription          # uvicorn worker on :8000 (loads MODEL_SIZE on first use)
+python -m vexa_transcription          # uvicorn worker on :8000 (loads MODEL_SIZE on first use)
 uv run pytest -q                 # the autonomous contract suite (no GPU, no model download)
 ```
 

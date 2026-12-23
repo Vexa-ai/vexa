@@ -7,7 +7,7 @@ ENV UV_LINK_MODE=copy \
     UV_PROJECT_ENVIRONMENT=/opt/venv \
     UV_PYTHON=3.12 \
     PYTHONUNBUFFERED=1 \
-    PYTHONPATH=/app/src \
+    PYTHONPATH=/app \
     PATH=/opt/venv/bin:$PATH \
     DEVICE=cpu
 
@@ -28,11 +28,11 @@ COPY meetings/transcription/pyproject.toml meetings/transcription/uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-install-project --no-dev
 
-COPY meetings/transcription/src ./src
+COPY meetings/transcription/vexa_transcription ./vexa_transcription
 RUN mkdir -p /app/models
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
     CMD curl -f http://localhost:8000/health || exit 1
 
 EXPOSE 8000
-CMD ["python", "-m", "transcription"]
+CMD ["python", "-m", "vexa_transcription"]
