@@ -240,7 +240,7 @@ def test_the_hash_index_is_deferred_past_the_convergence_lock(monkeypatch):
     sync_mod._sync_indexes(object(), base, deferred)     # a build in-band would need a connection
     assert [i.name for i in deferred] == ["ux_api_tokens_token_hash"]
     from sqlalchemy.dialects import postgresql
-    assert sync_mod._concurrent_index_sql(deferred[0], postgresql.dialect()) == (
+    assert sync_mod.concurrent_index_sql(deferred[0], postgresql.dialect()) == (
         "CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS ux_api_tokens_token_hash "
         "ON api_tokens (token_hash)")
 

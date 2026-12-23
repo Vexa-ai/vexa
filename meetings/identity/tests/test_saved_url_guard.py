@@ -1,10 +1,12 @@
 """The URLs a person saves for a server to fetch later — a calendar feed, a webhook — are checked
-when they are saved, by the same guard the fetching service applies (``app/ssrf.py``, vendored).
+when they are saved, by the same guard the fetching service applies (``vexa_shared.outbound_url``).
 No database, no DNS: a saved URL is checked as written; the fetch resolves and pins."""
+import socket
+
 import pytest
 from fastapi import HTTPException
 
-from vexa_identity import outbound_url as ssrf
+from vexa_shared import outbound_url
 from vexa_identity.person.calendars import validate_ics_url
 
 
@@ -35,5 +37,5 @@ def test_a_public_feed_is_kept(url):
 def test_a_saved_url_is_checked_without_a_lookup(monkeypatch):
     def no_dns(*a, **k):
         raise AssertionError("a saved URL is checked as written; the fetch resolves")
-    monkeypatch.setattr(ssrf.socket, "getaddrinfo", no_dns)
-    assert ssrf.validate_url("https://hooks.example.com/x", resolve=False).host == "hooks.example.com"
+    monkeypatch.setattr(socket, "getaddrinfo", no_dns)
+    assert outbound_url.validate_url("https://hooks.example.com/x", resolve=False).host == "hooks.example.com"

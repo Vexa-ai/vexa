@@ -3,7 +3,7 @@
 The request is the one ``config_preflight._http_probe`` makes (a real ~1s audio round-trip) and the
 classification is the same oracle: 401/403 ``unauthorized``, 402 ``exhausted``, 404
 ``invalid_endpoint``, a network failure ``unreachable``, anything else ok. It is sent through the
-outbound URL guard (``ssrf``): every address the host resolves to is checked, the connection is
+outbound URL guard (``vexa_shared.outbound_url``): every address the host resolves to is checked, the connection is
 pinned to a checked address at connect time, and redirects are not followed — so nothing internal is
 ever dialled on a person's say-so. Callers get only the kind, the status and a fixed sentence —
 never the URL, the token or the exception text.
@@ -15,7 +15,7 @@ import logging
 import httpx
 
 from vexa_identity import declared_settings as cp
-from vexa_identity import outbound_url as ssrf
+from vexa_shared import outbound_url
 
 # Mirrors the request/oracle fields of meeting-api's `stt` probe in its config.v1.json (admin-api's
 # own declaration has no stt capability); tests/test_transcription_save_probe.py fails if they drift
@@ -39,7 +39,7 @@ REASONS = {
     "exhausted": "the token is valid but the account cannot pay for transcription",
     "invalid_endpoint": "the endpoint path was not found; check the URL",
     "unreachable": "the endpoint could not be reached",
-    # `internal_address` is answered with the guard's own sentence (ssrf.SSRFError), not this table.
+    # `internal_address` is answered with the guard's own sentence (outbound_url.SSRFError), not this table.
 }
 
 
@@ -51,7 +51,7 @@ def _status(url: str, token: str, resolver=None, model: str = "") -> int:
     headers = {"Content-Type": content_type, cp.IDEMPOTENCY_HEADER: cp.new_idempotency_key()}
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    transport = ssrf.build_pinned_sync_transport(resolver=resolver)
+    transport = outbound_url.build_pinned_sync_transport(resolver=resolver)
     with httpx.Client(transport=transport, follow_redirects=False, timeout=PROBE_TIMEOUT_S) as client:
         return client.post(cp.probe_url(url, STT_PROBE_SPEC["path"]), content=body, headers=headers).status_code
 
@@ -59,17 +59,17 @@ def _status(url: str, token: str, resolver=None, model: str = "") -> int:
 def probe_endpoint(url: str, token: str, resolver=None, model: str = "") -> dict:
     """Blocking. ``{"ok": True}`` or ``{"ok": False, "kind", "status"?, "reason"}`` (fixed reason).
 
-    Raises ``ssrf.SSRFError`` when the URL, or any address its host resolves to, is internal: it is
+    Raises ``outbound_url.SSRFError`` when the URL, or any address its host resolves to, is internal: it is
     refused before any connection is made."""
     try:
-        ssrf.validate_url(url, resolver, what="url", resolve=True)
-    except ssrf.SSRFError as exc:
+        outbound_url.validate_url(url, resolver, what="url", resolve=True)
+    except outbound_url.SSRFError as exc:
         if "could not be resolved" not in str(exc):
             raise
         return {"ok": False, "kind": "unreachable", "reason": REASONS["unreachable"]}
     try:
         status = _status(url, (token or "").strip(), resolver, (model or "").strip())
-    except ssrf.SSRFError:
+    except outbound_url.SSRFError:
         raise
     except Exception:  # noqa: BLE001 — a probe must never throw past here; the text is discarded
         return {"ok": False, "kind": "unreachable", "reason": REASONS["unreachable"]}

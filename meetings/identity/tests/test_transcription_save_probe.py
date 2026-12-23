@@ -17,8 +17,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 
 from vexa_identity import db as app_db
-from vexa_identity.person import calendars as _calendars  # noqa: F401 — binds its real ssrf import before any patch
-from vexa_identity import outbound_url as ssrf
+from vexa_identity.person import calendars as _calendars  # noqa: F401 — binds its real guard before any patch
+from vexa_shared.outbound_url import check as url_check
 from vexa_identity.person import transcription_probe as probe_mod
 from vexa_identity.app import create_app
 from vexa_identity.schema.models import Base
@@ -72,8 +72,8 @@ def client(pg_url, pg_async_url, monkeypatch):
     # The stub lives on loopback, which the guard (rightly) never lets an operator allow. Only the
     # loopback verdict is lifted; the guard stays on, so any other private address is still refused
     # (see the guard tests below).
-    real_blocked = ssrf.is_blocked_ip
-    monkeypatch.setattr(ssrf, "is_blocked_ip",
+    real_blocked = url_check.is_blocked_ip
+    monkeypatch.setattr(url_check, "is_blocked_ip",
                         lambda a: False if str(a).startswith("127.") else real_blocked(a))
     app_db.configure(pg_async_url)
     with TestClient(create_app()) as c:
@@ -153,7 +153,7 @@ def test_an_unreachable_endpoint_saves_and_says_so(client, caplog):
 
 def test_a_name_resolving_to_a_private_address_is_refused_without_a_connection(client, monkeypatch):
     h = _key(client, "rebind@vexa.ai")
-    monkeypatch.setattr(ssrf, "resolve_host", lambda host: ["10.1.2.3"])
+    monkeypatch.setattr(url_check, "resolve_host", lambda host: ["10.1.2.3"])
     import httpx
     dialled = []
     monkeypatch.setattr(httpx.HTTPTransport, "handle_request", lambda self, req: dialled.append(req))

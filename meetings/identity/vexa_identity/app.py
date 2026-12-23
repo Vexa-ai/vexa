@@ -1039,7 +1039,7 @@ def create_app() -> FastAPI:
                                user: User = Depends(get_current_user_for_update),
                                db: AsyncSession = Depends(get_db)):
         from sqlalchemy.orm import attributes
-        from vexa_identity.outbound_url import SSRFError, validate_url
+        from vexa_shared.outbound_url import SSRFError, validate_url
         url = webhook_update.webhook_url.strip()
         if url:
             # Refused here as well as at delivery: a destination this deployment will never POST to
@@ -1288,7 +1288,7 @@ def create_app() -> FastAPI:
         A person's own endpoint is a destination this deployment's bots send meeting audio to, so it
         is held to the outbound URL guard: an internal or private address is refused here (422) and
         by the bot at every request. The deployment's own STT (env or platform setting) is not."""
-        from vexa_identity.outbound_url import SSRFError, validate_url
+        from vexa_shared.outbound_url import SSRFError, validate_url
 
         class _TranscriptionRejected(Exception):
             """The endpoint is refused: nothing is stored, the caller gets the typed 422 below."""

@@ -401,12 +401,12 @@ async def at_signin(store: Store, user_id: int, *, email: str, provider: str = "
 # ── the one outbound fetch ───────────────────────────────────────────────────────────────────────
 async def fetch_image(url: str, headers: Optional[dict] = None, *, transport: Any = None,
                       timeout: float = 5.0) -> Optional[bytes]:
-    """GET one URL through the outbound-URL guard (``ssrf.py``: every hop checked and pinned,
+    """GET one URL through the outbound-URL guard (every hop checked and pinned,
     redirects included). ``None`` on a non-200, an error, or a body over ``MAX_BYTES``. ``headers``
     carries a bearer for Graph only; it is never logged."""
     import httpx
 
-    from vexa_identity.outbound_url import SSRFError, build_pinned_transport, validate_url
+    from vexa_shared.outbound_url import SSRFError, build_pinned_transport, validate_url
 
     try:
         validate_url(url, what="photo URL")

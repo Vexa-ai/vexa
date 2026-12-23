@@ -16,7 +16,7 @@ from fastapi import HTTPException, status
 import os
 import re
 
-from vexa_identity.outbound_url import SSRFError, parse_allowance, validate_url
+from vexa_shared.outbound_url import SSRFError, parse_allowance, validate_url
 
 MAX_CALENDAR_CONNECTIONS = 10
 

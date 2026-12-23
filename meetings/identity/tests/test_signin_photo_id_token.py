@@ -247,7 +247,7 @@ def test_the_outbound_guard_refuses_a_private_picture_address(url):
 
 
 def test_a_redirect_to_a_private_address_is_refused():
-    from vexa_identity.outbound_url import build_pinned_transport
+    from vexa_shared.outbound_url import build_pinned_transport
 
     seen = []
 
