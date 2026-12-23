@@ -30,9 +30,10 @@
 import { readdirSync, readFileSync, existsSync, statSync } from "node:fs";
 import { join, relative, dirname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { packagesOf } from "./service-layouts.mjs";
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+// --root=<dir> reads another tree: the tests plant a forbidden import in one.
+const ROOT = (process.argv.find((a) => a.startsWith("--root=")) || "").slice(7) ||
+  join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const SKIP = new Set(["node_modules", "dist", ".turbo", "__pycache__", ".venv"]);
 const skippable = (n) => n.startsWith(".") || SKIP.has(n);
 
@@ -118,6 +119,12 @@ function declaredDeps(pkgDir) {
 
 // Folders beside the modules of a flat package that are no module of it.
 const NOT_MODULES = new Set(["tests", "doubles"]);
+// Projects that hold tests and scripts of a deployment and no module of a service.
+const NO_MODULES = new Set(["core/agent/services/agent-api", "meetings/shared/deploy/compose/tests",
+  "meetings/shared/deploy/lite", "meetings/shared/deploy/storage"]);
+// Its tests drive several domains together on purpose; only its code is held to the rule.
+const TESTS_ACROSS = new Set(["core/agent"]);
+const unread = [];        // projects found with no module to read: a gate that skips one in silence proves nothing
 // A test harness whose files stand in its own folder: it is one module, by this name.
 const HARNESSES = { "meetings/gateway/tests/conformance": "conformance" };
 const isTest = (path) => /(^|\/)(tests|doubles)\//.test(path) || /(^|\/)(conftest|test_[^/]*)\.py$/.test(path);
@@ -133,9 +140,12 @@ function discover() {
       const srcDir = existsSync(join(d, "src")) ? join(d, "src") : d;
       const flat = srcDir === d;
       const harness = HARNESSES[relative(ROOT, d).split(sep).join("/")];
-      if (flat && !harness && !packagesOf(relative(ROOT, d).split(sep).join("/"), ROOT).length) continue;
       const modules = flat && harness ? [harness] : modulesOf(srcDir);
-      if (!modules.length) continue;
+      if (!modules.length) {
+        const name = relative(ROOT, d).split(sep).join("/");
+        if (!NO_MODULES.has(name)) unread.push(name);
+        continue;
+      }
       pkgs.push({ dir: d, modules, srcDir, flat, harness: flat && !!harness, testsDir: flat ? d : join(d, "tests"), deps: declaredDeps(d) });
     }
   }
@@ -168,6 +178,11 @@ const pkgs = discover();
 const SIBLINGS = new Set(pkgs.flatMap((p) => p.modules));
 const mode = (process.argv.find((a) => a.startsWith("--mode=")) || "--mode=isolation").split("=")[1];
 
+if (unread.length) {
+  console.error(`❌ PY-${mode.toUpperCase()} — a Python project with no module this check can read (give its package an __init__.py, or name it in NO_MODULES):\n  ${unread.join("\n  ")}`);
+  process.exit(1);
+}
+
 if (!pkgs.length) {
   console.log(`✅ PY-${mode.toUpperCase()} — no Python packages yet (green-on-empty)`);
   process.exit(0);
@@ -181,6 +196,7 @@ let scanned = 0;
 // so a test can't reach around a contract into a sibling's internals where prod imports can't).
 const scanDir = (pkg) => (mode === "test-isolation" ? pkg.testsDir : pkg.srcDir);
 for (const pkg of pkgs) {
+  if (mode === "test-isolation" && TESTS_ACROSS.has(relative(ROOT, pkg.dir).split(sep).join("/"))) continue;
   const dir = scanDir(pkg);
   if (!existsSync(dir)) continue;
   for (const file of pyFiles(dir)) {

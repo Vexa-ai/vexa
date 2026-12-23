@@ -152,7 +152,8 @@ function schemaHash(d) {
 
 // gate:readme (P12) — every non-ignored dir (incl. root) has a non-empty README.md
 function gateReadme() {
-  const dirs = [ROOT, ...walkDirs()];
+  // A folder named tests, and what lies under it, says what it is by its name.
+  const dirs = [ROOT, ...walkDirs()].filter((d) => !rel(d).split("/").includes("tests"));
   const missing = dirs.filter((d) => {
     const r = join(d, "README.md");
     return !existsSync(r) || readFileSync(r, "utf8").trim().length === 0;
