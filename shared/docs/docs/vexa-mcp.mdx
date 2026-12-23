@@ -70,8 +70,8 @@ account appears in `bot_accounts_list`, and its `id` goes to `request_meeting_bo
 
 At start-up the server asks each deployed domain for its tool manifest (`mcp.tools.v1`) and serves
 the union beside the tools above — one server, one tool list. Identity adds the person's own settings
-(`settings`, `settings_set`, `workspace_regime`, `workspace_regime_set`); with flows deployed, its flow and
-mail tools join (`whats_waiting`, `report_friction` and the rest). Each is a route its domain serves, and the
+(`settings`, `settings_set`, `workspace_regime`, `workspace_regime_set`); with an external flows engine, its
+tools join (`whats_waiting`, `report_friction` and the rest). Each is a route its domain serves, and the
 tool's arguments and description are that route's own. Four flows tools work for the deployment's admin account
 (`VEXA_ADMIN_ACCOUNT`) only: `flows_submit`, `flow_lifecycle`, `mail_settings` and `friction_list`.
 

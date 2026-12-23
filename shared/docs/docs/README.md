@@ -6,7 +6,6 @@ security and the changelog. The folders:
 
 - `how-to/` — one task per page: send a bot, stream a transcript, sync a calendar, share a meeting, …
 - `minutes/` — customer records and organisations
-- `flows/` — flows and routines: concepts, authoring, sensors, operations
 - `api/` — the HTTP APIs: meetings, calendar, settings, errors
 - `core/` — the domains: meetings, identity, runtime
 - `architecture/` — the modules, the trust chain, the machine-readable model and the review guide

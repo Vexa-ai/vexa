@@ -138,11 +138,11 @@ Deny tests:
 | Runtime callback signature | `meetings/meeting-api/tests/test_runtime_callback_signature.py` | `test_the_verifier_matches_the_runtimes_signer`, `test_an_unsigned_forged_stale_misdirected_or_replayed_callback_is_refused`, `test_a_refused_callback_moves_no_meeting` |
 | The runtime's side | `meetings/runtime/tests/test_caller_auth.py` | `test_every_control_route_refuses_a_caller_without_the_credential`, `test_production_boot_refuses_without_a_token`, `test_the_signature_covers_the_time_the_url_and_the_event`, `test_every_callback_carries_the_runtimes_signature_and_never_its_token` |
 
-## The flows tier's credential
+## The flows engine's credential
 
-The flows services (flows-api, flows-worker, flows-mailbox) act for people: they read a meeting's
+Vexa ships no flows engine. One you run beside it may act for people: read a meeting's
 transcript for its owner, send a bot to an invited meeting and put an invite's attendees on the
-platform. They hold **one credential**, `VEXA_FLOWS_SERVICE_KEY`, and it opens one thing: the
+platform. It holds **one credential**, `VEXA_FLOWS_SERVICE_KEY`, and it opens one thing: the
 gateway's **service door**. Flows holds no `INTERNAL_API_SECRET` and no `ADMIN_TOKEN`, so a
 compromised or faulty flows process cannot mint a token for anybody, and cannot reach a route the
 door does not list.
@@ -151,10 +151,10 @@ door does not list.
 
 1. **The door listens on its own port.** It is port 8002 of the gateway process. No deploy surface
    publishes it: on compose it is reachable only on the compose network; on Kubernetes it has its
-   own ClusterIP Service (`gateway-door`), and a NetworkPolicy admits only the flows Pods. The door exists only where `VEXA_FLOWS_SERVICE_KEY` is set.
+   own ClusterIP Service (`gateway-door`), and a NetworkPolicy admits only the peers you name. The door exists only where `VEXA_FLOWS_SERVICE_KEY` is set.
 2. **A fixed allow-list.** `FLOWS_OUTBOUND` in `meetings/gateway/src/gateway/service_door.py`
    names every call flows makes, by domain, method and path. A call on it is forwarded to
-   meeting-api, admin-api or crm-api over the internal tier, naming the subject flows asked for. Anything else is
+   meeting-api or admin-api over the internal tier, naming the subject flows asked for. Anything else is
    `403 not_on_the_allow_list` and never leaves the gateway. Token minting (`/admin/*`), connections
    (calendar, Gmail, connected services), recordings and every other route are not on it.
 3. **Meetings calls carry the person's signed identity.** For meeting-api the door asks identity
@@ -177,9 +177,7 @@ door does not list.
    (`403 ticket_replayed`). Lookups and settings reads name no person and need none.
 6. **The internal secret never reaches flows.** The sign-in mail goes to the door's `/to-flows` leg with `X-Internal-Secret`; the door forwards the
    allow-listed calls (`FLOWS_INBOUND`) to flows-api with the flows key.
-7. **Per-person data outside the allow-list is refused.** A person's calendar and mail are read only
-   through their own connection. The flows calendar sensor reads it through the credential broker
-   with its own `sensors` role; the door has no route to `/api/connections/*`.
+7. **Per-person data outside the allow-list is refused.** The door has no route to `/api/connections/*`.
 
 **What the allow-list still lets flows do.** On a listed route, flows names the subject. A flows
 process can therefore still act as any person on the routes that need no ticket. Binding each listed call to a grant the person issued is not built.
@@ -189,8 +187,8 @@ process can therefore still act as any person on the routes that need no ticket.
 | Rule | How this design meets it | Gate |
 |---|---|---|
 | P20: every access is checked, default deny | The door refuses every call that is not on its allow-list, and refuses a missing or wrong key | `gate:python` |
-| P9 and ADR-0037: a domain reaches another only through a declared door | The gateway reaches flows-api through flows' declared binding (`FLOWS_API_URL`) | `gate:domain-doors` |
-| P23: the architecture model is the truth | `flows-worker → gateway` and `gateway → flows-api` carry the door; flows has no direct edge to admin-api or crm-api | `gate:calm`, `gate:dataflow` |
+| P9 and ADR-0037: a domain reaches another only through a declared door | The gateway reaches flows-api only where `FLOWS_API_URL` is set, declared as an optional capability | `gate:domain-doors` |
+| P23: the architecture model is the truth | `flows-api → gateway` and `gateway → flows-api` carry the door; flows has no direct edge to admin-api | `gate:calm`, `gate:dataflow` |
 
 Deny tests:
 
@@ -199,111 +197,6 @@ Deny tests:
 | No token for anybody | `meetings/gateway/tests/test_service_door.py` | `test_the_flows_credential_cannot_obtain_a_token_for_anybody` |
 | No calendar or mail | `meetings/gateway/tests/test_service_door.py` | `test_the_flows_credential_cannot_read_a_calendar` |
 | Off-list routes | `meetings/gateway/tests/test_service_door.py` | `test_routes_off_the_list_are_refused`, `test_a_path_cannot_climb_out_of_a_listed_route`, `test_only_the_subject_crosses_never_a_scope_a_class_or_a_delegation` |
-| Flows holds no impersonation secret | `core/flows/tests/test_flows_holds_no_impersonation_secret.py` | every test in the file |
-
-## Untrusted triggers: routines and mail
-
-A flow can be started by something other than the person: a schedule or an email. Text from those
-sources can carry instructions, so the person turns a routine on, and mail counts as a person's only
-when its domain says so.
-
-### How it works
-
-1. **The person turns a routine on.** A flow submitted with a delegated token is filed as a draft,
-   whatever `activate` it sent, and the answer says `awaiting_approval: true`. Activating or resuming
-   a flow with such a token is refused with `403 person_approval_required`. Pausing and retiring stay
-   open to it.
-2. **Mail is a person only when its domain says so.** Before the mailbox treats a `From:` as a
-   known user, a reply on a known thread or a colleague inside the allowed domains, it reads the
-   receiving mail server's verdict in `Authentication-Results`. It needs a DMARC pass for the
-   `From:` domain, or, when the domain publishes no DMARC policy, a DKIM or SPF pass aligned with
-   it. Only the topmost `Authentication-Results` header counts, because the receiving server adds
-   its own on top. Set `VEXA_FLOWS_MAIL_AUTHSERV_ID` (for example `mx.google.com`) to accept only
-   your own server's verdict. For any IMAP server other than the Gmail preset it is required, and
-   the mailbox does not start without it. The id is public, so it protects only when your receiving
-   server both writes its own `Authentication-Results` on every message it accepts and removes any
-   arriving header that already carries its id. A server that does not would leave a header the
-   sender forged, naming your id, on top. To stop depending on the server, set
-   `VEXA_FLOWS_MAIL_AUTH_MODE=inapp`: the mailbox then ignores `Authentication-Results` and verifies
-   the DKIM signature itself, aligned with the `From:` domain under its DMARC record (`both`
-   requires the server's verdict as well). SPF is not checked in-app, because a mailbox read over
-   IMAP never sees the sending server's address. A mail that fails is quarantined like a
-   stranger's (`unauthenticated_mail`).
-3. **An unattended caller leaves your live bot alone.** A request whose signed identity is delegated,
-   with nobody in the loop, cannot stop your bot, change its settings, type into the meeting chat or
-   speak in the call. meeting-api answers it `403 human_session_required`.
-
-### Why it complies
-
-| Rule | How this design meets it | Gate |
-|---|---|---|
-| P20: every access is checked, default deny | Arming a flow and acting for a `From:` are checked at the service that owns them (flows-api, the mailbox) | `gate:python` |
-| R7: no implicit rights | A routine runs only after its person turns it on | `gate:python` |
-
-Deny tests (security review 2026-10-17):
-
-| Protection | Test file | Tests |
-|---|---|---|
-| A delegated routine is a draft (deny test 14) | `core/flows/tests/test_sec_deny_2026_10_17.py` | `test_agent_created_flow_is_inactive_until_person_approves`, `test_agent_cannot_activate_flow_without_session_approval` |
-| Mail needs DMARC (deny test 11) | `core/flows/tests/test_sec_deny_2026_10_17.py` | `test_inbound_mail_without_dmarc_pass_is_quarantined` |
-| Unattended callers leave the live bot alone | `meetings/meeting-api/tests/test_live_bot_verbs_unattended.py` | every test in the file |
-| The rest of this section | `core/flows/tests/test_s1e_security_floor.py` | every test in the file |
-
-## Decisions on cards: who moves an obligation
-
-A card is the one unit of obligation: a commitment, an approval, a question (and asks, invitations
-and policy changes, which follow the approval or question shape). Agents offer cards; only the person
-whose move it is moves one, from their own signed-in app.
-
-### How it works
-
-- **One next actor.** Every open card of a kind names exactly one person whose move it is, the
-  person waiting on it, and when Vexa next checks it. Its route comes from a seeded template:
-  a commitment is proposed, accepted, delivered with evidence, confirmed by the person waiting, then
-  closed; an approval is opened, decided, executed with an effect receipt, then closed; a question is
-  asked, answered, used, then closed. An organisation can rename the stages; it cannot change who
-  passes a gate.
-- **Taken is not passed.** A card is first *offered* to its next actor. Only their acceptance moves
-  custody, and a gate passes only when its owner confirms it: a delivery is the doer's claim, the
-  confirmation is the waiting person's.
-- **Whose move it is is not a field.** The person waiting is fixed when the card is made. Only the
-  person waiting or the current next actor hands a card to someone else, and nobody makes themselves
-  its next actor by an edit, so a writer of the card cannot become the one who decides it. A card of
-  a kind made through the generic record create (`crm_change`) waits on the person who makes it: a
-  `Requester` naming anyone else is refused (403).
-- **A decision is a record.** Each gate decision is an append-only revision of the card that carries
-  the action, the credential it was made with, a server nonce bound to that person and that card at
-  that revision, and the hash of the card face they saw. A replayed nonce, a nonce minted for someone
-  else, a card that changed since it was shown, or a face with a field hidden from the signer is
-  refused.
-- **Only the app decides.** Decisions, their nonces and "seen" take the credential the app's sign-in
-  mints. Any API key, a browser-scoped one included, and any agent token is refused.
-- **Seen means seen.** A card counts as seen only when the app rendered it in view, never when it was
-  delivered or fetched. The person waiting sees that it was seen only if the organisation turns that on.
-- **Facts name their audience.** When a card changes, the CRM computes who the change reaches (the next
-  actor, the person waiting and the card's members), seals that into the fact, and sends only lifecycle fields — never the card's title or content. Flows starts a
-  person's routine only for a fact about them or one sealed with them in its audience.
-
-### Why it complies
-
-| Rule | How this design meets it | Gate |
-|---|---|---|
-| R6: taken is not passed | Custody moves only on the next actor's acknowledgement; a gate passes only on its owner's action, and "executed" needs a receipt reference (`crm/card_templates.py`) | `gate:python` |
-| R10: an agent proposes, a person decides | An agent's card of a kind is offered and never moved by it; `/card/decide` refuses every delegation | `gate:python` |
-| P21: report state from evidence | "Seen" is written only by `/card/seen` from the app, on render | `gate:python` |
-| P23: one writer per carrier | crm-api alone writes cards, decision records and seen | `gate:dataflow` |
-| H9: audit | A write's audit row is written in the same transaction as the write; a read's before the answer leaves | `gate:python` |
-| D8: who a fact reaches | The producer seals owner, visibility and audience into `event.v2`; flows admits by subject or audience and refuses an unverified envelope | `gate:schema` |
-
-Deny tests (security review 2026-10-17):
-
-| Protection | Test file | Tests |
-|---|---|---|
-| No API key reviews or signs (deny test 12) | `core/crm/tests/test_sec_deny_2026_10_17.py` | `test_api_key_cannot_review_card`, `test_api_key_cannot_sign_a_card` |
-| A locked field blocks that viewer's signature (deny test 17) | `core/crm/tests/test_sec_deny_2026_10_17.py`, `core/crm/tests/test_card_lifecycle.py` | `test_card_with_locked_field_cannot_be_signed_by_that_viewer`, `test_a_locked_field_blocks_the_viewers_decision` |
-| Room search audited with ids, on-behalf-of and workspace (deny test 18) | `core/crm/tests/test_sec_deny_2026_10_17.py`, `core/crm/tests/test_card_lifecycle.py` | `test_room_crm_search_audits_record_ids_and_on_behalf_of`, `test_a_write_that_cannot_audit_does_not_commit` |
-| A card fact reaches its audience only (deny test 19) | `core/flows/tests/test_d8_audience.py` | every test in the file |
-| The rest of this section | `core/crm/tests/test_card_lifecycle.py` | every test in the file |
 
 ## The browser side
 
@@ -325,8 +218,7 @@ Deny tests (security review 2026-10-17):
 Every control-plane service writes one JSON object per log line, in one shape
 ([`logevent.v1`](https://github.com/Vexa-ai/vexa/tree/main/meetings/shared/contracts/logevent.v1)). The gateway
 mints a `trace_id` for each request, or takes it from your `X-Trace-Id`, and it is forwarded on every
-hop: gateway, meeting-api, runtime, the MCP service, the credential broker, identity, flows-api,
-flows-worker and the mailbox.
+hop: gateway, meeting-api, runtime, the MCP service, the credential broker and identity.
 
 Lines carry ids and outcomes only. They never carry tokens, credentials, message or mail text.
 

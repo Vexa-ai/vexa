@@ -1,0 +1,84 @@
+---
+title: "Upgrading to 1.0"
+description: "What 1.0 removes, what stays in your database, and what to do before the upgrade."
+---
+
+1.0 is the meetings product: bots, transcripts, recordings, calendar, webhooks, sharing, the API, the MCP
+server and the dashboard. The agent service, the CRM, the flows engine and the adoption panel are not part
+of it. Meetings, transcripts, webhooks, share links and API keys work as before.
+
+## Before you upgrade
+
+1. **Back up the database.**
+2. **Helm: remove the switches of the removed services** from your values. The chart refuses to render
+   while one is on, so an upgrade cannot delete a running service without a word:
+
+   | Value | What to do |
+   |---|---|
+   | `flows.enabled: true` | Run the engine from its own release and set `flows.apiUrl`, or remove it. |
+   | `crm.enabled: true` | Remove `crm.*`. |
+   | `adoptionPanel.enabled: true` | Remove `adoptionPanel.*`. Keep a copy of its dashboard first if you use it. |
+
+3. **Helm: say what happens to the workspaces claim** (next section).
+
+## Workspace files
+
+Earlier releases kept people's workspace files on the claim `<release>-vexa-agent-workspaces`. Nothing in
+1.0 reads it, and Helm deletes a claim that leaves a chart.
+
+- **`helm upgrade` against the cluster** finds the claim and keeps it by itself. It stays after an
+  uninstall too.
+- **`helm template`, Argo CD, Flux or a client-side dry run** cannot look, so the chart stops with a
+  message. If the claim exists, run once:
+
+  ```bash
+  kubectl -n <namespace> annotate pvc <release>-vexa-agent-workspaces helm.sh/resource-policy=keep
+  ```
+
+  and set `agentWorkspaces.claim: kept`. Under Argo CD also exclude the claim from pruning
+  (`argocd.argoproj.io/sync-options: Prune=false`). If there is no such claim (a new install, or the agent
+  service was off), set `agentWorkspaces.claim: none`.
+
+On Compose the files are in the `agent-workspaces` volume. It stays until you remove it; do not run
+`docker compose down -v`. Delete the claim or the volume by hand when you no longer need the files.
+
+## What stays in your database
+
+No migration drops a table or a column. 1.0 leaves these as they are and does not read them, so you can
+export or drop them yourself:
+
+| Part | Tables |
+|---|---|
+| Flows engine | `reaction`, `effect_receipt`, `flow_version`, `friction_occurrence`, `keyed_schedule`, `sensor`, `signal`, `delivery`, `delivery_send`, `mail_thread`, `mail_cursor`, `mail_seen`, `mail_quarantine`, `mail_turn`, `mail_send`, `mail_test_send`, `mail_outbox_sent` |
+| CRM | every table whose name starts with `crm_`, and the database role `vexa_crm` |
+
+Identity still uses `orgs`, `org_members` and `users.org_id`. The column `orgs.crm_org_id` stays and
+nothing writes it.
+
+Export the CRM before you upgrade if you need its records: 1.0 has no route that reads them.
+
+## What stops working
+
+| Removed | What a caller gets |
+|---|---|
+| `/crm/*` on the gateway and every CRM tool of the MCP server | `404`; the tools are not listed |
+| `/crm/*` on the gateway's service door | `404 unknown_domain` |
+| Internal identity routes `/internal/users/{id}/org`, `/internal/users/{id}/personal-org`, `/internal/orgs/{id}` | `404` |
+| The images `vexa-flows`, `vexa-crm`, `vexa-agent-api`, `vexa-agent-worker` and `vexa-terminal` | no 1.0 tag; earlier tags stay available |
+
+Deleting an account erases what 1.0 stores about the person. It does not reach the tables listed above: a
+person's rows there are yours to delete.
+
+## Keep an external flows engine
+
+An engine that runs from its own release connects by address. With no address set, every link is off.
+
+| | Helm | Compose |
+|---|---|---|
+| The engine's address | `flows.apiUrl` | `VEXA_FLOWS_API_URL`, `FLOWS_API_URL` |
+| Its operator key | `flows.apiKey` or `flows.existingSecret` | `VEXA_FLOWS_API_KEY` |
+| Its key into Vexa | `secrets.flowsServiceKey` | `VEXA_FLOWS_SERVICE_KEY` |
+| Who may connect | `networkPolicy.flows.peers` | the compose network |
+| The bundled Postgres | `networkPolicy.postgres.extraFrom` | the compose network |
+
+Details: [External flows engine](/deployment-kubernetes#external-flows-engine).

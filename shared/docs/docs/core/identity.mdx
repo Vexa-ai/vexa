@@ -65,7 +65,7 @@ broker hold the public key: they can check the signature and cannot make one. me
 `X-User-Id` (and the email, limits and webhook beside it) only when the gateway's signature verifies,
 and rebuilds those headers from the signed claims. The one other way to name a person to it is the
 **internal tier**: a service holding `INTERNAL_API_SECRET` presents `X-Internal-Secret` and names the
-user it acts for. The flows tier itself holds no internal secret. Anything else that names a person is
+user it acts for. Anything else that names a person is
 refused with `401` before a route reads it — a process that reaches a service past the gateway cannot
 become a user. The contract is
 [`meetings/shared/contracts/gateway-identity.v1`](https://github.com/Vexa-ai/vexa/tree/main/meetings/shared/contracts/gateway-identity.v1).

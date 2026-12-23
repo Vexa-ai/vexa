@@ -46,28 +46,6 @@
         ]
       },
       {
-        "group": "Workflows",
-        "pages": [
-          "flows/overview",
-          "flows/authoring",
-          "flows/routines",
-          "flows/sensors",
-          "flows/vocabulary",
-          "flows/examples",
-          "flows/developing",
-          "flows/operations",
-          "flows/mailbox",
-          "flows/mail-design"
-        ]
-      },
-      {
-        "group": "Customer records",
-        "pages": [
-          "minutes/crm",
-          "minutes/orgs"
-        ]
-      },
-      {
         "group": "Core",
         "pages": [
           "core/meetings",
@@ -110,6 +88,7 @@
           "configuration",
           "connections",
           "upgrade-from-minio",
+          "upgrade-to-1-0",
           "upgrade-from-0-12",
           "upgrade-image-names",
           "changes-0-13-4-auth",
@@ -601,11 +580,11 @@
     },
     {
       "source": "/how-to/daily-brief",
-      "destination": "/flows/routines"
+      "destination": "/upgrade-to-1-0"
     },
     {
       "source": "/how-to/daily-brief.md",
-      "destination": "/flows/routines.md"
+      "destination": "/upgrade-to-1-0.md"
     },
     {
       "source": "/how-to/email-triage",
@@ -721,11 +700,11 @@
     },
     {
       "source": "/minutes/admin-account",
-      "destination": "/flows/operations"
+      "destination": "/upgrade-to-1-0"
     },
     {
       "source": "/minutes/admin-account.md",
-      "destination": "/flows/operations.md"
+      "destination": "/upgrade-to-1-0.md"
     },
     {
       "source": "/roadmap/approach",
@@ -774,6 +753,102 @@
     {
       "source": "/minutes/bot-accounts.md",
       "destination": "/how-to/bot-accounts.md"
+    },
+    {
+      "source": "/flows/authoring",
+      "destination": "/upgrade-to-1-0"
+    },
+    {
+      "source": "/flows/authoring.md",
+      "destination": "/upgrade-to-1-0.md"
+    },
+    {
+      "source": "/flows/developing",
+      "destination": "/upgrade-to-1-0"
+    },
+    {
+      "source": "/flows/developing.md",
+      "destination": "/upgrade-to-1-0.md"
+    },
+    {
+      "source": "/flows/examples",
+      "destination": "/upgrade-to-1-0"
+    },
+    {
+      "source": "/flows/examples.md",
+      "destination": "/upgrade-to-1-0.md"
+    },
+    {
+      "source": "/flows/mail-design",
+      "destination": "/upgrade-to-1-0"
+    },
+    {
+      "source": "/flows/mail-design.md",
+      "destination": "/upgrade-to-1-0.md"
+    },
+    {
+      "source": "/flows/mailbox",
+      "destination": "/upgrade-to-1-0"
+    },
+    {
+      "source": "/flows/mailbox.md",
+      "destination": "/upgrade-to-1-0.md"
+    },
+    {
+      "source": "/flows/operations",
+      "destination": "/upgrade-to-1-0"
+    },
+    {
+      "source": "/flows/operations.md",
+      "destination": "/upgrade-to-1-0.md"
+    },
+    {
+      "source": "/flows/overview",
+      "destination": "/upgrade-to-1-0"
+    },
+    {
+      "source": "/flows/overview.md",
+      "destination": "/upgrade-to-1-0.md"
+    },
+    {
+      "source": "/flows/routines",
+      "destination": "/upgrade-to-1-0"
+    },
+    {
+      "source": "/flows/routines.md",
+      "destination": "/upgrade-to-1-0.md"
+    },
+    {
+      "source": "/flows/sensors",
+      "destination": "/upgrade-to-1-0"
+    },
+    {
+      "source": "/flows/sensors.md",
+      "destination": "/upgrade-to-1-0.md"
+    },
+    {
+      "source": "/flows/vocabulary",
+      "destination": "/upgrade-to-1-0"
+    },
+    {
+      "source": "/flows/vocabulary.md",
+      "destination": "/upgrade-to-1-0.md"
+    },
+    {
+      "source": "/minutes/crm",
+      "destination": "/upgrade-to-1-0"
+    },
+    {
+      "source": "/minutes/crm.md",
+      "destination": "/upgrade-to-1-0.md"
+    },
+    {
+      "source": "/minutes/orgs",
+      "destination": "/upgrade-to-1-0"
+    },
+    {
+      "source": "/minutes/orgs.md",
+      "destination": "/upgrade-to-1-0.md"
     }
   ]
 }

@@ -120,9 +120,8 @@ redirect this operator callback. Leave all of these unset for the stock OSS beha
 | `REDIS_WORKLOAD_ACL` | `per-workload` | **meeting-api.** What a spawned meeting bot connects to Redis as. `per-workload`: a Redis user of its own, limited to its own meeting's two channels and the transcript stream it appends to — defined at spawn and removed when it ends. `shared`: the service connection, only for a Redis that cannot define users (some managed services); every worker and bot can then read and write every other's keys, so set it only where every person on the instance trusts every other. With your own Redis, the services' user needs `ACL SETUSER` / `ACL DELUSER` / `ACL GETUSER`, and the server needs read-only key permissions (Redis 7+ or Valkey 7.2+, which every Vexa surface ships): on an older server no agent worker user is defined and its turn is refused, because a read-write user could rewrite the privacy marks and mount audience its own commit hold reads. Any other value refuses the boot of both services. |
 | `RUNTIME_API_TOKEN` | none — you must set it | **runtime, meeting-api.** The runtime's caller credential: every runtime route except `/health` requires it as `Authorization: Bearer`, and meeting-api presents it. At least 32 bytes and never a placeholder; both refuse to boot otherwise. No bot is given it. `make all` mints one; Helm generates one and keeps it across upgrades (`secrets.runtimeApiToken`, or a `RUNTIME_API_TOKEN` key in `secrets.existingSecretName`); Lite mints one per boot. |
 | `VEXA_GATEWAY_IDENTITY_SIGNING_KEY_FILE` | none — generated at install | **Gateway only.** A file holding the gateway's Ed25519 private key (PKCS#8 PEM). The gateway signs the identity it resolved onto every request it forwards (`X-Vexa-Identity`). No other service mounts it. |
-| `VEXA_SUBJECT_TICKET_KEY_FILE` | none — generated at install (with flows) | **meeting-api.** A file holding its Ed25519 private key for subject tickets (subject-ticket.v1): it signs who a meeting fact is about. The gateway's flows service door verifies them. Unset, facts reach flows without a ticket and the door refuses the person-bound calls they cause. |
-| `VEXA_FLOWS_MAIL_TICKET_KEY_FILE` | none — generated at install | **flows-mailbox, flows-worker.** The mail intake's own subject-ticket key, for authenticated invites and replies. Set on every flows lane, mounted only on these two. |
-| `VEXA_SUBJECT_TICKET_KEYS_DIR` | none — generated at install (with flows) | **Gateway only.** The producers' public keys, `meetings.pem` and `mail.pem`. The service door forwards a flows call made for a person only with a ticket one of them verifies. Public keys only. |
+| `VEXA_SUBJECT_TICKET_KEY_FILE` | none — generated at install (Helm: with `flows.apiUrl`) | **meeting-api.** A file holding its Ed25519 private key for subject tickets (subject-ticket.v1): it signs who a meeting fact is about. The gateway's service door verifies them. Unset, facts reach the external engine without a ticket and the door refuses the person-bound calls they cause. |
+| `VEXA_SUBJECT_TICKET_KEYS_DIR` | none — generated at install (Helm: with `flows.apiUrl`) | **Gateway only.** The producers' public keys, `meetings.pem` and `mail.pem`. The service door forwards a flows call made for a person only with a ticket one of them verifies. Public keys only. |
 | `VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE` | none — generated at install | **meeting-api, credential broker.** A file holding the matching public key. They verify the gateway's signature and cannot make one: meeting-api refuses a user header that is not signed, and the broker refuses a call for a person without the gateway's signature for that person. A private key here refuses the boot. |
 
 The identity keypair is generated for you: compose's `identity-keys` service on first start (two
@@ -131,7 +130,7 @@ and the Lite entrypoint (persisted in its state directory). To bring your own, g
 `openssl genpkey -algorithm ed25519 -out signing-key.pem` and
 `openssl pkey -in signing-key.pem -pubout -out public-key.pem`. The subject-ticket keypairs are
 generated the same way: compose's `subject-ticket-keys` service, the Helm chart's
-`subject-ticket-keys.yaml` (see [Flows operations → Subject tickets](/flows/operations#subject-tickets)).
+`subject-ticket-keys.yaml`.
 
 Neither has a default any more. Both services **refuse to boot** on a placeholder literal
 (`changeme`, `vexa-internal-secret`, `lite-internal-secret`, `default`, `secret`, …, and for
@@ -146,10 +145,8 @@ anyone who read the repo can mint an API key for any account. Generate each with
 | `ALLOW_REGISTRATIONS` | `false` | Dashboard: `true` lets anybody with a proven address create an account; `ALLOWED_EMAIL_DOMAINS` (comma-separated) narrows that. Otherwise only existing accounts sign in. Helm: `dashboard.allowRegistrations`. See [Who may sign in](/authentication#who-may-sign-in-to-the-dashboard). |
 | `GOOGLE_CLIENT_ID` · `_SECRET`, `MICROSOFT_CLIENT_ID` · `_SECRET` · `MICROSOFT_TENANT_ID` | — | Dashboard: the sign-in providers. Helm: `dashboard.extraEnv`, where Microsoft's are named `AZURE_AD_CLIENT_ID`, `AZURE_AD_CLIENT_SECRET` and `AZURE_AD_TENANT_ID`. |
 | `VEXA_ADMIN_EMAILS` | — | admin-api: the instance's administrators, comma-separated full addresses. They are the admins; naming them turns off the admin claim, and no claim code is issued. A malformed entry (not a full address) refuses admin-api's boot. |
-| `VEXA_ADMIN_ACCOUNT` | — | admin-api: the deployment's **admin account**, normally one fresh address that is nobody's everyday account (at most five; no `@domain`, no `*`). It is the only account that sets up the instance's flows, and it has no meetings. A row is the admin account only if it was created while its address was named here; an existing everyday account is never converted (admin-api logs it at boot), and removing the address revokes it at the next restart. Empty: nobody sets up the instance's flows. Helm `adminApi.adminAccount`. |
-| `VEXA_MAIL_SMTP_HOST` · `_PORT` · `_FROM` · `_USER` · `_PASSWORD` · `_SECURE` · `_TLS_INSECURE` | — | The deployment's mail relay: the dashboard mails the sign-in link through it, and flows sends through it too. Unset host = no sign-in link is delivered (flows falls back to Gmail with `VEXA_MAIL_ADDR`). `_PORT` defaults to 25; a relay that offers STARTTLS (:587) is upgraded with its certificate checked, and `_SECURE=1` is implicit TLS (:465); `_USER` + `_PASSWORD` enable AUTH LOGIN, which is sent only over TLS — a relay that offers neither is refused; `_TLS_INSECURE=1` skips the certificate check (dev only). Helm: `dashboard.mail.*` and `secrets.mailSmtpPassword`, or `flows.mail.smtp.passwordRef` for the password by reference. The pre-v0.13.2 `SMTP_*` names are no longer read: set the `VEXA_MAIL_SMTP_*` names. |
-| `VEXA_MAIL_SMTP_PASSWORD_REF` | — | The relay password by reference, `broker:mail/<name>` (flows). The credential broker holds the value — store it once with `python -m credential_broker.mail_secret put <name>` inside the broker container, the value on stdin — and flows reads it with its broker key. Set, it is the only source and `VEXA_MAIL_SMTP_PASSWORD` is ignored; the dashboard needs `VEXA_MAIL_SMTP_PASSWORD` itself. The sender (`VEXA_MAIL_SMTP_FROM`/`_USER`) should be a different mailbox from the one invites are read from (`VEXA_MAIL_ADDR`). |
-| `VEXA_MAIL_RECIPIENT_ALLOW` | — | flows. A comma list of exact addresses and domains (`@example.org` or `example.org`). Set, a message to anybody not on it is **not sent**: it goes to the capture double (`VEXA_MAIL_CAPTURE_SMTP`) and `mail_diverted` is logged with the recipient's domain only. Every mail kind and channel (SMTP, Graph, RSVP replies). Unset: no restriction. Helm: `flows.mail.recipientAllow`. |
+| `VEXA_ADMIN_ACCOUNT` | — | admin-api: the deployment's **admin account**, normally one fresh address that is nobody's everyday account (at most five; no `@domain`, no `*`). It is the only account whose identity carries the admin mark an external flows engine reads, and it has no meetings. A row is the admin account only if it was created while its address was named here; an existing everyday account is never converted (admin-api logs it at boot), and removing the address revokes it at the next restart. Empty: nobody carries it. Helm `adminApi.adminAccount`. |
+| `VEXA_MAIL_SMTP_HOST` · `_PORT` · `_FROM` · `_USER` · `_PASSWORD` · `_SECURE` · `_TLS_INSECURE` | — | The deployment's mail relay: the dashboard mails the sign-in link through it. Unset host = no sign-in link is delivered. `_PORT` defaults to 25; a relay that offers STARTTLS (:587) is upgraded with its certificate checked, and `_SECURE=1` is implicit TLS (:465); `_USER` + `_PASSWORD` enable AUTH LOGIN, which is sent only over TLS — a relay that offers neither is refused; `_TLS_INSECURE=1` skips the certificate check (dev only). Helm: `dashboard.mail.*` and `secrets.mailSmtpPassword`. The pre-v0.13.2 `SMTP_*` names are no longer read: set the `VEXA_MAIL_SMTP_*` names. |
 | `VEXA_BOT_API_KEY` | — | Pre-shared key a bot uses to call back into the stack. |
 
 <Warning>
@@ -188,7 +185,7 @@ scripts are fine. How the check works and why it complies:
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `DB_NAME` / `DB_USER` | `vexa` / `postgres` | Postgres database and user (metadata). On an external Postgres the user also creates the session store's and the CRM's own roles, which needs `CREATEROLE`, or roles your database team creates: see [Database privileges on an external Postgres](/deployment-kubernetes#database-privileges-on-an-external-postgres). |
+| `DB_NAME` / `DB_USER` | `vexa` / `postgres` | Postgres database and user (metadata). The user owns the database: see [Database privileges on an external Postgres](/deployment-kubernetes#database-privileges-on-an-external-postgres). |
 | `DB_PASSWORD` | none | The Postgres password. Compose's `postgres` service and the Lite entrypoint refuse an unset value or one published in this repository (`postgres` included); `make up` / `make all` / `make lite` mint one into `.env`. The Helm chart (`database.password`) generates one at install and keeps it across upgrades; an explicit value must be 32+ bytes and not a published one. |
 | `POSTGRES_HOST_PORT` | `5458` | Host port mapped to Postgres. |
 | `DB_POOL_SIZE` | `5` | SQLAlchemy async-engine `pool_size` — persistent connections **per pod** — read by admin-api and meeting-api and applied to each service's engine. |
@@ -261,44 +258,22 @@ stack still boots.
 | `VEXA_AUTO_JOIN_BLOCK` | empty (no deployment-wide block) | meeting-api: domains (with subdomains) and exact addresses the auto-join sweep never joins, for every account, matched on organiser, invitees and the meeting link's host. Each person's own `auto_join_block` applies on top. A malformed entry refuses the boot. Manual `POST /bots` is not affected. Helm: `calendar.autoJoinBlock`. |
 | `ADMIN_API_URL` | — | admin-api base URL for the sweeps' internal lookups (spawn context, calendar configs). |
 
-## Workflows (flows)
+## External flows engine
 
-The three flows processes — `flows-api`, `flows-worker` and the optional `flows-mailbox` — are one
-image with three commands and one declaration. These are the keys they boot on; the mail allow-list
-and rate knobs live with the process that reads them, on
-[Operating workflows](/flows/operations), and the bot mailbox's IMAP and SMTP endpoints (any IMAP
-server, Gmail as the preset) on [Connect the bot mailbox](/flows/mailbox).
+An event engine can run beside Vexa, from its own release. Vexa publishes events to it, serves its tools
+through the MCP, and lets it call back through one port of the gateway. Nothing here runs one, and every
+link is off until its address is set.
 
-| Variable | Default | Purpose |
+| Variable | Read by | Purpose |
 |---|---|---|
-| `VEXA_FLOWS_API_KEY` | — | **Required. flows-api refuses to start without it**, and refuses a recognised placeholder (`changeme`, `change-me`, `default`, `secret`) by name. The operator key, sent as `X-Flows-Operator-Key`: it configures the machine and reads or cancels any reaction in the instance. Compose passes it through with no default, on purpose. |
-| `VEXA_FLOWS_TIMELINE_KEY` | — | A second, narrower key that opens `GET /timeline` and nothing else, so the agent worker — which reads the timeline on every dispatch — does not need the operator key in every container. Unset (or a placeholder) means only the operator key opens the route. |
-| `VEXA_FLOWS_DB_URL` | — | Postgres DSN for the ten flows tables. The stack's own database is the expected home. Any `postgres://` or `postgresql[+driver]://` URL; flows connects through pg8000 whatever driver it names, and reads libpq's `sslmode` (default `prefer`) and `sslrootcert`. As libpq does, `verify-ca` needs `sslrootcert` naming a CA file, and the system store (`sslrootcert=system`, or `verify-full` with no `sslrootcert`) is trusted only with `verify-full`. |
-| `VEXA_FLOWS_API_HOST` / `VEXA_FLOWS_API_PORT` | `127.0.0.1` / `18200` | Listener. The compose service sets the host to `0.0.0.0` in its own environment, where the exposure is visible beside the port binding; the host lane keeps loopback. |
-| `VEXA_FLOWS_SERVICE_KEY` | — | **Required. flows refuses to start without it**, and refuses the published placeholders by name. The flows tier's one credential into the other domains; the gateway holds the same value. It opens the gateway's **service door** (port 8002, never published), which forwards only the calls on the flows allow-list and refuses the rest. Flows holds no `INTERNAL_API_SECRET` and no `ADMIN_TOKEN`. Compose and Helm mint it. |
-| `VEXA_FLOWS_ADMIN_API_URL` · `VEXA_FLOWS_GATEWAY_URL` | — | The doors flows calls out through: the service door's `/identity` and `/meetings` prefixes (`http://gateway:8002/identity`, `http://gateway:8002/meetings` on compose). Unnamed, a step that needs one refuses loudly at the moment it would have been used. |
-| `VEXA_FLOWS_API_URL` | — | Where admin-api and meeting-api publish facts to. Empty (the stock default) means they publish nothing. Formerly `FLOWS_API_URL`, honoured for one release. |
-| `VEXA_UI_URL` | — | The link port. Unset, nothing is mailed with a link. |
-| `VEXA_FLOWS_FACT_RETENTION_DAYS` | `90` | Days a captured fact is kept after its run finished. flows-worker then removes the finished reaction (its refs, an inbound mail's body included, its scratch, receipts and signals), quarantined mail and old mail turns, and clears the payload of spent keyed schedules. A run still waiting is never removed. `0` keeps everything. Helm: `flows.factRetentionDays`. See [Operating workflows](/flows/operations#how-long-captured-facts-are-kept). |
-| `VEXA_FLOWS_MAIL_AUTH_MODE` | `mta` | flows-mailbox: whose verdict says a mail's `From:` is authentic. `mta`: the receiving server's `Authentication-Results` (under `VEXA_FLOWS_MAIL_AUTHSERV_ID`). `inapp`: flows verifies the DKIM signature itself, against the key the signing domain publishes in DNS, aligned with the `From:` domain under its DMARC record; no authserv-id is needed. `both`: the server's verdict and the signature. SPF is not checked in-app. The Graph inbox refuses `inapp` and `both`. Helm `flows.mail.authMode`. See [Operating workflows](/flows/operations). |
+| `VEXA_FLOWS_API_URL` | admin-api, meeting-api | Where they publish events (`meeting.started`, `meeting.completed`, `meeting.shared`, `onboarding.completed`). Empty: they publish nothing. Best-effort: an engine that is down never stops a meeting. |
+| `FLOWS_API_URL` | MCP, gateway | The engine's address. The MCP adds the tools its manifest names; the gateway's service door forwards `/to-flows/*` to it. |
+| `VEXA_FLOWS_API_KEY` | admin-api, meeting-api, MCP | The engine's operator key, sent as `X-Flows-Operator-Key`. |
+| `VEXA_FLOWS_SERVICE_KEY` | gateway | The engine's one credential into Vexa. Set, the gateway opens its **service door** on port 8002, which is never published and forwards a fixed list of calls ([Security](/security-compliance#the-flows-engines-credential)). |
+| `VEXA_SUBJECT_TICKET_KEY_FILE` | meeting-api | Signs who a meeting event is about. |
+| `VEXA_SUBJECT_TICKET_KEYS_DIR` | gateway | The public keys the door checks those tickets with. |
 
-### Per-person flow quotas
-
-A person's own flows (routines) run under these limits; an instance flow does not. All are optional,
-read from `.env` on Compose (interpolated into flows-api, flows-worker and flows-mailbox). **Helm has no
-route for them yet**: the flows templates carry no `extraEnv`, so on Kubernetes they take the default.
-
-| Variable | Default | Read by | Purpose |
-|---|---|---|---|
-| `VEXA_FLOWS_USER_ACTIVE_FLOWS` | `20` | flows-api | Active flows one person may own; over it, `quota_active_flows`. |
-| `VEXA_FLOWS_USER_MIN_INTERVAL_S` | `900` | flows-api | Shortest gap between two fires of a person's schedule flow; closer, `quota_min_interval`. |
-| `VEXA_FLOWS_USER_RUNS_PER_DAY` | `48` | flows-api, flows-worker | Runs one person's flows may start in any 24 hours, together. |
-| `VEXA_FLOWS_USER_MESSAGES_PER_DAY` | `100` | flows-api, flows-worker | Messages one person's agents may send other agents (`message_agent`) in 24 hours — a cap of its own, not counted against runs. |
-| `VEXA_FLOWS_LOOP_LIMIT` | `1` | flows-api, flows-worker | Times an event may start a flow already in the chain that produced it. |
-| `VEXA_FLOWS_MAX_HOPS` | `8` | flows-api, flows-worker | Longest chain of flows an event may carry. |
-| `VEXA_FLOWS_SCHEDULE_CATCHUP_S` | `3600` | flows-worker | After downtime, a schedule flow's most recent missed slot fires once if younger than this; older slots are skipped and counted. |
-
-See [Routines](/flows/routines) for what each refusal looks like to the person.
+On Helm set `flows.apiUrl` and the key ([External flows engine](/deployment-kubernetes#external-flows-engine)).
 
 ## Images & runtime
 
@@ -324,7 +299,7 @@ All five are read by the MCP service and set from `.env` on Compose.
 ## Tool providers that are late
 
 Identity must answer when the MCP service starts, or it refuses to start. Every tool provider —
-meetings, flows and CRM — that does not answer at start (or, for meetings, answers without its
+meetings and an external flows engine — that does not answer at start (or, for meetings, answers without its
 tool list because an older pod is still rolling) is logged, and the service starts with the tools that
 did answer. It asks each missing provider again every `VEXA_MCP_REFRESH_SECONDS` (default 30) until it
 answers; its tools then join `tools/list`, under the same visibility settings as every other tool.
@@ -358,23 +333,6 @@ that credential may do; visibility is not an authorization boundary and does not
 hidden tool cannot be reached by naming it, and its refusal does not reveal that it exists. With the
 settings unset the surface is exactly what it was.
 
-## Policy keys (`_global/POLICIES.md`)
-
-Some behaviour is set by the admin account in the company layer, not by an environment variable. The
-keys added in 0.13, each documented where it acts:
-
-| Key | Default | Where it is documented |
-|---|---|---|
-| `user_flow_steps` | (empty: every step) | [Routines](/flows/routines) |
-| `routine_unattended_actions` | `bot.request, bot.stop, flow.retire_self` | [Routines](/flows/routines#what-a-run-may-do) |
-| `routine_pauses_when_shared` | `on` | [Routines](/flows/routines#share-a-routines-chat) |
-| `agent_messages_own` · `agent_messages_shared` · `agent_messages_from_routines` | `on` · `on` · `off` | [Routines](/flows/routines) |
-| `connection_actions` · `connection_actions_unattended` | `all` · `none` | [Connections](/connections) — `none` refuses every mail and calendar action in a background routine |
-| `calendar_notify_attendees` · `calendar_attendee_domains` · `calendar_ids` | `off` · `any` · `primary` | [Connections](/connections) |
-| `draft_recipient_domains` · `draft_attachments` · `draft_attachment_max_kb` | `any` · `off` · `5120` | [Connections](/connections) |
-| `desk_placements_max` · `card_proposals_pending_max` · `card_proposals_per_agent_per_day` · `card_proposal_ttl_days` | `50` · `5` · `20` · `7` | [Customer records](/minutes/crm) — narrow only; a value above the default or not a whole number is the default |
-| `lifecycles.card` · `card_stalled_days` | `To do > Doing > Done \| Dropped` · `14` | [Cards](/minutes/crm#cards) |
-
 ## Public profiles
 
 Behind the `public_profiles` switch, which is switched on only by name (`all,public_profiles`).
@@ -384,11 +342,6 @@ Behind the `public_profiles` switch, which is switched on only by name (`all,pub
   - Identity is its only writer. It keeps the profile in the person's own account record.
   - Each field is published separately: name, photo, role, company, links (https only) and a short bio.
   - Nothing is public until the person publishes. Withdrawing hides the whole profile at once.
-- **Links from a CRM.** An organisation's CRM contact can link to a published profile. Linking needs someone who may change the contact.
-  - The contact then reads the profile's public fields live from identity each time it is shown, next to the organisation's own record.
-  - Nothing from the profile is copied into the CRM.
-  - When the profile is withdrawn, the contact shows only the organisation's own data.
-- **The count.** Identity learns only that an organisation linked or unlinked. It keeps that as a salted hash, so the person sees how many organisations link to them and never which ones.
 - **The directory.**
   - It answers a query of at least 3 letters with at most 10 published profiles, matched on public name, role and company.
   - It never reports how many matched.
@@ -398,7 +351,6 @@ Behind the `public_profiles` switch, which is switched on only by name (`all,pub
 
 **Why it complies.**
 - Publishing is opt-in, field by field, and withdrawable at any time.
-- Each organisation's CRM stays inside its own partition. No organisation's notes, fields or record ids are sent to identity or to another organisation, and a contact never stores the profile.
 - The directory is built so that people cannot be enumerated.
 
 ## Feature switches
@@ -408,13 +360,12 @@ switch. Nothing it stored is deleted while it is off.
 
 | Name | What it switches |
 |---|---|
-| `crm` | the CRM record page, the `crm_*` tools and crm-api (needs the `crm` profile / `crm.enabled` too) |
 | `browser_bots` | browser sessions and [bot accounts](/how-to/bot-accounts) |
-| `public_profiles` | public profiles: a person publishes their own profile field by field (name, photo, role, company, links, bio) and can withdraw it; an organisation's contact can link to it and shows its public fields live beside the organisation's private notes; the directory finds published profiles; company domain verification. Not included in `all`: switched on only by name |
+| `public_profiles` | public profiles: a person publishes their own profile field by field (name, photo, role, company, links, bio) and can withdraw it; the directory finds published profiles; company domain verification. Not included in `all`: switched on only by name |
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `VEXA_FEATURES` | (empty: all of the above off) | The install's answer: `all`, a comma list (`calls,notifications`), or `all,-crm`. Read by identity, the MCP service, meeting-api and crm-api. |
+| `VEXA_FEATURES` | (empty: all of the above off) | The install's answer: `all`, a comma list (`calls,notifications`), or `all,-calls`. Read by identity, the MCP service and meeting-api. |
 
 **How it works.** Each service reads `VEXA_FEATURES` with the same rules. When a feature is off:
 - its routes answer `403` with `{"status": "refused", "reason": "feature_disabled", "feature": "<name>"}`;

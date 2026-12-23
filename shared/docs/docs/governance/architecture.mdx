@@ -11,9 +11,7 @@ description: "The code guide for this repository: how the tree is laid out, wher
 > so a number is never reused or renumbered. Some rules are read by a script, the rest are held in
 > review; §2 and §4 say which. A script's result is a signal about the tree, not a proof.
 >
-> Scope note: there is no `retrieval` or `memory` domain. `core/crm` is an optional record domain
-> with its own contract
-> (`core/crm/contracts/crm.v1`); a deployment may leave it out (see **P11**).
+> Scope note: there is no `retrieval` or `memory` domain.
 
 ---
 
@@ -30,7 +28,7 @@ scale, its own data, a short life).
 
 | Term | What it is | Where it is |
 |---|---|---|
-| **Domain** | one concern with its own language | `brain/`, a service folder of `meetings/` (`runtime/` `identity/` `gateway/` …) or a folder of `core/` (`flows/` …) |
+| **Domain** | one concern with its own language | `brain/`, a service folder of `meetings/` (`runtime/` `identity/` `gateway/` …) |
 | **Module** | a library behind a contract; no process of its own | a `@vexa/*` package under a domain's `modules/` |
 | **Service** | a process with a lifecycle and an address | a folder with an entrypoint: `meetings/<name>/` (bot, meeting-api) |
 | **Contract** | the only coupling between two parties | ports (in-process) and schemas (at boundaries) |
@@ -60,7 +58,7 @@ it: a reviewer does. A script named here is described in §4.
 | **P8** | **A contract's `golden/` examples are its specification**, not the current output of an implementation. A test that disagrees with a golden is fixed in the code, or the contract is changed as P4 says. | `gate:schema` · `gate:contract-conformance` · `gate:python` · `gate:node` · `gate:replay` |
 | **P9** | **A rule here names what reads it.** The scripts are listed in §4; a rule with no script says "review" in this table. A boundary that two consumers depend on gets a script. | this table · `gate:arch-report` for P2, P3, P4, P6, P12 and P23 |
 | **P10** | **New code is a module inside an existing service.** A new service states what forces it: a different runtime, independent scale, its own data, or a short life. | review |
-| **P11** | **The platform holds mechanism; a specific schema is configuration.** `runtime` and the contracts are platform code. One customer's entity schema or an integration is data at the edge, not platform code. `core/crm` holds the generic record mechanism (people, companies, deals, projects and imported types) as an optional domain behind `crm.v1`; the types a deployment imports are data in it. | review · [ADR-0047](https://github.com/Vexa-ai/vexa/blob/main/shared/docs/adr/0047-crm-alongside-workspaces.md) |
+| **P11** | **The platform holds mechanism; a specific schema is configuration.** `runtime` and the contracts are platform code. One customer's entity schema or an integration is data at the edge, not platform code. | review |
 | **P12** | **Every folder has a `README.md`** that states its one concern, what it exposes (its `index` or contract, or the children it groups) and what it may depend on. One line is enough for a leaf. A folder opts out only through a `.gateignore`. | `gate:readme` |
 | **P13** | **TypeScript where the browser needs it, Python where the ML ecosystem needs it, and no third language without a decision record.** A language boundary is always a service and contract boundary; one module is one language. | review · [ADR-0001](https://github.com/Vexa-ai/vexa/blob/main/shared/docs/adr/0001-contract-spec-format-and-languages.md) |
 | **P14** | **A service's configuration is declared in its `config.v1.json`.** Application variables are `VEXA_*`; structured configuration travels as one JSON variable validated against a `*.v1` schema; names ending `_TOKEN`, `_SECRET` or `_KEY` are secrets and are never logged, committed or put in goldens. Each service validates at boot with the vendored `config_preflight.py` and stops on a bad value. | `gate:config-contract` · `gate:execution-env` · [ADR-0002](https://github.com/Vexa-ai/vexa/blob/main/shared/docs/adr/0002-environment-and-config-policy.md) |
