@@ -105,8 +105,13 @@ spec:
         {{- if not (hasPrefix "https://" (toString .Values.api.panelOrigin)) }}{{ fail "googleSignin: api.panelOrigin must be this site's https origin" }}{{ end }}
         {{- if .Values.devMockSignin.enabled }}{{ fail "googleSignin and devMockSignin never together" }}{{ end }}
         - {name: BRAIN_GOOGLE_CLIENT_ID, value: {{ required "googleSignin.clientId" $g.clientId | quote }}}
-        - {name: BRAIN_GOOGLE_ALLOW, value: {{ required "googleSignin.allow" $g.allow | quote }}}
-        - {name: BRAIN_GOOGLE_HD, value: {{ required "googleSignin.hd" $g.hd | quote }}}
+        {{- $open := has (toString $g.open) (list "1" "invited") }}
+        {{- if or $g.allow (not $open) }}
+        - {name: BRAIN_GOOGLE_ALLOW, value: {{ required "googleSignin.allow (or googleSignin.open)" $g.allow | quote }}}
+        {{- end }}
+        {{- if or $g.hd (not $open) }}
+        - {name: BRAIN_GOOGLE_HD, value: {{ required "googleSignin.hd (or googleSignin.open)" $g.hd | quote }}}
+        {{- end }}
         {{- with $g.operator }}
         - {name: BRAIN_GOOGLE_OPERATOR, value: {{ . | quote }}}
         {{- end }}
@@ -117,6 +122,19 @@ spec:
         {{- with $g.open }}
         {{- if not (has (toString .) (list "0" "invited" "1")) }}{{ fail "googleSignin.open: \"0\", \"invited\" or \"1\"" }}{{ end }}
         - {name: BRAIN_OPEN_SIGNIN, value: {{ . | toString | quote }}}   # core/api/signin.py configure: open sign-in mode (off by default)
+        {{- end }}
+        {{- with $g.providers }}
+        {{- $ps := list }}
+        {{- range . }}
+        {{- $id := required "googleSignin.providers: id" .id }}
+        {{- $s := .clientSecret | default dict }}
+        {{- $p := dict "id" $id "name" .name "issuer" .issuer "auth_url" .authUrl "token_url" .tokenUrl "client_id" .clientId "secret_file" (printf "/keys/signin/%s/%s" $id ($s.key | default "client_secret")) }}
+        {{- with .domains }}{{ $_ := set $p "domains" . }}{{ end }}
+        {{- with .domainClaim }}{{ $_ := set $p "domain_claim" . }}{{ end }}
+        {{- with .scope }}{{ $_ := set $p "scope" . }}{{ end }}
+        {{- $ps = append $ps $p }}
+        {{- end }}
+        - {name: BRAIN_SIGNIN_PROVIDERS, value: {{ $ps | toJson | quote }}}   # core/api/provider.py added: it checks every field and refuses the start
         {{- end }}
         {{- end }}
         {{- if .Values.broker.enabled }}
@@ -173,6 +191,9 @@ spec:
         {{- if .Values.googleSignin.enabled }}
         - {name: google, mountPath: /keys/google, readOnly: true}
         - {name: session, mountPath: /keys/session, readOnly: true}
+        {{- range .Values.googleSignin.providers }}
+        - {name: signin-{{ .id }}, mountPath: /keys/signin/{{ .id }}, readOnly: true}
+        {{- end }}
         {{- end }}
         {{- if .Values.broker.enabled }}
         - {name: broker, mountPath: /keys/broker, readOnly: true}
@@ -195,6 +216,9 @@ spec:
       {{- if .Values.googleSignin.enabled }}
       - {name: google, secret: {secretName: {{ required "googleSignin.clientSecret.name" .Values.googleSignin.clientSecret.name }}}}
       - {name: session, secret: {secretName: {{ required "googleSignin.sessionKey.name" .Values.googleSignin.sessionKey.name }}}}
+      {{- range .Values.googleSignin.providers }}
+      - {name: signin-{{ .id }}, secret: {secretName: {{ required (printf "googleSignin.providers %s: clientSecret.name" .id) (.clientSecret | default dict).name }}}}
+      {{- end }}
       {{- end }}
       {{- if .Values.broker.enabled }}
       - {name: broker, secret: {secretName: {{ required "broker.keysSecretName" .Values.broker.keysSecretName | quote }}, items: [{key: human.key, path: human.key}, {key: sensors.key, path: sensors.key}]}}

@@ -2,7 +2,9 @@
 
     python3 deploy/test/chart_test.py        needs helm on the PATH
 """
+import json
 import os
+import re
 import subprocess
 import unittest
 
@@ -89,6 +91,60 @@ class FirstInstall(unittest.TestCase):
         self.assertTrue(ok, later)
         self.assertIn("helm.sh/hook: pre-install,pre-upgrade", later)
         self.assertIn("name: brain-migrate\n", later)
+
+
+class SigninProviders(unittest.TestCase):
+    ACME = {"id": "acme", "name": "Acme", "issuer": "https://id.example.com", "authUrl": "https://id.example.com/a", "tokenUrl": "https://id.example.com/t",
+            "clientId": "brain", "clientSecret.name": "acme-signin", "domains[0]": "example.com"}
+
+    def listed(self, **change):
+        return {"googleSignin.providers[0].%s" % k: v for k, v in dict(self.ACME, **change).items()}
+
+    def test_none_by_default(self):
+        out, ok = render(BASE, BROKER, only="api.yaml")
+        self.assertTrue(ok, out)
+        self.assertNotIn("SIGNIN_PROVIDERS", out)
+        self.assertNotIn("/keys/signin", out)
+
+    def test_a_provider_is_passed_as_settings_and_its_client_file_is_mounted(self):
+        without, _ = render(BASE, BROKER, only="api.yaml")
+        out, ok = render(BASE, BROKER, self.listed(), only="api.yaml")
+        self.assertTrue(ok, out)
+        added = [line for line in out.splitlines() if line not in without.splitlines()]
+        self.assertEqual(len(added), 3, added)
+        value = json.loads(json.loads(re.search(r'BRAIN_SIGNIN_PROVIDERS, value: ("(?:[^"\\]|\\.)*")', out).group(1)))
+        self.assertEqual(value, [{"id": "acme", "name": "Acme", "issuer": "https://id.example.com", "auth_url": "https://id.example.com/a",
+                                  "token_url": "https://id.example.com/t", "client_id": "brain", "secret_file": "/keys/signin/acme/client_secret",
+                                  "domains": ["example.com"]}])
+        self.assertIn("{name: signin-acme, mountPath: /keys/signin/acme, readOnly: true}", out)
+        self.assertIn("{name: signin-acme, secret: {secretName: acme-signin}}", out)
+
+    def test_a_provider_names_the_object_that_holds_its_client(self):
+        out, ok = render(BASE, BROKER, self.listed(**{"clientSecret.name": None}))
+        self.assertFalse(ok)
+        self.assertIn("googleSignin.providers acme", out)
+
+
+class OpenSignin(unittest.TestCase):
+    EMPTY = {"googleSignin.allow": None, "googleSignin.hd": None}
+
+    def test_empty_lists_need_open_signin(self):
+        for mode in (None, "0"):
+            out, ok = render(BASE, BROKER, self.EMPTY, {"googleSignin.open": mode})
+            self.assertFalse(ok, mode)
+            self.assertIn("googleSignin.allow", out)
+        for mode in ("1", "invited"):
+            out, ok = render(BASE, BROKER, self.EMPTY, {"googleSignin.open": mode}, only="api.yaml")
+            self.assertTrue(ok, out)
+            self.assertNotIn("BRAIN_GOOGLE_ALLOW", out)
+            self.assertIn('BRAIN_OPEN_SIGNIN, value: "%s"' % mode, out)
+
+    def test_lists_that_are_set_are_passed_in_every_mode(self):
+        for mode in (None, "0", "1", "invited"):
+            out, ok = render(BASE, BROKER, {"googleSignin.open": mode}, only="api.yaml")
+            self.assertTrue(ok, out)
+            self.assertIn('BRAIN_GOOGLE_ALLOW, value: "ann@example.com"', out)
+            self.assertIn('BRAIN_GOOGLE_HD, value: "example.com"', out)
 
 
 if __name__ == "__main__":
