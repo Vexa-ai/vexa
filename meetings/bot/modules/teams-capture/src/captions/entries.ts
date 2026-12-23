@@ -143,5 +143,6 @@ function firstMatching(root: Element, selectors: string[]): { sel: string; nodes
 }
 
 function lastTextOf(matched: { nodes: Element[] } | null): string {
-  return (matched?.nodes.at(-1)?.textContent || '').trim();
+  const nodes = matched?.nodes ?? [];
+  return (nodes[nodes.length - 1]?.textContent || '').trim();
 }
