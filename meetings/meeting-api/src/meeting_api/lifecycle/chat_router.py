@@ -57,7 +57,7 @@ from ..bot_spawn.ports import MeetingRepo
 from ..chat_delivery import ChatDeliveryLedger
 from ..regime import live_bot_guard
 from .stop import leave_command_channel
-from .stop_router import _SUPPORTED_PLATFORMS, CommandPublisher, _active_rows, _resolve_user_id
+from .stop_router import _SUPPORTED_PLATFORMS, CommandPublisher, active_rows, resolve_user_id
 
 #: The platforms whose bot carries a chat sender (``meetings/bot`` ``createChatSender``). The others
 #: are in the ``Platform`` enum but nothing in their meeting would type the line.
@@ -158,7 +158,7 @@ def build_chat_router(repo: MeetingRepo, publisher: CommandPublisher,
         request: Request,
         x_user_id: Optional[str] = Header(default=None),
     ):
-        user_id = _resolve_user_id(x_user_id)
+        user_id = resolve_user_id(x_user_id)
         if platform not in _SUPPORTED_PLATFORMS:
             raise HTTPException(
                 status_code=422,
@@ -177,10 +177,10 @@ def build_chat_router(repo: MeetingRepo, publisher: CommandPublisher,
             )
         text = await _text_from(request)
 
-        rows = await _active_rows(repo, user_id, platform, native_meeting_id)
+        rows = await active_rows(repo, user_id, platform, native_meeting_id)
         if not rows:
             raise HTTPException(status_code=404, detail="No active meeting for this bot")
-        # Newest first, as `_active_rows` returns them: the room's current bot is the one to speak.
+        # Newest first, as `active_rows` returns them: the room's current bot is the one to speak.
         meeting = next(
             (row for row in rows
              if row.get("status") in _IN_MEETING_STATUSES
@@ -249,7 +249,7 @@ def build_chat_router(repo: MeetingRepo, publisher: CommandPublisher,
         request_id: str,
         x_user_id: Optional[str] = Header(default=None),
     ):
-        user_id = _resolve_user_id(x_user_id)
+        user_id = resolve_user_id(x_user_id)
         if platform not in _SUPPORTED_PLATFORMS:
             raise HTTPException(
                 status_code=422,

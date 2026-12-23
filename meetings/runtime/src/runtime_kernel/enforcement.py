@@ -11,10 +11,16 @@ is tracked in Clock epochs (independent of the ISO `startedAt` the contract show
 drive the sweep frame-by-frame.
 
 A profile may pin idleTimeoutSec=0 (meeting-bot — lifetime managed externally); 0 disables the idle
-limit, matching 0.11's `idle_timeout: 0` semantics."""
+limit, matching 0.11's `idle_timeout: 0` semantics.
+
+**Removing finished workloads (`sweep_stopped`)**: a process that exits leaves its container in the
+`exited` state; only `destroy()` removes it. The sweep destroys the workloads of the named profiles
+that have stayed `stopped` past a retention window. The window keeps the exit code and the logs
+readable for the control plane's probe and for whoever looks into a failed run."""
 from __future__ import annotations
 
-from typing import Optional
+from datetime import datetime, timezone
+from typing import Collection, Optional
 
 from .clock import Clock, SystemClock
 from .models import RuntimeState, StopReason
@@ -78,3 +84,28 @@ class Enforcer:
                 self.forget(wid)
                 stopped.append(wid)
         return stopped
+
+    def sweep_stopped(self, retention_sec: float, profiles: Collection[str]) -> list[str]:
+        """Destroy the workloads of ``profiles`` that stopped at least ``retention_sec`` ago; return
+        their ids. ``Runtime.get()`` first reflects a process that exited on its own, so no control-plane
+        probe is needed. Best-effort per workload: a failed destroy is tried again on the next sweep."""
+        # `stoppedAt` is the contract's wall-clock timestamp, so age is measured on the wall clock and
+        # not on the epoch clock the idle and lifetime sweep uses.
+        now = datetime.now(timezone.utc)
+        destroyed: list[str] = []
+        for record in self.runtime.store.list():
+            if record.spec.profile not in profiles:
+                continue
+            wid = record.status.workloadId
+            try:
+                status = self.runtime.get(wid)
+                if status.state is not RuntimeState.stopped or not status.stoppedAt:
+                    continue
+                stopped_at = datetime.fromisoformat(status.stoppedAt.replace("Z", "+00:00"))
+                if (now - stopped_at).total_seconds() < retention_sec:
+                    continue
+                self.runtime.destroy(wid)
+            except Exception:  # noqa: BLE001
+                continue
+            destroyed.append(wid)
+        return destroyed

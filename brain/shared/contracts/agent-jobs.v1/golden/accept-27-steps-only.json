@@ -1,0 +1,11 @@
+{
+ "title": "steps only",
+ "schema": "agent-jobs.schema.json#/$defs/activity",
+ "verdict": "accept",
+ "value": {
+  "steps": [
+   "Listed Brain tools",
+   "Read · get_node"
+  ]
+ }
+}

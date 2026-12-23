@@ -87,6 +87,7 @@ export function pagelessControllers(name: string, report: ActControllers['report
   return {
     speak: {
       async speak() { log(`[bot] ${name}: speak ignored, this backend has no voice`); },
+      async speakAudio() { log(`[bot] ${name}: speak_audio ignored, this backend has no voice`); },
       async stop() { /* nothing is ever playing */ },
     },
     chat: {

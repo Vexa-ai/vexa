@@ -44,6 +44,15 @@ function PlatformIcon({ platform }: { platform: string }) {
   if (platform === "zoom") {
     return <Image src="/icons/icons8-zoom-96.png" alt="Zoom" width={20} height={20} className="rounded" />;
   }
+  if (platform === "nextcloud_talk") {
+    return <Video className="h-5 w-5 text-blue-500" aria-label="Nextcloud Talk" />;
+  }
+  if (platform === "discord") {
+    return <Video className="h-5 w-5 text-indigo-500" aria-label="Discord" />;
+  }
+  if (platform === "telemost") {
+    return <Video className="h-5 w-5 text-blue-500" aria-label="Yandex Telemost" />;
+  }
   return <Video className="h-5 w-5 text-muted-foreground" aria-label="Recording" />;
 }
 

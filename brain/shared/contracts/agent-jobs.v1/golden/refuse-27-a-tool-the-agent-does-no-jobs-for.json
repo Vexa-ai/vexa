@@ -1,0 +1,10 @@
+{
+ "title": "a tool the agent does no jobs for",
+ "schema": "agent-jobs.schema.json#/$defs/attest",
+ "verdict": "refuse",
+ "value": {
+  "name": "edit_page",
+  "args": {},
+  "attest": true
+ }
+}

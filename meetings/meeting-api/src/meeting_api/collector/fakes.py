@@ -24,6 +24,7 @@ from . import share_access
 from .cursor import changed_since, iso, parse_instant
 from .ports import ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, deletion_stamp
 from .segment_time import in_time_order
+from ..retained_context import list_fields, observed_names
 
 
 def _segment_to_api(seg: dict) -> dict:
@@ -343,6 +344,7 @@ class InMemoryTranscriptStore:
                 # The response omissions are viewer-aware — the owner keeps their own webhook config.
                 "data": project_list_data(m["data"], viewer_is_owner=is_owner, budget=budget) if (list_view or slim)
                 else m["data"],
+                **(list_fields(m["data"]) if (list_view or slim) else {}),
             }
             return row
 
@@ -400,6 +402,7 @@ class InMemoryTranscriptStore:
             "meeting_id": mid,
             "invited": attendees if isinstance(attendees, list) else [],
             "speakers": sorted(first_at, key=lambda n: (first_at[n], n)),
+            "observed": observed_names(m.get("data")),
         }
 
     def _find_selected(self, user_id, platform, native_meeting_id, meeting_id):
@@ -922,7 +925,9 @@ class InMemoryTranscriptStore:
         del self._meetings[meeting_id]
         return True
 
-    async def prepare_completed_artifact_deletion(self, user_id, meeting_id, *, account=False):
+    async def prepare_completed_artifact_deletion(
+        self, user_id, meeting_id, *, account=False, check_recording=None
+    ):
         from datetime import datetime, timezone
 
         m = self._meetings.get(meeting_id)
@@ -931,6 +936,9 @@ class InMemoryTranscriptStore:
         if m["status"] not in ("completed", "failed"):
             return {"error": "conflict"}
         data = dict(m.get("data") or {})
+        if check_recording is not None:
+            for recording in data.get("recordings") or []:
+                check_recording(recording)
         prior = data.get("artifact_deletion") or {}
         already_deleted = bool(prior and prior.get("state", "completed") == "completed")
         if not already_deleted:
@@ -944,7 +952,7 @@ class InMemoryTranscriptStore:
             "already_deleted": already_deleted,
         }
 
-    async def mark_delete_when_ended(self, user_id, meeting_id):
+    async def mark_delete_when_ended(self, user_id, meeting_id, *, check_recording=None):
         from datetime import datetime, timezone
 
         from .ports import DELETE_WHEN_ENDED_FIELD
@@ -954,6 +962,9 @@ class InMemoryTranscriptStore:
         if m["status"] in ("completed", "failed"):
             return {"terminal": True}
         data = dict(m.get("data") or {})
+        if check_recording is not None:
+            for recording in data.get("recordings") or []:
+                check_recording(recording)
         data.setdefault(DELETE_WHEN_ENDED_FIELD, {
             "requested_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")})
         m["data"] = data
@@ -975,7 +986,8 @@ class InMemoryTranscriptStore:
             return False
         m["segments"] = {}
         data = dict(m.get("data") or {})
-        for key in ("recordings", "processed", "notes", "share_grants", "transcript_viewers", "transcription_run"):
+        for key in ("recordings", "processed", "notes", "share_grants", "transcript_viewers", "transcription_run",
+                    "retained_context"):
             data.pop(key, None)
         data[ARTIFACT_DELETION_FIELD] = deletion_stamp(
             "completed", at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"))

@@ -20,7 +20,7 @@ Protocols structurally — no inheritance required.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, AsyncIterator, Optional, Protocol, runtime_checkable
+from typing import Any, AsyncIterator, Callable, Optional, Protocol, runtime_checkable
 
 from .cursor import retracted_key
 
@@ -311,11 +311,12 @@ class TranscriptStore(Protocol):
     ) -> Optional[dict]:
         """OWNER-scoped read of everything 0.12 actually PERSISTS about who was in a meeting.
 
-        Returns ``{"meeting_id": int, "invited": [{email, name?, response_status?}], "speakers": [str]}``,
+        Returns ``{"meeting_id": int, "invited": [{email, name?, response_status?}], "speakers": [str],
+        "observed": [str] | None}``,
         or ``None`` when the caller owns no such meeting (the route maps ``None`` → 404 — never an
         empty roster, which would leak "this meeting exists but is empty" across a tenant boundary).
 
-        Two sources, and they are NOT the same thing:
+        Three sources, and they are NOT the same thing:
 
         * ``invited`` — ``meeting.data['attendees']``, the ATTENDEE lines of the calendar invitation
           the meeting was imported from (``calendar_sync.service._attendees``). Real people, silent
@@ -325,10 +326,9 @@ class TranscriptStore(Protocol):
           were heard AND whose name resolved. Not an attendance list: a participant who never spoke,
           or whose platform tile never yielded a name, is absent by construction.
 
-        There is deliberately NO third source, because the 0.12 core captures none: the platform
-        modules observe only tiles that emit a SPEAKING signal, and no producer writes an observed
-        roster to any store (Vexa-ai/vexa#861). This port must never synthesize one from the two
-        above — inventing attendance from speech is the exact failure #861's preparation forbids."""
+        * ``observed`` — the names on ``meeting.data['retained_context']``, the roster the bot saw
+          (Vexa-ai/vexa#861). ``None``, not ``[]``, when the bot reported none. This port must never
+          synthesize it from the two above: speech and invitations are not attendance."""
         ...
 
     async def transcript_erased(self, meeting_id: int) -> bool:
@@ -570,7 +570,8 @@ class TranscriptStore(Protocol):
         ...
 
     async def prepare_completed_artifact_deletion(
-        self, user_id: int, meeting_id: int, *, account: bool = False
+        self, user_id: int, meeting_id: int, *, account: bool = False,
+        check_recording: Optional[Callable[[dict], None]] = None,
     ) -> Optional[dict]:
         """OWNER-scoped snapshot for a completed/failed meeting's artifact erasure.
 
@@ -578,14 +579,20 @@ class TranscriptStore(Protocol):
         or a retryable snapshot containing the persisted recording metadata. It records a
         ``pending`` tombstone under the row lock so ``continue_meeting`` cannot reopen the row, but
         retains every artifact and path; storage failures therefore remain addressable/retryable.
+
+        ``check_recording`` is called for every recording under the same lock, before the tombstone.
+        What it raises reaches the caller and leaves the row as it was.
         """
         ...
 
-    async def mark_delete_when_ended(self, user_id: int, meeting_id: int) -> Optional[dict]:
+    async def mark_delete_when_ended(
+        self, user_id: int, meeting_id: int, *, check_recording: Optional[Callable[[dict], None]] = None
+    ) -> Optional[dict]:
         """OWNER-scoped: record that the person deleted this meeting while its bot was still
         running, so the deletion completes when the lifecycle ends (``DELETE_WHEN_ENDED_FIELD``).
         Returns ``None`` for unknown/unowned, ``{"terminal": True}`` if it already ended (delete
-        now), else ``{"platform", "native_meeting_id"}`` so the caller can stop the bot."""
+        now), else ``{"platform", "native_meeting_id"}`` so the caller can stop the bot. ``check_recording``
+        is as above: what it raises leaves nothing recorded."""
         ...
 
     async def delete_when_ended_requested(self, user_id: int, meeting_id: int) -> bool:

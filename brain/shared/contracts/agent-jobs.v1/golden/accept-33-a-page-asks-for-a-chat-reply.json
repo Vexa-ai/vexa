@@ -1,0 +1,14 @@
+{
+ "title": "a page asks for a chat reply",
+ "schema": "agent-jobs.schema.json#/$defs/attest",
+ "verdict": "accept",
+ "value": {
+  "name": "request_chat",
+  "args": {
+   "thread": "77777777-7777-4777-8777-777777777777",
+   "prompt": "What did we agree?",
+   "request": "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+  },
+  "attest": true
+ }
+}

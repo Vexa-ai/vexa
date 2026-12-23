@@ -29,6 +29,7 @@ import logging
 import os
 import re
 from contextlib import asynccontextmanager
+from urllib.parse import quote
 
 log = logging.getLogger("meeting_api.entrypoint")
 
@@ -42,7 +43,8 @@ def _database_url() -> str:
     name = os.getenv("DB_NAME", "vexa")
     user = os.getenv("DB_USER", "postgres")
     password = os.getenv("DB_PASSWORD", "")  # required: the boot preflight refuses unset
-    return f"postgresql+asyncpg://{user}:{password}@{host}:{port}/{name}"
+    # Percent-encoded: a password may hold the characters an address reserves (``@ : / ? # %``).
+    return f"postgresql+asyncpg://{quote(user, safe='')}:{quote(password, safe='')}@{host}:{port}/{name}"
 
 
 def _require_config(env: "os._Environ | dict | None" = None) -> None:
@@ -57,8 +59,9 @@ def _require_config(env: "os._Environ | dict | None" = None) -> None:
     ``/health``; they never block boot.
     """
     from .config_preflight import preflight
+    from .health_rows import capability_rows
 
-    preflight(env)
+    preflight(env, capability_rows)
 
 
 # What a meeting bot connects to Redis as. The accepted values are the ones agent-api's settings
@@ -126,6 +129,26 @@ def _calendar_feed_allow_at_boot(env: "os._Environ | dict | None" = None):
         return feed_allowance(env.get(FEED_ALLOW_ENV) or "")
     except ValueError as e:
         raise ConfigError(f"meeting-api refuses to boot: {e}") from None
+
+
+def _calendar_changeover_at_boot(env: "os._Environ | dict | None" = None):
+    """``VEXA_CALENDAR_LOCAL_TIME_FROM`` and ``VEXA_CALENDAR_LOCAL_TIME_UNTIL``, parsed once at boot. A
+    value that is not a time with an offset refuses the boot naming it; set ones are written to the log,
+    so an operator can see that every replica holds the same."""
+    from .calendar_sync.changeover import local_time_changeover
+    from .config_preflight import ConfigError
+
+    try:
+        changeover = local_time_changeover(env)
+    except ValueError as e:
+        raise ConfigError(f"meeting-api refuses to boot: {e}") from None
+    if changeover is not None:
+        from .obs import log_event
+
+        begins, ends = changeover
+        log_event("calendar_local_time", audience="system", span="boot",
+                  fields={"from": begins.isoformat(), "until": ends.isoformat() if ends else None})
+    return changeover
 
 
 def _meeting_host_allow_at_boot(env: "os._Environ | dict | None" = None):
@@ -235,6 +258,7 @@ def build_production_app():
     _auth_session_at_boot()  # S64: a broken authenticated-bot store refuses the boot, not the first spawn
     _capture_signal_default_at_boot()  # a typo in the tape switch refuses the boot, never guesses
     _calendar_feed_allow_at_boot()  # a malformed internal-feed allowance refuses the boot
+    _calendar_changeover_at_boot()  # a malformed changeover time refuses the boot
     _auto_join_block_at_boot()  # a malformed auto-join block list refuses the boot
     _meeting_host_allow_at_boot()  # a malformed meeting-host allowance refuses the boot
     _transcription_language_at_boot()  # a refused default language stops the boot, not the first spawn
@@ -253,7 +277,7 @@ def build_production_app():
     from .db import build_engine
     from .bot_spawn.adapters import HttpRuntimeClient, SqlAlchemyMeetingRepo, runtime_caller_headers
     from .collector.adapters import RedisStreamBus, SqlAlchemyTranscriptStore
-    from .recordings.adapters import S3Storage, SqlAlchemyRecordingRepo
+    from .recordings.adapters import SqlAlchemyRecordingRepo, build_storage_from_env
 
     database_url = _database_url()
     redis_url = os.getenv("REDIS_URL", "redis://redis:6379/0")
@@ -306,12 +330,7 @@ def build_production_app():
     service_authority = build_service_authority_from_env()
 
     recording_repo = SqlAlchemyRecordingRepo(session_factory)
-    storage = S3Storage(
-        bucket=os.getenv("MINIO_BUCKET", os.getenv("RECORDING_BUCKET", "vexa")),
-        endpoint_url=os.getenv("S3_ENDPOINT") or _minio_endpoint_url(),
-        access_key=os.getenv("S3_ACCESS_KEY") or os.getenv("MINIO_ACCESS_KEY"),
-        secret_key=os.getenv("S3_SECRET_KEY") or os.getenv("MINIO_SECRET_KEY"),
-    )
+    storage = build_storage_from_env()
 
     # Per-user webhook delivery (WebhookSink: SSRF-guard → event-filter → sign → POST → enqueue-retry).
     # httpx transport; failures route to the redis RetryQueue the background drain loop sweeps.
@@ -434,15 +453,6 @@ def build_production_app():
         storage=storage,
     )
     return app
-
-
-def _minio_endpoint_url() -> str:
-    """Build an http(s) MinIO URL from MINIO_ENDPOINT (host:port) + MINIO_SECURE, mirroring 0.11."""
-    endpoint = os.getenv("MINIO_ENDPOINT", "minio:9000")
-    if endpoint.startswith("http://") or endpoint.startswith("https://"):
-        return endpoint
-    scheme = "https" if os.getenv("MINIO_SECURE", "false").lower() == "true" else "http"
-    return f"{scheme}://{endpoint}"
 
 
 def _attach_background_loops(

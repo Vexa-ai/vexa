@@ -29,6 +29,7 @@ from . import share_access
 from .cursor import RETRACTED_TTL_SEC, changed_since, iso, retracted_key
 from .ports import ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, RedisBus, TranscriptStore, deletion_stamp
 from .segment_time import EPOCH_THRESHOLD_S, in_time_order
+from ..retained_context import list_fields, observed_names
 
 log = logging.getLogger("meeting_api.collector.adapters")
 
@@ -715,9 +716,10 @@ class SqlAlchemyTranscriptStore:
                             else (Meeting.created_at.desc(), Meeting.id.desc()))
             statuses = (frozenset(status) if isinstance(status, (list, tuple, set, frozenset))
                         else frozenset([status]) if status else frozenset())
-            # /bots/status: a status set inside the pinned ones makes the pin a no-op predicate that
-            # lets the owner/workspace branch range-scan the (key, pin) prefix of the event-order index
-            # instead of visiting every row the account owns.
+            # A status set inside the pinned ones makes the pin a no-op predicate that lets the
+            # owner/workspace branch range-scan the (key, pin) prefix of the event-order index instead
+            # of visiting every row the account owns. /bots/status also asks for `needs_help`, which is
+            # not pinned: that read goes through the status index, which holds the live rows only.
             pin_prefix = bool(statuses) and statuses <= LIST_PIN_STATUSES
 
             def _branch(name, cond, with_room):
@@ -728,8 +730,8 @@ class SqlAlchemyTranscriptStore:
                     cols.append(room_expr.label("room"))
                 s = select(*cols).where(cond)
                 if status:
-                    # A sequence selects a SET of statuses in SQL (`/bots/status` wants the five
-                    # non-terminal ones) — a caller's handful of live meetings, not their history (#803).
+                    # A sequence selects a SET of statuses in SQL (`/bots/status` wants the
+                    # running ones) — a caller's handful of live meetings, not their history (#803).
                     s = s.where(
                         Meeting.status.in_(tuple(status))
                         if isinstance(status, (list, tuple, set, frozenset))
@@ -868,6 +870,7 @@ class SqlAlchemyTranscriptStore:
                     # (`test_10_user_webhook_config_flow`); a share/workspace reader does not.
                     "data": project_list_data(m.data, viewer_is_owner=is_owner, budget=budget) if (list_view or slim)
                     else (m.data if isinstance(m.data, dict) else {}),
+                    **(list_fields(m.data) if (list_view or slim) else {}),
                 }
                 return row
 
@@ -968,6 +971,7 @@ class SqlAlchemyTranscriptStore:
                 "meeting_id": meeting.id,
                 "invited": attendees if isinstance(attendees, list) else [],
                 "speakers": [r[0] for r in rows if isinstance(r[0], str) and r[0].strip()],
+                "observed": observed_names(data),
             }
 
     async def bind_workspace(self, user_id, platform, native_meeting_id, workspace_id, *, meeting_id=None) -> "Optional[str]":
@@ -2143,7 +2147,9 @@ class SqlAlchemyTranscriptStore:
             await db.commit()
             return True
 
-    async def prepare_completed_artifact_deletion(self, user_id, meeting_id, *, account=False) -> "Optional[dict]":
+    async def prepare_completed_artifact_deletion(
+        self, user_id, meeting_id, *, account=False, check_recording=None
+    ) -> "Optional[dict]":
         from datetime import datetime, timezone
 
         from sqlalchemy import select
@@ -2161,6 +2167,9 @@ class SqlAlchemyTranscriptStore:
             if meeting.status not in ("completed", "failed"):
                 return {"error": "conflict"}
             data = dict(meeting.data) if isinstance(meeting.data, dict) else {}
+            if check_recording is not None:
+                for recording in data.get("recordings") or []:
+                    check_recording(recording)
             prior = data.get("artifact_deletion") or {}
             already_deleted = bool(
                 prior and prior.get("state", "completed") == "completed"
@@ -2178,7 +2187,7 @@ class SqlAlchemyTranscriptStore:
                 "already_deleted": already_deleted,
             }
 
-    async def mark_delete_when_ended(self, user_id, meeting_id) -> "Optional[dict]":
+    async def mark_delete_when_ended(self, user_id, meeting_id, *, check_recording=None) -> "Optional[dict]":
         from datetime import datetime, timezone
 
         from sqlalchemy import select
@@ -2197,6 +2206,9 @@ class SqlAlchemyTranscriptStore:
             if meeting.status in ("completed", "failed"):
                 return {"terminal": True}
             data = dict(meeting.data) if isinstance(meeting.data, dict) else {}
+            if check_recording is not None:
+                for recording in data.get("recordings") or []:
+                    check_recording(recording)
             if not data.get(DELETE_WHEN_ENDED_FIELD):
                 data[DELETE_WHEN_ENDED_FIELD] = {
                     "requested_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")}
@@ -2236,7 +2248,8 @@ class SqlAlchemyTranscriptStore:
                 return False
             await db.execute(delete(Transcription).where(Transcription.meeting_id == meeting_id))
             data = dict(meeting.data) if isinstance(meeting.data, dict) else {}
-            for key in ("recordings", "processed", "notes", "share_grants", "transcript_viewers", "transcription_run"):
+            for key in ("recordings", "processed", "notes", "share_grants", "transcript_viewers", "transcription_run",
+                        "retained_context"):
                 data.pop(key, None)
             data[ARTIFACT_DELETION_FIELD] = deletion_stamp(
                 "completed", at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"))

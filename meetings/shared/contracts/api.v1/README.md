@@ -17,12 +17,15 @@ tale — it must be reconciled to the shapes below).
   `GET /recordings/{recording_id}`, `GET /meetings`.
 - **Shapes** (goldens conform to the frozen `#/components/schemas/*`): `MeetingResponse`,
   `MeetingListResponse`, `TranscriptionResponse`, `TranscriptionSegment`,
-  `BotStatusResponse`. One additive field since the capture: `MeetingResponse.data.artifact_deletion`
+  `BotStatusResponse`. Additive fields since the capture: `MeetingResponse.data.artifact_deletion`
   (`ArtifactDeletion`, `state: pending | completed`) — the stamp meeting-api writes when the owner
   deletes a meeting's transcript and recordings, which agent-api and the dashboard read. Additive too:
   `POST /bots` answers `202` with a `queued` meeting and `data.admission_queue` (`AdmissionQueueEntry`)
   when the account is at its bot ceiling and the deployment's admission queue is on. Additive too: the
-  optional body of `POST /meetings/{meeting_id}/transcribe` (`TranscribeRequest`). Canonical
+  optional body of `POST /meetings/{meeting_id}/transcribe` (`TranscribeRequest`). And
+  `MeetingResponse.retained_context` + `retained_context_status` on `GET /meetings/{meeting_id}` (the
+  shape is `lifecycle.v1`'s `RetainedMeetingContext`), and on list rows only the counts
+  `participant_count`, `speaker_event_count`, `retained_context_truncated`. Canonical
   `MeetingStatus` enum =
   `[requested, joining, awaiting_admission, active, needs_human_help, stopping, completed, failed, queued]`.
 
