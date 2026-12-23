@@ -60,7 +60,7 @@ S = None                      # server module, set by start()
 ALL = "00000000-0000-0000-0000-000000000001"   # "all" (server.ALL): reads the Setups landed on it
 NS = uuid.UUID("0b2c6a1e-5d47-5f3a-9e1c-7a4d2b8c9e10")
 C = {"runs": 0, "done": 0, "failed": 0, "refused": 0, "queued": 0, "ticks": 0, "errors": 0, "requests": 0, "on": 0, "stopped": 0, "limits": 0,
-     "when_at_read": 0, "retried": 0, "standby": 0, "claims": 0, "released": 0}   # W1: fact events a fact-only when turned down before any work item; retried: a step run again after a 409 stale_revision
+     "when_at_read": 0, "retried": 0, "standby": 0, "claims": 0, "released": 0}   # fact events a fact-only when turned down before any work item; retried: a step run again after a 409 stale_revision
 CL = threading.Lock()
 REFUSED_BY: dict = {}   # readyz-refused (17 Dec, upkeep): refused runs by their reason word (REASONS' fixed words), at most REFUSED_WORDS of them
 REFUSED_WORDS = 40
@@ -95,7 +95,7 @@ ON_OP = {"create": "node.create", "change": "node.edit", "end": "node.end", "unl
 
 def fire_key(ev):
     """prefilter-fire: what an event can be matched by, as fire() matches it: ("op", the core op) for a core fact, ("fact", its kind)
-    for any other; None for one no automation can fire on (B1: the worker's and the queue's own facts, but an answer)"""
+    for any other; None for one no automation can fire on (the worker's and the queue's own facts, but an answer)"""
     b = ev["body"] if isinstance(ev.get("body"), dict) else {}
     if ev.get("source") in ("worker", "queue") and b.get("kind") != "answer": return None   # B1, as in fire()
     k = b.get("op") if ev.get("source") == "core" else b.get("kind")
@@ -261,7 +261,7 @@ def _same_tx(c): return None
 
 
 def item_cause(aid, rev, item, depth, event=None, chain=None):
-    """the cause of every write made for one work item, the worker's bookkeeping included (B1: no write of a run starts depth anew);
+    """the cause of every write made for one work item, the worker's bookkeeping included (no write of a run starts depth anew);
     chain: the item's chain {id, by, seen} (a write's own fingerprint is added by Worker.wrote)"""
     c = {"automation": str(aid), "rev": rev if A.is_int(rev) and rev >= 1 else 1, "item": str(item),
          "depth": depth if A.is_int(depth) and depth >= 1 else 1}
@@ -313,7 +313,7 @@ def read(caller, nid, kinds=None):
     except S.Fail: return None
 
 
-ENDED = "the automation has ended, and its identity with it: an ended identity has no rights (C16), so nothing runs as it"   # W3: the guard's ended reason, on both paths
+ENDED = "the automation has ended, and its identity with it: an ended identity has no rights (C16), so nothing runs as it"   # the guard's ended reason, on both paths
 
 
 def by_operator(n):
@@ -464,7 +464,7 @@ def fanout(me, t, ctx, op, cap=None, after=None):
 
 UNINSTALLED = "not installed: no live Setup holds its identity"   #
 REASONS = (("not installed:", "not installed"),           # first, before any word its text has
-           ("contract refused:", "contract refused"), ("not the operator's:", "not the operator's"),   # W1: why load() skips (a checker text may say "grant")
+           ("contract refused:", "contract refused"), ("not the operator's:", "not the operator's"),   # why load() skips (a checker text may say "grant")
            ("account target:", "account refused"), ("hop writer:", "hop refused"),   # rule 23, rule 19's by (27 Nov 2026): first, before "grant"
            ("grant was revoked or expired", "grant ended"), ("grant expired", "grant ended"), ("grant", "no grant"),
            ("loop:", "loop"), ("cap:", "cap"), ("limits:", "limits"), ("changed after", "changed after queued"), ("schedule has no trigger", "schedule reads the trigger"),
@@ -481,7 +481,7 @@ RIGHTS_WORD = REASONS[3][1]   # what again() queues once more: the fourth entry'
 def own_groups(me):
     """run_as (me) and every group it is a member of, at any depth, as the walls read them (core_groups(), read as me): set of ids.
     Not a walk from me's own node: an Identity may not see its own node (only the operator has a grant on it), and a walk from a
-    node the caller may not see answers 404. Empty for an ended run_as (C16), so nothing is a member then"""
+    node the caller may not see answers 404. Empty for an ended run_as, so nothing is a member then"""
     with S.tx(me) as c:
         return {str(r[0]) for r in c.execute("SELECT unnest(core_groups())").fetchall()}
 
@@ -549,7 +549,7 @@ def fact_source(st, ctx, aid):
 def grant_problem(g, facts, person, connection, automation, broker, call=None):
     """rule 4's tests on a Grant node g ({body, by, at}) and its `grant` facts ([{body, by}]) -> None, or why it does not hold now:
     written by the person, naming this connection, person and automation, unexpired, at most 365 days, never revoked or expired,
-    not ended (C6: g["ended"] is the node's end as get_node answers it, from core_ended_at; after an unend it is gone, and the Grant is good
+    not ended (g["ended"] is the node's end as get_node answers it, from core_ended_at; after an unend it is gone, and the Grant is good
     again), `active` from the broker's identity. call: also the call it must cover (a request); None for rule 23's check"""
     if not g or str(g.get("by")) != str(person): return "no grant from this person for this automation on %s" % connection
     if g.get("ended"): return "the grant was revoked or expired: its node is ended (C6)"   # the word "grant ended", as a revoked one
@@ -704,7 +704,7 @@ def broker_call(req):
     return ans
 
 
-# ---- the connections door's own request and stream call (broker.v1 C1: no run_as, no cause) ----------
+# ---- the connections door's own request and stream call (broker.v1: no run_as, no cause) ----------
 def _sk():
     if S is not None: return S.seedkeys
     import seedkeys
@@ -797,10 +797,10 @@ class Worker:
         s.changed = s.dirty = s.queue_named = True; s.enq = False; s.next_claim = 0.0; s.slots = {}; s.sched_why = {}; s.retry_at = {}; s.run_failed = {}; s.run_last = {}; s.retried = {}; s.restored = set(); s.fe_left = {}; s.fe_pos = {}; s.lk = threading.Lock()
         # coredurable.2: s.more, the last read stopped at READS_PER_TICK (read on next tick); s.next_read, the fallback stream read
         s.more = False; s.next_read = 0.0
-        s.place_op = S.seedkeys.key_id(operator, "worker:place")                   # the place the operator kept before W3 (W2)
+        s.place_op = S.seedkeys.key_id(operator, "worker:place")                   # the place the operator kept before the worker had its own identity
         s.place = S.seedkeys.key_id(S.seedkeys.key_id(operator, "core:worker"), "worker:place"); s.place_made = False; s.next_save = 0.0
-        s.next_lapse = 0.0; s.clock_named = True; s.held = None      # C6: the clock (clock()): when it next calls the core
-        s.wid = None; s.since = None   # W3: the worker's identity (core_worker()) and when its node was made (the switch); set by on()
+        s.next_lapse = 0.0; s.clock_named = True; s.held = None      # the clock (clock()): when it next calls the core
+        s.wid = None; s.since = None   # the worker's identity (core_worker()) and when its node was made (the switch); set by on()
         s.spent = {}; s.eff = {}; s.lim_why = None; s.over = {}; s.pruned = 0.0; s.stop_at = {}   # the cap a minute: starter -> times of items queued in the last minute; per automation: its limits
         # load-key (15 Dec 2026): s.key, {id: (rev, ended)} of the automations the last load() read and their run_as identities (None:
         # unknown, the next window reads the window's facts instead); s.idents, those identities; s.why, what set s.dirty; s.auto_named,
@@ -904,7 +904,7 @@ class Worker:
                 if n and body_of(n).get("kind") == "Automation": ns.append(n)
         s.known = {n["id"] for n in ns} | set(live)                 # a link filed into a live Setup names it: read again
         for n in ns:
-            why = unfit(n)                                        # W1: the checker and the writer, like the limits, refused loudly
+            why = unfit(n)                                        # the checker and the writer, like the limits, refused loudly
             if why:                                               # never fired, never queued: refused once per revision, loudly
                 if s.over.get(n["id"]) != (n["rev"], why):           # once per revision and reason (a record edited back and forth: again)
                     s.over[n["id"]] = (n["rev"], why); bump("refused")
@@ -956,7 +956,7 @@ class Worker:
 
     def enqueue(s, a, key, inp, depth, chain):
         k = "work:%s/%s" % (a["id"], key); iid = S.seedkeys.key_id(s.wid, k)        # the worker's node at the item's key
-        if read(s.op, S.seedkeys.key_id(s.op, k)): return      # W3's switch: the same trigger, queued before it at the operator's key
+        if read(s.op, S.seedkeys.key_id(s.op, k)): return      # the switch to the worker's own identity: the same trigger, queued before it at the operator's key
         if not s.per_minute(chain["by"]) and not read(s.op, iid):       # loud: the run fact and the chain's stop, never queued (an item
             # already queued, met again when a window is read twice, is no new work: it passes and counts nothing)
             why = "cap: %s queued %d work items in the last minute, the Limits record's chain_work_per_minute" % (chain["by"], LIMS["chain_work_per_minute"])
@@ -1117,7 +1117,7 @@ class Worker:
         up, held, or left at READS_PER_TICK: s.more says the next tick reads on)"""
         with s.lk: s.more = False
         if getattr(s, "tc", None) is None: s.tc = new_tc()        # a window read outside triggers() (tests): its own breakdown
-        if s.win is None:                                         # first: from the saved place (C11), else from now
+        if s.win is None:                                         # first: from the saved place, else from now
             lo, t = S.flow.mark(s.op); p = s.kept_place()
             s.win = {"lo": p if p and int(p) <= int(lo) else lo, "t": t, "hi": None}
         w = s.win
@@ -1216,7 +1216,7 @@ class Worker:
             after = evs[-1]["id"]
         return "automation"                                       # more of the worker's own than READS_PER_TICK pages: read again
 
-    def kept_place(s):            # the newest stream_place on the worker's worker:place; until it has one, the operator's last (W2, before W3)
+    def kept_place(s):            # the newest stream_place on the worker's worker:place; until it has one, the operator's last (before the worker had its own identity)
         ok = lambda by: (lambda f: f["source"] == "worker" and f.get("by") == by and str(f["body"].get("lo", "")).isdigit())
         f = s.newest(s.place, "stream_place", ok(s.wid), s.wid) or s.newest(s.place_op, "stream_place", ok(s.op))
         return f["body"]["lo"] if f else None
@@ -1229,7 +1229,7 @@ class Worker:
         except Exception as e:
             bump("errors"); print("worker: the stream place was not kept (%s)" % type(e).__name__, flush=True)
             s.next_save = time.monotonic() + CLAIM_S; return
-        s.next_save = time.monotonic() + LIMS["place_save_s"]   # the Limits record (W0), read by on() each tick before any window is read
+        s.next_save = time.monotonic() + LIMS["place_save_s"]   # the Limits record, read by on() each tick before any window is read
 
     def say_held(s, held, lo):    # when a window is first held and when it is let go, once each, on worker:stops (the operator's node, which
         try:                          # the worker may change and the operator reads): True when it was written
@@ -1261,13 +1261,13 @@ class Worker:
                 if t["on"] == "end" and op != "node.end": continue
                 if t["on"] == "unlink" and (op != "link.remove" or ("link" in t and b.get("kind") != t["link"])): continue
                 if t["on"] == "fact" and (ev["source"] == "core" or b.get("kind") != t["fact_kind"]): continue
-                if ev["source"] in ("worker", "queue") and b.get("kind") != "answer": continue   # B1: run, cursor, lease: no trigger
+                if ev["source"] in ("worker", "queue") and b.get("kind") != "answer": continue   # run, cursor, lease: no trigger
                 if t["on"] == "fact" and t["fact_kind"] == "hook" and not s.from_hook(ev["source"], ev["by"]): continue
                 if t["on"] == "fact" and A.fact_only(ab.get("when")) and not when_at_read(ab["when"], b):
-                    bump("when_at_read"); continue                # W1: the trigger fact decides it and is never edited: no work item
+                    bump("when_at_read"); continue                # the trigger fact decides it and is never edited: no work item
                 if n is None: n = read(me, ev["node"]) or {}
                 if body_of(n).get("kind") != t["kind"]: continue
-                if body_of(n).get("kind") == "Work" and n.get("by") in (s.wid, s.op): continue   # B1: the worker's own items fire nothing (the operator's: from before W3)
+                if body_of(n).get("kind") == "Work" and n.get("by") in (s.wid, s.op): continue   # the worker's own items fire nothing (the operator's: from before the worker had its own identity)
                 prev = {}
                 if t["on"] == "change":
                     try: prev = json.loads(b.get("prev") or "{}")
@@ -1487,7 +1487,7 @@ class Worker:
         fe.space (2 Dec 2026, the list read every 6 hours) among the nodes that Group has change on (which include every node keyed in
         its key space, core/sql/37-space-keys.sql), visible to run_as, whose record meets fe.when and fe.due. At most for_each_nodes (the
         automation's limits, automations.effective);
-        read as run_as, never the operator. With space (review 1): run_as must be a member of that Group (at any depth), so the
+        read as run_as, never the operator. With space: run_as must be a member of that Group (at any depth), so the
         automation reaches past its scope only through a membership someone gave it. With or without space, each slot starts further
         along the matching nodes, so more than for_each_nodes of them are each visited in turn: share by share, part by part (the
         walk's cursor), then from the first again (12 Dec 2026: before, a scope or space larger than list_nodes was not reached past
@@ -1632,10 +1632,10 @@ class Worker:
     # 3. claim, guard, run, done
     def guard(s, it, ib):
         if not it or not (it.get("by") == s.wid or (it.get("by") == s.op and str(it.get("at")) < str(s.since))):
-            return "the work item was not written by the worker"   # the operator's items count only from before W3's switch
+            return "the work item was not written by the worker"   # the operator's items count only from before the worker had its own identity
         aid = str(ib.get("automation"))
         if aid not in s.autos: s.load()                       # written after this tick's read: read again before refusing
-        if aid not in s.autos:                                # after C6, load()'s walk skips an ended automation; get_node still reads it, with `ended`
+        if aid not in s.autos:                                # load()'s walk skips an ended automation; get_node still reads it, with `ended`
             gone = read(s.op, aid)
             if gone and gone.get("ended"): return ENDED
             if (s.over.get(aid) or (None, None))[1] == UNINSTALLED: return UNINSTALLED   # in worker:automations, listed by no live Setup
@@ -1748,7 +1748,7 @@ class Worker:
                 if why:
                     bump("refused"); res = {"refused": why}
                     record(s.wid, item, {"op": "refused", "why": why}, cause)
-                    if str(ib.get("automation")) in s.autos or why == ENDED:   # an ended automation is out of s.autos (C6); its last run still says why
+                    if str(ib.get("automation")) in s.autos or why == ENDED:   # an ended automation is out of s.autos; its last run still says why
                         s.last_run(str(ib["automation"]), ib, item, "refused", why, None, cause)
                 else:
                     res = s.run(item, ib)
@@ -1907,7 +1907,7 @@ class Worker:
                 last[k] = (inp["event"], it, b, ib)
             t = body_of(a).get("trigger") or {}
             for k, (ev, it, b, ib) in last.items():    # only a node whose newest event was refused for the word, and never an again item
-                # review 2 #3: never a next item (again() of the first item reuses the next keys; a next item's newer run fact can hide a refused
+                # never a next item (again() of the first item reuses the next keys; a next item's newer run fact can hide a refused
                 # first item from this loop, which is the safer side: running the first item again would write its first items again)
                 if b.get("state") != "refused" or b.get("reason") != word or "/again-" in ib["trigger"] or "/next-" in ib["trigger"]: continue
                 fs = (read(s.op, k, [t["fact_kind"]] if t.get("on") == "fact" and t.get("fact_kind") else None) or {}).get("facts") or []
@@ -1974,7 +1974,7 @@ class Worker:
         ctx["chain"], ctx["seen"], ctx["lim"] = chain, list(chain["seen"]), (getattr(LOCAL, "eff", None) if a is getattr(LOCAL, "auto", None) else None) or s.eff.get(aid) or A.effective(ab, LIMS, CEILS)[0]
         cause = item_cause(aid, a["rev"], item, ib["depth"], inp.get("event"), chain)
         hooked = (ab.get("trigger") or {}).get("on") == "fact" and (ab.get("trigger") or {}).get("fact_kind") == "hook"
-        if hooked and not (inp.get("on") == "fact" and ctx["node"]):   # review 28 Nov: a hook item names its fact; a copy is never trusted
+        if hooked and not (inp.get("on") == "fact" and ctx["node"]):   # a hook item names its fact; a copy is never trusted
             why = "a hook item carries no reference to its fact"
             bump("refused"); s.last_run(aid, ib, item, "refused", why, None, cause); return {"refused": why}
         if inp.get("on") in ("fact", "change", "end", "unlink") and ctx["node"]:   # an item of references: the trigger fact, read as run_as
@@ -1982,7 +1982,7 @@ class Worker:
             if b is None:
                 why = "run_as may not see the trigger fact"
                 bump("refused"); s.last_run(aid, ib, item, "refused", why, None, cause); return {"refused": why}
-            if inp["on"] in ("fact", "end", "unlink"): ctx["fact"], ctx["fact_by"], ctx["fact_source"] = b, by, getattr(LOCAL, "fact_source", "")   # fact_by: who wrote it (R23)
+            if inp["on"] in ("fact", "end", "unlink"): ctx["fact"], ctx["fact_by"], ctx["fact_source"] = b, by, getattr(LOCAL, "fact_source", "")   # fact_by: who wrote it
             else:
                 try: ctx["prev"] = json.loads(b.get("prev") or "{}")
                 except (ValueError, TypeError): ctx["prev"] = {}
@@ -2029,7 +2029,7 @@ class Worker:
                 why = "a next item names no fan-out step of this automation with that many items"
                 bump("refused"); s.last_run(aid, ib, item, "refused", why, None, cause); return {"refused": why}
             ctx["next"], ctx["next_after"] = pg, pg["after"]
-            steps = [x for x in steps[:pg["step"]] if x[1].get("action") == "require"] + [steps[pg["step"]]]   # review #3: its guards again
+            steps = [x for x in steps[:pg["step"]] if x[1].get("action") == "require"] + [steps[pg["step"]]]   # its guards again
         for i, st in steps:
             retried = False
             while True:
@@ -2064,7 +2064,7 @@ class Worker:
         looped = state == "refused" and reason_word(reason, state) == "loop"
         if looped: s.stop_chain(chain, aid, item, ctx.get("node"), reason, cause)   # loud: the chain's stop beside the run fact
         if state != "done" and not looped:                         # a loop stops the chain: its on_fail never carries it on; a next item runs
-            # on_fail for its own failure (review 3 #1: its first item may have succeeded, so nothing else would mark it)
+            # on_fail for its own failure (its first item may have succeeded, so nothing else would mark it)
             ctx["_on_fail"] = True
             ctx["failure"] = dict({"status": state, "reason": ctx.pop("_outside_reason", None) or reason, "step": at},
                                   **({"core": ctx.pop("_core_status")} if "_core_status" in ctx else {}))   # what on_fail reads
@@ -2093,7 +2093,7 @@ class Worker:
 
     def trigger_fact(s, me, node, event, hook=False):
         """(the body of fact `event` on `node`, who wrote it), read as run_as (me); (None, None) when it may not see it or it is not there.
-        hook: the fact must be a hook fact by the hook writer's identity, under its source prefix (review 28 Nov: fire() checks it, and so does
+        hook: the fact must be a hook fact by the hook writer's identity, under its source prefix (fire() checks it, and so does
         every run, so an item written by hand never stands in for it)"""
         if not A.is_int(event) or event < 1: return None, None
         try: n = S.get_node(me, str(node), {"facts_before": [str(event + 1)], "facts_limit": ["1"]})
@@ -2150,7 +2150,7 @@ class Worker:
             try: act(me, [{"op": a, "src": src, "dst": dst, "kind": st["kind"]}], s.wrote(ctx, cause, aid, src, [a, dst, st["kind"]]))
             except S.Fail as f:                                   # 28 Nov 2026: the same link again writes nothing, as a create at the same key
                 if not (a == "link" and f.status == 409 and s.linked(me, src, dst, st["kind"])): raise
-        elif a in ("end", "unend"):                               # op end (C6), op unend (C10), as run_as like every write step
+        elif a in ("end", "unend"):                               # op end, op unend, as run_as like every write step
             nid = resolve(st["on"], ctx, s.op)
             act(me, [{"op": a, "id": nid, "reason": st["reason"]}], s.wrote(ctx, cause, aid, nid, [a, st["reason"]]))
         elif a in ONE_CALL:                                       # each has a method of its own
@@ -2249,9 +2249,9 @@ class Worker:
         most = min(el.get("items", 1), ctx["lim"].get("fanout_items", 1))
         n = ((ctx.get("next") or {}).get("n") or 1) + 1
         if not isinstance(ib, dict) or not A.is_int(i) or not 0 <= i < 100 or not A.is_int(most) or n > most or aid not in s.autos: return
-        if ib.get("depth") != 1:                                  # review 1202 #1: only the first automation of a chain goes on
+        if ib.get("depth") != 1:                                  # only the first automation of a chain goes on
             record(s.wid, item, {"op": "fanout-next-refused", "why": "depth"}, cause); return
-        base = str(ib.get("trigger")).split("/next-")[0].split("/again-")[0]   # review #6: an again of the first item reuses its next keys
+        base = str(ib.get("trigger")).split("/next-")[0].split("/again-")[0]   # an again of the first item reuses its next keys
         key = "%s/next-%d-%d" % (base, i, n)
         inp = dict(ib.get("input") or {}, next={"step": i, "after": cursor or "", "n": n})
         s.enqueue(s.autos[aid], key, inp, 1, ctx["chain"])
@@ -2266,7 +2266,7 @@ class Worker:
         left = ctx.setdefault("fanout_left", most)
         if left <= 0:
             record(s.wid, item, {"op": "fanout-capped", "written_at_most": most}, cause)
-            s.go_on(st, ctx, aid, item, cause, i, ctx.get("next_after") or ""); return   # review #2: none written here, all go on
+            s.go_on(st, ctx, aid, item, cause, i, ctx.get("next_after") or ""); return   # none written here, all go on
         ids, note, large, cursor = fanout(me, st["on"], ctx, s.op, left, ctx.get("next_after"))
         if note == "capped": record(s.wid, item, {"op": "fanout-capped", "written_at_most": most}, cause)
         if note == "unread": record(s.wid, item, {"op": "fanout-unread", "links_read": LIMS["fanout_reads"] * 200}, cause)
@@ -2286,7 +2286,7 @@ class Worker:
                 if f.status >= 500: raise
                 why = "the core refused the write (%d)" % f.status; record(s.wid, item, {"op": "fanout-skipped", "node": nid, "status": f.status}, cause)
         if ids and not done: raise Refused(why or "every node refused")
-        if cursor: s.go_on(st, ctx, aid, item, cause, i, cursor)   # review #6: after this item's own writes, never past a failed one
+        if cursor: s.go_on(st, ctx, aid, item, cause, i, cursor)   # after this item's own writes, never past a failed one
 
     # ---- sealed automations: snapshot, put_copies, verify (generic: no kind, key or field of anything they copy is named here) --------
     # A sealed automation is one with a snapshot or put_copies step; it has only snapshot, put_copies and verify steps
@@ -2300,7 +2300,7 @@ class Worker:
     # values and cannot hash another node's body (verify).
     def sealed(s, aid, me, cause):
         """None when run_as is this sealed automation's self-held identity (made now when missing), else why"""
-        # C7: its owner link to its automation (it goes when its automation is gone, C1) needs sight of the automation (a kind-6 tie
+        # its owner link to its automation (it goes when its automation is gone) needs sight of the automation (a kind-6 tie
         # needs sight of its target, step 48). Nobody can grant a node that does not exist yet, so the identity is made alone when it
         # sees nothing, and tied once it sees its automation (the operator's grant, after it exists).
         n = read(me, me)
@@ -2320,7 +2320,7 @@ class Worker:
         if S.joined_into(me, me): return "a sealed automation's identity is self-held: someone joined it"
         if not any(str(l.get("id")) == str(aid) and l.get("dir") == "out" and S.kind_of(l.get("kind")) == S.kind_of(6)
                    for l in n.get("links") or []) and read(me, aid):
-            try: act(me, [{"op": "link", "src": me, "dst": aid, "kind": 6}], cause)   # C7: tied once it sees its automation
+            try: act(me, [{"op": "link", "src": me, "dst": aid, "kind": 6}], cause)   # tied once it sees its automation
             except S.Fail as f:
                 if f.status >= 500: raise
         return None
@@ -2576,7 +2576,7 @@ class Worker:
         mapping = body_of(m)
         why = A.mapping_within(mapping, ctx["lim"])
         if why: raise Refused("limits: the mapping %s" % why)
-        if mapping["node"]["match"] == "kind": raise Refused("a mapping may not put an outside id in kind")   # S8
+        if mapping["node"]["match"] == "kind": raise Refused("a mapping may not put an outside id in kind")
         return mid, mapping
 
     def map_hook(s, i, st, ctx, ab, aid, item, cause):
@@ -2680,7 +2680,7 @@ class Worker:
                 xok = True                                    # 19 Dec 2026: the item reached its own node (a 400 did not): its extra nodes follow
                 for _ in (0,):                                # the item's own node; a continue stops it, as before
                     key, fields, skipped = it[:3]
-                    if per:                                           # the worker's own fields: who the request ran as (R23), the node it ran on, and
+                    if per:                                           # the worker's own fields: who the request ran as, the node it ran on, and
                         fields = dict(fields, person=person, on=on)   # the request's own carried arguments; never the answer
                         fields.update({k: (args or {})[k] for k in mapping.get("carry", []) if isinstance((args or {}).get(k), (str, int, float, bool))})
                     fresh = {"kind": n["kind"], n["match"]: key}
@@ -2831,7 +2831,7 @@ class Worker:
         me = ab["run_as"]; rid = str(uuid.uuid5(NS, "%s/%d" % (item, i))); st = s.named_call(st, ctx)
         on = aid
         if "on" in st:                                            # B2: `on` names a node run_as may change (a per_person mapping
-                                                                  # names it in its fields); the answer lands on the item (W3)
+                                                                  # names it in its fields); the answer lands on the item
             on = resolve(st["on"], ctx, s.op); tn = read(me, on)
             if not tn or not tn.get("can_change"): raise Refused("run_as may not change the node the answer is written on")
         mapping, mid = None, None
@@ -2904,7 +2904,7 @@ class Worker:
                 ans = ctx["answer"] = s.piece(st, ctx, aid, me, on, mapping, mid, prid, args if tok is None else dict(args, **{nxt["arg"]: tok}), person, grant, cause, item, held)
                 sent, tok = tok, A.next_token(mapping, ans) if ans is not None else None
                 if "last" in nxt and ans is not None: reached = A.last_value(mapping, ans) or reached
-                if tok is not None and tok == sent and "last" in nxt:    # 14 Dec 2026, C1: a full piece whose last value is the one it went on
+                if tok is not None and tok == sent and "last" in nxt:    # a full piece whose last value is the one it went on
                     raise Refused("next.last stalled: the piece sent %r and ended on the same value (more items share it than one piece carries)" % tok[:80])   # from: it cannot advance, so refused, not looped
                 mark(prid, tok or "")
                 if not tok: break
@@ -2925,7 +2925,7 @@ class Worker:
 
     def piece(s, st, ctx, aid, me, on, mapping, mid, rid, args, person, grant, cause, item, held=None):
         """one request out and its answer mapped once (B1..B3, S6): -> the answer (also when this request was mapped before: then nothing is written).
-        The answer fact goes on the work item, the worker's own (W3), never on `on`"""
+        The answer fact goes on the work item, the worker's own, never on `on`"""
         req = {"v": 1, "request_id": rid, "connection": st["connection"], "call": st["call"], "args": args, "as": person,
                "run_as": me, "cause": {k: v for k, v in cause.items() if k != "chain"}, "sent_at": now()}   # the chain stays in the core (v1 request)
         if grant: req["grant"] = grant
@@ -3333,7 +3333,7 @@ class Worker:
         """rule 24 (28 Nov 2026): `see` for the account group of the Person the broker's hook fact names (automations.check holds the
         trigger), on one node whose current revision run_as wrote and that run_as may change. The group is the node at that Person's own
         key account-group:<person>, read as the operator, and must be a Group. A live see the group already holds: done, nothing written.
-        From a security review (28 Nov): the target is a record, never a Collection or a Group (a see on one would show everything filed
+        The target is a record, never a Collection or a Group (a see on one would show everything filed
         in it or held by it); and the target's checks run again in the write's own transaction, its row locked (GRANT_PRE), so a
         revision by another writer between the read and the write refuses."""
         tr = ab.get("trigger") or {}
@@ -3381,7 +3381,7 @@ class Worker:
             if not A.is_copy(t["of"]): person = resolve(t["of"], ctx, s.op)
         except Refused as e: raise Refused("account target: %s" % e) from e
         if A.is_copy(t["of"]):
-            if t["of"] == {"copy": A.MAPPED_PERSON}:               # R23 (30 Nov 2026): only a per_person row that run_as itself wrote
+            if t["of"] == {"copy": A.MAPPED_PERSON}:               # only a per_person row that run_as itself wrote
                 f = ctx.get("fact") or {}
                 m = read(s.op, f.get("mapping")) if isinstance(f.get("mapping"), str) and A.UUID.match(f["mapping"]) else None
                 if not (f.get("kind") == "mapped" and ctx.get("fact_by") == str(me) and m and by_operator(m)
@@ -3399,7 +3399,7 @@ class Worker:
         return coll, pre
 
     def own_slot(s, t, ctx, me, ab):
-        """R23 on a schedule (12 Dec 2026: the own-Person exception, no looser): a copied `of` only as a for_each {kind: Person,
+        """The same on a schedule (12 Dec 2026: the own-Person exception, no looser): a copied `of` only as a for_each {kind: Person,
         grant: C} slot's own Person ({copy: node}, A.own_person_slot), with `grant` C. That Person must be ctx.trigger.person, which
         run() sets only after grant_owner found them again with their Grant good, and the item's own node, still a live Person run_as
         sees; and their Grant on C good now (grant_good, read again here). Check f reads it once more in the write's own transaction.
@@ -3414,11 +3414,11 @@ class Worker:
         if not s.grant_good(held, fe["grant"], me): raise Refused("f: the slot's Person has no good Grant on %s to run_as now" % fe["grant"])
 
     def lifetime(s, ch):
-        """C7: dependents of ended owners end (core_end_cascade): life_batch nodes a transaction, at most life_batches a tick, as the worker"""
+        """dependents of ended owners end (core_end_cascade): life_batch nodes a transaction, at most life_batches a tick, as the worker"""
         if LIFE_ON[0] is None:
             with S.tx(S.ALL) as c: LIFE_ON[0] = c.execute("SELECT to_regprocedure('core_end_cascade(integer)') IS NOT NULL").fetchone()[0]
         if not LIFE_ON[0] or not s.limits(): return               # the Limits record: on() reads it only while automations are on
-        wid, now = s.wid or S.seedkeys.key_id(s.op, "core:worker"), time.monotonic()   # as C6's clock
+        wid, now = s.wid or S.seedkeys.key_id(s.op, "core:worker"), time.monotonic()   # the clock core_ended_at reads
         if ch or now >= NEXT_LIFE[0]:
             NEXT_LIFE[0] = now + CLAIM_S
             for _ in range(LIMS["life_batches"]):
@@ -3453,15 +3453,15 @@ class Worker:
             with CL: TICK["t0"], TICK["phase"], TICK["since"], TICK["ms"] = t0, None, None, {}   # worker-seen: the tick under way
             try:
                 live = L.up
-                if L.alone():                                     # the core's own clock: on the one worker (W3's alone()), whether or not worker_on is set
+                if L.alone():                                     # the core's own clock: on the one worker (alone()), whether or not worker_on is set
                     t1 = time.monotonic()
                     try: s.clock()
                     except Exception: bump("errors"); traceback.print_exc()   # its own try: a failed clock never skips the tick
                     t2 = time.monotonic()
-                    try: s.lifetime(s.changed)                    # C7: the cascade, beside the clock (step-04 rev 10's box: outside on())
+                    try: s.lifetime(s.changed)                    # the cascade, beside the clock (step-04 rev 10's box: outside on())
                     except Exception: bump("errors"); traceback.print_exc()
                     with CL: TICK["ms"]["clock"] = round((t2 - t1) * 1000); TICK["ms"]["lifetime"] = round((time.monotonic() - t2) * 1000)
-                if not L.alone():                                 # W3 (SR2 M11): one worker at a time, the listener up or down
+                if not L.alone():                                 # one worker at a time, the listener up or down
                     s.active = False                              # queue-first: no runner claims on a standby process
                     with CL: C["on"] = 0; C["standby"] = 1         # another process runs this brain's worker
                 elif s.on():
@@ -3504,20 +3504,20 @@ class Worker:
 
 
     def clock(s):
-        """C2: grants past their end time get their lapse record (core_lapse_due, at most LIM a call; a full batch calls it again at once)"""
+        """grants past their end time get their lapse record (core_lapse_due, at most LIM a call; a full batch calls it again at once)"""
         t = time.time()
         with s.lk: named, s.clock_named = s.clock_named, False
         if not named and t < s.next_lapse: return
-        wid = s.wid or S.seedkeys.key_id(s.op, "core:worker")    # W3: on() sets s.wid only while automations are on; the clock runs either way
+        wid = s.wid or S.seedkeys.key_id(s.op, "core:worker")    # on() sets s.wid only while automations are on; the clock runs either way
         with S.tx(wid) as c: n, nxt = c.execute("SELECT lapsed, next_due FROM core_lapse_due(%s)", (LIM,)).fetchone()
         s.next_lapse = t if n >= LIM else min(t + CLAIM_S, nxt.timestamp() if nxt else t + CLAIM_S)
 
 
-GRANT_NOT = ("Collection", "Group")   # the grant step: kinds a grant step never targets (security review 28 Nov, MED)
+GRANT_NOT = ("Collection", "Group")   # the grant step: kinds a grant step never targets
 
 
 def grant_checks(c, me, nid):
-    """the grant step's target checks in the grant's own transaction (security review 28 Nov, MED): as run_as, the target row locked FOR
+    """the grant step's target checks in the grant's own transaction: as run_as, the target row locked FOR
     UPDATE under core_may_change; its current revision by run_as; not a Collection or a Group -> None, or why"""
     c.execute("SELECT set_config('core.caller', %s, true)", (str(me),))
     r = c.execute("SELECT body, by::text FROM node WHERE id = %s AND core_may_change(id) FOR UPDATE", (nid,)).fetchone()

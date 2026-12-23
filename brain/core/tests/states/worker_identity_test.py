@@ -29,7 +29,7 @@ class Fail(Exception):
 
 
 COLL = seedkeys.key_id(OP, "worker:automations"); QUEUE = seedkeys.key_id(OP, "worker:queue")
-WID = seedkeys.key_id(OP, "core:worker")                          # W3: the worker's identity, the operator's seed key core:worker
+WID = seedkeys.key_id(OP, "core:worker")                          # the worker's identity, the operator's seed key core:worker
 A_BILL, A_MEET, A_LATE = u(0xA1), u(0xA2), u(0xA3)
 I_BILL, I_MEET, I_LATE = [seedkeys.key_id(OP, "automation-identity:%s" % a) for a in (A_BILL, A_MEET, A_LATE)]
 S_BILL, S_MEET = u(0x51), u(0x52)                                 # billing:accounts, meetings:scope
@@ -52,7 +52,7 @@ def automation(aid, run_as, scope, trigger, name):
 
 
 def mark(caller): return str(CUR["seq"]), "t"
-def top(caller, lo, lim):                                         # W2: a window's top with about lim facts above lo, never past now
+def top(caller, lo, lim):                                         # a window's top with about lim facts above lo, never past now
     seqs = sorted(e["seq"] for e in EVENTS if e["seq"] > int(lo))
     if len(seqs) <= lim: return str(CUR["seq"]), "t", False
     return str(seqs[lim - 1]), "t", True                          # more: it stopped before now
@@ -89,7 +89,7 @@ W.setups = lambda op: {}; W.live_ids = lambda op: frozenset(); W.listed = lambda
 W.S = types.SimpleNamespace(get_node=get_node, write=write, Fail=Fail, seedkeys=seedkeys, op_writer=lambda by: by == OP,
                             AGENT=types.SimpleNamespace(v=None), reads=types.SimpleNamespace(walk=walk),
                             flow=types.SimpleNamespace(mark=mark, top=top, window=window))
-w = W.Worker(OP); w.wid, w.since = WID, "2026-12-01T00:00:00+00:00"   # what on() sets from the core's core_worker() and that node's `at` (W3)
+w = W.Worker(OP); w.wid, w.since = WID, "2026-12-01T00:00:00+00:00"   # what on() sets from the core's core_worker() and that node's `at`
 def queued(): return [(o[0]["body"]["automation"], o[0]["body"]["input"]["node"], o[0]["key"]) for c, o in LOG["writes"] if o and o[0].get("op") == "node" and (o[0].get("body") or {}).get("kind") == "Work"]
 def reset(): [LOG[k].clear() for k in LOG]
 
@@ -165,7 +165,7 @@ for _ in range(4): w.triggers()
 order = [int(k.rsplit("/", 1)[1]) for _, _, k in queued()]
 check("items are queued in fact id order across identities, pages and ticks", order == sorted(order) and len(order) == 9, order)
 
-# worker refs: a work item is the worker's bookkeeping (W3); it carries references only, never a copy of the trigger fact or an earlier body
+# worker refs: a work item is the worker's bookkeeping; it carries references only, never a copy of the trigger fact or an earlier body
 ins = [o[0]["body"]["input"] for c, o in LOG["writes"] if o and o[0].get("op") == "node" and (o[0].get("body") or {}).get("kind") == "Work"]
 check("work items carry references only (node, event, on): no fact, no prev", ins and all(set(x) == {"node", "event", "on"} for x in ins), ins[:2])
 # the run reads the trigger fact as run_as: seen -> (its body, who wrote it); not seen or not that id -> (None, None)

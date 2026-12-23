@@ -1,1 +1,1 @@
-{"method": "CONNECT", "target": "brain.vexa.ai:443", "expect": "edge-400", "why": "authority-form"}
+{"method": "CONNECT", "target": "brain.example.com:443", "expect": "edge-400", "why": "authority-form"}

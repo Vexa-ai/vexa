@@ -14,7 +14,7 @@ Who may sign in (allow-list mode, always on): an account of the provider whose a
 id token's domain claim (`hd`) names the address's own domain, which is on <HD>. Every admitted account is a person whose id is
 derived from its subject alone, and its own person node is made, as that person, at its first sign-in. Step 72 (the operator is a role, not an account): nobody signs in as the install root (seedkeys.OPERATOR, the database's core_operator(): the seed
 key space, the deploy tooling's and brain-api's own identity). <OPERATOR> is still read (it must be on <ALLOW>) but names no identity any more:
-that address signs in as its own person, which a C17 attach may send to the person who holds the operator's role. The role is
+that address signs in as its own person, which an attach may send to the person who holds the operator's role. The role is
 membership of operator:group; its rights need a step-up (elevated(): a session signed in at signin_path()?elevate=1 with the
 provider's fresh re-authentication, for FRESH_SECONDS), which server.tx marks on the transaction as core.elevated. An open session
 steps up too (72.3) when its person is on the operator's invite list and a member of operator:group (open_may_step_up); while it is
@@ -23,10 +23,10 @@ More providers (off by default; BRAIN_SIGNIN_PROVIDERS, provider.added): each pr
 declared one, at its own signin_path and callback_path, through the same start, callback and checks, run with its own settings
 (cfg["added"]; doors() names the provider of a settings dict). The state, the session and every seal made from it carry which provider
 it was (`i`, the settings' tag), and are refused through any other. Its people are always open persons, with ids of their own
-issuer (open_id): an address equal to someone else's joins nothing, no sign-in of it is added to a person (C17) or approves one,
+issuer (open_id): an address equal to someone else's joins nothing, no sign-in of it is added to a person or approves one,
 it never steps up, and its word on an address is not the verified_email others act on. Admission: its domains, else the open sign-in mode.
 The confirm origin and the MCP connector sign in with the declared provider alone.
-Open sign-in (R31 §2.2; off by default, on with BRAIN_OPEN_SIGNIN=1): also any other account of the provider whose
+Open sign-in (off by default, on with BRAIN_OPEN_SIGNIN=1): also any other account of the provider whose
 address it verified, personal accounts included, except an address in a domain of <HD> (our own domains sign in only
 through the allow-list, with the provider's `hd` proof). An open person is a person of its subject, never the operator; at its first
 sign-in one write makes, as that person, its person node and its private group (key account-group:<person>, the person its only
@@ -68,7 +68,7 @@ CFG = None   # configure()'s answer; None: sign-in is off
 AGENT = "browser"   # the `agent` claim a session's calls carry (server.AGENT): its refusals are the agent refusals
 
 PROVIDER = None                  # the one provider (provider.P), its declaration read at import (use)
-AUTH_URL = TOKEN_URL = None      # the provider's own doors, pinned (review C3): the id token is trusted because it comes straight
+AUTH_URL = TOKEN_URL = None      # the provider's own doors, pinned: the id token is trusted because it comes straight
 ISS = ()                         # from its token door over TLS (OIDC Core 3.1.3.7); ISS: the issuers its id tokens may name
 PICTURE = None                   # a profile picture's address: https on the provider's own image host only
 LOOPBACK = ("127.0.0.1", "localhost", "::1")
@@ -176,7 +176,7 @@ SAFE_PATH = re.compile(r"/(?![/\\])[A-Za-z0-9\-._~/?=&%+,]*\Z")
 
 
 def safe_callback(v):
-    """review H2: only a path on this site -> the path or None. One leading "/", only letters, digits and - . _ ~ / ? = & % + , (no
+    """only a path on this site -> the path or None. One leading "/", only letters, digits and - . _ ~ / ? = & % + , (no
     scheme, no backslash, "@", space or control character) and no "//"; the same after percent-decoding, as often as it changes (at
     most 4 layers, more is refused)."""
     if not isinstance(v, str) or not 0 < len(v) <= 512: return None
@@ -191,7 +191,7 @@ def safe_callback(v):
 
 
 def admitted(cfg, addr, hd):
-    """an exact allowed address, in a domain of <HD>, whose id token's `hd` names that same domain (review C4: the provider is
+    """an exact allowed address, in a domain of <HD>, whose id token's `hd` names that same domain (the provider is
     authoritative for a Workspace address only when `hd` names its domain; no `hd`, a personal account, is never admitted)"""
     if not isinstance(addr, str) or not isinstance(hd, str) or addr.count("@") != 1: return False
     a = addr.lower(); dom = a.split("@")[1]
@@ -216,7 +216,7 @@ INVITES_KEY = "signin:invited"   # the invite list: one node at this key in the 
 
 
 def invited(cfg, addr, sub):
-    """open sign-in "invited" (R31: before the switch, only us and the persons we invite): the address or the provider's subject is on
+    """open sign-in "invited" (before the switch, only us and the persons we invite): the address or the provider's subject is on
     the operator's invite list, read fresh on every call (no cache: taking someone off ends their session on their next request).
     The list is the node keyed signin:invited in the operator's namespace, body {"kind": "Invites", "addresses": [...],
     "subjects": [...]}, read as the operator and trusted only when its current revision was written by the operator (server.op_writer);
@@ -229,7 +229,7 @@ def invited(cfg, addr, sub):
 
 def listed(addr, sub):
     """the address or the provider's subject is on the operator's invite list itself, whatever the open sign-in mode (invited's read).
-    Step 72: an open person on the list may take an allow-list sign-in by C17 (attach_seen). Any fault: False"""
+    Step 72: an open person on the list may take an allow-list sign-in by attaching it (attach_seen). Any fault: False"""
     try:
         op = S.seedkeys.OPERATOR
         with S.tx(op) as c:
@@ -280,7 +280,7 @@ def rate_ok(cfg, addr, new):
 
 
 def open_id(operator, sub, iss=None):
-    """an open person's person id: its own namespace (review #2), so an account that once signed in through the allow-list and later
+    """an open person's person id: its own namespace, so an account that once signed in through the allow-list and later
     comes back as an open person (its domain off <HD>, an address renamed) is a new person with none of its old grants. iss: an added provider's issuer, in a namespace of its own (an issuer holds no
     space, so no two pairs of issuer and subject read the same)"""
     if iss: return str(uuid.uuid5(PERSON_NS, "issuer:%s %s %s" % (operator, iss, sub)))
@@ -322,7 +322,7 @@ TOKEN_NAME = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+\Z")
 
 
 def strict(h):
-    """-> None, or (status, error) and the connection is to close: the request target is a path (origin-form, review L1), every
+    """-> None, or (status, error) and the connection is to close: the request target is a path (origin-form), every
     header name is a token (review2 N1), exactly one Content-Length of digits or none (L2), no Transfer-Encoding at all (L2)"""
     if not h.path.startswith("/") or h.path.startswith("//"): return 400, "the request target must be a path"
     if any(not TOKEN_NAME.match(k) for k in h.headers.keys()): return 400, "a header name that is not a token"
@@ -478,7 +478,7 @@ def session_value(cfg, v):
     try: p = str(uuid.UUID(s.get("p")))
     except Exception: return None
     if S.erased(p): return None                                         # an erased account's cookies stop at once
-    if s.get("k") and not credential_live(s.get("k"), p): return None   # C17: an added sign-in stops with its record
+    if s.get("k") and not credential_live(s.get("k"), p): return None   # an added sign-in stops with its record
     OPEN.v = m in ("c", "t")                                            # a test person runs on an open person's budget
     return p
 
@@ -697,7 +697,7 @@ def test_make(cfg, me, made, rid=None, sent=None):
     if not cnt:
         try: most = S.limits.get("made_people")                        # the operator's Limits record; missing or invalid: refused
         except (S.limits.Missing, S.Fail) as e: return 503, "refused while the operator's limits are unreadable (%s)" % e, None
-    try:      # count and claim in one transaction, under a per-owner lock (review T1 LOW a)
+    try:      # count and claim in one transaction, under a per-owner lock
         with S.tx(me) as c:                                             # the owner sees every test person it made (it holds change)
             c.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", ("test-new:" + me,))
             live = live_of(c, me)
@@ -887,7 +887,7 @@ def test_used(t):
 
 
 def cookie(cfg, name, value, age, same):
-    """host-only (review L4: __Host- outside loopback), HttpOnly, Path=/, Secure outside loopback. The session is SameSite=Strict (no
+    """host-only (__Host- outside loopback), HttpOnly, Path=/, Secure outside loopback. The session is SameSite=Strict (no
     cross-site request carries it, top-level navigations included); the sign-in state is Lax (it must come back on the provider's redirect)"""
     return ("Set-Cookie", "%s=%s; Path=/; Max-Age=%d; HttpOnly; SameSite=%s%s" % (name, value, age, same, "; Secure" if cfg["secure"] else ""))
 
@@ -913,7 +913,7 @@ def auth_request(cfg, state, nonce, verifier, prompt=None, max_age=None):
 
 def start(cfg, h, q):
     state, verifier, nonce = secrets.token_urlsafe(24), secrets.token_urlsafe(48), secrets.token_urlsafe(16)
-    add = {"a": 1} if first(q, "attach") == "1" else {}                     # C17: a sign-in to add, not to sign in with
+    add = {"a": 1} if first(q, "attach") == "1" else {}                     # a sign-in to add, not to sign in with
     if not add and first(q, "elevate") == "1": add = {"el": 1}              # step 72: a step-up, the provider asked to re-authenticate
     if cfg.get("tag"):                                                      # an added provider: its state names it; no sign-in to add, no step-up
         if add.get("a"): return refuse(cfg, h, "This sign-in cannot be added to a person.")
@@ -962,7 +962,7 @@ def callback(cfg, h, q):
     fresh = StepState(bool(st.get("el")), st.get("t"))
     person, addr, hd, mode, sub, k = provider_admit(cfg, code, st.get("v") or "", st.get("n") or "", open_signin=True, attach=bool(st.get("a")), fresh=fresh,
                                                     landing=landing_name(st.get("cb")))
-    if st.get("a"): return attach_back(cfg, h, st, addr, hd, mode, sub, k)   # C17: nothing written for a sign-in to add
+    if st.get("a"): return attach_back(cfg, h, st, addr, hd, mode, sub, k)   # nothing written for a sign-in to add
     if not person: return refuse(cfg, h, addr or again)
     now = int(time.time()); exp, sid = now + cfg["seconds"], secrets.token_urlsafe(16)
     el = step_stamp(fresh, mode, person, addr, sub, now) if st.get("el") else {}
@@ -992,7 +992,7 @@ def provider_admit(cfg, code, verifier, nonce, open_signin, attach=False, fresh=
         ok, why, facts = step_proof(c, getattr(fresh, "el", False), getattr(fresh, "since", None))
         fresh.append(ok)
         if isinstance(fresh, StepState): fresh.why, fresh.facts = why, facts
-    dc = doors(cfg).domain_claim                                          # the claim that proves the Workspace domain (review C4)
+    dc = doors(cfg).domain_claim                                          # the claim that proves the Workspace domain
     addr, hd = c.get("email"), c.get(dc) if isinstance(c.get(dc), str) else ""
     if c.get("email_verified") is not True or not isinstance(addr, str): return None, "%s did not confirm this address." % doors(cfg).name, None, None, None, None
     mode = mode_of(cfg, addr, hd, open_signin)
@@ -1002,7 +1002,7 @@ def provider_admit(cfg, code, verifier, nonce, open_signin, attach=False, fresh=
     got = signin_callback.admit_person(cfg, c, addr, mode, attach)
     if got is None: return None, None, None, None, None, None
     person, k, bound = got
-    if attach:                                                            # C17: a sign-in to add: checked as any, nothing written
+    if attach:                                                            # a sign-in to add: checked as any, nothing written
         if not unused(cfg, mode, addr, c["sub"], k): return None, "This sign-in already has a person here.", None, None, None, None
         return None, addr, hd, mode, c["sub"], k
     return signin_callback.admit_written(cfg, c, person, addr, hd, mode, k, bound, landing=landing)
@@ -1031,7 +1031,7 @@ def profile(person, c, fill=None):
     """the Person node's `name`, `picture` and `email`, from the verified id token, written as that Person: one merge edit of only the fields
     that are missing or differ, at the revision read (so a sign-in made it, and a later sign-in with a new name or picture changes it).
     Nothing when they already match, when the node is not a Person, or on any fault: it never refuses a sign-in and admits no one.
-    fill: the sign-in was added to this person (C17): only fields that are missing are filled, so two sign-ins never undo each other."""
+    fill: the sign-in was added to this person: only fields that are missing are filled, so two sign-ins never undo each other."""
     want = claims_profile(c)
     if not want: return
     try:
@@ -1213,7 +1213,7 @@ def verified_email(person, c):
     the newest such fact names another address (or there is none); never refuses a sign-in. -> the address written, or None."""
     addr = claims_profile(c).get("email")
     if not addr or not isinstance(c.get("iss"), str) or not isinstance(c.get("sub"), str): return None
-    op, k = S.seedkeys.OPERATOR, credential_key(c["iss"], c["sub"])       # C17: one fact per sign-in, so two that alternate write nothing
+    op, k = S.seedkeys.OPERATOR, credential_key(c["iss"], c["sub"])       # one fact per sign-in, so two that alternate write nothing
     try:
         try: S.write(op, [{"op": "node", "key": "identity:" + person, "body": {"kind": "PersonIdentity", "of": person}, "as": "i"},
                           {"op": "link", "src": person, "dst": "i", "kind": "see"}])
@@ -1232,7 +1232,7 @@ def verified_email(person, c):
 
 def budget_nodes(cfg, person):
     """the open person's node budget, written by the operator (only the operator writes a limit: 27-filing.sql fact_reserved): a node
-    keyed node-budget:<person> in the operator's namespace, its "nodes" limit (server.budget lifts it in count mode), and `see` on it for the person (review #1: never
+    keyed node-budget:<person> in the operator's namespace, its "nodes" limit (server.budget lifts it in count mode), and `see` on it for the person (never
     change, which would let the person end the operator's change). Made once: a repeat finds the key and writes nothing.
     -> True when it exists."""
     try:
@@ -1243,18 +1243,18 @@ def budget_nodes(cfg, person):
     except S.Fail: return False
 
 
-# ---- C17: one person, several sign-ins ---------------------------------------------------------------------------------------
+# ---- one person, several sign-ins ---------------------------------------------------------------------------------------
 # A sign-in is a credential of a person: the issuer's subject (iss, sub). A credential with no record signs in as before (person_of,
 # open_id, after_erase). A record sends it to one person instead: written only by the operator, once, when that person approved the code
 # of a browser with the issuer's fresh proof of the credential. A record never names the operator, is never inferred from what two
 # sign-ins have in common, and stops counting when the operator sets `ended` on it or its person is erased.
 def credential_key(iss, sub):
-    """C17: a sign-in's key: the sha256, in hex, of its issuer (with or without https://: one issuer) and its subject"""
+    """a sign-in's key: the sha256, in hex, of its issuer (with or without https://: one issuer) and its subject"""
     return hashlib.sha256((str(iss).split("://")[-1] + "\0" + str(sub)).encode()).hexdigest()
 
 
 def credential_read(k):
-    """C17: (body, by) of the record of sign-in k, read as the operator, or None. A fault raises"""
+    """(body, by) of the record of sign-in k, read as the operator, or None. A fault raises"""
     with S.tx(S.seedkeys.OPERATOR) as c:
         r = c.execute("SELECT body, by FROM node WHERE id = %s AND core_may_see(id)", (S.seedkeys.sid(CREDENTIAL + k),)).fetchone()
     b = (json.loads(r[0]) if isinstance(r[0], str) else r[0]) if r else None
@@ -1262,7 +1262,7 @@ def credential_read(k):
 
 
 def credential_of(k, mode, quiet=True):
-    """C17: the person sign-in k was added to, or None: its record's current revision is the operator's (server.op_writer, as the invite
+    """the person sign-in k was added to, or None: its record's current revision is the operator's (server.op_writer, as the invite
     list), it is not ended, its kind of sign-in is `mode` (None: any), and its person is neither the operator nor erased. quiet=False:
     a fault raises (credential_live tells a database away from a record that is gone)"""
     try: r = credential_read(k) if isinstance(k, str) else None
@@ -1276,7 +1276,7 @@ def credential_of(k, mode, quiet=True):
 
 
 def credential_live(k, p):
-    """C17: a seal of an added sign-in (a session, or mcpauth's) still names person p: credential_of, read at most every PAIR_REVOKE_TTL
+    """a seal of an added sign-in (a session, or mcpauth's) still names person p: credential_of, read at most every PAIR_REVOKE_TTL
     seconds per (k, p). The database away: the last answer (none: live), as pair_revoked"""
     now = time.time()
     with LOCK:
@@ -1292,7 +1292,7 @@ def credential_live(k, p):
 
 
 def credential_bind(k, p, mode, via=None):
-    """C17: the record of sign-in k for person p, written by the operator once, `see` on it for p (the person sees its sign-ins, the
+    """the record of sign-in k for person p, written by the operator once, `see` on it for p (the person sees its sign-ins, the
     system acts on them); `via`: the record key of the sign-in that approved it (None: the person's first, unrecorded one), so a
     sign-in added against the person's will is followed to every sign-in it added in turn. A record there before is never rewritten
     here. -> True when the record names p"""
@@ -1304,7 +1304,7 @@ def credential_bind(k, p, mode, via=None):
 
 
 def unused(cfg, mode, e, sub, k):
-    """C17: a sign-in that may be added: no record of it at all (an ended one included: adding it again is the operator's edit), and the
+    """a sign-in that may be added: no record of it at all (an ended one included: adding it again is the operator's edit), and the
     person it would sign in as on its own (person_of or open_id, then after_erase) is not the operator and has no node yet"""
     op = S.seedkeys.OPERATOR
     try:
@@ -1326,16 +1326,16 @@ def unused(cfg, mode, e, sub, k):
 #   POST /api/auth/pair/approve   -> {that same who}: a browser signed in directly (mode a or c, not paired) confirms as itself
 #   GET|POST the approve door     -> the same as plain HTML with no script (type the code, see, approve)
 # The code alone gives nothing: only the browser with the cookie sealed with it can take the session, and only after a person
-# signed in elsewhere typed it and pressed Approve. Starting a code writes nothing (review 1: the fact table is append-only, so
+# signed in elsewhere typed it and pressed Approve. Starting a code writes nothing (the fact table is append-only, so
 # an anonymous door must not write): the pending request lives only in its browser's sealed cookie. Only an approval writes (one
 # fact, by a signed-in person, limited per minute), and taking it writes one more; both on one operator node (key signin:pairs) under a
 # per-code advisory lock, so every replica sees the same pair and each is used once. The cost: the approver is not shown which
 # browser started it (nothing about it is stored before approval), so the form says so and wants that browser in front of them.
 # The paired session is the approver's (same person, mode and admission, re-checked on every request), marked paired (pp): it cannot
-# approve a code, use the doors (made people, their keys, enter links) or start an outside credential flow (review 2); it stops at the approver's
-# session's expiry at the latest, and the approver's sign-out stops it on every replica (review 3: a pair-revoked fact, written at
+# approve a code, use the doors (made people, their keys, enter links) or start an outside credential flow; it stops at the approver's
+# session's expiry at the latest, and the approver's sign-out stops it on every replica (a pair-revoked fact, written at
 # sign-out only when that session approved a code, read by session_value at most every PAIR_REVOKE_TTL seconds per session).
-# C17: adding a sign-in to a person rides on these doors. The sign-in door with attach=1 runs every check of a sign-in and writes
+# adding a sign-in to a person rides on these doors. The sign-in door with attach=1 runs every check of a sign-in and writes
 # nothing: the issuer's claims go back sealed (attach_back). POST /api/auth/pair/start with {"attach": true} then writes one fact,
 # attach-start (who it is, sealed), so pair/look and pair/approve show the person approving whose sign-in it adds, and refuse the
 # operator, another kind of sign-in and an approver whose own sign-in is older than FRESH_SECONDS. Taking the code writes the record
@@ -1349,11 +1349,11 @@ REVOKE_LIFE = 90 * 86400   # the longest anything pair_revoked guards can live: 
                            # lives 12 h at most (BRAIN_SESSION_SECONDS). An older fact names nothing still live, so the lookup reads
                            # only this window: fact_kind_newest (node, kind, at, id) serves it as a range on at
 PAIR_CODE = re.compile(r"[A-Z0-9]{8}\Z")
-CREDENTIAL = "credential:"   # C17: a sign-in's record: this prefix and the sha256 of its issuer and subject, a key in the operator's namespace
-ATTACH_SECONDS = 600         # C17: how long the sealed proof of a sign-in to add stays good after the issuer's answer
-FRESH_SECONDS = 600          # C17: approving an add needs the approving person's own sign-in of the last 10 minutes
-CLIVE: dict = {}                   # C17: (k, person) -> (checked, live): credential_live's answers, kept PAIR_REVOKE_TTL seconds
-PRATE, PTRY, PREVOKED = {}, {}, {}  # type: ignore[var-annotated]                 # this file's own minute windows (review 4: never the shared table); os -> (checked, revoked)
+CREDENTIAL = "credential:"   # a sign-in's record: this prefix and the sha256 of its issuer and subject, a key in the operator's namespace
+ATTACH_SECONDS = 600         # how long the sealed proof of a sign-in to add stays good after the issuer's answer
+FRESH_SECONDS = 600          # approving an add needs the approving person's own sign-in of the last 10 minutes
+CLIVE: dict = {}                   # (k, person) -> (checked, live): credential_live's answers, kept PAIR_REVOKE_TTL seconds
+PRATE, PTRY, PREVOKED = {}, {}, {}  # type: ignore[var-annotated]                 # this file's own minute windows (never the shared table); os -> (checked, revoked)
 
 
 def k_pair(cfg): return hmac.new(cfg["k_session"], b"pair", hashlib.sha256).digest()   # its own key: never a session's seal
@@ -1372,7 +1372,7 @@ def pair_hash(cfg, code): return hmac.new(k_pair(cfg), code.encode(), hashlib.sh
 
 def pair_addr(h):
     """the caller for the start window: Cloudflare's own header when present (it overwrites any value a client sends), else the socket;
-    never X-Forwarded-For (review 4). Spoofing it only buys codes that are cookies: start writes nothing"""
+    never X-Forwarded-For. Spoofing it only buys codes that are cookies: start writes nothing"""
     v = (h.headers.get("CF-Connecting-IP") or "").strip()[:64]
     a = getattr(h, "client_address", None); return v or (a[0] if a else "")
 
@@ -1436,7 +1436,7 @@ def pair_revoked(os_, here=True):
 def pair_signout(s_, kind="signed-out"):
     """at sign-out (or an OAuth grant's revoke, kind grant-revoked): a fact naming it, so every replica stops the session, what it
     approved with a code, and the sessions made under it, within PAIR_REVOKE_TTL s (pair_revoked).
-    -> False when that could not be written (twice): the sign-out then answers 503 instead of claiming success (re-review 2)"""
+    -> False when that could not be written (twice): the sign-out then answers 503 instead of claiming success"""
     if not CFG or not isinstance(s_, str) or not s_: return True
     for _ in range(2):
         try:
@@ -1454,7 +1454,7 @@ def attach_cookie_name(cfg): return "__Host-brain-attach" if cfg["secure"] else 
 
 
 def attach_back(cfg, h, st, e, hd, mode, sub, k):
-    """C17: the issuer's answer for a sign-in to add. Nothing is written: its claims, sealed with their own key for ATTACH_SECONDS, go to
+    """the issuer's answer for a sign-in to add. Nothing is written: its claims, sealed with their own key for ATTACH_SECONDS, go to
     this browser, which then shows a code (pair_start) for its person to approve where that person is signed in"""
     if not k: return refuse(cfg, h, e or "The sign-in was not completed. Please try again.")
     v = seal(k_attach(cfg), {"g": cfg["gen"], "e": e, "hd": hd, "m": mode, "u": sub, "k": k, "x": int(time.time()) + ATTACH_SECONDS})
@@ -1464,7 +1464,7 @@ def attach_back(cfg, h, st, e, hd, mode, sub, k):
 
 
 def attach_proof(cfg, h):
-    """C17: the sealed claims attach_back gave this browser, while good, or None"""
+    """the sealed claims attach_back gave this browser, while good, or None"""
     a = unseal(k_attach(cfg), cookies(h).get(attach_cookie_name(cfg)) or "")
     if not a or a.get("g") != cfg["gen"] or not isinstance(a.get("x"), int) or a["x"] < time.time() or a.get("m") not in ("a", "c") \
             or not isinstance(a.get("hd"), str) or not all(isinstance(a.get(f), str) and a[f] for f in ("e", "u", "k")): return None
@@ -1472,7 +1472,7 @@ def attach_proof(cfg, h):
 
 
 def attach_start(cfg, hh, add):
-    """C17: the fact that code hh adds sign-in add["k"]: {kind attach-start, h, k, m, s: who it is, sealed with k_attach} on signin:pairs.
+    """the fact that code hh adds sign-in add["k"]: {kind attach-start, h, k, m, s: who it is, sealed with k_attach} on signin:pairs.
     The table never keeps who in clear; only this core shows it, to the person approving. -> True when written"""
     try:
         nid = pair_node()
@@ -1484,7 +1484,7 @@ def attach_start(cfg, hh, add):
 
 
 def kind_ok(d, m):
-    """C17: a sign-in of kind m may be added to the person of session d: the same kind; or (step 72) an allow-list sign-in added to an
+    """a sign-in of kind m may be added to the person of session d: the same kind; or (step 72) an allow-list sign-in added to an
     open person whose own address or subject the operator put on its invite list (listed), so the person who holds the operator's
     role keeps the personal account it signed up with and also signs in as itself through its team address. Never the other way
     (an open sign-in never joins an allow-list person), never a test or paired session (pair_approver refuses those first). The open
@@ -1505,7 +1505,7 @@ def role_holder(p):
 
 
 def attach_seen(cfg, w, me, d):
-    """C17: for a code that adds a sign-in (its attach-start fact w): {e, k, m} when the approving person me may add it, else {status,
+    """for a code that adds a sign-in (its attach-start fact w): {e, k, m} when the approving person me may add it, else {status,
     error}; None for a plain code. Never to the install root; the same kind of sign-in, or an allow-list one to an open person on the
     operator's invite list (kind_ok); the approver's own sign-in of the last FRESH_SECONDS, so a cookie left open or taken cannot give
     a lasting sign-in"""
@@ -1519,7 +1519,7 @@ def attach_seen(cfg, w, me, d):
 
 
 def attach_bind(cfg, add, a):
-    """C17: under the code's lock, sign-in `add` becomes a credential of the approving person (the approval a): that person is neither the
+    """under the code's lock, sign-in `add` becomes a credential of the approving person (the approval a): that person is neither the
     operator nor erased, of the same kind of sign-in, and the sign-in is still unused, or already this person's (a retry). -> True"""
     d = a.get("d") if isinstance(a.get("d"), dict) else {}
     p = d.get("p")
@@ -1535,7 +1535,7 @@ def pair_start(cfg, h, body):
     x = int(time.time()) + PAIR_SECONDS
     nxt = body.get("next") if isinstance(body, dict) else None
     nxt = nxt if safe_callback(nxt) and (nxt == LANDING or nxt.startswith(LANDING + "/") or nxt.startswith(LANDING + "?")) else LANDING
-    add = attach_proof(cfg, h) if body.get("attach") is True else None    # C17: a code to add a sign-in: one per proof
+    add = attach_proof(cfg, h) if body.get("attach") is True else None    # a code to add a sign-in: one per proof
     if add and not attach_start(cfg, pair_hash(cfg, code), add): return h.send(503, {"error": "busy"}, headers=OWN)
     ck = seal(k_pair(cfg), dict({"g": cfg["gen"], "h": pair_hash(cfg, code), "w": secrets.token_urlsafe(24), "x": x, "n": nxt}, **({"a": add} if add else {})))
     return h.send(200, {"code": code[:4] + "-" + code[4:], "expires_at": x, "attach": bool(add)},
@@ -1597,7 +1597,7 @@ def pair_approve(cfg, h, code, me, d):
         with S.tx(S.seedkeys.OPERATOR) as c:
             c.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", ("pair:" + hh,))
             if pair_read(c, nid, "pair-approved", hh): return 409, "already_approved"
-            w = pair_read(c, nid, "attach-start", hh)                    # C17: the approval names the sign-in it adds
+            w = pair_read(c, nid, "attach-start", hh)                    # the approval names the sign-in it adds
             c.execute("INSERT INTO fact (node, body, source) VALUES (%s, %s, 'signin')",
                       (nid, json.dumps(dict({"kind": "pair-approved", "h": hh, "os": d.get("s"), "d": keep, "at": int(time.time())}, **({"k": w["k"]} if w else {})))))
     except Exception: return 503, "busy"
@@ -1634,7 +1634,7 @@ def pair_form(err=None, code=""):
 
 
 def pair_html(cfg, h, m, body):
-    """the approve door with no script: GET the form (never filled from the link: review 5), POST step=look shows what approving does,
+    """the approve door with no script: GET the form (never filled from the link), POST step=look shows what approving does,
     POST step=approve gives the approval"""
     import html as _h
     me, d = pair_approver(cfg, h)

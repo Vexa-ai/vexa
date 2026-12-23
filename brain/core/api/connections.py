@@ -45,7 +45,7 @@ What it adds to the core, and nothing else:
              The core names no provider, label or page: they are the declaring package's data (a link, nothing else needed). A GET that writes, so it runs only for a top-level navigation the person made on
              this origin (Sec-Fetch-Mode navigate, Dest document, Site same-origin, User ?1; no prefetch or prerender); any other
              navigation gets this origin's page with one Connect press (confirm()), and writes nothing; Google's consent must prompt: SameSite=Strict alone would let any
-             sibling-domain page send him here signed in (review 1123 #1). After his consent the callback also issues the sensor grant
+             sibling-domain page send him here signed in. After his consent the callback also issues the sensor grant
              (90 days), so the brain may read what he just connected for it; any other consent is not granted by itself.
       sensors role, any caller of the core (bearer token or session), for the CALLER's own data only:
         POST /api/connections/<sensor>             -> POST /api/internal/sensor/<sensor> (owner := the caller: its own data only;
@@ -654,7 +654,7 @@ def sign_in_next(ss, gid, opened=None):
 # see, of the kind the settings name, written (its current revision) by a member of the group the settings name; its owner is the
 # Person whose account group holds change on the Collection the node's writer filed it in, and whose one service user record
 # (bound_user: found by its `about` link, written by the identity first_grant names) names the node's user id. A reader makes only the calls the
-# settings name as a reader's, and each is bound to that one node (security review 28 Nov, HIGH): its args are taken from the node's own
+# settings name as a reader's, and each is bound to that one node: its args are taken from the node's own
 # body by the settings' binding {arg: field}, never from the reader; a reader who sends any other arg or value is refused. A call that
 # binds nothing (a list over all the owner has) is never a reader's. Whatever fails answers "not found" and sends nothing to the
 # broker. This file builds no key: the owner's Grant is found and checked by worker.door_grant.
@@ -769,7 +769,7 @@ def played(me, tid, call, value):
 
 
 def reader_args(body, bind, sent):
-    """a reader's call bound to its one node (security review 28 Nov, HIGH): the args are {arg: body[field]} for each binding, a
+    """a reader's call bound to its one node: the args are {arg: body[field]} for each binding, a
     non-empty string or a whole number from the node's own body; the reader may send none of them or exactly those values, nothing
     else -> the args, or None (not found)"""
     if not isinstance(body, dict) or not isinstance(sent, dict): return None
@@ -1374,7 +1374,7 @@ def callback(h, q):
     state, code, err = signin.first(q, "state"), signin.first(q, "code"), signin.first(q, "error")
     gone = [signin.cookie(sc, cfg["cookie"], "", 0, "Lax")]
     if connections_hooks.state_invalid(c, sc, state): return refuse(h, again, gone)
-    with signin.LOCK: out = c["s"] in signin.REVOKED                       # review 1123 #2: signed out since (this process)
+    with signin.LOCK: out = c["s"] in signin.REVOKED                       # signed out since (this process)
     if out or not ((not c.get("i") and signin.admitted(sc, c.get("e"), c.get("hd"))) or opened_ok(sc, c)): return refuse(h, again, gone)   # or no longer admitted
     if connections_hooks.state_reused(c): return refuse(h, again, gone)
     fwd = {"state": state, **{k: v for k, v in (("code", code), ("error", err)) if v}}
@@ -1389,7 +1389,7 @@ def callback(h, q):
         if not isinstance(cid, str) or not re.fullmatch(CID, cid): return refuse(h, "Connected, but the brain may not read it yet. Please try again.", gone)
         if not connections_hooks.grant_read(cfg, c, cid): return refuse(h, "Connected, but the brain may not read it yet. Please try again.", gone)
     # a same-origin hop, not a 302: after Google's cross-site chain the browser withholds the Strict session from a redirected load,
-    # so the panel would look signed out; a navigation this origin's own page starts carries it (review 1123 #3)
+    # so the panel would look signed out; a navigation this origin's own page starts carries it
     body = ("<!doctype html><meta charset=utf-8><meta http-equiv=refresh content='0;url=%s'><title>Connected</title>"
             "<body style='font-family:system-ui;max-width:26rem;margin:4rem auto'><h1>Connected</h1>"
             "<p><a href='%s'>Continue</a></p></body>" % (signin.LANDING, signin.LANDING))
@@ -1402,7 +1402,7 @@ def confirm(h, path, d):
             "margin:4rem auto'><h1>%s</h1><p>%s</p>"
             "<style>@keyframes arm{from{pointer-events:none;opacity:.4}to{pointer-events:auto;opacity:1}}"
             ".go{display:inline-block;padding:.6rem 1rem;border-radius:.5rem;background:#1a73e8;color:#fff;text-decoration:none;"
-            "animation:arm 0s 1s both}</style>"          # pressable after 1 s: a double-click lure cannot land on it (review #1)
+            "animation:arm 0s 1s both}</style>"          # pressable after 1 s: a double-click lure cannot land on it
             "<p><a class=go href='%s'>%s</a></p><p><a href='%s'>Back</a></p></body>" % (title, title, what, path, title, signin.LANDING))
     return h.send(200, raw=body.encode(), ctype="text/html; charset=utf-8",
                   headers=signin.OWN + [("Cross-Origin-Opener-Policy", "same-origin")])

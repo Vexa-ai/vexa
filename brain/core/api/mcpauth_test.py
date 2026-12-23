@@ -25,8 +25,8 @@ if not hasattr(FakeServer, "erased"): FakeServer.erased = staticmethod(lambda p:
 TMP = tempfile.mkdtemp(prefix="mcpauth-test-")
 SECRET = os.path.join(TMP, "client_secret"); open(SECRET, "w").write("s3cret-for-test\n")
 KEYF = os.path.join(TMP, "state.key"); open(KEYF, "wb").write(os.urandom(32))
-BASE = {"BRAIN_GOOGLE_CLIENT_ID": "cid.apps.googleusercontent.com", "BRAIN_GOOGLE_SECRET_FILE": SECRET, "BRAIN_GOOGLE_ALLOW": "operator@vexa.ai,ana@vexa.ai",
-        "BRAIN_GOOGLE_HD": "vexa.ai", "BRAIN_GOOGLE_OPERATOR": "operator@vexa.ai", "BRAIN_OPERATOR": fid(1), "PANEL_ORIGIN": "https://brain.vexa.ai"}
+BASE = {"BRAIN_GOOGLE_CLIENT_ID": "cid.apps.googleusercontent.com", "BRAIN_GOOGLE_SECRET_FILE": SECRET, "BRAIN_GOOGLE_ALLOW": "operator@example.com,ana@example.com",
+        "BRAIN_GOOGLE_HD": "example.com", "BRAIN_GOOGLE_OPERATOR": "operator@example.com", "BRAIN_OPERATOR": fid(1), "PANEL_ORIGIN": "https://brain.example.com"}
 
 # ---- 1. settings ------------------------------------------------------------------------------------------------------------------
 sc = signin.configure(BASE)
@@ -34,7 +34,7 @@ C.add("off without Google sign-in", mcpauth.configure(None) is None)
 C.add("off with BRAIN_MCP_OAUTH=0", mcpauth.configure(sc, {"BRAIN_MCP_OAUTH": "0"}) is None)
 cfg = mcpauth.configure(sc, {})
 C.add("on with sign-in: issuer <origin>/api/oauth, resource <origin>/mcp, Claude's two callbacks and ChatGPT's one",
-      cfg["issuer"] == "https://brain.vexa.ai/api/oauth" and cfg["resource"] == "https://brain.vexa.ai/mcp" and cfg["redirects"] == list(mcpauth.REDIRECTS)
+      cfg["issuer"] == "https://brain.example.com/api/oauth" and cfg["resource"] == "https://brain.example.com/mcp" and cfg["redirects"] == list(mcpauth.REDIRECTS)
       and cfg["redirects"] == list(mcpauth.CLAUDE) + ["https://chatgpt.com/connector_platform_oauth_redirect"], cfg)
 C.add("BRAIN_MCP_REDIRECTS replaces the default list", mcpauth.configure(sc, {"BRAIN_MCP_REDIRECTS": mcpauth.CLAUDE[0]})["redirects"] == [mcpauth.CLAUDE[0]])
 for bad in ("http://claude.ai/cb", "https://claude.ai/cb?x=1", "https://*.claude.ai/cb", "https://a@claude.ai/cb", "https://claude.ai/cb#f"):
@@ -123,26 +123,26 @@ pa, pc = str(_uuid.uuid4()), str(_uuid.uuid4())
 alice = {"p": pc, "e": "alice@gmail.com", "hd": "", "m": "c", "u": "g-alice"}
 C.add("open token: admitted while open sign-in is on, on an open person's budget", ok_as(OPENC, alice) == (pc, pc))
 C.add("open token: stops once open sign-in is off", ok_as(CLOSED, alice) == (None, None))
-C.add("open token: an address in our own domain is refused", ok_as(OPENC, dict(alice, e="eve@vexa.ai"))[0] is None)
-C.add("open token: a subdomain of ours is refused", ok_as(OPENC, dict(alice, e="eve@x.vexa.ai"))[0] is None)
+C.add("open token: an address in our own domain is refused", ok_as(OPENC, dict(alice, e="eve@example.com"))[0] is None)
+C.add("open token: a subdomain of ours is refused", ok_as(OPENC, dict(alice, e="eve@x.example.com"))[0] is None)
 C.add("open token: never the operator", ok_as(OPENC, dict(alice, p=fid(1)))[0] is None)
 C.add("an unknown mode is refused", ok_as(OPENC, dict(alice, m="z"))[0] is None)
-C.add("allow-list token (no m): admitted, no open budget", ok_as(OPENC, {"p": pa, "e": "ana@vexa.ai", "hd": "vexa.ai"}) == (pa, None))
-C.add("allow-list token: a consumer account with our address (no hd) is refused", ok_as(OPENC, {"p": pa, "e": "ana@vexa.ai", "hd": ""})[0] is None)
+C.add("allow-list token (no m): admitted, no open budget", ok_as(OPENC, {"p": pa, "e": "ana@example.com", "hd": "example.com"}) == (pa, None))
+C.add("allow-list token: a consumer account with our address (no hd) is refused", ok_as(OPENC, {"p": pa, "e": "ana@example.com", "hd": ""})[0] is None)
 C.add("who(): an open person carries m and subject; the allow-list nothing", mcpauth.who("c", "s") == {"m": "c", "u": "s"} and mcpauth.who("a", None) == {})
 # step 72: nobody signs in as the install root; an MCP seat signed in with an attached sign-in acts as the one Person, normal power
 C.add("77 allow-list token naming the install root (a token of <OPERATOR>'s address from before): refused",
-      ok_as(CLOSED, {"p": fid(1), "e": "operator@vexa.ai", "hd": "vexa.ai"})[0] is None)
+      ok_as(CLOSED, {"p": fid(1), "e": "operator@example.com", "hd": "example.com"})[0] is None)
 P77 = str(_uuid.uuid4()); _cl = signin.credential_live
 signin.credential_live = lambda k, p: (k, p) == ("k-team", P77)
-seat = {"p": P77, "e": "operator@vexa.ai", "hd": "vexa.ai", "k": "k-team"}
+seat = {"p": P77, "e": "operator@example.com", "hd": "example.com", "k": "k-team"}
 C.add("77 an MCP seat signed in with the team address attached (C17) to an open Person acts as that Person, allow-list (no open budget)",
       ok_as(OPENC, seat) == (P77, None))
 C.add("77 ... and stops once that attach record ends", (setattr(signin, "credential_live", lambda k, p: False), ok_as(OPENC, seat))[1] == (None, None))
 signin.credential_live = _cl
 FakeServer.AGENT.elevated = None
 C.add("77 a connector token is never elevated (server.H.caller marks only a stepped-up cookie session; signin.elevated takes no claims)",
-      signin.elevated({"p": P77, "e": "operator@vexa.ai", "hd": "vexa.ai", "gi": "g", "x": int(time.time()) + 3600, "el": int(time.time()) + 60}, P77) is False)
+      signin.elevated({"p": P77, "e": "operator@example.com", "hd": "example.com", "gi": "g", "x": int(time.time()) + 3600, "el": int(time.time()) + 60}, P77) is False)
 signin.CFG = sc
 
 # an OAuth revoke reaches every replica: revoke writes a grant-revoked fact (signin.pair_signout), revoked() reads it back
@@ -181,7 +181,7 @@ mcpauth.FETCH = lambda url, addr: (200, {}, gptdoc()) if url == GPT else (404, {
 try:
     gv = secrets.token_urlsafe(48); gch = signin.b64e(hashlib.sha256(gv.encode()).digest())
     h = _H(); mcpauth.authorize(cfg, h, gq(response_type="code", client_id=GPT, redirect_uri=GPT_CB, code_challenge=gch, code_challenge_method="S256",
-                                           state="gpt-st", resource="https://brain.vexa.ai/mcp", scope="brain"))
+                                           state="gpt-st", resource="https://brain.example.com/mcp", scope="brain"))
     C.add("ChatGPT authorize (resource named): a redirect to the Google sign-in, not the 400 page", h.sent[0] == 302
           and h.sent[2].get("Location", "").startswith(signin.AUTH_URL + "?"), h.sent[:3])
     h = _H(); mcpauth.authorize(cfg, h, gq(response_type="code", client_id=GPT, redirect_uri=GPT_CB, code_challenge=gch, code_challenge_method="S256",
@@ -190,10 +190,10 @@ try:
     C.add("ChatGPT authorize, another resource: invalid_target back to its redirect, with iss", h.sent[0] == 302 and loc.geturl().startswith(GPT_CB + "?")
           and dict(urllib.parse.parse_qsl(loc.query)).get("error") == "invalid_target" and dict(urllib.parse.parse_qsl(loc.query)).get("iss") == cfg["issuer"], h.sent[:3])
     now = int(time.time())
-    gcode = mcpauth.seal(cfg, "code", {"p": pa, "e": "ana@vexa.ai", "hd": "vexa.ai", "k": None, "c": GPT, "r": GPT_CB, "cc": gch, "a": now, "x": now + 120,
+    gcode = mcpauth.seal(cfg, "code", {"p": pa, "e": "ana@example.com", "hd": "example.com", "k": None, "c": GPT, "r": GPT_CB, "cc": gch, "a": now, "x": now + 120,
                                        "s": secrets.token_urlsafe(16)})
     def gtok(**over):
-        f = {"grant_type": "authorization_code", "code": gcode, "client_id": GPT, "code_verifier": gv, "redirect_uri": GPT_CB, "resource": "https://brain.vexa.ai/mcp"}
+        f = {"grant_type": "authorization_code", "code": gcode, "client_id": GPT, "code_verifier": gv, "redirect_uri": GPT_CB, "resource": "https://brain.example.com/mcp"}
         f.update(over); h = _H(urllib.parse.urlencode({k: v for k, v in f.items() if v is not None}).encode()); mcpauth.token(cfg, h, {}); return h.sent
     st = gtok(client_secret="x")
     C.add("ChatGPT token: a client secret is still refused (401)", st[0] == 401 and st[1].get("error") == "invalid_client", st[:2])
@@ -202,7 +202,7 @@ try:
     st = gtok()
     gat = mcpauth.unseal(cfg, "at", (st[1] or {}).get("access_token", "")[4:]) if st[0] == 200 else None
     C.add("ChatGPT token: a public client's exchange -> a token pair, its audience the resource, its client ChatGPT's id", st[0] == 200 and gat
-          and gat["aud"] == "https://brain.vexa.ai/mcp" and gat["c"] == GPT and gat["p"] == pa and st[1]["refresh_token"].startswith("vxr."), st[:2])
+          and gat["aud"] == "https://brain.example.com/mcp" and gat["c"] == GPT and gat["p"] == pa and st[1]["refresh_token"].startswith("vxr."), st[:2])
     st = gtok(grant_type="refresh_token", code=None, code_verifier=None, redirect_uri=None, refresh_token=(st[1] or {}).get("refresh_token"))
     C.add("ChatGPT refresh: a new pair", st[0] == 200 and st[1].get("access_token", "").startswith("vxa."), st[:2])
 finally:
@@ -239,7 +239,7 @@ class Google(http.server.BaseHTTPRequestHandler):
 
 threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", GPORT), Google).serve_forever, daemon=True).start()
 env = dict(os.environ, API_PORT=str(APORT), BRAIN_OPERATOR=op, BRAIN_GOOGLE_CLIENT_ID=CID, BRAIN_GOOGLE_SECRET_FILE=SECRET,
-           BRAIN_GOOGLE_ALLOW="operator@vexa.ai,ana@vexa.ai", BRAIN_GOOGLE_HD="vexa.ai", BRAIN_GOOGLE_OPERATOR="operator@vexa.ai",
+           BRAIN_GOOGLE_ALLOW="operator@example.com,ana@example.com", BRAIN_GOOGLE_HD="example.com", BRAIN_GOOGLE_OPERATOR="operator@example.com",
            PANEL_ORIGIN=ORIGIN, BRAIN_GOOGLE_TEST="1", BRAIN_GOOGLE_TOKEN_URL="http://127.0.0.1:%d/token" % GPORT, WEBAPP_PORT="0",
            BRAIN_SESSION_KEY_FILE=KEYF, BRAIN_SESSION_EPOCH="1", BRAIN_BUILD="testbuild")
 env.pop("DEV_MOCK_SIGNIN", None)
@@ -270,7 +270,7 @@ FORM = {"Content-Type": "application/x-www-form-urlencoded"}
 
 
 def claims(nonce, **kw):
-    c = {"iss": "https://accounts.google.com", "aud": CID, "sub": "g-operator", "email": "operator@vexa.ai", "email_verified": True, "hd": "vexa.ai",
+    c = {"iss": "https://accounts.google.com", "aud": CID, "sub": "g-operator", "email": "operator@example.com", "email_verified": True, "hd": "example.com",
          "nonce": nonce, "exp": int(time.time()) + 600}
     c.update(kw); return {k: v for k, v in c.items() if v is not None}
 
@@ -280,7 +280,7 @@ def register(redirects=(CB,)):
                "token_endpoint_auth_method": "none", "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"]}))
 
 
-def enter_as(client, email="operator@vexa.ai", sub="g-operator", redirect=CB, **kw):
+def enter_as(client, email="operator@example.com", sub="g-operator", redirect=CB, **kw):
     """authorize -> Google -> callback: -> (code, state back, answer headers, verifier); kw: more of Google's claims (hd=None: a consumer account)"""
     ver = secrets.token_urlsafe(48); chal = signin.b64e(hashlib.sha256(ver.encode()).digest())
     st, _, hs = req("GET", "/api/oauth/authorize?" + form({"response_type": "code", "client_id": client, "redirect_uri": redirect, "code_challenge": chal,
@@ -459,7 +459,7 @@ try:
     C.add("revoke: garbage still answers 200", req("POST", "/api/oauth/revoke", FORM, form({"token": "nope"}))[0] == 200)
     C.add("token: unsupported grant", req("POST", "/api/oauth/token", FORM, form({"grant_type": "password", "client_id": client}))[1].get("error") == "unsupported_grant_type")
     # a person: their own space only
-    fa = enter_as(client, email="ana@vexa.ai", sub="g-ana")
+    fa = enter_as(client, email="ana@example.com", sub="g-ana")
     ta = tok(client, fa["cb"][2]["code"], fa["verifier"])[1]["access_token"]
     e, w, _ = tool(ta, "brain_whoami", {})
     C.add("Ana connects as herself, not the operator", not e and w["person"] != op and not w["operator"], w)
@@ -472,7 +472,7 @@ try:
     C.add("Ana's token makes a test person and a test token", not e and isinstance(tp1, str) and isinstance(tt1, str) and tt1.startswith("vxa."), raw)
     C.add("the test token lives at most Ana's token (1 h)", isinstance((t1 or {}).get("expires"), int) and t1["expires"] <= time.time() + mcpauth.ACCESS_SECONDS + 5, t1)
     pay = base64.urlsafe_b64decode(tt1[4:].split(".")[0] + "===").decode(errors="replace")
-    C.add("review LOW-1: the test token shows no address, hd or subject: o holds ids only", "ana@" not in pay and "vexa.ai" not in pay
+    C.add("review LOW-1: the test token shows no address, hd or subject: o holds ids only", "ana@" not in pay and "example.com" not in pay
           and "g-ana" not in pay and "@" not in pay and set(json.loads(pay).get("o", {})) <= {"k", "p", "gi", "x"}, pay[:200])
     e, w, raw = tool(tt1, "whoami", {})
     C.add("on /mcp the test token is the test person", not e and w.get("caller") == tp1 and tp1 != op, raw)
@@ -494,7 +494,7 @@ try:
     e, t2, _ = tool(ta, "test_account_new", {"person": tp1}); tt2 = (t2 or {}).get("token")
     req("POST", "/api/oauth/revoke", FORM, form({"token": tt2}))
     C.add("revoking a test token ends it alone", rpc(tt2, "tools/list")[0] == 401 and rpc(tt1, "tools/list")[0] == 200 and rpc(ta, "tools/list")[0] == 200)
-    fa2 = enter_as(client, email="ana@vexa.ai", sub="g-ana")
+    fa2 = enter_as(client, email="ana@example.com", sub="g-ana")
     ta2 = tok(client, fa2["cb"][2]["code"], fa2["verifier"])[1]["access_token"]
     e, t3, _ = tool(ta2, "test_account_new", {"person": tp1}); tt3 = (t3 or {}).get("token")
     C.add("a token from Ana's second connector works", rpc(tt3, "tools/list")[0] == 200)
@@ -507,7 +507,7 @@ try:
     SB = "g-c17-" + os.urandom(4).hex(); KB = signin.credential_key(signin.ISS[0], SB)
     st, wj, _ = req("POST", "/v1/batch", OH, json.dumps({"ops": [{"op": "node", "key": signin.CREDENTIAL + KB, "as": "$r",
                     "body": {"kind": "Credential", "person": PA, "m": "a", "via": "c17", "at": "c17"}}, {"op": "link", "src": PA, "dst": "$r", "kind": "see"}]}))
-    fb = enter_as(client, "ana@vexa.ai", SB)
+    fb = enter_as(client, "ana@example.com", SB)
     tb = tok(client, fb["cb"][2].get("code", ""), fb["verifier"])[1]
     ab, rb = [next((v for v in tb.values() if str(v).startswith(x)), "") for x in ("vxa.", "vxr.")]
     MC = mcpauth.configure(signin.configure(env), env)
@@ -520,7 +520,7 @@ try:
     time.sleep(signin.PAIR_REVOKE_TTL + 1)
     C.add("C17: the operator sets ended on the record: within 16 s its seal answers 401 on its calls (bearer_caller) and its refresh is refused",
           st == 200 and rpc(ab, "tools/list")[0] == 401 and tok(client, None, None, f={"grant_type": RT, RT: rb, "client_id": client})[1].get("error") == "invalid_grant")
-    fx = enter_as(client, email="eve@vexa.ai", sub="g-eve")
+    fx = enter_as(client, email="eve@example.com", sub="g-eve")
     C.add("an address not admitted: access_denied back to the client, no code", "error" in fx["cb"][2] and "code" not in fx["cb"][2], fx["cb"][2])
 finally:
     proc.terminate(); proc.wait(5)
@@ -558,7 +558,7 @@ finally:
     proc.terminate(); proc.wait(5)
 
 # admission narrowed: Ana off the allow-list -> her token and her refresh stop working; a new release epoch keeps the operator's
-proc = start(BRAIN_GOOGLE_ALLOW="operator@vexa.ai", BRAIN_SESSION_EPOCH="2")
+proc = start(BRAIN_GOOGLE_ALLOW="operator@example.com", BRAIN_SESSION_EPOCH="2")
 try:
     C.add("after a release: the operator's connector token still works", rpc(at, "tools/list")[0] == 200)
     C.add("off the allow-list: Ana's token 401", rpc(ta, "tools/list")[0] == 401)

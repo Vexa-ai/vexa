@@ -229,7 +229,7 @@ reply = inbox.attach("ana", roles, {"jsonrpc": "2.0", "id": 5, "result": mcp.res
 C.add("inbox: any error reading declarations never fails the reply", reply["result"]["structuredContent"] == {"ok": True} and "_meta" not in reply["result"])
 C.add("inbox: no caller or an error answer is left as it is", inbox.attach(None, roles, {"id": 6, "error": {}}) == {"id": 6, "error": {}})
 
-# ── R2: session roles, off the reply path, the task bound ───────────────────────────────────────────────────────────────
+# ── session roles, off the reply path, the task bound ───────────────────────────────────────────────────────────────
 FakeServer.declared = classmethod(lambda cls: cls.decl)
 sid = "session:local_" + "00000000-0000-4000-8000-00000000a001"
 C.add("roles: a real 42-character session id is a role", len(sid[len("session:"):]) == 42 and inbox.roles_of("ana", "sales, " + sid) == ("person:ana", "sales", sid),

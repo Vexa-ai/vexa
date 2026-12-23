@@ -13,7 +13,7 @@ import broker_assertion as BA
 C = Checks()
 A, B, MALLORY, GROUP, BILLER = fid(9101), fid(9102), fid(9103), fid(9104), fid(9105)
 ACC_A, ACC_B, FAKE = fid(9201), fid(9202), fid(9203)
-ORIGIN = "https://brain.vexa.ai"
+ORIGIN = "https://brain.example.com"
 HOSTS = ["checkout.example.com", "portal.example.com"]
 
 
@@ -73,8 +73,8 @@ if not hasattr(FakeServer, "erased"): FakeServer.erased = staticmethod(lambda p:
 TMP = tempfile.mkdtemp(prefix="press-test-")
 SECRET = os.path.join(TMP, "client_secret"); open(SECRET, "w").write("s3cret-for-test\n")
 G = {"BRAIN_GOOGLE_CLIENT_ID": "cid.apps.googleusercontent.com", "BRAIN_GOOGLE_SECRET_FILE": SECRET,
-     "BRAIN_GOOGLE_ALLOW": "operator@vexa.ai,ann@vexa.ai,bob@vexa.ai,mal@vexa.ai", "BRAIN_GOOGLE_HD": "vexa.ai",
-     "BRAIN_GOOGLE_OPERATOR": "operator@vexa.ai", "BRAIN_OPERATOR": fid(1), "PANEL_ORIGIN": ORIGIN}
+     "BRAIN_GOOGLE_ALLOW": "operator@example.com,ann@example.com,bob@example.com,mal@example.com", "BRAIN_GOOGLE_HD": "example.com",
+     "BRAIN_GOOGLE_OPERATOR": "operator@example.com", "BRAIN_OPERATOR": fid(1), "PANEL_ORIGIN": ORIGIN}
 signin.CFG = SC = signin.configure(G)
 KH, KS, KP = (os.path.join(TMP, n) for n in ("h.key", "s.key", "p.key"))
 for k in (KH, KS, KP): open(k, "w").write(os.urandom(32).hex() + "\n")
@@ -153,11 +153,11 @@ FakeServer.SEES.update({A: {ACC_A, ACC_B}, B: {ACC_B}, MALLORY: {FAKE, ACC_B}})
 
 
 def cookie(person, email_, sid):
-    v = signin.seal(SC["k_session"], {"g": SC["gen"], "p": person, "e": email_, "hd": "vexa.ai", "x": int(time.time()) + 3600, "s": sid, "m": "a"})
+    v = signin.seal(SC["k_session"], {"g": SC["gen"], "p": person, "e": email_, "hd": "example.com", "x": int(time.time()) + 3600, "s": sid, "m": "a"})
     return "%s=%s" % (SC["session_cookie"], v)
 
 
-CA, CB, CM = cookie(A, "ann@vexa.ai", "sess-a"), cookie(B, "bob@vexa.ai", "sess-b"), cookie(MALLORY, "mal@vexa.ai", "sess-m")
+CA, CB, CM = cookie(A, "ann@example.com", "sess-a"), cookie(B, "bob@example.com", "sess-b"), cookie(MALLORY, "mal@example.com", "sess-m")
 
 
 class H:
@@ -244,7 +244,7 @@ TA = token(CA)
 ok_form = {"token": TA, "number": "2000"}
 SEEN.clear()
 for what, kw in (("no Origin", {"origin": None}), ("another Origin", {"origin": "https://evil.example"}), ("Origin null", {"origin": "null"}),
-                 ("a sibling subdomain's Origin", {"origin": "https://x.brain.vexa.ai"}), ("Sec-Fetch-Site cross-site", {"site": "cross-site"}),
+                 ("a sibling subdomain's Origin", {"origin": "https://x.brain.example.com"}), ("Sec-Fetch-Site cross-site", {"site": "cross-site"}),
                  ("Sec-Fetch-Site same-site", {"site": "same-site"}), ("no Sec-Fetch-Site", {"site": None})):
     h = go("POST", "/press/topup", CA, form=ok_form, **kw)
     C.add("same-origin refusal: %s -> 403, nothing written or called" % what, h.status == 403 and not FakeServer.WRITES and not SEEN, h.status)
@@ -314,7 +314,7 @@ h = go("POST", "/press/individual", CA, form={"token": TA})
 C.add("a fixed field is the declaration's: plan individual", h.status == 200 and SEEN[-1]["body"] == {"account": ACC_A, "plan": "individual", "request": SEEN[-1]["body"]["request"]}
       and SEEN[-1]["path"] == "/api/internal/money/checkout-plan")
 
-# ---- 6b. the press as a browser does it: the form as served, then its own POST (review 1126 #1) -------------------------------------
+# ---- 6b. the press as a browser does it: the form as served, then its own POST -------------------------------------
 # A browser's form POST carries the Origin its document's Referrer-Policy leaves it: under no-referrer that is the string "null" (Fetch,
 # "serializing a request origin"; Chromium, seen on the confirm door), under any other policy the document's own origin. So the
 # Origin is derived here from the policy the form was really served with, never injected.

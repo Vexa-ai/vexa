@@ -425,7 +425,7 @@ def auto_body(ident, own, steps=None, **kw):
     return b
 
 
-ITEM = {i: must(WK, [{"op": "node", "body": {"kind": "WorkItem", "automation": AID[i]}}])[0]["id"] for i in AID}   # the worker's own work items (W3)
+ITEM = {i: must(WK, [{"op": "node", "body": {"kind": "WorkItem", "automation": AID[i]}}])[0]["id"] for i in AID}   # the worker's own work items
 
 
 def run_step(who, st, t, dry=False):

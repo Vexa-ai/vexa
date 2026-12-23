@@ -67,7 +67,7 @@ W.setups = lambda op: {}; W.live_ids = lambda op: frozenset(); W.listed = lambda
 W.S = S
 seedkeys.OPERATOR = OP
 w = W.Worker(OP)
-WID = seedkeys.key_id(OP, "core:worker"); w.wid, w.since = WID, "2026-12-01T00:00:00+00:00"   # W3: the worker's identity, as on() sets it
+WID = seedkeys.key_id(OP, "core:worker"); w.wid, w.since = WID, "2026-12-01T00:00:00+00:00"   # the worker's identity, as on() sets it
 def u(i): return "%08x-0000-4000-8000-%012x" % (i, i)
 CARD, ITEM, AID, AID2 = u(1), u(2), u(3), u(4)
 st.add(CARD, {"kind": "Card", "stage": "Queued"}); st.add(ITEM, {"kind": "Work"})
@@ -160,7 +160,7 @@ IB = {"automation": AID, "automation_rev": 1, "input": {"node": CARD}, "depth": 
       "chain": {"id": "event:77", "by": ANA, "seen": [fp]}}
 res = w.run(ITEM, IB)
 runs = [f["body"] for f in st.n[AID]["facts"] if f["body"].get("kind") == "run"]
-CH = seedkeys.key_id(WID, "chain:event:77")                      # W3: the chain's node is the worker's
+CH = seedkeys.key_id(WID, "chain:event:77")                      # the chain's node is the worker's
 stops = [f["body"] for f in st.n.get(CH, {"facts": []})["facts"] if f["body"].get("kind") == "stop"]
 check("the run is refused with the reason word loop", res.get("state") == "refused" and runs and runs[-1]["reason"] == "loop", (res, runs))
 check("the chain's node holds a stop fact naming the automation, the item and the node",
@@ -255,7 +255,7 @@ W.broker_call = lambda req: {"v": 1, "request_id": req["request_id"], "status": 
 w.check_grant = lambda *a: None
 AR = dict(AF, steps=[{"action": "request", "connection": "svc", "call": "items.list", "as": "self", "on": "record"}])
 ARID = u(703); st.add(ARID, AR); w.autos[ARID] = st.n[ARID]; w.eff[ARID] = W.LIMS
-st.add(u(704), {"kind": "Work"}, WID)   # W3: the answer goes on the work item, the worker's own node
+st.add(u(704), {"kind": "Work"}, WID)   # the answer goes on the work item, the worker's own node
 res = w.run(u(704), {"automation": ARID, "automation_rev": 1, "input": {"node": OF}, "depth": 1})
 kinds = [f["body"] for f in st.n[OF]["facts"] if f["body"].get("kind") == "reset"]
 check("a request the service refused with its own reason: failure.reason is that reason, and the resync on_fail ran",
@@ -273,7 +273,7 @@ res = w.run(u(706), {"automation": ACID, "automation_rev": 1, "input": {"node": 
 check("a core 409 race: refused, and the resync on_fail did not run",
       res["state"] == "refused" and len([f for f in st.n[OF]["facts"] if f["body"].get("kind") == "reset"]) == n_reset, res)
 
-# 11. review 3: chain_seen stops a path carrying too many writes; a loop stop skips on_fail; on_fail steps have their own fingerprints
+# 11. chain_seen stops a path carrying too many writes; a loop stop skips on_fail; on_fail steps have their own fingerprints
 c = dict(ctx(["%016x" % k for k in range(5)]), lim=dict(W.LIMS, chain_seen=5))
 try: w.step(0, dict(SET, value="z1"), c, AB, AID, ITEM, CAUSE); r = None
 except W.Refused as e: r = str(e)

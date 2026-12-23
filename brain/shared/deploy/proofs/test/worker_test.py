@@ -25,7 +25,7 @@ WEB = os.environ.get("WEBAPP", "http://127.0.0.1:8081").rstrip("/")
 BROKER = os.environ.get("BROKER", "http://127.0.0.1:8099").rstrip("/")
 NONCE = uuid.uuid4().hex[:8]
 OPK = lambda k: key_id(OP, k)
-WK = OPK("core:worker")                                           # W3: the worker's identity
+WK = OPK("core:worker")                                           # the worker's identity
 
 
 def get(url, headers=None):
@@ -83,7 +83,7 @@ def facts(nid, pred, tok=T):
 
 
 def runs(aid): return facts(aid, lambda f: f["source"] == "worker" and f["body"].get("kind") == "run")
-def answers(aid):                                                 # W3: a request's answer goes on the run's Work item, newest run first
+def answers(aid):                                                 # a request's answer goes on the run's Work item, newest run first
     return [f for r in runs(aid) for f in facts(r["body"]["item"], lambda f: f["source"] == "worker" and f["body"].get("kind") == "answer")]
 
 
@@ -147,14 +147,14 @@ def new_person(name):
 BRK, BT = new_person("broker")                                    # the broker's identity: hooks and grant activations count only from it
 setting("broker_identity", BRK); setting("worker_on", True)
 
-# ---- W1, W5: a schedule asks the broker; the mapping writes facts; a repeat writes once; two replicas run each item once ----
+# ---- W1, a schedule asks the broker; the mapping writes facts; a repeat writes once; two replicas run each item once ----
 mp = keyed("wt:%s:map:clock" % NONCE, {"kind": "Mapping", "each": "items[*]", "key": "id", "cursor": "next",
                                        "node": {"in": COLL, "kind": "Tick", "match": "external_id"},
                                        "fields": {"n": "n", "at": "at"}, "as": {"n": "int", "at": "time"}})
 a1, id1 = automation("clock", {"trigger": {"every": 60}, "steps": [{"action": "request", "connection": "clock", "call": "items",
                                                                    "args": {"cursor": {"copy": "cursor"}}, "as": "self", "mapping": mp}]})
 tick = keyed("wt:%s:tick" % NONCE, {"kind": "Note", "name": "ticks"}, inside=COLL)
-h0 = int(time.time() // 3600)                                     # W5: the clock hour its first slot can fall in
+h0 = int(time.time() // 3600)                                     # the clock hour its first slot can fall in
 a5, _ = automation("two-replicas", {"trigger": {"every": 60}, "steps": [{"action": "write_fact", "on": tick, "body": {"kind": "tick"}}]})
 r1 = wait(lambda: runs(a1), 75)
 C.add("W1 a schedule ran its request", r1 and r1[0]["body"]["state"] == "done", r1)
@@ -173,7 +173,7 @@ rid = ans[0]["body"]["request_id"] if ans else None
 _, calls = get(BROKER + "/calls")
 C.add("W1 the broker's service was called once for that request id", rid and calls.get(rid) == 1, calls)
 item = r1[0]["body"]["item"] if r1 else None
-it1 = node(item) if item else None                                # W3: the worker writes the item at its own key; the operator can no longer repeat it
+it1 = node(item) if item else None                                # the worker writes the item at its own key; the operator can no longer repeat it
 C.add("W1 the item is keyed: the worker's node at work:<automation>/<slot>, so a repeat of the slot finds it (W3)",
       it1 and it1["by"] == WK and item == key_id(WK, "work:%s/%s" % (a1, body(it1)["trigger"])), it1 and (it1["by"], item))
 C.add("W1 the record facts of a mapped node carry the cause (automation, item, depth 1)",
@@ -200,7 +200,7 @@ r1b = wait(lambda: len(runs(a1)) >= 2, 10)
 _, seen = get(BROKER + "/seen")
 C.add("W1 the next slot sent the kept cursor back", any(s.get("connection") == "clock" and s.get("args", {}).get("cursor") == "c1" for s in seen), seen[-3:])
 
-# ---- W2: a false when does nothing ----------------------------------------------------------------------------------------
+# ---- a false when does nothing ----------------------------------------------------------------------------------------
 a2, _ = automation("when", {"trigger": {"on": "change", "kind": "Card2", "field": "stage"},
                             "when": {"all": [{"path": "record.stage", "op": "eq", "value": "Go"}]},
                             "steps": [{"action": "write_fact", "on": "record", "body": {"kind": "went", "stage": {"copy": "record.stage"}}}]})
@@ -210,7 +210,7 @@ edit(c2, lambda b: dict(b, stage="Go"))
 went = wait(lambda: facts(c2, lambda f: f["body"].get("kind") == "went"), 60)
 C.add("W2 a false when wrote nothing; the true one wrote once, copying the field", len(went) == 1 and went[0]["body"]["stage"] == "Go", went)
 
-# ---- W3: an identity without change rights is refused, nothing written ---------------------------------------------------
+# ---- an identity without change rights is refused, nothing written ---------------------------------------------------
 locked = keyed("wt:%s:locked" % NONCE, {"kind": "Note", "name": "not the automation's"})
 a3, _ = automation("refused", {"trigger": {"on": "create", "kind": "Poke"}, "steps": [{"action": "write_fact", "on": locked, "body": {"kind": "x"}}]})
 keyed("wt:%s:poke" % NONCE, {"kind": "Poke"}, inside=COLL)
@@ -218,7 +218,7 @@ r3 = wait(lambda: runs(a3), 60)
 C.add("W3 refused: run_as may not change the target", r3 and r3[0]["body"]["state"] == "refused", r3)
 C.add("W3 and nothing was written on it", not facts(locked, lambda f: f["body"].get("kind") == "x"))
 
-# ---- W4: a chain has no length limit (2 Dec 2026; it stopped at depth 3 before): six automations in a row all run ------------
+# ---- a chain has no length limit (2 Dec 2026; it stopped at depth 3 before): six automations in a row all run ------------
 ids = []
 for i in range(6):
     a, idn = automation("chain%d" % i, {"trigger": {"on": "create", "kind": "K%d" % i},
@@ -232,7 +232,7 @@ C.add("W4 K6's create record carries cause depth 6 and one chain from the first 
       k6 and any((f["body"].get("cause") or {}).get("depth") == 6 and ((f["body"]["cause"].get("chain") or {}).get("id") or "").startswith("event:")
                  for f in k6.get("facts", []) if f["source"] == "core"), k6 and [f["body"].get("cause") for f in k6.get("facts", [])])
 
-# ---- W6: a replayed hook writes one fact (and fires once) ----------------------------------------------------------------
+# ---- a replayed hook writes one fact (and fires once) ----------------------------------------------------------------
 hc = keyed("wt:%s:conn" % NONCE, {"kind": "Connection", "name": "stripe"}, inside=COLL)
 link(BRK, hc, "change")
 a6, _ = automation("hook", {"trigger": {"on": "fact", "kind": "Connection", "fact_kind": "hook"},
@@ -246,7 +246,7 @@ sh = wait(lambda: facts(hc, lambda f: f["body"].get("kind") == "seen-hook"), 60)
 C.add("W6 one hook fact from the broker, one run", len(facts(hc, lambda f: f["body"].get("kind") == "seen-hook")) == 1)
 C.add("S2 a hook fact written by anyone but the broker's identity fires nothing", not facts(hc, lambda f: f["body"].get("kind") == "seen-hook" and f["body"].get("event") == fake["event_id"]))
 
-# ---- W7: an undeclared call is refused; A4: on_fail runs; the last run is visible ------------------------------------------
+# ---- an undeclared call is refused; A4: on_fail runs; the last run is visible ------------------------------------------
 a7, _ = automation("undeclared", {"trigger": {"on": "create", "kind": "Ask"}, "steps": [{"action": "request", "connection": "shop", "call": "charge", "as": "self"}],
                                   "on_fail": [{"action": "write_fact", "on": "record", "body": {"kind": "fell"}}]})
 ask = keyed("wt:%s:ask" % NONCE, {"kind": "Ask"}, inside=COLL)
@@ -265,7 +265,7 @@ C.add("A4 and only the run record: the worker's other notes stay with those who 
 C.add("A4 the last run {state, reason, at} is visible to whoever sees the automation", vr and vr[0]["body"]["state"] == "refused" and vr[0]["body"].get("reason") and vr[0]["body"].get("at"),
       ("viewer reads", call("GET", "/v1/node/%s?fact_kinds=run" % a7, tok=VT)[0], "op sees", len(runs(a7)), vr))
 
-# ---- W8: a Work item the operator writes by hand is refused (W3: only the worker's items run; "changed" is in worker_own_identity_test.py) ----
+# ---- a Work item the operator writes by hand is refused (only the worker's items run; "changed" is in worker_own_identity_test.py) ----
 a8, _ = automation("edited", {"trigger": {"on": "create", "kind": "Never"}, "steps": [{"action": "write_fact", "on": COLL, "body": {"kind": "w8"}}]})
 keyed("work:%s/manual" % a8, {"kind": "Work", "automation": a8, "automation_rev": node(a8)["rev"], "trigger": "manual", "input": {}, "depth": 1}, inside=QUEUE)
 t8 = time.time(); r8 = wait(lambda: runs(a8), 60); print("  (W8 waited %.0f s)" % (time.time() - t8))
@@ -306,14 +306,14 @@ fact(gid, {"kind": "grant", "state": "active", "at": "2026-11-24T16:06:00Z"}, "b
 keyed("wt:%s:pr4" % NONCE, {"kind": "PRead", "who": person}, inside=COLL)
 r10d = wait(lambda: len(runs(a10)) >= 4 and runs(a10), 60)
 C.add("S3 revoked is final: an «active» written after it does not bring the grant back", r10d and r10d[0]["body"]["state"] == "refused" and r10d[0]["body"]["reason"] == "grant ended", [r["body"] for r in runs(a10)])
-# ---- W1: a fact-only when is read at the event (false: no work item); an automation another identity edited is refused, loudly ----
+# ---- a fact-only when is read at the event (false: no work item); an automation another identity edited is refused, loudly ----
 aw, _ = automation("fact-when", {"trigger": {"on": "fact", "kind": "WhenK", "fact_kind": "mark"},
                                  "when": {"all": [{"path": "fact.status", "op": "eq", "value": "go"}]},
                                  "steps": [{"action": "write_fact", "on": "record", "body": {"kind": "marked"}}]})
 wk = keyed("wt:%s:whenk" % NONCE, {"kind": "WhenK"}, inside=COLL); time.sleep(3)
 sn, fn_ = fact(wk, {"kind": "mark", "status": "stop"}, "test"); sg, fg = fact(wk, {"kind": "mark", "status": "go"}, "test")
 rw = wait(lambda: runs(aw), 60); time.sleep(3)
-item_n = node(key_id(WK, "work:%s/fact/%s" % (aw, fn_["id"]))) if sn == 201 else None   # W3: the worker's items, at its seed key
+item_n = node(key_id(WK, "work:%s/fact/%s" % (aw, fn_["id"]))) if sn == 201 else None   # the worker's items, at its seed key
 item_g = node(key_id(WK, "work:%s/fact/%s" % (aw, fg["id"]))) if sg == 201 else None
 C.add("W1 a fact-only when false at the event leaves no work item; true, one, and it ran done",
       sn == sg == 201 and item_n is None and item_g is not None and len(rw) == 1 and rw[0]["body"]["state"] == "done" and rw[0]["body"]["item"] == item_g["id"]
@@ -330,7 +330,7 @@ allr = [r["body"].get("reason") for a_ in (a3, a7, a8, a10, ids[3][0], ao_) for 
 allr = [r.split(": ")[0] if r.startswith("broker ") else r for r in allr]   # a broker refusal reads "broker refused: <the broker's own word>"
 C.add("run records name only fixed words (the full reason stays on the item, for those who may change it)", allr and set(allr) <= WORDS, sorted(set(allr)))
 
-# ---- B1: two automations writing to each other stop as a loop (run_as's own facts carry the cause and its chain; W3: answers trigger nothing) ----
+# ---- two automations writing to each other stop as a loop (run_as's own facts carry the cause and its chain; answers trigger nothing) ----
 PONG = keyed("wt:%s:pong" % NONCE, {"kind": "Collection", "name": "pong"})
 BALL = keyed("wt:%s:ball" % NONCE, {"kind": "Ball"}, inside=PONG)             # the node the loop writes on, in its own scope
 pa_, pida = automation("pong-a", {"trigger": {"on": "fact", "kind": "Ball", "fact_kind": "ping"},
@@ -746,7 +746,7 @@ C.add("J14 hot cycle at Software 0.1.0's size: request -> snapshot -> put 9 node
       and all(node(m)["body"] == node(x["node"])["body"] for m, x in zip(HM, body(node(SH))["items"])), (dt, hv, runs(ah_)[:2]))
 print("  timing: J14 hot cycle %.1f s" % dt, flush=True)
 
-# ---- W9, W10: web is removed: no setup declares a web.route, so every /api/* route answers 404, signed in and out ----------
+# ---- W9, web is removed: no setup declares a web.route, so every /api/* route answers 404, signed in and out ----------
 cookie = {"Cookie": "vx_dev_session=%s" % token(fid(2))}
 for m, p in (("GET", "/api/auth/session"), ("GET", "/api/stripe/bot-balance"), ("POST", "/api/stripe/topup"), ("GET", "/api/account/spend-cap")):
     so = req(m, client.API + p); si = req(m, WEB + p, headers=cookie)

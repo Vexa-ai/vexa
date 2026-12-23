@@ -96,7 +96,7 @@ VERS = {"action": "verify", "list": {"of": {"copy": "fact.index"}, "field": "ite
 auto = lambda run_as, steps: {"kind": "Automation", "name": "a", "run_as": run_as, "scope": SCOPE, "trigger": {"on": "fact", "kind": "Set", "fact_kind": "request"}, "steps": steps}
 w.autos = {SN_AID: {"id": SN_AID, "rev": 1, "by": OP, "body": json.dumps(auto(SNAP, [SNS]))}, PUT_AID: {"id": PUT_AID, "rev": 1, "by": OP, "body": json.dumps(auto(PUTTER, [PUTS, VERS]))}}
 w.load = lambda: None
-for _aid, _me in ((SN_AID, SNAP), (PUT_AID, PUTTER)): st.add(_aid, w.autos[_aid]["body"], grants={OP: "change", _me: "see"})   # its identity sees it (C7: the owner link needs it)
+for _aid, _me in ((SN_AID, SNAP), (PUT_AID, PUTTER)): st.add(_aid, w.autos[_aid]["body"], grants={OP: "change", _me: "see"})   # its identity sees it (the owner link needs it)
 CS = lambda aid: {"automation": aid, "rev": 1, "item": ITEM, "depth": 1}
 
 

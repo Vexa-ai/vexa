@@ -19,7 +19,7 @@ last few seconds, and the schema record is the one this connection read (at conn
 
 One worker per brain (corefast.1): at connect and every SCHEMA_S this connection asks pg_try_advisory_lock(LEADER_KEY); the process
 that holds it (leader) runs the worker, the others stand by. The lock lives and dies with this connection, so a lost process or
-connection hands the worker to another within SCHEMA_S. W3 (SR2 M11): while the listener is down the worker's loop calls alone(), which
+connection hands the worker to another within SCHEMA_S. While the listener is down the worker's loop calls alone(), which
 starts this same session and tries the same lock in it; the listener then goes on in that session, so one session serves both.
 
 The worker's identity (schema step 42, core/sql/54-worker-id.sql): step 42 writes no data, so the leader calls core_worker_ensure()
@@ -92,8 +92,8 @@ class Listener:
         s.fill_fn, s.filled = False, False                   # step 36 present; the search index fill answered done
         s.drain_fn, s._drain_at = False, 0.0                 # step 98 present (core_search_drain); no drain before this monotonic time
         s.search_queue = None                                # step 98: the last drain's {queued, oldest_s, at} (readyz); None: this process does not drain
-        s.conn_lk = threading.Lock()                         # W3: the listener and alone() start and drop this one session under it
-        s.worker_ok = False                                  # W3: core_worker_ensure() ran on this process (step 42)
+        s.conn_lk = threading.Lock()                         # the listener and alone() start and drop this one session under it
+        s.worker_ok = False                                  # core_worker_ensure() ran on this process (step 42)
         s.node_subs = []                                     # fn(nodes or None) per tick that named nodes (server.py's public-read cache)
         s.last_ok, s.schema, s._schema_at = 0.0, None, 0.0   # readiness (server.readyz): the last tick that answered, the schema record
 
@@ -147,7 +147,7 @@ class Listener:
             except Exception: pass
 
     def _open(s):
-        """this process's one session (W3: the listener's and alone()'s), started when there is none; a new one has no lock yet"""
+        """this process's one session (the listener's and alone()'s), started when there is none; a new one has no lock yet"""
         with s.conn_lk:
             if s.conn is None or s.conn.closed:
                 # TCP keepalives: a connection lost under us fails the next tick's query instead of hanging it
@@ -221,7 +221,7 @@ class Listener:
             if time.monotonic() - nxt > 5 * TICK_S: nxt = time.monotonic()   # fell behind (a slow query): don't race to catch up
 
     def alone(s):
-        """W3 (SR2 M11): True when this process may run the brain's worker. Up, the listener's lock decides (leader). Down, alone()
+        """True when this process may run the brain's worker. Up, the listener's lock decides (leader). Down, alone()
         starts the listener's own session (_open, with its keepalives) and tries the same lock (LEADER_KEY) in it; the listener goes
         on in that session when it is back, the lock kept, so the process never has more than one. While the lock is kept and the
         listener down, each call runs one query in it: a session the server ended (the lock and the listening gone with it) fails
@@ -269,7 +269,7 @@ class Listener:
             r = c.execute("SELECT core_search_fill(%s)", (FILL_N,)).fetchone()[0]
             if r is None: s.filled = True       # 0: nothing changed in that batch, or a writer or another fill held a lock: go on until FILL_S
             else: time.sleep(min(time.monotonic() - b, 0.25))   # yield: at most half of the visit is spent filling
-        if s.leader and not s.worker_ok:                          # W3: step 42 writes no data; the leader writes the worker's identity
+        if s.leader and not s.worker_ok:                          # step 42 writes no data; the leader writes the worker's identity
             if c.execute("SELECT to_regprocedure('core_worker_ensure()') IS NOT NULL").fetchone()[0]:
                 try: c.execute("SELECT core_worker_ensure()"); s.worker_ok = True
                 except psycopg.Error as e: s.last_error = "core_worker_ensure: %s" % type(e).__name__   # tried again at the next schema read
@@ -286,7 +286,7 @@ class Listener:
                     s._said = time.monotonic()
                     print(json.dumps({"t": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "listener": "down", "error": s.last_error,
                                       "failures": s.counts["failures"]}), file=sys.stderr, flush=True)
-            s.up = False; s._drop(c)             # the lock lived on the connection that is gone (W3: unless alone() started a newer one)
+            s.up = False; s._drop(c)             # the lock lived on the connection that is gone (unless alone() started a newer one)
             if time.monotonic() - t0 > 30: back = 0.1   # a session that lived starts the backoff over
             time.sleep(back); back = min(back * 2, 2.0)
 

@@ -1,6 +1,6 @@
 """The one route table (`broker-routes.v1.json`): every route this broker mounts, classed and owned.
 
-R21: every send or credential hand-out route nothing owns was deleted from
+Every send or credential hand-out route nothing owns was deleted from
 the code, not switched off. What is left is listed in `broker-routes.v1.json`, each route with its class
 (`send`, `credential-handout`, `other`) and its owner; a send or hand-out route also names the
 ruling that allows it. `check_app` refuses an app whose route table differs from the list, or a
