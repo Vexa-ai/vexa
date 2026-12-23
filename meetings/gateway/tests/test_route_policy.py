@@ -206,7 +206,7 @@ def test_the_mcp_reentry_rows_are_exactly_the_declared_ones():
     assert a.delegation == set()
 
 
-#: The routes the MCP's own meeting tools call back into (`vexa_mcp/app.py`), and the identity
+#: The routes the MCP's own meeting tools call back into (`vexa_mcp/builtin_tools.py`), and the identity
 #: read its `auth: admin` tools ask first (`vexa_mcp/register.py`). The MCP package's
 #: `tests/test_callback_routes.py` drives every one of those tools and holds each URL it sends to
 #: a row in this set — so neither side can move without the other noticing.

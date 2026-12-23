@@ -1,6 +1,6 @@
 """tickets.py — what `report_issue` sends to the operator's ticket sink, and in which wire shape.
 
-The tool itself (`app.py`) validates and clips what a calling agent wrote; this module bounds it,
+The tool itself (`report_issue.py`) validates and clips what a calling agent wrote; this module bounds it,
 composes the canonical ticket (summary, description, a content fingerprint and a salted caller
 fingerprint — never the caller's key), and maps it onto the sink the operator chose: `raw` (the
 canonical payload to an opaque webhook) or `github` (GitHub's issue API).

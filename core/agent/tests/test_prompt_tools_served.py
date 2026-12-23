@@ -41,8 +41,10 @@ import pytest
 REPO = Path(__file__).resolve().parents[3]
 FULL_DEPLOYMENT = {"identity", "meetings", "flows", "agent"}
 #: The MCP service's own source, wherever its module puts it (it lives in the gateway module from
-#: 0.13.3, in the meetings module before) — exactly one match.
-BUILT_IN_SOURCES = sorted(REPO.glob("meetings/clients/mcp/vexa_mcp/app.py"))
+#: 0.13.3, in the meetings module before) — the two
+#: files that register its built-in tools.
+BUILT_IN_SOURCES = [REPO / "meetings/clients/mcp/vexa_mcp" / name
+                    for name in ("builtin_tools.py", "report_issue.py")]
 ALLOWLIST = REPO / "core/agent/worker/mcp_tools.v1.json"
 _MANIFEST_SKIP = {"node_modules", "dist", "__pycache__"}
 
@@ -91,8 +93,11 @@ _IDENTIFIER = re.compile(r"(?:mcp__vexa__)?[a-z][a-z0-9_]*")
 
 
 def served() -> set:
-    assert len(BUILT_IN_SOURCES) == 1, BUILT_IN_SOURCES
-    names = set(re.findall(r'operation_id="(\w+)"', BUILT_IN_SOURCES[0].read_text()))
+    names = set()
+    for source in BUILT_IN_SOURCES:
+        found = re.findall(r'operation_id="(\w+)"', source.read_text())
+        assert found, source
+        names |= set(found)
     for path in manifests():
         for tool in json.loads(path.read_text()).get("tools") or []:
             if set(tool.get("requires") or []) <= FULL_DEPLOYMENT:

@@ -28,7 +28,7 @@ from .manifest import Assembly
 ENV = "VEXA_FEATURES"
 BROWSER_BOTS = "browser_bots"
 CRM = "crm"
-#: The edge's own tools that belong to ``browser_bots`` (operation ids in app.py).
+#: The edge's own tools that belong to ``browser_bots`` (operation ids in builtin_tools.py).
 BOT_ACCOUNT_TOOLS = frozenset({"browser_session_open", "bot_accounts_list", "bot_account_verify"})
 #: Assembled domains that are a feature of their own.
 FEATURE_DOMAINS = {CRM: CRM}

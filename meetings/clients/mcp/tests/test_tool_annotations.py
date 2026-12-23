@@ -10,7 +10,7 @@ from conftest import MEETINGS_MANIFEST
 from test_tool_visibility import _app, _list, _session
 from vexa_mcp.annotations import ANNOTATIONS
 
-APP = pathlib.Path(__file__).parents[1] / "vexa_mcp" / "app.py"
+PACKAGE = pathlib.Path(__file__).parents[1] / "vexa_mcp"
 DESTRUCTIVE = {"stop_bot", "speak_in_meeting", "delete_meeting"}
 
 
@@ -30,6 +30,7 @@ def test_the_listed_meeting_tools_carry_a_title_and_all_four_hints():
 
 
 def test_no_meeting_tool_is_left_out():
-    shipped = set(re.findall(r'operation_id="([a-z_]+)"', APP.read_text()))
+    shipped = set(re.findall(
+        r'operation_id="([a-z_]+)"', "".join(p.read_text() for p in sorted(PACKAGE.glob("*.py")))))
     shipped |= {t["name"] for t in MEETINGS_MANIFEST["tools"]}
     assert shipped == set(ANNOTATIONS)

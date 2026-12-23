@@ -25,7 +25,7 @@ from worker.engine import (UNATTENDED_BOT_VERBS, VEXA_MCP_SERVER, mcp_delegation
                            unattended_toolbelt)
 
 REPO = Path(__file__).resolve().parents[3]
-MCP_SOURCES = sorted(REPO.glob("meetings/clients/mcp/vexa_mcp/app.py"))
+MCP_SOURCES = sorted(REPO.glob("meetings/clients/mcp/vexa_mcp/builtin_tools.py"))
 MUTATING = ("POST", "PUT", "PATCH", "DELETE")
 #: A tool body's call into meeting-api's live bot: `/bots/{_room(…)}` and anything under it.
 _CALL = re.compile(r'make_request\(\s*"(POST|PUT|PATCH|DELETE)",\s*f"\{base_url\}/bots/\{_room\(')
