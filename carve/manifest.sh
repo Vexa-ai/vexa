@@ -56,10 +56,6 @@ export CARVE_INCLUDE=(
 # personal-infra files are surfaced by propose.sh for per-file sign-off, not
 # auto-dropped here.
 export CARVE_EXCLUDE=(
-  # commercial dashboard overlay inside compose (dashboard retired in favor of terminal)
-  deploy/compose/docker-compose.dashboard.yml
-  deploy/compose/bin/dashboard-harness.sh
-  deploy/compose/tests/dashboard_surface.py
   # [approved A] personal-infra runbooks (ssh bbb / /home/dima rig) — no external value
   core/meetings/eval/BASELINE.md
   core/meetings/eval/src/read-redis-transcript.mjs

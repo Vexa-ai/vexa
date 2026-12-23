@@ -53,9 +53,6 @@
 - `core/meetings/eval/src/counting_replay.py`
 - `core/meetings/eval/src/read-redis-transcript.mjs`
 - `core/meetings/services/bot/eval/README.md`
-- `deploy/compose/bin/dashboard-harness.sh`
-- `deploy/compose/docker-compose.dashboard.yml`
-- `deploy/compose/tests/dashboard_surface.py`
 
 ## 👥 Contributors in the carve
 -     109 Dmitry Grankin <dmitry@vexa.ai>
