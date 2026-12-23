@@ -31,7 +31,7 @@ def _add(store, storage, meeting_id, *, user=USER, status="completed", **data):
                        status=status, data={**data, "recordings": recordings},
                        segments=[{"segment_id": "s1", "start": 0, "end": 1, "text": "said aloud", "language": "en"}])
     if recordings:
-        for key in (base + "000000.wav", base + "master.wav", f"signal/{user}/{meeting_id}/sess-{meeting_id}/tape",
+        for key in (base + "000000.wav", base + "master.wav", f"previous-transcripts/{user}/{meeting_id}/run.json", f"signal/{user}/{meeting_id}/sess-{meeting_id}/tape",
                     f"join-evidence/{meeting_id}/sess-{meeting_id}.png"):
             storage.blobs[key] = b"x"
 
@@ -49,7 +49,7 @@ def _erase(client, user=USER, headers=H):
 
 
 def _of(storage, user, meetings=()):
-    return [k for k in storage.blobs if k.startswith((f"recordings/{user}/", f"signal/{user}/"))
+    return [k for k in storage.blobs if k.startswith((f"recordings/{user}/", f"signal/{user}/", f"previous-transcripts/{user}/"))
             or any(k.startswith(f"join-evidence/{m}/") for m in meetings)]
 
 
@@ -117,7 +117,7 @@ def test_a_repeated_call_goes_on_where_the_last_one_stopped(world, monkeypatch):
 
     listed.clear()
     assert _erase(client).status_code == 200
-    assert len(finalized) == 20 and listed == [f"recordings/{USER}/", f"signal/{USER}/"]
+    assert len(finalized) == 20 and listed == [f"recordings/{USER}/", f"signal/{USER}/", f"previous-transcripts/{USER}/"]
 
 
 def test_a_meeting_the_person_deleted_before_is_walked_once_too(world):

@@ -23,6 +23,7 @@ from .collector.ports import TranscriptStore
 from .obs import log_event
 from .recordings.jsonb import SIGNAL_ROOT_PREFIX
 from .recordings.ports import Storage
+from .transcribe.previous import ROOT as PREVIOUS_ROOT
 
 ERASABLE = ("idle", "scheduled", "completed", "failed")
 
@@ -60,7 +61,7 @@ def build_router(store: TranscriptStore, storage: Storage, *, erase_meeting: Cal
                     raise
             await store.mark_account_erased(user_id, row["id"])
         objects = 0
-        for prefix in (f"recordings/{user_id}/", f"{SIGNAL_ROOT_PREFIX}{user_id}/"):
+        for prefix in (f"recordings/{user_id}/", f"{SIGNAL_ROOT_PREFIX}{user_id}/", f"{PREVIOUS_ROOT}{user_id}/"):
             for key in await storage.list(prefix):
                 if key.startswith(prefix):
                     await storage.delete(key)
