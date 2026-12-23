@@ -38,7 +38,9 @@ from typing import Any, Optional, Protocol, runtime_checkable
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
 
-from ..bot_spawn.ports import STOP_REQUESTED_AT, WORKLOAD_LEFT, MeetingRepo, WorkloadUnknown, quiet_since
+from ..bot_spawn.ports import (
+    PRE_ACTIVE_MEETING_STATUSES, STOP_REQUESTED_AT, WORKLOAD_LEFT, MeetingRepo, WorkloadUnknown, quiet_since,
+)
 from ..regime import live_bot_guard
 from ..runtime_fault import for_log
 from ..sessions import REQUESTED_STALE_S
@@ -75,17 +77,13 @@ def _resolve_user_id(x_user_id: Optional[str]) -> int:
         raise HTTPException(status_code=401, detail="Invalid user identity")
 
 
-# Statuses where the bot is still BOOTING — it has not yet subscribed to its command channel, so the
-# fire-and-forget leave below can be LOST (the POST→immediate-DELETE orphan). For these we ALSO tear the
-# workload down directly. An `active`/`needs_help` bot IS listening → trust the graceful leave (so it
+# Statuses where the bot has NOT reached the meeting, `needs_help` included: it is asked for only on the
+# way in. A stop keeps these as they are instead of writing `stopping` (see `_mark_stop_requested`), and
+# it ALSO tears the workload down directly: a booting bot may not have subscribed to its command channel
+# yet, so the fire-and-forget leave below can be LOST (the POST→immediate-DELETE orphan), and a bot that
+# never got in has no recording to finish. An `active` bot IS listening → trust the graceful leave (so it
 # finalizes its recording cleanly); the reconcile loop is the backstop if it never completes.
-_BOOTING_STATUSES = {"requested", "joining", "awaiting_admission"}
-
-# Statuses where the bot has NOT reached the meeting. A stop keeps these as they are instead of
-# writing `stopping` (see `_mark_stop_requested`). `needs_help` is pre-active — an escalation on the way
-# in, reachable from `joining` itself — but it is not BOOTING: the bot subscribed to its command
-# channel before the join began, so the graceful leave (a withdraw of the join request) reaches it.
-_PRE_ACTIVE_STATUSES = _BOOTING_STATUSES | {"needs_help"}
+_PRE_ACTIVE_STATUSES = PRE_ACTIVE_MEETING_STATUSES
 
 # PLANNED statuses: a row that has a TIME but no bot — no workload, no session, nothing listening on
 # a command channel. A stop here is a CANCELLATION, and it must land the row on a terminal state
@@ -255,8 +253,8 @@ def build_stop_router(repo: MeetingRepo, publisher: CommandPublisher, runtime=No
             ) from e
 
         # GUARANTEE no orphan: a stop must not rely solely on a fire-and-forget command the bot may never
-        # receive. A BOOTING bot (status in _BOOTING_STATUSES) has likely not subscribed yet → directly
-        # tear its workload down (it has nothing to finalize). Best-effort: logged, never fails the stop.
+        # receive. A bot that has not reached the meeting (_PRE_ACTIVE_STATUSES) may not have subscribed
+        # yet → directly tear its workload down (it has nothing to finalize). Best-effort: logged, never fails the stop.
         # A waiting SIBLING is almost always in exactly that state, which is why it outlived the stop.
         #
         # RE-READ the row before deciding. `rows` above is a snapshot taken BEFORE this request
@@ -353,7 +351,7 @@ def _named_by_stale(rows) -> dict:
 
 
 async def _teardown_stopped(repo, runtime, live: list, stale: dict) -> None:
-    """Delete the workload of every stopped row whose bot is still BOOTING — re-read fresh (the stop
+    """Delete the workload of every stopped row whose bot has not reached the meeting — re-read fresh (the stop
     interlock's read half). A row that has no bot of its own to report its end is ended here, after the
     delete: a Meet meeting between two bot pods (lifecycle/meet_respawn.py), and a ``stale`` one
     (``_named_by_stale``). While the runtime does not answer, the row keeps its status and its workload,
@@ -362,7 +360,7 @@ async def _teardown_stopped(repo, runtime, live: list, stale: dict) -> None:
         fresh = await _reread(repo, row)
         data, container = fresh.get("data"), fresh.get("bot_container_id")
         between = meet_respawn.waiting_on_respawn(data)
-        if fresh.get("status") not in _BOOTING_STATUSES or row["id"] in stale:
+        if fresh.get("status") not in _PRE_ACTIVE_STATUSES or row["id"] in stale:
             continue
         if between and not meet_respawn.next_is_due(data) and (
                 not container or meet_respawn.retired_workload(data, container)):
@@ -505,7 +503,7 @@ async def _end_between_pods(repo, row: dict) -> None:
         failure_stage="joining",
         completion_reason="stopped",
         data={"stop_requested": True, meet_respawn.KEY: block},
-        only_if=lambda status, data: (status in _BOOTING_STATUSES
+        only_if=lambda status, data: (status in _PRE_ACTIVE_STATUSES
                                       and meet_respawn.waiting_on_respawn(data)
                                       and meet_respawn.next_is_due(data) == meet_respawn.next_is_due(
                                           row.get("data"))),

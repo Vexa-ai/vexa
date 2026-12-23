@@ -12,8 +12,9 @@ Pinned here, end to end on the receiver:
   * a `failed` off a PRE-lobby `needs_help` is staged `joining` and evidenced `never_reached_lobby` /
     `system_fault`, never "the host did not admit" (`awaiting_admission_timeout` / `host_action`);
   * the same holds after a meeting-api restart (rehydrated record, persisted trail only);
-  * downstream, `needs_help` is pre-active: a dead workload FAILS it (never `completed`), and a user
-    stop keeps the status instead of writing `stopping` (which rehydrates as ACTIVE).
+  * downstream, `needs_help` is pre-active: a dead workload FAILS it (never `completed`), a user
+    stop deletes its workload, is held to the short stop window, and keeps the status instead of
+    writing `stopping` (which rehydrates as ACTIVE).
 
 Negative control: the lobby path (`joining -> awaiting_admission -> needs_help -> failed`) still
 stages `awaiting_admission`.
@@ -22,11 +23,15 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
+from datetime import datetime, timedelta, timezone
 
+import pytest
 from fastapi.testclient import TestClient
 
 from meeting_api import create_app
 from meeting_api.bot_spawn.fakes import InMemoryMeetingRepo
+from meeting_api.bot_spawn.ports import WorkloadUnknown
 from meeting_api.lifecycle.machine import (
     BotStatus,
     FailureStage,
@@ -238,6 +243,95 @@ def test_dead_workload_in_pre_lobby_needs_help_fails_not_completes():
     assert repo._meetings[m["id"]]["status"] == "failed"
     assert data["failure_stage"] == "joining"
     assert data["join_evidence"]["attribution"] == "system_fault"
+
+
+class _Runtime:
+    """A runtime that knows no workload (``lost``) or deletes the one it is asked to."""
+
+    def __init__(self, lost: bool = False):
+        self.lost, self.deleted = lost, []
+
+    async def get_workload(self, workload):
+        return None if self.lost else {"workloadId": workload, "state": "running"}
+
+    async def delete_workload(self, workload):
+        if self.lost:
+            raise WorkloadUnknown(workload)
+        self.deleted.append(workload)
+
+
+def _stopped_seconds_ago(repo, m, seconds: float, status: str = "needs_help") -> None:
+    row = repo._meetings[m["id"]]
+    at = (datetime.now(timezone.utc) - timedelta(seconds=seconds)).isoformat()
+    row.update(status=status, bot_container_id="wl-help", updated_at=at)
+    row["data"].update(stop_requested=True, stop_requested_at=at)
+
+
+def _sweep(repo, client, runtime, untracked_since=None) -> int:
+    from meeting_api.lifecycle.reconcile import reconcile_stale_nonterminal_sweep
+
+    async def post(body: dict):
+        return client.post(ENDPOINT, json=body).status_code
+
+    return asyncio.run(reconcile_stale_nonterminal_sweep(
+        repo, runtime, post, stop_grace=45.0, active_grace=300.0, preactive_grace=660.0,
+        log=logging.getLogger("test.needs-help"), untracked_grace=600.0,
+        untracked_since={} if untracked_since is None else untracked_since,
+    ))
+
+
+@pytest.mark.parametrize("status, torn_down", [("needs_help", ["wl-help"]), ("active", [])])
+def test_a_stop_deletes_the_bot_that_waits_for_help_and_only_asks_an_active_one(status, torn_down):
+    from meeting_api.lifecycle.stop_router import _teardown_stopped
+
+    repo, runtime = InMemoryMeetingRepo(), _Runtime()
+    m = _seed(repo, status=status)
+    repo._meetings[m["id"]]["bot_container_id"] = "wl-help"
+    asyncio.run(_teardown_stopped(repo, runtime, [dict(repo._meetings[m["id"]])], {}))
+    assert runtime.deleted == torn_down
+
+
+def test_a_stopped_bot_that_ignores_the_leave_ends_after_the_stop_window():
+    repo, runtime = InMemoryMeetingRepo(), _Runtime()
+    m = _seed(repo, status="needs_help")
+    client = TestClient(create_app(open_callbacks=True, meeting_repo=repo))
+    _stopped_seconds_ago(repo, m, 40)
+    assert _sweep(repo, client, runtime) == 0
+    _stopped_seconds_ago(repo, m, 50)
+    assert _sweep(repo, client, runtime) == 1
+    row = repo._meetings[m["id"]]
+    assert (row["status"], row["data"]["completion_reason"]) == ("failed", "stopped")
+    assert runtime.deleted == ["wl-help"]
+
+
+def test_a_stopped_bot_whose_runtime_lost_it_ends_after_the_stop_window():
+    repo = InMemoryMeetingRepo()
+    m = _seed(repo, status="needs_help")
+    client = TestClient(create_app(open_callbacks=True, meeting_repo=repo))
+    _stopped_seconds_ago(repo, m, 120)
+    lost = _Runtime(lost=True)
+    assert _sweep(repo, client, lost, {m["id"]: time.monotonic() - 40}) == 0
+    assert _sweep(repo, client, lost, {m["id"]: time.monotonic() - 50}) == 1
+    assert repo._meetings[m["id"]]["status"] == "failed"
+
+
+def test_a_later_write_to_the_row_does_not_postpone_the_end_of_a_stopped_bot():
+    repo = InMemoryMeetingRepo()
+    m = _seed(repo, status="needs_help")
+    client = TestClient(create_app(open_callbacks=True, meeting_repo=repo))
+    _stopped_seconds_ago(repo, m, 50)
+    repo._meetings[m["id"]]["updated_at"] = datetime.now(timezone.utc).isoformat()
+    assert _sweep(repo, client, _Runtime()) == 1
+
+
+def test_without_a_stop_the_bot_keeps_the_whole_wait():
+    """No stop: the row is held to the waiting-room window, not to the shorter one of an active bot."""
+    from meeting_api.bot_spawn.ports import reconcile_grace_for_status
+
+    assert reconcile_grace_for_status("needs_help", 45, 300, 660) == 660
+    assert reconcile_grace_for_status("needs_help", 45, 300, 660, stop_requested=True) == 45
+    assert reconcile_grace_for_status("active", 45, 300, 660, stop_requested=True) == 300
+    assert reconcile_grace_for_status("awaiting_admission", 45, 300, 660, stop_requested=True) == 660
 
 
 def test_user_stop_keeps_needs_help_instead_of_stopping():

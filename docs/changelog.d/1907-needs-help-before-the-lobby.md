@@ -8,3 +8,6 @@
   can take more than 10 seconds to show the waiting room; the bot asks for help meanwhile. Once the
   waiting room shows, the meeting moves to `awaiting_admission`. If a dialog still blocks the bot there,
   it goes back to `needs_help` with its reason.
+- **A stop ends a bot that waits for help at once.** Its container is deleted at the stop, as for any bot
+  that is not in the meeting yet, and if that fails the meeting ends 45 seconds after the stop, not
+  after five minutes.

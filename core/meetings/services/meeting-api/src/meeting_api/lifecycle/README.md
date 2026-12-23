@@ -28,8 +28,9 @@ in front of the waiting room), so a `failed` off it is staged `awaiting_admissio
 ever reported `awaiting_admission` (in-process history or the persisted `status_transition[]` trail),
 else `joining`. The escalation's `reason` is kept on the `needs_help` hop of `status_transition[]`
 (the terminal overwrites the top-level `reason`). A waiting room that shows after the request moves the
-meeting to `awaiting_admission`; a request that still stands arrives again as a new `needs_help`. Downstream, `needs_help` is PRE-ACTIVE everywhere:
-a user stop keeps it (never `stopping`), and a dead workload or a stale sweep fails it rather than
+meeting to `awaiting_admission`; a request that still stands arrives again as a new `needs_help`.
+Downstream, `needs_help` is PRE-ACTIVE everywhere: a user stop keeps it (never `stopping`), deletes the bot's workload at once, and ends the row after the
+short stop window if the bot reports nothing; and a dead workload or a stale sweep fails it rather than
 completing it.
 
 ## Surface

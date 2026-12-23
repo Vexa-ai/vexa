@@ -876,12 +876,12 @@ class SqlAlchemyMeetingRepo:
         """Meetings stuck in ANY non-terminal status whose row has gone quiet past its grace window —
         a bot that exited (or vanished) without ever sending its terminal lifecycle callback leaves the
         row hung here forever. ``updated_at`` is bumped on every status change AND on segment/heartbeat
-        persistence. NOTE: for a LIVE status (`active`/`needs_help`) ``updated_at`` staleness is a
+        persistence. NOTE: for a LIVE status (`active`) ``updated_at`` staleness is a
         CANDIDATE signal only — the sweep additionally gates the active-reap on runtime workload
         liveness (see ``reconcile.py``), because a silent-but-live bot stops bumping ``updated_at``.
 
-        Per-row window: ``stopping`` uses ``stop_grace`` (a stop was requested — clear it fast), a
-        PRE-ACTIVE row (`requested`/`joining`/`awaiting_admission` — the bot has not reached the
+        Per-row window: ``stopping`` and a stopped `needs_help` use ``stop_grace`` (clear them fast), a
+        PRE-ACTIVE row (`requested`/`joining`/`awaiting_admission`/`needs_help` — the bot has not reached the
         meeting yet, and holds the lobby budget the control plane handed it) uses ``preactive_grace``,
         everything else ``active_grace`` (a longer idle so a momentarily-quiet live bot is not
         reaped). Returns ``[(meeting_id, status, session_uid, bot_container_id, stop_requested), …]`` with
@@ -906,12 +906,13 @@ class SqlAlchemyMeetingRepo:
         now = datetime.now(timezone.utc)
         out: dict[int, tuple[str, str, Optional[str], bool]] = {}
         for mid, status, upd, sid, bcid, data in rows:
-            grace = reconcile_grace_for_status(status, stop_grace, active_grace, preactive_grace)
+            stop_req = bool(isinstance(data, dict) and data.get("stop_requested"))
+            grace = reconcile_grace_for_status(status, stop_grace, active_grace, preactive_grace,
+                                               stop_requested=stop_req)
             u = quiet_since(status, upd, data, grace)
             if mid in out or u is None or not sid:
                 continue
             if (now - u).total_seconds() >= grace:
-                stop_req = bool(isinstance(data, dict) and data.get("stop_requested"))
                 out[mid] = (status, sid, bcid, stop_req)
         return [(mid, st, sid, bcid, sr) for mid, (st, sid, bcid, sr) in out.items()]
 

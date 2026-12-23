@@ -28,7 +28,7 @@ import time
 from datetime import datetime
 from typing import Any, Awaitable, Callable, Optional
 
-from ..bot_spawn.ports import WORKLOAD_LEFT, WorkloadUnknown
+from ..bot_spawn.ports import WORKLOAD_LEFT, WorkloadUnknown, is_leaving
 from ..runtime_fault import for_log
 from .machine import dominant_completion_reason
 
@@ -103,8 +103,8 @@ async def reconcile_stale_stopping_sweep(
 # from `joining`/`awaiting_admission`, and leaves it only for `active` or `failed`.
 _PRE_ACTIVE_NONTERMINAL = frozenset({"requested", "joining", "awaiting_admission", "needs_help"})
 
-# Statuses where a BOT MAY BE ALIVE and legitimately QUIET — either in the meeting (`active`/
-# `needs_help`) or on its way in (`requested`/`joining`/`awaiting_admission`). Silence does NOT mean
+# Statuses where a BOT MAY BE ALIVE and legitimately QUIET — either in the meeting (`active`)
+# or on its way in (`requested`/`joining`/`awaiting_admission`/`needs_help`). Silence does NOT mean
 # the bot is gone: an ACTIVE bot stops bumping `updated_at` through a silent room, and a bot parked in
 # a waiting room reports `awaiting_admission` ONCE and then polls for up to the lobby budget the
 # control plane itself handed it (``bot_spawn.service.LOBBY_BUDGET_MS``) — there is no heartbeat on
@@ -336,8 +336,8 @@ async def reconcile_stale_nonterminal_sweep(
       * `requested` / `joining` / `awaiting_admission` / `needs_help` (never reached `active`) → `failed`,
         attributed to the stage it died in.
 
-    THREE grace windows (env-configurable): ``stop_grace`` for `stopping` (a stop was requested — clear
-    it fast), ``preactive_grace`` for a bot that has not reached the meeting yet (it holds a lobby
+    THREE grace windows (env-configurable): ``stop_grace`` for `stopping` and a stopped `needs_help` (a stop
+    was requested — clear it fast), ``preactive_grace`` for a bot that has not reached the meeting yet (it holds a lobby
     budget from the control plane — our patience must OUTLAST the deadline we issued, #862), and
     ``active_grace`` for everything else (a longer idle so a momentarily-quiet live bot is not reaped).
     Best-effort per meeting — never raises. Idempotent: an already-terminal row is not listed by
@@ -361,8 +361,8 @@ async def reconcile_stale_nonterminal_sweep(
     for meeting_id, status, session_uid, bot_container_id, stop_requested in stale:
         probe, probe_info = "unknown", None
         # LIVENESS GATE (the correctness fix): for a status where a bot may be alive and legitimately
-        # QUIET — in the meeting (`active`/`needs_help`) or on its way in (`requested`/`joining`/
-        # `awaiting_admission`) — `updated_at` staleness is NOT evidence the bot is gone. Segments
+        # QUIET — in the meeting (`active`) or on its way in (`requested`/`joining`/
+        # `awaiting_admission`/`needs_help`) — `updated_at` staleness is NOT evidence the bot is gone. Segments
         # stop bumping it through a silent room, and a lobby bot emits `awaiting_admission` ONCE and
         # then polls silently for the whole budget we handed it (#862: the sweep force-deleted
         # HEALTHY bots that were still waiting to be let in, at 300s of a 600s wait). Only POSITIVE
@@ -411,13 +411,13 @@ async def reconcile_stale_nonterminal_sweep(
             runtime, bot_container_id, meeting_id=meeting_id, log=log
         )
         if verdict != "confirmed":
-            # A `stopping` row = a stop was EXPLICITLY requested; the bot is meant to be leaving. Once
+            # A leaving row (`stopping`, a stopped `needs_help`) = a stop was EXPLICITLY requested; the bot is meant to be leaving. Once
             # its workload is untracked (the runtime has nothing left to tear down), converge it on the
             # SHORT stop_grace, not the long untracked window. This is the restart-mid-leave case: on the
             # process backend the bot dies WITH the runtime, so without this a `stopping` row sits
             # untracked for the full untracked_grace (10 min default) — and the in-process window resets
             # on every restart, so a redeploy burst can keep it stuck ~indefinitely (the observed bug).
-            esc_grace = stop_grace if status == "stopping" else untracked_grace
+            esc_grace = stop_grace if is_leaving(status, stop_requested) else untracked_grace
             if verdict == "untracked" and _untracked_window_elapsed(
                 tracker, meeting_id, seen_untracked, grace=esc_grace, now=now
             ) and await _escalate_untracked_zombie(
