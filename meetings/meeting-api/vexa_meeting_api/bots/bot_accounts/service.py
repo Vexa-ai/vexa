@@ -24,6 +24,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Optional
 
 from vexa_meeting_api.doors.outbound import runtime_fault
+from vexa_meeting_api.bots.session_profile import AccountRefused
 from vexa_meeting_api.bots.spawn.invocation import bot_profile
 from vexa_meeting_api.machinery.infra.logs import log_event
 from vexa_meeting_api.events.webhooks import ssrf
@@ -98,11 +99,8 @@ def userdata_key(account_id: str) -> str:
     return f"{USERDATA_KEY_PREFIX}{account_id}"
 
 
-class BotAccountRefused(Exception):
-    def __init__(self, status: int, detail: Any):
-        super().__init__(str(detail))
-        self.status = status
-        self.detail = detail
+class BotAccountRefused(AccountRefused):
+    """A refusal of anything about bot accounts, with its HTTP status and detail."""
 
 
 def _iso(ts: float) -> str:

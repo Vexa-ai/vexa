@@ -20,12 +20,10 @@ any that arrives carrying a signed identity):
     PUT  /internal/bot-accounts/sessions/{session_id}/profile   Bearer <session token>, WritebackBody
     POST /internal/bot-accounts/checks/{check_id}               Bearer <check token>, {logged_in, detail}
     GET  /internal/browser-session-check/{check_id}             Bearer <check token> → WritebackBody
-    GET  /internal/browser-session/{session_uid}                Bearer <MeetingToken> → WritebackBody
 """
 from __future__ import annotations
 
 import asyncio
-import base64
 
 import anyio
 from typing import Any, Optional
@@ -33,18 +31,22 @@ from typing import Any, Optional
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request, WebSocket
 from fastapi.responses import JSONResponse, Response
 
-from vexa_meeting_api.doors.inbound.meeting_token import InvalidMeetingToken, admit_session
 from vexa_meeting_api.machinery.infra.logs import log_event
 from vexa_meeting_api.doors.inbound.regime import require_person
-from vexa_meeting_api.bots.session_profile.profile import MAX_BODY_BYTES, InvalidSessionProfile, parse_profile_upload
+from vexa_meeting_api.bots.session_profile import (
+    MAX_BODY_BYTES,
+    InvalidSessionProfile,
+    bearer_token,
+    files_body,
+    parse_profile_upload,
+    read_capped,
+)
 from vexa_meeting_api.bots.bot_accounts import sessions as S
 from vexa_meeting_api.bots.bot_accounts.relay import VNC_PORT, view_path_refusal
 from vexa_meeting_api.bots.bot_accounts.service import BotAccountRefused, BotAccounts, userdata_key
 
 #: The header the gateway forwards a view ticket in (from the socket's `vexa.ticket.<t>` subprotocol); never logged.
 TICKET_HEADER = "x-vexa-view-ticket"
-
-_TERMINAL = ("completed", "failed")
 
 
 def _user(x_user_id: Optional[str]) -> int:
@@ -56,34 +58,13 @@ def _user(x_user_id: Optional[str]) -> int:
         raise HTTPException(status_code=401, detail="Invalid user identity")
 
 
-def _bearer(authorization: Optional[str]) -> str:
-    if not authorization:
-        return ""
-    scheme, _, value = authorization.partition(" ")
-    return value.strip() if scheme.lower() == "bearer" else ""
-
-
 def _http(e: BotAccountRefused) -> HTTPException:
     return HTTPException(status_code=e.status, detail=e.detail)
 
 
-def _files_body(files: list) -> dict:
-    return {"files": [{"path": p, "data": base64.b64encode(d).decode("ascii")} for p, d in files]}
-
-
-async def _read_capped(request: Request, cap: int) -> bytes:
-    declared = request.headers.get("content-length")
-    if declared and declared.isdigit() and int(declared) > cap:
-        raise HTTPException(status_code=413, detail=f"the profile body is larger than {cap} bytes")
-    buf = bytearray()
-    async for chunk in request.stream():
-        buf.extend(chunk)
-        if len(buf) > cap:
-            raise HTTPException(status_code=413, detail=f"the profile body is larger than {cap} bytes")
-    return bytes(buf)
-
-
 def build_router(ba: BotAccounts, *, meeting_repo: Any = None, token_secret: Optional[str] = None) -> APIRouter:
+    # meeting_repo and token_secret are still passed by create_app; the route that used them, the bot's
+    # own restore, is in session_profile.
     router = APIRouter()
 
     async def _stop_later(workload_id: Optional[str], why: str) -> None:
@@ -275,10 +256,10 @@ def build_router(ba: BotAccounts, *, meeting_repo: Any = None, token_secret: Opt
     @router.put("/internal/bot-accounts/sessions/{session_id}/profile", include_in_schema=False)
     async def save_browser_session_profile(session_id: str, request: Request, background: BackgroundTasks,
                                            authorization: Optional[str] = Header(default=None)):
-        token = _bearer(authorization)
+        token = bearer_token(authorization)
         if not token:
             raise HTTPException(status_code=401, detail="a profile save needs the browser session's token")
-        raw = await _read_capped(request, MAX_BODY_BYTES)
+        raw = await read_capped(request, MAX_BODY_BYTES, what="profile")
         try:
             files = parse_profile_upload(raw)
         except InvalidSessionProfile as e:
@@ -295,7 +276,7 @@ def build_router(ba: BotAccounts, *, meeting_repo: Any = None, token_secret: Opt
     @router.post("/internal/bot-accounts/checks/{check_id}", include_in_schema=False)
     async def bot_account_check_result(check_id: str, request: Request, background: BackgroundTasks,
                                        authorization: Optional[str] = Header(default=None)):
-        token = _bearer(authorization)
+        token = bearer_token(authorization)
         if not token:
             raise HTTPException(status_code=401, detail="a check result needs the check's token")
         try:
@@ -311,49 +292,12 @@ def build_router(ba: BotAccounts, *, meeting_repo: Any = None, token_secret: Opt
 
     @router.get("/internal/browser-session-check/{check_id}", include_in_schema=False)
     async def bot_account_check_profile(check_id: str, authorization: Optional[str] = Header(default=None)):
-        token = _bearer(authorization)
+        token = bearer_token(authorization)
         if not token:
             raise HTTPException(status_code=401, detail="a check restore needs the check's token")
         try:
-            return _files_body(await ba.check_profile(check_id, token))
+            return files_body(await ba.check_profile(check_id, token))
         except BotAccountRefused as e:
             raise _http(e)
-
-    @router.get("/internal/browser-session/{session_uid}", include_in_schema=False)
-    async def restore_browser_session(session_uid: str, authorization: Optional[str] = Header(default=None)):
-        token = _bearer(authorization)
-        if not token:
-            raise HTTPException(status_code=401, detail="a session restore needs the bot's MeetingToken")
-        try:
-            claims = admit_session(token, session_uid=session_uid, secret=token_secret)
-            meeting_id = int(claims["meeting_id"])
-        except (InvalidMeetingToken, KeyError, TypeError, ValueError) as e:
-            raise HTTPException(status_code=401, detail=f"invalid session token: {e}")
-        if not ba.configured:
-            raise HTTPException(status_code=409, detail="bot accounts are not configured on this deployment")
-        meeting = await meeting_repo.get_meeting(meeting_id) if meeting_repo is not None else None
-        account_id = ((meeting or {}).get("data") or {}).get("bot_account_id")
-        if not account_id:
-            raise HTTPException(status_code=404, detail="this session was not spawned with a bot account")
-        # Many bots may share one account (no per-account limit): the restore belongs to the live bot of
-        # THIS meeting, its newest session, not to the account's newest bot anywhere.
-        latest = await meeting_repo.get_meeting_by_session(session_uid=session_uid)
-        if (latest is None or latest.get("latest_session_uid") != session_uid
-                or int(latest.get("id") or 0) != meeting_id
-                or ((latest.get("data") or {}).get("bot_account_id")) != account_id
-                or latest.get("status") in _TERMINAL):
-            log_event("bot_account_restore_refused", audience="system", level="warning",
-                      span="bot_accounts", meeting_id=str(meeting_id),
-                      fields={"reason": "not the live bot of this account"})
-            raise HTTPException(status_code=403, detail="this session is not the live bot of its bot account")
-        try:
-            files = await ba.restore_files(account_id)
-        except BotAccountRefused as e:
-            if e.status == 503:
-                raise HTTPException(status_code=502, detail="the profile store did not answer")
-            raise _http(e)
-        log_event("bot_account_restored", audience="system", span="bot_accounts",
-                  meeting_id=str(meeting_id), fields={"account_id": account_id, "files": len(files)})
-        return _files_body(files)
 
     return router

@@ -25,19 +25,17 @@ from vexa_meeting_api import create_app
 from vexa_meeting_api.bots.spawn import request_bot
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
 from vexa_meeting_api.doors.inbound.meeting_token import mint_meeting_token
-from vexa_meeting_api.bots.session_profile import (
+from vexa_meeting_api.bots.session_profile import InvalidSessionProfile, build_router, parse_profile_upload
+from vexa_meeting_api.bots.session_profile import profile as profile_mod
+from vexa_meeting_api.bots.session_profile import upload_body, write_back
+from vexa_meeting_api.bots.session_profile.live_bot import WRITEBACK_GRACE_S
+from vexa_meeting_api.bots.session_profile.profile import (
     MAX_FILE_BYTES,
     SESSION_PROFILE,
     SESSION_WRITEBACK_ROUTE,
-    WRITEBACK_GRACE_S,
-    InvalidSessionProfile,
-    build_router,
     is_profile_path,
-    parse_profile_upload,
     profile_path_refusal,
 )
-from vexa_meeting_api.bots.session_profile import profile as profile_mod
-from vexa_meeting_api.bots.session_profile import router as router_mod
 
 SECRET = "test-admin-token"
 IDENTITY = "userdata/bot-identity-1"
@@ -80,7 +78,7 @@ def test_vendored_contract_is_the_contract_byte_for_byte():
     bytes the bot restores and collects with (gate:fact-parity `session-profile-contract` too)."""
     vendored = Path(profile_mod.__file__).with_name("session-profile.v1.schema.json")
     assert vendored.read_bytes() == (CONTRACT_DIR / "session-profile.schema.json").read_bytes(), (
-        "meeting_api/session_profile/session-profile.v1.schema.json differs from "
+        "vexa_meeting_api/bots/session_profile/session-profile.v1.schema.json differs from "
         "meetings/shared/contracts/session-profile.v1/session-profile.schema.json — copy the contract over it")
 
 
@@ -396,7 +394,7 @@ def test_oversized_file_is_refused(dep):
 
 def test_oversized_body_is_refused_before_it_is_parsed(dep, monkeypatch):
     bot = dep.spawn()
-    monkeypatch.setattr(router_mod, "MAX_BODY_BYTES", 64)
+    monkeypatch.setattr(write_back, "MAX_BODY_BYTES", 64)
     r = dep.put(bot)
     assert r.status_code == 413
     assert dep.writer.objects == {}
@@ -428,11 +426,11 @@ def test_store_failure_is_a_502_naming_nothing_secret(dep):
 def test_limits_on_count_and_total(monkeypatch):
     one = {"path": "Default/Cookies", "data": base64.b64encode(b"abcd").decode()}
     two = {"path": "Local State", "data": base64.b64encode(b"efgh").decode()}
-    monkeypatch.setattr(profile_mod, "MAX_TOTAL_BYTES", 6)
+    monkeypatch.setattr(upload_body, "MAX_TOTAL_BYTES", 6)
     with pytest.raises(InvalidSessionProfile, match="together"):
         parse_profile_upload(json.dumps({"files": [one, two]}).encode())
-    monkeypatch.setattr(profile_mod, "MAX_TOTAL_BYTES", 100)
-    monkeypatch.setattr(profile_mod, "MAX_FILES", 1)
+    monkeypatch.setattr(upload_body, "MAX_TOTAL_BYTES", 100)
+    monkeypatch.setattr(upload_body, "MAX_FILES", 1)
     with pytest.raises(InvalidSessionProfile, match="exceed the limit"):
         parse_profile_upload(json.dumps({"files": [one, two]}).encode())
     assert parse_profile_upload(json.dumps({"files": [one]}).encode()) == [("Default/Cookies", b"abcd")]
