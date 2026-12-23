@@ -68,10 +68,11 @@ def _code(e: BaseException) -> str:
 
 
 def _isolated_session():
-    """A botocore session that reads no environment variable and no AWS config or credentials file.
+    """A botocore session that takes no setting from an AWS environment variable, config or credentials file.
 
     Every session variable loses its env var and config-file name, and the two files point at the null device, so
-    AWS_PROFILE, AWS_CONFIG_FILE, AWS_DEFAULT_REGION, AWS_*_ENDPOINT* and the like change nothing here.
+    AWS_PROFILE, AWS_CONFIG_FILE, AWS_DEFAULT_REGION, AWS_*_ENDPOINT* and the like change nothing here. The proxy
+    variables are not session variables: see ``s3_client``.
     """
     import botocore.session
     from botocore.configprovider import BOTOCORE_DEFAUT_SESSION_VARIABLES
@@ -83,11 +84,13 @@ def _isolated_session():
 
 
 def s3_client(*, endpoint_url: Optional[str], access_key: str, secret_key: str, region: str):
-    """A client that holds exactly the credentials given and talks to exactly the endpoint given.
+    """A client that holds exactly the credentials given and asks exactly the endpoint given.
 
     The session is handed the keys, so botocore's credential chain (env, profile files, container and instance
-    metadata) is never asked; it reads no env var or config file either (``_isolated_session``), and
+    metadata) is never asked; it takes no AWS setting from the environment or a file (``_isolated_session``), and
     ``ignore_configured_endpoint_urls`` keeps configured endpoints from redirecting signed requests elsewhere.
+    A proxy named in HTTP_PROXY, HTTPS_PROXY or ALL_PROXY is used, except for the hosts in NO_PROXY: a service that
+    reaches the store only through a proxy needs that. Over plain http such a proxy sees the request.
     Short timeouts and ONE attempt: a launch may be waiting on this read.
     """
     from botocore.config import Config

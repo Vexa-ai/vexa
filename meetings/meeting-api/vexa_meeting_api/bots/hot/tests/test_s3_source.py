@@ -139,6 +139,15 @@ class StartTests(unittest.TestCase):
         with mock.patch.object(src, "_isolated_session", side_effect=ImportError("moved")), self.assertRaises(ImportError):
             S3Source(dict(ENV))
 
+    @needs_botocore
+    def test_a_proxy_of_the_environment_is_used_except_for_the_hosts_it_leaves_out(self):
+        url = "https://store.example.test"
+        for more, proxy in (({}, "http://proxy.example.test:3128"), ({"NO_PROXY": "store.example.test"}, None)):
+            env = {"HTTPS_PROXY": "http://proxy.example.test:3128", **more}
+            with mock.patch.dict(os.environ, env, clear=True):
+                client = src.s3_client(endpoint_url=url, access_key=AK, secret_key=SK, region="us-east-1")
+            self.assertEqual(client._endpoint.http_session._proxy_config.proxy_url_for(url), proxy, more)
+
 
 class ReadTests(unittest.TestCase):
     def test_reads_rollout_with_the_explicit_keys_and_meeting_api_endpoint(self):

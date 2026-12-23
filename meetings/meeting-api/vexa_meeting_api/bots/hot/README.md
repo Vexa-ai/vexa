@@ -45,7 +45,7 @@ serves. A source only fetches bytes and makes links: everything it returns is ch
 `BOT_HOT_S3_ACCESS_KEY` and `BOT_HOT_S3_SECRET_KEY`, else Meeting API does not start; it takes `BOT_HOT_S3_ENDPOINT` (else
 `S3_ENDPOINT`, else AWS S3), `BOT_HOT_S3_BOT_ENDPOINT` (the store as bots reach it) and `BOT_HOT_S3_REGION` (`us-east-1`). It
 reads only `rollout.json` and keys under `bundles/`, and makes links only for the latter, good for 300 s. It uses these two keys
-and no other AWS setting or file, and its errors carry no credential, object key, address or link. Give it a credential that may
+and no other AWS setting or file (a proxy in `HTTPS_PROXY` / `HTTP_PROXY` is used, except for hosts in `NO_PROXY`), and its errors carry no credential, object key, address or link. Give it a credential that may
 only `s3:GetObject` those objects: a link carries the access key's id.
 
 A rollout is taken whole or not at all: one that breaks the contract, names a bundle it does not hold, has a value outside the bounds
