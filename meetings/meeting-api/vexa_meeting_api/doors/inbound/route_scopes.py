@@ -31,7 +31,7 @@ import json
 from pathlib import Path
 from typing import Dict, FrozenSet, Optional, Tuple
 
-from fastapi import Depends, HTTPException, Request
+from fastapi import Depends, HTTPException
 from starlette.requests import HTTPConnection
 
 from vexa_meeting_api.doors.inbound import identity_token
