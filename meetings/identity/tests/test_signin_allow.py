@@ -7,7 +7,7 @@ agent turns and bot launches. The rule now: an EXISTING user, an ADMIN (claimed,
 `signin.allow` setting) — and, on an instance nobody has claimed and nothing has been configured for,
 the next sign-in, because that sign-in is the claim. Who may CLAIM is decided here too.
 
-Offline, no docker: the rule is pure (`app/signin_allow.py`), and the two doors are driven through
+Offline, no docker: the rule is pure (`signin/admission.py`), and the two doors are driven through
 the real FastAPI app with the DB dependency replaced by an in-memory double that answers exactly the
 three reads the admission makes (the user row, the `signin` settings row, "is there an admin").
 """
@@ -564,7 +564,7 @@ def test_the_settings_read_shows_the_env_half_and_its_problems(make_client, monk
 # ── the wire is signin.v1: the reasons are the contract's ─────────────────────────────────────────
 
 def test_every_reason_the_rule_can_give_is_in_the_contract():
-    """signin_wire.py is generated from meetings/shared/contracts/signin.v1 — the same file the
+    """signin/wire.py is generated from meetings/shared/contracts/signin.v1 — the same file the
     terminal's signinWire.ts comes from. A reason the rule returns that the contract does not know
     would be refused by the terminal without anyone saying why."""
     from vexa_identity.signin import wire as signin_wire

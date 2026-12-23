@@ -125,7 +125,7 @@ async def user_is_admin(user_id: str, request: Request, db: AsyncSession = Depen
     check_internal(request)
     user = await load_user(user_id, db)
     # `admin_account` is the question agent-api actually asks before it lets anybody write
-    # `_global`: is this the deployment's dedicated admin account (app/admin_account.py)? It is
+    # `_global`: is this the deployment's dedicated admin account (signin/admin_account.py)? It is
     # NOT `is_admin` — the instance admin is a person, and a person's chats read `_global` only.
     return {"user_id": user.id, "email": user.email,
             "is_admin": admin_claim.is_admin(user.email, user.data, admin_claim.admin_emails()[0]),

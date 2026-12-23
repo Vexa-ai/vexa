@@ -1,7 +1,7 @@
 """`/internal/validate` answers exactly the sealed identity.v1 shape (ValidateRequest / ValidateResponse /
 ValidateDelegation), checked against the contract's goldens and schema rather than a copy of either.
 
-The pydantic models in `app/validate.py` are the server's spelling of that wire. These tests fail when
+The pydantic models in `validation/doors.py` are the server's spelling of that wire. These tests fail when
 the two drift: a field one side has and the other lacks, a required set that differs, a golden the
 model cannot round-trip, or an answer the schema refuses.
 """

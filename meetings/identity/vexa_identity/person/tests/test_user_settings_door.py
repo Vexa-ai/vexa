@@ -3,7 +3,7 @@
 
 The dogfood control rig served these by calling `/internal/users/{id}/settings` with the internal
 secret on the caller's behalf, and kept the workspace regime in a rig-local store. Both are facts
-about a PERSON, so identity owns them (`app/person_settings.py`), and the MCP reaches them through a
+about a PERSON, so identity owns them (`person/settings.py`), and the MCP reaches them through a
 USER-scoped door: the caller's own credential names the person, never a path parameter.
 
 Offline: the DB session and the caller are stubbed, so no Postgres and no docker.

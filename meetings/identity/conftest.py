@@ -63,7 +63,7 @@ def redis_client():
 
 class FakeRevocationStore:
     """The service Redis as `/internal/validate` sees it: the live and revoked keys agent-api writes
-    (app/delegation_revocation.py). Every token a test mints reads as recorded live by agent-api,
+    (validation/delegation_revocation.py). Every token a test mints reads as recorded live by agent-api,
     unless the test `evict`s its live key or `revoke`s it. `down` makes every read fail like an
     unreachable Redis."""
 
@@ -95,7 +95,7 @@ class FakeRevocationStore:
 
 
 class FakeLinkLedger:
-    """The service Redis as `/internal/signin-links/redeem` sees it (app/signin_links.py): SET NX
+    """The service Redis as `/internal/signin-links/redeem` sees it (signin/links.py): SET NX
     with an expiry. `down` makes every write fail like an unreachable Redis."""
 
     def __init__(self):

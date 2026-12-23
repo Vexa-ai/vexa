@@ -1,4 +1,4 @@
-"""An account is bound to the OAuth identity that first signed in to it (app/provider_subjects.py,
+"""An account is bound to the OAuth identity that first signed in to it (signin/provider_subjects.py,
 PUT /internal/users/{id}/provider-subject, signin.v1 ProviderSubjectBindRequest/Response).
 
 Inside one Microsoft tenant the tenant's administrator decides what the ID token's `email` says, so

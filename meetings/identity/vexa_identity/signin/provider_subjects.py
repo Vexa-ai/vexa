@@ -16,7 +16,7 @@ issuer never produces the same subject.
 
 One subject per provider. A sign-in carrying a different subject for an already-bound provider is
 refused (signin.v1 ``ProviderSubjectBindRequest``; the door is ``PUT
-/internal/users/{id}/provider-subject`` in ``main.py``). The emailed link does not pass through here:
+/internal/users/{id}/provider-subject`` in ``doors.py``). The emailed link does not pass through here:
 holding the mailbox is its proof.
 """
 from __future__ import annotations

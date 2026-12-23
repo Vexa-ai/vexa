@@ -15,7 +15,7 @@ it to this vocabulary would make a fourth store for one fact.
 THE VOCABULARY IS CLOSED and an unknown key is refused WITH the list. A setting that silently does
 nothing is worse than an error, and an agent with no vocabulary invents one.
 
-THE DOORS (`app/main.py`). This module is pure; every one of its functions is reached through
+THE DOORS (`settings_doors.py`). This module is pure; every one of its functions is reached through
 exactly one route, and for one release NONE of the writers had one — the read door shipped alone,
 so identity could only ever answer DEFAULTS and everybody who had turned their minutes off, or who
 lives outside UTC, silently reverted on upgrade. That is the failure this file was written to end,
@@ -55,7 +55,7 @@ VOCAB: Dict[str, Tuple[Any, str, str]] = {
     "mail_prep":    (True, "on/off",
                      "the day-before prepare email for upcoming meetings"),
     # Whether colleagues see a coarse "active now / today" dot for them. Changed by the person
-    # with their own credential only (`person_doors`), never by a worker acting for them.
+    # with their own credential only (`settings_doors`), never by a worker acting for them.
     # `guest_prelobby_failure`: what follows a GUEST Meet bot that
     # fails before the lobby. "" = follow the organisation (platform setting `meet_join`), whose own
     # default is retry_signed_in. Resolved for the bot in /internal/users/{id}/bot-context.

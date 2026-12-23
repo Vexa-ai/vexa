@@ -1,5 +1,5 @@
 """POST /internal/signin-links/redeem — an emailed sign-in link signs in once, whichever terminal
-replica redeems it (app/signin_links.py, signin.v1 SigninLinkRedeemRequest/Response).
+replica redeems it (signin/links.py, signin.v1 SigninLinkRedeemRequest/Response).
 
 The ledger used to live in each terminal process: with two replicas a link could be redeemed once
 per replica, and a restart forgot it. These cases hold the shared record's rules: the first redeem

@@ -107,7 +107,7 @@ async def list_tokens_for_user(user_id: int, db: AsyncSession = Depends(get_db))
     user = await db.get(User, user_id)
     if not user:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="User not found")
-    # An expired token can no longer authenticate (validate.py refuses it), so it is not listed:
+    # An expired token can no longer authenticate (`/internal/validate` refuses it), so it is not listed:
     # short-lived keys an automation mints would otherwise bury the person's own keys.
     now = datetime.utcnow()
     rows = (await db.execute(

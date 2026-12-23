@@ -75,7 +75,7 @@ def test_an_existing_install_converges_without_rewriting_users(pg_url, monkeypat
         orgs = conn.execute(text("SELECT DISTINCT org_id FROM users")).scalars().all()
         assert orgs == [DEFAULT_ORG_ID]
         assert conn.execute(text("SELECT count(*) FROM orgs WHERE id = :d"), {"d": DEFAULT_ORG_ID}).scalar() == 1
-        # No membership row per user: home-org membership is derived (app/orgs.py).
+        # No membership row per user: home-org membership is derived (membership/orgs.py).
         assert conn.execute(text("SELECT count(*) FROM org_members")).scalar() == 0
         # A row old code inserts (no org_id named) lands in the default org.
         conn.execute(text("INSERT INTO users (email, max_concurrent_bots, data) VALUES ('new@example.test', 3, '{}'::jsonb)"))

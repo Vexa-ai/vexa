@@ -2,7 +2,7 @@
 
 Today every install has one org and every account is in it, so nothing here changes an answer the
 product gives. These tests pin the shape the later multi-org work must keep: every org-scoped read
-in identity (`app/orgs.py`) answers another org's org, people and members exactly like ones that do
+in identity (`membership/orgs.py`) answers another org's org, people and members exactly like ones that do
 not exist. They create a second org by hand, the only way one can exist today.
 """
 import asyncio

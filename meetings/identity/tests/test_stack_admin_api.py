@@ -1,7 +1,7 @@
 """O-STACK-3 — Admin-api backing-stack eval (testcontainers-PG + FastAPI TestClient).
 
 The golden identity flow against an ephemeral Postgres, asserting the REAL admin-api surface
-(carved into v0.12 at admin_api.app.main):
+(vexa_identity.app):
 
   create user → mint scoped token → /internal/validate (correct user_id + scopes + webhook
   config; HMAC internal-secret REQUIRED + FAIL-CLOSED) → revoke → expired-token rejected →
@@ -68,7 +68,7 @@ def _data(resp_or_dict):
 
     Every account now carries `onboarding_completed_at`, written in the same transaction as the
     account itself so the record that this person was onboarded survives a publish that never lands
-    (`app/events.py`). These assertions are about entitlement, webhooks and side-effect-freedom, so
+    (`events.py`). These assertions are about entitlement, webhooks and side-effect-freedom, so
     they compare the rest — one helper rather than the stamp appearing in seven literals."""
     d = resp_or_dict if isinstance(resp_or_dict, dict) else resp_or_dict.json()
     d = d.get("data", d) if isinstance(d, dict) else d

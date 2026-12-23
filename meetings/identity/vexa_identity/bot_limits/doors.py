@@ -30,7 +30,7 @@ router = APIRouter()
 @router.put("/admin/users/{user_id}/bot-limits/raise", response_model=UserResponse,
          dependencies=[Depends(verify_admin_token)])
 async def raise_bot_cap(user_id: int, asked: bot_limits.RaiseRequest, db: AsyncSession = Depends(get_db)):
-    """RAISE this account's concurrent-bot cap until a given time (app/bot_limits.py). Admin credential
+    """RAISE this account's concurrent-bot cap until a given time (bot_limits/raise_.py). Admin credential
     only. Refused for a blocked account (own cap 0) or the admin account (409), and for a max at or below
     the account's own cap (422). Replaces any raise the account holds. It ends by itself at ``until``."""
     from sqlalchemy.orm import attributes
@@ -81,7 +81,7 @@ async def get_bot_context(user_id: str, request: Request, db: AsyncSession = Dep
     user = await load_user(user_id, db)
     data = user.data if isinstance(user.data, dict) else {}
     resp: dict = {
-        # The admin account launches no bot, whatever its row says (app/admin_account.py).
+        # The admin account launches no bot, whatever its row says (signin/admin_account.py).
         # A pay-as-you-go account with the bot limit switch off: None, no cap (validate.bot_cap).
         "max_concurrent": validate_mod.bot_cap(
             user.max_concurrent_bots, is_account=admin_account.is_admin_account(user.email, data),

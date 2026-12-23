@@ -1,4 +1,4 @@
-"""The connect route (app/connect.py, signin.v1 ConnectRequest/ConnectResponse).
+"""The connect route (signin/connect.py, signin.v1 ConnectRequest/ConnectResponse).
 
 A verified sign-in elsewhere (the brain's Google sign-in, through the credential broker) gets its
 Vexa user and that user's own key, once. The raw ID token is the only credential: no admin key, no

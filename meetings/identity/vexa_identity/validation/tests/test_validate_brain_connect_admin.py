@@ -1,6 +1,6 @@
 """/internal/validate refuses a `brain-connect` key whose person is an admin (card 7, design rev 9).
 
-`POST /connect` (app/connect.py) refuses an admin when it issues the key. A person can still become an
+`POST /connect` (signin/connect.py) refuses an admin when it issues the key. A person can still become an
 admin afterwards, by any of the three sources identity decides admin from: `users.data.is_admin`,
 `VEXA_ADMIN_EMAILS`, the admin-account stamp. So the token check refuses a key named
 `connect.KEY_NAME` for such a person with 401, early, whenever the person became one. Nothing else

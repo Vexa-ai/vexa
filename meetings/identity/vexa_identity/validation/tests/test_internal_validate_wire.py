@@ -1,7 +1,7 @@
 """The `/internal/validate` wire: a named request body and one named response model.
 
 The gateway, flows and the terminal's server all read this answer, and the gateway signs it into the
-identity every service behind it trusts. Its shape is declared once (`app/validate.py`) and pinned
+identity every service behind it trusts. Its shape is declared once (`validation/doors.py`) and pinned
 here: which fields exist, which ones appear for which bearer, and that a field which does not apply is
 OMITTED rather than sent as null — the shape every caller has always read.
 
@@ -170,7 +170,7 @@ def test_a_delegation_answers_the_ceiling_and_the_person_and_omits_an_absent_tar
 
 
 def test_the_admin_account_key_says_so_and_carries_no_bot(monkeypatch):
-    """The deployment's dedicated admin account (app/admin_account.py): named AND stamped."""
+    """The deployment's dedicated admin account (signin/admin_account.py): named AND stamped."""
     monkeypatch.setenv("VEXA_ADMIN_ACCOUNT", "ada@example.com")
     client, _ = _client(monkeypatch, data={"account": "admin"})
     body = _validate(client, {"token": KEY}).json()

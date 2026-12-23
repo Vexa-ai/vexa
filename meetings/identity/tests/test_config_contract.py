@@ -114,7 +114,7 @@ def test_the_flows_publish_edge_is_declared_and_never_blocks_the_boot():
     decl = cp.load_declaration()
     by_key = {k["key"]: k for k in decl["keys"]}
     edge = by_key.get("VEXA_FLOWS_API_URL")
-    assert edge, "VEXA_FLOWS_API_URL is read in app/events.py and must be declared"
+    assert edge, "VEXA_FLOWS_API_URL is read in events.py and must be declared"
     assert edge["class"] == "publish-edge"
     assert edge["publishes_events"] == ["onboarding.completed"]
     assert "default" not in edge, "a fallback address to publish to, invented by us — absent means absent"
@@ -136,7 +136,7 @@ def test_the_flows_url_key_matches_meeting_api_and_agent_api():
     decl = cp.load_declaration()
     by_key = {k["key"]: k for k in decl["keys"]}
     assert "FLOWS_API_URL" not in by_key, \
-        "the bare name is retired from the declaration — app/events.py still reads it for one " \
+        "the bare name is retired from the declaration — events.py still reads it for one " \
         "release as a deprecated fallback, but it is not a first-class declared key"
     assert by_key["VEXA_FLOWS_API_URL"]["class"] == "publish-edge"
 

@@ -19,7 +19,7 @@ so an operator who lost the log line restarts admin-api — with one exception: 
 issued in the last `REISSUE_GRACE_S` seconds is kept, so replicas starting together agree on one code
 (the log line says which replica holds it).
 
-This module is pure; `app/main.py` owns the row and the doors.
+This module is pure; `admin_claim.py` owns the row and `doors.py` the routes.
 """
 from __future__ import annotations
 

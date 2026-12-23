@@ -45,7 +45,7 @@ async def set_user_webhook(webhook_update: WebhookUpdate,
     # token, calendar feed URL) is in it.
     record = UserResponse.model_validate(user).model_dump(mode="json")
     # An operator's bot cap raise (who set it, why) is the operator's record, not the person's: it is
-    # read on /admin/users only (app/bot_limits.py).
+    # read on /admin/users only (bot_limits/raise_.py).
     if isinstance(record.get("data"), dict):
         record["data"].pop(bot_limits.KEY, None)
     return {**record, **webhook_view(user.data if isinstance(user.data, dict) else {})}

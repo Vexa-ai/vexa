@@ -75,7 +75,7 @@ async def create_user(user_in: UserCreate, response: Response,
     u = User(email=normalise_email(user_in.email), name=user_in.name,
              max_concurrent_bots=user_in.max_concurrent_bots)
     u.data = {**(u.data or {}), "onboarding_completed_at": time.time()}
-    # THE ADMIN ACCOUNT IS BORN HERE OR NOWHERE (app/admin_account.py). A NEW row for an address
+    # THE ADMIN ACCOUNT IS BORN HERE OR NOWHERE (signin/admin_account.py). A NEW row for an address
     # VEXA_ADMIN_ACCOUNT names is created as the deployment's dedicated admin account, in this
     # transaction. The existing-row branch above never reaches this line, so an everyday account
     # is never promoted into one — naming its address changes nothing about it.
@@ -265,7 +265,7 @@ async def delete_user_by_id(user_id: int, db: AsyncSession = Depends(get_db)):
 
 
 # --- POST /connect — a verified sign-in elsewhere gets its user and that user's own key, once
-#     (app/connect.py). No admin key and no internal secret: the raw ID token is the credential.
+#     (signin/connect.py). No admin key and no internal secret: the raw ID token is the credential.
 async def find_or_create(email: str, name: Optional[str], db: AsyncSession) -> int:
     made = await create_user(UserCreate(email=email, name=name), Response(), db)
     return made.id

@@ -1,4 +1,4 @@
-"""The one-time admin claim code (app/claim_code.py) and its issuance at boot.
+"""The one-time admin claim code (signin/claim_code.py) and its issuance at boot.
 
 Without it the first person to reach a fresh instance's sign-in screen became its administrator.
 Offline: the module is pure, and issuance runs against a small in-memory session double that answers

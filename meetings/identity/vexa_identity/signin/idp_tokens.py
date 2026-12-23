@@ -36,7 +36,7 @@ ALGORITHMS = ["RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES
 LEEWAY_S = 60
 KEYS_TTL_S = 3600.0
 MAX_DOC_BYTES = 256 * 1024
-#: The connect route's audiences (``app/connect.py``), the operator's to set (config.v1).
+#: The connect route's audiences (``signin/connect.py``), the operator's to set (config.v1).
 CONNECT_GOOGLE_CLIENT_IDS = "VEXA_CONNECT_GOOGLE_CLIENT_IDS"
 #: What a Google OAuth client id looks like. One entry of the connect list that is not is a
 #: misconfiguration, and the whole list is refused (nothing verifies) rather than guessed at.
@@ -58,7 +58,7 @@ def _strip(u: str) -> str:
 def issuer_config(provider: str, connect: bool = False) -> Optional[dict]:
     """``{"issuers", "audience", "keys"|"discovery"}`` for a provider, or None when unconfigured.
 
-    ``connect`` asks for the connect route's audiences (``app/connect.py``): the Google client ids of
+    ``connect`` asks for the connect route's audiences (``signin/connect.py``): the Google client ids of
     the sign-ins allowed to connect, ``VEXA_CONNECT_GOOGLE_CLIENT_IDS``, comma-separated. Any one of
     them is accepted; unset, nothing verifies. Every other caller keeps the one audience, OUR client."""
     if provider == "google":

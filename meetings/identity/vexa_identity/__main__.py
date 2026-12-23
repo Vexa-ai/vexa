@@ -1,6 +1,6 @@
 """``python -m admin_api`` — the production admin-api (compose CMD).
 
-Builds the admin-api FastAPI surface (``admin_api.app.main.create_app``), binds the injectable DB
+Builds the admin-api FastAPI surface (``vexa_identity.app.create_app``), binds the injectable DB
 wiring to the compose Postgres from ``DB_*`` env (the 0.11 var names), and runs the idempotent
 ``ensure_schema()`` convergence on startup so the identity + meeting tables exist before the first
 request. uvicorn-target: ``uvicorn admin_api.__main__:app`` / ``python -m admin_api``.
@@ -179,7 +179,7 @@ def build_production_app():
 
 
 async def _warn_admin_account_state() -> None:
-    """Say at boot what the admin account is (app/admin_account.py): none configured (nobody writes
+    """Say at boot what the admin account is (signin/admin_account.py): none configured (nobody writes
     `_global`), or a named address that already belongs to an everyday account — which is NOT turned
     into the admin account, so the operator learns it here rather than from a refusal. Never fails
     the boot, and never names more than the addresses the operator already wrote."""
@@ -230,7 +230,7 @@ async def _warn_stored_open_signin() -> None:
 
 async def _announce_admin_claim() -> None:
     """On an instance nobody has claimed, issue the one-time admin claim code and log it — the only
-    way the first administrator is made without VEXA_ADMIN_EMAILS (app/claim_code.py). Never fails
+    way the first administrator is made without VEXA_ADMIN_EMAILS (signin/claim_code.py). Never fails
     the boot: a code that could not be issued is logged, and restarting admin-api issues one."""
     import socket
     from datetime import datetime, timezone

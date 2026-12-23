@@ -249,7 +249,7 @@ async def release_admin(payload: dict, request: Request, db: AsyncSession = Depe
 async def put_provider_subject(user_id: str, payload: ProviderSubjectBindRequest, request: Request,
                                db: AsyncSession = Depends(get_db)):
     """BIND this account to the OAuth identity signing in to it (signin.v1
-    ``ProviderSubjectBindRequest``; rule in ``app/provider_subjects.py``). The terminal asks on
+    ``ProviderSubjectBindRequest``; rule in ``signin/provider_subjects.py``). The terminal asks on
     every Google or Microsoft sign-in, after the account is found or created and before a token
     is minted: the first sign-in through a provider records its stable subject, a later one
     with the same subject passes, and one with another subject is refused with 409 and changes

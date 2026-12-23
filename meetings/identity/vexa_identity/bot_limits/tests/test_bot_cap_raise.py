@@ -1,4 +1,4 @@
-"""An operator's temporary raise of one account's bot cap (app/bot_limits.py): the pure rule, then the routes.
+"""An operator's temporary raise of one account's bot cap (bot_limits/raise_.py): the pure rule, then the routes.
 It only raises, it ends by itself, it never lifts a blocked or the admin account, it needs the admin credential,
 it is invisible for a pay-as-you-go account while the switch is off, and no route a person's own token reaches can set one."""
 from datetime import datetime, timedelta, timezone

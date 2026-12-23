@@ -1,4 +1,4 @@
-"""THE ADMIN ACCOUNT (app/admin_account.py) — the one identity that writes `_global`.
+"""THE ADMIN ACCOUNT (signin/admin_account.py) — the one identity that writes `_global`.
 
 The admin account has the global layer only, and is the only account that controls it. Identity owns the answer; these are its deny tests:
 

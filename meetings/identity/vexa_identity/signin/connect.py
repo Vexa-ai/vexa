@@ -18,12 +18,11 @@ THE STEPS, in order; nothing is written before step 4:
      names `azp` it must be a listed client too; a list with any implausible client id verifies nothing.
   2. each ID token works ONCE (a hash of it is kept in the service Redis until it expires; a replay is
      401), then a cap for each token subject (fails closed: 503).
-  3. the admission rule every sign-in door asks (`admission.decide`, through app.py's
-     `_admission`). Refused: 403, and no user is made.
+  3. the admission rule every sign-in door asks (`admission.admit`). Refused: 403, and no user is made.
   4. NO ADMIN. An address `VEXA_ADMIN_EMAILS` or `VEXA_ADMIN_ACCOUNT` names is refused (403) before
      anything is created; then find the user by address (case folded, oldest first) or create one —
-     main.py's `create_user`, the one point a person enters, where two creates at once end as one
-     user on `users.email` — and a user who is an admin (`users.data.is_admin`) or carries the admin
+     `create_user` in `accounts/user_doors.py`, the one point a person enters, where two creates at
+     once end as one user on `users.email` — and a user who is an admin (`users.data.is_admin`) or carries the admin
      account stamp is refused (403) under the row's lock, before anything about them changes. The
      same three sources `/internal/validate` decides admin from, decided per user.
   5. bind the provider subject (`provider_subjects.bind`), under the user row's lock. Bound to another
@@ -134,7 +133,7 @@ MintKey = Callable[..., APIToken]
 
 def build_router(*, find_or_create: FindOrCreate, admission: Admission, load_user: LoadUser,
                  mint_key: MintKey) -> APIRouter:
-    """The route, over main.py's own find-or-create, admission, user load and key minting (no second
+    """The route, over the service's own find-or-create, admission, user load and key minting (no second
     copy of any)."""
     router = APIRouter()
 

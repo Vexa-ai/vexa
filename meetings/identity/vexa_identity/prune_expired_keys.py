@@ -6,7 +6,7 @@ list does not show expired keys; this removes the rows. Nothing runs it on its o
 What it touches: rows of `api_tokens` with `kind = 'key'` whose `expires_at` is set and earlier than the
 cutoff: `--before <ISO UTC>` when given, else now minus `--grace-hours` (default 1). Never a key without
 an expiry, never a key that is still valid (a cutoff in the future is refused), never a session
-(`kind = 'session'`). An expired key cannot authenticate (`app/validate.py` refuses it), so deleting one
+(`kind = 'session'`). An expired key cannot authenticate (`validation/doors.py` refuses it), so deleting one
 changes no access; it removes the row and its metadata.
 
 Default is a DRY RUN: it prints the cutoff it used, how many rows match, over how many accounts, the
