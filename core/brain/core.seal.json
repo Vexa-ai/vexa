@@ -3,7 +3,7 @@
  "files": {
   "check": "f1539efa656c7f348e8345acce08f23863e0dfb73c54de4317db7d0d9a9b0cf4",
   "core/api/README.md": "97981727ed966fbff88116ca74f98efddc26993242a4203918aea7133173f811",
-  "core/api/agent/README.md": "4dbafceb2cc812da4989e4a10d4866ddd6f3b0d2725dd7c0ed7c6e80dad63502",
+  "core/api/agent/README.md": "ae787ab6704cfc03d2f2094a712f53ba30659a03faf59988fcbfd5c42e5d7e47",
   "core/api/agent/__init__.py": "eb45cc7e609333b54f481b1dec95d020a538b546c1c5d66cf3a89a4a66ae3777",
   "core/api/agent/__main__.py": "289cb387658b53f3f5a24bfbc53a2b9ef5f3caa993951891fcb302b9f2de2810",
   "core/api/agent/assignment.py": "1284c0af956f61632709fd7f6f6079387a122a6151fddf2a83b9a4e44bd3a47a",
@@ -14,7 +14,7 @@
   "core/api/agent/model_loop.py": "59b9b849b513484ae2c3c1e68a0f2a17f8e42463f9293a8074065291b0cae37d",
   "core/api/agent/profiles.py": "82dab2b7991c210fd3b9efbd39fe67133a54bcae2f6c786f70beecb49377557b",
   "core/api/agent/research.py": "d0a39724bc143d4ee50777b1b9dc55511c272ac0a62a1ebb3dc78252c3e523f0",
-  "core/api/agent/start.py": "d1028de310bbf4d740f24f22475a3e413d6ca76aaae7eb383d4c91ae4724dc4f",
+  "core/api/agent/start.py": "6c9dabacd967f60873a172c840a944da1958ada72c44b894510da12359516e84",
   "core/api/agent/tasks.py": "8063453c521e36b52176af44ae983baf698f335c8dd255d696812502406adbcc",
   "core/api/agent/tests/README.md": "9eb737da71dd6eceb032a118785618ff9049b413e3edd0f5abc2eb2834f20db1",
   "core/api/agent/turn.py": "7acb85edee8224de3971b9b95aba77052d4ff2bcb4bfa7164e62e27f2a67bb14",

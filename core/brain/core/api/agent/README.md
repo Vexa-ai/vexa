@@ -33,7 +33,7 @@ It is not the worker (`core/api/worker.py`): the worker runs automations by fixe
 
 | Name | Default | What it does |
 |---|---|---|
-| `LIVE_AGENT_PEOPLE` | empty: the agent is off | the person ids it works for, separated by spaces; never the operator |
+| `LIVE_AGENT_PEOPLE` | empty: the agent is off | the person ids it works for, separated by spaces; never the operator. Needs `BRAIN_OPERATOR`: the API refuses to start without it |
 
 It also needs what the API needs, the worker (`BRAIN_OPERATOR`, and the core setting `worker_on`), the broker's address
 and the core's signing key for it (`BRAIN_BROKER_URL`, `BRAIN_BROKER_SIGNING_KEY`). In the chart the setting is

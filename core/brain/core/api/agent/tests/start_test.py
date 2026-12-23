@@ -13,7 +13,7 @@ CORE = SimpleNamespace(seedkeys=SimpleNamespace(OPERATOR=OPERATOR))
 
 class StartTest(unittest.TestCase):
     def run_with(self, people):
-        with patch.dict(os.environ, {"LIVE_AGENT_PEOPLE": people}), patch("agent.start.threading.Thread") as thread:
+        with patch.dict(os.environ, {"LIVE_AGENT_PEOPLE": people, "BRAIN_OPERATOR": OPERATOR}), patch("agent.start.threading.Thread") as thread:
             try:
                 start.start(CORE)
             finally:
@@ -32,6 +32,8 @@ class StartTest(unittest.TestCase):
             with self.subTest(people=people), self.assertRaises(ValueError):
                 self.run_with(people)
             self.assertEqual(self.threads, 0)
+        with patch.dict(os.environ, {"LIVE_AGENT_PEOPLE": PERSON, "BRAIN_OPERATOR": ""}), self.assertRaises(ValueError):
+            start.session_workers()   # no operator, so no worker and nobody to serve
 
 
 if __name__ == "__main__":

@@ -14,7 +14,10 @@ SESSION_TOOLS = ("dispatch_mcp_task", "request_web_update", "request_chat", "req
 
 def session_workers():
     """{person: the tools the agent answers for them}, from LIVE_AGENT_PEOPLE (person ids, separated by spaces)"""
-    return {p: SESSION_TOOLS for p in os.environ.get("LIVE_AGENT_PEOPLE", "").split()}
+    people = os.environ.get("LIVE_AGENT_PEOPLE", "").split()
+    if people and not os.environ.get("BRAIN_OPERATOR"):     # without it the API runs no worker, and the agent would not start
+        raise ValueError("LIVE_AGENT_PEOPLE needs BRAIN_OPERATOR")
+    return {p: SESSION_TOOLS for p in people}
 
 
 def start(core):

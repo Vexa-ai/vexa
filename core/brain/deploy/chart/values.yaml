@@ -9,7 +9,7 @@ image:
   pullSecrets: []    # names of image pull Secrets (production pulls with a named secret)
 api:
   liveAgentPeople: ""  # LIVE_AGENT_PEOPLE: the one Person id (a lower-case uuid, never the operator) the cloud agent works for (core/api/agent);
-                       # "" (default) = the agent is off. On: needs migrate.firstAdmin, broker.enabled and brokerSigningKeyRef below, and the
+                       # "" (default) = the agent is off. On: needs api.operator (or migrate.firstAdmin), broker.enabled and brokerSigningKeyRef below, and the
                        # person's own model connection with their consent
   replicas: 2
   port: 8080
