@@ -166,7 +166,7 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
     /** When the pin was set or last tested. */
     checkedAt?: number;
     /** Set while a sure answer spoke against the pin: requests go out without it until this settles. */
-    doubt?: { lang: string; key: string; samples: number };
+    doubt?: { lang: string; key: string; samples: number; asked: number };
   };
   const langs = new Map<string, ChannelLanguage>();
   const channelOf = (key: string) => key.replace(/#\d+$/, '').replace(/:\d+$/, '');
@@ -178,6 +178,7 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
   const RECHECK_MS = Math.max(0, opts.languageRecheckMs ?? 0);
   const RECHECK_MIN_SAMPLES = 16_000;      // under a second of audio is too little to detect from
   const RECHECK_MIN_PROB = 0.8;
+  let asked = 0;                           // the order the test windows went out in: answers can come back in another
   /** One live window through the STT, testing the pin when it is due. */
   const transcribeWindow = async (key: string, pcm: Float32Array, prompt: string | undefined): Promise<TranscriptionResult> => {
     const st = langs.get(channelOf(key));
@@ -185,6 +186,7 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
       && (!!st.doubt || Date.now() - (st.checkedAt ?? 0) >= RECHECK_MS);
     if (!st || !due) return opts.transcribe(pcm, prompt, pinOf(key));
     st.checkedAt = Date.now();
+    const mine = ++asked;
     const r = await opts.transcribe(pcm, prompt, undefined);
     const lang = langOf(r?.language);
     if (lang === st.pinned) { st.doubt = undefined; return r; }
@@ -196,13 +198,15 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
     }
     const seen = st.doubt;
     if (seen?.lang !== lang) {
-      st.doubt = { lang, key, samples: pcm.length };
+      st.doubt = { lang, key, samples: pcm.length, asked: mine };
+    } else if (seen.key === key && mine < seen.asked) {
+      // An earlier, shorter window of the same audio, answered late: nothing new.
     } else if (seen.key !== key || pcm.length < seen.samples) {
       // Another turn, or a window whose front has moved on: not the same audio sent again.
       log(`[gmeet-pipeline] language pin moved for ${channelOf(key)}: ${st.pinned} → ${lang}`);
       st.pinned = lang; st.doubt = undefined;
     } else {
-      seen.samples = pcm.length;
+      seen.samples = pcm.length; seen.asked = mine;
     }
     return r;
   };

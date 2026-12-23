@@ -93,6 +93,37 @@ const turns = ['en', 'en', 'en', 'nl', 'nl', 'nl', 'nl', 'nl'];
   check('an unsure detection is asked again with the pin and never shown',
     free > 2 && texts.length > 0 && !texts.some((x) => x.startsWith('is ')) && !seen.includes('is'), JSON.stringify({ seen, texts }));
 }
+{
+  // Windows of one stretch answered in reverse order: the late answer to the shorter one is the same audio.
+  const waiting: { samples: number; answer: () => void }[] = [];
+  const hints: string[] = [];
+  const pipe = createGmeetPipeline({
+    transcribe: (pcm, _p, hint) => new Promise((resolve) => {
+      hints.push(hint?.language ?? 'free');
+      const lang = hint?.language ?? (hints.length <= 2 ? 'en' : 'nl');
+      const text = `${lang} three four ${hints.length}`;
+      const answer = () => resolve({ text, language: lang, language_probability: 0.95, duration: pcm.length / SR, segments: [{ start: 0, end: pcm.length / SR, text }] });
+      if (lang === 'en') answer(); else waiting.push({ samples: pcm.length, answer });
+    }),
+    sink: { segment: () => {}, draft: () => {}, finalize: () => {} },
+    coverageLogIntervalMs: 0, onsetGapMs: 500, languageRecheckMs: 1,
+    config: { submitInterval: 0.05, minAudioDuration: 0.5, confirmThreshold: 99, pipelineDrafts: true },
+  });
+  let ts = 1_800_000_000_000;
+  for (let i = 0; i < 40 && waiting.length < 2; i++) { pipe.feedAudio(0, 'Anna', speech(), ts); ts += 250; await sleep(30); }
+  const overlapped = waiting.length >= 2 && waiting[1].samples > waiting[0].samples;
+  if (overlapped) {
+    const say = console.log;
+    let moved = false;
+    console.log = (...a: unknown[]) => { if (String(a[0]).includes('language pin moved')) moved = true; say(...a); };
+    waiting[1].answer(); await sleep(20);
+    waiting[0].answer(); await sleep(20);
+    console.log = say;
+    check('answers of one stretch in reverse order do not move the pin', !moved, hints.join(' '));
+  } else check('two windows of one stretch were in flight together', false, String(waiting.length));
+  for (const w of waiting) w.answer();
+  void pipe.dispose();
+}
 
 console.log(failed === 0 ? '\n✅ language-recheck: all checks passed' : `\n❌ language-recheck: ${failed} check(s) failed`);
 process.exit(failed === 0 ? 0 : 1);
