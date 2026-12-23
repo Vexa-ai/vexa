@@ -2606,4 +2606,18 @@ if command -v openssl >/dev/null 2>&1; then
   tb "a changed subjectTickets.agent.signingKey rolls agent-api and the gateway, not meeting-api or the flows Deployments" \
     'python3 -c "$CK_PY" moved "$ckf/A.yaml" "$ckf/TK.yaml" vexa-vexa-agent-api,vexa-vexa-gateway vexa-vexa-meeting-api,vexa-vexa-flows-worker,vexa-vexa-flows-mailbox,vexa-vexa-flows-api >/dev/null'
 fi
+# helm.sh/chart is a label: at most 63 characters, and the last one alphanumeric. A long chart version is
+# cut to fit, wherever the cut lands; one that fits is rendered whole.
+chart_label() {  # chart_label <version>
+  rm -rf "$ckf/chart"; cp -R "$CHART" "$ckf/chart"
+  sed -i.bak "s/^version:.*/version: $1/" "$ckf/chart/Chart.yaml"
+  helm template vexa "$ckf/chart" -n vexa -f "$CHART/values-test.yaml" --show-only templates/rbac-runtime.yaml \
+    | sed -n 's/^ *helm\.sh\/chart: *//p' | tr -d '"' | sort -u
+}
+PRE="$(printf 'a%.0s' $(seq 1 47))"   # vexa-1.2.3-rc.<47 a's> is 61 characters
+tb "a chart version that fits is in the label whole" '[ "$(chart_label 1.2.3-rc.1+build.5)" = "vexa-1.2.3-rc.1_build.5" ]'
+for v in "1.2.3-rc.${PRE}aaaaaaaa" "1.2.3-rc.${PRE}a-b" "1.2.3-rc.${PRE}a.bcd" "1.2.3-rc.${PRE}a+bcd" "1.2.3-rc.${PRE}--b"; do
+  tb "helm.sh/chart is a valid label for version $v" \
+    'chart_label "$v" | has -E "^[A-Za-z0-9]([A-Za-z0-9._-]{0,61}[A-Za-z0-9])?$"'
+done
 [ "$fail" -eq 0 ] && { echo "gate:helm PASS"; exit 0; } || { echo "gate:helm FAIL"; exit 1; }
