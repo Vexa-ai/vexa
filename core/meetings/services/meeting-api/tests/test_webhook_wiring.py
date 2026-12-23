@@ -7,6 +7,7 @@ forwards it; bot_spawn persists it into meeting.data; the lifecycle callback del
 from __future__ import annotations
 
 import asyncio
+import json
 
 from fastapi.testclient import TestClient
 
@@ -128,6 +129,38 @@ def test_meeting_started_emitted_on_active(goldens):
     assert sc["from"] == "joining" and sc["to"] == "active"
     assert sc["transition_source"] == "bot_callback"
     assert started["data"]["meeting"]["status"] == "active"
+
+
+def test_every_delivered_status_change_names_the_meeting(goldens):
+    """A subscriber to the status alone can tell which meeting moved, up to the terminal status, and
+    the block carries none of the row's delivery settings."""
+    client, sink = _wired_client()
+    for event in ("joining", "active", "completed-stopped"):
+        _post(client, goldens[event])
+    changes = [c["envelope"]["data"] for c in sink.calls if c["event_type"] == "meeting.status_change"]
+    assert [c["meeting"]["status"] for c in changes] == ["joining", "active", "completed"]
+    for change in changes:
+        meeting = change["meeting"]
+        assert meeting["id"] is not None
+        assert (meeting["platform"], meeting["native_meeting_id"]) == ("google_meet", "m1")
+        assert meeting["connection_id"] == "sess-uid"
+        assert "s3cr3t" not in json.dumps(change) and "hook.example" not in json.dumps(change)
+
+
+def test_a_status_change_is_recorded_when_the_row_cannot_be_written(goldens):
+    """The envelope falls back to the bot's own record; the callback is answered all the same."""
+    repo = InMemoryMeetingRepo()
+    _seed(repo, session_uid="sess-uid", data={})
+
+    async def refuse(**_):
+        raise RuntimeError("database is down")
+
+    repo.update_meeting_status = refuse
+    client = TestClient(create_app(open_callbacks=True, meeting_repo=repo))
+    _post(client, goldens["joining"])
+    (envelope,) = client.app.state.status_change_webhooks
+    assert envelope["data"]["meeting"]["status"] == "joining"
+    assert "id" not in envelope["data"]["meeting"]
 
 
 def test_meeting_completed_emitted_with_post_meeting_envelope(goldens):

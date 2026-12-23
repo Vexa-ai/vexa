@@ -60,6 +60,9 @@ the exact inversion of [#815](https://github.com/Vexa-ai/vexa/issues/815), where
 | `bot.failed` | the bot reaches terminal failure |
 
 The typed events are additive: `meeting.status_change` still fires for the same transition.
+Its `data.meeting` names the meeting as theirs does — `id`, `platform`, `native_meeting_id` — and
+adds the bot session's `connection_id`; its `data` is the bot's own report, not the full meeting
+record that `meeting.completed` carries.
 
 ## Signature
 

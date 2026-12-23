@@ -101,7 +101,7 @@ def build_status_change_envelope(
     against the frozen schema before it is returned.
     """
     if meeting is None:
-        meeting = _minimal_meeting_projection(change)
+        meeting = minimal_meeting_projection(change)
     envelope = {
         "event_id": event_id
         or derive_event_id(change.record.connection_id, "meeting.status_change", _new_status_value(change)),
@@ -183,7 +183,7 @@ def build_system_status_envelope(
     return envelope
 
 
-def _minimal_meeting_projection(change: StatusChange) -> Dict[str, Any]:
+def minimal_meeting_projection(change: StatusChange) -> Dict[str, Any]:
     """The DB-free meeting block: `{connection_id, status, completion_reason, failure_stage, data}`
     built from the FSM record, so the eval can drive the builders with no DB. Its data is stripped of
     the internal keys exactly as the delivered payload is (webhooks.clean_meeting_data)."""
@@ -237,7 +237,7 @@ def build_typed_envelope(
     if event_type is None:
         return None
     if meeting is None:
-        meeting = _minimal_meeting_projection(change)
+        meeting = minimal_meeting_projection(change)
     ts = created_at or datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     data: Dict[str, Any] = {"meeting": meeting}
     if event_type != "meeting.completed":
