@@ -30,6 +30,9 @@ service stays out of the identity business. Python because it carves the parent 
 admission and admin-claim wire (`app/signin_wire.py` is generated from it). Both sealed in
 [`contracts.seal.json`](../../../../contracts.seal.json).
 Token prefix/scope rules live in `src/admin_api/token_scope.py` (`VALID_SCOPES`, `vxa_<scope>_…`).
+A presented key is found by its SHA-256 (`src/admin_api/token_hash.py`); the values stay stored until an
+operator runs `python -m admin_api.erase_key_values`, which has no way back
+([MIGRATION-0013](src/admin_api/schema/MIGRATION-0013-token-hash.md)).
 
 **Consumes:** none — this is the root of the identity domain; it produces the token others validate.
 

@@ -33,7 +33,7 @@ THE STEPS, in order; nothing is written before step 4:
   7. one audit line: the user id, the provider, first or same. Never the token, never the key.
 
 THE KEY is issued as every key is today (`POST /admin/users/{id}/tokens`): one `api_tokens` row,
-kind `key`, its value stored as the value, with an end time. It lives KEY_SECONDS — as long as a
+kind `key`, found by the hash of its value, with an end time. It lives KEY_SECONDS — as long as a
 Grant may live in broker.v1 — and a new connect ends the earlier one.
 """
 from __future__ import annotations

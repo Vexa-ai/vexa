@@ -8,7 +8,9 @@ see `MIGRATION-0001-drop-recordings.md`. The org as a first-class object (`orgs`
 `MIGRATION-0009-principals.md`. The workspace registry (`workspaces`, `memberships`, `invites`: who may enter a workspace, out of git) is `MIGRATION-0009-workspace-registry.md`. The credential class (`api_tokens.kind`) is
 `MIGRATION-0010-token-kind.md`; every sign-in credential ending with its cookie (a data pass, run on
 each boot) is `MIGRATION-0011-sign-in-credential-expiry.md`. Removing stored Zoom host tokens (`zak`) from `meetings.data` and masking the passcodes stored
-diagnostics quoted, an out-of-band data pass run by an operator, is `MIGRATION-0012-scrub-zoom-host-tokens.md`.
+diagnostics quoted, an out-of-band data pass run by an operator, is `MIGRATION-0012-scrub-zoom-host-tokens.md`. Finding keys
+and sessions by a hash (`api_tokens.token_hash`), and the operator command that erases their stored
+values, is `MIGRATION-0013-token-hash.md`.
 
 **Upgrade path:** the 0.10 → 0.12 convergence is validated against a full production migration
 (July 2026), together with the out-of-band steps in `MIGRATION-0002` and `MIGRATION-0005`. The
