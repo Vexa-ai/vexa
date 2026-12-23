@@ -1,7 +1,7 @@
 """Free text as it may be shown: credentials in it are masked, the rest stays as it is.
 
 Masked: the user part of any ``scheme://user:password@host``, the secret parameters of a meeting link
-(``meeting_url_redaction``), also percent-encoded inside another link, the value of a credential-named
+(``meeting_url``), also percent-encoded inside another link, the value of a credential-named
 ``name=value``, ``"name": "value"`` or ``("name", "value")``, the value of a pair whose name is a credential's
 (``"name": "ADMIN_TOKEN", "value": "x"``), a ``Cookie`` line, what follows ``Authorization:``, ``Bearer`` or
 ``Basic``, token shapes (a JWT, an API key with a known prefix), and the address or header value that a request's
@@ -9,7 +9,7 @@ error quotes.
 
 A run longer than ``_PEEK`` counts as a credential and is masked to its end; a shorter one after ``name:``
 in prose is masked when it looks generated. Every step reads a character a bounded number of times, so twice
-the text is twice the work. Callers bound the length too (``runtime_fault``).
+the text is twice the work. Callers bound the length too (``stored_text``).
 
 Left as they are on purpose: a plain word or a short number after an unquoted ``name:`` ("token: expired",
 "passcode: 123456"), a count under a plural name ("max_tokens=5"), a word after a name with no sign
@@ -20,19 +20,10 @@ from __future__ import annotations
 
 import re
 
+from vexa_meeting_api.doors.outbound.credential_names import PAIR_NAMES, PAIR_VALUE, is_count, is_credential_name
 from vexa_meeting_api.doors.outbound.meeting_url import _is_secret_name, redact_urls_in
 
 MASK = "***"
-#: How a credential's name ends, lower-cased and without ``-`` and ``_``.
-NAMES = ("token", "secret", "password", "passwd", "pwd", "passcode", "passphrase", "apikey", "accesskey",
-         "secretkey", "privatekey", "signingkey", "credential", "jwt", "zak", "authorization", "signature",
-         "cookie", "tokens", "secrets", "passwords", "credentials", "cookies")
-_PLURAL = ("tokens", "secrets", "passwords", "credentials", "cookies")
-#: The same, but only as the whole name or after a "_": ordinary words end in it.
-WORDS = ("sig",)
-#: A name/value pair, as an environment variable or a header is listed.
-PAIR_NAMES = ("name", "key", "header", "field", "variable", "param", "parameter")
-PAIR_VALUE = "value"
 _PEEK = 256
 #: What a token starts with -> how many more characters make it one. A JWT's header alone is longer, and
 #: the letters also occur in words and names.
@@ -55,14 +46,12 @@ _QUOTED_HEADER = re.compile(r"(Headers\.[a-z]{1,16}: [\\\"']{1,8}).*?(?=[\\\"']{
 _GAP = re.compile(r"(?:\s|\\[nrt]){0,64}")                  # between a quoted name, its sign and a quoted value
 _LINE = re.compile(r"(?:[^\n\r\\]|\\(?![nr]))*")
 _NO_VALUE = frozenset(("null", "none", "nil", "true", "false", "undefined"))
-_COUNT = re.compile(r"\d{1,9}")
 _OPEN = {"{": "}", "[": "]"}
 _BRACKETS = re.compile(r"[\[\]{}]")
 _SCHEMES = re.compile(r"bearer|basic", re.IGNORECASE | re.ASCII)
 #: ``Authorization: <scheme> <value>``; the last two are followed by a list.
 _AUTH_SCHEME = re.compile(r"(?:bearer|basic|token|apikey|api-key|negotiate|ntlm|(digest|aws4-hmac-sha256))[ \t]+", re.IGNORECASE)
 _ASSIGN = re.compile(r"[=:,]")
-_NAME = re.compile(r"[A-Za-z0-9_-]{1,64}")
 #: After the sign of a pair's name: the name it gives, in quotes or not.
 _NAMED = re.compile(r">?[\\\"'\s]{0,16}([A-Za-z0-9_-]{1,64})(?![\w-])")
 _KEY = {k: re.compile(r"\b(?:" + "|".join(names) + r")[\\\"']{0,8}[ \t]{0,8}[=:]", re.IGNORECASE)
@@ -74,24 +63,6 @@ _ESCAPED = ("\\n", "\\r", "\\t")
 _DIGIT = re.compile(r"\d")
 _THEN_COLON = re.compile(r"[\\\"']{0,8}[ \t]{0,8}:")
 _NAME_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
-
-
-def is_credential_name(name: object) -> bool:
-    if not isinstance(name, str):
-        return False
-    n = name[-64:].lower().replace("-", "_")
-    return n.replace("_", "").endswith(NAMES) or any(n == w or n.endswith("_" + w) for w in WORDS)
-
-
-def is_count(name: object, value: object) -> bool:
-    """``max_tokens`` = 5: how many, not which."""
-    return (isinstance(name, str) and name[-64:].lower().endswith(_PLURAL)
-            and bool(_COUNT.fullmatch(str(value) if type(value) is int else value if isinstance(value, str) else "")))
-
-
-def names_a_credential(value: object) -> bool:
-    """``value`` is itself a credential's name and nothing more: ``ADMIN_TOKEN``, ``x-api-key``."""
-    return isinstance(value, str) and bool(_NAME.fullmatch(value)) and is_credential_name(value)
 
 
 def _opaque(value: str) -> bool:

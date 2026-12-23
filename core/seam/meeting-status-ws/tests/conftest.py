@@ -24,6 +24,7 @@ _PATHS = [
     _ROOT / "meetings" / "gateway" / "src",
     _ROOT / "meetings" / "gateway" / "tests",   # FakeRedis / FakeAuthorizer
     _ROOT / "meetings" / "meeting-api",
+    _ROOT / "meetings" / "shared" / "library",
 ]
 for p in _PATHS:
     sp = str(p)

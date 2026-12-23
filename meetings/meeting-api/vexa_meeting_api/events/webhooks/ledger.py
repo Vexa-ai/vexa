@@ -16,7 +16,7 @@ subscriber's ``user_id``, and read back by ``GET /webhooks/deliveries`` (gateway
 follow), ``outcome`` (the #817 taxonomy: ``delivered | queued | suppressed | blocked | failed``),
 ``status_code``, ``attempt``, and ``created_at``. Never ``webhook_url`` or ``webhook_secret``.
 
-The store is a port. ``InMemoryDeliveryLedger`` backs the app-factory / conformance path (no
+The store is a port. ``fakes.InMemoryDeliveryLedger`` backs the app-factory / conformance path (no
 redis); ``RedisDeliveryLedger`` is the production adapter — a per-user capped Redis list, the same
 shape the RetryQueue uses (LPUSH newest-first, LTRIM to the cap). Recording is best-effort and MUST
 never fail the bot's lifecycle callback (P3a): a ledger hiccup is swallowed by the caller.
@@ -66,26 +66,6 @@ def build_delivery_record(
 def _sanitize(record: Dict[str, Any]) -> Dict[str, Any]:
     """Keep only the allowed fields — a belt-and-braces guard against a URL/secret ever landing."""
     return {k: record.get(k) for k in _ALLOWED_FIELDS}
-
-
-class InMemoryDeliveryLedger:
-    """In-process per-user ledger (the app-factory / conformance default; no redis)."""
-
-    def __init__(self, max_per_user: int = DEFAULT_MAX_PER_USER):
-        self.max_per_user = max_per_user
-        self._by_user: Dict[str, List[Dict[str, Any]]] = {}
-
-    async def record(self, user_id: Any, record: Dict[str, Any]) -> None:
-        if user_id is None:
-            return
-        rows = self._by_user.setdefault(str(user_id), [])
-        rows.insert(0, _sanitize(record))  # newest first
-        del rows[self.max_per_user:]  # cap
-
-    async def list(self, user_id: Any, limit: int = DEFAULT_MAX_PER_USER) -> List[Dict[str, Any]]:
-        if user_id is None:
-            return []
-        return list(self._by_user.get(str(user_id), [])[:limit])
 
 
 class RedisDeliveryLedger:

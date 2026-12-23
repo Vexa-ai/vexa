@@ -54,7 +54,7 @@ room:
 
 "$UV" run --project "$ROOT/meetings/gateway" python \
   "$ROOT/meetings/gateway/src/gateway/identity_token.py" keygen "$WORK/sign.pem" "$WORK/pub.pem"
-setsid bash -c 'cd "$1" && PYTHONPATH=. exec "$2" run --group production python "${@:3}"' _ \
+setsid bash -c 'cd "$1" && PYTHONPATH=.:../shared/library exec "$2" run --group production python "${@:3}"' _ \
   "$ROOT/meetings/meeting-api" "$UV" "$HERE/meeting_api_stack.py" --port $MA_PORT --verify-key "$WORK/pub.pem" \
   --bot-dir "$ROOT/meetings/bot" --log-dir "$WORK/bot-logs" >"$WORK/meeting-api.log" 2>&1 & pids+=($!)
 setsid bash -c 'cd "$1" && PYTHONPATH=src exec "$2" run --group production python "${@:3}"' _ \
@@ -74,7 +74,7 @@ for who in a b; do
     ffmpeg -loglevel error -y -i "$WORK/$who-raw.wav" -ar 16000 -ac 1 -sample_fmt s16 "$WORK/$who.wav"
   fi
 done
-(cd "$ROOT/meetings/meeting-api" && PYTHONPATH=. "$UV" run --group production python "$HERE/client.py" \
+(cd "$ROOT/meetings/meeting-api" && PYTHONPATH=.:../shared/library "$UV" run --group production python "$HERE/client.py" \
   --gateway "http://127.0.0.1:$GW_PORT" --wav-a "$WORK/a.wav" --wav-b "$WORK/b.wav" \
   --bot-dir "$ROOT/meetings/bot" --bot-log-dir "$WORK/bot-logs") | tee "$WORK/report.json"
 docker logs "$LNAME" >"$WORK/livekit.log" 2>&1 || true
