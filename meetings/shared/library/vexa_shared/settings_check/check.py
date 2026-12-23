@@ -51,10 +51,15 @@ class SettingsCheck:
                     f"config.v1 declaration for {self.declaration.get('service')!r} is inconsistent: key "
                     f"{entry.get('key')!r} has the unknown type {entry.get('type')!r}"
                 )
+            if values.former(entry) and entry.get("type") is None:
+                raise ConfigError(
+                    f"config.v1 declaration for {self.declaration.get('service')!r} is inconsistent: key "
+                    f"{entry.get('key')!r} lists former values but has no type"
+                )
             for old in values.former(entry).values():
                 try:
                     old is None or values.meaning(old, entry["type"])
-                except (KeyError, ValueError):
+                except ValueError:
                     raise ConfigError(
                         f"config.v1 declaration for {self.declaration.get('service')!r} is inconsistent: a former "
                         f"value of {entry.get('key')!r} means something its type cannot read"
@@ -92,8 +97,9 @@ class SettingsCheck:
         """A setting as text, or ``default`` when it is unset. A former value gives what it meant."""
         raw = values.text(os.environ if env is None else env, key)
         entry = next((e for e in self.declaration.get("keys") or [] if e["key"] == key), {})
-        if raw in values.former(entry):
-            raw = values.former(entry)[raw] or ""
+        old = values.former_spelling(entry, raw)
+        if old is not None:
+            raw = values.former(entry)[old] or ""
         return raw or default
 
     def integer(self, key: str, default: int, env: Optional[Mapping[str, str]] = None) -> int:
@@ -108,10 +114,12 @@ class SettingsCheck:
     def _read(self, key: str, kind: str, default: Any, env: Optional[Mapping[str, str]]) -> Any:
         """The value as the check at the start reads it. A former value means what it did before; any other
         that cannot be read raises, so a key whose declaration lacks its type is found."""
-        former = values.former(self._entry(key))
+        entry = self._entry(key)
         raw = values.text(os.environ if env is None else env, key)
-        if raw in former:
-            return default if former[raw] is None else values.meaning(former[raw], kind)
+        old = values.former_spelling(entry, raw)
+        if old is not None:
+            meant = values.former(entry)[old]
+            return default if meant is None else values.meaning(meant, kind)
         if not raw:
             return default
         try:
@@ -124,6 +132,16 @@ class SettingsCheck:
             if entry["key"] == key:
                 return entry
         raise ConfigError(f"{key!r} is not declared in {self.declaration.get('service')!r}'s config.v1")
+
+    def _as_meant(self, env: Optional[Mapping[str, str]]) -> Mapping[str, str]:
+        """The environment with each former value replaced by what it meant; one that meant the default is unset."""
+        env = os.environ if env is None else env
+        meant = {}
+        for entry in self.declaration.get("keys") or []:
+            old = values.former_spelling(entry, values.text(env, entry["key"]))
+            if old is not None:
+                meant[entry["key"]] = values.former(entry)[old] or ""
+        return {**env, **meant} if meant else env
 
     def _missing(self, env: Mapping[str, str]) -> List[str]:
         missing = [e for e in self.declaration.get("keys") or []
@@ -152,10 +170,9 @@ class SettingsCheck:
         mistakes = []
         for entry in self.declaration.get("keys") or []:
             raw = values.text(env, entry["key"])
-            if raw and raw in values.former(entry):
-                must_be = f"must be {values.TYPES[entry['type']][1]}"
+            if raw and values.former_spelling(entry, raw) is not None:
                 log.warning("config.v1 %s: %s holds a value only earlier releases accepted; it still means what it "
-                            "did there. It %s: correct it", self.declaration.get("service"), entry["key"], must_be)
+                            "did there. It %s: correct it", self.declaration.get("service"), entry["key"], values.allowed(entry))
                 continue
             wrong = values.mistake(entry, raw) if raw else None
             if wrong:
@@ -177,7 +194,9 @@ class SettingsCheck:
     def capability_states(self, env: Optional[Mapping[str, str]] = None) -> dict:
         """The env-level tri-state of every declared capability — PURE (no probe I/O), computed from
         the live env. This is the request-path oracle capability-gated endpoints use."""
-        env = os.environ if env is None else env
+        return self._states(self._as_meant(env))
+
+    def _states(self, env: Mapping[str, str]) -> dict:
         decl = self.declaration
         caps = decl.get("capabilities") or {}
         keys_by_cap: dict = {name: [] for name in caps}
@@ -211,7 +230,7 @@ class SettingsCheck:
     def missing_capability_keys(self, name: str, env: Optional[Mapping[str, str]] = None) -> List[str]:
         """The unset member keys behind a not_configured/misconfigured capability — so a gated
         endpoint's error can name EXACTLY what to set (actionable, not just 'unavailable')."""
-        env = os.environ if env is None else env
+        env = self._as_meant(env)
         decl = self.declaration
         keys = [
             e["key"]
@@ -239,11 +258,11 @@ class SettingsCheck:
         capabilities that declare one (probe failure demotes the row to ``misconfigured`` with a
         reason). Probe results are cached per the probe's ``ttl_s``; a row's shape is
         ``{"state": ..., "probe"?: {"ok": ..., ...}}`` — additive next to the env-only state."""
-        env = os.environ if env is None else env
+        env = self._as_meant(env)
         decl = self.declaration
         caps = decl.get("capabilities") or {}
         rows = {}
-        for name, state in self.capability_states(env).items():
+        for name, state in self._states(env).items():
             row: dict = {"state": state}
             spec = (caps.get(name) or {}).get("probe")
             if spec and state == CONFIGURED:
