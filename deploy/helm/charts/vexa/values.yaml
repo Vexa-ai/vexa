@@ -1,4 +1,4 @@
-# Default values for the Vexa v0.12 Helm chart.
+# Default values for the Vexa Helm chart.
 #
 # The v0.12 carved control plane = 5 long-running services (gateway · admin-api · meeting-api ·
 # runtime · agent-api) + infra (postgres · redis). Recordings go to YOUR S3-compatible bucket

@@ -2072,7 +2072,7 @@ def create_app(
     ``log_event`` / ``trace_middleware`` — the lane's logevent.v1 emitter (injectable so the
     in-process conformance chain binds the gateway's shared contextvars).
     """
-    app = FastAPI(title="Vexa Transcription Collector (v0.12)")
+    app = FastAPI(title="Vexa Transcription Collector")
     # The hop: read the gateway-forwarded X-Trace-Id and bind it (logevent.v1 trace_id).
     app.add_middleware(trace_middleware)
 

@@ -130,7 +130,7 @@ keep `forcePathStyle: true`, name the CA in `caBundle`, leave `region` empty unl
 one. Nothing reaches the internet; a misconfiguration stops agent-api at boot with the failed call
 named.
 
-## Known boundaries (v0.12)
+## Known boundaries
 
 - **Bot spawn** works on k8s (the bot's config arrives as one env var). **Agent-worker** Pods mount
   the workspace store with **per-mount tenant isolation**: one `subPath` + `readOnly` volumeMount per

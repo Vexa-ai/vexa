@@ -1,4 +1,4 @@
-# Vexa Lite (v0.12)
+# Vexa Lite
 
 The whole v0.12 control plane in **one container**. The simplest way to self-host — `make lite`
 from the repo root provisions PostgreSQL + a storage sidecar (versitygw) and runs everything else in a single image.

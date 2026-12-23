@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # =============================================================================
-# Vexa Lite (v0.12) — all-in-one Docker image
+# Vexa Lite — all-in-one Docker image
 # =============================================================================
 # The single-container analog of deploy/compose. One container runs the whole v0.12 control
 # plane — gateway (:8056) · admin-api (:8001) · meeting-api (:8080) · runtime (:8090) ·

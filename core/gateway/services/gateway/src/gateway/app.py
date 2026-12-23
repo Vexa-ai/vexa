@@ -428,7 +428,7 @@ def create_app(
     _route_scopes = _assembly.scopes
     _unscoped = _assembly.unscoped
 
-    app = FastAPI(title="Vexa API Gateway (v0.12)")
+    app = FastAPI(title="Vexa API Gateway")
     # The edge: mint/read X-Trace-Id and bind it for the request (logevent.v1 trace_id).
     app.add_middleware(TraceMiddleware)
     # Refuse an over-size body (413) before any route reads it (`body_limit.py`).

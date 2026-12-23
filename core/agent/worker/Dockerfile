@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# vexa-agent WORKER (v0.12) — the per-dispatch claude-in-container harness (`python -m worker`), spawned
+# vexa-agent WORKER — the per-dispatch claude-in-container harness (`python -m worker`), spawned
 # by the runtime.v1 `agent` profile. Distinct from the agent-api CONTROL PLANE image: the worker runs the
 # governed claude turn over the mounted workspace and XADDs UnitEvents to unit:<id>:out. It needs
 # claude-code + node + git; it does NOT ship the control_plane package.

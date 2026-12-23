@@ -1,7 +1,7 @@
 LITE_MAKEFILE := $(abspath $(lastword $(MAKEFILE_LIST)))
 
 # =============================================================================
-# Vexa Lite (v0.12) — single-container build + deploy
+# Vexa Lite — single-container build + deploy
 # =============================================================================
 # `make lite` (from repo root) → this Makefile's `all`: provisions the PostgreSQL + storage sidecar
 # containers (storage = versitygw, an S3 server that keeps recordings as plain files in a volume),
@@ -91,7 +91,7 @@ define set_tag
 endef
 
 help:
-	@echo "Vexa Lite (v0.12)"
+	@echo "Vexa Lite"
 	@echo "  make -C deploy/lite all     # provision + run + verify (this is `make lite` from root)"
 	@echo "  make -C deploy/lite down    # stop + remove app + sidecars"
 	@echo "  make -C deploy/lite migrate-storage  # copy recordings from a pre-versitygw (MinIO) Lite, verified"
