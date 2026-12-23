@@ -11,12 +11,14 @@ Publish and promote are **separate acts**; neither the moving tag `:v012` nor a 
 Release happens before the witness pass is signed.
 
 0. **Version-bump (before you tag)** — `node release/version.mjs set X.Y.Z` writes the root
-   `package.json` `version` and every surface derived from it: `appVersion` in
-   `deploy/helm/charts/vexa/Chart.yaml` (which `release-images` preflight cross-checks against the
+   `VERSION` file and every surface derived from it: `version` in the root `package.json` and
+   `version` and `appVersion` in `deploy/helm/charts/vexa/Chart.yaml` (which `release-images` preflight cross-checks against the
    tag), the `docs-reflects:` stamp and the visible line in `docs/docs/changelog.mdx`, `IMAGE_TAG` in
-   `deploy/compose/.env.example`, the example in `docs/docs/configuration.mdx` and the version in
-   `server.json`;
-   `gate:docs-version` fails if any of them differs. Then **assemble the
+   `deploy/compose/.env.example`, the example in `docs/docs/configuration.mdx`, the version in
+   `server.json`, each Python project's `pyproject.toml` and its own entry in `uv.lock`, and the
+   `release_version.py` each service reports its version from;
+   `gate:docs-version` fails if any of them differs, and `gate:product-version` also fails if a version
+   is written anywhere else. Then **assemble the
    changelog fragments** that PRs dropped since the last release (the towncrier pattern —
    [`docs/changelog.d/`](../docs/changelog.d/README.md)):
 

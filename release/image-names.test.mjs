@@ -17,6 +17,7 @@ import {
   candidateBuildPlanFromChangedImages,
 } from "./candidate-image-map.mjs";
 import { RELEASE_REPOSITORIES } from "./dockerhub-tag-audit.mjs";
+import { sourceVersion } from "./version.mjs";
 import { guardTree } from "../scripts/test-tree.mjs";
 
 guardTree();
@@ -111,8 +112,7 @@ test("release-validate's ALL_IMAGES is the image-names list", async () => {
 test("compose installs the checkout's own release, an immutable tag", async () => {
   const { readFileSync } = await import("node:fs");
   const env = readFileSync(new URL("../deploy/compose/.env.example", import.meta.url), "utf8");
-  const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-  assert.equal(/^IMAGE_TAG=(.*)$/m.exec(env)?.[1], `v${pkg.version}`);
+  assert.equal(/^IMAGE_TAG=(.*)$/m.exec(env)?.[1], `v${sourceVersion()}`);
 });
 
 // Positive parity: compose and the chart run exactly the image-names set — every service image is
