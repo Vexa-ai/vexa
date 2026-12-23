@@ -8,9 +8,10 @@
 #   4. runs `migrate` on the empty database with FIRST_OPERATOR_EMAIL (the real install path, not the stand fixture); the operator
 #      is the id migrate prints,
 #   4b. digests the fresh schema and requires it equal to schema.seal.json (deploy/bin/seal check-schema),
+#   4c. runs `migrate` again on that database: it must say there is nothing to do and leave every row and the schema as they were,
 #   5. starts `api` with BRAIN_DSN as core_app and requires /readyz 200 with schema == deploy/SCHEMA_SEQ and /healthz 200,
-#   6. and a read as the owner (GET /v1/node/<owner>) on that empty brain refused 503 for want of the operator's Limits record
-#      (step 54 NODATA: the limits stay the operator:limits record, limits.py; a missing record stops work loudly).
+#   6. and a read as the owner (GET /v1/node/<owner>) on that new brain answers 200 with that node: the install writes the Limits
+#      record every read needs (core/bootstrap.sql), so a new brain works before any package is installed.
 # Everything is capped (--cpus/--memory), uniquely named, removed on exit, and has a self-delete timer (IMAGECHECK_TTL s, 900).
 # KEEP=1 leaves the containers and prints their names (they still self-delete at the TTL). Exit 0 = PASS.
 set -uo pipefail
@@ -50,6 +51,14 @@ docker run --rm --cpus 0.5 --memory 256m --entrypoint python $IMG deploy/bin/sch
 [ -n "${SCHEMA_DIGEST_OUT:-}" ] && cp "$TMP/schema.json" "$SCHEMA_DIGEST_OUT"
 python3 deploy/bin/seal check-schema "$TMP/schema.json" || fail "schema seal (schema.seal.json): the database's tables, columns or functions changed"
 
+# a second migrate on the same database: nothing is pending, so it changes nothing (the dump holds the schema and every row)
+dump() { docker exec $N-pg pg_dump -U postgres -d state | grep -vE '^\\(un)?restrict ' | sha256sum; }
+BEFORE=$(dump); docker run --rm --name $N-mig --cpus 1 --memory 512m -e MIGRATE_DSN="host=$IP dbname=state user=postgres password=$PW" \
+  $IMG migrate >"$TMP/migrate2.log" 2>&1 || { cat "$TMP/migrate2.log"; fail "a second migrate"; }
+grep -q "^migrate: at step $SEQ already; nothing to do$" "$TMP/migrate2.log" || { cat "$TMP/migrate2.log"; fail "a second migrate on a database at step $SEQ did not say there is nothing to do"; }
+[ "$(dump)" = "$BEFORE" ] || fail "a second migrate changed a database that was already at step $SEQ"
+say "$(tail -1 "$TMP/migrate2.log")"
+
 chmod 777 "$TMP"; docker run --rm --cpus 0.5 --memory 256m -v "$TMP":/k --entrypoint python $IMG core/api/testsigner.py keygen /k >/dev/null || fail "keygen"
 docker run -d --name $N-api --cpus 1 --memory 512m -v "$TMP/signer.pub":/keys/signer.pub:ro \
   -e BRAIN_DSN="host=$IP dbname=state user=core_app password=$APW" -e BRAIN_PUBKEY=/keys/signer.pub $IMG api >/dev/null || fail "api start"
@@ -60,10 +69,10 @@ for i in $(seq 60); do
 [ "${R##* }" = 200 ] || fail "/readyz never 200: $R"
 echo "$R" | grep -q "\"schema\": *$SEQ[,}]" || fail "/readyz 200 but not at step $SEQ: $R"
 H=$(curl -s -m 3 -w ' %{http_code}' http://$AIP:8080/healthz); [ "${H##* }" = 200 ] || fail "/healthz: $H"
-# step 54 NODATA: the limits stay the operator's Limits record (limits.py), so an empty
-# brain (bootstrap only: the owner, "all" and the operator's group, no Limits record) refuses a read 503, naming the unreadable limits
+# a new brain (bootstrap only: the owner, "all", the operator's group and the Limits record) answers a read; without a readable
+# Limits record it would refuse it 503 (limits.py)
 TOK=$(docker run --rm --cpus 0.5 --memory 256m -v "$TMP":/k --entrypoint python $IMG core/api/testsigner.py issue /k/signer.key $ADMIN 600) || fail "token"
 RD=$(curl -s -m 5 -w ' %{http_code}' -H "Authorization: Bearer $TOK" http://$AIP:8080/v1/node/$ADMIN)
-[ "${RD##* }" = 503 ] && echo "$RD" | grep -q "limits are unreadable" \
-  || fail "a read on the empty brain (GET /v1/node/<owner>) must refuse 503 for want of the Limits record: $RD"
+[ "${RD##* }" = 200 ] && echo "$RD" | grep -q "\"id\": *\"$ADMIN\"" \
+  || fail "a read on a new brain (GET /v1/node/<owner>) must answer 200 with that node: $RD"
 say "PASS image $(docker image ls $IMG --format '{{.Size}}'), core_app logs in, /readyz ${R% *}"

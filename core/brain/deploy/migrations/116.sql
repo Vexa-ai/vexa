@@ -7,8 +7,6 @@
 -- sha256, so the note is not repeated here); its key and time, and every other row, stay. Nothing reads `words` to decide
 -- anything (b2_land_decls looks for the key only), so nobody's access changes. Undo: none needed for (1); for (2) the earlier
 -- text is in the backup taken before the step.
--- The step has no number yet (deploy/SCHEMA_PENDING; deploy/README.md, "A step with no number yet"): deploy/bin/migrate
--- refuses to run while it is pending, and deploy/bin/number-step <n> moves this file to deploy/migrations/<n>.sql.
 -- from_sql: 24bebd6615f7a7b9
 -- compat_min: 56
 SET ROLE core_owner;

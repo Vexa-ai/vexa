@@ -120,34 +120,29 @@ also refuses an existing database at the same step with another core/sql hash.
 | 77 | `b4fd0be87a5bd18b` | core/sql/76-write-rules.sql, 15 Dec 2026: the seat for declared write rules, a shadow, **NODATA**. Table `core_write_rule` (class, kind, op, holder), empty, read by its owner alone; `core_class()` (the writing session's class from `core.class`, which only brain-api sets, in `server.tx`, deploy/bin/codegate pins the one place, and which names its caller); `core_write_rule_says(kind, src, adding)`, the rules' answer or NULL, for link_rights and brain-api (core_app); `link_rights` re-bodied, same signature and settings, with one block that raises a notice where the rules would answer otherwise and never sets its answer. A rule that fails is said and never fails the write. Nothing allowed or refused changes (compat_min 56). brain-api counts the notices and open_guard's refusals a rule would let through: /readyz `write_rules`. Undo: the link_rights of 63-operator-group.sql, then drop the two functions and the table. The parked data step (the order index's one fill) takes no number any more: deploy/migrations/parked/order-index-fill.sql, numbered when it rolls. core/tests/99_write_rules.py |
 | 78 | `d8919033015771c2` | core/sql/77-setup-land.sql, 15 Dec 2026: an ended setup does not land, **NODATA**, security. A holder of change on a new version could end it between its making and its landing, or while the landing was open; the landing then took the older version's declarations away. `b2_land` reads the setup under a share lock on its row and refuses an ended one (23514); `b2_decl_end` takes lock 7110 and reads the landing again, only for a setup landed on "all". compat_min 56. core/tests/99_setup_land.py |
 | 115 | `24bebd6615f7a7b9` | core/sql/84-apply.sql and core/sql/21-b2-rules.sql, 22 Dec 2026, **NODATA**: a landing no longer reads every node that has no node_head row once per changed kind. `core_apply_diff` reads them once per call and keeps their ids by kind; `b2_land_kinds`, past four refuse-mode kinds, parses each such body once instead of searching it for every name. Answers and refusals are the same; no table, column, index, trigger, grant or row changes (compat_min 56) |
+| 116 | `88140a37d1eebfab` | comments and one refusal's words in core/sql, 22 Dec 2026, **DATA, four rows' text**: a function keeps its comments and messages in its stored body, so 21 functions are replaced with the same code and the new text. Step 100 used to write a note into `core_write_rule_yes.words` on four rows and now writes plain text; the step gives those four rows the same text where they still hold exactly the earlier note. No other row, no key and no time changes, and nothing reads `words` to decide anything (compat_min 56) |
 
 Found on 20 Nov: one commit changed core/sql in place, and four more added files, so a brain installed at step 1 could not move. Step 2 carries all of it;
 `V1_SQL=prestep/core/sql V1_SEQ=1 deploy/prove.sh` installs at the core/sql of step 1 and upgrades through it.
 
 ### A step with no number yet
 
-This tree carries one schema step that is written but not numbered: `deploy/pending-step.sql`, with `deploy/SCHEMA_PENDING` holding
-the `core/sql` hash it ends at. The step changes wording, not behaviour: the comments in `core/sql` and one refusal
-message were rewritten, a function keeps both in its stored body, so the step replaces 21 functions with the same code and the new text.
-It is a data step for one reason: step 100 used to write a note into `core_write_rule_yes.words` on four rows and now writes plain
-text, so the step gives those four rows the same text where they still hold exactly the earlier note. It changes no other row, no key
-and no time, and nothing reads `words` to decide anything.
+A tree may carry one schema step that is written but not numbered: `deploy/pending-step.sql`, with `deploy/SCHEMA_PENDING` holding the
+`core/sql` hash it ends at. That is for a step written where its number is not known yet. This tree carries none: its last one is step 116.
 
-- It has no number because step numbers are given where the steps are applied, and other steps come before it there. Its number is
-  assigned when databases start taking schema steps from this branch, after those earlier steps have been taken into the tree.
-- Until then **no database is installed or moved from this tree**: `deploy/bin/migrate` refuses as its first act while
-  `deploy/SCHEMA_PENDING` exists (it opens no connection), and the image carries that file. `deploy/SCHEMA_SEQ` and the ledger stay at
-  the last numbered step, so nothing reports a step that does not exist. `deploy/imagecheck.sh` therefore fails at its migrate, as intended.
+- While a step is pending **no database is installed or moved from the tree**: `deploy/bin/migrate` refuses as its first act while
+  `deploy/SCHEMA_PENDING` exists (it opens no connection), and the image carries that file, so `deploy/imagecheck.sh` fails at its
+  migrate. `deploy/SCHEMA_SEQ` and the ledger stay at the last numbered step, so nothing reports a step that does not exist.
 - `deploy/bin/sqlguard` checks the pending state: `core/sql` hashes to `deploy/SCHEMA_PENDING`, and the step's `from_sql` is the ledger's last hash.
-- To number it: take the earlier steps in (their files, `core/sql`, the ledger), bring `core/sql` to the text wanted after this step, set
+- To number it: take every earlier step in (its file, `core/sql`, the ledger), bring `core/sql` to the text wanted after this step, set
   the step's `from_sql` to the last hash and `deploy/SCHEMA_PENDING` to the new one, then `deploy/bin/number-step <n>` (only
   `deploy/SCHEMA_SEQ` + 1 is accepted). That one command moves the file to `deploy/migrations/<n>.sql`, sets `deploy/SCHEMA_SEQ`, appends the
   ledger line and removes `deploy/SCHEMA_PENDING`. Then `deploy/bin/seal write`. If `core/sql` changed in between, make the step's function
   bodies again from a fresh install (`pg_get_functiondef`) and record `schema.seal.json` from it.
 - Once numbered it is an ordinary step: a database recorded at the step before it with the `from_sql` hash takes it and is recorded at the
   new hash; any other hash, or that hash at any other step, is refused as for every step.
-- `deploy/test/pending_step_test.sh` shows all of this on a PostgreSQL server, and with `OLD_TREE` that a database installed from the
-  earlier files and moved by the step has the same schema as a fresh install, and the same rows of step 100.
+- `deploy/test/pending_step_test.sh` shows all of this on a PostgreSQL server while a step is pending, and with `OLD_TREE` that a database
+  installed from the earlier files and moved by the step has the same schema as a fresh install.
 
 ## Rollback rule
 
