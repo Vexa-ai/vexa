@@ -166,7 +166,7 @@ def test_the_scheduler_name_reaches_the_bot_pod_only(monkeypatch):
                  workspace_store=StoreConfig())
     rt.create(WorkloadSpec(workloadId="mtg-3", profile="meeting-bot", env={"VEXA_BOT_CONFIG": "{}"}))
     assert submitted[0]["spec"]["schedulerName"] == "vexa-packing-scheduler"
-    assert "schedulerName" not in _pod("agent")["spec"]
+    assert "schedulerName" not in _pod("worker")["spec"]
 
 
 # ── boot validation ──────────────────────────────────────────────────────────────────────────────

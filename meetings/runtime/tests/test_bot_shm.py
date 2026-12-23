@@ -9,6 +9,7 @@ import os
 
 import pytest
 
+import _profiles
 from k8s_fake import FakeApi
 from runtime_kernel import Runtime
 from runtime_kernel.k8s_backend import K8sBackend, apply_shm
@@ -24,12 +25,11 @@ def _clean(monkeypatch):
             monkeypatch.delenv(key)
     monkeypatch.setenv("BROWSER_IMAGE", "bot:test")
     monkeypatch.setenv("SIGNED_IN_BROWSER_IMAGE", "bot-signed-in:test")
-    monkeypatch.setenv("DISCORD_BOT_IMAGE", "discord:test")
 
 
-def _spec(monkeypatch, profile="meeting-bot", workload_id="mtg-9-a1") -> dict:
+def _spec(monkeypatch, profile="meeting-bot", workload_id="mtg-9-a1", profiles=None) -> dict:
     api = FakeApi().install(monkeypatch)
-    rt = Runtime(backend=K8sBackend(namespace="ns"), profiles=default_registry(), grace_sec=0.1,
+    rt = Runtime(backend=K8sBackend(namespace="ns"), profiles=profiles or default_registry(), grace_sec=0.1,
                  workspace_store=StoreConfig())
     rt.create(WorkloadSpec(workloadId=workload_id, profile=profile, env={}))
     (pod,) = api.submitted
@@ -58,8 +58,8 @@ def test_the_size_is_the_operators_and_zero_mounts_none(monkeypatch):
     assert _shm(spec) == ([], []) and "volumes" not in spec
 
 
-def test_a_bot_with_no_browser_gets_none(monkeypatch):
-    assert _shm(_spec(monkeypatch, "discord-bot"))[0] == []
+def test_a_workload_that_is_no_bot_gets_none(monkeypatch):
+    assert _shm(_spec(monkeypatch, "worker", "job-1", {"worker": _profiles.worker()}))[0] == []
 
 
 @pytest.mark.parametrize("bad", ["2 Gi", "big", "-1", "2Gi;", "00"])
