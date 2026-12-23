@@ -7,7 +7,9 @@ import { Page } from "playwright";
 import { AdmissionError } from "../shared/admission";
 import { log } from "../_host";
 import { checkpoint } from "../shared/checkpoint";
-import { googleSignedOutLobbyProbeSelectors, googleAuthJoinCtaSelectors } from "./selectors";
+import {
+  googleSignedOutLobbyProbeSelectors, googleContinueAsGuestSelectors, googleAuthJoinCtaSelectors,
+} from "./selectors";
 import type { LobbyInput } from "./lobby-input";
 import { throwIfGoogleMeetingNotFound } from "./not-found";
 import { muteInLobby } from "./guest-lobby";
@@ -26,18 +28,28 @@ export class AuthSessionError extends AdmissionError {
 
 /**
  * Signed-out guard probe (authenticated mode): a guest lobby renders a name
- * input; a signed-in lobby never does, in any locale. Structural
+ * input, or first a «Continue as guest» step with no input yet; a signed-in
+ * lobby never shows either. Structural
  * (jsname/attribute) selectors carry the detection so it cannot fail open on a
  * non-English lobby. A probe error on one selector never breaks the guard —
  * the remaining selectors still get their chance.
  */
 export async function isGoogleSignedOutLobby(page: Page): Promise<boolean> {
-  for (const sel of googleSignedOutLobbyProbeSelectors) {
+  for (const sel of [...googleSignedOutLobbyProbeSelectors, ...googleContinueAsGuestSelectors]) {
     try {
       if (await page.locator(sel).first().isVisible()) return true;
     } catch { /* try the next probe selector */ }
   }
   return false;
+}
+
+/** Fail closed on a guest lobby: the saved profile is signed out, and the bot never joins as an anonymous guest instead. */
+async function throwIfSignedOut(page: Page): Promise<void> {
+  if (!(await isGoogleSignedOutLobby(page))) return;
+  await checkpoint(page, "auth-signed-out");
+  throw new AuthSessionError(
+    "Browser profile signed out — cannot authenticate with Google. Re-authenticate the profile and retry."
+  );
 }
 
 /** The signed-in lobby needs time to finish rendering after the page loads. */
@@ -65,6 +77,7 @@ export async function passSignedInLobby(
   // Diagnostic screenshot to see what the lobby shows
   await checkpoint(page, "auth-lobby");
   await throwIfGoogleMeetingNotFound(page, meetingUrl, "authenticated lobby");
+  await throwIfSignedOut(page);
 
   await muteInLobby(page, input, 3000);
 
@@ -75,26 +88,24 @@ export async function passSignedInLobby(
   // text first now the UI locale is pinned — #856). The structural scan runs
   // diagnostic-only and never clicks; waitForLobbyCta fails LOUD (screenshot +
   // selector list + observed locale) if no CTA appears.
+  // A guest lobby that renders late ends the wait too: its «Continue as guest» step has no join
+  // button, so the wait would run out and blame the button.
+  const refusedAtCta = refused("lobby, authenticated join CTA");
   const { handle: ctaHandle, selector: ctaSelector } = await waitForLobbyCta(
     page,
     googleAuthJoinCtaSelectors,
     JOIN_BUTTON_TIMEOUT_MS,
     "authenticated join CTA",
-    refused("lobby, authenticated join CTA")
+    async () => {
+      await refusedAtCta();
+      await throwIfSignedOut(page);
+    }
   );
   noteLobbyCta(page, ctaSelector);
 
-  // Signed-out guard: a guest lobby (name input rendered) means the persisted
-  // browser profile is signed out — fail closed with a typed error instead of
-  // silently joining as an anonymous guest. The probe is structural, so the
-  // guard holds on non-English lobbies too. A signed-in account that is
-  // merely not pre-admitted shows no name input and proceeds to knock.
-  if (await isGoogleSignedOutLobby(page)) {
-    await checkpoint(page, "auth-signed-out");
-    throw new AuthSessionError(
-      "Browser profile signed out — cannot authenticate with Google. Re-authenticate the profile and retry."
-    );
-  }
+  // Last look before the click. A signed-in account that is merely not
+  // pre-admitted shows no name input and proceeds to knock.
+  await throwIfSignedOut(page);
 
   await input.click(ctaHandle, "authenticated_join");
   log(`Bot clicked the authenticated join CTA (via ${ctaSelector}).`);
