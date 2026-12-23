@@ -304,7 +304,7 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> A
     # the 0.12 core actually KNOWS. Owner-scoped (404 on someone else's meeting — never an empty roster,
     # which would confirm the row exists across a tenant boundary).
     #
-    # The honest shape matters more than the convenient one. Three sources are persisted and they
+    # The honest shape matters more than the convenient one. Four sources are persisted and they
     # answer DIFFERENT questions, so every row says which one it came from:
     #   `invite`  — the calendar invitation's ATTENDEE lines (meeting.data['attendees']). Who was ASKED.
     #               Includes people who never spoke — but only when the meeting arrived via a connected
@@ -314,6 +314,7 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> A
     #
     #   `observed` — the participants the bot saw in the meeting (meeting.data['retained_context']).
     #               Silent people are included.
+    #   `upload`  — the names a person gave with a recording they uploaded (meeting.data['participants']).
     #
     # `observed_roster` says whether that third source exists for this meeting. A bot that never got
     # in, or that died before its terminal report, leaves none, and then an EMPTY `participants` means
@@ -362,6 +363,8 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> A
         observed = found.get("observed")
         for name in observed or []:
             participants.append({"name": name, "email": None, "source": "observed"})
+        for name in found.get("stated") or []:
+            participants.append({"name": name, "email": None, "source": "upload"})
 
         sources = sorted({p["source"] for p in participants})
         log_event(

@@ -197,7 +197,7 @@ NO_ROW = {
     ("DELETE", "/bots/{platform}/{native_meeting_id}/speak"): "how many bots the stop reached",
     ("POST", "/bots/{platform}/{native_meeting_id}/chat"): "the request's id; the bot answers it later",
     ("GET", "/bots/{platform}/{native_meeting_id}/chat/{request_id}"): "what the bot answered, from redis",
-    ("POST", "/meetings/upload"): "the row it has just made: the title in this request and a deadline",
+    ("POST", "/meetings/upload"): "the row it has just made: the title and names in this request and a deadline",
     ("POST", "/meetings/{meeting_id}/transcribe"): "how many segments were stored, and the language",
     ("DELETE", "/recordings/{recording_id}"): "a deletion's outcome",
     ("GET", "/recordings/{recording_id}/master"): "a media file's address",

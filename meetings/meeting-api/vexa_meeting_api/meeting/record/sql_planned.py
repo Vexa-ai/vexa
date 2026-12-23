@@ -90,7 +90,7 @@ class SqlPlannedMeetings:
                                      workspace_source=None, attendees=None,
                                      auto_join_last_attempt=None,
                                      auto_join_error=None, auto_join_waiting=None,
-                                     room_plan=None, upload=None) -> dict:
+                                     room_plan=None, upload=None, participants=None) -> dict:
         """Insert a PLANNED row (intent status, no bot). Takes the SAME per-user advisory lock as
         ``bot_spawn.create_meeting_guarded`` so planned-create serializes with concurrent spawns
         and calendar sync; the unique partial index remains the DB-level backstop (→ duplicate).
@@ -137,6 +137,8 @@ class SqlPlannedMeetings:
                 data[key] = value
         if upload:
             data["upload"] = dict(upload)
+        if participants:
+            data["participants"] = [{"name": name} for name in participants]
         status = "scheduled" if scheduled_at else "idle"
 
         async with self._session_factory() as db:

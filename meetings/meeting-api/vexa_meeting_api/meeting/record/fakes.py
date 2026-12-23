@@ -5,7 +5,7 @@ import json
 import zlib
 from typing import Optional
 
-from vexa_meeting_api.meeting.record.retained_context import list_fields, observed_names
+from vexa_meeting_api.meeting.record.retained_context import list_fields, observed_names, stated_names
 from vexa_meeting_api.meeting.record.room_plan import KEYS as ROOM_PLAN_KEYS
 from vexa_meeting_api.meeting.sharing import access_list as share_access
 from vexa_meeting_api.machinery.infra.instants import parse_instant
@@ -240,6 +240,7 @@ class InMemoryMeetings:
             "invited": attendees if isinstance(attendees, list) else [],
             "speakers": sorted(first_at, key=lambda n: (first_at[n], n)),
             "observed": observed_names(m.get("data")),
+            "stated": stated_names(m.get("data")),
         }
 
     async def connect_doc(self, user_id, platform, native_meeting_id, doc, *, meeting_id=None):
@@ -330,7 +331,7 @@ class InMemoryMeetings:
                                      workspace_source=None, attendees=None,
                                      auto_join_last_attempt=None,
                                      auto_join_error=None, auto_join_waiting=None,
-                                     room_plan=None, upload=None):
+                                     room_plan=None, upload=None, participants=None):
         if self._dup_non_terminal(user_id, platform, native_meeting_id):
             return {"error": "duplicate"}
         data: dict = {"auto_join": bool(auto_join)}
@@ -366,6 +367,8 @@ class InMemoryMeetings:
                 data[key] = value
         if upload:
             data["upload"] = dict(upload)
+        if participants:
+            data["participants"] = [{"name": name} for name in participants]
         mid = self.seed_meeting(
             user_id=user_id, platform=platform, native_meeting_id=native_meeting_id,
             status="scheduled" if scheduled_at else "idle",
@@ -609,7 +612,7 @@ class InMemoryMeetings:
         m["segments"] = {}
         data = dict(m.get("data") or {})
         for key in ("recordings", "processed", "notes", "share_grants", "transcript_viewers", "transcription_run",
-                    "retained_context"):
+                    "retained_context", "participants"):
             data.pop(key, None)
         data[ARTIFACT_DELETION_FIELD] = deletion_stamp(
             "completed", at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"))

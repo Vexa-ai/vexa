@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Optional
 
 from vexa_meeting_api.meeting.record.docs import remove_doc, upsert_doc
-from vexa_meeting_api.meeting.record.retained_context import observed_names
+from vexa_meeting_api.meeting.record.retained_context import observed_names, stated_names
 from vexa_meeting_api.meeting.sharing.sql import owned_by
 
 
@@ -50,6 +50,7 @@ class SqlMeetingAnnotations:
                 "invited": attendees if isinstance(attendees, list) else [],
                 "speakers": [r[0] for r in rows if isinstance(r[0], str) and r[0].strip()],
                 "observed": observed_names(data),
+                "stated": stated_names(data),
             }
 
     async def _mutate_docs(self, user_id, platform, native_meeting_id, mutator, *, meeting_id=None):

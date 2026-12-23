@@ -312,11 +312,11 @@ class TranscriptStore(Protocol):
         """OWNER-scoped read of everything 0.12 actually PERSISTS about who was in a meeting.
 
         Returns ``{"meeting_id": int, "invited": [{email, name?, response_status?}], "speakers": [str],
-        "observed": [str] | None}``,
+        "observed": [str] | None, "stated": [str]}``,
         or ``None`` when the caller owns no such meeting (the route maps ``None`` → 404 — never an
         empty roster, which would leak "this meeting exists but is empty" across a tenant boundary).
 
-        Three sources, and they are NOT the same thing:
+        Four sources, and they are NOT the same thing:
 
         * ``invited`` — ``meeting.data['attendees']``, the ATTENDEE lines of the calendar invitation
           the meeting was imported from (``calendar_sync.ics._attendees``). Real people, silent
@@ -328,7 +328,8 @@ class TranscriptStore(Protocol):
 
         * ``observed`` — the names on ``meeting.data['retained_context']``, the roster the bot saw
           (Vexa-ai/vexa#861). ``None``, not ``[]``, when the bot reported none. This port must never
-          synthesize it from the two above: speech and invitations are not attendance."""
+          synthesize it from the two above: speech and invitations are not attendance.
+        * ``stated`` — ``meeting.data['participants']``, the names given with an uploaded recording."""
         ...
 
     async def transcript_erased(self, meeting_id: int) -> bool:

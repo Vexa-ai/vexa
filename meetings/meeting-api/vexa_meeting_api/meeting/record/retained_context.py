@@ -163,6 +163,12 @@ def observed_names(data: Any) -> Optional[List[str]]:
     return [p["display_name"] for p in context.get("participants") or [] if p.get("display_name")]
 
 
+def stated_names(data: Any) -> List[str]:
+    """The names a person gave with a recording they uploaded (``data.participants``)."""
+    given = data.get("participants") if isinstance(data, dict) else None
+    return [p["name"] for p in given or [] if isinstance(p, dict) and p.get("name")] if isinstance(given, list) else []
+
+
 def detail_fields(data: Any) -> Dict[str, Any]:
     """The top-level fields of ONE meeting's response: none when nothing was recorded, so the answer
     of a deployment that keeps no participants is the answer it always was."""

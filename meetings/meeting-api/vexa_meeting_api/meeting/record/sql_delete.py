@@ -165,7 +165,7 @@ class SqlMeetingDeletion:
             await db.execute(delete(Transcription).where(Transcription.meeting_id == meeting_id))
             data = dict(meeting.data) if isinstance(meeting.data, dict) else {}
             for key in ("recordings", "processed", "notes", "share_grants", "transcript_viewers", "transcription_run",
-                        "retained_context"):
+                        "retained_context", "participants"):
                 data.pop(key, None)
             data[ARTIFACT_DELETION_FIELD] = deletion_stamp(
                 "completed", at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"))
