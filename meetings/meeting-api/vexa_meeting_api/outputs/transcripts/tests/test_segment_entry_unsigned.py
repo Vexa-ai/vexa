@@ -15,7 +15,7 @@ from vexa_meeting_api.outputs.transcripts import consume_segments
 from vexa_meeting_api.outputs.transcripts.fakes import FakeRedisBus, InMemoryTranscriptStore
 from vexa_meeting_api.outputs.transcripts.ingest import STREAM_NAME
 
-from doubles.outputs.transcripts.signed_entry import admin_token, signed_fields, signed_xadd  # noqa: F401
+from doubles.signed_entry import admin_token, signed_fields, signed_xadd  # noqa: F401
 
 
 @pytest.fixture

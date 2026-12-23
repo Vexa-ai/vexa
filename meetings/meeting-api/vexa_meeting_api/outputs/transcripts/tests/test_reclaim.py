@@ -20,7 +20,7 @@ fakeredis = pytest.importorskip("fakeredis")
 from fakeredis import aioredis as fake_aioredis  # noqa: E402
 
 from vexa_meeting_api.outputs.transcripts.fakes import FakeRedisBus, InMemoryTranscriptStore  # noqa: E402
-from doubles.outputs.transcripts.signed_entry import admin_token, signed_xadd  # noqa: E402,F401 — entries are signed as a bot signs them
+from doubles.signed_entry import admin_token, signed_xadd  # noqa: E402,F401 — entries are signed as a bot signs them
 from vexa_meeting_api.outputs.transcripts.ingest import (  # noqa: E402
     CONSUMER_GROUP,
     STREAM_NAME,

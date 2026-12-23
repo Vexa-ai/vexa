@@ -223,7 +223,7 @@ def test_consume_segments_acks_batch_despite_publish_failure(monkeypatch):
     endless redelivery). The blip is logged-not-fatal, matching the lifecycle path."""
     import fakeredis.aioredis as fakeaio
     from vexa_meeting_api.outputs.transcripts.fakes import FakeRedisBus
-    from doubles.outputs.transcripts.signed_entry import SECRET, signed_xadd
+    from doubles.signed_entry import SECRET, signed_xadd
 
     monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)   # the collector admits only session-signed entries
 

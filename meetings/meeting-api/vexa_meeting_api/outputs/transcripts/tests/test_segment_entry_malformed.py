@@ -23,7 +23,7 @@ from vexa_meeting_api.outputs.transcripts.ingest import (
     signed_entry,
 )
 
-from doubles.outputs.transcripts.signed_entry import admin_token, signed_fields, signed_xadd, token_for  # noqa: F401
+from doubles.signed_entry import admin_token, signed_fields, signed_xadd, token_for  # noqa: F401
 
 
 @pytest.fixture

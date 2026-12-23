@@ -19,7 +19,7 @@ import pytest
 
 from vexa_meeting_api.outputs.transcripts import consume_segments, ingest
 from vexa_meeting_api.outputs.transcripts.fakes import FakeRedisBus, InMemoryTranscriptStore
-from doubles.outputs.transcripts.signed_entry import admin_token, signed_xadd  # noqa: E402,F401 — entries are signed as a bot signs them
+from doubles.signed_entry import admin_token, signed_xadd  # noqa: E402,F401 — entries are signed as a bot signs them
 from vexa_meeting_api.outputs.transcripts.ingest import STREAM_NAME, _mutable_channel
 
 

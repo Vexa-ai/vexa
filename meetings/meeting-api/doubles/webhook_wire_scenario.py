@@ -1,7 +1,7 @@
 """One fixed lifecycle run, recorded on the wire: what the customer's endpoint, the legacy system
 target and a named system target each receive (bodies as text, in order).
 
-``python doubles/events/webhooks/wire_scenario.py`` prints the recording as JSON. The golden
+``python doubles/webhook_wire_scenario.py`` prints the recording as JSON. The golden
 ``fixtures/webhook-wire-golden.json`` is this script's output on the source from before named
 targets received ``meeting.started``; ``test_system_webhook_targets``
 holds today's customer and legacy bodies byte-equal to it.
