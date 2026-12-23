@@ -8,7 +8,7 @@ The state core of Vexa: three tables, an access model, and the services around t
 
     shared/checks/check
 
-It brings up a fresh, resource-limited Postgres 16 container (the stand's), installs `core/sql`, loads the fixtures and verifies their checksums, runs every test in `core/tests`, prints one line per test and `PASS` or `FAIL`, exits non-zero on any failure, and writes `results/check.json`. Run it on a build host, from a checkout of this repository. It takes about 12 minutes (704 s on 20 Nov, half of it loading 10,000 people). `CHECK_ONLY="02 04" shared/checks/check` runs only those tests and is never reported as a pass.
+It brings up a fresh, resource-limited Postgres 17 container (the stand's), installs `core/sql`, loads the fixtures and verifies their checksums, runs every test in `core/tests`, prints one line per test and `PASS` or `FAIL`, exits non-zero on any failure, and writes `results/check.json`. Run it on a build host, from a checkout of this repository. It takes about 12 minutes (704 s on 20 Nov, half of it loading 10,000 people). `CHECK_ONLY="02 04" shared/checks/check` runs only those tests and is never reported as a pass.
 
 ## What is here
 

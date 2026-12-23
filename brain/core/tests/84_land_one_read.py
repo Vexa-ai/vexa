@@ -1,20 +1,17 @@
 """84_land_one_read.py · a landing with several refuse-mode kinds reads the records once (schema step 61, core/sql/21-b2-rules.sql
 b2_land_kinds). Differential: the step-60 body, kept here as old_land_kinds, and today's answer the same on random kinds, records and
 scopes, accepted or refused, word for word; where several kinds have a miss, today's names the first by name, in the old body's words
-for that kind. And the reading: as many passes over node for five kinds as for one, none when no kind is in refuse mode, and none at all once
-every node has its node_head row (step 103)."""
+for that kind. And the reading, once every node has its node_head row (step 103): five kinds pass over node as often as one does, and at most
+once, to ask whether any node has no row (step 105; through an index or whole, as the planner likes). While some have none: 84_land_no_heads.py."""
 import json, random
 from lib import *
+from land_reads import K2, land_setup, passes
 
 w = World("core_land_read"); C = Checks(); J = json.dumps; R = random.Random(61)
 A = w.person(1, J({"kind": "Person", "name": "Ana"})); B = w.person(2, J({"kind": "Person", "name": "Ben"}))
 w.mk(A, "INSERT INTO node (id, body) VALUES (%s, %s)", (ALL, "all"))
 def mk(who, body): return str(w.run(who, "SELECT core_node_new(%s)", (body if isinstance(body, str) else J(body),))[0][0])
-def setup(name, v, *decls):
-    s = mk(A, {"kind": "Setup", "name": name, "version": v, "shape": "Setup/1"})
-    for d in decls: w.link(A, mk(A, d), s, IN)
-    return s
-K2 = lambda name, mode, fields, **kw: dict({"kind": "Kind", "name": name, "shape": "Kind/2", "mode": mode, "fields": fields}, **kw)
+setup = lambda name, v, *decls: land_setup(w, A, name, v, *decls)
 
 # the step-60 check, in its own words: the loop alone, over the kinds the landing under test has just put in landed_kind
 w.su.execute("""CREATE FUNCTION old_land_kinds(sc uuid, st uuid, only_kind text) RETURNS text LANGUAGE plpgsql SECURITY DEFINER
@@ -115,21 +112,8 @@ r = land(ALL, setup("two", 1, K2("Bee2", "refuse", {}), K2("Ant2", "refuse", {})
 C.add("2 two kinds with a miss in one landing: refused, naming the first by name and its record alone",
       r == "kind Ant2: nodes in this scope miss it (1 you may see: {%s}); land it in warn mode until none do" % ids["Ant2"], r)
 
-def passes(mode, kinds, heads=True):
-    """how often node was read whole by a landing of that many kinds, undone. heads False: as if no node had its node_head row yet"""
-    global ver
-    ver += 1; st = setup("many %s %d %s" % (mode, kinds, heads), ver, *[K2("Q%d" % i, mode, {}) for i in range(kinds)])
-    with w.su.transaction(force_rollback=True):
-        w.su.execute("SELECT set_config('core.caller', %s, true)", (A,))
-        if not heads: w.su.execute("DELETE FROM node_head")
-        q = "SELECT coalesce(sum(seq_scan), 0) FROM pg_stat_xact_user_tables WHERE relid = 'public.node'::regclass"
-        a = w.su.execute(q).fetchone()[0]
-        w.su.execute("SELECT b2_land_kinds(%s, %s, NULL, 'five')", (ALL, st))
-        return int(w.su.execute(q).fetchone()[0] - a)
 for t in ("node", "link", "node_head"): w.su.execute("ANALYZE " + t)
-base, one, five = (passes(m, n, heads=False) for m, n in (("warn", 5), ("refuse", 1), ("refuse", 5)))
-C.add("3 no node_head rows: five refuse-mode kinds read node whole as often as one kind does: the records once, and at most once more to ask whether any record has no head",
-      1 <= five - base <= 2 and one == five, (base, one, five))
-base, one, five = (passes(m, n) for m, n in (("warn", 5), ("refuse", 1), ("refuse", 5)))
-C.add("3 every node with its node_head row (step 103): the kinds' records are found by it, and no landing reads node whole", (base, one, five) == (0, 0, 0), (base, one, five))
+base, one, five = (passes(w, A, m, n) for m, n in (("warn", 5), ("refuse", 1), ("refuse", 5)))
+C.add("3 every node with its node_head row (step 103): the kinds' records are found by it; five refuse-mode kinds read node whole as often as one does, at most once, to ask whether any has no row",
+      base == 0 and one == five and five <= 1, (base, one, five))
 finish("84_land_one_read", C, "a landing reads the records once: %d landings as the step-60 check, %d refused, %d accepted" % (same, refused, accepted))

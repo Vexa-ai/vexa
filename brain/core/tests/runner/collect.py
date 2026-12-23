@@ -26,4 +26,4 @@ head = "%s: %d tests, %d checks, %d s" % ("PARTIAL RUN (CHECK_ONLY), not a pass"
 print("\n" + head)
 result(passed if not (partial and not ok) else False, head, dict(tests=rows, seconds=secs),
        "every act under test is plain SQL by role core_app with the caller in the transaction setting core.caller; the owner is used only for setup and "
-       "independent comparison; a fresh Postgres 16 container per run; synchronous_commit off: no durable-write claim")
+       "independent comparison; a fresh Postgres container per run; synchronous_commit off: no durable-write claim")

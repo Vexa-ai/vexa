@@ -27,10 +27,10 @@ run_one() {
   D=$(ls -d "$ROOT"/spikes/"$id"-*/ 2>/dev/null | head -1); D=${D%/}
   [ -n "$D" ] && [ -x "$D/run.sh" ] || { echo "no spike $1"; return 2; }
   local S=$(echo "$id" | tr 'a-z' 'A-Z')
-  local CPUS=6 MEM=14g SHM=2g SB=4GB PGARGS="" MAXLIFE=7200 PGIMG=postgres:16 SYNC=off  # SYNC=off: the build host's disk cannot show durable-write speed (Stage C step 4)
+  local CPUS=6 MEM=14g SHM=2g SB=4GB PGARGS="" MAXLIFE=7200 PGIMG=postgres:17.12 SYNC=off  # SYNC=off: the build host's disk cannot show durable-write speed (Stage C step 4)
   [ -f "$D/stand.env" ] && . "$D/stand.env"
-  # step 13: the check runs on production's PostgreSQL too: PGIMAGE picks the server image, PGARGS_EXTRA adds server settings after
-  # the stand's own (later -c wins), e.g. production's: PGIMAGE=postgres:17 PGARGS_EXTRA="-c plan_cache_mode=auto -c jit=on
+  # the major the schema seal is recorded on (deploy/bin/seal PG_MAJOR); PGIMAGE picks another server image, PGARGS_EXTRA adds server settings after
+  # the stand's own (later -c wins), e.g. production's: PGARGS_EXTRA="-c plan_cache_mode=auto -c jit=on
   # -c random_page_cost=1 -c work_mem=4MB" (synchronous_commit off as the server default is the stand's SYNC=off already)
   [ -n "${PGIMAGE:-}" ] && PGIMG=$PGIMAGE; PGARGS="$PGARGS ${PGARGS_EXTRA:-}"
   local C=$LABEL-$(echo "$S" | tr 'A-Z' 'a-z')-$$
@@ -43,10 +43,10 @@ run_one() {
   ( nohup sh -c "sleep $MAXLIFE; docker rm -fv $C" >/dev/null 2>&1 & ) 
   [ -n "${KEEP:-}" ] || trap "docker rm -fv $C >/dev/null 2>&1 || true" EXIT INT TERM
   # ready = two good answers 2 s apart: the image's first-boot server answers once and then shuts down
-  local i ok=0; for i in $(seq 1 90); do
+  local i ok=0; for i in $(seq 1 600); do
     if docker exec "$C" psql -h 127.0.0.1 -U spike -qtc 'select 1' >/dev/null 2>&1; then ok=$((ok+1)); [ $ok -ge 2 ] && break; sleep 2
     else ok=0; sleep 1; fi
-  done
+  done; [ $ok -ge 2 ] || { echo "$S ERROR: the stand's Postgres did not answer in time"; return 1; }
   export PGHOST=127.0.0.1 PGPORT=$(docker port "$C" 5432 | head -1 | sed 's/.*://') PGUSER=spike PGPASSWORD=spike PGDATABASE=spike
   export STAND_CONTAINER=$C PSQL="docker exec -i $C psql -U spike -q -v ON_ERROR_STOP=1" PY=$ROOT/.venv/bin/python
   export LIB=$ROOT/stand RESULTS=$ROOT/results PYTHONPATH=$ROOT/stand SPIKE=$S FIXTURE=$ROOT/stand/fixture.sh

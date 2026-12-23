@@ -3,7 +3,7 @@
 Throwaway test stand for the state core (node, link, fact; closure derived). This repository is the source; it runs on a build host, from a copy of this repository. It needs Docker and Python 3. It touches nothing else.
 
 ## One command
-    stand/stand.sh run a2    # brings up a limited Postgres 16 container for this spike, runs it, removes the container
+    stand/stand.sh run a2    # brings up a limited Postgres 17 container for this spike, runs it, removes the container
     stand/stand.sh all      # every spike
     stand/stand.sh ls       # last result of each
     stand/stand.sh clean      # remove anything the stand left
