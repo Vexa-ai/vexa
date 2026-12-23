@@ -106,7 +106,7 @@ RUN test -f /build/meetings/bot/dist/index.js \
 # into an image-resident HF cache so the Zoom/Teams lane loads it OFFLINE at
 # runtime — no HuggingFace download stall mid-meeting (prep for O6). The builder
 # has network, so this downloads + caches into /opt/hf-cache; the runtime stage
-# copies that dir and points VEXA_HF_CACHE at it (chunked-transcriber.ts reads it).
+# copies that dir and points VEXA_HF_CACHE at it (mixed-pipeline transcriber/settings.ts reads it).
 ENV VEXA_HF_CACHE=/opt/hf-cache
 # The script self-resolves @huggingface/transformers via the mixed-pipeline
 # package (the bot doesn't list it as a direct dep — it's transitive), so CWD
