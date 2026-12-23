@@ -22,8 +22,8 @@ const check = (name: string, cond: boolean, detail = '') => {
 async function run() {
   check('the default per-request timeout is sized for a remote realtime STT (>= 20 s)',
     DEFAULT_STT_REQUEST_TIMEOUT_MS >= 20_000, String(DEFAULT_STT_REQUEST_TIMEOUT_MS));
-  const dflt = new TranscriptionClient({ serviceUrl: 'http://stt.test' }) as unknown as { requestTimeoutMs: number };
-  check('a client built without a timeout uses that default', dflt.requestTimeoutMs === DEFAULT_STT_REQUEST_TIMEOUT_MS, String(dflt.requestTimeoutMs));
+  const dflt = new TranscriptionClient({ serviceUrl: 'http://stt.test' }) as unknown as { config: { requestTimeoutMs: number } };
+  check('a client built without a timeout uses that default', dflt.config.requestTimeoutMs === DEFAULT_STT_REQUEST_TIMEOUT_MS, String(dflt.config.requestTimeoutMs));
 
   let hits = 0;
   let delays: number[] = [];

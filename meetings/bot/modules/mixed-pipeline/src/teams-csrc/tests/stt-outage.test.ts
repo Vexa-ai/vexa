@@ -51,7 +51,7 @@ async function run(outageCalls: number, finalPassMs?: number) {
   const r = await run(1_000_000, 300);
   check('an STT that never recovers ends at the final-pass deadline', Date.now() - t0 < 3000, `${Date.now() - t0} ms`);
   check('and publishes nothing invented', r.segments.filter((s) => s.completed && s.text).length === 0, JSON.stringify(r.segments));
-  check('the given-up window is recorded as a missing range with its fault (prod-cutover R4)',
+  check('the given-up window is recorded as a missing range with its fault',
     r.missing.length >= 1 && r.missing.every((m: any) => m.endMs > m.startMs && /unavailable/.test(m.reason)), JSON.stringify(r.missing));
 }
 

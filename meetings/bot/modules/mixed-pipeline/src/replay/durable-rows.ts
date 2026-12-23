@@ -4,7 +4,7 @@
  *
  * Both replay tools publish into this, so "how many rows, under which name" is counted one way.
  */
-import type { ChunkedTranscriberCallbacks, ChunkSegment } from '../transcriber/chunked-transcriber.js';
+import type { ChunkedTranscriberCallbacks, ChunkSegment } from '../transcriber/index.js';
 
 export interface DurableRow { speaker: string; text: string; startMs: number; endMs: number }
 

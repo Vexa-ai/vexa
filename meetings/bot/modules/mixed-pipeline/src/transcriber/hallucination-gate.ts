@@ -2,7 +2,7 @@
  * Names the rule that condemns a piece of text speech-to-text invented, or says to publish it.
  *
  * Invented text arrives with healthy confidence and real energy (the non-speech is often music),
- * so only the string identifies it. The phrase list is this lane's own, `../hallucinations/mixed.txt`:
+ * so only the string identifies it. The phrase list is this lane's own, `hallucinations/mixed.txt`:
  * it holds only media artifacts, never short replies such as "Yeah." that people really say.
  *
  * The per-channel lane has the same matching rules; the two modules may not import each other, so
@@ -66,12 +66,12 @@ export function teamsWindowHallucinationRule(text: string): HallucinationRule | 
 /** Forget the loaded lists, so a test can point the loader at another folder. */
 export function resetHallucinationCache(): void { lists = null; patterns = []; }
 
-/** The phrases of every list beside this module (`src/hallucinations`, copied to `dist/`), read once. A
+/** The phrases of every list beside this module (`hallucinations/`, copied into `dist/`), read once. A
  *  list that cannot be read, or a pattern that does not parse, is skipped: the gate never fails a turn. */
 function load(): Set<string> {
   if (lists) return lists;
   lists = new Set();
-  const dir = resolve(dirname(fileURLToPath(import.meta.url)), '../hallucinations');
+  const dir = resolve(dirname(fileURLToPath(import.meta.url)), './hallucinations');
   try {
     for (const file of existsSync(dir) ? readdirSync(dir) : []) {
       if (!file.endsWith('.txt')) continue;

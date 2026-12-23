@@ -4,7 +4,7 @@
  * A confirmed row may leave a lane only if the transport says that lane's source was audible
  * then. A row that does not fit is refused, never moved to another lane.
  */
-import type { TransportEvent } from '../turns/turn-source.js';
+import type { TransportEvent } from '../turns/index.js';
 
 /** One stretch during which a source was audible. `endMs` is absent while it still is. */
 export interface CsrcOwnershipInterval { startMs: number; endMs?: number }

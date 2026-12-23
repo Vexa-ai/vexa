@@ -1,5 +1,5 @@
 /**
- * webrtc-dedup — one remote track must yield ONE mirrored stream.
+ * One remote track must yield ONE mirrored stream.
  *
  * The hook patches RTCPeerConnection twice over: it calls `addEventListener('track', handleTrack)`
  * AND wraps the `ontrack` setter. Both fire for the same RTCTrackEvent, so before the dedup every
@@ -9,8 +9,6 @@
  *
  * Pure DOM/WebRTC stubs — no browser, no meeting. What is asserted is the mirroring bookkeeping,
  * which is where the doubling entered.
- *
- * Run: npx tsx src/webrtc-dedup.test.ts
  */
 let failed = 0;
 const check = (name: string, cond: boolean, detail = ''): void => {
@@ -136,5 +134,5 @@ check('two tracks of one stream are both mirrored, each under a stream of its ow
     mirrored[1].getAudioTracks()[0].id === 'mainAudio-23002' && shared.getAudioTracks().length === 1);
 }
 
-if (failed) { console.error(`\n❌ webrtc-dedup: ${failed} check(s) FAILED.`); process.exit(1); }
-console.log('\n✅ webrtc-dedup: each remote audio track is mirrored exactly once, so the mixer cannot sum a track with itself.');
+if (failed) { console.error(`\n❌ remote-audio-hook: ${failed} check(s) FAILED.`); process.exit(1); }
+console.log('\n✅ remote-audio-hook: each remote audio track is mirrored exactly once, so the mixer cannot sum a track with itself.');

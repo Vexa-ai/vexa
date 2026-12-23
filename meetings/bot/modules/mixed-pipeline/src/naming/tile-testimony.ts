@@ -13,7 +13,7 @@ import { HINT_EVENT_LIMIT } from './thresholds.js';
 export class TileTestimony {
   private readonly events: Array<{ name: string; tMs: number }> = [];
 
-  /** `canonicalCase` makes "kai" and "Kai" one voter. */
+  /** `canonicalCase` makes "omar" and "Omar" one voter. */
   constructor(private readonly canonicalCase: (name: string) => string) {}
 
   /** A tile lit at `tMs` (already lag-corrected). Keeps the most recent `HINT_EVENT_LIMIT`. */

@@ -15,7 +15,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc && rm -rf dist/hallucinations && cp -R src/hallucinations dist/hallucinations",
+    "build": "tsc && rm -rf dist/transcriber/hallucinations && cp -R src/transcriber/hallucinations dist/transcriber/hallucinations",
     "test": "node ../../scripts/run-tests.mjs src ../../../shared/checks/eval/mixed-ui",
     "check:isolation": "node scripts/check-isolation.js"
   },

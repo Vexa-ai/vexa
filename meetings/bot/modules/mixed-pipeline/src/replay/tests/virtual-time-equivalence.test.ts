@@ -1,37 +1,12 @@
 /**
- * The virtual-time tier must be the SAME RUN as real time, not a faster approximation.
+ * A replay on the tape's clock is the same run as one in real time. The heartbeat and the draft timeout read the
+ * clock, so both runs must take the same branches: this compares the final rows and every publish in between,
+ * drafts and retractions included.
  *
- * Two things in this lane are wall-clock driven — the 1 s heartbeat that ticks, rolls and
- * TTL-finalizes the open turn, and the TTL's own comparison — and they are why a replay had to run
- * at 1x to reproduce anything cadence-shaped. The virtual tier drives those same paths from the
- * tape's timestamps and finishes in seconds; this test is what makes that claim checkable rather
- * than believed. It compares the DURABLE ROWS **and the whole publish stream**, drafts and
- * retractions included: a tier that agreed on the endpoint while taking a different route through
- * the draft/confirm cycle would be useless for exactly the defects it exists to catch.
- *
- * The tape is deliberately tiny (a few seconds), because this runs in the suite — the full proof on
- * the m24 fixture (478 s of tape, 12.6 s virtual) is an operation, recorded in the change that
- * introduced the tier. Even so this pays a few seconds of real time ONCE, which is the point: every
- * other replay in the loop no longer pays any.
- *
- * WHY THE SPEED CHECK DOES NOT COMPARE THE TWO RUNS. It used to assert `virtualMs < realMs`, and
- * that assertion measured the runner rather than the tier. The 1x run's wall clock is FLOORED by
- * the tape — ~8.5 s, and it barely moves under load — while the virtual run is pure compute, and it
- * is strictly MORE compute than the 1x run does, because every event and every heartbeat awaits a
- * drain that `--realtime` never performs. On a fast machine that costs ~1.5 s and the comparison
- * looks comfortable; on a 2-core CI runner it stretches past 8.5 s and the comparison inverts. It
- * inverted on PRs whose entire diff was one Markdown file (10035 vs 8672 ms, and 14687 vs 8496 ms),
- * which is the signature of a check that is not testing its own subject.
- *
- * So the speed claim is now stated against the thing it is actually about: the virtual run reports
- * how much LANE CLOCK it advanced, and must come in under that. A clock that genuinely slept could
- * not — it would need at least 1x, and the two CI runs above sit at 0.27x and 0.39x of the budget.
- * The companion check asserts the mechanism ran at all (a heartbeat for every second of lane time),
- * which the old wall-clock comparison never tested: a tier that fired NO heartbeats would have been
- * fast, and would have passed. `realMs` is still measured and printed, because it is useful when
- * reading a failure — it is simply never asserted on.
- *
- * Run: npx tsx src/virtual-time-equivalence.test.ts
+ * Speed is checked against the lane's own clock: the replay must take less time than the audio it covered. The
+ * two runs are not compared with each other, because a slow machine slows only the replay, which computes, and
+ * not the real-time run, which mostly waits. The heartbeats are counted too: a clock that never beat would be
+ * fast for the wrong reason.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';

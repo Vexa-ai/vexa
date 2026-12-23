@@ -5,7 +5,7 @@
  * Injected segmenter + stub Whisper. No network, no model.
  */
 import { ChunkedTranscriber, type BoundarySource } from '../../index.js';
-import type { BoundaryEvent } from '../../turns/pyannote-segmenter.js';
+import type { BoundaryEvent } from '../../turns/index.js';
 
 let emit!: (ev: BoundaryEvent) => void;
 const outcomes: { name: string; kind: string; outcome: string }[] = [];

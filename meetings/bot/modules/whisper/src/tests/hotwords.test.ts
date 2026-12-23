@@ -4,7 +4,8 @@
  * `prompt`. Configuration text is one bounded line (it cannot add a form part).
  *   npx tsx src/hotwords.test.ts
  */
-import { TranscriptionClient, STT_BIAS_MAX_CHARS, sttBiasText } from '../transcription-client.js';
+import { TranscriptionClient } from '../index.js';
+import { STT_BIAS_MAX_CHARS, sttBiasText } from '../config.js';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail = '') => { console.log(`  ${cond ? '✅' : '❌'} ${name}${cond ? '' : '  : ' + detail}`); if (!cond) failed++; };

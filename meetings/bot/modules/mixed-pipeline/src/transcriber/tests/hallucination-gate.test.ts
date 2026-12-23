@@ -1,21 +1,10 @@
 /**
- * hallucination-gate — pins WHAT the mixed lane suppresses and, more importantly, what it
- * must never touch.
- *
- * The negative control is not invented: every string in REAL below is a row the lane actually
- * published on the m24 Teams tape (2 speakers, real STT), and the gmeet lane's phrase list
- * would have deleted two of them ("Yeah.", "I don't know."). A gate that eats a meeting's
- * backchannel is worse than the hallucination it removes, because the mixed lane is one
- * stream with nothing to re-derive the words from.
- *
- * The positives are rows the lane published on the 270s clean YouTube fixture that the same
- * audio, transcribed straight through, never produced.
- *
- *   tsx src/hallucination-gate.test.ts
+ * What the mixed lane suppresses and, more important, what it must never touch: short replies such as "Yeah."
+ * and "I don't know.", which the Google Meet lane's lists do hold. This lane hears each word once.
  */
 import { hallucinationRule, teamsWindowHallucinationRule } from '../hallucination-gate.js';
-import { ChunkedTranscriber, type BoundarySource } from '../chunked-transcriber.js';
-import type { BoundaryEvent } from '../../turns/pyannote-segmenter.js';
+import { ChunkedTranscriber, type BoundarySource } from '../../index.js';
+import type { BoundaryEvent } from '../../turns/index.js';
 import type { TranscriptionResult } from '@vexa/transcribe-whisper';
 
 let failed = 0;
@@ -24,7 +13,7 @@ const check = (name: string, cond: boolean, detail = ''): void => {
   if (!cond) failed++;
 };
 
-/** Observed hallucinations — clean-audio fixture, real STT. */
+/** Text speech-to-text invents. */
 const HALLUC = [
   'Субтитры сделал DimaTorzok',
   'Субтитры создавал DimaTorzok',
@@ -36,13 +25,13 @@ const HALLUC = [
   'ご視聴ありがとうございました',
   'Abone olmayı unutmayın',
 ];
-/** Real rows the lane published on the m24 Teams tape. None may be suppressed. */
+/** What people say in a meeting. None may be suppressed. */
 const REAL = [
   'Yeah.', 'Yep.', 'Okay.', 'No.', 'Right.', 'Mm-hmm.', 'um', 'On noise.',
-  "I don't know.", 'Thank you.', "I'm not sure", 'So that\'s so cool.',
-  'We might just have to deal with that on Teams. Teams is just going to be a hard platform to work with.',
-  'is it using the method that I set up for Zoom and Meet?',
-  "The latency isn't great though.",
+  "I don't know.", 'Thank you.', "I'm not sure", 'So that\'s so nice.',
+  'We might just have to live with that on Mondays. Mondays are just going to be a hard day to plan for.',
+  'is it using the template that I set up for sales and support?',
+  "The weather isn't great though.",
 ];
 
 for (const t of HALLUC) check(`suppressed: ${JSON.stringify(t)}`, hallucinationRule(t) !== null);

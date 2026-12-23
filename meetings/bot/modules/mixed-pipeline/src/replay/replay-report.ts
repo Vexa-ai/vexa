@@ -5,7 +5,7 @@
  * Each report reads the durable rows and writes to stdout or to a file. None of them changes the rows.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
-import type { ChunkedTranscriber } from '../transcriber/chunked-transcriber.js';
+import type { ChunkedTranscriber } from '../transcriber/index.js';
 import { isUnattributed, type DurableRow, type DurableRows } from './durable-rows.js';
 import type { Caption } from './tape-files.js';
 

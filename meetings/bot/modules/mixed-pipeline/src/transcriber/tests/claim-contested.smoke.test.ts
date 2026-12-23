@@ -1,22 +1,12 @@
 /**
- * claim-contested.smoke — the late-box claim must follow the RECORD, not the race.
+ * A turn that closed without a name while tiles were lit is claimed by the evidence, not by whichever hint
+ * comes next. On Teams a tile lights on noise: someone typing sends hints all the time and would win every such
+ * turn. The turn takes the name lit for most of it; when two were lit alike it stays "Speaker".
  *
- * `claim.smoke` pins the uncontested case: a turn ends before any tile lit, the box lights
- * afterwards, and the turn is claimed for that speaker. This file pins the case the first real
- * Teams tape exposed — a turn during which tiles WERE lit, but not decisively.
- *
- * The claim used to go to whichever name's hint happened to fire next, with no requirement that
- * the name was lit during the turn at all. On Teams the tile lights on NOISE, so a participant
- * TYPING emits hints continuously and won that race nearly every time: m24 labelled a balanced
- * two-speaker conversation Jordan 65 : Casey 1, and replaying the tape shows 42 of those labels
- * arriving through this path. Naming a turn by who happened to make a keystroke is fabrication.
- *
- * Now the claim reads the accumulated lit-time over the turn's own window and requires one name
- * to hold a clear plurality of it. When both tiles were lit through the turn — the genuinely
- * ambiguous case a single mixed Teams stream cannot resolve — the turn stays "Speaker".
+ * `claim.smoke.test.ts` covers the turn no tile was lit over.
  */
 import { ChunkedTranscriber, type BoundarySource } from '../../index.js';
-import type { BoundaryEvent } from '../../turns/pyannote-segmenter.js';
+import type { BoundaryEvent } from '../../turns/index.js';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let failed = 0;
@@ -57,26 +47,26 @@ async function runTurn(during: { name: string; tMs: number; isEnd?: boolean }[],
 }
 
 async function main(): Promise<void> {
-  // ── BOTH tiles lit through the turn (Jordan typing while Casey speaks). Neither holds a
+  // ── BOTH tiles lit through the turn (Nora typing while Paul speaks). Neither holds a
   // plurality, so no name may be claimed — the turn stays provisional.
   {
     const { renames } = await runTurn([
-      { name: 'Casey', tMs: 1000 }, { name: 'Jordan', tMs: 1000 },
-      { name: 'Casey', tMs: 2000 }, { name: 'Jordan', tMs: 2000 },
-      { name: 'Casey', tMs: 3000, isEnd: true }, { name: 'Jordan', tMs: 3000, isEnd: true },
-    ], 'Jordan');
+      { name: 'Paul', tMs: 1000 }, { name: 'Nora', tMs: 1000 },
+      { name: 'Paul', tMs: 2000 }, { name: 'Nora', tMs: 2000 },
+      { name: 'Paul', tMs: 3000, isEnd: true }, { name: 'Nora', tMs: 3000, isEnd: true },
+    ], 'Nora');
     check('two tiles lit through the turn → NOT claimed by whoever fired next',
       renames.length === 0, JSON.stringify(renames));
   }
 
   // ── One tile dominant during the turn, and the OTHER name's hint fires afterwards. The claim
-  // must follow the evidence (Casey), not the trigger (Jordan).
+  // must follow the evidence (Paul), not the trigger (Nora).
   {
     const { finalNames } = await runTurn([
-      { name: 'Casey', tMs: 1000 }, { name: 'Casey', tMs: 2000 }, { name: 'Casey', tMs: 3000, isEnd: true },
-    ], 'Jordan');
-    check('a turn the record says was Casey never ends up under the firing hint (Jordan)',
-      finalNames.includes('Casey') && !finalNames.includes('Jordan'), JSON.stringify(finalNames));
+      { name: 'Paul', tMs: 1000 }, { name: 'Paul', tMs: 2000 }, { name: 'Paul', tMs: 3000, isEnd: true },
+    ], 'Nora');
+    check('a turn the record says was Paul never ends up under the firing hint (Nora)',
+      finalNames.includes('Paul') && !finalNames.includes('Nora'), JSON.stringify(finalNames));
   }
 }
 

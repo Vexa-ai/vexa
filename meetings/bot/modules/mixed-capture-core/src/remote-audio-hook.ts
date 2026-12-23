@@ -35,7 +35,7 @@ export interface ObservedPeerConnection {
  * `window.__vexa_peer_connections`. This is only its ACCESSOR, and it exists so a second observer
  * (one reading the TRANSPORT rather than the tracks) can enumerate receivers WITHOUT patching
  * RTCPeerConnection again: two patches race, and the second wrapper would re-fire `handleTrack`
- * and mirror every track twice — exactly the doubling webrtc-dedup.test.ts exists to prevent.
+ * and mirror every track twice — the doubling that remote-audio-hook.test.ts guards against.
  *
  * Empty where the hook never installed (no RTCPeerConnection, or a page that builds none), which
  * is an ordinary state rather than an error. Reads `globalThis` so it also answers outside a window.

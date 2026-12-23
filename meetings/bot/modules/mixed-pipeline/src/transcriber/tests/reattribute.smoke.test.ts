@@ -1,20 +1,7 @@
 /**
- * reattribute.smoke — an OPEN turn keeps re-resolving as its window grows; only CLOSING
- * locks the name.
- *
- * The defect this pins (m24, the first real Teams tape). Attribution used to be sticky on the
- * FIRST tick that produced any name at all: `if (turn.resolvedName) return turn.resolvedName`.
- * A submit tick fires roughly every second, so the very first one decides a turn whose commit
- * window is still a fraction of a second — whoever's tile happened to be lit at the onset owned
- * the whole utterance. On Teams the tile lights on NOISE, so the other participant TYPING at the
- * moment a turn began stamped his name on all of it. Measured on the tape: across the ground-truth
- * window in which Casey speaks throughout, the hints name Casey for 145.4s of lit
- * time against Jordan's 47.2s — better than 3:1 — and the transcript still said Jordan throughout.
- *
- * The rule now: while the turn is OPEN, re-resolve over the grown window and let a challenger take
- * it only on a clear majority of the evidence so far; at close, lock. This test drives the binder the way
- * the transcriber does and asserts the accumulated evidence wins, WITHOUT inventing any: a turn
- * with no dominant name still resolves to nothing.
+ * While a turn is open its name is looked up again over its growing window; closing locks it. The first look
+ * covers a fraction of a second, so a tile that lit on noise at the start would own the whole turn. A different
+ * name takes over only on a clear majority of the evidence, and without one nobody is named.
  */
 import { ClusterNameBinder } from '../../index.js';
 
@@ -53,24 +40,24 @@ function driveOpenTurn(b: ClusterNameBinder, clusterId: string, t0: number, tick
   return { name, confidence, first };
 }
 
-// ── 1. THE DEFECT. Jordan's tile lights on typing noise for ~2s at the turn's onset; Casey
+// ── 1. THE DEFECT. Nora's tile lights on typing noise for ~2s at the turn's onset; Paul
 // speaks for the next 20s and his tile is lit throughout (the ~2s Teams heartbeat re-asserts it).
 {
   const b = new ClusterNameBinder({ kindLagMs: { 'dom-outline': 0 } });
   const hints: Hint[] = [
-    { name: 'Jordan', tMs: 800 }, { name: 'Jordan', tMs: 2600, isEnd: true },
+    { name: 'Nora', tMs: 800 }, { name: 'Nora', tMs: 2600, isEnd: true },
   ];
-  for (let t = 2000; t <= 22000; t += 2000) hints.push({ name: 'Casey', tMs: t });
-  hints.push({ name: 'Casey', tMs: 22500, isEnd: true });
+  for (let t = 2000; t <= 22000; t += 2000) hints.push({ name: 'Paul', tMs: t });
+  hints.push({ name: 'Paul', tMs: 22500, isEnd: true });
   hints.sort((a, b2) => a.tMs - b2.tMs);
 
   // The turn opens at 1000 and the pump ticks about once a second as audio arrives.
   const out = driveOpenTurn(b, 'seg_t', 1000, [1900, 2900, 4900, 8900, 14900, 22000], hints);
   console.log(`  first tick → ${out.first}; at close → ${out.name} (conf ${out.confidence.toFixed(2)})`);
   check('the first tick locks the WRONG name (this is the defect being pinned)',
-    out.first.startsWith('Jordan'), out.first);
-  check('the whole turn still ends under the speaker the grown window supports (Casey)',
-    out.name === 'Casey', String(out.name));
+    out.first.startsWith('Nora'), out.first);
+  check('the whole turn still ends under the speaker the grown window supports (Paul)',
+    out.name === 'Paul', String(out.name));
 }
 
 // ── 2. NO FABRICATION. Both tiles lit for the whole turn (the genuinely ambiguous case that IS
@@ -78,8 +65,8 @@ function driveOpenTurn(b: ClusterNameBinder, clusterId: string, t0: number, tick
 {
   const b = new ClusterNameBinder({ kindLagMs: { 'dom-outline': 0 } });
   for (let t = 1000; t <= 20000; t += 2000) {
-    b.recordHint({ name: 'Jordan', tMs: t, kind: 'dom-outline' });
-    b.recordHint({ name: 'Casey', tMs: t, kind: 'dom-outline' });
+    b.recordHint({ name: 'Nora', tMs: t, kind: 'dom-outline' });
+    b.recordHint({ name: 'Paul', tMs: t, kind: 'dom-outline' });
   }
   const out = driveOpenTurn(b, 'seg_amb', 1000, [2000, 6000, 12000, 20000]);
   check('two tiles lit the whole turn stays UNKNOWN (no coin-flip name)', out.name === null, String(out.name));
@@ -88,11 +75,11 @@ function driveOpenTurn(b: ClusterNameBinder, clusterId: string, t0: number, tick
 // ── 3. NO THRASH. A correctly-named turn is not taken by a later brief flicker of the other name.
 {
   const b = new ClusterNameBinder({ kindLagMs: { 'dom-outline': 0 } });
-  for (let t = 1000; t <= 20000; t += 2000) b.recordHint({ name: 'Casey', tMs: t, kind: 'dom-outline' });
-  b.recordHint({ name: 'Jordan', tMs: 17000, kind: 'dom-outline' });
-  b.recordHint({ name: 'Jordan', tMs: 18400, kind: 'dom-outline', isEnd: true });
+  for (let t = 1000; t <= 20000; t += 2000) b.recordHint({ name: 'Paul', tMs: t, kind: 'dom-outline' });
+  b.recordHint({ name: 'Nora', tMs: 17000, kind: 'dom-outline' });
+  b.recordHint({ name: 'Nora', tMs: 18400, kind: 'dom-outline', isEnd: true });
   const out = driveOpenTurn(b, 'seg_stable', 1000, [3000, 8000, 14000, 20000]);
-  check('a brief late flicker does not take an established turn', out.name === 'Casey', String(out.name));
+  check('a brief late flicker does not take an established turn', out.name === 'Paul', String(out.name));
 }
 
 if (failed) { console.error(`\n❌ reattribute: ${failed} check(s) FAILED.`); process.exit(1); }

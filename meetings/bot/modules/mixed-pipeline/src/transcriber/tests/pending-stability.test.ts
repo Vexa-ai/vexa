@@ -1,16 +1,9 @@
 /**
- * Sibling audit — the mixed (Zoom/Teams) lane's PENDING-draft stability.
- *
- * The per-channel gmeet lane had a flicker: it published two conflicting pending drafts (a tail
- * fragment AND the whole window) under the SAME segment_id per submission, so a consumer that
- * upserts by id rendered "output → lost → reappear". This audits the SIBLING engine for the same
- * class of bug: drive ChunkedTranscriber with a forming (counting) sequence and assert that, per
- * pending segmentId, the text only GROWS — never shrinks to a fragment then regrows.
- *
- *   tsx src/pending-stability.test.ts
+ * A draft only grows. Two different drafts under one segment id would make a reader that replaces by id show the
+ * text, lose it and show it again.
  */
-import { ChunkedTranscriber, type BoundarySource } from '../chunked-transcriber.js';
-import type { BoundaryEvent } from '../../turns/pyannote-segmenter.js';
+import { ChunkedTranscriber, type BoundarySource } from '../../index.js';
+import type { BoundaryEvent } from '../../turns/index.js';
 import type { TranscriptionResult } from '@vexa/transcribe-whisper';
 
 const SR = 16000;

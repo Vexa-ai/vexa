@@ -4,7 +4,7 @@
  * minimum custom-STT response remains publishable without provider timestamps.
  */
 import { ChunkedTranscriber, type BoundarySource } from '../../index.js';
-import type { BoundaryEvent } from '../../turns/pyannote-segmenter.js';
+import type { BoundaryEvent } from '../../turns/index.js';
 
 const SAMPLE_RATE = 16_000;
 const BASE_MS = 10_000;

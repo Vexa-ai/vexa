@@ -5,7 +5,7 @@
  * claimed for that speaker and its segments repaint (rename seg_N → name).
  */
 import { ChunkedTranscriber, type BoundarySource } from '../../index.js';
-import type { BoundaryEvent } from '../../turns/pyannote-segmenter.js';
+import type { BoundaryEvent } from '../../turns/index.js';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let emit!: (ev: BoundaryEvent) => void;

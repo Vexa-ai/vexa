@@ -1,23 +1,13 @@
 /**
- * deaf-lane — under UNBROKEN speech the lane must keep transcribing. Three ways it used to stop:
+ * Under unbroken speech the lane keeps transcribing. Three ways to go deaf, each without an error or a request:
  *
- *   1. The segmenter only emits EDGES. Speech already in progress when the stream starts has no
- *      silence→speaker edge, and an edge swallowed by the re-detection dedup (a pause shorter than
- *      the dedup floor) never comes back — so no turn opens until some later edge, which under
- *      continuous speech (the capture gate drops the silent frames that would carry a pause) can be
- *      minutes away.
- *   2. The TTL idle-finalize closed the open pyannote turn without opening a successor, leaving
- *      the lane with no turn until the next segmenter edge — the same minutes.
- *
- *   3. An edge can be missed for good (a relabelling, a failed inference). The lane then opens a turn
- *      itself once enough audible audio has arrived with none open.
- *
- * All present identically live: frames keep arriving, CPU stays busy, no error, no STT request.
- *
- *   tsx src/deaf-lane.test.ts
+ *   1. The segmenter reports only edges. Speech already in progress at the start has none, and an edge dropped
+ *      as a repeat never comes back.
+ *   2. A quiet draft closes the open turn. Without a successor nothing is open until the next edge.
+ *   3. An edge is missed for good. The lane then opens a turn itself once enough audible audio has arrived.
  */
 import { ChunkedTranscriber, VirtualClock, type BoundarySource } from '../../index.js';
-import { PyannoteSegmenter, type BoundaryEvent } from '../../turns/pyannote-segmenter.js';
+import { PyannoteSegmenter, type BoundaryEvent } from '../../turns/index.js';
 import type { TranscriptionResult } from '@vexa/transcribe-whisper';
 
 const SR = 16000;

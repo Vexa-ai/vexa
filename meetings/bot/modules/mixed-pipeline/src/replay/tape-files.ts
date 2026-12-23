@@ -5,7 +5,7 @@
  * skipped, since a capture that was cut off ends in half a line.
  */
 import { existsSync, readFileSync } from 'node:fs';
-import type { TransportEvent } from '../turns/turn-source.js';
+import type { TransportEvent } from '../turns/index.js';
 
 /** One audio frame: epoch ms and base64 float32 samples at 16 kHz. */
 export interface Frame { ts: number; pcm: string }
