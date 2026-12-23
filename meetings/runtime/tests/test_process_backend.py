@@ -17,7 +17,8 @@ import time
 
 import pytest
 
-from vexa_runtime.backends.process.backend import ProcessBackend, _log_dir
+from vexa_runtime.backends.process.backend import ProcessBackend
+from vexa_runtime.backends.process.output import log_dir
 from vexa_runtime.profiles.deployment import Runnable
 
 
@@ -79,18 +80,18 @@ def _start_and_wait(backend: ProcessBackend, workload_id: str, runnable: Runnabl
 def test_log_dir_defaults_under_tempdir(monkeypatch):
     monkeypatch.delenv("PROCESS_LOG_DIR", raising=False)
     monkeypatch.setattr(os, "geteuid", lambda: 501)
-    assert _log_dir() == os.path.join(tempfile.gettempdir(), "vexa-workloads")
+    assert log_dir() == os.path.join(tempfile.gettempdir(), "vexa-workloads")
 
 
 def test_a_root_runtimes_log_dir_is_never_the_shared_tmp(monkeypatch):
     monkeypatch.delenv("PROCESS_LOG_DIR", raising=False)
     monkeypatch.setattr(os, "geteuid", lambda: 0)
-    assert _log_dir() == "/var/lib/vexa-runtime/logs"
+    assert log_dir() == "/var/lib/vexa-runtime/logs"
 
 
 def test_log_dir_env_override(monkeypatch, tmp_path):
     monkeypatch.setenv("PROCESS_LOG_DIR", str(tmp_path / "wl"))
-    assert _log_dir() == str(tmp_path / "wl")
+    assert log_dir() == str(tmp_path / "wl")
 
 
 # ── capture + failure tail ────────────────────────────────────────────────────────────────────────

@@ -170,7 +170,7 @@ def test_the_process_backend_refuses_user_namespaces_to_every_child_but_a_bot(mo
     monkeypatch.setattr(pb.ProcessBackend, "_identity",
                         lambda self, wid, runnable, env: pb.ChildIdentity(4242, 4242, (), str(tmp_path), str(tmp_path)))
     monkeypatch.setattr(pb, "preexec_for", lambda identity, *, user_namespaces: seen.append(user_namespaces) or (lambda: None))
-    monkeypatch.setattr(pb, "_open_log", lambda wid: (None, None))
+    monkeypatch.setattr(pb.output, "open_log", lambda wid: (None, None))
 
     class Done(Exception):
         pass

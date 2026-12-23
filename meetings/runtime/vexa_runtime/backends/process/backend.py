@@ -22,73 +22,21 @@ import logging
 import os
 import signal
 import subprocess
-import tempfile
 from typing import Optional
 
+from vexa_runtime.backends.process import output
 from vexa_runtime.backends.port import WorkloadHandle
 from vexa_runtime.backends.process.identity import (
     HOMES_ROOT, ChildIdentity, IsolationRefused, StagedFile, WorkloadUids, apply_process_isolation,
-    child_env_for, group_ids, make_home, open_trusted_dir, plan_process_isolation, preexec_for,
+    child_env_for, group_ids, make_home, plan_process_isolation, preexec_for,
     remove_home, sweep_homes,
 )
 from vexa_runtime.spec.shapes import Resources
 from vexa_runtime.spec.mounts import mount_set
 from vexa_runtime.profiles.deployment import Runnable, hands_subscription
-from vexa_runtime.spec.env import child_environment, name_component
+from vexa_runtime.spec.env import child_environment
 
 log = logging.getLogger("vexa_runtime.process")
-
-# How much of a failed workload's log lands in the runtime log line (the full file stays on disk).
-_TAIL_BYTES = 4096
-
-
-#: Where a ROOT runtime keeps the workload logs when ``PROCESS_LOG_DIR`` is unset: beside the
-#: children's HOMEs, in a directory only root can reach (never under the shared /tmp).
-ROOT_LOG_DIR = "/var/lib/vexa-runtime/logs"
-
-
-def _log_dir() -> str:
-    configured = os.environ.get("PROCESS_LOG_DIR")
-    if configured:
-        return configured
-    return ROOT_LOG_DIR if os.geteuid() == 0 else os.path.join(tempfile.gettempdir(), "vexa-workloads")
-
-
-def _open_log(workload_id: str) -> tuple[str, int]:
-    """The workload's log file, opened for append. Under a root runtime the directory must be one
-    only root controls (made 0700) and the file is opened without following a link, 0600, so no
-    child can read another's output or point root's writes elsewhere."""
-    log_dir = _log_dir()
-    # One file name inside the log dir, whatever the id holds (a chat id carries the client's
-    # session, which may contain `/` or `..`): name_component never yields `/` or a leading `.`.
-    name = f"{name_component(workload_id)}.log"
-    if os.geteuid() != 0:
-        os.makedirs(log_dir, exist_ok=True)
-        path = os.path.join(log_dir, name)
-        return path, os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_CLOEXEC, 0o644)
-    dir_fd = open_trusted_dir(log_dir, create_mode=0o700)
-    try:
-        st = os.fstat(dir_fd)
-        if st.st_uid != 0:
-            raise OSError(f"{log_dir} is not root's")
-        if st.st_mode & 0o077:
-            os.fchmod(dir_fd, 0o700)
-        fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600,
-                     dir_fd=dir_fd)
-    finally:
-        os.close(dir_fd)
-    return os.path.join(os.path.normpath(log_dir), name), fd
-
-
-def _tail(path: str, limit: int = _TAIL_BYTES) -> str:
-    try:
-        with open(path, "rb") as f:
-            f.seek(0, os.SEEK_END)
-            size = f.tell()
-            f.seek(max(0, size - limit))
-            return f.read().decode("utf-8", errors="replace").strip()
-    except OSError:
-        return ""
 
 
 def _signal_group(pgid: int, sig: int) -> bool:
@@ -194,7 +142,7 @@ class ProcessBackend:
         log_path: Optional[str] = None
         out_fd: Optional[int] = None
         try:
-            log_path, out_fd = _open_log(workload_id)
+            log_path, out_fd = output.open_log(workload_id)
         except (OSError, IsolationRefused) as e:
             log.warning("workload %s: cannot capture output (%s) — falling back to DEVNULL", workload_id, e)
             log_path = None
@@ -255,7 +203,7 @@ class ProcessBackend:
             return
         state["reported"] = True
         log_path = state["log_path"]
-        tail = _tail(log_path) if log_path else ""
+        tail = output.tail(log_path) if log_path else ""
         log.error(
             "workload %s exited %d — output tail (full log: %s):\n%s",
             workload_id, code, log_path or "not captured", tail or "<no output captured>",
