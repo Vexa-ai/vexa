@@ -103,7 +103,7 @@ function classify(files) {
   const terminalUi = nonTest.some((p) => /^clients\/terminal\//.test(p));
   const docs = nonTest.some((p) => /^shared\/docs\//.test(p));
   // ci-governance: touches ONLY tooling/gates/workflows/seals (no runtime source)
-  const onlyCi = nonTest.length > 0 && nonTest.every((p) => /^shared\/checks\/|^\.github\/|\.seal\.json$|^package\.json$|^meetings\/shared\/deploy\/db-budget\.json$/.test(p));
+  const onlyCi = nonTest.length > 0 && nonTest.every((p) => /^shared\/checks\/|^\.github\/|\.seal\.json$|\/checks\/seals\/|^package\.json$|^meetings\/shared\/deploy\/db-budget\.json$/.test(p));
   // config-contract / boot preflight is operator-visible (fail-closed on missing config)
   const bootConfig = nonTest.some((p) => /config_preflight\.py$|config\.v1\.json$/.test(p));
 

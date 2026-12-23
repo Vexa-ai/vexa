@@ -33,7 +33,7 @@
  *   logged        every native library a tracked `binding.gyp` links has a row in
  *                 `shared/docs/licenses/license-exceptions.json`: `operatorSupplied` for the optional runtime, `categoryB` for a
  *                 weak-copyleft library. An `operatorSupplied` row names the sealed contracts its
- *                 subprocess speaks, and each must be sealed in `shared/checks/seals/contracts.seal.json`.
+ *                 subprocess speaks, and each must be sealed in `meetings/shared/checks/seals/contracts.json`.
  *
  * The dockerignore half of `excluded` is proved through parity, not by a docker matcher: the three
  * blocks are byte-identical, git proves the semantics on the `.gitignore` copy, and the block uses only
@@ -56,7 +56,7 @@ export const PARITY_FACT_ID = "native-sdk-exclusion";
 export const EXCLUSION_FILES = [".gitignore", ".dockerignore", "meetings/shared/deploy/lite/Dockerfile.lite.dockerignore"];
 export const BLOCK_RE = /^# >>> native-sdk-exclusion[^\n]*\n([\s\S]*?)^# <<< native-sdk-exclusion[^\n]*$/m;
 export const EXCEPTIONS_FILE = "shared/docs/licenses/license-exceptions.json";
-export const SEAL_FILE = "shared/checks/seals/contracts.seal.json";
+export const SEAL_FILE = "meetings/shared/checks/seals/contracts.json";
 
 // A path is a native payload by its name alone: the check must hold before anyone opens the file.
 export function isPayload(path) {

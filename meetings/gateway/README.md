@@ -33,7 +33,7 @@ talk directly — they meet **here**, over published contracts (`api.v1`, `ws.v1
 **Owns:** [`api.v1`](../shared/contracts/api.v1) (frozen public REST/OpenAPI surface) ·
 [`ws.v1`](../shared/contracts/ws.v1) (the `/ws` multiplex protocol) ·
 [`logevent.v1`](../shared/contracts/logevent.v1) (structured log envelope + `trace_id`). All sealed in
-`shared/checks/seals/contracts.seal.json`.
+`meetings/shared/checks/seals/contracts.json`.
 **Consumes:** its own `api.v1`/`ws.v1` shapes by-path at the edge; admin-api's `/internal/validate`
 and meeting-api's `/ws/authorize-subscribe` are HTTP hops, not `*.v1` contracts.
 
@@ -125,7 +125,7 @@ client over one socket. Python/FastAPI, hexagonal (collaborators injected as por
 
 ### Contracts
 
-**Owns:** [`meetings/shared/contracts/api.v1`](../shared/contracts/api.v1/) · [`meetings/shared/contracts/ws.v1`](../shared/contracts/ws.v1/) · [`meetings/shared/contracts/logevent.v1`](../shared/contracts/logevent.v1/) · [`meetings/shared/contracts/routes.v1`](../shared/contracts/routes.v1/) · [`meetings/shared/contracts/gateway-identity.v1`](../shared/contracts/gateway-identity.v1/) · [`meetings/shared/contracts/mcp.tools.v1`](../shared/contracts/mcp.tools.v1/) — all sealed in `shared/checks/seals/contracts.seal.json` (gate:contract-version freezes the bytes).
+**Owns:** [`meetings/shared/contracts/api.v1`](../shared/contracts/api.v1/) · [`meetings/shared/contracts/ws.v1`](../shared/contracts/ws.v1/) · [`meetings/shared/contracts/logevent.v1`](../shared/contracts/logevent.v1/) · [`meetings/shared/contracts/routes.v1`](../shared/contracts/routes.v1/) · [`meetings/shared/contracts/gateway-identity.v1`](../shared/contracts/gateway-identity.v1/) · [`meetings/shared/contracts/mcp.tools.v1`](../shared/contracts/mcp.tools.v1/) — all sealed in `meetings/shared/checks/seals/contracts.json` (gate:contract-version freezes the bytes).
 **Consumes:** identity's admin-api HTTP surface (`/internal/validate`, `/ws/authorize-subscribe`) and the meeting-api redis channels above — neither is a `*.v1` it owns.
 
 ### Isolated evaluation

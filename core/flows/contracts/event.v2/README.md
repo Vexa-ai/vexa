@@ -94,4 +94,4 @@ the record's owner.
   fail to validate. `validate.mjs` (gate:schema) checks both directions, and
   `core/flows/tests/test_fact_envelope.py` re-verifies every golden seal in Python.
 
-Registered for sealing in `shared/checks/seals/contracts.seal.json` when the slice lands.
+Registered for sealing in `meetings/shared/checks/seals/contracts.json` when the slice lands.

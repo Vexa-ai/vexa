@@ -349,15 +349,15 @@ function gateSchema() {
   return true;
 }
 
-// gate:contract-version (P4) — a published `.vN` is FROZEN once sealed. `shared/checks/seals/contracts.seal.json` pins
+// gate:contract-version (P4) — a published `.vN` is FROZEN once sealed. `meetings/shared/checks/seals/contracts.json` pins
 // each sealed contract's schema and rule source by hash; this gate fails if either changed. The fix routes
 // through a human: a BREAKING change adds the next version dir (X.v2, leaving X.v1 intact); a
 // BACK-COMPATIBLE change re-seals (`pnpm seal:contracts`) — a one-line seal diff that rides a
 // contract review. Unsealed contracts (still in development) are reported, not failed.
-const SEAL_FILE = join(ROOT, "shared/checks/seals/contracts.seal.json");
+const SEAL_FILE = join(ROOT, "meetings/shared/checks/seals/contracts.json");
 const ARCH_FILE = join(ROOT, "shared/docs/calm/architecture.calm.json");
 const ARCH_SEAL = join(ROOT, "shared/docs/calm/architecture.seal.json");
-const SCHEMA_SEAL = join(ROOT, "shared/checks/seals/schema.seal.json");  // #db-seal — frozen DB schema (tables+columns)
+const SCHEMA_SEAL = join(ROOT, "meetings/shared/checks/seals/schema.json");  // #db-seal — frozen DB schema (tables+columns)
 // canonical hash of the chart (parsed → re-stringified, so formatting/whitespace doesn't churn the seal)
 const archHash = () => createHash("sha256").update(JSON.stringify(JSON.parse(readFileSync(ARCH_FILE, "utf8")))).digest("hex");
 function gateContractVersion() {
@@ -380,7 +380,7 @@ function gateContractVersion() {
   const sealedDirs = new Set(dirs.map((d) => rel(d).replace(/\\/g, "/")));
   const orphaned = Object.keys(seal).filter((k) => !sealedDirs.has(k));
   if (orphaned.length) return fail(orphaned.map((k) =>
-    `sealed contract no longer exists: ${k} — remove it from shared/checks/seals/contracts.seal.json (or restore the ` +
+    `sealed contract no longer exists: ${k} — remove it from meetings/shared/checks/seals/contracts.json (or restore the ` +
     `contract). A pin with nothing behind it freezes nothing.`));
   const note = unsealed.length ? `; ${unsealed.length} unsealed (in development): ${unsealed.join(", ")}` : "";
   console.log(`  ✓ gate:contract-version — ${dirs.length - unsealed.length} sealed contract(s) frozen${note}`);
@@ -1078,7 +1078,7 @@ function gateDataflow() {
   const errs = [];
 
   // (a0) seal — the chart is the asserted-true baseline; any change must be re-sealed (a deliberate,
-  // reviewed act). Mirrors shared/checks/seals/contracts.seal.json: `pnpm seal:arch` stamps the canonical hash; drift fails
+  // reviewed act). Mirrors meetings/shared/checks/seals/contracts.json: `pnpm seal:arch` stamps the canonical hash; drift fails
   // here until re-sealed, so a silent edit to ownership/edges/flows can't slip through review.
   if (existsSync(ARCH_SEAL)) {
     const sealed = (JSON.parse(readFileSync(ARCH_SEAL, "utf8")) || {})["shared/docs/calm/architecture.calm.json"];
@@ -1296,16 +1296,19 @@ const serviceDomain = (declPath) => {
 };
 
 // A service of meetings: its declaration, its source, and how it checks the one against the other: a
-// copy of the contract's preflight, or `declared_settings.py`, which hands the declaration beside it
-// to the shared library's check.
+// copy of the contract's preflight, or a module beside the declaration (`declared_settings.py`) that
+// hands it to the shared library's check.
 function pythonService(folder, pkg) {
   const decl = whereIs(`${folder}/src/${pkg}/config.v1.json`, ROOT);
   const copy = join(dirname(decl), "config_preflight.py");
-  const shared = join(dirname(decl), "declared_settings.py");
-  const usesShared = !existsSync(join(ROOT, copy)) && existsSync(join(ROOT, shared)) &&
-    /^from vexa_shared\.settings_check import .*\bSettingsCheck\b/m.test(readFileSync(join(ROOT, shared), "utf8")) &&
-    /SettingsCheck\(\s*Path\(__file__\)\.with_name\("config\.v1\.json"\)/.test(readFileSync(join(ROOT, shared), "utf8"));
-  return { decl, preflight: usesShared ? null : copy, scan: sourceOf(folder, ROOT) };
+  const beside = existsSync(join(ROOT, dirname(decl))) ? readdirSync(join(ROOT, dirname(decl))).filter((n) => n.endsWith(".py")) : [];
+  const usesShared = !existsSync(join(ROOT, copy)) && beside.map((n) => readFileSync(join(ROOT, dirname(decl), n), "utf8")).some((text) =>
+    /^from vexa_shared\.settings_check import .*\bSettingsCheck\b/m.test(text) &&
+    /SettingsCheck\(\s*Path\(__file__\)\.with_name\("config\.v1\.json"\)/.test(text));
+  // The copy may already carry the module's new name.
+  const renamed = join(dirname(decl), "declared_settings.py");
+  const own = !existsSync(join(ROOT, copy)) && existsSync(join(ROOT, renamed)) ? renamed : copy;
+  return { decl, preflight: usesShared ? null : own, scan: sourceOf(folder, ROOT) };
 }
 
 const CONFIG_ADOPTED = [
@@ -1704,7 +1707,7 @@ function gateConfigContract() {
   return true;
 }
 
-// gate:db-schema (#db-seal) — the DB schema is FROZEN in schema.seal.json. Any table/column add,
+// gate:db-schema (#db-seal) — the DB schema is FROZEN in meetings/shared/checks/seals/schema.json. Any table/column add,
 // drop, or change (in admin-api's models or meeting-api's mirror) trips this gate and requires a
 // deliberate `pnpm seal:schema` re-seal — a human review step. This is the structural enforcement of
 // "no unreviewed database changes": a stray migration or model edit can no longer land silently.
@@ -1723,7 +1726,7 @@ function _flattenSchema(d) {
 }
 
 function gateDbSchema() {
-  if (!existsSync(SCHEMA_SEAL)) return fail(["gate:db-schema — shared/checks/seals/schema.seal.json missing (run `pnpm seal:schema` to freeze the current DB schema)"]);
+  if (!existsSync(SCHEMA_SEAL)) return fail(["gate:db-schema — meetings/shared/checks/seals/schema.json missing (run `pnpm seal:schema` to freeze the current DB schema)"]);
   let current;
   try { current = _schemaDigest(); }
   catch (e) { return fail([`gate:db-schema — could not compute the schema digest (python3 shared/checks/tree/schema_digest.py):\n${errText(e).slice(-600)}`]); }
@@ -1745,11 +1748,11 @@ function gateDbSchema() {
     ...gaps.map((e) => "   " + e),
   ]);
   if (errs.length) return fail([
-    "db-schema — the DB schema drifted from schema.seal.json. A deliberate change needs `pnpm seal:schema` + human review (lane:schema):",
+    "db-schema — the DB schema drifted from meetings/shared/checks/seals/schema.json. A deliberate change needs `pnpm seal:schema` + human review (lane:schema):",
     ...errs.map((e) => "   " + e),
   ]);
   const tables = new Set(Object.keys(cur).map((k) => k.split(".")[0]));
-  console.log(`  ✓ gate:db-schema — ${Object.keys(cur).length} columns across ${tables.size} sealed table(s) match shared/checks/seals/schema.seal.json`);
+  console.log(`  ✓ gate:db-schema — ${Object.keys(cur).length} columns across ${tables.size} sealed table(s) match meetings/shared/checks/seals/schema.json`);
   return true;
 }
 
@@ -2090,7 +2093,7 @@ function gateBrainMeetings() {
 
 const which = process.argv[2] || "all";
 
-// `seal` (not a gate) — (re)freeze the current published contracts into contracts.seal.json.
+// `seal` (not a gate) — (re)freeze the current published contracts into meetings/shared/checks/seals/contracts.json.
 // Run when sealing Stage 1 or when re-sealing a back-compatible change (contract review).
 if (which === "seal") {
   const seal = {};
@@ -2099,8 +2102,8 @@ if (which === "seal") {
   console.log(`sealed ${Object.keys(seal).length} contract(s) → ${rel(SEAL_FILE)}`);
   process.exit(0);
 }
-// `seal-schema` (not a gate) — freeze the current DB schema (tables+columns) into schema.seal.json.
-// Run ONLY after a deliberately-reviewed model change (the diff of shared/checks/seals/schema.seal.json IS the review).
+// `seal-schema` (not a gate) — freeze the current DB schema (tables+columns) into meetings/shared/checks/seals/schema.json.
+// Run ONLY after a deliberately-reviewed model change (the diff of meetings/shared/checks/seals/schema.json IS the review).
 if (which === "seal-schema") {
   const digest = execSync("python3 shared/checks/tree/schema_digest.py", { cwd: ROOT }).toString();
   writeFileSync(SCHEMA_SEAL, digest.endsWith("\n") ? digest : digest + "\n");

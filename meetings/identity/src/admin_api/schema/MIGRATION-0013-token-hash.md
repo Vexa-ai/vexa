@@ -76,4 +76,4 @@ while it runs, so it belongs in a maintenance window.
 | the previous release keeps working after part 1 | the value stays in `token` | `tests/test_token_hash_pg.py` |
 | the erase is an operator's act | no other module imports it | `tests/test_token_hash.py::test_nothing_but_an_operator_runs_the_erase` |
 | values and hashes are never logged | counts and error types only; `hide_parameters` on the engine | `tests/test_token_hash.py`, `tests/test_token_hash_pg.py` |
-| no unreviewed DB change | `shared/checks/seals/schema.seal.json` re-sealed | `gate:db-schema` |
+| no unreviewed DB change | `meetings/shared/checks/seals/schema.json` re-sealed | `gate:db-schema` |

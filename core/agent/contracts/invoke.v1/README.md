@@ -15,5 +15,5 @@ into a `runtime.v1` agent worker.
 Note this envelope carries *why + which*, **never the transcript bytes** — those cross the seam as
 `transcript.v1`. No tenancy fields (deferred, ADR-0003).
 
-**Status: UNSEALED** (in development) — not yet pinned in `shared/checks/seals/contracts.seal.json`; `gate:contract-version`
+**Status: UNSEALED** (in development) — not yet pinned in `meetings/shared/checks/seals/contracts.json`; `gate:contract-version`
 reports it as unsealed, `gate:schema` validates its goldens.

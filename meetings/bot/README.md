@@ -58,7 +58,7 @@ join** and terminate fast with a typed, attributed outcome instead of an opaque 
 [`acts.v1`](../shared/contracts/acts.v1) (inbound commands),
 [`lifecycle.v1`](../shared/contracts/lifecycle.v1) (status it produces),
 [`transcript.v1`](../shared/contracts/transcript.v1) (segments it publishes). All four are TS-mirrored
-in `src/contracts.ts` and validated against the sealed registry goldens (`shared/checks/seals/contracts.seal.json`).
+in `src/contracts.ts` and validated against the sealed registry goldens (`meetings/shared/checks/seals/contracts.json`).
 In authenticated mode it also follows [`session-profile.v1`](../shared/contracts/session-profile.v1): what
 it restores and the write-back body it sends, through `@vexa/remote-browser`, which reads that
 contract's profile ([`src/session-writeback.ts`](src/session-writeback.ts)).

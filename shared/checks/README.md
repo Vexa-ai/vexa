@@ -30,9 +30,11 @@ checks/
 ├── settings/             what the checks read: directions and exceptions, each with its reason
 ├── hooks/                the fast checks before a push
 ├── probe/                what the deployments' tests ask a running stack
-├── seals/                the recorded hashes of the contracts and the database
 └── tests/                the tests of gates.mjs; each folder has its own beside it
 ```
+
+Seals are not here: a contract or a database is sealed in the system it belongs to, in
+`meetings/shared/checks/seals/` and under `brain/shared/`.
 
 ## Which check holds which rule
 

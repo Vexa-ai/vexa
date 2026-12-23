@@ -1,7 +1,7 @@
 # MIGRATION-0012 — remove stored Zoom host tokens (`zak`) and mask passcodes in stored diagnostics
 
 **Status:** an **out-of-band, human-run ops step** (like MIGRATION-0001..0003). Data only: no
-column, index or table changes, so `shared/checks/seals/schema.seal.json` is unchanged. `ensure_schema` does NOT run it.
+column, index or table changes, so `meetings/shared/checks/seals/schema.json` is unchanged. `ensure_schema` does NOT run it.
 
 ## What it fixes
 

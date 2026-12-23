@@ -35,7 +35,7 @@ function fixture(over = {}) {
     "meetings/shared/deploy/lite/Dockerfile.lite.dockerignore": "**/node_modules\n" + BLOCK,
     "shared/checks/parity.json": JSON.stringify({ contract: "parity.v1", facts: [FACT] }),
     "shared/docs/licenses/license-exceptions.json": JSON.stringify({ categoryB: [{ package: "Qt5Core", link: "Qt5Core", reason: "fixture" }], operatorSupplied: [ROW] }),
-    "shared/checks/seals/contracts.seal.json": JSON.stringify({ [JOIN]: "a", [CAPTURE]: "b" }),
+    "meetings/shared/checks/seals/contracts.json": JSON.stringify({ [JOIN]: "a", [CAPTURE]: "b" }),
     [`${NATIVE_DIR}/README.md`]: "# Native wrapper\n",
     [`${NATIVE_DIR}/binding.gyp`]: '{"targets":[{"libraries":["-L<(zoom_sdk_dir)","-lmeetingsdk","<!@(pkg-config --libs Qt5Core)"]}]}\n',
     [`${NATIVE_DIR}/zoom_wrapper.cpp`]: "// wrapper\n",
@@ -150,7 +150,7 @@ test("every linked native library has a manifest row, and the optional runtime's
   withFixture({ "shared/docs/licenses/license-exceptions.json": JSON.stringify({ categoryB: [], operatorSupplied: [ROW] }) }, (root) => {
     assert.ok(errsOf(root).some((x) => /links `Qt5Core`, which has no row/.test(x)));
   });
-  withFixture({ "shared/checks/seals/contracts.seal.json": JSON.stringify({ [JOIN]: "a" }) }, (root) => {
+  withFixture({ "meetings/shared/checks/seals/contracts.json": JSON.stringify({ [JOIN]: "a" }) }, (root) => {
     assert.ok(errsOf(root).some((x) => x.includes(`names contract ${CAPTURE}, which is not sealed`)));
   });
   withFixture({ "shared/docs/licenses/license-exceptions.json": JSON.stringify({ categoryB: [{ package: "Qt5Core", link: "Qt5Core" }], operatorSupplied: [{ ...ROW, reason: "", subprocess: "gone.cjs" }] }) }, (root) => {
