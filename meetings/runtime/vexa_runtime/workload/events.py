@@ -42,27 +42,44 @@ class InMemoryPendingStore:
 
 
 class RedisPendingStore:
-    """Pending deliveries under `runtime:callback:*`, each with a time to live."""
+    """Pending deliveries under `runtime:callback:*`, each with a time to live. A record that cannot be read is
+    skipped and stays until it expires, so that it can be looked at; the log names its key once."""
 
     PREFIX = "runtime:callback:"
 
     def __init__(self, redis, ttl: int = KEEP_SEC) -> None:
         self._r = redis
         self._ttl = ttl
+        self._malformed: set[str] = set()   # keys the log has named
 
     def put(self, key: str, value: dict) -> None:
         self._r.set(f"{self.PREFIX}{key}", json.dumps(value), ex=self._ttl)
 
     def get_all(self) -> dict[str, dict]:
         out: dict[str, dict] = {}
+        malformed: set[str] = set()
         for raw_key in self._r.scan_iter(match=f"{self.PREFIX}*"):
             key = _text(raw_key)[len(self.PREFIX):]
             if ":" in key:   # not a delivery: a receiver keeps the signatures it has seen under `…seen:`
                 continue
-            raw = self._r.get(f"{self.PREFIX}{key}")
-            if raw is not None:
-                out[key] = json.loads(_text(raw))
+            try:
+                raw = self._r.get(f"{self.PREFIX}{key}")
+                if raw is not None:
+                    out[key] = _record(_text(raw))
+            except Exception as e:  # noqa: BLE001 — only what the record itself causes is caught
+                if not _is_the_records_fault(e):
+                    raise
+                malformed.add(key)
+                self._skip(key)
+        self._malformed = malformed   # one that is gone is forgotten
         return out
+
+    def _skip(self, key: str) -> None:
+        name = f"{self.PREFIX}{key}"
+        if key not in self._malformed:
+            logger.error("runtime_event_malformed key=%r: it is not sent, and expires within %d s", name, self._ttl)
+        if self._r.ttl(name) == -1:   # no time to live: it would stay for ever
+            self._r.expire(name, self._ttl)
 
     def delete(self, key: str) -> None:
         self._r.delete(f"{self.PREFIX}{key}")
@@ -151,7 +168,9 @@ class CallbackQueue:
         except Exception as e:  # noqa: BLE001 — whatever stopped the delivery, it is tried again
             logger.warning("callback %s delivery failed (attempt %d): %s", key, record["attempts"], e)
 
-        age = self.clock.now() - record.setdefault("queued_at", self.clock.now())
+        now = self.clock.now()
+        record["queued_at"] = min(record.get("queued_at", now), now)   # one from the future would never be old
+        age = now - record["queued_at"]
         if age >= KEEP_SEC or (self.max_attempts and record["attempts"] >= self.max_attempts):
             event = record["event"]
             logger.error("runtime_event_dropped workload=%s state=%s attempts=%d age_sec=%d",
@@ -166,6 +185,22 @@ def http_poster(url: str, payload: dict, headers: dict) -> int:
     import httpx
 
     return httpx.post(url, json=payload, headers=headers, timeout=10.0).status_code
+
+
+def _record(raw: str) -> dict:
+    """A pending delivery as it was kept, or ValueError when it is none."""
+    record = json.loads(raw)
+    if not (isinstance(record, dict) and isinstance(record.get("url"), str) and record["url"]
+            and isinstance(record.get("event"), dict) and type(record.get("attempts", 0)) is int
+            and type(record.get("queued_at", 0)) in (int, float) and 0 <= record.get("queued_at", 0) < float("inf")):
+        raise ValueError("not a pending delivery")
+    return record
+
+
+def _is_the_records_fault(error: Exception) -> bool:
+    """Not text, not JSON, nested too deep, no delivery, or a Redis key of another type. A Redis that does not
+    answer is none of these."""
+    return isinstance(error, (ValueError, RecursionError)) or str(error).startswith("WRONGTYPE")
 
 
 def _text(value) -> str:
