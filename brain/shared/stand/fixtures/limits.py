@@ -2,7 +2,7 @@
 over a database or stand-ins that no install made. Read from the install's own file, so a test runs under the limits a new brain has."""
 import json, os
 
-BOOTSTRAP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "core", "bootstrap.sql")
+BOOTSTRAP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "core", "bootstrap.sql")
 
 
 def limits_text():

@@ -1,0 +1,14 @@
+{
+ "title": "a page of a transcript",
+ "schema": "agent-jobs.schema.json#/$defs/transcript_page",
+ "verdict": "accept",
+ "value": {
+  "items": [
+   {
+    "text": "Hello"
+   }
+  ],
+  "after": 0,
+  "next": null
+ }
+}

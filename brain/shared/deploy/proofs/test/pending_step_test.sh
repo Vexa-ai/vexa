@@ -22,7 +22,7 @@ stage() {   # stage <tree> <dir>: the image's layout (shared/deploy/Dockerfile),
   local s=shared/; [ -d "$1/shared/deploy" ] || s=   # a tree from before the folders moved holds them at its top
   local run=run; [ -d "$1/${s}deploy/run" ] || run=bin
   mkdir -p "$2/$s"; cp -R "$1/${s}deploy" "$2/${s}deploy"; ln -s "$1/core" "$2/core"
-  if [ $run = run ]; then ln -s "$1/shared/stand" "$2/shared/stand"; ln -s "$1/shared/checks" "$2/shared/checks"; else ln -s "$1/${s}fixtures" "$2/${s}fixtures"; fi
+  if [ $run = run ]; then ln -s "$1/shared/stand" "$2/shared/stand"; ln -s "$1/shared/checks/check" "$2/shared/checks/check"; else ln -s "$1/${s}fixtures" "$2/${s}fixtures"; fi
   (cd "$2" && $S256 core/sql/[0-9]*.sql | $S256 | cut -c1-16 > ${s}deploy/SQL_SHA)
   sed 's#^cd /app$#cd "$APP_DIR"#' "$2/${s}deploy/$run/migrate" > "$2/migrate.sh"; grep -q '^cd "\$APP_DIR"$' "$2/migrate.sh" || { echo "migrate has no cd /app"; exit 1; }; }
 mig() { APP_DIR="$1" MIGRATE_DSN="dbname=$N$2" BOOTSTRAP_FIXTURE=1 bash "$1/migrate.sh" 2>&1; }
