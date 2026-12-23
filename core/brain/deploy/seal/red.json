@@ -68,5 +68,10 @@
   "owner": "C11",
   "finding": "F18",
   "since": "T0"
+ },
+ "core/tests/91_kind_probe.py": {
+  "owner": "none yet: waits on a schema step for core_node_page",
+  "finding": "a node read that names a kind the node holds many facts of reads the whole kind to count to 256 (755 buffers, the limit is 80): since step 92 the planner takes the index fact_kind_node, which is not in the order the count asks for, instead of fact_kind_newest",
+  "since": "step 92"
  }
 }
