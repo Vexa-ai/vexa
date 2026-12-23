@@ -73,16 +73,14 @@ function SessionSidebar() {
     sessions, activeSessionId, sessionsLoaded,
     createSession, deleteSession, renameSession, setActiveSession, loadSessions,
   } = useAgentStore();
-  const { user } = useAuthStore();
-  const userId = user?.id?.toString() || user?.email || "default";
 
   const [newName, setNewName] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
 
   useEffect(() => {
-    if (!sessionsLoaded) loadSessions(userId);
-  }, [userId, sessionsLoaded, loadSessions]);
+    if (!sessionsLoaded) loadSessions();
+  }, [sessionsLoaded, loadSessions]);
 
   const handleCreate = async () => {
     const name = newName.trim() || `Session ${new Date().toLocaleDateString()}`;
