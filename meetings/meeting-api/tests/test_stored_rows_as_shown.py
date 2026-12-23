@@ -22,7 +22,7 @@ from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeeting
 from vexa_meeting_api.meeting.record.projection import OWNER_ONLY_KEYS, project_list_data, project_response_data
 from vexa_meeting_api.bots.lifecycle.stop.router import InMemoryCommandPublisher
 from vexa_meeting_api.outputs.recordings.fakes import InMemoryRecordingRepo
-from vexa_meeting_api.events.webhooks.delivery import clean_meeting_data
+from vexa_meeting_api.events.webhooks.envelope import clean_meeting_data
 from vexa_meeting_api.schedule.calendar_sync.tests.test_sync import _SharedStore
 from doubles.places import SERVICE, source_files
 
@@ -383,7 +383,7 @@ def test_a_planned_meetings_answer_is_projected(monkeypatch):
 
 def _announced(envelope):
     """The envelope is masked; what a named target is sent is also without the row's own marks and secret."""
-    from vexa_meeting_api.events.webhooks.system.sink import minimal_terminal_envelope
+    from vexa_meeting_api.events.webhooks.system.envelope import minimal_terminal_envelope
 
     text = json.dumps(envelope, default=str)
     assert "prose about failure_reason" in text

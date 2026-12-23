@@ -29,26 +29,14 @@ from typing import Any, Dict, List, Optional
 
 import pytest
 
-from vexa_meeting_api.events.webhooks import (
-    BACKOFF_SCHEDULE,
-    MAX_AGE_SECONDS,
-    RETRY_QUEUE_KEY,
-    DeliveryResult,
-    RetryQueue,
-    SSRFError,
-    WebhookSink,
-    build_envelope,
-    build_headers,
-    drain_retry_queue,
-    is_event_enabled,
-    sign_payload,
-    validate_webhook_url,
-)
-from vexa_meeting_api.events.webhooks.retry import (
-    DEAD_LETTER_KEY,
-    DEFAULT_LEASE_SECONDS,
-    PROCESSING_KEY,
-)
+from vexa_meeting_api.events.webhooks.retry_queue import BACKOFF_SCHEDULE, MAX_AGE_SECONDS, RETRY_QUEUE_KEY
+from vexa_meeting_api.events.webhooks.sink import DeliveryResult, is_event_enabled
+from vexa_meeting_api.events.webhooks import RetryQueue, WebhookSink, drain_retry_queue
+from vexa_shared.outbound_url import SSRFError, validate_webhook_url
+from vexa_meeting_api.events.webhooks.envelope import build_envelope
+from vexa_meeting_api.events.webhooks.signing import build_headers, sign_payload
+from vexa_meeting_api.events.webhooks.retry_queue import DEAD_LETTER_KEY, PROCESSING_KEY
+from vexa_meeting_api.events.webhooks.retry_worker import DEFAULT_LEASE_SECONDS
 
 SECRET = "whsec_seam_secret"
 URL = "https://hooks.example.com/vexa"
@@ -296,8 +284,8 @@ async def test_pinned_transport_revalidates_and_pins_at_connect():
     """
     import httpx
 
-    from vexa_meeting_api.events.webhooks.ssrf import SSRFError as _SSRF
-    from vexa_meeting_api.events.webhooks.ssrf import build_pinned_transport
+    from vexa_shared.outbound_url import SSRFError as _SSRF
+    from vexa_shared.outbound_url import build_pinned_transport
 
     dialled: List[httpx.Request] = []
 
@@ -500,7 +488,7 @@ async def test_exhausted_schedule_drops_entry(fake_redis):
         sweeps += 1
     assert await queue.depth() == 0, "entry must be dropped after the schedule is exhausted"
     # WH3 FIXED: the entry is DELIVERED on attempts 0,1,2,3 (re-queued each time); on the
-    # attempt==3 sweep _deliver_one runs, fails, and next_idx==4 exhausts the schedule → the
+    # attempt==3 sweep the send runs, fails, and next_idx==4 exhausts the schedule → the
     # entry is dead-lettered instead of re-queued. So it survives exactly len(schedule) due sweeps.
     assert sweeps == len(BACKOFF_SCHEDULE), f"unexpected sweep count {sweeps}"
 
@@ -784,7 +772,7 @@ async def test_at_least_once_redelivered_body_still_verifies(fake_redis):
 
 class CrashTransport:
     """Simulates a worker crash MID-DELIVERY: raises ``asyncio.CancelledError`` (a BaseException),
-    which ``_deliver_one``'s ``except Exception`` does NOT catch, so it propagates out of the sweep
+    which ``post_signed``'s ``except Exception`` does NOT catch, so it propagates out of the sweep
     exactly as a killed task would — after the entry is already in the processing list."""
 
     def __init__(self) -> None:

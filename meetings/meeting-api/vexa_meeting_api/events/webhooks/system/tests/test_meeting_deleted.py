@@ -20,7 +20,9 @@ from vexa_meeting_api import create_app
 from vexa_meeting_api.bots.spawn.fakes import InMemoryMeetingRepo
 from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
 from vexa_meeting_api.outputs.recordings.fakes import InMemoryStorage
-from vexa_meeting_api.events.webhooks import STATUS_CHANGE_STATUSES, SystemWebhookFanout, SystemWebhookSink, verify_signature
+from vexa_meeting_api.events.webhooks.system.events import STATUS_CHANGE_STATUSES
+from vexa_meeting_api.events.webhooks.system.sink import SystemWebhookFanout, SystemWebhookSink
+from vexa_meeting_api.events.webhooks.signing import verify_signature
 
 from doubles.pytest_fixtures import FakeResponse
 

@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from vexa_meeting_api import create_app
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
 from vexa_meeting_api.bots.spawn.service import request_bot
-from vexa_meeting_api.events.webhooks import DeliveryResult
+from vexa_meeting_api.events.webhooks.sink import DeliveryResult
 
 
 class _CaptureSink:
@@ -304,7 +304,7 @@ def test_no_typed_event_on_intermediate_transition(goldens):
 def test_typed_event_suppressed_by_real_event_filter(goldens):
     """With the REAL WebhookSink filter semantics, an unsubscribed typed event is suppressed —
     the emitter passes events_config through, and delivery.is_event_enabled opts in per type."""
-    from vexa_meeting_api.events.webhooks import is_event_enabled
+    from vexa_meeting_api.events.webhooks.sink import is_event_enabled
 
     cfg = {"meeting.status_change": True}  # user did NOT opt into meeting.started
     assert is_event_enabled(cfg, "meeting.status_change") is True

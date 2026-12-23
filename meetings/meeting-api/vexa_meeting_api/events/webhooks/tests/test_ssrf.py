@@ -8,12 +8,9 @@ from __future__ import annotations
 
 import pytest
 
-from vexa_meeting_api.events.webhooks import (
-    SSRFError,
-    WebhookSink,
-    build_envelope,
-    validate_webhook_url,
-)
+from vexa_shared.outbound_url import SSRFError, validate_webhook_url
+from vexa_meeting_api.events.webhooks import WebhookSink
+from vexa_meeting_api.events.webhooks.envelope import build_envelope
 
 # Resolver stubs so the guard is deterministic + offline.
 _LOOPBACK = lambda host: ["127.0.0.1"]      # noqa: E731 — DNS rebinding to loopback
@@ -138,7 +135,7 @@ def test_a_public_destination_in_a_transition_form_is_allowed(host):
 async def test_a_connect_time_rebind_to_a_transition_form_never_dials(resolved):
     import httpx
 
-    from vexa_meeting_api.events.webhooks.ssrf import build_pinned_transport
+    from vexa_shared.outbound_url import build_pinned_transport
 
     dialled = []
 

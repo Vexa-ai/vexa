@@ -14,7 +14,9 @@ from vexa_meeting_api.doors.outbound import stored_text as st
 from vexa_meeting_api.doors.outbound import speech_fault
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
 from vexa_meeting_api.meeting.record.projection import project_list_data, project_response_data
-from vexa_meeting_api.events.webhooks.delivery import WebhookSink, clean_meeting_data, verify_signature
+from vexa_meeting_api.events.webhooks.sink import WebhookSink
+from vexa_meeting_api.events.webhooks.envelope import clean_meeting_data
+from vexa_meeting_api.events.webhooks.signing import verify_signature
 
 AT = "2026-11-02T10:00:00.000Z"
 MEETINGS = next(p for p in Path(__file__).resolve().parents if (p / "bot" / "src").is_dir())

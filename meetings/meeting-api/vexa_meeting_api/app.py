@@ -32,6 +32,7 @@ from typing import Optional
 from fastapi import FastAPI, HTTPException
 
 from vexa_meeting_api import health
+from vexa_meeting_api.events import webhooks
 from vexa_meeting_api.bots import spawn as _bot_spawn
 from vexa_meeting_api.doors.inbound import identity_token
 from vexa_meeting_api.outputs import recordings as _recordings
@@ -240,7 +241,7 @@ def create_app(
     # #841: the per-user delivery ledger the read endpoint serves. Default to the in-memory fake so
     # the app-factory / conformance path stands up without redis (same pattern as the other ports).
     if delivery_ledger is None:
-        from vexa_meeting_api.events.webhooks import InMemoryDeliveryLedger
+        from vexa_meeting_api.events.webhooks.fakes import InMemoryDeliveryLedger
 
         delivery_ledger = InMemoryDeliveryLedger()
     app.state.delivery_ledger = delivery_ledger
@@ -440,8 +441,7 @@ def create_app(
         transcript_store, _stt_backend, partial(publish_user_meeting_status, redis, log_event=_log_event),
         authority_configured=_authority_configured))
 
-    # --- webhooks: GET /webhooks/deliveries — the per-user delivery history the dashboard reads (#841) ---
-    app.include_router(_build_webhooks_router(delivery_ledger))
+    app.include_router(webhooks.build_router(delivery_ledger))
 
     # --- transcribe: POST /meetings/{id}/transcribe — deferred STT from the recording (#525) ---
     from vexa_meeting_api.outputs import transcribe as _transcribe
@@ -456,34 +456,6 @@ def create_app(
 
     route_scopes.require_every_route_listed(app)
     return app
-
-
-# ── webhooks read surface (#841): the queryable delivery ledger the dashboard's history reads ────
-
-
-def _build_webhooks_router(delivery_ledger: "object") -> "object":
-    """``GET /webhooks/deliveries`` — the per-user webhook delivery history (#841).
-
-    Owner-scoped via ``X-User-Id`` (the gateway injects it from the resolved key; the client never
-    sets it). Returns ``{deliveries: [...]}`` newest-first — each row is the #817 outcome taxonomy
-    (host only, never a URL or secret; P14). This is the user-facing completion of #815→#817:
-    the dispatcher records every outcome here, so real deliveries appear in Delivery History, not
-    just the dashboard's own Test button.
-    """
-    from fastapi import APIRouter, Header, Query
-
-    router = APIRouter()
-
-    @router.get("/webhooks/deliveries")
-    async def list_deliveries(
-        x_user_id: Optional[str] = Header(default=None),
-        limit: int = Query(default=100, ge=1, le=500),
-    ):
-        user_id = x_user_id
-        deliveries = await delivery_ledger.list(user_id, limit=limit) if user_id else []
-        return {"deliveries": deliveries}
-
-    return router
 
 
 # ── lazy fake imports (keep the default in-memory stack off the prod import path) ────────────────

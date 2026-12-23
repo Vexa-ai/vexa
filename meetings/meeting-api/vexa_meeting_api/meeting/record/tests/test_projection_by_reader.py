@@ -314,13 +314,13 @@ def test_credential_shaped_keys_are_dropped_by_default_for_the_owner_too():
 
 def test_response_omissions_cover_the_delivery_paths_internal_keys():
     """The webhook delivery path already refuses to ship these in a payload
-    (``webhooks.delivery._INTERNAL_DATA_KEYS``). An API response to a party who is NOT the owner is
+    (``webhooks.envelope.INTERNAL_DATA_KEYS``). An API response to a party who is NOT the owner is
     no less outbound than a webhook to a third party, so the non-owner view must cover the same
     keys — this pins the two together. (The owner's own view is governed by the v0.10 contract
     instead, which is why the pin is against the union and not against tier 1.)"""
-    from vexa_meeting_api.events.webhooks.delivery import _INTERNAL_DATA_KEYS
+    from vexa_meeting_api.events.webhooks.envelope import INTERNAL_DATA_KEYS
 
-    credential_keys = {k for k in _INTERNAL_DATA_KEYS if "webhook" in k or is_sensitive_key(k)}
+    credential_keys = {k for k in INTERNAL_DATA_KEYS if "webhook" in k or is_sensitive_key(k)}
     missing = credential_keys - RESPONSE_OMIT_KEYS
     assert not missing, f"delivery strips these but the response edge does not: {sorted(missing)}"
 
@@ -378,7 +378,7 @@ def test_webhook_delivery_still_signs_after_a_read_has_been_served():
     the lifecycle callback reads it there at send time. The projection runs on the response edge, so
     the row — and therefore the signature — is unaffected. Read first, then deliver, then verify.
     """
-    from vexa_meeting_api.events.webhooks.delivery import sign_payload, verify_signature
+    from vexa_meeting_api.events.webhooks.signing import sign_payload, verify_signature
 
     store, client = _client()
     mid = _mid(store)
@@ -399,7 +399,8 @@ def test_webhook_delivery_still_signs_after_a_read_has_been_served():
 def test_webhook_sink_delivers_with_the_row_secret_end_to_end():
     """The same property through the real sink: it signs with the secret handed to ``deliver``, which
     the lifecycle callback sources from ``meeting_row["data"]`` — a path the projection never sees."""
-    from vexa_meeting_api.events.webhooks.delivery import WebhookSink, verify_signature
+    from vexa_meeting_api.events.webhooks.sink import WebhookSink
+    from vexa_meeting_api.events.webhooks.signing import verify_signature
 
     captured: dict = {}
 
@@ -501,7 +502,7 @@ def test_the_spawn_stores_the_secret_even_though_it_does_not_return_it(monkeypat
     """The property the fix must not cost: the lifecycle callback signs from the STORED row. A
     projection that reached the row instead of the response would silently unsign every webhook
     this deployment ever delivers — which no response-shape test would catch."""
-    from vexa_meeting_api.events.webhooks.delivery import sign_payload, verify_signature
+    from vexa_meeting_api.events.webhooks.signing import sign_payload, verify_signature
 
     repo, client = _spawn_client(monkeypatch)
     meeting_id = _spawn(client).json()["id"]

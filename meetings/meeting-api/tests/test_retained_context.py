@@ -22,7 +22,7 @@ from vexa_meeting_api.bots.lifecycle.receiver import conforms, create_app as cre
 from vexa_meeting_api.meeting.record.retained_context import (
     MAX_BYTES, MAX_PARTICIPANTS, MAX_SPEAKER_EVENTS, sanitize_retained_context,
 )
-from vexa_meeting_api.events.webhooks.delivery import clean_meeting_data
+from vexa_meeting_api.events.webhooks.envelope import clean_meeting_data
 
 GOLDEN = json.loads(next(
     p for p in (parent / "meetings/shared/contracts/lifecycle.v1/golden/LifecycleEvent.completed-retained-context.json"

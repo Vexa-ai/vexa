@@ -41,7 +41,7 @@ from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeeting
 from vexa_meeting_api.bots.spawn.ports import merge_data
 from vexa_meeting_api.bots.lifecycle.meet_respawn import decision as meet_respawn
 from vexa_meeting_api.bots.lifecycle.machine import LifecycleSink
-from vexa_meeting_api.events.webhooks.delivery import _INTERNAL_DATA_KEYS
+from vexa_meeting_api.events.webhooks.envelope import INTERNAL_DATA_KEYS
 from doubles.places import MEETINGS, REPO
 
 CONTRACT = REPO / "meetings/shared/contracts/bot-hot.v1"
@@ -444,7 +444,7 @@ def test_a_receiver_is_never_told_which_variant_a_bot_was():
                           data={"bot_hot": {}, "bot_hot_ran": {"settings": {}}, "transcript_gaps": [], "kept": 1})
     assert _minimal_meeting_projection(SimpleNamespace(record=rec))["data"] == {"kept": 1}
     # with the database unreadable, the record's data leaves stripped exactly as a delivered payload is
-    every = {k: 1 for k in _INTERNAL_DATA_KEYS}
+    every = {k: 1 for k in INTERNAL_DATA_KEYS}
     rec.data = {**every, "kept": 1}
     assert _minimal_meeting_projection(SimpleNamespace(record=rec))["data"] == {"kept": 1}
 
@@ -1075,7 +1075,7 @@ def test_a_report_is_bounded():
 def test_nothing_of_it_leaves_by_the_api_or_a_webhook():
     from vexa_meeting_api.meeting.record.projection import SENSITIVE_OMIT_KEYS
     keys = {"bot_hot", "bot_hot_ran", "bot_hot_used", "bot_hot_before"}
-    assert keys <= _INTERNAL_DATA_KEYS and keys <= SENSITIVE_OMIT_KEYS
+    assert keys <= INTERNAL_DATA_KEYS and keys <= SENSITIVE_OMIT_KEYS
 
 
 def test_a_respawn_and_a_continued_meeting_start_without_the_report_before_and_raise_the_rollout(monkeypatch):
@@ -1147,7 +1147,7 @@ def test_the_choice_goes_beside_the_invocation_and_on_the_row(monkeypatch):
     data = repo._meetings[m["id"]]["data"]
     assert (data["bot_hot"]["variant"], data["bot_hot"]["reason"]) == ("canary", "test_room")
     assert meet_respawn.KEY not in data                                     # one pod: no respawn block
-    assert {"bot_hot", "bot_hot_ran"} <= _INTERNAL_DATA_KEYS
+    assert {"bot_hot", "bot_hot_ran"} <= INTERNAL_DATA_KEYS
     from vexa_meeting_api.meeting.record.projection import SENSITIVE_OMIT_KEYS
     assert {"bot_hot", "bot_hot_ran"} <= SENSITIVE_OMIT_KEYS
 

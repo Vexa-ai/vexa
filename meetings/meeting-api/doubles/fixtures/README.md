@@ -2,8 +2,8 @@
 
 Data files the meeting-api tests read.
 
-- `outbound-url-vectors.json` — the table both outbound URL guards are held to: the Python `ssrf.py`
-  (here, `vexa_meeting_api/events/webhooks/ssrf.py`, one of its vendored copies) and the TypeScript
+- `outbound-url-vectors.json` — the table both outbound URL guards are held to: the Python one,
+  `vexa_shared.outbound_url`, and the TypeScript
   `url-guard.ts` in `@vexa/transcribe-whisper`. A byte-identical copy of the golden of
   `meetings/shared/contracts/outbound-url.v1`, where the rule and its canonical `ssrf.py` live; another sits
   beside the whisper package's test. `shared/checks/parity.json` (fact `outbound-url-vectors`) fails the

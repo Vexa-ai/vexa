@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List
 
-from vexa_meeting_api.events.webhooks.ledger import DEFAULT_MAX_PER_USER, _sanitize
+from vexa_meeting_api.events.webhooks.ledger import DEFAULT_MAX_PER_USER, only_allowed_fields
 
 
 class InMemoryDeliveryLedger:
@@ -17,7 +17,7 @@ class InMemoryDeliveryLedger:
         if user_id is None:
             return
         rows = self._by_user.setdefault(str(user_id), [])
-        rows.insert(0, _sanitize(record))  # newest first
+        rows.insert(0, only_allowed_fields(record))  # newest first
         del rows[self.max_per_user:]  # cap
 
     async def list(self, user_id: Any, limit: int = DEFAULT_MAX_PER_USER) -> List[Dict[str, Any]]:

@@ -9,14 +9,10 @@ from __future__ import annotations
 
 import pytest
 
-from vexa_meeting_api.events.webhooks import (
-    BACKOFF_SCHEDULE,
-    RetryQueue,
-    WebhookSink,
-    build_envelope,
-    drain_retry_queue,
-    verify_signature,
-)
+from vexa_meeting_api.events.webhooks.retry_queue import BACKOFF_SCHEDULE
+from vexa_meeting_api.events.webhooks import RetryQueue, WebhookSink, drain_retry_queue
+from vexa_meeting_api.events.webhooks.envelope import build_envelope
+from vexa_meeting_api.events.webhooks.signing import verify_signature
 
 SECRET = "whsec_demo_secret"
 URL = "https://hooks.example.com/vexa"

@@ -13,12 +13,8 @@ import jsonschema
 import pytest
 from referencing import Registry, Resource
 
-from vexa_meeting_api.events.webhooks import (
-    build_envelope,
-    build_headers,
-    sign_payload,
-    verify_signature,
-)
+from vexa_meeting_api.events.webhooks.envelope import build_envelope
+from vexa_meeting_api.events.webhooks.signing import build_headers, sign_payload, verify_signature
 
 SECRET = "whsec_demo_secret"
 

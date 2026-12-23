@@ -126,7 +126,7 @@ def stack(pg_url):
     from vexa_meeting_api import create_app as create_meeting_app
     from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
     from vexa_meeting_api.events.webhooks import WebhookSink
-    from vexa_meeting_api.events.webhooks.ssrf import build_pinned_transport
+    from vexa_shared.outbound_url import build_pinned_transport
 
     resolver = lambda host: [HOOK_PUBLIC_IP] if host == HOOK_HOST else []  # noqa: E731
 

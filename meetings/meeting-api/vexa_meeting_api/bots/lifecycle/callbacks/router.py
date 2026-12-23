@@ -649,7 +649,7 @@ def mount_lifecycle(
         # Deliver the sealed webhook.v1 envelopes (meeting.status_change + the typed event, if any)
         # to the user's configured endpoint (per-user config rides on meeting.data — set at spawn
         # from identity via the gateway; NO users-table read). The sink's per-user event filter
-        # (webhooks/delivery.py) suppresses unsubscribed event types before any HTTP.
+        # (webhooks/sink.py) suppresses unsubscribed event types before any HTTP.
         # Best-effort: a delivery hiccup must never fail the bot's lifecycle callback (P3a).
         if webhook_sink is not None and isinstance(meeting_row, dict):
             data = meeting_row.get("data") if isinstance(meeting_row.get("data"), dict) else {}

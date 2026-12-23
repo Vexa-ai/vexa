@@ -19,7 +19,8 @@ from fastapi.testclient import TestClient
 
 from vexa_meeting_api import create_app
 from vexa_meeting_api.bots.spawn.fakes import InMemoryMeetingRepo
-from vexa_meeting_api.events.webhooks import InMemoryDeliveryLedger, WebhookSink, build_delivery_record
+from vexa_meeting_api.events.webhooks.fakes import InMemoryDeliveryLedger
+from vexa_meeting_api.events.webhooks import WebhookSink, build_delivery_record
 
 # A resolver stub so the SSRF guard never touches DNS — hook.example resolves to a public IP.
 _PUBLIC = lambda host: ["93.184.216.34"]  # noqa: E731

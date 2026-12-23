@@ -50,7 +50,7 @@ domain).
     end is two days past, no meeting is between its two times, and a new beginning with no end can be set;
   - once every meeting planned before the beginning is over (the horizon, 14 days), the beginning can
     go. A deployment that set an end keeps both until it has moved over again.
-- `fetch_ics(url, client=None)` — **SSRF-pinned** (`webhooks/ssrf.build_pinned_transport`), 2 MB cap,
+- `fetch_ics(url, client=None)` — **SSRF-pinned** (`vexa_shared.outbound_url.build_pinned_transport`), 2 MB cap,
   no redirects; pass a `build_ics_client()` to share one connection pool across a sweep.
   `build_ics_client` builds the transport with the operator's calendar-feed allowance
   (`feed_allowance()`, env `VEXA_CALENDAR_FEED_ALLOW`, parsed at boot): internal hosts/networks a
@@ -75,4 +75,4 @@ calendar leaves no meeting armed. Unset `ADMIN_API_URL`/`INTERNAL_API_SECRET` �
 
 ## Dependencies
 `icalendar` + `python-dateutil` (both FINOS Category A), imported lazily. Depends on
-`collector` (meeting_link + the planned-meeting store port) and `webhooks.ssrf` only.
+`collector` (meeting_link + the planned-meeting store port) and `vexa_shared.outbound_url` only.

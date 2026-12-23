@@ -39,7 +39,7 @@ REQUESTED_STATUS = "requested"
 # Mirrors the parent's STATUS_TO_EVENT (webhooks.py) plus the completion event the parent's
 # post-meeting path owns: active → meeting.started, failed → bot.failed, completed →
 # meeting.completed. Every transition still emits meeting.status_change (additive — the
-# per-user event filter in webhooks/delivery.py opts subscribers in per event type).
+# per-user event filter in webhooks/sink.py opts subscribers in per event type).
 TYPED_EVENT_BY_STATUS: Dict[BotStatus, str] = {
     BotStatus.ACTIVE: "meeting.started",
     BotStatus.COMPLETED: "meeting.completed",
@@ -187,7 +187,7 @@ def _minimal_meeting_projection(change: StatusChange) -> Dict[str, Any]:
     """The DB-free meeting block: `{connection_id, status, completion_reason, failure_stage, data}`
     built from the FSM record, so the eval can drive the builders with no DB. Its data is stripped of
     the internal keys exactly as the delivered payload is (webhooks.clean_meeting_data)."""
-    from vexa_meeting_api.events.webhooks import clean_meeting_data  # noqa: PLC0415 — lifecycle reaches webhooks lazily, as mount does
+    from vexa_meeting_api.events.webhooks import clean_meeting_data
 
     rec = change.record
     return {

@@ -282,7 +282,7 @@ def test_full_body_keeps_its_shape_and_the_treatment_rides_in_the_admission_reco
 
 
 def test_named_target_projection_lifts_the_admission_treatment():
-    from vexa_meeting_api.events.webhooks import minimal_terminal_envelope
+    from vexa_meeting_api.events.webhooks.system.envelope import minimal_terminal_envelope
 
     meeting = _complete({
         "authority_version": "service-authority.v1",
@@ -294,7 +294,7 @@ def test_named_target_projection_lifts_the_admission_treatment():
 
 
 def test_projection_says_null_when_no_treatment_was_stated():
-    from vexa_meeting_api.events.webhooks import minimal_terminal_envelope
+    from vexa_meeting_api.events.webhooks.system.envelope import minimal_terminal_envelope
 
     for record in (None, {"authority_version": "service-authority.v1"}, {"billing_treatment": ["x"]}):
         meeting = _complete(record)

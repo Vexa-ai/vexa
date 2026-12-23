@@ -367,6 +367,6 @@ def test_an_already_stopped_meeting_of_another_user_is_still_404():
 
 
 def test_the_stored_stop_time_is_not_in_a_customers_webhook():
-    from vexa_meeting_api.events.webhooks.delivery import clean_meeting_data
+    from vexa_meeting_api.events.webhooks.envelope import clean_meeting_data
 
     assert clean_meeting_data({"stop_requested": True, "stop_requested_at": "x"}) == {"stop_requested": True}
