@@ -32,7 +32,7 @@ import { checkCalmControls, runCalmCli, CALM_CLI_VERSION } from "./check-calm.mj
 
 const ROOT = process.cwd();
 const SKIP = new Set(["node_modules", "dist", ".turbo", "__pycache__", "test-results", "playwright-report", "coverage"]);
-const skippable = (name) => name.startsWith(".") || SKIP.has(name);
+const skippable = (name) => name.startsWith(".") || SKIP.has(name) || name.endsWith(".egg-info");
 const rel = (p) => p.slice(ROOT.length + 1) || ".";
 // Every gate's errors print through here, so the missing-dependency hint lives here too: it is
 // appended AFTER each caller's .slice(), so the one line that tells the operator what to actually
@@ -583,7 +583,24 @@ function gateLicenses() {
   // in is a store that has never seen a newly-locked package (a worktree where `pnpm install` has
   // not run since the lockfile grew). "Cannot read the tree" is a FAILURE, not green-on-empty — the
   // gate has verified nothing.
-  if (data?.error) return fail([`\`pnpm licenses list\` could not read the dependency tree: ${data.error.message ?? data.error.code ?? "unknown error"}`]);
+  //
+  // SHAPE CHECK, before the npm-lockfile fold below writes into `data` (Vexa-ai/vexa#1906). A licence
+  // index is a plain object whose every value is a package list. Anything else (the error object, an
+  // array, null, a bare value, or an entry that is not a list) leaves the gate nothing to judge, so it
+  // fails with pnpm's own words and the step that fixes it, instead of crashing on
+  // `pkgs.map is not a function` or printing half of pnpm's message.
+  const INSTALL_HINT = "run `pnpm install` first";
+  if (data === null || typeof data !== "object" || Array.isArray(data) || "error" in data) {
+    const err = data && typeof data === "object" && !Array.isArray(data) ? data.error : undefined;
+    const said = err && typeof err === "object"
+      ? [err.code, err.message].filter(Boolean).join(": ")
+      : (typeof err === "string" ? err : "");
+    return fail([`\`pnpm licenses list --json\` failed: ${said || "unexpected output shape"} — ${INSTALL_HINT}`]);
+  }
+  const notLists = Object.entries(data).filter(([, pkgs]) => !Array.isArray(pkgs)).map(([lic]) => lic);
+  if (notLists.length) {
+    return fail(notLists.map((lic) => `licence entry "${lic}" from \`pnpm licenses list --json\` is not a package list — ${INSTALL_HINT}`));
+  }
   // THE npm PROJECTS OUTSIDE THE pnpm TREE (scripts/npm-locks.mjs). The terminal's images install from
   // clients/terminal/package-lock.json with `npm ci`, whose overrides differ from pnpm's, so the pnpm
   // index does not describe them (S73). Each such lock is folded into the same index and classified by
@@ -1090,7 +1107,8 @@ function gateDataflow() {
   // (a2) completeness — the model covers EVERY real service/module/contract/client (no drift), and no
   // node points at a path that no longer exists (no phantom). This is the anti-drift guard: add a module
   // without registering it here and CI goes red.
-  const lsdirs = (p) => existsSync(join(ROOT, p)) ? readdirSync(join(ROOT, p)).filter((n) => { try { return statSync(join(ROOT, p, n)).isDirectory(); } catch { return false; } }) : [];
+  // A name every walker skips (bytecode a pytest run leaves, a .venv, an *.egg-info) is not a module.
+  const lsdirs = (p) => existsSync(join(ROOT, p)) ? readdirSync(join(ROOT, p)).filter((n) => { if (skippable(n)) return false; try { return statSync(join(ROOT, p, n)).isDirectory(); } catch { return false; } }) : [];
   const required = new Set();
   const modelPaths = new Set(nodes.flatMap((n) => (n.metadata || []).map((m) => m.path).filter(Boolean)));
   for (const dom of lsdirs("core")) {

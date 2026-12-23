@@ -801,3 +801,24 @@ test("flows-api compose control: a declared key the flows-api lane stops setting
   assert.equal(r.green, false, `a flows key missing from compose passed:\n${r.out}`);
   assert.match(r.out, /flows-api: VEXA_FLOWS_TIMELINE_KEY declared for compose but absent from the 'flows-api' environment block/);
 });
+
+// ── gate:dataflow counts modules, not build residue (#1657) ─────────────────────────────────────────
+// core/meetings/services is a registered level, so every directory planted there must be registered,
+// except the names every walker skips.
+const LEVEL = "core/meetings/services";
+function withPlantedDirs(names, fn) {
+  const made = names.map((n) => join(ROOT, LEVEL, n)).filter((d) => !existsSync(d));
+  for (const d of made) mkdirSync(d);
+  try { return fn(); } finally { for (const d of made) rmSync(d, { recursive: true, force: true }); }
+}
+
+test("dataflow GREEN: __pycache__, .venv and *.egg-info are not unregistered modules", () => {
+  const { green, out } = withPlantedDirs(["__pycache__", ".venv", "zz_planted.egg-info"], () => runGate("dataflow"));
+  assert.equal(green, true, out);
+});
+
+test("dataflow RED: a real unregistered directory in the same place is still named", () => {
+  const { green, out } = withPlantedDirs(["zz_planted_pkg"], () => runGate("dataflow"));
+  assert.equal(green, false, "an unregistered directory passed");
+  assert.match(out, /completeness: 'core\/meetings\/services\/zz_planted_pkg' exists on disk but is not registered/);
+});
