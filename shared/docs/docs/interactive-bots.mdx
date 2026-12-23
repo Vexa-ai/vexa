@@ -1,49 +1,50 @@
 ---
 title: "Interactive bots"
-description: "Speaking, chatting, screen-sharing bots — what is actually reachable in 0.12, what is proven at the bot layer but unwired at the API, and where the interactive shape is being decided."
+description: "What a bot can do in a meeting besides listening: speak a text, read and write the chat, change its transcription language."
 ---
 
-<Warning>
-**Honest status:** the interactive capability family this page once advertised is **partially available
-in 0.12**. Changing the transcription language of a running bot works. Chat *read* and *write* work on
-Google Meet and Jitsi. Speak, screen share and avatar are contract-sealed but not reachable through the
-API today. The API shape for interactive capabilities is under active design —
-it is **not** a straight restoration of the pre-0.12 endpoints.
-</Warning>
+A running bot can speak a text aloud, read and write the meeting chat, and change the language it transcribes
+in. It cannot share a screen or show a picture as its camera.
 
-## Per-surface status (0.12, verified against the tree)
+| What | Request | Where it works |
+|---|---|---|
+| Speak a text | `POST /bots/{platform}/{native_meeting_id}/speak`; `DELETE` stops it | Google Meet, Microsoft Teams, Zoom, Jitsi. Tried in a live meeting on Google Meet only |
+| Read the chat | `GET /bots/{platform}/{native_meeting_id}/chat` | Google Meet, Jitsi |
+| Write to the chat | `POST /bots/{platform}/{native_meeting_id}/chat` | Google Meet, Jitsi; `422` on Teams and Zoom. Not yet tried in a live Google Meet |
+| Change the transcription language | `PUT /bots/{platform}/{native_meeting_id}/config` | every platform; see [Transcription language](/how-to/transcription-language) |
+| Share a screen | none | not available: `/screen` is in the API schema, but answers `404` |
+| Camera picture or avatar | none | not available: `/avatar` is in the API schema, but answers `404` |
 
-| Surface | Contract (`api.v1`) | Reachable today | Notes |
-|---|---|---|---|
-| **Transcription language** | sealed | ✅ `PUT /bots/{platform}/{native_meeting_id}/config` | takes `language` and `allowed_languages`; `202` when handed to the bot, `404` with no active bot. See [Transcription language](/how-to/transcription-language) |
-| Chat **read** | sealed | ✅ `GET /bots/{platform}/{native_meeting_id}/chat` | messages are captured on Google Meet and Jitsi |
-| **Speak** | sealed | ✅ `POST`/`DELETE /bots/{platform}/{native_meeting_id}/speak` | served on Google Meet, Microsoft Teams, Zoom and Jitsi ([#1866](https://github.com/Vexa-ai/vexa/issues/1866); validated live on Google Meet) for a bot started with `voice_agent_enabled: true`, on a deployment with a TTS endpoint (`TTS_SERVICE_URL`). Text only — supplied audio stays with [#514](https://github.com/Vexa-ai/vexa/issues/514). See [Meetings API](/api/meetings) |
-| Chat **write** | sealed | ✅ `POST /bots/{platform}/{native_meeting_id}/chat` on Google Meet and Jitsi | `422` on Teams and Zoom; Teams is tracked in [#500](https://github.com/Vexa-ai/vexa/issues/500). `GET …/chat/{request_id}` says whether the line posted. Not yet witnessed in a live Google Meet |
-| Screen share | sealed | ❌ 404 | planned back in 0.12.x |
-| Avatar / virtual camera | sealed | ❌ 404 | planned back in 0.12.x |
+## Speak
 
-"Sealed" means the endpoint shape is frozen in the public API contract; it does not mean served. A call
-to an unmounted surface returns `404` on every deployment.
+The deployment needs a text-to-speech service (`TTS_SERVICE_URL`), and the bot must be started with
+`voice_agent_enabled: true`. A bot started without it answers `409`.
 
-## What you can do today
+```bash
+curl -X POST "$API_BASE/bots/google_meet/abc-defg-hij/speak" \
+  -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"text":"Hello everyone, I am taking notes."}'
+```
 
-- **Read the meeting chat** while a bot is in the room: `GET /bots/{platform}/{native_meeting_id}/chat`
-  with any API key (`bot` or `tx`). New messages also arrive over [the WebSocket](/how-to/stream-transcript).
-- **Write to the meeting chat** on Google Meet and Jitsi: `POST /bots/{platform}/{native_meeting_id}/chat`
-  with `{"text": "…"}`. See the [Meetings API](/api/meetings).
-- **Change the transcription language** of a running bot: `PUT /bots/{platform}/{native_meeting_id}/config`.
-- **Capture and transcribe** as usual — the interactive gaps do not affect transcription, recordings,
-  or the transcript API.
+- Only the meeting's owner can make the bot speak.
+- A text has at most 500 characters. A meeting takes at most 6 requests a minute; then the answer is `429`.
+- `200` with `status: "queued"` means the bot received the text, not that it has been played.
+- Only text is accepted. Audio of your own (`audio_base64`, `audio_url`) answers `422`.
+
+## Chat
+
+```bash
+curl -X POST "$API_BASE/bots/google_meet/abc-defg-hij/chat" \
+  -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"text":"The notes will follow after the call."}'
+```
+
+Only the meeting's owner can send. `GET /bots/{platform}/{native_meeting_id}/chat/{request_id}` says whether
+the line was posted. New messages also arrive over [the WebSocket](/how-to/stream-transcript).
+
+All fields and answers are in the [Meetings API](/api/meetings). To let your own agent take part in a meeting,
+have it read the live transcript and call these routes, or connect it to the [MCP server](/vexa-mcp).
 
 **Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
 account and copy your key from [your account page](https://vexa.ai/account).
 Self-hosted: `make all` prints a key when the stack comes up.
-
-## Where this is going
-
-The pre-0.12 shape was REST-per-surface (`POST /bots/.../speak`, `/chat`, `/screen`). That design predates
-the 0.12 agent layer, and the open question is **where interactive capabilities belong** — bot-level REST,
-or the Agent API driving the bot's proven acts layer (cf. the external request to
-[attach an external agent by URL, #333](https://github.com/Vexa-ai/vexa/issues/333)). That design decision
-is tracked openly; demand for this family is measured and sustained, and comments on the design issue are
-exactly the evidence the decision consumes.

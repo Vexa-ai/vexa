@@ -52,7 +52,7 @@ request, your own policy, or the ordinary friction of putting a bot into someone
 | `startup_alone` | Nobody was in the meeting when the bot arrived, and nobody joined within the window. | **The meeting** | Check the bot was sent at the right time, or raise `max_time_left_alone` if your bots routinely arrive first. |
 | `evicted` | A host or participant removed the bot from the call. | **The meeting** | Nothing to fix on your side. A person in the call made this decision. |
 | `awaiting_admission_timeout` | The bot waited in the lobby and was never admitted before its budget ran out. | **The meeting** | Have someone admit the bot as they would any guest. Raise `max_wait_for_admission` if your hosts admit late. |
-| `awaiting_admission_rejected` | A host explicitly denied the bot admission. `google_meet_recording_notice` means Meet asked the bot to accept that the call is recorded or transcribed, and nobody did ([setting](/configuration)). On Zoom, `zoom_app_only` means Zoom lets only its own app into the meeting. On Teams, `teams_anonymous_join_refused` means the organizer lets no anonymous guest in, and no host was asked. | **The meeting**; for `zoom_app_only` and `teams_anonymous_join_refused`, **the platform** | Host denial: nothing automatic, since this was an explicit decision. Ask the host to admit it next time. `zoom_app_only`: see [A Zoom meeting only the app can enter](#a-zoom-meeting-only-the-app-can-enter-zoom_app_only). `teams_anonymous_join_refused`: see [Troubleshooting](/troubleshooting#bot-wont-join-the-meeting). |
+| `awaiting_admission_rejected` | A host explicitly denied the bot admission. `google_meet_recording_notice` means Meet asked the bot to accept that the call is recorded or transcribed, and nobody did ([setting](/configuration)). On Zoom, `zoom_app_only` means Zoom lets only its own app into the meeting. `zoom_requires_rtms` means Zoom refuses automated bots there: see [below](#a-zoom-meeting-that-refuses-automated-bots-zoom_requires_rtms). On Teams, `teams_anonymous_join_refused` means the organizer lets no anonymous guest in, and no host was asked. | **The meeting**; for `zoom_app_only`, `zoom_requires_rtms` and `teams_anonymous_join_refused`, **the platform** | Host denial: nothing automatic, since this was an explicit decision. Ask the host to admit it next time. `zoom_app_only`: see [A Zoom meeting only the app can enter](#a-zoom-meeting-only-the-app-can-enter-zoom_app_only). `teams_anonymous_join_refused`: see [Troubleshooting](/troubleshooting#bot-wont-join-the-meeting). |
 | `platform_join_refused` | Google Meet refused the guest join itself, for every bot sent to this meeting. No host was asked. The reason text contains `google_meet_join_refused`. | **Vexa** | Send the bot again later, or use a [signed-in bot](/authenticated-bots). See [A join Google Meet refuses](#a-join-google-meet-refuses-google_meet_join_refused). |
 | `join_failure` | The bot never reached the call: no admission signal ever appeared, or it died before it could join. | **Vexa** | Retry. If it repeats on one platform or one link, tell us — and read the [caveat on this value](#join_failure-is-currently-two-failures-under-one-name) first. |
 | `auth_session_missing` | The run needed a signed-in browser identity and there was no usable one — a meeting restricted to authenticated accounts, or a stored session that has died. | **Vexa, or your bot identity** | A re-spawn against a dead session cannot succeed. Self-hosting: re-provision with `make login` — see [Authenticated bots](/authenticated-bots). Hosted: tell us. |
@@ -188,6 +188,21 @@ reason text (`data.reason`) contains `zoom_app_only`, and the failure is attribu
 
 Sending the bot again does not help. Turn end-to-end encryption off for the meeting, then send the
 bot.
+
+### A Zoom meeting that refuses automated bots (`zoom_requires_rtms`)
+
+Zoom shows "Automated bots aren't allowed to join this meeting" and offers only to sign in or to use the Zoom app.
+The run ends at once as `failed` / `awaiting_admission_rejected`, and its reason text (`data.reason`) contains
+`zoom_requires_rtms`.
+
+- **It is Zoom's decision about that join.** A bot on a server and one on a home connection got the same page for the
+  same meeting, so another IP address is not a fix. Vexa does not try to hide the bot from this check.
+- **No setting of a self-hosted install turns it off.** The bot joins through Zoom's web client, and Vexa has no
+  connection to Zoom RTMS, the interface that the page names.
+- **What you can try:** a bot [signed in](/authenticated-bots) to a Zoom account of its own
+  (`make login AUTH_PLATFORM=zoom`). Whether that passes the page has not been proven. For meetings of your own Zoom
+  account there is also the experimental [native SDK path](/deployment-zoom-sdk).
+- Otherwise ask the host to record the meeting and [upload the recording](/api/meetings#upload-a-recording).
 
 ### `left_alone` is a silence verdict, not a headcount
 
