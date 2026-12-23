@@ -181,7 +181,8 @@
       "method": "DELETE",
       "path": "/bots/{platform}/{native_meeting_id}/speak",
       "scopes": [
-        "bot"
+        "bot",
+        "tx"
       ],
       "shared": "refuse"
     },

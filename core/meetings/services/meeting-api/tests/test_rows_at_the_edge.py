@@ -189,6 +189,8 @@ NO_ROW = {
     ("POST", "/meetings/import"): "a preview of the uploaded file, or the new meeting's id",
     ("POST", "/bots/{platform}/{native_meeting_id}/chat"): "the request's id; the bot answers it later",
     ("GET", "/bots/{platform}/{native_meeting_id}/chat/{request_id}"): "what the bot answered, from redis",
+    ("POST", "/bots/{platform}/{native_meeting_id}/speak"): "the request's id; the bot says the line later",
+    ("DELETE", "/bots/{platform}/{native_meeting_id}/speak"): "that the stop was sent",
     ("DELETE", "/recordings/{recording_id}"): "a deletion's outcome",
     ("GET", "/recordings/{recording_id}/master"): "a media file's address",
     ("GET", "/recordings/{recording_id}/media/{media_file_id}/raw"): "media bytes",
