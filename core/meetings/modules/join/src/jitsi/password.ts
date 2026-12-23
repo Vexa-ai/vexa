@@ -2,6 +2,8 @@ import { Page } from "playwright";
 import { log } from "../_host";
 import { BotConfig } from "../_host";
 import { jitsiPasswordInputSelector } from "./selectors";
+import { redactMeetingUrl } from "../shared/url-redaction";
+import { findJitsiFrame, isMeetingFrame, jitsiFrame } from "./frame";
 
 // Shared password-prompt fill, callable from BOTH the post-join check (join.ts)
 // and the admission poll loop (admission.ts). The prompt arrives over the XMPP
@@ -17,6 +19,7 @@ import { jitsiPasswordInputSelector } from "./selectors";
 // submit means the passcode was wrong; looping the submit would spam the
 // deployment and mask the failure).
 const submittedPages = new WeakSet<object>();
+const withheldPages = new WeakSet<object>();   // the withholding is logged once per page
 
 export type PasswordFillResult = "absent" | "submitted" | "already-submitted";
 
@@ -26,14 +29,23 @@ export type PasswordFillResult = "absent" | "submitted" | "already-submitted";
  * admission-poll iteration. Throws the structured `password_required` error
  * when the dialog is up but no passcode was supplied (fail fast: the dialog
  * never self-dismisses).
+ *
+ * The password is typed only into a frame of the meeting's own host or of a known Jitsi host
+ * (frame.ts `isMeetingFrame`): any other frame can show the same dialog. One that does is logged
+ * and left alone, since the room itself may still be loading.
  */
 export async function fillPasswordPromptIfPresent(
   page: Page,
   botConfig: BotConfig,
 ): Promise<PasswordFillResult> {
-  const pwField = page.locator(jitsiPasswordInputSelector).first();
-  const visible = await pwField.isVisible({ timeout: 300 }).catch(() => false);
-  if (!visible) return "absent";
+  const fieldOf = (frame: Page) => frame.locator(jitsiPasswordInputSelector).first();
+  const isUp = (frame: Page) => fieldOf(frame).isVisible({ timeout: 300 }).catch(() => false);
+
+  let frame = await findJitsiFrame(page, { meetingOnly: true }) ?? page;
+  if (!(await isUp(frame))) {
+    frame = await jitsiFrame(page);
+    if (isMeetingFrame(page, frame) || !(await isUp(frame))) return "absent";
+  }
   if (submittedPages.has(page as unknown as object)) return "already-submitted";
 
   const passcode = botConfig.passcode || "";
@@ -43,9 +55,18 @@ export async function fillPasswordPromptIfPresent(
       "pass the room password to the embedder",
     );
   }
+  if (!isMeetingFrame(page, frame)) {
+    if (!withheldPages.has(page)) {
+      withheldPages.add(page);
+      log(`[Jitsi] Room password not entered: the dialog is on ${redactMeetingUrl(frame.url())}, which is neither the ` +
+        "meeting's own host nor a known Jitsi host. List that host in VEXA_MEETING_HOST_ALLOW if the room is embedded from it");
+    }
+    return "absent";
+  }
+  const pwField = fieldOf(frame);
   await pwField.fill(passcode);
   // Submit: Enter is the universal dialog confirm across jitsi versions.
-  await page.keyboard.press("Enter");
+  await pwField.press("Enter");
   submittedPages.add(page as unknown as object);
   log("[Jitsi] Submitted room password");
   return "submitted";

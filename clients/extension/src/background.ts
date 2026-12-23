@@ -11,10 +11,11 @@
  * tab's content script to begin/end capture.
  */
 
-import { detectMeeting, isMixedHost, MeetingRef } from './meeting';
+import { detectMeeting, hasLeftMeeting, isMixedHost, MeetingRef } from './meeting';
 import { resolveEndpoints } from './endpoints';
 import { encodeAudioFrame, encodeEvent, encodeRecordingChunk } from '@vexa/capture-codec';
 import { type CaptureStatus, isActive, onFrameObserved, noSignalCheck } from './capture-liveness';
+import { MIC_INDEX, MIC_SETTING, hasOptInMic, micAllowed } from './local-mic';
 
 interface SessionState {
   status: CaptureStatus;
@@ -57,6 +58,11 @@ const state: SessionState = {
 
 let ws: WebSocket | null = null;
 
+/** Changes whenever a session starts or ends. Work that waited (a storage read, the offscreen
+ *  document, a timer) compares it before it opens anything, so nothing opens for a session that
+ *  ended meanwhile. */
+let session = 0;
+
 /** tabCapture stream id, minted on the toolbar-click gesture (that click is the
  *  only event that grants activeTab, which getMediaStreamId requires). Used for
  *  MIXED-lane tabs (YouTube + Zoom + Teams) where the offscreen mixed captor is
@@ -69,6 +75,30 @@ let tabStreamId: string | null = null;
  *  feed speaker-name hints from their inpage zoom-/msteams-speakers DOM. */
 const MIXED = new Set(['youtube', 'zoom', 'teams']);
 const isMixed = (p: string | null | undefined): boolean => !!p && MIXED.has(p);
+/** Mixed-lane MEETINGS have a local participant: their tab audio carries only the remote
+ *  side. The local mic ("You", channel 1000) is captured in-page alongside it only when the
+ *  person has switched it on in the panel (local-mic.ts), however the session was started. */
+async function openMicIfAllowed(tabId: number): Promise<void> {
+  const current = session, revision = micRevision;
+  const cfg = await chrome.storage.local.get([MIC_SETTING]);
+  if (revision === micRevision) micOn = cfg[MIC_SETTING] === true;   // else the switch moved meanwhile and is newer
+  if (session !== current || state.tabId !== tabId || !isActive(state.status)) return;   // the session ended meanwhile
+  if (!micAllowed(state.platform, micOn)) return;
+  chrome.tabs.sendMessage(tabId, { type: 'BEGIN_CAPTURE' }).catch(() => { /* content not ready */ });
+}
+/** The switch as last seen. Read again before the microphone opens; until then it counts as off. */
+let micOn = false;
+let micRevision = 0;
+// The switch takes effect at once: on opens the microphone of a running session, off releases it.
+// Off reaches the tab whatever the session's status is: a microphone may be open without a session.
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local' || !(MIC_SETTING in changes)) return;
+  micRevision++;
+  micOn = changes[MIC_SETTING].newValue === true;
+  if (!hasOptInMic(state.platform) || state.tabId === null) return;
+  if (!micOn) endPageCapture();
+  else if (isActive(state.status)) openMicIfAllowed(state.tabId);
+});
 
 // ── P21 capture liveness: state is EARNED by observed frames, not the Start command.
 const NO_SIGNAL_MS = 6000;
@@ -96,6 +126,7 @@ function broadcastStatus(): void {
  *  AND the tabCapture getUserMedia; AUDIO_PLAYBACK covers re-playing the captured
  *  tab audio to the speakers (tab capture otherwise mutes the tab). */
 async function ensureOffscreen(): Promise<void> {
+  await staleOffscreenClosed;
   const has = await (chrome.offscreen as any).hasDocument?.().catch(() => false);
   if (has) return;
   await chrome.offscreen.createDocument({
@@ -105,17 +136,38 @@ async function ensureOffscreen(): Promise<void> {
   }).catch((e) => { if (!String(e).includes('single offscreen')) throw e; });
 }
 
+/** The offscreen document outlives the service worker, and so do the microphone and tab audio open
+ *  in it. A worker that just started has no session, so whatever is still open there is closed. */
+const staleOffscreenClosed: Promise<void> = (async () => {
+  try {
+    if (await (chrome.offscreen as any).hasDocument?.()) await chrome.offscreen.closeDocument();
+  } catch { /* none open */ }
+})();
+
 /** Start the mixed tab-audio capture (offscreen) for the current media session. */
 function startTabAudio(): void {
+  const current = session;
   if (!tabStreamId) {
-    state.error = 'tab audio needs a click — open the panel from the toolbar icon on this tab';
-    broadcastStatus();
+    // The access granted by the toolbar click lasts while the tab stays on the site, so a session
+    // started again after a stop or a lost connection gets a new stream without another click.
+    if (state.tabId === null) return;
+    chrome.tabCapture.getMediaStreamId({ targetTabId: state.tabId }, (id) => {
+      const refused = !!chrome.runtime.lastError || !id;
+      if (session !== current) return;
+      if (refused) {
+        state.error = 'tab audio needs a click — open the panel from the toolbar icon on this tab';
+        broadcastStatus();
+        return;
+      }
+      tabStreamId = id;
+      startTabAudio();
+    });
     return;
   }
   ensureOffscreen()
-    .then(() => chrome.runtime.sendMessage({ type: 'TAB_CAPTURE_START', streamId: tabStreamId }))
+    .then(() => (session === current ? chrome.runtime.sendMessage({ type: 'TAB_CAPTURE_START', streamId: tabStreamId }) : null))
     .then((res: any) => {
-      if (res && res.ok === false) { state.error = `tab capture: ${res.error}`; broadcastStatus(); }
+      if (session === current && res && res.ok === false) { state.error = `tab capture: ${res.error}`; broadcastStatus(); }
     })
     .catch((e) => { state.error = `tab capture: ${e.message}`; broadcastStatus(); });
 }
@@ -128,12 +180,7 @@ async function startCaptureForTab(tabId: number, url: string, meetingRef?: Meeti
   const meeting = meetingRef || meetingForTab(tabId, url)
     || { platform: 'note' as any, nativeMeetingId: `note-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}` };
 
-  const cfg = await chrome.storage.local.get(['apiKey', 'deployment', 'ingestUrl', 'language']);
-  const apiKey: string = cfg.apiKey || '';
-  // Deployment-aware: the preset's ingest unless an explicit ingestUrl overrides it.
-  const ingestUrl: string = resolveEndpoints(cfg).ingestUrl;
-  const language: string = cfg.language || 'auto';
-
+  const current = ++session;
   state.status = 'connecting';
   state.paused = false;
   state.tabId = tabId;
@@ -141,6 +188,13 @@ async function startCaptureForTab(tabId: number, url: string, meetingRef?: Meeti
   state.nativeMeetingId = meeting.nativeMeetingId;
   state.error = null;
   broadcastStatus();
+
+  const cfg = await chrome.storage.local.get(['apiKey', 'deployment', 'ingestUrl', 'language']);
+  if (session !== current) return;   // stopped before the connection was opened
+  const apiKey: string = cfg.apiKey || '';
+  // Deployment-aware: the preset's ingest unless an explicit ingestUrl overrides it.
+  const ingestUrl: string = resolveEndpoints(cfg).ingestUrl;
+  const language: string = cfg.language || 'auto';
 
   const qs = new URLSearchParams({
     platform: meeting.platform,
@@ -150,14 +204,16 @@ async function startCaptureForTab(tabId: number, url: string, meetingRef?: Meeti
   });
   const fullUrl = `${ingestUrl}?${qs.toString()}`;
 
+  let socket: WebSocket;
   try {
-    ws = new WebSocket(fullUrl);
+    ws = socket = new WebSocket(fullUrl);
   } catch (err: any) {
     state.status = 'error'; state.error = `WS open failed: ${err.message}`; broadcastStatus(); return;
   }
-  ws.binaryType = 'arraybuffer';
+  socket.binaryType = 'arraybuffer';
 
-  ws.onmessage = (ev) => {
+  socket.onmessage = (ev) => {
+    if (ws !== socket) return;   // a session that already ended
     try {
       const msg = JSON.parse(typeof ev.data === 'string' ? ev.data : '');
       if (msg.type === 'ready') {
@@ -171,16 +227,13 @@ async function startCaptureForTab(tabId: number, url: string, meetingRef?: Meeti
         shipTelemetry('session-ready');
         if (state.platform === 'note') {
           ensureOffscreen()
-            .then(() => chrome.runtime.sendMessage({ type: 'NOTE_CAPTURE_START' }))
+            .then(() => (session === current ? chrome.runtime.sendMessage({ type: 'NOTE_CAPTURE_START' }) : null))
             .then((res: any) => {
-              if (res && res.ok === false) {
-                state.status = 'error';
-                state.error = res.error === 'NotAllowedError' ? 'mic-permission' : `Mic capture failed: ${res.error}`;
-                broadcastStatus();
-                stopCapture();
+              if (session === current && res && res.ok === false) {
+                endSession('error', res.error === 'NotAllowedError' ? 'mic-permission' : `Mic capture failed: ${res.error}`);
               }
             })
-            .catch((e) => { state.status = 'error'; state.error = `Offscreen failed: ${e.message}`; broadcastStatus(); });
+            .catch((e) => { if (session === current) endSession('error', `Offscreen failed: ${e.message}`); });
         } else if (isMixed(state.platform)) {
           // MIXED-lane tab (YouTube, Zoom): no per-participant <audio> we capture
           // in-page. Capture the whole tab's audio in the OFFSCREEN document
@@ -190,6 +243,7 @@ async function startCaptureForTab(tabId: number, url: string, meetingRef?: Meeti
           // toolbar click that opened this session already minted the stream id;
           // use it now.
           startTabAudio();
+          if (state.tabId !== null) openMicIfAllowed(state.tabId);
         } else {
           // Page-side capture (Google Meet): local mic ("You") + per-participant
           // <audio> elements, captured in-page by inpage.ts.
@@ -204,30 +258,69 @@ async function startCaptureForTab(tabId: number, url: string, meetingRef?: Meeti
       } else if (msg.type === 'ended') {
         // Meeting was stopped server-side (dashboard Stop / API delete) — end
         // capture so the panel and the dashboard agree.
+        rememberStopped();
         stopCapture();
       } else if (msg.type === 'error') {
-        state.status = 'error'; state.error = msg.message; broadcastStatus();
+        endSession('error', msg.message);
       }
     } catch { /* non-JSON frame; ignore */ }
   };
 
-  ws.onerror = () => {
-    state.status = 'error'; state.error = 'WebSocket error'; broadcastStatus();
-  };
+  // A lost connection ends the session and releases everything it opened.
+  socket.onerror = () => { if (ws === socket) endSession('error', 'WebSocket error'); };
+  socket.onclose = () => { if (ws === socket) endSession('idle'); };
+}
 
-  ws.onclose = () => {
-    if (state.status !== 'error') { state.status = 'idle'; }
-    state.meetingId = null;
-    broadcastStatus();
-  };
+/** Release the page's capture: the microphone on Zoom and Teams, everything on Google Meet. */
+function endPageCapture(): void {
+  if (state.tabId === null) return;
+  chrome.tabs.sendMessage(state.tabId, { type: 'END_CAPTURE' }).catch(() => { /* tab gone */ });
+}
+
+/** Release every microphone and stream the session opened and close its connection. The tab and
+ *  platform stay known, so a later switch-off still reaches the page. */
+function endSession(status: 'idle' | 'error', error: string | null = null): void {
+  session++;
+  if (state.platform === 'note') {
+    chrome.runtime.sendMessage({ type: 'NOTE_CAPTURE_STOP' }).catch(() => { /* offscreen gone */ });
+  } else if (isMixed(state.platform)) {
+    // MIXED-lane tab: the tab audio is captured in the offscreen document, the microphone in-page.
+    chrome.runtime.sendMessage({ type: 'TAB_CAPTURE_STOP' }).catch(() => { /* offscreen gone */ });
+    if (hasOptInMic(state.platform)) endPageCapture();
+  } else {
+    endPageCapture();
+  }
+  tabStreamId = null;
+  const socket = ws;
+  ws = null;   // before close(): its close event belongs to a session that already ended
+  if (socket) { try { socket.close(); } catch { /* ignore */ } }
+  state.status = status;
+  state.error = error;
+  state.paused = false;
+  state.meetingId = null;
+  state.streams = 0;
+  startedAt = 0; lastFrameAt = 0; framesSeen = 0;   // P21 liveness counters
+  broadcastStatus();
+}
+
+// A meeting the person stopped does not start again by itself in the same tab: the page asks for an
+// automatic start each time its address changes or its scripts are injected again. Kept in session
+// storage because the worker may restart in between.
+const stoppedKey = (tabId: number): string => `stopped:${tabId}`;
+function rememberStopped(): void {
+  if (state.tabId === null || !state.nativeMeetingId) return;
+  chrome.storage.session.set({ [stoppedKey(state.tabId)]: state.nativeMeetingId }).catch(() => { /* not kept */ });
 }
 
 /** Manual start from the panel — targets the active tab. */
 async function startCaptureActiveTab(): Promise<void> {
+  const current = session;
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (session !== current) return;   // stopped before it began
   if (!tab || !tab.id || !tab.url) {
     state.status = 'error'; state.error = 'No active tab'; broadcastStatus(); return;
   }
+  chrome.storage.session.remove(stoppedKey(tab.id)).catch(() => { /* nothing stored */ });
   return startCaptureForTab(tab.id, tab.url);
 }
 
@@ -235,10 +328,15 @@ async function startCaptureActiveTab(): Promise<void> {
 async function maybeAutoStart(tabId?: number, url?: string, meetingRef?: MeetingRef): Promise<void> {
   if (!tabId || !url) return;
   if (isActive(state.status)) return;
+  const current = session;
   const cfg = await chrome.storage.local.get(['autoStart', 'apiKey']);
   if (cfg.autoStart === false) return;          // default ON
   if (!cfg.apiKey) return;                       // need an API key configured first
-  if (!meetingRef && !meetingForTab(tabId, url)) return;
+  const meeting = meetingRef || meetingForTab(tabId, url);
+  if (!meeting) return;
+  const stopped = await chrome.storage.session.get([stoppedKey(tabId)]);
+  if (stopped[stoppedKey(tabId)] === meeting.nativeMeetingId) return;
+  if (session !== current) return;   // something started or stopped meanwhile
   startCaptureForTab(tabId, url, meetingRef);
 }
 
@@ -258,25 +356,7 @@ async function stopCapture(): Promise<void> {
       });
     }).catch(() => { /* non-fatal: the ingest grace-period finalize covers it */ });
   }
-  if (state.platform === 'note') {
-    chrome.runtime.sendMessage({ type: 'NOTE_CAPTURE_STOP' }).catch(() => { /* offscreen gone */ });
-  } else if (isMixed(state.platform)) {
-    // MIXED-lane tab (YouTube, Zoom): capture lives in the offscreen, not the
-    // content script.
-    chrome.runtime.sendMessage({ type: 'TAB_CAPTURE_STOP' }).catch(() => { /* offscreen gone */ });
-  } else {
-    if (state.tabId !== null) {
-      chrome.tabs.sendMessage(state.tabId, { type: 'END_CAPTURE' }).catch(() => { /* tab gone */ });
-    }
-  }
-  tabStreamId = null;
-  if (ws) { try { ws.close(); } catch { /* ignore */ } ws = null; }
-  state.status = 'idle';
-  state.paused = false;
-  state.meetingId = null;
-  state.streams = 0;
-  startedAt = 0; lastFrameAt = 0; framesSeen = 0;   // P21 liveness counters
-  broadcastStatus();
+  endSession('idle');
   shipTelemetry('session-stop');
   trackFrames.clear();
   lastSpeakerMap = {};
@@ -287,6 +367,8 @@ async function stopCapture(): Promise<void> {
 const trackFrames = new Map<number, { frames: number; lastAt: number }>();
 function sendAudio(index: number, pcm: number[], speakerName?: string): void {
   if (state.paused) return; // paused: capture runs, nothing ships
+  // The switch governs what is sent as well as what is opened.
+  if (index === MIC_INDEX && hasOptInMic(state.platform) && !micOn) return;
   // P21 EVIDENCE: a real frame is what earns 'capturing' (promotes starting/no-signal → capturing).
   lastFrameAt = Date.now(); framesSeen++;
   const promoted = onFrameObserved(state.status);
@@ -384,7 +466,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       if (sender.tab?.id != null && msg.meeting?.platform && msg.meeting?.nativeMeetingId) tabMeeting.set(sender.tab.id, msg.meeting);
       sendResponse({ ok: true }); break;
     case 'STOP':
-      stopCapture(); sendResponse({ ok: true }); break;
+      rememberStopped(); stopCapture(); sendResponse({ ok: true }); break;
     case 'PAUSE':
       state.paused = true; broadcastStatus(); shipTelemetry('pause');
       sendResponse({ ok: true }); break;
@@ -406,6 +488,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       }).catch(() => sendResponse({ mode: 'note' }));
       return true;
     case 'audio':
+      // Audio captured in a page belongs to the session of that tab only.
+      if (sender.tab && sender.tab.id !== state.tabId) break;
       sendAudio(msg.index, msg.pcm, msg.speakerName); break;
     case 'RECORDING_CHUNK':
       // recording.v1 chunk from the offscreen tee — already a fully-encoded
@@ -416,6 +500,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     case 'recording-chunk':
       // recording.v1 chunk from the GMEET inpage tee — raw base64 WebM/WAV, encoded
       // into a REC1 frame HERE (the offscreen tee pre-encodes; this lane doesn't).
+      if (sender.tab && sender.tab.id !== state.tabId) break;
       sendRecordingChunk(msg.seq, msg.isFinal, msg.mimeType, msg.base64); break;
     case 'speakers':
       Object.assign(lastSpeakerMap, msg.speakers || {});
@@ -457,6 +542,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 // If the captured tab closes, tear down + forget its remembered meeting id.
 chrome.tabs.onRemoved.addListener((tabId) => {
   tabMeeting.delete(tabId);
+  chrome.storage.session.remove(stoppedKey(tabId)).catch(() => { /* nothing stored */ });
   if (tabId === state.tabId) stopCapture();
 });
 
@@ -466,6 +552,13 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 // Keyed by tab; reused by the toolbar mint + session bootstrap via meetingForTab.
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   rememberMeeting(tabId, changeInfo.url || tab?.url || undefined);
+});
+
+// The captured tab went to a page that is not the meeting: stop, or whatever is opened there would
+// go on being captured.
+chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+  if (tabId !== state.tabId || !changeInfo.url || !isActive(state.status)) return;
+  if (hasLeftMeeting(state.platform, changeInfo.url)) stopCapture();
 });
 
 // If the captured tab RELOADS mid-session (user refresh, SPA hard nav), the
@@ -483,8 +576,12 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
     stopCapture().then(() => maybeAutoStart(tabId, tab!.url!));
     return;
   }
+  const current = session;
   setTimeout(() => {
-    chrome.tabs.sendMessage(tabId, { type: 'BEGIN_CAPTURE' }).catch(() => { /* content not ready yet */ });
+    if (session !== current) return;   // stopped meanwhile
+    // The mixed lane has nothing else to restart in-page: its hints run from page load.
+    if (isMixed(state.platform)) openMicIfAllowed(tabId);
+    else chrome.tabs.sendMessage(tabId, { type: 'BEGIN_CAPTURE' }).catch(() => { /* content not ready yet */ });
     shipTelemetry('tab-reloaded-rewire');
   }, 1500);
   // A reload INVALIDATES the tab-capture stream id — the offscreen captor keeps a
@@ -495,7 +592,9 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   // mint headlessly — surface a clear ask instead of dying silently.
   if (isMixed(state.platform)) {
     chrome.tabCapture.getMediaStreamId({ targetTabId: tabId }, (id) => {
-      if (chrome.runtime.lastError || !id) {
+      const refused = !!chrome.runtime.lastError || !id;
+      if (session !== current) return;   // stopped meanwhile
+      if (refused) {
         state.error = 'remote audio lost on reload — click the Vexa toolbar icon on this tab to resume';
         broadcastStatus(); shipTelemetry('tab-reloaded-remint-failed'); return;
       }
@@ -558,6 +657,9 @@ chrome.action.onClicked.addListener((tab) => {
         state.error = `tab audio: ${chrome.runtime.lastError?.message || 'no stream id'}`; broadcastStatus(); return;
       }
       tabStreamId = id;
+      // A session auto-started on this tab before the click has no tab audio yet; the stream
+      // id expires within seconds, so attach the captor now instead of waiting for a Start.
+      if (isActive(state.status) && state.tabId === tab.id && isMixed(state.platform)) startTabAudio();
     });
   }
 });

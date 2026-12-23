@@ -39,7 +39,7 @@ import {
   type TurnSourceObservation,
 } from '@vexa/mixed-pipeline';
 import { TranscriptionClient, confidenceFilterFromEnv, type SttPressure, type TranscriptionResult } from '@vexa/transcribe-whisper';
-import { isMixedLanePlatform, isPerTrackLanePlatform, reconfirmSecFromEnv, sttTimeoutMsFromEnv, type Invocation, type Platform } from './config.js';
+import { isMixedLanePlatform, isPerTrackLanePlatform, hintCutsTurnsFor, reconfirmSecFromEnv, sttTimeoutMsFromEnv, type Invocation, type Platform } from './config.js';
 import type { TranscriptSegment } from './contracts.js';
 import { hotLaunch } from './hot-env.js';
 import type { Pipeline, TranscriptSink } from './ports.js';
@@ -420,6 +420,7 @@ function createMixedBotPipeline(
   onObservation?: (source: string, obs: Record<string, unknown>, tMs?: number) => void,
   selfName?: string,
   stopBudgetMs: number = STOP_TRANSCRIBE_BUDGET_MS,
+  hintCutsTurns = false,
 ): BotPipeline {
   let transcriber: MixedTranscriber | null = null;
   let creating: Promise<MixedTranscriber> | null = null;
@@ -479,6 +480,10 @@ function createMixedBotPipeline(
         // transport speaks, the transport takes over when it does, and it hands back — mid-meeting,
         // on the same ring — if it goes silent under continuing speech.
         turnSource: 'auto',
+        // The platform's start-hints cut turns where the hint is the server's voice verdict
+        // (hintCutsTurnsFor) — the pyannote spine alone leaves a no-pause takeover in the previous
+        // speaker's turn.
+        hintCutsTurns,
         selfName,
         onObservation: (o: TurnSourceObservation) => {
           // A transcript cannot say which spine produced it, so the switch is DATA beside the
@@ -612,7 +617,7 @@ export function createBotPipeline(
     return createMixedBotPipeline(
       transcribe, sink, hintKindForPlatform(inv.platform),
       () => pinnedLanguage(languageControl.get()), opts.onError, opts.createMixedTranscriber, opts.onObservation,
-      inv.botName, stopBudgetMs,
+      inv.botName, stopBudgetMs, hintCutsTurnsFor(inv.platform),
     );
   }
   return createGmeetBotPipeline(

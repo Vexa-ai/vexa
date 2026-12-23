@@ -11,8 +11,14 @@ live transcript in its side panel.
 | Platform | Capture | Speaker names |
 |---|---|---|
 | Google Meet | one channel per participant, plus your mic | bound to each channel in the page |
-| Zoom (web client), Microsoft Teams (web) | the tab's mixed audio | active-speaker hints read from the page |
+| Zoom (web client), Microsoft Teams (web) | the tab's mixed audio, plus your mic when you switch it on | active-speaker hints read from the page |
 | YouTube | the tab's mixed audio | none |
+
+On Zoom and Teams your microphone stays closed until you switch on **Capture my microphone** in the side-panel
+settings, also when a session starts by itself.
+
+When a session ends, by Stop, a lost connection, or leaving the meeting page, every microphone and the tab audio
+are released. A meeting you stopped does not start again by itself in the same tab; press Start.
 
 The side panel also records a voice note from the mic, with no tab involved.
 
@@ -20,7 +26,7 @@ The side panel also records a voice note from the mic, with no tab involved.
 
 ```
 Google Meet tab            inpage.ts     per-participant audio → AudioWorklet → 16 kHz PCM
-Zoom / Teams tab           inpage.ts     active-speaker hints only
+Zoom / Teams tab           inpage.ts     active-speaker hints, and your mic when switched on
         │ window.postMessage
         ▼
 content script             content.ts    → background

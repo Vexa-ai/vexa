@@ -286,30 +286,32 @@ export const googleSpeakingIndicators: string[] = [
   '.OgVli'   // Additional speaking class
 ];
 
-// Google Meet removal/error state indicators
+// Google Meet removal/error state indicators.
+// NOTE (mirroring #600 on Teams): no generic role/class catch-alls (`[role="alert"]`,
+// `[role="alertdialog"]`, `.error-message`, `.connection-error`, `.meeting-error`) or
+// transient `Reconnecting` copy here. Routine Google Meet toasts and reconnect banners
+// match those selectors mid-call and would trip a false removal -> self-leave ->
+// `completed(evicted)`. Keep this list strictly to explicit terminal text signals.
 export const googleRemovalIndicators: string[] = [
-  // Meeting ended messages
-  'text="Meeting ended"',
-  'text=Meeting ended',
-  'text="Call ended"',
-  'text=Call ended',
-  'text="You left the meeting"',
-  'text=You left the meeting',
+  // Explicit removal / eviction messages
+  'text="You\'ve been removed from the meeting"',
+  'text="You’ve been removed from the meeting"',
+  'text="You were removed from the meeting"',
+  'text="Someone removed you from the meeting"',
+  'text="Removed from the meeting"',
 
-  // Connection issues
+  // Meeting / call ended messages
+  'text="Meeting ended"',
+  'text="The call ended"',
+  'text="Call ended"',
+  'text="This call has ended"',
+  'text="Your call has ended"',
+  'text="You left the meeting"',
+  'text="You returned to the home screen"',
+
+  // Permanent connection loss (never transient Reconnecting or generic alerts)
   'text="Connection lost"',
-  'text=Connection lost',
-  'text="Unable to connect"',
-  'text=Unable to connect',
-  'text="Reconnecting"',
-  'text=Reconnecting',
-  
-  // Generic error patterns
-  '[role="alert"]',
-  '[role="alertdialog"]',
-  '.error-message',
-  '.connection-error',
-  '.meeting-error'
+  'text="Unable to connect"'
 ];
 
 // Google Meet UI interaction selectors.
@@ -412,7 +414,10 @@ export const googleNameInputSelectors: string[] = [
   'input[placeholder*="Name"]'
 ];
 
-// Authenticated-lobby primary CTA — "Join now" / "Switch here" / "Ask to join".
+// Authenticated-lobby primary CTA — "Join now" / "Join anyway" / "Switch here" / "Ask to join".
+// "Join anyway" is what Meet shows instead of "Join now" when it flags a device problem, which
+// in the bot container is always the case (no camera, mic "muted by system"). Without it the
+// structural backstop lands on the lobby's Gemini "Start" button (#2048).
 // Same ordering rule as googleJoinButtonSelectors above: ordered resolution makes
 // list position authoritative, so the EXACT text selectors come FIRST and the
 // broad structural `button[jsname]:not([aria-label]):has(span)` entry comes LAST.
@@ -422,6 +427,7 @@ export const googleNameInputSelectors: string[] = [
 export const googleAuthJoinCtaSelectors: string[] = [
   // Exact text FIRST.
   'button:has-text("Join now")',
+  'button:has-text("Join anyway")',
   'button:has-text("Switch here")',
   'button:has-text("Ask to join")',
   // Broad structural backstop LAST.

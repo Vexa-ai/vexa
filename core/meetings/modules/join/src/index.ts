@@ -72,6 +72,9 @@ export interface JoinOptions {
   botName?: string;
   /** meeting passcode — filled into zoom's passcode screen / jitsi's room-password prompt */
   passcode?: string;
+  /** Jitsi hosts, besides the meeting's own, meet.jit.si and 8x8.vc, whose embedded room may be
+   *  given the passcode: exact host names (other entries are ignored) */
+  jitsiHosts?: readonly string[];
   /** force "humanized" (X11) or "synthetic" (CDP) input; default: humanized for gmeet */
   uiInteractionMode?: "humanized" | "synthetic";
   /** join as a signed-in user — caller hands in a persistent, logged-in context
@@ -146,6 +149,7 @@ export async function joinMeeting(page: Page, opts: JoinOptions): Promise<JoinRe
     platform,
     botName: opts.botName ?? defaultBotName(),
     passcode: opts.passcode,
+    jitsiHosts: opts.jitsiHosts,
     authenticated: opts.authenticated,
     uiInteractionMode: opts.uiInteractionMode,
     acceptRecordingNotice: opts.acceptRecordingNotice,
@@ -245,3 +249,4 @@ export { stopZoomIncomingVideo, incomingVideoStep, ZOOM_INCOMING_VIDEO_SELECTORS
 export { describeZoomSignInCookies, ZOOM_SIGNIN_COOKIE_NAMES } from "./zoom/session-diagnostic";
 export type { JarCookie } from "./zoom/session-diagnostic";
 export { joinJitsiMeeting, buildJitsiMeetingUrl, waitForJitsiMeetingAdmission, checkForJitsiAdmissionSilent, leaveJitsiMeeting, startJitsiRemovalMonitor };
+export { askFrame, framesOf, resolveConferenceFrame } from "./jitsi/frame";

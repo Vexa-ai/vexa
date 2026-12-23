@@ -58,6 +58,10 @@ const DEFAULT_MATCH_TOLERANCE_MS = envNumber('VEXA_MATCH_TOLERANCE_MS', 2500);
  *  recency decides — prevents a previous speaker's still-open hint turn from
  *  out-voting the current speaker before the latter's own hint has accumulated. */
 const RECENCY_TIE_MS = 1000;
+/** A TRUE tie, the only one that may skip the confidence floor: exactly two names, each lit for
+ *  at least TRUE_TIE_MIN_LIT of the commit itself (no slack), their supports within TRUE_TIE_SPREAD. */
+const TRUE_TIE_MIN_LIT = 0.9;
+const TRUE_TIE_SPREAD = 0.1;
 const DEFAULT_HINT_LOG_LIMIT = 2000;
 /** Vote-count lead a challenger name needs over the cluster's current name to
  *  flip it — hysteresis against hint flicker (continuous re-resolve). */
@@ -226,12 +230,13 @@ export class ClusterNameBinder {
   }
 
   /** Per-name lit-time over the commit window (± tolerance/support slack), flicker-debounced. */
-  private aggregate(commit: CommitInfo): Map<string, { ms: number; supportMs: number; lastStart: number }> {
+  private aggregate(commit: CommitInfo): Map<string, { ms: number; supportMs: number; lastStart: number; litMs: number }> {
     const windowStart = commit.tStartMs - this.matchToleranceMs;
     const windowEnd = commit.tEndMs + this.matchToleranceMs;
     const supportStart = commit.tStartMs - HINT_SUPPORT_SLACK_MS;
     const supportEnd = commit.tEndMs + HINT_SUPPORT_SLACK_MS;
-    const agg = new Map<string, { ms: number; supportMs: number; lastStart: number }>();
+    const commitEnd = Math.max(commit.tEndMs, commit.tStartMs + 1);
+    const agg = new Map<string, { ms: number; supportMs: number; lastStart: number; litMs: number }>();
 
     for (const log of this.turns.values()) {
       for (const turn of log) {
@@ -243,8 +248,9 @@ export class ClusterNameBinder {
         if (o <= 0) continue;
         const support = Math.max(0, Math.min(turnEnd, supportEnd) - Math.max(turn.tStartMs, supportStart));
         if (support <= 0) continue;
-        const a = agg.get(turn.name) ?? { ms: 0, supportMs: 0, lastStart: -Infinity };
+        const a = agg.get(turn.name) ?? { ms: 0, supportMs: 0, lastStart: -Infinity, litMs: 0 };
         a.ms += o; a.supportMs += support; a.lastStart = Math.max(a.lastStart, turn.tStartMs);
+        a.litMs += Math.max(0, Math.min(turnEnd, commitEnd) - Math.max(turn.tStartMs, commit.tStartMs));
         agg.set(turn.name, a);
       }
     }
@@ -259,7 +265,7 @@ export class ClusterNameBinder {
     // Most overlap-ms wins; on a near-tie (within RECENCY_TIE_MS) the MORE RECENT
     // hint wins — so a previous speaker's still-open turn can't out-vote the speaker
     // who actually just started.
-    let best: { name: string; ms: number; supportMs: number; lastStart: number } | null = null;
+    let best: { name: string; ms: number; supportMs: number; lastStart: number; litMs: number } | null = null;
     let totalSupportMs = 0;
     for (const [name, a] of agg) {
       totalSupportMs += a.supportMs;
@@ -268,12 +274,24 @@ export class ClusterNameBinder {
       else if (a.supportMs >= best.supportMs - RECENCY_TIE_MS && a.lastStart > best.lastStart) best = { name, ...a };
     }
     if (!best) return null;
+    // Two speakers lit through the whole commit split the support evenly, so confidence is
+    // ~0.5 and the floor below would refuse the name recency has just picked (Zoom, #1723:
+    // conf=0.50, candidates=2). Only that true tie is exempt from the floor. A handover, where
+    // one tile goes dark as the next lights, is not one: the commit belongs to the first
+    // speaker, and naming the second would put words under the wrong name.
+    const winner = best;
+    const others = [...agg.entries()].filter(([name]) => name !== winner.name).map(([, a]) => a);
+    const spansCommit = (litMs: number): boolean => litMs >= commitDur * TRUE_TIE_MIN_LIT;
+    const recencySeparated = others.length === 1
+      && winner.lastStart > others[0].lastStart
+      && spansCommit(winner.litMs) && spansCommit(others[0].litMs)
+      && Math.abs(winner.supportMs - others[0].supportMs) <= TRUE_TIE_SPREAD * Math.max(winner.supportMs, others[0].supportMs);
     const coverage = Math.min(1, best.supportMs / commitDur);
     const confidence = totalSupportMs > 0 ? best.supportMs / totalSupportMs : 0;
     const requiredSupport = Math.min(MIN_MATCH_SUPPORT_MS, commitDur * 0.8);
     if (best.supportMs < requiredSupport) return null;
     if (coverage < MIN_MATCH_COVERAGE) return null;
-    if (confidence < MIN_MATCH_CONFIDENCE) return null;
+    if (!recencySeparated && confidence < MIN_MATCH_CONFIDENCE) return null;
     return { name: best.name, confidence: Math.min(coverage, confidence) };
   }
 

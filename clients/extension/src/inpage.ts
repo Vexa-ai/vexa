@@ -8,13 +8,15 @@
  * postMessage the chunk to the content script, which relays it to the background
  * service worker's WebSocket (capture.v1 → the desktop ingest).
  *
- * ZOOM / MS TEAMS (MIXED lane): the inpage does NOT capture audio — the offscreen
- * document captures the whole tab's mixed audio (chrome.tabCapture → channel 999,
- * diarized by the desktop's mixed pipeline). The inpage's only job for these is to
- * emit speaker-name HINTS from the zoom-speakers / msteams-speakers DOM
+ * ZOOM / MS TEAMS (MIXED lane): the remote side is captured by the offscreen
+ * document (the whole tab's mixed audio, chrome.tabCapture → channel 999, diarized
+ * by the desktop's mixed pipeline). In the page, two things happen: from page load
+ * it emits speaker-name HINTS from the zoom-speakers / msteams-speakers DOM
  * (post('speaker_activity', …); Zoom 'dom-active', Teams blue-square 'dom-outline'),
  * which the background relays as capture.v1 active-speaker events to name the
- * mixed clusters server-side.
+ * mixed clusters server-side; and it captures the local microphone ("You",
+ * channel 1000) while the person has it switched on (local-mic.ts), between the
+ * background's BEGIN_CAPTURE and END_CAPTURE.
  *
  * It must run in the MAIN world (not the isolated content-script world) so it
  * can read the page-assigned el.srcObject MediaStream objects directly.
@@ -30,6 +32,7 @@ import {
   createPcmCaptureNode,
 } from '@vexa/gmeet-capture';
 import { onHost } from './meeting';
+import { MIC_INDEX } from './local-mic';
 import { createZoomSpeakers, ZoomSpeakers, createZoomChat, ZoomChat } from '@vexa/zoom-capture';
 import { createTeamsSpeakers, TeamsSpeakers, createTeamsChat, TeamsChat } from '@vexa/teams-capture';
 import { createRecordingTap, type RecordingTap } from '@vexa/record-chunker';
@@ -55,6 +58,9 @@ import { createRecordingTap, type RecordingTap } from '@vexa/record-chunker';
   const TARGET_SAMPLE_RATE = 16000;
 
   let running = false;
+  // Counts starts. A start waits several times (the permission prompt, the audio worklet, the
+  // participants' media); after each wait it goes on only if it was not stopped meanwhile.
+  let startCount = 0;
   let countTimer: number | null = null;
   const contexts: AudioContext[] = [];
 
@@ -70,9 +76,6 @@ import { createRecordingTap, type RecordingTap } from '@vexa/record-chunker';
   // channels). Fed glow edges from gmeet-speakers; queried per audio frame below.
   const channelBinder = new GmeetChannelBinder();
 
-  // Reserved high index for the local microphone ("You"), kept clear of the
-  // 0-based participant element indices.
-  const MIC_INDEX = 1000;
   let micStream: MediaStream | null = null;
 
   function post(type: string, payload: any) {
@@ -182,40 +185,52 @@ import { createRecordingTap, type RecordingTap } from '@vexa/record-chunker';
    * page media elements; your own voice does not, so we grab it directly. The
    * Meet origin already holds mic permission, so this won't re-prompt.
    */
-  async function startMic(): Promise<void> {
+  async function startMic(live: () => boolean): Promise<void> {
     if (window !== window.top) return; // mic belongs to the top frame only
+    let stream: MediaStream | null = null;
     try {
-      micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!live()) { release(stream); return; }   // stopped while the permission prompt was open
+      micStream = stream;
       const ctx = new AudioContext({ sampleRate: TARGET_SAMPLE_RATE });
-      const source = ctx.createMediaStreamSource(micStream);
+      contexts.push(ctx);
+      const source = ctx.createMediaStreamSource(stream);
       // AudioWorklet (audio-thread) — the deprecated ScriptProcessor duplicated
       // mic buffers under main-thread load (the captured-audio stutter).
       const node = await createPcmCaptureNode(ctx, (data) => {
-        if (!running) return;
+        if (!live()) return;
         let maxVal = 0;
         for (let i = 0; i < data.length; i++) { const a = Math.abs(data[i]); if (a > maxVal) maxVal = a; }
         if (maxVal > 0.005 && isCurrent()) post('audio', { index: MIC_INDEX, pcm: Array.from(data) });
       });
+      if (!live()) return;   // stop() released the stream and closed the context
       source.connect(node);
       node.connect(ctx.destination);
-      contexts.push(ctx);
       post('speakers', { speakers: { [MIC_INDEX]: 'You' } });
       console.log(`${TAG} microphone capture started ("You")`);
     } catch (err: any) {
       console.log(`${TAG} mic capture unavailable: ${err.message}`);
-      micStream = null;
+      if (stream) release(stream);
+      if (micStream === stream) micStream = null;
     }
+  }
+
+  function release(stream: MediaStream): void {
+    for (const t of stream.getTracks()) { try { t.stop(); } catch { /* ignore */ } }
   }
 
   async function start() {
     if (running || !isCurrent()) return;   // a superseded instance never captures
     running = true;
+    const mine = ++startCount;
+    const live = () => running && startCount === mine && isCurrent();
     console.log(`${TAG} starting capture`);
 
     startSpeakerAttribution();
 
     // Your own voice first.
-    await startMic();
+    await startMic(live);
+    if (!live()) return;
     post('capture-started', { streams: streamCount() });
 
     // Per-participant in-page capture is GOOGLE MEET ONLY — Meet exposes native
@@ -225,7 +240,7 @@ import { createRecordingTap, type RecordingTap } from '@vexa/record-chunker';
     // for them. (Teams Web does expose per-participant WebRTC tracks, but we
     // deliberately do NOT use them — Teams follows Zoom's mixed path exactly.)
     if (onHost(location.hostname, 'meet.google.com')) {
-      gmeetCapture = createGmeetCapture({
+      const capture = createGmeetCapture({
         log: (m) => console.log(`${TAG} ${m}`),
         // Name this channel by PER-CHANNEL correlation: the tile whose glow ONSET
         // aligned with this channel's audio onset (capture.v1 speakerName). NOT the
@@ -241,7 +256,9 @@ import { createRecordingTap, type RecordingTap } from '@vexa/record-chunker';
           post('audio', { index, pcm: Array.from(pcm), speakerName });
         },
       });
-      await gmeetCapture.start();
+      gmeetCapture = capture;
+      await capture.start();
+      if (!live()) return;   // stop() stopped this capture
       // RECORDING tap — the combined meeting mix (all participants) → recording.v1
       // chunks → content → background → desktop (master.webm on stop). Independent of
       // the per-channel transcription capture above; best-effort, never blocks capture.
@@ -273,7 +290,7 @@ import { createRecordingTap, type RecordingTap } from '@vexa/record-chunker';
     if (recordingTap) { recordingTap.stop().catch(() => { /* */ }); recordingTap = null; }
     if (gmeetCapture) { gmeetCapture.stop(); gmeetCapture = null; }
     if (countTimer !== null) { clearInterval(countTimer); countTimer = null; }
-    if (micStream) { for (const t of micStream.getTracks()) { try { t.stop(); } catch { /* ignore */ } } micStream = null; }
+    if (micStream) { release(micStream); micStream = null; }
     for (const ctx of contexts) { try { ctx.close(); } catch { /* ignore */ } }
     contexts.length = 0;
     console.log(`${TAG} capture stopped`);
@@ -285,7 +302,12 @@ import { createRecordingTap, type RecordingTap } from '@vexa/record-chunker';
     const data = event.data;
     if (!data || data.__vexaControl !== true) return;
     if (data.command === 'vexa-start') start();
-    else if (data.command === 'vexa-stop') stop();
+    else if (data.command === 'vexa-stop') {
+      stop();
+      // On Zoom and Teams this only releases the microphone. The speaker hints ran before it
+      // was opened (from page load) and the tab audio still needs them, so they come back.
+      if (isCurrent() && !onHost(location.hostname, 'meet.google.com')) startSpeakerAttribution();
+    }
   });
 
   // ── Telemetry: page-context diagnostics, posted every 5s ────────────────

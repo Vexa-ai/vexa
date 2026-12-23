@@ -33,7 +33,8 @@ terminal, leaves this module's index, and the very next sweep of the same feed f
 and creates a sibling that is due on sight — a fresh bot every sync interval until the grace window
 closes (live 2026-08-17). So the replacement row CARRIES that spent attempt forward
 (``_spent_attempt``), scoped to the OCCURRENCE and not the UID: a weekly meeting whose bot failed
-today still sends one tomorrow.
+today still sends one tomorrow. The attempt stamps belong to that occurrence, so a row sync moves to
+another occurrence drops them (``_attempt_reset``).
 
 A **SERVED** or **USER_STOPPED** occurrence is finished, and recreating it hands the sweep a row to
 send a second bot on. That is exactly what happened on one deployment: meeting 90007 was deliberately
@@ -89,7 +90,8 @@ def _next_occurrence(comp, *, window_start: datetime, window_end: datetime,
     (EXDATE-respecting) for a recurring event. ``None`` when nothing falls in the window.
     ``skip`` = occurrence datetimes claimed by RECURRENCE-ID override components — those
     instances belong to the overrides, never to the master's expansion."""
-    dtstart = _as_utc(comp.get("DTSTART") and comp.get("DTSTART").dt)
+    raw_dtstart = comp.get("DTSTART") and comp.get("DTSTART").dt
+    dtstart = _as_utc(raw_dtstart)
     if dtstart is None:
         return None
     rrule_prop = comp.get("RRULE")
@@ -98,8 +100,16 @@ def _next_occurrence(comp, *, window_start: datetime, window_end: datetime,
 
     from dateutil.rrule import rrulestr
 
+    # Expand in the event's OWN timezone, never in UTC. A recurrence is a WALL-CLOCK rule
+    # ("every Wednesday at 15:00 in Madrid"), so stepping a UTC-normalised DTSTART pins every
+    # instance to the offset the series happened to start with: a rule created in winter fires
+    # an hour late all summer, and one created in summer fires an hour early all winter. The
+    # seed keeps its tzinfo and each occurrence is converted below, where the offset is
+    # recomputed per instance. This also keeps EXDATE comparable: exclusions carry their own
+    # correct offset, so a mismatched expansion silently resurrects cancelled instances.
+    seed = raw_dtstart if isinstance(raw_dtstart, datetime) and raw_dtstart.tzinfo else dtstart
     try:
-        rule = rrulestr(rrule_prop.to_ical().decode(), dtstart=dtstart)
+        rule = rrulestr(rrule_prop.to_ical().decode(), dtstart=seed)
     except (ValueError, TypeError):
         return None
     exdates: set[datetime] = set(skip or ())
@@ -416,6 +426,20 @@ def _same_occurrence(left: Any, right: Any) -> bool:
     return abs((a - b).total_seconds()) <= OCCURRENCE_MATCH_S
 
 
+# What the auto-join sweep stamps about ONE occurrence: the refusal, the dispatch attempt, the backoff.
+_ATTEMPT_KEYS = ("auto_join_error", "auto_join_last_attempt", "auto_join_next_retry")
+
+
+def _attempt_reset(data: dict, scheduled_at: Any) -> dict:
+    """The ``update_planned_meeting`` patch that drops a row's auto-join attempt stamps when sync
+    moves it to ANOTHER occurrence. A nudge inside ``OCCURRENCE_MATCH_S`` is the same occurrence and
+    keeps them — the backoff is still owed. All three keys go, not only those in ``data``: the sweep
+    may stamp the row between this tick's read and the store's locked write."""
+    if _same_occurrence(data.get("scheduled_at"), scheduled_at):
+        return {}
+    return dict.fromkeys(_ATTEMPT_KEYS)
+
+
 def _finished_row(row: Optional[dict], ev: dict) -> Optional[dict]:
     """The terminal row that already FINISHED this event's occurrence, or ``None``.
 
@@ -609,6 +633,7 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
                 updates["title"] = ev["title"]
             if data.get("scheduled_at") != ev["scheduled_at"]:
                 updates["scheduled_at"] = ev["scheduled_at"]
+                updates.update(_attempt_reset(data, ev["scheduled_at"]))
             # link updates only when the feed CARRIES a link — a link-less event never strips an
             # armed row's link (and never churns the row back to 'unknown' every sweep)
             if ev["platform"] and (row.get("native_meeting_id") != ev["native_meeting_id"] or row.get("platform") != ev["platform"]):
@@ -654,6 +679,7 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
                 adopted = await store.update_planned_meeting(user_id, manual["id"], {
                     **source_patch,
                     "scheduled_at": ev["scheduled_at"],
+                    **_attempt_reset(manual_data, ev["scheduled_at"]),
                 })
                 if isinstance(adopted, dict) and not adopted.get("error"):
                     by_uid_row = dict(adopted)

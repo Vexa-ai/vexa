@@ -13,12 +13,14 @@ import {
   jitsiRejectionTexts,
   jitsiRemovalTexts,
 } from "./selectors";
+import { jitsiFrame } from "./frame";
 
 /** The app's own runtime verdict — the SAME probe join/admission/removal all trust.
  *  jitsi-meet exposes the APP global on every stock deployment; "no-api" = a custom
  *  build stripped it, so the caller falls back to DOM signals. */
 export async function getAppJoinedState(page: Page): Promise<"joined" | "not-joined" | "no-api"> {
-  return await page.evaluate(() => {
+  const frame = await jitsiFrame(page);
+  return await frame.evaluate(() => {
     try {
       const app = (globalThis as any).APP;
       if (app?.conference?.isJoined) return app.conference.isJoined() === true ? "joined" : "not-joined";
@@ -53,7 +55,8 @@ function membersOnlyLatched(page: Page): boolean {
  *  deployments where the store IS populated). On stock meet.jit.si the members-only latch above
  *  is the primary signal; this returns "no-api" pre-admission when the store isn't wired. */
 export async function getLobbyState(page: Page): Promise<"lobby" | "not-lobby" | "no-api"> {
-  return await page.evaluate(() => {
+  const frame = await jitsiFrame(page);
+  return await frame.evaluate(() => {
     try {
       const app = (globalThis as any).APP;
       const state = app?.store?.getState?.();
@@ -69,8 +72,9 @@ export async function getLobbyState(page: Page): Promise<"lobby" | "not-lobby" |
 
 /** The hangup control is footer-only — never rendered on the prejoin or lobby screens. */
 export async function isHangupVisible(page: Page): Promise<boolean> {
+  const frame = await jitsiFrame(page);
   for (const sel of jitsiHangupButtonSelectors) {
-    if (await page.locator(sel).first().isVisible({ timeout: 300 }).catch(() => false)) return true;
+    if (await frame.locator(sel).first().isVisible({ timeout: 300 }).catch(() => false)) return true;
   }
   return false;
 }
@@ -99,13 +103,14 @@ export async function isAdmitted(page: Page): Promise<boolean> {
     const inLobby = await isInLobby(page);
     if (inLobby) return false;
 
-    const prejoinPresent = await page.evaluate((sels: string[]) => {
+    const frame = await jitsiFrame(page);
+    const prejoinPresent = await frame.evaluate((sels: string[]) => {
       return sels.some((s) => !!document.querySelector(s));
     }, jitsiPrejoinScreenSelectors).catch(() => true);
     if (prejoinPresent) return false;
 
     for (const sel of jitsiConferenceIndicators) {
-      if (await page.locator(sel).first().isVisible({ timeout: 300 }).catch(() => false)) return true;
+      if (await frame.locator(sel).first().isVisible({ timeout: 300 }).catch(() => false)) return true;
     }
     return false;
   } catch {
@@ -125,11 +130,12 @@ async function isInLobby(page: Page): Promise<boolean> {
     if ((await getLobbyState(page)) === "lobby") return true;
 
     // DOM fallback: explicit lobby/knock screens + APP-stripped custom builds.
+    const frame = await jitsiFrame(page);
     for (const sel of jitsiLobbyIndicators) {
-      const visible = await page.locator(sel).first().isVisible({ timeout: 200 }).catch(() => false);
+      const visible = await frame.locator(sel).first().isVisible({ timeout: 200 }).catch(() => false);
       if (visible) return true;
     }
-    return await page.evaluate((texts: string[]) => {
+    return await frame.evaluate((texts: string[]) => {
       const bodyText = document.body?.innerText || "";
       return texts.some((t) => bodyText.toLowerCase().includes(t.toLowerCase()));
     }, jitsiLobbyTexts).catch(() => false);
@@ -141,7 +147,8 @@ async function isInLobby(page: Page): Promise<boolean> {
 /** Detect a lobby decline, a kick, or a terminated conference (terminal states). */
 async function isRejectedOrEnded(page: Page): Promise<string | null> {
   try {
-    return await page.evaluate((texts: string[]) => {
+    const frame = await jitsiFrame(page);
+    return await frame.evaluate((texts: string[]) => {
       const bodyText = (document.body?.innerText || "").toLowerCase();
       for (const t of texts) if (bodyText.includes(t.toLowerCase())) return t;
       return null;

@@ -1,0 +1,206 @@
+/**
+ * The background worker releases what a session opened: on a switch-off, a lost connection, a stop,
+ * a tab that left the meeting, and a restart of the worker. Drives the shipped background.ts over a
+ * stub `chrome` and WebSocket.
+ * Run: npx tsx src/background-release.test.ts
+ */
+const g = globalThis as any;
+let failed = 0;
+const check = (name: string, cond: boolean, detail = ''): void => {
+  console.log(`  ${cond ? '✅' : '❌'} ${name}${cond ? '' : `  — ${detail}`}`);
+  if (!cond) failed++;
+};
+const settle = async (): Promise<void> => { for (let i = 0; i < 60; i++) await Promise.resolve(); };
+
+// ── stubs ──
+const event = () => { const fns: any[] = []; return { addListener: (f: any) => fns.push(f), fire: (...a: any[]) => fns.forEach((f) => f(...a)) }; };
+const area = (data: Record<string, any>) => ({
+  data,
+  async get(keys: string[]) { return Object.fromEntries(keys.filter((k) => k in data).map((k) => [k, data[k]])); },
+  async set(v: Record<string, any>) { Object.assign(data, v); },
+  async remove(k: string) { delete data[k]; },
+});
+const toTab: { tab: number; type: string }[] = [];
+const toExtension: string[] = [];
+const local = area({ apiKey: 'k', autoStart: true });
+const sessionArea = area({});
+let offscreenOpen = true;   // left open by a worker that is gone
+let activeTab: any;
+let mint: () => string | undefined = () => 'stream-2';
+const chrome: any = {
+  runtime: {
+    id: 'ext', lastError: undefined, onMessage: event(), getURL: (p: string) => `chrome-extension://ext/${p}`,
+    async sendMessage(m: any) { if (m.type !== 'STATUS') toExtension.push(m.type); return { ok: true }; }, reload() {},
+  },
+  storage: { local, session: sessionArea, onChanged: event() },
+  tabs: {
+    onRemoved: event(), onUpdated: event(),
+    async sendMessage(tab: number, m: any) { toTab.push({ tab, type: m.type }); },
+    async query(q: any) { return q.active ? [activeTab] : []; },
+  },
+  offscreen: {
+    Reason: {}, async hasDocument() { return offscreenOpen; },
+    async createDocument() { offscreenOpen = true; }, async closeDocument() { offscreenOpen = false; },
+  },
+  tabCapture: { getMediaStreamId: (_o: any, cb: (id?: string) => void) => cb(mint()) },
+  scripting: { async executeScript() {} },
+  sidePanel: { async setPanelBehavior() {}, async open() {} },
+  action: { onClicked: event() },
+};
+class Socket {
+  static OPEN = 1;
+  static all: Socket[] = [];
+  readyState = 0; sent: ArrayBuffer[] = []; closed = false;
+  onmessage: any; onclose: any; onerror: any;
+  constructor(readonly url: string) { Socket.all.push(this); }
+  send(b: ArrayBuffer) { this.sent.push(b); }
+  close() { this.closed = true; this.readyState = 3; }
+  ready() { this.readyState = 1; this.onmessage({ data: JSON.stringify({ type: 'ready', meeting_id: 1 }) }); }
+  drop(error = false) { this.readyState = 3; if (error) this.onerror(); this.onclose(); }
+}
+g.chrome = chrome;
+g.WebSocket = Socket;
+g.fetch = async () => ({ text: async () => 'stamp' });
+g.setInterval = () => 0;
+const timers: (() => void)[] = [];
+g.setTimeout = (f: () => void) => { timers.push(f); return 0; };
+
+const ZOOM = { id: 7, url: 'https://app.zoom.us/wc/12345678901/start' };
+const MEET = { id: 8, url: 'https://meet.google.com/abc-defg-hij' };
+const say = (m: any, tab?: number) => chrome.runtime.onMessage.fire(m, tab ? { tab: { id: tab } } : {}, () => {});
+const voice = (index: number, tab?: number) => say({ type: 'audio', index, pcm: [0.5, 0.5] }, tab);
+const last = () => Socket.all[Socket.all.length - 1];
+const pageGot = (type: string, tab = ZOOM.id) => toTab.filter((m) => m.type === type && m.tab === tab).length;
+const forget = () => { toTab.length = 0; toExtension.length = 0; };
+async function setMic(on: boolean) {
+  local.data.captureMic = on;
+  chrome.storage.onChanged.fire({ captureMic: { newValue: on } }, 'local');
+  await settle();
+}
+async function start(tab: any): Promise<Socket> {
+  activeTab = tab;
+  say({ type: 'START' });
+  await settle();
+  last().ready();
+  await settle();
+  return last();
+}
+async function stop() { say({ type: 'STOP' }); await settle(); }
+
+async function main() {
+  await import('./background.js');
+  await settle();
+  console.log('\n=== the worker restarted ===');
+  check('what a previous worker left open in the offscreen document is closed', !offscreenOpen);
+
+  for (const error of [false, true]) {
+    console.log(`\n=== switched on, connection ${error ? 'fails' : 'drops'}, switched off, new session ===`);
+    await setMic(true);
+    const first = await start(ZOOM);
+    check('the page is told to open the microphone', pageGot('BEGIN_CAPTURE') === 1);
+    voice(1000, ZOOM.id);
+    check('its audio is sent', first.sent.length === 1);
+    forget();
+    first.drop(error);
+    await settle();
+    check('the drop releases the microphone', pageGot('END_CAPTURE') === 1, JSON.stringify(toTab));
+    check('and the tab audio', toExtension.includes('TAB_CAPTURE_STOP'), toExtension.join());
+    forget();
+    await setMic(false);
+    check('the switch-off reaches the page with no session running', pageGot('END_CAPTURE') === 1);
+    const second = await start(ZOOM);
+    voice(1000, ZOOM.id);
+    voice(999);
+    check('the new session does not open the microphone', pageGot('BEGIN_CAPTURE') === 0);
+    check('and sends the tab audio only', second.sent.length === 1, `${second.sent.length} frame(s)`);
+    check('tab audio is attached again without a click', toExtension.includes('TAB_CAPTURE_START'), toExtension.join());
+    await stop();
+    forget();
+  }
+
+  console.log('\n=== a drop, then a reconnect with the setting on ===');
+  await setMic(true);
+  (await start(ZOOM)).drop();
+  await settle(); forget();
+  const again = await start(ZOOM);
+  check('the microphone opens again', pageGot('BEGIN_CAPTURE') === 1);
+  voice(1000, ZOOM.id);
+  check('and its audio is sent', again.sent.length === 1);
+  voice(1000, 99);
+  check('audio of another tab is not', again.sent.length === 1);
+  forget();
+  await setMic(false);
+  voice(1000, ZOOM.id);
+  check('switched off in the running session: released, nothing more sent', pageGot('END_CAPTURE') === 1 && again.sent.length === 1);
+  await stop();
+  again.onclose?.();
+  forget();
+
+  console.log('\n=== the close event of an ended session ===');
+  const old = await start(ZOOM);
+  await stop();
+  const next = await start(ZOOM);
+  forget();
+  old.onclose(); old.onerror();
+  await settle();
+  check('leaves the running session alone', toTab.length === 0 && !next.closed);
+  await stop();
+
+  console.log('\n=== Google Meet and the voice note ===');
+  const meet = await start(MEET);
+  forget();
+  meet.drop();
+  await settle();
+  check('a drop releases the page capture on Meet', pageGot('END_CAPTURE', MEET.id) === 1);
+  const note = await start({ id: 9, url: 'https://example.org/' });
+  voice(1000);
+  check('a voice note is not governed by the switch', note.sent.length === 1);
+  forget();
+  note.drop();
+  await settle();
+  check('a drop releases the voice-note microphone', toExtension.includes('NOTE_CAPTURE_STOP'));
+
+  console.log('\n=== stopped while something was still opening ===');
+  activeTab = MEET;
+  const sockets = Socket.all.length;
+  say({ type: 'START' });
+  await stop();
+  check('a stop before the connection opens leaves it closed', Socket.all.length === sockets);
+  await start(MEET);
+  timers.length = 0;
+  chrome.tabs.onUpdated.fire(MEET.id, { status: 'complete' }, MEET);
+  await stop();
+  forget();
+  timers.splice(0).forEach((f) => f());
+  check('a stop right after a reload is not undone', pageGot('BEGIN_CAPTURE', MEET.id) === 0);
+
+  console.log('\n=== after a stop ===');
+  const count = Socket.all.length;
+  say({ type: 'AUTO_START', url: MEET.url }, MEET.id);
+  await settle();
+  check('the same meeting does not start again by itself', Socket.all.length === count);
+  say({ type: 'AUTO_START', url: 'https://meet.google.com/xyz-abcd-efg' }, MEET.id);
+  await settle();
+  check('another meeting in that tab does', Socket.all.length === count + 1);
+  await stop();
+  await start(MEET);
+  check('Start begins the stopped meeting again', Socket.all.length === count + 2);
+
+  console.log('\n=== the tab leaves ===');
+  forget();
+  chrome.tabs.onUpdated.fire(MEET.id, { url: 'https://meet.google.com/landing' }, { ...MEET, url: 'https://meet.google.com/landing' });
+  await settle();
+  check('a page that is not the meeting ends the session', last().closed && pageGot('END_CAPTURE', MEET.id) === 1);
+  await start(ZOOM);
+  chrome.tabs.onUpdated.fire(ZOOM.id, { url: 'https://app.zoom.us/wc/' }, ZOOM);
+  check('an in-call address without the id does not', !last().closed);
+  forget();
+  chrome.tabs.onRemoved.fire(ZOOM.id);
+  await settle();
+  check('closing the tab ends it', last().closed && toExtension.includes('TAB_CAPTURE_STOP'));
+
+  if (failed) throw new Error(`background-release: ${failed} check(s) failed`);
+  console.log('\n✅ background-release: every end of a session releases what it opened.');
+}
+main().catch((e) => { throw e; });
+export {};

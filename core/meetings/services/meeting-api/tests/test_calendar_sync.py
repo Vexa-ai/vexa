@@ -42,8 +42,9 @@ def _ics(*events: str) -> str:
 
 def _event(uid="uid-1", summary="Weekly sync", start="20260708T150000Z",
            location="https://meet.google.com/abc-defg-hij", rrule=None,
-           status=None, description=None) -> str:
-    lines = [f"BEGIN:VEVENT\r\nUID:{uid}\r\nDTSTAMP:20260701T000000Z\r\nDTSTART:{start}\r\n"
+           status=None, description=None, tzid=None) -> str:
+    dtstart = f"DTSTART;TZID={tzid}:{start}" if tzid else f"DTSTART:{start}"
+    lines = [f"BEGIN:VEVENT\r\nUID:{uid}\r\nDTSTAMP:20260701T000000Z\r\n{dtstart}\r\n"
              f"SUMMARY:{summary}\r\n"]
     if location:
         lines.append(f"LOCATION:{location}\r\n")
@@ -143,6 +144,29 @@ def test_parse_weekly_rrule_imports_only_next_occurrence():
     (ev,) = parsed["events"]
     assert ev["scheduled_at"] == "2026-07-08T15:00:00+00:00"  # today's occurrence, not all of them
     assert len(parsed["events"]) == 1
+
+
+def test_parse_weekly_rrule_keeps_the_events_wall_clock_across_dst():
+    # A weekly meeting created in WINTER (Europe/Madrid = UTC+1) still happens at 15:00 local
+    # in SUMMER (UTC+2), i.e. at 13:00Z - not at 14:00Z. Expanding the rule from a DTSTART that
+    # was already normalised to UTC pins every occurrence to the offset of the FIRST one, so
+    # every summer instance lands an hour late and the auto-join window (lead 120s / grace 600s)
+    # misses the meeting entirely.
+    parsed = parse_ics(_ics(_event(start="20251203T150000", tzid="Europe/Madrid",
+                                   rrule="FREQ=WEEKLY;BYDAY=WE")), now=NOW)
+    (ev,) = parsed["events"]
+    assert ev["scheduled_at"] == "2026-07-08T13:00:00+00:00"
+
+
+def test_parse_exdate_matches_after_a_dst_change():
+    # The same normalisation bug makes EXDATE comparison miss: the cancelled instance is stored
+    # with the correct summer offset while the expansion produces the winter one, so a cancelled
+    # occurrence quietly comes back to life.
+    parsed = parse_ics(_ics(_event(start="20251203T150000", tzid="Europe/Madrid",
+                                   rrule="FREQ=WEEKLY;BYDAY=WE") .replace(
+        "END:VEVENT", "EXDATE;TZID=Europe/Madrid:20260708T150000\r\nEND:VEVENT")), now=NOW)
+    (ev,) = parsed["events"]
+    assert ev["scheduled_at"] == "2026-07-15T13:00:00+00:00"  # the excluded 08.07 is skipped
 
 
 def test_parse_cancelled_event_surfaces_as_cancellation():
@@ -912,6 +936,95 @@ async def test_terminal_row_the_sweep_never_dispatched_for_owes_no_backoff():
     fresh = next(r for r in await store.list_meetings(USER) if r["status"] == "scheduled")
     assert "auto_join_last_attempt" not in fresh["data"]
     assert "auto_join_error" not in fresh["data"]
+
+
+_ATTEMPT_KEYS = ("auto_join_error", "auto_join_last_attempt", "auto_join_next_retry")
+
+
+async def test_a_failed_occurrence_does_not_mark_the_next_one():
+    """The attempt stamps belong to the OCCURRENCE. The replacement row of a failed occurrence
+    inherits them (``_spent_attempt``), but once that occurrence is over, sync moves the same row to
+    the next one — and the stamps must not ride along, or next week's row looks broken.
+    """
+    store, repo, runtime = _storm_rig()
+    weekly = _ics(_event(start="20260708T150000Z", rrule="FREQ=WEEKLY"))
+
+    # 1. today's occurrence imports, the sweep sends the bot, the bot fails to join
+    await sync_user(store, USER, parse_ics(weekly, now=START))
+    assert (await _sweep(repo, runtime, START))["spawned"] == 1
+    (first,) = await store.list_meetings(USER)
+    store._meetings[first["id"]]["status"] = "failed"
+
+    # 2. the replacement row of the SAME occurrence still inherits the spent attempt
+    await sync_user(store, USER, parse_ics(weekly, now=START + timedelta(seconds=10)))
+    fresh = next(r for r in await store.list_meetings(USER) if r["id"] != first["id"])
+    assert fresh["data"]["auto_join_last_attempt"] == START.isoformat()
+    assert "backoff" in fresh["data"]["auto_join_error"]
+
+    # 3. today's occurrence is over — sync moves that row to next week's, without today's stamps
+    result = await sync_user(store, USER, parse_ics(weekly, now=START + timedelta(hours=2)))
+    assert result["counts"]["updated"] == 1
+    moved = next(r for r in await store.list_meetings(USER) if r["id"] == fresh["id"])
+    assert moved["data"]["scheduled_at"] == "2026-07-15T15:00:00+00:00"
+    for key in _ATTEMPT_KEYS:
+        assert key not in moved["data"], f"{key} rode along to the next occurrence"
+
+    # 4. next week's occurrence dispatches as any armed row does
+    counters = await _sweep(repo, runtime, START + timedelta(days=7))
+    assert counters["due"] == 1 and counters["spawned"] == 1
+
+
+async def test_a_nudged_start_keeps_the_attempt():
+    """A start nudged inside ``OCCURRENCE_MATCH_S`` is the SAME occurrence: the attempt and its
+    backoff are still owed. Past it, the row is another occurrence and the stamps go."""
+    store, _repo, _runtime = _storm_rig()
+    stamps = {
+        "auto_join_error": "bot workload failed to start",
+        "auto_join_last_attempt": START.isoformat(),
+        "auto_join_next_retry": (START + timedelta(minutes=5)).isoformat(),
+    }
+    mid = store.seed_meeting(
+        user_id=USER, platform="google_meet", native_meeting_id="abc-defg-hij",
+        status="scheduled", data={"calendar_uid": "uid-1", "auto_join": True,
+                                  "scheduled_at": START.isoformat(), **stamps},
+    )
+    before = START - timedelta(hours=1)
+
+    # 240s later — inside the 300s match, the same occurrence
+    await sync_user(store, USER, parse_ics(_ics(_event(start="20260708T150400Z")), now=before))
+    data = store._meetings[mid]["data"]
+    assert data["scheduled_at"] == "2026-07-08T15:04:00+00:00"
+    for key, value in stamps.items():
+        assert data[key] == value
+
+    # 30 minutes later — past the match, another occurrence
+    await sync_user(store, USER, parse_ics(_ics(_event(start="20260708T153000Z")), now=before))
+    data = store._meetings[mid]["data"]
+    assert data["scheduled_at"] == "2026-07-08T15:30:00+00:00"
+    for key in _ATTEMPT_KEYS:
+        assert key not in data
+
+
+async def test_adopting_a_manual_plan_for_another_occurrence_drops_its_attempt():
+    """Adoption writes ``scheduled_at`` too, so it follows the same rule as the by-UID path: a
+    manual plan on the link, stamped for another start, is adopted without those stamps."""
+    store = InMemoryTranscriptStore()
+    mid = store.seed_meeting(
+        user_id=USER, platform="google_meet", native_meeting_id="abc-defg-hij",
+        status="scheduled", data={"auto_join": True, "scheduled_at": START.isoformat(),
+                                  "auto_join_error": "bot workload failed to start",
+                                  "auto_join_last_attempt": START.isoformat()},
+    )
+
+    result = await sync_user(store, USER, parse_ics(_ics(_event(start="20260715T150000Z")),
+                                                    now=START + timedelta(hours=2)))
+
+    assert result["counts"]["updated"] == 1
+    data = store._meetings[mid]["data"]
+    assert data["calendar_uid"] == "uid-1"
+    assert data["scheduled_at"] == "2026-07-15T15:00:00+00:00"
+    for key in _ATTEMPT_KEYS:
+        assert key not in data
 
 
 # ---- one event's snapshot is ONE event's (live 2026-08-17: 4 UIDs in one snapshot) -----------

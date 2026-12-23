@@ -21,11 +21,29 @@ function sendToInpage(command: string): void {
   window.postMessage({ __vexaControl: true, command }, '*');
 }
 
+// The page keeps running its scripts, and an open microphone, after the extension is switched off,
+// removed or updated. This script then has no extension to relay to: it stops the page's capture,
+// unless a newer copy of it has been injected and the capture is that copy's.
+const root = document.documentElement;
+const relayId = `${Date.now()}-${Math.random()}`;
+root.dataset.vexaRelay = relayId;
+let retired = false;
+function isRetired(): boolean {
+  if (retired) return true;
+  const replaced = !!root.dataset.vexaRelay && root.dataset.vexaRelay !== relayId;
+  if (!replaced && chrome.runtime?.id) return false;
+  retired = true;
+  clearInterval(retireTimer);
+  if (!replaced) sendToInpage('vexa-stop');
+  return true;
+}
+const retireTimer = setInterval(isRetired, 2000);
+
 // Relay messages coming up from the MAIN-world capture loop.
 window.addEventListener('message', (event) => {
   if (event.source !== window) return;
   const data = event.data;
-  if (!data || data.__vexa !== true) return;
+  if (!data || data.__vexa !== true || isRetired()) return;
 
   switch (data.type) {
     case 'audio':
@@ -80,6 +98,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 // to a meeting without a reload — poll for that.
 let lastSeenUrl = '';
 function checkAutoStart(): void {
+  if (isRetired()) return;
   if (location.href === lastSeenUrl) return;
   lastSeenUrl = location.href;
   if (detectMeeting(location.href)) {
@@ -102,7 +121,7 @@ function isTeamsHost(): boolean {
 }
 let teamsReported = false;
 function checkTeamsMeeting(): void {
-  if (teamsReported || !isTeamsHost()) return;
+  if (teamsReported || !isTeamsHost() || isRetired()) return;
   let blob = '';
   try { blob = document.documentElement.outerHTML; } catch { /* */ }
   try { blob += ' ' + JSON.stringify({ ...sessionStorage, ...localStorage }); } catch { /* */ }

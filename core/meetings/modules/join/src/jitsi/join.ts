@@ -8,6 +8,7 @@ import {
   jitsiJoinButtonSelector,
   jitsiGuestEntryTexts,
 } from "./selectors";
+import { addLandedHost, jitsiFrame, setMeetingHosts } from "./frame";
 import { checkUiLocale } from "../shared/ui-locale";
 import { redactMeetingUrl, redactUrlsIn } from "../shared/url-redaction";
 import { gotoMeetingPage } from "../shared/navigation";
@@ -78,7 +79,8 @@ export function buildJitsiMeetingUrl(
 async function enterAsGuestIfGated(page: Page): Promise<boolean> {
   const deadline = Date.now() + 6000;
   while (Date.now() < deadline) {
-    const clicked = await page.evaluate((phrases: string[]) => {
+    const frame = await jitsiFrame(page);
+    const clicked = await frame.evaluate((phrases: string[]) => {
       const candidates = Array.from(
         document.querySelectorAll('button, a, [role="button"]'),
       ) as HTMLElement[];
@@ -97,7 +99,7 @@ async function enterAsGuestIfGated(page: Page): Promise<boolean> {
       return true;
     }
     // No guest affordance yet — if the real jitsi UI is already up, there is no landing.
-    const jitsiUiUp = await page.locator(jitsiNameInputSelector).first()
+    const jitsiUiUp = await frame.locator(jitsiNameInputSelector).first()
       .isVisible({ timeout: 200 }).catch(() => false);
     if (jitsiUiUp || await isAdmitted(page)) return false;
     await page.waitForTimeout(500);
@@ -132,6 +134,19 @@ async function handlePasswordPrompt(page: Page, botConfig: BotConfig): Promise<v
   }
 }
 
+/** Wait for the prejoin name field and return the frame it is in, or null after `timeoutMs`. The
+ *  screen mounts a beat after navigation / the auth landing, in an embed after its <iframe> loads,
+ *  so each round looks for the app's frame again. */
+async function waitForPrejoin(page: Page, timeoutMs: number): Promise<Page | null> {
+  const deadline = Date.now() + timeoutMs;
+  do {
+    const frame = await jitsiFrame(page);
+    if (await frame.locator(jitsiNameInputSelector).first().isVisible().catch(() => false)) return frame;
+    await page.waitForTimeout(300);
+  } while (Date.now() < deadline);
+  return null;
+}
+
 export async function joinJitsiMeeting(
   page: Page,
   meetingUrl: string,
@@ -145,9 +160,11 @@ export async function joinJitsiMeeting(
   attachMembersOnlyWatch(page);
 
   const navUrl = buildJitsiMeetingUrl(meetingUrl, { botName });
+  setMeetingHosts(page, navUrl, botConfig.jitsiHosts);
   log(`[Jitsi] Navigating to: ${redactMeetingUrl(navUrl)}`);
   await gotoMeetingPage(page, navUrl, { waitUntil: "domcontentloaded", timeout: 60000 });
   await page.waitForTimeout(2000);
+  addLandedHost(page);
 
   // Notify the host: joining
   await callJoiningCallback(botConfig);
@@ -165,14 +182,9 @@ export async function joinJitsiMeeting(
   // option) — clear it before waiting on any jitsi UI.
   await enterAsGuestIfGated(page);
 
-  // waitFor (NOT isVisible — which returns the instantaneous state and ignores its
-  // timeout): the prejoin screen mounts a beat after navigation / the auth landing.
-  const nameField = page.locator(jitsiNameInputSelector).first();
-  const havePrejoin = await nameField
-    .waitFor({ state: "visible", timeout: 15000 })
-    .then(() => true)
-    .catch(() => false);
-  if (havePrejoin) {
+  const frame = await waitForPrejoin(page, 15000);
+  if (frame) {
+    const nameField = frame.locator(jitsiNameInputSelector).first();
     // Fill the display name with REAL keyboard events — jitsi's prejoin is a React
     // form; typing (not a synthetic value-set) reliably enables the join button.
     const current = await nameField.inputValue().catch(() => "");
@@ -185,14 +197,14 @@ export async function joinJitsiMeeting(
 
     // Click "Join meeting" DOM-direct first (immune to overlay hit-test stalls),
     // with a Playwright click as the fallback.
-    const clicked = await page.evaluate((sel: string) => {
+    const clicked = await frame.evaluate((sel: string) => {
       const btn = document.querySelector(sel) as HTMLElement | null;
       if (!btn) return false;
       btn.click();
       return true;
     }, jitsiJoinButtonSelector.split(",")[0].trim()).catch(() => false);
     if (!clicked) {
-      const joinBtn = page.locator(jitsiJoinButtonSelector).first();
+      const joinBtn = frame.locator(jitsiJoinButtonSelector).first();
       await joinBtn.waitFor({ state: "visible", timeout: 10000 });
       await joinBtn.click({ timeout: 10000 });
     }

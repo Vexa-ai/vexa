@@ -20,6 +20,8 @@ export interface BotConfig {
   acceptRecordingNotice?: boolean;
   /** meeting passcode (zoom passcode screen / jitsi room password) */
   passcode?: string;
+  /** hosts, besides the meeting's own, that an embedded jitsi room may be served from */
+  jitsiHosts?: readonly string[];
   authenticated?: boolean;
   uiInteractionMode?: "humanized" | "synthetic";
   automaticLeave?: {

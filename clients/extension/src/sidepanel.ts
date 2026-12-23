@@ -12,6 +12,7 @@
  */
 import { createTranscriptManager, groupSegments, type TranscriptSegment } from '@vexaai/transcript-rendering';
 import { type CaptureStatus, isActive } from './capture-liveness';
+import { MIC_SETTING } from './local-mic';
 import { resolveEndpoints, normalizeDeployment, DEFAULT_DEPLOYMENT } from './endpoints';
 
 interface PanelState {
@@ -120,7 +121,7 @@ function disconnectFeed(): void { const w = txWs; txWs = null; if (w) { try { w.
 // ── Config ──────────────────────────────────────────────────────
 
 async function loadConfig(): Promise<void> {
-  const stored = await chrome.storage.local.get([...FIELDS, 'autoStart']);
+  const stored = await chrome.storage.local.get([...FIELDS, 'autoStart', MIC_SETTING]);
   for (const f of FIELDS) {
     cfg[f] = stored[f] || DEFAULTS[f] || '';
     ($(f) as HTMLInputElement).value = cfg[f];
@@ -129,6 +130,7 @@ async function loadConfig(): Promise<void> {
   cfg.deployment = normalizeDeployment(cfg.deployment);
   ($('deployment') as HTMLSelectElement).value = cfg.deployment;
   ($('autoStart') as HTMLInputElement).checked = stored.autoStart !== false;
+  ($('captureMic') as HTMLInputElement).checked = stored[MIC_SETTING] === true;   // default OFF
 }
 
 function bindSettings(): void {
@@ -143,6 +145,8 @@ function bindSettings(): void {
   }
   $('autoStart').addEventListener('change', () =>
     chrome.storage.local.set({ autoStart: ($('autoStart') as HTMLInputElement).checked }));
+  $('captureMic').addEventListener('change', () =>
+    chrome.storage.local.set({ [MIC_SETTING]: ($('captureMic') as HTMLInputElement).checked }));
 }
 
 async function verifyConnection(): Promise<void> {

@@ -5,6 +5,7 @@ import {
   jitsiRemovalTexts,
   jitsiPostMeetingIndicators,
 } from "./selectors";
+import { findJitsiFrame, isSilent } from "./frame";
 import { redactMeetingUrl } from "../shared/url-redaction";
 
 /**
@@ -17,6 +18,9 @@ import { redactMeetingUrl } from "../shared/url-redaction";
  *   3. Navigation away from the deployment origin (a custom close page).
  *   4. Hangup control gone for N consecutive polls + a post-meeting indicator
  *      ("Rejoin" / feedback page) — the weakest, so it needs both.
+ *   5. In an embed: the <iframe> that held the app is gone for N consecutive polls (one that is there but
+ *      slow to answer is not gone). The page
+ *      around it stays up and has no jitsi DOM, so none of the signals above can fire.
  * A grace period suppresses everything while the conference media is still
  * initializing right after admission.
  */
@@ -29,6 +33,8 @@ export function startJitsiRemovalMonitor(
   let stopped = false;
   let consecutiveHangupMisses = 0;
   let consecutiveNotJoined = 0;
+  let embed: Page | null = null;     // the <iframe> the app was last seen in
+  let consecutiveFrameMisses = 0;
   const HANGUP_MISS_THRESHOLD = 3;   // 3 misses × 3s poll = 9s
   const NOT_JOINED_THRESHOLD = 2;    // isJoined() false twice in a row (6s) — ride out reconnects
   const joinedAtMs = Date.now();
@@ -65,6 +71,17 @@ export function startJitsiRemovalMonitor(
     if (stopped || !page || page.isClosed()) return;
 
     try {
+      const app = await findJitsiFrame(page);
+      const frame = app ?? page;
+      if (app) {
+        embed = app === page ? null : app;
+        consecutiveFrameMisses = 0;
+      } else if (embed && !isSilent(page, embed) && Date.now() - joinedAtMs >= GRACE_PERIOD_MS
+        && ++consecutiveFrameMisses >= HANGUP_MISS_THRESHOLD) {
+        await triggerRemoval(`The embedded conference is gone from the page (${consecutiveFrameMisses}x)`);
+        return;
+      }
+
       // 1. The app's own verdict. "not-joined" is authoritative but debounced —
       //    jitsi briefly reports false during an ICE restart / visitor-mode move.
       const joinedState = await getAppJoinedState(page);
@@ -82,7 +99,7 @@ export function startJitsiRemovalMonitor(
       // 2. Removal / termination dialog text — grace-gated like every other signal
       //    (the conference UI can flash transitional overlays while media initializes).
       if (Date.now() - joinedAtMs >= GRACE_PERIOD_MS) {
-        const detected = await page.evaluate((texts: string[]) => {
+        const detected = await frame.evaluate((texts: string[]) => {
           const bodyText = (document.body?.innerText || "").toLowerCase();
           return texts.find((t) => bodyText.includes(t.toLowerCase())) || null;
         }, jitsiRemovalTexts).catch(() => null);
@@ -100,7 +117,7 @@ export function startJitsiRemovalMonitor(
           consecutiveHangupMisses++;
           if (consecutiveHangupMisses >= HANGUP_MISS_THRESHOLD) {
             for (const sel of jitsiPostMeetingIndicators) {
-              const post = await page.locator(sel).first().isVisible({ timeout: 300 }).catch(() => false);
+              const post = await frame.locator(sel).first().isVisible({ timeout: 300 }).catch(() => false);
               if (post) {
                 await triggerRemoval(`Hangup gone ${consecutiveHangupMisses}x and post-meeting page shown (${sel})`);
                 return;

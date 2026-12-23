@@ -153,6 +153,7 @@ export function createBrowserJoinDriver(
           platform,
           botName: inv.botName,
           passcode: inv.passcode,                      // zoom passcode screen / jitsi room password
+          jitsiHosts: inv.meetingHostAllow,            // where an embedded jitsi room may be served from
           authenticated: inv.authenticated,            // join as a signed-in user (persistent context)
           waitingRoomTimeoutMs: inv.automaticLeave?.waitingRoomTimeout,
           joinPolicy: joinPolicy as any,
