@@ -41,7 +41,7 @@ from __future__ import annotations
 import os
 from typing import Iterable, List, Tuple
 
-from vexa_identity.signin import admission as signin_allow
+from vexa_identity import allow_list
 
 ENV_KEY = "VEXA_ADMIN_ACCOUNT"
 #: The value of ``users.data.account`` on the admin account's row.
@@ -54,11 +54,11 @@ MAX_ADDRESSES = 5
 
 
 def _problem(entry: str) -> str | None:
-    if entry == signin_allow.WILDCARD:
+    if entry == allow_list.WILDCARD:
         return f"{entry!r} is everyone — {ENV_KEY} names the admin account, one full address"
     if entry.startswith("@"):
         return f"{entry!r} is a domain — {ENV_KEY} names the admin account, one full address"
-    return signin_allow.entry_problem(entry)
+    return allow_list.entry_problem(entry)
 
 
 def designated() -> Tuple[List[str], List[str]]:
@@ -66,7 +66,7 @@ def designated() -> Tuple[List[str], List[str]]:
     problem). Exact, case-folded addresses; a domain or ``*`` is refused, never widened."""
     valid: List[str] = []
     problems: List[str] = []
-    for entry in signin_allow.split_entries(os.getenv(ENV_KEY, "")):
+    for entry in allow_list.split_entries(os.getenv(ENV_KEY, "")):
         problem = _problem(entry)
         if problem:
             problems.append(problem)
@@ -93,14 +93,14 @@ def is_admin_account(email, data, names: Iterable[str] | None = None) -> bool:
     """THE test: created as the admin account AND still named by the deployment. Fail closed —
     either half missing is no."""
     names = designated()[0] if names is None else list(names)
-    return is_stamped(data) and signin_allow.normalize_email(email) in set(names)
+    return is_stamped(data) and allow_list.normalize_email(email) in set(names)
 
 
 def stamp_for_new_row(email, data: dict, names: Iterable[str] | None = None) -> dict:
     """The ``data`` a NEW row is created with: stamped when the deployment names this address.
     Called only on the create path — an existing row is never passed here."""
     names = designated()[0] if names is None else list(names)
-    if signin_allow.normalize_email(email) in set(names):
+    if allow_list.normalize_email(email) in set(names):
         return {**data, ACCOUNT_FIELD: ACCOUNT_ADMIN}
     return data
 

@@ -35,6 +35,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.future import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from vexa_identity.signin import admin_claim
+from vexa_identity import allow_list
 from vexa_identity.schema.models import (APIToken, Meeting, MeetingSession, PersonPhoto, PlatformSetting,
                                          Transcription, User)
 from vexa_identity.people.key_hash import token_hash
@@ -55,7 +57,7 @@ from vexa_identity.membership import orgs as orgs_mod
 from vexa_identity.signin import claim_code
 from vexa_identity.signin import admin_account
 from vexa_identity.bot_limits import limits as bot_admission_mod
-from vexa_identity.signin import admission as signin_allow
+from vexa_identity.signin import admission
 from vexa_identity.signin import wire as signin_wire
 from vexa_identity.deployment_settings import settings as platform_settings_mod
 from vexa_identity.signin import provider_subjects as provider_subjects_mod
@@ -600,7 +602,7 @@ async def issue_admin_claim_code(db: AsyncSession, *, host: str, now: datetime,
     of the role asks for a new one)."""
     from sqlalchemy import text as sa_text
     await db.execute(sa_text("SELECT pg_advisory_xact_lock(:key)"), {"key": ADMIN_CLAIM_LOCK})
-    admins, _ = signin_allow.admin_emails()
+    admins, _ = admin_claim.admin_emails()
     rec = await _claim_record(db)
     if admins or await admin_claimed(db):
         if claim_code.is_live(rec):
@@ -1437,7 +1439,7 @@ def create_app() -> FastAPI:
     # --- internal tier: instance identity — admin existence + the admin claim.
     #     A fresh install has NO admin unless VEXA_ADMIN_EMAILS names them; the login surface (via
     #     the terminal, which fronts this edge) shows a one-time "set up your instance" claim
-    #     screen. Who may claim is `signin_allow.may_claim`, decided here and nowhere else. The claim
+    #     screen. Who may claim is `admin_claim.may_claim`, decided here and nowhere else. The claim
     #     is race-safe: a pg advisory xact lock serializes concurrent claims so exactly ONE wins. ---
     _BOOTSTRAP_ADMIN_LOCK = ADMIN_CLAIM_LOCK
     _admin_exists = admin_claimed
@@ -1446,16 +1448,16 @@ def create_app() -> FastAPI:
         """THE INSTANCE STATE, computed in exactly ONE place: does this instance have an admin — a
         claimed one, or the addresses VEXA_ADMIN_EMAILS names? It used to carry the company-layer
         gate as well; that gate is gone."""
-        admins, _ = signin_allow.admin_emails()
+        admins, _ = admin_claim.admin_emails()
         return {"admin_exists": bool(admins) or await _admin_exists(db)}
 
     async def _effective_allow(db: AsyncSession) -> list:
         """The sign-in allow-list in force: VEXA_SIGNIN_ALLOW plus the admin-edited `signin` row."""
-        env_valid, _ = signin_allow.env_entries()
-        return signin_allow.effective(
+        env_valid, _ = allow_list.env_entries()
+        return allow_list.effective(
             env_valid,
-            (await read_platform_setting(signin_allow.SETTING_KEY, db)).get(
-                signin_allow.SETTING_FIELD, ""))
+            (await read_platform_setting(allow_list.SETTING_KEY, db)).get(
+                allow_list.SETTING_FIELD, ""))
 
     @app.get("/internal/instance", include_in_schema=False, response_model=InstanceState)
     async def instance_status(request: Request, db: AsyncSession = Depends(get_db)):
@@ -1478,7 +1480,7 @@ def create_app() -> FastAPI:
     @app.post("/internal/bootstrap-admin", include_in_schema=False, response_model=AdminClaimResponse)
     async def bootstrap_admin(payload: AdminClaimRequest, request: Request,
                               db: AsyncSession = Depends(get_db)):
-        """Claim the admin role for `user_id` IF `signin_allow.may_claim` allows it — which needs
+        """Claim the admin role for `user_id` IF `admin_claim.may_claim` allows it — which needs
         the one-time claim code (`claim_code`) unless VEXA_ADMIN_EMAILS already names the admins.
         Race-safe: under the advisory lock the first permitted caller claims and the code is retired
         in the same transaction, so every later caller gets claimed=False.
@@ -1498,10 +1500,10 @@ def create_app() -> FastAPI:
         )
         await db.execute(sa_text("SELECT pg_advisory_xact_lock(:key)"),
                          {"key": _BOOTSTRAP_ADMIN_LOCK})
-        admins, _ = signin_allow.admin_emails()
+        admins, _ = admin_claim.admin_emails()
         claimed_already = await _admin_exists(db)
         code_ok = claim_code.matches(payload.claim_code, await _claim_record(db))
-        allowed, why = signin_allow.may_claim(
+        allowed, why = admin_claim.may_claim(
             user.email, admin_claimed=claimed_already, admins=admins,
             allow=await _effective_allow(db), code_ok=code_ok)
         if not allowed:
@@ -1522,7 +1524,7 @@ def create_app() -> FastAPI:
         """MAY THIS ADDRESS SIGN IN? Asked by every terminal sign-in door BEFORE anything is created
         or sent (Vexa-ai/vexa#1783). Decided here because this service owns every input: the user
         rows, the claimed admin, VEXA_ADMIN_EMAILS, the `signin` settings row, and the
-        VEXA_SIGNIN_ALLOW seed. The rule itself is `signin_allow.decide`; the terminal holds no part
+        VEXA_SIGNIN_ALLOW seed. The rule itself is `admission.decide`; the terminal holds no part
         of it.
 
         Answers `SigninAdmissionResponse` (signin.v1). The caller must read `admitted` as POSITIVE
@@ -1541,14 +1543,14 @@ def create_app() -> FastAPI:
                          via_invite: bool = False) -> "tuple[bool, str]":
         """(admitted, why) for this address — THE decision every sign-in door asks, here and from
         `POST /connect` (app/connect.py, which presents no claim code and no invite)."""
-        email = signin_allow.normalize_email(email)
-        if not signin_allow.is_address(email):
-            return False, signin_allow.WHY_NOT_ALLOWED
+        email = allow_list.normalize_email(email)
+        if not allow_list.is_address(email):
+            return False, admission.WHY_NOT_ALLOWED
         user = (await db.execute(
             select(User).where(func.lower(User.email) == email).limit(1)
         )).scalars().first()
         data = user.data if user is not None and isinstance(user.data, dict) else {}
-        admins, _ = signin_allow.admin_emails()
+        admins, _ = admin_claim.admin_emails()
         allow = await _effective_allow(db)
         # The claim-code door is only consulted when nothing else could admit and it is open at all
         # (nobody claimed, nothing configured) — two queries fewer on the common path.
@@ -1557,7 +1559,7 @@ def create_app() -> FastAPI:
             admin_claimed_now = await _admin_exists(db)
             if not admin_claimed_now:
                 code_ok = claim_code.matches(claim_code_value, await _claim_record(db))
-        return signin_allow.decide(
+        return admission.decide(
             email,
             user_exists=user is not None,
             is_admin=data.get("is_admin") is True,
@@ -1567,7 +1569,7 @@ def create_app() -> FastAPI:
             claim_code_ok=code_ok,
             admin_accounts=admin_account.designated()[0],
             invited=via_invite,
-            invites_admit=signin_allow.invites_admit(),
+            invites_admit=admission.invites_admit(),
         )
 
     # --- POST /connect — a verified sign-in elsewhere gets its user and that user's own key, once
@@ -1588,7 +1590,7 @@ def create_app() -> FastAPI:
         ride a sign-in, so a typo is answered at once rather than as a sign-in that never arrives.
         True only while the claim is open (nobody claimed, VEXA_ADMIN_EMAILS empty)."""
         check_internal(request)
-        admins, _ = signin_allow.admin_emails()
+        admins, _ = admin_claim.admin_emails()
         valid = (not admins and not await _admin_exists(db)
                  and claim_code.matches(payload.claim_code, await _claim_record(db)))
         return {"valid": bool(valid)}
@@ -1671,7 +1673,7 @@ def create_app() -> FastAPI:
         from vexa_identity.membership import principals as principals_mod  # noqa: PLC0415
         if principals_mod.is_principal_account(user):
             raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Unknown user")
-        is_admin = signin_allow.is_admin(user.email, user.data, signin_allow.admin_emails()[0])
+        is_admin = admin_claim.is_admin(user.email, user.data, admin_claim.admin_emails()[0])
         return validate_mod.identity_of(user, scopes=[], is_admin=is_admin)
 
     @app.get("/internal/users/{user_id}/is-admin", include_in_schema=False)
@@ -1686,7 +1688,7 @@ def create_app() -> FastAPI:
         # `_global`: is this the deployment's dedicated admin account (app/admin_account.py)? It is
         # NOT `is_admin` — the instance admin is a person, and a person's chats read `_global` only.
         return {"user_id": user.id, "email": user.email,
-                "is_admin": signin_allow.is_admin(user.email, user.data, signin_allow.admin_emails()[0]),
+                "is_admin": admin_claim.is_admin(user.email, user.data, admin_claim.admin_emails()[0]),
                 "admin_account": admin_account.is_admin_account(user.email, user.data)}
 
     @app.post("/internal/release-admin", include_in_schema=False)

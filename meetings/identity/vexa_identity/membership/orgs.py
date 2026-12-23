@@ -25,8 +25,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from vexa_identity.signin import admin_claim
 from vexa_identity.schema.models import DEFAULT_ORG_ID, PERSONAL_ORG_PREFIX, Org, OrgMember, User
-from vexa_identity.signin import admission as signin_allow
 from vexa_identity.db import get_db
 from vexa_identity.callers.internal_secret import check_internal_no_dev_bypass, internal_secret
 
@@ -46,7 +46,7 @@ def derived_role(user: User) -> str:
     administers the (one) org, everyone else is a member."""
     data = user.data if isinstance(user.data, dict) else {}
     try:
-        admin = signin_allow.is_admin(user.email, data, signin_allow.admin_emails()[0])
+        admin = admin_claim.is_admin(user.email, data, admin_claim.admin_emails()[0])
     except Exception:  # noqa: BLE001 — an unreadable allow-list is "not admin", never a 500
         admin = False
     return ROLE_ADMIN if admin else ROLE_MEMBER

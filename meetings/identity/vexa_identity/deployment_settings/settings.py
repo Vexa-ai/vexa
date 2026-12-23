@@ -21,8 +21,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from vexa_identity import allow_list
 from vexa_identity.schema.models import PlatformSetting
-from vexa_identity.signin import admission as signin_allow
 from vexa_identity.db import get_db
 from vexa_identity.callers.internal_secret import check_internal_no_dev_bypass
 
@@ -126,14 +126,14 @@ def apply_config_update(stored: dict, cleaned: dict) -> dict:
 # ── "signin": the admin-edited half of the sign-in allow-list ─────────────────────────────────────
 # `allow` holds exact addresses and @domain entries. The other half is the deployment's
 # VEXA_SIGNIN_ALLOW; the effective list is the union, and the one reader of it is
-# POST /internal/signin-admission. Validated by its own rulebook (app/signin_allow.py), not
+# POST /internal/signin-admission. Validated by its own rulebook (vexa_identity/allow_list.py), not
 # validate_config_fields: an entry is not a free string, and a list of colleagues outgrows the
 # 2048-character bound the other fields carry.
 
 def _clean_signin(update: dict) -> dict:
     try:
-        return {f: signin_allow.normalize_setting(v) for f, v in update.items()}
-    except signin_allow.InvalidAllowList as bad:
+        return {f: allow_list.normalize_setting(v) for f, v in update.items()}
+    except allow_list.InvalidAllowList as bad:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="; ".join(bad.problems))
 
 
@@ -141,8 +141,8 @@ def _signin_env_half() -> Tuple[Dict[str, str], List[str]]:
     """The deployment's half of the allow-list, read-only, so the admin editing the settings half
     sees the whole effective list — and any env entry that can never match because it is
     malformed, rather than finding out from a refused colleague."""
-    env_valid, env_problems = signin_allow.env_entries()
-    return {signin_allow.SETTING_FIELD: ", ".join(env_valid)}, env_problems
+    env_valid, env_problems = allow_list.env_entries()
+    return {allow_list.SETTING_FIELD: ", ".join(env_valid)}, env_problems
 
 
 @dataclass(frozen=True)
@@ -190,7 +190,7 @@ SETTINGS: Dict[str, SettingKind] = {
     "transcription": SettingKind(TRANSCRIPTION_FIELDS),
     "setup": SettingKind(SETUP_FIELDS),
     "diagnostics": SettingKind(DIAGNOSTICS_FIELDS),
-    signin_allow.SETTING_KEY: SettingKind(signin_allow.SETTING_FIELDS, clean=_clean_signin,
+    allow_list.SETTING_KEY: SettingKind(allow_list.SETTING_FIELDS, clean=_clean_signin,
                                           env_half=_signin_env_half),
 }
 

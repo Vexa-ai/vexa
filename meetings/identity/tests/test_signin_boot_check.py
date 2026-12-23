@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from vexa_identity.signin import admission as signin_allow
+from vexa_identity.signin import admission
 from vexa_identity.declared_settings import ConfigError
 
 FAKE_URL = "postgresql+asyncpg://u:p@localhost:5432/vexa"
@@ -33,7 +33,7 @@ def _boot():
 def test_well_formed_lists_boot(boot_env):
     boot_env.setenv("VEXA_SIGNIN_ALLOW", "@example.com, alice@example.org")
     boot_env.setenv("VEXA_ADMIN_EMAILS", "owner@example.com")
-    assert signin_allow.boot_problems() == []
+    assert admission.boot_problems() == []
     assert _boot() is not None
 
 

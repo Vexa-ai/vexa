@@ -4,7 +4,7 @@ Every resolver asks here (the gateway, flows, the terminal's server), so none of
 table or the delegation key. Two kinds of bearer answer the same shape, `ValidatedIdentity`:
 
   * an API key (`vxa_…`): the account behind it, its scopes (`["legacy"]` for an unscoped row) and
-    THE admin test (`signin_allow.is_admin`). An expired key is 401; every hit bumps `last_used_at`.
+    THE admin test (`admin_claim.is_admin`). An expired key is 401; every hit bumps `last_used_at`.
   * a worker's delegation token (`vxd_…`), minted per dispatch by agent-api (`core/agent/shared/
     delegation.py`, vendored here byte for byte) and verified with `VEXA_MCP_DELEGATION_SECRET`. It
     says WHO the worker acts for and the ceiling the dispatch was granted. The account must still
@@ -35,6 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text
 from sqlalchemy.future import select
 
+from vexa_identity.signin import admin_claim
 from vexa_identity import delegation as delegation_mod
 from vexa_identity import logs as obs
 from vexa_identity.schema.models import APIToken, User
@@ -43,7 +44,6 @@ from vexa_identity.validation import delegation_revocation as revocation
 from vexa_identity.signin import admin_account
 from vexa_identity.bot_limits import raise_ as bot_limits
 from vexa_identity.person.profile import profile as public_profile
-from vexa_identity.signin import admission as signin_allow
 from vexa_identity.db import get_db
 from vexa_identity.callers.internal_secret import check_internal
 
@@ -114,7 +114,7 @@ class ValidatedIdentity(BaseModel):
     # meeting-api runs no pre-check)
     max_concurrent: Optional[int]
     email: str
-    # THE admin test (signin_allow.is_admin) for an API key; always False for a worker's delegation.
+    # THE admin test (admin_claim.is_admin) for an API key; always False for a worker's delegation.
     # The terminal's admin gate reads this and holds no list of its own.
     is_admin: bool
     webhook_url: Optional[str] = None             # the account's webhook, when one is set
@@ -314,8 +314,8 @@ async def _validate_delegation(token: str, db: AsyncSession) -> Dict[str, Any]:
     obs.log_event("delegation_validated", audience="system", user_id=str(uid),
                   fields={"regime": ceiling["regime"], **({"principal_kind": "workspace"} if is_ws else {})})
     # A WORKSPACE IS NEVER THE ADMIN: the payer's admin bit is not the room's to borrow.
-    resp["person_is_admin"] = False if is_ws else signin_allow.is_admin(
-        user.email, user.data, signin_allow.admin_emails()[0])
+    resp["person_is_admin"] = False if is_ws else admin_claim.is_admin(
+        user.email, user.data, admin_claim.admin_emails()[0])
     resp["person_admin_account"] = False if is_ws else bool(resp["admin_account"])
     resp["admin_account"] = False
     resp["credential_class"] = "delegation"
@@ -480,14 +480,14 @@ async def validate_token(payload: ValidateRequest, request: Request,
     # stamp) is refused, whenever the person became one. It only refuses; nothing else here changes.
     from vexa_identity.signin.connect import KEY_NAME as CONNECT_KEY_NAME  # noqa: PLC0415
     if api_token.name == CONNECT_KEY_NAME and (
-            signin_allow.is_admin(user.email, user.data, signin_allow.admin_emails()[0])
+            admin_claim.is_admin(user.email, user.data, admin_claim.admin_emails()[0])
             or admin_account.is_stamped(user.data)):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail=INVALID_TOKEN)
 
     await _stamp_last_used(db, api_token)
 
     scopes = list(api_token.scopes) if api_token.scopes else ["legacy"]
-    is_admin = signin_allow.is_admin(user.email, user.data, signin_allow.admin_emails()[0])
+    is_admin = admin_claim.is_admin(user.email, user.data, admin_claim.admin_emails()[0])
     from vexa_identity.accounts.sessions import credential_class_of  # noqa: PLC0415
     resp = identity_of(user, scopes=scopes, is_admin=is_admin)
     resp["credential_class"] = credential_class_of(api_token)

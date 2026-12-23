@@ -14,6 +14,7 @@ import socket
 
 # Dependency-free by design (no SQLAlchemy) so this module stays importable in the offline gate
 # venv — see `schema/errors.py`.
+from vexa_identity import allow_list
 from vexa_identity.schema.errors import SchemaInvariantError
 
 logger = logging.getLogger("admin_api.boot")
@@ -206,21 +207,20 @@ async def _warn_admin_account_state() -> None:
 
 async def _warn_stored_open_signin() -> None:
     """A `*` in the admin-edited sign-in list — stored before the setting refused it — is ignored
-    (`signin_allow.effective`): opening the instance to everyone is the operator's opt-in through
+    (`allow_list.effective`): opening the instance to everyone is the operator's opt-in through
     VEXA_SIGNIN_ALLOW. Say so at boot, so the stored value is not mistaken for an open instance or
     left in place unnoticed. Never fails the boot."""
     from vexa_identity import db as app_db
-    from vexa_identity.signin import admission as signin_allow
     from vexa_identity.deployment_settings.settings import read_platform_setting
 
     try:
         async with app_db.session() as db:
-            stored = (await read_platform_setting(signin_allow.SETTING_KEY, db)).get(
-                signin_allow.SETTING_FIELD, "")
+            stored = (await read_platform_setting(allow_list.SETTING_KEY, db)).get(
+                allow_list.SETTING_FIELD, "")
     except Exception as exc:  # noqa: BLE001 — the admission ignores it either way
         logger.warning("could not read the sign-in setting at boot (%s)", type(exc).__name__)
         return
-    if signin_allow.stored_wildcard(stored):
+    if allow_list.stored_wildcard(stored):
         logger.warning("the admin-edited sign-in list (Settings → sign-in) holds '*'; it is IGNORED — "
                        "opening sign-in to everyone is an operator-only opt-in through "
                        "VEXA_SIGNIN_ALLOW. Remove the entry from the setting.")

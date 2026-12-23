@@ -67,4 +67,3 @@ async def is_admitted(jti: str) -> bool:
     except Exception as e:  # noqa: BLE001 — every failure means "cannot know", which refuses
         raise Unavailable(type(e).__name__) from e
     return bool(live) and not bool(revoked)
-

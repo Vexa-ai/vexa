@@ -3,7 +3,7 @@ surfacing on /internal/validate (the terminal admin gate's input).
 
 Contract (first-run onboarding design, 2026-07-09): a fresh instance has NO admin unless
 VEXA_ADMIN_EMAILS names them; the role is claimed exactly once (advisory-lock serialized), by whoever
-`signin_allow.may_claim` permits; later claims never succeed.
+`admin_claim.may_claim` permits; later claims never succeed.
 The role lives in users.data["is_admin"] — no schema migration.
 
 Same testcontainers-PG harness as the other suites (skips without docker).
@@ -14,6 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 
+from vexa_identity.signin import admin_claim
 from vexa_identity import db as app_db
 from vexa_identity.app import create_app
 from vexa_identity.schema.models import Base

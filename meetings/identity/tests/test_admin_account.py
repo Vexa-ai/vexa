@@ -13,7 +13,7 @@ The pure half runs anywhere; the route half is the same testcontainers-PG harnes
 import pytest
 
 from vexa_identity.signin import admin_account as aa
-from vexa_identity.signin import admission as sa
+from vexa_identity.signin import admission
 
 ADMIN = "admin@example.com"
 PERSON = "person@example.com"
@@ -56,12 +56,12 @@ def test_a_malformed_designation_refuses_the_boot(monkeypatch, raw):
 
 
 def test_a_named_admin_account_may_sign_in_to_be_created():
-    ok, why = sa.decide(ADMIN, user_exists=False, is_admin=False, admin_claimed=True, allow=[],
+    ok, why = admission.decide(ADMIN, user_exists=False, is_admin=False, admin_claimed=True, allow=[],
                         admin_accounts=[ADMIN])
-    assert (ok, why) == (True, sa.WHY_ADMIN_ACCOUNT)
+    assert (ok, why) == (True, admission.WHY_ADMIN_ACCOUNT)
     # …and nobody else rides on it
-    assert sa.decide(PERSON, user_exists=False, is_admin=False, admin_claimed=True, allow=[],
-                     admin_accounts=[ADMIN]) == (False, sa.WHY_NOT_ALLOWED)
+    assert admission.decide(PERSON, user_exists=False, is_admin=False, admin_claimed=True, allow=[],
+                     admin_accounts=[ADMIN]) == (False, admission.WHY_NOT_ALLOWED)
 
 
 # ── the routes, on a real database ──────────────────────────────────────────────────────────

@@ -18,7 +18,7 @@ THE STEPS, in order; nothing is written before step 4:
      names `azp` it must be a listed client too; a list with any implausible client id verifies nothing.
   2. each ID token works ONCE (a hash of it is kept in the service Redis until it expires; a replay is
      401), then a cap for each token subject (fails closed: 503).
-  3. the admission rule every sign-in door asks (`signin_allow.decide`, through main.py's
+  3. the admission rule every sign-in door asks (`admission.decide`, through app.py's
      `_admission`). Refused: 403, and no user is made.
   4. NO ADMIN. An address `VEXA_ADMIN_EMAILS` or `VEXA_ADMIN_ACCOUNT` names is refused (403) before
      anything is created; then find the user by address (case folded, oldest first) or create one —
@@ -48,12 +48,13 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from vexa_identity.signin import admin_claim
+from vexa_identity import allow_list
 from vexa_identity import logs as obs
 from vexa_identity.schema.models import APIToken, User
 from vexa_identity.signin import admin_account
 from vexa_identity.signin import idp_tokens
 from vexa_identity.signin import provider_subjects
-from vexa_identity.signin import admission as signin_allow
 from vexa_identity.signin import links as signin_links
 from vexa_identity.db import get_db
 
@@ -145,8 +146,8 @@ def build_router(*, find_or_create: FindOrCreate, admission: Admission, load_use
             claims = await idp_tokens.verified_claims(provider, payload.id_token, connect=True)
         except idp_tokens.Invalid as e:
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail=f"the sign-in did not verify: {e}")
-        email = signin_allow.normalize_email(claims.get("email"))
-        if not _email_verified(claims) or not signin_allow.is_address(email):
+        email = allow_list.normalize_email(claims.get("email"))
+        if not _email_verified(claims) or not allow_list.is_address(email):
             raise HTTPException(status.HTTP_401_UNAUTHORIZED,
                                 detail="the sign-in did not verify: its email is not verified")
         subject = idp_tokens.bound_subject(provider, claims)
@@ -175,7 +176,7 @@ def build_router(*, find_or_create: FindOrCreate, admission: Admission, load_use
 
         # 4 · no admin: an address the deployment names as an admin or as the admin account is refused
         #     before anything is created (create_user would stamp a new admin account).
-        admins = signin_allow.admin_emails()[0]
+        admins = admin_claim.admin_emails()[0]
         if email in set(admins) or email in set(admin_account.designated()[0]):
             raise HTTPException(status.HTTP_403_FORBIDDEN, detail=ADMIN_REFUSED)
         raw_name = claims.get("name")
@@ -185,7 +186,7 @@ def build_router(*, find_or_create: FindOrCreate, admission: Admission, load_use
         # 5 · bind the provider subject, under the user row's lock (held through step 6).
         user = await load_user(str(user_id), db, for_update=True)
         data = user.data if isinstance(user.data, dict) else {}
-        if signin_allow.is_admin(user.email, data, admins) or admin_account.is_stamped(data):
+        if admin_claim.is_admin(user.email, data, admins) or admin_account.is_stamped(data):
             await db.rollback()
             raise HTTPException(status.HTTP_403_FORBIDDEN, detail=ADMIN_REFUSED)
         try:

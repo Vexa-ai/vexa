@@ -65,7 +65,7 @@ def test_the_door_names_no_key():
     """A key-specific rule belongs in the key's row of the table, never in the door."""
     for handler in (ps.get_platform_setting, ps.put_platform_setting):
         src = inspect.getsource(handler)
-        assert "signin_allow" not in src
+        assert "signin_allow" not in src and "allow_list" not in src
         for key in ps.SETTINGS:
             assert f'"{key}"' not in src, f"the door branches on {key!r}"
 
