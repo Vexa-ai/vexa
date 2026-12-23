@@ -36,7 +36,7 @@ all=(--set dashboard.enabled=true --set migrations.enabled=true --set mcp.enable
      --set credentialBroker.enabled=true)
 out="$(render "${pinned[@]}" "${all[@]}")"
 for image in vexaai/vexa-gateway vexaai/vexa-admin-api vexaai/vexa-meeting-api vexaai/vexa-runtime \
-             vexaai/dashboard vexaai/vexa-mcp vexaai/vexa-credential-broker; do
+             vexaai/vexa-dashboard vexaai/vexa-mcp vexaai/vexa-credential-broker; do
   grep -q "image: \"$image@$DIGEST\"" <<<"$out" || fail "$image is not pinned"
   if grep -q "$image:" <<<"$out"; then fail "$image is also rendered by tag"; fi
 done

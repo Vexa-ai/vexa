@@ -332,6 +332,13 @@ def test_a_large_body_is_413_even_when_its_text_names_audio():
     assert r.status_code == 413
 
 
+def _patched_wav(at: int, value: bytes) -> str:
+    """A second of silence whose header says ``value`` at offset ``at``."""
+    raw = bytearray(base64.b64decode(_wav(1, rate=8000)))
+    raw[at:at + len(value)] = value
+    return base64.b64encode(bytes(raw)).decode()
+
+
 @pytest.mark.parametrize("body", [
     {"audio_base64": "eA==", "format": "mp3"},
     {"audio_base64": "not base64", "format": "wav"},
@@ -341,6 +348,9 @@ def test_a_large_body_is_413_even_when_its_text_names_audio():
     {"audio_base64": base64.b64encode(b"\0" * 8).decode(), "format": "pcm", "sample_rate": 1},
     {"audio_base64": base64.b64encode(b"\0" * (8000 * 2 * 40)).decode(), "format": "pcm", "sample_rate": True},
     {"audio_base64": _wav(61, rate=8000, width=1)},
+    {"audio_base64": _patched_wav(16, b"\xff\xff\xff\x7f")},       # a chunk larger than the file
+    {"audio_base64": _patched_wav(34, b"\x28\x00")},               # 40 bits a sample
+    {"audio_base64": _patched_wav(34, b"\x00\x00")},               # 0 bits a sample
 ])
 def test_audio_that_cannot_be_played_is_422(body):
     client, repo, bus = _live()
@@ -354,6 +364,13 @@ def test_exactly_500_characters_is_accepted():
     _seed(repo)
 
     assert client.post(URL, headers=_h(), json={"text": "x" * 500}).status_code == 200
+
+
+def test_a_body_nested_too_deep_is_422():
+    client, repo, bus = _live()
+    _seed(repo)
+    assert client.post(URL, headers=_h(), content=b"[" * 200_000).status_code == 422
+    assert bus.published == []
 
 
 def test_a_body_that_is_not_json_is_422():

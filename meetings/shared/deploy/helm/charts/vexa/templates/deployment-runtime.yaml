@@ -173,6 +173,10 @@ spec:
               value: {{ .Values.runtime.workloadResources.meetingBot.cpuLimit | default "" | quote }}
             - name: RUNTIME_BOT_MEMORY_MB
               value: {{ .Values.runtime.workloadResources.meetingBot.memoryMb | default "" | quote }}
+            - name: RUNTIME_DISCORD_BOT_CPU
+              value: {{ .Values.runtime.workloadResources.discordBot.cpu | default "" | quote }}
+            - name: RUNTIME_DISCORD_BOT_MEMORY_MB
+              value: {{ .Values.runtime.workloadResources.discordBot.memoryMb | default "" | quote }}
             # Placement for SPAWNED Pods (runtime.workloadScheduling): the runtime validates
             # these at boot and lays them on every bot Pod. Empty ⇒ nothing of their own.
             {{- $placement := .Values.runtime.workloadScheduling | default dict }}

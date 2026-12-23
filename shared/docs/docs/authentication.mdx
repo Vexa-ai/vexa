@@ -102,6 +102,10 @@ Set an expiry at mint time with `expires_in=<seconds>`; expired keys are rejecte
 In a user's token list (`GET /admin/users/{id}/tokens`) the entries with `"sign_in": true` are signed-in
 browsers, such as `dashboard-login`; the rest are keys someone asked for. The dashboard lists only those.
 
+If a browser is signed in to the dashboard with a key that is deleted or has expired, the dashboard opens the sign-in
+page. Sign in again: that makes a new credential, and nothing else is lost. The dashboard's key list does not show the
+credentials of sign-ins, so you cannot delete one there by mistake.
+
 ### Delete an account
 
 ```bash

@@ -1,0 +1,228 @@
+---
+title: "What Vexa can do"
+description: "Every ability of Vexa in one list: where it works, whether it is on, and its guide."
+---
+
+{/* Written by shared/checks/check-capabilities.mjs from shared/docs/capabilities.json. Edit that file, then run: node shared/checks/check-capabilities.mjs --write */}
+
+Abilities marked *experimental* are in the code and can be tried, but are not yet proven in everyday use.
+Those marked *no test* have no automatic test of their own.
+
+## Meeting platforms
+
+| What | Where | On? | Guide |
+|---|---|---|---|
+| Join a Google Meet as a guest | Google Meet | Always | [Guide](/how-to/send-a-bot) |
+| Join a Microsoft Teams meeting as a guest | Microsoft Teams | Always | [Guide](/how-to/send-a-bot) |
+| Join government and personal Teams meetings | Microsoft Teams | Always, `teams_base_host` | [Guide](/api/meetings) |
+| Join a Zoom meeting as a guest | Zoom | Always | [Guide](/how-to/send-a-bot) |
+| Join a Jitsi meeting (*experimental*) | Jitsi | Always | [Guide](/how-to/send-a-bot) |
+| Join meetings on your own Jitsi server (*experimental*) | Jitsi | Off; turn on with `VEXA_JITSI_HOSTS` | [Guide](/api/meetings) |
+| Join meetings that need a passcode | Microsoft Teams, Zoom, Jitsi | Always, `passcode` | [Guide](/api/meetings) |
+| Send a bot by pasting the meeting link | Google Meet, Microsoft Teams, Zoom, Jitsi | Always, `meeting_url` | [Guide](/how-to/send-a-bot) |
+| Join meeting servers inside a private network | Microsoft Teams, Zoom, Jitsi | Off; turn on with `VEXA_MEETING_HOST_ALLOW` | [Guide](/configuration) |
+| Record a voice note and get its text |  | Always, `platform: voice_note` | [Guide](/how-to/voice-notes) |
+| Hold and transcribe calls on your own server (*experimental*) | LiveKit | Off; turn on with `LIVEKIT_URL` | [Guide](/how-to/calls) |
+| Transcribe a meeting tab without a bot (*no test*) | Google Meet, Microsoft Teams, Zoom | Always |  |
+| Transcribe a YouTube video from the browser (*no test*) | YouTube | Always |  |
+| Add your microphone on Teams and Zoom tabs | Microsoft Teams, Zoom | When you set it up |  |
+| Join Zoom government meetings | Zoom | Always |  |
+| Join Zoom X meetings | Zoom | Always |  |
+| Run Zoom bots on your own Zoom SDK image (*experimental*) | Zoom | Off; turn on with `BOT_WORKER_ENTRY` | [Guide](/deployment-zoom-sdk) |
+
+## The meeting bot
+
+| What | Where | On? | Guide |
+|---|---|---|---|
+| Choose the bot's name | Google Meet, Microsoft Teams, Zoom, Jitsi | Always, `bot_name` | [Guide](/api/meetings) |
+| Stop the bot at any time | Google Meet, Microsoft Teams, Zoom, Jitsi | Always | [Guide](/api/meetings) |
+| See which bots are running now | Google Meet, Microsoft Teams, Zoom, Jitsi | Always | [Guide](/api/meetings) |
+| Leave by itself when everyone has gone | Google Meet, Microsoft Teams, Zoom, Jitsi | On; change with `max_time_left_alone` | [Guide](/how-to/send-a-bot) |
+| Set how long to wait in the waiting room | Google Meet, Microsoft Teams, Zoom, Jitsi | On; change with `max_wait_for_admission` | [Guide](/troubleshooting/completion-reasons) |
+| Join as a signed-in user, not a guest | Google Meet | Off; turn on with `BOT_AUTHENTICATED` | [Guide](/authenticated-bots) |
+| Keep your own bot accounts and sign them in (*experimental*) | Google Meet, Microsoft Teams, Zoom | Off; turn on with `VEXA_FEATURES: browser_bots` | [Guide](/how-to/bot-accounts) |
+| See why a bot could not join | Google Meet, Microsoft Teams, Zoom, Jitsi | Always | [Guide](/troubleshooting/completion-reasons) |
+| Send a new bot into the same meeting record | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `continue_meeting` |  |
+| Read the meeting chat (*experimental*) | Google Meet, Jitsi | Always | [Guide](/api/meetings) |
+| Send a message to the meeting chat (*experimental*) | Google Meet, Jitsi | Always | [Guide](/api/meetings) |
+| Limit how many bots a person can run at once | Google Meet, Microsoft Teams, Zoom, Jitsi | Always, `max_concurrent_bots` | [Guide](/api/settings) |
+| Queue bots over the limit instead of refusing | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `VEXA_BOT_ADMISSION_QUEUE` |  |
+| Update bots without a release, on some or all | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `VEXA_BOT_HOT_SOURCE` |  |
+| Learn at once that a Meet link is dead | Google Meet | Always | [Guide](/troubleshooting/completion-reasons) |
+| Ask a person for help when the join is blocked | Google Meet, Microsoft Teams, Zoom, Jitsi | Always |  |
+| Read a failed bot's last log lines | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `VEXA_BOT_FAILURE_LOGS` | [Guide](/troubleshooting/completion-reasons) |
+| Let the bot accept Meet's recording notice | Google Meet | Off; turn on with `VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE` | [Guide](/configuration) |
+| Have a bot say a text aloud | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `TTS_SERVICE_URL` | [Guide](/api/meetings) |
+| Ask to join again when nobody answers | Google Meet | Off; turn on with `maxRequests` |  |
+| Count a bot shut down from outside as a fault | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `VEXA_RETRY_UNASKED_STOP` | [Guide](/troubleshooting/completion-reasons) |
+
+## Recording
+
+| What | Where | On? | Guide |
+|---|---|---|---|
+| Record the meeting's audio | Google Meet, Microsoft Teams, Zoom, Jitsi | On; change with `recording_enabled` | [Guide](/api/meetings) |
+| Record without transcribing: set `transcribe_enabled` to false | Google Meet, Microsoft Teams, Zoom, Jitsi | Always | [Guide](/api/meetings) |
+| List and play recordings, jump to any moment |  | Always | [Guide](/how-to/recordings) |
+| Download a recording |  | Always, `download` | [Guide](/how-to/recordings) |
+| Keep recordings in your own S3 storage |  | Off; turn on with `S3_ENDPOINT` | [Guide](/configuration) |
+| Keep raw capture data to replay a problem (off on Kubernetes) | Google Meet, Microsoft Teams, Zoom, Jitsi | On; change with `VEXA_CAPTURE_SIGNAL_DEFAULT` | [Guide](/configuration) |
+| Transcribe a recording after the meeting |  | Off; turn on with `VEXA_FEATURES: recording_transcribe` | [Guide](/how-to/recordings) |
+| Upload a recording and get a meeting with text |  | Off; turn on with `VEXA_FEATURES: meeting_upload` | [Guide](/api/meetings) |
+| Transcribe a recording again, and take it back |  | Off; turn on with `VEXA_FEATURES: recording_retranscribe` | [Guide](/how-to/recordings) |
+
+## Transcription
+
+| What | Where | On? | Guide |
+|---|---|---|---|
+| Read the transcript while people speak | Google Meet, Microsoft Teams, Zoom, Jitsi | Always | [Guide](/how-to/stream-transcript) |
+| Detect the spoken language automatically | Google Meet, Microsoft Teams, Zoom, Jitsi | On | [Guide](/how-to/transcription-language) |
+| Set the language of a meeting | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `language` | [Guide](/how-to/transcription-language) |
+| Limit transcription to a few languages | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `allowed_languages` | [Guide](/how-to/transcription-language) |
+| Change the language during a meeting | Google Meet, Microsoft Teams, Zoom, Jitsi | Always | [Guide](/how-to/transcription-language) |
+| Use your own speech recognition service |  | When you set it up | [Guide](/how-to/custom-stt) |
+| Set one speech service for the whole install |  | Off; turn on with `TRANSCRIPTION_SERVICE_URL` | [Guide](/how-to/custom-stt) |
+| Run Whisper on your own CPU or GPU |  | When you set it up | [Guide](/how-to/custom-stt) |
+| Drop words invented from noise and silence | Google Meet, Microsoft Teams, Zoom, Jitsi | Always |  |
+| See where audio was lost in the transcript | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `include_gaps` |  |
+| Search across all your transcripts |  | Always | [Guide](/vexa-mcp) |
+| Import a transcript made elsewhere |  | Always |  |
+| Delete a meeting's transcript and audio |  | Always | [Guide](/api/meetings) |
+| Name the model of your own speech service |  | Off; turn on with `model` | [Guide](/how-to/custom-stt) |
+| Test your speech service before each meeting |  | Off; turn on with `VEXA_CHECK_SAVED_STT` | [Guide](/how-to/custom-stt) |
+| Get the transcript in English | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `task` | [Guide](/how-to/transcription-language) |
+| Name words the recognition should prefer | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `BOT_STT_HOTWORDS` | [Guide](/configuration) |
+| Follow a speaker who changes language | Google Meet, Zoom | Off; turn on with `BOT_LANGUAGE_RECHECK_SEC` | [Guide](/configuration) |
+| Let the speech service sleep between meetings |  | Off; turn on with `TRANSCRIPTION_HEALTH_PROBE` | [Guide](/how-to/custom-stt) |
+
+## Speakers
+
+| What | Where | On? | Guide |
+|---|---|---|---|
+| See who said what in Google Meet | Google Meet | Always | [Guide](/core/meetings) |
+| See who said what in Microsoft Teams | Microsoft Teams | Always | [Guide](/core/meetings) |
+| See who said what in Zoom | Zoom | Always | [Guide](/core/meetings) |
+| See who said what in Jitsi (*experimental*) | Jitsi | Always | [Guide](/core/meetings) |
+| List who was invited and who spoke | Google Meet, Microsoft Teams, Zoom, Jitsi | Always | [Guide](/api/meetings) |
+
+## Calendar
+
+| What | Where | On? | Guide |
+|---|---|---|---|
+| Connect calendars and see coming meetings |  | When you set it up | [Guide](/how-to/calendar-sync) |
+| Send bots to calendar meetings automatically |  | On; change with `auto_join` | [Guide](/how-to/calendar-sync) |
+| Never send bots to certain companies or people |  | Off; turn on with `auto_join_block` | [Guide](/api/calendar) |
+| Use calendars inside a company network |  | Off; turn on with `VEXA_CALENDAR_FEED_ALLOW` | [Guide](/configuration) |
+| Plan a meeting for the bot ahead of time | Google Meet, Microsoft Teams, Zoom, Jitsi | Always, `scheduled_at` | [Guide](/how-to/plan-a-meeting) |
+| Download a meeting as a calendar file |  | Always |  |
+| Connect large calendars |  | On; change with `CALENDAR_MAX_ICS_BYTES` | [Guide](/how-to/calendar-sync) |
+
+## API and integrations
+
+| What | Where | On? | Guide |
+|---|---|---|---|
+| List and filter your meetings |  | Always | [Guide](/api/meetings) |
+| Add a title and your own data to a meeting |  | Always, `metadata` | [Guide](/vexa-mcp) |
+| Move a meeting to another Vexa install |  | Always | [Guide](/how-to/move-a-meeting) |
+| Get transcript, status and chat over WebSocket |  | Always | [Guide](/how-to/stream-transcript) |
+| Get signed webhooks about meetings |  | When you set it up | [Guide](/webhooks) |
+| See the history of webhook deliveries |  | Always | [Guide](/api/settings) |
+| Send every meeting's result to your backend |  | Off; turn on with `VEXA_SYSTEM_WEBHOOK_TARGETS` | [Guide](/configuration) |
+| Let your own service approve each bot |  | Off; turn on with `VEXA_SERVICE_AUTHORITY_CONFIG` | [Guide](/configuration) |
+| Use Vexa from Claude and other AI assistants |  | Always | [Guide](/vexa-mcp) |
+| Choose which tools assistants can use |  | Off; turn on with `VEXA_MCP_TOOLS_ALLOW` | [Guide](/configuration) |
+| Add your own tools to the assistant server |  | Off; turn on with `VEXA_MCP_MANIFEST_DIR` | [Guide](/configuration) |
+| Show live transcripts in your own web app |  | Always |  |
+| Watch bot launches in Prometheus |  | Always |  |
+| Read only what changed since last time |  | Off; turn on with `since` | [Guide](/api/meetings) |
+| Count how your meetings ended |  | Always | [Guide](/api/meetings) |
+| Get all open drafts in every live update |  | Off; turn on with `VEXA_LIVE_FULL_DRAFTS` | [Guide](/how-to/stream-transcript) |
+| Refuse a change when one link has several meetings |  | Off; turn on with `VEXA_NATIVE_WRITES_AMBIGUOUS: refuse` | [Guide](/api/meetings) |
+| Keep bots while your approval service is down |  | Off; turn on with `continuation_on_unavailable: continue` | [Guide](/configuration) |
+| Let assistants tell a read from an action |  | Always | [Guide](/vexa-mcp) |
+| See the version, the state and maintenance of an install |  | Always | [Guide](/api/status) |
+
+## Users and access
+
+| What | Where | On? | Guide |
+|---|---|---|---|
+| Create API keys with limited rights and end dates |  | Always, `scopes` | [Guide](/authentication) |
+| Create, change and delete users by API |  | Always | [Guide](/authentication) |
+| Share a meeting by link or with chosen people |  | Always | [Guide](/how-to/share-a-meeting) |
+| See who has access and take it back |  | Always | [Guide](/how-to/share-a-meeting) |
+| Choose who may sign in to the dashboard (*no test*) |  | Off; turn on with `ALLOWED_EMAIL_DOMAINS` | [Guide](/authentication) |
+| Sign in by a one-time link from an email (*no test*) |  | Off; turn on with `SMTP_HOST` |  |
+| Get a Vexa key from a Google sign-in |  | Off; turn on with `VEXA_CONNECT_GOOGLE_CLIENT_IDS` |  |
+| Set your profile photo |  | Always |  |
+| Publish a profile colleagues can see (*experimental*) |  | Off; turn on with `VEXA_FEATURES: public_profiles` | [Guide](/configuration) |
+| Limit request rate and block addresses |  | On; change with `GUARD_ENABLED` | [Guide](/configuration) |
+| Erase recordings and files with the account |  | On; change with `MEETING_API_URL` | [Guide](/authentication) |
+| Delete API keys that have expired |  | Always |  |
+
+## Dashboard, extension and desktop
+
+| What | Where | On? | Guide |
+|---|---|---|---|
+| Send a bot from a web page | Google Meet, Microsoft Teams, Zoom | Always |  |
+| Watch the live transcript in the browser (*no test*) | Google Meet, Microsoft Teams, Zoom, Jitsi | Always |  |
+| Export a transcript as text, JSON or subtitles (*no test*) |  | Always |  |
+| Ask an AI about a transcript (*no test*) |  | Off; turn on with `AI_MODEL` |  |
+| Listen to a recording along with its text |  | Always |  |
+| Manage calendars and webhooks on a web page |  | Always |  |
+| Manage users and bots on an admin page |  | When you set it up |  |
+| Read the live transcript beside the meeting tab | Google Meet, Microsoft Teams, Zoom, YouTube | Always |  |
+| Start capturing when a meeting opens (*no test*) | Google Meet, Microsoft Teams, Zoom | On; change with `autoStart` |  |
+| Keep transcripts and audio on your computer |  | Always |  |
+| Set webhooks and see their deliveries on a page |  | Always | [Guide](/webhooks) |
+
+## Brain
+
+| What | Where | On? | Guide |
+|---|---|---|---|
+| Store records, links and facts with sources (*experimental*) |  | Always |  |
+| Read any earlier version of a record (*experimental*) |  | Always |  |
+| Decide who sees and changes each record (*experimental*) |  | Always |  |
+| Search everything you are allowed to see (*experimental*) |  | Always |  |
+| Follow links between people, calls and deals (*experimental*) |  | Always |  |
+| Get changes as they happen (*experimental*) |  | Always |  |
+| Hand out queued work to agents (*experimental*) |  | Always |  |
+| Give an AI assistant access to your brain (*experimental*) |  | Always |  |
+| Declare your own tools and record types (*experimental*) |  | Always |  |
+| Attach small files to records (*experimental*) |  | Always |  |
+| Run automations on events and schedules (*experimental*) |  | When you set it up |  |
+| Ask a person to confirm an action by a press (*experimental*) |  | Off; turn on with `CONFIRM_ORIGIN` |  |
+| Delete yourself and everything you own (*experimental*, *no test*) |  | Always |  |
+| Sign in with one OpenID Connect provider (*experimental*) |  | When you set it up |  |
+| Preview, install and remove feature packages (*experimental*) |  | Always |  |
+| Connect Gmail and Google Calendar (*experimental*) |  | When you set it up | [Guide](/connections) |
+| Connect a service with your own key or OAuth app (*experimental*) |  | When you set it up | [Guide](/connections) |
+| Receive signed webhooks from other services (*experimental*) |  | When you set it up |  |
+| Keep connected keys in your own vault (*experimental*) |  | Off; turn on with `VEXA_CONNECTIONS_STORE` | [Guide](/connections) |
+| Install the brain on Kubernetes (*experimental*, *no test*) |  | When you set it up |  |
+| Sign in with Microsoft, Okta and others (*experimental*) |  | Off; turn on with `BRAIN_SIGNIN_PROVIDERS` |  |
+| Start from example packages and a simple page (*experimental*) |  | When you set it up |  |
+| Connect the brain to Vexa in the same cluster (*experimental*) |  | Off; turn on with `VEXA_CONNECTIONS_INTERNAL_GATEWAY` |  |
+| Have an agent write notes during a call (*experimental*) |  | Off; turn on with `LIVE_AGENT_PEOPLE` |  |
+| Chat with an agent about your records (*experimental*) |  | Off; turn on with `LIVE_AGENT_PEOPLE` |  |
+| Have an agent update records from the web (*experimental*) |  | Off; turn on with `LIVE_AGENT_PEOPLE` |  |
+
+## Installing and running
+
+| What | Where | On? | Guide |
+|---|---|---|---|
+| Run Vexa on one server with Docker Compose |  | When you set it up | [Guide](/deployment) |
+| Run all of Vexa in one container |  | When you set it up | [Guide](/deployment-lite) |
+| Install Vexa on Kubernetes with Helm |  | When you set it up | [Guide](/deployment-kubernetes) |
+| Install Vexa on OpenShift |  | When you set it up | [Guide](/deployment-kubernetes) |
+| Check an install with one command |  | When you set it up | [Guide](/architecture/evaluation) |
+| Trust your company's own certificates |  | Off; turn on with `extraCA` | [Guide](/deployment-kubernetes) |
+| Choose which Kubernetes nodes run bots |  | Off; turn on with `RUNTIME_K8S_BOT_NODE_SELECTOR` | [Guide](/deployment-kubernetes) |
+| Set bot CPU and memory per platform | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `VEXA_BOT_RESOURCES_BY_PLATFORM` |  |
+| Limit what each service may reach |  | When you set it up | [Guide](/deployment-kubernetes) |
+| Use your own database and Redis |  | When you set it up | [Guide](/deployment-kubernetes) |
+| Pin images to exact versions in Helm |  | Off; turn on with `digest` | [Guide](/deployment-kubernetes) |
+| Install a new brain from the Helm chart alone |  | Off; turn on with `firstOperatorEmail` |  |
+| Upgrade a database from 0.10 in one step |  | Always | [Guide](/upgrade-from-0-10) |
+| Move off a lost Kubernetes node sooner |  | Off; turn on with `nodeLossTolerationSeconds` | [Guide](/deployment-kubernetes) |
+| Run the bundled Redis without root |  | Off; turn on with `redis.podSecurityContext` | [Guide](/deployment-kubernetes) |
+| Run Lite in a rootless container |  | Off; turn on with `RUNTIME_WORKLOAD_UID_BASE` | [Guide](/deployment-lite) |
+| Open Lite to this machine only |  | Off; turn on with `HOST_BIND` | [Guide](/deployment-lite) |
