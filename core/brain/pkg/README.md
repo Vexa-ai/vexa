@@ -30,6 +30,7 @@ Reads a package's `package.py` as a syntax tree, never running it, and turns wha
 | `licence.py` | vexa-licence.v1: `vexa-licence.v1.<payload>.<signature>`, an Ed25519-signed entitlement (org, instances, not_after, products, optional install) as canonical JSON, checked offline against `TRUSTED_KEYS` (empty until the issuing tool's first key); `verify()` returns it or refuses with one reason (form, key, signature, expired, install, product, instances). Not wired into install yet; no package checks a licence |
 | `__main__.py` | `python3 -m pkg`: build, sign in, and the one install loop (plan, write, plan again) |
 | `source.py` | the boundary a hot install keeps: HEAD holds origin/main, only the packages folder (pkg.corepath.packages_root()) differs from it |
+| `release.py` | the boundary without git: `release.json` names every file of a released copy of this tree, and an install runs only from exactly those files. `python3 -m pkg.release <build>` writes it in an exported copy |
 | `disk.py` | packages from one or more folders (`<layer>_<name>`), their files as the install is sent them, and the layer check |
 
 ## An Entry's home: `view = {..., "home": [<block>, ...]}`

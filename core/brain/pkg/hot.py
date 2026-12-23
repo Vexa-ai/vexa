@@ -259,7 +259,10 @@ class Lock:
 # ── the tree ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 def git(top, *args, ok=(0,)):
-    r = subprocess.run(["git", "-C", top] + list(args), capture_output=True)
+    try:
+        r = subprocess.run(["git", "-C", top] + list(args), capture_output=True)
+    except FileNotFoundError:                            # no git on this machine: as outside a work tree
+        return None
     return r.stdout.decode(errors="replace") if r.returncode in ok else None
 
 
@@ -1118,6 +1121,9 @@ def prepare(name, line, opts, B, sources, where, release_state, additions=None):
                 with open(path, "wb") as f:
                     f.write(patch)
             noted["patch"] = path
+        line.update(noted)
+    elif opts.get("git", True):                         # a released copy: no commit and no patch, the files' own hash
+        noted = {"files_sha256": files_sha256(files), "holder": line["holder"]}
         line.update(noted)
     if provides_catalog(sources, name):
         line["provides_catalog"] = True

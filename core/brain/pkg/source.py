@@ -4,12 +4,16 @@ has: pkg itself (it holds the data guard), core, schema, deploy and CI go throug
 main's history is not asked: whether main moved, or how long ago, decides nothing. What ran is each install's saved patch (the caller's
 state/patches); a version not above the installed one is the brain's own refusal (install.check_version).
 
+A released copy has no git history: pkg's own tree must then be, byte for byte, the files its release names (pkg/release.py), and the
+packages stand outside it, where nothing is compared.
+
 What this vouches for is the installing package's own sources. What its compile embeds from the packages it uses is read from their
 releases installed in the brain (pkg.install.used_package), not from this tree."""
 import os
 import re
 import subprocess
 
+from . import release
 from .corepath import OPEN, packages_root
 
 
@@ -18,10 +22,21 @@ class NotMain(Exception):
 
 
 def git(top, *args):
-    r = subprocess.run(["git", "-C", top, *args], capture_output=True, text=True)
+    try:
+        r = subprocess.run(["git", "-C", top, *args], capture_output=True, text=True)
+    except FileNotFoundError:
+        raise NotMain("git is not on this machine")
     if r.returncode:
         raise NotMain("git %s in %s failed: %s" % (" ".join(args), top, (r.stderr or r.stdout).strip()[:300]))
     return r.stdout.strip()
+
+
+def work_tree(folder):
+    """the top of the git work tree a folder lies in; None when it lies in none"""
+    try:
+        return git(os.path.abspath(folder), "rev-parse", "--show-toplevel")
+    except NotMain:
+        return None
 
 
 def base_ref(top=None):
@@ -65,6 +80,8 @@ def is_package_file(path, prefix, plain=()):
 def packages_only(roots):
     """None when, in each root's work tree, nothing but the packages folder (packages_root()) differs from its base (tracked changes, staged or not, and
     untracked files); else NotMain naming the first other path. No fetch: the origin/main ref as this clone has it"""
+    if work_tree(OPEN) is None:
+        return released(roots)
     tops = []
     for root in roots:
         top = git(os.path.abspath(root), "rev-parse", "--show-toplevel")
@@ -94,3 +111,18 @@ def packages_only(roots):
         if other:                                       # schema, deploy and CI go through review and a release; pkg itself installs nothing
             raise NotMain("%s: --hot installs package files only; %d other paths differ from its base %s (first: %s)"
                           % (top, len(other), base[:12], other[0]))
+
+
+def released(roots):
+    """packages_only() for a released copy: pkg's own tree is what its release names, and every package lies outside it"""
+    try:
+        release.check(OPEN)
+    except release.Differs as e:
+        raise NotMain(str(e))
+    if packages_prefix(OPEN) is not None:
+        raise NotMain("the packages folder lies inside %s: keep packages outside the released tree" % OPEN)
+    held, own = os.path.realpath(packages_root()) + os.sep, os.path.realpath(OPEN) + os.sep
+    for root in roots:
+        at = os.path.realpath(root) + os.sep
+        if not at.startswith((held, own)):
+            raise NotMain("%s lies outside the packages folder %s" % (root, held))
