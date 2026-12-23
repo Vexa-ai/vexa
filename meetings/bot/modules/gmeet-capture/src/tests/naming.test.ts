@@ -7,7 +7,7 @@
  *    concurrently with a remote speaker (the live regression: a host talking on the
  *    mic during a remote turn leaked "Casey Example" onto the remote's channel,
  *    found by the speaker-bots eval 2026-06-20).
- * Run: npx tsx src/gmeet-channel-binder.test.ts   (the package's `npm test` chains all)
+ * Run: npx tsx src/tests/naming.test.ts   (the package's `npm test` chains all)
  */
 import { GmeetChannelBinder } from '../naming.js';
 

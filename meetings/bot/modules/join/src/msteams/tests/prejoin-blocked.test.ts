@@ -18,7 +18,7 @@
  * The live DOM facts it models were captured against teams.live.com on 2026-10-11: the button is
  * `button[data-tid="prejoin-join-button"]` "Join now", `disabled` while the name is invalid.
  *
- * Run: npx tsx src/msteams/prejoin-blocked.test.ts
+ * Run: npx tsx src/msteams/tests/prejoin-blocked.test.ts
  */
 
 import { joinMicrosoftTeams } from '../join';

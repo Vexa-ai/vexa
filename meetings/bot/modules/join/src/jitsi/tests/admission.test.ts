@@ -12,7 +12,7 @@
  * Drives the SHIPPED getLobbyState + waitForJitsiMeetingAdmission over a fabricated Page/APP stub
  * (same no-browser pattern as the other jitsi tests).
  *
- * Run: npx tsx src/jitsi/admission.test.ts
+ * Run: npx tsx src/jitsi/tests/admission.test.ts
  */
 
 import { getLobbyState, waitForJitsiMeetingAdmission } from "../admission";

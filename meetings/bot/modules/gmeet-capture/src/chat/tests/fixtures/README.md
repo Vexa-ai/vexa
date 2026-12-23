@@ -1,6 +1,6 @@
 # Meet chat-panel fixtures
 
-`meet-chat-<lang>.html` are the Google Meet in-call chat panel as `gmeet-chat-locales.test.ts` drives it, one
+`meet-chat-<lang>.html` are the Google Meet in-call chat panel as `locales.test.ts` drives it, one
 per UI language: `en`, `nl`, `de`, and `xx` (Hungarian labels, no icon ligatures — proves the structural layer
 alone carries the reader and sender).
 

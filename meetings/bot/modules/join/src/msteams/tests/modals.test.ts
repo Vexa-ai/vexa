@@ -12,7 +12,7 @@
  * Fabricated-DOM test in the same style as googlemeet/admission.test.ts — no
  * browser, no live meeting.
  *
- * Run: npx tsx src/msteams/modals.test.ts
+ * Run: npx tsx src/msteams/tests/modals.test.ts
  */
 
 import { dismissTeamsAvConfirmModal, isTeamsAvConfirmModalVisible } from '../modals';

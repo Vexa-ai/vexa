@@ -5,7 +5,7 @@
  * hint, going quiet emits SPEAKER_END, the self tile (data-self-name) never emits,
  * and junk names are filtered. The DOM scraping itself is live-validated; this
  * pins the hint-edge logic that has no business touching a page.
- * Run: npx tsx src/gmeet-speakers.test.ts   (the package's `npm test` chains both)
+ * Run: npx tsx src/tests/speakers.test.ts   (the package's `npm test` chains both)
  */
 import { createGmeetSpeakers } from '../speakers.js';
 

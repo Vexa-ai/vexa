@@ -18,7 +18,7 @@
  *                          stable letter over the UNNAMED pool, and the letters close up when a
  *                          channel earns a real name. (TrackNamer.labelFor, same reason.)
  *
- * Run: npx tsx src/track-name-resolver.golden.test.ts   (the package's `npm test` chains all)
+ * Run: npx tsx src/tests/naming.golden.test.ts   (the package's `npm test` chains all)
  */
 import { createTrackNameResolver, speakerLabel, TRACK_NAME_DEFAULTS } from '../naming.js';
 import type { TrackNameResolver } from '../naming.js';

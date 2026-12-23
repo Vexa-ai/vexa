@@ -3,7 +3,7 @@
  * before navigating to a Zoom meeting. Covers v0.10.5 white-label / enterprise
  * portal support (LFX, AWS Chime, Bloomberg, etc.).
  *
- * Run: npx tsx src/zoom/join.test.ts
+ * Run: npx tsx src/zoom/tests/join.test.ts
  */
 
 import { buildZoomWebClientUrl } from '../url';
@@ -233,7 +233,7 @@ for (const host of ['zoom.us.evil.example', 'evilzoom.us', 'evil-zoom.us', 'zoom
 
 // The debug harness takes the links the module takes: it names no Zoom domain of its own.
 const harness = readFileSync(join(__dirname, '../../../debug/join.ts'), 'utf8');
-expect('scripts/debug-join.ts reads the one host list', String(/isZoomHost\(/.test(harness) && !/zoom(\.us|-x\.de)/.test(harness)), 'true');
+expect('debug/join.ts reads the one host list', String(/isZoomHost\(/.test(harness) && !/zoom(\.us|-x\.de)/.test(harness)), 'true');
 console.log('\n=== a web client link copied from the address bar ===');
 {
   const stale = 'fromPWA=1&ref_from=launch&_x_zm_rtaid=TEST&_x_zm_rhtaid=1&zak=TEST';

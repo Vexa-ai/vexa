@@ -17,7 +17,7 @@
  * meeting. A VIRTUAL clock (Date.now + the mock page's waitForTimeout) makes the 45s pre-join
  * wait free, so "how long would this have burned" is an assertable number.
  *
- * Run: npx tsx src/msteams/auth-redirect.test.ts
+ * Run: npx tsx src/msteams/tests/auth-redirect.test.ts
  */
 
 import {

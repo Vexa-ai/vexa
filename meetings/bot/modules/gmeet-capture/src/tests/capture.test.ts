@@ -2,7 +2,7 @@
  * gmeet-capture golden — the PURE cores (no DOM): the glow→name binding decision and the energy↔glow
  * channel binder. The DOM capture itself (pcm/audio/glow scraping) is validated LIVE (extension/bot in
  * a real Meet), so this golden pins the attribution logic that has no business touching a page.
- * Run: npm test  or  npx tsx src/gmeet-capture.test.ts
+ * Run: npm test  or  npx tsx src/tests/capture.test.ts
  */
 import { pickBoundName } from "../capture.js";
 import { GmeetChannelBinder } from "../naming.js";

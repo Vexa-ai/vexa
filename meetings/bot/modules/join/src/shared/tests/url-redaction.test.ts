@@ -5,7 +5,7 @@
  * Positive control first: the same capture sees the secret when a line prints the raw URL, so a
  * green result below means the call site redacted it, not that the capture missed it.
  *
- * Run: npx tsx src/shared/url-redaction.test.ts
+ * Run: npx tsx src/shared/tests/url-redaction.test.ts
  */
 import vectors from "../meeting-url-redaction-vectors.json";
 import { redactMeetingUrl, redactUrlsIn, rethrowRedacted } from "../url-redaction";

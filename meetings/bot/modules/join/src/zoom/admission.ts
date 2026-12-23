@@ -179,7 +179,7 @@ export async function waitForZoomMeetingAdmission(
       await callBlockedCallback(botConfig, 'zoom_requires_rtms', { matched: wall, phase: 'pre_admission_poll' });
       // PERMANENT platform verdict: Zoom itself refuses browser bots here — a re-spawn hits the
       // same wall. `denial` is the closest sealed outcome (a distinct `blocked` CompletionReason
-      // needs contract change — see join-driver.ts).
+      // needs a contract change).
       throw new AdmissionError('denial', '[Zoom Web] zoom_requires_rtms: meeting/account blocks automated browser joins and requires Zoom RTMS (Realtime Media Streams); route to the RTMS path');
     }
   }

@@ -1,5 +1,5 @@
 /**
- * debug-join.ts — drives the joining layer inside the HOT DEBUG CONTAINER.
+ * Drives the joining layer inside the HOT DEBUG CONTAINER.
  *
  * Do not run on a host. The only supported invocation is:
  *

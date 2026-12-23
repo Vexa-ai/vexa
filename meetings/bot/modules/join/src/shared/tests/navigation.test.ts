@@ -1,7 +1,7 @@
 /**
  * The meeting-page navigation retry (shared/navigation.ts), driven with a fake page.
  *
- * Run: npx tsx src/shared/navigation.test.ts
+ * Run: npx tsx src/shared/tests/navigation.test.ts
  */
 import { gotoMeetingPage, networkErrorCode, NAVIGATION_NETWORK_ERROR } from "../navigation";
 import { AdmissionError } from "../admission";

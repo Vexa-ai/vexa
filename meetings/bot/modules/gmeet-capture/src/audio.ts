@@ -11,7 +11,7 @@
  * dedicated AudioContext → AudioWorklet, resampled to 16 kHz, and delivers
  * per-element PCM chunks via onAudio(index, pcm). It rescans for late joiners /
  * recycled elements and silence-gates each chunk. The track index is stable per
- * stream id (the basis for per-track speaker attribution in gmeet-speakers.ts).
+ * stream id (the basis for per-track speaker attribution in speakers.ts).
  */
 
 import { createPcmCaptureNode } from './pcm-worklet.js';

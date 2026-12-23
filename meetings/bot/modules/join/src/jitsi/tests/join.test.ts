@@ -4,7 +4,7 @@
  * (meet.jit.si), self-hosted deployments, hash-config appending, and the
  * embedder-override-wins rule.
  *
- * Run: npx tsx src/jitsi/join.test.ts
+ * Run: npx tsx src/jitsi/tests/join.test.ts
  */
 
 import { buildJitsiMeetingUrl } from '../url';

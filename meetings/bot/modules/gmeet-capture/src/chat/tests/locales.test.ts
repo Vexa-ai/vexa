@@ -15,7 +15,7 @@
  *   • Meet's reCAPTCHA response field (a textarea on every in-call page) is never the composer —
  *     not with the panel open, and not as the page's only text field with the panel closed.
  * The fixtures are constructed, not live captures (see src/fixtures/README.md).
- * Run: npx tsx src/gmeet-chat-locales.test.ts   (the package's `npm test` chains it)
+ * Run: npx tsx src/chat/tests/locales.test.ts   (the package's `npm test` chains it)
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
