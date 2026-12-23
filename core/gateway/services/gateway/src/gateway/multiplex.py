@@ -35,7 +35,10 @@ STATUS_ROUTES = (("GET", "/meetings"), ("GET", "/bots/status"))
 
 #: How often an open socket re-authorizes what it already streams (see `_reauthorize`). A reader the
 #: owner removed stops receiving that meeting within about this long.
-WS_REAUTH_INTERVAL_SEC = float(os.getenv("WS_REAUTH_INTERVAL_SEC", "15"))
+#: Zero would re-authorize without a pause and an infinite value never would, so both are refused.
+WS_REAUTH_INTERVAL_SEC = float(os.getenv("WS_REAUTH_INTERVAL_SEC") or "15")
+if not 0 < WS_REAUTH_INTERVAL_SEC < float("inf"):
+    raise ValueError("WS_REAUTH_INTERVAL_SEC must be a positive number of seconds")
 #: Consecutive failed authorize hops after which per-meeting subscriptions are dropped (fail closed).
 WS_REAUTH_MAX_FAILURES = 2
 
