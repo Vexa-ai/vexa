@@ -187,12 +187,13 @@ export class TranscriptionClient {
   private maxSpeechDurationSec: number | undefined;
   private minSilenceDurationMs: number | undefined;
   private model: string;
+  /** How word timestamps are asked for, settled with the backend once (see negotiateGranularities). */
+  private granularities: 'plain' | 'array' | 'none';
   private publicOnly: boolean;
   private resolveHost: Resolver | undefined;
   private responseFormat: 'verbose_json' | 'json' = 'verbose_json';
   private confidenceFilter: ConfidenceFilterMode;
   private gate: SttGate;
-  private wordTimestamps: boolean;
   constructor(config: TranscriptionClientConfig) {
     // Three shapes name the endpoint: a bare base, a base that already carries /v1, and the full URL.
     const base = config.serviceUrl.replace(/\/+$/, '');
@@ -211,7 +212,7 @@ export class TranscriptionClient {
     this.maxSpeechDurationSec = config.maxSpeechDurationSec;
     this.minSilenceDurationMs = config.minSilenceDurationMs;
     this.model = config.model ?? 'whisper-1';
-    this.wordTimestamps = config.wordTimestamps ?? true;
+    this.granularities = (config.wordTimestamps ?? true) ? 'plain' : 'none';
     this.confidenceFilter = config.confidenceFilter ?? 'off';
     this.publicOnly = config.publicOnly ?? false;
     this.resolveHost = config.resolveHost;
@@ -237,6 +238,7 @@ export class TranscriptionClient {
     let format = this.audioFormat;
     let body = this.encode(audioData, format);
     let timeoutMs = this.timeoutFor(audioSec, body.length);
+    let granularities = this.granularities;
 
     for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
       try {
@@ -250,6 +252,7 @@ export class TranscriptionClient {
         // STT is overloaded, released in arrival order.
         const release = await this.gate.acquire();
         let result: TranscriptionResult;
+        granularities = this.granularities;
         try {
           result = await this.sendRequest(body, language, prompt, timeoutMs, format, audioSec);
         } finally {
@@ -267,6 +270,11 @@ export class TranscriptionClient {
           // One attributable line per timed-out attempt: which request, how much audio, what limit.
           log(`[TranscriptionClient] [STT-TIMEOUT] request ${requestId} (${audioSec.toFixed(1)}s audio) ` +
               `exceeded ${timeoutMs}ms on attempt ${attempt + 1}/${this.maxRetries + 1}`);
+        }
+        if (fault.kind === 'bad_request' && granularities !== 'none' && /timestamp_granularities/i.test(fault.detail ?? '')) {
+          this.negotiateGranularities(granularities);
+          attempt--;
+          continue;
         }
         if (fault.kind === 'bad_request' && this.responseFormat === 'verbose_json' && /verbose_json/i.test(fault.detail ?? '')) {
           log('[TranscriptionClient] backend rejected verbose_json; falling back to json for this and later requests');
@@ -372,6 +380,17 @@ export class TranscriptionClient {
     return { ...result, segments: kept, text: kept.map((s) => s.text.trim()).filter(Boolean).join(' ') };
   }
 
+  /** A backend refused the way word timestamps were asked for: ask the next way for this and later
+   *  requests. The plain field is what a transcription service of any release reads; a backend that
+   *  checks the OpenAI schema wants the array; one that knows neither is not asked. Requests refused
+   *  together move it on once. */
+  private negotiateGranularities(refused: 'plain' | 'array'): void {
+    if (this.granularities !== refused) return;
+    this.granularities = refused === 'plain' ? 'array' : 'none';
+    log(`[TranscriptionClient] backend rejected timestamp_granularities; ${
+      this.granularities === 'array' ? 'sending it as an array' : 'leaving it out'} for this and later requests`);
+  }
+
   private encode(audio: Float32Array, format: 'flac' | 'wav'): Buffer {
     return format === 'flac' ? Buffer.from(encodeFlac(audio, this.sampleRate)) : this.float32ToWav(audio);
   }
@@ -425,14 +444,14 @@ export class TranscriptionClient {
       ));
     }
 
-    // Request segment- AND word-level timestamps. The field is an ARRAY in the OpenAI audio API,
-    // so each granularity is its own `timestamp_granularities[]` part; backends that validate the
-    // schema (Groq) reject the bare `timestamp_granularities` name outright. `segment` is listed
-    // explicitly because asking for `word` alone answers with `segments: null`.
-    for (const granularity of this.wordTimestamps ? ['segment', 'word'] : []) {
+    // Word-level timestamps. In the array each granularity is a part of its own, and `segment` is
+    // listed because a backend asked for `word` alone answers `segments: null`.
+    const [field, wanted] = this.granularities === 'array' ? ['timestamp_granularities[]', ['segment', 'word']]
+      : ['timestamp_granularities', this.granularities === 'plain' ? ['word'] : []] as const;
+    for (const granularity of wanted) {
       parts.push(Buffer.from(
         `--${boundary}\r\n` +
-        `Content-Disposition: form-data; name="timestamp_granularities[]"\r\n\r\n` +
+        `Content-Disposition: form-data; name="${field}"\r\n\r\n` +
         `${granularity}\r\n`
       ));
     }

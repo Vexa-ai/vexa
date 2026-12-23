@@ -24,6 +24,7 @@ Vexa appends `/v1/audio/transcriptions` to `TRANSCRIPTION_SERVICE_URL` and sends
 | `model` | yes | Comes from `TRANSCRIPTION_MODEL`, or `whisper-1` when unset. |
 | `language` | no | Present when the bot request pins a language. |
 | `response_format` | no | Backends may return plain JSON or verbose JSON. |
+| `timestamp_granularities` | no | `word`. A backend that answers `400` naming this field gets the OpenAI array instead (`timestamp_granularities[]` with `segment` and `word`), and no such field if it refuses that too. |
 
 The minimum response Vexa needs is:
 

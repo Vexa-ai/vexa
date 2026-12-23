@@ -1,9 +1,5 @@
-- **Groq-backed transcription produces segments again: the STT client names the timestamp
-  granularities as an array (#1349).** The bot's whisper client sent the form part
-  `timestamp_granularities`; Groq's `/openai/v1/audio/transcriptions` validates the OpenAI audio
-  schema and answers `400 unknown param` to that name, so every live segment of a Groq-pointed
-  deployment failed and the meeting ended on its `stt_degraded` breaker. The client now sends
-  `timestamp_granularities[]` — and asks for `segment` as well as `word`, because a word-only
-  request answers `segments: null` and the client reads `data.segments`. Backends that ignore the
-  field (the bundled `deploy/transcription` unit) are unaffected. See
-  [Configuration](/configuration).
+- **Transcription backends that check the OpenAI schema, such as Groq, work again (#1349).** Such a
+  backend answers `400 unknown param` to the word-timestamp field Vexa sent, so every live segment
+  failed and the meeting ended without a transcript. The bot now sends the field as the API's array
+  when the backend refuses the plain one, and leaves it out when both are refused. The bundled
+  transcription service reads both. See [Bring your own STT](/how-to/custom-stt).
