@@ -244,6 +244,19 @@ def test_the_probe_is_a_real_audio_transcription_request(client, stub):
     assert b'name="model"' in body and b"whisper-1" in body
 
 
+def test_the_probe_asks_for_the_saved_model(client, stub):
+    h = _key(client, "model@vexa.ai")
+    r = client.put("/user/transcription", headers=h,
+                   json={"url": stub["url"], "token": TOKEN, "model": "whisper-large-v3-turbo"})
+    assert r.status_code == 200, r.text
+    assert b"whisper-large-v3-turbo" in stub["requests"][-1]["body"]
+    # A model change alone is a change of endpoint: it is judged, and a refusal keeps the old one.
+    stub["status"] = 404
+    assert client.put("/user/transcription", headers=h, json={"model": "not-served"}).status_code == 422
+    assert b"not-served" in stub["requests"][-1]["body"]
+    assert client.get("/user/transcription", headers=h).json()["model"] == "whisper-large-v3-turbo"
+
+
 def test_a_language_only_update_does_not_probe(client, stub):
     h = _key(client, "lang@vexa.ai")
     assert client.put("/user/transcription", headers=h,

@@ -43,9 +43,11 @@ REASONS = {
 }
 
 
-def _status(url: str, token: str, resolver=None) -> int:
-    """POST the probe audio and return the HTTP status, through the pinned transport, no redirects."""
-    content_type, body = cp.audio_probe_body(STT_PROBE_SPEC.get("payload_model") or "whisper-1")
+def _status(url: str, token: str, resolver=None, model: str = "") -> int:
+    """POST the probe audio and return the HTTP status, through the pinned transport, no redirects.
+    It asks for the model the person's bots will ask for: a backend that knows only its own model ids
+    answers any other with a 404, which reads as a wrong path."""
+    content_type, body = cp.audio_probe_body(model or STT_PROBE_SPEC.get("payload_model") or "whisper-1")
     headers = {"Content-Type": content_type}
     if token:
         headers["Authorization"] = f"Bearer {token}"
@@ -54,7 +56,7 @@ def _status(url: str, token: str, resolver=None) -> int:
         return client.post(cp.probe_url(url, STT_PROBE_SPEC["path"]), content=body, headers=headers).status_code
 
 
-def probe_endpoint(url: str, token: str, resolver=None) -> dict:
+def probe_endpoint(url: str, token: str, resolver=None, model: str = "") -> dict:
     """Blocking. ``{"ok": True}`` or ``{"ok": False, "kind", "status"?, "reason"}`` (fixed reason).
 
     Raises ``ssrf.SSRFError`` when the URL, or any address its host resolves to, is internal: it is
@@ -66,7 +68,7 @@ def probe_endpoint(url: str, token: str, resolver=None) -> dict:
             raise
         return {"ok": False, "kind": "unreachable", "reason": REASONS["unreachable"]}
     try:
-        status = _status(url, (token or "").strip(), resolver)
+        status = _status(url, (token or "").strip(), resolver, (model or "").strip())
     except ssrf.SSRFError:
         raise
     except Exception:  # noqa: BLE001 — a probe must never throw past here; the text is discarded

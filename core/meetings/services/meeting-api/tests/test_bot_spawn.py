@@ -646,11 +646,10 @@ async def test_request_bot_configured_transcription_backend_overrides_env(monkey
     row = next(iter(repo._meetings.values()))
     assert row["data"]["transcription_provider"] == "customer"
 
+
 async def test_request_bot_configured_transcription_model_rides_invocation(monkeypatch):
-    """REGRESSION (#1338): a customer-configured STT backend that carries a `model` in the
-    bot-context must ride the invocation — symmetric with the env path's TRANSCRIPTION_MODEL.
-    (Consumer-side regression guard: the spawn side reads the field; #1338 is what makes
-    admin-api actually emit it for a Settings-configured backend.)"""
+    """A customer-configured STT backend that carries a `model` in the bot-context rides the
+    invocation with it, as the deployment's own backend does with TRANSCRIPTION_MODEL (#1338)."""
     from meeting_api.bot_spawn import service as spawn_service
 
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt-env.vexa.ai")
@@ -676,6 +675,7 @@ async def test_request_bot_configured_transcription_model_rides_invocation(monke
     assert inv["transcriptionModel"] == "customer-stt-model"
     row = next(iter(repo._meetings.values()))
     assert row["data"]["transcription_provider"] == "customer"
+
 
 async def test_request_bot_env_transcription_stays_without_settings(monkeypatch):
     """No configured backend (unset ADMIN_API_URL / nothing stored) → the pre-Settings env path,

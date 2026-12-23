@@ -31,8 +31,8 @@ from .internal_tier import check_internal_no_dev_bypass
 # (mode "subscription" = the deployment's brokered credential — the mounted Claude Code
 # subscription or a deployment API key; mode "custom" = a user/operator-supplied
 # Anthropic-/OpenAI-compatible endpoint + key, e.g. a LiteLLM/OpenRouter gateway in front of an
-# open-source model). A TRANSCRIPTION config is {url, token} — the STT service the bot invocation
-# rides. Per-user copies live in users.data["model_prefs"] / ["transcription_prefs"]; the
+# open-source model). A TRANSCRIPTION config is {url, token, model} — the STT service the bot invocation
+# rides and the model id that service expects. Per-user copies live in users.data["model_prefs"] / ["transcription_prefs"]; the
 # platform defaults live in platform_settings rows "models" / "transcription". Effective config
 # resolves FIELD-BY-FIELD user > platform; the process env stays the bottom fallback downstream
 # (dispatch/bot_spawn only override what is set here).

@@ -193,10 +193,11 @@ def test_bot_context_carries_effective_transcription(client):
     assert cfg["url"] == "https://stt-mine.example.com"
     assert cfg["token_set"] is False
 
+
 def test_bot_context_transcription_carries_model(client):
-    """#1338: a Settings-configured STT can name its model. The bot-context `transcription"""
-    "object carries `model` (non-secret model id, not a credential) and the Settings API"""
-    "accepts it — symmetric with the env path's TRANSCRIPTION_MODEL."""
+    """A Settings-configured STT can name its model (#1338): the Settings API accepts it, shows it
+    back, and the bot-context `transcription` object carries it, as TRANSCRIPTION_MODEL does for the
+    deployment's own backend."""
     uid, tok = _user_token(client, email="stt-model@vexa.ai")
 
     # Customer backend WITHOUT a model → no model key (byte-identical to pre-fix behaviour)
@@ -217,5 +218,12 @@ def test_bot_context_transcription_carries_model(client):
     assert tx2["provider"] == "customer"
     # the platform credential rule is unchanged: the customer token stays the customer's
     assert tx2.get("token") == "tok-mine"
+    assert client.get("/user/transcription", headers={"X-API-Key": tok}).json()["model"] == "customer-stt-model"
 
-
+    # The model belongs to the person's endpoint: with the endpoint cleared it is not sent to the
+    # deployment's.
+    client.put("/internal/settings/transcription", headers=_internal(),
+               json={"url": "https://stt-global.example.com", "token": "tok-global"})
+    client.put("/user/transcription", headers={"X-API-Key": tok}, json={"url": "", "token": ""})
+    tx3 = client.get(f"/internal/users/{uid}/bot-context", headers=_internal()).json()["transcription"]
+    assert tx3 == {"url": "https://stt-global.example.com", "token": "tok-global", "provider": "vexa"}
