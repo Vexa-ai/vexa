@@ -1,15 +1,15 @@
-"""config.v1 preflight — the shared boot-time deployment-config validator (ADR-0026).
+"""config.v1 preflight — the shared boot-time deployment-config validator.
 
 CANONICAL COPY: ``deploy/contracts/config.v1/preflight.py``. Every adopted service vendors this
 file VERBATIM as ``config_preflight.py`` next to its ``config.v1.json`` declaration —
 ``gate:config-contract`` enforces byte-equality — so the module is importable inside every image
-without a cross-domain package dependency (P2: the services stay isolated bricks; they share a
+without a cross-domain package dependency (the services stay isolated bricks; they share a
 contract, not a code distribution).
 
 The three declaration classes (see the contract README):
 
 * **required-explicit** — unset/empty at boot ⇒ :class:`ConfigError` (the deploy refuses to boot
-  with ONE message naming every missing key — fail loud, P18/ADR-0010);
+  with ONE message naming every missing key — fail loud);
 * **defaulted** — the documented code default applies; nothing to enforce at boot;
 * **capability** — the key belongs to a named capability whose tri-state is computed from the env:
   ``configured`` / ``not_configured`` / ``misconfigured`` (mode=all: some-but-not-all keys set).
@@ -30,7 +30,7 @@ meeting/agent runs.
 Any declaration class may also carry **forbidden_values** — the placeholder literals a stock deploy
 surface once supplied. A boot whose env holds one raises :class:`ConfigError` beside the missing-key
 refusal, because an unconfigured secret that LOOKS configured is the worse of the two failures: the
-service comes up green and the value is in the public repository (F95).
+service comes up green and the value is in the public repository.
 
 Env-level state is computed AT CALL TIME (no boot-time snapshot), so tests monkeypatching the
 environment and long-lived processes both observe the truth.
@@ -56,7 +56,7 @@ MISCONFIGURED = "misconfigured"
 
 
 class ConfigError(RuntimeError):
-    """A deployment-config violation the boot must not survive (fail loud + attributable, P18)."""
+    """A deployment-config violation the boot must not survive (fail loud + attributable)."""
 
 
 @lru_cache(maxsize=1)
@@ -377,7 +377,7 @@ def preflight(env: Optional[Mapping[str, str]] = None) -> dict:
             "config.v1 declaration (config.v1.json, gate:config-contract); set them and restart."
         )
     # A key sitting on a documented placeholder is UNCONFIGURED wearing a configured face — worse
-    # than unset, because nothing 503s and the value is published (F95). Never echo the value.
+    # than unset, because nothing 503s and the value is published. Never echo the value.
     placeheld = [e["key"] for e in decl.get("keys") or []
                  if e.get("forbidden_values")
                  and (env.get(e["key"]) or "").strip() in set(e["forbidden_values"])]
