@@ -32,8 +32,8 @@ class EndpointConnectionError(Exception):
         super().__init__(f"Could not connect to the endpoint URL: {endpoint_url}")
 
 
-AK = "AKIATESTREADONLY0001"
-SK = "test-secret-value-never-printed-0001"
+AK = "not-a-real-access-key-id"
+SK = "not-a-real-secret-key"
 BUNDLE = "bundles/" + "a" * 64 + ".js"
 ENV = {"BOT_HOT_BUCKET": "hot-bucket", "BOT_HOT_S3_ACCESS_KEY": AK, "BOT_HOT_S3_SECRET_KEY": SK,
        "BOT_HOT_S3_ENDPOINT": "http://minio.internal:9000", "BOT_HOT_S3_BOT_ENDPOINT": "https://objects.example.test"}
@@ -97,7 +97,7 @@ class StartTests(unittest.TestCase):
             S3Source(env, client_factory=Factory(FakeS3()))
 
     def test_ambient_aws_credentials_do_not_stand_in(self):
-        ambient = {"AWS_ACCESS_KEY_ID": "AKIAAMBIENT", "AWS_SECRET_ACCESS_KEY": "ambient", "AWS_PROFILE": "default",
+        ambient = {"AWS_ACCESS_KEY_ID": "not-a-real-ambient-key-id", "AWS_SECRET_ACCESS_KEY": "ambient", "AWS_PROFILE": "default",
                    "BOT_HOT_BUCKET": "hot-bucket"}
         with mock.patch.dict(os.environ, ambient, clear=True), self.assertRaises(HotSourceError):
             S3Source()
@@ -249,7 +249,7 @@ class LinkTests(unittest.TestCase):
 class RealClientOfflineTests(unittest.TestCase):
     """botocore's own client, built and presigning only: presigning makes no request."""
 
-    HOSTILE_ENV = {"AWS_ACCESS_KEY_ID": "AKIAAMBIENTAMBIENT00", "AWS_SECRET_ACCESS_KEY": "ambient-secret",
+    HOSTILE_ENV = {"AWS_ACCESS_KEY_ID": "not-a-real-ambient-key-id", "AWS_SECRET_ACCESS_KEY": "ambient-secret",
                    "AWS_SESSION_TOKEN": "ambient-token", "AWS_ENDPOINT_URL": "https://attacker.example.test",
                    "AWS_ENDPOINT_URL_S3": "https://attacker.example.test", "AWS_PROFILE": "nonexistent-profile",
                    "AWS_CONFIG_FILE": "/nonexistent", "AWS_SHARED_CREDENTIALS_FILE": "/nonexistent",
