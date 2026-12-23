@@ -51,7 +51,7 @@ from .meeting_link import parse_meeting_url
 from ..meeting_url_redaction import strip_host_tokens
 from .obs import TraceMiddleware as _DefaultTraceMiddleware
 from .obs import log_event as _default_log_event
-from .ports import RedisBus, TranscriptStore
+from .ports import BOT_RUNNING_STATUSES, RedisBus, TranscriptStore
 
 
 #: `wait_for_signal`: a line ADDRESSES Claude when it says its name as a word, either spelling.
@@ -643,9 +643,8 @@ def build_router(
         return JSONResponse(content={"meetings": meetings, "has_more": has_more})
 
     # --- GET /bots/status → the caller's currently-running bots (api/meetings.mdx "Running bots").
-    # Running == any non-terminal FSM status (requested·joining·awaiting_admission·active·stopping);
-    # terminal (completed·failed) rows are excluded. Owner-scoped via X-User-Id. ---
-    _RUNNING_STATUSES = ("requested", "joining", "awaiting_admission", "active", "stopping")
+    # Running == BOT_RUNNING_STATUSES, every status in which a bot runs the meeting, a bot that waits
+    # for a person's help included; terminal rows are excluded. Owner-scoped via X-User-Id. ---
 
     @router.get("/bots/status")
     async def bots_status(
@@ -659,7 +658,7 @@ def build_router(
         # meant a running-bots badge materialized every meeting they ever had, with full `data` —
         # hundreds of MB for a heavy account, and an OOM under concurrent polls.
         running = await store.list_meetings(
-            user_id, status=_RUNNING_STATUSES, platform=platform, slim=True, live=True,
+            user_id, status=BOT_RUNNING_STATUSES, platform=platform, slim=True, live=True,
         )
         log_event(
             "bots_status", audience="user", span="bots.status",

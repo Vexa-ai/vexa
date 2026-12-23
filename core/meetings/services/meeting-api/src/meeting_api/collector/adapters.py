@@ -665,9 +665,10 @@ class SqlAlchemyTranscriptStore:
                             else (Meeting.created_at.desc(), Meeting.id.desc()))
             statuses = (frozenset(status) if isinstance(status, (list, tuple, set, frozenset))
                         else frozenset([status]) if status else frozenset())
-            # /bots/status: a status set inside the pinned ones makes the pin a no-op predicate that
-            # lets the owner/workspace branch range-scan the (key, pin) prefix of the event-order index
-            # instead of visiting every row the account owns.
+            # A status set inside the pinned ones makes the pin a no-op predicate that lets the
+            # owner/workspace branch range-scan the (key, pin) prefix of the event-order index instead
+            # of visiting every row the account owns. /bots/status also asks for `needs_help`, which is
+            # not pinned: that read goes through the status index, which holds the live rows only.
             pin_prefix = bool(statuses) and statuses <= LIST_PIN_STATUSES
 
             def _branch(name, cond, with_room):
@@ -678,8 +679,8 @@ class SqlAlchemyTranscriptStore:
                     cols.append(room_expr.label("room"))
                 s = select(*cols).where(cond)
                 if status:
-                    # A sequence selects a SET of statuses in SQL (`/bots/status` wants the five
-                    # non-terminal ones) — a caller's handful of live meetings, not their history (#803).
+                    # A sequence selects a SET of statuses in SQL (`/bots/status` wants the
+                    # running ones) — a caller's handful of live meetings, not their history (#803).
                     s = s.where(
                         Meeting.status.in_(tuple(status))
                         if isinstance(status, (list, tuple, set, frozenset))
