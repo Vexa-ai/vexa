@@ -62,7 +62,7 @@ def test_every_file_and_transcript_goes_and_another_persons_stay(world):
     _add(store, storage, 50, user=OTHER)
     storage.blobs[f"recordings/{USER}/999/sess-lost/audio/000000.wav"] = b"named by no row"
     theirs = {k: v for k, v in storage.blobs.items() if k in _of(storage, OTHER, [50])}
-    assert len(theirs) == 4
+    assert len(theirs) == 5
 
     r = _erase(client)
     assert (r.status_code, r.json()) == (200, {"status": "erased", "meetings": 4})
@@ -133,7 +133,7 @@ def test_a_person_without_meetings(world):
     client, store, storage = world
     _add(store, storage, 50, user=OTHER)
     assert _erase(client).json() == {"status": "erased", "meetings": 0}
-    assert len(storage.blobs) == 4
+    assert len(storage.blobs) == 5
 
 
 @pytest.mark.parametrize("status", ["requested", "joining", "awaiting_admission", "active", "stopping"])
@@ -143,7 +143,7 @@ def test_a_bot_in_a_meeting_refuses_all_of_it(world, status):
     _add(store, storage, 42, status=status)
     r = _erase(client)
     assert r.status_code == 409 and "nothing was deleted" in r.json()["detail"]
-    assert len(storage.blobs) == 8 and store._meetings[41]["segments"]
+    assert len(storage.blobs) == 10 and store._meetings[41]["segments"]
 
 
 def test_under_stop_the_bot_is_asked_to_leave_and_a_later_call_erases(monkeypatch):
@@ -196,14 +196,14 @@ def test_only_the_internal_tier_may_ask(world):
         assert _erase(client, headers=headers).status_code in (401, 403)
     unset = TestClient(create_app(transcript_store=store, storage=storage))
     assert _erase(unset, headers={"X-Internal-Secret": ""}).status_code == 401
-    assert len(storage.blobs) == 4
+    assert len(storage.blobs) == 5
 
 
 def test_a_rooms_meeting_is_still_not_the_payers_to_delete(world):
     client, store, storage = world
     _add(store, storage, 44, room_principal={"principal": "ws:team", "principal_workspace": "team"})
     assert client.delete("/meetings/44", headers={"x-user-id": str(USER)}).status_code == 404
-    assert len(storage.blobs) == 4
+    assert len(storage.blobs) == 5
 
 
 def test_the_database_store_reaches_a_rooms_meeting_only_for_the_account():
