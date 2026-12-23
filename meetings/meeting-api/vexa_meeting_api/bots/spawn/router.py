@@ -15,7 +15,6 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import logging
-import os
 import re
 import secrets
 from typing import Awaitable, Callable, Optional
@@ -49,7 +48,7 @@ from vexa_meeting_api.bots.spawn.ports import (
     StartsBusy,
     TranscriptionNotConfigured,
 )
-from vexa_meeting_api.bots.spawn.invocation import SPAWNABLE_PLATFORMS
+from vexa_meeting_api.bots.spawn.invocation import MAX_BOT_TIME, SPAWNABLE_PLATFORMS
 from vexa_meeting_api.bots.transcription_language import LanguageRefused, legacy_spawn_language
 from vexa_meeting_api.bots.spawn.service import (
     VOICE_NOTE_PLATFORM,
@@ -183,6 +182,9 @@ def _resolve_automatic_leave(value: Optional[object]) -> dict:
         resolved["noOneJoinedTimeout"] = no_one_joined
     if everyone_left is not None:
         resolved["everyoneLeftTimeout"] = everyone_left
+    max_bot_time = timeout("max_bot_time")
+    if max_bot_time is not None:
+        resolved[MAX_BOT_TIME] = max_bot_time      # not in invocation.v1: the bot reads it as BOT_MAX_ACTIVE_MS
     return resolved
 
 

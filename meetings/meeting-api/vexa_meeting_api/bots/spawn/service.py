@@ -40,7 +40,7 @@ from vexa_meeting_api.bots.authority import (
     ServiceAuthorityUnavailable,
 )
 from vexa_meeting_api.bots.spawn.auth_session import auth_session_config
-from vexa_meeting_api.bots.spawn.invocation import build_invocation, build_workload_spec, mint_meeting_token
+from vexa_meeting_api.bots.spawn.invocation import build_invocation, build_workload_spec, max_active_env, mint_meeting_token
 from vexa_meeting_api.bots.spawn.meeting_host import TEAMS_HOST_SUFFIXES, allowance_entries, check_meeting_url_async
 from vexa_meeting_api.bots import transcription_language as tlang
 from vexa_meeting_api.bots.spawn import saved_stt_probe
@@ -1242,7 +1242,8 @@ async def request_bot(
         invocation=invocation,
         callback_url=f"{meeting_api_url}/runtime/callback",
         # beside the invocation, never inside it: an older bot image ignores a variable it does not know
-        extra_env=({BOT_HOT_ENV: hot[1]} if hot is not None and hot[1] else None),
+        extra_env={**({BOT_HOT_ENV: hot[1]} if hot is not None and hot[1] else {}),
+                   **({} if no_page else max_active_env(automatic_leave))},
         avoid_nodes=avoid_nodes,
         user_id=None if room_bot else user_id,
     )

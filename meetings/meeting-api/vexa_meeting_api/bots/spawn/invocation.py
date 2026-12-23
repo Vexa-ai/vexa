@@ -168,7 +168,8 @@ def build_invocation(
         "captureSignalEnabled": capture_signal_enabled,
         "recordingUploadUrl": recording_upload_url,
         "meetingApiCallbackUrl": meeting_api_callback_url,
-        "automaticLeave": automatic_leave,
+        "automaticLeave": ({k: v for k, v in automatic_leave.items() if k != MAX_BOT_TIME}
+                           if automatic_leave else automatic_leave),
         # Authenticated-bot mode (sealed invocation.v1 auth block): the bot restores the stored
         # browser session from the userdata store before launch and joins signed-in. Deployment-
         # scoped — set by the BOT_AUTHENTICATED knob in ``request_bot``; None-stripped otherwise
@@ -242,6 +243,22 @@ def resource_class(platform: Optional[str], user_id: Optional[object] = None,
     if (env.get(RESOURCES_BY_PLATFORM_ENV) or "").strip().lower() in ("1", "true"):
         return platform
     return None
+
+
+#: The key a start's ``automatic_leave`` keeps the caller's ``max_bot_time`` (ms) under. invocation.v1 has no
+#: field for it; the bot takes its longest active time from ``BOT_MAX_ACTIVE_MS``.
+MAX_BOT_TIME = "maxBotTime"
+MAX_ACTIVE_ENV = "BOT_MAX_ACTIVE_MS"
+#: The bot's timers hold 2^31-1 ms, and its process deadline is 30 min past this time; a longer one
+#: would fire at once.
+MAX_BOT_TIME_CEILING_MS = 2**31 - 1 - 30 * 60 * 1000
+
+
+def max_active_env(automatic_leave: Optional[dict]) -> dict[str, str]:
+    """``max_bot_time`` as the bot reads it, for its workload's environment: over the deployment's own
+    ``BOT_MAX_ACTIVE_MS``, which the runtime gives every bot. Empty when the caller set none."""
+    asked = (automatic_leave or {}).get(MAX_BOT_TIME)
+    return {MAX_ACTIVE_ENV: str(min(asked, MAX_BOT_TIME_CEILING_MS))} if asked else {}
 
 
 def build_workload_spec(
