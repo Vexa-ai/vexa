@@ -13,8 +13,7 @@
 //
 // The first entry is the locale-agnostic one; the English literals follow. The
 // `text()="Ask to join"` / has-text locators only match an English UI, so a
-// Hungarian (or any non-English) Meet lobby cannot be joined by them alone
-// (prod ids 13951 13952 14018 14153).
+// Hungarian (or any non-English) Meet lobby cannot be joined by them alone.
 //
 // COVERAGE LIMIT — read before adding to this list: the structural entry can
 // only see a lobby whose CTA carries NO accessible label. `:not([aria-label])`

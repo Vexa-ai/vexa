@@ -211,7 +211,7 @@ console.log("\nTest 4: X11Input command emission (dryRun)");
     // (c) DOM match: build a Hungarian lobby (no English text anywhere) and
     // confirm the FIRST (locale-agnostic) join + name selectors match it via a
     // minimal CSS matcher. This is the localized-DOM check the English-literal
-    // selectors failed (prod ids 13951 13952 14018 14153).
+    // selectors failed.
     const huJoinBtn: El = {
       tag: "button",
       attrs: { jsname: "Qx7uuf" },

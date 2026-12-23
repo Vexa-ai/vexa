@@ -3,7 +3,7 @@
  * before navigating to a Zoom meeting. Covers v0.10.5 white-label / enterprise
  * portal support (LFX, AWS Chime, Bloomberg, etc.).
  *
- * Run: npx tsx src/zoom/tests/join.test.ts
+ * Run: npx tsx src/zoom/tests/url.test.ts
  */
 
 import { buildZoomWebClientUrl } from '../url';

@@ -9,8 +9,7 @@
  *   2. proceed (click the CTA / knock) when the account is signed in but not
  *      pre-admitted (no name input);
  *   3. do both on a NON-ENGLISH lobby, where every English-literal selector
- *      misses and only the structural (jsname/attribute) selectors match —
- *      the selectors.ts prod-failure class (ids 13951/13952/14018/14153).
+ *      misses and only the structural (jsname/attribute) selectors match.
  *
  * The test drives joinGoogleMeeting itself against a fabricated Playwright-Page
  * stand-in (no browser, no live meeting, no Google) — so deleting the guard

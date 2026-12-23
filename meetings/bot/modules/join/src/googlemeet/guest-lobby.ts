@@ -98,7 +98,7 @@ export async function passGuestLobby(
   await checkpoint(page, "0-name-field-found");
 
   await input.fill(nameHandle!, nameFieldSelector, botName, "name");
-  // Never knock as «Anonymous» (prod 38828, 17 Nov 2026: a guest bot named «Vexa» showed as Anonymous):
+  // Never knock as «Anonymous» (seen: a guest bot with a name showed as Anonymous):
   // the field must hold the bot's name before any join click; one plain refill, then a typed failure
   // before the lobby, which meeting-api answers with its guest_prelobby_failure policy.
   await ensureGuestName(
