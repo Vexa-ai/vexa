@@ -1024,7 +1024,7 @@
    "key": "VEXA_MEET_RESPAWN_PODS",
    "class": "defaulted",
    "default": "3",
-   "description": "Google Meet refusal: bot pods per meeting, the first included (1..5; 1 turns the respawn off). When Meet refuses an anonymous bot's join (google_meet_join_refused) the meeting stays joining and a new pod is started on the same row (lifecycle/meet_respawn.py)",
+   "description": "Google Meet refusal: bot pods per meeting, the first included (1..5; 1 turns the respawn off). When Meet refuses an anonymous bot's join (google_meet_join_refused) the meeting stays joining and a new pod is started on the same row (bots/lifecycle/meet_respawn)",
    "targets": []
   },
   {

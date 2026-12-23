@@ -927,7 +927,7 @@ def _attach_background_loops(
                 log.exception("admission-queue tick failed")
             await asyncio.sleep(admission_queue_interval)
 
-    # Google Meet respawn (lifecycle/meet_respawn.py): start the next bot pod for every meeting whose
+    # Google Meet respawn (bots/lifecycle/meet_respawn): start the next bot pod for every meeting whose
     # last bot Meet refused, once its wait is over. The row's `next_at` is the schedule; this sweep,
     # single-flighted across replicas, is the only thing that acts on it.
     meet_respawn_interval = float(os.getenv("MEET_RESPAWN_INTERVAL_S", "5"))
@@ -935,7 +935,7 @@ def _attach_background_loops(
     async def _meet_respawn_loop() -> None:
         if meeting_repo is None or runtime is None or not hasattr(meeting_repo, "list_meet_respawns"):
             return
-        from vexa_meeting_api.bots.lifecycle.meet_respawn.decision import respawn_due
+        from vexa_meeting_api.bots.spawn.respawn_sweep import respawn_due
 
         async def _tick():
             await respawn_due(

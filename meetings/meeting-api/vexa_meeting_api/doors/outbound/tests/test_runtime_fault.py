@@ -36,7 +36,8 @@ from vexa_meeting_api.bots.spawn.ports import ENDED_BY_START, MaxBotsExceeded
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
 from vexa_meeting_api.schedule.calendar_sync.service import parse_ics, sync_user
 from vexa_meeting_api.meeting.record.projection import project_list_data, project_response_data
-from vexa_meeting_api.bots.lifecycle.meet_respawn import decision as meet_respawn
+from vexa_meeting_api.bots.lifecycle import meet_respawn
+from vexa_meeting_api.bots.spawn.respawn_sweep import respawn_due
 from vexa_meeting_api.bots.lifecycle.reconcile.workload_probe import workload_evidence
 from vexa_meeting_api.bots.lifecycle.stop.router import InMemoryCommandPublisher
 from vexa_meeting_api.bots.lifecycle.system_status import announce_failures
@@ -200,7 +201,7 @@ async def test_the_next_pod_of_a_refused_meet_bot(runtime, capsys):
                                      "detail": reason, "node": "node-a"}}):
         client.post("/bots/internal/callback/lifecycle",
                     json={"connection_id": sid, "timestamp": "2026-11-02T10:00:00.000Z", **event})
-    await meet_respawn.respawn_due(repo, runtime.client, token_secret=SECRET, redis_url=REDIS_URL,
+    await respawn_due(repo, runtime.client, token_secret=SECRET, redis_url=REDIS_URL,
                                    now=datetime.now(timezone.utc) + timedelta(seconds=120))
     row = repo._meetings[meeting["id"]]
     assert row["status"] == "failed"
@@ -210,7 +211,7 @@ async def test_the_next_pod_of_a_refused_meet_bot(runtime, capsys):
 
 
 async def test_a_next_pod_stopped_by_an_error_of_ours_says_an_internal_error(monkeypatch, capsys):
-    from vexa_meeting_api.bots.spawn import service
+    from vexa_meeting_api.bots.spawn import respawn_sweep
 
     async def broken(*a, **kw):
         raise RuntimeError(f"INSERT ... {REDIS_URL}")
@@ -222,8 +223,8 @@ async def test_a_next_pod_stopped_by_an_error_of_ours_says_an_internal_error(mon
     row["data"][meet_respawn.KEY] = {
         **(row["data"].get(meet_respawn.KEY) or {}), "state": meet_respawn.PENDING,
         "next_at": "2026-01-01T00:00:00Z", "attempts": [{"refused": True}], "spawn": {}}
-    monkeypatch.setattr(service, "request_bot", broken)
-    await meet_respawn.respawn_due(repo, FakeRuntimeClient(), token_secret=SECRET, redis_url=REDIS_URL)
+    monkeypatch.setattr(respawn_sweep, "request_bot", broken)
+    await respawn_due(repo, FakeRuntimeClient(), token_secret=SECRET, redis_url=REDIS_URL)
     assert "an internal error" in row["data"]["failure_reason"]
     assert REDIS_PW not in json.dumps(row, default=str) + capsys.readouterr().out
 

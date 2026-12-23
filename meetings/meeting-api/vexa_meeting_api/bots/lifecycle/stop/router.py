@@ -29,7 +29,7 @@ injects the real ``redis_client.publish``.
 """
 from __future__ import annotations
 
-from vexa_meeting_api.bots.lifecycle.meet_respawn import decision as meet_respawn
+from vexa_meeting_api.bots.lifecycle import meet_respawn
 
 import asyncio
 import json

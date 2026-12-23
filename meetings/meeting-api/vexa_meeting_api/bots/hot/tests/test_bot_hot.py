@@ -39,7 +39,7 @@ from vexa_meeting_api.bots.spawn import request_bot
 from vexa_meeting_api.bots.spawn import ports
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
 from vexa_meeting_api.bots.spawn.ports import merge_data
-from vexa_meeting_api.bots.lifecycle.meet_respawn import decision as meet_respawn
+from vexa_meeting_api.bots.lifecycle import meet_respawn
 from vexa_meeting_api.bots.lifecycle.sink import LifecycleSink
 from vexa_meeting_api.events.webhooks.delivery import _INTERNAL_DATA_KEYS
 from doubles.places import MEETINGS, REPO

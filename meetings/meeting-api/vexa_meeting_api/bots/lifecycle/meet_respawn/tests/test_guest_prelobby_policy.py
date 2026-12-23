@@ -5,7 +5,7 @@ OFFLINE: the shipped routes and sweep over the in-memory fakes (the fixtures of 
 """
 from __future__ import annotations
 
-from vexa_meeting_api.bots.lifecycle.meet_respawn import decision as meet_respawn
+from vexa_meeting_api.bots.lifecycle import meet_respawn
 from vexa_meeting_api.bots.lifecycle.meet_respawn.tests.test_respawn import (  # noqa: F401 — the fixtures and helpers of the respawn suite
     ACCOUNT, LIFECYCLE, _due, _event, _joining, _run, _session, _spawn, world,
 )
@@ -53,11 +53,11 @@ def test_a_dead_end_whose_next_bot_cannot_start_is_not_a_refusal(world, monkeypa
     repo, runtime, client = world
     mid, sid = _joining(world)
     client.post(LIFECYCLE, json=_no_name_field(sid))
-    from vexa_meeting_api.bots.spawn import service
+    from vexa_meeting_api.bots.spawn import respawn_sweep
 
     async def boom(*a, **k):
         raise RuntimeError("runtime down")
-    monkeypatch.setattr(service, "request_bot", boom)
+    monkeypatch.setattr(respawn_sweep, "request_bot", boom)
     _due(repo, runtime, after_s=0)
     row = repo._meetings[mid]
     assert row["status"] == "failed"
