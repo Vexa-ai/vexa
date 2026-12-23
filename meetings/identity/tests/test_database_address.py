@@ -1,0 +1,23 @@
+"""The database address composed from DB_* carries any password through to the driver unchanged."""
+from __future__ import annotations
+
+import pytest
+from sqlalchemy.engine import make_url
+
+from admin_api.__main__ import _database_url
+
+
+@pytest.mark.parametrize("password", ["plain", "p@ss:w/ord?x#y", "50%25 off", "a+b c&d=e", "пароль"])
+def test_the_password_reaches_the_driver_as_it_was_set(monkeypatch, password):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    for key, value in {"DB_HOST": "db.internal", "DB_PORT": "6432", "DB_NAME": "vexa",
+                       "DB_USER": "vexa@tenant", "DB_PASSWORD": password}.items():
+        monkeypatch.setenv(key, value)
+    url = make_url(_database_url())
+    assert (url.username, url.password) == ("vexa@tenant", password)
+    assert (url.host, url.port, url.database) == ("db.internal", 6432, "vexa")
+
+
+def test_an_explicit_address_is_taken_as_it_is(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://u:p%40@h/db")
+    assert _database_url() == "postgresql+asyncpg://u:p%40@h/db"

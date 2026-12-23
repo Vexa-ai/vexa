@@ -1025,7 +1025,7 @@
   "shared/deploy/seal/goldens.py": "ce72f7f8846d87e1c87e42407ecb5c8c97eea8a6c47885ba1fa58cab1f625b6c",
   "shared/deploy/seal/quality.json": "fc1f2945a4f0d6d02c8db08251acbb9b5c47519d616da85b4affd2c1524af7eb",
   "shared/deploy/seal/red.json": "1543b6c49458833185d6398d9cda0380a725a7ab1b947b9f91d916f732679431",
-  "shared/deploy/seal/words.json": "298cdcd1203554616be5a118443e37324280a8c15ec31c9aaddb7ee89f96395b",
+  "shared/deploy/seal/words.json": "3546293e415af1ccad947b165ae8b264c8f14b65157d09dcaf4c3ed06a0b88a3",
   "shared/deploy/signin/README.md": "ad46c530ba887a0269f28d4627a801e2592757a6d1a4fad7f053b6e41827a726",
   "shared/deploy/signin/google.json": "806819ce0c2cb9a2db9a101a9fc6722b3da89c6c5211c38911e74d76001cde9a",
   "shared/deploy/sql/README.md": "758f3efab889bd50d65ec2a2563ccbd7d5b6267ad3633b5f85e4f82301e2c608",

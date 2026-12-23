@@ -256,6 +256,9 @@ Secrets, which `helm template` cannot do. Supply every one of them, plus `identi
   - Helm, bundled database: remove `database.password` from your values. The chart moves a database
     still on `postgres` to a new password with a hook after the upgrade, and restarts the services
     that read it. An external database is not touched.
+  - admin-api and meeting-api now percent-encode `DB_USER` and `DB_PASSWORD` themselves. If you had
+    written the password encoded (`%40` for `@`), write it plain now. A flows service you run yourself
+    from the same setting still takes it raw, so there it must hold no reserved character.
 
 ### File ownership: services run as uid 10001
 

@@ -8,6 +8,7 @@ is NO separate recordings table).
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import uuid
@@ -26,6 +27,34 @@ def _now_iso() -> str:
 def new_recording_numeric_id() -> int:
     """A random 12-digit recording id (parent ``new_recording_numeric_id``)."""
     return int(uuid.uuid4().int % 900000000000 + 100000000000)
+
+
+def store_of(label: Optional[str]) -> str:
+    """The store a ``STORAGE_BACKEND`` value or a ``storage_backend`` label names: ``azure``, ``gcs``,
+    or ``s3`` for every other one, an absent label included (all of them meant the S3-compatible
+    store, the only one there was)."""
+    name = str(label or "").strip().lower()
+    return name if name in ("azure", "gcs") else "s3"
+
+
+def recording_stores(recording: dict) -> set[str]:
+    """Every store that holds bytes of ``recording``, from its media files' labels."""
+    stores: set[str] = set()
+    for mf in recording.get("media_files") or []:
+        if isinstance(mf, dict):
+            stores.add(store_of(mf.get("storage_backend")))
+            stores.update(store_of(label) for label in mf.get("earlier_stores") or [])
+    return stores
+
+
+def session_recording_numeric_id(session_uid: str) -> int:
+    """The 12-digit id of a bot session's one recording, derived from the session.
+
+    A chunk object is stored under this id before the JSONB fold takes its row lock, so every upload
+    of the session must arrive at it without reading the row: the first ``audio`` and
+    ``video`` chunks come at the same moment."""
+    digest = int.from_bytes(hashlib.sha256(session_uid.encode("utf-8")).digest()[:8], "big")
+    return digest % 900000000000 + 100000000000
 
 
 #: No recording runs this long; a time past it is a broken clock, not a gap.
@@ -162,14 +191,20 @@ def apply_chunk_to_recording(
     if len(new_parts) >= len(known_parts):
         known_parts = new_parts
     mark_gaps(rec_payload, valid_gaps(gaps))
+    backend = (os.environ.get("STORAGE_BACKEND") or "").strip().lower() or "minio"
+    # The operator changed the store while this recording was being uploaded: its earlier chunks are
+    # still in the other one, and a deletion has to know.
+    earlier = sorted((recording_stores({"media_files": [prior_same_type]}) if prior_same_type else set())
+                     - {store_of(backend)})
     media_files.append({
         **({"parts": known_parts} if known_parts else {}),
+        **({"earlier_stores": earlier} if earlier else {}),
         **({"capture_started_at_ms": origin} if origin is not None else {}),
         "id": (prior_same_type or {}).get("id") or new_recording_numeric_id(),
         "type": media_type,
         "format": media_format,
         "storage_path": new_storage_path,
-        "storage_backend": os.environ.get("STORAGE_BACKEND", "minio"),
+        "storage_backend": backend,
         "file_size_bytes": cumulative_bytes,
         "last_chunk_size_bytes": file_size,
         "chunk_count": cumulative_chunk_count,
