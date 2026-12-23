@@ -2,6 +2,7 @@ import { Page } from "playwright";
 import { log, callJoiningCallback, joinPolicy } from "../_host";
 import { BotConfig } from "../_host";
 import {
+  teamsLobbyTextSelector,
   teamsContinueButtonSelectors,
   teamsContinueWithoutMediaSelectors,
   teamsJoinButtonSelectors,
@@ -386,7 +387,7 @@ export async function joinMicrosoftTeams(
 
     // Stop as soon as we've left pre-join: lobby reached or already admitted.
     const inLobby = await page
-      .locator('text=/Someone will let you in shortly|Waiting for someone to let you in|Waiting to be admitted/i')
+      .locator(teamsLobbyTextSelector)
       .first()
       .isVisible()
       .catch(() => false);

@@ -24,10 +24,15 @@ export const teamsInitialAdmissionIndicators: string[] = [
   'button[aria-label*="Leave"]'
 ];
 
+// The sentence Teams shows a joiner in the lobby. It ends in "shortly" once the meeting runs and in
+// "when the meeting starts" before that, so the pattern stops where the two part. The join and the
+// admission wait both read the lobby with this one selector.
+export const teamsLobbyTextSelector =
+  'text=/Someone will let you in|Waiting for someone to let you in|Waiting to be admitted/i';
+
 export const teamsWaitingRoomIndicators: string[] = [
   // Pre-join screen specific text (generic patterns)
-  'text="Someone will let you in shortly"',
-  'text=Someone will let you in shortly', // Generic (substring) pattern for any bot name
+  teamsLobbyTextSelector,
   'text="You\'re in the lobby"',
   'text="Waiting for someone to let you in"',
   'text="Please wait until someone admits you"',
