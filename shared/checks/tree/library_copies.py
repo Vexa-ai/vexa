@@ -19,6 +19,10 @@ PAIRS = {
     f"{CONTRACTS}/outbound-url.v1/ssrf.py": f"{LIBRARY}/outbound_url",
 }
 
+#: Where the library is ahead of the contract's file on purpose: no error text of a live check is shown, a redirect
+#: keeps no earlier host's TLS name, and the check of the settings names every mistake at once.
+AHEAD = {"http_probe", "build_pinned_transport", "build_pinned_sync_transport", "is_set"}
+
 
 class _Plain(ast.NodeTransformer):
     def visit_Name(self, node):
@@ -52,7 +56,7 @@ def differences() -> list:
         for path in sorted((ROOT / library).glob("*.py")):
             ours.update(definitions(path))
         theirs = definitions(ROOT / contract)
-        both = [name for name in theirs if name in ours]
+        both = [name for name in theirs if name in ours and name not in AHEAD]
         if not both:
             found.append(f"{library} defines nothing that {contract} does")
         found += [f"{name}: {library} and {contract} differ" for name in both if ours[name] != theirs[name]]

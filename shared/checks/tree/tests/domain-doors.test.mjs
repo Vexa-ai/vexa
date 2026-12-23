@@ -189,7 +189,7 @@ test("the edge forwards only through a declared route binding", () => {
     "core/flows/mcp.tools.v1.json": JSON.stringify({
       contract: "mcp.tools.v1", domain: "flows", base_url_env: "FLOWS_API_URL", tools: [],
     }),
-    "meetings/gateway/src/gateway/adapters.py":
+    "meetings/gateway/vexa_gateway/adapters.py":
       'import os\n\nflows = os.getenv("FLOWS_API_URL", "")\nagent = os.getenv("AGENT_API_URL", "")\n',
   });
   try {

@@ -33,7 +33,7 @@ from typing import Any, Awaitable, Callable, Optional
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from vexa_meeting_api.doors.outbound import runtime_fault
-from vexa_meeting_api.machinery.infra.config_preflight import CONFIG_FAULT_KINDS, cached_probe_verdict
+from vexa_meeting_api.machinery.infra.declared_settings import START_REFUSING_KINDS, cached_probe_verdict
 from vexa_meeting_api.machinery.infra.logs import log_event
 from vexa_meeting_api.bots.authority import (
     AllowAllServiceAuthority,
@@ -750,12 +750,13 @@ async def request_bot(
     #         probe I/O rides the spawn path;
     #       * CONFIG faults only — a `unreachable` verdict is the endpoint being down, and refusing
     #         on it would make every spawn fail for a minute whenever STT restarts. The bot's own
-    #         client retries; a wrong URL never heals by itself. Only the latter is ours to refuse;
+    #         client retries; a wrong URL never heals by itself. Only the latter is ours to refuse. A
+    #         `redirected` one is shown on /health and refuses nothing: it can be a maintenance page;
     #       * the ENV backend only — the verdict describes that endpoint, so a Settings-configured
     #         backend (a different endpoint) must never be blocked by the env one's health.
     if transcribe_enabled and not configured.get("url"):
         verdict = cached_probe_verdict("stt", max_age_s=_STT_VERDICT_MAX_AGE_S)
-        if verdict is not None and verdict.get("kind") in CONFIG_FAULT_KINDS:
+        if verdict is not None and verdict.get("kind") in START_REFUSING_KINDS:
             log_event(
                 "bot_spawn_stt_backend_unhealthy", audience="user", level="warning",
                 span="bots.create", user_id=user_id,

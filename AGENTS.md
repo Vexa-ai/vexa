@@ -33,7 +33,7 @@ Full page: https://docs.vexa.ai/vexa-mcp
 ## Working in a checkout
 
 - **An ability has a row.** A change that adds, removes or switches an ability changes its row in
-  `shared/docs/capabilities.json`, then runs `node shared/checks/check-capabilities.mjs --write`.
+  `shared/docs/capabilities.json`, then runs `node shared/checks/tree/capabilities.mjs --write`.
 - **Your own worktree BEFORE your first edit — always.** A session's opening move on any work
   that will touch files is `git worktree add ../vexa-<slug> -b <your-branch>`; only then edit.
   You do not own `main`, the primary checkout, or any tree you did not create this session —

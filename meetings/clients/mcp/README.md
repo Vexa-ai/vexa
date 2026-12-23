@@ -192,7 +192,7 @@ cap must be enforced at the **gateway** layer (`edge_guard`'s per-IP layer), not
 
 ## Gateway exposure
 
-The gateway fronts this service at **`/mcp`** (`meetings/gateway/src/gateway/app.py`,
+The gateway fronts this service at **`/mcp`** (`meetings/gateway/vexa_gateway/app.py`,
 target `MCP_URL`, compose `http://mcp:8010`), so an MCP client points at the same authenticated
 front door as every other Vexa client. The transport's two legs are forwarded differently, and
 that difference is the whole point (#795):

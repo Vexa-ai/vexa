@@ -16,5 +16,8 @@ middleware in one of three ways: `make_trace_middleware()` writes no line, `make
 one when a request arrives and one when it is answered, and `edge=True` only the arrival. Nothing else in the
 service writes to stdout.
 
+A value in `fields` that JSON has no form for, such as a date or an id object, is written as its text: a line
+never fails the request it describes.
+
 **What it does not do:** it hides no credential in the lines other libraries print. The Gateway, which
 receives keys in addresses, does that in its own `logs/`.

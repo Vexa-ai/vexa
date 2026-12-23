@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 
 import vexa_meeting_api.__main__ as main_mod
-from vexa_meeting_api.machinery.infra.config_preflight import ConfigError
+from vexa_meeting_api.machinery.infra.declared_settings import ConfigError
 
 ROOT = {"MINIO_ACCESS_KEY": "minio-root-access-0001", "MINIO_SECRET_KEY": "minio-root-secret-0002"}
 STORE = {"BOT_AUTHENTICATED": "true", "BOT_USERDATA_S3_PATH": "userdata/bot-identity-1",

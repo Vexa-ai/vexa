@@ -2,7 +2,7 @@
 
 The transcript read-side + segment-ingestion the gateway proxies `/transcripts` + `/meetings` +
 `/ws/authorize-subscribe` to. **Relocated VERBATIM** from the standalone `transcription_collector`
-service into `meeting_api.collector` (P2 unification) — the same shipped code, now a front-doored
+service into `vexa_meeting_api.outputs.transcripts` (P2 unification) — the same shipped code, now a front-doored
 sub-package of the one meeting-api modular monolith. Mounted by `meeting_api.app.create_app`
 alongside lifecycle / bot_spawn / recordings. Import direction is one-way: the gateway conformance
 harness imports this sub-package to drive the shipped collector; this package imports nothing from
@@ -25,12 +25,12 @@ conformance.
 - **`segment_entry.py`** — transcript.v1's signer, vendored byte for byte from the contract (fact
   `segment-entry-signer`); the package's front door exports it as `signed_entry` for the tools that publish to the stream.
 - **`erased_feed_sweep.py`** — the one-time operator sweep
-  (`python -m meeting_api.collector.erased_feed_sweep [--dry-run]`): erases the Redis transcript keys
+  (`python -m vexa_meeting_api.maintenance.erased_feed_sweep [--dry-run]`): erases the Redis transcript keys
   of every meeting whose transcript was deleted, the same keys the delete route erases.
 - **`ports.py`** — `TranscriptStore`, `RedisBus`, `PubSub` (Protocols; real adapters + fakes both
   satisfy them structurally).
 - **`adapters.py`** — the real SQLAlchemy-async + redis wiring (lazy imports).
-- **`models.py`** — re-exports the shared SQLAlchemy mirror from `meeting_api.sessions.models` (ONE
+- **`models.py`** — re-exports the shared SQLAlchemy mirror from `vexa_meeting_api.meeting.tables.models` (ONE
   `Base` per monolith).
 - **`fakes.py`** — `InMemoryTranscriptStore` + `FakeRedisBus` (offline).
 - **`obs.py`** — `logevent.v1` trace emitter, bound to `service="transcription-collector"` (the

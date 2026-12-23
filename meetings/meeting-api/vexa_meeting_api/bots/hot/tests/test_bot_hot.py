@@ -1017,7 +1017,7 @@ def test_a_named_source_that_cannot_be_loaded_stops_the_start(monkeypatch, value
         at_boot()
     assert default_hot_bots() is None
     from vexa_meeting_api import __main__ as entry
-    from vexa_meeting_api.machinery.infra.config_preflight import ConfigError
+    from vexa_meeting_api.machinery.infra.declared_settings import ConfigError
     with pytest.raises(ConfigError):
         entry._bot_hot_source_at_boot()
 

@@ -14,7 +14,7 @@ what it logs is masked in `doors/outbound`.
 | `removed_config.py` | retired keys, named at boot while one is still set |
 | `single_flight.py` | one runner per interval across replicas, and the `AdvisoryLock` port |
 | `config.v1.json` | the declaration of every setting this service reads |
-| `config_preflight.py` | the check of that declaration at boot, and the state of each optional part (a copy, held equal) |
+| `declared_settings.py` | the shared check of that declaration at boot, the state of each optional part, and how one setting is read |
 | `features.py` | which optional features this deployment has switched on |
 | `stt_client.py` | one request to a transcription service, for a recording |
 

@@ -25,10 +25,10 @@ import { checkParity, MANIFEST_PATH as PARITY_MANIFEST } from "./tree/parity.mjs
 import { checkVendorPayload, NATIVE_DIR } from "./tree/vendor-payload.mjs";
 import { checkHostDemands, LEDGER_PATH as HOST_DEMANDS_LEDGER, TABLE_DOC as HOST_DEMANDS_TABLE } from "./tree/host-demands.mjs";
 import { checkBrainMeetings } from "./across-systems/brain-meetings.mjs";
+import { checkCapabilities, REGISTER_PATH as CAPABILITIES } from "./tree/capabilities.mjs";
 import { checkPythonLicenses, INDEX_FILE as PY_LICENSE_INDEX } from "./release/python-licenses.mjs";
 import { collectPinnedImages, trackedFiles, isDockerfile } from "./release/pinned-images.mjs";
 import { npmLockInventory } from "./release/npm-locks.mjs";
-import { checkCapabilities, REGISTER_PATH as CAPABILITIES } from "./check-capabilities.mjs";
 import { checkVersions } from "./release/version.mjs";
 import { checkProductVersion, ALLOW_PATH as VERSION_ALLOW } from "./release/product-version.mjs";
 import { MINT_VERSION, judgeMintOutput } from "./tree/docs-links.mjs";
@@ -153,7 +153,8 @@ function schemaHash(d) {
 
 // gate:readme (P12) — every non-ignored dir (incl. root) has a non-empty README.md
 function gateReadme() {
-  const dirs = [ROOT, ...walkDirs()];
+  // A folder named tests, and what lies under it, says what it is by its name.
+  const dirs = [ROOT, ...walkDirs()].filter((d) => !rel(d).split("/").includes("tests"));
   const missing = dirs.filter((d) => {
     const r = join(d, "README.md");
     return !existsSync(r) || readFileSync(r, "utf8").trim().length === 0;
@@ -273,7 +274,7 @@ function gateIsolationPy() {
 
 // gate:graph-py (P3, Python twin) — the Python allowed-edges DAG (the .dependency-cruiser.cjs intent
 // for Python). Encodes: acyclic; runtime_kernel imports nothing above; every real src→src
-// cross-package edge is an allow-listed entry; gateway_conformance → {gateway, vexa_meeting_api} only
+// cross-package edge is an allow-listed entry; conformance → {vexa_gateway, vexa_meeting_api} only
 // (P2 folded the collector into vexa_meeting_api). A cycle or an unlisted edge → RED. Shares the one scan
 // with isolation-py (DRY). Green-on-empty.
 function gateGraphPy() {
@@ -319,7 +320,7 @@ function gateCapabilities() {
   try { res = checkCapabilities(ROOT); }
   catch (e) { return fail([`capabilities: the checker itself failed — ${errText(e).slice(0, 800)}`]); }
   if (res.errs.length) return fail([`capabilities — ${CAPABILITIES} does not hold:`, ...res.errs.map((e) => "   " + e)]);
-  console.log(`  ✓ gate:capabilities — ${res.rows} abilities, each with its code and setting found; page and README table fresh. ${res.noTest.length} have no test, ${res.noDocs.length} no guide (listed by node shared/checks/check-capabilities.mjs)`);
+  console.log(`  ✓ gate:capabilities — ${res.rows} abilities, each with its code and setting found; page and README table fresh. ${res.noTest.length} have no test, ${res.noDocs.length} no guide (listed by node shared/checks/tree/capabilities.mjs)`);
   return true;
 }
 

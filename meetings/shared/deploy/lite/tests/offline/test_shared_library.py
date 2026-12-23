@@ -7,7 +7,7 @@ from pathlib import Path
 
 LITE = Path(__file__).resolve().parents[2]
 SERVICES = {"admin-api": "/app/admin-api/src", "runtime": "/app/runtime/src",
-            "meeting-api": "/app/meeting-api/src", "gateway": "/app/gateway/src"}
+            "meeting-api": "/app/meeting-api", "gateway": "/app/gateway"}
 
 
 def test_each_meetings_service_finds_its_own_source_first_and_the_library_after_it():

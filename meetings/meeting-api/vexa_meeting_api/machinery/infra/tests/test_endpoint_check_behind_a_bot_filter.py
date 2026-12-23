@@ -10,7 +10,7 @@ import threading
 
 import pytest
 
-from vexa_meeting_api.machinery.infra import config_preflight as cp
+from vexa_meeting_api.machinery.infra import declared_settings as cp
 
 GOOD = "Bearer good-token"
 
@@ -33,9 +33,9 @@ def filtered_endpoint():
     server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    cp._reset_probe_cache()
+    cp.forget_probes()
     yield f"http://127.0.0.1:{server.server_address[1]}"
-    cp._reset_probe_cache()
+    cp.forget_probes()
     server.shutdown()
     server.server_close()
     thread.join(timeout=5)
