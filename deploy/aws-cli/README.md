@@ -4,7 +4,8 @@ A signed-in bot restores its stored browser session with `aws s3`. The bot image
 (`core/meetings/services/bot/Dockerfile`) and the Lite image (`deploy/lite/Dockerfile.lite`) both run
 `install.sh`, mounted for that one build step, on x86_64 and aarch64.
 
-AWS publishes no checksum for the zip; it signs it. `install.sh` checks that signature with `gpgv`
+`install.sh` names the version it installs; to move it, change the number there. AWS publishes no
+checksum for the zip; it signs it. `install.sh` checks that signature with `gpgv`
 against `aws-cli-team.asc` and fails the build when it does not match.
 
 `aws-cli-team.asc` is the AWS CLI Team key from

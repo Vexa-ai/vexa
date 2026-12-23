@@ -47,6 +47,7 @@ from ..workspace_write import require_writable
 from . import reader_directory as _reader_directory
 from . import room_plan as _room_plan
 from .chat import chat_messages
+from .cursor import Cursor, iso, parse_instant
 from .meeting_link import parse_meeting_url
 from ..meeting_url_redaction import strip_host_tokens
 from .obs import TraceMiddleware as _DefaultTraceMiddleware
@@ -120,6 +121,26 @@ def noted_lines(segments: list, start: int) -> list:
 SIGNAL_WAIT_MAX_S = 25
 #: How often a waiting call re-reads the transcript.
 SIGNAL_POLL_S = 2.0
+
+def _instant(value: Optional[str], param: str) -> Optional[datetime]:
+    """An ISO-8601 query parameter; one that cannot be read is a 422, never silently ignored."""
+    if value is None:
+        return None
+    at = parse_instant(value)
+    if at is None:
+        raise HTTPException(status_code=422, detail=f"'{param}' must be an ISO-8601 date-time")
+    return at
+
+
+def _cursor_of(since: Optional[str]) -> Optional[Cursor]:
+    at = _instant(since, "since")
+    return None if at is None else Cursor.of(at)
+
+
+def _since(cursor: Optional[Cursor]) -> dict:
+    """The store argument of an incremental read; none for a whole one."""
+    return {"since": cursor.since} if cursor is not None and cursor.since else {}
+
 
 #: What `DELETE /meetings/...` does while the meeting's bot is still in it or finishing.
 DELETE_LIVE_ENV = "VEXA_MEETING_DELETE_LIVE"
@@ -314,6 +335,10 @@ def build_router(
                 raw = []
         doc["gaps"] = render_gaps(raw, doc.get("start_time"))
 
+    async def _stamp_cursor(doc: dict, cursor: "Optional[Cursor]") -> None:
+        if cursor is not None:
+            cursor.stamp(doc, await store.retracted_segments(doc["id"]) if cursor.since else {})
+
     @router.get("/transcripts/by-id/{meeting_id}")
     async def get_transcript_by_id(
         meeting_id: int,
@@ -321,12 +346,16 @@ def build_router(
         include_gaps: bool = Query(False, description=(
             "Add a top-level `gaps` list: stretches of captured audio that were never transcribed, "
             "with their place on the meeting's clock. Off by default, so the document is unchanged.")),
+        since: Optional[str] = Query(default=None, description=(
+            "ISO-8601 instant. Returns only the segments that changed at or after it, and adds "
+            "`next_since`, `retracted_segment_ids` and `resynced`.")),
         x_user_id: Optional[str] = Header(default=None),
         x_user_workspaces: Optional[str] = Header(default=None),
     ):
         user_id = _resolve_user_id(x_user_id)
         member_workspaces = {w.strip() for w in (x_user_workspaces or "").split(",") if w.strip()}
-        doc = await store.get_transcript_by_id(user_id, meeting_id, member_workspaces)
+        cursor = _cursor_of(since)
+        doc = await store.get_transcript_by_id(user_id, meeting_id, member_workspaces, **_since(cursor))
         if doc is None:
             rows = await _visible_rows(user_id, member_workspaces, meeting_id=meeting_id)
             _raise_if_erased(rows[0] if rows else None)
@@ -338,6 +367,7 @@ def build_router(
         shared_meeting_readable(request, doc)
         if include_gaps:
             await _attach_gaps(doc)
+        await _stamp_cursor(doc, cursor)
         log_event(
             "transcript_served", audience="user", span="transcripts.get_by_id",
             user_id=user_id, meeting_id=str(meeting_id),
@@ -388,18 +418,20 @@ def build_router(
         return JSONResponse(content={"query": q, "hits": hits, "count": len(hits)})
 
     async def _room_transcript(user_id, platform: str, native_meeting_id: str,
-                               x_user_workspaces: Optional[str], span: str) -> dict:
+                               x_user_workspaces: Optional[str], span: str,
+                               cursor: "Optional[Cursor]" = None) -> dict:
         """The transcript document a room link names for this caller — 404 when there is none."""
         doc, _owned = await _room_transcript_owned(user_id, platform, native_meeting_id,
-                                                   x_user_workspaces, span)
+                                                   x_user_workspaces, span, cursor)
         return doc
 
     async def _room_transcript_owned(user_id, platform: str, native_meeting_id: str,
-                                     x_user_workspaces: Optional[str], span: str) -> "tuple[dict, bool]":
+                                     x_user_workspaces: Optional[str], span: str,
+                                     cursor: "Optional[Cursor]" = None) -> "tuple[dict, bool]":
         """``_room_transcript`` and whether the caller is the meeting's personal OWNER: the
         native-keyed read matches the caller's own rows only (``_owned``), so a document found there
         is theirs; one found through the access union (a share, a workspace) is not."""
-        doc = await store.get_transcript(user_id, platform, native_meeting_id)
+        doc = await store.get_transcript(user_id, platform, native_meeting_id, **_since(cursor))
         owned = doc is not None
         if doc is None:
             # A MEETING SENT INTO A WORKSPACE IS ITS MEMBERS' TOO (#1783):
@@ -412,7 +444,8 @@ def build_router(
                     and r.get("id") is not None]
             if rows:
                 newest = max(rows, key=lambda r: r["id"])
-                doc = await store.get_transcript_by_id(user_id, newest["id"], member_workspaces)
+                doc = await store.get_transcript_by_id(user_id, newest["id"], member_workspaces,
+                                                       **_since(cursor))
                 if doc is None:
                     _raise_if_erased(newest)
         if doc is None:
@@ -439,15 +472,20 @@ def build_router(
         include_gaps: bool = Query(False, description=(
             "Add a top-level `gaps` list: stretches of captured audio that were never transcribed, "
             "with their place on the meeting's clock. Off by default, so the document is unchanged.")),
+        since: Optional[str] = Query(default=None, description=(
+            "ISO-8601 instant. Returns only the segments that changed at or after it, and adds "
+            "`next_since`, `retracted_segment_ids` and `resynced`.")),
         x_user_id: Optional[str] = Header(default=None),
         x_user_workspaces: Optional[str] = Header(default=None),
     ):
         user_id = _resolve_user_id(x_user_id)
+        cursor = _cursor_of(since)
         doc = await _room_transcript(user_id, platform, native_meeting_id, x_user_workspaces,
-                                     "transcripts.get")
+                                     "transcripts.get", cursor)
         shared_meeting_readable(request, doc)
         if include_gaps:
             await _attach_gaps(doc)
+        await _stamp_cursor(doc, cursor)
         # USER-facing: this user read their transcript.
         log_event(
             "transcript_served",
@@ -574,6 +612,25 @@ def build_router(
         "stopping", "completed", "failed",
     )
 
+    # --- GET /meetings/completion-summary → how the caller's own meetings of a window ended, as counts.
+    # Declared before GET /meetings/{meeting_id}, whose int segment would answer this path with a 422.
+    @router.get("/meetings/completion-summary")
+    async def get_completion_summary(
+        since: Optional[str] = Query(default=None, description=(
+            "ISO-8601. Meetings created at or after it. Default: 30 days before `until`.")),
+        until: Optional[str] = Query(default=None, description=(
+            "ISO-8601. Meetings created before it. Default: now.")),
+        platform: Optional[str] = Query(default=None),
+        x_user_id: Optional[str] = Header(default=None),
+    ):
+        user_id = _resolve_user_id(x_user_id)
+        end = _instant(until, "until") or datetime.now(timezone.utc)
+        start = _instant(since, "since") or end - timedelta(days=30)
+        counts = await store.completion_summary(user_id, since=start, until=end, platform=platform)
+        log_event("meetings_completion_summarized", audience="user", span="meetings.completion_summary",
+                  user_id=user_id, fields={"total": counts["total"]})
+        return JSONResponse(content={"window": {"since": iso(start), "until": iso(end)}, **counts})
+
     # --- GET /meetings → api.v1 MeetingListResponse ---
     @router.get("/meetings")
     async def get_meetings(
@@ -593,8 +650,13 @@ def build_router(
                 "Filtered in SQL against the data GIN index, not on the fetched page."
             ),
         ),
+        updated_after: Optional[str] = Query(
+            default=None,
+            description="ISO-8601 instant. Returns only meetings whose `updated_at` is later.",
+        ),
     ):
         user_id = _resolve_user_id(x_user_id)
+        changed_after = _instant(updated_after, "updated_after")
         member_workspaces = {w.strip() for w in (x_user_workspaces or "").split(",") if w.strip()}
         status_filter = status if status is not None else (_NON_PLANNED_STATUSES if exclude_planned else None)
         metadata_filter = None
@@ -608,6 +670,7 @@ def build_router(
         meetings, _has_more = await store.list_meetings(
             user_id, status=status_filter, platform=platform, limit=limit, offset=offset,
             member_workspaces=member_workspaces, list_view=True, metadata_filter=metadata_filter,
+            **({"updated_after": changed_after} if changed_after else {}),
         )
         log_event(
             "meetings_listed",
@@ -732,12 +795,24 @@ def build_router(
         stamp = await calendar_sync_status(user_id)
         return stamp or {}
 
+    async def _calendar_sync(user_id: int, *calendar_id: str):
+        """Sync now, or 503 when identity cannot say which feeds are connected: that is not the 404
+        of a person with no feed."""
+        from ..calendar_sync import CalendarConfigsUnavailable
+        try:
+            return await calendar_sync_now(user_id, *calendar_id)
+        except CalendarConfigsUnavailable as exc:
+            log_event("calendar_configs_unavailable", audience="system", level="warning",
+                      span="calendar.sync", fields={"reason": exc.reason})
+            raise HTTPException(status_code=503, headers={"Retry-After": "5"},
+                                detail="calendar configuration is temporarily unavailable") from None
+
     @router.post("/user/calendar/sync")
     async def calendar_sync_run(x_user_id: Optional[str] = Header(default=None)):
         user_id = _resolve_user_id(x_user_id)
         if calendar_sync_now is None:
             raise HTTPException(status_code=503, detail="calendar sync is not available")
-        stamp = await calendar_sync_now(user_id)
+        stamp = await _calendar_sync(user_id)
         if stamp is None:
             raise HTTPException(status_code=404, detail="no calendar feed connected")
         return stamp
@@ -757,7 +832,7 @@ def build_router(
         user_id = _resolve_user_id(x_user_id)
         if calendar_sync_now is None:
             raise HTTPException(status_code=503, detail="calendar sync is not available")
-        stamp = await calendar_sync_now(user_id, calendar_id)
+        stamp = await _calendar_sync(user_id, calendar_id)
         if stamp is None:
             raise HTTPException(status_code=404, detail="calendar not found")
         return stamp

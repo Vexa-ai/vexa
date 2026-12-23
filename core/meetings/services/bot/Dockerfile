@@ -120,8 +120,12 @@ FROM vexa/meet-join-env:dev AS runtime
 # noble (#1011) dropped `awscli` from the archive — `apt-get install awscli` has no
 # installation candidate there, which broke this image the moment the base moved. AWS's
 # own v2 installer is the supported path on 24.04; it is the same binary the session
-# store shells out to, so nothing above this line changes. deploy/aws-cli checks AWS's
-# signature on it before it runs.
+# store shells out to, so nothing above this line changes. deploy/aws-cli takes one version of it
+# and checks AWS's signature on it before it runs.
+# The upgrade below takes Ubuntu's fixes only when it runs, and an unchanged instruction is reused from
+# the build cache. ADD keys the cache on the security pocket's index, so the layer is rebuilt whenever
+# Ubuntu publishes a security update. It also takes NodeSource's nodejs 22.x.
+ADD https://security.ubuntu.com/ubuntu/dists/noble-security/InRelease /var/lib/apt/noble-security.InRelease
 RUN --mount=type=bind,source=deploy/aws-cli,target=/mnt/aws-cli \
     export DEBIAN_FRONTEND=noninteractive \
     && apt-get update \

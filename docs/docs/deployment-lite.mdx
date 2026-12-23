@@ -60,8 +60,8 @@ docker logs vexa-lite 2>&1 | grep -A4 'ADMIN CLAIM CODE'
 Pass `-e VEXA_ADMIN_EMAILS=you@example.com` to name the admins instead; no code is issued then.
 
 **Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
-account and copy your key from [your account page](https://vexa.ai/account) — free credit, no card
-required. Self-hosted: `make all` prints a key when the stack comes up.
+account and copy your key from [your account page](https://vexa.ai/account).
+Self-hosted: `make all` prints a key when the stack comes up.
 
 Transcription needs a backend: point `TRANSCRIPTION_SERVICE_URL` / `TRANSCRIPTION_SERVICE_TOKEN`
 at a [transcription unit](/deployment#transcription-the-separate-gpu-unit), or run the bundled
@@ -183,8 +183,8 @@ docker volume rm vexa-lite-pgdata vexa-lite-storagedata vexa-lite-state   # full
 make probe SURFACE=lite
 ```
 
-The probe mints a key and drives the whole journey — spawn → boot → join → transcribe →
-live-view → stop. Lite runs the **real** bot in-process, so a dead meeting URL ends in a truthful
+The probe mints a key and drives the whole journey — ready → spawn → schedule → boot → join →
+transcribe → live-view → stop → log sweep. Lite runs the **real** bot in-process, so a dead meeting URL ends in a truthful
 named failure, never a fake green. The container also carries a Docker `HEALTHCHECK` on the
 gateway's `/health` (30s interval, 120s start period).
 

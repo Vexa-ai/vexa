@@ -320,6 +320,38 @@ def visible_recordings(data: Optional[Dict[str, Any]], *, viewer_is_owner: bool)
     return []
 
 
+def has_capture(data: Optional[Dict[str, Any]]) -> bool:
+    """Whether the meeting captured anything: a stored recording, or a transcript segment counted when
+    it ended. A list row drops ``recordings`` for size, so the row carries this answer instead.
+    ``recording_enabled`` is no evidence: it says a recording was asked for, not that one arrived."""
+    if not isinstance(data, dict):
+        return False
+    if isinstance(data.get("recordings"), list) and data["recordings"]:
+        return True
+    try:
+        return int(data.get("segments_captured") or 0) > 0
+    except (TypeError, ValueError):
+        return False
+
+
+def completion_counts(rows) -> Dict[str, Any]:
+    """``(status, completion_reason, count)`` tallies as the body of ``GET /meetings/completion-summary``.
+    Reasons are counted for ended meetings only, as they were recorded; an ended meeting with none is
+    ``unrecorded``, so the reasons always add up to the ended meetings."""
+    by_status: Dict[str, int] = {}
+    by_reason: Dict[str, int] = {}
+    for status, reason, n in rows:
+        by_status[status] = by_status.get(status, 0) + n
+        if status in ("completed", "failed"):
+            key = str(reason) if reason else "unrecorded"
+            by_reason[key] = by_reason.get(key, 0) + n
+    return {
+        "total": sum(by_status.values()),
+        "by_status": dict(sorted(by_status.items())),
+        "by_completion_reason": dict(sorted(by_reason.items(), key=lambda kv: (-kv[1], kv[0]))),
+    }
+
+
 def project_list_data(
     data: Optional[Dict[str, Any]], *, viewer_is_owner: bool = False, budget: Optional[Budget] = None,
 ) -> Dict[str, Any]:

@@ -83,7 +83,15 @@ def clean_meeting_data(data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     """Strip internal keys from meeting.data before it ships in a payload."""
     if not data:
         return {}
-    return {k: v for k, v in safe_row_data(data).items() if k not in _INTERNAL_DATA_KEYS}
+    # A delivered body leaves the service, so it carries no key that a reader other than the owner
+    # is refused: share-link hashes, the readers of a shared transcript, a signed-in browser
+    # profile's path, and any key named like a credential. Imported here: collector imports webhooks.
+    from ..collector.projection import RESPONSE_OMIT_KEYS, is_sensitive_key
+
+    return {
+        k: v for k, v in safe_row_data(data).items()
+        if k not in _INTERNAL_DATA_KEYS and k not in RESPONSE_OMIT_KEYS and not is_sensitive_key(k)
+    }
 
 
 def sign_payload(payload_bytes: bytes, secret: str, timestamp: str) -> str:

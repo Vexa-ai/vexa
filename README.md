@@ -64,8 +64,7 @@ curl -X POST "https://api.cloud.vexa.ai/bots" \
   -d '{"platform":"google_meet","native_meeting_id":"abc-defg-hij","bot_name":"Vexa"}'
 ```
 
-New accounts get **$2 of free bot credit, no card required** — about 6 hours of bot time at
-$0.30/hr ([pricing](https://vexa.ai/pricing)). More calls: [Send a bot](https://docs.vexa.ai/how-to/send-a-bot).
+More calls: [Send a bot](https://docs.vexa.ai/how-to/send-a-bot).
 
 ### Or self-host the whole stack
 

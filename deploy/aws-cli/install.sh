@@ -3,13 +3,15 @@
 #
 # aws-cli-team.asc is the key AWS publishes for it. gpgv accepts a signature by a key in the keyring it
 # is given and by no other, so that file is the whole trust decision; a zip or a signature that does not
-# match ends the image build before anything is unpacked. Needs curl, unzip and gpgv.
+# match ends the image build before anything is unpacked. The version is fixed, so a rebuild does not
+# move it. Needs curl, unzip and gpgv.
 set -eu
 
+version=2.39.3
 here=$(dirname "$0")
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-url="https://awscli.amazonaws.com/awscli-exe-linux-$(uname -m).zip"
+url="https://awscli.amazonaws.com/awscli-exe-linux-$(uname -m)-$version.zip"
 
 curl -fsSL "$url" -o "$tmp/awscliv2.zip"
 curl -fsSL "$url.sig" -o "$tmp/awscliv2.sig"

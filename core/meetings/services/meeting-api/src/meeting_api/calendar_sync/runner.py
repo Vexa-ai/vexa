@@ -7,6 +7,7 @@ for a single user. Both callers get the identical stamp shape that lands in redi
 """
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, Optional
@@ -66,7 +67,9 @@ async def run_user_sync(
             if text is None:
                 stamp["last_error"] = fetch_err or "fetch failed"
                 return stamp
-            parsed = parse_ics(text, now=moment, redact_values=(cfg.get("ics_url") or "",))
+            # In a thread: a calendar of many years takes seconds to parse.
+            parsed = await asyncio.to_thread(
+                parse_ics, text, now=moment, redact_values=(cfg.get("ics_url") or "",))
         # The owner's CURRENT edit rights, read once per run: a series occurrence inherits its
         # workspace only while they may still write there. None → may write nowhere.
         if writable_of is None:

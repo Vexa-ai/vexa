@@ -207,6 +207,15 @@
       "shared": "refuse"
     },
     {
+      "method": "GET",
+      "path": "/meetings/completion-summary",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
+      "shared": "refuse"
+    },
+    {
       "method": "POST",
       "path": "/meetings",
       "scopes": [

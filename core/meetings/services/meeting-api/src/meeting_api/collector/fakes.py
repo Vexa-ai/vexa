@@ -17,9 +17,11 @@ from __future__ import annotations
 
 import json
 import zlib
+from datetime import datetime, timezone
 from typing import Optional
 
 from . import share_access
+from .cursor import changed_since, iso, parse_instant
 from .ports import ARTIFACT_DELETION_FIELD, deletion_stamp
 
 
@@ -56,6 +58,8 @@ class InMemoryTranscriptStore:
         #                data, segments: {segment_id: seg}}
         self._meetings: dict[int, dict] = {}
         self._next_id = 1
+        # {meeting_id: {segment_id: when}}: the withdrawn segments ``?since=`` reports.
+        self._retracted: dict[int, dict[str, str]] = {}
         # Optional live-segment redis (fakeredis in tests) — mirrors the prod adapter's split
         # between the in-flight hash (redis) and the durable rows (the dict standing in for PG).
         self._redis = redis_client
@@ -144,7 +148,7 @@ class InMemoryTranscriptStore:
         matches.sort(key=lambda kv: (kv[1].get("created_at") or "", kv[0]), reverse=True)
         return matches[0][0]
 
-    async def _transcript_doc(self, mid, *, viewer_is_owner: bool) -> dict:
+    async def _transcript_doc(self, mid, *, viewer_is_owner: bool, since=None) -> dict:
         """Build the api.v1 ``TranscriptionResponse`` for row ``mid`` — shared by ``get_transcript``
         (native → newest) and ``get_transcript_by_id`` (exact row). Keyed by the row id ``mid``, so a
         by-id read returns exactly that row's segments/notes. Mirrors the real store's viewer-aware
@@ -166,7 +170,8 @@ class InMemoryTranscriptStore:
                 sid = seg.get("segment_id")
                 if sid:
                     by_id[sid] = seg
-        segments = sorted(by_id.values(), key=lambda s: float(s.get("start", 0.0)))
+        segments = sorted((s for s in by_id.values() if changed_since(s.get("updated_at"), since)),
+                          key=lambda s: float(s.get("start", 0.0)))
         return {
             "id": mid,
             "platform": m["platform"],
@@ -181,7 +186,7 @@ class InMemoryTranscriptStore:
             "segments": [_segment_to_api(s) for s in segments],
         }
 
-    async def get_transcript(self, user_id, platform, native_meeting_id) -> Optional[dict]:
+    async def get_transcript(self, user_id, platform, native_meeting_id, since=None) -> Optional[dict]:
         mid = self._find(user_id, platform, native_meeting_id)
         if mid is None:
             return None
@@ -190,9 +195,10 @@ class InMemoryTranscriptStore:
             return None
         # ``_find`` matches on ``m["user_id"] == user_id`` (mirroring the real store's SQL), so a row
         # reached by the native-keyed path is always the caller's own.
-        return await self._transcript_doc(mid, viewer_is_owner=True)
+        return await self._transcript_doc(mid, viewer_is_owner=True, since=since)
 
-    async def get_transcript_by_id(self, user_id, meeting_id, member_workspaces=None) -> Optional[dict]:
+    async def get_transcript_by_id(self, user_id, meeting_id, member_workspaces=None,
+                                   since=None) -> Optional[dict]:
         """Exact-row transcript authorized by owner OR transcript-viewer OR bound-workspace member (mirrors
         authorize_subscribe) — any other caller → ``None`` (a different tenant's row never leaks)."""
         try:
@@ -209,7 +215,10 @@ class InMemoryTranscriptStore:
         # Same decision, two uses: whether the read is allowed, and which tier of ``data`` it carries.
         if access is None:
             return None
-        return await self._transcript_doc(mid, viewer_is_owner=access == share_access.OWNER)
+        return await self._transcript_doc(mid, viewer_is_owner=access == share_access.OWNER, since=since)
+
+    async def retracted_segments(self, meeting_id) -> "dict[str, str]":
+        return dict(self._retracted.get(int(meeting_id), {}))
 
     async def listen_calls(self, user_id, *, member_workspaces=None, held_ids=(),
                            statuses=()) -> "list[dict]":
@@ -244,9 +253,9 @@ class InMemoryTranscriptStore:
 
     async def list_meetings(self, user_id, *, status=None, platform=None, limit=None, offset=None,
                             member_workspaces=None, list_view=False, meeting_id=None, slim=False,
-                            metadata_filter=None, live=False):
+                            metadata_filter=None, live=False, updated_after=None):
         from ..runtime_fault import Budget
-        from .projection import DEFAULT_LIST_LIMIT, list_order_key, project_list_data
+        from .projection import DEFAULT_LIST_LIMIT, has_capture, list_order_key, project_list_data
         mws = member_workspaces or set()
 
         def metadata_matches(m):
@@ -274,6 +283,7 @@ class InMemoryTranscriptStore:
                                     else m["status"] == status))
             and (meeting_id is None or mid == meeting_id)
             and (platform is None or m["platform"] == platform)
+            and (updated_after is None or not (at := parse_instant(m["updated_at"])) or at > updated_after)
             and metadata_matches(m)
         ]
         if list_view:
@@ -316,6 +326,7 @@ class InMemoryTranscriptStore:
                 # api.v1 MeetingResponse declares these at top level; the values live in `data`.
                 "completion_reason": (m.get("data") or {}).get("completion_reason") if isinstance(m.get("data"), dict) else None,
                 "failure_stage": (m.get("data") or {}).get("failure_stage") if isinstance(m.get("data"), dict) else None,
+                "has_capture": has_capture(m.get("data")),
                 "shared": not is_owner,
                 "created_at": m["created_at"],
                 "updated_at": m["updated_at"],
@@ -329,6 +340,19 @@ class InMemoryTranscriptStore:
 
         result = [_row(mid, m) for mid, m in rows]
         return (result, has_more) if list_view else result
+
+    async def completion_summary(self, user_id, *, since, until, platform=None) -> dict:
+        from collections import Counter
+
+        from .projection import completion_counts
+
+        tally = Counter(
+            (m["status"], (m.get("data") or {}).get("completion_reason"))
+            for m in self._meetings.values()
+            if share_access.owns(m["user_id"], m.get("data"), user_id)
+            and (platform is None or m["platform"] == platform)
+            and since <= parse_instant(m["created_at"]) < until)
+        return completion_counts([(status, reason, n) for (status, reason), n in tally.items()])
 
     async def authorize_subscribe(self, user_id, platform, native_meeting_id, member_workspaces=None) -> Optional[int]:
         mid = self._find(user_id, platform, native_meeting_id)
@@ -967,6 +991,8 @@ class InMemoryTranscriptStore:
         ids = [str(s) for s in (segment_ids or []) if s]
         if not ids:
             return
+        self._retracted.setdefault(int(meeting_id), {}).update(
+            {i: iso(datetime.now(timezone.utc)) for i in ids})
         if self._redis is not None:
             from .db_writer import segments_hash_key
 

@@ -13,6 +13,7 @@
 
 import { detectMeeting, hasLeftMeeting, isMixedHost, MeetingRef } from './meeting';
 import { resolveEndpoints } from './endpoints';
+import { ingestSocket } from './ingest-socket';
 import { encodeAudioFrame, encodeEvent, encodeRecordingChunk } from '@vexa/capture-codec';
 import { type CaptureStatus, isActive, onFrameObserved, noSignalCheck } from './capture-liveness';
 import { MIC_INDEX, MIC_SETTING, hasOptInMic, micAllowed } from './local-mic';
@@ -196,17 +197,12 @@ async function startCaptureForTab(tabId: number, url: string, meetingRef?: Meeti
   const ingestUrl: string = resolveEndpoints(cfg).ingestUrl;
   const language: string = cfg.language || 'auto';
 
-  const qs = new URLSearchParams({
-    platform: meeting.platform,
-    native_meeting_id: meeting.nativeMeetingId,
-    api_key: apiKey,
-    language,
-  });
-  const fullUrl = `${ingestUrl}?${qs.toString()}`;
+  // The key rides the subprotocol list (ws.v1 § Connect), never the URL: see ingest-socket.ts.
+  const sock = ingestSocket(ingestUrl, meeting, language, apiKey);
 
   let socket: WebSocket;
   try {
-    ws = socket = new WebSocket(fullUrl);
+    ws = socket = sock.protocols.length ? new WebSocket(sock.url, sock.protocols) : new WebSocket(sock.url);
   } catch (err: any) {
     state.status = 'error'; state.error = `WS open failed: ${err.message}`; broadcastStatus(); return;
   }

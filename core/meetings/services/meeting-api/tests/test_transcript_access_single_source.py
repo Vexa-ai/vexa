@@ -68,10 +68,10 @@ def _sql_store(data):
     store = SqlAlchemyTranscriptStore(lambda: _Session(_Row(data)))
     seen = {}
 
-    async def pg_part(_db, _meeting):
+    async def pg_part(_db, _meeting, *_):
         return {"id": 1}
 
-    async def merge(pg, *, viewer_is_owner):
+    async def merge(pg, *, viewer_is_owner, **_):
         seen["owner_tier"] = viewer_is_owner
         return dict(pg)
 
@@ -101,9 +101,9 @@ async def test_the_fake_read_agrees_with_access_of(row, caller, ws):
     tiers = []
     real_doc = store._transcript_doc
 
-    async def doc(m, *, viewer_is_owner):
+    async def doc(m, *, viewer_is_owner, **kw):
         tiers.append(viewer_is_owner)
-        return await real_doc(m, viewer_is_owner=viewer_is_owner)
+        return await real_doc(m, viewer_is_owner=viewer_is_owner, **kw)
 
     store._transcript_doc = doc
     got = await store.get_transcript_by_id(caller, mid, ws)

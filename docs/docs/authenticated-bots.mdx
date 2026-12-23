@@ -115,6 +115,16 @@ The levers that make session lifetime a configured property instead of luck:
   `POST /bots` into a standing meeting is the recipe.
 - **N accounts for N concurrent bots** — follows from the one-session-one-bot rule above.
 
+## Teams
+
+Teams lists a guest bot in the lobby as an unverified or potentially harmful participant. A bot signed in to a
+dedicated Microsoft 365 account (`make login AUTH_PLATFORM=teams`, with a `BOT_USERDATA_S3_PATH` of its own)
+joins as that account instead. Whether it skips the lobby is the organiser's lobby policy.
+
+The Teams join does not check that the session is still signed in. With an expired session the bot can join
+as a guest under its bot name, or end `join_failure` at the sign-in page. After setting it up, and whenever
+it matters, check that the participant list shows the account's name.
+
 ## When the session dies anyway — the recovery loop
 
 Eventually a session can decay past recovery (a Workspace policy change, a security challenge, a

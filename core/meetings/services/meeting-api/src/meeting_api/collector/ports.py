@@ -19,6 +19,7 @@ Protocols structurally — no inheritance required.
 """
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any, AsyncIterator, Optional, Protocol, runtime_checkable
 
 
@@ -92,15 +93,18 @@ class TranscriptStore(Protocol):
     home — there is NO separate recordings table)."""
 
     async def get_transcript(
-        self, user_id: int, platform: str, native_meeting_id: str
+        self, user_id: int, platform: str, native_meeting_id: str,
+        since: "Optional[datetime]" = None,
     ) -> Optional[dict]:
         """The transcript document for ``(user, platform, native_id)`` — an api.v1
         ``TranscriptionResponse``-shaped dict (id, platform, status, start/end, segments[], …),
-        or ``None`` when the user owns no such meeting (the route maps ``None`` → 404)."""
+        or ``None`` when the user owns no such meeting (the route maps ``None`` → 404). With
+        ``since``, ``segments`` holds only what changed at or after it (``cursor``)."""
         ...
 
     async def get_transcript_by_id(
-        self, user_id: int, meeting_id: int, member_workspaces: "Optional[set[str]]" = None
+        self, user_id: int, meeting_id: int, member_workspaces: "Optional[set[str]]" = None,
+        since: "Optional[datetime]" = None,
     ) -> Optional[dict]:
         """The transcript document for a SPECIFIC meeting ROW (``meeting.id``), authorized by owner OR
         transcript-share viewer OR bound-workspace member (``member_workspaces``) — the same api.v1
@@ -111,6 +115,17 @@ class TranscriptStore(Protocol):
         latest — the terminal can't address an OLDER row's notes. This by-ROW-id path lets the
         terminal fetch EXACTLY the row it is displaying (each row is a distinct meeting run). Still
         owner-scoped: a row owned by another user returns ``None`` (404), never another tenant's data."""
+        ...
+
+    async def retracted_segments(self, meeting_id: int) -> "dict[str, str]":
+        """The segment ids withdrawn from a meeting lately, each with when (ISO-8601)."""
+        ...
+
+    async def completion_summary(
+        self, user_id: int, *, since: "datetime", until: "datetime", platform: Optional[str] = None,
+    ) -> dict:
+        """Counts of the user's OWN meetings created in ``[since, until)``, by status and by
+        completion reason (``projection.completion_counts``)."""
         ...
 
     async def listen_calls(
@@ -135,6 +150,7 @@ class TranscriptStore(Protocol):
         offset: Optional[int] = None,
         member_workspaces: "Optional[set[str]]" = None,
         metadata_filter: "Optional[dict]" = None,
+        updated_after: "Optional[datetime]" = None,
     ) -> list[dict]:
         """The user's meetings, newest first — a list of api.v1 ``MeetingResponse``-shaped dicts
         (the body of ``MeetingListResponse``).

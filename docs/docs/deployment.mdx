@@ -43,8 +43,8 @@ a GPU so the audio path never calls out. The API is then at `http://localhost:18
 terminal web workbench at `http://localhost:13000`.
 
 **Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
-account and copy your key from [your account page](https://vexa.ai/account) — free credit, no card
-required. Self-hosted: `make all` prints a key when the stack comes up.
+account and copy your key from [your account page](https://vexa.ai/account).
+Self-hosted: `make all` prints a key when the stack comes up.
 
 ## The stack
 
@@ -168,19 +168,55 @@ server {
 }
 ```
 
-If you publish the **gateway** (`:18056`) through a reverse proxy, set `GUARD_TRUSTED_PROXIES` to the
-proxy's IP and have the proxy forward the real client IP. The edge guard is **on by default**, so this
-applies unless you have explicitly opted out:
+### Publishing the API at its own domain
+
+The gateway has no base-URL setting: it serves every route at the root and builds no absolute URLs, so a
+proxy from `https://api.your-domain.com/` to the gateway port (`API_GATEWAY_HOST_PORT`, default `18056`)
+works as it is. Give clients `https://api.your-domain.com` as their base URL.
 
 ```nginx
-proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+server {
+    listen 443 ssl;
+    server_name api.your-domain.com;
+    # ssl_certificate / ssl_certificate_key
+
+    location / {
+        proxy_pass http://127.0.0.1:18056;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;                      # MCP streams over SSE
+        proxy_read_timeout 3600;
+    }
+
+    location /ws {
+        proxy_pass http://127.0.0.1:18056;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 86400;                 # a transcript socket stays open for the meeting
+    }
+}
 ```
 
-Without it, every request keys to the proxy IP — one global rate-limit/ban bucket shared by all
-clients, so one abuser throttles everyone. The gateway honors the `X-Forwarded-For` chain only from an
-IP named in `GUARD_TRUSTED_PROXIES` (it reads the rightmost entry); a spoofed header from any other
-source is ignored, so it cannot rotate an abuser's budget. See
-[Configuration → Gateway edge protection](/configuration#gateway-edge-protection).
+Set `GUARD_TRUSTED_PROXIES` to the proxy's address, an IP or a CIDR. The edge guard is **on by default**, and
+without this setting every request counts as the proxy's: all clients share one rate limit and one ban, so
+one abuser throttles everyone. The gateway honors the `X-Forwarded-For` chain only from an address named
+there (it reads the rightmost entry); a spoofed header from any other source is ignored. When nginx runs on
+the host and the gateway in Docker, the address is the Docker bridge's, such as `172.18.0.1`, not
+`127.0.0.1`:
+
+```bash
+docker network inspect <project>_default --format '{{(index .IPAM.Config 0).Gateway}}'
+```
+
+See [Configuration → Gateway edge protection](/configuration#gateway-edge-protection). If you run the
+dashboard, set `DASHBOARD_PUBLIC_API_URL=https://api.your-domain.com` and
+`DASHBOARD_PUBLIC_WS_URL=wss://api.your-domain.com/ws`, or the browser calls `localhost:18056`.
 
 The terminal carries its own Google/Microsoft OAuth login, so the proxy needs no auth of its own.
 

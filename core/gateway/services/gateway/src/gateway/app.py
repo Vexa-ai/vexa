@@ -346,9 +346,14 @@ def _is_authority_header(name: str) -> bool:
     return name in _AUTHORITY_HEADER_EXACT or name.startswith(_AUTHORITY_HEADER_PREFIXES)
 
 
-def _insufficient_scope_response() -> Response:
+def _insufficient_scope_response(required=(), granted=None) -> Response:
+    """The scope refusal. For a declared route it also names the scopes the route takes and the ones
+    the key has, so a caller can tell which key to use without reading the gateway's log."""
+    body = {"detail": "Insufficient scope for this endpoint"}
+    if required:
+        body.update(required=sorted(required), granted=sorted(granted or ()))
     return Response(
-        content=json.dumps({"detail": "Insufficient scope for this endpoint"}),
+        content=json.dumps(body),
         status_code=403,
         media_type="application/json",
     )
@@ -651,7 +656,7 @@ def create_app(
                 user_id=user_id,
                 fields={"method": method, "path": request.url.path, "required": sorted(required)},
             )
-            return None, _insufficient_scope_response()
+            return None, _insufficient_scope_response(required, user_scopes)
 
         # THE AGENT TIER, PER PERSON (`VEXA_AGENT_ALLOW`). Asked of every agent-domain row — literal,
         # streamed or catch-all, a person's key or the MCP's re-entry with a worker's token, which
@@ -1086,6 +1091,11 @@ def create_app(
     @app.post("/meetings/import")
     async def import_meeting_bundle(request: Request):
         return await _forward_meeting_bundle(request)
+
+    # Counts of how the caller's meetings ended. A literal segment, so it is declared before the row id.
+    @app.get("/meetings/completion-summary")
+    async def meetings_completion_summary(request: Request):
+        return await _forward_meeting(request)
 
     # Single meeting — forwards to meeting-api's GET /meetings/{id} (the meeting-detail page reads it).
     @app.get("/meetings/{meeting_id}")

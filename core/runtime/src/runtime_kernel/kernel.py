@@ -57,6 +57,12 @@ class StartFailed(Exception):
         super().__init__(reason)
 
 
+def _exit_reason(code: Optional[int], oom: bool) -> StopReason:
+    if oom:
+        return StopReason.oom
+    return StopReason.completed if code == 0 else StopReason.failed
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -169,7 +175,7 @@ class Runtime:
                 status.state = RuntimeState.stopped
                 status.exitCode = code
                 status.stoppedAt = _now()
-                status.stopReason = StopReason.completed if code == 0 else StopReason.failed
+                status.stopReason = _exit_reason(code, bool(info.get("oom")))
             self._persist(spec, status)
             adopted += 1
         return adopted
@@ -266,7 +272,8 @@ class Runtime:
                 status.state = RuntimeState.stopped
                 status.exitCode = code
                 status.stoppedAt = _now()
-                status.stopReason = StopReason.completed if code == 0 else StopReason.failed
+                oom_killed = getattr(self.backend, "oom_killed", None)    # only a backend that can tell has it
+                status.stopReason = _exit_reason(code, bool(oom_killed and oom_killed(handle)))
                 self._persist(record.spec, status)
                 self._emit(workload_id, RuntimeState.stopped, exitCode=code, stopReason=status.stopReason)
         return status

@@ -61,6 +61,7 @@ CASES = [
 
     ("GET", "/meetings", "/meetings"),
     ("POST", "/meetings", "/meetings"),
+    ("GET", "/meetings/completion-summary", "/meetings/completion-summary"),
     ("GET", "/meetings/42", "/meetings/{meeting_id}"),
     ("PATCH", "/meetings/42", "/meetings/{meeting_id}"),
     ("DELETE", "/meetings/42", "/meetings/{meeting_id}"),
@@ -328,6 +329,8 @@ def test_scope_matrix(method, url, template, scope):
     else:
         assert r.status_code == 403, f"{method} {url} with [{scope}] → {r.status_code}, expected 403"
         assert r.json()["detail"] == "Insufficient scope for this endpoint"
+        assert r.json()["required"] == sorted(ROUTE_SCOPES[(method, template)])
+        assert r.json()["granted"] == [scope]
 
 
 def test_browser_only_key_reaches_no_route_at_all():

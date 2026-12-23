@@ -12,7 +12,7 @@ actually differ — including where an alternative is the better fit.
 works org-wide (IT deploys it once; every meeting can be captured, governed, audited):
 
 - **Vexa** (this project) — Apache-2.0, self-hosted, bot + real-time STT + speaker attribution +
-  the agent/knowledge layer, air-gappable end to end.
+  the agent/knowledge layer, with no egress when you run the bundled STT unit.
 - **[Attendee](https://github.com/attendee-labs/attendee)** — a source-available meeting-bot API
   (Django/Postgres/Redis) under the **Elastic License 2.0**, not an open-source license: ELv2 states
   *"You may not provide the software to third parties as a hosted or managed service."* They also run
@@ -34,7 +34,7 @@ attribution, scaling.
 | Capability | **Vexa** | Attendee | Hosted APIs | Local notetakers | DIY |
 |---|:---:|:---:|:---:|:---:|:---:|
 | Self-hosted / data stays in your perimeter | ✅ | ✅ | ❌ | ✅ | ✅ |
-| Fully **air-gapped** (bundled self-hosted GPU STT unit) | ✅ | 🟡 BYO STT wiring | ❌ | 🟡 local models | 🟡 build it |
+| **No egress**: self-hosted STT (bundled GPU or CPU unit) | ✅ Compose, Lite · 🟡 Kubernetes | 🟡 BYO STT wiring | ❌ | 🟡 local models | 🟡 build it |
 | Bot joins **Meet + Teams + Zoom + Jitsi** | ✅ 3 production · 🟡 Jitsi | ✅ | ✅ | ❌ device audio | 🟡 build ×3 |
 | Real-time transcript API, speaker-attributed | ✅ | ✅ | ✅ | 🟡 app-local | 🟡 build it |
 | 99+ languages: auto-detect or forced, per-window segment labels | ✅ | 🟡 provider-dependent | ✅ | 🟡 model-dependent | 🟡 build it |
@@ -46,6 +46,9 @@ attribution, scaling.
 | **Evidence an evaluator can check** without asking us | ✅ [sealed contracts, CI gates, CALM model, audit artifacts](/architecture/evaluation) | 🟡 source readable, no published gates | ❌ vendor attestation | ❌ | — |
 | License | **Apache-2.0** (OSI open source) | Elastic License 2.0 (source-available) | proprietary | varies | — |
 | **May you resell or embed it in a service you sell?** | ✅ no licence restriction | ❌ ELv2 forbids providing it as a hosted or managed service | ❌ vendor terms | ❌ | ✅ |
+
+*No egress* is not a certified air gap: we have not run an install on a disconnected network. What it covers
+on each surface is on [Deployment](/deployment#no-egress).
 
 *Jitsi* is built and offline-proven, but not yet transcript-proven: live-room acceptance is open
 ([#570](https://github.com/Vexa-ai/vexa/issues/570)) and [#883](https://github.com/Vexa-ai/vexa/issues/883)
@@ -61,8 +64,8 @@ total before a meeting runs — 1.15 vCPU / 3 GiB if you bring your own datastor
 go to your own S3 bucket). Those counts are
 commands, not claims: `docker compose config --services` and `helm template` (with the placeholder
 values on the [evaluation page](/architecture/evaluation)) produce them on a clean clone.
-`make probe` then runs the whole journey — spawn → join → transcribe → live-view → stop — in
-nine stages with a per-stage verdict, against any of the three. What we do **not** ship: a backup or
+`make probe` then runs the whole journey — ready → spawn → schedule → boot → join →
+transcribe → live-view → stop → log sweep — in nine stages with a per-stage verdict, against any of the three. What we do **not** ship: a backup or
 DR procedure, an automated upgrade path, or a published hardware minimum for Lite and Kubernetes.
 Those are real operator costs and they are enumerated, with the rest, on
 [Architecture review](/architecture/evaluation#3-what-running-it-costs).
@@ -105,8 +108,8 @@ ignore it. See [Configuration](/configuration#transcription-stt).
   [agent layer](/core/agents) that compounds those transcripts into a knowledge base your team owns.
 
 **Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
-account and copy your key from [your account page](https://vexa.ai/account) — free credit, no card
-required. Self-hosted: `make all` prints a key when the stack comes up.
+account and copy your key from [your account page](https://vexa.ai/account).
+Self-hosted: `make all` prints a key when the stack comes up.
 
 The deeper positioning discussion — why capture sits upstream of every "chat with your docs" tool —
 is in [Concepts](/concepts). For the regulated-enterprise posture (air-gap, procurement artifacts,
