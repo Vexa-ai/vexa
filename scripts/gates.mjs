@@ -5,7 +5,7 @@
  * Usage: node scripts/gates.mjs [readme|isolation|isolation-py|exports|graph|graph-py|schema|
  *                                contract-version|config-contract|python|stack|node|health|access|
  *                                tracing|replay|telemetry|eval|licenses|compose|execution-env|
- *                                lite-makefile|domain-doors|fact-parity|vendor-payload|host-demands|ui-design|calm|
+ *                                lite-makefile|domain-doors|fact-parity|vendor-payload|host-demands|brain-meetings|ui-design|calm|
  *                                bank-profile|fast|all]
  */
 import { readdirSync, existsSync, lstatSync, readFileSync, writeFileSync, statSync } from "node:fs";
@@ -22,6 +22,7 @@ import { checkDomainDoors, ALLOW_PATH as DOORS_ALLOW } from "./check-domain-door
 import { checkParity, MANIFEST_PATH as PARITY_MANIFEST } from "./check-parity.mjs";
 import { checkVendorPayload, NATIVE_DIR } from "./check-vendor-payload.mjs";
 import { checkHostDemands, LEDGER_PATH as HOST_DEMANDS_LEDGER, TABLE_DOC as HOST_DEMANDS_TABLE } from "./check-host-demands.mjs";
+import { checkBrainMeetings } from "./check-brain-meetings.mjs";
 import { checkPythonLicenses, INDEX_FILE as PY_LICENSE_INDEX } from "./check-python-licenses.mjs";
 import { collectPinnedImages, trackedFiles, isDockerfile } from "./pinned-images.mjs";
 import { npmLockInventory } from "./npm-locks.mjs";
@@ -1928,7 +1929,7 @@ function gateBankProfile() {
   console.log("  ✓ gate:bank-profile — bank profile green: install, posture, sign-in, workspace, chat and meeting on both database paths");
   return true;
 }
-const GATES = { readme: gateReadme, "lite-makefile": gateLiteMakefile, "docs-version": gateDocsVersion, "docs-links": gateDocsLinks, dataflow: gateDataflow, calm: gateCalm, isolation: gateIsolation, "isolation-py": gateIsolationPy, exports: gateExports, graph: gateGraph, "graph-py": gateGraphPy, schema: gateSchema, "contract-version": gateContractVersion, "config-contract": gateConfigContract, "db-schema": gateDbSchema, "db-budget": gateDbBudget, python: gatePython, stack: gateStack, node: gateNode, health: gateHealth, access: gateAccess, tracing: gateTracing, replay: gateReplay, telemetry: gateTelemetry, eval: gateEval, licenses: gateLicenses, "image-licenses": gateImageLicenses, "runtime-parity": gateRuntimeParity, compose: gateCompose, "execution-env": gateExecutionEnv, "test-isolation": gateTestIsolation, "arch-report": gateArchReport, parity: gateParity, "compose-stress": gateComposeStress, "compose-chaos": gateComposeChaos, "bank-profile": gateBankProfile, "eval-baseline": gateEvalBaseline, "contract-conformance": gateContractConformance, "domain-doors": gateDomainDoors, "fact-parity": gateFactParity, "vendor-payload": gateVendorPayload, "host-demands": gateHostDemands, "ui-design": gateUiDesign };
+const GATES = { readme: gateReadme, "lite-makefile": gateLiteMakefile, "docs-version": gateDocsVersion, "docs-links": gateDocsLinks, dataflow: gateDataflow, calm: gateCalm, isolation: gateIsolation, "isolation-py": gateIsolationPy, exports: gateExports, graph: gateGraph, "graph-py": gateGraphPy, schema: gateSchema, "contract-version": gateContractVersion, "config-contract": gateConfigContract, "db-schema": gateDbSchema, "db-budget": gateDbBudget, python: gatePython, stack: gateStack, node: gateNode, health: gateHealth, access: gateAccess, tracing: gateTracing, replay: gateReplay, telemetry: gateTelemetry, eval: gateEval, licenses: gateLicenses, "image-licenses": gateImageLicenses, "runtime-parity": gateRuntimeParity, compose: gateCompose, "execution-env": gateExecutionEnv, "test-isolation": gateTestIsolation, "arch-report": gateArchReport, parity: gateParity, "compose-stress": gateComposeStress, "compose-chaos": gateComposeChaos, "bank-profile": gateBankProfile, "eval-baseline": gateEvalBaseline, "contract-conformance": gateContractConformance, "domain-doors": gateDomainDoors, "fact-parity": gateFactParity, "vendor-payload": gateVendorPayload, "host-demands": gateHostDemands, "brain-meetings": gateBrainMeetings, "ui-design": gateUiDesign };
 // gate:docs-links — every docs page compiles and every internal link resolves. `mint broken-links`
 // EXITS 0 when it cannot parse a page ("Unable to parse <page> - … Expected a closing tag for <ext>")
 // and then checks nothing, so its exit code alone proved nothing: a page with a bare `<placeholder>`
@@ -2003,6 +2004,19 @@ function gateHostDemands() {
   return true;
 }
 
+// gate:brain-meetings (P2, P4) — core/brain reaches the meetings system only as a client of its public
+// API and as a receiver of its webhooks, and the two deploy apart. Every meetings path the broker's pin
+// file names is in api.v1 (or is the ws.v1 address), and the broker's hook and webhook.v1 accept each
+// other's examples. What it reads, and what it cannot see, is in scripts/check-brain-meetings.mjs.
+function gateBrainMeetings() {
+  let res;
+  try { res = checkBrainMeetings(ROOT); }
+  catch (e) { return fail([`brain-meetings: the checker itself failed — ${errText(e).slice(0, 800)}`]); }
+  if (res.errs.length) return fail([`brain-meetings (P2, P4) — the brain and the meetings contracts disagree:`, ...res.errs.map((e) => "   " + e)]);
+  console.log(`  ✓ gate:brain-meetings — ${res.calls} meetings path(s) the brain names are published · ${res.events} kept event(s) and ${res.goldens} webhook.v1 golden(s) fit both sides · ${res.hashed} pinned call(s) are hashes only, their paths not readable here`);
+  return true;
+}
+
 const which = process.argv[2] || "all";
 
 // `seal` (not a gate) — (re)freeze the current published contracts into contracts.seal.json.
@@ -2039,7 +2053,7 @@ if (which === "seal-arch") {
 // process), so one can be re-run alone. A gate that takes a second or more is not for this list: make it
 // faster or leave it to the full suite. gate:contract-conformance runs pytest; gate:python has it.
 const FAST = ["schema 0/4", "schema 1/4", "schema 2/4", "schema 3/4", "fact-parity", "licenses", "graph", "isolation",
-  "config-contract", "dataflow", "domain-doors", "isolation-py,graph-py,test-isolation", "readme,exports,contract-version,execution-env"];
+  "config-contract", "dataflow", "domain-doors", "brain-meetings", "isolation-py,graph-py,test-isolation", "readme,exports,contract-version,execution-env"];
 const FAST_GATES = [...new Set(FAST.flatMap((j) => j.split(" ")[0].split(",")))];
 if (which === "fast") {
   const started = performance.now();
