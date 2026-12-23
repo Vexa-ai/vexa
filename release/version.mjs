@@ -16,6 +16,7 @@ const ROOT_DEFAULT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 // Each surface: the file, a pattern whose group 1 is the version, and how to write a version back.
 export const SURFACES = [
+  { file: "server.json", re: /^  "version": "([^"]+)",$/m, write: (v) => `  "version": "${v}",` },
   { file: "deploy/compose/.env.example", re: /^IMAGE_TAG=v(\S+)$/m, write: (v) => `IMAGE_TAG=v${v}` },
   { file: "deploy/helm/charts/vexa/Chart.yaml", re: /^appVersion:\s*"([^"]+)"$/m, write: (v) => `appVersion: "${v}"` },
   { file: "docs/docs/changelog.mdx", re: /docs-reflects:\s*([0-9A-Za-z.\-]+)/, write: (v) => `docs-reflects: ${v}` },

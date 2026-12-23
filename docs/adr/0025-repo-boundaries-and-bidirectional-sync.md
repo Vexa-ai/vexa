@@ -1,6 +1,10 @@
 # ADR-0025 — Repo boundaries and bidirectional sync
 
-**Status:** Proposed · 2026-07-03
+**Status:** Proposed · 2026-07-03 · **on hold**
+
+> The split and its sync trains are not in use. `Vexa-ai/vexa` is where product and governance files
+> change today; the sync tooling under `carve/` is kept but not run. The text below records the
+> proposal as it was made.
 
 ## Context
 
@@ -12,7 +16,7 @@ community triage load on vexa (~149 open issues, 34 unlabeled; 20 open PRs) exce
 ad-hoc maintainer attention absorbs; the FINOS projection must stay **curated** — every
 file it carries deliberately placed, gates green, no personal-infra leakage — which rules
 out naive mirroring; and the carve harness that produces the projection lived in-tree at
-`carve/` with personal-rig defaults hardcoded (`/home/dima/...` paths, a hardcoded
+`carve/` with machine-specific defaults hardcoded (absolute local paths, a fixed
 committer identity), making it both unshippable as-is and a wrong resident of a product
 repo. Without stated boundaries, every sync, triage batch, and governance edit is an
 improvisation.
@@ -57,7 +61,7 @@ vexa-core gets rerouted upstream; a governance edit riding a train is a defect.
 3. **Committer = the syncing maintainer** — replay sets the committer identity to
    whoever runs the sync, keeping "who wrote it" and "who moved it" distinguishable.
 4. **`Origin: <repo>@<sha>` trailer on every replayed commit** (e.g.
-   `Origin: DmitriyG228/vexa@<full-sha>`) — provenance is recoverable from the commit
+   `Origin: Vexa-ai/vexa@<full-sha>`) — provenance is recoverable from the commit
    itself, not from PR archaeology.
 5. **Mailmap normalization** — placeholder/rig identities normalize to real contributor
    identities at replay time, never by post-publish rewrite.

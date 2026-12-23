@@ -10,7 +10,7 @@ New tiers in the Helm chart: `agent-api`, `terminal`, `flows`, and a workspaces 
 
 Since `v0.13.0`: a bot requested inside a workspace is the workspace's meeting — live for every
 member, not only the person who asked it in (#1648, delivered by #1650). `vexaai/v012-terminal` now
-ships the minutes variant, the same bundle the pilot was shown; both identity legs assert
+ships the minutes variant; both identity legs assert
 `ai.vexa.terminal.mode=minutes` on the published image, on amd64 and arm64. Base-image and chart
 pulls in the release workflows no longer read Docker Hub (#715); every identity and alias read still
 does, because those verify our own published bytes.
