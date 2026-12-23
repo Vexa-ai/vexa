@@ -136,8 +136,15 @@ test("a stale page, a stale README table and lost markers are red", () => {
   });
 });
 
-test("a row with no test or guide is green and counted", () => {
-  inRepo([{ ...ROW, test: null, docs: null }], (root) => {
+test("a row that names no test and does not say so is red", () => {
+  red([{ ...ROW, test: null }], /wait-longer: test must be a path from the repository root, or "no test"/);
+  red([{ ...ROW, test: "" }], /test must be a path/);
+  red([{ ...ROW, code: "no test" }], /code path does not exist/);
+});
+
+test("a row that says it has no test, or has no guide, is green, counted, and marked on the page", () => {
+  inRepo([{ ...ROW, test: "no test", docs: null }], (root) => {
+    assert.match(readFileSync(join(root, PAGE_PATH), "utf8"), /\| Wait longer in the waiting room \(\*no test\*\) \|/);
     assert.deepEqual(checkCapabilities(root), { errs: [], rows: 1, noTest: ["wait-longer"], noDocs: ["wait-longer"] });
   });
 });

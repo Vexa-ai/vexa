@@ -10,9 +10,10 @@
  *   node shared/checks/check-capabilities.mjs --write   write the page and the README table again
  *
  * WHAT FAILS: an empty, missing or unreadable register; an id used twice; a value outside its list; a
- * field missing or unknown; a code, test or guide path that does not exist; a setting whose name occurs
+ * field missing or unknown; a test neither named nor "no test"; a code, test or guide path that does not exist; a setting whose name occurs
  * nowhere in the code; a page or README table that is not what the register writes.
- * WHAT DOES NOT: a row with no test or no guide. It is counted in the output, so the gap is seen.
+ * A row names its test, or says "no test" in so many words: the page then shows it, and the output counts it.
+ * WHAT DOES NOT FAIL: a row that says "no test", or one with no guide.
  * WHAT IT CANNOT SEE: that a row is true. It proves the code is there and the setting is named, not that
  * the ability works; the row's test does that.
  */
@@ -45,6 +46,7 @@ export const AREAS = {
 const PLATFORMS = ["Google Meet", "Microsoft Teams", "Zoom", "Jitsi", "LiveKit", "YouTube"];
 const ON = ["always", "default", "opt-in"];
 const STATUS = ["works", "experimental"];
+const NO_TEST = "no test";
 const FIELDS = ["id", "area", "name", "platforms", "on", "setting", "status", "code", "test", "docs"];
 
 /** The words of a setting that the code must name: `VEXA_FEATURES: calls` is two of them. */
@@ -69,7 +71,7 @@ function wordsInCode(root, words, first) {
 function rowErrors(root, row, at) {
   const errs = [];
   const oneOf = (field, list) => { if (!list.includes(row[field])) errs.push(`${at}: ${field} is ${JSON.stringify(row[field])}, not one of ${list.join(", ")}`); };
-  for (const f of FIELDS) if (!(f in row)) errs.push(`${at}: ${f} is missing (use null where there is none)`);
+  for (const f of FIELDS) if (!(f in row)) errs.push(`${at}: ${f} is missing`);
   for (const f of Object.keys(row)) if (!FIELDS.includes(f)) errs.push(`${at}: unknown field ${f}`);
   if (typeof row.id !== "string" || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(row.id)) errs.push(`${at}: id must be lower-case words joined by "-"`);
   if (typeof row.name !== "string" || !row.name.trim() || /[|<>{}\n]/.test(row.name)) errs.push(`${at}: name must be one plain line`);
@@ -81,8 +83,8 @@ function rowErrors(root, row, at) {
   if (row.setting !== null && (typeof row.setting !== "string" || !settingWords(row.setting).every((w) => /^[\w.-]+$/.test(w)))) errs.push(`${at}: setting must be a name, "NAME: value", or null`);
   for (const f of ["code", "test", "docs"]) {
     const p = row[f];
-    if (p === null && f !== "code") continue;
-    if (typeof p !== "string" || !p || p.startsWith("/") || p.split("/").includes("..")) errs.push(`${at}: ${f} must be a path from the repository root`);
+    if ((f === "docs" && p === null) || (f === "test" && p === NO_TEST)) continue;
+    if (typeof p !== "string" || !p || p.startsWith("/") || p.split("/").includes("..")) errs.push(`${at}: ${f} must be a path from the repository root${f === "test" ? `, or "${NO_TEST}"` : ""}`);
     else if (!existsSync(join(root, p))) errs.push(`${at}: ${f} path does not exist: ${p}`);
     else if (!statSync(join(root, p)).isFile()) errs.push(`${at}: ${f} must name a file, not a folder: ${p}`);
     else if (f === "docs" && !(p.startsWith(DOCS_ROOT) && p.endsWith(".mdx"))) errs.push(`${at}: docs must be a page under ${DOCS_ROOT}: ${p}`);
@@ -127,6 +129,7 @@ export function renderPage(rows) {
     `{/* Written by shared/checks/check-capabilities.mjs from ${REGISTER_PATH}. Edit that file, then run: node shared/checks/check-capabilities.mjs --write */}`,
     "",
     "Abilities marked *experimental* are in the code and can be tried, but are not yet proven in everyday use.",
+    "Those marked *no test* have no automatic test of their own.",
     "",
   ];
   for (const [area, title] of Object.entries(AREAS)) {
@@ -135,7 +138,8 @@ export function renderPage(rows) {
     out.push(`## ${title}`, "", "| What | Where | On? | Guide |", "|---|---|---|---|");
     for (const r of mine) {
       const guide = r.docs ? `[Guide](/${r.docs.slice(DOCS_ROOT.length, -".mdx".length)})` : "";
-      out.push(`| ${r.name}${r.status === "experimental" ? " (*experimental*)" : ""} | ${r.platforms.join(", ")} | ${howOn(r)} | ${guide} |`);
+      const marks = [r.status === "experimental" && "*experimental*", r.test === NO_TEST && "*no test*"].filter(Boolean);
+      out.push(`| ${r.name}${marks.length ? ` (${marks.join(", ")})` : ""} | ${r.platforms.join(", ")} | ${howOn(r)} | ${guide} |`);
     }
     out.push("");
   }
@@ -177,7 +181,7 @@ export function checkCapabilities(root) {
   if (fresh === null) errs.push(`${README_PATH} has lost the capabilities:start / capabilities:end markers`);
   else if (fresh !== readme) errs.push(`the capability table in ${README_PATH} is not what the register writes; ${again}`);
 
-  result.noTest = rows.filter((r) => !r.test).map((r) => r.id);
+  result.noTest = rows.filter((r) => r.test === NO_TEST).map((r) => r.id);
   result.noDocs = rows.filter((r) => !r.docs).map((r) => r.id);
   return result;
 }

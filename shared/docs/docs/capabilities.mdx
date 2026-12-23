@@ -6,6 +6,7 @@ description: "Every ability of Vexa in one list: where it works, whether it is o
 {/* Written by shared/checks/check-capabilities.mjs from shared/docs/capabilities.json. Edit that file, then run: node shared/checks/check-capabilities.mjs --write */}
 
 Abilities marked *experimental* are in the code and can be tried, but are not yet proven in everyday use.
+Those marked *no test* have no automatic test of their own.
 
 ## Meeting platforms
 
@@ -22,8 +23,8 @@ Abilities marked *experimental* are in the code and can be tried, but are not ye
 | Join meeting servers inside a private network | Microsoft Teams, Zoom, Jitsi | Off; turn on with `VEXA_MEETING_HOST_ALLOW` | [Guide](/configuration) |
 | Record a voice note and get its text |  | Always, `platform: voice_note` | [Guide](/minutes/voice-notes) |
 | Hold and transcribe calls on your own server (*experimental*) | LiveKit | Off; turn on with `LIVEKIT_URL` | [Guide](/minutes/calls) |
-| Transcribe a meeting tab without a bot | Google Meet, Microsoft Teams, Zoom | Always |  |
-| Transcribe a YouTube video from the browser | YouTube | Always |  |
+| Transcribe a meeting tab without a bot (*no test*) | Google Meet, Microsoft Teams, Zoom | Always |  |
+| Transcribe a YouTube video from the browser (*no test*) | YouTube | Always |  |
 | Add your microphone on Teams and Zoom tabs | Microsoft Teams, Zoom | When you set it up |  |
 | Join Zoom government meetings | Zoom | Always |  |
 | Join Zoom X meetings | Zoom | Always |  |
@@ -63,7 +64,7 @@ Abilities marked *experimental* are in the code and can be tried, but are not ye
 | Record without transcribing: set `transcribe_enabled` to false | Google Meet, Microsoft Teams, Zoom, Jitsi | Always | [Guide](/api/meetings) |
 | List and play recordings, jump to any moment |  | Always | [Guide](/how-to/recordings) |
 | Download a recording |  | Always, `download` | [Guide](/how-to/recordings) |
-| Keep recordings in your own S3 storage |  | Off; turn on with `S3_ENDPOINT` | [Guide](/configuration) |
+| Keep recordings in your own S3 storage (*no test*) |  | Off; turn on with `S3_ENDPOINT` | [Guide](/configuration) |
 | Keep raw capture data to replay a problem (off on Kubernetes) | Google Meet, Microsoft Teams, Zoom, Jitsi | On; change with `VEXA_CAPTURE_SIGNAL_DEFAULT` | [Guide](/configuration) |
 | Transcribe a recording after the meeting |  | Off; turn on with `VEXA_FEATURES: recording_transcribe` | [Guide](/how-to/recordings) |
 | Upload a recording and get a meeting with text |  | Off; turn on with `VEXA_FEATURES: meeting_upload` | [Guide](/api/meetings) |
@@ -148,8 +149,8 @@ Abilities marked *experimental* are in the code and can be tried, but are not ye
 | Create, change and delete users by API |  | Always | [Guide](/authentication) |
 | Share a meeting by link or with chosen people |  | Always | [Guide](/how-to/share-a-meeting) |
 | See who has access and take it back |  | Always | [Guide](/how-to/share-a-meeting) |
-| Choose who may sign in to the dashboard |  | Off; turn on with `ALLOWED_EMAIL_DOMAINS` | [Guide](/authentication) |
-| Sign in by a one-time link from an email |  | Off; turn on with `SMTP_HOST` |  |
+| Choose who may sign in to the dashboard (*no test*) |  | Off; turn on with `ALLOWED_EMAIL_DOMAINS` | [Guide](/authentication) |
+| Sign in by a one-time link from an email (*no test*) |  | Off; turn on with `SMTP_HOST` |  |
 | Get a Vexa key from a Google sign-in |  | Off; turn on with `VEXA_CONNECT_GOOGLE_CLIENT_IDS` |  |
 | Set your profile photo |  | Always |  |
 | Publish a profile colleagues can see (*experimental*) |  | Off; turn on with `VEXA_FEATURES: public_profiles` | [Guide](/configuration) |
@@ -162,15 +163,14 @@ Abilities marked *experimental* are in the code and can be tried, but are not ye
 | What | Where | On? | Guide |
 |---|---|---|---|
 | Send a bot from a web page | Google Meet, Microsoft Teams, Zoom | Always |  |
-| Watch the live transcript in the browser | Google Meet, Microsoft Teams, Zoom, Jitsi | Always |  |
-| Export a transcript as text, JSON or subtitles |  | Always |  |
-| Ask an AI about a transcript |  | Off; turn on with `AI_MODEL` |  |
-| Open a transcript in ChatGPT or Perplexity |  | Always | [Guide](/chatgpt-transcript-share-links) |
+| Watch the live transcript in the browser (*no test*) | Google Meet, Microsoft Teams, Zoom, Jitsi | Always |  |
+| Export a transcript as text, JSON or subtitles (*no test*) |  | Always |  |
+| Ask an AI about a transcript (*no test*) |  | Off; turn on with `AI_MODEL` |  |
 | Listen to a recording along with its text |  | Always |  |
 | Manage calendars and webhooks on a web page |  | Always |  |
 | Manage users and bots on an admin page |  | When you set it up |  |
 | Read the live transcript beside the meeting tab | Google Meet, Microsoft Teams, Zoom, YouTube | Always |  |
-| Start capturing when a meeting opens | Google Meet, Microsoft Teams, Zoom | On; change with `autoStart` |  |
+| Start capturing when a meeting opens (*no test*) | Google Meet, Microsoft Teams, Zoom | On; change with `autoStart` |  |
 | Keep transcripts and audio on your computer |  | Always |  |
 | Set webhooks and see their deliveries on a page |  | Always | [Guide](/webhooks) |
 
@@ -190,14 +190,14 @@ Abilities marked *experimental* are in the code and can be tried, but are not ye
 | Attach small files to records (*experimental*) |  | Always |  |
 | Run automations on events and schedules (*experimental*) |  | When you set it up |  |
 | Ask a person to confirm an action by a press (*experimental*) |  | Off; turn on with `CONFIRM_ORIGIN` |  |
-| Delete yourself and everything you own (*experimental*) |  | Always |  |
+| Delete yourself and everything you own (*experimental*, *no test*) |  | Always |  |
 | Sign in with one OpenID Connect provider (*experimental*) |  | When you set it up |  |
 | Preview, install and remove feature packages (*experimental*) |  | Always |  |
 | Connect Gmail and Google Calendar (*experimental*) |  | When you set it up | [Guide](/connections) |
 | Connect a service with your own key or OAuth app (*experimental*) |  | When you set it up | [Guide](/connections) |
 | Receive signed webhooks from other services (*experimental*) |  | When you set it up |  |
 | Keep connected keys in your own vault (*experimental*) |  | Off; turn on with `VEXA_CONNECTIONS_STORE` | [Guide](/connections) |
-| Install the brain on Kubernetes (*experimental*) |  | When you set it up |  |
+| Install the brain on Kubernetes (*experimental*, *no test*) |  | When you set it up |  |
 | Sign in with Microsoft, Okta and others (*experimental*) |  | Off; turn on with `BRAIN_SIGNIN_PROVIDERS` |  |
 | Start from example packages and a simple page (*experimental*) |  | When you set it up |  |
 | Connect the brain to Vexa in the same cluster (*experimental*) |  | Off; turn on with `VEXA_CONNECTIONS_INTERNAL_GATEWAY` |  |
@@ -212,7 +212,7 @@ Abilities marked *experimental* are in the code and can be tried, but are not ye
 | Run Vexa on one server with Docker Compose |  | When you set it up | [Guide](/deployment) |
 | Run all of Vexa in one container |  | When you set it up | [Guide](/deployment-lite) |
 | Install Vexa on Kubernetes with Helm |  | When you set it up | [Guide](/deployment-kubernetes) |
-| Install Vexa on OpenShift |  | When you set it up | [Guide](/deployment-kubernetes) |
+| Install Vexa on OpenShift (*no test*) |  | When you set it up | [Guide](/deployment-kubernetes) |
 | Check an install with one command |  | When you set it up | [Guide](/architecture/evaluation) |
 | Trust your company's own certificates |  | Off; turn on with `extraCA` | [Guide](/deployment-kubernetes) |
 | Choose which Kubernetes nodes run bots |  | Off; turn on with `RUNTIME_K8S_BOT_NODE_SELECTOR` | [Guide](/deployment-kubernetes) |
