@@ -28,9 +28,11 @@ COPY shared/deploy/SCHEMA_SQL shared/deploy/SCHEMA_SQL
 # whose served doors, contract or product words disagree (shared/checks/gates/seal check: core-bytes first, then contract-version,
 # contract-conformance both ways, words). The core seal covers these files too, so they are copied for the check.
 COPY shared/contracts/README.md shared/contracts/
+COPY shared/contracts/agent-jobs.v1/ shared/contracts/agent-jobs.v1/
 COPY shared/contracts/api.v1/ shared/contracts/api.v1/
 COPY shared/contracts/automation.v1/ shared/contracts/automation.v1/
 COPY shared/contracts/broker.v1/ shared/contracts/broker.v1/
+COPY shared/contracts/inference.v1/ shared/contracts/inference.v1/
 COPY shared/contracts/kind.v1/ shared/contracts/kind.v1/
 COPY shared/contracts/limits.v1/ shared/contracts/limits.v1/
 COPY shared/contracts/mapping.v1/ shared/contracts/mapping.v1/

@@ -896,7 +896,7 @@
   "shared/contracts/worker.v1/golden/refuse-09-a-top-that-does-not-say-whether-more-follows.json": "180b4e9b9e22b236871f47373373c21767b2cd635e86994673fb148a63c44642",
   "shared/contracts/worker.v1/golden/refuse-10-a-top-that-carries-a-fact.json": "4a67c0c7eab81c7db71647645725e7d182a32f1235928aa09fa8d18b4c18ce9a",
   "shared/contracts/worker.v1/worker.schema.json": "1fd7da611d9e0d6114147ca1af823e0b68e7c450f1baebb35645563c2665d061",
-  "shared/deploy/Dockerfile": "a2cd4d6b6c3c2f5bad1e722d8a40751c24c9821df1c1184cc326ebb1263bfd31",
+  "shared/deploy/Dockerfile": "cc34365596e11a1fe3d0713029dff3ae09e77e31300d3ff284aecc0424caf3d1",
   "shared/deploy/SCHEMA_SEQ": "f10f7170eeb4986f69d764a4cb97c3f8e9337963222188a647fc4c0ac289d0e4",
   "shared/deploy/SCHEMA_SQL": "dda9dad447b7e99e6663d70268ed13f1d4d13090a58ad2e9f077a9a2732e1699",
   "shared/deploy/migrations/.keep": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
