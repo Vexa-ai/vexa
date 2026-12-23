@@ -77,6 +77,11 @@ const BAD = {
   "a host on a private network": ["build-box", "lan"].join("."),
   "a host on an overlay network": ["box", "tail1234", "ts", "net"].join("."),
   "a meeting code that is not invented": ["qzk", "ptwm", "xvb"].join("-"),
+  "a Zoom meeting number that is not invented": ["https://zoom.us/j", "93518427" + "365"].join("/"),
+  "a Teams meeting number that is not invented": ["https://teams.microsoft.com/meet", "2847" + "61935082417"].join("/"),
+  "a meeting number given as a field": '"native_meeting_id": "' + "2847" + '61935082417"',
+  "a meeting passcode that is not invented": ["https://zoom.us/j/85000000071?pwd", "Qm7Rk2Lx" + "9Vb4Tz"].join("="),
+  "a Teams passcode that is not invented": ["https://teams.microsoft.com/meet/123456789012345?p", "Hq8Zr3" + "Kw5Ld"].join("="),
   "a record number in prose": ["meeting", "48213"].join(" "),
   "a deployment revision": ["stage", "rev", "12"].join(" "),
   "a ruling cited by who made it": ["owner", "ruling"].join(" "),
@@ -93,7 +98,12 @@ for (const [what, text] of Object.entries(BAD)) {
 test("container accounts, placeholders and web routes are not a person's home", (t) => {
   const ok = ["https://meet.example/abc-defg-hij", "aaa-bbbb-ccc", "xyz-wxyz-abc", "one-file-per", "row 90006", "meeting 12",
     "the owner's decision", "/home/node/app/x", "/home/user/.config/x", "/home/vexa/x", "/Users/you/x", "/home/<name>/x",
-    "/home/customer", "https://example.com/home/sample/x", "Plan.lane", "host.docker.internal", "redis.svc.cluster.local"];
+    "/home/customer", "https://example.com/home/sample/x", "Plan.lane", "host.docker.internal", "redis.svc.cluster.local",
+    "https://zoom.us/j/85000000071?pwd=TESTPASSCODE.1", "https://us05web.zoom.us/j/81234567890?pwd=abc123",
+    "https://teams.microsoft.com/meet/123456789012345?p=${PASSCODE}", "https://teams.live.com/meet/1234567890123?p=AbCdEf",
+    "https://zoom.us/w/98765432101?pwd=placeholder-pwd", '"native_meeting_id":"900000000101"', "native_meeting_id='12345678901234'",
+    "https://example.com/list?p=2&password=reset", "https://zoom.us/docs/sdk?p=overview-of-the-client",
+    "sha512-q0Zy8dH3ZoomTeams93518427365=="];
   const r = run(repo(t, { "a.txt": ok.join("\n") }));
   assert.equal(r.code, 0, r.out);
 });

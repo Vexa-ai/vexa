@@ -14,7 +14,8 @@
  * TWO SOURCES OF PATTERNS
  *   built in   Generic shapes only, below: a home directory with an account name in it, a checkout
  *              kept in a home "dev" folder, host names under suffixes used on private networks, a
- *              meeting code that does not look invented, a long record number quoted in prose, a
+ *              meeting code that does not look invented, a Zoom or Teams meeting number or
+ *              passcode that does not look invented, a long record number quoted in prose, a
  *              numbered deployment revision, and a decision cited by who made it or by a planning
  *              document's section instead of stated.
  *   supplied   Optional extra regular expressions, one per line (blank lines and lines starting with
@@ -52,6 +53,23 @@ const inventedCode = (code) => {
   return groups.some((g) => same(g) || run(g)) || (code.match(/[aeiou]/g) || []).length >= 3;
 };
 
+// A meeting number reads as invented when it holds four zeros in a row, one digit six times in a
+// row, or six digits that count up or down (1234567890, 85000000071, 98765432101).
+const counts = (d) => [...d].some((_, i) => i + 6 <= d.length && [1, 9].some((step) =>
+  [...d.slice(i, i + 6)].every((c, j, s) => j === 0 || (Number(c) - Number(s[j - 1]) + 10) % 10 === step)));
+const inventedNumber = (match) => {
+  const digits = /\d+$/.exec(match)[0];
+  return /0{4}|(\d)\1{5}/.test(digits) || counts(digits);
+};
+
+// A passcode reads as invented when it is short, is filled in from a variable or elided, or says
+// what it is (TESTPASSCODE, placeholder-pwd, sEcReT123).
+const inventedPasscode = (match) => {
+  const value = match.slice(match.lastIndexOf("=") + 1).replace(/%[0-9a-f]{2}/gi, "");
+  return value.length < 8 || /[${}<>*…]|\.\.\./.test(value)
+    || /test|fake|example|placeholder|sample|dummy|fixture|redact|pass|secret|pwd|abc|xyz|xxx/i.test(value);
+};
+
 // `ok(text)` is an optional second test on what an expression matched: true means it is not a find.
 const BUILT_IN = [
   { name: "home directory", re: new RegExp(`(?<![\\w./}])/(?:Users|home)/(?!${NOT_A_PERSON}[/"'\`\\s]|Shared/)[A-Za-z][\\w.-]*/`) },
@@ -59,6 +77,8 @@ const BUILT_IN = [
   { name: "checkout in a home folder", re: /~\/dev\/\w/ },
   { name: "private network host", re: /(?<![\w.-])(?:[a-z0-9][a-z0-9-]*\.)+(?:ts\.net|lan|intranet|localdomain|home\.arpa)(?![\w-]|\.\w)/i },
   { name: "meeting code", re: /(?<![\w-])[a-z]{3}-[a-z]{4}-[a-z]{3}(?![\w-])/g, ok: inventedCode },
+  { name: "meeting number", re: /(?:zoom[\w.-]*\.(?:us|com)\/(?:j|w|s|wc)\/|teams\.[\w.-]+\/meet\/|\/meetup-join\/|native_meeting_id\\?["']?\s*[:=]\s*\\?["'])\d{9,17}(?!\d)/gi, ok: inventedNumber },
+  { name: "meeting passcode", re: /(?:zoom[\w.-]*\.(?:us|com)\/(?:j|w|s|wc)\/\d+(?:\/join)?|teams\.[\w.-]+\/[^\s"'`]*?meet\/\d+)\?(?:[^\s"'`#]*?&)?(?:pwd|p)=[^&\s"'`#)\\]+/gi, ok: inventedPasscode },
   { name: "record number in prose", re: /\b(?:rows?|meetings?|users?) (?!9000\d\b)\d{5,}\b/ },
   { name: "deployment revision", re: /\bstage rev \d+/i },
   { name: "decision cited, not stated", re: /\b(?:founder|owner) ruling|\bfounder(?:'s)? (?:ruled|decision|direction)s?\b|\bfounder,? \d{4}-\d\d|\bPRD (?:decision |§|\d)/i },
