@@ -681,7 +681,7 @@ IP → one global bucket shared by all clients (one abuser throttles everyone). 
 | `GUARD_IP_BLACKLIST` | — | CSV of IPs rejected on the first request (`403`). |
 | `GUARD_BLOCKED_COUNTRIES` | — | CSV of ISO country codes to block (geo, opt-in). |
 | `GUARD_BLOCK_CLOUD_PROVIDERS` | — | CSV of cloud providers to block (e.g. `aws,gcp`), opt-in. |
-| `GUARD_TRUSTED_PROXIES` | — | CSV of trusted proxy IPs whose `X-Forwarded-For` is honored for client-IP resolution. **Set this when behind a reverse proxy.** |
+| `GUARD_TRUSTED_PROXIES` | — | CSV of trusted proxy IPs or CIDRs whose `X-Forwarded-For` is honored for client-IP resolution. **Set this when behind a reverse proxy**: for nginx on the host in front of Docker it is the Docker bridge address, not `127.0.0.1`. |
 | `GUARD_TRUST_X_FORWARDED_PROTO` | `false` | Trust `X-Forwarded-Proto` for scheme enforcement. |
 | `GUARD_REDIS_PREFIX` | `vexa:guard:` | Redis key namespace (avoids colliding with Vexa's own keys). |
 | `GUARD_WS_ENABLED` | `false` | Opt-in `/ws` connect guard. In-memory per-process — does **not** share ban/rate state with the Redis-backed HTTP layer, and under `uvicorn --workers N>1` each worker keeps an independent WS ban set. |

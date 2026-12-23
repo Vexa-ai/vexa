@@ -26,6 +26,11 @@ curl -H "X-API-Key: $API_KEY" "$API_BASE/bots/status"
   it. Admit it like any guest. A run that ended in the lobby says so:
   [`awaiting_admission_timeout` or `awaiting_admission_rejected`](/troubleshooting/completion-reasons),
   and `automatic_leave.max_wait_for_admission` sets how long it waits.
+- **Teams warns the host about the bot** — Teams may list a guest as unverified, or as a potential threat, and
+  warn that it may be a recording bot. Microsoft sets that label for guests; the bot's name, camera or audio
+  does not change it. A host can still admit the bot. To avoid the label, join
+  [signed in](/authenticated-bots#teams), or change the lobby and external-participant policies in the
+  organiser's Teams admin settings.
 - **Google Meet refuses the join (`google_meet_join_refused`)**: Meet sometimes refuses a guest
   join by itself. You'll see "You can't join this video call", or HTTP 403 from
   `ResolveMeetingSpace` or `CreateMeetingDevice`. No host was asked, so admitting the bot can't
@@ -284,8 +289,8 @@ retry budget on the first emit (≤ ~15s) already rides out brief transient prog
 | `503 Authentication temporarily unavailable, retry` | the gateway could not get an answer from admin-api about the key; the key was **not** rejected | retry after the `Retry-After` seconds; if it persists, check admin-api ([below](#503-authentication-temporarily-unavailable)) |
 
 **Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
-account and copy your key from [your account page](https://vexa.ai/account) — free credit, no card
-required. Self-hosted: `make all` prints a key when the stack comes up.
+account and copy your key from [your account page](https://vexa.ai/account).
+Self-hosted: `make all` prints a key when the stack comes up.
 
 ### 503 Authentication temporarily unavailable
 
