@@ -1,4 +1,4 @@
-"""Bot admission (bot_spawn/admission.py): which cap a spawn is counted against.
+"""Bot admission (`admission.py`): which cap a spawn is counted against.
 
 ``off`` and an absent ``bot_limits`` are today's behaviour; ``shadow`` only logs; ``on`` counts against
 the ceiling. A missing ``bot_limits`` refuses with 503 only when ``VEXA_BOT_LIMITS_REQUIRED`` is on.

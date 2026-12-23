@@ -10,7 +10,7 @@ spawns one (``POST /bots``, the MCP and agent tools that call it, and the calend
    organisation's vanity ``<org>.zoom.us`` included). Two platforms also live on hosts an
    organisation chooses: Jitsi on any deployment (``meet.jit.si`` is only the public one), and Zoom
    behind an organisation's own front door when the link has Zoom's own join shape
-   (``collector.meeting_link``). Those are accepted on any host that resolves publicly, or on a
+   (``meeting/record/meeting_link.py``). Those are accepted on any host that resolves publicly, or on a
    host the operator names in ``VEXA_MEETING_HOST_ALLOW``. Nextcloud Talk lives only on a host the
    operator declares in ``VEXA_NEXTCLOUD_HOSTS``.
 2. **The host reaches the internet, not the deployment.** Every address the host resolves to is

@@ -44,7 +44,7 @@ class SqlSessions:
 
     async def get_meeting_by_session(self, *, session_uid: str) -> Optional[dict]:
         """The meeting a session belongs to, plus its LATEST session uid (``latest_session_uid``) — the
-        Meet respawn decision (lifecycle/meet_respawn.py) acts only on the newest bot's report."""
+        Meet respawn decision (lifecycle/meet_respawn/decision.py) acts only on the newest bot's report."""
         async with self._session_factory() as db:
             m = (
                 await db.execute(

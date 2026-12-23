@@ -38,8 +38,8 @@ class SqlAdmissionQueue:
         claimed_at: Optional[str] = None,
         preserve_planned_schedule_until: Optional[str] = None,
     ) -> dict:
-        """Write a start that is over its account's ceiling as a ``queued`` row (bot_spawn.
-        admission_queue), under the per-account lock and with the same dedup as a start: an open bot
+        """Write a start that is over its account's ceiling as a ``queued`` row
+        (``admission_queue.py``), under the per-account lock and with the same dedup as a start: an open bot
         or a queued request for the room is a ``DuplicateMeeting``; a planned row for the room is
         moved to ``queued`` instead of writing a second row. No session, no seat."""
         async with self._session_factory() as db, account_lock(db, user_id):
@@ -141,7 +141,7 @@ class SqlAdmissionQueue:
 
     async def list_expired_queued(self, *, before: str, limit: int = 2000) -> list:
         """Queued rows whose ``data.admission_queue.deadline`` is at or before ``before`` (both in
-        bot_spawn.admission_queue's fixed-width ISO form), in any account and any queue position."""
+        ``admission_queue.py``'s fixed-width ISO form), in any account and any queue position."""
         async with self._session_factory() as db:
             rows = (await db.execute(
                 select(Meeting).where(

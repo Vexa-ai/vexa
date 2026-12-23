@@ -88,7 +88,7 @@ def conforms_workload_spec(obj: dict) -> None:
 
 
 # The MeetingToken is minted by ``meeting_token.mint_meeting_token`` (re-exported here for the
-# spawn flow and the bot_spawn front door).
+# spawn flow and the folder's front door).
 
 
 # ── invocation + workload-spec builders ─────────────────────────────────────────────────────────
@@ -314,7 +314,7 @@ def build_workload_spec(
     klass = resource_class(invocation.get("platform"), user_id)
     if klass:
         spec["resourceClass"] = klass
-    # Nodes a refused earlier attempt ran on (lifecycle/meet_respawn.py): the runtime prefers others,
+    # Nodes a refused earlier attempt ran on (lifecycle/meet_respawn/decision.py): the runtime prefers others,
     # never requires it. Sent only on a respawn, so a first spawn's spec is unchanged.
     if avoid_nodes:
         spec["avoidNodes"] = list(dict.fromkeys(avoid_nodes))[-10:]

@@ -18,7 +18,7 @@ class SqlPastMeetings:
 
     async def room_history(self, platform: str, native_meeting_id: str, since: datetime) -> list:
         """Every person's meetings of one room created at or after ``since``, newest first, at most
-        room_memory.HISTORY_LIMIT (bot_spawn/room_memory.py reads only their join outcomes)."""
+        room_memory.HISTORY_LIMIT (``room_memory.py`` reads only their join outcomes)."""
         # Only the fields the verdict reads (never every person's whole `data`).
         async with self._session_factory() as db:
             stmt = (

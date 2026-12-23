@@ -1,4 +1,4 @@
-"""The admission queue (bot_spawn/admission_queue.py): a start over the account's ceiling waits.
+"""The admission queue (`admission_queue.py`): a start over the account's ceiling waits.
 
 Off (``queue`` unset or ``off``, or ``mode`` not ``on``) is today's 429. On, POST /bots answers 202 with
 a ``queued`` meeting; the sweep admits each account's requests in order as seats free, takes the
@@ -670,7 +670,6 @@ async def test_a_queued_start_refused_at_admit_for_another_reason_fails(monkeypa
 
 def test_the_queued_reason_is_the_one_the_contract_declares():
     import json
-    from pathlib import Path
     golden = (MEETINGS / "shared" / "contracts" / "service-authority.v1" / "golden"
               / "Decision.full.json")
     decision = json.loads(golden.read_text())

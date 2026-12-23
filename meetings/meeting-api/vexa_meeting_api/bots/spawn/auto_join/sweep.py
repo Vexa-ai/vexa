@@ -215,7 +215,7 @@ async def auto_join_tick(
     now = now or datetime.now(timezone.utc)
 
     rows = await repo.list_scheduled_meetings()
-    # Bookings (bot_spawn/booking.py): mark each start time the first time it is seen, for the
+    # Bookings (`booking.py`): mark each start time the first time it is seen, for the
     # warm-up count and the no-show count. A no-op while bookings are off.
     await booking.mark_rows(repo, rows, now)
     due = due_rows(rows, now=now, lead_s=lead_s, grace_s=grace_s,

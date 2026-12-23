@@ -46,7 +46,7 @@ def _admin_token(monkeypatch):
 
 def _client(monkeypatch, context=None, calls=None):
     """The router with the ONE bot-context lookup stubbed — `bot_context.fetch_bot_context`, the same
-    seam `test_bot_spawn.py` uses for the transcription half of the same body."""
+    seam `test_transcription_backend.py` uses for the transcription half of the same body."""
     repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
 
     async def fetch(user_id: int):

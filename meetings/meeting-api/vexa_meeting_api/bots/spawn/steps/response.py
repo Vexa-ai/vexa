@@ -29,7 +29,7 @@ def meeting_response(row: dict, *, sessions: Optional[list] = None) -> dict:
 
     P3c — when ``sessions`` is supplied, the response also lists the meeting's ``session_uid``s
     (the N bots that ran against this meeting row). This rides in ``data.sessions`` (the api.v1
-    ``data`` field is an open object — see the contract note in the bot_spawn README) so the
+    ``data`` field is an open object — see the contract note in the folder's README) so the
     SEALED ``MeetingResponse`` schema is honoured without an edit; a public typed ``sessions``
     field would need a ``vN+1`` (flagged).
 

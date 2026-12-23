@@ -1,4 +1,4 @@
-"""Bookings (bot_spawn/booking.py): planned meetings booked ahead are warmed before they start, and an
+"""Bookings (`booking.py`): planned meetings booked ahead are warmed before they start, and an
 account whose bookings do not show up is not warmed. A booked bot is admitted like any other bot of its
 account: whatever cap the bot-context gives every bot.
 

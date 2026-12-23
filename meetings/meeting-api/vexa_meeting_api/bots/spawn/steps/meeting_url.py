@@ -58,7 +58,7 @@ _TELEMOST_ID = re.compile(r"[0-9]{1,32}")
 #
 # Only the SHORT shape is matched: it is the one that needs a different path from the one every
 # Teams id used to get, and its 10–17 digit range mirrors the SSOT parsers that produce these ids
-# (``collector.meeting_link``, the MCP ``link_parser``). Everything else — thread ids included —
+# (``meeting/record/meeting_link.py``, the MCP ``link_parser``). Everything else — thread ids included —
 # stays on ``/l/meetup-join/``. Interpolating a SHORT id into that path builds
 # ``/l/meetup-join/123456789012345``: the wrong path for that id, and with nowhere for the
 # passcode to go (#892). Teams answers that path with its sign-in page, never a pre-join:

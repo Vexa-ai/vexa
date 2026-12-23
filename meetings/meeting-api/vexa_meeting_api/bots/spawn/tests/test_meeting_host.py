@@ -2,7 +2,7 @@
 
 The bot's Chromium navigates wherever ``meeting_url`` points, and any authenticated caller chooses it.
 These tests hold ``POST /bots`` and the calendar auto-join to the meeting host rule
-(``bot_spawn.meeting_host``): the host is one of the platform's (or, for Jitsi and Zoom front doors,
+(``meeting_host.py``): the host is one of the platform's (or, for Jitsi and Zoom front doors,
 an organisation's own), and every address it resolves to is public or named by the operator in
 ``VEXA_MEETING_HOST_ALLOW``. DNS is replaced by a table (``meeting_host.resolver``), offline.
 """

@@ -84,7 +84,7 @@ async def request_bot(repo: MeetingRepo, runtime: RuntimeClient, *, authority: A
 async def admit_queued_request(repo: MeetingRepo, runtime: RuntimeClient, row: dict, *,
                                workspace_roles: Any = None, api_keys: Any = None,
                                bot_accounts: Any = None, **spawn: Any) -> dict:
-    """Run a queued request's start again on its row (bot_spawn/admission_queue.py's sweep).
+    """Run a queued request's start again on its row (the sweep of ``admission_queue.py``).
 
     What the request was allowed when it was made is asked again now: the API key that made it is
     still live (``api_keys``), the requester can still write to the meeting's workspace
