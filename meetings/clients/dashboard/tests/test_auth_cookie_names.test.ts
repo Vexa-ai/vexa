@@ -21,6 +21,7 @@ vi.mock("@/lib/vexa-admin-api", () => ({
 beforeEach(() => {
   vi.stubEnv("VEXA_ADMIN_API_KEY", "admin-key");
   vi.stubEnv("JWT_SECRET", "test-jwt-secret");
+  vi.stubEnv("VEXA_API_URL", "http://gateway.test");
   vi.stubEnv("VEXA_AUTH_COOKIE_NAME", "custom-token");
   vi.stubEnv("VEXA_USER_INFO_COOKIE_NAME", "custom-user-info");
 });
@@ -50,6 +51,7 @@ describe("configured auth cookie names", () => {
     const allowed = await authOptions.callbacks!.signIn!({
       user: { id: "g", email: USER.email },
       account: { provider: "google", type: "oauth", providerAccountId: "g" },
+      profile: { email: USER.email, email_verified: true },
     } as never);
     expect(allowed).toBe(true);
     expect([...jar.keys()]).toEqual(["custom-token"]);
@@ -57,14 +59,16 @@ describe("configured auth cookie names", () => {
 
   it("the agent chat reads the session under the configured name", async () => {
     jar.set("custom-token", "user-token");
-    const fetchSpy = vi.fn(async (_url: string, _init?: RequestInit) => new Response("{}"));
+    const fetchSpy = vi.fn(async (url: string, _init?: RequestInit) =>
+      Response.json(String(url).endsWith("/auth/me") ? { user_id: USER.id, email: USER.email } : {}));
     vi.stubGlobal("fetch", fetchSpy);
     const { POST } = await import("@/app/api/agent/[...path]/route");
     await POST(
       new NextRequest("http://dashboard.test/api/agent/chat", { method: "POST", body: "{}" }),
       { params: Promise.resolve({ path: ["chat"] }) },
     );
-    expect(String(fetchSpy.mock.calls[0][1]?.body)).toContain("user-token");
+    const chat = fetchSpy.mock.calls.find(([url]) => String(url).includes("/api/chat"));
+    expect(String(chat?.[1]?.body)).toContain("user-token");
   });
 
   it("logout clears the configured and the default names", async () => {
