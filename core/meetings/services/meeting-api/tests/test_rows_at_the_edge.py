@@ -187,6 +187,8 @@ NO_ROW = {
     ("POST", "/user/calendars/{calendar_id}/sync"): "the calendar's sync stamp",
     ("POST", "/meetings/calendar-sync"): "ids and counts of what the caller's own feed changed",
     ("POST", "/meetings/import"): "a preview of the uploaded file, or the new meeting's id",
+    ("POST", "/bots/{platform}/{native_meeting_id}/speak"): "the request's id; the bot speaks it later",
+    ("DELETE", "/bots/{platform}/{native_meeting_id}/speak"): "how many bots the stop reached",
     ("POST", "/bots/{platform}/{native_meeting_id}/chat"): "the request's id; the bot answers it later",
     ("GET", "/bots/{platform}/{native_meeting_id}/chat/{request_id}"): "what the bot answered, from redis",
     ("DELETE", "/recordings/{recording_id}"): "a deletion's outcome",

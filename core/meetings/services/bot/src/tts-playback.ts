@@ -32,6 +32,8 @@ import type { TtsOutcome, TtsPort } from './speak-controller.js';
 
 const PAPLAY_ARGS = ['--raw', '--format=s16le', '--rate=24000', '--channels=1', '--device=tts_sink'];
 const DEFAULT_VOICE = 'alloy';
+/** How long one line may take from its request to its last sound. A line is at most 500 characters. */
+const PLAY_DEADLINE_MS = 120_000;
 
 export const pactlMuteCommand = (muted: boolean): string => `pactl set-sink-mute tts_sink ${muted ? '1' : '0'}`;
 
@@ -54,6 +56,8 @@ export interface TtsPlaybackPorts {
   setMute?: (muted: boolean) => void;
   env?: Record<string, string | undefined>;
   now?: () => number;
+  /** Overrides PLAY_DEADLINE_MS. */
+  deadlineMs?: number;
 }
 
 /** The TTS half the speak queue drives (`TtsPort`). */
@@ -125,7 +129,23 @@ export function createTtsPlayback(log: (m: string) => void = () => { /* */ }, po
 
     return new Promise<TtsOutcome>((resolve) => {
       let finished = false;
-      const finish = (o: TtsOutcome) => { if (finished) return; finished = true; if (settle === finish) settle = null; resolve(o); };
+      const finish = (o: TtsOutcome) => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(deadline);
+        if (settle === finish) settle = null;
+        resolve(o);
+      };
+      // Ends the line for good: a server that stalls must not hold the lines behind it.
+      const abort = (why: string): void => {
+        if (finished) return;
+        log(`[tts] ${why}`);
+        kill();
+        setMute(true);
+        finish({ ok: false, reason: 'playback_failed' });
+      };
+      const deadline = setTimeout(() => abort('the line took too long'), ports.deadlineMs ?? PLAY_DEADLINE_MS);
+      deadline.unref?.();
       settle = finish;
       request(url, { headers, body }).then((res) => {
         if (finished) { res.body.destroy(); return; }
@@ -147,6 +167,9 @@ export function createTtsPlayback(log: (m: string) => void = () => { /* */ }, po
         };
         p.on('exit', done);
         p.on('error', (e) => { log(`[tts] paplay error: ${e.message}`); done(1); });
+        // Both ends can break mid-line; without a handler either one would end the bot's process.
+        res.body.on('error', (e: Error) => abort(`the answer broke off: ${e.message}`));
+        p.stdin?.on('error', (e: Error) => log(`[tts] paplay stdin: ${e.message}`));
         if (p.stdin) res.body.pipe(p.stdin);              // stream PCM straight to the mic sink
       }, (e: Error) => {
         log(`[tts] service unreachable: ${e.message}`);

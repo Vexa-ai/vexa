@@ -165,5 +165,35 @@ const URL_ENV = { TTS_SERVICE_URL: 'http://tts.local:8880/', TTS_API_TOKEN: 'tok
   check('no log line carries the spoken text or the token', !lines.some((l) => l.includes('merger') || l.includes('tok-123')), lines.join(' | '));
 }
 
+{
+  const { tts, h, p, mutes } = harness({ TTS_SERVICE_URL: 'http://tts:8880' });
+  const line = tts.play('hello');
+  await tick();
+  h.audio()!.destroy(new Error('reset'));
+  const o = await line;
+  check('an answer that breaks off ends the line and the player', !o.ok && o.reason === 'playback_failed' && p.made[0].killed, JSON.stringify(o));
+  check('…and mutes the chain again', mutes[mutes.length - 1] === true);
+}
+
+{
+  const { tts, p } = harness({ TTS_SERVICE_URL: 'http://tts:8880' });
+  const line = tts.play('hello');
+  await tick();
+  p.made[0].proc.stdin!.destroy(new Error('EPIPE'));
+  await tick();
+  p.made[0].proc.emit('exit', 1);
+  const o = await line;
+  check('a player that dies mid-line is a failed line, not a crash', !o.ok && o.reason === 'playback_failed', JSON.stringify(o));
+}
+
+{
+  const never: TtsHttp = () => new Promise(() => { /* never answers */ });
+  const tts = createTtsPlayback(() => { /* */ }, { request: never, setMute: () => { /* */ }, env: { TTS_SERVICE_URL: 'http://tts' }, deadlineMs: 20 });
+  const keep = setTimeout(() => { /* the deadline does not hold the process */ }, 1000);
+  const o = await tts.play('hello');
+  clearTimeout(keep);
+  check('a server that never answers does not hold the queue', !o.ok && o.reason === 'playback_failed', JSON.stringify(o));
+}
+
 if (failed) { console.error(`\n❌ tts-playback: ${failed} check(s) failed`); process.exit(1); }
 console.log('\n✅ tts-playback (L2): typed outcomes, both auth headers, the voice fallback, the chain open only while playing, stop kills at once, one player at a time.');

@@ -165,7 +165,7 @@ async def test_the_sweep_admits_in_order_when_a_seat_frees(monkeypatch):
     repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
     m1 = await _spawn(repo, runtime, A, "m-1")
     q1 = await _spawn(repo, runtime, A, "m-2", passcode="p-2", chat_notice="Taking notes.",
-                      chat_stop_words=["stop"])
+                      chat_stop_words=["stop"], voice_agent_enabled=True)
     q2 = await _spawn(repo, runtime, A, "m-3")
     admit = await _admit(repo, runtime)
 
@@ -183,6 +183,7 @@ async def test_the_sweep_admits_in_order_when_a_seat_frees(monkeypatch):
     assert len(runtime.specs) == 2                                # a pod was asked for
     invocation = json.loads(runtime.specs[1]["env"]["BOT_CONFIG"])
     assert invocation["chatNotice"] == "Taking notes." and invocation["chatStopWords"] == ["stop"]
+    assert invocation["voiceAgentEnabled"] is True
     assert repo._meetings[q2["id"]]["status"] == "queued"
     # the next answer for this account has an admit rate to go by
     third = await _spawn(repo, runtime, A, "m-4")

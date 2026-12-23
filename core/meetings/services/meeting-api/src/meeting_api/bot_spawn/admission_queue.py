@@ -64,7 +64,7 @@ MAX_ADMITS_PER_TICK = 100
 REPLAY_FIELDS = (
     "bot_name", "passcode", "meeting_url", "teams_base_host", "language", "allowed_languages", "task",
     "transcription_tier", "recording_enabled", "transcribe_enabled", "automatic_leave",
-    "bot_account_choice", "key_id", "chat_notice", "chat_stop_words",
+    "bot_account_choice", "key_id", "voice_agent_enabled", "chat_notice", "chat_stop_words",
 )
 
 
