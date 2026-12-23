@@ -1082,7 +1082,7 @@ def test_native_meeting_id_bounds_do_not_validate_SHAPE(monkeypatch):
     chars are refused (see #892 test below)."""
     monkeypatch.setenv("ADMIN_TOKEN", "test-admin-token")
     for odd_but_legal in (
-        "474226440982", "abc-defg-hij", "x", "A" * 255,
+        "123456789012", "abc-defg-hij", "x", "A" * 255,
         "19:meeting_AbC-dEf_123@thread.v2",  # Teams thread id: `:@._-` must survive the #892 guard
     ):
         repo = InMemoryMeetingRepo()
@@ -1094,14 +1094,14 @@ def test_native_meeting_id_bounds_do_not_validate_SHAPE(monkeypatch):
 
 def test_native_meeting_id_with_url_chars_is_422_not_join_failure(monkeypatch):
     """#892: a `native_meeting_id` carrying URL-structural chars (a Teams passcode left on the id,
-    `397421056486982?p=X8hc…`) is short and control-free, so it passed the #843/#855 length+control
+    `123456789012345?p=TEST…`) is short and control-free, so it passed the #843/#855 length+control
     guards, then string-interpolated into `construct_meeting_url` to build a broken join URL
-    (`…/l/meetup-join/…982?p=X8hc…` → join_failure) and stored an unfindable `platform_specific_id`.
+    (`…/l/meetup-join/…345?p=TEST…` → join_failure) and stored an unfindable `platform_specific_id`.
     It must be refused HERE, typed 422, naming the fix, and write NO row."""
     monkeypatch.setenv("ADMIN_TOKEN", "test-admin-token")
     # The reproduced value from the issue, plus one per URL-structural class + a literal space.
     for bad_id in (
-        "397421056486982?p=TESTTEAMSPASSCODE4",  # the reproduced Teams-passcode case
+        "123456789012345?p=TESTTEAMSPASSCODE4",  # the reproduced Teams-passcode case
         "abc?def", "abc&def", "abc=def", "abc/def", "abc#def", "abc def",
     ):
         repo = InMemoryMeetingRepo()
@@ -1124,7 +1124,7 @@ def test_native_meeting_id_with_url_chars_is_422_not_join_failure(monkeypatch):
     # invocation — is proven where it actually lives, one test below.
     repo = InMemoryMeetingRepo()
     ok = _client(repo).post("/bots", headers=HEADERS, json={
-        "platform": "teams", "native_meeting_id": "397421056486982",
+        "platform": "teams", "native_meeting_id": "123456789012345",
         "passcode": "TESTTEAMSPASSCODE4",
     })
     assert ok.status_code == 201, f"bare id + separate passcode was refused: {ok.text}"
@@ -1136,7 +1136,7 @@ def test_native_meeting_id_with_url_chars_is_422_not_join_failure(monkeypatch):
 # which is the string `joinMicrosoftTeams` calls `page.goto` with. A 201 says the request was
 # accepted; only this says the bot was given an address it can join.
 
-TEAMS_SHORT_ID = "397421056486982"
+TEAMS_SHORT_ID = "123456789012345"
 TEAMS_PASSCODE = "TESTTEAMSPASSCODE4"
 TEAMS_THREAD_ID = "19:meeting_AbC-dEf_123@thread.v2"
 
@@ -1152,7 +1152,7 @@ def test_teams_short_id_plus_passcode_builds_the_passcode_bearing_join_url(monke
     Teams itself would hand out: `…/meet/<id>?p=<passcode>`.
 
     PRE-FIX this asserted-nothing path produced `https://teams.microsoft.com/l/meetup-join/
-    397421056486982` — wrong on both counts. `/l/meetup-join/` is the THREAD-id deep link, not the
+    123456789012345` — wrong on both counts. `/l/meetup-join/` is the THREAD-id deep link, not the
     short id's path, and `construct_meeting_url` took no passcode at all, so there was no seam for
     the credential to arrive through. The old positive control saw none of that because it stopped
     at the 201."""

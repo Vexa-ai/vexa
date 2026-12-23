@@ -84,9 +84,9 @@ class TestTeamsPersonal:
 
 class TestTeamsEnterpriseShort:
     def test_teams_microsoft_com(self):
-        r = parse("https://teams.microsoft.com/meet/33749853217630?p=TESTTEAMSPASSCODE3")
+        r = parse("https://teams.microsoft.com/meet/12345678901234?p=TESTTEAMSPASSCODE3")
         assert r.platform == "teams"
-        assert r.native_meeting_id == "33749853217630"
+        assert r.native_meeting_id == "12345678901234"
         assert r.passcode == "TESTTEAMSPASSCODE3"
         assert r.teams_base_host == "teams.microsoft.com"
         assert r.meeting_url is None
@@ -102,7 +102,7 @@ class TestTeamsEnterpriseShort:
         assert_422("https://teams.microsoft.com/meet/123456789012345678")
 
     def test_no_passcode_warns(self):
-        r = parse("https://teams.microsoft.com/meet/33749853217630")
+        r = parse("https://teams.microsoft.com/meet/12345678901234")
         assert r.teams_base_host == "teams.microsoft.com"
         assert any("passcode" in w.lower() for w in r.warnings)
 
@@ -117,15 +117,15 @@ class TestTeamsEnterpriseShort:
         assert r.teams_base_host == "dod.teams.microsoft.us"
 
     def test_v2_deep_link(self):
-        r = parse("https://teams.microsoft.com/v2/?meetingjoin=true#/meet/33749853217630?p=TESTTEAMSPASSCODE3&anon=true&deeplinkId=c34d42b3")
+        r = parse("https://teams.microsoft.com/v2/?meetingjoin=true#/meet/12345678901234?p=TESTTEAMSPASSCODE3&anon=true&deeplinkId=c34d42b3")
         assert r.platform == "teams"
-        assert r.native_meeting_id == "33749853217630"
+        assert r.native_meeting_id == "12345678901234"
         assert r.passcode == "TESTTEAMSPASSCODE3"
         assert r.teams_base_host == "teams.microsoft.com"
 
     def test_v2_deep_link_no_passcode_warns(self):
-        r = parse("https://teams.microsoft.com/v2/?meetingjoin=true#/meet/33749853217630")
-        assert r.native_meeting_id == "33749853217630"
+        r = parse("https://teams.microsoft.com/v2/?meetingjoin=true#/meet/12345678901234")
+        assert r.native_meeting_id == "12345678901234"
         assert any("passcode" in w.lower() for w in r.warnings)
 
 

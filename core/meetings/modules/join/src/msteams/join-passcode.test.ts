@@ -26,7 +26,7 @@ function check(name: string, ok: boolean, detail = '') {
 }
 
 const PASSCODE = 'TESTTEAMSPASSCODE4';
-const MEETING_URL = `https://teams.microsoft.com/meet/397421056486982?p=${PASSCODE}`;
+const MEETING_URL = `https://teams.microsoft.com/meet/123456789012345?p=${PASSCODE}`;
 // A sign-in landing ends the flow at step 1b, right after the navigation we are inspecting.
 const LOGIN_URL = 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize?redirect_uri=x';
 
@@ -68,7 +68,7 @@ function fakePage() {
   const navLine = logs.find((l) => l.includes('Navigating to Teams meeting'));
   check(
     'the navigation is still logged, as origin + path',
-    !!navLine && navLine.includes('https://teams.microsoft.com/meet/397421056486982'),
+    !!navLine && navLine.includes('https://teams.microsoft.com/meet/123456789012345'),
     String(navLine),
   );
 

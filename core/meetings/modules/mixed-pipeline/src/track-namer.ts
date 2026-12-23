@@ -501,7 +501,7 @@ export class TrackNamer {
     // A ROSTER OF ONLY BOTS IS NOT A COMPLETE ROSTER. The producer counts a bot as a participant it
     // could name, so a room holding one other bot reports named=1/participants=1 — the *most*
     // complete a roster can look, and the state elimination trusts most. Discounting the bot-family
-    // entries turns 25930's roster into named=0/participants=1: incomplete, which is the truth.
+    // entries turns such a roster into named=0/participants=1: incomplete, which is the truth.
     const effectiveNamed = Math.max(0, named - this.rosterBotFamily.size);
     this.rosterCoverage = { named: effectiveNamed, participants };
     if (tMs !== undefined) this.newest = Math.max(this.newest, tMs);

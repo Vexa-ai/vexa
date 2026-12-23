@@ -82,7 +82,7 @@ PRIVATE_WORKSPACE_WORDS = frozenset({"personal", "desk"})
 #: URL-structural characters that must never appear in a native_meeting_id. The id is
 #: interpolated into a URL PATH SEGMENT (`construct_meeting_url` — google_meet/teams) and reused
 #: as the DELETE path param and the dashboard lookup key, so any of these breaks that use (#892):
-#: a Teams passcode left on the id (`…982?p=X8hc…`) built `…/meetup-join/…982?p=X8hc…`
+#: a Teams passcode left on the id (`…345?p=TEST…`) built `…/meetup-join/…345?p=TEST…`
 #: (join_failure) and stored an unfindable `platform_specific_id`. No valid id across platforms
 #: carries them — Meet dash-codes (`abc-defg-hij`), Zoom digits, Teams `19:…@thread.v2` / bare
 #: short ids, and Jitsi rooms all exclude `? # & = /` and whitespace (see collector.meeting_link).
@@ -594,7 +594,7 @@ def build_router(
                     detail="'native_meeting_id' contains control characters",
                 )
             # URL-structural chars (#892). A passcode accidentally left on the id
-            # (`397421056486982?p=X8hc…`) is short and control-free, so it passed both guards above,
+            # (`123456789012345?p=TEST…`) is short and control-free, so it passed both guards above,
             # then built a broken join URL and stored an unfindable id. Refuse at the door and name
             # the fix. Whitespace beyond the control range (a literal space) is caught here too.
             if any(ch in NATIVE_MEETING_ID_URL_CHARS or ch.isspace() for ch in native_meeting_id):

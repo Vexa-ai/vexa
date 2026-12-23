@@ -61,7 +61,7 @@ for (const placeholder of [
 check('a bare lowercase label seen only on a tile cannot become a name',
   !isTeamsDisplayNameCandidate('datenanalyse'));
 check('a bare lowercase label stays refused when the roster lists OTHER people',
-  !isTeamsDisplayNameCandidate('datenanalyse', { rosterNames: ['Julian Weber', 'Casey Example'] }));
+  !isTeamsDisplayNameCandidate('datenanalyse', { rosterNames: ['Robin Example', 'Casey Example'] }));
 check('bare "kai" alone is not yet a name', !isTeamsDisplayNameCandidate('kai'));
 check('bare "kai" IS a name once the roster panel lists it',
   isTeamsDisplayNameCandidate('kai', { rosterNames: ['kai', 'Casey Example'] }));

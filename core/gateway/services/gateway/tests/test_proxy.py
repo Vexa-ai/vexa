@@ -142,7 +142,7 @@ def test_range_response_preserves_content_range_headers():
     )
     client, _ = _client(downstream=downstream)
     r = client.get(
-        "/recordings/369743266808/media/827161823280/raw?type=audio",
+        "/recordings/900000000101/media/900000000102/raw?type=audio",
         headers={**AUTH, "range": "bytes=500-999"},
     )
     assert r.status_code == 206
@@ -190,7 +190,7 @@ def test_identity_headers_injected_and_spoof_stripped():
 
 
 def test_internal_tier_header_is_stripped_from_a_public_request():
-    """F95 — the internal tier is not reachable from the public edge.
+    """The internal tier is not reachable from the public edge.
 
     `/agent/{path}` maps to agent-api `/api/{path}`, and agent-api's `_internal_caller` (with
     admin-api's `_check_internal`, and the meeting room's gate 0, which the code itself calls the

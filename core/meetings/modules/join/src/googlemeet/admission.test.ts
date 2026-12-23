@@ -416,7 +416,7 @@ async function outcomeOf(run: Promise<unknown>, watchdogMs = 10_000): Promise<st
 
   // 13. Right after "Ask to join" Meet answers CreateMeetingDevice with 403 and shows "You can't join
   //     this video call" plus "Return to home screen". Pre-fix that button read as the waiting room:
-  //     awaiting_admission, then 900 s of polling a page with nothing behind it (34824: join_failure
+  //     awaiting_admission, then 900 s of polling a page with nothing behind it (join_failure
   //     "no meeting indicators found", attributed system_fault). It is Meet refusing the join.
   const REFUSED_COPY = "text=You can't join this video call";
   {

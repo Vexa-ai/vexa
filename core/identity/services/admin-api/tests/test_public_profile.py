@@ -18,10 +18,10 @@ from admin_api.app import profile_doors
 from admin_api.app.main import create_app, get_current_person, get_current_person_for_update
 
 
-def _published(name="Jonas Weber", **extra):
+def _published(name="Jonas Example", **extra):
     data = pp.apply({}, {"name": {"value": name, "public": True},
                          "role": {"value": "Head of Workplace IT", "public": True},
-                         "company": {"value": "NWB", "public": True},
+                         "company": {"value": "Example Corp", "public": True},
                          "bio": {"value": "Runs the Exchange team.", "public": False}, **extra}, publish=True)
     return data
 
@@ -33,7 +33,7 @@ def test_nothing_is_public_until_published_field_by_field():
     assert pp.public_view(draft) is None                                # saved, not published
     data = _published()
     view = pp.public_view(data)
-    assert view["fields"] == {"name": "Jonas Weber", "role": "Head of Workplace IT", "company": "NWB"}
+    assert view["fields"] == {"name": "Jonas Example", "role": "Head of Workplace IT", "company": "Example Corp"}
     assert "bio" not in view["fields"]                                  # private field stays private
     assert view["handle"] and view["handle"] == data[pp.DATA_KEY]["handle"]
 
@@ -75,7 +75,7 @@ def test_the_owner_sees_how_many_orgs_link_never_which():
 
 # ── the directory: no enumeration ─────────────────────────────────────────────────────────────
 def _rows():
-    return [(1, _published("Jonas Weber")), (2, _published("Ines Duarte")), (3, pp.apply({}, {
+    return [(1, _published("Jonas Example")), (2, _published("Ines Example")), (3, pp.apply({}, {
         "name": {"value": "Hidden Person", "public": True}}, publish=False)), (4, {})]
 
 
@@ -84,7 +84,7 @@ def test_search_needs_a_real_query_and_answers_few():
     assert pp.search(rows, "") == [] and pp.search(rows, "jo") == []    # under 3 characters: nothing
     assert pp.search(rows, "*") == [] and pp.search(rows, "%%%") == []  # no wildcard listing
     hits = pp.search(rows, "jonas")
-    assert [h["fields"]["name"] for h in hits] == ["Jonas Weber"]
+    assert [h["fields"]["name"] for h in hits] == ["Jonas Example"]
     assert pp.search(rows, "hidden") == []                              # unpublished never found
     many = [(i, _published(f"Alex Number{i}")) for i in range(40)]
     assert len(pp.search(many, "alex")) == pp.MAX_RESULTS == 10
@@ -157,7 +157,7 @@ def doors(monkeypatch):
     monkeypatch.setenv("VEXA_FEATURES", "public_profiles")
     app = create_app()
     me = _User(7)
-    others = {1: _User(1, _published("Ines Duarte")), 7: me}
+    others = {1: _User(1, _published("Ines Example")), 7: me}
 
     async def _db():
         yield _DB()
@@ -188,7 +188,7 @@ def test_the_old_profile_is_retired_writes_closed_reads_marked_page_redirected(d
     write path is closed (410, saying where it moved), its read is marked retired for one release, and
     its page redirects to /p/<handle>."""
     c, me, others = doors
-    r = c.put("/user/profile", json={"fields": {"name": {"value": "Jonas Weber", "public": True}}, "publish": True})
+    r = c.put("/user/profile", json={"fields": {"name": {"value": "Jonas Example", "public": True}}, "publish": True})
     assert r.status_code == 410 and r.json()["detail"]["moved_to"] == pp.MOVED_TO
     assert c.post("/user/profile/withdraw").status_code == 410
     assert me.data.get(pp.DATA_KEY) is None                          # nothing was written
@@ -208,7 +208,7 @@ def test_the_legacy_profile_door_hands_crm_the_values_once_and_takes_the_secret(
     monkeypatch.setattr(profile_doors, "user_by_id", by_id)
     assert c.get("/internal/users/1/legacy-profile").status_code == 403
     got = c.get("/internal/users/1/legacy-profile", headers={"X-Internal-Secret": "s3cret"}).json()
-    assert got["fields"]["name"]["value"] == "Ines Duarte" and got["published"] is True
+    assert got["fields"]["name"]["value"] == "Ines Example" and got["published"] is True
     assert set(got) == {"handle", "published", "fields"}             # no email, no org links
     assert c.get("/internal/users/99/legacy-profile", headers={"X-Internal-Secret": "s3cret"}).status_code == 404
 
@@ -217,7 +217,7 @@ def test_the_directory_door_refuses_enumeration(doors):
     c, *_ = doors
     assert c.get("/user/directory/profiles", params={"q": "in"}).json()["profiles"] == []
     hits = c.get("/user/directory/profiles", params={"q": "ines"}).json()["profiles"]
-    assert [h["fields"]["name"] for h in hits] == ["Ines Duarte"]
+    assert [h["fields"]["name"] for h in hits] == ["Ines Example"]
     assert all(set(h) == {"handle", "fields", "company_verified"} for h in hits)   # no user id, no email
     assert c.get("/user/directory/profiles/1", follow_redirects=False).status_code == 404   # not a handle
     for _ in range(profile_doors.LIMITER.per_minute):
@@ -234,7 +234,7 @@ def test_the_internal_link_door_counts_and_takes_the_secret(doors):
     assert ok.status_code == 200 and ok.json() == {"linked": True}      # nothing about the count to the org
     assert pp.read_own(others[1].data)["linked_by"] == 1
     pub = c.get(f"/internal/profiles/{handle}", headers={"X-Internal-Secret": "s3cret"}).json()
-    assert pub["fields"]["name"] == "Ines Duarte" and "linked_by" not in pub
+    assert pub["fields"]["name"] == "Ines Example" and "linked_by" not in pub
 
 
 def test_every_door_refuses_with_the_feature_off(doors, monkeypatch):

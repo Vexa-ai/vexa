@@ -44,7 +44,7 @@ describe("recordingsStateSignature", () => {
       },
       media_files: [
         {
-          id: 191580850820,
+          id: 900000000141,
           type: "audio",
           format: "webm",
           storage_path: "recordings/2/590000000140/session-a/audio/master.webm",

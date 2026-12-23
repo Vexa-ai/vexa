@@ -147,7 +147,7 @@ _URL_TEMPLATES = {
 # Teams id used to get, and its 10–17 digit range mirrors the SSOT parsers that produce these ids
 # (``collector.meeting_link``, the MCP ``link_parser``). Everything else — thread ids included —
 # stays on ``/l/meetup-join/``. Interpolating a SHORT id into that path builds
-# ``/l/meetup-join/397421056486982``: the wrong path for that id, and with nowhere for the
+# ``/l/meetup-join/123456789012345``: the wrong path for that id, and with nowhere for the
 # passcode to go (#892). Teams answers that path with its sign-in page, never a pre-join: on prod,
 # 7 days to 28 Oct 2026, 21 of 21 bare 16/17-digit ids built onto it ended `teams_auth_redirect`,
 # while 17-digit ids handed out as ``/meet/<id>`` joined. Hence 17, not 16.

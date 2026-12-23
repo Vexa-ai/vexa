@@ -90,7 +90,7 @@ check('identity suffix normalization keeps its existing semantics without a back
   // lights (m30: `outline-missing` for the first 44s, and his name is absent from the tape
   // entirely). The DOM's 1s lag means Kai's tile is still lit as Casey starts, which is where the
   // false evidence for Casey's track comes from.
-  const leoRun = (t0: number, durMs: number): void => {
+  const kaiRun = (t0: number, durMs: number): void => {
     n.setTrackActive('1266', true, t0);
     for (let t = t0; t < t0 + durMs; t += 2000) n.recordHint('kai (Unverified)', t + 1000);   // +1s lag
     n.recordHint('kai (Unverified)', t0 + durMs);   // the last tile refresh lands AFTER he stops
@@ -101,7 +101,7 @@ check('identity suffix normalization keeps its existing semantics without a back
     n.setTrackActive('201', false, t0 + durMs);
   };
   // Kai, then Casey immediately after — so Kai's lag-shifted tile bleeds into Casey's run.
-  for (let i = 0; i < 6; i++) { leoRun(i * 20_000, 8000); caseyRun(i * 20_000 + 8200, 6000); }
+  for (let i = 0; i < 6; i++) { kaiRun(i * 20_000, 8000); caseyRun(i * 20_000 + 8200, 6000); }
   n.tick(200_000);
   const ev = n.stats().evidence;
   check('the fixture shape DID leak evidence for the unnamed track (the trap is real)',
