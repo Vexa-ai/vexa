@@ -1837,7 +1837,7 @@
    "witness": 2
   },
   "core/api/fetch.py": {
-   "address": 3,
+   "address": 1,
    "connect": 1,
    "context": 1,
    "draft": 1,
@@ -2211,7 +2211,7 @@
   },
   "core/api/mcpauth.py": {
    "account": 7,
-   "address": 12,
+   "address": 11,
    "budget": 3,
    "claude": 10,
    "connect": 19,
@@ -2533,6 +2533,20 @@
    "seen": 1,
    "shell": 1,
    "test": 3
+  },
+  "core/api/public_addr.py": {
+   "address": 13,
+   "takes": 1,
+   "test": 1
+  },
+  "core/api/public_addr_test.py": {
+   "address": 6,
+   "ask": 11,
+   "asked": 9,
+   "changes": 2,
+   "connect": 5,
+   "never": 2,
+   "opened": 1
   },
   "core/api/reads.py": {
    "ends": 1,
@@ -3389,7 +3403,8 @@
   },
   "core/sql/21-b2-rules.sql": {
    "docs": 1,
-   "gate": 6,
+   "gate": 7,
+   "hold": 1,
    "lands": 5,
    "meet": 1,
    "moved": 2,
@@ -3866,8 +3881,9 @@
   "core/sql/84-apply.sql": {
    "hold": 7,
    "install": 1,
-   "package": 10,
-   "rule": 1
+   "never": 1,
+   "package": 13,
+   "rule": 2
   },
   "core/sql/85-write-enforce-brake.sql": {
    "address": 1,
@@ -6616,6 +6632,22 @@
    "rule": 1
   },
   "shared/deploy/migrations/116.sql": {
+   "hold": 7,
+   "never": 1,
+   "release": 1,
+   "released": 1,
+   "row": 2,
+   "rule": 1,
+   "takes": 1
+  },
+  "shared/deploy/migrations/117.sql": {
+   "install": 1,
+   "never": 2,
+   "package": 9,
+   "row": 1,
+   "who": 1
+  },
+  "shared/deploy/migrations/118.sql": {
    "account": 5,
    "address": 1,
    "ask": 1,

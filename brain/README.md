@@ -28,7 +28,7 @@ panel's address. Then install the example packages as [`packages/README.md`](pac
     shared/checks/check
 
 Run it here, in `brain/`, on a host with Docker. It checks the seals first, then the contracts, the code and the unit tests, and
-prints a `FAIL` line for each that is red. If none is, it starts a throwaway Postgres, installs `core/sql`, loads the
+prints a `FAIL` line for each that is red. If none is, it starts a throwaway Postgres 17, installs `core/sql`, loads the
 fixtures, runs every test of `core/tests` and starts the image. `CHECK_ONLY="02 04" shared/checks/check` runs only those tests and
 never counts as a pass. The installer's tests need no brain: [`installer/pkg/tests/README.md`](installer/pkg/tests/README.md).
 
