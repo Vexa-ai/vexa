@@ -263,7 +263,7 @@ export async function createUser(data: {
 }
 
 /**
- * May this address sign in? admin-api decides by its sign-in list; `list_set` says whether one is set.
+ * May this address get an account by signing in? admin-api decides by its sign-in list; `list_set` says whether one is set.
  */
 export async function askSigninAdmission(
   email: string

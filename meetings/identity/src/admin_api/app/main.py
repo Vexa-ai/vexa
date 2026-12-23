@@ -386,7 +386,13 @@ class SigninAdmissionResponse(BaseModel):
         return self
 
 
-class SigninDecision(SigninAdmissionResponse):
+class NewAccountRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email: str = Field(max_length=signin_allow.MAX_ENTRY_LEN)
+
+
+class NewAccountAnswer(BaseModel):
+    admitted: bool
     #: Is a sign-in list set at all? Without one a door that has a rule of its own goes by that.
     list_set: bool
 
@@ -1540,15 +1546,17 @@ def create_app() -> FastAPI:
                                          via_invite=bool(payload.via_invite))
         return {"admitted": admitted, "why": why}
 
-    @app.post("/admin/signin-admission", include_in_schema=False, response_model=SigninDecision,
+    @app.post("/admin/signin-admission", include_in_schema=False, response_model=NewAccountAnswer,
               dependencies=[Depends(verify_admin_token)])
-    async def signin_admission_for_admin_key(payload: SigninAdmissionRequest,
-                                             db: AsyncSession = Depends(get_db)):
-        """The same decision for a door that holds the admin key and not the internal secret: the
-        dashboard, before it makes an account. An admin key can look an address up anyway."""
-        admitted, why = await _admission(payload.email, db, claim_code_value=payload.claim_code,
-                                         via_invite=bool(payload.via_invite))
-        return {"admitted": admitted, "why": why, "list_set": bool(await _effective_allow(db))}
+    async def new_account_admission(payload: NewAccountRequest, db: AsyncSession = Depends(get_db)):
+        """MAY THIS ADDRESS GET AN ACCOUNT BY SIGNING IN? For a door that holds the admin key and not
+        the internal secret: the dashboard asks before it makes an account. The answer is the same
+        whether the address has an account or not, names no entry of the list and changes nothing."""
+        allow = await _effective_allow(db)
+        admitted, _ = signin_allow.decide(
+            payload.email, user_exists=False, is_admin=False, admin_claimed=True, allow=allow,
+            admins=signin_allow.admin_emails()[0], admin_accounts=admin_account.designated()[0])
+        return {"admitted": admitted, "list_set": bool(allow)}
 
     async def _admission(email: str, db: AsyncSession, *, claim_code_value: Optional[str] = None,
                          via_invite: bool = False) -> "tuple[bool, str]":

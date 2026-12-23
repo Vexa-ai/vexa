@@ -11,7 +11,7 @@ import { POST as sendLink } from "@/app/api/auth/send-magic-link/route";
 import { POST as verify } from "@/app/api/auth/verify/route";
 
 const SECRET = "a-secret-only-these-tests-use-0123456789";
-type Answer = { status?: number; body?: unknown };
+type Answer = { status?: number; body?: unknown; down?: boolean };
 let made: string[];
 
 /** An admin-api that knows member@example.com and gives `admission` at the sign-in door. */
@@ -20,7 +20,10 @@ function adminApi(admission: Answer) {
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     const path = new URL(url).pathname;
     const answer = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
-    if (path === "/admin/signin-admission") return answer(admission.body, admission.status);
+    if (path === "/admin/signin-admission") {
+      if (admission.down) throw new TypeError("fetch failed");
+      return answer(admission.body, admission.status);
+    }
     if (path.startsWith("/admin/users/email/")) {
       return path.endsWith(encodeURIComponent("member@example.com"))
         ? answer({ id: "1", email: "member@example.com" })
@@ -47,9 +50,9 @@ const DOORS: Record<string, (email: string) => Promise<boolean>> = {
     } as never)) === true,
 };
 
-const OFF = { body: { admitted: false, why: "not-allowed", list_set: false } };
-const LISTED = { body: { admitted: true, why: "allow-list", list_set: true } };
-const NOT_LISTED = { body: { admitted: false, why: "not-allowed", list_set: true } };
+const OFF = { body: { admitted: false, list_set: false } };
+const LISTED = { body: { admitted: true, list_set: true } };
+const NOT_LISTED = { body: { admitted: false, list_set: true } };
 
 beforeEach(() => {
   vi.stubEnv("VEXA_ADMIN_API_URL", "http://admin.test");
@@ -97,6 +100,7 @@ describe.each(Object.entries(DOORS))("sign-in through %s", (_name, admits) => {
   });
 
   it.each([
+    { down: true },
     { status: 404, body: { detail: "Not Found" } },
     { status: 503, body: {} },
     { body: {} },
