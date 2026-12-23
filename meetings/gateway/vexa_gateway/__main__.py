@@ -22,6 +22,7 @@ from vexa_gateway import declared_settings
 def main() -> None:
     import uvicorn
 
+    declared_settings.preflight()  # before the first setting is read, so that one mistake does not hide the others
     host = os.getenv("HOST", "0.0.0.0")
     port = declared_settings.integer("PORT", 8000)
     log_level = os.getenv("LOG_LEVEL", "info").lower()
