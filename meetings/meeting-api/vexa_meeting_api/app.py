@@ -571,6 +571,7 @@ def create_app(
         _transcribe.every_master_resolver(recording_repo, storage), _transcribe.PreviousTranscripts(storage),
         authority_configured=_authority_configured))
 
+    route_scopes.require_every_route_listed(app)
     return app
 
 
