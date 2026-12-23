@@ -18,6 +18,9 @@
       "key": "POLL_INTERVAL_S",
       "class": "defaulted",
       "default": "5",
+      "type": "number",
+      "minimum": 0.1,
+      "former_values": ["5s"],
       "description": "an in-code dial no deploy surface plumbs (targets: [])",
       "targets": []
     },

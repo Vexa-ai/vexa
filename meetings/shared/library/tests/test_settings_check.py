@@ -105,3 +105,89 @@ def test_the_live_check_sends_real_audio_once_and_remembers_the_answer(tmp_path,
 @pytest.mark.parametrize("base", ["https://a.example", "https://a.example/v1", "https://a.example/v1/audio/transcriptions/"])
 def test_a_base_and_a_full_address_give_the_same_endpoint(base):
     assert probe_url(base, "/v1/audio/transcriptions") == "https://a.example/v1/audio/transcriptions"
+
+
+TYPED = {
+    "service": "example",
+    "keys": [
+        {"key": "TOKEN", "class": "required-explicit", "description": "signs", "forbidden_values": ["changeme"]},
+        {"key": "POOL_SIZE", "class": "defaulted", "default": "5", "type": "integer", "minimum": 1, "maximum": 50},
+        {"key": "WAIT_S", "class": "defaulted", "default": "2.5", "type": "number", "minimum": 0,
+         "former_values": ["2m"]},
+        {"key": "WARM_UP", "class": "defaulted", "default": "false", "type": "boolean"},
+        {"key": "HOOK_URL", "class": "defaulted", "default": "", "type": "address"},
+    ],
+}
+
+
+def test_every_mistake_of_a_start_is_named_at_once_and_no_value(tmp_path):
+    env = {"TOKEN": "", "POOL_SIZE": "ten-secret", "WAIT_S": "-1", "WARM_UP": "maybe-secret",
+           "HOOK_URL": "someone:secret@host"}
+    with pytest.raises(ConfigError) as refusal:
+        check(tmp_path, TYPED).preflight(env)
+    text = str(refusal.value)
+    for reason in ("TOKEN (signs)", "POOL_SIZE must be a whole number", "WAIT_S must be 0 or more",
+                   "WARM_UP must be true or false", "HOOK_URL must be an address"):
+        assert reason in text
+    assert "secret" not in text
+
+
+@pytest.mark.parametrize("key, value", [
+    ("POOL_SIZE", "0"), ("POOL_SIZE", "51"), ("POOL_SIZE", "5.0"), ("WAIT_S", "nan"), ("WAIT_S", "inf"),
+    ("HOOK_URL", "ftp://host"), ("HOOK_URL", "https://"), ("HOOK_URL", "https://host:port"), ("HOOK_URL", "https://a b"),
+])
+def test_a_value_of_another_kind_or_out_of_range_stops_the_start(tmp_path, key, value):
+    with pytest.raises(ConfigError, match=key):
+        check(tmp_path, TYPED).preflight({"TOKEN": "t", key: value})
+
+
+def test_an_empty_setting_means_the_default_and_a_good_one_is_read(tmp_path):
+    settings = check(tmp_path, TYPED)
+    empty = {"TOKEN": "t", "POOL_SIZE": "", "WAIT_S": " ", "WARM_UP": "", "HOOK_URL": ""}
+    settings.preflight(empty)
+    assert (settings.integer("POOL_SIZE", 5, empty), settings.number("WAIT_S", 2.5, empty),
+            settings.boolean("WARM_UP", False, empty), settings.text("HOOK_URL", "none", empty)) == (5, 2.5, False, "none")
+    given = {"TOKEN": "t", "POOL_SIZE": " 7 ", "WAIT_S": "0", "WARM_UP": "ON", "HOOK_URL": "https://a.example:8443/x"}
+    settings.preflight(given)
+    assert (settings.integer("POOL_SIZE", 5, given), settings.number("WAIT_S", 2.5, given),
+            settings.boolean("WARM_UP", False, given)) == (7, 0.0, True)
+
+
+def test_a_value_an_earlier_release_ran_with_only_warns_and_means_the_default(tmp_path, caplog):
+    settings, env = check(tmp_path, TYPED), {"TOKEN": "t", "WAIT_S": "2m"}
+    settings.preflight(env)
+    assert settings.number("WAIT_S", 2.5, env) == 2.5
+    assert "WAIT_S must be a number" in caplog.text and "2m" not in caplog.text
+
+
+def test_a_misspelt_name_only_warns_and_another_services_name_says_nothing(tmp_path, caplog):
+    check(tmp_path, TYPED).preflight({"TOKEN": "t", "POOL_SZIE": "9", "PATH": "/bin", "OTHER_SERVICE_URL": "x"})
+    assert "POOL_SZIE is not a setting of this service; did you mean POOL_SIZE?" in caplog.text
+    assert "PATH" not in caplog.text and "OTHER_SERVICE_URL" not in caplog.text
+
+
+def test_an_unknown_type_in_a_declaration_is_a_bug(tmp_path):
+    with pytest.raises(ConfigError, match="unknown type"):
+        check(tmp_path, {"keys": [{"key": "A", "class": "defaulted", "default": "", "type": "colour"}]})
+
+
+def test_a_failed_live_check_shows_neither_the_key_nor_a_login(tmp_path, endpoint, caplog):
+    settings = check(tmp_path)
+    broken_key = {**SET, "STT_URL": endpoint.url, "STT_KEY": "dummy-one\ndummy-two"}
+    row = settings.preflight(broken_key)["capabilities"]["stt"]
+    assert row["probe"] == {"ok": False, "kind": "unreachable", "reason": "unreachable: ValueError"}
+    settings.preflight({**SET, "STT_URL": "dummy-address", "STT_KEY": "k"})
+    monitored = endpoint.url.replace("http://", "http://dummy-user:dummy-pass@")
+    from vexa_shared.settings_check.probes import _without_login
+    assert _without_login(monitored + "/v1?a=b") == endpoint.url + "/v1?a=b"
+    assert "dummy" not in caplog.text
+
+
+def test_the_live_check_says_which_client_it_is(tmp_path, endpoint):
+    check(tmp_path).preflight({**SET, "STT_URL": endpoint.url, "STT_KEY": "k"})
+    assert endpoint.asked[0][1]["User-Agent"] == "vexa-config-preflight/1"
+
+
+def test_a_service_may_give_its_own_rows(tmp_path):
+    rows = {"stt": {"state": CONFIGURED}}
+    assert check(tmp_path).preflight(SET, rows_of=lambda env, force_probe: rows)["capabilities"] is rows

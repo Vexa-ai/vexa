@@ -98,7 +98,7 @@ jobs:
           esac
           echo "released_before=false" >> "$GITHUB_OUTPUT"
           SHA="$(git rev-parse --verify "refs/tags/$VERSION^{commit}")"
-          node shared/checks/release-checks-gate.mjs --sha "$SHA" --tag "$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"
+          node shared/checks/release/release-checks-gate.mjs --sha "$SHA" --tag "$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"
 
   witness:
     runs-on: ubuntu-latest
@@ -113,7 +113,7 @@ jobs:
           RELEASE_VERSION: ${{ inputs.version }}
         run: |
           set -o pipefail
-          node shared/checks/release-witness-gate.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+          node shared/checks/release/release-witness-gate.mjs | tee -a "$GITHUB_STEP_SUMMARY"
 
   candidate:
     needs: checks
@@ -178,7 +178,7 @@ jobs:
             if [ "$target" = "v012" ] && [ "$PROMOTE_LATEST" != "true" ]; then
               unchanged=(--assert-unchanged-tag latest)
             fi
-            node shared/checks/registry-manifest-alias.mjs \
+            node shared/checks/release/registry-manifest-alias.mjs \
               --candidate-map "shared/docs/releases/$VERSION/candidate-images.json" \
               --expected-map-sha256 "$EXPECTED_MAP_SHA256" \
               --repository "$image" \
@@ -220,7 +220,7 @@ jobs:
           MAP_FILE="shared/docs/releases/$VERSION/candidate-images.json"
           MAP_TOP="$(jq '.images | length' "$MAP_FILE")"
           MAP_PLATFORMS="$(jq '[.images[].platforms | length] | add' "$MAP_FILE")"
-          node shared/checks/registry-candidate-validate.mjs \
+          node shared/checks/release/registry-candidate-validate.mjs \
             --candidate-map "$MAP_FILE" \
             --tag v012 \
             --expected-map-stable-tag "$VERSION" \

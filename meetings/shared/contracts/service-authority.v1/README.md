@@ -33,5 +33,5 @@ so a downstream ledger rates a meeting by its admission. A value the consumer do
 not know is ignored (reported as absent), never a reason to refuse service. A
 denied decision carries none.
 
-`service-authority.schema.json` is sealed by `shared/checks/seals/contracts.seal.json`. Goldens are
+`service-authority.schema.json` is sealed by `meetings/shared/checks/seals/contracts.json`. Goldens are
 the wire specification and are validated by `validate.mjs`.

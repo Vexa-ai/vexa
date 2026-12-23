@@ -27,7 +27,7 @@ fails the response instead of being read as a refusal.
 `not-allowed` — one refusal reason on purpose: the answer must not tell a caller which list an
 address is missing from. A caller admits only on a body that conforms and says `admitted: true`.
 
-Validate: `node validate.mjs --check`. Sealed in `shared/checks/seals/contracts.seal.json` (gate:contract-version):
+Validate: `node validate.mjs --check`. Sealed in `meetings/shared/checks/seals/contracts.json` (gate:contract-version):
 additive changes re-seal, breaking ones go to `signin.v2`.
 
 _Governed by `shared/docs/docs/governance/architecture.mdx` (P1–P12). This folder owns one concern; its public surface is its `index`/contract; it may depend only on what the dependency-rules allow._

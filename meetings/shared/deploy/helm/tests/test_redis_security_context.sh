@@ -11,7 +11,7 @@ fi
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 redis() {
-  helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --show-only templates/deployment-redis.yaml "$@"
+  helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --show-only templates/stores/redis-deployment.yaml "$@"
 }
 non_root=(--set redis.podSecurityContext.runAsNonRoot=true --set redis.podSecurityContext.runAsUser=999
           --set redis.podSecurityContext.fsGroup=1000)

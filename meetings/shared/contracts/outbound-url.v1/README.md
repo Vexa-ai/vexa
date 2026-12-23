@@ -1,6 +1,6 @@
 # outbound-url.v1 — may a server fetch a URL somebody else supplied
 
-> **SEALED** — `outbound-url.schema.json` is pinned in `shared/checks/seals/contracts.seal.json`; a change rides the
+> **SEALED** — `outbound-url.schema.json` is pinned in `meetings/shared/checks/seals/contracts.json`; a change rides the
 > human contract review (`pnpm seal:contracts` re-pins the hash).
 
 Several images fetch URLs a person or a model supplied: customer webhooks and calendar feeds
@@ -83,7 +83,7 @@ changes the rule at runtime. Paths above are relative to each service's source r
 
 | Rule | How this contract meets it | Gate |
 |---|---|---|
-| P4: a cross-process contract is sealed | The case table's shape is sealed in `shared/checks/seals/contracts.seal.json` | `gate:schema`, `gate:contract-version` |
+| P4: a cross-process contract is sealed | The case table's shape is sealed in `meetings/shared/checks/seals/contracts.json` | `gate:schema`, `gate:contract-version` |
 | P8: the goldens are the spec | Both language suites are held to every row of the one table | `gate:python`, `gate:node` |
 | P2 and ADR-0044: images do not import each other | The module is vendored per image, not imported across images | `gate:isolation-py` |
 | P23 and ADR-0044: no duplicated fact drifts | Every vendored copy is byte-compared with this one, and every copy of the table with the golden | `gate:fact-parity` (facts `outbound-url-guard`, `outbound-url-vectors`) |
