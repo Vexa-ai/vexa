@@ -1,7 +1,7 @@
 # gateway-identity.v1 — the signed identity behind the gateway
 
 The gateway resolves every bearer through identity's `/internal/validate`, then forwards the
-request with the identity it resolved. The services behind it (agent-api, meeting-api) read that
+request with the identity it resolved. meeting-api, behind it, reads that
 identity from `x-user-*` headers. A header is a claim any process on the network can make, so the
 gateway also sends **`X-Vexa-Identity`**: the same identity, signed.
 
@@ -9,7 +9,7 @@ gateway also sends **`X-Vexa-Identity`**: the same identity, signed.
 X-Vexa-Identity: v1.<base64url(claims)>.<base64url(Ed25519(private key, "v1." + base64url(claims)))>
 ```
 
-**Only the gateway can sign.** It holds the Ed25519 private key; agent-api, meeting-api and the
+**Only the gateway can sign.** It holds the Ed25519 private key; meeting-api and the
 credential broker hold the public key and can only verify. A verifier that is compromised, or any
 process that reaches those services past the gateway, cannot name a person.
 
@@ -21,7 +21,7 @@ key, an unsigned token and any other scheme are refused like a forgery.
 | Key | Format | Held by | Config |
 |---|---|---|---|
 | signing key | PKCS#8 PEM (`openssl genpkey -algorithm ed25519`) | the gateway only | `VEXA_GATEWAY_IDENTITY_SIGNING_KEY_FILE` |
-| public key | SubjectPublicKeyInfo PEM (`openssl pkey -pubout`) | agent-api, meeting-api, the credential broker | `VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE` |
+| public key | SubjectPublicKeyInfo PEM (`openssl pkey -pubout`) | meeting-api, the credential broker | `VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE` |
 
 The pair is generated at install on every deploy surface: compose's `identity-keys` one-shot, the
 Helm chart's identity-keys Secret and ConfigMap, the Lite entrypoint (persisted in its state
@@ -41,19 +41,19 @@ Per request, exactly one of:
 
 ## Forwarded to the credential broker
 
-agent-api forwards the verified `X-Vexa-Identity` unchanged on every agent- or git-role call to the
-credential broker. The broker verifies it with the same public key and refuses the call when it is
+A caller in the broker's `agent` or `git` role forwards the verified `X-Vexa-Identity` unchanged on
+every call to the credential broker. The broker verifies it with the same public key and refuses the call when it is
 missing, invalid, or names a subject other than the actor in the broker assertion
 (credential-broker.v1). The internal tier is not accepted there: holding `INTERNAL_API_SECRET` or
 the broker's agent or git key does not let a process act for a person it has no signature for.
 
-## Re-entry: a worker's tool call back into the gateway (`#/$defs/ReentryHeader`)
+## Re-entry: a delegated tool call back into the gateway (`#/$defs/ReentryHeader`)
 
-A worker's delegation token (`vxd_…`, delegation.v1) is admitted on `/mcp`, on the routes.v1 rows
-marked `delegation` (the friction report its harness files), and on the rows marked `mcp_reentry`
+A delegation token (`vxd_…`, delegation.v1) is admitted on `/mcp`, on the routes.v1 rows
+marked `delegation`, and on the rows marked `mcp_reentry`
 only when the MCP is the caller. The MCP's tools act by calling back into the gateway's REST routes
 with the same bearer, so the gateway has to tell *the MCP acting on an `/mcp` request it already
-admitted* from *a worker calling REST directly*. It does so with an identity only it can sign:
+admitted* from *the token's holder calling REST directly*. It does so with an identity only it can sign:
 
 | | |
 |---|---|
@@ -83,27 +83,26 @@ what re-entry IS; which routes accept it is the owning domain's declaration, not
 | `webhook_url` · `webhook_secret` · `webhook_events` | `x-user-webhook-*` |
 | `credential_class` | `x-user-credential-class` — `session` · `key` · `delegation` (D13, 0.13.4) |
 | `key_id` | `x-user-key-id` — the API key's row id (never the key); absent for a delegation |
-| `delegation.regime` · `.workspaces` · `.target` · `.unit` | `x-user-regime` · `x-user-delegation-workspaces` · `x-user-delegation-target` · `x-user-delegation-unit` (the agent session; correlation only — logevent.v1 `session`, the broker's `audit.session`) |
+| `delegation.regime` · `.workspaces` · `.target` · `.unit` | `x-user-regime` · `x-user-delegation-workspaces` · `x-user-delegation-target` · `x-user-delegation-unit` (the unit the token was minted for; correlation only — logevent.v1 `session`, the broker's `audit.session`) |
 | `typ` · `iat` · `exp` | — |
 
-`credential_class` is identity.v1's answer for the bearer (D13, 0.13.4): `session` for the terminal's
-signed-in browser, `key` for every other API key, `delegation` for a worker; the gateway carries it
+`credential_class` is identity.v1's answer for the bearer (D13, 0.13.4): `session` for a
+signed-in browser's key, `key` for every other API key, `delegation` for a delegation token; the gateway carries it
 only when it is one of the three words, and a client-sent `x-user-credential-class` is dropped like
 every other `x-user-*` header. A service reads it with `credential_class_of(headers)`, which answers
 `delegation` for any delegated identity and `""` when the claim is absent (an older identity, the
 internal tier). A decision that must be a person's own act — a policy change, a routine's activation
 — asks for `session` and refuses everything else.
 
-`delegation` is present when the bearer was a worker's delegation token (`vxd_`, minted by
-agent-api per dispatch, verified by identity). Identity answers such a token only to a resolver that
+`delegation` is present when the bearer was a delegation token (`vxd_`, verified by identity). Identity answers such a token only to a resolver that
 declares it reads `delegation` (identity.v1 `AcceptsDelegationHeader`,
 `X-Vexa-Internal-Accepts-Delegation: 1`), and the gateway sends it on every validate hop. **A gateway
 older than v0.13.2 does not, so a v0.13.2 identity refuses it every delegation token (401): it fails
-closed, never forwarding a worker as its person without `delegation`.** Upgrade the gateway, the MCP,
-admin-api, agent-api and flows-api together. A service refuses a verb that needs a person in the
+closed, never forwarding a delegated caller as its person without `delegation`.** Upgrade the gateway,
+the MCP, admin-api and flows-api together. A service refuses a verb that needs a person in the
 loop when `x-user-regime` is not `human`. `identity_token.py` carries that rule for every service:
 `is_delegated(headers)` (any delegation header present, an empty one included), `is_unwatched(headers)`
-(delegated, and a regime other than `human`) and `REFUSAL`, the one 403 body a worker reads:
+(delegated, and a regime other than `human`) and `REFUSAL`, the one 403 body a delegated caller reads:
 `status: refused`, `reason: human_session_required`, an `instruction` for the agent, the stable
 machine field `remedy: ask_in_chat` (the one way through is the person asking in chat, where the
 regime is `human`), and `tell_your_person`, the sentence the agent relays to the person word for

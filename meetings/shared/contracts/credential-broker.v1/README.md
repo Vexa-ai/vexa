@@ -1,9 +1,9 @@
 # credential-broker.v1 — the Connections broker wire
 
-The contract between the credential broker (`meetings/credential-broker`) and its four
-callers: agent-api's Connections routes (role `agent`), agent-api's Git credential store (role
-`git`), the terminal's server-side Connections routes (role `human`), and meeting-api's bot-account
-store (role `bots`, ADR-0049).
+The contract between the credential broker (`meetings/credential-broker`) and its callers. A caller
+holds one role. In this repository two do: meeting-api's bot-account store (role `bots`, ADR-0049) and
+flows' sensor pool (role `sensors`). The roles `agent`, `git` and `human` are part of the wire for a
+service that acts for a person; no service here holds their keys.
 
 > **SEALED** — pinned in `shared/checks/seals/contracts.seal.json`; changes ride the human `lane:contract` review
 > (`pnpm seal:contracts` re-pins the hash).
@@ -13,13 +13,12 @@ store (role `bots`, ADR-0049).
 | File | What it is |
 |---|---|
 | `credential-broker.schema.json` | `$defs` for the signed assertion and every request and response body, plus `x-routes`: each route's method, path, the roles allowed to call it, and its body shapes |
-| `assertion.py` | the canonical Python signer and verifier, stdlib only. Vendored verbatim into agent-api (`control_plane/broker_assertion.py`), the broker (`credential_broker/assertion.py`) and meeting-api (`meeting_api/bot_accounts/broker_assertion.py`); `gate:fact-parity` fails on a differing byte |
-| `golden/` | one vector per shape and case; `SignedAssertionVector.*` are deterministic signing vectors both language bindings must reproduce |
+| `assertion.py` | the canonical Python signer and verifier, stdlib only. Vendored verbatim into the broker (`credential_broker/assertion.py`), meeting-api (`meeting_api/bot_accounts/broker_assertion.py`) and flows (`flows_sensors/broker_assertion.py`); `gate:fact-parity` fails on a differing byte |
+| `golden/` | one vector per shape and case; `SignedAssertionVector.*` are deterministic signing vectors every binding must reproduce |
 | `validate.mjs` | `gate:schema`: goldens ≡ schema, routes resolve, and the signing vectors re-derive with `node:crypto` |
 
-The TypeScript binding is `clients/terminal/src/app/api/connections/assertion.ts`. It is tested
-against the same `SignedAssertionVector` goldens, so the two languages are held to one wire by
-three derivations: Python, TypeScript and this validator.
+The Python binding and this validator derive the same `SignedAssertionVector` goldens, so a signer in
+another language has a fixed wire to meet.
 
 ## The assertion
 
@@ -35,7 +34,7 @@ seconds before to 5 seconds after its own clock, once. Each role has its own key
 holding the agent key cannot perform a human-only operation.
 
 An **agent-role** or **git-role** request also carries the gateway's signed identity for the person
-it acts for, forwarded by agent-api exactly as the gateway sent it:
+it acts for, forwarded exactly as the gateway sent it:
 
 ```
 X-Vexa-Identity: <gateway-identity.v1 token>
@@ -44,22 +43,21 @@ X-Vexa-Identity: <gateway-identity.v1 token>
 The broker verifies it with the gateway's Ed25519 **public** key (`VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE`)
 and requires its subject (`sub`) to equal the assertion's `actor`. Missing, invalid, expired, or
 signed for anybody else → **401**, the same refusal as a bad assertion. Only the gateway holds the
-private key, so holding the agent or git key is not enough to act for a person: agent-api can use a
-person's connections and Git credentials only while it is serving a request the gateway signed for
-that person. The `human` role carries no gateway signature: the terminal resolves the person from the
-sign-in cookie against identity.
+private key, so holding the agent or git key is not enough to act for a person: the caller can
+use a person's connections and Git credentials only while it is serving a request the gateway signed
+for that person. The `human` role carries no gateway signature: its holder resolves the person from
+their own sign-in.
 
-When that identity is a worker's, its `delegation.unit` names the agent session — the chat or
-background job — the worker runs as. The assertion's `session` must then equal it (else **401**), and
+When that identity is a delegated one, its `delegation.unit` names the session it was minted for. The assertion's `session` must then equal it (else **401**), and
 it is what the broker writes to `audit.session` and logs as `session` (Vexa-ai/vexa#1783), so a
 credential use joins to every log line that session caused. A person's own identity carries no unit
 and the assertion's session is recorded as sent.
 
 | Role | Held by | May |
 |---|---|---|
-| `agent` | agent-api, for the person in the forwarded `X-Vexa-Identity` | list, request, prepare, read mail and calendar, create and update Gmail drafts, create, update and cancel calendar events, read and narrow the person's connection-policy setting (`/api/preferences`), call a saved custom service, issue, list and revoke the person's sensor grants (`/api/sensor-grants`) |
-| `human` | the terminal's server routes, for a signed-in person | everything `agent` may, plus store a credential, save an OAuth application, start and complete consent, disconnect, delete |
-| `git` | agent-api's Git credential store, for the person in the forwarded `X-Vexa-Identity` | read and write that person's Git credentials (`pat/<person>`, `deploy/user-<person>.*`) and the deploy keys of the shared workspaces among the memberships signed with them (`deploy/ws-<id>.*`), nothing else |
+| `agent` | a service acting for the person in the forwarded `X-Vexa-Identity` | list, request, prepare, read mail and calendar, create and update Gmail drafts, create, update and cancel calendar events, read and narrow the person's connection-policy setting (`/api/preferences`), call a saved custom service, issue, list and revoke the person's sensor grants (`/api/sensor-grants`) |
+| `human` | a web client's server, for a signed-in person | everything `agent` may, plus store a credential, save an OAuth application, start and complete consent, disconnect, delete |
+| `git` | a Git credential store, for the person in the forwarded `X-Vexa-Identity` | read and write that person's Git credentials (`pat/<person>`, `deploy/user-<person>.*`) and the deploy keys of the shared workspaces among the memberships signed with them (`deploy/ws-<id>.*`), nothing else |
 | `sensors` | flows' sensor pool, for the person whose sensor it is (no `X-Vexa-Identity`; actor `<uid>`) | `POST /api/internal/sensor/calendar-changes` under a live sensor grant that person issued; `POST /api/internal/mail/smtp-credential` (actor `flows-mail`). It cannot issue a grant |
 | `bots` | meeting-api, for a bot (no `X-Vexa-Identity`; actor `user:<id>`, `company` or `meeting-api`) | `POST /api/internal/bot-account`: list, read, save, re-state and delete saved signed-in browser profiles (bot accounts); `POST /api/internal/default-credential` (below) |
 
@@ -107,10 +105,10 @@ gets a 30-day grant (`issued_via: upgrade`).
 
 ## The connection policy on the wire
 
-agent-api resolves the administrator's `_global/POLICIES.md` connection keys, narrows them by the
+The caller resolves the deployment's connection policy, narrows it by the
 person's stored setting (`ActionPreferences`), and attaches the result to every read, draft and
-calendar change as `policy` (`ActionPolicy`). The broker enforces it again: an agent-role call from a
-worker without a person in the loop is served only when `policy.unattended` is true, and a calendar
+calendar change as `policy` (`ActionPolicy`). The broker enforces it again: a delegated agent-role
+call without a person in the loop is served only when `policy.unattended` is true, and a calendar
 id, attendee or recipient domain, notification or attachment outside it is refused with
 `409 Refused by policy <key>: …`. Without `policy` the broker applies the safe defaults (no
 background use, no attendee mail, the primary calendar only, no attachments).
@@ -133,9 +131,9 @@ name this caller may not use, 422 a body that does not validate.
 ## Deliberately not in this contract
 
 - **No route returns a stored credential to `agent` or `human`.** Only `git` reads a value back,
-  and only for Git operations agent-api runs itself.
+  and only for Git operations its holder runs itself.
 - **How the broker stores credentials** (an encrypted local store, or OpenBao) is a deployment
   choice behind a port, not part of the wire. See ADR-0040.
 - **How the actor is resolved.** The assertion carries the subject its signer resolved. For the
-  `agent` role the broker also checks it against the gateway's signature (above); the terminal
-  resolves the `human` actor from the sign-in cookie, checked against identity on every request.
+  `agent` role the broker also checks it against the gateway's signature (above); the
+  `human` role's holder answers for the actor it names.

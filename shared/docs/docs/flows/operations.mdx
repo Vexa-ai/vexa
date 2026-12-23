@@ -42,10 +42,10 @@ subject returns every row. Treat both keys as instance-wide credentials, keep th
 containers, and prefer a person's own Vexa credential wherever the caller is a person.
 </Warning>
 
-An agent worker's own token resolves to the person it acts for, together with its regime. A worker
+A delegation token resolves to the person it acts for, together with its regime. A caller
 running with nobody in the loop can read the person's queue, reactions, timeline and flows and file
 friction, but a reaction signal (retry, resume, wake, cancel) answers it
-`403 human_session_required`. See [Security & compliance → Agent workers](/security-compliance#agent-workers).
+`403 human_session_required`.
 
 ## The flows key and the gateway's service door
 
@@ -125,10 +125,10 @@ TXT lookups for this. The Microsoft Graph inbox hands flows no message bytes, so
 
 The turn an
 admitted mail starts writes only its reply file and proposes everything else. See
-[Security → Untrusted triggers](/security-compliance#untrusted-triggers-routines-mail-and-room-calls).
+[Security → Untrusted triggers](/security-compliance#untrusted-triggers-routines-and-mail).
 
 **An empty allow-list is the mailbox's own domain, not everyone.** The allow-list resolves in this
-order: `mail_domains` in `_global/POLICIES.md` (the [admin account](/minutes/admin-account#flows--mail)
+order: `mail_domains` in `_global/POLICIES.md` (the admin account
 writes it, domains only), then `VEXA_FLOWS_MAIL_DOMAINS` (comma-separated, `@` optional), then the
 mailbox's own domain. With `bot_joins_on_invite: off` on the same page, every invitation is
 recorded and nothing is created, accepted or joined.
@@ -215,7 +215,7 @@ unreachable until you list it. See
 `GET /friction/all` (operator key) returns every friction report on the deployment, newest first,
 filtered by `since`, `kind`, `person` and `status` (`open` | `fixed`), with every free-text field
 scrubbed of credential-shaped text. The MCP serves it as `friction_list` to the
-[admin account](/minutes/admin-account#friction) only; every other caller reads its own reports with
+admin account only; every other caller reads its own reports with
 `friction_so_far` (`GET /friction`).
 
 ## Reading a reaction
@@ -270,8 +270,7 @@ The first report still answers `{"id": "fr_…", "recorded": true, …}`. `frict
 /friction`) returns `occurrences` (1 for a report filed once) and `last_seen` on every report. The
 rig's `friction_dump` adds up `occurrences` in each group, so a group's count is the number of
 reports filed, not the number of rows. The rig's `report_friction` passes the duplicate fields
-through to the agent unchanged. So does agent-api's `POST /api/friction` forward (used by the worker's
-auto-filer; see [Agent API](/api/agent#rough-edges)): a folded repeat answers `recorded: false` with
+through to the agent unchanged. A folded repeat answers `recorded: false` with
 `duplicate_of`, `occurrences` and `instruction`.
 
 **Two reports are "the same" when all four of these match:**

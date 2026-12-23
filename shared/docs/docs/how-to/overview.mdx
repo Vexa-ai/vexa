@@ -1,6 +1,6 @@
 ---
 title: "How-to guides"
-description: "Task-oriented recipes, split by which plane they touch — meetings, agents, or both."
+description: "Task-oriented recipes: plan, capture, stream, share and move meetings."
 ---
 
 Each guide is a complete path to one outcome. They assume you've finished the
@@ -10,12 +10,7 @@ Each guide is a complete path to one outcome. They assume you've finished the
 account and copy your key from [your account page](https://vexa.ai/account) — free credit, no card
 required. Self-hosted: `make all` prints a key when the stack comes up.
 
-The guides fall into three chapters by the plane they work on. **Meetings** and **agents** are
-[separate domains](/index), each usable on its own; the third chapter is where they compose.
-
-## Meetings only
-
-Capture and access meetings through the [Meetings API](/api/meetings) — no agent involved.
+## Capture
 
 <CardGroup cols={2}>
   <Card title="Sync your calendar" icon="calendar" href="/how-to/calendar-sync">
@@ -38,39 +33,34 @@ Capture and access meetings through the [Meetings API](/api/meetings) — no age
   </Card>
 </CardGroup>
 
-## Agents only
-
-Put agents to work over your [workspace](/concepts#workspace) through the [Agent API](/api/agent) — with
-or without any meeting.
+## Plan and share
 
 <CardGroup cols={2}>
-  <Card title="Chat with your workspace" icon="comments" href="/how-to/chat-workspace">
-    Ask an agent that has your whole knowledge base as context.
+  <Card title="Plan a meeting" icon="calendar-check" href="/how-to/plan-a-meeting">
+    Create it ahead, invite your attendees, and the bot joins at start.
   </Card>
-  <Card title="Browse, upload & swap the workspace" icon="folder-tree" href="/how-to/workspace-files">
-    Read files over the API, add documents, or attach your own git repo.
+  <Card title="Share a meeting" icon="share" href="/how-to/share-a-meeting">
+    Let named people, or anyone with a link, read one meeting's transcript.
   </Card>
-  <Card title="Brief me every morning" icon="sun" href="/how-to/daily-brief">
-    An unattended agent on a cron schedule.
-  </Card>
-  <Card title="Triage incoming email" icon="envelope" href="/how-to/email-triage">
-    An event-triggered agent that proposes tasks — safely.
+  <Card title="Move a meeting" icon="box-archive" href="/how-to/move-a-meeting">
+    Export a meeting as one file and import it into another deployment.
   </Card>
 </CardGroup>
 
-## Meetings + agents
-
-Where the two planes compose: an agent rides or acts on a meeting.
+## More ways in
 
 <CardGroup cols={2}>
-  <Card title="Plan and share a meeting" icon="calendar-check" href="/how-to/plan-a-meeting">
-    Prepare a shared knowledge space, invite your attendees, and the bot joins at start.
+  <Card title="Voice notes" icon="microphone-lines" href="/how-to/voice-notes">
+    Stream your own audio and get a transcript, with no meeting to join.
   </Card>
-  <Card title="Follow a live meeting" icon="wand-magic-sparkles" href="/how-to/live-copilot">
-    Cards for people, decisions, and action items as the call happens.
+  <Card title="Calls" icon="phone" href="/how-to/calls">
+    Host a call on your own media server, transcribed per speaker.
   </Card>
-  <Card title="Report after every meeting" icon="file-lines" href="/how-to/post-meeting-report">
-    Notes, decisions, and follow-ups written into your workspace when a call ends.
+  <Card title="Bot accounts" icon="id-badge" href="/how-to/bot-accounts">
+    Sign an account in once and let your bots join as it.
+  </Card>
+  <Card title="Connect your agent" icon="plug" href="/vexa-mcp">
+    The meeting tools and prompts over MCP.
   </Card>
 </CardGroup>
 

@@ -114,7 +114,7 @@ states (+ probe verdicts) are logged. At runtime `capability_state("stt")` /
 
 ## gate:config-contract (`pnpm gate:config-contract`)
 
-For every adopted service (meeting-api · runtime · agent-api — the three planes):
+For every adopted service (meeting-api, runtime and the others that ship a `config.v1.json`):
 
 1. the declaration conforms to `config.schema.json` (this dir's `validate.mjs --file`);
 2. the vendored `config_preflight.py` is byte-identical to the canonical `preflight.py`;

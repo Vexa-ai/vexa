@@ -4,13 +4,13 @@
 top level cover quickstart, authentication, configuration, deployment and upgrades, connections,
 security and the changelog. The folders:
 
-- `how-to/` — one task per page: send a bot, stream a transcript, sync a calendar, use chat, …
-- `minutes/` — the web app: meetings, calls, chats, workspaces, people, settings
+- `how-to/` — one task per page: send a bot, stream a transcript, sync a calendar, share a meeting, …
+- `minutes/` — customer records and organisations
 - `flows/` — flows and routines: concepts, authoring, sensors, operations
-- `api/` — the HTTP APIs: meetings, agent, calendar, settings, errors
-- `meetings/` — the meeting services, gateway, identity and runtime; `core/` — agents, flows, workspaces; `brain/` — the state core
-- `architecture/` — how dispatch, execution, streaming and trust work
+- `api/` — the HTTP APIs: meetings, calendar, settings, errors
+- `core/` — the domains: meetings, identity, runtime
+- `architecture/` — the modules, the trust chain, the machine-readable model and the review guide
 - `governance/` — the governing build reference (`architecture.mdx`), delivery and contributor rules
 - `troubleshooting/` — completion reasons and what to do about each
-- `roadmap/` — the approach, stages and status
+- `roadmap/` — the status page
 - `logo/` — image assets

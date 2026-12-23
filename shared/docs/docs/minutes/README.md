@@ -1,3 +1,5 @@
-# minutes docs
+# minutes — customer records and organisations (Mintlify pages)
 
-The Minutes section of docs.vexa.ai: the user guide to the Minutes terminal (`clients/terminal`, built with `NEXT_PUBLIC_TERMINAL_MODE=minutes`). One page per area — overview (shell, sign-in, links), chats, pages, meetings, workspaces (and an operator page for a self-hosted GitLab), bot accounts and connections. Each page follows the same shape: what you can do, limits and errors, How it works (flow, who writes what, routes, configuration), Why it complies (P-rules with their gates, security protections, deny tests by name). Source of truth for behaviour: `clients/terminal/src/minutes` and the agent-api / meeting-api routes each page names.
+`crm.mdx` (people, companies, deals and cards, kept by `core/crm`) and `orgs.mdx` (organisations and
+who belongs to one). Each page follows the same shape: what you can do, limits and errors, how it
+works, and why it complies, with the gates and deny tests by name.

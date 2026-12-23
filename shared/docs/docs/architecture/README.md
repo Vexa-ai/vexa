@@ -1,5 +1,5 @@
-# architecture — how the runtime works (Mintlify pages)
+# architecture — how the system fits together (Mintlify pages)
 
-The mechanism behind the primitives: `dispatch.mdx` (trigger → unit.v1 → the one Dispatcher),
-`execution.mdx` (worker spawn + workspace mount via runtime.v1), `governance.mdx` (the claude-turn
-guardrails), `streaming.mdx` (SSE output), `identity-and-trust.mdx` (the trust chain).
+`modules.mdx` (the module tree and the sealed contracts between modules), `identity-and-trust.mdx`
+(the trust chain), `architecture-as-code.mdx` (the machine-readable model and its gates) and
+`evaluation.mdx` (the guided read for a reviewer).

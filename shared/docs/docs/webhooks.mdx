@@ -20,7 +20,7 @@ curl -X PUT "$API_BASE/user/webhook" \
 <ParamField body="webhook_secret" type="string">Shared secret used to sign each payload. Omit to leave the stored secret unchanged.</ParamField>
 <ParamField body="webhook_events" type="object">A map of event name to boolean, e.g. `{"meeting.completed": true}`. An array is rejected with `422`. Omit to leave the stored selection unchanged; when no selection is stored, the default events fire.</ParamField>
 
-Every delivery passes the same outbound URL guard as calendar feeds and the agent's fetches: the
+Every delivery passes the same outbound URL guard as calendar feeds: the
 address is checked where a connection to it lands, and the connection goes to the checked address.
 See [Security & compliance](/security-compliance).
 

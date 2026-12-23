@@ -8,4 +8,4 @@ an example can't express it, the surface doesn't carry it. Current shapes: `Meet
 `ChatSendResponse` (`POST /bots/{platform}/{native_meeting_id}/chat`) and `ChatSendStatus` (`GET …/chat/{request_id}`,
 whether that line posted).
 `MeetingResponse.deleted.json` / `.deleting.json` carry `data.artifact_deletion` (`ArtifactDeletion`)
-in both its states; agent-api's and the terminal's deletion readers are tested against them.
+in both its states, for the readers of a deleted meeting.

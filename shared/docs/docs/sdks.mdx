@@ -3,33 +3,21 @@ title: "SDKs & clients"
 description: "The canonical interface is the REST API; published libraries wrap it."
 ---
 
-Vexa's contract is its **HTTP API** — the [Meetings API](/api/meetings) and [Agent API](/api/agent) are
+Vexa's contract is its **HTTP API** — the [Meetings API](/api/meetings) is
 the same surface whether you self-host or use the hosted service. Any HTTP client works.
 
 ## What ships today
 
-The open-core ships three ways to drive Vexa:
+The open-core ships these ways to drive Vexa:
 
 - **The HTTP API** — the canonical interface. Every capability is reachable over plain REST + WebSocket;
-  see the [API reference](/api/agent).
-- **`vexa-slim`** — a minimal **Python** client ([`meetings/clients/python`](https://github.com/Vexa-ai/vexa/tree/main/meetings/clients/python)).
-  Gateway-only (it speaks `api.v1` and holds no domain internals), with two peer sub-clients
-  (`slim.agent.*`, `slim.meetings.*`) and a high-level cookbook (`listen_to_meeting`, `agent_on_meeting`,
-  `harvest`). Doubles as the living proof that the `meetings ⊥ agent` boundary holds.
-
-  ```python
-  from vexa_slim import Slim, listen_to_meeting
-  from vexa_slim.config import api_key, gateway_url, load_env
-  load_env()
-  slim = Slim(gateway_url(), api_key())
-  harvest, doc = await listen_to_meeting(slim, "eee-ffff-ggg", seconds=20)
-  print(harvest.counts())   # e.g. {"transcript": 80, "note": 99, "card": 33}
-  ```
+  see the [API reference](/api/meetings).
+- **The [MCP server](/vexa-mcp)** — the meeting tools and prompts for a coding agent, with no integration code.
 - **The dashboard** — the bundled web client ([`meetings/clients/dashboard`](https://github.com/Vexa-ai/vexa/tree/main/meetings/clients/dashboard)), a thin
   client over the same API. It comes up with `make all` at `http://localhost:13000`.
 
-Other typed clients / CLI wrappers are **on the roadmap** — until then, use `vexa-slim`, call the API
-directly, or generate a client from the OpenAPI surface.
+Other typed clients / CLI wrappers are **on the roadmap** — until then, call the API
+directly or generate a client from the OpenAPI surface.
 
 ## Prefer raw HTTP?
 
@@ -52,9 +40,8 @@ Identity is **server-derived** from the key — you never send a user id or subj
 The API is stable and self-describing:
 
 - **Meetings** — `POST /bots`, `GET /transcripts/{platform}/{id}` (poll or WebSocket), `GET /recordings`.
-- **Agent** — `POST /agent/chat` (SSE), `POST /agent/routines`, `GET /agent/sessions`, `GET /agent/models`,
-  and the `/agent/workspace/*` reads. (`/api/*` is a deprecated alias for the same routes.)
+- **Settings** — `GET /auth/me` and `/user/*`; see the [Settings API](/api/settings).
 - **Errors** — conventional status codes with a JSON `detail`; see the [error reference](/api/errors).
 
-Streamed endpoints emit typed frames (SSE / WebSocket) documented per endpoint in the
-[Agent API](/api/agent).
+The live transcript arrives as typed WebSocket frames; see
+[Stream a transcript](/how-to/stream-transcript).

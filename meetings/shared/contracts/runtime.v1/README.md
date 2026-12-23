@@ -1,6 +1,6 @@
 # runtime.v1 — the workload lifecycle contract
 
-The published contract between the **control plane** (meeting-api, agent-api) and the **kernel**
+The published contract between the **control plane** (meeting-api) and the **kernel**
 (`runtime`). The control plane asks the kernel to run a *workload*; the kernel runs it on Docker / K8s /
 a child process and reports its lifecycle. **Mechanism, not policy (P11):** the caller names a
 `profile`, `env` and resources. The deployment's profile registry, not the spec, maps a profile to an
@@ -10,7 +10,7 @@ files are mounted. Nothing in a caller's spec can choose them.
 
 ## Transport and authentication
 HTTP. **Every route except `GET /health` requires the caller credential**:
-`Authorization: Bearer <RUNTIME_API_TOKEN>` (`$defs/CallerCredential`). The runtime, agent-api and
+`Authorization: Bearer <RUNTIME_API_TOKEN>` (`$defs/CallerCredential`). The runtime and
 meeting-api hold the same value; no workload receives it. A missing or wrong credential is a **401**
 with `WWW-Authenticate: Bearer`. The runtime will not boot without a token, with one shorter than 32
 bytes, or with a placeholder published in this repository.
@@ -26,8 +26,8 @@ timestamped more than 300 seconds from its clock, or a replay of one it already 
 replaces the `v1=` form (event only): a runtime from before v0.13.2 is refused, as the co-release
 already requires.
 
-**A caller of a runtime from before this requirement.** agent-api and meeting-api send the bearer
-from the release that introduced it (v0.13.2). Upgrade the runtime together with both callers; a
+**A caller of a runtime from before this requirement.** meeting-api sends the bearer
+from the release that introduced it (v0.13.2). Upgrade the two together; a
 caller that sends no bearer gets 401 on every workload and schedule call.
 
 ## The spec's `env` — what a caller may not set
@@ -55,21 +55,10 @@ Every non-2xx answer is `{ "detail": … }` (`$defs/Error`):
 | 502 | the backend could not start the workload; its status is already `stopped` / `start_failed` |
 | 503 | the scheduler is not wired (`/schedule` routes) |
 
-## The seam — bot and agent are the same thing to the kernel
-The meeting **bot** (meetings domain) and the **agent** (agent domain) are *both workloads*, created
-through this one contract — they differ only by `profile` and `env`:
-
-| | bot | agent |
-|---|---|---|
-| `profile` | `meeting-bot` | `agent` |
-| `env` | `BOT_CONFIG` (invocation.v1) | scoped token + config |
-| git workspace | — | the agent clones/commits its **own** repo via `env` (repo URL + scoped token) |
-| reports | lifecycle.v1 → its callback | its own status |
-
-**They never call each other.** They are coupled only by `transcript.v1` (the bot produces it; the agent
-consumes it off the bus). The agent's git workspace is its **own** durable memory — not a channel to the
-bot, and not something the kernel knows about. The kernel is the only thing that knows docker/k8s/process.
-This is why `meetings ⊥ agent` holds (gate:graph) — both depend on `runtime`, neither on the other.
+## The seam — a workload is opaque to the kernel
+The kernel knows a workload by its `profile` and `env` only. The meeting **bot** is `profile: meeting-bot`
+with a `BOT_CONFIG` (invocation.v1) in its `env`, and it reports its domain status over lifecycle.v1 to
+its own callback, never to the kernel. The kernel is the only thing that knows docker/k8s/process.
 
 ## Lifecycle (the state machine)
 ```
@@ -80,9 +69,9 @@ This is why `meetings ⊥ agent` holds (gate:graph) — both depend on `runtime`
 
 running → stopped directly when the workload exits on its own (reason=completed | failed)
 ```
-- **starting** — provision the container/process, mount the workspace.
+- **starting** — provision the container/process and its mounts.
 - **running** — process up; `ports` bound; the kernel POSTs a `RuntimeEvent` to `callbackUrl`.
-- **stopping** — graceful: SIGTERM + a grace period; the workload persists whatever it owns (e.g. the agent `git push`es its commits) before SIGKILL. The kernel never knows *what* is persisted.
+- **stopping** — graceful: SIGTERM + a grace period; the workload persists whatever it owns (e.g. the bot uploads its last recording chunk) before SIGKILL. The kernel never knows *what* is persisted.
 - **stopped** — process gone; carries `exitCode` + `stopReason`.
 - **destroyed** — resources reclaimed (terminal).
 

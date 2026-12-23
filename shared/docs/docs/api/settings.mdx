@@ -1,10 +1,10 @@
 ---
 title: "Settings API"
-description: "Read your identity and limits, and configure the per-account settings Vexa stores: model credentials, transcription backend, and webhook delivery."
+description: "Read your identity and limits, and configure the per-account settings Vexa stores: transcription backend and webhook delivery."
 ---
 
 Vexa's settings are **per API-key owner** — there is one settings blob per account, and the server
-derives whose it is from your key. There is no organization or workspace settings tier.
+derives whose it is from your key. There is no organization settings tier.
 
 All requests use the same API-key authentication as the rest of Vexa:
 
@@ -19,7 +19,6 @@ Every route on this page accepts any API key (`bot` or `tx`); a `browser`-only k
 
 | You want to change | Where |
 |---|---|
-| Model provider, model names, credentials | [Model configuration](#model-configuration), below |
 | Transcription backend URL and token | [Transcription backend](#transcription-backend), below |
 | Webhook URL, secret, event filter | [Webhook configuration](#webhook-configuration), below |
 | Calendar connections and auto-join | [Calendar API](/api/calendar) |
@@ -56,95 +55,6 @@ curl "$API_BASE/auth/me" -H "X-API-Key: $API_KEY"
 This is the cheapest way to check that a key is live and which scopes it holds. A key with only the
 `browser` scope can call this route and nothing else.
 
-## Model configuration
-
-The account's LLM settings, used by the [agent control plane](/api/agent). There is one model —
-the agent's — so there is one model dial.
-
-```bash GET /user/models
-curl "$API_BASE/user/models" -H "X-API-Key: $API_KEY"
-```
-
-```json Response — 200
-{
-  "mode": "custom",
-  "model": "gpt-4o",
-  "base_url": "https://api.example.com/v1",
-  "effort": "medium",
-  "runner": "claude-code",
-  "default_model": "qwen3-32b",
-  "api_key_set": true,
-  "api_key": "********1f4c"
-}
-```
-
-The stored credential never leaves in the clear: `api_key` is masked to its last four characters,
-enough to recognize which credential is set, and `api_key_set` states whether one exists at all.
-An unset field reads as `null`.
-
-```bash PUT /user/models
-curl -X PUT "$API_BASE/user/models" \
-  -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
-  -d '{"mode":"custom","base_url":"https://api.example.com/v1","api_key":"sk-…"}'
-```
-
-Returns the same masked shape as the read, with **200 OK**.
-
-<ParamField body="mode" type="string">
-  `subscription` or `custom` — which credential terms this account operates under. Any other value
-  returns **422**. See [Model credentials & licensing](/model-credentials-licensing).
-</ParamField>
-<ParamField body="model" type="string">
-  Model name for agent work. A name outside the deployment's allowlist is dropped back to the
-  deployment default at dispatch time rather than rejected here.
-</ParamField>
-<ParamField body="base_url" type="string">
-  OpenAI-compatible endpoint. Must be an `http` or `https` URL with a hostname, or the request
-  returns **422**.
-</ParamField>
-<ParamField body="api_key" type="string">
-  Credential for that endpoint. Stored, never echoed in the clear. On the `claude-code` harness a
-  custom `base_url` needs it: without a key of your own the endpoint is not used, your turns run on
-  the deployment's route, and the refusal is recorded. `openai-agent` runs on a keyless endpoint.
-  Your own `base_url` is always paired with your own `api_key` and `extra_body`. They are never
-  filled from the organisation's settings, which belong to the organisation's endpoint.
-</ParamField>
-<ParamField body="extra_body" type="string">
-  Request fields the OpenAI dialect cannot express, as a JSON string — a self-hosted vLLM/Qwen
-  endpoint returns no valid JSON until thinking is disabled with
-  `{"chat_template_kwargs": {"enable_thinking": false}}`. Write-only: it is stored and applied, and
-  the read-back above does not echo it. With a custom `base_url`, this is the only extra body sent
-  there: the deployment's own is not.
-</ParamField>
-<ParamField body="effort" type="string">
-  The reasoning-effort pin — `low`, `medium`, `high` or `xhigh`. Unset leaves the harness's own
-  default.
-</ParamField>
-<ParamField body="runner" type="string">
-  Which harness runs this account's workspace turns: `claude-code`, `codex` or `openai-agent`. Stored
-  as an opaque slug — an unknown one is dropped back to the deployment default at dispatch, not
-  refused here.
-</ParamField>
-<ParamField body="default_model" type="string">
-  The [model catalog](/model-catalog) id that new chats, and chats you have not picked a model for,
-  run on. Stored as an id and not checked against the catalog here. At dispatch, an id that is gone
-  from the catalog, or is not open to you, is skipped in favour of the organisation's default, then
-  the catalog's. A value that is not shaped like a catalog id (lowercase letters, digits, `.`, `_`,
-  `-`) returns **422**. The organisation's default is the same field on the admin's platform
-  settings. With a catalog declared, the other fields here (`mode`, `base_url`, `api_key`,
-  `model`, `runner`, `effort`) route nothing: every turn runs on a model the catalog names.
-</ParamField>
-
-Only four things return **422** on this write: a `mode` outside `subscription`/`custom`, a `base_url`
-that is not an `http(s)` URL with a hostname, a `default_model` that is not shaped like a catalog id,
-and any field over 2,048 characters. `effort` and
-`runner` are not validated against a list at this tier, and an unrecognized field name is ignored
-rather than refused.
-
-The update is **partial**: only the fields present in the body change. Sending a field as an empty
-string clears it, and a cleared field falls back to the deployment default. Clearing every field
-removes the account override entirely.
-
 ## Transcription backend
 
 The account's override of the deployment's speech-to-text endpoint. Leave it unset to use whatever
@@ -178,7 +88,7 @@ curl -X PUT "$API_BASE/user/transcription" \
   may be private.
 </ParamField>
 <ParamField body="token" type="string">
-  Credential for that endpoint. Masked on every read-back, exactly like the model credential.
+  Credential for that endpoint. Masked to its last four characters on every read-back.
 </ParamField>
 
 <ParamField body="language" type="string">
@@ -191,7 +101,8 @@ curl -X PUT "$API_BASE/user/transcription" \
   Read back as-is (not a secret). A refused value is `422`.
 </ParamField>
 
-Same partial-update and clearing rules as [model configuration](#model-configuration).
+The update is **partial**: only the fields present in the body change. Sending a field empty clears it, and
+a cleared field falls back to the deployment default.
 
 **The endpoint is tested before it is saved.** When a write sets or changes `url` or `token`, the
 endpoint you'd end up with (the new values merged over what's already saved) gets one short audio

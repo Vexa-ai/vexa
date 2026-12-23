@@ -48,8 +48,7 @@ the end marker of a transcript it stored. Each entry is `{payload}`, the JSON of
   before is not read as ended;
 - **`SessionEnd`** — `{type: "session_end", session_uid}`: the meeting is over.
 
-agent-api's transcription watcher registers and ends meetings from this feed, and the terminal's live
-view reads it through agent-api, so a reader may act on what it finds here without re-checking it.
+A reader may register and end meetings from this feed and show them live, so it may act on what it finds here without re-checking it.
 
 ## Deliberately **not** in this contract
 - **The payloads carry no credential.** The bus message (`payload`) names the meeting and nothing

@@ -79,8 +79,7 @@ pages are also written to `flows/` in their own workspace.
 
 ## Share a routine's chat
 
-Mention someone with **@** in the routine's chat and choose **Share and send**
-([Shared chats](/minutes/shared-chats#share-a-routines-chat)).
+Mention someone with **@** in the routine's chat and choose **Share and send**.
 
 - The routine stays yours: only you pause, edit or retire it. The flow is still in your scope.
 - Everyone in the chat sees each run and can reply; a reply steers the next run.
@@ -172,7 +171,7 @@ flows' own clock and tries again. Otherwise it posts the instruction to the thre
 tier. agent-api runs that turn with trigger `scheduled`, so the `autonomous` regime applies: tools
 that need a person in the loop are refused. The turn runs on the thread's second worker
 (`…-chat-<thread>-auto`). That is needed because a worker's regime is fixed when it starts. The
-thread is a session in agent-api's session store ([Shared chats](/minutes/shared-chats)): the first
+thread is a session in agent-api's session store: the first
 run creates it, binds it to the flow and titles it with the flow's name. Every turn, a run's or
 yours, is handed the session's latest saved conversation and hands it back one turn longer, so runs
 and replies stay one conversation.

@@ -80,8 +80,8 @@ Auth is two tiers, because two different callers reach this API:
 spends no operator key on them. From an everyday account's chat they write and steer flows in
 `user:<you>`, and asking for `scope: instance` answers `403 not_your_scope`.
 
-The instance's flows are part of the company layer, so the deployment's **admin account** sets them
-up ([The admin account](/minutes/workspaces#the-admin-account)). Sign in as the admin account and ask
+The instance's flows are part of the company layer, so the deployment's **admin account** (`VEXA_ADMIN_ACCOUNT`, see
+[Configuration](/configuration)) sets them up. Sign in as the admin account and ask
 in its chat: its agent's `flows_submit` and `flow_lifecycle` with `scope: instance` write and steer
 the instance's flows, and it can write flow pages in `_global/flows/`. Every other account and
 its chat is refused the instance scope, and `_global` is read-only there.

@@ -328,60 +328,22 @@ extra load, because a request it already received is never repeated. Tests, in
 
 The gateway's own notes are in its
 [README](https://github.com/Vexa-ai/vexa/blob/main/meetings/gateway/README.md); the
-identity check itself is described in [Identity & trust](/architecture/identity-and-trust#admission-at-identity).
-
-## Agent chat says no model credentials are configured
-
-`POST /agent/chat` streams a single `error` frame — *"No model credentials are configured, so the
-agent cannot run…"* — and no turn runs. This is the credential preflight: the deployment has no
-model credential and your user has no custom endpoint, so a worker could only fail. Fix either side:
-
-- **Deployment-wide** — set ONE of `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY`,
-  `ANTHROPIC_AUTH_TOKEN` or `HOST_CLAUDE_CREDENTIALS` in `meetings/shared/deploy/compose/.env`,
-  then `make all` (the frame names exactly the keys it found unset).
-- **Per-user** — add a custom endpoint under **Settings → Models** in the Terminal (a `custom`
-  config needs its `base_url`; the API key is optional for keyless local gateways).
-
-A turn that *starts* and then fails with **"Model credentials are missing or expired for this
-deployment"** (a `done` frame, `ok:false`) is the mid-flight variant: a credential that existed at
-dispatch went stale — on macOS typically the Keychain-exported `HOST_CLAUDE_CREDENTIALS` file
-(install the [sync daemon](/configuration#claude-subscription-credentials-host_claude_credentials));
-otherwise refresh/rotate the key. The raw provider text rides in the frame's `detail` field.
-
-## Agent chat says the model provider is out of credits
-
-When the model provider refuses a turn for lack of credit, the chat ends the turn with one block:
-
-- the headline `Model provider · out of credits (402)` (the status is the one the provider sent;
-  some providers report an empty balance as `400` or `429`, and their wording still marks it out
-  of credits);
-- the provider's own explanation, on one line, with anything key-shaped redacted;
-- a remedy line: `Add credits at <provider>, or choose another model under Settings → Models.`
-
-When the provider says the balance covers a smaller answer ("can only afford", "fewer
-max_tokens"), the remedy also names the output cap: lower `VEXA_AGENT_MAX_OUTPUT_TOKENS` (see
-[Configuration](/configuration)). The provider's raw `API Error` text does not appear as the agent's
-reply, and no second "Model inference failed" line follows.
-
-Links in the provider's message, such as its key-management page, are for the operator. They are
-left out of the chat and written to the agent worker's log on the `model provider fault:` line,
-with the provider, kind, status and model.
+identity check itself is described in [Identity & trust](/architecture/identity-and-trust#a-request-hop-by-hop).
 
 ## Containers don't spawn (self-host)
 
-The [runtime](/core/runtime) spawns bot and agent containers via the Docker socket.
+The [runtime](/core/runtime) spawns bot containers via the Docker socket.
 
 - The runtime runs as uid 10001 and reaches the host Docker socket through the socket's group,
   `DOCKER_GID`. `mint-dev-env.sh` sets it on Linux; check it equals `stat -c %g /var/run/docker.sock`.
   A `permission denied` on the socket in the runtime's log means the group is wrong.
 - The meeting bot (`BROWSER_IMAGE`) is **built from source** (`make bot`) and the runtime spawns it
   **without pulling** — it must exist locally first. Confirm it's there (`docker image inspect "$BROWSER_IMAGE"`);
-  the published `vexaai/vexa-bot:dev` is the old 0.10 line and is incompatible. `AGENT_IMAGE` is built by
-  `make all` — confirm it resolves and `IMAGE_TAG` matches what you built.
+  the published `vexaai/vexa-bot:dev` is the old 0.10 line and is incompatible.
 
 ## Leftover chrome/node processes after a bot ends (Lite)
 
-On **Lite** every bot and agent runs as a child process inside one shared container (the
+On **Lite** every bot runs as a child process inside one shared container (the
 [process backend](/core/runtime)). If a meeting ends and you still see stray `chrome`/`node`
 processes, check inside the container:
 
@@ -394,14 +356,6 @@ stopped, so no strays should remain — a descendant that detached into its own 
 (the debug-view x11vnc/websockify) is the one declared exception. On older Lite images the
 workaround is a container restart.
 
-## Agent write was rejected
-
-A streamed turn can end with a `rejected` frame carrying `violations`. This is governance, not a bug:
-**untrusted input** (email, web) runs [propose-only](/architecture/governance) and cannot write directly —
-it emits proposal cards a human approves. Trusted input (your chat) may write. If a legitimate trusted
-write is rejected, check that the dispatch's trigger is `message`/`scheduled` (which mount the workspace
-`rw`), not an untrusted event.
-
 ## The stack won't come up
 
 - `make all` brings the compose stack up health-gated; tail the logs with `make logs` or
@@ -409,7 +363,7 @@ write is rejected, check that the dispatch's trigger is `message`/`scheduled` (w
 - Port already in use → override the host port (e.g. `API_GATEWAY_HOST_PORT`) in `meetings/shared/deploy/compose/.env`.
 - Stop and restart: `make down`, then `make all`. Compose `make down` keeps data volumes.
   To deliberately wipe the stack, use `make -C meetings/shared/deploy/compose destroy DESTROY=yes`, then
-  `make all`. Destroy removes the database, recordings, Redis data and agent workspaces.
+  `make all`. Destroy removes the database, recordings and Redis data.
 - Storage readiness failed → inspect `docker compose -p vexa-v012 logs storage-init` from
   `meetings/shared/deploy/compose`. The failure names the configured endpoint, bucket and failed operation.
   Check credentials and bucket/probe permissions. After a MinIO upgrade, old recordings remain

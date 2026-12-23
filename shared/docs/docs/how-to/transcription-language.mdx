@@ -57,8 +57,8 @@ list 99. A key with scope `bot` or `tx` can read it.
 
 | Level | Where | Who |
 |---|---|---|
-| **Meeting** | The **Language** control beside the meeting link when you send a bot; `language` / `allowed_languages` on `POST /bots`; the agent's `request_meeting_bot` tool | whoever sends the bot |
-| **Person** | Settings → **Transcription language**; `PUT /user/transcription` | each person, for their own bots |
+| **Meeting** | `language` / `allowed_languages` on `POST /bots`; the same arguments of the MCP tool `request_meeting_bot` | whoever sends the bot |
+| **Person** | `PUT /user/transcription` | each person, for their own bots |
 | **Your history** | nothing to set: with no person default, the languages your last 10 finished meetings were spoken in (each at least 5% of their lines, 2 or 3 of them) | automatic |
 | **Deployment** | Helm `meetingApi.transcriptionLanguage` / `meetingApi.transcriptionAllowedLanguages`; env `DEFAULT_TRANSCRIPTION_LANGUAGE` / `DEFAULT_TRANSCRIPTION_ALLOWED_LANGUAGES` | the operator |
 
@@ -67,7 +67,7 @@ history, then deployment, then auto-detect.** History only restricts detection t
 already speak (`source: "history"`); a single language, or fewer than 50 lines, sets nothing. A meeting that says `de` is pinned to German even when the person's default is
 "German or English". To force auto-detect over every default for one meeting, send `language: "auto"`.
 
-Every way a bot is started gets the same answer: the API, the dashboard, the agent's tool, a calendar
+Every way a bot is started gets the same answer: the API, the dashboard, an MCP tool, a calendar
 auto-join and a bot started from an email invitation. A calendar auto-join and an email invitation have
 no meeting level, so they use the person's default, then the deployment's.
 
@@ -80,11 +80,9 @@ the level that chose it:
 
 ## Change it during the meeting
 
-On the live meeting page, the header shows the current language. The meeting's owner, and an owner or
-contributor of the workspace the meeting belongs to, can change it there. Readers see the language but
-cannot change it.
-
-The chat agent can change it too, with the `update_bot_config` tool. Over the API:
+The meeting's owner, and an owner or contributor of the workspace the meeting is bound to, can change it.
+A reader sees the language but cannot change it. An MCP client does it with the `update_bot_config` tool.
+Over the API:
 
 ```bash
 curl -X PUT "$API_BASE/bots/google_meet/abc-defg-hij/config" \
@@ -165,7 +163,7 @@ and in the Helm values table ([`meetings/shared/deploy/helm/README.md`](https://
 | Data | Writer | Readers |
 |---|---|---|
 | The person's default (`users.data.transcription_prefs.language`, `.allowed_languages`) | identity admin-api (`PUT /user/transcription`) | meeting-api, through bot-context |
-| The meeting's setting (`meetings.data.transcription_language`) | meeting-api: at spawn, and on an accepted live change | the API, the agent |
+| The meeting's setting (`meetings.data.transcription_language`) | meeting-api: at spawn, and on an accepted live change | the API |
 | The bot's running setting | the bot, from its invocation and each `reconfigure` | its transcription calls |
 | The deployment default | the operator (Helm values or env) | meeting-api |
 | The history level | nobody: computed at spawn from the person's completed meetings' segments, never stored apart from the meeting's setting | meeting-api |

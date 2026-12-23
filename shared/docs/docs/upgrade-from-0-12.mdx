@@ -200,8 +200,7 @@ a chat the store already holds, so it is safe to run again, and exits `1` if any
 `--clean` also deletes the old files of every chat whose read-back matched; leave it until you no
 longer need [Rollback](#rollback). `--clean --retire` deletes nothing: it moves every old chat file,
 including a copy that differs from the store's, to `<workspaces>/.sessions-retired/<run>/`, and
-`--restore` moves them back. Neither runs on its own; deploys and the Helm chart never run them. See
-[Shared chats](/minutes/shared-chats).
+`--restore` moves them back. Neither runs on its own; deploys and the Helm chart never run them.
 
 ### Secrets and passwords now required
 
@@ -570,11 +569,10 @@ On without configuration:
   [Database schema](#database-schema)): their metadata in the database, each turn's transcript in
   the recordings store under `sessions/` (Lite without object storage: `<state dir>/sessions`).
   Adding people to a chat is the `shared_chats` switch, off by default (see
-  [Unproven features are off by default](#unproven-features-are-off-by-default) and
-  [Shared chats](/minutes/shared-chats)).
+  [Unproven features are off by default](#unproven-features-are-off-by-default)).
 - **Voice notes.** The microphone in the chats rail records a note that is transcribed live and kept
   as a meeting (platform `voice_note`). Limits: `VOICE_NOTE_MAX_DURATION_SEC` (default `1800`) and
-  `VOICE_NOTE_IDLE_TIMEOUT_SEC` (default `120`) on meeting-api. See [Voice notes](/minutes/voice-notes).
+  `VOICE_NOTE_IDLE_TIMEOUT_SEC` (default `120`) on meeting-api. See [Voice notes](/how-to/voice-notes).
 
 None of these is on until you configure it:
 
@@ -582,9 +580,9 @@ None of these is on until you configure it:
   `calls` (`docker compose --profile calls up -d livekit`) with `LIVEKIT_URL`, `LIVEKIT_API_KEY` and
   `LIVEKIT_API_SECRET` in `.env`; Helm `livekit.enabled: true` and `livekit.url`; not in Lite. The
   firewall must admit the UDP media range. Also switch on `calls` in `VEXA_FEATURES`. See
-  [Calls](/minutes/calls).
+  [Calls](/how-to/calls).
 
-- **Minutes**, the terminal's chat, meetings and workspaces. See [Minutes](/minutes/overview).
+- **Minutes**, the terminal's chat, meetings and workspaces.
 - **Connections**: Gmail, Calendar, Git and custom services, held by the new credential broker
   (Compose and Helm, not Lite). Keep its store key: on Helm set `credentialBroker.existingSecret`;
   losing it makes every stored credential unreadable. See [Connections](/connections).
