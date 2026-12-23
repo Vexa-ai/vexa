@@ -8,8 +8,8 @@ afterwards and put it through any speech-to-text you like: a batch job overnight
 GPU, a vendor Vexa never talks to.
 
 **Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
-account and copy your key from [your account page](https://vexa.ai/account) — free credit, no card
-required. Self-hosted: `make all` prints a key when the stack comes up.
+account and copy your key from [your account page](https://vexa.ai/account).
+Self-hosted: `make all` prints a key when the stack comes up.
 
 To keep the live transcript and only change the engine behind it, see
 [Use a custom STT endpoint](/how-to/custom-stt).
@@ -59,6 +59,9 @@ curl -H "X-API-Key: $API_KEY" \
 The answer is `audio/webm` or `audio/wav`, by the recording's `format`, and honours HTTP `Range`, so a
 transfer can be resumed or streamed. [Retrieve a meeting recording](/how-to/recordings) has the rest:
 saving under a file name, where the bytes live, and deletion.
+
+Vexa can also transcribe the recording itself, once the deployment switches it on:
+[Get a transcript from a recording](/how-to/recordings#get-a-transcript-from-a-recording).
 
 From here it is an ordinary audio file. It holds the whole meeting mixed together: speaker names exist
 only in a transcript, so your own tool has to separate the speakers.
