@@ -21,16 +21,18 @@
  *    describing chunk 0 (EBML + Segment + first Cluster) then Cluster-only
  *    chunks; stacking the Clusters inside the Segment yields a valid container.
  *    (ffmpeg's concat demuxer would drop the Cluster-only inputs — so NOT ffmpeg.)
- *  - wav: RIFF-aware merge — strip each chunk's 44-byte header, sum the PCM
- *    payloads, prepend one corrected master header (fmt copied from chunk 0).
+ *  - wav: RIFF-aware merge — find each chunk's `fmt ` and `data`, sum the PCM
+ *    payloads, prepend one corrected master header (fmt taken from chunk 0).
  */
 
 const WAV_HEADER_BYTES = 44;
+const WAVE_FORMAT_EXTENSIBLE = 0xfffe;
 
 /** Walk the RIFF chunk list (id(4) + size(4) + body, odd bodies padded to even) for `fmt ` and
  *  `data`. A standard WAV carries chunks between them — ffmpeg writes LIST/INFO by default — so
  *  `data` is located, never assumed at offset 36. `fmtChunk` is the 16-byte PCM fmt body copied
- *  verbatim into the master; a longer body (WAVE_FORMAT_EXTENSIBLE) is truncated to that prefix.
+ *  verbatim into the master. A WAVE_FORMAT_EXTENSIBLE body is cut to that prefix with the real
+ *  format tag, which it keeps in its subformat, put back: 0xFFFE means nothing without the rest.
  *  The payload is the data body by its declared size, falling back to the rest of the buffer when
  *  that size is 0 or overruns — a streaming writer stamps a placeholder and appends. */
 function parseWavHeader(buf: Buffer): { fmtChunk: Buffer; payload: Buffer } {
@@ -47,6 +49,8 @@ function parseWavHeader(buf: Buffer): { fmtChunk: Buffer; payload: Buffer } {
     if (id === "fmt ") {
       if (bodyAt + 16 > buf.length) throw new Error("WAV 'fmt ' chunk runs past the end of the buffer");
       fmtChunk = buf.subarray(bodyAt, bodyAt + 16);
+      if (fmtChunk.readUInt16LE(0) === WAVE_FORMAT_EXTENSIBLE && size >= 40 && bodyAt + 40 <= buf.length)
+        fmtChunk = Buffer.concat([buf.subarray(bodyAt + 24, bodyAt + 26), fmtChunk.subarray(2)]);
     } else if (id === "data") {
       if (fmtChunk === null) throw new Error("WAV chunk has 'data' before any 'fmt ' chunk");
       const end = size > 0 && size <= buf.length - bodyAt ? bodyAt + size : buf.length;

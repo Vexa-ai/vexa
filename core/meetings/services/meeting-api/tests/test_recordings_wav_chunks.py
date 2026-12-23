@@ -104,6 +104,20 @@ def test_ffmpeg_wav_uploads_and_plays_over_http(_internal_secret):
     assert raw.content[44:] == bytes([0]) * _PCM_LEN + bytes([1]) * _PCM_LEN
 
 
+def test_an_extensible_header_becomes_the_plain_header_of_its_subformat():
+    """0xFFFE says "the format is in the subformat"; without the subformat it names no format."""
+    from meeting_api.recording_codec import build_recording_master
+
+    pcm = _FMT[8:]
+    subformat = struct.pack("<H", 1) + bytes.fromhex("000000001000800000aa00389b71")
+    fmt = b"\xfe\xff" + pcm[2:] + struct.pack("<HHI", 22, 16, 4) + subformat
+    data = struct.pack("<4sI", b"data", _PCM_LEN) + b"\x05" * _PCM_LEN
+    body = struct.pack("<4sI", b"fmt ", len(fmt)) + fmt + data
+    master = build_recording_master([struct.pack("<4sI4s", b"RIFF", 4 + len(body), b"WAVE") + body], "wav")
+    assert master[20:36] == pcm
+    assert master[44:] == b"\x05" * _PCM_LEN
+
+
 # ── genuinely unparsable bytes: typed 422, never a 500 ───────────────────────────────────────────
 
 

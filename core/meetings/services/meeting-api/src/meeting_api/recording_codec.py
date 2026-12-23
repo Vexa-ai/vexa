@@ -45,6 +45,7 @@ _WAV_FORMAT = b"WAVE"
 # A canonical PCM WAV header is exactly 44 bytes:
 # RIFF<sz4>WAVE fmt <16><fmt-chunk-16-bytes> data<datasz4>
 _WAV_HEADER_BYTES = 44
+_WAVE_FORMAT_EXTENSIBLE = b"\xfe\xff"
 
 
 class InvalidRecordingChunk(ValueError):
@@ -65,8 +66,8 @@ def _parse_wav_header(buf: bytes) -> Tuple[bytes, bytes]:
 
     ``fmt_chunk_bytes`` is the 16-byte fmt body (PCM format, channels, sample-rate, byte-rate,
     block-align, bits-per-sample) copied verbatim into the master so it inherits the source PCM
-    format; a longer body (WAVE_FORMAT_EXTENSIBLE) is truncated to its 16-byte PCM prefix. The
-    payload is the data body by its declared size, falling back to the rest of the buffer when the
+    format. A WAVE_FORMAT_EXTENSIBLE body is cut to that prefix with the real format tag, which it
+    keeps in its subformat, put back: 0xFFFE means nothing without the rest. The payload is the data body by its declared size, falling back to the rest of the buffer when the
     size is 0 or overruns — a streaming writer stamps a placeholder size and appends. Raises
     ``InvalidRecordingChunk`` for bytes that are not a parsable RIFF/WAVE with both chunks.
     """
@@ -85,6 +86,8 @@ def _parse_wav_header(buf: bytes) -> Tuple[bytes, bytes]:
             if body_at + 16 > len(buf):
                 raise InvalidRecordingChunk("WAV 'fmt ' chunk runs past the end of the buffer")
             fmt_body = buf[body_at:body_at + 16]
+            if fmt_body[:2] == _WAVE_FORMAT_EXTENSIBLE and size >= 40 and body_at + 40 <= len(buf):
+                fmt_body = buf[body_at + 24:body_at + 26] + fmt_body[2:]
         elif chunk_id == b"data":
             if fmt_body is None:
                 raise InvalidRecordingChunk("WAV chunk has 'data' before any 'fmt ' chunk")
