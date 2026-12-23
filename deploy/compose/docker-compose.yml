@@ -1106,17 +1106,13 @@ services:
       # fastapi-guard edge layer (edge_guard.py): per-IP throttle + auto-ban at the edge.
       # ON by default with generous limits (protection that ships dark protects
       # nobody). Opt out with GUARD_ENABLED=false in .env; all keys interpolate from .env.
-      # GUARD_WS_ENABLED is the optional /ws connect guard (off, opt-in), run directly by
-      # fastapi-guard's own guard_websocket with the SAME SecurityConfig as the HTTP layer.
-      # Requires GUARD_ENABLED=true - boot refuses otherwise, naming both vars. The ban
-      # store and rate window are Redis-shared when GUARD_ENABLE_REDIS=true, per-process
-      # otherwise.
+      # GUARD_WS_ENABLED also guards /ws connects (off, opt-in), with the same settings and ban store.
       - GUARD_ENABLED=${GUARD_ENABLED:-true}
       - GUARD_WS_ENABLED=${GUARD_WS_ENABLED:-false}
       - GUARD_ENABLE_REDIS=${GUARD_ENABLE_REDIS:-true}
       - GUARD_RATE_LIMIT_RPM=${GUARD_RATE_LIMIT_RPM:-600}
       - GUARD_RATE_LIMIT_WINDOW=${GUARD_RATE_LIMIT_WINDOW:-60}
-      - GUARD_AUTO_BAN_RATE_LIMIT=${GUARD_AUTO_BAN_RATE_LIMIT:-true}
+      - GUARD_AUTO_BAN_RATE_LIMIT=${GUARD_AUTO_BAN_RATE_LIMIT:-false}
       - GUARD_AUTO_BAN_THRESHOLD=${GUARD_AUTO_BAN_THRESHOLD:-10}
       - GUARD_AUTO_BAN_DURATION=${GUARD_AUTO_BAN_DURATION:-3600}
       - GUARD_IP_WHITELIST=${GUARD_IP_WHITELIST:-}

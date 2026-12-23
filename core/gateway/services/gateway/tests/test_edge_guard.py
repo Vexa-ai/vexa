@@ -45,10 +45,7 @@ from gateway.ratelimit import PerUserRateLimiter
 async def _reset_guard_process_state() -> AsyncIterator[None]:
     """Reset guard-core's process-global WS state between tests.
 
-    Phase 2 moved the WS rate limit / auto-ban onto guard-core library primitives, which
-    keep their own module-level stores (NOT the per-instance ``_WsGuard`` dict the old
-    hand-rolled code used, which ``reset_ws_guard`` rebuilt fresh each test). Three
-    singletons survive across tests otherwise:
+    Three module-level stores survive across tests otherwise:
 
     * ``ip_ban_manager`` (``guard_core.handlers.ipban_handler``) - the ban store the WS
       check and HTTP pipeline share. Its own ``reset()`` clears state in place, which
@@ -196,26 +193,61 @@ class TestGuardWiring:
         assert _env_bool("GUARD_ENABLED_TEST", False) is False
 
 
-class TestWsGuardPreflight:
-    """``apply_guard`` refuses to boot a config where the WS guard would have no
-    SecurityMiddleware to resolve its SecurityConfig from."""
+@pytest.fixture(autouse=True)
+def _reset_ws_state() -> None:
+    from gateway import edge_guard
 
-    def test_ws_enabled_without_guard_enabled_refuses_boot(self, monkeypatch) -> None:
-        """GUARD_WS_ENABLED=true with GUARD_ENABLED=false names both vars."""
+    edge_guard._WS_ALONE.clear()
+    edge_guard._WS_BANNED_UNTIL.clear()
+    edge_guard._WS_OVER_LIMIT.clear()
+
+
+class TestWsGuardWithoutTheHttpGuard:
+    async def test_ws_is_guarded_with_the_http_guard_off(self, monkeypatch) -> None:
+        """GUARD_ENABLED=false with GUARD_WS_ENABLED=true still limits /ws, from the same settings."""
         monkeypatch.setenv("GUARD_WS_ENABLED", "true")
         monkeypatch.setenv("GUARD_ENABLED", "false")
-        with pytest.raises(ConfigError, match="GUARD_WS_ENABLED") as exc_info:
-            apply_guard(FastAPI())
-        assert "GUARD_ENABLED" in str(exc_info.value)
-
-    def test_ws_enabled_with_guard_enabled_boots_fine(self, monkeypatch) -> None:
-        """The same toggle with GUARD_ENABLED left at its true default installs the
-        middleware normally - only the WS-without-HTTP combination is refused."""
-        monkeypatch.setenv("GUARD_WS_ENABLED", "true")
-        monkeypatch.delenv("GUARD_ENABLED", raising=False)
+        monkeypatch.setenv("GUARD_RATE_LIMIT_RPM", "1")
         app = FastAPI()
-        apply_guard(app, config=_enforcing_config())
-        assert _guard_middleware(app) is not None
+        apply_guard(app)
+        assert _guard_middleware(app) is None
+        codes = []
+        for _ in range(2):
+            ws = FakeWS(client_host="10.0.77.1", config=None)
+            await run_multiplex(ws, FakeAuthorizer(valid_key=VALID_KEY), FakeRedis())
+            codes.append(ws.close_code)
+        assert codes == [4401, 1008]
+
+
+class TestGuardLogs:
+    def test_the_gateways_own_credentials_are_masked(self) -> None:
+        cfg = build_guard_config()
+        assert {"key", "token", "api_key"} <= set(cfg.log_sensitive_params)
+        assert "sec-websocket-protocol" in cfg.log_sensitive_headers
+
+
+class TestWsOnlyBan:
+    async def test_an_over_limit_address_is_banned_on_ws_alone(self, monkeypatch) -> None:
+        """Without GUARD_AUTO_BAN_RATE_LIMIT the ban outlives the rate window on /ws and leaves HTTP open."""
+        from gateway import edge_guard
+
+        clock = {"t": 1000.0}
+        monkeypatch.setattr(edge_guard, "time", SimpleNamespace(monotonic=lambda: clock["t"]))
+        monkeypatch.setenv("GUARD_WS_ENABLED", "true")
+        cfg = _enforcing_config(rate_limit=1, enable_ip_banning=True, auto_ban_threshold=2,
+                                auto_ban_duration=3600)
+
+        async def connect() -> FakeWS:
+            ws = FakeWS(client_host="10.0.77.2", config=cfg)
+            await run_multiplex(ws, FakeAuthorizer(valid_key=VALID_KEY), FakeRedis())
+            return ws
+
+        assert (await connect()).close_code == 4401
+        assert [(await connect()).close_reason for _ in range(3)] == [
+            "Rate limit exceeded", "Rate limit exceeded", "IP banned"]
+        assert not await ip_ban_manager.is_ip_banned("10.0.77.2")
+        clock["t"] += 3601
+        assert (await connect()).close_reason == "Rate limit exceeded"
 
 
 class TestGuardEnvValidation:
@@ -612,12 +644,9 @@ def _ws_app_for(config: Optional[SecurityConfig]) -> Any:
     """A minimal ``app`` double for ``websocket.scope["app"]``, shaped the way
     ``guard_websocket``'s own ``_find_security_config`` expects it: ``user_middleware`` is a
     list of entries with a ``cls`` and a ``kwargs`` dict, and it looks for the one whose
-    ``cls is SecurityMiddleware`` and reads ``kwargs["config"]`` off it. This replaces the old
-    ``reset_ws_guard(cfg)`` singleton - each ``FakeWS(config=...)`` now carries its own
-    resolvable config, exactly as a real app's ``apply_guard(app, config=...)`` would produce.
-    ``config=None`` yields no such entry, so ``guard_websocket`` raises its own RuntimeError
-    (no SecurityMiddleware registered) - the same as a real app that never called
-    ``apply_guard``."""
+    ``cls is SecurityMiddleware`` and reads ``kwargs["config"]`` off it. Each ``FakeWS(config=...)``
+    carries its own config, as ``apply_guard(app, config=...)`` would register it. ``config=None``
+    yields no such entry, as in an app whose HTTP guard is off."""
     middleware = []
     if config is not None:
         middleware.append(
@@ -633,8 +662,7 @@ class FakeWS:
     with ``Request``). ``.headers`` is a real Starlette ``Headers`` (case-insensitive),
     matching production and what ``extract_client_ip`` expects (it looks up
     ``X-Forwarded-For`` by that exact casing). ``config`` (via :func:`_ws_app_for`) is what
-    ``guard_websocket`` resolves its ``SecurityConfig`` from, replacing the old
-    ``reset_ws_guard`` singleton. No inbound frames - a denied connect never reaches the
+    ``guard_websocket`` resolves its ``SecurityConfig`` from. No inbound frames - a denied connect never reaches the
     frame loop, and a clean IP test asserts it passes the guard (then hits the auth layer,
     which closes 4401 on a missing key). ``scope["path"]`` matches the real ``/ws`` route
     (``app.py``'s ``@app.websocket("/ws")``): fastapi-guard 8.0.0 scans the handshake through
@@ -929,13 +957,7 @@ class TestWsGuard:
     @pytest.mark.asyncio
     async def test_whitelist_cidr_bypasses_ws_guard(self, monkeypatch) -> None:
         """#565: a CIDR in GUARD_IP_WHITELIST should bypass the WS guard's rate limit even
-        when the IP is over it, mirroring guard-core's HTTP ``RateLimitCheck`` (which skips
-        a whitelisted ``request.state.is_whitelisted``). fastapi-guard 7.8.0's
-        ``guard_websocket`` does not carry that skip - it calls ``check_rate_limit_by_ip``
-        unconditionally once the IP is resolved and allowed - so a whitelisted IP is
-        rate-limited on ``/ws`` today. ``10.0.0.0/16`` whitelist → 10.0.5.5 is contained;
-        the loop below expects it to pass every time despite ``rate_limit=1``, which fails
-        on the second connect under 7.8.0."""
+        when the IP is over it, as on HTTP."""
         monkeypatch.setenv("GUARD_WS_ENABLED", "true")
         cfg = _enforcing_config(
             rate_limit=1,
@@ -956,7 +978,7 @@ class TestWsGuard:
 
     @pytest.mark.asyncio
     async def test_whitelist_exclusive_blocks_unlisted_ip(self, monkeypatch) -> None:
-        """SWAP A / audit 5.4 (deliberate behavior change): guard-core's
+        """On ``/ws`` as on HTTP, guard-core's
         ``check_ip_access`` treats a non-empty whitelist as EXCLUSIVE - an IP that is
         NOT on it is blocked outright, the blacklist is never consulted. The OLD
         hand-rolled ``_ip_matches``-based check only used the whitelist as a bypass

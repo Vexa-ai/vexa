@@ -136,34 +136,16 @@ async def run_multiplex(ws: WebSocket, authorizer: Authorizer, redis: RedisBus, 
     """
     # --- optional WS guard hook (GUARD_WS_ENABLED, default false) ---
     # HTTP SecurityMiddleware does not intercept /ws (Starlette middleware is HTTP-only).
-    # When the toggle is on, fastapi-guard's own guard_websocket runs the same checks as
-    # the HTTP layer, against the SAME SecurityConfig apply_guard installed (ban store, IP
-    # lists, a per-IP rate limit isolated under endpoint_path="ws", auto-ban via the same
-    # knob pair), and denies a banned/blocked/over-limit IP at connect. Called directly
-    # here, not through FastAPI's Depends, so the route in create_app stays pure and the
-    # check stays where the tests drive it. Opt-in: the default (false) leaves the WS path
-    # unchanged so the conformance harness observes zero change. edge_guard.py carries no
-    # WS-specific glue any more; it only builds the shared config and installs the
-    # middleware guard_websocket looks up.
-    #
-    # PRE-ACCEPT: guard_websocket runs before ws.accept(), so a denied IP never gets a
-    # WebSocket upgrade. On denial it raises starlette's WebSocketException; closing with
-    # its code and reason before accept turns the rejection into an HTTP 403 to the
-    # upgrade request (Starlette forwards a pre-accept websocket.close unchanged, and
-    # uvicorn maps that to 403 - no upgrade, no frames). A data frame cannot be sent
-    # before accept, so the client sees the 403 alone, never a JSON error frame. Nothing
-    # else is caught here: a RuntimeError from guard_websocket (no SecurityMiddleware
-    # registered) is left loud, and apply_guard's own preflight check refuses to boot
-    # with GUARD_WS_ENABLED=true and GUARD_ENABLED=false, so that combination cannot
-    # reach production.
+    # guard_ws runs before ws.accept(), so a refused address gets an HTTP 403 to its upgrade request
+    # and never a socket.
     from .ratelimit import env_truthy
 
     if env_truthy(os.getenv("GUARD_WS_ENABLED")):
-        from guard.websocket import guard_websocket
+        from .edge_guard import guard_ws
         from starlette.exceptions import WebSocketException
 
         try:
-            await guard_websocket(ws)
+            await guard_ws(ws)
         except WebSocketException as exc:
             log_event(
                 "ws_connect_rejected",
