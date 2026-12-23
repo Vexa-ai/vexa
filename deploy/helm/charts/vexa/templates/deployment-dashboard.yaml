@@ -55,6 +55,9 @@ spec:
           {{- end }}
           env:
             {{- with include "vexa.extraCA.env" . }}{{ . | trim | nindent 12 }}{{ end }}
+            # Which switchable features the pages offer (the same list the services read).
+            - name: VEXA_FEATURES
+              value: {{ .Values.features | default "" | quote }}
             - name: VEXA_API_URL
               value: "http://{{ include "vexa.componentName" (list . "gateway") }}:{{ .Values.gateway.service.port }}"
             - name: VEXA_ADMIN_API_URL

@@ -4,10 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .gaps import _epoch
-
-#: A start at or above this is an epoch second: an offset into a meeting never comes near it.
-EPOCH_THRESHOLD_S = 1_000_000_000  # 2001-09-09
+from .gaps import EPOCH_THRESHOLD_S, _epoch
 
 
 def in_time_order(segments, meeting_start: Any) -> list:

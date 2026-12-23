@@ -216,7 +216,7 @@ class BotAccounts:
     clock: Callable[[], float] = time.time
     policy: Callable[[], str] = company_bot_use
     #: Whether ``VEXA_FEATURES`` serves ``browser_bots`` (read on every call, as the route gate does).
-    feature_on: Callable[[], bool] = _feature.switched_on
+    feature_on: Callable[[], bool] = lambda: _feature.switched_on(_feature.FEATURE)
 
     # ── shared ────────────────────────────────────────────────────────────────────────────────
     @property
@@ -817,7 +817,7 @@ class BotAccounts:
             if not self.feature_on():
                 # VEXA_FEATURES without browser_bots closes the explicit signed-in path too, with the
                 # /bot-accounts routes' own refusal body.
-                raise BotAccountRefused(403, _feature.refusal())
+                raise BotAccountRefused(403, _feature.refusal(_feature.FEATURE, _feature.SUMMARY))
             if platform is None:
                 raise BotAccountRefused(422, f"a {meeting_platform} bot cannot join as a bot account")
             account, _ = await self._get_account(choice, actor=owner_of(user_id))

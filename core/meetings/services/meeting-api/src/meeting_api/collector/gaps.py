@@ -14,6 +14,9 @@ from typing import Any, Dict, List, Optional
 
 from ..runtime_fault import safe_text
 
+#: A start at or above this is an epoch second: an offset into a meeting never comes near it.
+EPOCH_THRESHOLD_S = 1_000_000_000  # 2001-09-09
+
 
 def _epoch(iso: Any) -> Optional[float]:
     if isinstance(iso, datetime):
@@ -62,9 +65,9 @@ def render_gaps(raw: Any, meeting_start: Any) -> List[Dict[str, Any]]:
             item["speaker"] = g["speaker"]
         # Epoch-second ranges sit on the meeting's clock; a range already relative (a producer that
         # timed from zero) is used as is.
-        if start >= 1e9 and origin is not None:
+        if start >= EPOCH_THRESHOLD_S and origin is not None:
             a, b = start - origin, end - origin
-        elif start < 1e9:
+        elif start < EPOCH_THRESHOLD_S:
             a, b = float(start), float(end)
         else:
             a = b = None

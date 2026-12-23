@@ -64,7 +64,7 @@ def test_off_by_default_every_public_route_refuses(env, method, path):
     rig = Rig()
     r = rig.client.request(method, path, headers=rig.as_(OWNER), json={"platform": "google"})
     assert r.status_code == 403, r.text
-    assert r.json() == {"detail": feature.refusal()}
+    assert r.json() == {"detail": feature.refusal(feature.FEATURE, feature.SUMMARY)}
     assert rig.runtime.specs == []          # nothing was spawned
 
 
@@ -82,7 +82,7 @@ def test_off_the_internal_routes_are_not_the_feature(env):
     rig = Rig()
     r = rig.client.put("/internal/bot-accounts/sessions/s1/profile",
                        headers={"Authorization": "Bearer nope"}, json={"files": []})
-    assert r.status_code != 403 or r.json().get("detail", {}) != feature.refusal()
+    assert r.status_code != 403 or r.json().get("detail", {}) != feature.refusal(feature.FEATURE, feature.SUMMARY)
 
 
 @pytest.mark.parametrize("raw", ["all", "browser_bots"])

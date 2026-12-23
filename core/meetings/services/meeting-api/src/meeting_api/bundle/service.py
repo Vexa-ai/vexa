@@ -25,6 +25,7 @@ from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from typing import BinaryIO, Callable, Optional
 
+from ..collector.segment_time import EPOCH_THRESHOLD_S
 from ..runtime_fault import safe_text
 from ..statuses import BOT_RUNNING_STATUSES
 from .codec import (
@@ -36,9 +37,6 @@ from .codec import (
     write_bundle,
 )
 
-# A segment start at or past this is an absolute epoch second, below it an offset from the start
-# (the same discrimination the transcript read applies — ``collector.adapters._fill_absolute_times``).
-_EPOCH_THRESHOLD_S = 1_000_000_000
 # The meeting statuses with a bot in flight: there is no finished meeting to export yet.
 _LIVE_STATUSES = BOT_RUNNING_STATUSES
 #: The annotation key the duplicate check reads: flat, so a containment filter finds it on any store.
@@ -91,7 +89,7 @@ def _relative(seg: dict, base: Optional[datetime], key: str, abs_key: str) -> fl
         value = float(seg.get(key) or 0.0)
     except (TypeError, ValueError):
         return 0.0
-    if value >= _EPOCH_THRESHOLD_S and base is not None:
+    if value >= EPOCH_THRESHOLD_S and base is not None:
         value = value - base.timestamp()
     return max(0.0, round(value, 3))
 

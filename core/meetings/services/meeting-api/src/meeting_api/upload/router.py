@@ -18,7 +18,7 @@ from typing import Awaitable, Callable, Optional
 import httpx
 from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Query, Request
 
-from ..bot_accounts import feature
+from .. import features
 from ..collector.transcript_import import normalize_segments, parse_instant, session_uid_for
 from ..lifecycle.stop_router import _resolve_user_id
 from ..obs import log_event
@@ -112,8 +112,8 @@ def build_router(store, backend: Callable[[int], Awaitable[tuple]], publish: Cal
         x_user_id: Optional[str] = Header(default=None),
     ):
         user_id = _resolve_user_id(x_user_id)
-        if not feature.switched_on(FEATURE):
-            raise HTTPException(status_code=403, detail=feature.refusal(FEATURE, SUMMARY))
+        if not features.switched_on(FEATURE):
+            raise HTTPException(status_code=403, detail=features.refusal(FEATURE, SUMMARY))
         if authority_configured:
             raise HTTPException(status_code=403, detail="this deployment's service authority admits bots only")
         started = parse_instant(started_at)
