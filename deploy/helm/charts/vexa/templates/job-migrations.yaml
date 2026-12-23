@@ -50,7 +50,8 @@ spec:
           # admin-api owns the one schema (identity + meetings) and its convergence; the Job is that
           # convergence run BEFORE any new admin-api or meeting-api pod starts, so both roll
           # new-beside-old. Additive and idempotent, so the old pods keep serving on the new schema.
-          {{- $migrationImage := dict "repository" (default .Values.adminApi.image.repository .Values.migrations.image.repository) "tag" (default .Values.adminApi.image.tag .Values.migrations.image.tag) "digest" (default .Values.adminApi.image.digest .Values.migrations.image.digest) }}
+          {{- /* admin-api's image unless migrations.image names its own; an own tag also drops the inherited digest. */}}
+          {{- $migrationImage := dict "repository" (default .Values.adminApi.image.repository .Values.migrations.image.repository) "tag" (default .Values.adminApi.image.tag .Values.migrations.image.tag) "digest" (.Values.migrations.image.digest | default (ternary "" .Values.adminApi.image.digest (not (empty .Values.migrations.image.tag)))) }}
           image: {{ include "vexa.imageRef" (dict "root" . "image" $migrationImage "useGlobalTag" true) | quote }}
           imagePullPolicy: {{ .Values.global.imagePullPolicy }}
           command: ["python", "-m", "admin_api.migrate"]

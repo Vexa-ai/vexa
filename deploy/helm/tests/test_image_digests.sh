@@ -29,14 +29,19 @@ grep -q 'image: "vexaai/vexa-gateway:one"' <<<"$(render --set global.imageTag=on
 echo "  OK: empty digest preserves tag references"
 
 pinned=(--set global.imageTag=)
-for component in gateway adminApi meetingApi runtime agentApi terminal dashboard; do
+for component in gateway adminApi meetingApi runtime agentApi terminal dashboard mcp signals credentialBroker flows crm; do
   pinned+=(--set "$component.image.tag=" --set "$component.image.digest=$DIGEST")
 done
-out="$(render "${pinned[@]}" --set dashboard.enabled=true)"
+all=(--set dashboard.enabled=true --set migrations.enabled=true --set mcp.enabled=true --set signals.enabled=true
+     --set credentialBroker.enabled=true --set flows.enabled=true --set crm.enabled=true --set crm.orgId=1)
+out="$(render "${pinned[@]}" "${all[@]}")"
 for image in vexaai/vexa-gateway vexaai/vexa-admin-api vexaai/vexa-meeting-api vexaai/vexa-runtime \
-             vexaai/vexa-agent-api vexaai/vexa-terminal vexaai/dashboard; do
+             vexaai/vexa-agent-api vexaai/vexa-terminal vexaai/dashboard vexaai/vexa-mcp vexaai/vexa-signals \
+             vexaai/vexa-credential-broker vexaai/vexa-flows vexaai/vexa-crm; do
   grep -q "image: \"$image@$DIGEST\"" <<<"$out" || fail "$image is not pinned"
+  if grep -q "$image:" <<<"$out"; then fail "$image is also rendered by tag"; fi
 done
+grep -A1 'name: AGENT_IMAGE$' <<<"$out" | grep -q "vexaai/vexa-agent-api@$DIGEST" || fail "the spawned agent image is not pinned"
 echo "  OK: every component with image.digest renders repository@sha256"
 
 one=(--set global.imageTag= --set gateway.image.tag=)

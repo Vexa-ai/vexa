@@ -395,6 +395,7 @@ mcp:
   image:
     repository: vexaai/vexa-mcp
     tag: ""                 # empty → the chart's release, v<appVersion> (never a moving tag)
+    digest: ""
   service:
     port: 8010
   logLevel: "info"
@@ -539,7 +540,7 @@ gateway:
   image:
     repository: vexaai/vexa-gateway
     tag: ""                 # empty → the chart's release, v<appVersion> (never a moving tag)
-    digest: ""
+    digest: ""              # sha256:<64 hex>; needs image.tag and global.imageTag empty
   service:
     type: ClusterIP
     port: 8000
@@ -907,6 +908,7 @@ crm:
   image:
     repository: vexaai/vexa-crm
     tag: ""
+    digest: ""
   # How often agent-api reads each workspace's record links at its head commit (seconds).
   referencesPollSeconds: 30
   # Days crm_audit keeps a row; crm-api removes older rows hourly through crm_purge_audit(), the only
@@ -1056,6 +1058,7 @@ signals:
   image:
     repository: vexaai/vexa-signals
     tag: ""                 # empty → the chart's release, v<appVersion> (never a moving tag)
+    digest: ""
   # flows-api's address, where wakes go (POST /events/signal). Empty: no flows here, wakes are dropped.
   flowsApiUrl: ""
   # Internal hosts (exact names) and networks (CIDR) the signal model's base_url (_global/POLICIES.md)
@@ -1067,6 +1070,7 @@ credentialBroker:
   image:
     repository: vexaai/vexa-credential-broker
     tag: ""                 # empty → the chart's release, v<appVersion> (never a moving tag)
+    digest: ""
   service:
     type: ClusterIP
     port: 8100
@@ -1400,6 +1404,7 @@ flows:
   image:
     repository: vexaai/vexa-flows
     tag: ""                           # empty → v<appVersion>; global.imageTag wins when set
+    digest: ""
   workerReplicas: 2
   # The database the flows tables live in. Empty (the default): the main database, database.name,
   # as Compose and Lite run it, and covered by any backup of that database. Vexa never creates a
