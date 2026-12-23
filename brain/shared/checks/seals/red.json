@@ -68,10 +68,5 @@
   "owner": "C11",
   "finding": "F18",
   "since": "T0"
- },
- "core/tests/84_land_no_heads.py": {
-  "owner": "none yet: waits on a schema step for b2_land_kinds",
-  "finding": "while some node has no node_head row (a database written before step 103 and not yet filled; a new one has them all), a landing of five refuse-mode kinds reads node 6 times and one of one kind 2 times: since step 115 PostgreSQL 17 and 18 read the records again for every kind (16 reads them once). The answers are right; the cost grows with the number of kinds",
-  "since": "step 115"
  }
 }
