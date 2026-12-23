@@ -1,7 +1,7 @@
 # ADR 0047 — A CRM alongside workspaces: stable entities across the organisation
 
-**Status:** accepted · 2026-10-13 · founder direction (2026-10-12, 2026-10-13) ·
-[#1783](https://github.com/Vexa-ai/vexa/issues/1783) · decision 6 is a default the founder may strike ·
+**Status:** accepted · 2026-10-13 ·
+[#1783](https://github.com/Vexa-ai/vexa/issues/1783) · decision 6 is a default that may be struck ·
 builds on ADR-0036/0037 (one MCP assembled at the gateway from domain manifests), ADR-0040 (the
 credential broker), ADR-0041 (signed identity), ADR-0046 (flows react to events) and ADR-0048
 (sessions, the leak rule) · applies P3, P11, P18, P20 and P23
@@ -13,10 +13,9 @@ at knowledge and bad at state that many groups share about one company or one pe
 the stage, the last contact, what we promised. That state today is either copied into several
 workspaces (and drifts) or kept outside the product.
 
-The founder's direction: *"we also want crm alongside workspaces so we could have stable entities
-across organization as well as workspaces so this way we have both crm and workspaces"* (2026-10-13);
-earlier, an entity registry which is the CRM, *"the access is workspace membership + crm access"*
-and *"crm should backlink to workspaces mentioned"* (2026-10-12).
+The direction: a CRM alongside workspaces, so that the organisation has stable entities as well as
+workspaces. The CRM is the entity registry; access is workspace membership plus CRM access; and a
+CRM record links back to the workspaces that mention it.
 
 A working prototype exists (records with typed fields, per-person policies with record-type and
 field scopes and per-record grants, quarantine, deny answered as not found, import, proposals and
@@ -59,7 +58,7 @@ how it sits beside workspaces and is the decision the module is built against.
    from workspaces they are a member of** — others are omitted entirely, with no count. An admin sees
    all. The same rule holds in every view and in every agent tool answer.
 
-6. **Access: two gates, neither widens the other** *(default; the founder may strike)*.
+6. **Access: two gates, neither widens the other** *(default; may be struck)*.
    - The CRM policy is the authority: active, admin, per record type a read and write scope
      (`all` · `own` · `none`) with readable and writable fields, per-record grants, and imported rules.
    - In addition an admin may **bind a workspace to records**. Members of that workspace then get

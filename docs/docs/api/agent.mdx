@@ -8,8 +8,7 @@ description: "The control plane — dispatch a unit, stream a chat turn, manage 
 `/agent/*` and resolves your key, but no agent-api workload is deployed on either — every route on
 this page answers `502 {"detail":"upstream unreachable: ConnectError"}` on
 `https://api.cloud.vexa.ai`. Verified 2026-08-18 against the hosted gateway and the production
-cluster. Tracked as
-[vexa-platform#324](https://github.com/Vexa-ai/vexa-platform/issues/324).
+cluster.
 
 The two streamed routes fail worse than the rest: `POST /agent/chat` and `GET /agent/meeting/stream`
 open `200 text/event-stream` and close with **zero bytes** — no `error` frame, no `done` — so a
@@ -541,7 +540,7 @@ shaped by the host's provider. See [Repositories on GitLab](/minutes/workspaces#
 ## The company layer
 
 Optional. `_global` starts empty of company data and may stay that way: no request, sign-in, flow or
-operator verb waits for it (founder ruling 2026-10-08). Unless `VEXA_GLOBAL_SYSTEM_WORKSPACE_PATH`
+operator verb waits for it. Unless `VEXA_GLOBAL_SYSTEM_WORKSPACE_PATH`
 names a separate host repo, agent-api keeps `_global` in its own store and creates it empty at boot.
 
 `POST /api/global/ready` `{ author_email?, author_name? }` →

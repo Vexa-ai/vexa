@@ -716,7 +716,7 @@ probe), not inferred from planning docs.
   classifier concluded the bot had been live and persisted the run as `completed` with zero
   transcript — a failure the system reported as success. The stage now survives the stop, and such
   a run ends `failed` with `failure_stage` naming where it actually died. Reproduced on the deployed 0.12.14 build
-  (meeting 24336's own transition log records the illegal edge); the prior-era share of this
+  (one meeting's own transition log records the illegal edge); the prior-era share of this
   shape was ~49% of zero-segment completions.
   ([#807](https://github.com/Vexa-ai/vexa/issues/807))
 - **Cancelling a bot before it is admitted no longer re-spawns it three times.** The terminal

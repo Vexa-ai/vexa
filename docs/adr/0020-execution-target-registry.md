@@ -19,7 +19,7 @@ every stage's target + resources against it before execution.**
 
 - The registry is a contract: `deploy/contracts/execution-targets.v1` (schema + goldens + `validate.mjs`). It
   lists **targets** (name · arch · caps: docker/compose/amd64-bot/gpu/…) and **resources** (services,
-  credential-sets, storage, a meeting, a human gate). **Secrets are references only** (a store path or `env:<NAME>`),
+  credential-sets, storage, a meeting, a human gate). **Secrets are references only** (`vexa-secrets:<path>` or `env:<NAME>`),
   never values (P14) — enforced by the schema.
 - **Committed template** `deploy/execution-targets.example.json`; **gitignored real** file
   `deploy/execution-targets.json` (the user copies the template, references secrets, never copies them).

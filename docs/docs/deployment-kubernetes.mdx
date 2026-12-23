@@ -202,7 +202,7 @@ default. The agent also needs a model that does tool calling: for a self-hosted 
 `models.runner: openai-agent`, `models.llmBaseUrl` and, if the endpoint needs a key, `secrets.llmApiKey`. See
 [Agent tools on Kubernetes](/deployment-helm-agent-tools).
 
-`values-staging.yaml` and `values-test.yaml` show environment overlays. Chart tests
+`values-openshift.yaml` and `values-test.yaml` show environment overlays. Chart tests
 (`helm lint` + template tests) live under `deploy/helm/tests/`.
 
 **Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google

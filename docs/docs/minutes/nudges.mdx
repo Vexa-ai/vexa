@@ -54,7 +54,7 @@ Browsers block sound until you click once; **Enable sounds** does that.
 
 ## How it works
 
-flows owns delivery (PRD 0.13.4 D15). A card fact from crm (`crm.record.changed`, refs and lifecycle
+flows owns delivery. A card fact from crm (`crm.record.changed`, refs and lifecycle
 fields only) or a room item (`nudge.requested`) arms one row in flows' `delivery` table per person and
 item, at the item's `next_check_at`. The worker wakes due rows and, for each, asks crm whether the
 card is still open, waits on this person, and was seen or acted on (agent-api's read state for room

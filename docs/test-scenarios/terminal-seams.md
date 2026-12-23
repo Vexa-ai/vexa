@@ -89,7 +89,7 @@ deferred to an L4 eval with a frozen transcript fixture.
     controls: none                                 # no processing toggle, no model chips
     retired_endpoints: 404                         # /api/meeting/{start,process}
   note: >
-    PRD decision 34 replaced the row that stood here (terminal-processing-toggle-opt-in-copilot: the
+    This replaced the row that stood here (terminal-processing-toggle-opt-in-copilot: the
     proc:meeting:{key}:on flag -> watcher arm -> copilot dispatch). The product runs no model calls of
     its own beside the agent, so the seam is one stream with one producer.
 

@@ -39,7 +39,7 @@ Every agent turn mounts an ordered set `[_global, *normal, _system]`:
   `ensure_workspace_shareable` refuses them (✅). `_system` can be **surfaced read-only in the files
   panel via a toggle, hidden by default** (the key icon in the KNOWLEDGE header) (✅).
 - `_global` lives in the workspace store at `<VEXA_WORKSPACES_DIR>/_global`, created EMPTY at boot —
-  an empty `_global` is fine and nothing waits for it to be filled (founder ruling 2026-10-08). Set
+  an empty `_global` is fine and nothing waits for it to be filled. Set
   `VEXA_GLOBAL_SYSTEM_WORKSPACE_PATH` only to provision it from a separate host dir / synced branch,
   which the runtime then gives its own `:ro` bind; a configured path that is absent fails dispatch
   closed. The worker loads
@@ -373,7 +373,7 @@ A member's edits in a shared workspace surface live to the other members:
 - **Cross-workspace file search** — Find-file spans every active workspace, not just the primary; hits
   are tagged with their workspace and open against the right mount.
 - **README auto-pinned** when a shared workspace connects — collaborators land on the doc.
-- **The 6 s poll is the accepted change-feed** (owner ruling) — no SSE push needed.
+- **The 6 s poll is the accepted change-feed** — no SSE push needed.
 
 Delivery mechanics: **Lane W** serialises the attributed writer per shared repo
 (`core/agent/shared/adapters.py workspace_write_lock`); note the flock is not yet on the live commit

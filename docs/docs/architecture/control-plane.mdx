@@ -46,7 +46,7 @@ copilot (agent, the `proc:on` toggle) *processes* it. The cookbook layer is wher
 
 **Agent-domain control** (terminal → gateway → agent-api):
 - follow a live meeting — `GET /api/meeting/stream` (the transcript SSE; there is no second, in-product
-  processing lane to switch on — PRD decision 34)
+  processing lane to switch on)
 - chat with copilot — `POST /api/chat`
 - read meeting doc/notes — `GET /api/workspace/file` (`kg/entities/meeting/{native}.md`)
 - browse workspace — `GET /api/workspace/tree` (the user's workspace git repo = durable agent memory)
