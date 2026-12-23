@@ -166,6 +166,7 @@
     },
     {
       "key": "RUNTIME_STOP_GRACE_SEC",
+      "type": "number",
       "class": "defaulted",
       "default": "30",
       "description": "grace (s) a stopping workload gets between SIGTERM and force-kill",
@@ -173,6 +174,8 @@
     },
     {
       "key": "RUNTIME_RECLAIM_CONFIRM_SEC",
+      "type": "number",
+      "former_values": { "inf": "inf" },
       "class": "defaulted",
       "default": "10",
       "description": "how long (s) a docker reclaim that lost to a concurrent remover waits for the container's confirmed absence before failing; clamped to 1..120",
@@ -632,6 +635,8 @@
     },
     {
       "key": "RUNTIME_K8S_ADOPT_UNLABELLED",
+      "type": "boolean",
+      "former_values": { "n": "true" },
       "class": "defaulted",
       "default": "true",
       "description": "k8s backend: boot re-adoption also takes Pods with runtime.managed=true and NO runtime.instance label, i.e. bots a 0.12 runtime spawned that are still in a meeting across the upgrade (find/stop already treat them as this runtime's). Without it meeting-api sees those live bots as untracked and fails their meetings after the escalation window. false = adopt only this instance's Pods",

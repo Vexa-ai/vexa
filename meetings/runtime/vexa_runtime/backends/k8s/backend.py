@@ -23,6 +23,7 @@ from typing import Mapping, Optional
 from urllib.parse import quote
 
 from vexa_runtime.backends.k8s import bot_keys, placement as pod_scheduling
+from vexa_runtime.service.declared_settings import check as settings
 from vexa_runtime.spec import env as workload_env
 from vexa_runtime.backends.port import WorkloadHandle
 from vexa_runtime.spec.shapes import Resources
@@ -36,7 +37,9 @@ ADOPT_UNLABELLED_ENV = "RUNTIME_K8S_ADOPT_UNLABELLED"
 
 
 def adopt_unlabelled() -> bool:
-    return (os.environ.get(ADOPT_UNLABELLED_ENV) or "true").strip().lower() not in ("0", "false", "no", "off")
+    return settings.boolean(ADOPT_UNLABELLED_ENV, True)
+
+
 #: Which runtime spawned the Pod (the Helm release); adoption selects on it, so two releases in one
 #: namespace never adopt each other's Pods.
 INSTANCE_LABEL = "runtime.instance"
@@ -438,10 +441,7 @@ def _stop_grace_sec() -> int:
     (RUNTIME_STOP_GRACE_SEC, default 30) so a live meeting bot can honour SIGTERM — leave the
     meeting, flush, POST its terminal callback (<25s by its own watchdog) — before the kubelet
     SIGKILLs it."""
-    try:
-        return max(1, int(float(os.getenv("RUNTIME_STOP_GRACE_SEC", "30"))))
-    except ValueError:
-        return 30
+    return max(1, int(settings.number("RUNTIME_STOP_GRACE_SEC", 30.0)))
 
 
 #: The only Pod-level keys the env-derived overlay (``pod_overrides``) may set, and the only

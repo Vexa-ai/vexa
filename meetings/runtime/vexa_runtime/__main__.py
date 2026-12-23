@@ -131,11 +131,7 @@ def _kernel_grace_sec() -> float:
     pod phase stays Running through the graceful deletion, so ``Runtime.stop()`` force-killed at
     t≈5 — the 30s grace and the bot's leave watchdog were dead letters. The margin keeps the
     kernel's force-kill strictly AFTER the substrate's own grace elapses."""
-    try:
-        backend_grace = max(1.0, float(os.getenv("RUNTIME_STOP_GRACE_SEC", "30")))
-    except ValueError:
-        backend_grace = 30.0
-    return backend_grace + 5.0
+    return max(1.0, settings.number("RUNTIME_STOP_GRACE_SEC", 30.0)) + 5.0
 
 
 def build_production_app(clock: Optional[Clock] = None):

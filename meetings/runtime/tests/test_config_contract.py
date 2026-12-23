@@ -227,8 +227,23 @@ def test_a_setting_of_the_wrong_kind_stops_the_start_and_its_value_is_not_shown(
 
 
 @pytest.mark.parametrize("key", ["RUNTIME_STOP_GRACE_SEC", "RUNTIME_RECLAIM_CONFIRM_SEC"])
-def test_a_wait_that_always_fell_back_to_its_default_still_does(key):
-    cp.preflight({"RUNTIME_API_TOKEN": "t" * 40, "RUNTIME_CALLBACK_SECRET": "s" * 40, key: "thirty"})
+def test_a_wait_that_cannot_be_read_stops_the_start(key):
+    with pytest.raises(cp.ConfigError, match=f"{key} must be a number"):
+        cp.preflight({"RUNTIME_API_TOKEN": "t" * 40, "RUNTIME_CALLBACK_SECRET": "s" * 40, key: "thirty"})
+
+
+def test_an_unlimited_reclaim_wait_still_means_the_longest_one(monkeypatch):
+    from vexa_runtime.backends.docker.backend import _reclaim_confirm_sec
+    monkeypatch.setenv("RUNTIME_RECLAIM_CONFIRM_SEC", "inf")
+    assert _reclaim_confirm_sec() == 120.0
+
+
+@pytest.mark.parametrize("word,adopts", [("", True), ("true", True), ("1", True), ("n", True), ("false", False),
+                                         ("0", False), ("no", False), ("off", False)])
+def test_the_adoption_switch_keeps_the_meaning_of_every_word(monkeypatch, word, adopts):
+    from vexa_runtime.backends.k8s.backend import adopt_unlabelled
+    monkeypatch.setenv("RUNTIME_K8S_ADOPT_UNLABELLED", word)
+    assert adopt_unlabelled() is adopts
 
 
 @pytest.mark.parametrize("word,broad", [("", False), ("false", False), ("true", True), ("TRUE", True)])

@@ -23,6 +23,7 @@ from urllib.parse import quote
 import requests_unixsocket
 
 from vexa_runtime.backends.port import WorkloadHandle
+from vexa_runtime.service.declared_settings import check as settings
 from vexa_runtime.spec.shapes import Resources
 from vexa_runtime.spec.mounts import workspace_binds
 from vexa_runtime.profiles.deployment import BOT_SECRET_FILE_ENV, Runnable, hands_subscription
@@ -57,10 +58,7 @@ def _stop_grace_sec() -> int:
     A live meeting bot needs real time to honour SIGTERM (leave the meeting, flush the recording,
     POST its terminal lifecycle callback) — its own signal handler bounds that at <25s, so the old
     hard-coded ``t=5`` guaranteed every runtime-initiated stop of a live bot died 137 mid-leave."""
-    try:
-        return max(1, int(float(os.getenv("RUNTIME_STOP_GRACE_SEC", "30"))))
-    except ValueError:
-        return 30
+    return max(1, int(settings.number("RUNTIME_STOP_GRACE_SEC", 30.0)))
 
 
 def _reclaim_confirm_sec() -> float:
@@ -68,10 +66,7 @@ def _reclaim_confirm_sec() -> float:
     before declaring the reclaim failed. Removal is normally sub-second, but unmounting a fat
     writable layer on slow storage takes seconds — tunable like the stop grace, clamped to
     1..120 (an unbounded window would hold a destroy threadpool slot forever)."""
-    try:
-        return min(120.0, max(1.0, float(os.getenv("RUNTIME_RECLAIM_CONFIRM_SEC", "10"))))
-    except ValueError:
-        return 10.0
+    return min(120.0, max(1.0, settings.number("RUNTIME_RECLAIM_CONFIRM_SEC", 10.0)))
 
 
 _RECLAIM_POLL_SEC = 0.2
@@ -164,6 +159,8 @@ def _shm_bytes() -> Optional[int]:
     try:
         return int(raw[:-1]) * mult if mult else int(raw)
     except ValueError:
+        logger.warning("DOCKER_SHM_SIZE must be a whole number of bytes, or one followed by k, m or g; "
+                       "containers get Docker's own 64 MB")
         return None
 
 

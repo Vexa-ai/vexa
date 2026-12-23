@@ -80,8 +80,8 @@ def test_kernel_grace_follows_runtime_stop_grace_env(monkeypatch):
     monkeypatch.delenv("RUNTIME_STOP_GRACE_SEC", raising=False)
     assert _kernel_grace_sec() == 35.0                      # default 30 + margin
 
-    monkeypatch.setenv("RUNTIME_STOP_GRACE_SEC", "not-a-number")
-    assert _kernel_grace_sec() == 35.0                      # malformed → default, never a crash
+    monkeypatch.setenv("RUNTIME_STOP_GRACE_SEC", "0")
+    assert _kernel_grace_sec() == 6.0                       # never less than one second + margin
 
 
 def test_production_runtime_gets_the_env_grace(monkeypatch):
