@@ -7,12 +7,13 @@ from __future__ import annotations
 
 from typing import Optional
 
+from vexa_meeting_api.outputs.recordings.errors import MeetingErased
 from vexa_meeting_api.outputs.recordings.jsonb import signal_meeting_prefix
-from vexa_meeting_api.outputs.recordings.ports import MeetingErased, RecordingRepo, Storage
+from vexa_meeting_api.outputs.recordings.ports import RecordingRepo, Storage
 
 
-class MeetingNotTerminal(Exception):
-    """The recording exists, but its meeting lifecycle may still produce more artifacts."""
+#: What a delete answers for. Backups expire under the deployment's own retention.
+DELETION_SCOPE = "primary_object_storage"
 
 
 def _recording_prefix(recording: dict) -> Optional[str]:
@@ -61,7 +62,8 @@ async def delete_recording_objects(storage: Storage, recording: dict) -> list[st
 async def delete_owned_recording(
     repo: RecordingRepo, storage: Storage, *, user_id: int, recording_id: int
 ) -> Optional[dict]:
-    """Delete one caller-owned recording; unknown and unowned ids are indistinguishable.
+    """Delete one caller-owned recording; unknown and unowned ids are indistinguishable (None).
+    Raises ``MeetingNotTerminal`` while the meeting may still record.
 
     Storage deletion completes before the atomic JSONB mutation.  A storage exception therefore
     leaves the recording metadata intact for a safe retry.
@@ -69,9 +71,6 @@ async def delete_owned_recording(
     recording = await repo.prepare_recording_deletion(user_id, recording_id)
     if recording is None:
         return None
-    if recording.get("error") == "conflict":
-        raise MeetingNotTerminal
-
     meeting_id = int(recording["meeting_id"])
     deleted_keys = await delete_recording_objects(storage, recording)
 
@@ -90,7 +89,7 @@ async def delete_owned_recording(
         "recording_id": recording_id,
         "meeting_id": meeting_id,
         "objects_deleted": len(deleted_keys),
-        "scope": "primary_object_storage",
+        "scope": DELETION_SCOPE,
     }
 
 

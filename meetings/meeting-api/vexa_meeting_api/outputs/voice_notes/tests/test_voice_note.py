@@ -16,12 +16,8 @@ from starlette.websockets import WebSocketDisconnect
 
 from vexa_meeting_api import create_app
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
-from vexa_meeting_api.outputs.voice_notes import (
-    CLOSE_BAD_FRAME,
-    CLOSE_CAP_REACHED,
-    CLOSE_NOT_FOUND,
-    InMemoryAudioStreamWriter,
-)
+from vexa_meeting_api.outputs.voice_notes import InMemoryAudioStreamWriter
+from vexa_meeting_api.outputs.voice_notes.errors import CLOSE_BAD_FRAME, CLOSE_CAP_REACHED, CLOSE_NOT_FOUND
 
 SECRET = "test-admin-token"
 USER = {"x-user-id": "7"}

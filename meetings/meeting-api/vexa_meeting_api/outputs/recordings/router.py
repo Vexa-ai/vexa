@@ -27,7 +27,8 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from vexa_meeting_api.doors.inbound.meeting_token import InvalidMeetingToken, admit_session
 from vexa_meeting_api.doors.inbound.regime import require_person
 from vexa_meeting_api.outputs.recordings.ports import RecordingRepo, Storage
-from vexa_meeting_api.outputs.recordings.deletion import MeetingNotTerminal, delete_owned_recording
+from vexa_meeting_api.outputs.recordings.deletion import delete_owned_recording
+from vexa_meeting_api.outputs.recordings.errors import MeetingNotTerminal
 from vexa_meeting_api.outputs.recordings.jsonb import RECORDING_MEDIA_FORMATS, RECORDING_MEDIA_TYPES
 from vexa_meeting_api.outputs.recordings.service import (
     SIGNAL_MEDIA_TYPE,

@@ -1,0 +1,27 @@
+"""Why a recording cannot be written, deleted or made seekable, one class each."""
+from __future__ import annotations
+
+
+class MeetingNotTerminal(Exception):
+    """The recording exists, and its meeting may still produce more of it."""
+
+    def __init__(self) -> None:
+        super().__init__("Recording can only be deleted after the meeting lifecycle is terminal")
+
+
+class MeetingErased(Exception):
+    """A write to a meeting's recordings was refused under the row lock: the meeting is gone, or
+    its transcript and recordings are deleted or being deleted."""
+
+
+class MediaMetadataFault(RuntimeError):
+    """A WebM master could not be made seekable.
+
+    ``source`` is the tool: ``ffmpeg`` or ``ffprobe``. ``kind`` is what went wrong:
+    ``unavailable``, ``timeout``, ``failed`` or ``invalid_duration``. Carries no tool output and
+    no recording content."""
+
+    def __init__(self, source: str, kind: str) -> None:
+        super().__init__(f"Recording metadata finalization failed ({source}: {kind})")
+        self.source = source
+        self.kind = kind

@@ -116,8 +116,8 @@ def test_fetch_ics_error_taxonomy(monkeypatch, body, status, expect):
             return httpx.Response(status, text=body)
         return httpx.MockTransport(handler)
 
-    import vexa_meeting_api.events.webhooks.ssrf as ssrf
-    monkeypatch.setattr(ssrf, "build_pinned_transport", fake_transport)
+    import vexa_shared.outbound_url as outbound_url
+    monkeypatch.setattr(outbound_url, "build_pinned_transport", fake_transport)
 
     text, err = asyncio.run(cal_adapters.fetch_ics("https://calendar.example.com/basic.ics"))
     if expect is None:

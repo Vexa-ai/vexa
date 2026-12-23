@@ -156,7 +156,7 @@ refused rather than produced without it).
    seconds from the meeting's start, keeps title, annotations and participant display names, and
    for each recording asks the recordings module to finalize its master and reads the bytes from
    object storage.
-5. **Writing.** The codec (`vexa_meeting_api.outputs.bundle.codec.write_bundle`) validates every part against the
+5. **Writing.** The codec (`vexa_meeting_api.outputs.bundle.archive.write_bundle`) validates every part against the
    sealed schema, hashes each, writes `manifest.json` and the parts into one deterministic zip, and
    the route returns it with `Content-Disposition: attachment`.
 6. **Import request.** The client sends the file to the gateway's `POST /meetings/import`, with
@@ -187,7 +187,7 @@ refused rather than produced without it).
 | The imported recording's bytes and record | meeting-api's recordings ports (`Storage.upload`, `RecordingRepo.mutate_recordings`) |
 
 **Contracts and routes:** `meetings/shared/contracts/meeting-bundle.v1` (schema, goldens, `validate.mjs`,
-README, and `bundle_codec.py`, the codec both services vendor verbatim); `meetings/meeting-api/routes.v1.json`
+README, and `bundle_codec.py`, the codec both services carry); `meetings/meeting-api/routes.v1.json`
 rows `GET` and `POST /meetings/{meeting_id}/export` and `POST /meetings/import`, scopes `bot` · `tx`; the agent's
 `GET /agent/meeting/bundle-parts` and `POST /agent/meeting/bundle-restore` behind its forward (`bot` · `tx`),
 the restore a `person` verb in `core/agent/routes.v1.json`. **Configuration:** none — the limits are the contract's, and the
@@ -203,7 +203,7 @@ is stable, distinct per deployment, and reveals nothing).
 | P2 · P6 — couple through contracts, one front door | the feature is one meeting-api module, `meeting_api/bundle`, imported through its `__init__`; it reaches the store, recordings and storage only through the ports meeting-api already passes its other modules | `gate:isolation-py`, `gate:exports` |
 | P4 · P8 — a cross-deployment format is sealed and golden-pinned | `meeting-bundle.v1` is sealed in `shared/checks/seals/contracts.seal.json`; its goldens are accepted and refused bundles; the exporter is byte-for-byte the golden, and the Python importer and the Node `validate.mjs` give every refused golden the same code | `gate:schema`, `gate:contract-version`, `test_meeting_bundle_contract.py` |
 | P9 — domain doors | meetings never calls agent-api and agent-api adds no new door: the person's client carries the agent half between them, and agent-api's only meetings read is the access check it already makes | `gate:domain-doors` |
-| No duplication across the two services | one codec, vendored byte-for-byte from the contract into both, with its schema | `gate:fact-parity` (`meeting-bundle-codec`, `meeting-bundle-schema`) |
+| No duplication across the two services | one codec, kept in the contract: agent-api carries its bytes, meeting-api the same code split by idea, both with its schema | `gate:fact-parity` (`meeting-bundle-codec`, `meeting-bundle-schema`), `test_bundle_contract.py` |
 | P18 — fail loud | every refusal is a typed code with a sentence and a `meeting_bundle_refused` log event; an export that cannot read a recording is refused, never produced without it; a failed import is rolled back and raised | `test_meeting_bundle.py` (refusal and rollback tests) |
 | P20 — complete mediation, default deny | both rows are scoped `bot` · `tx` (any API key; `browser` is refused) at the gateway and again in meeting-api; export is owner-only; import writes only the caller's own row. Dropping a file into a chat adds no route and no permission: it calls the same import route with the person's own session | `gate:access` scope matrix, the deny tests below |
 | P23 — one writer per carrier | the bundle file is a registered data carrier with meeting-api as its one writer; an import writes the meeting through the writers that already own each part, adding none | `gate:dataflow` (`shared/docs/calm/architecture.calm.json`, `meeting-bundle-file`) |

@@ -1,19 +1,8 @@
-"""In-meeting chat as the collector sees it: transcript.v1 segments with ``source:'chat'``.
+"""Chat lines as they are stored and shown: transcript.v1 segments with `source: "chat"`.
 
-The bot captures a chat line as a point-in-time segment (``speaker`` = the sender, ``text`` = the
-message, ``start == end`` = when it was sent). There is no separate chat store — chat is a slice of
-the transcript, and this module is the one place that knows how to cut and shape it:
-
-  * ``chat_message(seg)`` — one segment → the sealed api.v1 ``ChatMessage``
-    ``{sender, text, timestamp, is_from_bot}`` (``GET /bots/{platform}/{native}/chat``).
-  * ``chat_frame(seg, meeting_id, native_id, platform)`` — the same message as the ws.v1
-    ``ChatMessage`` frame published on ``va:meeting:{id}:chat`` (the channel the gateway ``/ws``
-    fans in); ``meeting`` names the meeting the way the ``transcript`` frame does, so a client
-    multiplexing several meetings can route it.
-
-``timestamp`` is epoch MILLISECONDS — what the api.v1 consumers render with ``new Date(ts)``.
-``is_from_bot`` is always ``false``: transcript.v1 carries no author-is-the-bot marker, so a line the
-bot sent and its own reader captured is indistinguishable here from a participant's.
+There is no separate chat store. A chat line is a point-in-time segment (speaker = the sender,
+start == end = when it was sent), and this file is the one place that cuts chat out of a
+transcript and shapes it for the API and the live socket.
 """
 from __future__ import annotations
 
@@ -26,7 +15,7 @@ CHAT_SOURCE = "chat"
 
 
 def chat_channel(meeting_id: int) -> str:
-    """The pubsub channel the gateway ``/ws`` subscribes per meeting for chat frames."""
+    """The pubsub channel the gateway `/ws` subscribes per meeting for chat frames."""
     return f"va:meeting:{meeting_id}:chat"
 
 
@@ -52,7 +41,10 @@ def _timestamp_ms(seg: dict) -> Optional[int]:
 
 
 def chat_message(seg: dict) -> dict:
-    """A ``source:'chat'`` segment → api.v1 ``ChatMessage``."""
+    """One chat segment as an api.v1 `ChatMessage`.
+
+    `timestamp` is epoch milliseconds. `is_from_bot` is always false: transcript.v1 does not
+    mark the author as the bot, so a line the bot sent and then captured looks like anyone's."""
     return {
         "sender": seg.get("speaker") or "",
         "text": seg.get("text") or "",
@@ -62,7 +54,7 @@ def chat_message(seg: dict) -> dict:
 
 
 def chat_messages(segments: list) -> list[dict]:
-    """Every chat segment among ``segments`` as ``ChatMessage`` rows, oldest first."""
+    """Every chat segment among `segments` as `ChatMessage` rows, oldest first."""
     chats = [s for s in segments or () if is_chat(s)]
     rows = [(chat_message(s), str(s.get("segment_id") or "")) for s in chats]
     rows.sort(key=lambda r: (r[0]["timestamp"], r[1]))
@@ -71,7 +63,8 @@ def chat_messages(segments: list) -> list[dict]:
 
 def chat_frame(seg: dict, *, meeting_id: int, native_id: Optional[str],
                platform: Optional[str]) -> dict:
-    """A ``source:'chat'`` segment → the ws.v1 ``ChatMessage`` frame."""
+    """The same message as a ws.v1 `ChatMessage` frame. `meeting` names the meeting as the
+    transcript frame does, so a client following several meetings can route it."""
     return {
         "type": "chat_message",
         "meeting": {"id": meeting_id, "native_id": native_id, "platform": platform},

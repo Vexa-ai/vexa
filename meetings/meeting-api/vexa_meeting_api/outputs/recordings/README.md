@@ -16,7 +16,7 @@ and stamps the JSONB media-file.
 - `Storage` / `RecordingRepo` ports + `SessionNotFound` + `MeetingErased` (`mutate_recordings`
   refuses a meeting whose recordings are deleted, under its row lock; a chunk or master written
   meanwhile is removed again).
-- `adapters.build_production_router(...)` — wire with real MinIO/S3 + SQLAlchemy.
+- `storage_s3.py`, `sql.py` — the production sides of the two ports.
 - `fakes` — `InMemoryStorage` / `InMemoryRecordingRepo` (offline drivers).
 
 ## The JSONB shape

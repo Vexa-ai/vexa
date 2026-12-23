@@ -1,21 +1,15 @@
-"""``POST /voice-notes/recorder`` — the MCP tool ``record_voice_note`` (#1783).
+"""POST /voice-notes/recorder: the `record_voice_note` tool.
 
-An agent has no microphone, so asking it to record a voice note can only hand the act to the
-person: the answer carries ``ui_action: open_voice_note``, and the person's open Minutes tab opens
-the recorder on it (the same shape ``connection_request`` answers with for the Connections panel).
-Nothing is created here: the meeting row is made when the recording starts in the browser
-(``POST /bots {"platform": "voice_note"}``), so a request nobody follows up leaves nothing behind.
-
-A worker with nobody in the loop (a routine, an event, a meeting run) is refused with the shared
-``human_session_required`` answer: there is nobody to speak.
+An assistant has no microphone, so the tool only asks the person's open Minutes tab to start the
+recorder. Nothing is created here: the meeting row is made when recording starts in the browser,
+so a request nobody follows up leaves nothing behind. A run with nobody present is refused before
+this is reached (`human_session_required`): there is nobody to speak.
 """
 from __future__ import annotations
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException
-
-from vexa_meeting_api.doors.inbound.regime import require_person
+from fastapi import Header, HTTPException
 
 UI_ACTION = "open_voice_note"
 
@@ -28,20 +22,14 @@ INSTRUCTION = (
 )
 
 
-def build_recorder_router() -> APIRouter:
-    router = APIRouter()
-
-    @router.post("/voice-notes/recorder", dependencies=[Depends(require_person)])
-    async def record_voice_note(x_user_id: Optional[str] = Header(default=None)):
-        """Open the voice-note recorder in the person's Minutes tab, so they can dictate a note
-        that is transcribed like a meeting. You cannot record or hear audio yourself: this only
-        asks the person's open Minutes tab to start the recorder, and they speak and press Stop.
-        Call it when the person asks to record, dictate or take a voice note. It is refused in a
-        run with nobody present (a routine or background flow). Afterwards the note is a meeting
-        with platform voice_note: find it with list_meetings and read it with
-        get_meeting_transcript."""
-        if not x_user_id:
-            raise HTTPException(status_code=401, detail="Missing user identity")
-        return {"status": "awaiting_user", "ui_action": UI_ACTION, "instruction": INSTRUCTION}
-
-    return router
+async def record_voice_note(x_user_id: Optional[str] = Header(default=None)):
+    """Open the voice-note recorder in the person's Minutes tab, so they can dictate a note
+    that is transcribed like a meeting. You cannot record or hear audio yourself: this only
+    asks the person's open Minutes tab to start the recorder, and they speak and press Stop.
+    Call it when the person asks to record, dictate or take a voice note. It is refused in a
+    run with nobody present (a routine or background flow). Afterwards the note is a meeting
+    with platform voice_note: find it with list_meetings and read it with
+    get_meeting_transcript."""
+    if not x_user_id:
+        raise HTTPException(status_code=401, detail="Missing user identity")
+    return {"status": "awaiting_user", "ui_action": UI_ACTION, "instruction": INSTRUCTION}

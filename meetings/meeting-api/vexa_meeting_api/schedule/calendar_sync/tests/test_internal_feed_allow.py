@@ -11,7 +11,7 @@ import httpx
 import pytest
 
 from vexa_meeting_api.schedule.calendar_sync.adapters import build_ics_client, feed_allowance, fetch_ics
-from vexa_meeting_api.events.webhooks import ssrf
+from vexa_shared import outbound_url
 
 FEED = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n"
 DNS = {
@@ -34,7 +34,7 @@ def _client(allow, resolver=_resolver, dials=None):
         if dials is not None:
             dials.append(request.url.host)
         return httpx.Response(200, text=FEED)
-    transport = ssrf.build_pinned_transport(inner=httpx.MockTransport(handler), resolver=resolver,
+    transport = outbound_url.build_pinned_transport(inner=httpx.MockTransport(handler), resolver=resolver,
                                             allow=allow)
     return httpx.AsyncClient(transport=transport, follow_redirects=False)
 
@@ -80,7 +80,7 @@ async def test_everything_else_stays_refused_with_an_allowance(url):
 
 async def test_a_listed_host_that_rebinds_to_metadata_at_connect_is_never_dialled():
     answers = iter([["10.9.9.9"], ["169.254.169.254"]])
-    pinned = ssrf.validate_url("https://cal.corp.example/x.ics", lambda h: next(answers),
+    pinned = outbound_url.validate_url("https://cal.corp.example/x.ics", lambda h: next(answers),
                                allow=feed_allowance(ALLOW))
     assert pinned.pinned_ips == ["10.9.9.9"]
     dials: list = []
@@ -92,19 +92,19 @@ async def test_a_listed_host_that_rebinds_to_metadata_at_connect_is_never_dialle
 def test_the_allowance_never_reaches_customer_webhooks(monkeypatch):
     monkeypatch.setenv("VEXA_CALENDAR_FEED_ALLOW", ALLOW)
     for url in ("https://cal.corp.example/hook", "https://10.20.1.1/hook"):
-        with pytest.raises(ssrf.SSRFError):
-            ssrf.validate_webhook_url(url, _resolver)
+        with pytest.raises(outbound_url.SSRFError):
+            outbound_url.validate_webhook_url(url, _resolver)
 
 
 async def test_the_production_client_reads_the_operator_allowance(monkeypatch):
     seen = []
-    real = ssrf.build_pinned_transport
+    real = outbound_url.build_pinned_transport
 
     def spy(*args, **kwargs):
         seen.append(kwargs.get("allow"))
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(ssrf, "build_pinned_transport", spy)
+    monkeypatch.setattr(outbound_url, "build_pinned_transport", spy)
     monkeypatch.setenv("VEXA_CALENDAR_FEED_ALLOW", "10.20.0.0/16")
     client = build_ics_client()
     await client.aclose()

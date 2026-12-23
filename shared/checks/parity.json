@@ -363,13 +363,10 @@
       "enforced": true,
       "canonical": "meetings/shared/contracts/meeting-bundle.v1/bundle_codec.py",
       "how_to_agree": "edit the canonical copy in the contract directory and copy it VERBATIM over every other site; the meeting-api and agent-api bundle tests and validate.mjs must stay green",
-      "why": "meeting-api writes and reads the bundle (meeting, transcript, annotations, media) and agent-api writes the parts archive and reads the bundle's workspace and notes parts. The two may not import each other (P2), and two readers of one format that disagree about a path or a cap are how a bundle one side accepts lands on the other. So the codec is vendored and byte-compared, with its canonical copy beside the schema.",
+      "why": "meeting-api writes and reads the bundle (meeting, transcript, annotations, media) and agent-api writes the parts archive and reads the bundle's workspace and notes parts. The two may not import each other (P2), and two readers of one format that disagree about a path or a cap are how a bundle one side accepts lands on the other. So the codec is vendored and byte-compared, with its canonical copy beside the schema. meeting-api holds the same code as one idea per file (outputs/bundle/archive); its test_bundle_contract.py compares it with the canonical copy piece by piece.",
       "sites": [
         {
           "path": "meetings/shared/contracts/meeting-bundle.v1/bundle_codec.py"
-        },
-        {
-          "path": "meetings/meeting-api/vexa_meeting_api/outputs/bundle/codec.py"
         },
         {
           "path": "core/agent/shared/meeting_bundle_codec.py"

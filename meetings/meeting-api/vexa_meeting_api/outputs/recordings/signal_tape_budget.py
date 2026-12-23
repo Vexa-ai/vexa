@@ -1,26 +1,13 @@
-"""The captured-signal tape budget — rolling eviction over the ``signal/`` prefix (O-TEL-1).
+"""How much tape is kept: a byte budget over all tapes, oldest evicted first.
 
-Fixture collection is DEFAULT ON, so the bound cannot live on the capture side: every prod meeting
-tapes, and the only question is how much we keep. This is that answer — a keep-side budget with
-rolling eviction. Newest in, oldest unpromoted out. Curation decides what survives (promote a tape
-into the regression library and it is never evicted), not the capture path, which stays dumb.
+Every meeting is taped, so the bound is on what is kept, not on what is captured. A budget in
+bytes holds whatever the traffic; an age limit would either delete tapes still needed or let the
+bucket outgrow its bill.
 
-Why this shape rather than a TTL: a TTL either deletes fixtures we still need or lets the bucket
-grow past what we can pay for, depending on traffic. A byte budget is the quantity we actually care
-about, and it holds regardless of how many meetings a week turns out to be.
-
-Three properties that make it safe to run unattended:
-
-  * **Promoted tapes are never evicted** — a ``PROMOTED`` marker object beside a tape spares it. If
-    promotion alone exceeds the budget the sweep stops and says so LOUDLY rather than deleting the
-    curated library to satisfy an arithmetic target. That is a human's call.
-  * **A tape is evicted whole**, all its parts together. Half a tape (frames without the STT
-    round-trips beside them) is not a smaller fixture, it is a broken one.
-  * **In-flight uploads are out of scope** — anything younger than ``min_age_s`` is skipped, so a
-    multi-part upload in progress can never be half-deleted by a sweep that fires mid-teardown.
-
-Pure over the ``Storage`` port: no DB, no HTTP, no clock of its own beyond ``now``. The whole sweep
-is one paginated listing plus one delete per evicted object.
+Safe to run unattended, for three reasons. A promoted tape is never evicted: if promoted tapes
+alone exceed the budget the sweep stops and says so, because that is a person's decision. A tape
+is evicted whole: half a tape is a broken one. A tape younger than ``min_age_s`` is skipped, so
+an upload in progress is never half deleted.
 """
 from __future__ import annotations
 
@@ -31,11 +18,41 @@ from vexa_meeting_api.machinery.infra.logs import log_event
 from vexa_meeting_api.outputs.recordings.jsonb import SIGNAL_PROMOTED_MARKER, SIGNAL_ROOT_PREFIX
 from vexa_meeting_api.outputs.recordings.ports import Storage
 
-# 50 GB of tapes. The number is the deployment's storage bill, not a technical limit — it is env
-# steered (SIGNAL_TAPE_BUDGET_BYTES) precisely because the right value is an operator's decision.
+#: The deployment's storage bill, not a technical limit: the operator sets it with
+#: ``SIGNAL_TAPE_BUDGET_BYTES``.
 DEFAULT_BUDGET_BYTES = 50 * 1024 * 1024 * 1024
-# Never touch a tape younger than this — the in-flight-upload guard.
 DEFAULT_MIN_AGE_S = 600.0
+
+
+async def sweep_signal_tapes(
+    storage: Storage,
+    *,
+    budget_bytes: int = DEFAULT_BUDGET_BYTES,
+    min_age_s: float = DEFAULT_MIN_AGE_S,
+    now: Optional[float] = None,
+    prefix: str = SIGNAL_ROOT_PREFIX,
+) -> dict:
+    """Run one sweep and return ``{tapes, bytes, evicted, evicted_bytes, over_budget}``. Under
+    budget, nothing is deleted and nothing is logged."""
+    now = time.time() if now is None else now
+    tapes = group_tapes(await storage.list_detailed(prefix))
+    total = sum(t["bytes"] for t in tapes.values())
+    if total <= budget_bytes:
+        return _counters(tapes, total, evicted=0, evicted_bytes=0, budget_bytes=budget_bytes)
+
+    evicted = evicted_bytes = 0
+    for tape in _evictable_oldest_first(tapes, now=now, min_age_s=min_age_s):
+        if total <= budget_bytes:
+            break
+        # Bytes are counted as freed only when every part went; the next sweep lists the truth.
+        if await _evict(storage, tape, now=now):
+            total -= tape["bytes"]
+            evicted += 1
+            evicted_bytes += tape["bytes"]
+
+    _report(tapes, total, evicted=evicted, evicted_bytes=evicted_bytes, budget_bytes=budget_bytes)
+    return _counters(tapes, total, evicted=evicted, evicted_bytes=evicted_bytes,
+                     budget_bytes=budget_bytes)
 
 
 def _tape_prefix(key: str) -> Optional[str]:
@@ -78,79 +95,50 @@ def group_tapes(objects: list[dict]) -> dict[str, dict]:
     return tapes
 
 
-async def sweep_signal_tapes(
-    storage: Storage,
-    *,
-    budget_bytes: int = DEFAULT_BUDGET_BYTES,
-    min_age_s: float = DEFAULT_MIN_AGE_S,
-    now: Optional[float] = None,
-    prefix: str = SIGNAL_ROOT_PREFIX,
-) -> dict:
-    """Run ONE budget sweep. Returns counters; never raises for an ordinary storage hiccup.
+def _evictable_oldest_first(tapes: dict[str, dict], *, now: float, min_age_s: float) -> list[dict]:
+    """Tapes that may go: not promoted, and old enough not to be mid-upload."""
+    return sorted((t for t in tapes.values() if not t["promoted"] and (now - t["newest"]) >= min_age_s),
+                  key=lambda t: t["newest"])
 
-    Under budget → nothing is deleted and nothing is logged at operator level (a quiet sweep is the
-    normal case, and a log line per tick would bury the one that matters).
-    """
-    now = time.time() if now is None else now
-    objects = await storage.list_detailed(prefix)
-    tapes = group_tapes(objects)
-    total = sum(t["bytes"] for t in tapes.values())
-    if total <= budget_bytes:
-        return {"tapes": len(tapes), "bytes": total, "evicted": 0, "evicted_bytes": 0,
-                "over_budget": False}
 
-    # Oldest first, promoted spared, in-flight skipped.
-    candidates = sorted(
-        (t for t in tapes.values() if not t["promoted"] and (now - t["newest"]) >= min_age_s),
-        key=lambda t: t["newest"],
-    )
-    evicted = 0
-    evicted_bytes = 0
-    for tape in candidates:
-        if total <= budget_bytes:
-            break
-        failed = False
-        for key in sorted(tape["keys"]):
-            try:
-                await storage.delete(key)
-            except Exception as e:  # noqa: BLE001 — one unhappy object must not stall the sweep
-                failed = True
-                log_event(
-                    "signal_tape_evict_failed", audience="operator", level="warning",
-                    span="recordings.signal.janitor",
-                    fields={"key": key, "error": str(e)},
-                )
-        if failed:
-            # A partially-deleted tape is already unusable, but do NOT count bytes we may not have
-            # freed — the next sweep re-reads the truth from the listing.
-            continue
-        total -= tape["bytes"]
-        evicted += 1
-        evicted_bytes += tape["bytes"]
-        log_event(
-            "signal_tape_evicted", audience="operator", span="recordings.signal.janitor",
-            fields={"prefix": tape["prefix"], "bytes": tape["bytes"],
-                    "parts": len(tape["keys"]), "age_s": round(now - tape["newest"], 1)},
-        )
+async def _evict(storage: Storage, tape: dict, *, now: float) -> bool:
+    """Delete every part of one tape. Logs ``signal_tape_evicted``, or ``signal_tape_evict_failed``
+    for each part that would not go; one failing object does not stop the sweep. True when the
+    whole tape is gone."""
+    whole = True
+    for key in sorted(tape["keys"]):
+        try:
+            await storage.delete(key)
+        except Exception as e:  # noqa: BLE001 — one unhappy object must not stall the sweep
+            whole = False
+            log_event("signal_tape_evict_failed", audience="operator", level="warning",
+                      span="recordings.signal.janitor", fields={"key": key, "error": str(e)})
+    if whole:
+        log_event("signal_tape_evicted", audience="operator", span="recordings.signal.janitor",
+                  fields={"prefix": tape["prefix"], "bytes": tape["bytes"],
+                          "parts": len(tape["keys"]), "age_s": round(now - tape["newest"], 1)})
+    return whole
 
+
+def _report(tapes: dict[str, dict], total: int, *, evicted: int, evicted_bytes: int,
+            budget_bytes: int) -> None:
+    """Log ``signal_tape_budget_swept``, or ``signal_tape_budget_unreclaimable`` when what is
+    left over budget is all promoted or too young: raise the budget or un-promote."""
     if total > budget_bytes:
-        # Everything left is either promoted or too young. Say so — this is the state where the
-        # budget stops being self-enforcing and somebody has to decide (raise the budget, or
-        # un-promote). Silently continuing to grow is the failure this whole module exists to stop.
         promoted_bytes = sum(t["bytes"] for t in tapes.values() if t["promoted"])
-        log_event(
-            "signal_tape_budget_unreclaimable", audience="operator", level="warning",
-            span="recordings.signal.janitor",
-            fields={"bytes": total, "budget_bytes": budget_bytes,
-                    "promoted_bytes": promoted_bytes, "tapes": len(tapes),
-                    "hint": "every remaining tape is promoted or younger than min_age_s — "
-                            "raise SIGNAL_TAPE_BUDGET_BYTES or un-promote fixtures"},
-        )
-    else:
-        log_event(
-            "signal_tape_budget_swept", audience="operator", span="recordings.signal.janitor",
-            fields={"evicted": evicted, "evicted_bytes": evicted_bytes,
-                    "bytes": total, "budget_bytes": budget_bytes, "tapes": len(tapes) - evicted},
-        )
+        log_event("signal_tape_budget_unreclaimable", audience="operator", level="warning",
+                  span="recordings.signal.janitor",
+                  fields={"bytes": total, "budget_bytes": budget_bytes,
+                          "promoted_bytes": promoted_bytes, "tapes": len(tapes),
+                          "hint": "every remaining tape is promoted or younger than min_age_s — "
+                                  "raise SIGNAL_TAPE_BUDGET_BYTES or un-promote fixtures"})
+        return
+    log_event("signal_tape_budget_swept", audience="operator", span="recordings.signal.janitor",
+              fields={"evicted": evicted, "evicted_bytes": evicted_bytes,
+                      "bytes": total, "budget_bytes": budget_bytes, "tapes": len(tapes) - evicted})
+
+
+def _counters(tapes: dict[str, dict], total: int, *, evicted: int, evicted_bytes: int,
+              budget_bytes: int) -> dict:
     return {"tapes": len(tapes), "bytes": total, "evicted": evicted,
             "evicted_bytes": evicted_bytes, "over_budget": total > budget_bytes}
