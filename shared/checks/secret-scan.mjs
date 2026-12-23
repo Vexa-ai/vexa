@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Look for credentials in the text a change adds, or in the whole tree.
 //
-//   node shared/checks/secret-scan.mjs --since <rev>   lines added between <rev> and HEAD
+//   node shared/checks/secret-scan.mjs --since <rev>   lines added by each commit after <rev>
 //   node shared/checks/secret-scan.mjs --tree          every tracked text file
 //
 // Each rule is a provider's own token shape, long and distinctive enough that ordinary text does not
@@ -46,13 +46,13 @@ export const RULES = [
 
 export const fingerprint = (value) => createHash("sha256").update(value).digest("hex").slice(0, 16);
 
-/** files: [{ file, text, lineOf(index) }] → [{ file, line, rule, fingerprint }] */
+/** files: [{ file, commit?, text, lineOf(index) }] → [{ file, commit?, line, rule, fingerprint }] */
 export function scan(files) {
   const found = [];
-  for (const { file, text, lineOf } of files) {
+  for (const { file, commit, text, lineOf } of files) {
     for (const [rule, re] of RULES) {
       for (const m of text.matchAll(new RegExp(re.source, "g"))) {
-        found.push({ file, line: lineOf(m.index), rule, fingerprint: fingerprint(m[0].trim()) });
+        found.push({ file, ...(commit && { commit }), line: lineOf(m.index), rule, fingerprint: fingerprint(m[0].trim()) });
       }
     }
   }
@@ -61,31 +61,49 @@ export function scan(files) {
 
 const lineCounter = (text, first = 1) => (index) => first + (text.slice(0, index).match(/\n/g)?.length ?? 0);
 
-/** The added lines of a `git diff -U0`, one entry per hunk so that a multi-line key stays whole. */
-export function addedText(diff) {
+/**
+ * The added lines of `git log -p -U0 --format="commit %H"`, one entry per hunk so that a multi-line key
+ * stays whole. A merge's combined diff (`--cc`) has one column per parent; a line is the merge's own when
+ * no parent has it.
+ */
+export function addedText(log) {
   const out = [];
+  let commit = null;
   let file = null;
   let hunk = null;
-  let left = 0;
   const close = () => {
     if (hunk?.lines.length) {
       const text = hunk.lines.join("\n");
-      out.push({ file, text, lineOf: lineCounter(text, hunk.start) });
+      out.push({ file, commit, text, lineOf: lineCounter(text, hunk.start) });
     }
     hunk = null;
   };
-  for (const line of diff.split("\n")) {
-    if (left > 0 && line.startsWith("+")) {
-      hunk.lines.push(line.slice(1));
-      left -= 1;
+  for (const line of log.split("\n")) {
+    // The header says how many lines of the new file the hunk holds, so text that looks like a header is text.
+    if (hunk?.left > 0) {
+      const marks = line.slice(0, hunk.parents);
+      if (marks.includes("-") || line.startsWith("\\")) continue;
+      hunk.left -= 1;
+      hunk.line += 1;
+      if (/^\++$/.test(marks)) {
+        if (!hunk.lines.length) hunk.start = hunk.line - 1;
+        hunk.lines.push(line.slice(hunk.parents));
+      } else if (hunk.lines.length) {
+        const { line: at, left, parents } = hunk;
+        close();
+        hunk = { start: at, line: at, left, parents, lines: [] };
+      }
       continue;
     }
-    const at = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/.exec(line);
-    if (at) {
+    const at = /^(@@+) .*\+(\d+)(?:,(\d+))? @@+/.exec(line);
+    if (at && file !== null) {
       close();
-      hunk = { start: Number(at[1]), lines: [] };
-      left = at[2] === undefined ? 1 : Number(at[2]);
-    } else if (line.startsWith("diff --git ")) {
+      hunk = { start: Number(at[2]), line: Number(at[2]), left: at[3] === undefined ? 1 : Number(at[3]), parents: at[1].length - 1, lines: [] };
+    } else if (/^commit [0-9a-f]{40,64}$/.test(line)) {
+      close();
+      commit = line.slice(7);
+      file = null;
+    } else if (line.startsWith("diff --")) {
       close();
       file = null;
     } else if (file === null && line.startsWith("+++ ")) {
@@ -97,6 +115,12 @@ export function addedText(diff) {
 }
 
 const git = (args, cwd) => execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: Infinity, stdio: ["ignore", "pipe", "pipe"] });
+
+/** What each commit after `rev` adds, so a credential that a later commit removes is still found. */
+export function sinceText(rev, cwd) {
+  const log = (...args) => git(["-c", "core.quotePath=false", "log", "-p", "-U0", "--format=commit %H", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--text", ...args, `${rev}..HEAD`, "--"], cwd);
+  return [...addedText(log("--no-merges")), ...addedText(log("--merges", "--cc"))];
+}
 
 export function treeText(cwd) {
   return git(["ls-files", "-z"], cwd).split("\0").filter(Boolean).flatMap((file) => {
@@ -123,15 +147,15 @@ function main() {
   if (mode !== "--tree" && !(mode === "--since" && rev)) throw new Error("usage: secret-scan.mjs --since <rev> | --tree");
   const files = mode === "--tree"
     ? treeText(root)
-    : addedText(git(["-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--no-renames", "--text", "--diff-filter=d", "-U0", rev, "HEAD", "--"], root));
+    : sinceText(rev, root);
   const allow = JSON.parse(readFileSync(join(root, ALLOW_FILE), "utf8")).allow;
   const { open, stale } = judge(scan(files), allow, mode === "--tree" ? files.map((f) => f.file) : []);
   for (const f of open) {
-    console.log(`${process.env.GITHUB_ACTIONS ? `::error file=${f.file},line=${f.line}::` : "✗ "}${f.file}:${f.line}: looks like a ${f.rule} (fingerprint ${f.fingerprint})`);
+    console.log(`${process.env.GITHUB_ACTIONS ? `::error file=${f.file},line=${f.line}::` : "✗ "}${f.file}:${f.line}: looks like a ${f.rule}${f.commit ? `, added in ${f.commit.slice(0, 12)}` : ""} (fingerprint ${f.fingerprint})`);
   }
   for (const a of stale) console.log(`✗ ${ALLOW_FILE}: the entry for ${a.file} ${a.fingerprint} matches nothing or gives no reason`);
-  if (open.length) console.log("A real credential must be revoked at its provider: removing it from the file is not enough.");
-  if (!open.length && !stale.length) console.log(`✓ secret-scan: no credential in ${mode === "--tree" ? `${files.length} files` : `the lines added since ${rev}`}`);
+  if (open.length) console.log("A real credential must be revoked at its provider: removing it in a later commit is not enough.");
+  if (!open.length && !stale.length) console.log(`✓ secret-scan: no credential in ${mode === "--tree" ? `${files.length} files` : `the lines each commit since ${rev} adds`}`);
   process.exitCode = open.length || stale.length ? 1 : 0;
 }
 

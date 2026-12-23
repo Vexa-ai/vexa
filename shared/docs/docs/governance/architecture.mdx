@@ -121,7 +121,7 @@ The checks are scripts, run through `shared/checks/gates.mjs`: `node shared/chec
 - **On push, locally:** the `pre-push` hook (`shared/checks/hooks/pre-push`, wired by the root `prepare`
   script) runs `node shared/checks/gates.mjs fast`.
 - **On a pull request, in the merge queue and on a push to a version branch:** the `fast.yml` workflow runs
-  `node shared/checks/fast.mjs`: the same `fast` set, sign-off, a credential scan of the added lines, and syntax and
+  `node shared/checks/fast.mjs`: the same `fast` set, sign-off, a credential scan of the lines each commit adds, and syntax and
   undefined names in the changed files. It is the only check a merge waits for.
 - **Beside a pull request, on a push to `main` or a version branch, and on a version tag:** the `gates.yml`
   workflow runs the checks one by one and the suites, `security.yml` the scans. A release needs both green on its

@@ -1,7 +1,7 @@
 # The one check a pull request waits for: everything critical that can be judged in seconds.
 #
 #   node shared/checks/fast.mjs   structure, boundaries, contract seals, sign-off on every commit,
-#                                 credentials in the added lines, syntax and undefined names in the
+#                                 credentials in the lines each commit adds, syntax and undefined names in the
 #                                 changed files (the script's head lists its parts; it runs locally too)
 #   dependency review             licences and known vulnerabilities of the packages the change adds,
 #                                 read only when a manifest, a lockfile or a workflow changed
@@ -33,12 +33,16 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { fetch-depth: 2 }
-      # The sign-off check reads every commit of the range, so it needs the history but none of its
-      # files: commits alone are about 4 MB.
-      - name: Fetch the commit history without its files
+      # The credential scan reads what each commit of the pull request changed, so those commits come with
+      # their files. The sign-off check needs the rest of the history but none of its files: commits
+      # alone are about 4 MB. Whatever else is read, git fetches on demand.
+      - name: Fetch the pull request's commits, then the history without its files
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: git fetch --quiet --no-tags --unshallow --filter=tree:0 origin "$GITHUB_SHA" "+refs/heads/$DEFAULT_BRANCH:refs/remotes/origin/$DEFAULT_BRANCH"
+          COMMITS: ${{ github.event.pull_request.commits }}
+        run: |
+          if [ "${COMMITS:-1}" -gt 1 ]; then git fetch --quiet --no-tags --depth="$((COMMITS + 1))" origin "$GITHUB_SHA"; fi
+          git fetch --quiet --no-tags --unshallow --filter=tree:0 origin "$GITHUB_SHA" "+refs/heads/$DEFAULT_BRANCH:refs/remotes/origin/$DEFAULT_BRANCH"
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0 — version comes from package.json "packageManager"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: 22 }

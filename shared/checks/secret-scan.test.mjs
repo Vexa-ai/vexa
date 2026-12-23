@@ -1,9 +1,13 @@
 // secret-scan: credentials in added lines and in the tree. Run: node --test shared/checks/secret-scan.test.mjs
 // Every sample is assembled at run time, so this file holds no string that looks like a credential.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 
-import { RULES, addedText, fingerprint, judge, scan } from "./secret-scan.mjs";
+import { RULES, addedText, fingerprint, judge, scan, sinceText } from "./secret-scan.mjs";
 import { guardTree } from "./test-tree.mjs";
 
 guardTree();
@@ -61,6 +65,30 @@ test("only added lines are read, with their line numbers in the new file", () =>
   ].join("\n");
   const found = scan(addedText(diff));
   assert.deepEqual(found.map((f) => [f.file, f.line, f.rule]), [["x.py", 11, "GitHub token"]]);
+});
+
+test("a credential that a later commit removes is found, and so is one that only a merge adds", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "secret-scan-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "a", GIT_AUTHOR_EMAIL: "a@example.com", GIT_COMMITTER_NAME: "a", GIT_COMMITTER_EMAIL: "a@example.com" };
+  const run = (...args) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const commit = (name, text) => { writeFileSync(join(dir, name), text); run("add", "-A"); run("commit", "-qm", "c", "--no-verify"); return run("rev-parse", "HEAD"); };
+  const found = (rev) => scan(sinceText(rev, dir)).map((f) => [f.file, f.line, f.rule, f.commit]);
+  run("init", "-q", "-b", "main");
+  const base = commit("a.txt", "one\ntwo\nthree\n");
+  const leak = commit("a.txt", `one\n${SAMPLES["GitHub token"]}\nthree\n`);
+  const removed = commit("a.txt", "one\ntwo\nthree\n");
+  assert.deepEqual(found(base), [["a.txt", 2, "GitHub token", leak]]);
+  assert.deepEqual(found(removed), []);
+
+  run("checkout", "-qb", "side");
+  commit("a.txt", "one\nside\nthree\n");
+  run("checkout", "-q", "main");
+  commit("a.txt", "one\nmain\nthree\n");
+  try { run("merge", "-q", "side"); } catch { /* both changed line 2 */ }
+  const merge = commit("a.txt", `one\nside\n${SAMPLES["npm token"]}\nthree\n`);
+  assert.equal(run("rev-list", "--parents", "-1", "HEAD").split(" ").length, 3);
+  assert.deepEqual(found(removed), [["a.txt", 3, "npm token", merge]]);
 });
 
 test("the allow list covers one value in one file, and must stay true", () => {

@@ -15,7 +15,7 @@ on the result.
 
 | Workflow | What it does | On a pull request |
 |---|---|---|
-| `fast` | structure, boundaries, contract seals, sign-off, credentials in the added lines, licences and advisories of added packages, syntax and undefined names in the changed files | in seconds; the merge waits for it |
+| `fast` | structure, boundaries, contract seals, sign-off, credentials in the lines each commit adds, licences and advisories of added packages, syntax and undefined names in the changed files | in seconds; the merge waits for it |
 | `gates` | the same gates in full, every test suite, the Compose stack and Lite built from the tree and driven by a mock bot | beside it |
 | `security` | credentials in the whole tree, CodeQL, known vulnerabilities in dependencies and third-party images | beside it, and every Monday |
 | `sign-off` | sign-off on every commit that reached `main`, a version branch or a version tag | not run: `fast` has it |

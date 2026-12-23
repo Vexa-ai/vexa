@@ -7,7 +7,7 @@
 // All parts run at once, and all of them run to the end, so one run names everything that is wrong:
 //   gates          structure, boundaries, contract seals, licences (gates.mjs fast)
 //   sign-off       every commit carries its author's Signed-off-by (dco-range.mjs)
-//   secrets        no credential in the added lines (secret-scan.mjs)
+//   secrets        no credential in the lines each commit adds (secret-scan.mjs)
 //   changed-files  the changed files parse, and every Python name is defined (changed-files.mjs)
 // Suites, stack runs and image and code scans are in gates.yml and security.yml, beside the pull request.
 //
