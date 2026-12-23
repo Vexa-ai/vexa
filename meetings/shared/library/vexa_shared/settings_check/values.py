@@ -46,6 +46,19 @@ def read(raw: str, kind: str) -> Any:
         raise ValueError(f"must be {TYPES[kind][1]}") from None
 
 
+def former(entry: Mapping[str, Any]) -> dict:
+    """The values an earlier release read in its own way, each with what it meant; None is the default."""
+    listed = entry.get("former_values") or {}
+    return listed if isinstance(listed, dict) else dict.fromkeys(listed)
+
+
+def meaning(text: str, kind: str) -> Any:
+    """What a former value meant. An address and an unlimited number (`inf`) may mean themselves."""
+    if kind == "address":
+        return text
+    return float(text) if kind == "number" else read(text, kind)
+
+
 def mistake(entry: Mapping[str, Any], raw: str) -> Optional[str]:
     """What is wrong with a set value under its declaration, never quoting it; None when nothing is."""
     kind = entry.get("type")

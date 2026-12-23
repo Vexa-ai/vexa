@@ -15,8 +15,11 @@ and `capability_health()` in its health answer. The shape of the declaration is 
 **What stops a start:** a setting that must be set and is not, a published placeholder, and a set value that its
 declared `type`, `minimum` or `maximum` does not allow. One message names all of them and quotes no value.
 
-**What only warns:** a value listed in `former_values`, with which an earlier release ran on the default and which
-still means the default; and a name that looks like a misspelt setting.
+**What only warns:** a value listed in `former_values`, which an earlier release read in its own way and which
+still means what it meant there, whatever `type` would make of it; and a name that looks like a misspelt setting.
+
+**What a live check never does:** it sends the key to no other host than the one that was set, and a reason shows
+of an address only scheme, host and path.
 
 **Reading a setting:** `integer`, `number`, `boolean` and `text` take the key and its default and read the value as
 the check at the start did.

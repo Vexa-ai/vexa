@@ -95,10 +95,31 @@ def _multipart(fields: Mapping[str, str], filename: str, payload: bytes) -> tupl
     return f"multipart/form-data; boundary={boundary}", bytes(out)
 
 
-def _without_login(url: str) -> str:
-    """The address without a user and password written into it."""
+def _shown(url: str) -> str:
+    """What a reason may show of an address: scheme, host and path. A login or a key can stand in the rest."""
     parts = urllib.parse.urlsplit(url)
-    return urllib.parse.urlunsplit(parts._replace(netloc=parts.netloc.rpartition("@")[2]))
+    return urllib.parse.urlunsplit((parts.scheme, parts.netloc.rpartition("@")[2], parts.path, "", ""))
+
+
+class _Redirected(Exception):
+    """The endpoint answered with another host's address."""
+
+
+class _SameHost(urllib.request.HTTPRedirectHandler):
+    """Follows a redirect only to the same host and port, or from http to https on their usual ports: the
+    request carries the key, and nobody configured the other host to receive it."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        old, new = urllib.parse.urlsplit(req.full_url), urllib.parse.urlsplit(newurl)
+        same = (old.scheme, old.hostname, old.port) == (new.scheme, new.hostname, new.port)
+        upgrade = (old.scheme, new.scheme, old.hostname) == ("http", "https", new.hostname) and \
+            old.port in (None, 80) and new.port in (None, 443)
+        if not (same or upgrade):
+            raise _Redirected
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_opener = urllib.request.build_opener(_SameHost)
 
 
 def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
@@ -152,7 +173,7 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
             req.add_header(IDEMPOTENCY_HEADER, new_idempotency_key())
         if token:
             req.add_header("Authorization", f"Bearer {token}")
-        with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 — declared endpoint
+        with _opener.open(req, timeout=timeout) as r:  # noqa: S310 — declared endpoint
             status = int(r.status)
             if expected and status == 200:
                 # Only inspect bounded metadata. Never include response bodies in health reports.
@@ -166,6 +187,10 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
                 ):
                     return {"ok": False, "status": status, "kind": "unreachable",
                             "reason": "configured model unavailable in model list"}
+    except _Redirected:
+        return {"ok": False, "kind": "redirected",
+                "reason": f"the address {_shown(url)} redirects to another host; the key was not sent there. "
+                          f"Set the address it leads to"}
     except urllib.error.HTTPError as e:
         status = int(e.code)
     except Exception as e:  # noqa: BLE001 — a probe must never throw past here
@@ -183,7 +208,7 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
                           f"top up the account or configure a token that can transcribe"}
     if status in (spec.get("invalid_statuses") or []):
         return {"ok": False, "status": status, "kind": "invalid_endpoint",
-                "reason": f"endpoint path not found ({_without_login(url)}) — check the URL shape; some gateways "
+                "reason": f"endpoint path not found ({_shown(url)}) — check the URL shape; some gateways "
                           f"also answer 404 for a rejected credential"}
     if expected and status != 200:
         return {"ok": False, "status": status, "kind": "unreachable",
