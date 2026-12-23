@@ -47,7 +47,8 @@ Only an anonymous FIRST bot starts the block: a signed-in one would rejoin as th
 one block on the meeting row, written only here and by the stop route (``cancelled``):
 
     data.meet_respawn = {
-        "spawn": {bot_name, language, allowed_languages, task, transcription_tier, automatic_leave},
+        "spawn": {bot_name, language, allowed_languages, task, transcription_tier, automatic_leave,
+                  chat_notice, chat_stop_words},
         "first_at": ISO, "state": running | pending | spawning | exhausted | cancelled | ended,
         "next_at": ISO | absent,
         "attempts": [{session_uid, signed_in, refused, workload_id, node, screenshot_key, detail, at}],
@@ -89,7 +90,8 @@ WAITING_STATES = frozenset({PENDING, SPAWNING})
 #: The request fields a respawn repeats. Everything else a spawn needs is on the row already
 #: (constructed_meeting_url, transcribe/recording flags, webhook, workspace) or re-resolved per spawn
 #: (transcription backend, credentials) — no secret is stored here.
-SPAWN_FIELDS = ("bot_name", "language", "allowed_languages", "task", "transcription_tier", "automatic_leave")
+SPAWN_FIELDS = ("bot_name", "language", "allowed_languages", "task", "transcription_tier", "automatic_leave",
+                "chat_notice", "chat_stop_words")
 
 
 @dataclass(frozen=True)

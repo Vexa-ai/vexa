@@ -899,6 +899,7 @@ async def request_bot(
         meet_respawn.initial_block({
             "bot_name": bot_name, "language": language, "allowed_languages": allowed_languages,
             "task": task, "transcription_tier": transcription_tier, "automatic_leave": automatic_leave,
+            "chat_notice": chat_notice, "chat_stop_words": chat_stop_words,
         }, rule=(bot_context or {}).get(meet_respawn.POLICY_KEY), account_choice=bot_account_choice)
         if respawn_of is None and not no_page and meet_respawn.qualifies(
             platform, authenticated, hot_record)
@@ -1055,6 +1056,7 @@ async def request_bot(
                         "transcribe_enabled": transcribe_enabled,
                         "automatic_leave": automatic_leave,
                         "bot_account_choice": bot_account_choice, "key_id": key_id,
+                        "chat_notice": chat_notice, "chat_stop_words": chat_stop_words,
                     }),
                 )
             log_event(
@@ -1436,6 +1438,8 @@ async def admit_queued_request(repo: MeetingRepo, runtime: RuntimeClient, row: d
             recording_enabled=bool(replay.get("recording_enabled", False)),
             transcribe_enabled=bool(replay.get("transcribe_enabled", True)),
             automatic_leave=replay.get("automatic_leave"),
+            chat_notice=replay.get("chat_notice"),
+            chat_stop_words=replay.get("chat_stop_words"),
             workspace_id=data.get("workspace_id"),
             room_principal=data.get("room_principal"),
             webhook_url=data.get("webhook_url"),

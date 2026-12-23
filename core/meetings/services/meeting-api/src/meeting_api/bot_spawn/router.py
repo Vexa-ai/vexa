@@ -119,12 +119,24 @@ CHAT_STOP_WORDS_MAX = 20
 CHAT_STOP_WORD_MAX_CHARS = 64
 
 
-def chat_consent_fields(notice: Optional[object], stop_words: Optional[object]) -> tuple[Optional[str], Optional[list[str]]]:
+def chat_consent_fields(
+    notice: Optional[object], stop_words: Optional[object], platform: str,
+) -> tuple[Optional[str], Optional[list[str]]]:
     """``chat_notice`` and ``chat_stop_words`` off the open POST /bots body (MeetingCreate has no
     additionalProperties:false, as ``continue_meeting``): the line the bot posts into the meeting chat
     the moment it is admitted, and the whole chat lines from another participant that make it leave.
-    Both optional; a malformed value is a 422, never dropped silently. Returns ``(None, None)`` when
-    neither is set, so the invocation carries neither field."""
+    Both optional; a malformed value is a 422, never dropped silently, and so is either field on a
+    platform whose bot cannot use the chat: a caller must not believe the room was told. Returns
+    ``(None, None)`` when neither is set, so the invocation carries neither field."""
+    if notice is None and stop_words is None:
+        return None, None
+    from ..lifecycle.chat_router import CHAT_PLATFORMS  # lazy: lifecycle imports this package
+
+    if platform not in CHAT_PLATFORMS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"chat_notice and chat_stop_words are not available on {platform}; "
+                   f"supported: {', '.join(sorted(CHAT_PLATFORMS))}")
     if notice is not None:
         if not isinstance(notice, str) or not notice.strip():
             raise HTTPException(status_code=422, detail="chat_notice must be a non-blank string")
@@ -141,9 +153,10 @@ def chat_consent_fields(notice: Optional[object], stop_words: Optional[object]) 
                                 detail=f"chat_stop_words has {len(stop_words)} entries; the maximum is {CHAT_STOP_WORDS_MAX}")
         words = []
         for w in stop_words:
-            if not isinstance(w, str) or not w.strip() or len(w) > CHAT_STOP_WORD_MAX_CHARS:
+            if not isinstance(w, str) or not any(c.isalnum() for c in w) or len(w) > CHAT_STOP_WORD_MAX_CHARS:
                 raise HTTPException(status_code=422,
-                                    detail=f"each chat_stop_words entry must be a non-blank string of at most {CHAT_STOP_WORD_MAX_CHARS} characters")
+                                    detail="each chat_stop_words entry must be a string with a letter or a digit, of at most "
+                                           f"{CHAT_STOP_WORD_MAX_CHARS} characters")
             words.append(w.strip())
     return notice, words
 
@@ -700,7 +713,8 @@ def build_router(
             )
 
         transcribe_enabled = _resolve_transcribe_enabled(body.get("transcribe_enabled"))
-        chat_notice, chat_stop_words = chat_consent_fields(body.get("chat_notice"), body.get("chat_stop_words"))
+        chat_notice, chat_stop_words = chat_consent_fields(
+            body.get("chat_notice"), body.get("chat_stop_words"), platform)
         if prepared_call is not None:
             # A call's transcription is the room's notice: one source, set when the room was made.
             transcribe_enabled = prepared_call.transcribed

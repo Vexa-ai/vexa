@@ -41,25 +41,42 @@ def _client(repo, runtime):
 # ── unit: the field check ─────────────────────────────────────────────────────────────────────────
 
 def test_fields_absent_are_none():
-    assert chat_consent_fields(None, None) == (None, None)
+    assert chat_consent_fields(None, None, "zoom") == (None, None)
 
 
 def test_fields_are_trimmed():
-    assert chat_consent_fields(f"  {NOTICE} ", [" stop ", "sluta"]) == (NOTICE, ["stop", "sluta"])
+    assert chat_consent_fields(f"  {NOTICE} ", [" stop ", "sluta"], "jitsi") == (NOTICE, ["stop", "sluta"])
 
 
 @pytest.mark.parametrize("notice", ["", "   ", 12, ["x"], "x" * 2001])
 def test_bad_notice_is_422(notice):
     with pytest.raises(HTTPException) as e:
-        chat_consent_fields(notice, None)
+        chat_consent_fields(notice, None, "google_meet")
     assert e.value.status_code == 422
 
 
-@pytest.mark.parametrize("words", ["stop", [], [""], ["  "], [3], ["x" * 65], ["w"] * 21])
+@pytest.mark.parametrize("words", ["stop", [], [""], ["  "], ["!?"], [3], ["x" * 65], ["w"] * 21])
 def test_bad_stop_words_are_422(words):
     with pytest.raises(HTTPException) as e:
-        chat_consent_fields(None, words)
+        chat_consent_fields(None, words, "google_meet")
     assert e.value.status_code == 422
+
+
+@pytest.mark.parametrize("platform", ["teams", "zoom"])
+def test_a_platform_without_a_chat_sender_is_422(platform):
+    """A caller that asked for the notice must not believe the room was told."""
+    with pytest.raises(HTTPException) as e:
+        chat_consent_fields(NOTICE, None, platform)
+    assert e.value.status_code == 422
+
+
+def test_a_queued_or_respawned_start_keeps_both_fields():
+    from meeting_api.bot_spawn.admission_queue import replay_of
+    from meeting_api.lifecycle.meet_respawn import SPAWN_FIELDS
+
+    fields = {"chat_notice": NOTICE, "chat_stop_words": WORDS}
+    assert replay_of(fields) == fields
+    assert set(fields) <= set(SPAWN_FIELDS)
 
 
 # ── unit: the invocation ──────────────────────────────────────────────────────────────────────────
