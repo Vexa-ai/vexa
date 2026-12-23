@@ -207,6 +207,9 @@ COPY shared/docs/licenses/onnx-community-pyannote-segmentation-3.0.LICENSE.txt /
 # Entrypoint: bring up Xvfb + PulseAudio (the env the browser/capture/speak path
 # expects), then run the worker. Boot → validate config → launch browser → join.
 COPY meetings/bot/entrypoint.sh /app/entrypoint.sh
+# Where the host lets no sandbox start, Chromium runs with --no-sandbox and shows a warning bar over the
+# meeting page, which a screen recording keeps. This managed policy turns the bar off and nothing else.
+COPY meetings/bot/browser-policy.json /etc/chromium/policies/managed/vexa.json
 RUN chmod +x /app/entrypoint.sh
 
 # A WRITABLE HOME, because the UID is not ours to choose. Under OpenShift's `restricted-v2`
