@@ -1,6 +1,6 @@
 {
  "broker.seal.json": "43fa788bd0bcf95173f3dd21275c4eccd2f6939c8ab8723f964fd355523a8168",
- "core.seal.json": "280282a56deb4b34df7433bd57fde5058e4cfb7c538794271acb8613207f59d4",
+ "core.seal.json": "fa98fd390917de5fdb4d77758599b899ef3f393dc66287cbe6b30b3093ed5a91",
  "core/contracts/api.v1": "d5ca73533d3b5d523beb1ccd55c83aa57337004ee635c6c0a9d39424863e51ca",
  "core/contracts/automation.v1": "02f6ec33eb459729ff788d12f1a09d3151bd863260b12b8f16ca14acb7f54398",
  "core/contracts/broker.v1": "39de9b3b195e98f3dcb173fe70f19b69c691ca1a6b55025b804c9ac3271d5c2f",

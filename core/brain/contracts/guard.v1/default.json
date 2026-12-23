@@ -134,9 +134,6 @@
    },
    "clouds": true
   },
-  "h:page_frame": {
-   "body_max": 1024
-  },
   "h:dev": {
    "allow_ip": [
     "127.0.0.0/8",

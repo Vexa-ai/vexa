@@ -17,6 +17,7 @@ deploy/bin/seal check || { echo "FAIL seal: a byte of the closed core, the serve
 red=0
 end() { [ "$red" = 0 ] || { echo "FAIL: red above, before the stand"; echo FAIL; exit 1; }; echo "$1"; exit "${2:-0}"; }
 deploy/bin/contractgoldens | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL contract goldens: a golden of a data contract (core/contracts, contracts, broker/contracts) does not get the verdict it names, or a checker, a tool step, a stream call or a link name disagrees with its schema"; red=1; }
+python3 contracts/guard.v1/validate.py --tables | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL guard contract: a door id of contracts/guard.v1 is not one brain-api serves, or default.json or a golden does not get its verdict (contracts/guard.v1/validate.py --tables)"; red=1; }
 deploy/bin/contractcode | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL contract code: sql.v1 or record.v1 differs from core/sql and schema.seal.json (deploy/bin/contractcode)"; red=1; }
 python3 core/tests/unit_value_op_tree_test.py | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL op tree: an op, the nesting, the always-on guard (64 nodes, 8 deep) or an existing value form written as ops disagrees (core/api/automations_ops.py)"; red=1; }
 python3 core/tests/unit_when_op_tree_test.py | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL when op tree: an op-tree condition disagrees with the comparison it stands for, the guard, or a path reader (core/api/automations.py holds)"; red=1; }

@@ -10,6 +10,7 @@ One record, the node at the operator's key `operator:guard`, kind `Guard`, trust
 operator (as `limits.read` does). It tells the screening step in front of brain-api's route table what to refuse, log or
 count, door by door. `guard.schema.json` fixes its shape; `default.json` is the first record (every door in shadow); `routes.json` is
 every door id brain-api serves, derived from its own tables (`ROUTES`, `ROOT`, `WROUTES`, `CROUTES`, `V1`).
+`golden/` holds records the schema must accept and records it must refuse; `deploy/bin/contractgoldens` checks them.
 
 ## Door ids
 
