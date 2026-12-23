@@ -255,8 +255,9 @@ async function main(): Promise<void> {
   }
   {
     const lc = recordingSink();
+    // The page dies while the engine stops: after the end signal, before the run decides how it ended.
     const o = createOrchestrator(inv(), {
-      lifecycle: lc, join: { ...mockJoin('admitted'), async leave() { o.crash('closing'); } }, pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness(),
+      lifecycle: lc, join: mockJoin('admitted'), pipeline: { ...noopPipeline(), async stop() { o.crash('closing'); } }, acts: noopActs(), aloneness: noopAloneness(),
     });
     const runP = o.run();
     setTimeout(() => o.stop('stopped'), 5);
