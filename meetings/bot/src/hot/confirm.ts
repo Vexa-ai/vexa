@@ -13,7 +13,9 @@
  *
  * Never throws.
  */
-import { bundleOf, readJoinPolicy, type HotBundleSpec, type HotLaunch, type HotValues, type JoinPolicyBound } from './env.js';
+import { bundleOf, type HotBundleSpec, type HotLaunch } from './env.js';
+import { readJoinPolicy, type JoinPolicyBound } from './join-policy.js';
+import type { HotValues } from './types.js';
 
 export type ConfirmStatus = 'same' | 'changed' | 'unanswered';
 

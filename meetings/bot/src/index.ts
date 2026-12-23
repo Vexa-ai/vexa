@@ -23,7 +23,8 @@
  * lazy redis connect.
  */
 // FIRST, before any lane: it puts this launch's hot settings where the lanes read them as they load.
-import { hotLaunch, type HotValues } from './hot/env.js';
+import { hotLaunch } from './hot/env.js';
+import type { HotValues } from './hot/types.js';
 import { createClient } from 'redis';
 import { isMixedLanePlatform, loadInvocation, InvocationError, speakerLaneConfig, type Invocation } from './config/config.js';
 import type { Act, LifecycleEvent, TranscriptSegment } from './config/contracts.js';
