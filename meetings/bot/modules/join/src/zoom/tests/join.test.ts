@@ -6,7 +6,7 @@
  * Run: npx tsx src/zoom/join.test.ts
  */
 
-import { buildZoomWebClientUrl } from '../join';
+import { buildZoomWebClientUrl } from '../url';
 import { onZoom } from '../hosts';
 import { readFileSync } from 'fs';
 import { join } from 'path';

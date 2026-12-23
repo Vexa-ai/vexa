@@ -236,11 +236,11 @@ console.log("\nTest 4: X11Input command emission (dryRun)");
     assert(!matchesSelector(huJoinBtn, 'button:has-text("Ask to join")'), "English-text selector does NOT match the hu join button (the regression)");
   }
 
-  // ── 8. join.ts fails LOUD (screenshot) when no selector matches ─
-  console.log("\nTest 8: join.ts fails loud when controls are missing");
+  // ── 8. lobby-wait.ts fails LOUD (screenshot) when no selector matches ─
+  console.log("\nTest 8: lobby-wait.ts fails loud when controls are missing");
   {
-    const joinSrc = fs.readFileSync(path.join(__dirname, "..", "..", "join.ts"), "utf-8");
-    assert(/waitForAnySelector/.test(joinSrc), "join.ts uses an ordered multi-selector resolver");
+    const joinSrc = fs.readFileSync(path.join(__dirname, "..", "..", "lobby-wait.ts"), "utf-8");
+    assert(/waitForAnySelector/.test(joinSrc), "lobby-wait.ts uses an ordered multi-selector resolver");
     const fn = joinSrc.slice(joinSrc.indexOf("export async function waitForAnySelector"));
     assert(/screenshot/.test(fn) && /throw new Error/.test(fn), "selector resolver screenshots + throws on total miss (no silent skip)");
   }

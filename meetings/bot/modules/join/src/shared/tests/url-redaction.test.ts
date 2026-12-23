@@ -10,14 +10,17 @@
 import vectors from "../meeting-url-redaction-vectors.json";
 import { redactMeetingUrl, redactUrlsIn, rethrowRedacted } from "../url-redaction";
 import { log } from "../../_host";
-import { buildZoomWebClientUrl, joinZoomMeeting } from "../../zoom/join";
+import { buildZoomWebClientUrl } from "../../zoom/url";
+import { joinZoomMeeting } from "../../zoom/join";
 import { describeZoomPreJoin } from "../../zoom/prejoin-state";
 import { startZoomRemovalMonitor } from "../../zoom/removal";
-import { buildJitsiMeetingUrl, joinJitsiMeeting } from "../../jitsi/join";
+import { buildJitsiMeetingUrl } from "../../jitsi/url";
+import { joinJitsiMeeting } from "../../jitsi/join";
 import { startJitsiRemovalMonitor } from "../../jitsi/removal";
 import { joinMicrosoftTeams } from "../../msteams/join";
-import { joinGoogleMeeting, describeSelectorMiss } from "../../googlemeet/join";
-import { dumpAdmissionState } from "../../googlemeet/admission";
+import { joinGoogleMeeting } from "../../googlemeet/join";
+import { describeSelectorMiss } from "../../googlemeet/lobby-wait";
+import { dumpAdmissionState } from "../../googlemeet/admission-signals";
 import { resolvePlatform } from "../../index";
 
 let passed = 0;

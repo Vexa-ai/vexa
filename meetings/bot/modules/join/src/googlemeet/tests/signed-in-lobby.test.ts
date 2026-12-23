@@ -20,7 +20,8 @@
  * Run: npx tsx src/googlemeet/session.test.ts
  */
 
-import { joinGoogleMeeting, isGoogleSignedOutLobby, AuthSessionError } from '../join';
+import { joinGoogleMeeting } from '../join';
+import { isGoogleSignedOutLobby, AuthSessionError } from '../signed-in-lobby';
 import { googleAuthJoinCtaSelectors, googleSignedOutLobbyProbeSelectors } from '../selectors';
 
 // Structural (locale-agnostic) vs English-literal selector split, derived from

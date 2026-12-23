@@ -15,7 +15,7 @@ import {
 import { setJoinPolicy } from '../../_host';
 import { DEFAULT_JOIN_POLICY } from '../../policy';
 import { AdmissionError } from '../../shared/admission';
-import { waitForAnySelector, waitForLobbyCta } from '../join';
+import { waitForAnySelector, waitForLobbyCta } from '../lobby-wait';
 
 let passed = 0, failed = 0;
 function check(name: string, ok: boolean, detail?: string) {

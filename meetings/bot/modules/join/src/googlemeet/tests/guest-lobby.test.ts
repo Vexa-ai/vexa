@@ -13,10 +13,8 @@
  * Run: npx tsx src/googlemeet/guest-step.test.ts
  */
 import { googleContinueAsGuestSelectors, googleNameInputSelectors } from '../selectors';
-import {
-  waitForAnySelector,
-  pressContinueAsGuestIfPresent,
-} from '../join';
+import { waitForAnySelector } from '../lobby-wait';
+import { pressContinueAsGuestIfPresent } from '../guest-lobby';
 
 let passed = 0, failed = 0;
 function assert(cond: boolean, msg: string): void {

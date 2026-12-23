@@ -15,7 +15,8 @@
 import { JSDOM } from "jsdom";
 import { getJoinBrowserArgs } from "../../browser-args";
 import { withPinnedMeetLocale } from "../join";
-import { checkForGoogleRejection, checkForWaitingRoomIndicators } from "../admission";
+import { checkForGoogleRejection } from "../rejection";
+import { checkForWaitingRoomIndicators } from "../admission-signals";
 import { PINNED_UI_LOCALE, checkUiLocale, uiLocaleMismatchOf } from "../../shared/ui-locale";
 
 let passed = 0, failed = 0;

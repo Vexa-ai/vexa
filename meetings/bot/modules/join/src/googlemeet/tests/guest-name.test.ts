@@ -1,5 +1,5 @@
 // ensureGuestName: a guest bot never knocks with an empty or wrong name (prod 38828, 17 Nov 2026).
-import { ensureGuestName, GOOGLE_NAME_NOT_SET } from "../join";
+import { ensureGuestName, GOOGLE_NAME_NOT_SET } from "../guest-lobby";
 
 let failures = 0;
 const check = (what: string, ok: boolean) => { console.log(`${ok ? "PASS" : "FAIL"} ${what}`); if (!ok) failures++; };

@@ -1,3 +1,9 @@
+/**
+ * Enter a Jitsi room: open it, pass a sign-in landing as a guest if one stands in front, type the
+ * name, click Join, and answer the room-password prompt. What happens after is admission.ts.
+ *
+ * A deployment may show no pre-join screen at all; then the bot is already in, or admission waits.
+ */
 import { Page } from "playwright";
 import { log, callJoiningCallback } from "../_host";
 import { BotConfig } from "../_host";
@@ -10,64 +16,9 @@ import {
 } from "./selectors";
 import { addLandedHost, jitsiFrame, setMeetingHosts } from "./frame";
 import { checkUiLocale } from "../shared/ui-locale";
-import { redactMeetingUrl, redactUrlsIn } from "../shared/url-redaction";
+import { redactMeetingUrl } from "../shared/url-redaction";
 import { gotoMeetingPage } from "../shared/navigation";
-
-// NOTE vs the other platforms: Jitsi Meet is SELF-HOSTABLE — meet.jit.si is just
-// the canonical public deployment. The join layer therefore never rewrites the
-// host: whatever URL the embedder hands in is the deployment we join. Per-speaker
-// capture and recording are HOST concerns and stay outside this brick.
-
-/**
- * Build the Jitsi meeting URL the bot navigates to.
- *
- * Input:  https://meet.jit.si/MyRoom            (or any self-hosted host)
- * Output: https://meet.jit.si/MyRoom#config.startWithAudioMuted=true&…
- *
- * Jitsi reads config overrides from URL hash params (`parseURLParams` JSON-parses
- * each value — booleans are bare, strings are double-quoted + URI-encoded). We
- * append:
- *   • config.startWithAudioMuted / startWithVideoMuted — a recorder bot is
- *     receive-only; muting via config is more reliable than clicking the
- *     prejoin toggles across deployment versions.
- *   • userInfo.displayName — so the bot is correctly named even on deployments
- *     that DISABLE the prejoin screen (no name field to type into).
- * Existing hash params are preserved; ours are appended only when absent, so an
- * embedder's explicit overrides always win.
- *
- * The room is the URL path — a deployment may serve rooms at a sub-path
- * (e.g. https://host/jitsi/Room), so any non-empty path is accepted. A bare
- * origin (no room) throws: there is nothing to join.
- */
-export function buildJitsiMeetingUrl(
-  meetingUrl: string,
-  opts: { botName?: string } = {},
-): string {
-  let url: URL;
-  try {
-    url = new URL(meetingUrl);
-  } catch (err: any) {
-    throw new Error(`Invalid Jitsi meeting URL: ${redactMeetingUrl(meetingUrl)} — ${redactUrlsIn(err.message)}`);
-  }
-  const room = url.pathname.replace(/\/+$/, "");
-  if (!room || room === "") {
-    throw new Error(`Cannot extract room from Jitsi URL (no path): ${redactMeetingUrl(meetingUrl)}`);
-  }
-
-  const existing = url.hash.startsWith("#") ? url.hash.slice(1) : url.hash;
-  const parts = existing ? [existing] : [];
-  const has = (key: string): boolean => existing.includes(`${key}=`);
-
-  if (!has("config.startWithAudioMuted")) parts.push("config.startWithAudioMuted=true");
-  if (!has("config.startWithVideoMuted")) parts.push("config.startWithVideoMuted=true");
-  if (opts.botName && !has("userInfo.displayName")) {
-    // JSON string value: double-quoted, then URI-encoded (jitsi decodes + JSON.parses).
-    parts.push(`userInfo.displayName=${encodeURIComponent(`"${opts.botName}"`)}`);
-  }
-
-  url.hash = parts.join("&");
-  return url.toString();
-}
+import { buildJitsiMeetingUrl } from "./url";
 
 /**
  * Clear a deployment's auth landing, if one fronts the app. Some self-hosted

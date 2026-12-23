@@ -7,7 +7,7 @@
  * Run: npx tsx src/jitsi/join.test.ts
  */
 
-import { buildJitsiMeetingUrl } from '../join';
+import { buildJitsiMeetingUrl } from '../url';
 
 let passed = 0;
 let failed = 0;

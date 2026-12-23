@@ -1,0 +1,133 @@
+/**
+ * Press "Join now" and get past what Teams shows right after it.
+ *
+ * A visible "Join now" that stays disabled means Teams refused the pre-join (most often the
+ * display name): the join stops with TeamsPreJoinBlockedError and the button is never clicked.
+ * Without that check the disabled button would later be read as a lobby.
+ */
+import { Page } from "playwright";
+import { log, joinPolicy } from "../_host";
+import {
+  dismissTeamsAvConfirmModal, clearAvConfirmModalAndRejoin, isTeamsAvConfirmModalVisible,
+} from "./modals";
+import { TeamsPreJoinBlockedError } from "./prejoin-blocked";
+import { teamsJoinButtonSelectors, teamsLobbyTextSelector } from "./selectors";
+
+/** How long a visible "Join now" may stay disabled after the name is filled before the join stops.
+ *  Teams enables it within a frame of a valid name; the budget only absorbs a slow render. */
+const JOIN_NOW_ENABLE_BUDGET_MS = 10000;
+
+/** In-page read of Teams' own pre-join validation text (plain string: runs in the browser). */
+const READ_TEAMS_PREJOIN_VALIDATION = `(() => {
+  const text = (document.body && document.body.innerText) || "";
+  const line = text.split("\\n").map((l) => l.trim()).find((l) => /can only include/i.test(l));
+  return line ? line.slice(0, 200) : null;
+})()`;
+
+async function isLocatorEnabled(locator: any): Promise<boolean> {
+  // A stand-in Page without isEnabled cannot report a disabled button; treat it as enabled so
+  // only positive evidence (a real disabled button) stops the join.
+  if (typeof locator?.isEnabled !== "function") return true;
+  try {
+    return await locator.isEnabled();
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * The pre-join gate (#1780). A visible "Join now" that stays DISABLED after the display name was
+ * entered means Teams refused the name (or something else on the pre-join): the bot cannot join.
+ * Throw a typed terminal naming it, instead of letting the click time out quietly and the
+ * admission wait read that visible button as a lobby. See prejoin-blocked.ts.
+ *
+ * The AV-confirm modal (#467) can also hold the button disabled; it is dismissed here before the
+ * verdict, so only a button that is still disabled with nothing left to dismiss stops the join.
+ */
+export async function assertTeamsJoinNowEnabled(page: Page, joinNowButton: any, botName: string): Promise<void> {
+  const start = Date.now();
+  while (true) {
+    if (await isLocatorEnabled(joinNowButton)) return;
+    if (Date.now() - start >= JOIN_NOW_ENABLE_BUDGET_MS) break;
+    await dismissTeamsAvConfirmModal(page);
+    await page.waitForTimeout(500);
+  }
+  let teamsMessage: string | null = null;
+  try {
+    const read = await page.evaluate(READ_TEAMS_PREJOIN_VALIDATION);
+    teamsMessage = typeof read === "string" && read ? read : null;
+  } catch {}
+  const err = new TeamsPreJoinBlockedError(botName, teamsMessage);
+  log(`❌ ${err.message}`);
+  throw err;
+}
+
+/** Click "Join now", or the generic join button when "Join now" is not shown. A visible button that stays disabled throws
+ *  TeamsPreJoinBlockedError; one that is not found is logged and left to the admission check. */
+export async function pressJoinNow(page: Page, botName: string): Promise<void> {
+  log("Step 6: Clicking 'Join now' to enter the meeting...");
+  // Use the more specific "Join now" selector first to avoid ambiguity
+  const joinNowButton = page.locator('button:has-text("Join now")').first();
+  const joinNowVisible = await joinNowButton.isVisible().catch(() => false);
+  // Present but disabled is not "not found": it is Teams refusing the pre-join. Terminal (#1780).
+  if (joinNowVisible) await assertTeamsJoinNowEnabled(page, joinNowButton, botName);
+  try {
+    if (joinNowVisible) {
+      await joinNowButton.click();
+      log("✅ Clicked 'Join now' button");
+    } else {
+      // Fall back to generic join selectors
+      const fallbackJoinButton = page.locator(teamsJoinButtonSelectors.join(', ')).first();
+      await fallbackJoinButton.waitFor({ timeout: 10000 });
+      await fallbackJoinButton.click();
+      log("✅ Clicked join button (fallback selector)");
+    }
+    // Brief wait for Teams to start processing the join request
+    await page.waitForTimeout(1000);
+  } catch (error: any) {
+    // Keep Playwright's reason: "not found" and "found but not clickable" read the same otherwise.
+    const reason = String(error?.message || error).split("\n")[0];
+    log(`⚠️ Join button not found or not clickable — bot may not be able to enter the meeting (${reason})`);
+  }
+}
+
+/** After the click Teams may ask "Are you sure you don't want audio or video?". Clear it and press "Join now" again, until the
+ *  lobby or the meeting is on screen. */
+export async function clearAvConfirmAfterJoinNow(page: Page): Promise<void> {
+  log("Step 6c: Handling post-join AV-confirmation modal (if shown)...");
+  const avModalTries = joinPolicy().teams.avModalTries;
+  for (let attempt = 0; attempt < avModalTries; attempt++) {
+    const dismissed = await clearAvConfirmModalAndRejoin(page);
+
+    // Stop as soon as we've left pre-join: lobby reached or already admitted.
+    const inLobby = await page
+      .locator(teamsLobbyTextSelector)
+      .first()
+      .isVisible()
+      .catch(() => false);
+    const admitted = await page
+      .locator('button[id="hangup-button"], button[aria-label="Leave"], button[data-tid="hangup-main-btn"]')
+      .first()
+      .isVisible()
+      .catch(() => false);
+    const modalStillThere = await isTeamsAvConfirmModalVisible(page);
+    if (inLobby || admitted || (!dismissed && !modalStillThere)) {
+      if (inLobby) log("✅ Reached Teams lobby after Join now");
+      if (admitted) log("✅ Admitted to Teams meeting after Join now");
+      break;
+    }
+    await page.waitForTimeout(1000);
+  }
+}
+
+/** Mute the microphone. A bot that speaks unmutes only while it speaks. */
+export async function muteMicrophone(page: Page): Promise<void> {
+  log("Step 6b: Muting mic...");
+  try {
+    await page.keyboard.press("Control+Shift+M");
+    await page.waitForTimeout(200);
+    log("✅ Mic muted via Ctrl+Shift+M");
+  } catch (error) {
+    log("ℹ️ Could not mute mic via keyboard shortcut");
+  }
+}

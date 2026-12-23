@@ -8,22 +8,26 @@
  */
 import type { Page } from "playwright";
 import { joinGoogleMeeting } from "./googlemeet/join";
-import { waitForGoogleMeetingAdmission, checkForGoogleAdmissionSilent } from "./googlemeet/admission";
+import { waitForGoogleMeetingAdmission } from "./googlemeet/admission";
+import { checkForGoogleAdmissionSilent } from "./googlemeet/admission-signals";
 import { knockUntilGoogleAccepts, googleKnockConfig } from "./googlemeet/refusal";
 import { prepareForRecording, leaveGoogleMeet } from "./googlemeet/leave";
 import { startGoogleRemovalMonitor } from "./googlemeet/removal";
 import { joinMicrosoftTeams } from "./msteams/join";
-import { waitForTeamsMeetingAdmission, checkForTeamsAdmissionSilent } from "./msteams/admission";
+import { waitForTeamsMeetingAdmission } from "./msteams/admission";
+import { checkForTeamsAdmissionSilent } from "./msteams/admission-signals";
 import { prepareForRecording as prepareForTeamsRecording, leaveMicrosoftTeams } from "./msteams/leave";
 import { startTeamsRemovalMonitor } from "./msteams/removal";
 import { isZoomHost } from "./zoom/hosts";
-import { joinZoomMeeting, buildZoomWebClientUrl } from "./zoom/join";
+import { joinZoomMeeting } from "./zoom/join";
+import { buildZoomWebClientUrl } from "./zoom/url";
 import { waitForZoomMeetingAdmission, checkForZoomAdmissionSilent } from "./zoom/admission";
 import { leaveZoomMeeting, dismissZoomPopups } from "./zoom/leave";
 import { startZoomRemovalMonitor } from "./zoom/removal";
 import { stopZoomIncomingVideo, incomingVideoStep, ZOOM_INCOMING_VIDEO_SELECTORS } from "./zoom/incoming-video";
 export type { IncomingVideoOutcome, IncomingVideoStep, IncomingVideoSelectors, StopIncomingVideoOptions } from "./zoom/incoming-video";
-import { joinJitsiMeeting, buildJitsiMeetingUrl } from "./jitsi/join";
+import { joinJitsiMeeting } from "./jitsi/join";
+import { buildJitsiMeetingUrl } from "./jitsi/url";
 import { waitForJitsiMeetingAdmission, checkForJitsiAdmissionSilent } from "./jitsi/admission";
 import { leaveJitsiMeeting } from "./jitsi/leave";
 import { startJitsiRemovalMonitor } from "./jitsi/removal";
@@ -31,7 +35,7 @@ import { startDebugView } from "./shared/escalation";
 import { setHooks, setJoinPolicy, joinPolicy, type BotConfig, type Hooks, type JoinState } from "./_host";
 import { DEFAULT_JOIN_POLICY, normalizeJoinPolicy, type JoinPolicy, type JoinPolicyInput } from "./policy";
 import { JOIN_BROWSER_ARGS, getJoinBrowserArgs } from "./browser-args";
-import { AuthSessionError } from "./googlemeet/join";
+import { AuthSessionError } from "./googlemeet/signed-in-lobby";
 import { TeamsJoinRedirectError } from "./msteams/auth-redirect";
 import {
   UiLocaleMismatchError, checkUiLocale, uiLocaleMismatchOf, type UiLocaleReading,
