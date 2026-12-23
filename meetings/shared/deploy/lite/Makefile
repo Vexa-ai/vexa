@@ -7,7 +7,7 @@ LITE_MAKEFILE := $(abspath $(lastword $(MAKEFILE_LIST)))
 # containers (storage = versitygw, an S3 server that keeps recordings as plain files in a volume),
 # pulls/builds the all-in-one image, runs it with the process backend, and verifies the front doors.
 # The app image is lean; postgres and storage stay external.
-.PHONY: all up down init-db test env preflight help stt-smoke storage-up storage-where migrate-storage
+.PHONY: all up down init-db test env preflight help stt-smoke storage-up storage-where migrate-storage retired-settings
 
 # --- Paths ---
 ROOT       := $(shell git rev-parse --show-toplevel)
@@ -221,7 +221,7 @@ migrate-storage: preflight storage-up
 ## Note this recipe does NOT `-e` the spawn-default flags (TRANSCRIBE_ENABLED/RECORDING_ENABLED);
 ## they ride `--env-file`, where an empty value must keep the default. That is enforced in code
 ## (bot_spawn/env_flags.py), not here — compose's `${VAR:-true}` has no `--env-file` equivalent.
-up: preflight storage-up
+up: preflight retired-settings storage-up
 	@set -e; \
 	docker network inspect $(NETWORK) >/dev/null 2>&1 || docker network create $(NETWORK) >/dev/null; \
 	envv() { grep -E "^$$1=" $(ENV_FILE) 2>/dev/null | head -1 | cut -d= -f2- | sed -E 's/[[:space:]]+#.*$$//; s/[[:space:]]+$$//'; }; \
@@ -310,6 +310,12 @@ up: preflight storage-up
 	for i in $$(seq 1 36); do curl -sf -o /dev/null http://localhost:$(HOST_GATEWAY_PORT)/health 2>/dev/null && break; sleep 5; done; \
 	echo "  ✓ Vexa Lite running"
 	@$(MAKE) --no-print-directory -f $(LITE_MAKEFILE) storage-where
+
+## retired-settings — name a setting that is still given and does nothing, and the one to use.
+retired-settings:
+	@if [ -n "$(strip $(HOST_TERMINAL_PORT))" ] || grep -qE '^[[:space:]]*HOST_TERMINAL_PORT=[^[:space:]]' "$(ENV_FILE)" 2>/dev/null; then \
+		echo "WARNING: HOST_TERMINAL_PORT is set and does nothing: Lite has no terminal. The web client is the dashboard, on port $(HOST_DASHBOARD_PORT); choose its port with HOST_DASHBOARD_PORT."; \
+	fi
 
 ## storage-where — report an explicit recording store without requiring Docker.
 storage-where:
