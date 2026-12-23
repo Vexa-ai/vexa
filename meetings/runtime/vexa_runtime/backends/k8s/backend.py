@@ -398,9 +398,9 @@ def _secret_class(env: dict[str, str]) -> set[str]:
     ``secret`` — and any it does not declare at all (a dispatch's tokens, a bot's constructor),
     which are treated as secret rather than guessed to be harmless. An empty value carries nothing
     and stays plain."""
-    from vexa_runtime.service.declared_settings import load_declaration
+    from vexa_runtime.service.declared_settings import declaration
 
-    declared = {k["key"]: bool(k.get("secret")) for k in load_declaration().get("keys") or []}
+    declared = {k["key"]: bool(k.get("secret")) for k in declaration.get("keys") or []}
     return {k for k, v in env.items() if v and declared.get(k, True)}
 
 

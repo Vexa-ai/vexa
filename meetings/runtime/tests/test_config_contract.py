@@ -13,6 +13,8 @@ import os
 import pytest
 from fastapi.testclient import TestClient
 
+from vexa_shared.settings_check import CONFIGURED, MISCONFIGURED, NOT_CONFIGURED, SettingsCheck
+
 from vexa_runtime import Runtime
 from vexa_runtime.service import declared_settings as cp
 from vexa_runtime.app import create_app
@@ -22,13 +24,22 @@ from _caller import TOKEN, caller_client
 
 @pytest.fixture(autouse=True)
 def _fresh_probe_cache():
-    cp._reset_probe_cache()
+    cp.check.forget_probes()
     yield
-    cp._reset_probe_cache()
+    cp.check.forget_probes()
+
+
+def _file_probe(spec, env, tmp_path):
+    """The answer of the credentials-file check with this service's declaration, its file check replaced."""
+    declared = json.loads(json.dumps(cp.declaration))
+    declared["capabilities"]["model_inference"]["probe"]["file"] = spec
+    path = tmp_path / "declaration.json"
+    path.write_text(json.dumps(declared))
+    return SettingsCheck(path).capability_health(env)["model_inference"]["probe"]
 
 
 def test_declaration_loads_and_is_internally_consistent():
-    decl = cp.load_declaration()
+    decl = cp.declaration
     assert decl["service"] == "runtime"
     caps = decl["capabilities"]
     assert set(caps) == {"scheduler", "bot_spawn", "agent_spawn", "model_inference"}
@@ -41,15 +52,15 @@ def test_declaration_loads_and_is_internally_consistent():
 
 
 def test_capability_tri_states():
-    assert cp.capability_states({})["scheduler"] == cp.NOT_CONFIGURED
-    assert cp.capability_states({"REDIS_URL": "redis://r"})["scheduler"] == cp.CONFIGURED
-    assert cp.capability_states({"BROWSER_IMAGE": "vexaai/vexa-bot:v012"})["bot_spawn"] == cp.CONFIGURED
-    assert cp.capability_states({})["agent_spawn"] == cp.NOT_CONFIGURED
+    assert cp.check.capability_states({})["scheduler"] == NOT_CONFIGURED
+    assert cp.check.capability_states({"REDIS_URL": "redis://r"})["scheduler"] == CONFIGURED
+    assert cp.check.capability_states({"BROWSER_IMAGE": "vexaai/vexa-bot:v012"})["bot_spawn"] == CONFIGURED
+    assert cp.check.capability_states({})["agent_spawn"] == NOT_CONFIGURED
     # mode=any: any ONE credential path configures model_inference; none ⇒ not_configured
-    assert cp.capability_states({})["model_inference"] == cp.NOT_CONFIGURED
+    assert cp.check.capability_states({})["model_inference"] == NOT_CONFIGURED
     # an API key is not the runtime's (H5/W1): agent-api seals it for the model proxy
-    assert cp.capability_states({"ANTHROPIC_API_KEY": "sk-x"})["model_inference"] == cp.NOT_CONFIGURED
-    assert cp.capability_states({"HOST_CLAUDE_CREDENTIALS": "/x.json"})["model_inference"] == cp.CONFIGURED
+    assert cp.check.capability_states({"ANTHROPIC_API_KEY": "sk-x"})["model_inference"] == NOT_CONFIGURED
+    assert cp.check.capability_states({"HOST_CLAUDE_CREDENTIALS": "/x.json"})["model_inference"] == CONFIGURED
 
 
 # ── the credentials-file probe (incident: SET path, absent host file) ────────────────────────────
@@ -60,14 +71,14 @@ def test_file_probe_ok_on_real_credentials_json(tmp_path):
     creds.write_text(json.dumps({"claudeAiOauth": {"accessToken": "tok"}}))
     env = {"HOST_CLAUDE_CREDENTIALS": str(creds)}
     rows = cp.capability_health(env)
-    assert rows["model_inference"]["state"] == cp.CONFIGURED
+    assert rows["model_inference"]["state"] == CONFIGURED
     assert rows["model_inference"]["probe"]["ok"] is True
 
 
 def test_file_probe_flags_missing_host_file(tmp_path):
     env = {"HOST_CLAUDE_CREDENTIALS": str(tmp_path / "nope" / "credentials.json")}
     rows = cp.capability_health(env)
-    assert rows["model_inference"]["state"] == cp.MISCONFIGURED, (
+    assert rows["model_inference"]["state"] == MISCONFIGURED, (
         "a SET credentials path whose file is absent must show as misconfigured on /health — "
         "otherwise it only surfaces as 'Not logged in' inside a spawned worker"
     )
@@ -80,7 +91,7 @@ def test_file_probe_flags_directory_the_docker_missing_mount_signature(tmp_path)
     mount.mkdir()
     env = {"HOST_CLAUDE_CREDENTIALS": str(mount)}
     rows = cp.capability_health(env)
-    assert rows["model_inference"]["state"] == cp.MISCONFIGURED
+    assert rows["model_inference"]["state"] == MISCONFIGURED
     assert "not a regular file" in rows["model_inference"]["probe"]["reason"]
 
 
@@ -88,22 +99,22 @@ def test_the_runtime_declares_no_api_key():
     """H5/W1: the runtime reads and forwards no model API key and no model route — agent-api seals
     those for the model proxy, and a worker holds only its turn's token. What it may hand a worker is
     a SUBSCRIPTION file, for the vendor's own CLI."""
-    declared = {k["key"] for k in cp.load_declaration()["keys"]}
+    declared = {k["key"] for k in cp.declaration["keys"]}
     for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY",
                  "CODEX_API_KEY", "VEXA_LLM_API_KEY", "ANTHROPIC_BASE_URL", "VEXA_LLM_BASE_URL"):
         assert name not in declared, name
     rows = cp.capability_health({"ANTHROPIC_API_KEY": "sk-x"})
-    assert rows["model_inference"]["state"] == cp.NOT_CONFIGURED
+    assert rows["model_inference"]["state"] == NOT_CONFIGURED
 
 
 def test_file_probe_uses_the_mirror_mount_fallback(tmp_path):
     # in compose the runtime cannot see the DOCKER-HOST path itself — it checks the mirror mount
     mirror = tmp_path / "host-claude-credentials"
     mirror.write_text(json.dumps({"claudeAiOauth": {"accessToken": "tok"}}))
-    decl = cp.load_declaration()
+    decl = cp.declaration
     spec = decl["capabilities"]["model_inference"]["probe"]["file"]
-    result = cp._file_probe({**spec, "fallback_paths": [str(mirror)]},
-                            {"HOST_CLAUDE_CREDENTIALS": "/home/user/.claude/.credentials.json"}, 2)
+    result = _file_probe({**spec, "fallback_paths": [str(mirror)]},
+                            {"HOST_CLAUDE_CREDENTIALS": "/home/user/.claude/.credentials.json"}, tmp_path)
     assert result["ok"] is True and result["path"] == str(mirror)
 
 
@@ -115,7 +126,7 @@ def test_declared_mirrors_prefer_the_directory_mount_over_the_legacy_file():
     token by rename(2)-ing a NEW inode over .credentials.json, so a long-lived container reads the
     pre-refresh token forever while `claude` works fine on the host. The DIRECTORY mirror resolves
     the filename live — so it is tried FIRST, and the file stays only as the compat fallback."""
-    spec = cp.load_declaration()["capabilities"]["model_inference"]["probe"]["file"]
+    spec = cp.declaration["capabilities"]["model_inference"]["probe"]["file"]
     assert spec["fallback_paths"] == [
         "/var/lib/vexa/host-claude/.credentials.json",
         "/var/lib/vexa/host-claude-credentials",
@@ -127,14 +138,14 @@ def test_file_probe_reads_the_directory_mirror_through_an_inode_swap(tmp_path):
     d.mkdir()
     creds = d / ".credentials.json"
     creds.write_text(json.dumps({"claudeAiOauth": {"accessToken": "before"}}))
-    spec = {**cp.load_declaration()["capabilities"]["model_inference"]["probe"]["file"],
+    spec = {**cp.declaration["capabilities"]["model_inference"]["probe"]["file"],
             "fallback_paths": [str(creds), str(tmp_path / "legacy")]}
     env = {"HOST_CLAUDE_CREDENTIALS": "/home/user/.claude/.credentials.json"}  # host path, unseen in-container
-    assert cp._file_probe(spec, env, 2)["ok"] is True
+    assert _file_probe(spec, env, tmp_path)["ok"] is True
     tmp = d / ".credentials.json.tmp"
     tmp.write_text(json.dumps({"claudeAiOauth": {"accessToken": "after"}}))
     tmp.rename(creds)                       # the refresh: atomic replace, NEW inode
-    out = cp._file_probe(spec, env, 2)
+    out = _file_probe(spec, env, tmp_path)
     assert out["ok"] is True and out["path"] == str(creds)
     assert json.loads(creds.read_text())["claudeAiOauth"]["accessToken"] == "after"
 
@@ -169,8 +180,8 @@ def test_health_carries_capability_rows_additively(monkeypatch):
     assert body["checks"]["backend"] is True and body["checks"]["store"] is True
     # the additive config.v1 rows; unconfigured capabilities NEVER degrade status (feature ≠ process)
     caps = body["capabilities"]
-    assert caps["scheduler"]["state"] == cp.NOT_CONFIGURED
-    assert caps["model_inference"]["state"] == cp.NOT_CONFIGURED
+    assert caps["scheduler"]["state"] == NOT_CONFIGURED
+    assert caps["model_inference"]["state"] == NOT_CONFIGURED
     assert set(caps) == {"scheduler", "bot_spawn", "agent_spawn", "model_inference"}
 
 
@@ -180,7 +191,7 @@ def test_every_forwarded_worker_setting_is_declared():
     forwarded key the declaration lacks silently never reaches a Lite worker."""
     from vexa_runtime.spec.env import WORKER_FORWARD_ENV
 
-    declared = {k["key"] for k in cp.load_declaration()["keys"]}
+    declared = {k["key"] for k in cp.declaration["keys"]}
     assert set(WORKER_FORWARD_ENV) <= declared, sorted(set(WORKER_FORWARD_ENV) - declared)
 
 
@@ -194,9 +205,9 @@ def test_file_probe_does_not_fail_a_file_the_runtime_may_not_read(tmp_path):
     (d / ".credentials.json").write_text(json.dumps({"claudeAiOauth": {"accessToken": "tok"}}))
     d.chmod(0)
     try:
-        spec = {**cp.load_declaration()["capabilities"]["model_inference"]["probe"]["file"],
+        spec = {**cp.declaration["capabilities"]["model_inference"]["probe"]["file"],
                 "fallback_paths": [str(d / ".credentials.json")]}
-        out = cp._file_probe(spec, {"HOST_CLAUDE_CREDENTIALS": "/home/user/.claude/.credentials.json"}, 2)
+        out = _file_probe(spec, {"HOST_CLAUDE_CREDENTIALS": "/home/user/.claude/.credentials.json"}, tmp_path)
     finally:
         d.chmod(0o700)
     assert out["ok"] is True and "permission denied" in out["unverified"], out

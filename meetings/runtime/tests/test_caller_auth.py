@@ -82,7 +82,7 @@ def test_every_value_the_declaration_forbids_is_refused_as_published():
     """The declaration's forbidden_values is the one list: each is refused by name, not by length."""
     from vexa_runtime.service import declared_settings as cp
 
-    (entry,) = [k for k in cp.load_declaration()["keys"] if k["key"] == "RUNTIME_API_TOKEN"]
+    (entry,) = [k for k in cp.declaration["keys"] if k["key"] == "RUNTIME_API_TOKEN"]
     assert entry["forbidden_values"]
     for value in entry["forbidden_values"]:
         with pytest.raises(CallerTokenError, match="published"):

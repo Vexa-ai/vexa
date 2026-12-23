@@ -147,9 +147,9 @@ def test_no_credential_of_a_catalog_dispatch_appears_in_the_pod_spec(runtime_env
 def test_the_secret_class_comes_from_the_config_contract(runtime_env, monkeypatch):
     """Not a hand list: a key the contract marks secret is hidden, one it declares plain is not, and
     one it does not declare at all is treated as secret."""
-    from vexa_runtime.service.declared_settings import load_declaration
+    from vexa_runtime.service.declared_settings import declaration
 
-    declared = {k["key"]: bool(k.get("secret")) for k in load_declaration()["keys"]}
+    declared = {k["key"]: bool(k.get("secret")) for k in declaration["keys"]}
     assert declared["VEXA_SEARCH_API_KEY"] and not declared["VEXA_AGENT_MAX_OUTPUT_TOKENS"]
     monkeypatch.setenv("VEXA_NOT_IN_THE_CONTRACT", "unknown-value")
     pod, secrets = _submit(monkeypatch, {"LOG_LEVEL": "info"},
