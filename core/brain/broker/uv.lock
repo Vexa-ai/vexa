@@ -1800,7 +1800,7 @@ wheels = [
 
 [[package]]
 name = "vexa-credential-broker"
-version = "0.13.4"
+version = "0.13.3"
 source = { virtual = "." }
 dependencies = [
     { name = "cryptography" },
