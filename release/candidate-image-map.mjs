@@ -132,6 +132,7 @@ export const RUNTIME_INPUTS_BY_IMAGE = {
   "vexaai/vexa-bot": [
     ".dockerignore",
     "core",
+    "deploy/aws-cli",
     "package.json",
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
@@ -141,6 +142,7 @@ export const RUNTIME_INPUTS_BY_IMAGE = {
   ],
   "vexaai/vexa-lite": [
     "deploy/lite",
+    "deploy/aws-cli",
     "core",
     "scripts",
     "clients/terminal",

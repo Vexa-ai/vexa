@@ -78,7 +78,8 @@ function walk(root, dir, acc) {
   for (const name of readdirSync(abs)) {
     if (name.startsWith(".") || SKIP_DIR.has(name)) continue;
     const rel = `${dir}/${name}`;
-    const st = statSync(join(root, rel));
+    const st = statSync(join(root, rel), { throwIfNoEntry: false });
+    if (!st) continue; // a link to a folder made at run time
     if (st.isDirectory()) walk(root, rel, acc);
     else if (!SKIP_FILE.test(name)) acc.push(rel);
   }

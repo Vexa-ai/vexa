@@ -473,7 +473,8 @@ The answer has three more fields:
 
 Start with any old `since`, such as `1970-01-01T00:00:00Z`, store segments by `segment_id` and overwrite
 one that comes again: a segment can be sent twice, and a draft comes back as its confirmation. A `since`
-that is not an ISO-8601 date-time is a `422`. Without `since` the answer is the whole transcript.
+that is not an ISO-8601 date-time is a `422`. Poll by meeting id: the platform and native id form answers
+for the newest meeting on that link, so a second meeting on it would mix into your copy. Without `since` the answer is the whole transcript.
 
 ## Manage the bot
 

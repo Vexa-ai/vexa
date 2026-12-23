@@ -49,7 +49,7 @@ request, your own policy, or the ordinary friction of putting a bot into someone
 |---|---|---|---|
 | `stopped` | The bot was stopped deliberately — `DELETE /bots/…`, the Stop control, or your own automation. | **Yours** | Nothing. The transcript up to that moment is kept. |
 | `left_alone` | After admission, the bot heard no one for the configured window, so it left. | **The meeting** | Nothing, if the call had really ended. If people were still talking, see [`left_alone` is a silence verdict](#left_alone-is-a-silence-verdict-not-a-headcount). |
-| `startup_alone` | Nobody was in the meeting when the bot arrived, and nobody joined within the window. | **The meeting** | Check the bot was sent at the right time. Raise `no_one_joined_timeout` if your bots routinely arrive first. |
+| `startup_alone` | Nobody was in the meeting when the bot arrived, and nobody joined within the window. | **The meeting** | Check the bot was sent at the right time, or raise `max_time_left_alone` if your bots routinely arrive first. |
 | `evicted` | A host or participant removed the bot from the call. | **The meeting** | Nothing to fix on your side. A person in the call made this decision. |
 | `awaiting_admission_timeout` | The bot waited in the lobby and was never admitted before its budget ran out. | **The meeting** | Have someone admit the bot as they would any guest. Raise `max_wait_for_admission` if your hosts admit late. |
 | `awaiting_admission_rejected` | A host explicitly denied the bot admission. On Google Meet, a reason that starts with `google_meet_join_refused` means something else: Meet refused the guest join and no host was asked. `google_meet_recording_notice` means Meet asked the bot to accept that the call is recorded or transcribed, and nobody did ([setting](/configuration)). On Zoom, `zoom_app_only` means Zoom lets only its own app into the meeting. | **The meeting**; for `google_meet_join_refused` and `zoom_app_only`, **the platform** | Host denial: nothing automatic, since this was an explicit decision. Ask the host to admit it next time. `google_meet_join_refused`: the bot has already re-knocked up to 3 times. Send it again later. See [A join Google Meet refuses](#a-join-google-meet-refuses-google_meet_join_refused). `zoom_app_only`: see [A Zoom meeting only the app can enter](#a-zoom-meeting-only-the-app-can-enter-zoom_app_only). |
@@ -57,19 +57,21 @@ request, your own policy, or the ordinary friction of putting a bot into someone
 | `auth_session_missing` | The run needed a signed-in browser identity and there was no usable one — a meeting restricted to authenticated accounts, or a stored session that has died. | **Vexa, or your bot identity** | A re-spawn against a dead session cannot succeed. Self-hosting: re-provision with `make login` — see [Authenticated bots](/authenticated-bots). Hosted: tell us. |
 | `meeting_not_found` | The platform says there is no meeting behind the link: the code is mistyped, or the meeting was cancelled or has expired. Reported for Google Meet. | **Yours** | Check the link and send the bot again. No second bot is sent to the same dead link. |
 | `validation_error` | The request that created the run was not usable — wrong `native_meeting_id`, wrong platform value, malformed parameters. | **Yours** | Fix the request. [Bot won't join the meeting](/troubleshooting#bot-wont-join-the-meeting) lists the usual causes. |
-| `max_bot_time_exceeded` | The run hit its hard lifetime cap and was ended. | **Your policy** | Raise `automatic_leave.max_bot_time` if your meetings run longer. The transcript up to the cap is kept. |
+| `max_bot_time_exceeded` | The run hit its hard lifetime cap and was ended. | **Your policy** | Self-hosting: raise `BOT_MAX_ACTIVE_MS` if your meetings run longer ([Configuration](/configuration)). The transcript up to the cap is kept. |
 
 ## Tuning the timeouts
 
-Four of the reasons above are a clock running out, and every one of those clocks is yours to set.
+Two of the clocks behind these reasons are yours to set for each meeting.
 Pass `automatic_leave` on `POST /bots` (all values in milliseconds):
 
 | Field | Governs |
 |---|---|
 | `max_wait_for_admission` | how long the bot waits in the lobby → `awaiting_admission_timeout` |
-| `no_one_joined_timeout` | how long it waits for a first participant → `startup_alone` |
 | `max_time_left_alone` | how long it tolerates silence before leaving → `left_alone` |
-| `max_bot_time` | the absolute lifetime cap → `max_bot_time_exceeded` |
+
+`max_bot_time` and `no_one_joined_timeout` are accepted for older clients but set no clock of their own:
+the lifetime cap is the deployment's `BOT_MAX_ACTIVE_MS`, and a meeting nobody joins ends by the silence
+window above.
 
 ```bash
 curl -X POST "$API_BASE/bots" \
