@@ -282,6 +282,24 @@ export const googleSpeakingIndicators: string[] = [
   '.OgVli'   // Additional speaking class
 ];
 
+// The full-page screens Meet shows once the bot is out: removed by the host, or the meeting ended.
+// Whole-text matches, and removal.ts reads them only when the call controls are gone, because a
+// participant can type any of these sentences into the chat.
+export const googleCallOverScreenTexts: string[] = [
+  "You were removed from the meeting",
+  "You've been removed from the meeting",
+  "You’ve been removed from the meeting",
+  "You have been removed from the meeting",
+  "Removed from meeting",
+  "You can't rejoin this meeting",
+  "You can’t rejoin this meeting",
+  "This meeting has ended",
+  "The meeting has ended",
+  "Meeting is over",
+  "The host has ended the meeting",
+];
+export const googleCallControlsSelector = 'button[aria-label*="Leave call"]';
+
 // Google Meet removal/error state indicators
 export const googleRemovalIndicators: string[] = [
   // Meeting ended messages

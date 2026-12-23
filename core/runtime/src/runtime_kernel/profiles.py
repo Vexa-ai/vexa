@@ -380,6 +380,9 @@ WORKER_CAPABILITIES = ("CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "KILL", "SET
 #: a deployment that names none has exactly the profiles it had; every other bot keeps ``BROWSER_IMAGE``.
 SIGNED_IN_PROFILE = "meeting-bot-signed-in"
 
+#: Every profile a meeting bot runs as.
+MEETING_BOT_PROFILES = ("meeting-bot", SIGNED_IN_PROFILE)
+
 
 def _meeting_bot_profile(name: str, image: str, bot_tuning_env: dict) -> "Profile":
     """The meeting-bot profile under ``name`` with ``image``: placement and resources stay the

@@ -155,6 +155,22 @@
       "targets": []
     },
     {
+      "key": "RUNTIME_STOPPED_RETENTION_SEC",
+      "class": "defaulted",
+      "default": "0",
+      "description": "how long (s) a finished meeting bot keeps its exited container, with its exit code and logs, before the runtime removes it; 0 ⇒ exited containers are left in place",
+      "targets": [
+        "compose"
+      ]
+    },
+    {
+      "key": "RUNTIME_REAP_SEC",
+      "class": "defaulted",
+      "default": "60",
+      "description": "seconds between two sweeps for finished meeting bots; read only when RUNTIME_STOPPED_RETENTION_SEC is set",
+      "targets": []
+    },
+    {
       "key": "RUNTIME_K8S_TOLERATIONS",
       "class": "defaulted",
       "default": "(chart's global.tolerations, JSON — the runtime's own tolerations)",
