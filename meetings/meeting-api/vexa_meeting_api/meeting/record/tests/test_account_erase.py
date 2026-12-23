@@ -211,11 +211,11 @@ def test_the_database_store_reaches_a_rooms_meeting_only_for_the_account():
     from sqlalchemy import select
     from sqlalchemy.dialects import postgresql
 
-    from vexa_meeting_api.outputs.transcripts.adapters import _deletable
+    from vexa_meeting_api.meeting.sharing.sql import deletable
     from vexa_meeting_api.outputs.transcripts.models import Meeting
 
     def where(account):
-        return str(select(Meeting.id).where(_deletable(Meeting, USER, account)).compile(dialect=postgresql.dialect()))
+        return str(select(Meeting.id).where(deletable(Meeting, USER, account)).compile(dialect=postgresql.dialect()))
 
     assert "meetings.user_id =" in where(True) and "data" not in where(True)
     assert "meetings.user_id =" in where(False) and "IS NULL" in where(False)
