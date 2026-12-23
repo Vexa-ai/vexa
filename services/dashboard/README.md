@@ -1,5 +1,9 @@
 # Vexa Dashboard
 
+> **Deprecated.** The dashboard is kept for the people who already use it. It gets no new features, and
+> nothing else in this repository builds or depends on it. See [`RETIRING.md`](RETIRING.md). For new
+> work use the [API](https://docs.vexa.ai) or the [MCP server](https://docs.vexa.ai/vexa-mcp).
+
 ## Why
 
 Users need a visual interface to launch bots into meetings, watch live transcripts with speaker attribution, manage API tokens, and review past meetings. Without the dashboard, all interaction with Vexa requires direct API calls. The dashboard provides the self-service experience for non-technical users and a convenient dev tool for API users.
@@ -13,9 +17,6 @@ A Next.js web application that provides:
 - Browser session management: VNC view, save/clear storage for authenticated bot credentials
 - User/token management: create API keys, configure webhooks
 - Admin analytics: user and meeting statistics
-
-### Documentation
-- [Dashboard UI](../../docs/ui-dashboard.mdx)
 
 ### Dependencies
 
@@ -86,7 +87,7 @@ In Docker Compose, `VEXA_API_URL` comes from the root `.env`. In Kubernetes, it 
 
 ## Zoom Notes
 
-Zoom meeting joins require additional setup in the Vexa backend (Zoom Meeting SDK + OAuth/OBF). See the Vexa repo doc: `docs/zoom-app-setup.mdx`.
+Zoom meeting joins require additional setup in the Vexa backend (Zoom Meeting SDK + OAuth/OBF). See [Zoom SDK deployment](https://docs.vexa.ai/deployment-zoom-sdk).
 
 ## Required Configuration
 
@@ -151,17 +152,11 @@ All backend calls validated from inside the dashboard container:
 - POST: /api/vexa/bots (browser_session) → 201, /api/vexa/bots (meeting join) → 201
 - Dashboard serving on port 3001 (dev) / 3000 (production Docker)
 
-## Screenshots
-
-![Dashboard](docs/screenshots/01-dashboard.png)
-![Join Meeting](docs/screenshots/02-join-meeting.png)
-![Live Transcript](docs/screenshots/06-live-transcript.png)
-
 ## Related
 
-- [Vexa deployment guide](https://github.com/Vexa-ai/vexa/blob/main/docs/deployment.mdx)
-- [Vexa Lite deployment guide](https://github.com/Vexa-ai/vexa/blob/main/docs/vexa-lite-deployment.mdx)
-- [Vexa API guide](https://github.com/Vexa-ai/vexa/blob/main/docs/user_api_guide.mdx)
+- [Vexa deployment guide](https://docs.vexa.ai/deployment)
+- [Vexa Lite deployment guide](https://docs.vexa.ai/deployment-lite)
+- [Vexa documentation](https://docs.vexa.ai)
 
 ## DoD
 
