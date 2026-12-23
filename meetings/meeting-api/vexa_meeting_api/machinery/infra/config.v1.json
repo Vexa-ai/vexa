@@ -126,6 +126,9 @@
   {
    "key": "DB_PORT",
    "class": "defaulted",
+   "type": "integer",
+   "minimum": 0,
+   "maximum": 65535,
    "default": "5432",
    "description": "PostgreSQL port"
   },
@@ -169,6 +172,7 @@
   {
    "key": "DB_POOL_SIZE",
    "class": "defaulted",
+   "type": "integer",
    "default": "5",
    "description": "SQLAlchemy async-engine pool_size (persistent connections per pod) applied at every engine site via meeting_api.db.build_engine. Pure runtime override — reconcile with meetings/shared/deploy/db-budget.json (Σ replicas × (pool_size + max_overflow) + reserved ≤ max_connections) on managed Postgres. #635.",
    "targets": []
@@ -176,6 +180,7 @@
   {
    "key": "DB_MAX_OVERFLOW",
    "class": "defaulted",
+   "type": "integer",
    "default": "10",
    "description": "SQLAlchemy async-engine max_overflow (burst connections above pool_size per pod). Pure runtime override — reconcile with meetings/shared/deploy/db-budget.json. #635.",
    "targets": []
@@ -183,6 +188,11 @@
   {
    "key": "VEXA_BOT_LIMITS_REQUIRED",
    "class": "defaulted",
+   "type": "boolean",
+   "former_values": {
+    "yes": "false",
+    "y": "false"
+   },
    "default": "off",
    "description": "on: a spawn whose bot-context carries no bot_limits (identity too old, or unreachable) is refused with 503 instead of being counted against the caller's cap (bot_spawn/admission.py). Off keeps the caller's cap; admission itself is switched by admin-api's VEXA_BOT_ADMISSION_MODE, stated on the bot-context",
    "targets": []
@@ -197,6 +207,11 @@
   {
    "key": "BOT_REDIS_RESTORE_INTERVAL_S",
    "class": "defaulted",
+   "type": "number",
+   "minimum": 0,
+   "former_values": {
+    "inf": "inf"
+   },
    "default": "1",
    "description": "how often (s) meeting-api checks whether Redis is a new process (one INFO) and, when it is, defines again every bot Redis user — Redis keeps none across a restart, so a live bot's credential would otherwise stay refused until its meeting ended",
    "targets": []
@@ -211,12 +226,14 @@
   {
    "key": "RUNTIME_API_URL",
    "class": "defaulted",
+   "type": "address",
    "default": "http://runtime:8090",
    "description": "the runtime kernel's runtime.v1 surface bot_spawn creates workloads on"
   },
   {
    "key": "MEETING_API_URL",
    "class": "defaulted",
+   "type": "address",
    "default": "http://meeting-api:8080",
    "description": "this service's own base URL as the spawned bot must reach it (lifecycle.v1 callback + transcript socket); compose relies on the default service DNS name, helm sets it explicitly to the release-qualified Service DNS, lite overrides to localhost",
    "targets": [
@@ -230,13 +247,13 @@
    "secret": true,
    "description": "shared secret for internal service-to-service calls: meeting-api presents it on admin-api's internal routes and admits it (from trusted services, never from a bot — a bot holds only its session's MeetingToken) on the bot lifecycle callback and the recording upload, and it is the internal tier gateway-identity.v1 believes an unsigned X-User-Id from (agent-api acting for a person). Unset is a documented degrade; a PUBLISHED PLACEHOLDER is not — it is the whole internal tier handed to anyone who read the repository, so the boot refuses it.",
    "forbidden_values": [
-     "vexa-internal-secret",
-     "lite-internal-secret",
-     "changeme",
-     "change-me",
-     "CHANGE-ME",
-     "default",
-     "secret"
+    "vexa-internal-secret",
+    "lite-internal-secret",
+    "changeme",
+    "change-me",
+    "CHANGE-ME",
+    "default",
+    "secret"
    ]
   },
   {
@@ -275,7 +292,10 @@
    "class": "defaulted",
    "default": "audio",
    "description": "Set models on self-hosted OpenAI-compatible endpoints to check model discovery on routine health refreshes. Boot still sends audio.",
-   "targets": ["compose", "lite"]
+   "targets": [
+    "compose",
+    "lite"
+   ]
   },
   {
    "key": "TRANSCRIPTION_MODEL",
@@ -290,6 +310,11 @@
   {
    "key": "TRANSCRIBE_ENABLED",
    "class": "defaulted",
+   "type": "boolean",
+   "former_values": [
+    "y",
+    "n"
+   ],
    "default": "true",
    "description": "deployment-level default for a spawn's transcribe_enabled when the request does not say — set false for a capture-only deployment with no STT",
    "targets": [
@@ -309,7 +334,7 @@
    "key": "VEXA_NEXTCLOUD_HOSTS",
    "class": "defaulted",
    "default": "",
-   "description": "Comma-separated Nextcloud (with Talk) hostnames. A nextcloud_talk link (https://<host>/call/<token>) is recognized ONLY on these hosts, and POST /bots refuses a nextcloud_talk meeting_url on any other host \u2014 the bot signs in there with the deployment's Nextcloud account \u2014 unset \u21d2 nextcloud_talk is unusable",
+   "description": "Comma-separated Nextcloud (with Talk) hostnames. A nextcloud_talk link (https://<host>/call/<token>) is recognized ONLY on these hosts, and POST /bots refuses a nextcloud_talk meeting_url on any other host — the bot signs in there with the deployment's Nextcloud account — unset ⇒ nextcloud_talk is unusable",
    "targets": [
     "compose"
    ]
@@ -317,6 +342,11 @@
   {
    "key": "RECORDING_ENABLED",
    "class": "defaulted",
+   "type": "boolean",
+   "former_values": [
+    "y",
+    "n"
+   ],
    "default": "true",
    "description": "deployment-level default for a spawn's recording_enabled when the request does not say",
    "targets": [
@@ -326,6 +356,11 @@
   {
    "key": "BOT_AUTHENTICATED",
    "class": "defaulted",
+   "type": "boolean",
+   "former_values": [
+    "y",
+    "n"
+   ],
    "default": "false",
    "description": "deployment-scoped authenticated-bot knob: when true, EVERY POST /bots spawn carries the invocation.v1 auth block so the bot restores the provisioned browser session (make login) and joins signed-in. Demands the BOT_USERDATA_S3_PATH + BOT_S3_* keys — incomplete config answers a typed 503 (never a silent anonymous join).",
    "targets": [
@@ -346,6 +381,7 @@
   {
    "key": "BOT_S3_ENDPOINT",
    "class": "defaulted",
+   "type": "address",
    "default": "(unset — required when BOT_AUTHENTICATED=true)",
    "description": "userdata store endpoint, reachable from the bot containers (each restores its session from it) and from meeting-api (which writes an authenticated bot's session back to it), e.g. http://minio:9000",
    "targets": [
@@ -413,12 +449,20 @@
   {
    "key": "MINIO_SECURE",
    "class": "defaulted",
+   "type": "boolean",
+   "former_values": {
+    "1": "false",
+    "yes": "false",
+    "y": "false",
+    "on": "false"
+   },
    "default": "false",
    "description": "https toward the object store when true"
   },
   {
    "key": "S3_ENDPOINT",
    "class": "defaulted",
+   "type": "address",
    "default": "(unset — falls back to MINIO_ENDPOINT/MINIO_SECURE)",
    "description": "explicit S3 endpoint override for a non-MinIO store; helm sets it from storage.s3.endpoint",
    "targets": [
@@ -514,6 +558,8 @@
   {
    "key": "MEETING_TOKEN_TTL_SECONDS",
    "class": "defaulted",
+   "type": "integer",
+   "minimum": 1,
    "default": "18000",
    "description": "MeetingToken lifetime — must outlive the bot's max active time (default 4h) or transcription dies mid-meeting",
    "targets": []
@@ -521,16 +567,26 @@
   {
    "key": "VOICE_NOTE_MAX_DURATION_SEC",
    "class": "defaulted",
+   "type": "integer",
+   "minimum": 1,
    "default": "1800",
    "description": "the longest voice note, in seconds of audio: the voice-note socket accepts no audio past it and ends the note (close 4413), and the bot ends a note still running a minute later",
-   "targets": ["compose", "helm"]
+   "targets": [
+    "compose",
+    "helm"
+   ]
   },
   {
    "key": "VOICE_NOTE_IDLE_TIMEOUT_SEC",
    "class": "defaulted",
+   "type": "integer",
+   "minimum": 1,
    "default": "120",
    "description": "how long a voice note's bot waits with neither audio nor Stop before it ends the note (left_alone): the browser went away",
-   "targets": ["compose", "helm"]
+   "targets": [
+    "compose",
+    "helm"
+   ]
   },
   {
    "key": "LIVEKIT_URL",
@@ -540,7 +596,7 @@
     "compose",
     "helm"
    ],
-   "description": "the LiveKit server's public address (wss://\u2026) a browser joins a call at; also where meeting-api and the listener reach it unless LIVEKIT_INTERNAL_URL is set"
+   "description": "the LiveKit server's public address (wss://…) a browser joins a call at; also where meeting-api and the listener reach it unless LIVEKIT_INTERNAL_URL is set"
   },
   {
    "key": "LIVEKIT_API_KEY",
@@ -570,7 +626,7 @@
     "default",
     "secret"
    ],
-   "description": "SECRET \u2014 the LiveKit API secret paired with LIVEKIT_API_KEY, at least 32 characters; signs every room token"
+   "description": "SECRET — the LiveKit API secret paired with LIVEKIT_API_KEY, at least 32 characters; signs every room token"
   },
   {
    "key": "LIVEKIT_INTERNAL_URL",
@@ -580,11 +636,13 @@
     "compose",
     "helm"
    ],
-   "description": "the LiveKit server inside the deployment (ws://livekit:7880): where meeting-api calls the room service and the listener joins; empty \u21d2 LIVEKIT_URL"
+   "description": "the LiveKit server inside the deployment (ws://livekit:7880): where meeting-api calls the room service and the listener joins; empty ⇒ LIVEKIT_URL"
   },
   {
    "key": "CALL_MAX_DURATION_SEC",
    "class": "defaulted",
+   "type": "integer",
+   "minimum": 1,
    "default": "14400",
    "targets": [
     "compose",
@@ -595,6 +653,8 @@
   {
    "key": "CALL_EMPTY_GRACE_SEC",
    "class": "defaulted",
+   "type": "integer",
+   "minimum": 0,
    "default": "30",
    "targets": [
     "compose",
@@ -605,6 +665,8 @@
   {
    "key": "CALL_FIRST_JOIN_TIMEOUT_SEC",
    "class": "defaulted",
+   "type": "integer",
+   "minimum": 1,
    "default": "30",
    "targets": [
     "compose",
@@ -615,6 +677,8 @@
   {
    "key": "CALL_MAX_PARTICIPANTS",
    "class": "defaulted",
+   "type": "integer",
+   "minimum": 1,
    "default": "50",
    "targets": [
     "compose",
@@ -625,26 +689,39 @@
   {
    "key": "CALL_TRANSCRIPTION_SWITCHABLE",
    "class": "defaulted",
+   "type": "boolean",
+   "former_values": {
+    "y": "false"
+   },
    "default": "false",
    "targets": [
     "compose",
     "helm"
    ],
-   "description": "whether the person starting a call may turn its transcription off (POST /bots `transcribe: false`); off \u21d2 every call is transcribed and says so"
+   "description": "whether the person starting a call may turn its transcription off (POST /bots `transcribe: false`); off ⇒ every call is transcribed and says so"
   },
   {
    "key": "CALL_TRANSCRIBE_SHARED_SCREEN",
    "class": "defaulted",
+   "type": "boolean",
+   "former_values": {
+    "y": "false"
+   },
    "default": "true",
    "targets": [
     "compose",
     "helm"
    ],
-   "description": "whether the sound of a screen a call participant shares (a tab or video with audio) is transcribed too, as its own speaker \"<name> (shared screen)\" (invocation.v1 `call.screenShareAudio`; the room notice says so); off \u21d2 the listener never reads that track"
+   "description": "whether the sound of a screen a call participant shares (a tab or video with audio) is transcribed too, as its own speaker \"<name> (shared screen)\" (invocation.v1 `call.screenShareAudio`; the room notice says so); off ⇒ the listener never reads that track"
   },
   {
    "key": "SEGMENT_CONSUMER_INTERVAL",
    "class": "defaulted",
+   "type": "number",
+   "minimum": 0,
+   "former_values": {
+    "inf": "inf"
+   },
    "default": "0.5",
    "description": "poll interval (s) of the transcription_segments stream consumer loop",
    "targets": []
@@ -652,6 +729,11 @@
   {
    "key": "DB_WRITER_INTERVAL_S",
    "class": "defaulted",
+   "type": "number",
+   "minimum": 0,
+   "former_values": {
+    "inf": "inf"
+   },
    "default": "10",
    "description": "db-writer cadence (seconds) — each tick flushes immutable live segments from the redis hash meeting:{id}:segments into the transcriptions table (the restored 0.10 flush loop)",
    "targets": []
@@ -659,6 +741,11 @@
   {
    "key": "BACKGROUND_TASK_INTERVAL",
    "class": "defaulted",
+   "type": "number",
+   "minimum": 0,
+   "former_values": {
+    "inf": "inf"
+   },
    "default": "10",
    "description": "parent-name alias for DB_WRITER_INTERVAL_S (0.10 collector env parity) — used only when DB_WRITER_INTERVAL_S is unset",
    "targets": []
@@ -666,6 +753,11 @@
   {
    "key": "DB_WRITER_RECONCILE_INTERVAL_S",
    "class": "defaulted",
+   "type": "number",
+   "minimum": 0,
+   "former_values": {
+    "inf": "inf"
+   },
    "default": "300",
    "description": "how often (seconds) the db-writer runs its self-healing O(keyspace) meeting:*:segments SCAN — startup + every this-many seconds, off the DB_WRITER_INTERVAL_S hot path. The active_meetings set is authoritative in steady state; the per-tick scan saturated redis and starved /health, restarting healthy pods (#893)",
    "targets": []
@@ -680,6 +772,11 @@
   {
    "key": "IMMUTABILITY_THRESHOLD",
    "class": "defaulted",
+   "type": "number",
+   "minimum": 0,
+   "former_values": {
+    "inf": "inf"
+   },
    "default": "30",
    "description": "seconds a live segment must sit unmodified before the db-writer flushes it to postgres — the still-mutable tail (drafts being refined) stays in redis until it settles (0.10 parity)",
    "targets": []
@@ -687,6 +784,11 @@
   {
    "key": "IMMUTABILITY_THRESHOLD_TEAMS_CSRC_CONFIRMED",
    "class": "defaulted",
+   "type": "number",
+   "minimum": 0,
+   "former_values": {
+    "inf": "inf"
+   },
    "default": "0",
    "description": "the hold (seconds) for a CONFIRMED Teams CSRC segment (source=merged plus speaker_key=csrc:<id>), whose drafts are explicitly retractable. Never raises the hold above IMMUTABILITY_THRESHOLD; pending Teams rows and every other lane keep the full hold",
    "targets": []
@@ -694,6 +796,8 @@
   {
    "key": "REDIS_SEGMENT_TTL",
    "class": "defaulted",
+   "type": "integer",
+   "minimum": 1,
    "default": "3600",
    "description": "TTL (seconds) re-armed on the live segment hash meeting:{id}:segments at every append — an abandoned hash cannot linger forever once flushed (0.10 parity)",
    "targets": []
@@ -701,6 +805,11 @@
   {
    "key": "WEBHOOK_DRAIN_INTERVAL",
    "class": "defaulted",
+   "type": "number",
+   "minimum": 0,
+   "former_values": {
+    "inf": "inf"
+   },
    "default": "5",
    "description": "sweep interval (s) of the webhook retry-queue drain loop",
    "targets": []
@@ -722,6 +831,10 @@
   {
    "key": "VEXA_LANGUAGE_HISTORY_TIER",
    "class": "defaulted",
+   "type": "boolean",
+   "former_values": {
+    "y": "false"
+   },
    "default": "off",
    "description": "on = a person who set no transcription language gets the languages of their recent meetings (two or more above the share threshold) as a restricted setting, ranked above the deployment default. off (default) = the 0.12 behaviour: the deployment default, then auto-detection.",
    "targets": []
@@ -736,6 +849,8 @@
   {
    "key": "STOP_RECONCILE_GRACE_S",
    "class": "defaulted",
+   "type": "number",
+   "minimum": 0,
    "default": "45",
    "description": "grace (s) before a stopping meeting whose workload is gone is reconciled",
    "targets": []
@@ -743,6 +858,12 @@
   {
    "key": "STOP_RECONCILE_MAX_S",
    "class": "defaulted",
+   "type": "number",
+   "minimum": 0,
+   "former_values": [
+    "0",
+    "-1"
+   ],
    "default": "125",
    "description": "longest (s) after its stop that a stopping meeting whose bot still uploads its recording waits for that bot: each chunk renews STOP_RECONCILE_GRACE_S up to here. The default is the bot's own longest stop: 25 s for the last transcription, 8 s to leave, 91.5 s for one chunk with its retries. A longer STOP_RECONCILE_GRACE_S wins",
    "targets": []
@@ -750,6 +871,11 @@
   {
    "key": "STOP_RECONCILE_INTERVAL_S",
    "class": "defaulted",
+   "type": "number",
+   "minimum": 0,
+   "former_values": {
+    "inf": "inf"
+   },
    "default": "15",
    "description": "interval (s) of the stop-reconcile loop",
    "targets": []
@@ -757,6 +883,8 @@
   {
    "key": "RECONCILE_ACTIVE_GRACE_S",
    "class": "defaulted",
+   "type": "number",
+   "minimum": 0,
    "default": "300",
    "description": "grace (s) before an active meeting with a dead workload is failed by the reconciler",
    "targets": []
@@ -764,6 +892,8 @@
   {
    "key": "RECONCILE_PREACTIVE_GRACE_S",
    "class": "defaulted",
+   "type": "number",
+   "minimum": 0,
    "default": "960 (VEXA_LOBBY_BUDGET_S + 60)",
    "description": "grace (s) before a meeting whose bot has NOT yet reached the room (requested/joining/awaiting_admission) is reconciled — DERIVED from the lobby budget the spawn issues (VEXA_LOBBY_BUDGET_S, default 900s) plus 60s of headroom, so the control plane is never less patient than the deadline it handed the bot (#862, #1208)",
    "targets": []
@@ -771,6 +901,12 @@
   {
    "key": "VEXA_LOBBY_BUDGET_S",
    "class": "defaulted",
+   "type": "integer",
+   "minimum": 1,
+   "former_values": [
+    "0",
+    "-1"
+   ],
    "default": "900",
    "description": "lobby budget (s) issued to every spawned bot as automatic_leave.waitingRoomTimeout — how long it may wait for admission before reporting awaiting_admission_timeout. 15 min so an auto-joined bot outwaits a late host (#1208); the reconcile pre-active grace derives from it, so raising it never leaves a waiter reaped by a shorter watchdog. An explicit automatic_leave.max_wait_for_admission on POST /bots still wins.",
    "targets": []
@@ -778,6 +914,10 @@
   {
    "key": "RECONCILE_END_OLD_UNSTARTED",
    "class": "defaulted",
+   "type": "boolean",
+   "former_values": {
+    "y": "false"
+   },
    "default": "false",
    "description": "set 1 to let the reconcile sweep end (status failed) every `requested` meeting that has no session and no change for an hour. Off, the sweep only logs how many it left alone. They hold no seat either way",
    "targets": []
@@ -785,6 +925,11 @@
   {
    "key": "MEETING_UNTRACKED_GRACE_SEC",
    "class": "defaulted",
+   "type": "number",
+   "minimum": 0,
+   "former_values": {
+    "inf": "inf"
+   },
    "default": "600",
    "description": "continuous-untracked window (s): a meeting whose workload the runtime 404s for this long with no re-adoption and no bot callback is presumed lost and failed with an evidence note",
    "targets": []
@@ -792,6 +937,11 @@
   {
    "key": "VEXA_TRANSCRIPTION_OUTCOME_PARTIAL",
    "class": "defaulted",
+   "type": "boolean",
+   "former_values": [
+    "y",
+    "n"
+   ],
    "default": "false",
    "description": "service_provenance.transcription_outcome: true reports a transcript that exists but had a transcription fault or gaps as `partial`, and settles a failed finalize once a later flush made the transcript durable; false reports any fault as `failed`. Every reader of the value must accept `partial` before this is turned on",
    "targets": []
@@ -799,6 +949,11 @@
   {
    "key": "VEXA_RETRY_UNASKED_STOP",
    "class": "defaulted",
+   "type": "boolean",
+   "former_values": [
+    "y",
+    "n"
+   ],
    "default": "false",
    "description": "A bot that ends `stopped` before it was admitted, when nobody asked it to stop (an eviction, a preemption, a node drain, a restart), is recorded `join_failure` with attribution `system_fault`, which the retry rules may send again. Off: recorded `stopped`, as if its user had stopped it.",
    "targets": []
@@ -806,6 +961,11 @@
   {
    "key": "VEXA_LIVE_FULL_DRAFTS",
    "class": "defaulted",
+   "type": "boolean",
+   "former_values": [
+    "y",
+    "n"
+   ],
    "default": "false",
    "description": "Each live transcript frame's `pending` carries the speaker's every open draft, and a frame follows when a draft is withdrawn, so a client that replaces a speaker's drafts with `pending` never loses one. Off: `pending` carries only the drafts that changed. On, the collector reads the meeting's live rows once more per update.",
    "targets": []
@@ -813,6 +973,11 @@
   {
    "key": "VEXA_CHECK_SAVED_STT",
    "class": "defaulted",
+   "type": "boolean",
+   "former_values": [
+    "y",
+    "n"
+   ],
    "default": "false",
    "description": "Test a person's saved transcription endpoint with about one second of audio before a bot is sent (at most once per endpoint and token in 15 minutes, 1 minute after a fault), and answer 503 with the reason when it refuses the token, cannot pay, or is not found. An unreachable endpoint never refuses. Off: the bot is sent and the fault is reported on the meeting.",
    "targets": []
@@ -843,6 +1008,11 @@
   {
    "key": "SERVICE_AUTHORITY_SWEEP_INTERVAL_S",
    "class": "defaulted",
+   "type": "number",
+   "minimum": 0,
+   "former_values": {
+    "inf": "inf"
+   },
    "default": "15",
    "description": "poll cadence for due one-minute active-service decisions; boundary timestamps remain admitted_at + N minutes regardless of polling cadence",
    "targets": []
@@ -873,6 +1043,10 @@
   {
    "key": "VEXA_SYSTEM_WEBHOOK_ALLOW_PRIVATE_HTTP",
    "class": "defaulted",
+   "type": "boolean",
+   "former_values": {
+    "y": "false"
+   },
    "default": "false",
    "description": "Explicit operator opt-in for an HTTP system callback on a private/in-cluster service network. This never changes the customer webhook SSRF policy.",
    "targets": [
@@ -884,6 +1058,8 @@
   {
    "key": "SYSTEM_WEBHOOK_DRAIN_ON_SHUTDOWN_S",
    "class": "defaulted",
+   "type": "number",
+   "minimum": 0,
    "default": "5",
    "description": "Seconds meeting-api waits at shutdown for system webhook sends still in flight before it stops; the ones left are logged by count.",
    "targets": []
@@ -891,6 +1067,9 @@
   {
    "key": "VEXA_SYSTEM_WEBHOOK_TIMEOUT_S",
    "class": "defaulted",
+   "type": "number",
+   "minimum": 0,
+   "maximum": 60,
    "default": "10",
    "description": "Bounded HTTP timeout in seconds for the operator-owned terminal callback; must be greater than 0 and at most 60.",
    "targets": [
@@ -934,6 +1113,9 @@
   {
    "key": "PORT",
    "class": "defaulted",
+   "type": "integer",
+   "minimum": 0,
+   "maximum": 65535,
    "default": "8080",
    "description": "uvicorn bind port",
    "targets": [
@@ -960,6 +1142,11 @@
   {
    "key": "VEXA_BOT_BOOKING",
    "class": "defaulted",
+   "type": "boolean",
+   "former_values": {
+    "yes": "false",
+    "y": "false"
+   },
    "default": "off",
    "description": "on: planned meetings are bookings (bot_spawn/booking.py): the auto-join sweep marks each start time when first seen and each booked start, for the warm-up count and the no-show count. A booked bot is admitted like any other bot of its account. off: none of this runs",
    "targets": []
@@ -967,6 +1154,12 @@
   {
    "key": "VEXA_BOT_BOOKING_WARM_AHEAD_S",
    "class": "defaulted",
+   "type": "integer",
+   "minimum": 1,
+   "former_values": [
+    "0",
+    "-1"
+   ],
    "default": "",
    "description": "With VEXA_BOT_BOOKING=on, seconds ahead the warm-up looks: every replica publishes the booked bots that start within it as the gauge vexa_bot_bookings_warm on /metrics, which the capacity reserve adds to its placeholder count. Unset: no warm-up and no gauge",
    "targets": []
@@ -974,6 +1167,12 @@
   {
    "key": "VEXA_BOT_ADMISSION_QUEUE_MAX_WAIT_S",
    "class": "defaulted",
+   "type": "integer",
+   "minimum": 1,
+   "former_values": [
+    "0",
+    "-1"
+   ],
    "default": "900",
    "description": "Seconds a bot request may wait in the admission queue before it fails (bot_spawn/admission_queue.py). The queue itself is switched by admin-api's VEXA_BOT_ADMISSION_QUEUE, stated on the bot-context",
    "targets": []
@@ -981,6 +1180,12 @@
   {
    "key": "VEXA_BOT_ADMISSION_QUEUE_MAX_PER_ACCOUNT",
    "class": "defaulted",
+   "type": "integer",
+   "minimum": 1,
+   "former_values": [
+    "0",
+    "-1"
+   ],
    "default": "",
    "description": "The most bot requests one account may have waiting in the admission queue; past it a start is refused with 429 as without the queue (bot_spawn/admission_queue.py). Unset: no limit",
    "targets": []
@@ -988,6 +1193,11 @@
   {
    "key": "VEXA_BOT_ADMISSION_QUEUE_INTERVAL_S",
    "class": "defaulted",
+   "type": "number",
+   "minimum": 0,
+   "former_values": {
+    "inf": "inf"
+   },
    "default": "5",
    "description": "admission queue admit sweep cadence (s)",
    "targets": []
@@ -995,6 +1205,11 @@
   {
    "key": "VEXA_BOT_BOOKING_WARM_INTERVAL_S",
    "class": "defaulted",
+   "type": "number",
+   "minimum": 0,
+   "former_values": {
+    "inf": "inf"
+   },
    "default": "30",
    "description": "booking warm-up count cadence (s)",
    "targets": []
@@ -1002,6 +1217,12 @@
   {
    "key": "VEXA_BOT_BOOKING_NOSHOW_MAX",
    "class": "defaulted",
+   "type": "integer",
+   "minimum": 1,
+   "former_values": [
+    "0",
+    "-1"
+   ],
    "default": "",
    "description": "No-shows (booked bots that never joined, owner did not stop them) at which an account's bookings are no longer warmed. Unset: no account is held",
    "targets": []
@@ -1009,6 +1230,12 @@
   {
    "key": "VEXA_BOT_BOOKING_NOSHOW_WINDOW_DAYS",
    "class": "defaulted",
+   "type": "integer",
+   "minimum": 1,
+   "former_values": [
+    "0",
+    "-1"
+   ],
    "default": "7",
    "description": "days of bookings the no-show count reads",
    "targets": []
@@ -1016,6 +1243,11 @@
   {
    "key": "AUTO_JOIN_SWEEP_INTERVAL_S",
    "class": "defaulted",
+   "type": "number",
+   "minimum": 0,
+   "former_values": {
+    "inf": "inf"
+   },
    "default": "30",
    "description": "auto-join sweep cadence (s) — how often scheduled meetings are checked for a due start",
    "targets": []
@@ -1023,6 +1255,13 @@
   {
    "key": "VEXA_MEET_RESPAWN_PODS",
    "class": "defaulted",
+   "type": "integer",
+   "minimum": 1,
+   "maximum": 5,
+   "former_values": [
+    "0",
+    "-1"
+   ],
    "default": "3",
    "description": "Google Meet refusal: bot pods per meeting, the first included (1..5; 1 turns the respawn off). When Meet refuses an anonymous bot's join (google_meet_join_refused) the meeting stays joining and a new pod is started on the same row (lifecycle/meet_respawn.py)",
    "targets": []
@@ -1037,6 +1276,13 @@
   {
    "key": "VEXA_MEET_RESPAWN_WINDOW_S",
    "class": "defaulted",
+   "type": "integer",
+   "minimum": 60,
+   "maximum": 1800,
+   "former_values": [
+    "0",
+    "-1"
+   ],
    "default": "900",
    "description": "Google Meet refusal: no new pod starts later than this (s) after the meeting's first spawn (60..1800); past it the refusal is the meeting's terminal",
    "targets": []
@@ -1044,6 +1290,11 @@
   {
    "key": "MEET_RESPAWN_INTERVAL_S",
    "class": "defaulted",
+   "type": "number",
+   "minimum": 0,
+   "former_values": {
+    "inf": "inf"
+   },
    "default": "5",
    "description": "Google Meet refusal: cadence (s) of the single-flight sweep that starts a meeting's next pod once its wait is over",
    "targets": []
@@ -1051,6 +1302,8 @@
   {
    "key": "AUTO_JOIN_LEAD_S",
    "class": "defaulted",
+   "type": "number",
+   "minimum": 0,
    "default": "120",
    "description": "auto-join lead (s) — the bot is sent this long before data.scheduled_at, so it is standing in the lobby at the scheduled start rather than setting out then (#1208). Deploy values may override.",
    "targets": []
@@ -1058,6 +1311,8 @@
   {
    "key": "AUTO_JOIN_GRACE_S",
    "class": "defaulted",
+   "type": "number",
+   "minimum": 0,
    "default": "600",
    "description": "auto-join grace (s) — a scheduled meeting older than this is never auto-joined (no hours-late joins)",
    "targets": []
@@ -1065,6 +1320,8 @@
   {
    "key": "AUTO_JOIN_RETRY_BACKOFF_S",
    "class": "defaulted",
+   "type": "number",
+   "minimum": 0,
    "default": "300",
    "description": "backoff (s) before an auto-join that failed loudly (cap/quota/spawn) is retried",
    "targets": []
@@ -1072,6 +1329,11 @@
   {
    "key": "AUTO_JOIN_ALLOW_UNCAPPED",
    "class": "defaulted",
+   "type": "boolean",
+   "former_values": [
+    "y",
+    "n"
+   ],
    "default": "false — with no admin edge (ADMIN_API_URL/INTERNAL_API_SECRET) the per-user cap is unresolvable and the sweep fails closed (refuses to spawn); set 1 to deliberately allow uncapped self-host spawns",
    "description": "opt-in escape hatch (#656): allow the auto-join sweep to spawn uncapped when the per-user cap cannot be resolved. Unsafe mode — chosen, never defaulted.",
    "targets": []
@@ -1079,6 +1341,11 @@
   {
    "key": "CALENDAR_SYNC_INTERVAL_S",
    "class": "defaulted",
+   "type": "number",
+   "minimum": 0,
+   "former_values": {
+    "inf": "inf"
+   },
    "default": "300",
    "description": "calendar-sync sweep cadence (s) — how often connected ICS feeds are re-fetched and upserted into planned meetings",
    "targets": []
@@ -1086,8 +1353,17 @@
   {
    "key": "CALENDAR_MAX_ICS_BYTES",
    "class": "defaulted",
+   "type": "integer",
+   "minimum": 1,
+   "former_values": [
+    "0",
+    "-1"
+   ],
    "default": "10485760",
-   "targets": ["compose", "helm"],
+   "targets": [
+    "compose",
+    "helm"
+   ],
    "description": "largest calendar (ICS) feed in bytes; the body streams and is abandoned past this. A secret iCal address exports the whole calendar, past events included, so raise it when a real calendar is refused as too large. Up to four users sync at a time, each holding at most this much feed text."
   },
   {
@@ -1108,26 +1384,40 @@
    "key": "VEXA_CALENDAR_FEED_ALLOW",
    "class": "defaulted",
    "default": "(empty — no internal feed is reachable)",
-   "targets": ["compose", "helm"],
+   "targets": [
+    "compose",
+    "helm"
+   ],
    "description": "operator allowance for calendar feeds served inside a private network: exact host names and IP networks (CIDR), comma- or space-separated (cal.corp.example, 10.20.0.0/16). The ICS fetch's pinned transport admits an address inside a listed network, or any non-reserved address a listed name resolves to; everything else stays refused by the outbound URL guard (meetings/shared/contracts/outbound-url.v1). Loopback, link-local/cloud metadata, unspecified, multicast and reserved addresses are never admitted, and an entry overlapping them, a wildcard, a URL or a malformed name refuses the boot. Calendar feeds only: customer webhooks never read it. admin-api reads the same key when a feed is saved."
   },
   {
    "key": "VEXA_MEETING_HOST_ALLOW",
    "class": "defaulted",
    "default": "(empty — every meeting host must resolve to a public address)",
-   "targets": ["compose", "helm"],
+   "targets": [
+    "compose",
+    "helm"
+   ],
    "description": "operator allowance for meeting servers inside a private network (an on-prem Jitsi, a Zoom front door on the corporate network): exact host names and IP networks (CIDR), comma- or space-separated (jitsi.corp.example, 10.20.0.0/16). A bot's meeting_url must be on its platform's hosts (Meet, Teams, Zoom) or, for Jitsi and Zoom front doors, on a host of the organisation's choosing, and every address the host resolves to must be public; a listed name or network is admitted when it resolves privately, and a listed name is accepted as a Jitsi or Zoom host. The bot receives the entries (invocation.v1 meetingHostAllow) and holds every navigation and redirect of its browser to the same rule. Loopback, link-local/cloud metadata, unspecified, multicast and reserved addresses are never admitted, and an entry overlapping them, a wildcard, a URL or a malformed name refuses the boot."
   },
   {
    "key": "VEXA_AUTO_JOIN_BLOCK",
    "class": "defaulted",
    "default": "(empty — no deployment-wide block)",
-   "targets": ["compose", "helm"],
+   "targets": [
+    "compose",
+    "helm"
+   ],
    "description": "the deployment's auto-join block list: domains (matching themselves and subdomains) and exact email addresses, comma- or space-separated. The auto-join sweep never spawns a bot for a planned meeting whose organiser, an invitee or the meeting link's host matches; it stamps the reason on the row (data.auto_join_error). Each owner's own list (auto_join_block, PUT /user/calendar, delivered on bot-context) applies on top. A malformed entry refuses the boot. Manual POST /bots is not affected."
   },
   {
    "key": "PIPELINE_TICK_STALE_S",
    "class": "defaulted",
+   "type": "number",
+   "minimum": 0,
+   "former_values": {
+    "inf": "inf"
+   },
    "default": "120",
    "description": "#527: a background loop whose last heartbeat is older than this flips /health to degraded+503 (a hung consumer no longer looks alive)",
    "targets": []
@@ -1135,6 +1425,7 @@
   {
    "key": "PIPELINE_LAG_ALARM",
    "class": "defaulted",
+   "type": "integer",
    "default": "500",
    "description": "#527: collector-group lag (unread transcription_segments) over this flips /health to degraded+503",
    "targets": []
@@ -1142,6 +1433,8 @@
   {
    "key": "STREAM_RETENTION_S",
    "class": "defaulted",
+   "type": "number",
+   "minimum": 0,
    "default": "3600",
    "description": "#527: acked transcription_segments entries older than this are trimmed; an unread (un-acked) entry is NEVER trimmed regardless of age (the 2026-04-26 data-loss guard)",
    "targets": []
@@ -1156,6 +1449,8 @@
   {
    "key": "COLLECTOR_CONSUMER_TTL_MS",
    "class": "defaulted",
+   "type": "integer",
+   "minimum": 0,
    "default": "1800000",
    "description": "#660: idle (ms) after which an abandoned per-recreate consumer (pending==0) is pruned from collector_group by the reclaim sweep (XGROUP DELCONSUMER); default 30 min, well above COLLECTOR_RECLAIM_MIN_IDLE_MS so a briefly-quiet live replica is never removed",
    "targets": []
@@ -1163,6 +1458,8 @@
   {
    "key": "COLLECTOR_RECLAIM_MIN_IDLE_MS",
    "class": "defaulted",
+   "type": "integer",
+   "minimum": 0,
    "default": "60000",
    "description": "#636: min idle (ms) before a replica reclaims another replica's un-acked segment batch via XAUTOCLAIM, so a live peer's in-flight batch is never stolen",
    "targets": []
@@ -1170,6 +1467,7 @@
   {
    "key": "SEGMENT_RECLAIM_EVERY_N_TICKS",
    "class": "defaulted",
+   "type": "integer",
    "default": "120",
    "description": "#636: run the orphan-reclaim scan every N segment-consumer ticks",
    "targets": []
@@ -1177,6 +1475,7 @@
   {
    "key": "PIPELINE_PENDING_ALARM",
    "class": "defaulted",
+   "type": "integer",
    "default": "100",
    "description": "#636: /health degrades to 503 when the segment group's pending-entry (PEL) depth exceeds this — a stuck/orphaned batch is a reportable state (P18)",
    "targets": []
@@ -1184,6 +1483,7 @@
   {
    "key": "SIGNAL_TAPE_BUDGET_BYTES",
    "class": "defaulted",
+   "type": "integer",
    "default": "53687091200 (50 GiB)",
    "description": "O-TEL-1: the captured-signal tape KEEP budget in bytes. Fixture collection is default ON, so the bound lives here rather than on the capture path — the janitor evicts oldest-unpromoted tapes under the `signal/` prefix until total tape bytes fit. Promoted tapes (a PROMOTED marker object beside them) are NEVER evicted; if promotion alone exceeds the budget the sweep deletes nothing and logs signal_tape_budget_unreclaimable for a human to decide",
    "targets": []
@@ -1191,6 +1491,11 @@
   {
    "key": "SIGNAL_TAPE_JANITOR_INTERVAL_S",
    "class": "defaulted",
+   "type": "number",
+   "minimum": 0,
+   "former_values": {
+    "inf": "inf"
+   },
    "default": "900",
    "description": "O-TEL-1: captured-signal budget sweep cadence (s) — one paginated listing of the `signal/` prefix plus per-object deletes, single-flighted across replicas",
    "targets": []
@@ -1198,6 +1503,11 @@
   {
    "key": "SIGNAL_TAPE_MIN_AGE_S",
    "class": "defaulted",
+   "type": "number",
+   "minimum": 0,
+   "former_values": {
+    "inf": "inf"
+   },
    "default": "600",
    "description": "O-TEL-1: minimum tape age (s) before the budget janitor may evict it — the in-flight-upload guard, so a sweep firing mid-teardown can never half-delete a tape whose parts are still arriving",
    "targets": []
@@ -1206,41 +1516,209 @@
    "key": "VEXA_CAPTURE_SIGNAL_DEFAULT",
    "class": "defaulted",
    "default": "true (the Helm chart sets false)",
-   "targets": ["helm"],
+   "targets": [
+    "helm"
+   ],
    "description": "whether a bot tapes its raw captured signal (audio, captions, speaker events) to the bucket under signal/ when identity gives no answer for its owner (unreachable, or an admin-api that predates the field). admin-api reads the same key as its last tier (user > platform setting > this), so a reachable identity already carries it. Unset or empty = true, the compose and Lite behaviour; the Helm chart sets it from diagnostics.captureSignal, default false. Anything but a recognized boolean (true/1/yes/on, false/0/no/off) refuses the boot: whether meetings are taped is a data-protection decision a typo must not make."
   },
   {
    "key": "VEXA_FLOWS_API_URL",
    "class": "publish-edge",
-   "publishes_events": ["meeting.started", "meeting.completed", "meeting.shared"],
+   "publishes_events": [
+    "meeting.started",
+    "meeting.completed",
+    "meeting.shared"
+   ],
    "description": "flows' intake, told when a bot this service dispatched goes active and when it completes, and when a meeting's owner invites an address by email from the Share dialog (meeting.shared, which flows mails) (an ad hoc bot started via the MCP request_meeting_bot never reached flows before this; only invite_intake's own emit_started/emit_completed, calendar-only, ever did). MEETING-API TELLS FLOWS; IT DOES NOT ASK IT — best-effort, bounded at 2s, swallowed (events.py), so a deployment with no flows domain runs meetings exactly as one with a flows domain does, and so does one where flows is down. Unset is a profile, not a degraded state. Spelled VEXA_FLOWS_API_URL to match agent-api's control_plane/config.v1.json (identity's admin-api spells the bare key FLOWS_API_URL for the same edge — the two publishers that already exist do not agree with each other; not fixed here).",
-   "targets": ["compose", "helm"]
+   "targets": [
+    "compose",
+    "helm"
+   ]
   },
   {
    "key": "VEXA_FLOWS_API_KEY",
    "class": "publish-edge",
-   "publishes_events": ["meeting.started", "meeting.completed", "meeting.shared"],
+   "publishes_events": [
+    "meeting.started",
+    "meeting.completed",
+    "meeting.shared"
+   ],
    "secret": true,
    "description": "operator key for the same edge, sent as X-Flows-Operator-Key (flows' POST /events is authenticated). Declared as part of the edge rather than beside it, on the same terms as identity's admin-api and agent-api's control_plane declare theirs: unset alongside an unset URL is the no-flows profile; unset with a URL set is a deployment whose facts are being refused.",
-   "targets": ["compose", "helm"]
+   "targets": [
+    "compose",
+    "helm"
+   ]
   },
-  {"key": "VEXA_SUBJECT_TICKET_KEY_FILE", "class": "capability", "capability": "subject_tickets", "targets": ["compose", "helm"], "description": "subject-ticket.v1: a file holding meeting-api's OWN Ed25519 PRIVATE key (PKCS#8 PEM), issuer `meetings`. meeting.started / meeting.completed / meeting.shared carry a ticket signed with it (refs._tickets) naming the meeting's owner and the meeting, which the flows calls those facts cause present to the gateway's service door; the door verifies under the public half (`meetings.pem` in its VEXA_SUBJECT_TICKET_KEYS_DIR) and holds nothing that signs. No other service mounts this file. Unset or unreadable, facts still reach flows without a ticket (one warning) and the door refuses the person-bound calls they would have opened (403 subject_ticket_required). Generated at install: compose's subject-ticket-keys one-shot, the Helm subject-ticket-meetings-key Secret"},
-  {"key": "VEXA_BOT_ACCOUNTS_BROKER_URL", "class": "capability", "capability": "bot_accounts", "targets": ["compose", "helm"], "description": "the credential broker's base URL (credential-broker.v1, role `bots`): where meeting-api keeps bot accounts — saved signed-in browser profiles a meeting bot joins as (ADR-0049). Set together with VEXA_BOT_ACCOUNTS_KEY_FILE; either unset, every bot-account route answers 409 \"bot accounts are not configured on this deployment\" and POST /bots spawns guest bots as before"},
-  {"key": "VEXA_BOT_ACCOUNTS_KEY_FILE", "class": "capability", "capability": "bot_accounts", "secret": true, "targets": ["compose", "helm"], "description": "path of the broker's `bots` role key (at least 32 bytes; the connections-keys `bots` key, mounted read-only). meeting-api signs every bot-account request with it (X-Vexa-Assertion). A file that is unreadable, too short or one of the contract's published fixture keys refuses the boot"},
-  {"key": "VEXA_COMPANY_BOT_USE", "class": "defaulted", "default": "admins", "description": "who may send a meeting bot as a COMPANY bot account: `all`, `admins` (the instance admins and the admin account) or `none`; an unknown value reads as `admins`. The company's statement of this rule is `_global/POLICIES.md` `company_bot_use`; this env carries it to meeting-api until meeting-api reads policies. Creating and deleting company accounts is the admin account's alone, whatever this says", "targets": []},
-  {"key": "VEXA_BROWSER_BOTS_WHO", "class": "defaulted", "default": "all", "targets": [], "description": "who may open a browser session or check a stored bot account while browser_bots is on (bot_accounts/service.py): `all` (default) or `admin_account` (the deployment's admin account alone; everyone else is refused 403 before any workload starts; any other value reads as admin_account). VEXA_COMPANY_BOT_USE also takes `admin_account`: company accounts open to the admin account alone."},
-  {"key": "VEXA_BOT_RESOURCES_BY_PLATFORM", "class": "defaulted", "default": "(unset: a bot's workload spec carries no resourceClass)", "targets": [], "description": "set to true: every bot's runtime.v1 WorkloadSpec names its platform as its resourceClass (bot_spawn/invocation.py build_workload_spec), so the runtime sizes it by platform where its RUNTIME_BOT_CPU_<PLATFORM>, RUNTIME_BOT_CPU_LIMIT_<PLATFORM> or RUNTIME_BOT_MEMORY_MB_<PLATFORM> is set. Turn it on only after the runtime knows the field: an older runtime refuses a spec that carries it."},
-  {"key": "VEXA_TEST_ROOM_USER_ID", "class": "defaulted", "default": "(unset: no bot is a test-room bot)", "targets": [], "description": "the id of the one user whose bots are test-room bots: their runtime.v1 WorkloadSpec names test_room_<platform> as its resourceClass (bot_spawn/invocation.py resource_class), so the runtime sizes and places them by its test_room_* settings only. Independent of VEXA_BOT_RESOURCES_BY_PLATFORM, which decides every other bot's class. Set it only once the runtime knows resourceClass: an older runtime refuses a spec that carries it."},
-  {"key": "VEXA_SIGNED_IN_BOT_PROFILE", "class": "defaulted", "default": "(unset: every bot runs as meeting-bot)", "targets": [], "description": "the runtime profile a bot signed in as a bot account, and a browser session, run as (bot_spawn/invocation.py bot_profile): set to the runtime's meeting-bot-signed-in so only those bots get the signed-in image (the runtime's SIGNED_IN_BROWSER_IMAGE) and every other bot keeps BROWSER_IMAGE. Unset: every bot is meeting-bot, as before."},
-  {"key": "DISCORD_USERS", "class": "defaulted", "default": "(unset: Discord is off, POST /bots answers 422)", "targets": ["compose"], "description": "who may send a bot into a Discord voice channel (bot_spawn/shared_login.py): user ids, comma-separated, or * for everybody. The bot joins with the deployment's one Discord login (the runtime's DISCORD_TOKEN), so each of these people can bring it into any voice channel of any server that login was added to."},
-  {"key": "NEXTCLOUD_TALK_USERS", "class": "defaulted", "default": "(unset: Nextcloud Talk is off, POST /bots answers 422)", "targets": ["compose"], "description": "who may send a bot into a Nextcloud Talk call (bot_spawn/shared_login.py): user ids, comma-separated, or * for everybody. The bot signs in as the deployment's one Nextcloud user (the runtime's NEXTCLOUD_BOT_USER), so each of these people can bring it into every room that user is a member of."},
-  {"key": "VEXA_BOT_ACCOUNTS_SESSION_TIMEOUT_S", "class": "defaulted", "default": "900", "description": "how long a browser session (the sign-in workload a person signs a bot account in through) stays open before the reaper closes it and stops its workload", "targets": []},
-  {"key": "VEXA_BOT_SIGNIN_EXTRA_HOSTS", "class": "defaulted", "default": "", "targets": ["compose", "helm", "lite"], "description": "hosts the bot-account sign-in browser may navigate to beside the platform's own sign-in hosts: a company identity provider the platform hands the sign-in to (a bank's ADFS for its Teams account). Comma-separated exact host names, https only; empty (default) = the platform's hosts only. An entry that is a wildcard (*.example.com), an IP literal, a single label, localhost or a metadata name refuses the boot; a host that resolves to an internal address (or not at all) is left out of the session and logged browser_session_extra_host_refused"},
-  {"key": "VEXA_BOT_ACCOUNTS_CHECK_TIMEOUT_S", "class": "defaulted", "default": "180", "description": "how long a bot-account verify check may run before the reaper closes it and stops its workload", "targets": []},
-  {"key": "VEXA_BOT_ACCOUNTS_WORKLOAD_HOST", "class": "defaulted", "default": "vexa-{workload_id}", "description": "how a browser-session workload is named on the bots network, as a template over {workload_id}: the runtime's container (docker backend, prefix `vexa-`) or Pod name. meeting-api relays the live view to http://<host>:6080 and ws://<host>:6080/websockify", "targets": []},
-  {"key": "MEETING_API_FTS_BOOT_INDEX", "class": "defaulted", "default": "true", "description": "whether meeting-api builds the transcript FTS index (ix_transcription_text_fts, CREATE INDEX CONCURRENTLY) once at boot; false: the task is not started and one line is logged. Set false where the serving role does not own transcriptions or serving processes run no DDL (prod); search works without the index, only slower", "targets": []},
-  {"key": "BOT_ACCOUNTS_REAPER_INTERVAL_S", "class": "defaulted", "default": "30", "description": "how often (s) meeting-api closes expired browser sessions and verify checks and stops their workloads; runs only when the bot-account store is configured", "targets": []},
-  {"key": "VEXA_FEATURES", "class": "defaulted", "default": "(empty — the release default: every switchable feature off)", "description": "the install's switched-on features (core/agent/control_plane/features.py rules): empty = the release default, every unproven feature off; `all` = every one on (a dev stack); a comma list switches on just those; `all,-name` takes one back. meeting-api (features.py) answers `browser_bots` (the public /bot-accounts… routes; /internal/… is untouched), `meeting_upload` (POST /meetings/upload), `recording_transcribe` (POST /meetings/{id}/transcribe) and `recording_retranscribe` (its `replace` and `restore`); off, each refuses 403 `feature_disabled`", "targets": ["compose", "helm", "lite"]},
+  {
+   "key": "VEXA_SUBJECT_TICKET_KEY_FILE",
+   "class": "capability",
+   "capability": "subject_tickets",
+   "targets": [
+    "compose",
+    "helm"
+   ],
+   "description": "subject-ticket.v1: a file holding meeting-api's OWN Ed25519 PRIVATE key (PKCS#8 PEM), issuer `meetings`. meeting.started / meeting.completed / meeting.shared carry a ticket signed with it (refs._tickets) naming the meeting's owner and the meeting, which the flows calls those facts cause present to the gateway's service door; the door verifies under the public half (`meetings.pem` in its VEXA_SUBJECT_TICKET_KEYS_DIR) and holds nothing that signs. No other service mounts this file. Unset or unreadable, facts still reach flows without a ticket (one warning) and the door refuses the person-bound calls they would have opened (403 subject_ticket_required). Generated at install: compose's subject-ticket-keys one-shot, the Helm subject-ticket-meetings-key Secret"
+  },
+  {
+   "key": "VEXA_BOT_ACCOUNTS_BROKER_URL",
+   "class": "capability",
+   "capability": "bot_accounts",
+   "targets": [
+    "compose",
+    "helm"
+   ],
+   "description": "the credential broker's base URL (credential-broker.v1, role `bots`): where meeting-api keeps bot accounts — saved signed-in browser profiles a meeting bot joins as (ADR-0049). Set together with VEXA_BOT_ACCOUNTS_KEY_FILE; either unset, every bot-account route answers 409 \"bot accounts are not configured on this deployment\" and POST /bots spawns guest bots as before"
+  },
+  {
+   "key": "VEXA_BOT_ACCOUNTS_KEY_FILE",
+   "class": "capability",
+   "capability": "bot_accounts",
+   "secret": true,
+   "targets": [
+    "compose",
+    "helm"
+   ],
+   "description": "path of the broker's `bots` role key (at least 32 bytes; the connections-keys `bots` key, mounted read-only). meeting-api signs every bot-account request with it (X-Vexa-Assertion). A file that is unreadable, too short or one of the contract's published fixture keys refuses the boot"
+  },
+  {
+   "key": "VEXA_COMPANY_BOT_USE",
+   "class": "defaulted",
+   "default": "admins",
+   "description": "who may send a meeting bot as a COMPANY bot account: `all`, `admins` (the instance admins and the admin account) or `none`; an unknown value reads as `admins`. The company's statement of this rule is `_global/POLICIES.md` `company_bot_use`; this env carries it to meeting-api until meeting-api reads policies. Creating and deleting company accounts is the admin account's alone, whatever this says",
+   "targets": []
+  },
+  {
+   "key": "VEXA_BROWSER_BOTS_WHO",
+   "class": "defaulted",
+   "default": "all",
+   "targets": [],
+   "description": "who may open a browser session or check a stored bot account while browser_bots is on (bot_accounts/service.py): `all` (default) or `admin_account` (the deployment's admin account alone; everyone else is refused 403 before any workload starts; any other value reads as admin_account). VEXA_COMPANY_BOT_USE also takes `admin_account`: company accounts open to the admin account alone."
+  },
+  {
+   "key": "VEXA_BOT_RESOURCES_BY_PLATFORM",
+   "class": "defaulted",
+   "type": "boolean",
+   "former_values": {
+    "yes": "false",
+    "y": "false",
+    "on": "false"
+   },
+   "default": "(unset: a bot's workload spec carries no resourceClass)",
+   "targets": [],
+   "description": "set to true: every bot's runtime.v1 WorkloadSpec names its platform as its resourceClass (bot_spawn/invocation.py build_workload_spec), so the runtime sizes it by platform where its RUNTIME_BOT_CPU_<PLATFORM>, RUNTIME_BOT_CPU_LIMIT_<PLATFORM> or RUNTIME_BOT_MEMORY_MB_<PLATFORM> is set. Turn it on only after the runtime knows the field: an older runtime refuses a spec that carries it."
+  },
+  {
+   "key": "VEXA_TEST_ROOM_USER_ID",
+   "class": "defaulted",
+   "default": "(unset: no bot is a test-room bot)",
+   "targets": [],
+   "description": "the id of the one user whose bots are test-room bots: their runtime.v1 WorkloadSpec names test_room_<platform> as its resourceClass (bot_spawn/invocation.py resource_class), so the runtime sizes and places them by its test_room_* settings only. Independent of VEXA_BOT_RESOURCES_BY_PLATFORM, which decides every other bot's class. Set it only once the runtime knows resourceClass: an older runtime refuses a spec that carries it."
+  },
+  {
+   "key": "VEXA_SIGNED_IN_BOT_PROFILE",
+   "class": "defaulted",
+   "default": "(unset: every bot runs as meeting-bot)",
+   "targets": [],
+   "description": "the runtime profile a bot signed in as a bot account, and a browser session, run as (bot_spawn/invocation.py bot_profile): set to the runtime's meeting-bot-signed-in so only those bots get the signed-in image (the runtime's SIGNED_IN_BROWSER_IMAGE) and every other bot keeps BROWSER_IMAGE. Unset: every bot is meeting-bot, as before."
+  },
+  {
+   "key": "DISCORD_USERS",
+   "class": "defaulted",
+   "default": "(unset: Discord is off, POST /bots answers 422)",
+   "targets": [
+    "compose"
+   ],
+   "description": "who may send a bot into a Discord voice channel (bot_spawn/shared_login.py): user ids, comma-separated, or * for everybody. The bot joins with the deployment's one Discord login (the runtime's DISCORD_TOKEN), so each of these people can bring it into any voice channel of any server that login was added to."
+  },
+  {
+   "key": "NEXTCLOUD_TALK_USERS",
+   "class": "defaulted",
+   "default": "(unset: Nextcloud Talk is off, POST /bots answers 422)",
+   "targets": [
+    "compose"
+   ],
+   "description": "who may send a bot into a Nextcloud Talk call (bot_spawn/shared_login.py): user ids, comma-separated, or * for everybody. The bot signs in as the deployment's one Nextcloud user (the runtime's NEXTCLOUD_BOT_USER), so each of these people can bring it into every room that user is a member of."
+  },
+  {
+   "key": "VEXA_BOT_ACCOUNTS_SESSION_TIMEOUT_S",
+   "class": "defaulted",
+   "type": "integer",
+   "minimum": 1,
+   "former_values": [
+    "0",
+    "-1"
+   ],
+   "default": "900",
+   "description": "how long a browser session (the sign-in workload a person signs a bot account in through) stays open before the reaper closes it and stops its workload",
+   "targets": []
+  },
+  {
+   "key": "VEXA_BOT_SIGNIN_EXTRA_HOSTS",
+   "class": "defaulted",
+   "default": "",
+   "targets": [
+    "compose",
+    "helm",
+    "lite"
+   ],
+   "description": "hosts the bot-account sign-in browser may navigate to beside the platform's own sign-in hosts: a company identity provider the platform hands the sign-in to (a bank's ADFS for its Teams account). Comma-separated exact host names, https only; empty (default) = the platform's hosts only. An entry that is a wildcard (*.example.com), an IP literal, a single label, localhost or a metadata name refuses the boot; a host that resolves to an internal address (or not at all) is left out of the session and logged browser_session_extra_host_refused"
+  },
+  {
+   "key": "VEXA_BOT_ACCOUNTS_CHECK_TIMEOUT_S",
+   "class": "defaulted",
+   "type": "integer",
+   "minimum": 1,
+   "former_values": [
+    "0",
+    "-1"
+   ],
+   "default": "180",
+   "description": "how long a bot-account verify check may run before the reaper closes it and stops its workload",
+   "targets": []
+  },
+  {
+   "key": "VEXA_BOT_ACCOUNTS_WORKLOAD_HOST",
+   "class": "defaulted",
+   "default": "vexa-{workload_id}",
+   "description": "how a browser-session workload is named on the bots network, as a template over {workload_id}: the runtime's container (docker backend, prefix `vexa-`) or Pod name. meeting-api relays the live view to http://<host>:6080 and ws://<host>:6080/websockify",
+   "targets": []
+  },
+  {
+   "key": "MEETING_API_FTS_BOOT_INDEX",
+   "class": "defaulted",
+   "type": "boolean",
+   "former_values": [
+    "y",
+    "n"
+   ],
+   "default": "true",
+   "description": "whether meeting-api builds the transcript FTS index (ix_transcription_text_fts, CREATE INDEX CONCURRENTLY) once at boot; false: the task is not started and one line is logged. Set false where the serving role does not own transcriptions or serving processes run no DDL (prod); search works without the index, only slower",
+   "targets": []
+  },
+  {
+   "key": "BOT_ACCOUNTS_REAPER_INTERVAL_S",
+   "class": "defaulted",
+   "type": "number",
+   "minimum": 0,
+   "former_values": {
+    "inf": "inf"
+   },
+   "default": "30",
+   "description": "how often (s) meeting-api closes expired browser sessions and verify checks and stops their workloads; runs only when the bot-account store is configured",
+   "targets": []
+  },
+  {
+   "key": "VEXA_FEATURES",
+   "class": "defaulted",
+   "default": "(empty — the release default: every switchable feature off)",
+   "description": "the install's switched-on features (core/agent/control_plane/features.py rules): empty = the release default, every unproven feature off; `all` = every one on (a dev stack); a comma list switches on just those; `all,-name` takes one back. meeting-api (features.py) answers `browser_bots` (the public /bot-accounts… routes; /internal/… is untouched), `meeting_upload` (POST /meetings/upload), `recording_transcribe` (POST /meetings/{id}/transcribe) and `recording_retranscribe` (its `replace` and `restore`); off, each refuses 403 `feature_disabled`",
+   "targets": [
+    "compose",
+    "helm",
+    "lite"
+   ]
+  },
   {
    "key": "VEXA_EVIDENCE_DIGEST_KEY",
    "targets": [],
@@ -1249,14 +1727,80 @@
    "secret": true,
    "description": "HMAC key for the digests in join_evidence.platform_response (body_digest, page_text_digest): lets two refusals be compared as equal or different without storing what the platform returned. Unset is a documented degrade, never a failure: the digests are simply omitted."
   },
-  {"key": "VEXA_BOT_HOT_SOURCE", "class": "defaulted", "default": "(unset: hot bots off, every bot runs its image)", "targets": ["compose"], "description": "hot bots (bot_hot/, contract bot-hot.v1): the source a deployment provides, as `module:factory` (bots/hot/ports.py HotSource: read(key) and link(key)). Set: each launch's join code, page capture code and joining, transcription and naming values come from the signed rollout the source holds, are sent to the bot in VEXA_BOT_HOT_CONFIG and recorded in meetings.data.bot_hot. Set but malformed, not importable, or a factory that raises: meeting-api does not start. Unset, or with no readable rollout: every bot runs its image"},
-  {"key": "VEXA_BOT_HOT_KEYS", "class": "defaulted", "default": "(empty: no rollout is accepted)", "targets": ["compose"], "description": "the PUBLIC Ed25519 keys a rollout may be signed by, a JSON list of {\"id\", \"ed25519_public_pem\"}, as in the bot image's hot/keys.json"},
-  {"key": "BOT_HOT_BUCKET", "class": "defaulted", "default": "(unset)", "targets": ["compose"], "description": "hot bots from an S3 bucket (bots/hot/s3_source.py, used only when VEXA_BOT_HOT_SOURCE names it): the bucket that holds rollout.json and bundles/. That source needs it: without it meeting-api does not start"},
-  {"key": "BOT_HOT_S3_ACCESS_KEY", "class": "defaulted", "default": "(unset)", "secret": true, "targets": ["compose"], "description": "hot bots from an S3 bucket (bots/hot/s3_source.py, used only when VEXA_BOT_HOT_SOURCE names it): the access key of a credential that may only read that bucket; the links bots get carry its id. That source needs it and uses no other credential in its place"},
-  {"key": "BOT_HOT_S3_SECRET_KEY", "class": "defaulted", "default": "(unset)", "secret": true, "targets": ["compose"], "description": "hot bots from an S3 bucket (bots/hot/s3_source.py, used only when VEXA_BOT_HOT_SOURCE names it): the secret of BOT_HOT_S3_ACCESS_KEY. That source needs it"},
-  {"key": "BOT_HOT_S3_ENDPOINT", "class": "defaulted", "default": "(unset: S3_ENDPOINT, else AWS S3)", "targets": ["compose"], "description": "hot bots from an S3 bucket (bots/hot/s3_source.py, used only when VEXA_BOT_HOT_SOURCE names it): the object store's URL as meeting-api reaches it"},
-  {"key": "BOT_HOT_S3_BOT_ENDPOINT", "class": "defaulted", "default": "(unset: the URL meeting-api uses)", "targets": ["compose"], "description": "hot bots from an S3 bucket (bots/hot/s3_source.py, used only when VEXA_BOT_HOT_SOURCE names it): the object store's URL as bots reach it, put in the bundle links"},
-  {"key": "BOT_HOT_S3_REGION", "class": "defaulted", "default": "us-east-1", "targets": ["compose"], "description": "hot bots from an S3 bucket (bots/hot/s3_source.py, used only when VEXA_BOT_HOT_SOURCE names it): the region requests and links are signed for"}
+  {
+   "key": "VEXA_BOT_HOT_SOURCE",
+   "class": "defaulted",
+   "default": "(unset: hot bots off, every bot runs its image)",
+   "targets": [
+    "compose"
+   ],
+   "description": "hot bots (bot_hot/, contract bot-hot.v1): the source a deployment provides, as `module:factory` (bots/hot/ports.py HotSource: read(key) and link(key)). Set: each launch's join code, page capture code and joining, transcription and naming values come from the signed rollout the source holds, are sent to the bot in VEXA_BOT_HOT_CONFIG and recorded in meetings.data.bot_hot. Set but malformed, not importable, or a factory that raises: meeting-api does not start. Unset, or with no readable rollout: every bot runs its image"
+  },
+  {
+   "key": "VEXA_BOT_HOT_KEYS",
+   "class": "defaulted",
+   "default": "(empty: no rollout is accepted)",
+   "targets": [
+    "compose"
+   ],
+   "description": "the PUBLIC Ed25519 keys a rollout may be signed by, a JSON list of {\"id\", \"ed25519_public_pem\"}, as in the bot image's hot/keys.json"
+  },
+  {
+   "key": "BOT_HOT_BUCKET",
+   "class": "defaulted",
+   "default": "(unset)",
+   "targets": [
+    "compose"
+   ],
+   "description": "hot bots from an S3 bucket (bots/hot/s3_source.py, used only when VEXA_BOT_HOT_SOURCE names it): the bucket that holds rollout.json and bundles/. That source needs it: without it meeting-api does not start"
+  },
+  {
+   "key": "BOT_HOT_S3_ACCESS_KEY",
+   "class": "defaulted",
+   "default": "(unset)",
+   "secret": true,
+   "targets": [
+    "compose"
+   ],
+   "description": "hot bots from an S3 bucket (bots/hot/s3_source.py, used only when VEXA_BOT_HOT_SOURCE names it): the access key of a credential that may only read that bucket; the links bots get carry its id. That source needs it and uses no other credential in its place"
+  },
+  {
+   "key": "BOT_HOT_S3_SECRET_KEY",
+   "class": "defaulted",
+   "default": "(unset)",
+   "secret": true,
+   "targets": [
+    "compose"
+   ],
+   "description": "hot bots from an S3 bucket (bots/hot/s3_source.py, used only when VEXA_BOT_HOT_SOURCE names it): the secret of BOT_HOT_S3_ACCESS_KEY. That source needs it"
+  },
+  {
+   "key": "BOT_HOT_S3_ENDPOINT",
+   "class": "defaulted",
+   "default": "(unset: S3_ENDPOINT, else AWS S3)",
+   "targets": [
+    "compose"
+   ],
+   "description": "hot bots from an S3 bucket (bots/hot/s3_source.py, used only when VEXA_BOT_HOT_SOURCE names it): the object store's URL as meeting-api reaches it"
+  },
+  {
+   "key": "BOT_HOT_S3_BOT_ENDPOINT",
+   "class": "defaulted",
+   "default": "(unset: the URL meeting-api uses)",
+   "targets": [
+    "compose"
+   ],
+   "description": "hot bots from an S3 bucket (bots/hot/s3_source.py, used only when VEXA_BOT_HOT_SOURCE names it): the object store's URL as bots reach it, put in the bundle links"
+  },
+  {
+   "key": "BOT_HOT_S3_REGION",
+   "class": "defaulted",
+   "default": "us-east-1",
+   "targets": [
+    "compose"
+   ],
+   "description": "hot bots from an S3 bucket (bots/hot/s3_source.py, used only when VEXA_BOT_HOT_SOURCE names it): the region requests and links are signed for"
+  }
  ],
  "capabilities": {
   "calls": {

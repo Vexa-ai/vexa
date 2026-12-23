@@ -27,6 +27,7 @@ from urllib.parse import urlsplit
 
 from vexa_meeting_api.events.webhooks.delivery import DeliveryResult, Transport, _deliver_signed
 from vexa_meeting_api.events.webhooks.retry import RetryQueue, drain_retry_queue
+from vexa_meeting_api.machinery.infra.declared_settings import settings
 
 SYSTEM_RETRY_QUEUE_KEY = "webhook:system:retry_queue"
 SYSTEM_PROCESSING_KEY = "webhook:system:retry_processing"
@@ -216,10 +217,6 @@ def system_queue_keys(name: str = DEFAULT_TARGET_NAME) -> tuple[str, str, str]:
         f"webhook:system:{name}:retry_processing",
         f"webhook:system:{name}:dead_letter",
     )
-
-
-def _truthy(value: str | None) -> bool:
-    return (value or "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _is_private_http_target(hostname: str) -> bool:
@@ -687,9 +684,7 @@ def build_system_webhook_from_env(
                 secret=secret,
                 transport=transport or _httpx_transport(timeout),
                 redis=redis,
-                allow_private_http=_truthy(
-                    os.getenv("VEXA_SYSTEM_WEBHOOK_ALLOW_PRIVATE_HTTP"),
-                ),
+                allow_private_http=settings.boolean("VEXA_SYSTEM_WEBHOOK_ALLOW_PRIVATE_HTTP", False),
             ),
         )
     for target in extra:

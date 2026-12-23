@@ -12,7 +12,7 @@ never pulls SQLAlchemy into the offline gate venv.
 """
 from __future__ import annotations
 
-import os
+from vexa_meeting_api.machinery.infra.declared_settings import settings
 
 
 def engine_pool_kwargs() -> dict:
@@ -21,8 +21,8 @@ def engine_pool_kwargs() -> dict:
     Deterministic (env → dict), so a unit test can assert the wiring without a live Postgres.
     """
     return {
-        "pool_size": int(os.getenv("DB_POOL_SIZE", "5")),
-        "max_overflow": int(os.getenv("DB_MAX_OVERFLOW", "10")),
+        "pool_size": settings.integer("DB_POOL_SIZE", 5),
+        "max_overflow": settings.integer("DB_MAX_OVERFLOW", 10),
         "pool_pre_ping": True,
     }
 

@@ -31,6 +31,8 @@ import re
 from contextlib import asynccontextmanager
 from urllib.parse import quote
 
+from vexa_meeting_api.machinery.infra.declared_settings import settings
+
 log = logging.getLogger("meeting_api.entrypoint")
 
 
@@ -332,7 +334,7 @@ def build_production_app():
 
         bot_redis = BotRedisUsers(
             redis_client, redis_url, secret=os.getenv("BOT_REDIS_PASSWORD_SECRET") or "",
-            max_age_sec=float(os.getenv("MEETING_TOKEN_TTL_SECONDS") or 18000) + 3600,
+            max_age_sec=settings.integer("MEETING_TOKEN_TTL_SECONDS", 18000) + 3600,
         )
 
     import httpx
@@ -496,27 +498,26 @@ def _attach_background_loops(
         """Run ``body`` (a zero-arg coroutine fn) at most once per interval across replicas."""
         return await run_single_flight(sweep_lock, sweep_lock_key(loop_name), body)
 
-    seg_interval = float(os.getenv("SEGMENT_CONSUMER_INTERVAL", "0.5"))
+    seg_interval = settings.number("SEGMENT_CONSUMER_INTERVAL", 0.5)
     # #636: orphan-reclaim cadence — fold a bounded XAUTOCLAIM into the consumer loop every N ticks
     # (default 120 ⇒ ~60s at the 0.5s tick), so a crashed replica's un-acked batch is picked up by a
     # survivor without a dedicated loop (no second /health heartbeat to maintain). The min-idle gate
     # (RECLAIM_MIN_IDLE_MS) ensures a live peer's in-flight batch is never stolen.
-    seg_reclaim_every = max(1, int(os.getenv("SEGMENT_RECLAIM_EVERY_N_TICKS", "120")))
-    webhook_interval = float(os.getenv("WEBHOOK_DRAIN_INTERVAL", "5"))
+    seg_reclaim_every = max(1, settings.integer("SEGMENT_RECLAIM_EVERY_N_TICKS", 120))
+    webhook_interval = settings.number("WEBHOOK_DRAIN_INTERVAL", 5)
     # The db-writer cadence — the parent's BACKGROUND_TASK_INTERVAL (10s); either env name works.
-    db_writer_interval = float(
-        os.getenv("DB_WRITER_INTERVAL_S", os.getenv("BACKGROUND_TASK_INTERVAL", "10"))
-    )
+    db_writer_interval = settings.number(
+        "DB_WRITER_INTERVAL_S", settings.number("BACKGROUND_TASK_INTERVAL", 10))
     # #893: the self-healing keyspace SCAN is OFF the 10s hot path. The active_meetings set is
     # authoritative in steady state, so a tick sweeps the set alone; the O(keyspace) scan that
     # self-heals a set/hash divergence runs only on startup + every this-many seconds. The per-tick
     # scan saturated redis and starved /health, restarting healthy pods.
-    db_writer_reconcile_interval = float(os.getenv("DB_WRITER_RECONCILE_INTERVAL_S", "300"))
+    db_writer_reconcile_interval = settings.number("DB_WRITER_RECONCILE_INTERVAL_S", 300)
     # Stop-reconcile backstop: a meeting whose bot was told to leave but never sent its own terminal
     # callback would stay `stopping` forever. After a grace window, complete it through the same
     # lifecycle callback the bot uses — so the FSM, webhook, and ws status frame all fire identically.
-    stop_grace = float(os.getenv("STOP_RECONCILE_GRACE_S", "45"))
-    stop_interval = float(os.getenv("STOP_RECONCILE_INTERVAL_S", "15"))
+    stop_grace = settings.number("STOP_RECONCILE_GRACE_S", 45)
+    stop_interval = settings.number("STOP_RECONCILE_INTERVAL_S", 15)
     # GENERAL reconcile: ANY non-terminal status whose bot is gone (its row quiet past the grace) is
     # converged to a terminal state through the same lifecycle callback. `stopping` uses stop_grace
     # (a stop was requested); `active`/etc. use `active_grace`. The reap is ADDITIONALLY gated on
@@ -524,7 +525,7 @@ def _attach_background_loops(
     # alive is NEVER reaped, even past the grace — so a quiet-but-live (silent) bot is safe regardless of
     # this window. With that gate in place, 300s is a SANE default again (the 86400 env stopgap, which
     # only worked because it disabled the time-based reap entirely, is no longer needed).
-    active_grace = float(os.getenv("RECONCILE_ACTIVE_GRACE_S", "300"))
+    active_grace = settings.number("RECONCILE_ACTIVE_GRACE_S", 300)
     # A bot that has NOT yet reached the meeting gets its OWN, longer window (#862). The control plane
     # hands every spawn a lobby budget (`waitingRoomTimeout`) and the bot reports `awaiting_admission`
     # exactly ONCE before polling silently for the rest of it — so a HEALTHY bot waiting to be let in
@@ -534,18 +535,14 @@ def _attach_background_loops(
     # gate is the primary defence; this is the belt for an inconclusive probe.
     from vexa_meeting_api.bots.lifecycle.reconcile import default_preactive_grace
 
-    preactive_grace = float(
-        os.getenv("RECONCILE_PREACTIVE_GRACE_S", str(default_preactive_grace()))
-    )
+    preactive_grace = settings.number("RECONCILE_PREACTIVE_GRACE_S", default_preactive_grace())
     # Bounded untracked escalation (the zombie-loop fix): a meeting whose workload stays UNTRACKED
     # (runtime 404) CONTINUOUSLY past this window — no runtime re-adoption, no bot callback — is
     # presumed lost (runtime restart on the process backend / external removal) and advanced to
     # `failed` with the evidence note, instead of retrying an error + dead DELETE every sweep forever.
-    untracked_grace = float(os.getenv("MEETING_UNTRACKED_GRACE_SEC", "600"))
-    end_old_unstarted = os.getenv("RECONCILE_END_OLD_UNSTARTED", "").strip().lower() in ("1", "true", "yes", "on")
-    service_authority_interval = float(
-        os.getenv("SERVICE_AUTHORITY_SWEEP_INTERVAL_S", "15")
-    )
+    untracked_grace = settings.number("MEETING_UNTRACKED_GRACE_SEC", 600)
+    end_old_unstarted = settings.boolean("RECONCILE_END_OLD_UNSTARTED", False)
+    service_authority_interval = settings.number("SERVICE_AUTHORITY_SWEEP_INTERVAL_S", 15)
 
     # #527: per-loop liveness heartbeats. A loop hung inside an await stops stamping, so /health can
     # SEE a dead consumer that would otherwise look alive (live WS keeps flowing on a SEPARATE path —
@@ -562,12 +559,12 @@ def _attach_background_loops(
     app.state.pipeline_redis = redis_client
     app.state.pipeline_stream = _SEG_STREAM
     app.state.pipeline_group = _SEG_GROUP
-    app.state.pipeline_tick_stale_s = float(os.getenv("PIPELINE_TICK_STALE_S", "120"))
-    app.state.pipeline_lag_alarm = int(os.getenv("PIPELINE_LAG_ALARM", "500"))
+    app.state.pipeline_tick_stale_s = settings.number("PIPELINE_TICK_STALE_S", 120)
+    app.state.pipeline_lag_alarm = settings.integer("PIPELINE_LAG_ALARM", 500)
     # #636: group PEL depth (delivered-but-un-acked) alarm. Steady state acks within a tick, so a
     # SUSTAINED total above this threshold is an orphaned batch (a crashed replica's un-reclaimed
     # PEL) → /health degrades + 503. Default headroom over one in-flight batch (count=10 default).
-    app.state.pipeline_pending_alarm = int(os.getenv("PIPELINE_PENDING_ALARM", "100"))
+    app.state.pipeline_pending_alarm = settings.integer("PIPELINE_PENDING_ALARM", 100)
 
     # Browser sessions and verify checks past their expiry: close the record and stop the workload
     # (bot_accounts.BotAccounts.reap). Started only on a deployment with the bot-account store.
@@ -575,7 +572,7 @@ def _attach_background_loops(
     bot_accounts_live = bool(getattr(bot_accounts, "configured", False))
 
     async def _bot_accounts_reaper_loop() -> None:
-        interval = float(os.getenv("BOT_ACCOUNTS_REAPER_INTERVAL_S", "30"))
+        interval = settings.number("BOT_ACCOUNTS_REAPER_INTERVAL_S", 30)
         while True:
             try:
                 reaped = await bot_accounts.reap()
@@ -590,7 +587,7 @@ def _attach_background_loops(
     async def _bot_redis_restore_loop() -> None:
         # Redis keeps no ACL user across a restart; a live bot's user is defined again from the index
         # (the password is derived, so the bot's own URL is valid again unchanged).
-        interval = float(os.getenv("BOT_REDIS_RESTORE_INTERVAL_S", "1"))
+        interval = settings.number("BOT_REDIS_RESTORE_INTERVAL_S", 1)
         while True:
             try:
                 restored = await bot_redis.restore_if_restarted()
@@ -805,19 +802,18 @@ def _attach_background_loops(
     # explicit self-host opt-in); an UNREACHABLE identity likewise skips the tick.
     from vexa_meeting_api.bots.spawn.auto_join.sweep import DEFAULT_LEAD_S
 
-    auto_join_interval = float(os.getenv("AUTO_JOIN_SWEEP_INTERVAL_S", "30"))
+    auto_join_interval = settings.number("AUTO_JOIN_SWEEP_INTERVAL_S", 30)
     # The DEFAULT lives in one place (``auto_join.DEFAULT_LEAD_S``) so the sweep's own default and
     # the entrypoint's env fallback can never drift apart. Deploy values may still override it.
-    auto_join_lead = float(os.getenv("AUTO_JOIN_LEAD_S", str(DEFAULT_LEAD_S)))
-    auto_join_grace = float(os.getenv("AUTO_JOIN_GRACE_S", "600"))
-    auto_join_backoff = float(os.getenv("AUTO_JOIN_RETRY_BACKOFF_S", "300"))
+    auto_join_lead = settings.number("AUTO_JOIN_LEAD_S", DEFAULT_LEAD_S)
+    auto_join_grace = settings.number("AUTO_JOIN_GRACE_S", 600)
+    auto_join_backoff = settings.number("AUTO_JOIN_RETRY_BACKOFF_S", 300)
     admin_api_url = (os.getenv("ADMIN_API_URL") or "").rstrip("/")
     internal_secret = os.getenv("INTERNAL_API_SECRET") or ""
     # Fail-closed default: with no admin edge configured the per-user cap is unresolvable, so the
     # sweep refuses to spawn rather than spawn uncapped. AUTO_JOIN_ALLOW_UNCAPPED=1 is the explicit
     # self-host opt-in that chooses the uncapped mode (never defaulted).
-    from vexa_meeting_api.machinery.infra.env_flags import env_flag
-    auto_join_allow_uncapped = env_flag("AUTO_JOIN_ALLOW_UNCAPPED", default=False)
+    auto_join_allow_uncapped = settings.boolean("AUTO_JOIN_ALLOW_UNCAPPED", False)
     auto_join_block = _auto_join_block_at_boot()
 
     async def _auto_join_loop() -> None:
@@ -866,7 +862,7 @@ def _attach_background_loops(
     # Booking warm-up (bot_spawn/booking.py): every replica counts the booked bots that start within
     # VEXA_BOT_BOOKING_WARM_AHEAD_S and publishes the count on /metrics, so any replica a reader reaches
     # answers the same number. Reads only; returns at once while bookings or warming are off.
-    booking_warm_interval = float(os.getenv("VEXA_BOT_BOOKING_WARM_INTERVAL_S", "30"))
+    booking_warm_interval = settings.number("VEXA_BOT_BOOKING_WARM_INTERVAL_S", 30)
 
     async def _booking_warm_loop() -> None:
         from vexa_meeting_api.bots.spawn import booking
@@ -886,7 +882,7 @@ def _attach_background_loops(
     # Admission queue (bot_spawn/admission_queue.py): admit queued bot requests as their accounts'
     # seats free, expire those past their max wait. Single-flighted across replicas. One read of the
     # queued rows per interval; with the queue off nothing is ever queued and the read finds none.
-    admission_queue_interval = float(os.getenv("VEXA_BOT_ADMISSION_QUEUE_INTERVAL_S", "5"))
+    admission_queue_interval = settings.number("VEXA_BOT_ADMISSION_QUEUE_INTERVAL_S", 5)
 
     async def _admission_queue_loop() -> None:
         if meeting_repo is None or runtime is None or not hasattr(meeting_repo, "list_queued_heads"):
@@ -923,7 +919,7 @@ def _attach_background_loops(
     # Google Meet respawn (lifecycle/meet_respawn.py): start the next bot pod for every meeting whose
     # last bot Meet refused, once its wait is over. The row's `next_at` is the schedule; this sweep,
     # single-flighted across replicas, is the only thing that acts on it.
-    meet_respawn_interval = float(os.getenv("MEET_RESPAWN_INTERVAL_S", "5"))
+    meet_respawn_interval = settings.number("MEET_RESPAWN_INTERVAL_S", 5)
 
     async def _meet_respawn_loop() -> None:
         if meeting_repo is None or runtime is None or not hasattr(meeting_repo, "list_meet_respawns"):
@@ -964,7 +960,7 @@ def _attach_background_loops(
     # edge), fetches it over the SSRF-pinned transport, and upserts planned meetings (one row per
     # calendar UID — next occurrence only). Per-user try/except: one bad feed never stalls the
     # sweep. Unset ADMIN_API_URL/INTERNAL_API_SECRET → no-op (capability degrade, not boot-fail).
-    calendar_interval = float(os.getenv("CALENDAR_SYNC_INTERVAL_S", "300"))
+    calendar_interval = settings.number("CALENDAR_SYNC_INTERVAL_S", 300)
 
     async def _cal_publish(user_id, entry):
         import json as _json
@@ -1032,15 +1028,15 @@ def _attach_background_loops(
     # the KEEP side: this sweep is the only thing standing between "every prod meeting tapes" and an
     # object store that grows without limit. It deletes ONLY under the `signal/` prefix, and only
     # tapes carrying no PROMOTED marker — recordings are never within its reach.
-    signal_janitor_interval = float(os.getenv("SIGNAL_TAPE_JANITOR_INTERVAL_S", "900"))
-    signal_min_age_s = float(os.getenv("SIGNAL_TAPE_MIN_AGE_S", "600"))
+    signal_janitor_interval = settings.number("SIGNAL_TAPE_JANITOR_INTERVAL_S", 900)
+    signal_min_age_s = settings.number("SIGNAL_TAPE_MIN_AGE_S", 600)
 
     async def _signal_tape_janitor_loop() -> None:
         if storage is None:
             return  # no object store wired (Lite without MinIO) → nothing to sweep
         from vexa_meeting_api.outputs.recordings import DEFAULT_BUDGET_BYTES, sweep_signal_tapes
 
-        budget_bytes = int(os.getenv("SIGNAL_TAPE_BUDGET_BYTES") or DEFAULT_BUDGET_BYTES)
+        budget_bytes = settings.integer("SIGNAL_TAPE_BUDGET_BYTES", DEFAULT_BUDGET_BYTES)
 
         async def _tick():
             await sweep_signal_tapes(
@@ -1135,11 +1131,10 @@ def _attach_background_loops(
                 "until the next boot retries it"
             )
 
-    from vexa_meeting_api.machinery.infra.env_flags import env_flag as _env_flag
     # MEETING_API_FTS_BOOT_INDEX (default on): whether this process builds the transcript FTS index at
     # boot. Off where the serving role does not own `transcriptions` (prod: CREATE INDEX fails on every
     # boot) and where serving processes run no DDL.
-    fts_boot_index = _env_flag("MEETING_API_FTS_BOOT_INDEX", default=True)
+    fts_boot_index = settings.boolean("MEETING_API_FTS_BOOT_INDEX", True)
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -1179,7 +1174,7 @@ def _attach_background_loops(
             try:
                 from vexa_meeting_api.events.webhooks import drain_system_sends
 
-                left = await drain_system_sends(float(os.getenv("SYSTEM_WEBHOOK_DRAIN_ON_SHUTDOWN_S", "5")))
+                left = await drain_system_sends(settings.number("SYSTEM_WEBHOOK_DRAIN_ON_SHUTDOWN_S", 5))
                 if left:
                     log.warning("system webhook sends still in flight at shutdown: %d", left)
             except Exception:  # noqa: BLE001 — shutdown always proceeds
@@ -1242,7 +1237,7 @@ def main() -> None:
     uvicorn.run(
         build_production_app(),
         host=os.getenv("HOST", "0.0.0.0"),
-        port=int(os.getenv("PORT", "8080")),
+        port=settings.integer("PORT", 8080),
         log_level=os.getenv("LOG_LEVEL", "info").lower(),
     )
 
