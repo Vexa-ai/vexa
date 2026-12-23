@@ -24,7 +24,7 @@ from urllib.parse import parse_qs, urlparse
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
 
-from ..collector.meeting_link import parse_meeting_url
+from ..collector.meeting_link import nextcloud_talk_token, parse_meeting_url
 from ..meeting_url_redaction import redact_url, strip_host_tokens
 from .. import identity_token
 from ..regime import require_person_or_granted, shared_bot_workspace
@@ -50,8 +50,10 @@ from .ports import (
     TranscriptionNotConfigured,
 )
 from .invocation import SPAWNABLE_PLATFORMS
+from .shared_login import SharedLoginRefused, platform_is_off
 from .transcription_language import LanguageRefused, legacy_spawn_language
 from .service import (
+    NO_MEETING_URL_PLATFORMS,
     VOICE_NOTE_PLATFORM,
     CALL_PLATFORM,
     DuplicateMeeting,
@@ -110,6 +112,55 @@ PASSCODE_ALIASES = (
     "pwd",
 )
 
+
+
+#: The longest notice a bot posts, the same bound as a chat send (lifecycle/chat_router.py).
+CHAT_NOTICE_MAX_CHARS = 2000
+#: How many stop words a bot takes, and how long each may be.
+CHAT_STOP_WORDS_MAX = 20
+CHAT_STOP_WORD_MAX_CHARS = 64
+
+
+def chat_consent_fields(
+    notice: Optional[object], stop_words: Optional[object], platform: str,
+) -> tuple[Optional[str], Optional[list[str]]]:
+    """``chat_notice`` and ``chat_stop_words`` off the open POST /bots body (MeetingCreate has no
+    additionalProperties:false, as ``continue_meeting``): the line the bot posts into the meeting chat
+    the moment it is admitted, and the whole chat lines from another participant that make it leave.
+    Both optional; a malformed value is a 422, never dropped silently, and so is either field on a
+    platform whose bot cannot use the chat: a caller must not believe the room was told. Returns
+    ``(None, None)`` when neither is set, so the invocation carries neither field."""
+    if notice is None and stop_words is None:
+        return None, None
+    from ..lifecycle.chat_router import CHAT_PLATFORMS  # lazy: lifecycle imports this package
+
+    if platform not in CHAT_PLATFORMS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"chat_notice and chat_stop_words are not available on {platform}; "
+                   f"supported: {', '.join(sorted(CHAT_PLATFORMS))}")
+    if notice is not None:
+        if not isinstance(notice, str) or not notice.strip():
+            raise HTTPException(status_code=422, detail="chat_notice must be a non-blank string")
+        if len(notice) > CHAT_NOTICE_MAX_CHARS:
+            raise HTTPException(status_code=422,
+                                detail=f"chat_notice is {len(notice)} characters; the maximum is {CHAT_NOTICE_MAX_CHARS}")
+        notice = notice.strip()
+    words: Optional[list[str]] = None
+    if stop_words is not None:
+        if not isinstance(stop_words, list) or not stop_words:
+            raise HTTPException(status_code=422, detail="chat_stop_words must be a non-empty list of strings")
+        if len(stop_words) > CHAT_STOP_WORDS_MAX:
+            raise HTTPException(status_code=422,
+                                detail=f"chat_stop_words has {len(stop_words)} entries; the maximum is {CHAT_STOP_WORDS_MAX}")
+        words = []
+        for w in stop_words:
+            if not isinstance(w, str) or not any(c.isalnum() for c in w) or len(w) > CHAT_STOP_WORD_MAX_CHARS:
+                raise HTTPException(status_code=422,
+                                    detail="each chat_stop_words entry must be a string with a letter or a digit, of at most "
+                                           f"{CHAT_STOP_WORD_MAX_CHARS} characters")
+            words.append(w.strip())
+    return notice, words
 
 
 def _resolve_recording_enabled(value: Optional[object]) -> bool:
@@ -641,8 +692,8 @@ def build_router(
         # died inside build_invocation's schema validation: a 500, plus an ORPHANED active row that
         # 409s the user's retry on the dedup guard. The refusal names the real state of the world.
         request.state.bot_platform = platform    # the launch metric's label (metrics.py bounds it)
-        if platform not in SPAWNABLE_PLATFORMS:
-            supported = ", ".join(sorted(SPAWNABLE_PLATFORMS))
+        if platform not in SPAWNABLE_PLATFORMS or platform_is_off(platform):
+            supported = ", ".join(sorted(p for p in SPAWNABLE_PLATFORMS if not platform_is_off(p)))
             raise HTTPException(
                 status_code=422,
                 detail=(
@@ -660,18 +711,36 @@ def build_router(
         # the invocation builder with an uncaught jsonschema error (→ 500): a meeting URL must be
         # CONSTRUCTIBLE — the platform has a URL template (google_meet/teams), or the caller supplied an
         # explicit meeting_url (required for zoom AND jitsi — a jitsi room name is deployment-scoped, so
-        # only the full URL says WHICH deployment to join).
-        if (platform not in (VOICE_NOTE_PLATFORM, CALL_PLATFORM) and not meeting_url
-                and construct_meeting_url(platform, native_meeting_id) is None):
+        # only the full URL says WHICH deployment to join), or the platform has none (a voice note, a
+        # call, and NO_MEETING_URL_PLATFORMS).
+        if (
+            platform not in (VOICE_NOTE_PLATFORM, CALL_PLATFORM)
+            and platform not in NO_MEETING_URL_PLATFORMS
+            and not meeting_url
+            and construct_meeting_url(platform, native_meeting_id) is None
+        ):
             raise HTTPException(
                 status_code=422,
                 detail=(
                     f"unsupported platform '{platform}' without a meeting_url — "
-                    "use google_meet/teams, or provide meeting_url (required for zoom/jitsi)"
+                    "use google_meet/teams/telemost, or provide meeting_url "
+                    "(required for zoom/jitsi/nextcloud_talk)"
+                ),
+            )
+
+        # The Talk bot signs in with a deployment account: only a declared host may receive it.
+        if platform == "nextcloud_talk" and nextcloud_talk_token(meeting_url or "") != native_meeting_id:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "nextcloud_talk needs meeting_url https://<host>/call/<native_meeting_id> on a host "
+                    "declared in VEXA_NEXTCLOUD_HOSTS"
                 ),
             )
 
         transcribe_enabled = _resolve_transcribe_enabled(body.get("transcribe_enabled"))
+        chat_notice, chat_stop_words = chat_consent_fields(
+            body.get("chat_notice"), body.get("chat_stop_words"), platform)
         voice_agent_enabled = _resolve_voice_agent_enabled(body.get("voice_agent_enabled"))
         if prepared_call is not None:
             # A call's transcription is the room's notice: one source, set when the room was made.
@@ -814,6 +883,8 @@ def build_router(
                     # key id, is answered 429 as without the queue.
                     queue_when_full=not identity_token.is_delegated(request.headers),
                     key_id=identity_token.key_id_of(request.headers),
+                    chat_notice=chat_notice,
+                    chat_stop_words=chat_stop_words,
                 )
             except Exception:
                 # The room exists before the meeting does; a spawn refused or failed takes it away.
@@ -831,6 +902,8 @@ def build_router(
                     room_principal["principal_workspace"])
         except (LanguageRefused, MeetingHostRefused) as e:
             raise HTTPException(status_code=422, detail=str(e))
+        except SharedLoginRefused as e:
+            raise HTTPException(status_code=403, detail=str(e))
         except TranscriptionNotConfigured as e:
             raise HTTPException(status_code=503, detail=str(e))
         except AuthSessionNotConfigured as e:

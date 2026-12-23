@@ -76,12 +76,12 @@ export const googleJoinRefusedIndicators: string[] = [
 // Meet's JOIN NOTICES: a dialog over the call that offers Leave / Join now and keeps the joiner out of
 // the media until it is answered. What a notice says decides who may answer it, and that is read from
 // the whole dialog's text (admission.ts readMeetNotice), because one dialog can say several things:
-//  - it names recording or transcription: where the meeting's administrator requires consent, "Join now"
-//    is how a participant gives it, so the bot clicks it only when its operator chose to
-//    (BotConfig.acceptRecordingNotice), whatever else the dialog says;
-//  - otherwise "Gemini is taking notes" (#1251) or "Your call audio and video will be shared with
-//    <notetaker>" (#1727, @manoloalvarez): every participant clicks "Join now" to enter, and so does
-//    the bot. These are the one exception to #429.
+//  - it names Gemini or notes being taken (#1251) or "Your call audio and video will be shared with <notetaker>"
+//    (#1727, @manoloalvarez): every participant clicks "Join now" to enter, and so does the bot, also when
+//    the same dialog mentions recording or transcription. These are the one exception to #429;
+//  - it names recording or transcription and none of those: where the meeting's administrator requires
+//    consent, "Join now" is how a participant gives it, so the bot clicks it only when its operator chose
+//    to (BotConfig.acceptRecordingNotice).
 // The bot never clicks "Leave". Only a dialog that holds a visible "Join now" is a notice: the pre-join
 // screen's own button, an in-call "recording" badge and a prompt to START notes are not. The copy is
 // English because Meet's page is pinned to English (shared/ui-locale.ts); on a page in another language
@@ -94,6 +94,7 @@ export const googleRecordingNoticeText = /record|transcri/i;
 const recordingLabel = ':is([aria-label*="record" i], [aria-label*="transcri" i])';
 export const googleRecordingNoticeLabelSelector =
   `${googleNoticeDialogSelector}:is(${recordingLabel}, :has(${recordingLabel}))`;
+// Answered whatever else the dialog says.
 export const googleNotesNoticeText = /taking notes|gemini|will be shared with/i;
 
 // Google's Gemini "take notes for me" in-call consent prompt (Vexa-ai/vexa#454,
@@ -288,6 +289,24 @@ export const googleSpeakingIndicators: string[] = [
   '.wEsLMd', // Another speaking indicator
   '.OgVli'   // Additional speaking class
 ];
+
+// The full-page screens Meet shows once the bot is out: removed by the host, or the meeting ended.
+// Whole-text matches, and removal.ts reads them only when the call controls are gone, because a
+// participant can type any of these sentences into the chat.
+export const googleCallOverScreenTexts: string[] = [
+  "You were removed from the meeting",
+  "You've been removed from the meeting",
+  "You’ve been removed from the meeting",
+  "You have been removed from the meeting",
+  "Removed from meeting",
+  "You can't rejoin this meeting",
+  "You can’t rejoin this meeting",
+  "This meeting has ended",
+  "The meeting has ended",
+  "Meeting is over",
+  "The host has ended the meeting",
+];
+export const googleCallControlsSelector = 'button[aria-label*="Leave call"]';
 
 // Google Meet removal/error state indicators.
 // NOTE (mirroring #600 on Teams): no generic role/class catch-alls (`[role="alert"]`,

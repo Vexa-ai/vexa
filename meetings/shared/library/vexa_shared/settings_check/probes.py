@@ -13,7 +13,7 @@ from typing import Mapping
 
 #: Probe-failure kinds that mean the CONFIGURATION is wrong (true until an operator changes a
 #: value), as opposed to the endpoint merely being down. A request path may refuse on these.
-CONFIG_FAULT_KINDS = frozenset({"unauthorized", "invalid_endpoint", "exhausted"})
+CONFIG_FAULT_KINDS = frozenset({"unauthorized", "invalid_endpoint", "exhausted", "redirected"})
 
 #: A ~1s 16 kHz mono WAV of a quiet tone — the smallest body that is unambiguously *audio*, so a
 #: metered backend must price it and answer 200 or 402 rather than rejecting it unparsed.
@@ -105,17 +105,25 @@ class _Redirected(Exception):
     """The endpoint answered with another host's address."""
 
 
+def _place(parts: urllib.parse.SplitResult) -> tuple:
+    """Scheme, host and port of an address; the usual port is the same as none."""
+    return parts.scheme, parts.hostname, parts.port or {"http": 80, "https": 443}.get(parts.scheme)
+
+
 class _SameHost(urllib.request.HTTPRedirectHandler):
     """Follows a redirect only to the same host and port, or from http to https on their usual ports: the
-    request carries the key, and nobody configured the other host to receive it."""
+    request carries the key, and nobody configured the other host to receive it. A 307 or 308 repeats the
+    request as it was, body included, which urllib itself does not do."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         old, new = urllib.parse.urlsplit(req.full_url), urllib.parse.urlsplit(newurl)
-        same = (old.scheme, old.hostname, old.port) == (new.scheme, new.hostname, new.port)
-        upgrade = (old.scheme, new.scheme, old.hostname) == ("http", "https", new.hostname) and \
-            old.port in (None, 80) and new.port in (None, 443)
-        if not (same or upgrade):
+        upgrade = _place(old) == ("http", new.hostname, 80) and _place(new) == ("https", old.hostname, 443)
+        if not (_place(old) == _place(new) or upgrade):
             raise _Redirected
+        if code in (307, 308):
+            return urllib.request.Request(newurl.replace(" ", "%20"), data=req.data, headers=req.headers,
+                                          method=req.get_method(), origin_req_host=req.origin_req_host,
+                                          unverifiable=True)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -129,7 +137,8 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
     (401/403) ⇒ ``unauthorized``, the token was rejected · declared ``exhausted_statuses`` (402) ⇒
     ``exhausted``, the token is authentic but cannot buy the work · declared ``invalid_statuses``
     (404 for an OpenAI-compatible transcriptions path) ⇒ ``invalid_endpoint``, the URL shape is
-    wrong. Any OTHER status proves reachability + accepted auth ⇒ ok.
+    wrong · a redirect that leads to no answer (another host, a loop, a place that is no web address) ⇒
+    ``redirected``. Any OTHER status proves reachability + accepted auth ⇒ ok.
 
     ``discover_model`` (set by ``SettingsCheck`` for a routine refresh under ``model_refresh``) asks
     ``GET /v1/models`` instead: only a 200 that lists that exact model passes.
@@ -146,7 +155,7 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
     with 404, which would otherwise read as ``invalid_endpoint`` for a correctly configured one.
 
     A failure carries ``kind`` because the classes are NOT interchangeable to a consumer:
-    ``unauthorized``/``invalid_endpoint``/``exhausted`` are CONFIGURATION faults, true until an
+    ``unauthorized``/``invalid_endpoint``/``exhausted``/``redirected`` are CONFIGURATION faults, true until an
     operator edits a value or tops up, so a request path may refuse on them; ``unreachable`` is a
     LIVENESS fault that a restart or a DNS blip produces, so refusing on it would couple this
     service's availability to the endpoint's. All demote the /health row identically — only actors
@@ -210,6 +219,10 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
         return {"ok": False, "status": status, "kind": "invalid_endpoint",
                 "reason": f"endpoint path not found ({_shown(url)}) — check the URL shape; some gateways "
                           f"also answer 404 for a rejected credential"}
+    if 300 <= status < 400:
+        return {"ok": False, "status": status, "kind": "redirected",
+                "reason": f"the address {_shown(url)} redirects and no service answers there (HTTP {status}). "
+                          f"Set the address of the service itself"}
     if expected and status != 200:
         return {"ok": False, "status": status, "kind": "unreachable",
                 "reason": f"model list returned HTTP {status}"}

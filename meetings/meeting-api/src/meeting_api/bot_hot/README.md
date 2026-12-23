@@ -10,6 +10,12 @@ as `VEXA_BOT_HOT_CONFIG`. Contract, trust, publishing and the comparison query:
 - `port.py` — the one seam to storage: a `HotSource` has `read(key)` (the object's bytes, or None) and `link(key)` (a URL a bot
   downloads a bundle from). `VEXA_BOT_HOT_SOURCE=module:factory` names the deployment's own; unset, hot bots are off and every
   bot runs its image. A source only fetches bytes and makes links: everything it returns is checked here.
+- `s3_source.py` — the source for an S3 bucket, off unless named: `VEXA_BOT_HOT_SOURCE=meeting_api.bot_hot.s3_source:S3Source`.
+  Needs `BOT_HOT_BUCKET`, `BOT_HOT_S3_ACCESS_KEY` and `BOT_HOT_S3_SECRET_KEY`, else meeting-api does not start; takes
+  `BOT_HOT_S3_ENDPOINT` (else `S3_ENDPOINT`, else AWS S3), `BOT_HOT_S3_BOT_ENDPOINT` (the store as bots reach it) and
+  `BOT_HOT_S3_REGION` (`us-east-1`). It reads only `rollout.json` and keys under `bundles/`, and makes links only for the latter,
+  good for 300 s. It uses these two keys and no other AWS setting or file, and its errors carry no credential, object key,
+  address or link. Give it a credential that may only `s3:GetObject` those objects: a link carries the access key's id.
 - `store.py` — `HotBots`: reads `rollout.json` from the source through `signed_hot` at most every 15 s, and 1 s after a failed
   read, checks its signature and that it is not older than one already used, and asks the source for the bundle links. So a new
   rollout, `off` included, reaches new launches on every replica within 21 s, and within 25 s with one failed read between; while

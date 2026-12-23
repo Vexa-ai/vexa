@@ -1067,6 +1067,31 @@ def test_runtime_destroyed_completes_active_meeting():
     assert repo._meetings[m["id"]]["data"].get("completion_reason") == "left_alone"
 
 
+def test_a_bot_blocked_before_the_lobby_asks_for_help_and_dies_as_never_joined():
+    """joining → needs_help is accepted; its dead workload is a failed join, not a finished meeting."""
+    repo = _ReconcileRepo()
+    m = _seed(repo, status="requested")
+    repo._meetings[m["id"]]["bot_container_id"] = "wl-help"
+    client = TestClient(create_app(open_callbacks=True, meeting_repo=repo))
+    for st in ("joining", "needs_help"):
+        assert _post(client, connection_id="sess-uid", status=st).status_code == 200
+    assert repo._meetings[m["id"]]["status"] == "needs_help"
+
+    assert _consume_runtime_terminal(client, repo, "wl-help", "destroyed") is True
+    row = repo._meetings[m["id"]]
+    assert (row["status"], row["data"]["failure_stage"]) == ("failed", "joining")
+
+
+def test_a_bot_helped_past_a_blocker_waits_in_the_lobby():
+    repo = InMemoryMeetingRepo()
+    m = _seed(repo, status="requested")
+    client = TestClient(create_app(open_callbacks=True, meeting_repo=repo))
+    for st in ("joining", "needs_help", "awaiting_admission"):
+        assert _post(client, connection_id="sess-uid", status=st).status_code == 200
+    assert _post(client, connection_id="sess-uid", status="failed", exit_code=1).status_code == 200
+    assert repo._meetings[m["id"]]["data"]["failure_stage"] == "awaiting_admission"
+
+
 def test_runtime_exited_also_completes_stopping():
     """`exited` is terminal evidence too (not just `destroyed`) — the runtime reports the workload gone."""
     repo = _ReconcileRepo()

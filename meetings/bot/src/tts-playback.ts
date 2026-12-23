@@ -34,6 +34,8 @@ const PAPLAY_ARGS = ['--raw', '--format=s16le', '--rate=24000', '--channels=1', 
 const DEFAULT_VOICE = 'alloy';
 /** A TTS server silent for this long ends the utterance: the queue waits behind it with the mic open. */
 const TTS_IDLE_MS = 30_000;
+/** How long one line may take from its request to its last sound. A line is at most 500 characters. */
+const PLAY_DEADLINE_MS = 120_000;
 
 /** Mutes the sink, never `virtual_mic`: Google Meet reports a muted source as a broken microphone. */
 export const pactlMuteCommand = (muted: boolean): string => `pactl set-sink-mute tts_sink ${muted ? '1' : '0'}`;
@@ -53,12 +55,14 @@ export interface TtsPlayer {
 
 export interface TtsPlaybackPorts {
   request?: TtsHttp;
-  player?: () => TtsPlayer;
+  player?: (args: string[]) => TtsPlayer;
   setMute?: (muted: boolean) => void;
   env?: Record<string, string | undefined>;
   now?: () => number;
   /** How long the TTS server may stay silent, before its answer or in the middle of it. */
   idleMs?: number;
+  /** Overrides PLAY_DEADLINE_MS. */
+  deadlineMs?: number;
 }
 
 /** The TTS half the speak queue drives (`TtsPort`). */
@@ -77,7 +81,7 @@ const nodeHttp: TtsHttp = (url, init) => new Promise((resolve, reject) => {
   req.end();
 });
 
-const paplay = (): TtsPlayer => spawn('paplay', PAPLAY_ARGS, { stdio: ['pipe', 'ignore', 'pipe'] }) as unknown as TtsPlayer;
+const paplay = (args: string[]): TtsPlayer => spawn('paplay', args, { stdio: ['pipe', 'ignore', 'pipe'] }) as unknown as TtsPlayer;
 
 export function createTtsPlayback(log: (m: string) => void = () => { /* */ }, ports: TtsPlaybackPorts = {}): TtsPlayback {
   const env = ports.env ?? process.env;
@@ -136,18 +140,23 @@ export function createTtsPlayback(log: (m: string) => void = () => { /* */ }, po
         if (finished) return;
         finished = true;
         clearTimeout(idle);
+        clearTimeout(deadline);
         if (settle === finish) settle = null;
         resolve(o);
       };
       settle = finish;
       // Nothing came for `idleMs`, or the connection broke: end this utterance and close the mic.
-      const lost = (why: string) => {
+      const lost = (why: string) => abort('tts_unreachable', `service unreachable: ${why}`);
+      const abort = (reason: 'tts_unreachable' | 'playback_failed', why: string) => {
         if (finished) return;
-        log(`[tts] service unreachable: ${why}`);
+        log(`[tts] ${why}`);
         kill();
         setMute(true);
-        finish({ ok: false, reason: 'tts_unreachable' });
+        finish({ ok: false, reason });
       };
+      // A server that keeps sending, or a player that hangs, must not hold the lines behind it either.
+      const deadline = setTimeout(() => abort('playback_failed', 'the line took too long'), ports.deadlineMs ?? PLAY_DEADLINE_MS);
+      deadline.unref?.();
       const waitForServer = () => { clearTimeout(idle); idle = setTimeout(() => lost(`silent for ${idleMs} ms`), idleMs); };
       waitForServer();
       request(url, { headers, body }).then((res) => {
@@ -162,7 +171,7 @@ export function createTtsPlayback(log: (m: string) => void = () => { /* */ }, po
         }
         const started = now();
         setMute(false);                                   // open the mic only during playback
-        const p = startPlayer();
+        const p = startPlayer(PAPLAY_ARGS);
         proc = p;
         audio = res.body;
         const done = (code: number | null) => {
@@ -192,5 +201,38 @@ export function createTtsPlayback(log: (m: string) => void = () => { /* */ }, po
     });
   };
 
-  return { play, stop };
+  const playAudio = async (audioBase64: string): Promise<TtsOutcome> => {
+    if (settle || proc) stop();
+    const audio = Buffer.from(audioBase64, 'base64');
+    if (audio.length < 12 || audio.toString('ascii', 0, 4) !== 'RIFF'
+        || audio.toString('ascii', 8, 12) !== 'WAVE') {
+      log('[tts] speak_audio rejected: payload is not WAV');
+      return { ok: false, reason: 'playback_failed' };
+    }
+    return new Promise<TtsOutcome>((resolve) => {
+      const started = now();
+      setMute(false);                                     // open the mic only during playback
+      const p = startPlayer(['--device=tts_sink']);
+      // A player that hangs must not hold the lines behind it.
+      const deadline = setTimeout(() => { log('[tts] the audio took too long'); kill(); proc = p; done(1); },
+        ports.deadlineMs ?? PLAY_DEADLINE_MS);
+      deadline.unref?.();
+      proc = p;
+      settle = (o) => { clearTimeout(deadline); resolve(o); };
+      const done = (code: number | null): void => {
+        if (proc !== p) return;                           // stopped: `stop()` has settled it
+        proc = null;
+        settle = null;
+        clearTimeout(deadline);
+        setMute(true);
+        resolve(code === 0 ? { ok: true, ms: Math.max(1, now() - started) } : { ok: false, reason: 'playback_failed' });
+      };
+      p.on('exit', done);
+      p.on('error', (error) => { log(`[tts] paplay error: ${String(error)}`); done(1); });
+      p.stdin?.on('error', (error) => log(`[tts] paplay stdin: ${String(error)}`));
+      p.stdin?.end(audio);
+    });
+  };
+
+  return { play, playAudio, stop };
 }

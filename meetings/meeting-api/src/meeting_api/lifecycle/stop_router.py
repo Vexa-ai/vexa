@@ -67,7 +67,7 @@ class InMemoryCommandPublisher:
         return 0
 
 
-def _resolve_user_id(x_user_id: Optional[str]) -> int:
+def resolve_user_id(x_user_id: Optional[str]) -> int:
     if not x_user_id:
         raise HTTPException(status_code=401, detail="Missing user identity")
     try:
@@ -108,7 +108,10 @@ _CANCELLED_REASON = "stopped"
 # unsupported platform is a VALIDATION error (422), not a missing-resource (404). Mirrors the POST /bots
 # platform guard (A1/A3): reject a non-enum platform up front, BEFORE the find_active lookup (which would
 # otherwise miss and 404 — drifting from the contract a client must code against).
-_SUPPORTED_PLATFORMS = frozenset({"google_meet", "zoom", "teams", "jitsi", "browser_session", "voice_note", "vexa_call"})
+_SUPPORTED_PLATFORMS = frozenset(
+    {"google_meet", "zoom", "teams", "jitsi", "browser_session", "voice_note", "vexa_call", "discord",
+     "nextcloud_talk", "telemost"}
+)
 
 
 #: Teardowns started outside a request's BackgroundTasks, held until done (a bare task can be collected).
@@ -129,7 +132,7 @@ def build_stop_router(repo: MeetingRepo, publisher: CommandPublisher, runtime=No
         background: BackgroundTasks,
         x_user_id: Optional[str] = Header(default=None),
     ):
-        user_id = _resolve_user_id(x_user_id)
+        user_id = resolve_user_id(x_user_id)
         try:
             return await stop_meeting(user_id, platform, native_meeting_id, background)
         except HTTPException as e:
@@ -166,7 +169,7 @@ def build_stop_router(repo: MeetingRepo, publisher: CommandPublisher, runtime=No
         # the lobby survived the stop and walked in afterwards. The shapes that produce a sibling
         # are known and live (a manual "Send bot now" plus a calendar import that failed to adopt
         # it — rows 90001 + 90002 on one native id, 2026-08-17).
-        rows = await _active_rows(repo, user_id, platform, native_meeting_id)
+        rows = await active_rows(repo, user_id, platform, native_meeting_id)
         if not rows:
             raise HTTPException(status_code=404, detail="No active meeting for this bot")
         # The stop trigger is ONE-SHOT. Redelivering DELETE must not re-publish a leave command or
@@ -319,7 +322,7 @@ async def _already_stopped(repo, user_id: int, platform: str, native_meeting_id:
     }
 
 
-async def _active_rows(repo, user_id: int, platform: str, native_meeting_id: str) -> list:
+async def active_rows(repo, user_id: int, platform: str, native_meeting_id: str) -> list:
     """Every non-terminal row for the room, newest first — via ``find_active_rows`` when the repo
     offers it, else the single-row ``find_active`` it supersedes.
 

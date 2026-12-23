@@ -16,7 +16,8 @@ The flow (parent ``meetings.py`` lines ~1010-1403, reduced to the standard-bot b
   2c. continue_meeting — reuse a TERMINAL prior meeting row + add a session (P3c),
   3. insert the ``Meeting`` row (status ``requested``) → meeting_id (unless reusing one),
   4. mint the MeetingToken + build the ``invocation.v1`` invocation (BOT_CONFIG),
-  5. spawn the meeting-bot workload over ``runtime.v1`` (``RuntimeClient.create_workload``),
+  5. spawn the platform's bot workload over ``runtime.v1`` (``RuntimeClient.create_workload`` —
+     profile ``meeting-bot`` or ``discord-bot``, resolved from ``platform``),
   6. eager-create the ``MeetingSession`` keyed by the bot's ``connectionId`` (== session_uid),
   7. write the kernel workload id back as ``bot_container_id``,
   8. return the ``api.v1`` ``MeetingResponse`` (now listing its ``sessions``).
@@ -41,7 +42,15 @@ from ..service_authority import (
     ServiceAuthorityUnavailable,
 )
 from .auth_session import auth_session_config
-from .invocation import build_invocation, build_workload_spec, mint_meeting_token
+from .invocation import (
+    NO_MEETING_URL_PLATFORMS,
+    NO_BROWSER_PLATFORMS,
+    PLATFORM_PROFILES,
+    build_invocation,
+    build_workload_spec,
+    mint_meeting_token,
+)
+from .shared_login import SharedLoginRefused, may_use
 from .meeting_host import TEAMS_HOST_SUFFIXES, allowance_entries, check_meeting_url_async
 from . import transcription_language as tlang
 from . import saved_stt_probe
@@ -80,6 +89,7 @@ __all__ = [
     "LOBBY_BUDGET_MS",
     "DEFAULT_LOBBY_BUDGET_S",
     "lobby_budget_ms",
+    "NO_MEETING_URL_PLATFORMS",
 ]
 
 # The waiting-room budget the control plane ISSUES to every bot it spawns (``automatic_leave
@@ -134,7 +144,10 @@ _STT_VERDICT_MAX_AGE_S = 60.0
 # Teams is NOT one template: see ``_teams_url`` — its two id shapes join over two different paths.
 _URL_TEMPLATES = {
     "google_meet": "https://meet.google.com/{native_meeting_id}",
+    "telemost": "https://telemost.yandex.ru/j/{native_meeting_id}",
 }
+#: The id of a telemost.yandex.ru/j/<id> link; anything else builds no URL.
+_TELEMOST_ID = re.compile(r"[0-9]{1,32}")
 
 # The two Teams meeting-id shapes, and why one template cannot serve both.
 #
@@ -306,6 +319,8 @@ def construct_meeting_url(
     """
     if platform == "teams":
         return _teams_url(native_meeting_id, teams_base_host)
+    if platform == "telemost" and not _TELEMOST_ID.fullmatch(native_meeting_id):
+        return None
     tmpl = _URL_TEMPLATES.get(platform)
     return tmpl.format(native_meeting_id=native_meeting_id) if tmpl else None
 
@@ -549,6 +564,10 @@ async def request_bot(
     # vexa_call.
     call_invocation: Optional[dict] = None,
     call_data: Optional[dict] = None,
+    # Chat consent, checked by the router (``chat_consent_fields``): the notice the bot posts on
+    # admission and the chat lines that make it leave. Only for a bot with a page.
+    chat_notice: Optional[str] = None,
+    chat_stop_words: Optional[list] = None,
     # THE BOT ACCOUNT this bot joins as (bot_accounts, ADR-0049): the account the router resolved
     # for this person and platform, or None for today's bot (a guest, or the deployment-wide
     # BOT_AUTHENTICATED session). With one, the bot is authenticated, restores the account's profile
@@ -604,6 +623,14 @@ async def request_bot(
     # A call has no page either: its audio is the LiveKit room's tracks (calls).
     is_call = platform == CALL_PLATFORM
     no_page = is_voice_note or is_call
+    # A platform with a login of its own (PLATFORM_PROFILES) gets no signed-in browser profile.
+    own_login = no_page or platform in PLATFORM_PROFILES
+    # A platform with a bot service of its own (discord) joins a room, but opens no browser.
+    no_browser = no_page or platform in NO_BROWSER_PLATFORMS
+    if not may_use(platform, user_id):
+        raise SharedLoginRefused(platform)
+    if no_browser:
+        recording_enabled = False
     if is_call:
         recording_enabled = False
         if call_invocation is None or call_data is None:
@@ -629,7 +656,7 @@ async def request_bot(
     # 1a. HOT BOTS (bot_hot): the join code, page capture code and values this launch runs, from the
     #     signed rollout — on every spawn path (POST /bots, calendar auto-join, a Meet respawn). None: hot
     #     bots are off, there is no rollout, or it says off; the bot runs its image and nothing is sent.
-    hot_bots = default_hot_bots() if not no_page else None
+    hot_bots = default_hot_bots() if not no_browser else None
     hot = await hot_bots.launch(
         repo, user_id=user_id, platform=platform, native_meeting_id=native_meeting_id,
         workspace_id=workspace_id) if hot_bots is not None else None
@@ -761,11 +788,11 @@ async def request_bot(
     # A bot account replaces the deployment's session for THIS spawn: the deployment knob is not
     # consulted (its store is not where this bot's profile lives). A spawn with no page (a voice
     # note, a call) signs nothing in either way.
-    bot_account_id: Optional[str] = None if no_page else ((bot_account or {}).get("id") or None)
+    bot_account_id: Optional[str] = None if own_login else ((bot_account or {}).get("id") or None)
     # The account's sign-in this bot starts from: its write-back is stored only while that is still the
     # account's (session_profile/router.py).
     bot_account_verified_at: Optional[str] = ((bot_account or {}).get("verified_at") or None) if bot_account_id else None
-    auth_cfg = None if (no_page or bot_account_id is not None) else auth_session_config()
+    auth_cfg = None if (own_login or bot_account_id is not None) else auth_session_config()
     authenticated = auth_cfg is not None or bot_account_id is not None
     auth_userdata_path: Optional[str] = (
         f"bot-account:{bot_account_id}" if bot_account_id else (auth_cfg.userdata_path if auth_cfg else None)
@@ -915,6 +942,7 @@ async def request_bot(
         meet_respawn.initial_block({
             "bot_name": bot_name, "language": language, "allowed_languages": allowed_languages,
             "task": task, "transcription_tier": transcription_tier, "automatic_leave": automatic_leave,
+            "chat_notice": chat_notice, "chat_stop_words": chat_stop_words,
         }, rule=(bot_context or {}).get(meet_respawn.POLICY_KEY), account_choice=bot_account_choice)
         if respawn_of is None and not no_page and meet_respawn.qualifies(
             platform, authenticated, hot_record)
@@ -971,6 +999,9 @@ async def request_bot(
         reopen_patch["bot_hot"] = hot_record
         reopen_patch["bot_hot_ran"] = None
         reopen_patch.update(hot_used)
+        # This run's voice, not a prior run's: None clears it, so a continued unarmed bot is not
+        # taken for one that can speak.
+        reopen_patch["voice_agent_enabled"] = True if voice_agent_enabled else None
         try:
             row = await repo.reopen_meeting(
                 meeting_id=reused_row["id"], user_id=user_id, max_concurrent=max_concurrent,
@@ -1080,7 +1111,9 @@ async def request_bot(
                         "recording_enabled": recording_enabled,
                         "transcribe_enabled": transcribe_enabled,
                         "automatic_leave": automatic_leave,
+                        "voice_agent_enabled": voice_agent_enabled or None,
                         "bot_account_choice": bot_account_choice, "key_id": key_id,
+                        "chat_notice": chat_notice, "chat_stop_words": chat_stop_words,
                     }),
                 )
             log_event(
@@ -1205,6 +1238,8 @@ async def request_bot(
         # navigation guard may also reach. Sent only when the operator listed some (an older bot
         # refuses the field), and never for a bot with no page.
         meeting_host_allow=(allowance_entries() or None) if not no_page else None,
+        chat_notice=None if no_browser else chat_notice,
+        chat_stop_words=None if no_browser else chat_stop_words,
         # Explicit caller windows win; otherwise omit everyoneLeftTimeout so the bot's
         # silence-window module default applies (the lobby window stays forgiving for
         # human-in-the-loop dashboard joins).
@@ -1461,6 +1496,9 @@ async def admit_queued_request(repo: MeetingRepo, runtime: RuntimeClient, row: d
             recording_enabled=bool(replay.get("recording_enabled", False)),
             transcribe_enabled=bool(replay.get("transcribe_enabled", True)),
             automatic_leave=replay.get("automatic_leave"),
+            voice_agent_enabled=replay.get("voice_agent_enabled") is True,
+            chat_notice=replay.get("chat_notice"),
+            chat_stop_words=replay.get("chat_stop_words"),
             workspace_id=data.get("workspace_id"),
             room_principal=data.get("room_principal"),
             webhook_url=data.get("webhook_url"),

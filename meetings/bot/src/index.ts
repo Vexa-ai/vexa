@@ -47,14 +47,17 @@ import { uploadJoinFailureScreenshot } from './join-screenshot.js';
 import { describeGaps, mergeDegraded, transcriptGapsReport } from './transcript-gaps.js';
 import { createSttFaultReporter } from './stt-faults.js';
 import { failureLogsEnabled, launchSecrets, startBotLogRing } from './log-ring.js';
+import { startVideoRecording, wantsVideoCapture, stopBoth } from './video-recording.js';
 import { withNavigationRefusal } from './meeting-navigation.js';
 import { launchBrowser, startCaptureBridge, startRecording, restartMixedCapture, createSpeakController, createChatSender, type BrowserSession } from './capture-bridge.js';
+import { createChatConsent, CHAT_STOP_REASON_PREFIX, type ChatConsent } from './chat-consent.js';
 import { createActDispatch } from './act-dispatch.js';
 import { createBackendPipeline, pagelessControllers, type MeetingBackendFactory } from './meeting-backend.js';
 import { captureFaultLeaveFault, createDeafLaneMonitor, createRemoteAudioActivityTap, deafLaneFault, createSilenceAlonenessSource, resolveAloneSilenceWindowMs } from './aloneness.js';
 import { installSignalHandlers } from './signals.js';
 import { createVoiceNoteJoinDriver, createVoiceNotePipeline, createVoiceNoteSource, voiceNoteIdleMs, voiceNoteMaxActiveMs } from './voice-note.js';
 import { createRedisAudioStreamReader, redisStreamClientFrom, type LiveRedisStreamClient } from './adapters/voice-note-redis.js';
+import { createRetainedContextCollector, retainsParticipants } from './retained-context.js';
 import { createSessionEnd } from './adapters/redis-terminal.js';
 import { callMaxActiveMs, createCallJoinDriver, createCallPipeline, createCallSource } from './call.js';
 import { createLiveKitRoom, type LiveKitSdk } from './adapters/livekit-room.js';
@@ -296,6 +299,11 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
   // Counts STT failures across the meeting so the terminal lifecycle event can carry WHY a
   // transcript is short or empty, instead of leaving it indistinguishable from a silent room.
   const sttFaults = createSttFaultReporter();
+  const retainedContext = retainsParticipants(env) ? createRetainedContextCollector({
+    selfName: inv.botName,
+    source: inv.platform === 'teams' ? 'dom-outline' : 'dom-active',
+    oneAtATime: inv.platform === 'zoom',
+  }) : undefined;
   const speakerStreamConfig = speakerLaneConfig(inv.platform, env, hotLaunch.envByLanguage);
   const remoteAudioActivity = createRemoteAudioActivityTap();
   firstAudioAt = () => remoteAudioActivity.snapshot().firstRemoteAudioAt;
@@ -351,6 +359,10 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
   // browser that went away without Stop ends it `left_alone` after the idle timeout. ──
   let voiceStreamClient: LiveRedisStreamClient | null = null;
   let endVoiceNote: ((reason: 'stopped' | 'left_alone') => void) | null = null;
+  // Chat consent (chat-consent.ts): the notice on admission, the stop on a stop line. Bound to the
+  // orchestrator once it exists; until then a stop line is remembered and applied at once.
+  let chatConsent: ChatConsent | null = null;
+  let stopByChat: ((word: string) => void) | null = null;
   let aloneHook: (() => void) | null = null;
   let callStats: (() => unknown) | null = null;
   if (isVoiceNote && inv.voiceNote) {
@@ -489,7 +501,18 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
     // speaker, the wall clock is the timing (epoch seconds, like the audio lanes), and
     // `completed` is immediate — a chat line has no draft phase.
     let chatSeq = 0;
+    const chatSender = createChatSender(session.page, inv);
+    if (inv.chatNotice || inv.chatStopWords?.length) {
+      chatConsent = createChatConsent({
+        notice: inv.chatNotice,
+        stopWords: inv.chatStopWords,
+        send: (t) => chatSender.send(t),
+        stop: (word) => stopByChat?.(word),
+      });
+    }
+    const consent = chatConsent;
     const publishChat = (sender: string, text: string): void => {
+      consent?.onChat(sender, text);
       const nowMs = Date.now();
       void transcript.publish({
         segment_id: `${inv.connectionId ?? 'session'}:chat:${nowMs}:${chatSeq++}`,
@@ -509,8 +532,17 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
     // each failure surfaces LOUD via onFault (console with a full-fidelity serr(e)) instead of
     // throwing into the orchestrator's leave-on-fail backstop (which would hang the bot up).
     pipeline = createLivePipeline({
-      startCapture: () => startCaptureBridge(sess.page, inv, bp, signalRecorder?.sink, publishChat, remoteAudioActivity),   // on the live meeting page
-      startRecording: rec ? () => startRecording(sess.page, inv, rec) : undefined,          // MediaRecorder → recording.v1
+      // on the live meeting page; the chat notice goes out once capture (and so the chat reader) is up
+      startCapture: () => startCaptureBridge(sess.page, inv, bp, signalRecorder?.sink, publishChat, remoteAudioActivity, retainedContext)
+        .then((r) => { if (consent) void consent.announce(); return r; }),
+      startRecording: rec ? async () => {
+        const stopAudio = await startRecording(sess.page, inv, rec);          // MediaRecorder → recording.v1
+        if (!wantsVideoCapture(inv)) return stopAudio;
+        let stopVideo: (() => Promise<void>) | undefined;
+        try { stopVideo = startVideoRecording(inv, { log: (m) => console.log(`[bot] ${m}`) }); }
+        catch (e) { console.error(`[bot] video: not started (the audio recording goes on): ${serr(e)}`); }
+        return () => stopBoth(stopAudio, stopVideo);
+      } : undefined,
       engine: bp,
       onFault: (stage, e) => {
         console.error(`[bot] live-pipeline: ${stage} failed (non-fatal, bot stays seated): ${serr(e)}`);
@@ -522,7 +554,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
     // control.
     const inMeeting = createActDispatch({
       speak: createSpeakController(session.page, inv),
-      chat: createChatSender(session.page, inv),
+      chat: chatSender,
       report: (r) => liveTranscript.chatSendResult(r),
     });
     acts = teeActs(liveActs, { 'in-meeting': inMeeting, 'transcription-language': languageActs });
@@ -571,8 +603,12 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
       if (line) console.error(line);
       return mergeDegraded(sttFaults.report(), transcriptGapsReport(ranges));
     },
+    retainedContext: () => retainedContext?.report(),
   });
 
+  // The word in the meeting's chat that asks the bot to leave ends the session like a stop does.
+  stopByChat = (word) => orchestrator.stop('stopped', `${CHAT_STOP_REASON_PREFIX}${word}`);
+  if (chatConsent?.stoppedBy) stopByChat(chatConsent.stoppedBy);
   endVoiceNote = (reason) => {
     if (reason === 'left_alone') aloneHook?.();
     else orchestrator.stop('stopped');

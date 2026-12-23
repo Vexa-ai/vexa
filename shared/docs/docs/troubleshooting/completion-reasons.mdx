@@ -5,9 +5,9 @@ description: "Every reason a meeting run can end, what each one means, and whose
 
 Every meeting that reaches a terminal state carries a **`completion_reason`** — the bot's own
 account of why the run ended. The field is sealed in the `lifecycle.v1` contract and there are
-**eleven values**, no more.
+**twelve values**, no more.
 
-This page is the reference for all eleven. [Troubleshooting](/troubleshooting) is the companion:
+This page is the reference for all twelve. [Troubleshooting](/troubleshooting) is the companion:
 it starts from a symptom you can see and walks to a fix. Start here when a run has already
 ended and you want to know what ended it.
 
@@ -40,9 +40,9 @@ The same two fields ride the signed `meeting.completed` and `bot.failed`
 [webhooks](/webhooks) under `data.meeting`, so you can route on the reason without polling.
 `GET /meetings/{id}` carries them too.
 
-## The eleven reasons
+## The twelve reasons
 
-**Whose side** is the column that matters. Two of the eleven point at Vexa; the rest are your own
+**Whose side** is the column that matters. Three of the twelve point at Vexa; the rest are your own
 request, your own policy, or the ordinary friction of putting a bot into someone else's calendar.
 
 | `completion_reason` | What happened | Whose side | What to do |
@@ -52,7 +52,8 @@ request, your own policy, or the ordinary friction of putting a bot into someone
 | `startup_alone` | Nobody was in the meeting when the bot arrived, and nobody joined within the window. | **The meeting** | Check the bot was sent at the right time, or raise `max_time_left_alone` if your bots routinely arrive first. |
 | `evicted` | A host or participant removed the bot from the call. | **The meeting** | Nothing to fix on your side. A person in the call made this decision. |
 | `awaiting_admission_timeout` | The bot waited in the lobby and was never admitted before its budget ran out. | **The meeting** | Have someone admit the bot as they would any guest. Raise `max_wait_for_admission` if your hosts admit late. |
-| `awaiting_admission_rejected` | A host explicitly denied the bot admission. On Google Meet, a reason that starts with `google_meet_join_refused` means something else: Meet refused the guest join and no host was asked. `google_meet_recording_notice` means Meet asked the bot to accept that the call is recorded or transcribed, and nobody did ([setting](/configuration)). On Zoom, `zoom_app_only` means Zoom lets only its own app into the meeting. | **The meeting**; for `google_meet_join_refused` and `zoom_app_only`, **the platform** | Host denial: nothing automatic, since this was an explicit decision. Ask the host to admit it next time. `google_meet_join_refused`: the bot has already re-knocked up to 3 times. Send it again later. See [A join Google Meet refuses](#a-join-google-meet-refuses-google_meet_join_refused). `zoom_app_only`: see [A Zoom meeting only the app can enter](#a-zoom-meeting-only-the-app-can-enter-zoom_app_only). |
+| `awaiting_admission_rejected` | A host explicitly denied the bot admission. `google_meet_recording_notice` means Meet asked the bot to accept that the call is recorded or transcribed, and nobody did ([setting](/configuration)). On Zoom, `zoom_app_only` means Zoom lets only its own app into the meeting. `zoom_requires_rtms` means Zoom refuses automated bots there: see [below](#a-zoom-meeting-that-refuses-automated-bots-zoom_requires_rtms). On Teams, `teams_anonymous_join_refused` means the organizer lets no anonymous guest in, and no host was asked. | **The meeting**; for `zoom_app_only`, `zoom_requires_rtms` and `teams_anonymous_join_refused`, **the platform** | Host denial: nothing automatic, since this was an explicit decision. Ask the host to admit it next time. `zoom_app_only`: see [A Zoom meeting only the app can enter](#a-zoom-meeting-only-the-app-can-enter-zoom_app_only). `teams_anonymous_join_refused`: see [Troubleshooting](/troubleshooting#bot-wont-join-the-meeting). |
+| `platform_join_refused` | Google Meet refused the guest join itself, for every bot sent to this meeting. No host was asked. The reason text contains `google_meet_join_refused`. | **Vexa** | Send the bot again later, or use a [signed-in bot](/authenticated-bots). See [A join Google Meet refuses](#a-join-google-meet-refuses-google_meet_join_refused). |
 | `join_failure` | The bot never reached the call: no admission signal ever appeared, or it died before it could join. | **Vexa** | Retry. If it repeats on one platform or one link, tell us — and read the [caveat on this value](#join_failure-is-currently-two-failures-under-one-name) first. |
 | `auth_session_missing` | The run needed a signed-in browser identity and there was no usable one — a meeting restricted to authenticated accounts, or a stored session that has died. | **Vexa, or your bot identity** | A re-spawn against a dead session cannot succeed. Self-hosting: re-provision with `make login` — see [Authenticated bots](/authenticated-bots). Hosted: tell us. |
 | `meeting_not_found` | The platform says there is no meeting behind the link: the code is mistyped, or the meeting was cancelled or has expired. Reported for Google Meet. | **Yours** | Check the link and send the bot again. No second bot is sent to the same dead link. |
@@ -61,17 +62,17 @@ request, your own policy, or the ordinary friction of putting a bot into someone
 
 ## Tuning the timeouts
 
-Two of the clocks behind these reasons are yours to set for each meeting.
+Three of the clocks behind these reasons are yours to set for each meeting.
 Pass `automatic_leave` on `POST /bots` (all values in milliseconds):
 
 | Field | Governs |
 |---|---|
 | `max_wait_for_admission` | how long the bot waits in the lobby → `awaiting_admission_timeout` |
 | `max_time_left_alone` | how long it tolerates silence before leaving → `left_alone` |
+| `max_bot_time` | how long it stays in the meeting at most, in place of the deployment's `BOT_MAX_ACTIVE_MS` → `max_bot_time_exceeded` |
 
-`max_bot_time` and `no_one_joined_timeout` are accepted for older clients but set no clock of their own:
-the lifetime cap is the deployment's `BOT_MAX_ACTIVE_MS`, and a meeting nobody joins ends by the silence
-window above.
+`no_one_joined_timeout` is accepted for older clients but sets no clock of its own: a meeting nobody joins ends by the
+silence window above.
 
 ```bash
 curl -X POST "$API_BASE/bots" \
@@ -92,8 +93,8 @@ today, not a defect you have to wait on.
 
 A run that ended in anything other than `completed` has not, by that fact, told you anything
 about whether Vexa worked. The user stopping the bot, nobody being in the room, a host declining
-it, a lobby nobody watched — these are ordinary meeting outcomes, and eight of the ten values
-above describe one. Only the reason separates them from the two that point at us, so a count of
+it, a lobby nobody watched — these are ordinary meeting outcomes, and most of the values
+above describe one. Only the reason separates them from the three that point at us, so a count of
 non-completions with the reasons thrown away is not a reliability measure of anything — ours or
 anyone's.
 
@@ -166,10 +167,12 @@ these:
   **Ask to join**.
 
 Meet's refusal is intermittent: it applies to one join, and the next knock can succeed. So the bot
-knocks again by itself, up to 3 times in total and within its admission budget. If Meet refuses
-every knock, the run ends within seconds as `failed` / `awaiting_admission_rejected`. Its reason
-text (`data.reason`) starts with `google_meet_join_refused` and names the refused call or screen.
-The failure is attributed to the platform, not to the host or to Vexa.
+knocks again by itself, up to 10 times in total and within its admission budget. If Meet refuses
+every knock, Vexa sends another bot to the same meeting, up to 3 bots within 15 minutes; the meeting
+stays `joining` meanwhile. The second bot is signed in if the deployment has a free bot account.
+`VEXA_MEET_RESPAWN_PODS`, `VEXA_MEET_RESPAWN_DELAYS_S` and `VEXA_MEET_RESPAWN_WINDOW_S` change these
+numbers. If the last bot is refused too, the run ends as `failed` / `platform_join_refused`. Its reason
+text (`data.reason`) contains `google_meet_join_refused` and names the refused call or screen.
 
 The host can't fix this, because there was nothing to admit. Send the bot again later. If one
 meeting link keeps getting refused, tell us and include the reason text. Older bots read the
@@ -186,9 +189,25 @@ reason text (`data.reason`) contains `zoom_app_only`, and the failure is attribu
 Sending the bot again does not help. Turn end-to-end encryption off for the meeting, then send the
 bot.
 
+### A Zoom meeting that refuses automated bots (`zoom_requires_rtms`)
+
+Zoom shows "Automated bots aren't allowed to join this meeting" and offers only to sign in or to use the Zoom app.
+The run ends at once as `failed` / `awaiting_admission_rejected`, and its reason text (`data.reason`) contains
+`zoom_requires_rtms`.
+
+- **It is Zoom's decision about that join.** A bot on a server and one on a home connection got the same page for the
+  same meeting, so another IP address is not a fix. Vexa does not try to hide the bot from this check.
+- **No setting of a self-hosted install turns it off.** The bot joins through Zoom's web client, and Vexa has no
+  connection to Zoom RTMS, the interface that the page names.
+- **What you can try:** a bot [signed in](/authenticated-bots) to a Zoom account of its own
+  (`make login AUTH_PLATFORM=zoom`). Whether that passes the page has not been proven. For meetings of your own Zoom
+  account there is also the experimental [native SDK path](/deployment-zoom-sdk).
+- Otherwise ask the host to record the meeting and [upload the recording](/api/meetings#upload-a-recording).
+
 ### `left_alone` is a silence verdict, not a headcount
 
-The bot decides it is alone from the audio reaching it, not from a participant list. A meeting
+The bot decides it is alone from the audio reaching it. The Teams participant list is used only to
+tell an empty room from a broken capture, never to count silent people as present. A meeting
 where nobody spoke for the whole window ends this way with people still present — and so does a
 meeting where the capture path failed and the bot genuinely heard nothing. If you see
 `left_alone` on a call you know was busy, check whether any transcript segments were produced;
@@ -202,18 +221,28 @@ completion reason describes how the *bot's* run ended; it does not assert that t
 worked. Check the transcript itself before treating a completed meeting as a delivered one.
 Tracked in [`Vexa-ai/vexa#844`](https://github.com/Vexa-ai/vexa/issues/844) — open.
 
-### There is no per-reason rollup endpoint
+### Count the reasons across your meetings
 
-The API serves the reason **per meeting**. It does not serve a breakdown across your meetings —
-if you want to know how your runs are ending in aggregate, page `GET /bots` and tally the field
-yourself.
+`GET /meetings/completion-summary` counts your own meetings of a period by status and by reason:
+[Meetings API](/api/meetings).
 
 ### The OpenAPI schema lists two values the product no longer emits
 
 If you generate a client from the gateway's OpenAPI document, its `MeetingCompletionReason` enum
 still carries `stopped_before_admission` and `stopped_with_no_audio` — 0.10-era values that the
-0.12 codebase never produces. The ten above are the live set. Generated clients should tolerate
+0.12 codebase never produces. The twelve above are the live set. Generated clients should tolerate
 the two extras rather than depend on them.
+
+## See more of a failed run
+
+Two settings help when bots fail before they get into a meeting. Both are off by default.
+
+| Setting | Where | What it does |
+|---|---|---|
+| `VEXA_BOT_FAILURE_LOGS=true` | the runtime | a bot that fails sends its last console lines, at most 50 KiB. `GET /meetings/{id}` shows them to the meeting's owner as `data.bot_logs`. Secrets in links and the bot's own credentials are masked, but the lines can name what the meeting page showed |
+| `VEXA_RETRY_UNASKED_STOP=true` | meeting-api | a bot shut down from outside before it was admitted, for example by a restart of its host, is recorded as `join_failure` and can be sent again. Without it the run is recorded as `stopped`, as if you had stopped it |
+
+Set them in the environment of that service's container.
 
 ## Still stuck?
 
