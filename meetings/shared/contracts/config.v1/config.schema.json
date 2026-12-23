@@ -86,11 +86,11 @@
         "minimum": { "type": "number", "description": "The least an integer or a number may be." },
         "maximum": { "type": "number", "description": "The most an integer or a number may be." },
         "former_values": {
-          "type": "array",
-          "items": { "type": "string", "minLength": 1 },
-          "uniqueItems": true,
-          "minItems": 1,
-          "description": "Values `type` or the range would refuse, with which an earlier release ran on the default: they still mean the default, with a warning at the start."
+          "oneOf": [
+            { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true, "minItems": 1 },
+            { "type": "object", "additionalProperties": { "type": ["string", "null"], "minLength": 1 }, "minProperties": 1 }
+          ],
+          "description": "Values an earlier release read otherwise than `type` and the range do. Each still means what it meant there, with a warning at the start. A list: every one means the default. An object: value to meaning, a text this key's type reads (a number may also mean inf, an address itself), or null for the default."
         }
       },
       "dependentRequired": { "minimum": ["type"], "maximum": ["type"], "former_values": ["type"] },
