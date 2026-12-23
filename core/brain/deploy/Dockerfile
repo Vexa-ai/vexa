@@ -1,6 +1,6 @@
 # deploy/Dockerfile · one image: brain-api (default; the worker is a thread inside it), brain-migrate, brain-verify.
 # Build from the repository top, with core/brain/ as the context:  docker build -f core/brain/deploy/Dockerfile --build-arg BRAIN_BUILD=<label> -t brain:<label> core/brain/
-FROM python:3.12-slim
+FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
 RUN apt-get update && apt-get install -y --no-install-recommends postgresql-client \
  && rm -rf /var/lib/apt/lists/* \
  && pip install --no-cache-dir psycopg==3.3.9 psycopg-binary==3.3.9 psycopg-pool==3.3.3 cryptography==51.0.1 Pillow==13.0.0 \
