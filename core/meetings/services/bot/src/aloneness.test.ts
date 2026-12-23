@@ -312,7 +312,8 @@ function fixture(windowMs = 1_000, extra: {
   const empty = { participants: 1, named: 0, selfSeen: false };
   /** A minute of meeting with sound, then `minutes` of a connected mix that delivers no frame. */
   const run = (after: typeof full | null, opts: { minutes?: number; before?: typeof full; scansStopAtMs?: number } = {}) => {
-    const f = fixture(600_000);
+    let faults = 0;
+    const f = fixture(600_000, { onCaptureFaultLeave: () => { faults++; } });
     let fired: number | null = null;
     f.activity.ready();
     f.source.onAlone(() => { fired = f.clock.now() - 60_000; });
@@ -325,19 +326,21 @@ function fixture(windowMs = 1_000, extra: {
       f.scheduler.tick();
       f.clock.advance(5_000);
     }
-    return { firedAfterMs: fired as number | null, logs: f.logs };
+    return { firedAfterMs: fired as number | null, faults, logs: f.logs };
   };
   const left = run(empty);
   check('#1377: an emptied room leaves at the silence window', left.firedAfterMs !== null && left.firedAfterMs <= 600_000,
     `firedAfterMs=${left.firedAfterMs}`);
-  check('…without ever suspecting the capture', !left.logs.some((l) => l.includes('capture-fault')), JSON.stringify(left.logs));
+  check('…without ever suspecting the capture', left.faults === 0 && !left.logs.some((l) => l.includes('capture-fault')), JSON.stringify(left.logs));
   check('…and the verdict states the roster evidence', left.logs.some((l) => /roster_empty_for_ms=\d+/.test(l)), JSON.stringify(left.logs));
   check('the bot recognised by name and nobody else is the same empty room',
     run({ participants: 0, named: 0, selfSeen: true }).firedAfterMs !== null);
 
+  // Every other room is held for the repair attempt and one more window, and ends as a capture fault.
   const held = (name: string, r: ReturnType<typeof run>): void => check(name,
-    r.firedAfterMs === null && r.logs.some((l) => l.includes('capture-fault suspected')),
-    `firedAfterMs=${r.firedAfterMs}`);
+    r.firedAfterMs !== null && r.firedAfterMs > 1_100_000 && r.faults === 1
+      && r.logs.some((l) => l.includes('capture-fault suspected')),
+    `firedAfterMs=${r.firedAfterMs} faults=${r.faults}`);
   held('#1192 stands: people on the roster hold the meeting', run(full));
   held('one named participant left holds', run({ participants: 1, named: 1, selfSeen: false }));
   held('an unnamed surface beside the recognised bot is somebody, and holds', run({ participants: 1, named: 0, selfSeen: true }));
