@@ -21,11 +21,12 @@ import importlib.util
 import re
 from pathlib import Path
 
+from support import entrypoint
+
 ROOT = Path(__file__).resolve().parents[5]
 LAUNCHER = ROOT / "meetings" / "shared" / "deploy" / "lite" / "bin" / "vexa-runtime"
 RUNTIME_SRC = ROOT / "meetings" / "runtime" / "src"
 SUPERVISORD = ROOT / "meetings" / "shared" / "deploy" / "lite" / "supervisord.conf"
-ENTRYPOINT = ROOT / "meetings" / "shared" / "deploy" / "lite" / "entrypoint.sh"
 DOCKERFILE = ROOT / "meetings" / "shared" / "deploy" / "lite" / "Dockerfile.lite"
 RENDERER = ROOT / "meetings" / "shared" / "deploy" / "lite" / "bin" / "render-supervisord"
 TOKEN = "t" * 64
@@ -57,7 +58,7 @@ def _image_env() -> dict[str, str]:
 
 def _exports() -> dict[str, str]:
     """Every key the entrypoint exports, with a stand-in value."""
-    keys = re.findall(r"^\s*export ([A-Z][A-Z0-9_]*)=", ENTRYPOINT.read_text(), flags=re.M)
+    keys = re.findall(r"^\s*export ([A-Z][A-Z0-9_]*)=", entrypoint(), flags=re.M)
     return {k: f"value-of-{k}" for k in keys}
 
 
@@ -133,13 +134,13 @@ def test_the_rendered_secrets_are_never_exported_or_baked():
     for key in ("RUNTIME_API_TOKEN", "RUNTIME_CALLBACK_SECRET"):
         assert key not in _exports()
         assert key not in _image_env()
-        assert re.search(rf"^unset {key}$", ENTRYPOINT.read_text(), flags=re.M)
+        assert re.search(rf"^unset {key}$", entrypoint(), flags=re.M)
 
 
 def test_supervisord_runs_the_rendered_config():
     cmd = re.search(r"^CMD (.*)$", DOCKERFILE.read_text(), flags=re.M).group(1)
     assert "/run/vexa/supervisord.conf" in cmd
-    assert "/etc/supervisor/conf.d/vexa.conf /run/vexa/supervisord.conf" in ENTRYPOINT.read_text()
+    assert "/etc/supervisor/conf.d/vexa.conf /run/vexa/supervisord.conf" in entrypoint()
     assert "@RUNTIME_API_TOKEN@" in SUPERVISORD.read_text()
 
 

@@ -352,6 +352,7 @@ COPY meetings/shared/deploy/lite/bin/vexa-bot-launch meetings/shared/deploy/lite
 # key on Lite's bundled storage with it (meeting venv: boto3).
 COPY meetings/shared/deploy/storage/storage_init.py /app/storage-tools/storage_init.py
 COPY meetings/shared/deploy/lite/supervisord.conf /etc/supervisor/conf.d/vexa.conf
+COPY meetings/shared/deploy/lite/boot /app/lite/boot
 COPY meetings/shared/deploy/lite/entrypoint.sh /entrypoint.sh
 RUN chmod +x /usr/local/bin/vexa-bot-launch /usr/local/bin/vexa-agent-worker /usr/local/bin/vexa-runtime \
       /usr/local/bin/bot-display /usr/local/bin/no-user-namespaces /usr/local/bin/provision-key.sh \

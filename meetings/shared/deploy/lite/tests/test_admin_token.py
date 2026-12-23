@@ -13,10 +13,12 @@ import re
 import subprocess
 from pathlib import Path
 
+from support import entrypoint
+
 ROOT = Path(__file__).resolve().parents[5]
 LITE = ROOT / "meetings" / "shared" / "deploy" / "lite"
 MAKEFILE = (LITE / "Makefile").read_text()
-ENTRYPOINT = (LITE / "entrypoint.sh").read_text()
+ENTRYPOINT = entrypoint()
 
 
 def _services_list() -> set[str]:

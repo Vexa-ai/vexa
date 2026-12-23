@@ -7,24 +7,17 @@ LITE_MAKEFILE := $(abspath $(lastword $(MAKEFILE_LIST)))
 # containers (storage = versitygw, an S3 server that keeps recordings as plain files in a volume),
 # pulls/builds the all-in-one image, runs it with the process backend, and verifies the front doors.
 # The app image is lean; postgres and storage stay external.
-.PHONY: all up down init-db test env preflight build push build-and-push set-latest set-dev setup-builder help stt-smoke storage-up storage-where migrate-storage
+.PHONY: all up down init-db test env preflight help stt-smoke storage-up storage-where migrate-storage
 
 # --- Paths ---
 ROOT       := $(shell git rev-parse --show-toplevel)
 ENV_FILE   := $(ROOT)/.env
-DOCKERFILE := $(ROOT)/meetings/shared/deploy/lite/Dockerfile.lite
-CONTEXT    := $(ROOT)
 
 # --- DockerHub / image ---
 DOCKERHUB_USER ?= vexaai
 IMAGE_NAME     ?= vexa-lite
 TAG            ?= dev
 LOCAL_TAG      := $(IMAGE_NAME):$(TAG)
-PLATFORMS      ?= linux/amd64,linux/arm64
-BUILDER_NAME   ?= vexa-multiarch
-UNIQUE_TAG     := $(shell date +%y%m%d-%H%M)
-UNIQUE_DOCKERHUB_TAG := $(DOCKERHUB_USER)/$(IMAGE_NAME):$(UNIQUE_TAG)
-LAST_TAG_FILE  := $(ROOT)/meetings/shared/deploy/lite/.last-tag
 
 # --- Network + sidecars + storage defaults ---
 # A user-defined bridge so the app's INTERNAL services live on the container's own loopback (no host
@@ -32,7 +25,7 @@ LAST_TAG_FILE  := $(ROOT)/meetings/shared/deploy/lite/.last-tag
 # the app reaches them by container name. Override HOST_*_PORT to avoid conflicts on a busy host.
 NETWORK           ?= vexa-lite-net
 PG_CONTAINER      ?= vexa-lite-postgres
-# Pinned by digest, the same bytes as meetings/shared/deploy/compose and the Helm chart (shared/checks/infra-image-digest.test.mjs).
+# Pinned by digest, the same bytes as meetings/shared/deploy/compose and the Helm chart (shared/checks/release/tests/infra-image-digest.test.mjs).
 PG_IMAGE          ?= postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
 STORAGE_CONTAINER ?= vexa-lite-storage
 APP_CONTAINER     ?= vexa-lite
@@ -88,11 +81,6 @@ WHISPER_CONTAINER ?= vexa-lite-whisper
 WHISPER_IMAGE    ?= fedirz/faster-whisper-server:latest-cpu@sha256:760e5e43d427dc6cfbbc4731934b908b7de9c7e6d5309c6a1f0c8c923a5b6030
 WHISPER_MODEL    ?= Systran/faster-whisper-tiny.en
 HOST_STT_PORT    ?= 8083
-
-define set_tag
-	@echo "Setting '$(1)' → $(2)..."
-	docker buildx imagetools create -t $(DOCKERHUB_USER)/$(IMAGE_NAME):$(1) $(DOCKERHUB_USER)/$(IMAGE_NAME):$(2)
-endef
 
 help:
 	@echo "Vexa Lite"
@@ -391,27 +379,5 @@ stt-smoke:
 		&& echo "  ✓ local STT transcribes (model=whisper-1 → words)" \
 		|| { echo "  ✗ local STT returned no expected words — check $(WHISPER_CONTAINER) logs"; exit 1; }
 
-# ── Image build / publish ──────────────────────────────────────────────────────────────────────────
-build: preflight
-	docker build -f $(DOCKERFILE) -t $(LOCAL_TAG) $(CONTEXT)
-	@echo "Built $(LOCAL_TAG)"
-
-setup-builder:
-	@docker buildx inspect $(BUILDER_NAME) >/dev/null 2>&1 || \
-		docker buildx create --name $(BUILDER_NAME) --driver docker-container --bootstrap
-
-push: setup-builder
-	docker buildx build --builder $(BUILDER_NAME) --platform $(PLATFORMS) \
-		-f $(DOCKERFILE) -t $(UNIQUE_DOCKERHUB_TAG) --push $(CONTEXT)
-	@echo "$(UNIQUE_TAG)" > $(LAST_TAG_FILE)
-	$(call set_tag,dev,$(UNIQUE_TAG))
-
-build-and-push: push
-
-set-latest:
-	@T=$${TAG:-$$(cat $(LAST_TAG_FILE) 2>/dev/null)}; [ -n "$$T" ] || { echo "No TAG / .last-tag"; exit 1; }; \
-	docker buildx imagetools create -t $(DOCKERHUB_USER)/$(IMAGE_NAME):latest $(DOCKERHUB_USER)/$(IMAGE_NAME):$$T
-
-set-dev:
-	@T=$${TAG:-$$(cat $(LAST_TAG_FILE) 2>/dev/null)}; [ -n "$$T" ] || { echo "No TAG / .last-tag"; exit 1; }; \
-	docker buildx imagetools create -t $(DOCKERHUB_USER)/$(IMAGE_NAME):dev $(DOCKERHUB_USER)/$(IMAGE_NAME):$$T
+# ── The image itself: make, tag, publish ───────────────────────────────────────────────────────────
+include $(dir $(LITE_MAKEFILE))mk/image.mk

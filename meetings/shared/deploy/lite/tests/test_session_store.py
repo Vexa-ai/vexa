@@ -9,6 +9,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from support import entrypoint
+
 ROOT = Path(__file__).resolve().parents[5]
 LITE = ROOT / "meetings" / "shared" / "deploy" / "lite"
 
@@ -31,7 +33,7 @@ def test_agent_api_holds_neither_the_admin_database_user_nor_the_storage_root():
 
 
 def test_the_entrypoint_makes_the_role_and_bucket_before_supervisord():
-    text = (LITE / "entrypoint.sh").read_text()
+    text = entrypoint()
     init = text.index("control_plane.session_schema init")
     bucket = text.index("storage_init.py --sessions-only")
     assert init < text.index('exec "$@"') and bucket < text.index('exec "$@"')

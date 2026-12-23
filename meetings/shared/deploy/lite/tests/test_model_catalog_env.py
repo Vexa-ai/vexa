@@ -16,7 +16,9 @@ import json
 import re
 import subprocess
 
-from test_runtime_environment import ENTRYPOINT, RUNTIME_SRC, _launcher, _rendered_programs
+from test_runtime_environment import RUNTIME_SRC, _launcher, _rendered_programs
+
+from support import entrypoint
 
 CATALOG = {"providers": {"lab-vllm": {"adapter": "openai_compatible", "base_url": "http://10.0.0.5:8000/v1",
                                       "auth": "none"},
@@ -29,7 +31,7 @@ CATALOG = {"providers": {"lab-vllm": {"adapter": "openai_compatible", "base_url"
 
 
 def _export_line() -> str:
-    m = re.search(r'^export VEXA_MODEL_CATALOG=.*$', ENTRYPOINT.read_text(), flags=re.M)
+    m = re.search(r'^export VEXA_MODEL_CATALOG=.*$', entrypoint(), flags=re.M)
     assert m, "the entrypoint does not export VEXA_MODEL_CATALOG"
     return m.group(0)
 

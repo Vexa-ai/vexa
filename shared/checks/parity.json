@@ -1084,7 +1084,7 @@
           "note": "Lite `make up` replaces an .env ADMIN_TOKEN holding one of these"
         },
         {
-          "path": "meetings/shared/deploy/lite/entrypoint.sh",
+          "path": "meetings/shared/deploy/lite/boot/secrets.sh",
           "pattern": "case \"\\$ADMIN_API_TOKEN\" in\\n\\s*([^)\\n]*)\\)",
           "note": "Lite's boot refusal of a given admin key"
         }
@@ -1116,7 +1116,7 @@
           "flags": "m"
         },
         {
-          "path": "meetings/shared/deploy/lite/entrypoint.sh",
+          "path": "meetings/shared/deploy/lite/boot/database.sh",
           "pattern": "^\\s*\"\"\\|(postgres\\|[^)\\n]*)\\)\\s*$",
           "note": "Lite's boot refusal"
         },
@@ -1166,7 +1166,7 @@
           "note": "storage-up refuses these before starting the sidecar"
         },
         {
-          "path": "meetings/shared/deploy/lite/entrypoint.sh",
+          "path": "meetings/shared/deploy/lite/boot/storage.sh",
           "pattern": "^\\s*\"\"\\|(vexa-access-key\\|[^)\\n]*)\\)$",
           "flags": "m",
           "note": "Lite's boot refusal with MINIO_ENDPOINT set"

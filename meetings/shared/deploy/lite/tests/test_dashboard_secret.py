@@ -13,6 +13,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from support import entrypoint
+
 ROOT = Path(__file__).resolve().parents[5]
 HELPER = ROOT / "meetings" / "shared" / "deploy" / "lite" / "bin" / "persisted-secret"
 PUBLISHED = ("dev-nextauth-secret", "vexa-lite-nextauth-secret", "vexa-lite-jwt-secret")
@@ -58,14 +60,14 @@ def test_an_unwritable_location_still_yields_a_secret_for_this_boot(tmp_path):
 
 
 def test_neither_the_image_nor_the_entrypoint_carries_a_published_secret():
-    for rel in ("meetings/shared/deploy/lite/Dockerfile.lite", "meetings/shared/deploy/lite/entrypoint.sh"):
-        text = (ROOT / rel).read_text()
+    dockerfile = (ROOT / "meetings" / "shared" / "deploy" / "lite" / "Dockerfile.lite").read_text()
+    for what, text in (("Dockerfile.lite", dockerfile), ("the entrypoint", entrypoint())):
         for value in PUBLISHED:
-            assert value not in text, f"{rel} still carries {value}"
+            assert value not in text, f"{what} still carries {value}"
 
 
 def test_the_entrypoint_takes_an_unset_secret_from_the_helper():
-    text = (ROOT / "meetings" / "shared" / "deploy" / "lite" / "entrypoint.sh").read_text()
+    text = entrypoint()
     assert re.search(r'^export NEXTAUTH_SECRET="\$\{NEXTAUTH_SECRET:-\$\(/usr/local/bin/persisted-secret ', text, re.M)
     dockerfile = (ROOT / "meetings" / "shared" / "deploy" / "lite" / "Dockerfile.lite").read_text()
     assert "meetings/shared/deploy/lite/bin/persisted-secret /usr/local/bin/" in dockerfile

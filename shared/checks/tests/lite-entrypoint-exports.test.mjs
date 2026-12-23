@@ -1,5 +1,5 @@
-// gate:config-contract reads every key meetings/shared/deploy/lite/entrypoint.sh exports, wherever the `export`
-// stands (architecture pass 6, S74).
+// gate:config-contract reads every key Lite's entrypoint.sh and its steps (boot/*.sh) export, wherever the
+// `export` stands (architecture pass 6, S74).
 // Run: node --test shared/checks/tests/lite-entrypoint-exports.test.mjs   (CI: the gates.yml `static` job)
 //
 // The entrypoint's exports reach every Lite program, so the gate holds each to a declaration (or to
@@ -18,7 +18,9 @@ import { guardTree, sandboxTree } from "./test-tree.mjs";
 
 guardTree();
 const ROOT = sandboxTree();
-const ENTRYPOINT = join(ROOT, "meetings", "shared", "deploy", "lite", "entrypoint.sh");
+const LITE = join(ROOT, "meetings", "shared", "deploy", "lite");
+const ENTRYPOINT = join(LITE, "entrypoint.sh");
+const STEP = join(LITE, "boot", "storage.sh");
 
 function runGate() {
   try {
@@ -29,12 +31,12 @@ function runGate() {
   }
 }
 
-function withPlanted(lines, fn) {
-  const original = readFileSync(ENTRYPOINT, "utf8");
+function withPlanted(lines, fn, file = ENTRYPOINT) {
+  const original = readFileSync(file, "utf8");
   // after the shebang, so every planted line is a real line of the script the gate reads
   const [shebang, ...rest] = original.split("\n");
-  writeFileSync(ENTRYPOINT, [shebang, ...lines, ...rest].join("\n"));
-  try { return fn(); } finally { writeFileSync(ENTRYPOINT, original); }
+  writeFileSync(file, [shebang, ...lines, ...rest].join("\n"));
+  try { return fn(); } finally { writeFileSync(file, original); }
 }
 
 test("an export the gate must see is found wherever it stands, and named by line", () => {
@@ -54,6 +56,12 @@ test("an export the gate must see is found wherever it stands, and named by line
   assert.match(r.out, /entrypoint\.sh:6 exports VEXA_ZZ_CASE_ARM\b/);
   assert.match(r.out, /entrypoint\.sh:8 exports VEXA_ZZ_AFTER_AND\b/);
   assert.doesNotMatch(r.out, /VEXA_ZZ_IN_A_COMMENT/);
+});
+
+test("an export in a step of the start is found too, and named by its own file", () => {
+  const r = withPlanted(["planted() {", "  export VEXA_ZZ_IN_A_STEP=1", "}"], runGate, STEP);
+  assert.equal(r.green, false, "the gate stayed green over an undeclared export in boot/");
+  assert.match(r.out, /boot\/storage\.sh:3 exports VEXA_ZZ_IN_A_STEP\b/);
 });
 
 test("the shipped entrypoint's exports are all declared", () => {

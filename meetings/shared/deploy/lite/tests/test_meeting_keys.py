@@ -13,6 +13,8 @@ import re
 import subprocess
 from pathlib import Path
 
+from support import entrypoint
+
 LITE = Path(__file__).resolve().parents[1]
 MINTED = re.compile(r"[0-9a-f]{64}")
 BOT_KEYS = ("MEETING_TOKEN_SECRET", "BOT_REDIS_PASSWORD_SECRET")
@@ -21,7 +23,7 @@ ADMIN, RUNTIME, OWN = "a" * 64, "r" * 64, "o" * 64
 
 def _keys(**given: str) -> dict[str, str]:
     """The values after the entrypoint's own lines that set them, run with ``given`` as the environment."""
-    text = (LITE / "entrypoint.sh").read_text()
+    text = entrypoint()
     lines = re.findall(r"^(?:export (?:ADMIN_API_TOKEN|MEETING_TOKEN_SECRET|BOT_REDIS_PASSWORD_SECRET)=.*"
                        r"|(?:given_admin_token|runtime_api_token|runtime_callback_secret)=.*)$", text, flags=re.M)
     assert len(lines) == 6

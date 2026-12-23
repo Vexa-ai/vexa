@@ -19,6 +19,8 @@ from pathlib import Path
 
 import pytest
 
+from support import entrypoint
+
 ROOT = Path(__file__).resolve().parents[5]
 LITE = ROOT / "meetings" / "shared" / "deploy" / "lite"
 DASHBOARD = ROOT / "meetings" / "clients" / "dashboard"
@@ -92,5 +94,5 @@ def test_the_image_ships_the_link_command_and_registrations_are_closed():
     dockerfile = (LITE / "Dockerfile.lite").read_text()
     assert "meetings/shared/deploy/lite/bin/vexa-signin-link" in dockerfile
     assert "/app/dashboard/scripts/signin-link.mjs" in dockerfile
-    entry = (LITE / "entrypoint.sh").read_text()
+    entry = entrypoint()
     assert 'export ALLOW_REGISTRATIONS="${ALLOW_REGISTRATIONS:-false}"' in entry

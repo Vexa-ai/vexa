@@ -13,11 +13,12 @@ import re
 import subprocess
 from pathlib import Path
 
+from support import entrypoint
+
 ROOT = Path(__file__).resolve().parents[5]
 LITE = ROOT / "meetings" / "shared" / "deploy" / "lite"
 SCRIPT = LITE / "storage-credentials.sh"
 MAKEFILE = LITE / "Makefile"
-ENTRYPOINT = LITE / "entrypoint.sh"
 PUBLISHED = ("vexa-access-key", "vexa-secret-key", "minioadmin")
 
 
@@ -52,7 +53,7 @@ def test_a_published_value_is_replaced_and_a_real_one_kept(tmp_path):
 
 
 def _entrypoint_block() -> str:
-    text = ENTRYPOINT.read_text()
+    text = entrypoint()
     return re.search(r'^if \[ -n "\$MINIO_ENDPOINT" \]; then\n.*?^fi\n', text, flags=re.S | re.M).group(0)
 
 
@@ -75,7 +76,7 @@ def test_the_entrypoint_refuses_storage_on_an_unset_or_published_pair():
 def test_one_refused_list():
     script = re.search(r'^\s*(""\|[^)]*)\) return 0;;', SCRIPT.read_text(), flags=re.M).group(1)
     make = re.search(r"^STORAGE_PUBLISHED := (.*)$", MAKEFILE.read_text(), flags=re.M).group(1)
-    entry = re.search(r'^\s*(""\|vexa-access-key[^)]*)\)$', ENTRYPOINT.read_text(), flags=re.M).group(1)
+    entry = re.search(r'^\s*(""\|vexa-access-key[^)]*)\)$', entrypoint(), flags=re.M).group(1)
     compose = re.search(r'case "\$\$ROOT_ACCESS_KEY" in\n\s*(\S+)\)',
                         (ROOT / "meetings" / "shared" / "deploy" / "compose" / "docker-compose.yml").read_text()).group(1)
     assert script == make == entry == compose

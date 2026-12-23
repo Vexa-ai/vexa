@@ -1507,22 +1507,26 @@ function liteProgramEnv(program) {
   const envLine = (section.match(/^environment=(.*)$/m) || [])[1] || "";
   return new Set([...envLine.matchAll(/([A-Z][A-Z0-9_]*)=/g)].map((x) => x[1]));
 }
-// key -> the entrypoint.sh line that exports it. A Map, not a Set, so check 6 can name file:line;
+// key -> "file:line" of the export, in entrypoint.sh and the steps of the start it runs (boot/*.sh). A Map, not a Set, so check 6 can name the place;
 // `.has()` keeps it a drop-in for check 3's fallback use. An `export` is read wherever it stands as a
 // shell word — indented inside an `if` or a `{ … }` group, after a `case` label on the same line,
 // after `;`, `&&` or `||` — not only at column 0: a setting the entrypoint exports from a branch
 // reaches every program all the same (architecture pass 6, S74). Comment lines are skipped.
 const LITE_EXPORT_RE = /(?:^|[\s;&|()])export\s+([A-Z][A-Z0-9_]*)=/g;
 const liteEntrypointExports = () => {
-  const lines = readFileSync(join(ROOT, "meetings", "shared", "deploy", "lite", "entrypoint.sh"), "utf8").split("\n");
+  const lite = join(ROOT, "meetings", "shared", "deploy", "lite");
+  const steps = readdirSync(join(lite, "boot")).filter((n) => n.endsWith(".sh")).sort().map((n) => `boot/${n}`);
   const out = new Map();
-  for (let i = 0; i < lines.length; i++) {
-    if (lines[i].trimStart().startsWith("#")) continue;
-    for (const m of lines[i].matchAll(LITE_EXPORT_RE)) if (!out.has(m[1])) out.set(m[1], i + 1);
+  for (const f of ["entrypoint.sh", ...steps]) {
+    const lines = readFileSync(join(lite, f), "utf8").split("\n");
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].trimStart().startsWith("#")) continue;
+      for (const m of lines[i].matchAll(LITE_EXPORT_RE)) if (!out.has(m[1])) out.set(m[1], `${f}:${i + 1}`);
+    }
   }
   return out;
 };
-// The keys meetings/shared/deploy/lite/entrypoint.sh exports that NO config.v1-adopted service declares,
+// The keys Lite's entrypoint (entrypoint.sh and boot/*.sh) exports that NO config.v1-adopted service declares,
 // each naming the program it belongs to. entrypoint.sh is a SHARED surface: its exports land in the
 // environment every supervisord program inherits, so a key cannot be attributed to one service the
 // way a compose `environment:` block or a helm template can. The list is therefore the honest
@@ -1668,9 +1672,9 @@ function gateConfigContract() {
   //    service's docs and logs treat it as a credential and the other's print it.
   for (const [key, flags] of secrecy) if (flags.size > 1)
     errs.push(`${key}: declared secret by ${flags.get(true).join(", ")} and not by ${flags.get(false).join(", ")} — one setting, one "secret" flag`);
-  for (const [key, line] of entrypointExports) {
+  for (const [key, where] of entrypointExports) {
     if (declaredAnywhere.has(key) || CONFIG_SURFACE_ALLOW.has(key) || key in CONFIG_LITE_UNADOPTED) continue;
-    errs.push(`lite: meetings/shared/deploy/lite/entrypoint.sh:${line} exports ${key} but no adopted service's config.v1 declares it — declare it on the service that reads it, or list it in CONFIG_LITE_UNADOPTED (shared/checks/gates.mjs) naming the program it serves`);
+    errs.push(`lite: meetings/shared/deploy/lite/${where} exports ${key} but no adopted service's config.v1 declares it — declare it on the service that reads it, or list it in CONFIG_LITE_UNADOPTED (shared/checks/gates.mjs) naming the program it serves`);
   }
 
   if (errs.length) return fail(["config-contract (ADR-0026) — config.v1 violations:", ...errs.map((e) => "   " + e)]);
@@ -1859,26 +1863,28 @@ function gateDbBudget() {
 }
 
 // gate:lite-makefile (#581) — no comment line inside a `\`-continued recipe block in
-// meetings/shared/deploy/lite/Makefile. A bare `#` recipe line without a trailing `\` ENDS the continuation, so
+// meetings/shared/deploy/lite/Makefile or the file it includes, mk/image.mk. A bare `#` recipe line without a trailing `\` ENDS the continuation, so
 // make runs the rest in a separate shell where the block's variables are lost (the empty-$IMG
 // class: `docker run … $IMG` with no image); with a trailing `\` the shell comment swallows the
 // continued line instead. Either way the block silently breaks — commentary belongs ABOVE the
 // recipe, in `##` doc lines. Green-on-empty if the Makefile is absent.
 function gateLiteMakefile() {
-  const f = join(ROOT, "meetings", "shared", "deploy", "lite", "Makefile");
-  if (!existsSync(f)) { console.log("  ✓ gate:lite-makefile — no meetings/shared/deploy/lite/Makefile (green-on-empty)"); return true; }
-  const lines = readFileSync(f, "utf8").split("\n");
+  const lite = join(ROOT, "meetings", "shared", "deploy", "lite");
+  if (!existsSync(join(lite, "Makefile"))) { console.log("  ✓ gate:lite-makefile — no meetings/shared/deploy/lite/Makefile (green-on-empty)"); return true; }
   const errs = [];
-  let cont = false;  // the previous RECIPE line ended with `\` — we are inside a continued block
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const recipe = line.startsWith("\t");
-    if (recipe && cont && line.trim().startsWith("#"))
-      errs.push(`meetings/shared/deploy/lite/Makefile:${i + 1} — comment line inside a \`\\\`-continued recipe block (orphans the rest of the block's shell state; move it above the recipe as a \`##\` doc line)`);
-    cont = recipe && line.replace(/\s+$/, "").endsWith("\\");
+  for (const name of ["Makefile", "mk/image.mk"]) {
+    const lines = readFileSync(join(lite, name), "utf8").split("\n");
+    let cont = false;  // the previous RECIPE line ended with `\` — we are inside a continued block
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const recipe = line.startsWith("\t");
+      if (recipe && cont && line.trim().startsWith("#"))
+        errs.push(`meetings/shared/deploy/lite/${name}:${i + 1} — comment line inside a \`\\\`-continued recipe block (orphans the rest of the block's shell state; move it above the recipe as a \`##\` doc line)`);
+      cont = recipe && line.replace(/\s+$/, "").endsWith("\\");
+    }
   }
   if (errs.length) return fail(["lite-makefile (#581, the empty-$IMG class):", ...errs.map((e) => "   " + e)]);
-  console.log("  ✓ gate:lite-makefile — no comment lines inside continued recipe blocks (meetings/shared/deploy/lite/Makefile)");
+  console.log("  ✓ gate:lite-makefile — no comment lines inside continued recipe blocks (meetings/shared/deploy/lite/Makefile, mk/image.mk)");
   return true;
 }
 

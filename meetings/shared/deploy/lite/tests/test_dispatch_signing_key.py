@@ -13,6 +13,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from support import entrypoint
+
 ROOT = Path(__file__).resolve().parents[5]
 LITE = ROOT / "meetings" / "shared" / "deploy" / "lite"
 PUBLISHED = "dev-dispatch-signing-key"
@@ -21,7 +23,7 @@ PUBLISHED = "dev-dispatch-signing-key"
 def _block() -> str:
     """The entrypoint's dispatch-key lines, exactly as written, with the helper's image path
     pointed at the repository copy."""
-    text = (LITE / "entrypoint.sh").read_text()
+    text = entrypoint()
     block = re.search(r'^if \[ "\$\{VEXA_DISPATCH_SIGNING_KEY:-\}" = .*?^export VEXA_DISPATCH_SIGNING_KEY=.*?\n',
                       text, flags=re.S | re.M).group(0)
     return block.replace("/usr/local/bin/persisted-secret", f"{sys.executable} {LITE / 'bin' / 'persisted-secret'}")
@@ -59,5 +61,5 @@ def test_the_image_bakes_no_key():
     dockerfile = (LITE / "Dockerfile.lite").read_text()
     assert PUBLISHED not in dockerfile
     assert re.search(r"^\s+VEXA_DISPATCH_SIGNING_KEY= \\$", dockerfile, flags=re.M)
-    text = (LITE / "entrypoint.sh").read_text()
+    text = entrypoint()
     assert not re.search(r"VEXA_DISPATCH_SIGNING_KEY:-dev", text)

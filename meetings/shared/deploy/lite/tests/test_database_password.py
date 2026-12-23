@@ -11,6 +11,8 @@ import re
 import subprocess
 from pathlib import Path
 
+from support import entrypoint
+
 ROOT = Path(__file__).resolve().parents[5]
 LITE = ROOT / "meetings" / "shared" / "deploy" / "lite"
 COMPOSE = ROOT / "meetings" / "shared" / "deploy" / "compose" / "docker-compose.yml"
@@ -18,7 +20,7 @@ COMPOSE = ROOT / "meetings" / "shared" / "deploy" / "compose" / "docker-compose.
 
 def _refusal_block() -> str:
     """The entrypoint's DB_PASSWORD check, exactly as written."""
-    text = (LITE / "entrypoint.sh").read_text()
+    text = entrypoint()
     return re.search(r'^case "\$\{DB_PASSWORD:-\}" in\n.*?^esac\n', text, flags=re.S | re.M).group(0)
 
 
@@ -45,7 +47,7 @@ def test_the_refused_values_are_composes():
 
 
 def test_no_lite_surface_carries_a_literal_password():
-    text = (LITE / "entrypoint.sh").read_text()
+    text = entrypoint()
     assert not re.search(r"DB_PASSWORD:-[^}]", text)
     assert not re.search(r"\bDB_PASSWORD=postgres\b", (LITE / "Dockerfile.lite").read_text())
     makefile = (LITE / "Makefile").read_text()

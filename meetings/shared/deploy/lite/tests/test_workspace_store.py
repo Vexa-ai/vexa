@@ -9,6 +9,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from support import entrypoint
+
 ROOT = Path(__file__).resolve().parents[5]
 LITE = ROOT / "meetings" / "shared" / "deploy" / "lite"
 
@@ -23,4 +25,4 @@ def _program_env(name: str) -> dict[str, str]:
 def test_agent_api_and_the_runtime_name_one_workspace_path():
     path = _program_env("agent-api")["VEXA_WORKSPACES_DIR"]
     assert path == _program_env("runtime")["VEXA_WORKSPACE_MOUNT_TARGET"]
-    assert re.search(rf"^mkdir -p {re.escape(path)}\b", (LITE / "entrypoint.sh").read_text(), flags=re.M)
+    assert re.search(rf"^mkdir -p {re.escape(path)}\b", entrypoint(), flags=re.M)
