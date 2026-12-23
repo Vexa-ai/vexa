@@ -4,7 +4,7 @@
 # main's runtime-api — so it needs NO docker CLI and NO daemon; the compose mounts the socket + sets
 # DOCKER_NETWORK. The K8sBackend (RUNTIME_BACKEND=k8s, used by meetings/shared/deploy/helm) calls the API server itself
 # over HTTPS with its ServiceAccount (requests, from uv.lock): no kubectl binary ships in this image.
-# Build context: runtime/ (pyproject.toml + uv.lock + src/).
+# Build context: runtime/ (pyproject.toml + uv.lock + vexa_runtime/).
 # Every stage starts from the one python base on bases.lock (security/bases/check_bases.py).
 # uv is a build tool only: it resolves the venv in this stage (uv via PyPI, ghcr.io is unreachable in this
 # build env; 0.13.4, past GHSA-hq85-5cpj-mr62) and never enters the final image.
@@ -36,14 +36,14 @@ RUN set -eux; \
     rm -rf /var/lib/apt/lists/*
 
 ENV PYTHONUNBUFFERED=1 \
-    PYTHONPATH=/app/src \
+    PYTHONPATH=/app \
     PATH=/opt/venv/bin:$PATH
 
 WORKDIR /app
 
 COPY --from=build /opt/venv /opt/venv
 COPY pyproject.toml uv.lock ./
-COPY src ./src
+COPY vexa_runtime ./vexa_runtime
 
 # An unprivileged user runs the runtime: the uid Compose and the chart's k8s backend already run it as
 # (Compose reaches the engine socket through the socket's group). The chart's docker backend, which
@@ -54,5 +54,5 @@ RUN groupadd --system --gid 10001 vexa \
 USER 10001:10001
 
 EXPOSE 8090
-# python -m runtime_kernel → uvicorn over create_app(Runtime(DockerBackend(), default_registry())).
-CMD ["python", "-m", "runtime_kernel"]
+# python -m vexa_runtime → uvicorn over create_app(Runtime(DockerBackend(), default_registry())).
+CMD ["python", "-m", "vexa_runtime"]

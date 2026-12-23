@@ -1,21 +1,21 @@
 """The runtime kernel — implements runtime.v1 (spawn/execute workloads through the lifecycle)."""
-from .kernel import Runtime, QuotaExceeded, StartFailed
-from .models import WorkloadSpec, WorkloadStatus, RuntimeEvent, RuntimeState, StopReason, BackendKind
-from .profiles import Runnable, Profile, ProfileRegistry, default_registry
-from .process_backend import ProcessBackend
-from .docker_backend import DockerBackend
-from .k8s_backend import K8sBackend
-from .store import (
+from vexa_runtime.workload.runtime import Runtime, QuotaExceeded, StartFailed
+from vexa_runtime.spec.shapes import WorkloadSpec, WorkloadStatus, RuntimeEvent, RuntimeState, StopReason, BackendKind
+from vexa_runtime.profiles.deployment import Runnable, Profile, ProfileRegistry, default_registry
+from vexa_runtime.backends.process.backend import ProcessBackend
+from vexa_runtime.backends.docker.backend import DockerBackend
+from vexa_runtime.backends.k8s.backend import K8sBackend
+from vexa_runtime.workload.store import (
     WorkloadStore,
     WorkloadRecord,
     InMemoryStore,
     RedisStore,
     default_owner,
 )
-from .clock import Clock, SystemClock, FakeClock
-from .enforcement import Enforcer
-from .scheduler import Scheduler, DispatchError
-from .callbacks import (
+from vexa_runtime.workload.clock import Clock, SystemClock, FakeClock
+from vexa_runtime.workload.limits import Enforcer
+from vexa_runtime.scheduler.scheduler import Scheduler, DispatchError
+from vexa_runtime.workload.events import (
     CallbackQueue,
     InMemoryPendingStore,
     RedisPendingStore,

@@ -5,7 +5,7 @@ workloads after the in-process handle map is gone."""
 import fakeredis
 import pytest
 
-from runtime_kernel import (
+from vexa_runtime import (
     InMemoryStore,
     RedisStore,
     Runtime,
@@ -14,7 +14,7 @@ from runtime_kernel import (
     WorkloadSpec,
     WorkloadStatus,
 )
-from runtime_kernel.models import BackendKind
+from vexa_runtime.spec.shapes import BackendKind
 
 
 def _record(workload_id: str, owner: str = "", state: RuntimeState = RuntimeState.running) -> WorkloadRecord:

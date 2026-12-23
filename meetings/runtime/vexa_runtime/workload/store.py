@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 from typing import Callable, Optional, Protocol
 
-from .models import WorkloadSpec, WorkloadStatus
+from vexa_runtime.spec.shapes import WorkloadSpec, WorkloadStatus
 
 
 def default_owner(spec: WorkloadSpec) -> str:

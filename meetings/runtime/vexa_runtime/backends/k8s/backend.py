@@ -22,12 +22,13 @@ import time
 from typing import Optional
 from urllib.parse import quote
 
-from . import pod_scheduling, workload_env
-from .backend import WorkloadHandle
-from .models import Resources
-from .mounts import k8s_volume_mounts
-from .profiles import CLASS_LABEL, MODEL_ROUTE_ENV, ROUTE_SUBSCRIPTION, ProfileResources, Runnable
-from .workload_env import forwarded_env
+from vexa_runtime.backends.k8s import placement as pod_scheduling
+from vexa_runtime.spec import env as workload_env
+from vexa_runtime.backends.port import WorkloadHandle
+from vexa_runtime.spec.shapes import Resources
+from vexa_runtime.spec.mounts import k8s_volume_mounts
+from vexa_runtime.profiles.deployment import CLASS_LABEL, MODEL_ROUTE_ENV, ROUTE_SUBSCRIPTION, ProfileResources, Runnable
+from vexa_runtime.spec.env import forwarded_env
 
 MANAGED_LABEL = "runtime.managed"
 #: Adopt Pods that carry no ``runtime.instance`` label (spawned by a 0.12 runtime). Default on.
@@ -319,7 +320,7 @@ def _runtime_scheduling_env() -> dict[str, str]:
             if os.environ.get(k)}
 
 
-log = logging.getLogger("runtime_kernel.k8s")
+log = logging.getLogger("vexa_runtime.k8s")
 
 #: The runtime Pod's ServiceAccount, as the kubelet mounts it: the bearer token (rotated by the
 #: kubelet, so it is read for every call), the cluster CA the API server's certificate is checked
@@ -397,7 +398,7 @@ def _secret_class(env: dict[str, str]) -> set[str]:
     ``secret`` — and any it does not declare at all (a dispatch's tokens, a bot's constructor),
     which are treated as secret rather than guessed to be harmless. An empty value carries nothing
     and stays plain."""
-    from .config_preflight import load_declaration
+    from vexa_runtime.service.declared_settings import load_declaration
 
     declared = {k["key"]: bool(k.get("secret")) for k in load_declaration().get("keys") or []}
     return {k for k, v in env.items() if v and declared.get(k, True)}

@@ -20,14 +20,14 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from .caller_auth import SIGNATURE_HEADER, bearer_guard, sign_callback
-from .callbacks import CallbackQueue
-from . import metrics as _metrics
-from .kernel import QuotaExceeded, Runtime, StartFailed
-from .models import RuntimeEvent, StopReason, WorkloadSpec
-from .obs import TraceMiddleware, log_event
-from .release_version import VERSION
-from .scheduler import Scheduler
+from vexa_runtime.service.caller_auth import SIGNATURE_HEADER, bearer_guard, sign_callback
+from vexa_runtime.workload.events import CallbackQueue
+from vexa_runtime.service import metrics as _metrics
+from vexa_runtime.workload.runtime import QuotaExceeded, Runtime, StartFailed
+from vexa_runtime.spec.shapes import RuntimeEvent, StopReason, WorkloadSpec
+from vexa_runtime.service.logs import TraceMiddleware, log_event
+from vexa_runtime.version import VERSION
+from vexa_runtime.scheduler.scheduler import Scheduler
 
 # A health probe returns True when its dependency is reachable. Probes must never raise.
 HealthCheck = Callable[[], bool]
@@ -116,7 +116,7 @@ def create_app(
         # bot_spawn · agent_spawn · model_inference, incl. the credentials-file probe). They never
         # affect `status`/`checks` or the status code — existing consumers keep working; an
         # unconfigured capability degrades a FEATURE, not the process.
-        from .config_preflight import capability_health
+        from vexa_runtime.service.declared_settings import capability_health
 
         body = {"status": "ok" if healthy else "degraded", "checks": results,
                 "capabilities": capability_health()}
@@ -239,12 +239,12 @@ def create_app(
 
 
 # ── ASGI entrypoint (P4) ─────────────────────────────────────────────────────────────────────
-# ``uvicorn runtime_kernel.api:app`` (the compose CMD) resolves this. Built LAZILY via PEP 562 so
+# ``uvicorn vexa_runtime.app:app`` (the compose CMD) resolves this. Built LAZILY via PEP 562 so
 # importing this module never wires a DockerBackend — the app is constructed only when uvicorn
 # touches ``api.app`` at startup, with the real Docker backend + env-driven profile registry.
 def __getattr__(name: str):
     if name == "app":
-        from .__main__ import build_production_app
+        from vexa_runtime.__main__ import build_production_app
 
         return build_production_app()
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

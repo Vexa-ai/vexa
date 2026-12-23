@@ -7,10 +7,10 @@ from __future__ import annotations
 
 import pytest
 
-from runtime_kernel.__main__ import _build_backend
-from runtime_kernel.docker_backend import DockerBackend
-from runtime_kernel.k8s_backend import K8sBackend
-from runtime_kernel.process_backend import ProcessBackend
+from vexa_runtime.__main__ import _build_backend
+from vexa_runtime.backends.docker.backend import DockerBackend
+from vexa_runtime.backends.k8s.backend import K8sBackend
+from vexa_runtime.backends.process.backend import ProcessBackend
 
 
 @pytest.mark.parametrize(
@@ -41,7 +41,7 @@ def test_k8s_backend_reads_pod_namespace(monkeypatch):
 
 
 def test_k8s_backend_with_no_namespace_refuses_to_boot(monkeypatch, tmp_path):
-    from runtime_kernel import k8s_backend
+    from vexa_runtime.backends.k8s import backend as k8s_backend
 
     monkeypatch.setenv("RUNTIME_BACKEND", "k8s")
     monkeypatch.delenv("POD_NAMESPACE", raising=False)
@@ -69,7 +69,7 @@ def test_only_docker_backend_ensures_worker_image():
 # from the SAME env + a margin so the kernel's force-kill lands strictly AFTER the substrate grace.
 
 def test_kernel_grace_follows_runtime_stop_grace_env(monkeypatch):
-    from runtime_kernel.__main__ import _kernel_grace_sec
+    from vexa_runtime.__main__ import _kernel_grace_sec
 
     monkeypatch.setenv("RUNTIME_STOP_GRACE_SEC", "30")
     assert _kernel_grace_sec() == 35.0                      # backend grace + margin
@@ -87,7 +87,7 @@ def test_kernel_grace_follows_runtime_stop_grace_env(monkeypatch):
 def test_production_runtime_gets_the_env_grace(monkeypatch):
     """The wiring itself: build_production_app constructs Runtime(grace_sec=_kernel_grace_sec()) —
     the kernel's stop-poll window reflects the env, not the 5.0 constructor default."""
-    from runtime_kernel.__main__ import build_production_app
+    from vexa_runtime.__main__ import build_production_app
 
     monkeypatch.setenv("RUNTIME_BACKEND", "process")        # no docker daemon needed
     monkeypatch.setenv("RUNTIME_STOP_GRACE_SEC", "42")

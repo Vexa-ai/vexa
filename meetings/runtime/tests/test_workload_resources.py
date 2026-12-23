@@ -27,12 +27,12 @@ import re
 
 import pytest
 
-import runtime_kernel.k8s_backend as k8s_backend
+import vexa_runtime.backends.k8s.backend as k8s_backend
 from k8s_fake import FakeApi
-from runtime_kernel import Runtime
-from runtime_kernel.k8s_backend import K8sBackend, build_pod, resource_requirements
-from runtime_kernel.models import Resources, WorkloadSpec
-from runtime_kernel.profiles import Profile, ProfileResources, Runnable, default_registry
+from vexa_runtime import Runtime
+from vexa_runtime.backends.k8s.backend import K8sBackend, build_pod, resource_requirements
+from vexa_runtime.spec.shapes import Resources, WorkloadSpec
+from vexa_runtime.profiles.deployment import Profile, ProfileResources, Runnable, default_registry
 
 
 # ── C1 · resource intent crosses the Backend port ────────────────────────────────────────────

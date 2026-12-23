@@ -2,10 +2,10 @@
 import pytest
 from k8s_fake import FakeApi
 
-from runtime_kernel.k8s_backend import K8sBackend
-from runtime_kernel.kernel import Runtime
-from runtime_kernel.models import StopReason, WorkloadSpec
-from runtime_kernel.profiles import Runnable
+from vexa_runtime.backends.k8s.backend import K8sBackend
+from vexa_runtime.workload.runtime import Runtime
+from vexa_runtime.spec.shapes import StopReason, WorkloadSpec
+from vexa_runtime.profiles.deployment import Runnable
 
 CASES = [
     ({"exitCode": 137, "reason": "OOMKilled"}, StopReason.oom),

@@ -23,10 +23,10 @@ from typing import Mapping, Optional
 
 from pydantic import Field, model_validator
 
-from . import pod_scheduling
-from .models import Resources
-from .pod_scheduling import PodScheduling
-from .workload_env import CODEX_HOME_ENV, WORKER_CODEX_HOME, WORKER_FORWARD_ENV
+from vexa_runtime.backends.k8s import placement as pod_scheduling
+from vexa_runtime.spec.shapes import Resources
+from vexa_runtime.backends.k8s.placement import PodScheduling
+from vexa_runtime.spec.env import CODEX_HOME_ENV, WORKER_CODEX_HOME, WORKER_FORWARD_ENV
 
 
 #: The env var a meeting bot reads the node it runs on from (k8s backend, downward API).
@@ -106,7 +106,7 @@ class Runnable:
     process_groups: tuple[str, ...] = ()
     #: A process-backend child may create user namespaces (a meeting bot: Chromium's sandbox is built
     #: on one). Every other child of a root process backend loses that ability before it runs
-    #: (runtime_kernel.userns). Container backends leave it to the container's seccomp profile.
+    #: (vexa_runtime.backends.process.userns). Container backends leave it to the container's seccomp profile.
     user_namespaces: bool = False
     #: The Linux capabilities a container workload keeps; every other one is dropped, and it can gain
     #: none (docker ``no-new-privileges``, k8s ``allowPrivilegeEscalation: false``, seccomp

@@ -1,4 +1,4 @@
-"""``python -m runtime_kernel.pg_password_rotate`` — the chart's postgres-password hook
+"""``python -m vexa_runtime.ops.pg_password_rotate`` — the chart's postgres-password hook
 (meetings/shared/deploy/helm/charts/vexa/templates/job-postgres-password.yaml), run in the runtime image under the
 hook's own ServiceAccount: it moves the bundled database's role off a published password.
 
@@ -28,8 +28,8 @@ from datetime import datetime, timezone
 from typing import Optional
 from urllib.parse import quote, urlencode
 
-from . import k8s_backend
-from .k8s_backend import ApiError
+from vexa_runtime.backends.k8s import backend as k8s_backend
+from vexa_runtime.backends.k8s.backend import ApiError
 
 NEXT, CURRENT = "POSTGRES_PASSWORD_NEXT", "POSTGRES_PASSWORD"
 EXEC_TIMEOUT_S = 60.0

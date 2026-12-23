@@ -8,7 +8,7 @@ import fakeredis
 import jsonschema
 from referencing import Registry, Resource
 
-from runtime_kernel import FakeClock, Scheduler
+from vexa_runtime import FakeClock, Scheduler
 
 CONTRACT = Path(__file__).resolve().parents[2] / "shared" / "contracts" / "schedule.v1"
 SCHEMA = json.loads((CONTRACT / "schedule.schema.json").read_text())

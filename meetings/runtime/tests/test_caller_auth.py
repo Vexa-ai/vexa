@@ -8,9 +8,9 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from runtime_kernel import FakeClock, Runtime, Scheduler
-from runtime_kernel.api import create_app
-from runtime_kernel.caller_auth import CallerTokenError, load_caller_token
+from vexa_runtime import FakeClock, Runtime, Scheduler
+from vexa_runtime.app import create_app
+from vexa_runtime.service.caller_auth import CallerTokenError, load_caller_token
 
 from _caller import TOKEN, caller_client
 
@@ -80,7 +80,7 @@ def test_boot_refuses_an_unusable_token(value):
 
 def test_every_value_the_declaration_forbids_is_refused_as_published():
     """The declaration's forbidden_values is the one list: each is refused by name, not by length."""
-    from runtime_kernel import config_preflight as cp
+    from vexa_runtime.service import declared_settings as cp
 
     (entry,) = [k for k in cp.load_declaration()["keys"] if k["key"] == "RUNTIME_API_TOKEN"]
     assert entry["forbidden_values"]
@@ -94,8 +94,8 @@ def test_boot_accepts_a_real_token():
 
 
 def test_production_boot_refuses_without_a_token(monkeypatch):
-    from runtime_kernel.__main__ import build_production_app
-    from runtime_kernel.config_preflight import ConfigError
+    from vexa_runtime.__main__ import build_production_app
+    from vexa_runtime.service.declared_settings import ConfigError
 
     monkeypatch.setenv("RUNTIME_BACKEND", "process")
     monkeypatch.delenv("REDIS_URL", raising=False)
@@ -120,7 +120,7 @@ VECTOR_SIGNATURE = "t=1791504000,v2=f1ed1283cda387b2dbe249719eb9546925955eba96f7
 
 
 def test_the_callback_signature_matches_the_shared_vector():
-    from runtime_kernel.caller_auth import sign_callback
+    from vexa_runtime.service.caller_auth import sign_callback
 
     assert sign_callback(VECTOR_TOKEN, VECTOR_EVENT, VECTOR_URL, VECTOR_TIMESTAMP) == VECTOR_SIGNATURE
 
@@ -128,7 +128,7 @@ def test_the_callback_signature_matches_the_shared_vector():
 def test_the_signature_covers_the_time_the_url_and_the_event():
     """The signature binds when and where it was sent, not only what: the same event signed for
     another URL, or at another time, is another signature."""
-    from runtime_kernel.caller_auth import sign_callback
+    from vexa_runtime.service.caller_auth import sign_callback
 
     base = sign_callback(VECTOR_TOKEN, VECTOR_EVENT, VECTOR_URL, VECTOR_TIMESTAMP)
     assert sign_callback(VECTOR_TOKEN, {**VECTOR_EVENT, "state": "running"}, VECTOR_URL, VECTOR_TIMESTAMP) != base
@@ -137,9 +137,9 @@ def test_the_signature_covers_the_time_the_url_and_the_event():
 
 
 def test_every_callback_carries_the_runtimes_signature_and_never_its_token():
-    from runtime_kernel.callbacks import CallbackQueue
-    from runtime_kernel.caller_auth import SIGNATURE_HEADER, sign_callback
-    from runtime_kernel.kernel import Runtime
+    from vexa_runtime.workload.events import CallbackQueue
+    from vexa_runtime.service.caller_auth import SIGNATURE_HEADER, sign_callback
+    from vexa_runtime.workload.runtime import Runtime
 
     posted = []
     queue = CallbackQueue(poster=lambda url, body, headers: posted.append((url, body, headers)) or 200)
@@ -159,8 +159,8 @@ def test_every_callback_carries_the_runtimes_signature_and_never_its_token():
 def test_a_retried_callback_is_signed_when_it_is_sent():
     """A delivery the receiver did not ack is retried by sweep(); each attempt carries a signature
     made then, so a retry is not refused for an old timestamp."""
-    from runtime_kernel.callbacks import CallbackQueue
-    from runtime_kernel.caller_auth import SIGNATURE_HEADER
+    from vexa_runtime.workload.events import CallbackQueue
+    from vexa_runtime.service.caller_auth import SIGNATURE_HEADER
 
     sent, now = [], [1000]
     queue = CallbackQueue(poster=lambda url, body, headers: sent.append(headers[SIGNATURE_HEADER]) or 503)

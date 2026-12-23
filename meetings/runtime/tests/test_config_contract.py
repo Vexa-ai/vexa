@@ -13,9 +13,9 @@ import os
 import pytest
 from fastapi.testclient import TestClient
 
-from runtime_kernel import Runtime
-from runtime_kernel import config_preflight as cp
-from runtime_kernel.api import create_app
+from vexa_runtime import Runtime
+from vexa_runtime.service import declared_settings as cp
+from vexa_runtime.app import create_app
 
 from _caller import TOKEN, caller_client
 
@@ -142,7 +142,7 @@ def test_file_probe_reads_the_directory_mirror_through_an_inode_swap(tmp_path):
 def test_worker_credential_bind_falls_back_to_the_directory():
     """The worker bind is created fresh at every spawn, so it never went stale — but a deployment
     that configures only HOST_CLAUDE_DIR must still produce an authenticated worker."""
-    from runtime_kernel.profiles import host_claude_credentials as hcc
+    from vexa_runtime.profiles.deployment import host_claude_credentials as hcc
 
     assert hcc({}) is None
     assert hcc({"HOST_CLAUDE_CREDENTIALS": "/h/.claude/.credentials.json"}) == "/h/.claude/.credentials.json"
@@ -178,7 +178,7 @@ def test_every_forwarded_worker_setting_is_declared():
     """The runtime forwards WORKER_FORWARD_ENV from its own environment into agent workers, and Lite
     starts the runtime with only the keys this declaration names (meetings/shared/deploy/lite/bin/vexa-runtime) — so a
     forwarded key the declaration lacks silently never reaches a Lite worker."""
-    from runtime_kernel.workload_env import WORKER_FORWARD_ENV
+    from vexa_runtime.spec.env import WORKER_FORWARD_ENV
 
     declared = {k["key"] for k in cp.load_declaration()["keys"]}
     assert set(WORKER_FORWARD_ENV) <= declared, sorted(set(WORKER_FORWARD_ENV) - declared)

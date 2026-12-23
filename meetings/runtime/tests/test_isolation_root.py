@@ -20,10 +20,10 @@ import time
 
 import pytest
 
-from runtime_kernel import isolation as iso
-from runtime_kernel.isolation import SUBJECT_UID_BASE, UID_BASE, WORKLOAD_UID_BASE, IsolationRefused
-from runtime_kernel.process_backend import ProcessBackend
-from runtime_kernel.profiles import MODEL_ROUTE_ENV, ROUTE_SUBSCRIPTION, CredentialFile, Runnable
+from vexa_runtime.backends.process import identity as iso
+from vexa_runtime.backends.process.identity import SUBJECT_UID_BASE, UID_BASE, WORKLOAD_UID_BASE, IsolationRefused
+from vexa_runtime.backends.process.backend import ProcessBackend
+from vexa_runtime.profiles.deployment import MODEL_ROUTE_ENV, ROUTE_SUBSCRIPTION, CredentialFile, Runnable
 
 pytestmark = pytest.mark.skipif(os.geteuid() != 0 or not sys.platform.startswith("linux"),
                                 reason="needs a root runtime on Linux")

@@ -16,8 +16,8 @@ from __future__ import annotations
 
 from typing import Optional
 
-from .clock import Clock, SystemClock
-from .models import RuntimeState, StopReason
+from vexa_runtime.workload.clock import Clock, SystemClock
+from vexa_runtime.spec.shapes import RuntimeState, StopReason
 
 
 class Enforcer:

@@ -5,8 +5,8 @@ A bare Pod name resolves to nothing, so the k8s backend gives a ``bs-`` workload
 ``hostname`` = its name and ``subdomain`` = the chart's headless Service, plus the label that Service
 selects on. Meeting bots, checks (``bc-``) and agent workers get none of it.
 """
-from runtime_kernel import default_registry
-from runtime_kernel.k8s_backend import (DEFAULT_SUBDOMAIN, SUBDOMAIN_ENV, SUBDOMAIN_LABEL,
+from vexa_runtime import default_registry
+from vexa_runtime.backends.k8s.backend import (DEFAULT_SUBDOMAIN, SUBDOMAIN_ENV, SUBDOMAIN_LABEL,
                                         browser_session_subdomain, build_pod, k8s_name)
 
 

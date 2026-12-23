@@ -14,11 +14,11 @@ import json
 
 from fastapi.testclient import TestClient
 
-from runtime_kernel import Runtime, RuntimeState, StartFailed, StopReason, WorkloadSpec
-from runtime_kernel.api import create_app
+from vexa_runtime import Runtime, RuntimeState, StartFailed, StopReason, WorkloadSpec
+from vexa_runtime.app import create_app
 
 from _caller import TOKEN, caller_client
-from runtime_kernel.backend import WorkloadHandle
+from vexa_runtime.backends.port import WorkloadHandle
 
 _MISSING_IMAGE_MSG = "docker create vexa-w1 failed (404): No such image: vexaai/vexa-bot:dev"
 

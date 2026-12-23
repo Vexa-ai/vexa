@@ -1,5 +1,5 @@
 """VEXA_BOT_FAILURE_LOGS reaches every meeting bot from the runtime environment, and only when set."""
-from runtime_kernel.profiles import default_registry
+from vexa_runtime.profiles.deployment import default_registry
 
 
 def test_forwarded_to_meeting_bots_when_set(monkeypatch):

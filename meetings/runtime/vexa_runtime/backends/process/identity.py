@@ -48,10 +48,10 @@ import threading
 from dataclasses import dataclass, field, replace
 from typing import Callable, Iterable, Mapping, Optional
 
-from . import userns
-from .mounts import mount_set
+from vexa_runtime.backends.process import userns
+from vexa_runtime.spec.mounts import mount_set
 
-logger = logging.getLogger("runtime_kernel.isolation")
+logger = logging.getLogger("vexa_runtime.backends.process.identity")
 
 UID_BASE = 100000              # canonical numeric subject n → uid UID_BASE + n (and gid = uid)
 GID_BASE = 200000              # per-shared-workspace gids, allocated sequentially from here
@@ -719,7 +719,7 @@ def preexec_for(identity: ChildIdentity, *, user_namespaces: bool = False) -> Ca
     order — after setuid the process can no longer change groups), then proving the drop: a child
     that still holds uid 0 or gid 0 anywhere raises, and Popen fails the spawn. Unless its profile
     says it may (``user_namespaces``: a meeting bot, for Chromium's sandbox), the child then loses
-    the ability to create a user namespace, for itself and all it starts (runtime_kernel.userns); a
+    the ability to create a user namespace, for itself and all it starts (vexa_runtime.backends.process.userns); a
     machine without that filter refuses the spawn."""
     if identity.uid == 0 or identity.gid == 0:
         raise IsolationRefused("refusing to run a child as root")

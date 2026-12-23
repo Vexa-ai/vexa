@@ -18,14 +18,14 @@ import time
 from datetime import datetime, timezone
 from typing import Callable, Optional
 
-from . import pod_scheduling
-from .backend import Backend, TellsOomKill, WorkloadHandle
-from .clock import Clock, SystemClock
-from .models import RuntimeEvent, RuntimeState, StopReason, WorkloadSpec, WorkloadStatus
-from .process_backend import ProcessBackend
-from .profiles import Profile, ProfileRegistry, Runnable, default_registry
-from .workload_env import StoreConfig, workload_env
-from .store import (
+from vexa_runtime.backends.k8s import placement as pod_scheduling
+from vexa_runtime.backends.port import Backend, TellsOomKill, WorkloadHandle
+from vexa_runtime.workload.clock import Clock, SystemClock
+from vexa_runtime.spec.shapes import RuntimeEvent, RuntimeState, StopReason, WorkloadSpec, WorkloadStatus
+from vexa_runtime.backends.process.backend import ProcessBackend
+from vexa_runtime.profiles.deployment import Profile, ProfileRegistry, Runnable, default_registry
+from vexa_runtime.spec.env import StoreConfig, workload_env
+from vexa_runtime.workload.store import (
     InMemoryStore,
     OwnerResolver,
     WorkloadRecord,

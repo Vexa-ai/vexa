@@ -4,9 +4,9 @@ thread is replaced by explicit scheduler.tick() calls."""
 import fakeredis
 from fastapi.testclient import TestClient
 
-from runtime_kernel import FakeClock, Scheduler
-from runtime_kernel.api import create_app
-from runtime_kernel.kernel import Runtime
+from vexa_runtime import FakeClock, Scheduler
+from vexa_runtime.app import create_app
+from vexa_runtime.workload.runtime import Runtime
 
 from _caller import TOKEN, caller_client
 

@@ -1,13 +1,13 @@
-"""``python -m runtime_kernel`` — the production runtime API (P4 compose CMD).
+"""``python -m vexa_runtime`` — the production runtime API (P4 compose CMD).
 
-Serves ``runtime_kernel.api.create_app(Runtime(backend=<env-selected>, profiles=default_registry()))``
+Serves ``vexa_runtime.app.create_app(Runtime(backend=<env-selected>, profiles=default_registry()))``
 — the runtime.v1 operation surface that spawns bot/agent workloads. The backend is chosen by
 ``RUNTIME_BACKEND`` (default ``docker``): ``docker`` talks to the host socket API (compose mounts
 ``/var/run/docker.sock``), ``k8s`` spawns Pods through the API server under the runtime's ServiceAccount/RBAC
 (meetings/shared/deploy/helm), ``process`` runs child processes. Images come from env (BROWSER_IMAGE / AGENT_IMAGE).
 
-Exposed via ``app`` (PEP 562, built on first access) so ``uvicorn runtime_kernel.api:app`` /
-``python -m runtime_kernel`` both resolve it without constructing the app at mere import time.
+Exposed via ``app`` (PEP 562, built on first access) so ``uvicorn vexa_runtime.app:app`` /
+``python -m vexa_runtime`` both resolve it without constructing the app at mere import time.
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ import time
 import urllib.error
 import urllib.request
 
-logger = logging.getLogger("runtime_kernel.dispatch")
+logger = logging.getLogger("vexa_runtime.dispatch")
 
 
 def _http_dispatch(request: dict) -> dict:
@@ -27,7 +27,7 @@ def _http_dispatch(request: dict) -> dict:
     raises ``DispatchError`` (retryable — the scheduler backs off and retries); a 2xx completes the
     job (a cron job then re-arms); a 4xx is logged and completed WITHOUT retry (a malformed body won't
     fix itself — a recurring routine simply tries again on its next cron tick)."""
-    from .scheduler import DispatchError
+    from vexa_runtime.scheduler.scheduler import DispatchError
 
     body = request.get("body")
     data = None
@@ -57,7 +57,7 @@ def _build_scheduler():
         return None
     import redis as redis_lib
 
-    from .scheduler import Scheduler
+    from vexa_runtime.scheduler.scheduler import Scheduler
 
     # #528: hardened Redis client (mirrors gateway/meeting-api) — bounded socket + connect timeouts,
     # keepalive, and periodic health checks so a Redis outage makes the scheduler tick raise (caught
@@ -99,18 +99,18 @@ def _build_backend(network_envs: tuple[str, ...] = ()):
     fallback. Same Backend port across all three, so the runtime.v1 lifecycle is identical."""
     kind = os.getenv("RUNTIME_BACKEND", "docker").strip().lower()
     if kind == "k8s":
-        from .k8s_backend import K8sBackend
+        from vexa_runtime.backends.k8s.backend import K8sBackend
 
-        from .k8s_backend import _sa_namespace
+        from vexa_runtime.backends.k8s.backend import _sa_namespace
 
         # Namespace: the downward API's POD_NAMESPACE, else the Pod's own (its ServiceAccount's),
         # resolved at boot so a runtime with neither refuses to start instead of guessing.
         return K8sBackend(namespace=os.getenv("POD_NAMESPACE") or _sa_namespace())
     if kind == "process":
-        from .process_backend import ProcessBackend
+        from vexa_runtime.backends.process.backend import ProcessBackend
 
         return ProcessBackend()
-    from .docker_backend import DockerBackend
+    from vexa_runtime.backends.docker.backend import DockerBackend
 
     return DockerBackend(network_envs=network_envs)
 
@@ -132,12 +132,12 @@ def _kernel_grace_sec() -> float:
 def build_production_app():
     """Wire the runtime API with the env-selected spawn backend + the env-driven profile registry,
     plus the durable cron scheduler (REDIS_URL) with a background tick loop."""
-    from .api import create_app
-    from .caller_auth import load_caller_token
-    from .config_preflight import preflight
-    from .kernel import Runtime
-    from .profiles import apply_command_overrides, default_registry, network_envs, worker_image_for
-    from .workload_env import StoreConfig
+    from vexa_runtime.app import create_app
+    from vexa_runtime.service.caller_auth import load_caller_token
+    from vexa_runtime.service.declared_settings import preflight
+    from vexa_runtime.workload.runtime import Runtime
+    from vexa_runtime.profiles.deployment import apply_command_overrides, default_registry, network_envs, worker_image_for
+    from vexa_runtime.spec.env import StoreConfig
 
     # config.v1 boot preflight (ADR-0026): RUNTIME_API_TOKEN is required-explicit and must not hold a
     # published placeholder, so a runtime nobody gave a caller credential refuses to boot instead of

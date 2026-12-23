@@ -1,4 +1,4 @@
-"""The user-namespace refusal every Lite child but a meeting bot runs under (runtime_kernel.userns).
+"""The user-namespace refusal every Lite child but a meeting bot runs under (vexa_runtime.backends.process.userns).
 
 The program is checked by running it — a small classic-BPF interpreter over the inputs that matter —
 for both machines; then, on Linux where a process may create a user namespace at all (a container
@@ -15,7 +15,7 @@ import threading
 
 import pytest
 
-from runtime_kernel import userns
+from vexa_runtime.backends.process import userns
 
 ALLOW = userns.SECCOMP_RET_ALLOW
 EPERM = userns.SECCOMP_RET_ERRNO | errno.EPERM
@@ -101,7 +101,7 @@ linux = pytest.mark.skipif(not sys.platform.startswith("linux") or userns.machin
 def test_the_installed_filter_takes_user_namespaces_away_for_good():
     if _in_child(_unshare_user) != 0:
         pytest.skip("this process may not create a user namespace anyway (Docker's default profile); "
-                    "run under runtime_kernel/seccomp-userns.json to see the filter take it away")
+                    "run under vexa_runtime/backends/process/seccomp-userns.json to see the filter take it away")
     assert _in_child(_filtered_then(_unshare_user)) == errno.EPERM
 
     def grandchild() -> int:                     # inherited by everything the process starts

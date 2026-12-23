@@ -24,7 +24,7 @@ import os
 from dataclasses import dataclass
 from typing import Mapping, Optional
 
-logger = logging.getLogger("runtime_kernel.mounts")
+logger = logging.getLogger("vexa_runtime.spec.mounts")
 
 
 #: ``VEXA_WORKSPACE_MOUNT_SOURCE`` value for the s3 workspace backend (WS-S3): nothing on the

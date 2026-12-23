@@ -15,11 +15,11 @@ import json
 
 import pytest
 
-from runtime_kernel import Runtime
-from runtime_kernel.docker_backend import DockerBackend
-from runtime_kernel.models import WorkloadSpec
-from runtime_kernel.profiles import Runnable
-from runtime_kernel.workload_env import MountRefused
+from vexa_runtime import Runtime
+from vexa_runtime.backends.docker.backend import DockerBackend
+from vexa_runtime.spec.shapes import WorkloadSpec
+from vexa_runtime.profiles.deployment import Runnable
+from vexa_runtime.spec.env import MountRefused
 
 import _profiles
 
@@ -331,8 +331,8 @@ def test_the_codex_credential_lands_where_the_worker_looks(monkeypatch):
     import pathlib
     import re
 
-    from runtime_kernel.k8s_backend import build_pod
-    from runtime_kernel.workload_env import CODEX_HOME_ENV, WORKER_CODEX_HOME
+    from vexa_runtime.backends.k8s.backend import build_pod
+    from vexa_runtime.spec.env import CODEX_HOME_ENV, WORKER_CODEX_HOME
 
     monkeypatch.setenv("HOST_CODEX_CREDENTIALS", "/host/.codex/auth.json")
     worker = _create_payload(monkeypatch, _profiles.agent(TARGET), "agent-foo-chat", _SUB)

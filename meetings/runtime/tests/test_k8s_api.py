@@ -9,9 +9,9 @@ import pytest
 import requests
 from k8s_fake import FakeApi
 
-from runtime_kernel import k8s_backend
-from runtime_kernel.k8s_backend import ApiError, K8sBackend
-from runtime_kernel.profiles import Runnable
+from vexa_runtime.backends.k8s import backend as k8s_backend
+from vexa_runtime.backends.k8s.backend import ApiError, K8sBackend
+from vexa_runtime.profiles.deployment import Runnable
 
 
 class _Resp:
@@ -174,12 +174,12 @@ def test_get_answers_the_pod_and_none_when_it_is_not_there(monkeypatch):
 def test_get_refused_or_failing_is_none_and_logged_but_404_is_quiet(monkeypatch, caplog):
     api = FakeApi(fail={("GET", "pods"): (503, "ServiceUnavailable")}).install(monkeypatch)
     be = K8sBackend(namespace="ns")
-    with caplog.at_level(logging.WARNING, logger="runtime_kernel.k8s"):
+    with caplog.at_level(logging.WARNING, logger="vexa_runtime.k8s"):
         assert be._pod("p") is None
     assert "503 ServiceUnavailable" in caplog.text
     caplog.clear()
     del api.fail[("GET", "pods")]
-    with caplog.at_level(logging.WARNING, logger="runtime_kernel.k8s"):
+    with caplog.at_level(logging.WARNING, logger="vexa_runtime.k8s"):
         assert be._pod("p") is None
     assert caplog.text == ""
 
@@ -188,7 +188,7 @@ def test_get_with_no_answer_is_none_and_logged(monkeypatch, caplog):
     def broken(method, path, **kw):
         raise RuntimeError("k8s API GET: timed out")
     monkeypatch.setattr(k8s_backend, "_api", broken)
-    with caplog.at_level(logging.WARNING, logger="runtime_kernel.k8s"):
+    with caplog.at_level(logging.WARNING, logger="vexa_runtime.k8s"):
         assert K8sBackend(namespace="ns")._pod("p") is None
     assert "timed out" in caplog.text
 
@@ -233,7 +233,7 @@ def test_an_api_outage_is_an_unknown_state_never_an_exit(monkeypatch, caplog):
     be = K8sBackend(namespace="ns")
     h = be.start("mtg-1", Runnable(image="img"), {})
     api.fail[("GET", "pods")] = (503, "ServiceUnavailable")
-    with caplog.at_level(logging.WARNING, logger="runtime_kernel.k8s"):
+    with caplog.at_level(logging.WARNING, logger="vexa_runtime.k8s"):
         assert be.exit_code(h) is None
     assert "503 ServiceUnavailable" in caplog.text and h._impl in api.pods and not api.deletes
 
@@ -259,11 +259,11 @@ def test_an_observed_exit_deletes_the_pod_with_its_own_grace(monkeypatch):
 def test_delete_of_a_gone_pod_is_quiet_and_a_refused_one_is_logged_not_raised(monkeypatch, caplog):
     FakeApi().install(monkeypatch)
     be = K8sBackend(namespace="ns")
-    with caplog.at_level(logging.WARNING, logger="runtime_kernel.k8s"):
+    with caplog.at_level(logging.WARNING, logger="vexa_runtime.k8s"):
         be._delete_pod("gone")
     assert caplog.text == ""
     FakeApi(fail={("DELETE", "pods"): (500, "InternalError")}).install(monkeypatch)
-    with caplog.at_level(logging.WARNING, logger="runtime_kernel.k8s"):
+    with caplog.at_level(logging.WARNING, logger="vexa_runtime.k8s"):
         be._delete_pod("p", grace_sec=0)
     assert "500 InternalError" in caplog.text
 

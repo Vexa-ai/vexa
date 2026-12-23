@@ -6,9 +6,9 @@ can tell them apart only by a label, so the k8s backend stamps `vexa.role` from 
 the workload. The caller's workload id plays no part: an agent-profile Pod is a worker whatever it
 is called, and a bot is a bot even when its id starts with `agent-`.
 """
-from runtime_kernel import default_registry
-from runtime_kernel.k8s_backend import build_pod
-from runtime_kernel.profiles import CLASS_LABEL as ROLE_LABEL, Runnable
+from vexa_runtime import default_registry
+from vexa_runtime.backends.k8s.backend import build_pod
+from vexa_runtime.profiles.deployment import CLASS_LABEL as ROLE_LABEL, Runnable
 
 
 def _labels(workload_id: str, runnable: Runnable) -> dict:

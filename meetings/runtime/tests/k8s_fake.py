@@ -10,7 +10,7 @@ import copy
 import re
 from typing import Optional
 
-from runtime_kernel import k8s_backend
+from vexa_runtime.backends.k8s import backend as k8s_backend
 
 _PATH = re.compile(r"^/api/v1/namespaces/(?P<ns>[^/]+)/(?P<res>pods|secrets)(?:/(?P<name>[^/]+))?$")
 

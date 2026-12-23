@@ -24,9 +24,9 @@ from uuid import uuid4
 
 from croniter import croniter
 
-from .clock import Clock, SystemClock
+from vexa_runtime.workload.clock import Clock, SystemClock
 
-logger = logging.getLogger("runtime_kernel.scheduler")
+logger = logging.getLogger("vexa_runtime.scheduler.scheduler")
 
 # Redis keys (mirror 0.11).
 JOBS_KEY = "scheduler:jobs"            # sorted set: score=execute_at, member=job JSON

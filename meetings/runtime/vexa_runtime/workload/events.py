@@ -16,7 +16,7 @@ import json
 import logging
 from typing import Callable, Optional, Protocol
 
-logger = logging.getLogger("runtime_kernel.callbacks")
+logger = logging.getLogger("vexa_runtime.workload.events")
 
 
 # A poster returns the HTTP status code (or raises on transport failure).

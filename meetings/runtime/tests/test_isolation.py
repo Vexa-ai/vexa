@@ -1,4 +1,4 @@
-"""L2: the POSIX identity of every child of the PROCESS backend (lite) — runtime_kernel.isolation.
+"""L2: the POSIX identity of every child of the PROCESS backend (lite) — vexa_runtime.backends.process.identity.
 
 The plan is PURE (env → uid/dir plan) and fully offline-testable. The filesystem effects run for real
 against tmp_path with the test's own uid standing in for root (``owner``): links are planted where a
@@ -13,8 +13,8 @@ import stat
 
 import pytest
 
-from runtime_kernel import isolation as iso
-from runtime_kernel.isolation import (
+from vexa_runtime.backends.process import identity as iso
+from vexa_runtime.backends.process.identity import (
     GID_BASE, NUMERIC_SUBJECT_LIMIT, SUBJECT_UID_BASE, UID_BASE, ChildIdentity, IsolationRefused,
     ProcessIsolation, StagedFile, WorkloadUids, apply_process_isolation, chown_tree, make_home,
     open_trusted_dir, plan_process_isolation, preexec_for, remove_home, sweep_homes,

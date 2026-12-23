@@ -12,9 +12,9 @@ stages the same race against a real daemon wherever docker is available.
 """
 import pytest
 
-from runtime_kernel import docker_backend
-from runtime_kernel.backend import WorkloadHandle
-from runtime_kernel.docker_backend import DockerBackend
+from vexa_runtime.backends.docker import backend as docker_backend
+from vexa_runtime.backends.port import WorkloadHandle
+from vexa_runtime.backends.docker.backend import DockerBackend
 
 
 class _Resp:

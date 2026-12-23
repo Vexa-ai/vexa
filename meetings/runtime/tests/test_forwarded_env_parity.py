@@ -13,10 +13,10 @@ import json
 import pytest
 
 from k8s_fake import FakeApi
-from runtime_kernel import k8s_backend
-from runtime_kernel.k8s_backend import K8sBackend
-from runtime_kernel.profiles import Runnable
-from runtime_kernel.workload_env import child_environment
+from vexa_runtime.backends.k8s import backend as k8s_backend
+from vexa_runtime.backends.k8s.backend import K8sBackend
+from vexa_runtime.profiles.deployment import Runnable
+from vexa_runtime.spec.env import child_environment
 
 FORWARD = ("VEXA_AGENT_MAX_OUTPUT_TOKENS", "VEXA_AGENT_MAX_TOOL_CALLS", "VEXA_AGENT_MODEL", "VEXA_UNSET_DIAL",
            "VEXA_LLM_API_KEY", "ANTHROPIC_API_KEY")
@@ -147,7 +147,7 @@ def test_no_credential_of_a_catalog_dispatch_appears_in_the_pod_spec(runtime_env
 def test_the_secret_class_comes_from_the_config_contract(runtime_env, monkeypatch):
     """Not a hand list: a key the contract marks secret is hidden, one it declares plain is not, and
     one it does not declare at all is treated as secret."""
-    from runtime_kernel.config_preflight import load_declaration
+    from vexa_runtime.service.declared_settings import load_declaration
 
     declared = {k["key"]: bool(k.get("secret")) for k in load_declaration()["keys"]}
     assert declared["VEXA_SEARCH_API_KEY"] and not declared["VEXA_AGENT_MAX_OUTPUT_TOKENS"]

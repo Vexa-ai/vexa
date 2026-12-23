@@ -12,10 +12,10 @@ import os
 
 import pytest
 
-from runtime_kernel.mounts import MountBind, k8s_volume_mounts, mount_set, workspace_binds
-from runtime_kernel.docker_backend import DockerBackend  # for the docker bind-string shape
-from runtime_kernel.k8s_backend import build_pod, pod_overrides
-from runtime_kernel.profiles import Runnable
+from vexa_runtime.spec.mounts import MountBind, k8s_volume_mounts, mount_set, workspace_binds
+from vexa_runtime.backends.docker.backend import DockerBackend  # for the docker bind-string shape
+from vexa_runtime.backends.k8s.backend import build_pod, pod_overrides
+from vexa_runtime.profiles.deployment import Runnable
 
 import _profiles
 
@@ -247,7 +247,7 @@ def test_k8s_start_overlays_runtime_process_scheduling_env(monkeypatch):
     """start() overlays the runtime's OWN process env (RUNTIME_K8S_* set by the chart on the runtime
     Deployment) onto the spawn override — spec.env, built per-workload by meeting-api/agent-api, cannot
     carry these. Proven via _runtime_scheduling_env without a cluster."""
-    from runtime_kernel.k8s_backend import _runtime_scheduling_env
+    from vexa_runtime.backends.k8s.backend import _runtime_scheduling_env
     monkeypatch.setenv("RUNTIME_K8S_TOLERATIONS", json.dumps(_TOL))
     monkeypatch.setenv("RUNTIME_K8S_NODE_SELECTOR", json.dumps(_SEL))
     overlay = _runtime_scheduling_env()
@@ -265,8 +265,8 @@ def test_process_backend_reads_the_mount_set_without_binding(tmp_path):
     plan is unavailable and the spawn degrades loudly to shared-trust, which is exactly this path.
     Under a ROOT runtime the same spawn names no subject, so it is refused (test_isolation_root.py
     covers the isolated spawn)."""
-    from runtime_kernel.isolation import IsolationRefused
-    from runtime_kernel.process_backend import ProcessBackend
+    from vexa_runtime.backends.process.identity import IsolationRefused
+    from vexa_runtime.backends.process.backend import ProcessBackend
     mounts = [
         {"slug": "seed", "path": str(tmp_path / "u1"), "primary": True, "write": True},
         {"slug": "shared-x", "path": str(tmp_path / "shared"), "write": True},
@@ -451,7 +451,7 @@ def test_k8s_no_secret_mount_no_mount_check():
 
 # ── WS-S3: the s3 workspace backend — nothing backs the store on the substrate ──────────────────
 def test_the_s3_backend_binds_nothing_on_docker_and_a_private_emptydir_on_k8s(monkeypatch):
-    from runtime_kernel.mounts import EMPTYDIR_SOURCE
+    from vexa_runtime.spec.mounts import EMPTYDIR_SOURCE
 
     env = _env([{"slug": "u1", "path": "/workspaces/u1", "write": True}], source=EMPTYDIR_SOURCE)
     assert workspace_binds(env) == []

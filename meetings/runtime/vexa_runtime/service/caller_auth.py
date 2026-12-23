@@ -29,7 +29,7 @@ MIN_TOKEN_BYTES = 32
 def _published_tokens() -> frozenset[str]:
     """The literals that must never be the caller token: the ``forbidden_values`` the runtime's
     config.v1 declaration lists for it (the one list; the boot preflight checks the same)."""
-    from .config_preflight import load_declaration
+    from vexa_runtime.service.declared_settings import load_declaration
 
     entry = next(k for k in load_declaration()["keys"] if k["key"] == TOKEN_ENV)
     return frozenset(entry.get("forbidden_values") or ())

@@ -7,7 +7,7 @@
 """
 import pytest
 
-from runtime_kernel import (
+from vexa_runtime import (
     Enforcer,
     FakeClock,
     ProcessBackend,
@@ -17,7 +17,7 @@ from runtime_kernel import (
     StopReason,
     WorkloadSpec,
 )
-from runtime_kernel.profiles import ProfileRegistry, Runnable
+from vexa_runtime.profiles.deployment import ProfileRegistry, Runnable
 
 
 def _runtime(clock, quota=None):
@@ -95,7 +95,7 @@ def test_profile_idle_timeout_zero_disables_idle_limit():
     """meeting-bot pins idle_timeout 0 (managed externally) → enforcement never idle-stops it."""
     clock = FakeClock(start=0.0)
     reg = ProfileRegistry(
-        {"meeting-bot": __import__("runtime_kernel.profiles", fromlist=["Profile"]).Profile(
+        {"meeting-bot": __import__("vexa_runtime.profiles.deployment", fromlist=["Profile"]).Profile(
             name="meeting-bot", runnable=Runnable(command=["sleep", "300"]), idle_timeout_sec=0
         )}
     )

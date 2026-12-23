@@ -22,24 +22,24 @@ from urllib.parse import quote
 
 import requests_unixsocket
 
-from .backend import WorkloadHandle
-from .models import Resources
-from .mounts import workspace_binds
-from .profiles import BOT_SECRET_FILE_ENV, Runnable, hands_subscription
-from .userns import container_profile
-from .workload_env import bot_invocation, forwarded_env, name_component
+from vexa_runtime.backends.port import WorkloadHandle
+from vexa_runtime.spec.shapes import Resources
+from vexa_runtime.spec.mounts import workspace_binds
+from vexa_runtime.profiles.deployment import BOT_SECRET_FILE_ENV, Runnable, hands_subscription
+from vexa_runtime.backends.process.userns import container_profile
+from vexa_runtime.spec.env import bot_invocation, forwarded_env, name_component
 
 MANAGED_LABEL = "runtime.managed"
 WORKLOAD_ID_LABEL = "runtime.workload_id"
 _COMPOSE_LABEL = "com.docker.compose.project"
 
-logger = logging.getLogger("runtime_kernel.docker_backend")
+logger = logging.getLogger("vexa_runtime.backends.docker.backend")
 
 _PROFILE_CACHE: dict[str, str] = {}
 
 
 def _userns_profile() -> str:
-    """The user-namespace seccomp profile (runtime_kernel/seccomp-userns.json) for the Docker API, read
+    """The user-namespace seccomp profile (vexa_runtime/backends/process/seccomp-userns.json) for the Docker API, read
     once. Unreadable → empty, said loudly: the bot then starts under the daemon's default profile."""
     if "profile" not in _PROFILE_CACHE:
         try:
@@ -281,7 +281,7 @@ class DockerBackend:
 
         # Workspace mount set (Workspace primitive + WP-A1.1): the dispatch's granted git folders are
         # PORTED IN, not cloned. The mount plumbing is SHARED across all three backends
-        # (runtime_kernel.mounts.workspace_binds): one bind PER MOUNT, so the container physically
+        # (vexa_runtime.spec.mounts.workspace_binds): one bind PER MOUNT, so the container physically
         # contains ONLY this dispatch's workspaces — a named-volume store rides the Mounts API's
         # VolumeOptions.Subpath (REQUIRES engine ≥ v26; older engines fail the create loudly).
         # Read-only roles are enforced by the bind itself, not just the commit token.

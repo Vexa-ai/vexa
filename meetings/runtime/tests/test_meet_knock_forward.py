@@ -6,7 +6,7 @@ between them and the guest-state wipe are deployment settings: set on the runtim
 change needs no new image; it applies to bots spawned after the runtime restarts with it.
 Whether bots accept Meet's recording notice travels the same way.
 """
-from runtime_kernel.profiles import default_registry
+from vexa_runtime.profiles.deployment import default_registry
 
 KEYS = ("VEXA_GOOGLE_JOIN_MAX_KNOCKS", "VEXA_GOOGLE_REKNOCK_BACKOFF_MS", "VEXA_GOOGLE_REKNOCK_WIPE",
         "VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE")

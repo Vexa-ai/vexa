@@ -9,8 +9,8 @@ Two layers:
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
-from runtime_kernel import CallbackQueue, Runtime
-from runtime_kernel.api import create_app
+from vexa_runtime import CallbackQueue, Runtime
+from vexa_runtime.app import create_app
 
 from _caller import TOKEN, caller_client
 

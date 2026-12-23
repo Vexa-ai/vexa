@@ -14,11 +14,11 @@ from collections import Counter
 
 import pytest
 
-from runtime_kernel import k8s_backend
-from runtime_kernel.api import create_app
-from runtime_kernel.callbacks import CallbackQueue
-from runtime_kernel.kernel import Runtime
-from runtime_kernel.profiles import Runnable
+from vexa_runtime.backends.k8s import backend as k8s_backend
+from vexa_runtime.app import create_app
+from vexa_runtime.workload.events import CallbackQueue
+from vexa_runtime.workload.runtime import Runtime
+from vexa_runtime.profiles.deployment import Runnable
 
 from _caller import TOKEN, caller_client
 from k8s_fake import FakeApi

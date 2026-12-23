@@ -16,15 +16,15 @@ import json
 
 import pytest
 
-import runtime_kernel.k8s_backend as k8s_backend
+import vexa_runtime.backends.k8s.backend as k8s_backend
 from k8s_fake import FakeApi
-from runtime_kernel import Runtime
-from runtime_kernel.api import create_app
-from runtime_kernel.k8s_backend import K8sBackend, build_pod
-from runtime_kernel.models import WorkloadSpec
-from runtime_kernel.pod_scheduling import PodScheduling
-from runtime_kernel.profiles import Runnable, default_registry
-from runtime_kernel.workload_env import StoreConfig
+from vexa_runtime import Runtime
+from vexa_runtime.app import create_app
+from vexa_runtime.backends.k8s.backend import K8sBackend, build_pod
+from vexa_runtime.spec.shapes import WorkloadSpec
+from vexa_runtime.backends.k8s.placement import PodScheduling
+from vexa_runtime.profiles.deployment import Runnable, default_registry
+from vexa_runtime.spec.env import StoreConfig
 
 from _caller import TOKEN, caller_client
 from test_worker_image import _create_payload
@@ -213,7 +213,7 @@ def test_a_malformed_value_stops_the_registry_by_name(monkeypatch, prefix, suffi
 
 
 def test_a_malformed_value_stops_the_production_boot(monkeypatch):
-    from runtime_kernel.__main__ import build_production_app
+    from vexa_runtime.__main__ import build_production_app
 
     monkeypatch.setenv("RUNTIME_BACKEND", "process")
     monkeypatch.delenv("REDIS_URL", raising=False)
@@ -311,7 +311,7 @@ def test_a_valid_runtime_wide_placement_boots(monkeypatch):
 # ── spawned Pods are hardened (RT5-6) ───────────────────────────────────────────────────────────
 
 def test_spawned_pods_drop_every_capability_but_the_profiles(monkeypatch):
-    from runtime_kernel.profiles import WORKER_CAPABILITIES
+    from vexa_runtime.profiles.deployment import WORKER_CAPABILITIES
 
     bot = _pod("meeting-bot")["spec"]["containers"][0]["securityContext"]
     worker = _pod("agent")["spec"]["containers"][0]["securityContext"]
@@ -356,8 +356,8 @@ def test_the_operator_narrows_a_class_capabilities(monkeypatch):
 
 
 def test_a_profile_whose_image_runs_non_root_requires_it():
-    from runtime_kernel.k8s_backend import build_pod
-    from runtime_kernel.profiles import Runnable
+    from vexa_runtime.backends.k8s.backend import build_pod
+    from vexa_runtime.profiles.deployment import Runnable
 
     pod = build_pod(name="p", workload_id="w", runnable=Runnable(image="i", run_as_non_root=True), env={},
                     namespace=None, resources=None)

@@ -7,8 +7,8 @@ import jsonschema
 from fastapi.testclient import TestClient
 from referencing import Registry, Resource
 
-from runtime_kernel import Runtime
-from runtime_kernel.api import create_app
+from vexa_runtime import Runtime
+from vexa_runtime.app import create_app
 
 from _caller import TOKEN, caller_client
 

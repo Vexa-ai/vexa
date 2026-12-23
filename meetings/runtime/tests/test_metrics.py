@@ -3,8 +3,9 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-from runtime_kernel import Runtime, metrics
-from runtime_kernel.api import create_app
+from vexa_runtime import Runtime
+from vexa_runtime.service import metrics
+from vexa_runtime.app import create_app
 
 from _caller import TOKEN, caller_client
 

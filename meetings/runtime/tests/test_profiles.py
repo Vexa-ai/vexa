@@ -15,8 +15,8 @@ import jsonschema
 from referencing import Registry, Resource
 
 import pytest
-from runtime_kernel import default_registry
-from runtime_kernel.profiles import Runnable, apply_command_overrides, worker_image_for
+from vexa_runtime import default_registry
+from vexa_runtime.profiles.deployment import Runnable, apply_command_overrides, worker_image_for
 
 MEETINGS = Path(__file__).resolve().parents[2]
 INVOCATION_SCHEMA = json.loads(
@@ -241,7 +241,7 @@ def test_command_overrides_ignore_blank_env(monkeypatch):
 @pytest.mark.parametrize("invocation, given", [
     ('{"voiceAgentEnabled": true}', True), ('{"voiceAgentEnabled": false}', False), ("{}", False), ("not json", False), ("[]", False)])
 def test_only_a_bot_that_speaks_is_given_the_speech_credential(invocation, given):
-    from runtime_kernel.workload_env import StoreConfig, workload_env
+    from vexa_runtime.spec.env import StoreConfig, workload_env
 
     env = workload_env({"VEXA_BOT_CONFIG": invocation, "TTS_API_TOKEN": "tts-token-0123", "TTS_VOICE": "alloy"}, StoreConfig())
     assert ("TTS_API_TOKEN" in env) is given and env["TTS_VOICE"] == "alloy"

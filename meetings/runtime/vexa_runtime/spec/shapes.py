@@ -7,7 +7,7 @@ from typing import Optional
 
 from pydantic import BaseModel, Field, field_validator
 
-from .pod_scheduling import validate_avoid_nodes
+from vexa_runtime.backends.k8s.placement import validate_avoid_nodes
 
 
 class RuntimeState(str, Enum):

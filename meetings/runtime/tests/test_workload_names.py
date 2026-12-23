@@ -15,11 +15,11 @@ import re
 
 import pytest
 
-import runtime_kernel.k8s_backend as k8s_backend
+import vexa_runtime.backends.k8s.backend as k8s_backend
 from k8s_fake import FakeApi
-from runtime_kernel.docker_backend import DockerBackend, docker_name
-from runtime_kernel.k8s_backend import K8sBackend, k8s_label_value, k8s_name
-from runtime_kernel.profiles import Runnable
+from vexa_runtime.backends.docker.backend import DockerBackend, docker_name
+from vexa_runtime.backends.k8s.backend import K8sBackend, k8s_label_value, k8s_name
+from vexa_runtime.profiles.deployment import Runnable
 
 DNS1123 = re.compile(r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?$")
 LABEL_VALUE = re.compile(r"^[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$")
@@ -127,7 +127,7 @@ def test_docker_names_an_id_it_would_refuse_validly_and_distinctly(session):
 def test_the_process_backend_logs_inside_its_log_dir(monkeypatch, tmp_path, workload_id):
     import sys
 
-    from runtime_kernel.process_backend import ProcessBackend
+    from vexa_runtime.backends.process.backend import ProcessBackend
 
     log_dir = tmp_path / "logs"
     monkeypatch.setenv("PROCESS_LOG_DIR", str(log_dir))

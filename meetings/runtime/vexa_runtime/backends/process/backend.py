@@ -25,18 +25,18 @@ import subprocess
 import tempfile
 from typing import Optional
 
-from .backend import WorkloadHandle
-from .isolation import (
+from vexa_runtime.backends.port import WorkloadHandle
+from vexa_runtime.backends.process.identity import (
     HOMES_ROOT, ChildIdentity, IsolationRefused, StagedFile, WorkloadUids, apply_process_isolation,
     child_env_for, group_ids, make_home, open_trusted_dir, plan_process_isolation, preexec_for,
     remove_home, sweep_homes,
 )
-from .models import Resources
-from .mounts import mount_set
-from .profiles import Runnable, hands_subscription
-from .workload_env import child_environment, name_component
+from vexa_runtime.spec.shapes import Resources
+from vexa_runtime.spec.mounts import mount_set
+from vexa_runtime.profiles.deployment import Runnable, hands_subscription
+from vexa_runtime.spec.env import child_environment, name_component
 
-log = logging.getLogger("runtime_kernel.process")
+log = logging.getLogger("vexa_runtime.process")
 
 # How much of a failed workload's log lands in the runtime log line (the full file stays on disk).
 _TAIL_BYTES = 4096
@@ -157,7 +157,7 @@ class ProcessBackend:
         if not runnable.command:
             raise ValueError("process backend requires a command")
         # Workspace mount set (WP-A1.1): the lite/process backend shares the HOST filesystem — there is
-        # nothing to bind, so tenant isolation is POSIX instead (runtime_kernel.isolation): under a
+        # nothing to bind, so tenant isolation is POSIX instead (vexa_runtime.backends.process.identity): under a
         # root runtime every child drops to a non-root uid — its subject's for a workspace dispatch,
         # its own for anything else — with a fresh private HOME. Anything that stops that refuses
         # the spawn. A non-root runtime's children run as its own uid (said loudly for a dispatch).

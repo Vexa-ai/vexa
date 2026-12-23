@@ -3,7 +3,7 @@
 Agent-dispatch workers get a ``vexa-worker-*`` container name (the workload id / Stream topics / reaper
 keys are untouched) and ``vexa.role``/``vexa.kind`` labels; non-agent workloads pass through unchanged.
 """
-from runtime_kernel.docker_backend import DockerBackend, _worker_naming
+from vexa_runtime.backends.docker.backend import DockerBackend, _worker_naming
 
 
 def test_meet_worker_named_and_labelled():

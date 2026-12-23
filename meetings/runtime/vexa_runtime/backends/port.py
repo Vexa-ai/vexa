@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Optional, Protocol, runtime_checkable
 
-from .models import Resources
-from .profiles import Runnable
+from vexa_runtime.spec.shapes import Resources
+from vexa_runtime.profiles.deployment import Runnable
 
 
 class WorkloadHandle:

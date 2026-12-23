@@ -9,8 +9,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from runtime_kernel import docker_backend
-from runtime_kernel.docker_backend import DockerBackend
+from vexa_runtime.backends.docker import backend as docker_backend
+from vexa_runtime.backends.docker.backend import DockerBackend
 
 IN_PROGRESS = '{"message":"removal of container vexa-w7 is already in progress"}'
 

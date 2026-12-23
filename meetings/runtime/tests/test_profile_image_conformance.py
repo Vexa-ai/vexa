@@ -25,8 +25,8 @@ from pathlib import Path
 
 import pytest
 
-from runtime_kernel import default_registry
-from runtime_kernel.profiles import apply_command_overrides
+from vexa_runtime import default_registry
+from vexa_runtime.profiles.deployment import apply_command_overrides
 
 # meetings/  (the dir holding both `runtime` and `bot`) — same anchor test_profiles.py uses.
 MEETINGS = Path(__file__).resolve().parents[2]
