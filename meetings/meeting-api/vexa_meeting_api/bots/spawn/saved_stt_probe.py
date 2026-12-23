@@ -1,6 +1,6 @@
 """Judge a person's SAVED STT endpoint before a spawn uses it (``VEXA_CHECK_SAVED_STT``).
 
-The question is the one the deployment's own backend is asked (``config_preflight``: the declared
+The question is the one the deployment's own backend is asked (the declared
 ``stt`` probe — a ~1 s audio POST, 401/403 ``unauthorized``, 402 ``exhausted``, 404
 ``invalid_endpoint``, a network failure ``unreachable``, anything else ok), sent through the outbound
 URL guard: every address the host resolves to is checked, the connection is pinned to a checked
@@ -19,11 +19,12 @@ from typing import Dict, Optional, Tuple
 
 import httpx
 
-from vexa_meeting_api.machinery.infra import config_preflight as cp
+from vexa_meeting_api.machinery.infra.declared_settings import START_REFUSING_KINDS, declaration
 from vexa_meeting_api.events.webhooks import ssrf
 from vexa_meeting_api.machinery.infra.env_flags import env_flag
+from vexa_shared.settings_check import IDEMPOTENCY_HEADER, audio_probe_body, new_idempotency_key, probe_url
 
-FAULT_KINDS = frozenset(cp.CONFIG_FAULT_KINDS) | {"internal_address"}
+FAULT_KINDS = START_REFUSING_KINDS | {"internal_address"}
 FAULT_TTL_S = 60.0
 _CACHE_MAX = 4096  # the oldest verdict goes first
 _MAX_TIMEOUT_S = 10.0  # bot-context 5 s + this + the spawn stays under the gateway's 30 s hop
@@ -50,7 +51,7 @@ def enabled() -> bool:
 
 
 def _spec() -> Tuple[dict, float, float]:
-    probe = cp.load_declaration()["capabilities"]["stt"]["probe"]
+    probe = declaration["capabilities"]["stt"]["probe"]
     return probe["http"], min(float(probe.get("timeout_s", 15)), _MAX_TIMEOUT_S), float(probe.get("ttl_s", 900))
 
 
@@ -62,14 +63,14 @@ def probe_endpoint(url: str, token: str) -> dict:
     except ssrf.SSRFError as exc:
         kind = "unreachable" if "could not be resolved" in str(exc) else "internal_address"
         return {"ok": False, "kind": kind, "status": None}
-    content_type, body = cp.audio_probe_body("whisper-1")
-    headers = {"Content-Type": content_type, cp.IDEMPOTENCY_HEADER: cp.new_idempotency_key()}
+    content_type, body = audio_probe_body("whisper-1")
+    headers = {"Content-Type": content_type, IDEMPOTENCY_HEADER: new_idempotency_key()}
     if (token or "").strip():
         headers["Authorization"] = f"Bearer {token.strip()}"
     try:
         transport = ssrf.build_pinned_sync_transport(resolver=resolver)
         with httpx.Client(transport=transport, follow_redirects=False, timeout=timeout) as client:
-            status = client.post(cp.probe_url(url, http["path"]), content=body, headers=headers).status_code
+            status = client.post(probe_url(url, http["path"]), content=body, headers=headers).status_code
     except ssrf.SSRFError:
         return {"ok": False, "kind": "internal_address", "status": None}
     except Exception:  # noqa: BLE001 — the text may carry the URL; discarded

@@ -58,7 +58,7 @@ def _require_config(env: "os._Environ | dict | None" = None) -> None:
     (stt · object_storage, incl. the STT live auth probe) are logged here and exposed on
     ``/health``; they never block boot.
     """
-    from vexa_meeting_api.machinery.infra.config_preflight import preflight
+    from vexa_meeting_api.machinery.infra.declared_settings import preflight
     from vexa_meeting_api.boot.health_rows import capability_rows
 
     preflight(env, capability_rows)
@@ -77,7 +77,7 @@ def _redis_workload_acl(env: "os._Environ | dict | None" = None) -> str:
     raises — a typo must not quietly read as the default, which is what agent-api already refuses and
     what this service used to do: it compared the value to ``"shared"`` and treated everything else,
     ``Shared`` and ``share`` included, as ``per-workload``."""
-    from vexa_meeting_api.machinery.infra.config_preflight import ConfigError
+    from vexa_meeting_api.machinery.infra.declared_settings import ConfigError
 
     env = os.environ if env is None else env
     raw = env.get("REDIS_WORKLOAD_ACL")
@@ -96,7 +96,7 @@ def _auth_session_at_boot(env: "os._Environ | dict | None" = None) -> None:
     root key refuses the boot, naming the variables and never a value. Off, nothing is checked."""
     from vexa_meeting_api.bots.spawn.auth_session import auth_session_config
     from vexa_meeting_api.bots.spawn.ports import AuthSessionNotConfigured
-    from vexa_meeting_api.machinery.infra.config_preflight import ConfigError
+    from vexa_meeting_api.machinery.infra.declared_settings import ConfigError
 
     try:
         auth_session_config(env)
@@ -109,7 +109,7 @@ def _capture_signal_default_at_boot(env: "os._Environ | dict | None" = None) -> 
     boot naming the key: whether meetings are taped is a data-protection decision, and neither side
     of it may be picked for the operator by a typo."""
     from vexa_meeting_api.bots.spawn.env_flags import InvalidDeploymentFlag, capture_signal_default
-    from vexa_meeting_api.machinery.infra.config_preflight import ConfigError
+    from vexa_meeting_api.machinery.infra.declared_settings import ConfigError
 
     env = os.environ if env is None else env
     try:
@@ -122,7 +122,7 @@ def _calendar_feed_allow_at_boot(env: "os._Environ | dict | None" = None):
     """``VEXA_CALENDAR_FEED_ALLOW``, parsed once at boot (P14/P18). A bad entry — a wildcard, a
     network overlapping loopback or cloud metadata, a malformed name — refuses the boot naming it."""
     from vexa_meeting_api.schedule.calendar_sync.adapters import FEED_ALLOW_ENV, feed_allowance
-    from vexa_meeting_api.machinery.infra.config_preflight import ConfigError
+    from vexa_meeting_api.machinery.infra.declared_settings import ConfigError
 
     env = os.environ if env is None else env
     try:
@@ -136,7 +136,7 @@ def _calendar_changeover_at_boot(env: "os._Environ | dict | None" = None):
     value that is not a time with an offset refuses the boot naming it; set ones are written to the log,
     so an operator can see that every replica holds the same."""
     from vexa_meeting_api.schedule.calendar_sync.changeover import local_time_changeover
-    from vexa_meeting_api.machinery.infra.config_preflight import ConfigError
+    from vexa_meeting_api.machinery.infra.declared_settings import ConfigError
 
     try:
         changeover = local_time_changeover(env)
@@ -155,7 +155,7 @@ def _meeting_host_allow_at_boot(env: "os._Environ | dict | None" = None):
     """``VEXA_MEETING_HOST_ALLOW``, parsed once at boot. A bad entry — a wildcard, a network
     overlapping loopback or cloud metadata, a malformed name — refuses the boot naming it."""
     from vexa_meeting_api.bots.spawn.meeting_host import MEETING_HOST_ALLOW_ENV, meeting_host_allowance
-    from vexa_meeting_api.machinery.infra.config_preflight import ConfigError
+    from vexa_meeting_api.machinery.infra.declared_settings import ConfigError
 
     env = os.environ if env is None else env
     try:
@@ -168,7 +168,7 @@ def _auto_join_block_at_boot(env: "os._Environ | dict | None" = None):
     """``VEXA_AUTO_JOIN_BLOCK``, parsed once at boot. A bad entry refuses the boot naming it: a
     block list that silently matched nothing would send bots where the operator forbade them."""
     from vexa_meeting_api.bots.spawn.auto_join.block_list import BLOCK_ENV, deployment_block
-    from vexa_meeting_api.machinery.infra.config_preflight import ConfigError
+    from vexa_meeting_api.machinery.infra.declared_settings import ConfigError
 
     env = os.environ if env is None else env
     try:
@@ -183,7 +183,7 @@ def _transcription_language_at_boot(env: "os._Environ | dict | None" = None) -> 
     transcription-language.v1 refuses stops the boot naming the variable and the fix, instead of
     being found by the first spawn."""
     from vexa_meeting_api.bots.transcription_language import LanguageRefused, deployment_tier
-    from vexa_meeting_api.machinery.infra.config_preflight import ConfigError
+    from vexa_meeting_api.machinery.infra.declared_settings import ConfigError
 
     try:
         deployment_tier(env)
@@ -196,7 +196,7 @@ def _bot_hot_source_at_boot() -> None:
     but malformed, not importable, or whose factory raises refuses the boot naming it; a source that cannot read
     later is not a boot failure (the last good rollout serves)."""
     from vexa_meeting_api.bots.hot.store import at_boot
-    from vexa_meeting_api.machinery.infra.config_preflight import ConfigError
+    from vexa_meeting_api.machinery.infra.declared_settings import ConfigError
 
     try:
         at_boot()
@@ -224,7 +224,7 @@ def _identity_key():
     unreadable, or is anything but an Ed25519 public key (the private key included: a verifier that
     holds it could sign), stops the boot naming the fault, never the key."""
     from vexa_meeting_api.doors.inbound import identity_token
-    from vexa_meeting_api.machinery.infra.config_preflight import ConfigError
+    from vexa_meeting_api.machinery.infra.declared_settings import ConfigError
 
     try:
         return identity_token.read_verify_key(os.environ.get("VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE", ""))

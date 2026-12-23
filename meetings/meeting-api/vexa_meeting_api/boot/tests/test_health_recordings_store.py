@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from vexa_meeting_api.machinery.infra import config_preflight as cp
+from vexa_meeting_api.machinery.infra import declared_settings as cp
 from vexa_meeting_api import create_app
 
 S3_KEYS = ("MINIO_ACCESS_KEY", "MINIO_SECRET_KEY")
@@ -49,7 +49,7 @@ def test_the_s3_row_is_the_declared_one(monkeypatch, backend):
 def test_the_boot_log_says_what_health_says(store, settings, caplog):
     from vexa_meeting_api.boot.health_rows import capability_rows
 
-    required = {e["key"]: "x" * 40 for e in cp.load_declaration()["keys"] if e.get("class") == "required-explicit"}
+    required = {e["key"]: "x" * 40 for e in cp.declaration["keys"] if e.get("class") == "required-explicit"}
     with caplog.at_level("INFO"):
         cp.preflight({**required, "STORAGE_BACKEND": store, **settings}, capability_rows)
     assert f"capability object_storage: {cp.CONFIGURED}" in caplog.text

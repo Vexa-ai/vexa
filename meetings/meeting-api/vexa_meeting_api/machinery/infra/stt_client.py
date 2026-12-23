@@ -14,7 +14,7 @@ from typing import Awaitable, Callable, Optional
 
 import httpx
 
-from vexa_meeting_api.machinery.infra.config_preflight import probe_url
+from vexa_shared.settings_check import probe_url
 from vexa_meeting_api.machinery.infra.logs import log_event
 from vexa_meeting_api.doors.outbound.text_mask import MASK, mask
 

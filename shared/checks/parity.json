@@ -136,9 +136,6 @@
           "path": "meetings/clients/mcp/src/vexa_mcp/config_preflight.py"
         },
         {
-          "path": "meetings/meeting-api/vexa_meeting_api/machinery/infra/config_preflight.py"
-        },
-        {
           "path": "meetings/runtime/src/runtime_kernel/config_preflight.py"
         },
         {

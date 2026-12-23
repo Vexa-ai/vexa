@@ -211,7 +211,7 @@ def test_a_zoom_front_door_on_the_operator_list_is_admitted(monkeypatch):
                                  "https://jitsi.corp.example", "0.0.0.0/0"])
 def test_a_malformed_list_refuses_the_boot(raw):
     from vexa_meeting_api.__main__ import _meeting_host_allow_at_boot
-    from vexa_meeting_api.machinery.infra.config_preflight import ConfigError
+    from vexa_meeting_api.machinery.infra.declared_settings import ConfigError
 
     with pytest.raises(ConfigError, match="VEXA_MEETING_HOST_ALLOW"):
         _meeting_host_allow_at_boot({"VEXA_MEETING_HOST_ALLOW": raw})
