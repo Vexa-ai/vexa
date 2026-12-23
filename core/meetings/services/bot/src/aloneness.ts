@@ -152,21 +152,11 @@ export const silenceAlonenessAdapter: AlonenessAdapter = {
  * The deaf-leave guard (#1192): connected streams delivering NOTHING are a broken capture chain,
  * never an empty room.
  *
- * ── the one predicate, and why it has to be one ──────────────────────────────────────────────────
- * Two open defects meet on this seam and pull the SAME latch in opposite directions:
- *
- *   #866 (PR #887, @Ayush7614) — an empty mixed-lane room never reaches `left_alone` at all,
- *     because remote-audio ready is latched only once `createMixedAudioCapture` starts, which needs
- *     at least one connected stream. A bot alone from the first second burns to the 4h cap.
- *   #1192 (this) — a bot whose capture chain dies mid-meeting hears nothing, lets the silence
- *     window expire, and leaves a LIVE meeting as `completed(left_alone)`: a recorded success.
- *
- * Frame arrival alone cannot tell those apart — both look like "no frames". #887 fixes #866 by
- * latching ready EARLIER (capture attached, could hear), which is the correct fix at the point of
- * introduction; but on its own it also removes the accidental protection that a never-started
- * capture could never latch ready, so it makes #1192 fire MORE readily, not less. Neither change is
- * safe alone. What separates the two cases is a bit neither PR had: whether any remote stream is
- * CURRENTLY connected and live. With it, one predicate covers both:
+ * ── one predicate for two cases ──────────────────────────────────────────────────────────────────
+ * Frame arrival alone cannot tell an empty room (#866) from a capture chain that died (#1192): both
+ * look like "no frames". Capture reports ready as soon as it is attached, before any stream exists,
+ * so an empty room reaches the silence window; what separates the two cases is whether a remote
+ * stream is CURRENTLY connected and live:
  *
  *   | capture attached | streams live now | frames arriving | truth                | outcome        |
  *   |------------------|------------------|-----------------|----------------------|----------------|
@@ -176,9 +166,6 @@ export const silenceAlonenessAdapter: AlonenessAdapter = {
  *   | yes              | >=1              | none for a window| deaf bot (#1192)    | hold, repair,  |
  *   |                  |                  |                 |                      | then leave     |
  *   | yes              | unknown (gmeet)  | —               | no presence oracle   | silence window |
- *
- * Row 2 is #887's; row 4 is this guard's; the guard is written so row 2 stays correct whether #887
- * has landed or not (before it, the row is simply unreachable — never wrong).
  *
  * It is a VETO-ONLY adapter and returns `alone` to mean "no objection" — abstaining, not voting to
  * leave. Composed with the silence adapter (the shipped default) that reads correctly; alone in an

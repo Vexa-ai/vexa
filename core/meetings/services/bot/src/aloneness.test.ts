@@ -463,36 +463,33 @@ function fixture(windowMs = 1_000, extra: {
   check('a momentary zero inside the staleness window does not evict', fired === 0);
 }
 
-// (j) the #866/#887 composition — the row this guard must NOT break.
+// (j) ready without a stream (#866), the row this guard must NOT break.
 //
-// PR #887 (@Ayush7614, issue #866) latches remote-audio ready when the mix DESTINATION attaches
-// rather than when the first PCM frame arrives, so a bot alone from the first second can still
-// leave. That is the earlier-latch world; it is also precisely the world in which a never-started
-// capture reaches the silence window instead of failing closed, which is why the guard has to be
-// able to tell the two apart. These two timelines simulate #887's latch directly — `ready()` with
-// ZERO frames ever delivered — and pin both outcomes.
+// Capture reports ready when it is attached, not when the first PCM frame arrives, so a bot alone
+// from the first second can leave. The guard has to tell that room from one where streams are live
+// and nothing is delivered. Both timelines call `ready()` with ZERO frames ever delivered.
 {
-  // Empty room, #887's latch: capture attached, page reports zero connected streams, nothing ever
-  // arrives. The guard must ABSTAIN so #866's fix works: the bot leaves.
+  // Empty room: capture attached, page reports zero connected streams, nothing ever
+  // arrives. The guard must ABSTAIN: the bot leaves.
   const f = fixture(1_000, { adapters: [silenceAlonenessAdapter, createDeafCaptureGuardAdapter({ stalenessMs: 5_000 })] });
   let fired = 0;
-  f.activity.ready();                       // #887: ready without a single frame
+  f.activity.ready();                       // ready without a single frame
   f.activity.observeStreamPresence(0);      // an empty room reports zero, not unknown
   f.source.onAlone(() => fired++);
   f.clock.advance(1_001); f.scheduler.tick();
-  check('#866/#887: ready-with-no-frames + zero streams still resolves alone', fired === 1);
+  check('#866: ready-with-no-frames + zero streams still resolves alone', fired === 1);
 }
 {
-  // The same latch, an occupied room, capture dead on arrival: streams connected, nothing ever
-  // delivered. Without the guard #887 would turn this into a `left_alone` on a live meeting —
+  // An occupied room, capture dead on arrival: streams connected, nothing ever
+  // delivered. Without the guard this would be a `left_alone` on a live meeting —
   // which is #1192. The guard must OBJECT.
   const f = fixture(1_000, { adapters: [silenceAlonenessAdapter, createDeafCaptureGuardAdapter({ stalenessMs: 5_000 })] });
   let fired = 0;
-  f.activity.ready();                       // #887: ready without a single frame
+  f.activity.ready();                       // ready without a single frame
   f.activity.observeStreamPresence(2);      // …but two remote streams are live
   f.source.onAlone(() => fired++);
   f.clock.advance(1_001); f.scheduler.tick();
-  check('#1192 under #887: ready-with-no-frames + live streams withholds left_alone', fired === 0);
+  check('#1192: ready-with-no-frames + live streams withholds left_alone', fired === 0);
   check('…and says so', f.logs.some((l) => l.includes('capture-fault suspected')));
 }
 

@@ -994,15 +994,24 @@ export async function startCaptureBridge(
       };
       const setupPerTrack = (): void => {
         reportPerTrackPresence();
-        const streams = (w.__vexaCapturedRemoteAudioStreams || []) as Array<{ id: string }>;
-        if (!streams.length) return;
         if (!w.__vexaTrackCtx) {
-          w.__vexaTrackCtx = new (globalThis as any).AudioContext({ sampleRate: 16000 });
+          // Created before the first track so an empty room can report ready (#866). Best-effort:
+          // a page without AudioContext must still get the active-speaker watcher below.
+          try {
+            w.__vexaTrackCtx = new (globalThis as any).AudioContext({ sampleRate: 16000 });
+          } catch (e: any) {
+            w.logBot?.('[pertrack] audio context unavailable: ' + String(e));
+            return;
+          }
           w.__vexaTrackCtx.resume?.();
           w.__vexaTrackEpochMs = Date.now() - performance.now();
           w.__vexaTrackCaps = new Map();
           w.__vexaTrackNextCh = 0;
+          void w.__vexaRemoteAudioReady?.();
+          w.logBot?.('[pertrack] remote-audio ready (capture context attached)');
         }
+        const streams = (w.__vexaCapturedRemoteAudioStreams || []) as Array<{ id: string }>;
+        if (!streams.length) return;
         const ctx = w.__vexaTrackCtx;
         const SR = 16000, SILENCE = 0.005;
         for (const s of streams) {
@@ -1095,9 +1104,14 @@ export async function startCaptureBridge(
       // not `muted` (a remote track mutes when packets stop arriving). Node-side the count is
       // sticky over a staleness window, so the DTX gap between talk spurts cannot read as an
       // empty room.
+      //
+      // Before anything is connected the walk covers the streams the page HAS: ready is latched
+      // without a stream, so "nothing connected yet" must not read as "nobody here".
       const reportStreamPresence = (): void => {
         let live = 0;
-        for (const s of (w.__vexaMixStreamRefs || []) as Array<any>) {
+        const connected = (w.__vexaMixStreamRefs || []) as Array<any>;
+        const known = connected.length ? connected : (w.__vexaCapturedRemoteAudioStreams || []) as Array<any>;
+        for (const s of known) {
           try {
             const tracks = s?.getAudioTracks ? s.getAudioTracks() : [];
             for (const t of tracks) {
@@ -1109,8 +1123,37 @@ export async function startCaptureBridge(
         w.__vexaQuietAt = null;
         try { w.__vexaStreamPresence?.(live, quiet); } catch { /* presence must never break capture */ }
       };
+      // Readiness (#866): `left_alone` fails closed until capture reports ready. Ready means the
+      // mix destination exists, so capture could hear; it does not wait for a stream or a frame,
+      // because an empty room has neither and must still reach the silence window. Capture start
+      // reports ready again below, which re-arms the window from that moment.
+      //
+      // Creating the AudioContext is best-effort: the speaker watchers below do not depend on it.
+      const ensureMixDestination = (): boolean => {
+        if (w.__vexaMixDest) return true;
+        try {
+          if (!w.__vexaMixCtx) {
+            const AC = (globalThis as any).AudioContext || (globalThis as any).webkitAudioContext;
+            if (typeof AC !== 'function') throw new Error('AudioContext unavailable');
+            w.__vexaMixCtx = new AC({ sampleRate: 16000 });
+            w.__vexaMixCtx.resume?.();
+          }
+          w.__vexaMixDest = w.__vexaMixCtx.createMediaStreamDestination();
+          w.__vexaMixSeen = w.__vexaMixSeen ?? new Set();
+          return true;
+        } catch (e) {
+          w.logBot?.('[mixed] mix destination unavailable: ' + String(e));
+          return false;
+        }
+      };
       const setupMix = (): void => {
         reportStreamPresence();
+        if (!ensureMixDestination()) return;
+        if (!w.__vexaRemoteAudioReadyLatched) {
+          w.__vexaRemoteAudioReadyLatched = true;
+          void w.__vexaRemoteAudioReady?.();
+          w.logBot?.('[mixed] remote-audio ready (mix destination attached)');
+        }
         let streams = (w.__vexaCapturedRemoteAudioStreams || []) as Array<any>;
         if (isTeams && streams.length) {
           // selectTeamsMixStreams (bundled via VexaBrowserUtils) prefers the server mix and FAILS OPEN
@@ -1177,12 +1220,6 @@ export async function startCaptureBridge(
           w.__vexaMixTopology = n;
           w.__vexaObservation?.('mixed', { type: 'mix-topology', streams: n, tMs: Date.now() }, Date.now());
         };
-        if (!w.__vexaMixCtx) {
-          w.__vexaMixCtx = new (globalThis as any).AudioContext({ sampleRate: 16000 });
-          w.__vexaMixCtx.resume?.();
-          w.__vexaMixDest = w.__vexaMixCtx.createMediaStreamDestination();
-          w.__vexaMixSeen = new Set();
-        }
         for (const s of streams) {
           if (!s || w.__vexaMixSeen.has(s.id)) continue;
           try {
