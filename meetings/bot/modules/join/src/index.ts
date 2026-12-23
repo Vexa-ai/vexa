@@ -64,6 +64,8 @@ export { DEFAULT_JOIN_POLICY, normalizeJoinPolicy, setJoinPolicy, joinPolicy };
  * joining behaviour away that this image has.
  * 2: Vexa 1.0. A bundle made from the join code before it (1) is refused, and the bot runs its own.
  */
+// Older bundles can start a display server when admission is delayed.
+// Keep the embedded admission handler when a launch requests one of them.
 export const JOIN_API_VERSION = 2;
 /** Set by the bundle build (esbuild define); "baked" when this module is the one inside the image. */
 declare const __JOIN_BUNDLE_VERSION__: string | undefined;

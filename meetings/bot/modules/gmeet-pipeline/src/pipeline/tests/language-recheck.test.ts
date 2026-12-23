@@ -125,5 +125,53 @@ const turns = ['en', 'en', 'en', 'nl', 'nl', 'nl', 'nl', 'nl'];
   void pipe.dispose();
 }
 
+// A quiet voice while the pin is due for a test: every request for it is marked, its answer is judged,
+// and it never moves the pin.
+for (const [name, prob, answered] of [
+  ['a sure answer in another language', 0.95, true],
+  ['an unsure one, asked again with the pin', 0.4, true],
+  ['answers without a score', 0.4, false],
+] as const) {
+  // Voiced syllables, four a second, on a gliding pitch.
+  let phase = 0, at = 0;
+  const voice = (rms: number) => Float32Array.from({ length: FRAME }, () => {
+    const t = at++ / SR;
+    phase += (2 * Math.PI * 140 * (1 + 0.15 * Math.sin(2 * Math.PI * 0.7 * t))) / SR;
+    return rms * 2 * Math.max(0, Math.sin(2 * Math.PI * 4 * t)) * (0.7 * Math.sin(phase) + 0.5 * Math.sin(2 * phase) + 0.5 * Math.sin(3 * phase));
+  });
+  const seen: { hint: string; quiet: boolean }[] = [];
+  const texts: string[] = [];
+  let spoken = 'en';
+  const pipe = createGmeetPipeline({
+    transcribe: async (pcm, _p, hint) => {
+      seen.push({ hint: hint?.language ?? 'free', quiet: hint?.quietVoiceOnly === true });
+      const language = hint?.language ?? spoken;
+      const text = `${language} words of number ${seen.length}`;
+      return { text, language, language_probability: hint?.language ? 1 : spoken === 'en' ? 0.95 : prob, duration: pcm.length / SR,
+        segments: [{ start: 0, end: pcm.length / SR, text, ...(answered || !hint?.quietVoiceOnly ? { avg_logprob: -0.2 } : {}) }] };
+    },
+    sink: { segment: (s) => { texts.push(s.text); }, draft: () => {}, finalize: () => {} },
+    coverageLogIntervalMs: 0, onsetGapMs: 500, languageRecheckMs: 1,
+    config: { submitInterval: 0.05, minAudioDuration: 0.5, confirmThreshold: 1, idleTimeoutSec: 0.1, quietVoice: true },
+  });
+  let ts = 1_800_000_000_000;
+  const turn = async (rms: number) => {
+    for (let i = 0; i < 8; i++) { pipe.feedAudio(0, 'Anna', voice(rms), ts); ts += 250; await sleep(10); }
+    await sleep(700); ts += 2000;
+  };
+  for (let i = 0; i < 3; i++) await turn(0.05);
+  const before = seen.length, shown = texts.length;
+  spoken = 'nl';
+  for (let i = 0; i < 3; i++) await turn(0.006);
+  const quiet = seen.slice(before), late = texts.slice(shown);
+  spoken = 'en';
+  await pipe.dispose();
+  const detail = JSON.stringify({ quiet, late });
+  check(`quiet voice, ${name}: every request is marked`, quiet.length >= 3 && quiet.every((c) => c.quiet), detail);
+  check(`quiet voice, ${name}: the pin stays`, !quiet.some((c) => c.hint === 'nl') && (prob > 0.8 || quiet.some((c) => c.hint === 'en')), detail);
+  check(`quiet voice, ${name}: ${answered ? 'its text is published' : 'nothing is published'}`,
+    answered ? late.length > 0 && late.every((t) => t.startsWith(prob > 0.8 ? 'nl ' : 'en ')) : late.length === 0, detail);
+}
+
 console.log(failed === 0 ? '\n✅ language-recheck: all checks passed' : `\n❌ language-recheck: ${failed} check(s) failed`);
 process.exit(failed === 0 ? 0 : 1);

@@ -107,6 +107,11 @@ const quiet = { log: () => {}, bundleUrls: BUNDLE_URLS };
     check('network error → baked, download_failed', r.join === baked && r.report.fallback === 'download_failed');
   }
   {
+    const bytes = bundleSource('legacy-admission', 1);
+    const r = await loadJoinModule(spec(bytes, 'legacy-admission', { api: 1 }), { keys, fetchImpl: serve(bytes), ...quiet });
+    check('legacy admission code stays out of the worker', r.join === baked && r.report.fallback === 'api_mismatch');
+  }
+  {
     const bytes = bundleSource('v-api', API + 1);
     const r = await loadJoinModule(spec(bytes, 'v-api', { api: API + 1 }), { keys, fetchImpl: serve(bytes), ...quiet });
     check('a bundle for another join api → baked, api_mismatch', r.join === baked && r.report.fallback === 'api_mismatch');
