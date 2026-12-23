@@ -14,7 +14,7 @@ from vexa_meeting_api.boot.status_frames import status_publisher
 from vexa_meeting_api.bots import authority
 from vexa_meeting_api.bots.lifecycle import reconcile as sweeps
 from vexa_meeting_api.bots.lifecycle.status import TransitionSource
-from vexa_meeting_api.bots.lifecycle.reconfigure import workspace_roles_from_env
+from vexa_meeting_api.doors.outbound.workspace_roles import workspace_roles_from_env
 from vexa_meeting_api.bots.spawn import admission_queue as queue
 from vexa_meeting_api.bots.spawn import booking
 from vexa_meeting_api.bots.spawn.auto_join import sweep as auto_join_sweep

@@ -31,7 +31,7 @@ class _Authority:
     configured, mode = True, "enforce"
 
     async def decide(self, request):
-        from vexa_meeting_api.bots.authority.adapters import AllowAllServiceAuthority
+        from vexa_meeting_api.bots.authority import AllowAllServiceAuthority
 
         return await AllowAllServiceAuthority().decide(request)
 

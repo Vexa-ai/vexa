@@ -32,7 +32,6 @@ both, and a meeting that is continued keeps those of the runs before in `meeting
 | `deployment.py` | the one `HotBots` made at start-up |
 | `fakes.py` | a stand-in for a deployment's storage |
 | `errors.py` | how a deployment's hot source fails |
-| `store.py` | one name kept for the start-up code that still imports it from here |
 
 ## The rollout
 

@@ -29,7 +29,7 @@ from vexa_meeting_api.bots.spawn import bot_context
 from vexa_meeting_api.bots import transcription_language as tlang
 from vexa_meeting_api.bots.spawn.auto_join.sweep import auto_join_tick
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
-from vexa_meeting_api.bots.lifecycle.reconfigure import RoleUnavailable
+from vexa_meeting_api.doors.outbound.workspace_roles import RoleUnavailable
 
 USER = 7
 URL = "https://meet.google.com/abc-defg-hij"
