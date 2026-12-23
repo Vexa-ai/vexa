@@ -55,7 +55,6 @@ mcp/
 │   ├── arguments.py          an argument sent as text is read as the value it spells
 │   ├── identity.py           the words for a meeting's identity
 │   ├── reentry.py            the signed identity carried on the way back
-│   ├── taint.py              an answer that carries private data is reported to the Gateway
 │   ├── paths.py              a caller's value is one segment of a path and nothing else
 │   ├── tool_errors.py        a refusal as a structure: what failed, whose fault, whether to try again
 │   ├── notices.py            what is waiting for the person, on the results of meeting tools
