@@ -95,6 +95,9 @@ class Runnable:
     node_name_env: Optional[str] = None
     #: The credential files the runtime hands this workload (see :class:`CredentialFile`).
     credential_files: tuple[CredentialFile, ...] = ()
+    #: One file of the operator's own, bound read-only into this workload by the docker backend. It is
+    #: apart from the runtime's credentials above: a profile with it still receives none of those.
+    secret_file: Optional[CredentialFile] = None
     #: Settings a container workload that receives credentials is given, unless its spec sets them
     #: (where its harness finds the files). A process-backend child has a private HOME instead.
     credential_env: Mapping[str, str] = field(default_factory=dict)
@@ -381,7 +384,24 @@ WORKER_CAPABILITIES = ("CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "KILL", "SET
 SIGNED_IN_PROFILE = "meeting-bot-signed-in"
 
 
-def _meeting_bot_profile(name: str, image: str, bot_tuning_env: dict) -> "Profile":
+#: The host path of one file the operator's own bot image reads, and where the bot finds it.
+BOT_SECRET_FILE_ENV = "RUNTIME_BOT_SECRET_FILE"
+BOT_SECRET_TARGET = "/run/secrets/vexa-bot"
+
+
+def bot_secret_file() -> Optional[CredentialFile]:
+    """``RUNTIME_BOT_SECRET_FILE``, or None when unset. A path the daemon could not bind as named (it is
+    relative, or a ``:`` would split it) is refused at boot, never dropped."""
+    source = os.environ.get(BOT_SECRET_FILE_ENV, "").strip()
+    if not source:
+        return None
+    if not source.startswith("/") or ":" in source:
+        raise ValueError(f"{BOT_SECRET_FILE_ENV} must be an absolute host path without ':'")
+    return CredentialFile(source=source, target=BOT_SECRET_TARGET)
+
+
+def _meeting_bot_profile(name: str, image: str, bot_tuning_env: dict,
+                         secret_file: Optional[CredentialFile] = None) -> "Profile":
     """The meeting-bot profile under ``name`` with ``image``: placement and resources stay the
     meeting-bot's (``_profile_scheduling`` / ``_profile_resources`` keyed "meeting-bot")."""
     return Profile(
@@ -401,6 +421,7 @@ def _meeting_bot_profile(name: str, image: str, bot_tuning_env: dict) -> "Profil
             user_namespaces=True,
             # The bot image runs as a non-root uid (Chromium will not sandbox a root browser).
             run_as_non_root=True,
+            secret_file=secret_file,
         ),
         idle_timeout_sec=0,  # 0 ⇒ managed externally; enforcement skips it
         base_env=bot_tuning_env,
@@ -454,7 +475,7 @@ def default_registry() -> ProfileRegistry:
             # empty makes docker (omit Cmd) and k8s (omit --command) both boot the image entrypoint
             # identically. The process backend (lite) never uses this default — it sets BOT_COMMAND
             # to its in-container launcher (deploy/lite/bin/vexa-bot-launch), applied below.
-            "meeting-bot": _meeting_bot_profile("meeting-bot", browser_image, bot_tuning_env),
+            "meeting-bot": _meeting_bot_profile("meeting-bot", browser_image, bot_tuning_env, bot_secret_file()),
             **({SIGNED_IN_PROFILE: _meeting_bot_profile(SIGNED_IN_PROFILE, signed_in_image, bot_tuning_env)}
                if signed_in_image else {}),
             # Claude Code agent — the in-container worker harness (worker): consumes the

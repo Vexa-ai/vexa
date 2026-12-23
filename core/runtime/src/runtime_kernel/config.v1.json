@@ -550,6 +550,13 @@
       "description": "the image of the meeting-bot-signed-in profile (profiles.py): the bot a company bot account signs in as, and the browser session it is signed in through. Unset, that profile does not exist and meeting-api never asks for it (VEXA_SIGNED_IN_BOT_PROFILE unset)."
     },
     {
+      "key": "RUNTIME_BOT_SECRET_FILE",
+      "class": "defaulted",
+      "default": "(unset: nothing is mounted into a meeting bot)",
+      "targets": [],
+      "description": "docker backend: absolute path, on the Docker host, of one file mounted read-only at /run/secrets/vexa-bot in every meeting-bot container (never the signed-in profile). For an operator's private bot image that needs a secret of its own; the stock image reads nothing there. The file must be readable by the bot's uid (10002). A missing file fails the spawn. The k8s and process backends do not use it."
+    },
+    {
       "key": "BOT_ALONE_SILENCE_WINDOW_MS",
       "class": "defaulted",
       "default": "600000",
