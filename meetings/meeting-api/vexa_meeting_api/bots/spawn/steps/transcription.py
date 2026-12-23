@@ -12,7 +12,7 @@ from vexa_meeting_api.bots import transcription_language as tlang
 from vexa_meeting_api.bots.spawn import saved_stt_probe
 from vexa_meeting_api.bots.spawn.errors import SavedTranscriptionNotWorking, TranscriptionNotConfigured
 from vexa_meeting_api.bots.spawn.ports import MeetingRepo
-from vexa_meeting_api.machinery.infra.config_preflight import CONFIG_FAULT_KINDS, cached_probe_verdict
+from vexa_meeting_api.machinery.infra.declared_settings import START_REFUSING_KINDS, cached_probe_verdict
 from vexa_meeting_api.machinery.infra.logs import log_event
 
 # The same as the probe's own ttl. An older verdict says nothing: it may predate the operator's fix.
@@ -74,10 +74,11 @@ def _refuse_misconfigured_deployment(user_id: int) -> None:
     would join, capture and transcribe nothing.
 
     Only the cached verdict is read (no probe runs during a start), and only a config fault refuses: an
-    endpoint that is down may come back, a wrong address does not.
+    endpoint that is down may come back, a wrong address does not. A redirect refuses nothing either: it
+    can be a maintenance page.
     """
     verdict = cached_probe_verdict("stt", max_age_s=STT_VERDICT_MAX_AGE_S)
-    if verdict is not None and verdict.get("kind") in CONFIG_FAULT_KINDS:
+    if verdict is not None and verdict.get("kind") in START_REFUSING_KINDS:
         log_event(
             "bot_spawn_stt_backend_unhealthy", audience="user", level="warning",
             span="bots.create", user_id=user_id,

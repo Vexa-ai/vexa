@@ -8,7 +8,7 @@ import time
 import httpx
 import pytest
 
-from vexa_meeting_api.machinery.infra import config_preflight as cp
+from vexa_meeting_api.machinery.infra import declared_settings as cp
 from vexa_meeting_api import create_app
 
 HELD_S = 5.0
@@ -27,15 +27,15 @@ def held_probe(monkeypatch):
             return {"ok": False, "status": 401, "reason": "unauthorized"}
         return {"ok": True, "status": 400}
 
-    monkeypatch.setattr(cp, "_run_probe", probe)
-    cp._reset_probe_cache()
+    monkeypatch.setattr("vexa_shared.settings_check.check.run_probe", probe)
+    cp.forget_probes()
     yield calls, started, release
     release.set()
-    cp._reset_probe_cache()
+    cp.forget_probes()
 
 
 def _expire():
-    cp._probe_cache["stt"]["at"] -= 10_000
+    cp.settings._probes["stt"]["at"] -= 10_000
 
 
 async def _health(client) -> dict:

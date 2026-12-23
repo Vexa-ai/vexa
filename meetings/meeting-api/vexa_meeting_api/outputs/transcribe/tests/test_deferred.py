@@ -209,7 +209,7 @@ async def test_request_carries_model_verbose_json_and_deferred_tier():
 
     (req,) = seen
     # Bare base URL gets the OpenAI-compatible path appended (probe_url, the one rule the
-    # TS client and config_preflight already share).
+    # TS client and the settings check already share).
     assert req.url.path == "/v1/audio/transcriptions"
     assert req.headers.get("authorization") == "Bearer test-stt-token"
     # The tier travels as a HEADER (bundled service's alias): a strict remote provider

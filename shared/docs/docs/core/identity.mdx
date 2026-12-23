@@ -237,7 +237,7 @@ the `workspace.v1` contract shape in [Stage 0](/roadmap/stages).
    admin-api's `POST /internal/validate`, behind `INTERNAL_API_SECRET`. No secret configured means
    nothing validates.
 2. **Strip.** Any `x-user-*`, `x-internal-*`, `x-admin-api-key` or `X-Vexa-Identity` header a client
-   sent is removed (`_AUTHORITY_HEADER_PREFIXES` in `meetings/gateway/src/gateway/app.py`).
+   sent is removed (`_AUTHORITY_HEADER_PREFIXES` in `meetings/gateway/vexa_gateway/app.py`).
 3. **Scope.** The route's declared scopes come from the owning domain's `routes.v1.json`. A route with
    no declaration is refused (`403`), not forwarded.
 4. **Sign.** The gateway signs the resolved identity with its Ed25519 private key: 60 s by default,

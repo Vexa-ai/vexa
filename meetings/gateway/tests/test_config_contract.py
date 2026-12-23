@@ -9,11 +9,11 @@ from __future__ import annotations
 
 import pytest
 
-from gateway import config_preflight as cp
+from vexa_gateway import declared_settings as cp
 
 
 def test_declaration_loads_and_internal_secret_is_required():
-    decl = cp.load_declaration()
+    decl = cp.declaration
     assert decl["service"] == "gateway"
     required = {k["key"] for k in decl["keys"] if k["class"] == "required-explicit"}
     assert "INTERNAL_API_SECRET" in required
@@ -61,8 +61,8 @@ def test_the_boot_refuses_a_signing_key_file_that_is_not_the_private_key(tmp_pat
     """gateway-identity.v1 — the path being set is not enough: an unreadable file, the PUBLIC key mounted by
     mistake, or an old shared HMAC secret left in place each refuse the boot, and the refusal names
     the key's name, never its material."""
-    from gateway import identity_token
-    from gateway.adapters import load_signing_key
+    from vexa_gateway.admission import identity_token
+    from vexa_gateway.adapters import load_signing_key
 
     key = identity_token.generate_signing_key()
     good = tmp_path / "signing.pem"
@@ -84,8 +84,8 @@ def test_the_boot_refuses_the_published_rfc8032_test_key(tmp_path):
     """gateway-identity.v1 — the contract's signing vectors are made with RFC 8032 TEST 1, whose seed
     is printed in the RFC. A gateway configured with it signs identities anybody can forge, so the
     boot refuses it like a missing key, naming the vector and never the key."""
-    from gateway import identity_token
-    from gateway.adapters import load_signing_key
+    from vexa_gateway.admission import identity_token
+    from vexa_gateway.adapters import load_signing_key
     from rfc8032 import rfc8032_test1_signing_key
 
     published = tmp_path / "signing.pem"

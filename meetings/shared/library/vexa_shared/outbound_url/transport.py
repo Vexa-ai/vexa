@@ -18,8 +18,7 @@ def build_pinned_transport(inner: Any = None, resolver: Optional[Resolver] = Non
 
     class _PinnedTransport(httpx.AsyncBaseTransport):
         async def handle_async_request(self, request: "httpx.Request") -> "httpx.Response":
-            _pin(request, resolver, allow)
-            return await base.handle_async_request(request)
+            return await base.handle_async_request(_pinned(request, resolver, allow))
 
         async def aclose(self) -> None:
             await base.aclose()
@@ -36,8 +35,7 @@ def build_pinned_sync_transport(inner: Any = None, resolver: Optional[Resolver] 
 
     class _PinnedSyncTransport(httpx.BaseTransport):
         def handle_request(self, request: "httpx.Request") -> "httpx.Response":
-            _pin(request, resolver, allow)
-            return base.handle_request(request)
+            return base.handle_request(_pinned(request, resolver, allow))
 
         def close(self) -> None:
             base.close()
@@ -45,14 +43,18 @@ def build_pinned_sync_transport(inner: Any = None, resolver: Optional[Resolver] 
     return _PinnedSyncTransport()
 
 
-def _pin(request: Any, resolver: Optional[Resolver],
-         allow: Optional[OperatorAllowance] = None) -> None:
-    """Point ``request`` at a checked address, keeping the original Host header and TLS SNI."""
+def _pinned(request: Any, resolver: Optional[Resolver],
+            allow: Optional[OperatorAllowance] = None) -> Any:
+    """The request to send: to a checked address, with the original Host header and TLS name. The client's own
+    request stays as it is, since httpx makes the next request of a redirect from it: a changed one would hand
+    the first host's TLS name on to the next host."""
+    import httpx
+
     host = request.url.host
     ips = revalidate_at_connect(host, resolver, allow)
     if literal_address(host) is not None:
-        return                                   # a literal address, already checked: dial as is
-    request.headers.setdefault("Host", request.url.netloc.decode("ascii"))
-    request.extensions = dict(request.extensions)
-    request.extensions["sni_hostname"] = host
-    request.url = request.url.copy_with(host=ips[0])
+        return request                           # a literal address, already checked: dial as is
+    headers = httpx.Headers(request.headers)
+    headers.setdefault("Host", request.url.netloc.decode("ascii"))
+    return httpx.Request(request.method, request.url.copy_with(host=ips[0]), headers=headers,
+                         stream=request.stream, extensions={**request.extensions, "sni_hostname": host})

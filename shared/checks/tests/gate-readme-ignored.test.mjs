@@ -38,3 +38,18 @@ test("a gitignored directory is build output: gate:readme does not count it", ()
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("a folder named tests, and all under it, needs no README; any other folder does", () => {
+  const root = mkdtempSync(join(tmpdir(), "gate-readme-"));
+  try {
+    execFileSync("git", ["init", "-q"], { cwd: root });
+    write(root, "README.md", "root\n");
+    write(root, "app/README.md", "app\n");
+    write(root, "app/tests/fixtures/one.json", "{}\n");
+    assert.match(readme(root), /gate:readme — 2 dirs/);
+    write(root, "app/testsuite/one.json", "{}\n");
+    assert.throws(() => readme(root), (e) => /missing\/empty README: app\/testsuite\//.test(e.stdout + e.stderr));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

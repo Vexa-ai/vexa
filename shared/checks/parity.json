@@ -130,16 +130,10 @@
           "path": "core/flows/src/config_preflight.py"
         },
         {
-          "path": "meetings/gateway/src/gateway/config_preflight.py"
-        },
-        {
           "path": "meetings/identity/src/admin_api/config_preflight.py"
         },
         {
           "path": "meetings/clients/mcp/src/vexa_mcp/config_preflight.py"
-        },
-        {
-          "path": "meetings/meeting-api/vexa_meeting_api/machinery/infra/config_preflight.py"
         },
         {
           "path": "meetings/runtime/src/runtime_kernel/config_preflight.py"
@@ -429,7 +423,7 @@
           "path": "meetings/shared/contracts/gateway-identity.v1/identity_token.py"
         },
         {
-          "path": "meetings/gateway/src/gateway/identity_token.py"
+          "path": "meetings/gateway/vexa_gateway/admission/identity_token.py"
         },
         {
           "path": "core/agent/control_plane/identity_token.py"
@@ -455,7 +449,7 @@
           "path": "meetings/shared/contracts/subject-ticket.v1/subject_ticket.py"
         },
         {
-          "path": "meetings/gateway/src/gateway/subject_ticket.py"
+          "path": "meetings/gateway/vexa_gateway/service_door/subject_ticket.py"
         },
         {
           "path": "meetings/meeting-api/vexa_meeting_api/events/subject_ticket.py"
@@ -481,7 +475,7 @@
           "path": "meetings/meeting-api/vexa_meeting_api/meeting/record/meeting_link.py"
         },
         {
-          "path": "meetings/gateway/src/gateway/meeting_link.py"
+          "path": "meetings/gateway/vexa_gateway/service_door/meeting_link.py"
         }
       ]
     },
@@ -518,7 +512,7 @@
           "pattern": "\"ReentryHeader\": \\{\\s*\"const\": \"([^\"]+)\""
         },
         {
-          "path": "meetings/gateway/src/gateway/delegation.py",
+          "path": "meetings/gateway/vexa_gateway/admission/delegation.py",
           "pattern": "^MCP_REENTRY_HEADER = \"([^\"]+)\""
         },
         {
@@ -565,7 +559,7 @@
           "pattern": "^const PREFIX = \"([^\"]+)\""
         },
         {
-          "path": "meetings/gateway/src/gateway/delegation.py",
+          "path": "meetings/gateway/vexa_gateway/admission/delegation.py",
           "pattern": "^DELEGATION_TOKEN_PREFIX = \"([^\"]+)\""
         },
         {
@@ -592,7 +586,7 @@
           "pattern": "^ACCEPTS_DELEGATION_HEADER = \"([^\"]+)\""
         },
         {
-          "path": "meetings/gateway/src/gateway/adapters.py",
+          "path": "meetings/gateway/vexa_gateway/adapters.py",
           "pattern": "^ACCEPTS_DELEGATION_HEADER = \"([^\"]+)\""
         },
         {
@@ -963,7 +957,7 @@
           "note": "every forbidden_values list in this contract must be the same list (the flows key's and the operator keys')"
         },
         {
-          "path": "meetings/gateway/src/gateway/config.v1.json",
+          "path": "meetings/gateway/vexa_gateway/config.v1.json",
           "pattern": "\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]",
           "flags": "m",
           "all": true,
@@ -1294,7 +1288,7 @@
       "why": "F95 was one secret with three names. This is the same secret with three boot behaviours, and each contract argues its own case in its own description field where no reader compares them.",
       "sites": [
         {
-          "path": "meetings/gateway/src/gateway/config.v1.json",
+          "path": "meetings/gateway/vexa_gateway/config.v1.json",
           "pattern": "\"key\": \"INTERNAL_API_SECRET\",\\s*\\n\\s*\"class\": \"([a-z-]+)\""
         },
         {
@@ -1322,7 +1316,7 @@
           "value": "required-explicit",
           "sites": [
             "core/agent/control_plane/config.v1.json",
-            "meetings/gateway/src/gateway/config.v1.json",
+            "meetings/gateway/vexa_gateway/config.v1.json",
             "meetings/identity/src/admin_api/config.v1.json"
           ]
         }
@@ -1701,7 +1695,7 @@
           "pattern": "\"scopes\":\\s*\\{[^}]*?\"enum\":\\s*\\[([^\\]]*)\\]"
         },
         {
-          "path": "meetings/gateway/src/gateway/routes_manifest.py",
+          "path": "meetings/gateway/vexa_gateway/route_table/manifest.py",
           "pattern": "^SCOPES = frozenset\\(\\{([^}]*)\\}\\)",
           "flags": "m"
         }
@@ -1721,7 +1715,7 @@
           "pattern": "\"Route\":[\\s\\S]*?\"method\":\\s*\\{\\s*\"enum\":\\s*\\[([^\\]]*)\\]"
         },
         {
-          "path": "meetings/gateway/src/gateway/routes_manifest.py",
+          "path": "meetings/gateway/vexa_gateway/route_table/manifest.py",
           "pattern": "^METHODS = frozenset\\(\\{([^}]*)\\}\\)",
           "flags": "m"
         }
@@ -1900,7 +1894,7 @@
           "pattern": "`(tc:meeting:)\\$\\{[a-zA-Z_]+\\}:mutable`"
         },
         {
-          "path": "meetings/gateway/src/gateway/multiplex.py",
+          "path": "meetings/gateway/vexa_gateway/forward/multiplex.py",
           "pattern": "f\"(tc:meeting:)\\{[a-z_]+\\}:mutable\"",
           "note": "the /ws fan-in"
         }

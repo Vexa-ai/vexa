@@ -275,7 +275,7 @@ def test_the_calendar_sweep_applies_the_persons_and_the_deployments_defaults(mon
 ])
 def test_a_refused_deployment_default_stops_the_boot(env):
     from vexa_meeting_api.__main__ import _transcription_language_at_boot
-    from vexa_meeting_api.machinery.infra.config_preflight import ConfigError
+    from vexa_meeting_api.machinery.infra.declared_settings import ConfigError
 
     with pytest.raises(ConfigError, match="DEFAULT_TRANSCRIPTION"):
         _transcription_language_at_boot(env)

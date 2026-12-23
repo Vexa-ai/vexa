@@ -27,7 +27,7 @@ from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
 from fastapi.testclient import TestClient
 
 # REAL consumer forward path + the gateway's own injected fakes (reused verbatim)
-from gateway import run_multiplex
+from vexa_gateway import run_multiplex
 from gateway_fakes import FakeAuthorizer, FakeRedis  # re-export of meetings/gateway/tests/conftest.py
 
 USER = 7
