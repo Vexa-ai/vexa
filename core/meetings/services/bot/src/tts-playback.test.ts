@@ -45,13 +45,13 @@ function fakePlayers() {
   return { player, made };
 }
 
-function harness(env: Record<string, string>, status = 200, opts: { fail?: boolean } = {}) {
+function harness(env: Record<string, string>, status = 200, opts: { fail?: boolean; idleMs?: number } = {}) {
   const h = fakeHttp(status, opts);
   const p = fakePlayers();
   const mutes: boolean[] = [];
   const lines: string[] = [];
   const tts = createTtsPlayback((l) => lines.push(l), {
-    request: h.http, player: p.player, setMute: (m) => mutes.push(m), env, now: (() => { let t = 0; return () => (t += 500); })(),
+    request: h.http, player: p.player, setMute: (m) => mutes.push(m), env, idleMs: opts.idleMs, now: (() => { let t = 0; return () => (t += 500); })(),
   });
   return { tts, h, p, mutes, lines };
 }
@@ -163,6 +163,37 @@ const URL_ENV = { TTS_SERVICE_URL: 'http://tts.local:8880/', TTS_API_TOKEN: 'tok
   const { tts, lines } = harness({ ...URL_ENV }, 500);
   await tts.play('the merger closes on Friday');
   check('no log line carries the spoken text or the token', !lines.some((l) => l.includes('merger') || l.includes('tok-123')), lines.join(' | '));
+}
+{
+  // The killed player's exit arrives late; it must not close the mic on the line that replaced it.
+  const { tts, p, mutes } = harness(URL_ENV);
+  void tts.play('one'); await tick(); await tick();
+  const second = tts.play('two'); await tick(); await tick(); await tick();
+  check('the exit of a killed player leaves the mic open for the next line', p.made.length === 2 && mutes[mutes.length - 1] === false, JSON.stringify(mutes));
+  p.made[1].proc.emit('exit', 0);
+  check('…and that line ends as played', (await second).ok && mutes[mutes.length - 1] === true, JSON.stringify(mutes));
+}
+{
+  const { tts, h, p, mutes } = harness(URL_ENV);
+  const playing = tts.play('x'); await tick(); await tick();
+  h.audio()!.emit('error', new Error('ECONNRESET'));
+  const o = await playing;
+  check('an answer that breaks off is tts_unreachable, not a crash', !o.ok && o.reason === 'tts_unreachable', JSON.stringify(o));
+  check('…the player is stopped and the mic closed', p.made[0].killed && mutes[mutes.length - 1] === true, JSON.stringify(mutes));
+}
+{
+  const { tts, p } = harness(URL_ENV);
+  const playing = tts.play('x'); await tick(); await tick();
+  p.made[0].proc.stdin!.emit('error', new Error('EPIPE'));
+  p.made[0].proc.emit('exit', 1);
+  const o = await playing;
+  check('a player that dies mid-line is playback_failed, not a crash', !o.ok && o.reason === 'playback_failed', JSON.stringify(o));
+}
+{
+  const { tts, mutes } = harness(URL_ENV, 200, { idleMs: 20 });
+  const o = await tts.play('x');
+  check('a server that goes silent ends the line as tts_unreachable', !o.ok && o.reason === 'tts_unreachable', JSON.stringify(o));
+  check('…with the mic closed', mutes[mutes.length - 1] === true, JSON.stringify(mutes));
 }
 
 if (failed) { console.error(`\n❌ tts-playback: ${failed} check(s) failed`); process.exit(1); }

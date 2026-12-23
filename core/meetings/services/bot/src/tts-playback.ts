@@ -32,6 +32,8 @@ import type { TtsOutcome, TtsPort } from './speak-controller.js';
 
 const PAPLAY_ARGS = ['--raw', '--format=s16le', '--rate=24000', '--channels=1', '--device=tts_sink'];
 const DEFAULT_VOICE = 'alloy';
+/** A TTS server silent for this long ends the utterance: the queue waits behind it with the mic open. */
+const TTS_IDLE_MS = 30_000;
 
 export const pactlMuteCommand = (muted: boolean): string => `pactl set-sink-mute tts_sink ${muted ? '1' : '0'}`;
 
@@ -54,6 +56,8 @@ export interface TtsPlaybackPorts {
   setMute?: (muted: boolean) => void;
   env?: Record<string, string | undefined>;
   now?: () => number;
+  /** How long the TTS server may stay silent, before its answer or in the middle of it. */
+  idleMs?: number;
 }
 
 /** The TTS half the speak queue drives (`TtsPort`). */
@@ -79,6 +83,7 @@ export function createTtsPlayback(log: (m: string) => void = () => { /* */ }, po
   const request = ports.request ?? nodeHttp;
   const startPlayer = ports.player ?? paplay;
   const now = ports.now ?? Date.now;
+  const idleMs = ports.idleMs ?? TTS_IDLE_MS;
   const setMute = ports.setMute ?? ((muted: boolean): void => {
     try {
       execSync(pactlMuteCommand(muted), { stdio: 'pipe' });
@@ -125,9 +130,28 @@ export function createTtsPlayback(log: (m: string) => void = () => { /* */ }, po
 
     return new Promise<TtsOutcome>((resolve) => {
       let finished = false;
-      const finish = (o: TtsOutcome) => { if (finished) return; finished = true; if (settle === finish) settle = null; resolve(o); };
+      let idle: ReturnType<typeof setTimeout> | undefined;
+      const finish = (o: TtsOutcome) => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(idle);
+        if (settle === finish) settle = null;
+        resolve(o);
+      };
       settle = finish;
+      // Nothing came for `idleMs`, or the connection broke: end this utterance and close the mic.
+      const lost = (why: string) => {
+        if (finished) return;
+        log(`[tts] service unreachable: ${why}`);
+        kill();
+        setMute(true);
+        finish({ ok: false, reason: 'tts_unreachable' });
+      };
+      const waitForServer = () => { clearTimeout(idle); idle = setTimeout(() => lost(`silent for ${idleMs} ms`), idleMs); };
+      waitForServer();
       request(url, { headers, body }).then((res) => {
+        // The body can break at any time, also after we stop reading it; unheard, that ends the process.
+        res.body.on('error', (e: Error) => lost(e.message));
         if (finished) { res.body.destroy(); return; }
         if (res.status !== 200) {
           res.body.resume?.();
@@ -141,13 +165,25 @@ export function createTtsPlayback(log: (m: string) => void = () => { /* */ }, po
         proc = p;
         audio = res.body;
         const done = (code: number | null) => {
-          if (proc === p) { proc = null; audio = null; }
-          setMute(true);
+          if (proc === p) {
+            // A player killed earlier exits late: by then the next line may be speaking, so only the
+            // current player closes the mic (`kill` callers close it themselves).
+            proc = null;
+            audio = null;
+            res.body.destroy();
+            setMute(true);
+          }
           finish(code === 0 ? { ok: true, ms: Math.max(1, now() - started) } : { ok: false, reason: 'playback_failed' });
         };
         p.on('exit', done);
         p.on('error', (e) => { log(`[tts] paplay error: ${e.message}`); done(1); });
-        if (p.stdin) res.body.pipe(p.stdin);              // stream PCM straight to the mic sink
+        res.body.on('data', waitForServer);
+        res.body.on('end', () => clearTimeout(idle));      // all received; the player takes as long as the speech
+        if (p.stdin) {
+          // The player went away first (EPIPE); its own exit says how the utterance ended.
+          p.stdin.on('error', (e: Error) => log(`[tts] paplay input closed: ${e.message}`));
+          res.body.pipe(p.stdin);                         // stream PCM straight to the mic sink
+        }
       }, (e: Error) => {
         log(`[tts] service unreachable: ${e.message}`);
         finish({ ok: false, reason: 'tts_unreachable' });
