@@ -156,7 +156,7 @@ def test_parse_explicit_link_in_description_beats_meet_line_written_before_it():
     assert (ev["platform"], ev["meeting_url"]) == ("telemost", TELEMOST)
 
 
-def test_parse_url_property_is_a_link_source():
+def test_parse_url_property_names_a_telemost_room():
     (ev,) = parse_ics(_ics(_event(location="", url=TELEMOST)), now=NOW)["events"]
     assert (ev["platform"], ev["meeting_url"]) == ("telemost", TELEMOST)
 
@@ -168,6 +168,17 @@ def test_parse_meet_only_event_stays_meet():
         description=f"Join with Google Meet: {MEET}\\nAgenda: https://docs.google.com/document/d/abc",
     )), now=NOW)["events"]
     assert (ev["platform"], ev["meeting_url"]) == ("google_meet", MEET)
+
+
+@pytest.mark.parametrize("other", ["https://zoom.us/j/1234567890", "https://meet.jit.si/Standup"])
+def test_parse_other_platforms_keep_the_conference_property_first(other):
+    (ev,) = parse_ics(_ics(_event(conference=MEET, location=other)), now=NOW)["events"]
+    assert (ev["platform"], ev["meeting_url"]) == ("google_meet", MEET)
+
+
+def test_parse_url_property_is_not_read_for_other_platforms():
+    (ev,) = parse_ics(_ics(_event(location="", url="https://zoom.us/j/1234567890")), now=NOW)["events"]
+    assert ev["platform"] is None
 
 
 def test_parse_two_explicit_links_take_the_location_first():

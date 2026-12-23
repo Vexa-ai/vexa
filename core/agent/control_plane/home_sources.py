@@ -117,7 +117,7 @@ def _slug(s: str) -> str:
 
 _PLATFORM_WORD = {"google_meet": "Google Meet", "zoom": "Zoom", "teams": "Teams", "vexa_call": "Vexa call",
                   "voice_note": "Voice note", "jitsi": "Jitsi", "discord": "Discord",
-                  "nextcloud_talk": "Nextcloud Talk"}
+                  "nextcloud_talk": "Nextcloud Talk", "telemost": "Yandex Telemost"}
 _RAW = re.compile(r"^(?:meet|pchat|flow|dm|call)-[\w-]+$|^(?:new chat|chat)$|^https?://|^[a-z]{3}-[a-z]{4}-[a-z]{3}$", re.I)
 
 

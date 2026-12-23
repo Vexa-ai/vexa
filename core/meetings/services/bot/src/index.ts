@@ -451,7 +451,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
     // subsequent goto to the meeting URL destroyed that context — so capture never attached. (L4.)
     const sess = session, bp = botPipeline, rec = recording;
     restartCapture = () => {
-      void restartMixedCapture(sess.page)
+      void restartMixedCapture(sess.page, inv.platform)
         .then((requested) => console.log(`[bot] capture restart ${requested ? 'requested' : 'not applicable (no mixed rescan)'}`))
         .catch((e) => console.error(`[bot] capture restart failed: ${String(e)}`));
     };

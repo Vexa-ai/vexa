@@ -42,7 +42,7 @@ _RECONFIGURABLE = ("requested", "joining", "awaiting_admission", "active", "need
 EDITOR_ROLES = frozenset({"owner", "contributor"})
 
 _SUPPORTED_PLATFORMS = frozenset({"google_meet", "zoom", "teams", "jitsi", "browser_session", "discord",
-                                  "nextcloud_talk"})
+                                  "nextcloud_talk", "telemost"})
 
 
 class RoleUnavailable(Exception):

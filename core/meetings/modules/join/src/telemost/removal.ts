@@ -1,5 +1,6 @@
 import { Page } from "playwright";
 import { log } from "../_host";
+import { redactMeetingUrl } from "../shared/url-redaction";
 import { callFrame, findBodyText, hasCallFrame, isBannedPage, isLeaveVisible, terminalConsoleCode } from "./admission";
 import {
   telemostRemovalTexts,
@@ -47,7 +48,7 @@ export function startTelemostRemovalMonitor(
     stopped = true;
     const elapsed = ((Date.now() - joinedAtMs) / 1000).toFixed(1);
     log(`[Telemost] REMOVAL TRIGGERED (${elapsed}s after join): ${reason}`);
-    log(`[Telemost] Current URL at removal: ${page.url()}`);
+    log(`[Telemost] Current URL at removal: ${redactMeetingUrl(page.url())}`);
     onRemoval && await onRemoval();
   };
 
@@ -59,7 +60,7 @@ export function startTelemostRemovalMonitor(
     try {
       const id = /\/j\/(\d+)/.exec(new URL(url).pathname)?.[1] ?? null;
       if (meetingId && id !== meetingId) {
-        triggerRemoval(`Navigation away from the Telemost meeting: ${url}`);
+        triggerRemoval(`Navigation away from the Telemost meeting: ${redactMeetingUrl(url)}`);
       }
     } catch { /* unparsable URL — leave it to the poll loop */ }
   };
@@ -89,13 +90,14 @@ export function startTelemostRemovalMonitor(
           await triggerRemoval("Kicked — banned page shown");
           return;
         }
-        const detected = await findBodyText(page, telemostRemovalTexts);
+        const leaveVisible = await isLeaveVisible(page);
+        // While the call's own leave control is up the text is somebody's chat line or name, not a verdict.
+        const detected = leaveVisible ? null : await findBodyText(page, telemostRemovalTexts);
         if (detected) {
           await triggerRemoval(`Removal detected via text: "${detected}"`);
           return;
         }
 
-        const leaveVisible = await isLeaveVisible(page);
         if (!leaveVisible) {
           consecutiveLeaveMisses++;
           if (consecutiveLeaveMisses >= LEAVE_MISS_THRESHOLD) {

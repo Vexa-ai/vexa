@@ -263,12 +263,11 @@ can show:
 ## What imports (and what doesn't)
 
 - **Events with a recognizable meeting link** — Meet, Zoom, Teams, Jitsi, or Telemost, found in the
-  event's conferencing field, location, URL, or description — can auto-join. Google Calendar attaches
-  a Meet conference to every event it creates; when the organiser also put a link to another
-  platform on the event (a daily held in Telemost, say), that link names the room and the
-  auto-attached Meet is ignored. An event whose only links are Meet imports as a Meet meeting.
-  Link-less events still appear as planned calendar entries, but Vexa has nowhere to send a bot
-  until a meeting link is added.
+  event's conferencing field, location, or description — can auto-join. Google Calendar attaches a
+  Meet conference to every event it creates; when the organiser also put a Telemost link on the event
+  (location, URL, or description), that link names the room and the attached Meet is ignored.
+  Link-less events still appear as planned calendar entries, but Vexa has nowhere to send a bot until
+  a meeting link is added.
 - **One meeting per event — the next occurrence only.** A recurring series tracks its next
   upcoming occurrence; the one after imports once the current completes.
 - **Moves and cancellations follow the feed.** A rescheduled event moves its meeting; a cancelled

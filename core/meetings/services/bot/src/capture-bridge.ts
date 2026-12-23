@@ -1648,10 +1648,8 @@ export async function startCaptureBridge(
  * Best-effort and side-effect-free where it does not apply: the gmeet lane has no rescan, and a
  * closing page just rejects the evaluate. Returns whether a restart was actually requested.
  */
-export async function restartMixedCapture(page: Page): Promise<boolean> {
-  // The mixed capture lives in whichever frame the bridge started it in (the call iframe on
-  // Telemost, the page elsewhere) — ask every frame; only the one holding the rescan answers.
-  const results = await Promise.all(page.frames().map((f) => f.evaluate(() => {
+export async function restartMixedCapture(page: Page, platform: string): Promise<boolean> {
+  return await captureTarget(page, platform).evaluate(() => {
     const w = (globalThis as any) as Record<string, any>;
     if (!w.__vexaMixRescan) return false;   // not the mixed lane (or the bridge is already torn down)
     try {
@@ -1661,8 +1659,7 @@ export async function restartMixedCapture(page: Page): Promise<boolean> {
     w.__vexaMixedCapture = null;            // the rescan re-creates it (and re-signals ready)
     w.logBot?.('[mixed] capture restart requested (deaf-capture guard)');
     return true;
-  }).catch(() => false)));
-  return results.some(Boolean);
+  }).catch(() => false);
 }
 
 /**

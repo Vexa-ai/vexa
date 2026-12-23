@@ -38,7 +38,7 @@ export interface CallRow {
 }
 
 const PLATFORM_NAMES: Record<string, string> = {
-  google_meet: "Google Meet", "Google Meet": "Google Meet", teams: "Teams", zoom: "Zoom", jitsi: "Jitsi", discord: "Discord", nextcloud_talk: "Nextcloud Talk",
+  google_meet: "Google Meet", "Google Meet": "Google Meet", teams: "Teams", zoom: "Zoom", jitsi: "Jitsi", discord: "Discord", nextcloud_talk: "Nextcloud Talk", telemost: "Yandex Telemost",
 };
 
 /** The platform's word ("Google Meet"), for an icon's label — never a meeting's name. */

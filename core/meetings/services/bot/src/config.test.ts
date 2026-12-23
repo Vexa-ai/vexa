@@ -1,7 +1,7 @@
 /**
  * L1/L2 — invocation.v1 boot config (ARCHITECTURE.md §5). Drives the real ajv-backed
  * parser against the PUBLISHED goldens (P8: the goldens are the spec) and asserts:
- *   • every committed golden (minimal + full + jitsi + nextcloud_talk) parses;
+ *   • every committed golden (minimal + full + jitsi + nextcloud_talk + telemost) parses;
  *   • the env helper round-trips VEXA_BOT_CONFIG;
  *   • off-contract input (missing required, unknown action, bad enum, non-JSON, absent)
  *     fails fast with an InvocationError (P14).

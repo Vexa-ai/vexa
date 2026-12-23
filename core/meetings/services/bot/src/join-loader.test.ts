@@ -186,7 +186,8 @@ const quiet = { log: () => {}, bundleUrls: BUNDLE_URLS };
   {
     const older = Object.fromEntries(REQUIRED_EXPORTS.map((k) => [k, baked[k]])) as unknown as typeof baked;
     check('a bundle older than a platform still joins the others, and the image joins that one',
-      joinModuleFor('zoom', older) === older && joinModuleFor('nextcloud_talk', older)?.leaveNextcloudTalkMeeting === baked.leaveNextcloudTalkMeeting);
+      joinModuleFor('zoom', older) === older && joinModuleFor('nextcloud_talk', older)?.leaveNextcloudTalkMeeting === baked.leaveNextcloudTalkMeeting
+      && joinModuleFor('telemost', older)?.leaveTelemostMeeting === baked.leaveTelemostMeeting);
     check('a bundle that knows the platform joins it', joinModuleFor('nextcloud_talk', { ...baked, JOIN_BUNDLE_VERSION: 'x' }).JOIN_BUNDLE_VERSION === 'x');
   }
   console.log(`=== summary: ${passed} passed, ${failed} failed ===`);

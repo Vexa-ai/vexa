@@ -33,6 +33,7 @@ PLATFORMS = {
     "jitsi": "Jitsi",
     "discord": "Discord",
     "nextcloud_talk": "Nextcloud Talk",
+    "telemost": "Yandex Telemost",
 }
 
 

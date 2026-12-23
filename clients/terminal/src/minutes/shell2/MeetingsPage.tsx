@@ -43,7 +43,7 @@ const openMeeting = (m: MeetingMock) => fire(OPEN_MEETING_EVENT, { ref: String(m
 
 type Sent = { state: "sending" | "sent" | "failed"; text: string };
 /** platform names short enough for the 52px column; the full name is on the meeting page */
-const SHORT: Record<string, string> = { "Google Meet": "Meet", Teams: "Teams", Zoom: "Zoom", Jitsi: "Jitsi" };
+const SHORT: Record<string, string> = { "Google Meet": "Meet", Teams: "Teams", Zoom: "Zoom", Jitsi: "Jitsi", "Yandex Telemost": "Telemost" };
 const shortPlatform = (p?: string) => { const l = platformLabel(p); return SHORT[l] ?? l; };
 /** the attendees by FACE AND NAME (founder 2026-10-17): the AvatarStack (each face opens the person)
  *  and the first names as text, "with Ines, Dan +2"; dropped from the columns in a narrow pane, where

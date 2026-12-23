@@ -448,7 +448,7 @@ Honest state of the **0.12** line (mirrors the [status page](https://docs.vexa.a
 |---|---|
 | Bot joins **Meet / Teams / Zoom** | ✅ Production |
 | Bot joins **Jitsi Meet** (meet.jit.si + self-hosted) | 🆕 Built & offline-proven; live validation pending |
-| Bot joins **Yandex Telemost** (telemost.yandex.ru + Yandex 360) | 🆕 Join, speaker names (grid and screen share) and end-to-end transcripts witnessed live on a compose stack |
+| Bot joins **Yandex Telemost** (telemost.yandex.ru + Yandex 360) | 🆕 Join, speaker names (grid and screen share) and transcripts; validated live by the contributor, this port by offline tests |
 | Real-time transcription (Whisper) + speaker attribution | ✅ Production — attribution is not guaranteed: the binder publishes an empty speaker rather than guessing (~4–7% of rows under heavy crosstalk) |
 | Redis transcript streaming | ✅ Production |
 | Recordings to your own object storage (S3; versitygw in Lite and Compose) | ✅ Available |

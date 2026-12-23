@@ -2,6 +2,7 @@ import { Frame, Page } from "playwright";
 import { log, callJoiningCallback } from "../_host";
 import { BotConfig } from "../_host";
 import { AdmissionError } from "../shared/admission";
+import { redactMeetingUrl, redactUrlsIn } from "../shared/url-redaction";
 import { attachTerminalConsoleWatch, callFrame, findBodyText, isAdmitted } from "./admission";
 import {
   telemostHosts,
@@ -51,14 +52,14 @@ export function buildTelemostMeetingUrl(meetingUrl: string): string {
   try {
     url = new URL(meetingUrl);
   } catch (err: any) {
-    throw new Error(`Invalid Telemost meeting URL: ${meetingUrl} — ${err.message}`);
+    throw new Error(`Invalid Telemost meeting URL: ${redactMeetingUrl(meetingUrl)} — ${redactUrlsIn(err.message)}`);
   }
   if (!isTelemostHost(url.hostname)) {
-    throw new Error(`Not a Telemost host: ${url.hostname} (${meetingUrl})`);
+    throw new Error(`Not a Telemost host: ${url.hostname} (${redactMeetingUrl(meetingUrl)})`);
   }
   const m = TELEMOST_PATH.exec(url.pathname);
   if (!m) {
-    throw new Error(`Cannot extract meeting id from Telemost URL (expected /j/<digits>): ${meetingUrl}`);
+    throw new Error(`Cannot extract meeting id from Telemost URL (expected /j/<digits>): ${redactMeetingUrl(meetingUrl)}`);
   }
   return `https://${url.hostname.toLowerCase()}/j/${m[1]}`;
 }
@@ -131,7 +132,7 @@ async function assertJoinable(page: Page): Promise<void> {
   let host = "";
   try { host = new URL(page.url()).hostname.toLowerCase(); } catch { /* keep "" */ }
   if (telemostLoginHosts.includes(host)) {
-    throw new AdmissionError("denial", `[Telemost] Redirected to Yandex sign-in (${page.url()}) — this meeting does not admit guests`);
+    throw new AdmissionError("denial", `[Telemost] Redirected to Yandex sign-in (${host}) — this meeting does not admit guests`);
   }
   const needLogin = await findBodyText(page, telemostNeedLoginTexts);
   if (needLogin) {

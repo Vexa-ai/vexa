@@ -49,7 +49,7 @@ from __future__ import annotations
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, Optional
 
-from ..collector.meeting_link import find_meeting_links
+from ..collector.meeting_link import find_meeting_link, find_meeting_links
 from ..meeting_url_redaction import strip_host_tokens, strip_host_tokens_in
 from ..lifecycle import may_dispatch_again
 from ..runtime_fault import safe_text
@@ -200,32 +200,30 @@ def _component_metadata(comp, *, include_components: bool = True,
     return snapshot
 
 
-# The event properties that can carry the joinable link, in reading order: the conference
-# property Google Calendar stamps on an event, the organiser's own LOCATION, the iCalendar URL
-# property, then the DESCRIPTION text.
-_LINK_SOURCES = ("X-GOOGLE-CONFERENCE", "LOCATION", "URL", "DESCRIPTION")
-# The platform a calendar attaches on its own. Google Calendar adds a Meet conference to every
-# event it creates unless the organiser removes it — both the X-GOOGLE-CONFERENCE property and
-# the "Join with Google Meet" line it writes into DESCRIPTION — so a Meet link on an event is not
-# evidence that the meeting happens on Meet.
-_AUTO_ATTACHED_PLATFORM = "google_meet"
+# The event properties the joinable link is read from, first hit wins: the conference property
+# Google Calendar stamps on an event, the organiser's own LOCATION, then the DESCRIPTION text.
+_LINK_SOURCES = ("X-GOOGLE-CONFERENCE", "LOCATION", "DESCRIPTION")
+# Google Calendar adds a Meet conference to every event it creates unless the organiser removes it,
+# so on an event that also carries one of these links the Meet conference is not where the meeting
+# is. These links win, and are read from the iCalendar URL property too.
+_OVERRIDING_PLATFORMS = frozenset({"telemost"})
+_OVERRIDING_SOURCES = ("LOCATION", "URL", "DESCRIPTION")
 
 
 def _pick_meeting_link(comp) -> Optional[tuple[str, str, str]]:
     """The link that names the room → ``(platform, native_meeting_id, url)`` or ``None``.
 
-    A link to any platform other than the calendar's auto-attached one is the organiser's own act
-    (a Telemost, Zoom, Teams or Jitsi link typed into LOCATION, URL or DESCRIPTION), so the first
-    such link wins over an auto-attached Meet conference on the same event. An event whose only
-    recognizable links are Meet keeps the first of them; an event with none imports link-less."""
-    first: Optional[tuple[str, str, str]] = None
+    A link the organiser had to type in themselves (``_OVERRIDING_PLATFORMS``) wins over anything
+    else on the event; otherwise it is the first recognizable link of ``_LINK_SOURCES``."""
+    for key in _OVERRIDING_SOURCES:
+        for link in find_meeting_links(_event_text(comp, key)):
+            if link[0] in _OVERRIDING_PLATFORMS:
+                return link
     for key in _LINK_SOURCES:
-        for candidate in find_meeting_links(_event_text(comp, key)):
-            if first is None:
-                first = candidate
-            if candidate[0] != _AUTO_ATTACHED_PLATFORM:
-                return candidate
-    return first
+        link = find_meeting_link(_event_text(comp, key))
+        if link:
+            return link
+    return None
 
 
 def parse_ics(text: str, *, now: datetime,

@@ -53,6 +53,8 @@ PLATFORM_DOMAINS = {
     # discord joins by channel id (NO_MEETING_URL_PLATFORMS); an optional meeting_url is the
     # https://discord.com/channels/{guild}/{channel} deep link, held to the same host rule.
     "discord": ("discord.com",),
+    "telemost": ("telemost.yandex.ru", "telemost.yandex.com",
+                 "telemost.360.yandex.ru", "telemost.360.yandex.com"),
 }
 
 #: Platforms whose meetings may also live on a host the organisation chose.
