@@ -78,7 +78,7 @@
       "name": "nvidia/cuda",
       "license": "LicenseRef-NVIDIA-CUDA-EULA (proprietary)",
       "disposition": "base-image",
-      "reason": "Base of the GPU transcription image (core/meetings/services/transcription/Dockerfile). Vexa publishes no transcription image (NOTICE): the operator builds it, pulling this base from NVIDIA's registry under NVIDIA's CUDA licence, so the base is never redistributed inside a vexaai/* artifact. The CPU build (python:3.10-slim) needs no NVIDIA component. How the transcription build is licensed as a whole is the open founder decision S72."
+      "reason": "Base of the GPU transcription image (core/meetings/services/transcription/Dockerfile). Vexa publishes no transcription image (NOTICE): the operator builds it, pulling this base from NVIDIA's registry under NVIDIA's CUDA licence, so the base is never redistributed inside a vexaai/* artifact. The CPU build (python:3.10-slim) needs no NVIDIA component. How the transcription build is licensed as a whole is an open decision."
     },
     {
       "name": "nginx",

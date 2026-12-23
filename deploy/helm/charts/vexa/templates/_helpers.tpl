@@ -230,7 +230,7 @@ deployment has ONE relay and an operator configures it once.
       name: {{ $existing | default (include "vexa.adminTokenSecretName" .) | quote }}
       key: VEXA_MAIL_SMTP_PASSWORD
       optional: true
-{{- /* THE RELAY PASSWORD BY REFERENCE (PRD 0.13.4 S2): broker:mail/<name>, read by flows from the
+{{- /* THE RELAY PASSWORD BY REFERENCE: broker:mail/<name>, read by flows from the
 credential broker with the broker's sensors key, mounted below. Set, it is the only source. */}}
 {{- if $own.passwordRef }}
 {{- if not (include "vexa.credentialBrokerEnabled" .) }}
@@ -246,7 +246,7 @@ credential broker with the broker's sensors key, mounted below. Set, it is the o
 - name: VEXA_FLOWS_SENSORS_KEY_FILE
   value: /run/vexa-connections/sensors/key
 {{- end }}
-{{- /* The recipient allowlist (PRD 0.13.4 S2): set, mail to anybody else is diverted, never sent. */}}
+{{- /* The recipient allowlist: set, mail to anybody else is diverted, never sent. */}}
 - name: VEXA_MAIL_RECIPIENT_ALLOW
   value: {{ $m.recipientAllow | default "" | toString | quote }}
 {{- if $existing }}

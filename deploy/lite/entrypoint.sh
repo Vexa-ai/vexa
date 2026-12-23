@@ -186,7 +186,7 @@ if [ -n "$MINIO_ENDPOINT" ]; then
 fi
 unset storage_key
 
-# Gateway edge guard (fastapi-guard): ON by default with generous limits (owner ruling).
+# Gateway edge guard (fastapi-guard): ON by default with generous limits.
 # Opt out with -e GUARD_ENABLED=false on the container. Other GUARD_* tuning keys
 # (GUARD_RATE_LIMIT_RPM, GUARD_TRUSTED_PROXIES, …) flow through container env untouched.
 export GUARD_ENABLED="${GUARD_ENABLED:-true}"

@@ -380,7 +380,7 @@ services:
       # admin exists. The admin can add more in the terminal's Settings → Sign-in; the effective list
       # is both. See .env.example.
       - VEXA_SIGNIN_ALLOW=${VEXA_SIGNIN_ALLOW:-}
-      # PRD 0.13.4 S2: a workspace invite this deployment mailed admits its one address (0 closes it)
+      # a workspace invite this deployment mailed admits its one address (0 closes it)
       - VEXA_SIGNIN_INVITES_ADMIT=${VEXA_SIGNIN_INVITES_ADMIT:-1}
       # Internal calendar-feed hosts/networks (operator only; see .env.example).
       - VEXA_CALENDAR_FEED_ALLOW=${VEXA_CALENDAR_FEED_ALLOW:-}
@@ -613,7 +613,7 @@ services:
       # property of the CONTAINER, not of the source tree — an image knows nothing about the repo it
       # was built from — so the deployment stamps it. Defaults to the image tag, which is right for a
       # plain `up -d`; the blue/green deploy sets it explicitly to the tag it is rolling out.
-      # Unset reads as "unknown" and the bar simply never fires (PRD decision 39).
+      # Unset reads as "unknown" and the bar simply never fires.
       - VEXA_BUILD_SHA=${VEXA_BUILD_SHA:-${IMAGE_TAG:-dev}}
       - VEXA_WORKSPACES_DIR=/workspaces
       # WHERE WORKSPACE REPOSITORIES LIVE (WS-S3). volume (default): the agent-workspaces volume is
@@ -715,10 +715,10 @@ services:
       # worker gets a model credential at all and every turn says so.
       - VEXA_MODEL_PROXY_URL=${VEXA_MODEL_PROXY_URL:-http://model-proxy:8102}
       - VEXA_MODEL_PROXY_SECRET=${VEXA_MODEL_PROXY_SECRET:-}
-      # THE SCAFFOLD's link origin (PRD §5.5). The SAME variable the flows lane reads, on purpose:
+      # THE SCAFFOLD's link origin. The SAME variable the flows lane reads, on purpose:
       # one deployment fact, one name. Unset, POST /internal/scaffolds refuses to mint rather than
       # handing a step a url with no origin — every deeplink the rig ever minted pointed at a port
-      # nothing serves because this variable was set NOWHERE (PRD §3.3), and that failure is only
+      # nothing serves because this variable was set NOWHERE, and that failure is only
       # visible at the click unless the mint refuses.
       - VEXA_UI_URL=${VEXA_UI_URL:-}
       # 'Add bot from URL' (terminal): agent-api forwards POST /api/meeting/bot → the gateway POST /bots.
@@ -748,7 +748,7 @@ services:
       - VEXA_FLOWS_API_URL=${VEXA_FLOWS_API_URL:-http://flows-api:8200}
       # ADR-0047 d5: publish each workspace's links to CRM records per commit (0 = off: no CRM)
       - VEXA_CRM_REFERENCES_POLL_S=${VEXA_CRM_REFERENCES_POLL_S:-0}
-      # PRD 0.13.4 D35: one Person, many addresses (POST /internal/persons); unset = no CRM
+      # one Person, many addresses (POST /internal/persons); unset = no CRM
       - CRM_API_URL=${CRM_API_URL:-}
       # The same operator key flows-api itself reads, passed through and never re-defaulted to a
       # literal (F95). flows' POST /events is not open, so a target without its credential is a
@@ -804,8 +804,8 @@ services:
       - ${HOST_CLAUDE_DIR:-/dev/null}:/var/lib/vexa/host-claude:ro
       - ${HOST_CLAUDE_CREDENTIALS:-/dev/null}:/var/lib/vexa/host-claude-credentials:ro
       # _global org tier. UNSET (the default) it lives in the agent-workspaces volume at
-      # /workspaces/_global, which agent-api creates EMPTY at boot — nothing to configure (founder
-      # ruling 2026-10-08: `_global` may be empty). There is deliberately NO bind onto
+      # /workspaces/_global, which agent-api creates EMPTY at boot — nothing to configure
+      # (`_global` may be empty). There is deliberately NO bind onto
       # /workspaces/_global: binding /dev/null there made docker leave an empty `_global` FILE in
       # the volume, which then blocked the directory. Only an operator-supplied OUT-OF-STORE path is
       # bound, at its own host path, where the control plane's exists() check runs.
@@ -1062,7 +1062,7 @@ services:
       # NOT a depends_on: mcp itself depends on the gateway (GATEWAY_URL), and compose refuses a
       # dependency cycle. The forward simply 502s until mcp is up, like any other upstream.
       - MCP_URL=http://mcp:8010
-      # THE AGENT DOMAIN'S PRESENCE SIGNAL (PRD 40.6 / 40.7). This full profile runs agents, so it
+      # THE AGENT DOMAIN'S PRESENCE SIGNAL. This full profile runs agents, so it
       # names the door and the edge fronts `/agent/*`. The `no-agents` profile sets it EMPTY —
       # the gateway then registers no /agent route and assembles no agent rows into its scope
       # table, so a request there is 404 rather than a 401 about a route this stack does not have.
@@ -1103,7 +1103,7 @@ services:
       - VEXA_JITSI_HOSTS=${VEXA_JITSI_HOSTS:-}
       - LOG_LEVEL=${LOG_LEVEL:-info}
       # fastapi-guard edge layer (edge_guard.py): per-IP throttle + auto-ban at the edge.
-      # ON by default with generous limits (owner ruling — protection that ships dark protects
+      # ON by default with generous limits (protection that ships dark protects
       # nobody). Opt out with GUARD_ENABLED=false in .env; all keys interpolate from .env.
       # GUARD_WS_ENABLED is the optional /ws hook (off, opt-in): in-memory per-process — does
       # NOT share ban/rate-limit state with the Redis-backed HTTP layer, and under uvicorn
@@ -1197,7 +1197,7 @@ services:
     restart: "no"
 
   # flows-api — the reaction engine's HTTP surface, and one of the domains the MCP assembly asks
-  # for a tool manifest (PRD decision 40).
+  # for a tool manifest.
   #
   # WHAT THIS REPLACES. The flows lanes run on the dogfood rig as HOST processes out of
   # `flows-up.sh`, on loopback :18200/:18201, and the compose-network `mcp` service was pointed at
@@ -1275,7 +1275,7 @@ services:
       # The optional CRM's door (ADR-0047) for the flows_defs.crm pack; unset = no CRM (not_present).
       - VEXA_FLOWS_CRM_API_URL=${CRM_API_URL:+http://gateway:8002/crm}
       - VEXA_FLOWS_DEFS_EXTRA=${VEXA_FLOWS_DEFS_EXTRA:-}
-      # THE LINK PORT, not a door (PRD decision 4: flows owns a link port, the terminal is one
+      # THE LINK PORT, not a door (flows owns a link port, the terminal is one
       # adapter, the no-agents product has none). Unset, nothing is mailed with a link and any step
       # that would compose one refuses naming this key — it no longer decides whether flows BOOTS.
       - VEXA_UI_URL=${VEXA_UI_URL:-}
@@ -1289,10 +1289,10 @@ services:
       - VEXA_MAIL_SMTP_TLS_INSECURE=${VEXA_MAIL_SMTP_TLS_INSECURE:-}
       - VEXA_MAIL_SMTP_USER=${VEXA_MAIL_SMTP_USER:-}
       - VEXA_MAIL_SMTP_PASSWORD=${VEXA_MAIL_SMTP_PASSWORD:-}
-      # PRD 0.13.4 S2: the relay password BY REFERENCE, broker:mail/<name> — the credential broker
+      # the relay password BY REFERENCE, broker:mail/<name> — the credential broker
       # holds it and flows reads it with its broker key; set, it is the only source.
       - VEXA_MAIL_SMTP_PASSWORD_REF=${VEXA_MAIL_SMTP_PASSWORD_REF:-}
-      # PRD 0.13.4 S2: when set, mail to anybody not on this list is diverted to the capture double
+      # when set, mail to anybody not on this list is diverted to the capture double
       - VEXA_MAIL_RECIPIENT_ALLOW=${VEXA_MAIL_RECIPIENT_ALLOW:-}
       # the relay's TLS policy and trust, and the IMAP endpoint — every default is the Gmail preset;
       # a *_CA_FILE is a path INSIDE the container (mount the bundle in an override)
@@ -1450,7 +1450,7 @@ services:
       # The optional CRM's door (ADR-0047) for the flows_defs.crm pack; unset = no CRM (not_present).
       - VEXA_FLOWS_CRM_API_URL=${CRM_API_URL:+http://gateway:8002/crm}
       - VEXA_FLOWS_DEFS_EXTRA=${VEXA_FLOWS_DEFS_EXTRA:-}
-      # THE LINK PORT, not a door (PRD decision 4: flows owns a link port, the terminal is one
+      # THE LINK PORT, not a door (flows owns a link port, the terminal is one
       # adapter, the no-agents product has none). Unset, nothing is mailed with a link and any step
       # that would compose one refuses naming this key — it no longer decides whether flows BOOTS.
       - VEXA_UI_URL=${VEXA_UI_URL:-}
@@ -1464,10 +1464,10 @@ services:
       - VEXA_MAIL_SMTP_TLS_INSECURE=${VEXA_MAIL_SMTP_TLS_INSECURE:-}
       - VEXA_MAIL_SMTP_USER=${VEXA_MAIL_SMTP_USER:-}
       - VEXA_MAIL_SMTP_PASSWORD=${VEXA_MAIL_SMTP_PASSWORD:-}
-      # PRD 0.13.4 S2: the relay password BY REFERENCE, broker:mail/<name> — the credential broker
+      # the relay password BY REFERENCE, broker:mail/<name> — the credential broker
       # holds it and flows reads it with its broker key; set, it is the only source.
       - VEXA_MAIL_SMTP_PASSWORD_REF=${VEXA_MAIL_SMTP_PASSWORD_REF:-}
-      # PRD 0.13.4 S2: when set, mail to anybody not on this list is diverted to the capture double
+      # when set, mail to anybody not on this list is diverted to the capture double
       - VEXA_MAIL_RECIPIENT_ALLOW=${VEXA_MAIL_RECIPIENT_ALLOW:-}
       - VEXA_FLOWS_SENSORS_BROKER_URL=${VEXA_FLOWS_SENSORS_BROKER_URL-http://credential-broker:8100}
       - VEXA_FLOWS_SENSORS_KEY_FILE=/run/vexa-connections/sensors/key
@@ -1625,7 +1625,7 @@ services:
       # The optional CRM's door (ADR-0047) for the flows_defs.crm pack; unset = no CRM (not_present).
       - VEXA_FLOWS_CRM_API_URL=${CRM_API_URL:+http://gateway:8002/crm}
       - VEXA_FLOWS_DEFS_EXTRA=${VEXA_FLOWS_DEFS_EXTRA:-}
-      # THE LINK PORT, not a door (PRD decision 4: flows owns a link port, the terminal is one
+      # THE LINK PORT, not a door (flows owns a link port, the terminal is one
       # adapter, the no-agents product has none). Unset, nothing is mailed with a link and any step
       # that would compose one refuses naming this key — it no longer decides whether flows BOOTS.
       - VEXA_UI_URL=${VEXA_UI_URL:-}
@@ -1639,10 +1639,10 @@ services:
       - VEXA_MAIL_SMTP_TLS_INSECURE=${VEXA_MAIL_SMTP_TLS_INSECURE:-}
       - VEXA_MAIL_SMTP_USER=${VEXA_MAIL_SMTP_USER:-}
       - VEXA_MAIL_SMTP_PASSWORD=${VEXA_MAIL_SMTP_PASSWORD:-}
-      # PRD 0.13.4 S2: the relay password BY REFERENCE, broker:mail/<name> — the credential broker
+      # the relay password BY REFERENCE, broker:mail/<name> — the credential broker
       # holds it and flows reads it with its broker key; set, it is the only source.
       - VEXA_MAIL_SMTP_PASSWORD_REF=${VEXA_MAIL_SMTP_PASSWORD_REF:-}
-      # PRD 0.13.4 S2: when set, mail to anybody not on this list is diverted to the capture double
+      # when set, mail to anybody not on this list is diverted to the capture double
       - VEXA_MAIL_RECIPIENT_ALLOW=${VEXA_MAIL_RECIPIENT_ALLOW:-}
       # the relay's TLS policy and trust, and the IMAP endpoint — every default is the Gmail preset;
       # a *_CA_FILE is a path INSIDE the container (mount the bundle in an override)
@@ -1740,7 +1740,7 @@ services:
     environment:
       - GATEWAY_URL=http://gateway:8000
       - PORT=8010
-      # ── assembly (PRD decision 40) ─────────────────────────────────────────────────────────
+      # ── assembly ─────────────────────────────────────────────────────────
       # The domains this deployment carries. A domain whose URL is set is ASKED for its tool
       # manifest at /.well-known/mcp-tools.json and its tools join the one MCP surface; a domain
       # whose URL is unset is never asked and its tools are simply absent. That is the whole of the
@@ -1967,10 +1967,10 @@ services:
       - VEXA_FLOWS_API_URL=http://gateway:8002/to-flows
       - VEXA_MAIL_SMTP_USER=${VEXA_MAIL_SMTP_USER:-}
       - VEXA_MAIL_SMTP_PASSWORD=${VEXA_MAIL_SMTP_PASSWORD:-}
-      # PRD 0.13.4 S2: the relay password BY REFERENCE, broker:mail/<name> — the credential broker
+      # the relay password BY REFERENCE, broker:mail/<name> — the credential broker
       # holds it and flows reads it with its broker key; set, it is the only source.
       - VEXA_MAIL_SMTP_PASSWORD_REF=${VEXA_MAIL_SMTP_PASSWORD_REF:-}
-      # PRD 0.13.4 S2: when set, mail to anybody not on this list is diverted to the capture double
+      # when set, mail to anybody not on this list is diverted to the capture double
       - VEXA_MAIL_RECIPIENT_ALLOW=${VEXA_MAIL_RECIPIENT_ALLOW:-}
       - VEXA_MAIL_SMTP_SECURE=${VEXA_MAIL_SMTP_SECURE:-}
       - VEXA_MAIL_SMTP_TLS_INSECURE=${VEXA_MAIL_SMTP_TLS_INSECURE:-}

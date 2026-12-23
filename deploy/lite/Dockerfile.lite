@@ -266,7 +266,7 @@ COPY core/agent/mcp.tools.v1.json /app/agent/mcp.tools.v1.json
 # (/app/agent here) to know which verbs need a person in the loop.
 COPY core/agent/routes.v1.json /app/agent/routes.v1.json
 # The portable workspace primitives (workspace_id/workspace_paths/entities/links), moved out of
-# core/agent/shared into their own domain (PRD decision 47, step 2) — both control_plane and
+# core/agent/shared into their own domain (step 2) — both control_plane and
 # worker import them as `workspaces.shared.<module>`.
 COPY core/workspaces/__init__.py /app/agent/workspaces/__init__.py
 COPY core/workspaces/shared     /app/agent/workspaces/shared

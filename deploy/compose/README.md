@@ -29,7 +29,7 @@ empty or published `DB_PASSWORD` (`make rotate-db-password` moves an existing in
 ### flows, and what it replaces
 
 `flows-api` is the reaction engine's HTTP surface and one of the domains the MCP assembly asks for
-a tool manifest (PRD decision 40): `mcp` fetches `/.well-known/mcp-tools.json` from it, so a stack
+a tool manifest: `mcp` fetches `/.well-known/mcp-tools.json` from it, so a stack
 that runs flows serves flows' tools on the one MCP surface, and one that does not simply serves
 fewer. Before this service existed the engine ran as HOST processes beside the stack and `mcp` was
 pointed at the docker BRIDGE ADDRESS of that host lane — a host-specific IP written into a
@@ -67,7 +67,7 @@ never receives the internal secret.
 
 **First run needs no setup step beyond the admin claim.** The first administrator is whoever signs in
 with the one-time admin claim code (below), or an address in `VEXA_ADMIN_EMAILS`; signing in first
-grants nothing. There is no company-layer gate (founder ruling 2026-10-08): `_global` lives in the `agent-workspaces` volume, agent-api creates it empty at boot,
+grants nothing. There is no company-layer gate: `_global` lives in the `agent-workspaces` volume, agent-api creates it empty at boot,
 and flows act on the world whether or not anybody ever writes it. `VEXA_GLOBAL_SYSTEM_WORKSPACE_PATH`
 is optional — set it only to manage `_global` as a separate host repo.
 

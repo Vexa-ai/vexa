@@ -32,7 +32,7 @@
       "line": 195,
       "from": "agent",
       "to": "gateway",
-      "ruling": "PRD decision 40.7 / the 2026-09-03 architecture pass §1 (agent → gateway 3, 'the meetings edge wearing a hat'). A domain does not front a sibling with the edge: the entry closes when agent declares meetings an OPTIONAL dependency (capability class + degrade) and calls it directly, or receives what it needs as a flows event."
+      "ruling": "A domain does not front a sibling with the edge: the entry closes when agent declares meetings an OPTIONAL dependency (capability class + degrade) and calls it directly, or receives what it needs as a flows event."
     },
     {
       "path": "core/agent/control_plane/transcription_watcher.py",
@@ -40,7 +40,7 @@
       "line": 136,
       "from": "agent",
       "to": "gateway",
-      "ruling": "PRD decision 40.7 / the 2026-09-03 architecture pass §1 (agent → gateway 3, 'the meetings edge wearing a hat'). A domain does not front a sibling with the edge: the entry closes when agent declares meetings an OPTIONAL dependency (capability class + degrade) and calls it directly, or receives what it needs as a flows event."
+      "ruling": "A domain does not front a sibling with the edge: the entry closes when agent declares meetings an OPTIONAL dependency (capability class + degrade) and calls it directly, or receives what it needs as a flows event."
     },
     {
       "path": "core/agent/control_plane/transcription_watcher.py",
@@ -48,7 +48,7 @@
       "line": 178,
       "from": "agent",
       "to": "gateway",
-      "ruling": "PRD decision 40.7 / the 2026-09-03 architecture pass §1 (agent → gateway 3, 'the meetings edge wearing a hat'). A domain does not front a sibling with the edge: the entry closes when agent declares meetings an OPTIONAL dependency (capability class + degrade) and calls it directly, or receives what it needs as a flows event."
+      "ruling": "A domain does not front a sibling with the edge: the entry closes when agent declares meetings an OPTIONAL dependency (capability class + degrade) and calls it directly, or receives what it needs as a flows event."
     },
     {
       "path": "core/agent/control_plane/dispatch.py",
@@ -56,7 +56,7 @@
       "line": 577,
       "from": "agent",
       "to": "mcp",
-      "ruling": "PRD decision 40.5. HALF CLOSED: the URL now defaults to the gateway's assembled MCP surface (deploy/compose/docker-compose.yml, VEXA_MCP_URL) and `core/agent/worker` is classed `client` in this script's own UNITS (its VEXA_MCP_URL sites no longer appear above — client→edge is allowed outright). What remains open is THIS file: it is `agent` control-plane/shared code, not the worker, so it stays domain-kind and a domain may never name the mcp edge directly (the rule has no capability-class escape for domain→edge, unlike domain→domain). The entry closes when dispatch.py mints the worker's env from a value it does not itself hold as a literal MCP_URL/VEXA_MCP_URL-shaped key — e.g. the worker's own default (now in compose) covers the no-override case and this code only ever forwards an explicit operator override, or the mint moves into a helper this script does not scan as `agent`."
+      "ruling": "HALF CLOSED: the URL now defaults to the gateway's assembled MCP surface (deploy/compose/docker-compose.yml, VEXA_MCP_URL) and `core/agent/worker` is classed `client` in this script's own UNITS (its VEXA_MCP_URL sites no longer appear above — client→edge is allowed outright). What remains open is THIS file: it is `agent` control-plane/shared code, not the worker, so it stays domain-kind and a domain may never name the mcp edge directly (the rule has no capability-class escape for domain→edge, unlike domain→domain). The entry closes when dispatch.py mints the worker's env from a value it does not itself hold as a literal MCP_URL/VEXA_MCP_URL-shaped key — e.g. the worker's own default (now in compose) covers the no-override case and this code only ever forwards an explicit operator override, or the mint moves into a helper this script does not scan as `agent`."
     },
     {
       "path": "core/agent/control_plane/dispatch.py",
@@ -64,7 +64,7 @@
       "line": 583,
       "from": "agent",
       "to": "mcp",
-      "ruling": "PRD decision 40.5. HALF CLOSED: the URL now defaults to the gateway's assembled MCP surface (deploy/compose/docker-compose.yml, VEXA_MCP_URL) and `core/agent/worker` is classed `client` in this script's own UNITS (its VEXA_MCP_URL sites no longer appear above — client→edge is allowed outright). What remains open is THIS file: it is `agent` control-plane/shared code, not the worker, so it stays domain-kind and a domain may never name the mcp edge directly (the rule has no capability-class escape for domain→edge, unlike domain→domain). The entry closes when dispatch.py mints the worker's env from a value it does not itself hold as a literal MCP_URL/VEXA_MCP_URL-shaped key — e.g. the worker's own default (now in compose) covers the no-override case and this code only ever forwards an explicit operator override, or the mint moves into a helper this script does not scan as `agent`."
+      "ruling": "HALF CLOSED: the URL now defaults to the gateway's assembled MCP surface (deploy/compose/docker-compose.yml, VEXA_MCP_URL) and `core/agent/worker` is classed `client` in this script's own UNITS (its VEXA_MCP_URL sites no longer appear above — client→edge is allowed outright). What remains open is THIS file: it is `agent` control-plane/shared code, not the worker, so it stays domain-kind and a domain may never name the mcp edge directly (the rule has no capability-class escape for domain→edge, unlike domain→domain). The entry closes when dispatch.py mints the worker's env from a value it does not itself hold as a literal MCP_URL/VEXA_MCP_URL-shaped key — e.g. the worker's own default (now in compose) covers the no-override case and this code only ever forwards an explicit operator override, or the mint moves into a helper this script does not scan as `agent`."
     },
     {
       "path": "core/agent/shared/config.py",
@@ -72,7 +72,7 @@
       "line": 115,
       "from": "agent",
       "to": "mcp",
-      "ruling": "PRD decision 40.5. HALF CLOSED: the URL now defaults to the gateway's assembled MCP surface (deploy/compose/docker-compose.yml, VEXA_MCP_URL) and `core/agent/worker` is classed `client` in this script's own UNITS (its VEXA_MCP_URL sites no longer appear above — client→edge is allowed outright). What remains open is THIS file: it is `agent` control-plane/shared code, not the worker, so it stays domain-kind and a domain may never name the mcp edge directly (the rule has no capability-class escape for domain→edge, unlike domain→domain). The entry closes when dispatch.py mints the worker's env from a value it does not itself hold as a literal MCP_URL/VEXA_MCP_URL-shaped key — e.g. the worker's own default (now in compose) covers the no-override case and this code only ever forwards an explicit operator override, or the mint moves into a helper this script does not scan as `agent`."
+      "ruling": "HALF CLOSED: the URL now defaults to the gateway's assembled MCP surface (deploy/compose/docker-compose.yml, VEXA_MCP_URL) and `core/agent/worker` is classed `client` in this script's own UNITS (its VEXA_MCP_URL sites no longer appear above — client→edge is allowed outright). What remains open is THIS file: it is `agent` control-plane/shared code, not the worker, so it stays domain-kind and a domain may never name the mcp edge directly (the rule has no capability-class escape for domain→edge, unlike domain→domain). The entry closes when dispatch.py mints the worker's env from a value it does not itself hold as a literal MCP_URL/VEXA_MCP_URL-shaped key — e.g. the worker's own default (now in compose) covers the no-override case and this code only ever forwards an explicit operator override, or the mint moves into a helper this script does not scan as `agent`."
     },
     {
       "path": "core/agent/control_plane/routers/admin.py",
@@ -80,7 +80,7 @@
       "line": 218,
       "from": "agent",
       "to": "meetings",
-      "ruling": "PRD decision 40.7 + Vexa-ai/vexa#1453 — the meetings door is reached either undeclared or as class 'defaulted'. The entry closes when it is declared 'capability' with a degrade in core/agent/control_plane/config.v1.json, the #1453 domain_present pattern."
+      "ruling": "Vexa-ai/vexa#1453 — the meetings door is reached either undeclared or as class 'defaulted'. The entry closes when it is declared 'capability' with a degrade in core/agent/control_plane/config.v1.json, the #1453 domain_present pattern."
     },
     {
       "path": "core/agent/shared/config.py",
@@ -88,7 +88,7 @@
       "line": 101,
       "from": "agent",
       "to": "meetings",
-      "ruling": "PRD decision 40.7 + Vexa-ai/vexa#1453 — the meetings door is reached either undeclared or as class 'defaulted'. The entry closes when it is declared 'capability' with a degrade in core/agent/control_plane/config.v1.json, the #1453 domain_present pattern."
+      "ruling": "Vexa-ai/vexa#1453 — the meetings door is reached either undeclared or as class 'defaulted'. The entry closes when it is declared 'capability' with a degrade in core/agent/control_plane/config.v1.json, the #1453 domain_present pattern."
     },
     {
       "path": "core/agent/shared/config.py",
@@ -96,7 +96,7 @@
       "line": 110,
       "from": "agent",
       "to": "terminal",
-      "ruling": "PRD decision 46 — the EDGE mints what a client sees. agent-api holds the terminal's origin so it can mint scaffold links; the entry closes when the link origin is minted at the edge and the domain stops carrying a client's URL."
+      "ruling": "the EDGE mints what a client sees. agent-api holds the terminal's origin so it can mint scaffold links; the entry closes when the link origin is minted at the edge and the domain stops carrying a client's URL."
     },
     {
       "path": "core/flows/src/flows_steps/common.py",
@@ -104,7 +104,7 @@
       "line": 34,
       "from": "flows",
       "to": "gateway",
-      "ruling": "PRD decision 40.7 and decision 5 (flows → meetings, 12 call sites via the gateway; architecture pass §1). THE CAPABILITY DECLARATION HAS LANDED and this entry did NOT close with it — the previous ruling promised it would, and the checker cannot honour that. VEXA_FLOWS_GATEWAY_URL is now class 'capability' with a declared degrade (flows_config.py, config.v1.json capability 'meetings'), and eight production steps answer meetings:not_present — but judge() refuses a DOMAIN naming an EDGE unconditionally, before it ever looks at the class: the capability escape hatch is a domain→domain rule, and doorOwner() resolves this key to the gateway. THE ENTRY CLOSES ON THE DE-HOP, not on a class. And the de-hop is not a rename: the gateway resolves the caller's key and enriches every forward with X-User-Id, X-User-Scopes, X-User-Workspaces and X-User-Limits, and meeting-api's POST /bots derives the per-user concurrent-bot cap from the last of those (core/meetings/services/meeting-api/src/meeting_api/bot_spawn/router.py:208 _resolve_max_concurrent). Calling meeting-api directly without carrying those forward drops the cap silently, so this entry closes only when that enrichment has a home."
+      "ruling": "flows → meetings, 12 call sites via the gateway. THE CAPABILITY DECLARATION HAS LANDED and this entry did NOT close with it — the previous ruling promised it would, and the checker cannot honour that. VEXA_FLOWS_GATEWAY_URL is now class 'capability' with a declared degrade (flows_config.py, config.v1.json capability 'meetings'), and eight production steps answer meetings:not_present — but judge() refuses a DOMAIN naming an EDGE unconditionally, before it ever looks at the class: the capability escape hatch is a domain→domain rule, and doorOwner() resolves this key to the gateway. THE ENTRY CLOSES ON THE DE-HOP, not on a class. And the de-hop is not a rename: the gateway resolves the caller's key and enriches every forward with X-User-Id, X-User-Scopes, X-User-Workspaces and X-User-Limits, and meeting-api's POST /bots derives the per-user concurrent-bot cap from the last of those (core/meetings/services/meeting-api/src/meeting_api/bot_spawn/router.py:208 _resolve_max_concurrent). Calling meeting-api directly without carrying those forward drops the cap silently, so this entry closes only when that enrichment has a home."
     },
     {
       "path": "core/flows/src/flows_steps/common.py",
@@ -112,7 +112,7 @@
       "line": 139,
       "from": "flows",
       "to": "terminal",
-      "ruling": "PRD decision 46 — the EDGE mints what a client sees. flows holds VEXA_UI_URL because every mailed link needs an origin; the entry closes when the origin is minted at the edge."
+      "ruling": "the EDGE mints what a client sees. flows holds VEXA_UI_URL because every mailed link needs an origin; the entry closes when the origin is minted at the edge."
     },
     {
       "path": "core/flows/src/flows_steps/common.py",
@@ -120,7 +120,7 @@
       "line": 253,
       "from": "flows",
       "to": "terminal",
-      "ruling": "PRD decision 46 — the EDGE mints what a client sees. flows holds VEXA_UI_URL because every mailed link needs an origin; the entry closes when the origin is minted at the edge."
+      "ruling": "the EDGE mints what a client sees. flows holds VEXA_UI_URL because every mailed link needs an origin; the entry closes when the origin is minted at the edge."
     },
     {
       "path": "clients/terminal/src/app/api/auth/linkDelivery.ts",
@@ -128,7 +128,7 @@
       "line": 51,
       "from": "terminal",
       "to": "flows",
-      "ruling": "PRD decision 46 — clients reach ONE edge with a bearer. The terminal's auth routes are to move behind the gateway; the sign-in mail's hop to the one outbound mail path (flows POST /mail/sign-in, internal tier, with the terminal's own mail as fallback) closes with them, when the route is bound in routes.v1 and the client reads only GATEWAY_URL."
+      "ruling": "clients reach ONE edge with a bearer. The terminal's auth routes are to move behind the gateway; the sign-in mail's hop to the one outbound mail path (flows POST /mail/sign-in, internal tier, with the terminal's own mail as fallback) closes with them, when the route is bound in routes.v1 and the client reads only GATEWAY_URL."
     },
     {
       "path": "clients/terminal/src/app/api/admin/overview/route.ts",
@@ -136,7 +136,7 @@
       "line": 14,
       "from": "terminal",
       "to": "agent",
-      "ruling": "PRD decision 46 — clients reach ONE edge with a bearer. The terminal's admin, auth and version routes are to move behind the gateway; the entry closes when the route is bound in routes.v1 and the client reads only GATEWAY_URL."
+      "ruling": "clients reach ONE edge with a bearer. The terminal's admin, auth and version routes are to move behind the gateway; the entry closes when the route is bound in routes.v1 and the client reads only GATEWAY_URL."
     },
     {
       "path": "clients/terminal/src/app/api/admin/probe/route.ts",
@@ -144,7 +144,7 @@
       "line": 13,
       "from": "terminal",
       "to": "agent",
-      "ruling": "PRD decision 46 — clients reach ONE edge with a bearer. The terminal's admin, auth and version routes are to move behind the gateway; the entry closes when the route is bound in routes.v1 and the client reads only GATEWAY_URL."
+      "ruling": "clients reach ONE edge with a bearer. The terminal's admin, auth and version routes are to move behind the gateway; the entry closes when the route is bound in routes.v1 and the client reads only GATEWAY_URL."
     },
     {
       "path": "clients/terminal/src/app/api/auth/adminApi.ts",
@@ -152,7 +152,7 @@
       "line": 265,
       "from": "terminal",
       "to": "agent",
-      "ruling": "PRD decision 46 — clients reach ONE edge with a bearer. The terminal's admin, auth and version routes are to move behind the gateway; the entry closes when the route is bound in routes.v1 and the client reads only GATEWAY_URL."
+      "ruling": "clients reach ONE edge with a bearer. The terminal's admin, auth and version routes are to move behind the gateway; the entry closes when the route is bound in routes.v1 and the client reads only GATEWAY_URL."
     },
     {
       "path": "clients/terminal/src/app/api/auth/adminApi.ts",
@@ -160,7 +160,7 @@
       "line": 330,
       "from": "terminal",
       "to": "agent",
-      "ruling": "PRD decision 46 — clients reach ONE edge with a bearer. The SECOND door of this name in this file, and the same door as the mint below it: Vexa-ai/vexa#1591 made the first-visit arrival conditional on whether the person has anything to return to, and that question is internal-tier for the same reason minting is — it answers about somebody else's account from an address alone, over X-Internal-Secret, which a browser holds no equivalent of. Routing the guard through the gateway while the call it guards goes direct would be two answers to one question. The entry closes with its sibling, when the terminal's auth routes are bound in routes.v1 and the client reads only GATEWAY_URL."
+      "ruling": "clients reach ONE edge with a bearer. The SECOND door of this name in this file, and the same door as the mint below it: Vexa-ai/vexa#1591 made the first-visit arrival conditional on whether the person has anything to return to, and that question is internal-tier for the same reason minting is — it answers about somebody else's account from an address alone, over X-Internal-Secret, which a browser holds no equivalent of. Routing the guard through the gateway while the call it guards goes direct would be two answers to one question. The entry closes with its sibling, when the terminal's auth routes are bound in routes.v1 and the client reads only GATEWAY_URL."
     },
     {
       "path": "clients/terminal/src/app/api/version/route.ts",
@@ -168,7 +168,7 @@
       "line": 37,
       "from": "terminal",
       "to": "agent",
-      "ruling": "PRD decision 46 — clients reach ONE edge with a bearer. The terminal's admin, auth and version routes are to move behind the gateway; the entry closes when the route is bound in routes.v1 and the client reads only GATEWAY_URL."
+      "ruling": "clients reach ONE edge with a bearer. The terminal's admin, auth and version routes are to move behind the gateway; the entry closes when the route is bound in routes.v1 and the client reads only GATEWAY_URL."
     },
     {
       "path": "clients/terminal/src/app/api/admin/settings/[key]/route.ts",
@@ -176,7 +176,7 @@
       "line": 16,
       "from": "terminal",
       "to": "identity",
-      "ruling": "PRD decision 46 — clients reach ONE edge with a bearer. The terminal's own auth routes call admin-api directly; the entry closes when the identity routes are bound at the gateway and the client reads only GATEWAY_URL."
+      "ruling": "clients reach ONE edge with a bearer. The terminal's own auth routes call admin-api directly; the entry closes when the identity routes are bound at the gateway and the client reads only GATEWAY_URL."
     },
     {
       "path": "clients/terminal/src/app/api/auth/adminApi.ts",
@@ -184,7 +184,7 @@
       "line": 29,
       "from": "terminal",
       "to": "identity",
-      "ruling": "PRD decision 46 — clients reach ONE edge with a bearer. The terminal's own auth routes call admin-api directly; the entry closes when the identity routes are bound at the gateway and the client reads only GATEWAY_URL."
+      "ruling": "clients reach ONE edge with a bearer. The terminal's own auth routes call admin-api directly; the entry closes when the identity routes are bound at the gateway and the client reads only GATEWAY_URL."
     },
     {
       "path": "clients/terminal/src/app/api/auth/adminApi.ts",
@@ -192,7 +192,7 @@
       "line": 86,
       "from": "terminal",
       "to": "identity",
-      "ruling": "PRD decision 46 — clients reach ONE edge with a bearer. The terminal's own auth routes call admin-api directly; the entry closes when the identity routes are bound at the gateway and the client reads only GATEWAY_URL."
+      "ruling": "clients reach ONE edge with a bearer. The terminal's own auth routes call admin-api directly; the entry closes when the identity routes are bound at the gateway and the client reads only GATEWAY_URL."
     },
     {
       "path": "clients/terminal/src/app/api/auth/adminApi.ts",
@@ -200,7 +200,7 @@
       "line": 124,
       "from": "terminal",
       "to": "identity",
-      "ruling": "PRD decision 46 — clients reach ONE edge with a bearer. The terminal's own auth routes call admin-api directly; the entry closes when the identity routes are bound at the gateway and the client reads only GATEWAY_URL."
+      "ruling": "clients reach ONE edge with a bearer. The terminal's own auth routes call admin-api directly; the entry closes when the identity routes are bound at the gateway and the client reads only GATEWAY_URL."
     },
     {
       "path": "clients/terminal/src/app/api/stt/route.ts",
@@ -208,7 +208,7 @@
       "line": 28,
       "from": "terminal",
       "to": "meetings",
-      "ruling": "PRD decision 46 — clients reach ONE edge with a bearer. The terminal's /api/stt route calls the transcription service directly; the entry closes when that route is bound at the gateway."
+      "ruling": "clients reach ONE edge with a bearer. The terminal's /api/stt route calls the transcription service directly; the entry closes when that route is bound at the gateway."
     },
     {
       "path": "clients/terminal/src/app/api/join/preview/route.ts",
@@ -216,7 +216,7 @@
       "line": 33,
       "from": "terminal",
       "to": "agent",
-      "ruling": "PRD decision 46 — clients reach ONE edge with a bearer, and this call has no bearer BY DESIGN. The invite card at /join renders for somebody with no account on this instance (Vexa-ai/vexa#1635): agent-api’s GET /api/workspace/invites/preview takes no subject because it is capability-gated by the invite token itself, and every /agent/{path} row in core/agent/routes.v1.json carries scopes, so the edge answers 401 to a visitor who just clicked a colleague’s link. Asking a stranger to sign in to find out what they are signing in FOR is the wrong order and reads as a phish. The entry closes when the edge can carry a scope-free, capability-gated route — the preview bound in routes.v1 with no scopes — and the client reads only GATEWAY_URL. Siblings: the admin, auth and version routes above."
+      "ruling": "clients reach ONE edge with a bearer, and this call has no bearer BY DESIGN. The invite card at /join renders for somebody with no account on this instance (Vexa-ai/vexa#1635): agent-api’s GET /api/workspace/invites/preview takes no subject because it is capability-gated by the invite token itself, and every /agent/{path} row in core/agent/routes.v1.json carries scopes, so the edge answers 401 to a visitor who just clicked a colleague’s link. Asking a stranger to sign in to find out what they are signing in FOR is the wrong order and reads as a phish. The entry closes when the edge can carry a scope-free, capability-gated route — the preview bound in routes.v1 with no scopes — and the client reads only GATEWAY_URL. Siblings: the admin, auth and version routes above."
     },
     {
       "path": "clients/terminal/src/app/api/auth/adminApi.ts",
@@ -224,7 +224,7 @@
       "line": 826,
       "from": "terminal",
       "to": "agent",
-      "ruling": "PRD 0.13.4 S2 — the sibling of the join preview above, for the same reason: the one-click join from an invite mail runs BEFORE the visitor has any bearer. claimInviteSignin spends the sign-in half of a mailed invite at agent-api's internal tier (POST /internal/invites/signin-claim, X-Internal-Secret), which the edge does not carry by design. The entry closes with the preview's: when the edge can carry a capability-gated, scope-free route for the invite, or identity owns the invite registry's sign-in claim (the registry rows already live in admin-api, MIGRATION-0009)."
+      "ruling": "the sibling of the join preview above, for the same reason: the one-click join from an invite mail runs BEFORE the visitor has any bearer. claimInviteSignin spends the sign-in half of a mailed invite at agent-api's internal tier (POST /internal/invites/signin-claim, X-Internal-Secret), which the edge does not carry by design. The entry closes with the preview's: when the edge can carry a capability-gated, scope-free route for the invite, or identity owns the invite registry's sign-in claim (the registry rows already live in admin-api, MIGRATION-0009)."
     },
     {
       "path": "clients/terminal/src/app/api/p/[handle]/route.ts",
@@ -232,7 +232,7 @@
       "line": 15,
       "from": "terminal",
       "to": "agent",
-      "ruling": "PRD decision 46 — clients reach ONE edge with a bearer, and this call has no bearer BY DESIGN, exactly as the invite preview above: a public profile page (/p/<handle>, PRD 0.13.4 D35) renders for anyone, capability-gated by the handle the person published, and every /agent/{path} row carries scopes, so the edge would answer 401. agent-api answers only the fields the person marked public. The entry closes with the preview's: when the edge can carry a scope-free, capability-gated route and the client reads only GATEWAY_URL."
+      "ruling": "clients reach ONE edge with a bearer, and this call has no bearer BY DESIGN, exactly as the invite preview above: a public profile page (/p/<handle>) renders for anyone, capability-gated by the handle the person published, and every /agent/{path} row carries scopes, so the edge would answer 401. agent-api answers only the fields the person marked public. The entry closes with the preview's: when the edge can carry a scope-free, capability-gated route and the client reads only GATEWAY_URL."
     },
     {
       "path": "clients/terminal/src/app/api/connections/broker.ts",
@@ -248,7 +248,7 @@
       "line": 66,
       "from": "flows",
       "to": "terminal",
-      "ruling": "PRD decision 46 — the EDGE mints what a client sees. The nudge mail (S6, D15) links to the card's decision page, so it needs the origin every mailed link needs; the sibling of flows_steps/common.py's entry, closing with it when the origin is minted at the edge."
+      "ruling": "the EDGE mints what a client sees. The nudge mail (S6, D15) links to the card's decision page, so it needs the origin every mailed link needs; the sibling of flows_steps/common.py's entry, closing with it when the origin is minted at the edge."
     }
   ]
 }

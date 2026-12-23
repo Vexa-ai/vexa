@@ -17,7 +17,6 @@ resolves against in planning, before execution (ADR-0020).
 | spawns-over | bot | `runtime` → `/var/run/docker.sock`, `BROWSER_IMAGE=vexaai/vexa-bot:v012` | on-demand per-meeting bot container (published image, never built here) |
 | produces | `scripts/gates.mjs` (`gate:execution-env`) + planning preflight | `execution-targets.v1` JSON (`deploy/execution-targets.json`, gitignored) | the resolved targets[]/resources[] registry; `secret_ref` references only (P14) |
 | calls | host secret store | `secret_ref: vexa-secrets:<path>` / `env:<NAME>` | references to credentials — never inline secret values |
-| publishes | dev loop | `docker-compose.dev.yml` source bind-mounts + `watchfiles` | host checkout → process restart, no image rebuild |
 
 ## Contracts
 
@@ -52,8 +51,7 @@ node deploy/contracts/execution-targets.v1/validate.mjs   # L1 contract — sche
 ## Status
 
 - ✅ delivered — five-service + infra compose, every service health-gated with ordered `depends_on`
-- ✅ delivered — `docker-compose.dev.yml` hot-reload overlay (source mounts + `watchfiles`)
-- ✅ delivered — dashboard overlay (`docker-compose.dashboard.yml`) + `provision-token`
+- ✅ delivered — `provision-token`
 - ✅ delivered — runtime spawns the bot via host docker.sock (published image, not built)
 - ✅ delivered — `execution-targets.v1` contract (sealed) + `gate:execution-env` + example template
 - ✅ delivered — `gate:compose` real-stack readiness proof (`deploy/compose/tests/`)

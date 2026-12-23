@@ -43,7 +43,7 @@ The mock bot must be built from a tree whose `Dockerfile.mock` carries `@vexa/jo
 (`90e666ff39`, on `land-0134/stack-56-57`); before it, the mock dies at import and the meeting row
 stays `requested`.
 
-On bbb (2026-10-23) a full run took 24 minutes, about 10 of them loading ~6 GB of images into the
+On one test host (2026-10-23) a full run took 24 minutes, about 10 of them loading ~6 GB of images into the
 node; the node held 9.7 GB of images and idled at 1.4 GiB of memory, capped at 8 CPUs and 24 GiB.
 
 `run.sh` with no argument lists the steps (`up`, `db a|b`, `install a|b`, `check`, `journey`,

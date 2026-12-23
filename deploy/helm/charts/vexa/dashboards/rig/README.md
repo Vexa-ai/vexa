@@ -24,7 +24,7 @@ From the repository root, on a machine with Docker:
 
 ```bash
 docker network create adoption-panel-net
-docker run -d --name ap-pg --network adoption-panel-net -p 33456:5432 \
+docker run -d --name ap-pg --network adoption-panel-net -p 127.0.0.1:33456:5432 \
   -e POSTGRES_PASSWORD=panel -e POSTGRES_USER=panel -e POSTGRES_DB=vexa postgres:16-alpine
 docker exec ap-pg psql -U panel -d vexa -c "CREATE DATABASE flows"
 
@@ -34,7 +34,7 @@ D="$PWD/deploy/helm/charts/vexa/dashboards"
   postgresql://panel:panel@127.0.0.1:33456/vexa \
   postgresql://panel:panel@127.0.0.1:33456/flows)
 
-docker run -d --name ap-grafana --network adoption-panel-net -p 33900:3000 \
+docker run -d --name ap-grafana --network adoption-panel-net -p 127.0.0.1:33900:3000 \
   -e GF_AUTH_ANONYMOUS_ENABLED=true -e GF_AUTH_ANONYMOUS_ORG_ROLE=Admin \
   -e GF_AUTH_DISABLE_LOGIN_FORM=true -e GF_USERS_DEFAULT_THEME=light \
   -e VEXA_DB_HOST=ap-pg -e VEXA_DB_PORT=5432 -e VEXA_APP_DB=vexa -e VEXA_FLOWS_DB=flows \

@@ -356,7 +356,7 @@ function gateContractVersion() {
     `BACK-COMPATIBLE change → re-seal with \`pnpm seal:contracts\` in a lane:contract human-reviewed PR.`));
   // A SEAL ENTRY WITH NO CONTRACT BEHIND IT (F93). The loop above walks the DIRS, so an entry for a
   // deleted contract is never read and never fails — `processed-notes.v1` stayed sealed long after
-  // PRD decision 34 removed the pipeline that produced it. A stale pin is not harmless: it is the
+  // the pipeline that produced it was removed. A stale pin is not harmless: it is the
   // seal file asserting that something is frozen when nothing is.
   const sealedDirs = new Set(dirs.map((d) => rel(d).replace(/\\/g, "/")));
   const orphaned = Object.keys(seal).filter((k) => !sealedDirs.has(k));
@@ -1310,7 +1310,7 @@ const CONFIG_ADOPTED = [
     compose: "admin-api", helm: ["deployment-admin-api.yaml"], lite: "admin-api",
   },
   {
-    // PRD decision 40 — the MCP surface a person's own agent connects to, and (ADR-0037) the ONE
+    // the MCP surface a person's own agent connects to, and (ADR-0037) the ONE
     // MCP server every agent worker's toolbelt reaches through the gateway. Adopted late: it shipped
     // with ELEVEN env keys and no declaration and no preflight, so the one service whose whole job
     // is to be the product's front door was the one service nothing checked. Deployed on every
@@ -1870,7 +1870,7 @@ function gateLiteMakefile() {
 // cross-domain IMPORT and there are none; every cross-domain edge on this tree is a DOOR — an
 // env-configured base URL plus an HTTP call — and until this gate none of the suite read one. So
 // "identity is the only shared dependency; meetings, agents and flows work independently and in
-// any configuration" (40.7) was a sentence in a PRD, not a property of the code.
+// any configuration" (40.7) was a sentence in a plan, not a property of the code.
 //
 // A domain may name its own door, identity's, and the runtime primitive's. Another domain's door
 // needs a DECLARATION — class `capability` with a degrade in that domain's config contract (the

@@ -1,6 +1,6 @@
 """flows-api as a compose service, and the assembler wired to it (offline — no stack, no docker).
 
-The live proof is a real boot on bbb: bring up identity + meetings + flows + mcp + gateway with the
+The live proof is a real boot of the stack: bring up identity + meetings + flows + mcp + gateway with the
 agent domain ABSENT, and the MCP assembly at the gateway's `/mcp` must show flows' four tools
 beside the 14. These assertions pin the WIRING that proof depends on, so it cannot rot between runs
 of an expensive test — and so a reviewer can see, without a stack, that the interim was actually
@@ -163,7 +163,7 @@ def test_every_flows_lane_carries_the_same_configuration():
 
 
 def test_the_link_port_is_declared_and_may_be_empty():
-    """PRD decision 4: flows owns a link port, the terminal is one adapter, and the no-agents
+    """flows owns a link port, the terminal is one adapter, and the no-agents
     product has none. Empty is a deployment with no terminal — not a deployment that cannot boot,
     which is what a required-explicit door made it."""
     for lane in ("flows-api", "flows-mailbox"):

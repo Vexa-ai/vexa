@@ -61,10 +61,9 @@ global:
   #   deliver: false — OpenShift's `restricted-v2` SCC INJECTS them (measured on a real admitted
   #     pod: runAsUser 1000920000, runAsNonRoot true, capabilities drop ALL, seccompProfile
   #     RuntimeDefault, fsGroup set), and a spec that supplies its own securityContext is more
-  #     likely to be rejected than one that arrives bare. The vexa-delivery OpenShift provider
-  #     profile sets this false; nothing in this chart flips it for you.
+  #     likely to be rejected than one that arrives bare. An OpenShift install
+  #     sets this false; nothing in this chart flips it for you.
   # Substance is unchanged either way — what SCC injects is a superset of what is dropped here.
-  # See vexa-delivery kit/providers/openshift/README.md § "SCC restricted-v2".
   securityContext:
     deliver: true
     allowPrivilegeEscalation: false
@@ -1450,7 +1449,7 @@ flows:
       user: ""
       secure: ""
       tlsInsecure: ""                 # "1" skips the certificate check — development only
-      # The relay password BY REFERENCE (PRD 0.13.4 S2): broker:mail/<name>, stored once in the
+      # The relay password BY REFERENCE: broker:mail/<name>, stored once in the
       # credential broker (`python -m credential_broker.mail_secret put <name>` in its pod, the value on
       # stdin). Set, it is the only source — VEXA_MAIL_SMTP_PASSWORD is ignored. Needs the broker.
       passwordRef: ""
@@ -1468,7 +1467,7 @@ flows:
     # WHO THE MAILBOX WILL ACT FOR. A sender who is neither a known user nor inside this list
     # gets no account, no agent turn and no model call — one quarantine row (R-B12).
     # EMPTY IS NOT "EVERYONE": it means the mailbox's own domain, exactly as an unset attendee
-    # allow-list means the organizer's (PRD §16.2 — outside the domain, never). Set it when the
+    # allow-list means the organizer's (outside the domain, never). Set it when the
     # mailbox is hosted on a domain other than the organisation it serves.
     domains: ""                       # comma-separated, e.g. "example.com,example.test"
     # One fixed line back to a quarantined stranger, once per address, no model. Off by default:
@@ -1516,7 +1515,7 @@ flows:
   # Extra Jitsi hosts a meeting link may live on (VEXA_JITSI_HOSTS). Set it to the same value
   # meeting-api and the MCP service carry (their extraEnv), so every parser agrees what a link is.
   jitsiHosts: ""
-  # Outbound fan-out (PRD §16.2): VEXA_FLOWS_ATTENDEE_DOMAINS (empty = the organizer's own domain)
+  # Outbound fan-out: VEXA_FLOWS_ATTENDEE_DOMAINS (empty = the organizer's own domain)
   # and VEXA_FLOWS_DATA_STATEMENT (the deployment's own sentence about where the words live).
   outbound:
     attendeeDomains: ""

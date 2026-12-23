@@ -1,5 +1,5 @@
 {{- /*
-event.v2 — the CRM's fact seal keypair (PRD 0.13.4 D8).
+event.v2 — the CRM's fact seal keypair.
 
 The crm outbox signs every card fact's envelope with the CRM's OWN Ed25519 PRIVATE key, kept in the
 Secret below and mounted by crm-outbox alone. flows-api verifies under the PUBLIC key, `crm.pem` in

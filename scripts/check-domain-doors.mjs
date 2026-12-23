@@ -11,9 +11,9 @@
  * Python imports and yet every domain reaches its neighbours anyway, because the coupling is not an
  * import: it is a DOOR — an env-configured base URL plus an HTTP call. The import seam is
  * mechanically enforced; the door seam was enforced by nothing, so "identity is the only shared
- * dependency" was a sentence in a PRD rather than a property of the tree.
+ * dependency" was a sentence in a plan rather than a property of the tree.
  *
- * THE RULE (ADR-0037 § The design; PRD decision 46 approving it; 40.7; the ruling that runtime is a
+ * THE RULE (ADR-0037 § The design; the ruling that runtime is a
  * primitive):
  *
  *   A DOMAIN (core/identity · core/meetings · core/flows · core/agent) may name
@@ -79,7 +79,7 @@ export const UNITS = [
   // assembled at the gateway from domain-owned manifests, ADR-0037). Listed BEFORE core/meetings so the
   // longest-prefix rule classes it correctly.
   { unit: "mcp", kind: "edge", root: "core/gateway/services/mcp" },
-  // ADR-0037 / PRD decision 40.5: once the one MCP server is assembled at the gateway, a worker's
+  // ADR-0037: once the one MCP server is assembled at the gateway, a worker's
   // VEXA_MCP_URL is an ordinary CLIENT edge to that edge — the same relationship clients/terminal
   // has, not the agent domain reaching a sibling's door. Listed BEFORE core/agent so the
   // longest-prefix rule classes it correctly; core/agent/control_plane (the dispatcher that MINTS
@@ -353,7 +353,7 @@ export function judge(site, ctx) {
     const decl = ctx.declared(from).get(door);
     if (decl && decl.cls === "capability" && decl.degrade) return null;   // #1453 domain_present
     // A PUBLISH IS NOT A DEPENDENCY (ADR-0037: "an event published into flows is never a
-    // dependency"; PRD 42.2). A dependency is a call whose answer the caller needs; a publish is a
+    // dependency"). A dependency is a call whose answer the caller needs; a publish is a
     // fact handed over best-effort and swallowed, so an absent target changes nothing but where the
     // fact lands. Two spellings, both accepted: `publish-edge` on the KEY in the service's config.v1
     // (#1476 — the class exists precisely so a publish target has a declaration that does not mean
