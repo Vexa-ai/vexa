@@ -6,10 +6,14 @@ Two layers:
   • over the API — a FastAPI TestClient receiver that 500s twice then 200s receives the lifecycle
     event after enough sweeps, and the queue drains.
 """
+import json
+
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
 import fakeredis
+import pytest
+import redis as redis_lib
 
 from vexa_runtime import CallbackQueue, FakeClock, RedisPendingStore, Runtime
 from vexa_runtime.app import create_app
@@ -168,3 +172,59 @@ def test_a_sweep_does_not_send_what_is_being_sent():
     queue = CallbackQueue(poster=poster)
     queue.enqueue("http://receiver/cb", {"workloadId": "w1", "state": "stopped"})
     assert len(sent) == 1 and queue.pending_count() == 0
+
+
+GOOD = {"url": "http://receiver/cb", "event": {"workloadId": "w1", "state": "stopped"}, "attempts": 1, "queued_at": 0}
+
+
+@pytest.mark.parametrize("decoded", [True, False])
+@pytest.mark.parametrize("raw", [
+    "{secret-text", b"\xff secret-text", "[" * 200_000, '"secret-text"', "[]", "{}",
+    json.dumps({**GOOD, "url": None}), json.dumps({**GOOD, "url": ""}), json.dumps({**GOOD, "event": "secret-text"}),
+    json.dumps({**GOOD, "attempts": "secret-text"}), json.dumps({**GOOD, "queued_at": "secret-text"}),
+    json.dumps({**GOOD, "queued_at": float("nan")}), json.dumps({**GOOD, "queued_at": -10 ** 400})],
+    ids=["not json", "not text", "nested too deep", "a string", "a list", "empty", "no url", "empty url", "event", "attempts",
+         "queued_at", "nan", "before time"])
+def test_a_malformed_record_does_not_hold_up_the_others(caplog, raw, decoded):
+    redis = fakeredis.FakeStrictRedis(decode_responses=decoded)
+    redis.set("runtime:callback:broken", raw, ex=60)
+    redis.set("runtime:callback:good", json.dumps(GOOD), ex=60)
+    sent = []
+    queue = CallbackQueue(poster=lambda url, event, headers: sent.append(event) or 200,
+                          store=RedisPendingStore(redis), clock=FakeClock())
+    for _ in range(3):
+        assert queue.sweep() == 0
+    assert sent == [GOOD["event"]]
+    said = [r for r in caplog.records if "runtime_event_malformed" in r.message]
+    assert len(said) == 1 and said[0].levelname == "ERROR" and "runtime:callback:broken" in said[0].message
+    assert "secret-text" not in caplog.text
+    assert 0 < redis.ttl("runtime:callback:broken") <= 60   # left as it was, to be looked at, until it expires
+
+
+def test_a_record_of_another_type_is_skipped_and_gets_a_time_to_live():
+    redis = fakeredis.FakeStrictRedis(decode_responses=True)
+    redis.rpush("runtime:callback:broken", "x")
+    redis.set("runtime:callback:good", json.dumps(GOOD))
+    assert list(RedisPendingStore(redis).get_all()) == ["good"]
+    assert 0 < redis.ttl("runtime:callback:broken") <= KEEP_SEC
+
+
+def test_a_redis_that_does_not_answer_is_no_malformed_record(caplog):
+    redis = fakeredis.FakeStrictRedis(decode_responses=True)
+    redis.set("runtime:callback:good", json.dumps(GOOD))
+
+    def down(key):
+        raise redis_lib.ConnectionError("down")
+    redis.get = down
+    with pytest.raises(redis_lib.ConnectionError):
+        RedisPendingStore(redis).get_all()
+    assert "runtime_event_malformed" not in caplog.text
+
+
+def test_a_record_queued_in_the_future_is_not_retried_for_ever():
+    redis, clock = fakeredis.FakeStrictRedis(decode_responses=True), FakeClock()
+    redis.set("runtime:callback:ahead", json.dumps({**GOOD, "queued_at": clock.now() + 10 ** 9}))
+    queue = CallbackQueue(poster=lambda *_: 500, store=RedisPendingStore(redis), clock=clock)
+    assert queue.sweep() == 1
+    clock.advance(KEEP_SEC)
+    assert queue.sweep() == 0
