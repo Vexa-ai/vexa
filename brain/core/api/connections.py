@@ -46,7 +46,7 @@ What it adds to the core, and nothing else:
              this origin (Sec-Fetch-Mode navigate, Dest document, Site same-origin, User ?1; no prefetch or prerender); any other
              navigation gets this origin's page with one Connect press (confirm()), and writes nothing; Google's consent must prompt: SameSite=Strict alone would let any
              sibling-domain page send him here signed in. After his consent the callback also issues the sensor grant
-             (90 days), so the brain may read what he just connected for it; any other consent is not granted by itself.
+             (90 days), so the brain may read what was just connected for it; any other consent is not granted by itself.
       sensors role, any caller of the core (bearer token or session), for the CALLER's own data only:
         POST /api/connections/<sensor>             -> POST /api/internal/sensor/<sensor> (owner := the caller: its own data only;
              the broker decides which sensors exist; hook-events: its own hooks' verified events after a cursor)
@@ -1363,6 +1363,17 @@ def erase_connections(me):
     return a.get("ended", 0) if isinstance(a, dict) else 0
 
 
+def granted(cfg, c, a):
+    """after the consent, what the brain itself may do with the new connection -> what went wrong, or None"""
+    if a.get("provider") and not account_grant_write(cfg, c["p"], c["s"], a["provider"], a.get("connection_id")):
+        return "Connected, but the brain may not use it yet. Please try again."
+    if c.get("grant") is True:                     # started at a setup press: the brain may read what was just connected for it
+        cid = a.get("connection_id")
+        if not isinstance(cid, str) or not re.fullmatch(CID, cid) or not connections_hooks.grant_read(cfg, c, cid):
+            return "Connected, but the brain may not read it yet. Please try again."
+    return None
+
+
 def callback(h, q):
     """server.H.auth, GET /api/auth/callback/google with a broker state: forwarded, as the person who started it, to the broker"""
     cfg, sc = CFG, signin.CFG
@@ -1382,12 +1393,8 @@ def callback(h, q):
     st, a = call(cfg, "human", c["p"], c["s"], "GET", path)
     ok = st == 200 and isinstance(a, dict) and a.get("status") == "connected"
     if not ok: return refuse(h, again, gone)
-    if a.get("provider") and not account_grant_write(cfg, c["p"], c["s"], a["provider"], a.get("connection_id")):
-        return refuse(h, "Connected, but the brain may not use it yet. Please try again.", gone)
-    if c.get("grant") is True:                     # started at a setup press: the brain may read what he just connected for it
-        cid = a.get("connection_id")
-        if not isinstance(cid, str) or not re.fullmatch(CID, cid): return refuse(h, "Connected, but the brain may not read it yet. Please try again.", gone)
-        if not connections_hooks.grant_read(cfg, c, cid): return refuse(h, "Connected, but the brain may not read it yet. Please try again.", gone)
+    why = granted(cfg, c, a)
+    if why: return refuse(h, why, gone)
     # a same-origin hop, not a 302: after Google's cross-site chain the browser withholds the Strict session from a redirected load,
     # so the panel would look signed out; a navigation this origin's own page starts carries it
     body = ("<!doctype html><meta charset=utf-8><meta http-equiv=refresh content='0;url=%s'><title>Connected</title>"

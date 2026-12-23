@@ -3784,7 +3784,7 @@
    "pins": {
     "H.at_api": "30ada94842613179",
     "H.auth": "82d77d876e247fc1",
-    "connections.callback": "cb8322630f4b36b4",
+    "connections.callback": "62f715d5caca1e35",
     "connections.is_connect": "da64dccd2f4d82ca",
     "mcpauth.callback": "c5faa42839a40785",
     "mcpauth.is_mine": "eb9eb2d35eeeb258",

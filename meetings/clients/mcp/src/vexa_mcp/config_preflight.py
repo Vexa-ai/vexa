@@ -290,7 +290,7 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
     expected = spec.get("discover_model")
     req = _probe_request(spec, env)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 — declared endpoint
+        with urllib.request.urlopen(req, timeout=timeout) as r:  # nosec B310  # noqa: S310 — declared endpoint
             status = int(r.status)
             if expected and status == 200:
                 # Only inspect bounded metadata. Never include response bodies in health reports.

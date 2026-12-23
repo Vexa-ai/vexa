@@ -87,7 +87,7 @@
   "broker/vexa_broker/broker.py": "7bfcee7d1b60a7578ca20abea6af16ee174f3041174da3ea56406aebfcfcd36e",
   "broker/vexa_broker/calendar_sync.py": "1f34d23a746802f7b8f7550d7011a3de1e019005f1b9c8fe1ae1ce128e994cc4",
   "broker/vexa_broker/config.v1.json": "104b7c8f2261bff14ac3818700bae4f7094a30a12adbc8b905613fca5e64cf9b",
-  "broker/vexa_broker/config_preflight.py": "35bd33c315b5c1d899f508c5b4b097f016c95ab6d49e15b78a983df3b43c000e",
+  "broker/vexa_broker/config_preflight.py": "84ef891f8167de497971db50907bbe67dc5095183a0818802d0cc54de4a4450b",
   "broker/vexa_broker/connection_hooks.py": "e7a9c5ed5e3fa141cdb3f979892e961d3e4a39224a80bbf7bef6da54175b21a4",
   "broker/vexa_broker/connection_pins.v1.json": "b4f7310ff0cc470835281e1e88c19a7f672a28107b50f538df352c80ea8ba2d6",
   "broker/vexa_broker/connections.py": "de24e6f2fbc950d9058ce32fb48e3f94bb51733a9e7f987d77cf20927cc81b6b",
