@@ -1673,10 +1673,14 @@ export class ChunkedTranscriber {
     // repaints the already-published segments through the same rename path a late hint
     // uses, so nothing is orphaned under the old name.
     if (turn.resolvedName && turn.nameLocked) return turn.resolvedName;
-    // The window a name is looked up over is the audio this turn TRANSCRIBED — from the reclaimed
-    // start to the end of its last STT window — not the segmenter's bare t0..t1: a turn opened and
-    // closed in one instant still reads seconds of speech on both sides of that instant.
-    const commit = { clusterId: turn.clusterId, tStartMs: Math.min(turn.t0, turn.coverFromMs), tEndMs: Math.max(turn.t1, turn.lastSubmitEndMs) };
+    // Where the hint cuts the turns, a name is looked up over the audio this turn TRANSCRIBED — from
+    // the reclaimed start to the end of its last STT window: a turn opened and closed in one instant
+    // still reads seconds of speech on both sides of that instant. Elsewhere the STT window runs on
+    // into the next speaker, whose hint would then name this turn, so the lookup keeps the
+    // segmenter's own t0..t1.
+    const commit = this.cb.hintCutsTurns
+      ? { clusterId: turn.clusterId, tStartMs: Math.min(turn.t0, turn.coverFromMs), tEndMs: Math.max(turn.t1, turn.lastSubmitEndMs) }
+      : { clusterId: turn.clusterId, tStartMs: turn.t0, tEndMs: turn.t1 };
     // recordVote:false — we only commit a vote once the result survives the
     // short-UI-switch guard below, so a held-provisional bad hint never votes.
     let r = this.binder.resolve(commit, { recordVote: false });
