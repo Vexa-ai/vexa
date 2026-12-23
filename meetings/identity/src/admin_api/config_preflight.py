@@ -227,8 +227,7 @@ PROBE_USER_AGENT = "vexa-config-preflight/1"
 
 
 def _probe_request(spec: dict, env: Mapping[str, str]) -> urllib.request.Request:
-    """The one request ``_http_probe`` sends: the model list under ``discover_model``, else the declared
-    method and payload, with the configured token."""
+    """The one request ``_http_probe`` sends."""
     base = (env.get(spec["url_key"]) or "").strip().rstrip("/")
     path = spec.get("path") or ""
     if spec.get("discover_model"):
@@ -238,9 +237,9 @@ def _probe_request(spec: dict, env: Mapping[str, str]) -> urllib.request.Request
         body = b""
         content_type = None
         if spec.get("payload") == "audio":
-            model_key = spec.get("payload_model_key")
-            model = (env.get(model_key) or "").strip() if model_key else ""
-            content_type, body = audio_probe_body(model or spec.get("payload_model") or "whisper-1")
+            key = spec.get("payload_model_key")
+            named = (env.get(key) or "").strip() if key else ""
+            content_type, body = audio_probe_body(named or spec.get("payload_model") or "whisper-1")
         req = urllib.request.Request(probe_url(base, path), data=body, method=spec.get("method") or "POST")
         req.add_header("User-Agent", PROBE_USER_AGENT)
         if content_type:
@@ -252,15 +251,11 @@ def _probe_request(spec: dict, env: Mapping[str, str]) -> urllib.request.Request
     return req
 
 
-def _model_missing(raw: bytes, expected: str) -> str | None:
-    """Why a 200 model list does not pass: over the size read, or without that exact model. None ⇒ listed."""
-    if len(raw) > 1024 * 1024:
-        return "model list too large"
+def _lists(raw: bytes, expected: str) -> bool:
+    """A 200 answer names exactly ``expected``."""
     data = json.loads(raw)
     models = data.get("data") if isinstance(data, dict) else None
-    if isinstance(models, list) and any(isinstance(item, dict) and item.get("id") == expected for item in models):
-        return None
-    return "configured model unavailable in model list"
+    return isinstance(models, list) and any(isinstance(i, dict) and i.get("id") == expected for i in models)
 
 
 def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
@@ -299,11 +294,12 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
             status = int(r.status)
             if expected and status == 200:
                 # Only inspect bounded metadata. Never include response bodies in health reports.
-                missing = _model_missing(r.read(1024 * 1024 + 1), expected)
-                if missing == "model list too large":
-                    return {"ok": False, "kind": "unreachable", "reason": missing}
-                if missing:
-                    return {"ok": False, "status": status, "kind": "unreachable", "reason": missing}
+                raw = r.read(1024 * 1024 + 1)
+                if len(raw) > 1024 * 1024:
+                    return {"ok": False, "kind": "unreachable", "reason": "model list too large"}
+                if not _lists(raw, expected):
+                    return {"ok": False, "status": status, "kind": "unreachable",
+                            "reason": "configured model unavailable in model list"}
     except urllib.error.HTTPError as e:
         status = int(e.code)
     except Exception as e:  # noqa: BLE001 — a probe must never throw past here

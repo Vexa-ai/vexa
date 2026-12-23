@@ -947,7 +947,7 @@ def exchange(cfg, code, verifier):
 
 
 def step_stamp(fresh, mode, person, addr, sub, now):
-    """the step-up stamp of a sign-in that asked for one (an open person may too): {"el": until}, or {} with the reason logged"""
+    """the step-up stamp of a sign-in begun for one (an open person may too): {"el": until}, or {} with the reason logged"""
     may = None if fresh != [True] or mode != "c" else open_why(person, addr, sub)
     if fresh == [True] and (mode == "a" or (mode == "c" and may is None)): return {"el": now + FRESH_SECONDS}
     step_refused(fresh, mode, may)

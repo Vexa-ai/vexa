@@ -199,7 +199,7 @@
    "meet": 3,
    "meeting": 5,
    "min": 2,
-   "model": 37,
+   "model": 33,
    "module": 2,
    "never": 10,
    "package": 1,
@@ -2825,7 +2825,7 @@
    "account": 1,
    "ends": 1,
    "install": 1,
-   "test": 4,
+   "test": 3,
    "url": 1
   },
   "core/api/signin_stepup_test.py": {
