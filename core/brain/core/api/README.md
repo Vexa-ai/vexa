@@ -28,6 +28,8 @@ Dependencies: pinned in `core/api/requirements.txt` (psycopg 3, psycopg_pool, `c
 - An edit sends the revision it read: `PUT /v1/node/<id> {"body", "rev": <read>}` → `SET rev = <read> + 1`; a stale one is 409.
 - Another version in the path (`/v2/…`) is refused 400.
 
+- The cloud agent (`agent/`) runs beside the API when `LIVE_AGENT_PEOPLE` names a person; it is off by default. See `agent/README.md`.
+
 ## The calls
 
 | Call | HTTP | State |

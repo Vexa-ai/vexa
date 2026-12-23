@@ -26,6 +26,7 @@ COPY contracts.seal.json core.seal.json broker.seal.json schema.seal.json check 
 COPY deploy/seal/ deploy/seal/
 COPY deploy/Dockerfile deploy/imagecheck.sh deploy/
 RUN SEAL_IN_IMAGE=1 python deploy/bin/seal check
+RUN PYTHONPATH=core/api python -B -c "import agent.start"
 # STAND ONLY: the bootstrap stand-in (fixture core-company, its `root` is "all"); loaded only when BOOTSTRAP_FIXTURE=1
 COPY fixtures/core-company/ fixtures/core-company/
 ARG BRAIN_BUILD=dev
