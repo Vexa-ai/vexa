@@ -11,7 +11,7 @@ import { checkpoint } from "../shared/checkpoint";
 import { PINNED_UI_LOCALE, checkUiLocale } from "../shared/ui-locale";
 import { gotoMeetingPage } from "../shared/navigation";
 import { watchGoogleJoinRefusal, throwIfGoogleJoinRefused } from "./refusal";
-import { throwIfGoogleMeetingNotFound } from "./not-found";
+import { throwIfGoogleMeetingNotFound, watchGoogleMeetingNotFound } from "./not-found";
 import { passGuestLobby } from "./guest-lobby";
 import { openLobbyInput } from "./lobby-input";
 import { observedPageContext } from "./lobby-wait";
@@ -47,6 +47,7 @@ export async function joinGoogleMeeting(
   // answers on the network first (refusal.ts). Every lobby wait below stops on that refusal, and on
   // Meet's answer that no such meeting exists (not-found.ts).
   watchGoogleJoinRefusal(page);
+  watchGoogleMeetingNotFound(page);
   const refused = (stage: string) => async () => {
     await throwIfGoogleMeetingNotFound(page, meetingUrl, stage);
     await throwIfGoogleJoinRefused(page, stage);
