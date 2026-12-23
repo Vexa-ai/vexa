@@ -1,4 +1,4 @@
-"""``create_app(gateway_url, ...) -> FastAPI`` — the Vexa MCP service (v0.12).
+"""``create_app(gateway_url, ...) -> FastAPI`` — the Vexa MCP service.
 
 Port of 0.10.6 ``services/mcp/main.py`` reduced to the tools whose REST routes EXIST on
 the v0.12 public API (the gateway — ``core/gateway/services/gateway/src/gateway/app.py``).
@@ -595,7 +595,7 @@ def create_app(
     _vexa_env = os.getenv("VEXA_ENV", "development")
     _public_docs = _vexa_env != "production"
     app = FastAPI(
-        title="Vexa MCP Service (v0.12)",
+        title="Vexa MCP Service",
         # Applied to every route at once rather than injected per-signature: a tool that silently
         # ignores an argument it does not know is the worst reply available to an agent, so this
         # must hold for ALL of them, including any added later. The /mcp transport is an ASGI

@@ -80,6 +80,7 @@ from control_plane import workspace_membership as membership_mod
 from control_plane import git_credentials as git_creds
 from control_plane import dispatch as dispatch_mod
 from control_plane import unit_faults as unit_faults_mod
+from shared.release_version import VERSION
 from shared.runtime_fault import RuntimeFault
 from control_plane import deploy_keys as deploy_keys_mod
 from control_plane import git_secret_store
@@ -286,7 +287,7 @@ def create_app(
     # the day it lands. The dispatcher records the page; this reads it back by the caller's unit.
     from control_plane import signal_scope as _signal_scope  # noqa: PLC0415
     _signal_grants = _signal_scope.reader(redis_url)
-    app = FastAPI(title="vexa-agent-api", version="0.12.0",
+    app = FastAPI(title="vexa-agent-api", version=VERSION,
                   dependencies=[route_policy.PERSON_GATE, route_policy.SHARED_GATE,
                                 Depends(_admin_account_gate),
                                 Depends(_signal_scope.gate(_signal_grants))])

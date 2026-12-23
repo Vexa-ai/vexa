@@ -2656,6 +2656,35 @@
           "pattern": "^\\| `draft_attachments` / `draft_attachment_max_kb` \\| `[^`]+` / `([^`]+)` \\|"
         }
       ]
+    },
+    {
+      "id": "release-version",
+      "fact": "the version a service reports: the product release it is built from",
+      "kind": "file-bytes",
+      "enforced": true,
+      "canonical": "core/agent/shared/release_version.py",
+      "how_to_agree": "run `node release/version.mjs set <version>`, which writes the number into every copy; edit any other line of core/agent/shared/release_version.py and copy it VERBATIM over the others",
+      "why": "A service image carries the service's own source and not the repository root, so no service can read VERSION at run time; the module is vendored into each service that reports a version (ADR-0044) and release/version.mjs writes them all.",
+      "sites": [
+        {
+          "path": "core/agent/shared/release_version.py"
+        },
+        {
+          "path": "core/crm/src/crm/release_version.py"
+        },
+        {
+          "path": "core/flows/src/flows_integrations/release_version.py"
+        },
+        {
+          "path": "core/meetings/services/meeting-api/src/meeting_api/release_version.py"
+        },
+        {
+          "path": "core/meetings/services/transcription/src/transcription/release_version.py"
+        },
+        {
+          "path": "core/runtime/src/runtime_kernel/release_version.py"
+        }
+      ]
     }
   ]
 }

@@ -3,6 +3,10 @@
 This directory contains release-time instruments that do not enter any Vexa
 runtime image.
 
+`version.mjs` lists every place that repeats the version in the root `VERSION` file, and writes a new one
+to all of them (`node release/version.mjs set X.Y.Z`). A version written anywhere else fails
+`gate:product-version`.
+
 `image-names.mjs` is the one place a release image is named: `vexaai/vexa-<service>`. v0.13.3 is the
 single transition release that also pushes each service image under its old `v012-<service>` repository
 name in the same push (one digest); `LEGACY_DUAL_PUSH_ENDS_AFTER` stops it from v0.13.4.

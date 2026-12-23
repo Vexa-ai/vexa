@@ -618,7 +618,7 @@ def mint_key(db: AsyncSession, *, user_id: int, scopes: List[str], name: Optiona
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="Vexa Admin API (v0.12)")
+    app = FastAPI(title="Vexa Admin API")
     # logevent.v1 trace (#1783): read/mint X-Trace-Id, bind it, echo it, log received/completed.
     # The only middleware on this app, so it is outermost and wraps every route.
     app.add_middleware(obs.TraceMiddleware)
@@ -2038,6 +2038,6 @@ def create_app() -> FastAPI:
 
     @app.get("/")
     async def root():
-        return {"message": "Vexa Admin API (v0.12)"}
+        return {"message": "Vexa Admin API"}
 
     return app

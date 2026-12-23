@@ -65,7 +65,7 @@ wheels = [
 
 [[package]]
 name = "vexa-lite-tests"
-version = "0.12.0"
+version = "0.13.4"
 source = { virtual = "." }
 
 [package.dev-dependencies]

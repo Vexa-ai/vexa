@@ -24,6 +24,7 @@ from referencing import Registry, Resource
 from .machine import IllegalTransition, LifecycleSink, MeetingStore, TransitionSource
 from .webhook import build_status_change_envelope, build_typed_envelope
 from ..obs import TraceMiddleware, log_event
+from ..release_version import VERSION
 
 #: See ``lifecycle.mount._ENVELOPE_LOG_CAP`` — the same bounded eval/introspection seam applies to
 #: the standalone lifecycle receiver: an append-only list grew RSS under production callback traffic
@@ -68,7 +69,7 @@ def create_app(
     that records every delivery; production wires the WebhookSink. The receiver is a bot callback,
     so transitions it drives carry `transition_source=bot_callback`.
     """
-    app = FastAPI(title="meeting-api · lifecycle receiver", version="0.12.0")
+    app = FastAPI(title="meeting-api · lifecycle receiver", version=VERSION)
     # Use `is None` — an empty MeetingStore is falsy (len == 0), so `store or ...`
     # would silently swap in a different store than the caller's.
     sink = LifecycleSink(store=store if store is not None else MeetingStore())

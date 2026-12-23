@@ -108,6 +108,7 @@ from flows_defs import production  # noqa: E402
 from flows_steps.common import (db_url, require_service_key,  # noqa: E402
                                 service_key, setting)
 from flows_integrations import friction_dedup  # noqa: E402 — the repeat counter POST /friction keeps
+from flows_integrations.release_version import VERSION  # noqa: E402
 from flows_integrations.subject_auth import (REFUSAL, SHARED_REFUSAL, Caller,  # noqa: E402
                                               IdentityUnavailable, SubjectUnknown, resolve,
                                               routine_grant)
@@ -338,7 +339,7 @@ async def _lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="flows-api", version="0.1.0",
+app = FastAPI(title="flows-api", version=VERSION,
               description="Submit and manage Vexa workflows as data — no code over the wire.",
               lifespan=_lifespan)
 # THE TRACE (logevent.v1): adopt the caller's X-Trace-Id or mint one, bind it for the request, echo

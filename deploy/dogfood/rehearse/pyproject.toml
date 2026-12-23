@@ -1,6 +1,6 @@
 [project]
 name = "vexa-rehearse"
-version = "0.12.0"
+version = "0.13.4"
 description = "User states as data (PRD decision 38) — enter any state a person can be in, on the running dogfood stack, through the product's own doors, without a rebuild."
 requires-python = ">=3.11"
 # ONE dependency, and it is the catalogue's file format. Everything else is stdlib on purpose:

@@ -1,6 +1,6 @@
 #!/bin/bash
 # =============================================================================
-# Vexa Lite (v0.12) — container entrypoint
+# Vexa Lite — container entrypoint
 # =============================================================================
 # 1. Normalizes the runtime env (every var supervisord references via %(ENV_X)s MUST exist,
 #    or supervisord refuses to start that program — so we default them all here).
@@ -12,7 +12,7 @@
 set -e
 
 echo "=============================================="
-echo "  Vexa Lite (v0.12) — starting container"
+echo "  Vexa Lite — starting container"
 echo "=============================================="
 
 # ─── Redis (internal by default; an external REDIS_URL is honored) ────────────────────────────────

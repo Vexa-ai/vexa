@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Vexa Terminal (v0.12) — Next.js 15 app with a CUSTOM server (server.mjs) that proxies the `/ws`
+# Vexa Terminal — Next.js 15 app with a CUSTOM server (server.mjs) that proxies the `/ws`
 # WebSocket upgrade to the gateway server-side. Because the server is custom (not Next's standalone
 # server.js), we ship the pruned production node_modules rather than `output: standalone` — server.mjs
 # imports `next`, `@next/env`, and `ws`, which a standalone trace would not all include.

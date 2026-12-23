@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# agent-api (v0.12) — the unit control plane's HTTP front door: POST /invocations (the dispatcher
+# agent-api — the unit control plane's HTTP front door: POST /invocations (the dispatcher
 # sink → a runtime.v1 agent spawn), POST /api/chat (SSE), /api/sessions, /health. The unit WORKER
 # itself is a separate runtime.v1 `agent` workload (claude-in-container) — this image is the control
 # plane only (no claude here).

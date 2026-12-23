@@ -43,6 +43,7 @@ from .collector.ports import RedisBus, TranscriptStore
 from .lifecycle.machine import LifecycleSink, MeetingStore
 from .lifecycle.mount import mount_lifecycle
 from .obs import TraceMiddleware
+from .release_version import VERSION
 
 
 def _xpending_total(summary) -> "Optional[int]":
@@ -229,7 +230,7 @@ def create_app(
 
     from .regime import refuse_shared as _refuse_shared
 
-    app = FastAPI(title="Vexa Meeting API (v0.12)", version="0.12.0",
+    app = FastAPI(title="Vexa Meeting API", version=VERSION,
                   dependencies=[route_scopes.SCOPE_GATE, _Depends(_refuse_shared)])
     # The edge: read/mint X-Trace-Id and bind it for the request (logevent.v1 trace_id).
     app.add_middleware(TraceMiddleware)

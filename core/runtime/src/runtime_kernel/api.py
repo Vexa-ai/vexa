@@ -26,6 +26,7 @@ from . import metrics as _metrics
 from .kernel import QuotaExceeded, Runtime, StartFailed
 from .models import RuntimeEvent, StopReason, WorkloadSpec
 from .obs import TraceMiddleware, log_event
+from .release_version import VERSION
 from .scheduler import Scheduler
 
 # A health probe returns True when its dependency is reachable. Probes must never raise.
@@ -91,7 +92,7 @@ def create_app(
     if health_checks:
         checks.update(health_checks)
 
-    app = FastAPI(title="vexa-runtime", version="0.12.0")
+    app = FastAPI(title="vexa-runtime", version=VERSION)
     app.state.runtime = rt
     app.state.callback_queue = queue
     app.state.scheduler = scheduler
