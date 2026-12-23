@@ -220,7 +220,7 @@ REALTIME_RESERVED_SLOTS = _env_int("REALTIME_RESERVED_SLOTS", 1)
 # permit above is eventually reclaimed when model.transcribe() itself never returns; it is not
 # meant to bound how long a legitimate transcription is allowed to run, and should fire rarely or
 # never in normal operation. Do NOT align it under the bot's own 30s per-attempt
-# AbortController (core/meetings/modules/whisper/src/transcription-client.ts:241-242): a bound
+# AbortController (meetings/bot/modules/whisper/src/transcription-client.ts:241-242): a bound
 # below real worst-case work turns every full-size chunk into a guaranteed 504, which is a worse
 # outage than the hang this backstop exists to catch. The client abandoning an attempt at 30s and
 # the server going on to burn time on it anyway is accepted waste - the alternative (this timeout
@@ -277,7 +277,7 @@ def _deferred_capacity_available(active_rt: int, active_df: int) -> bool:
 
 
 def _is_cpu_unsafe_model_size(model_size: str) -> bool:
-    """True for the "medium"/"large" model family, which deploy/transcription/docker-compose.cpu.yml
+    """True for the "medium"/"large" model family, which meetings/transcription/deploy/docker-compose.cpu.yml
     already documents as unfit for a CPU worker: `medium` sheds load with 503 "Service busy" (a
     fresh self-host on a modest VM gets NO transcript) and large-v3-turbo (this service's default
     MODEL_SIZE) measures ~0.95x realtime on CPU - see the TRANSCRIPTION_TIMEOUT_S comment above.

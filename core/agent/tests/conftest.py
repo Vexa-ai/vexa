@@ -1,6 +1,6 @@
 """Test fixtures — the committed transcript.v1 goldens are the spec (P8).
 
-Goldens are loaded BY PATH from ``meetings/contracts/transcript.v1/golden/`` (the published seam),
+Goldens are loaded BY PATH from ``meetings/shared/contracts/transcript.v1/golden/`` (the published seam),
 never by importing meetings code — the same ``meetings ⊥ agent`` boundary the production code keeps.
 """
 from __future__ import annotations
@@ -38,7 +38,7 @@ def _register_workspaces_package() -> None:
     workspace primitives (workspace_id/workspace_paths/entities/links) as
     ``workspaces.shared.<module>`` — inside the Docker images this is free (``PYTHONPATH=/app``
     holds only this domain's own tree plus ``workspaces/``, nothing else). Here, run against the
-    monorepo checkout, ``core/meetings``, ``core/flows`` etc. sit RIGHT BESIDE ``core/workspaces``,
+    monorepo checkout, ``meetings``, ``core/flows`` etc. sit RIGHT BESIDE ``core/workspaces``,
     so the obvious fix — add ``core/`` to ``pythonpath`` — makes every sibling domain an
     importable (if empty) namespace package too, and ``test_no_meetings_internals_imported``
     exists precisely to catch that: ``import meetings`` must raise, not silently succeed on an
@@ -47,7 +47,7 @@ def _register_workspaces_package() -> None:
     entry ever gains a sibling domain."""
     if "workspaces" in sys.modules:
         return
-    marker = Path("meetings/contracts/transcript.v1/golden")
+    marker = Path("meetings/shared/contracts/transcript.v1/golden")
     for parent in Path(__file__).resolve().parents:
         if (parent / marker).is_dir():
             workspaces_dir = parent / "workspaces"
@@ -67,7 +67,7 @@ _register_workspaces_package()
 
 
 def _repo_root() -> Path:
-    marker = Path("meetings/contracts/transcript.v1/golden")
+    marker = Path("meetings/shared/contracts/transcript.v1/golden")
     for parent in Path(__file__).resolve().parents:
         if (parent / marker).is_dir():
             return parent
@@ -75,7 +75,7 @@ def _repo_root() -> Path:
 
 
 def _golden(name: str) -> dict:
-    path = _repo_root() / "meetings/contracts/transcript.v1/golden" / name
+    path = _repo_root() / "meetings/shared/contracts/transcript.v1/golden" / name
     return json.loads(path.read_text())
 
 

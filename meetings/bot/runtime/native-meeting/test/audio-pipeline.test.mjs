@@ -6,7 +6,7 @@ import {setLogger} from '@vexa/gmeet-pipeline';
 import {createNativeAudioPipeline} from '../audio-pipeline.mjs';
 
 setLogger(() => {});
-const schema = JSON.parse(readFileSync(new URL('../../../../../contracts/transcript.v1/transcript.schema.json', import.meta.url)));
+const schema = JSON.parse(readFileSync(new URL('../../../../shared/contracts/transcript.v1/transcript.schema.json', import.meta.url)));
 const validate = new Ajv2020({strict: false, formats: {'date-time': true}}).compile({$defs: schema.$defs, $ref: '#/$defs/TranscriptSegment'});
 
 test('overlapping SDK tracks remain separate, carry native keys, flush once and conform to transcript.v1', async () => {

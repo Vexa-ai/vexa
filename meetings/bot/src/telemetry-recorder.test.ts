@@ -29,7 +29,7 @@ const check = (name: string, cond: boolean, detail = ''): void => {
 };
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const CS_SCHEMA = join(HERE, '..', '..', '..', 'contracts', 'captured-signal.v1', 'captured-signal.schema.json');
+const CS_SCHEMA = join(HERE, '..', '..', 'shared', 'contracts', 'captured-signal.v1', 'captured-signal.schema.json');
 const csSchema = JSON.parse(readFileSync(CS_SCHEMA, 'utf8'));
 const ajv = new Ajv2020({ strict: false, allErrors: true });
 addFormats(ajv);

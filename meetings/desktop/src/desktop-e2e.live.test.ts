@@ -25,7 +25,7 @@ if (!KEY || !CACHE || !SPK.every((s) => existsSync(join(CACHE, `${s.key}.json`))
 }
 
 const here = dirname(fileURLToPath(import.meta.url));
-const schema = JSON.parse(readFileSync(resolve(here, "../../../contracts/transcript.v1/transcript.schema.json"), "utf-8"));
+const schema = JSON.parse(readFileSync(resolve(here, "../../shared/contracts/transcript.v1/transcript.schema.json"), "utf-8"));
 const ajv = new Ajv2020({ strict: false });
 addFormats(ajv);
 const validateSeg = ajv.compile({ $schema: "https://json-schema.org/draft/2020-12/schema", $defs: schema.$defs, $ref: "#/$defs/TranscriptSegment" });

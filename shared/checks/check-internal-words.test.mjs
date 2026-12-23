@@ -14,7 +14,7 @@ import { guardTree, REPO } from "./test-tree.mjs";
 
 guardTree();
 
-const SCRIPT = join(REPO, "scripts", "check-internal-words.mjs");
+const SCRIPT = join(REPO, "shared", "checks", "check-internal-words.mjs");
 const NO_LIST = { INTERNAL_WORDS: "", INTERNAL_WORDS_FILE: "" };
 
 /** Check the repository at `root`, from a working folder that is not in it. */
@@ -63,7 +63,7 @@ test("a folder outside any repository stops the check", (t) => {
 });
 
 test("every allowed place exists", () => {
-  const { allow } = JSON.parse(readFileSync(join(REPO, "scripts", "internal-words.allow.json"), "utf8"));
+  const { allow } = JSON.parse(readFileSync(join(REPO, "shared", "checks", "internal-words.allow.json"), "utf8"));
   const gone = Object.keys(allow).filter((p) => !existsSync(join(REPO, p)));
   assert.deepEqual(gone, [], "remove the entries of paths that left the tree");
 });
@@ -112,7 +112,7 @@ test("an allowed file and an allowed folder are passed over; the rest of the tre
   const bad = BAD["a Linux home directory"];
   const root = repo(t, {
     "one.txt": bad, "kept/two.txt": bad, "kept-not/three.txt": bad,
-    "scripts/internal-words.allow.json": JSON.stringify({ allow: { "one.txt": "sample", "kept/": "sample" } }),
+    "shared/checks/internal-words.allow.json": JSON.stringify({ allow: { "one.txt": "sample", "kept/": "sample" } }),
   });
   const r = run(root);
   assert.equal(r.code, 1);
@@ -121,7 +121,7 @@ test("an allowed file and an allowed folder are passed over; the rest of the tre
 });
 
 test("an allowed place needs a reason", (t) => {
-  const r = run(repo(t, { "scripts/internal-words.allow.json": JSON.stringify({ allow: { "a.txt": " " } }) }));
+  const r = run(repo(t, { "shared/checks/internal-words.allow.json": JSON.stringify({ allow: { "a.txt": " " } }) }));
   assert.equal(r.code, 2);
   assert.match(r.out, /no reason/);
 });

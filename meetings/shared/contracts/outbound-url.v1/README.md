@@ -1,6 +1,6 @@
 # outbound-url.v1 — may a server fetch a URL somebody else supplied
 
-> **SEALED** — `outbound-url.schema.json` is pinned in `contracts.seal.json`; a change rides the
+> **SEALED** — `outbound-url.schema.json` is pinned in `shared/checks/seals/contracts.seal.json`; a change rides the
 > human `lane:contract` review (`pnpm seal:contracts` re-pins the hash).
 
 Several images fetch URLs a person or a model supplied: customer webhooks and calendar feeds
@@ -21,7 +21,7 @@ name, a single label) is refused before any lookup.
 
 | File | What it is |
 |---|---|
-| `ssrf.py` | the canonical implementation (Python, stdlib only). Vendored verbatim into each Python image that fetches such a URL; `scripts/parity.json` fact `outbound-url-guard` fails the build when a copy differs. |
+| `ssrf.py` | the canonical implementation (Python, stdlib only). Vendored verbatim into each Python image that fetches such a URL; `shared/checks/parity.json` fact `outbound-url-guard` fails the build when a copy differs. |
 | `outbound-url.schema.json` | the shape of the case table (sealed). |
 | `golden/outbound-url-vectors.json` | the case table: addresses, host names and URLs, each with its verdict. Both implementations' test suites read a byte-identical copy (fact `outbound-url-vectors`): meeting-api `tests/test_outbound_url_vectors.py` and `@vexa/transcribe-whisper` `src/url-guard.test.ts`. |
 | `validate.mjs` | `gate:schema`: the golden and every copy a suite reads conform. |
@@ -54,7 +54,7 @@ Where each service applies it:
 | credential broker (`ssrf.py`) | custom-service calls and OAuth exchanges: the host must resolve only to public addresses | `secret_service.py`, `service_oauth.py` |
 | bot (`@vexa/transcribe-whisper` `url-guard.ts`) | the person's own transcription endpoint, on every request (`publicOnly` when the endpoint's owner is the customer) | `transcription-client.ts` |
 | meeting-api (`webhooks/ssrf.py`) | a bot's `meeting_url`: the host must be the platform's (or, for Jitsi and Zoom front doors, the organisation's own) and resolve only to public or operator-listed addresses | `bot_spawn/meeting_host.py` |
-| bot (`url-guard.ts`) | every navigation and redirect of the bot's browser: resolved and checked before Chromium follows it; any request to an internal literal or deployment-only name refused; an organisation's own meeting host pinned in Chromium's resolver | `services/bot/src/meeting-navigation.ts` |
+| bot (`url-guard.ts`) | every navigation and redirect of the bot's browser: resolved and checked before Chromium follows it; any request to an internal literal or deployment-only name refused; an organisation's own meeting host pinned in Chromium's resolver | `meetings/bot/src/meeting-navigation.ts` |
 
 The deployment's own endpoints (its bundled transcription service, its own model gateway) are
 operator configuration and are not held to this rule.
@@ -83,7 +83,7 @@ changes the rule at runtime. Paths above are relative to each service's source r
 
 | Rule | How this contract meets it | Gate |
 |---|---|---|
-| P4: a cross-process contract is sealed | The case table's shape is sealed in `contracts.seal.json` | `gate:schema`, `gate:contract-version` |
+| P4: a cross-process contract is sealed | The case table's shape is sealed in `shared/checks/seals/contracts.seal.json` | `gate:schema`, `gate:contract-version` |
 | P8: the goldens are the spec | Both language suites are held to every row of the one table | `gate:python`, `gate:node` |
 | P2 and ADR-0044: images do not import each other | The module is vendored per image, not imported across images | `gate:isolation-py` |
 | P23 and ADR-0044: no duplicated fact drifts | Every vendored copy is byte-compared with this one, and every copy of the table with the golden | `gate:fact-parity` (facts `outbound-url-guard`, `outbound-url-vectors`) |
@@ -98,11 +98,11 @@ Deny tests:
 
 | Where | Test file | Tests |
 |---|---|---|
-| meeting-api | `core/meetings/services/meeting-api/tests/test_webhook_ssrf.py` | `test_blocked_urls`, `test_dns_rebinding_to_private_blocked`, `test_sink_blocks_ssrf_without_touching_transport`, `test_every_form_of_an_internal_address_is_refused`, `test_a_name_resolving_to_any_form_of_an_internal_address_is_refused`, `test_a_connect_time_rebind_to_a_transition_form_never_dials` |
-| meeting-api, the case table | `core/meetings/services/meeting-api/tests/test_outbound_url_vectors.py` | `test_address`, `test_hostname`, `test_url` |
-| admin-api | `core/identity/services/admin-api/tests/test_saved_url_guard.py` | `test_an_internal_feed_is_refused`, `test_a_saved_url_is_checked_without_a_lookup` |
-| meeting-api, the operator allowance | `core/meetings/services/meeting-api/tests/test_calendar_feed_allow.py` | `test_everything_else_stays_refused_with_an_allowance`, `test_a_listed_host_that_rebinds_to_metadata_at_connect_is_never_dialled`, `test_the_allowance_never_reaches_customer_webhooks`, `test_an_unsafe_or_malformed_entry_refuses_the_boot` |
-| admin-api, the operator allowance | `core/identity/services/admin-api/tests/test_calendar_enterprise.py` | `test_with_an_allowance_everything_else_internal_is_still_refused`, `test_an_unsafe_allowance_entry_is_refused` |
+| meeting-api | `meetings/meeting-api/tests/test_webhook_ssrf.py` | `test_blocked_urls`, `test_dns_rebinding_to_private_blocked`, `test_sink_blocks_ssrf_without_touching_transport`, `test_every_form_of_an_internal_address_is_refused`, `test_a_name_resolving_to_any_form_of_an_internal_address_is_refused`, `test_a_connect_time_rebind_to_a_transition_form_never_dials` |
+| meeting-api, the case table | `meetings/meeting-api/tests/test_outbound_url_vectors.py` | `test_address`, `test_hostname`, `test_url` |
+| admin-api | `meetings/identity/tests/test_saved_url_guard.py` | `test_an_internal_feed_is_refused`, `test_a_saved_url_is_checked_without_a_lookup` |
+| meeting-api, the operator allowance | `meetings/meeting-api/tests/test_calendar_feed_allow.py` | `test_everything_else_stays_refused_with_an_allowance`, `test_a_listed_host_that_rebinds_to_metadata_at_connect_is_never_dialled`, `test_the_allowance_never_reaches_customer_webhooks`, `test_an_unsafe_or_malformed_entry_refuses_the_boot` |
+| admin-api, the operator allowance | `meetings/identity/tests/test_calendar_enterprise.py` | `test_with_an_allowance_everything_else_internal_is_still_refused`, `test_an_unsafe_allowance_entry_is_refused` |
 | agent | `core/agent/tests/test_outbound_url_guard.py` | `test_webfetch_refuses_every_notation`, `test_the_asset_fetch_refuses_every_notation`, `test_the_repository_host_check_refuses_every_notation`, `test_a_name_resolving_into_any_notation_is_refused`, `test_a_record_flipped_after_the_check_is_never_dialled`, `test_webfetch_refuses_a_rebind_at_connect`, `test_the_stt_test_never_probes_an_internal_customer_endpoint` |
 | agent, model endpoint | `core/agent/tests/test_model_endpoint.py` | `test_a_non_allowlisted_endpoint_is_refused`, `test_a_wildcard_never_reaches_an_internal_address_in_any_notation`, `test_a_wildcard_never_reaches_the_deployments_own_network` |
-| bot | `core/meetings/modules/whisper/src/url-guard.test.ts` | checks `address <addr>`, `url <url>` (every table row), `lookup refuses when any answer is internal`, `customer endpoint refused: …`, `the internal server was never reached` |
+| bot | `meetings/bot/modules/whisper/src/url-guard.test.ts` | checks `address <addr>`, `url <url>` (every table row), `lookup refuses when any answer is internal`, `customer endpoint refused: …`, `the internal server was never reached` |

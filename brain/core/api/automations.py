@@ -1,4 +1,4 @@
-"""automations.py · automations and mappings as data (contracts core/contracts/automation.v1, mapping.v1, broker.v1, sealed by
+"""automations.py · automations and mappings as data (contracts shared/contracts/automation.v1, mapping.v1, broker.v1, sealed by
 ). Nothing here runs anything a node holds: it reads data and answers data.
 
   check_automation(body)  -> None | why       the body fits automation.v1 (same rules as automation.schema.json)
@@ -9,7 +9,7 @@
   apply_mapping(m, answer)-> (cursor, items)  items: [(key, fields, skipped)], copied and converted, never computed; with nodes: + (ats, {nodes, item})
   tally(table, start, end, inputs, only) -> fields  a total from a table node's data (the one arithmetic action, below)
 
-The validators are checked against every golden of the three contracts by automations_test.py (./check): the schema and this code
+The validators are checked against every golden of the three contracts by automations_test.py (shared/checks): the schema and this code
 must give the same verdict, so the implementation cannot drift from what was sealed. No library: the image carries none for it."""
 import datetime, re
 import automations_check, automations_mapping, automations_ops, automations_reduce, automations_steps, automations_tally
@@ -765,7 +765,7 @@ CHECKS = {"automation.schema.json#": _automation, "automation.schema.json#/$defs
           "broker.schema.json#/$defs/answer": _answer, "broker.schema.json#/$defs/event": _event, "broker.schema.json#/$defs/grant": _grant,
           "broker.schema.json#/$defs/grant_state": _grant_state, "broker.schema.json#/$defs/stream": _stream,
           "broker.schema.json#/$defs/bytes": _bytes}
-# broker.v1 connection declarations live in the broker and are never read by the core: deploy/bin/contractgoldens checks their goldens
+# broker.v1 connection declarations live in the broker and are never read by the core: shared/deploy/bin/contractgoldens checks their goldens
 
 
 def check(ref, x):

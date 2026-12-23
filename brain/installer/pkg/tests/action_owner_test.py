@@ -2,8 +2,8 @@
 Owes link; the Actions board groups its owner tabs and labels its cards by that Person (the Shell's board key owner, a field holding a
 record id), and the name heard in the call (owner_name) is drawn only while no Person owes it. Needs the Shell's board owner key."""
 import json, os, sys
-BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path[:0] = [BRAIN, os.path.join(BRAIN, "core", "api")]
+BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+sys.path[:0] = [os.path.join(BRAIN, "installer"), os.path.join(BRAIN, "core", "api")]
 from pkg.corepath import packages_root  # noqa: E402
 from pkg import disk
 from pkg.compiler import compile_package

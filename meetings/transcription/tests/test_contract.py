@@ -16,7 +16,7 @@ import soundfile as sf
 
 import transcription.main as svc
 
-GOLDEN = Path(__file__).resolve().parents[3] / "contracts" / "transcription.v1" / "golden"
+GOLDEN = Path(__file__).resolve().parents[2] / "shared" / "contracts" / "transcription.v1" / "golden"
 REQUESTS = ("Request.minimal", "Request.full", "Request.fallback")
 
 

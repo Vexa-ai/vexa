@@ -1,8 +1,8 @@
 # Trivy allow list for the THIRD-PARTY images the repository pins, base images included (.github/workflows/cve-scanning.yml,
-# list from scripts/pinned-images.mjs). Each entry is a fixed CRITICAL/HIGH advisory inside an upstream image
+# list from shared/checks/pinned-images.mjs). Each entry is a fixed CRITICAL/HIGH advisory inside an upstream image
 # that Vexa cannot patch, scoped by package URL to the package it was found in, with the reason and an expiry:
 # on that date the finding fails the scan again and is re-read. Produced from a Trivy 0.74.0 scan on
-# 2026-10-10; security/known-advisories.md carries the reasoning. Never used for Vexa's own images.
+# 2026-10-10; shared/docs/security/known-advisories.md carries the reasoning. Never used for Vexa's own images.
 vulnerabilities:
   - id: CVE-2024-47867
     purls:
@@ -118,32 +118,32 @@ vulnerabilities:
   - id: CVE-2026-102266
     purls:
       - "pkg:pypi/pyjwt@2.13.0"
-    statement: "litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (deploy/compose/llm-shim/README.md)."
+    statement: "litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (meetings/shared/deploy/compose/llm-shim/README.md)."
     expired_at: 2026-12-31
   - id: CVE-2026-102267
     purls:
       - "pkg:pypi/pyjwt@2.13.0"
-    statement: "litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (deploy/compose/llm-shim/README.md)."
+    statement: "litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (meetings/shared/deploy/compose/llm-shim/README.md)."
     expired_at: 2026-12-31
   - id: CVE-2026-102268
     purls:
       - "pkg:pypi/pyjwt@2.13.0"
-    statement: "litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (deploy/compose/llm-shim/README.md)."
+    statement: "litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (meetings/shared/deploy/compose/llm-shim/README.md)."
     expired_at: 2026-12-31
   - id: CVE-2026-102271
     purls:
       - "pkg:pypi/pyjwt@2.13.0"
-    statement: "litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (deploy/compose/llm-shim/README.md)."
+    statement: "litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (meetings/shared/deploy/compose/llm-shim/README.md)."
     expired_at: 2026-12-31
   - id: CVE-2026-102272
     purls:
       - "pkg:pypi/pyjwt@2.13.0"
-    statement: "litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (deploy/compose/llm-shim/README.md)."
+    statement: "litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (meetings/shared/deploy/compose/llm-shim/README.md)."
     expired_at: 2026-12-31
   - id: CVE-2026-102273
     purls:
       - "pkg:pypi/pyjwt@2.13.0"
-    statement: "litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (deploy/compose/llm-shim/README.md)."
+    statement: "litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (meetings/shared/deploy/compose/llm-shim/README.md)."
     expired_at: 2026-12-31
   - id: CVE-2026-102276
     purls:
@@ -158,53 +158,53 @@ vulnerabilities:
   - id: CVE-2026-102993
     purls:
       - "pkg:pypi/pypdf@6.16.1"
-    statement: "litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (deploy/compose/llm-shim/README.md)."
+    statement: "litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (meetings/shared/deploy/compose/llm-shim/README.md)."
     expired_at: 2026-12-31
   - id: CVE-2026-102994
     purls:
       - "pkg:pypi/pypdf@6.16.1"
-    statement: "litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (deploy/compose/llm-shim/README.md)."
+    statement: "litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (meetings/shared/deploy/compose/llm-shim/README.md)."
     expired_at: 2026-12-31
   - id: CVE-2026-102995
     purls:
       - "pkg:pypi/pypdf@6.16.1"
-    statement: "litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (deploy/compose/llm-shim/README.md)."
+    statement: "litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (meetings/shared/deploy/compose/llm-shim/README.md)."
     expired_at: 2026-12-31
   - id: CVE-2026-102996
     purls:
       - "pkg:pypi/pypdf@6.16.1"
-    statement: "litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (deploy/compose/llm-shim/README.md)."
+    statement: "litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (meetings/shared/deploy/compose/llm-shim/README.md)."
     expired_at: 2026-12-31
   - id: CVE-2026-102997
     purls:
       - "pkg:pypi/pypdf@6.16.1"
-    statement: "litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (deploy/compose/llm-shim/README.md)."
+    statement: "litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (meetings/shared/deploy/compose/llm-shim/README.md)."
     expired_at: 2026-12-31
   - id: CVE-2026-102998
     purls:
       - "pkg:pypi/pypdf@6.16.1"
-    statement: "litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (deploy/compose/llm-shim/README.md)."
+    statement: "litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (meetings/shared/deploy/compose/llm-shim/README.md)."
     expired_at: 2026-12-31
   - id: CVE-2026-102999
     purls:
       - "pkg:pypi/pypdf@6.16.1"
-    statement: "litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (deploy/compose/llm-shim/README.md)."
+    statement: "litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (meetings/shared/deploy/compose/llm-shim/README.md)."
     expired_at: 2026-12-31
   - id: CVE-2026-103000
     purls:
       - "pkg:pypi/pypdf@6.16.1"
-    statement: "litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (deploy/compose/llm-shim/README.md)."
+    statement: "litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (meetings/shared/deploy/compose/llm-shim/README.md)."
     expired_at: 2026-12-31
   - id: CVE-2026-103111
     purls:
       - "pkg:apk/alpine/pcre2@10.48-r0?arch=x86_64&distro=3.24.2"
-    statement: "nginx:alpine (the transcription stack's load balancer, deploy/transcription, operator-pulled). Alpine packages in the upstream image, which has not taken the fix yet; the floating tag picks it up on the next pull."
+    statement: "nginx:alpine (the transcription stack's load balancer, meetings/transcription/deploy, operator-pulled). Alpine packages in the upstream image, which has not taken the fix yet; the floating tag picks it up on the next pull."
     expired_at: 2026-12-31
   - id: CVE-2026-104851
     purls:
       - "pkg:pypi/fsspec@2024.9.0"
       - "pkg:pypi/fsspec@2026.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change. litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (deploy/compose/llm-shim/README.md)."
+    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change. litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (meetings/shared/deploy/compose/llm-shim/README.md)."
     expired_at: 2026-12-31
   - id: CVE-2026-13149
     purls:
@@ -426,7 +426,7 @@ vulnerabilities:
   - id: CVE-2026-4775
     purls:
       - "pkg:apk/alpine/tiff@4.7.1-r0?arch=x86_64&distro=3.24.2"
-    statement: "nginx:alpine (the transcription stack's load balancer, deploy/transcription, operator-pulled). Alpine packages in the upstream image, which has not taken the fix yet; the floating tag picks it up on the next pull."
+    statement: "nginx:alpine (the transcription stack's load balancer, meetings/transcription/deploy, operator-pulled). Alpine packages in the upstream image, which has not taken the fix yet; the floating tag picks it up on the next pull."
     expired_at: 2026-12-31
   - id: CVE-2026-48545
     purls:
@@ -549,7 +549,7 @@ vulnerabilities:
     purls:
       - "pkg:pypi/anyio@4.13.0"
       - "pkg:pypi/anyio@4.6.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change. litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (deploy/compose/llm-shim/README.md)."
+    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change. litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (meetings/shared/deploy/compose/llm-shim/README.md)."
     expired_at: 2026-12-31
   - id: CVE-2026-69152
     purls:
@@ -586,7 +586,7 @@ vulnerabilities:
     purls:
       - "pkg:apk/wolfi/python-3.13-base@3.13.15-r4?arch=x86_64&distro=20230201"
       - "pkg:apk/wolfi/python-3.13@3.13.15-r4?arch=x86_64&distro=20230201"
-    statement: "litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (deploy/compose/llm-shim/README.md)."
+    statement: "litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (meetings/shared/deploy/compose/llm-shim/README.md)."
     expired_at: 2026-12-31
   - id: CVE-2026-84782
     purls:
@@ -601,7 +601,7 @@ vulnerabilities:
   - id: CVE-2026-93990
     purls:
       - "pkg:apk/alpine/libexpat@2.8.4-r0?arch=x86_64&distro=3.24.2"
-    statement: "nginx:alpine (the transcription stack's load balancer, deploy/transcription, operator-pulled). Alpine packages in the upstream image, which has not taken the fix yet; the floating tag picks it up on the next pull."
+    statement: "nginx:alpine (the transcription stack's load balancer, meetings/transcription/deploy, operator-pulled). Alpine packages in the upstream image, which has not taken the fix yet; the floating tag picks it up on the next pull."
     expired_at: 2026-12-31
   - id: CVE-2026-9496
     purls:
@@ -622,24 +622,24 @@ vulnerabilities:
       - "pkg:apk/wolfi/py3-pip-wheel@26.2.1-r0?arch=x86_64&distro=20230201"
       - "pkg:pypi/urllib3@2.2.3"
       - "pkg:pypi/urllib3@2.7.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change. litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (deploy/compose/llm-shim/README.md)."
+    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change. litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (meetings/shared/deploy/compose/llm-shim/README.md)."
     expired_at: 2026-12-31
   - id: CVE-2026-97689
     purls:
       - "pkg:apk/wolfi/py3-pip-wheel@26.2.1-r0?arch=x86_64&distro=20230201"
       - "pkg:pypi/urllib3@2.2.3"
       - "pkg:pypi/urllib3@2.7.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change. litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (deploy/compose/llm-shim/README.md)."
+    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change. litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (meetings/shared/deploy/compose/llm-shim/README.md)."
     expired_at: 2026-12-31
   - id: GHSA-c2m8-h5v5-343r
     purls:
       - "pkg:pypi/tornado@6.5.8"
-    statement: "litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (deploy/compose/llm-shim/README.md)."
+    statement: "litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (meetings/shared/deploy/compose/llm-shim/README.md)."
     expired_at: 2026-12-31
   - id: GHSA-chx6-46f5-w4vp
     purls:
       - "pkg:pypi/tornado@6.5.8"
-    statement: "litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (deploy/compose/llm-shim/README.md)."
+    statement: "litellm/litellm v1.97.2 (llm-shim, off by default behind the llm-shim Compose profile; the operator pulls it from LiteLLM's registry). Python and Wolfi packages inside LiteLLM's own image; no LiteLLM release scanned on 2026-10-10 (v1.97.2, v1.101.2, v1.102.1) is free of them. The shim is bumped on purpose with its configuration (meetings/shared/deploy/compose/llm-shim/README.md)."
     expired_at: 2026-12-31
   - id: GHSA-6q48-6c7w-9gw2
     purls:

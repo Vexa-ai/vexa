@@ -1,7 +1,7 @@
 # agent · control_plane · model_providers
 
 The operator's model catalog, and the provider port each model resolves through. Design:
-[ADR-0043](../../../../docs/adr/0043-model-choice-catalog-behind-a-provider-port.md).
+[ADR-0043](../../../../shared/docs/adr/0043-model-choice-catalog-behind-a-provider-port.md).
 
 **One concern:** given the catalog an operator declared (`VEXA_MODEL_CATALOG`, `models.v1` Catalog),
 answer three questions per person — *which models may I pick*, *which do I run on before I pick*,
@@ -80,7 +80,7 @@ environment only; the catalog never reaches a worker or a bot.
 
 ## Why it complies
 
-**Architecture** (rules from `docs/docs/governance/architecture.mdx`):
+**Architecture** (rules from `shared/docs/docs/governance/architecture.mdx`):
 
 | Rule | How this design meets it | Enforced by |
 |---|---|---|
@@ -118,7 +118,7 @@ environment only; the catalog never reaches a worker or a bot.
   `test_the_resolver_never_reads_a_variable_outside_the_prefix`,
   `test_an_inline_credential_is_refused_and_never_quoted`,
   `test_a_missing_secret_is_a_typed_refusal_naming_the_reference_not_the_value`,
-  `test_a_route_never_shows_its_credential_in_a_repr`, and `deploy/helm/tests/test_template.sh`:
+  `test_a_route_never_shows_its_credential_in_a_repr`, and `meetings/shared/deploy/helm/tests/test_template.sh`:
   "a catalog secret outside VEXA_MODEL_SECRET_* is refused", "a catalog secret needs its own named
   Secret").
 - **No free-form endpoint.** People pick catalog ids; with a catalog, no turn runs on an endpoint
@@ -133,8 +133,8 @@ environment only; the catalog never reaches a worker or a bot.
   `test_an_effort_the_model_does_not_offer_refuses_the_turn_typed`,
   `test_no_effort_rides_into_a_route_whose_model_did_not_offer_it`,
   `test_a_level_the_adapter_cannot_send_is_refused_at_boot`).
-- **Every image ships what agent-api loads.** `deploy/lite/tests/test_contract_schemas.py` and
-  `deploy/lite/tests/model-catalog-boot.sh` (catalog unset and set, run in `lite-smoke`).
+- **Every image ships what agent-api loads.** `meetings/shared/deploy/lite/tests/test_contract_schemas.py` and
+  `meetings/shared/deploy/lite/tests/model-catalog-boot.sh` (catalog unset and set, run in `lite-smoke`).
 
 May depend on: `contracts` (the `models.v1` validators). Nothing else in agent-api; nothing in
 `llm/` or `worker/`.

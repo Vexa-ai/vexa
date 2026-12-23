@@ -9,8 +9,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
-LITE = ROOT / "deploy" / "lite"
+ROOT = Path(__file__).resolve().parents[5]
+LITE = ROOT / "meetings" / "shared" / "deploy" / "lite"
 
 
 def _agent_api_env() -> str:
@@ -36,4 +36,4 @@ def test_the_entrypoint_makes_the_role_and_bucket_before_supervisord():
     bucket = text.index("storage_init.py --sessions-only")
     assert init < text.index('exec "$@"') and bucket < text.index('exec "$@"')
     assert 'VEXA_SESSIONS_S3_BUCKET="${VEXA_SESSIONS_S3_BUCKET:-vexa-sessions}"' in text
-    assert "COPY deploy/storage/storage_init.py /app/storage-tools/storage_init.py" in (LITE / "Dockerfile.lite").read_text()
+    assert "COPY meetings/shared/deploy/storage/storage_init.py /app/storage-tools/storage_init.py" in (LITE / "Dockerfile.lite").read_text()

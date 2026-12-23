@@ -6,7 +6,7 @@
  *  shape into a 404, so the same URL that transcribes a meeting would fail dictation.
  *
  *  Same rule as `@vexa/transcribe-whisper`'s TranscriptionClient (the canonical contract) and the
- *  config.v1 boot probe (`deploy/contracts/config.v1/preflight.py:probe_url`).
+ *  config.v1 boot probe (`meetings/shared/contracts/config.v1/preflight.py:probe_url`).
  */
 export const STT_PATH = "/v1/audio/transcriptions";
 

@@ -76,8 +76,8 @@ for t in "$CORPUS"/*/; do
 done
 
 # 3. both arms. The two namers are the same file at two commits.
-git show <base>:core/meetings/modules/mixed-pipeline/src/track-namer.ts > /tmp/namer.base.ts
-git show <head>:core/meetings/modules/mixed-pipeline/src/track-namer.ts > /tmp/namer.head.ts
+git show <base>:meetings/bot/modules/mixed-pipeline/src/track-namer.ts > /tmp/namer.base.ts
+git show <head>:meetings/bot/modules/mixed-pipeline/src/track-namer.ts > /tmp/namer.head.ts
 CORPUS="$CORPUS" OUT=/tmp/replay BASELINE_NAMER=/tmp/namer.base.ts FIX_NAMER=/tmp/namer.head.ts ./run.sh
 
 # 4. score

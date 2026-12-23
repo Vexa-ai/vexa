@@ -30,7 +30,12 @@ const VERSION = process.env.RELEASE_VERSION;
 if (!REPO || !VERSION) { console.error("release-value-gate: RELEASE_VERSION and GITHUB_REPOSITORY are required"); process.exit(2); }
 
 // pr-value.yml's path filter — the definition of a "runtime surface" (keep in sync with that file).
-const RUNTIME_PREFIXES = ["core/", "clients/terminal/", "deploy/compose/", "deploy/lite/", "libs/"];
+const RUNTIME_PREFIXES = ["core/", "meetings/", "brain/", "clients/terminal/", "libs/"];
+const NOT_RUNTIME = [
+  "meetings/clients/dashboard/", "meetings/clients/transcript-rendering/", "meetings/clients/extension/", "meetings/clients/python/",
+  "meetings/transcription/deploy/", "meetings/shared/deploy/helm/", "meetings/shared/deploy/storage/",
+  "meetings/shared/deploy/bank-profile/", "meetings/shared/deploy/bin/",
+];
 const RUNTIME_FILES = ["package.json", "pnpm-lock.yaml"];
 
 // Retry gh reads a few times so a transient 5xx/secondary-limit doesn't masquerade as a verdict.
@@ -96,7 +101,7 @@ function prTouchesRuntime(num) {
     const files = ghj(`repos/${REPO}/pulls/${num}/files?per_page=100&page=${page}`);
     for (const f of files) {
       const p = f.filename;
-      if (RUNTIME_FILES.includes(p) || RUNTIME_PREFIXES.some((pre) => p.startsWith(pre))) return true;
+      if (RUNTIME_FILES.includes(p) || (RUNTIME_PREFIXES.some((pre) => p.startsWith(pre)) && !NOT_RUNTIME.some((pre) => p.startsWith(pre)))) return true;
     }
     if (files.length < 100) break;
   }

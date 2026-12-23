@@ -61,10 +61,10 @@ All share one `trace_id` to illustrate a cross-hop trace.
 - `node validate.mjs --check` (rides **gate:schema**) — every golden conforms to `LogEvent`,
   and the prefix→audience invariants hold (`user-*`⇒user, `system-*`⇒system, `error-*`⇒error).
 - The cross-service trace eval rides **gate:python** / the future **gate:tracing**
-  (`gateway/services/conformance/tests/test_tracing.py`): one minted id, forwarded, present
+  (`meetings/gateway/tests/conformance/tests/test_tracing.py`): one minted id, forwarded, present
   on every emitted line; non-conformant lines detected and failed.
 
 ## Sealing
-A published `.vN` is frozen by `contracts.seal.json` (gate:contract-version). While in
-development it is reported as *unsealed*; seal with `node scripts/gates.mjs seal` on a
+A published `.vN` is frozen by `shared/checks/seals/contracts.seal.json` (gate:contract-version). While in
+development it is reported as *unsealed*; seal with `node shared/checks/gates.mjs seal` on a
 `lane:contract` human-reviewed PR.

@@ -53,7 +53,7 @@ contributor's work — a PRD whose acceptance table is a merge promise.
 
 ## Who enforces what
 
-- **The P-book: check scripts and review.** The scripts behind `scripts/gates.mjs` read the rules
+- **The P-book: check scripts and review.** The scripts behind `shared/checks/gates.mjs` read the rules
   that can be read from the tree, and their result is a signal; the remaining rules are held in
   review. The [Architecture](/governance/architecture) page says which is which. The live map of
   the modularity rules → their checks is [Architecture compliance](/governance/arch-compliance),
@@ -76,9 +76,9 @@ No principle is edited casually. The amendment loop:
 > surprise → root-cause **with a human** → learning → **ADR** on `lane:contract` (human-reviewed)
 > → new principle in the P-book or D-book → new gate that enforces it.
 
-The case law lives in [`docs/adr/`](https://github.com/Vexa-ai/vexa/tree/main/docs/adr) —
+The case law lives in [`shared/docs/adr/`](https://github.com/Vexa-ai/vexa/tree/main/shared/docs/adr) —
 decision records the constitutions cite by number. Machine models keep both books executable:
-the P-book's is [`architecture.calm.json`](https://github.com/Vexa-ai/vexa/blob/main/architecture.calm.json)
+the P-book's is [`shared/docs/calm/architecture.calm.json`](https://github.com/Vexa-ai/vexa/blob/main/shared/docs/calm/architecture.calm.json)
 (FINOS CALM, drift-gated); the D-book's is the roadmap board itself.
 
 ## The one idea underneath

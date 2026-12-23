@@ -2,7 +2,7 @@
 /**
  * The BRAIN ↔ MEETINGS checker — the mechanism of gate:brain-meetings (P2, P4).
  *
- * core/brain and the meetings system deploy apart. The brain calls the meetings API as an ordinary
+ * brain and the meetings system deploy apart. The brain calls the meetings API as an ordinary
  * client and takes its webhooks as an ordinary hook, so each side holds its own statement of the
  * other: the credential broker's pin file names the paths, and the broker's contract examples carry
  * the hook and an event it kept. This check holds those statements to the contracts the meetings
@@ -38,14 +38,14 @@ import { createRequire } from "node:module";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const DEFAULT_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const DEFAULT_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 export const MEETINGS_HOST = "api.cloud.vexa.ai";
-export const PINS = "core/brain/broker/src/credential_broker/connection_pins.v1.json";
-export const API = "core/gateway/contracts/api.v1/api.schema.json";
-export const WS = "core/gateway/contracts/ws.v1/ws.schema.json";
-export const BROKER = "core/brain/broker/contracts/credential-broker.v1";
-export const WEBHOOK = "core/meetings/contracts/webhook.v1";
+export const PINS = "brain/broker/src/credential_broker/connection_pins.v1.json";
+export const API = "meetings/shared/contracts/api.v1/api.schema.json";
+export const WS = "meetings/shared/contracts/ws.v1/ws.schema.json";
+export const BROKER = "brain/shared/contracts/credential-broker.v1";
+export const WEBHOOK = "meetings/shared/contracts/webhook.v1";
 export const HOOK_EXAMPLE = `${BROKER}/golden/HookCreateRequest.vexa-generated.json`;
 export const EVENTS_EXAMPLE = `${BROKER}/golden/HookEventsResponse.page.json`;
 

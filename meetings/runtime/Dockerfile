@@ -2,7 +2,7 @@
 # Runtime kernel (v0.12 P5.1) — realizes runtime.v1; spawns bot/agent workloads. The DockerBackend
 # (default) talks to /var/run/docker.sock over the SOCKET API (requests_unixsocket), exactly like
 # main's runtime-api — so it needs NO docker CLI and NO daemon; the compose mounts the socket + sets
-# DOCKER_NETWORK. The K8sBackend (RUNTIME_BACKEND=k8s, used by deploy/helm) calls the API server itself
+# DOCKER_NETWORK. The K8sBackend (RUNTIME_BACKEND=k8s, used by meetings/shared/deploy/helm) calls the API server itself
 # over HTTPS with its ServiceAccount (requests, from uv.lock): no kubectl binary ships in this image.
 # Build context: runtime/ (pyproject.toml + uv.lock + src/).
 # Every stage starts from the one python base on bases.lock (security/bases/check_bases.py).

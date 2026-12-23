@@ -1,6 +1,6 @@
 """The eval tools that write ``transcription_segments`` sign their entries the way a bot does.
 
-``core/meetings/eval/src/segment_bus.py`` publishes fixture segments for the counting tools: it mints
+``meetings/shared/checks/eval/src/segment_bus.py`` publishes fixture segments for the counting tools: it mints
 a MeetingToken for the meeting it publishes to and signs each entry with the collector's own
 ``signed_entry``, so the collector admits them. Offline: fakeredis stands in for redis, and the real
 collector (``consume_segments``) drains between the tool's polls. ``counting_matrix.run_one`` runs end
@@ -26,7 +26,7 @@ from meeting_api.collector.ingest import _admitted
 
 from _segment_auth import admin_token  # noqa: F401
 
-EVAL = Path(__file__).resolve().parents[3] / "eval" / "src"
+EVAL = Path(__file__).resolve().parents[2] / "shared" / "checks" / "eval" / "src"
 
 
 def _load(name: str):

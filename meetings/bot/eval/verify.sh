@@ -3,7 +3,7 @@
 # Proves the gate FAILS on the committed mis-attribution fixture and PASSES on a clean one.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-EVAL_DIR="$HERE/../../../eval"
+EVAL_DIR="$HERE/../../shared/checks/eval"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 NOTRUTH="$TMP/no-truth.jsonl"   # absent on purpose → analyze-only scoring
 

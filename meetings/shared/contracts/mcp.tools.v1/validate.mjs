@@ -6,7 +6,7 @@
  *   Refused.*  → its `manifest` is refused, by the schema or by a cross-tool rule.
  * Then every `mcp.tools.v1.json` (or `*.mcp.tools.v1.json`) under core/ is validated as a Manifest,
  * and across all of them no tool name is claimed twice and at most one entitlement hook exists.
- * The cross-tool rules restate `core/gateway/services/mcp/src/vexa_mcp/manifest.py`, which refuses
+ * The cross-tool rules restate `meetings/clients/mcp/src/vexa_mcp/manifest.py`, which refuses
  * the same at boot:
  *   - `requires` names only the domain and identity, unless the manifest declares `composes: true`;
  *   - no argument, trimmed and lower-cased, is a #/$defs/CredentialArgument;
@@ -69,14 +69,14 @@ for (const f of readdirSync(join(HERE, "golden")).filter((n) => n.endsWith(".jso
 }
 
 const manifests = [];
-(function walk(dir) {
+for (const top of ["core", "meetings"]) (function walk(dir) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     if (e.name.startsWith(".") || ["node_modules", "dist", "__pycache__"].includes(e.name)) continue;
     const p = join(dir, e.name);
     if (e.isDirectory()) walk(p);
     else if (e.name === "mcp.tools.v1.json" || e.name.endsWith(".mcp.tools.v1.json")) manifests.push(p);
   }
-})(join(REPO, "core"));
+})(join(REPO, top));
 const owner = new Map(), hooks = [];
 for (const p of manifests.sort()) {
   const doc = JSON.parse(readFileSync(p, "utf8"));
@@ -90,6 +90,6 @@ for (const p of manifests.sort()) {
   }
 }
 if (hooks.length > 1) bad(`two entitlement hooks: ${hooks.join(", ")}`);
-if (!manifests.length) bad("no mcp.tools.v1.json found under core/");
+if (!manifests.length) bad("no mcp.tools.v1.json found under core/ or meetings/");
 console.log(failed ? `mcp.tools.v1: ${failed} FAILED` : `mcp.tools.v1: ${checked} goldens conform; ${manifests.length} manifests (${owner.size} tools) hold`);
 process.exit(failed ? 1 : 0);

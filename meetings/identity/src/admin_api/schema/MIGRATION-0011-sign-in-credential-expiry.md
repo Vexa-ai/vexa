@@ -2,7 +2,7 @@
 
 **Status:** applied **automatically** by `ensure_schema` (`schema/sync.py::_bound_sign_in_credentials`),
 on every admin-api boot, after the default org and before the index sync. Data only: no column,
-index or table changes, so `schema.seal.json` is unchanged.
+index or table changes, so `shared/checks/seals/schema.seal.json` is unchanged.
 
 ## What it fixes
 

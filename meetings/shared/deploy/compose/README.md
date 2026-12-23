@@ -1,4 +1,4 @@
-# deploy/compose — the v0.12 control-plane stack (P4)
+# meetings/shared/deploy/compose — the v0.12 control-plane stack (P4)
 
 `docker-compose.yml` brings up the v0.12 control plane: the infra (`postgres:17-alpine`,
 `valkey/valkey:8-alpine`, `storage` (versitygw) + `storage-init`) and the long-running services below, each building its own
@@ -6,13 +6,13 @@ slim image from `<service>/Dockerfile`:
 
 | service      | build context                          | host port | entrypoint                         |
 |--------------|----------------------------------------|-----------|------------------------------------|
-| admin-api    | `core/identity/services/admin-api`     | 18057     | `python -m admin_api`              |
-| runtime      | `core/runtime`                         | 18090     | `python -m runtime_kernel`         |
-| meeting-api  | `core/meetings/services/meeting-api`   | 18080     | `python -m meeting_api`            |
+| admin-api    | `meetings/identity`     | 18057     | `python -m admin_api`              |
+| runtime      | `meetings/runtime`                         | 18090     | `python -m runtime_kernel`         |
+| meeting-api  | `meetings/meeting-api`   | 18080     | `python -m meeting_api`            |
 | agent-api    | `core/agent/services/agent-api`        | 18100     | `uvicorn control_plane.api`        |
-| gateway      | `core/gateway/services/gateway`        | 18056     | `python -m gateway`                |
+| gateway      | `meetings/gateway`        | 18056     | `python -m gateway`                |
 | terminal     | `clients/terminal`                     | 13000     | Next.js custom server              |
-| mcp          | `core/gateway/services/mcp`           | 18010     | the MCP transport                  |
+| mcp          | `meetings/clients/mcp`           | 18010     | the MCP transport                  |
 | flows-api    | repo root, `core/flows/Dockerfile`     | 18200     | `python -m flows_integrations.flows_api` |
 | flows-mailbox| repo root, `core/flows/Dockerfile`     | —         | `python -m flows_integrations.mailbox` (profile `mailbox`) |
 
@@ -48,7 +48,7 @@ therefore off by default, because mail is an optional intake: a lane started wit
 credentials restart-loops and reads as a broken stack. Turn it on with `--profile mailbox` (or
 `COMPOSE_PROFILES=mailbox`) once `VEXA_MAIL_ADDR` and `VEXA_MAIL_APP_PASSWORD` are set. It reads any
 IMAP server — `VEXA_MAIL_IMAP_*` names one (an on-premises Exchange, for example); unset is the Gmail
-preset. See `docs/docs/flows/mailbox.mdx`. Do not
+preset. See `shared/docs/docs/flows/mailbox.mdx`. Do not
 scale it — the IMAP cursor is single-writer by design.
 
 Two things flows will refuse, and both are deliberate: it will not start without
@@ -61,7 +61,7 @@ this file by `gate:config-contract`.
 Flows holds no `INTERNAL_API_SECRET` and no `ADMIN_TOKEN`. Its one credential,
 `VEXA_FLOWS_SERVICE_KEY` (the gateway holds the same value), opens the gateway's **service door**
 on port 8002 of the compose network — never published. The door forwards only the calls on the
-flows allow-list (`core/gateway/services/gateway/src/gateway/service_door.py`) and refuses the rest;
+flows allow-list (`meetings/gateway/src/gateway/service_door.py`) and refuses the rest;
 the signals service and the terminal reach flows-api through the same door (`/to-flows`), so flows
 never receives the internal secret.
 
@@ -97,7 +97,7 @@ long-running compose service.
 Each bot container is created by the runtime, not by compose, so its hardening is set there (the
 Docker API's `HostConfig`, the fields compose's `cap_drop`/`security_opt` set): every capability
 dropped, `no-new-privileges`, and a seccomp profile that lets the bot's Chromium build its sandbox
-(`core/runtime/src/runtime_kernel/seccomp-userns.json`: Docker's default profile plus user
+(`meetings/runtime/src/runtime_kernel/seccomp-userns.json`: Docker's default profile plus user
 namespaces, for the bot's own container only). The bot image runs as a non-root uid (10002), which
 Chromium's sandbox requires; each bot logs `Chromium runs with its sandbox`, or why it does not.
 
@@ -105,25 +105,25 @@ Chromium's sandbox requires; each bot logs `Chromium runs with its sandbox`, or 
 
 ```bash
 ./deploy/compose/mint-dev-env.sh   # seeds .env, mints the secrets the services refuse to boot without; sets DOCKER_GID on Linux; then edit ports
-docker compose -f deploy/compose/docker-compose.yml build
-docker compose -f deploy/compose/docker-compose.yml up -d
+docker compose -f meetings/shared/deploy/compose/docker-compose.yml build
+docker compose -f meetings/shared/deploy/compose/docker-compose.yml up -d
 # poll until healthy, then:
 curl -sf http://localhost:18056/health   # gateway
-docker compose -f deploy/compose/docker-compose.yml down
+docker compose -f meetings/shared/deploy/compose/docker-compose.yml down
 ```
 
-`make -C deploy/compose down` removes containers and keeps data volumes. To deliberately delete
+`make -C meetings/shared/deploy/compose down` removes containers and keeps data volumes. To deliberately delete
 the database, recordings, Redis data and agent workspaces, use
-`make -C deploy/compose destroy DESTROY=yes`. `make -C deploy/compose help` lists both commands.
+`make -C meetings/shared/deploy/compose destroy DESTROY=yes`. `make -C meetings/shared/deploy/compose help` lists both commands.
 
 Storage readiness checks the same endpoint as meeting-api (`S3_ENDPOINT`, else `MINIO_ENDPOINT`
 with `MINIO_SECURE`), creates the bucket if absent, and verifies a PUT/GET/DELETE probe outside
 `recordings/`. Any failure prevents meeting-api from starting. After a MinIO upgrade, old
 recordings stay in the old volume and do not play back from the new storage until copied with
-`make -C deploy/compose migrate-storage`. Update `.env`'s old endpoint to `storage:9000` as shown
-in the [upgrade guide](../../docs/docs/upgrade-from-minio.mdx).
+`make -C meetings/shared/deploy/compose migrate-storage`. Update `.env`'s old endpoint to `storage:9000` as shown
+in the [upgrade guide](../../../../shared/docs/docs/upgrade-from-minio.mdx).
 
-`.env.example` documents every variable (faithful to the 0.11 `deploy/compose` names: `DB_*`,
+`.env.example` documents every variable (faithful to the 0.11 `meetings/shared/deploy/compose` names: `DB_*`,
 `REDIS_URL`, `ADMIN_TOKEN`, `INTERNAL_API_SECRET`, `MINIO_*`, `BROWSER_IMAGE`/`AGENT_IMAGE`,
 `DOCKER_GID`, `*_HOST_PORT`).
 
@@ -138,4 +138,4 @@ transcribe → live-view → stop — then sweeps every component's logs once. E
 Expected / Actual / Verdict; a red stage names where the journey broke and fails the command.
 With the mock bot as `BROWSER_IMAGE` (`mock-bot:dev`) the journey is a deterministic green,
 transcript included; with the real bot it drives a dead synthetic meeting to a truthful named
-`join_failure`. See `deploy/compose/probe.sh` (a wrapper over `scripts/probe/journey.sh`).
+`join_failure`. See `meetings/shared/deploy/compose/probe.sh` (a wrapper over `shared/checks/probe/journey.sh`).

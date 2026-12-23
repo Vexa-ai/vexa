@@ -13,7 +13,7 @@ import {
   serviceOf,
 } from "./image-names.mjs";
 
-// Image names come from ONE place: release/image-names.mjs. Schema 1-3 packets were frozen under
+// Image names come from ONE place: shared/checks/release/image-names.mjs. Schema 1-3 packets were frozen under
 // the `vexaai/v012-<service>` names and keep validating against them; schema 4 (v0.13.3+) names the
 // same images `vexaai/vexa-<service>`.
 const L = legacyImageFor;
@@ -32,7 +32,7 @@ export const REQUIRED_IMAGES = [
 ];
 
 // schema_version 2 (v0.12.27+): the flows domain ships as its own image — one image, three
-// entrypoints (worker · mailbox · api) — because deploy/compose and the chart run it as three
+// entrypoints (worker · mailbox · api) — because meetings/shared/deploy/compose and the chart run it as three
 // services. Frozen schema-1 packets keep validating against the ten; a v0.12.27+ map must name
 // eleven. Production runs its own derivative (vexaai/vexa-flows-platform), so the OSS image is
 // oss_only.
@@ -72,44 +72,43 @@ export const PROD_DEPLOYED_IMAGES = new Set([
 // instead of the root ignore file.
 const RUNTIME_INPUTS_BY_SERVICE = {
   "admin-api": [
-    "core/identity/services/admin-api",
+    "meetings/identity",
   ],
   "runtime": [
-    "core/runtime",
+    "meetings/runtime",
   ],
   "agent-worker": [
     ".dockerignore",
     "core/agent",
-    "core/meetings/contracts/transcript.v1/transcript.schema.json",
+    "meetings/shared/contracts/transcript.v1/transcript.schema.json",
   ],
   "agent-api": [
     ".dockerignore",
     "core/agent",
-    "core/meetings/contracts/transcript.v1/transcript.schema.json",
+    "meetings/shared/contracts/transcript.v1/transcript.schema.json",
   ],
   "meeting-api": [
     ".dockerignore",
-    "core/meetings/services/meeting-api",
-    "core/meetings/mcp.tools.v1.json",
-    "core/meetings/contracts/invocation.v1/invocation.schema.json",
-    "core/meetings/modules/join/src/join-policy.bounds.json",
-    "core/meetings/services/bot/hot/settings.bounds.json",
-    "core/meetings/contracts/bot-hot.v1/bot-hot.schema.json",
-    "core/meetings/contracts/lifecycle.v1/lifecycle.schema.json",
-    "core/meetings/contracts/webhook.v1/webhook.schema.json",
-    "core/runtime/contracts/runtime.v1/runtime.schema.json",
-    "core/runtime/contracts/schedule.v1/schedule.schema.json",
+    "meetings/meeting-api",
+    "meetings/shared/contracts/invocation.v1/invocation.schema.json",
+    "meetings/bot/modules/join/src/join-policy.bounds.json",
+    "meetings/bot/hot/settings.bounds.json",
+    "meetings/shared/contracts/bot-hot.v1/bot-hot.schema.json",
+    "meetings/shared/contracts/lifecycle.v1/lifecycle.schema.json",
+    "meetings/shared/contracts/webhook.v1/webhook.schema.json",
+    "meetings/shared/contracts/runtime.v1/runtime.schema.json",
+    "meetings/shared/contracts/schedule.v1/schedule.schema.json",
   ],
   "gateway": [
     ".dockerignore",
-    "core/gateway/services/gateway",
-    "core/meetings/routes.v1.json",
-    "core/gateway/services/mcp/routes.v1.json",
-    "core/identity/routes.v1.json",
+    "meetings/gateway",
+    "meetings/meeting-api/routes.v1.json",
+    "meetings/clients/mcp/routes.v1.json",
+    "meetings/identity/routes.v1.json",
     "core/agent/routes.v1.json",
   ],
   "mcp": [
-    "core/gateway/services/mcp",
+    "meetings/clients/mcp",
   ],
   "terminal": [
     "clients/terminal",
@@ -132,35 +131,57 @@ export const RUNTIME_INPUTS_BY_IMAGE = {
   "vexaai/vexa-bot": [
     ".dockerignore",
     "core",
+    "brain",
+    "meetings/bot",
+    "meetings/clients/mcp",
+    "meetings/desktop",
+    "meetings/gateway",
+    "meetings/identity",
+    "meetings/meeting-api",
+    "meetings/runtime",
+    "meetings/shared/checks",
+    "meetings/shared/contracts",
+    "meetings/transcription",
     "package.json",
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
     "tsconfig.base.json",
     "turbo.json",
-    "licenses",
+    "shared/docs/licenses",
   ],
   "vexaai/vexa-lite": [
-    "deploy/lite",
+    "meetings/shared/deploy/lite",
     "core",
-    "scripts",
+    "brain",
+    "meetings/bot",
+    "meetings/clients/mcp",
+    "meetings/desktop",
+    "meetings/gateway",
+    "meetings/identity",
+    "meetings/meeting-api",
+    "meetings/runtime",
+    "meetings/shared/checks",
+    "meetings/shared/contracts",
+    "meetings/transcription",
+    "shared/checks",
     "clients/terminal",
     "package.json",
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
     "tsconfig.base.json",
     "turbo.json",
-    "licenses",
+    "shared/docs/licenses",
   ],
 };
 
 const BUILD_BY_SERVICE = {
   "admin-api": {
-    context: "core/identity/services/admin-api",
-    dockerfile: "core/identity/services/admin-api/Dockerfile",
+    context: "meetings/identity",
+    dockerfile: "meetings/identity/Dockerfile",
   },
   "runtime": {
-    context: "core/runtime",
-    dockerfile: "core/runtime/Dockerfile",
+    context: "meetings/runtime",
+    dockerfile: "meetings/runtime/Dockerfile",
   },
   "agent-worker": {
     context: ".",
@@ -172,15 +193,15 @@ const BUILD_BY_SERVICE = {
   },
   "meeting-api": {
     context: ".",
-    dockerfile: "core/meetings/services/meeting-api/Dockerfile",
+    dockerfile: "meetings/meeting-api/Dockerfile",
   },
   "gateway": {
     context: ".",
-    dockerfile: "core/gateway/services/gateway/Dockerfile",
+    dockerfile: "meetings/gateway/Dockerfile",
   },
   "mcp": {
-    context: "core/gateway/services/mcp",
-    dockerfile: "core/gateway/services/mcp/Dockerfile",
+    context: "meetings/clients/mcp",
+    dockerfile: "meetings/clients/mcp/Dockerfile",
   },
   "terminal": {
     context: "clients/terminal",
@@ -225,7 +246,7 @@ export const BUILD_MATRIX_BY_IMAGE = {
     name: "lite",
     repository: "vexa-lite",
     context: ".",
-    dockerfile: "deploy/lite/Dockerfile.lite",
+    dockerfile: "meetings/shared/deploy/lite/Dockerfile.lite",
     free_disk: true,
   },
 };

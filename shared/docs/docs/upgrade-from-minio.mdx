@@ -55,7 +55,7 @@ and new recordings are going there. Change `.env` as shown below and restart.
 
 ## Copy the old recordings
 
-The standalone tool is `deploy/storage/migrate-from-minio.sh`, invoked by `make migrate-storage`
+The standalone tool is `meetings/shared/deploy/storage/migrate-from-minio.sh`, invoked by `make migrate-storage`
 in either deployment directory. It uses the Python and boto3 in the deployment's app image.
 You need:
 
@@ -82,7 +82,7 @@ if it points at the old MinIO (`S3_ENDPOINT=`). Then start and copy:
 
 ```bash
 make lite
-make -C deploy/lite migrate-storage
+make -C meetings/shared/deploy/lite migrate-storage
 ```
 
 With `S3_ENDPOINT` empty or absent, `make lite` starts `vexa-lite-storage` and the app on the
@@ -102,7 +102,7 @@ From the repository root, after checking out the new release, update the old end
 starting. These edits work with both BSD and GNU `sed`; the original `.env` is kept for rollback:
 
 ```bash
-cd deploy/compose
+cd meetings/shared/deploy/compose
 cp -p .env .env.before-storage-switch
 sed -i.bak 's/^MINIO_ENDPOINT=minio:9000[[:space:]]*$/MINIO_ENDPOINT=storage:9000/' .env
 sed -i.bak 's|^BOT_S3_ENDPOINT=http://minio:9000[[:space:]]*$|BOT_S3_ENDPOINT=http://storage:9000|' .env
@@ -153,8 +153,8 @@ curl -f -H "X-API-Key: $API_KEY" -o /dev/null -w '%{http_code}\n' \
 If its container is gone, name a compatible image already listed by `docker image ls`:
 
 ```bash
-make -C deploy/lite migrate-storage LEGACY_MINIO_IMAGE=<image>
-make -C deploy/compose migrate-storage LEGACY_MINIO_IMAGE=<image>
+make -C meetings/shared/deploy/lite migrate-storage LEGACY_MINIO_IMAGE=<image>
+make -C meetings/shared/deploy/compose migrate-storage LEGACY_MINIO_IMAGE=<image>
 ```
 
 Run only the command for your deployment. Without a local image, the tool stops and explains
@@ -168,8 +168,8 @@ VERIFIED.** The script also copies recordings written to the old MinIO after the
 switch endpoints and rerun it to capture those recordings before retiring MinIO.
 
 Compose `make down` removes containers (including orphans) and keeps data volumes. Lite
-`make -C deploy/lite down` keeps data volumes too. Compose's separate
-`make -C deploy/compose destroy DESTROY=yes` deletes its **current stack's** database, recordings,
+`make -C meetings/shared/deploy/lite down` keeps data volumes too. Compose's separate
+`make -C meetings/shared/deploy/compose destroy DESTROY=yes` deletes its **current stack's** database, recordings,
 Redis data and agent workspace volumes. It does not delete the old MinIO volume, which is no
 longer declared in this release's Compose file.
 
@@ -201,7 +201,7 @@ storage never propagate back to the old volume.
 
 Keep the old MinIO volume, its compatible image, and your previous configuration. Stop new
 recording activity and stop the current app with this release's volume-preserving `make down`
-(Compose) or `make -C deploy/lite down` (Lite). Check out the previous release and start it
+(Compose) or `make -C meetings/shared/deploy/lite down` (Lite). Check out the previous release and start it
 against the old volume, using the locally retained MinIO image. For Compose restore the previous
 `.env` (including `MINIO_ENDPOINT=minio:9000` and any old bot endpoint), then use
 `docker compose -p vexa-v012 up -d --no-build --pull never`. For Lite restore the previous app

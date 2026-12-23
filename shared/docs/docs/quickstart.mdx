@@ -68,7 +68,7 @@ make all          # full Docker Compose stack — pulls the published images (bo
 
 <Note>
 `make all` seeds `.env` from `.env.example` on first run and mints a self-host API key for you
-(via `deploy/compose/bin/provision-token`). **The seeded `.env` ships with every credential empty**
+(via `meetings/shared/deploy/compose/bin/provision-token`). **The seeded `.env` ships with every credential empty**
 — `make all` prints a warning box (and ⚠ lines in the banner) until you fill them: the STT pair for
 win 1 (transcripts), one model credential for win 2 (agent chat) — either in `.env` or under
 **Settings → Models** in the Terminal. To mint additional scoped keys yourself, see

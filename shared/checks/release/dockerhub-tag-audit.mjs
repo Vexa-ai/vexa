@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { SERVICES, legacyRepositoryFor, repositoryFor } from "./image-names.mjs";
 
 export const DOCKERHUB_API = "https://hub.docker.com";
-// Both names of every service image while the v0.13.3 dual push lasts (release/image-names.mjs):
+// Both names of every service image while the v0.13.3 dual push lasts (shared/checks/release/image-names.mjs):
 // a collision under either name is a collision.
 export const RELEASE_REPOSITORIES = [
   ...SERVICES.map(repositoryFor),

@@ -421,7 +421,7 @@ def test_importing_the_package_in_a_cut_with_no_agent_manifest_raises_nothing(tm
     actually failed. The package is copied into the cut so `_repo_root()` — which resolves
     `__file__` and walks up — lands on the cut's root and not on this checkout's."""
     root = _cut(tmp_path, _OSS_CUT)
-    src = root / "core/gateway/services/gateway/src"
+    src = root / "meetings/gateway/src"
     shutil.copytree(_SRC, src, dirs_exist_ok=True)
     assert not (root / "core/agent/routes.v1.json").exists()
 

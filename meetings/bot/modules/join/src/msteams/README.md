@@ -12,8 +12,8 @@ Imports host symbols from `../_host`, `playwright`, and Node builtins only.
 
 Teams accepts only letters, numbers, spaces and `- ' . _ @` in a guest's display name. With any
 other character it keeps **Join now** disabled. Operator-facing description, limits and the fix:
-[Bot participant name](../../../../../../docs/docs/configuration.mdx) and
-[Troubleshooting](../../../../../../docs/docs/troubleshooting.mdx).
+[Bot participant name](../../../../../../shared/docs/docs/configuration.mdx) and
+[Troubleshooting](../../../../../../shared/docs/docs/troubleshooting.mdx).
 
 ### How it works
 
@@ -50,7 +50,7 @@ on meeting-api (`meetingApi.defaultBotName` in Helm). The 10 s budget is a const
 
 ### Why it complies
 
-**Architecture** (`docs/docs/governance/architecture.mdx`):
+**Architecture** (`shared/docs/docs/governance/architecture.mdx`):
 
 - **P2, couple only through contracts.** The new file imports nothing outside this folder; `join.ts`
   imports it by a relative path inside the module. Gate: `gate:isolation`

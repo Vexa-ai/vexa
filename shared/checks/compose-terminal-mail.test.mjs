@@ -1,6 +1,6 @@
 // The terminal's sign-in mail reads the deployment's mail family, VEXA_MAIL_SMTP_*, and every
 // deploy surface hands it every key it reads.
-// Run: node --test scripts/compose-terminal-mail.test.mjs   (CI: the gates.yml `static` job)
+// Run: node --test shared/checks/compose-terminal-mail.test.mjs   (CI: the gates.yml `static` job)
 //
 // The email sign-in mails a one-time link through `clients/terminal/src/app/api/auth/mailer.ts`. It
 // used to read seven unprefixed SMTP_* keys no contract declared, next to the VEXA_MAIL_SMTP_* family
@@ -18,15 +18,15 @@ import { guardTree } from "./test-tree.mjs";
 
 guardTree();
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (rel) => readFileSync(join(ROOT, rel), "utf8");
 
 const MAILER = read("clients/terminal/src/app/api/auth/mailer.ts");
 const DECL = JSON.parse(read("clients/terminal/config.v1.json"));
-const COMPOSE = read("deploy/compose/docker-compose.yml");
-const ENV_EXAMPLE = read("deploy/compose/.env.example");
-const HELM = read("deploy/helm/charts/vexa/templates/deployment-terminal.yaml");
-const LITE = read("deploy/lite/entrypoint.sh");
+const COMPOSE = read("meetings/shared/deploy/compose/docker-compose.yml");
+const ENV_EXAMPLE = read("meetings/shared/deploy/compose/.env.example");
+const HELM = read("meetings/shared/deploy/helm/charts/vexa/templates/deployment-terminal.yaml");
+const LITE = read("meetings/shared/deploy/lite/entrypoint.sh");
 
 /** The names the mailer reads, e.g. VEXA_MAIL_SMTP_HOST. */
 const mailerReads = [...new Set([...MAILER.matchAll(/process\.env\.([A-Z][A-Z0-9_]*SMTP[A-Z0-9_]*)/g)].map((m) => m[1]))];

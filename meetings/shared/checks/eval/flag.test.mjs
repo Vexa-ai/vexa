@@ -23,13 +23,13 @@ import { fileURLToPath } from 'node:url';
 import { FlagStore } from './src/flag-store.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const SCHEMA = join(HERE, '..', 'contracts', 'flagged-issue.v1', 'flagged-issue.schema.json');
-const GOLDEN = join(HERE, '..', 'contracts', 'flagged-issue.v1', 'golden');
+const SCHEMA = join(HERE, '..', '..', 'contracts', 'flagged-issue.v1', 'flagged-issue.schema.json');
+const GOLDEN = join(HERE, '..', '..', 'contracts', 'flagged-issue.v1', 'golden');
 const ANALYZE = join(HERE, 'src', 'analyze.mjs');
 const FIXTURE_TX = join(HERE, 'replay-fixture', 'transcript-misattr.json');
 const FIXTURE_SIGNAL = join(HERE, 'replay-fixture', 'session.captured-signal.jsonl');
 const FLAG_OUT = join(HERE, 'replay-fixture', '.flag-out.tmp.json');
-const SIG_HEADER = join(HERE, '..', 'contracts', 'captured-signal.v1', 'golden', 'SessionHeader.gmeet.json');
+const SIG_HEADER = join(HERE, '..', '..', 'contracts', 'captured-signal.v1', 'golden', 'SessionHeader.gmeet.json');
 // The meeting's distributed trace_id (O-OBS-1) — threaded into the auto-flagger so a flagged bug
 // ties to the captured-signal session header carrying the SAME id.
 const TRACE = '7f3a1c9e2b8d4a6f5e0c1d2b3a4f5e6d';

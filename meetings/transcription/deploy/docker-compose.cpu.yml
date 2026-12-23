@@ -18,8 +18,8 @@ services:
 
   transcription-worker-1:
     build:
-      context: ../..
-      dockerfile: core/meetings/services/transcription/Dockerfile.cpu
+      context: ../../..
+      dockerfile: meetings/transcription/Dockerfile.cpu
     image: vexaai/v012-transcription-cpu:${IMAGE_TAG:-dev}
     environment:
       - WORKER_ID=1

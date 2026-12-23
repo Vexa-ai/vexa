@@ -162,7 +162,7 @@ Tests that prove these refusals:
 
 | Test | Proves |
 |---|---|
-| `core/gateway/services/gateway/tests/test_agent_proxy.py::test_keyless_agent_call_is_401_before_downstream` | No key: refused at the gateway |
+| `meetings/gateway/tests/test_agent_proxy.py::test_keyless_agent_call_is_401_before_downstream` | No key: refused at the gateway |
 | `…/test_agent_proxy.py::test_invalid_key_is_401` | A bad key: refused at the gateway |
 | `…/test_agent_proxy.py::test_client_supplied_user_id_is_stripped_then_reinjected` | A client cannot name its own user |
 | `core/agent/tests/test_workspace_upload_access.py::test_an_upload_without_an_authenticated_subject_is_refused_and_writes_nothing` | No subject: `401`, nothing written |

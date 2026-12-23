@@ -11,19 +11,19 @@ from pathlib import Path
 
 
 def _repo_root() -> Path:
-    # .../vexa-ei/core (the dir that holds gateway/ and meetings/)
-    rel = Path("gateway") / "services" / "gateway" / "src"
+    # the repository root (the dir that holds meetings/gateway and meetings/meeting-api)
+    rel = Path("meetings") / "gateway" / "src"
     for parent in Path(__file__).resolve().parents:
         if (parent / rel).is_dir():
             return parent
-    raise FileNotFoundError("monorepo `core` root (with gateway/services/gateway/src) not found")
+    raise FileNotFoundError("repository root (with meetings/gateway/src) not found")
 
 
 _ROOT = _repo_root()
 _PATHS = [
-    _ROOT / "gateway" / "services" / "gateway" / "src",
-    _ROOT / "gateway" / "services" / "gateway" / "tests",   # FakeRedis / FakeAuthorizer
-    _ROOT / "meetings" / "services" / "meeting-api" / "src",
+    _ROOT / "meetings" / "gateway" / "src",
+    _ROOT / "meetings" / "gateway" / "tests",   # FakeRedis / FakeAuthorizer
+    _ROOT / "meetings" / "meeting-api" / "src",
 ]
 for p in _PATHS:
     sp = str(p)

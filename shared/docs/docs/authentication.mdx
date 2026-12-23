@@ -30,12 +30,12 @@ stack is ready — copy it from the `make all` output and use it as your `X-API-
 ### Minting more keys
 
 To mint additional keys, use the `provision-token` make target with your `ADMIN_TOKEN`. There is no
-default: `make up` mints one into `deploy/compose/.env` (and replaces any value this repository ever
+default: `make up` mints one into `meetings/shared/deploy/compose/.env` (and replaces any value this repository ever
 published for it, such as the old `dev-admin-token`), and the services refuse to boot on a published
 one. Treat it like a root password — it mints a key for any user:
 
 ```bash
-# from deploy/compose
+# from meetings/shared/deploy/compose
 make -s provision-token ADMIN_TOKEN="$(sed -n 's/^ADMIN_TOKEN=//p' .env)"
 # → prints a freshly minted vxa_... API key
 ```
@@ -253,9 +253,9 @@ Deny tests:
 | `…/__tests__/requestLink.test.ts` | "400s an address longer than 254 characters, well-formed or not, and spends nothing on it"; "refuses to send — 503, nothing mailed — when no public URL is configured, whatever the headers say" |
 | `…/__tests__/providerIdentity.test.ts` | "the sign-in callback refuses an unverified Google email before asking admin-api"; "on a multi-tenant authority requires xms_edov"; "with a pinned tenant id accepts only that tenant" |
 | `…/__tests__/findOrCreateUserToken.test.ts`, `oauthRedirect.test.ts`, `linkRateLimit.test.ts`, `mailerTransport.test.ts` | the provider binding, the same-origin redirect, the trusted-proxy rule and mail over TLS |
-| `core/identity/services/admin-api/tests/test_signin_allow.py` | `test_an_unknown_address_is_refused_once_an_admin_exists`, `test_an_unclaimed_instance_admits_nobody_new_without_the_claim_code`, `test_admission_refuses_an_unknown_address` |
-| `core/identity/services/admin-api/tests/test_signin_links.py` | `test_the_first_redeem_is_admitted_and_every_later_one_refused`, `test_a_store_that_cannot_be_written_refuses`, `test_no_secret_configured_is_closed_even_in_dev_mode` |
-| `core/identity/services/admin-api/tests/test_provider_subjects.py` | `test_another_subject_of_a_bound_provider_is_refused`, `test_the_door_refuses_another_identity_and_changes_nothing` |
+| `meetings/identity/tests/test_signin_allow.py` | `test_an_unknown_address_is_refused_once_an_admin_exists`, `test_an_unclaimed_instance_admits_nobody_new_without_the_claim_code`, `test_admission_refuses_an_unknown_address` |
+| `meetings/identity/tests/test_signin_links.py` | `test_the_first_redeem_is_admitted_and_every_later_one_refused`, `test_a_store_that_cannot_be_written_refuses`, `test_no_secret_configured_is_closed_even_in_dev_mode` |
+| `meetings/identity/tests/test_provider_subjects.py` | `test_another_subject_of_a_bound_provider_is_refused`, `test_the_door_refuses_another_identity_and_changes_nothing` |
 
 ## What can go wrong
 

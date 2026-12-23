@@ -514,7 +514,7 @@ def test_the_settings_read_shows_the_env_half_and_its_problems(make_client, monk
 # ── the wire is signin.v1: the reasons are the contract's ─────────────────────────────────────────
 
 def test_every_reason_the_rule_can_give_is_in_the_contract():
-    """signin_wire.py is generated from core/identity/contracts/signin.v1 — the same file the
+    """signin_wire.py is generated from meetings/shared/contracts/signin.v1 — the same file the
     terminal's signinWire.ts comes from. A reason the rule returns that the contract does not know
     would be refused by the terminal without anyone saying why."""
     from admin_api.app import signin_wire

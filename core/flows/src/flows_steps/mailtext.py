@@ -62,7 +62,7 @@ WORKSPACE_WORD = "personal workspace"
 # the locality clause, and no other rule changes it, because every other clause states what the
 # software does whatever the rules say. `test_policies.py` pins that equality. The literal stays
 # here, spelled as it is, because
-# `scripts/parity.json`'s `visibility-sentence` fact anchors one of its four sites on this
+# `shared/checks/parity.json`'s `visibility-sentence` fact anchors one of its four sites on this
 # assignment — the ledger is untouched by the derivation.
 VISIBILITY_SENTENCE = ("Vexa runs on this organisation's own servers; what you and your colleagues "
                        "keep in your workspaces is visible to the company's agents.")

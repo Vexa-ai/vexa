@@ -20,16 +20,16 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { guardTree } from "../scripts/test-tree.mjs";
+import { guardTree } from "../test-tree.mjs";
 
 guardTree();
 
 const VALIDATE_WORKFLOW = new URL(
-  "../.github/workflows/release-validate.yml",
+  "../../../.github/workflows/release-validate.yml",
   import.meta.url,
 );
 const IMAGES_WORKFLOW = new URL(
-  "../.github/workflows/release-images.yml",
+  "../../../.github/workflows/release-images.yml",
   import.meta.url,
 );
 
@@ -138,7 +138,7 @@ test("a freeze build of an unreviewed rc no longer fails — identity is deferre
 });
 
 test("a stale map naming an EARLIER candidate does not make the new candidate's identity knowable", (t) => {
-  // The exact rc.22-after-rc.21 shape: releases/v0.12.23/candidate-images.json exists on the
+  // The exact rc.22-after-rc.21 shape: shared/docs/releases/v0.12.23/candidate-images.json exists on the
   // branch, but it describes rc.20. Treating "a map file exists" as "identity is knowable"
   // would reproduce #1237 one commit later.
   const run = runIdentityGate(t, {
@@ -209,7 +209,7 @@ test("a reviewed version enforces and hands the pinned packet identity to the va
   assert.equal(run.status, 0, run.stdout + run.stderr);
   assert.equal(run.outputs.enforce, "true");
   assert.deepEqual(run.exported, {
-    CANDIDATE_MAP: "releases/v0.12.23/candidate-images.json",
+    CANDIDATE_MAP: "shared/docs/releases/v0.12.23/candidate-images.json",
     EXPECTED_MAP_STABLE_TAG: "v0.12.23",
     EXPECTED_MAP_SHA256:
       "c5a310465b9005573c9fef79534e34a7822447d6c7004f24271ed59df61fe2a6",
@@ -225,7 +225,7 @@ test("the pinned resolve arms match the committed candidate maps they claim", ()
   assert.ok(arms.length >= 2, "expected the reviewed-identity table to hold pinned arms");
   for (const [, mapPath, stableTag] of arms) {
     const map = JSON.parse(
-      readFileSync(new URL(`../${mapPath}`, import.meta.url), "utf8"),
+      readFileSync(new URL(`../../../${mapPath}`, import.meta.url), "utf8"),
     );
     assert.equal(map.stable_tag, stableTag, mapPath);
   }
@@ -277,7 +277,7 @@ test("promote keeps its own reviewed stable-promotion map identity, fail-closed 
   const promoteJob = validateYaml.slice(validateYaml.indexOf("\n  promote:"));
   assert.match(promoteJob, /has no reviewed stable-promotion map identity[\s\S]*?exit 1/);
   assert.match(promoteJob, /--expected-map-sha256 "\$EXPECTED_MAP_SHA256"/);
-  assert.match(promoteJob, /--candidate-map "releases\/\$VERSION\/candidate-images\.json"/);
+  assert.match(promoteJob, /--candidate-map "shared\/docs\/releases\/\$VERSION\/candidate-images\.json"/);
   // Prereleases and non-promote runs can never reach it, whatever resolve decided.
   assert.match(
     validateYaml,
@@ -303,7 +303,7 @@ test("promote's readback counts the pinned map's own population, never a constan
 test("stable-tag aliasing still proves the packet map before any tag moves", () => {
   // release-images' alias-candidate job is the other place a candidate becomes a stable tag.
   // It must keep refusing on any drift from the committed map.
-  assert.match(imagesYaml, /node release\/candidate-image-map\.mjs check "\$MAP" "\$VERSION"/);
+  assert.match(imagesYaml, /node shared\/checks\/release\/candidate-image-map\.mjs check "\$MAP" "\$VERSION"/);
   assert.match(imagesYaml, /refusing to overwrite \$stable at \$stable_digest \(packet pins \$digest\)/);
   assert.match(imagesYaml, /readback \$readback != witnessed \$digest/);
   assert.match(imagesYaml, /if: needs\.preflight\.outputs\.reuse_candidate == 'true'/);

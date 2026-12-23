@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://vexa.ai/schemas/mcp.tools.v1",
   "title": "mcp.tools.v1 — a domain's declaration of the MCP tools it serves, and the door behind each",
-  "description": "The MCP (`core/gateway/services/mcp`) is an edge: it asks each deployed domain what it serves and presents the union as one tool surface (`vexa_mcp/manifest.py`). `oss` manifests ship in this repository; `mounted` ones come from a directory a private deployment supplies, are stamped `mounted` by the loader whatever they say, and compete for names with no precedence. Every key is named here, so a new one is a contract change (lane:contract). Rules that span tools (aliases, one route one name, a forwarded tool under its upstream prefix, `requires` within the domain and identity unless the manifest composes, no credential argument) are stated on Manifest and checked by validate.mjs; the loader refuses the same at boot.",
+  "description": "The MCP (`meetings/clients/mcp`) is an edge: it asks each deployed domain what it serves and presents the union as one tool surface (`vexa_mcp/manifest.py`). `oss` manifests ship in this repository; `mounted` ones come from a directory a private deployment supplies, are stamped `mounted` by the loader whatever they say, and compete for names with no precedence. Every key is named here, so a new one is a contract change (lane:contract). Rules that span tools (aliases, one route one name, a forwarded tool under its upstream prefix, `requires` within the domain and identity unless the manifest composes, no credential argument) are stated on Manifest and checked by validate.mjs; the loader refuses the same at boot.",
   "$defs": {
     "Manifest": {
       "type": "object",

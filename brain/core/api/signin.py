@@ -1,7 +1,7 @@
 """signin.py · sign-in with one OpenID Connect provider inside the core (sign-in goes INTO the core, so
 production's brain is two programs, brain-edge and brain-api). Lifted from the reviewed sign-in program (services/signin/signin.py
 and its two reviews), keeping every hardening it had, minus its second door: there is no second key and no pass-through. The
-core sets its own session cookie, and the /v1 doors read it. Which provider: its declaration (provider.py; deploy/signin/<id>.json,
+core sets its own session cookie, and the /v1 doors read it. Which provider: its declaration (provider.py; shared/deploy/signin/<id>.json,
 outside the core), read at import (use): its doors, issuers, scope, picture host and environment names. Below, <ALLOW> is the setting
 named by the declaration's env prefix and ALLOW (likewise <CLIENT_ID>, <SECRET_FILE>, <HD>, <OPERATOR>, <TOKEN_URL>, <TEST>).
 

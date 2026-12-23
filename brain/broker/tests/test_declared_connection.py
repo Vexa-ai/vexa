@@ -31,7 +31,7 @@ BROKER_ID = "55555555-5555-4555-8555-555555555555"
 COLLECTION = "66666666-6666-4666-8666-666666666666"
 KEY = "person-own-key-0123456789"
 PUBLIC_IP = "93.184.216.34"
-GOLDEN = Path(__file__).resolve().parents[2] / "core" / "contracts" / "broker.v1" / "golden"
+GOLDEN = Path(__file__).resolve().parents[2] / "shared" / "contracts" / "broker.v1" / "golden"
 
 FEED = {
     "kind": "Connection", "name": "example-feed", "host": "api.example.test", "auth": "person", "key_header": "X-API-Key",

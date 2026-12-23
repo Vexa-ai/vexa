@@ -5,7 +5,7 @@
 // two more directories and arch-report's committed map went stale (567 → 569). This drives the real
 // gates.mjs in a throwaway git repository: an ignored directory is not counted, a tracked one is.
 //
-// Run: node --test scripts/gate-readme-ignored.test.mjs
+// Run: node --test shared/checks/gate-readme-ignored.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";

@@ -1,4 +1,4 @@
-"""provider_test.py · the sign-in provider as data (provider.py, deploy/signin/<id>.json): goldens of signin.py's behaviour, recorded on
+"""provider_test.py · the sign-in provider as data (provider.py, shared/deploy/signin/<id>.json): goldens of signin.py's behaviour, recorded on
 the code before the provider was split out of it and required byte for byte after, then the declaration's own
 refusals and a second, loopback declaration answering on its own /api/auth/callback/<id>. Offline: no database, no brain-api; a stand-in
 server module and a fake token door on loopback.
@@ -243,7 +243,7 @@ C.add("golden: no proxy: the exchange builds its opener with an empty ProxyHandl
 # ---- 5. the declaration (provider.py): what load() refuses ----------------------------------------------------------------------------
 import provider
 GP = provider.load()
-C.add("the declaration: deploy/signin holds one provider, google, with the doors and issuers signin.py had", GP.id == "google" and GP.auth_url == signin.AUTH_URL
+C.add("the declaration: shared/deploy/signin holds one provider, google, with the doors and issuers signin.py had", GP.id == "google" and GP.auth_url == signin.AUTH_URL
       and GP.token_url == signin.TOKEN_URL and GP.issuers == signin.ISS and signin.PROVIDER == GP and GP.var("CLIENT_ID") == "BRAIN_GOOGLE_CLIENT_ID")
 try: GP.token_url = "https://evil.example/token"; frozen = False
 except AttributeError: frozen = True
@@ -337,11 +337,11 @@ C.add("back on the declared provider: the goldens' address again", fixed_start(p
 # the declaration is a trust anchor (token_url, issuers): it is in the core seal, and an edit to it fails seal check
 import importlib.machinery, importlib.util
 _ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-_ld = importlib.machinery.SourceFileLoader("seal_under_test", os.path.join(_ROOT, "deploy", "bin", "seal"))
+_ld = importlib.machinery.SourceFileLoader("seal_under_test", os.path.join(_ROOT, "shared", "deploy", "bin", "seal"))
 seal = importlib.util.module_from_spec(importlib.util.spec_from_loader(_ld.name, _ld)); _ld.exec_module(seal)
-_decl = "deploy/signin/google.json"
-C.add("seal: deploy/signin is in the core seal (CORE_FILES) and its declaration is in core.seal.json",
-      ("deploy/signin", "all") in seal.CORE_FILES and _decl in seal.jload(seal.CORE_SEAL)["files"])
+_decl = "shared/deploy/signin/google.json"
+C.add("seal: shared/deploy/signin is in the core seal (CORE_FILES) and its declaration is in core.seal.json",
+      ("shared/deploy/signin", "all") in seal.CORE_FILES and _decl in seal.jload(seal.CORE_SEAL)["files"])
 C.add("seal: the declaration as committed passes core-bytes", not [b for b in seal.gate_core_bytes() if _decl in b])
 _rd = seal.rd
 def _edited(rel):
@@ -353,15 +353,15 @@ try:
     _bad = seal.gate_core_bytes()
 finally:
     seal.rd = _rd
-C.add("seal: an edit to the declaration (its token_url) fails seal check: CHANGED deploy/signin/google.json",
+C.add("seal: an edit to the declaration (its token_url) fails seal check: CHANGED shared/deploy/signin/google.json",
       any(b.startswith("CHANGED") and _decl in b for b in _bad), _bad)
-_pl = os.path.join(_ROOT, "deploy", "signin", "planted.json")
+_pl = os.path.join(_ROOT, "shared", "deploy", "signin", "planted.json")
 open(_pl, "w").write("{}\n")
 try:
     _bad = seal.gate_core_bytes()
 finally:
     os.remove(_pl)
-C.add("seal: a second file planted in deploy/signin fails seal check: ADDED", any(b.startswith("ADDED") and "deploy/signin/planted.json" in b for b in _bad), _bad)
+C.add("seal: a second file planted in shared/deploy/signin fails seal check: ADDED", any(b.startswith("ADDED") and "shared/deploy/signin/planted.json" in b for b in _bad), _bad)
 
 if __name__ == "__main__":
     C.done("provider")

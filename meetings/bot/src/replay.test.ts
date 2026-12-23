@@ -2,7 +2,7 @@
  * O-TEL-2 — the DETERMINISTIC replay harness (the gate:replay integration target).
  *
  * Self-contained + OFFLINE. Replays a SMALL golden captured-signal.v1 fixture
- * (meetings/eval/replay-fixture/session.captured-signal.jsonl) through the EXACT pipeline (the
+ * (meetings/shared/checks/eval/replay-fixture/session.captured-signal.jsonl) through the EXACT pipeline (the
  * REAL @vexa/gmeet-pipeline lane the live bot/desktop run) and asserts the pipeline reproduces the
  * SAME transcript STRUCTURE deterministically:
  *
@@ -18,9 +18,9 @@
  * raw signal", NOT STT text quality. This is the in-process twin of eval/src/replay.mjs (which
  * re-sends a stored signal into a LIVE desktop ingest); here we drive the lane directly so it needs
  * no server, no model, no network — exactly what gate:replay requires. It lives in the bot package
- * because that is where @vexa/gmeet-pipeline + ajv resolve; the fixture lives in meetings/eval.
+ * because that is where @vexa/gmeet-pipeline + ajv resolve; the fixture lives in meetings/shared/checks/eval.
  *
- * Run (the gate:replay command):  npx tsx src/replay.test.ts   (from meetings/services/bot)
+ * Run (the gate:replay command):  npx tsx src/replay.test.ts   (from meetings/bot)
  *   equivalently:  pnpm --filter @vexa/bot exec tsx src/replay.test.ts   (from the repo root)
  */
 import Ajv2020, { type ValidateFunction } from 'ajv/dist/2020.js';
@@ -35,10 +35,10 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 // REPLAY_FIXTURE points the harness at ANY recorded/distilled session (eval/src/distill.mjs) —
 // the universal checks (loads · deterministic · transcript.v1-valid) run on it; the golden's
 // Alice→Bob→Alice structure checks run only on the default fixture, whose shape they pin.
-const GOLDEN = join(HERE, '..', '..', '..', 'eval', 'replay-fixture', 'session.captured-signal.jsonl');
+const GOLDEN = join(HERE, '..', '..', 'shared', 'checks', 'eval', 'replay-fixture', 'session.captured-signal.jsonl');
 const FIXTURE = process.env.REPLAY_FIXTURE ?? GOLDEN;
 const IS_GOLDEN = FIXTURE === GOLDEN;
-const TX_SCHEMA = join(HERE, '..', '..', '..', 'contracts', 'transcript.v1', 'transcript.schema.json');
+const TX_SCHEMA = join(HERE, '..', '..', 'shared', 'contracts', 'transcript.v1', 'transcript.schema.json');
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail = ''): void => {

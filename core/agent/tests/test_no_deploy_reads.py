@@ -10,7 +10,7 @@ in this package read `deploy/dogfood/rig/vexa_control_mcp.py` as their source of
 worker's MCP allow-list cited a measurement document in the same directory as its provenance.
 
 WHAT IS ALLOWED, and why it is not the same thing:
-  * `deploy/compose/docker-compose.yml` — a DEPLOY SURFACE assertion. A test that says "this key
+  * `meetings/shared/deploy/compose/docker-compose.yml` — a DEPLOY SURFACE assertion. A test that says "this key
     reaches the container" has to read the surface that carries it; there is no in-core copy that
     could be true. Named per file, never blanket.
   * a path inside a STRING that is prose — a docstring explaining where something came from is a
@@ -27,10 +27,15 @@ import re
 
 CORE = pathlib.Path(__file__).resolve().parents[2]
 REPO = CORE.parent
+#: The domains' own code: `core/`, `brain/` and the meeting services (not their deploy recipes).
+DOMAINS = (CORE, REPO / "brain", *(REPO / "meetings" / d for d in (
+    "bot", "clients/mcp", "desktop", "gateway", "identity", "meeting-api", "runtime",
+    "shared/checks", "shared/contracts", "transcription")))
 
 #: The lane directories this repo actually has. Matching them by name is what keeps the check off
 #: `deploy/<id>.priv` inside a secret store and off the plain English word.
-LANE = re.compile(r"(^|/)deploy/(dogfood|compose|helm|lite|contracts)(/|$)")
+#: A path in brackets inside a message ("(meetings/shared/deploy/compose/.env …)") is prose.
+LANE = re.compile(r"(^|(?<!\(meetings/shared)/)deploy/(dogfood|compose|helm|lite|contracts)(/|$)")
 #: A path built segment by segment — `root / "deploy" / "dogfood" / "mail"` — never matches the
 #: regex above, because no single literal in it is a path. "dogfood" is unambiguous on its own: it
 #: is only ever the lane, so one literal is enough to catch the joined form.
@@ -74,7 +79,7 @@ def _docstring_lines(tree: ast.AST) -> set:
 
 def test_no_file_under_core_builds_a_path_under_deploy():
     bad = []
-    for f in sorted(CORE.rglob("*.py")):
+    for f in sorted(p for top in DOMAINS for p in top.rglob("*.py")):
         if {".venv", "__pycache__", "node_modules"} & set(f.parts):
             continue
         rel = str(f.relative_to(REPO))

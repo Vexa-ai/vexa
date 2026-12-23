@@ -45,10 +45,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBERS: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}   # judge the head this event was for
-        run: node scripts/merge-card-gate.mjs > card.md || true   # exit 1 when not accepted; the card body is what we want
+        run: node shared/checks/merge-card-gate.mjs > card.md || true   # exit 1 when not accepted; the card body is what we want
       - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
-          # The marker string is CARD_MARKER in scripts/merge-card-gate.mjs; its test holds the two
+          # The marker string is CARD_MARKER in shared/checks/merge-card-gate.mjs; its test holds the two
           # equal. A card without it (a run whose head moved on) is not posted.
           script: |
             const fs = require('fs');

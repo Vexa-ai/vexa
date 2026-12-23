@@ -4,7 +4,7 @@ Front door (P6): import from here, never a deep module path.
 
 Derived from the parent meeting-api's `webhook_delivery.py` / `webhook_url.py` /
 `webhook_retry_worker.py` / `webhooks.py`, reimplemented clean. The wire shape is sealed
-in `meetings/contracts/webhook.v1`.
+in `meetings/shared/contracts/webhook.v1`.
 
 * ``build_envelope`` / ``sign_payload`` / ``build_headers`` / ``verify_signature`` —
   the envelope + HMAC-over-`ts.payload` scheme (and its verifier).

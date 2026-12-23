@@ -669,7 +669,7 @@ def route_context(model_config: Optional[dict], *,
 #: The company policy (``_global/POLICIES.md``, read through ``budgets``) that lets a model
 #: SUBSCRIPTION credential reach agent workers: the claude CLI's OAuth token or credential file,
 #: Codex's ``auth.json``. ``deny`` by default, because a consumer subscription belongs to one person
-#: and its licence forbids proxying it (docs/docs/model-credentials-licensing.mdx); the admin sets
+#: and its licence forbids proxying it (shared/docs/docs/model-credentials-licensing.mdx); the admin sets
 #: ``allow`` for their own install. A refused route is never stamped, so no worker carries the
 #: subscription route mark, and the runtime mounts a subscription file only into a worker that does
 #: (runtime_kernel.profiles.hands_subscription).

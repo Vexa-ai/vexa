@@ -256,5 +256,5 @@ def test_a_continued_meeting_counts_each_of_its_launches():
 
 def _readme_query():
     from pathlib import Path
-    text = (Path(__file__).resolve().parents[5] / "core/meetings/contracts/bot-hot.v1/README.md").read_text()
+    text = (Path(__file__).resolve().parents[3] / "meetings/shared/contracts/bot-hot.v1/README.md").read_text()
     return text.split("## Comparing variants")[1].split("```sql\n")[1].split("```")[0].replace(":", "\\:")

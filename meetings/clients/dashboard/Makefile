@@ -11,7 +11,7 @@ LAST_TAG_FILE := .last-tag
 
 # Paths (Makefile and Dockerfile are in the same directory, context is repo root)
 DOCKERFILE := $(shell pwd)/Dockerfile
-CONTEXT := $(abspath $(shell pwd)/../..)
+CONTEXT := $(abspath $(shell pwd)/../../..)
 # Required: the gateway URL the dashboard's /b and /ws rewrites point at (baked at build time).
 VEXA_API_URL ?=
 

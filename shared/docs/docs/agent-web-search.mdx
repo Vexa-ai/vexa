@@ -26,7 +26,7 @@ own. Nothing is required: leave the variables empty and agent turns simply have 
 
 ## Configure it
 
-Set these in `deploy/compose/.env` (they are forwarded from the runtime into every spawned worker):
+Set these in `meetings/shared/deploy/compose/.env` (they are forwarded from the runtime into every spawned worker):
 
 ```bash
 # Any endpoint answering GET /search?q=…&format=json with {"results":[{title,url,content}]}
@@ -57,7 +57,7 @@ profile:
 docker compose --profile search up -d searxng
 ```
 
-Then point the harness at it (in `deploy/compose/.env`):
+Then point the harness at it (in `meetings/shared/deploy/compose/.env`):
 
 ```bash
 VEXA_SEARCH_URL=http://searxng:8080
@@ -69,11 +69,11 @@ VEXA_SEARCH_DIALECT=searxng
 pins an unmodified upstream image that **you** pull from SearXNG's own registry and run as a separate
 service beside the stack — it is never bundled into a `vexaai/*` image, so no AGPL obligation
 attaches to Vexa's Apache-2.0 artifacts; it rests with the upstream image you run. Declared as a
-sidecar in `image-licenses.json`, the same disposition as MinIO. Nothing starts unless you ask for
+sidecar in `shared/docs/licenses/image-licenses.json`, the same disposition as MinIO. Nothing starts unless you ask for
 the profile by name.
 </Note>
 
-Its settings live at `deploy/compose/searxng/settings.yml` — read-only in the container, and yours to
+Its settings live at `meetings/shared/deploy/compose/searxng/settings.yml` — read-only in the container, and yours to
 edit. Two lines there are load-bearing: `search.formats` includes `json` (SearXNG's JSON output is
 **off by default** and the endpoint answers `403` without it), and `server.limiter: false` (the bot
 detection refuses the JSON format for a non-browser client, which is exactly what the harness is).

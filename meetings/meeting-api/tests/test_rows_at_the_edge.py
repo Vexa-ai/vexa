@@ -426,8 +426,8 @@ AS_REPORTED = {"speaker_events": "names and times of who spoke", "bot_resources"
 def test_whatever_text_a_bot_reports_lands_under_a_masked_key():
     """Every field of lifecycle.v1's event, read from the contract, and one the contract does not know, with a text in it at
     any depth: a key of the row that comes to hold one is in ``TEXT_KEYS``, or is named in ``AS_REPORTED``."""
-    schema = json.loads((next(p for p in Path(__file__).resolve().parents if (p / "contracts" / "lifecycle.v1").is_dir())
-                         / "contracts" / "lifecycle.v1" / "lifecycle.schema.json").read_text())
+    schema = json.loads((next(p for p in Path(__file__).resolve().parents if (p / "shared" / "contracts" / "lifecycle.v1").is_dir())
+                         / "shared" / "contracts" / "lifecycle.v1" / "lifecycle.schema.json").read_text())
     event = {}
     for name, field in schema["$defs"]["LifecycleEvent"]["properties"].items():
         event[name] = {"string": f"planted {name}", "integer": 1, "array": [f"planted {name}"] if "items" in field else [{"a": f"planted {name}"}],

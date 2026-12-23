@@ -135,7 +135,7 @@ def test_the_photos_policy_reaches_only_the_photos_prefix():
 
 
 def test_the_prefix_is_admin_apis():
-    admin = (Path(__file__).parents[3] / "core/identity/services/admin-api/src/admin_api/app/photo_storage.py").read_text()
+    admin = (Path(__file__).parents[5] / "meetings/identity/src/admin_api/app/photo_storage.py").read_text()
     assert f'PREFIX = "{storage_init.PHOTOS_PREFIX}/"' in admin
 
 

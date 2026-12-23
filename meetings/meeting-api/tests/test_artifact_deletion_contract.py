@@ -17,7 +17,7 @@ import jsonschema
 from meeting_api.collector import ports
 from meeting_api.collector.fakes import InMemoryTranscriptStore
 
-API_V1 = Path(__file__).resolve().parents[5] / "core" / "gateway" / "contracts" / "api.v1"
+API_V1 = Path(__file__).resolve().parents[3] / "meetings" / "shared" / "contracts" / "api.v1"
 SCHEMA = json.loads((API_V1 / "api.schema.json").read_text())
 
 

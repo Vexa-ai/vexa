@@ -5,7 +5,7 @@ recreate a meeting: its metadata, its transcript, its annotations and, optionall
 It carries nothing that only makes sense on the deployment it came from. This README is the format
 for anyone producing or reading bundles, inside Vexa or not; the schema is
 [`meeting-bundle.schema.json`](meeting-bundle.schema.json) and the goldens in [`golden/`](golden/)
-are the spec (P8). Product page: [Move a meeting between deployments](../../../docs/docs/how-to/move-a-meeting.mdx).
+are the spec (P8). Product page: [Move a meeting between deployments](../../../../shared/docs/docs/how-to/move-a-meeting.mdx).
 
 In the Vexa Terminal a person imports a bundle by **dropping the file into any chat**: the chat
 recognises it by this format's own rules (a zip whose `manifest.json` names `meeting-bundle`, beside
@@ -67,7 +67,7 @@ Anything else in it is refused (`manifest_mismatch`). Goldens: [`golden/parts/`]
 ## Versioning
 
 `format_version` is `MAJOR.MINOR`. An importer refuses a MAJOR it does not know
-(`unsupported_version`). The schema is sealed in `contracts.seal.json`: a breaking change is a new
+(`unsupported_version`). The schema is sealed in `shared/checks/seals/contracts.seal.json`: a breaking change is a new
 directory (`meeting-bundle.v2`); a back-compatible one is a reviewed re-seal.
 
 ## Importing a bundle safely
@@ -108,7 +108,7 @@ standard library plus `jsonschema`. It is vendored VERBATIM, with the schema bes
 meeting-api (`meeting_api/bundle/codec.py`) and agent-api (`shared/meeting_bundle_codec.py`);
 `gate:fact-parity` holds the copies byte-identical. meeting-api's `meeting_api/bundle` module is the
 exporter (`GET`/`POST /meetings/{meeting_id}/export`) and the importer (`POST /meetings/import`);
-agent-api's `control_plane/meeting_bundle.py` writes the parts and restores them. `core/meetings/services/meeting-api/tests/test_meeting_bundle_contract.py`
+agent-api's `control_plane/meeting_bundle.py` writes the parts and restores them. `meetings/meeting-api/tests/test_meeting_bundle_contract.py`
 holds both to these goldens: the exporter's output is byte-for-byte `golden/bundles/transcript-only.zip`,
 and the importer refuses every refused golden with the code `validate.mjs` gives it.
 

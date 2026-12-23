@@ -12,7 +12,7 @@ endpoints (API refactor planned) and documented not-wired routes
 Opt-in — the default `gate:compose` collection is unchanged without the flag:
 
 ```bash
-V010_COMPAT=1 make -C deploy/compose stack-test-v010
+V010_COMPAT=1 make -C meetings/shared/deploy/compose stack-test-v010
 ```
 
 CI runs this as the `validate-v010-compat` leg of `release-images.yml`

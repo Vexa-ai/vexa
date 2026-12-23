@@ -4,7 +4,7 @@
  *
  * The Zoom/Teams (mixed) lane segments speakers with
  * `onnx-community/pyannote-segmentation-3.0` (see
- * meetings/modules/mixed-pipeline/src/pyannote-segmenter.ts). The first
+ * meetings/bot/modules/mixed-pipeline/src/pyannote-segmenter.ts). The first
  * `from_pretrained` downloads it from HuggingFace — a multi-hundred-ms→seconds
  * stall we must NOT pay during a live meeting. So we warm the model into an
  * image-baked cache dir at BUILD time, then load it OFFLINE at runtime.
@@ -46,9 +46,9 @@ if (!CACHE_DIR) {
 }
 
 // Resolve @huggingface/transformers via the mixed-pipeline package (the only
-// one that depends on it). bot dir → ../../modules/mixed-pipeline.
+// one that depends on it). bot dir → modules/mixed-pipeline.
 const here = dirname(fileURLToPath(import.meta.url));
-const anchor = resolve(here, '../../modules/mixed-pipeline/package.json');
+const anchor = resolve(here, 'modules/mixed-pipeline/package.json');
 const req = createRequire(anchor);
 const { AutoModel, AutoProcessor, env } = await import(
   pathToFileURL(req.resolve('@huggingface/transformers')).href

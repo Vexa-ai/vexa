@@ -34,7 +34,7 @@ check("a multiplied value reads answer.* through by (each_linked's rule sees it)
 # the schema: a set_field with a multiplied value is accepted, a bad per refused
 try:
     import jsonschema
-    schema = json.load(open(os.path.join(HERE, "..", "contracts", "automation.v1", "automation.schema.json")))
+    schema = json.load(open(os.path.join(HERE, "..", "..", "shared", "contracts", "automation.v1", "automation.schema.json")))
     v = jsonschema.Draft202012Validator({"$ref": "#/$defs/value", "$defs": schema["$defs"]})
     check("schema: a multiplied value", v.is_valid(P(by=["record.count"], times=100, per=12)))
     check("schema: per 0 refused", not v.is_valid(P(per=0)))

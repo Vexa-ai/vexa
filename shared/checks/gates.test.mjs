@@ -1,6 +1,6 @@
 // Regression tests for gate:db-budget's two source scans in gates.mjs (#529, #702).
-// Run: node --test scripts/gates.test.mjs   (CI: the gates.yml `static` job runs scripts/*.test.mjs
-// directly — scripts/ is not a workspace package, so `pnpm test` never reaches these files)
+// Run: node --test shared/checks/gates.test.mjs   (CI: the gates.yml `static` job runs shared/checks/*.test.mjs
+// directly — shared/checks/ is not a workspace package, so `pnpm test` never reaches these files)
 //
 // These plant real files in a tree and run the real gate as a subprocess, deliberately: the
 // defect class here lives in the SHELL PIPELINE, not the parse. A scan that strips the filename
@@ -9,7 +9,7 @@
 // stay green through exactly the bug it was written to catch. The planted file IS the input
 // population: `git grep --untracked` reads the working tree, so a file on disk is a real input.
 //
-// THE TREE IS THIS FILE'S OWN COPY of the checkout (scripts/test-tree.mjs `sandboxTree`), never the
+// THE TREE IS THIS FILE'S OWN COPY of the checkout (shared/checks/test-tree.mjs `sandboxTree`), never the
 // checkout. Every test file runs in its own process, in parallel, over the real tree; a plant or an
 // in-place edit there — even one restored in a `finally` — is a window the others read through. On
 // 2026-10-10 publish-edge.test.mjs failed gate:config-contract on the phantom export and the phantom
@@ -27,11 +27,11 @@ import { checkCalmControls, judgeCalmOutput } from "./check-calm.mjs";
 guardTree();
 const ROOT = sandboxTree();
 
-// admin-api is declared in deploy/db-budget.json (pool_size 5 / max_overflow 10), so a literal
+// admin-api is declared in meetings/shared/deploy/db-budget.json (pool_size 5 / max_overflow 10), so a literal
 // planted here is compared against a real ceiling. agent-api is a real service dir that is NOT
 // declared — a create_async_engine there is what a phantom-service error would be read from.
-const TEST_FILE = "core/identity/services/admin-api/tests/test_zz_planted_pool.py";
-const PROD_FILE = "core/identity/services/admin-api/src/admin_api/zz_planted_pool.py";
+const TEST_FILE = "meetings/identity/tests/test_zz_planted_pool.py";
+const PROD_FILE = "meetings/identity/src/admin_api/zz_planted_pool.py";
 const PHANTOM_TEST_FILE = "core/agent/services/agent-api/tests/test_zz_planted_engine.py";
 
 // two literals on ONE line, both far above every declared ceiling: if either is counted the gate
@@ -60,7 +60,7 @@ function withPlanted(relPath, body, fn) {
 
 function runDbBudget() {
   try {
-    return { green: true, out: execFileSync("node", ["scripts/gates.mjs", "db-budget"], { cwd: ROOT, encoding: "utf8" }) };
+    return { green: true, out: execFileSync("node", ["shared/checks/gates.mjs", "db-budget"], { cwd: ROOT, encoding: "utf8" }) };
   } catch (e) {
     return { green: false, out: `${e.stdout || ""}${e.stderr || ""}` };
   }
@@ -96,7 +96,7 @@ test("a path that spells a literal is not parsed as one (the match is the record
   // The file must CONTAIN a real literal or git grep emits no record for it at all and the parse is
   // never reached — the fixture has to produce `…/pool_size=99_zz.py:1:pool_size=3`. pool_size=3 is
   // UNDER the declared 5, so this can only red if the parse reads the 99 out of the path.
-  const weird = "core/identity/services/admin-api/src/admin_api/pool_size=99_zz.py";
+  const weird = "meetings/identity/src/admin_api/pool_size=99_zz.py";
   const r = withPlanted(weird, "configure(url, pool_size=3)\n", runDbBudget);
   assert.equal(r.green, true, `the "99" in the path was parsed as a declared pool:\n${r.out}`);
 });
@@ -104,14 +104,14 @@ test("a path that spells a literal is not parsed as one (the match is the record
 // ── the population's edges: filename heuristics have counterexamples in this tree ───────────────
 
 test("a production file whose path merely CONTAINS test_ is still counted (latest_pool.py)", () => {
-  const prod = "core/identity/services/admin-api/src/admin_api/latest_pool_zz.py";
+  const prod = "meetings/identity/src/admin_api/latest_pool_zz.py";
   const r = withPlanted(prod, POOL_LITERALS, runDbBudget);
   assert.equal(r.green, false, `"latest_pool_zz.py" was read as a test — a production pool literal
     dropped out of the production budget, the one direction this gate must not fail:\n${r.out}`);
 });
 
 test("a production file using the *_test.py suffix is still counted (config_test.py's shape)", () => {
-  const prod = "core/identity/services/admin-api/src/admin_api/zz_config_test.py";
+  const prod = "meetings/identity/src/admin_api/zz_config_test.py";
   const r = withPlanted(prod, POOL_LITERALS, runDbBudget);
   assert.equal(r.green, false, `"zz_config_test.py" was read as a test, but core/agent/control_plane/
     config_test.py proves that suffix names production source in this tree:\n${r.out}`);
@@ -135,7 +135,7 @@ test("a test-only create_async_engine does not invent a service in the budget", 
 // `cwd` IS the gate's root — gates.mjs takes `ROOT = process.cwd()` — so a caller can point a gate
 // at a fixture tree instead of at the checkout. The script path is absolute for that reason.
 function runGate(name, cwd = ROOT) {
-  try { return { green: true, out: execFileSync("node", [join(ROOT, "scripts", "gates.mjs"), name], { cwd, encoding: "utf8" }) }; }
+  try { return { green: true, out: execFileSync("node", [join(ROOT, "shared", "checks", "gates.mjs"), name], { cwd, encoding: "utf8" }) }; }
   catch (e) { return { green: false, out: `${e.stdout || ""}${e.stderr || ""}` }; }
 }
 // Temporarily replace `find`→`repl` in a tracked file, run fn, always restore the exact original bytes.
@@ -151,11 +151,11 @@ function withEdited(relPath, find, repl, fn) {
 
 // ── gate:config-contract check 6 — the shared lite entrypoint ────────────────────────────
 // Checks 3 and 4 walk compose, helm and the supervisord program env in BOTH directions.
-// deploy/lite/entrypoint.sh was read ONLY as check 3's fallback, so it was the one surface, in the
+// meetings/shared/deploy/lite/entrypoint.sh was read ONLY as check 3's fallback, so it was the one surface, in the
 // one direction, that nothing walked: an export whose declaration AND reader were both deleted left
 // no refusal and no warning. Measured on the tip before the fix — the same plant was green.
 // The edit below is made in this file's private tree, so no other test file can read it.
-const LITE_ENTRYPOINT = "deploy/lite/entrypoint.sh";
+const LITE_ENTRYPOINT = "meetings/shared/deploy/lite/entrypoint.sh";
 
 test("config-contract vacuity: the committed lite entrypoint is green", () => {
   const r = runGate("config-contract");
@@ -185,7 +185,7 @@ test("a mail-family key the terminal reads but does not declare is RED, naming t
 });
 
 test("a mail-family key compose sets on the terminal without a declaration is RED", () => {
-  const r = withEdited("deploy/compose/docker-compose.yml", "      - VEXA_MAIL_SMTP_HOST=${VEXA_MAIL_SMTP_HOST:-}\n      - VEXA_MAIL_SMTP_PORT=${VEXA_MAIL_SMTP_PORT:-}\n",
+  const r = withEdited("meetings/shared/deploy/compose/docker-compose.yml", "      - VEXA_MAIL_SMTP_HOST=${VEXA_MAIL_SMTP_HOST:-}\n      - VEXA_MAIL_SMTP_PORT=${VEXA_MAIL_SMTP_PORT:-}\n",
     "      - VEXA_MAIL_SMTP_HOST=${VEXA_MAIL_SMTP_HOST:-}\n      - VEXA_MAIL_SMTP_PORT=${VEXA_MAIL_SMTP_PORT:-}\n      - VEXA_MAIL_SMTP_PHANTOM=1\n",
     () => runGate("config-contract"));
   assert.equal(r.green, false, `an undeclared family key on the terminal passed:\n${r.out}`);
@@ -193,17 +193,17 @@ test("a mail-family key compose sets on the terminal without a declaration is RE
 });
 
 test("a declared mail-family key missing from a terminal surface is RED", () => {
-  const r = withEdited("deploy/helm/charts/vexa/templates/deployment-terminal.yaml", "- name: VEXA_MAIL_SMTP_FROM",
+  const r = withEdited("meetings/shared/deploy/helm/charts/vexa/templates/deployment-terminal.yaml", "- name: VEXA_MAIL_SMTP_FROM",
     "- name: VEXA_MAIL_SMTP_FROM_RENAMED", () => runGate("config-contract"));
   assert.equal(r.green, false, `a declared key the Helm terminal does not set passed:\n${r.out}`);
   assert.match(r.out, /terminal: VEXA_MAIL_SMTP_FROM declared for helm but absent/);
 });
 
-const COMPOSE = "deploy/compose/docker-compose.yml";
-const VALUES = "deploy/helm/charts/vexa/values.yaml";
-const LITE = "deploy/lite/Dockerfile.lite";
-const LITE_MAKEFILE = "deploy/lite/Makefile";
-const IMG_MANIFEST = "image-licenses.json";
+const COMPOSE = "meetings/shared/deploy/compose/docker-compose.yml";
+const VALUES = "meetings/shared/deploy/helm/charts/vexa/values.yaml";
+const LITE = "meetings/shared/deploy/lite/Dockerfile.lite";
+const LITE_MAKEFILE = "meetings/shared/deploy/lite/Makefile";
+const IMG_MANIFEST = "shared/docs/licenses/image-licenses.json";
 
 // ── gate:runtime-parity ─────────────────────────────────────────────────────────────────────────
 
@@ -248,7 +248,7 @@ for (const assignment of [
     assert.equal(r.green, false, "an undeclared Lite image variable passed the gate");
     assert.match(r.out, /undeclared pinned image/);
     assert.match(r.out, /evil\/agpl-thing/);
-    assert.match(r.out, /deploy\/lite\/Makefile/);
+    assert.match(r.out, /meetings\/shared\/deploy\/lite\/Makefile/);
   });
 }
 
@@ -258,7 +258,7 @@ test("image-licenses RED: an undeclared bare Lite Makefile image name reds", () 
   assert.equal(r.green, false, "an undeclared bare Lite image name passed the gate");
   assert.match(r.out, /undeclared pinned image/);
   assert.match(r.out, /evilbare/);
-  assert.match(r.out, /deploy\/lite\/Makefile/);
+  assert.match(r.out, /meetings\/shared\/deploy\/lite\/Makefile/);
 });
 
 test("image-licenses GREEN: Lite recipe assignments are not image variables", () => {
@@ -292,7 +292,7 @@ test("image-licenses RED: a bundled component under a source-available licence (
   assert.match(r.out, /redis/);
 });
 
-const PGBOUNCER_TPL = "deploy/helm/charts/vexa/templates/deployment-pgbouncer.yaml";
+const PGBOUNCER_TPL = "meetings/shared/deploy/helm/charts/vexa/templates/deployment-pgbouncer.yaml";
 
 test("image-licenses RED: an undeclared image pinned in a helm TEMPLATE (not just values) reds", () => {
   // The gate must read helm templates, not only compose + values — a literal `image:` in a template
@@ -339,31 +339,31 @@ test("image-licenses RED: an undeclared Dockerfile FROM pin reds", () => {
 // nor CVE-scanned. Each plant below was green before.
 
 test("image-licenses RED: an undeclared image in the transcription compose reds", () => {
-  const r = withEdited("deploy/transcription/docker-compose.yml", /image: nginx:alpine\S*/, "image: somevendor/unaudited:1.2",
+  const r = withEdited("meetings/transcription/deploy/docker-compose.yml", /image: nginx:alpine\S*/, "image: somevendor/unaudited:1.2",
     () => runGate("image-licenses"));
   assert.equal(r.green, false, "the transcription stack's image was not read");
-  assert.match(r.out, /undeclared pinned image "somevendor\/unaudited:1\.2" in deploy\/transcription\/docker-compose\.yml/);
+  assert.match(r.out, /undeclared pinned image "somevendor\/unaudited:1\.2" in meetings\/transcription\/deploy\/docker-compose\.yml/);
 });
 
 test("image-licenses RED: an undeclared base in a service Dockerfile reds, ARG defaults resolved", () => {
-  const f = "core/identity/services/admin-api/Dockerfile";
+  const f = "meetings/identity/Dockerfile";
   const r = withEdited(f, /^FROM python:3\.12-slim\S*$/m, "ARG BASE=somevendor/unaudited:1.2\nFROM ${BASE}",
     () => runGate("image-licenses"));
   assert.equal(r.green, false, "a service Dockerfile's base was not read");
-  assert.match(r.out, /undeclared pinned image "somevendor\/unaudited:1\.2" in core\/identity\/services\/admin-api\/Dockerfile/);
+  assert.match(r.out, /undeclared pinned image "somevendor\/unaudited:1\.2" in meetings\/identity\/Dockerfile/);
 });
 
 test("image-licenses RED: an undeclared image a deploy script runs reds", () => {
-  const f = "deploy/storage/migrate-from-minio.sh";
+  const f = "meetings/shared/deploy/storage/migrate-from-minio.sh";
   const r = withEdited(f, 'docker rm -f "$tmp" >/dev/null 2>&1',
     'docker run --rm somevendor/unaudited:1.2 true\ndocker rm -f "$tmp" >/dev/null 2>&1',
     () => runGate("image-licenses"));
   assert.equal(r.green, false, "a deploy script's docker run image was not read");
-  assert.match(r.out, /undeclared pinned image "somevendor\/unaudited:1\.2" in deploy\/storage\/migrate-from-minio\.sh/);
+  assert.match(r.out, /undeclared pinned image "somevendor\/unaudited:1\.2" in meetings\/shared\/deploy\/storage\/migrate-from-minio\.sh/);
 });
 
 test("pinned images: the list carries every surface, and an image built here is first-party", () => {
-  const refs = JSON.parse(execFileSync("node", [join(ROOT, "scripts", "pinned-images.mjs"), "--json"], { cwd: ROOT, encoding: "utf8" }));
+  const refs = JSON.parse(execFileSync("node", [join(ROOT, "shared", "checks", "pinned-images.mjs"), "--json"], { cwd: ROOT, encoding: "utf8" }));
   for (const ref of ["nginx:alpine", "python:3.12-slim", "versity/versitygw", "valkey/valkey"])
     assert(refs.some((r) => r.startsWith(ref)), `${ref} is missing from the pinned list`);
   assert(!refs.some((r) => r.startsWith("mock-bot")), "mock-bot:dev is built by this repository, not pulled");
@@ -373,7 +373,7 @@ test("pinned images: the list carries every surface, and an image built here is 
 // ── D-3 · D-4 · D-5: how every Dockerfile gets its bytes ───────────────────────────────────────
 // Each plant below was green before: a tag-only base, a download piped into a shell, a package
 // pip-installed beside the lock, and a uv older than the release that fixed its advisories.
-const ADMIN_DF = "core/identity/services/admin-api/Dockerfile";
+const ADMIN_DF = "meetings/identity/Dockerfile";
 
 test("image-licenses RED: a base image pinned by tag only reds", () => {
   const r = withEdited(ADMIN_DF, /^FROM python:3\.12-slim@sha256:[0-9a-f]{64}/m, "FROM python:3.12-slim", () => runGate("image-licenses"));
@@ -438,7 +438,7 @@ test("image-licenses RED: libvips locked again for the bot (an @img/sharp-* pack
 });
 
 test("image-licenses RED: sharp no longer overridden by the stand-in reds", () => {
-  const r = withEdited(PNPM_LOCK, "  sharp: link:./core/meetings/modules/no-image-backend\n", "  sharp: ^0.35.5\n",
+  const r = withEdited(PNPM_LOCK, "  sharp: link:./meetings/bot/modules/no-image-backend\n", "  sharp: ^0.35.5\n",
     () => runGate("image-licenses"));
   assert.equal(r.green, false, "the sharp override was dropped and the gate stayed green");
   assert.match(r.out, /does not override sharp/);
@@ -469,7 +469,7 @@ test("runtime-parity RED: the bare `apt install` form (not just apt-get) is caug
 //   · COST. Over the checkout the gate is 16 packages and ~5 min a run (measured in the `python`
 //     job, run 34047177138); these five rows would be ~25 min of the `static` leg, which exists to
 //     be the fast one, re-proving what the `python` job proves once and authoritatively. It would
-//     also drag core/runtime's docker-socket fixture into a job that has no pre-pulled image.
+//     also drag meetings/runtime's docker-socket fixture into a job that has no pre-pulled image.
 //   · MEANING. The defect under test is the LOOP — collect every package, name every red one — and
 //     a fixture tree states that population exactly, instead of leaving each assertion at the mercy
 //     of 16 unrelated packages' health. The vacuity control moves with it: it now asserts the
@@ -551,14 +551,14 @@ test("gate:python GREEN: multiple passing planted packages do not red the gate",
   assert.equal(r.green, true, `two genuinely green planted packages reded the gate:\n${r.out}`);
 });
 
-// ── gate:licenses, Python half (scripts/check-python-licenses.mjs) ──────────────────────────────
+// ── gate:licenses, Python half (shared/checks/check-python-licenses.mjs) ──────────────────────────────
 // Planted through the real gate: a Dockerfile, the licence index or the exception log is edited in
 // place and restored byte-for-byte, so each red is the one the committed tree would produce.
 
-const PY_INDEX = "python-licenses.json";
-const EXCEPTIONS = "license-exceptions.json";
-const GATEWAY_DOCKERFILE = "core/gateway/services/gateway/Dockerfile";
-const RUNTIME_DOCKERFILE = "core/runtime/Dockerfile";
+const PY_INDEX = "shared/docs/licenses/python-licenses.json";
+const EXCEPTIONS = "shared/docs/licenses/license-exceptions.json";
+const GATEWAY_DOCKERFILE = "meetings/gateway/Dockerfile";
+const RUNTIME_DOCKERFILE = "meetings/runtime/Dockerfile";
 const indexRows = () => JSON.parse(readFileSync(join(ROOT, PY_INDEX), "utf8")).licenses;
 const firstKey = (prefix) => Object.keys(indexRows()).find((k) => k.startsWith(prefix));
 
@@ -572,7 +572,7 @@ test("licenses RED: a uv sync that would install the dev group reds", () => {
   const r = withEdited(GATEWAY_DOCKERFILE, "uv sync --frozen --no-install-project --no-dev", "uv sync --frozen --no-install-project",
     () => runGate("licenses"));
   assert.equal(r.green, false, "a sync shipping the dev group passed");
-  assert.match(r.out, /gateway\/Dockerfile: `uv sync` for core\/gateway\/services\/gateway installs the default dev group/);
+  assert.match(r.out, /gateway\/Dockerfile: `uv sync` for meetings\/gateway installs the default dev group/);
 });
 
 test("licenses RED: a shipped Python version with no licence row reds", () => {
@@ -586,7 +586,7 @@ test("licenses RED: a pip install line with no recorded closure reds", () => {
   // the runtime image's one pip line is uv itself (its ASGI server comes from uv.lock)
   const r = withEdited(RUNTIME_DOCKERFILE, "uv==0.13.4", "uv==0.13.5", () => runGate("licenses"));
   assert.equal(r.green, false, "an unresolved pip install line passed");
-  assert.match(r.out, /core\/runtime\/Dockerfile: `pip install uv==0\.13\.5` has no resolved closure/);
+  assert.match(r.out, /meetings\/runtime\/Dockerfile: `pip install uv==0\.13\.5` has no resolved closure/);
 });
 
 test("licenses RED: a Python Cat-B package without its exception row reds", () => {
@@ -631,7 +631,7 @@ test("licenses RED: CDDL is Category B and needs a logged row", () => {
 });
 
 test("licenses RED: a categoryB row may not hold an LGPL licence", () => {
-  const r = withEdited("license-exceptions.json", `"license": "MPL-2.0",\n      "reason": "Native CSS`,
+  const r = withEdited("shared/docs/licenses/license-exceptions.json", `"license": "MPL-2.0",\n      "reason": "Native CSS`,
     `"license": "LGPL-3.0-only",\n      "reason": "Native CSS`, () => runGate("licenses"));
   assert.equal(r.green, false, "an LGPL row sat in categoryB");
   assert.match(r.out, /categoryB row "lightningcss" is LGPL-3\.0-only, Cat X/);
@@ -660,11 +660,11 @@ test("licenses RED: a Cat X package in the terminal's npm lock is forbidden", ()
 // Change the sandbox's chart, re-seal it and regenerate its projection (so only the change is
 // under test, not the seal), run fn, then put the chart back the same way.
 function withChart(edit, fn) {
-  const file = join(ROOT, "architecture.calm.json");
+  const file = join(ROOT, "shared/docs/calm/architecture.calm.json");
   const original = readFileSync(file, "utf8");
   const reseal = () => {
-    execFileSync("node", ["scripts/gates.mjs", "seal-arch"], { cwd: ROOT, stdio: "pipe" });
-    execFileSync("node", ["scripts/arch-dsl.mjs", "--write"], { cwd: ROOT, stdio: "pipe" });
+    execFileSync("node", ["shared/checks/gates.mjs", "seal-arch"], { cwd: ROOT, stdio: "pipe" });
+    execFileSync("node", ["shared/checks/arch-dsl.mjs", "--write"], { cwd: ROOT, stdio: "pipe" });
   };
   writeFileSync(file, edit(original));
   try {
@@ -703,24 +703,24 @@ test("calm vacuity: every control requirement in the committed chart resolves to
 
 test("calm RED: a chart naming a control whose requirement schema does not exist fails the gate", () => {
   const { green, out } = withChart(
-    (s) => s.replace('"requirement-url": "calm/controls/render-only.requirement.json"', '"requirement-url": "calm/controls/missing.requirement.json"'),
+    (s) => s.replace('"requirement-url": "shared/docs/calm/controls/render-only.requirement.json"', '"requirement-url": "shared/docs/calm/controls/missing.requirement.json"'),
     () => runGate("calm"));
   assert.equal(green, false, out);
-  assert.match(out, /\/nodes\/terminal\/controls\/render-only\/requirements\/0: requirement-url 'calm\/controls\/missing\.requirement\.json' does not exist/);
+  assert.match(out, /\/nodes\/terminal\/controls\/render-only\/requirements\/0: requirement-url 'shared\/docs\/calm\/controls\/missing\.requirement\.json' does not exist/);
 });
 
 test("calm RED: a requirement-url that is a remote URL is refused, not trusted to serve", () => {
   const root = mkdtempSync(join(tmpdir(), "calm-url-"));
   try {
-    mkdirSync(join(root, "calm", "controls"), { recursive: true });
-    writeFileSync(join(root, "calm", "controls", "x.requirement.json"), JSON.stringify({ $schema: "https://json-schema.org/draft/2020-12/schema", type: "object" }));
+    mkdirSync(join(root, "shared", "docs", "calm", "controls"), { recursive: true });
+    writeFileSync(join(root, "shared", "docs", "calm", "controls", "x.requirement.json"), JSON.stringify({ $schema: "https://json-schema.org/draft/2020-12/schema", type: "object" }));
     const node = (url) => ({ "unique-id": "n", "node-type": "service", name: "n", description: "n",
       controls: { c: { description: "c", requirements: [{ "requirement-url": url, config: {} }] } } });
-    const write = (url) => writeFileSync(join(root, "architecture.calm.json"),
+    const write = (url) => writeFileSync(join(root, "shared/docs/calm/architecture.calm.json"),
       JSON.stringify({ $schema: "https://calm.finos.org/release/1.2/meta/calm.json", nodes: [node(url)] }));
     write("https://vexa.ai/calm/controls/x.requirement.json");
     assert.match(checkCalmControls(root).errs.join("\n"), /\/nodes\/n\/controls\/c\/requirements\/0: requirement-url 'https:\/\/vexa\.ai\/.*' is a URL/);
-    write("calm/controls/x.requirement.json");
+    write("shared/docs/calm/controls/x.requirement.json");
     assert.match(checkCalmControls(root).errs.join("\n"), /has no \$id/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
@@ -737,7 +737,7 @@ test("calm: a control-requirement output fails at any severity; other warnings d
 // the seal (then a hash of *.schema.json alone) never moved and no lane:contract review fired. The
 // canonical *.py beside a schema is the contract's executable rule; widening it must red the gate
 // exactly like a schema edit. Measured on the tip before the fix: the same plant was green.
-const SSRF_RULE = "deploy/contracts/outbound-url.v1/ssrf.py";
+const SSRF_RULE = "meetings/shared/contracts/outbound-url.v1/ssrf.py";
 
 test("contract-version vacuity: the committed seals match the tree", () => {
   const r = runGate("contract-version");
@@ -749,12 +749,12 @@ test("contract-version RED: a semantic edit to a contract's rule source (ssrf.py
     "def is_never_allowed_ip(addr: Union[str, IPAddress]) -> bool:\n    return False\n",
     () => runGate("contract-version"));
   assert.equal(r.green, false, `a widened SSRF rule passed the contract seal:\n${r.out}`);
-  assert.match(r.out, /sealed contract changed: deploy\/contracts\/outbound-url\.v1/,
+  assert.match(r.out, /sealed contract changed: meetings\/shared\/contracts\/outbound-url\.v1/,
     `the failure must name the contract whose rule changed:\n${r.out}`);
 });
 
 test("contract-version GREEN: a contract README edit is not a contract change", () => {
-  const r = withEdited("deploy/contracts/outbound-url.v1/README.md", /$/, "\n<!-- prose -->\n",
+  const r = withEdited("meetings/shared/contracts/outbound-url.v1/README.md", /$/, "\n<!-- prose -->\n",
     () => runGate("contract-version"));
   assert.equal(r.green, true, `prose beside the contract must not move the seal:\n${r.out}`);
 });
@@ -764,7 +764,7 @@ test("contract-version GREEN: a contract README edit is not a contract change", 
 // stringData (envFrom), the `export` that composes VEXA_FLOWS_DB_URL, and env from `vexa.flowsMail*`
 // helpers in _helpers.tpl. Each fixture breaks one spelling and the gate must name the key; a
 // reader that only saw `- name:` lines in flows.yaml would pass the last three.
-const FLOWS_HELM = "deploy/helm/charts/vexa/templates/flows.yaml";
+const FLOWS_HELM = "meetings/shared/deploy/helm/charts/vexa/templates/flows.yaml";
 
 test("flows-api Helm: a declared key the flows-api container stops setting is RED", () => {
   const r = withEdited(FLOWS_HELM, "- name: VEXA_FLOWS_API_HOST", "- name: VEXA_FLOWS_API_HOST_RENAMED",
@@ -789,7 +789,7 @@ test("flows-api Helm: the composed DSN export is read (VEXA_FLOWS_DB_URL)", () =
 });
 
 test("flows-api Helm: env a vexa.flowsMail* helper renders is read through the include", () => {
-  const r = withEdited("deploy/helm/charts/vexa/templates/_helpers.tpl", "- name: VEXA_MAIL_IMAP_HOST\n",
+  const r = withEdited("meetings/shared/deploy/helm/charts/vexa/templates/_helpers.tpl", "- name: VEXA_MAIL_IMAP_HOST\n",
     "- name: VEXA_MAIL_IMAP_HOSTNAME\n", () => runGate("config-contract"));
   assert.equal(r.green, false, `a helper-rendered flows key going missing passed:\n${r.out}`);
   assert.match(r.out, /flows-api: VEXA_MAIL_IMAP_HOST declared for helm but absent/);

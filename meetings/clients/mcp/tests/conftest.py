@@ -26,13 +26,12 @@ os.environ.setdefault("VEXA_FEATURES", "all")
 GATEWAY_URL = "http://gateway.test"
 API_KEY = "test-api-key-123"
 
-# THE MEETINGS DOMAIN'S OWN TOOLS (`core/meetings/mcp.tools.v1.json`), assembled against the slice of
-# meeting-api's OpenAPI those routes occupy (`core/meetings/mcp.tools.v1.openapi.json`, held true by
+# THE MEETINGS DOMAIN'S OWN TOOLS (`meetings/meeting-api/mcp.tools.v1.json`), assembled against the slice of
+# meeting-api's OpenAPI those routes occupy (`meetings/meeting-api/mcp.tools.v1.openapi.json`, held true by
 # meeting-api's tests/test_mcp_manifest_routes.py). A deployment always carries meetings, so the
 # suite's default app does too: `meetings_assembly()` is the discovery half of that.
-#: `core/` is four levels up wherever the MCP package sits (core/meetings/services/mcp before 0.13.3,
-#: core/gateway/services/mcp from it), so the meetings module is named, not counted to.
-_MEETINGS = pathlib.Path(__file__).resolve().parents[4] / "meetings"
+#: The manifest sits beside the service that answers its routes.
+_MEETINGS = pathlib.Path(__file__).resolve().parents[4] / "meetings" / "meeting-api"
 MEETINGS_MANIFEST = json.loads((_MEETINGS / "mcp.tools.v1.json").read_text())
 MEETINGS_OPENAPI = json.loads((_MEETINGS / "mcp.tools.v1.openapi.json").read_text())
 MEETING_API_URL = "http://meeting-api.test"

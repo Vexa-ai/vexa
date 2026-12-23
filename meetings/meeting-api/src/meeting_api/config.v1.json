@@ -115,14 +115,14 @@
    "key": "DB_POOL_SIZE",
    "class": "defaulted",
    "default": "5",
-   "description": "SQLAlchemy async-engine pool_size (persistent connections per pod) applied at every engine site via meeting_api.db.build_engine. Pure runtime override — reconcile with deploy/db-budget.json (Σ replicas × (pool_size + max_overflow) + reserved ≤ max_connections) on managed Postgres. #635.",
+   "description": "SQLAlchemy async-engine pool_size (persistent connections per pod) applied at every engine site via meeting_api.db.build_engine. Pure runtime override — reconcile with meetings/shared/deploy/db-budget.json (Σ replicas × (pool_size + max_overflow) + reserved ≤ max_connections) on managed Postgres. #635.",
    "targets": []
   },
   {
    "key": "DB_MAX_OVERFLOW",
    "class": "defaulted",
    "default": "10",
-   "description": "SQLAlchemy async-engine max_overflow (burst connections above pool_size per pod). Pure runtime override — reconcile with deploy/db-budget.json. #635.",
+   "description": "SQLAlchemy async-engine max_overflow (burst connections above pool_size per pod). Pure runtime override — reconcile with meetings/shared/deploy/db-budget.json. #635.",
    "targets": []
   },
   {
@@ -206,7 +206,7 @@
    "key": "TRANSCRIPTION_SERVICE_URL",
    "class": "capability",
    "capability": "stt",
-   "description": "STT base URL the spawned bot transcribes against (the client appends /v1/audio/transcriptions) — self-hosted deploy/transcription or a hosted vexa.ai token's endpoint"
+   "description": "STT base URL the spawned bot transcribes against (the client appends /v1/audio/transcriptions) — self-hosted meetings/transcription/deploy or a hosted vexa.ai token's endpoint"
   },
   {
    "key": "TRANSCRIPTION_SERVICE_TOKEN",
@@ -219,7 +219,7 @@
    "key": "TRANSCRIPTION_MODEL",
    "class": "defaulted",
    "default": "(unset — the whisper client sends whisper-1)",
-   "description": "STT model id bot_spawn threads into the invocation (the OpenAI-compatible `model` form part) — required by backends that validate model ids (Groq, vLLM); ignored by the bundled deploy/transcription unit. Helm plumbing is a declared follow-up (deploy/helm/README.md) — use extraEnv there for now",
+   "description": "STT model id bot_spawn threads into the invocation (the OpenAI-compatible `model` form part) — required by backends that validate model ids (Groq, vLLM); ignored by the bundled meetings/transcription/deploy unit. Helm plumbing is a declared follow-up (meetings/shared/deploy/helm/README.md) — use extraEnv there for now",
    "targets": [
     "compose",
     "lite"
@@ -940,7 +940,7 @@
    "class": "defaulted",
    "default": "(empty — no internal feed is reachable)",
    "targets": ["compose", "helm"],
-   "description": "operator allowance for calendar feeds served inside a private network: exact host names and IP networks (CIDR), comma- or space-separated (cal.corp.example, 10.20.0.0/16). The ICS fetch's pinned transport admits an address inside a listed network, or any non-reserved address a listed name resolves to; everything else stays refused by the outbound URL guard (deploy/contracts/outbound-url.v1). Loopback, link-local/cloud metadata, unspecified, multicast and reserved addresses are never admitted, and an entry overlapping them, a wildcard, a URL or a malformed name refuses the boot. Calendar feeds only: customer webhooks never read it. admin-api reads the same key when a feed is saved."
+   "description": "operator allowance for calendar feeds served inside a private network: exact host names and IP networks (CIDR), comma- or space-separated (cal.corp.example, 10.20.0.0/16). The ICS fetch's pinned transport admits an address inside a listed network, or any non-reserved address a listed name resolves to; everything else stays refused by the outbound URL guard (meetings/shared/contracts/outbound-url.v1). Loopback, link-local/cloud metadata, unspecified, multicast and reserved addresses are never admitted, and an entry overlapping them, a wildcard, a URL or a malformed name refuses the boot. Calendar feeds only: customer webhooks never read it. admin-api reads the same key when a feed is saved."
   },
   {
    "key": "VEXA_MEETING_HOST_ALLOW",

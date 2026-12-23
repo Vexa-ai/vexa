@@ -1,5 +1,5 @@
 // docs-current-gate — D6c enforced. "Docs ride the change." A PR that touches a user-facing
-// product surface must make a CONSCIOUS docs decision: either it updates docs/**, or it explicitly
+// product surface must make a CONSCIOUS docs decision: either it updates shared/docs/**, or it explicitly
 // confirms none is needed via a `docs: none` label. No third option — docs cannot silently drift.
 //
 // This is a required status check on `main` (added to branch protection alongside `gates`). It runs
@@ -16,10 +16,11 @@ if (!REPO) { console.error("docs-current-gate: GITHUB_REPOSITORY required"); pro
 
 // Product surfaces a user reads docs for (mirror pr-value's runtime filter — those are the
 // surfaces users interact with). A change here needs a docs decision.
-const SURFACE_PREFIXES = ["core/", "clients/", "deploy/", "libs/"];
+const SURFACE_PREFIXES = ["core/", "meetings/", "brain/", "clients/", "deploy/", "libs/"];
+const NOT_SURFACE = ["meetings/clients/dashboard/", "meetings/clients/transcript-rendering/"];
 const SURFACE_FILES = ["package.json"];
-const isSurface = (p) => SURFACE_FILES.includes(p) || SURFACE_PREFIXES.some((pre) => p.startsWith(pre));
-const isDocs = (p) => p.startsWith("docs/") || p.endsWith(".mdx");
+const isSurface = (p) => SURFACE_FILES.includes(p) || (SURFACE_PREFIXES.some((pre) => p.startsWith(pre)) && !NOT_SURFACE.some((pre) => p.startsWith(pre)));
+const isDocs = (p) => p.startsWith("shared/docs/") || p.endsWith(".mdx");
 const NONE_LABEL = "docs: none";
 
 function ghRaw(path) { let e; for (let i = 0; i < 3; i++) { try { return execSync(`gh api "${path}"`, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 256 * 1024 * 1024 }); } catch (x) { e = x; } } throw e; }
@@ -48,9 +49,9 @@ function card(num) {
   const declaredNone = labels.includes(NONE_LABEL);
 
   if (!touchesSurface) return { num, ok: true, why: "no product surface touched — docs decision N/A" };
-  if (touchesDocs) return { num, ok: true, why: "docs/** updated with the change" };
+  if (touchesDocs) return { num, ok: true, why: "shared/docs/** updated with the change" };
   if (declaredNone) return { num, ok: true, why: `\`${NONE_LABEL}\` — author confirmed no docs change needed` };
-  return { num, ok: false, why: `touches a product surface but changes no docs/** and lacks the \`${NONE_LABEL}\` label — update the docs, or add \`${NONE_LABEL}\` (with a reason) to confirm none is needed (D6c)` };
+  return { num, ok: false, why: `touches a product surface but changes no shared/docs/** and lacks the \`${NONE_LABEL}\` label — update the docs, or add \`${NONE_LABEL}\` (with a reason) to confirm none is needed (D6c)` };
 }
 
 const nums = prNumbers();
@@ -67,7 +68,7 @@ for (const num of nums) {
 }
 
 if (failed) {
-  console.error(`::error ::docs-current — ${failed} PR(s) need a docs decision: update docs/** or add the \`${NONE_LABEL}\` label (D6c).`);
+  console.error(`::error ::docs-current — ${failed} PR(s) need a docs decision: update shared/docs/** or add the \`${NONE_LABEL}\` label (D6c).`);
   process.exit(1);
 }
 console.log(`✓ docs-current — docs decision made for: ${nums.map((n) => "#" + n).join(", ")}`);

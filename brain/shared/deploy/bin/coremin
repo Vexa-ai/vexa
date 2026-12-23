@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""deploy/bin/coremin · the core is minimal: the core names no package, no package's record kind
-and no product. No database, no docker; runs from the repository root, next to codegate and sqlguard in ./check.
+"""shared/deploy/bin/coremin · the core is minimal: the core names no package, no package's record kind
+and no product. No database, no docker; runs from the repository root, next to codegate and sqlguard in shared/checks.
 
 The denylist is derived, never typed, except the product words (PRODUCT below, a typed list):
   * every package's name: Package('<Name>', ...) in packages/*/package.py and $PKG_PACKAGES/*/package.py (the live ones) and "name" in packages/*/package.json, matched as
@@ -12,10 +12,10 @@ The denylist is derived, never typed, except the product words (PRODUCT below, a
 A word matches as a whole identifier, or a whole word inside a string literal. Comments (and docstrings, README text) count
 too and are reported apart from code.
 
-Scope: core/api/*.py (not *_test.py), core/sql, deploy/migrations, and every file of the core seal set (core.seal.json) except
-tests, goldens are kept; the gate's own word lists (this file, deploy/seal/coremin.json, deploy/seal/words.json) are not read.
+Scope: core/api/*.py (not *_test.py), core/sql, shared/deploy/migrations, and every file of the core seal set (core.seal.json) except
+tests, goldens are kept; the gate's own word lists (this file, shared/deploy/seal/coremin.json, shared/deploy/seal/words.json) are not read.
 
-deploy/seal/coremin.json:
+shared/deploy/seal/coremin.json:
   allow   [{word, why[, files][, comments_only]}]: a word that is the core's own (its own schema needs it) and only collides
           with a package's; one reason per entry; files (prefixes) narrows it; comments_only: only where it is prose (an English
           verb or noun at a sentence's start, not the kind); shape: a regular expression the line must match (the HTTP header
@@ -24,15 +24,15 @@ deploy/seal/coremin.json:
   leaks   {"<file>": {"<word>": n}}: real leaks not cleaned yet, frozen; each names its follow-up in follow_ups. A count above
           the frozen one is a NEW leak (red); below it, lower the frozen count with it (red until lowered).
 
-  deploy/bin/coremin            the gate: file:line of every red hit, exit 1 on any
-  deploy/bin/coremin --all      every hit, allowed and frozen ones included, by file:line, then the counts
-  deploy/bin/coremin --self-test   a fixture with a planted package word and kind must fail; a clean one must pass
+  shared/deploy/bin/coremin            the gate: file:line of every red hit, exit 1 on any
+  shared/deploy/bin/coremin --all      every hit, allowed and frozen ones included, by file:line, then the counts
+  shared/deploy/bin/coremin --self-test   a fixture with a planted package word and kind must fail; a clean one must pass
 """
 import ast, fnmatch, glob, io, json, os, re, sys, tempfile, tokenize
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-CONFIG = "deploy/seal/coremin.json"
-SELF = ("deploy/bin/coremin", CONFIG, "deploy/seal/words.json")
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+CONFIG = "shared/deploy/seal/coremin.json"
+SELF = ("shared/deploy/bin/coremin", CONFIG, "shared/deploy/seal/words.json")
 BRANDS = ["Vexa", "Gmail", "Google", "Stripe", "PostHog", "Slack", "Zoom"]            # any case, also a snake/kebab part
 NOUNS = ["Meet", "Teams", "Calendar", "Transcript", "Meeting", "Deal", "Company", "Person"]   # capitalized, as a kind
 RECORD_BASES = {"Node", "Kind"}
@@ -120,7 +120,7 @@ def is_test(rel):
 def scope(root, cfg=None):
     files = set()
     files |= {os.path.relpath(f, root) for f in glob.glob(os.path.join(root, "core", "api", "*.py"))}
-    for d in ("core/sql", "deploy/migrations"):
+    for d in ("core/sql", "shared/deploy/migrations"):
         for dp, dn, fn in os.walk(os.path.join(root, d)):
             files |= {os.path.relpath(os.path.join(dp, f), root) for f in fn}
     try: files |= set(json.load(open(os.path.join(root, "core.seal.json"))).get("files", {}))
@@ -131,7 +131,7 @@ def scope(root, cfg=None):
 
 
 def is_outside(f, o):
-    """an outside path: a file, a folder (ending in /), or a glob in one folder (deploy/signin/*.json: only that folder's files whose
+    """an outside path: a file, a folder (ending in /), or a glob in one folder (shared/deploy/signin/*.json: only that folder's files whose
     name matches; a .py or prose beside them is still scanned)"""
     if any(c in o for c in "*?["): return os.path.dirname(f) == os.path.dirname(o) and fnmatch.fnmatchcase(os.path.basename(f), os.path.basename(o))
     return f == o or (o.endswith("/") and f.startswith(o))
@@ -291,16 +291,16 @@ def self_test():
             fails.append("a frozen count above the leaks is not red (it must be lowered)")
     try: real = json.load(open(P(CONFIG)))
     except OSError: real = {}
-    with tempfile.TemporaryDirectory() as d:   # the real outside list: only the declarations (deploy/signin/*.json) skip the scan
+    with tempfile.TemporaryDirectory() as d:   # the real outside list: only the declarations (shared/deploy/signin/*.json) skip the scan
         def w(rel, text):
             os.makedirs(os.path.dirname(os.path.join(d, rel)), exist_ok=True); open(os.path.join(d, rel), "w").write(text)
         w("packages/acme/package.py", "from brainapp import Node, Package\nclass Widget(Node):\n    pass\npackage = Package('Acme', '0.1.0')\n")
-        w("deploy/signin/acme.json", '{"name": "Acme"}\n'); w("deploy/signin/leak.py", "K = 'Acme'\n"); w("deploy/signin/notes.md", "Acme\n")
-        w("deploy/signin/sub/x.json", '{"name": "Acme"}\n')
-        w("core.seal.json", json.dumps({"files": {r: "" for r in ("deploy/signin/acme.json", "deploy/signin/leak.py", "deploy/signin/notes.md", "deploy/signin/sub/x.json")}}))
+        w("shared/deploy/signin/acme.json", '{"name": "Acme"}\n'); w("shared/deploy/signin/leak.py", "K = 'Acme'\n"); w("shared/deploy/signin/notes.md", "Acme\n")
+        w("shared/deploy/signin/sub/x.json", '{"name": "Acme"}\n')
+        w("core.seal.json", json.dumps({"files": {r: "" for r in ("shared/deploy/signin/acme.json", "shared/deploy/signin/leak.py", "shared/deploy/signin/notes.md", "shared/deploy/signin/sub/x.json")}}))
         got = {h[0] for h, _ in judge(d, {"outside": real.get("outside", [])})[2]}
-        if "deploy/signin/acme.json" in got: fails.append("a provider declaration (deploy/signin/*.json) is scanned")
-        for r in ("deploy/signin/leak.py", "deploy/signin/notes.md", "deploy/signin/sub/x.json"):
+        if "shared/deploy/signin/acme.json" in got: fails.append("a provider declaration (shared/deploy/signin/*.json) is scanned")
+        for r in ("shared/deploy/signin/leak.py", "shared/deploy/signin/notes.md", "shared/deploy/signin/sub/x.json"):
             if r not in got: fails.append("%s planted beside the declarations skips the scan" % r)
     if env is None: os.environ.pop("PKG_PACKAGES", None)
     else: os.environ["PKG_PACKAGES"] = env

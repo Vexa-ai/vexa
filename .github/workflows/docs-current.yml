@@ -1,6 +1,6 @@
 # docs-current — D6c enforced. A PR touching a user-facing product surface must make a conscious
-# docs decision: update docs/**, or carry the `docs: none` label. Required status check on main
-# (add to branch protection alongside `gates`). See scripts/docs-current-gate.mjs and ADR-0032.
+# docs decision: update shared/docs/**, or carry the `docs: none` label. Required status check on main
+# (add to branch protection alongside `gates`). See shared/checks/docs-current-gate.mjs and ADR-0032.
 name: docs-current
 
 on:
@@ -25,7 +25,7 @@ jobs:
         with: { ref: main }   # trusted gate code, never the PR head
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: 22 }
-      - name: "Docs ride the change (update docs/ or confirm `docs: none`)"
+      - name: "Docs ride the change (update shared/docs/ or confirm `docs: none`)"
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
@@ -33,4 +33,4 @@ jobs:
           MERGE_GROUP_REF: ${{ github.event.merge_group.head_ref }}
         run: |
           set -o pipefail
-          node scripts/docs-current-gate.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+          node shared/checks/docs-current-gate.mjs | tee -a "$GITHUB_STEP_SUMMARY"

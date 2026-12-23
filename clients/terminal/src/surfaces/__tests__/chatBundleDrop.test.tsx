@@ -3,7 +3,7 @@
  *
  *  Mounted whole, like `chatFaults`: the defect would live in the wiring — a dropped file has to
  *  reach the import route and NOT the attachment upload, and the outcome has to come back as a card.
- *  The files are the contract's own goldens (`deploy/contracts/meeting-bundle.v1/golden`), so the
+ *  The files are the contract's own goldens (`meetings/shared/contracts/meeting-bundle.v1/golden`), so the
  *  detection is held to the format, not to a fixture this test made up.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -22,7 +22,7 @@ import { LayoutServiceId, createLayoutService } from "../../platform/layout";
 import { sniffMeetingBundle } from "../meetingBundleSniff";
 import { mayBeBundle } from "../ChatBundleImport";
 
-const GOLDEN = join(__dirname, "../../../../../deploy/contracts/meeting-bundle.v1/golden");
+const GOLDEN = join(__dirname, "../../../../../meetings/shared/contracts/meeting-bundle.v1/golden");
 const golden = (rel: string, name = rel.split("/").pop()!) =>
   new File([readFileSync(join(GOLDEN, rel))], name, { type: "application/zip", lastModified: 1 });
 

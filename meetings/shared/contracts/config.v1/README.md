@@ -135,8 +135,8 @@ For every adopted service (meeting-api · runtime · agent-api — the three pla
 
 | service | declaration | boot hook |
 |---|---|---|
-| meeting-api | `core/meetings/services/meeting-api/src/meeting_api/config.v1.json` | `__main__._require_config` → `preflight()` |
-| runtime | `core/runtime/src/runtime_kernel/config.v1.json` | `__main__.build_production_app` → `preflight()` |
+| meeting-api | `meetings/meeting-api/src/meeting_api/config.v1.json` | `__main__._require_config` → `preflight()` |
+| runtime | `meetings/runtime/src/runtime_kernel/config.v1.json` | `__main__.build_production_app` → `preflight()` |
 | agent-api | `core/agent/control_plane/config.v1.json` | `api._build_production_app` → `preflight()` |
 
 | terminal (by family) | `clients/terminal/config.v1.json` | none — TypeScript; reads scanned as `process.env.KEY` |
@@ -148,5 +148,5 @@ while the rest of the service's environment stays its backlog. The terminal is a
 the deployment's mail relay, `VEXA_MAIL_SMTP_*`; it has no Python preflight to vendor (check 2).
 
 **Depends on:** nothing (a leaf contract; the preflight is stdlib-only). Consumed by: the three
-planes' boot paths, `scripts/gates.mjs` (`gate:config-contract`), and the deploy surfaces it keeps
+planes' boot paths, `shared/checks/gates.mjs` (`gate:config-contract`), and the deploy surfaces it keeps
 honest.

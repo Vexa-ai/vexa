@@ -5,8 +5,8 @@ description: "The runtime architecture is a validated FINOS CALM model — nodes
 
 The Vexa runtime is modeled as code using **[FINOS CALM](https://calm.finos.org/)** (Common Architecture
 Language Model). There is **one chart** — the repo-root
-[`architecture.calm.json`](https://github.com/Vexa-ai/vexa/blob/main/architecture.calm.json) — the
-single source of truth; [`calm/`](https://github.com/Vexa-ai/vexa/tree/main/calm) holds the governance
+[`shared/docs/calm/architecture.calm.json`](https://github.com/Vexa-ai/vexa/blob/main/shared/docs/calm/architecture.calm.json) — the
+single source of truth; [`shared/docs/calm/`](https://github.com/Vexa-ai/vexa/tree/main/shared/docs/calm) holds the governance
 controls and the reusable pattern that validate it. Two CI gates keep it honest: `pnpm gate:calm` (CALM 1.2
 validity, control requirements and pattern conformance, on the pinned calm-cli) and `pnpm gate:dataflow` (model↔disk completeness, ownership enforcement, and a
 reality diff against the code) — so the architecture description can't silently drift from the system.
@@ -14,7 +14,7 @@ reality diff against the code) — so the architecture description can't silentl
 ## What's modeled
 
 The chart carries both lenses at once: the complete **module / service / contract inventory** (every
-`core/*` service, module, and sealed contract is registered — adding one without registering it turns CI
+`meetings/*` and `core/*` service, module, and sealed contract is registered — adding one without registering it turns CI
 red) and the **runtime / data-flow view**: the standing services
 ([gateway](/architecture/identity-and-trust), `meeting-api`, `agent-api`, `admin-api`,
 [`runtime`](/architecture/execution)), the **runtime-spawned workers** (`bot`, `agent-worker` —
@@ -33,7 +33,7 @@ stores (postgres, object storage), and the **first-party, self-hostable STT** bo
 ## Controls (governance, machine-checked)
 
 The model carries [governance](/architecture/governance) controls. Each one names its requirement by
-repository path (`calm/controls/<control>.requirement.json`, a JSON Schema built on the CALM 1.2
+repository path (`shared/docs/calm/controls/<control>.requirement.json`, a JSON Schema built on the CALM 1.2
 control-requirement), so `calm validate` run from the repository root checks every control's
 configuration against its schema with no URL mapping and no network. `gate:calm` fails when a
 requirement does not resolve:
@@ -47,15 +47,15 @@ requirement does not resolve:
 
 ## The pattern
 
-`calm/patterns/meeting-intelligence.pattern.json` is a reusable CALM **pattern** a meeting-intelligence
+`shared/docs/calm/patterns/meeting-intelligence.pattern.json` is a reusable CALM **pattern** a meeting-intelligence
 deployment must conform to: a single authenticated edge, a capture worker, a collector, a copilot, a
 render-only client, and a **declared STT egress boundary**. Conformance is **fail-closed** — a design that
 omits the egress control or the render-only client is rejected:
 
 ```bash
 pnpm gate:calm
-# = calm-cli 1.65.0: calm validate -a architecture.calm.json
-#                    calm validate -p calm/patterns/meeting-intelligence.pattern.json -a architecture.calm.json
+# = calm-cli 1.65.0: calm validate -a shared/docs/calm/architecture.calm.json
+#                    calm validate -p shared/docs/calm/patterns/meeting-intelligence.pattern.json -a shared/docs/calm/architecture.calm.json
 ```
 
 Because the model is standard CALM, you can also `calm generate` a conformant starter architecture from the
@@ -64,7 +64,7 @@ pattern and validate your own deployment against it with the FINOS [`calm-cli`](
 ## Generated views
 
 Diagram views are **carved from the chart, never drawn by hand**. `pnpm arch:dsl --write` regenerates
-[`docs/views/`](https://github.com/Vexa-ai/vexa/tree/main/docs/views) deterministically, and
+[`shared/docs/views/`](https://github.com/Vexa-ai/vexa/tree/main/shared/docs/views) deterministically, and
 `gate:dataflow` fails when they are stale:
 
 | View | Shows |
@@ -76,7 +76,7 @@ Diagram views are **carved from the chart, never drawn by hand**. `pnpm arch:dsl
 | `deployment.mmd` | the runtime.v1 spawn topology |
 | `egress.mmd` | the tenant trust boundary and every egress-controlled edge |
 
-The chart is also **sealed** (`architecture.seal.json`): any edit fails CI until deliberately re-sealed
+The chart is also **sealed** (`shared/docs/calm/architecture.seal.json`): any edit fails CI until deliberately re-sealed
 with `pnpm seal:arch`, so ownership or boundary changes are always a reviewed act.
 
 ## Why this exists

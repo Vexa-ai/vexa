@@ -2,7 +2,7 @@
 The running brain's "Send a bot to a calendar meeting about to start…" was written by hand (1 Dec, run_as Meetings' identity) and
 is no package's: since Meetings' installs list only Meetings' automations in that identity, every run is refused ("run_as is not
 the identity created with this automation"), so no calendar bot has joined. Meetings' CalendarBotJoin carries the same steps,
-and its install lists it in the identity. Run from core/brain/ after bin/materialise: PYTHONPATH=.:core/api python3 pkg/tests/calendar_bot_join_test.py"""
+and its install lists it in the identity. Run from brain/ after bin/materialise: PYTHONPATH=.:core/api python3 pkg/tests/calendar_bot_join_test.py"""
 import json, os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

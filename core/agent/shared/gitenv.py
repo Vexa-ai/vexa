@@ -7,7 +7,7 @@ discovery scrub below and much more. What remains here is what other code needs 
 * ``GIT_REPO_DISCOVERY_VARS`` / ``scrubbed_git_env`` — git HOOKS export ``GIT_DIR`` (and sometimes
   ``GIT_WORK_TREE`` / ``GIT_INDEX_FILE``) into the hook process, and any descendant git that
   inherits them operates on the EXPORTED repo with its own cwd as the work tree. That is how the
-  pre-push gate run once destroyed a branch: ``.githooks/pre-push`` → ``pnpm gates`` → pytest, and
+  pre-push gate run once destroyed a branch: ``shared/checks/hooks/pre-push`` → ``pnpm gates`` → pytest, and
   a test's ``git add -A && git commit`` in a tmp workspace rewrote the branch being pushed (~180
   junk commits deleting the tree). The test session scrubs these at import (``tests/conftest.py``).
 * ``git_transport`` — what a NETWORK op runs with: the transports it may use, derived from the URL

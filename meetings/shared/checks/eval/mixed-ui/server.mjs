@@ -5,7 +5,7 @@ import { dirname, extname, isAbsolute, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const SHARED_TRANSCRIPT_RENDERER = resolve(HERE, '../../../../packages/transcript-rendering/dist/index.js');
+const SHARED_TRANSCRIPT_RENDERER = resolve(HERE, '../../../../clients/transcript-rendering/dist/index.js');
 const CONTENT_TYPES = new Map([
   ['.html', 'text/html; charset=utf-8'],
   ['.mjs', 'text/javascript; charset=utf-8'],

@@ -66,7 +66,7 @@ S = types.SimpleNamespace(get_node=st.get_node, write=st.write, Fail=Fail, seedk
 import worker as W
 import automations as A
 import limits as LM
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))); from pkg.corepath import seed_root   # noqa: E402 (core/brain/; PKG_SEED: the stand seed)
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "installer"))); from pkg.corepath import seed_root   # noqa: E402 (brain/; PKG_SEED: the stand seed)
 W.LIMS, W.CEILS, _ = LM.check(json.load(open(os.path.join(seed_root(), "product", "operator", "limits.json"))))
 W.S = S
 seedkeys.OPERATOR = OP

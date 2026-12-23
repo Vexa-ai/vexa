@@ -11,9 +11,9 @@ import re
 import subprocess
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
-LITE = ROOT / "deploy" / "lite"
-COMPOSE = ROOT / "deploy" / "compose" / "docker-compose.yml"
+ROOT = Path(__file__).resolve().parents[5]
+LITE = ROOT / "meetings" / "shared" / "deploy" / "lite"
+COMPOSE = ROOT / "meetings" / "shared" / "deploy" / "compose" / "docker-compose.yml"
 
 
 def _refusal_block() -> str:

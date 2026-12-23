@@ -47,8 +47,8 @@ jobs:
         id: gates
         if: steps.scope.outputs.guard == 'yes'
         run: |
-          node scripts/release-witness-gate.mjs >> "$GITHUB_STEP_SUMMARY" 2>&1; w=$?
-          node scripts/release-value-gate.mjs  >> "$GITHUB_STEP_SUMMARY" 2>&1; v=$?
+          node shared/checks/release-witness-gate.mjs >> "$GITHUB_STEP_SUMMARY" 2>&1; w=$?
+          node shared/checks/release-value-gate.mjs  >> "$GITHUB_STEP_SUMMARY" 2>&1; v=$?
           echo "witness_exit=$w" >> "$GITHUB_OUTPUT"; echo "value_exit=$v" >> "$GITHUB_OUTPUT"
           echo "witness_exit=$w value_exit=$v" >> "$GITHUB_STEP_SUMMARY"
       - name: Retract to draft ONLY on a definitive breach (exit 1)
@@ -56,7 +56,7 @@ jobs:
         run: |
           echo "::error ::$RELEASE_VERSION was PUBLISHED unwitnessed/unaccepted (witness=${{ steps.gates.outputs.witness_exit }} value=${{ steps.gates.outputs.value_exit }}) — retracting to draft (ship bar)."
           gh release edit "$RELEASE_VERSION" --draft --repo "$GITHUB_REPOSITORY"
-          echo "· $RELEASE_VERSION flipped to draft. Complete the witness pass (releases/$RELEASE_VERSION/witness.json) + accept the batch, then re-publish." >> "$GITHUB_STEP_SUMMARY"
+          echo "· $RELEASE_VERSION flipped to draft. Complete the witness pass (shared/docs/releases/$RELEASE_VERSION/witness.json) + accept the batch, then re-publish." >> "$GITHUB_STEP_SUMMARY"
       - name: Alert (could not evaluate) — do NOT retract
         if: ${{ steps.scope.outputs.guard == 'yes' && ((steps.gates.outputs.witness_exit != '0' && steps.gates.outputs.witness_exit != '1') || (steps.gates.outputs.value_exit != '0' && steps.gates.outputs.value_exit != '1')) }}
         run: |

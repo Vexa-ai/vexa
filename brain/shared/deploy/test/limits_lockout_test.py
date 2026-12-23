@@ -1,9 +1,9 @@
 """limits_lockout_test.py · C2b: an invalid operator:limits record does not lock the API out of its own repair. While the record is not
 valid, a read of the record itself still answers (without the record's bounds: no byte cap from it, no grants piece), the operator writes
 a valid record back through the API, and reads come back; every other read that needs a limit refuses with 503 naming the record.
-  BRAIN_API=.. BRAIN_SIGNER_KEY=.. [BRAIN_OPERATOR=..] .venv/bin/python deploy/test/limits_lockout_test.py"""
+  BRAIN_API=.. BRAIN_SIGNER_KEY=.. [BRAIN_OPERATOR=..] .venv/bin/python shared/deploy/test/limits_lockout_test.py"""
 import json, os, sys, time, uuid
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "core", "api"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "core", "api"))
 from client import call, token, Checks
 import seedkeys
 

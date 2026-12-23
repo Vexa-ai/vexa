@@ -4,7 +4,7 @@ reading.
 Identity stores it (``users.data.transcription_prefs.language`` / ``.allowed_languages``) and hands
 it to meetings in the internal bot-context answer as ``transcription_language``; meetings decides
 precedence. The rule is the contract's, read here against the same goldens meeting-api reads
-(``core/meetings/contracts/transcription-language.v1/golden``): codes are ``^[a-z]{2,3}$``, a list
+(``meetings/shared/contracts/transcription-language.v1/golden``): codes are ``^[a-z]{2,3}$``, a list
 holds each code once and at most 16, and when both are set the language is one of the list.
 """
 from __future__ import annotations

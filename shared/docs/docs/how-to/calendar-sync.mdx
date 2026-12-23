@@ -364,7 +364,7 @@ is Microsoft's or Google's, so block an organisation by its email domain, not by
 person's list cannot be read when the meeting is due, that meeting is not joined either.
 
 Both settings are listed with their defaults in [Configuration → Auto-join & calendar sync](/configuration#auto-join--calendar-sync)
-and in the Helm values table ([`deploy/helm/README.md`](https://github.com/Vexa-ai/vexa/blob/main/deploy/helm/README.md#configuration-that-matters)).
+and in the Helm values table ([`meetings/shared/deploy/helm/README.md`](https://github.com/Vexa-ai/vexa/blob/main/meetings/shared/deploy/helm/README.md#configuration-that-matters)).
 
 ### How it works
 
@@ -372,7 +372,7 @@ Internal feeds:
 
 1. The operator sets `VEXA_CALENDAR_FEED_ALLOW` (Helm renders it from `calendar.internalFeedAllow`
    on admin-api and meeting-api). Each service parses it at start with `parse_allowance` from the
-   outbound URL guard (`deploy/contracts/outbound-url.v1/ssrf.py`) and refuses to start on a bad entry.
+   outbound URL guard (`meetings/shared/contracts/outbound-url.v1/ssrf.py`) and refuses to start on a bad entry.
 2. A person saves a feed (`PUT /user/calendar`, `POST`/`PATCH /user/calendars`). admin-api checks the
    URL as written, with the allowance (`validate_ics_url`); an internal address outside it is a `422`.
 3. meeting-api's calendar sweep fetches the feed through the pinned transport built with the same

@@ -2,7 +2,7 @@
  *
  *  This file used to pin a seven-value reason list against two sibling copy modules, because the
  *  terminal authored customer words for each reason it knew and rendered a raw code for each it did
- *  not. `core/meetings/contracts/service-authority.v1` types `Decision.reason` as an OPAQUE
+ *  not. `meetings/shared/contracts/service-authority.v1` types `Decision.reason` as an OPAQUE
  *  `{"type":"string","minLength":1}` and always did: nothing on the wire ever constrained the set,
  *  so every list of it was a guess that went stale in front of a customer
  *  (Vexa-ai/vexa-platform#291).

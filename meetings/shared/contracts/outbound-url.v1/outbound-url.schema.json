@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://vexa.ai/contracts/outbound-url.v1/outbound-url.schema.json",
   "title": "outbound-url.v1 — the outbound URL rule's case table",
-  "description": "Whether a server may fetch a URL somebody else supplied, written as cases. Every implementation of the rule (the Python ssrf.py vendored into each image that fetches such a URL, and the bot's TypeScript url-guard.ts) is held to this table by its own test suite, reading a byte-identical copy of the golden (scripts/parity.json, fact outbound-url-vectors).",
+  "description": "Whether a server may fetch a URL somebody else supplied, written as cases. Every implementation of the rule (the Python ssrf.py vendored into each image that fetches such a URL, and the bot's TypeScript url-guard.ts) is held to this table by its own test suite, reading a byte-identical copy of the golden (shared/checks/parity.json, fact outbound-url-vectors).",
   "type": "object",
   "additionalProperties": false,
   "required": ["contract", "what", "addresses", "hostnames", "urls"],

@@ -22,9 +22,9 @@ API key (see [zero-trust](#where-we-are-going-zero-trust)).
 
 Two forms, on purpose:
 
-- **`admin-api`** (`core/identity/services/admin-api`) — the live, database-backed service: user accounts,
+- **`admin-api`** (`meetings/identity`) — the live, database-backed service: user accounts,
   API tokens, and the `/internal/validate` oracle the gateway calls.
-- **`identity_core`** (`core/identity/src/identity_core`) — a pure, dependency-free library of the rules
+- **`identity_core`** (`meetings/identity/identity-core/src/identity_core`) — a pure, dependency-free library of the rules
   (mint a token, check access, mint a dispatch token, broker a secret), sealed as the
   [`identity.v1`](#building-blocks) contract so every service decides the same way.
 
@@ -82,7 +82,7 @@ The credential broker does not accept the internal tier. agent-api forwards the 
 identity to it unchanged on every Connections call, and the broker uses a person's connections only
 when that signature verifies and names the same person as agent-api's broker assertion. Holding
 agent-api's keys is not enough to use someone else's Gmail. The contract is
-[`core/gateway/contracts/gateway-identity.v1`](https://github.com/Vexa-ai/vexa/tree/main/core/gateway/contracts/gateway-identity.v1).
+[`meetings/shared/contracts/gateway-identity.v1`](https://github.com/Vexa-ai/vexa/tree/main/meetings/shared/contracts/gateway-identity.v1).
 
 An agent worker is an ordinary client of the same edge. Each dispatch mints it a short-lived
 delegation token (`vxd_…`); identity's `/internal/validate` resolves that token like an API key — the
@@ -119,7 +119,7 @@ The leak is where the agent domain reads a meeting directly instead of via the m
 
 What actually exists today, with the real names.
 
-**`identity_core`** — the pure rule library, sealed as `identity.v1` (`core/identity/contracts/identity.v1`):
+**`identity_core`** — the pure rule library, sealed as `identity.v1` (`meetings/shared/contracts/identity.v1`):
 
 - **Tokens** (`tokens.py`) — `ScopedToken(subject, scopes, expires_at)`; scopes are `bot · tx · browser`;
   `mint_token` / `validate_token`.
@@ -199,7 +199,7 @@ that makes it real (P9: an ungated rule is aspirational). Foundations:
 
 | Principle | Today (in code) | Next step | Lands as |
 |---|---|---|---|
-| **P20 — complete mediation**: authorize every access, default-deny `canAccess` on API · WS · agent | deny test on the library only (`core/identity/tests/test_access.py`, `gate:access`); meeting-api owner-checks **implicitly per query**; agent meeting paths unchecked (`can_access` count = 0 in `control_plane/api.py`) | wire `can_access(subject, resource, action)` onto every meeting path (`chat` · `meeting/stream`); extend `gate:access` to the wired paths | ADR-0012 · `gate:access` |
+| **P20 — complete mediation**: authorize every access, default-deny `canAccess` on API · WS · agent | deny test on the library only (`meetings/identity/identity-core/tests/test_access.py`, `gate:access`); meeting-api owner-checks **implicitly per query**; agent meeting paths unchecked (`can_access` count = 0 in `control_plane/api.py`) | wire `can_access(subject, resource, action)` onto every meeting path (`chat` · `meeting/stream`); extend `gate:access` to the wired paths | ADR-0012 · `gate:access` |
 | **Identity is a chain of custody** | `x-user-id` is plaintext, trusted by network position (`gateway/app.py:192`); the per-dispatch token is minted (`control_plane/dispatch.py:36`) but not yet verified at a boundary | a **signed** user-assertion verified at each hop; verify the dispatch token at the workspace/tool boundaries | Stage 2 — SPIRE · Keycloak · RFC 8693 · MCP Gateway |
 | **Scoped agent domain** | `/api/*` carries **no** scope — any valid key reaches any agent route (`gateway/app.py:153-156`) | per-route scopes for the agent domain | Stage 3 |
 | **P15 — secrets behind a port** | broker pattern **wired** for the per-user git token (`agent/shared/adapters.py:135-162`); the store is the stand-in `PassthroughSecretsBroker` | real vault — lease · rotation · BYOK — behind `SecretsPort` | P16 · ADR-0003 |
@@ -233,7 +233,7 @@ the `workspace.v1` contract shape in [Stage 0](/roadmap/stages).
    admin-api's `POST /internal/validate`, behind `INTERNAL_API_SECRET`. No secret configured means
    nothing validates.
 2. **Strip.** Any `x-user-*`, `x-internal-*`, `x-admin-api-key` or `X-Vexa-Identity` header a client
-   sent is removed (`_AUTHORITY_HEADER_PREFIXES` in `core/gateway/services/gateway/src/gateway/app.py`).
+   sent is removed (`_AUTHORITY_HEADER_PREFIXES` in `meetings/gateway/src/gateway/app.py`).
 3. **Scope.** The route's declared scopes come from the owning domain's `routes.v1.json`. A route with
    no declaration is refused (`403`), not forwarded.
 4. **Sign.** The gateway signs the resolved identity with its Ed25519 private key: 60 s by default,
@@ -245,10 +245,10 @@ the `workspace.v1` contract shape in [Stage 0](/roadmap/stages).
 
 | Rule | How this design meets it | Enforced by |
 |---|---|---|
-| P20 — default-deny | The library's `OwnerOnlyPolicy` denies all but the owner; undeclared gateway routes are refused. | `gate:access` (`core/identity/tests/test_access.py`); `test_scope_matrix.py`: `test_every_registered_route_declares_its_scopes`, `test_an_undeclared_route_is_denied_at_request_time` |
+| P20 — default-deny | The library's `OwnerOnlyPolicy` denies all but the owner; undeclared gateway routes are refused. | `gate:access` (`meetings/identity/identity-core/tests/test_access.py`); `test_scope_matrix.py`: `test_every_registered_route_declares_its_scopes`, `test_an_undeclared_route_is_denied_at_request_time` |
 | P4 — sealed contracts | `identity.v1` and `gateway-identity.v1` are sealed; the signed token's golden and refusal vectors are pinned. | `gate:schema`, `gate:contract-version`; `test_identity_token.py`: `test_the_golden_vectors_reproduce`, `test_the_refusal_vectors_are_refused_for_their_reason` |
 | No duplication | `identity_token.py` is vendored byte for byte into the gateway, agent-api, meeting-api and the broker. | `gate:fact-parity` (`identity-token`) |
-| Decision record | The edge signs the identity it resolved. | [ADR 0041](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0041-the-edge-signs-the-identity-it-resolved.md) |
+| Decision record | The edge signs the identity it resolved. | [ADR 0041](https://github.com/Vexa-ai/vexa/blob/main/shared/docs/adr/0041-the-edge-signs-the-identity-it-resolved.md) |
 
 Deny tests: `test_proxy.py` `test_identity_headers_injected_and_spoof_stripped`,
 `test_internal_tier_header_is_stripped_from_a_public_request`; `test_identity_token.py`

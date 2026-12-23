@@ -11,7 +11,7 @@ api:
   liveAgentPeople: ""  # optional personal listener identity, still requires a broker grant
   replicas: 2
   port: 8080
-  pool: {min: 2, max: 16}   # database connections per API pod (BRAIN_POOL_MIN / BRAIN_POOL_MAX). On a shared server: deploy/README.md § Connections
+  pool: {min: 2, max: 16}   # database connections per API pod (BRAIN_POOL_MIN / BRAIN_POOL_MAX). On a shared server: shared/deploy/README.md § Connections
   panelOrigin: ""    # public origin of the panel (PANEL_ORIGIN); empty = the API's own
   panelConnectSrc: ""   # chart 0.2.20 · BRAIN_PANEL_CONNECT_SRC: space-separated wss:// origins the panel page may also open sockets to (Connect -> Bots live view); "" = no env line, connect-src stays self
   mcpSsePollS: ""    # MCP_SSE_POLL_S: seconds between listChanged tool-list rebuilds per open GET /mcp stream; empty = the code's default (2)
@@ -117,7 +117,7 @@ migrate:
   enabled: true             # false: no migrate Job (no hook, no admin DSN in the namespace); migrate runs once outside the chart
   appRole: core_app
   firstAdmin: ""            # REQUIRED on a fresh install: the first admin's identity id (uuid). Migrate refuses a fresh install without it
-  bootstrapFixture: false   # STAND ONLY, instead of firstAdmin: load fixtures/core-company on a fresh install (its root is the admin)
+  bootstrapFixture: false   # STAND ONLY, instead of firstAdmin: load shared/fixtures/core-company on a fresh install (its root is the admin)
   resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {cpu: 500m, memory: 256Mi}}
 verify:
   enabled: true             # false: no verify CronJob (it needs the admin DSN until the verify login exists, docs/rollout.md)
@@ -127,14 +127,14 @@ verify:
 # apiVia (one step per install): direct = the pooler runs, brain-api still direct; pooler = brain-api uses authSecret's dsn (host
 # <fullname>-pooler, the same core_app login) and apiPool, verifies the pooler (verify-full, authSecret's CA), its direct egress kept
 # for the old pods; pooler-only = that egress closed. The pooler verifies the database with secrets.dbCa. Through the pooler the
-# database sees at most (replicas + 1 surge) x poolSize core_app connections, whatever api.replicas is (deploy/capcheck.py).
+# database sees at most (replicas + 1 surge) x poolSize core_app connections, whatever api.replicas is (shared/deploy/capcheck.py).
 # Rollback: the same steps backwards, then enabled false.
 pooler:
   enabled: false
   apiVia: direct            # direct | pooler | pooler-only
   apiPool: {min: 2, max: 8} # brain-api's pool while it goes through the pooler (costs the database nothing; api.pool otherwise)
   listenDirect: false       # pool-leader B: with apiVia pooler, the change listener (worker lock, readiness) connects direct (secrets.appDsn,
-                            # secrets.dbCa): one core_app connection per pod outside the pooler, counted by deploy/capcheck.py
+                            # secrets.dbCa): one core_app connection per pod outside the pooler, counted by shared/deploy/capcheck.py
   replicas: 2
   port: 6432
   poolSize: 5               # server connections per pooler pod (default_pool_size = max_db_connections)
@@ -145,12 +145,12 @@ pooler:
   # one Secret: userlist.txt ("core_app" "<its password>"), the pooler's tls.key + tls.crt (a name brain-pooler / <fullname>-pooler) and
   # the ca.crt that signed it (brain-api verifies with it), and dsn: brain-api's DSN to the pooler
   authSecret: {name: "", dsnKey: dsn, userlistKey: userlist.txt, tlsKeyKey: tls.key, tlsCertKey: tls.crt, caKey: ca.crt}
-  image: {repository: brain-pooler, tag: "", digest: ""}   # deploy/pooler/Dockerfile (PgBouncer 1.24 from Alpine's package)
+  image: {repository: brain-pooler, tag: "", digest: ""}   # shared/deploy/pooler/Dockerfile (PgBouncer 1.24 from Alpine's package)
   resources: {requests: {cpu: 50m, memory: 32Mi}, limits: {cpu: 500m, memory: 128Mi}}
 # Secrets are referenced, never created by this chart.
 secrets:
   appDsn:     {name: "", key: dsn}         # BRAIN_DSN: the app login (core_app) on the state database
-  migrateDsn: {name: "", key: dsn}         # MIGRATE_DSN / VERIFY_DSN: a role that may install the core (no superuser needed: deploy/README.md)
+  migrateDsn: {name: "", key: dsn}         # MIGRATE_DSN / VERIFY_DSN: a role that may install the core (no superuser needed: shared/deploy/README.md)
   signerPub:  {name: "", key: signer.pub}  # identity's Ed25519 public key (BRAIN_PUBKEY)
   cursorKey:  {name: "", key: cursor.key}  # BRAIN_CURSOR_KEY (Fernet): one key for every API pod, so a stream/walk cursor from one
                                            # pod is good at another and across restarts. Empty = per pod: cursors die on the next pod

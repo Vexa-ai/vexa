@@ -4,7 +4,7 @@
 streams capture.v1 audio frames to meeting-api, which owns the note and its stream. The edge does for
 it what it does for every forward, once, at the upgrade: resolve the caller's key, refuse a key the
 row's scopes do not admit (the row is declared as the upgrade's ``GET`` in
-``core/meetings/routes.v1.json``), refuse a worker's delegation token (the row does not admit one),
+``meetings/meeting-api/routes.v1.json``), refuse a worker's delegation token (the row does not admit one),
 and sign the identity it resolved onto the hop (gateway-identity.v1). After that it relays frames
 both ways, verbatim, and passes either side's close code to the other.
 

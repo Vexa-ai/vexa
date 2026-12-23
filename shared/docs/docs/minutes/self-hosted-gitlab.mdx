@@ -162,7 +162,7 @@ call, but nothing can be created there and no saved token is sent to it.
 | Rule | How this design meets it | Gate |
 |---|---|---|
 | **P2** couple only through contracts | the publish and provider routes are declared in `routes.v1.json` and `mcp.tools.v1.json`; the broker is reached only through its routes | `gate:isolation`, `gate:domain-doors` |
-| **P4** published schema at a boundary | the two new tools (`git_providers`, `workspace_publish`) and their routes are declared in agent-api's manifests, which follow the sealed `routes.v1` and `mcp.tools.v1` schemas | `gate:contract-version`; `core/gateway/services/gateway/tests/test_route_manifests.py` |
+| **P4** published schema at a boundary | the two new tools (`git_providers`, `workspace_publish`) and their routes are declared in agent-api's manifests, which follow the sealed `routes.v1` and `mcp.tools.v1` schemas | `gate:contract-version`; `meetings/gateway/tests/test_route_manifests.py` |
 | **P5** adapt at the boundary | GitHub and GitLab vocabulary (owner or group path, `PRIVATE-TOKEN`, `oauth2:`) lives only in the two adapters | ungated: reviewed; `test_no_git_host_is_hard_coded_outside_its_adapter` checks the host name |
 | **P14** config by env, validated | `VEXA_GIT_PROVIDERS` is parsed at boot; a malformed entry stops agent-api | `gate:config-contract`; `test_a_malformed_provider_list_stops_the_boot` |
 | **P15** secrets brokered | a saved token lives only in the credential broker, one name per person and provider | ungated: reviewed; `test_the_broker_accepts_a_per_provider_name_only_for_its_owner` |

@@ -1,4 +1,4 @@
-"""Critical-path determinism tests (see docs/CONTROL-PLANE.md §4).
+"""Critical-path determinism tests (see shared/docs/CONTROL-PLANE.md §4).
 
 Each critical path is proven the same way: the simplest perfect fixture in → frozen output, asserted
 BYTE-IDENTICAL across two runs (same in ⇒ same out — the ``gate:replay`` determinism discipline). LLM

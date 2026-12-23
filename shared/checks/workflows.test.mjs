@@ -1,5 +1,5 @@
 // Workflow properties that are not a gate's: which images a step runs.
-// Run: node --test scripts/workflows.test.mjs
+// Run: node --test shared/checks/workflows.test.mjs
 import test from "node:test";
 import { guardTree } from "./test-tree.mjs";
 import assert from "node:assert/strict";
@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const WF = join(ROOT, ".github", "workflows");
 const read = (f) => readFileSync(join(WF, f), "utf8");
 

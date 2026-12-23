@@ -24,8 +24,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import segment_bus  # noqa: E402
 
-REPO = Path(__file__).resolve().parents[4]
-sys.path.insert(0, str(REPO / "clients" / "slim"))
+REPO = Path(__file__).resolve().parents[5]
+sys.path.insert(0, str(REPO / "meetings" / "clients" / "python"))
 import vexa_slim.client as C  # noqa: E402
 
 C.AgentApi.PREFIX = "/api"

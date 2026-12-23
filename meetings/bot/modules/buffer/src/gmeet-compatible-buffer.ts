@@ -8,7 +8,7 @@ import { longestCommonWordPrefix } from './local-agreement.js';
  * Any later consolidation back into Google Meet is a separate release decision.
  *
  * The default runtime behavior below matches
- * core/meetings/modules/gmeet-pipeline/src/speaker-streams.ts. The only adaptations are
+ * meetings/bot/modules/gmeet-pipeline/src/speaker-streams.ts. The only adaptations are
  * injected side effects (clock, logger, hallucination predicate), optional timer scheduling,
  * an opt-out for the GMeet-default batch-input gap guard, and a manual submission hook used by
  * deterministic replay. Those seams do not change the production defaults or confirmation/window

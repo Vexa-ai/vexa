@@ -45,7 +45,7 @@ INNER = {"transcription": "FeedTranscription", "retract": "FeedRetract",
 
 @lru_cache(maxsize=None)
 def _schema() -> dict:
-    rel = Path("contracts") / "transcript.v1" / "transcript.schema.json"
+    rel = Path("shared") / "contracts" / "transcript.v1" / "transcript.schema.json"
     for parent in Path(__file__).resolve().parents:
         candidate = parent / rel
         if candidate.is_file():

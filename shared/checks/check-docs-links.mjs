@@ -1,4 +1,4 @@
-// The verdict of gate:docs-links on one `mint broken-links` run (see scripts/gates.mjs).
+// The verdict of gate:docs-links on one `mint broken-links` run (see shared/checks/gates.mjs).
 export const MINT_VERSION = "4.2.1018";
 export function judgeMintOutput(status, out) {
   const errs = [];

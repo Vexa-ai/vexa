@@ -7,7 +7,7 @@ Code: `broker/src/credential_broker/routes_held.py`.
 | File | What is in it |
 |---|---|
 | `held-connections.schema.json` | `$defs`: every request, answer, the hand-out Grant's body and the `held_state` fact; `x-routes`: each route's request shapes, body limit and answer shapes per status |
-| `golden/accept-*.json`, `golden/refuse-*.json` | bodies that must validate and that must not, checked by `deploy/bin/contractgoldens` |
+| `golden/accept-*.json`, `golden/refuse-*.json` | bodies that must validate and that must not, checked by `shared/deploy/bin/contractgoldens` |
 
 `broker/tests/test_held.py` holds the code to the schema: the routes, the body limits, the refusal and failure words, the verdict
 on every request golden, and every answer its tests get.

@@ -23,7 +23,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const READ_REDIS = join(HERE, '..', '..', '..', 'eval', 'src', 'read-redis-transcript.mjs');
+const READ_REDIS = join(HERE, '..', '..', 'shared', 'checks', 'eval', 'src', 'read-redis-transcript.mjs');
 
 const VIEWER = (process.env.VIEWER || 'http://localhost:8090').replace(/\/+$/, '');
 const HOST = process.env.BOT_HOST || '';

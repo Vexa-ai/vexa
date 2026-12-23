@@ -26,7 +26,7 @@ domain).
   `build_ics_client` builds the transport with the operator's calendar-feed allowance
   (`feed_allowance()`, env `VEXA_CALENDAR_FEED_ALLOW`, parsed at boot): internal hosts/networks a
   feed may be served from. Nothing else in meeting-api uses it. See
-  [Calendar sync → Enterprise settings](../../../../../../../docs/docs/how-to/calendar-sync.mdx).
+  [Calendar sync → Enterprise settings](../../../../../shared/docs/docs/how-to/calendar-sync.mdx).
   `fetch_configs(admin_api_url, secret)` — the internal discovery hop.
 
 ## Wiring (entrypoint)

@@ -53,7 +53,7 @@ const refused = (...args: string[]): string => { try { run(...args); return ''; 
   run('rollout', '--variant', 'v1', '--join', 'join-1', '--test-rooms', '--percent', '100', '--settings', '{"names":{"claimMinShare":0.7}}', ...signed);
   const { env, doc } = read();
   check('the stored rollout verifies', verify(null, Buffer.from(`bot-hot-rollout.v1\n${env.payload}`), createPublicKey(k.trusted_key_entry.ed25519_public_pem), Buffer.from(env.signature, 'base64')));
-  const schema = JSON.parse(readFileSync(join(BOT, '..', '..', 'contracts', 'bot-hot.v1', 'bot-hot.schema.json'), 'utf8'));
+  const schema = JSON.parse(readFileSync(join(BOT, '..', 'shared', 'contracts', 'bot-hot.v1', 'bot-hot.schema.json'), 'utf8'));
   const ajv = new (Ajv2020 as any)({ strict: false }); ajv.addSchema(schema);
   check('it conforms to the contract', ajv.validate({ $ref: `${schema.$id}#/$defs/Rollout` }, doc) && ajv.validate({ $ref: `${schema.$id}#/$defs/SignedRollout` }, env), ajv.errorsText());
 

@@ -105,7 +105,7 @@ def test_the_meeting_token_key_is_derived_from_the_admin_secret():
     """HMAC-SHA256(admin secret, "vexa/meeting-token/v1"). The vector pins the derivation, so the copies
     that re-implement it (compose's and Helm's live tests) can be checked against one number."""
     assert meeting_token.KEY_LABEL == b"vexa/meeting-token/v1"
-    # deploy/compose/tests/meeting_token_key_test.py pins the same vector for the compose copy
+    # meetings/shared/deploy/compose/tests/meeting_token_key_test.py pins the same vector for the compose copy
     assert meeting_token.signing_key("k").hex() == (
         "6ef1212461daafc429a9d3fecb29853c60ea8e46cc2f4ae7e5ba4f2cedbe4662")
     assert meeting_token.signing_key(SECRET) != SECRET.encode()

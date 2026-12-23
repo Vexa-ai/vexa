@@ -15,7 +15,7 @@ from meeting_api.collector.projection import project_list_data, project_response
 from meeting_api.webhooks.delivery import WebhookSink, clean_meeting_data, verify_signature
 
 AT = "2026-11-02T10:00:00.000Z"
-SERVICES = next(p for p in Path(__file__).resolve().parents if (p / "bot" / "src").is_dir())
+MEETINGS = next(p for p in Path(__file__).resolve().parents if (p / "bot" / "src").is_dir())
 UPSTREAM = json.dumps({"error": {"message": "speech-provider.test: POST https://api.speech-provider.test/v4/accounts/"
                                             "0123456789abcdef0123456789abcdef/run/planted answered 500", "code": 7003}})
 DETAILS = [
@@ -69,10 +69,10 @@ def test_each_kind_has_its_sentence(kind):
 
 
 def test_the_kinds_are_the_bots():
-    client = (SERVICES.parent / "modules" / "whisper" / "src" / "transcription-client.ts").read_text()
+    client = (MEETINGS / "bot" / "modules" / "whisper" / "src" / "transcription-client.ts").read_text()
     union = re.search(r"type TranscriptionFaultKind =(.*?);", client, re.DOTALL)[1]
     named = set(re.findall(r"\| '([a-z_]+)'", union))
-    for source in (SERVICES / "bot" / "src").glob("*.ts"):
+    for source in (MEETINGS / "bot" / "src").glob("*.ts"):
         if ".test." not in source.name:
             named |= set(re.findall(r"source: 'stt',\s*kind: '([a-z_]+)'", source.read_text()))
     assert "lane_deaf" in named and named == set(speech_fault.SENTENCES)

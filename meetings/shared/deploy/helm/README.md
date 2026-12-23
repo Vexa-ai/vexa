@@ -1,4 +1,4 @@
-# deploy/helm — the v0.12 control-plane chart (Kubernetes)
+# meetings/shared/deploy/helm — the v0.12 control-plane chart (Kubernetes)
 
 The `helm` target of the lite/compose/helm trio: the full v0.12 stack as a Kubernetes release —
 the control plane **gateway · admin-api · meeting-api · runtime · agent-api**, the **terminal** web
@@ -21,7 +21,7 @@ DB/admin/provider credentials, optional PgBouncer for managed Postgres.
 ```bash
 # 1. Pin the image tag your build produced (build-once promotion), fill secrets, and point
 #    storage.s3 at your bucket (vexa-s3 = a Secret with AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY).
-helm upgrade --install vexa deploy/helm/charts/vexa -n vexa --create-namespace \
+helm upgrade --install vexa meetings/shared/deploy/helm/charts/vexa -n vexa --create-namespace \
   --set global.imageTag=YYMMDD-HHMM \
   --set secrets.adminApiToken=$ADMIN_TOKEN \
   --set secrets.internalApiSecret=$INTERNAL_API_SECRET \
@@ -40,9 +40,9 @@ curl -sf localhost:8000/health
 ## Local k3s smoke (no registry)
 
 ```bash
-make -C deploy/helm test     # static gate:helm — lint + render assertions, no cluster
-make -C deploy/helm smoke    # build 5 images → import into k3s containerd → S3 fixture → install → status
-make -C deploy/helm down     # uninstall + drop namespace
+make -C meetings/shared/deploy/helm test     # static gate:helm — lint + render assertions, no cluster
+make -C meetings/shared/deploy/helm smoke    # build 5 images → import into k3s containerd → S3 fixture → install → status
+make -C meetings/shared/deploy/helm down     # uninstall + drop namespace
 ```
 
 `smoke` installs with `values-test.yaml`, whose recordings go to the test-only S3 fixture in
@@ -168,7 +168,7 @@ named.
 ## Contracts
 
 This is a composition layer — it owns no service code and consumes none of the `*.v1` schemas
-directly (each service vendors its own). It mirrors the [`deploy/compose`](../compose/) env contract.
+directly (each service vendors its own). It mirrors the [`meetings/shared/deploy/compose`](../compose/) env contract.
 
 ## Smoke probe — "is this install actually working?"
 
@@ -179,4 +179,4 @@ GATEWAY_URL=http://<node>:<nodePort> make probe SURFACE=helm   # drive a NodePor
 
 The full-journey smoke (spawn → schedule → boot → join → transcribe → live-view → stop) plus a
 one-shot `kubectl logs` sweep of every deployment. Mints its API key through the release secret's
-`ADMIN_API_TOKEN` unless `VEXA_API_KEY` is given. See `deploy/helm/probe.sh`.
+`ADMIN_API_TOKEN` unless `VEXA_API_KEY` is given. See `meetings/shared/deploy/helm/probe.sh`.

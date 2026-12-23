@@ -46,8 +46,8 @@ check("4 an edit of a keyed create's record by its as_ is refused (it may be the
 # ── keyed_by: its path rule is the pinned core's (toolstep.v1's key.field.path pattern, pkg.tools.key_path) ─────────────────
 from pkg.tools import key_path                              # noqa: E402
 import json as _json                                        # noqa: E402
-from pkg.corepath import core_path                          # noqa: E402
-_schema = core_path("contracts", "toolstep.v1", "toolstep.schema.json")
+from pkg.corepath import contract_path                          # noqa: E402
+_schema = contract_path("toolstep.v1", "toolstep.schema.json")
 _rule = _json.load(open(_schema))["$defs"]["create"].get("then", {}).get("properties", {}).get("key", {}).get("properties", {}) \
     .get("field", {}).get("properties", {}).get("path", {}).get("pattern")
 check("16e keyed_by's path rule is read from the pinned core's toolstep.schema.json, not a copy",

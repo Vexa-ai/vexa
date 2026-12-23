@@ -163,7 +163,7 @@ def test_the_carrier_the_route_publishes_is_the_one_identity_owns_in_the_census(
     drift from the registry through a path no gate reads."""
     import json as _json
     import pathlib as _pathlib
-    census = _pathlib.Path(__file__).resolve().parents[5] / "core/flows/contracts/flows.v1/carriers.json"
+    census = _pathlib.Path(__file__).resolve().parents[3] / "core/flows/contracts/flows.v1/carriers.json"
     owners = {c["event"]: c for c in _json.loads(census.read_text())["carriers"]}
     _create(client, "census@vexa.ai")
     event = published[0]["event_type"]

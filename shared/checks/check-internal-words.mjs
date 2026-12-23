@@ -4,9 +4,9 @@
  * inside one contributor's own environment. A path under somebody's home directory or a host name on
  * a private network tells a reader nothing they can use, and breaks any script that depends on it.
  *
- *   node scripts/check-internal-words.mjs               scan every tracked file; exit 1 on a match
- *   node scripts/check-internal-words.mjs --all         also count what the allow file covers
- *   node scripts/check-internal-words.mjs --root <dir>  scan the repository that holds <dir>
+ *   node shared/checks/check-internal-words.mjs               scan every tracked file; exit 1 on a match
+ *   node shared/checks/check-internal-words.mjs --all         also count what the allow file covers
+ *   node shared/checks/check-internal-words.mjs --root <dir>  scan the repository that holds <dir>
  *
  * The repository scanned is the one this script is in, wherever it is run from, unless --root names
  * another. A run that reads no file at all stops with exit 2: it has checked nothing.
@@ -28,7 +28,7 @@
  *              names a supplied expression only by its line number, never its text or what it matched.
  *              With no list, only the built-in shapes are checked.
  *
- * ALLOWED PLACES — scripts/internal-words.allow.json maps a file, or a folder ending in "/", to the
+ * ALLOWED PLACES — shared/checks/internal-words.allow.json maps a file, or a folder ending in "/", to the
  * reason it may match. An entry that no longer matches anything is harmless and can be removed.
  *
  * Exit codes: 0 clean, 1 matches found, 2 the check itself could not run.
@@ -38,7 +38,7 @@ import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const ALLOW = "scripts/internal-words.allow.json";
+const ALLOW = "shared/checks/internal-words.allow.json";
 
 // Accounts that exist in container images and CI runners, or stand for "your account here"; and
 // `media`, a route of this product that also starts with /home/.

@@ -36,7 +36,7 @@ PINS = {"cal": {"host": "api.example.com", "key_header": None},
         "held-other": {"host": None, "key_header": None, "hand_out_to": ["host-b"]},
         "held-tix": {"host": None, "key_header": None, "ticket_by": ["host-a"], "ticket_for": ["bot-runtime"]}}
 ME, YOU = "user:7", "user:12"
-CONTRACT = Path(__file__).resolve().parents[1] / "contracts" / "held-connections.v1"
+CONTRACT = Path(__file__).resolve().parents[2] / "shared" / "contracts" / "held-connections.v1"
 SCHEMA = json.loads((CONTRACT / "held-connections.schema.json").read_text())
 ROUTES = {r["path"]: r for r in SCHEMA["x-routes"]}
 SECRET = {"cookies": [{"name": "sid", "value": "secret-value-0123456789"}], "origin": "https://example.test"}

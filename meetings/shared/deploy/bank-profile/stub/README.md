@@ -1,4 +1,4 @@
-# deploy/bank-profile/stub — the bank's services, and the person, in stdlib Python
+# meetings/shared/deploy/bank-profile/stub — the bank's services, and the person, in stdlib Python
 
 - `stub.py <mode>` — `model` (OpenAI-compatible `chat/completions` with tool calling and SSE),
   `stt` (an audio/transcriptions endpoint), `idp` (OIDC with RS256 ID tokens that carry no

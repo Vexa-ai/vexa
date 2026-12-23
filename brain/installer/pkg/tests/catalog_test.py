@@ -3,8 +3,8 @@ here a small one of the same keywords. Refusals are a JSON pointer and a sentenc
 steps); an integer is never a bool; a $ref is to the part's own #/$defs only."""
 
 import json, os, sys
-BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path[:0] = [BRAIN, os.path.join(BRAIN, "core", "api")]
+BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+sys.path[:0] = [os.path.join(BRAIN, "installer"), os.path.join(BRAIN, "core", "api")]
 from pkg import catalog as c
 
 failed = 0

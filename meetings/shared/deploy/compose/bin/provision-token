@@ -6,10 +6,10 @@
 #
 # Usage (the operator runs it — it needs the stack's ADMIN_TOKEN, the same secret the stack signs with):
 #   ADMIN_TOKEN=<admin-secret> ADMIN_API_URL=http://127.0.0.1:<ADMIN_API_PORT> \
-#     deploy/compose/bin/provision-token
+#     meetings/shared/deploy/compose/bin/provision-token
 #   → vxa_...                                   # the scoped token, nothing else, on stdout
 #
-#   or, from deploy/compose, letting the Makefile read the port out of .env:
+#   or, from meetings/shared/deploy/compose, letting the Makefile read the port out of .env:
 #   make -s provision-token ADMIN_TOKEN=<admin-secret>
 #
 # Env knobs:
@@ -27,7 +27,7 @@
 #   MAX_BOTS        max_concurrent_bots on create (default 5).
 set -euo pipefail
 
-: "${ADMIN_API_URL:?is required -- admin-api base for THIS stack, on the port THIS deployment publishes (ADMIN_API_PORT in its .env). No default, deliberately: a host-port default addresses whatever else is listening on this machine, and this script does not read, it MINTS A TOKEN. From deploy/compose the Makefile fills it in: make -s provision-token ADMIN_TOKEN=...}"
+: "${ADMIN_API_URL:?is required -- admin-api base for THIS stack, on the port THIS deployment publishes (ADMIN_API_PORT in its .env). No default, deliberately: a host-port default addresses whatever else is listening on this machine, and this script does not read, it MINTS A TOKEN. From meetings/shared/deploy/compose the Makefile fills it in: make -s provision-token ADMIN_TOKEN=...}"
 ADMIN_API="${ADMIN_API_URL%/}"
 EMAIL="${EMAIL:-self-host@vexa.ai}"
 SCOPES="${SCOPES:-bot,tx}"

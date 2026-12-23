@@ -17,7 +17,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 
 // Compile a validator for TranscriptSegment straight from the SEALED schema's $defs.
 const schema = JSON.parse(
-  readFileSync(resolve(here, "../../../contracts/transcript.v1/transcript.schema.json"), "utf-8"),
+  readFileSync(resolve(here, "../../../../shared/contracts/transcript.v1/transcript.schema.json"), "utf-8"),
 );
 const ajv = new Ajv2020({ strict: false });
 addFormats(ajv);

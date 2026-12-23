@@ -2,8 +2,8 @@
 domain (first wins); an account links About the Company its domain names, through that one hop; free mail never links."""
 
 import json, os, sys
-BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path[:0] = [BRAIN, os.path.join(BRAIN, "core", "api")]
+BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+sys.path[:0] = [os.path.join(BRAIN, "installer"), os.path.join(BRAIN, "core", "api")]
 from pkg.corepath import packages_root, seed_root  # noqa: E402
 import automations as core
 from pkg import disk

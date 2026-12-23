@@ -1,5 +1,5 @@
-"""deploy/test/brokerconn_stand_test.py · the broker's read of operator:connections against a REAL core
-(deploy/connstandcheck.sh: the runtime image on a fresh postgres, the stand fixture, the seeds loaded through the API).
+"""shared/deploy/test/brokerconn_stand_test.py · the broker's read of operator:connections against a REAL core
+(shared/deploy/connstandcheck.sh: the runtime image on a fresh postgres, the stand fixture, the seeds loaded through the API).
 
 The broker boots as production will (main.build_app, the brain route profile, the four door settings, VEXA_CONNECTIONS_COLLECTION, NO
 VEXA_BROKER_GMAIL_MAILBOXES) under an identity of its own that holds nothing. Then:
@@ -16,8 +16,8 @@ import base64, contextlib, io, json, os, sys, uuid
 from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "..", "core", "api"))
-sys.path.insert(0, os.path.join(HERE, "..", "..", "broker", "src"))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "core", "api"))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "broker", "src"))
 import client                                                              # noqa: E402
 from client import Checks, call, token, fid                               # noqa: E402
 import seedkeys as _sk; _sk.OPERATOR = os.environ.get("BRAIN_OPERATOR") or _sk.OPERATOR   # the operator this client acts for (brain-api reads it from the database)

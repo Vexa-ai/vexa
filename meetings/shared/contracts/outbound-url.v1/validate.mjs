@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * gate:schema for outbound-url.v1 — validate the golden case table, and every copy of it that a
- * test suite reads (the sites of the `outbound-url-vectors` fact in scripts/parity.json, ADR-0042),
+ * test suite reads (the sites of the `outbound-url-vectors` fact in shared/checks/parity.json, ADR-0042),
  * against outbound-url.schema.json. Beyond the schema: no case appears twice in a section (a URL
  * case is the URL with its resolver answer).
  * Run: node validate.mjs [--check] [--file PATH]...
@@ -12,7 +12,7 @@ import { join, dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const ROOT = resolve(HERE, "..", "..", "..");
+const ROOT = resolve(HERE, "..", "..", "..", "..");
 const schema = JSON.parse(readFileSync(join(HERE, "outbound-url.schema.json"), "utf8"));
 const ajv = new Ajv2020({ strict: false, allErrors: true });
 const validate = ajv.compile(schema);
@@ -22,9 +22,9 @@ for (let i = 2; i < process.argv.length; i++) if (process.argv[i] === "--file") 
 
 const goldenDir = join(HERE, "golden");
 const goldens = readdirSync(goldenDir).filter((n) => n.endsWith(".json")).map((n) => join(goldenDir, n));
-const parity = JSON.parse(readFileSync(join(ROOT, "scripts", "parity.json"), "utf8"));
+const parity = JSON.parse(readFileSync(join(ROOT, "shared", "checks", "parity.json"), "utf8"));
 const fact = parity.facts.find((f) => f.id === "outbound-url-vectors");
-if (!fact) { console.error("  ✗ scripts/parity.json has no outbound-url-vectors fact"); process.exit(1); }
+if (!fact) { console.error("  ✗ shared/checks/parity.json has no outbound-url-vectors fact"); process.exit(1); }
 const copies = fact.sites.map((s) => join(ROOT, s.path));
 const files = [...new Set([...goldens, ...copies, ...extra])];
 

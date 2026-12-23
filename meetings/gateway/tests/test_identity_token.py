@@ -1,6 +1,6 @@
 """gateway-identity.v1 — the Ed25519 signer and verifier, against the contract's own goldens (P8).
 
-The vectors in core/gateway/contracts/gateway-identity.v1/golden are re-signed here in Python (validate.mjs
+The vectors in meetings/shared/contracts/gateway-identity.v1/golden are re-signed here in Python (validate.mjs
 re-signs them in Node) with the RFC 8032 TEST 1 key derived from its published seed (``rfc8032.py``;
 no golden carries a signing key), the refusal vectors are refused with their own reason, and the key
 split is pinned: only the private key signs, a verifier holds the public key and nothing else, and
@@ -23,7 +23,7 @@ from cryptography.hazmat.primitives.asymmetric import ec, ed448, rsa, x25519
 from gateway import identity_token as it
 from rfc8032 import rfc8032_test1_signing_key
 
-GOLDEN = pathlib.Path(__file__).resolve().parents[3] / "contracts" / "gateway-identity.v1" / "golden"
+GOLDEN = pathlib.Path(__file__).resolve().parents[2] / "shared" / "contracts" / "gateway-identity.v1" / "golden"
 KEY = it.generate_signing_key()
 PUB = KEY.public_key()
 

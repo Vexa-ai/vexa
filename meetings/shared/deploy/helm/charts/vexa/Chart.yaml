@@ -3,7 +3,7 @@ name: vexa
 description: Vexa — self-hostable real-time meeting transcription + agent control plane
 type: application
 # Chart version (SemVer) and appVersion, the image tag the chart deploys. Both are the repository's VERSION,
-# written by `node release/version.mjs set`.
+# written by `node shared/checks/release/version.mjs set`.
 version: 0.13.4
 appVersion: "0.13.4"
 home: https://github.com/Vexa-ai/vexa

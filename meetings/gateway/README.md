@@ -13,7 +13,7 @@ ports so the same shipped `create_app` runs in prod and under the conformance ha
 **composition** across domains (`/ws` fan-in, and cookbook ops that orchestrate ≥2 domain contracts).
 **It is never about:** the business logic of either domain. The two domains (`meetings`, `agent`) never
 talk directly — they meet **here**, over published contracts (`api.v1`, `ws.v1`, `transcript.v1`,
-`tool.v1`). See [`docs/docs/architecture/control-plane.mdx`](../../../../docs/docs/architecture/control-plane.mdx).
+`tool.v1`). See [`shared/docs/docs/architecture/control-plane.mdx`](../../shared/docs/docs/architecture/control-plane.mdx).
 
 ## Seams
 | Direction | Neighbour | Via | What crosses |
@@ -30,10 +30,10 @@ talk directly — they meet **here**, over published contracts (`api.v1`, `ws.v1
 | **publishes** | log sink | stdout, one JSON line per log | `logevent.v1` envelopes (auth + proxy spans) carrying the `X-Trace-Id` |
 
 ## Contracts
-**Owns:** [`api.v1`](../../contracts/api.v1) (frozen public REST/OpenAPI surface) ·
-[`ws.v1`](../../contracts/ws.v1) (the `/ws` multiplex protocol) ·
-[`logevent.v1`](../../contracts/logevent.v1) (structured log envelope + `trace_id`). All sealed in
-`contracts.seal.json`.
+**Owns:** [`api.v1`](../shared/contracts/api.v1) (frozen public REST/OpenAPI surface) ·
+[`ws.v1`](../shared/contracts/ws.v1) (the `/ws` multiplex protocol) ·
+[`logevent.v1`](../shared/contracts/logevent.v1) (structured log envelope + `trace_id`). All sealed in
+`shared/checks/seals/contracts.seal.json`.
 **Consumes:** its own `api.v1`/`ws.v1` shapes by-path at the edge; admin-api's `/internal/validate`
 and meeting-api's `/ws/authorize-subscribe` are HTTP hops, not `*.v1` contracts.
 
@@ -88,7 +88,7 @@ credential without a 200 from `/internal/validate`. Tests: `tests/test_adapters_
 `tests/` holds unit evals (L2) over `create_app` with in-process fakes injected via `conftest.py`
 (fake `Authorizer`, recording `DownstreamClient`, in-process `RedisBus`): `test_health`,
 `test_proxy`, `test_multiplex`, `test_ratelimit`. The sealed-contract conformance (L1, every
-frame/body validated against `api.v1`/`ws.v1`) lives in `../conformance/` and drives THIS package.
+frame/body validated against `api.v1`/`ws.v1`) lives in `tests/conformance/` and drives THIS package.
 Run:
 
 ```bash
@@ -102,3 +102,71 @@ uv run pytest -q        # L2 unit; uv manages this package's own venv/deps
 - ✅ delivered — `/auth/me`, `/health`, per-user request rate limit (429), `logevent.v1` tracing
 - ✅ delivered — bot accounts (ADR-0049): the `/bot-accounts` rows forwarded to meeting-api, and the sign-in session's live-view websocket relayed (key resolved as `/ws`; 4401 / 4403 / 4404 refusals)
 - ⬜ planned — add a user scope to `/ws` (auto-subscribe `u:{user_id}:*` on auth) forwarding `meetings.changed` / `workspace.committed` / `routine.status`
+
+## The edge and its neighbours
+
+The single production edge of the control plane: it resolves the caller's `x-api-key`
+(fail-closed), enforces per-route scopes, proxies the CORE REST surface to meeting-api
+**verbatim**, and runs the `/ws` multiplex that fans per-meeting redis channels out to the
+client over one socket. Python/FastAPI, hexagonal (collaborators injected as ports) so the
+**shipped** `create_app` is the same code the O-API-1 conformance suite drives against fakes.
+
+### Seams
+
+| Direction | Neighbour | Via | What crosses |
+|---|---|---|---|
+| **produces** | the world (clients, dashboard) | `api.v1` (OpenAPI 3.1) | REST surface: `/bots`, `/transcripts`, `/meetings`, `/recordings`, `/auth/me`, `/health` |
+| **produces** | the world | `ws.v1` (`/ws`) | subscribe/unsubscribe/ping ↔ `subscribed`/`unsubscribed`/`pong`/`error` + forwarded live frames |
+| **calls** | identity / admin-api | HTTP `/internal/validate` + `/ws/authorize-subscribe` (via `Authorizer` port) | a bearer (API key, or a worker's `vxd_` delegation token — admitted on `/mcp`, on the MCP's own calls back in that carry the identity this edge signed onto that `/mcp` request as `X-Vexa-Internal-Mcp-Identity` — on the routes whose `routes.v1` row says `"mcp_reentry": true`, i.e. the ones the MCP's tools call — and on the worker harness's `POST /agent/friction` — nowhere else) → `{user_id, scopes, max_concurrent, webhook_*, delegation?}`; per-meeting subscribe authz |
+| **calls** | meeting-api | HTTP forward (via `DownstreamClient` port) | proxied method/path/body + injected `x-user-*` identity headers, signed as `X-Vexa-Identity` ([`gateway-identity.v1`](../shared/contracts/gateway-identity.v1)) |
+| **consumes** | redis (per meeting) | channels `tc:meeting:{id}:mutable` · `bm:meeting:{id}:status` · `va:meeting:{id}:chat` (via `RedisBus` port) | raw payloads forwarded verbatim to the subscribed socket |
+| **assembles** | every domain | `mcp.tools.v1` manifests (read by [`meetings/clients/mcp`](../clients/mcp/)) | the union of the domains' tools, served on `/mcp`; each call goes back through this edge with the caller's credential |
+| **produces** | observability sink | `logevent.v1` (stdout JSON) | one envelope per log line; `X-Trace-Id` minted at the edge, forwarded downstream |
+
+### Contracts
+
+**Owns:** [`meetings/shared/contracts/api.v1`](../shared/contracts/api.v1/) · [`meetings/shared/contracts/ws.v1`](../shared/contracts/ws.v1/) · [`meetings/shared/contracts/logevent.v1`](../shared/contracts/logevent.v1/) · [`meetings/shared/contracts/routes.v1`](../shared/contracts/routes.v1/) · [`meetings/shared/contracts/gateway-identity.v1`](../shared/contracts/gateway-identity.v1/) · [`meetings/shared/contracts/mcp.tools.v1`](../shared/contracts/mcp.tools.v1/) — all sealed in `shared/checks/seals/contracts.seal.json` (gate:contract-version freezes the bytes).
+**Consumes:** identity's admin-api HTTP surface (`/internal/validate`, `/ws/authorize-subscribe`) and the meeting-api redis channels above — neither is a `*.v1` it owns.
+
+### Isolated evaluation
+
+`meetings/gateway/tests/` — injected fakes (`conftest.py`), no network:
+
+```bash
+cd meetings/gateway && uv run pytest -q
+```
+
+L2 unit / L3 in-process integration: `test_health`, `test_proxy` (fail-closed auth, scope 403, verbatim passthrough, header injection), `test_multiplex` (subscribe→ack→forward, unsubscribe stops fan-in, ping/errors), `test_ratelimit`. The L1 contract + conformance layer lives in `meetings/gateway/tests/conformance/` (imports `create_app` from here).
+
+### Status
+
+- ✅ delivered — fail-closed `x-api-key` auth + `ROUTE_SCOPES` 403 enforcement
+- ✅ delivered — catch-all tails (`/agent/{path}`, `/mcp/{path}`) stay under their prefix: a `.`/`..` segment (plain or encoded) or an encoded slash/backslash is a 400 before any forward; every other segment is re-encoded as data
+- ✅ delivered — meeting routes forward to exactly the meeting-api route their `routes.v1` row names (its own path or `upstream`): `platform` must be an api.v1 `Platform` (else 422), a `.`/`..` `native_meeting_id` or an encoded slash/backslash is a 400 before any forward, and every other value (`?`, `#` included) is one encoded segment. meeting-api re-checks the signed scopes against the route it matched, from the same rows
+- ✅ delivered — CORE REST proxy to meeting-api (verbatim body/status, identity-header injection, 502/504 upstream mapping)
+- ✅ delivered — `/auth/me` caller identity + `/health` liveness
+- ✅ delivered — `/ws` multiplex: subscribe-authz, per-meeting redis fan-in, unsubscribe/ping, error vocabulary
+- ✅ delivered — `/ws` transcript signals: `streams:["signals"]` on subscribe follows `sig:meeting:{row}` for the row the authorize hop granted (`meeting.signals` frames); same access, re-authorization and revocation as the transcript
+- ✅ delivered — `logevent.v1` tracing (`TraceMiddleware`, `X-Trace-Id` forwarding) + per-user rate limit
+- ✅ delivered — fastapi-guard edge layer (`edge_guard.py`): per-IP throttle + auto-ban at the edge (REST-scoped; optional `/ws` hook via `GUARD_WS_ENABLED`). Off-by-default for self-hosted (`GUARD_ENABLED=false` on deploy surfaces; code default ON for deployments that set no value). The `/ws` guard is in-memory per-process: it does NOT share ban/rate-limit state with the Redis-backed HTTP `SecurityMiddleware`, and under `uvicorn --workers N>1` each worker keeps an independent WS ban set. With `GUARD_ENABLE_REDIS=false` AND `uvicorn --workers N>1` the HTTP rate-limit buckets and auto-bans are likewise per-process: the effective limit becomes `N × GUARD_RATE_LIMIT_RPM` and bans do not propagate across workers. Default OFF; opt-in via `GUARD_WS_ENABLED=true`.
+- ⬜ planned — user-scoped `/ws` (auto-subscribe to `u:{user_id}:*` on auth)
+- ⬜ planned — new `ws.v1` frame `meetings.changed`
+- ⬜ planned — new `ws.v1` frame `workspace.committed`
+- ⬜ planned — new `ws.v1` frame `routine.status`
+
+## The gateway's packages
+
+Houses the gateway lane's local packages:
+
+- **`gateway/`** — the PRODUCTION edge: `gateway.create_app(authorizer, downstream, redis)`,
+  the v0.12 carve of `services/api-gateway/main.py` (REST proxy, `/ws` multiplex, `/health`).
+  Collaborators are injected as ports so the same app runs with real adapters in prod and
+  injected fakes in tests.
+- **`mcp/`** — the MCP edge (`vexa_mcp`, its own container): asks each deployed domain for its
+  `mcp.tools.v1` manifest and serves the union as one tool surface, forwarding every call back
+  through the gateway with the caller's credential.
+- **`conformance/`** — the Group-6 behavioral-conformance harness for the sealed `api.v1` +
+  `ws.v1` contracts. It imports `create_app` from `gateway/` and injects fakes, so every
+  O-API-1 assertion drives the **shipped** app (not a hand-ported twin).
+
+Import direction: conformance → gateway. The gateway package imports nothing from conformance.

@@ -35,7 +35,7 @@ S = types.SimpleNamespace(get_node=get_node, Fail=Fail, seedkeys=seedkeys, op_wr
 import automations as A
 import worker as W
 import json as _json, limits as LM   # the seeded Limits record (stand-seed/product/operator/limits.json): the values the core had in code
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))); from pkg.corepath import seed_root   # noqa: E402 (core/brain/; PKG_SEED: the stand seed)
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "installer"))); from pkg.corepath import seed_root   # noqa: E402 (brain/; PKG_SEED: the stand seed)
 W.LIMS, W.CEILS, _ = LM.check(_json.load(open(os.path.join(seed_root(), "product", "operator", "limits.json"))))
 W.S = S
 WRITES = []

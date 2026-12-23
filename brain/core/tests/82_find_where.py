@@ -167,7 +167,7 @@ got = w.rows("SELECT o, t, c, public.core_when(json_build_object('record', CASE 
              " public.core_when_rec(public.b2_json(t), t, c::jsonb, now()) FROM unnest(%s::text[], %s::text[]) WITH ORDINALITY u(t, c, o)", ([a for a, _ in rnd], [b for _, b in rnd]))
 wrong = [g[1:] for g in got if g[3] is not g[4]]
 C.add("3 core_when_rec answers what core_when answers over %d made-up records and wheres (%d true)" % (len(got), sum(1 for g in got if g[3])), not wrong and sum(1 for g in got if g[3]) > 400, wrong[:3])
-CASES = [c for c in json.load(open(os.path.join(REPO, "core", "contracts", "predicate.v1", "golden", "cases.json"), encoding="utf-8")) if "ctx" in c and set(c["ctx"]) == {"record"} and isinstance(c["ctx"]["record"], dict)]
+CASES = [c for c in json.load(open(os.path.join(REPO, "shared", "contracts", "predicate.v1", "golden", "cases.json"), encoding="utf-8")) if "ctx" in c and set(c["ctx"]) == {"record"} and isinstance(c["ctx"]["record"], dict)]
 wrong = [c for c in CASES if w.one("SELECT public.core_when_rec(%s::jsonb, %s, %s::jsonb, to_timestamp(%s))", (json.dumps(c["ctx"]["record"]),) * 2 + (json.dumps(c["when"]), c["clock"])) is not c["expect"]]
 C.add("3 core_when_rec answers predicate.v1's golden cases (%d)" % len(CASES), not wrong and len(CASES) >= 10, wrong[:3])
 C.add("4 core_app may not call core_when_rec", w.act(A, "SELECT public.core_when_rec('{}', '{}', '{}', now())").startswith("refused"))

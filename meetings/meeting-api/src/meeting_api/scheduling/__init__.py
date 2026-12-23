@@ -4,7 +4,7 @@ Front door (P6): import from here, never a deep module path.
 
 The seam: a user-facing scheduling intent (`ScheduledBot`) compiles into a `schedule.v1`
 ScheduleJob whose `request` is the real `POST /bots` bot-spawn call. The compiler validates
-the emitted job AT THE SEAM against the unsealed-in-dev `runtime/contracts/schedule.v1` schema
+the emitted job AT THE SEAM against the unsealed-in-dev `meetings/shared/contracts/schedule.v1` schema
 (jsonschema by path — the SSOT). A Clock-gated `Scheduler` fires due jobs via an injectable
 `dispatch` (production does HTTP; the eval captures the request, so no bot spawns), re-arms
 `cron` jobs after each run, and `cancel`s a job so it never fires.

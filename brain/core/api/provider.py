@@ -1,4 +1,4 @@
-"""provider.py · the one sign-in provider, as data (an OpenID Connect issuer, declared outside the core: deploy/signin/<id>.json).
+"""provider.py · the one sign-in provider, as data (an OpenID Connect issuer, declared outside the core: shared/deploy/signin/<id>.json).
 
 The core keeps the generic primitive (signin.py: state, PKCE S256, nonce, the code exchange at the pinned token door, the claim
 checks, admission, sessions); which issuer it talks to, under which environment names, is read from one declaration:
@@ -20,7 +20,7 @@ ENV = re.compile(r"BRAIN_[A-Z][A-Z0-9]{0,31}_\Z")
 DOMAIN = re.compile(r"[a-z0-9-]+(\.[a-z0-9-]+)+\Z")
 WORD = re.compile(r"[a-z_]{1,32}\Z")
 VARS = ("CLIENT_ID", "SECRET_FILE", "ALLOW", "HD", "OPERATOR", "TOKEN_URL", "TEST", "STEPUP")   # the only names a declaration's env prefix opens
-DEFAULT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "deploy", "signin")
+DEFAULT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "shared", "deploy", "signin")
 
 
 class P(typing.NamedTuple):
@@ -79,7 +79,7 @@ def check(d):
 
 
 def load(path=None):
-    """the one provider declared at path (a file, or a directory of <id>.json files; default deploy/signin) -> P. ValueError when
+    """the one provider declared at path (a file, or a directory of <id>.json files; default shared/deploy/signin) -> P. ValueError when
     it is not exactly one well-formed declaration, or a file's name is not its id"""
     path = path or DEFAULT
     files = sorted(os.path.join(path, f) for f in os.listdir(path) if f.endswith(".json")) if os.path.isdir(path) else [path]

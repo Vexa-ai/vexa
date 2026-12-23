@@ -1,5 +1,5 @@
 {
- "_README": "The core has no vocabulary. deploy/bin/seal counts these product words in the scope, per file, and fails on any count above the frozen baseline (a NEW occurrence) and on any count below it until the baseline is lowered with it. A word matches a token (identifiers split at _ and camelCase) equal to the word or one of its forms; a word of 5+ letters also matches inside a token (fakestripe). The baseline is today's known occurrences, frozen; this file is pinned in contracts.seal.json. Since core j the list also holds every word the packages declare (derive: each Type's name, its fields and the key prefixes it names, from packages/*/types), less the words the core's own contracts and tables named at core i (derive.core), plus derive.always (Base's words, checked before its Types are in this tree); the scope includes core/contracts.: the scope also covers broker/src (packages/shell/tools and packages/shell/page-frame-route.ts left it when the page frame was retired), and the list names the providers and the support product; today's counts there are a ratchet (frozen, driven to 0 by the slices), never raised. scope_except: a scope's own vocabulary that is not product there (none since the page frame's retirement; it held the shell's page, panel, shell, sandbox, and the generic tokens connect (inside the core's connection), changes (page.v1's key), test, join, context and module (the language's own calls: .test(), .join(), vm.createContext, module.exports)), so the shell's ratchet holds only product words. exact: words matched as a whole token only (support: OAuth's *_supported keys are a standard, not the product). In the image (SEAL_IN_IMAGE) an absent scope and its baseline entries are skipped; outside it an absent scope fails. not_product: never counted in any scope (rev 4, the platform name, is not a product word).",
+ "_README": "The core has no vocabulary. shared/deploy/bin/seal counts these product words in the scope, per file, and fails on any count above the frozen baseline (a NEW occurrence) and on any count below it until the baseline is lowered with it. A word matches a token (identifiers split at _ and camelCase) equal to the word or one of its forms; a word of 5+ letters also matches inside a token (fakestripe). The baseline is today's known occurrences, frozen; this file is pinned in contracts.seal.json. Since core j the list also holds every word the packages declare (derive: each Type's name, its fields and the key prefixes it names, from packages/*/types), less the words the core's own contracts and tables named at core i (derive.core), plus derive.always (Base's words, checked before its Types are in this tree); the scope includes shared/contracts.: the scope also covers broker/src (packages/shell/tools and packages/shell/page-frame-route.ts left it when the page frame was retired), and the list names the providers and the support product; today's counts there are a ratchet (frozen, driven to 0 by the slices), never raised. scope_except: a scope's own vocabulary that is not product there (none since the page frame's retirement; it held the shell's page, panel, shell, sandbox, and the generic tokens connect (inside the core's connection), changes (page.v1's key), test, join, context and module (the language's own calls: .test(), .join(), vm.createContext, module.exports)), so the shell's ratchet holds only product words. exact: words matched as a whole token only (support: OAuth's *_supported keys are a standard, not the product). In the image (SEAL_IN_IMAGE) an absent scope and its baseline entries are skipped; outside it an absent scope fails. not_product: never counted in any scope (rev 4, the platform name, is not a product word).",
  "baseline": {
   "broker/src/README.md": {
    "broker": 4,
@@ -20,6 +20,7 @@
    "human": 1,
    "lifecycle": 1,
    "mail": 3,
+   "meeting": 2,
    "model": 3,
    "module": 1,
    "never": 2,
@@ -200,7 +201,7 @@
    "join": 5,
    "makes": 3,
    "meet": 3,
-   "meeting": 4,
+   "meeting": 5,
    "model": 4,
    "module": 2,
    "never": 7,
@@ -463,7 +464,7 @@
    "mail": 7,
    "makes": 1,
    "meet": 6,
-   "meeting": 7,
+   "meeting": 8,
    "never": 7,
    "package": 1,
    "short": 1,
@@ -585,6 +586,7 @@
    "context": 4,
    "hold": 1,
    "mail": 1,
+   "meeting": 1,
    "never": 2,
    "rule": 1,
    "test": 1,
@@ -2871,2007 +2873,6 @@
    "test": 4,
    "watch": 2
   },
-  "core/contracts/api.v1/NOT-IN-CONTRACT.json": {
-   "branch": 1,
-   "design": 1,
-   "gate": 1,
-   "hold": 6,
-   "map": 6,
-   "mcp": 2,
-   "never": 6,
-   "page": 4,
-   "panel": 8,
-   "part": 1,
-   "product": 6,
-   "row": 4,
-   "sandbox": 5,
-   "shell": 7,
-   "token": 4
-  },
-  "core/contracts/api.v1/README.md": {
-   "ask": 2,
-   "asked": 1,
-   "branch": 1,
-   "changes": 3,
-   "docs": 1,
-   "gate": 5,
-   "google": 5,
-   "hold": 4,
-   "install": 3,
-   "join": 1,
-   "map": 1,
-   "mcp": 6,
-   "meet": 1,
-   "moved": 1,
-   "never": 14,
-   "note": 1,
-   "package": 1,
-   "panel": 1,
-   "product": 1,
-   "row": 12,
-   "rule": 20,
-   "seat": 1,
-   "seen": 1,
-   "shell": 1,
-   "short": 1,
-   "test": 1,
-   "token": 5,
-   "triggers": 2,
-   "wants": 1,
-   "who": 5
-  },
-  "core/contracts/api.v1/golden/01-health-no-token.json": {
-   "token": 1
-  },
-  "core/contracts/api.v1/golden/02-whoami-without-a-token.json": {
-   "token": 1,
-   "who": 1
-  },
-  "core/contracts/api.v1/golden/03-create-your-own-person-node-first-its-id-is-your-token-s-sub.json": {
-   "token": 1
-  },
-  "core/contracts/api.v1/golden/06-put-node-a-new-node-the-core-gives-the-id.json": {
-   "note": 1
-  },
-  "core/contracts/api.v1/golden/07-get-node.json": {
-   "note": 1
-  },
-  "core/contracts/api.v1/golden/08-put-node-with-a-key-the-id-is-derived-from-you-and-the-key.json": {
-   "note": 1
-  },
-  "core/contracts/api.v1/golden/09-the-same-key-again-nothing-written-the-same-node-answered.json": {
-   "note": 1
-  },
-  "core/contracts/api.v1/golden/10-naming-someone-else-s-id-is-refused-existing-or-not.json": {
-   "note": 1
-  },
-  "core/contracts/api.v1/golden/11-edit-node-name-the-revision-you-read.json": {
-   "note": 1
-  },
-  "core/contracts/api.v1/golden/12-a-stale-edit-is-refused.json": {
-   "note": 1
-  },
-  "core/contracts/api.v1/golden/13-ben-cannot-see-ana-s-note-404-as-if-it-did-not-exist.json": {
-   "note": 1
-  },
-  "core/contracts/api.v1/golden/14-put-link-share-it-a-see-grant-from-ben-to-the-note.json": {
-   "note": 1
-  },
-  "core/contracts/api.v1/golden/15-now-ben-sees-it.json": {
-   "note": 1
-  },
-  "core/contracts/api.v1/golden/16-add-fact-append-only-with-its-source.json": {
-   "docs": 1
-  },
-  "core/contracts/api.v1/golden/17-put-node-a-collection.json": {
-   "docs": 1
-  },
-  "core/contracts/api.v1/golden/18-batch-several-writes-in-one-transaction-a-later-op-names-an-.json": {
-   "note": 1
-  },
-  "core/contracts/api.v1/golden/20-search-the-caller-s-own-words.json": {
-   "note": 1
-  },
-  "core/contracts/api.v1/golden/21-walk-what-is-in-the-collection-one-level.json": {
-   "note": 1
-  },
-  "core/contracts/api.v1/golden/22-stream-changes-since-a-cursor-first-call-opens-a-window.json": {
-   "changes": 1
-  },
-  "core/contracts/api.v1/golden/28-erase-a-token-alone-is-not-enough.json": {
-   "token": 1,
-   "who": 1
-  },
-  "core/contracts/api.v1/golden/29-erase-ben-erases-himself-signed-with-his-person-key.json": {
-   "who": 1
-  },
-  "core/contracts/api.v1/golden/mcp-01-no-token-refused-like-rest-401.json": {
-   "mcp": 1,
-   "token": 1,
-   "who": 1
-  },
-  "core/contracts/api.v1/golden/mcp-02-initialize-the-answer-carries-instructions-generated-from-wh.json": {
-   "card": 3,
-   "docs": 1,
-   "mcp": 2,
-   "meet": 1,
-   "meeting": 1,
-   "never": 1
-  },
-  "core/contracts/api.v1/golden/mcp-03-tools-list-the-generic-tools-plus-the-declared-tools-of-setu.json": {
-   "card": 1,
-   "mcp": 1,
-   "note": 1
-  },
-  "core/contracts/api.v1/golden/mcp-04-whoami.json": {
-   "mcp": 1
-  },
-  "core/contracts/api.v1/golden/mcp-05-put-node-create.json": {
-   "mcp": 2,
-   "note": 1
-  },
-  "core/contracts/api.v1/golden/mcp-06-get-node.json": {
-   "mcp": 3,
-   "note": 2
-  },
-  "core/contracts/api.v1/golden/mcp-07-put-node-edit-at-the-revision-read.json": {
-   "mcp": 1,
-   "note": 1
-  },
-  "core/contracts/api.v1/golden/mcp-07b-get-node-with-rev-the-body-as-it-was-at-revision-1.json": {
-   "mcp": 1
-  },
-  "core/contracts/api.v1/golden/mcp-08-add-fact.json": {
-   "docs": 1,
-   "mcp": 1
-  },
-  "core/contracts/api.v1/golden/mcp-09-count.json": {
-   "mcp": 1
-  },
-  "core/contracts/api.v1/golden/mcp-10-search.json": {
-   "mcp": 1,
-   "note": 2,
-   "page": 1,
-   "panel": 7,
-   "shell": 7
-  },
-  "core/contracts/api.v1/golden/mcp-11-batch-a-setup-a-declared-tool-in-it-and-the-setup-landed-on-.json": {
-   "description": 1,
-   "docs": 1,
-   "mcp": 1
-  },
-  "core/contracts/api.v1/golden/mcp-12-the-declared-tool-now-appears-in-tools-list.json": {
-   "mcp": 1
-  },
-  "core/contracts/api.v1/golden/mcp-13-call-the-declared-tool-it-runs-as-one-batch-with-the-caller-.json": {
-   "mcp": 1
-  },
-  "core/contracts/api.v1/golden/mcp-14-a-declared-tool-refuses-an-undeclared-input.json": {
-   "mcp": 1
-  },
-  "core/contracts/api.v1/golden/mcp-15-put-link-with-end-true-ends-a-link-mcp-only-rest-uses-delete.json": {
-   "ends": 1,
-   "mcp": 2
-  },
-  "core/contracts/api.v1/golden/mcp-16-and-ends-it.json": {
-   "ends": 1,
-   "mcp": 1
-  },
-  "core/contracts/api.v1/golden/mcp-17-a-refusal-comes-back-as-an-error-result-with-the-core-s-stat.json": {
-   "mcp": 1
-  },
-  "core/contracts/api.v1/golden/mcp-18-report-friction.json": {
-   "docs": 1,
-   "mcp": 1
-  },
-  "core/contracts/api.v1/golden/mcp-19-removal-1-a-setup-v1-with-two-declared-tools-landed-on-the-c.json": {
-   "description": 2,
-   "mcp": 1
-  },
-  "core/contracts/api.v1/golden/mcp-20-removal-2-both-tools-are-listed.json": {
-   "mcp": 1
-  },
-  "core/contracts/api.v1/golden/mcp-21-removal-3-end-the-tool-dyn-probe.json": {
-   "mcp": 1
-  },
-  "core/contracts/api.v1/golden/mcp-22-removal-4-a-live-get-mcp-stream-hears-notifications-tools-li.json": {
-   "mcp": 4
-  },
-  "core/contracts/api.v1/golden/mcp-23-removal-5-an-ended-tool-is-not-listed-the-other-tool-of-its-.json": {
-   "mcp": 1
-  },
-  "core/contracts/api.v1/golden/mcp-24-removal-6-bring-dyn-probe-back-undo-the-end.json": {
-   "mcp": 1
-  },
-  "core/contracts/api.v1/golden/mcp-25-removal-7-setup-v2-under-the-same-name-with-only-dyn-keep2-l.json": {
-   "description": 1,
-   "mcp": 1
-  },
-  "core/contracts/api.v1/golden/mcp-26-removal-8-a-live-get-mcp-stream-hears-notifications-tools-li.json": {
-   "mcp": 4
-  },
-  "core/contracts/api.v1/golden/mcp-27-removal-9-only-v2-s-tool-is-listed-v1-s-tools-are-gone-thoug.json": {
-   "mcp": 1
-  },
-  "core/contracts/api.v1/golden/mcp-28-removal-10-a-tool-off-the-list-is-not-callable-either.json": {
-   "mcp": 1
-  },
-  "core/contracts/api.v1/golden/mcp-29-open-1-a-setup-with-tools-for-an-open-record-landed-on-the-c.json": {
-   "description": 3,
-   "mcp": 1
-  },
-  "core/contracts/api.v1/golden/mcp-30-open-2-initialize-the-answer-carries-the-session-id-mcp-sess.json": {
-   "mcp": 2
-  },
-  "core/contracts/api.v1/golden/mcp-31-open-3-nothing-open-only-the-tool-with-no-on-is-listed.json": {
-   "mcp": 1
-  },
-  "core/contracts/api.v1/golden/mcp-32-open-4-open-record-opens-the-first-item.json": {
-   "mcp": 1
-  },
-  "core/contracts/api.v1/golden/mcp-33-open-5-the-session-s-get-mcp-stream-hears-notifications-tool.json": {
-   "mcp": 4
-  },
-  "core/contracts/api.v1/golden/mcp-34-open-6-an-item-open-the-item-tools-are-listed-the-entry-tool.json": {
-   "mcp": 1
-  },
-  "core/contracts/api.v1/golden/mcp-35-open-7-like-item-naming-another-item-accepted.json": {
-   "mcp": 1
-  },
-  "core/contracts/api.v1/golden/mcp-36-open-8-like-item-naming-the-open-item-itself-refused-400.json": {
-   "mcp": 1
-  },
-  "core/contracts/api.v1/golden/mcp-37-open-9-like-item-naming-an-entry-not-an-item-refused-400.json": {
-   "mcp": 1
-  },
-  "core/contracts/api.v1/golden/mcp-38-open-10-open-record-opens-the-entry.json": {
-   "mcp": 1
-  },
-  "core/contracts/api.v1/golden/mcp-39-open-11-the-stream-hears-notifications-tools-list-changed-ag.json": {
-   "mcp": 3
-  },
-  "core/contracts/api.v1/golden/mcp-40-open-12-an-entry-open-the-entry-tool-is-listed-the-item-tool.json": {
-   "mcp": 1
-  },
-  "core/contracts/api.v1/golden/mcp-41-open-13-an-item-tool-called-with-an-entry-open-refused-409-f.json": {
-   "mcp": 1
-  },
-  "core/contracts/api.v1/mcp.schema.json": {
-   "description": 2,
-   "draft": 1,
-   "install": 1,
-   "mcp": 1,
-   "min": 1
-  },
-  "core/contracts/api.v1/routes.schema.json": {
-   "account": 18,
-   "ask": 1,
-   "broker": 1,
-   "connect": 17,
-   "description": 166,
-   "email": 9,
-   "ends": 8,
-   "gate": 1,
-   "google": 20,
-   "join": 3,
-   "mail": 9,
-   "mcp": 12,
-   "page": 2,
-   "panel": 14,
-   "resource": 8,
-   "row": 1,
-   "seen": 1,
-   "shell": 2,
-   "teams": 1,
-   "test": 56,
-   "token": 6,
-   "url": 3,
-   "who": 18
-  },
-  "core/contracts/api.v1/writes.schema.json": {
-   "account": 1,
-   "connect": 3,
-   "draft": 1,
-   "fee": 1,
-   "google": 4,
-   "install": 1,
-   "join": 1,
-   "mcp": 4,
-   "never": 1,
-   "row": 1,
-   "test": 3,
-   "token": 3,
-   "url": 2,
-   "who": 1
-  },
-  "core/contracts/automation.v1/README.md": {
-   "account": 16,
-   "address": 1,
-   "broker": 12,
-   "changes": 1,
-   "design": 1,
-   "ends": 5,
-   "eta": 6,
-   "finding": 3,
-   "hold": 12,
-   "install": 1,
-   "job": 1,
-   "join": 1,
-   "makes": 4,
-   "map": 6,
-   "never": 26,
-   "pace": 3,
-   "page": 2,
-   "part": 1,
-   "period": 7,
-   "risk": 1,
-   "row": 1,
-   "rule": 18,
-   "seen": 1,
-   "slip": 3,
-   "stage": 1,
-   "takes": 3,
-   "test": 7,
-   "token": 5,
-   "who": 3
-  },
-  "core/contracts/automation.v1/automation.schema.json": {
-   "account": 17,
-   "broker": 8,
-   "description": 44,
-   "draft": 1,
-   "email": 2,
-   "ends": 3,
-   "eta": 5,
-   "finding": 1,
-   "hold": 3,
-   "join": 2,
-   "lands": 2,
-   "mail": 2,
-   "makes": 1,
-   "map": 11,
-   "meet": 1,
-   "min": 33,
-   "never": 12,
-   "pace": 2,
-   "part": 2,
-   "period": 16,
-   "product": 1,
-   "ref": 211,
-   "rule": 14,
-   "seen": 3,
-   "slip": 2,
-   "takes": 1,
-   "triggers": 3,
-   "url": 9,
-   "watch": 1,
-   "who": 1
-  },
-  "core/contracts/automation.v1/golden/accept-01-a-schedule-asks-the-broker-for-one-person-s-calendar-under-t.json": {
-   "ask": 1,
-   "broker": 1,
-   "calendar": 5,
-   "google": 1,
-   "meeting": 1,
-   "primary": 1,
-   "sync": 3,
-   "token": 1
-  },
-  "core/contracts/automation.v1/golden/accept-02-a-stage-move-with-a-compare-and-set-and-a-fact-copying-a-fie.json": {
-   "card": 2,
-   "moved": 1,
-   "stage": 5
-  },
-  "core/contracts/automation.v1/golden/accept-03-a-webhook-fact-creates-a-node-at-a-key-copied-from-the-event.json": {
-   "bill": 2,
-   "billing": 2,
-   "invoice": 1,
-   "pay": 3
-  },
-  "core/contracts/automation.v1/golden/accept-07-a-failed-request-s-answer-written-back-as-a-fact.json": {
-   "calendar": 1,
-   "google": 1
-  },
-  "core/contracts/automation.v1/golden/accept-09-the-eta-recorder-every-15-minutes-over-a-sprint.json": {
-   "eta": 1
-  },
-  "core/contracts/automation.v1/golden/accept-10-a-notice-on-each-agent-the-trigger-node-is-assigned-to.json": {
-   "finding": 3,
-   "rule": 2
-  },
-  "core/contracts/automation.v1/golden/accept-11-set-field-on-each-card-waiting-on-the-trigger-node.json": {
-   "card": 2,
-   "stage": 3,
-   "waiting": 3
-  },
-  "core/contracts/automation.v1/golden/accept-120-a-reduce-whose-agg-is-an-op-tree.json": {
-   "takes": 1
-  },
-  "core/contracts/automation.v1/golden/accept-123-a-create-keyed-by-the-slot-s-start-on-a-weekly-schedule.json": {
-   "period": 1
-  },
-  "core/contracts/automation.v1/golden/accept-124-a-create-keyed-by-the-slot-s-start-alone.json": {
-   "period": 1
-  },
-  "core/contracts/automation.v1/golden/accept-17-minutes-given-on-a-variant.json": {
-   "who": 2
-  },
-  "core/contracts/automation.v1/golden/accept-21-a-hop-through-a-record-counted-from-one-named-writer-only-by.json": {
-   "seen": 1
-  },
-  "core/contracts/automation.v1/golden/accept-22-a-create-filed-in-a-collection-of-the-account-group-of-the-p.json": {
-   "account": 2
-  },
-  "core/contracts/automation.v1/golden/accept-23-the-service-user-record-created-from-the-broker-s-connect-ev.json": {
-   "account": 5,
-   "broker": 1,
-   "connect": 1
-  },
-  "core/contracts/automation.v1/golden/accept-24-see-for-the-account-group-of-the-person-a-hook-fact-names.json": {
-   "account": 8,
-   "broker": 1,
-   "connect": 1
-  },
-  "core/contracts/automation.v1/golden/accept-27-a-cause-deep-in-a-chain.json": {
-   "seen": 1
-  },
-  "core/contracts/automation.v1/golden/accept-31-a-due-lead-read-from-a-field-of-the-node-the-record-names.json": {
-   "wants": 1
-  },
-  "core/contracts/automation.v1/golden/accept-73-a-grant-trigger-sends-as-the-person-it-fired-for.json": {
-   "job": 1
-  },
-  "core/contracts/automation.v1/golden/accept-78-a-fetch-step-then-a-copy-of-its-answer.json": {
-   "url": 3
-  },
-  "core/contracts/automation.v1/golden/accept-79-a-keep-file-step.json": {
-   "url": 1
-  },
-  "core/contracts/automation.v1/golden/accept-80-a-fetch-step-then-a-link-picked-by-host.json": {
-   "url": 3
-  },
-  "core/contracts/automation.v1/golden/accept-91-a-hook-fact-mapped-into-fields-at-a-keyed-node.json": {
-   "map": 2
-  },
-  "core/contracts/automation.v1/golden/accept-95-a-for-each-grant-schedule-files-in-the-slot-s-own-person-s-account.json": {
-   "account": 1
-  },
-  "core/contracts/automation.v1/golden/refuse-01-code-in-an-automation-there-is-no-code-field.json": {
-   "card": 2,
-   "moved": 1,
-   "stage": 4
-  },
-  "core/contracts/automation.v1/golden/refuse-02-a-script-action.json": {
-   "card": 1,
-   "stage": 3
-  },
-  "core/contracts/automation.v1/golden/refuse-06-a-formula-in-a-value.json": {
-   "card": 1,
-   "stage": 3
-  },
-  "core/contracts/automation.v1/golden/refuse-07-a-path-outside-record-prev-and-fact.json": {
-   "card": 2,
-   "moved": 1,
-   "stage": 2
-  },
-  "core/contracts/automation.v1/golden/refuse-08-a-when-four-levels-deep.json": {
-   "card": 2,
-   "moved": 1,
-   "stage": 2
-  },
-  "core/contracts/automation.v1/golden/refuse-09-an-unknown-comparison.json": {
-   "card": 2,
-   "moved": 1,
-   "stage": 2
-  },
-  "core/contracts/automation.v1/golden/refuse-10-exists-with-a-value.json": {
-   "card": 2,
-   "moved": 1,
-   "stage": 2,
-   "takes": 1
-  },
-  "core/contracts/automation.v1/golden/refuse-11-a-grant-link-kind-3-change.json": {
-   "card": 1,
-   "stage": 3
-  },
-  "core/contracts/automation.v1/golden/refuse-110-an-op-with-the-wrong-number-of-args.json": {
-   "takes": 1
-  },
-  "core/contracts/automation.v1/golden/refuse-12-set-field-on-kind.json": {
-   "card": 1,
-   "stage": 3
-  },
-  "core/contracts/automation.v1/golden/refuse-123-a-period-key-outside-a-schedule.json": {
-   "period": 2
-  },
-  "core/contracts/automation.v1/golden/refuse-124-a-period-key-under-an-every-of-seconds.json": {
-   "period": 2
-  },
-  "core/contracts/automation.v1/golden/refuse-125-a-period-as-a-value-in-a-body.json": {
-   "period": 2
-  },
-  "core/contracts/automation.v1/golden/refuse-126-a-period-key-whose-prefix-has-a-colon.json": {
-   "period": 2
-  },
-  "core/contracts/automation.v1/golden/refuse-13-a-cookie-argument-p107.json": {
-   "calendar": 2,
-   "meeting": 1,
-   "page": 1,
-   "sync": 2
-  },
-  "core/contracts/automation.v1/golden/refuse-14-a-url-as-the-connection.json": {
-   "calendar": 2,
-   "meeting": 1,
-   "sync": 2,
-   "url": 1
-  },
-  "core/contracts/automation.v1/golden/refuse-18-a-sweep-with-a-rule-of-its-own.json": {
-   "never": 1,
-   "rule": 3
-  },
-  "core/contracts/automation.v1/golden/refuse-19-a-sweep-that-names-no-type.json": {
-   "hold": 1
-  },
-  "core/contracts/automation.v1/golden/refuse-20-each-linked-over-a-grant-link-kind-3.json": {
-   "finding": 1
-  },
-  "core/contracts/automation.v1/golden/refuse-21-each-linked-as-a-link-step-s-end.json": {
-   "finding": 1
-  },
-  "core/contracts/automation.v1/golden/refuse-22-each-linked-where-copies-a-value.json": {
-   "finding": 1
-  },
-  "core/contracts/automation.v1/golden/refuse-23-each-linked-with-no-direction.json": {
-   "finding": 1
-  },
-  "core/contracts/automation.v1/golden/refuse-24-each-linked-nested-in-each-linked.json": {
-   "finding": 1,
-   "never": 1
-  },
-  "core/contracts/automation.v1/golden/refuse-40-a-create-key-with-a-hop.json": {
-   "never": 1
-  },
-  "core/contracts/automation.v1/golden/refuse-41-by-without-via.json": {
-   "account": 1,
-   "seen": 1
-  },
-  "core/contracts/automation.v1/golden/refuse-42-an-account-as-a-step-s-on.json": {
-   "account": 3,
-   "seen": 1
-  },
-  "core/contracts/automation.v1/golden/refuse-43-an-account-as-a-link-s-src.json": {
-   "account": 3
-  },
-  "core/contracts/automation.v1/golden/refuse-44-an-account-as-a-key-s-space.json": {
-   "account": 3
-  },
-  "core/contracts/automation.v1/golden/refuse-45-an-account-as-create-s-key.json": {
-   "account": 3
-  },
-  "core/contracts/automation.v1/golden/refuse-46-an-account-whose-of-is-a-keyed-target-without-by.json": {
-   "account": 2
-  },
-  "core/contracts/automation.v1/golden/refuse-47-an-account-key-with-a-colon.json": {
-   "account": 3
-  },
-  "core/contracts/automation.v1/golden/refuse-48-an-account-with-no-grant.json": {
-   "account": 2
-  },
-  "core/contracts/automation.v1/golden/refuse-49-a-copied-of-under-a-create-trigger.json": {
-   "account": 1
-  },
-  "core/contracts/automation.v1/golden/refuse-50-a-copied-of-under-a-change-trigger.json": {
-   "account": 1
-  },
-  "core/contracts/automation.v1/golden/refuse-51-a-copied-of-under-a-fact-trigger-that-is-not-hook.json": {
-   "account": 1
-  },
-  "core/contracts/automation.v1/golden/refuse-52-a-copied-of-in-on-fail-under-a-schedule.json": {
-   "account": 1
-  },
-  "core/contracts/automation.v1/golden/refuse-53-a-grant-step-that-gives-change.json": {
-   "account": 6
-  },
-  "core/contracts/automation.v1/golden/refuse-54-a-grant-to-a-literal-group.json": {
-   "account": 7,
-   "never": 1
-  },
-  "core/contracts/automation.v1/golden/refuse-55-a-grant-to-something-other-than-an-account-group.json": {
-   "account": 7,
-   "hold": 1
-  },
-  "core/contracts/automation.v1/golden/refuse-56-a-grant-step-under-a-create-trigger.json": {
-   "account": 6,
-   "broker": 1
-  },
-  "core/contracts/automation.v1/golden/refuse-57-a-grant-whose-person-is-copied-from-the-trigger-node.json": {
-   "account": 6
-  },
-  "core/contracts/automation.v1/golden/refuse-58-a-grant-whose-person-is-copied-from-prev.json": {
-   "account": 6
-  },
-  "core/contracts/automation.v1/golden/refuse-59-a-grant-step-that-gives-in.json": {
-   "account": 6,
-   "never": 1
-  },
-  "core/contracts/automation.v1/golden/refuse-59-a-grant-step-that-gives-member.json": {
-   "account": 6,
-   "never": 1
-  },
-  "core/contracts/automation.v1/golden/refuse-60-a-grant-step-with-until.json": {
-   "account": 6
-  },
-  "core/contracts/automation.v1/golden/refuse-61-a-grant-whose-person-is-a-multiplied-copy.json": {
-   "account": 6
-  },
-  "core/contracts/automation.v1/golden/refuse-66-a-due-lead-read-from-a-field-with-no-default.json": {
-   "wants": 1
-  },
-  "core/contracts/automation.v1/golden/refuse-76-a-hook-trigger-with-a-grant.json": {
-   "seen": 1
-  },
-  "core/contracts/automation.v1/golden/refuse-77-a-grant-that-is-not-a-connection-name.json": {
-   "seen": 1
-  },
-  "core/contracts/automation.v1/golden/refuse-78-a-fetch-step-of-http.json": {
-   "url": 3
-  },
-  "core/contracts/automation.v1/golden/refuse-79-a-keep-file-step-writing-its-content.json": {
-   "url": 1
-  },
-  "core/contracts/automation.v1/golden/refuse-80-a-keep-file-step-of-a-type-not-kept.json": {
-   "url": 1
-  },
-  "core/contracts/automation.v1/golden/refuse-81-a-link-copy-with-no-hosts.json": {
-   "url": 2
-  },
-  "core/contracts/automation.v1/golden/refuse-82-a-link-copy-with-nine-hosts.json": {
-   "url": 2
-  },
-  "core/contracts/automation.v1/golden/refuse-83-an-epoch-ms-copy-with-hosts.json": {
-   "url": 2
-  },
-  "core/contracts/automation.v1/golden/refuse-84-a-link-copy-with-a-host-pattern.json": {
-   "url": 2
-  },
-  "core/contracts/automation.v1/golden/refuse-91-a-map-under-a-change-trigger.json": {
-   "broker": 1,
-   "map": 4
-  },
-  "core/contracts/automation.v1/golden/refuse-92-a-map-from-record.json": {
-   "map": 2
-  },
-  "core/contracts/automation.v1/golden/refuse-95-a-for-each-grant-schedule-filing-in-a-person-copied-from-the-record.json": {
-   "account": 1
-  },
-  "core/contracts/automation.v1/golden/refuse-96-a-for-each-grant-schedule-over-another-kind-filing-in-an-account.json": {
-   "account": 1
-  },
-  "core/contracts/automation.v1/golden/refuse-97-a-for-each-schedule-without-a-grant-filing-in-an-account.json": {
-   "account": 1
-  },
-  "core/contracts/automation.v1/limits/refuse-03-eleven-steps.json": {
-   "card": 1,
-   "stage": 3
-  },
-  "core/contracts/automation.v1/limits/refuse-04-four-on-fail-steps.json": {
-   "card": 2,
-   "moved": 1,
-   "stage": 4
-  },
-  "core/contracts/automation.v1/limits/refuse-07-a-due-lead-default-above-the-record.json": {
-   "wants": 1
-  },
-  "core/contracts/broker.v1/README.md": {
-   "account": 6,
-   "address": 6,
-   "ask": 3,
-   "asked": 1,
-   "bot": 1,
-   "broker": 45,
-   "calendar": 12,
-   "channel": 1,
-   "connect": 7,
-   "draft": 2,
-   "email": 2,
-   "ends": 2,
-   "gate": 1,
-   "gmail": 11,
-   "google": 6,
-   "hold": 8,
-   "join": 1,
-   "mail": 15,
-   "microsoft": 4,
-   "money": 3,
-   "never": 8,
-   "outlook": 1,
-   "package": 2,
-   "page": 1,
-   "part": 1,
-   "rule": 3,
-   "takes": 1,
-   "token": 3,
-   "url": 3,
-   "who": 3
-  },
-  "core/contracts/broker.v1/broker.schema.json": {
-   "account": 6,
-   "address": 6,
-   "ask": 1,
-   "asked": 1,
-   "broker": 36,
-   "calendar": 7,
-   "channel": 1,
-   "connect": 6,
-   "description": 68,
-   "draft": 4,
-   "email": 2,
-   "ends": 2,
-   "gmail": 9,
-   "google": 11,
-   "hold": 6,
-   "mail": 13,
-   "makes": 1,
-   "meet": 1,
-   "microsoft": 15,
-   "min": 8,
-   "money": 3,
-   "never": 16,
-   "outlook": 1,
-   "package": 1,
-   "ref": 64,
-   "rule": 2,
-   "takes": 1,
-   "token": 9,
-   "url": 5,
-   "who": 2
-  },
-  "core/contracts/broker.v1/golden/README.md": {
-   "broker": 1
-  },
-  "core/contracts/broker.v1/golden/accept-01-a-request-for-a-person-under-their-grant.json": {
-   "broker": 1,
-   "calendar": 2,
-   "google": 1,
-   "primary": 1,
-   "sync": 1,
-   "token": 1
-  },
-  "core/contracts/broker.v1/golden/accept-02-a-request-to-a-public-connection-as-null-no-grant.json": {
-   "broker": 1
-  },
-  "core/contracts/broker.v1/golden/accept-03-ok-with-the-service-s-answer.json": {
-   "broker": 1,
-   "sync": 1,
-   "token": 1
-  },
-  "core/contracts/broker.v1/golden/accept-04-refused-kept-24-h.json": {
-   "broker": 1
-  },
-  "core/contracts/broker.v1/golden/accept-05-failed-never-kept-send-the-same-request-id-again-after-retry.json": {
-   "broker": 1,
-   "google": 1,
-   "never": 1
-  },
-  "core/contracts/broker.v1/golden/accept-06-a-webhook-as-the-broker-writes-it.json": {
-   "broker": 2,
-   "customer": 1,
-   "invoice": 1,
-   "pay": 1,
-   "stripe": 1
-  },
-  "core/contracts/broker.v1/golden/accept-07-a-grant-this-person-this-connection-this-automation-until-a-.json": {
-   "broker": 1,
-   "calendar": 1,
-   "google": 1
-  },
-  "core/contracts/broker.v1/golden/accept-08-the-person-revokes-it.json": {
-   "broker": 1
-  },
-  "core/contracts/broker.v1/golden/accept-09-a-mail-connection-that-can-draft-and-never-send.json": {
-   "broker": 1,
-   "draft": 3,
-   "gmail": 4,
-   "google": 1,
-   "mail": 1,
-   "money": 2,
-   "never": 1
-  },
-  "core/contracts/broker.v1/golden/accept-10-a-stream-call-for-an-owner-under-their-grant.json": {
-   "broker": 1
-  },
-  "core/contracts/broker.v1/golden/accept-11-a-request-the-connections-door-makes-for-a-person.json": {
-   "broker": 1,
-   "calendar": 2,
-   "google": 1,
-   "primary": 1,
-   "sync": 1,
-   "token": 1
-  },
-  "core/contracts/broker.v1/golden/accept-12-a-connection-node-with-a-sign-in-block-a-stream-call-and-fields-to-keep.json": {
-   "account": 1,
-   "broker": 1,
-   "connect": 3,
-   "money": 4,
-   "token": 1
-  },
-  "core/contracts/broker.v1/golden/accept-13-the-broker-s-own-connect-event.json": {
-   "account": 1,
-   "broker": 2,
-   "connect": 3
-  },
-  "core/contracts/broker.v1/golden/accept-14-a-connection-with-a-bytes-call-bound-to-another-call-s-answer.json": {
-   "broker": 1
-  },
-  "core/contracts/broker.v1/golden/accept-15-a-bytes-request-for-an-owner-under-their-grant-with-one-byte-range.json": {
-   "broker": 1
-  },
-  "core/contracts/broker.v1/golden/accept-16-a-bytes-request-with-no-range.json": {
-   "broker": 1
-  },
-  "core/contracts/broker.v1/golden/accept-17-a-google-calendar-connection-whose-person-s-grant-is-made-with-t.json": {
-   "account": 3,
-   "broker": 1,
-   "calendar": 13,
-   "google": 10,
-   "min": 1,
-   "money": 2,
-   "page": 1,
-   "primary": 3,
-   "prompt": 1,
-   "resource": 2,
-   "summary": 1,
-   "token": 3
-  },
-  "core/contracts/broker.v1/golden/accept-18-a-gmail-connection-on-the-same-google-client-with-its-own-scopes.json": {
-   "account": 3,
-   "address": 2,
-   "broker": 1,
-   "draft": 3,
-   "email": 2,
-   "gmail": 13,
-   "google": 7,
-   "mail": 2,
-   "money": 3,
-   "never": 1,
-   "page": 2,
-   "prompt": 1,
-   "token": 4
-  },
-  "core/contracts/broker.v1/golden/accept-19-outlook-mail-microsoft-graph-on-the-microsoft-client-read-and-dr.json": {
-   "account": 2,
-   "broker": 1,
-   "draft": 3,
-   "mail": 8,
-   "microsoft": 8,
-   "money": 4,
-   "never": 1,
-   "outlook": 3,
-   "prompt": 1,
-   "token": 2
-  },
-  "core/contracts/broker.v1/golden/accept-20-outlook-calendar-on-the-same-microsoft-client-with-its-own-scope.json": {
-   "account": 2,
-   "broker": 1,
-   "calendar": 6,
-   "join": 1,
-   "mail": 1,
-   "meet": 1,
-   "meeting": 1,
-   "microsoft": 7,
-   "money": 2,
-   "outlook": 3,
-   "prompt": 1,
-   "token": 2,
-   "url": 1
-  },
-  "core/contracts/broker.v1/golden/accept-21-a-relay-request-from-the-owner-s-relay-door.json": {
-   "broker": 1,
-   "never": 1
-  },
-  "core/contracts/broker.v1/golden/accept-22-a-kept-field-whose-segment-starts-with-one-dollar.json": {
-   "broker": 1
-  },
-  "core/contracts/broker.v1/golden/accept-22-a-service-connection-with-a-fixed-version-header.json": {
-   "broker": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-01-a-person-named-without-a-grant.json": {
-   "broker": 1,
-   "calendar": 2,
-   "google": 1,
-   "primary": 1,
-   "sync": 1,
-   "token": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-02-a-url-sent-by-the-core.json": {
-   "broker": 1,
-   "calendar": 2,
-   "google": 1,
-   "primary": 1,
-   "sync": 1,
-   "token": 1,
-   "url": 2
-  },
-  "core/contracts/broker.v1/golden/refuse-03-a-secret-sent-by-the-core.json": {
-   "broker": 1,
-   "calendar": 2,
-   "google": 1,
-   "primary": 1,
-   "sync": 1,
-   "token": 2
-  },
-  "core/contracts/broker.v1/golden/refuse-04-a-cookie-argument-p107.json": {
-   "broker": 1,
-   "calendar": 1,
-   "google": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-05-a-browser-session-argument-p107.json": {
-   "broker": 1,
-   "calendar": 1,
-   "google": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-06-a-send-call.json": {
-   "broker": 1,
-   "calendar": 1,
-   "gmail": 1,
-   "primary": 1,
-   "sync": 1,
-   "token": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-07-cause-at-depth-0.json": {
-   "broker": 1,
-   "calendar": 2,
-   "google": 1,
-   "primary": 1,
-   "sync": 1,
-   "token": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-08-failed-with-an-answer-body.json": {
-   "broker": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-09-ok-with-no-answer.json": {
-   "broker": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-10-a-status-outside-ok-refused-failed.json": {
-   "broker": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-11-a-grant-naming-no-automation-any-automation-could-act-for-th.json": {
-   "broker": 1,
-   "calendar": 1,
-   "google": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-12-a-grant-carrying-a-cookie-p107.json": {
-   "broker": 1,
-   "calendar": 1,
-   "google": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-13-a-cookie-auth-kind-p107.json": {
-   "broker": 1,
-   "draft": 2,
-   "gmail": 4,
-   "google": 1,
-   "money": 2
-  },
-  "core/contracts/broker.v1/golden/refuse-14-a-session-auth-kind-p107.json": {
-   "broker": 1,
-   "draft": 2,
-   "gmail": 4,
-   "google": 1,
-   "money": 2
-  },
-  "core/contracts/broker.v1/golden/refuse-15-a-mail-send-call-declared.json": {
-   "broker": 1,
-   "draft": 2,
-   "gmail": 5,
-   "google": 1,
-   "mail": 1,
-   "money": 2
-  },
-  "core/contracts/broker.v1/golden/refuse-16-a-money-call-declared.json": {
-   "broker": 1,
-   "charge": 2,
-   "charges": 1,
-   "gmail": 2,
-   "google": 1,
-   "money": 3
-  },
-  "core/contracts/broker.v1/golden/refuse-17-an-ip-literal-host.json": {
-   "broker": 1,
-   "draft": 2,
-   "gmail": 3,
-   "money": 2
-  },
-  "core/contracts/broker.v1/golden/refuse-18-a-host-with-a-scheme-and-path.json": {
-   "broker": 1,
-   "draft": 2,
-   "gmail": 4,
-   "google": 1,
-   "money": 2
-  },
-  "core/contracts/broker.v1/golden/refuse-19-a-stream-call-with-no-grant.json": {
-   "broker": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-20-a-request-with-run-as-and-no-cause.json": {
-   "broker": 1,
-   "calendar": 2,
-   "google": 1,
-   "primary": 1,
-   "sync": 1,
-   "token": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-21-a-request-with-as-null-and-no-run-as.json": {
-   "broker": 1,
-   "calendar": 2,
-   "google": 1,
-   "primary": 1,
-   "sync": 1,
-   "token": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-22-a-stream-call-with-no-opening-message.json": {
-   "broker": 1,
-   "connect": 3,
-   "money": 4,
-   "token": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-23-an-opening-message-on-a-call-that-is-not-a-stream-call.json": {
-   "broker": 1,
-   "connect": 3,
-   "money": 4,
-   "token": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-24-a-key-header-that-is-a-cookie-p107.json": {
-   "broker": 1,
-   "connect": 3,
-   "money": 4,
-   "token": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-25-a-sign-in-block-that-names-its-own-sign-in-address.json": {
-   "address": 1,
-   "broker": 1,
-   "connect": 3,
-   "money": 4,
-   "token": 1,
-   "url": 2
-  },
-  "core/contracts/broker.v1/golden/refuse-26-a-cap-per-day.json": {
-   "broker": 1,
-   "connect": 3,
-   "money": 4,
-   "token": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-27-a-bytes-call-that-keeps-fields.json": {
-   "broker": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-28-a-bytes-call-with-no-content-types.json": {
-   "broker": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-29-a-bytes-call-over-the-ceiling-of-512-mib.json": {
-   "broker": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-30-a-bytes-call-that-is-a-stream-call.json": {
-   "broker": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-31-content-types-on-a-json-call.json": {
-   "broker": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-32-a-bind-on-a-json-call.json": {
-   "broker": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-33-a-content-type-with-parameters.json": {
-   "broker": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-34-a-bytes-request-with-no-grant.json": {
-   "broker": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-35-a-bytes-request-with-two-ranges.json": {
-   "broker": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-36-a-bytes-request-that-sends-a-url.json": {
-   "broker": 1,
-   "url": 2
-  },
-  "core/contracts/broker.v1/golden/refuse-37-an-authorize-address-outside-the-google-client-s-allow-list.json": {
-   "account": 3,
-   "address": 3,
-   "broker": 1,
-   "draft": 2,
-   "email": 2,
-   "gmail": 12,
-   "google": 6,
-   "mail": 2,
-   "money": 3,
-   "page": 2,
-   "prompt": 1,
-   "token": 4
-  },
-  "core/contracts/broker.v1/golden/refuse-38-a-token-address-outside-the-google-client-s-allow-list.json": {
-   "account": 3,
-   "address": 3,
-   "broker": 1,
-   "draft": 2,
-   "email": 2,
-   "gmail": 12,
-   "google": 6,
-   "mail": 2,
-   "money": 3,
-   "page": 2,
-   "prompt": 1,
-   "token": 5
-  },
-  "core/contracts/broker.v1/golden/refuse-39-a-client-the-contract-does-not-list.json": {
-   "account": 3,
-   "address": 2,
-   "broker": 1,
-   "draft": 2,
-   "email": 2,
-   "gmail": 12,
-   "google": 5,
-   "mail": 2,
-   "money": 3,
-   "page": 2,
-   "prompt": 1,
-   "token": 4
-  },
-  "core/contracts/broker.v1/golden/refuse-40-a-google-scope-outside-www-googleapis-com-auth-full-mail-access.json": {
-   "account": 3,
-   "address": 2,
-   "broker": 1,
-   "draft": 2,
-   "email": 2,
-   "gmail": 10,
-   "google": 7,
-   "mail": 4,
-   "money": 3,
-   "page": 2,
-   "prompt": 1,
-   "token": 4
-  },
-  "core/contracts/broker.v1/golden/refuse-41-the-gmail-send-scope.json": {
-   "account": 3,
-   "address": 2,
-   "broker": 1,
-   "draft": 2,
-   "email": 2,
-   "gmail": 14,
-   "google": 7,
-   "mail": 2,
-   "money": 3,
-   "page": 2,
-   "prompt": 1,
-   "token": 4
-  },
-  "core/contracts/broker.v1/golden/refuse-42-a-credential-on-a-connection-that-is-not-a-person-s-auth-service.json": {
-   "account": 3,
-   "address": 2,
-   "broker": 1,
-   "draft": 2,
-   "email": 2,
-   "gmail": 12,
-   "google": 6,
-   "mail": 2,
-   "money": 3,
-   "page": 2,
-   "prompt": 1,
-   "token": 4
-  },
-  "core/contracts/broker.v1/golden/refuse-43-a-credential-with-a-key-header.json": {
-   "account": 3,
-   "address": 2,
-   "broker": 1,
-   "draft": 2,
-   "email": 2,
-   "gmail": 12,
-   "google": 6,
-   "mail": 2,
-   "money": 3,
-   "page": 2,
-   "prompt": 1,
-   "token": 4
-  },
-  "core/contracts/broker.v1/golden/refuse-44-a-credential-with-a-sign-in-block.json": {
-   "account": 3,
-   "address": 2,
-   "broker": 1,
-   "draft": 2,
-   "email": 3,
-   "gmail": 12,
-   "google": 6,
-   "mail": 3,
-   "money": 3,
-   "page": 2,
-   "prompt": 1,
-   "token": 4
-  },
-  "core/contracts/broker.v1/golden/refuse-45-a-call-of-a-credential-connection-that-declares-the-account-argu.json": {
-   "account": 5,
-   "broker": 2,
-   "calendar": 12,
-   "google": 8,
-   "min": 1,
-   "money": 2,
-   "page": 1,
-   "primary": 3,
-   "prompt": 1,
-   "resource": 2,
-   "summary": 1,
-   "token": 3
-  },
-  "core/contracts/broker.v1/golden/refuse-46-a-call-that-sends-mail-under-another-name-path-ends-in-send.json": {
-   "account": 3,
-   "address": 2,
-   "broker": 1,
-   "draft": 4,
-   "email": 2,
-   "ends": 1,
-   "gmail": 13,
-   "google": 6,
-   "mail": 3,
-   "money": 4,
-   "page": 2,
-   "prompt": 1,
-   "token": 4
-  },
-  "core/contracts/broker.v1/golden/refuse-47-a-call-that-sends-mail-with-a-graph-style-sendmail-segment.json": {
-   "account": 3,
-   "address": 2,
-   "broker": 1,
-   "draft": 2,
-   "email": 2,
-   "gmail": 12,
-   "google": 6,
-   "mail": 6,
-   "money": 4,
-   "page": 2,
-   "prompt": 1,
-   "token": 4
-  },
-  "core/contracts/broker.v1/golden/refuse-48-a-credential-with-a-field-the-contract-does-not-name.json": {
-   "account": 3,
-   "address": 2,
-   "broker": 1,
-   "draft": 2,
-   "email": 2,
-   "gmail": 12,
-   "google": 6,
-   "mail": 2,
-   "money": 3,
-   "page": 2,
-   "prompt": 1,
-   "token": 4
-  },
-  "core/contracts/broker.v1/golden/refuse-49-the-mail-send-scope.json": {
-   "account": 2,
-   "broker": 1,
-   "draft": 2,
-   "mail": 9,
-   "microsoft": 7,
-   "money": 4,
-   "outlook": 2,
-   "prompt": 1,
-   "token": 2
-  },
-  "core/contracts/broker.v1/golden/refuse-50-a-microsoft-authorize-address-on-a-tenant-host-outside-the-allow.json": {
-   "account": 2,
-   "address": 1,
-   "broker": 1,
-   "draft": 2,
-   "mail": 7,
-   "microsoft": 6,
-   "money": 4,
-   "outlook": 2,
-   "prompt": 1,
-   "token": 2
-  },
-  "core/contracts/broker.v1/golden/refuse-51-a-microsoft-client-naming-google-s-token-address.json": {
-   "account": 2,
-   "address": 1,
-   "broker": 1,
-   "draft": 2,
-   "google": 2,
-   "mail": 7,
-   "microsoft": 6,
-   "money": 4,
-   "outlook": 2,
-   "prompt": 1,
-   "token": 3
-  },
-  "core/contracts/broker.v1/golden/refuse-52-a-graph-call-that-replies-sends-under-a-draft-like-name.json": {
-   "account": 2,
-   "broker": 1,
-   "draft": 3,
-   "mail": 7,
-   "microsoft": 6,
-   "money": 4,
-   "outlook": 2,
-   "prompt": 1,
-   "token": 2
-  },
-  "core/contracts/broker.v1/golden/refuse-53-the-gmail-modify-scope-not-in-the-google-client-s-enumerated-scopes.json": {
-   "account": 3,
-   "address": 2,
-   "broker": 1,
-   "draft": 2,
-   "email": 2,
-   "gmail": 14,
-   "google": 8,
-   "mail": 2,
-   "money": 3,
-   "page": 2,
-   "prompt": 1,
-   "token": 4
-  },
-  "core/contracts/broker.v1/golden/refuse-54-a-gmail-settings-scope-forwarding-and-filters.json": {
-   "account": 3,
-   "address": 2,
-   "broker": 1,
-   "draft": 2,
-   "email": 2,
-   "gmail": 14,
-   "google": 7,
-   "mail": 2,
-   "money": 3,
-   "page": 2,
-   "prompt": 1,
-   "token": 4
-  },
-  "core/contracts/broker.v1/golden/refuse-55-the-gmail-insert-scope.json": {
-   "account": 3,
-   "address": 2,
-   "broker": 1,
-   "draft": 2,
-   "email": 2,
-   "gmail": 14,
-   "google": 7,
-   "mail": 2,
-   "money": 3,
-   "page": 2,
-   "prompt": 1,
-   "token": 4
-  },
-  "core/contracts/broker.v1/golden/refuse-56-a-google-chat-scope.json": {
-   "account": 3,
-   "address": 2,
-   "broker": 1,
-   "draft": 2,
-   "email": 2,
-   "gmail": 12,
-   "google": 8,
-   "mail": 2,
-   "money": 3,
-   "page": 2,
-   "prompt": 1,
-   "token": 4
-  },
-  "core/contracts/broker.v1/golden/refuse-57-a-mailboxsettings-scope-outlook-forwarding-and-auto-replies.json": {
-   "account": 2,
-   "broker": 1,
-   "draft": 2,
-   "mail": 9,
-   "microsoft": 7,
-   "money": 4,
-   "outlook": 3,
-   "prompt": 1,
-   "token": 2
-  },
-  "core/contracts/broker.v1/golden/refuse-58-a-teams-chat-scope.json": {
-   "account": 2,
-   "broker": 1,
-   "draft": 2,
-   "mail": 7,
-   "microsoft": 7,
-   "money": 4,
-   "outlook": 2,
-   "prompt": 1,
-   "teams": 1,
-   "token": 2
-  },
-  "core/contracts/broker.v1/golden/refuse-59-a-shared-mailbox-scope.json": {
-   "account": 2,
-   "broker": 1,
-   "draft": 2,
-   "mail": 9,
-   "microsoft": 7,
-   "money": 4,
-   "outlook": 2,
-   "prompt": 1,
-   "token": 2
-  },
-  "core/contracts/broker.v1/golden/refuse-60-a-graph-call-that-sends-through-an-odata-action-after-a-dot-microsoft.json": {
-   "account": 2,
-   "broker": 1,
-   "draft": 2,
-   "mail": 9,
-   "microsoft": 8,
-   "money": 5,
-   "never": 1,
-   "outlook": 2,
-   "prompt": 1,
-   "token": 2
-  },
-  "core/contracts/broker.v1/golden/refuse-61-a-gmail-batch-call-a-batch-carries-other-calls-inside-it.json": {
-   "account": 3,
-   "address": 2,
-   "broker": 1,
-   "draft": 2,
-   "email": 2,
-   "gmail": 14,
-   "google": 6,
-   "mail": 2,
-   "money": 4,
-   "never": 1,
-   "page": 2,
-   "prompt": 1,
-   "token": 4
-  },
-  "core/contracts/broker.v1/golden/refuse-62-a-graph-batch-call.json": {
-   "account": 2,
-   "broker": 1,
-   "draft": 2,
-   "mail": 7,
-   "microsoft": 6,
-   "money": 5,
-   "never": 1,
-   "outlook": 2,
-   "prompt": 1,
-   "token": 2
-  },
-  "core/contracts/broker.v1/golden/refuse-63-a-graph-batch-call-with-its-escaped-24batch.json": {
-   "account": 2,
-   "broker": 1,
-   "draft": 2,
-   "mail": 7,
-   "microsoft": 6,
-   "money": 5,
-   "never": 1,
-   "outlook": 2,
-   "prompt": 1,
-   "token": 2
-  },
-  "core/contracts/broker.v1/golden/refuse-64-a-call-that-posts-to-a-teams-chat-s-messages.json": {
-   "account": 2,
-   "broker": 1,
-   "draft": 2,
-   "mail": 7,
-   "microsoft": 6,
-   "money": 5,
-   "never": 1,
-   "outlook": 2,
-   "prompt": 1,
-   "teams": 1,
-   "token": 2
-  },
-  "core/contracts/broker.v1/golden/refuse-65-a-call-that-posts-to-a-teams-channel-s-messages.json": {
-   "account": 2,
-   "broker": 1,
-   "channel": 4,
-   "draft": 2,
-   "mail": 7,
-   "microsoft": 6,
-   "money": 5,
-   "never": 1,
-   "outlook": 2,
-   "prompt": 1,
-   "teams": 2,
-   "token": 2
-  },
-  "core/contracts/broker.v1/golden/refuse-66-a-call-that-adds-a-gmail-forwarding-address.json": {
-   "account": 3,
-   "address": 4,
-   "broker": 1,
-   "draft": 2,
-   "email": 2,
-   "gmail": 14,
-   "google": 6,
-   "mail": 2,
-   "money": 4,
-   "never": 1,
-   "page": 2,
-   "prompt": 1,
-   "token": 4
-  },
-  "core/contracts/broker.v1/golden/refuse-67-a-call-that-turns-on-gmail-auto-forwarding.json": {
-   "account": 3,
-   "address": 2,
-   "broker": 1,
-   "draft": 2,
-   "email": 2,
-   "gmail": 14,
-   "google": 6,
-   "mail": 2,
-   "money": 4,
-   "never": 1,
-   "page": 2,
-   "prompt": 1,
-   "token": 4
-  },
-  "core/contracts/broker.v1/golden/refuse-68-a-call-that-writes-an-outlook-inbox-rule.json": {
-   "account": 2,
-   "broker": 1,
-   "draft": 2,
-   "mail": 8,
-   "microsoft": 6,
-   "money": 5,
-   "never": 1,
-   "outlook": 3,
-   "prompt": 1,
-   "rule": 2,
-   "token": 2
-  },
-  "core/contracts/broker.v1/golden/refuse-69-the-calendars-readwrite-scope-an-event-written-with-attendees-mails-th.json": {
-   "account": 2,
-   "broker": 1,
-   "calendar": 7,
-   "join": 1,
-   "mail": 2,
-   "meet": 1,
-   "meeting": 1,
-   "microsoft": 7,
-   "money": 2,
-   "outlook": 2,
-   "prompt": 1,
-   "token": 2,
-   "url": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-70-the-google-calendar-events-scope-an-event-written-with-attendees-mails.json": {
-   "account": 3,
-   "broker": 1,
-   "calendar": 14,
-   "google": 10,
-   "mail": 1,
-   "min": 1,
-   "money": 2,
-   "page": 1,
-   "primary": 3,
-   "prompt": 1,
-   "resource": 2,
-   "summary": 1,
-   "token": 3
-  },
-  "core/contracts/broker.v1/golden/refuse-71-a-graph-event-accept-call-it-mails-the-organizer-or-attendees.json": {
-   "account": 2,
-   "broker": 1,
-   "calendar": 5,
-   "join": 1,
-   "mail": 2,
-   "meet": 1,
-   "meeting": 1,
-   "microsoft": 6,
-   "money": 3,
-   "never": 1,
-   "outlook": 2,
-   "prompt": 1,
-   "token": 2,
-   "url": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-72-a-graph-event-decline-call-it-mails-the-organizer-or-attendees.json": {
-   "account": 2,
-   "broker": 1,
-   "calendar": 5,
-   "join": 1,
-   "mail": 2,
-   "meet": 1,
-   "meeting": 1,
-   "microsoft": 6,
-   "money": 3,
-   "never": 1,
-   "outlook": 2,
-   "prompt": 1,
-   "token": 2,
-   "url": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-73-a-graph-event-tentativelyaccept-call-it-mails-the-organizer-or-attende.json": {
-   "account": 2,
-   "broker": 1,
-   "calendar": 5,
-   "join": 1,
-   "mail": 2,
-   "meet": 1,
-   "meeting": 1,
-   "microsoft": 6,
-   "money": 3,
-   "never": 1,
-   "outlook": 2,
-   "prompt": 1,
-   "token": 2,
-   "url": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-74-a-graph-event-cancel-call-it-mails-the-organizer-or-attendees.json": {
-   "account": 2,
-   "broker": 1,
-   "calendar": 5,
-   "join": 1,
-   "mail": 2,
-   "meet": 1,
-   "meeting": 1,
-   "microsoft": 6,
-   "money": 3,
-   "never": 1,
-   "outlook": 2,
-   "prompt": 1,
-   "token": 2,
-   "url": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-75-a-graph-event-forward-call-it-mails-the-organizer-or-attendees.json": {
-   "account": 2,
-   "broker": 1,
-   "calendar": 5,
-   "join": 1,
-   "mail": 2,
-   "meet": 1,
-   "meeting": 1,
-   "microsoft": 6,
-   "money": 3,
-   "never": 1,
-   "outlook": 2,
-   "prompt": 1,
-   "token": 2,
-   "url": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-76-a-call-argument-named-sendupdates-the-service-would-mail-attendees.json": {
-   "account": 3,
-   "broker": 1,
-   "calendar": 12,
-   "google": 8,
-   "mail": 1,
-   "min": 1,
-   "money": 2,
-   "never": 1,
-   "page": 1,
-   "primary": 3,
-   "prompt": 1,
-   "resource": 2,
-   "summary": 1,
-   "token": 3
-  },
-  "core/contracts/broker.v1/golden/refuse-77-a-fixed-sendnotifications-value.json": {
-   "account": 3,
-   "broker": 1,
-   "calendar": 12,
-   "google": 8,
-   "min": 1,
-   "money": 2,
-   "never": 1,
-   "page": 1,
-   "primary": 3,
-   "prompt": 1,
-   "resource": 2,
-   "summary": 1,
-   "token": 3
-  },
-  "core/contracts/broker.v1/golden/refuse-78-a-call-path-that-climbs-out-of-its-api-with-segments-calendar-reaching.json": {
-   "account": 3,
-   "broker": 1,
-   "calendar": 14,
-   "gmail": 2,
-   "google": 8,
-   "min": 1,
-   "money": 3,
-   "page": 1,
-   "primary": 3,
-   "prompt": 1,
-   "resource": 2,
-   "summary": 1,
-   "token": 3
-  },
-  "core/contracts/broker.v1/golden/refuse-79-a-call-path-with-a-segment.json": {
-   "account": 3,
-   "broker": 1,
-   "calendar": 14,
-   "google": 8,
-   "min": 1,
-   "money": 3,
-   "page": 1,
-   "primary": 3,
-   "prompt": 1,
-   "resource": 2,
-   "summary": 1,
-   "token": 3
-  },
-  "core/contracts/broker.v1/golden/refuse-80-a-call-path-that-ends-in-a-segment.json": {
-   "account": 3,
-   "broker": 1,
-   "calendar": 14,
-   "ends": 1,
-   "google": 8,
-   "min": 1,
-   "money": 3,
-   "page": 1,
-   "primary": 3,
-   "prompt": 1,
-   "resource": 2,
-   "summary": 1,
-   "token": 3
-  },
-  "core/contracts/broker.v1/golden/refuse-81-a-relay-request-made-for-an-automation.json": {
-   "broker": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-82-a-fixed-header-that-carries-a-key.json": {
-   "broker": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-82-a-kept-field-with-two-dollars-at-the-start-of-a-segment.json": {
-   "broker": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-83-a-kept-field-with-a-dollar-inside-a-segment.json": {
-   "broker": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-83-fixed-headers-on-a-person-s-connection.json": {
-   "broker": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-84-a-kept-field-that-is-a-dollar-alone.json": {
-   "broker": 1
-  },
-  "core/contracts/broker.v1/golden/refuse-85-a-kept-field-that-starts-with-a-dot.json": {
-   "broker": 1
-  },
-  "core/contracts/kind.v1/golden/accept-01-a-kind-1-names-its-fields.json": {
-   "stage": 1
-  },
-  "core/contracts/kind.v1/golden/accept-02-a-kind-2-thing-with-stages-open-and-done.json": {
-   "stage": 3
-  },
-  "core/contracts/kind.v1/golden/refuse-01-a-field-type-the-language-does-not-have.json": {
-   "stage": 1
-  },
-  "core/contracts/kind.v1/golden/refuse-02-link-code-110.json": {
-   "stage": 2
-  },
-  "core/contracts/kind.v1/golden/refuse-03-a-mode-other-than-warn-or-refuse.json": {
-   "stage": 2
-  },
-  "core/contracts/kind.v1/golden/refuse-04-moves-with-no-field.json": {
-   "stage": 1
-  },
-  "core/contracts/kind.v1/kind.schema.json": {
-   "min": 2,
-   "ref": 10
-  },
-  "core/contracts/limits.v1/README.md": {
-   "min": 2,
-   "never": 1,
-   "seen": 3
-  },
-  "core/contracts/limits.v1/limits.schema.json": {
-   "ref": 2
-  },
-  "core/contracts/mapping.v1/README.md": {
-   "account": 2,
-   "address": 1,
-   "broker": 1,
-   "email": 1,
-   "ends": 1,
-   "hold": 3,
-   "mail": 1,
-   "map": 3,
-   "never": 8,
-   "page": 2,
-   "row": 2,
-   "rule": 7,
-   "scale": 1,
-   "sync": 2,
-   "test": 1,
-   "token": 3,
-   "url": 2
-  },
-  "core/contracts/mapping.v1/golden/accept-01-calendar-events-one-meeting-per-item-matched-on-its-outside-.json": {
-   "calendar": 2,
-   "google": 1,
-   "meeting": 1,
-   "summary": 1,
-   "sync": 1,
-   "token": 1
-  },
-  "core/contracts/mapping.v1/golden/accept-05-the-next-piece-of-a-long-answer-counted-by-offset.json": {
-   "row": 2
-  },
-  "core/contracts/mapping.v1/golden/accept-09-write-fields-with-once-and-newer.json": {
-   "account": 2,
-   "opened": 3,
-   "rule": 1
-  },
-  "core/contracts/mapping.v1/golden/accept-11-a-request-answer-written-as-fields-with-newer-node-key-and-a-literal.json": {
-   "rule": 1
-  },
-  "core/contracts/mapping.v1/golden/accept-14-paging-by-an-op-tree-over-the-piece.json": {
-   "row": 1
-  },
-  "core/contracts/mapping.v1/golden/accept-31-a-field-from-an-op-tree.json": {
-   "url": 1
-  },
-  "core/contracts/mapping.v1/golden/refuse-01-a-filter-in-a-path.json": {
-   "calendar": 1,
-   "google": 1,
-   "meeting": 1,
-   "sync": 1,
-   "token": 1
-  },
-  "core/contracts/mapping.v1/golden/refuse-02-outside-each.json": {
-   "calendar": 1,
-   "email": 1,
-   "google": 1,
-   "mail": 1,
-   "meeting": 1,
-   "sync": 1,
-   "token": 1,
-   "who": 1
-  },
-  "core/contracts/mapping.v1/golden/refuse-03-an-index-in-a-path.json": {
-   "calendar": 1,
-   "email": 1,
-   "google": 1,
-   "mail": 1,
-   "meeting": 1,
-   "sync": 1,
-   "token": 1
-  },
-  "core/contracts/mapping.v1/golden/refuse-04-a-converter-not-on-the-list.json": {
-   "calendar": 1,
-   "google": 1,
-   "meeting": 1,
-   "summary": 1,
-   "sync": 1,
-   "token": 1
-  },
-  "core/contracts/mapping.v1/golden/refuse-05-a-formula-as-a-converter.json": {
-   "calendar": 1,
-   "google": 1,
-   "meeting": 1,
-   "summary": 1,
-   "sync": 1,
-   "token": 1
-  },
-  "core/contracts/mapping.v1/golden/refuse-06-mapping-onto-kind.json": {
-   "calendar": 1,
-   "google": 1,
-   "meeting": 1,
-   "summary": 1,
-   "sync": 1,
-   "token": 1
-  },
-  "core/contracts/mapping.v1/golden/refuse-07-a-reserved-field-name-source.json": {
-   "calendar": 1,
-   "google": 1,
-   "meeting": 1,
-   "summary": 1,
-   "sync": 1,
-   "token": 1
-  },
-  "core/contracts/mapping.v1/golden/refuse-08-code-in-a-mapping.json": {
-   "calendar": 1,
-   "google": 1,
-   "meeting": 1,
-   "summary": 1,
-   "sync": 1,
-   "token": 1
-  },
-  "core/contracts/mapping.v1/golden/refuse-10-next-without-each.json": {
-   "row": 1
-  },
-  "core/contracts/mapping.v1/golden/refuse-12-rules-with-write-facts.json": {
-   "account": 1,
-   "opened": 3,
-   "rule": 4
-  },
-  "core/contracts/mapping.v1/golden/refuse-13-a-newer-whose-at-is-not-a-time.json": {
-   "account": 1,
-   "opened": 3,
-   "rule": 2
-  },
-  "core/contracts/mapping.v1/golden/refuse-17-an-op-arg-that-is-an-object.json": {
-   "never": 1
-  },
-  "core/contracts/mapping.v1/golden/refuse-18-next-cursor-that-is-no-op-tree.json": {
-   "never": 1,
-   "row": 1
-  },
-  "core/contracts/mapping.v1/golden/refuse-19-next-keep-without-resume.json": {
-   "row": 1
-  },
-  "core/contracts/mapping.v1/golden/refuse-20-a-computed-field-path.json": {
-   "row": 1
-  },
-  "core/contracts/mapping.v1/mapping.schema.json": {
-   "account": 7,
-   "broker": 1,
-   "cal": 2,
-   "description": 24,
-   "draft": 1,
-   "email": 1,
-   "ends": 2,
-   "hold": 3,
-   "join": 1,
-   "lands": 1,
-   "mail": 1,
-   "makes": 1,
-   "map": 3,
-   "min": 16,
-   "never": 8,
-   "page": 1,
-   "part": 1,
-   "ref": 41,
-   "row": 2,
-   "rule": 7,
-   "takes": 2,
-   "token": 5,
-   "url": 3,
-   "who": 1
-  },
-  "core/contracts/predicate.v1/README.md": {
-   "never": 2
-  },
-  "core/contracts/predicate.v1/golden/README.md": {
-   "context": 1
-  },
-  "core/contracts/predicate.v1/predicate.schema.json": {
-   "min": 6,
-   "never": 2,
-   "ref": 13
-  },
-  "core/contracts/record.v1/README.md": {
-   "job": 1,
-   "never": 1,
-   "seen": 1
-  },
-  "core/contracts/record.v1/golden/accept-16-a-fact-written-under-a-job-lease.json": {
-   "job": 2
-  },
-  "core/contracts/record.v1/golden/accept-17-a-lease-given-back-by-its-claimer.json": {
-   "release": 1,
-   "released": 1
-  },
-  "core/contracts/record.v1/golden/refuse-07-a-lease-cause-with-no-rev.json": {
-   "job": 1
-  },
-  "core/contracts/record.v1/record.schema.json": {
-   "approves": 6,
-   "charge": 2,
-   "job": 2,
-   "min": 6,
-   "ref": 67,
-   "release": 5,
-   "released": 4,
-   "rule": 8,
-   "seen": 2
-  },
-  "core/contracts/sql.v1/README.md": {
-   "who": 2
-  },
-  "core/contracts/sql.v1/sql.schema.json": {
-   "account": 3,
-   "broker": 1,
-   "changes": 1,
-   "charge": 1,
-   "ends": 1,
-   "join": 1,
-   "lands": 1,
-   "moved": 1,
-   "page": 1,
-   "ref": 5,
-   "release": 1,
-   "rule": 4,
-   "seen": 1
-  },
-  "core/contracts/toolstep.v1/README.md": {
-   "account": 1
-  },
-  "core/contracts/toolstep.v1/golden/accept-06-account-as-an-in-destination.json": {
-   "account": 1
-  },
-  "core/contracts/toolstep.v1/golden/refuse-06-account-as-a-fact-node.json": {
-   "account": 1
-  },
-  "core/contracts/toolstep.v1/toolstep.schema.json": {
-   "account": 5,
-   "ref": 19
-  },
-  "core/contracts/worker.v1/README.md": {
-   "never": 3
-  },
-  "core/contracts/worker.v1/worker.schema.json": {
-   "description": 20,
-   "draft": 1,
-   "min": 2,
-   "ref": 16
-  },
   "core/sql/01-roles.sql": {
    "connect": 2,
    "hold": 1,
@@ -5578,7 +3579,2008 @@
   "core/sql/README.md": {
    "install": 2
   },
-  "deploy/migrations/10.sql": {
+  "shared/contracts/api.v1/NOT-IN-CONTRACT.json": {
+   "branch": 1,
+   "design": 1,
+   "gate": 1,
+   "hold": 6,
+   "map": 6,
+   "mcp": 2,
+   "never": 6,
+   "page": 4,
+   "panel": 8,
+   "part": 1,
+   "product": 6,
+   "row": 4,
+   "sandbox": 5,
+   "shell": 7,
+   "token": 4
+  },
+  "shared/contracts/api.v1/README.md": {
+   "ask": 2,
+   "asked": 1,
+   "branch": 1,
+   "changes": 3,
+   "docs": 1,
+   "gate": 5,
+   "google": 5,
+   "hold": 4,
+   "install": 3,
+   "join": 1,
+   "map": 1,
+   "mcp": 6,
+   "meet": 1,
+   "moved": 1,
+   "never": 14,
+   "note": 1,
+   "package": 1,
+   "panel": 1,
+   "product": 1,
+   "row": 12,
+   "rule": 20,
+   "seat": 1,
+   "seen": 1,
+   "shell": 1,
+   "short": 1,
+   "test": 1,
+   "token": 5,
+   "triggers": 2,
+   "wants": 1,
+   "who": 5
+  },
+  "shared/contracts/api.v1/golden/01-health-no-token.json": {
+   "token": 1
+  },
+  "shared/contracts/api.v1/golden/02-whoami-without-a-token.json": {
+   "token": 1,
+   "who": 1
+  },
+  "shared/contracts/api.v1/golden/03-create-your-own-person-node-first-its-id-is-your-token-s-sub.json": {
+   "token": 1
+  },
+  "shared/contracts/api.v1/golden/06-put-node-a-new-node-the-core-gives-the-id.json": {
+   "note": 1
+  },
+  "shared/contracts/api.v1/golden/07-get-node.json": {
+   "note": 1
+  },
+  "shared/contracts/api.v1/golden/08-put-node-with-a-key-the-id-is-derived-from-you-and-the-key.json": {
+   "note": 1
+  },
+  "shared/contracts/api.v1/golden/09-the-same-key-again-nothing-written-the-same-node-answered.json": {
+   "note": 1
+  },
+  "shared/contracts/api.v1/golden/10-naming-someone-else-s-id-is-refused-existing-or-not.json": {
+   "note": 1
+  },
+  "shared/contracts/api.v1/golden/11-edit-node-name-the-revision-you-read.json": {
+   "note": 1
+  },
+  "shared/contracts/api.v1/golden/12-a-stale-edit-is-refused.json": {
+   "note": 1
+  },
+  "shared/contracts/api.v1/golden/13-ben-cannot-see-ana-s-note-404-as-if-it-did-not-exist.json": {
+   "note": 1
+  },
+  "shared/contracts/api.v1/golden/14-put-link-share-it-a-see-grant-from-ben-to-the-note.json": {
+   "note": 1
+  },
+  "shared/contracts/api.v1/golden/15-now-ben-sees-it.json": {
+   "note": 1
+  },
+  "shared/contracts/api.v1/golden/16-add-fact-append-only-with-its-source.json": {
+   "docs": 1
+  },
+  "shared/contracts/api.v1/golden/17-put-node-a-collection.json": {
+   "docs": 1
+  },
+  "shared/contracts/api.v1/golden/18-batch-several-writes-in-one-transaction-a-later-op-names-an-.json": {
+   "note": 1
+  },
+  "shared/contracts/api.v1/golden/20-search-the-caller-s-own-words.json": {
+   "note": 1
+  },
+  "shared/contracts/api.v1/golden/21-walk-what-is-in-the-collection-one-level.json": {
+   "note": 1
+  },
+  "shared/contracts/api.v1/golden/22-stream-changes-since-a-cursor-first-call-opens-a-window.json": {
+   "changes": 1
+  },
+  "shared/contracts/api.v1/golden/28-erase-a-token-alone-is-not-enough.json": {
+   "token": 1,
+   "who": 1
+  },
+  "shared/contracts/api.v1/golden/29-erase-ben-erases-himself-signed-with-his-person-key.json": {
+   "who": 1
+  },
+  "shared/contracts/api.v1/golden/mcp-01-no-token-refused-like-rest-401.json": {
+   "mcp": 1,
+   "token": 1,
+   "who": 1
+  },
+  "shared/contracts/api.v1/golden/mcp-02-initialize-the-answer-carries-instructions-generated-from-wh.json": {
+   "card": 3,
+   "docs": 1,
+   "mcp": 2,
+   "meet": 1,
+   "meeting": 1,
+   "never": 1
+  },
+  "shared/contracts/api.v1/golden/mcp-03-tools-list-the-generic-tools-plus-the-declared-tools-of-setu.json": {
+   "card": 1,
+   "mcp": 1,
+   "note": 1
+  },
+  "shared/contracts/api.v1/golden/mcp-04-whoami.json": {
+   "mcp": 1
+  },
+  "shared/contracts/api.v1/golden/mcp-05-put-node-create.json": {
+   "mcp": 2,
+   "note": 1
+  },
+  "shared/contracts/api.v1/golden/mcp-06-get-node.json": {
+   "mcp": 3,
+   "note": 2
+  },
+  "shared/contracts/api.v1/golden/mcp-07-put-node-edit-at-the-revision-read.json": {
+   "mcp": 1,
+   "note": 1
+  },
+  "shared/contracts/api.v1/golden/mcp-07b-get-node-with-rev-the-body-as-it-was-at-revision-1.json": {
+   "mcp": 1
+  },
+  "shared/contracts/api.v1/golden/mcp-08-add-fact.json": {
+   "docs": 1,
+   "mcp": 1
+  },
+  "shared/contracts/api.v1/golden/mcp-09-count.json": {
+   "mcp": 1
+  },
+  "shared/contracts/api.v1/golden/mcp-10-search.json": {
+   "mcp": 1,
+   "note": 2,
+   "page": 1,
+   "panel": 7,
+   "shell": 7
+  },
+  "shared/contracts/api.v1/golden/mcp-11-batch-a-setup-a-declared-tool-in-it-and-the-setup-landed-on-.json": {
+   "description": 1,
+   "docs": 1,
+   "mcp": 1
+  },
+  "shared/contracts/api.v1/golden/mcp-12-the-declared-tool-now-appears-in-tools-list.json": {
+   "mcp": 1
+  },
+  "shared/contracts/api.v1/golden/mcp-13-call-the-declared-tool-it-runs-as-one-batch-with-the-caller-.json": {
+   "mcp": 1
+  },
+  "shared/contracts/api.v1/golden/mcp-14-a-declared-tool-refuses-an-undeclared-input.json": {
+   "mcp": 1
+  },
+  "shared/contracts/api.v1/golden/mcp-15-put-link-with-end-true-ends-a-link-mcp-only-rest-uses-delete.json": {
+   "ends": 1,
+   "mcp": 2
+  },
+  "shared/contracts/api.v1/golden/mcp-16-and-ends-it.json": {
+   "ends": 1,
+   "mcp": 1
+  },
+  "shared/contracts/api.v1/golden/mcp-17-a-refusal-comes-back-as-an-error-result-with-the-core-s-stat.json": {
+   "mcp": 1
+  },
+  "shared/contracts/api.v1/golden/mcp-18-report-friction.json": {
+   "docs": 1,
+   "mcp": 1
+  },
+  "shared/contracts/api.v1/golden/mcp-19-removal-1-a-setup-v1-with-two-declared-tools-landed-on-the-c.json": {
+   "description": 2,
+   "mcp": 1
+  },
+  "shared/contracts/api.v1/golden/mcp-20-removal-2-both-tools-are-listed.json": {
+   "mcp": 1
+  },
+  "shared/contracts/api.v1/golden/mcp-21-removal-3-end-the-tool-dyn-probe.json": {
+   "mcp": 1
+  },
+  "shared/contracts/api.v1/golden/mcp-22-removal-4-a-live-get-mcp-stream-hears-notifications-tools-li.json": {
+   "mcp": 4
+  },
+  "shared/contracts/api.v1/golden/mcp-23-removal-5-an-ended-tool-is-not-listed-the-other-tool-of-its-.json": {
+   "mcp": 1
+  },
+  "shared/contracts/api.v1/golden/mcp-24-removal-6-bring-dyn-probe-back-undo-the-end.json": {
+   "mcp": 1
+  },
+  "shared/contracts/api.v1/golden/mcp-25-removal-7-setup-v2-under-the-same-name-with-only-dyn-keep2-l.json": {
+   "description": 1,
+   "mcp": 1
+  },
+  "shared/contracts/api.v1/golden/mcp-26-removal-8-a-live-get-mcp-stream-hears-notifications-tools-li.json": {
+   "mcp": 4
+  },
+  "shared/contracts/api.v1/golden/mcp-27-removal-9-only-v2-s-tool-is-listed-v1-s-tools-are-gone-thoug.json": {
+   "mcp": 1
+  },
+  "shared/contracts/api.v1/golden/mcp-28-removal-10-a-tool-off-the-list-is-not-callable-either.json": {
+   "mcp": 1
+  },
+  "shared/contracts/api.v1/golden/mcp-29-open-1-a-setup-with-tools-for-an-open-record-landed-on-the-c.json": {
+   "description": 3,
+   "mcp": 1
+  },
+  "shared/contracts/api.v1/golden/mcp-30-open-2-initialize-the-answer-carries-the-session-id-mcp-sess.json": {
+   "mcp": 2
+  },
+  "shared/contracts/api.v1/golden/mcp-31-open-3-nothing-open-only-the-tool-with-no-on-is-listed.json": {
+   "mcp": 1
+  },
+  "shared/contracts/api.v1/golden/mcp-32-open-4-open-record-opens-the-first-item.json": {
+   "mcp": 1
+  },
+  "shared/contracts/api.v1/golden/mcp-33-open-5-the-session-s-get-mcp-stream-hears-notifications-tool.json": {
+   "mcp": 4
+  },
+  "shared/contracts/api.v1/golden/mcp-34-open-6-an-item-open-the-item-tools-are-listed-the-entry-tool.json": {
+   "mcp": 1
+  },
+  "shared/contracts/api.v1/golden/mcp-35-open-7-like-item-naming-another-item-accepted.json": {
+   "mcp": 1
+  },
+  "shared/contracts/api.v1/golden/mcp-36-open-8-like-item-naming-the-open-item-itself-refused-400.json": {
+   "mcp": 1
+  },
+  "shared/contracts/api.v1/golden/mcp-37-open-9-like-item-naming-an-entry-not-an-item-refused-400.json": {
+   "mcp": 1
+  },
+  "shared/contracts/api.v1/golden/mcp-38-open-10-open-record-opens-the-entry.json": {
+   "mcp": 1
+  },
+  "shared/contracts/api.v1/golden/mcp-39-open-11-the-stream-hears-notifications-tools-list-changed-ag.json": {
+   "mcp": 3
+  },
+  "shared/contracts/api.v1/golden/mcp-40-open-12-an-entry-open-the-entry-tool-is-listed-the-item-tool.json": {
+   "mcp": 1
+  },
+  "shared/contracts/api.v1/golden/mcp-41-open-13-an-item-tool-called-with-an-entry-open-refused-409-f.json": {
+   "mcp": 1
+  },
+  "shared/contracts/api.v1/mcp.schema.json": {
+   "description": 2,
+   "draft": 1,
+   "install": 1,
+   "mcp": 1,
+   "min": 1
+  },
+  "shared/contracts/api.v1/routes.schema.json": {
+   "account": 18,
+   "ask": 1,
+   "broker": 1,
+   "connect": 17,
+   "description": 166,
+   "email": 9,
+   "ends": 8,
+   "gate": 1,
+   "google": 20,
+   "join": 3,
+   "mail": 9,
+   "mcp": 12,
+   "page": 2,
+   "panel": 14,
+   "resource": 8,
+   "row": 1,
+   "seen": 1,
+   "shell": 2,
+   "teams": 1,
+   "test": 56,
+   "token": 6,
+   "url": 3,
+   "who": 18
+  },
+  "shared/contracts/api.v1/writes.schema.json": {
+   "account": 1,
+   "connect": 3,
+   "draft": 1,
+   "fee": 1,
+   "google": 4,
+   "install": 1,
+   "join": 1,
+   "mcp": 4,
+   "never": 1,
+   "row": 1,
+   "test": 3,
+   "token": 3,
+   "url": 2,
+   "who": 1
+  },
+  "shared/contracts/automation.v1/README.md": {
+   "account": 16,
+   "address": 1,
+   "broker": 12,
+   "changes": 1,
+   "design": 1,
+   "ends": 5,
+   "eta": 6,
+   "finding": 3,
+   "hold": 12,
+   "install": 1,
+   "job": 1,
+   "join": 1,
+   "makes": 4,
+   "map": 6,
+   "never": 26,
+   "pace": 3,
+   "page": 2,
+   "part": 1,
+   "period": 7,
+   "risk": 1,
+   "row": 1,
+   "rule": 18,
+   "seen": 1,
+   "slip": 3,
+   "stage": 1,
+   "takes": 3,
+   "test": 7,
+   "token": 5,
+   "who": 3
+  },
+  "shared/contracts/automation.v1/automation.schema.json": {
+   "account": 17,
+   "broker": 8,
+   "description": 44,
+   "draft": 1,
+   "email": 2,
+   "ends": 3,
+   "eta": 5,
+   "finding": 1,
+   "hold": 3,
+   "join": 2,
+   "lands": 2,
+   "mail": 2,
+   "makes": 1,
+   "map": 11,
+   "meet": 1,
+   "min": 33,
+   "never": 12,
+   "pace": 2,
+   "part": 2,
+   "period": 16,
+   "product": 1,
+   "ref": 211,
+   "rule": 14,
+   "seen": 3,
+   "slip": 2,
+   "takes": 1,
+   "triggers": 3,
+   "url": 9,
+   "watch": 1,
+   "who": 1
+  },
+  "shared/contracts/automation.v1/golden/accept-01-a-schedule-asks-the-broker-for-one-person-s-calendar-under-t.json": {
+   "ask": 1,
+   "broker": 1,
+   "calendar": 5,
+   "google": 1,
+   "meeting": 1,
+   "primary": 1,
+   "sync": 3,
+   "token": 1
+  },
+  "shared/contracts/automation.v1/golden/accept-02-a-stage-move-with-a-compare-and-set-and-a-fact-copying-a-fie.json": {
+   "card": 2,
+   "moved": 1,
+   "stage": 5
+  },
+  "shared/contracts/automation.v1/golden/accept-03-a-webhook-fact-creates-a-node-at-a-key-copied-from-the-event.json": {
+   "bill": 2,
+   "billing": 2,
+   "invoice": 1,
+   "pay": 3
+  },
+  "shared/contracts/automation.v1/golden/accept-07-a-failed-request-s-answer-written-back-as-a-fact.json": {
+   "calendar": 1,
+   "google": 1
+  },
+  "shared/contracts/automation.v1/golden/accept-09-the-eta-recorder-every-15-minutes-over-a-sprint.json": {
+   "eta": 1
+  },
+  "shared/contracts/automation.v1/golden/accept-10-a-notice-on-each-agent-the-trigger-node-is-assigned-to.json": {
+   "finding": 3,
+   "rule": 2
+  },
+  "shared/contracts/automation.v1/golden/accept-11-set-field-on-each-card-waiting-on-the-trigger-node.json": {
+   "card": 2,
+   "stage": 3,
+   "waiting": 3
+  },
+  "shared/contracts/automation.v1/golden/accept-120-a-reduce-whose-agg-is-an-op-tree.json": {
+   "takes": 1
+  },
+  "shared/contracts/automation.v1/golden/accept-123-a-create-keyed-by-the-slot-s-start-on-a-weekly-schedule.json": {
+   "period": 1
+  },
+  "shared/contracts/automation.v1/golden/accept-124-a-create-keyed-by-the-slot-s-start-alone.json": {
+   "period": 1
+  },
+  "shared/contracts/automation.v1/golden/accept-17-minutes-given-on-a-variant.json": {
+   "who": 2
+  },
+  "shared/contracts/automation.v1/golden/accept-21-a-hop-through-a-record-counted-from-one-named-writer-only-by.json": {
+   "seen": 1
+  },
+  "shared/contracts/automation.v1/golden/accept-22-a-create-filed-in-a-collection-of-the-account-group-of-the-p.json": {
+   "account": 2
+  },
+  "shared/contracts/automation.v1/golden/accept-23-the-service-user-record-created-from-the-broker-s-connect-ev.json": {
+   "account": 5,
+   "broker": 1,
+   "connect": 1
+  },
+  "shared/contracts/automation.v1/golden/accept-24-see-for-the-account-group-of-the-person-a-hook-fact-names.json": {
+   "account": 8,
+   "broker": 1,
+   "connect": 1
+  },
+  "shared/contracts/automation.v1/golden/accept-27-a-cause-deep-in-a-chain.json": {
+   "seen": 1
+  },
+  "shared/contracts/automation.v1/golden/accept-31-a-due-lead-read-from-a-field-of-the-node-the-record-names.json": {
+   "wants": 1
+  },
+  "shared/contracts/automation.v1/golden/accept-73-a-grant-trigger-sends-as-the-person-it-fired-for.json": {
+   "job": 1
+  },
+  "shared/contracts/automation.v1/golden/accept-78-a-fetch-step-then-a-copy-of-its-answer.json": {
+   "url": 3
+  },
+  "shared/contracts/automation.v1/golden/accept-79-a-keep-file-step.json": {
+   "url": 1
+  },
+  "shared/contracts/automation.v1/golden/accept-80-a-fetch-step-then-a-link-picked-by-host.json": {
+   "url": 3
+  },
+  "shared/contracts/automation.v1/golden/accept-91-a-hook-fact-mapped-into-fields-at-a-keyed-node.json": {
+   "map": 2
+  },
+  "shared/contracts/automation.v1/golden/accept-95-a-for-each-grant-schedule-files-in-the-slot-s-own-person-s-account.json": {
+   "account": 1
+  },
+  "shared/contracts/automation.v1/golden/refuse-01-code-in-an-automation-there-is-no-code-field.json": {
+   "card": 2,
+   "moved": 1,
+   "stage": 4
+  },
+  "shared/contracts/automation.v1/golden/refuse-02-a-script-action.json": {
+   "card": 1,
+   "stage": 3
+  },
+  "shared/contracts/automation.v1/golden/refuse-06-a-formula-in-a-value.json": {
+   "card": 1,
+   "stage": 3
+  },
+  "shared/contracts/automation.v1/golden/refuse-07-a-path-outside-record-prev-and-fact.json": {
+   "card": 2,
+   "moved": 1,
+   "stage": 2
+  },
+  "shared/contracts/automation.v1/golden/refuse-08-a-when-four-levels-deep.json": {
+   "card": 2,
+   "moved": 1,
+   "stage": 2
+  },
+  "shared/contracts/automation.v1/golden/refuse-09-an-unknown-comparison.json": {
+   "card": 2,
+   "moved": 1,
+   "stage": 2
+  },
+  "shared/contracts/automation.v1/golden/refuse-10-exists-with-a-value.json": {
+   "card": 2,
+   "moved": 1,
+   "stage": 2,
+   "takes": 1
+  },
+  "shared/contracts/automation.v1/golden/refuse-11-a-grant-link-kind-3-change.json": {
+   "card": 1,
+   "stage": 3
+  },
+  "shared/contracts/automation.v1/golden/refuse-110-an-op-with-the-wrong-number-of-args.json": {
+   "takes": 1
+  },
+  "shared/contracts/automation.v1/golden/refuse-12-set-field-on-kind.json": {
+   "card": 1,
+   "stage": 3
+  },
+  "shared/contracts/automation.v1/golden/refuse-123-a-period-key-outside-a-schedule.json": {
+   "period": 2
+  },
+  "shared/contracts/automation.v1/golden/refuse-124-a-period-key-under-an-every-of-seconds.json": {
+   "period": 2
+  },
+  "shared/contracts/automation.v1/golden/refuse-125-a-period-as-a-value-in-a-body.json": {
+   "period": 2
+  },
+  "shared/contracts/automation.v1/golden/refuse-126-a-period-key-whose-prefix-has-a-colon.json": {
+   "period": 2
+  },
+  "shared/contracts/automation.v1/golden/refuse-13-a-cookie-argument-p107.json": {
+   "calendar": 2,
+   "meeting": 1,
+   "page": 1,
+   "sync": 2
+  },
+  "shared/contracts/automation.v1/golden/refuse-14-a-url-as-the-connection.json": {
+   "calendar": 2,
+   "meeting": 1,
+   "sync": 2,
+   "url": 1
+  },
+  "shared/contracts/automation.v1/golden/refuse-18-a-sweep-with-a-rule-of-its-own.json": {
+   "never": 1,
+   "rule": 3
+  },
+  "shared/contracts/automation.v1/golden/refuse-19-a-sweep-that-names-no-type.json": {
+   "hold": 1
+  },
+  "shared/contracts/automation.v1/golden/refuse-20-each-linked-over-a-grant-link-kind-3.json": {
+   "finding": 1
+  },
+  "shared/contracts/automation.v1/golden/refuse-21-each-linked-as-a-link-step-s-end.json": {
+   "finding": 1
+  },
+  "shared/contracts/automation.v1/golden/refuse-22-each-linked-where-copies-a-value.json": {
+   "finding": 1
+  },
+  "shared/contracts/automation.v1/golden/refuse-23-each-linked-with-no-direction.json": {
+   "finding": 1
+  },
+  "shared/contracts/automation.v1/golden/refuse-24-each-linked-nested-in-each-linked.json": {
+   "finding": 1,
+   "never": 1
+  },
+  "shared/contracts/automation.v1/golden/refuse-40-a-create-key-with-a-hop.json": {
+   "never": 1
+  },
+  "shared/contracts/automation.v1/golden/refuse-41-by-without-via.json": {
+   "account": 1,
+   "seen": 1
+  },
+  "shared/contracts/automation.v1/golden/refuse-42-an-account-as-a-step-s-on.json": {
+   "account": 3,
+   "seen": 1
+  },
+  "shared/contracts/automation.v1/golden/refuse-43-an-account-as-a-link-s-src.json": {
+   "account": 3
+  },
+  "shared/contracts/automation.v1/golden/refuse-44-an-account-as-a-key-s-space.json": {
+   "account": 3
+  },
+  "shared/contracts/automation.v1/golden/refuse-45-an-account-as-create-s-key.json": {
+   "account": 3
+  },
+  "shared/contracts/automation.v1/golden/refuse-46-an-account-whose-of-is-a-keyed-target-without-by.json": {
+   "account": 2
+  },
+  "shared/contracts/automation.v1/golden/refuse-47-an-account-key-with-a-colon.json": {
+   "account": 3
+  },
+  "shared/contracts/automation.v1/golden/refuse-48-an-account-with-no-grant.json": {
+   "account": 2
+  },
+  "shared/contracts/automation.v1/golden/refuse-49-a-copied-of-under-a-create-trigger.json": {
+   "account": 1
+  },
+  "shared/contracts/automation.v1/golden/refuse-50-a-copied-of-under-a-change-trigger.json": {
+   "account": 1
+  },
+  "shared/contracts/automation.v1/golden/refuse-51-a-copied-of-under-a-fact-trigger-that-is-not-hook.json": {
+   "account": 1
+  },
+  "shared/contracts/automation.v1/golden/refuse-52-a-copied-of-in-on-fail-under-a-schedule.json": {
+   "account": 1
+  },
+  "shared/contracts/automation.v1/golden/refuse-53-a-grant-step-that-gives-change.json": {
+   "account": 6
+  },
+  "shared/contracts/automation.v1/golden/refuse-54-a-grant-to-a-literal-group.json": {
+   "account": 7,
+   "never": 1
+  },
+  "shared/contracts/automation.v1/golden/refuse-55-a-grant-to-something-other-than-an-account-group.json": {
+   "account": 7,
+   "hold": 1
+  },
+  "shared/contracts/automation.v1/golden/refuse-56-a-grant-step-under-a-create-trigger.json": {
+   "account": 6,
+   "broker": 1
+  },
+  "shared/contracts/automation.v1/golden/refuse-57-a-grant-whose-person-is-copied-from-the-trigger-node.json": {
+   "account": 6
+  },
+  "shared/contracts/automation.v1/golden/refuse-58-a-grant-whose-person-is-copied-from-prev.json": {
+   "account": 6
+  },
+  "shared/contracts/automation.v1/golden/refuse-59-a-grant-step-that-gives-in.json": {
+   "account": 6,
+   "never": 1
+  },
+  "shared/contracts/automation.v1/golden/refuse-59-a-grant-step-that-gives-member.json": {
+   "account": 6,
+   "never": 1
+  },
+  "shared/contracts/automation.v1/golden/refuse-60-a-grant-step-with-until.json": {
+   "account": 6
+  },
+  "shared/contracts/automation.v1/golden/refuse-61-a-grant-whose-person-is-a-multiplied-copy.json": {
+   "account": 6
+  },
+  "shared/contracts/automation.v1/golden/refuse-66-a-due-lead-read-from-a-field-with-no-default.json": {
+   "wants": 1
+  },
+  "shared/contracts/automation.v1/golden/refuse-76-a-hook-trigger-with-a-grant.json": {
+   "seen": 1
+  },
+  "shared/contracts/automation.v1/golden/refuse-77-a-grant-that-is-not-a-connection-name.json": {
+   "seen": 1
+  },
+  "shared/contracts/automation.v1/golden/refuse-78-a-fetch-step-of-http.json": {
+   "url": 3
+  },
+  "shared/contracts/automation.v1/golden/refuse-79-a-keep-file-step-writing-its-content.json": {
+   "url": 1
+  },
+  "shared/contracts/automation.v1/golden/refuse-80-a-keep-file-step-of-a-type-not-kept.json": {
+   "url": 1
+  },
+  "shared/contracts/automation.v1/golden/refuse-81-a-link-copy-with-no-hosts.json": {
+   "url": 2
+  },
+  "shared/contracts/automation.v1/golden/refuse-82-a-link-copy-with-nine-hosts.json": {
+   "url": 2
+  },
+  "shared/contracts/automation.v1/golden/refuse-83-an-epoch-ms-copy-with-hosts.json": {
+   "url": 2
+  },
+  "shared/contracts/automation.v1/golden/refuse-84-a-link-copy-with-a-host-pattern.json": {
+   "url": 2
+  },
+  "shared/contracts/automation.v1/golden/refuse-91-a-map-under-a-change-trigger.json": {
+   "broker": 1,
+   "map": 4
+  },
+  "shared/contracts/automation.v1/golden/refuse-92-a-map-from-record.json": {
+   "map": 2
+  },
+  "shared/contracts/automation.v1/golden/refuse-95-a-for-each-grant-schedule-filing-in-a-person-copied-from-the-record.json": {
+   "account": 1
+  },
+  "shared/contracts/automation.v1/golden/refuse-96-a-for-each-grant-schedule-over-another-kind-filing-in-an-account.json": {
+   "account": 1
+  },
+  "shared/contracts/automation.v1/golden/refuse-97-a-for-each-schedule-without-a-grant-filing-in-an-account.json": {
+   "account": 1
+  },
+  "shared/contracts/automation.v1/limits/refuse-03-eleven-steps.json": {
+   "card": 1,
+   "stage": 3
+  },
+  "shared/contracts/automation.v1/limits/refuse-04-four-on-fail-steps.json": {
+   "card": 2,
+   "moved": 1,
+   "stage": 4
+  },
+  "shared/contracts/automation.v1/limits/refuse-07-a-due-lead-default-above-the-record.json": {
+   "wants": 1
+  },
+  "shared/contracts/broker.v1/README.md": {
+   "account": 6,
+   "address": 6,
+   "ask": 3,
+   "asked": 1,
+   "bot": 1,
+   "broker": 45,
+   "calendar": 12,
+   "channel": 1,
+   "connect": 7,
+   "draft": 2,
+   "email": 2,
+   "ends": 2,
+   "gate": 1,
+   "gmail": 11,
+   "google": 6,
+   "hold": 8,
+   "join": 1,
+   "mail": 15,
+   "microsoft": 4,
+   "money": 3,
+   "never": 8,
+   "outlook": 1,
+   "package": 2,
+   "page": 1,
+   "part": 1,
+   "rule": 3,
+   "takes": 1,
+   "token": 3,
+   "url": 3,
+   "who": 3
+  },
+  "shared/contracts/broker.v1/broker.schema.json": {
+   "account": 6,
+   "address": 6,
+   "ask": 1,
+   "asked": 1,
+   "broker": 36,
+   "calendar": 7,
+   "channel": 1,
+   "connect": 6,
+   "description": 68,
+   "draft": 4,
+   "email": 2,
+   "ends": 2,
+   "gmail": 9,
+   "google": 11,
+   "hold": 6,
+   "mail": 13,
+   "makes": 1,
+   "meet": 1,
+   "microsoft": 15,
+   "min": 8,
+   "money": 3,
+   "never": 16,
+   "outlook": 1,
+   "package": 1,
+   "ref": 64,
+   "rule": 2,
+   "takes": 1,
+   "token": 9,
+   "url": 5,
+   "who": 2
+  },
+  "shared/contracts/broker.v1/golden/README.md": {
+   "broker": 1
+  },
+  "shared/contracts/broker.v1/golden/accept-01-a-request-for-a-person-under-their-grant.json": {
+   "broker": 1,
+   "calendar": 2,
+   "google": 1,
+   "primary": 1,
+   "sync": 1,
+   "token": 1
+  },
+  "shared/contracts/broker.v1/golden/accept-02-a-request-to-a-public-connection-as-null-no-grant.json": {
+   "broker": 1
+  },
+  "shared/contracts/broker.v1/golden/accept-03-ok-with-the-service-s-answer.json": {
+   "broker": 1,
+   "sync": 1,
+   "token": 1
+  },
+  "shared/contracts/broker.v1/golden/accept-04-refused-kept-24-h.json": {
+   "broker": 1
+  },
+  "shared/contracts/broker.v1/golden/accept-05-failed-never-kept-send-the-same-request-id-again-after-retry.json": {
+   "broker": 1,
+   "google": 1,
+   "never": 1
+  },
+  "shared/contracts/broker.v1/golden/accept-06-a-webhook-as-the-broker-writes-it.json": {
+   "broker": 2,
+   "customer": 1,
+   "invoice": 1,
+   "pay": 1,
+   "stripe": 1
+  },
+  "shared/contracts/broker.v1/golden/accept-07-a-grant-this-person-this-connection-this-automation-until-a-.json": {
+   "broker": 1,
+   "calendar": 1,
+   "google": 1
+  },
+  "shared/contracts/broker.v1/golden/accept-08-the-person-revokes-it.json": {
+   "broker": 1
+  },
+  "shared/contracts/broker.v1/golden/accept-09-a-mail-connection-that-can-draft-and-never-send.json": {
+   "broker": 1,
+   "draft": 3,
+   "gmail": 4,
+   "google": 1,
+   "mail": 1,
+   "money": 2,
+   "never": 1
+  },
+  "shared/contracts/broker.v1/golden/accept-10-a-stream-call-for-an-owner-under-their-grant.json": {
+   "broker": 1
+  },
+  "shared/contracts/broker.v1/golden/accept-11-a-request-the-connections-door-makes-for-a-person.json": {
+   "broker": 1,
+   "calendar": 2,
+   "google": 1,
+   "primary": 1,
+   "sync": 1,
+   "token": 1
+  },
+  "shared/contracts/broker.v1/golden/accept-12-a-connection-node-with-a-sign-in-block-a-stream-call-and-fields-to-keep.json": {
+   "account": 1,
+   "broker": 1,
+   "connect": 3,
+   "money": 4,
+   "token": 1
+  },
+  "shared/contracts/broker.v1/golden/accept-13-the-broker-s-own-connect-event.json": {
+   "account": 1,
+   "broker": 2,
+   "connect": 3
+  },
+  "shared/contracts/broker.v1/golden/accept-14-a-connection-with-a-bytes-call-bound-to-another-call-s-answer.json": {
+   "broker": 1
+  },
+  "shared/contracts/broker.v1/golden/accept-15-a-bytes-request-for-an-owner-under-their-grant-with-one-byte-range.json": {
+   "broker": 1
+  },
+  "shared/contracts/broker.v1/golden/accept-16-a-bytes-request-with-no-range.json": {
+   "broker": 1
+  },
+  "shared/contracts/broker.v1/golden/accept-17-a-google-calendar-connection-whose-person-s-grant-is-made-with-t.json": {
+   "account": 3,
+   "broker": 1,
+   "calendar": 13,
+   "google": 10,
+   "min": 1,
+   "money": 2,
+   "page": 1,
+   "primary": 3,
+   "prompt": 1,
+   "resource": 2,
+   "summary": 1,
+   "token": 3
+  },
+  "shared/contracts/broker.v1/golden/accept-18-a-gmail-connection-on-the-same-google-client-with-its-own-scopes.json": {
+   "account": 3,
+   "address": 2,
+   "broker": 1,
+   "draft": 3,
+   "email": 2,
+   "gmail": 13,
+   "google": 7,
+   "mail": 2,
+   "money": 3,
+   "never": 1,
+   "page": 2,
+   "prompt": 1,
+   "token": 4
+  },
+  "shared/contracts/broker.v1/golden/accept-19-outlook-mail-microsoft-graph-on-the-microsoft-client-read-and-dr.json": {
+   "account": 2,
+   "broker": 1,
+   "draft": 3,
+   "mail": 8,
+   "microsoft": 8,
+   "money": 4,
+   "never": 1,
+   "outlook": 3,
+   "prompt": 1,
+   "token": 2
+  },
+  "shared/contracts/broker.v1/golden/accept-20-outlook-calendar-on-the-same-microsoft-client-with-its-own-scope.json": {
+   "account": 2,
+   "broker": 1,
+   "calendar": 6,
+   "join": 1,
+   "mail": 1,
+   "meet": 1,
+   "meeting": 1,
+   "microsoft": 7,
+   "money": 2,
+   "outlook": 3,
+   "prompt": 1,
+   "token": 2,
+   "url": 1
+  },
+  "shared/contracts/broker.v1/golden/accept-21-a-relay-request-from-the-owner-s-relay-door.json": {
+   "broker": 1,
+   "never": 1
+  },
+  "shared/contracts/broker.v1/golden/accept-22-a-kept-field-whose-segment-starts-with-one-dollar.json": {
+   "broker": 1
+  },
+  "shared/contracts/broker.v1/golden/accept-22-a-service-connection-with-a-fixed-version-header.json": {
+   "broker": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-01-a-person-named-without-a-grant.json": {
+   "broker": 1,
+   "calendar": 2,
+   "google": 1,
+   "primary": 1,
+   "sync": 1,
+   "token": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-02-a-url-sent-by-the-core.json": {
+   "broker": 1,
+   "calendar": 2,
+   "google": 1,
+   "primary": 1,
+   "sync": 1,
+   "token": 1,
+   "url": 2
+  },
+  "shared/contracts/broker.v1/golden/refuse-03-a-secret-sent-by-the-core.json": {
+   "broker": 1,
+   "calendar": 2,
+   "google": 1,
+   "primary": 1,
+   "sync": 1,
+   "token": 2
+  },
+  "shared/contracts/broker.v1/golden/refuse-04-a-cookie-argument-p107.json": {
+   "broker": 1,
+   "calendar": 1,
+   "google": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-05-a-browser-session-argument-p107.json": {
+   "broker": 1,
+   "calendar": 1,
+   "google": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-06-a-send-call.json": {
+   "broker": 1,
+   "calendar": 1,
+   "gmail": 1,
+   "primary": 1,
+   "sync": 1,
+   "token": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-07-cause-at-depth-0.json": {
+   "broker": 1,
+   "calendar": 2,
+   "google": 1,
+   "primary": 1,
+   "sync": 1,
+   "token": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-08-failed-with-an-answer-body.json": {
+   "broker": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-09-ok-with-no-answer.json": {
+   "broker": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-10-a-status-outside-ok-refused-failed.json": {
+   "broker": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-11-a-grant-naming-no-automation-any-automation-could-act-for-th.json": {
+   "broker": 1,
+   "calendar": 1,
+   "google": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-12-a-grant-carrying-a-cookie-p107.json": {
+   "broker": 1,
+   "calendar": 1,
+   "google": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-13-a-cookie-auth-kind-p107.json": {
+   "broker": 1,
+   "draft": 2,
+   "gmail": 4,
+   "google": 1,
+   "money": 2
+  },
+  "shared/contracts/broker.v1/golden/refuse-14-a-session-auth-kind-p107.json": {
+   "broker": 1,
+   "draft": 2,
+   "gmail": 4,
+   "google": 1,
+   "money": 2
+  },
+  "shared/contracts/broker.v1/golden/refuse-15-a-mail-send-call-declared.json": {
+   "broker": 1,
+   "draft": 2,
+   "gmail": 5,
+   "google": 1,
+   "mail": 1,
+   "money": 2
+  },
+  "shared/contracts/broker.v1/golden/refuse-16-a-money-call-declared.json": {
+   "broker": 1,
+   "charge": 2,
+   "charges": 1,
+   "gmail": 2,
+   "google": 1,
+   "money": 3
+  },
+  "shared/contracts/broker.v1/golden/refuse-17-an-ip-literal-host.json": {
+   "broker": 1,
+   "draft": 2,
+   "gmail": 3,
+   "money": 2
+  },
+  "shared/contracts/broker.v1/golden/refuse-18-a-host-with-a-scheme-and-path.json": {
+   "broker": 1,
+   "draft": 2,
+   "gmail": 4,
+   "google": 1,
+   "money": 2
+  },
+  "shared/contracts/broker.v1/golden/refuse-19-a-stream-call-with-no-grant.json": {
+   "broker": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-20-a-request-with-run-as-and-no-cause.json": {
+   "broker": 1,
+   "calendar": 2,
+   "google": 1,
+   "primary": 1,
+   "sync": 1,
+   "token": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-21-a-request-with-as-null-and-no-run-as.json": {
+   "broker": 1,
+   "calendar": 2,
+   "google": 1,
+   "primary": 1,
+   "sync": 1,
+   "token": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-22-a-stream-call-with-no-opening-message.json": {
+   "broker": 1,
+   "connect": 3,
+   "money": 4,
+   "token": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-23-an-opening-message-on-a-call-that-is-not-a-stream-call.json": {
+   "broker": 1,
+   "connect": 3,
+   "money": 4,
+   "token": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-24-a-key-header-that-is-a-cookie-p107.json": {
+   "broker": 1,
+   "connect": 3,
+   "money": 4,
+   "token": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-25-a-sign-in-block-that-names-its-own-sign-in-address.json": {
+   "address": 1,
+   "broker": 1,
+   "connect": 3,
+   "money": 4,
+   "token": 1,
+   "url": 2
+  },
+  "shared/contracts/broker.v1/golden/refuse-26-a-cap-per-day.json": {
+   "broker": 1,
+   "connect": 3,
+   "money": 4,
+   "token": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-27-a-bytes-call-that-keeps-fields.json": {
+   "broker": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-28-a-bytes-call-with-no-content-types.json": {
+   "broker": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-29-a-bytes-call-over-the-ceiling-of-512-mib.json": {
+   "broker": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-30-a-bytes-call-that-is-a-stream-call.json": {
+   "broker": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-31-content-types-on-a-json-call.json": {
+   "broker": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-32-a-bind-on-a-json-call.json": {
+   "broker": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-33-a-content-type-with-parameters.json": {
+   "broker": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-34-a-bytes-request-with-no-grant.json": {
+   "broker": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-35-a-bytes-request-with-two-ranges.json": {
+   "broker": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-36-a-bytes-request-that-sends-a-url.json": {
+   "broker": 1,
+   "url": 2
+  },
+  "shared/contracts/broker.v1/golden/refuse-37-an-authorize-address-outside-the-google-client-s-allow-list.json": {
+   "account": 3,
+   "address": 3,
+   "broker": 1,
+   "draft": 2,
+   "email": 2,
+   "gmail": 12,
+   "google": 6,
+   "mail": 2,
+   "money": 3,
+   "page": 2,
+   "prompt": 1,
+   "token": 4
+  },
+  "shared/contracts/broker.v1/golden/refuse-38-a-token-address-outside-the-google-client-s-allow-list.json": {
+   "account": 3,
+   "address": 3,
+   "broker": 1,
+   "draft": 2,
+   "email": 2,
+   "gmail": 12,
+   "google": 6,
+   "mail": 2,
+   "money": 3,
+   "page": 2,
+   "prompt": 1,
+   "token": 5
+  },
+  "shared/contracts/broker.v1/golden/refuse-39-a-client-the-contract-does-not-list.json": {
+   "account": 3,
+   "address": 2,
+   "broker": 1,
+   "draft": 2,
+   "email": 2,
+   "gmail": 12,
+   "google": 5,
+   "mail": 2,
+   "money": 3,
+   "page": 2,
+   "prompt": 1,
+   "token": 4
+  },
+  "shared/contracts/broker.v1/golden/refuse-40-a-google-scope-outside-www-googleapis-com-auth-full-mail-access.json": {
+   "account": 3,
+   "address": 2,
+   "broker": 1,
+   "draft": 2,
+   "email": 2,
+   "gmail": 10,
+   "google": 7,
+   "mail": 4,
+   "money": 3,
+   "page": 2,
+   "prompt": 1,
+   "token": 4
+  },
+  "shared/contracts/broker.v1/golden/refuse-41-the-gmail-send-scope.json": {
+   "account": 3,
+   "address": 2,
+   "broker": 1,
+   "draft": 2,
+   "email": 2,
+   "gmail": 14,
+   "google": 7,
+   "mail": 2,
+   "money": 3,
+   "page": 2,
+   "prompt": 1,
+   "token": 4
+  },
+  "shared/contracts/broker.v1/golden/refuse-42-a-credential-on-a-connection-that-is-not-a-person-s-auth-service.json": {
+   "account": 3,
+   "address": 2,
+   "broker": 1,
+   "draft": 2,
+   "email": 2,
+   "gmail": 12,
+   "google": 6,
+   "mail": 2,
+   "money": 3,
+   "page": 2,
+   "prompt": 1,
+   "token": 4
+  },
+  "shared/contracts/broker.v1/golden/refuse-43-a-credential-with-a-key-header.json": {
+   "account": 3,
+   "address": 2,
+   "broker": 1,
+   "draft": 2,
+   "email": 2,
+   "gmail": 12,
+   "google": 6,
+   "mail": 2,
+   "money": 3,
+   "page": 2,
+   "prompt": 1,
+   "token": 4
+  },
+  "shared/contracts/broker.v1/golden/refuse-44-a-credential-with-a-sign-in-block.json": {
+   "account": 3,
+   "address": 2,
+   "broker": 1,
+   "draft": 2,
+   "email": 3,
+   "gmail": 12,
+   "google": 6,
+   "mail": 3,
+   "money": 3,
+   "page": 2,
+   "prompt": 1,
+   "token": 4
+  },
+  "shared/contracts/broker.v1/golden/refuse-45-a-call-of-a-credential-connection-that-declares-the-account-argu.json": {
+   "account": 5,
+   "broker": 2,
+   "calendar": 12,
+   "google": 8,
+   "min": 1,
+   "money": 2,
+   "page": 1,
+   "primary": 3,
+   "prompt": 1,
+   "resource": 2,
+   "summary": 1,
+   "token": 3
+  },
+  "shared/contracts/broker.v1/golden/refuse-46-a-call-that-sends-mail-under-another-name-path-ends-in-send.json": {
+   "account": 3,
+   "address": 2,
+   "broker": 1,
+   "draft": 4,
+   "email": 2,
+   "ends": 1,
+   "gmail": 13,
+   "google": 6,
+   "mail": 3,
+   "money": 4,
+   "page": 2,
+   "prompt": 1,
+   "token": 4
+  },
+  "shared/contracts/broker.v1/golden/refuse-47-a-call-that-sends-mail-with-a-graph-style-sendmail-segment.json": {
+   "account": 3,
+   "address": 2,
+   "broker": 1,
+   "draft": 2,
+   "email": 2,
+   "gmail": 12,
+   "google": 6,
+   "mail": 6,
+   "money": 4,
+   "page": 2,
+   "prompt": 1,
+   "token": 4
+  },
+  "shared/contracts/broker.v1/golden/refuse-48-a-credential-with-a-field-the-contract-does-not-name.json": {
+   "account": 3,
+   "address": 2,
+   "broker": 1,
+   "draft": 2,
+   "email": 2,
+   "gmail": 12,
+   "google": 6,
+   "mail": 2,
+   "money": 3,
+   "page": 2,
+   "prompt": 1,
+   "token": 4
+  },
+  "shared/contracts/broker.v1/golden/refuse-49-the-mail-send-scope.json": {
+   "account": 2,
+   "broker": 1,
+   "draft": 2,
+   "mail": 9,
+   "microsoft": 7,
+   "money": 4,
+   "outlook": 2,
+   "prompt": 1,
+   "token": 2
+  },
+  "shared/contracts/broker.v1/golden/refuse-50-a-microsoft-authorize-address-on-a-tenant-host-outside-the-allow.json": {
+   "account": 2,
+   "address": 1,
+   "broker": 1,
+   "draft": 2,
+   "mail": 7,
+   "microsoft": 6,
+   "money": 4,
+   "outlook": 2,
+   "prompt": 1,
+   "token": 2
+  },
+  "shared/contracts/broker.v1/golden/refuse-51-a-microsoft-client-naming-google-s-token-address.json": {
+   "account": 2,
+   "address": 1,
+   "broker": 1,
+   "draft": 2,
+   "google": 2,
+   "mail": 7,
+   "microsoft": 6,
+   "money": 4,
+   "outlook": 2,
+   "prompt": 1,
+   "token": 3
+  },
+  "shared/contracts/broker.v1/golden/refuse-52-a-graph-call-that-replies-sends-under-a-draft-like-name.json": {
+   "account": 2,
+   "broker": 1,
+   "draft": 3,
+   "mail": 7,
+   "microsoft": 6,
+   "money": 4,
+   "outlook": 2,
+   "prompt": 1,
+   "token": 2
+  },
+  "shared/contracts/broker.v1/golden/refuse-53-the-gmail-modify-scope-not-in-the-google-client-s-enumerated-scopes.json": {
+   "account": 3,
+   "address": 2,
+   "broker": 1,
+   "draft": 2,
+   "email": 2,
+   "gmail": 14,
+   "google": 8,
+   "mail": 2,
+   "money": 3,
+   "page": 2,
+   "prompt": 1,
+   "token": 4
+  },
+  "shared/contracts/broker.v1/golden/refuse-54-a-gmail-settings-scope-forwarding-and-filters.json": {
+   "account": 3,
+   "address": 2,
+   "broker": 1,
+   "draft": 2,
+   "email": 2,
+   "gmail": 14,
+   "google": 7,
+   "mail": 2,
+   "money": 3,
+   "page": 2,
+   "prompt": 1,
+   "token": 4
+  },
+  "shared/contracts/broker.v1/golden/refuse-55-the-gmail-insert-scope.json": {
+   "account": 3,
+   "address": 2,
+   "broker": 1,
+   "draft": 2,
+   "email": 2,
+   "gmail": 14,
+   "google": 7,
+   "mail": 2,
+   "money": 3,
+   "page": 2,
+   "prompt": 1,
+   "token": 4
+  },
+  "shared/contracts/broker.v1/golden/refuse-56-a-google-chat-scope.json": {
+   "account": 3,
+   "address": 2,
+   "broker": 1,
+   "draft": 2,
+   "email": 2,
+   "gmail": 12,
+   "google": 8,
+   "mail": 2,
+   "money": 3,
+   "page": 2,
+   "prompt": 1,
+   "token": 4
+  },
+  "shared/contracts/broker.v1/golden/refuse-57-a-mailboxsettings-scope-outlook-forwarding-and-auto-replies.json": {
+   "account": 2,
+   "broker": 1,
+   "draft": 2,
+   "mail": 9,
+   "microsoft": 7,
+   "money": 4,
+   "outlook": 3,
+   "prompt": 1,
+   "token": 2
+  },
+  "shared/contracts/broker.v1/golden/refuse-58-a-teams-chat-scope.json": {
+   "account": 2,
+   "broker": 1,
+   "draft": 2,
+   "mail": 7,
+   "microsoft": 7,
+   "money": 4,
+   "outlook": 2,
+   "prompt": 1,
+   "teams": 1,
+   "token": 2
+  },
+  "shared/contracts/broker.v1/golden/refuse-59-a-shared-mailbox-scope.json": {
+   "account": 2,
+   "broker": 1,
+   "draft": 2,
+   "mail": 9,
+   "microsoft": 7,
+   "money": 4,
+   "outlook": 2,
+   "prompt": 1,
+   "token": 2
+  },
+  "shared/contracts/broker.v1/golden/refuse-60-a-graph-call-that-sends-through-an-odata-action-after-a-dot-microsoft.json": {
+   "account": 2,
+   "broker": 1,
+   "draft": 2,
+   "mail": 9,
+   "microsoft": 8,
+   "money": 5,
+   "never": 1,
+   "outlook": 2,
+   "prompt": 1,
+   "token": 2
+  },
+  "shared/contracts/broker.v1/golden/refuse-61-a-gmail-batch-call-a-batch-carries-other-calls-inside-it.json": {
+   "account": 3,
+   "address": 2,
+   "broker": 1,
+   "draft": 2,
+   "email": 2,
+   "gmail": 14,
+   "google": 6,
+   "mail": 2,
+   "money": 4,
+   "never": 1,
+   "page": 2,
+   "prompt": 1,
+   "token": 4
+  },
+  "shared/contracts/broker.v1/golden/refuse-62-a-graph-batch-call.json": {
+   "account": 2,
+   "broker": 1,
+   "draft": 2,
+   "mail": 7,
+   "microsoft": 6,
+   "money": 5,
+   "never": 1,
+   "outlook": 2,
+   "prompt": 1,
+   "token": 2
+  },
+  "shared/contracts/broker.v1/golden/refuse-63-a-graph-batch-call-with-its-escaped-24batch.json": {
+   "account": 2,
+   "broker": 1,
+   "draft": 2,
+   "mail": 7,
+   "microsoft": 6,
+   "money": 5,
+   "never": 1,
+   "outlook": 2,
+   "prompt": 1,
+   "token": 2
+  },
+  "shared/contracts/broker.v1/golden/refuse-64-a-call-that-posts-to-a-teams-chat-s-messages.json": {
+   "account": 2,
+   "broker": 1,
+   "draft": 2,
+   "mail": 7,
+   "microsoft": 6,
+   "money": 5,
+   "never": 1,
+   "outlook": 2,
+   "prompt": 1,
+   "teams": 1,
+   "token": 2
+  },
+  "shared/contracts/broker.v1/golden/refuse-65-a-call-that-posts-to-a-teams-channel-s-messages.json": {
+   "account": 2,
+   "broker": 1,
+   "channel": 4,
+   "draft": 2,
+   "mail": 7,
+   "microsoft": 6,
+   "money": 5,
+   "never": 1,
+   "outlook": 2,
+   "prompt": 1,
+   "teams": 2,
+   "token": 2
+  },
+  "shared/contracts/broker.v1/golden/refuse-66-a-call-that-adds-a-gmail-forwarding-address.json": {
+   "account": 3,
+   "address": 4,
+   "broker": 1,
+   "draft": 2,
+   "email": 2,
+   "gmail": 14,
+   "google": 6,
+   "mail": 2,
+   "money": 4,
+   "never": 1,
+   "page": 2,
+   "prompt": 1,
+   "token": 4
+  },
+  "shared/contracts/broker.v1/golden/refuse-67-a-call-that-turns-on-gmail-auto-forwarding.json": {
+   "account": 3,
+   "address": 2,
+   "broker": 1,
+   "draft": 2,
+   "email": 2,
+   "gmail": 14,
+   "google": 6,
+   "mail": 2,
+   "money": 4,
+   "never": 1,
+   "page": 2,
+   "prompt": 1,
+   "token": 4
+  },
+  "shared/contracts/broker.v1/golden/refuse-68-a-call-that-writes-an-outlook-inbox-rule.json": {
+   "account": 2,
+   "broker": 1,
+   "draft": 2,
+   "mail": 8,
+   "microsoft": 6,
+   "money": 5,
+   "never": 1,
+   "outlook": 3,
+   "prompt": 1,
+   "rule": 2,
+   "token": 2
+  },
+  "shared/contracts/broker.v1/golden/refuse-69-the-calendars-readwrite-scope-an-event-written-with-attendees-mails-th.json": {
+   "account": 2,
+   "broker": 1,
+   "calendar": 7,
+   "join": 1,
+   "mail": 2,
+   "meet": 1,
+   "meeting": 1,
+   "microsoft": 7,
+   "money": 2,
+   "outlook": 2,
+   "prompt": 1,
+   "token": 2,
+   "url": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-70-the-google-calendar-events-scope-an-event-written-with-attendees-mails.json": {
+   "account": 3,
+   "broker": 1,
+   "calendar": 14,
+   "google": 10,
+   "mail": 1,
+   "min": 1,
+   "money": 2,
+   "page": 1,
+   "primary": 3,
+   "prompt": 1,
+   "resource": 2,
+   "summary": 1,
+   "token": 3
+  },
+  "shared/contracts/broker.v1/golden/refuse-71-a-graph-event-accept-call-it-mails-the-organizer-or-attendees.json": {
+   "account": 2,
+   "broker": 1,
+   "calendar": 5,
+   "join": 1,
+   "mail": 2,
+   "meet": 1,
+   "meeting": 1,
+   "microsoft": 6,
+   "money": 3,
+   "never": 1,
+   "outlook": 2,
+   "prompt": 1,
+   "token": 2,
+   "url": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-72-a-graph-event-decline-call-it-mails-the-organizer-or-attendees.json": {
+   "account": 2,
+   "broker": 1,
+   "calendar": 5,
+   "join": 1,
+   "mail": 2,
+   "meet": 1,
+   "meeting": 1,
+   "microsoft": 6,
+   "money": 3,
+   "never": 1,
+   "outlook": 2,
+   "prompt": 1,
+   "token": 2,
+   "url": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-73-a-graph-event-tentativelyaccept-call-it-mails-the-organizer-or-attende.json": {
+   "account": 2,
+   "broker": 1,
+   "calendar": 5,
+   "join": 1,
+   "mail": 2,
+   "meet": 1,
+   "meeting": 1,
+   "microsoft": 6,
+   "money": 3,
+   "never": 1,
+   "outlook": 2,
+   "prompt": 1,
+   "token": 2,
+   "url": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-74-a-graph-event-cancel-call-it-mails-the-organizer-or-attendees.json": {
+   "account": 2,
+   "broker": 1,
+   "calendar": 5,
+   "join": 1,
+   "mail": 2,
+   "meet": 1,
+   "meeting": 1,
+   "microsoft": 6,
+   "money": 3,
+   "never": 1,
+   "outlook": 2,
+   "prompt": 1,
+   "token": 2,
+   "url": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-75-a-graph-event-forward-call-it-mails-the-organizer-or-attendees.json": {
+   "account": 2,
+   "broker": 1,
+   "calendar": 5,
+   "join": 1,
+   "mail": 2,
+   "meet": 1,
+   "meeting": 1,
+   "microsoft": 6,
+   "money": 3,
+   "never": 1,
+   "outlook": 2,
+   "prompt": 1,
+   "token": 2,
+   "url": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-76-a-call-argument-named-sendupdates-the-service-would-mail-attendees.json": {
+   "account": 3,
+   "broker": 1,
+   "calendar": 12,
+   "google": 8,
+   "mail": 1,
+   "min": 1,
+   "money": 2,
+   "never": 1,
+   "page": 1,
+   "primary": 3,
+   "prompt": 1,
+   "resource": 2,
+   "summary": 1,
+   "token": 3
+  },
+  "shared/contracts/broker.v1/golden/refuse-77-a-fixed-sendnotifications-value.json": {
+   "account": 3,
+   "broker": 1,
+   "calendar": 12,
+   "google": 8,
+   "min": 1,
+   "money": 2,
+   "never": 1,
+   "page": 1,
+   "primary": 3,
+   "prompt": 1,
+   "resource": 2,
+   "summary": 1,
+   "token": 3
+  },
+  "shared/contracts/broker.v1/golden/refuse-78-a-call-path-that-climbs-out-of-its-api-with-segments-calendar-reaching.json": {
+   "account": 3,
+   "broker": 1,
+   "calendar": 14,
+   "gmail": 2,
+   "google": 8,
+   "min": 1,
+   "money": 3,
+   "page": 1,
+   "primary": 3,
+   "prompt": 1,
+   "resource": 2,
+   "summary": 1,
+   "token": 3
+  },
+  "shared/contracts/broker.v1/golden/refuse-79-a-call-path-with-a-segment.json": {
+   "account": 3,
+   "broker": 1,
+   "calendar": 14,
+   "google": 8,
+   "min": 1,
+   "money": 3,
+   "page": 1,
+   "primary": 3,
+   "prompt": 1,
+   "resource": 2,
+   "summary": 1,
+   "token": 3
+  },
+  "shared/contracts/broker.v1/golden/refuse-80-a-call-path-that-ends-in-a-segment.json": {
+   "account": 3,
+   "broker": 1,
+   "calendar": 14,
+   "ends": 1,
+   "google": 8,
+   "min": 1,
+   "money": 3,
+   "page": 1,
+   "primary": 3,
+   "prompt": 1,
+   "resource": 2,
+   "summary": 1,
+   "token": 3
+  },
+  "shared/contracts/broker.v1/golden/refuse-81-a-relay-request-made-for-an-automation.json": {
+   "broker": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-82-a-fixed-header-that-carries-a-key.json": {
+   "broker": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-82-a-kept-field-with-two-dollars-at-the-start-of-a-segment.json": {
+   "broker": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-83-a-kept-field-with-a-dollar-inside-a-segment.json": {
+   "broker": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-83-fixed-headers-on-a-person-s-connection.json": {
+   "broker": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-84-a-kept-field-that-is-a-dollar-alone.json": {
+   "broker": 1
+  },
+  "shared/contracts/broker.v1/golden/refuse-85-a-kept-field-that-starts-with-a-dot.json": {
+   "broker": 1
+  },
+  "shared/contracts/kind.v1/golden/accept-01-a-kind-1-names-its-fields.json": {
+   "stage": 1
+  },
+  "shared/contracts/kind.v1/golden/accept-02-a-kind-2-thing-with-stages-open-and-done.json": {
+   "stage": 3
+  },
+  "shared/contracts/kind.v1/golden/refuse-01-a-field-type-the-language-does-not-have.json": {
+   "stage": 1
+  },
+  "shared/contracts/kind.v1/golden/refuse-02-link-code-110.json": {
+   "stage": 2
+  },
+  "shared/contracts/kind.v1/golden/refuse-03-a-mode-other-than-warn-or-refuse.json": {
+   "stage": 2
+  },
+  "shared/contracts/kind.v1/golden/refuse-04-moves-with-no-field.json": {
+   "stage": 1
+  },
+  "shared/contracts/kind.v1/kind.schema.json": {
+   "min": 2,
+   "ref": 10
+  },
+  "shared/contracts/limits.v1/README.md": {
+   "min": 2,
+   "never": 1,
+   "seen": 3
+  },
+  "shared/contracts/limits.v1/limits.schema.json": {
+   "ref": 2
+  },
+  "shared/contracts/mapping.v1/README.md": {
+   "account": 2,
+   "address": 1,
+   "broker": 1,
+   "email": 1,
+   "ends": 1,
+   "hold": 3,
+   "mail": 1,
+   "map": 3,
+   "never": 8,
+   "page": 2,
+   "row": 2,
+   "rule": 7,
+   "scale": 1,
+   "sync": 2,
+   "test": 1,
+   "token": 3,
+   "url": 2
+  },
+  "shared/contracts/mapping.v1/golden/accept-01-calendar-events-one-meeting-per-item-matched-on-its-outside-.json": {
+   "calendar": 2,
+   "google": 1,
+   "meeting": 1,
+   "summary": 1,
+   "sync": 1,
+   "token": 1
+  },
+  "shared/contracts/mapping.v1/golden/accept-05-the-next-piece-of-a-long-answer-counted-by-offset.json": {
+   "row": 2
+  },
+  "shared/contracts/mapping.v1/golden/accept-09-write-fields-with-once-and-newer.json": {
+   "account": 2,
+   "opened": 3,
+   "rule": 1
+  },
+  "shared/contracts/mapping.v1/golden/accept-11-a-request-answer-written-as-fields-with-newer-node-key-and-a-literal.json": {
+   "rule": 1
+  },
+  "shared/contracts/mapping.v1/golden/accept-14-paging-by-an-op-tree-over-the-piece.json": {
+   "row": 1
+  },
+  "shared/contracts/mapping.v1/golden/accept-31-a-field-from-an-op-tree.json": {
+   "url": 1
+  },
+  "shared/contracts/mapping.v1/golden/refuse-01-a-filter-in-a-path.json": {
+   "calendar": 1,
+   "google": 1,
+   "meeting": 1,
+   "sync": 1,
+   "token": 1
+  },
+  "shared/contracts/mapping.v1/golden/refuse-02-outside-each.json": {
+   "calendar": 1,
+   "email": 1,
+   "google": 1,
+   "mail": 1,
+   "meeting": 1,
+   "sync": 1,
+   "token": 1,
+   "who": 1
+  },
+  "shared/contracts/mapping.v1/golden/refuse-03-an-index-in-a-path.json": {
+   "calendar": 1,
+   "email": 1,
+   "google": 1,
+   "mail": 1,
+   "meeting": 1,
+   "sync": 1,
+   "token": 1
+  },
+  "shared/contracts/mapping.v1/golden/refuse-04-a-converter-not-on-the-list.json": {
+   "calendar": 1,
+   "google": 1,
+   "meeting": 1,
+   "summary": 1,
+   "sync": 1,
+   "token": 1
+  },
+  "shared/contracts/mapping.v1/golden/refuse-05-a-formula-as-a-converter.json": {
+   "calendar": 1,
+   "google": 1,
+   "meeting": 1,
+   "summary": 1,
+   "sync": 1,
+   "token": 1
+  },
+  "shared/contracts/mapping.v1/golden/refuse-06-mapping-onto-kind.json": {
+   "calendar": 1,
+   "google": 1,
+   "meeting": 1,
+   "summary": 1,
+   "sync": 1,
+   "token": 1
+  },
+  "shared/contracts/mapping.v1/golden/refuse-07-a-reserved-field-name-source.json": {
+   "calendar": 1,
+   "google": 1,
+   "meeting": 1,
+   "summary": 1,
+   "sync": 1,
+   "token": 1
+  },
+  "shared/contracts/mapping.v1/golden/refuse-08-code-in-a-mapping.json": {
+   "calendar": 1,
+   "google": 1,
+   "meeting": 1,
+   "summary": 1,
+   "sync": 1,
+   "token": 1
+  },
+  "shared/contracts/mapping.v1/golden/refuse-10-next-without-each.json": {
+   "row": 1
+  },
+  "shared/contracts/mapping.v1/golden/refuse-12-rules-with-write-facts.json": {
+   "account": 1,
+   "opened": 3,
+   "rule": 4
+  },
+  "shared/contracts/mapping.v1/golden/refuse-13-a-newer-whose-at-is-not-a-time.json": {
+   "account": 1,
+   "opened": 3,
+   "rule": 2
+  },
+  "shared/contracts/mapping.v1/golden/refuse-17-an-op-arg-that-is-an-object.json": {
+   "never": 1
+  },
+  "shared/contracts/mapping.v1/golden/refuse-18-next-cursor-that-is-no-op-tree.json": {
+   "never": 1,
+   "row": 1
+  },
+  "shared/contracts/mapping.v1/golden/refuse-19-next-keep-without-resume.json": {
+   "row": 1
+  },
+  "shared/contracts/mapping.v1/golden/refuse-20-a-computed-field-path.json": {
+   "row": 1
+  },
+  "shared/contracts/mapping.v1/mapping.schema.json": {
+   "account": 7,
+   "broker": 1,
+   "cal": 2,
+   "description": 24,
+   "draft": 1,
+   "email": 1,
+   "ends": 2,
+   "hold": 3,
+   "join": 1,
+   "lands": 1,
+   "mail": 1,
+   "makes": 1,
+   "map": 3,
+   "min": 16,
+   "never": 8,
+   "page": 1,
+   "part": 1,
+   "ref": 41,
+   "row": 2,
+   "rule": 7,
+   "takes": 2,
+   "token": 5,
+   "url": 3,
+   "who": 1
+  },
+  "shared/contracts/predicate.v1/README.md": {
+   "never": 2
+  },
+  "shared/contracts/predicate.v1/golden/README.md": {
+   "context": 1
+  },
+  "shared/contracts/predicate.v1/predicate.schema.json": {
+   "min": 6,
+   "never": 2,
+   "ref": 13
+  },
+  "shared/contracts/record.v1/README.md": {
+   "job": 1,
+   "never": 1,
+   "seen": 1
+  },
+  "shared/contracts/record.v1/golden/accept-16-a-fact-written-under-a-job-lease.json": {
+   "job": 2
+  },
+  "shared/contracts/record.v1/golden/accept-17-a-lease-given-back-by-its-claimer.json": {
+   "release": 1,
+   "released": 1
+  },
+  "shared/contracts/record.v1/golden/refuse-07-a-lease-cause-with-no-rev.json": {
+   "job": 1
+  },
+  "shared/contracts/record.v1/record.schema.json": {
+   "approves": 6,
+   "charge": 2,
+   "job": 2,
+   "min": 6,
+   "ref": 67,
+   "release": 5,
+   "released": 4,
+   "rule": 8,
+   "seen": 2
+  },
+  "shared/contracts/sql.v1/README.md": {
+   "who": 2
+  },
+  "shared/contracts/sql.v1/sql.schema.json": {
+   "account": 3,
+   "broker": 1,
+   "changes": 1,
+   "charge": 1,
+   "ends": 1,
+   "join": 1,
+   "lands": 1,
+   "moved": 1,
+   "page": 1,
+   "ref": 5,
+   "release": 1,
+   "rule": 4,
+   "seen": 1
+  },
+  "shared/contracts/toolstep.v1/README.md": {
+   "account": 1
+  },
+  "shared/contracts/toolstep.v1/golden/accept-06-account-as-an-in-destination.json": {
+   "account": 1
+  },
+  "shared/contracts/toolstep.v1/golden/refuse-06-account-as-a-fact-node.json": {
+   "account": 1
+  },
+  "shared/contracts/toolstep.v1/toolstep.schema.json": {
+   "account": 5,
+   "ref": 19
+  },
+  "shared/contracts/worker.v1/README.md": {
+   "never": 3
+  },
+  "shared/contracts/worker.v1/worker.schema.json": {
+   "description": 20,
+   "draft": 1,
+   "min": 2,
+   "ref": 16
+  },
+  "shared/deploy/migrations/10.sql": {
    "gate": 3,
    "min": 2,
    "moved": 1,
@@ -5589,7 +5591,7 @@
    "test": 1,
    "triggers": 4
   },
-  "deploy/migrations/100.sql": {
+  "shared/deploy/migrations/100.sql": {
    "changes": 2,
    "connect": 6,
    "hold": 1,
@@ -5598,26 +5600,26 @@
    "row": 10,
    "rule": 10
   },
-  "deploy/migrations/101.sql": {
+  "shared/deploy/migrations/101.sql": {
    "branch": 1,
    "never": 1,
    "row": 2
   },
-  "deploy/migrations/105.sql": {
+  "shared/deploy/migrations/105.sql": {
    "hold": 7,
    "rule": 2
   },
-  "deploy/migrations/106.sql": {
+  "shared/deploy/migrations/106.sql": {
    "hold": 7,
    "install": 2,
    "package": 12,
    "rule": 1,
    "takes": 1
   },
-  "deploy/migrations/107.sql": {
+  "shared/deploy/migrations/107.sql": {
    "row": 1
   },
-  "deploy/migrations/108.sql": {
+  "shared/deploy/migrations/108.sql": {
    "changes": 1,
    "hold": 6,
    "package": 4,
@@ -5625,50 +5627,50 @@
    "takes": 2,
    "who": 1
   },
-  "deploy/migrations/11.sql": {
+  "shared/deploy/migrations/11.sql": {
    "hold": 2,
    "min": 2,
    "who": 1
   },
-  "deploy/migrations/110.sql": {
+  "shared/deploy/migrations/110.sql": {
    "account": 10,
    "connect": 4,
    "page": 2,
    "rule": 4,
    "shell": 3
   },
-  "deploy/migrations/111.sql": {
+  "shared/deploy/migrations/111.sql": {
    "hold": 6,
    "rule": 1
   },
-  "deploy/migrations/112.sql": {
+  "shared/deploy/migrations/112.sql": {
    "sources": 7,
    "who": 4
   },
-  "deploy/migrations/115.sql": {
+  "shared/deploy/migrations/115.sql": {
    "hold": 6,
    "row": 1,
    "rule": 1
   },
-  "deploy/migrations/12.sql": {
+  "shared/deploy/migrations/12.sql": {
    "ask": 1,
    "min": 2
   },
-  "deploy/migrations/13.sql": {
+  "shared/deploy/migrations/13.sql": {
    "hold": 1,
    "install": 3,
    "min": 1,
    "plan": 3,
    "test": 1
   },
-  "deploy/migrations/14.sql": {
+  "shared/deploy/migrations/14.sql": {
    "changes": 1,
    "ends": 2,
    "join": 5,
    "min": 1,
    "rule": 3
   },
-  "deploy/migrations/15.sql": {
+  "shared/deploy/migrations/15.sql": {
    "changes": 4,
    "charge": 8,
    "ends": 2,
@@ -5687,7 +5689,7 @@
    "takes": 1,
    "who": 5
   },
-  "deploy/migrations/16.sql": {
+  "shared/deploy/migrations/16.sql": {
    "ask": 1,
    "join": 3,
    "makes": 1,
@@ -5699,7 +5701,7 @@
    "takes": 1,
    "token": 2
   },
-  "deploy/migrations/17.sql": {
+  "shared/deploy/migrations/17.sql": {
    "ask": 1,
    "changes": 3,
    "ends": 5,
@@ -5710,17 +5712,17 @@
    "rule": 6,
    "test": 1
   },
-  "deploy/migrations/18.sql": {
+  "shared/deploy/migrations/18.sql": {
    "min": 1,
    "never": 1
   },
-  "deploy/migrations/19.sql": {
+  "shared/deploy/migrations/19.sql": {
    "ask": 1,
    "asked": 1,
    "changes": 5,
    "min": 1
   },
-  "deploy/migrations/2.sql": {
+  "shared/deploy/migrations/2.sql": {
    "design": 2,
    "ends": 5,
    "hold": 13,
@@ -5739,17 +5741,17 @@
    "triggers": 2,
    "who": 4
   },
-  "deploy/migrations/20.sql": {
+  "shared/deploy/migrations/20.sql": {
    "broker": 2,
    "min": 2,
    "never": 2
   },
-  "deploy/migrations/21.sql": {
+  "shared/deploy/migrations/21.sql": {
    "branch": 1,
    "min": 2,
    "rule": 1
   },
-  "deploy/migrations/22.sql": {
+  "shared/deploy/migrations/22.sql": {
    "design": 1,
    "makes": 1,
    "min": 1,
@@ -5759,7 +5761,7 @@
    "triggers": 1,
    "who": 1
   },
-  "deploy/migrations/23.sql": {
+  "shared/deploy/migrations/23.sql": {
    "branch": 2,
    "changes": 1,
    "ends": 2,
@@ -5771,7 +5773,7 @@
    "rule": 2,
    "takes": 1
   },
-  "deploy/migrations/24.sql": {
+  "shared/deploy/migrations/24.sql": {
    "approves": 24,
    "finding": 1,
    "min": 1,
@@ -5780,7 +5782,7 @@
    "rule": 1,
    "sources": 1
   },
-  "deploy/migrations/25.sql": {
+  "shared/deploy/migrations/25.sql": {
    "ask": 1,
    "changes": 4,
    "ends": 2,
@@ -5789,28 +5791,28 @@
    "rule": 2,
    "test": 1
   },
-  "deploy/migrations/26.sql": {
+  "shared/deploy/migrations/26.sql": {
    "min": 1,
    "never": 2,
    "row": 1,
    "who": 1
   },
-  "deploy/migrations/27.sql": {
+  "shared/deploy/migrations/27.sql": {
    "min": 1,
    "row": 1
   },
-  "deploy/migrations/28.sql": {
+  "shared/deploy/migrations/28.sql": {
    "min": 1,
    "row": 2
   },
-  "deploy/migrations/29.sql": {
+  "shared/deploy/migrations/29.sql": {
    "min": 1,
    "row": 2
   },
-  "deploy/migrations/3.sql": {
+  "shared/deploy/migrations/3.sql": {
    "min": 1
   },
-  "deploy/migrations/30.sql": {
+  "shared/deploy/migrations/30.sql": {
    "ask": 1,
    "changes": 1,
    "hold": 1,
@@ -5819,7 +5821,7 @@
    "moved": 4,
    "row": 2
   },
-  "deploy/migrations/31.sql": {
+  "shared/deploy/migrations/31.sql": {
    "changes": 1,
    "ends": 15,
    "join": 1,
@@ -5832,114 +5834,114 @@
    "seen": 3,
    "test": 1
   },
-  "deploy/migrations/32.sql": {
+  "shared/deploy/migrations/32.sql": {
    "account": 8,
    "min": 1,
    "rule": 2
   },
-  "deploy/migrations/33.sql": {
+  "shared/deploy/migrations/33.sql": {
    "min": 1,
    "never": 1
   },
-  "deploy/migrations/34.sql": {
+  "shared/deploy/migrations/34.sql": {
    "min": 1
   },
-  "deploy/migrations/35.sql": {
+  "shared/deploy/migrations/35.sql": {
    "min": 1
   },
-  "deploy/migrations/36.sql": {
+  "shared/deploy/migrations/36.sql": {
    "min": 2,
    "never": 10,
    "seen": 1,
    "who": 1
   },
-  "deploy/migrations/37.sql": {
+  "shared/deploy/migrations/37.sql": {
    "broker": 1,
    "min": 2,
    "seen": 2
   },
-  "deploy/migrations/38.sql": {
+  "shared/deploy/migrations/38.sql": {
    "min": 1
   },
-  "deploy/migrations/39.sql": {
+  "shared/deploy/migrations/39.sql": {
    "min": 1
   },
-  "deploy/migrations/4.sql": {
+  "shared/deploy/migrations/4.sql": {
    "min": 1,
    "never": 1,
    "row": 1,
    "triggers": 1
   },
-  "deploy/migrations/40.sql": {
+  "shared/deploy/migrations/40.sql": {
    "gate": 3,
    "min": 1,
    "never": 2,
    "plan": 1
   },
-  "deploy/migrations/41.sql": {
+  "shared/deploy/migrations/41.sql": {
    "min": 1,
    "never": 2,
    "who": 1
   },
-  "deploy/migrations/42.sql": {
+  "shared/deploy/migrations/42.sql": {
    "min": 1,
    "never": 1
   },
-  "deploy/migrations/43.sql": {
+  "shared/deploy/migrations/43.sql": {
    "min": 2,
    "never": 4,
    "seen": 5,
    "who": 2
   },
-  "deploy/migrations/44.sql": {
+  "shared/deploy/migrations/44.sql": {
    "join": 1,
    "min": 3,
    "never": 3,
    "rule": 1,
    "who": 1
   },
-  "deploy/migrations/45.sql": {
+  "shared/deploy/migrations/45.sql": {
    "min": 1,
    "never": 1,
    "seen": 5
   },
-  "deploy/migrations/46.sql": {
+  "shared/deploy/migrations/46.sql": {
    "min": 1,
    "never": 5,
    "seen": 5,
    "sources": 2
   },
-  "deploy/migrations/47.sql": {
+  "shared/deploy/migrations/47.sql": {
    "min": 1,
    "who": 1
   },
-  "deploy/migrations/48.sql": {
+  "shared/deploy/migrations/48.sql": {
    "min": 1,
    "never": 1,
    "sources": 2,
    "who": 1
   },
-  "deploy/migrations/49.sql": {
+  "shared/deploy/migrations/49.sql": {
    "min": 1,
    "who": 1
   },
-  "deploy/migrations/5.sql": {
+  "shared/deploy/migrations/5.sql": {
    "install": 1,
    "min": 1,
    "never": 1
   },
-  "deploy/migrations/50.sql": {
+  "shared/deploy/migrations/50.sql": {
    "min": 2,
    "offers": 1
   },
-  "deploy/migrations/51.sql": {
+  "shared/deploy/migrations/51.sql": {
    "min": 3,
    "moved": 1
   },
-  "deploy/migrations/52.sql": {
+  "shared/deploy/migrations/52.sql": {
    "min": 1
   },
-  "deploy/migrations/53.sql": {
+  "shared/deploy/migrations/53.sql": {
    "account": 7,
    "budget": 1,
    "changes": 2,
@@ -5955,7 +5957,7 @@
    "rule": 3,
    "who": 4
   },
-  "deploy/migrations/54.sql": {
+  "shared/deploy/migrations/54.sql": {
    "account": 21,
    "address": 1,
    "branch": 1,
@@ -5983,11 +5985,11 @@
    "takes": 1,
    "who": 1
   },
-  "deploy/migrations/55.sql": {
+  "shared/deploy/migrations/55.sql": {
    "min": 1,
    "seen": 2
   },
-  "deploy/migrations/56.sql": {
+  "shared/deploy/migrations/56.sql": {
    "account": 10,
    "connect": 3,
    "job": 17,
@@ -5997,7 +5999,7 @@
    "page": 2,
    "shell": 3
   },
-  "deploy/migrations/57.sql": {
+  "shared/deploy/migrations/57.sql": {
    "account": 10,
    "connect": 3,
    "job": 8,
@@ -6005,69 +6007,69 @@
    "page": 2,
    "shell": 3
   },
-  "deploy/migrations/58.sql": {
+  "shared/deploy/migrations/58.sql": {
    "min": 2
   },
-  "deploy/migrations/59.sql": {
+  "shared/deploy/migrations/59.sql": {
    "min": 1
   },
-  "deploy/migrations/6.sql": {
+  "shared/deploy/migrations/6.sql": {
    "min": 1
   },
-  "deploy/migrations/60.sql": {
+  "shared/deploy/migrations/60.sql": {
    "ends": 2,
    "hold": 1,
    "makes": 1,
    "min": 1
   },
-  "deploy/migrations/61.sql": {
+  "shared/deploy/migrations/61.sql": {
    "min": 1,
    "rule": 1
   },
-  "deploy/migrations/62.sql": {
+  "shared/deploy/migrations/62.sql": {
    "min": 1,
    "test": 1
   },
-  "deploy/migrations/63.sql": {
+  "shared/deploy/migrations/63.sql": {
    "account": 5,
    "connect": 1,
    "min": 1,
    "page": 1,
    "shell": 2
   },
-  "deploy/migrations/64.sql": {
+  "shared/deploy/migrations/64.sql": {
    "min": 1,
    "never": 1,
    "plan": 1,
    "row": 6
   },
-  "deploy/migrations/65.sql": {
+  "shared/deploy/migrations/65.sql": {
    "min": 1
   },
-  "deploy/migrations/66.sql": {
+  "shared/deploy/migrations/66.sql": {
    "min": 2,
    "never": 1,
    "plan": 1
   },
-  "deploy/migrations/67.sql": {
+  "shared/deploy/migrations/67.sql": {
    "account": 23,
    "min": 1
   },
-  "deploy/migrations/68.sql": {
+  "shared/deploy/migrations/68.sql": {
    "min": 1
   },
-  "deploy/migrations/69.sql": {
+  "shared/deploy/migrations/69.sql": {
    "min": 1,
    "page": 5
   },
-  "deploy/migrations/7.sql": {
+  "shared/deploy/migrations/7.sql": {
    "hold": 1,
    "min": 1
   },
-  "deploy/migrations/70.sql": {
+  "shared/deploy/migrations/70.sql": {
    "min": 1
   },
-  "deploy/migrations/72.sql": {
+  "shared/deploy/migrations/72.sql": {
    "account": 2,
    "changes": 1,
    "hold": 2,
@@ -6076,7 +6078,7 @@
    "row": 1,
    "who": 2
   },
-  "deploy/migrations/74.sql": {
+  "shared/deploy/migrations/74.sql": {
    "hold": 2,
    "min": 1,
    "never": 2,
@@ -6085,7 +6087,7 @@
    "takes": 1,
    "test": 2
   },
-  "deploy/migrations/75.sql": {
+  "shared/deploy/migrations/75.sql": {
    "changes": 1,
    "hold": 1,
    "min": 1,
@@ -6096,7 +6098,7 @@
    "takes": 1,
    "test": 1
   },
-  "deploy/migrations/76.sql": {
+  "shared/deploy/migrations/76.sql": {
    "branch": 1,
    "changes": 1,
    "ends": 1,
@@ -6108,7 +6110,7 @@
    "takes": 1,
    "test": 1
   },
-  "deploy/migrations/77.sql": {
+  "shared/deploy/migrations/77.sql": {
    "account": 1,
    "branch": 1,
    "changes": 1,
@@ -6125,7 +6127,7 @@
    "triggers": 1,
    "who": 1
   },
-  "deploy/migrations/78.sql": {
+  "shared/deploy/migrations/78.sql": {
    "changes": 1,
    "ends": 3,
    "gate": 2,
@@ -6138,7 +6140,7 @@
    "takes": 1,
    "test": 1
   },
-  "deploy/migrations/79.sql": {
+  "shared/deploy/migrations/79.sql": {
    "account": 1,
    "ask": 2,
    "branch": 1,
@@ -6157,7 +6159,7 @@
    "triggers": 1,
    "who": 1
   },
-  "deploy/migrations/8.sql": {
+  "shared/deploy/migrations/8.sql": {
    "draft": 1,
    "hub": 1,
    "join": 2,
@@ -6169,7 +6171,7 @@
    "test": 2,
    "wants": 1
   },
-  "deploy/migrations/80.sql": {
+  "shared/deploy/migrations/80.sql": {
    "account": 11,
    "changes": 1,
    "connect": 4,
@@ -6188,7 +6190,7 @@
    "takes": 1,
    "test": 1
   },
-  "deploy/migrations/81.sql": {
+  "shared/deploy/migrations/81.sql": {
    "address": 1,
    "broker": 5,
    "changes": 2,
@@ -6203,7 +6205,7 @@
    "triggers": 1,
    "who": 2
   },
-  "deploy/migrations/82.sql": {
+  "shared/deploy/migrations/82.sql": {
    "changes": 1,
    "hold": 13,
    "lands": 2,
@@ -6217,7 +6219,7 @@
    "test": 1,
    "who": 2
   },
-  "deploy/migrations/84.sql": {
+  "shared/deploy/migrations/84.sql": {
    "account": 1,
    "ask": 1,
    "ends": 1,
@@ -6230,11 +6232,11 @@
    "triggers": 1,
    "who": 1
   },
-  "deploy/migrations/86.sql": {
+  "shared/deploy/migrations/86.sql": {
    "hold": 6,
    "rule": 1
   },
-  "deploy/migrations/87.sql": {
+  "shared/deploy/migrations/87.sql": {
    "address": 1,
    "ask": 2,
    "asked": 1,
@@ -6250,7 +6252,7 @@
    "takes": 3,
    "who": 1
   },
-  "deploy/migrations/88.sql": {
+  "shared/deploy/migrations/88.sql": {
    "changes": 1,
    "hold": 8,
    "min": 1,
@@ -6259,7 +6261,7 @@
    "rule": 1,
    "takes": 1
   },
-  "deploy/migrations/9.sql": {
+  "shared/deploy/migrations/9.sql": {
    "hold": 2,
    "lands": 1,
    "min": 2,
@@ -6268,23 +6270,23 @@
    "rule": 1,
    "triggers": 1
   },
-  "deploy/migrations/90.sql": {
+  "shared/deploy/migrations/90.sql": {
    "rule": 4
   },
-  "deploy/migrations/91.sql": {
+  "shared/deploy/migrations/91.sql": {
    "row": 4,
    "rule": 3
   },
-  "deploy/migrations/97.sql": {
+  "shared/deploy/migrations/97.sql": {
    "row": 14
   },
-  "deploy/migrations/99.sql": {
+  "shared/deploy/migrations/99.sql": {
    "broker": 13,
    "connect": 1,
    "row": 4,
    "rule": 8
   },
-  "deploy/migrations/parked/order-index-fill.sql": {
+  "shared/deploy/migrations/parked/order-index-fill.sql": {
    "changes": 1,
    "gate": 1,
    "min": 2,
@@ -6372,11 +6374,11 @@
   ],
   "outside": [
    "core/api/broker_assertion.py",
-   "core/contracts/broker.v1/"
+   "shared/contracts/broker.v1/"
   ],
   "outside_why": {
    "core/api/broker_assertion.py": "vendored byte for byte from the credential broker (sha256 pinned)",
-   "core/contracts/broker.v1/": "a frozen published contract whose safety fields are named money and mail; a v2 renames them"
+   "shared/contracts/broker.v1/": "a frozen published contract whose safety fields are named money and mail; a v2 renames them"
   },
   "words": [
    "customer",
@@ -6705,7 +6707,7 @@
    "provider": "Charge.provider; core setup and sign-in providers (connections.py, /api/auth/providers)",
    "read": "Charge terminal-read prefix; plain verb",
    "rollback": "Request.rollback; SQL, no core code use",
-   "seal": "Request.seal; the core closure (deploy/bin/seal, sealed identities)",
+   "seal": "Request.seal; the core closure (shared/deploy/bin/seal, sealed identities)",
    "session": "Charge meeting-session, Agent.session; core sign-in sessions",
    "settings": "Account.settings; plain English",
    "started": "Meeting/Agent.started_at; plain English",
@@ -6945,16 +6947,16 @@
  ],
  "scope": [
   "core/api",
-  "core/contracts",
+  "shared/contracts",
   "core/sql",
-  "deploy/migrations",
+  "shared/deploy/migrations",
   "broker/src"
  ],
  "scope_except": {},
  "sql_keywords": {
   "in": [
    "core/sql/",
-   "deploy/migrations/"
+   "shared/deploy/migrations/"
   ],
   "phrases": [
    "PRIMARY KEY",

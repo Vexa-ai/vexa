@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # =============================================================================
-# deploy/compose/probe.sh — `make probe SURFACE=compose` (the fast default).
+# meetings/shared/deploy/compose/probe.sh — `make probe SURFACE=compose` (the fast default).
 #
 # The compose surface's wrapper around the shared full-journey probe
-# (scripts/probe/journey.sh): resolves the gateway front door + admin-api from
+# (shared/checks/probe/journey.sh): resolves the gateway front door + admin-api from
 # .env, mints a scoped API key (bin/provision-token — idempotent), picks the
 # mode from the stack's BROWSER_IMAGE (mock-bot → the deterministic green
 # journey; anything else → the truthful dead-URL journey), and wires the
@@ -13,7 +13,7 @@
 # =============================================================================
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="$(cd "$HERE/../.." && pwd)"
+ROOT="$(cd "$HERE/../../../.." && pwd)"
 cd "$HERE"
 
 envv() { grep -E "^$1=" .env 2>/dev/null | head -1 | cut -d= -f2- | sed -E 's/[[:space:]]+#.*$//; s/[[:space:]]+$//' || true; }
@@ -46,4 +46,4 @@ for c in \$(docker ps -aq --filter name=vexa-mtg | head -3); do
 done"
 
 export GATEWAY_URL VEXA_API_KEY PROBE_MODE PROBE_SWEEP_CMD
-exec "$ROOT/scripts/probe/journey.sh"
+exec "$ROOT/shared/checks/probe/journey.sh"

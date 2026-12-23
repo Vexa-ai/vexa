@@ -74,7 +74,7 @@ const base = 'userdata/test-identity/browser-data';
 
 // ── 4. the path rule ────────────────────────────────────────────────────────
 // The contract's vectors, the same files meeting-api's matcher is tested against.
-const CONTRACT = join(__dirname, '..', '..', '..', 'contracts', 'session-profile.v1');
+const CONTRACT = join(__dirname, '..', '..', '..', '..', 'shared', 'contracts', 'session-profile.v1');
 const vectorFiles = readdirSync(join(CONTRACT, 'golden')).filter((f) => f.startsWith('PathVectors.')).sort();
 check(vectorFiles.length >= 2, `the session-profile.v1 contract must carry PathVectors goldens, found ${vectorFiles.length}`);
 let vectors = 0;

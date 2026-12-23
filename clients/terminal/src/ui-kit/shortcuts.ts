@@ -49,7 +49,7 @@ export function isTypingTarget(t: EventTarget | null): boolean {
 
 /** The chat list's shortcuts. Chosen so none shadows a Chrome or Safari default (macOS, Windows,
  *  Linux) or a macOS one, nor anything the composer uses (Enter, Shift+Enter, `/`, Escape, ⌘[ ⌘]).
- *  Firefox and Edge overlaps are listed in docs/docs/how-to/chat-controls.mdx. */
+ *  Firefox and Edge overlaps are listed in shared/docs/docs/how-to/chat-controls.mdx. */
 export const RAIL_SHORTCUTS = {
   pin: { key: "P", shift: true },
   hide: { key: "X", shift: true },

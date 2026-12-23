@@ -83,7 +83,7 @@ turn's changes are committed.
 
 | Rule | How this design meets it | Enforced by |
 |---|---|---|
-| One owner per concern ([ADR-0046](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0046-flows-absorb-routines-flows-own-time-flows-are-scoped.md)) | flows decides when, the agent writes the report, the runtime spawns the turn | ungated: reviewed |
+| One owner per concern ([ADR-0046](https://github.com/Vexa-ai/vexa/blob/main/shared/docs/adr/0046-flows-absorb-routines-flows-own-time-flows-are-scoped.md)) | flows decides when, the agent writes the report, the runtime spawns the turn | ungated: reviewed |
 | P20 — authorize every access | A routine is written in the caller's own scope; nobody names another person's. | `core/flows/tests/test_user_flows_api.py`: `test_a_persons_flow_is_written_in_their_own_scope`, `test_nobody_names_another_persons_scope` |
 | Person in the loop | A worker with nobody in the loop cannot author a flow or arm a routine. | `test_user_flows_api.py`: `test_a_worker_with_nobody_in_the_loop_cannot_author_a_flow`; `core/agent/tests/test_routine_flows.py`: `test_an_unwatched_worker_still_cannot_arm_a_routine` |
 | Nothing of one person reaches another | Every attendee's copy is the same report; only their own link differs. | `core/flows/tests/test_attendee_drop.py`: `test_every_desk_gets_byte_identical_content_apart_from_the_link`, `test_no_copy_is_personalised_to_its_owner` |

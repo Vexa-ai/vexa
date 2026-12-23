@@ -9,7 +9,7 @@ starts one for a deployment that does not already have one.
 **unmodified** upstream image by digest, which **you** pull from SearXNG's own registry and run as a
 separate service beside the stack. It is never built into or redistributed inside a `vexaai/*`
 image, so no AGPL source-offer obligation attaches to Vexa's Apache-2.0 artifacts — it rests with
-the upstream image you run. Declared `disposition: sidecar` in `image-licenses.json`. Nothing
+the upstream image you run. Declared `disposition: sidecar` in `shared/docs/licenses/image-licenses.json`. Nothing
 starts unless you name the profile.
 
 There is **no Helm component** for this, deliberately: on Kubernetes you run your own and point
@@ -21,7 +21,7 @@ There is **no Helm component** for this, deliberately: on Kubernetes you run you
 docker compose --profile search up -d searxng
 ```
 
-Then name it to the harness in `deploy/compose/.env` — the runtime forwards these into every spawned
+Then name it to the harness in `meetings/shared/deploy/compose/.env` — the runtime forwards these into every spawned
 worker:
 
 ```
@@ -31,7 +31,7 @@ VEXA_SEARCH_DIALECT=searxng
 
 The adapter takes **any** endpoint of that shape; this one is a convenience, not a dependency. The
 [Brave Search API](https://brave.com/search/api/) (`VEXA_SEARCH_DIALECT=brave`) needs no server at
-all. See `docs/docs/agent-web-search.mdx`.
+all. See `shared/docs/docs/agent-web-search.mdx`.
 
 ## The three load-bearing settings
 

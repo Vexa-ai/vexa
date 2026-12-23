@@ -143,8 +143,8 @@ for x in (X11, X12):
 lst = [tuple(map(str, r)) for r in w.rows("SELECT gave, holder, target FROM core_ended_grants()")]
 vr = dict(w.rows("SELECT name, faults FROM core_report.verify_report()"))
 C.add("12 P still sees T6, which X6 gave before its end; core_ended_grants lists it", see(P, T6) and (X6, P, T6) in lst, lst)
-C.add("12 verify_report lists core_ended_grants with that count, and deploy/bin/verify prints it without counting a fault",
-      vr.get("core_ended_grants") == len(lst) and "core_ended_grants" in open(os.path.join(REPO, "deploy", "bin", "verify")).read(), vr)
+C.add("12 verify_report lists core_ended_grants with that count, and shared/deploy/bin/verify prints it without counting a fault",
+      vr.get("core_ended_grants") == len(lst) and "core_ended_grants" in open(os.path.join(REPO, "shared", "deploy", "bin", "verify")).read(), vr)
 
 # 13. O6: an ended caller's DECLARED and SETUPS reads return no landed tool
 X13 = ident(13); S13, T13 = mk(OP, {"kind": "Setup", "name": "s13", "version": 1, "shape": "Setup/1"}), mk(OP, {"kind": "Tool", "name": "t13", "shape": "Tool/1"})

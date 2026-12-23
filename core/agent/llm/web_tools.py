@@ -23,7 +23,7 @@ called a plug point: a registry of classes would be a framework for two entries.
 need: a URL the model chose is an outbound destination a non-operator picked, so it is refused when it
 resolves to loopback, link-local (cloud metadata), private or reserved space. The address rule is
 ``llm/ssrf.py`` — the one outbound URL guard, vendored byte for byte into every image that fetches a
-URL somebody else chose (``scripts/parity.json``, ``outbound-url-guard``) — and every fetch goes out
+URL somebody else chose (``shared/checks/parity.json``, ``outbound-url-guard``) — and every fetch goes out
 through a transport that re-checks the host at connect time and dials the address it checked. The
 one exemption is the operator's own ``VEXA_SEARCH_URL`` host — a search endpoint on the
 deployment's private network is a destination the operator chose, and refusing to read a result

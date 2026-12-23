@@ -17,7 +17,7 @@
  * decision, and refuses to let either side move without saying so. A gate that guesses a product
  * decision is worse than no gate: it makes the wrong answer permanent and calls it enforcement.
  *
- * THE MANIFEST (`scripts/parity.json`) is the deliverable. Each fact declares:
+ * THE MANIFEST (`shared/checks/parity.json`) is the deliverable. Each fact declares:
  *   kind          file-bytes | literal | set | regex-source | header | prose | flag
  *   sites[]       {path, pattern} — `pattern` is a JS regex with exactly ONE capture group; it must
  *                 match exactly once in the file. Zero matches or two is a STALE MANIFEST and fails:
@@ -41,8 +41,8 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const DEFAULT_ROOT = join(HERE, "..");
-export const MANIFEST_PATH = "scripts/parity.json";
+const DEFAULT_ROOT = join(HERE, "..", "..");
+export const MANIFEST_PATH = "shared/checks/parity.json";
 
 export function loadManifest(root = DEFAULT_ROOT) {
   const p = join(root, MANIFEST_PATH);
@@ -157,7 +157,7 @@ export function checkFact(fact, root = DEFAULT_ROOT) {
       errs.push(`${fact.id} — "${fact.fact}" is now IN PARITY across all ${(fact.sites || []).length} sites. The decision it was waiting on ("${fact.decision}") has been taken: set "enforced": true in ${MANIFEST_PATH} so it can never drift again. The ledger only shrinks.`);
     else if (JSON.stringify(answers) !== pinned) {
       const render = (a) => a.map((x) => `          ${short(x.value)}\n            ${x.sites.join("\n            ")}`).join("\n");
-      errs.push(`${fact.id} — "${fact.fact}" has CHANGED since it was recorded, and it is a fact nobody has decided yet.\n        recorded:\n${render(fact.answers || []) || "          (nothing)"}\n        found:\n${render(answers)}\n        Either make the sites agree and set "enforced": true, or re-record with \`node scripts/check-parity.mjs --record\` so the ledger still tells the truth — the diff it writes IS the review. Decision pending: ${fact.decision}`);
+      errs.push(`${fact.id} — "${fact.fact}" has CHANGED since it was recorded, and it is a fact nobody has decided yet.\n        recorded:\n${render(fact.answers || []) || "          (nothing)"}\n        found:\n${render(answers)}\n        Either make the sites agree and set "enforced": true, or re-record with \`node shared/checks/check-parity.mjs --record\` so the ledger still tells the truth — the diff it writes IS the review. Decision pending: ${fact.decision}`);
     }
   }
   return { id: fact.id, errs, byValue, distinct, answers };
@@ -205,7 +205,7 @@ export function strayWriters(fact, root = DEFAULT_ROOT, trees = new Map()) {
   if (!fact.forbid_elsewhere) return [];
   const declared = new Set((fact.sites || []).map((s) => s.path));
   const hits = [];
-  for (const r of fact.scan || ["core", "clients", "deploy", "services", "libs", "sdks"])
+  for (const r of fact.scan || ["core", "meetings", "brain", "clients", "deploy", "services", "libs", "sdks", "meetings/gateway/tests/conformance"])
     if (existsSync(join(root, r))) for (const [p, text] of readTree(join(root, r), trees)) {
       const i = text.indexOf(fact.forbid_elsewhere);
       if (i >= 0) hits.push({ path: p.slice(root.length + 1).replace(/\\/g, "/"), line: text.slice(0, i).split("\n").length });
@@ -275,7 +275,7 @@ export function recordLedger(root = DEFAULT_ROOT) {
   return changed;
 }
 
-// CLI: `node scripts/check-parity.mjs [--ledger|--record]`
+// CLI: `node shared/checks/check-parity.mjs [--ledger|--record]`
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   if (process.argv.includes("--record")) {
     const n = recordLedger();

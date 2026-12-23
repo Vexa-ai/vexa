@@ -28,9 +28,9 @@ const check = (name: string, cond: boolean, detail = '') => {
 
 // ── transcript.v1 validator (ajv against the PUBLISHED schema, loaded by path; P8) ──
 const HERE = dirname(fileURLToPath(import.meta.url));
-const TX_SCHEMA = join(HERE, '..', '..', '..', '..', 'contracts', 'transcript.v1', 'transcript.schema.json');
+const TX_SCHEMA = join(HERE, '..', '..', '..', 'shared', 'contracts', 'transcript.v1', 'transcript.schema.json');
 const txSchema = JSON.parse(readFileSync(TX_SCHEMA, 'utf8'));
-const SIGNED_ENTRY_VECTOR = JSON.parse(readFileSync(join(HERE, '..', '..', '..', '..', 'contracts', 'transcript.v1', 'golden', 'SignedEntryVector.meeting-42.json'), 'utf8'));
+const SIGNED_ENTRY_VECTOR = JSON.parse(readFileSync(join(HERE, '..', '..', '..', 'shared', 'contracts', 'transcript.v1', 'golden', 'SignedEntryVector.meeting-42.json'), 'utf8'));
 const ajv = new Ajv2020({ strict: false, allErrors: true });
 addFormats(ajv);
 ajv.addSchema(txSchema);

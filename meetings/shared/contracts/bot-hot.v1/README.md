@@ -4,7 +4,7 @@ Two kinds of change, one way to deliver them:
 
 | | What | Bounded by |
 |---|---|---|
-| **values** | `join_policy`: every joining retry and timeout · `settings`: transcription, speaker names, capture | one table each, in the code that reads them: [`join-policy.bounds.json`](../../modules/join/src/join-policy.bounds.json), [`settings.bounds.json`](../../services/bot/hot/settings.bounds.json) |
+| **values** | `join_policy`: every joining retry and timeout · `settings`: transcription, speaker names, capture | one table each, in the code that reads them: [`join-policy.bounds.json`](../../../bot/modules/join/src/join-policy.bounds.json), [`settings.bounds.json`](../../../bot/hot/settings.bounds.json) |
 | **values for one language** | `settings_by_language`: `{"en": {"teams": {"submitIntervalSec": 1}}}`, used once the meeting's language is known (the one it is set to, else the one detected); the rest is `settings` | the same table; only what it marks `per_language` |
 | **bundles** | signed code: `join` (the `@vexa/join` module) · `capture` (the script the bot injects into the meeting page) | a signature by a key baked into the bot image |
 

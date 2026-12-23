@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * The DOOR boundary checker — the HTTP twin of scripts/check-isolation-py.mjs (P9).
+ * The DOOR boundary checker — the HTTP twin of shared/checks/check-isolation-py.mjs (P9).
  *
- * THE DESIGN THIS ENFORCES is docs/adr/0037-the-target-architecture-one-edge-domains-over-identity
+ * THE DESIGN THIS ENFORCES is shared/docs/adr/0037-the-target-architecture-one-edge-domains-over-identity
  * -and-runtime.md — accepted 2026-09-03, and written as "the reference the domain-doors gate (P9)
  * is written against". Read it before changing a rule here: the ADR is the decision, this file is
  * only its mechanism, and the distance between the two is the allowlist.
@@ -16,7 +16,7 @@
  * THE RULE (ADR-0037 § The design; the ruling that runtime is a
  * primitive):
  *
- *   A DOMAIN (core/identity · core/meetings · core/flows · core/agent) may name
+ *   A DOMAIN (meetings/identity · meetings · core/flows · core/agent) may name
  *     - its own door,
  *     - identity's door        (the one shared dependency),
  *     - runtime's door         (a primitive: *→runtime is allowed exactly like *→identity),
@@ -30,7 +30,7 @@
  *   A domain may never name an EDGE (the gateway, the MCP service) or a CLIENT: fronting a
  *   sibling's door with the edge does not make it not-an-edge.
  *
- *   The EDGE (core/gateway, the MCP service) and the CLIENTS (clients/*) reach a domain only
+ *   The EDGE (meetings/gateway, the MCP service) and the CLIENTS (clients/*) reach a domain only
  *   through a DECLARED ROUTE BINDING — a `routes.v1.json` or `mcp.tools.v1.json` that names the
  *   domain and the `base_url_env` being read. A client may always name the edge; that is what an
  *   edge is for.
@@ -48,7 +48,7 @@
  * the sloppiest code and miss the tidiest, which is the wrong way round. The declaration files
  * themselves are excluded (DECLARATION_FILES): declaring a door is not opening one.
  *
- * THE ALLOWLIST. `scripts/domain-doors.allow.json` carries the doors that are open on the line
+ * THE ALLOWLIST. `shared/checks/domain-doors.allow.json` carries the doors that are open on the line
  * TODAY, each keyed on (file, env-key) — never on a line number, which any edit above it moves —
  * and each naming the ruling that will close it. It exists so the
  * gate is green on the tip on the day it lands and RED the moment a new undeclared door appears —
@@ -61,7 +61,7 @@ import { join, dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const DEFAULT_ROOT = join(HERE, "..");
+const DEFAULT_ROOT = join(HERE, "..", "..");
 const SKIP_DIRS = new Set([
   "node_modules", "dist", ".turbo", "__pycache__", ".venv", ".next", "coverage",
   "test-results", "playwright-report", "tests", "__tests__", "eval", "evals", "fixtures",
@@ -75,10 +75,10 @@ const SCANNED_EXT = /\.(py|ts|tsx|js|jsx|mjs|cjs)$/;
 // kind: "domain" (owns state) · "edge" (exposes domains, owns nothing) · "client" (renders)
 //       · "primitive" (runtime: spawns what it is told)
 export const UNITS = [
-  // the MCP service lives under core/meetings today but is an EDGE (one MCP server,
-  // assembled at the gateway from domain-owned manifests, ADR-0037). Listed BEFORE core/meetings so the
+  // the MCP service lives under meetings today but is an EDGE (one MCP server,
+  // assembled at the gateway from domain-owned manifests, ADR-0037). Listed BEFORE meetings so the
   // longest-prefix rule classes it correctly.
-  { unit: "mcp", kind: "edge", root: "core/gateway/services/mcp" },
+  { unit: "mcp", kind: "edge", root: "meetings/clients/mcp" },
   // ADR-0037: once the one MCP server is assembled at the gateway, a worker's
   // VEXA_MCP_URL is an ordinary CLIENT edge to that edge — the same relationship clients/terminal
   // has, not the agent domain reaching a sibling's door. Listed BEFORE core/agent so the
@@ -86,17 +86,21 @@ export const UNITS = [
   // the worker's env, including this URL) stays domain-kind on purpose — it is agent's own
   // config surface, not the client itself.
   { unit: "agent-worker", kind: "client", root: "core/agent/worker" },
-  { unit: "identity", kind: "domain", root: "core/identity" },
-  { unit: "meetings", kind: "domain", root: "core/meetings" },
+  { unit: "identity", kind: "domain", root: "meetings/identity" },
+  { unit: "meetings", kind: "domain", root: "meetings" },
   { unit: "flows", kind: "domain", root: "core/flows" },
   { unit: "workspaces", kind: "domain", root: "core/workspaces" },
   { unit: "agent", kind: "domain", root: "core/agent" },
-  { unit: "gateway", kind: "edge", root: "core/gateway" },
-  { unit: "runtime", kind: "primitive", root: "core/runtime" },
+  { unit: "gateway", kind: "edge", root: "meetings/gateway" },
+  { unit: "runtime", kind: "primitive", root: "meetings/runtime" },
   { unit: "terminal", kind: "client", root: "clients/terminal" },
-  { unit: "extension", kind: "client", root: "clients/extension" },
-  { unit: "slim", kind: "client", root: "clients/slim" },
+  { unit: "extension", kind: "client", root: "meetings/clients/extension" },
+  { unit: "slim", kind: "client", root: "meetings/clients/python" },
 ];
+// Under meetings/, but no part of the domain: the deprecated dashboard and the published rendering library.
+// A package of its own that sits under a tests/ folder, so the walk of its unit passes it by.
+const CONFORMANCE = "meetings/gateway/tests/conformance";
+const UNSCANNED = ["meetings/clients/dashboard/", "meetings/clients/transcript-rendering/"];
 
 // ── who owns a door ──────────────────────────────────────────────────────────────────────────
 // Matched on the KEY NAME by service token, not on an exhaustive key list, so a new spelling of an
@@ -207,9 +211,12 @@ export function doorSites(root = DEFAULT_ROOT) {
   for (const u of UNITS) {
     const abs = join(root, u.root);
     if (!existsSync(abs)) continue;
-    for (const file of walkFiles(abs, root, [])) {
+    const files = walkFiles(abs, root, []);
+    if (u.unit === "gateway") walkFiles(join(root, CONFORMANCE), root, files);
+    for (const file of files) {
       const relPath = relative(root, file).replace(/\\/g, "/");
       if (unitOf(relPath)?.unit !== u.unit) continue;   // owned by a longer-prefix unit
+      if (UNSCANNED.some((p) => relPath.startsWith(p))) continue;
       if (DECLARATION_FILES.has(relPath)) continue;
       const text = readFileSync(file, "utf8");
       const lines = text.split("\n");
@@ -258,12 +265,12 @@ export function doorSites(root = DEFAULT_ROOT) {
 // `config.v1.json` contract, and core/flows' in-code declaration table (flows_config.DECLARED),
 // which is the same three classes and is the input to its config.v1 adoption (seam backlog B7/B9).
 export const CONTRACTS = {
-  identity: { form: "config.v1", path: "core/identity/services/admin-api/src/admin_api/config.v1.json" },
-  meetings: { form: "config.v1", path: "core/meetings/services/meeting-api/src/meeting_api/config.v1.json" },
+  identity: { form: "config.v1", path: "meetings/identity/src/admin_api/config.v1.json" },
+  meetings: { form: "config.v1", path: "meetings/meeting-api/src/meeting_api/config.v1.json" },
   agent: { form: "config.v1", path: "core/agent/control_plane/config.v1.json" },
   flows: { form: "flows-table", path: "core/flows/src/flows_config.py" },
-  gateway: { form: "config.v1", path: "core/gateway/services/gateway/src/gateway/config.v1.json" },
-  mcp: { form: "config.v1", path: "core/gateway/services/mcp/src/vexa_mcp/config.v1.json" },
+  gateway: { form: "config.v1", path: "meetings/gateway/src/gateway/config.v1.json" },
+  mcp: { form: "config.v1", path: "meetings/clients/mcp/src/vexa_mcp/config.v1.json" },
 };
 
 /** key -> class, for one unit's contract. Unreadable/absent contract ⇒ empty (everything undeclared). */
@@ -314,7 +321,7 @@ export function routeBindings(root = DEFAULT_ROOT) {
       for (const b of doc.bindings || []) add(b.domain, b.base_url_env, where);
     }
   };
-  walk(join(root, "core"));
+  for (const top of ["core", "meetings"]) walk(join(root, top));
   return byDomain;
 }
 
@@ -386,7 +393,7 @@ export function judge(site, ctx) {
 }
 
 // ── the allowlist ────────────────────────────────────────────────────────────────────────────
-export const ALLOW_PATH = "scripts/domain-doors.allow.json";
+export const ALLOW_PATH = "shared/checks/domain-doors.allow.json";
 
 // THE KEY IS `path` + `door`, AND THE LINE IS INFORMATIONAL. Keying on `path:line` was wrong in a
 // way only the merge queue could show: PR #1473 inserted four lines above `core/agent/worker/
@@ -489,7 +496,7 @@ export function refreshAllowlist(root = DEFAULT_ROOT) {
   return changed;
 }
 
-// CLI: `node scripts/check-domain-doors.mjs [--json|--sites|--refresh]`
+// CLI: `node shared/checks/check-domain-doors.mjs [--json|--sites|--refresh]`
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   if (process.argv.includes("--refresh")) {
     const n = refreshAllowlist();

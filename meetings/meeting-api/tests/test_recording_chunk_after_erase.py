@@ -29,7 +29,7 @@ from meeting_api.recordings.jsonb import chunk_storage_key
 USER = 7
 MEETING_ID = 1
 SESSION_UID = "conn-abc"
-GOLDEN = Path(__file__).resolve().parents[5] / "core" / "gateway" / "contracts" / "api.v1" / "golden"
+GOLDEN = Path(__file__).resolve().parents[3] / "meetings" / "shared" / "contracts" / "api.v1" / "golden"
 
 
 def _wav(n_data: int = 4) -> bytes:

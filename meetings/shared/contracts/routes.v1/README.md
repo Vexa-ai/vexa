@@ -1,8 +1,8 @@
 # routes.v1 — the routes a domain asks the gateway to serve, and their policy
 
-Each domain declares its routes in a `routes.v1.json` beside its service (`core/meetings/routes.v1.json`,
+Each domain declares its routes in a `routes.v1.json` beside its service (`meetings/meeting-api/routes.v1.json`,
 `core/agent/routes.v1.json`, …). The gateway assembles its route table from the manifests of the domains
-a deployment runs (`core/gateway/services/gateway/src/gateway/routes_manifest.py`): it owns no route list
+a deployment runs (`meetings/gateway/src/gateway/routes_manifest.py`): it owns no route list
 of its own, and a domain that is not deployed contributes no rows, so its routes answer 404.
 
 A row carries its policy as well as its scopes, so the policy keys are this contract:
@@ -20,6 +20,6 @@ A row carries its policy as well as its scopes, so the policy keys are this cont
 A manifest with a key this schema does not name is refused, so a new policy key is a contract change
 (lane:contract), not a loader edit. `routes_manifest.py` refuses the same things at boot.
 
-`node validate.mjs --check` checks the goldens and then every `routes.v1.json` under `core/`, and that
+`node validate.mjs --check` checks the goldens and then every `routes.v1.json` under `core/` and `meetings/`, and that
 no two manifests declare the same (method, path). Goldens: `Manifest.*` conform; `Refused.*` carry a
 manifest that must be refused and the reason.

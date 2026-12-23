@@ -13,7 +13,7 @@ repository, kept as evidence for the FINOS Incubation commitment to
 
 The single warning is `OSPS-AC-04.01` ("GitHub Actions is disabled — manual review required"), a
 scanner false-positive on this repository: Actions are enabled and the
-[`gates` workflow](../../.github/workflows/gates.yml) runs on every push and pull request.
+[`gates` workflow](../../../../.github/workflows/gates.yml) runs on every push and pull request.
 
 Result files are sanitized before commit: the scanner's raw `payload` section (scraped repository
 data, which embeds the API token used for the scan) is stripped; the `evaluation-suites` assessment

@@ -3,7 +3,7 @@
 The organisation's stable entities — people, companies, deals, projects and imported types — beside
 workspaces. It does not own meeting transcripts, workspaces or workflow execution, and a deployment
 may omit it entirely: its tools, record page and flows step are then absent. Operator and user guide:
-`docs/docs/minutes/crm.mdx`.
+`shared/docs/docs/minutes/crm.mdx`.
 
 ## Run and test
 

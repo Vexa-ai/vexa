@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // The version this tree builds has ONE source: the VERSION file at the repository root.
 // Every other surface that names the current version is derived from it:
-//   node release/version.mjs              check every surface equals VERSION (exit 1 if not)
-//   node release/version.mjs set 0.13.4   write that version to VERSION and every surface
+//   node shared/checks/release/version.mjs              check every surface equals VERSION (exit 1 if not)
+//   node shared/checks/release/version.mjs set 0.13.4   write that version to VERSION and every surface
 // gate:docs-version and gate:product-version run the check, so a surface left behind at a release cut
-// reds CI. gate:product-version (scripts/check-product-version.mjs) also fails a version written
+// reds CI. gate:product-version (shared/checks/check-product-version.mjs) also fails a version written
 // somewhere this list does not name.
 //
 // Not listed here on purpose: the "minimum version" statements in contracts and docs ("a bot older
@@ -14,46 +14,46 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
-const ROOT_DEFAULT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const ROOT_DEFAULT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 export const VERSION_FILE = "VERSION";
 
 // The Python projects. uv reads `version` from pyproject.toml only; reading another file is a build
 // backend's feature, and these projects have none (they are never built into a package). So each
 // states the number, and its uv.lock repeats it in the project's own entry.
-// core/brain/broker is not here: its files are sealed (core/brain/broker.seal.json), so a release
+// brain/broker is not here: its files are sealed (brain/broker.seal.json), so a release
 // must not rewrite them.
 export const PYTHON_PROJECTS = [
-  "clients/slim",
+  "meetings/clients/python",
   "core/agent",
   "core/agent/services/agent-api",
   "core/agent/services/credential-broker",
   "core/crm",
   "core/flows",
-  "core/gateway/services/conformance",
-  "core/gateway/services/gateway",
-  "core/gateway/services/mcp",
-  "core/identity",
-  "core/identity/services/admin-api",
-  "core/meetings/services/meeting-api",
-  "core/meetings/services/transcription",
-  "core/runtime",
+  "meetings/gateway/tests/conformance",
+  "meetings/gateway",
+  "meetings/clients/mcp",
+  "meetings/identity",
+  "meetings/identity/identity-core",
+  "meetings/meeting-api",
+  "meetings/transcription",
+  "meetings/runtime",
   "core/seam/meeting-status-ws",
   "core/signals",
-  "deploy/compose/tests",
+  "meetings/shared/deploy/compose/tests",
   "deploy/dogfood/rehearse",
-  "deploy/lite",
-  "deploy/storage",
+  "meetings/shared/deploy/lite",
+  "meetings/shared/deploy/storage",
 ];
 
 // The module a service reads its reported version from. An image carries the service's own source and
-// not the repository root, so each service has a copy, byte-identical to the others (scripts/parity.json).
+// not the repository root, so each service has a copy, byte-identical to the others (shared/checks/parity.json).
 export const SERVICE_MODULES = [
   "core/agent/shared/release_version.py",
   "core/crm/src/crm/release_version.py",
   "core/flows/src/flows_integrations/release_version.py",
-  "core/meetings/services/meeting-api/src/meeting_api/release_version.py",
-  "core/meetings/services/transcription/src/transcription/release_version.py",
-  "core/runtime/src/runtime_kernel/release_version.py",
+  "meetings/meeting-api/src/meeting_api/release_version.py",
+  "meetings/transcription/src/transcription/release_version.py",
+  "meetings/runtime/src/runtime_kernel/release_version.py",
 ];
 
 // Each surface: the file, and a pattern whose group 1 is the version. npm and pnpm read a package's
@@ -61,12 +61,12 @@ export const SERVICE_MODULES = [
 export const SURFACES = [
   { file: "package.json", re: /^  "version": "([^"]+)",$/m },
   { file: "server.json", re: /^  "version": "([^"]+)",$/m },
-  { file: "deploy/compose/.env.example", re: /^IMAGE_TAG=v(\S+)$/m },
-  { file: "deploy/helm/charts/vexa/Chart.yaml", re: /^version:\s*(\S+)$/m },
-  { file: "deploy/helm/charts/vexa/Chart.yaml", re: /^appVersion:\s*"([^"]+)"$/m },
-  { file: "docs/docs/changelog.mdx", re: /docs-reflects:\s*([0-9A-Za-z.\-]+)/ },
-  { file: "docs/docs/changelog.mdx", re: /These docs reflect Vexa `v([^`]+)`/ },
-  { file: "docs/docs/configuration.mdx", re: /\| `IMAGE_TAG` \| the release, e\.g\. `v([^`]+)`/ },
+  { file: "meetings/shared/deploy/compose/.env.example", re: /^IMAGE_TAG=v(\S+)$/m },
+  { file: "meetings/shared/deploy/helm/charts/vexa/Chart.yaml", re: /^version:\s*(\S+)$/m },
+  { file: "meetings/shared/deploy/helm/charts/vexa/Chart.yaml", re: /^appVersion:\s*"([^"]+)"$/m },
+  { file: "shared/docs/docs/changelog.mdx", re: /docs-reflects:\s*([0-9A-Za-z.\-]+)/ },
+  { file: "shared/docs/docs/changelog.mdx", re: /These docs reflect Vexa `v([^`]+)`/ },
+  { file: "shared/docs/docs/configuration.mdx", re: /\| `IMAGE_TAG` \| the release, e\.g\. `v([^`]+)`/ },
   ...PYTHON_PROJECTS.flatMap((dir) => [
     { file: `${dir}/pyproject.toml`, re: /^version = "([^"]+)"$/m },
     { file: `${dir}/uv.lock`, re: /^version = "([^"]+)"\nsource = \{ (?:virtual|editable) = "\." \}$/m },

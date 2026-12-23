@@ -1,6 +1,6 @@
 # merge-card-pass — make a posted architecture or security pass take effect without a push.
 #
-# The card's pass rows (scripts/merge-card-gate.mjs) read PR comments, but a comment does not
+# The card's pass rows (shared/checks/merge-card-gate.mjs) read PR comments, but a comment does not
 # trigger merge-card.yml. This workflow could publish a `merge-card` check run on the PR head itself
 # (contribution-rights.yml does that for its own check from an issue_comment run); it RE-RUNS the
 # PR's newest `merge-card` run on the head instead, so merge-card.yml stays the only writer of the
@@ -66,7 +66,7 @@ jobs:
           # its PR (run-name) matches by name. An older run without that name matches by its
           # pull_requests list or, for a fork run (whose list is empty), by head repository and
           # branch. merge_group runs belong to the queue, not to a PR's head; $event, when set, is
-          # the only event taken. Tested in scripts/merge-card-gate.test.mjs.
+          # the only event taken. Tested in shared/checks/merge-card-gate.test.mjs.
           pick='[ (.workflow_runs // [])[]
             | select(.event != "merge_group" and ($event == "" or .event == $event))
             | select(if (.display_title | test("^merge-card(-comment)?: PR #[0-9]+$"))

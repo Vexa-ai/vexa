@@ -14,7 +14,7 @@ spec:
   accessModes:
     # RWO suits agent-api alone (k3s local-path). Full agent-worker dispatch on k8s needs RWX
     # (NFS/Longhorn) so the spawned worker Pod shares this store — set accessMode: ReadWriteMany
-    # + a storageClassName that supports it. See deploy/helm/README.md.
+    # + a storageClassName that supports it. See meetings/shared/deploy/helm/README.md.
     - {{ .Values.agentApi.workspaces.accessMode | default "ReadWriteOnce" }}
   resources:
     requests:

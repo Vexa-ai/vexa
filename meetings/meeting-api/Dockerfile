@@ -6,7 +6,7 @@
 # Build context: the v0.12 carve root (compose `context: ../..`). Wider than the other three
 # services because meeting_api validates AT THE SEAM (P8): it loads the sealed invocation.v1 /
 # lifecycle.v1 / webhook.v1 / runtime.v1 / schedule.v1 schemas BY PATH at import (walking up from
-# the module to find `meetings/contracts/...` and `runtime/contracts/...`), so those frozen
+# the module to find `meetings/shared/contracts/...` and `meetings/shared/contracts/...`), so those frozen
 # contract files must be vendored into the image alongside src/.
 # uv is a build tool only: it resolves the venv in this stage (uv via PyPI, ghcr.io is unreachable in this
 # build env; 0.13.4, past GHSA-hq85-5cpj-mr62) and never enters the final image.
@@ -15,7 +15,7 @@ RUN pip install --no-cache-dir uv==0.13.4
 ENV UV_LINK_MODE=copy \
     UV_PROJECT_ENVIRONMENT=/opt/venv
 WORKDIR /app
-COPY core/meetings/services/meeting-api/pyproject.toml core/meetings/services/meeting-api/uv.lock ./
+COPY meetings/meeting-api/pyproject.toml meetings/meeting-api/uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-install-project --no-dev --group production
 
@@ -33,30 +33,30 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 
 COPY --from=build /opt/venv /opt/venv
-COPY core/meetings/services/meeting-api/pyproject.toml core/meetings/services/meeting-api/uv.lock ./
+COPY meetings/meeting-api/pyproject.toml meetings/meeting-api/uv.lock ./
 
 # The shipped source (src/ on PYTHONPATH).
-COPY core/meetings/services/meeting-api/src ./src
+COPY meetings/meeting-api/src ./src
 
 # The sealed contracts loaded BY PATH at import. Sources moved under core/ (the domains now live in
 # core/); the in-image layout is UNCHANGED — placed under /app/ so the module walk-up
 # (Path(__file__).resolve().parents → .../src/meeting_api/... → /app) still resolves
-# `meetings/contracts/...` and `runtime/contracts/...`.
-COPY core/meetings/contracts/invocation.v1/invocation.schema.json   ./meetings/contracts/invocation.v1/invocation.schema.json
+# `meetings/shared/contracts/...` and `meetings/shared/contracts/...`.
+COPY meetings/shared/contracts/invocation.v1/invocation.schema.json   ./meetings/shared/contracts/invocation.v1/invocation.schema.json
 # The bounds of what a hot rollout may change (bot_hot), read from the code that uses the values.
-COPY core/meetings/modules/join/src/join-policy.bounds.json         ./meetings/modules/join/src/join-policy.bounds.json
-COPY core/meetings/services/bot/hot/settings.bounds.json            ./meetings/services/bot/hot/settings.bounds.json
-COPY core/meetings/contracts/bot-hot.v1/bot-hot.schema.json         ./meetings/contracts/bot-hot.v1/bot-hot.schema.json
-COPY core/meetings/contracts/lifecycle.v1/lifecycle.schema.json     ./meetings/contracts/lifecycle.v1/lifecycle.schema.json
-COPY core/meetings/contracts/webhook.v1/webhook.schema.json         ./meetings/contracts/webhook.v1/webhook.schema.json
-COPY core/meetings/contracts/transcription-language.v1/catalog.json ./meetings/contracts/transcription-language.v1/catalog.json
-COPY core/runtime/contracts/runtime.v1/runtime.schema.json          ./runtime/contracts/runtime.v1/runtime.schema.json
-COPY core/runtime/contracts/schedule.v1/schedule.schema.json        ./runtime/contracts/schedule.v1/schedule.schema.json
+COPY meetings/bot/modules/join/src/join-policy.bounds.json         ./meetings/bot/modules/join/src/join-policy.bounds.json
+COPY meetings/bot/hot/settings.bounds.json            ./meetings/bot/hot/settings.bounds.json
+COPY meetings/shared/contracts/bot-hot.v1/bot-hot.schema.json         ./meetings/shared/contracts/bot-hot.v1/bot-hot.schema.json
+COPY meetings/shared/contracts/lifecycle.v1/lifecycle.schema.json     ./meetings/shared/contracts/lifecycle.v1/lifecycle.schema.json
+COPY meetings/shared/contracts/webhook.v1/webhook.schema.json         ./meetings/shared/contracts/webhook.v1/webhook.schema.json
+COPY meetings/shared/contracts/transcription-language.v1/catalog.json ./meetings/shared/contracts/transcription-language.v1/catalog.json
+COPY meetings/shared/contracts/runtime.v1/runtime.schema.json          ./meetings/shared/contracts/runtime.v1/runtime.schema.json
+COPY meetings/shared/contracts/schedule.v1/schedule.schema.json        ./meetings/shared/contracts/schedule.v1/schedule.schema.json
 # The meetings domain's route manifest: route_scopes.py reads, per route, the key scopes of the
 # edge rows that reach it, from the same walk-up.
-COPY core/meetings/routes.v1.json                                   ./meetings/routes.v1.json
+COPY meetings/meeting-api/routes.v1.json                                   ./meetings/meeting-api/routes.v1.json
 # The meetings domain's MCP tool manifest, served at /.well-known/mcp-tools.json (same walk-up).
-COPY core/meetings/mcp.tools.v1.json                                ./meetings/mcp.tools.v1.json
+COPY meetings/meeting-api/mcp.tools.v1.json                                ./meetings/meeting-api/mcp.tools.v1.json
 
 # An unprivileged user runs the service: it writes nothing outside /tmp, and reads its mounted keys
 # through the group the deploy surfaces give it (compose's key one-shot, the chart's fsGroup).

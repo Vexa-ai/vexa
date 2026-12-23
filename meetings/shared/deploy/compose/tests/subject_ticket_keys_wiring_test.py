@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[3]
-COMPOSE = ROOT / "deploy" / "compose" / "docker-compose.yml"
+ROOT = Path(__file__).resolve().parents[5]
+COMPOSE = ROOT / "meetings" / "shared" / "deploy" / "compose" / "docker-compose.yml"
 
 PRIVATE = {
     "subject-ticket-meetings-key": {"meeting-api"},

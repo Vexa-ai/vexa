@@ -355,7 +355,7 @@ schema file is unchanged.
 
 - **P23, one writer per data carrier.** `friction_occurrence` has one writer (flows-api
   `POST /friction`) and one reader (`flows_timeline`). The `flows-rows` data asset in
-  `architecture.calm.json` names both, and the chart is resealed. Enforced by `gate:dataflow`.
+  `shared/docs/calm/architecture.calm.json` names both, and the chart is resealed. Enforced by `gate:dataflow`.
 - **P2, couple only through contracts.** The read model queries the table with its own SQL and does
   not import from `flows_integrations`. The engine (`src/flows`) is unchanged. Enforced by
   `gate:isolation`.

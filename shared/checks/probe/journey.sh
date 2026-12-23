@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# scripts/probe/journey.sh — the standing full-journey smoke probe (`make probe`).
+# shared/checks/probe/journey.sh — the standing full-journey smoke probe (`make probe`).
 #
 # ONE journey, driven entirely through the surface's gateway front door:
 #   spawn → schedule → boot → join → transcribe → live-view → stop
@@ -22,7 +22,7 @@
 # run whenever the gateway is up, so ONE red run still ships the whole
 # failure inventory.
 #
-# env (set by the per-surface wrapper — deploy/{compose,lite,helm}/probe.sh):
+# env (set by the per-surface wrapper — meetings/shared/deploy/{compose,lite,helm}/probe.sh):
 #   GATEWAY_URL           (required) the surface's gateway front door
 #   VEXA_API_KEY          (required) a bot,tx-scoped API key
 #   PROBE_MODE            mock | real                    (default real)

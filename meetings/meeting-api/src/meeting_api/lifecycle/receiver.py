@@ -38,7 +38,7 @@ def _load_lifecycle_schema() -> dict:
     The schema is the SEAM (P8) — loaded by path, not imported, so the receiver
     validates against the exact published contract the bot emits to.
     """
-    rel = Path("meetings") / "contracts" / "lifecycle.v1" / "lifecycle.schema.json"
+    rel = Path("meetings") / "shared" / "contracts" / "lifecycle.v1" / "lifecycle.schema.json"
     for parent in Path(__file__).resolve().parents:
         candidate = parent / rel
         if candidate.is_file():

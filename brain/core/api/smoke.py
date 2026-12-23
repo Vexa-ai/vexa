@@ -1,4 +1,4 @@
-"""smoke.py · every built call of brain-api, over HTTP, against the fixture core-company (fixtures/core-company/README.md).
+"""smoke.py · every built call of brain-api, over HTTP, against the fixture core-company (shared/fixtures/core-company/README.md).
   BRAIN_API=http://127.0.0.1:18640 BRAIN_SIGNER_KEY=results/api-keys/signer.key .venv/bin/python core/api/smoke.py
 Prints one line per check and "smoke N/N". Writes as fixture people; run it on a stand you do not mind changing."""
 import os, sys, uuid

@@ -19,8 +19,8 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[3]
-LITE = ROOT / "deploy" / "lite"
+ROOT = Path(__file__).resolve().parents[5]
+LITE = ROOT / "meetings" / "shared" / "deploy" / "lite"
 ENTRY = LITE / "entrypoint.sh"
 PROVISION = LITE / "bin" / "provision-key.sh"
 
@@ -110,7 +110,7 @@ def test_a_fresh_install_prints_a_one_time_sign_in_link_and_zero_login_does_not(
 
 def test_the_image_ships_the_link_command_and_the_provisioner_calls_it():
     dockerfile = (LITE / "Dockerfile.lite").read_text()
-    assert "deploy/lite/bin/vexa-signin-link" in dockerfile
+    assert "meetings/shared/deploy/lite/bin/vexa-signin-link" in dockerfile
     assert "/usr/local/bin/vexa-signin-link self-host@vexa.ai" in PROVISION.read_text()
     wrapper = (LITE / "bin" / "vexa-signin-link").read_text()
     assert "node scripts/signin-link.mjs" in wrapper and "nextauth-secret" in wrapper

@@ -43,7 +43,7 @@ returns a best-effort answer or ``None`` and never raises, so a malformed payloa
 or an unknown enum degrades the evidence and nothing else. Callers still wrap it (belt and braces) —
 capturing evidence must never be able to fail a meeting that would otherwise have succeeded.
 
-The bot has a mirror of this taxonomy (``services/bot/src/join-evidence.ts``) so it can classify at
+The bot has a mirror of this taxonomy (``meetings/bot/src/join-evidence.ts``) so it can classify at
 the source, where the platform signal and the stage timings actually live; this module accepts that
 verdict when it is present and DERIVES one when it is not (a reconcile-driven terminal, a
 runtime-confirmed destroy, or a bot too old to send one). Either way the row gets evidence.

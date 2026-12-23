@@ -1,11 +1,11 @@
 """meeting-bundle.v1 — write and read the portable meeting file. PURE: bytes (or a spooled file)
 in, bytes or a parsed bundle out; no store, no storage, no HTTP. Standard library plus ``jsonschema``.
 
-THE CANONICAL COPY lives in the contract, ``deploy/contracts/meeting-bundle.v1/bundle_codec.py``,
+THE CANONICAL COPY lives in the contract, ``meetings/shared/contracts/meeting-bundle.v1/bundle_codec.py``,
 beside its schema. It is vendored VERBATIM, with the schema beside it, into each service that reads
 or writes a bundle — meeting-api (the meeting, transcript, annotations and media) and agent-api
 (the workspace and notes-page parts) — because those two may not import each other (P2).
-``gate:fact-parity`` holds the copies byte-identical (scripts/parity.json).
+``gate:fact-parity`` holds the copies byte-identical (shared/checks/parity.json).
 
 ``write_bundle`` / ``read_bundle`` are the bundle; ``write_parts`` / ``read_parts`` are the PARTS
 archive, the workspace tree and the meeting's notes page that agent-api hands meeting-api (through

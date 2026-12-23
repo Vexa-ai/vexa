@@ -55,7 +55,7 @@ receives only an opaque `VCR-YYYY-NNNN` receipt, bound to the pull request and i
 commit — no organization name, signer, or document content appears publicly. A later push
 re-opens verification against the new head.
 
-See [`CONTRIBUTOR_RIGHTS.md`](../CONTRIBUTOR_RIGHTS.md) for the full policy and the public
+See [`.github/CONTRIBUTOR_RIGHTS.md`](../CONTRIBUTOR_RIGHTS.md) for the full policy and the public
 verifier decision format.
 
 ## If this route does not fit

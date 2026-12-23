@@ -28,7 +28,7 @@ const check = (name: string, cond: boolean, detail = ''): void => {
 
 // ── captured-signal.v1 validator (ajv against the PUBLISHED schema, loaded by path; P8) ──
 const HERE = dirname(fileURLToPath(import.meta.url));
-const CS_SCHEMA = join(HERE, '..', '..', '..', 'contracts', 'captured-signal.v1', 'captured-signal.schema.json');
+const CS_SCHEMA = join(HERE, '..', '..', 'shared', 'contracts', 'captured-signal.v1', 'captured-signal.schema.json');
 const csSchema = JSON.parse(readFileSync(CS_SCHEMA, 'utf8'));
 const ajv = new Ajv2020({ strict: false, allErrors: true });
 addFormats(ajv);
@@ -144,7 +144,7 @@ function main(): void {
 }
 
 // Header golden sanity: the SessionHeader golden also validates (the replay header shape).
-const headerGolden = JSON.parse(readFileSync(join(HERE, '..', '..', '..', 'contracts', 'captured-signal.v1', 'golden', 'SessionHeader.gmeet.json'), 'utf8'));
+const headerGolden = JSON.parse(readFileSync(join(HERE, '..', '..', 'shared', 'contracts', 'captured-signal.v1', 'golden', 'SessionHeader.gmeet.json'), 'utf8'));
 check('captured-signal.v1 SessionHeader golden conforms', !!validateHeader(headerGolden), ajv.errorsText(validateHeader.errors));
 
 main();

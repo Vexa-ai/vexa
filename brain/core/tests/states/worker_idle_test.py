@@ -10,7 +10,7 @@ import os, sys, threading, time, types, uuid
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "api")); sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import worker as W, listen_standin
 import json as _json, limits as LM   # the seeded Limits record (stand-seed/product/operator/limits.json)
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))); from pkg.corepath import seed_root   # noqa: E402 (core/brain/; PKG_SEED: the stand seed)
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "installer"))); from pkg.corepath import seed_root   # noqa: E402 (brain/; PKG_SEED: the stand seed)
 W.LIMS, W.CEILS, _ = LM.check(_json.load(open(os.path.join(seed_root(), "product", "operator", "limits.json"))))
 
 OP = str(uuid.UUID(int=1)); COLL = str(uuid.UUID(int=2)); QUEUE = str(uuid.UUID(int=3)); AUTO = str(uuid.UUID(int=4)); N1 = str(uuid.UUID(int=5))

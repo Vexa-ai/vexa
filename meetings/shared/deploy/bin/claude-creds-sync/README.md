@@ -1,7 +1,7 @@
 # claude-creds-sync — keep the mounted Claude credential fresh
 
 Agent containers bind-mount the host's `~/.claude/.credentials.json`
-(`HOST_CLAUDE_CREDENTIALS` in `deploy/compose`) read-only to use a Claude
+(`HOST_CLAUDE_CREDENTIALS` in `meetings/shared/deploy/compose`) read-only to use a Claude
 subscription for inference. Whether that file stays valid depends on the OS:
 
 | Platform | Claude Code's credential store | What's needed |
@@ -17,8 +17,8 @@ the Keychain, the containers read the file).
 ## Install
 
 ```bash
-deploy/bin/claude-creds-sync/install.sh            # install / update
-deploy/bin/claude-creds-sync/install.sh uninstall  # remove
+meetings/shared/deploy/bin/claude-creds-sync/install.sh            # install / update
+meetings/shared/deploy/bin/claude-creds-sync/install.sh uninstall  # remove
 ```
 
 On macOS this registers the launchd user agent `ai.vexa.claude-creds-sync`
@@ -35,4 +35,4 @@ it recovers on the next turn.
 The credential-file mount is the "developer's own machine" path. For a
 portable, rotation-proof setup use an API key / custom endpoint via
 **Settings → Models** instead (stored in Postgres) — see
-`docs/docs/configuration.mdx` § Agent inference.
+`shared/docs/docs/configuration.mdx` § Agent inference.

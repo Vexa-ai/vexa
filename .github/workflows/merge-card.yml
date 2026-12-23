@@ -2,14 +2,14 @@
 # every row of its card is accepted (the merge bar): value (value-fsm green on head; non-runtime PRs: no value-fsm leg),
 # diff (the author holds the commit bit, or a fresh non-author review approval), acceptance (when
 # the PR closes an issue), and, on EVERY PR, a maintainer's architecture pass and security pass
-# recorded for the head (PR-comment markers; the format is in scripts/merge-card-gate.mjs). This is
+# recorded for the head (PR-comment markers; the format is in shared/checks/merge-card-gate.mjs). This is
 # a required status check on main (added to branch protection alongside `gates`), so the merge
 # queue will not merge without it.
 #
 # Runs on pull_request + pull_request_review (PR-entry) and merge_group (the queue re-check, where
 # the PR number is parsed from the queue ref). A comment does not trigger it: merge-card-pass.yml
 # re-runs it when a pass is posted, and finds the run to re-run by the run-name below. See
-# scripts/merge-card-gate.mjs and ADR-0030 (ADR-0029 is its release-time sibling).
+# shared/checks/merge-card-gate.mjs and ADR-0030 (ADR-0029 is its release-time sibling).
 name: merge-card
 # Names each run after the PR it judges: GitHub's run list names every open PR that shares a head,
 # so this is how merge-card-pass.yml tells two PRs on one head apart. merge_group keeps the plain name.
@@ -61,4 +61,4 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -o pipefail   # the script's non-zero exit must fail the check, not be masked by tee
-          node scripts/merge-card-gate.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+          node shared/checks/merge-card-gate.mjs | tee -a "$GITHUB_STEP_SUMMARY"

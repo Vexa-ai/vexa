@@ -11,7 +11,7 @@ import json, os, sys, threading, types, uuid
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "api")); sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import worker as W, listen_standin
 import limits as LM   # the seeded Limits record (stand-seed/product/operator/limits.json)
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))); from pkg.corepath import seed_root   # noqa: E402 (core/brain/; PKG_SEED: the stand seed)
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "installer"))); from pkg.corepath import seed_root   # noqa: E402 (brain/; PKG_SEED: the stand seed)
 W.LIMS, W.CEILS, _ = LM.check(json.load(open(os.path.join(seed_root(), "product", "operator", "limits.json"))))
 
 U = lambda i: str(uuid.UUID(int=i))

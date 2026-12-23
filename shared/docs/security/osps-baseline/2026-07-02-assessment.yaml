@@ -825,7 +825,7 @@ evaluation-suites:
 
           project''s released software assets, the project should have a
 
-          SUPPORT.md file, a "Support" section in SECURITY.md, or
+          SUPPORT.md file, a "Support" section in .github/SECURITY.md, or
 
           other documentation explaining the support lifecycle,
 
@@ -1072,7 +1072,7 @@ evaluation-suites:
         steps-executed: 1
         start: '2026-07-02T18:26:06+01:00'
         end: '2026-07-02T18:26:06+01:00'
-        recommendation: 'Create a CONTRIBUTING.md or CONTRIBUTING/ directory to outline
+        recommendation: 'Create a .github/CONTRIBUTING.md or CONTRIBUTING/ directory to outline
           the
 
           contribution process including the steps for submitting changes, and
@@ -1104,7 +1104,7 @@ evaluation-suites:
         steps-executed: 4
         start: '2026-07-02T18:26:06+01:00'
         end: '2026-07-02T18:26:06+01:00'
-        recommendation: 'Extend the CONTRIBUTING.md or CONTRIBUTING/ contents in the
+        recommendation: 'Extend the .github/CONTRIBUTING.md or CONTRIBUTING/ contents in the
           project
 
           documentation to outline the requirements for acceptable
@@ -2073,7 +2073,7 @@ evaluation-suites:
         steps-executed: 3
         start: '2026-07-02T18:26:09+01:00'
         end: '2026-07-02T18:26:09+01:00'
-        recommendation: 'Create a SECURITY.md file at the root of the directory, outlining
+        recommendation: 'Create a .github/SECURITY.md file at the root of the directory, outlining
           the
 
           project''s policy for coordinated vulnerability disclosure. Include a

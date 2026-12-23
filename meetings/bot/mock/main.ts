@@ -28,7 +28,7 @@ function meetingChannelId(inv: Invocation): string | number {
 }
 
 /** A canonical 16-bit PCM mono WAV (RIFF) chunk — the same shape the backend's recording receiver
- *  expects (mirrors deploy/compose/tests' `_canonical_wav`). */
+ *  expects (mirrors meetings/shared/deploy/compose/tests' `_canonical_wav`). */
 function canonicalWav(samples = 8000): Uint8Array {
   const dataLen = samples * 2;
   const buf = Buffer.alloc(44 + dataLen);

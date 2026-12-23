@@ -1,7 +1,7 @@
 # eval/mixed-ui — viewers for the Teams CSRC lane
 
 Local tools to replay one captured Teams session through the Teams lane of
-[`@vexa/mixed-pipeline`](../../modules/mixed-pipeline) and look at the result against its audio.
+[`@vexa/mixed-pipeline`](../../../../bot/modules/mixed-pipeline) and look at the result against its audio.
 Captured sessions and results stay outside the repository.
 
 | File | What it does |
@@ -21,7 +21,7 @@ of your own, given as an absolute path, and the commands run from the repository
 ## Generate a result
 
 ```bash
-EVAL_UI="$PWD/core/meetings/eval/mixed-ui"
+EVAL_UI="$PWD/meetings/shared/checks/eval/mixed-ui"
 VEXA_STT_TOKEN=<token> pnpm --filter @vexa/mixed-pipeline exec tsx "$EVAL_UI/teams-csrc-fixture-eval.ts" \
   --captured "$PRIVATE/fixture/captured-signal.jsonl" \
   --csrc "$PRIVATE/fixture/csrc.jsonl" \
@@ -40,7 +40,7 @@ promotion and final confirmation events with their virtual emission times.
 ## View it
 
 ```bash
-node core/meetings/eval/mixed-ui/server.mjs --root "$PRIVATE/output" --port 8769
+node meetings/shared/checks/eval/mixed-ui/server.mjs --root "$PRIVATE/output" --port 8769
 ```
 
 - Diagnostic timeline: `http://127.0.0.1:8769/?data=/result.json&audio=/audio.wav`
@@ -48,7 +48,7 @@ node core/meetings/eval/mixed-ui/server.mjs --root "$PRIVATE/output" --port 8769
 
 The audio element is the replay clock. Seeking rebuilds the transcript through the same
 draft/confirmed manager the clients use
-([`packages/transcript-rendering`](../../../../packages/transcript-rendering), served from its `dist`);
+([`meetings/clients/transcript-rendering`](../../../../clients/transcript-rendering), served from its `dist`);
 playback releases only the events visible at that instant. The replay shows first-visible and
 latest-update latency separately.
 
@@ -89,7 +89,7 @@ so overdue requests would bunch up and earlier slices would include later audio.
 
 When rows from two CSRCs hold the same phrase at the same time, both rows stay, and the viewer wraps
 the phrase as `⟦words⟧{CSRC A↔CSRC B}`. It chooses no owner. See
-[Contested words](../../modules/mixed-pipeline/README.md#contested-words).
+[Contested words](../../../../bot/modules/mixed-pipeline/README.md#contested-words).
 
 ## Checks
 

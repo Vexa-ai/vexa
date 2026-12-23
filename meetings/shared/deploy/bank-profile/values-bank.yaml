@@ -1,7 +1,7 @@
 # The bank profile's values, layered AFTER the chart's values-openshift.yaml (run.sh install):
 #
-#   helm install vexa deploy/helm/charts/vexa -n vexa \
-#     -f deploy/helm/charts/vexa/values-openshift.yaml -f deploy/bank-profile/values-bank.yaml \
+#   helm install vexa meetings/shared/deploy/helm/charts/vexa -n vexa \
+#     -f meetings/shared/deploy/helm/charts/vexa/values-openshift.yaml -f meetings/shared/deploy/bank-profile/values-bank.yaml \
 #     --set global.imageTag=<tag> --set runtime.browserImage=<the mock bot>
 #
 # Every value here is one a bank operator would set: their own Postgres, S3, model, STT and IdP, their

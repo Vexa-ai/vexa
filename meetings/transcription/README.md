@@ -2,17 +2,17 @@
 
 The speech-to-text brick. A standalone FastAPI worker wrapping **faster-whisper / CTranslate2**
 behind the OpenAI audio API (`POST /v1/audio/transcriptions`). The bot's whisper client
-([`core/meetings/modules/whisper`](../../modules/whisper)) streams audio windows here and gets
+([`meetings/bot/modules/whisper`](../bot/modules/whisper)) streams audio windows here and gets
 segments back; meeting-api's `collector` ingests those segments into `transcription_segments`
 and fans them out. What the bot sends and reads back is the
-[`transcription.v1`](../../contracts/transcription.v1) contract. Any OpenAI-audio-compatible client
+[`transcription.v1`](../shared/contracts/transcription.v1) contract. Any OpenAI-audio-compatible client
 works — it is not tied to Vexa.
 
 ## Why it is its own brick, deployed separately
 
 GPU inference is expensive, stateful, and hardware-specific. Bundling it into the main
 `make all` compose stack would force every self-host onto an NVIDIA GPU. So the GPU workload is
-**carved out**: this brick ships its own deploy unit ([`deploy/transcription`](../../../../deploy/transcription))
+**carved out**: this brick ships its own deploy unit ([`meetings/transcription/deploy`](deploy))
 that you stand up separately (GPU or CPU), and the main stack reaches it over the network via
 `TRANSCRIPTION_SERVICE_URL` (base URL; the client appends `/v1/audio/transcriptions`).
 

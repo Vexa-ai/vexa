@@ -22,22 +22,22 @@ ENV UV_LINK_MODE=copy \
 WORKDIR /app
 
 # 1) Resolve + install the pinned dependency set from the lockfile (no project — package=false).
-COPY core/gateway/services/gateway/pyproject.toml core/gateway/services/gateway/uv.lock ./
+COPY meetings/gateway/pyproject.toml meetings/gateway/uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-install-project --no-dev --group production
 
 # 3) The shipped source (src/ is on PYTHONPATH; the package is not pip-installed).
-COPY core/gateway/services/gateway/src ./src
+COPY meetings/gateway/src ./src
 
 # 4) THE ROUTE MANIFESTS OF THE DOMAINS THIS EDGE FRONTS. Kept at their repo-relative paths so
-#    `routes_manifest._repo_root()` — which walks up for core/gateway + core/meetings rather than
+#    `routes_manifest._repo_root()` — which walks up for meetings/gateway + meetings rather than
 #    counting parents — resolves them exactly as it does in a checkout. One file per domain, listed
 #    rather than globbed, for the same reason `manifest_paths()` is a map: a glob would silently
 #    miss one whose service moved. A domain that adds a route changes only its own file here.
-COPY core/gateway/services/gateway/routes.v1.json ./core/gateway/services/gateway/routes.v1.json
-COPY core/meetings/routes.v1.json                 ./core/meetings/routes.v1.json
-COPY core/gateway/services/mcp/routes.v1.json    ./core/gateway/services/mcp/routes.v1.json
-COPY core/identity/routes.v1.json                 ./core/identity/routes.v1.json
+COPY meetings/gateway/routes.v1.json ./meetings/gateway/routes.v1.json
+COPY meetings/meeting-api/routes.v1.json                 ./meetings/meeting-api/routes.v1.json
+COPY meetings/clients/mcp/routes.v1.json    ./meetings/clients/mcp/routes.v1.json
+COPY meetings/identity/routes.v1.json                 ./meetings/identity/routes.v1.json
 COPY core/agent/routes.v1.json                    ./core/agent/routes.v1.json
 COPY core/crm/routes.v1.json                      ./core/crm/routes.v1.json
 COPY core/account/routes.v1.json                  ./core/account/routes.v1.json

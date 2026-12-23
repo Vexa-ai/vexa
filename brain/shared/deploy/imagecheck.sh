@@ -1,23 +1,23 @@
 #!/bin/bash
-# deploy/imagecheck.sh · the image must start. Called by ./check (skip with IMAGE_CHECK=0); runs alone from the repository root.
-#   1. builds the image from this tree (deploy/Dockerfile),
-#   2. starts a throwaway postgres:17.12 (production's major; the schema seal is recorded on it and deploy/bin/seal refuses any
+# shared/deploy/imagecheck.sh · the image must start. Called by shared/checks (skip with IMAGE_CHECK=0); runs alone from the repository root.
+#   1. builds the image from this tree (shared/deploy/Dockerfile),
+#   2. starts a throwaway postgres:17.12 (production's major; the schema seal is recorded on it and shared/deploy/bin/seal refuses any
 #      other major) on docker's DEFAULT bridge (no custom network: the build host has no free pools),
-#   3. creates core_app WITH a password the way the chart's Postgres does (deploy/postgres-local.yaml): migrate never sets it
+#   3. creates core_app WITH a password the way the chart's Postgres does (shared/deploy/postgres-local.yaml): migrate never sets it
 #      (core/sql/01-roles.sql creates core_app without one), so without this step the API cannot log in,
 #   4. runs `migrate` on the empty database with FIRST_OPERATOR_EMAIL (the real install path, not the stand fixture); the operator
 #      is the id migrate prints,
-#   4b. digests the fresh schema and requires it equal to schema.seal.json (deploy/bin/seal check-schema),
-#   5. starts `api` with BRAIN_DSN as core_app and requires /readyz 200 with schema == deploy/SCHEMA_SEQ and /healthz 200,
+#   4b. digests the fresh schema and requires it equal to schema.seal.json (shared/deploy/bin/seal check-schema),
+#   5. starts `api` with BRAIN_DSN as core_app and requires /readyz 200 with schema == shared/deploy/SCHEMA_SEQ and /healthz 200,
 #   6. and a read as the owner (GET /v1/node/<owner>) on that empty brain refused 503 for want of the operator's Limits record
 #      (step 54 NODATA: the limits stay the operator:limits record, limits.py; a missing record stops work loudly).
 # Everything is capped (--cpus/--memory), uniquely named, removed on exit, and has a self-delete timer (IMAGECHECK_TTL s, 900).
 # KEEP=1 leaves the containers and prints their names (they still self-delete at the TTL). Exit 0 = PASS.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 N=imgchk-$(date -u +%H%M%S)-$$; IMG=brain-imgchk:$N; TTL=${IMAGECHECK_TTL:-900}
 PW=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n'); APW=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
-TMP=$(mktemp -d); SEQ=$(cat deploy/SCHEMA_SEQ)
+TMP=$(mktemp -d); SEQ=$(cat shared/deploy/SCHEMA_SEQ)
 say() { echo "imagecheck: $*"; }
 cleanup() { [ "${KEEP:-}" = 1 ] && { say "KEEP=1: $N-pg $N-api $IMG left (self-delete in ${TTL}s)"; return; }
   docker rm -f $N-pg $N-api >/dev/null 2>&1; docker rmi $IMG >/dev/null 2>&1; rm -rf "$TMP"; }
@@ -26,14 +26,14 @@ fail() { say "FAIL $*"; docker logs --tail 20 $N-api 2>&1 | sed 's/^/  api: /'; 
 # self-delete even if this shell dies: a detached timer removes only our two names and our image tag
 nohup sh -c "sleep $TTL; docker rm -f $N-pg $N-api; docker rmi $IMG" >/dev/null 2>&1 &
 
-python3 deploy/bin/seal check || fail "seal (deploy/bin/seal check): the core differs from its seal"   # FIRST: the closed core, before anything is built
-docker build -q --memory 2g -f deploy/Dockerfile --build-arg BRAIN_BUILD=$N -t $IMG . >"$TMP/build.log" 2>&1 || { cat "$TMP/build.log"; fail "image build"; }
+python3 shared/deploy/bin/seal check || fail "seal (shared/deploy/bin/seal check): the core differs from its seal"   # FIRST: the closed core, before anything is built
+docker build -q --memory 2g -f shared/deploy/Dockerfile --build-arg BRAIN_BUILD=$N -t $IMG . >"$TMP/build.log" 2>&1 || { cat "$TMP/build.log"; fail "image build"; }
 docker run -d --name $N-pg --cpus 1 --memory 1g --memory-swap 1g -e POSTGRES_PASSWORD=$PW -e POSTGRES_DB=state \
   ${PGIMAGE:-postgres:17.12} ${PGARGS_EXTRA:-} -c synchronous_commit=on >/dev/null || fail "postgres start"
 for i in $(seq 60); do docker exec $N-pg pg_isready -U postgres -d state -q 2>/dev/null && break; [ $i = 60 ] && fail "postgres not ready"; sleep 1; done
 sleep 2   # the image's entrypoint restarts postgres once after initdb
 for i in $(seq 30); do docker exec $N-pg psql -U postgres -d state -Atqc "select 1" >/dev/null 2>&1 && break; sleep 1; done
-python3 deploy/bin/seal pg-major "$(docker exec $N-pg psql -U postgres -d state -Atqc 'show server_version_num')" || fail "PostgreSQL major (PGIMAGE=${PGIMAGE:-postgres:17.12}): not the one the schema seal is pinned to"
+python3 shared/deploy/bin/seal pg-major "$(docker exec $N-pg psql -U postgres -d state -Atqc 'show server_version_num')" || fail "PostgreSQL major (PGIMAGE=${PGIMAGE:-postgres:17.12}): not the one the schema seal is pinned to"
 IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' $N-pg); [ -n "$IP" ] || fail "no bridge address"
 docker exec $N-pg psql -U postgres -d state -qc "CREATE ROLE core_app LOGIN CONNECTION LIMIT 40 PASSWORD '$APW'" || fail "core_app"
 
@@ -44,11 +44,11 @@ ADMIN=$(sed -n 's/^migrate: first operator \([0-9a-f-]\{36\}\) named by .*/\1/p'
 [ "$(docker exec $N-pg psql -U postgres -d state -Atqc "SELECT value #>> '{}' FROM core_setting WHERE key = 'operator_email'")" = owner@imagecheck.example ] \
   && [ "$(docker exec $N-pg psql -U postgres -d state -Atqc "SELECT core_operator_member('$ADMIN'::uuid) AND (SELECT id FROM core_operator_id) = '$ADMIN'::uuid")" = t ] \
   || fail "the install did not name the operator by its address (core setting operator_email, the operator, its group's first member)"
-# the schema seal: the fresh install's tables, columns and functions equal schema.seal.json (deploy/bin/schemadigest, deploy/bin/seal)
-docker run --rm --cpus 0.5 --memory 256m --entrypoint python $IMG deploy/bin/schemadigest "host=$IP dbname=state user=postgres password=$PW" \
+# the schema seal: the fresh install's tables, columns and functions equal schema.seal.json (shared/deploy/bin/schemadigest, shared/deploy/bin/seal)
+docker run --rm --cpus 0.5 --memory 256m --entrypoint python $IMG shared/deploy/bin/schemadigest "host=$IP dbname=state user=postgres password=$PW" \
   >"$TMP/schema.json" 2>"$TMP/schema.err" || { cat "$TMP/schema.err"; fail "schema digest"; }
 [ -n "${SCHEMA_DIGEST_OUT:-}" ] && cp "$TMP/schema.json" "$SCHEMA_DIGEST_OUT"
-python3 deploy/bin/seal check-schema "$TMP/schema.json" || fail "schema seal (schema.seal.json): the database's tables, columns or functions changed"
+python3 shared/deploy/bin/seal check-schema "$TMP/schema.json" || fail "schema seal (schema.seal.json): the database's tables, columns or functions changed"
 
 chmod 777 "$TMP"; docker run --rm --cpus 0.5 --memory 256m -v "$TMP":/k --entrypoint python $IMG core/api/testsigner.py keygen /k >/dev/null || fail "keygen"
 docker run -d --name $N-api --cpus 1 --memory 512m -v "$TMP/signer.pub":/keys/signer.pub:ro \

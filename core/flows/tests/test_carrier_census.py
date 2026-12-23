@@ -3,7 +3,7 @@
 A carrier is an event type with exactly ONE producing domain. `core/flows/contracts/flows.v1/
 carriers.json` is where that ownership is written down, and it is worth exactly as much as its
 agreement with the two other places the same fact appears: each domain's own manifest
-(`core/*/mcp.tools.v1.json` → `publishes_events`) and each service's config declaration
+(`core/*/` and `meetings/*/mcp.tools.v1.json` → `publishes_events`) and each service's config declaration
 (`config.v1.json` → a `publish-edge` key's `publishes_events`, checked by gate:config-contract).
 
 WHY BOTH DIRECTIONS. A census that is merely a superset drifts into a wish-list — entries for facts
@@ -25,10 +25,13 @@ import pytest
 REPO = pathlib.Path(__file__).resolve().parents[3]
 CENSUS = REPO / "core" / "flows" / "contracts" / "flows.v1" / "carriers.json"
 MANIFESTS = sorted(REPO.glob("core/*/mcp.tools.v1.json")) + \
-            sorted(REPO.glob("core/*/services/*/mcp.tools.v1.json"))
+            sorted(REPO.glob("core/*/services/*/mcp.tools.v1.json")) + \
+            sorted(REPO.glob("meetings/*/mcp.tools.v1.json"))
 DECLARATIONS = sorted(REPO.glob("core/*/services/*/src/*/config.v1.json")) + \
                sorted(REPO.glob("core/*/*/config.v1.json")) + \
-               sorted(REPO.glob("core/*/src/*/config.v1.json"))
+               sorted(REPO.glob("core/*/src/*/config.v1.json")) + \
+               sorted(REPO.glob("meetings/*/src/*/config.v1.json")) + \
+               sorted(REPO.glob("meetings/clients/*/src/*/config.v1.json"))
 
 
 def _census() -> dict:
@@ -114,7 +117,7 @@ def test_identity_declares_the_publish_edge_that_carries_onboarding_completed():
     the domain that consumes the census, so the two cannot be silently decoupled by a refactor of
     the gate."""
     decl = json.loads(
-        (REPO / "core/identity/services/admin-api/src/admin_api/config.v1.json").read_text())
+        (REPO / "meetings/identity/src/admin_api/config.v1.json").read_text())
     edges = [k for k in decl["keys"] if k.get("class") == "publish-edge"]
     assert edges, "admin-api declares no publish edge — identity tells nobody it onboarded anyone"
     assert any("onboarding.completed" in (k.get("publishes_events") or []) for k in edges)

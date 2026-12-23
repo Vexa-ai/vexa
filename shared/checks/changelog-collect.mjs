@@ -1,25 +1,25 @@
-// scripts/changelog-collect.mjs — assemble per-PR changelog fragments into the changelog at
+// shared/checks/changelog-collect.mjs — assemble per-PR changelog fragments into the changelog at
 // release time (the towncrier pattern). Repo tooling only: pure Node stdlib, no product runtime,
 // no import from core/ or clients/ — it runs during the release version-bump, never in a service.
 //
 // WHY THIS EXISTS. Every user-visible PR used to append its line to the single tail of
-// docs/docs/changelog.mdx. N parallel PRs then collide on that one last line even though the
+// shared/docs/docs/changelog.mdx. N parallel PRs then collide on that one last line even though the
 // additions don't interact — the v0.12.9 batch (#678…#687) paid 5 manual conflict-resolution
-// cycles to exactly this. The fix: each PR drops its own file at docs/changelog.d/<pr>-<slug>.md
+// cycles to exactly this. The fix: each PR drops its own file at shared/docs/changelog.d/<pr>-<slug>.md
 // (N PRs → N distinct files → zero collisions; git never sees a shared edit). The release
 // version-bump runs this collector once to fold the pending fragments into the changelog under the
 // current version section, then removes the consumed fragments.
 //
-// The docs-reflects stamp (docs/docs/changelog.mdx:6-7) is NOT touched here — the release
+// The docs-reflects stamp (shared/docs/docs/changelog.mdx:6-7) is NOT touched here — the release
 // version-bump owns advancing it (gate:docs-version pins it to Chart.yaml appVersion). This script
 // only inserts the accumulated fragment bullets into an existing version section.
 //
 // Usage:
-//   node scripts/changelog-collect.mjs                 assemble pending fragments, delete them
-//   node scripts/changelog-collect.mjs --check         preview only; mutate nothing
+//   node shared/checks/changelog-collect.mjs                 assemble pending fragments, delete them
+//   node shared/checks/changelog-collect.mjs --check         preview only; mutate nothing
 //                                                       (exit 3 if fragments are pending — a CI signal)
-//   node scripts/changelog-collect.mjs --version X.Y.Z override the target version
-//   node scripts/changelog-collect.mjs --section "## …" override the exact section heading
+//   node shared/checks/changelog-collect.mjs --version X.Y.Z override the target version
+//   node shared/checks/changelog-collect.mjs --section "## …" override the exact section heading
 //
 // Default target version = Chart.yaml appVersion; default section = "## <MAJOR>.<MINOR>.x maintenance
 // fixes" (the changelog's existing home for per-PR point-release bullets).
@@ -28,10 +28,10 @@ import { readFileSync, writeFileSync, readdirSync, rmSync, existsSync } from "no
 import { join, dirname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const FRAG_DIR = join(ROOT, "docs", "changelog.d");
-const CHANGELOG = join(ROOT, "docs", "docs", "changelog.mdx");
-const CHART = join(ROOT, "deploy", "helm", "charts", "vexa", "Chart.yaml");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const FRAG_DIR = join(ROOT, "shared", "docs", "changelog.d");
+const CHANGELOG = join(ROOT, "shared", "docs", "docs", "changelog.mdx");
+const CHART = join(ROOT, "meetings", "shared", "deploy", "helm", "charts", "vexa", "Chart.yaml");
 
 const argv = process.argv.slice(2);
 const flag = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
@@ -49,7 +49,7 @@ if (!version) {
 const [major, minor] = version.split(".");
 const section = flag("--section") || `## ${major}.${minor}.x maintenance fixes`;
 
-// Pending fragments: every *.md under docs/changelog.d/ except the README convention doc.
+// Pending fragments: every *.md under shared/docs/changelog.d/ except the README convention doc.
 // Sorted by numeric PR prefix (then name) so assembly order is deterministic and PR-ordered.
 const fragments = existsSync(FRAG_DIR)
   ? readdirSync(FRAG_DIR)
@@ -58,7 +58,7 @@ const fragments = existsSync(FRAG_DIR)
   : [];
 
 if (fragments.length === 0) {
-  console.log("changelog-collect: no pending fragments in docs/changelog.d/ — nothing to assemble.");
+  console.log("changelog-collect: no pending fragments in shared/docs/changelog.d/ — nothing to assemble.");
   process.exit(0);
 }
 
@@ -97,6 +97,6 @@ lines.splice(insertAt, 0, ...additions);
 writeFileSync(CHANGELOG, lines.join("\n"));
 for (const b of blocks) rmSync(join(FRAG_DIR, b.file));
 
-console.log(`changelog-collect: assembled ${blocks.length} fragment(s) into "${section}" of docs/docs/changelog.mdx:`);
+console.log(`changelog-collect: assembled ${blocks.length} fragment(s) into "${section}" of shared/docs/docs/changelog.mdx:`);
 for (const b of blocks) console.log(`  ✓ ${basename(b.file)} (removed)`);
 console.log(`  docs-reflects stamp untouched — advance it in the version-bump so gate:docs-version stays green.`);

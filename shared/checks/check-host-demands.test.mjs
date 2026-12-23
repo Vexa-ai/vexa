@@ -15,7 +15,7 @@ import { guardTree } from "./test-tree.mjs";
 
 guardTree();
 
-const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
+const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const TABLE = "| ID | Requirement |\n|---|---|\n| F2 | a hostPath |\n| D2 | CREATEROLE |\n";
 
 function fixture(files) {
@@ -31,9 +31,9 @@ const HOSTPATH = "spec:\n  volumes:\n    - name: x\n      hostPath:\n        pat
 
 test("a planted hostPath with no ledger entry goes red, naming the file and the demand", () => {
   const root = fixture({
-    "deploy/helm/charts/vexa/templates/new.yaml": HOSTPATH,
-    "docs/docs/deployment-kubernetes.mdx": TABLE,
-    "scripts/host-demands.json": ledger([]),
+    "meetings/shared/deploy/helm/charts/vexa/templates/new.yaml": HOSTPATH,
+    "shared/docs/docs/deployment-kubernetes.mdx": TABLE,
+    "shared/checks/host-demands.json": ledger([]),
   });
   try {
     const { errs } = checkHostDemands(root);
@@ -44,9 +44,9 @@ test("a planted hostPath with no ledger entry goes red, naming the file and the 
 
 test("the same demand passes once listed against a row in the requirements table", () => {
   const root = fixture({
-    "deploy/helm/charts/vexa/templates/new.yaml": HOSTPATH,
-    "docs/docs/deployment-kubernetes.mdx": TABLE,
-    "scripts/host-demands.json": ledger([{ file: "deploy/helm/charts/vexa/templates/new.yaml", demand: "host-path", row: "F2", reason: "the kubelet reads it from the node only" }]),
+    "meetings/shared/deploy/helm/charts/vexa/templates/new.yaml": HOSTPATH,
+    "shared/docs/docs/deployment-kubernetes.mdx": TABLE,
+    "shared/checks/host-demands.json": ledger([{ file: "meetings/shared/deploy/helm/charts/vexa/templates/new.yaml", demand: "host-path", row: "F2", reason: "the kubelet reads it from the node only" }]),
   });
   try { assert.deepEqual(checkHostDemands(root).errs, []); }
   finally { rmSync(root, { recursive: true, force: true }); }
@@ -54,9 +54,9 @@ test("the same demand passes once listed against a row in the requirements table
 
 test("an entry whose row the operator cannot see is red", () => {
   const root = fixture({
-    "deploy/helm/charts/vexa/templates/new.yaml": HOSTPATH,
-    "docs/docs/deployment-kubernetes.mdx": TABLE,
-    "scripts/host-demands.json": ledger([{ file: "deploy/helm/charts/vexa/templates/new.yaml", demand: "host-path", row: "Z9", reason: "the kubelet reads it from the node only" }]),
+    "meetings/shared/deploy/helm/charts/vexa/templates/new.yaml": HOSTPATH,
+    "shared/docs/docs/deployment-kubernetes.mdx": TABLE,
+    "shared/checks/host-demands.json": ledger([{ file: "meetings/shared/deploy/helm/charts/vexa/templates/new.yaml", demand: "host-path", row: "Z9", reason: "the kubelet reads it from the node only" }]),
   });
   try { assert.match(checkHostDemands(root).errs.join("\n"), /row Z9, which is not in the requirements table/); }
   finally { rmSync(root, { recursive: true, force: true }); }
@@ -64,8 +64,8 @@ test("an entry whose row the operator cannot see is red", () => {
 
 test("a stale entry is red: the ledger only shrinks", () => {
   const root = fixture({
-    "docs/docs/deployment-kubernetes.mdx": TABLE,
-    "scripts/host-demands.json": ledger([{ file: "deploy/compose/docker-compose.yml", demand: "docker-socket", row: "F2", reason: "the runtime spawns through the socket" }]),
+    "shared/docs/docs/deployment-kubernetes.mdx": TABLE,
+    "shared/checks/host-demands.json": ledger([{ file: "meetings/shared/deploy/compose/docker-compose.yml", demand: "docker-socket", row: "F2", reason: "the runtime spawns through the socket" }]),
   });
   try { assert.match(checkHostDemands(root).errs.join("\n"), /no longer matches anything/); }
   finally { rmSync(root, { recursive: true, force: true }); }
@@ -93,9 +93,9 @@ test("SQL in a service: a role statement granting SUPERUSER or CREATEDB is a dem
 
 test("Compose and Pod-spec spellings are seen", () => {
   const root = fixture({
-    "deploy/compose/docker-compose.yml": "services:\n  a:\n    privileged: true\n    cap_add: [SYS_ADMIN]\n    network_mode: host\n    user: \"0:0\"\n    security_opt: [\"seccomp:unconfined\"]\n",
-    "core/runtime/src/k.py": "security['capabilities']['add'] = ['NET_ADMIN']\n",
-    "deploy/helm/charts/vexa/templates/r.yaml": "kind: ClusterRole\n---\nkind: DaemonSet\nhostPID: true\nrunAsUser: 0\n",
+    "meetings/shared/deploy/compose/docker-compose.yml": "services:\n  a:\n    privileged: true\n    cap_add: [SYS_ADMIN]\n    network_mode: host\n    user: \"0:0\"\n    security_opt: [\"seccomp:unconfined\"]\n",
+    "meetings/runtime/src/k.py": "security['capabilities']['add'] = ['NET_ADMIN']\n",
+    "meetings/shared/deploy/helm/charts/vexa/templates/r.yaml": "kind: ClusterRole\n---\nkind: DaemonSet\nhostPID: true\nrunAsUser: 0\n",
   });
   try {
     const found = new Set([...demandSites(root).values()].map((s) => s.demand));

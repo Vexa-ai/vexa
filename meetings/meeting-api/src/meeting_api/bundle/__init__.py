@@ -2,7 +2,7 @@
 
 Front door (P6): import from here, never a deep module path.
 
-The contract is ``deploy/contracts/meeting-bundle.v1`` (schema, goldens, a Node re-derivation and a
+The contract is ``meetings/shared/contracts/meeting-bundle.v1`` (schema, goldens, a Node re-derivation and a
 README written for third parties). This module is its one exporter and one importer:
 
   * ``build_router(store, recording_repo, storage, ...)`` — ``GET /meetings/{meeting_id}/export`` and

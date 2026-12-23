@@ -17,8 +17,8 @@ import posixpath
 import re
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
-DOCKERFILE = ROOT / "deploy" / "lite" / "Dockerfile.lite"
+ROOT = Path(__file__).resolve().parents[5]
+DOCKERFILE = ROOT / "meetings" / "shared" / "deploy" / "lite" / "Dockerfile.lite"
 
 PARENTS_READ = re.compile(r"Path\(__file__\)\.resolve\(\)\.parent(?:s\[(\d+)\])?((?:\s*/\s*\"[^\"]+\")+)")
 WITH_NAME_READ = re.compile(r"Path\(__file__\)(?:\.resolve\(\))?\.with_name\(\s*\"([^\"]+)\"\s*\)")

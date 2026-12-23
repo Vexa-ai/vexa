@@ -285,8 +285,8 @@ def create_app(
 
     # --- the meetings domain's MCP tool manifest (ADR-0037), SERVED rather than baked into the MCP
     # edge, so the tools it lists are the routes this build runs. OPEN, like /health: it names
-    # routes, never data or a credential. `core/meetings/mcp.tools.v1.json` in the repository;
-    # `meetings/mcp.tools.v1.json` under /app in the image, found by the same walk-up as
+    # routes, never data or a credential. `meetings/meeting-api/mcp.tools.v1.json` in the repository;
+    # `meetings/meeting-api/mcp.tools.v1.json` under /app in the image, found by the same walk-up as
     # route_scopes' routes.v1.json. ---
     @app.get("/.well-known/mcp-tools.json", include_in_schema=False)
     async def mcp_tools_manifest():
@@ -294,7 +294,7 @@ def create_app(
         from pathlib import Path as _Path
 
         for parent in _Path(__file__).resolve().parents:
-            candidate = parent / "meetings" / "mcp.tools.v1.json"
+            candidate = parent / "meetings" / "meeting-api" / "mcp.tools.v1.json"
             if candidate.is_file():
                 return _json.loads(candidate.read_text(encoding="utf-8"))
         raise HTTPException(status_code=503, detail="this build carries no tool manifest")

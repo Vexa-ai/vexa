@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""deploy/bin/pkgkeys · the done-check: the running core (core/api outside tests, core/sql, core/bootstrap.sql) reads no record
+"""shared/deploy/bin/pkgkeys · the done-check: the running core (core/api outside tests, core/sql, core/bootstrap.sql) reads no record
 a package wrote at a fixed key. Every key literal next to a key derivation (key_id, sid, core_key_id, core_key_id_of, a *_KEY name)
 is listed; each must be on the allow-list below, with why it is not a package's. Runs from the repository root; exit 1 on any other."""
 import glob, os, re, sys
 
-os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 ALLOW = {   # key (a literal, or the fixed part of a built one) -> why the core may read it
     "operator:group": "the operator's group: bootstrap makes it (operator rights are that group's), no package",
     "core:worker": "the worker's own identity: the worker makes it at its first start (54-worker-id.sql)",
@@ -24,7 +24,7 @@ ALLOW = {   # key (a literal, or the fixed part of a built one) -> why the core 
     "type:": "built from the kind a caller names (the Type record of that kind), not a fixed key",
     "automation-identity:": "built from the automation a run names (its identity), not a fixed key",
     "connection:": "the record a package declares at the operator's key connection:N, read only to aim sight that follows a Grant: the "
-                   "service contract says so (core/contracts/broker.v1 README); never trusted for more",
+                   "service contract says so (shared/contracts/broker.v1 README); never trusted for more",
 }
 LIT = re.compile(r"""["']([a-z][a-z0-9_-]*:[A-Za-z0-9_:./-]*)["']""")
 NEAR = re.compile(r"key_id|sid\(|core_key_id|_KEY\b|CREDENTIAL|ACCOUNT_GROUP|INVITES|PAIR")

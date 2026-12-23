@@ -35,7 +35,7 @@ in this repository — for `npm run dev`, put one in `.env.local` (`openssl rand
 **Owns:** none — the terminal defines no `*.v1`; it is a pure client of the agent domain.
 **Consumes:** `core/agent/contracts/event.v1` (the `/api/events` ingress shape), `routine.v1`
 (routines CRUD), `unit.v1` (chat + SSE relay), and the meeting/workspace surfaces of
-`core/agent/services/agent-api`. Schemas are sealed in `contracts.seal.json` (repo root) — the
+`core/agent/services/agent-api`. Schemas are sealed in `shared/checks/seals/contracts.seal.json` (repo root) — the
 proxies forward bodies verbatim, they do not re-declare schemas.
 
 ## Terminal modes
@@ -50,7 +50,7 @@ rebuild; see `src/platform/mode.ts`):
   with 404 (`src/app/api/proxyMode.ts`), so no agent traffic is possible from this deployment.
 
 Pass it as a Docker build arg (`--build-arg NEXT_PUBLIC_TERMINAL_MODE=meetings`) or via the
-commented example on the `terminal` service in `deploy/compose/docker-compose.yml`.
+commented example on the `terminal` service in `meetings/shared/deploy/compose/docker-compose.yml`.
 
 ## API tokens (self-serve)
 

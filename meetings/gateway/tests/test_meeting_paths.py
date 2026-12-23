@@ -29,7 +29,7 @@ from gateway.app import MeetingPlatform
 from conftest import VALID_KEY, FakeAuthorizer, FakeDownstream, FakeRedis
 
 _ROOT = routes_manifest._repo_root()
-_MEETINGS = json.loads((_ROOT / "core/meetings/routes.v1.json").read_text())
+_MEETINGS = json.loads((_ROOT / "meetings/meeting-api/routes.v1.json").read_text())
 _ROWS = [(r["method"], r["path"], r.get("upstream", r["path"])) for r in _MEETINGS["routes"]]
 #: The rows whose path carries a free-text parameter the caller writes: `platform` and/or
 #: `native_meeting_id` (the int-typed ids are coerced by FastAPI and cannot carry text).
@@ -94,7 +94,7 @@ def _hop(downstream) -> httpx.URL:
 # ── one source of truth ──────────────────────────────────────────────────────────────────────────
 
 def test_the_platform_set_is_api_v1_s():
-    api = json.loads((_ROOT / "core/gateway/contracts/api.v1/api.schema.json").read_text())
+    api = json.loads((_ROOT / "meetings/shared/contracts/api.v1/api.schema.json").read_text())
     assert set(typing.get_args(MeetingPlatform)) == set(api["components"]["schemas"]["Platform"]["enum"])
 
 

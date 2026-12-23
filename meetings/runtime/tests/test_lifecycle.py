@@ -9,7 +9,7 @@ from referencing import Registry, Resource
 from runtime_kernel import Runtime, WorkloadSpec, RuntimeState
 
 SCHEMA = json.loads(
-    (Path(__file__).resolve().parents[1] / "contracts" / "runtime.v1" / "runtime.schema.json").read_text()
+    (Path(__file__).resolve().parents[2] / "shared" / "contracts" / "runtime.v1" / "runtime.schema.json").read_text()
 )
 _REGISTRY = Registry().with_resource(SCHEMA["$id"], Resource.from_contents(SCHEMA))
 

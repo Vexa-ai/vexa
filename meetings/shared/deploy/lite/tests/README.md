@@ -1,4 +1,4 @@
-# deploy/lite/tests — Lite deployment checks
+# meetings/shared/deploy/lite/tests — Lite deployment checks
 
 - `test_storage_where.py` — offline pytest checks for `make storage-where`, using temporary
   env files and subprocesses; no Docker required.
@@ -30,7 +30,7 @@
   file its services read by path; what each program's environment holds; agent-api's workspace dir
   and the runtime's mount target are one path.
 
-- `service_checks.py` — LIVE, piped into the booted container by `make -C deploy/lite test`: the
+- `service_checks.py` — LIVE, piped into the booted container by `make -C meetings/shared/deploy/lite test`: the
   services' admin key is none of the published values, and admin-api reads its delegation store as
   it admits a worker token: the function `/internal/validate` awaits (found in `validate.py`), run
   with admin-api's environment, admits a probe token only while its live record exists and no
@@ -40,7 +40,7 @@
   outside `uv.lock` (the ASGI server is a locked `production` group), uv is a release past the fixed
   advisories, and Lite takes it as a checksum-verified binary rather than a piped script.
 
-- `program_environments.py`, `child_identities.py` — LIVE, run by `make -C deploy/lite test` inside the
+- `program_environments.py`, `child_identities.py` — LIVE, run by `make -C meetings/shared/deploy/lite test` inside the
   booted container: the runtime caller credential has its three holders only; a worker for a numeric
   and a named subject and a bot started through the runtime run as non-root uids of their own with
   no_new_privs, a dispatch with an unmappable subject starts nothing, and as each child identity no

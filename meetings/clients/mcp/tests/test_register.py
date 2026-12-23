@@ -122,13 +122,13 @@ def test_path_parameters_are_substituted(wired):
 
 def test_a_path_parameter_cannot_address_anything_but_its_own_route(wired):
     """A path parameter is ONE SEGMENT of the tool's declared route. Substituted raw it was a
-    caller-supplied fragment of URL: `reaction_id="../../admin/keys"` composed
+    caller-supplied fragment of URL: `reaction_id="../../../admin/keys"` composed
     `/reactions/../../admin/keys/retry`, which httpx resolves before it leaves — so an agent could
     reach any route on the owning domain's INTERNAL address, carrying whichever credential the
     tool's `auth` names. Percent-encoded, the traversal is a literal id the route 404s."""
     app, seen = wired
     r = TestClient(app).post("/tools/reaction_signal",
-                             params={"reaction_id": "../../admin/keys", "verb": "retry"},
+                             params={"reaction_id": "../../../admin/keys", "verb": "retry"},
                              headers={"X-API-Key": "k"})
     assert r.status_code == 200, r.text
     raw = seen[-1].url.raw_path.decode()

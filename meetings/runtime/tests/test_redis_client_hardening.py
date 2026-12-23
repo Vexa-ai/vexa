@@ -1,6 +1,6 @@
 """#528 · B1 (runtime lane) — the standing gate: no bare Redis client construction.
 
-Twin of core/meetings/services/meeting-api/tests/test_redis_client_hardening.py, rooted at the
+Twin of meetings/meeting-api/tests/test_redis_client_hardening.py, rooted at the
 runtime_kernel package. Kept identical by contract (no cross-brick import) — a bare Redis client
 (no socket_timeout / health_check_interval) is the shape that turned a Redis blip into a hung
 scheduler tick that only a restart healed (2026-04-21). Zero deps — stdlib ``ast``.

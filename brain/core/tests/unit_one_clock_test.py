@@ -33,7 +33,7 @@ check("epoch: two zones, one time", A.value(op("epoch", TIMES[0]), {}) == A.valu
 check("epoch(time_of(n)) == n", A.value(op("epoch", op("time_of", 1765700000)), {}) == (True, 1765700000))
 check("epoch takes one arg", A.check_automation is not None and O.ARITY["epoch"] == (1, 1))
 for f in ("automation.v1/automation.schema.json", "mapping.v1/mapping.schema.json"):
-    t = json.load(open(os.path.join(HERE, "..", "contracts", f)))["$defs"]["op_tree"]
+    t = json.load(open(os.path.join(HERE, "..", "..", "shared", "contracts", f)))["$defs"]["op_tree"]
     names = {n for b in t["anyOf"] for n in b["properties"]["op"].get("enum", [b["properties"]["op"].get("const")])}
     check("%s names exactly the code's ops" % f.split("/")[0], names == set(O.ARITY))
 

@@ -1,5 +1,5 @@
 """``python -m runtime_kernel.pg_password_rotate`` — the chart's postgres-password hook
-(deploy/helm/charts/vexa/templates/job-postgres-password.yaml), run in the runtime image under the
+(meetings/shared/deploy/helm/charts/vexa/templates/job-postgres-password.yaml), run in the runtime image under the
 hook's own ServiceAccount: it moves the bundled database's role off a published password.
 
 It speaks to the API server the way the K8sBackend does (``k8s_backend._api``: HTTPS, the Pod's

@@ -33,7 +33,7 @@
   "$defs": {
     "Target": {
       "enum": ["compose", "helm", "lite"],
-      "description": "A deploy surface: deploy/compose (docker-compose.yml + .env.example), deploy/helm (chart templates/values), deploy/lite (entrypoint.sh + supervisord.conf)."
+      "description": "A deploy surface: meetings/shared/deploy/compose (docker-compose.yml + .env.example), meetings/shared/deploy/helm (chart templates/values), meetings/shared/deploy/lite (entrypoint.sh + supervisord.conf)."
     },
     "KeyDeclaration": {
       "type": "object",

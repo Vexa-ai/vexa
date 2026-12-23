@@ -1,5 +1,5 @@
 """people_linked_test.py · People's Last met and Meetings are worked out from the Person's Attended links (Shell view.linked),
-never read from the stored fields. Run from core/brain/: PYTHONPATH=.:core/api python3 pkg/tests/people_linked_test.py"""
+never read from the stored fields. Run from brain/: PYTHONPATH=.:core/api python3 pkg/tests/people_linked_test.py"""
 import json, os, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

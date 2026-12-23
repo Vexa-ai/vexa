@@ -316,8 +316,8 @@ def _verify(key, message, signature) -> bool:
 def _goldens(prefix):
     import pathlib  # noqa: PLC0415
     here = pathlib.Path(__file__).resolve()
-    root = next(p for p in here.parents if (p / "contracts" / "subject-ticket.v1").is_dir())
-    return sorted((root / "contracts" / "subject-ticket.v1" / "golden").glob(f"{prefix}-*.json"))
+    root = next(p for p in here.parents if (p / "shared" / "contracts" / "subject-ticket.v1").is_dir())
+    return sorted((root / "shared" / "contracts" / "subject-ticket.v1" / "golden").glob(f"{prefix}-*.json"))
 
 
 def _checks_for(golden: dict) -> dict:

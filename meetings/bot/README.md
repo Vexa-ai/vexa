@@ -20,7 +20,7 @@ composition root (`src/index.ts`).
 | publishes | gateway → dashboard | redis pub/sub `tc:meeting:{id}:mutable` | live mutable `transcript.v1` segment |
 | produces | meeting-api | HTTP POST → `inv.meetingApiCallbackUrl` | `lifecycle.v1` status events (retry/backoff) |
 | produces | meeting-api | HTTP POST → `inv.recordingUploadUrl` | assembled recording master (multipart) |
-| consumes | userdata store (S3) | `aws` CLI with the invocation's read-only `s3*` pair (`@vexa/remote-browser`), authenticated mode only | before launch, the stored session's [`session-profile.v1`](../../contracts/session-profile.v1) paths, read-only |
+| consumes | userdata store (S3) | `aws` CLI with the invocation's read-only `s3*` pair (`@vexa/remote-browser`), authenticated mode only | before launch, the stored session's [`session-profile.v1`](../shared/contracts/session-profile.v1) paths, read-only |
 | consumes | meeting-api | HTTP GET → `inv.sessionRestoreUrl` (`Authorization: Bearer <token>`), authenticated mode with a saved bot account, before launch | the bot account's profile, a `session-profile.v1` `WritebackBody`; only profile paths are written, one bad entry refuses all of it |
 | produces | meeting-api | HTTP PUT → `inv.sessionWritebackUrl` (`Authorization: Bearer <token>`), authenticated mode with a store or a bot account, on clean teardown | the rotated session, a `session-profile.v1` `WritebackBody`; no field ⇒ no write-back |
 | consumes | meeting-api (spawner) | `VEXA_BROWSER_SESSION` env (JSON), instead of `VEXA_BOT_CONFIG` | a browser-session workload: `signin` or `verify` of a bot account (below) |
@@ -49,12 +49,12 @@ join** and terminate fast with a typed, attributed outcome instead of an opaque 
 ## Contracts
 
 **Owns:** none — the bot is a worker that implements published meetings contracts.
-**Consumes:** [`invocation.v1`](../../contracts/invocation.v1) (boot config),
-[`acts.v1`](../../contracts/acts.v1) (inbound commands),
-[`lifecycle.v1`](../../contracts/lifecycle.v1) (status it produces),
-[`transcript.v1`](../../contracts/transcript.v1) (segments it publishes). All four are TS-mirrored
-in `src/contracts.ts` and validated against the sealed registry goldens (`contracts.seal.json`).
-In authenticated mode it also follows [`session-profile.v1`](../../contracts/session-profile.v1): what
+**Consumes:** [`invocation.v1`](../shared/contracts/invocation.v1) (boot config),
+[`acts.v1`](../shared/contracts/acts.v1) (inbound commands),
+[`lifecycle.v1`](../shared/contracts/lifecycle.v1) (status it produces),
+[`transcript.v1`](../shared/contracts/transcript.v1) (segments it publishes). All four are TS-mirrored
+in `src/contracts.ts` and validated against the sealed registry goldens (`shared/checks/seals/contracts.seal.json`).
+In authenticated mode it also follows [`session-profile.v1`](../shared/contracts/session-profile.v1): what
 it restores and the write-back body it sends, through `@vexa/remote-browser`, which reads that
 contract's profile ([`src/session-writeback.ts`](src/session-writeback.ts)).
 

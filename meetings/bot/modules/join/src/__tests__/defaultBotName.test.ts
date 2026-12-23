@@ -1,7 +1,7 @@
 /**
  * Tests for defaultBotName — reads DEFAULT_BOT_NAME env at call time.
  *
- * Run: npx tsx core/meetings/modules/join/src/__tests__/defaultBotName.test.ts
+ * Run: npx tsx meetings/bot/modules/join/src/__tests__/defaultBotName.test.ts
  */
 
 import { defaultBotName, joinMeeting } from '../index';

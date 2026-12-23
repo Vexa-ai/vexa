@@ -1,7 +1,7 @@
 """The Lite image ships every contract schema agent-api's loader reads by path.
 
 ``core/agent/contracts/loader.py`` names each schema it reads as a path under the repository root it
-discovers at import (``meetings/contracts/...``, ``agent/contracts/...``), and Lite roots the agent
+discovers at import (``meetings/shared/contracts/...``, ``agent/contracts/...``), and Lite roots the agent
 tree at ``/app/agent``. A schema the loader reads and the image does not ship stops agent-api at
 import, on every boot: the model catalog's ``models.v1`` schema was added to the loader and to the
 agent-api image but not to ``Dockerfile.lite``, and Lite's agent-api never started (ADR-0043).

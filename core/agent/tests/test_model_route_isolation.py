@@ -41,7 +41,7 @@ OWN = {"mode": "custom", "base_url": "https://openrouter.ai/api/v1", "api_key": 
 
 
 def _runtime_workload_env():
-    path = REPO / "core" / "runtime" / "src" / "runtime_kernel" / "workload_env.py"
+    path = REPO / "meetings" / "runtime" / "src" / "runtime_kernel" / "workload_env.py"
     name = "runtime_kernel_workload_env_catalog_test"
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
@@ -116,7 +116,7 @@ def _worker(monkeypatch, tmp_path, backend="process", **kw) -> "chain.Worker":
     else:                                   # k8s: the Pod carries the spec env verbatim
         merge = dict
     # a subscription's OAuth token is the one credential a worker may carry: on the subscription
-    # route, for the claude CLI itself (docs/docs/model-credentials-licensing.mdx)
+    # route, for the claude CLI itself (shared/docs/docs/model-credentials-licensing.mdx)
     on_sub = chain.route_view(spec, agent_api).get("ANTHROPIC_AUTH_TOKEN", "") == "" and \
         chain.route_view(spec, agent_api).get("ANTHROPIC_API_KEY", "") == ""
     secrets = [s for s in _ALL_SECRETS if not (on_sub and s == "deployment-oauth")]

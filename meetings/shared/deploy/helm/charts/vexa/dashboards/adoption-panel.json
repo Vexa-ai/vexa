@@ -1,7 +1,7 @@
 {
   "uid": "vexa-adoption-panel",
   "title": "Vexa — Adoption",
-  "description": "Who inside this organisation is actually using Vexa, and whether it is spreading without us. Every number is computed inside your own cluster from your own two Postgres databases; nothing leaves it. Definitions, and the one that is still provisional, are in deploy/helm/charts/vexa/dashboards/README.md.",
+  "description": "Who inside this organisation is actually using Vexa, and whether it is spreading without us. Every number is computed inside your own cluster from your own two Postgres databases; nothing leaves it. Definitions, and the one that is still provisional, are in meetings/shared/deploy/helm/charts/vexa/dashboards/README.md.",
   "tags": [
     "vexa",
     "adoption"

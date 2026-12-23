@@ -23,7 +23,6 @@ from admin_api.app.main import create_app
 from admin_api.schema.models import User
 
 SERVICE = pathlib.Path(__file__).resolve().parents[1]
-IDENTITY = SERVICE.parents[1]
 
 
 class _Session:
@@ -144,7 +143,7 @@ USER_ROUTES = {("GET", "/user/settings"), ("PUT", "/user/settings"),
 
 
 def test_the_edge_registers_the_four_user_routes():
-    rows = json.loads((IDENTITY / "routes.v1.json").read_text())["routes"]
+    rows = json.loads((SERVICE / "routes.v1.json").read_text())["routes"]
     assert USER_ROUTES <= {(r["method"], r["path"]) for r in rows}
 
 

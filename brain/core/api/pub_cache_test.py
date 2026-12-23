@@ -1,5 +1,5 @@
 """pub_cache_test.py · reads as "all" kept in the process (server.pub_node, corefast.1), offline: no database. server.py is loaded as
-deploy/bin/seal loads it (psycopg, psycopg_pool, cryptography stubbed when absent); its tx() is replaced by a stand-in that counts
+shared/deploy/bin/seal loads it (psycopg, psycopg_pool, cryptography stubbed when absent); its tx() is replaced by a stand-in that counts
 transactions over an in-memory node table, and its change listener by a stand-in the test drives as core/api/listen.py does.
 It proves: a shell file served 100 times costs ONE transaction for the node read (settings, map, file and operator_wrote all from the
 process); a change the listener names is seen on the next request; a change to "all" or "any" drops everything; a change named while

@@ -14,7 +14,7 @@ from admin_api.app import transcription_language as tl
 
 
 def _golden_dir() -> Path:
-    rel = Path("core") / "meetings" / "contracts" / "transcription-language.v1" / "golden"
+    rel = Path("meetings") / "shared" / "contracts" / "transcription-language.v1" / "golden"
     for parent in Path(__file__).resolve().parents:
         if (parent / rel).is_dir():
             return parent / rel

@@ -1,6 +1,6 @@
 # `core/flows/eval/sensors-spike` — the ADR-0050 shape, measured
 
-A throwaway proof for [ADR-0050](../../../../docs/adr/0050-flows-sensors-events-triggers.md): one shared
+A throwaway proof for [ADR-0050](../../../../shared/docs/adr/0050-flows-sensors-events-triggers.md): one shared
 calendar sensor per connection feeds typed `calendar.event.*` events into a `relative` trigger whose
 keyed schedule moves when the meeting moves and is cancelled when it is cancelled. It is not product
 code and nothing imports it.

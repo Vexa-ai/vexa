@@ -1,4 +1,4 @@
-"""Run INSIDE a booted Lite container (`make -C deploy/lite test` pipes it to `docker exec -i … python3 -`):
+"""Run INSIDE a booted Lite container (`make -C meetings/shared/deploy/lite test` pipes it to `docker exec -i … python3 -`):
 start children through the runtime the way agent-api and meeting-api do, and check what each one is.
 
 * an agent worker for a numeric subject, one for a named subject, a meeting bot: every process the

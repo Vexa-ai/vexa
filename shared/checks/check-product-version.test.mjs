@@ -9,12 +9,12 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ALLOW_PATH, checkProductVersion } from "./check-product-version.mjs";
-import { SURFACES, VERSION_FILE, setVersion } from "../release/version.mjs";
+import { SURFACES, VERSION_FILE, setVersion } from "./release/version.mjs";
 import { guardTree } from "./test-tree.mjs";
 
 guardTree();
 
-const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
+const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 // These surfaces also name old versions, which the real allow list covers; the fixture states only the current one.
 const STAMP = "docs-reflects: 0.0.1\nThese docs reflect Vexa `v0.0.1`\n";
 
@@ -26,7 +26,7 @@ function check(files, allow = {}) {
       mkdirSync(join(root, dirname(f)), { recursive: true });
       copyFileSync(join(REPO, f), join(root, f));
     }
-    put("docs/docs/changelog.mdx", STAMP);
+    put("shared/docs/docs/changelog.mdx", STAMP);
     setVersion("1.2.3", root);
     for (const [p, body] of Object.entries(files)) put(p, typeof body === "function" ? body(readFileSync(join(root, p), "utf8")) : body);
     put(ALLOW_PATH, JSON.stringify({ allow }));
@@ -47,7 +47,7 @@ test("a surface that differs from VERSION goes red, naming both numbers", () => 
 for (const [what, file, body, version] of [
   ["a new Python project", "core/new/pyproject.toml", '[project]\nname = "vexa-new"\nversion = "1.2.3"\n', "1.2.3"],
   ["a new package manifest", "clients/new/package.json", '{\n  "name": "new",\n  "version": "1.2.3"\n}\n', "1.2.3"],
-  ["a second chart", "deploy/helm/charts/new/Chart.yaml", "name: new\nversion: 1.2.3\n", "1.2.3"],
+  ["a second chart", "meetings/shared/deploy/helm/charts/new/Chart.yaml", "name: new\nversion: 1.2.3\n", "1.2.3"],
   ["a version argument", "core/new/src/new/app.py", 'app = FastAPI(title="new", version="1.2.3")\n', "1.2.3"],
   ["a number in a service title", "core/new/src/new/app.py", 'app = FastAPI(title="Vexa New API (v1.2)")\n', "v1.2"],
   ["a number in a heading", "deploy/new/README.md", "# New thing (v1.2)\n", "v1.2"],
@@ -70,7 +70,7 @@ test("a second version on a surface file, off the line the release tool writes, 
 
 test("prose about an old release, a contract name, a lock file and a test are not declarations", () => {
   assert.deepEqual(check({
-    "docs/docs/page.mdx": "A bot older than v0.13.2 sends no signature. See api.v1. Checked 2026-07-19 (v0.12.15)\n",
+    "shared/docs/docs/page.mdx": "A bot older than v0.13.2 sends no signature. See api.v1. Checked 2026-07-19 (v0.12.15)\n",
     "core/new/contracts/api.v1/golden/A.json": '{\n  "version": "0.12.0"\n}\n',
     "core/new/uv.lock": 'name = "vexa-new"\nversion = "0.1.0"\n',
     "core/new/tests/test_app.py": 'IMAGE = "vexaai/vexa-bot:v0.12.0"\n',

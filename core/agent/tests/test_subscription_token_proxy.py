@@ -3,7 +3,7 @@
 
 A consumer subscription — the claude CLI's ``CLAUDE_CODE_OAUTH_TOKEN`` or credential file, Codex's
 ``auth.json`` — belongs to one person, and its licence forbids proxying it
-(docs/docs/model-credentials-licensing.mdx). So by default a turn whose route is a subscription is
+(shared/docs/docs/model-credentials-licensing.mdx). So by default a turn whose route is a subscription is
 refused where the route is decided (``dispatch.apply_model_route``), before anything is spawned,
 with a sentence that names the policy; no subscription credential is stamped for any worker, and no
 worker carries the subscription route the runtime hands a subscription file to. An API-key route is

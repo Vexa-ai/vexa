@@ -460,7 +460,7 @@
       "signal_id": "signal_id TEXT NOT NULL"
     }
   },
-  "core/identity/services/admin-api/src/admin_api/schema/models.py": {
+  "meetings/identity/src/admin_api/schema/models.py": {
     "api_tokens": {
       "created_at": "Column(DateTime, server_default=func.now())",
       "expires_at": "Column(DateTime, nullable=True)",
@@ -590,7 +590,7 @@
       "visibility": "Column(String(16), nullable=False, server_default=text(\"'closed'\"), default='closed')"
     }
   },
-  "core/meetings/services/meeting-api/src/meeting_api/sessions/models.py": {
+  "meetings/meeting-api/src/meeting_api/sessions/models.py": {
     "meeting_sessions": {
       "id": "Column(Integer, primary_key=True, index=True)",
       "meeting_id": "Column(Integer, ForeignKey('meetings.id'), nullable=False, index=True)",

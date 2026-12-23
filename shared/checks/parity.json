@@ -117,12 +117,12 @@
       "fact": "the config.v1 boot preflight",
       "kind": "file-bytes",
       "enforced": true,
-      "canonical": "deploy/contracts/config.v1/preflight.py",
+      "canonical": "meetings/shared/contracts/config.v1/preflight.py",
       "how_to_agree": "vendor the canonical file VERBATIM into the service package",
       "why": "THE CONTROL CASE. Seven vendored copies, md5 628e79b499… on every one, no drift since the gate landed. It is listed here so the manifest states the whole rule rather than only its exceptions — and so the mechanism that works is described in the same place as the facts that need it. gate:config-contract check 2 enforces this independently; the duplication is deliberate and cheap.",
       "sites": [
         {
-          "path": "deploy/contracts/config.v1/preflight.py"
+          "path": "meetings/shared/contracts/config.v1/preflight.py"
         },
         {
           "path": "core/agent/control_plane/config_preflight.py"
@@ -131,19 +131,19 @@
           "path": "core/flows/src/config_preflight.py"
         },
         {
-          "path": "core/gateway/services/gateway/src/gateway/config_preflight.py"
+          "path": "meetings/gateway/src/gateway/config_preflight.py"
         },
         {
-          "path": "core/identity/services/admin-api/src/admin_api/config_preflight.py"
+          "path": "meetings/identity/src/admin_api/config_preflight.py"
         },
         {
-          "path": "core/gateway/services/mcp/src/vexa_mcp/config_preflight.py"
+          "path": "meetings/clients/mcp/src/vexa_mcp/config_preflight.py"
         },
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/config_preflight.py"
+          "path": "meetings/meeting-api/src/meeting_api/config_preflight.py"
         },
         {
-          "path": "core/runtime/src/runtime_kernel/config_preflight.py"
+          "path": "meetings/runtime/src/runtime_kernel/config_preflight.py"
         },
         {
           "path": "core/agent/services/credential-broker/src/credential_broker/config_preflight.py"
@@ -155,12 +155,12 @@
       "fact": "the sharp stand-in, in the pnpm tree and in the terminal's npm tree",
       "kind": "file-bytes",
       "enforced": true,
-      "canonical": "core/meetings/modules/no-image-backend/src/index.cjs",
+      "canonical": "meetings/bot/modules/no-image-backend/src/index.cjs",
       "how_to_agree": "edit the module's copy and vendor it VERBATIM into clients/terminal/no-image-backend",
       "why": "Both trees replace sharp so that nothing installs libvips (LGPL, FINOS Category X): pnpm-workspace.yaml links the module, and the terminal's npm project, whose build context is clients/terminal alone, carries its own copy (package.json \"sharp\": \"file:./no-image-backend\"). One stand-in, so one typed fault, in two places.",
       "sites": [
         {
-          "path": "core/meetings/modules/no-image-backend/src/index.cjs"
+          "path": "meetings/bot/modules/no-image-backend/src/index.cjs"
         },
         {
           "path": "clients/terminal/no-image-backend/src/index.cjs"
@@ -203,7 +203,7 @@
           "path": "core/agent/services/credential-broker/src/credential_broker/assertion.py"
         },
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/bot_accounts/broker_assertion.py"
+          "path": "meetings/meeting-api/src/meeting_api/bot_accounts/broker_assertion.py"
         },
         {
           "path": "core/flows/src/flows_sensors/broker_assertion.py"
@@ -255,12 +255,12 @@
       "fact": "what a meeting link may look like once it leaves the request: secret query/fragment values masked, host-only tokens (Zoom zak) never stored",
       "kind": "file-bytes",
       "enforced": true,
-      "canonical": "core/meetings/services/meeting-api/src/meeting_api/meeting_url_redaction.py",
-      "how_to_agree": "edit core/meetings/services/meeting-api/src/meeting_api/meeting_url_redaction.py and copy it VERBATIM over core/agent/shared/meeting_url_redaction.py and core/flows/src/meeting_url_redaction.py",
+      "canonical": "meetings/meeting-api/src/meeting_api/meeting_url_redaction.py",
+      "how_to_agree": "edit meetings/meeting-api/src/meeting_api/meeting_url_redaction.py and copy it VERBATIM over core/agent/shared/meeting_url_redaction.py and core/flows/src/meeting_url_redaction.py",
       "why": "meeting-api, agent-api and flows each log or echo a caller's meeting link (Zoom pwd, Teams p, Jitsi jwt, Zoom zak) and are separately built images that may not import each other (P2), so the module is vendored and byte-compared. Its TypeScript twin in @vexa/join is held to the same vector table (fact meeting-url-redaction-vectors).",
       "sites": [
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/meeting_url_redaction.py"
+          "path": "meetings/meeting-api/src/meeting_api/meeting_url_redaction.py"
         },
         {
           "path": "core/agent/shared/meeting_url_redaction.py"
@@ -275,15 +275,15 @@
       "fact": "the table every meeting-URL redactor is held to: the TypeScript url-redaction.ts in @vexa/join and the vendored Python meeting_url_redaction.py",
       "kind": "file-bytes",
       "enforced": true,
-      "canonical": "core/meetings/modules/join/src/shared/meeting-url-redaction-vectors.json",
+      "canonical": "meetings/bot/modules/join/src/shared/meeting-url-redaction-vectors.json",
       "how_to_agree": "edit the @vexa/join copy and copy it VERBATIM over every other site; the join, meeting-api, agent and flows suites must stay green",
       "why": "A byte comparison across Python and TypeScript means nothing, so the two redactors share a vector table instead (the outbound-url-vectors pattern). Each suite reads its own copy; this fact keeps the copies one table.",
       "sites": [
         {
-          "path": "core/meetings/modules/join/src/shared/meeting-url-redaction-vectors.json"
+          "path": "meetings/bot/modules/join/src/shared/meeting-url-redaction-vectors.json"
         },
         {
-          "path": "core/meetings/services/meeting-api/tests/fixtures/meeting-url-redaction-vectors.json"
+          "path": "meetings/meeting-api/tests/fixtures/meeting-url-redaction-vectors.json"
         },
         {
           "path": "core/agent/tests/fixtures/meeting-url-redaction-vectors.json"
@@ -315,18 +315,18 @@
       "fact": "the table both outbound URL guards are held to — the Python ssrf.py and the TypeScript url-guard.ts",
       "kind": "file-bytes",
       "enforced": true,
-      "canonical": "deploy/contracts/outbound-url.v1/golden/outbound-url-vectors.json",
+      "canonical": "meetings/shared/contracts/outbound-url.v1/golden/outbound-url-vectors.json",
       "how_to_agree": "edit the contract's golden table and copy it VERBATIM over every other site; both test suites must stay green",
       "why": "The bot's guard is TypeScript and cannot import ssrf.py; a byte comparison across languages means nothing, so the two share a vector table instead: the golden of outbound-url.v1. The Python suite (meeting-api tests/test_outbound_url_vectors.py) and the TypeScript suite (@vexa/transcribe-whisper src/url-guard.test.ts) each read their own copy, and this fact keeps the copies one table (ADR-0044).",
       "sites": [
         {
-          "path": "deploy/contracts/outbound-url.v1/golden/outbound-url-vectors.json"
+          "path": "meetings/shared/contracts/outbound-url.v1/golden/outbound-url-vectors.json"
         },
         {
-          "path": "core/meetings/services/meeting-api/tests/fixtures/outbound-url-vectors.json"
+          "path": "meetings/meeting-api/tests/fixtures/outbound-url-vectors.json"
         },
         {
-          "path": "core/meetings/modules/whisper/src/outbound-url-vectors.json"
+          "path": "meetings/bot/modules/whisper/src/outbound-url-vectors.json"
         }
       ]
     },
@@ -335,18 +335,18 @@
       "fact": "whether a server may fetch a URL somebody else supplied: the address lists, the IPv6 forms read for the IPv4 address they carry, and the connection pinned to the checked address",
       "kind": "file-bytes",
       "enforced": true,
-      "canonical": "deploy/contracts/outbound-url.v1/ssrf.py",
+      "canonical": "meetings/shared/contracts/outbound-url.v1/ssrf.py",
       "how_to_agree": "edit the canonical copy in the contract directory and copy it VERBATIM over every other site",
       "why": "Six spellings of this rule existed (meeting-api's webhook guard, agent-api's asset fetch, the worker's WebFetch, the model-endpoint gate, the repository host check, the credential broker, the signal model endpoint), each reading a different subset of address notations. Six separately-built images fetch user- or admin-supplied URLs and may not import each other (P2), so the module is vendored and byte-compared (ADR-0044); its canonical copy lives with the rule, in outbound-url.v1.",
       "sites": [
         {
-          "path": "deploy/contracts/outbound-url.v1/ssrf.py"
+          "path": "meetings/shared/contracts/outbound-url.v1/ssrf.py"
         },
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/webhooks/ssrf.py"
+          "path": "meetings/meeting-api/src/meeting_api/webhooks/ssrf.py"
         },
         {
-          "path": "core/identity/services/admin-api/src/admin_api/app/ssrf.py"
+          "path": "meetings/identity/src/admin_api/app/ssrf.py"
         },
         {
           "path": "core/agent/shared/ssrf.py"
@@ -367,15 +367,15 @@
       "fact": "how a meeting-bundle.v1 archive and its parts archive are written and read: the path grammar, the entry and size rules, the manifest and hash checks, and the refusal codes",
       "kind": "file-bytes",
       "enforced": true,
-      "canonical": "deploy/contracts/meeting-bundle.v1/bundle_codec.py",
+      "canonical": "meetings/shared/contracts/meeting-bundle.v1/bundle_codec.py",
       "how_to_agree": "edit the canonical copy in the contract directory and copy it VERBATIM over every other site; the meeting-api and agent-api bundle tests and validate.mjs must stay green",
       "why": "meeting-api writes and reads the bundle (meeting, transcript, annotations, media) and agent-api writes the parts archive and reads the bundle's workspace and notes parts. The two may not import each other (P2), and two readers of one format that disagree about a path or a cap are how a bundle one side accepts lands on the other. So the codec is vendored and byte-compared, with its canonical copy beside the schema.",
       "sites": [
         {
-          "path": "deploy/contracts/meeting-bundle.v1/bundle_codec.py"
+          "path": "meetings/shared/contracts/meeting-bundle.v1/bundle_codec.py"
         },
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/bundle/codec.py"
+          "path": "meetings/meeting-api/src/meeting_api/bundle/codec.py"
         },
         {
           "path": "core/agent/shared/meeting_bundle_codec.py"
@@ -387,15 +387,15 @@
       "fact": "the sealed meeting-bundle.v1 schema each vendored codec reads from beside itself",
       "kind": "file-bytes",
       "enforced": true,
-      "canonical": "deploy/contracts/meeting-bundle.v1/meeting-bundle.schema.json",
+      "canonical": "meetings/shared/contracts/meeting-bundle.v1/meeting-bundle.schema.json",
       "how_to_agree": "change the contract's schema (a version bump or a reviewed re-seal) and copy it VERBATIM beside every vendored codec",
       "why": "The codec validates every part against the schema at runtime and is vendored into two images that do not carry the contract directory; a copy beside each keeps the image self-contained and this fact keeps the copies the sealed one.",
       "sites": [
         {
-          "path": "deploy/contracts/meeting-bundle.v1/meeting-bundle.schema.json"
+          "path": "meetings/shared/contracts/meeting-bundle.v1/meeting-bundle.schema.json"
         },
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/bundle/meeting-bundle.schema.json"
+          "path": "meetings/meeting-api/src/meeting_api/bundle/meeting-bundle.schema.json"
         },
         {
           "path": "core/agent/shared/meeting-bundle.schema.json"
@@ -449,21 +449,21 @@
       "fact": "gateway-identity.v1 — the signed identity the gateway forwards and the guard that checks it",
       "kind": "file-bytes",
       "enforced": true,
-      "canonical": "core/gateway/contracts/gateway-identity.v1/identity_token.py",
+      "canonical": "meetings/shared/contracts/gateway-identity.v1/identity_token.py",
       "how_to_agree": "edit the canonical copy in the contract and vendor it VERBATIM into each package that signs or verifies",
       "why": "One signer (the gateway, the only holder of the Ed25519 private key) and three verifiers (agent-api, meeting-api, the credential broker, holding the public key) in four separately-built images that may not import each other (P2). A verifier that drifts from its signer refuses every request or, worse, accepts one it should not; the bytes are compared so neither can happen quietly. Since S35 (PR #1784 pass 3) the file also carries the person-in-the-loop rule (is_delegated, is_unwatched) and the one refusal (REFUSAL) agent-api's ceiling.py and meeting-api's regime.py answer with, so the two facts that held those copies by hand (person-refusal, delegated-identity-headers) are retired: one byte-gated file holds them.",
       "sites": [
         {
-          "path": "core/gateway/contracts/gateway-identity.v1/identity_token.py"
+          "path": "meetings/shared/contracts/gateway-identity.v1/identity_token.py"
         },
         {
-          "path": "core/gateway/services/gateway/src/gateway/identity_token.py"
+          "path": "meetings/gateway/src/gateway/identity_token.py"
         },
         {
           "path": "core/agent/control_plane/identity_token.py"
         },
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/identity_token.py"
+          "path": "meetings/meeting-api/src/meeting_api/identity_token.py"
         },
         {
           "path": "core/agent/services/credential-broker/src/credential_broker/identity_token.py"
@@ -475,18 +475,18 @@
       "fact": "subject-ticket.v1 — the producer-signed ticket that binds a flows door call to the person whose event or grant caused it",
       "kind": "file-bytes",
       "enforced": true,
-      "canonical": "core/gateway/contracts/subject-ticket.v1/subject_ticket.py",
+      "canonical": "meetings/shared/contracts/subject-ticket.v1/subject_ticket.py",
       "how_to_agree": "edit the canonical copy in the contract and vendor it VERBATIM into each package that mints, carries or verifies a ticket",
       "why": "The producers (meeting-api, agent-api, the flows mail intake) mint, flows carries and the gateway's service door verifies, in separately-built images that may not import each other (P2). A claim or class table that drifted between a producer and the door would refuse every legitimate flows call, or open a class the issuer may not grant.",
       "sites": [
         {
-          "path": "core/gateway/contracts/subject-ticket.v1/subject_ticket.py"
+          "path": "meetings/shared/contracts/subject-ticket.v1/subject_ticket.py"
         },
         {
-          "path": "core/gateway/services/gateway/src/gateway/subject_ticket.py"
+          "path": "meetings/gateway/src/gateway/subject_ticket.py"
         },
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/subject_ticket.py"
+          "path": "meetings/meeting-api/src/meeting_api/subject_ticket.py"
         },
         {
           "path": "core/agent/control_plane/subject_ticket.py"
@@ -501,15 +501,15 @@
       "fact": "how a meeting link names its meeting (platform, native id): meeting-api's parser, read by the service door to hold a bot dispatch to the meeting a ticket names",
       "kind": "file-bytes",
       "enforced": true,
-      "canonical": "core/meetings/services/meeting-api/src/meeting_api/collector/meeting_link.py",
+      "canonical": "meetings/meeting-api/src/meeting_api/collector/meeting_link.py",
       "how_to_agree": "edit meeting-api's meeting_link.py and copy it VERBATIM to the gateway",
       "why": "meeting-api files a bot under the (platform, native id) this parser answers; the door compares that pair with a mail ticket's `native` before it lets flows dispatch the bot. A door parser that drifted would refuse a legitimate invite's bot, or hold the ticket to a different meeting than the one the bot joins.",
       "sites": [
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/collector/meeting_link.py"
+          "path": "meetings/meeting-api/src/meeting_api/collector/meeting_link.py"
         },
         {
-          "path": "core/gateway/services/gateway/src/gateway/meeting_link.py"
+          "path": "meetings/gateway/src/gateway/meeting_link.py"
         }
       ]
     },
@@ -518,16 +518,16 @@
       "fact": "the header the gateway's signed identity travels in (gateway-identity.v1 X-Vexa-Identity)",
       "kind": "header",
       "enforced": true,
-      "canonical": "core/gateway/contracts/gateway-identity.v1/identity_token.py — HEADER (vendored byte for byte, fact identity-token)",
+      "canonical": "meetings/shared/contracts/gateway-identity.v1/identity_token.py — HEADER (vendored byte for byte, fact identity-token)",
       "how_to_agree": "read identity_token.HEADER where the package vendors it; where it does not (the MCP), spell it identically",
       "why": "Every verifier reads the signed identity from this header, agent-api forwards it to the credential broker under it, and the MCP picks it up to hand back on re-entry. A site that spells it differently forwards nothing and reads nothing, and every check behind it fails closed for a reason no log names. The vendored identity_token.py copies are held by identity-token; these are the sites that retype it.",
       "sites": [
         {
-          "path": "core/gateway/contracts/gateway-identity.v1/identity_token.py",
+          "path": "meetings/shared/contracts/gateway-identity.v1/identity_token.py",
           "pattern": "^HEADER = \"([^\"]+)\""
         },
         {
-          "path": "core/gateway/services/mcp/src/vexa_mcp/reentry.py",
+          "path": "meetings/clients/mcp/src/vexa_mcp/reentry.py",
           "pattern": "^INBOUND_HEADER = \"([^\"]+)\""
         }
       ]
@@ -537,20 +537,20 @@
       "fact": "the header the MCP re-enters the gateway with (gateway-identity.v1 ReentryHeader)",
       "kind": "header",
       "enforced": true,
-      "canonical": "core/gateway/contracts/gateway-identity.v1/identity.schema.json — $defs.ReentryHeader",
+      "canonical": "meetings/shared/contracts/gateway-identity.v1/identity.schema.json — $defs.ReentryHeader",
       "how_to_agree": "a new name is a contract change: the schema, the gateway and the MCP in one change, re-sealed",
       "why": "The MCP writes it and the gateway reads it, in two images. A spelling that differs leaves every worker's tool call looking like a direct REST call, refused 403, with both ends' own tests green.",
       "sites": [
         {
-          "path": "core/gateway/contracts/gateway-identity.v1/identity.schema.json",
+          "path": "meetings/shared/contracts/gateway-identity.v1/identity.schema.json",
           "pattern": "\"ReentryHeader\": \\{\\s*\"const\": \"([^\"]+)\""
         },
         {
-          "path": "core/gateway/services/gateway/src/gateway/delegation.py",
+          "path": "meetings/gateway/src/gateway/delegation.py",
           "pattern": "^MCP_REENTRY_HEADER = \"([^\"]+)\""
         },
         {
-          "path": "core/gateway/services/mcp/src/vexa_mcp/reentry.py",
+          "path": "meetings/clients/mcp/src/vexa_mcp/reentry.py",
           "pattern": "^OUTBOUND_HEADER = \"([^\"]+)\""
         }
       ]
@@ -560,18 +560,18 @@
       "fact": "delegation.v1 — the minter and verifier of a worker's per-dispatch vxd_ token",
       "kind": "file-bytes",
       "enforced": true,
-      "canonical": "core/identity/contracts/delegation.v1/delegation.py",
+      "canonical": "meetings/shared/contracts/delegation.v1/delegation.py",
       "how_to_agree": "edit the contract's delegation.py, then copy it VERBATIM over every vendored copy; a change to the wire also changes delegation.schema.json and its goldens, and re-seals",
       "why": "agent-api mints the token and identity verifies it, in two images that may not import each other (P2). A minter and verifier that drift either refuse every worker or accept a token they should not, and nothing at runtime would say which. The copies were byte-identical by hand before this fact; now the gate is the reason they stay so.",
       "sites": [
         {
-          "path": "core/identity/contracts/delegation.v1/delegation.py"
+          "path": "meetings/shared/contracts/delegation.v1/delegation.py"
         },
         {
           "path": "core/agent/shared/delegation.py"
         },
         {
-          "path": "core/identity/services/admin-api/src/admin_api/delegation.py"
+          "path": "meetings/identity/src/admin_api/delegation.py"
         }
       ]
     },
@@ -580,20 +580,20 @@
       "fact": "the prefix that marks a bearer as a delegation token",
       "kind": "literal",
       "enforced": true,
-      "canonical": "core/identity/contracts/delegation.v1/delegation.py — PREFIX",
+      "canonical": "meetings/shared/contracts/delegation.v1/delegation.py — PREFIX",
       "how_to_agree": "change the contract's PREFIX and every site in one change",
       "why": "The gateway decides from the prefix alone that a bearer is a worker's, before identity answers, and refuses it on every route but /mcp. A gateway that spells the prefix differently from the minter admits a worker's token on a person's routes. The two vendored delegation.py copies are held by delegation-token; these are the other places the prefix is written. flows-api reads it too: a vxd_ bearer whose identity answer lost its delegation is still a worker's there.",
       "sites": [
         {
-          "path": "core/identity/contracts/delegation.v1/delegation.py",
+          "path": "meetings/shared/contracts/delegation.v1/delegation.py",
           "pattern": "^PREFIX = \"([^\"]+)\""
         },
         {
-          "path": "core/identity/contracts/delegation.v1/validate.mjs",
+          "path": "meetings/shared/contracts/delegation.v1/validate.mjs",
           "pattern": "^const PREFIX = \"([^\"]+)\""
         },
         {
-          "path": "core/gateway/services/gateway/src/gateway/delegation.py",
+          "path": "meetings/gateway/src/gateway/delegation.py",
           "pattern": "^DELEGATION_TOKEN_PREFIX = \"([^\"]+)\""
         },
         {
@@ -607,20 +607,20 @@
       "fact": "the header a caller of identity's /internal/validate declares it reads a delegation answer with (identity.v1 AcceptsDelegationHeader)",
       "kind": "header",
       "enforced": true,
-      "canonical": "core/identity/contracts/identity.v1/identity.schema.json — $defs.AcceptsDelegationHeader",
+      "canonical": "meetings/shared/contracts/identity.v1/identity.schema.json — $defs.AcceptsDelegationHeader",
       "how_to_agree": "a new name is a contract change: the schema, admin-api and every resolver that reads delegation in one change, re-sealed",
       "why": "Identity answers a worker's vxd_ token only to a caller that sends this header, so a resolver that predates delegation fails closed instead of taking the worker for its person. Identity reads it and the gateway and flows-api send it, in three images. A sender that spells it differently is answered 401 for every worker, with each side's own tests green.",
       "sites": [
         {
-          "path": "core/identity/contracts/identity.v1/identity.schema.json",
+          "path": "meetings/shared/contracts/identity.v1/identity.schema.json",
           "pattern": "\"AcceptsDelegationHeader\": \\{\\s*\"const\": \"([^\"]+)\""
         },
         {
-          "path": "core/identity/services/admin-api/src/admin_api/app/validate.py",
+          "path": "meetings/identity/src/admin_api/app/validate.py",
           "pattern": "^ACCEPTS_DELEGATION_HEADER = \"([^\"]+)\""
         },
         {
-          "path": "core/gateway/services/gateway/src/gateway/adapters.py",
+          "path": "meetings/gateway/src/gateway/adapters.py",
           "pattern": "^ACCEPTS_DELEGATION_HEADER = \"([^\"]+)\""
         },
         {
@@ -643,7 +643,7 @@
           "pattern": "^REVOKED_PREFIX = \"([^\"]+)\""
         },
         {
-          "path": "core/identity/services/admin-api/src/admin_api/app/delegation_revocation.py",
+          "path": "meetings/identity/src/admin_api/app/delegation_revocation.py",
           "pattern": "^REVOKED_PREFIX = \"([^\"]+)\""
         }
       ]
@@ -662,7 +662,7 @@
           "pattern": "^LIVE_PREFIX = \"([^\"]+)\""
         },
         {
-          "path": "core/identity/services/admin-api/src/admin_api/app/delegation_revocation.py",
+          "path": "meetings/identity/src/admin_api/app/delegation_revocation.py",
           "pattern": "^LIVE_PREFIX = \"([^\"]+)\""
         }
       ]
@@ -672,12 +672,12 @@
       "fact": "the refusal a worker with nobody in the loop reads from flows-api (gateway-identity.v1 REFUSAL, human_session_required)",
       "kind": "prose",
       "enforced": true,
-      "canonical": "core/gateway/contracts/gateway-identity.v1/identity_token.py — REFUSAL",
+      "canonical": "meetings/shared/contracts/gateway-identity.v1/identity_token.py — REFUSAL",
       "how_to_agree": "change the contract's REFUSAL (and its vendored copies, fact identity-token) and flows-api's copy in one change",
       "why": "agent-api and meeting-api answer an unwatched worker with the vendored identity_token.REFUSAL; flows-api resolves its caller through identity itself, not through the gateway's signed identity, so it does not vendor that file and holds a copy. A reworded copy would teach a worker two instructions for one rule.",
       "sites": [
         {
-          "path": "core/gateway/contracts/gateway-identity.v1/identity_token.py",
+          "path": "meetings/shared/contracts/gateway-identity.v1/identity_token.py",
           "pattern": "(\"status\": \"refused\",\\s*\"reason\": \"human_session_required\",[\\s\\S]*?will not change it\\.\",\\s*\\})"
         },
         {
@@ -691,12 +691,12 @@
       "fact": "the refusal a worker whose turn other people read gets from flows-api (gateway-identity.v1 SHARED_REFUSAL, shared_conversation)",
       "kind": "prose",
       "enforced": true,
-      "canonical": "core/gateway/contracts/gateway-identity.v1/identity_token.py — SHARED_REFUSAL",
+      "canonical": "meetings/shared/contracts/gateway-identity.v1/identity_token.py — SHARED_REFUSAL",
       "how_to_agree": "change the contract's SHARED_REFUSAL (and its vendored copies, fact identity-token) and flows-api's copy in one change",
       "why": "agent-api, the credential broker and meeting-api answer a shared worker with the vendored identity_token.SHARED_REFUSAL; flows-api resolves its caller through identity and holds a copy. A reworded copy would teach a worker two instructions for one rule.",
       "sites": [
         {
-          "path": "core/gateway/contracts/gateway-identity.v1/identity_token.py",
+          "path": "meetings/shared/contracts/gateway-identity.v1/identity_token.py",
           "pattern": "(\"status\": \"refused\",\\s*\"reason\": \"shared_conversation\",[\\s\\S]*?another way\\.\")"
         },
         {
@@ -710,20 +710,20 @@
       "fact": "how a RuntimeEvent callback is signed: the key-derivation label (runtime.v1 CallbackSignature)",
       "kind": "literal",
       "enforced": true,
-      "canonical": "core/runtime/contracts/runtime.v1/runtime.schema.json — $defs.CallbackSignature",
+      "canonical": "meetings/shared/contracts/runtime.v1/runtime.schema.json — $defs.CallbackSignature",
       "how_to_agree": "a new label is a new signature version: change the contract, the runtime's signer, meeting-api's verifier and the vectors in one change",
       "why": "The runtime signs and meeting-api verifies, in two images with no shared module. A label that differs on one side refuses every runtime callback, so no meeting ever sees its bot's workload end. The vector below holds the whole derivation; this holds the one constant each side retypes.",
       "sites": [
         {
-          "path": "core/runtime/contracts/runtime.v1/validate.mjs",
+          "path": "meetings/shared/contracts/runtime.v1/validate.mjs",
           "pattern": "^const CALLBACK_LABEL = \"([^\"]+)\""
         },
         {
-          "path": "core/runtime/src/runtime_kernel/caller_auth.py",
+          "path": "meetings/runtime/src/runtime_kernel/caller_auth.py",
           "pattern": "^_CALLBACK_LABEL = b\"([^\"]+)\""
         },
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/runtime_signature.py",
+          "path": "meetings/meeting-api/src/meeting_api/runtime_signature.py",
           "pattern": "^_LABEL = b\"([^\"]+)\""
         }
       ]
@@ -733,21 +733,21 @@
       "fact": "the purpose label the MeetingToken key is derived under: HMAC-SHA256(ADMIN_TOKEN, label)",
       "kind": "literal",
       "enforced": true,
-      "canonical": "core/meetings/services/meeting-api/src/meeting_api/meeting_token.py — KEY_LABEL",
+      "canonical": "meetings/meeting-api/src/meeting_api/meeting_token.py — KEY_LABEL",
       "how_to_agree": "a new label is a new key: change meeting-api's minter and both live-proof copies in one change, and upgrade between meetings",
       "why": "meeting-api is the only service that mints or verifies a MeetingToken, and it no longer signs one with the admin secret itself but with a key derived from it under this label. The compose recording proof and the Helm round trip mint their own tokens to drive the real upload door; a copy whose label differs mints tokens the door refuses, and the proof fails for a reason no log names. meeting-api's tests and the compose copy also pin one derivation vector.",
       "sites": [
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/meeting_token.py",
+          "path": "meetings/meeting-api/src/meeting_api/meeting_token.py",
           "pattern": "^KEY_LABEL = b\"([^\"]+)\""
         },
         {
-          "path": "deploy/compose/tests/_token.py",
+          "path": "meetings/shared/deploy/compose/tests/_token.py",
           "pattern": "^KEY_LABEL = b\"([^\"]+)\"",
           "note": "the compose recording proof's minter"
         },
         {
-          "path": "deploy/helm/tests/recording_roundtrip.py",
+          "path": "meetings/shared/deploy/helm/tests/recording_roundtrip.py",
           "pattern": "^KEY_LABEL = b\"([^\"]+)\"",
           "note": "the Helm recording round trip's minter"
         }
@@ -758,16 +758,16 @@
       "fact": "the header a RuntimeEvent callback carries its signature in",
       "kind": "literal",
       "enforced": true,
-      "canonical": "core/runtime/src/runtime_kernel/caller_auth.py — SIGNATURE_HEADER",
+      "canonical": "meetings/runtime/src/runtime_kernel/caller_auth.py — SIGNATURE_HEADER",
       "how_to_agree": "rename on both sides in one change",
       "why": "The signer writes the header and the verifier reads it, and an unread header is an unsigned callback: every one refused.",
       "sites": [
         {
-          "path": "core/runtime/src/runtime_kernel/caller_auth.py",
+          "path": "meetings/runtime/src/runtime_kernel/caller_auth.py",
           "pattern": "^SIGNATURE_HEADER = \"([^\"]+)\""
         },
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/runtime_signature.py",
+          "path": "meetings/meeting-api/src/meeting_api/runtime_signature.py",
           "pattern": "^HEADER = \"([^\"]+)\""
         }
       ]
@@ -777,20 +777,20 @@
       "fact": "the callback-signing vector both sides' tests and the contract pin",
       "kind": "literal",
       "enforced": true,
-      "canonical": "core/runtime/contracts/runtime.v1/golden/signed-event-stopped.json",
+      "canonical": "meetings/shared/contracts/runtime.v1/golden/signed-event-stopped.json",
       "how_to_agree": "re-derive the vector once and paste the same signature into the golden and both tests",
       "why": "Each side's test pins its own implementation to a literal; the contract's validate.mjs re-derives the golden in Node. Holding the three literals equal is what makes them one vector rather than three that happen to agree today.",
       "sites": [
         {
-          "path": "core/runtime/contracts/runtime.v1/golden/signed-event-stopped.json",
+          "path": "meetings/shared/contracts/runtime.v1/golden/signed-event-stopped.json",
           "pattern": "\"signature\": \"(t=[0-9]+,v2=[0-9a-f]{64})\""
         },
         {
-          "path": "core/runtime/tests/test_caller_auth.py",
+          "path": "meetings/runtime/tests/test_caller_auth.py",
           "pattern": "^VECTOR_SIGNATURE = \"(t=[0-9]+,v2=[0-9a-f]{64})\""
         },
         {
-          "path": "core/meetings/services/meeting-api/tests/test_runtime_callback_signature.py",
+          "path": "meetings/meeting-api/tests/test_runtime_callback_signature.py",
           "pattern": "^SIGNATURE = \"(t=[0-9]+,v2=[0-9a-f]{64})\""
         }
       ]
@@ -800,18 +800,18 @@
       "fact": "transcript.v1's signer for one transcription_segments entry (Python)",
       "kind": "file-bytes",
       "enforced": true,
-      "canonical": "core/meetings/contracts/transcript.v1/segment_entry.py",
+      "canonical": "meetings/shared/contracts/transcript.v1/segment_entry.py",
       "how_to_agree": "edit the contract's segment_entry.py, then copy it VERBATIM over every vendored copy; a change to the wire also changes the StreamEntry schema, the SignedEntryVector golden and the bot's entryAuth, and re-seals",
       "why": "meeting-api's collector checks and its tools sign the entry; the compose stack test signs the entries it injects. The test's hand copy was a third spelling of the HMAC (architecture pass 4, S43). One file, compared by bytes; the bot's TypeScript twin is held by the vector.",
       "sites": [
         {
-          "path": "core/meetings/contracts/transcript.v1/segment_entry.py"
+          "path": "meetings/shared/contracts/transcript.v1/segment_entry.py"
         },
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/collector/segment_entry.py"
+          "path": "meetings/meeting-api/src/meeting_api/collector/segment_entry.py"
         },
         {
-          "path": "deploy/compose/tests/_segment_entry.py"
+          "path": "meetings/shared/deploy/compose/tests/_segment_entry.py"
         }
       ]
     },
@@ -820,18 +820,18 @@
       "fact": "the session-profile.v1 contract: the profile a stored browser session may hold, and its write-back route",
       "kind": "file-bytes",
       "enforced": true,
-      "canonical": "core/meetings/contracts/session-profile.v1/session-profile.schema.json",
+      "canonical": "meetings/shared/contracts/session-profile.v1/session-profile.schema.json",
       "how_to_agree": "edit the contract's schema, re-seal (pnpm seal:contracts), then copy it VERBATIM over every vendored copy; both runtimes' tests read the contract's PathVectors goldens",
       "why": "An authenticated bot restores only the profile's paths (@vexa/remote-browser, in the bot image) and meeting-api stores only the profile's paths from a write-back (session_profile, in the meeting-api image). Two images and two languages, no shared module, so each reads its own copy of the sealed schema's $defs.SessionProfile, and this fact makes the three files one (architecture pass 6, S62). The two path matchers are held by the contract's PathVectors instead, because a byte comparison across languages means nothing.",
       "sites": [
         {
-          "path": "core/meetings/contracts/session-profile.v1/session-profile.schema.json"
+          "path": "meetings/shared/contracts/session-profile.v1/session-profile.schema.json"
         },
         {
-          "path": "core/meetings/modules/remote-browser/src/session-profile.v1.schema.json"
+          "path": "meetings/bot/modules/remote-browser/src/session-profile.v1.schema.json"
         },
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/session_profile/session-profile.v1.schema.json"
+          "path": "meetings/meeting-api/src/meeting_api/session_profile/session-profile.v1.schema.json"
         }
       ]
     },
@@ -840,20 +840,20 @@
       "fact": "the signing vector for a transcription_segments entry that the contract, the bot and meeting-api pin",
       "kind": "literal",
       "enforced": true,
-      "canonical": "core/meetings/contracts/transcript.v1/golden/SignedEntryVector.meeting-42.json",
+      "canonical": "meetings/shared/contracts/transcript.v1/golden/SignedEntryVector.meeting-42.json",
       "how_to_agree": "re-derive the vector once and paste the same signature into the golden and both tests",
       "why": "The bot (TypeScript) signs and the collector (Python) verifies; each test pins its own implementation to a literal, and validate.mjs re-derives the golden in Node. Holding the three literals equal makes them one vector. A third-party tool told to 'sign the same way' reads the contract's.",
       "sites": [
         {
-          "path": "core/meetings/contracts/transcript.v1/golden/SignedEntryVector.meeting-42.json",
+          "path": "meetings/shared/contracts/transcript.v1/golden/SignedEntryVector.meeting-42.json",
           "pattern": "\"sig\": \"([0-9a-f]{64})\""
         },
         {
-          "path": "core/meetings/services/bot/src/adapters/transcript-redis.test.ts",
+          "path": "meetings/bot/src/adapters/transcript-redis.test.ts",
           "pattern": "vector\\.sig === '([0-9a-f]{64})'"
         },
         {
-          "path": "core/meetings/services/meeting-api/tests/test_segment_entry_auth.py",
+          "path": "meetings/meeting-api/tests/test_segment_entry_auth.py",
           "pattern": "assert sig == \"([0-9a-f]{64})\""
         }
       ]
@@ -863,20 +863,20 @@
       "fact": "the key of the per-meeting transcript feed, tc:meeting:{meeting row id} (transcript.v1 FeedEntry)",
       "kind": "literal",
       "enforced": true,
-      "canonical": "core/meetings/services/meeting-api/src/meeting_api/collector/ingest.py — _transcript_stream (the collector is the feed's only writer)",
+      "canonical": "meetings/meeting-api/src/meeting_api/collector/ingest.py — _transcript_stream (the collector is the feed's only writer)",
       "how_to_agree": "rename the key in every reader and the writer in one change, and in transcript.v1's FeedEntry",
       "why": "The collector writes the feed and agent-api acts on it: the watcher registers and ends meetings from it, the live view and the admin panel read it, and meeting-api's erase paths delete it. A reader that spells the key differently sees an empty feed and nothing says why (architecture pass 4, S50). The eval replay tools also spell it; they are tools, not product, and are not sites.",
       "sites": [
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/collector/ingest.py",
+          "path": "meetings/meeting-api/src/meeting_api/collector/ingest.py",
           "pattern": "f\"(tc:meeting:)\\{[a-z_]+\\}\""
         },
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/collector/ports.py",
+          "path": "meetings/meeting-api/src/meeting_api/collector/ports.py",
           "pattern": "f\"(tc:meeting:)\\{[a-z_]+\\}\""
         },
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/lifecycle/mount.py",
+          "path": "meetings/meeting-api/src/meeting_api/lifecycle/mount.py",
           "pattern": "f\"(tc:meeting:)\\{[a-z_]+\\}\"",
           "all": true,
           "note": "the erase paths"
@@ -939,6 +939,8 @@
       "forbid_elsewhere": "[vexa-machinery]",
       "scan": [
         "core",
+        "meetings",
+        "brain",
         "clients"
       ]
     },
@@ -964,6 +966,8 @@
       "forbid_elsewhere": "[vexa-phase:writeback]",
       "scan": [
         "core",
+        "meetings",
+        "brain",
         "clients"
       ]
     },
@@ -974,7 +978,7 @@
       "enforced": true,
       "canonical": "core/flows/src/flows_steps/common.py — INTERNAL_SECRET_PLACEHOLDERS (the list with a name; the JSON contracts carry it as data)",
       "how_to_agree": "one list; a contract that adds a placeholder adds it everywhere, or the boot preflight of one service accepts what another refuses",
-      "why": "Ten retypings of one seven-value list across five config.v1 contracts and two Python modules. Unlike every other fact on this page it has NOT drifted — every site is value- and order-identical today — which is exactly why it is enforced rather than laddered: this is the moment the gate costs nothing and buys everything. F95 was one secret with three names shipping the published placeholder as its default; the whole point of the list is that every service refuses the SAME values. There is nothing in deploy/contracts/config.v1 to import from — the schema types forbidden_values as an unconstrained string array — so extracting a shared artefact is a contract change and a design choice, and this PR does not make it. The gate holds the ten in agreement until someone does. Since then the runtime declared a caller credential with the same list (its boot check reads that declaration), and flows-api keeps a fallback copy; both are sites now, so a placeholder added to one list and not another fails here instead of letting one service boot with a value another refuses.",
+      "why": "Ten retypings of one seven-value list across five config.v1 contracts and two Python modules. Unlike every other fact on this page it has NOT drifted — every site is value- and order-identical today — which is exactly why it is enforced rather than laddered: this is the moment the gate costs nothing and buys everything. F95 was one secret with three names shipping the published placeholder as its default; the whole point of the list is that every service refuses the SAME values. There is nothing in meetings/shared/contracts/config.v1 to import from — the schema types forbidden_values as an unconstrained string array — so extracting a shared artefact is a contract change and a design choice, and this PR does not make it. The gate holds the ten in agreement until someone does. Since then the runtime declared a caller credential with the same list (its boot check reads that declaration), and flows-api keeps a fallback copy; both are sites now, so a placeholder added to one list and not another fails here instead of letting one service boot with a value another refuses.",
       "sites": [
         {
           "path": "core/agent/control_plane/config.v1.json",
@@ -991,21 +995,21 @@
           "note": "every forbidden_values list in this contract must be the same list (the flows key's and the operator keys')"
         },
         {
-          "path": "core/gateway/services/gateway/src/gateway/config.v1.json",
+          "path": "meetings/gateway/src/gateway/config.v1.json",
           "pattern": "\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]",
           "flags": "m",
           "all": true,
           "note": "every forbidden_values list in this contract must be the same list"
         },
         {
-          "path": "core/identity/services/admin-api/src/admin_api/config.v1.json",
+          "path": "meetings/identity/src/admin_api/config.v1.json",
           "pattern": "\"key\"\\s*:\\s*\"(?!DB_PASSWORD\"|VEXA_MCP_DELEGATION_SECRET\"|ADMIN_API_TOKEN\")[A-Z0-9_]+\"[^{}]*?\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]",
           "flags": "m",
           "all": true,
           "note": "every forbidden_values list on a secret row of this contract must be the same list; the DB_PASSWORD row carries database-password-placeholders instead, and the ADMIN_API_TOKEN row admin-token-placeholders"
         },
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/config.v1.json",
+          "path": "meetings/meeting-api/src/meeting_api/config.v1.json",
           "pattern": "\"key\"\\s*:\\s*\"(?!DB_PASSWORD\"|ADMIN_TOKEN\")[A-Z0-9_]+\"[^{}]*?\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]",
           "flags": "m",
           "all": true,
@@ -1016,7 +1020,7 @@
           "pattern": "INTERNAL_SECRET_PLACEHOLDERS = \\(([^)]*)\\)"
         },
         {
-          "path": "core/runtime/src/runtime_kernel/config.v1.json",
+          "path": "meetings/runtime/src/runtime_kernel/config.v1.json",
           "pattern": "\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]",
           "flags": "m",
           "all": true,
@@ -1028,7 +1032,7 @@
           "note": "flows-api's fallback when it cannot read the declaration"
         },
         {
-          "path": "core/gateway/services/mcp/src/vexa_mcp/manifest.py",
+          "path": "meetings/clients/mcp/src/vexa_mcp/manifest.py",
           "pattern": "PLACEHOLDER_KEYS = \\{([^}]*)\\}",
           "note": "the MCP's refusal of a published operator key for an auth: admin tool"
         }
@@ -1049,7 +1053,7 @@
           "pattern": "\"key\"\\s*:\\s*\"VEXA_MCP_DELEGATION_SECRET\"[^{}]*?\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]"
         },
         {
-          "path": "core/identity/services/admin-api/src/admin_api/config.v1.json",
+          "path": "meetings/identity/src/admin_api/config.v1.json",
           "pattern": "\"key\"\\s*:\\s*\"VEXA_MCP_DELEGATION_SECRET\"[^{}]*?\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]"
         }
       ]
@@ -1069,7 +1073,7 @@
           "pattern": "\"key\"\\s*:\\s*\"VEXA_DISPATCH_SIGNING_KEY\"[^{}]*?\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]"
         },
         {
-          "path": "deploy/helm/charts/vexa/templates/secret.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/secret.yaml",
           "pattern": "\\$publishedDispatchKeys := list ([^}]*?) \\}\\}",
           "note": "the chart's refusal of an explicit secrets.dispatchSigningKey"
         }
@@ -1081,36 +1085,36 @@
       "kind": "set",
       "extends": "placeholder-secrets",
       "enforced": true,
-      "canonical": "core/identity/services/admin-api/src/admin_api/config.v1.json — ADMIN_API_TOKEN (the key's owner; its boot preflight refuses these)",
+      "canonical": "meetings/identity/src/admin_api/config.v1.json — ADMIN_API_TOKEN (the key's owner; its boot preflight refuses these)",
       "how_to_agree": "one list for one key under three names: a published value found for the admin key joins every site in one change",
       "why": "The admin key mints an API key for any user, and meeting-api derives the MeetingToken key from it. It shipped as dev-admin-token in compose's .env.example and as CHANGE_ME in the chart's values, and CI, the dashboard harness, the test chart values and the old docs carried more literals; none of them refused anywhere, because the three declarations only carried the internal-secret placeholders. admin-api and meeting-api refuse the declared values at boot (flows does not hold the key), the chart refuses an explicit secrets.adminApiToken on the same list and replaces a release Secret still holding one, and mint-dev-env.sh replaces one found in .env. Four copies of one list drift unless they are held together; a value one of them accepts and another refuses is a stack that boots half-way.",
       "sites": [
         {
-          "path": "core/identity/services/admin-api/src/admin_api/config.v1.json",
+          "path": "meetings/identity/src/admin_api/config.v1.json",
           "pattern": "\"key\"\\s*:\\s*\"ADMIN_API_TOKEN\"[^{}]*?\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]"
         },
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/config.v1.json",
+          "path": "meetings/meeting-api/src/meeting_api/config.v1.json",
           "pattern": "\"key\"\\s*:\\s*\"ADMIN_TOKEN\"[^{}]*?\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]"
         },
         {
-          "path": "deploy/helm/charts/vexa/templates/secret.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/secret.yaml",
           "pattern": "\\$publishedAdminTokens := list ([^}]*?) \\}\\}",
           "note": "the chart's refusal of an explicit secrets.adminApiToken, and of a release Secret still holding one"
         },
         {
-          "path": "deploy/compose/mint-dev-env.sh",
+          "path": "meetings/shared/deploy/compose/mint-dev-env.sh",
           "pattern": "admin_published\\(\\) \\{\\n  case \"\\$1\" in ([^)]*)\\) return 0;;",
           "note": "`make up` replaces an .env ADMIN_TOKEN holding one of these"
         },
         {
-          "path": "deploy/lite/Makefile",
+          "path": "meetings/shared/deploy/lite/Makefile",
           "pattern": "^ADMIN_PUBLISHED := (.*)$",
           "flags": "m",
           "note": "Lite `make up` replaces an .env ADMIN_TOKEN holding one of these"
         },
         {
-          "path": "deploy/lite/entrypoint.sh",
+          "path": "meetings/shared/deploy/lite/entrypoint.sh",
           "pattern": "case \"\\$ADMIN_API_TOKEN\" in\\n\\s*([^)\\n]*)\\)",
           "note": "Lite's boot refusal of a given admin key"
         }
@@ -1122,37 +1126,37 @@
       "kind": "set",
       "extends": "placeholder-secrets",
       "enforced": true,
-      "canonical": "deploy/compose/docker-compose.yml — the postgres service's refusal (the database itself refuses to start on these)",
+      "canonical": "meetings/shared/deploy/compose/docker-compose.yml — the postgres service's refusal (the database itself refuses to start on these)",
       "how_to_agree": "one list: the internal-secret placeholders plus postgres and password; a value added at the database is added to every service that builds a database URL, or one of them boots on a password the database would have refused",
       "why": "postgres shipped as the database password's default on every surface, so every stack nobody configured shared one password anyone could read. Compose's postgres service refuses it, and admin-api and meeting-api refuse it at boot (config.v1 forbidden_values); three spellings of one refusal list drift unless they are held together.",
       "sites": [
         {
-          "path": "deploy/compose/docker-compose.yml",
+          "path": "meetings/shared/deploy/compose/docker-compose.yml",
           "pattern": "^\\s*\"\"\\|(postgres\\|[^)\\n]*)\\)\\s*$",
           "flags": "m"
         },
         {
-          "path": "core/identity/services/admin-api/src/admin_api/config.v1.json",
+          "path": "meetings/identity/src/admin_api/config.v1.json",
           "pattern": "\"key\"\\s*:\\s*\"DB_PASSWORD\"[^{}]*?\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]",
           "flags": "m"
         },
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/config.v1.json",
+          "path": "meetings/meeting-api/src/meeting_api/config.v1.json",
           "pattern": "\"key\"\\s*:\\s*\"DB_PASSWORD\"[^{}]*?\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]",
           "flags": "m"
         },
         {
-          "path": "deploy/lite/entrypoint.sh",
+          "path": "meetings/shared/deploy/lite/entrypoint.sh",
           "pattern": "^\\s*\"\"\\|(postgres\\|[^)\\n]*)\\)\\s*$",
           "note": "Lite's boot refusal"
         },
         {
-          "path": "deploy/lite/Makefile",
+          "path": "meetings/shared/deploy/lite/Makefile",
           "pattern": "^\\s*\"\"\\|(postgres\\|[^)\\n]*)\\) \\\\$",
           "note": "`make up` mints a new password when .env holds one of these"
         },
         {
-          "path": "deploy/helm/charts/vexa/templates/_helpers.tpl",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/_helpers.tpl",
           "pattern": "define \"vexa\\.publishedDbPasswords\" -\\}\\}\\n\\[([^\\]]*)\\]",
           "note": "the chart's refusal of a bundled database password"
         }
@@ -1163,36 +1167,36 @@
       "fact": "the published values the bundled object storage's root key pair must never hold",
       "kind": "set",
       "enforced": true,
-      "canonical": "deploy/compose/docker-compose.yml — the storage service's refusal (the storage itself refuses to start on these)",
+      "canonical": "meetings/shared/deploy/compose/docker-compose.yml — the storage service's refusal (the storage itself refuses to start on these)",
       "how_to_agree": "one list: a value refused at the storage is refused by every step that mints, passes or starts with the pair, or one of them hands the storage a pair it will not start on (or keeps one it should have replaced)",
       "why": "vexa-access-key / vexa-secret-key shipped as the storage root pair on compose and Lite, so every stack nobody configured shared one root key to every tenant's recordings. Compose's storage refuses them, mint-dev-env.sh and Lite's storage-credentials.sh replace them, Lite's Makefile refuses them before starting its sidecar, and Lite's entrypoint refuses them with storage configured: five spellings of one list drift unless they are held together.",
       "sites": [
         {
-          "path": "deploy/compose/docker-compose.yml",
+          "path": "meetings/shared/deploy/compose/docker-compose.yml",
           "pattern": "^\\s*\"\"\\|(vexa-access-key\\|[^)\\n]*)\\)\\s*$",
           "flags": "m",
           "all": true,
           "note": "the storage service's refusal, for the access and the secret key"
         },
         {
-          "path": "deploy/compose/mint-dev-env.sh",
+          "path": "meetings/shared/deploy/compose/mint-dev-env.sh",
           "pattern": "case \"\\$1\" in \"\"\\|(vexa-access-key\\|[^)\\n]*)\\) return 0;;",
           "note": "replaced by a minted pair"
         },
         {
-          "path": "deploy/lite/storage-credentials.sh",
+          "path": "meetings/shared/deploy/lite/storage-credentials.sh",
           "pattern": "^\\s*\"\"\\|(vexa-access-key\\|[^)\\n]*)\\) return 0;;",
           "flags": "m",
           "note": "replaced by a minted pair in .env"
         },
         {
-          "path": "deploy/lite/Makefile",
+          "path": "meetings/shared/deploy/lite/Makefile",
           "pattern": "^STORAGE_PUBLISHED := \"\"\\|(.*)$",
           "flags": "m",
           "note": "storage-up refuses these before starting the sidecar"
         },
         {
-          "path": "deploy/lite/entrypoint.sh",
+          "path": "meetings/shared/deploy/lite/entrypoint.sh",
           "pattern": "^\\s*\"\"\\|(vexa-access-key\\|[^)\\n]*)\\)$",
           "flags": "m",
           "note": "Lite's boot refusal with MINIO_ENDPOINT set"
@@ -1205,12 +1209,12 @@
       "kind": "set",
       "extends": "placeholder-secrets",
       "enforced": true,
-      "canonical": "deploy/compose/docker-compose.yml — the redis service's refusal",
+      "canonical": "meetings/shared/deploy/compose/docker-compose.yml — the redis service's refusal",
       "how_to_agree": "add a placeholder to placeholder-secrets and every extended list follows; a Redis-only value is added here",
       "why": "Compose's redis refuses to start on a published password, from a list of its own that had drifted from the base placeholder list (architecture pass 4, S53). One site today; `extends` holds it to the base.",
       "sites": [
         {
-          "path": "deploy/compose/docker-compose.yml",
+          "path": "meetings/shared/deploy/compose/docker-compose.yml",
           "pattern": "case \"\\$\\$REDIS_PASSWORD\" in\\n\\s*\"\"\\|([^)\\n]*)\\)"
         }
       ]
@@ -1225,11 +1229,11 @@
       "why": "F208 — a dogfood stage worker had to open each publisher's config.v1.json in turn to learn what to set, because identity's admin-api spelled the key bare (FLOWS_API_URL) while meeting-api and agent-api already carried the VEXA_ prefix; meeting-api's own declaration said as much in its description ('the two publishers that already exist do not even agree with each other'). Fixed by aligning admin-api to the spelling the other two already used (its bare name is still read for one release, with a boot warning); this fact is what keeps a fourth publisher — or a slip back — from reopening the gap.",
       "sites": [
         {
-          "path": "core/identity/services/admin-api/src/admin_api/config.v1.json",
+          "path": "meetings/identity/src/admin_api/config.v1.json",
           "pattern": "\"key\":\\s*\"([A-Za-z_]*FLOWS[A-Za-z_]*URL)\""
         },
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/config.v1.json",
+          "path": "meetings/meeting-api/src/meeting_api/config.v1.json",
           "pattern": "\"key\":\\s*\"([A-Za-z_]*FLOWS[A-Za-z_]*URL)\""
         },
         {
@@ -1423,11 +1427,11 @@
       "why": "F95 was one secret with three names. This is the same secret with three boot behaviours, and each contract argues its own case in its own description field where no reader compares them.",
       "sites": [
         {
-          "path": "core/gateway/services/gateway/src/gateway/config.v1.json",
+          "path": "meetings/gateway/src/gateway/config.v1.json",
           "pattern": "\"key\": \"INTERNAL_API_SECRET\",\\s*\\n\\s*\"class\": \"([a-z-]+)\""
         },
         {
-          "path": "core/identity/services/admin-api/src/admin_api/config.v1.json",
+          "path": "meetings/identity/src/admin_api/config.v1.json",
           "pattern": "\"key\": \"INTERNAL_API_SECRET\",\\s*\\n\\s*\"class\": \"([a-z-]+)\""
         },
         {
@@ -1435,7 +1439,7 @@
           "pattern": "\"key\": \"INTERNAL_API_SECRET\",\\s*\\n\\s*\"class\": \"([a-z-]+)\""
         },
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/config.v1.json",
+          "path": "meetings/meeting-api/src/meeting_api/config.v1.json",
           "pattern": "\"key\": \"INTERNAL_API_SECRET\",\\s*\\n\\s*\"class\": \"([a-z-]+)\""
         }
       ],
@@ -1444,15 +1448,15 @@
         {
           "value": "defaulted",
           "sites": [
-            "core/meetings/services/meeting-api/src/meeting_api/config.v1.json"
+            "meetings/meeting-api/src/meeting_api/config.v1.json"
           ]
         },
         {
           "value": "required-explicit",
           "sites": [
             "core/agent/control_plane/config.v1.json",
-            "core/gateway/services/gateway/src/gateway/config.v1.json",
-            "core/identity/services/admin-api/src/admin_api/config.v1.json"
+            "meetings/gateway/src/gateway/config.v1.json",
+            "meetings/identity/src/admin_api/config.v1.json"
           ]
         }
       ]
@@ -1465,7 +1469,7 @@
       "why": "The sharpest of the door-default divergences, and the only one where the two values could not both work. Kept separate from the other doors because it is the one that is not merely untidy.",
       "sites": [
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/config.v1.json",
+          "path": "meetings/meeting-api/src/meeting_api/config.v1.json",
           "pattern": "\"key\": \"RUNTIME_API_URL\",[\\s\\S]{0,200}?\"default\": \"([^\"]+)\""
         },
         {
@@ -1489,7 +1493,7 @@
         {
           "value": "http://runtime:8090",
           "sites": [
-            "core/meetings/services/meeting-api/src/meeting_api/config.v1.json"
+            "meetings/meeting-api/src/meeting_api/config.v1.json"
           ]
         }
       ]
@@ -1523,22 +1527,22 @@
           "pattern": "LIVE_STATUSES = new Set\\(\\[([^\\]]*)\\]"
         },
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/statuses.py",
+          "path": "meetings/meeting-api/src/meeting_api/statuses.py",
           "pattern": "BOT_RUNNING_STATUSES = frozenset\\(\\{([^}]*)\\}",
           "note": "meeting-api's one set: the intent route, the auto-join sweep, reconciliation, the live feed, the bundle export and the transcript import all read it"
         },
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/bot_spawn/service.py",
+          "path": "meetings/meeting-api/src/meeting_api/bot_spawn/service.py",
           "pattern": "_ACTIVE_STATUSES = \\(([^)]*)\\)"
         },
         {
-          "path": "core/identity/services/admin-api/src/admin_api/schema/models.py",
+          "path": "meetings/identity/src/admin_api/schema/models.py",
           "pattern": "text\\(\\s*\"\\(status IN \\(([^)]*)\\)",
           "all": true,
           "note": "the SQL index predicate, written twice in this file (two indexes) — both must be the same predicate"
         },
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/sessions/models.py",
+          "path": "meetings/meeting-api/src/meeting_api/sessions/models.py",
           "pattern": "text\\(\\s*\"\\(status IN \\(([^)]*)\\)",
           "all": true,
           "note": "the mirror of the admin-api predicate; sessions/models.py states it must stay verbatim-equal to the query's ORDER BY or the planner will not substitute the index"
@@ -1556,7 +1560,7 @@
         {
           "value": "active · awaiting_admission · joining · needs_help · needs_human_help · requested · stopping",
           "sites": [
-            "core/meetings/services/meeting-api/src/meeting_api/statuses.py"
+            "meetings/meeting-api/src/meeting_api/statuses.py"
           ]
         },
         {
@@ -1574,14 +1578,14 @@
         {
           "value": "active · awaiting_admission · joining · requested · scheduled · stopping",
           "sites": [
-            "core/identity/services/admin-api/src/admin_api/schema/models.py",
-            "core/meetings/services/meeting-api/src/meeting_api/sessions/models.py"
+            "meetings/identity/src/admin_api/schema/models.py",
+            "meetings/meeting-api/src/meeting_api/sessions/models.py"
           ]
         },
         {
           "value": "active · awaiting_admission · joining · requested · stopping",
           "sites": [
-            "core/meetings/services/meeting-api/src/meeting_api/bot_spawn/service.py"
+            "meetings/meeting-api/src/meeting_api/bot_spawn/service.py"
           ]
         }
       ]
@@ -1646,6 +1650,8 @@
       "forbid_elsewhere": "vexa:unwritten",
       "scan": [
         "core",
+        "meetings",
+        "brain",
         "clients",
         "deploy",
         "behavior"
@@ -1665,13 +1671,15 @@
           "pattern": "@anthropic-ai/claude-code@([0-9][0-9A-Za-z.+-]*)"
         },
         {
-          "path": "deploy/lite/Dockerfile.lite",
+          "path": "meetings/shared/deploy/lite/Dockerfile.lite",
           "pattern": "@anthropic-ai/claude-code@([0-9][0-9A-Za-z.+-]*)"
         }
       ],
       "forbid_elsewhere": "@anthropic-ai/claude-code@",
       "scan": [
         "core",
+        "meetings",
+        "brain",
         "deploy",
         "clients"
       ]
@@ -1683,7 +1691,7 @@
       "enforced": true,
       "canonical": ".gitignore",
       "how_to_agree": "edit the native-sdk-exclusion block in all three files in one change; the blocks are byte-identical",
-      "why": "The SDK, its headers, its bundled Qt and the compiled wrapper are operator files (P17, ADR-0039). Git reads .gitignore, the bot, meeting-api and gateway images read the root .dockerignore, and the Lite image reads deploy/lite/Dockerfile.lite.dockerignore, so the same exclusion is written three times. Before this fact the two dockerignores each said they mirrored a nested .gitignore, and nothing checked it. gate:vendor-payload requires this fact, and proves on the .gitignore copy that the block denies by default under native-meeting/native/.",
+      "why": "The SDK, its headers, its bundled Qt and the compiled wrapper are operator files (P17, ADR-0039). Git reads .gitignore, the bot, meeting-api and gateway images read the root .dockerignore, and the Lite image reads meetings/shared/deploy/lite/Dockerfile.lite.dockerignore, so the same exclusion is written three times. Before this fact the two dockerignores each said they mirrored a nested .gitignore, and nothing checked it. gate:vendor-payload requires this fact, and proves on the .gitignore copy that the block denies by default under native-meeting/native/.",
       "sites": [
         {
           "path": ".gitignore",
@@ -1694,7 +1702,7 @@
           "pattern": "^# >>> native-sdk-exclusion[^\\n]*\\n([\\s\\S]*?)^# <<< native-sdk-exclusion"
         },
         {
-          "path": "deploy/lite/Dockerfile.lite.dockerignore",
+          "path": "meetings/shared/deploy/lite/Dockerfile.lite.dockerignore",
           "pattern": "^# >>> native-sdk-exclusion[^\\n]*\\n([\\s\\S]*?)^# <<< native-sdk-exclusion"
         }
       ]
@@ -1704,32 +1712,32 @@
       "fact": "the workspace store's path: agent-api's VEXA_WORKSPACES_DIR equals the runtime's VEXA_WORKSPACE_MOUNT_TARGET on every surface",
       "kind": "literal",
       "enforced": true,
-      "canonical": "deploy/helm/charts/vexa/templates/_helpers.tpl — vexa.workspacesDir (the chart renders all three from it); elsewhere each surface writes it twice",
+      "canonical": "meetings/shared/deploy/helm/charts/vexa/templates/_helpers.tpl — vexa.workspacesDir (the chart renders all three from it); elsewhere each surface writes it twice",
       "how_to_agree": "move the path on every surface in one change; on compose and Lite change both keys together",
       "why": "agent-api hands the runtime mount paths under its VEXA_WORKSPACES_DIR; the runtime refuses (400) any mount outside its own VEXA_WORKSPACE_MOUNT_TARGET. Written separately, a difference refuses every dispatch. The chart renders both from one helper; compose and Lite write each key by hand, and agent-api's and the runtime's built-in defaults are the same path. compose's own test holds its pair equal; this holds every surface to one value.",
       "sites": [
         {
-          "path": "deploy/helm/charts/vexa/templates/_helpers.tpl",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/_helpers.tpl",
           "pattern": "define \"vexa\\.workspacesDir\" -\\}\\}\\n(\\S+)\\n"
         },
         {
-          "path": "deploy/compose/docker-compose.yml",
+          "path": "meetings/shared/deploy/compose/docker-compose.yml",
           "pattern": "^\\s*- VEXA_WORKSPACES_DIR=(\\S+)$"
         },
         {
-          "path": "deploy/compose/docker-compose.yml",
+          "path": "meetings/shared/deploy/compose/docker-compose.yml",
           "pattern": "^\\s*- VEXA_WORKSPACE_MOUNT_TARGET=(\\S+)$"
         },
         {
-          "path": "deploy/lite/supervisord.conf",
+          "path": "meetings/shared/deploy/lite/supervisord.conf",
           "pattern": "VEXA_WORKSPACES_DIR=\"([^\"]+)\""
         },
         {
-          "path": "deploy/lite/supervisord.conf",
+          "path": "meetings/shared/deploy/lite/supervisord.conf",
           "pattern": "VEXA_WORKSPACE_MOUNT_TARGET=\"([^\"]+)\""
         },
         {
-          "path": "core/runtime/src/runtime_kernel/workload_env.py",
+          "path": "meetings/runtime/src/runtime_kernel/workload_env.py",
           "pattern": "^DEFAULT_STORE_TARGET = \"([^\"]+)\""
         },
         {
@@ -1769,23 +1777,23 @@
       "fact": "how many digits a Teams short meeting id (teams.microsoft.com/meet/<id>) may have",
       "kind": "literal",
       "enforced": true,
-      "canonical": "core/meetings/services/meeting-api/src/meeting_api/bot_spawn/service.py — _TEAMS_SHORT_ID (the server that spawns the bot decides what a Teams meeting is)",
+      "canonical": "meetings/meeting-api/src/meeting_api/bot_spawn/service.py — _TEAMS_SHORT_ID (the server that spawns the bot decides what a Teams meeting is)",
       "how_to_agree": "change the length in all three parsers in one change",
       "decided": "10 to 16 digits: the browser extension now accepts the lengths meeting-api and the MCP's link parser accept, so a link the server takes is one the extension recognises (coordinator, 2026-10-09). Widened to 10 to 17 on 2026-10-28: prod showed 17-digit ids handed out as /meet/<id> that joined, while every bare 16/17-digit id built onto /l/meetup-join/ ended on the Microsoft sign-in page (reliability concern).",
       "why": "Three parsers in three packages and two languages decide whether a URL is a Teams meeting; nothing compared them and they already disagree at 16 digits (architecture pass 3, S4).",
       "sites": [
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/bot_spawn/service.py",
+          "path": "meetings/meeting-api/src/meeting_api/bot_spawn/service.py",
           "pattern": "_TEAMS_SHORT_ID = re\\.compile\\(r\"\\^\\\\d\\{(\\d+,\\d+)\\}\\$\"\\)"
         },
         {
-          "path": "core/gateway/services/mcp/src/vexa_mcp/link_parser.py",
+          "path": "meetings/clients/mcp/src/vexa_mcp/link_parser.py",
           "pattern": "/meet/\\(\\\\d\\{(\\d+,\\d+)\\}\\)",
           "all": true,
           "note": "the path, the fragment and the launcher forms"
         },
         {
-          "path": "clients/extension/src/meeting.ts",
+          "path": "meetings/clients/extension/src/meeting.ts",
           "pattern": "\\\\/meet\\\\/\\(\\\\d\\{(\\d+,\\d+)\\}\\)",
           "all": true,
           "note": "the path and the hash forms"
@@ -1816,30 +1824,30 @@
       "fact": "the scopes an API key may carry, and a route may require",
       "kind": "set",
       "enforced": true,
-      "canonical": "core/identity/contracts/identity.v1/identity.schema.json — Scope",
+      "canonical": "meetings/shared/contracts/identity.v1/identity.schema.json — Scope",
       "how_to_agree": "a new scope is an identity.v1 change; every list here moves in the same change",
       "why": "identity mints and validates keys with these scopes, the gateway refuses a route that names another, and the terminal offers and checks them when a person mints a key. Spelled seven times in four places; a scope one list has and another lacks is a key nobody can mint, or a route no key can call, that reads like a decision (architecture pass 4, N50/N51).",
       "sites": [
         {
-          "path": "core/identity/contracts/identity.v1/identity.schema.json",
+          "path": "meetings/shared/contracts/identity.v1/identity.schema.json",
           "pattern": "\"Scope\":\\s*\\{[^}]*?\"enum\":\\s*\\[([^\\]]*)\\]"
         },
         {
-          "path": "core/identity/services/admin-api/src/admin_api/token_scope.py",
+          "path": "meetings/identity/src/admin_api/token_scope.py",
           "pattern": "^VALID_SCOPES: Set\\[str\\] = \\{([^}]*)\\}",
           "flags": "m"
         },
         {
-          "path": "core/identity/services/admin-api/src/admin_api/schema/sync.py",
+          "path": "meetings/identity/src/admin_api/schema/sync.py",
           "pattern": "^_FULL_TOKEN_SCOPES = \\[([^\\]]*)\\]",
           "flags": "m"
         },
         {
-          "path": "core/gateway/contracts/routes.v1/routes.schema.json",
+          "path": "meetings/shared/contracts/routes.v1/routes.schema.json",
           "pattern": "\"scopes\":\\s*\\{[^}]*?\"enum\":\\s*\\[([^\\]]*)\\]"
         },
         {
-          "path": "core/gateway/services/gateway/src/gateway/routes_manifest.py",
+          "path": "meetings/gateway/src/gateway/routes_manifest.py",
           "pattern": "^SCOPES = frozenset\\(\\{([^}]*)\\}\\)",
           "flags": "m"
         },
@@ -1860,16 +1868,16 @@
       "fact": "the HTTP methods a routes.v1 row may declare",
       "kind": "set",
       "enforced": true,
-      "canonical": "core/gateway/contracts/routes.v1/routes.schema.json — Route.method",
+      "canonical": "meetings/shared/contracts/routes.v1/routes.schema.json — Route.method",
       "how_to_agree": "change the schema and the loader together",
       "why": "routes.v1 is the sealed statement of what a manifest may say; routes_manifest.py is what the gateway refuses at boot. A vocabulary the two spell differently is a manifest the gate passes and the edge refuses, or the reverse (architecture pass 4, N50).",
       "sites": [
         {
-          "path": "core/gateway/contracts/routes.v1/routes.schema.json",
+          "path": "meetings/shared/contracts/routes.v1/routes.schema.json",
           "pattern": "\"Route\":[\\s\\S]*?\"method\":\\s*\\{\\s*\"enum\":\\s*\\[([^\\]]*)\\]"
         },
         {
-          "path": "core/gateway/services/gateway/src/gateway/routes_manifest.py",
+          "path": "meetings/gateway/src/gateway/routes_manifest.py",
           "pattern": "^METHODS = frozenset\\(\\{([^}]*)\\}\\)",
           "flags": "m"
         }
@@ -1880,12 +1888,12 @@
       "fact": "the HTTP methods a routes.v1 `verbs` row may declare",
       "kind": "set",
       "enforced": true,
-      "canonical": "core/gateway/contracts/routes.v1/routes.schema.json — Verb.method",
+      "canonical": "meetings/shared/contracts/routes.v1/routes.schema.json — Verb.method",
       "how_to_agree": "change the schema and agent-api's route_policy.py together",
       "why": "routes.v1 is the sealed statement of what a verbs row may say; agent-api's route_policy.py is what refuses it at boot. A method one side accepts and the other refuses is a person-only verb that either never boots or is never protected (architecture pass 4, N50).",
       "sites": [
         {
-          "path": "core/gateway/contracts/routes.v1/routes.schema.json",
+          "path": "meetings/shared/contracts/routes.v1/routes.schema.json",
           "pattern": "\"Verb\":[\\s\\S]*?\"method\":\\s*\\{\\s*\"enum\":\\s*\\[([^\\]]*)\\]"
         },
         {
@@ -1900,24 +1908,24 @@
       "fact": "the domains an mcp.tools.v1 manifest may be for, or a tool may require",
       "kind": "set",
       "enforced": true,
-      "canonical": "core/gateway/contracts/mcp.tools.v1/mcp.tools.schema.json — Manifest.domain",
+      "canonical": "meetings/shared/contracts/mcp.tools.v1/mcp.tools.schema.json — Manifest.domain",
       "how_to_agree": "membership is closed: a new domain is an mcp.tools.v1 change and an assembler change, in one change",
       "why": "mcp.tools.v1 is the sealed statement of what a manifest may say, including a private deployment's mounted one; manifest.py is what the MCP refuses at boot. A vocabulary the two spell differently is a manifest the gate passes and the edge refuses, or the reverse (architecture pass 4, N50).",
       "sites": [
         {
-          "path": "core/gateway/contracts/mcp.tools.v1/mcp.tools.schema.json",
+          "path": "meetings/shared/contracts/mcp.tools.v1/mcp.tools.schema.json",
           "pattern": "\"domain\":\\s*\\{\\s*\"enum\":\\s*\\[([^\\]]*)\\]"
         },
         {
-          "path": "core/gateway/contracts/mcp.tools.v1/mcp.tools.schema.json",
+          "path": "meetings/shared/contracts/mcp.tools.v1/mcp.tools.schema.json",
           "pattern": "\"requires\":\\s*\\{[^}]*?\"enum\":\\s*\\[([^\\]]*)\\]"
         },
         {
-          "path": "core/gateway/contracts/mcp.tools.v1/mcp.tools.schema.json",
+          "path": "meetings/shared/contracts/mcp.tools.v1/mcp.tools.schema.json",
           "pattern": "\"event_v2_owner\":\\s*\\{\\s*\"enum\":\\s*\\[([^\\]]*)\\]"
         },
         {
-          "path": "core/gateway/services/mcp/src/vexa_mcp/manifest.py",
+          "path": "meetings/clients/mcp/src/vexa_mcp/manifest.py",
           "pattern": "^DOMAINS = \\{([^}]*)\\}",
           "flags": "m"
         }
@@ -1928,16 +1936,16 @@
       "fact": "who an mcp.tools.v1 tool's caller may be",
       "kind": "set",
       "enforced": true,
-      "canonical": "core/gateway/contracts/mcp.tools.v1/mcp.tools.schema.json — Tool.identity",
+      "canonical": "meetings/shared/contracts/mcp.tools.v1/mcp.tools.schema.json — Tool.identity",
       "how_to_agree": "change the schema and the assembler together",
       "why": "mcp.tools.v1 is the sealed statement of what a manifest may say, including a private deployment's mounted one; manifest.py is what the MCP refuses at boot. A vocabulary the two spell differently is a manifest the gate passes and the edge refuses, or the reverse (architecture pass 4, N50).",
       "sites": [
         {
-          "path": "core/gateway/contracts/mcp.tools.v1/mcp.tools.schema.json",
+          "path": "meetings/shared/contracts/mcp.tools.v1/mcp.tools.schema.json",
           "pattern": "\"identity\":\\s*\\{\\s*\"enum\":\\s*\\[([^\\]]*)\\]"
         },
         {
-          "path": "core/gateway/services/mcp/src/vexa_mcp/manifest.py",
+          "path": "meetings/clients/mcp/src/vexa_mcp/manifest.py",
           "pattern": "^IDENTITIES = \\{([^}]*)\\}",
           "flags": "m"
         }
@@ -1948,16 +1956,16 @@
       "fact": "which credential the MCP edge may present to a tool's door",
       "kind": "set",
       "enforced": true,
-      "canonical": "core/gateway/contracts/mcp.tools.v1/mcp.tools.schema.json — Tool.auth",
+      "canonical": "meetings/shared/contracts/mcp.tools.v1/mcp.tools.schema.json — Tool.auth",
       "how_to_agree": "change the schema and the assembler together",
       "why": "mcp.tools.v1 is the sealed statement of what a manifest may say, including a private deployment's mounted one; manifest.py is what the MCP refuses at boot. A vocabulary the two spell differently is a manifest the gate passes and the edge refuses, or the reverse (architecture pass 4, N50).",
       "sites": [
         {
-          "path": "core/gateway/contracts/mcp.tools.v1/mcp.tools.schema.json",
+          "path": "meetings/shared/contracts/mcp.tools.v1/mcp.tools.schema.json",
           "pattern": "\"auth\":\\s*\\{\\s*\"enum\":\\s*\\[([^\\]]*)\\]"
         },
         {
-          "path": "core/gateway/services/mcp/src/vexa_mcp/manifest.py",
+          "path": "meetings/clients/mcp/src/vexa_mcp/manifest.py",
           "pattern": "^AUTHS = \\{([^}]*)\\}",
           "flags": "m"
         }
@@ -1968,16 +1976,16 @@
       "fact": "the HTTP methods an mcp.tools.v1 route may use",
       "kind": "set",
       "enforced": true,
-      "canonical": "core/gateway/contracts/mcp.tools.v1/mcp.tools.schema.json — Route.method",
+      "canonical": "meetings/shared/contracts/mcp.tools.v1/mcp.tools.schema.json — Route.method",
       "how_to_agree": "change the schema and the assembler together",
       "why": "mcp.tools.v1 is the sealed statement of what a manifest may say, including a private deployment's mounted one; manifest.py is what the MCP refuses at boot. A vocabulary the two spell differently is a manifest the gate passes and the edge refuses, or the reverse (architecture pass 4, N50).",
       "sites": [
         {
-          "path": "core/gateway/contracts/mcp.tools.v1/mcp.tools.schema.json",
+          "path": "meetings/shared/contracts/mcp.tools.v1/mcp.tools.schema.json",
           "pattern": "\"method\":\\s*\\{\\s*\"enum\":\\s*\\[([^\\]]*)\\]"
         },
         {
-          "path": "core/gateway/services/mcp/src/vexa_mcp/manifest.py",
+          "path": "meetings/clients/mcp/src/vexa_mcp/manifest.py",
           "pattern": "^METHODS = \\{([^}]*)\\}",
           "flags": "m"
         }
@@ -1988,16 +1996,16 @@
       "fact": "the argument names an MCP tool may never take",
       "kind": "set",
       "enforced": true,
-      "canonical": "core/gateway/contracts/mcp.tools.v1/mcp.tools.schema.json — CredentialArgument",
+      "canonical": "meetings/shared/contracts/mcp.tools.v1/mcp.tools.schema.json — CredentialArgument",
       "how_to_agree": "change the schema and the assembler together",
       "why": "mcp.tools.v1 is the sealed statement of what a manifest may say, including a private deployment's mounted one; manifest.py is what the MCP refuses at boot. A vocabulary the two spell differently is a manifest the gate passes and the edge refuses, or the reverse (architecture pass 4, N50). This list is what keeps a credential out of a tool's argument list, and so out of every transcript.",
       "sites": [
         {
-          "path": "core/gateway/contracts/mcp.tools.v1/mcp.tools.schema.json",
+          "path": "meetings/shared/contracts/mcp.tools.v1/mcp.tools.schema.json",
           "pattern": "\"CredentialArgument\":\\s*\\{\\s*\"enum\":\\s*\\[([^\\]]*)\\]"
         },
         {
-          "path": "core/gateway/services/mcp/src/vexa_mcp/manifest.py",
+          "path": "meetings/clients/mcp/src/vexa_mcp/manifest.py",
           "pattern": "^CREDENTIAL_ARGUMENTS = \\{([^}]*)\\}",
           "flags": "m"
         }
@@ -2008,20 +2016,20 @@
       "fact": "the stream a meeting bot appends its transcript to, as the bot writes it, the collector reads it and the bot's Redis user is granted it",
       "kind": "literal",
       "enforced": true,
-      "canonical": "core/meetings/services/meeting-api/src/meeting_api/collector/ingest.py — STREAM_NAME",
+      "canonical": "meetings/meeting-api/src/meeting_api/collector/ingest.py — STREAM_NAME",
       "how_to_agree": "rename it in the bot, the collector and the grant in one change",
       "why": "The bot's Redis user is granted exactly this key (bot_spawn/workload_redis.py). A rename on one side is a NOPERM at runtime or an empty collector, and each side's tests check only themselves (architecture pass 4, S51).",
       "sites": [
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/collector/ingest.py",
+          "path": "meetings/meeting-api/src/meeting_api/collector/ingest.py",
           "pattern": "^STREAM_NAME = \"([^\"]+)\""
         },
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/bot_spawn/workload_redis.py",
+          "path": "meetings/meeting-api/src/meeting_api/bot_spawn/workload_redis.py",
           "pattern": "^TRANSCRIPT_STREAM = \"([^\"]+)\""
         },
         {
-          "path": "core/meetings/services/bot/src/adapters/transcript-redis.ts",
+          "path": "meetings/bot/src/adapters/transcript-redis.ts",
           "pattern": "^export const TRANSCRIPTION_STREAM = '([^']+)'"
         }
       ]
@@ -2031,24 +2039,24 @@
       "fact": "the live channel a meeting bot publishes on, tc:meeting:{meeting id}:mutable, as the bot, the collector and the bot's Redis grant spell it",
       "kind": "literal",
       "enforced": true,
-      "canonical": "core/meetings/services/meeting-api/src/meeting_api/collector/ingest.py — _mutable_channel",
+      "canonical": "meetings/meeting-api/src/meeting_api/collector/ingest.py — _mutable_channel",
       "how_to_agree": "rename it in the bot, the collector, the gateway's /ws fan-in and the grant in one change",
       "why": "The grant names the channel by literal; the bot and the collector build it from a template. Each pattern requires the ':mutable' suffix and captures the prefix, so a change to either part fails here (architecture pass 4, S51).",
       "sites": [
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/collector/ingest.py",
+          "path": "meetings/meeting-api/src/meeting_api/collector/ingest.py",
           "pattern": "f\"(tc:meeting:)\\{[a-z_]+\\}:mutable\""
         },
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/bot_spawn/workload_redis.py",
+          "path": "meetings/meeting-api/src/meeting_api/bot_spawn/workload_redis.py",
           "pattern": "f\"&(tc:meeting:)\\{[a-z_]+\\}:mutable\""
         },
         {
-          "path": "core/meetings/services/bot/src/adapters/transcript-redis.ts",
+          "path": "meetings/bot/src/adapters/transcript-redis.ts",
           "pattern": "`(tc:meeting:)\\$\\{[a-zA-Z_]+\\}:mutable`"
         },
         {
-          "path": "core/gateway/services/gateway/src/gateway/multiplex.py",
+          "path": "meetings/gateway/src/gateway/multiplex.py",
           "pattern": "f\"(tc:meeting:)\\{[a-z_]+\\}:mutable\"",
           "note": "the /ws fan-in"
         }
@@ -2059,20 +2067,20 @@
       "fact": "the channel a meeting bot takes acts.v1 commands from, bot_commands:meeting:{meeting id}",
       "kind": "literal",
       "enforced": true,
-      "canonical": "core/meetings/services/meeting-api/src/meeting_api/lifecycle/stop.py — the publisher",
+      "canonical": "meetings/meeting-api/src/meeting_api/lifecycle/stop.py — the publisher",
       "how_to_agree": "rename it in the publisher, the bot and the grant in one change",
       "why": "meeting-api publishes on it, the bot subscribes, and the bot's Redis user is granted it by literal (architecture pass 4, S51).",
       "sites": [
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/lifecycle/stop.py",
+          "path": "meetings/meeting-api/src/meeting_api/lifecycle/stop.py",
           "pattern": "return f\"(bot_commands:meeting:)\\{[a-z_]+\\}\""
         },
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/bot_spawn/workload_redis.py",
+          "path": "meetings/meeting-api/src/meeting_api/bot_spawn/workload_redis.py",
           "pattern": "f\"&(bot_commands:meeting:)\\{[a-z_]+\\}\""
         },
         {
-          "path": "core/meetings/services/bot/src/contracts.ts",
+          "path": "meetings/bot/src/contracts.ts",
           "pattern": "`(bot_commands:meeting:)\\$\\{[a-zA-Z_]+\\}`"
         }
       ]
@@ -2082,16 +2090,16 @@
       "fact": "the Redis commands a meeting bot's user is granted",
       "kind": "set",
       "enforced": true,
-      "canonical": "core/meetings/services/meeting-api/src/meeting_api/bot_spawn/workload_redis.py — BOT_COMMANDS",
+      "canonical": "meetings/meeting-api/src/meeting_api/bot_spawn/workload_redis.py — BOT_COMMANDS",
       "how_to_agree": "change the grant and invocation.v1's statement of it in one change",
       "why": "invocation.v1 tells an operator exactly what a bot's Redis credential reaches; the grant is the truth, and the contract may not promise less or more (architecture pass 4, S45/S51).",
       "sites": [
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/bot_spawn/workload_redis.py",
+          "path": "meetings/meeting-api/src/meeting_api/bot_spawn/workload_redis.py",
           "pattern": "^BOT_COMMANDS = \\(([^)]*)\\)"
         },
         {
-          "path": "core/meetings/contracts/invocation.v1/README.md",
+          "path": "meetings/shared/contracts/invocation.v1/README.md",
           "pattern": "and the\\s+commands `([^`]+)`"
         }
       ]
@@ -2110,7 +2118,7 @@
           "pattern": "validation_alias=AliasChoices\\(\"REDIS_WORKLOAD_ACL\"\\),\\s*pattern=\"\\^\\(([^)]*)\\)\\$\""
         },
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/__main__.py",
+          "path": "meetings/meeting-api/src/meeting_api/__main__.py",
           "pattern": "^_REDIS_WORKLOAD_ACL = re\\.compile\\(r\"\\^\\(([^)]*)\\)\\$\"\\)"
         }
       ]
@@ -2120,30 +2128,30 @@
       "fact": "the label every spawned workload carries and the Helm NetworkPolicies select spawned Pods by",
       "kind": "literal",
       "enforced": true,
-      "canonical": "core/runtime/src/runtime_kernel/k8s_backend.py — MANAGED_LABEL",
+      "canonical": "meetings/runtime/src/runtime_kernel/k8s_backend.py — MANAGED_LABEL",
       "how_to_agree": "rename it in both backends and every NetworkPolicy in one change",
       "why": "The runtime stamps it and the chart's policies select on it. A rename on one side leaves spawned Pods outside every workload policy, silently, and only under an enforcing CNI, which CI does not have (architecture pass 4, S54).",
       "sites": [
         {
-          "path": "core/runtime/src/runtime_kernel/k8s_backend.py",
+          "path": "meetings/runtime/src/runtime_kernel/k8s_backend.py",
           "pattern": "^MANAGED_LABEL = \"([^\"]+)\""
         },
         {
-          "path": "core/runtime/src/runtime_kernel/docker_backend.py",
+          "path": "meetings/runtime/src/runtime_kernel/docker_backend.py",
           "pattern": "^MANAGED_LABEL = \"([^\"]+)\""
         },
         {
-          "path": "deploy/helm/charts/vexa/templates/networkpolicy-workloads.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy-workloads.yaml",
           "pattern": "^\\s+([a-z.]+): \"true\"$",
           "all": true
         },
         {
-          "path": "deploy/helm/charts/vexa/templates/networkpolicy.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy.yaml",
           "pattern": "^\\s+([a-z.]+): \"true\"$",
           "all": true
         },
         {
-          "path": "deploy/helm/charts/vexa/templates/networkpolicy-namespace.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy-namespace.yaml",
           "pattern": "^\\s+([a-z.]+): \"true\"$",
           "all": true
         }
@@ -2154,32 +2162,32 @@
       "fact": "the label key that names a spawned workload's class",
       "kind": "literal",
       "enforced": true,
-      "canonical": "core/runtime/src/runtime_kernel/profiles.py — CLASS_LABEL, and the agent profile's \"worker\"",
+      "canonical": "meetings/runtime/src/runtime_kernel/profiles.py — CLASS_LABEL, and the agent profile's \"worker\"",
       "how_to_agree": "rename the key or the worker value in the profiles, the docker backend's naming and every NetworkPolicy in one change",
       "why": "A worker is told apart from a bot only by this label: the worker policy selects it, the bot policy and meeting-api's ingress select everything without it. A renamed key or value puts workers under the bot policy, silently (architecture pass 4, S54).",
       "sites": [
         {
-          "path": "core/runtime/src/runtime_kernel/profiles.py",
+          "path": "meetings/runtime/src/runtime_kernel/profiles.py",
           "pattern": "^CLASS_LABEL = \"([^\"]+)\""
         },
         {
-          "path": "core/runtime/src/runtime_kernel/docker_backend.py",
+          "path": "meetings/runtime/src/runtime_kernel/docker_backend.py",
           "pattern": "\\{\"([a-z.]+)\": \"worker\""
         },
         {
-          "path": "deploy/helm/charts/vexa/templates/networkpolicy-workloads.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy-workloads.yaml",
           "pattern": "^\\s+([a-z.]+): worker$"
         },
         {
-          "path": "deploy/helm/charts/vexa/templates/networkpolicy-workloads.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy-workloads.yaml",
           "pattern": "^\\s+- key: ([a-z.]+)\\n\\s+operator: NotIn\\n\\s+values: \\[worker\\]"
         },
         {
-          "path": "deploy/helm/charts/vexa/templates/networkpolicy.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy.yaml",
           "pattern": "^\\s+- key: ([a-z.]+)\\n\\s+operator: NotIn\\n\\s+values: \\[worker\\]"
         },
         {
-          "path": "deploy/helm/charts/vexa/templates/networkpolicy-namespace.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy-namespace.yaml",
           "pattern": "^\\s+([a-z.]+): worker$"
         }
       ]
@@ -2189,32 +2197,32 @@
       "fact": "the class value of an agent worker, as the runtime stamps it and the NetworkPolicies select it",
       "kind": "literal",
       "enforced": true,
-      "canonical": "core/runtime/src/runtime_kernel/profiles.py — the agent profile's labels",
+      "canonical": "meetings/runtime/src/runtime_kernel/profiles.py — the agent profile's labels",
       "how_to_agree": "rename the value in the profile, the docker backend's naming and every NetworkPolicy in one change",
       "why": "Every site's pattern names the value itself, so a site that renames it matches nothing and fails here: a renamed worker class would otherwise fall under the bot policy (architecture pass 4, S54).",
       "sites": [
         {
-          "path": "core/runtime/src/runtime_kernel/profiles.py",
+          "path": "meetings/runtime/src/runtime_kernel/profiles.py",
           "pattern": "labels=\\{CLASS_LABEL: \"(worker)\"\\}"
         },
         {
-          "path": "core/runtime/src/runtime_kernel/docker_backend.py",
+          "path": "meetings/runtime/src/runtime_kernel/docker_backend.py",
           "pattern": "\\{\"vexa\\.role\": \"(worker)\""
         },
         {
-          "path": "deploy/helm/charts/vexa/templates/networkpolicy-workloads.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy-workloads.yaml",
           "pattern": "^\\s+vexa\\.role: (worker)$"
         },
         {
-          "path": "deploy/helm/charts/vexa/templates/networkpolicy-workloads.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy-workloads.yaml",
           "pattern": "values: \\[(worker)\\]"
         },
         {
-          "path": "deploy/helm/charts/vexa/templates/networkpolicy.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy.yaml",
           "pattern": "values: \\[(worker)\\]"
         },
         {
-          "path": "deploy/helm/charts/vexa/templates/networkpolicy-namespace.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy-namespace.yaml",
           "pattern": "^\\s+vexa\\.role: (worker)$"
         }
       ]
@@ -2233,7 +2241,7 @@
           "pattern": "\"ModelId\": \\{[^}]*?\"pattern\": \"([^\"]+)\""
         },
         {
-          "path": "core/identity/services/admin-api/src/admin_api/app/platform_settings.py",
+          "path": "meetings/identity/src/admin_api/app/platform_settings.py",
           "pattern": "^MODEL_ID_SOURCE = r\"([^\"]+)\""
         }
       ]
@@ -2252,7 +2260,7 @@
           "pattern": "\"RuntimeFaultKind\": \\{[^{}]*?\"enum\": \\[([^\\]]*)\\]"
         },
         {
-          "path": "docs/docs/api/agent.mdx",
+          "path": "shared/docs/docs/api/agent.mdx",
           "pattern": "^\\| `runtime` \\| ([^|\\n]*) \\|$"
         }
       ]
@@ -2271,7 +2279,7 @@
           "pattern": "\"ModelProviderFaultKind\": \\{[^{}]*?\"enum\": \\[([^\\]]*)\\]"
         },
         {
-          "path": "docs/docs/api/agent.mdx",
+          "path": "shared/docs/docs/api/agent.mdx",
           "pattern": "^\\| `model-provider` \\| ([^|\\n]*) \\|$"
         }
       ]
@@ -2290,7 +2298,7 @@
           "pattern": "\"VexaToolsFaultKind\": \\{[^{}]*?\"enum\": \\[([^\\]]*)\\]"
         },
         {
-          "path": "docs/docs/api/agent.mdx",
+          "path": "shared/docs/docs/api/agent.mdx",
           "pattern": "^\\| `vexa-tools` \\| ([^|\\n]*) \\|$"
         }
       ]
@@ -2309,7 +2317,7 @@
           "pattern": "\"AgentWorkerFaultKind\": \\{[^{}]*?\"enum\": \\[([^\\]]*)\\]"
         },
         {
-          "path": "docs/docs/api/agent.mdx",
+          "path": "shared/docs/docs/api/agent.mdx",
           "pattern": "^\\| `agent-worker` \\| ([^|\\n]*) \\|$"
         }
       ]
@@ -2328,7 +2336,7 @@
           "pattern": "\"AgentApiFaultKind\": \\{[^{}]*?\"enum\": \\[([^\\]]*)\\]"
         },
         {
-          "path": "docs/docs/api/agent.mdx",
+          "path": "shared/docs/docs/api/agent.mdx",
           "pattern": "^\\| `agent-api` \\| ([^|\\n]*) \\|$"
         }
       ]
@@ -2347,7 +2355,7 @@
           "pattern": "\"GatewayFaultKind\": \\{[^{}]*?\"enum\": \\[([^\\]]*)\\]"
         },
         {
-          "path": "docs/docs/api/agent.mdx",
+          "path": "shared/docs/docs/api/agent.mdx",
           "pattern": "^\\| `gateway` \\| ([^|\\n]*) \\|$"
         }
       ]
@@ -2357,15 +2365,15 @@
       "fact": "the licence of the seccomp profile derived from Docker's (moby/profiles, Apache-2.0)",
       "kind": "file-bytes",
       "enforced": true,
-      "canonical": "licenses/moby-profiles.LICENSE.txt",
-      "how_to_agree": "copy the verbatim upstream licence beside the profile in the runtime package, so every image that carries core/runtime/src carries its licence",
-      "why": "runtime_kernel/seccomp-userns.json is Docker Engine's default profile with one rule added. licenses/ holds the verbatim upstream text (THIRD_PARTY_LICENSES.md); the runtime image's build context is core/runtime, so the copy that travels with the bytes must live there.",
+      "canonical": "shared/docs/licenses/moby-profiles.LICENSE.txt",
+      "how_to_agree": "copy the verbatim upstream licence beside the profile in the runtime package, so every image that carries meetings/runtime/src carries its licence",
+      "why": "runtime_kernel/seccomp-userns.json is Docker Engine's default profile with one rule added. shared/docs/licenses/ holds the verbatim upstream text (shared/docs/licenses/THIRD_PARTY_LICENSES.md); the runtime image's build context is meetings/runtime, so the copy that travels with the bytes must live there.",
       "sites": [
         {
-          "path": "licenses/moby-profiles.LICENSE.txt"
+          "path": "shared/docs/licenses/moby-profiles.LICENSE.txt"
         },
         {
-          "path": "core/runtime/src/runtime_kernel/seccomp-userns.LICENSE.txt"
+          "path": "meetings/runtime/src/runtime_kernel/seccomp-userns.LICENSE.txt"
         }
       ]
     },
@@ -2374,12 +2382,12 @@
       "fact": "the licence of the MediaPipe selfie segmenter model the terminal's background blur serves (Apache-2.0)",
       "kind": "file-bytes",
       "enforced": true,
-      "canonical": "licenses/mediapipe-selfie-segmenter.LICENSE.txt",
+      "canonical": "shared/docs/licenses/mediapipe-selfie-segmenter.LICENSE.txt",
       "how_to_agree": "copy the verbatim upstream licence beside the model in clients/terminal/vendor/mediapipe/, so every image that serves the model serves its licence",
-      "why": "clients/terminal/vendor/mediapipe/selfie_segmenter.tflite is Google's model, unmodified. licenses/ holds the verbatim upstream text (THIRD_PARTY_LICENSES.md); the terminal image's build context is clients/terminal, so the copy that travels with the bytes must live there (scripts/copy-mediapipe.mjs puts it in public/mediapipe/).",
+      "why": "clients/terminal/vendor/mediapipe/selfie_segmenter.tflite is Google's model, unmodified. shared/docs/licenses/ holds the verbatim upstream text (shared/docs/licenses/THIRD_PARTY_LICENSES.md); the terminal image's build context is clients/terminal, so the copy that travels with the bytes must live there (scripts/copy-mediapipe.mjs puts it in public/mediapipe/).",
       "sites": [
         {
-          "path": "licenses/mediapipe-selfie-segmenter.LICENSE.txt"
+          "path": "shared/docs/licenses/mediapipe-selfie-segmenter.LICENSE.txt"
         },
         {
           "path": "clients/terminal/vendor/mediapipe/selfie_segmenter.LICENSE.txt"
@@ -2406,6 +2414,8 @@
       ],
       "scan": [
         "core",
+        "meetings",
+        "brain",
         "clients"
       ]
     },
@@ -2435,7 +2445,7 @@
           "pattern": "^\\| `connection_actions` \\| `([^`]+)` \\|"
         },
         {
-          "path": "docs/docs/connections.mdx",
+          "path": "shared/docs/docs/connections.mdx",
           "pattern": "^\\| `connection_actions` \\| `([^`]+)` \\|"
         }
       ]
@@ -2466,7 +2476,7 @@
           "pattern": "^\\| `connection_actions_unattended` \\| `([^`]+)` \\|"
         },
         {
-          "path": "docs/docs/connections.mdx",
+          "path": "shared/docs/docs/connections.mdx",
           "pattern": "^\\| `connection_actions_unattended` \\| `([^`]+)` \\|"
         }
       ]
@@ -2497,7 +2507,7 @@
           "pattern": "^\\| `calendar_attendee_domains` \\| `([^`]+)` \\|"
         },
         {
-          "path": "docs/docs/connections.mdx",
+          "path": "shared/docs/docs/connections.mdx",
           "pattern": "^\\| `calendar_attendee_domains` \\| `([^`]+)` \\|"
         }
       ]
@@ -2528,7 +2538,7 @@
           "pattern": "^\\| `calendar_ids` \\| `([^`]+)` \\|"
         },
         {
-          "path": "docs/docs/connections.mdx",
+          "path": "shared/docs/docs/connections.mdx",
           "pattern": "^\\| `calendar_ids` \\| `([^`]+)` \\|"
         }
       ]
@@ -2559,7 +2569,7 @@
           "pattern": "^\\| `draft_recipient_domains` \\| `([^`]+)` \\|"
         },
         {
-          "path": "docs/docs/connections.mdx",
+          "path": "shared/docs/docs/connections.mdx",
           "pattern": "^\\| `draft_recipient_domains` \\| `([^`]+)` \\|"
         }
       ]
@@ -2590,7 +2600,7 @@
           "pattern": "^\\| `calendar_notify_attendees` \\| `([^`]+)` \\|"
         },
         {
-          "path": "docs/docs/connections.mdx",
+          "path": "shared/docs/docs/connections.mdx",
           "pattern": "^\\| `calendar_notify_attendees` \\| `([^`]+)` \\|"
         }
       ]
@@ -2621,7 +2631,7 @@
           "pattern": "^\\| `draft_attachments`, `draft_attachment_max_kb` \\| `([^`]+)`,"
         },
         {
-          "path": "docs/docs/connections.mdx",
+          "path": "shared/docs/docs/connections.mdx",
           "pattern": "^\\| `draft_attachments` / `draft_attachment_max_kb` \\| `([^`]+)` /"
         }
       ]
@@ -2652,7 +2662,7 @@
           "pattern": "^\\| `draft_attachments`, `draft_attachment_max_kb` \\| `[^`]+`, `([^`]+)` \\|"
         },
         {
-          "path": "docs/docs/connections.mdx",
+          "path": "shared/docs/docs/connections.mdx",
           "pattern": "^\\| `draft_attachments` / `draft_attachment_max_kb` \\| `[^`]+` / `([^`]+)` \\|"
         }
       ]
@@ -2663,8 +2673,8 @@
       "kind": "file-bytes",
       "enforced": true,
       "canonical": "core/agent/shared/release_version.py",
-      "how_to_agree": "run `node release/version.mjs set <version>`, which writes the number into every copy; edit any other line of core/agent/shared/release_version.py and copy it VERBATIM over the others",
-      "why": "A service image carries the service's own source and not the repository root, so no service can read VERSION at run time; the module is vendored into each service that reports a version (ADR-0044) and release/version.mjs writes them all.",
+      "how_to_agree": "run `node shared/checks/release/version.mjs set <version>`, which writes the number into every copy; edit any other line of core/agent/shared/release_version.py and copy it VERBATIM over the others",
+      "why": "A service image carries the service's own source and not the repository root, so no service can read VERSION at run time; the module is vendored into each service that reports a version (ADR-0044) and shared/checks/release/version.mjs writes them all.",
       "sites": [
         {
           "path": "core/agent/shared/release_version.py"
@@ -2676,13 +2686,13 @@
           "path": "core/flows/src/flows_integrations/release_version.py"
         },
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/release_version.py"
+          "path": "meetings/meeting-api/src/meeting_api/release_version.py"
         },
         {
-          "path": "core/meetings/services/transcription/src/transcription/release_version.py"
+          "path": "meetings/transcription/src/transcription/release_version.py"
         },
         {
-          "path": "core/runtime/src/runtime_kernel/release_version.py"
+          "path": "meetings/runtime/src/runtime_kernel/release_version.py"
         }
       ]
     }

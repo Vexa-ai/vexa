@@ -21,13 +21,13 @@ import importlib.util
 import re
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
-LAUNCHER = ROOT / "deploy" / "lite" / "bin" / "vexa-runtime"
-RUNTIME_SRC = ROOT / "core" / "runtime" / "src"
-SUPERVISORD = ROOT / "deploy" / "lite" / "supervisord.conf"
-ENTRYPOINT = ROOT / "deploy" / "lite" / "entrypoint.sh"
-DOCKERFILE = ROOT / "deploy" / "lite" / "Dockerfile.lite"
-RENDERER = ROOT / "deploy" / "lite" / "bin" / "render-supervisord"
+ROOT = Path(__file__).resolve().parents[5]
+LAUNCHER = ROOT / "meetings" / "shared" / "deploy" / "lite" / "bin" / "vexa-runtime"
+RUNTIME_SRC = ROOT / "meetings" / "runtime" / "src"
+SUPERVISORD = ROOT / "meetings" / "shared" / "deploy" / "lite" / "supervisord.conf"
+ENTRYPOINT = ROOT / "meetings" / "shared" / "deploy" / "lite" / "entrypoint.sh"
+DOCKERFILE = ROOT / "meetings" / "shared" / "deploy" / "lite" / "Dockerfile.lite"
+RENDERER = ROOT / "meetings" / "shared" / "deploy" / "lite" / "bin" / "render-supervisord"
 TOKEN = "t" * 64
 HOLDERS = {"runtime", "agent-api", "meeting-api"}
 

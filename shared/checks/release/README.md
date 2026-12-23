@@ -4,7 +4,7 @@ This directory contains release-time instruments that do not enter any Vexa
 runtime image.
 
 `version.mjs` lists every place that repeats the version in the root `VERSION` file, and writes a new one
-to all of them (`node release/version.mjs set X.Y.Z`). A version written anywhere else fails
+to all of them (`node shared/checks/release/version.mjs set X.Y.Z`). A version written anywhere else fails
 `gate:product-version`.
 
 `image-names.mjs` is the one place a release image is named: `vexaai/vexa-<service>`. v0.13.3 is the
@@ -39,6 +39,6 @@ correct OCI identity layer.
 A map cannot exist before the build that publishes the digests it records, so
 the freeze build defers its identity check with a notice and a human binds the
 packet afterwards. That step is the review, and it is written down in
-[`releases/README.md` § Bind, validate, freeze](../releases/README.md).
+[`shared/docs/releases/README.md` § Bind, validate, freeze](../../docs/releases/README.md).
 `release-validate-gating.test.mjs` holds both halves in place: the freeze path
 may defer, and every promote / stable / already-mapped path still fails closed.

@@ -16,7 +16,7 @@ import contracts
 
 def _root() -> Path:
     for parent in Path(__file__).resolve().parents:
-        if (parent / "meetings/contracts/transcript.v1").is_dir():
+        if (parent / "meetings/shared/contracts/transcript.v1").is_dir():
             return parent
     raise FileNotFoundError("monorepo root not found")
 
@@ -26,7 +26,7 @@ def _load(rel: str) -> dict:
 
 
 def test_transcription_golden_conforms():
-    contracts.validate_transcription(_load("meetings/contracts/transcript.v1/golden/Transcription.confirmed.json"))
+    contracts.validate_transcription(_load("meetings/shared/contracts/transcript.v1/golden/Transcription.confirmed.json"))
 
 
 @pytest.mark.parametrize(
@@ -34,7 +34,7 @@ def test_transcription_golden_conforms():
     ["TranscriptSegment.glow-confirmed.json", "TranscriptSegment.pending.json"],
 )
 def test_segment_goldens_conform(name):
-    contracts.validate_segment(_load(f"meetings/contracts/transcript.v1/golden/{name}"))
+    contracts.validate_segment(_load(f"meetings/shared/contracts/transcript.v1/golden/{name}"))
 
 
 @pytest.mark.parametrize(

@@ -27,7 +27,7 @@ import pytest
 
 from vexa_mcp import create_app
 
-REPO = pathlib.Path(__file__).resolve().parents[5]
+REPO = pathlib.Path(__file__).resolve().parents[4]
 FLOWS_MANIFEST = json.loads((REPO / "core" / "flows" / "mcp.tools.v1.json").read_text())
 
 FLOWS_OPENAPI = {"paths": {

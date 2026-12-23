@@ -14,9 +14,9 @@ integrations (mail · webhooks · calendar)     turn the outside world into FACT
 core/flows                                    which steps happen about a fact, in what
                                               order, retried how — proven by receipts
         ▼
-core/meetings · core/agent                    capabilities: join, transcribe, think, commit, send
+meetings · core/agent                    capabilities: join, transcribe, think, commit, send
         ▼
-core/runtime                                  containers
+meetings/runtime                                  containers
 ```
 
 Control flows down; facts flow up as rows in a domain's own outbox — the domains never know flows

@@ -9,4 +9,4 @@ every body as text and stamps JSON on it) cannot carry them:
   returns its JSON answer.
 
 Every other `/api/meetings/*` path still goes through the catch-all. Contract:
-`deploy/contracts/meeting-bundle.v1`.
+`meetings/shared/contracts/meeting-bundle.v1`.

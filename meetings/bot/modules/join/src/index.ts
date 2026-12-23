@@ -44,7 +44,7 @@ export { DEFAULT_JOIN_POLICY, normalizeJoinPolicy, setJoinPolicy, joinPolicy };
 
 /**
  * The surface an embedder may rely on, versioned. A hot join bundle (bot-hot.v1, published by
- * services/bot/scripts/bot-hot.ts) is signed with this number, and the bot loads a bundle only when it is
+ * meetings/bot/scripts/bot-hot.ts) is signed with this number, and the bot loads a bundle only when it is
  * the one it was built against — a bundle with a different surface falls back to the baked-in module.
  * Bump it when an export the bot uses changes shape or goes away.
  */

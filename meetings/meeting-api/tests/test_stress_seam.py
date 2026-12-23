@@ -7,7 +7,7 @@ workload is torn down, and nothing deadlocks or raises.
 
 Boundary: the fakes faithfully model what a SINGLE atomic primitive guarantees (the
 per-user cap check; the row-locked recording mutate). True multi-process dedup/cap correctness is the
-Postgres advisory-lock + unique-index — proven at L4 (deploy/compose stress on a live stack), noted below.
+Postgres advisory-lock + unique-index — proven at L4 (meetings/shared/deploy/compose stress on a live stack), noted below.
 """
 from __future__ import annotations
 

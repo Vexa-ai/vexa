@@ -472,7 +472,7 @@ Either way a write keeps the new version and the one before it; delete destroys 
 
 | Rule | How the broker meets it | Enforced by |
 |---|---|---|
-| P10 (a service only when a force requires it) | It is a separate service because its human key must live in no process an agent can reach. See [ADR-0040](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0040-connections-credential-broker-is-a-product-service.md). | ungated: reviewed |
+| P10 (a service only when a force requires it) | It is a separate service because its human key must live in no process an agent can reach. See [ADR-0040](https://github.com/Vexa-ai/vexa/blob/main/shared/docs/adr/0040-connections-credential-broker-is-a-product-service.md). | ungated: reviewed |
 | P2, P4 (couple through sealed contracts) | Every caller reaches it only through `credential-broker.v1`, which is sealed and golden-pinned. The Python signer is vendored byte for byte into the broker and agent-api; the terminal's TypeScript twin reproduces the same golden vectors. | `gate:schema`, `gate:contract-version`, `gate:fact-parity` (`credential-broker-assertion`, `identity-token`) |
 | P23 (one writer per carrier) | The broker alone writes its metadata, audit and credential store (`credentials-store` in the chart). agent-api and the terminal only call it. | `gate:dataflow` |
 | P14 (config is a validated contract) | Its environment is declared in `config.v1.json` and checked against compose and Helm in both directions; a bad configuration stops the boot. | `gate:config-contract` |

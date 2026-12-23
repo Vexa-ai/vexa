@@ -5,13 +5,13 @@
  * output (no Date/random, every list sorted by unique-id). You look at the architecture one cluster or
  * one path at a time, at the scale/detail you choose — never the whole graph at once.
  *
- *   node scripts/arch-viz.mjs                          # list selectors
- *   node scripts/arch-viz.mjs cluster:meetings         # a concern bundle + the carriers its members touch
- *   node scripts/arch-viz.mjs cluster:terminal --lod=2 # terminal internals, more detail
- *   node scripts/arch-viz.mjs flow:transcript-flow     # a data path, contract on each hop
- *   node scripts/arch-viz.mjs path:tc-stream           # a carrier: its writers + readers
- *   node scripts/arch-viz.mjs type:service             # every node of a kind
- *   node scripts/arch-viz.mjs all                       # regenerate every cluster + flow view
+ *   node shared/checks/arch-viz.mjs                          # list selectors
+ *   node shared/checks/arch-viz.mjs cluster:meetings         # a concern bundle + the carriers its members touch
+ *   node shared/checks/arch-viz.mjs cluster:terminal --lod=2 # terminal internals, more detail
+ *   node shared/checks/arch-viz.mjs flow:transcript-flow     # a data path, contract on each hop
+ *   node shared/checks/arch-viz.mjs path:tc-stream           # a carrier: its writers + readers
+ *   node shared/checks/arch-viz.mjs type:service             # every node of a kind
+ *   node shared/checks/arch-viz.mjs all                       # regenerate every cluster + flow view
  *
  * Flags: --lod=0..3 (detail)  --scale=0.6..2  --no-contracts  --no-owners
  */
@@ -19,7 +19,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
 const ROOT = process.cwd();
-const M = JSON.parse(readFileSync(join(ROOT, "architecture.calm.json"), "utf8"));
+const M = JSON.parse(readFileSync(join(ROOT, "shared/docs/calm/architecture.calm.json"), "utf8"));
 const nodes = [...(M.nodes || [])].sort((a, b) => a["unique-id"].localeCompare(b["unique-id"]));
 const rels = M.relationships || [], flows = M.flows || [];
 const byId = new Map(nodes.map((n) => [n["unique-id"], n]));
@@ -62,13 +62,12 @@ function pill(x, y, s, o = {}) {
 }
 const edge = (x1, y1, x2, y2, o = {}) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${o.color || "currentColor"}" stroke-opacity="${o.write ? 0.5 : 0.22}"${o.write ? "" : ' stroke-dasharray="4 4"'} marker-end="url(#a)"/>`;
 const defs = `<defs><marker id="a" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="currentColor" fill-opacity="0.6"/></marker></defs>`;
-const svg = (W, H, body, title) => `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" font-family="Anthropic Sans, system-ui, sans-serif"><title>${esc(title)}</title><desc>Deterministic render of architecture.calm.json — ${esc(title)} (lod ${LOD}, scale ${S}).</desc>${defs}\n${body}\n</svg>\n`;
+const svg = (W, H, body, title) => `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" font-family="Anthropic Sans, system-ui, sans-serif"><title>${esc(title)}</title><desc>Deterministic render of shared/docs/calm/architecture.calm.json — ${esc(title)} (lod ${LOD}, scale ${S}).</desc>${defs}\n${body}\n</svg>\n`;
 
 function out(name, content) {
-  if (!existsSync(join(ROOT, "docs"))) mkdirSync(join(ROOT, "docs"));
-  if (!existsSync(join(ROOT, "docs", "views"))) mkdirSync(join(ROOT, "docs", "views"));
-  writeFileSync(join(ROOT, "docs", "views", name + ".svg"), content);
-  console.log(`  wrote docs/views/${name}.svg  (lod ${LOD}, scale ${S})`);
+  if (!existsSync(join(ROOT, "shared", "docs", "views"))) mkdirSync(join(ROOT, "shared", "docs", "views"), { recursive: true });
+  writeFileSync(join(ROOT, "shared", "docs", "views", name + ".svg"), content);
+  console.log(`  wrote shared/docs/views/${name}.svg  (lod ${LOD}, scale ${S})`);
 }
 
 // ── CLUSTER: a composed-of container + members (LOD-filtered) + the carriers they touch ────────────

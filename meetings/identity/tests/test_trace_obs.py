@@ -13,7 +13,7 @@ from admin_api import obs
 from admin_api.app.main import create_app
 
 SCHEMA = json.loads(
-    (Path(__file__).resolve().parents[4] / "gateway/contracts/logevent.v1/logevent.schema.json")
+    (Path(__file__).resolve().parents[3] / "meetings/shared/contracts/logevent.v1/logevent.schema.json")
     .read_text()
 )
 LOGEVENT = SCHEMA["$defs"]["LogEvent"]

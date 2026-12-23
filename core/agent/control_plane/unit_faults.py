@@ -15,7 +15,7 @@ So when a dispatch's spawn fails, agent-api records the TYPED fault (`shared.run
     event carrying it, rather than a stream that waits for a worker nobody started.
 
 It is NOT written onto the unit's out-stream: ``unit:{id}:out`` has exactly one writer, the worker
-(P23, `architecture.calm.json` node `out-stream`). The relay composes the two for the reader.
+(P23, `shared/docs/calm/architecture.calm.json` node `out-stream`). The relay composes the two for the reader.
 
 EVIDENCE, NOT A LATCH (P21). The record carries the worker's inbox cursor as it stood when the fault
 happened. A worker that takes anything afterwards moves that cursor, and from then on the record is

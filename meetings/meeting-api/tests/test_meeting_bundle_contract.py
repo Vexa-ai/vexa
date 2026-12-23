@@ -1,5 +1,5 @@
 """meeting-bundle.v1 conformance: the exporter and the importer are held to the SAME goldens the
-Node validator re-derives (`deploy/contracts/meeting-bundle.v1/validate.mjs`).
+Node validator re-derives (`meetings/shared/contracts/meeting-bundle.v1/validate.mjs`).
 
 * every golden bundle is byte-for-byte what the shipped writer produces from its fixed inputs;
 * the shipped exporter (`export_meeting`, over the stores) produces the transcript-only golden

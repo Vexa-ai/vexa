@@ -94,8 +94,8 @@ def test_the_declaration_is_identitys_sealed_header():
 
     from gateway import adapters
 
-    root = next(p for p in Path(__file__).resolve().parents if (p / "core" / "identity").is_dir())
-    schema = _json.loads((root / "core/identity/contracts/identity.v1/identity.schema.json").read_text())
+    root = next(p for p in Path(__file__).resolve().parents if (p / "meetings" / "identity").is_dir())
+    schema = _json.loads((root / "meetings/shared/contracts/identity.v1/identity.schema.json").read_text())
     assert adapters.ACCEPTS_DELEGATION_HEADER == schema["$defs"]["AcceptsDelegationHeader"]["const"]
     assert adapters.ACCEPTS_DELEGATION_VALUE == "1"
 

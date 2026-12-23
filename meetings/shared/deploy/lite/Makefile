@@ -12,7 +12,7 @@ LITE_MAKEFILE := $(abspath $(lastword $(MAKEFILE_LIST)))
 # --- Paths ---
 ROOT       := $(shell git rev-parse --show-toplevel)
 ENV_FILE   := $(ROOT)/.env
-DOCKERFILE := $(ROOT)/deploy/lite/Dockerfile.lite
+DOCKERFILE := $(ROOT)/meetings/shared/deploy/lite/Dockerfile.lite
 CONTEXT    := $(ROOT)
 
 # --- DockerHub / image ---
@@ -24,7 +24,7 @@ PLATFORMS      ?= linux/amd64,linux/arm64
 BUILDER_NAME   ?= vexa-multiarch
 UNIQUE_TAG     := $(shell date +%y%m%d-%H%M)
 UNIQUE_DOCKERHUB_TAG := $(DOCKERHUB_USER)/$(IMAGE_NAME):$(UNIQUE_TAG)
-LAST_TAG_FILE  := $(ROOT)/deploy/lite/.last-tag
+LAST_TAG_FILE  := $(ROOT)/meetings/shared/deploy/lite/.last-tag
 
 # --- Network + sidecars + storage defaults ---
 # A user-defined bridge so the app's INTERNAL services live on the container's own loopback (no host
@@ -32,7 +32,7 @@ LAST_TAG_FILE  := $(ROOT)/deploy/lite/.last-tag
 # the app reaches them by container name. Override HOST_*_PORT to avoid conflicts on a busy host.
 NETWORK           ?= vexa-lite-net
 PG_CONTAINER      ?= vexa-lite-postgres
-# Pinned by digest, the same bytes as deploy/compose and the Helm chart (scripts/infra-image-digest.test.mjs).
+# Pinned by digest, the same bytes as meetings/shared/deploy/compose and the Helm chart (shared/checks/infra-image-digest.test.mjs).
 PG_IMAGE          ?= postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
 STORAGE_CONTAINER ?= vexa-lite-storage
 APP_CONTAINER     ?= vexa-lite
@@ -92,13 +92,13 @@ endef
 
 help:
 	@echo "Vexa Lite"
-	@echo "  make -C deploy/lite all     # provision + run + verify (this is `make lite` from root)"
-	@echo "  make -C deploy/lite down    # stop + remove app + sidecars"
-	@echo "  make -C deploy/lite migrate-storage  # copy recordings from a pre-versitygw (MinIO) Lite, verified"
-	@echo "  make -C deploy/lite storage-where    # warn if .env selects an S3 endpoint"
-	@echo "  make -C deploy/lite build   # build the image locally (tagged :dev)"
-	@echo "  make -C deploy/lite push    # multi-arch build+push, move the 'dev' tag"
-	@echo "  make -C deploy/lite test    # probe the front doors"
+	@echo "  make -C meetings/shared/deploy/lite all     # provision + run + verify (this is `make lite` from root)"
+	@echo "  make -C meetings/shared/deploy/lite down    # stop + remove app + sidecars"
+	@echo "  make -C meetings/shared/deploy/lite migrate-storage  # copy recordings from a pre-versitygw (MinIO) Lite, verified"
+	@echo "  make -C meetings/shared/deploy/lite storage-where    # warn if .env selects an S3 endpoint"
+	@echo "  make -C meetings/shared/deploy/lite build   # build the image locally (tagged :dev)"
+	@echo "  make -C meetings/shared/deploy/lite push    # multi-arch build+push, move the 'dev' tag"
+	@echo "  make -C meetings/shared/deploy/lite test    # probe the front doors"
 
 # ── Deploy lifecycle ──────────────────────────────────────────────────────────────────────────────
 all: env preflight up init-db test
@@ -111,8 +111,8 @@ all: env preflight up init-db test
 ## env — ensure a repo-root .env exists (seed from compose/.env if present, else a minimal template).
 env:
 	@if [ ! -f "$(ENV_FILE)" ]; then \
-		if [ -f "$(ROOT)/deploy/compose/.env" ]; then \
-			echo "Seeding $(ENV_FILE) from deploy/compose/.env"; cp "$(ROOT)/deploy/compose/.env" "$(ENV_FILE)"; \
+		if [ -f "$(ROOT)/meetings/shared/deploy/compose/.env" ]; then \
+			echo "Seeding $(ENV_FILE) from meetings/shared/deploy/compose/.env"; cp "$(ROOT)/meetings/shared/deploy/compose/.env" "$(ENV_FILE)"; \
 		else \
 			echo "Creating minimal $(ENV_FILE) (edit TRANSCRIPTION_SERVICE_* for transcripts)"; \
 			printf 'ADMIN_TOKEN=\nTRANSCRIPTION_SERVICE_URL=\nTRANSCRIPTION_SERVICE_TOKEN=\nIMAGE_TAG=v012\n' > "$(ENV_FILE)"; \
@@ -138,7 +138,7 @@ storage-up: preflight
 	@set -e; \
 	envv() { grep -E "^$$1=" $(ENV_FILE) 2>/dev/null | head -1 | cut -d= -f2- | sed -E 's/[[:space:]]+#.*$$//; s/[[:space:]]+$$//'; }; \
 	AK="$(MINIO_ACCESS_KEY)"; SK="$(MINIO_SECRET_KEY)"; \
-	if [ -z "$$AK" ] && [ -z "$$SK" ]; then sh $(ROOT)/deploy/lite/storage-credentials.sh $(ENV_FILE); AK=$$(envv MINIO_ACCESS_KEY); SK=$$(envv MINIO_SECRET_KEY); fi; \
+	if [ -z "$$AK" ] && [ -z "$$SK" ]; then sh $(ROOT)/meetings/shared/deploy/lite/storage-credentials.sh $(ENV_FILE); AK=$$(envv MINIO_ACCESS_KEY); SK=$$(envv MINIO_SECRET_KEY); fi; \
 	case "$$AK" in $(STORAGE_PUBLISHED)) echo "  ✗ storage: MINIO_ACCESS_KEY is unset or published in the Vexa repository"; exit 1;; esac; \
 	case "$$SK" in $(STORAGE_PUBLISHED)) echo "  ✗ storage: MINIO_SECRET_KEY is unset or published in the Vexa repository"; exit 1;; esac; \
 	docker network inspect $(NETWORK) >/dev/null 2>&1 || docker network create $(NETWORK) >/dev/null; \
@@ -164,7 +164,7 @@ storage-up: preflight
 	echo "  ✓ Storage ready (bucket $(MINIO_BUCKET), volume $(STORAGE_VOLUME))"
 
 ## migrate-storage — copy every object from the MinIO sidecar of an older Lite into the new storage and
-## verify each by SHA-256 (deploy/storage/migrate-from-minio.sh + s3_copy.py, run with the Lite image's
+## verify each by SHA-256 (meetings/shared/deploy/storage/migrate-from-minio.sh + s3_copy.py, run with the Lite image's
 ## Python). Resumable; never deletes. Reads through the old container if it still runs, else a temporary
 ## MinIO on the old volume from a locally present image (LEGACY_MINIO_IMAGE); stops clearly without one.
 migrate-storage: preflight storage-up
@@ -178,9 +178,9 @@ migrate-storage: preflight storage-up
 	LEGACY_SECRET_KEY="$(LEGACY_MINIO_SECRET_KEY)" LEGACY_BUCKET=$(LEGACY_MINIO_BUCKET) \
 	TARGET_ENDPOINT=http://$(STORAGE_CONTAINER):9000 TARGET_ACCESS_KEY="$$AK" \
 	TARGET_SECRET_KEY="$$SK" TARGET_BUCKET=$(MINIO_BUCKET) STORAGE_VOLUME=$(STORAGE_VOLUME) \
-	RUN_IMAGE="$$IMG" RUN_PYTHON=/opt/venvs/meeting/bin/python TOOLS_DIR=$(ROOT)/deploy/storage \
-	NAME_PREFIX=$(APP_CONTAINER) RETRY_HINT="make -C deploy/lite migrate-storage" COPY_ARGS="$(COPY_ARGS)" \
-	$(ROOT)/deploy/storage/migrate-from-minio.sh
+	RUN_IMAGE="$$IMG" RUN_PYTHON=/opt/venvs/meeting/bin/python TOOLS_DIR=$(ROOT)/meetings/shared/deploy/storage \
+	NAME_PREFIX=$(APP_CONTAINER) RETRY_HINT="make -C meetings/shared/deploy/lite migrate-storage" COPY_ARGS="$(COPY_ARGS)" \
+	$(ROOT)/meetings/shared/deploy/storage/migrate-from-minio.sh
 
 ## up — a bridge network, postgres + storage sidecars (by name), then the all-in-one container with
 ## only the front doors published. Internal services live on the container's own loopback.
@@ -293,7 +293,7 @@ up: preflight storage-up
 	echo "Starting Vexa Lite ($$IMG)..."; \
 	docker rm -f $(APP_CONTAINER) 2>/dev/null || true; \
 	docker run -d --name $(APP_CONTAINER) --shm-size=2g --network $(NETWORK) --restart unless-stopped \
-		--security-opt seccomp="$(ROOT)/core/runtime/src/runtime_kernel/seccomp-userns.json" \
+		--security-opt seccomp="$(ROOT)/meetings/runtime/src/runtime_kernel/seccomp-userns.json" \
 		--env-file $(ENV_FILE) \
 		-v $(STATE_VOLUME):/var/lib/vexa/state \
 		-p $(HOST_GATEWAY_PORT):8056 -p $(HOST_TERMINAL_PORT):3001 -p $(HOST_AGENT_PORT):8100 \
@@ -345,9 +345,9 @@ test:
 		done; \
 		if [ $$OK = 1 ]; then echo "  ✓ $$NAME (:$$PORT)"; else echo "  ✗ $$NAME not responding after $(TEST_WAIT_SECONDS)s (:$$PORT)"; FAIL=1; fi; \
 	done; \
-	docker exec -i $(APP_CONTAINER) python3 - < "$(ROOT)/deploy/lite/tests/program_environments.py" || FAIL=1; \
-	docker exec -i $(APP_CONTAINER) python3 - < "$(ROOT)/deploy/lite/tests/service_checks.py" || FAIL=1; \
-	docker exec -i $(APP_CONTAINER) python3 - < "$(ROOT)/deploy/lite/tests/child_identities.py" || FAIL=1; \
+	docker exec -i $(APP_CONTAINER) python3 - < "$(ROOT)/meetings/shared/deploy/lite/tests/program_environments.py" || FAIL=1; \
+	docker exec -i $(APP_CONTAINER) python3 - < "$(ROOT)/meetings/shared/deploy/lite/tests/service_checks.py" || FAIL=1; \
+	docker exec -i $(APP_CONTAINER) python3 - < "$(ROOT)/meetings/shared/deploy/lite/tests/child_identities.py" || FAIL=1; \
 	exit $$FAIL
 
 ## down — stop + remove app + sidecars + network (volumes persist; `docker volume rm vexa-lite-pgdata vexa-lite-storagedata` to wipe).

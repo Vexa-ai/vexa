@@ -11,10 +11,10 @@ never an edit to the shell (P2/P6). Real today: `chat` (MVP0), `workspace` (MVP1
 RECENT ACTIVITY feed (email-attributed, clickable files), the "new updates" nav badge
 (`updatesBadge.ts` + the Workbench poll), doc auto-reload + one-click **Changes** diff, README
 auto-pin on shared connect, and the Share/invite dialog (single-rank). The end-to-end model is in
-**[`docs/docs/core/workspaces.mdx`](../../../../docs/docs/core/workspaces.mdx)**.
+**[`shared/docs/docs/core/workspaces.mdx`](../../../../shared/docs/docs/core/workspaces.mdx)**.
 
 **Calendars are plural** (`calendarConnections.tsx`, the plural `/user/calendars` API — see
-[`docs/docs/api/calendar.mdx`](../../../../docs/docs/api/calendar.mdx)). An account holds up to ten
+[`shared/docs/docs/api/calendar.mdx`](../../../../shared/docs/docs/api/calendar.mdx)). An account holds up to ten
 named ICS connections, each with its own `enabled` flag, auto-join policy and bot name. There is ONE
 manager — Settings → Calendar (list · add · rename · replace feed · pause · disconnect · sync-one);
 the Meetings rail popover (`meeting.tsx`) and the first-run card (`meetingsOnboarding.tsx`) are the
@@ -31,10 +31,10 @@ the dialog (invite by email, optionally with the meeting's workspace as view or 
 each with a role and Remove; a sign-in link that can be turned off; whether recipients may play and
 download the recording). A recipient gets the words "Shared with you" and nothing to press. Lists show
 the same quiet icon-and-words indicator (`SharedIndicator`), never a chip. Access is decided by the
-server; the full flow is in [`docs/docs/how-to/share-a-meeting.mdx`](../../../../docs/docs/how-to/share-a-meeting.mdx).
+server; the full flow is in [`shared/docs/docs/how-to/share-a-meeting.mdx`](../../../../shared/docs/docs/how-to/share-a-meeting.mdx).
 
 **The model picker** (`ModelPicker.tsx`, `modelsApi.ts`) sits in the chat composer and pins THAT
-chat to one of the deployment's catalog models (ADR-0043; [`docs/docs/model-catalog.mdx`](../../../../docs/docs/model-catalog.mdx)).
+chat to one of the deployment's catalog models (ADR-0043; [`shared/docs/docs/model-catalog.mdx`](../../../../shared/docs/docs/model-catalog.mdx)).
 It renders exactly the list agent-api sends for the person — role visibility is the server's, and
 an empty list (no catalog) renders nothing — and it never holds an endpoint or a credential. A
 refused pick shows the server's sentence and keeps the old pick; "use for new chats" writes the
@@ -47,7 +47,7 @@ is refused in the tray, and a failed upload stays there with a retry. A send nev
 refused or failed file. A sent message carries its files on one mark (`attachmentPrompt`), and its
 bubble — live and after a reload — draws them with `MessageAttachments`, loaded from the session's
 `/api/sessions/{session}/attachment` route. The flow, who stores and reads the files, and why it complies:
-[`docs/docs/how-to/chat-attachments.mdx`](../../../../docs/docs/how-to/chat-attachments.mdx).
+[`shared/docs/docs/how-to/chat-attachments.mdx`](../../../../shared/docs/docs/how-to/chat-attachments.mdx).
 
 **Error presentation is part of the surface contract** — surfaces render `presentError(e)`
 (`../data/apiClient.ts`), never `e.message`: the headline is user vocabulary ("Couldn't reach the Vexa

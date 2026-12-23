@@ -1,6 +1,6 @@
 # calm — governance controls + pattern (FINOS CALM 1.2)
 
-The architecture model itself is the repo-root [`architecture.calm.json`](../architecture.calm.json) —
+The architecture model itself is the repo-root [`shared/docs/calm/architecture.calm.json`](architecture.calm.json) —
 the single source of truth: module/service/contract inventory AND the runtime data plane (carriers,
 single-writer ownership, flows, egress boundary). This directory holds what governs it.
 
@@ -21,14 +21,14 @@ Fail-closed: an architecture that omits the STT data-egress control, the render-
 required node is rejected — vexa as a CALM pattern others can `calm generate` from and validate against.
 
 ## Views
-`docs/views/` holds deterministic projections generated from the chart (`pnpm arch:dsl --write`):
+`shared/docs/views/` holds deterministic projections generated from the chart (`pnpm arch:dsl --write`):
 the compact `architecture.dsl`, plus Mermaid views — containers, carrier ownership (P23), one sequence
 diagram per flow, deployment/spawn topology, and the tenant egress boundary. Never hand-edit them;
 `gate:dataflow` fails when they are stale.
 
 ## Notes
-- Every `requirement-url` is a repository path (`calm/controls/<control>.requirement.json`), so
-  `calm validate -a architecture.calm.json` run from the repository root resolves it with no URL
+- Every `requirement-url` is a repository path (`shared/docs/calm/controls/<control>.requirement.json`), so
+  `calm validate -a shared/docs/calm/architecture.calm.json` run from the repository root resolves it with no URL
   mapping and no network. `gate:calm` refuses a requirement that does not resolve, including any URL.
 - After any chart edit: `pnpm arch:dsl --write && pnpm seal:arch` (the chart is the asserted-true
   baseline; drift from the seal is deliberate-only).

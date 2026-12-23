@@ -527,7 +527,7 @@ test("grandfathering is unchanged", () => {
 });
 
 test("the shipped registry holds only the maintainer's standing and corporate authorizations", () => {
-  const shipped = JSON.parse(readFileSync(new URL("../.github/contribution-rights.json", import.meta.url), "utf8"));
+  const shipped = JSON.parse(readFileSync(new URL("../../.github/contribution-rights.json", import.meta.url), "utf8"));
   const maintainers = shipped.verifiers.map((login) => login.toLowerCase());
   for (const [login, entry] of Object.entries(shipped.contributors)) {
     assert.ok(registeredStanding(login, shipped), `invalid registry entry for ${login}`);
@@ -672,7 +672,7 @@ test("run: a failed read is published as a failing verdict on the PR head, not t
 test("the job never fails on a verdict, and default-branch runs are never cancelled by each other", () => {
   const gate = readFileSync(new URL("./contribution-rights-gate.mjs", import.meta.url), "utf8");
   assert.doesNotMatch(gate, /process\.exit/, "the verdict is the published check run, not the job status");
-  const workflow = readFileSync(new URL("../.github/workflows/contribution-rights.yml", import.meta.url), "utf8");
+  const workflow = readFileSync(new URL("../../.github/workflows/contribution-rights.yml", import.meta.url), "utf8");
   const group = workflow.match(/^\s+group:\s*(.+)$/m)[1];
   assert.match(group, /github\.event_name/);
   assert.match(group, /github\.run_id/, "issue_comment and check_run runs get a group of their own");

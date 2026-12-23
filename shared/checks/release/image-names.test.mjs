@@ -18,28 +18,28 @@ import {
 } from "./candidate-image-map.mjs";
 import { RELEASE_REPOSITORIES } from "./dockerhub-tag-audit.mjs";
 import { sourceVersion } from "./version.mjs";
-import { guardTree } from "../scripts/test-tree.mjs";
+import { guardTree } from "../test-tree.mjs";
 
 guardTree();
 
-const ROOT = new URL("..", import.meta.url).pathname;
+const ROOT = new URL("../../..", import.meta.url).pathname;
 
 // Where a `v012-` image name may still be written. Everything else derives from image-names.mjs
 // or names `vexaai/vexa-<service>` directly. Historical release records are never rewritten.
 const LEGACY_NAME_ALLOWED = [
-  /^releases\/v0\.12\./,
-  /^releases\/v0\.13\.[01]\//,
-  /^release\/image-names(\.test)?\.mjs$/,
-  /^release\/candidate-image-map(\.test)?\.mjs$/,        // schema 1-3 packets name the old images
-  /^release\/release-validate-gating\.test\.mjs$/,
-  /^scripts\/registry-candidate-validate\.test\.mjs$/,  // frozen v0.12 promotion fixtures
+  /^shared\/docs\/releases\/v0\.12\./,
+  /^shared\/docs\/releases\/v0\.13\.[01]\//,
+  /^shared\/checks\/release\/image-names(\.test)?\.mjs$/,
+  /^shared\/checks\/release\/candidate-image-map(\.test)?\.mjs$/,        // schema 1-3 packets name the old images
+  /^shared\/checks\/release\/release-validate-gating\.test\.mjs$/,
+  /^shared\/checks\/registry-candidate-validate\.test\.mjs$/,  // frozen v0.12 promotion fixtures
   /^\.github\/workflows\/release-images\.yml$/,         // documents and performs the transition push
-  /^docs\/docs\/changelog\.mdx$/,                           // published history
-  /^docs\/changelog\.d\/1783-image-names\.md$/,          // the rename's own note
-  /^docs\/docs\/upgrade-image-names\.mdx$/,              // the upgrade note names both
-  /^docs\/docs\/upgrade-from-0-12\.mdx$/,                // the upgrade guide names both
-  /^docs\/adr\//,                                        // ADRs are dated records
-  /^deploy\/transcription\//,                            // not a release image (built and pushed separately)
+  /^shared\/docs\/docs\/changelog\.mdx$/,                           // published history
+  /^shared\/docs\/changelog\.d\/1783-image-names\.md$/,          // the rename's own note
+  /^shared\/docs\/docs\/upgrade-image-names\.mdx$/,              // the upgrade note names both
+  /^shared\/docs\/docs\/upgrade-from-0-12\.mdx$/,                // the upgrade guide names both
+  /^shared\/docs\/adr\//,                                        // ADRs are dated records
+  /^meetings\/transcription\/deploy\//,                            // not a release image (built and pushed separately)
 ];
 
 test("the dual push covers exactly one transition release", () => {
@@ -85,14 +85,14 @@ test("no surface outside the allowlist still writes a v012- image name", () => {
   }).trim();
   const offenders = out.split("\n").filter(Boolean)
     .filter((line) => !LEGACY_NAME_ALLOWED.some((re) => re.test(line.split(":")[0])));
-  assert.deepEqual(offenders, [], "derive the name from release/image-names.mjs instead");
+  assert.deepEqual(offenders, [], "derive the name from shared/checks/release/image-names.mjs instead");
 });
 
 test("install paths never pull :latest of a release image", () => {
   const re = "vexaai/vexa-[a-z-]+:latest";
   let out = "";
   try {
-    out = execFileSync("git", ["grep", "-n", "-I", "-E", re, "--", "deploy", "docs/docs"], {
+    out = execFileSync("git", ["grep", "-n", "-I", "-E", re, "--", "deploy", "shared/docs/docs"], {
       cwd: ROOT, encoding: "utf8",
     });
   } catch (e) { if (e.status !== 1) throw e; }
@@ -103,7 +103,7 @@ test("install paths never pull :latest of a release image", () => {
 
 test("release-validate's ALL_IMAGES is the image-names list", async () => {
   const { readFileSync } = await import("node:fs");
-  const yml = readFileSync(new URL("../.github/workflows/release-validate.yml", import.meta.url), "utf8");
+  const yml = readFileSync(new URL("../../../.github/workflows/release-validate.yml", import.meta.url), "utf8");
   const block = /\n  ALL_IMAGES: >-\n((?:    \S+\n)+)/.exec(yml);
   assert.ok(block, "ALL_IMAGES block");
   assert.deepEqual(block[1].trim().split(/\s+/).sort(), [...SERVICE_IMAGES, ...UNPREFIXED_IMAGES].sort());
@@ -111,19 +111,19 @@ test("release-validate's ALL_IMAGES is the image-names list", async () => {
 
 test("compose installs the checkout's own release, an immutable tag", async () => {
   const { readFileSync } = await import("node:fs");
-  const env = readFileSync(new URL("../deploy/compose/.env.example", import.meta.url), "utf8");
+  const env = readFileSync(new URL("../../../meetings/shared/deploy/compose/.env.example", import.meta.url), "utf8");
   assert.equal(/^IMAGE_TAG=(.*)$/m.exec(env)?.[1], `v${sourceVersion()}`);
 });
 
 // Positive parity: compose and the chart run exactly the image-names set — every service image is
 // named, and nothing they name under vexaai/vexa-* is outside it.
 for (const [surface, files] of [
-  ["compose", ["deploy/compose/docker-compose.yml"]],
-  ["helm", ["deploy/helm/charts/vexa/values.yaml", "deploy/helm/charts/vexa/templates/_helpers.tpl"]],
+  ["compose", ["meetings/shared/deploy/compose/docker-compose.yml"]],
+  ["helm", ["meetings/shared/deploy/helm/charts/vexa/values.yaml", "meetings/shared/deploy/helm/charts/vexa/templates/_helpers.tpl"]],
 ]) {
   test(`${surface} names exactly the image-names service images`, async () => {
     const { readFileSync } = await import("node:fs");
-    const text = files.map((f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8")).join("\n");
+    const text = files.map((f) => readFileSync(new URL(`../../../${f}`, import.meta.url), "utf8")).join("\n");
     const named = new Set([...text.matchAll(/vexaai\/vexa-[a-z][a-z-]*[a-z]/g)].map((m) => m[0]));
     const known = new Set([...SERVICE_IMAGES, ...UNPREFIXED_IMAGES, ...SOURCE_BUILT_IMAGES]);
     assert.deepEqual([...named].filter((i) => !known.has(i)).sort(), [], `${surface} names an image image-names.mjs does not`);

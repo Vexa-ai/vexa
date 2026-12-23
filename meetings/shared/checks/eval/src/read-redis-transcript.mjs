@@ -3,7 +3,7 @@
 // into the `{ segments:[…] }` shape `analyze.mjs` scores (via TRANSCRIPT_FILE). This is the read
 // half of the standalone-bot harness: the STANDALONE v0.12 bot publishes transcript.v1 to redis as
 // `XADD transcription_segments * payload {"type":"transcription", ...segment}` (one segment per
-// entry, fields spread at top level — see services/bot/src/adapters/transcript-redis.ts), so there
+// entry, fields spread at top level — see meetings/bot/src/adapters/transcript-redis.ts), so there
 // is no gateway meeting-record to fetch. We pick out exactly those entries.
 //
 // Distinguishing the carved bot's entries from the legacy collector wire format: the bot spreads

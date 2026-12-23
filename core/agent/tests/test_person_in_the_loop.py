@@ -68,7 +68,7 @@ def test_the_refusal_is_meeting_api_s_refusal():
     copies byte-identical), and meeting-api spells no refusal of its own."""
     from control_plane import identity_token
     assert ceiling.REFUSAL is identity_token.REFUSAL
-    regime_py = (Path(__file__).resolve().parents[2] / "meetings" / "services" / "meeting-api" / "src"
+    regime_py = (Path(__file__).resolve().parents[3] / "meetings" / "meeting-api" / "src"
                  / "meeting_api" / "regime.py")
     if not regime_py.is_file():
         pytest.skip("meeting-api is not in this checkout")

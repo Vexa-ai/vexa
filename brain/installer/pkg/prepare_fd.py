@@ -14,9 +14,9 @@ from contextlib import contextmanager
 from .corepath import OPEN
 from .load import Refused
 
-TREE = os.path.basename(OPEN)          # this tree's folder under the top: it holds pkg/ and core/
+TREE = os.path.basename(OPEN)          # this tree's folder under the top: it holds installer/pkg/, core/ and shared/
 LINKS = {TREE + "/core/check/root/" + name for name in (".venv", "fixtures", "results", "stand")}
-ROOTS = (TREE + "/pkg", TREE + "/core")
+ROOTS = (TREE + "/installer/pkg", TREE + "/core", TREE + "/shared/contracts")
 REQUIRED = {"--hot", "--all", "--no-tests", "--dry-run", "--brain"}
 ALLOWED = REQUIRED | {"--bump", "--skip", "--wait"}
 
@@ -53,7 +53,7 @@ def validate(named, words, top):
     require(os.path.normpath(words[0]) == words[0] and not os.path.islink(words[0]))
     require(not os.path.islink(os.path.dirname(words[0])) and os.path.realpath(os.path.dirname(os.path.dirname(words[0]))) == top)
     require(os.path.relpath(root, top).split(os.sep)[0] not in (TREE, ".git"))
-    require(os.environ.get("PKG_PACKAGES") == words[0] and os.getcwd() == os.path.join(top, TREE))
+    require(os.environ.get("PKG_PACKAGES") == words[0] and os.getcwd() == os.path.join(top, TREE, "installer"))
     require(re.fullmatch("[0-9a-f]{40}", os.environ.get("VEXA_PKG_BASE", "")))
 
 

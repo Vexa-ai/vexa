@@ -20,5 +20,5 @@ The groups, by file name:
 when Docker is absent.
 
 ```bash
-cd core/identity/services/admin-api && uv run pytest -q
+cd meetings/identity && uv run pytest -q
 ```

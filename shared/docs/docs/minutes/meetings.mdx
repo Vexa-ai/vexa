@@ -379,15 +379,15 @@ data or change who has access.
 | `core/agent/tests/test_chat_meeting_grounding_access.py` · `test_update_notes_for_another_persons_meeting_is_refused_before_any_turn`, `test_update_notes_for_a_meeting_that_does_not_exist_is_the_same_refusal` | **Update notes**: another person's meeting is refused with `403` before a turn is queued |
 | `clients/terminal/src/canvas/__tests__/meetingViewOnePage.test.tsx` · "Delete asks for the word first, says saved pages stay, then calls the existing delete", "no raw path anywhere on the view" | the delete ceremony on the view; no file path is shown |
 | `clients/terminal/src/canvas/__tests__/meetingView.test.tsx` · "a refused create says so and leaves the placeholder", "Update notes posts the EXISTING Extend act on the meeting's page — and the view stays put" | the view shows a refusal and writes nothing itself |
-| `core/meetings/services/meeting-api/tests/test_meeting_share_access.py` · `test_recording_needs_the_owners_permission_as_well_as_access`, `test_recording_for_a_workspace_member_follows_the_same_rule` | a shared recording needs the owner's permission |
-| `core/meetings/services/meeting-api/tests/test_completed_artifact_deletion.py` · `test_non_owner_gets_indistinguishable_404_and_cannot_delete_any_artifact`, `test_completed_artifact_delete_is_idempotent_and_active_lifecycle_is_not_deleted` | delete |
-| `core/meetings/services/meeting-api/tests/test_recordings_list_page.py` · `test_the_filter_still_only_sees_the_callers_own_recordings` | recordings |
-| `core/meetings/services/meeting-api/tests/test_collector_api.py` · `test_get_transcript_other_user_is_404` | transcripts |
-| `core/meetings/services/meeting-api/tests/test_ingest_after_delete.py` · `test_segments_for_a_deleted_meeting_are_refused` | no writes after delete |
-| `core/meetings/services/meeting-api/tests/test_recordings_range.py` · `test_unsatisfiable_range_returns_416` | byte ranges |
-| `core/meetings/services/meeting-api/tests/test_recordings_download.py` · `test_another_user_cannot_download_the_owners_audio` | download: another user gets `404`, no bytes and no attachment header |
-| `core/identity/tests/test_access.py` · `test_other_user_denied_on_each_read_path`, `test_unowned_resource_default_denies` | the access rule's default |
-| `core/gateway/services/gateway/tests/test_multiplex.py` · `test_a_bot_only_key_cannot_subscribe_to_a_transcript`, `test_invalid_api_key_closes_4401` | live subscriptions |
+| `meetings/meeting-api/tests/test_meeting_share_access.py` · `test_recording_needs_the_owners_permission_as_well_as_access`, `test_recording_for_a_workspace_member_follows_the_same_rule` | a shared recording needs the owner's permission |
+| `meetings/meeting-api/tests/test_completed_artifact_deletion.py` · `test_non_owner_gets_indistinguishable_404_and_cannot_delete_any_artifact`, `test_completed_artifact_delete_is_idempotent_and_active_lifecycle_is_not_deleted` | delete |
+| `meetings/meeting-api/tests/test_recordings_list_page.py` · `test_the_filter_still_only_sees_the_callers_own_recordings` | recordings |
+| `meetings/meeting-api/tests/test_collector_api.py` · `test_get_transcript_other_user_is_404` | transcripts |
+| `meetings/meeting-api/tests/test_ingest_after_delete.py` · `test_segments_for_a_deleted_meeting_are_refused` | no writes after delete |
+| `meetings/meeting-api/tests/test_recordings_range.py` · `test_unsatisfiable_range_returns_416` | byte ranges |
+| `meetings/meeting-api/tests/test_recordings_download.py` · `test_another_user_cannot_download_the_owners_audio` | download: another user gets `404`, no bytes and no attachment header |
+| `meetings/identity/identity-core/tests/test_access.py` · `test_other_user_denied_on_each_read_path`, `test_unowned_resource_default_denies` | the access rule's default |
+| `meetings/gateway/tests/test_multiplex.py` · `test_a_bot_only_key_cannot_subscribe_to_a_transcript`, `test_invalid_api_key_closes_4401` | live subscriptions |
 | `clients/terminal/src/minutes/__tests__/meetingControls.test.tsx` · "offers playback without autoplay and requires the exact confirmation word before deleting" | the delete ceremony |
 | `clients/terminal/src/app/api/__tests__/catchAllProxy.test.ts` · "streams recording bytes and preserves range seeking through the meetings gateway" | seeking through the proxy |
 | `clients/terminal/src/minutes/__tests__/audioDownload.test.tsx` · "saves the recording through the playback route, named `<platform>-<native_id>-<date>.<ext>`", "shows an explicit error when the download is refused, and saves nothing" | download goes through the owner-scoped route with no credential in the URL; a refusal saves nothing |

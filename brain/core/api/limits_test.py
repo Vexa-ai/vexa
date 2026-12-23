@@ -1,4 +1,4 @@
-"""limits.py against its contract (core/contracts/limits.v1) and its reads, offline with a stand-in server:
+"""limits.py against its contract (shared/contracts/limits.v1) and its reads, offline with a stand-in server:
   every golden of limits.v1 gets the verdict it names from limits.check(), its values read over every name at its floor; read() trusts only a record whose current revision the
   operator wrote; a busy read (503) is raised, never read as "no record"; get() raises Missing without a valid record; and the
   worker starts nothing without a valid record (Worker.on), says so once in its log, and shows limits 0 in its counters."""
@@ -7,7 +7,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import limits as LM
 import worker as W
 
-LV1 = HERE + "/../contracts/limits.v1"
+LV1 = HERE + "/../../shared/contracts/limits.v1"
 marks = []
 def ok(name, cond, detail=""):
     marks.append(bool(cond)); print(("PASS " if cond else "FAIL ") + name + ("" if cond else "  " + str(detail)[:300]))

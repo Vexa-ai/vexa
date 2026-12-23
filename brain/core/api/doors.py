@@ -23,7 +23,7 @@ import testsigner
 S = None   # the server module, set by server.py
 MAX_BYTES = 1 << 20
 ACTS = ("batch", "erase", "join")
-# the signed content of each act (every one also carries v: 1, act, nonce, exp); sealed with the contract (core/contracts/api.v1)
+# the signed content of each act (every one also carries v: 1, act, nonce, exp); sealed with the contract (shared/contracts/api.v1)
 ACT_FIELDS = {"batch": ("ops",), "erase": ("who",), "join": ("person", "group")}
 
 

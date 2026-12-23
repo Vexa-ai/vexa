@@ -21,7 +21,7 @@ from vexa_mcp import manifest as m
 
 from conftest import GATEWAY_URL, meetings_assembly
 
-CORE = pathlib.Path(__file__).resolve().parents[4]
+CORE = pathlib.Path(__file__).resolve().parents[4] / "core"
 AGENT_FEATURES = CORE / "agent" / "control_plane" / "features.py"
 CRM = json.loads((CORE / "crm" / "mcp.tools.v1.json").read_text())
 CRM_TOOLS = {t["name"] for t in CRM["tools"]}

@@ -34,7 +34,7 @@ is configured with, so no deployment can boot with one.
 
 THIS FILE IS VENDORED, byte for byte, into every package that signs or verifies (the gateway,
 agent-api, meeting-api, the credential broker). ``gate:fact-parity`` compares the copies; edit the
-canonical copy in ``core/gateway/contracts/gateway-identity.v1/`` and copy it out. Standard library plus
+canonical copy in ``meetings/shared/contracts/gateway-identity.v1/`` and copy it out. Standard library plus
 ``cryptography`` (OpenSSL's Ed25519), which every one of those images carries.
 """
 from __future__ import annotations

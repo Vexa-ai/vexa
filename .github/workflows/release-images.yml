@@ -26,7 +26,7 @@
 #   DOCKERHUB_USERNAME — Docker Hub account with push rights to the vexaai org
 #   DOCKERHUB_TOKEN    — a Read & Write access token for that account
 # Missing secrets fail in preflight with a pointed message; no build job starts.
-# Image names come from release/image-names.mjs (vexaai/vexa-<service>). v0.13.3 is the one
+# Image names come from shared/checks/release/image-names.mjs (vexaai/vexa-<service>). v0.13.3 is the one
 # transition release that ALSO pushes each service image under its old vexaai/v012-<service>
 # name, from the same build, so both names carry one digest; v0.13.4 publishes vexa- names only.
 # Docker Hub repos auto-created on first push (e.g. vexaai/vexa-gateway) must be PUBLIC —
@@ -112,7 +112,7 @@ jobs:
           BARE="${VERSION#v}"          # 0.12.0-rc.1
           BASE="${BARE%%-*}"           # 0.12.0
           PKG="$(node -p "require('./package.json').version")"
-          APPV="$(awk -F'"' '/^appVersion:/ {print $2}' deploy/helm/charts/vexa/Chart.yaml)"
+          APPV="$(awk -F'"' '/^appVersion:/ {print $2}' meetings/shared/deploy/helm/charts/vexa/Chart.yaml)"
           [ "$BASE" = "$PKG" ]  || { echo "::error ::tag $VERSION vs package.json version $PKG — bump one of them"; exit 1; }
           [ "$BASE" = "$APPV" ] || { echo "::error ::tag $VERSION vs Chart.yaml appVersion $APPV — bump one of them"; exit 1; }
           if [ "$BARE" != "$BASE" ]; then PRE=true; else PRE=false; fi
@@ -125,7 +125,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
-          MAP="releases/$VERSION/candidate-images.json"
+          MAP="shared/docs/releases/$VERSION/candidate-images.json"
           if [ ! -f "$MAP" ]; then
             {
               echo "reuse_candidate=false"
@@ -135,8 +135,8 @@ jobs:
             exit 0
           fi
 
-          node release/candidate-image-map.mjs check "$MAP" "$VERSION"
-          node release/candidate-image-map.mjs check-source-inputs "$MAP" "$GITHUB_SHA"
+          node shared/checks/release/candidate-image-map.mjs check "$MAP" "$VERSION"
+          node shared/checks/release/candidate-image-map.mjs check-source-inputs "$MAP" "$GITHUB_SHA"
           {
             echo "reuse_candidate=true"
             echo "candidate_map=$MAP"
@@ -156,18 +156,18 @@ jobs:
 
           if [ "$REUSE_CANDIDATE" = "true" ]; then
             PLAN="$(
-              node release/candidate-image-map.mjs emit-build-plan - "$GITHUB_SHA" |
+              node shared/checks/release/candidate-image-map.mjs emit-build-plan - "$GITHUB_SHA" |
                 jq -c '.mode = "reuse"'
             )"
           elif [ -f "$BASE_MAP" ]; then
-            PLAN="$(node release/candidate-image-map.mjs emit-build-plan "$BASE_MAP" "$GITHUB_SHA")"
+            PLAN="$(node shared/checks/release/candidate-image-map.mjs emit-build-plan "$BASE_MAP" "$GITHUB_SHA")"
           else
-            PLAN="$(node release/candidate-image-map.mjs emit-build-plan - "$GITHUB_SHA")"
+            PLAN="$(node shared/checks/release/candidate-image-map.mjs emit-build-plan - "$GITHUB_SHA")"
           fi
 
-          # The dual push (release/image-names.mjs) is decided by the version, not the plan: past
+          # The dual push (shared/checks/release/image-names.mjs) is decided by the version, not the plan: past
           # the transition release no legacy tag is pushed.
-          if [ "$(node release/image-names.mjs dual-pushes "$VERSION")" != "true" ]; then
+          if [ "$(node shared/checks/release/image-names.mjs dual-pushes "$VERSION")" != "true" ]; then
             PLAN="$(jq -c '.build_matrix |= map(del(.legacy_repository))' <<<"$PLAN")"
           fi
 
@@ -189,7 +189,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release-audit
-          node release/dockerhub-tag-audit.mjs \
+          node shared/checks/release/dockerhub-tag-audit.mjs \
             --target "$VERSION" \
             --output release-audit/candidate-tag-audit.tsv
 
@@ -203,8 +203,8 @@ jobs:
 
       - name: Helm static gates (lint + template assertions)
         run: |
-          bash deploy/helm/tests/test_helm_lint.sh
-          bash deploy/helm/tests/test_template.sh
+          bash meetings/shared/deploy/helm/tests/test_helm_lint.sh
+          bash meetings/shared/deploy/helm/tests/test_template.sh
 
       - name: Pinned render — every image ref follows global.imageTag
         env:
@@ -215,13 +215,13 @@ jobs:
           # pinned-render assertion has to see it: rendered with the tier on, its six containers
           # must follow global.imageTag like every other component. Until 2026-09-03 flows.image
           # was a flat string that ignored global.imageTag entirely and defaulted to :dev.
-          RENDER="$(helm template vexa deploy/helm/charts/vexa -n vexa \
-            -f deploy/helm/charts/vexa/values-test.yaml --set flows.enabled=true \
+          RENDER="$(helm template vexa meetings/shared/deploy/helm/charts/vexa -n vexa \
+            -f meetings/shared/deploy/helm/charts/vexa/values-test.yaml --set flows.enabled=true \
             --set flows.mail.enabled=true --set global.imageTag="$VERSION")"
           N="$(grep -cE "image: \"vexaai/vexa-[a-z-]+:$VERSION\"" <<<"$RENDER" || true)"
           [ "$N" -ge 12 ] || { echo "::error ::expected >=12 component images pinned to $VERSION, got $N"; exit 1; }
           if grep -nE 'vexaai/v012-' <<<"$RENDER"; then
-            echo "::error ::the chart still renders a v012- image name (release/image-names.mjs)"; exit 1
+            echo "::error ::the chart still renders a v012- image name (shared/checks/release/image-names.mjs)"; exit 1
           fi
           F="$(grep -cE "image: \"vexaai/vexa-flows:$VERSION\"" <<<"$RENDER" || true)"
           [ "$F" -eq 6 ] || { echo "::error ::expected the 6 flows containers pinned to $VERSION, got $F"; exit 1; }
@@ -272,7 +272,7 @@ jobs:
       # is reached anonymously. Verified 2026-09-07 from a laptop, at zero Hub cost: mirror.gcr.io
       # answers anonymous manifest GETs 200 for library/node:22-slim AND for vexaai/* — and the
       # digests it returns for the vexaai set are byte-identical to the human-reviewed packet at
-      # releases/v0.13.0/candidate-images.json.
+      # shared/docs/releases/v0.13.0/candidate-images.json.
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
         with:
           buildkitd-config-inline: |
@@ -337,9 +337,9 @@ jobs:
       - name: Build the join-env base (vexa/meet-join-env:dev)
         run: |
           DOCKER_BUILDKIT=1 docker build \
-            -f core/meetings/modules/join/Dockerfile.env \
+            -f meetings/bot/modules/join/Dockerfile.env \
             -t vexa/meet-join-env:dev \
-            core/meetings/modules/join
+            meetings/bot/modules/join
       - name: Build + push vexaai/vexa-bot
         env:
           BUILD_MODE: ${{ needs.preflight.outputs.build_mode }}
@@ -358,7 +358,7 @@ jobs:
           # header, so a fixture collected in prod names the build that produced it long after the
           # deployment is gone.
           DOCKER_BUILDKIT=1 docker build \
-            -f core/meetings/services/bot/Dockerfile \
+            -f meetings/bot/Dockerfile \
             "${CACHE_ARGS[@]}" \
             --build-arg "VEXA_IMAGE_VERSION=$VERSION" \
             -t "vexaai/vexa-bot:$VERSION" \
@@ -461,7 +461,7 @@ jobs:
               echo "::error ::$image $platform config moved: expected $expected_config, got $actual_config"
               exit 1
             }
-          done < <(node release/candidate-image-map.mjs emit-platform-tsv "$MAP")
+          done < <(node shared/checks/release/candidate-image-map.mjs emit-platform-tsv "$MAP")
 
           while IFS=$'\t' read -r image digest image_candidate_tag; do
             candidate="$image:$image_candidate_tag"
@@ -503,7 +503,7 @@ jobs:
 
             # The v0.13.3 transition: the same digest under the legacy v012- name, with the same
             # refuse-to-overwrite and readback rules. Empty past the transition release.
-            legacy="$(node release/image-names.mjs legacy-alias "$image" "$VERSION")"
+            legacy="$(node shared/checks/release/image-names.mjs legacy-alias "$image" "$VERSION")"
             if [ -n "$legacy" ]; then
               legacy_stable="vexaai/$legacy:$VERSION"
               if legacy_json="$(docker buildx imagetools inspect "$legacy_stable" --format '{{json .}}' 2>/dev/null)"; then
@@ -529,7 +529,7 @@ jobs:
               printf '%s\t%s\t%s\n' "$legacy_stable" "$legacy_readback" "$candidate" |
                 tee -a stable-image-aliases.tsv
             fi
-          done < <(node release/candidate-image-map.mjs emit-tsv "$MAP")
+          done < <(node shared/checks/release/candidate-image-map.mjs emit-tsv "$MAP")
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: stable-image-aliases-${{ needs.preflight.outputs.version }}
@@ -562,7 +562,7 @@ jobs:
       # versions race over one /tmp extraction dir and kill the install.
       - run: pnpm install --frozen-lockfile=false --ignore-scripts
       - name: Generate SPDX SBOM
-        run: node scripts/sbom.mjs --version "$VERSION" --output "$SBOM_FILE"
+        run: node shared/checks/sbom.mjs --version "$VERSION" --output "$SBOM_FILE"
       - name: Sanity-check the SBOM (SPDX-2.3, carries the baked model + a populated dep tree)
         run: |
           node -e '
@@ -615,7 +615,7 @@ jobs:
       # See release-validate.yml's validate-compose for the full note; this leg is the same shape.
       # Two classes: the explicit bot + agent-worker pulls (the runtime spawns both through the
       # docker socket API, which does not implicit-pull), and the default profile of
-      # deploy/compose/docker-compose.yml, which `compose up --no-build` pulls itself — enumerated
+      # meetings/shared/deploy/compose/docker-compose.yml, which `compose up --no-build` pulls itself — enumerated
       # 2026-09-07; a service missing here is an implicit Hub pull. Note the two tags: the frozen
       # base candidate carries the stack, the NEW version carries only the replacement bot.
       - name: Pre-pull every image this leg runs, through the mirror (#715)
@@ -667,7 +667,7 @@ jobs:
             bash -c 'test -x /app/entrypoint.sh && test -f /app/browser-utils.global.js'
           echo "✓ $REF is runnable Bot content on linux/amd64"
       - name: Spawn the replacement Bot through the frozen candidate stack
-        working-directory: deploy/compose
+        working-directory: meetings/shared/deploy/compose
         env:
           COMPOSE_NO_BUILD: "1"
           COMPOSE_BOT: "1"
@@ -688,7 +688,7 @@ jobs:
         if: failure()
         run: |
           docker ps -a
-          docker compose -p vexa-compose-gate -f deploy/compose/docker-compose.yml \
+          docker compose -p vexa-compose-gate -f meetings/shared/deploy/compose/docker-compose.yml \
             logs --no-color --tail 200 || true
 
   validate-lite-delta-amd64:
@@ -709,7 +709,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
-      # #715 — no login here either: the published-Lite pull AND `make -C deploy/lite up`'s
+      # #715 — no login here either: the published-Lite pull AND `make -C meetings/shared/deploy/lite up`'s
       # implicit third-party pulls both went out anonymous, on the runner's shared IP quota.
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
@@ -717,8 +717,8 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       # ── every image this leg RUNS arrives from the mirror, not Docker Hub (#715) ──────────────
       # See release-validate.yml's validate-lite for the full note. Lite's implicit set is not
-      # compose's: `make -C deploy/lite up` runs `docker run` for a postgres sidecar, which
-      # implicit-pulls (deploy/lite/Makefile § up). The storage sidecar is pinned by digest
+      # compose's: `make -C meetings/shared/deploy/lite up` runs `docker run` for a postgres sidecar, which
+      # implicit-pulls (meetings/shared/deploy/lite/Makefile § up). The storage sidecar is pinned by digest
       # (STORAGE_IMAGE), which a by-tag mirror pull cannot satisfy, so `docker run` fetches it.
       - name: Pre-pull every image this leg runs, through the mirror (#715)
         run: |
@@ -742,7 +742,7 @@ jobs:
           for ref in postgres:17-alpine; do
             mirror_pull "$ref"
           done
-          echo "✓ every image this leg runs is resident locally — make -C deploy/lite up will pull nothing"
+          echo "✓ every image this leg runs is resident locally — make -C meetings/shared/deploy/lite up will pull nothing"
       - name: Published Lite has the promised identity and offline model
         run: |
           set -euo pipefail
@@ -751,22 +751,22 @@ jobs:
             bash -c 'test -f /etc/supervisor/conf.d/vexa.conf && test -x /entrypoint.sh'
           docker run --rm --network none --entrypoint "" \
             -e VEXA_HF_OFFLINE=1 -e VEXA_HF_CACHE=/opt/hf-cache \
-            "$REF" node /app/core/meetings/services/bot/warm-hf-cache.mjs
+            "$REF" node /app/meetings/bot/warm-hf-cache.mjs
           echo "✓ $REF identity + offline pyannote bake green on linux/amd64"
       - name: Boot Lite and prove front doors plus concurrent bots
         run: |
           printf 'ADMIN_TOKEN=%s\nTRANSCRIPTION_SERVICE_URL=\nTRANSCRIPTION_SERVICE_TOKEN=\nIMAGE_TAG=%s\n' \
             "$(openssl rand -hex 32)" "$VERSION" > .env
-          make -C deploy/lite up init-db
+          make -C meetings/shared/deploy/lite up init-db
           for i in $(seq 1 10); do
-            if make -C deploy/lite test; then break; fi
+            if make -C meetings/shared/deploy/lite test; then break; fi
             [ "$i" -lt 10 ] || {
               echo "::error ::Lite front doors failed after 10 attempts"
               exit 1
             }
             sleep 15
           done
-          ADMIN_TOKEN="$(sed -n 's/^ADMIN_TOKEN=//p' .env)" deploy/lite/tests/concurrent-bots.sh
+          ADMIN_TOKEN="$(sed -n 's/^ADMIN_TOKEN=//p' .env)" meetings/shared/deploy/lite/tests/concurrent-bots.sh
       - name: Lite state on failure
         if: failure()
         run: |
@@ -774,7 +774,7 @@ jobs:
           docker logs vexa-lite --tail 300 || true
       - name: Tear down Lite
         if: always()
-        run: make -C deploy/lite down || true
+        run: make -C meetings/shared/deploy/lite down || true
 
   validate-lite-delta-arm64:
     needs: [preflight, build, build-bot, sbom]
@@ -824,7 +824,7 @@ jobs:
           for ref in postgres:17-alpine; do
             mirror_pull "$ref"
           done
-          echo "✓ every image this leg runs is resident locally — make -C deploy/lite up will pull nothing"
+          echo "✓ every image this leg runs is resident locally — make -C meetings/shared/deploy/lite up will pull nothing"
       - name: Published Lite is native arm64 content
         run: |
           set -euo pipefail
@@ -840,9 +840,9 @@ jobs:
         run: |
           printf 'ADMIN_TOKEN=%s\nTRANSCRIPTION_SERVICE_URL=\nTRANSCRIPTION_SERVICE_TOKEN=\nIMAGE_TAG=%s\n' \
             "$(openssl rand -hex 32)" "$VERSION" > .env
-          make -C deploy/lite up init-db
+          make -C meetings/shared/deploy/lite up init-db
           for i in $(seq 1 10); do
-            if make -C deploy/lite test; then break; fi
+            if make -C meetings/shared/deploy/lite test; then break; fi
             [ "$i" -lt 10 ] || {
               echo "::error ::arm64 Lite front doors failed after 10 attempts"
               exit 1
@@ -857,7 +857,7 @@ jobs:
           docker logs vexa-lite --tail 300 || true
       - name: Tear down Lite
         if: always()
-        run: make -C deploy/lite down || true
+        run: make -C meetings/shared/deploy/lite down || true
 
   candidate-delta-receipt:
     needs:
@@ -1032,7 +1032,7 @@ jobs:
   # delivery constitution's ship bar: "publish and promote… neither happens before the witness
   # pass is signed"). This job builds + publishes the versioned :vX.Y.Z images and proves them
   # (L4), so the release candidate EXISTS to be witnessed — but it never moves :v012. Promotion
-  # is a separate, human-gated act: after the witness pass is signed (releases/<version>/
+  # is a separate, human-gated act: after the witness pass is signed (shared/docs/releases/<version>/
   # witness.json) and every batch change is accepted (release-value-gate), a maintainer dispatches
   # release-validate with promote:true, which then clears the witness-gate + value-gate and pauses
   # on the `release-promote` Environment for the owner's approval before :v012 moves.

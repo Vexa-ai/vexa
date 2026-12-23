@@ -35,7 +35,7 @@ worker's filesystem at all**, so even a prompt-injected agent cannot read or wri
 ## Where it runs
 
 The runtime is **orchestration-agnostic**. The kernel owns the
-[`runtime.v1`](https://github.com/Vexa-ai/vexa/tree/main/core/runtime/contracts/runtime.v1)
+[`runtime.v1`](https://github.com/Vexa-ai/vexa/tree/main/meetings/shared/contracts/runtime.v1)
 lifecycle — `starting → running → stopping → stopped → destroyed`, emitting an event on every
 transition — and delegates the one substrate-specific question (*how* do I start, observe, and stop a
 workload?) to a pluggable **Backend** with a five-method port: `start` · `exit_code` · `terminate` ·
@@ -81,10 +81,10 @@ reads when it re-adopts its Pods. Pod phase drives the backend's exit check (`Pe
 workspace mount** — worker Pods get one `subPath` + `readOnly` volumeMount per granted workspace
 against the store PVC (the same per-mount isolation the Docker backend enforces with volume-subpath
 binds). The in-cluster substrate — ServiceAccount + RBAC to create Pods, the store PVC — ships as the
-**Helm chart** in `deploy/helm`. The simplest self-hosted paths remain **Docker Compose** (`make all`)
+**Helm chart** in `meetings/shared/deploy/helm`. The simplest self-hosted paths remain **Docker Compose** (`make all`)
 — see [Deployment](/deployment) — and the one-container **lite** (`make lite`) — see
 [Vexa Lite](/deployment-lite). Code:
-`core/runtime/src/runtime_kernel/k8s_backend.py` + `mounts.py:k8s_volume_mounts` (Pod spec) vs
+`meetings/runtime/src/runtime_kernel/k8s_backend.py` + `mounts.py:k8s_volume_mounts` (Pod spec) vs
 `docker_backend.py` (the reference bind + credential path).</Note>
 
 ## How it works
@@ -108,12 +108,12 @@ binds). The in-cluster substrate — ServiceAccount + RBAC to create Pods, the s
   `gate:contract-version` enforce it.
 - **P14 config by env.** The runtime's `config.v1.json` is checked against every deploy surface by
   `gate:config-contract`.
-- **Only named callers.** `core/runtime/tests/test_caller_auth.py`:
+- **Only named callers.** `meetings/runtime/tests/test_caller_auth.py`:
   `test_every_control_route_refuses_a_caller_without_the_credential`,
   `test_nothing_is_spawned_on_a_refused_create`, `test_production_boot_refuses_without_a_token`.
-- **Isolation.** `core/runtime/tests/test_isolation.py`: `test_a_root_runtime_refuses_a_subject_it_cannot_map`;
+- **Isolation.** `meetings/runtime/tests/test_isolation.py`: `test_a_root_runtime_refuses_a_subject_it_cannot_map`;
   `test_isolation_root.py`: `test_a_child_that_cannot_be_isolated_is_refused_and_never_started`.
-- **Names.** `core/runtime/tests/test_workload_names.py`:
+- **Names.** `meetings/runtime/tests/test_workload_names.py`:
   `test_every_submitted_name_is_one_kubernetes_accepts`, `test_adoption_reads_the_id_from_the_annotation`,
   `test_docker_names_an_id_it_would_refuse_validly_and_distinctly`. All run under `gate:python`.
 

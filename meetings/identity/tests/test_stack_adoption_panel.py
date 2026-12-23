@@ -33,9 +33,9 @@ from conftest import requires_docker
 
 pytestmark = requires_docker
 
-# core/identity/services/admin-api/tests/ -> repo root is five parents up.
-ROOT = Path(__file__).resolve().parents[5]
-DASH = ROOT / "deploy" / "helm" / "charts" / "vexa" / "dashboards"
+# meetings/identity/tests/ -> repo root is five parents up.
+ROOT = Path(__file__).resolve().parents[3]
+DASH = ROOT / "meetings" / "shared" / "deploy" / "helm" / "charts" / "vexa" / "dashboards"
 SQL_DIR = DASH / "sql"
 FLOWS_SCHEMA = ROOT / "core" / "flows" / "schema.sql"
 

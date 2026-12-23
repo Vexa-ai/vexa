@@ -8,7 +8,7 @@ they have nothing to do while their own setup sits half-finished — and a perso
 and the cloud desk then disagree about what is waiting, which is the one thing the queue exists to
 prevent.
 
-A PUBLISH EDGE IS NOT A DEPENDENCY (`deploy/contracts/config.v1/README.md`). Everything below is a
+A PUBLISH EDGE IS NOT A DEPENDENCY (`meetings/shared/contracts/config.v1/README.md`). Everything below is a
 statement of that: the facts are handed over best-effort and swallowed, agent-api runs identically
 with no flows deployed, and the no-agents profile publishes nothing because it carries no agent code
 at all.
@@ -246,7 +246,7 @@ def test_the_publish_edge_carries_no_default_and_names_a_deploy_surface():
             f"{k['key']} names no deploy surface, so no gate ever checks that a deployment sets "
             f"it and the facts are dropped in every configuration we ship")
     # That the compose agent-api service SETS them is asserted where a test may read a deploy
-    # path — `deploy/compose/tests/flows_wiring_test.py` — because nothing under core/ may
+    # path — `meetings/shared/deploy/compose/tests/flows_wiring_test.py` — because nothing under core/ may
     # (tests/test_no_deploy_reads.py). gate:config-contract checks it a third time, believing
     # `targets`, which is the field the whole failure was hiding in.
 
@@ -281,7 +281,9 @@ def test_the_no_agents_profile_publishes_neither_because_it_carries_no_agent_cod
     it has no publisher. The check is structural because that is the only way to state it: there is
     no runtime in which to observe code that is not there."""
     others = []
-    for root in ("core/flows/src", "core/meetings", "core/identity", "core/gateway", "core/runtime"):
+    for root in ("core/flows/src", "meetings/bot", "meetings/desktop", "meetings/meeting-api",
+                 "meetings/transcription", "meetings/shared/checks", "meetings/shared/contracts",
+                 "meetings/identity", "meetings/gateway", "meetings/clients/mcp", "meetings/runtime"):
         for f in sorted((REPO / root).rglob("*.py")):
             text = f.read_text(encoding="utf-8", errors="ignore")
             if "desk.unscaffolded" in text or "claim.proposed" in text:

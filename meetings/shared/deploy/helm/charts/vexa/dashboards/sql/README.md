@@ -2,7 +2,7 @@
 
 **These files are the source of truth.** `../adoption-panel.json` is generated from them by
 `../gen_dashboard.py`; editing the JSON instead of the SQL is caught by
-`core/identity/services/admin-api/tests/test_stack_adoption_panel.py`.
+`meetings/identity/tests/test_stack_adoption_panel.py`.
 
 Each file opens with a `--` comment block stating exactly what the panel counts, what it does
 NOT count, and how it behaves when its input is missing. That block is lifted verbatim into the

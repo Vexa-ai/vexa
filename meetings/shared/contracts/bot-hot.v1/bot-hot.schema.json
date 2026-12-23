@@ -7,7 +7,7 @@
     "Values": {
       "type": "object",
       "maxProperties": 20,
-      "description": "group -> name -> value. The names, types and bounds are not repeated here: join_policy is bounded by core/meetings/modules/join/src/join-policy.bounds.json and settings by core/meetings/services/bot/hot/settings.bounds.json. A value outside them keeps the image's own",
+      "description": "group -> name -> value. The names, types and bounds are not repeated here: join_policy is bounded by meetings/bot/modules/join/src/join-policy.bounds.json and settings by meetings/bot/hot/settings.bounds.json. A value outside them keeps the image's own",
       "additionalProperties": {
         "type": "object",
         "maxProperties": 100,

@@ -1,9 +1,9 @@
-# meetings/services/bot/mock — the MOCK BOT (Lane A instrument)
+# meetings/bot/mock — the MOCK BOT (Lane A instrument)
 
 **Concern:** a contract-faithful stand-in for the real bot, so the **backend** can be validated in
 isolation (SoC: backend ⊥ worker) at **L3** on the real compose stack — no browser, no STT, no GPU,
 runnable anywhere (ARCH §5; P5/P16). It is the instrument the real bot's L4 capture-quality lane
-(`meetings/services/bot/eval/`) is deliberately *not*: cheap and broad, reserving the scarce L4 oracle.
+(`meetings/bot/eval/`) is deliberately *not*: cheap and broad, reserving the scarce L4 oracle.
 
 **How it stays faithful:** it reuses the bot's REAL `createOrchestrator` + the REAL adapters
 (`lifecycle-http` · `transcript-redis` · `acts-redis` + a recording uploader); only the two heavy

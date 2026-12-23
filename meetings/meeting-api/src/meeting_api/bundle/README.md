@@ -2,7 +2,7 @@
 
 Export a meeting its owner holds as one zip any other Vexa deployment can import, and import such a
 zip as a new meeting owned by the importer. The format is the sealed contract
-`deploy/contracts/meeting-bundle.v1`; user and operator page: `docs/docs/how-to/move-a-meeting.mdx`
+`meetings/shared/contracts/meeting-bundle.v1`; user and operator page: `shared/docs/docs/how-to/move-a-meeting.mdx`
 (including *How it works* and *Why it complies*).
 
 ## Front door (`__init__.py`)
@@ -11,7 +11,7 @@ zip as a new meeting owned by the importer. The format is the sealed contract
   archive: the workspace tree and the meeting's page) and `POST /meetings/import[?dry_run=true]`,
   mounted by `meeting_api.app.create_app`.
 - `write_bundle` / `read_bundle`, `write_parts` / `read_parts` (`codec.py`) — the pure codec, vendored
-  VERBATIM from `deploy/contracts/meeting-bundle.v1/bundle_codec.py` with the schema beside it
+  VERBATIM from `meetings/shared/contracts/meeting-bundle.v1/bundle_codec.py` with the schema beside it
   (`gate:fact-parity`); every refusal is a `BundleRefused` carrying one contract code.
 - `export_meeting` / `import_bundle` (`service.py`) — the flows over the ports meeting-api already
   owns: the transcript store, the recording repo and object storage.
@@ -31,7 +31,7 @@ zip as a new meeting owned by the importer. The format is the sealed contract
 ## Depends on
 `collector.transcript_import` (segment normalization, session uid), `recordings` (front door:
 `finalize_master`, `new_recording_numeric_id`), the sealed schema found by walking up to
-`deploy/contracts/meeting-bundle.v1/meeting-bundle.schema.json` (the image copies it there), and
+`meetings/shared/contracts/meeting-bundle.v1/meeting-bundle.schema.json` (the image copies it there), and
 `jsonschema`. Nothing outside meeting-api.
 
 Tests: `tests/test_meeting_bundle.py` (two deployments, round trip, deny), `tests/test_meeting_bundle_contract.py`

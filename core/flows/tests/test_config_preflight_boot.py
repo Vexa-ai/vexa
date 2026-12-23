@@ -1,6 +1,6 @@
 """THE VENDORED CONFIG VALIDATOR IS ACTUALLY CALLED — review E6 (P14/P9, ADR-0026).
 
-`core/flows/src/config_preflight.py` is byte-identical to `deploy/contracts/config.v1/preflight.py`
+`core/flows/src/config_preflight.py` is byte-identical to `meetings/shared/contracts/config.v1/preflight.py`
 and gate-checked as such, and until this change NOTHING under `core/flows/src` imported it: the
 validator every adopted service runs at boot was dead code in the one service that declares 35
 keys. The sibling MCP does call it (`vexa_mcp/app.py`: `from .config_preflight import preflight;

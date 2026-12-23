@@ -2,7 +2,7 @@
 
 **Concern.** How the Minutes shell's three panes — the rail (chat list), the conversation and the
 pages panel — share the window at any width. Terminal design guidelines §3
-(`docs/docs/governance/ui-design.mdx`).
+(`shared/docs/docs/governance/ui-design.mdx`).
 
 **Surface.**
 - `shellLayout(viewportWidth, prefs, storedWidths)` — pure. Returns the mode (`wide` ≥1440,

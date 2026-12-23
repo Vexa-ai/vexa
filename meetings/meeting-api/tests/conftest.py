@@ -41,15 +41,15 @@ def _meeting_hosts_resolve_publicly(monkeypatch):
 # --- lifecycle.v1 goldens (the seam) ---------------------------------------------------
 
 def _repo_root() -> Path:
-    rel = Path("meetings") / "contracts" / "lifecycle.v1"
+    rel = Path("meetings") / "shared" / "contracts" / "lifecycle.v1"
     for parent in Path(__file__).resolve().parents:
         if (parent / rel).is_dir():
             return parent
-    raise FileNotFoundError("monorepo root with meetings/contracts/lifecycle.v1 not found")
+    raise FileNotFoundError("monorepo root with meetings/shared/contracts/lifecycle.v1 not found")
 
 
 def _golden_dir() -> Path:
-    return _repo_root() / "meetings" / "contracts" / "lifecycle.v1" / "golden"
+    return _repo_root() / "meetings" / "shared" / "contracts" / "lifecycle.v1" / "golden"
 
 
 def load_golden(name: str) -> Dict[str, Any]:
@@ -59,12 +59,12 @@ def load_golden(name: str) -> Dict[str, Any]:
 
 # --- ws.v1 golden (the SHARED user-channel meeting.status contract) ---------------------
 # Producer (meeting-api) and both consumers (gateway, terminal) pin to this ONE sealed frame:
-#   core/gateway/contracts/ws.v1/golden/MeetingStatus.scheduled.json
-# _repo_root() resolves to .../vexa-ei/core (it locates `meetings/contracts/lifecycle.v1`),
-# so the gateway lane is `gateway/contracts/ws.v1` from there.
+#   meetings/shared/contracts/ws.v1/golden/MeetingStatus.scheduled.json
+# _repo_root() resolves to .../vexa-ei/core (it locates `meetings/shared/contracts/lifecycle.v1`),
+# so the gateway lane is `meetings/shared/contracts/ws.v1` from there.
 
 def _ws_golden_path(name: str) -> Path:
-    return _repo_root() / "gateway" / "contracts" / "ws.v1" / "golden" / f"{name}.json"
+    return _repo_root() / "meetings" / "shared" / "contracts" / "ws.v1" / "golden" / f"{name}.json"
 
 
 def load_ws_golden(name: str = "MeetingStatus.scheduled") -> Dict[str, Any]:

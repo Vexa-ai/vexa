@@ -235,7 +235,7 @@ DECLARED: dict[str, tuple[str, object, str]] = {
     # unset, so declaring the client secret that way would stop every deployment that is not on
     # Microsoft from starting. config.v1 has no way to say "required only when another key
     # selects this path": the class is a property of the key, evaluated against the environment,
-    # and there is no conditional in the schema (`deploy/contracts/config.v1/README.md`).
+    # and there is no conditional in the schema (`meetings/shared/contracts/config.v1/README.md`).
     #
     # `capability` with mode=all is the closest true statement and it is not a weaker one: all
     # four set = `configured`, none set = `not_configured` (this deployment is not on Microsoft),

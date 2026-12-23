@@ -176,7 +176,7 @@ def test_health_carries_capability_rows_additively(monkeypatch):
 
 def test_every_forwarded_worker_setting_is_declared():
     """The runtime forwards WORKER_FORWARD_ENV from its own environment into agent workers, and Lite
-    starts the runtime with only the keys this declaration names (deploy/lite/bin/vexa-runtime) — so a
+    starts the runtime with only the keys this declaration names (meetings/shared/deploy/lite/bin/vexa-runtime) — so a
     forwarded key the declaration lacks silently never reaches a Lite worker."""
     from runtime_kernel.workload_env import WORKER_FORWARD_ENV
 

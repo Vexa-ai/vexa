@@ -18,7 +18,7 @@ PER_KIND = {f"VEXA_AGENT_MAX_TOOL_CALLS_{k}" for k in ("CHAT", "JOB", "ROOM", "F
 
 
 def _forwarded() -> set:
-    src = (CORE / "runtime" / "src" / "runtime_kernel" / "workload_env.py").read_text()
+    src = (CORE.parent / "meetings" / "runtime" / "src" / "runtime_kernel" / "workload_env.py").read_text()
     block = src[src.index("WORKER_FORWARD_ENV = ("):]
     return set(re.findall(r'"([A-Z0-9_]+)"', block[: block.index("\n)\n")]))
 
@@ -39,5 +39,5 @@ def test_every_dial_the_worker_reads_is_stamped_or_forwarded():
 def test_the_runtime_declares_every_dial_it_forwards():
     import json
     declared = {k["key"] for k in json.loads(
-        (CORE / "runtime" / "src" / "runtime_kernel" / "config.v1.json").read_text())["keys"]}
+        (CORE.parent / "meetings" / "runtime" / "src" / "runtime_kernel" / "config.v1.json").read_text())["keys"]}
     assert PER_KIND | {"VEXA_AGENT_JOB_MAX_TOOL_CALLS", "VEXA_AGENT_JOB_MAX_TURN_SEC"} <= declared

@@ -170,7 +170,7 @@ err, r = tool("edit_fields", {"id": mid, "rev": 3, "set": {"next": "x"}}, tb)
 C.add("MCP edit_fields by a stranger: an error, unchanged", err and read(mid, ta)["rev"] == 3, r)
 
 # ---- 9. the exact-equality entry {path, is}: it writes nothing, and is refused (409 value_mismatch) unless the value at path equals
-# is exactly, any JSON type. A tool's expect is compiled to it, then a set (brain/pkg/tools.py checked_set): a substring of the
+# is exactly, any JSON type. A tool's expect is compiled to it, then a set (brain/installer/pkg/tools.py checked_set): a substring of the
 # value no longer passes, so the set does not write over a whole field the caller did not read (4 lines of 9, "v1" in "v12").
 def refused(f, *a):
     try: f(*a)

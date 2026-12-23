@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""deploy/bin/codegate · nothing in brain-api runs code it did not ship. Read from the syntax tree of every non-test file under
+"""shared/deploy/bin/codegate · nothing in brain-api runs code it did not ship. Read from the syntax tree of every non-test file under
 core/api (subdirectories included), not by grep. Red, by file:line, on:
   * an import of any module not on ALLOWED (an allow-list: subprocess, pty, importlib, ctypes, pickle, marshal, runpy, code,
     multiprocessing, asyncio, posix, _posixsubprocess, builtins, types and everything else not listed are refused by not being
@@ -23,7 +23,7 @@ name (it is a tripwire for the known doors, read with the review); *_test.py fil
 stands only). Exit 1 names each finding."""
 import ast, glob, os, sys
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 ALLOWED = {"__future__", "base64", "collections", "datetime", "decimal", "gzip", "hashlib", "hmac", "html", "http.client", "http.cookies",
            "http.server", "ipaddress", "json", "os", "pathlib", "re", "secrets", "socket", "ssl", "sys", "threading", "time",
            "traceback", "typing", "io", "html.parser", "PIL", "urllib.error", "urllib.parse", "urllib.request", "uuid",
@@ -34,7 +34,7 @@ ALLOWED = {"__future__", "base64", "collections", "datetime", "decimal", "gzip",
 # heapq (the standard library): worker.py's triggers phase keeps the events it read in (fact id, run_as) order; it orders a list, it loads no code
 # contextlib (the standard library): core/api/connections.py (nullcontext when no lock is given; it loads no code)
 # copy (the standard library): worker.py's 409 retry takes a deep snapshot of ctx (deepcopy of data already in the process;
-# it loads no code, unlike pickle). io, html.parser (the standard library) and PIL (Pillow, pinned in deploy/Dockerfile and core/api/requirements.txt): core/api/fetch.py
+# it loads no code, unlike pickle). io, html.parser (the standard library) and PIL (Pillow, pinned in shared/deploy/Dockerfile and core/api/requirements.txt): core/api/fetch.py
 # (a page's text and anchors, an image's pixel bound); PIL is imported only there, with its own pixel cap set at import
 CALLS = {"exec", "eval", "compile", "__import__", "execfile", "breakpoint", "globals", "vars", "locals"}
 OSBAD = ("system", "popen", "fork", "forkpty", "exec", "spawn", "posix_spawn", "kill", "killpg", "startfile", "_exit")

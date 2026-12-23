@@ -49,11 +49,11 @@ Then open `http://localhost:3000`. (The container listens on port 3000; the `npm
 
 ## Local Development
 
-The dashboard lives in the Vexa monorepo at `services/dashboard/`.
+The dashboard lives in the Vexa monorepo at `meetings/clients/dashboard/`.
 
 ```bash
 git clone https://github.com/Vexa-ai/vexa.git
-cd vexa/services/dashboard
+cd vexa/meetings/clients/dashboard
 npm install
 cp .env.example .env.local
 npm run dev
@@ -129,7 +129,7 @@ services:
 ## Test
 
 ```bash
-cd services/dashboard
+cd meetings/clients/dashboard
 npm install
 npm test
 ```

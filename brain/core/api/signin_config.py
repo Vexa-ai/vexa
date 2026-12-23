@@ -37,7 +37,7 @@ def cfg_people(E, V):
     return sf, hd, allow, op
 
 
-STEPUP_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "deploy", "stepup", "persons.json")
+STEPUP_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "shared", "deploy", "stepup", "persons.json")
 
 
 def cfg_stepup(E, V):
@@ -46,7 +46,7 @@ def cfg_stepup(E, V):
     line, so only whoever rolls the settings can name one; a Person, never an address (no address string can stand in for it), and
     it still must hold the operator's role (role_holder)"""
     raw = E(V("STEPUP"))
-    if raw is None:                                                    # no setting: the image's own sealed file, deploy/stepup/persons.json
+    if raw is None:                                                    # no setting: the image's own sealed file, shared/deploy/stepup/persons.json
         try:
             with open(STEPUP_FILE) as f: d = json.load(f)
         except FileNotFoundError: d = {"persons": []}

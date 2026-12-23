@@ -301,7 +301,7 @@ the `gate:helm` `printf | grep -q` under `set -euo pipefail` SIGPIPE-raced to ex
 match* — **deterministic** on ubuntu runners once `$RENDER_AUTH` outgrew the pipe buffer; it "failed
 the v0.12.9 preflight twice" and was rerun as a flake, two full builds burned, before the code was
 read (#686). · *Gate:* a durable regression test on the fixed gate (here-strings not pipes,
-`deploy/helm/tests/test_template.sh`, #686) + this rule in the [TAKE protocol](#take-protocol).
+`meetings/shared/deploy/helm/tests/test_template.sh`, #686) + this rule in the [TAKE protocol](#take-protocol).
 **have** (#686) / **[TO BUILD: rerun-discipline check]**
 
 **D-L4 — Human placement: the human appears exactly twice.** The final **witness pass** and the
@@ -484,7 +484,7 @@ event in the planning log links its retro issues. **[TO BUILD: handover template
 ## 11. How this document changes
 
 Like the architecture book: propose the change, record the decision as an ADR under
-[`docs/adr/`](https://github.com/Vexa-ai/vexa/tree/main/docs/adr) (process decisions live beside build decisions), and update the [enforcement map](#enforcement-map). A
+[`shared/docs/adr/`](https://github.com/Vexa-ai/vexa/tree/main/shared/docs/adr) (process decisions live beside build decisions), and update the [enforcement map](#enforcement-map). A
 principle without its gate enters as TO BUILD, never as silently assumed.
 
 
@@ -538,7 +538,7 @@ Every open issue carries exactly one `state:` label:
 
 ### The prompt
 
-You are preparing ONE issue for Vexa-ai/vexa in full compliance with `docs/docs/governance/delivery.mdx`.
+You are preparing ONE issue for Vexa-ai/vexa in full compliance with `shared/docs/docs/governance/delivery.mdx`.
 
 **Input:** one queue item — a value sentence plus its source signals (GitHub issue numbers,
 incident postmortems, failure-mode entries, probe findings) — and a checkout of the current tree.
@@ -546,7 +546,7 @@ incident postmortems, failure-mode entries, probe findings) — and a checkout o
 **Output:** the artifacts in step 6. You post NOTHING; a human reviews and publishes.
 
 #### Step 0 — Read the law
-Read `docs/docs/governance/delivery.mdx` end to end and `.github/ISSUE_TEMPLATE/3-prepared-issue.md`. Every
+Read `shared/docs/docs/governance/delivery.mdx` end to end and `.github/ISSUE_TEMPLATE/3-prepared-issue.md`. Every
 section you write maps to a principle; when in doubt the principle wins over habit.
 
 #### Step 1 — Gather the signal (D4: symptoms only)
@@ -641,7 +641,7 @@ finding IS the deliverable (D11 applies to preparation too).
 ### The prompt
 
 You are triaging ONE pull request against Vexa-ai/vexa in full compliance with
-`docs/docs/governance/delivery.mdx`.
+`shared/docs/docs/governance/delivery.mdx`.
 
 **Input:** one PR that claims a prepared issue, and a checkout of the current tree.
 **Output:** one verdict (step 6) with its full evidence map. You are reviewing against a
@@ -650,7 +650,7 @@ exists to keep that promise exactly, in both directions.
 
 #### Step 0 — Read the law and the claim
 
-Read `docs/docs/governance/delivery.mdx`, the claimed issue END TO END (body + comments — rulings and
+Read `shared/docs/docs/governance/delivery.mdx`, the claimed issue END TO END (body + comments — rulings and
 sharpenings live in the thread), and the PR (body + every commit). D8: issue = PR, one to
 one. A PR claiming no issue, or several, is returned for scoping before any review.
 
@@ -874,7 +874,7 @@ admin on the repo) carries its marker for the PR's current head sha:
   comments, so on a longer thread re-post an older pass.
 - **Security findings stay private.** The marker and its comment carry only the verdict, an
   optional count (`findings=<n>`) and the sha. A finding, a path or a payload never appears on the
-  PR. Findings go through the private channel in `SECURITY.md` until they are fixed and released.
+  PR. Findings go through the private channel in `.github/SECURITY.md` until they are fixed and released.
 - **Every base branch.** The card's script runs from `main` for PRs into any branch, so release-line
   PRs show the rows too. A red card blocks a merge only where the base branch's protection requires
   `merge-card`, which today means `main`.
@@ -959,7 +959,7 @@ stated as *honestly unclaimed*; a hidden gap is an incident.
 10. **Pointers moved honestly.** `:v012` only after all of the above; `:latest` only by
     explicit ruling; the 0.10 line never touched. · *Proof: promote's constitutional guards.*
 11. **Bank-ready = bank profile green on the exact release sha.** The restricted reference
-    environment (`deploy/bank-profile`: a non-superuser Postgres on both role paths, `restricted-v2`
+    environment (`meetings/shared/deploy/bank-profile`: a non-superuser Postgres on both role paths, `restricted-v2`
     non-root Pods, egress only to declared endpoints, a corporate CA, OIDC without
     `email_verified`, no Anthropic endpoint) installs as a namespace-scoped deployer and runs
     sign-in → workspace → chat turn → meeting bot, every row green. A release not run on it is not
@@ -1080,25 +1080,25 @@ silence is released, never punished · every decline names its reopen condition 
 | D3/D4 business meaning + code grounding | preparation review checklist | **have** (manual) |
 | D5/D6 issue shape | issue template with required sections | **have** (`.github/ISSUE_TEMPLATE/3-prepared-issue.md`) |
 | D5b bundle-by-diff | split/bundle test at preparation review; one acceptance row per stated value | **have** (template note + manual review) / **TO BUILD** (row-per-value in bundle checker) |
-| D6c docs ride the change; docs declare their release; docs story human-reviewed | `docs-current` (product-surface PR updates docs/ or declares `docs: none`) · `gate:docs-version` (docs stamp == appVersion) · the diff review covers the docs story | **have** (CI: `docs-current-gate` + `gate:docs-version`, [ADR-0032](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0032-docs-currency-gates.md)) / **TO BUILD** (content-accuracy stays human) |
+| D6c docs ride the change; docs declare their release; docs story human-reviewed | `docs-current` (product-surface PR updates shared/docs/ or declares `docs: none`) · `gate:docs-version` (docs stamp == appVersion) · the diff review covers the docs story | **have** (CI: `docs-current-gate` + `gate:docs-version`, [ADR-0032](https://github.com/Vexa-ai/vexa/blob/main/shared/docs/adr/0032-docs-currency-gates.md)) / **TO BUILD** (content-accuracy stays human) |
 | D12b deployment named + setup provenance | "deployments to validate" required before `ready`; attestation names setup + build provenance | **have** (templates) / **TO BUILD** (bundle checker flags rows with no named deployment) |
 | D7 principle check on fixes | fix-request template section | **have** (prepared-issue template) |
-| D-L0/D-L1 debug ≠ deliver + assembled-probe exit criterion | the standing hot loop (`make probe`) + a pre-tag real-spawn leg, so the packaging pipeline is never the debugger | **TO BUILD** (#689 real-spawn leg · #690 `make probe`; [ADR-0033](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0033-the-two-loops-debug-flake-human.md)) |
+| D-L0/D-L1 debug ≠ deliver + assembled-probe exit criterion | the standing hot loop (`make probe`) + a pre-tag real-spawn leg, so the packaging pipeline is never the debugger | **TO BUILD** (#689 real-spawn leg · #690 `make probe`; [ADR-0033](https://github.com/Vexa-ai/vexa/blob/main/shared/docs/adr/0033-the-two-loops-debug-flake-human.md)) |
 | D-L2 parallel failure inventory before fixing | full-journey probe matrix + one all-component log sweep, as standing infrastructure | **TO BUILD** (#690 probe matrix) |
-| D-L3 "flake" is earned | durable regression test on the fixed gate + the one-rerun rule in TAKE | **have** (#686 `deploy/helm/tests/test_template.sh`) / **TO BUILD** (rerun-discipline in the checks bot) |
+| D-L3 "flake" is earned | durable regression test on the fixed gate + the one-rerun rule in TAKE | **have** (#686 `meetings/shared/deploy/helm/tests/test_template.sh`) / **TO BUILD** (rerun-discipline in the checks bot) |
 | D-L4 human placement — exactly twice + rehearsal | agent-rehearsable probe is the rehearsal; choke point 2 names the witness moment | **have** (choke point 2 named) / **TO BUILD** (#690 agent-rehearsable probe) |
 | D8 bundle + diff | PR template requires the observation bundle | **have** (`.github/pull_request_template.md`) |
 | D-S security lanes | contributor security status + maintainer bundle · **merge-time:** a maintainer security pass on the head sha, every PR | **TO BUILD** (status) / **have** (maintainer practice; CI: `merge-card` Security row) |
-| D9 value, corroborated | merge-time: `merge-card` Value row = value-fsm green on head (non-runtime: no leg) · release-time: `value-gate` requires every batch PR pr-value-green (non-runtime: gates-green) · non-author validation optional and credited | **have** (CI: `merge-card-gate` merge-time, `release-value-gate` release-time; [ADR-0029](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0029-release-witness-and-value-gates-enforced.md)/[ADR-0030](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0030-merge-card-value-and-diff-gate.md)) |
+| D9 value, corroborated | merge-time: `merge-card` Value row = value-fsm green on head (non-runtime: no leg) · release-time: `value-gate` requires every batch PR pr-value-green (non-runtime: gates-green) · non-author validation optional and credited | **have** (CI: `merge-card-gate` merge-time, `release-value-gate` release-time; [ADR-0029](https://github.com/Vexa-ai/vexa/blob/main/shared/docs/adr/0029-release-witness-and-value-gates-enforced.md)/[ADR-0030](https://github.com/Vexa-ai/vexa/blob/main/shared/docs/adr/0030-merge-card-value-and-diff-gate.md)) |
 | D10 acceptance floor | bundle-vs-table check (merge-time) · **release-time:** guarantee line 8 enforced by `value-gate` | **TO BUILD** (bundle checker) / **have** (CI: `release-value-gate`) |
-| Merge bar — value + diff accepted (choke point 1) | `merge-card` required status check: value-fsm green on head (non-runtime: no value-fsm leg) (value) AND a fresh non-author review approval, or maintainer self-review when the author holds the commit bit (diff) | **have** (CI: `merge-card-gate`, [ADR-0030](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0030-merge-card-value-and-diff-gate.md)) |
-| Merge bar — architecture + security passes on every PR | `merge-card` rows: a maintainer's `vexa-pass:architecture` and `vexa-pass:security` markers for the current head sha (`verdict=pass`, or `verdict=waived` with `waived-by=<maintainer>`), leading the comment; a pass comment re-runs the card (`merge-card-pass`); findings never on the PR | **have** (CI: `merge-card-gate`, [ADR-0030 amendment](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0030-merge-card-value-and-diff-gate.md#amendment-2026-10-08--architecture-and-security-passes)) |
+| Merge bar — value + diff accepted (choke point 1) | `merge-card` required status check: value-fsm green on head (non-runtime: no value-fsm leg) (value) AND a fresh non-author review approval, or maintainer self-review when the author holds the commit bit (diff) | **have** (CI: `merge-card-gate`, [ADR-0030](https://github.com/Vexa-ai/vexa/blob/main/shared/docs/adr/0030-merge-card-value-and-diff-gate.md)) |
+| Merge bar — architecture + security passes on every PR | `merge-card` rows: a maintainer's `vexa-pass:architecture` and `vexa-pass:security` markers for the current head sha (`verdict=pass`, or `verdict=waived` with `waived-by=<maintainer>`), leading the comment; a pass comment re-runs the card (`merge-card-pass`); findings never on the PR | **have** (CI: `merge-card-gate`, [ADR-0030 amendment](https://github.com/Vexa-ai/vexa/blob/main/shared/docs/adr/0030-merge-card-value-and-diff-gate.md#amendment-2026-10-08--architecture-and-security-passes)) |
 | Contributor onboarding — explain the change | PR template + CONTRIBUTING recommend Discord; `pr-welcome` nudges first-timers (recommended, never a gate) | **have** (templates + CI) |
 | D11 both verdicts credited | release-notes generation from bundles | **TO BUILD** |
 | D12 altitude-scaled validation | stated live bar in every prepared issue | **have** (manual review) |
 | D13 human sole author | commit-trailer check (reject agent co-authors) | **TO BUILD** |
 | D14/D14b state machine + lease | label bot + lease bot | **TO BUILD** |
-| D15 release machinery | release-set gate · `release/vm-validated` · **witness + value gates on promote** (publish/promote split; `witness-gate` + `value-gate` + the `release-promote` Environment; `release-published-guard` retracts an unwitnessed release) | **have** (CI: [ADR-0029](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0029-release-witness-and-value-gates-enforced.md)) |
+| D15 release machinery | release-set gate · `release/vm-validated` · **witness + value gates on promote** (publish/promote split; `witness-gate` + `value-gate` + the `release-promote` Environment; `release-published-guard` retracts an unwitnessed release) | **have** (CI: [ADR-0029](https://github.com/Vexa-ai/vexa/blob/main/shared/docs/adr/0029-release-witness-and-value-gates-enforced.md)) |
 | D16 close-back to reporter | ship-closes-report step | **TO BUILD** |
 | D17 declined-with-reason | closed-without-merge requires one `declined:` label | **have** (manual) / **TO BUILD** (stale proposer) |
 

@@ -1,16 +1,16 @@
 #!/bin/bash
-# deploy/ops.sh · operations on the deployed core in the proof cluster (run deploy/prove.sh first). Re-runnable, one command each:
-#   deploy/ops.sh images       build ops-a (step 4) and ops-b (step 5 = deploy/test/migrations/5.sql, PROOF ONLY), load, move to ops-a
-#   deploy/ops.sh backup       pg_dump -Fc of `state` -> restore into a FRESH Postgres (brain-pgr) -> equal: row counts per table,
+# shared/deploy/ops.sh · operations on the deployed core in the proof cluster (run shared/deploy/prove.sh first). Re-runnable, one command each:
+#   shared/deploy/ops.sh images       build ops-a (step 4) and ops-b (step 5 = shared/deploy/test/migrations/5.sql, PROOF ONLY), load, move to ops-a
+#   shared/deploy/ops.sh backup       pg_dump -Fc of `state` -> restore into a FRESH Postgres (brain-pgr) -> equal: row counts per table,
 #                              every core_*_check = 0 on the copy, seed loader reports 0 changed against an API on the copy
-#   deploy/ops.sh upgrade      helm upgrade ops-a -> ops-b (migrate applies step 5) under a read+write load: failed requests, lost writes
-#   deploy/ops.sh rollback     helm rollback to ops-a under load; the database stays at step 5 (forward-only, compat_min 1)
-#   deploy/ops.sh restart      force-kill one brain-api pod mid-load: nothing confirmed lost, nothing done twice
-#   deploy/ops.sh fault        plant one wrong row in closure, cgrant, search_idx as the owner; verify job fails naming them; repair; verify passes
-#   deploy/ops.sh all          all of the above in order
+#   shared/deploy/ops.sh upgrade      helm upgrade ops-a -> ops-b (migrate applies step 5) under a read+write load: failed requests, lost writes
+#   shared/deploy/ops.sh rollback     helm rollback to ops-a under load; the database stays at step 5 (forward-only, compat_min 1)
+#   shared/deploy/ops.sh restart      force-kill one brain-api pod mid-load: nothing confirmed lost, nothing done twice
+#   shared/deploy/ops.sh fault        plant one wrong row in closure, cgrant, search_idx as the owner; verify job fails naming them; repair; verify passes
+#   shared/deploy/ops.sh all          all of the above in order
 # Results: results/deploy/ops-*.log and results/deploy/ops.json (appended per step).
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 export KUBECONFIG=${KUBECONFIG:-$HOME/.kube/config}
 CL=core-state-1120-k8s; K="kubectl --context kind-$CL"; H="helm --kube-context kind-$CL"; IMG=brain-core-state-1120
 OUT=results/deploy; PY=.venv/bin/python; KEYS=$OUT/keys
@@ -27,7 +27,7 @@ checks() { PSQL "$1" -d state -c "SELECT string_agg(p.proname||'='||(xpath('/row
 # in-cluster loader pod (our image, the stand-in signer mounted): load for $1 s with tag $2
 loader_start() {
   $K delete pod loader --ignore-not-found --wait >/dev/null 2>&1
-  $K run loader --image=$IMG:ops-a --image-pull-policy=Never --restart=Never --overrides='{"spec":{"containers":[{"name":"loader","image":"'$IMG':ops-a","imagePullPolicy":"Never","command":["python","/app/deploy/bin/loadloop.py","'$1'","'$2'"],"env":[{"name":"BRAIN_API","value":"http://brain-api:8080"},{"name":"BRAIN_SIGNER_KEY","value":"/keys/dev/signer.key"}],"volumeMounts":[{"name":"dev","mountPath":"/keys/dev"}]}],"volumes":[{"name":"dev","secret":{"secretName":"brain-dev"}}]}}' >/dev/null
+  $K run loader --image=$IMG:ops-a --image-pull-policy=Never --restart=Never --overrides='{"spec":{"containers":[{"name":"loader","image":"'$IMG':ops-a","imagePullPolicy":"Never","command":["python","/app/shared/deploy/bin/loadloop.py","'$1'","'$2'"],"env":[{"name":"BRAIN_API","value":"http://brain-api:8080"},{"name":"BRAIN_SIGNER_KEY","value":"/keys/dev/signer.key"}],"volumeMounts":[{"name":"dev","mountPath":"/keys/dev"}]}],"volumes":[{"name":"dev","secret":{"secretName":"brain-dev"}}]}}' >/dev/null
   $K wait --for=condition=Ready pod/loader --timeout=60s >/dev/null; sleep 5; }
 loader_end() {   # -> summary line; checks every confirmed id is present exactly once with exactly one probe fact
   $K wait --for=jsonpath='{.status.phase}'=Succeeded pod/loader --timeout=600s >/dev/null
@@ -46,10 +46,10 @@ PYX
 do_images() {
   for v in ops-a ops-b; do
     arg=; [ $v = ops-b ] && arg="--build-arg TEST_STEP=5"
-    docker build -q --memory 2g -f deploy/Dockerfile --build-arg BRAIN_BUILD=$v $arg -t $IMG:$v . >$OUT/ops-build-$v.log 2>&1 || { cat $OUT/ops-build-$v.log; exit 1; }
+    docker build -q --memory 2g -f shared/deploy/Dockerfile --build-arg BRAIN_BUILD=$v $arg -t $IMG:$v . >$OUT/ops-build-$v.log 2>&1 || { cat $OUT/ops-build-$v.log; exit 1; }
     kind load docker-image $IMG:$v --name $CL >/dev/null
   done
-  $H upgrade brain deploy/chart $VALS --set image.tag=ops-a --wait --timeout 5m >$OUT/ops-to-a.log 2>&1; rc=$?
+  $H upgrade brain shared/deploy/chart $VALS --set image.tag=ops-a --wait --timeout 5m >$OUT/ops-to-a.log 2>&1; rc=$?
   rec images $([ $rc = 0 ] && echo true || echo false) "ops-a at step 4 serving: $($K logs job/brain-migrate 2>&1 | tail -1)"
 }
 
@@ -59,7 +59,7 @@ do_backup() {
   $K exec $(PGP) -- pg_dump -U postgres -Fc state >$F || { rec backup false "pg_dump failed"; return; }
   ROLES=$($K exec $(PGP) -- pg_dumpall -U postgres --roles-only | grep -E '^(CREATE|ALTER) ROLE core_(owner|rec)\b')
   # the same throwaway server under another name (brain-pgr), same passwords (Secret brain-pg)
-  sed 's/brain-pg\b/brain-pgr/g; s/name: brain-pgr, key/name: brain-pg, key/g' deploy/postgres-local.yaml | $K apply -f - >/dev/null
+  sed 's/brain-pg\b/brain-pgr/g; s/name: brain-pgr, key/name: brain-pg, key/g' shared/deploy/postgres-local.yaml | $K apply -f - >/dev/null
   $K rollout status deploy/brain-pgr --timeout=180s >/dev/null; sleep 3
   echo "$ROLES" | PSQL brain-pgr -d postgres >/dev/null
   $K exec -i $(PGP brain-pgr) -- pg_restore -U postgres -d state --exit-on-error <$F || { rec backup false "pg_restore failed"; return; }
@@ -70,7 +70,7 @@ do_backup() {
   $K create secret generic brain-app-r --from-literal=dsn="host=brain-pgr dbname=state user=core_app password=$pw" --dry-run=client -o yaml | $K apply -f - >/dev/null
   pwp=$($K get secret brain-pg -o jsonpath='{.data.postgres}' | base64 -d)
   $K create secret generic brain-migrate-r --from-literal=dsn="host=brain-pgr dbname=state user=postgres password=$pwp" --dry-run=client -o yaml | $K apply -f - >/dev/null
-  $H upgrade --install brain-r deploy/chart $VALS --set image.tag=ops-a --set secrets.appDsn.name=brain-app-r --set secrets.migrateDsn.name=brain-migrate-r \
+  $H upgrade --install brain-r shared/deploy/chart $VALS --set image.tag=ops-a --set secrets.appDsn.name=brain-app-r --set secrets.migrateDsn.name=brain-migrate-r \
      --set api.replicas=1 --set worker.enabled=false --wait --timeout 5m >$OUT/ops-restore-api.log 2>&1
   # the seed loader in report-only mode (--check, writes nothing) against the source and the copy: the copy must report exactly
   # what the source reports. A drift already on the source (a test edited a seed node) is not the restore's doing; see docs/core-gaps.md.
@@ -88,7 +88,7 @@ do_backup() {
 
 do_upgrade() {
   loader_start 150 upgrade
-  $H upgrade brain deploy/chart $VALS --set image.tag=ops-b --wait --timeout 5m >$OUT/ops-upgrade.log 2>&1; rc=$?
+  $H upgrade brain shared/deploy/chart $VALS --set image.tag=ops-b --wait --timeout 5m >$OUT/ops-upgrade.log 2>&1; rc=$?
   M=$($K logs job/brain-migrate 2>&1 | tail -2 | tr '\n' ' ')
   L=$(loader_end upgrade); R=$($K exec deploy/brain-api -- python -c "import urllib.request;print(urllib.request.urlopen('http://127.0.0.1:8080/readyz').read().decode())")
   ok=false; [ $rc = 0 ] && echo "$L" | grep -q "lost=0 not-exactly-once=0" && echo "$R" | grep -q '"schema": 5' && ok=true

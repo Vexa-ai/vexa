@@ -28,8 +28,8 @@ production `adapters`), so the SAME app runs with real adapters in prod and in-p
 gateway conformance harness — the conformance assertions therefore drive THIS shipped app.
 
 Never imports another domain's internals: the SQLAlchemy models are a self-contained mirror
-(`sessions/models.py`), and contracts (`meetings/contracts/{lifecycle,webhook,invocation}.v1`,
-`runtime/contracts/runtime.v1`, `gateway/contracts/api.v1`) are loaded **by path** (the seam). Deps
+(`sessions/models.py`), and contracts (`meetings/shared/contracts/{lifecycle,webhook,invocation}.v1`,
+`meetings/shared/contracts/runtime.v1`, `meetings/shared/contracts/api.v1`) are loaded **by path** (the seam). Deps
 are pinned in `pyproject.toml`; `scheduling` (croniter) + `webhooks` (redis) are exposed lazily so a
 consumer that only drives the REST surface needs neither.
 

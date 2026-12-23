@@ -95,7 +95,7 @@ def test_someone_outside_the_workspace_does_not_find_it_by_its_link():
 
 # ── N1 across the layers: the gateway's signed shared delegation, through meeting-api's door ─────
 # The gateway forwards `GET /transcripts/by-id/{id}` to a shared delegation (routes.v1 `shared:
-# allow`; core/gateway `test_shared_routes_edge.py` asserts the forward and the token it carries).
+# allow`; meetings/gateway `test_shared_routes_edge.py` asserts the forward and the token it carries).
 # Here that exact token — minted by `signed_headers` from the gateway's validation answer (the
 # identity_token copies are held byte-identical) — passes meeting-api's real door and its refusal.
 
@@ -110,7 +110,7 @@ def _through_the_door(workspace):
     app = FastAPI(dependencies=[Depends(refuse_shared)])
     app.include_router(build_router(store, _NullRedis()))
     app.add_middleware(it.IdentityGuard, verify_key=key.public_key(), service="meeting-api")
-    # the gateway's validation answer for a shared chat's worker (core/gateway test_shared_routes_edge SHARED)
+    # the gateway's validation answer for a shared chat's worker (meetings/gateway test_shared_routes_edge SHARED)
     shared = {"user_id": OWNER, "scopes": ["bot", "tx"], "max_concurrent": 3, "email": "ada@example.com",
               "workspaces": ["ws_1"],
               "delegation": {"regime": "human", "workspaces": ["ws_1"], "shared": True}}

@@ -4,8 +4,8 @@ yet (the first provider, or a new version of the holder, checked against its new
 checked against the holder's installed catalog. The installed record keeps provides. No brain: the folder's own rule."""
 
 import json, os, sys
-BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path[:0] = [BRAIN, os.path.join(BRAIN, "core", "api")]
+BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+sys.path[:0] = [os.path.join(BRAIN, "installer"), os.path.join(BRAIN, "core", "api")]
 from pkg import compiler, install
 from pkg.load import Refused
 

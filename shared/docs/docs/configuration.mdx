@@ -3,7 +3,7 @@ title: "Configuration"
 description: "Every environment variable the stack reads — what it does and its default."
 ---
 
-Vexa is configured by environment variables, set in `deploy/compose/.env` for Docker Compose (seeded
+Vexa is configured by environment variables, set in `meetings/shared/deploy/compose/.env` for Docker Compose (seeded
 from `.env.example` on first `make all`). Defaults below are what the stack falls back to when the
 variable is unset — fine for local evaluation, **not** for anything exposed.
 
@@ -17,9 +17,9 @@ are public.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `TRANSCRIPTION_SERVICE_URL` | — | STT service URL, e.g. `http://<gpu-host>:8083`. Give it the **base URL** (canonical) or the full `…/v1/audio/transcriptions` endpoint — every consumer appends the path only when it is missing, so both shapes behave identically. Point it at the bundled service you deploy separately (`deploy/transcription`) or any OpenAI-compatible endpoint. Unset + default `transcribe_enabled=true` → `POST /bots` answers **503** naming the missing keys (not a silent empty transcript). |
-| `TRANSCRIPTION_SERVICE_TOKEN` | — | STT auth token — must match the `API_TOKEN` of your `deploy/transcription` unit, or a token from `vexa.ai/account`. |
-| `TRANSCRIPTION_MODEL` | `whisper-1` | STT model id sent on every transcription request (the OpenAI-compatible `model` field). **Set it when the backend validates model ids** — Groq (`whisper-large-v3-turbo`), OpenAI (`whisper-1` / `gpt-4o-transcribe`), vLLM/LiteLLM (the served name) — or every request fails `model_not_found`. Ignored by the bundled `deploy/transcription` unit, whose model is its own `MODEL_SIZE`. |
+| `TRANSCRIPTION_SERVICE_URL` | — | STT service URL, e.g. `http://<gpu-host>:8083`. Give it the **base URL** (canonical) or the full `…/v1/audio/transcriptions` endpoint — every consumer appends the path only when it is missing, so both shapes behave identically. Point it at the bundled service you deploy separately (`meetings/transcription/deploy`) or any OpenAI-compatible endpoint. Unset + default `transcribe_enabled=true` → `POST /bots` answers **503** naming the missing keys (not a silent empty transcript). |
+| `TRANSCRIPTION_SERVICE_TOKEN` | — | STT auth token — must match the `API_TOKEN` of your `meetings/transcription/deploy` unit, or a token from `vexa.ai/account`. |
+| `TRANSCRIPTION_MODEL` | `whisper-1` | STT model id sent on every transcription request (the OpenAI-compatible `model` field). **Set it when the backend validates model ids** — Groq (`whisper-large-v3-turbo`), OpenAI (`whisper-1` / `gpt-4o-transcribe`), vLLM/LiteLLM (the served name) — or every request fails `model_not_found`. Ignored by the bundled `meetings/transcription/deploy` unit, whose model is its own `MODEL_SIZE`. |
 | `DEFAULT_TRANSCRIPTION_LANGUAGE` | — | The language bots transcribe in when neither the request nor the person's Settings say: one code, e.g. `de`. With the list below it must be one of them and is the fallback. Helm: `meetingApi.transcriptionLanguage`. A value meeting-api cannot use stops its boot. See [Transcription language](/how-to/transcription-language). |
 | `DEFAULT_TRANSCRIPTION_ALLOWED_LANGUAGES` | — | Codes detection is restricted to, comma-separated with no spaces, e.g. `de,en`. Helm: `meetingApi.transcriptionAllowedLanguages` (a list). |
 | `TRANSCRIBE_ENABLED` | `true` | Deployment-level default for a spawn's `transcribe_enabled` when `POST /bots` does not say. Resolution: **explicit request body wins** → else this env → else `true`. Set `false` for a deliberately no-STT deployment: bots spawn **capture-only** instead of answering 503. Leaving it **empty means `true`** — only an explicit `false`/`0`/`no`/`off` opts out. |
@@ -211,7 +211,7 @@ scripts are fine. How the check works and why it complies:
 
 <Note>
 `DB_POOL_SIZE` / `DB_MAX_OVERFLOW` are pure runtime overrides. On managed Postgres with a hard
-`max_connections`, reconcile them with the per-service connection budget in `deploy/db-budget.json`,
+`max_connections`, reconcile them with the per-service connection budget in `meetings/shared/deploy/db-budget.json`,
 whose accounting is `Σ (replicas × (pool_size + max_overflow)) + reserved ≤ max_connections`.
 The defaults (`5` / `10`) match that budget.
 </Note>
@@ -260,7 +260,7 @@ when `meetingApi.extraEnv` also sets one of them.
 Point the agent at your own model so no inference leaves the network.
 The model must do tool calling: a model served without it ends each turn with the typed fault
 `model-provider` / `no_tool_calling`. On Helm, see [Agent tools on Kubernetes](/deployment-helm-agent-tools)
-and the [chart README](https://github.com/Vexa-ai/vexa/blob/main/deploy/helm/charts/vexa/README.md).
+and the [chart README](https://github.com/Vexa-ai/vexa/blob/main/meetings/shared/deploy/helm/charts/vexa/README.md).
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -270,7 +270,7 @@ and the [chart README](https://github.com/Vexa-ai/vexa/blob/main/deploy/helm/cha
 | `VEXA_LLM_API_KEY` | — | openai-agent: the endpoint's bearer token, secret. Helm: `secrets.llmApiKey` (read by `secretKeyRef`). Leave it unset for an endpoint that needs no key: with `VEXA_RUNNER=openai-agent`, `VEXA_LLM_BASE_URL` alone lets turns run, and no `Authorization` header is sent. With neither a credential nor that endpoint, agent-api refuses every turn. |
 | `VEXA_LLM_EXTRA_BODY` | — | openai-agent: a JSON object merged into every request, e.g. `{"chat_template_kwargs":{"enable_thinking":false}}` for a Qwen. Helm: `models.llmExtraBody`. |
 | `VEXA_MODEL_CATALOG` | — (no catalog) | The models people pick per chat: one JSON object of providers and models, with credentials only as `secret_ref: env:VEXA_MODEL_SECRET_<NAME>`. Refused whole at boot if anything in it is wrong. See [Model catalog](/model-catalog). Helm: `models.catalog`. |
-| `VEXA_MODEL_SECRET_<NAME>` | — | A model provider's credential, named by a catalog `secret_ref: env:VEXA_MODEL_SECRET_<NAME>`, read by agent-api only. A catalog can reach no other variable. Compose and Lite: its own line of `.env`. Helm: `models.catalogSecrets`, from a Secret you name (see the [chart README](https://github.com/Vexa-ai/vexa/blob/main/deploy/helm/charts/vexa/README.md#the-model-catalog)). |
+| `VEXA_MODEL_SECRET_<NAME>` | — | A model provider's credential, named by a catalog `secret_ref: env:VEXA_MODEL_SECRET_<NAME>`, read by agent-api only. A catalog can reach no other variable. Compose and Lite: its own line of `.env`. Helm: `models.catalogSecrets`, from a Secret you name (see the [chart README](https://github.com/Vexa-ai/vexa/blob/main/meetings/shared/deploy/helm/charts/vexa/README.md#the-model-catalog)). |
 | `VEXA_AGENT_MAX_OUTPUT_TOKENS` | — (each harness's own; the claude CLI asks for 32000) | Output-token cap on every model request. claude-code receives it as `CLAUDE_CODE_MAX_OUTPUT_TOKENS`; openai-agent sends it as `max_tokens`; codex does not read it, because Codex has no setting for the model's output cap. Set it when a provider that prices the allowance up front (OpenRouter) refuses a small balance with a 402. |
 | `VEXA_MEETING_MODEL` | — | Model for meeting-time processing. |
 | `ANTHROPIC_API_KEY` | — | Key for Anthropic-backed runners. Read by agent-api only and sealed per turn for the model proxy; no worker holds it. |
@@ -301,13 +301,13 @@ subscription turn is refused. Whether that file stays valid depends on the host 
   Install the bundled sync daemon once:
 
   ```bash
-  deploy/bin/claude-creds-sync/install.sh
+  meetings/shared/deploy/bin/claude-creds-sync/install.sh
   ```
 
   It registers a launchd user agent (`ai.vexa.claude-creds-sync`) that re-exports the
   Keychain into the file every 5 minutes, write-only-on-change, preserving the inode the
   containers mount. `install.sh uninstall` removes it. Details:
-  `deploy/bin/claude-creds-sync/README.md`.
+  `meetings/shared/deploy/bin/claude-creds-sync/README.md`.
 
 The credential-file mount is a single-developer convenience. For a portable setup that
 survives token rotation on any OS, configure an API key or a custom endpoint in
@@ -442,7 +442,7 @@ is shown to every caller, as before.
 | `VEXA_MCP_TOOLS_COHORT` | — (nobody) | The people shown every tool despite the allow-list: user ids, exact addresses and `@domain` entries, comma-separated and case-insensitive; `*` is everyone. The deny-list still applies to them. Helm: `mcp.tools.cohort`. |
 
 To keep existing keys on the 0.12 surface after an upgrade, set the allow-list to the 0.12 tool list
-(`core/gateway/services/mcp/tests/fixtures/tools-list-v0.12.json`, comma-joined) and name the people
+(`meetings/clients/mcp/tests/fixtures/tools-list-v0.12.json`, comma-joined) and name the people
 who try the new tools in the cohort.
 
 **How it works.** The MCP service reads the three settings at boot. On `tools/list` it removes every

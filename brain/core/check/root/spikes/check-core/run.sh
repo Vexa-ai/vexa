@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run by stand/stand.sh (through ./check). Runs every core/tests/NN_*.py in order, one line per test, then the summary.
+# Run by shared/stand/stand.sh (through shared/checks). Runs every core/tests/NN_*.py in order, one line per test, then the summary.
 # CHECK_ONLY="01 04" runs only those tests (the result is then marked partial and never a PASS).
 set -u
 REPO=$(cd -P "$(dirname "$0")/../../../../.." && pwd -P)

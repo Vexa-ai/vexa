@@ -1,6 +1,6 @@
 """gate:contract-conformance — REVERSE (contract ⊆ impl) conformance of the SEALED api.v1 (P8, #591).
 
-`contracts.seal.json` freezes api.v1 to a FILE hash, and the pre-existing conformance proved only the
+`shared/checks/seals/contracts.seal.json` freezes api.v1 to a FILE hash, and the pre-existing conformance proved only the
 forward direction (impl ⊆ contract: every route the service IMPLEMENTS matches a declared spelling).
 That one-directional check is exactly how 0.12 renamed/dropped SIX sealed endpoints and CI stayed green
 (#591): a sealed (path, method) that NO service implements was never asserted, so "sealed api.v1" did
@@ -10,7 +10,7 @@ This is the REVERSE half. For EVERY (path, method) the sealed ``api.v1/api.schem
 asserts the UNION of the two apps that own the public REST surface — the SHIPPED gateway edge
 (``gateway.create_app`` via ``build_gateway``) and the SHIPPED meeting-api (``meeting_api.create_app``,
 the downstream the gateway forwards to) — registers it, OR the route is explicitly accounted for in the
-audited ledger ``core/gateway/contracts/api.v1/KNOWN_GAPS.json``:
+audited ledger ``meetings/shared/contracts/api.v1/KNOWN_GAPS.json``:
 
   * ``owned_elsewhere`` — a prefix forwarded to ANOTHER service (admin-api, agent-api, the mcp service)
     or a gateway-local concern; NOT this pair's responsibility. Reported LOUDLY as ``OWNED-ELSEWHERE``,
@@ -44,14 +44,14 @@ from gateway_conformance.gateway_app import build_gateway
 
 # ── the sealed contract + audited ledger, read BY PATH (the seam — P8) ────────────────────────────
 def _repo_root() -> Path:
-    rel = Path("core") / "gateway" / "contracts" / "api.v1" / "api.schema.json"
+    rel = Path("meetings") / "shared" / "contracts" / "api.v1" / "api.schema.json"
     for parent in Path(__file__).resolve().parents:
         if (parent / rel).is_file():
             return parent
-    raise FileNotFoundError("monorepo root with core/gateway/contracts/api.v1/api.schema.json not found")
+    raise FileNotFoundError("monorepo root with meetings/shared/contracts/api.v1/api.schema.json not found")
 
 
-_CONTRACTS = _repo_root() / "core" / "gateway" / "contracts" / "api.v1"
+_CONTRACTS = _repo_root() / "meetings" / "shared" / "contracts" / "api.v1"
 _API_SCHEMA = _CONTRACTS / "api.schema.json"
 _KNOWN_GAPS = _CONTRACTS / "KNOWN_GAPS.json"
 _GOLDEN = _CONTRACTS / "golden"
@@ -147,7 +147,7 @@ def test_every_sealed_api_v1_route_is_implemented_or_audited():
 
     assert not unaudited, (
         "SEALED api.v1 route(s) that NO service implements and that are NOT audited in "
-        "core/gateway/contracts/api.v1/KNOWN_GAPS.json — a sealed endpoint was renamed or dropped. "
+        "meetings/shared/contracts/api.v1/KNOWN_GAPS.json — a sealed endpoint was renamed or dropped. "
         "RESTORE the route, or (deliberately) add a reasoned KNOWN_GAPS.json row + reconcile api.v1 in a "
         f"lane:contract PR. Unaudited sealed gaps: {unaudited}"
     )

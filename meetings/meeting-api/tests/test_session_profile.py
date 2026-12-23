@@ -54,7 +54,7 @@ VALID = {
 # ── the one definition: the session-profile.v1 contract ─────────────────────────────────────────
 
 def _contract_dir() -> Path:
-    rel = Path("core") / "meetings" / "contracts" / "session-profile.v1"
+    rel = Path("meetings") / "shared" / "contracts" / "session-profile.v1"
     for parent in Path(__file__).resolve().parents:
         if (parent / rel / "session-profile.schema.json").is_file():
             return parent / rel
@@ -81,7 +81,7 @@ def test_vendored_contract_is_the_contract_byte_for_byte():
     vendored = Path(profile_mod.__file__).with_name("session-profile.v1.schema.json")
     assert vendored.read_bytes() == (CONTRACT_DIR / "session-profile.schema.json").read_bytes(), (
         "meeting_api/session_profile/session-profile.v1.schema.json differs from "
-        "core/meetings/contracts/session-profile.v1/session-profile.schema.json — copy the contract over it")
+        "meetings/shared/contracts/session-profile.v1/session-profile.schema.json — copy the contract over it")
 
 
 def test_profile_and_route_are_the_contracts():

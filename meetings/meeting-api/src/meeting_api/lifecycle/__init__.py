@@ -3,7 +3,7 @@
 Front door (P6): import from here, never a deep module path.
 
 The bot emits `lifecycle.v1` LifecycleEvents to its control-plane callback (the
-emitter side is `meetings/services/bot/src/orchestrator.ts`, L4-proven). This brick
+emitter side is `meetings/bot/src/orchestrator.ts`, L4-proven). This brick
 is the RECEIVER: it ingests those events, drives each meeting record's FSM, and
 rejects illegal transitions.
 

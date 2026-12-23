@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The ONE place a release image is named. Every other surface — the candidate map, the release
 // workflows, compose, the Helm chart, Lite, docs — either derives from this module or is checked
-// against it by `release/image-names.test.mjs` (which runs in gates.yml with the other release
+// against it by `shared/checks/release/image-names.test.mjs` (which runs in gates.yml with the other release
 // tests).
 //
 // Name shape: `vexaai/vexa-<service>:<version>`. Until v0.13.3 the service images were published as

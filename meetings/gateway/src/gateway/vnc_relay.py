@@ -4,7 +4,7 @@ A person signs a bot account in by driving a short-lived browser through noVNC i
 browser's websocket opens ``/bot-accounts/sessions/{session_id}/vnc`` at this edge; the edge
 resolves the caller exactly as ``/ws`` does (``ws_auth.ws_credential``: the ``x-api-key`` header,
 or the ``vexa.key.<key>`` subprotocol a browser socket can carry; a key in the URL is refused), holds the key to the scopes of the session's own REST row
-(``GET /bot-accounts/sessions/{session_id}`` in ``core/meetings/routes.v1.json``), and then opens
+(``GET /bot-accounts/sessions/{session_id}`` in ``meetings/meeting-api/routes.v1.json``), and then opens
 a websocket to the SAME path on meeting-api carrying the SAME identity headers an HTTP forward
 stamps — the gateway-identity.v1 claims and their ``X-Vexa-Identity`` signature. meeting-api
 decides whether the caller owns the session (it refuses another person's with 404 / close 4404)

@@ -15,11 +15,11 @@ import { guardTree } from "./test-tree.mjs";
 
 guardTree();
 
-const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
+const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 function fixture(facts, files) {
   const root = mkdtempSync(join(tmpdir(), "parity-"));
-  const all = { "scripts/parity.json": JSON.stringify({ contract: "parity.v1", facts }), ...files };
+  const all = { "shared/checks/parity.json": JSON.stringify({ contract: "parity.v1", facts }), ...files };
   for (const [p, body] of Object.entries(all)) {
     mkdirSync(join(root, dirname(p)), { recursive: true });
     writeFileSync(join(root, p), body);
@@ -315,7 +315,7 @@ test("this repository's manifest still describes the tree, and the tip is green"
 // naming a site, and drifts exactly one copy, so it fails if the gate would not notice.
 function realFixture(id, drift) {
   const fact = loadManifest(REPO).facts.find((f) => f.id === id);
-  assert.ok(fact, `${id} is a fact in scripts/parity.json`);
+  assert.ok(fact, `${id} is a fact in shared/checks/parity.json`);
   assert.equal(fact.enforced, true, `${id} is enforced, not ledgered`);
   const files = {};
   for (const s of fact.sites) files[s.path] = readFileSync(join(REPO, s.path), "utf8");
@@ -338,7 +338,7 @@ test("the seed's unwritten marker: every seed file and flows' copy must match co
 
 test("the Claude Code pin: the worker and Lite images install the same version", () => {
   const { clean, drifted } = realFixture("claude-code-pin", (f) => ({
-    "deploy/lite/Dockerfile.lite": f["deploy/lite/Dockerfile.lite"].replace(/claude-code@[0-9.]+/, "claude-code@2.0.0"),
+    "meetings/shared/deploy/lite/Dockerfile.lite": f["meetings/shared/deploy/lite/Dockerfile.lite"].replace(/claude-code@[0-9.]+/, "claude-code@2.0.0"),
   }));
   try {
     assert.deepEqual(run(clean).errs, []);
@@ -356,12 +356,12 @@ test("forbid_elsewhere sweeps Dockerfiles, which carry no extension", () => {
   }];
   const stray = fixture(facts, {
     "core/worker/Dockerfile": "RUN npm i -g tool@1.2.3\n",
-    "deploy/lite/Dockerfile.lite": "RUN npm i -g tool@1.2.3\n",
+    "meetings/shared/deploy/lite/Dockerfile.lite": "RUN npm i -g tool@1.2.3\n",
   });
   try {
     const e = run(stray).errs;
     assert.equal(e.length, 1);
-    assert.match(e[0], /deploy\/lite\/Dockerfile\.lite:1/);
+    assert.match(e[0], /meetings\/shared\/deploy\/lite\/Dockerfile\.lite:1/);
   } finally { rmSync(stray, { recursive: true, force: true }); }
 });
 

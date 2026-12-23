@@ -5,10 +5,10 @@ Artifact : onnx-community/pyannote-segmentation-3.0
            (an ONNX conversion of pyannote/segmentation-3.0)
 Role     : baked into /opt/hf-cache and loaded OFFLINE at runtime by the mixed
            (Zoom/Teams) speaker-diarization lane — see
-           core/meetings/services/bot/warm-hf-cache.mjs and
-           core/meetings/modules/mixed-pipeline/src/pyannote-segmenter.ts
-Baked by : core/meetings/services/bot/Dockerfile (vexaai/vexa-bot)
-           deploy/lite/Dockerfile.lite            (vexaai/vexa-lite)
+           meetings/bot/warm-hf-cache.mjs and
+           meetings/bot/modules/mixed-pipeline/src/pyannote-segmenter.ts
+Baked by : meetings/bot/Dockerfile (vexaai/vexa-bot)
+           meetings/shared/deploy/lite/Dockerfile.lite            (vexaai/vexa-lite)
 Source   : https://huggingface.co/onnx-community/pyannote-segmentation-3.0
 Upstream : https://huggingface.co/pyannote/segmentation-3.0
 Project  : pyannote.audio — https://github.com/pyannote/pyannote-audio

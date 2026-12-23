@@ -727,7 +727,7 @@ NO_CREDENTIAL = {
 def _invocation_texts():
     from meeting_api.bot_spawn.invocation import _load_schema
 
-    schema = _load_schema(Path("meetings") / "contracts" / "invocation.v1" / "invocation.schema.json")
+    schema = _load_schema(Path("meetings") / "shared" / "contracts" / "invocation.v1" / "invocation.schema.json")
     return [(f"{shape}.{name}", name) for shape, d in schema["$defs"].items()
             for name, field in (d.get("properties") or {}).items()
             if "string" in (field["type"] if isinstance(field.get("type"), list) else [field.get("type")]) and "enum" not in field]

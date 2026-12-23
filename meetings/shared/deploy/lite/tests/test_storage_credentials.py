@@ -13,8 +13,8 @@ import re
 import subprocess
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
-LITE = ROOT / "deploy" / "lite"
+ROOT = Path(__file__).resolve().parents[5]
+LITE = ROOT / "meetings" / "shared" / "deploy" / "lite"
 SCRIPT = LITE / "storage-credentials.sh"
 MAKEFILE = LITE / "Makefile"
 ENTRYPOINT = LITE / "entrypoint.sh"
@@ -77,7 +77,7 @@ def test_one_refused_list():
     make = re.search(r"^STORAGE_PUBLISHED := (.*)$", MAKEFILE.read_text(), flags=re.M).group(1)
     entry = re.search(r'^\s*(""\|vexa-access-key[^)]*)\)$', ENTRYPOINT.read_text(), flags=re.M).group(1)
     compose = re.search(r'case "\$\$ROOT_ACCESS_KEY" in\n\s*(\S+)\)',
-                        (ROOT / "deploy" / "compose" / "docker-compose.yml").read_text()).group(1)
+                        (ROOT / "meetings" / "shared" / "deploy" / "compose" / "docker-compose.yml").read_text()).group(1)
     assert script == make == entry == compose
 
 

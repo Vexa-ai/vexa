@@ -1,7 +1,7 @@
-# meetings/eval — live and offline evaluation of the meetings domain
+# meetings/shared/checks/eval — live and offline evaluation of the meetings domain
 
 The meetings domain's L4 in the validation pyramid (L1 contract → L2 unit → L3 integration → L4
-live+eval, `docs/docs/governance/architecture.mdx`): a real meeting, scored. Beside it, tools to debug a
+live+eval, `shared/docs/docs/governance/architecture.mdx`): a real meeting, scored. Beside it, tools to debug a
 transcript offline from a recorded signal.
 
 | Part | What it is |
@@ -31,7 +31,7 @@ transcript offline from a recorded signal.
 | `replay-test` | the deterministic offline replay (`gate:replay`) | nothing |
 | `flag-test` | the offline flag → store → replay-routing check | nothing |
 
-"A local desktop" is [`@vexa/desktop`](../services/desktop): ingest on `ws://localhost:9099`, transcripts
+"A local desktop" is [`@vexa/desktop`](../../../desktop): ingest on `ws://localhost:9099`, transcripts
 on `http://localhost:8056`. STT is `TRANSCRIPTION_SERVICE_URL` and `TRANSCRIPTION_SERVICE_TOKEN`.
 
 ## Score a live meeting
@@ -41,10 +41,10 @@ when. The captured `transcript.v1` is then scored against that truth. The leakag
 content (a clip says *"Boris here…"*), so it holds under inexact overlap timing.
 
 The settings file and the clips are never committed. By default the settings file is
-`core/meetings/eval/secrets.env`, which git and the image builds ignore; `SECRETS` names another path:
+`meetings/shared/checks/eval/secrets.env`, which git and the image builds ignore; `SECRETS` names another path:
 
 ```bash
-cd core/meetings/eval
+cd meetings/shared/checks/eval
 cp secrets.env.example secrets.env     # then fill it in (or keep it elsewhere and export SECRETS)
 export EVAL_CACHE                      # EVAL_CACHE: the directory of generated clips
 ./bin/eval.sh launch
@@ -77,14 +77,14 @@ the bots refused.
 ## Debug a transcript offline
 
 1. **Record.** A bot started with `VEXA_CAPTURE_SIGNAL=1`, or for an account or deployment where signal
-   capture is on, stores what it captured as [`captured-signal.v1`](../contracts/captured-signal.v1).
+   capture is on, stores what it captured as [`captured-signal.v1`](../../contracts/captured-signal.v1).
    `replay` also reads the older `capture.v1` tapes.
 2. **Check the signal.** `capture` first: a silent or missing channel is a capture fault, not a pipeline
    one.
 3. **Reproduce.** `replay` the file into a local desktop, then `analyze`. The file is the regression
    test.
 4. **Fix and repeat.** Mid-sentence cuts and duplicates should fall without new unbound speakers or
-   merged ones. Cuts are fixed in the segmenter ([`mixed-pipeline`](../modules/mixed-pipeline)), not by
+   merged ones. Cuts are fixed in the segmenter ([`mixed-pipeline`](../../../bot/modules/mixed-pipeline)), not by
    merging text afterwards: by then Whisper has already seen the broken context.
 5. **Check for loss.** `benchmark` compares the live transcript with a full re-transcription. On clips
    that repeat, a repeated phrase can hide a loss in the overall recall; read the `misplaced` count and
@@ -108,13 +108,13 @@ The two that need no meeting, model or server, from the repository root:
 
 ```bash
 pnpm --filter @vexa/bot run replay        # replays the committed signal through the real pipeline
-node core/meetings/eval/flag.test.mjs     # flagged-issue.v1 → store → replay route
+node meetings/shared/checks/eval/flag.test.mjs     # flagged-issue.v1 → store → replay route
 ```
 
 `replay` runs the fixture twice with a fixed STT stand-in and asserts identical output, the expected
 speaker order and conformance to `transcript.v1`.
 
-To file defects from a transcript as [`flagged-issue.v1`](../contracts/flagged-issue.v1) records that
+To file defects from a transcript as [`flagged-issue.v1`](../../contracts/flagged-issue.v1) records that
 point at the signal they came from:
 
 ```bash

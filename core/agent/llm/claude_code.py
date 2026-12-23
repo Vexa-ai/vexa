@@ -478,7 +478,7 @@ def _cli_env() -> dict[str, str]:
     # names (the dispatch stamps it). The CLI sends it as its bearer; the proxy sends the real one.
     # On the deployment's SUBSCRIPTION route the CLI signs in itself — with the OAuth token the
     # dispatch stamped for that route, or its credential file — and calls Anthropic directly: a
-    # consumer credential is never moved into a proxy (docs/docs/model-credentials-licensing.mdx).
+    # consumer credential is never moved into a proxy (shared/docs/docs/model-credentials-licensing.mdx).
     if os.environ.get(SUBJECT_ROUTE_ENV) == "subscription":
         oauth = (os.environ.get("CLAUDE_CODE_OAUTH_TOKEN") or "").strip()
         if oauth:

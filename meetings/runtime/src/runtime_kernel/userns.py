@@ -21,7 +21,7 @@ Engine's default profile plus one rule). Lite runs its container under it; the d
 meeting bot's own container under it (:func:`container_profile`); on Kubernetes the chart installs it
 on the nodes and bot Pods name it (``RUNTIME_K8S_BOT_SECCOMP_PROFILE``). Its licence is beside it.
 
-Standard library only: the Lite service wrapper (deploy/lite/bin/no-user-namespaces) loads this file
+Standard library only: the Lite service wrapper (meetings/shared/deploy/lite/bin/no-user-namespaces) loads this file
 on its own, outside the runtime's package.
 """
 from __future__ import annotations

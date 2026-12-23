@@ -4,7 +4,7 @@
  * transcript.v1 conforming to the sealed schema. The offline contract is pinned by
  * pipeline-conformance.test.ts (stub STT); this adds the REAL backend + real audio.
  *
- * Skipped without VEXA_TX_KEY + EVAL_CACHE (the TTS clip pool, e.g. core/meetings/eval/cache) — same
+ * Skipped without VEXA_TX_KEY + EVAL_CACHE (the TTS clip pool, e.g. meetings/shared/checks/eval/cache) — same
  * skip-where-no-backend pattern as the runtime docker/k8s tests. turbo passes those env through.
  * Run: VEXA_TX_KEY=… EVAL_CACHE=/path/to/cache npx tsx src/pipeline-realstt.live.test.ts
  */
@@ -27,7 +27,7 @@ if (!KEY || !CACHE || !SPK.every((s) => existsSync(join(CACHE, `${s.key}.json`))
 }
 
 const here = dirname(fileURLToPath(import.meta.url));
-const schema = JSON.parse(readFileSync(resolve(here, "../../../contracts/transcript.v1/transcript.schema.json"), "utf-8"));
+const schema = JSON.parse(readFileSync(resolve(here, "../../../../shared/contracts/transcript.v1/transcript.schema.json"), "utf-8"));
 const ajv = new Ajv2020({ strict: false });
 addFormats(ajv);
 const validateSeg = ajv.compile({ $schema: "https://json-schema.org/draft/2020-12/schema", $defs: schema.$defs, $ref: "#/$defs/TranscriptSegment" });

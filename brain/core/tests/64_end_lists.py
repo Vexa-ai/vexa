@@ -14,7 +14,7 @@ from lib import *
 sys.path.insert(0, os.path.join(REPO, "core", "api"))
 import server as S
 import limits as LM
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))); from pkg.corepath import seed_root   # noqa: E402 (core/brain/; PKG_SEED: the stand seed)
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "installer"))); from pkg.corepath import seed_root   # noqa: E402 (brain/; PKG_SEED: the stand seed)
 J = json.dumps
 
 DB = "core_end_lists"

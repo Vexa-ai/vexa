@@ -97,6 +97,6 @@ agent-api and flows-api together.
 
 ## Validate
 `node validate.mjs [--check]` — ajv2020 + ajv-formats, every golden against its `$def` (gate:schema).
-Sealed in `contracts.seal.json` (gate:contract-version): an additive change re-seals with `pnpm seal:contracts` in a `lane:contract` PR; a breaking one is `identity.v2`.
+Sealed in `shared/checks/seals/contracts.seal.json` (gate:contract-version): an additive change re-seals with `pnpm seal:contracts` in a `lane:contract` PR; a breaking one is `identity.v2`.
 
-_Governed by `docs/docs/governance/architecture.mdx` (P1–P12). This folder owns one concern; its public surface is its `index`/contract; it may depend only on what the dependency-rules allow._
+_Governed by `shared/docs/docs/governance/architecture.mdx` (P1–P12). This folder owns one concern; its public surface is its `index`/contract; it may depend only on what the dependency-rules allow._

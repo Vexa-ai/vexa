@@ -175,13 +175,13 @@ check("automation: for_each when takes an op tree", A.check_automation(dict(B, t
 check("automation: on_fail when takes an op tree", A.check_automation(dict(B, on_fail=[{"when": {"all": [op("eq", g("failure.reason"), "drift")]}, "step": B["steps"][0]}])) is None)
 try:
     import jsonschema
-    S = json.load(open(os.path.join(HERE, "..", "contracts", "automation.v1", "automation.schema.json")))
+    S = json.load(open(os.path.join(HERE, "..", "..", "shared", "contracts", "automation.v1", "automation.schema.json")))
     v = jsonschema.Draft202012Validator({"$ref": "#/$defs/when1", "$defs": S["$defs"]})
     for x, want in (({"all": [op("eq", g(P), 1)]}, True), ({"all": [{"any": [{"all": [op("not", op("eq", g(P), 1))]}]}]}, True),
                     ({"all": [op("http", g(P))]}, False), ({"all": [{"path": P, "op": "eq", "args": [1]}]}, False)):
         check("schema: when %s %s" % (json.dumps(x)[:60], "accepted" if want else "refused"), v.is_valid(x) == want)
 except ImportError:
-    print("skip schema checks: no jsonschema here (deploy/bin/contractgoldens runs them in ./check)")
+    print("skip schema checks: no jsonschema here (shared/deploy/bin/contractgoldens runs them in shared/checks)")
 
 print("%s: %d failed" % ("PASS" if not failed else "FAIL", failed))
 sys.exit(1 if failed else 0)

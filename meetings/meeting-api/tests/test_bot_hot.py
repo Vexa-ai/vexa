@@ -28,7 +28,7 @@ from meeting_api.lifecycle import meet_respawn
 from meeting_api.lifecycle.machine import LifecycleSink
 from meeting_api.webhooks.delivery import _INTERNAL_DATA_KEYS
 
-CONTRACT = Path(__file__).resolve().parents[5] / "core/meetings/contracts/bot-hot.v1"
+CONTRACT = Path(__file__).resolve().parents[3] / "meetings/shared/contracts/bot-hot.v1"
 SCHEMA = json.loads((CONTRACT / "bot-hot.schema.json").read_text())
 KEY = Ed25519PrivateKey.generate()
 ROOM = "abc-defg-hij"
@@ -92,9 +92,9 @@ def bots(content, **kw):
 # ── bounds ────────────────────────────────────────────────────────────────────────────────────
 
 def test_bounds_are_read_from_the_code_that_uses_them():
-    core = Path(__file__).resolve().parents[5] / "core/meetings"
-    assert bh.BOUNDS == json.loads((core / "modules/join/src/join-policy.bounds.json").read_text())
-    assert bh.SETTING_BOUNDS == json.loads((core / "services/bot/hot/settings.bounds.json").read_text())
+    bot = Path(__file__).resolve().parents[2] / "bot"
+    assert bh.BOUNDS == json.loads((bot / "modules/join/src/join-policy.bounds.json").read_text())
+    assert bh.SETTING_BOUNDS == json.loads((bot / "hot/settings.bounds.json").read_text())
     for table in (bh.BOUNDS, bh.SETTING_BOUNDS):
         for group, fields in table.items():
             for name, b in fields.items():

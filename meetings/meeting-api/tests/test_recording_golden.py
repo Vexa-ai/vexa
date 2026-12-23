@@ -3,10 +3,10 @@
 The cloud meeting-api's ``build_recording_master`` must reproduce the SHARED
 recording.v1 golden vectors byte-for-byte. These are the SAME vectors the Node twin
 (``@vexa/recording``) is tested against in
-``meetings/modules/recording/src/golden.test.ts`` — a pass on BOTH = the two
+``meetings/bot/modules/recording/src/golden.test.ts`` — a pass on BOTH = the two
 deliberate implementations are provably in sync (no drift).
 
-Source of truth: ``meetings/modules/recording/src/contracts/golden/``. The vectors
+Source of truth: ``meetings/bot/modules/recording/src/contracts/golden/``. The vectors
 are loaded BY PATH (walk up to the monorepo root, mirroring the agent-api consumer
 test), not by importing the recording module's code — the goldens are the seam.
 """
@@ -22,7 +22,7 @@ import pytest
 from meeting_api import build_recording_master
 
 # The committed recording.v1 golden vectors (the spec, P8), relative to the repo root.
-_GOLDEN_REL = "meetings/modules/recording/src/contracts/golden"
+_GOLDEN_REL = "meetings/bot/modules/recording/src/contracts/golden"
 
 
 def _golden_dir() -> Path:
@@ -42,7 +42,7 @@ def test_golden_dir_present():
     paths = _vector_paths()
     assert paths, (
         f"no golden vectors under {_golden_dir()} "
-        "(run: node meetings/modules/recording/src/contracts/golden/generate.mjs)"
+        "(run: node meetings/bot/modules/recording/src/contracts/golden/generate.mjs)"
     )
 
 

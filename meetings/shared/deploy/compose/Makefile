@@ -1,4 +1,4 @@
-# deploy/compose — the v0.12 control-plane stack (P4) + its readiness proof (P5, gate:compose).
+# meetings/shared/deploy/compose — the v0.12 control-plane stack (P4) + its readiness proof (P5, gate:compose).
 #
 # The stack-readiness proof (tests/stack_test.py) owns the full up→prove→down lifecycle in its
 # session fixture, so `make stack-test` is the one entrypoint the gate calls. The bare up/down
@@ -11,7 +11,7 @@ COMPOSE  = docker compose -p $(PROJECT) -f docker-compose.yml
 # Install pulls the published bot (vexaai/vexa-bot:$IMAGE_TAG — release-validated).
 # `make bot` builds from source into the LOCAL namespace (vexa/, like vexa/meet-join-env:dev) so a
 # source build can never shadow the published pointer (#569).
-REPO_ROOT := $(abspath ../..)
+REPO_ROOT := $(abspath ../../../..)
 BOT_IMAGE ?= vexa/vexa-bot:dev
 
 .PHONY: stack-test stack-test-bot stack-test-mock stack-test-v010 provision-token up dev digest-audit down destroy help build ps logs bot _preflight _bot_check _creds_check _access _storage_note migrate-storage rotate-db-password
@@ -64,7 +64,7 @@ stack-test-chaos:
 	COMPOSE_CHAOS=1 MOCK_BOT=1 BROWSER_IMAGE=$(BROWSER_IMAGE) ./bin/stack-test chaos_test.py
 
 ## stack-test-mock — the FULL control-plane lifecycle at L3 via the mock bot (A:V1). Needs mock-bot:dev
-## (build: docker build -f ../../core/meetings/services/bot/Dockerfile.mock -t mock-bot:dev ../../). Runs
+## (build: docker build -f ../../../bot/Dockerfile.mock -t mock-bot:dev ../../../../). Runs
 ## the always-on subset PLUS the MOCK_BOT scenarios (normal/reject/crash/timeout/emit/stop/max-bots/
 ## speak/canAccess) — no browser/STT. Pass COMPOSE_PROJECT to isolate on a shared host.
 stack-test-mock:
@@ -174,7 +174,7 @@ _preflight:
 ## BOT_IMAGE so the runtime spawns your build.
 bot:
 	@echo "→ [1/2] join-env base: vexa/meet-join-env:dev"
-	docker build -f $(REPO_ROOT)/core/meetings/modules/join/Dockerfile.env -t vexa/meet-join-env:dev $(REPO_ROOT)/core/meetings/modules/join
+	docker build -f $(REPO_ROOT)/meetings/bot/modules/join/Dockerfile.env -t vexa/meet-join-env:dev $(REPO_ROOT)/meetings/bot/modules/join
 	@echo "→ [2/2] meeting bot: $(BOT_IMAGE)"
 	@# VEXA_IMAGE_VERSION stamps the build into every captured-signal tape this image produces
 	@# (telemetry.ts sessionHeader/sidecarHeader). A dirty tree still stamps its HEAD sha — the tape
@@ -182,7 +182,7 @@ bot:
 	@# approximately rather than falsely precisely.
 	docker build -t $(BOT_IMAGE) \
 	  --build-arg VEXA_IMAGE_VERSION=$$(git -C $(REPO_ROOT) rev-parse --short HEAD 2>/dev/null || echo unknown) \
-	  -f $(REPO_ROOT)/core/meetings/services/bot/Dockerfile $(REPO_ROOT)
+	  -f $(REPO_ROOT)/meetings/bot/Dockerfile $(REPO_ROOT)
 	@_rt=$$($(COMPOSE) ps -q runtime 2>/dev/null); _live=""; \
 	 [ -n "$$_rt" ] && _live=$$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' $$_rt 2>/dev/null \
 	   | grep '^BROWSER_IMAGE=' | cut -d= -f2-); \
@@ -210,7 +210,7 @@ _bot_check:
 	   case "$$_bi" in \
 	     vexaai/*) echo "      It is PUBLISHED — pull it:  docker pull $$_bi";; \
 	     *)        echo "      It looks locally-built (dev path) — build it:"; \
-	               echo "          make -C deploy/compose bot   (tags $(BOT_IMAGE))";; \
+	               echo "          make -C meetings/shared/deploy/compose bot   (tags $(BOT_IMAGE))";; \
 	   esac; \
 	   echo "      Bots will FAIL TO JOIN until the image exists."; \
 	   echo "═══════════════════════════════════════════════════════════"; \
@@ -234,7 +234,7 @@ _creds_check:
 	     echo "      TRANSCRIPTION_SERVICE_TOKEN empty in .env)."; \
 	     echo "      Bots will join and record but produce NO transcript."; \
 	     echo "      Get a free token at https://vexa.ai/account (or self-host"; \
-	     echo "      deploy/transcription), set both, then: make all"; \
+	     echo "      meetings/transcription/deploy), set both, then: make all"; \
 	   fi; \
 	   if [ $$stt -eq 1 ] && [ $$model -eq 1 ]; then echo "  ─────────────────────────────────────────────────────────"; fi; \
 	   if [ $$model -eq 1 ]; then \
@@ -247,13 +247,13 @@ _creds_check:
 	   echo ""; \
 	 fi
 ## migrate-storage — upgrading a stack that ran MinIO: copy every object from the old MinIO into the
-## `storage` service and verify each one by SHA-256 (deploy/storage/migrate-from-minio.sh + s3_copy.py,
+## `storage` service and verify each one by SHA-256 (meetings/shared/deploy/storage/migrate-from-minio.sh + s3_copy.py,
 ## run with the meeting-api image's Python). Resumable; deletes nothing; the old volume is only read.
 ## It reads through the old `minio` container while Compose still runs it as an orphan, else through a
 ## temporary MinIO started from that container's image, else LEGACY_MINIO_IMAGE if it is on this
 ## machine (nothing is pulled). The new storage uses the .env MINIO_* pair; the old MinIO the pair
 ## mint-dev-env.sh kept as LEGACY_MINIO_* when it replaced a published one, else the same MINIO_* pair.
-## Guide: docs/docs/upgrade-from-minio.mdx.
+## Guide: shared/docs/docs/upgrade-from-minio.mdx.
 LEGACY_MINIO_CONTAINER ?= $(PROJECT)-minio-1
 LEGACY_MINIO_VOLUME    ?= $(PROJECT)_minio-data
 LEGACY_MINIO_IMAGE     ?=
@@ -272,8 +272,8 @@ migrate-storage:
 	LEGACY_SECRET_KEY="$${LEGACY_MINIO_SECRET_KEY:-$${LSK:-$$SK}}" LEGACY_BUCKET="$${LEGACY_MINIO_BUCKET:-$$BK}" \
 	TARGET_ENDPOINT=http://storage:9000 TARGET_ACCESS_KEY="$$AK" TARGET_SECRET_KEY="$$SK" TARGET_BUCKET="$$BK" \
 	STORAGE_VOLUME=$(PROJECT)_storage-data RUN_IMAGE="vexaai/vexa-meeting-api:$$TAG" RUN_PYTHON=python \
-	TOOLS_DIR=$(REPO_ROOT)/deploy/storage NAME_PREFIX=$(PROJECT) RETRY_HINT="make -C deploy/compose migrate-storage" \
-	COPY_ARGS="$(COPY_ARGS)" $(REPO_ROOT)/deploy/storage/migrate-from-minio.sh
+	TOOLS_DIR=$(REPO_ROOT)/meetings/shared/deploy/storage NAME_PREFIX=$(PROJECT) RETRY_HINT="make -C meetings/shared/deploy/compose migrate-storage" \
+	COPY_ARGS="$(COPY_ARGS)" $(REPO_ROOT)/meetings/shared/deploy/storage/migrate-from-minio.sh
 
 ## down — remove containers and the network; keep all data volumes.
 down:

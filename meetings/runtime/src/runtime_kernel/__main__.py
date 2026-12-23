@@ -4,7 +4,7 @@ Serves ``runtime_kernel.api.create_app(Runtime(backend=<env-selected>, profiles=
 — the runtime.v1 operation surface that spawns bot/agent workloads. The backend is chosen by
 ``RUNTIME_BACKEND`` (default ``docker``): ``docker`` talks to the host socket API (compose mounts
 ``/var/run/docker.sock``), ``k8s`` spawns Pods through the API server under the runtime's ServiceAccount/RBAC
-(deploy/helm), ``process`` runs child processes. Images come from env (BROWSER_IMAGE / AGENT_IMAGE).
+(meetings/shared/deploy/helm), ``process`` runs child processes. Images come from env (BROWSER_IMAGE / AGENT_IMAGE).
 
 Exposed via ``app`` (PEP 562, built on first access) so ``uvicorn runtime_kernel.api:app`` /
 ``python -m runtime_kernel`` both resolve it without constructing the app at mere import time.
@@ -95,7 +95,7 @@ def _start_ticker(scheduler) -> None:
 def _build_backend(network_envs: tuple[str, ...] = ()):
     """Select the spawn backend from ``RUNTIME_BACKEND`` (default ``docker``). compose/desktop run
     ``docker`` (host socket API); a k8s deployment runs ``k8s`` (spawns Pods through the API server under the
-    runtime's ServiceAccount/RBAC — see deploy/helm runtime RBAC). ``process`` is the no-container
+    runtime's ServiceAccount/RBAC — see meetings/shared/deploy/helm runtime RBAC). ``process`` is the no-container
     fallback. Same Backend port across all three, so the runtime.v1 lifecycle is identical."""
     kind = os.getenv("RUNTIME_BACKEND", "docker").strip().lower()
     if kind == "k8s":

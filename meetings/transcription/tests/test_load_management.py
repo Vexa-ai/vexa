@@ -223,7 +223,7 @@ def test_a_fresh_job_can_start_while_the_pool_is_full_of_hung_jobs():
 
 
 # --- the CPU-model startup warning: which MODEL_SIZE family it should fire for -----------------
-# deploy/transcription/docker-compose.cpu.yml already documents the CPU-safe/unsafe split (its
+# meetings/transcription/deploy/docker-compose.cpu.yml already documents the CPU-safe/unsafe split (its
 # own default `small` keeps pace; `medium` sheds load with 503 and gets NO transcript) - the
 # heuristic here must match that split, not invent its own, and must not flag `distil-large-v3`
 # (a model distilled specifically to be faster) just because it contains the substring "large".

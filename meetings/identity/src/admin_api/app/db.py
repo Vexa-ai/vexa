@@ -23,7 +23,7 @@ def configure(
 
     ``pool_size`` / ``max_overflow`` steer the async engine's connection pool so an operator can fit
     a managed-Postgres ``max_connections`` ceiling (the mitigation the 2026-04-21 pool-exhaustion
-    outage required; the ceiling ``deploy/db-budget.json`` audits). ``None`` for either → omit the
+    outage required; the ceiling ``meetings/shared/deploy/db-budget.json`` audits). ``None`` for either → omit the
     kwarg and fall back to SQLAlchemy's framework default (pool_size 5 + max_overflow 10 = 15),
     exactly the pre-#635 behavior. The ``connect_args`` (asyncpg/pgbouncer statement-cache compat)
     is preserved unconditionally.

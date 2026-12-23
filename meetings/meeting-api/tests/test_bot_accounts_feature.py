@@ -16,7 +16,7 @@ from starlette.websockets import WebSocketDisconnect
 from meeting_api.bot_accounts import feature
 from test_bot_accounts import OWNER, Rig
 
-AGENT_FEATURES = (pathlib.Path(__file__).resolve().parents[4] / "agent" / "control_plane" / "features.py")
+AGENT_FEATURES = (pathlib.Path(__file__).resolve().parents[3] / "core" / "agent" / "control_plane" / "features.py")
 
 PUBLIC = [
     ("GET", "/bot-accounts"),

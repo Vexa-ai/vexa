@@ -16,15 +16,15 @@ import { guardTree } from "./test-tree.mjs";
 
 guardTree();
 
-const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
+const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const BLOCK = (() => {
   const text = readFileSync(join(REPO, ".gitignore"), "utf8");
   const b = blockOf(text);
   return text.slice(b.index, b.end) + "\n";
 })();
-const FACT = JSON.parse(readFileSync(join(REPO, "scripts/parity.json"), "utf8")).facts.find((f) => f.id === PARITY_FACT_ID);
-const JOIN = "core/meetings/contracts/sdk-join.v1";
-const CAPTURE = "core/meetings/contracts/sdk-capture.v1";
+const FACT = JSON.parse(readFileSync(join(REPO, "shared/checks/parity.json"), "utf8")).facts.find((f) => f.id === PARITY_FACT_ID);
+const JOIN = "meetings/shared/contracts/sdk-join.v1";
+const CAPTURE = "meetings/shared/contracts/sdk-capture.v1";
 const ROW = { name: "Fixture SDK", link: "meetingsdk", license: "LicenseRef-Fixture", contracts: [JOIN, CAPTURE], subprocess: `${dirname(NATIVE_DIR)}/worker.cjs`, reason: "fixture", approved: "fixture" };
 
 function fixture(over = {}) {
@@ -32,18 +32,18 @@ function fixture(over = {}) {
   const files = {
     ".gitignore": "node_modules/\n" + BLOCK,
     ".dockerignore": "node_modules/\n" + BLOCK,
-    "deploy/lite/Dockerfile.lite.dockerignore": "**/node_modules\n" + BLOCK,
-    "scripts/parity.json": JSON.stringify({ contract: "parity.v1", facts: [FACT] }),
-    "license-exceptions.json": JSON.stringify({ categoryB: [{ package: "Qt5Core", link: "Qt5Core", reason: "fixture" }], operatorSupplied: [ROW] }),
-    "contracts.seal.json": JSON.stringify({ [JOIN]: "a", [CAPTURE]: "b" }),
+    "meetings/shared/deploy/lite/Dockerfile.lite.dockerignore": "**/node_modules\n" + BLOCK,
+    "shared/checks/parity.json": JSON.stringify({ contract: "parity.v1", facts: [FACT] }),
+    "shared/docs/licenses/license-exceptions.json": JSON.stringify({ categoryB: [{ package: "Qt5Core", link: "Qt5Core", reason: "fixture" }], operatorSupplied: [ROW] }),
+    "shared/checks/seals/contracts.seal.json": JSON.stringify({ [JOIN]: "a", [CAPTURE]: "b" }),
     [`${NATIVE_DIR}/README.md`]: "# Native wrapper\n",
     [`${NATIVE_DIR}/binding.gyp`]: '{"targets":[{"libraries":["-L<(zoom_sdk_dir)","-lmeetingsdk","<!@(pkg-config --libs Qt5Core)"]}]}\n',
     [`${NATIVE_DIR}/zoom_wrapper.cpp`]: "// wrapper\n",
     [`${dirname(NATIVE_DIR)}/worker.cjs`]: "// worker\n",
-    "core/meetings/services/bot/src/index.ts": "export const lane = 'browser';\n",
-    "core/meetings/services/bot/package.json": JSON.stringify({ name: "bot", scripts: { test: "node --test" } }),
-    "deploy/compose/docker-compose.yml": "services:\n  bot:\n    image: vexaai/bot\n",
-    "deploy/compose/README.md": "The native-meeting path is not part of Compose.\n",
+    "meetings/bot/src/index.ts": "export const lane = 'browser';\n",
+    "meetings/bot/package.json": JSON.stringify({ name: "bot", scripts: { test: "node --test" } }),
+    "meetings/shared/deploy/compose/docker-compose.yml": "services:\n  bot:\n    image: vexaai/bot\n",
+    "meetings/shared/deploy/compose/README.md": "The native-meeting path is not part of Compose.\n",
     ...over,
   };
   for (const [p, body] of Object.entries(files)) {
@@ -100,14 +100,14 @@ test("the three exclusion blocks are one fact: a drifted build context fails par
     const e = errsOf(root);
     assert.ok(e.some((x) => x.includes("DISAGREE") && x.includes(".dockerignore")), e.join("\n"));
   });
-  withFixture({ "scripts/parity.json": JSON.stringify({ contract: "parity.v1", facts: [] }) }, (root) => {
+  withFixture({ "shared/checks/parity.json": JSON.stringify({ contract: "parity.v1", facts: [] }) }, (root) => {
     assert.ok(errsOf(root).some((x) => x.includes(`no "${PARITY_FACT_ID}" fact`)));
   });
-  withFixture({ "scripts/parity.json": JSON.stringify({ contract: "parity.v1", facts: [{ ...FACT, sites: FACT.sites.slice(0, 2) }] }) }, (root) => {
+  withFixture({ "shared/checks/parity.json": JSON.stringify({ contract: "parity.v1", facts: [{ ...FACT, sites: FACT.sites.slice(0, 2) }] }) }, (root) => {
     assert.ok(errsOf(root).some((x) => /must name exactly/.test(x)));
   });
-  withFixture({ "deploy/lite/Dockerfile.lite.dockerignore": "**/node_modules\n" }, (root) => {
-    assert.ok(errsOf(root).some((x) => x.includes("deploy/lite/Dockerfile.lite.dockerignore carries 0")));
+  withFixture({ "meetings/shared/deploy/lite/Dockerfile.lite.dockerignore": "**/node_modules\n" }, (root) => {
+    assert.ok(errsOf(root).some((x) => x.includes("meetings/shared/deploy/lite/Dockerfile.lite.dockerignore carries 0")));
   });
 });
 
@@ -125,20 +125,20 @@ test("the block re-includes only tracked, named, non-payload source under the na
 
 test("a stock surface that names the native path fails; prose and the ignore block do not", () => {
   withFixture({
-    "deploy/compose/docker-compose.yml": "services:\n  bot:\n    environment:\n      ZOOM_SDK_DIR: /opt/sdk\n",
-    "core/meetings/services/bot/src/index.ts": "import { createSdkJoinSession } from '@vexa/join/node';\n",
+    "meetings/shared/deploy/compose/docker-compose.yml": "services:\n  bot:\n    environment:\n      ZOOM_SDK_DIR: /opt/sdk\n",
+    "meetings/bot/src/index.ts": "import { createSdkJoinSession } from '@vexa/join/node';\n",
   }, (root) => {
     const e = errsOf(root).filter((x) => x.startsWith("unreferenced:"));
-    assert.ok(e.some((x) => x.includes("deploy/compose/docker-compose.yml:4") && x.includes("ZOOM_SDK_")), e.join("\n"));
-    assert.ok(e.some((x) => x.includes("core/meetings/services/bot/src/index.ts:1") && x.includes("@vexa/join/node")));
+    assert.ok(e.some((x) => x.includes("meetings/shared/deploy/compose/docker-compose.yml:4") && x.includes("ZOOM_SDK_")), e.join("\n"));
+    assert.ok(e.some((x) => x.includes("meetings/bot/src/index.ts:1") && x.includes("@vexa/join/node")));
     assert.ok(!e.some((x) => x.includes("README.md") || x.includes("dockerignore")), "prose and the exclusion block are not wiring");
   });
 });
 
 test("a manifest that fetches or builds the payload fails", () => withFixture({
-  "core/meetings/services/bot/package.json": JSON.stringify({ name: "bot", scripts: { postinstall: "node-gyp rebuild --directory runtime/native-meeting/native" } }),
+  "meetings/bot/package.json": JSON.stringify({ name: "bot", scripts: { postinstall: "node-gyp rebuild --directory runtime/native-meeting/native" } }),
 }, (root) => {
-  assert.ok(errsOf(root).some((x) => x.startsWith("fetched: core/meetings/services/bot/package.json:1") && x.includes("node-gyp")));
+  assert.ok(errsOf(root).some((x) => x.startsWith("fetched: meetings/bot/package.json:1") && x.includes("node-gyp")));
 }));
 
 test("every linked native library has a manifest row, and the optional runtime's contracts are sealed", () => {
@@ -147,13 +147,13 @@ test("every linked native library has a manifest row, and the optional runtime's
     assert.equal(e.length, 1, e.join("\n"));
     assert.match(e[0], /links `something_new`, which has no row/);
   });
-  withFixture({ "license-exceptions.json": JSON.stringify({ categoryB: [], operatorSupplied: [ROW] }) }, (root) => {
+  withFixture({ "shared/docs/licenses/license-exceptions.json": JSON.stringify({ categoryB: [], operatorSupplied: [ROW] }) }, (root) => {
     assert.ok(errsOf(root).some((x) => /links `Qt5Core`, which has no row/.test(x)));
   });
-  withFixture({ "contracts.seal.json": JSON.stringify({ [JOIN]: "a" }) }, (root) => {
+  withFixture({ "shared/checks/seals/contracts.seal.json": JSON.stringify({ [JOIN]: "a" }) }, (root) => {
     assert.ok(errsOf(root).some((x) => x.includes(`names contract ${CAPTURE}, which is not sealed`)));
   });
-  withFixture({ "license-exceptions.json": JSON.stringify({ categoryB: [{ package: "Qt5Core", link: "Qt5Core" }], operatorSupplied: [{ ...ROW, reason: "", subprocess: "gone.cjs" }] }) }, (root) => {
+  withFixture({ "shared/docs/licenses/license-exceptions.json": JSON.stringify({ categoryB: [{ package: "Qt5Core", link: "Qt5Core" }], operatorSupplied: [{ ...ROW, reason: "", subprocess: "gone.cjs" }] }) }, (root) => {
     const e = errsOf(root).join("\n");
     assert.match(e, /has no `reason`/);
     assert.match(e, /subprocess gone\.cjs, which is not a tracked file/);
@@ -161,48 +161,48 @@ test("every linked native library has a manifest row, and the optional runtime's
 });
 
 test("a Makefile or shell script that fetches or builds the payload fails, as a manifest does", () => withFixture({
-  "deploy/lite/Makefile": "sdk:\n\tcurl -o sdk.tar.xz https://example.invalid/zoom_meeting_sdk.tar.xz\n",
+  "meetings/shared/deploy/lite/Makefile": "sdk:\n\tcurl -o sdk.tar.xz https://example.invalid/zoom_meeting_sdk.tar.xz\n",
   "tools/build-native.sh": "#!/bin/sh\nnode-gyp rebuild\n",
 }, (root) => {
   const e = errsOf(root);
-  assert.ok(e.some((x) => x.startsWith("fetched: deploy/lite/Makefile:2")), e.join("\n"));
+  assert.ok(e.some((x) => x.startsWith("fetched: meetings/shared/deploy/lite/Makefile:2")), e.join("\n"));
   assert.ok(e.some((x) => x.startsWith("fetched: tools/build-native.sh:2")), e.join("\n"));
 }));
 
 test("only the declared subprocess loads a native addon", () => withFixture({
   [`${dirname(NATIVE_DIR)}/worker.cjs`]: "const {ZoomSDK}=require(process.env.ZOOM_SDK_ADDON);\n",
-  "core/meetings/services/bot/src/sneaky.ts": "const m = require('./build/Release/zoom_sdk_wrapper.node');\n",
+  "meetings/bot/src/sneaky.ts": "const m = require('./build/Release/zoom_sdk_wrapper.node');\n",
   "tools/also.mjs": "process.dlopen(module, '/opt/x.node');\n",
 }, (root) => {
   const e = errsOf(root).filter((x) => x.startsWith("reached:"));
   assert.equal(e.length, 2, e.join("\n"));
-  assert.ok(e.some((x) => x.includes("core/meetings/services/bot/src/sneaky.ts:1")));
+  assert.ok(e.some((x) => x.includes("meetings/bot/src/sneaky.ts:1")));
   assert.ok(e.some((x) => x.includes("tools/also.mjs:1")));
   assert.equal(checkVendorPayload(root).loaders, 1, "the subprocess's own load is counted, not refused");
 }));
 
 test("the bot manifest may name only its sanctioned mentions of the native path", () => {
-  withFixture({ "core/meetings/services/bot/package.json": JSON.stringify({ name: "bot", dependencies: { "@vexa/zoom-sdk-capture": "workspace:*" },
+  withFixture({ "meetings/bot/package.json": JSON.stringify({ name: "bot", dependencies: { "@vexa/zoom-sdk-capture": "workspace:*" },
     scripts: { test: "node --test runtime/native-meeting/test/*.test.mjs" } }, null, 2) }, (root) => {
     assert.deepEqual(errsOf(root), []);
   });
-  withFixture({ "core/meetings/services/bot/package.json": JSON.stringify({ name: "bot", dependencies: { "@vexa/join": "workspace:*" },
+  withFixture({ "meetings/bot/package.json": JSON.stringify({ name: "bot", dependencies: { "@vexa/join": "workspace:*" },
     scripts: { start: "node runtime/native-meeting/join-probe.mjs" } }, null, 2) }, (root) => {
-    assert.ok(errsOf(root).some((x) => x.startsWith("unreferenced: core/meetings/services/bot/package.json") && x.includes("native-meeting")));
+    assert.ok(errsOf(root).some((x) => x.startsWith("unreferenced: meetings/bot/package.json") && x.includes("native-meeting")));
   });
 });
 
 test("a sanctioned mention exempts only itself: the same line building the wrapper still fails fetched", () => {
   // R5-M3: a line carrying a SANCTIONED needle used to be skipped whole, so `fetched` never saw a
   // `node-gyp` chained after the sanctioned test path.
-  withFixture({ "core/meetings/services/bot/package.json": JSON.stringify({ name: "bot",
+  withFixture({ "meetings/bot/package.json": JSON.stringify({ name: "bot",
     scripts: { test: "node --test runtime/native-meeting/test/*.test.mjs && node-gyp rebuild" } }, null, 2) }, (root) => {
     const e = errsOf(root);
-    assert.ok(e.some((x) => x.startsWith("fetched: core/meetings/services/bot/package.json") && x.includes("node-gyp")), e.join(" | "));
+    assert.ok(e.some((x) => x.startsWith("fetched: meetings/bot/package.json") && x.includes("node-gyp")), e.join(" | "));
   });
-  withFixture({ "core/meetings/services/bot/package.json": JSON.stringify({ name: "bot", dependencies: { "@vexa/zoom-sdk-capture": "workspace:*" },
+  withFixture({ "meetings/bot/package.json": JSON.stringify({ name: "bot", dependencies: { "@vexa/zoom-sdk-capture": "workspace:*" },
     scripts: { build: "npx node-gyp configure && echo @vexa/zoom-sdk-capture" } }, null, 2) }, (root) => {
-    assert.ok(errsOf(root).some((x) => x.startsWith("fetched: core/meetings/services/bot/package.json") && x.includes("node-gyp")));
+    assert.ok(errsOf(root).some((x) => x.startsWith("fetched: meetings/bot/package.json") && x.includes("node-gyp")));
   });
 });
 

@@ -2,7 +2,7 @@
 
 **Concern.** Every design token and ui-kit primitive as it really renders, in dark and light side by
 side and at pane widths, plus the responsive shell around placeholder panes (terminal design
-guidelines §9; `docs/docs/governance/ui-design.mdx`).
+guidelines §9; `shared/docs/docs/governance/ui-design.mdx`).
 
 **Surface.**
 - `page.tsx` — the route. Returns 404 in a production build unless `VEXA_TERMINAL_DESIGN_CATALOGUE=1`

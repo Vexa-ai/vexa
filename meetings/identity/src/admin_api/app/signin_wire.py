@@ -1,5 +1,5 @@
-"""GENERATED from core/identity/contracts/signin.v1/signin.schema.json by gen.mjs — DO NOT EDIT.
-Regenerate with: node core/identity/contracts/signin.v1/gen.mjs
+"""GENERATED from meetings/shared/contracts/signin.v1/signin.schema.json by gen.mjs — DO NOT EDIT.
+Regenerate with: node meetings/shared/contracts/signin.v1/gen.mjs
 
 The reason vocabularies of the sign-in admission wire (signin.v1), shared with the terminal's
 clients/terminal/src/app/api/auth/signinWire.ts, which is generated from the same schema.

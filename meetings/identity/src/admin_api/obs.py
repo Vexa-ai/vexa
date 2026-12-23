@@ -1,7 +1,7 @@
 """Structured, trace-correlated logging for identity (admin-api) — conforms to ``logevent.v1``.
 
 Self-contained per-service emitter: the shared SSOT is the ``logevent.v1`` CONTRACT
-(``core/gateway/contracts/logevent.v1``), not shared code, so the import-boundary gate stays clean.
+(``meetings/shared/contracts/logevent.v1``), not shared code, so the import-boundary gate stays clean.
 
 * ``trace_id`` — read from inbound ``X-Trace-Id`` by ``TraceMiddleware`` (minted if absent), bound
   in a ContextVar, echoed on the response, and forwarded on outbound calls to other Vexa services

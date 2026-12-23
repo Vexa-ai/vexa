@@ -162,7 +162,7 @@ def test_an_unknown_account_is_404_and_a_malformed_subject_422(door):
 
 def _contract():
     for parent in Path(__file__).resolve().parents:
-        p = parent / "contracts" / "signin.v1" / "signin.schema.json"
+        p = parent / "shared" / "contracts" / "signin.v1" / "signin.schema.json"
         if p.is_file():
             return json.loads(p.read_text(encoding="utf-8"))["$defs"]
     raise FileNotFoundError("signin.v1")

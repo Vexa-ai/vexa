@@ -3,7 +3,7 @@
 The browser app people use day to day: three columns — the **chats** rail on the left (a meeting is a
 chat too), the **conversation** with the agent in the middle, and the **pages** it reads and writes on
 the right. Minutes adds no logic of its own; every action goes through the documented APIs. The
-person-facing guide is [`docs/docs/minutes/`](../../../../docs/docs/minutes/overview.mdx).
+person-facing guide is [`shared/docs/docs/minutes/`](../../../../shared/docs/docs/minutes/overview.mdx).
 
 By concern:
 
@@ -36,7 +36,7 @@ By concern:
   the fragment only, `startBrowserSession`), `BrowserSessionView.tsx` (the live sign-in browser and
   its status, mounted once in the shell), `BotAccounts.tsx` (the Bot accounts section of the
   Connections page: list, sign in, sign in again, delete). Guide:
-  [`docs/docs/minutes/bot-accounts.mdx`](../../../../docs/docs/minutes/bot-accounts.mdx).
+  [`shared/docs/docs/minutes/bot-accounts.mdx`](../../../../shared/docs/docs/minutes/bot-accounts.mdx).
 - `vocabulary.ts` (the product's words for its surfaces), `tokens.ts` (design tokens), `types.ts`,
   `mockPhases.ts` (layout fixtures); tests in `__tests__/`.
 

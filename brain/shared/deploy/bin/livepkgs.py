@@ -1,6 +1,6 @@
-"""deploy/bin/livepkgs.py · the live packages (<PKG_PACKAGES>/<n>_<name>/), compiled once by pkg/, for the core's gates.
+"""shared/deploy/bin/livepkgs.py · the live packages (<PKG_PACKAGES>/<n>_<name>/), compiled once by pkg/, for the core's gates.
 
-The gates that judge package data (deploy/bin/seal's derived words, deploy/bin/coremin's denylist, deploy/bin/contractgoldens'
+The gates that judge package data (shared/deploy/bin/seal's derived words, shared/deploy/bin/coremin's denylist, shared/deploy/bin/contractgoldens'
 splits, tool steps and link names) read what the live packages compile to, never the dev stand's seed tree, which nothing
 installs ("those gates check the old tree, not the live one"). The packages are the folder the caller
 names in PKG_PACKAGES (an absolute path; nothing in this tree names where they live). One compile of every package takes ~20 s,
@@ -9,7 +9,7 @@ under pkg/; any change there compiles again.
 
 compiled(root) -> (files, failures): files [(label, body)] with label "packages/<package>:<compiled path>" for every JSON
 object the compile writes (seed files excluded); failures [(package, why)] for a package that does not compile on its own, which a
-gate prints as a finding and does not count. With PKG_PACKAGES unset or not a folder, or no pkg/ (the image): ([], [])."""
+gate prints as a finding and does not count. With PKG_PACKAGES unset or not a folder, or no installer/pkg/ (the image): ([], [])."""
 import hashlib, json, os, sys
 
 
@@ -22,7 +22,7 @@ def packages_dir():
 def _key(root, pk):
     h = hashlib.sha256()
     h.update(("%s\n" % pk).encode())
-    for top in (pk, os.path.join(root, "pkg")):
+    for top in (pk, os.path.join(root, "installer", "pkg")):
         for d, dirs, fs in os.walk(top):
             dirs[:] = sorted(x for x in dirs if x not in ("__pycache__", "node_modules", ".git"))
             for f in sorted(fs):
@@ -34,7 +34,7 @@ def _key(root, pk):
 
 def compiled(root):
     pk = packages_dir()
-    if pk is None or not os.path.isdir(os.path.join(root, "pkg")):
+    if pk is None or not os.path.isdir(os.path.join(root, "installer", "pkg")):
         return [], []
     cache, key = os.path.join(root, "results", "live-compiled.json"), _key(root, pk)
     try:
@@ -42,7 +42,7 @@ def compiled(root):
         if c.get("key") == key: return [tuple(x) for x in c["files"]], [tuple(x) for x in c["failures"]]
     except (OSError, ValueError, KeyError):
         pass
-    sys.path.insert(0, os.path.abspath(root)); sys.dont_write_bytecode = True
+    sys.path.insert(0, os.path.join(os.path.abspath(root), "installer")); sys.dont_write_bytecode = True
     from pkg.disk import from_disk
     from pkg.compiler import compile_package
     D = from_disk(pk)

@@ -28,7 +28,7 @@ from fastapi.testclient import TestClient
 
 # REAL consumer forward path + the gateway's own injected fakes (reused verbatim)
 from gateway import run_multiplex
-from gateway_fakes import FakeAuthorizer, FakeRedis  # re-export of gateway/services/gateway/tests/conftest.py
+from gateway_fakes import FakeAuthorizer, FakeRedis  # re-export of meetings/gateway/tests/conftest.py
 
 USER = 7
 PLAT, NID = "google_meet", "abc-defg-hij"
@@ -39,7 +39,7 @@ API_KEY = "vxa_test_unit_key"
 # --- ws.v1 golden (the SHARED contract both sides pin to) -------------------------------
 
 def _ws_golden() -> dict:
-    rel = Path("gateway") / "contracts" / "ws.v1" / "golden" / "MeetingStatus.scheduled.json"
+    rel = Path("meetings") / "shared" / "contracts" / "ws.v1" / "golden" / "MeetingStatus.scheduled.json"
     for parent in Path(__file__).resolve().parents:
         if (parent / rel).is_file():
             return json.loads((parent / rel).read_text())

@@ -268,7 +268,7 @@ server does not start, and Helm refuses to render.
 Set them:
 
 - **Compose:** the `calls` profile (`docker compose --profile calls up -d livekit`). Put the keys in
-  `deploy/compose/.env` and apply them with `docker compose up -d meeting-api agent-api` and, for the
+  `meetings/shared/deploy/compose/.env` and apply them with `docker compose up -d meeting-api agent-api` and, for the
   server's own settings, `docker compose --profile calls up -d livekit`. A `restart` does not re-read
   `.env`. See [Deployment](/deployment#calls-optional).
 - **Helm:** set `livekit.enabled: true` and `livekit.url`, and the values above. The chart generates
@@ -325,14 +325,14 @@ Set them:
 | `core/agent/tests/test_session_calls.py` · `test_a_call_binds_only_with_matching_room_metadata` | nobody binds another person's room, or a room for another chat |
 | `core/agent/tests/test_session_calls.py` · `test_a_participant_gets_a_short_lived_token_for_this_room_only` | non-participants get nothing; viewers cannot publish; the token names one room and expires in ten minutes |
 | `core/agent/tests/test_session_calls.py` · `test_the_meeting_owner_reviews_proposals_and_an_accepted_page_is_committed_as_them` | only the owner decides, nothing lands before acceptance, the commit is the owner's |
-| `core/meetings/services/meeting-api/tests/test_call_spawn.py` · `test_transcription_cannot_be_turned_off_unless_the_deployment_allows_it` | the notice cannot be switched off by a caller |
-| `core/meetings/services/meeting-api/tests/test_call_livekit_token.py` | the listener is hidden and cannot publish; admin tokens name one room |
+| `meetings/meeting-api/tests/test_call_spawn.py` · `test_transcription_cannot_be_turned_off_unless_the_deployment_allows_it` | the notice cannot be switched off by a caller |
+| `meetings/meeting-api/tests/test_call_livekit_token.py` | the listener is hidden and cannot publish; admin tokens name one room |
 | `clients/terminal/src/minutes/__tests__/callConsent.test.tsx` | no room connection and no microphone before **Join**; the transcriber is listed in the call |
-| `core/meetings/services/meeting-api/tests/test_call_spawn.py` · `test_a_call_over_the_bot_limit_leaves_no_room_behind` | a call refused by the bot limit or the service authority, or whose listener fails to start, leaves no room |
+| `meetings/meeting-api/tests/test_call_spawn.py` · `test_a_call_over_the_bot_limit_leaves_no_room_behind` | a call refused by the bot limit or the service authority, or whose listener fails to start, leaves no room |
 
 ### End to end
 
-`core/meetings/eval/call-e2e/run.sh` starts a throwaway LiveKit server, the branch's meeting-api and
+`meetings/shared/checks/eval/call-e2e/run.sh` starts a throwaway LiveKit server, the branch's meeting-api and
 gateway, and the listener. Two headless participants publish synthetic speech, one after the other,
 and a real speech-to-text service transcribes it.
 

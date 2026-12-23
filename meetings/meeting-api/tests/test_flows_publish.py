@@ -6,7 +6,7 @@ finished. This is the fix: `meeting_api/events.py` publishes `meeting.started` /
 from the same lifecycle callback that already fires the operator webhook (`webhooks/system.py`), so
 `live_meeting` / `post_meeting` now react to a bot however it was dispatched.
 
-Mirrors `core/identity/services/admin-api/tests/test_onboarding_event.py` (the publish-edge shape:
+Mirrors `meetings/identity/tests/test_onboarding_event.py` (the publish-edge shape:
 fire-and-forget, swallowed, unset-is-a-profile) and `tests/test_system_webhook.py` (the lifecycle
 callback wiring harness: `InMemoryMeetingRepo` + `POST /bots/internal/callback/lifecycle`) — no
 docker, no network, no real meeting.
@@ -27,7 +27,7 @@ from meeting_api import create_app
 from meeting_api import events as events_mod
 from meeting_api.bot_spawn.fakes import InMemoryMeetingRepo
 
-REPO_ROOT = pathlib.Path(__file__).resolve().parents[5]
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
 
 
 def _seed(repo, *, session_uid="sess-flows", user_id=17, native="flows-meeting", data=None):
@@ -311,7 +311,7 @@ def test_the_lifecycle_callback_is_not_delayed_by_a_hanging_flows(monkeypatch):
 
 # ── declaration ↔ census agreement (mirrors flows' own carrier-census suite, run locally) ──────
 def test_config_declares_the_publish_edge_for_both_events():
-    decl = json.loads((REPO_ROOT / "core/meetings/services/meeting-api/src/meeting_api"
+    decl = json.loads((REPO_ROOT / "meetings/meeting-api/src/meeting_api"
                         "/config.v1.json").read_text())
     edges = [k for k in decl["keys"] if k.get("class") == "publish-edge"]
     assert edges, "meeting-api declares no publish edge — meetings tells flows nothing"

@@ -2,7 +2,7 @@
 
 CANONICAL COPY. This file lives in `core/flows/contracts/event.v2/` and is vendored VERBATIM into
 every package that seals or verifies (`core/crm/src/crm/fact_envelope.py`,
-`core/flows/src/flows/fact_envelope.py`); `scripts/parity.json` (`fact-envelope`) fails the build on
+`core/flows/src/flows/fact_envelope.py`); `shared/checks/parity.json` (`fact-envelope`) fails the build on
 any byte difference. Standard library only, so every image can carry it.
 
 WHAT IT IS. A fact posted to flows (`POST /events`) carries `refs` — references, never bodies (M5).

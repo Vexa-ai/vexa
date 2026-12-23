@@ -54,10 +54,10 @@ def _validator(rel: str, ref: str) -> Draft202012Validator:
                                 registry=Registry().with_resource(uri=uri, resource=resource))
 
 
-ACT = _validator("core/meetings/contracts/acts.v1/acts.schema.json", "/$defs/Act")
-RESULT = _validator("core/meetings/contracts/transcript.v1/transcript.schema.json", "/$defs/ChatSendResult")
-SEND_RESPONSE = _validator("core/gateway/contracts/api.v1/api.schema.json", "/components/schemas/ChatSendResponse")
-SEND_STATUS = _validator("core/gateway/contracts/api.v1/api.schema.json", "/components/schemas/ChatSendStatus")
+ACT = _validator("meetings/shared/contracts/acts.v1/acts.schema.json", "/$defs/Act")
+RESULT = _validator("meetings/shared/contracts/transcript.v1/transcript.schema.json", "/$defs/ChatSendResult")
+SEND_RESPONSE = _validator("meetings/shared/contracts/api.v1/api.schema.json", "/components/schemas/ChatSendResponse")
+SEND_STATUS = _validator("meetings/shared/contracts/api.v1/api.schema.json", "/components/schemas/ChatSendStatus")
 
 
 class _ListeningRedis:

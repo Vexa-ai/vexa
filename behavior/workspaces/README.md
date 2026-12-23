@@ -13,5 +13,5 @@ consumer as-is.
 - `default/` — the baseline seed checked out into a new agent workspace before the first turn.
 
 A seed carries no routines. A routine is a person's own flow, made with the flows tools after the
-workspace exists ([ADR-0046](../../docs/adr/0046-flows-absorb-routines-flows-own-time-flows-are-scoped.md));
+workspace exists ([ADR-0046](../../shared/docs/adr/0046-flows-absorb-routines-flows-own-time-flows-are-scoped.md));
 a `routines/*.md` file in a seed does nothing.

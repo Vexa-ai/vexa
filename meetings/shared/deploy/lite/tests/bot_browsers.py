@@ -7,7 +7,7 @@ environment, and only bots may create user namespaces.
 * no Chromium process's environment holds the bot's constructor (VEXA_BOT_CONFIG) or any key that is
   not on the browser's list (@vexa/remote-browser sandbox.ts);
 * every process but the runtime and a meeting bot's tree runs under one seccomp filter more than the
-  container's own (the user-namespace refusal: core/runtime userns.py), and a bot's own processes do
+  container's own (the user-namespace refusal: meetings/runtime userns.py), and a bot's own processes do
   not (its Chromium processes add Chromium's own filters).
 
 Stdlib only; runs as root; never prints an environment value. Exits 1 naming what failed.

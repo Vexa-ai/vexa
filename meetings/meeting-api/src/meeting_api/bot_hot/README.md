@@ -3,7 +3,7 @@
 Per launch, meeting-api chooses the bot's join module, its page capture script and its values
 (`join_policy`, `settings`) from one signed document, the rollout, and sends them in the bot's environment
 as `VEXA_BOT_HOT_CONFIG`. Contract, trust, publishing and the comparison query:
-[`bot-hot.v1`](../../../../../contracts/bot-hot.v1/README.md).
+[`bot-hot.v1`](../../../../shared/contracts/bot-hot.v1/README.md).
 
 - `__init__.py` — pure: the bounds (the two tables of the code that reads the values, by path), `choose()`,
   the `data.bot_hot` record, the bot's report.

@@ -11,7 +11,7 @@
 // against `{stdout: Buffer.alloc(0), stderr: Buffer.from("boom")}` would pass against a
 // wrong implementation that happened to check `!= null` instead of `.length`.
 //
-// Run: node --test scripts/gate-error-text.test.mjs
+// Run: node --test shared/checks/gate-error-text.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
@@ -22,12 +22,12 @@ import { guardTree } from "./test-tree.mjs";
 
 guardTree();
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 // The implementation under test, lifted from gates.mjs by source so the test cannot drift
 // from it silently: if the helper is edited, this reads the edited version.
 function loadErrText() {
-  const src = readFileSync(join(ROOT, "scripts", "gates.mjs"), "utf8");
+  const src = readFileSync(join(ROOT, "shared", "checks", "gates.mjs"), "utf8");
   const m = src.match(/const errText = \(e\) => \{[\s\S]*?\n\};/);
   assert(m, "gates.mjs no longer defines errText — the swallow guard has been removed");
   return new Function(`${m[0]}; return errText;`)();
@@ -79,7 +79,7 @@ test("neither stream (spawn failure): falls back to the error itself, never empt
 });
 
 test("no swallow sites remain in gates.mjs", () => {
-  const src = readFileSync(join(ROOT, "scripts", "gates.mjs"), "utf8");
+  const src = readFileSync(join(ROOT, "shared", "checks", "gates.mjs"), "utf8");
   assert.equal(
     (src.match(/e\.stdout \|\| e\.stderr/g) || []).length, 0,
     "a gate is back to `e.stdout || e.stderr` and will report empty failures again",
@@ -94,7 +94,7 @@ test("no swallow sites remain in gates.mjs", () => {
 // also corrupts the lockfile.
 
 function loadFail() {
-  const src = readFileSync(join(ROOT, "scripts", "gates.mjs"), "utf8");
+  const src = readFileSync(join(ROOT, "shared", "checks", "gates.mjs"), "utf8");
   const m = src.match(/const DEPS_MISSING = [^\n]*\nconst fail = \(msgs\) => \{[\s\S]*?\n\};/);
   assert(m, "gates.mjs no longer defines fail() alongside DEPS_MISSING — the hint has no home");
   return new Function(`${m[0]}; return fail;`)();
@@ -119,7 +119,7 @@ test("a missing dependency earns the install hint", () => {
 test("the hint names pnpm — the package manager this repo actually uses", () => {
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   assert.match(pkg.packageManager ?? "", /^pnpm@/, "package.json no longer pins pnpm — the hint text is now wrong");
-  const src = readFileSync(join(ROOT, "scripts", "gates.mjs"), "utf8");
+  const src = readFileSync(join(ROOT, "shared", "checks", "gates.mjs"), "utf8");
   const hint = src.match(/hint: did you run `([^`]+)`/);
   assert(hint, "the install hint is gone");
   assert.equal(hint[1], "pnpm install", "the hint must name the repo's package manager, not npm/yarn");

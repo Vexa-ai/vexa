@@ -16,8 +16,8 @@ import pytest
 
 from workspace_store_wiring_test import COMPOSE, ROOT, _env, _service
 
-MINT = ROOT / "deploy" / "compose" / "mint-dev-env.sh"
-EXAMPLE = ROOT / "deploy" / "compose" / ".env.example"
+MINT = ROOT / "meetings" / "shared" / "deploy" / "compose" / "mint-dev-env.sh"
+EXAMPLE = ROOT / "meetings" / "shared" / "deploy" / "compose" / ".env.example"
 #: What compose, the chart, CI, the harnesses and the docs shipped for the admin key.
 PUBLISHED = ("dev-admin-token", "changeme", "CHANGE_ME", "CHANGE-ME", "ci-admin-token", "gate-admin-token",
              "test-admin-token", "vexa-admin-token", "token", "your-secret-admin-token", "YOUR_ADMIN_API_KEY")

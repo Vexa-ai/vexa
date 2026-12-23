@@ -83,7 +83,7 @@ harness replays reality. The full tree: [Modules & Seams](/architecture/modules)
 ## Contract
 
 The only way modules join. A contract is **defined once, rarely changed, and sealed** — a sha256
-per contract in `contracts.seal.json`, enforced in CI, so a seal can break loudly but a contract
+per contract in `shared/checks/seals/contracts.seal.json`, enforced in CI, so a seal can break loudly but a contract
 can never drift silently. Chains of modules joined by contracts test in integration with the same
 fixtures — a bug is reproduced at exactly the scale it lives at. All ports are deterministic for
 deterministic input, which keeps the verify loop simple enough for an AI agent to own. The

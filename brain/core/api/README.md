@@ -6,16 +6,16 @@ The calls of `docs/api.md` over the promoted core, as HTTP JSON on `/v1/`. Dev s
 
     core/api/stand-up.sh db      # container core-state-1120-api, Postgres 16, 2 CPUs / 2 GB, 127.0.0.1:18690, dies after 6 h; core/sql + core-company
     core/api/stand-up.sh api     # brain-api on 127.0.0.1:18640 (log results/api.log); makes the stand-in signer's keys in results/api-keys/
-    core/api/stand-up.sh seed    # fixtures/dev-stand/seed.py through the API as the operator -> results/seed.json
+    core/api/stand-up.sh seed    # shared/fixtures/dev-stand/seed.py through the API as the operator -> results/seed.json
     BRAIN_SIGNER_KEY=results/api-keys/signer.key .venv/bin/python core/api/smoke.py       # every built call
     BRAIN_SIGNER_KEY=results/api-keys/signer.key .venv/bin/python core/api/flow_test.py   # slice d
-    BRAIN_API=http://127.0.0.1:18640 BRAIN_SIGNER_KEY=results/api-keys/signer.key .venv/bin/python fixtures/dev-stand/seed.py --tools results/seed.json   # declared MCP tools
+    BRAIN_API=http://127.0.0.1:18640 BRAIN_SIGNER_KEY=results/api-keys/signer.key .venv/bin/python shared/fixtures/dev-stand/seed.py --tools results/seed.json   # declared MCP tools
     BRAIN_SIGNER_KEY=results/api-keys/signer.key BRAIN_SEED=results/seed.json .venv/bin/python core/api/mcp_test.py           # the MCP face
     core/api/stand-up.sh down    # stop the API, remove that one container
 
 From a workstation: `ssh -fNL 18640:127.0.0.1:18640 the build host`, then `http://localhost:18640/`.
 
-Dependencies: pinned in `core/api/requirements.txt` (psycopg 3, psycopg_pool, `cryptography==44.0.0` for Ed25519; the pins of deploy/Dockerfile), installed into the python3 that runs `./check` and the stand. `./check` refuses with `FAIL deps` while one is missing.
+Dependencies: pinned in `core/api/requirements.txt` (psycopg 3, psycopg_pool, `cryptography==44.0.0` for Ed25519; the pins of shared/deploy/Dockerfile), installed into the python3 that runs `shared/checks` and the stand. `shared/checks` refuses with `FAIL deps` while one is missing.
 
 ## How it is built
 
@@ -80,7 +80,7 @@ Not a module and no `mcp/` folder: `core/api/mcp.py` runs in the same process, b
 - Endpoint `POST /mcp`, JSON-RPC 2.0, Streamable HTTP with one plain JSON answer per POST (no SSE; GET answers 405). Protocol `2025-06-18`. Methods: `initialize`, `ping`, `tools/list`, `tools/call`; notifications (`notifications/initialized`) answer 202. Same `Authorization: Bearer <token>`; none, forged or expired → 401. No new dependency.
 - Generic tools, one per built call, each calling the REST route's own function: `whoami`, `get_node`, `get_nodes`, `put_node` (create, or edit with `rev`), `put_link` (`end: true` ends it), `add_fact`, `batch`, `count`, `get_bytes` (text or base64), `put_bytes`, `sign`, `erase`. The 501 calls are not offered.
 - Declared tools: a node `{"kind": "Tool", "name", "description", "input_schema", "calls": [batch ops with {"$in": "<input>"}]}` linked `in` a node `{"kind": "Setup"}`.
-- A tool step may name the caller's own node this tool keyed: `{"$own": "<key>"}` is the caller's node at key `tool:<this Tool's id>:<key>` in the caller's own key space (the node the tool's keyed create writes for the caller), only as the id of an `end`, `unend` or `edit`; none there is 404, no create. A keyed create with `existing: "unend"` re-presses: the caller's own node at that key is unended (body as it is) and answered. See core/contracts/toolstep.v1.
+- A tool step may name the caller's own node this tool keyed: `{"$own": "<key>"}` is the caller's node at key `tool:<this Tool's id>:<key>` in the caller's own key space (the node the tool's keyed create writes for the caller), only as the id of an `end`, `unend` or `edit`; none there is 404, no create. A keyed create with `existing: "unend"` re-presses: the caller's own node at that key is unended (body as it is) and answered. See shared/contracts/toolstep.v1.
 - Visibility rule: a caller is offered a Tool node when the caller may see it and the Setup it is `in` (`core_may_see` both, as the caller). A Tool `in` a setup shared with "all" reaches every signed person; one in a setup only a group sees reaches only that group. Generic names are never shadowed; on a duplicate name the newest node wins.
 - A call validates the inputs (required, types, no undeclared input), refuses a placeholder the schema does not declare, fills the placeholders and runs the ops as one batch through the same `write()` with the caller's own identity. It cannot do more than the caller could do with the calls directly, and every write is stamped `by` the signed caller.
 - A refusal comes back as `isError: true` with `structuredContent` = the REST answer's body plus its `status`, unchanged.
@@ -94,7 +94,7 @@ The gate (`core/sql/09-gate.sql`) is exact under any number of callers, but ever
 
 The comment in 09-gate.sql still says "with durable writes the ceiling is not measured". It is left as is: any change to core/sql needs a schema step. It gets corrected with the next step that touches that file.
 
-## Logs and counters (21 Nov 2026; `core/api/obs.py`, test `core/api/obs_test.py`, run by `rendercheck.sh`, beside core/brain/)
+## Logs and counters (21 Nov 2026; `core/api/obs.py`, test `core/api/obs_test.py`, run by `rendercheck.sh`, beside brain/)
 
 - **Counters**, per call name (`whoami`, `get node`, `get revision`, `put node`, `edit node`, `put link`, `end link`, `add fact`, `batch`, `count`, `get bytes`, `put bytes`, `search`, `walk`, `stream`, `claim`, `done`, `sign`, `erase`, `mcp`, `web`, `ops counters`, `health` for /healthz and /readyz): requests, errors by class (4xx, 5xx), dropped (no answer went out: the client left, or an error past the handler), time in a fixed histogram (5 ms … 30 s, one bucket above), p50 and p95 read as the bucket bound ("≤ 25 ms"), and the mean.
 - **Gate checks per second per account**: every usage fact (`{"meter", "use"}`) brain-api is asked to write counts as one check on the node it meters, accepted or refused, over the last 60 s; the top 5 are shown. So A13's ceiling (about 343 a second on one account, § The gate) can be watched. Counted in the process, not read from `fact` (no index on time there).

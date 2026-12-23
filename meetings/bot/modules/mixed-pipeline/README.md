@@ -18,7 +18,7 @@ After confirmation, [`teams-contested-word-marker.ts`](src/teams-contested-word-
 phrases proven duplicated by routed-audio overlap, matching text, and nearby Whisper word times.
 The unresolved-pair count stays in pipeline telemetry, both rows keep their verbatim confirmed text,
 and the pipeline does not choose a winner (see [Contested words](#contested-words)). CSRC diagnostic
-notation is evaluation-only ([`eval/mixed-ui`](../../eval/mixed-ui)) and never enters the API, the
+notation is evaluation-only ([`eval/mixed-ui`](../../../shared/checks/eval/mixed-ui)) and never enters the API, the
 clients or exports.
 
 There is **no Pyannote, diarization, clustering, embedding, or voiceprint in the Teams path**.
@@ -96,7 +96,7 @@ segmenter (`makeSegmenter`) and a scripted/stub Whisper, so the ONNX model is ne
 loaded and there is no network:
 - `confirm-loop.golden.test.ts` — pins the LocalAgreement-3 confirm/pending/prompt/id
   loop (the shared `@vexa/transcribe-buffer` behavior) with a scripted stub Whisper.
-- `../../eval/mixed-ui/*.test.mjs` — the evaluation viewers' server, URL guard, timeline and
+- `../../../shared/checks/eval/mixed-ui/*.test.mjs` — the evaluation viewers' server, URL guard, timeline and
   contested-phrase display.
 - `teams-contested-word-marker.test.ts` — pins the evaluation-only exact, symmetric diagnostic and
   its routed-overlap/word-time negative controls.

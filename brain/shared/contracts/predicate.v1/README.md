@@ -40,5 +40,5 @@ the shared 13 is made to both contracts and to `OPS` together.
 
 ## Changing it
 
-`deploy/bin/seal write`, then `deploy/bin/seal seal`, as for every contract here. A new op or path root comes with cases that both
+`shared/deploy/bin/seal write`, then `shared/deploy/bin/seal seal`, as for every contract here. A new op or path root comes with cases that both
 evaluators answer the same way.

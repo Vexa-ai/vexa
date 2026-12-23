@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# deploy/bank-profile/run.sh — the bank profile: Vexa installed and used the way a bank's cluster
+# meetings/shared/deploy/bank-profile/run.sh — the bank profile: Vexa installed and used the way a bank's cluster
 # allows, on a kind cluster of its own. bank-ready = this run green on the exact release sha.
 #
 #   run.sh all              up → for each database variant (a, b): db → install → check → journey
@@ -27,8 +27,8 @@
 # =============================================================================
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="$(cd "$HERE/../.." && pwd)"
-CHART="$ROOT/deploy/helm/charts/vexa"
+ROOT="$(cd "$HERE/../../../.." && pwd)"
+CHART="$ROOT/meetings/shared/deploy/helm/charts/vexa"
 CLUSTER="${BANK_CLUSTER:-bank-profile}"
 NET="$CLUSTER"
 SUBNET="${BANK_SUBNET:-10.161.61.0/24}"
@@ -147,12 +147,12 @@ YAML
   k apply -f "$WORK/platform.yaml" >/dev/null
   sed -e "s|__STUB_IMAGE__|$STUB_IMAGE|g" -e "s|__PG_IMAGE__|$PG_IMAGE|g" -e "s|__USER_EMAIL__|$USER_EMAIL|g" \
     "$HERE/manifests/bank-ext.yaml" | k apply -f - >/dev/null
-  k -n bank-ext apply -f "$ROOT/deploy/helm/tests/s3-fixture.yaml" >/dev/null
+  k -n bank-ext apply -f "$ROOT/meetings/shared/deploy/helm/tests/s3-fixture.yaml" >/dev/null
   sed -e 's/s3-fixture-bucket/s3-sessions-bucket/g' -e 's/--bucket vexa-recordings/--bucket vexa-sessions/' \
-    "$ROOT/deploy/helm/tests/s3-fixture.yaml" | python3 -c 'import sys,yaml; print(yaml.safe_dump([d for d in yaml.safe_load_all(sys.stdin) if d and d["kind"]=="Job"][0]))' \
+    "$ROOT/meetings/shared/deploy/helm/tests/s3-fixture.yaml" | python3 -c 'import sys,yaml; print(yaml.safe_dump([d for d in yaml.safe_load_all(sys.stdin) if d and d["kind"]=="Job"][0]))' \
     | k -n bank-ext apply -f - >/dev/null
   k -n bank-platform rollout status deploy/scc --timeout=300s
-  for d in model stt idp vexa s3-fixture; do k -n bank-ext rollout status "deploy/$d" --timeout=300s; done
+  for d in model stt idp vexa s3-fixture; do k -n bank-ext rollout status "meetings/shared/deploy/$d" --timeout=300s; done
   k -n bank-db rollout status deploy/pg --timeout=300s
   k -n bank-ext wait --for=condition=complete job/s3-fixture-bucket job/s3-sessions-bucket --timeout=300s
   k -n bank-users wait --for=condition=Ready pod/workstation --timeout=300s

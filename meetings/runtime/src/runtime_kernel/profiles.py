@@ -395,7 +395,7 @@ def _meeting_bot_profile(name: str, image: str, bot_tuning_env: dict) -> "Profil
             # The node an attempt ran on, for the join retry's placement (k8s only).
             node_name_env=NODE_NAME_ENV,
             # As a process-backend child it joins no host group: it brings up its own
-            # display and audio server (deploy/lite/bin/vexa-bot-launch). It may create user
+            # display and audio server (meetings/shared/deploy/lite/bin/vexa-bot-launch). It may create user
             # namespaces, which its browser's sandbox needs; no other child may.
             scheduling=_profile_scheduling("meeting-bot"),
             user_namespaces=True,
@@ -435,7 +435,7 @@ def default_registry() -> ProfileRegistry:
             "BOT_TRANSCRIPT_RECONFIRM_SEC",
             # Google Meet knock policy (2 Nov 2026): Meet refuses a share of anonymous knocks at random;
             # how many knocks, the extra wait between them and the guest-state wipe are deployment
-            # settings, so they change without a new bot image (core/meetings/modules/join refusal.ts).
+            # settings, so they change without a new bot image (meetings/bot/modules/join refusal.ts).
             "VEXA_GOOGLE_JOIN_MAX_KNOCKS",
             "VEXA_GOOGLE_REKNOCK_BACKOFF_MS",
             "VEXA_GOOGLE_REKNOCK_WIPE",
@@ -447,13 +447,13 @@ def default_registry() -> ProfileRegistry:
             # Meeting bot — Playwright browser; lifetime managed by meeting-api, so no idle timeout.
             # The bot's whole config arrives as one env var VEXA_BOT_CONFIG (invocation.v1).
             # No command: the shipped bot image already declares the launcher as its ENTRYPOINT
-            # (core/meetings/services/bot/Dockerfile: ENTRYPOINT ["/app/entrypoint.sh"]), so every
+            # (meetings/bot/Dockerfile: ENTRYPOINT ["/app/entrypoint.sh"]), so every
             # backend must exec THAT and nothing else. A profile command here would either be a
             # harmless trailing arg (docker Cmd-append) or REPLACE the entrypoint with a path that
             # does not exist in the image (k8s `kubectl run --command` → StartError). Leaving it
             # empty makes docker (omit Cmd) and k8s (omit --command) both boot the image entrypoint
             # identically. The process backend (lite) never uses this default — it sets BOT_COMMAND
-            # to its in-container launcher (deploy/lite/bin/vexa-bot-launch), applied below.
+            # to its in-container launcher (meetings/shared/deploy/lite/bin/vexa-bot-launch), applied below.
             "meeting-bot": _meeting_bot_profile("meeting-bot", browser_image, bot_tuning_env),
             **({SIGNED_IN_PROFILE: _meeting_bot_profile(SIGNED_IN_PROFILE, signed_in_image, bot_tuning_env)}
                if signed_in_image else {}),
@@ -471,7 +471,7 @@ def default_registry() -> ProfileRegistry:
                     # is among them (H5/W1): a worker's model requests go through the model proxy with
                     # its turn's token. What the runtime does hand it is the deployment's SUBSCRIPTION
                     # file, for the vendor's own CLI to read from its own path — a consumer credential
-                    # is never moved into a proxy (docs/docs/model-credentials-licensing.mdx).
+                    # is never moved into a proxy (shared/docs/docs/model-credentials-licensing.mdx).
                     labels={CLASS_LABEL: "worker"},
                     network_env="DOCKER_WORKER_NETWORK",
                     forward_env=WORKER_FORWARD_ENV,

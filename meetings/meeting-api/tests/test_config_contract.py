@@ -101,7 +101,7 @@ def test_preflight_refuses_a_boot_that_cannot_verify_identity(monkeypatch):
 def test_db_pool_keys_declared_defaulted():
     # #635: DB_POOL_SIZE / DB_MAX_OVERFLOW are read in meeting_api.db.engine_pool_kwargs (an env read
     # scanned by gate:config-contract), so they must be declared — class defaulted, defaults 5/10
-    # matching deploy/db-budget.json (the contract leg of the triangle for the db-budget values).
+    # matching meetings/shared/deploy/db-budget.json (the contract leg of the triangle for the db-budget values).
     decl = cp.load_declaration()
     by_key = {k["key"]: k for k in decl["keys"]}
     for key, default in (("DB_POOL_SIZE", "5"), ("DB_MAX_OVERFLOW", "10")):

@@ -4,7 +4,7 @@ The fixture boundary drops below the wire: a real `Slim` client drives the real 
 through `httpx.ASGITransport` (no network), with fakes for runtime/scheduler and a tmp workspace on disk.
 Proves the cookbook → client → endpoint path end-to-end for the agent-domain verbs.
 
-Lives under core/agent/tests (not clients/slim/tests) because it imports BOTH packages — it's an integration
+Lives under core/agent/tests (not meetings/clients/python/tests) because it imports BOTH packages — it's an integration
 level, so it sits with the server it integrates against and reuses the agent test fakes.
 
 Routines are flows (ADR-0046): the cookbook's routine verbs reach the deprecated `/api/routines` adapter,
@@ -21,12 +21,12 @@ import pytest
 
 def _repo_root() -> Path:
     for parent in Path(__file__).resolve().parents:
-        if (parent / "clients" / "slim" / "vexa_slim").is_dir():
+        if (parent / "meetings" / "clients" / "python" / "vexa_slim").is_dir():
             return parent
-    raise FileNotFoundError("repo root with clients/slim not found")
+    raise FileNotFoundError("repo root with meetings/clients/python not found")
 
 
-sys.path.insert(0, str(_repo_root() / "clients" / "slim"))   # make vexa_slim importable here
+sys.path.insert(0, str(_repo_root() / "meetings" / "clients" / "python"))   # make vexa_slim importable here
 
 from control_plane.api import create_app                      # noqa: E402
 from control_plane.dispatch import Dispatcher                 # noqa: E402

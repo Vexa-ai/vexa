@@ -12,7 +12,7 @@ guardTree();
 // directory it runs in. Run in the checkout, that is a write every parallel test file can see — so
 // the SBOM is emitted from this file's private copy of the tree.
 const ROOT = sandboxTree();
-const LITE = join(ROOT, "deploy", "lite", "Dockerfile.lite");
+const LITE = join(ROOT, "meetings", "shared", "deploy", "lite", "Dockerfile.lite");
 
 function emitSbom(liteDockerfile) {
   const scratch = mkdtempSync(join(tmpdir(), "vexa-sbom-test-"));
@@ -26,7 +26,7 @@ function emitSbom(liteDockerfile) {
   try {
     execFileSync(
       "node",
-      ["scripts/sbom.mjs", "--version", "test", "--output", output],
+      ["shared/checks/sbom.mjs", "--version", "test", "--output", output],
       {
         cwd: ROOT,
         env,
@@ -87,7 +87,7 @@ test("the vendored, modified moby seccomp profile is in the SPDX with its licenc
   const pkg = doc.packages.find((entry) => entry.name === "moby/profiles seccomp/default.json");
   assert(pkg, "the vendored seccomp profile is absent from the SPDX");
   assert.equal(pkg.licenseDeclared, "Apache-2.0");
-  assert.match(pkg.comment, /core\/runtime\/src\/runtime_kernel\/seccomp-userns\.json/);
+  assert.match(pkg.comment, /meetings\/runtime\/src\/runtime_kernel\/seccomp-userns\.json/);
   assert(doc.relationships.some(
     (edge) => edge.relatedSpdxElement === pkg.SPDXID && edge.relationshipType === "CONTAINS",
   ));

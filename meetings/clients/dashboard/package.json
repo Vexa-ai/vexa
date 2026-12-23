@@ -11,7 +11,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "sync-packages": "if [ -d ../../packages/transcript-rendering/dist ]; then rm -rf node_modules/@vexaai/transcript-rendering && mkdir -p node_modules/@vexaai/transcript-rendering && cp ../../packages/transcript-rendering/package.json node_modules/@vexaai/transcript-rendering/package.json && cp -r ../../packages/transcript-rendering/dist node_modules/@vexaai/transcript-rendering/dist; fi",
+    "sync-packages": "if [ -d ../transcript-rendering/dist ]; then rm -rf node_modules/@vexaai/transcript-rendering && mkdir -p node_modules/@vexaai/transcript-rendering && cp ../transcript-rendering/package.json node_modules/@vexaai/transcript-rendering/package.json && cp -r ../transcript-rendering/dist node_modules/@vexaai/transcript-rendering/dist; fi",
     "generate-release-version": "node scripts/generate-release-version.js"
   },
   "dependencies": {
@@ -38,7 +38,7 @@
     "@tiptap/react": "^3.20.4",
     "@tiptap/starter-kit": "^3.20.4",
     "@types/turndown": "^5.0.6",
-    "@vexaai/transcript-rendering": "file:../../packages/transcript-rendering",
+    "@vexaai/transcript-rendering": "file:../transcript-rendering",
     "ai": "^5.0.110",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

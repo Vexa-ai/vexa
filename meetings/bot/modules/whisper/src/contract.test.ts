@@ -18,7 +18,7 @@ const same = (name: string, got: unknown, want: unknown) =>
   check(name, isDeepStrictEqual(got, want), `got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
 
 const golden = (name: string) =>
-  JSON.parse(readFileSync(new URL(`../../../contracts/transcription.v1/golden/${name}.json`, import.meta.url), 'utf8'));
+  JSON.parse(readFileSync(new URL(`../../../../shared/contracts/transcription.v1/golden/${name}.json`, import.meta.url), 'utf8'));
 
 /** The multipart request on the wire, in the shape of the contract's `Request`. */
 function wireRequest(headers: Record<string, string>, body: Buffer): unknown {

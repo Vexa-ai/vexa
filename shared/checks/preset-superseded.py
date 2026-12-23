@@ -5,7 +5,7 @@ Every version of every `behavior/asks/*.md` this repository ever committed, exce
 by sha256. `preset_library.top_up` refreshes a `_global/asks/` file whose bytes match one of these:
 nobody edited it, it is simply an older copy of ours. Run after changing a preset:
 
-    python3 scripts/preset-superseded.py
+    python3 shared/checks/preset-superseded.py
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ import json
 import subprocess
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "core" / "agent" / "control_plane" / "preset_superseded.json"
 
 

@@ -22,8 +22,8 @@ from admin_api.app.db import get_db
 from admin_api.app.main import create_app
 from admin_api.schema.models import User
 
-ROOT = next(p for p in pathlib.Path(__file__).resolve().parents if (p / "core" / "identity").is_dir())
-CONTRACT = ROOT / "core" / "identity" / "contracts" / "identity.v1"
+ROOT = next(p for p in pathlib.Path(__file__).resolve().parents if (p / "meetings" / "identity").is_dir())
+CONTRACT = ROOT / "meetings" / "shared" / "contracts" / "identity.v1"
 SCHEMA = json.loads((CONTRACT / "identity.schema.json").read_text())
 DEFS = SCHEMA["$defs"]
 GOLDENS = sorted((CONTRACT / "golden").glob("ValidateResponse.*.json"))

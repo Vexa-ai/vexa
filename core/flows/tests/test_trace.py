@@ -52,7 +52,7 @@ from flows_integrations import mailbox  # noqa: E402
 from flows_worker.unit import instrument, run_unit  # noqa: E402
 
 SCHEMA = json.loads((Path(__file__).resolve().parents[3]
-                     / "core/gateway/contracts/logevent.v1/logevent.schema.json").read_text())
+                     / "meetings/shared/contracts/logevent.v1/logevent.schema.json").read_text())
 LOGEVENT = SCHEMA["$defs"]["LogEvent"]
 TRACE = "0123456789abcdef0123456789abcdef"
 UNIT = "agent-126-chat-t42"

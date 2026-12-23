@@ -1,5 +1,5 @@
 // The pre-push hook's tool resolution and its failure text (Vexa-ai/vexa#1625).
-// Run: node --test scripts/pre-push-hook.test.mjs
+// Run: node --test shared/checks/pre-push-hook.test.mjs
 //
 // THE DEFECT. Three workers hit this on 2026-09-06: `uv` installed in ~/.local/bin, a hook PATH
 // that did not contain it, gate:contract-conformance dying on `/bin/sh: 1: uv: not found`, and the
@@ -25,8 +25,8 @@ import { guardTree } from "./test-tree.mjs";
 
 guardTree();
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const HOOK = join(ROOT, ".githooks", "pre-push");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const HOOK = join(ROOT, "shared", "checks", "hooks", "pre-push");
 const hookSource = () => readFileSync(HOOK, "utf8");
 
 /** The PATH-widening block, exactly as the hook runs it. */

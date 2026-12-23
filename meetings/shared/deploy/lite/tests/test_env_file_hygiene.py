@@ -8,7 +8,7 @@ it:
    commented-out ports as values.
 2. Lite's `up` recipe read `ADMIN_TOKEN` with `cut -d= -f2-` (comment included) and interpolated it
    UNQUOTED into `docker run -e ADMIN_API_TOKEN=$ADMIN_TK`. /bin/sh word-split it, a bare `#` landed
-   in the image slot, and `make -C deploy/lite up` died with `docker: invalid reference format`.
+   in the image slot, and `make -C meetings/shared/deploy/lite up` died with `docker: invalid reference format`.
    That is what forced the witness box to be hand-built, which is what exposed defect (1) of
    env_flags and cost the release a cycle.
 """
@@ -21,9 +21,9 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[3]
-ENV_EXAMPLE = ROOT / "deploy" / "compose" / ".env.example"
-LITE_MAKEFILE = ROOT / "deploy" / "lite" / "Makefile"
+ROOT = Path(__file__).resolve().parents[5]
+ENV_EXAMPLE = ROOT / "meetings" / "shared" / "deploy" / "compose" / ".env.example"
+LITE_MAKEFILE = ROOT / "meetings" / "shared" / "deploy" / "lite" / "Makefile"
 
 # KEY=value followed by whitespace then a `#`. Docker keeps the comment as part of the value.
 INLINE_COMMENT = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(?!\s*$).*?\s+#")
@@ -76,7 +76,7 @@ def test_lite_up_strips_inline_comments_and_quotes_interpolations():
     assert '"$$CLAUDE_MOUNT"' not in mk, "CLAUDE_MOUNT must stay unquoted — it is multiple argv words by design"
 
 
-@pytest.mark.skipif(not (ROOT / "deploy" / "compose" / ".env.example").exists(), reason="no env example")
+@pytest.mark.skipif(not (ROOT / "meetings" / "shared" / "deploy" / "compose" / ".env.example").exists(), reason="no env example")
 def test_admin_token_from_env_example_yields_one_argv_word():
     """End-to-end repro of the shipped bug, in the shell make actually uses.
 

@@ -2,8 +2,8 @@
 Shell's Entry view group "due"); worth a month as money, blank until a source says, so it reads as missing; the reply's state, which
 the ticket's moves keep true: sent (waiting) reads Answered, the customer writing again reads Needs you."""
 import json, os, sys
-BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path[:0] = [BRAIN, os.path.join(BRAIN, "core", "api")]
+BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+sys.path[:0] = [os.path.join(BRAIN, "installer"), os.path.join(BRAIN, "core", "api")]
 from pkg.corepath import packages_root  # noqa: E402
 import automations as core
 from pkg import disk

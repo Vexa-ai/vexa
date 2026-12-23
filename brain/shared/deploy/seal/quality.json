@@ -1,5 +1,5 @@
 {
- "_README": "deploy/bin/quality: per-file counts; a change may not add a finding or a suppression comment, and `deploy/bin/quality freeze` only lowers them",
+ "_README": "shared/deploy/bin/quality: per-file counts; a change may not add a finding or a suppression comment, and `shared/deploy/bin/quality freeze` only lowers them",
  "lint": {},
  "types": {},
  "security": {},

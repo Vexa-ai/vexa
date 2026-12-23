@@ -26,7 +26,7 @@ SECRET = "whsec_demo_secret"
 # --- webhook.v1 schema (the seam) ------------------------------------------------------
 
 def _webhook_schema() -> dict:
-    rel = Path("meetings") / "contracts" / "webhook.v1" / "webhook.schema.json"
+    rel = Path("meetings") / "shared" / "contracts" / "webhook.v1" / "webhook.schema.json"
     for parent in Path(__file__).resolve().parents:
         if (parent / rel).is_file():
             return json.loads((parent / rel).read_text())
@@ -114,7 +114,7 @@ def test_built_headers_conform():
     "name", ["Envelope.meeting-completed", "Envelope.bot-failed", "SignatureHeaders.signed"]
 )
 def test_webhook_goldens_conform(name):
-    rel = Path("meetings") / "contracts" / "webhook.v1" / "golden" / f"{name}.json"
+    rel = Path("meetings") / "shared" / "contracts" / "webhook.v1" / "golden" / f"{name}.json"
     for parent in Path(__file__).resolve().parents:
         if (parent / rel).is_file():
             golden = json.loads((parent / rel).read_text())

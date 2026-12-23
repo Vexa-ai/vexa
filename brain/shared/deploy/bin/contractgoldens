@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""deploy/bin/contractgoldens [ROOT] · every golden of a data contract (<name>.vN/golden/{accept,refuse}-*.json under core/contracts,
-contracts and broker/contracts) is checked against the schema it names: an accept golden must validate, a refuse golden must not. The
-goldens of api.v1 (deploy/bin/seal), brain-edge.v1 and credential-broker.v1 (their own validate) carry no verdict and are skipped here. Exit 1 names every golden that is wrong."""
+"""shared/deploy/bin/contractgoldens [ROOT] · every golden of a data contract (<name>.vN/golden/{accept,refuse}-*.json under
+shared/contracts) is checked against the schema it names: an accept golden must validate, a refuse golden must not. The
+goldens of api.v1 (shared/deploy/bin/seal), brain-edge.v1 and credential-broker.v1 (their own validate) carry no verdict and are skipped here. Exit 1 names every golden that is wrong."""
 import contextlib, datetime, glob, inspect, json, os, sys, types, uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -9,7 +9,7 @@ import livepkgs   # the live packages compiled (PKG_PACKAGES), never the dev sta
 
 from jsonschema import Draft202012Validator
 
-CONTRACTS = (("core", "contracts"), ("contracts",), ("broker", "contracts"))   # the image carries core/contracts alone
+CONTRACTS = (("shared", "contracts"),)   # the core's, the edge's and the broker's; the image carries the core's alone
 
 
 def check(root):
@@ -42,8 +42,8 @@ def split(root):
              ("mapping.v1", "mapping.schema.json", automations.check_mapping, "Mapping"))
     bad, n = [], 0
     for d, f, checker, kind in pairs:
-        v = Draft202012Validator(json.load(open(os.path.join(root, "core", "contracts", d, f))))
-        bodies = [(g, json.load(open(g))) for g in glob.glob(os.path.join(root, "core", "contracts", d, "golden", "*.json"))]
+        v = Draft202012Validator(json.load(open(os.path.join(root, "shared", "contracts", d, f))))
+        bodies = [(g, json.load(open(g))) for g in glob.glob(os.path.join(root, "shared", "contracts", d, "golden", "*.json"))]
         bodies = [(g, x["value"]) for g, x in bodies if x.get("schema") == f + "#"]          # whole bodies only
         bodies += livepkgs.of_kind(root, kind)
         for p, x in bodies:
@@ -58,7 +58,7 @@ def split(root):
 def tool_steps(root):
     sys.path.insert(0, os.path.join(root, "core", "api"))
     import toolsession
-    d = os.path.join(root, "core", "contracts", "toolstep.v1")
+    d = os.path.join(root, "shared", "contracts", "toolstep.v1")
     v = Draft202012Validator(dict(json.load(open(os.path.join(d, "toolstep.schema.json"))), **{"$ref": "#/$defs/step"}))
     steps = [(g, json.load(open(g))["value"]) for g in sorted(glob.glob(os.path.join(d, "golden", "*.json")))]
     steps += [(p, step) for p, x in livepkgs.of_kind(root, "Tool") for step in (x.get("calls") if isinstance(x.get("calls"), list) else [])]
@@ -74,7 +74,7 @@ def tool_steps(root):
 def stream_calls(root):
     sys.path.insert(0, os.path.join(root, "core", "api"))
     import flow
-    d = os.path.join(root, "core", "contracts", "worker.v1")
+    d = os.path.join(root, "shared", "contracts", "worker.v1")
     defs = json.load(open(os.path.join(d, "worker.schema.json")))["$defs"]
     at = datetime.datetime.fromisoformat
     rows = {"mark": lambda v: [(v[0], at(v[1]))], "top": lambda v: [(v[0], at(v[1]), v[2])],
@@ -112,7 +112,7 @@ def link_names(root):
 
 
 if __name__ == "__main__":
-    root, red = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."), 0
+    root, red = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."), 0
     for p, why in livepkgs.compiled(root)[1]: print("  FINDING %s does not compile alone: %s" % (p, why))
     for what, run in (("contract goldens", check), ("checker and schema splits", split), ("tool steps: toolsession and schema", tool_steps), ("stream calls: flow and schema", stream_calls), ("link names", link_names)):
         n, bad = run(root)

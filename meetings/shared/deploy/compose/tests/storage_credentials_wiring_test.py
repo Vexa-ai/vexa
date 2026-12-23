@@ -15,7 +15,7 @@ from pathlib import Path
 
 from workspace_store_wiring_test import COMPOSE, ROOT, _env, _service
 
-MINT = ROOT / "deploy" / "compose" / "mint-dev-env.sh"
+MINT = ROOT / "meetings" / "shared" / "deploy" / "compose" / "mint-dev-env.sh"
 PUBLISHED = ("vexa-access-key", "vexa-secret-key")
 
 
@@ -38,9 +38,9 @@ def test_no_compose_surface_defaults_the_storage_root():
     assert _env(storage, "ROOT_ACCESS_KEY") == "${MINIO_ACCESS_KEY:-}"
     assert _env(storage, "ROOT_SECRET_KEY") == "${MINIO_SECRET_KEY:-}"
     values = dict(re.findall(r"^(MINIO_(?:ACCESS|SECRET)_KEY)=(.*)$",
-                             (ROOT / "deploy" / "compose" / ".env.example").read_text(), flags=re.M))
+                             (ROOT / "meetings" / "shared" / "deploy" / "compose" / ".env.example").read_text(), flags=re.M))
     assert values == {"MINIO_ACCESS_KEY": "", "MINIO_SECRET_KEY": ""}
-    assert not re.search("|".join(PUBLISHED), (ROOT / "deploy" / "compose" / "Makefile").read_text())
+    assert not re.search("|".join(PUBLISHED), (ROOT / "meetings" / "shared" / "deploy" / "compose" / "Makefile").read_text())
 
 
 def _storage_entrypoint() -> str:
@@ -107,5 +107,5 @@ def test_no_bot_or_worker_is_handed_the_root_pair():
                                      text, flags=re.M)}
     assert holders == {"storage", "storage-init", "meeting-api"}, holders
     assert "MINIO_" not in _service("runtime")
-    init = (ROOT / "deploy" / "storage" / "storage_init.py").read_text()
+    init = (ROOT / "meetings" / "shared" / "deploy" / "storage" / "storage_init.py").read_text()
     assert "BOT_S3_ACCESS_KEY is the storage root key" in init

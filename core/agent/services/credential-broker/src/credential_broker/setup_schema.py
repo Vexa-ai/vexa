@@ -3,7 +3,7 @@
 THIS FILE IS VENDORED, byte for byte: canonical here in the credential broker (which validates and
 stores a proposal), copied to agent-api (`control_plane/connection_setup_schema.py`, which publishes
 the shape on the agent's `connection_request` tool so an agent sees every allowed key before it
-writes one). `gate:fact-parity` compares the copies (`scripts/parity.json`, fact
+writes one). `gate:fact-parity` compares the copies (`shared/checks/parity.json`, fact
 `connection-setup-schema`). Edit this one and copy it out. Pydantic only.
 
 What a proposal MEANS — a public HTTPS endpoint, Telegram's three endpoints, OAuth's bearer rule —

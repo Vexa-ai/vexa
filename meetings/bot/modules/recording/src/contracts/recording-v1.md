@@ -56,8 +56,8 @@ is the map.
 | **contract** | `golden/generate.mjs` | `node modules/recording/src/contracts/golden/generate.mjs --check` | the committed vectors *are* the spec (tamper-evident) |
 | **module** · master | `modules/recording/src/golden.test.ts` | `npm test` (in `modules/recording`) | TS `buildRecordingMaster` ≡ vectors |
 | **module** · wire | `modules/shared/capture-codec/src/recording-chunk.test.ts` | `npm test` (in `modules/shared/capture-codec`) | `REC1` frame encode/decode round-trips; null on audio |
-| **service** · master | `services/meeting-api/tests/test_recording_golden.py` | `pytest services/meeting-api/tests/` | Python `_build_recording_master` ≡ **same** vectors |
-| **service** · record | `services/meeting-api/tests/test_recording_jsonb.py` | `pytest services/meeting-api/tests/` | `apply_chunk_to_recording`: cumulative bytes, U.7 master-preserve, R2 sticky |
+| **service** · master | `meetings/meeting-api/tests/test_recording_golden.py` | `pytest meetings/meeting-api/tests/` | Python `_build_recording_master` ≡ **same** vectors |
+| **service** · record | `services/meeting-api/tests/test_recording_jsonb.py` | `pytest meetings/meeting-api/tests/` | `apply_chunk_to_recording`: cumulative bytes, U.7 master-preserve, R2 sticky |
 | **deployment** · desktop | `services/vexa-desktop/src/recording-e2e.test.ts` | `npm test` (in `services/vexa-desktop`) | full chain offline: wire → store → assemble → serve + build-on-read |
 
 The TS golden (module) and the Python golden (service) read the *same* `golden/`
@@ -73,7 +73,7 @@ of a drift hazard. Break either builder and **its own** gate goes red.
 
 ## Definition of done
 
-> Recording is green when `pytest services/meeting-api/tests/` **and** `npm test`
+> Recording is green when `pytest meetings/meeting-api/tests/` **and** `npm test`
 > in `modules/recording`, `modules/shared/capture-codec`, and
 > `services/vexa-desktop` all pass — and CI runs all of them on every PR.
 

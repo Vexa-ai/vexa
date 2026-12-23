@@ -4,7 +4,7 @@ turn_off_rule writes nothing. The compiled tool's steps are run as the core runs
 import copy, json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from pkg.corepath import packages_root  # noqa: E402
-BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from pkg.compiler import compile_package
 from pkg.disk import from_disk
 

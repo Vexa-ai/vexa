@@ -117,8 +117,8 @@ deferred to an L4 eval with a frozen transcript fixture.
 - id: terminal-p20-complete-mediation
   status: green
   seam: "user key -> gateway X-User-Id inject -> agent-api subject derive -> canAccess(transcript|proc|workspace)"
-  module_probe: core/identity/tests/test_access.py            # canAccess deny
-  seam_probe: core/gateway/services/gateway/tests/test_proxy.py   # X-User-Id injection / anti-spoof; core/agent/tests/test_api.py covers the per-meeting refusal on the SSE
+  module_probe: meetings/identity/identity-core/tests/test_access.py            # canAccess deny
+  seam_probe: meetings/gateway/tests/test_proxy.py   # X-User-Id injection / anti-spoof; core/agent/tests/test_api.py covers the per-meeting refusal on the SSE
   expected:
     client_supplied_subject: ignored               # subject derived from header, never body (P20) — GREEN
     sessions_cross_user: deny                       # GREEN (test_chat_subject_is_server_derived_from_header_not_client_body)

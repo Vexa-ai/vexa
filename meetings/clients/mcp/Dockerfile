@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # MCP service — the Model Context Protocol front for the Vexa PUBLIC API.
 # Stateless: it only calls the gateway (GATEWAY_URL) with the caller's key; no DB, no redis.
-# Build context: gateway/services/mcp (pyproject.toml + uv.lock + src/), mirroring the gateway image.
+# Build context: meetings/clients/mcp (pyproject.toml + uv.lock + src/), mirroring the gateway image.
 FROM python:3.12-slim@sha256:05cda9777409a9c3ffddd94a4c476b79f0769a0b4857f0c7ed9226b6800b0d6f
 
 # uv via PyPI (ghcr.io is unreachable in this build env) — pinned for deterministic resolves.

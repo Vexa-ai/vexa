@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { parseInvocation, loadInvocation, InvocationError, speakerStreamConfigFromEnv, sttTimeoutMsFromEnv, withLatencyProfile, reconfirmSecFromEnv } from './config.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const GOLDEN_DIR = join(HERE, '..', '..', '..', 'contracts', 'invocation.v1', 'golden');
+const GOLDEN_DIR = join(HERE, '..', '..', 'shared', 'contracts', 'invocation.v1', 'golden');
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail = '') => {

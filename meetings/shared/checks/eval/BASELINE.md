@@ -1,7 +1,7 @@
 # 0.12 L4 eval baseline (P19 · `gate:eval-baseline` · ADR-0011)
 
 The recorded L4 ground-truth scores per **user-facing lane** — the bar future L4 runs must not regress.
-Re-derive deterministically by replaying the source tape through `meetings/eval` (`replay` → `analyze`);
+Re-derive deterministically by replaying the source tape through `meetings/shared/checks/eval` (`replay` → `analyze`);
 no live meeting needed. The `analyze` `SCORE` line is the gate.
 
 _Captured 2026-06-20 · all-in-one desktop @ internal STT (transcription.vexa.ai) · extension `0.620.805.5`._

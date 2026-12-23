@@ -10,7 +10,7 @@ import {join} from 'node:path';
 import protocol from '../protocol.cjs';
 import capture from '../capture-protocol.cjs';
 
-const contracts=new URL('../../../../../contracts/',import.meta.url);
+const contracts=new URL('../../../../shared/contracts/',import.meta.url);
 const runtime={
   'sdk-join.v1':{Config:protocol.validConfig,Command:protocol.validCommand,Event:protocol.validEvent},
   'sdk-capture.v1':{Command:capture.validCommand,Event:capture.valid},

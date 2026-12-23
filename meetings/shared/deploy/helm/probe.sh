@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # =============================================================================
-# deploy/helm/probe.sh — `make probe SURFACE=helm` (k3s / LKE).
+# meetings/shared/deploy/helm/probe.sh — `make probe SURFACE=helm` (k3s / LKE).
 #
 # The helm surface's wrapper around the shared full-journey probe
-# (scripts/probe/journey.sh). Two front-door strategies:
+# (shared/checks/probe/journey.sh). Two front-door strategies:
 #   • GATEWAY_URL set (a NodePort / ingress / LB) → drive it directly — the
 #     same path the release-validate k3s leg exercises.
 #   • GATEWAY_URL unset → kubectl port-forward the gateway (and admin-api, to
@@ -15,7 +15,7 @@
 # =============================================================================
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="$(cd "$HERE/../.." && pwd)"
+ROOT="$(cd "$HERE/../../../.." && pwd)"
 
 NS="${NAMESPACE:-vexa}"
 RELEASE="${RELEASE:-vexa}"
@@ -52,7 +52,7 @@ if [ -z "${VEXA_API_KEY:-}" ]; then
   : "${ADMIN_TOKEN:?no VEXA_API_KEY given and no ADMIN_TOKEN (env or $RELEASE-secrets) to mint one with}"
   pf "$ADMIN_SVC" 18857
   VEXA_API_KEY="$(ADMIN_TOKEN="$ADMIN_TOKEN" ADMIN_API_URL="http://127.0.0.1:18857" \
-    EMAIL=probe@vexa.ai SCOPES=bot,tx "$ROOT/deploy/compose/bin/provision-token")"
+    EMAIL=probe@vexa.ai SCOPES=bot,tx "$ROOT/meetings/shared/deploy/compose/bin/provision-token")"
 fi
 
 # The one-shot all-component sweep: every deployment's tail + the pod/event state — the
@@ -67,4 +67,4 @@ kubectl -n '$NS' get events --sort-by=.lastTimestamp 2>&1 | tail -20"
 
 PROBE_MODE="${PROBE_MODE:-real}"
 export GATEWAY_URL VEXA_API_KEY PROBE_MODE PROBE_SWEEP_CMD
-"$ROOT/scripts/probe/journey.sh"
+"$ROOT/shared/checks/probe/journey.sh"

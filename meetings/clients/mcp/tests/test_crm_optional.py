@@ -6,7 +6,7 @@ import pathlib
 from vexa_mcp import discover
 from vexa_mcp import manifest as m
 
-REPO = pathlib.Path(__file__).resolve().parents[5]
+REPO = pathlib.Path(__file__).resolve().parents[4]
 CRM = json.loads((REPO / "core/crm/mcp.tools.v1.json").read_text())
 
 

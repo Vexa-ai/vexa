@@ -55,7 +55,7 @@ def banner(host: str, port: str) -> str:
         "the person VEXA_API_KEY belongs to) with no password, and can read and act as them.",
         "",
         f"Inside a container the host's port publish decides who can reach it. If this port is",
-        f"published beyond localhost (`docker run -p {port}:{port}` and `make -C deploy/lite up`",
+        f"published beyond localhost (`docker run -p {port}:{port}` and `make -C meetings/shared/deploy/lite up`",
         "publish it on every interface: a LAN address, a public IP, a reverse proxy), fix it now:",
         "  - set VEXA_TERMINAL_ZERO_LOGIN=false (visitors then sign in), or",
         f"  - publish the port on loopback only: docker run -p 127.0.0.1:{port}:{port} ...",

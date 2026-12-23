@@ -20,7 +20,7 @@ import { NotificationBell } from "../NotificationBell";
 import { NotificationToasts } from "../NotificationToasts";
 import { FOCUS_WORKSPACE_EVENT, OPEN_MEETING_EVENT, OPEN_SESSION_EVENT } from "../../platform/events";
 
-const GOLDEN = join(__dirname, "../../../../../core/gateway/contracts/ws.v1/golden");
+const GOLDEN = join(__dirname, "../../../../../meetings/shared/contracts/ws.v1/golden");
 const NOW = 1_760_360_000;
 const notice = (id: string, extra: Record<string, unknown> = {}) => ({
   id, kind: "chat_added", text: `Alice added you to the chat “Q${id}”`, created: NOW, read: false,

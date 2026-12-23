@@ -1,7 +1,7 @@
 """Load the SEALED api.v1 contract BY PATH and validate the collector's responses against it.
 
 The api.v1 contract lives in the gateway lane (``v0.12/gateway/contracts/api.v1/``) and is frozen
-by ``contracts.seal.json``. The collector CONFORMS to it (never edits it). This helper loads
+by ``shared/checks/seals/contracts.seal.json``. The collector CONFORMS to it (never edits it). This helper loads
 ``api.schema.json`` off disk and validates a payload against a named ``#/components/schemas/<Shape>``,
 exactly as the gateway conformance harness does — the same oracle, in-package, so the collector's
 own tests prove its bodies conform to the sealed shapes the gateway proxies verbatim.
@@ -20,7 +20,7 @@ from referencing.jsonschema import DRAFT202012
 
 def _find_api_schema() -> Path:
     """Walk up to the monorepo root and locate the sealed api.v1 schema by path."""
-    rel = Path("gateway") / "contracts" / "api.v1" / "api.schema.json"
+    rel = Path("meetings") / "shared" / "contracts" / "api.v1" / "api.schema.json"
     for parent in Path(__file__).resolve().parents:
         candidate = parent / rel
         if candidate.is_file():

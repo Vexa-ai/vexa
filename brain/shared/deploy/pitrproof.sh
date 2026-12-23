@@ -1,6 +1,6 @@
 #!/bin/bash
-# deploy/pitrproof.sh · point-in-time recovery, proven in plain containers on docker's default bridge (the install rule it proves
-# is in deploy/README.md § Point-in-time recovery).
+# shared/deploy/pitrproof.sh · point-in-time recovery, proven in plain containers on docker's default bridge (the install rule it proves
+# is in shared/deploy/README.md § Point-in-time recovery).
 #   1. postgres:16 with wal_level=replica, archive_mode=on, archive_command copying each finished WAL segment to an archive volume
 #   2. the core installed by this image's migrate (stand fixture), verify passes
 #   3. a base backup (pg_basebackup) while it runs
@@ -10,7 +10,7 @@
 #   7. KEEP is there, GONE is not, verify (core_*_check) passes on the restored copy, the API of this image is ready on it.
 # Capped, uniquely named, removed on exit (containers and volumes), self-delete timer (PITRPROOF_TTL s, 1800).
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 N=pitr-$(date -u +%H%M%S)-$$; IMG=brain-pitr:$N; TTL=${PITRPROOF_TTL:-1800}; OUT=results/deploy; mkdir -p $OUT
 PW=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n'); APW=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
 TMP=$(mktemp -d); chmod 777 "$TMP"; R=()
@@ -25,7 +25,7 @@ finish() { echo "{\"at\":\"$(date -u +%FT%TZ)\",\"steps\":[$(IFS=,; echo "${R[*]
   echo "== done: $(grep -o '"ok":true' $OUT/pitrproof.json | wc -l) ok, $(grep -o '"ok":false' $OUT/pitrproof.json | wc -l) failed -> $OUT/pitrproof.json"
   grep -q '"ok":false' $OUT/pitrproof.json && exit 1; exit 0; }
 
-docker build -q --memory 2g -f deploy/Dockerfile --build-arg BRAIN_BUILD=$N -t $IMG . >$TMP/b.log 2>&1 || { cat $TMP/b.log; exit 1; }
+docker build -q --memory 2g -f shared/deploy/Dockerfile --build-arg BRAIN_BUILD=$N -t $IMG . >$TMP/b.log 2>&1 || { cat $TMP/b.log; exit 1; }
 docker volume create $N-data >/dev/null; docker volume create $N-arch >/dev/null; docker volume create $N-base >/dev/null
 docker run --rm -v $N-arch:/archive -v $N-base:/base postgres:16 sh -c 'chown postgres:postgres /archive /base && chmod 700 /base'
 ARCH="test ! -f /archive/%f && cp %p /archive/%f"

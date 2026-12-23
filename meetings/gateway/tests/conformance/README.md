@@ -14,15 +14,15 @@ imports the production gateway package directly (conformance → gateway, never 
 | **spawns-over** | `meeting-api` (prod, unified) | injected downstream over in-process httpx `ASGITransport` | the one downstream hop (`/transcripts`, `/meetings`, `/ws-authorize`, folded-in collector) |
 | **calls** | admin-api `/internal/validate` | `FakeAuthorizer` port-fake | api-key → auth/scope decisions (401 / 403 legs) |
 | **consumes** | redis pub/sub | `FakeRedis` fan-in in `ws_harness.py` | transcription/bot/chat payloads forwarded as /ws frames |
-| **consumes** | `gateway/contracts/{api,ws,logevent}.v1` | JSON Schema read **by path**, jsonschema-validated | the frozen surface every assertion checks against |
+| **consumes** | `meetings/shared/contracts/{api,ws,logevent}.v1` | JSON Schema read **by path**, jsonschema-validated | the frozen surface every assertion checks against |
 
 ## Contracts
 
 **Owns:** none — this is a test harness, it defines no `*.v1`.
-**Consumes:** [`core/gateway/contracts/api.v1`](../../contracts/api.v1) (`#/components/schemas/<Shape>`),
-[`core/gateway/contracts/ws.v1`](../../contracts/ws.v1) (`#/$defs/<Shape>`), and
-[`core/gateway/contracts/logevent.v1`](../../contracts/logevent.v1) (`#/$defs/LogEvent`) — all read
-off disk and tied to the sealed registry (`contracts.seal.json`). Schemas are never restated here.
+**Consumes:** [`meetings/shared/contracts/api.v1`](../../../shared/contracts/api.v1) (`#/components/schemas/<Shape>`),
+[`meetings/shared/contracts/ws.v1`](../../../shared/contracts/ws.v1) (`#/$defs/<Shape>`), and
+[`meetings/shared/contracts/logevent.v1`](../../../shared/contracts/logevent.v1) (`#/$defs/LogEvent`) — all read
+off disk and tied to the sealed registry (`shared/checks/seals/contracts.seal.json`). Schemas are never restated here.
 
 ## Isolated evaluation
 

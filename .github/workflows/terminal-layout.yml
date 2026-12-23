@@ -1,5 +1,5 @@
 name: terminal-layout
-# THE TERMINAL'S LAYOUT SWEEP IN A REAL BROWSER (docs/docs/governance/ui-design.mdx § Gates, L1–L3).
+# THE TERMINAL'S LAYOUT SWEEP IN A REAL BROWSER (shared/docs/docs/governance/ui-design.mdx § Gates, L1–L3).
 # Serves the terminal's design catalogue from a dev server and loads its fixture shell
 # (`/design?view=shell`, fixtures only, no sign-in, no backend) at 360–1920px in both themes and on
 # Playwright's Pixel 7 and iPhone 14 in both orientations. It fails on a pane that scrolls sideways,

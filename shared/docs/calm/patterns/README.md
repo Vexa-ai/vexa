@@ -1,4 +1,4 @@
-# calm/patterns — reusable CALM patterns
+# shared/docs/calm/patterns — reusable CALM patterns
 
 CALM patterns a concrete architecture must conform to (`calm validate -p`). One pattern per file.
 

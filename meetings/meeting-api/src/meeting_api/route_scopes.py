@@ -1,6 +1,6 @@
 """route_scopes.py — the key scopes each meeting-api route needs, read from the edge's own table.
 
-The gateway checks a key's scopes against the meetings domain's rows (`core/meetings/routes.v1.json`)
+The gateway checks a key's scopes against the meetings domain's rows (`meetings/meeting-api/routes.v1.json`)
 and forwards each row to its own path on meeting-api, or to the `upstream` the row names. The signed
 identity it stamps on the hop (gateway-identity.v1) carries the key's scopes as `x-user-scopes`. This
 module checks them a second time, here, against the route the request actually MATCHED — so a hop
@@ -38,10 +38,10 @@ from . import identity_token
 
 RouteKey = Tuple[str, str]
 
-#: `core/meetings/routes.v1.json` in the repository; `meetings/routes.v1.json` under `/app` in the
+#: `meetings/meeting-api/routes.v1.json` in the repository; `meetings/meeting-api/routes.v1.json` under `/app` in the
 #: meeting-api image (its Dockerfile COPYs it beside the sealed contracts this package reads the
 #: same way), found by walking up from this file.
-MANIFEST = Path("meetings") / "routes.v1.json"
+MANIFEST = Path("meetings") / "meeting-api" / "routes.v1.json"
 
 #: Calls the gateway makes ITSELF with a signed identity, which are not routes it serves, each held
 #: to the row whose data it serves: the `/ws` subscribe (`adapters.authorize_subscribe`) opens a

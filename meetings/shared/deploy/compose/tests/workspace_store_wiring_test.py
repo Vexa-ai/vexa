@@ -11,8 +11,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
-COMPOSE = ROOT / "deploy" / "compose" / "docker-compose.yml"
+ROOT = Path(__file__).resolve().parents[5]
+COMPOSE = ROOT / "meetings" / "shared" / "deploy" / "compose" / "docker-compose.yml"
 
 
 def _service(name: str) -> str:

@@ -80,7 +80,7 @@ auto-join block list), `meetingApi.transcriptionLanguage` / `meetingApi.transcri
   calling, or each turn ends with the typed fault `model-provider` / `no_tool_calling`. An endpoint on a
   private range goes in `networkPolicy.workloads.worker.extraEgress`. With `global.imageTag`, the worker
   image keeps `runtime.agentWorkerImage`'s repository, so a mirrored registry supplies it. Operator
-  page: [`docs/docs/deployment-helm-agent-tools.mdx`](../../../../docs/docs/deployment-helm-agent-tools.mdx).
+  page: [`shared/docs/docs/deployment-helm-agent-tools.mdx`](../../../../../../shared/docs/docs/deployment-helm-agent-tools.mdx).
 - **Who reaches agent-api and meeting-api.** `networkPolicy.enabled` (default on) admits agent-api traffic
   from the gateway, the MCP service, the runtime, flows and the terminal, and meeting-api traffic from
   the gateway, agent-api, the MCP service, the runtime and meeting bots. Agent workers reach neither —

@@ -1,6 +1,6 @@
 /**
  * The TypeScript outbound URL guard against the shared vector table — the same rows the Python guard
- * (`ssrf.py`) is held to, from a byte-identical copy (scripts/parity.json, fact outbound-url-vectors);
+ * (`ssrf.py`) is held to, from a byte-identical copy (shared/checks/parity.json, fact outbound-url-vectors);
  * then the pieces only a client has: the connect-time lookup pins the checked address, and a
  * customer-owned endpoint is never dialled when it names, or resolves to, an internal address.
  * Run: npm test (chained)  or  npx tsx src/url-guard.test.ts

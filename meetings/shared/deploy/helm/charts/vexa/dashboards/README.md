@@ -150,10 +150,10 @@ either alone.
 Edit the `.sql` file, then regenerate and re-check:
 
 ```bash
-python3 deploy/helm/charts/vexa/dashboards/gen_dashboard.py
-python3 deploy/helm/charts/vexa/dashboards/gen_dashboard.py --check
+python3 meetings/shared/deploy/helm/charts/vexa/dashboards/gen_dashboard.py
+python3 meetings/shared/deploy/helm/charts/vexa/dashboards/gen_dashboard.py --check
 ```
 
-`core/identity/services/admin-api/tests/test_stack_adoption_panel.py` runs every query against
+`meetings/identity/tests/test_stack_adoption_panel.py` runs every query against
 an ephemeral Postgres seeded with a known adoption story and asserts the answers, and separately
 asserts the committed JSON still matches `sql/`. A hand-edit of the JSON fails that test.

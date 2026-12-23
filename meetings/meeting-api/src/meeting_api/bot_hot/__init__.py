@@ -48,9 +48,9 @@ def _table(*rel: str) -> dict:
     raise FileNotFoundError(f"bounds table not found by path: {'/'.join(rel)}")
 
 
-BOUNDS = _table("modules", "join", "src", "join-policy.bounds.json")
-SETTING_BOUNDS = _table("services", "bot", "hot", "settings.bounds.json")
-SCHEMA = _table("contracts", "bot-hot.v1", "bot-hot.schema.json")
+BOUNDS = _table("bot", "modules", "join", "src", "join-policy.bounds.json")
+SETTING_BOUNDS = _table("bot", "hot", "settings.bounds.json")
+SCHEMA = _table("shared", "contracts", "bot-hot.v1", "bot-hot.schema.json")
 
 
 # control characters and halves of a surrogate pair: no phrase has them, and Postgres refuses a row with some of them

@@ -2,13 +2,13 @@
 bounds its Field states, with a 400 naming the input (input-max, 19 Dec 2026: a record_forecast stored p_target at 19 characters
 against max=12, and change at 1020 against max=1000, because check read only type and enum):
   python3 core/tests/mcp/input_max_test.py
-  * the schema pkg compiles from Field(max=..) (pkg/tools.py input_schema) carries maxLength, and the door refuses past it;
+  * the schema pkg compiles from Field(max=..) (installer/pkg/tools.py input_schema) carries maxLength, and the door refuses past it;
   * at the max, and under it, passes; a number past maximum, a string off its pattern, a list past maxItems or with an item past
     its maxLength are refused; a field the call leaves out (an edit that does not touch it) is not judged at all."""
 import importlib.abc, importlib.machinery, os, sys, types
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "api"))
-sys.path.insert(0, os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "installer"))
 
 
 class _Stub(importlib.abc.MetaPathFinder, importlib.abc.Loader):   # as tool_door_test.py: server.py loads with no database driver

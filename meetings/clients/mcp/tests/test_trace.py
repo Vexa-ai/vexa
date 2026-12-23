@@ -18,8 +18,11 @@ from fastapi.testclient import TestClient
 
 from vexa_mcp import create_app, obs
 
-REPO = pathlib.Path(__file__).resolve().parents[5]
-SCHEMA = json.loads((REPO / "core" / "gateway" / "contracts" / "logevent.v1"
+REPO = pathlib.Path(__file__).resolve().parents[4]
+SCHEMA = json.loads((REPO / "meetings"
+                     / "shared"
+                     / "contracts"
+                     / "logevent.v1"
                      / "logevent.schema.json").read_text())
 BEARER = "person-secret-key-xyz"
 TRACE = "0123456789abcdef0123456789abcdef"

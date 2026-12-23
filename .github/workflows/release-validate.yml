@@ -110,7 +110,7 @@ permissions:
   contents: read
 
 env:
-  # Every image the release publishes. Names come from release/image-names.mjs (whose test pins
+  # Every image the release publishes. Names come from shared/checks/release/image-names.mjs (whose test pins
   # this list to it); v0.13.3 also publishes each service image under its old v012- name with the
   # same digest, and validating the vexa- name validates those bytes.
   ALL_IMAGES: >-
@@ -142,7 +142,7 @@ env:
   # rate-limit text while the account read 0 remaining — the run had spent its own bucket.
   #
   # Those legs now pull each image from Google's public pull-through cache and re-tag it to the
-  # canonical Hub name, so every later `docker run` / `compose up` / `make -C deploy/lite up`
+  # canonical Hub name, so every later `docker run` / `compose up` / `make -C meetings/shared/deploy/lite up`
   # finds the image ALREADY LOCAL and reaches no registry at all.
   #
   # Reached ANONYMOUSLY, and that is exactly why this is a per-reference mirror and not a
@@ -158,7 +158,7 @@ env:
   # Verified 2026-09-07 from a laptop at zero Hub cost: mirror.gcr.io answers anonymous manifest
   # GETs with 200 for every reference these legs pull — the whole vexaai/* release set,
   # postgres:17-alpine, valkey/valkey:8-alpine, node:20-slim — and the digests it returns for the vexaai set are byte-identical to the
-  # human-reviewed packet at releases/v0.13.0/candidate-images.json (checked against the file,
+  # human-reviewed packet at shared/docs/releases/v0.13.0/candidate-images.json (checked against the file,
   # not against Hub).
   #
   # IDENTITY reads never come here. resolve's manifest floor, image-identity, validate-arm64,
@@ -211,7 +211,7 @@ jobs:
           echo "✓ validating published set $VERSION (prerelease=$PRE)"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Registry validator controls
-        run: node --test scripts/registry-candidate-validate.test.mjs
+        run: node --test shared/checks/registry-candidate-validate.test.mjs
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -331,56 +331,56 @@ jobs:
           REVIEWED=true
           case "$VERSION" in
             v0.12.18)
-              CANDIDATE_MAP=releases/v0.12.18/candidate-images.json
+              CANDIDATE_MAP=shared/docs/releases/v0.12.18/candidate-images.json
               EXPECTED_MAP_STABLE_TAG=v0.12.18
               EXPECTED_MAP_SHA256=80fe23246f94557279b4da2792119489f7c60f8e452b83de2c1c33ef48ebd03f
               EXPECTED_TOP_DESCRIPTORS=10
               EXPECTED_PLATFORM_IDENTITIES=19
               ;;
             v0.13.1-alpha.2|v0.13.1)
-              CANDIDATE_MAP=releases/v0.13.1/candidate-images.json
+              CANDIDATE_MAP=shared/docs/releases/v0.13.1/candidate-images.json
               EXPECTED_MAP_STABLE_TAG=v0.13.1
               EXPECTED_MAP_SHA256=b59c9279b37c0be9854122e9b3eb61238641666c0c5fdef49ead36c00443944a
               EXPECTED_TOP_DESCRIPTORS=11
               EXPECTED_PLATFORM_IDENTITIES=21
               ;;
             v0.13.0-alpha.3|v0.13.0)
-              CANDIDATE_MAP=releases/v0.13.0/candidate-images.json
+              CANDIDATE_MAP=shared/docs/releases/v0.13.0/candidate-images.json
               EXPECTED_MAP_STABLE_TAG=v0.13.0
               EXPECTED_MAP_SHA256=274e2e6a2dfae70fc00fe7c99eb44af29864d7a07bc69ed25b4f73e0f4c8dae8
               EXPECTED_TOP_DESCRIPTORS=11
               EXPECTED_PLATFORM_IDENTITIES=21
               ;;
             v0.12.28-rc.5|v0.12.28)
-              CANDIDATE_MAP=releases/v0.12.28/candidate-images.json
+              CANDIDATE_MAP=shared/docs/releases/v0.12.28/candidate-images.json
               EXPECTED_MAP_STABLE_TAG=v0.12.28
               EXPECTED_MAP_SHA256=4f35cf6205a9f01b3acd22a27579dbab48411ad05bb5c80c1b9ec1f919d75431
               EXPECTED_TOP_DESCRIPTORS=11
               EXPECTED_PLATFORM_IDENTITIES=21
               ;;
             v0.12.27-rc.5|v0.12.27)
-              CANDIDATE_MAP=releases/v0.12.27/candidate-images.json
+              CANDIDATE_MAP=shared/docs/releases/v0.12.27/candidate-images.json
               EXPECTED_MAP_STABLE_TAG=v0.12.27
               EXPECTED_MAP_SHA256=5dfc6f51c2b2cde6ba0f152b06de0ae35624c09e8ad159b3555cd92c6674178d
               EXPECTED_TOP_DESCRIPTORS=11
               EXPECTED_PLATFORM_IDENTITIES=21
               ;;
             v0.12.26-rc.1|v0.12.26)
-              CANDIDATE_MAP=releases/v0.12.26/candidate-images.json
+              CANDIDATE_MAP=shared/docs/releases/v0.12.26/candidate-images.json
               EXPECTED_MAP_STABLE_TAG=v0.12.26
               EXPECTED_MAP_SHA256=91e5d99e0b1c801902a2da3b7f4f5b4f78a23339a30ca87311cee81f4639477f
               EXPECTED_TOP_DESCRIPTORS=10
               EXPECTED_PLATFORM_IDENTITIES=19
               ;;
             v0.12.25-rc.1|v0.12.25)
-              CANDIDATE_MAP=releases/v0.12.25/candidate-images.json
+              CANDIDATE_MAP=shared/docs/releases/v0.12.25/candidate-images.json
               EXPECTED_MAP_STABLE_TAG=v0.12.25
               EXPECTED_MAP_SHA256=d9d0cdd13623cb1a9b3772adff271b2b1b0aa457c11a7286cfb13655d813b289
               EXPECTED_TOP_DESCRIPTORS=10
               EXPECTED_PLATFORM_IDENTITIES=19
               ;;
             v0.12.23-rc.21|v0.12.23)
-              CANDIDATE_MAP=releases/v0.12.23/candidate-images.json
+              CANDIDATE_MAP=shared/docs/releases/v0.12.23/candidate-images.json
               EXPECTED_MAP_STABLE_TAG=v0.12.23
               EXPECTED_MAP_SHA256=c5a310465b9005573c9fef79534e34a7822447d6c7004f24271ed59df61fe2a6
               EXPECTED_TOP_DESCRIPTORS=10
@@ -423,7 +423,7 @@ jobs:
           fi
 
           if [ "$ENFORCE" = "true" ] && [ "$REVIEWED" != "true" ]; then
-            echo "::error ::$VERSION has no reviewed, packet-bound candidate-map identity — required here because $REASON. Bind the candidate packet (releases/v$BASE/candidate-images.json) and pin its sha256 in this workflow's resolve table; see releases/README.md § Bind, validate, freeze."
+            echo "::error ::$VERSION has no reviewed, packet-bound candidate-map identity — required here because $REASON. Bind the candidate packet (releases/v$BASE/candidate-images.json) and pin its sha256 in this workflow's resolve table; see shared/docs/releases/README.md § Bind, validate, freeze."
             exit 1
           fi
 
@@ -449,7 +449,7 @@ jobs:
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
           set -euo pipefail
-          node scripts/registry-candidate-validate.mjs \
+          node shared/checks/registry-candidate-validate.mjs \
             --candidate-map "$CANDIDATE_MAP" \
             --tag "$VERSION" \
             --expected-map-stable-tag "$EXPECTED_MAP_STABLE_TAG" \
@@ -465,7 +465,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
-          MSG="**${VERSION}: packet-bound candidate-map identity NOT verified in this run.** No candidate map names ${VERSION} yet — the map records the digests this build just published, so its identity is not knowable at freeze time. Verification is DEFERRED to the standalone \`release-validate\` dispatch that runs after the packet is bound and its sha256 pinned in the resolve table (releases/README.md § Bind, validate, freeze). This run proves the published manifests resolve with their required platforms and that every validation leg passes on the published bytes. Promote and stable-tag paths remain fail-closed and cannot run on a deferred identity."
+          MSG="**${VERSION}: packet-bound candidate-map identity NOT verified in this run.** No candidate map names ${VERSION} yet — the map records the digests this build just published, so its identity is not knowable at freeze time. Verification is DEFERRED to the standalone \`release-validate\` dispatch that runs after the packet is bound and its sha256 pinned in the resolve table (shared/docs/releases/README.md § Bind, validate, freeze). This run proves the published manifests resolve with their required platforms and that every validation leg passes on the published bytes. Promote and stable-tag paths remain fail-closed and cannot run on a deferred identity."
           echo "::notice title=candidate-map identity DEFERRED::$MSG"
           {
             echo "> ⚠️ $MSG"
@@ -512,7 +512,7 @@ jobs:
             mode="$(docker inspect --format '{{ with .Config.Labels }}{{ index . "ai.vexa.terminal.mode" }}{{ end }}' "$ref" 2>/dev/null || true)"
             case "$mode" in ""|"<no value>") mode="(absent)" ;; esac
             [ "$mode" = "$EXPECTED_TERMINAL_MODE" ] || {
-              echo "::error title=image-identity::$ref carries LABEL ai.vexa.terminal.mode=\"$mode\", expected \"$EXPECTED_TERMINAL_MODE\" — this release line publishes the minutes terminal, the same bundle the pilot was shown. NEXT_PUBLIC_TERMINAL_MODE is baked in at build time, so this image cannot be reduced at runtime: it IS the wrong variant. Fix the build (build_args on vexaai/vexa-terminal in release/candidate-image-map.mjs) and re-publish — do not relax this check."
+              echo "::error title=image-identity::$ref carries LABEL ai.vexa.terminal.mode=\"$mode\", expected \"$EXPECTED_TERMINAL_MODE\" — this release line publishes the minutes terminal, the same bundle the pilot was shown. NEXT_PUBLIC_TERMINAL_MODE is baked in at build time, so this image cannot be reduced at runtime: it IS the wrong variant. Fix the build (build_args on vexaai/vexa-terminal in shared/checks/release/candidate-image-map.mjs) and re-publish — do not relax this check."
               exit 1
             }
             echo "   ✓ $ref terminal variant: ai.vexa.terminal.mode=$mode"
@@ -630,9 +630,9 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      # agent-api reads deploy/compose/.env via env_file (single source of truth) — it must exist.
+      # agent-api reads meetings/shared/deploy/compose/.env via env_file (single source of truth) — it must exist.
       - name: Seed compose .env
-        run: bash deploy/compose/mint-dev-env.sh   # seeds .env and mints the keys the stack refuses to run without (0.12.27)
+        run: bash meetings/shared/deploy/compose/mint-dev-env.sh   # seeds .env and mints the keys the stack refuses to run without (0.12.27)
       # Runtime uses the Docker Engine create API with pull disabled. Prove the daemon contract
       # red→green here, then leave the exact published bot bytes resident for stack-test.
       - name: Prove and preload the published bot image for runtime spawn
@@ -699,7 +699,7 @@ jobs:
       #     this leg to exercise the PUBLISHED worker bytes.
       #   · implicit — `docker compose up --no-build` pulls every other default-profile image
       #     itself, and those pulls are invisible in this file. The list below is that default
-      #     profile enumerated from deploy/compose/docker-compose.yml on 2026-09-07. A service
+      #     profile enumerated from meetings/shared/deploy/compose/docker-compose.yml on 2026-09-07. A service
       #     missing from it is an implicit Hub pull — the exact failure this step exists to remove.
       # Excluded on purpose: vexaai/vexa-bot (the red/green step above owns it — its red control
       # needs the image ABSENT), and the mailbox / llm-shim / dashboard / search profiles, which
@@ -722,7 +722,7 @@ jobs:
             docker pull -q "$@" "$ref" >/dev/null
             echo "   ✓ $ref ← Docker Hub"
           }
-          for img in $(node release/image-names.mjs service-images); do
+          for img in $(node shared/checks/release/image-names.mjs service-images); do
             mirror_pull "$img:$VERSION"
           done
           for ref in valkey/valkey:8-alpine postgres:17-alpine; do
@@ -730,7 +730,7 @@ jobs:
           done
           echo "✓ every image this leg runs is resident locally — compose will pull nothing"
       - name: stack-test (always-on subset) from published images
-        working-directory: deploy/compose
+        working-directory: meetings/shared/deploy/compose
         env:
           COMPOSE_NO_BUILD: "1"
           IMAGE_TAG: ${{ needs.resolve.outputs.version }}
@@ -740,7 +740,7 @@ jobs:
         if: failure()
         run: |
           docker ps -a
-          docker compose -p vexa-compose-gate -f deploy/compose/docker-compose.yml logs --no-color --tail 200 || true
+          docker compose -p vexa-compose-gate -f meetings/shared/deploy/compose/docker-compose.yml logs --no-color --tail 200 || true
 
   validate-mock-fsm:
     needs: resolve
@@ -758,11 +758,11 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Seed compose .env
-        run: bash deploy/compose/mint-dev-env.sh   # seeds .env and mints the keys the stack refuses to run without (0.12.27)
+        run: bash meetings/shared/deploy/compose/mint-dev-env.sh   # seeds .env and mints the keys the stack refuses to run without (0.12.27)
       # Same two classes as validate-compose (see its note for the full reasoning): the build-only
       # agent-worker profile compose never pulls, plus every default-profile image `compose up
       # --no-build` pulls implicitly. One addition here — the mock bot is built locally FROM
-      # node:20-slim (core/meetings/services/bot/Dockerfile.mock:13), and `docker build` without
+      # node:20-slim (meetings/bot/Dockerfile.mock:13), and `docker build` without
       # --pull uses a resident base, so mirroring it removes one more Hub read and changes nothing
       # about what gets built. No vexa-bot: this leg's BROWSER_IMAGE is the mock.
       - name: Pre-pull every image this leg runs, through the mirror (#715)
@@ -783,7 +783,7 @@ jobs:
             docker pull -q "$@" "$ref" >/dev/null
             echo "   ✓ $ref ← Docker Hub"
           }
-          for img in $(node release/image-names.mjs service-images); do
+          for img in $(node shared/checks/release/image-names.mjs service-images); do
             mirror_pull "$img:$VERSION"
           done
           for ref in valkey/valkey:8-alpine postgres:17-alpine node:20-slim; do
@@ -791,9 +791,9 @@ jobs:
           done
           echo "✓ every image this leg runs is resident locally — compose will pull nothing"
       - name: Build the mock bot (local instrument image, never published)
-        run: docker build -f core/meetings/services/bot/Dockerfile.mock -t mock-bot:dev .
+        run: docker build -f meetings/bot/Dockerfile.mock -t mock-bot:dev .
       - name: stack-test + MOCK_BOT scenarios from published images
-        working-directory: deploy/compose
+        working-directory: meetings/shared/deploy/compose
         env:
           COMPOSE_NO_BUILD: "1"
           IMAGE_TAG: ${{ needs.resolve.outputs.version }}
@@ -804,7 +804,7 @@ jobs:
         if: failure()
         run: |
           docker ps -a
-          docker compose -p vexa-compose-gate -f deploy/compose/docker-compose.yml logs --no-color --tail 200 || true
+          docker compose -p vexa-compose-gate -f meetings/shared/deploy/compose/docker-compose.yml logs --no-color --tail 200 || true
 
   # 0.10 API backward-compat (release DoD 6): a 0.10-style client's real REST + WS flows against
   # the stack FROM THE PUBLISHED IMAGES — passes + strict `V010-BREAK:` xfails only; any unexpected
@@ -825,7 +825,7 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Seed compose .env
-        run: bash deploy/compose/mint-dev-env.sh   # seeds .env and mints the keys the stack refuses to run without (0.12.27)
+        run: bash meetings/shared/deploy/compose/mint-dev-env.sh   # seeds .env and mints the keys the stack refuses to run without (0.12.27)
       # Same set as validate-mock-fsm (see its note): the build-only agent-worker, every
       # default-profile image `compose up --no-build` pulls implicitly, and node:20-slim for the
       # locally-built mock bot.
@@ -847,7 +847,7 @@ jobs:
             docker pull -q "$@" "$ref" >/dev/null
             echo "   ✓ $ref ← Docker Hub"
           }
-          for img in $(node release/image-names.mjs service-images); do
+          for img in $(node shared/checks/release/image-names.mjs service-images); do
             mirror_pull "$img:$VERSION"
           done
           for ref in valkey/valkey:8-alpine postgres:17-alpine node:20-slim; do
@@ -855,9 +855,9 @@ jobs:
           done
           echo "✓ every image this leg runs is resident locally — compose will pull nothing"
       - name: Build the mock bot (local instrument image, never published)
-        run: docker build -f core/meetings/services/bot/Dockerfile.mock -t mock-bot:dev .
+        run: docker build -f meetings/bot/Dockerfile.mock -t mock-bot:dev .
       - name: 0.10 backward-compat suite (V010_COMPAT=1) from published images
-        working-directory: deploy/compose
+        working-directory: meetings/shared/deploy/compose
         env:
           COMPOSE_NO_BUILD: "1"
           IMAGE_TAG: ${{ needs.resolve.outputs.version }}
@@ -869,7 +869,7 @@ jobs:
         if: failure()
         run: |
           docker ps -a
-          docker compose -p vexa-compose-gate -f deploy/compose/docker-compose.yml logs --no-color --tail 200 || true
+          docker compose -p vexa-compose-gate -f meetings/shared/deploy/compose/docker-compose.yml logs --no-color --tail 200 || true
 
   validate-bot-spawn:
     needs: resolve
@@ -887,7 +887,7 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Seed compose .env
-        run: bash deploy/compose/mint-dev-env.sh   # seeds .env and mints the keys the stack refuses to run without (0.12.27)
+        run: bash meetings/shared/deploy/compose/mint-dev-env.sh   # seeds .env and mints the keys the stack refuses to run without (0.12.27)
       # See validate-compose for the full note. This leg needs the widest set of the three: the
       # runtime spawns bots AND agent-workers through the docker socket API, which does NOT
       # implicit-pull, so both must already be on the daemon; and `compose up --no-build` pulls
@@ -912,7 +912,7 @@ jobs:
             echo "   ✓ $ref ← Docker Hub"
           }
           mirror_pull "vexaai/vexa-bot:$VERSION"
-          for img in $(node release/image-names.mjs service-images); do
+          for img in $(node shared/checks/release/image-names.mjs service-images); do
             mirror_pull "$img:$VERSION"
           done
           for ref in valkey/valkey:8-alpine postgres:17-alpine; do
@@ -920,7 +920,7 @@ jobs:
           done
           echo "✓ every image this leg runs is resident locally — compose will pull nothing"
       - name: stack-test + real bot spawn (COMPOSE_BOT=1) from published images
-        working-directory: deploy/compose
+        working-directory: meetings/shared/deploy/compose
         env:
           COMPOSE_NO_BUILD: "1"
           IMAGE_TAG: ${{ needs.resolve.outputs.version }}
@@ -931,7 +931,7 @@ jobs:
         if: failure()
         run: |
           docker ps -a
-          docker compose -p vexa-compose-gate -f deploy/compose/docker-compose.yml logs --no-color --tail 200 || true
+          docker compose -p vexa-compose-gate -f meetings/shared/deploy/compose/docker-compose.yml logs --no-color --tail 200 || true
 
   validate-lite:
     needs: resolve
@@ -949,8 +949,8 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       # ── every image this leg RUNS arrives from the mirror, not Docker Hub (#715) ──────────────
       # See validate-compose for the full note. Lite's implicit set is not compose's: `make -C
-      # deploy/lite up` runs `docker run` for a postgres sidecar, which implicit-pulls
-      # (deploy/lite/Makefile § up). The storage sidecar is pinned by digest (STORAGE_IMAGE),
+      # meetings/shared/deploy/lite up` runs `docker run` for a postgres sidecar, which implicit-pulls
+      # (meetings/shared/deploy/lite/Makefile § up). The storage sidecar is pinned by digest (STORAGE_IMAGE),
       # which a by-tag mirror pull cannot satisfy, so `docker run` fetches it. The app image itself is explicit — the bake VERIFY below needs it resident
       # anyway, and `up` then finds it locally instead of pulling it a second time.
       # Not here: the LOCAL_STT whisper image (this leg never sets LOCAL_STT) and the bot image
@@ -977,9 +977,9 @@ jobs:
           for ref in postgres:17-alpine; do
             mirror_pull "$ref"
           done
-          echo "✓ every image this leg runs is resident locally — make -C deploy/lite up will pull nothing"
+          echo "✓ every image this leg runs is resident locally — make -C meetings/shared/deploy/lite up will pull nothing"
       # CI Gap 3 (the #593 analysis): the lite HF-cache bake is BEST-EFFORT —
-      # deploy/lite/Dockerfile.lite warms /opt/hf-cache with `… || echo "skipped"`, so an
+      # meetings/shared/deploy/lite/Dockerfile.lite warms /opt/hf-cache with `… || echo "skipped"`, so an
       # HF rate-limit at build time ships a lite image with an EMPTY cache that would stall
       # on first Zoom/Teams diarization. The image-identity probe checks supervisor conf +
       # entrypoint, NOT that the model baked. Prove it here: load the model OFFLINE from the
@@ -992,7 +992,7 @@ jobs:
           docker run --rm --network none --entrypoint "" \
             -e VEXA_HF_OFFLINE=1 -e VEXA_HF_CACHE=/opt/hf-cache \
             "vexaai/vexa-lite:$VERSION" \
-            node /app/core/meetings/services/bot/warm-hf-cache.mjs \
+            node /app/meetings/bot/warm-hf-cache.mjs \
           || { echo "::error title=offline-bake::vexaai/vexa-lite:$VERSION shipped with an EMPTY or broken /opt/hf-cache — the pyannote-segmentation-3.0 model did not bake (the lite warm degrades gracefully on HF rate-limit). This image would stall on the first Zoom/Teams diarization. Re-run the lite build with HuggingFace reachable."; exit 1; }
       - name: Point lite at the published image
         run: |
@@ -1000,11 +1000,11 @@ jobs:
       # Pulls nothing any more — the pre-pull step above left vexaai/vexa-lite:$VERSION and the
       # three sidecar images resident (#715).
       - name: Bring lite up (from the pre-pulled vexaai/vexa-lite:$VERSION)
-        run: make -C deploy/lite up init-db
+        run: make -C meetings/shared/deploy/lite up init-db
       - name: Probe the front doors (make test exits non-zero on failure)
         run: |
           for i in $(seq 1 10); do
-            make -C deploy/lite test && exit 0
+            make -C meetings/shared/deploy/lite test && exit 0
             echo "…front doors not all up yet (attempt $i/10)"; sleep 15
           done
           echo "::error ::lite front-door probes failed after 10 attempts"
@@ -1015,7 +1015,7 @@ jobs:
       # The script itself waits for the /bots route to answer non-5xx before spawning
       # (the v0.12.1 maiden run failed here with a 502: gateway up, meeting-api not yet).
       - name: Concurrent-bots smoke (the #478 class — ≥2 bots, per-bot profile dirs)
-        run: ADMIN_TOKEN="$(sed -n 's/^ADMIN_TOKEN=//p' .env)" deploy/lite/tests/concurrent-bots.sh
+        run: ADMIN_TOKEN="$(sed -n 's/^ADMIN_TOKEN=//p' .env)" meetings/shared/deploy/lite/tests/concurrent-bots.sh
       - name: Lite state on failure
         if: failure()
         run: |
@@ -1058,7 +1058,7 @@ jobs:
             mode="$(docker inspect --format '{{ with .Config.Labels }}{{ index . "ai.vexa.terminal.mode" }}{{ end }}' "$ref" 2>/dev/null || true)"
             case "$mode" in ""|"<no value>") mode="(absent)" ;; esac
             [ "$mode" = "$EXPECTED_TERMINAL_MODE" ] || {
-              echo "::error title=validate-arm64::$ref carries LABEL ai.vexa.terminal.mode=\"$mode\", expected \"$EXPECTED_TERMINAL_MODE\" — this release line publishes the minutes terminal, the same bundle the pilot was shown. NEXT_PUBLIC_TERMINAL_MODE is baked in at build time, so this image cannot be reduced at runtime: it IS the wrong variant. Fix the build (build_args on vexaai/vexa-terminal in release/candidate-image-map.mjs) and re-publish — do not relax this check."
+              echo "::error title=validate-arm64::$ref carries LABEL ai.vexa.terminal.mode=\"$mode\", expected \"$EXPECTED_TERMINAL_MODE\" — this release line publishes the minutes terminal, the same bundle the pilot was shown. NEXT_PUBLIC_TERMINAL_MODE is baked in at build time, so this image cannot be reduced at runtime: it IS the wrong variant. Fix the build (build_args on vexaai/vexa-terminal in shared/checks/release/candidate-image-map.mjs) and re-publish — do not relax this check."
               exit 1
             }
             echo "   ✓ $ref terminal variant: ai.vexa.terminal.mode=$mode (arm64)"
@@ -1107,11 +1107,11 @@ jobs:
         run: |
           printf 'ADMIN_TOKEN=%s\nTRANSCRIPTION_SERVICE_URL=\nTRANSCRIPTION_SERVICE_TOKEN=\nIMAGE_TAG=%s\n' "$(openssl rand -hex 32)" "$VERSION" > .env
       - name: Bring lite up (pulls vexaai/vexa-lite:$VERSION arm64)
-        run: make -C deploy/lite up init-db
+        run: make -C meetings/shared/deploy/lite up init-db
       - name: Probe the front doors (make test exits non-zero on failure)
         run: |
           for i in $(seq 1 10); do
-            make -C deploy/lite test && exit 0
+            make -C meetings/shared/deploy/lite test && exit 0
             echo "…front doors not all up yet (attempt $i/10)"; sleep 15
           done
           echo "::error ::arm64 lite front-door probes failed after 10 attempts"
@@ -1143,7 +1143,7 @@ jobs:
       # ImagePullBackOff on 429s across 10 pods. Google's public pull-through cache serves those
       # manifests with no Hub quota; verified 2026-09-07 at zero Hub cost that mirror.gcr.io answers
       # anonymous manifest GETs 200 for the whole vexaai/* release set, returning digests identical
-      # to the reviewed packet in releases/v0.13.0/candidate-images.json.
+      # to the reviewed packet in shared/docs/releases/v0.13.0/candidate-images.json.
       #
       # registry-1.docker.io is listed SECOND on purpose: it is the authenticated fallback for
       # anything the mirror cannot serve, and naming it explicitly does not rely on k3s' implicit
@@ -1196,12 +1196,12 @@ jobs:
           kubectl -n vexa create secret generic s3-fixture-credentials \
             --from-literal=AWS_ACCESS_KEY_ID="$(openssl rand -hex 10)" \
             --from-literal=AWS_SECRET_ACCESS_KEY="$(openssl rand -hex 20)"
-          kubectl -n vexa apply -f deploy/helm/tests/s3-fixture.yaml
+          kubectl -n vexa apply -f meetings/shared/deploy/helm/tests/s3-fixture.yaml
           kubectl -n vexa wait --for=condition=complete job/s3-fixture-bucket --timeout=300s
       - name: helm install from published images
         run: |
-          helm upgrade --install vexa deploy/helm/charts/vexa -n vexa --create-namespace \
-            -f deploy/helm/charts/vexa/values-test.yaml \
+          helm upgrade --install vexa meetings/shared/deploy/helm/charts/vexa -n vexa --create-namespace \
+            -f meetings/shared/deploy/helm/charts/vexa/values-test.yaml \
             --set global.imageTag="$VERSION" \
             --wait --timeout 20m
       - name: Gateway /health + pod states
@@ -1221,7 +1221,7 @@ jobs:
           set -euo pipefail
           kubectl -n vexa exec -i deploy/vexa-vexa-meeting-api -c meeting-api -- \
             env GATEWAY_URL=http://vexa-vexa-gateway:8000 python3 - all \
-            < deploy/helm/tests/recording_roundtrip.py
+            < meetings/shared/deploy/helm/tests/recording_roundtrip.py
           echo "✓ upload → finalize → playback → delete through the API, objects in the fixture bucket"
       - name: Cluster state on failure
         if: failure()
@@ -1303,7 +1303,7 @@ jobs:
             echo "| 5 | Nothing that worked before broke | v010-compat $(m "$R_V010") · bot-spawn $(m "$R_BOTSPAWN") |"
             echo "| 6 | Every image contains what its name promises | $(m "$R_IDENTITY") image-identity |"
             echo "| 6b | Published arm64 images execute on native ARM | $(m "$R_ARM64") validate-arm64 |"
-            echo "| 7 | A human witnessed the assembled value | ⛔ ENFORCED — witness-gate requires releases/$VERSION/witness.json AND the release-promote Environment requires the owner's approval; promote cannot run without both |"
+            echo "| 7 | A human witnessed the assembled value | ⛔ ENFORCED — witness-gate requires shared/docs/releases/$VERSION/witness.json AND the release-promote Environment requires the owner's approval; promote cannot run without both |"
             echo "| 8 | Every batch change individually proven before entry | ⛔ ENFORCED — value-gate blocks promote unless every batch PR is pr-value-green on its head (non-runtime: gates-green) |"
             echo "| 9 | The notes tell the truth about coverage | this table IS the mechanism — generated from run results, gaps stated above |"
             echo "| 10 | Pointers moved honestly | promote runs only on all-green + promote:true; constitutional guards in the job |"
@@ -1337,7 +1337,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail   # the script's non-zero exit must fail the job, not be masked by tee
-          node scripts/release-value-gate.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+          node shared/checks/release-value-gate.mjs | tee -a "$GITHUB_STEP_SUMMARY"
 
   witness-gate:
     name: witness gate (guarantee 7)
@@ -1357,7 +1357,7 @@ jobs:
           RELEASE_VERSION: ${{ needs.resolve.outputs.version }}
         run: |
           set -o pipefail
-          node scripts/release-witness-gate.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+          node shared/checks/release-witness-gate.mjs | tee -a "$GITHUB_STEP_SUMMARY"
 
   # ──────────────────────────────────────────────────────────────────────────────────────────
   promote:
@@ -1425,8 +1425,8 @@ jobs:
             if [ "$target" = "v012" ] && [ "$PROMOTE_LATEST" != "true" ]; then
               unchanged=(--assert-unchanged-tag latest)
             fi
-            node scripts/registry-manifest-alias.mjs \
-              --candidate-map "releases/$VERSION/candidate-images.json" \
+            node shared/checks/registry-manifest-alias.mjs \
+              --candidate-map "shared/docs/releases/$VERSION/candidate-images.json" \
               --expected-map-sha256 "$EXPECTED_MAP_SHA256" \
               --repository "$image" \
               --source-tag "$VERSION" \
@@ -1436,7 +1436,7 @@ jobs:
 
           # The repositories a frozen map names, under the names it was frozen with (the
           # promotable maps above are all schema 1-3, i.e. v012- names).
-          MAP_IMAGES="$(jq -r '.images | keys[]' "releases/$VERSION/candidate-images.json" | tr '\n' ' ')"
+          MAP_IMAGES="$(jq -r '.images | keys[]' "shared/docs/releases/$VERSION/candidate-images.json" | tr '\n' ' ')"
           if [ "$PROMOTE_REPOSITORY" = "all" ]; then
             images="$MAP_IMAGES"
           elif grep -Fxq "$PROMOTE_REPOSITORY" < <(tr ' ' '\n' <<<"$MAP_IMAGES"); then
@@ -1464,10 +1464,10 @@ jobs:
           # The population is the pinned map's own: its image count and its platform count (ten and
           # nineteen under schema 1, eleven and twenty-one under 2, twelve and twenty-three under 3-4).
           # The map's sha256 is already pinned above, so counting it adds no unreviewed input.
-          MAP_FILE="releases/$VERSION/candidate-images.json"
+          MAP_FILE="shared/docs/releases/$VERSION/candidate-images.json"
           MAP_TOP="$(jq '.images | length' "$MAP_FILE")"
           MAP_PLATFORMS="$(jq '[.images[].platforms | length] | add' "$MAP_FILE")"
-          node scripts/registry-candidate-validate.mjs \
+          node shared/checks/registry-candidate-validate.mjs \
             --candidate-map "$MAP_FILE" \
             --tag v012 \
             --expected-map-stable-tag "$VERSION" \

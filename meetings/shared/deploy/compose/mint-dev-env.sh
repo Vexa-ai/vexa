@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# mint-dev-env.sh — seed deploy/compose/.env from .env.example and MINT every secret the stack
+# mint-dev-env.sh — seed meetings/shared/deploy/compose/.env from .env.example and MINT every secret the stack
 # refuses to run without. Since 0.12.27 the services refuse to boot on an empty or published
 # placeholder for these keys (config.v1 `forbidden_values`), compose itself requires NEXTAUTH_SECRET,
 # and the terminal refuses a short or published one; a fresh checkout therefore needs real values

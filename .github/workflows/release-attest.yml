@@ -2,7 +2,7 @@ name: release-attest
 # On every published release: build the canonical source archive, attest its build provenance
 # (GitHub Artifact Attestations → SLSA provenance v1, verifiable with `gh attestation verify`),
 # and attach the attested archive to the release. This backs the SLSA attestation entry in
-# security-insights.yml (OSPS-BR-06).
+# .github/security-insights.yml (OSPS-BR-06).
 on:
   release:
     types: [published]

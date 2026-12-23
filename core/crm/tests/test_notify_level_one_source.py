@@ -35,7 +35,7 @@ def test_crm_answers_no_notify_level():
 
 
 def test_the_one_source_is_identitys_policy_and_the_gate_reads_it():
-    policy = (ROOT / "core/identity/services/admin-api/src/admin_api/app/notification_policy.py").read_text()
+    policy = (ROOT / "meetings/identity/src/admin_api/app/notification_policy.py").read_text()
     assert '"rooms"' in policy and "ws:" in policy
     gate = (ROOT / "core/flows/src/flows_delivery/policy.py").read_text()
     assert 'f"ws:{workspace}"' in gate and "member_settings" not in gate

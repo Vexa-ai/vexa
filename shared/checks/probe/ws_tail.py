@@ -2,7 +2,7 @@
 """ws_tail.py — subscribe to the gateway ``/ws`` feed and record every frame as JSONL.
 
 The probe's live-transcript listener: it REUSES the stdlib WebSocket client the compose
-stack proof already carries (``deploy/compose/tests/_ws.py``) — the probe invents no new
+stack proof already carries (``meetings/shared/deploy/compose/tests/_ws.py``) — the probe invents no new
 client. ``journey.sh`` starts it BEFORE spawning the bot, so live transcript frames are
 caught the moment the collector fans them out, and greps the JSONL afterwards.
 
@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve()
-sys.path.insert(0, str(HERE.parents[2] / "deploy" / "compose" / "tests"))
+sys.path.insert(0, str(HERE.parents[3] / "meetings" / "shared" / "deploy" / "compose" / "tests"))
 from _ws import WS  # noqa: E402 — the reused stdlib WS client
 
 gateway, api_key, platform, native_id, seconds, out_file = sys.argv[1:7]

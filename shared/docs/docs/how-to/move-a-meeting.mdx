@@ -11,7 +11,7 @@ imported it: the canvas, search, recordings and the agent see it like any record
 Meetings are described in [Meetings](/core/meetings); the routes are in the
 [Meetings API](/api/meetings#export-and-import-a-meeting).
 
-The file format is a sealed, versioned contract, [`meeting-bundle.v1`](https://github.com/Vexa-ai/vexa/tree/main/deploy/contracts/meeting-bundle.v1),
+The file format is a sealed, versioned contract, [`meeting-bundle.v1`](https://github.com/Vexa-ai/vexa/tree/main/meetings/shared/contracts/meeting-bundle.v1),
 documented for anyone who wants to produce or read bundles outside Vexa.
 
 ## What travels, and what does not
@@ -174,7 +174,7 @@ refused rather than produced without it).
    or dot-folders) and the meeting's page on the caller's desk. `204` when there is neither.
 2. **Export request.** The Terminal's export route (its own, so the bytes are never re-encoded) calls
    the gateway's `GET /meetings/{meeting_id}/export`, or `POST` with the parts as the body. The
-   gateway checks the key holds `bot` or `tx` against the `core/meetings/routes.v1.json` row and forwards
+   gateway checks the key holds `bot` or `tx` against the `meetings/meeting-api/routes.v1.json` row and forwards
    with the signed identity — for these three bundle routes as a STREAM (`_forward_meeting_bundle`):
    the body relayed as it arrives, the answer chunk by chunk with its length and file name, under
    the bundle hop's own deadline (`BUNDLE_TIMEOUT`, ten minutes between chunks) instead of the
@@ -226,8 +226,8 @@ refused rather than produced without it).
 | The imported meeting row, segments, annotations | meeting-api's transcript store (`create_planned_meeting`, `annotate_meeting`, `complete_transcript_import`) |
 | The imported recording's bytes and record | meeting-api's recordings ports (`Storage.upload`, `RecordingRepo.mutate_recordings`) |
 
-**Contracts and routes:** `deploy/contracts/meeting-bundle.v1` (schema, goldens, `validate.mjs`,
-README, and `bundle_codec.py`, the codec both services vendor verbatim); `core/meetings/routes.v1.json`
+**Contracts and routes:** `meetings/shared/contracts/meeting-bundle.v1` (schema, goldens, `validate.mjs`,
+README, and `bundle_codec.py`, the codec both services vendor verbatim); `meetings/meeting-api/routes.v1.json`
 rows `GET` and `POST /meetings/{meeting_id}/export` and `POST /meetings/import`, scopes `bot` · `tx`; the agent's
 `GET /agent/meeting/bundle-parts` and `POST /agent/meeting/bundle-restore` behind its forward (`bot` · `tx`),
 the restore a `person` verb in `core/agent/routes.v1.json`. **Configuration:** none — the limits are the contract's, and the
@@ -241,13 +241,13 @@ is stable, distinct per deployment, and reveals nothing).
 | Rule | How this design meets it | Enforced by |
 |---|---|---|
 | P2 · P6 — couple through contracts, one front door | the feature is one meeting-api module, `meeting_api/bundle`, imported through its `__init__`; it reaches the store, recordings and storage only through the ports meeting-api already passes its other modules | `gate:isolation-py`, `gate:exports` |
-| P4 · P8 — a cross-deployment format is sealed and golden-pinned | `meeting-bundle.v1` is sealed in `contracts.seal.json`; its goldens are accepted and refused bundles; the exporter is byte-for-byte the golden, and the Python importer and the Node `validate.mjs` give every refused golden the same code | `gate:schema`, `gate:contract-version`, `test_meeting_bundle_contract.py` |
+| P4 · P8 — a cross-deployment format is sealed and golden-pinned | `meeting-bundle.v1` is sealed in `shared/checks/seals/contracts.seal.json`; its goldens are accepted and refused bundles; the exporter is byte-for-byte the golden, and the Python importer and the Node `validate.mjs` give every refused golden the same code | `gate:schema`, `gate:contract-version`, `test_meeting_bundle_contract.py` |
 | P9 — domain doors | meetings never calls agent-api and agent-api adds no new door: the person's client carries the agent half between them, and agent-api's only meetings read is the access check it already makes | `gate:domain-doors` |
 | No duplication across the two services | one codec, vendored byte-for-byte from the contract into both, with its schema | `gate:fact-parity` (`meeting-bundle-codec`, `meeting-bundle-schema`) |
 | P18 — fail loud | every refusal is a typed code with a sentence and a `meeting_bundle_refused` log event; an export that cannot read a recording is refused, never produced without it; a failed import is rolled back and raised | `test_meeting_bundle.py` (refusal and rollback tests) |
 | P20 — complete mediation, default deny | both rows are scoped `bot` · `tx` (any API key; `browser` is refused) at the gateway and again in meeting-api; export is owner-only; import writes only the caller's own row. Dropping a file into a chat adds no route and no permission: it calls the same import route with the person's own session | `gate:access` scope matrix, the deny tests below |
 | P18 — a refusal reaches the person | a bundle dropped into a chat that the importer refuses is shown as a card with the importer's code and sentence, never attached instead and never silent | `chatBundleDrop.test.tsx` |
-| P23 — one writer per carrier | the bundle file is a registered data carrier with meeting-api as its one writer; an import writes the meeting through the writers that already own each part, adding none | `gate:dataflow` (`architecture.calm.json`, `meeting-bundle-file`) |
+| P23 — one writer per carrier | the bundle file is a registered data carrier with meeting-api as its one writer; an import writes the meeting through the writers that already own each part, adding none | `gate:dataflow` (`shared/docs/calm/architecture.calm.json`, `meeting-bundle-file`) |
 | No duplication | the import reuses the transcript-import write (one definition of a segment upsert) and the recordings record shape; the codec is the only reader and writer of the format | review |
 
 **Security:**
@@ -262,7 +262,7 @@ is stable, distinct per deployment, and reveals nothing).
   filesystem path; recordings are written under the importer's own storage prefix with a content
   type chosen from the declared format, never from the file; transcript text has control characters
   removed and is stored and rendered as text.
-- **Deny tests** (`core/meetings/services/meeting-api/tests/test_meeting_bundle.py`):
+- **Deny tests** (`meetings/meeting-api/tests/test_meeting_bundle.py`):
   `test_a_stranger_cannot_export_and_cannot_tell_the_meeting_exists`,
   `test_a_share_recipient_cannot_export`, `test_a_workspace_member_cannot_export`,
   `test_a_live_meeting_is_not_exported`, `test_an_import_grants_access_to_nobody_but_the_importer`,
@@ -295,4 +295,4 @@ is stable, distinct per deployment, and reveals nothing).
 - [Meetings](/core/meetings) — what a meeting is, from plan to transcript.
 - [Meetings API § Export and import a meeting](/api/meetings#export-and-import-a-meeting) — the routes, statuses and refusals.
 - [Plan and share a meeting](/how-to/plan-a-meeting) — share a meeting inside one deployment instead of moving it.
-- [`meeting-bundle.v1`](https://github.com/Vexa-ai/vexa/tree/main/deploy/contracts/meeting-bundle.v1) — the file format, for producing or reading bundles outside Vexa.
+- [`meeting-bundle.v1`](https://github.com/Vexa-ai/vexa/tree/main/meetings/shared/contracts/meeting-bundle.v1) — the file format, for producing or reading bundles outside Vexa.

@@ -19,11 +19,11 @@
 // A tag is not a release: a candidate can be tagged, published, fail its witness, and be abandoned
 // (v0.12.5 was). Keying the baseline off tag existence lets an abandoned candidate's whole batch
 // fall through a hole — v0.12.4's receipt ends before it, v0.12.6's begins after it — so those PRs
-// reach users in the next promote with no entry in any manifest. `releases/<tag>/witness.json` is
-// the record of a release (releases/README.md: "the receipt is the record"), so the baseline is the
+// reach users in the next promote with no entry in any manifest. `shared/docs/releases/<tag>/witness.json` is
+// the record of a release (shared/docs/releases/README.md: "the receipt is the record"), so the baseline is the
 // greatest lower tag that HAS one. An abandoned tag has no receipt and can never become a baseline.
 //
-// Usage: RELEASE_VERSION=vX.Y.Z GITHUB_REPOSITORY=owner/repo node scripts/release-witness-script.mjs
+// Usage: RELEASE_VERSION=vX.Y.Z GITHUB_REPOSITORY=owner/repo node shared/checks/release-witness-script.mjs
 //        [> releases/vX.Y.Z/witness.json]   (writes to stdout)
 //        RELEASE_PREV_TAG=vA.B.C  — override the baseline explicitly (escape hatch; logged loudly)
 
@@ -40,7 +40,7 @@ const VERSION = process.env.RELEASE_VERSION;
 if (!REPO || !VERSION) { console.error("release-witness-script: RELEASE_VERSION + GITHUB_REPOSITORY required"); process.exit(2); }
 
 const ROOT = execSync("git rev-parse --show-toplevel", { encoding: "utf8" }).trim();
-const hasReceipt = (tag) => existsSync(`${ROOT}/releases/${tag}/witness.json`);
+const hasReceipt = (tag) => existsSync(`${ROOT}/shared/docs/releases/${tag}/witness.json`);
 
 function ghRaw(p) { let e; for (let i = 0; i < 3; i++) { try { return execSync(`gh api "${p}"`, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: MAX_GH_BYTES }); } catch (x) { e = x; } } throw e; }
 const ghj = (p) => JSON.parse(ghRaw(p));
@@ -62,7 +62,7 @@ function prevTag() {
   for (let i = lower.length - 1; i >= 0; i--) {
     if (hasReceipt(lower[i].raw)) {
       const skipped = lower.slice(i + 1).map((t) => t.raw);
-      if (skipped.length) console.error(`release-witness-script: baseline ${lower[i].raw} (last SHIPPED) — skipping abandoned candidate(s) ${skipped.join(", ")}: tagged but no releases/<tag>/witness.json, so their PRs ship with ${VERSION} and are batched here`);
+      if (skipped.length) console.error(`release-witness-script: baseline ${lower[i].raw} (last SHIPPED) — skipping abandoned candidate(s) ${skipped.join(", ")}: tagged but no shared/docs/releases/<tag>/witness.json, so their PRs ship with ${VERSION} and are batched here`);
       return lower[i].raw;
     }
   }
@@ -86,24 +86,24 @@ function classify(files) {
   const evidence = paths.filter((p) => /(^|\/)(test_[^/]+\.py|[^/]+\.test\.ts)$|(^|\/)tests?\//.test(p));
   // gate/seal signals count as named evidence too (a gate IS the standing proof).
   for (const p of paths) {
-    if (/scripts\/gates\.mjs$/.test(p)) evidence.push("scripts/gates.mjs (gate)");
+    if (/shared\/checks\/gates\.mjs$/.test(p)) evidence.push("shared/checks/gates.mjs (gate)");
     if (/\.seal\.json$/.test(p)) evidence.push(`${p} (seal gate)`);
-    if (/deploy\/db-budget\.json$/.test(p)) evidence.push("gate:db-budget");
+    if (/meetings\/shared\/deploy\/db-budget\.json$/.test(p)) evidence.push("gate:db-budget");
     if (/\.github\/workflows\/[^/]+\.yml$/.test(p)) evidence.push(`${p} (CI leg)`);
   }
-  const isTest = (p) => /(test_|\.test\.|\/tests?\/)/.test(p);
+  const isTest = (p) => /(test_|\.test\.|\/tests?\/(?!conformance\/(?!.*\/?tests\/)))/.test(p);
   const nonTest = paths.filter((p) => !isTest(p));
 
   let platform = null;
   for (const [re, name] of PLATFORM) if (paths.some((p) => re.test(p))) { platform = name; break; }
 
   // user-visible signals
-  const botBehavior = nonTest.some((p) => /modules\/join\/src\/|services\/bot\/src\//.test(p));
+  const botBehavior = nonTest.some((p) => /modules\/join\/src\/|meetings\/bot\/src\//.test(p));
   const recordings = nonTest.some((p) => /recordings\//.test(p));
   const terminalUi = nonTest.some((p) => /^clients\/terminal\//.test(p));
-  const docs = nonTest.some((p) => /^docs\//.test(p));
+  const docs = nonTest.some((p) => /^shared\/docs\//.test(p));
   // ci-governance: touches ONLY tooling/gates/workflows/seals (no runtime source)
-  const onlyCi = nonTest.length > 0 && nonTest.every((p) => /^scripts\/|^\.github\/|\.seal\.json$|^package\.json$|^deploy\/db-budget\.json$/.test(p));
+  const onlyCi = nonTest.length > 0 && nonTest.every((p) => /^shared\/checks\/|^\.github\/|\.seal\.json$|^package\.json$|^meetings\/shared\/deploy\/db-budget\.json$/.test(p));
   // config-contract / boot preflight is operator-visible (fail-closed on missing config)
   const bootConfig = nonTest.some((p) => /config_preflight\.py$|config\.v1\.json$/.test(p));
 
@@ -111,7 +111,7 @@ function classify(files) {
   if (botBehavior || recordings || terminalUi) visibility = "user-visible";
   else if (bootConfig) visibility = "user-visible";        // operator observes the fail-closed boot
   else if (onlyCi) visibility = "ci-governance";
-  else if (docs && nonTest.every((p) => /^docs\//.test(p))) visibility = "docs";
+  else if (docs && nonTest.every((p) => /^shared\/docs\//.test(p))) visibility = "docs";
   else visibility = "backend";
 
   return { visibility, platform, evidence: [...new Set(evidence)] };

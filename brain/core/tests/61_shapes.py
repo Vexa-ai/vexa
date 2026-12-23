@@ -1,9 +1,9 @@
 """61_shapes.py · what a landed Kind declaration does to every write (schema step 40; core/sql/21-b2-rules.sql, 52-shape-warn.sql;
-core/contracts/kind.v1; slice C14). Kind/1 as before; Kind/2 in warn writes one shape.warn and goes on, in refuse is 23514 with the
+shared/contracts/kind.v1; slice C14). Kind/1 as before; Kind/2 in warn writes one shape.warn and goes on, in refuse is 23514 with the
 codes; moves, links, landing, the natural key (with C4), the warn writer's walls, and the four web kinds as packages declare them."""
 import json, os
 from lib import *
-import sys; sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))); from pkg.corepath import seed_root   # noqa: E402 (core/brain/; PKG_SEED: the stand seed)
+import sys; sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "installer"))); from pkg.corepath import seed_root   # noqa: E402 (brain/; PKG_SEED: the stand seed)
 
 w = World("core_shapes"); su = w.su; C = Checks()
 run, act = w.run, w.act

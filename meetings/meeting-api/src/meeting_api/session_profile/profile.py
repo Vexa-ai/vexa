@@ -1,6 +1,6 @@
 """SESSION_PROFILE — what a stored browser session may contain, and the check a write-back passes.
 
-The definition is the session-profile.v1 contract (``core/meetings/contracts/session-profile.v1``).
+The definition is the session-profile.v1 contract (``meetings/shared/contracts/session-profile.v1``).
 ``session-profile.v1.schema.json`` next to this module is a verbatim copy of its sealed schema, the
 same file ``@vexa/remote-browser`` restores and collects with; ``gate:fact-parity`` fact
 ``session-profile-contract`` fails when either copy differs from the contract. The profile is the

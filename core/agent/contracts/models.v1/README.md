@@ -37,4 +37,4 @@ ignores it is unaffected.
 
 `gate:schema` validates `golden/` against the schema (`validate.mjs`); the Python side validates
 through `contracts.validate_model_catalog_errors` / `validate_model_list`. Design:
-[ADR-0043](../../../../docs/adr/0043-model-choice-catalog-behind-a-provider-port.md).
+[ADR-0043](../../../../shared/docs/adr/0043-model-choice-catalog-behind-a-provider-port.md).

@@ -13,7 +13,7 @@ import pytest
 from credential_broker import connections as cx
 from credential_broker.declared_call import keep
 
-SCHEMA = Path(__file__).resolve().parents[2] / "core" / "contracts" / "broker.v1" / "broker.schema.json"
+SCHEMA = Path(__file__).resolve().parents[2] / "shared" / "contracts" / "broker.v1" / "broker.schema.json"
 
 FEED = {
     "kind": "Connection", "name": "example-feed", "host": "api.example.test", "auth": "service",

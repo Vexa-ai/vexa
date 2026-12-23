@@ -8,7 +8,7 @@ import { findOrCreateUserToken, parseAdminTimestamp } from "../adminApi";
  * (a) deterministic producer: holds a `userId -> tokens[]` map, serves GET /tokens from it,
  *     appends on POST .../tokens, removes on DELETE /tokens/{id}, and records every call.
  * (b) captured live output: response shapes are the real admin-api ones quoted from
- *     core/identity/services/admin-api/src/admin_api/app/main.py —
+ *     meetings/identity/src/admin_api/app/main.py —
  *     TokenResponse {id, token, user_id, scopes, name} on mint, TokenInfo[] (NO `token`) on list,
  *     204 on delete. Timestamps are serialised the way admin-api really serialises them:
  *     NAIVE UTC with no zone designator (`datetime.utcnow()` through Pydantic), because the prune

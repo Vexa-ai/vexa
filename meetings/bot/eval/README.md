@@ -1,7 +1,7 @@
 # @vexa/bot — eval
 
 Runs the bot image as a standalone container against a live Google Meet, with synthetic speakers, a
-live viewer and a PASS/FAIL verdict. It reuses the shared [`meetings/eval`](../../../eval) harness and
+live viewer and a PASS/FAIL verdict. It reuses the shared [`meetings/shared/checks/eval`](../../shared/checks/eval) harness and
 adds the runner, the viewer and the verdict. Two more tools here need no meeting: they measure the
 transcription lanes and the STT filters against a real STT service.
 
@@ -10,7 +10,7 @@ transcription lanes and the STT filters against a real STT service.
 | `run.sh` | the whole run: viewer → bot → feed → speakers → score → verdict |
 | `viewer/` | a page with the transcript, the lifecycle and the verdict, fed over HTTP |
 | `feed.mjs` | copies the bot's lifecycle log and its transcript stream to the viewer |
-| `verdict.mjs` | scores with `analyze.mjs` and `judge.py` against [`BASELINE.md`](../../../eval/BASELINE.md); exits 0 or 1 |
+| `verdict.mjs` | scores with `analyze.mjs` and `judge.py` against [`BASELINE.md`](../../shared/checks/eval/BASELINE.md); exits 0 or 1 |
 | `attribute.mjs` | on a failure, names the package the failing metric points at |
 | `verify.sh` | offline self-test of the verdict: a clean fixture passes, a mislabelled one fails |
 | `guarantee.ts` | replays a synthetic multi-speaker fixture through a platform's real lane, with an injected STT fault; reports latency, completeness and attribution |
@@ -24,14 +24,14 @@ You need:
 - a Docker host you reach over ssh (`BOT_HOST` in `config.env`), running the compose stack and holding the
   bot image (`BOT_IMAGE`). `VEXA_NET`, `REDIS_CONTAINER` and `RUNTIME_CONTAINER` name the stack's
   network and containers;
-- a settings file for the speakers (`SECRETS`, by default `core/meetings/eval/secrets.env`), as in
-  [`secrets.env.example`](../../../eval/secrets.env.example), with the tokens of the accounts that own the
+- a settings file for the speakers (`SECRETS`, by default `meetings/shared/checks/eval/secrets.env`), as in
+  [`secrets.env.example`](../../shared/checks/eval/secrets.env.example), with the tokens of the accounts that own the
   speaker bots, and the generated clips. Never commit or print the tokens. Without the file the run
   skips the speakers: talk in the meeting yourself, and read the result as a smoke test.
 
 ```bash
-cp core/meetings/services/bot/eval/config.env.example core/meetings/services/bot/eval/config.env
-make -C core/meetings/services/bot/eval run MEETING=<meeting-id>
+cp meetings/bot/eval/config.env.example meetings/bot/eval/config.env
+make -C meetings/bot/eval run MEETING=<meeting-id>
 ```
 
 The run prints one marker per phase:
@@ -69,10 +69,10 @@ Reproduce it offline through the real pipeline with `pnpm --filter @vexa/bot run
 ## Without a meeting
 
 ```bash
-make -C core/meetings/services/bot/eval verify     # the verdict's self-test
-make -C core/meetings/services/bot/eval viewer     # the viewer alone
+make -C meetings/bot/eval verify     # the verdict's self-test
+make -C meetings/bot/eval viewer     # the viewer alone
 
-cd core/meetings/services/bot
+cd meetings/bot
 STT_URL=<url> STT_TOKEN=<token> npx tsx eval/guarantee.ts --fixture <dir> --platform google_meet --fault none
 STT_URL=<url> STT_TOKEN=<token> npx tsx eval/confidence.ts --set <name> --out rows.jsonl --nonspeech
 ```

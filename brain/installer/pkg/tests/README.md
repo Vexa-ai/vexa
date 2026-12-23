@@ -1,6 +1,6 @@
 # pkg/tests
 
-Each runs on its own, with no brain: a fake brain stands in for the core's reads and writes. Run them from core/brain/, with
+Each runs on its own, with no brain: a fake brain stands in for the core's reads and writes. Run them from brain/, with
 PKG_PACKAGES naming the packages folder (pkg.corepath.packages_root()). The checks of the packages' content (literal ids, the
 App↔Custom seam, copies) are not pkg's: their caller runs them beside the packages.
 

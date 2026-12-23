@@ -1,5 +1,5 @@
 // release-witness-template — scaffold a witness receipt for a release from its batch.
-// Usage: node scripts/release-witness-template.mjs vX.Y.Z [prevTag] > releases/vX.Y.Z/witness.json
+// Usage: node shared/checks/release-witness-template.mjs vX.Y.Z [prevTag] > releases/vX.Y.Z/witness.json
 // Prefills version/candidate and seeds values_walked with the batch PRs (title per PR) so the
 // witness walks each user-visible value once and prunes the backend-invisible rows to their proxy.
 // The human fills witnessed_by / witnessed_at / evidence.* and sets signed_off:true, then commits.

@@ -9,7 +9,9 @@ import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, posix } from "node:path";
 
-export const TARGETS = ["core", "integrations", "clients", "sdks", "schemas", "tools"];
+export const TARGETS = ["core", "meetings", "brain", "integrations", "clients", "sdks", "schemas", "tools"];
+// Relative to the repository root, where both readers run from.
+export const DEPCRUISE_CONFIG = "shared/checks/settings/.dependency-cruiser.cjs";
 const SOURCE = /\.(tsx?|mts|cts|jsx?|mjs|cjs)$/;
 const EXT = ["", ".ts", ".tsx", ".d.ts", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".json", "/index.ts", "/index.tsx", "/index.js", "/index.mjs"];
 // `import type … from` and `export type … from` never reach the running program.
@@ -130,7 +132,7 @@ export function cycles(graph) {
 // The rules of .dependency-cruiser.cjs, read from that file so there is one list. A rule this reader
 // does not know makes the answer "suspect", which hands the decision to dependency-cruiser.
 export function suspects(root) {
-  const config = createRequire(import.meta.url)(join(root, ".dependency-cruiser.cjs"));
+  const config = createRequire(import.meta.url)(join(root, DEPCRUISE_CONFIG));
   const { graph, unplaced } = importGraph(root), out = unplaced.map((u) => `cannot place: ${u}`);
   const excluded = config.options?.exclude?.path ? new RegExp(config.options.exclude.path) : null;
   if (excluded) for (const f of [...graph.keys()]) if (excluded.test(f)) graph.delete(f);

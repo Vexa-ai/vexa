@@ -13,7 +13,7 @@
 //                    pcm:base64, lane}` (the O-TEL-1 telemetry tap's output). Each frame is
 //                    RE-ENCODED here into the @vexa/capture-codec wire shape and sent, so it
 //                    drives the EXACT same pipeline (O-TEL-2 — deterministic offline repro).
-//                    The OFFLINE, server-free twin of this is services/bot/src/replay.test.ts.
+//                    The OFFLINE, server-free twin of this is meetings/bot/src/replay.test.ts.
 //
 //   node replay.mjs <signal.jsonl>
 //   INGEST=ws://localhost:9099    target desktop ingest (default)

@@ -1,7 +1,7 @@
 """identity_core — the identity domain CORE (tokens · access · secrets).
 
 Pure, dependency-light authN/authZ primitives, schema-agnostic at the seam and conformant to the
-`identity.v1` contract. Distinct from `services/admin-api/` (the runnable carve that owns the DB,
+`identity.v1` contract. Distinct from `meetings/identity/` (the runnable carve that owns the DB,
 users, and `/internal/validate`); this is the reusable policy + broker logic those services lean on.
 
 Public surface:

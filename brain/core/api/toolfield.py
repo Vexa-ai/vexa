@@ -1,6 +1,6 @@
 """toolfield.py · computed values in a declared tool's edit step (19 Dec 2026).
 
-An edit step of a declared Tool (core/contracts/toolstep.v1) may compute what it writes and what it checks from the record it edits:
+An edit step of a declared Tool (shared/contracts/toolstep.v1) may compute what it writes and what it checks from the record it edits:
 
   * a computed value is an op tree, {"op": <name>, "args": [...]}, the same fixed op set, the same node and depth guard and the same
     cost limit at run time as an automation's value (automations_ops.py: no new op), or a field leaf {"$field": "<name>"};

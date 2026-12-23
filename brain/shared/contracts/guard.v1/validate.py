@@ -12,7 +12,7 @@ def out(ok, what):
     global bad; print(("  ok  " if ok else "  BAD ") + what); bad += (not ok)
 
 def ids_from_tables():
-    sys.path.insert(0, os.path.join(H, "..", "..", "core", "api"))
+    sys.path.insert(0, os.path.join(H, "..", "..", "..", "core", "api"))
     import server
     ids = []
     for pre, table in (("h", server.ROUTES), ("w", server.WROUTES), ("c", server.CROUTES)):

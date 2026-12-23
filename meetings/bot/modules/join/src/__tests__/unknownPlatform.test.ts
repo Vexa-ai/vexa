@@ -7,7 +7,7 @@
  * misattributed selector timeouts. Observed with `browser_session` (sealed in api.v1, absent from
  * this layer) at the 0.12 prod cutover.
  *
- * Run: npx tsx core/meetings/modules/join/src/__tests__/unknownPlatform.test.ts
+ * Run: npx tsx meetings/bot/modules/join/src/__tests__/unknownPlatform.test.ts
  */
 
 import { joinMeeting } from '../index';

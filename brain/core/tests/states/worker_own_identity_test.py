@@ -63,7 +63,7 @@ S = types.SimpleNamespace(get_node=st.get_node, write=st.write, Fail=Fail, seedk
 import automations as A
 import worker as W
 import limits as LM   # the seeded Limits record (stand-seed/product/operator/limits.json), as worker_identity_test.py L16
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))); from pkg.corepath import seed_root   # noqa: E402 (core/brain/; PKG_SEED: the stand seed)
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "installer"))); from pkg.corepath import seed_root   # noqa: E402 (brain/; PKG_SEED: the stand seed)
 W.LIMS, W.CEILS, _ = LM.check(json.load(open(os.path.join(seed_root(), "product", "operator", "limits.json"))))
 W.setups = lambda op: {}; W.live_ids = lambda op: frozenset(); W.listed = lambda n: True   # every automation here is installed (a live Setup holds its identity)
 W.S = S
@@ -101,7 +101,7 @@ check("4 the operator's item written after the switch is refused, with a refused
       new not in RAN and [f["body"]["why"] for f in facts(new, lambda b: b.get("op") == "refused") if f["by"] == WID] == ["the work item was not written by the worker"], facts(new))
 check("4 every claim and done is the worker's identity", set(CLAIMS) == {WID} and {c for c, _, _ in DONE} == {WID}, (CLAIMS, DONE))
 
-# ---- W8, moved here from deploy/test/worker_test.py: the automation changed after the worker queued its item ----
+# ---- W8, moved here from shared/deploy/test/worker_test.py: the automation changed after the worker queued its item ----
 A6, I6 = automation(6); w.load()
 ch = item(A6, 60); st.n[A6]["rev"] = 2; RAN.clear(); w.work()                # the worker's own item, queued at rev 1; the automation is now at rev 2
 check("W8 the worker's item, queued before its automation changed, is refused «changed», with a refused record by the worker",

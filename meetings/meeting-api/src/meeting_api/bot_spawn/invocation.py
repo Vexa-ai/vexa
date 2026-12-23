@@ -39,10 +39,10 @@ def _load_schema(rel: Path) -> dict:
 
 
 _INVOCATION_SCHEMA = _load_schema(
-    Path("meetings") / "contracts" / "invocation.v1" / "invocation.schema.json"
+    Path("meetings") / "shared" / "contracts" / "invocation.v1" / "invocation.schema.json"
 )
 _RUNTIME_SCHEMA = _load_schema(
-    Path("runtime") / "contracts" / "runtime.v1" / "runtime.schema.json"
+    Path("meetings") / "shared" / "contracts" / "runtime.v1" / "runtime.schema.json"
 )
 _INV_REGISTRY = Registry().with_resource(
     _INVOCATION_SCHEMA["$id"], Resource.from_contents(_INVOCATION_SCHEMA)

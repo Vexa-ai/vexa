@@ -69,7 +69,7 @@ def test_lifecycle_callback_on_unified_app():
 
     # Load a lifecycle.v1 golden by path (the seam).
     for parent in Path(__file__).resolve().parents:
-        gdir = parent / "meetings" / "contracts" / "lifecycle.v1" / "golden"
+        gdir = parent / "meetings" / "shared" / "contracts" / "lifecycle.v1" / "golden"
         if gdir.is_dir():
             break
     events = sorted(gdir.glob("LifecycleEvent.*.json"))

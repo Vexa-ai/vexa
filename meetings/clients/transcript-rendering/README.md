@@ -68,7 +68,7 @@ WebSocket / REST segments
 ### Install & Build
 
 ```bash
-cd packages/transcript-rendering
+cd meetings/clients/transcript-rendering
 npm install
 npm run build      # Build with tsup (ESM + CJS)
 npm test           # Run tests with vitest

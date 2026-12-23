@@ -13,7 +13,7 @@ carries, so they all run. Each compiled body must be its JSON, step for step, ex
   - prep-from-event's job how (Calendar 1.1.0): it points at Calls' practice "Prep this call" (MakeAgentJob), then says only what is
     auto-prep's own (nobody asked yet; the Meeting by cal_meeting:<about_row>; already prepped: stop). The how is that practice's base.
 Not carried: account-start (the identity's own automation, run as it is), bots-join and bots-join-forced (Meetings' CalendarBotJoin
-and CalendarBotJoinOn). Run from core/brain/: python3 pkg/tests/calendar_port_test.py"""
+and CalendarBotJoinOn). Run from brain/: python3 pkg/tests/calendar_port_test.py"""
 import copy, json, os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

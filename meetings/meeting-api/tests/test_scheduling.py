@@ -32,7 +32,7 @@ from meeting_api.scheduling import (
 # --- schedule.v1 schema, loaded independently by path (a second witness to conformance) ----
 
 def _schedule_schema() -> dict:
-    rel = Path("runtime") / "contracts" / "schedule.v1" / "schedule.schema.json"
+    rel = Path("meetings") / "shared" / "contracts" / "schedule.v1" / "schedule.schema.json"
     for parent in Path(__file__).resolve().parents:
         candidate = parent / rel
         if candidate.is_file():

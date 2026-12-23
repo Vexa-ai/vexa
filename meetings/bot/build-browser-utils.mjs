@@ -39,8 +39,8 @@ import path from 'node:path';
 import fs from 'node:fs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-// bot dir = meetings/services/bot ; modules live at meetings/modules/*
-const MODULES = path.resolve(__dirname, '..', '..', 'modules');
+// bot dir = meetings/bot ; modules live at meetings/bot/modules/*
+const MODULES = path.resolve(__dirname, 'modules');
 
 /** Resolve a workspace capture brick's built ESM entry (dist/index.js). */
 function moduleEntry(pkgDir) {

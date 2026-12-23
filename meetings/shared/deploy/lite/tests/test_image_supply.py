@@ -10,9 +10,9 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
-RUNTIME_DF = (ROOT / "core" / "runtime" / "Dockerfile").read_text()
-LITE_DF = (ROOT / "deploy" / "lite" / "Dockerfile.lite").read_text()
+ROOT = Path(__file__).resolve().parents[5]
+RUNTIME_DF = (ROOT / "meetings" / "runtime" / "Dockerfile").read_text()
+LITE_DF = (ROOT / "meetings" / "shared" / "deploy" / "lite" / "Dockerfile.lite").read_text()
 FIXED_UV = (0, 11, 15)
 
 
@@ -23,14 +23,14 @@ def _version(text: str) -> tuple[int, ...]:
 def test_the_runtime_image_installs_nothing_outside_its_lock():
     assert "uv pip install" not in RUNTIME_DF
     assert "uv sync --frozen --no-install-project --no-dev --group production" in RUNTIME_DF
-    pyproject = (ROOT / "core" / "runtime" / "pyproject.toml").read_text()
+    pyproject = (ROOT / "meetings" / "runtime" / "pyproject.toml").read_text()
     assert re.search(r'^production = \["uvicorn\[standard\]==[0-9.]+"\]$', pyproject, flags=re.M)
-    lock = (ROOT / "core" / "runtime" / "uv.lock").read_text()
+    lock = (ROOT / "meetings" / "runtime" / "uv.lock").read_text()
     assert 'production = [{ name = "uvicorn", extras = ["standard"]' in lock
 
 
 def test_lites_runtime_venv_installs_nothing_outside_its_lock():
-    block = LITE_DF.split("COPY core/runtime/pyproject.toml", 1)[1].split("\n# ", 1)[0]
+    block = LITE_DF.split("COPY meetings/runtime/pyproject.toml", 1)[1].split("\n# ", 1)[0]
     assert "uv pip install" not in block
     assert "--group production" in block
 

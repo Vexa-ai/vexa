@@ -10,7 +10,7 @@ foot. A flow the admin authored had none.
 flows-api renders those pages (`GET /flows/pages`, one per runtime-authored VERSION). This module
 is what puts them on disk, and the split is not a preference:
 
-  * **flows-api has no `_global`.** `deploy/compose/docker-compose.yml` gives that service no
+  * **flows-api has no `_global`.** `meetings/shared/deploy/compose/docker-compose.yml` gives that service no
     volumes at all. agent-api holds the organisation tier, mounted twice and writable in the store
     copy (`control_plane/api._global_store`), and already seeds files into it at boot
     (`preset_library.top_up`, `global_seed.top_up`). The only way a hook inside flows-api could

@@ -36,7 +36,7 @@ in the order they bind:
      `whats_waiting`). A per-recipient index set answers that in one round trip; a directory scan
      over the workspace volume does not.
 
-Redis is durable here by deployment: `deploy/compose/docker-compose.yml` runs valkey with
+Redis is durable here by deployment: `meetings/shared/deploy/compose/docker-compose.yml` runs valkey with
 `--appendonly yes` on its own named volume, which is not the workspace volume. KNOWN GAP, stated
 rather than hidden: `drafts/2026-09-02-blank-instance.sh` does not clear redis, so scaffolds outlive
 a blank — a blank should add `agent:scaffold:*` / `agent:scaffolds:by:*` to what it deletes.

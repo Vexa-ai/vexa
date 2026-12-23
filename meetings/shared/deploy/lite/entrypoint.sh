@@ -34,12 +34,12 @@ export DB_PORT="${DB_PORT:-5432}"
 export DB_NAME="${DB_NAME:-vexa}"
 export DB_USER="${DB_USER:-postgres}"
 # The database password has no default: the old one, `postgres`, is published in this repository.
-# `make -C deploy/lite up` mints one into the repo-root .env and sets it on its postgres sidecar; with
+# `make -C meetings/shared/deploy/lite up` mints one into the repo-root .env and sets it on its postgres sidecar; with
 # your own database, pass that database's password. Refused like compose's postgres refuses it.
 case "${DB_PASSWORD:-}" in
     ""|postgres|password|vexa-internal-secret|lite-internal-secret|changeme|change-me|CHANGE-ME|default|secret)
         echo "ERROR: DB_PASSWORD is unset or a value published in the Vexa repository - refusing to start." >&2
-        echo "  make -C deploy/lite up mints one; with your own database, pass -e DB_PASSWORD=<its password>." >&2
+        echo "  make -C meetings/shared/deploy/lite up mints one; with your own database, pass -e DB_PASSWORD=<its password>." >&2
         exit 1;;
 esac
 export DB_PASSWORD="${DB_PASSWORD}"
@@ -58,7 +58,7 @@ export VEXA_MCP_TOOLS_COHORT="${VEXA_MCP_TOOLS_COHORT:-}"
 # The kill switch for model calls (agent-api, control_plane/llm_budget.py): 1 refuses every turn.
 export VEXA_LLM_KILL_SWITCH="${VEXA_LLM_KILL_SWITCH:-}"
 # Who may sign in to the terminal besides existing users and admins — exact addresses and @domain
-# entries, comma-separated (admin-api reads it; see deploy/compose/.env.example). Empty = nobody new
+# entries, comma-separated (admin-api reads it; see meetings/shared/deploy/compose/.env.example). Empty = nobody new
 # once an admin exists. Pass it with `docker run -e VEXA_SIGNIN_ALLOW=@example.com …`.
 export VEXA_SIGNIN_ALLOW="${VEXA_SIGNIN_ALLOW:-}"
 # The administrators, comma-separated full addresses (admin-api reads it; the terminal only asks).
@@ -68,7 +68,7 @@ export VEXA_ADMIN_EMAILS="${VEXA_ADMIN_EMAILS:-}"
 # (and that has nothing else). Empty = nobody writes `_global`. `docker run -e VEXA_ADMIN_ACCOUNT=…`.
 export VEXA_ADMIN_ACCOUNT="${VEXA_ADMIN_ACCOUNT:-}"
 # The mail relay the terminal sends the emailed sign-in link through — the deployment's
-# VEXA_MAIL_SMTP_* family (see deploy/compose/.env.example). Empty host: no link is delivered.
+# VEXA_MAIL_SMTP_* family (see meetings/shared/deploy/compose/.env.example). Empty host: no link is delivered.
 export VEXA_MAIL_SMTP_HOST="${VEXA_MAIL_SMTP_HOST:-}"
 export VEXA_MAIL_SMTP_PORT="${VEXA_MAIL_SMTP_PORT:-}"
 export VEXA_MAIL_SMTP_FROM="${VEXA_MAIL_SMTP_FROM:-}"
@@ -81,7 +81,7 @@ export VEXA_MAIL_SMTP_TLS_INSECURE="${VEXA_MAIL_SMTP_TLS_INSECURE:-}"
 # be named (it reaches the terminal from the Docker network's gateway), or every client shares one limit.
 export TERMINAL_TRUSTED_PROXIES="${TERMINAL_TRUSTED_PROXIES:-}"
 # A chat turn continues past its tool-call budget into a fresh window, at most this many times
-# (agent-api validates both and stamps them into every worker; see deploy/compose/.env.example).
+# (agent-api validates both and stamps them into every worker; see meetings/shared/deploy/compose/.env.example).
 export VEXA_AGENT_AUTO_CONTINUE_CHAT="${VEXA_AGENT_AUTO_CONTINUE_CHAT:-1}"
 export VEXA_AGENT_MAX_CHAT_CONTINUATIONS="${VEXA_AGENT_MAX_CHAT_CONTINUATIONS:-4}"
 # A room's turn runs as its workspace's own principal (D2), asked of admin-api on localhost; false
@@ -100,7 +100,7 @@ export ADMIN_API_TOKEN="${ADMIN_API_TOKEN:-${ADMIN_TOKEN:-$(python3 -c "import s
 case "$ADMIN_API_TOKEN" in
     vexa-internal-secret|lite-internal-secret|changeme|change-me|CHANGE-ME|default|secret|dev-admin-token|CHANGE_ME|ci-admin-token|gate-admin-token|test-admin-token|test-admin-token-t3|vexa-admin-token|vexa-admin-token-2024|token|strong-random-token|your-secret|your-secret-token|your-secret-admin-token|your-secure-admin-token|your-admin-token|your-admin-api-token|your_admin_api_token|your_admin_api_key|your_admin_api_key_here|YOUR_ADMIN_KEY|YOUR_ADMIN_API_KEY|YOUR_ADMIN_TOKEN_FROM_DOTENV|admin-secret|admin-key|test-admin-key)
         echo "ERROR: ADMIN_API_TOKEN / ADMIN_TOKEN is a value published in the Vexa repository - refusing to start." >&2
-        echo "  make -C deploy/lite up mints one into .env; by hand: openssl rand -hex 32." >&2
+        echo "  make -C meetings/shared/deploy/lite up mints one into .env; by hand: openssl rand -hex 32." >&2
         exit 1;;
 esac
 # The internal tier. lite is ONE container, so every service that shares this secret shares this
@@ -172,14 +172,14 @@ export MINIO_SECRET_KEY="${MINIO_SECRET_KEY:-}"
 export MINIO_BUCKET="${MINIO_BUCKET:-vexa}"
 export MINIO_SECURE="${MINIO_SECURE:-false}"
 # With object storage configured, its credentials must be real: the pair Lite and compose used to
-# default to is published in this repository. `make -C deploy/lite up` mints a pair into .env and
+# default to is published in this repository. `make -C meetings/shared/deploy/lite up` mints a pair into .env and
 # starts its storage sidecar with it; with your own S3, pass that store's keys.
 if [ -n "$MINIO_ENDPOINT" ]; then
     for storage_key in "$MINIO_ACCESS_KEY" "$MINIO_SECRET_KEY"; do
         case "$storage_key" in
             ""|vexa-access-key|vexa-secret-key|minioadmin|changeme|change-me|CHANGE-ME|default|secret|password)
                 echo "ERROR: MINIO_ACCESS_KEY / MINIO_SECRET_KEY are unset or a value published in the Vexa repository - refusing to start." >&2
-                echo "  make -C deploy/lite up mints a pair; with your own S3, pass -e MINIO_ACCESS_KEY=… -e MINIO_SECRET_KEY=…" >&2
+                echo "  make -C meetings/shared/deploy/lite up mints a pair; with your own S3, pass -e MINIO_ACCESS_KEY=… -e MINIO_SECRET_KEY=…" >&2
                 exit 1;;
         esac
     done

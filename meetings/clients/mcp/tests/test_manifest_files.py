@@ -15,9 +15,10 @@ import pytest
 from vexa_mcp import bind
 from vexa_mcp import manifest as m
 
-REPO = pathlib.Path(__file__).resolve().parents[5]
+REPO = pathlib.Path(__file__).resolve().parents[4]
 MANIFESTS = sorted(REPO.glob("core/*/mcp.tools.v1.json")) + \
-            sorted(REPO.glob("core/*/services/*/mcp.tools.v1.json"))
+            sorted(REPO.glob("core/*/services/*/mcp.tools.v1.json")) + \
+            sorted(REPO.glob("meetings/*/mcp.tools.v1.json"))
 
 #: flows' `flows_submit`/`flow_lifecycle` are `auth: admin` — a real operator credential this
 #: SUITE'S environment does not hold. Assembling the real on-disk manifests (this file's whole

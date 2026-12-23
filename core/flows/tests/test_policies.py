@@ -224,7 +224,7 @@ def test_param_prefers_the_flow_over_the_file(monkeypatch):
 def test_at_the_defaults_it_is_the_baked_sentence():
     """The composition and `mailtext.VISIBILITY_SENTENCE` are the same bytes.
 
-    That constant stays where it is: `scripts/parity.json`'s `visibility-sentence` fact anchors one
+    That constant stays where it is: `shared/checks/parity.json`'s `visibility-sentence` fact anchors one
     of its four sites on that assignment, and this change touches no site."""
     assert policies.visibility_sentence(policies.resolve(None)) == mailtext.VISIBILITY_SENTENCE
 

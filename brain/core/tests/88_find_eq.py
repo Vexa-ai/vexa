@@ -1,5 +1,5 @@
 """core/tests/88_find_eq.py: find reads a set of values of a listed field from the order index (core/sql/70-order-index.sql, schema step 66).
-0. The step is nodata: deploy/migrations/66.sql, run again on this populated database, writes no row, and the bodies it makes are
+0. The step is nodata: shared/deploy/migrations/66.sql, run again on this populated database, writes no row, and the bodies it makes are
    core/sql's (the same prosrc as a fresh install).
 1. core_find and core_find_sorted answer the same records with the index done as without it, and with it absent or part-filled (then
    it is not read). Without it is the same where two levels down ({"all": [{"all": [where]}]}: the same condition, no item of which
@@ -217,7 +217,7 @@ fill("Firm")
 FNS = ("core_order_eq", "core_order_items", "core_order_field", "core_order_cands")
 BODIES = "SELECT p.proname, md5(p.prosrc), p.proacl::text FROM pg_proc p WHERE p.proname = ANY (%s) ORDER BY 1"
 def step_writes():
-    mig = open(os.path.join(REPO, "deploy", "migrations", "66.sql")).read()
+    mig = open(os.path.join(REPO, "shared", "deploy", "migrations", "66.sql")).read()
     n = rows = None
     fresh = w.rows(BODIES, (list(FNS),))
     try:
@@ -234,8 +234,8 @@ def step_writes():
     return n, rows == fresh and len(fresh) == 4, (fresh, rows)
 nn = w.one("SELECT count(*) FROM node")
 written, same, why = step_writes()
-C.add("deploy/migrations/66.sql run again on this database (%d nodes, a kind filled) writes no row" % nn, written == 0, written)
-C.add("deploy/migrations/66.sql makes the bodies and grants core/sql makes", same, why)
+C.add("shared/deploy/migrations/66.sql run again on this database (%d nodes, a kind filled) writes no row" % nn, written == 0, written)
+C.add("shared/deploy/migrations/66.sql makes the bodies and grants core/sql makes", same, why)
 C.add("nobody reads the index directly", w.act(ANA, "SELECT * FROM order_idx").startswith("refused") or w.act(ANA, "SELECT * FROM order_idx") == "nothing")
 
 finish("88_find_eq", C, "find reads a set of a listed field's values from order_idx when the kind is done; the same records; a nodata step",

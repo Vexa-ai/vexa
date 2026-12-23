@@ -16,7 +16,7 @@ halves between them:
 Both are the OWNER's acts and nobody else's: the routes (`routers/meeting_bundle.py`) refuse any
 caller the meetings domain does not report as the meeting's owner. The archive format, its path
 grammar, its caps and its refusals are the contract's (`shared/meeting_bundle_codec.py`, vendored
-verbatim from `deploy/contracts/meeting-bundle.v1/bundle_codec.py`); nothing here re-spells them.
+verbatim from `meetings/shared/contracts/meeting-bundle.v1/bundle_codec.py`); nothing here re-spells them.
 """
 from __future__ import annotations
 

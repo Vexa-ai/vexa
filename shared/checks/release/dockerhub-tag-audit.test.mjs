@@ -10,7 +10,7 @@ import {
   auditCandidateTags,
   previousAttemptTag,
 } from "./dockerhub-tag-audit.mjs";
-import { guardTree } from "../scripts/test-tree.mjs";
+import { guardTree } from "../test-tree.mjs";
 
 guardTree();
 

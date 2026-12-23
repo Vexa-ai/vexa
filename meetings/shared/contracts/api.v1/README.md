@@ -3,7 +3,7 @@
 The REST + WS + MCP API the world builds against (eval harness, dashboard, SDKs, any
 client). **`api.schema.json` is the OpenAPI 3.1 document emitted by vexa `main`'s
 `services/api-gateway` — captured verbatim** (`info.title = "Vexa API Gateway"`,
-`version = 1.5.0`) and **sealed** in `contracts.seal.json`, so every v0.12 service
+`version = 1.5.0`) and **sealed** in `shared/checks/seals/contracts.seal.json`, so every v0.12 service
 (meeting-api, dashboard, bot) builds against the **real production surface**, never an
 invented shape. This is the contract-first anchor: pin the API to main *before* the
 services, or they drift (the rough meeting-api's hand-rolled 4-op shape is the cautionary
@@ -28,9 +28,9 @@ tale — it must be reconciled to the shapes below).
 ## The seam (what conforms to this)
 | Consumer | How |
 |---|---|
-| `meetings/services/meeting-api` | its routes + response models MUST match these paths/shapes (rough cut owes reconciliation) |
+| `meetings/meeting-api` | its routes + response models MUST match these paths/shapes (rough cut owes reconciliation) |
 | `clients/terminal` | proxies `/bots`,`/meetings`,`/transcripts`,`/recordings` — the shapes here |
-| `meetings/eval` | polls `GET /bots` (`meetings[].status`), reads `GET /transcripts/{p}/{n}` |
+| `meetings/shared/checks/eval` | polls `GET /bots` (`meetings[].status`), reads `GET /transcripts/{p}/{n}` |
 
 ## Auth error contract
 The gateway authenticates `X-API-Key` against admin-api and **fails closed**. The exact statuses:
@@ -51,8 +51,8 @@ The frozen doc was captured from the deployed main (`api.cloud.vexa.ai/openapi.j
 version-matched to `git show main:services/api-gateway/main.py` = 1.5.0). To re-verify drift:
 
 ```bash
-curl -s https://api.cloud.vexa.ai/openapi.json | diff - gateway/contracts/api.v1/api.schema.json
-node gateway/contracts/api.v1/validate.mjs
+curl -s https://api.cloud.vexa.ai/openapi.json | diff - meetings/shared/contracts/api.v1/api.schema.json
+node meetings/shared/contracts/api.v1/validate.mjs
 ```
 
 A **deliberate** main API bump → re-capture `api.schema.json` + `pnpm seal:contracts` on a
@@ -71,7 +71,7 @@ the document was internally invalid, and `validate.mjs` now pins referential int
 
 ## What "sealed" enforces — and what it does not (#591)
 
-The seal in `contracts.seal.json` freezes the **bytes** of `api.schema.json` — it guarantees the
+The seal in `shared/checks/seals/contracts.seal.json` freezes the **bytes** of `api.schema.json` — it guarantees the
 *document* cannot silently change. It does **not**, by itself, guarantee the shipped services still
 *serve* the routes the document declares: 0.12 renamed/dropped six sealed endpoints and the
 one-directional conformance (impl ⊆ contract) stayed green. `gate:contract-conformance` now closes

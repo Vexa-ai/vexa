@@ -1,5 +1,5 @@
 # OSV-Scanner allow list for this directory's package-lock.json (the scanner reads the config beside
-# each lockfile). Same entry, same reason, as the root osv-scanner.toml; see security/known-advisories.md.
+# each lockfile). Same entry, same reason, as the root osv-scanner.toml; see shared/docs/security/known-advisories.md.
 
 [[IgnoredVulns]]
 id = "GHSA-238p-pmpm-9mq7"

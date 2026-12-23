@@ -884,7 +884,7 @@ done < <(awk -v secret="$INSTALL_SECRET" '
     sub(/<your bucket>/, "b")
     print
   }
-' "$HELM_DIR/../../docs/docs/deployment-kubernetes.mdx")
+' "$HELM_DIR/../../../../shared/docs/docs/deployment-kubernetes.mdx")
 if INSTALL="$(helm template vexa "$CHART" -n vexa "${INSTALL_ARGS[@]}" 2>&1)" && [ -n "$INSTALL" ]; then
   echo "  OK: documented Install command flags render successfully"
   exact 0 'CHANGE_ME' "documented Install has no published admin token" "$INSTALL"
@@ -1255,7 +1255,7 @@ if grep -q 'value: "https://app.example.test/api/auth/callback/google"' <<< "$OA
 else echo "  FAIL: Google consent wiring"; fail=1; fi
 refuse "openbao backend without an address" 'credentialBroker\.openbao\.address is required' \
   -f "$CHART/values-test.yaml" --set credentialBroker.store.backend=openbao
-# ── terminal.canvasHost — the Meeting Canvas origin (docs/docs/meeting-canvas-isolation.mdx) ────────
+# ── terminal.canvasHost — the Meeting Canvas origin (shared/docs/docs/meeting-canvas-isolation.mdx) ────────
 # Unset (the default): no canvas origin is named and the ingress has no second host; the terminal then
 # serves the frame itself and warns at start. Set: the terminal is told the origin (publicUrl's scheme),
 # and the ingress routes that host to the terminal for the frame document and the build's files only.
@@ -1703,7 +1703,7 @@ for bad in "--set terminal.oidc.issuer=https://x.test --set terminal.oidc.client
   else echo "  OK: refused to render: $bad"; fi
 done
 
-# ── THE CHAT AGENT'S TOOLBELT ON HELM (docs/docs/deployment/helm-agent-tools.mdx) ──────────────────
+# ── THE CHAT AGENT'S TOOLBELT ON HELM (shared/docs/docs/deployment/helm-agent-tools.mdx) ──────────────────
 # The chat agent sends the bot, reads the transcript and stops the bot through the vexa MCP tools. On
 # Helm that needs four things together, and a render missing any one of them gives an agent with no
 # meeting tools and nothing anywhere saying why: the MCP Deployment + Service, the gateway's /mcp relay

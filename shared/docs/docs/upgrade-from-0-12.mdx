@@ -12,7 +12,7 @@ must happen before the new images boot, or a service refuses to start.
 
 | Surface | Command | 0.12 shows |
 |---|---|---|
-| Docker Compose | `grep '^IMAGE_TAG=' deploy/compose/.env` | `v012` or a `v0.12.x` tag |
+| Docker Compose | `grep '^IMAGE_TAG=' meetings/shared/deploy/compose/.env` | `v012` or a `v0.12.x` tag |
 | Vexa Lite | `docker inspect vexa-lite --format '{{.Config.Image}}'` | `vexaai/vexa-lite:v012` or a `v0.12.x` tag |
 | Helm | `helm list -n vexa` | `APP VERSION` `0.12.x` |
 
@@ -24,8 +24,8 @@ the old ones.
 
 ```bash
 # Docker Compose (from the repo root)
-cp deploy/compose/.env deploy/compose/.env.pre-0.13
-docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml exec -T postgres \
+cp meetings/shared/deploy/compose/.env meetings/shared/deploy/compose/.env.pre-0.13
+docker compose -p vexa-v012 -f meetings/shared/deploy/compose/docker-compose.yml exec -T postgres \
   pg_dump -U postgres vexa > vexa-0.12.sql
 docker run --rm -v vexa-v012_storage-data:/data -v "$PWD":/out alpine \
   tar czf /out/storage-data.tgz -C /data .
@@ -42,7 +42,7 @@ docker run --rm -v vexa-lite-storagedata:/data -v "$PWD":/out alpine \
 helm get values vexa -n vexa > values-0.12.yaml
 kubectl -n vexa get secret -o yaml > secrets-0.12.yaml        # keep this file private
 kubectl -n vexa exec statefulset/<release>-vexa-postgres -- pg_dump -U postgres vexa > vexa-0.12.sql
-kubectl -n vexa exec deploy/<release>-vexa-agent-api -- tar czf - -C /workspaces . > agent-workspaces.tgz
+kubectl -n vexa exec meetings/shared/deploy/<release>-vexa-agent-api -- tar czf - -C /workspaces . > agent-workspaces.tgz
 ```
 
 The workspace archive also holds every `routines/*.md` file, which the upgrade converts and removes
@@ -61,11 +61,11 @@ talk to 0.13 services (see [Upgrade every component together](#upgrade-every-com
 ```bash
 git fetch --tags && git checkout v0.13.3
 # pin the release
-sed -i.bak 's/^IMAGE_TAG=.*/IMAGE_TAG=v0.13.3/' deploy/compose/.env
+sed -i.bak 's/^IMAGE_TAG=.*/IMAGE_TAG=v0.13.3/' meetings/shared/deploy/compose/.env
 # mint every secret 0.13 requires; replaces the old published defaults
-(cd deploy/compose && ./mint-dev-env.sh .env)
-# only if deploy/compose/.env still says DB_PASSWORD=postgres
-make -C deploy/compose rotate-db-password
+(cd meetings/shared/deploy/compose && ./mint-dev-env.sh .env)
+# only if meetings/shared/deploy/compose/.env still says DB_PASSWORD=postgres
+make -C meetings/shared/deploy/compose rotate-db-password
 make up
 ```
 
@@ -93,7 +93,7 @@ into the `vexa-lite-state` volume. If you run the Lite image with your own `dock
 
 ```bash
 git fetch --tags && git checkout v0.13.3
-helm upgrade vexa deploy/helm/charts/vexa -n vexa -f my-values.yaml
+helm upgrade vexa meetings/shared/deploy/helm/charts/vexa -n vexa -f my-values.yaml
 ```
 
 If you must keep `--reuse-values`, add `--set secrets.adminApiToken= --set database.password=`.
@@ -148,8 +148,8 @@ names with the same digests; later releases only under the new ones.
   builds from source that name the MCP service's directory.
 - **If you skip it:** v0.13.3 still pulls under the old names, and the next release does not.
 - **Do:** change those names to `vexaai/vexa-*` and add the ten new repositories to a mirror's
-  allow-list. The MCP service's source moved from `core/meetings/services/mcp` to
-  `core/gateway/services/mcp`. The full table is in [Image names from v0.13.3](/upgrade-image-names).
+  allow-list. The MCP service's source moved from `meetings/mcp` to
+  `meetings/clients/mcp`. The full table is in [Image names from v0.13.3](/upgrade-image-names).
 
 ### Database schema
 
@@ -175,7 +175,7 @@ start.
 - **Check it:**
 
 ```bash
-docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml exec -T postgres \
+docker compose -p vexa-v012 -f meetings/shared/deploy/compose/docker-compose.yml exec -T postgres \
   psql -U postgres vexa -c '\dt agent_session*' -c 'SELECT version FROM agent_session_schema' \
   -c '\d flow_version'
 ```
@@ -187,10 +187,10 @@ the person's private workspace) while the store holds nothing for it, and saves 
 its next turn. To move every chat at once, run in the agent-api container:
 
 ```bash
-# Compose; on Helm: kubectl -n vexa exec deploy/<release>-vexa-agent-api -- python -m …
-docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml exec agent-api \
+# Compose; on Helm: kubectl -n vexa exec meetings/shared/deploy/<release>-vexa-agent-api -- python -m …
+docker compose -p vexa-v012 -f meetings/shared/deploy/compose/docker-compose.yml exec agent-api \
   python -m control_plane.session_migrate --dry-run   # counts only
-docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml exec agent-api \
+docker compose -p vexa-v012 -f meetings/shared/deploy/compose/docker-compose.yml exec agent-api \
   python -m control_plane.session_migrate             # copy, then read each copy back
 ```
 
@@ -230,8 +230,8 @@ The terminal prints its own line and exits:
 [terminal] refusing to start: NEXTAUTH_SECRET is a value published in the Vexa repository; set it to a random value of at least 32 bytes, e.g. `openssl rand -hex 32`
 ```
 
-**Docker Compose started with plain `docker compose`.** Run `deploy/compose/mint-dev-env.sh .env`
-from `deploy/compose` first. It never overwrites a value you set, except a published default.
+**Docker Compose started with plain `docker compose`.** Run `meetings/shared/deploy/compose/mint-dev-env.sh .env`
+from `meetings/shared/deploy/compose` first. It never overwrites a value you set, except a published default.
 
 **Helm with `secrets.existingSecretName`.** Your Secret must now also carry `RUNTIME_API_TOKEN`,
 `REDIS_PASSWORD`, `NEXTAUTH_SECRET`, `VEXA_MCP_DELEGATION_SECRET` and `VEXA_DISPATCH_SIGNING_KEY`.
@@ -250,7 +250,7 @@ Secrets, which `helm template` cannot do. Supply every one of them, plus `identi
   `postgres: DB_PASSWORD is unset or a value published in the Vexa repository - refusing to start.`
   Helm stops the render with `database.password must be 32+ bytes and not a value published…`.
 - **Do:**
-  - Compose: `make -C deploy/compose rotate-db-password`. It writes a new value to `.env`, applies
+  - Compose: `make -C meetings/shared/deploy/compose rotate-db-password`. It writes a new value to `.env`, applies
     it inside the database and brings the stack up.
   - Lite: `make lite` does it.
   - Helm, bundled database: remove `database.password` from your values. The chart moves a database
@@ -378,7 +378,7 @@ captured-signal tapes go to an S3-compatible bucket you provide.
 ```bash
 kubectl -n vexa create secret generic vexa-s3 \
   --from-literal=AWS_ACCESS_KEY_ID=… --from-literal=AWS_SECRET_ACCESS_KEY=…
-helm upgrade vexa deploy/helm/charts/vexa -n vexa -f my-values.yaml \
+helm upgrade vexa meetings/shared/deploy/helm/charts/vexa -n vexa -f my-values.yaml \
   --set storage.s3.endpoint=https://s3.eu-central-1.amazonaws.com \
   --set storage.s3.bucket=my-vexa-recordings --set storage.s3.existingSecret=vexa-s3
 ```
@@ -414,8 +414,8 @@ what 0.12 held, once.
   Routines board: each routine is listed, and any refused file is shown with its reason.
 
 ```bash
-# Compose; on Helm: kubectl -n vexa exec deploy/<release>-vexa-agent-api -- cat …
-docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml exec agent-api \
+# Compose; on Helm: kubectl -n vexa exec meetings/shared/deploy/<release>-vexa-agent-api -- cat …
+docker compose -p vexa-v012 -f meetings/shared/deploy/compose/docker-compose.yml exec agent-api \
   cat /workspaces/.routines/migration.v1.json
 ```
 
@@ -540,7 +540,7 @@ If you start the Lite image with your own `docker run` instead of `make lite`:
   `vexa-access-key` / `vexa-secret-key`.
 - Mount a volume at `/var/lib/vexa/state` so the minted sign-in secret, signing key and gateway
   identity keys survive re-creating the container.
-- Start it with `--security-opt seccomp=core/runtime/src/runtime_kernel/seccomp-userns.json`, as
+- Start it with `--security-opt seccomp=meetings/runtime/src/runtime_kernel/seccomp-userns.json`, as
   `make lite` does, so bots get Chromium's sandbox.
 - `VEXA_LITE_VNC` is gone; each bot has its own display.
 
@@ -607,7 +607,7 @@ on for the fleet or one account. Compose and Lite are unchanged. A value other t
 
 ## Verify
 
-1. **Services up.** `docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml ps` (or
+1. **Services up.** `docker compose -p vexa-v012 -f meetings/shared/deploy/compose/docker-compose.yml ps` (or
    `kubectl -n vexa get pods`) shows every service running, none restarting.
    `curl http://localhost:18056/health` answers from the gateway (Lite: port `8056`).
 2. **Sign-in.** An existing user signs in to the terminal. A new person on the allow-list signs in.
@@ -644,7 +644,7 @@ password. Read the current values first, then run `helm upgrade` with the 0.12 c
 kubectl -n vexa get secret postgres-credentials -o jsonpath='{.data.POSTGRES_PASSWORD}' | base64 -d
 kubectl -n vexa get secret <release>-vexa-secrets -o jsonpath='{.data.ADMIN_API_TOKEN}' | base64 -d
 # then, from the 0.12 checkout:
-helm upgrade vexa deploy/helm/charts/vexa -n vexa -f values-0.12.yaml \
+helm upgrade vexa meetings/shared/deploy/helm/charts/vexa -n vexa -f values-0.12.yaml \
   --set database.password=<value> --set secrets.adminApiToken=<value>
 ```
 
@@ -655,14 +655,14 @@ pod while a 0.13 meeting-api pod still serves get `401` until the last 0.13 pod 
 20 s in our hosted rehearsal). Hold the gateway on 0.13 until the rest is back:
 
 ```bash
-kubectl -n vexa rollout pause deploy/<release>-vexa-gateway
-helm upgrade vexa deploy/helm/charts/vexa -n vexa -f values-0.12.yaml \
+kubectl -n vexa rollout pause meetings/shared/deploy/<release>-vexa-gateway
+helm upgrade vexa meetings/shared/deploy/helm/charts/vexa -n vexa -f values-0.12.yaml \
   --set database.password=<value> --set secrets.adminApiToken=<value>    # no --wait
-kubectl -n vexa rollout status deploy/<release>-vexa-meeting-api
-kubectl -n vexa rollout status deploy/<release>-vexa-admin-api
-kubectl -n vexa rollout status deploy/<release>-vexa-agent-api          # if agent-api is enabled
-kubectl -n vexa rollout resume deploy/<release>-vexa-gateway
-kubectl -n vexa rollout status deploy/<release>-vexa-gateway
+kubectl -n vexa rollout status meetings/shared/deploy/<release>-vexa-meeting-api
+kubectl -n vexa rollout status meetings/shared/deploy/<release>-vexa-admin-api
+kubectl -n vexa rollout status meetings/shared/deploy/<release>-vexa-agent-api          # if agent-api is enabled
+kubectl -n vexa rollout resume meetings/shared/deploy/<release>-vexa-gateway
+kubectl -n vexa rollout status meetings/shared/deploy/<release>-vexa-gateway
 ```
 
 Under Argo CD, put the gateway in a later sync wave than the services
@@ -679,8 +679,8 @@ If the database itself is damaged, restore the dump you took before the upgrade.
 
 | Rule | How this upgrade meets it | Enforced by |
 |---|---|---|
-| An existing caller that the upgrade refuses is told how to fix its call | `POST /bots` reads 0.12 `language` values; `PUT /user/webhook` keeps the 0.12 record; a `/ws` refusal carries `changed_in`, `do_instead` and `docs` | `core/meetings/services/meeting-api/tests/test_transcription_language.py`, `core/identity/services/admin-api/tests/test_user_webhook_response.py`, `core/gateway/services/gateway/tests/test_ws_key_subprotocol.py`, `core/gateway/services/gateway/tests/test_multiplex.py` |
-| A transcript entry is stored only when it is signed; 0.12 bot Pods are re-adopted | an unsigned entry is refused; the runtime adopts unlabelled bot Pods | `core/meetings/services/meeting-api/tests/test_segment_unsigned_refused.py`, `core/runtime/tests/test_readopt.py` |
-| One mechanism per concern ([ADR-0046](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0046-flows-absorb-routines-flows-own-time-flows-are-scoped.md)) | routine files are converted once, retired with a copy outside every mount, and never read again | `core/agent/tests/test_routines_once.py` |
+| An existing caller that the upgrade refuses is told how to fix its call | `POST /bots` reads 0.12 `language` values; `PUT /user/webhook` keeps the 0.12 record; a `/ws` refusal carries `changed_in`, `do_instead` and `docs` | `meetings/meeting-api/tests/test_transcription_language.py`, `meetings/identity/tests/test_user_webhook_response.py`, `meetings/gateway/tests/test_ws_key_subprotocol.py`, `meetings/gateway/tests/test_multiplex.py` |
+| A transcript entry is stored only when it is signed; 0.12 bot Pods are re-adopted | an unsigned entry is refused; the runtime adopts unlabelled bot Pods | `meetings/meeting-api/tests/test_segment_unsigned_refused.py`, `meetings/runtime/tests/test_readopt.py` |
+| One mechanism per concern ([ADR-0046](https://github.com/Vexa-ai/vexa/blob/main/shared/docs/adr/0046-flows-absorb-routines-flows-own-time-flows-are-scoped.md)) | routine files are converted once, retired with a copy outside every mount, and never read again | `core/agent/tests/test_routines_once.py` |
 | Unproven features are not on by default | the release default of `VEXA_FEATURES` is empty: every switch off, data kept | `core/agent/tests/test_features.py`; `gate:config-contract` |
-| No published defaults, no hidden store | the chart refuses to render without your own S3 bucket and refuses a leftover `minio.enabled` | `deploy/helm/tests/test_template.sh` |
+| No published defaults, no hidden store | the chart refuses to render without your own S3 bucket and refuses a leftover `minio.enabled` | `meetings/shared/deploy/helm/tests/test_template.sh` |

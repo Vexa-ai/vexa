@@ -33,7 +33,7 @@ The sign-off is a legal certification, not a cryptographic signature. It must us
 email of the commit author. Vexa's required DCO App check validates every commit separately. A
 second required `dco-no-override` check rejects the app's write-user override and any unknown
 success result. The DCO App reads at most 250 commits, so a `dco-range` check
-(`scripts/dco-range.mjs`) also walks the pull request's whole range with git and lists every
+(`shared/checks/dco-range.mjs`) also walks the pull request's whole range with git and lists every
 commit with its verdict; it applies the same rule and accepts the same remediation commits.
 
 ### Employer/client authorization required
@@ -44,7 +44,7 @@ by another legal entity. Continue to sign your own commits under the DCO. Techni
 continue while authorization is arranged, but merge waits.
 
 The normal route is self-serve: forward
-[`CLA/employer-authorization-template.md`](CLA/employer-authorization-template.md) to whoever
+[`.github/CLA/employer-authorization-template.md`](CLA/employer-authorization-template.md) to whoever
 handles open-source approvals where you work. It is a short letter they fill in, sign, and email
 to [dmitry@vexa.ai](mailto:dmitry@vexa.ai) — it adds no terms beyond what Apache-2.0 already
 provides. You sign nothing beyond your own DCO sign-off.

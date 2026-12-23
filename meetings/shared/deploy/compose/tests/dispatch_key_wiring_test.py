@@ -13,7 +13,7 @@ from pathlib import Path
 
 from workspace_store_wiring_test import ROOT, _env, _service
 
-MINT = ROOT / "deploy" / "compose" / "mint-dev-env.sh"
+MINT = ROOT / "meetings" / "shared" / "deploy" / "compose" / "mint-dev-env.sh"
 KEY = "VEXA_DISPATCH_SIGNING_KEY"
 PUBLISHED = "dev-dispatch-signing-key"
 
@@ -25,8 +25,8 @@ def _value(env_file: Path) -> str:
 
 def test_compose_passes_the_key_through_with_no_default():
     assert _env(_service("agent-api"), KEY) == "${VEXA_DISPATCH_SIGNING_KEY:-}"
-    assert PUBLISHED not in (ROOT / "deploy" / "compose" / "docker-compose.yml").read_text()
-    assert _value(ROOT / "deploy" / "compose" / ".env.example") == ""
+    assert PUBLISHED not in (ROOT / "meetings" / "shared" / "deploy" / "compose" / "docker-compose.yml").read_text()
+    assert _value(ROOT / "meetings" / "shared" / "deploy" / "compose" / ".env.example") == ""
 
 
 def test_mint_dev_env_mints_the_key_and_replaces_the_published_one(tmp_path):

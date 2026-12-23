@@ -49,7 +49,7 @@ project:
       Report vulnerabilities privately by email to dmitry@vexa.ai (you may copy
       help@finos.org). Do not use public issues, discussions, or pull requests.
       Reports are acknowledged within 5 business days and handled under a
-      coordinated-disclosure process. See SECURITY.md for details.
+      coordinated-disclosure process. See .github/SECURITY.md for details.
 
 repository:
   url: https://github.com/Vexa-ai/vexa-core
@@ -97,5 +97,5 @@ repository:
           catalog osps-baseline-2026-02, Maturity Levels 1+2): 28 passed,
           0 failed, 1 warning (a scanner false-positive; GitHub Actions is
           enabled and the gates workflow runs on every push/PR). Dated results
-          are committed under security/osps-baseline/. The project targets
+          are committed under shared/docs/security/osps-baseline/. The project targets
           OSPS Baseline Maturity Level 2 for FINOS incubation.

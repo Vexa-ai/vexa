@@ -11,7 +11,7 @@ import re
 import sys
 from pathlib import Path
 
-OUT = Path(__file__).resolve().parents[3] / "docs" / "docs" / "flows" / "vocabulary.mdx"
+OUT = Path(__file__).resolve().parents[3] / "shared" / "docs" / "docs" / "flows" / "vocabulary.mdx"
 
 _CODE_SPAN = re.compile(r"(`[^`]*`)")
 _BRACE = re.compile(r"(?<!\\)([{}])")

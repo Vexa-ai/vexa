@@ -55,7 +55,7 @@ const check = (name: string, cond: boolean, detail = ''): void => {
 // ── lifecycle.v1 validator (ajv against the PUBLISHED schema, loaded by path — P8) ──
 const HERE = dirname(fileURLToPath(import.meta.url));
 const lcSchema = JSON.parse(
-  readFileSync(joinPath(HERE, '..', '..', '..', 'contracts', 'lifecycle.v1', 'lifecycle.schema.json'), 'utf8'),
+  readFileSync(joinPath(HERE, '..', '..', 'shared', 'contracts', 'lifecycle.v1', 'lifecycle.schema.json'), 'utf8'),
 );
 const ajv = new Ajv2020({ strict: false, allErrors: true });
 addFormats(ajv);

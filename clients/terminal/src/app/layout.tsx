@@ -6,7 +6,7 @@ import { NONCE_HEADER, styleNonceBootstrap } from "./contentSecurityPolicy";
 import { canvasOrigin } from "./canvasOrigin.mjs";
 import { CANVAS_ORIGIN_META } from "../canvas/frame/protocol";
 // Geist Sans and Geist Mono (SIL OFL 1.1, served unmodified as web fonts; logged as a Category B
-// exception in license-exceptions.json). Each sets a CSS variable that tokens.css reads.
+// exception in shared/docs/licenses/license-exceptions.json). Each sets a CSS variable that tokens.css reads.
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 

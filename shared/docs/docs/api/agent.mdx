@@ -673,6 +673,6 @@ stored; it does not establish that email ingestion or Calendar auto-join is acti
 | P20 — authorize every access | Every route declares scopes; an unsigned identity is refused; `subject` is never read from the body. | `test_scope_matrix.py`: `test_every_registered_route_declares_its_scopes`; `test_identity_guard.py`: `test_an_unsigned_identity_is_refused`, `test_naming_nobody_is_401_and_there_is_no_fallback_subject` |
 | Workers stay in their lane | A delegation token cannot call REST routes directly; an unwatched worker is refused every person verb. | `test_delegated_mcp.py`: `test_a_delegation_bearer_is_refused_on_rest_routes_called_directly`; `test_person_verbs.py`: `test_an_unwatched_worker_is_refused_and_nothing_changes` |
 | P18 — fail loud at boot | A destructive route without a `person` row, or a row naming no served route, stops agent-api from starting. | `test_person_verbs.py`: `test_a_destructive_route_left_unflagged_refuses_the_boot`, `test_a_row_naming_no_served_route_refuses_the_boot` |
-| Decision record | The edge signs the identity it resolved; a worker's delegation is a bearer like any other. | [ADR 0041](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0041-the-edge-signs-the-identity-it-resolved.md) |
+| Decision record | The edge signs the identity it resolved; a worker's delegation is a bearer like any other. | [ADR 0041](https://github.com/Vexa-ai/vexa/blob/main/shared/docs/adr/0041-the-edge-signs-the-identity-it-resolved.md) |
 
-Gateway tests are in `core/gateway/services/gateway/tests/`, agent-api tests in `core/agent/tests/`.
+Gateway tests are in `meetings/gateway/tests/`, agent-api tests in `core/agent/tests/`.

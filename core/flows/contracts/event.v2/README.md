@@ -34,7 +34,7 @@ it takes the producer's signer and the verifier's per-producer checks as injecte
 `fact_keys.py` beside it is the only code that touches key material (PEM loading and the `keygen`
 one-shot; each service reads its own env) and needs `cryptography`. Both are vendored byte-for-byte —
 `fact_envelope.py` to `core/crm/src/crm/` and `core/flows/src/flows/`, `fact_keys.py` to
-`core/crm/src/crm/` and `core/flows/src/flows_integrations/` — and `scripts/parity.json`
+`core/crm/src/crm/` and `core/flows/src/flows_integrations/` — and `shared/checks/parity.json`
 (`fact-envelope`, `fact-keys`) fails the build on any difference.
 
 **Rotating or adopting keys.** A producer's keypair is minted by the deploy surface (compose's
@@ -94,4 +94,4 @@ the record's owner.
   fail to validate. `validate.mjs` (gate:schema) checks both directions, and
   `core/flows/tests/test_fact_envelope.py` re-verifies every golden seal in Python.
 
-Registered for sealing in `contracts.seal.json` when the slice lands.
+Registered for sealing in `shared/checks/seals/contracts.seal.json` when the slice lands.

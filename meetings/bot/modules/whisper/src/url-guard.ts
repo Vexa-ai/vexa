@@ -3,8 +3,8 @@
  *
  * The TypeScript twin of the Python outbound URL guard (`ssrf.py`, vendored into every Python image
  * that fetches a user-supplied URL). The two cannot share code, so they share a table instead: the
- * golden of `deploy/contracts/outbound-url.v1`. `outbound-url-vectors.json` beside this file is a
- * byte-identical copy (`scripts/parity.json`, fact `outbound-url-vectors`), as is the one the Python
+ * golden of `meetings/shared/contracts/outbound-url.v1`. `outbound-url-vectors.json` beside this file is a
+ * byte-identical copy (`shared/checks/parity.json`, fact `outbound-url-vectors`), as is the one the Python
  * tests read, and both test suites hold their guard to every row.
  *
  * The same three rules:

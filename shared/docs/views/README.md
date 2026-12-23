@@ -1,6 +1,6 @@
-# docs/views — generated architecture projections
+# shared/docs/views — generated architecture projections
 
-Deterministic views carved from the SSOT chart (`architecture.calm.json`). **Never hand-edit** —
+Deterministic views carved from the SSOT chart (`shared/docs/calm/architecture.calm.json`). **Never hand-edit** —
 regenerate with `pnpm arch:dsl --write`; `gate:dataflow` fails when any view is stale.
 
 | File | View |

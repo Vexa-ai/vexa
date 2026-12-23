@@ -1,4 +1,4 @@
-# deploy/bank-profile — the restricted reference environment (the release's bank-ready leg)
+# meetings/shared/deploy/bank-profile — the restricted reference environment (the release's bank-ready leg)
 
 **Concern:** prove that Vexa installs and works where a bank's platform allows only what a bank
 allows. It is an operator-run release gate: **bank-ready = `run.sh all` green on the exact release
@@ -17,7 +17,7 @@ reach from any Vexa Pod.
 | 6 | No Anthropic endpoint | `models.runner: openai-agent` against an OpenAI-compatible model stub in the cluster; STT is a stub too. |
 
 The deployer is a ServiceAccount with exactly the Role in
-[Required permissions](../../docs/docs/deployment-kubernetes.mdx) — nothing cluster-scoped.
+[Required permissions](../../../../shared/docs/docs/deployment-kubernetes.mdx) — nothing cluster-scoped.
 
 ## The journey (each a PASS/FAIL row in the report)
 
@@ -34,8 +34,8 @@ The deployer is a ServiceAccount with exactly the Role in
 ## Run it
 
 ```bash
-docker build -f core/meetings/services/bot/Dockerfile.mock -t vexaai/mock-bot:$TAG .   # plus the release images at $TAG
-IMAGE_TAG=$TAG BANK_CLUSTER=bank-profile deploy/bank-profile/run.sh all
+docker build -f meetings/bot/Dockerfile.mock -t vexaai/mock-bot:$TAG .   # plus the release images at $TAG
+IMAGE_TAG=$TAG BANK_CLUSTER=bank-profile meetings/shared/deploy/bank-profile/run.sh all
 # or: make bank-profile IMAGE_TAG=$TAG
 ```
 

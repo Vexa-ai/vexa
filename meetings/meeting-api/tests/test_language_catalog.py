@@ -39,7 +39,7 @@ def _env(monkeypatch):
 # ── the reading: the contract's goldens ────────────────────────────────────────────────────────────
 
 def _golden_dir() -> Path:
-    rel = Path("meetings") / "contracts" / "transcription-language.v1" / "golden"
+    rel = Path("meetings") / "shared" / "contracts" / "transcription-language.v1" / "golden"
     for parent in Path(__file__).resolve().parents:
         if (parent / rel).is_dir():
             return parent / rel
@@ -261,11 +261,11 @@ def test_the_answer_is_kept_per_url_for_the_ttl():
 # ── the image: catalog.json ships where this module reads it ───────────────────────────────────────
 
 def test_the_image_carries_the_catalog_where_this_module_reads_it():
-    """The module walks up from its own file for ``meetings/contracts/…/catalog.json``; meeting-api's
+    """The module walks up from its own file for ``meetings/shared/contracts/…/catalog.json``; meeting-api's
     image copies the sealed file to that path under ``/app``."""
-    root = Path(__file__).resolve().parents[5]
-    lines = (root / "core/meetings/services/meeting-api/Dockerfile").read_text().splitlines()
-    dest = "./meetings/contracts/transcription-language.v1/catalog.json"
-    assert any(line.startswith("COPY core/meetings/contracts/transcription-language.v1/catalog.json")
+    root = Path(__file__).resolve().parents[3]
+    lines = (root / "meetings/meeting-api/Dockerfile").read_text().splitlines()
+    dest = "./meetings/shared/contracts/transcription-language.v1/catalog.json"
+    assert any(line.startswith("COPY meetings/shared/contracts/transcription-language.v1/catalog.json")
                and line.split()[-1] == dest for line in lines)
     assert dest.endswith(str(lc._CATALOG_PATH))

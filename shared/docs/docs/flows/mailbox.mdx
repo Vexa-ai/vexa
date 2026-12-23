@@ -88,12 +88,12 @@ flows:
 
 Write the login name in a values file, not with `--set`: `--set` treats a backslash as an escape
 character. These values sit with the chart's other settings in the
-[Helm chart README](https://github.com/Vexa-ai/vexa/blob/main/deploy/helm/README.md#configuration-that-matters);
+[Helm chart README](https://github.com/Vexa-ai/vexa/blob/main/meetings/shared/deploy/helm/README.md#configuration-that-matters);
 [Configuration](/configuration#workflows-flows) lists the keys every flows process boots on.
 
 ## Configure it with compose
 
-Set the same keys in `deploy/compose/.env`, and start the lane with the `mailbox` profile
+Set the same keys in `meetings/shared/deploy/compose/.env`, and start the lane with the `mailbox` profile
 (`COMPOSE_PROFILES=mailbox`). A CA bundle is a path inside the container, so mount it in an
 override file.
 
@@ -226,7 +226,7 @@ the probe in the same container. The bot and meeting are created by meeting-api,
 gateway.
 
 **Where the configuration lives.** Every key is declared in `core/flows/src/config.v1.json` and
-`flows_config.DECLARED`. Compose sets them in `deploy/compose/docker-compose.yml` from `.env`. The
+`flows_config.DECLARED`. Compose sets them in `meetings/shared/deploy/compose/docker-compose.yml` from `.env`. The
 chart renders them as environment entries from `flows.mail` (`vexa.flowsMailEnv` in
 `_helpers.tpl`), with the passwords from a Secret and the CA bundle from a mounted ConfigMap or
 Secret.

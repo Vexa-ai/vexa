@@ -24,27 +24,27 @@ the services that honour them.
 |---|---|---|
 | **core/agent** | [`core/agent`](https://github.com/Vexa-ai/vexa/tree/main/core/agent/README.md) | The **execution domain** — turns a trigger (chat turn · fired schedule · external event · live transcript beat) into a **governed agent action** committed to a user's `workspace.v1` git repo. Funnels every trigger through one `unit.v1` envelope (the one Dispatcher). |
 | ↳ agent-api | [`core/agent/services/agent-api`](https://github.com/Vexa-ai/vexa/tree/main/core/agent/services/agent-api) | The one Dispatcher + the in-container `agent_api.worker` (claude-in-container) it spawns via the runtime. |
-| **core/meetings** | [`core/meetings`](https://github.com/Vexa-ai/vexa/tree/main/core/meetings/README.md) | The **capture domain** — joins a meeting, captures + transcribes it, emits a speaker-attributed `transcript.v1`. The same `modules/` bricks composed three ways. |
-| ↳ bot | [`core/meetings/services/bot`](https://github.com/Vexa-ai/vexa/tree/main/core/meetings/services/bot) | TS realtime capture + browser automation — streams audio to the transcription service, relays the returned segments as `transcript.v1`. |
-| ↳ transcription | [`core/meetings/services/transcription`](https://github.com/Vexa-ai/vexa/tree/main/core/meetings/services/transcription) | The STT service — faster-whisper / CTranslate2 behind an OpenAI-compatible `/v1/audio/transcriptions`. The **GPU workload, deployed separately** (not in `make all`); the bot calls it via `TRANSCRIPTION_SERVICE_URL`. |
-| ↳ meeting-api | [`core/meetings/services/meeting-api`](https://github.com/Vexa-ai/vexa/tree/main/core/meetings/services/meeting-api) | Python control-plane: the REST surface + lifecycle sink; its `collector` ingests the bot's segments; background sweeps run [auto-join](/core/meetings#auto-join--scheduled-means-the-bot-comes) (due scheduled meetings → the same spawn flow) and `calendar_sync` (ICS feeds → planned meetings, SSRF-pinned fetch). |
-| ↳ desktop | [`core/meetings/services/desktop`](https://github.com/Vexa-ai/vexa/tree/main/core/meetings/services/desktop) | Single-process desktop host (same bricks, one process). |
-| **core/gateway** | [`core/gateway`](https://github.com/Vexa-ai/vexa/tree/main/core/gateway/README.md) | The world-facing **edge** — resolves `x-api-key` (fail-closed), enforces per-route scopes, proxies the CORE REST surface verbatim, runs the `/ws` multiplex (per-meeting redis channels → one socket). |
-| ↳ gateway | [`core/gateway/services/gateway`](https://github.com/Vexa-ai/vexa/tree/main/core/gateway/services/gateway) | The shipped FastAPI edge (`create_app`, hexagonal). |
-| ↳ conformance | [`core/gateway/services/conformance`](https://github.com/Vexa-ai/vexa/tree/main/core/gateway/services/conformance) | The O-API-1 conformance suite, driven against fakes. |
-| **core/runtime** | [`core/runtime`](https://github.com/Vexa-ai/vexa/tree/main/core/runtime/README.md) | The **kernel** — spawns + supervises isolated workloads (`runtime.v1`) over a pluggable Backend (process / Docker / K8s), and runs the redis-backed `Scheduler` for `schedule.v1` jobs. Mechanism, not policy (P11). |
-| ↳ runtime_kernel | [`core/runtime/src`](https://github.com/Vexa-ai/vexa/tree/main/core/runtime/src) | The kernel + scheduler library; backends (process · docker · k8s). |
-| **core/identity** | [`core/identity`](https://github.com/Vexa-ai/vexa/tree/main/core/identity/README.md) | The **authN/authZ + accounts** lane — authenticates opaque tokens to a `User`, decides ownership/scope (default-deny, P20), brokers scoped creds. Exists twice on purpose. |
-| ↳ admin-api | [`core/identity/services/admin-api`](https://github.com/Vexa-ai/vexa/tree/main/core/identity/services/admin-api) | The live DB-backed auth oracle (`/internal/validate`). |
-| ↳ identity_core | [`core/identity/src`](https://github.com/Vexa-ai/vexa/tree/main/core/identity/src) | The pure, DB-free reference library honouring `identity.v1`. |
+| **meetings** | [`meetings`](https://github.com/Vexa-ai/vexa/tree/main/meetings/README.md) | The **capture domain** — joins a meeting, captures + transcribes it, emits a speaker-attributed `transcript.v1`. The same `modules/` bricks composed three ways. |
+| ↳ bot | [`meetings/bot`](https://github.com/Vexa-ai/vexa/tree/main/meetings/bot) | TS realtime capture + browser automation — streams audio to the transcription service, relays the returned segments as `transcript.v1`. |
+| ↳ transcription | [`meetings/transcription`](https://github.com/Vexa-ai/vexa/tree/main/meetings/transcription) | The STT service — faster-whisper / CTranslate2 behind an OpenAI-compatible `/v1/audio/transcriptions`. The **GPU workload, deployed separately** (not in `make all`); the bot calls it via `TRANSCRIPTION_SERVICE_URL`. |
+| ↳ meeting-api | [`meetings/meeting-api`](https://github.com/Vexa-ai/vexa/tree/main/meetings/meeting-api) | Python control-plane: the REST surface + lifecycle sink; its `collector` ingests the bot's segments; background sweeps run [auto-join](/core/meetings#auto-join--scheduled-means-the-bot-comes) (due scheduled meetings → the same spawn flow) and `calendar_sync` (ICS feeds → planned meetings, SSRF-pinned fetch). |
+| ↳ desktop | [`meetings/desktop`](https://github.com/Vexa-ai/vexa/tree/main/meetings/desktop) | Single-process desktop host (same bricks, one process). |
+| **meetings/gateway** | [`meetings/gateway`](https://github.com/Vexa-ai/vexa/tree/main/meetings/gateway/README.md) | The world-facing **edge** — resolves `x-api-key` (fail-closed), enforces per-route scopes, proxies the CORE REST surface verbatim, runs the `/ws` multiplex (per-meeting redis channels → one socket). |
+| ↳ gateway | [`meetings/gateway`](https://github.com/Vexa-ai/vexa/tree/main/meetings/gateway) | The shipped FastAPI edge (`create_app`, hexagonal). |
+| ↳ conformance | [`meetings/gateway/tests/conformance`](https://github.com/Vexa-ai/vexa/tree/main/meetings/gateway/tests/conformance) | The O-API-1 conformance suite, driven against fakes. |
+| **meetings/runtime** | [`meetings/runtime`](https://github.com/Vexa-ai/vexa/tree/main/meetings/runtime/README.md) | The **kernel** — spawns + supervises isolated workloads (`runtime.v1`) over a pluggable Backend (process / Docker / K8s), and runs the redis-backed `Scheduler` for `schedule.v1` jobs. Mechanism, not policy (P11). |
+| ↳ runtime_kernel | [`meetings/runtime/src`](https://github.com/Vexa-ai/vexa/tree/main/meetings/runtime/src) | The kernel + scheduler library; backends (process · docker · k8s). |
+| **meetings/identity** | [`meetings/identity`](https://github.com/Vexa-ai/vexa/tree/main/meetings/identity/README.md) | The **authN/authZ + accounts** lane — authenticates opaque tokens to a `User`, decides ownership/scope (default-deny, P20), brokers scoped creds. Exists twice on purpose. |
+| ↳ admin-api | [`meetings/identity`](https://github.com/Vexa-ai/vexa/tree/main/meetings/identity) | The live DB-backed auth oracle (`/internal/validate`). |
+| ↳ identity_core | [`meetings/identity/identity-core/src`](https://github.com/Vexa-ai/vexa/tree/main/meetings/identity/identity-core/src) | The pure, DB-free reference library honouring `identity.v1`. |
 | **clients/terminal** | [`clients/terminal`](https://github.com/Vexa-ai/vexa/tree/main/clients/terminal/README.md) | The browser-CLI **workbench** (Next.js) — a dockview over a registry of surfaces (chat · meeting · workspace · routines · sessions · tasks). Owns no business logic; thin `/api/*` proxies to agent-api. |
-| **clients/slim** | [`clients/slim`](https://github.com/Vexa-ai/vexa/tree/main/clients/slim/README.md) | **`vexa-slim`** — a minimal **Python** client/SDK that drives the control plane through the gateway (`api.v1`) only: peer `slim.agent.*` / `slim.meetings.*` sub-clients + a high-level cookbook. Holds no redis URL or domain internals, so it doubles as a `meetings ⊥ agent` SoC validator. |
-| **deploy** | [`deploy`](https://github.com/Vexa-ai/vexa/tree/main/deploy/README.md) | The **composition** layer (Compose) — `deploy/compose` brings up the whole v0.12 control plane as one ordered, health-gated stack (postgres · redis · storage + the Python services), GPU-free. `deploy/transcription` is the **separate GPU unit** for the STT service (own compose, GPU or CPU). Owns `execution-targets.v1`. |
+| **meetings/clients/python** | [`meetings/clients/python`](https://github.com/Vexa-ai/vexa/tree/main/meetings/clients/python/README.md) | **`vexa-slim`** — a minimal **Python** client/SDK that drives the control plane through the gateway (`api.v1`) only: peer `slim.agent.*` / `slim.meetings.*` sub-clients + a high-level cookbook. Holds no redis URL or domain internals, so it doubles as a `meetings ⊥ agent` SoC validator. |
+| **deploy** | [`deploy`](https://github.com/Vexa-ai/vexa/tree/main/meetings/shared/deploy/README.md) | The **composition** layer (Compose) — `meetings/shared/deploy/compose` brings up the whole v0.12 control plane as one ordered, health-gated stack (postgres · redis · storage + the Python services), GPU-free. `meetings/transcription/deploy` is the **separate GPU unit** for the STT service (own compose, GPU or CPU). Owns `execution-targets.v1`. |
 
 ## Contract registry
 
 The sealed seam between modules. **16 `*.v1` contracts are frozen** in
-[`contracts.seal.json`](https://github.com/Vexa-ai/vexa/tree/main/contracts.seal.json) — a
+[`shared/checks/seals/contracts.seal.json`](https://github.com/Vexa-ai/vexa/tree/main/shared/checks/seals/contracts.seal.json) — a
 sha256 per contract; CI fails if a sealed schema drifts. Grouped by owning module, with
 `owner → consumers`.
 
@@ -59,7 +59,7 @@ sha256 per contract; CI fails if a sealed schema drifts. Grouped by owning modul
 | `invoke.v1` | agent ← meetings transcript bridge → agent-api | The meeting → agent trigger; an `Invocation` agent-api turns into a `runtime.v1` worker. (seal: UNSEALED marker in README; hashed in seal) |
 | `workspace.v1` | agent → agent-api worker, terminal | The agent's git-repo workspace convention — durable memory; data, not platform code. |
 
-### core/meetings
+### meetings
 
 | Contract | Owner → Consumers | What it is |
 |---|---|---|
@@ -71,7 +71,7 @@ sha256 per contract; CI fails if a sealed schema drifts. Grouped by owning modul
 | `captured-signal.v1` | bot capture bridge → eval replay | Raw capture signal teed before the pipeline — replays offline (O-TEL-2). |
 | `flagged-issue.v1` | user / system → eval | A flagged transcript/attribution bug → reproducible offline test (O-TEL-3). |
 
-### core/gateway
+### meetings/gateway
 
 | Contract | Owner → Consumers | What it is |
 |---|---|---|
@@ -80,18 +80,18 @@ sha256 per contract; CI fails if a sealed schema drifts. Grouped by owning modul
 | `logevent.v1` | all control-plane services → observability | The structured log envelope + distributed `trace_id` — the observability SSOT. |
 | `gateway-identity.v1` | gateway → agent-api, meeting-api, credential broker | The identity the gateway resolved, Ed25519-signed onto every forward (`X-Vexa-Identity`); the services behind the edge hold only the public key. |
 
-### core/identity
+### meetings/identity
 
 | Contract | Owner → Consumers | What it is |
 |---|---|---|
 | `identity.v1` | admin-api → gateway, every service | Scoped token + access decision; the one auth wire shape (P20). |
 
-### core/runtime
+### meetings/runtime
 
 | Contract | Owner → Consumers | What it is |
 |---|---|---|
 | `runtime.v1` | runtime kernel ← meeting-api, agent-api | The workload lifecycle contract (mechanism, not policy — P11). |
-| `schedule.v1` | runtime scheduler ← agent-api (only the one-time routine migration's list-and-cancel) | HTTP-call job spec: one-shot (`execute_at`) or recurring (`cron`) + retry policy. Routines no longer use it: they are flows ([ADR-0046](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0046-flows-absorb-routines-flows-own-time-flows-are-scoped.md)). |
+| `schedule.v1` | runtime scheduler ← agent-api (only the one-time routine migration's list-and-cancel) | HTTP-call job spec: one-shot (`execute_at`) or recurring (`cron`) + retry policy. Routines no longer use it: they are flows ([ADR-0046](https://github.com/Vexa-ai/vexa/blob/main/shared/docs/adr/0046-flows-absorb-routines-flows-own-time-flows-are-scoped.md)). |
 
 ### deploy
 
@@ -103,14 +103,14 @@ sha256 per contract; CI fails if a sealed schema drifts. Grouped by owning modul
 
 Every change is proven at the lowest level that can catch it. Governed by
 [the architecture constitution](/governance/architecture); the live gate lives at
-[`core/meetings/eval`](https://github.com/Vexa-ai/vexa/tree/main/core/meetings/eval/README.md).
+[`meetings/shared/checks/eval`](https://github.com/Vexa-ai/vexa/tree/main/meetings/shared/checks/eval/README.md).
 
 | Level | Name | What it proves | Where |
 |---|---|---|---|
 | **L1** | Contract | A schema is honoured — every `*.v1` validates its golden fixtures (`validate.mjs`), and the seal catches drift. | each `*/contracts/<name>.v1/` |
 | **L2** | Unit | A brick does its job in isolation, collaborators faked (ports/adapters). | per-service tests |
 | **L3** | Integration | Modules compose across a real seam (e.g. gateway → meeting-api, agent-api → runtime). | per-service / cross-module tests |
-| **L4** | Live + eval | A **real meeting, scored** — bots join, speak a known timeline, and the captured `transcript.v1` is scored (completeness · leakage · attribution) vs ground truth. 0.12 is "done" when live scores ≥ the 0.11 baseline. | [`core/meetings/eval`](https://github.com/Vexa-ai/vexa/tree/main/core/meetings/eval/README.md) |
+| **L4** | Live + eval | A **real meeting, scored** — bots join, speak a known timeline, and the captured `transcript.v1` is scored (completeness · leakage · attribution) vs ground truth. 0.12 is "done" when live scores ≥ the 0.11 baseline. | [`meetings/shared/checks/eval`](https://github.com/Vexa-ai/vexa/tree/main/meetings/shared/checks/eval/README.md) |
 
 ## Gates, harness & fixtures
 
@@ -124,8 +124,8 @@ The eval levels are *enforced*, not aspirational: **an artifact "exists" only wh
 ### The gate
 
 In this tree the runnable bar is `pnpm typecheck build test`, the compose stack-readiness proof —
-`make -C deploy/compose stack-test` (it stands the whole stack up, proves it, and tears it down) —
-and the gate suite (`scripts/gates.mjs`, invoked as `pnpm gates` / `pnpm gate:*`): readme · isolation ·
+`make -C meetings/shared/deploy/compose stack-test` (it stands the whole stack up, proves it, and tears it down) —
+and the gate suite (`shared/checks/gates.mjs`, invoked as `pnpm gates` / `pnpm gate:*`): readme · isolation ·
 exports · graph · schema · contract-version · python · licenses in CI, plus the two architecture gates —
 `pnpm gate:dataflow` (model↔disk completeness, single-writer / render-only ownership, a reality diff
 against the code, and view staleness) and `pnpm gate:calm`
@@ -136,7 +136,7 @@ are sealed (`pnpm seal:contracts` / `pnpm seal:arch`) — drift from a seal is d
 
 | Tier | What it stands up | Where |
 |---|---|---|
-| **Stack proof** | the **real** v0.12 compose stack — `up --build`, wait every service healthy, prove health · auth · transcript dataflow · recording · control-plane invariants, then `down -v` in a guaranteed `finally` | [`deploy/compose/tests`](https://github.com/Vexa-ai/vexa/tree/main/deploy/compose/tests) |
+| **Stack proof** | the **real** v0.12 compose stack — `up --build`, wait every service healthy, prove health · auth · transcript dataflow · recording · control-plane invariants, then `down -v` in a guaranteed `finally` | [`meetings/shared/deploy/compose/tests`](https://github.com/Vexa-ai/vexa/tree/main/meetings/shared/deploy/compose/tests) |
 | **Replay** | drives the agent / meeting path with **no real meeting** — XADDs `transcript.v1` segments onto the same redis stream the bot produces, so a turn replays offline and deterministically | [`core/agent/eval/replay`](https://github.com/Vexa-ai/vexa/tree/main/core/agent/eval/replay) |
 | **Unit** | one brick in isolation, collaborators faked through its ports/adapters | each service's `tests/` |
 

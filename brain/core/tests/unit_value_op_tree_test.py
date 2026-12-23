@@ -133,7 +133,7 @@ check("automation: set_field refuses 65 nodes", A.check_automation(dict(B, steps
 
 try:
     import jsonschema
-    S = {n: json.load(open(os.path.join(HERE, "..", "contracts", n + ".v1", n + ".schema.json"))) for n in ("automation", "mapping")}
+    S = {n: json.load(open(os.path.join(HERE, "..", "..", "shared", "contracts", n + ".v1", n + ".schema.json"))) for n in ("automation", "mapping")}
     va = jsonschema.Draft202012Validator({"$ref": "#/$defs/value", "$defs": S["automation"]["$defs"]})
     for x, want in ((op("div", op("mul", g("record.a"), 100), 12), True), (op("nope", 1), False), (op("sub", 1), False), (op("get", "node"), False),
                     (op("lower", {"copy": "record.x"}), True), ({"op": "x", "args": [], "k": 1}, True)):
@@ -142,7 +142,7 @@ try:
     check("schema: mapping op field accepted", vm.is_valid(M))
     check("schema: mapping object arg refused", not vm.is_valid(dict(M, fields={"f": op("coalesce", {"value": "x"})})))
 except ImportError:
-    print("skip schema checks: no jsonschema here (deploy/bin/contractgoldens runs them in ./check)")
+    print("skip schema checks: no jsonschema here (shared/deploy/bin/contractgoldens runs them in shared/checks)")
 
 # ---- review 1: the value guard, unique in one pass, keys, fingerprints ----
 import time

@@ -31,7 +31,7 @@ const check = (name: string, cond: boolean, detail = '') => {
 
 // ── lifecycle.v1 validator (ajv against the PUBLISHED schema, loaded by path) ──
 const HERE = dirname(fileURLToPath(import.meta.url));
-const LIFECYCLE_SCHEMA = join(HERE, '..', '..', '..', 'contracts', 'lifecycle.v1', 'lifecycle.schema.json');
+const LIFECYCLE_SCHEMA = join(HERE, '..', '..', 'shared', 'contracts', 'lifecycle.v1', 'lifecycle.schema.json');
 const lcSchema = JSON.parse(readFileSync(LIFECYCLE_SCHEMA, 'utf8'));
 const ajv = new Ajv2020({ strict: false, allErrors: true });
 addFormats(ajv);
@@ -288,7 +288,7 @@ async function main(): Promise<void> {
     check('transcript: one segment reached the sink', published.length === 1 && published[0].text === 'hello world', JSON.stringify(published));
 
     // and it conforms to transcript.v1 (P8)
-    const TX_SCHEMA = join(HERE, '..', '..', '..', 'contracts', 'transcript.v1', 'transcript.schema.json');
+    const TX_SCHEMA = join(HERE, '..', '..', 'shared', 'contracts', 'transcript.v1', 'transcript.schema.json');
     const txSchema = JSON.parse(readFileSync(TX_SCHEMA, 'utf8'));
     const ajv2 = new Ajv2020({ strict: false, allErrors: true });
     addFormats(ajv2);

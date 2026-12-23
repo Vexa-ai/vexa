@@ -16,7 +16,7 @@ There was a second, `CompletionPort` — a plain prompt→text HTTP call selecte
 `anthropic_api.py`, `claude_cli.py`) and every `VEXA_LLM_*` variable went with it. The product runs
 no model calls of its own beside the agent.
 
-`HarnessPort` is a `typing.Protocol` (duck-typed, mirroring `core/runtime`'s `Backend` port);
+`HarnessPort` is a `typing.Protocol` (duck-typed, mirroring `meetings/runtime`'s `Backend` port);
 adapters are selected env-driven in `registry.py` and constructor-injected everywhere, so tests use
 trivial fakes.
 
@@ -34,7 +34,7 @@ trivial fakes.
   skill whose `skills/` folder, skill folder or `SKILL.md` is a link, or that holds a second
   `SKILL.md` below its top, is not staged. Part of the `claude-code` adapter.
 - **Vendored guards** (byte-identical copies, because this module imports no product code):
-  `ssrf.py`, the outbound URL guard the web tools fetch through (`deploy/contracts/outbound-url.v1/ssrf.py`,
+  `ssrf.py`, the outbound URL guard the web tools fetch through (`meetings/shared/contracts/outbound-url.v1/ssrf.py`,
   parity fact `outbound-url-guard`),
   and `workspace_paths.py`, the one way the harnesses read and write inside a work tree without
   following a link (`core/workspaces/shared/workspace_paths.py`, parity fact `workspace-paths`).
@@ -66,7 +66,7 @@ budget reasoning.
 endpoint. **No search code ships in this module or inside any `vexaai/*` image** — the backend is
 whatever endpoint the operator names. Compose can start one for them: an OFF-by-default `search`
 profile running an unmodified, digest-pinned SearXNG (AGPL-3.0) as a sidecar the OPERATOR pulls,
-a reviewed allowance declared in `image-licenses.json` alongside MinIO. The interface is
+a reviewed allowance declared in `shared/docs/licenses/image-licenses.json` alongside MinIO. The interface is
 `VEXA_SEARCH_URL` + `VEXA_SEARCH_DIALECT` (`searxng` | `brave`), and a third dialect is one ~20-line
 function in `_DIALECTS`: take a client, a URL, a query and a count, return
 `[{"title","url","snippet"}]`.
@@ -199,7 +199,7 @@ the repository or workspace:
 
 1. On the Docker host, install/run Codex and complete `codex login`. Verify
    `~/.codex/auth.json` exists and remains owner-readable only (`0600`).
-2. In the ignored `deploy/compose/.env`, set:
+2. In the ignored `meetings/shared/deploy/compose/.env`, set:
 
    ```dotenv
    VEXA_RUNNER=codex

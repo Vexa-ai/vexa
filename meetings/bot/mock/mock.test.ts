@@ -30,7 +30,7 @@ const check = (name: string, cond: boolean, detail = '') => {
 // ── sealed-schema validators (ajv, loaded by path — the goldens are the spec, P8) ──
 const HERE = dirname(fileURLToPath(import.meta.url));
 const schemaOf = (name: string, def: string): ValidateFunction => {
-  const path = join(HERE, '..', '..', '..', 'contracts', `${name}.v1`, `${name}.schema.json`);
+  const path = join(HERE, '..', '..', 'shared', 'contracts', `${name}.v1`, `${name}.schema.json`);
   const s = JSON.parse(readFileSync(path, 'utf8'));
   const ajv = new Ajv2020({ strict: false, allErrors: true });
   addFormats(ajv);

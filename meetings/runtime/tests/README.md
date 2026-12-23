@@ -13,5 +13,5 @@
 `_caller.py` and `_profiles.py` are shared helpers.
 
 ```bash
-cd core/runtime && uv run pytest -q
+cd meetings/runtime && uv run pytest -q
 ```

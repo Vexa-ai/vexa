@@ -53,7 +53,7 @@ for (const [name, body, why] of MUST_FAIL) {
 }
 
 const stale = drift();
-for (const p of stale) { console.error(`  ✗ ${p} is out of date — run node core/identity/contracts/signin.v1/gen.mjs`); failed++; }
+for (const p of stale) { console.error(`  ✗ ${p} is out of date — run node meetings/shared/contracts/signin.v1/gen.mjs`); failed++; }
 if (!stale.length) console.log("  ✓ generated reason vocabularies match the schema");
 
 console.log(failed ? `signin.v1: ${failed} check(s) FAILED` : `signin.v1: ${files.length} goldens conform`);

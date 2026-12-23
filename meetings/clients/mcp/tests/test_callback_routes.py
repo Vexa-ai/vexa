@@ -9,7 +9,7 @@ set of routes this service's tools call and the set of rows flagged there must b
   * a flagged row no tool calls is a door held open for nothing.
 
 So these tests DRIVE every tool that reaches the gateway — the meeting tools (the edge's own and
-the two in `core/meetings/mcp.tools.v1.json`), the
+the two in `meetings/meeting-api/mcp.tools.v1.json`), the
 identity read an `auth: admin` tool asks first, and every assembled agent tool, which goes back
 through the gateway at its declared `forward` — record the URL each one actually sent, and hold the
 two sets equal. The rows are read from the files the gateway assembles its table from.
@@ -28,15 +28,15 @@ from fastapi.testclient import TestClient
 from conftest import meetings_assembly
 from vexa_mcp import create_app, register
 
-REPO = pathlib.Path(__file__).resolve().parents[5]
+REPO = pathlib.Path(__file__).resolve().parents[4]
 GATEWAY_HOST = "gateway.test"
 MANIFESTS = {
-    "gateway": REPO / "core" / "gateway" / "services" / "gateway" / "routes.v1.json",
-    "meetings": REPO / "core" / "meetings" / "routes.v1.json",
+    "gateway": REPO / "meetings" / "gateway" / "routes.v1.json",
+    "meetings": REPO / "meetings" / "meeting-api" / "routes.v1.json",
     "agent": REPO / "core" / "agent" / "routes.v1.json",
-    "identity": REPO / "core" / "identity" / "routes.v1.json",
+    "identity": REPO / "meetings" / "identity" / "routes.v1.json",
 }
-IDENTITY_PKG = REPO / "core" / "identity" / "services" / "admin-api" / "src" / "admin_api"
+IDENTITY_PKG = REPO / "meetings" / "identity" / "src" / "admin_api"
 IDENTITY_TOOLS = IDENTITY_PKG / "mcp.tools.v1.json"
 IDENTITY_OPENAPI = IDENTITY_PKG / "mcp.tools.v1.openapi.json"
 AGENT_TOOLS = REPO / "core" / "agent" / "mcp.tools.v1.json"

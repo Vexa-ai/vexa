@@ -5,11 +5,11 @@ The same split `core/flows/schema.sql` uses, for the same reason: the thing a hu
 (SQL, in a file with syntax highlighting and comments) is not the thing a machine consumes
 (one line of JSON-escaped text inside a Grafana panel). Editing the JSON by hand is the defect
 this script exists to prevent — a drift check in
-`core/identity/services/admin-api/tests/test_stack_adoption_panel.py::test_dashboard_json_matches_sql_files`
+`meetings/identity/tests/test_stack_adoption_panel.py::test_dashboard_json_matches_sql_files`
 fails if the two disagree, so a hand-edit is caught rather than shipped.
 
-    python3 deploy/helm/charts/vexa/dashboards/gen_dashboard.py          # rewrite the JSON
-    python3 deploy/helm/charts/vexa/dashboards/gen_dashboard.py --check  # exit 1 on drift
+    python3 meetings/shared/deploy/helm/charts/vexa/dashboards/gen_dashboard.py          # rewrite the JSON
+    python3 meetings/shared/deploy/helm/charts/vexa/dashboards/gen_dashboard.py --check  # exit 1 on drift
 
 Stdlib only, no Grafana SDK: this runs in CI on a tree with nothing installed.
 """
@@ -109,7 +109,7 @@ def build() -> dict:
             "Who inside this organisation is actually using Vexa, and whether it is spreading "
             "without us. Every number is computed inside your own cluster from your own two "
             "Postgres databases; nothing leaves it. Definitions, and the one that is still "
-            "provisional, are in deploy/helm/charts/vexa/dashboards/README.md."
+            "provisional, are in meetings/shared/deploy/helm/charts/vexa/dashboards/README.md."
         ),
         "tags": ["vexa", "adoption"],
         "timezone": "browser",

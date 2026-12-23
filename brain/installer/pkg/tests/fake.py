@@ -112,7 +112,7 @@ class FakeBrain:
                 self.ended.pop(op["id"], None)
 
     def call_tool(self, calls, caller, open_id=None, accounts=None):
-        """a write tool's calls, as the core runs them for the caller (core/api/server.py write, core/contracts/toolstep.v1): `as`
+        """a write tool's calls, as the core runs them for the caller (core/api/server.py write, shared/contracts/toolstep.v1): `as`
         names, a keyed node in the caller's own key space (no space: its id from the caller and the key, core_node_key). A keyed node
         already there applies nothing, the whole call rolled back, and answers it with existing; with existing "unend" (a re-press)
         it is found, unended if it was ended, and the call goes on. {"$account": k}: the caller's own collection at k (accounts:

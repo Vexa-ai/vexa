@@ -2,7 +2,7 @@
 worker makes it at its first start (core_worker_ensure) at the operator's seed key core:worker, its own creator, a member of nothing; core_worker_id is computed from that key and checked by verify
 (core_worker_check), repaired by core_worker_repair; worker records are written by it alone, never by the operator; a fixture stand
 (load.sh) gets the same node, with the fixture's checksum unchanged. Acts run as core_app with core.caller set; inspections as the
-superuser. The API's 403 and caller()'s 401 are deploy/test/worker_identity_stand_test.py's.
+superuser. The API's 403 and caller()'s 401 are shared/deploy/test/worker_identity_stand_test.py's.
 N (step 42 writes no data): on a brain as step 42 leaves one that was at step 41 (an operator, the worker's three collections, no
 worker identity) nothing is refused before core_worker_ensure() runs (core_worker() NULL, the operator still writes worker records);
 one call as core_app makes exactly the rows W3's step as first written would have made (compared with a twin brain that ran those

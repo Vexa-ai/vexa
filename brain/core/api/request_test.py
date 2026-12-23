@@ -20,7 +20,7 @@ KEYS = os.environ.get("BRAIN_PERSON_KEYS") or "results/api-keys/persons"
 PSQL = (os.environ.get("PSQL") or sys.exit("set PSQL to your own stand's superuser psql: there is no default stand")).split()
 for v in ("BRAIN_DSN", "BRAIN_PUBKEY"):   # checks 16 to 18 start brain-api on the stand's database (core_app) with the stand's key
     os.environ.get(v) or sys.exit("set %s to your own stand's (no default)" % v)
-SEALED = HERE + "/../contracts/api.v1/"
+SEALED = HERE + "/../../shared/contracts/api.v1/"
 R = json.load(open(SEALED + "routes.schema.json")); R = next(v for k, v in R.items() if k.startswith("x-"))
 RPC = next(v["paths"][0] for v in R.values() if v.get("face") == "http" and len(v.get("paths", [])) == 1
            and "H." + v["paths"][0].strip("/") in v.get("pins", {}))   # the JSON-RPC face: the one route its own-named handler serves

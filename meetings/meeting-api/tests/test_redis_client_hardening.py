@@ -7,7 +7,7 @@ A stdlib-``ast`` gate over ``src/meeting_api/**/*.py``. It fails on any Redis cl
 outage until every service was manually restarted (no timeout → the socket never raises; no health
 check → the pool never revalidates).
 
-Rooted at meeting_api only (the runtime lane has a twin at core/runtime/tests). Zero new deps —
+Rooted at meeting_api only (the runtime lane has a twin at meetings/runtime/tests). Zero new deps —
 stdlib ``ast`` — so it runs in the SQLAlchemy-free gate venv. A legitimate future bare client goes
 in ALLOWLIST as a reviewed decision, never a silent hole.
 """

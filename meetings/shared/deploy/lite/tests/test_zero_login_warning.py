@@ -14,8 +14,8 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[3]
-LITE = ROOT / "deploy" / "lite"
+ROOT = Path(__file__).resolve().parents[5]
+LITE = ROOT / "meetings" / "shared" / "deploy" / "lite"
 HELPER = LITE / "bin" / "zero-login-warning"
 SHIPPED = LITE / "supervisord.conf"
 
@@ -92,4 +92,4 @@ def test_the_entrypoint_runs_it_on_the_rendered_config_and_the_image_ships_it():
     render = entry.index("render-supervisord /etc/supervisor/conf.d/vexa.conf /run/vexa/supervisord.conf")
     warn = entry.index("python3 /usr/local/bin/zero-login-warning /run/vexa/supervisord.conf")
     assert render < warn < entry.index('exec "$@"')
-    assert "deploy/lite/bin/zero-login-warning" in (LITE / "Dockerfile.lite").read_text()
+    assert "meetings/shared/deploy/lite/bin/zero-login-warning" in (LITE / "Dockerfile.lite").read_text()

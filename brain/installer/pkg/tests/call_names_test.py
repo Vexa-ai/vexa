@@ -1,8 +1,8 @@
 """A call is named from what it was about, never from the people in it: a booking's words for it ("web between Ana Silva and Ben Ode")
 count as no title, so name_call names it; the recap and live practices say so; the recap replaces such a title always, so recap_again renames an old call (no lister)."""
 import json, os, sys
-BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path[:0] = [BRAIN, os.path.join(BRAIN, "core", "api")]
+BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+sys.path[:0] = [os.path.join(BRAIN, "installer"), os.path.join(BRAIN, "core", "api")]
 from pkg.corepath import packages_root  # noqa: E402
 from pkg import disk
 from pkg.compiler import compile_package

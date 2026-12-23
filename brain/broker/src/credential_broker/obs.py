@@ -1,5 +1,5 @@
 """Structured logging for the credential broker — one JSON line per event, conforming to
-``logevent.v1`` (core/gateway/contracts/logevent.v1). Self-contained per service, as every other
+``logevent.v1`` (meetings/shared/contracts/logevent.v1). Self-contained per service, as every other
 emitter in the tree is: the contract is the shared seam, not this code.
 
 The rule that matters here: a line names WHAT happened (event, actor, connection, kind, status),

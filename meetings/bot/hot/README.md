@@ -14,6 +14,6 @@
   when the bot starts to need something an older script does not have.
 
 The joining retries and timeouts have their own table, beside the code that reads them:
-`core/meetings/modules/join/src/join-policy.bounds.json`.
+`meetings/bot/modules/join/src/join-policy.bounds.json`.
 
-How a value reaches a bot: [`bot-hot.v1`](../../../contracts/bot-hot.v1/README.md).
+How a value reaches a bot: [`bot-hot.v1`](../../shared/contracts/bot-hot.v1/README.md).

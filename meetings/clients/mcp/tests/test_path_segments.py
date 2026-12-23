@@ -21,7 +21,7 @@ from vexa_mcp import manifest as m
 from vexa_mcp.paths import path_segment
 
 #: Each one, interpolated raw, changes the SHAPE of the path or leaves it.
-TRICKY = ["a/b", "..", ".", "%2F", "%2e%2e", "a?b=1", "a#frag", "../../admin", "a b", "x/../../y"]
+TRICKY = ["a/b", "..", ".", "%2F", "%2e%2e", "a?b=1", "a#frag", "../../../admin", "a b", "x/../../y"]
 
 
 @pytest.mark.parametrize("value,expected", [

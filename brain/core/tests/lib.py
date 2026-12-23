@@ -34,7 +34,7 @@ def bootstrap(db, email):
     return re.search(r"^operator ([0-9a-f-]{36})$", out, re.M).group(1)
 
 def fixture(name, db, *kv):
-    """load a fixture through stand/fixture.sh (it verifies the recorded checksum). Returns its report line."""
+    """load a fixture through shared/stand/fixture.sh (it verifies the recorded checksum). Returns its report line."""
     r = subprocess.run([os.environ["FIXTURE"], "load", name, db] + list(kv), capture_output=True, text=True)
     print(r.stdout.strip(), flush=True)
     if r.returncode: raise RuntimeError("fixture %s failed: %s %s" % (name, r.stdout, r.stderr))

@@ -2,7 +2,7 @@
 
 The catalog is agent-api's (VEXA_MODEL_CATALOG), so identity never checks the id against a list —
 only that it is shaped like one (models.v1 ModelId, held equal by the `model-catalog-id` fact in
-scripts/parity.json). L1: the rulebook alone, no database.
+shared/checks/parity.json). L1: the rulebook alone, no database.
 """
 import pytest
 from fastapi import HTTPException

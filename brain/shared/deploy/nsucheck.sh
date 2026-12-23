@@ -1,19 +1,19 @@
 #!/bin/bash
-# deploy/nsucheck.sh · install and upgrade as a NON-superuser admin, shaped like production's (LOGIN CREATEROLE CREATEDB BYPASSRLS,
+# shared/deploy/nsucheck.sh · install and upgrade as a NON-superuser admin, shaped like production's (LOGIN CREATEROLE CREATEDB BYPASSRLS,
 # owner of the empty database, not superuser). In plain containers, capped, uniquely named, removed on exit, self-delete timer.
-#   deploy/nsucheck.sh snap <dir>   (where git is) the tree of the previous schema step (PREV below) into <dir>
-#   deploy/nsucheck.sh run  <dir>   as the admin: install with the previous step's image (FIRST_ADMIN up to step 53, FIRST_OPERATOR_EMAIL after), migrate again with it,
+#   shared/deploy/nsucheck.sh snap <dir>   (where git is) the tree of the previous schema step (PREV below) into <dir>
+#   shared/deploy/nsucheck.sh run  <dir>   as the admin: install with the previous step's image (FIRST_ADMIN up to step 53, FIRST_OPERATOR_EMAIL after), migrate again with it,
 #        migrate with this tree's image (moves one step), migrate again (a no-op), verify as the admin and as core_verify, the API as
 #        core_app ready at this step. Also: the admin is not a superuser, core_app holds no role, no login gained CREATE on the database.
 # PGIMAGE (default postgres:17.12). Exit 0 = PASS. Result: results/deploy/nsucheck.log
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 PREV=46c4192d8372     # the core at schema step 18
-# repo split: this tree is core/brain/ of the repository; a commit from before the split holds it at its top
+# repo split: this tree is brain/ of the repository; a commit from before the split holds it at its top
 arch() { T=$(git rev-parse --show-toplevel); if git -C "$T" cat-file -e "$1:open" 2>/dev/null; then r="$1:open"; else r="$1^{tree}"; fi; shift; git -C "$T" archive "$r" "$@"; }
 if [ "${1:-}" = snap ]; then D=${2:?dir}; rm -rf "$D"; mkdir -p "$D"; arch $PREV | tar -x -C "$D"; echo "snap: step $(cat "$D/deploy/SCHEMA_SEQ") = $PREV"; exit 0; fi
 [ "${1:-}" = run ] || { sed -n 2,8p "$0"; exit 2; }
-OLD=$(cd "${2:?dir}" && pwd); SEQ=$(cat deploy/SCHEMA_SEQ); OUT=results/deploy; mkdir -p $OUT; LOG=$OUT/nsucheck.log; : > $LOG
+OLD=$(cd "${2:?dir}" && pwd); SEQ=$(cat shared/deploy/SCHEMA_SEQ); OUT=results/deploy; mkdir -p $OUT; LOG=$OUT/nsucheck.log; : > $LOG
 N=nsu-$(date -u +%H%M%S)-$$; TTL=${NSUCHECK_TTL:-1800}; bad=0
 P=$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n'); AP=$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n'); VP=$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')
 say() { echo "nsucheck: $*" | tee -a $LOG; }
@@ -23,7 +23,7 @@ trap cleanup EXIT
 nohup sh -c "sleep $TTL; docker rm -f $N-pg $N-api; docker rmi $N:old $N:new" >/dev/null 2>&1 &
 [ "$(cat $OLD/deploy/SCHEMA_SEQ)" = $((SEQ - 1)) ] || { say "FAIL the snapshot is step $(cat $OLD/deploy/SCHEMA_SEQ), this tree $SEQ"; exit 1; }
 docker build -q --memory 2g -f $OLD/deploy/Dockerfile --build-arg BRAIN_BUILD=$N-old -t $N:old $OLD >/dev/null || { say "FAIL image of step $((SEQ-1))"; exit 1; }
-docker build -q --memory 2g -f deploy/Dockerfile --build-arg BRAIN_BUILD=$N-new -t $N:new . >/dev/null || { say "FAIL image of step $SEQ"; exit 1; }
+docker build -q --memory 2g -f shared/deploy/Dockerfile --build-arg BRAIN_BUILD=$N-new -t $N:new . >/dev/null || { say "FAIL image of step $SEQ"; exit 1; }
 docker run -d --name $N-pg --cpus 1 --memory 1g --memory-swap 1g -e POSTGRES_PASSWORD=$P ${PGIMAGE:-postgres:17.12} >/dev/null
 for i in $(seq 60); do docker exec $N-pg pg_isready -U postgres -q 2>/dev/null && break; sleep 1; done; sleep 2
 for i in $(seq 30); do docker exec $N-pg psql -U postgres -Atqc "select 1" >/dev/null 2>&1 && break; sleep 1; done

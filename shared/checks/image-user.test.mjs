@@ -1,6 +1,6 @@
 // Every image this tree builds runs as a non-root USER, or says here why it cannot — and the Helm
 // pods that run those images ask for the same user.
-// Run: node --test scripts/image-user.test.mjs   (CI: the gates.yml `static` job)
+// Run: node --test shared/checks/image-user.test.mjs   (CI: the gates.yml `static` job)
 //
 // The chart's values used to say "images run non-root via their Dockerfile USER" while no service
 // Dockerfile had one. A comment cannot hold that true; this test does. A Dockerfile's FINAL stage
@@ -18,7 +18,7 @@ import { guardTree } from "./test-tree.mjs";
 
 guardTree();
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 /** Images that run as root, each with the reason it must. */
 const ROOT_BY_DESIGN = {
@@ -26,31 +26,31 @@ const ROOT_BY_DESIGN = {
     "moves and re-homes workspace trees that root-run workers and per-subject uids write in the shared store",
   "core/agent/worker/Dockerfile":
     "starts as root to stage the turn, then runs every tool as the tools uid (the root-plus-tools-uid design)",
-  "core/meetings/services/transcription/Dockerfile":
+  "meetings/transcription/Dockerfile":
     "self-built GPU image whose model cache volume existing installs hold as root",
-  "core/meetings/services/transcription/Dockerfile.cpu":
+  "meetings/transcription/Dockerfile.cpu":
     "self-built image whose model cache volume existing installs hold as root",
-  "deploy/lite/Dockerfile.lite":
+  "meetings/shared/deploy/lite/Dockerfile.lite":
     "one container for the whole stack: supervisord runs as root and starts every child as a distinct non-root uid",
-  "core/meetings/modules/join/Dockerfile.env":
+  "meetings/bot/modules/join/Dockerfile.env":
     "the join debug harness's base environment, never shipped",
-  "core/meetings/modules/join/Dockerfile.debug":
+  "meetings/bot/modules/join/Dockerfile.debug":
     "the join debug harness, never shipped",
-  "core/meetings/services/bot/Dockerfile.mock":
+  "meetings/bot/Dockerfile.mock":
     "a test double of the bot, never shipped",
 };
 
 /** The Helm component each non-root image runs as, by the Deployment/Job name suffix it renders. */
 const HELM_COMPONENTS = {
-  "core/gateway/services/gateway/Dockerfile": ["gateway"],
-  "core/identity/services/admin-api/Dockerfile": ["admin-api"],
-  "core/meetings/services/meeting-api/Dockerfile": ["meeting-api", "migrations"],
-  "core/gateway/services/mcp/Dockerfile": ["mcp"],
+  "meetings/gateway/Dockerfile": ["gateway"],
+  "meetings/identity/Dockerfile": ["admin-api"],
+  "meetings/meeting-api/Dockerfile": ["meeting-api", "migrations"],
+  "meetings/clients/mcp/Dockerfile": ["mcp"],
   "clients/terminal/Dockerfile": ["terminal"],
   "core/flows/Dockerfile": ["flows-worker", "flows-mailbox", "flows-api"],
   "core/agent/services/credential-broker/Dockerfile": ["credential-broker"],
   // values-test.yaml runs the k8s backend; the docker backend's pod asks for uid 0 (test_template.sh).
-  "core/runtime/Dockerfile": ["runtime"],
+  "meetings/runtime/Dockerfile": ["runtime"],
 };
 
 const dockerfiles = execFileSync("git", ["ls-files"], { cwd: ROOT, encoding: "utf8" })
@@ -91,7 +91,7 @@ test("every image runs as a non-root USER, or is root by a stated design", () =>
 });
 
 test("the Helm pods running a non-root image ask for that image's uid", { skip: !hasHelm() && "helm not installed" }, () => {
-  const chart = join(ROOT, "deploy/helm/charts/vexa");
+  const chart = join(ROOT, "meetings/shared/deploy/helm/charts/vexa");
   const render = execFileSync("helm", ["template", "vexa", chart, "-n", "vexa", "-f", join(chart, "values-test.yaml"),
     "--set", "flows.enabled=true", "--set", "flows.mail.enabled=true", "--set", "migrations.enabled=true"], { encoding: "utf8" });
   const pods = podContexts(render);

@@ -28,4 +28,4 @@ It is an accepted alternative, never a requirement, and it is per-project: an ex
 signed for another project does not cover Vexa. If neither instrument fits, email
 [dmitry@vexa.ai](mailto:dmitry@vexa.ai) and we will work out one that does.
 
-See [`CONTRIBUTOR_RIGHTS.md`](../CONTRIBUTOR_RIGHTS.md) for the complete policy and verifier format.
+See [`.github/CONTRIBUTOR_RIGHTS.md`](../CONTRIBUTOR_RIGHTS.md) for the complete policy and verifier format.

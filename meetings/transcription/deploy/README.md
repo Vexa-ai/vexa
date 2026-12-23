@@ -1,8 +1,8 @@
-# deploy/transcription — the STT service, deployed separately
+# meetings/transcription/deploy — the STT service, deployed separately
 
-The transcription service ([`core/meetings/services/transcription`](../../core/meetings/services/transcription))
+The transcription service ([`meetings/transcription`](..))
 is the **GPU workload, carved out** of the main stack. It is **not** part of `make all`: the main
-`deploy/compose` stack runs CPU-only anywhere, and reaches transcription over the network via
+`meetings/shared/deploy/compose` stack runs CPU-only anywhere, and reaches transcription over the network via
 `TRANSCRIPTION_SERVICE_URL`. Stand this unit up wherever a GPU lives (the same host or a dedicated
 GPU box).
 
@@ -30,7 +30,7 @@ workers. Ships with one worker — scale out by uncommenting `transcription-work
 
 ## Point the main stack at it
 
-In the main stack's `deploy/compose/.env`, set the **base URL** (the bot's whisper client appends
+In the main stack's `meetings/shared/deploy/compose/.env`, set the **base URL** (the bot's whisper client appends
 `/v1/audio/transcriptions`):
 
 | Topology | `TRANSCRIPTION_SERVICE_URL` |

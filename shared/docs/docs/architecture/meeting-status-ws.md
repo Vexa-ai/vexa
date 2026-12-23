@@ -23,7 +23,7 @@ this via `useLiveMeetingsConnection()` gating the meeting-header `BotControls`).
 
 - The persisted status is a **plain string column** on the `meetings` row:
   `Meeting.status = Column(String(50), nullable=False, default="requested", index=True)`
-  — `core/meetings/services/meeting-api/src/meeting_api/sessions/models.py:52`.
+  — `meetings/meeting-api/src/meeting_api/sessions/models.py:52`.
   There is **no `idle` / `scheduled`** today; default is `requested`.
 - A DB-level partial unique index enforces **at most one non-terminal meeting** per
   `(user, platform, native_id)`: `postgresql_where=text("status NOT IN ('completed','failed')")`
@@ -52,7 +52,7 @@ this via `useLiveMeetingsConnection()` gating the meeting-header `BotControls`).
 
 ### 0.2 The existing `/ws` (gateway)
 
-`core/gateway/services/gateway/src/gateway/app.py`:
+`meetings/gateway/src/gateway/app.py`:
 
 - `@app.websocket("/ws")` → `run_multiplex(ws, authorizer, redis)` — `app.py:293-295`.
 - **Connect auth is shallow today**: it only checks an `x-api-key` (or the `vexa.key.<key>` subprotocol)
@@ -70,7 +70,7 @@ this via `useLiveMeetingsConnection()` gating the meeting-header `BotControls`).
   — `app.py:90-106`.
 
 **Who publishes `bm:meeting:{id}:status`** — the meeting-api lifecycle callback, on
-every *genuine* (non-`no_op`) FSM advance — `core/meetings/.../app.py:251-272`. Frame:
+every *genuine* (non-`no_op`) FSM advance — `meetings/meeting-api/.../app.py:251-272`. Frame:
 
 ```json
 { "type": "meeting.status",
@@ -80,7 +80,7 @@ every *genuine* (non-`no_op`) FSM advance — `core/meetings/.../app.py:251-272`
   "ts": "2026-03-27T10:00:00Z" }
 ```
 
-(`core/meetings/.../app.py:257-267`; golden `ws.v1/golden/MeetingStatus.active.json`;
+(`meetings/meeting-api/.../app.py:257-267`; golden `ws.v1/golden/MeetingStatus.active.json`;
 schema `ws.v1/ws.schema.json`, the `meeting.status` data message.) `payload.status` is
 the **raw BotStatus value**; clients translate — `app.py:248`.
 
@@ -223,7 +223,7 @@ flat fields; add a golden `MeetingStatus.scheduled.json`. Extra fields are alrea
 
 ### C.2 Gateway change — auto-subscribe the authed socket to its user scope
 
-The seam is **`run_multiplex`** in `core/gateway/.../app.py`. Today connect only checks
+The seam is **`run_multiplex`** in `meetings/gateway/.../app.py`. Today connect only checks
 the key is present (`app.py:315-322`). Change:
 
 1. After `api_key` is read (`app.py:316`), call `user = await authorizer.resolve(api_key)`
@@ -247,7 +247,7 @@ resolved `user_id`.
 Publish `u:{user_id}:meetings` on **both** transition families:
 
 - **Bot-FSM transitions (meeting-api).** Right where `bm:meeting:{id}:status` is already
-  published — `core/meetings/.../app.py:251-272`. Add a second `redis.publish` to
+  published — `meetings/meeting-api/.../app.py:251-272`. Add a second `redis.publish` to
   `u:{user_id}:meetings` with the same/extended frame (`user_id` and `native_id` are both
   in scope there — `app.py:262,265`). Same `no_op` gate (`app.py:251`), same best-effort
   try/except. **This is the one change that makes every existing bot transition land on the
@@ -291,10 +291,10 @@ changes when real subjects arrive.
 Tracks (the four can run as parallel background branches; only the gateway↔publisher frame
 shape must be agreed first — fix it from `§C.1`):
 
-1. **Track G — gateway user-scope** (`core/gateway/.../app.py`): connect-time `resolve`
+1. **Track G — gateway user-scope** (`meetings/gateway/.../app.py`): connect-time `resolve`
    + auto-subscribe `u:{user_id}:meetings` (`app.py:316,324,327-344`); extend
    `ws.v1/ws.schema.json` + add golden. *Smallest, unblocks the client.*
-2. **Track M — meeting-api status + publish** (`core/meetings/.../app.py`,
+2. **Track M — meeting-api status + publish** (`meetings/meeting-api/.../app.py`,
    `sessions/models.py`, new intent router, `scheduling/scheduler.py`): add the second
    publish to `u:{user_id}:meetings` (`app.py:251-272`); add `PUT /meetings/{id}/intent`
    (writes `idle`/`scheduled`, stamps `data.scheduled_at`, rejects FSM values); confirm

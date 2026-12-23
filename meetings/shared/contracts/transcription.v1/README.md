@@ -5,8 +5,8 @@ the OpenAI audio API, `POST /v1/audio/transcriptions`; this contract is the part
 
 | Side | Where |
 |---|---|
-| sends the request, reads the answer | [`@vexa/transcribe-whisper`](../../modules/whisper) `TranscriptionClient` |
-| answers | [`transcription`](../../services/transcription), or any OpenAI-compatible backend the deployment or a customer configures |
+| sends the request, reads the answer | [`@vexa/transcribe-whisper`](../../../bot/modules/whisper) `TranscriptionClient` |
+| answers | [`transcription`](../../../transcription), or any OpenAI-compatible backend the deployment or a customer configures |
 
 ## The request
 
@@ -57,6 +57,6 @@ The first row that matches is what the bot does. It tries a request up to four t
 
 [`golden/`](golden/) are the spec. `node validate.mjs --check` (`gate:schema`) checks them against the
 schema, and both sides are tested against the same files: the client in
-[`contract.test.ts`](../../modules/whisper/src/contract.test.ts), the service in
-[`test_contract.py`](../../services/transcription/tests/test_contract.py). Sealed in
-`contracts.seal.json`.
+[`contract.test.ts`](../../../bot/modules/whisper/src/contract.test.ts), the service in
+[`test_contract.py`](../../../transcription/tests/test_contract.py). Sealed in
+`shared/checks/seals/contracts.seal.json`.

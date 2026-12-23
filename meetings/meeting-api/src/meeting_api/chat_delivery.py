@@ -36,7 +36,7 @@ CHAT_SEND_TTL_SEC = 3600
 #: A send still ``queued`` this long after it went out reads as ``unconfirmed``.
 UNCONFIRMED_AFTER_SEC = 60
 
-#: The reasons a bot reports a line as not posted (``services/bot`` ``ChatSendFailure``). A failure
+#: The reasons a bot reports a line as not posted (``meetings/bot`` ``ChatSendFailure``). A failure
 #: naming anything else is recorded as ``failed`` with reason ``unknown``.
 CHAT_SEND_FAILURES = frozenset({
     "unsupported_platform", "no_composer", "not_landed", "no_chat_api", "page_error", "empty_text",

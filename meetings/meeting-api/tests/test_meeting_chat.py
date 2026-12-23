@@ -56,12 +56,12 @@ def _validator(rel: str, defn: str) -> Draft202012Validator:
     return Draft202012Validator({"$ref": f"{root['$id']}#/$defs/{defn}"}, registry=registry)
 
 
-ACT = _validator("core/meetings/contracts/acts.v1/acts.schema.json", "Act")
-WS_CHAT = _validator("core/gateway/contracts/ws.v1/ws.schema.json", "ChatMessage")
+ACT = _validator("meetings/shared/contracts/acts.v1/acts.schema.json", "Act")
+WS_CHAT = _validator("meetings/shared/contracts/ws.v1/ws.schema.json", "ChatMessage")
 
 
 def _chat_segment(n: int, sender: str, text: str) -> dict:
-    """The bot's chat publish (``services/bot/src/index.ts`` publishChat): a point-in-time,
+    """The bot's chat publish (``meetings/bot/src/index.ts`` publishChat): a point-in-time,
     already-completed transcript.v1 segment with ``source:'chat'``."""
     at = CHAT_AT + n
     return {
@@ -449,8 +449,8 @@ def test_a_durable_transcriptions_row_reads_back_its_source():
 def test_both_schema_models_declare_the_transcriptions_source_column():
     """admin-api's models own the table (its schema sync adds the column); meeting-api's mirror must
     match it byte-for-byte or the db-writer's INSERT names a column the mirror does not know."""
-    for rel in ("core/identity/services/admin-api/src/admin_api/schema/models.py",
-                "core/meetings/services/meeting-api/src/meeting_api/sessions/models.py"):
+    for rel in ("meetings/identity/src/admin_api/schema/models.py",
+                "meetings/meeting-api/src/meeting_api/sessions/models.py"):
         for parent in Path(__file__).resolve().parents:
             if (parent / rel).is_file():
                 assert "    source = Column(String(32), nullable=True)\n" in (parent / rel).read_text(), rel

@@ -11,7 +11,7 @@
 #   * VEXA_MODEL_CATALOG set    → the module loads and the catalog parses,
 #     its secret_ref resolved from a VEXA_MODEL_SECRET_* variable.
 #
-#   deploy/lite/tests/model-catalog-boot.sh [image]     # default vexa-lite:dev
+#   meetings/shared/deploy/lite/tests/model-catalog-boot.sh [image]     # default vexa-lite:dev
 # =============================================================================
 set -euo pipefail
 IMAGE="${1:-vexa-lite:dev}"

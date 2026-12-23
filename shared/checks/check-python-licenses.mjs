@@ -11,7 +11,7 @@
  * recorded in the index (below) and classified like the rest.
  *
  * WHAT A PACKAGE IS LICENSED UNDER cannot come from uv.lock, which carries no licence field. It comes
- * from `python-licenses.json`, an index of `name==version → SPDX` read from PyPI's metadata for the
+ * from `shared/docs/licenses/python-licenses.json`, an index of `name==version → SPDX` read from PyPI's metadata for the
  * exact locked version (`license_expression`, else a recognisable `license` field, else the licence
  * classifiers, joined with AND when there are several, which is the restrictive reading). The index is
  * data a human can review and correct: `--refresh` fills keys that are missing, drops rows for versions
@@ -24,13 +24,13 @@
  * libquadmath, and PyAV's FFmpeg build with libx264/libx265 in the transcription image.
  *
  * Classification is the one gates.mjs uses for npm (injected, so the two cannot drift): Category A
- * passes; Category B needs a `license-exceptions.json` categoryB row with `"ecosystem": "pypi"`;
+ * passes; Category B needs a `shared/docs/licenses/license-exceptions.json` categoryB row with `"ecosystem": "pypi"`;
  * Category X fails, but for an exact version in one Dockerfile that an `interimCategoryX` row names;
  * anything unclassified fails.
  *
  * Usage:
- *   node scripts/check-python-licenses.mjs            list what each install line ships (classification: gate:licenses)
- *   node scripts/check-python-licenses.mjs --refresh  fill missing rows from PyPI (network) and resolve
+ *   node shared/checks/check-python-licenses.mjs            list what each install line ships (classification: gate:licenses)
+ *   node shared/checks/check-python-licenses.mjs --refresh  fill missing rows from PyPI (network) and resolve
  *                                                     each pip-install line with `uv pip compile`
  */
 import { readFileSync, writeFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
@@ -40,10 +40,10 @@ import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const DEFAULT_ROOT = join(HERE, "..");
-export const INDEX_FILE = "python-licenses.json";
-export const EXCEPTIONS_FILE = "license-exceptions.json";
-export const REFRESH = "node scripts/check-python-licenses.mjs --refresh";
+const DEFAULT_ROOT = join(HERE, "..", "..");
+export const INDEX_FILE = "shared/docs/licenses/python-licenses.json";
+export const EXCEPTIONS_FILE = "shared/docs/licenses/license-exceptions.json";
+export const REFRESH = "node shared/checks/check-python-licenses.mjs --refresh";
 
 // ── image recipes ───────────────────────────────────────────────────────────────────────────────
 
@@ -313,13 +313,13 @@ export function checkPythonLicenses(root = DEFAULT_ROOT, classifyLicense) {
     const names = [...new Set(keys.map((k) => k.split("==")[0]))];
     if (cat === "B") {
       const unlisted = names.filter((n) => !exceptions.some((e) => n === e.package));
-      if (unlisted.length) errs.push(`Cat-B ${lic} needs a license-exceptions.json categoryB row with "ecosystem": "pypi": ${unlisted.join(", ")}`);
+      if (unlisted.length) errs.push(`Cat-B ${lic} needs a shared/docs/licenses/license-exceptions.json categoryB row with "ecosystem": "pypi": ${unlisted.join(", ")}`);
       else flagged.push(`${lic} (${names.join(", ")})`);
     } else if (cat === "X") {
       const forbidden = keys.filter((k) => !admitted(k, lic));
       if (forbidden.length) errs.push(`FORBIDDEN (Cat X) ${lic}: ${forbidden.join(", ")} — replace this dependency`);
       else flagged.push(`${lic} (${names.join(", ")}, interim)`);
-    } else errs.push(`unclassified licence "${lic}": ${keys.join(", ")} — correct the row in ${INDEX_FILE} or classify it in scripts/gates.mjs`);
+    } else errs.push(`unclassified licence "${lic}": ${keys.join(", ")} — correct the row in ${INDEX_FILE} or classify it in shared/checks/gates.mjs`);
   }
   return { errs, flagged, total: needed.size, installs: units.length, dockerfiles: new Set(units.map((u) => u.dockerfile)).size };
 }

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # =============================================================================
-# deploy/lite/probe.sh — `make probe SURFACE=lite` (the most divergent path).
+# meetings/shared/deploy/lite/probe.sh — `make probe SURFACE=lite` (the most divergent path).
 #
 # The Lite surface's wrapper around the shared full-journey probe
-# (scripts/probe/journey.sh): mints a scoped API key through the admin-api
+# (shared/checks/probe/journey.sh): mints a scoped API key through the admin-api
 # INSIDE the vexa-lite container (its port moved between images — autodetect,
 # like the release smoke does), then drives the journey through the published
 # gateway front door. Lite runs the REAL bot as an in-container process, so the
@@ -13,7 +13,7 @@
 # =============================================================================
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="$(cd "$HERE/../.." && pwd)"
+ROOT="$(cd "$HERE/../../../.." && pwd)"
 
 APP="${APP_CONTAINER:-vexa-lite}"
 GW_PORT="${HOST_GATEWAY_PORT:-8056}"
@@ -60,4 +60,4 @@ docker exec '$APP' bash -c 'for f in /var/lib/vexa-runtime/logs/*.log; do
 
 PROBE_MODE="${PROBE_MODE:-real}"
 export GATEWAY_URL VEXA_API_KEY PROBE_MODE PROBE_SWEEP_CMD
-exec "$ROOT/scripts/probe/journey.sh"
+exec "$ROOT/shared/checks/probe/journey.sh"

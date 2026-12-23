@@ -16,7 +16,7 @@ before review.
 Signing this is **optional**. It exists for organizations whose legal teams have already cleared
 this text and would rather sign a known instrument than review a new one. The default corporate
 route remains [`employer-authorization-template.md`](employer-authorization-template.md), and the
-individual route remains DCO sign-off — see [`CONTRIBUTOR_RIGHTS.md`](../CONTRIBUTOR_RIGHTS.md).
+individual route remains DCO sign-off — see [`.github/CONTRIBUTOR_RIGHTS.md`](../CONTRIBUTOR_RIGHTS.md).
 
 **The "CLA Tool" named in sections 4 and 8** is EasyCLA for Linux Foundation–hosted projects. Vexa
 is not LF-hosted, so for this Agreement the CLA Tool is Vexa's private contribution-rights

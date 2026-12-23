@@ -38,7 +38,7 @@ for bad, why in ((op("pluck", [1], {"op": "get", "args": ["record.p"]}), "comput
     except A.Bad: check(why + " refused", True)
 
 # the closed list in automation.v1 is the code's
-sch = json.load(open(os.path.join(HERE, "..", "contracts", "automation.v1", "automation.schema.json")))
+sch = json.load(open(os.path.join(HERE, "..", "..", "shared", "contracts", "automation.v1", "automation.schema.json")))
 named = set()
 for alt in sch["$defs"]["op_tree"]["anyOf"]:
     o = alt["properties"]["op"]; named |= set(o.get("enum", [])) | ({o["const"]} if "const" in o else set())

@@ -87,7 +87,7 @@ A stale bot key surfaces as `native_resolve:{ok:false,kind:"unauthorized"}` rath
 |---|---|---|
 | P23 — one writer per carrier | meeting-api alone writes `tc:meeting:{id}`; the live view only reads it. | `gate:dataflow` |
 | P4 — sealed contracts | The route is a row in `routes.v1.json`; segments follow `transcript.v1`. | `gate:schema`, `gate:contract-version` |
-| P20 — authorize every access | Every key reaching the route has a declared scope, and every meeting is checked per person before the stream opens ([ADR 0012](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0012-complete-mediation-authorize-every-access.md)). | `test_scope_matrix`; deny tests below |
+| P20 — authorize every access | Every key reaching the route has a declared scope, and every meeting is checked per person before the stream opens ([ADR 0012](https://github.com/Vexa-ai/vexa/blob/main/shared/docs/adr/0012-complete-mediation-authorize-every-access.md)). | `test_scope_matrix`; deny tests below |
 | P18 — fail loud | A stale bot key shows on `relay-health` as `unauthorized` and fails the admin probe's relay stage, not as silence. The retired copilot routes answer `404`, never a silent no-op. | `test_probe_native_resolve_fault_fails_relay_stage`, `test_the_retired_copilot_endpoints_are_gone` |
 
 Deny tests in `core/agent/tests/`: `test_api.py` `test_sse_cross_tenant_meeting_stream_is_refused`,

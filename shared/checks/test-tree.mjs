@@ -1,11 +1,11 @@
 /**
  * test-tree.mjs — the two rules every gate-script test file lives by.
  *
- * `node --test scripts/*.test.mjs release/*.test.mjs` runs each FILE in its own process, in
+ * `node --test shared/checks/*.test.mjs shared/checks/release/*.test.mjs` runs each FILE in its own process, in
  * parallel, over ONE checkout. A test that plants a fixture into that checkout, or edits a tracked
  * file and restores it in a `finally`, has opened a write window every other file can read through:
  * on 2026-10-10 `publish-edge.test.mjs` ran gate:config-contract over the real tree while
- * `gates.test.mjs` had `VEXA_PHANTOM_ENTRY` planted in deploy/lite/entrypoint.sh and a phantom env
+ * `gates.test.mjs` had `VEXA_PHANTOM_ENTRY` planted in meetings/shared/deploy/lite/entrypoint.sh and a phantom env
  * read in the terminal's mailer, and failed on a sabotage it did not make. A restore in `finally`
  * makes the END state right; it does nothing about the window.
  *
@@ -21,7 +21,7 @@
  *      the top of a test file, it snapshots `git status` (plus the content of every path already
  *      dirty, so an edit to an uncommitted file is seen too) before the first test, and fails the
  *      test after which the snapshot no longer matches, naming the paths. `test-tree.test.mjs`
- *      fails any *.test.mjs under scripts/ or release/ that does not call it.
+ *      fails any *.test.mjs under shared/checks/ or shared/checks/release/ that does not call it.
  */
 import { after, afterEach, before } from "node:test";
 import { execFileSync } from "node:child_process";
@@ -33,7 +33,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
+export const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 // git with nothing of the caller's configuration that could run a program or take a lock: no hooks,
 // no optional index refresh (a `git status` racing a sibling process must not write .git/index).
@@ -122,7 +122,7 @@ export function guardTree(root = REPO) {
     if (diff.length) {
       start = now;                                               // report each change once, at the test that made it
       throw new Error(`${where} left the checkout changed — a test writes into a private copy ` +
-        `(scripts/test-tree.mjs sandboxTree), never into the tree other test files are reading:\n  ` +
+        `(shared/checks/test-tree.mjs sandboxTree), never into the tree other test files are reading:\n  ` +
         diff.join("\n  "));
     }
   };

@@ -1,4 +1,4 @@
-"""CP2 (docs/CONTROL-PLANE.md §4) — the collector is the SINGLE writer of the per-meeting transcript feed
+"""CP2 (shared/docs/CONTROL-PLANE.md §4) — the collector is the SINGLE writer of the per-meeting transcript feed
 ``tc:meeting:{meeting_id}`` (P23). P0 (cross-tenant leak fix): the feed keys on the meetings-domain numeric
 ROW id, NOT the native meeting id — the native id collides across DIFFERENT users of the same link (leak)
 and across ONE user's re-sends (wrong-row). The native id still rides IN the wire payload for display.

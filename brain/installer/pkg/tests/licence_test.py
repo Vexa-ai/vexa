@@ -169,7 +169,7 @@ def test_caller_mistakes_are_value_errors():
 def test_importing_pkg_licence_does_not_need_cryptography():
     import subprocess
     code = ("import sys; sys.modules['cryptography'] = None; sys.path.insert(0, %r); import pkg.licence as L; "
-            "assert L.PREFIX" % where.OPEN)
+            "assert L.PREFIX" % where.INSTALLER)
     subprocess.run([sys.executable, "-c", code], check=True)
 
 

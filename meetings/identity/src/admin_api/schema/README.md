@@ -14,6 +14,6 @@ values, is `MIGRATION-0013-token-hash.md`.
 
 **Upgrade path:** the 0.10 → 0.12 convergence is validated against a full production migration
 (July 2026), together with the out-of-band steps in `MIGRATION-0002` and `MIGRATION-0005`. The
-operator-facing runbook is `docs/docs/changelog.mdx` § *Upgrade runbook: 0.10 to 0.12.x*.
+operator-facing runbook is `shared/docs/docs/changelog.mdx` § *Upgrade runbook: 0.10 to 0.12.x*.
 
-_Governed by `docs/docs/governance/architecture.mdx`. This folder owns one concern; its public surface is its `index`/contract; it may depend only on what the dependency-rules allow._
+_Governed by `shared/docs/docs/governance/architecture.mdx`. This folder owns one concern; its public surface is its `index`/contract; it may depend only on what the dependency-rules allow._

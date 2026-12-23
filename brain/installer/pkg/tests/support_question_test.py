@@ -1,8 +1,8 @@
 """Piece 27 (mock screen 4): one question's page. The reply first, drafted by Vexa and sent by a person, never by a tool; what
 they wrote says Can't check until a support source is read; worth says Can't check. Every value read is a field Ticket declares."""
 import json, os, re, sys
-BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path[:0] = [BRAIN]
+BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+sys.path[:0] = [os.path.join(BRAIN, "installer")]
 from pkg.corepath import packages_root  # noqa: E402
 from pkg import disk
 from pkg.compiler import compile_package

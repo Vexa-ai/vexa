@@ -1,4 +1,4 @@
-# deploy/compose/bin — the gate:compose runner
+# meetings/shared/deploy/compose/bin — the gate:compose runner
 
 `stack-test` is the one entrypoint the `gate:compose` gate dispatches: it detects docker (skip green
 if absent), then runs the stack-readiness proof (`../tests/stack_test.py`) via `uv run pytest`. The

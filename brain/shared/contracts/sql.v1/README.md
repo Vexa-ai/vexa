@@ -7,7 +7,7 @@ deploy tool's bookkeeping and is left out. Nothing else in schema public is the 
 | File | What is in it |
 |---|---|
 | `sql.schema.json` | `x-functions`, `x-tables`, `x-sequences`: the list; `$defs`: the shape of one entry |
-| `golden/accept-*.json`, `golden/refuse-*.json` | entries that must validate and entries that must not, checked by `deploy/bin/contractgoldens` |
+| `golden/accept-*.json`, `golden/refuse-*.json` | entries that must validate and entries that must not, checked by `shared/deploy/bin/contractgoldens` |
 
 ## One function
 
@@ -27,7 +27,7 @@ on it and of the functions they call.
 
 ## How it is checked
 
-`deploy/bin/contractcode`, offline, both ways: the list equals the `core_app` privileges of schema public in schema.seal.json; each
+`shared/deploy/bin/contractcode`, offline, both ways: the list equals the `core_app` privileges of schema public in schema.seal.json; each
 live body hashes to the body schema.seal.json records; each field equals what the body says. schema.seal.json is itself checked
-against a fresh database by `deploy/imagecheck.sh` (`seal check-schema`). The goldens fix the shape of one
+against a fresh database by `shared/deploy/imagecheck.sh` (`seal check-schema`). The goldens fix the shape of one
 entry; which entries the list has is checked against the code.

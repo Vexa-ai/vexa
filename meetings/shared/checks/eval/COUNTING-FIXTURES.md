@@ -26,12 +26,12 @@ one or two numbers) · `continuation` (one speaker across a short gap) · `solo`
 
 ## Run it
 
-`$FIXTURES` is the fixture store; the audio is large. The scripts default to `core/meetings/eval/fixtures`,
+`$FIXTURES` is the fixture store; the audio is large. The scripts default to `meetings/shared/checks/eval/fixtures`,
 which git ignores, and `EVAL_STORE` or `--store` names another directory. Generation needs
 `DG_KEY` for speech synthesis, `VEXA_TX_URL` for the address of the STT endpoint and `TX_KEY` for its token.
 
 ```bash
-cd core/meetings/eval
+cd meetings/shared/checks/eval
 
 # 1. Generate a fixture: speech → STT → store. manifest.json records missing, duplicated and
 #    out-of-order numbers and the STT recall.
@@ -56,13 +56,13 @@ speaker.
 ## Not covered
 
 - Live capture and speaker detection. The same counting audio in
-  [`captured-signal.v1`](../contracts/captured-signal.v1) form, replayed through the platform's pipeline,
+  [`captured-signal.v1`](../../contracts/captured-signal.v1) form, replayed through the platform's pipeline,
   would cover them; that is not implemented.
 - Platforms other than Google Meet. Stages 4–6 carry the platform only as a string.
 
 ## Related
 
-- `core/meetings/modules/gmeet-pipeline/src/count-channelswitch.test.ts` — a counting oracle on synthetic
+- `meetings/bot/modules/gmeet-pipeline/src/count-channelswitch.test.ts` — a counting oracle on synthetic
   PCM with no STT.
-- [`docs/adr/0010-fail-loud-and-attributable.md`](../../../docs/adr/0010-fail-loud-and-attributable.md) —
+- [`shared/docs/adr/0010-fail-loud-and-attributable.md`](../../../../shared/docs/adr/0010-fail-loud-and-attributable.md) —
   why a loss has to name its stage.

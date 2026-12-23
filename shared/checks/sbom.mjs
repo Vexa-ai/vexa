@@ -3,7 +3,7 @@
  * sbom.mjs — emit the per-release SPDX 2.3 SBOM (ADR-0004: "Emit an SBOM (SPDX)
  * per release so the consumer's OSPO can audit").
  *
- * `gate:licenses` (scripts/gates.mjs) PROVES the npm tree is licence-clean but
+ * `gate:licenses` (shared/checks/gates.mjs) PROVES the npm tree is licence-clean but
  * emits no artifact, and it never sees non-dependency bytes baked into the images
  * (model weights). This script is the emit side + the packaging complement: it
  * inventories four sources into one SPDX document —
@@ -11,10 +11,10 @@
  *   1. npm deps   — `pnpm licenses list --json` (the same index gate:licenses uses):
  *                   name · version · declared licence, one SPDX package per version. Plus every
  *                   npm project that installs from its own package-lock.json outside the pnpm
- *                   tree (scripts/npm-locks.mjs; the terminal's images run `npm ci` from one),
+ *                   tree (shared/checks/npm-locks.mjs; the terminal's images run `npm ci` from one),
  *                   read from the lock, as gate:licenses reads it.
  *   2. pip deps   — the committed uv.lock files (name · version). uv.lock carries
- *                   no licence field; licenceDeclared comes from python-licenses.json
+ *                   no licence field; licenceDeclared comes from shared/docs/licenses/python-licenses.json
  *                   (the reviewed index gate:licenses classifies against) and is
  *                   NOASSERTION for a locked package no image installs, which the index
  *                   does not cover. CI-runnable with no install.
@@ -24,16 +24,16 @@
  *   4. baked model — onnx-community/pyannote-segmentation-3.0 (MIT), baked into
  *                   vexaai/vexa-bot + vexaai/vexa-lite at /opt/hf-cache. Fully
  *                   specified (licence + copyright + download location). Mirrors
- *                   THIRD_PARTY_LICENSES.md; the piece gate:licenses cannot see.
+ *                   shared/docs/licenses/THIRD_PARTY_LICENSES.md; the piece gate:licenses cannot see.
  *
  * The npm and pip sources are best-effort: a missing pnpm index or absent uv.locks
  * degrade to a WARNING on stderr, never a hard failure — the document always emits
  * with at least the repo + the baked model and Valkey (green-on-empty, like the gates).
  *
  * Usage:
- *   node scripts/sbom.mjs --version v0.12.3 [--output sbom.spdx.json]
- *   VERSION=v0.12.3 node scripts/sbom.mjs            # writes to stdout
- * Run from the repo root (like scripts/gates.mjs).
+ *   node shared/checks/sbom.mjs --version v0.12.3 [--output sbom.spdx.json]
+ *   VERSION=v0.12.3 node shared/checks/sbom.mjs            # writes to stdout
+ * Run from the repo root (like shared/checks/gates.mjs).
  */
 import { readFileSync, existsSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -152,7 +152,7 @@ function parseUvLock(file) {
   return pkgs;
 }
 function pipPackages() {
-  const indexFile = join(ROOT, "python-licenses.json");
+  const indexFile = join(ROOT, "shared/docs/licenses/python-licenses.json");
   const licences = existsSync(indexFile) ? (JSON.parse(readFileSync(indexFile, "utf8")).licenses || {}) : {};
   const locks = findUvLocks();
   if (!locks.length) { warn("no uv.lock files found — emitting SBOM without the pip tree"); return []; }
@@ -179,7 +179,7 @@ function pipPackages() {
 function liteAptPackages() {
   const dockerfile = process.env.SBOM_LITE_DOCKERFILE
     ? resolve(process.env.SBOM_LITE_DOCKERFILE)
-    : join(ROOT, "deploy", "lite", "Dockerfile.lite");
+    : join(ROOT, "meetings", "shared", "deploy", "lite", "Dockerfile.lite");
   if (!existsSync(dockerfile)) return [];
   const text = readFileSync(dockerfile, "utf8");
   const finalStart = text.match(/^FROM\s+\S+(?:\s+AS\s+final)\s*$/mi);
@@ -207,7 +207,7 @@ function liteAptPackages() {
     licenseConcluded: "NOASSERTION",
     copyrightText: "NOASSERTION",
     supplier: "Organization: Ubuntu",
-    comment: "Declared by deploy/lite/Dockerfile.lite final-stage apt install; version and package licence require enrichment from the built image.",
+    comment: "Declared by meetings/shared/deploy/lite/Dockerfile.lite final-stage apt install; version and package licence require enrichment from the built image.",
   }));
 }
 
@@ -233,10 +233,10 @@ const BAKED_VALKEY = {
   downloadLocation: "https://github.com/valkey-io/valkey/archive/refs/tags/8.1.9.tar.gz",
   purl: "pkg:github/valkey-io/valkey@8.1.9",
   supplier: "Organization: Valkey (Linux Foundation)",
-  comment: "Source-built (BUILD_TLS=no) into vexaai/vexa-lite; valkey-server + valkey-cli at /usr/local/bin, notice at /usr/local/share/valkey/LICENSE. compose/helm pin valkey/valkey:8-alpine (user-pulled, in image-licenses.json). #653.",
+  comment: "Source-built (BUILD_TLS=no) into vexaai/vexa-lite; valkey-server + valkey-cli at /usr/local/bin, notice at /usr/local/share/valkey/LICENSE. compose/helm pin valkey/valkey:8-alpine (user-pulled, in shared/docs/licenses/image-licenses.json). #653.",
 };
 
-// The seccomp profile meeting bots run under (core/runtime/src/runtime_kernel/seccomp-userns.json): Docker
+// The seccomp profile meeting bots run under (meetings/runtime/src/runtime_kernel/seccomp-userns.json): Docker
 // Engine 29.6.2's default profile from moby/profiles, with one rule added (user namespaces, for the
 // bots' Chromium sandbox). A modified Apache-2.0 file VENDORED into the runtime and Lite images, so no
 // dependency scan sees it; its licence travels beside it (seccomp-userns.LICENSE.txt).
@@ -247,7 +247,7 @@ const VENDORED_SECCOMP = {
   downloadLocation: "https://github.com/moby/profiles/blob/main/seccomp/default.json",
   purl: "pkg:github/moby/profiles",
   supplier: "Organization: The Moby Project",
-  comment: "Modified (one rule added) and vendored as core/runtime/src/runtime_kernel/seccomp-userns.json into vexaai/vexa-runtime (/app/src/runtime_kernel/) and vexaai/vexa-lite (/app/runtime/src/runtime_kernel/), licence beside it; the Helm chart installs it on nodes for bot Pods. Notice: repo NOTICE + THIRD_PARTY_LICENSES.md.",
+  comment: "Modified (one rule added) and vendored as meetings/runtime/src/runtime_kernel/seccomp-userns.json into vexaai/vexa-runtime (/app/src/runtime_kernel/) and vexaai/vexa-lite (/app/runtime/src/runtime_kernel/), licence beside it; the Helm chart installs it on nodes for bot Pods. Notice: repo NOTICE + THIRD_PARTY_LICENSES.md.",
 };
 
 // The segmentation model the terminal's in-call background blur runs (MediaPipe selfie segmenter,
@@ -339,7 +339,7 @@ const doc = {
   documentNamespace: `https://github.com/Vexa-ai/vexa/sbom/${VERSION}-${CREATED.replace(/[:.]/g, "-")}`,
   creationInfo: {
     created: CREATED,
-    creators: ["Tool: vexa-sbom (scripts/sbom.mjs)", "Organization: Vexa"],
+    creators: ["Tool: vexa-sbom (shared/checks/sbom.mjs)", "Organization: Vexa"],
     comment: `Coverage: npm deps=${npm.length} (declared licences via pnpm), pip deps=${pip.length} (inventory only, licence=NOASSERTION — pip-licenses owed per ADR-0009), Lite final-stage apt packages=${liteApt.length} (source-declared names; version/licence=NOASSERTION pending image enrichment), baked artifacts=4 (pyannote model weights + Valkey engine + the vendored, modified moby seccomp profile + the MediaPipe selfie segmenter model, fully specified). Non-dependency baked artifacts sit outside gate:licenses (audited by gate:image-licenses); see THIRD_PARTY_LICENSES.md.`,
   },
   packages,

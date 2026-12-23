@@ -70,7 +70,7 @@ SDKs, and any client build against.
 | Consumer | How |
 |---|---|
 | `clients/terminal` | proxies `/ws` server-side; renders `transcript` live + `meeting.status`/`chat_message` |
-| `meetings/services/meeting-api` (+ collector) | publishes the data shapes to the redis channels above |
+| `meetings/meeting-api` (+ collector) | publishes the data shapes to the redis channels above |
 | any client | subscribe + consume the type-tagged stream |
 
 `meeting.status` is the **authoritative state channel** for a client's bot/meeting-state
@@ -79,7 +79,7 @@ controls: while this stream is not connected, a client MUST degrade state-bearin
 basis for an actionable control.
 
 ## Re-verify / re-seal
-Shapes are pinned by main's gate test. To re-verify: `node gateway/contracts/ws.v1/validate.mjs`
+Shapes are pinned by main's gate test. To re-verify: `node meetings/shared/contracts/ws.v1/validate.mjs`
 (goldens ≡ `$defs`). A deliberate main change → update the schema/goldens + `pnpm seal:contracts`
 on a `lane:contract` PR; a breaking change opens `ws.v2`, leaving `ws.v1` until no consumer pins it.
 

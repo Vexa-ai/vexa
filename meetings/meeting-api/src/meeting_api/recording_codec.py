@@ -5,9 +5,9 @@ meeting-api's recording-assembly core: it turns the recording.v1 chunks a meetin
 emitted into one master media file when the meeting ends.
 
 PARALLEL PATH (keep in sync). This is the Python TWIN of the Node module
-``meetings/modules/recording/src/recording-codec.ts`` (``buildRecordingMaster``).
+``meetings/bot/modules/recording/src/recording-codec.ts`` (``buildRecordingMaster``).
 Same scope, two languages, names aligned and pinned to the SHARED golden vectors
-in ``meetings/modules/recording/src/contracts/golden/``::
+in ``meetings/bot/modules/recording/src/contracts/golden/``::
 
     _build_recording_master  <->  buildRecordingMaster   (format dispatch)
     _build_webm_master       <->  buildWebmMaster        (WebM byte-concat)

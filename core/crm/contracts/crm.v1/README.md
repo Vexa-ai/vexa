@@ -34,4 +34,4 @@ The workspace-settings shapes were added additively too (no existing shape chang
 `Refusal.person-only` come from `CRM_WRITE_GOLDENS=1 uv run pytest tests/test_member_settings.py`.
 
 The desk shapes (desktop phase D1) were added to v1 additively: no existing shape changed, and the
-`Refusal` reasons only grew. A back-compatible change re-seals (`contracts.seal.json`).
+`Refusal` reasons only grew. A back-compatible change re-seals (`shared/checks/seals/contracts.seal.json`).

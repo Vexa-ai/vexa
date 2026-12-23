@@ -2,9 +2,9 @@
 // No signature, no release." The receipt is the auditable EVIDENCE artifact; the hard human gate
 // is the `release-promote` Environment's required reviewer (a CI file cannot forge an approval).
 // This gate refuses to let promote proceed unless a well-formed, version-matched witness receipt
-// for exactly this release is committed at releases/<version>/witness.json.
+// for exactly this release is committed at shared/docs/releases/<version>/witness.json.
 //
-// The receipt is GENERATED FROM THE BATCH (scripts/release-witness-script.mjs) so EVERY PR's value
+// The receipt is GENERATED FROM THE BATCH (shared/checks/release-witness-script.mjs) so EVERY PR's value
 // is one accounted-for entry — no value can be silently skipped. The human then resolves every
 // entry: a user-visible value is WALKED live (witnessed:true + observation); a backend/ci value is
 // witnessed BY PROXY (its named test/gate evidence). This gate enforces that coverage: promote is
@@ -106,7 +106,7 @@ function main() {
   const VERSION = process.env.RELEASE_VERSION;
   if (!VERSION) { console.error("release-witness-gate: RELEASE_VERSION is required"); process.exit(2); }
 
-  const path = `releases/${VERSION}/witness.json`;
+  const path = `shared/docs/releases/${VERSION}/witness.json`;
   const fail = (lines) => {
     console.error(`::error ::release-witness-gate — ${VERSION} is NOT fully witnessed. Promote blocked (guarantee line 7).`);
     for (const l of lines) console.error("   " + l);
@@ -116,7 +116,7 @@ function main() {
   if (!existsSync(path)) {
     fail([
       `no witness receipt at ${path}. Generate it from the batch, then witness + sign:`,
-      `   RELEASE_VERSION=${VERSION} GITHUB_REPOSITORY=<owner/repo> node scripts/release-witness-script.mjs > ${path}`,
+      `   RELEASE_VERSION=${VERSION} GITHUB_REPOSITORY=<owner/repo> node shared/checks/release-witness-script.mjs > ${path}`,
       "It lists EVERY batch PR. Walk each user-visible value live (set witnessed:true + observation);",
       "each backend/ci value is by-proxy (its named evidence). Fill witnessed_by/at/deployment,",
       "set signed_off:true, commit. The promote Environment approval is the second half of the gate.",

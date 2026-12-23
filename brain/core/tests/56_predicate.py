@@ -1,4 +1,4 @@
-"""predicate.v1's cases (core/contracts/predicate.v1/golden/cases.json) through both evaluators: core_when (core/sql/48-predicate.sql) and
+"""predicate.v1's cases (shared/contracts/predicate.v1/golden/cases.json) through both evaluators: core_when (core/sql/48-predicate.sql) and
 automations.holds() (core/api/automations.py). An evaluator case is {ctx, when, clock, expect}; both answer expect on every one. core_when
 gets each case's ctx as written in the file (a number keeps its exponent or fraction, as a stored body does); holds() gets json.loads, as
 the worker reads a body. Every evaluator case's when also passes automations.check_where, find's own check. A check case is {text, expect}:
@@ -9,7 +9,7 @@ from lib import *
 
 AUTO = os.path.join(REPO, "core", "api", "automations.py")
 spec = importlib.util.spec_from_file_location("automations", AUTO); A = importlib.util.module_from_spec(spec); spec.loader.exec_module(A)
-TEXT = open(os.path.join(REPO, "core", "contracts", "predicate.v1", "golden", "cases.json"), encoding="utf-8").read()
+TEXT = open(os.path.join(REPO, "shared", "contracts", "predicate.v1", "golden", "cases.json"), encoding="utf-8").read()
 
 
 class Num(str): pass                                     # a JSON number as written: 1e3 and 1000.0 stay what they are

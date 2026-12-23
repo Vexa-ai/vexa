@@ -42,7 +42,7 @@ flip can never turn calendar sync into an internal-network probe.
 An agent worker holds no API key of its own. For each dispatch, agent-api mints a short-lived
 **delegation token** (`vxd_…`, contract `delegation.v1`) that names the person the worker acts for.
 The worker presents it to the vexa MCP through the gateway; identity verifies it on every request.
-The decision record is [ADR-0045](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0045-a-workers-delegation-token-lives-as-long-as-its-unit.md).
+The decision record is [ADR-0045](https://github.com/Vexa-ai/vexa/blob/main/shared/docs/adr/0045-a-workers-delegation-token-lives-as-long-as-its-unit.md).
 For the request path through the gateway and the MCP, see [MCP server → How it works](/vexa-mcp#how-it-works).
 
 ### Minting and binding
@@ -167,7 +167,7 @@ Revocation therefore lags a unit's end by up to one sweep interval, plus the gra
 ### Admission at identity
 
 The gateway, and flows, resolve every bearer through identity's `POST /internal/validate`
-(`core/identity/services/admin-api/src/admin_api/app/validate.py`). For a `vxd_` bearer, identity:
+(`meetings/identity/src/admin_api/app/validate.py`). For a `vxd_` bearer, identity:
 
 1. refuses it like an unknown token (`401 Invalid token`) unless the caller declared it reads
    delegation answers (`X-Vexa-Internal-Accepts-Delegation: 1`), so an older resolver fails closed;
@@ -198,5 +198,5 @@ refused.
 | Minting, claims and refusals | `core/agent/tests/test_delegation.py` |
 | Recording, revocation at unit end, the grace, cross-person publication | `core/agent/tests/test_delegation_revocation.py` |
 | Refresh at half life, the worker's pick-up, the loud fault on expiry | `core/agent/tests/test_delegation_refresh.py` |
-| Identity's answer for a delegation token | `core/identity/services/admin-api/tests/test_internal_validate_delegation.py` |
-| Live-record admission, revocation and the unreadable store | `core/identity/services/admin-api/tests/test_internal_validate_revocation.py` (`test_a_token_whose_unit_ended_is_refused`, `test_a_token_whose_live_record_is_gone_is_refused`, `test_a_revoked_token_stays_refused_if_its_live_record_lingers`, `test_an_unreachable_store_refuses_the_delegation_token`, `test_an_unreachable_store_does_not_touch_an_api_key`, `test_the_key_is_the_one_agent_api_writes`) |
+| Identity's answer for a delegation token | `meetings/identity/tests/test_internal_validate_delegation.py` |
+| Live-record admission, revocation and the unreadable store | `meetings/identity/tests/test_internal_validate_revocation.py` (`test_a_token_whose_unit_ended_is_refused`, `test_a_token_whose_live_record_is_gone_is_refused`, `test_a_revoked_token_stays_refused_if_its_live_record_lingers`, `test_an_unreachable_store_refuses_the_delegation_token`, `test_an_unreachable_store_does_not_touch_an_api_key`, `test_the_key_is_the_one_agent_api_writes`) |

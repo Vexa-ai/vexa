@@ -1,5 +1,5 @@
 {{- if and .Values.signals.enabled (include "vexa.credentialBrokerEnabled" .) }}
-# Transcript signals (docs/docs/transcript-signals.mdx). OFF by default (signals.enabled). Even when
+# Transcript signals (shared/docs/docs/transcript-signals.mdx). OFF by default (signals.enabled). Even when
 # deployed it calls no model until `_global/POLICIES.md` says `transcript_signals: on` and names a
 # `model_signals`; the model's key is a company secret in the credential broker (role signals).
 # Several replicas are safe: each live meeting is held by one replica under a lease.

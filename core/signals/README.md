@@ -4,7 +4,7 @@ A small, company-chosen model listens to live sources — a meeting's verified t
 messages (a chat with two or more people, with a free rule tier in front of the model) — against
 the **listening brief** the meeting's agent wrote, and wakes that agent through the company's own flow
 when what it heard adds up. Off until `_global/POLICIES.md` says `transcript_signals: on` and names a
-`model_signals`. Operator and user guide: [`docs/docs/transcript-signals.mdx`](../../docs/docs/transcript-signals.mdx).
+`model_signals`. Operator and user guide: [`shared/docs/docs/transcript-signals.mdx`](../../shared/docs/docs/transcript-signals.mdx).
 
 ## Seams
 

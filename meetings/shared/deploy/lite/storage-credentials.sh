@@ -2,7 +2,7 @@
 # storage-credentials.sh <env-file> — make sure <env-file> holds the storage sidecar's root
 # credentials, MINIO_ACCESS_KEY and MINIO_SECRET_KEY, and that neither is a value published in this
 # repository. Each one that is unset, empty or published is minted and written back; a value already
-# set is kept. `make -C deploy/lite up` runs this before it starts the storage sidecar, and recreates
+# set is kept. `make -C meetings/shared/deploy/lite up` runs this before it starts the storage sidecar, and recreates
 # the sidecar when its credentials differ, so an install that ran with the old published pair moves to
 # the minted one (the data volume and every object in it stay). Prints which keys it minted, never a
 # value. The refused list is the one compose's storage, Lite's entrypoint and mint-dev-env.sh refuse.

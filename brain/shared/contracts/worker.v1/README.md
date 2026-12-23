@@ -21,5 +21,5 @@ the same `h` as `mark`.
 
 ## How it is checked
 
-`deploy/bin/contractgoldens`, offline: every golden gets its verdict from the schema; the arguments the schema names are those the
+`shared/deploy/bin/contractgoldens`, offline: every golden gets its verdict from the schema; the arguments the schema names are those the
 functions of core/api/flow.py take; and each accepted answer, given to flow.py as a database answer, comes back as it stands.

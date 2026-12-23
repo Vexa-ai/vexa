@@ -1,4 +1,4 @@
-"""Run INSIDE a booted Lite container (`make -C deploy/lite test` pipes it to `docker exec -i … python3 -`):
+"""Run INSIDE a booted Lite container (`make -C meetings/shared/deploy/lite test` pipes it to `docker exec -i … python3 -`):
 
 * the admin key the services run with is none of the values admin-api refuses as published (its own
   config.v1 `forbidden_values`, read from the image);

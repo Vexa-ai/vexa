@@ -1,9 +1,9 @@
 """view_home_test.py · an Entry's view.home (core, 16 Dec 2026): the page drawn as a home of blocks (head, ask, cards, recent, rows)
 whose kinds, where clauses and texts are all the package's. The loader checks each block whole; the compiler carries the list as
-written into the Type's list_view and the sidebar entry, where the Shell reads it. Run from core/brain/: python3 pkg/tests/view_home_test.py"""
+written into the Type's list_view and the sidebar entry, where the Shell reads it. Run from brain/: python3 pkg/tests/view_home_test.py"""
 import json, os, sys
-BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path[:0] = [BRAIN, os.path.join(BRAIN, "core", "api")]
+BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+sys.path[:0] = [os.path.join(BRAIN, "installer"), os.path.join(BRAIN, "core", "api")]
 from pkg.corepath import packages_root  # noqa: E402
 from pkg import disk
 from pkg.compiler import compile_package

@@ -16,7 +16,7 @@ list.
 
 The one rule beyond shapes: when both fields are set, ``language`` is one of the list. Every input is
 held to it here, the same way the contract's ``validate.mjs`` and identity hold it, against the same
-goldens (``core/meetings/contracts/transcription-language.v1/golden``).
+goldens (``meetings/shared/contracts/transcription-language.v1/golden``).
 """
 from __future__ import annotations
 

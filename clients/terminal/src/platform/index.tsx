@@ -8,7 +8,7 @@
  * `useStore` over React 19's `useSyncExternalStore`.
  *
  * (Foundation lives under src/ as modules; graduates to `@vexa/term-platform` package later — see
- * docs/ARCHITECTURE.md + DECISIONS.md.)
+ * shared/docs/ARCHITECTURE.md + DECISIONS.md.)
  */
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
 import type { ObservableStore, ServiceContainer, ServiceId } from "./core";

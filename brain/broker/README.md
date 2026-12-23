@@ -2,7 +2,7 @@
 
 > **Home and license.** This is the brain's broker (moved from Vexa-ai/vexa `core/agent/services/credential-broker` at
 > `2f0c8360a`). It is covered by the repository's Apache-2.0 `LICENSE`. The folder is self-contained: it builds from this
-> directory alone and holds no secrets. Its tests use the contract and seal vendored here (`contracts/credential-broker.v1`,
+> directory alone and holds no secrets. Its tests use the contract and seal vendored here (`shared/contracts/credential-broker.v1`,
 > `schema.seal.json`). Relative links below (`docs/adr/…`, `core/…`) point into the place it was moved from.
 
 ## Purpose
@@ -69,7 +69,7 @@ What this does and does not stop:
 The end-to-end flows (an agent using a connection, a person consenting, agent-api using a Git
 credential), the two stores and how `VEXA_CONNECTIONS_STORE` selects one, the single-writer table,
 the architecture rules this service meets and the deny tests that prove each protection are in
-[`docs/docs/connections.mdx`](../../../../docs/docs/connections.mdx) under "How it works" and
+[`shared/docs/docs/connections.mdx`](../../shared/docs/docs/connections.mdx) under "How it works" and
 "Why it complies".
 
 ## Contracts
@@ -77,7 +77,7 @@ the architecture rules this service meets and the deny tests that prove each pro
 **Owns:** [`core/agent/contracts/credential-broker.v1`](../../contracts/credential-broker.v1) — the
 signed role assertion and every route's body. `src/credential_broker/assertion.py` is the
 contract's canonical signer, vendored byte-for-byte (`gate:fact-parity`).
-**Consumes:** [`core/gateway/contracts/gateway-identity.v1`](../../../gateway/contracts/gateway-identity.v1)
+**Consumes:** [`meetings/shared/contracts/gateway-identity.v1`](../../../gateway/contracts/gateway-identity.v1)
 — the gateway's signed identity; `src/credential_broker/identity_token.py` is its verifier, vendored
 byte-for-byte.
 **Config:** `src/credential_broker/config.v1.json` (`gate:config-contract`; compose and helm).

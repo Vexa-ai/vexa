@@ -26,12 +26,12 @@ WORKSPACE = {"user_id": 1042, "scopes": ["bot", "tx"], "max_concurrent": 0,
                             "principal_workspace": "ws_1", "on_behalf_of": "43", "bills_to": 42}}
 PRIVATE = {**SHARED, "delegation": {"regime": "human", "workspaces": "*"}}
 
-REPO = pathlib.Path(__file__).resolve().parents[5]
+REPO = pathlib.Path(__file__).resolve().parents[3]
 
 
 def _rows():
     out = []
-    for p in sorted((REPO / "core").rglob("routes.v1.json")):
+    for p in sorted(p for top in ("core", "meetings") for p in (REPO / top).rglob("routes.v1.json")):
         if "node_modules" in p.parts:
             continue
         doc = json.loads(p.read_text())
@@ -65,7 +65,7 @@ def _call(client, user, method, path):
 
 
 def test_every_manifest_row_declares_shared():
-    for p in sorted((REPO / "core").rglob("routes.v1.json")):
+    for p in sorted(p for top in ("core", "meetings") for p in (REPO / top).rglob("routes.v1.json")):
         if "node_modules" in p.parts:
             continue
         for r in json.loads(p.read_text())["routes"]:
@@ -73,9 +73,9 @@ def test_every_manifest_row_declares_shared():
 
 
 def test_the_table_reads_the_declaration_and_refuses_another_word():
-    doc = json.loads((REPO / "core/identity/routes.v1.json").read_text())
+    doc = json.loads((REPO / "meetings/identity/routes.v1.json").read_text())
     assert ("GET", "/user/settings") not in routes_manifest.assemble([doc]).shared_allow
-    bad = {"contract": "routes.v1", "domain": "identity", "owner": "core/identity", "edge": "gateway",
+    bad = {"contract": "routes.v1", "domain": "identity", "owner": "meetings/identity", "edge": "gateway",
            "routes": [{"method": "GET", "path": "/user/x", "scopes": ["bot"], "shared": True}]}
     with pytest.raises(routes_manifest.ManifestError, match="shared must be allow or refuse"):
         routes_manifest.assemble([bad])

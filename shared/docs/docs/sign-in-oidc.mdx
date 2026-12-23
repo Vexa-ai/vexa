@@ -136,7 +136,7 @@ Terminal runs as the same non-root user.
 
 ### Docker Compose
 
-Set the keys in `deploy/compose/.env`:
+Set the keys in `meetings/shared/deploy/compose/.env`:
 
 ```bash
 NEXTAUTH_URL=https://vexa.example.com
@@ -151,7 +151,7 @@ VEXA_SIGNIN_METHODS=oidc
 VEXA_OIDC_CA_FILE=/etc/vexa-oidc/ca.pem
 ```
 
-and mount the CA bundle in `deploy/compose/docker-compose.override.yml`:
+and mount the CA bundle in `meetings/shared/deploy/compose/docker-compose.override.yml`:
 
 ```yaml
 services:
@@ -177,7 +177,7 @@ services:
 | `VEXA_SIGNIN_METHODS` (`terminal.signinMethods`) | every configured door | A comma-separated subset of `google`, `microsoft`, `oidc`, `email`. |
 
 The same keys are listed in [Configuration → Secrets & identity](/configuration#secrets--identity) and in the Helm
-values table ([`deploy/helm/README.md`](https://github.com/Vexa-ai/vexa/blob/main/deploy/helm/README.md#configuration-that-matters)).
+values table ([`meetings/shared/deploy/helm/README.md`](https://github.com/Vexa-ai/vexa/blob/main/meetings/shared/deploy/helm/README.md#configuration-that-matters)).
 
 **The redirect URI is fixed:** `<terminal URL>/api/auth/callback/oidc`. The provider id `oidc` does
 not change with the display name.
@@ -271,7 +271,7 @@ The Terminal stores nothing but its session cookies and NextAuth's short-lived h
 the IdP; NextAuth's `/api/auth/signin/oidc` and `/api/auth/callback/oidc` in the Terminal.
 
 **Configuration.** Declared in `clients/terminal/config.v1.json` (the `VEXA_OIDC_*` family and
-`VEXA_SIGNIN_METHODS`), set by `deploy/compose/docker-compose.yml` and by the chart's
+`VEXA_SIGNIN_METHODS`), set by `meetings/shared/deploy/compose/docker-compose.yml` and by the chart's
 `templates/deployment-terminal.yaml` from `values.yaml` `terminal.oidc` and `terminal.signinMethods`.
 
 ## Why it complies
@@ -322,5 +322,5 @@ All deny tests:
 | Where | Tests |
 |---|---|
 | `clients/terminal/src/app/api/auth/__tests__/oidcSignin.test.ts` | "refuses a token from another issuer before asking admin-api"; "an address the allow-list does not admit is refused (and so is another identity for a bound account)"; "refuses an oidc callback when the provider is not configured"; "refuses an unknown provider outright"; the `refuses %s` identity cases (other issuer, no issuer, no subject, no email, malformed email, unverified email when required); the `refuses %s` configuration cases (http issuer, missing client id or secret, scopes without `openid`, unreadable CA); "the server refuses to start on a half-configured provider"; "request-link and redeem answer 404, and the instance says email_link: false"; "VEXA_SIGNIN_METHODS=oidc removes configured Google and Microsoft providers" |
-| `core/identity/services/admin-api/tests/test_provider_subjects.py` | `test_a_generic_oidc_subject_binds_and_another_is_refused`, `test_the_door_refuses_another_oidc_identity_and_changes_nothing`, `test_only_the_subjects_the_terminal_makes_are_accepted` (malformed `oidc:` subjects) |
-| `deploy/helm/tests/test_template.sh` | "no OIDC wiring by default"; "the OIDC client secret comes from the existing Secret"; the three "refused to render" cases |
+| `meetings/identity/tests/test_provider_subjects.py` | `test_a_generic_oidc_subject_binds_and_another_is_refused`, `test_the_door_refuses_another_oidc_identity_and_changes_nothing`, `test_only_the_subjects_the_terminal_makes_are_accepted` (malformed `oidc:` subjects) |
+| `meetings/shared/deploy/helm/tests/test_template.sh` | "no OIDC wiring by default"; "the OIDC client secret comes from the existing Secret"; the three "refused to render" cases |

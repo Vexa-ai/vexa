@@ -3,7 +3,7 @@
  *  The meeting API refuses a bot with `403 {"detail":{"code":"service_not_allowed","reason":…,
  *  "decision_id":…,"message"?,"action_url"?}}` and reports its own outage as
  *  `503 {"detail":{"code":"service_authority_unavailable",…}}`
- *  (core/meetings/services/meeting-api/src/meeting_api/bot_spawn/router.py). `code` and `reason`
+ *  (meetings/meeting-api/src/meeting_api/bot_spawn/router.py). `code` and `reason`
  *  are for a program to branch on; `message` and `action_url` are for whoever has to DO something
  *  about it, and the deciding service authors both (Vexa-ai/vexa#1532).
  *
@@ -15,7 +15,7 @@
  *  Billing is not the open product's business (Vexa-ai/vexa#1548).
  *
  *  Same rendering as the MCP surface's `render_tool_error`
- *  (core/gateway/services/mcp/src/vexa_mcp/tool_errors.py):
+ *  (meetings/clients/mcp/src/vexa_mcp/tool_errors.py):
  *    · line 1  — `<reason>: <message>` when the decider authored a message; the bare `reason` when
  *                it did not; `HTTP <status> <code>` when it said neither.
  *    · line 2  — `HTTP <status> <code>`, the machine-readable half, always.

@@ -32,7 +32,7 @@ key (core/sql/23-own-ids.sql core_node_key), so each person has one, and a secon
 tool:<this Tool's id>:<own_key> (the core's R2, core/api/mcp.py step_limits); the install fills the id (@seed{tool:<pkg>/<tool>}).
 No space is ever named: a key in any other space (a group's, one the package or the caller picks) is refused here.
 
-A record the person can take back, and give again (core/contracts/toolstep.v1: existing, $account, $open):
+A record the person can take back, and give again (shared/contracts/toolstep.v1: existing, $account, $open):
 
     class AllowAgent(Tool):
         \"\"\"Let the agent read my calls.\"\"\"
@@ -148,12 +148,12 @@ _KEY_PATH = []   # keyed_by's path rule, read once from the pinned core's toolst
 
 
 def key_path():
-    """keyed_by's path rule: the pattern core/contracts/toolstep.v1/toolstep.schema.json gives a create's key.field.path, read
+    """keyed_by's path rule: the pattern shared/contracts/toolstep.v1/toolstep.schema.json gives a create's key.field.path, read
     from the pinned core (corepath), the one source the core's own toolsession.INPUT_KEY_PATH is compiled from too. None when
     the pinned core's toolstep.v1 has no key of inputs yet (before core/keyed-create): then keyed_by is refused."""
     if not _KEY_PATH:
         import json, os
-        from .corepath import core_path; path = core_path("contracts", "toolstep.v1", "toolstep.schema.json")
+        from .corepath import contract_path; path = contract_path("toolstep.v1", "toolstep.schema.json")
         pattern = None
         if os.path.exists(path):
             node = json.load(open(path, encoding="utf-8"))

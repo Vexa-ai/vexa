@@ -41,7 +41,7 @@ import { readSettingBounds, settingOk } from '../src/hot-env.js';
 import { bundleMessage, readTrustedKeys, type BundleKind } from '../src/signed-bundle.js';
 
 const BOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const JOIN = resolve(BOT, '..', '..', 'modules', 'join');
+const JOIN = resolve(BOT, 'modules', 'join');
 const NAME = /^[A-Za-z0-9._-]{1,120}$/;
 
 interface Artifact { kind: BundleKind; sha256: string; api: number; key: string; signature: string; key_id: string; size: number; source: unknown }
@@ -190,7 +190,7 @@ function build(kind: string | undefined, version: string): { kind: BundleKind; v
     if (!captureExports(bytes.toString('utf8')).length) die('the capture script defines no window.VexaBrowserUtils');
     api = captureApi();
   } else return die('build/publish join|capture');
-  return { kind, version, bytes, api, sha256: createHash('sha256').update(bytes).digest('hex'), source: { commit: git('rev-parse', 'HEAD'), dirty: git('status', '--porcelain', '--', '..', '../../modules') !== '' } };
+  return { kind, version, bytes, api, sha256: createHash('sha256').update(bytes).digest('hex'), source: { commit: git('rev-parse', 'HEAD'), dirty: git('status', '--porcelain', '--', '.', '../meeting-api', '../desktop', '../transcription') !== '' } };
 }
 
 // ── commands ──

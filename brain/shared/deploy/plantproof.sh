@@ -1,16 +1,16 @@
 #!/bin/bash
-# deploy/plantproof.sh · the upgrade to this tree's schema step with OLD data planted (an independent run's leftovers), in plain containers.
-#   deploy/plantproof.sh snap <dir>   (where git is) the tree of the previous step (the ledger's commit PREV below) into <dir>
-#   deploy/plantproof.sh run  <dir>   a capped Postgres (PGIMAGE, default postgres:17.12); the previous step's core installed and
+# shared/deploy/plantproof.sh · the upgrade to this tree's schema step with OLD data planted (an independent run's leftovers), in plain containers.
+#   shared/deploy/plantproof.sh snap <dir>   (where git is) the tree of the previous step (the ledger's commit PREV below) into <dir>
+#   shared/deploy/plantproof.sh run  <dir>   a capped Postgres (PGIMAGE, default postgres:17.12); the previous step's core installed and
 #        its API started from <dir>; core/api/plant_test.py plant writes the old shapes through that API; this tree's image runs its
-#        own `migrate` (the real path: deploy/bin/migrate, migration file and all) as a superuser; this tree's API starts; every
+#        own `migrate` (the real path: shared/deploy/bin/migrate, migration file and all) as a superuser; this tree's API starts; every
 #        core_*_check must be 0, plant_test.py check must pass, rights_test must pass, and replay of the record equals the links.
 # The stand database is installed by core/install.sh, so its step is recorded first by hand (migrate's documented adopt path).
 # Capped, uniquely named, removed on exit, self-delete timer (PLANTPROOF_TTL s, 3600). Exit 0 = PASS. Result: results/deploy/plantproof.log
 set -uo pipefail
-cd "$(dirname "$0")/.."
-PREV=1b6534d          # main at schema step 16 (deploy/SCHEMA_SQL 16 1b538c1d21478d7a)
-# repo split: this tree is core/brain/ of the repository; a commit from before the split holds it at its top
+cd "$(dirname "$0")/../.."
+PREV=1b6534d          # main at schema step 16 (shared/deploy/SCHEMA_SQL 16 1b538c1d21478d7a)
+# repo split: this tree is brain/ of the repository; a commit from before the split holds it at its top
 arch() { T=$(git rev-parse --show-toplevel); if git -C "$T" cat-file -e "$1:open" 2>/dev/null; then r="$1:open"; else r="$1^{tree}"; fi; shift; git -C "$T" archive "$r" "$@"; }
 if [ "${1:-}" = snap ]; then D=${2:?dir}; rm -rf "$D"; mkdir -p "$D"; arch $PREV | tar -x -C "$D"; echo "snap: step $(cat "$D/deploy/SCHEMA_SEQ") = $PREV"; exit 0; fi
 [ "${1:-}" = run ] || { sed -n 2,9p "$0"; exit 2; }
@@ -22,8 +22,8 @@ cleanup() { [ -n "${API:-}" ] && kill $API 2>/dev/null; docker rm -f $N >/dev/nu
 trap cleanup EXIT
 fail() { say "FAIL $*"; exit 1; }
 nohup sh -c "sleep $TTL; docker rm -f $N; docker rmi $IMG" >/dev/null 2>&1 &
-[ "$(cat $OLD/deploy/SCHEMA_SEQ)" = $(( $(cat deploy/SCHEMA_SEQ) - 1 )) ] || fail "the snapshot is step $(cat $OLD/deploy/SCHEMA_SEQ), this tree $(cat deploy/SCHEMA_SEQ)"
-docker build -q --memory 2g -f deploy/Dockerfile --build-arg BRAIN_BUILD=$N -t $IMG . >$TMP/b.log 2>&1 || { cat $TMP/b.log; fail "image build"; }
+[ "$(cat $OLD/deploy/SCHEMA_SEQ)" = $(( $(cat shared/deploy/SCHEMA_SEQ) - 1 )) ] || fail "the snapshot is step $(cat $OLD/deploy/SCHEMA_SEQ), this tree $(cat shared/deploy/SCHEMA_SEQ)"
+docker build -q --memory 2g -f shared/deploy/Dockerfile --build-arg BRAIN_BUILD=$N -t $IMG . >$TMP/b.log 2>&1 || { cat $TMP/b.log; fail "image build"; }
 docker run -d --rm --name $N --cpus 2 --memory 2g --memory-swap 2g -e POSTGRES_USER=spike -e POSTGRES_PASSWORD=spike -p 127.0.0.1:$PORT:5432 \
   ${PGIMAGE:-postgres:17.12} -c synchronous_commit=on >/dev/null || fail "postgres"
 for i in $(seq 90); do docker exec $N psql -h 127.0.0.1 -U spike -qtc 'select 1' >/dev/null 2>&1 && break; sleep 1; done; sleep 2
@@ -42,7 +42,7 @@ api $OLD || fail "API of the previous step"
 env $E $PY $NEW/core/api/plant_test.py plant $TMP/state.json >> $LOG 2>&1 || fail "planting (see $LOG)"
 kill $API; API=; sleep 1
 sha=$(cd $OLD && { sha256sum core/sql/[0-9]*.sql 2>/dev/null || shasum -a 256 core/sql/[0-9]*.sql; } | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-16)
-Q < deploy/sql/bookkeeping.sql && Q -c "INSERT INTO brain_deploy.schema_version(seq, sql_sha, build, compat_min) VALUES ($(cat $OLD/deploy/SCHEMA_SEQ), '$sha', 'plantproof-adopt', $(cat $OLD/deploy/SCHEMA_SEQ))" \
+Q < shared/deploy/sql/bookkeeping.sql && Q -c "INSERT INTO brain_deploy.schema_version(seq, sql_sha, build, compat_min) VALUES ($(cat $OLD/deploy/SCHEMA_SEQ), '$sha', 'plantproof-adopt', $(cat $OLD/deploy/SCHEMA_SEQ))" \
   || fail "recording the installed step"
 IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' $N)
 docker run --rm --cpus 1 --memory 512m -e MIGRATE_DSN="host=$IP dbname=brain user=spike password=spike" $IMG migrate >> $LOG 2>&1 || fail "migrate (see $LOG)"

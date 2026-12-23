@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The CALM checker behind gate:calm — the architecture model (architecture.calm.json, FINOS CALM 1.2)
+ * The CALM checker behind gate:calm — the architecture model (shared/docs/calm/architecture.calm.json, FINOS CALM 1.2)
  * is valid CALM, conforms to the meeting-intelligence pattern, and every control it names resolves.
  *
  * Two halves, and the first runs before the second:
@@ -24,8 +24,8 @@ import { spawnSync } from "node:child_process";
 
 export const CALM_CLI_VERSION = "1.65.0";
 export const CALM_SPEC = "https://calm.finos.org/release/1.2/meta/calm.json";
-export const ARCH_FILE = "architecture.calm.json";
-export const PATTERN_FILE = "calm/patterns/meeting-intelligence.pattern.json";
+export const ARCH_FILE = "shared/docs/calm/architecture.calm.json";
+export const PATTERN_FILE = "shared/docs/calm/patterns/meeting-intelligence.pattern.json";
 
 // Every requirement detail under a `controls` block, wherever it sits, with the JSON pointer that
 // names it in calm-cli's own terms (/nodes/<id>/controls/<control>/requirements/<i>).
@@ -49,7 +49,7 @@ export function controlRequirements(doc) {
 function resolveRef(root, ref, what) {
   if (typeof ref !== "string" || !ref) return `${what} is missing`;
   if (/^[a-z][a-z0-9+.-]*:/i.test(ref)) {
-    return `${what} '${ref}' is a URL — ship the schema in calm/controls/ and reference it by repository path (calm-cli fetches remote documents only from allow-listed hosts, so a URL resolves on one machine and not the next)`;
+    return `${what} '${ref}' is a URL — ship the schema in shared/docs/calm/controls/ and reference it by repository path (calm-cli fetches remote documents only from allow-listed hosts, so a URL resolves on one machine and not the next)`;
   }
   if (ref.startsWith("#")) return `${what} '${ref}' is a JSON pointer; the model references its controls by repository path`;
   const abs = resolve(root, ref);

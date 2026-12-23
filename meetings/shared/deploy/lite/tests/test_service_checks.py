@@ -10,8 +10,8 @@ import ast
 import re
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
-APP = ROOT / "core" / "identity" / "services" / "admin-api" / "src" / "admin_api" / "app"
+ROOT = Path(__file__).resolve().parents[5]
+APP = ROOT / "meetings" / "identity" / "src" / "admin_api" / "app"
 CHECK = (Path(__file__).resolve().parent / "service_checks.py").read_text()
 
 

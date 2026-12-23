@@ -22,7 +22,7 @@ transit a vendor's infrastructure. This page collects what a security review ask
   Compose · Lite**, 🟡 **Kubernetes**, where the chart does not yet expose
   `TRANSCRIPTION_MODEL` as a value and you set it on the meeting-api and terminal Deployments
   via `extraEnv`, which the chart's own
-  [known boundaries](https://github.com/Vexa-ai/vexa/blob/main/deploy/helm/README.md) state.
+  [known boundaries](https://github.com/Vexa-ai/vexa/blob/main/meetings/shared/deploy/helm/README.md) state.
   We have not run an install on a genuinely disconnected network, so we do not claim one: what
   a procurement review can hold us to is self-hosted with no egress, not a certified air gap.
 - **Bring your own models.** LLM and speech-to-text endpoints are configuration
@@ -67,7 +67,7 @@ The same check covers every caller:
 A URL that is stored before it is used is checked as written when it is saved. A calendar feed,
 webhook or transcription endpoint that names an internal destination is refused with `422` at save
 time, not at the first fetch. The rule, where it is enforced and its tests are in the
-[`outbound-url.v1` contract](https://github.com/Vexa-ai/vexa/blob/main/deploy/contracts/outbound-url.v1/README.md).
+[`outbound-url.v1` contract](https://github.com/Vexa-ai/vexa/blob/main/meetings/shared/contracts/outbound-url.v1/README.md).
 The deployment's own endpoints (its bundled transcription service, its own model gateway) are
 configuration, not user input, and are not held to it.
 
@@ -124,8 +124,8 @@ uploads should run with bots of the same release.
 
 **Who owns what.** meeting-api mints and verifies MeetingTokens and keeps no token table. The
 runtime signs callbacks; meeting-api verifies them. Code:
-`core/meetings/services/meeting-api/src/meeting_api/meeting_token.py`,
-`core/meetings/services/meeting-api/src/meeting_api/runtime_signature.py` and the runtime's
+`meetings/meeting-api/src/meeting_api/meeting_token.py`,
+`meetings/meeting-api/src/meeting_api/runtime_signature.py` and the runtime's
 `runtime_kernel/caller_auth.py`. Configuration: `ADMIN_TOKEN`, `RUNTIME_API_TOKEN` and
 `MEETING_TOKEN_TTL_SECONDS` in meeting-api's `config.v1.json`.
 
@@ -142,11 +142,11 @@ Deny tests:
 
 | Protection | Test file | Tests |
 |---|---|---|
-| MeetingToken key, claims and session binding | `core/meetings/services/meeting-api/tests/test_meeting_token.py` | `test_the_meeting_token_key_is_derived_from_the_admin_secret`, `test_a_token_signed_with_the_raw_admin_secret_is_refused`, `test_a_token_missing_exp_aud_or_scope_is_refused`, `test_a_token_with_another_aud_scope_or_a_bad_exp_is_refused`, `test_forged_and_expired_tokens_are_refused`, `test_admit_refuses_another_session_or_none`, `test_no_token_is_minted_without_a_session`, `test_the_upload_refuses_a_token_bound_to_no_session`, `test_the_lifecycle_callback_refuses_a_token_bound_to_no_session`, `test_both_doors_refuse_a_token_signed_with_the_raw_admin_secret` |
-| Transcript entries | `core/meetings/services/meeting-api/tests/test_segment_entry_auth.py` | `test_a_bot_cannot_write_another_meetings_transcript`, `test_every_other_entry_is_dropped` |
-| Callbacks fail closed | `core/meetings/services/meeting-api/tests/test_callbacks_fail_closed.py` | `test_no_meeting_token_key_refuses_every_lifecycle_callback`, `test_no_runtime_key_refuses_every_runtime_callback`, `test_the_production_entrypoint_never_opens_the_doors` |
-| Runtime callback signature | `core/meetings/services/meeting-api/tests/test_runtime_callback_signature.py` | `test_the_verifier_matches_the_runtimes_signer`, `test_an_unsigned_forged_stale_misdirected_or_replayed_callback_is_refused`, `test_a_refused_callback_moves_no_meeting` |
-| The runtime's side | `core/runtime/tests/test_caller_auth.py` | `test_every_control_route_refuses_a_caller_without_the_credential`, `test_production_boot_refuses_without_a_token`, `test_the_signature_covers_the_time_the_url_and_the_event`, `test_every_callback_carries_the_runtimes_signature_and_never_its_token` |
+| MeetingToken key, claims and session binding | `meetings/meeting-api/tests/test_meeting_token.py` | `test_the_meeting_token_key_is_derived_from_the_admin_secret`, `test_a_token_signed_with_the_raw_admin_secret_is_refused`, `test_a_token_missing_exp_aud_or_scope_is_refused`, `test_a_token_with_another_aud_scope_or_a_bad_exp_is_refused`, `test_forged_and_expired_tokens_are_refused`, `test_admit_refuses_another_session_or_none`, `test_no_token_is_minted_without_a_session`, `test_the_upload_refuses_a_token_bound_to_no_session`, `test_the_lifecycle_callback_refuses_a_token_bound_to_no_session`, `test_both_doors_refuse_a_token_signed_with_the_raw_admin_secret` |
+| Transcript entries | `meetings/meeting-api/tests/test_segment_entry_auth.py` | `test_a_bot_cannot_write_another_meetings_transcript`, `test_every_other_entry_is_dropped` |
+| Callbacks fail closed | `meetings/meeting-api/tests/test_callbacks_fail_closed.py` | `test_no_meeting_token_key_refuses_every_lifecycle_callback`, `test_no_runtime_key_refuses_every_runtime_callback`, `test_the_production_entrypoint_never_opens_the_doors` |
+| Runtime callback signature | `meetings/meeting-api/tests/test_runtime_callback_signature.py` | `test_the_verifier_matches_the_runtimes_signer`, `test_an_unsigned_forged_stale_misdirected_or_replayed_callback_is_refused`, `test_a_refused_callback_moves_no_meeting` |
+| The runtime's side | `meetings/runtime/tests/test_caller_auth.py` | `test_every_control_route_refuses_a_caller_without_the_credential`, `test_production_boot_refuses_without_a_token`, `test_the_signature_covers_the_time_the_url_and_the_event`, `test_every_callback_carries_the_runtimes_signature_and_never_its_token` |
 
 ## Agent workers
 
@@ -195,15 +195,15 @@ read-only (the mount table is the one source), and an event agent may write none
 |---|---|---|
 | P20: every access is checked, default deny | The ceiling is checked by every resolver of a named workspace; a generated test calls every such route as a worker outside its ceiling | `gate:python` |
 | P23 and ADR-0044: no duplicated fact drifts | The ceiling rule is one file shared by identity and agent-api; the person-in-the-loop rule and its refusal are one file shared by agent-api and meeting-api | `gate:fact-parity` (facts `delegation-token`, `identity-token`) |
-| P7, P18, P21 | A token lives as long as its unit; a turn past its access ends with a typed fault | [ADR-0045](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0045-a-workers-delegation-token-lives-as-long-as-its-unit.md), `gate:python` |
+| P7, P18, P21 | A token lives as long as its unit; a turn past its access ends with a typed fault | [ADR-0045](https://github.com/Vexa-ai/vexa/blob/main/shared/docs/adr/0045-a-workers-delegation-token-lives-as-long-as-its-unit.md), `gate:python` |
 
 Deny tests:
 
 | Protection | Test file | Tests |
 |---|---|---|
 | Workspace ceiling | `core/agent/tests/test_delegation_ceiling_verbs.py` | `test_a_workspace_outside_the_ceiling_is_refused_and_nothing_changes`, `test_an_empty_ceiling_refuses_every_named_workspace`, `test_the_generated_set_does_not_shrink` |
-| Person-only verbs | `core/agent/tests/test_identity_guard.py`, `core/meetings/services/meeting-api/tests/test_regime.py` | `test_a_delegated_worker_without_a_person_is_refused_a_person_verb`, `test_a_present_but_empty_regime_counts_as_delegated` |
-| Meeting reads | `core/identity/services/admin-api/tests/test_delegation_workspaces.py` | `test_a_ceiling_bounded_worker_is_answered_only_the_memberships_inside_it`, `test_a_person_in_the_loop_keeps_every_membership` |
+| Person-only verbs | `core/agent/tests/test_identity_guard.py`, `meetings/meeting-api/tests/test_regime.py` | `test_a_delegated_worker_without_a_person_is_refused_a_person_verb`, `test_a_present_but_empty_regime_counts_as_delegated` |
+| Meeting reads | `meetings/identity/tests/test_delegation_workspaces.py` | `test_a_ceiling_bounded_worker_is_answered_only_the_memberships_inside_it`, `test_a_person_in_the_loop_keeps_every_membership` |
 | flows-api | `core/flows/tests/test_subject_bearer.py` | `test_a_worker_with_nobody_in_the_loop_is_refused_every_person_only_verb`, `test_a_worker_with_nobody_in_the_loop_still_reads_and_reports`, `test_every_route_a_person_reaches_is_classified_for_a_worker` |
 | Token refresh | `core/agent/tests/test_delegation_refresh.py` | `test_a_unit_alive_past_the_ttl_keeps_its_tools`, `test_a_stopped_unit_is_never_refreshed_and_its_token_is_refused`, `test_end_to_end_a_turn_that_outlives_its_token_fails_loud` |
 | Skills and hooks | `core/agent/tests/test_llm_claude_code.py`, `core/agent/tests/test_claude_skills_staging.py` | `test_build_argv_turns_every_hook_off`, `test_a_workspace_skill_grants_no_tools_and_registers_no_hooks`, `test_a_platform_skill_keeps_its_name_over_a_workspace_copy`, `test_a_workspace_skill_past_the_turns_budget_is_not_staged` |
@@ -223,7 +223,7 @@ door does not list.
    publishes it: on compose it is reachable only on the compose network; on Kubernetes it has its
    own ClusterIP Service (`gateway-door`), and a NetworkPolicy admits only the flows Pods, the
    signals service and the terminal. The door exists only where `VEXA_FLOWS_SERVICE_KEY` is set.
-2. **A fixed allow-list.** `FLOWS_OUTBOUND` in `core/gateway/services/gateway/src/gateway/service_door.py`
+2. **A fixed allow-list.** `FLOWS_OUTBOUND` in `meetings/gateway/src/gateway/service_door.py`
    names every call flows makes, by domain, method and path. A call on it is forwarded to agent-api,
    admin-api or crm-api over the internal tier, naming the subject flows asked for. Anything else is
    `403 not_on_the_allow_list` and never leaves the gateway. Token minting (`/admin/*`), connections
@@ -272,9 +272,9 @@ Deny tests:
 
 | Protection | Test file | Tests |
 |---|---|---|
-| No token for anybody | `core/gateway/services/gateway/tests/test_service_door.py` | `test_the_flows_credential_cannot_obtain_a_token_for_anybody` |
-| No calendar or mail | `core/gateway/services/gateway/tests/test_service_door.py` | `test_the_flows_credential_cannot_read_a_calendar` |
-| Off-list routes | `core/gateway/services/gateway/tests/test_service_door.py` | `test_routes_off_the_list_are_refused`, `test_a_path_cannot_climb_out_of_a_listed_route`, `test_only_the_subject_crosses_never_a_scope_a_class_or_a_delegation` |
+| No token for anybody | `meetings/gateway/tests/test_service_door.py` | `test_the_flows_credential_cannot_obtain_a_token_for_anybody` |
+| No calendar or mail | `meetings/gateway/tests/test_service_door.py` | `test_the_flows_credential_cannot_read_a_calendar` |
+| Off-list routes | `meetings/gateway/tests/test_service_door.py` | `test_routes_off_the_list_are_refused`, `test_a_path_cannot_climb_out_of_a_listed_route`, `test_only_the_subject_crosses_never_a_scope_a_class_or_a_delegation` |
 | Flows holds no impersonation secret | `core/flows/tests/test_flows_holds_no_impersonation_secret.py` | every test in the file |
 
 ## Private data stays out of shared surfaces
@@ -339,7 +339,7 @@ Deny tests:
 | Reads mark the session, persisted | `core/agent/tests/test_sec_deny_policy_taint.py` | `test_private_read_marks_session_private`, `test_private_mark_survives_restart`, `test_agent_message_from_marked_session_is_held`, `test_post_meeting_run_cannot_read_other_attendees_held_writes` |
 | Labels, restart, fail closed, held store, every surface | `core/agent/tests/test_d6_privacy_taint.py` | 17 tests |
 | The worker's commit seam | `core/agent/tests/test_private_writes_commit.py` | `test_an_unreadable_mark_holds`, `test_the_mark_survives_a_worker_idle_exit`, `test_the_commit_body_of_a_marked_session_is_never_the_reply`, `test_a_roster_edited_by_the_turn_does_not_shrink_its_audience` |
-| The edge | `core/gateway/services/gateway/tests/test_privacy_mark.py`, `core/gateway/services/mcp/tests/test_privacy_report.py` | all |
+| The edge | `meetings/gateway/tests/test_privacy_mark.py`, `meetings/clients/mcp/tests/test_privacy_report.py` | all |
 | CRM writes and cards | `core/crm/tests/test_privacy_hold.py` | all |
 
 ## Untrusted triggers: routines, mail and room calls
@@ -412,7 +412,7 @@ Deny tests (security review 2026-10-17):
 | Room signal turns propose (deny test 10) | `core/agent/tests/test_sec_deny_rooms.py` | `test_room_signal_turn_cannot_write_pages_directly` |
 | Audience survives refresh (deny test 4) | `core/agent/tests/test_sec_deny_rooms.py` | `test_cross_org_room_token_keeps_audience_after_refresh` |
 | No attendee desk in a write-up (deny test 9) | `core/agent/tests/test_sec_deny_policy_taint.py` | `test_post_meeting_run_cannot_read_other_attendees_held_writes` |
-| Unattended turns leave the live bot alone | `core/meetings/services/meeting-api/tests/test_live_bot_verbs_unattended.py`, `core/agent/tests/test_unattended_bot_verbs.py` | every test in both files |
+| Unattended turns leave the live bot alone | `meetings/meeting-api/tests/test_live_bot_verbs_unattended.py`, `core/agent/tests/test_unattended_bot_verbs.py` | every test in both files |
 | The rest of this section | `core/flows/tests/test_s1e_security_floor.py`, `core/agent/tests/test_s1e_security_floor.py` | every test in both files |
 
 ## Decisions on cards: who moves an obligation
@@ -516,13 +516,13 @@ content, so the terminal treats them as untrusted input in the reader's own sign
 | A canvas frame opens no WebRTC; its foreign navigation is refused | `clients/terminal/src/canvas/__tests__/frameLockdown.test.ts` | every test in the file |
 | A canvas view carries nothing out: the canvas origin, the door, the frame's script policy | `clients/terminal/src/app/api/__tests__/frameDoor.test.ts`, `clients/terminal/src/app/__tests__/canvasOrigin.test.ts`, `clients/terminal/src/app/__tests__/contentSecurityPolicy.test.ts`; in a browser, `clients/terminal/scripts/canvas-isolation.mjs` | every test in the first two files; `describe("the Meeting Canvas on an origin of its own (TERMINAL_CANVAS_ORIGIN)")` |
 | A link signs in only its own browser | `clients/terminal/src/app/api/auth/__tests__/redeem.test.ts` | `describe("bound to the browser that asked (S03T-3)")` |
-| No session from a key; sign-ins end | `core/identity/services/admin-api/tests/test_session_credential.py`, `test_sign_in_expiry_backfill_pg.py` | `test_a_legacy_login_key_is_never_traded_for_a_session`, `test_sign_in_credentials_with_no_end_end_with_their_cookie` |
-| The websocket key travels outside the URL | `core/gateway/services/gateway/tests/test_ws_key_subprotocol.py` | every test in the file |
+| No session from a key; sign-ins end | `meetings/identity/tests/test_session_credential.py`, `test_sign_in_expiry_backfill_pg.py` | `test_a_legacy_login_key_is_never_traded_for_a_session`, `test_sign_in_credentials_with_no_end_end_with_their_cookie` |
+| The websocket key travels outside the URL | `meetings/gateway/tests/test_ws_key_subprotocol.py` | every test in the file |
 
 ## Tracing a session
 
 Every control-plane service writes one JSON object per log line, in one shape
-([`logevent.v1`](https://github.com/Vexa-ai/vexa/tree/main/core/gateway/contracts/logevent.v1)). Two ids
+([`logevent.v1`](https://github.com/Vexa-ai/vexa/tree/main/meetings/shared/contracts/logevent.v1)). Two ids
 let you follow what an agent did:
 
 | Id | What it is | Where it comes from |
@@ -556,12 +556,12 @@ yet.
 
 | Artifact | What it gives a reviewer |
 |---|---|
-| [`architecture.calm.json`](https://github.com/Vexa-ai/vexa/blob/main/architecture.calm.json) | Machine-readable architecture (FINOS **CALM**): every service, data carrier, and flow — drift-gated in CI. See [Architecture as Code](/architecture/architecture-as-code). |
-| [`SECURITY.md`](https://github.com/Vexa-ai/vexa/blob/main/SECURITY.md) | Vulnerability reporting policy and contact. |
-| [`security-insights.yml`](https://github.com/Vexa-ai/vexa/blob/main/security-insights.yml) | OpenSSF Security Insights manifest. |
-| [`license-exceptions.json`](https://github.com/Vexa-ai/vexa/blob/main/license-exceptions.json) | FINOS license gating: deps are Category-A permissive; every exception is explicit and reasoned. |
+| [`shared/docs/calm/architecture.calm.json`](https://github.com/Vexa-ai/vexa/blob/main/shared/docs/calm/architecture.calm.json) | Machine-readable architecture (FINOS **CALM**): every service, data carrier, and flow — drift-gated in CI. See [Architecture as Code](/architecture/architecture-as-code). |
+| [`.github/SECURITY.md`](https://github.com/Vexa-ai/vexa/blob/main/.github/SECURITY.md) | Vulnerability reporting policy and contact. |
+| [`.github/security-insights.yml`](https://github.com/Vexa-ai/vexa/blob/main/.github/security-insights.yml) | OpenSSF Security Insights manifest. |
+| [`shared/docs/licenses/license-exceptions.json`](https://github.com/Vexa-ai/vexa/blob/main/shared/docs/licenses/license-exceptions.json) | FINOS license gating: deps are Category-A permissive; every exception is explicit and reasoned. |
 | [`LICENSE`](https://github.com/Vexa-ai/vexa/blob/main/LICENSE) | Apache-2.0. |
-| CI gates | Isolation, contract seals, config contract, license audit, and a full-stack readiness proof run on every push (`scripts/gates.mjs`). |
+| CI gates | Isolation, contract seals, config contract, license audit, and a full-stack readiness proof run on every push (`shared/checks/gates.mjs`). |
 
 If you are the person who has to sign off on this dependency, [Architecture review](/architecture/evaluation)
 is the guided read of that table — what each artifact proves, what it does not, and
@@ -575,6 +575,6 @@ open-core stack. Track both on the [status page](/roadmap/status).
 
 ## Reporting a vulnerability
 
-Follow [`SECURITY.md`](https://github.com/Vexa-ai/vexa/blob/main/SECURITY.md) — report
+Follow [`.github/SECURITY.md`](https://github.com/Vexa-ai/vexa/blob/main/.github/SECURITY.md) — report
 privately to the maintainer contact listed there; please do not open public issues for
 security reports.

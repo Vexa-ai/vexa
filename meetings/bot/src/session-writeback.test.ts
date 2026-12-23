@@ -27,8 +27,8 @@ import { isSessionProfilePath } from '@vexa/remote-browser';
 import { writeBackSession, shouldWriteBack, createSignInEvidence, observeLifecycle } from './session-writeback.js';
 import { parseInvocation, type Invocation } from './config.js';
 
-// src/ → ../../../contracts/session-profile.v1 (meetings/services/bot/src → meetings/contracts/…)
-const CONTRACT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'contracts', 'session-profile.v1');
+// src/ → ../../shared/contracts/session-profile.v1 (meetings/bot/src → meetings/shared/contracts/…)
+const CONTRACT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'shared', 'contracts', 'session-profile.v1');
 const sessionProfileSchema = JSON.parse(readFileSync(join(CONTRACT, 'session-profile.schema.json'), 'utf8'));
 const contractAjv = new Ajv2020({ strict: false, allErrors: true });
 contractAjv.addSchema(sessionProfileSchema);

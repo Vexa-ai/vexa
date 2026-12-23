@@ -3,14 +3,10 @@
 # Open-core scope: core/ services + modules, packages/, and the terminal client. (The full
 # product's integrations/, sdks/, tools/, and dashboard clients are not part of this repo.)
 packages:
-  - "core/runtime"
-  - "core/gateway"
-  - "core/meetings/services/*"
-  - "core/meetings/modules/*"
+  - "meetings/*"
+  - "meetings/bot/modules/*"
   - "core/agent/services/*"
   - "core/agent/modules/*"
-  - "core/identity/services/*"
-  - "core/identity/modules/*"
   - "clients/terminal"
 # Build scripts pnpm may run (pnpm ≥10 blocks postinstall by default). esbuild
 # ships the native binary our TS test runner (tsx) needs; onnxruntime-node (+ its
@@ -36,7 +32,7 @@ overrides:
   # decompression-bomb DoS), GHSA-8238-w5pm-2374, GHSA-c6fg-446q-cg94, GHSA-p634-w6r4-rjp2,
   # GHSA-j5f4-cc29-5x44 (SUID bits kept) and GHSA-vwc7-r8mq-g2x9 (extraction follows symlinks).
   # Reached only in onnxruntime-node's postinstall unpack of its own runtime archive
-  # (security/known-advisories.md). Held to ^0.6.
+  # (shared/docs/security/known-advisories.md). Held to ^0.6.
   "adm-zip@<0.6.1": "^0.6.1"
   # nanoid <3.3.18: custom/non-secure generators can loop indefinitely. Enters via postcss.
   # Held to ^3 — nanoid 4+ is ESM-only and postcss requires the 3.x CJS build.
@@ -54,8 +50,8 @@ overrides:
   # sharp is replaced, not floored: @huggingface/transformers imports it at module scope for its IMAGE
   # pipeline, the audio-only mixed lane never calls it, and the real package loads libvips
   # (LGPL-3.0-or-later; FINOS Category X). The stand-in throws a typed ImageBackendAbsent on any call
-  # (core/meetings/modules/no-image-backend). gate:image-licenses fails if libvips is locked again.
-  "sharp": "link:./core/meetings/modules/no-image-backend"
+  # (meetings/bot/modules/no-image-backend). gate:image-licenses fails if libvips is locked again.
+  "sharp": "link:./meetings/bot/modules/no-image-backend"
   # protobufjs >=7.5.0 <=7.6.4: DoS via infinite loop. Enters via onnxruntime-web under
   # @huggingface/transformers. Held to ^7 — 8.x is a major bump transformers has not adopted.
   "protobufjs@>=7.5.0 <7.6.5": "^7.6.5"

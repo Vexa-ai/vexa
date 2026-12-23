@@ -1,7 +1,7 @@
 """Envelope + HMAC signing + the WebhookSink delivery port.
 
 Derived from the parent's `webhook_delivery.py` + `webhooks.py`, reimplemented clean.
-The wire shape is sealed in `meetings/contracts/webhook.v1`.
+The wire shape is sealed in `meetings/shared/contracts/webhook.v1`.
 
 The HMAC scheme is the parent's exactly: `sha256=<hmac_sha256(secret, "<ts>." + body)>`
 in `X-Webhook-Signature`, with the unix-seconds `X-Webhook-Timestamp` it was computed

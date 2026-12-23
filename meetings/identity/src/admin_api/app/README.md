@@ -26,7 +26,7 @@ internal `X-Internal-Secret`) and assembles the routers below.
   instance) and who may claim the admin role, plus the lists' grammar. `main.py` serves it as
   `POST /internal/signin-admission` and `POST /internal/bootstrap-admin`; the admin-edited half of the
   allow-list is the `signin` platform setting.
-- `signin_wire.py` — GENERATED from `core/identity/contracts/signin.v1` (`gen.mjs`): the sign-in
+- `signin_wire.py` — GENERATED from `meetings/shared/contracts/signin.v1` (`gen.mjs`): the sign-in
   wire's reason vocabularies and bounds, shared with the terminal's `signinWire.ts`.
 - `claim_code.py` — the one-time admin claim code: issued at boot (`__main__.py`) and on
   `release-admin`, logged, stored as a digest in the `admin_claim` row, spent by the claim that uses it.
@@ -36,4 +36,4 @@ internal `X-Internal-Secret`) and assembles the routers below.
   write, and the one-shot import off `.settings.json`.
 - `events.py` — the best-effort publish of `onboarding.completed` into flows.
 
-_Governed by `docs/docs/governance/architecture.mdx`. This folder owns one concern; its public surface is its `index`/contract; it may depend only on what the dependency-rules allow._
+_Governed by `shared/docs/docs/governance/architecture.mdx`. This folder owns one concern; its public surface is its `index`/contract; it may depend only on what the dependency-rules allow._

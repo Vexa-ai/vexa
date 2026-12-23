@@ -103,4 +103,4 @@ a hosted hard-spend-cap claim.
 `VEXA_AUTO_JOIN_BLOCK` (parsed at boot) and the owner's `auto_join_block` from bot-context. A due row
 whose organiser, an invitee or the link's host matches is stamped (`data.auto_join_error`, counter
 `blocked`) and never spawned. `POST /bots` is not affected. Docs:
-[Calendar sync → Enterprise settings](../../../../../../../docs/docs/how-to/calendar-sync.mdx).
+[Calendar sync → Enterprise settings](../../../../../shared/docs/docs/how-to/calendar-sync.mdx).

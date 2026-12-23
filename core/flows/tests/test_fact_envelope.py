@@ -1,6 +1,6 @@
 """event.v2's sealed fact envelope (PRD 0.13.4 D8) — the canonical helper and its goldens.
 
-Offline. The vendored copies under `src/` are the ones imported; parity (`scripts/parity.json`,
+Offline. The vendored copies under `src/` are the ones imported; parity (`shared/checks/parity.json`,
 `fact-envelope`, `fact-keys`) holds them byte-identical to the contract's canonical copies, and the
 last test here says so too, so a drift fails this suite before it fails the gate.
 """

@@ -30,7 +30,7 @@ test("frozen map hash accepts exact bytes and rejects altered or truncated bytes
 });
 
 test("v0.12.18 frozen map pins exactly 10 top and 19 platform identities", async () => {
-  const raw = await readFile(new URL("../releases/v0.12.18/candidate-images.json", import.meta.url));
+  const raw = await readFile(new URL("../docs/releases/v0.12.18/candidate-images.json", import.meta.url));
   assert.equal(
     verifyCandidateMapHash(
       raw,

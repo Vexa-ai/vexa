@@ -16,7 +16,7 @@ import time
 import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from where import OPEN, PACKAGES, SAMPLES
+from where import INSTALLER, PACKAGES, SAMPLES
 
 from pkg import hot, wire
 from pkg.disk import folders, from_disk
@@ -92,7 +92,7 @@ tmp = tempfile.mkdtemp()
 try:
     child = subprocess.Popen([sys.executable, "-c", "import sys,time; sys.path.insert(0, %r)\nfrom pkg.hot import Lock\n"
                               "with Lock('https://brain.test', 'other-session', folder=%r):\n print('held', flush=True); time.sleep(60)"
-                              % (OPEN, tmp)], stdout=subprocess.PIPE, text=True)
+                              % (INSTALLER, tmp)], stdout=subprocess.PIPE, text=True)
     child.stdout.readline()
     t = time.time()
     try:

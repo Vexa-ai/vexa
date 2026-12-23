@@ -11,8 +11,8 @@ enters Redis, and admits the entry only when the signature holds, the token is v
 ``meeting_id`` is the token's.
 
 THIS FILE IS VENDORED byte for byte into meeting-api (``collector/segment_entry.py``) and the compose
-stack test (``deploy/compose/tests/_segment_entry.py``); ``gate:fact-parity`` (fact
-``segment-entry-signer``) compares the copies. Edit the copy in ``core/meetings/contracts/transcript.v1/``
+stack test (``meetings/shared/deploy/compose/tests/_segment_entry.py``); ``gate:fact-parity`` (fact
+``segment-entry-signer``) compares the copies. Edit the copy in ``meetings/shared/contracts/transcript.v1/``
 and copy it out. The bot's TypeScript twin (``bot/src/adapters/transcript-redis.ts`` ``entryAuth``) is
 held to it by the contract's ``SignedEntryVector`` golden. Standard library only.
 """

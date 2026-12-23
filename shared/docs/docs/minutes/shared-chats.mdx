@@ -433,7 +433,7 @@ once, run the migration where agent-api runs:
 docker compose exec agent-api python -m control_plane.session_migrate --dry-run
 
 # Helm
-kubectl exec deploy/<release>-vexa-agent-api -- python -m control_plane.session_migrate --dry-run
+kubectl exec meetings/shared/deploy/<release>-vexa-agent-api -- python -m control_plane.session_migrate --dry-run
 
 # Vexa Lite: agent-api runs under supervisord; the command takes the store settings the entrypoint
 # set (read from PID 1's environment as data, so a value holding a quote or a space is passed intact)
@@ -530,9 +530,9 @@ workspaces, narrowed to what everyone in the chat can read.
 |---|---|
 | `core/agent/tests/test_shared_routes.py` · `test_every_served_route_declares_shared`, `test_an_undeclared_route_fails_the_check`, `test_the_allow_set_is_exactly_the_reviewed_one`, `test_a_shared_token_is_refused_on_every_route_not_declared_allow`, `test_a_workspace_principal_is_refused_even_without_the_shared_header`, `test_the_served_tool_manifest_stamps_every_tool_from_the_same_table`, `test_a_shared_worker_attaches_named_tools_only_and_never_the_bare_prefix` | D3: every route declares `shared`; a shared token is refused every route not declared `allow`; the MCP manifest and the worker apply the same table |
 | `core/agent/tests/test_sec_deny_rooms.py` · `test_room_turn_cannot_read_owner_person_wide_routes`, `test_room_turn_toolbelt_offers_no_person_wide_tool`, `test_room_turn_token_is_the_workspace_principal_when_switched_on`, `test_room_member_text_is_fenced_in_mention_turn` | C1 (security review 2026-10-17): a room's turn reads none of the owner's person-wide routes, is offered no person-wide tool, runs as the workspace principal when switched on (and gets no token when identity cannot name it), and other members' text is fenced as untrusted (M3) |
-| `core/gateway/services/gateway/tests/test_shared_routes_edge.py` | D3 at the gateway: every row of every domain declares `shared`; a shared delegation or a workspace principal is refused on every re-entry row not declared `allow`, with nothing forwarded; identity's settings doors refuse a room token |
-| `core/gateway/services/mcp/tests/test_sec_deny_shared_toolbelt.py` | the MCP edge shows a shared caller no person-wide tool |
-| `core/agent/tests/test_workspace_principal.py`; `core/identity/services/admin-api/tests/test_workspace_principal.py` | D2: the minter's refusals, the refresh carrying the principal and the audience, identity's table checks, the principal is never the admin, and identity's person doors refuse a shared or workspace token |
+| `meetings/gateway/tests/test_shared_routes_edge.py` | D3 at the gateway: every row of every domain declares `shared`; a shared delegation or a workspace principal is refused on every re-entry row not declared `allow`, with nothing forwarded; identity's settings doors refuse a room token |
+| `meetings/clients/mcp/tests/test_sec_deny_shared_toolbelt.py` | the MCP edge shows a shared caller no person-wide tool |
+| `core/agent/tests/test_workspace_principal.py`; `meetings/identity/tests/test_workspace_principal.py` | D2: the minter's refusals, the refresh carrying the principal and the audience, identity's table checks, the principal is never the admin, and identity's person doors refuse a shared or workspace token |
 | `core/agent/tests/test_session_turn.py` · `test_the_leak_rule_founder_scenario`, `test_a_non_participant_is_refused`, `test_a_viewer_cannot_post` | the leak rule and the session gate |
 | `core/agent/tests/test_session_access.py` · `test_a_shared_turn_mounts_only_the_intersection_and_its_tools_reach_no_further` | mounts and the tools' ceiling |
 | `core/agent/tests/test_session_routes.py` · `test_a_member_adding_someone_starts_their_own_chat_and_outsiders_get_404`, `test_the_stream_never_relays_the_conversation_to_the_browser` | the routes |
@@ -546,7 +546,7 @@ workspaces, narrowed to what everyone in the chat can read.
 | `core/agent/tests/test_private_writes_held.py` · `test_a_private_read_holds_the_write_into_a_shared_workspace`, `test_entity_upsert_is_held_the_same_way`, `test_the_agent_cannot_confirm_its_own_write`, `test_the_person_confirms_that_one_write_once`; `test_private_writes_commit.py` · `test_a_turn_that_read_mail_is_held_from_the_shared_workspace`, `test_the_mark_outlives_the_turn`, `test_the_person_confirms_and_it_is_written_once` | a session that read private sources writes no shared page unless the person confirms that one write |
 | `core/agent/tests/test_shared_turn_reads.py` · `test_a_shared_turn_is_refused_every_person_wide_read` | agent-api refuses a shared turn its connections and meeting routes |
 | `core/agent/services/credential-broker/tests/test_unwatched_regime.py` · `test_gmail_and_calendar_reads_are_refused_on_a_shared_turn`, `test_a_shared_turn_is_refused_every_connection_verb` | the broker refuses Gmail, Calendar and every connection verb |
-| `core/meetings/services/meeting-api/tests/test_regime.py` · `test_a_shared_turn_is_refused_the_person_s_meetings` | meeting-api refuses meetings and transcripts |
+| `meetings/meeting-api/tests/test_regime.py` · `test_a_shared_turn_is_refused_the_person_s_meetings` | meeting-api refuses meetings and transcripts |
 | `core/flows/tests/test_subject_bearer.py` · `test_a_shared_turn_is_refused_every_flows_route` | flows-api refuses flows, reactions, timeline and queue |
 | `core/agent/tests/test_session_sync.py` · `test_a_worker_naming_a_foreign_session_is_refused`, `test_a_second_concurrent_turn_in_a_session_is_refused_up_front` | a foreign save and a second turn |
 | `core/agent/tests/test_session_routes.py` · `test_a_store_error_on_a_shared_own_thread_is_503`, `test_a_busy_session_is_a_typed_409`, `test_history_carries_a_refused_save` | fail closed, the 409 and the fault |
@@ -568,8 +568,8 @@ workspaces, narrowed to what everyone in the chat can read.
 |---|---|
 | `core/agent/tests/test_access_sessions_share.py` · `test_the_newcomer_cannot_read_the_private_session` | someone not in a chat reads none of its lines (`404`) |
 | `core/agent/tests/test_shared_chat_live.py` · `test_a_line_carries_the_person_s_words_never_the_terminal_s_context` | the others see only what the person wrote |
-| `core/meetings/services/meeting-api/tests/test_shared_transcript_read.py` · `test_a_private_meeting_stays_refused_in_a_shared_chat`, `test_a_meeting_in_a_workspace_outside_the_shared_ceiling_stays_refused`, `test_search_and_lists_stay_refused_in_a_shared_chat`, `test_someone_outside_the_workspace_does_not_find_it_by_its_link` | transcript reads from a shared chat, and by link |
-| `core/meetings/services/meeting-api/tests/test_regime.py` · `test_a_shared_turn_may_not_send_a_bot_into_a_workspace_outside_its_ceiling` | bots from a shared chat |
+| `meetings/meeting-api/tests/test_shared_transcript_read.py` · `test_a_private_meeting_stays_refused_in_a_shared_chat`, `test_a_meeting_in_a_workspace_outside_the_shared_ceiling_stays_refused`, `test_search_and_lists_stay_refused_in_a_shared_chat`, `test_someone_outside_the_workspace_does_not_find_it_by_its_link` | transcript reads from a shared chat, and by link |
+| `meetings/meeting-api/tests/test_regime.py` · `test_a_shared_turn_may_not_send_a_bot_into_a_workspace_outside_its_ceiling` | bots from a shared chat |
 
 ## Related
 

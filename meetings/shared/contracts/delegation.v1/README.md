@@ -117,12 +117,12 @@ before its next turn. The replaced token is not revoked while the unit runs; it 
 or with the unit. A unit that has ended is never refreshed.
 
 The whole lifecycle — minting, refresh, revocation and admission — is described for operators in
-`docs/docs/architecture/identity-and-trust.mdx` (§ Worker delegation tokens).
+`shared/docs/docs/architecture/identity-and-trust.mdx` (§ Worker delegation tokens).
 
 ## Files
 
 - `delegation.py` — the minter and the verifier. Standard library only, and **vendored byte for
-  byte** into `core/agent/shared/` and `core/identity/services/admin-api/src/admin_api/`;
+  byte** into `core/agent/shared/` and `meetings/identity/src/admin_api/`;
   `gate:fact-parity` (fact `delegation-token`) compares the three. Edit this one and copy it out.
 - `delegation.schema.json` — the header, the claims, the refusal reasons and the vector shapes.
 - `golden/` — claims, minting vectors and refusal vectors, made with a published test key.

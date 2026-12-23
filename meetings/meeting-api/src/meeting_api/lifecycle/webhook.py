@@ -48,7 +48,7 @@ TYPED_EVENT_BY_STATUS: Dict[BotStatus, str] = {
 
 
 def _load_webhook_schema() -> dict:
-    rel = Path("meetings") / "contracts" / "webhook.v1" / "webhook.schema.json"
+    rel = Path("meetings") / "shared" / "contracts" / "webhook.v1" / "webhook.schema.json"
     for parent in Path(__file__).resolve().parents:
         candidate = parent / rel
         if candidate.is_file():

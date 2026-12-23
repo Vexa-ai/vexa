@@ -49,7 +49,7 @@
 //
 //     SECURITY FINDINGS STAY PRIVATE. The marker and its comment carry only the verdict, a finding
 //     count (`findings=<n>`, optional) and the sha — never a finding, a path, a payload or an
-//     exploit. The findings themselves stay in the private channel SECURITY.md describes until
+//     exploit. The findings themselves stay in the private channel .github/SECURITY.md describes until
 //     fixed and released (coordinated disclosure); this repo is public and so is every PR comment.
 //
 // THE HEAD. Every row is judged against one sha: the commit the check is posted for. A
@@ -82,7 +82,12 @@ const REPO = process.env.GITHUB_REPOSITORY;
 const IS_MAIN = import.meta.url === pathToFileURL(process.argv[1] || "").href;
 if (IS_MAIN && !REPO) { console.error("merge-card-gate: GITHUB_REPOSITORY required"); process.exit(2); }
 
-const RUNTIME_PREFIXES = ["core/", "clients/terminal/", "deploy/compose/", "deploy/lite/", "libs/"];
+const RUNTIME_PREFIXES = ["core/", "meetings/", "brain/", "clients/terminal/", "libs/"];
+const NOT_RUNTIME = [
+  "meetings/clients/dashboard/", "meetings/clients/transcript-rendering/", "meetings/clients/extension/", "meetings/clients/python/",
+  "meetings/transcription/deploy/", "meetings/shared/deploy/helm/", "meetings/shared/deploy/storage/",
+  "meetings/shared/deploy/bank-profile/", "meetings/shared/deploy/bin/",
+];
 const RUNTIME_FILES = ["package.json", "pnpm-lock.yaml"];
 
 // Every API call is an argv to `gh`, never a shell string: logins read from comments reach it.
@@ -110,7 +115,7 @@ function touchesRuntime(num, api = ghj) {
     const files = api(`repos/${REPO}/pulls/${num}/files?per_page=100&page=${page}`);
     for (const f of files) {
       const p = f.filename;
-      if (RUNTIME_FILES.includes(p) || RUNTIME_PREFIXES.some((pre) => p.startsWith(pre))) return true;
+      if (RUNTIME_FILES.includes(p) || (RUNTIME_PREFIXES.some((pre) => p.startsWith(pre)) && !NOT_RUNTIME.some((pre) => p.startsWith(pre)))) return true;
     }
     if (files.length < 100) break;
   }

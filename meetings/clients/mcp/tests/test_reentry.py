@@ -19,7 +19,7 @@ from conftest import API_KEY, GATEWAY_URL, FakeGateway, meetings_assembly
 
 SIGNED = "v1.c2lnbmVkLWNsYWltcw.c2lnbmF0dXJl"
 OUT = "x-vexa-internal-mcp-identity"
-REPO = pathlib.Path(__file__).resolve().parents[5]
+REPO = pathlib.Path(__file__).resolve().parents[4]
 
 
 def _session(client, extra):

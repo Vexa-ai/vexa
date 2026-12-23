@@ -1,4 +1,4 @@
-# deploy/bank-profile/manifests — what the bank's platform team sets up
+# meetings/shared/deploy/bank-profile/manifests — what the bank's platform team sets up
 
 Applied by `../run.sh up` as the cluster admin, before anyone installs Vexa; never part of the chart.
 

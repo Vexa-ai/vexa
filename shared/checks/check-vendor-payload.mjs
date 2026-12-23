@@ -14,8 +14,8 @@
  *                 and any archive under the native runtime's tree (`native-meeting/`). Repository-wide,
  *                 from `git ls-files`.
  *   excluded      the `native-sdk-exclusion` block is present in `.gitignore`, the root `.dockerignore`
- *                 and `deploy/lite/Dockerfile.lite.dockerignore`, and the three are one fact:
- *                 `scripts/parity.json` carries it as an ENFORCED fact over exactly those files, and it
+ *                 and `meetings/shared/deploy/lite/Dockerfile.lite.dockerignore`, and the three are one fact:
+ *                 `shared/checks/parity.json` carries it as an ENFORCED fact over exactly those files, and it
  *                 holds. The block DENIES BY DEFAULT under `native-meeting/native/` (a list of names
  *                 admits an SDK unpacked under any other name; security pass 3, D-11) and re-includes only
  *                 tracked, non-payload files. Git must ignore payload-shaped and unknown names there.
@@ -31,9 +31,9 @@
  *                 reason (the bot's manifest declares the vendor-neutral capture decoder the operator-run
  *                 probes resolve through it).
  *   logged        every native library a tracked `binding.gyp` links has a row in
- *                 `license-exceptions.json`: `operatorSupplied` for the optional runtime, `categoryB` for a
+ *                 `shared/docs/licenses/license-exceptions.json`: `operatorSupplied` for the optional runtime, `categoryB` for a
  *                 weak-copyleft library. An `operatorSupplied` row names the sealed contracts its
- *                 subprocess speaks, and each must be sealed in `contracts.seal.json`.
+ *                 subprocess speaks, and each must be sealed in `shared/checks/seals/contracts.seal.json`.
  *
  * The dockerignore half of `excluded` is proved through parity, not by a docker matcher: the three
  * blocks are byte-identical, git proves the semantics on the `.gitignore` copy, and the block uses only
@@ -47,16 +47,16 @@ import { devNull } from "node:os";
 import { checkFact, loadManifest, MANIFEST_PATH as PARITY_MANIFEST } from "./check-parity.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const DEFAULT_ROOT = join(HERE, "..");
+const DEFAULT_ROOT = join(HERE, "..", "..");
 
-export const NATIVE_ROOT = "core/meetings/services/bot/runtime/native-meeting";
+export const NATIVE_ROOT = "meetings/bot/runtime/native-meeting";
 export const NATIVE_DIR = `${NATIVE_ROOT}/native`;
 export const DENY_LINE = `${NATIVE_DIR}/*`;
 export const PARITY_FACT_ID = "native-sdk-exclusion";
-export const EXCLUSION_FILES = [".gitignore", ".dockerignore", "deploy/lite/Dockerfile.lite.dockerignore"];
+export const EXCLUSION_FILES = [".gitignore", ".dockerignore", "meetings/shared/deploy/lite/Dockerfile.lite.dockerignore"];
 export const BLOCK_RE = /^# >>> native-sdk-exclusion[^\n]*\n([\s\S]*?)^# <<< native-sdk-exclusion[^\n]*$/m;
-export const EXCEPTIONS_FILE = "license-exceptions.json";
-export const SEAL_FILE = "contracts.seal.json";
+export const EXCEPTIONS_FILE = "shared/docs/licenses/license-exceptions.json";
+export const SEAL_FILE = "shared/checks/seals/contracts.seal.json";
 
 // A path is a native payload by its name alone: the check must hold before anyone opens the file.
 export function isPayload(path) {
@@ -78,23 +78,23 @@ export function isPayload(path) {
 // Names that mean "the native path" wherever they appear in what a stock install builds or runs.
 export const PATH_NEEDLES = /native-meeting|zoom_sdk_wrapper|zoom_wrapper|meetingsdk|zoom_meeting_sdk|zoom_sdk\.h|qt_libs|ZOOM_SDK_|@vexa\/zoom-sdk-capture|@vexa\/join\/node|sdk-join\.v1|sdk-capture\.v1/;
 export const REFERENCE_SCOPES = [
-  "core/meetings/services/bot/src/",
-  "core/meetings/services/bot/package.json",
-  "core/meetings/services/bot/Dockerfile",
-  "core/meetings/services/bot/Dockerfile.mock",
-  "core/meetings/services/bot/entrypoint.sh",
-  "core/meetings/services/meeting-api/src/",
-  "core/runtime/src/",
-  "deploy/compose/",
-  "deploy/helm/",
-  "deploy/lite/",
+  "meetings/bot/src/",
+  "meetings/bot/package.json",
+  "meetings/bot/Dockerfile",
+  "meetings/bot/Dockerfile.mock",
+  "meetings/bot/entrypoint.sh",
+  "meetings/meeting-api/src/",
+  "meetings/runtime/src/",
+  "meetings/shared/deploy/compose/",
+  "meetings/shared/deploy/helm/",
+  "meetings/shared/deploy/lite/",
 ];
 // A mention of the native path in a stock file that is a reviewed decision, not wiring: the file, the
 // one name it may carry, and why. Anything else in the file is still checked.
 export const SANCTIONED = [
-  { path: "core/meetings/services/bot/package.json", needle: "@vexa/zoom-sdk-capture",
+  { path: "meetings/bot/package.json", needle: "@vexa/zoom-sdk-capture",
     reason: "the vendor-neutral TypeScript decoder of sdk-capture.v1 frames, which the operator-run probes under native-meeting/ resolve through the bot package; it links nothing, and no stock entrypoint imports it (the bot's src/ is in scope)" },
-  { path: "core/meetings/services/bot/package.json", needle: "runtime/native-meeting/test/*.test.mjs",
+  { path: "meetings/bot/package.json", needle: "runtime/native-meeting/test/*.test.mjs",
     reason: "the bot's test scripts run the native path's offline tests (its IPC and contracts, with a fake addon); they load no SDK and are no entrypoint" },
 ];
 // What loads a native addon: a `require` of a `.node` file, of the wrapper, or of the addon path the
@@ -224,7 +224,7 @@ export function checkVendorPayload(root = DEFAULT_ROOT) {
   const subprocesses = new Set((() => { try { return (JSON.parse(read(EXCEPTIONS_FILE) || "{}").operatorSupplied || []).map((r) => r.subprocess).filter(Boolean); } catch { return []; } })());
   let loaders = 0;
   for (const p of tracked.filter(isCode)) {
-    if (p.startsWith("scripts/check-vendor-payload")) continue;
+    if (p.startsWith("shared/checks/check-vendor-payload")) continue;
     const text = read(p);
     if (text === null) continue;
     text.split("\n").forEach((line, i) => {

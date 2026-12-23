@@ -1,6 +1,6 @@
 """pkg.connections · a Connection: an outside service a package declares, reached only through the broker.
 
-A Connection class holds literal lines. Its body is broker.v1's `connection` (core/contracts/broker.v1): name, host, auth,
+A Connection class holds literal lines. Its body is broker.v1's `connection` (shared/contracts/broker.v1): name, host, auth,
 key_header, headers, grant_days, sign_in, hook and calls, and it is checked against that sealed schema at build, so a package cannot ship
 a Connection the broker refuses. Two lines are Base's and never go into that body, whose every object is closed:
 
@@ -24,14 +24,14 @@ import os
 from dataclasses import dataclass, field
 
 from .load import Refused, is_docstring, literal
-from .corepath import core_path
+from .corepath import contract_path
 
 BODY = ("name", "host", "auth", "key_header", "headers", "grant_days", "sign_in", "hook", "calls")
 BASE_LINES = ("interval", "events", "tier")
 TIERS = ("public", "private")
 DEFAULT_TIER = "private"           # a source with no declared tier is private
 EVENT_PATH = "fact.body.event_type"        # where an event kind is read, as the broker's own connect event carries it
-SCHEMA = core_path("contracts", "broker.v1", "broker.schema.json")   # brain/core when materialised, else the repo's core/
+SCHEMA = contract_path("broker.v1", "broker.schema.json")   # brain/core when materialised, else the repo's core/
 
 
 @dataclass

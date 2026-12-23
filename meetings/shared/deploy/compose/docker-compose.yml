@@ -1,5 +1,5 @@
 name: vexa-v012
-# v0.12 control plane (P4). The carved analog of deploy/compose/docker-compose.yml (0.11):
+# v0.12 control plane (P4). The carved analog of meetings/shared/deploy/compose/docker-compose.yml (0.11):
 # postgres:17 + valkey:8 + storage (versitygw) + storage-init infra, then the four long-running Python services —
 # admin-api · runtime · meeting-api · gateway — each building its own slim uv-based image.
 # Improvement over 0.11: EVERY service carries a healthcheck and depends_on waits on
@@ -26,7 +26,7 @@ services:
         case "$$REDIS_PASSWORD" in
           ""|vexa-internal-secret|lite-internal-secret|changeme|change-me|CHANGE-ME|default|secret|password)
             echo "redis: REDIS_PASSWORD is unset or a value published in the Vexa repository - refusing to start." >&2
-            echo "  Run deploy/compose/mint-dev-env.sh (make up does), or set REDIS_PASSWORD in .env (openssl rand -hex 32)." >&2
+            echo "  Run meetings/shared/deploy/compose/mint-dev-env.sh (make up does), or set REDIS_PASSWORD in .env (openssl rand -hex 32)." >&2
             exit 1;;
         esac
         exec docker-entrypoint.sh valkey-server --appendonly yes --appendfsync everysec --requirepass "$$REDIS_PASSWORD"
@@ -58,8 +58,8 @@ services:
         case "$$POSTGRES_PASSWORD" in
           ""|postgres|password|vexa-internal-secret|lite-internal-secret|changeme|change-me|CHANGE-ME|default|secret)
             echo "postgres: DB_PASSWORD is unset or a value published in the Vexa repository - refusing to start." >&2
-            echo "  New install: run deploy/compose/mint-dev-env.sh (make up does), or set DB_PASSWORD in .env (openssl rand -hex 32)." >&2
-            echo "  Existing data: make -C deploy/compose rotate-db-password (it sets a new one in .env and inside the database)." >&2
+            echo "  New install: run meetings/shared/deploy/compose/mint-dev-env.sh (make up does), or set DB_PASSWORD in .env (openssl rand -hex 32)." >&2
+            echo "  Existing data: make -C meetings/shared/deploy/compose rotate-db-password (it sets a new one in .env and inside the database)." >&2
             exit 1;;
         esac
         exec docker-entrypoint.sh "$$@"
@@ -112,13 +112,13 @@ services:
         case "$$ROOT_ACCESS_KEY" in
           ""|vexa-access-key|vexa-secret-key|minioadmin|changeme|change-me|CHANGE-ME|default|secret|password)
             echo "storage: MINIO_ACCESS_KEY is unset or a value published in the Vexa repository - refusing to start." >&2
-            echo "  Run deploy/compose/mint-dev-env.sh (make up does); it mints a pair into .env, or replaces a published one." >&2
+            echo "  Run meetings/shared/deploy/compose/mint-dev-env.sh (make up does); it mints a pair into .env, or replaces a published one." >&2
             exit 1;;
         esac
         case "$$ROOT_SECRET_KEY" in
           ""|vexa-access-key|vexa-secret-key|minioadmin|changeme|change-me|CHANGE-ME|default|secret|password)
             echo "storage: MINIO_SECRET_KEY is unset or a value published in the Vexa repository - refusing to start." >&2
-            echo "  Run deploy/compose/mint-dev-env.sh (make up does); it mints a pair into .env, or replaces a published one." >&2
+            echo "  Run meetings/shared/deploy/compose/mint-dev-env.sh (make up does); it mints a pair into .env, or replaces a published one." >&2
             exit 1;;
         esac
         mkdir -p /srv/vexa-storage/data /srv/vexa-storage/iam && exec versitygw --port :9000 --health /health --iam-dir /srv/vexa-storage/iam --quiet posix /srv/vexa-storage/data
@@ -138,7 +138,7 @@ services:
     restart: unless-stopped
 
   storage-init:
-    # Checks the endpoint meeting-api uses (deploy/storage/storage_init.py, with its Python + boto3):
+    # Checks the endpoint meeting-api uses (meetings/shared/deploy/storage/storage_init.py, with its Python + boto3):
     # ensures the bucket exists and PUTs/GETs/DELETEs a probe under .vexa-storage-init/, comparing bytes.
     # Any failure holds meeting-api back. When authenticated bots point BOT_S3_ENDPOINT here, also
     # creates their scoped account and a bucket policy that makes it read-only on
@@ -146,8 +146,8 @@ services:
     # Likewise admin-api's photos account (VEXA_PHOTOS_S3_*): list/read/write/delete on person-photos/
     # only, in the same bucket policy when the buckets coincide.
     build:
-      context: ../..
-      dockerfile: core/meetings/services/meeting-api/Dockerfile
+      context: ../../../..
+      dockerfile: meetings/meeting-api/Dockerfile
     image: vexaai/vexa-meeting-api:${IMAGE_TAG:-dev}
     entrypoint: ["python", "/vexa-storage-tools/storage_init.py"]
     depends_on:
@@ -187,7 +187,7 @@ services:
     # deploy can start each new version beside the old one instead of stopping it first.
     # admin-api still converges on boot too; on an unchanged schema both are no-ops.
     build:
-      context: ../../core/identity/services/admin-api
+      context: ../../../identity
       dockerfile: Dockerfile
     image: vexaai/vexa-admin-api:${IMAGE_TAG:-dev}
     command: ["python", "-m", "admin_api.migrate"]
@@ -209,7 +209,7 @@ services:
     # the agent_session* tables only — and the tables themselves, then exits. agent-api waits for it
     # and logs in as that role; it never holds the admin credential and runs no DDL.
     build:
-      context: ../..
+      context: ../../../..
       dockerfile: core/agent/services/agent-api/Dockerfile
     image: vexaai/vexa-agent-api:${IMAGE_TAG:-dev}
     command: ["python", "-m", "control_plane.session_schema", "init"]
@@ -238,7 +238,7 @@ services:
   crm-init:
     profiles: ["crm"]
     build:
-      context: ../../core/crm
+      context: ../../../../core/crm
       dockerfile: Dockerfile
     image: vexaai/vexa-crm:${IMAGE_TAG:-dev}
     command: ["python", "-m", "crm.migrate", "init"]
@@ -263,7 +263,7 @@ services:
   crm-api:
     profiles: ["crm"]
     build:
-      context: ../../core/crm
+      context: ../../../../core/crm
       dockerfile: Dockerfile
     image: vexaai/vexa-crm:${IMAGE_TAG:-dev}
     ports:
@@ -302,7 +302,7 @@ services:
   crm-outbox:
     profiles: ["crm"]
     build:
-      context: ../../core/crm
+      context: ../../../../core/crm
       dockerfile: Dockerfile
     image: vexaai/vexa-crm:${IMAGE_TAG:-dev}
     command: ["python", "-m", "crm.outbox", "--watch"]
@@ -332,7 +332,7 @@ services:
   fact-seal-keys:
     profiles: ["crm"]
     build:
-      context: ../../core/crm
+      context: ../../../../core/crm
       dockerfile: Dockerfile
     image: vexaai/vexa-crm:${IMAGE_TAG:-dev}
     user: "0:0"
@@ -346,7 +346,7 @@ services:
   # ─── Core services ────────────────────────────────────────────────────────────────────────────
   admin-api:
     build:
-      context: ../../core/identity/services/admin-api
+      context: ../../../identity
       dockerfile: Dockerfile
     image: vexaai/vexa-admin-api:${IMAGE_TAG:-dev}
     ports:
@@ -441,7 +441,7 @@ services:
 
   runtime:
     build:
-      context: ../../core/runtime
+      context: ../../../runtime
       dockerfile: Dockerfile
     image: vexaai/vexa-runtime:${IMAGE_TAG:-dev}
     # The runtime spawns bot containers via the host Docker socket (DockerBackend → socket API,
@@ -516,7 +516,7 @@ services:
       # The workspace store as the RUNTIME serves it: what backs it (the named volume agent-api also
       # mounts) and where it sits inside a worker. A workload spec cannot move either; every mount a
       # spec declares must sit under the target. The target must equal agent-api's
-      # VEXA_WORKSPACES_DIR and its mount of agent-workspaces (deploy/compose/tests hold them equal).
+      # VEXA_WORKSPACES_DIR and its mount of agent-workspaces (meetings/shared/deploy/compose/tests hold them equal).
       # The only out-of-store source a spec may name is agent-api's _global tier, when an operator
       # keeps it outside the store (RUNTIME_EXTRA_MOUNT_SOURCES).
       # s3 workspace backend: VEXA_WORKSPACE_RUNTIME_SOURCE=emptyDir: — workers bind nothing and
@@ -577,7 +577,7 @@ services:
   # `profiles` keeps it out of `up`; `command: true` makes an accidental start a no-op.
   agent-worker:
     build:
-      context: ../..
+      context: ../../../..
       dockerfile: core/agent/worker/Dockerfile
     image: vexaai/vexa-agent-worker:${IMAGE_TAG:-dev}
     profiles: ["build-only"]
@@ -588,7 +588,7 @@ services:
     # /api/sessions, /health. Wider build context (the carve root) to vendor the sealed schemas it
     # validates by path. The unit WORKER is a separate runtime.v1 `agent` workload (claude-in-container).
     build:
-      context: ../..
+      context: ../../../..
       dockerfile: core/agent/services/agent-api/Dockerfile
     image: vexaai/vexa-agent-api:${IMAGE_TAG:-dev}
     ports:
@@ -682,7 +682,7 @@ services:
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
       # ANTHROPIC_AUTH_TOKEN + ANTHROPIC_BASE_URL come from env_file (below), NOT environment: — an
       # `environment:` entry interpolates the AMBIENT SHELL first, so a host `export ANTHROPIC_BASE_URL`
-      # silently shadowed deploy/compose/.env and a prod 401 followed (OpenRouter token → api.anthropic.com).
+      # silently shadowed meetings/shared/deploy/compose/.env and a prod 401 followed (OpenRouter token → api.anthropic.com).
       # env_file reads the value literally from .env; the shell can no longer override it (single source of truth).
       - ANTHROPIC_MODEL=${ANTHROPIC_MODEL:-}
       - ANTHROPIC_DEFAULT_OPUS_MODEL=${ANTHROPIC_DEFAULT_OPUS_MODEL:-}
@@ -851,7 +851,7 @@ services:
   # header and no key of its own: API keys arrive sealed in the route. The harness's MCP toolbelt
   # goes the same way, so the delegation bearer is never in a file the model's shell can read. A
   # SUBSCRIPTION route does not come here for its model calls: a consumer credential is read only by
-  # the vendor's own CLI (docs/docs/model-credentials-licensing.mdx).
+  # the vendor's own CLI (shared/docs/docs/model-credentials-licensing.mdx).
   model-proxy:
     image: vexaai/vexa-agent-api:${IMAGE_TAG:-dev}
     command: ["python", "-m", "control_plane.model_proxy"]
@@ -879,8 +879,8 @@ services:
       # Wider context (the v0.12 carve root) than the other services: meeting_api validates at the
       # seam and loads the sealed invocation/lifecycle/webhook/runtime/schedule schemas BY PATH, so
       # those frozen contract files are vendored into the image (see the Dockerfile).
-      context: ../..
-      dockerfile: core/meetings/services/meeting-api/Dockerfile
+      context: ../../../..
+      dockerfile: meetings/meeting-api/Dockerfile
     image: vexaai/vexa-meeting-api:${IMAGE_TAG:-dev}
     ports:
       - "127.0.0.1:${MEETING_API_PORT:-18080}:8080"
@@ -982,7 +982,7 @@ services:
       # The meetings→flows publish edge (config.v1 publish-edge, meeting_api/events.py) —
       # meeting-api telling flows a bot it dispatched went active / completed, best-effort and
       # swallowed on failure, the same as admin-api's onboarding.completed edge just below it in
-      # spirit (this file has no admin-api block above to point at, so: deploy/compose/
+      # spirit (this file has no admin-api block above to point at, so: meetings/shared/deploy/compose/
       # docker-compose.yml's admin-api service, VEXA_FLOWS_API_URL line). Empty here is the no-flows
       # profile — a deployment with no flows domain still runs meetings exactly as one with a
       # flows domain does, and the fact stays out of `whats_waiting` rather than the boot refusing.
@@ -998,7 +998,7 @@ services:
       - MINIO_SECRET_KEY=${MINIO_SECRET_KEY:-}
       - MINIO_BUCKET=${MINIO_BUCKET:-vexa}
       - MINIO_SECURE=${MINIO_SECURE:-false}
-      # Hot bots (core/meetings/contracts/bot-hot.v1): off unless a source is named.
+      # Hot bots (meetings/shared/contracts/bot-hot.v1): off unless a source is named.
       - VEXA_BOT_HOT_SOURCE=${VEXA_BOT_HOT_SOURCE:-}
       - VEXA_BOT_HOT_KEYS=${VEXA_BOT_HOT_KEYS:-}
       - LOG_LEVEL=${LOG_LEVEL:-info}
@@ -1049,8 +1049,8 @@ services:
       # THE REPO ROOT, like meeting-api and agent-api. The edge reads each domain's
       # routes.v1.json BY PATH at import (routes_manifest.py), so the image must carry the
       # manifests of the domains it fronts; a context scoped to the service cannot reach them.
-      context: ../..
-      dockerfile: core/gateway/services/gateway/Dockerfile
+      context: ../../../..
+      dockerfile: meetings/gateway/Dockerfile
     image: vexaai/vexa-gateway:${IMAGE_TAG:-dev}
     ports:
       - "127.0.0.1:${API_GATEWAY_HOST_PORT:-18056}:8000"
@@ -1161,8 +1161,8 @@ services:
   # stack wrote as root is handed over too.
   identity-keys:
     build:
-      context: ../..
-      dockerfile: core/gateway/services/gateway/Dockerfile
+      context: ../../../..
+      dockerfile: meetings/gateway/Dockerfile
     image: vexaai/vexa-gateway:${IMAGE_TAG:-dev}
     user: "0:0"
     command: ["sh", "-c", "python /app/src/gateway/identity_token.py keygen /keys/signing/key.pem /keys/public/key.pem && chown 10001:10001 /keys/signing/key.pem"]
@@ -1184,8 +1184,8 @@ services:
   # its volume and restart the stack (that producer and the gateway then load the new pair).
   subject-ticket-keys:
     build:
-      context: ../..
-      dockerfile: core/gateway/services/gateway/Dockerfile
+      context: ../../../..
+      dockerfile: meetings/gateway/Dockerfile
     image: vexaai/vexa-gateway:${IMAGE_TAG:-dev}
     user: "0:0"
     command: ["sh", "-c", "for i in meetings agent mail; do python /app/src/gateway/identity_token.py keygen /keys/$$i/key.pem /keys/public/$$i.pem || exit 1; done && chown 10001:10001 /keys/meetings/key.pem /keys/mail/key.pem"]
@@ -1218,7 +1218,7 @@ services:
   flows-api:
     build:
       # The repo ROOT: the image COPYs core/flows/src AND the behavior showcase at behavior/.
-      context: ../..
+      context: ../../../..
       dockerfile: core/flows/Dockerfile
     image: vexaai/vexa-flows:${IMAGE_TAG:-dev}
     command: ["python", "-m", "flows_integrations.flows_api"]
@@ -1398,7 +1398,7 @@ services:
   flows-mailbox:
     profiles: ["mailbox"]
     build:
-      context: ../..
+      context: ../../../..
       dockerfile: core/flows/Dockerfile
     image: vexaai/vexa-flows:${IMAGE_TAG:-dev}
     command: ["python", "-m", "flows_integrations.mailbox"]
@@ -1574,7 +1574,7 @@ services:
   # reasoning the comment on flows-api's own depends_on block gives for what it names.
   flows-worker:
     build:
-      context: ../..
+      context: ../../../..
       dockerfile: core/flows/Dockerfile
     image: vexaai/vexa-flows:${IMAGE_TAG:-dev}
     command: ["python", "-m", "flows_worker"]
@@ -1736,7 +1736,7 @@ services:
   # local debugging (bypasses the edge, so it bypasses the edge's auth too).
   mcp:
     build:
-      context: ../../core/gateway/services/mcp
+      context: ../../../clients/mcp
       dockerfile: Dockerfile
     image: vexaai/vexa-mcp:${IMAGE_TAG:-dev}
     ports:
@@ -1839,7 +1839,7 @@ services:
   # The terminal is the front door for humans; the gateway remains the API front door for programmatic use.
   terminal:
     build:
-      context: ../../clients/terminal
+      context: ../../../../clients/terminal
       dockerfile: Dockerfile
       args:
         # Google Analytics 4 measurement id, baked into the client bundle at build time (NEXT_PUBLIC_*).
@@ -1906,7 +1906,7 @@ services:
       # sign-in link, so a published default would let anybody sign in. The terminal also refuses
       # to start on a value shorter than 32 bytes or one published in this repository.
       # `make all` mints one into .env; by hand: openssl rand -hex 32
-      - NEXTAUTH_SECRET=${NEXTAUTH_SECRET:?NEXTAUTH_SECRET is required - set it in deploy/compose/.env (openssl rand -hex 32)}
+      - NEXTAUTH_SECRET=${NEXTAUTH_SECRET:?NEXTAUTH_SECRET is required - set it in meetings/shared/deploy/compose/.env (openssl rand -hex 32)}
       # Optional: a separate key for the emailed sign-in link (32+ bytes, different from
       # NEXTAUTH_SECRET). Unset, the link key is derived from NEXTAUTH_SECRET.
       - MAGIC_LINK_SECRET=${MAGIC_LINK_SECRET:-}
@@ -1942,7 +1942,7 @@ services:
       # Set the issuer to turn it on; then the client id and secret are required or the terminal
       # refuses to start. Register ${NEXTAUTH_URL}/api/auth/callback/oidc at the provider. For an
       # internal PKI, mount the CA bundle in a docker-compose.override.yml and name it here.
-      # Guide: docs/docs/sign-in-oidc.mdx.
+      # Guide: shared/docs/docs/sign-in-oidc.mdx.
       - VEXA_OIDC_ISSUER=${VEXA_OIDC_ISSUER:-}
       - VEXA_OIDC_CLIENT_ID=${VEXA_OIDC_CLIENT_ID:-}
       - VEXA_OIDC_CLIENT_SECRET=${VEXA_OIDC_CLIENT_SECRET:-}
@@ -2014,7 +2014,7 @@ services:
     # Same image as credential-broker (its Python is all this needs); the build is repeated so a
     # fresh `up --build` resolves it locally whichever of the two compose creates first.
     build:
-      context: ../../core/agent/services/credential-broker
+      context: ../../../../core/agent/services/credential-broker
       dockerfile: Dockerfile
     image: vexaai/vexa-credential-broker:${IMAGE_TAG:-dev}
     user: "0:0"
@@ -2040,7 +2040,7 @@ services:
     restart: "no"
   credential-broker:
     build:
-      context: ../../core/agent/services/credential-broker
+      context: ../../../../core/agent/services/credential-broker
       dockerfile: Dockerfile
     image: vexaai/vexa-credential-broker:${IMAGE_TAG:-dev}
     environment:
@@ -2107,11 +2107,11 @@ services:
   # It does nothing until `_global/POLICIES.md` says `transcript_signals: on` and names a
   # `model_signals`. The model's key lives in the credential broker (`python -m
   # credential_broker.signals_key put <name>` in that container); SIGNALS_OPENROUTER_API_KEY is read
-  # only with VEXA_ENV=dev. docs/docs/transcript-signals.mdx.
+  # only with VEXA_ENV=dev. shared/docs/docs/transcript-signals.mdx.
   signals:
     profiles: ["signals"]
     build:
-      context: ../../core/signals
+      context: ../../../../core/signals
       dockerfile: Dockerfile
     image: vexaai/vexa-signals:${IMAGE_TAG:-dev}
     environment:
@@ -2198,7 +2198,7 @@ services:
   # the stack. No search code is built into, or redistributed inside, any vexaai/* artifact, so no
   # AGPL source-offer obligation attaches to Vexa's Apache-2.0 images — the obligation rests with
   # the upstream image the operator runs. A deliberate, reviewed sidecar allowance, declared in
-  # image-licenses.json (ADR-0004).
+  # shared/docs/licenses/image-licenses.json (ADR-0004).
   #
   # OFF by default: the harness speaks to ANY endpoint of this shape, and plenty of deployments
   # already run one or pay for Brave instead. Start it explicitly:
@@ -2206,7 +2206,7 @@ services:
   # Then name it to the harness in .env (the runtime forwards these into every spawned worker):
   #     VEXA_SEARCH_URL=http://searxng:8080
   #     VEXA_SEARCH_DIALECT=searxng
-  # See docs/docs/agent-web-search.mdx. Kubernetes operators run their own; there is no chart
+  # See shared/docs/docs/agent-web-search.mdx. Kubernetes operators run their own; there is no chart
   # component for this, by the same reasoning.
   searxng:
     profiles: ["search"]
@@ -2248,7 +2248,7 @@ services:
   # embedded TURN on 3478/udp serves networks that allow UDP but block the media range
   # (LIVEKIT_TURN_ENABLED=true), and TURN over TLS (LIVEKIT_TURN_TLS_PORT + a certificate for
   # LIVEKIT_TURN_DOMAIN) serves networks that block UDP altogether.
-  # Docs: docs/docs/minutes/calls.mdx. Lite does not carry calls.
+  # Docs: shared/docs/docs/minutes/calls.mdx. Lite does not carry calls.
   livekit:
     profiles: ["calls"]
     # PINNED BY DIGEST (= livekit/livekit-server:v1.13.11). Bump it on purpose, never implicitly.

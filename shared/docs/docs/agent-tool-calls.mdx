@@ -103,7 +103,7 @@ and a reply with no tool calls is never cut off.
    settings (`core/agent/shared/config.py`), and `VEXA_AGENT_MAX_TOOL_CALLS_CHAT` from the
    `chat_turn_max_tool_calls` policy when one is on file (`core/agent/control_plane/turn_budget.py`).
 2. **Spawn.** The runtime starts the worker and forwards the budget settings listed above from its own
-   environment (`WORKER_FORWARD_ENV` in `core/runtime/src/runtime_kernel/workload_env.py`).
+   environment (`WORKER_FORWARD_ENV` in `meetings/runtime/src/runtime_kernel/workload_env.py`).
 3. **The loop.** The harness (`core/agent/llm/openai_agent.py`) reads the kind of turn and its
    budget, then sends the conversation to the model, runs the tool calls it returns, and feeds the
    results back.
@@ -126,7 +126,7 @@ the rest through the deployment environment.
 **Contracts.** The events are the frozen unit event types in `core/agent/llm/ports.py`. `steps`,
 `budget`, `reason` and `act` are optional fields on `done`, so a client that does not know them still
 reads the turn. Config keys are declared in `core/agent/control_plane/config.v1.json` and
-`core/runtime/src/runtime_kernel/config.v1.json`.
+`meetings/runtime/src/runtime_kernel/config.v1.json`.
 
 ## Why it complies
 
@@ -155,6 +155,6 @@ Tests:
 | Where | Tests |
 |---|---|
 | `core/agent/tests/test_llm_openai_agent.py` | `test_chat_continues_past_40_without_replaying_or_refusing_calls`, `test_auto_continuation_keeps_time_limit`, `test_chat_continuation_stops_after_the_configured_number_of_windows`, `test_no_continuations_means_the_hard_cap`, `test_the_default_bound_is_finite`, `test_tool_call_budget_stops_the_turn_and_answers_every_call`, `test_a_turn_that_spends_its_budget_says_so_and_offers_to_continue`, `test_a_chat_turn_at_its_budget_reports_progress_instead_of_a_silent_cut`, `test_a_wrap_up_that_fails_still_ends_the_turn_with_a_line`, `test_the_refused_calls_carry_their_tool_name`, `test_agent_api_declares_the_harness_defaults_and_stamps_them_into_every_worker`, `test_agent_api_refuses_a_malformed_continuation_bound_at_boot`, `test_the_allow_set_is_enforced_at_EXECUTION_not_only_at_advertisement`, `test_file_tools_refuse_a_path_outside_the_mounts` |
-| `core/runtime/tests/test_forwarded_env_parity.py` | `test_all_three_backends_forward_the_same_set` |
+| `meetings/runtime/tests/test_forwarded_env_parity.py` | `test_all_three_backends_forward_the_same_set` |
 | `core/agent/tests/test_turn_budget_policy.py` | the default is 40; the `_global` key sets the budget; a workspace or a person only narrows; an unreadable value is 40; dispatch stamps the effective value |
 | `clients/terminal/src/surfaces/__tests__/budgetStop.test.tsx` | "ends with a visible line naming the budget and the count"; "offers a Continue act that re-submits the SAME TARGET with 'continue where you stopped'"; "draws no control when the turn stopped for something there is no continuing" |

@@ -181,7 +181,7 @@ path from step 3 on, without steps 6 and 7.
    it reads delegation answers. Identity verifies the signature, audience and expiry, checks the live
    record in Redis, and answers with the person, scopes `bot` and `tx`, the person's workspaces
    narrowed to the ceiling, and the `delegation` block. The `/mcp` row in
-   `core/gateway/services/mcp/routes.v1.json` says `"delegation": true`, so the gateway admits it
+   `meetings/clients/mcp/routes.v1.json` says `"delegation": true`, so the gateway admits it
    there.
 5. **The gateway forwards to the MCP service** with a signed identity, `X-Vexa-Identity`
    (`gateway-identity.v1`), that carries the same person and delegation.
@@ -212,9 +212,9 @@ path from step 3 on, without steps 6 and 7.
 | Which routes admit a worker | each domain's `routes.v1.json` | the gateway assembles them at boot |
 | Which tools exist | each domain's `mcp.tools.v1.json` | the MCP assembles the tool list at start-up |
 
-**Contracts and routes.** `delegation.v1` (`core/identity/contracts/delegation.v1/`),
-`gateway-identity.v1` (`core/gateway/contracts/gateway-identity.v1/`), `routes.v1`, `mcp.tools.v1`
-(`core/gateway/contracts/mcp.tools.v1/`), and identity's `POST /internal/validate`.
+**Contracts and routes.** `delegation.v1` (`meetings/shared/contracts/delegation.v1/`),
+`gateway-identity.v1` (`meetings/shared/contracts/gateway-identity.v1/`), `routes.v1`, `mcp.tools.v1`
+(`meetings/shared/contracts/mcp.tools.v1/`), and identity's `POST /internal/validate`.
 
 **Configuration.** agent-api: `VEXA_MCP_URL`, `VEXA_MCP_DELEGATION_SECRET`,
 `VEXA_MCP_DELEGATION_TTL_SEC` (`core/agent/control_plane/config.v1.json`). admin-api:
@@ -241,7 +241,7 @@ toolbelt; with no secret on admin-api, every `vxd_` bearer is refused.
 | P2 couple only through contracts | agent-api and identity share the minter and verifier as one file vendored byte for byte, not by import; the gateway, agent-api, meeting-api and the broker share `identity_token.py` the same way | `gate:fact-parity` (facts `delegation-token`, `delegation-prefix`, `delegation-accept-header`) |
 | P4 sealed schemas at boundaries | `delegation.v1`, `gateway-identity.v1`, `routes.v1` and `mcp.tools.v1` are sealed and golden-pinned, re-verified in Node and Python | `gate:schema`, `gate:contract-version`, `gate:python` |
 | P6 one front door | one MCP server for every bearer, behind the gateway's `/mcp`; each domain declares its own routes and tools, and the gateway and MCP assemble them | `gate:python` (`test_create_app_has_no_second_mcp_upstream`, `test_the_mcp_door_is_the_mcp_manifest_s_declaration`) |
-| P7 config by env | one recorded departure: a refreshed token reaches a running worker through Redis ([ADR-0045](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0045-a-workers-delegation-token-lives-as-long-as-its-unit.md)) | ungated: reviewed |
+| P7 config by env | one recorded departure: a refreshed token reaches a running worker through Redis ([ADR-0045](https://github.com/Vexa-ai/vexa/blob/main/shared/docs/adr/0045-a-workers-delegation-token-lives-as-long-as-its-unit.md)) | ungated: reviewed |
 | P18 fail loud | a token that cannot be recorded is withheld and logged; an unreadable store answers `503`, never "not revoked"; an expired token ends the turn with a typed fault | `gate:fault-surfacing` (`test_delegation_refresh.py`) |
 | P20 complete mediation | identity verifies every `vxd_` bearer on every request; the gateway admits it per route; the service checks the ceiling | `gate:python` (deny tests below) |
 | P23 one writer per carrier | agent-api is the only writer of every `vexa:delegation:*` key and of `unit:<id>:delegation`; the key names are held equal on both sides | `gate:dataflow`, `gate:fact-parity` (`delegation-revocation-key`, `delegation-live-key`) |
@@ -266,22 +266,22 @@ Deny tests:
 
 | Test file | Tests |
 |---|---|
-| `core/gateway/services/gateway/tests/test_delegated_mcp.py` | `test_a_delegation_bearer_is_refused_on_rest_routes_called_directly` · `test_a_valid_re_entry_is_refused_on_a_route_the_mcp_does_not_call_back` · `test_a_re_entry_marker_must_be_the_edges_own_signature_for_the_same_delegation` · `test_without_a_signing_key_there_is_no_re_entry` · `test_a_vxd_bearer_is_held_to_the_mcp_door_even_if_identity_answers_without_a_delegation` · `test_a_delegation_bearer_opens_no_identity_read_and_no_socket` · `test_a_worker_is_the_admin_only_for_an_admin_person_in_the_loop_and_only_on_re_entry` |
-| `core/gateway/services/gateway/tests/test_route_policy.py` | `test_an_unscoped_row_cannot_admit_a_delegation` · `test_mcp_reentry_beside_delegation_refuses_to_boot` · `test_mcp_reentry_on_a_catch_all_refuses_to_boot` · `test_the_shipped_manifests_admit_a_worker_on_the_mcp_door_and_the_friction_report_only` · `test_without_the_flag_the_mcp_s_callback_refuses_its_re_entry` |
-| `core/gateway/services/gateway/tests/test_catch_all_paths.py` | `test_the_mcp_tail_is_held_to_the_same_rule` |
-| `core/gateway/services/mcp/tests/test_callback_routes.py` | `test_every_flagged_meetings_and_gateway_row_is_one_a_tool_calls` · `test_every_assembled_agent_tool_lands_on_a_row_that_admits_the_re_entry_and_no_other_row_does` |
-| `core/gateway/services/mcp/tests/test_reentry.py` | `test_a_request_with_no_signed_identity_carries_none` · `test_the_marker_is_held_per_request_and_never_leaks_into_the_next_one` |
-| `core/gateway/services/mcp/tests/test_tool_auth.py` | `test_an_admin_tool_spends_the_deployments_key_for_the_admin_account_only` · `test_the_admin_check_never_reads_what_the_caller_says_about_itself` |
-| `core/identity/services/admin-api/tests/test_internal_validate_delegation.py` | `test_a_forged_expired_or_malformed_token_is_401` · `test_a_token_for_an_account_that_no_longer_exists_is_401` · `test_a_deployment_without_the_delegation_key_refuses_every_delegation` · `test_a_caller_that_did_not_declare_it_reads_a_delegation_is_refused_like_an_unknown_token` |
-| `core/identity/services/admin-api/tests/test_internal_validate_revocation.py` | `test_a_token_whose_unit_ended_is_refused` · `test_a_token_whose_live_record_is_gone_is_refused` · `test_an_unreachable_store_refuses_the_delegation_token` · `test_an_unreachable_store_does_not_touch_an_api_key` |
+| `meetings/gateway/tests/test_delegated_mcp.py` | `test_a_delegation_bearer_is_refused_on_rest_routes_called_directly` · `test_a_valid_re_entry_is_refused_on_a_route_the_mcp_does_not_call_back` · `test_a_re_entry_marker_must_be_the_edges_own_signature_for_the_same_delegation` · `test_without_a_signing_key_there_is_no_re_entry` · `test_a_vxd_bearer_is_held_to_the_mcp_door_even_if_identity_answers_without_a_delegation` · `test_a_delegation_bearer_opens_no_identity_read_and_no_socket` · `test_a_worker_is_the_admin_only_for_an_admin_person_in_the_loop_and_only_on_re_entry` |
+| `meetings/gateway/tests/test_route_policy.py` | `test_an_unscoped_row_cannot_admit_a_delegation` · `test_mcp_reentry_beside_delegation_refuses_to_boot` · `test_mcp_reentry_on_a_catch_all_refuses_to_boot` · `test_the_shipped_manifests_admit_a_worker_on_the_mcp_door_and_the_friction_report_only` · `test_without_the_flag_the_mcp_s_callback_refuses_its_re_entry` |
+| `meetings/gateway/tests/test_catch_all_paths.py` | `test_the_mcp_tail_is_held_to_the_same_rule` |
+| `meetings/clients/mcp/tests/test_callback_routes.py` | `test_every_flagged_meetings_and_gateway_row_is_one_a_tool_calls` · `test_every_assembled_agent_tool_lands_on_a_row_that_admits_the_re_entry_and_no_other_row_does` |
+| `meetings/clients/mcp/tests/test_reentry.py` | `test_a_request_with_no_signed_identity_carries_none` · `test_the_marker_is_held_per_request_and_never_leaks_into_the_next_one` |
+| `meetings/clients/mcp/tests/test_tool_auth.py` | `test_an_admin_tool_spends_the_deployments_key_for_the_admin_account_only` · `test_the_admin_check_never_reads_what_the_caller_says_about_itself` |
+| `meetings/identity/tests/test_internal_validate_delegation.py` | `test_a_forged_expired_or_malformed_token_is_401` · `test_a_token_for_an_account_that_no_longer_exists_is_401` · `test_a_deployment_without_the_delegation_key_refuses_every_delegation` · `test_a_caller_that_did_not_declare_it_reads_a_delegation_is_refused_like_an_unknown_token` |
+| `meetings/identity/tests/test_internal_validate_revocation.py` | `test_a_token_whose_unit_ended_is_refused` · `test_a_token_whose_live_record_is_gone_is_refused` · `test_an_unreachable_store_refuses_the_delegation_token` · `test_an_unreachable_store_does_not_touch_an_api_key` |
 | `core/agent/tests/test_delegation.py` | `test_wrong_secret_is_refused` · `test_tampered_payload_is_refused` · `test_an_autonomous_dispatch_may_not_carry_an_unbounded_grant` · `test_two_dispatches_never_share_a_token_id` |
 | `core/agent/tests/test_delegation_revocation.py` | `test_a_token_that_cannot_be_recorded_is_never_handed_out` · `test_mint_then_end_the_unit_and_its_token_is_revoked_for_its_remaining_life` · `test_a_second_dispatch_of_another_person_to_a_running_unit_publishes_neither_token` · `test_a_sweep_that_cannot_read_the_runtime_revokes_nothing` |
 | `core/agent/tests/test_delegation_refresh.py` | `test_a_stopped_unit_is_never_refreshed_and_its_token_is_refused` · `test_the_refresh_reads_agent_api_s_record_never_the_worker_s_copy` · `test_end_to_end_a_turn_that_outlives_its_token_fails_loud` |
 | `core/agent/tests/test_delegation_ceiling_verbs.py` | `test_a_workspace_outside_the_ceiling_is_refused_and_nothing_changes` · `test_a_worker_s_target_outside_its_ceiling_is_not_a_default_it_may_write` |
 | `core/agent/tests/test_worker_token_not_readable.py` | `test_the_token_is_in_no_file_another_member_can_read` · `test_a_path_into_claude_is_refused_on_every_file_route` |
 | `core/agent/tests/test_person_in_the_loop.py` | `test_an_empty_regime_is_refused_a_person_verb` · `test_refuse_delegated_refuses_every_regime_with_its_own_reason` |
-| `core/gateway/services/mcp/tests/test_rig_parity_ports.py` | `test_delete_meeting_is_refused_unless_a_human_asked` · `test_delete_meeting_passes_the_unwatched_worker_refusal_through` |
-| `core/meetings/services/meeting-api/tests/test_regime.py` | `test_an_unwatched_worker_is_refused` (`DELETE /meetings/{id}` among the person verbs) |
+| `meetings/clients/mcp/tests/test_rig_parity_ports.py` | `test_delete_meeting_is_refused_unless_a_human_asked` · `test_delete_meeting_passes_the_unwatched_worker_refusal_through` |
+| `meetings/meeting-api/tests/test_regime.py` | `test_an_unwatched_worker_is_refused` (`DELETE /meetings/{id}` among the person verbs) |
 
 ## What is not available
 

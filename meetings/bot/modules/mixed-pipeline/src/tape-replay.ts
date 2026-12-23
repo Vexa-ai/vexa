@@ -216,7 +216,7 @@ async function main(): Promise<void> {
   const spineEvents: { from: string; to: string; reason: string; tMs: number }[] = [];
   let retracted = 0;
 
-  // The bot's pending reconciliation, mirrored from services/bot/src/pipeline.ts. The mixed lane
+  // The bot's pending reconciliation, mirrored from meetings/bot/src/pipeline.ts. The mixed lane
   // republishes its whole surviving pending tail each pass, so an id that DROPS OUT of the block
   // has been superseded — the bot diffs the set and retracts the departed ids, which the collector
   // turns into a DELETE. The harness drives the transcriber directly, so it has to stand in for
@@ -229,7 +229,7 @@ async function main(): Promise<void> {
   };
 
   // STT. --stt-url (+ VEXA_STT_TOKEN in the environment, never on the command line) drives the
-  // REAL production TranscriptionClient — the same class services/bot/src/pipeline.ts builds in
+  // REAL production TranscriptionClient — the same class meetings/bot/src/pipeline.ts builds in
   // createTranscribe, so the words below come from the same Whisper the live bot used. Without
   // --stt-url a deterministic stub stands in: one marker word per second of submitted audio,
   // growing by a STABLE PREFIX as each pass resubmits a longer span, or LocalAgreement would

@@ -7,7 +7,7 @@ API key or OAuth application for a custom service, a saved Git token — and use
 person's behalf without returning them. The agent asks for a connection, a human consents or pastes
 the secret in the terminal's Connections panel, and from then on the agent receives results (mail,
 events, a service response, a Git credential for agent-api's own Git operations), never the
-credential. Decision record: [ADR-0040](../../../../docs/adr/0040-connections-credential-broker-is-a-product-service.md).
+credential. Decision record: [ADR-0040](../../../../shared/docs/adr/0040-connections-credential-broker-is-a-product-service.md).
 
 A separate service rather than an agent-api module (P10) because its force is trust isolation:
 agent-api runs next to the worker containers that execute model-chosen tool calls, and the broker's
@@ -64,7 +64,7 @@ What this does and does not stop:
 The end-to-end flows (an agent using a connection, a person consenting, agent-api using a Git
 credential), the two stores and how `VEXA_CONNECTIONS_STORE` selects one, the single-writer table,
 the architecture rules this service meets and the deny tests that prove each protection are in
-[`docs/docs/connections.mdx`](../../../../docs/docs/connections.mdx) under "How it works" and
+[`shared/docs/docs/connections.mdx`](../../../../shared/docs/docs/connections.mdx) under "How it works" and
 "Why it complies".
 
 ## Contracts
@@ -72,7 +72,7 @@ the architecture rules this service meets and the deny tests that prove each pro
 **Owns:** [`core/agent/contracts/credential-broker.v1`](../../contracts/credential-broker.v1) — the
 signed role assertion and every route's body. `src/credential_broker/assertion.py` is the
 contract's canonical signer, vendored byte-for-byte (`gate:fact-parity`).
-**Consumes:** [`core/gateway/contracts/gateway-identity.v1`](../../../gateway/contracts/gateway-identity.v1)
+**Consumes:** [`meetings/shared/contracts/gateway-identity.v1`](../../../../meetings/shared/contracts/gateway-identity.v1)
 — the gateway's signed identity; `src/credential_broker/identity_token.py` is its verifier, vendored
 byte-for-byte.
 **Config:** `src/credential_broker/config.v1.json` (`gate:config-contract`; compose and helm).

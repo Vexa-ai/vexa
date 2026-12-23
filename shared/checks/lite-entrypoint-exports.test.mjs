@@ -1,12 +1,12 @@
-// gate:config-contract reads every key deploy/lite/entrypoint.sh exports, wherever the `export`
+// gate:config-contract reads every key meetings/shared/deploy/lite/entrypoint.sh exports, wherever the `export`
 // stands (architecture pass 6, S74).
-// Run: node --test scripts/lite-entrypoint-exports.test.mjs   (CI: the gates.yml `static` job)
+// Run: node --test shared/checks/lite-entrypoint-exports.test.mjs   (CI: the gates.yml `static` job)
 //
 // The entrypoint's exports reach every Lite program, so the gate holds each to a declaration (or to
 // CONFIG_LITE_UNADOPTED, naming the program it serves). Its parser matched only `export` at column 0,
 // so a key exported from a branch — indented under an `if`, after a `case` label, after `&&` — was
 // invisible to it: a switch exported after a `case` label once shipped that way, undeclared. These
-// rows plant each shape in this file's own copy of the tree (scripts/test-tree.mjs) and run the real
+// rows plant each shape in this file's own copy of the tree (shared/checks/test-tree.mjs) and run the real
 // gate over it.
 
 import test from "node:test";
@@ -18,11 +18,11 @@ import { guardTree, sandboxTree } from "./test-tree.mjs";
 
 guardTree();
 const ROOT = sandboxTree();
-const ENTRYPOINT = join(ROOT, "deploy", "lite", "entrypoint.sh");
+const ENTRYPOINT = join(ROOT, "meetings", "shared", "deploy", "lite", "entrypoint.sh");
 
 function runGate() {
   try {
-    return { green: true, out: execFileSync("node", [join(ROOT, "scripts", "gates.mjs"), "config-contract"],
+    return { green: true, out: execFileSync("node", [join(ROOT, "shared", "checks", "gates.mjs"), "config-contract"],
       { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }) };
   } catch (e) {
     return { green: false, out: `${e.stdout || ""}${e.stderr || ""}` };

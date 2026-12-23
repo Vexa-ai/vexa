@@ -14,7 +14,7 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import where  # noqa: F401  (puts core/brain/ on the path, as every test here)
+import where  # noqa: F401  (puts brain/ on the path, as every test here)
 
 from pkg import hot, wire
 

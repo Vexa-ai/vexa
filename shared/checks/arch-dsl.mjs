@@ -1,20 +1,20 @@
 #!/usr/bin/env node
-// Deterministic projections of architecture.calm.json (the SSOT chart). NEVER hand-edit the
+// Deterministic projections of shared/docs/calm/architecture.calm.json (the SSOT chart). NEVER hand-edit the
 // outputs — run `pnpm arch:dsl --write` after any chart change; gate:dataflow runs `--check`.
 //
-//   docs/views/architecture.dsl        compact text projection (the always-in-context LLM view)
-//   docs/views/containers.mmd          C4-ish container view (systems, services, protocols)
-//   docs/views/ownership.mmd           P23 data-carrier ownership (write=solid, read=dashed)
-//   docs/views/flow-<id>.mmd           one sequence diagram per declared flow
-//   docs/views/deployment.mmd          runtime spawn topology + the single public edge
-//   docs/views/egress.mmd              tenant trust boundary; data-egress-controlled edges
+//   shared/docs/views/architecture.dsl        compact text projection (the always-in-context LLM view)
+//   shared/docs/views/containers.mmd          C4-ish container view (systems, services, protocols)
+//   shared/docs/views/ownership.mmd           P23 data-carrier ownership (write=solid, read=dashed)
+//   shared/docs/views/flow-<id>.mmd           one sequence diagram per declared flow
+//   shared/docs/views/deployment.mmd          runtime spawn topology + the single public edge
+//   shared/docs/views/egress.mmd              tenant trust boundary; data-egress-controlled edges
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const OUT = join(ROOT, "docs", "views");
-const model = JSON.parse(readFileSync(join(ROOT, "architecture.calm.json"), "utf8"));
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const OUT = join(ROOT, "shared", "docs", "views");
+const model = JSON.parse(readFileSync(join(ROOT, "shared/docs/calm/architecture.calm.json"), "utf8"));
 const nodes = model.nodes ?? [], rels = model.relationships ?? [], flows = model.flows ?? [];
 const byId = new Map(nodes.map((n) => [n["unique-id"], n]));
 const conns = rels.filter((r) => r["relationship-type"]?.connects).map((r) => ({
@@ -34,7 +34,7 @@ const q = (s) => `"${String(s).replaceAll('"', "'")}"`;
 const mmId = (s) => s.replaceAll(/[^A-Za-z0-9_]/g, "_");
 
 // ---------- architecture.dsl ----------
-let dsl = "# GENERATED from architecture.calm.json — do not edit (pnpm arch:dsl --write)\n";
+let dsl = "# GENERATED from shared/docs/calm/architecture.calm.json — do not edit (pnpm arch:dsl --write)\n";
 for (const sys of nodes.filter((n) => n["node-type"] === "system")) {
   dsl += `\nsystem ${sys["unique-id"]}  # ${sys.description ?? ""}\n`;
   for (const c of composed.filter((c) => c.container === sys["unique-id"]))
@@ -132,7 +132,7 @@ const mode = process.argv[2] ?? "--check";
 if (mode === "--write") {
   mkdirSync(OUT, { recursive: true });
   for (const [f, body] of Object.entries(files)) writeFileSync(join(OUT, f), body);
-  console.log(`arch-dsl: wrote ${Object.keys(files).length} views to docs/views/`);
+  console.log(`arch-dsl: wrote ${Object.keys(files).length} views to shared/docs/views/`);
 } else {
   const stale = Object.entries(files).filter(([f, body]) =>
     !existsSync(join(OUT, f)) || readFileSync(join(OUT, f), "utf8") !== body).map(([f]) => f);

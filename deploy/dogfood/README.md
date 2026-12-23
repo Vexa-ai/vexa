@@ -3,7 +3,7 @@
 A Vexa stack that stays up, fronted by a real hostname over real TLS, so two things can happen that
 a `docker compose up` in a terminal cannot do:
 
-1. **Validate the MCP service as deployed.** `core/gateway/services/mcp/tests/` proves the app
+1. **Validate the MCP service as deployed.** `meetings/clients/mcp/tests/` proves the app
    in-process against a faked gateway. That is the right test and it does not answer the question
    an MCP client asks: *does the transport work through the proxy chain, with a real key, against a
    real gateway?* `bin/mcp-validate` answers that one.
@@ -14,7 +14,7 @@ a `docker compose up` in a terminal cannot do:
 ## There is no compose overlay here, deliberately
 
 This directory holds a `.env`, an nginx vhost, a probe, and a Makefile. It drives the **stock**
-`deploy/compose/docker-compose.yml` unchanged.
+`meetings/shared/deploy/compose/docker-compose.yml` unchanged.
 
 That is the design, not laziness. A dogfooding stack that differs structurally from what users run
 stops being evidence about what users run. Everything this directory sets is a *value* — ports,

@@ -10,7 +10,7 @@
     "edge_prefix": "/user/",
     "upstream_prefix": "/user/"
   },
-  "note": "Identity's cut at the assembled edge (Vexa-ai/vexa#1783): the person's own settings and workspace regime. The gateway fronts these routes (`core/identity/routes.v1.json`), so `forward` sends each tool call back through the gateway, carrying the identity it signed, rather than to admin-api directly.",
+  "note": "Identity's cut at the assembled edge (Vexa-ai/vexa#1783): the person's own settings and workspace regime. The gateway fronts these routes (`meetings/identity/routes.v1.json`), so `forward` sends each tool call back through the gateway, carrying the identity it signed, rather than to admin-api directly.",
   "tools": [
     {
       "name": "settings",

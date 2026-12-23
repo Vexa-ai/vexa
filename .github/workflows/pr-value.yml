@@ -4,7 +4,7 @@
 # This workflow proves the PR's tree still DELIVERS: the real compose stack comes up from the
 # PR's own code and a contract-faithful bot drives the full product FSM through the real
 # backend — join lifecycle, failure attribution, transcript-segment emission, concurrent bots,
-# acts round-trip (the MOCK_BOT scenario suite, deploy/compose/tests/mock_scenarios_test.py).
+# acts round-trip (the MOCK_BOT scenario suite, meetings/shared/deploy/compose/tests/mock_scenarios_test.py).
 #
 # Why the mock bot is the right instrument here: it reuses the REAL orchestrator and the REAL
 # lifecycle/transcript/acts adapters — only join + audio capture are faked (mock/README.md).
@@ -24,9 +24,18 @@ on:
   pull_request:
     paths:
       - "core/**"
+      - "meetings/**"
+      - "brain/**"
       - "clients/terminal/**"
-      - "deploy/compose/**"
-      - "deploy/lite/**"
+      - "!meetings/clients/dashboard/**"
+      - "!meetings/clients/transcript-rendering/**"
+      - "!meetings/clients/extension/**"
+      - "!meetings/clients/python/**"
+      - "!meetings/transcription/deploy/**"
+      - "!meetings/shared/deploy/helm/**"
+      - "!meetings/shared/deploy/storage/**"
+      - "!meetings/shared/deploy/bank-profile/**"
+      - "!meetings/shared/deploy/bin/**"
       - "libs/**"
       - "package.json"
       - "pnpm-lock.yaml"
@@ -62,22 +71,22 @@ jobs:
           ref: ${{ inputs.pr && format('refs/pull/{0}/merge', inputs.pr) || '' }}
       - uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
       - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
-      # agent-api reads deploy/compose/.env via env_file (single source of truth) — it must exist.
+      # agent-api reads meetings/shared/deploy/compose/.env via env_file (single source of truth) — it must exist.
       - name: Seed compose .env
-        run: bash deploy/compose/mint-dev-env.sh   # seeds .env and mints the keys the stack refuses to run without (0.12.27)
+        run: bash meetings/shared/deploy/compose/mint-dev-env.sh   # seeds .env and mints the keys the stack refuses to run without (0.12.27)
       - name: Build the mock bot (local instrument image, never published)
-        run: docker build -f core/meetings/services/bot/Dockerfile.mock -t mock-bot:dev .
+        run: docker build -f meetings/bot/Dockerfile.mock -t mock-bot:dev .
       # No COMPOSE_NO_BUILD: the stack builds FROM THIS PR's TREE — that is the point.
       # The stack fixture's `up -d --build` proves the PR's images assemble and come healthy;
       # the scenario suite then proves the product FSM end to end on them.
       - name: Value scenarios on the PR's stack (MOCK_BOT suite + always-on subset)
-        working-directory: deploy/compose
+        working-directory: meetings/shared/deploy/compose
         env:
           MOCK_BOT: "1"
           BROWSER_IMAGE: mock-bot:dev
           COMPOSE_DYNAMIC_PORTS: "1"
           # registry build-cache overlay: untouched services become cache hits (~7 min → ~2)
-          COMPOSE_EXTRA_FILES: ${{ github.workspace }}/deploy/compose/docker-compose.ci-cache.yml
+          COMPOSE_EXTRA_FILES: ${{ github.workspace }}/meetings/shared/deploy/compose/docker-compose.ci-cache.yml
         run: ./bin/stack-test
       - name: Present the machine bundle (job summary)
         if: always()
@@ -86,7 +95,7 @@ jobs:
             echo "## pr-value — machine-presented live-leg row (TAKE step 2)"
             echo
             echo "PR: \`${{ inputs.pr || github.event.pull_request.number }}\` · stack built from \`${{ github.event.pull_request.head.sha || 'merge ref (dispatch backfill)' }}\`;"
-            echo "scenario suite: \`deploy/compose/tests/mock_scenarios_test.py\`"
+            echo "scenario suite: \`meetings/shared/deploy/compose/tests/mock_scenarios_test.py\`"
             echo "(lifecycle FSM · failure attribution · join-timeout · segment emission ·"
             echo "immediate-stop · max-bots · speak-ack · canaccess-deny) + always-on stack subset."
             echo
@@ -98,17 +107,17 @@ jobs:
         if: failure()
         run: |
           docker ps -a
-          docker compose -p vexa-compose-gate -f deploy/compose/docker-compose.yml logs --no-color --tail 200 || true
+          docker compose -p vexa-compose-gate -f meetings/shared/deploy/compose/docker-compose.yml logs --no-color --tail 200 || true
 
   # The LITE boot leg (#581). Lite builds and boots ONLY at release time, so three lite-only
   # bugs (the Dockerfile.lite stale brick filter #576, the Makefile $IMG-orphaned-by-comment,
   # the #585 stream-authz misconfig) each cost a full failed release pipeline (~35 min) to
-  # surface. This job closes that gap per PR: build deploy/lite/Dockerfile.lite from the PR's
-  # own tree, `make -C deploy/lite up` from that exact image, probe the front doors, then the
+  # surface. This job closes that gap per PR: build meetings/shared/deploy/lite/Dockerfile.lite from the PR's
+  # own tree, `make -C meetings/shared/deploy/lite up` from that exact image, probe the front doors, then the
   # concurrent-bots smoke (the #478 class + the #585 stream-authz guard).
   #
-  # Scope: only when the lite bundle's inputs change — deploy/lite/** (Dockerfile + Makefile +
-  # launchers + supervisor conf) or core/** (the bot/service source the image bakes) or the
+  # Scope: only when the lite bundle's inputs change — meetings/shared/deploy/lite/** (Dockerfile + Makefile +
+  # launchers + supervisor conf) or core/**, brain/** or a meeting service (the bot/service source the image bakes) or the
   # workspace manifests. clients/terminal is deliberately OUT: the terminal has its own image
   # leg, and a terminal-only PR should not pay a lite build. Job-level path scoping is a git
   # diff against the merge ref's first parent (main) — no extra action, works identically for
@@ -129,7 +138,7 @@ jobs:
         id: scope
         run: |
           if files=$(git diff --name-only HEAD^1 HEAD 2>/dev/null); then
-            if echo "$files" | grep -qE '^(deploy/lite/|core/|package\.json$|pnpm-lock\.yaml$)'; then
+            if echo "$files" | grep -qE '^(meetings/shared/deploy/lite/|meetings/(bot|clients/mcp|desktop|gateway|identity|meeting-api|runtime|shared/checks/eval|shared/contracts|transcription)/|brain/|core/|package\.json$|pnpm-lock\.yaml$)'; then
               echo "hit=1" >> "$GITHUB_OUTPUT"; echo "lite bundle inputs changed — running the leg"
             else
               echo "hit=0" >> "$GITHUB_OUTPUT"; echo "no lite bundle inputs changed — skipping"
@@ -144,18 +153,18 @@ jobs:
       # Build the PR's OWN lite image (A3: the PR tree, anonymous pulls, no cache-to — read-only
       # cache use). The tag is the Makefile's LOCAL_TAG: `make up` prefers a local vexa-lite:dev
       # over the Hub image, so the stack below boots exactly what this PR would ship.
-      - name: Build deploy/lite/Dockerfile.lite from the PR tree
+      - name: Build meetings/shared/deploy/lite/Dockerfile.lite from the PR tree
         if: steps.scope.outputs.hit == '1'
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
-          file: deploy/lite/Dockerfile.lite
+          file: meetings/shared/deploy/lite/Dockerfile.lite
           load: true
           tags: vexa-lite:dev
           cache-from: type=registry,ref=vexaai/vexa-lite:buildcache
       # A REAL INTERNAL_API_SECRET, minted per run. Since the #1424 security hotfix every service
       # refuses to boot on a documented placeholder — the literal is published in this repository,
-      # so it is not a secret and anyone can present it. `deploy/lite/Dockerfile.lite` still bakes
+      # so it is not a secret and anyone can present it. `meetings/shared/deploy/lite/Dockerfile.lite` still bakes
       # `INTERNAL_API_SECRET=lite-internal-secret` as an image default, so a lite container gets the
       # forbidden literal unless something overrides it; `docker run --env-file` does, which is what
       # the Makefile's `up` passes this file to. Without this line all five services refuse, the
@@ -175,30 +184,30 @@ jobs:
           } > .env
       - name: agent-api loads with the model catalog unset and set (ADR-0043)
         if: steps.scope.outputs.hit == '1'
-        run: deploy/lite/tests/model-catalog-boot.sh vexa-lite:dev
+        run: meetings/shared/deploy/lite/tests/model-catalog-boot.sh vexa-lite:dev
       - name: Bring lite up from the PR-built image
         if: steps.scope.outputs.hit == '1'
-        run: make -C deploy/lite up init-db
+        run: make -C meetings/shared/deploy/lite up init-db
       - name: Probe the front doors (make test exits non-zero on failure)
         if: steps.scope.outputs.hit == '1'
         run: |
           for i in $(seq 1 10); do
-            make -C deploy/lite test && exit 0
+            make -C meetings/shared/deploy/lite test && exit 0
             echo "…front doors not all up yet (attempt $i/10)"; sleep 15
           done
           echo "::error ::lite front-door probes failed after 10 attempts"
           exit 1
       - name: Concurrent-bots smoke (the #478 class + the #585 stream-authz guard)
         if: steps.scope.outputs.hit == '1'
-        run: ADMIN_TOKEN="$(sed -n 's/^ADMIN_TOKEN=//p' .env)" deploy/lite/tests/concurrent-bots.sh
+        run: ADMIN_TOKEN="$(sed -n 's/^ADMIN_TOKEN=//p' .env)" meetings/shared/deploy/lite/tests/concurrent-bots.sh
       - name: Present the lite-leg row (job summary)
         if: always() && steps.scope.outputs.hit == '1'
         run: |
           {
             echo "## pr-value/lite-smoke — the lite boot leg (#581)"
             echo
-            echo "Built \`deploy/lite/Dockerfile.lite\` from this PR's tree, booted it via"
-            echo "\`make -C deploy/lite up\`, probed the front doors, ran the concurrent-bots smoke."
+            echo "Built \`meetings/shared/deploy/lite/Dockerfile.lite\` from this PR's tree, booted it via"
+            echo "\`make -C meetings/shared/deploy/lite up\`, probed the front doors, ran the concurrent-bots smoke."
             echo
             echo "Verdict: **${{ job.status }}** — green means the lite image assembles and boots"
             echo "from THIS tree. Real-Meet admission and audio→words remain release-bar legs."

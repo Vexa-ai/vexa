@@ -28,4 +28,4 @@ branch and the latest release line. Please test against `main` before reporting.
 
 The project tracks the [OSPS Baseline](https://baseline.openssf.org/) (target: Maturity Level 2, a
 FINOS Incubation commitment). Dated self-assessment results live in
-[`security/osps-baseline/`](security/osps-baseline/) — latest: **2026-07-02, 28 passed · 0 failed**.
+[`shared/docs/security/osps-baseline/`](../shared/docs/security/osps-baseline/) — latest: **2026-07-02, 28 passed · 0 failed**.

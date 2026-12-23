@@ -14,7 +14,7 @@ const basePath = normalizeBasePath(process.env.NEXT_PUBLIC_BASE_PATH);
 // Read version from vexa monorepo root VERSION file
 function getVersion(): string {
   const candidates = [
-    path.resolve(__dirname, "../../VERSION"),       // services/dashboard -> vexa root
+    path.resolve(__dirname, "../../../VERSION"),       // meetings/clients/dashboard -> vexa root
     path.resolve(__dirname, "VERSION"),              // local fallback
   ];
   for (const p of candidates) {

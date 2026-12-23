@@ -80,7 +80,7 @@ save-time note is a hint from the prompt's words, not a guarantee in either dire
    refusals on regime (`regime_refusal` in `deploy/dogfood/rig/vexa_control_mcp.py`).
 
 **One writer per datum.** The refusal body is written in one place: the canonical
-`core/gateway/contracts/gateway-identity.v1/identity_token.py`. It is copied byte for byte into the
+`meetings/shared/contracts/gateway-identity.v1/identity_token.py`. It is copied byte for byte into the
 gateway, agent-api, meeting-api and the credential broker, and copied once into flows-api's
 `subject_auth.py`. The routine file stays the only record of a workspace routine, and the warning
 is derived on read and never stored.

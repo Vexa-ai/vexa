@@ -1,6 +1,6 @@
 # gateway_conformance — the harness package
 
-- `contracts.py` — loads `../contracts/api.v1/api.schema.json` + `ws.v1/ws.schema.json`
+- `contracts.py` — loads `meetings/shared/contracts/api.v1/api.schema.json` + `ws.v1/ws.schema.json`
   BY PATH and validates a payload against a named component (`#/components/schemas/<X>`
   for api.v1, `#/$defs/<X>` for ws.v1) via a Draft-2020-12 validator with `$ref` resolution.
 - `fake_meeting_api.py` — a FastAPI port-fake (meeting-api + transcription-collector +

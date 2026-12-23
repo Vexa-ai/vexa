@@ -36,7 +36,7 @@ Standard library only: the producer injects `sign(message) -> signature` and the
 THIS FILE IS VENDORED, byte for byte, into the door (gateway), the producers (meeting-api,
 agent-api, the flows mail intake) and flows (which only carries tickets); `gate:fact-parity`
 (`subject-ticket`) compares the copies. Edit the canonical copy in
-`core/gateway/contracts/subject-ticket.v1/` and copy it out.
+`meetings/shared/contracts/subject-ticket.v1/` and copy it out.
 """
 from __future__ import annotations
 

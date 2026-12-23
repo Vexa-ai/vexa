@@ -12,7 +12,7 @@ const HERE = __dirname;
 const APP_ROOT = path.resolve(HERE, '..');
 const REPO_ROOT = process.env.VEXA_REPO_ROOT
   ? path.resolve(process.env.VEXA_REPO_ROOT)
-  : path.resolve(APP_ROOT, '..', '..');
+  : path.resolve(APP_ROOT, '..', '..', '..');
 const GENERATED = path.join(APP_ROOT, 'src', 'lib', 'release-version.generated.json');
 const STATIC_DIR = path.join(APP_ROOT, '.next', 'static');
 
@@ -29,7 +29,7 @@ function readVersionFile() {
 }
 
 function readChartAppVersion() {
-  const file = path.join(REPO_ROOT, 'deploy', 'helm', 'charts', 'vexa', 'Chart.yaml');
+  const file = path.join(REPO_ROOT, 'meetings', 'shared', 'deploy', 'helm', 'charts', 'vexa', 'Chart.yaml');
   if (!fs.existsSync(file)) return null;
   const m = fs.readFileSync(file, 'utf-8').match(/^\s*appVersion\s*:\s*['"]?(\d+(?:\.\d+)+)['"]?\s*$/m);
   return m ? normalizeVersion(m[1]) : null;

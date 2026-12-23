@@ -1,6 +1,6 @@
 # contrib · the fixture of pkg/contributions.py (Columns, PagePart)
 
-Two packages, never installed into a brain, read only by `brain/pkg/tests/contributions_test.py` (kept apart from
+Two packages, never installed into a brain, read only by `brain/installer/pkg/tests/contributions_test.py` (kept apart from
 `tests/packages`, so no other test compiles them):
 
 - `2_shelf` (Shelf), the target: a Book Type with its Entry (one joined column of its own) and its View (two sections). It names

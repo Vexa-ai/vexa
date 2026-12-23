@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""deploy/test/stubbroker.py · STAND ONLY: a broker that follows broker.v1 (core/contracts/broker.v1) and calls nothing outside.
+"""shared/deploy/test/stubbroker.py · STAND ONLY: a broker that follows broker.v1 (shared/contracts/broker.v1) and calls nothing outside.
 It holds the core's public key only, checks each request's Ed25519 signature over the exact body bytes and its sent_at (60 s),
 answers only declared connections and calls, keeps ok and refused answers per request_id (the same id gets the same answer and
 the "service" is not called again), never keeps failed ones, and counts how often each request_id reached its "service".
 
-  BROKER_CORE_PUB=<core pub PEM> BROKER_PORT=8099 python deploy/test/stubbroker.py
+  BROKER_CORE_PUB=<core pub PEM> BROKER_PORT=8099 python shared/deploy/test/stubbroker.py
   GET /calls -> {request_id: times the service was called}; GET /seen -> the last 200 requests as received
 
 Declared (all fixed data):
@@ -16,7 +16,7 @@ Declared (all fixed data):
 """
 import base64, datetime, json, os, sys, threading
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "core", "api"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "core", "api"))
 import automations as A
 from cryptography.hazmat.primitives import serialization
 

@@ -33,7 +33,7 @@ def test_preflight_passes_when_required_set():
 def test_db_pool_keys_declared_defaulted():
     # #635: DB_POOL_SIZE / DB_MAX_OVERFLOW are read in __main__ (an env read scanned by
     # gate:config-contract), so they must be declared — class defaulted, defaults 5/10 matching
-    # deploy/db-budget.json. (Contract leg of the config triangle for the values db-budget audits.)
+    # meetings/shared/deploy/db-budget.json. (Contract leg of the config triangle for the values db-budget audits.)
     decl = cp.load_declaration()
     by_key = {k["key"]: k for k in decl["keys"]}
     for key, default in (("DB_POOL_SIZE", "5"), ("DB_MAX_OVERFLOW", "10")):
@@ -131,7 +131,7 @@ def test_the_flows_publish_edge_is_declared_and_never_blocks_the_boot():
 def test_the_flows_url_key_matches_meeting_api_and_agent_api():
     """The flows publish-edge URL key must be spelled the same way admin-api, meeting-api
     and agent-api already declare it, or a deployer is back to reading three files to learn what to
-    set. Pinned properly for drift across all three by scripts/parity.json's
+    set. Pinned properly for drift across all three by shared/checks/parity.json's
     flows-publish-edge-url-key fact (gate:fact-parity); this is the admin-api-local half."""
     decl = cp.load_declaration()
     by_key = {k["key"]: k for k in decl["keys"]}
@@ -141,7 +141,7 @@ def test_the_flows_url_key_matches_meeting_api_and_agent_api():
     assert by_key["VEXA_FLOWS_API_URL"]["class"] == "publish-edge"
 
 
-# The literals compose's postgres service refuses to start on (deploy/compose/docker-compose.yml):
+# The literals compose's postgres service refuses to start on (meetings/shared/deploy/compose/docker-compose.yml):
 # each one is published in this repository, so none of them is a password.
 PUBLISHED_DB_PASSWORDS = ("postgres", "changeme", "change-me", "CHANGE-ME", "default", "secret",
                           "password")

@@ -11,7 +11,7 @@ already writable keeps EXACTLY the slug it had, so every existing page keeps its
 against a frozen copy of the previous rule.
 
 The terminal mirrors this in `clients/terminal/src/ui-kit/docLinks.tsx` (`entitySlug`); the same
-vectors are asserted there, and `scripts/parity.json` holds the shared table to one spelling.
+vectors are asserted there, and `shared/checks/parity.json` holds the shared table to one spelling.
 """
 from __future__ import annotations
 

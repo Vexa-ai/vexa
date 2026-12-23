@@ -46,7 +46,7 @@ Rows marked **meeting-api** are the control plane's joining retries, carried in 
 policy states every retry of a launch; the bot receives them and ignores them. meeting-api reads them
 from the policy recorded on the meeting (`meetings.data.bot_hot.join_policy`), then its env, then
 the default. The bot maps an admission verdict to the reason these retries key on
-(`admissionOutcomeToJoinOutcome`, `services/bot/src/join-driver.ts`): `denial` → rejected (permanent),
+(`admissionOutcomeToJoinOutcome`, `meetings/bot/src/join-driver.ts`): `denial` → rejected (permanent),
 `lobby_timeout` → timeout (transient), `join_failure` → error (transient), `auth_session_missing` →
 permanent.
 
@@ -54,7 +54,7 @@ permanent.
 This module also ships as a signed bundle a bot loads at start, so a join fix reaches bots without an
 image build. `JOIN_API_VERSION` (`src/index.ts`) versions the surface the bot relies on: raise it when an
 export the bot uses changes shape or goes away. Publishing, trust and rollout:
-[`bot-hot.v1`](../../contracts/bot-hot.v1/README.md).
+[`bot-hot.v1`](../../../shared/contracts/bot-hot.v1/README.md).
 
 ## Depends on
 `playwright` (the `Page`/automation) + Node builtins only. `playwright-extra` +

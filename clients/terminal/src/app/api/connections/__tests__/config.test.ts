@@ -25,7 +25,7 @@ function sources(dir: string): string[] {
 }
 
 function composeService(name: string): string {
-  const lines = readFileSync(join(ROOT, 'deploy/compose/docker-compose.yml'), 'utf8').split('\n');
+  const lines = readFileSync(join(ROOT, 'meetings/shared/deploy/compose/docker-compose.yml'), 'utf8').split('\n');
   const start = lines.findIndex((l) => l.trimEnd() === `  ${name}:`);
   expect(start, `compose service ${name}`).toBeGreaterThan(-1);
   const end = lines.findIndex((l, i) => i > start && /^ {2}[A-Za-z0-9_-]+:\s*$/.test(l.trimEnd()));
@@ -39,7 +39,7 @@ test('every key the Connections routes read is declared', () => {
 
 test('every declared key is plumbed on the terminal in compose and in the chart', () => {
   const compose = composeService('terminal');
-  const helm = readFileSync(join(ROOT, 'deploy/helm/charts/vexa/templates/deployment-terminal.yaml'), 'utf8');
+  const helm = readFileSync(join(ROOT, 'meetings/shared/deploy/helm/charts/vexa/templates/deployment-terminal.yaml'), 'utf8');
   for (const key of Object.keys(DECLARED)) {
     expect(compose, `compose terminal sets ${key}`).toMatch(new RegExp(`^\\s+- ${key}=`, 'm'));
     expect(helm, `helm terminal sets ${key}`).toMatch(new RegExp(`- name: ${key}\\b`));
@@ -47,7 +47,7 @@ test('every declared key is plumbed on the terminal in compose and in the chart'
 });
 
 test('on compose, only the key generator, the broker and the terminal mount the human key', () => {
-  const text = readFileSync(join(ROOT, 'deploy/compose/docker-compose.yml'), 'utf8');
+  const text = readFileSync(join(ROOT, 'meetings/shared/deploy/compose/docker-compose.yml'), 'utf8');
   const section = text.slice(text.indexOf('\nservices:\n'), text.indexOf('\nvolumes:\n'));
   const services = [...section.matchAll(/^ {2}([a-z][a-z0-9-]*):\s*$/gm)].map((m) => m[1]);
   const mounting = services.filter((s) => composeService(s).includes('connections-human-key:'));

@@ -1,7 +1,7 @@
 // The meeting bot image installs exactly the packages pnpm-lock.yaml names: `pnpm install
 // --frozen-lockfile`, never a resolve at build time. The bot carries native modules (the LiveKit
 // FFI bindings among them), so what the image runs is what the lockfile pins.
-// Run: node --test scripts/image-lockfile.test.mjs
+// Run: node --test shared/checks/image-lockfile.test.mjs
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -12,9 +12,9 @@ import { guardTree } from "./test-tree.mjs";
 
 guardTree();
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-const FROZEN = ["core/meetings/services/bot/Dockerfile"];
+const FROZEN = ["meetings/bot/Dockerfile"];
 
 for (const rel of FROZEN) {
   test(`${rel} installs from the lockfile as it is`, () => {

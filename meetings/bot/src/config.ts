@@ -3,7 +3,7 @@
  *
  * The container is started with ONE JSON env var, `VEXA_BOT_CONFIG`, holding an
  * `invocation.v1` object. We validate it at boot against the PUBLISHED schema
- * (`meetings/contracts/invocation.v1/invocation.schema.json`, loaded by PATH — the
+ * (`meetings/shared/contracts/invocation.v1/invocation.schema.json`, loaded by PATH — the
  * goldens are the spec, P8) with ajv — the same validator the contract's own
  * `validate.mjs` uses, so the bot can NEVER drift from the contract. A parse/validation
  * failure is fatal: the caller maps it to a lifecycle.v1 `failed` / `validation_error`
@@ -144,8 +144,8 @@ export class InvocationError extends Error {
 }
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-// src/ → ../../../contracts/invocation.v1/  (meetings/services/bot/src → meetings/contracts/…)
-const SCHEMA_PATH = join(HERE, '..', '..', '..', 'contracts', 'invocation.v1', 'invocation.schema.json');
+// src/ → ../../shared/contracts/invocation.v1/  (meetings/bot/src → meetings/shared/contracts/…)
+const SCHEMA_PATH = join(HERE, '..', '..', 'shared', 'contracts', 'invocation.v1', 'invocation.schema.json');
 
 interface Validator { ajv: Ajv; validate: ValidateFunction }
 let _validator: Validator | undefined;

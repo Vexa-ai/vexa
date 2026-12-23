@@ -132,7 +132,7 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
 
   // Emit the SEALED transcript.v1 shape (snake_case, segment_id + completed, source
   // in the contract's enum) — the pipeline IS the transcript.v1 producer, so its
-  // output conforms to meetings/contracts/transcript.v1 (pinned by the replay golden).
+  // output conforms to meetings/shared/contracts/transcript.v1 (pinned by the replay golden).
   const segOf = (speakerName: string, key: string, text: string, startMs: number, endMs: number, completed: boolean, lang?: string): TranscriptSegment => {
     const named = speakerName !== UNKNOWN;
     return {

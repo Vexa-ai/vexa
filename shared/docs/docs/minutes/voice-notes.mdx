@@ -120,12 +120,12 @@ reconnect to a live note continues it; the audio count survives.
 
 ### Configuration
 
-| Key | Service | Default | Compose (`deploy/compose/.env`) | Helm value |
+| Key | Service | Default | Compose (`meetings/shared/deploy/compose/.env`) | Helm value |
 |---|---|---|---|---|
 | `VOICE_NOTE_MAX_DURATION_SEC` | meeting-api | `1800` | `VOICE_NOTE_MAX_DURATION_SEC=1800` | `meetingApi.voiceNoteMaxDurationSeconds` |
 | `VOICE_NOTE_IDLE_TIMEOUT_SEC` | meeting-api | `120` | `VOICE_NOTE_IDLE_TIMEOUT_SEC=120` | `meetingApi.voiceNoteIdleTimeoutSeconds` |
 
-On Compose, set the key in `deploy/compose/.env` and apply it with `docker compose up -d meeting-api`
+On Compose, set the key in `meetings/shared/deploy/compose/.env` and apply it with `docker compose up -d meeting-api`
 (a `restart` does not re-read `.env`). On Helm, set the value and run `helm upgrade`. meeting-api reads
 both keys at each note's start and hands the bot its cap and idle timeout in the invocation.
 
@@ -178,16 +178,16 @@ refused to a worker running with nobody present.
 
 | Test | Proves |
 |---|---|
-| `core/meetings/services/meeting-api/tests/test_voice_note.py` · `test_the_note_is_the_callers_own`, `test_a_frame_that_is_not_capture_audio_is_refused`, `test_the_cap_ends_the_note_and_counts_across_reconnects` | ownership, frames, the cap |
-| `core/meetings/services/meeting-api/tests/test_voice_note_limits.py` | pace, keepalive and text-frame budgets, the stream's expiry and deletion |
-| `core/gateway/services/gateway/tests/test_voice_relay.py` · `test_a_caller_the_edge_does_not_accept_is_refused_before_any_dial`, `test_a_key_without_the_bot_scope_is_refused`, `test_the_per_user_rate_limit_applies_when_the_socket_opens` | the edge |
+| `meetings/meeting-api/tests/test_voice_note.py` · `test_the_note_is_the_callers_own`, `test_a_frame_that_is_not_capture_audio_is_refused`, `test_the_cap_ends_the_note_and_counts_across_reconnects` | ownership, frames, the cap |
+| `meetings/meeting-api/tests/test_voice_note_limits.py` | pace, keepalive and text-frame budgets, the stream's expiry and deletion |
+| `meetings/gateway/tests/test_voice_relay.py` · `test_a_caller_the_edge_does_not_accept_is_refused_before_any_dial`, `test_a_key_without_the_bot_scope_is_refused`, `test_the_per_user_rate_limit_applies_when_the_socket_opens` | the edge |
 | `clients/terminal/src/app/api/__tests__/socketUpgrade.test.ts` | a foreign origin, a cookieless voice-note upgrade |
-| `core/meetings/services/meeting-api/tests/test_voice_note_recorder.py` · `test_a_background_worker_is_refused`; `test_regime.py` (`POST /voice-notes/recorder` in `GATED`) | the recorder tool is refused with nobody present |
-| `core/meetings/services/meeting-api/tests/test_bot_redis_users.py` · `test_a_bot_may_read_its_own_voice_note_stream_and_nothing_else` | the bot's Redis reach |
+| `meetings/meeting-api/tests/test_voice_note_recorder.py` · `test_a_background_worker_is_refused`; `test_regime.py` (`POST /voice-notes/recorder` in `GATED`) | the recorder tool is refused with nobody present |
+| `meetings/meeting-api/tests/test_bot_redis_users.py` · `test_a_bot_may_read_its_own_voice_note_stream_and_nothing_else` | the bot's Redis reach |
 
 ### End to end
 
-`core/meetings/eval/voice-note-e2e/run.sh` streams a synthetic speech WAV through this socket to a real
+`meetings/shared/checks/eval/voice-note-e2e/run.sh` streams a synthetic speech WAV through this socket to a real
 bot and speech-to-text service. On 2026-10-12: 34.89 s sent, 34.89 s acknowledged, 34.14 s
 transcribed in 5 segments, every sentence returned in order, the note `completed` one second after
 Stop.

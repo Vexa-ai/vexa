@@ -1,4 +1,4 @@
-# deploy/helm — the v0.12 control-plane Helm chart (lite/compose/helm trio: this is `helm`).
+# meetings/shared/deploy/helm — the v0.12 control-plane Helm chart (lite/compose/helm trio: this is `helm`).
 # Static gates need no cluster; `smoke` stands the chart up on a local k3s node.
 
 CHART        ?= charts/vexa

@@ -1,8 +1,8 @@
 """Piece 25: the One account page (mock screen 2) and a Company's bots (mock screen 18). Each number comes from a field VexaAccount
 declares, or says Can't check with why on hover: never a made-up one."""
 import json, os, sys
-BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path[:0] = [BRAIN]
+BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+sys.path[:0] = [os.path.join(BRAIN, "installer")]
 from pkg.corepath import packages_root  # noqa: E402
 from pkg import disk
 from pkg.compiler import compile_package

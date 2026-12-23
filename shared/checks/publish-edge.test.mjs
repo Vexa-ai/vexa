@@ -1,6 +1,6 @@
 // A PUBLISH EDGE IS NOT A DEPENDENCY — the config.v1 `publish-edge` class, and the gate that reads it.
-// Run: node --test scripts/publish-edge.test.mjs   (CI: the gates.yml `static` job runs scripts/*.test.mjs
-// directly — scripts/ is not a workspace package, so `pnpm test` never reaches these files)
+// Run: node --test shared/checks/publish-edge.test.mjs   (CI: the gates.yml `static` job runs shared/checks/*.test.mjs
+// directly — shared/checks/ is not a workspace package, so `pnpm test` never reaches these files)
 //
 // The class exists because the sanctioned coupling mechanism was failing its own gate. A domain that
 // hands a fact to flows reads FLOWS_API_URL, and every env read a service makes must be declared —
@@ -24,10 +24,10 @@ import { guardTree } from "./test-tree.mjs";
 
 guardTree();
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const CONFIG_VALIDATE = join(ROOT, "deploy", "contracts", "config.v1", "validate.mjs");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const CONFIG_VALIDATE = join(ROOT, "meetings", "shared", "contracts", "config.v1", "validate.mjs");
 // Repo-relative + POSIX-separated, because withShadowRepo (below) shadows the tree by that address.
-const ADMIN_DECL_REL = "core/identity/services/admin-api/src/admin_api/config.v1.json";
+const ADMIN_DECL_REL = "meetings/identity/src/admin_api/config.v1.json";
 const ADMIN_DECL = join(ROOT, ...ADMIN_DECL_REL.split("/"));
 const CENSUS = join(ROOT, "core", "flows", "contracts", "flows.v1", "carriers.json");
 
@@ -38,7 +38,7 @@ const CENSUS = join(ROOT, "core", "flows", "contracts", "flows.v1", "carriers.js
 const both = (e) => [e?.stdout, e?.stderr].map((b) => (b ?? "").toString()).join("");
 const gate = (name, cwd = ROOT) => {
   try {
-    const r = execFileSync("node", [join(ROOT, "scripts", "gates.mjs"), name],
+    const r = execFileSync("node", [join(ROOT, "shared", "checks", "gates.mjs"), name],
       { cwd, encoding: "utf8", stdio: "pipe" });
     return { ok: true, out: r };
   } catch (e) {
@@ -80,8 +80,8 @@ const PUBLISH_KEY = {
 // and NOTHING in the checkout is written.
 //
 // The previous shape rewrote the tracked declaration in place and restored it in a `finally`. That
-// is a shared write surface: `node --test scripts/*.test.mjs` runs each file in its OWN process, in
-// parallel, and scripts/gates.test.mjs runs the same gate over the same tree — so it read whichever
+// is a shared write surface: `node --test shared/checks/*.test.mjs` runs each file in its OWN process, in
+// parallel, and shared/checks/gates.test.mjs runs the same gate over the same tree — so it read whichever
 // half of this test's write window it happened to land in and failed, deterministically, on a file
 // it does not own. A test that has to mutate the tree it is asserting about mutates a copy.
 function withShadowRepo(relFile, body, fn) {

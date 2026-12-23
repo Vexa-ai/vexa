@@ -1,10 +1,10 @@
 #!/bin/bash
 # The state-core stand. One command brings up a resource-limited Postgres, runs a spike's test, and removes it.
-#   stand/stand.sh run a1     one spike (its own container, its own port, removed afterwards)
-#   stand/stand.sh all        every spike in spikes/, one after another
-#   stand/stand.sh clean      remove any container this stand left behind
-#   stand/stand.sh ls         spikes and their last result
-#   KEEP=1 stand/stand.sh run a1   leave the container up afterwards, to look inside (it still self-destructs)
+#   shared/stand/stand.sh run a1     one spike (its own container, its own port, removed afterwards)
+#   shared/stand/stand.sh all        every spike in spikes/, one after another
+#   shared/stand/stand.sh clean      remove any container this stand left behind
+#   shared/stand/stand.sh ls         spikes and their last result
+#   KEEP=1 shared/stand/stand.sh run a1   leave the container up afterwards, to look inside (it still self-destructs)
 # A spike is a folder spikes/<id>-<name>/ (id = a1, b3, ...) with PASS.md (question + pass line, written before the run),
 # run.sh (the test), and optionally stand.env (CPUS, MEM, SHM, SB, PGARGS, MAXLIFE).
 # run.sh gets PGHOST PGPORT PGUSER PGPASSWORD, PSQL (psql inside the container), PY (the venv python),
@@ -18,7 +18,7 @@ venv() {
   if [ ! -x "$ROOT/.venv/bin/python" ]; then
     mkdir -p "$ROOT/.venv"
     python3 -m venv "$(cd "$ROOT/.venv" && pwd -P)"   # the real path: Python 3.13's venv refuses a symlinked .venv (core/check/root/.venv)
-    "$ROOT/.venv/bin/pip" -q install -r "$(cd "$(dirname "$0")" && pwd -P)/../core/api/requirements.txt" >/dev/null   # the pins live in one file; the real path: ./check runs this through the symlink core/check/root/stand
+    "$ROOT/.venv/bin/pip" -q install -r "$(cd "$(dirname "$0")" && pwd -P)/../../core/api/requirements.txt" >/dev/null   # the pins live in one file; the real path: shared/checks runs this through the symlink core/check/root/stand
   fi
 }
 

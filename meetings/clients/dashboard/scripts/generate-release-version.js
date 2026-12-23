@@ -10,7 +10,7 @@
  *   1. NEXT_PUBLIC_VEXA_OSS_VERSION env var (CI / Docker build-arg override),
  *      verified against VERSION / Chart.yaml when they are available
  *   2. Root VERSION
- *   3. deploy/helm/charts/vexa/Chart.yaml `appVersion`
+ *   3. meetings/shared/deploy/helm/charts/vexa/Chart.yaml `appVersion`
  *      — authoritative source for the OSS release this dashboard ships in
  *   4. Latest git tag matching v\d+\.\d+\.\d+
  *
@@ -29,9 +29,9 @@ const { execFileSync } = require('child_process');
 const HERE = __dirname;
 const REPO_ROOT = process.env.VEXA_REPO_ROOT
   ? path.resolve(process.env.VEXA_REPO_ROOT)
-  : path.resolve(HERE, '..', '..', '..'); // services/dashboard/scripts → repo root
+  : path.resolve(HERE, '..', '..', '..', '..'); // meetings/clients/dashboard/scripts → repo root
 const VERSION_FILE = path.join(REPO_ROOT, 'VERSION');
-const CHART_YAML = path.join(REPO_ROOT, 'deploy', 'helm', 'charts', 'vexa', 'Chart.yaml');
+const CHART_YAML = path.join(REPO_ROOT, 'meetings', 'shared', 'deploy', 'helm', 'charts', 'vexa', 'Chart.yaml');
 const OUT_FILE = path.join(HERE, '..', 'src', 'lib', 'release-version.generated.json');
 
 function normalizeVersion(value) {
@@ -94,7 +94,7 @@ function main() {
 
   const canonicalVersions = [
     ['VERSION', rootVersion],
-    ['deploy/helm/charts/vexa/Chart.yaml appVersion', chartVersion],
+    ['meetings/shared/deploy/helm/charts/vexa/Chart.yaml appVersion', chartVersion],
   ].filter(([, value]) => value);
 
   if (envVersion) {
@@ -109,7 +109,7 @@ function main() {
 
   if (rootVersion && chartVersion && rootVersion !== chartVersion) {
     throw new Error(
-      `[release-version] VERSION=${rootVersion} does not match deploy/helm/charts/vexa/Chart.yaml appVersion=${chartVersion}`
+      `[release-version] VERSION=${rootVersion} does not match meetings/shared/deploy/helm/charts/vexa/Chart.yaml appVersion=${chartVersion}`
     );
   }
 
@@ -134,7 +134,7 @@ function main() {
       : rootVersion
         ? 'VERSION'
         : chartVersion
-        ? 'deploy/helm/charts/vexa/Chart.yaml'
+        ? 'meetings/shared/deploy/helm/charts/vexa/Chart.yaml'
         : 'git tag';
 
   const payload = {

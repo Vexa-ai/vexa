@@ -29,7 +29,7 @@ it is the IMAP source with its own host, login name and CA bundle.
 `mailbox_status.py` is the mailbox's health: the poll loop writes how its last poll went (ok, or the
 typed fault) to a file in its temp directory, and `python -m flows_integrations.mailbox_status` is
 the readiness probe that reads it. Operator page, How it works and Why it complies:
-`docs/docs/flows/mailbox.mdx`.
+`shared/docs/docs/flows/mailbox.mdx`.
 
 `outlook.py` is what the ICS parser has to know about Microsoft specifically, and only that:
 RFC 5545 unfolding (Outlook folds at 75 octets and splits a Teams URL over three lines), UTF-16

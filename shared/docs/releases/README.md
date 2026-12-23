@@ -20,7 +20,7 @@ Release happens before the witness pass is signed.
    service reports its version from. `gate:docs-version` fails if any of them differs, and
    `gate:product-version` also fails if a version is written anywhere else. Then **assemble the
    changelog fragments** that PRs dropped since the last release (the towncrier pattern —
-   [`docs/changelog.d/`](../docs/changelog.d/README.md)):
+   [`docs/changelog.d/`](../changelog.d/README.md)):
 
    ```bash
    node scripts/changelog-collect.mjs --check   # preview pending fragments (exit 3 if any pending)
@@ -61,12 +61,12 @@ promote and stable-tag gates refuse to move on.
    descriptors, 23 platform identities, the bot being amd64-only (eleven / 21 under schema 2) — then
    pin its hash in **each** place that asserts it:
    - the reviewed-identity table in the `resolve` job of
-     [`.github/workflows/release-validate.yml`](../.github/workflows/release-validate.yml)
+     [`.github/workflows/release-validate.yml`](../../../.github/workflows/release-validate.yml)
      (`CANDIDATE_MAP` / `EXPECTED_MAP_STABLE_TAG` / `EXPECTED_MAP_SHA256` / the two counts),
    - the stable-promotion table in the `promote` job of the same file (stable versions only; its
      readback counts the map itself), and
    - the canonical-packet assertion in
-     [`release/candidate-image-map.test.mjs`](../release/candidate-image-map.test.mjs).
+     [`release/candidate-image-map.test.mjs`](../../checks/release/candidate-image-map.test.mjs).
 
    ```bash
    REF=vexaai/vexa-lite:vX.Y.Z-rc.N
@@ -176,8 +176,8 @@ written. See [`Vexa-ai/vexa#1237`](https://github.com/Vexa-ai/vexa/issues/1237).
 `version`/`candidate` must equal the release; `witnessed_by`/`_at`/`deployment` non-empty;
 `signed_off:true`; and **every** entry in `values[]` must be resolved — a user-visible one with
 `witnessed:true` + `observation` + `pass`, a backend/ci one `by-proxy` with named `evidence`. The
-gate ([`scripts/release-witness-gate.mjs`](../scripts/release-witness-gate.mjs)) fails on any
+gate ([`scripts/release-witness-gate.mjs`](../../checks/release-witness-gate.mjs)) fails on any
 unresolved entry, so the batch is fully accounted for. See
-[the delivery constitution](../docs/docs/governance/delivery.mdx) (ship bar, the guarantee),
-[ADR-0029](../docs/adr/0029-release-witness-and-value-gates-enforced.md), and
-[ADR-0031](../docs/adr/0031-witness-script-generated-from-the-batch.md).
+[the delivery constitution](../docs/governance/delivery.mdx) (ship bar, the guarantee),
+[ADR-0029](../adr/0029-release-witness-and-value-gates-enforced.md), and
+[ADR-0031](../adr/0031-witness-script-generated-from-the-batch.md).

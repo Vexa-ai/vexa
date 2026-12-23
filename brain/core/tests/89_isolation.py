@@ -1,5 +1,5 @@
 """Isolation: one person cannot see or change another's records, through any door, and no shortcut
-path exists. A generated matrix, run by ./check on every change (stand/check-core runs every core/tests/NN_*.py).
+path exists. A generated matrix, run by shared/checks on every change (stand/check-core runs every core/tests/NN_*.py).
 04_access.py proves core_may_see / core_may_change and the walls against an independent walk; this file proves the DOORS above them:
 every public read and write the API, the MCP tools, a declared tool's steps and the worker serve, each called in-process as brain-api
 calls it (server.py, reads.py, mcp.py, toolsession.py, worker.py, connections.py over a pool of core_app connections).
@@ -28,7 +28,7 @@ import automations as AU
 import connections as CN
 import signin as SI
 import limits as LM
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))); from pkg.corepath import seed_root   # noqa: E402 (core/brain/; PKG_SEED: the stand seed)
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "installer"))); from pkg.corepath import seed_root   # noqa: E402 (brain/; PKG_SEED: the stand seed)
 J = json.dumps
 
 DB = "core_isolation"

@@ -1,6 +1,6 @@
 """route_scopes — the edge's scopes, checked again on the route a request matched.
 
-The gateway checks a key's scopes against the meetings rows (`core/meetings/routes.v1.json`) and
+The gateway checks a key's scopes against the meetings rows (`meetings/meeting-api/routes.v1.json`) and
 signs them onto the hop. meeting-api checks them again against the route the request MATCHED, from
 the same rows: a hop that landed on a route other than the one the edge checked is refused by the
 route it landed on. A signed identity on a route no row reaches is refused outright; the internal
@@ -19,7 +19,7 @@ from meeting_api.route_scopes import INSUFFICIENT_SCOPE, ROUTE_SCOPES, ScopeTabl
 
 KEY = identity_token.generate_signing_key()
 INTERNAL = "route-scopes-internal-secret"
-MANIFEST = json.loads((Path(__file__).resolve().parents[3] / "routes.v1.json").read_text())
+MANIFEST = json.loads((Path(__file__).resolve().parents[1] / "routes.v1.json").read_text())
 _VALUES = {"platform": "google_meet", "native_meeting_id": "abc-defg-hij", "meeting_id": "1",
            "recording_id": "1", "media_file_id": "1", "calendar_id": "work-1",
            "session_id": "0123456789abcdef0123456789abcdef",
@@ -205,10 +205,10 @@ def test_the_check_runs_without_the_identity_door_only_on_a_signed_header():
 
 
 def test_the_image_carries_the_manifest_where_this_module_reads_it():
-    """meeting-api's image puts `/app/meetings/routes.v1.json` beside the sealed contracts this
+    """meeting-api's image puts `/app/meetings/meeting-api/routes.v1.json` beside the sealed contracts this
     package reads by walking up from its own file."""
-    root = Path(__file__).resolve().parents[5]
-    dockerfile = (root / "core/meetings/services/meeting-api/Dockerfile").read_text()
-    assert "COPY core/meetings/routes.v1.json" in dockerfile
-    assert "./meetings/routes.v1.json" in dockerfile
-    assert route_scopes.MANIFEST == Path("meetings") / "routes.v1.json"
+    root = Path(__file__).resolve().parents[3]
+    dockerfile = (root / "meetings/meeting-api/Dockerfile").read_text()
+    assert "COPY meetings/meeting-api/routes.v1.json" in dockerfile
+    assert "./meetings/meeting-api/routes.v1.json" in dockerfile
+    assert route_scopes.MANIFEST == Path("meetings") / "meeting-api" / "routes.v1.json"

@@ -4,7 +4,7 @@
  *
  * These are language-neutral schemas at a service boundary (lifecycle.v1 → meeting-api,
  * transcript.v1 → collector, acts.v1 ← control plane). The wire format is JSON Schema
- * (`meetings/contracts/*.v1/`, validated by `gate:schema`); this file is the compile-time
+ * (`meetings/shared/contracts/*.v1/`, validated by `gate:schema`); this file is the compile-time
  * shadow for the TS producer — kept structurally in lock-step with those `.schema.json`
  * files. The `canTransition` machine is the README's legal-transition table made
  * executable (lifecycle.v1/README.md) — the impl enforces what the contract documents.

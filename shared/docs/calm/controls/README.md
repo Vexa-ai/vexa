@@ -1,4 +1,4 @@
-# calm/controls — control-requirement schemas
+# shared/docs/calm/controls — control-requirement schemas
 
 JSON-Schema 2020-12 definitions for the governance controls referenced by `../architecture.calm.json`.
 Each builds on the CALM 1.2 control-requirement (`control-id`, `name`, `description`) and is named by

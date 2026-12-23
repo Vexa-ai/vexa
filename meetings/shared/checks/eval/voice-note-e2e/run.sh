@@ -4,13 +4,13 @@
 # a real transcription service. A synthetic speech WAV goes through the same WebSocket Minutes uses.
 #
 #   STT_URL=http://127.0.0.1:13950/v1/audio/transcriptions STT_TOKEN_FROM=<container> \
-#     core/meetings/eval/voice-note-e2e/run.sh
+#     meetings/shared/checks/eval/voice-note-e2e/run.sh
 #
 # STT_TOKEN_FROM names a container whose API_TOKEN is the STT key; it is read into a variable and
 # never printed. Everything is torn down on exit; the work directory keeps the logs.
 set -euo pipefail
-ROOT=$(cd "$(dirname "$0")/../../../.." && pwd)
-HERE="$ROOT/core/meetings/eval/voice-note-e2e"
+ROOT=$(cd "$(dirname "$0")/../../../../.." && pwd)
+HERE="$ROOT/meetings/shared/checks/eval/voice-note-e2e"
 WORK=${WORK:-$(mktemp -d /tmp/vn-e2e.XXXXXX)}
 mkdir -p "$WORK/bot-logs"
 UV=${UV:-uv}
@@ -32,14 +32,14 @@ trap cleanup EXIT
 
 docker run -d --name "$NAME" -p 127.0.0.1:$REDIS_PORT:6379 valkey/valkey:8-alpine \
   valkey-server --requirepass "$REDIS_PASS" >/dev/null
-"$UV" run --project "$ROOT/core/gateway/services/gateway" python \
-  "$ROOT/core/gateway/services/gateway/src/gateway/identity_token.py" keygen "$WORK/sign.pem" "$WORK/pub.pem"
+"$UV" run --project "$ROOT/meetings/gateway" python \
+  "$ROOT/meetings/gateway/src/gateway/identity_token.py" keygen "$WORK/sign.pem" "$WORK/pub.pem"
 
 setsid bash -c 'cd "$1" && PYTHONPATH=src exec "$2" run --group production python "${@:3}"' _ \
-  "$ROOT/core/meetings/services/meeting-api" "$UV" "$HERE/meeting_api_stack.py" --port $MA_PORT --verify-key "$WORK/pub.pem" \
-  --bot-dir "$ROOT/core/meetings/services/bot" --log-dir "$WORK/bot-logs" >"$WORK/meeting-api.log" 2>&1 & pids+=($!)
+  "$ROOT/meetings/meeting-api" "$UV" "$HERE/meeting_api_stack.py" --port $MA_PORT --verify-key "$WORK/pub.pem" \
+  --bot-dir "$ROOT/meetings/bot" --log-dir "$WORK/bot-logs" >"$WORK/meeting-api.log" 2>&1 & pids+=($!)
 setsid bash -c 'cd "$1" && PYTHONPATH=src exec "$2" run --group production python "${@:3}"' _ \
-  "$ROOT/core/gateway/services/gateway" "$UV" "$HERE/gateway_stack.py" --port $GW_PORT --meeting-api "http://127.0.0.1:$MA_PORT" --signing-key "$WORK/sign.pem" \
+  "$ROOT/meetings/gateway" "$UV" "$HERE/gateway_stack.py" --port $GW_PORT --meeting-api "http://127.0.0.1:$MA_PORT" --signing-key "$WORK/sign.pem" \
   >"$WORK/gateway.log" 2>&1 & pids+=($!)
 up=""
 for _ in $(seq 90); do
@@ -53,7 +53,7 @@ if [ ! -f "$WAV" ]; then
   espeak-ng -s 150 -w "$WORK/speech-raw.wav" -f "$HERE/speech.txt"
   ffmpeg -loglevel error -y -i "$WORK/speech-raw.wav" -ar 16000 -ac 1 -sample_fmt s16 "$WAV"
 fi
-(cd "$ROOT/core/gateway/services/gateway" && "$UV" run --group production python "$HERE/client.py" \
+(cd "$ROOT/meetings/gateway" && "$UV" run --group production python "$HERE/client.py" \
   --gateway "http://127.0.0.1:$GW_PORT" --wav "$WAV" --bot-log-dir "$WORK/bot-logs") \
   | tee "$WORK/report.json"
 echo "logs: $WORK" >&2

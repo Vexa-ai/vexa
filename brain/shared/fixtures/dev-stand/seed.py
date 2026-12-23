@@ -1,4 +1,4 @@
-"""fixtures/dev-stand/seed.py <seed.json> · what is NOT yet a seed file (20 Nov 2026, after seeds became code).
+"""shared/fixtures/dev-stand/seed.py <seed.json> · what is NOT yet a seed file (20 Nov 2026, after seeds became code).
 
 Everything the operator lands (global and its declarations, the operator's group, Starter and Operator tools, the declared
 tools, sidebar entries, the sidebar, the template index, the real templates, the stand-ins, the kit, the panel frame and the
@@ -16,9 +16,9 @@ Shell ($PKG_PACKAGES/0_base, 1_shell) go in through pkg.hot.everything (pkg inst
 install`, as the operator; the Shell's install lands web.shell. A second run plans nothing and writes nothing.
 """
 import json, os, sys, uuid
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "core", "api"))
-sys.path.insert(0, ROOT)                                   # pkg (corepath, and the installer below)
+sys.path.insert(0, os.path.join(ROOT, "installer"))                                   # pkg (corepath, and the installer below)
 from pkg.corepath import packages_root, seed_root
 sys.path.insert(0, seed_root())                            # the stand seed's loader (PKG_SEED)
 from client import call, token, API
@@ -34,7 +34,7 @@ STAND = os.path.join(os.path.dirname(os.path.abspath(__file__)), "packages")   #
 def install_packages():
     """Base and the Shell from $PKG_PACKAGES through the real install (pkg.hot.everything, pkg install --all: plan, one batch, the landing on "all",
     plan again), as the operator. Refused or not landed -> the seed fails: a stand with no web.shell serves no /panel."""
-    sys.path.insert(0, ROOT)
+    sys.path.insert(0, os.path.join(ROOT, "installer"))
     from pkg import wire
     from pkg.hot import everything
     from pkg.__main__ import install
@@ -52,11 +52,11 @@ def install_packages():
 
 
 def broker_identity():
-    """the broker's own identity node, at the id pkg grants `see` to for a seed holder "@broker" (BROKER, pkg/install.py). On a
+    """the broker's own identity node, at the id pkg grants `see` to for a seed holder "@broker" (BROKER, installer/pkg/install.py). On a
     deployment the running broker made it itself; a stand runs no broker, so without it every install that grants @broker is refused
-    404 (the holder of the see link does not exist). Made here as itself, holding nothing, as deploy/test/brokerconn_stand_test.py
-    makes its own. STAND ONLY: fixtures/dev-stand never runs on a real deployment. A second run answers 409 and changes nothing."""
-    sys.path.insert(0, ROOT)
+    404 (the holder of the see link does not exist). Made here as itself, holding nothing, as shared/deploy/test/brokerconn_stand_test.py
+    makes its own. STAND ONLY: shared/fixtures/dev-stand never runs on a real deployment. A second run answers 409 and changes nothing."""
+    sys.path.insert(0, os.path.join(ROOT, "installer"))
     from pkg.install import BROKER
     st, b = call("POST", "/v1/node", {"id": BROKER, "body": {"kind": "Person", "name": "stand broker"}}, tok=token(BROKER))
     if st not in (201, 409): raise SystemExit("seed: broker identity failed: %s %s" % (st, b))

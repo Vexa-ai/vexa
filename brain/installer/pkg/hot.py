@@ -103,7 +103,8 @@ from .disk import files as folder_files, folders, from_disk, layer_of
 from .load import Refused, load
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OPEN = os.path.dirname(HERE)                                      # core/brain/: pkg beside the core
+INSTALLER = os.path.dirname(HERE)                                 # brain/installer: where `python3 -m pkg` runs
+OPEN = os.path.dirname(INSTALLER)                                 # brain/: the core, the installer and what they share
 PACKAGES = packages_root()                                        # the packages folder the caller names (pkg.corepath)
 CACHE = os.path.expanduser("~/.cache/vexa-pkg")
 DRIFT_HOURS = 24
@@ -947,7 +948,7 @@ def spawn_recheck(origin, roots, todo, opts, command=None):
         log = open(job[:-5] + ".log", "w")
     cmd = command or [sys.executable, "-m", "pkg", "install", "--brain", origin, "--recheck", job] + (
         ["--token-file", os.path.abspath(opts["token_file"])] if opts.get("token_file") else [])
-    subprocess.Popen(cmd, cwd=OPEN, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+    subprocess.Popen(cmd, cwd=INSTALLER, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     log.close()
     return job
 
@@ -2253,11 +2254,11 @@ def is_stand(origin, env=None):
 
 
 def everything(origin, root, token=None, only=(), skip=(), gap=(), land=True, stand=False):
-    """every package of root (or only these), layer by layer, into one brain: --all, as a function (fixtures/dev-stand/seed.py).
+    """every package of root (or only these), layer by layer, into one brain: --all, as a function (shared/fixtures/dev-stand/seed.py).
     The stand seed: no boundary, no crawl, sweeps over empty kinds lifted. So it refuses, before any call, unless stand=True AND
     the origin is a stand (is_stand): a real brain is installed by `pkg install` only, with every stop."""
     if not stand:
-        raise SystemExit("pkg.hot.everything is the stand seed: pass stand=True (fixtures/dev-stand/seed.py); a brain is installed "
+        raise SystemExit("pkg.hot.everything is the stand seed: pass stand=True (shared/fixtures/dev-stand/seed.py); a brain is installed "
                          "with `pkg install`")
     if not is_stand(origin):
         raise SystemExit("pkg.hot.everything: %s is not a stand (a local host, *.localhost, *.test, or $%s): refused, nothing sent"

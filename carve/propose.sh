@@ -65,7 +65,7 @@ FLAGGED=(); for f in "${CAND[@]}"; do
   git -C "$MONO" grep -nIE '(api[_-]?key|secret|password|token)[[:space:]]*[:=][[:space:]]*["'\''][A-Za-z0-9_/+]{16,}' \
     "$SRC_BRANCH" -- "${CARVE_INCLUDE[@]}" 2>/dev/null | grep -viE 'test|spec|example|golden|fixture|getenv|environ|process\.env' | head -10 || echo "_none_"
   echo "### Dangling refs to removed/excluded paths"
-  for e in "${CARVE_EXCLUDE[@]}" clients/slim clients/dashboard integrations sdks tools; do
+  for e in "${CARVE_EXCLUDE[@]}" meetings/clients/python clients/dashboard integrations sdks tools; do
     git -C "$MONO" grep -lI "$e" "$SRC_BRANCH" -- "${CARVE_INCLUDE[@]}" 2>/dev/null \
       | grep -v "^$SRC_BRANCH:$e" | sed "s|^$SRC_BRANCH:|    ref→$e: |"; done | sort -u | head -20
 } > "$OUT"

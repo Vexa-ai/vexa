@@ -2,7 +2,7 @@
 /**
  * verdict.mjs — the autonomous PASS/FAIL oracle for a standalone-bot run.
  *
- * Aggregates the two REUSED eval scorers against `meetings/eval/BASELINE.md` and emits ONE verdict:
+ * Aggregates the two REUSED eval scorers against `meetings/shared/checks/eval/BASELINE.md` and emits ONE verdict:
  *   • analyze.mjs  → the `SCORE … segments= segN= midcut= dup= short= misattr= [hijack=]` line
  *                    (segmentation + attribution health, offline oracle — no ground truth needed).
  *   • judge.py     → the `JUDGE completeness= leakage= attribution_pct= …` line
@@ -27,7 +27,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const EVAL = join(HERE, '..', '..', '..', 'eval');
+const EVAL = join(HERE, '..', '..', 'shared', 'checks', 'eval');
 const EVAL_SRC = join(EVAL, 'src');
 
 const TRANSCRIPT = process.argv[2];

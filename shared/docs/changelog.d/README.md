@@ -1,6 +1,6 @@
-# `docs/changelog.d/` — per-PR changelog fragments (the towncrier pattern)
+# `shared/docs/changelog.d/` — per-PR changelog fragments (the towncrier pattern)
 
-**Do not edit `docs/docs/changelog.mdx` directly for a per-PR entry.** Drop a *fragment* here
+**Do not edit `shared/docs/docs/changelog.mdx` directly for a per-PR entry.** Drop a *fragment* here
 instead. This exists to kill the merge-train tax: when N parallel PRs each append a line to the
 single tail of `changelog.mdx`, they collide on the same last line even though the additions never
 interact (the v0.12.9 batch paid 5 manual conflict-resolution cycles to exactly this). One file per
@@ -32,14 +32,14 @@ only when a `:v012` user would want to read about the change.
 The release version-bump runs the collector once:
 
 ```bash
-node scripts/changelog-collect.mjs            # fold pending fragments into changelog.mdx, remove them
-node scripts/changelog-collect.mjs --check    # preview only (exit 3 if fragments are pending)
+node shared/checks/changelog-collect.mjs            # fold pending fragments into changelog.mdx, remove them
+node shared/checks/changelog-collect.mjs --check    # preview only (exit 3 if fragments are pending)
 ```
 
 It appends every pending fragment into the `## <MAJOR>.<MINOR>.x maintenance fixes` section of
-`docs/docs/changelog.mdx`, then deletes the consumed fragments so this directory returns to empty
+`shared/docs/docs/changelog.mdx`, then deletes the consumed fragments so this directory returns to empty
 (just this README). It never touches the `docs-reflects:` stamp — the version-bump advances that
-separately so `gate:docs-version` stays green. See [`releases/README.md`](../../releases/README.md).
+separately so `gate:docs-version` stays green. See [`shared/docs/releases/README.md`](../releases/README.md).
 
 Migrate nothing retroactively — the convention starts now; existing `changelog.mdx` sections stay
 as they are.

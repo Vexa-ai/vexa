@@ -1,7 +1,7 @@
-// Unit tests for the Python half of gate:licenses (scripts/check-python-licenses.mjs).
-// Run: node --test scripts/check-python-licenses.test.mjs
+// Unit tests for the Python half of gate:licenses (shared/checks/check-python-licenses.mjs).
+// Run: node --test shared/checks/check-python-licenses.test.mjs
 // The gate-level reds (a planted Dockerfile or index edit through the real gate) live in
-// scripts/gates.test.mjs beside the other gate:licenses tests.
+// shared/checks/gates.test.mjs beside the other gate:licenses tests.
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -163,8 +163,8 @@ test("an interim Category X row admits one version in one Dockerfile, and nothin
         mkdirSync(join(root, f, ".."), { recursive: true });
         writeFileSync(join(root, f), "FROM python:3.12\nRUN pip install drv==1.0\n");
       }
-      writeFileSync(join(root, "python-licenses.json"), JSON.stringify({ licenses: { "drv==1.0": "LGPL-3.0-only" }, installs: { [installKey(null, ["drv==1.0"])]: ["drv==1.0"] } }));
-      writeFileSync(join(root, "license-exceptions.json"), JSON.stringify({ interimCategoryX: rows }));
+      writeFileSync(join(root, "shared/docs/licenses/python-licenses.json"), JSON.stringify({ licenses: { "drv==1.0": "LGPL-3.0-only" }, installs: { [installKey(null, ["drv==1.0"])]: ["drv==1.0"] } }));
+      writeFileSync(join(root, "shared/docs/licenses/license-exceptions.json"), JSON.stringify({ interimCategoryX: rows }));
       execFileSync("git", ["-C", root, "add", "."]);
       return checkPythonLicenses(root, LGPL).errs.join("\n");
     } finally { rmSync(root, { recursive: true, force: true }); }

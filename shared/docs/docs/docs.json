@@ -105,10 +105,10 @@
       {
         "group": "Core",
         "pages": [
-          "core/meetings",
+          "meetings",
           "core/agents",
-          "core/runtime",
-          "core/identity",
+          "meetings/runtime",
+          "meetings/identity",
           "core/workspaces"
         ]
       },

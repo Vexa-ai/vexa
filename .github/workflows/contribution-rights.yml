@@ -45,7 +45,7 @@ jobs:
           fetch-depth: 0
       # The verdict is the published head-bound check run; this job itself never fails on it.
       - name: Evaluate and publish the head-bound rights check
-        run: node scripts/contribution-rights-gate.mjs
+        run: node shared/checks/contribution-rights-gate.mjs
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
@@ -66,4 +66,4 @@ jobs:
         with:
           fetch-depth: 0
       - name: Check every commit in the range for its author's sign-off
-        run: node scripts/dco-range.mjs
+        run: node shared/checks/dco-range.mjs

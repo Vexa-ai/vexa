@@ -7,7 +7,7 @@ is "issue the captured POST /bots request" — production does the HTTP; the eva
 
 We conform to the `schedule.v1` contract EXACTLY (we do not invent a new one): the emitted job
 is validated AT THE SEAM (jsonschema by path against the unsealed-in-dev
-`runtime/contracts/schedule.v1/schedule.schema.json`, the `runtime/tests` `_conforms`
+`meetings/shared/contracts/schedule.v1/schedule.schema.json`, the `runtime/tests` `_conforms`
 discipline mirrored from the lifecycle receiver) before it is handed to the scheduler.
 """
 from __future__ import annotations
@@ -33,7 +33,7 @@ def _load_schedule_schema() -> dict:
     Loaded BY PATH (not imported) so the compiler validates against the exact published
     contract the runtime scheduler consumes — the SSOT for this brick.
     """
-    rel = Path("runtime") / "contracts" / "schedule.v1" / "schedule.schema.json"
+    rel = Path("meetings") / "shared" / "contracts" / "schedule.v1" / "schedule.schema.json"
     for parent in Path(__file__).resolve().parents:
         candidate = parent / rel
         if candidate.is_file():

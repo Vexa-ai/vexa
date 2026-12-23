@@ -1,7 +1,7 @@
 // Regression tests for the terminal brick's gate:isolation checker
 // (clients/terminal/scripts/check-isolation.js), run through the real gate.
-// Run: node --test scripts/check-isolation.test.mjs   (CI: the gates.yml `static` job runs
-// scripts/*.test.mjs directly — scripts/ is not a workspace package, so `pnpm test` never
+// Run: node --test shared/checks/check-isolation.test.mjs   (CI: the gates.yml `static` job runs
+// shared/checks/*.test.mjs directly — shared/checks/ is not a workspace package, so `pnpm test` never
 // reaches these files)
 //
 // The defect this file pins is a FALSE POSITIVE, which is the expensive direction for a gate: it
@@ -12,7 +12,7 @@
 // FILES in the tree the gate actually walks, and the real gate is run as a subprocess: a test that
 // fed a fixture string to an exported regex would prove the regex, not the gate, and the specifier
 // scan is the whole of what is under test. The tree they are planted in is this file's PRIVATE
-// copy of the checkout (scripts/test-tree.mjs): every other test file runs in parallel over the
+// copy of the checkout (shared/checks/test-tree.mjs): every other test file runs in parallel over the
 // real one, and a plant there is a write any of them can read.
 
 import test from "node:test";
@@ -40,7 +40,7 @@ function withPlanted(body, fn) {
 
 function runIsolation() {
   try {
-    return { green: true, out: execFileSync("node", ["scripts/gates.mjs", "isolation"], { cwd: ROOT, encoding: "utf8" }) };
+    return { green: true, out: execFileSync("node", ["shared/checks/gates.mjs", "isolation"], { cwd: ROOT, encoding: "utf8" }) };
   } catch (e) {
     return { green: false, out: `${e.stdout || ""}${e.stderr || ""}` };
   }

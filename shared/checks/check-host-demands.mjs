@@ -5,7 +5,7 @@
  * Every requirement Vexa places on the operator's platform is a cost the operator pays, and the
  * expensive ones are the ones nobody listed: the schema Jobs needed a Postgres superuser, nothing
  * said so, and a bank's own database could not run them. P24 says each such demand is the minimum,
- * is a row in the platform-requirements table of docs/docs/deployment-kubernetes.mdx with its
+ * is a row in the platform-requirements table of shared/docs/docs/deployment-kubernetes.mdx with its
  * reason, and is added only on purpose.
  *
  * WHAT THIS GATE SEES: a line in what an install runs (the Helm chart, the Compose stack, Lite, and
@@ -26,7 +26,7 @@
  *   db-extension        CREATE EXTENSION
  * Full-line comments are skipped: naming a demand in prose is not making it.
  *
- * THE LEDGER. scripts/host-demands.json lists each (file, demand) pair the tree makes today, keyed
+ * THE LEDGER. shared/checks/host-demands.json lists each (file, demand) pair the tree makes today, keyed
  * on the pair — never a line number, never a count, so an edit inside a file that already makes the
  * demand does not move it — and each entry names the requirements-table row (`row`) that tells the
  * operator why and how to avoid it. The gate fails when
@@ -36,16 +36,16 @@
  *   3. an entry's row is not in the requirements table (the operator would not see it).
  *
  * WHAT IT DOES NOT SEE: an image whose Dockerfile sets no USER runs as root without any line here
- * saying so; scripts/image-user.test.mjs holds that half (ROOT_BY_DESIGN, each with a reason).
+ * saying so; shared/checks/image-user.test.mjs holds that half (ROOT_BY_DESIGN, each with a reason).
  * Egress is declared in the table and the no-egress sections, not scanned.
  */
 import { readdirSync, readFileSync, existsSync, statSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const DEFAULT_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-export const LEDGER_PATH = "scripts/host-demands.json";
-export const TABLE_DOC = "docs/docs/deployment-kubernetes.mdx";
+const DEFAULT_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+export const LEDGER_PATH = "shared/checks/host-demands.json";
+export const TABLE_DOC = "shared/docs/docs/deployment-kubernetes.mdx";
 
 export const DEMANDS = {
   "privileged": /\bprivileged:\s*true\b|--privileged\b/,
@@ -65,9 +65,10 @@ export const DEMANDS = {
   "db-extension": /\bCREATE\s+EXTENSION\b/,
 };
 
-/** Where an install's demands are written. Deploy surfaces: every file. core/: what the services run. */
-const DEPLOY_SCOPES = ["deploy/helm/charts", "deploy/compose", "deploy/lite"];
-const CODE_SCOPES = ["core"];
+/** Where an install's demands are written. Deploy surfaces: every file. The code folders: what the services run. */
+const DEPLOY_SCOPES = ["meetings/shared/deploy/helm/charts", "meetings/shared/deploy/compose", "meetings/shared/deploy/lite"];
+// The gateway's conformance package sits under a tests/ folder, which the walk of meetings/ skips.
+const CODE_SCOPES = ["core", "meetings", "brain", "meetings/gateway/tests/conformance"];
 const CODE_FILE = /\.(py|sql|sh)$/;
 const SKIP_DIR = new Set(["node_modules", "dist", "__pycache__", ".venv", "venv", "tests", "test", "eval", "fixtures", "testdata"]);
 const SKIP_FILE = /(^test_.*|_test\.[a-z]+|\.test\.[a-z]+|\.md|\.mdx|\.json|\.lock)$/;
@@ -87,8 +88,8 @@ function walk(root, dir, acc) {
 
 export function scanFiles(root = DEFAULT_ROOT) {
   const files = DEPLOY_SCOPES.flatMap((d) => walk(root, d, []));
-  for (const d of CODE_SCOPES) files.push(...walk(root, d, []).filter((f) => CODE_FILE.test(f)));
-  return files.sort();
+  for (const d of CODE_SCOPES) files.push(...walk(root, d, []).filter((f) => CODE_FILE.test(f) && !f.startsWith("meetings/shared/deploy/")));
+  return [...new Set(files)].sort();
 }
 
 /** Every (file, demand) the tree makes, with the lines that make it. */

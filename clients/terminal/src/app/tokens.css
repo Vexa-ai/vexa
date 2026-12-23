@@ -1,6 +1,6 @@
 /*
  * THE TERMINAL'S DESIGN TOKENS — the one writer of every visual value (terminal design guidelines
- * §2; docs/docs/governance/ui-design.mdx). Colour, type, space, size, radius, elevation, motion and
+ * §2; shared/docs/docs/governance/ui-design.mdx). Colour, type, space, size, radius, elevation, motion and
  * layers are defined here and nowhere else; primitives read these variables, and surfaces reach
  * them only through primitives (or, until they migrate, through the old names aliased below).
  *

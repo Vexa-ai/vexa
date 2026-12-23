@@ -16,7 +16,7 @@
    "description": "capture \u2192 transcribe \u2192 record; owns the raw transcript",
    "metadata": [
     {
-     "path": "core/meetings"
+     "path": "meetings"
     }
    ]
   },
@@ -38,7 +38,7 @@
    "description": "the one public edge (api.v1, ws.v1)",
    "metadata": [
     {
-     "path": "core/gateway"
+     "path": "meetings/gateway"
     }
    ]
   },
@@ -49,7 +49,7 @@
    "description": "access + audit; owns the durable DB",
    "metadata": [
     {
-     "path": "core/identity"
+     "path": "meetings/identity"
     }
    ]
   },
@@ -60,7 +60,7 @@
    "description": "workload spawn (bot/agent containers)",
    "metadata": [
     {
-     "path": "core/runtime"
+     "path": "meetings/runtime"
     }
    ]
   },
@@ -114,7 +114,7 @@
    "description": "conformance \u2014 service in gateway",
    "metadata": [
     {
-     "path": "core/gateway/services/conformance"
+     "path": "meetings/gateway/tests/conformance"
     }
    ]
   },
@@ -125,7 +125,7 @@
    "description": "edge: auth (scopes) + REST routing + WS fan-out",
    "metadata": [
     {
-     "path": "core/gateway/services/gateway"
+     "path": "meetings/gateway"
     }
    ],
    "interfaces": [
@@ -146,7 +146,7 @@
    "description": "identity: token mint/validate, users, webhooks, and per-user calendar connections",
    "metadata": [
     {
-     "path": "core/identity/services/admin-api"
+     "path": "meetings/identity"
     }
    ],
    "interfaces": [
@@ -163,7 +163,7 @@
    "description": "spawned-per-meeting worker: join -> capture -> STT -> transcript.v1",
    "metadata": [
     {
-     "path": "core/meetings/services/bot"
+     "path": "meetings/bot"
     }
    ],
    "interfaces": [
@@ -180,7 +180,7 @@
    "description": "transcription \u2014 STT service (faster-whisper / CTranslate2, OpenAI-compatible /v1/audio/transcriptions). The GPU workload, deployed separately from the main stack; the bot streams audio windows to it and receives segments. Does not write any redis carrier (the bot XADDs segments).",
    "metadata": [
     {
-     "path": "core/meetings/services/transcription"
+     "path": "meetings/transcription"
     }
    ],
    "interfaces": [
@@ -197,7 +197,7 @@
    "description": "all-in-one dev host: bot+collector+gateway in one process",
    "metadata": [
     {
-     "path": "core/meetings/services/desktop"
+     "path": "meetings/desktop"
     }
    ],
    "interfaces": [
@@ -218,7 +218,7 @@
    "description": "collector + bot-spawn + recordings + sessions + calendar import/autojoin (the hub); optionally asks an external service authority before spawn and at one-minute active boundaries",
    "metadata": [
     {
-     "path": "core/meetings/services/meeting-api"
+     "path": "meetings/meeting-api"
     }
    ],
    "interfaces": [
@@ -259,7 +259,7 @@
    "description": "MCP tools + prompts over the public API (stateless FastAPI, /mcp mount)",
    "metadata": [
     {
-     "path": "core/gateway/services/mcp"
+     "path": "meetings/clients/mcp"
     }
    ],
    "interfaces": [
@@ -276,7 +276,7 @@
    "description": "buffer \u2014 atomic module in meetings",
    "metadata": [
     {
-     "path": "core/meetings/modules/buffer"
+     "path": "meetings/bot/modules/buffer"
     }
    ]
   },
@@ -287,7 +287,7 @@
    "description": "capture-codec \u2014 atomic module in meetings",
    "metadata": [
     {
-     "path": "core/meetings/modules/capture-codec"
+     "path": "meetings/bot/modules/capture-codec"
     }
    ]
   },
@@ -298,7 +298,7 @@
    "description": "gmeet-capture \u2014 atomic module in meetings",
    "metadata": [
     {
-     "path": "core/meetings/modules/gmeet-capture"
+     "path": "meetings/bot/modules/gmeet-capture"
     }
    ]
   },
@@ -309,7 +309,7 @@
    "description": "Shared channel-routed transcription for browser and native per-participant capture",
    "metadata": [
     {
-     "path": "core/meetings/modules/gmeet-pipeline"
+     "path": "meetings/bot/modules/gmeet-pipeline"
     }
    ]
   },
@@ -320,7 +320,7 @@
    "description": "jitsi-capture \u2014 atomic module in meetings",
    "metadata": [
     {
-     "path": "core/meetings/modules/jitsi-capture"
+     "path": "meetings/bot/modules/jitsi-capture"
     }
    ]
   },
@@ -331,7 +331,7 @@
    "description": "join \u2014 atomic module in meetings",
    "metadata": [
     {
-     "path": "core/meetings/modules/join"
+     "path": "meetings/bot/modules/join"
     }
    ]
   },
@@ -342,7 +342,7 @@
    "description": "mixed-capture-core \u2014 atomic module in meetings",
    "metadata": [
     {
-     "path": "core/meetings/modules/mixed-capture-core"
+     "path": "meetings/bot/modules/mixed-capture-core"
     }
    ]
   },
@@ -353,7 +353,7 @@
    "description": "mixed-pipeline \u2014 atomic module in meetings",
    "metadata": [
     {
-     "path": "core/meetings/modules/mixed-pipeline"
+     "path": "meetings/bot/modules/mixed-pipeline"
     }
    ]
   },
@@ -364,7 +364,7 @@
    "description": "no-image-backend \u2014 atomic module in meetings",
    "metadata": [
     {
-     "path": "core/meetings/modules/no-image-backend"
+     "path": "meetings/bot/modules/no-image-backend"
     }
    ]
   },
@@ -375,7 +375,7 @@
    "description": "record-chunker \u2014 atomic module in meetings",
    "metadata": [
     {
-     "path": "core/meetings/modules/record-chunker"
+     "path": "meetings/bot/modules/record-chunker"
     }
    ]
   },
@@ -386,7 +386,7 @@
    "description": "recording \u2014 atomic module in meetings",
    "metadata": [
     {
-     "path": "core/meetings/modules/recording"
+     "path": "meetings/bot/modules/recording"
     }
    ]
   },
@@ -397,7 +397,7 @@
    "description": "remote-browser \u2014 atomic module in meetings",
    "metadata": [
     {
-     "path": "core/meetings/modules/remote-browser"
+     "path": "meetings/bot/modules/remote-browser"
     }
    ]
   },
@@ -408,7 +408,7 @@
    "description": "teams-capture \u2014 atomic module in meetings",
    "metadata": [
     {
-     "path": "core/meetings/modules/teams-capture"
+     "path": "meetings/bot/modules/teams-capture"
     }
    ]
   },
@@ -419,7 +419,7 @@
    "description": "whisper \u2014 atomic module in meetings",
    "metadata": [
     {
-     "path": "core/meetings/modules/whisper"
+     "path": "meetings/bot/modules/whisper"
     }
    ]
   },
@@ -430,7 +430,7 @@
    "description": "zoom-capture \u2014 atomic module in meetings",
    "metadata": [
     {
-     "path": "core/meetings/modules/zoom-capture"
+     "path": "meetings/bot/modules/zoom-capture"
     }
    ]
   },
@@ -597,7 +597,7 @@
    "description": "api.v1 \u2014 sealed/published contract (gateway)",
    "metadata": [
     {
-     "path": "core/gateway/contracts/api.v1",
+     "path": "meetings/shared/contracts/api.v1",
      "domain": "gateway"
     }
    ]
@@ -609,7 +609,7 @@
    "description": "logevent.v1 \u2014 sealed/published contract (gateway)",
    "metadata": [
     {
-     "path": "core/gateway/contracts/logevent.v1",
+     "path": "meetings/shared/contracts/logevent.v1",
      "domain": "gateway"
     }
    ]
@@ -621,7 +621,7 @@
    "description": "gateway-identity.v1 \u2014 sealed/published contract (gateway): the identity the edge resolved, signed onto every forward with the gateway's Ed25519 private key and verified with its public key by agent-api, meeting-api and the credential broker, none of which can sign",
    "metadata": [
     {
-     "path": "core/gateway/contracts/gateway-identity.v1",
+     "path": "meetings/shared/contracts/gateway-identity.v1",
      "domain": "gateway"
     }
    ]
@@ -633,7 +633,7 @@
    "description": "subject-ticket.v1 \u2014 sealed contract (gateway): the producer-signed ticket that binds a flows call made for a person to that person's own event or grant. meeting-api (meetings), agent-api (agent), the flows mail intake (mail) and the gateway (its identity key) each sign with their own Ed25519 key; tickets ride a fact's refs (_tickets) through flows and reach the service door in X-Vexa-Subject-Ticket; the door holds only the public halves (VEXA_SUBJECT_TICKET_KEYS_DIR) and refuses a person-bound call without a ticket for that subject, class and meeting",
    "metadata": [
     {
-     "path": "core/gateway/contracts/subject-ticket.v1",
+     "path": "meetings/shared/contracts/subject-ticket.v1",
      "domain": "gateway"
     }
    ]
@@ -645,7 +645,7 @@
    "description": "ws.v1 \u2014 sealed/published contract (gateway)",
    "metadata": [
     {
-     "path": "core/gateway/contracts/ws.v1",
+     "path": "meetings/shared/contracts/ws.v1",
      "domain": "gateway"
     }
    ]
@@ -657,7 +657,7 @@
    "description": "identity.v1 \u2014 sealed/published contract (identity)",
    "metadata": [
     {
-     "path": "core/identity/contracts/identity.v1",
+     "path": "meetings/shared/contracts/identity.v1",
      "domain": "identity"
     }
    ]
@@ -669,7 +669,7 @@
    "description": "signin.v1 \u2014 sealed contract (identity): sign-in admission, the admin claim and the claim-code check between the terminal's server and admin-api; its reason vocabularies are generated into both sides",
    "metadata": [
     {
-     "path": "core/identity/contracts/signin.v1",
+     "path": "meetings/shared/contracts/signin.v1",
      "domain": "identity"
     }
    ]
@@ -681,7 +681,7 @@
    "description": "acts.v1 \u2014 sealed/published contract (meetings)",
    "metadata": [
     {
-     "path": "core/meetings/contracts/acts.v1",
+     "path": "meetings/shared/contracts/acts.v1",
      "domain": "meetings"
     }
    ]
@@ -693,7 +693,7 @@
    "description": "captured-signal.v1 \u2014 sealed/published contract (meetings)",
    "metadata": [
     {
-     "path": "core/meetings/contracts/captured-signal.v1",
+     "path": "meetings/shared/contracts/captured-signal.v1",
      "domain": "meetings"
     }
    ]
@@ -705,7 +705,7 @@
    "description": "bot-hot.v1 \u2014 sealed: what a deployment changes about its meeting bots without a new image. The signed rollout meeting-api reads, the launch document one bot receives in VEXA_BOT_HOT_CONFIG (signed join and page capture bundles, bounded joining, transcription and naming values), and the bot's report of what it ran, `bot_hot` on lifecycle.v1 events (meetings)",
    "metadata": [
     {
-     "path": "core/meetings/contracts/bot-hot.v1",
+     "path": "meetings/shared/contracts/bot-hot.v1",
      "domain": "meetings"
     }
    ]
@@ -717,7 +717,7 @@
    "description": "flagged-issue.v1 \u2014 sealed/published contract (meetings)",
    "metadata": [
     {
-     "path": "core/meetings/contracts/flagged-issue.v1",
+     "path": "meetings/shared/contracts/flagged-issue.v1",
      "domain": "meetings"
     }
    ]
@@ -729,7 +729,7 @@
    "description": "invocation.v1 \u2014 sealed/published contract (meetings)",
    "metadata": [
     {
-     "path": "core/meetings/contracts/invocation.v1",
+     "path": "meetings/shared/contracts/invocation.v1",
      "domain": "meetings"
     }
    ]
@@ -741,7 +741,7 @@
    "description": "lifecycle.v1 \u2014 sealed/published bot status with producer-observed transition time (meetings)",
    "metadata": [
     {
-     "path": "core/meetings/contracts/lifecycle.v1",
+     "path": "meetings/shared/contracts/lifecycle.v1",
      "domain": "meetings"
     }
    ]
@@ -753,7 +753,7 @@
    "description": "service-authority.v1 \u2014 sealed opt-in admission and active-service decision contract without hosted billing data",
    "metadata": [
     {
-     "path": "core/meetings/contracts/service-authority.v1",
+     "path": "meetings/shared/contracts/service-authority.v1",
      "domain": "meetings"
     }
    ]
@@ -765,7 +765,7 @@
    "description": "session-profile.v1 \u2014 sealed: what an authenticated bot's stored browser session may hold (the profile, with its size and count limits) and the write-back route and body; remote-browser and meeting-api each read a verbatim copy (gate:fact-parity session-profile-contract) (meetings)",
    "metadata": [
     {
-     "path": "core/meetings/contracts/session-profile.v1",
+     "path": "meetings/shared/contracts/session-profile.v1",
      "domain": "meetings"
     }
    ]
@@ -777,7 +777,7 @@
    "description": "transcription.v1 \u2014 sealed: the part of the OpenAI audio API (POST /v1/audio/transcriptions) a meeting bot uses, the request parts it sends and the answer and error fields it reads; the whisper module and the transcription service are both tested against its goldens (meetings)",
    "metadata": [
     {
-     "path": "core/meetings/contracts/transcription.v1",
+     "path": "meetings/shared/contracts/transcription.v1",
      "domain": "meetings"
     }
    ]
@@ -789,7 +789,7 @@
    "description": "transcription-language.v1 \u2014 sealed: the language a meeting bot transcribes in (auto, forced, restricted to a list), its tiers (meeting, person, deployment) and their precedence, the setting a meeting runs with, and the live change PUT /bots/{platform}/{native_meeting_id}/config; meeting-api and identity read its goldens (meetings)",
    "metadata": [
     {
-     "path": "core/meetings/contracts/transcription-language.v1",
+     "path": "meetings/shared/contracts/transcription-language.v1",
      "domain": "meetings"
     }
    ]
@@ -801,7 +801,7 @@
    "description": "transcript.v1 \u2014 sealed/published contract (meetings)",
    "metadata": [
     {
-     "path": "core/meetings/contracts/transcript.v1",
+     "path": "meetings/shared/contracts/transcript.v1",
      "domain": "meetings"
     }
    ]
@@ -813,7 +813,7 @@
    "description": "webhook.v1 \u2014 sealed/published delivery including privacy-safe terminal service provenance (meetings)",
    "metadata": [
     {
-     "path": "core/meetings/contracts/webhook.v1",
+     "path": "meetings/shared/contracts/webhook.v1",
      "domain": "meetings"
     }
    ]
@@ -825,7 +825,7 @@
    "description": "runtime.v1 \u2014 sealed/published contract (runtime)",
    "metadata": [
     {
-     "path": "core/runtime/contracts/runtime.v1",
+     "path": "meetings/shared/contracts/runtime.v1",
      "domain": "runtime"
     }
    ]
@@ -837,7 +837,7 @@
    "description": "schedule.v1 \u2014 sealed/published contract (runtime)",
    "metadata": [
     {
-     "path": "core/runtime/contracts/schedule.v1",
+     "path": "meetings/shared/contracts/schedule.v1",
      "domain": "runtime"
     }
    ]
@@ -849,7 +849,7 @@
    "description": "execution-targets.v1 \u2014 sealed/published contract (deploy)",
    "metadata": [
     {
-     "path": "deploy/contracts/execution-targets.v1",
+     "path": "meetings/shared/contracts/execution-targets.v1",
      "domain": "deploy"
     }
    ]
@@ -861,7 +861,7 @@
    "description": "config.v1 \u2014 sealed/published contract (deploy): per-service deployment-config declaration (required-explicit / defaulted / capability tri-state + live probes), preflight + gate:config-contract (ADR-0026)",
    "metadata": [
     {
-     "path": "deploy/contracts/config.v1",
+     "path": "meetings/shared/contracts/config.v1",
      "domain": "deploy"
     }
    ]
@@ -873,7 +873,7 @@
    "description": "outbound-url.v1 \u2014 sealed/published contract (deploy): may a server fetch a URL somebody else supplied; the canonical ssrf.py vendored into every Python image that does, and the case table the Python and TypeScript guards are held to (ADR-0044)",
    "metadata": [
     {
-     "path": "deploy/contracts/outbound-url.v1",
+     "path": "meetings/shared/contracts/outbound-url.v1",
      "domain": "deploy"
     }
    ]
@@ -885,7 +885,7 @@
    "description": "slim \u2014 client",
    "metadata": [
     {
-     "path": "clients/slim"
+     "path": "meetings/clients/python"
     }
    ]
   },
@@ -896,7 +896,7 @@
    "description": "extension \u2014 client",
    "metadata": [
     {
-     "path": "clients/extension"
+     "path": "meetings/clients/extension"
     }
    ]
   },
@@ -926,7 +926,7 @@
      "description": "A reader must not re-derive a producer's data. The terminal renders raw|processed; it must NOT contain a transcript-shaping transform (e.g. clustering).",
      "requirements": [
       {
-       "requirement-url": "calm/controls/render-only.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/render-only.requirement.json",
        "config": {
         "control-id": "vexa-p23-render-only",
         "name": "Render-only consumer",
@@ -944,13 +944,13 @@
    "unique-id": "segments-stream",
    "node-type": "data-asset",
    "name": "transcription_segments (stream)",
-   "description": "durable raw segment feed (transcript.v1); bot XADDs, collector XREADGROUPs Also written, never in a deployment, by the offline eval tools (core/meetings/eval/src/segment_bus.py signs its entries like a bot; core/agent/eval/replay/* bridges), which gate:dataflow does not scan.",
+   "description": "durable raw segment feed (transcript.v1); bot XADDs, collector XREADGROUPs Also written, never in a deployment, by the offline eval tools (meetings/shared/checks/eval/src/segment_bus.py signs its entries like a bot; core/agent/eval/replay/* bridges), which gate:dataflow does not scan.",
    "controls": {
     "ownership": {
      "description": "single writer",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -984,7 +984,7 @@
      "description": "shared \u2014 review (P23 prefers one writer)",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -1019,7 +1019,7 @@
      "description": "single writer",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -1053,7 +1053,7 @@
      "description": "single writer (P23)",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -1087,7 +1087,7 @@
      "description": "single writer",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -1220,7 +1220,7 @@
      "description": "two writers by design: bot=chunks, meeting-api=master",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -1261,7 +1261,7 @@
      "description": "two writers by design: remote-browser=provisioning upload, meeting-api=the authenticated bot's session write-back (session_profile); no bot holds a credential that writes it",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -1294,7 +1294,7 @@
    ],
    "metadata": [
     {
-     "path": "core/runtime/src"
+     "path": "meetings/runtime/src"
     }
    ]
   },
@@ -1325,7 +1325,7 @@
      "description": "single writer (P23)",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -1351,7 +1351,7 @@
      "description": "shared writer (P23 review)",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -1378,7 +1378,7 @@
      "description": "shared writer (P23 review)",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -1446,7 +1446,7 @@
      "description": "single writer (P23)",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -1472,7 +1472,7 @@
      "description": "single writer (P23)",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -1498,7 +1498,7 @@
      "description": "single writer (P23)",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -1524,7 +1524,7 @@
      "description": "single writer (P23)",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -1555,7 +1555,7 @@
      "description": "single writer (P23)",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -1586,7 +1586,7 @@
      "description": "single writer (P23)",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -1607,7 +1607,7 @@
    "description": "dashboard \u2014 DEPRECATED 0.10 web client, shipped as an off-by-default compose/helm option while still load-bearing (#813): the multi-user UI hosted production runs against the 0.12 core via the gateway's hosted-compat surface. External pinned image (vexaai/dashboard), not built from this tree; versions on its own tag, never global.imageTag. Deprecation exit: deleted when the terminal covers the authenticated-session/browser-session flows.",
    "metadata": [
     {
-     "path": "deploy/compose",
+     "path": "meetings/shared/deploy/compose",
      "external-image": "vexaai/dashboard"
     }
    ]
@@ -1803,7 +1803,7 @@
      "description": "single writer (P23)",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -1824,7 +1824,7 @@
    "description": "Versioned joining worker IPC",
    "metadata": [
     {
-     "path": "core/meetings/contracts/sdk-join.v1",
+     "path": "meetings/shared/contracts/sdk-join.v1",
      "domain": "meetings"
     }
    ]
@@ -1836,7 +1836,7 @@
    "description": "Native audio to shared capture contract; no meeting lifecycle",
    "metadata": [
     {
-     "path": "core/meetings/modules/zoom-sdk-capture"
+     "path": "meetings/bot/modules/zoom-sdk-capture"
     }
    ]
   },
@@ -1847,7 +1847,7 @@
    "description": "Native capture IPC",
    "metadata": [
     {
-     "path": "core/meetings/contracts/sdk-capture.v1",
+     "path": "meetings/shared/contracts/sdk-capture.v1",
      "domain": "meetings"
     }
    ]
@@ -1859,7 +1859,7 @@
    "description": "delegation.v1 \u2014 sealed contract (identity): the per-dispatch vxd_ token agent-api mints for a worker and identity verifies at /internal/validate; one Python minter/verifier vendored byte for byte into both",
    "metadata": [
     {
-     "path": "core/identity/contracts/delegation.v1",
+     "path": "meetings/shared/contracts/delegation.v1",
      "domain": "identity"
     }
    ]
@@ -1874,7 +1874,7 @@
      "description": "single writer (P23)",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -1898,7 +1898,7 @@
      "description": "single writer (P23)",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -1922,7 +1922,7 @@
      "description": "single writer (P23)",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -1946,7 +1946,7 @@
      "description": "single writer (P23)",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -1972,7 +1972,7 @@
      "description": "single writer (P23)",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -2007,7 +2007,7 @@
      "description": "shared writer (P23: one per user, see description)",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -2032,7 +2032,7 @@
      "description": "single writer (P23)",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -2056,7 +2056,7 @@
      "description": "single writer (P23)",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -2087,7 +2087,7 @@
      "description": "single writer (P23)",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -2113,7 +2113,7 @@
      "description": "single writer (P23)",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -2144,7 +2144,7 @@
      "description": "single writer (P23)",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -2170,7 +2170,7 @@
      "description": "single writer (P23)",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -2196,7 +2196,7 @@
      "description": "single writer (P23)",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -2227,7 +2227,7 @@
      "description": "single writer (P23)",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -2253,7 +2253,7 @@
      "description": "single writer (P23)",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -2277,7 +2277,7 @@
      "description": "single writer (P23)",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -2298,7 +2298,7 @@
    "description": "routes.v1 \u2014 sealed contract (gateway): each domain's routes.v1.json, the routes it asks the edge to serve and each row's scopes and policy (delegation, mcp_reentry, stream, forward), and the verbs rows behind a forward that the domain's own service reads (person: agent-api's route_policy); the gateway assembles its table from them, and validate.mjs holds every manifest in the repo",
    "metadata": [
     {
-     "path": "core/gateway/contracts/routes.v1",
+     "path": "meetings/shared/contracts/routes.v1",
      "domain": "gateway"
     }
    ]
@@ -2310,7 +2310,7 @@
    "description": "mcp.tools.v1 \u2014 sealed contract (gateway): each domain's MCP tool manifest, served at /.well-known/mcp-tools.json or mounted by a private deployment; who may call each tool, which credential the edge presents to its door, and its route",
    "metadata": [
     {
-     "path": "core/gateway/contracts/mcp.tools.v1",
+     "path": "meetings/shared/contracts/mcp.tools.v1",
      "domain": "gateway"
     }
    ]
@@ -2322,7 +2322,7 @@
    "description": "meeting-bundle.v1 \u2014 sealed/published contract (deploy): one meeting as a portable zip that any separate Vexa deployment can import (manifest with a SHA-256 per file; meeting, transcript and annotations parts; optional media and workspace parts); nothing deployment-bound is carried; its goldens include malicious bundles the Python importer and the Node re-derivation must both refuse with the same code",
    "metadata": [
     {
-     "path": "deploy/contracts/meeting-bundle.v1",
+     "path": "meetings/shared/contracts/meeting-bundle.v1",
      "domain": "deploy"
     }
    ]
@@ -2337,7 +2337,7 @@
      "description": "single writer: meeting-api's exporter",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -2366,7 +2366,7 @@
      "description": "single writer: agent-api",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -2435,7 +2435,7 @@
      "description": "single writer (P23)",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -2501,7 +2501,7 @@
      "description": "single writer",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -2535,7 +2535,7 @@
      "description": "single writer",
      "requirements": [
       {
-       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
        "config": {
         "control-id": "vexa-p23-single-writer",
         "name": "Single-writer ownership",
@@ -2587,7 +2587,7 @@
    "unique-id": "customer-webhook",
    "node-type": "service",
    "name": "customer webhook",
-   "description": "a subscriber URL a customer registers for webhook.v1 deliveries (meeting.*, bot.failed, recording.ready, transcription.ready). Every delivery passes the outbound URL guard (core/meetings/services/meeting-api/src/meeting_api/webhooks/ssrf.py): the host is resolved, every address is checked against the refused ranges, and the connection is pinned to the checked address",
+   "description": "a subscriber URL a customer registers for webhook.v1 deliveries (meeting.*, bot.failed, recording.ready, transcription.ready). Every delivery passes the outbound URL guard (meetings/meeting-api/src/meeting_api/webhooks/ssrf.py): the host is resolved, every address is checked against the refused ranges, and the connection is pinned to the checked address",
    "interfaces": [
     {
      "unique-id": "customer-webhook-endpoint",
@@ -2599,10 +2599,10 @@
    "unique-id": "brain",
    "node-type": "system",
    "name": "brain",
-   "description": "the state core: every record is a node with links and facts in PostgreSQL, under one access model; owns its own schema (core/brain/core/sql) and schema steps (core/brain/deploy)",
+   "description": "the state core: every record is a node with links and facts in PostgreSQL, under one access model; owns its own schema (brain/core/sql) and schema steps (brain/shared/deploy)",
    "metadata": [
     {
-     "path": "core/brain"
+     "path": "brain"
     }
    ]
   },
@@ -2613,7 +2613,7 @@
    "description": "the state core's one door: the HTTP API and its MCP face over the schema, sign-in, the worker that runs declared automations, and the panel frame",
    "metadata": [
     {
-     "path": "core/brain/core/api"
+     "path": "brain/core/api"
     }
    ],
    "interfaces": [
@@ -2630,7 +2630,7 @@
    "description": "the brain's credential broker (credential-broker.v1): holds Connections' credentials and uses them for the caller without returning them; calls only pinned outside hosts",
    "metadata": [
     {
-     "path": "core/brain/broker"
+     "path": "brain/broker"
     }
    ],
    "interfaces": [
@@ -2647,7 +2647,7 @@
    "description": "the package installer: compiles a package's declarations into records and writes them through brain-api as one batch",
    "metadata": [
     {
-     "path": "core/brain/pkg"
+     "path": "brain/installer/pkg"
     }
    ]
   },
@@ -2655,7 +2655,7 @@
    "unique-id": "brain-records",
    "node-type": "data-asset",
    "name": "brain records",
-   "description": "the state core's tables (node, link, fact and what derives from them), in its own PostgreSQL database; written only through the functions of core/brain/core/sql, called by brain-api's database role"
+   "description": "the state core's tables (node, link, fact and what derives from them), in its own PostgreSQL database; written only through the functions of brain/core/sql, called by brain-api's database role"
   },
   {
    "unique-id": "brain-edge.v1",
@@ -2664,7 +2664,7 @@
    "description": "brain-edge.v1 — the brain's own front door: which paths the edge refuses and which it forwards. Unsealed",
    "metadata": [
     {
-     "path": "core/brain/contracts/brain-edge.v1",
+     "path": "brain/shared/contracts/brain-edge.v1",
      "domain": "brain"
     }
    ]
@@ -2676,7 +2676,7 @@
    "description": "guard.v1 — request screening policy as data. Unsealed",
    "metadata": [
     {
-     "path": "core/brain/contracts/guard.v1",
+     "path": "brain/shared/contracts/guard.v1",
      "domain": "brain"
     }
    ]
@@ -2685,10 +2685,10 @@
    "unique-id": "brain-api.v1",
    "node-type": "contract",
    "name": "api.v1",
-   "description": "api.v1 — the state core's HTTP API: routes, bodies and refusals, pinned by core/brain/core.seal.json",
+   "description": "api.v1 — the state core's HTTP API: routes, bodies and refusals, pinned by brain/core.seal.json",
    "metadata": [
     {
-     "path": "core/brain/core/contracts/api.v1",
+     "path": "brain/shared/contracts/api.v1",
      "domain": "brain"
     }
    ]
@@ -2700,7 +2700,7 @@
    "description": "automation.v1 — what an automation is: data only",
    "metadata": [
     {
-     "path": "core/brain/core/contracts/automation.v1",
+     "path": "brain/shared/contracts/automation.v1",
      "domain": "brain"
     }
    ]
@@ -2712,7 +2712,7 @@
    "description": "broker.v1 — the wire between the state core and its credential broker",
    "metadata": [
     {
-     "path": "core/brain/core/contracts/broker.v1",
+     "path": "brain/shared/contracts/broker.v1",
      "domain": "brain"
     }
    ]
@@ -2724,7 +2724,7 @@
    "description": "kind.v1 — what a landed Kind declaration does to every write",
    "metadata": [
     {
-     "path": "core/brain/core/contracts/kind.v1",
+     "path": "brain/shared/contracts/kind.v1",
      "domain": "brain"
     }
    ]
@@ -2736,7 +2736,7 @@
    "description": "limits.v1 — the operator's Limits record",
    "metadata": [
     {
-     "path": "core/brain/core/contracts/limits.v1",
+     "path": "brain/shared/contracts/limits.v1",
      "domain": "brain"
     }
    ]
@@ -2748,7 +2748,7 @@
    "description": "mapping.v1 — how an outside answer becomes facts",
    "metadata": [
     {
-     "path": "core/brain/core/contracts/mapping.v1",
+     "path": "brain/shared/contracts/mapping.v1",
      "domain": "brain"
     }
    ]
@@ -2760,7 +2760,7 @@
    "description": "predicate.v1 — find's condition on node fields",
    "metadata": [
     {
-     "path": "core/brain/core/contracts/predicate.v1",
+     "path": "brain/shared/contracts/predicate.v1",
      "domain": "brain"
     }
    ]
@@ -2772,7 +2772,7 @@
    "description": "record.v1 — the facts the core writes itself",
    "metadata": [
     {
-     "path": "core/brain/core/contracts/record.v1",
+     "path": "brain/shared/contracts/record.v1",
      "domain": "brain"
     }
    ]
@@ -2784,7 +2784,7 @@
    "description": "sql.v1 — what the API's database role may call and read",
    "metadata": [
     {
-     "path": "core/brain/core/contracts/sql.v1",
+     "path": "brain/shared/contracts/sql.v1",
      "domain": "brain"
     }
    ]
@@ -2796,7 +2796,7 @@
    "description": "toolstep.v1 — a declared tool's step: its placeholders",
    "metadata": [
     {
-     "path": "core/brain/core/contracts/toolstep.v1",
+     "path": "brain/shared/contracts/toolstep.v1",
      "domain": "brain"
     }
    ]
@@ -2808,7 +2808,7 @@
    "description": "worker.v1 — the fact stream as the worker reads it in process",
    "metadata": [
     {
-     "path": "core/brain/core/contracts/worker.v1",
+     "path": "brain/shared/contracts/worker.v1",
      "domain": "brain"
     }
    ]
@@ -2817,10 +2817,10 @@
    "unique-id": "brain-credential-broker.v1",
    "node-type": "contract",
    "name": "credential-broker.v1",
-   "description": "credential-broker.v1 — the brain broker's copy of credential-broker.v1 (a later revision of the same wire; the contract's README says why two copies exist), pinned by core/brain/broker.seal.json",
+   "description": "credential-broker.v1 — the brain broker's copy of credential-broker.v1 (a later revision of the same wire; the contract's README says why two copies exist), pinned by brain/broker.seal.json",
    "metadata": [
     {
-     "path": "core/brain/broker/contracts/credential-broker.v1",
+     "path": "brain/shared/contracts/credential-broker.v1",
      "domain": "brain"
     }
    ]
@@ -2832,7 +2832,7 @@
    "description": "held-connections.v1 — list, secret and state over a Connection the broker holds for an owner",
    "metadata": [
     {
-     "path": "core/brain/broker/contracts/held-connections.v1",
+     "path": "brain/shared/contracts/held-connections.v1",
      "domain": "brain"
     }
    ]
@@ -3423,7 +3423,7 @@
      "description": "STT is first-party and self-hostable; default destination is tenant-hosted, so audio need not leave the tenant",
      "requirements": [
       {
-       "requirement-url": "calm/controls/no-egress.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/no-egress.requirement.json",
        "config": {
         "control-id": "vexa-no-egress",
         "name": "Tenant data egress",
@@ -4307,7 +4307,7 @@
   },
   {
    "unique-id": "stack-deployed",
-   "description": "the long-running services ship as the deploy/compose stack (transcription has its own deploy unit)",
+   "description": "the long-running services ship as the meetings/shared/deploy/compose stack (transcription has its own deploy unit)",
    "relationship-type": {
     "deployed-in": {
      "container": "deploy",
@@ -4402,7 +4402,7 @@
   },
   {
    "unique-id": "flows-worker-calls-gateway",
-   "description": "every call a flow step makes into another domain goes through the gateway's SERVICE DOOR (core/gateway/services/gateway/src/gateway/service_door.py, port 8002, never published) with the flows tier's one credential VEXA_FLOWS_SERVICE_KEY; flows-api's identity, timeline and mail-admin calls take the same door. The door forwards only its fixed allow-list (FLOWS_OUTBOUND): agent-api, admin-api and crm-api over the internal tier with the named subject, meeting-api with the subject's identity signed by the gateway (scopes bot+tx); anything else is a 403 at the door. A call made for a person (transcript.read, bot.dispatch, chat.autonomous, desk.write, room.bills_to, routine.turn) also carries the subject tickets of the fact or routine that caused it (X-Vexa-Subject-Ticket, subject-ticket.v1), signed by that fact's producer; the door verifies them under the producers' public keys and refuses the call (403 subject_ticket_required / subject_ticket_refused) unless one names that subject, class and meeting. flows holds no INTERNAL_API_SECRET and no admin key, and a domain never knows flows exists",
+   "description": "every call a flow step makes into another domain goes through the gateway's SERVICE DOOR (meetings/gateway/src/gateway/service_door.py, port 8002, never published) with the flows tier's one credential VEXA_FLOWS_SERVICE_KEY; flows-api's identity, timeline and mail-admin calls take the same door. The door forwards only its fixed allow-list (FLOWS_OUTBOUND): agent-api, admin-api and crm-api over the internal tier with the named subject, meeting-api with the subject's identity signed by the gateway (scopes bot+tx); anything else is a 403 at the door. A call made for a person (transcript.read, bot.dispatch, chat.autonomous, desk.write, room.bills_to, routine.turn) also carries the subject tickets of the fact or routine that caused it (X-Vexa-Subject-Ticket, subject-ticket.v1), signed by that fact's producer; the door verifies them under the producers' public keys and refuses the call (403 subject_ticket_required / subject_ticket_refused) unless one names that subject, class and meeting. flows holds no INTERNAL_API_SECRET and no admin key, and a domain never knows flows exists",
    "relationship-type": {
     "connects": {
      "source": {
@@ -4416,7 +4416,7 @@
   },
   {
    "unique-id": "flows-deployed",
-   "description": "helm only today (deploy/helm/charts/vexa/templates/flows.yaml); the two processes are not services in deploy/compose, so a compose stack runs no flows",
+   "description": "helm only today (meetings/shared/deploy/helm/charts/vexa/templates/flows.yaml); the two processes are not services in meetings/shared/deploy/compose, so a compose stack runs no flows",
    "relationship-type": {
     "deployed-in": {
      "container": "deploy",
@@ -5568,7 +5568,7 @@
      "description": "transcript lines leave the deployment only when the company picks an external signal model (Jev through Typesafe or OpenRouter); a company's own OpenAI-compatible endpoint keeps them inside. Off until the company sets model_signals",
      "requirements": [
       {
-       "requirement-url": "calm/controls/no-egress.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/no-egress.requirement.json",
        "config": {
         "control-id": "vexa-no-egress",
         "name": "Tenant data egress",
@@ -5782,7 +5782,7 @@
      "description": "transcript excerpts leave the deployment whenever the configured model is an external provider; a company's own gateway keeps them inside. A subject may only point a turn at an allow-listed host (VEXA_MODEL_BASE_URL_ALLOW), with its own credential",
      "requirements": [
       {
-       "requirement-url": "calm/controls/no-egress.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/no-egress.requirement.json",
        "config": {
         "control-id": "vexa-no-egress",
         "name": "Tenant data egress",
@@ -5821,7 +5821,7 @@
      "description": "the cards' titles and summaries, derived from the person's meetings, leave the deployment when the cheapest catalog model is an external provider; with no eligible model the home is ranked without a call",
      "requirements": [
       {
-       "requirement-url": "calm/controls/no-egress.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/no-egress.requirement.json",
        "config": {
         "control-id": "vexa-no-egress",
         "name": "Tenant data egress",
@@ -5860,7 +5860,7 @@
      "description": "meeting metadata (ids, status, timestamps) leaves for a URL the customer chose; the outbound URL guard refuses private, loopback, link-local and metadata addresses and pins the connection to the checked address",
      "requirements": [
       {
-       "requirement-url": "calm/controls/no-egress.requirement.json",
+       "requirement-url": "shared/docs/calm/controls/no-egress.requirement.json",
        "config": {
         "control-id": "vexa-no-egress",
         "name": "Tenant data egress",

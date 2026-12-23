@@ -42,7 +42,7 @@ testpaths = ["tests"]
 pythonpath = [
     "src",
     "tests",
-    "../gateway/src",
-    "../../../meetings/services/meeting-api/src",
+    "../../src",
+    "../../../meeting-api/src",
 ]
 asyncio_mode = "auto"

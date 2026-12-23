@@ -4,7 +4,7 @@
 
 AI clients (Claude, Cursor, any MCP-compatible agent) get Vexa's meeting capabilities as
 standard **MCP tools + prompts** without bespoke API integrations. This service is the v0.12
-port of 0.10.6 `services/mcp`: a stateless FastAPI app whose routes ARE the tools
+port of 0.10.6 `meetings/clients/mcp`: a stateless FastAPI app whose routes ARE the tools
 (`FastApiMCP` derives the MCP surface and mounts the streamable-HTTP transport at `/mcp`).
 It wraps the **public API only** — every tool call forwards the caller's credential to the
 **gateway** as `X-API-Key`; the gateway resolves the key and enforces scopes. No DB, no
@@ -64,13 +64,13 @@ the guess was wrong for the four it was applied to.
 
 Beside these, every tool a deployed domain declares in its manifest joins the same surface:
 meetings' `get_bot_status` and `get_recording`
-([`core/meetings/mcp.tools.v1.json`](../../../meetings/mcp.tools.v1.json), served by meeting-api); identity's
+([`meetings/meeting-api/mcp.tools.v1.json`](../../meeting-api/mcp.tools.v1.json), served by meeting-api); identity's
 `settings`, `settings_set`, `workspace_regime` and `workspace_regime_set`
-([`admin_api/mcp.tools.v1.json`](../../../identity/services/admin-api/src/admin_api/mcp.tools.v1.json));
+([`admin_api/mcp.tools.v1.json`](../../identity/src/admin_api/mcp.tools.v1.json));
 with the agent domain deployed, its workspace, claims, page, Connections, clock and `chat_name`
-tools ([`core/agent/mcp.tools.v1.json`](../../../agent/mcp.tools.v1.json)); with flows,
+tools ([`core/agent/mcp.tools.v1.json`](../../../core/agent/mcp.tools.v1.json)); with flows,
 `whats_waiting`, `report_friction` and the flow tools
-([`core/flows/mcp.tools.v1.json`](../../../flows/mcp.tools.v1.json)).
+([`core/flows/mcp.tools.v1.json`](../../../core/flows/mcp.tools.v1.json)).
 An optional object or list argument (`setup`, `receipts`) is published with its own type.
 
 The fifteen below stay this edge's own because each does work a forward cannot (meetings'
@@ -188,7 +188,7 @@ cap must be enforced at the **gateway** layer (`edge_guard`'s per-IP layer), not
 
 ## Gateway exposure
 
-The gateway fronts this service at **`/mcp`** (`core/gateway/services/gateway/src/gateway/app.py`,
+The gateway fronts this service at **`/mcp`** (`meetings/gateway/src/gateway/app.py`,
 target `MCP_URL`, compose `http://mcp:8010`), so an MCP client points at the same authenticated
 front door as every other Vexa client. The transport's two legs are forwarded differently, and
 that difference is the whole point (#795):

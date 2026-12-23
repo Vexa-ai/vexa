@@ -1,4 +1,4 @@
-# meetings/eval/bin
+# meetings/shared/checks/eval/bin
 
 [`eval.sh`](eval.sh) — the harness entrypoint. Sources `secrets.env` (or `$SECRETS`),
 then runs a stage: `launch` (send bots in) · `drive` (speak the timeline + log truth) ·

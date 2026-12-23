@@ -8,7 +8,7 @@ clock.
   emits a `schedule.v1` ScheduleJob (`at`→`execute_at` one-shot, `cron`→`cron` recurring); the
   job's `request` is the `POST …/bots` call (method/url/headers/body = the parent `MeetingCreate`
   bot-spawn shape). `conforms()` validates the emitted job by path against
-  `runtime/contracts/schedule.v1` — the contract is the SSOT at the seam.
+  `meetings/shared/contracts/schedule.v1` — the contract is the SSOT at the seam.
 - **`clock.py`** — `Clock` port + `SystemClock`/`FakeClock` (mirrored from the runtime's clock
   pattern; the runtime package is outside meeting-api's import graph, so the shape is duplicated,
   not imported — the shared SSOT is the schedule.v1 contract).

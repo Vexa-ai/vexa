@@ -4,7 +4,7 @@ this door.
 The runtime signs each RuntimeEvent it delivers with an HMAC over the signing time, the delivery URL
 and the event, keyed from the runtime caller credential both services hold. An unsigned, forged,
 stale, misdirected or replayed callback moves no meeting. The vector is the one the runtime's signer
-is pinned against (core/runtime/tests/test_caller_auth.py).
+is pinned against (meetings/runtime/tests/test_caller_auth.py).
 """
 from __future__ import annotations
 

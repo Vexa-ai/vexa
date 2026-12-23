@@ -67,7 +67,7 @@ expiry — two different owners, two different fixes, one number.
 }
 ```
 
-The producer (`services/bot/src/join-evidence.ts`) classifies at the source, where the platform
+The producer (`meetings/bot/src/join-evidence.ts`) classifies at the source, where the platform
 signal and the clock actually are; meeting-api (`lifecycle/join_evidence.py`) validates that verdict
 and **derives** one when a producer sends none, so reconcile-driven and runtime-destroy terminals —
 and any bot too old to classify — are evidenced too. Persisted at `meeting.data.join_evidence`,

@@ -1,7 +1,7 @@
 """``create_app(gateway_url, ...) -> FastAPI`` — the Vexa MCP service.
 
 Port of 0.10.6 ``services/mcp/main.py`` reduced to the tools whose REST routes EXIST on
-the v0.12 public API (the gateway — ``core/gateway/services/gateway/src/gateway/app.py``).
+the v0.12 public API (the gateway — ``meetings/gateway/src/gateway/app.py``).
 Every tool is a thin FastAPI route; ``FastApiMCP`` derives the MCP tool surface from them
 and mounts the streamable-HTTP MCP transport at ``/mcp``. The mount uses an ASGI
 passthrough so a sessioned ``GET /mcp`` can start its SSE response immediately
@@ -780,7 +780,7 @@ def create_app(
                 return {"status": "already_exists", "detail": getattr(e, "detail", None)}
             raise
 
-    # `get_bot_status` and `get_recording` are meetings' own tools now (core/meetings/mcp.tools.v1.json,
+    # `get_bot_status` and `get_recording` are meetings' own tools now (meetings/meeting-api/mcp.tools.v1.json,
     # assembled below): each is exactly one meeting-api route.
 
     @app.put("/bot-config", operation_id="update_bot_config")

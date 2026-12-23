@@ -7,5 +7,5 @@ runs `src/ui-kit/dictationEngine`.
 
     STT_URL=… STT_TOKEN=… npx tsx scripts/dictation-bench/bench.ts new <fixtureDir>
 
-The fixture is the guarantee harness's (`core/meetings/services/bot/eval/guarantee.ts`): a
+The fixture is the guarantee harness's (`meetings/bot/eval/guarantee.ts`): a
 `fixture.json` with utterances and their f32le PCM files. Never use real recordings.

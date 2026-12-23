@@ -1,4 +1,4 @@
-/** Phrases Whisper invents on silence, copied from core/meetings/modules/gmeet-pipeline/src/hallucinations/*.txt
+/** Phrases Whisper invents on silence, copied from meetings/bot/modules/gmeet-pipeline/src/hallucinations/*.txt
  *  (the terminal image builds without @vexa/* workspace deps). Regenerate when those lists change. */
 export const HALLUCINATION_PHRASES: readonly string[] = [
  ".",

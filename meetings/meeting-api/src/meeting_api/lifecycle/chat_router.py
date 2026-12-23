@@ -59,7 +59,7 @@ from ..regime import live_bot_guard
 from .stop import leave_command_channel
 from .stop_router import _SUPPORTED_PLATFORMS, CommandPublisher, _active_rows, _resolve_user_id
 
-#: The platforms whose bot carries a chat sender (``services/bot`` ``createChatSender``). The others
+#: The platforms whose bot carries a chat sender (``meetings/bot`` ``createChatSender``). The others
 #: are in the ``Platform`` enum but nothing in their meeting would type the line.
 CHAT_PLATFORMS = frozenset({"google_meet", "jitsi"})
 

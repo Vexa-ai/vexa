@@ -256,7 +256,7 @@ for why, spoil in (("the Setup's members", unlisted),
 # Meetings 1.6.0 holds its own modules (vexa.py), which no release stores, so no compile could read it again. Its
 # Setup can: a dry run of this tree's Meetings lists exactly the eight *-from-hook automations it dropped, and keeps none.
 OLD_MEETINGS = "32c83aac4"
-REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
 scratch = tempfile.mkdtemp(prefix="retires-meetings-")
 archive = subprocess.run(["git", "-C", REPO, "archive", OLD_MEETINGS, "brain/packages/2_meetings"], capture_output=True)
 if archive.returncode:                                 # an archive or a shallow checkout holds no 32c83aac4: say so, skip

@@ -3,7 +3,7 @@
 //
 // The failure→fixture step of the harvest loop: a live bug is observed on a recorded
 // session; distill the offending time window (± padding) into a small self-contained
-// fixture that replays through the exact pipeline offline (services/bot/src/replay.test.ts
+// fixture that replays through the exact pipeline offline (meetings/bot/src/replay.test.ts
 // consumes it verbatim; eval/src/replay.mjs re-sends it into a live desktop ingest).
 //
 //   node distill.mjs <session.jsonl> [--from <epoch-ms|ISO>] [--to <epoch-ms|ISO>]
@@ -112,5 +112,5 @@ console.log(`  speakers/hints: ${names.join(', ') || '(none)'}   lane=${header.l
 if (header.lane === 'mixed' && keptHints.length === 0) {
   console.log('  ⚠ mixed lane with NO hints in window — a replay of this fixture cannot attribute speakers');
 }
-console.log(`  replay offline:  (from meetings/services/bot)  REPLAY_FIXTURE=${out} npx tsx src/replay.test.ts`);
+console.log(`  replay offline:  (from meetings/bot)  REPLAY_FIXTURE=${out} npx tsx src/replay.test.ts`);
 console.log(`  replay live:     node eval/src/replay.mjs ${out}`);

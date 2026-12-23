@@ -28,9 +28,9 @@ import pytest
 from runtime_kernel import default_registry
 from runtime_kernel.profiles import apply_command_overrides
 
-# core/  (the dir holding both `runtime` and `meetings`) — same anchor test_profiles.py uses.
-CORE = Path(__file__).resolve().parents[2]
-BOT_DOCKERFILE = CORE / "meetings" / "services" / "bot" / "Dockerfile"
+# meetings/  (the dir holding both `runtime` and `bot`) — same anchor test_profiles.py uses.
+MEETINGS = Path(__file__).resolve().parents[2]
+BOT_DOCKERFILE = MEETINGS / "bot" / "Dockerfile"
 
 
 def _entrypoint_paths(dockerfile: Path) -> list[str]:

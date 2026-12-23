@@ -1,28 +1,28 @@
 #!/bin/bash
-# deploy/upgradeproof.sh · the full multi-step upgrade proof in plain containers (no kind), docker's default bridge.
-#   deploy/upgradeproof.sh snap <dir>   (where git is) write core/sql of every schema step into <dir>/<k>/core/sql, hash-checked
-#   deploy/upgradeproof.sh run  <dir>   build one image per step k=1..SCHEMA_SEQ (this tree's code, core/sql of step k,
+# shared/deploy/upgradeproof.sh · the full multi-step upgrade proof in plain containers (no kind), docker's default bridge.
+#   shared/deploy/upgradeproof.sh snap <dir>   (where git is) write core/sql of every schema step into <dir>/<k>/core/sql, hash-checked
+#   shared/deploy/upgradeproof.sh run  <dir>   build one image per step k=1..SCHEMA_SEQ (this tree's code, core/sql of step k,
 #        SCHEMA_SEQ=k, no step files above k); install at step 1 (the oldest the migrations allow: core/sql of that step, stand
-#        fixture); then for each k: the in-container loader (deploy/bin/loadloop.py: reads + idempotent writes) runs against the
+#        fixture); then for each k: the in-container loader (shared/deploy/bin/loadloop.py: reads + idempotent writes) runs against the
 #        API of step k-1 WHILE migrate of image k moves the database to k; every confirmed write is present exactly once;
 #        verify (core_*_check) passes; the API of image k becomes ready at schema k. At the top: roll back to the API of step
 #        k-1 under load (forward-only schema, compat_min), ready, nothing lost, verify passes.
-# Not proven here (deploy/prove.sh on kind proves it for one step): a rolling swap behind a Service. Here the old API keeps
+# Not proven here (shared/deploy/prove.sh on kind proves it for one step): a rolling swap behind a Service. Here the old API keeps
 # serving through each migrate and the new one starts after it; there is no load balancer between them.
 # Capped, uniquely named, removed on exit, self-delete timer (UPGRADEPROOF_TTL s, 3600). Result: results/deploy/upgradeproof.json
 set -uo pipefail
-cd "$(dirname "$0")/.."
-# step -> a commit whose core/sql has the ledger's hash for that step (deploy/SCHEMA_SQL; checked by `snap`)
+cd "$(dirname "$0")/../.."
+# step -> a commit whose core/sql has the ledger's hash for that step (shared/deploy/SCHEMA_SQL; checked by `snap`)
 STEPS="1:a6de967 2:efaa975 3:0d6512f 4:a69cd60 5:d51dae9 6:f3cd09c 7:f8eb5bf 8:aabdaaf 9:cab4b4a 10:c067b6e 11:607cb10 12:8ed8b5f 13:94f213e"
 H() { (cd "$1" && { command -v sha256sum >/dev/null && sha256sum core/sql/[0-9]*.sql | sha256sum || shasum -a 256 core/sql/[0-9]*.sql | shasum -a 256; } | cut -c1-16); }
-# repo split: this tree is core/brain/ of the repository; a commit from before the split holds it at its top
+# repo split: this tree is brain/ of the repository; a commit from before the split holds it at its top
 arch() { T=$(git rev-parse --show-toplevel); if git -C "$T" cat-file -e "$1:open" 2>/dev/null; then r="$1:open"; else r="$1^{tree}"; fi; shift; git -C "$T" archive "$r" "$@"; }
 if [ "${1:-}" = snap ]; then
   D=${2:?dir}; for sc in $STEPS; do k=${sc%%:*}; c=${sc#*:}; rm -rf "$D/$k"; mkdir -p "$D/$k"; arch $c core/sql | tar -x -C "$D/$k"
-    want=$(awk -v k=$k '$1==k{print $2}' deploy/SCHEMA_SQL); got=$(H "$D/$k"); [ "$got" = "$want" ] || { echo "snap: step $k $c is $got, ledger $want"; exit 1; }
+    want=$(awk -v k=$k '$1==k{print $2}' shared/deploy/SCHEMA_SQL); got=$(H "$D/$k"); [ "$got" = "$want" ] || { echo "snap: step $k $c is $got, ledger $want"; exit 1; }
     echo "snap: step $k = $c ($got)"; done; exit 0; fi
 [ "${1:-}" = run ] || { sed -n 2,12p "$0"; exit 2; }
-SNAP=$(cd "${2:?dir}" && pwd); SEQ=$(cat deploy/SCHEMA_SEQ); OUT=results/deploy; mkdir -p $OUT
+SNAP=$(cd "${2:?dir}" && pwd); SEQ=$(cat shared/deploy/SCHEMA_SEQ); OUT=results/deploy; mkdir -p $OUT
 N=upg-$(date -u +%H%M%S)-$$; IMG=brain-upg-$N; TTL=${UPGRADEPROOF_TTL:-3600}; LOADS=${LOAD_SECS:-45}
 PW=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n'); APW=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
 TMP=$(mktemp -d); chmod 777 "$TMP"; R=()
@@ -44,9 +44,9 @@ finish() { local body="$(IFS=,; echo "${R[*]}")" ok bad pass
 say "images 1..$SEQ"
 for k in $(seq 1 $SEQ); do
   ctx=$TMP/ctx$k; mkdir -p $ctx; tar -c --exclude=./results --exclude=./.venv --exclude=./spikes --exclude=./.git . | tar -x -C $ctx
-  rm -rf $ctx/core/sql && cp -r "$SNAP/$k/core/sql" $ctx/core/sql && echo $k >$ctx/deploy/SCHEMA_SEQ
-  for f in $ctx/deploy/migrations/*.sql; do [ "$(basename $f .sql)" -gt $k ] && rm "$f"; done
-  docker build -q --memory 2g -f $ctx/deploy/Dockerfile --build-arg BRAIN_BUILD=step$k -t $IMG:$k $ctx >$TMP/b$k.log 2>&1 || { cat $TMP/b$k.log; rec image-$k false build; finish; }
+  rm -rf $ctx/core/sql && cp -r "$SNAP/$k/core/sql" $ctx/core/sql && echo $k >$ctx/shared/deploy/SCHEMA_SEQ
+  for f in $ctx/shared/deploy/migrations/*.sql; do [ "$(basename $f .sql)" -gt $k ] && rm "$f"; done
+  docker build -q --memory 2g -f $ctx/shared/deploy/Dockerfile --build-arg BRAIN_BUILD=step$k -t $IMG:$k $ctx >$TMP/b$k.log 2>&1 || { cat $TMP/b$k.log; rec image-$k false build; finish; }
   rm -rf $ctx
 done; rec images true "$SEQ images, core/sql per step from $STEPS"
 
@@ -66,7 +66,7 @@ api() {   # api <k>: start the API of image k as $N-api<k>, wait until /readyz 2
 verify() { docker run --rm --cpus 1 --memory 512m -e VERIFY_DSN="$MDSN" $IMG:$1 verify 2>&1 | tr '\n' ' '; }
 load() {   # load <k-of-api> <tag> <secs>: loader in its own container against that API; leaves $N-load running
   docker run -d --name $N-load --cpus 0.5 --memory 256m -v "$TMP":/keys:ro -e BRAIN_API=http://$(ip $N-api$1):8080 \
-    -e BRAIN_SIGNER_KEY=/keys/signer.key --entrypoint python $IMG:$SEQ /app/deploy/bin/loadloop.py $3 $2 >/dev/null; }
+    -e BRAIN_SIGNER_KEY=/keys/signer.key --entrypoint python $IMG:$SEQ /app/shared/deploy/bin/loadloop.py $3 $2 >/dev/null; }
 loadres() {   # -> "reads_ok/fail writes confirmed gave_up | present-once" ; ok when nothing failed, gave up, was lost or doubled
   docker wait $N-load >/dev/null; docker logs $N-load 2>&1 | tail -1 >$TMP/load.json; docker rm $N-load >/dev/null
   python3 - $TMP/load.json $1 <<'PY' >$TMP/load.ids
@@ -85,7 +85,7 @@ A=$(api 1); rec api-1 $(echo "$A" | grep -q '"schema": 1,' && echo true || echo 
 rec verify-1 $(V=$(verify 1); echo "$V" | grep -q "verify: PASS" && echo true || echo false) "$(verify 1)"
 
 for k in $(seq 2 $SEQ); do
-  KCM=$(awk '/^-- compat_min:/{print $3}' deploy/migrations/$k.sql)
+  KCM=$(awk '/^-- compat_min:/{print $3}' shared/deploy/migrations/$k.sql)
   if [ "${KCM:-1}" -gt $((k-1)) ]; then   # a breaking step: the old code's writes cannot run on it, so the old API's load ends first (a window)
     say "step $((k-1)) -> $k, breaking (compat_min $KCM): the old API's load runs and ends before the migrate"
     load $((k-1)) up$k 10; L=$(loadres up$k)
@@ -120,11 +120,11 @@ for k in $(seq 2 $SEQ); do
   docker rm -f $N-api$((k-1)) >/dev/null
 done
 SV=$(PSQL -c "SELECT string_agg(seq||':'||sql_sha||':'||compat_min, ' ' ORDER BY seq) FROM brain_deploy.schema_version")
-want=$(awk '{printf "%s%s:%s", (NR>1?" ":""), $1, $2}' deploy/SCHEMA_SQL)
+want=$(awk '{printf "%s%s:%s", (NR>1?" ":""), $1, $2}' shared/deploy/SCHEMA_SQL)
 rec ledger $([ "$(echo "$SV" | sed 's/:[0-9]*\( \|$\)/\1/g')" = "$want" ] && echo true || echo false) "recorded $SV; ledger $want"
 
-CM=$(awk '/^-- compat_min:/{print $3}' deploy/migrations/$SEQ.sql)
-if [ "${CM:-1}" -gt $((SEQ-1)) ]; then   # a breaking step (deploy/README.md § Rollback rule): the older code must NEVER become ready on it
+CM=$(awk '/^-- compat_min:/{print $3}' shared/deploy/migrations/$SEQ.sql)
+if [ "${CM:-1}" -gt $((SEQ-1)) ]; then   # a breaking step (shared/deploy/README.md § Rollback rule): the older code must NEVER become ready on it
   say "breaking step $SEQ (compat_min $CM): the API of step $((SEQ-1)) must refuse to become ready on schema $SEQ, under load"
   load $SEQ rb $LOADS; sleep 5
   A=$(api $((SEQ-1))); L=$(loadres rb); docker rm -f $N-api$((SEQ-1)) >/dev/null

@@ -57,7 +57,7 @@ def test_x_api_key_accepted(client, gateway):
 # --- tools → gateway paths ---------------------------------------------------
 
 def test_get_bot_status_path(client, gateway, auth):
-    # meetings' own tool (core/meetings/mcp.tools.v1.json), called back through the gateway.
+    # meetings' own tool (meetings/meeting-api/mcp.tools.v1.json), called back through the gateway.
     client.get("/tools/get_bot_status", headers=auth)
     req = gateway.requests[-1]
     assert (req.method, req.url.path) == ("GET", "/bots/status")

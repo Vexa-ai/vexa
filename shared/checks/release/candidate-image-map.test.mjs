@@ -22,7 +22,7 @@ import {
   candidateInputDrift,
   validateCandidateMap,
 } from "./candidate-image-map.mjs";
-import { guardTree } from "../scripts/test-tree.mjs";
+import { guardTree } from "../test-tree.mjs";
 
 guardTree();
 
@@ -70,7 +70,7 @@ test("accepts the exact candidate set", () => {
 
 test("v0.12.23 bootstrap packet freezes build identity without claiming validation", () => {
   const raw = readFileSync(
-    new URL("../releases/v0.12.23/candidate-images.bootstrap.json", import.meta.url),
+    new URL("../../docs/releases/v0.12.23/candidate-images.bootstrap.json", import.meta.url),
   );
   assert.equal(
     createHash("sha256").update(raw).digest("hex"),
@@ -95,7 +95,7 @@ test("v0.12.23 bootstrap packet freezes build identity without claiming validati
 
 test("v0.12.23 canonical packet freezes the rc.21 train candidate", () => {
   const raw = readFileSync(
-    new URL("../releases/v0.12.23/candidate-images.json", import.meta.url),
+    new URL("../../docs/releases/v0.12.23/candidate-images.json", import.meta.url),
   );
   assert.equal(
     createHash("sha256").update(raw).digest("hex"),
@@ -261,8 +261,8 @@ test("every root-context image tracks the ignore file that shapes its inputs", (
   }
   assert.ok(
     RUNTIME_INPUTS_BY_IMAGE["vexaai/vexa-lite"]
-      .includes("deploy/lite"),
-    "Lite input set carries Dockerfile.lite.dockerignore through deploy/lite",
+      .includes("meetings/shared/deploy/lite"),
+    "Lite input set carries Dockerfile.lite.dockerignore through meetings/shared/deploy/lite",
   );
 });
 
@@ -324,7 +324,7 @@ test("the delta leg runs the base candidate's stack under the names that candida
   const renamedBase = candidateBuildPlanFromChangedImages(v4, ["vexaai/vexa-bot", "vexaai/vexa-lite"]);
   for (const image of renamedBase.base_service_images) assert.match(image, /^vexaai\/vexa-/);
   assert.deepEqual(candidateBuildPlanFromChangedImages(null, CURRENT_REQUIRED_IMAGES).base_service_images, []);
-  const workflow = readFileSync(new URL("../.github/workflows/release-images.yml", import.meta.url), "utf8");
+  const workflow = readFileSync(new URL("../../../.github/workflows/release-images.yml", import.meta.url), "utf8");
   const leg = workflow.match(/\n  validate-bot-delta:[\s\S]*?\n  validate-lite-delta-amd64:/)?.[0] ?? "";
   assert.match(leg, /BASE_SERVICE_IMAGES/, "the leg pulls the base map's own names");
   assert.doesNotMatch(leg, /image-names\.mjs service-images/, "not today's names regardless of the base schema");
@@ -336,7 +336,7 @@ test("release-images consumes the planner's dynamic matrix instead of a literal 
     CURRENT_REQUIRED_IMAGES.filter((image) => image !== "vexaai/vexa-bot").sort(),
   );
   const workflow = readFileSync(
-    new URL("../.github/workflows/release-images.yml", import.meta.url),
+    new URL("../../../.github/workflows/release-images.yml", import.meta.url),
     "utf8",
   );
   assert.match(
@@ -357,7 +357,7 @@ test("release-images consumes the planner's dynamic matrix instead of a literal 
   );
   assert.match(
     workflow,
-    /node release\/dockerhub-tag-audit\.mjs[\s\S]*--target "\$VERSION"/,
+    /node shared\/checks\/release\/dockerhub-tag-audit\.mjs[\s\S]*--target "\$VERSION"/,
   );
   assert.match(
     workflow,
@@ -398,14 +398,14 @@ test("a release with no prior candidate map retains the full current (eleven-ima
 test("refuses any runtime-input drift", () => {
   assert.doesNotThrow(() => assertNoRuntimeInputDrift([]));
   assert.throws(
-    () => assertNoRuntimeInputDrift(["core/runtime/src/runtime_kernel/api.py"]),
+    () => assertNoRuntimeInputDrift(["meetings/runtime/src/runtime_kernel/api.py"]),
     /new candidate|runtime image inputs differ/,
   );
 });
 
 test("v0.12.25 canonical packet binds the rc.1 train candidate", () => {
   const raw = readFileSync(
-    new URL("../releases/v0.12.25/candidate-images.json", import.meta.url),
+    new URL("../../docs/releases/v0.12.25/candidate-images.json", import.meta.url),
   );
   assert.equal(
     createHash("sha256").update(raw).digest("hex"),
@@ -426,7 +426,7 @@ test("v0.12.25 canonical packet binds the rc.1 train candidate", () => {
 
 test("v0.12.28 canonical packet binds the v0.12.28-rc.5 candidate (schema 2, eleven images, four build sources)", () => {
   const raw = readFileSync(
-    new URL("../releases/v0.12.28/candidate-images.json", import.meta.url),
+    new URL("../../docs/releases/v0.12.28/candidate-images.json", import.meta.url),
   );
   assert.equal(
     createHash("sha256").update(raw).digest("hex"),
@@ -440,7 +440,7 @@ test("v0.12.28 canonical packet binds the v0.12.28-rc.5 candidate (schema 2, ele
   assert.equal(map.images["vexaai/vexa-bot"].digest, "sha256:e2398bfac7fa8671c209e996bc6451598b58438c851956ec050a0300f5a5354b");
   assert.equal(map.images["vexaai/vexa-bot"].build_source, "2b60c6ce943c43ee77a0acaa36bcf5f73ef9e79a");
   // Seven images carry the v0.12.27 bytes unchanged.
-  const v27 = JSON.parse(readFileSync(new URL("../releases/v0.12.27/candidate-images.json", import.meta.url)));
+  const v27 = JSON.parse(readFileSync(new URL("../../docs/releases/v0.12.27/candidate-images.json", import.meta.url)));
   for (const image of [
     "vexaai/v012-admin-api", "vexaai/v012-runtime", "vexaai/v012-agent-worker", "vexaai/v012-agent-api",
     "vexaai/v012-gateway", "vexaai/v012-mcp", "vexaai/v012-flows",
@@ -460,7 +460,7 @@ test("v0.12.28 canonical packet binds the v0.12.28-rc.5 candidate (schema 2, ele
 
 test("v0.12.27 canonical packet binds the v0.12.27-rc.5 train candidate (schema 2, eleven images)", () => {
   const raw = readFileSync(
-    new URL("../releases/v0.12.27/candidate-images.json", import.meta.url),
+    new URL("../../docs/releases/v0.12.27/candidate-images.json", import.meta.url),
   );
   assert.equal(
     createHash("sha256").update(raw).digest("hex"),
@@ -483,7 +483,7 @@ test("v0.12.27 canonical packet binds the v0.12.27-rc.5 train candidate (schema 
 
 test("v0.12.26 canonical packet binds the rc.1 train candidate", () => {
   const raw = readFileSync(
-    new URL("../releases/v0.12.26/candidate-images.json", import.meta.url),
+    new URL("../../docs/releases/v0.12.26/candidate-images.json", import.meta.url),
   );
   assert.equal(
     createHash("sha256").update(raw).digest("hex"),
@@ -496,7 +496,7 @@ test("v0.12.26 canonical packet binds the rc.1 train candidate", () => {
 
 test("v0.13.0 canonical packet binds the alpha.3 train candidate (schema 2, eleven images)", () => {
   const raw = readFileSync(
-    new URL("../releases/v0.13.0/candidate-images.json", import.meta.url),
+    new URL("../../docs/releases/v0.13.0/candidate-images.json", import.meta.url),
   );
   assert.equal(
     createHash("sha256").update(raw).digest("hex"),
@@ -526,7 +526,7 @@ test("v0.13.0 canonical packet binds the alpha.3 train candidate (schema 2, elev
 
 test("v0.13.1 canonical packet binds the alpha.2 train candidate (schema 2, eleven images)", () => {
   const raw = readFileSync(
-    new URL("../releases/v0.13.1/candidate-images.json", import.meta.url),
+    new URL("../../docs/releases/v0.13.1/candidate-images.json", import.meta.url),
   );
   assert.equal(
     createHash("sha256").update(raw).digest("hex"),

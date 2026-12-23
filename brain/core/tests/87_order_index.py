@@ -1,5 +1,5 @@
 """core/tests/87_order_index.py: order_idx and order_fill (core/sql/70-order-index.sql, schema step 64) and the finds that read them.
-0. The step is nodata: deploy/migrations/64.sql, run again on this populated database, writes no row and makes no trigger (the rule of
+0. The step is nodata: shared/deploy/migrations/64.sql, run again on this populated database, writes no row and makes no trigger (the rule of
    the release gate: node_order_idx is step 65's).
    Nothing fills a kind until core_order_fill runs: records written before it leave the index empty, and find reads as before.
 1. The index is what a rebuild from the records gives for every kind with an order_fill row, after every write path: create, edit
@@ -131,7 +131,7 @@ w.run_owner(OP, "SELECT core_order_drop(ARRAY['Card'])")                  # the 
 
 # ── 0. the step writes no row on a populated database (the release gate: a nodata step) ─────────────────────────────────────
 def step_writes():
-    mig = open(os.path.join(REPO, "deploy", "migrations", "64.sql")).read()
+    mig = open(os.path.join(REPO, "shared", "deploy", "migrations", "64.sql")).read()
     n = None
     try:
         with su.transaction():
@@ -295,10 +295,10 @@ C.add("nobody reads the index directly", w.act(ANA, "SELECT * FROM order_idx").s
 
 nn = w.one("SELECT count(*) FROM node")
 written, left = step_writes()
-C.add("deploy/migrations/64.sql run again on this database (%d nodes, a kind filled) writes no row, leaves the index empty and makes no trigger" % nn,
+C.add("shared/deploy/migrations/64.sql run again on this database (%d nodes, a kind filled) writes no row, leaves the index empty and makes no trigger" % nn,
       written == 0 and left == 0, (written, left))
 
-# ── 4. step 65 (the trigger, nodata) and the parked fill (data): deploy/migrations/65.sql, parked/order-index-fill.sql ──────────
+# ── 4. step 65 (the trigger, nodata) and the parked fill (data): shared/deploy/migrations/65.sql, parked/order-index-fill.sql ──────────
 def run_65():
     """65.sql then the parked fill as a migration runs them, in one transaction, on a database as step 64 leaves it (no trigger node_order_idx;
     core/sql has it from step 65 on); the rows they wrote (pg_stat_xact)"""
@@ -307,11 +307,11 @@ def run_65():
         Q = ("SELECT coalesce(sum(n_tup_ins + n_tup_upd + n_tup_del) FILTER (WHERE relname IN ('order_idx', 'order_fill')), 0),"
              " coalesce(sum(n_tup_ins + n_tup_upd + n_tup_del) FILTER (WHERE relname NOT IN ('order_idx', 'order_fill')), 0) FROM pg_stat_xact_user_tables")
         a0, b0 = su.execute(Q).fetchone()
-        su.execute(open(os.path.join(REPO, "deploy", "migrations", "65.sql")).read())
+        su.execute(open(os.path.join(REPO, "shared", "deploy", "migrations", "65.sql")).read())
         su.execute("RESET ROLE")
         a2, b2 = su.execute(Q).fetchone()
         assert (a2, b2) == (a0, b0), ("step 65 wrote rows", a2 - a0, b2 - b0)
-        su.execute(open(os.path.join(REPO, "deploy", "migrations", "parked", "order-index-fill.sql")).read())
+        su.execute(open(os.path.join(REPO, "shared", "deploy", "migrations", "parked", "order-index-fill.sql")).read())
         su.execute("RESET ROLE")
         a1, b1 = su.execute(Q).fetchone()
         return a1 - a0, b1 - b0
@@ -346,7 +346,7 @@ with su.transaction():                                           # as core_erase
 C.add("a record deleted takes its entries with it (node_order_idx on delete)", n_gone > 0
       and w.run_owner(OP, "SELECT count(*) FROM order_idx WHERE node = %s", (gone,))[0][0] == 0, n_gone)
 # an orphan entry (its node gone with no delete trigger run: a TRUNCATE or a replica-mode restore) is never a candidate nor an answer,
-# and deploy/bin/verify's check counts it
+# and shared/deploy/bin/verify's check counts it
 ORPHAN = "00000000-0000-4000-8000-00000000f00d"
 oc = {"all": [{"path": "record.last", "op": "past"}]}
 with su.transaction():

@@ -3,7 +3,7 @@
 Each pin of connection_pins.v1.json is recomputed here from the declaration it stands for: the package's own file where a package in
 this repository declares the Connection, else declarations_unpackaged.json (the reviewed declaration no package carries yet). So the
 migration from pinned copies to pinned hashes changed no call and no kept field that runs today. The callers (automation, mapping and
-identity) need the packages compiled: pkg/tests/pins_test.py recomputes those. The packages and the stand seed are the folders the
+identity) need the packages compiled: installer/pkg/tests/pins_test.py recomputes those. The packages and the stand seed are the folders the
 caller names in PKG_PACKAGES and PKG_SEED (as pkg.corepath reads them); a declaration not there skips, naming the variable."""
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ import pytest
 from credential_broker import connections as cx, service_key as sk
 
 ROOT = Path(__file__).resolve().parents[2]
-#: where the declarations live: PKG_PACKAGES and PKG_SEED, else app/packages and app/stand-seed beside core/brain/ (the repo split's layout)
+#: where the declarations live: PKG_PACKAGES and PKG_SEED, else app/packages and app/stand-seed beside brain/ (the repo split's layout)
 TREES = {"packages": ("PKG_PACKAGES", Path(os.environ.get("PKG_PACKAGES") or ROOT.parent / "app" / "packages")),
          "seed": ("PKG_SEED", Path(os.environ.get("PKG_SEED") or ROOT.parent / "app" / "stand-seed"))}
 UNPACKAGED = json.loads((Path(__file__).with_name("declarations_unpackaged.json")).read_text(encoding="utf-8"))["connections"]

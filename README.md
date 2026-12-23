@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/logodark.svg" alt="Vexa logo" width="72"/>
+<img src="shared/docs/assets/logodark.svg" alt="Vexa logo" width="72"/>
 
 # Vexa
 
@@ -140,7 +140,7 @@ One gateway, two domains — **Meetings** (capture) and **Agents** (work the kno
 the same **runtime**: the engine that spawns every bot and every agent in its own sandboxed container.
 
 <div align="center">
-  <img src="assets/architecture.svg" width="840"
+  <img src="shared/docs/assets/architecture.svg" width="840"
        alt="One API gateway routes to two domains — Meetings and Agents — both running on one runtime that spawns each bot and agent in its own sandboxed container on Docker, Kubernetes, or Process.">
 </div>
 
@@ -168,7 +168,7 @@ spawns Vexa's meeting bots in production.
 |---|---|---|
 | **`docker`** (default) | its own container via the Docker socket — brought up with `make all` | ✅ Shipped (open core) |
 | **`process`** | a child process, no Docker socket required | ✅ Available |
-| **`k8s`** | a bare **Pod** (`kubectl run --restart=Never`), scheduled across a cluster | ✅ Lifecycle + per-mount workspace isolation; Helm chart in `deploy/helm` |
+| **`k8s`** | a bare **Pod** (`kubectl run --restart=Never`), scheduled across a cluster | ✅ Lifecycle + per-mount workspace isolation; Helm chart in `meetings/shared/deploy/helm` |
 
 Same control plane, same worker — only how the container is created changes. One laptop to a
 Kubernetes/OpenShift cluster, inside your walls.
@@ -291,7 +291,7 @@ is the primary source). You get the full service — bots, transcripts, agents, 
 subscription you already pay for.
 
 **2. Cloud — Helm on Kubernetes / OpenShift, scalable to thousands of users.**
-The chart in [`deploy/helm`](https://github.com/Vexa-ai/vexa/tree/main/deploy/helm) deploys the same control plane with
+The chart in [`meetings/shared/deploy/helm`](https://github.com/Vexa-ai/vexa/tree/main/meetings/shared/deploy/helm) deploys the same control plane with
 `RUNTIME_BACKEND=k8s`: **every bot and every agent is its own Kubernetes workload** (a bare Pod
 per dispatch), so capacity is your cluster's scheduler, not a bigger box — built multi-tenant and
 multiuser from the start. One compliance rule when you go multiuser: other users' turns must run
@@ -318,7 +318,7 @@ container, bound to loopback:
 
 - **Runtime backend** — `RUNTIME_BACKEND=docker` (default) or `k8s` (a Pod per dispatch).
 - **Transcription is a separate GPU unit** — `make all` runs **GPU-free**; stand up the STT service
-  (faster-whisper, OpenAI-compatible) from `deploy/transcription` on any GPU box and point `.env` at it.
+  (faster-whisper, OpenAI-compatible) from `meetings/transcription/deploy` on any GPU box and point `.env` at it.
   Or use a free hosted token at [vexa.ai/account](https://vexa.ai/account) while testing.
 - **Bring your own inference** — point the agent at your own LLM endpoint; no inference leaves the network.
 - **Air-gapped** — everything in-VPC, **zero egress** — the posture the regulated verticals require.
@@ -391,10 +391,10 @@ What that means in practice:
 
 | Artifact | What it answers |
 |---|---|
-| [`architecture.calm.json`](architecture.calm.json) | machine-readable architecture (FINOS **CALM**) — every service and data flow, drift-gated in CI |
-| [`SECURITY.md`](SECURITY.md) | how to report a vulnerability |
-| [`security-insights.yml`](security-insights.yml) | OpenSSF Security Insights manifest |
-| [`license-exceptions.json`](license-exceptions.json) | license gating: Category-A permissive deps, exceptions explicit |
+| [`shared/docs/calm/architecture.calm.json`](shared/docs/calm/architecture.calm.json) | machine-readable architecture (FINOS **CALM**) — every service and data flow, drift-gated in CI |
+| [`.github/SECURITY.md`](.github/SECURITY.md) | how to report a vulnerability |
+| [`.github/security-insights.yml`](.github/security-insights.yml) | OpenSSF Security Insights manifest |
+| [`shared/docs/licenses/license-exceptions.json`](shared/docs/licenses/license-exceptions.json) | license gating: Category-A permissive deps, exceptions explicit |
 | [`LICENSE`](LICENSE) | Apache-2.0 |
 
 Full review page: [Security & compliance](https://docs.vexa.ai/security-compliance) in the docs.
@@ -454,7 +454,7 @@ Honest state of the **0.12** line (mirrors the [status page](https://docs.vexa.a
 | **Runtime — Docker backend** (container per workload) | ✅ Production |
 | **Agent chat / routines / events over your workspace** | ✅ Built & proven live |
 | Workspace — git Markdown / OKF `kg/` bundle | 🟡 core proven; bucket-backed store landing |
-| **Runtime — Kubernetes backend** (Pod per dispatch) | ✅ Lifecycle + per-mount isolation; Helm in `deploy/helm` |
+| **Runtime — Kubernetes backend** (Pod per dispatch) | ✅ Lifecycle + per-mount isolation; Helm in `meetings/shared/deploy/helm` |
 | Live transcript feed as the call runs (+ agent chat over it) | ✅ Built & proven live |
 | Calendar sync (ICS) · planned meetings · scheduled auto-join | ✅ Production |
 | Shared workspaces & shared meetings (invites, real-time feed) | ✅ Built & proven live |
@@ -476,9 +476,9 @@ Honest state of the **0.12** line (mirrors the [status page](https://docs.vexa.a
 - **Contributing** — [how delivery works](https://docs.vexa.ai/governance/delivery): prepared issues
   with acceptance tables that *guarantee* merge, and human validation credited as a first-class
   contribution (one page, law and how-to together).
-- **Contributor rights** — [one rights choice plus DCO](CONTRIBUTOR_RIGHTS.md) for individuals;
+- **Contributor rights** — [one rights choice plus DCO](.github/CONTRIBUTOR_RIGHTS.md) for individuals;
   private, head-bound authorization when an employer or client owns the work.
-- **Issues & PRs** — welcome. See [`SECURITY.md`](SECURITY.md) to report vulnerabilities.
+- **Issues & PRs** — welcome. See [`.github/SECURITY.md`](.github/SECURITY.md) to report vulnerabilities.
 - **Obsidian**: [obsidian-vexa-bridge](https://github.com/rennf93/obsidian-vexa-bridge) turns completed meetings into Obsidian notes or a knowledge graph, a third-party adapter; see [the docs](https://docs.vexa.ai/obsidian).
 
 Vexa is built in the open. If you self-host it, extend it, or run it air-gapped somewhere interesting,

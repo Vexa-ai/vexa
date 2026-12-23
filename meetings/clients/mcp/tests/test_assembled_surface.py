@@ -17,7 +17,7 @@ import httpx
 from vexa_mcp import create_app
 from vexa_mcp.manifest import CONTRACT
 
-REPO = pathlib.Path(__file__).resolve().parents[5]
+REPO = pathlib.Path(__file__).resolve().parents[4]
 FLOWS_MANIFEST = json.loads((REPO / "core" / "flows" / "mcp.tools.v1.json").read_text())
 
 FLOWS_OPENAPI = {"paths": {

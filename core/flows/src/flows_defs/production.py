@@ -132,7 +132,7 @@ FRICTION_REPORTED = EventType("friction.reported")
 #: sibling rather than behind the agent-only half this module hands off to at the bottom.
 FRICTION_FIXED = EventType("friction.fixed")
 
-#: PUBLISHED BY IDENTITY at account creation — `core/identity/services/admin-api/src/admin_api/
+#: PUBLISHED BY IDENTITY at account creation — `meetings/identity/src/admin_api/
 #: app/events.py`, one producer, exactly once, in every configuration. Its refs are the founder's
 #: three fields `{subject, org, seat}`: `subject` is the platform uid and there is NO `uid` key on
 #: this fact, which is why `_subject_uid` below reads both names rather than one.
@@ -2168,7 +2168,7 @@ def build(reg: Registry, db) -> None:
         # with their name on it; env stays under it because a deployment that set it still means it,
         # and the baked literal stays under that because a `_global` we cannot reach must not stop a
         # mail. Note the two answers differ: this literal drops the clause about a colleague's desk
-        # being visible to the company's agents, which is why `scripts/parity.json` carries the
+        # being visible to the company's agents, which is why `shared/checks/parity.json` carries the
         # `visibility-sentence` fact unenforced with a founder decision still owed on it — untouched
         # here on purpose.
         who = (ctx.flow.param("data_statement") if ctx.flow else None) or \
@@ -2970,7 +2970,7 @@ def build(reg: Registry, db) -> None:
 
         THE PRODUCER, on this deployment, and deliberately a temporary one. meeting-api already
         derives a typed `meeting.started` when the bot goes ACTIVE
-        (`core/meetings/services/meeting-api/src/meeting_api/lifecycle/webhook.py:40`) — that is
+        (`meetings/meeting-api/src/meeting_api/lifecycle/webhook.py:40`) — that is
         the true signal and the right home for it. Nothing carries it into flows' intake, so the
         event exists and nothing reacts to it.
 

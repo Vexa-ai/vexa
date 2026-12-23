@@ -1,11 +1,11 @@
 """automations_test.py · the code agrees with the sealed contracts: every golden of automation.v1, mapping.v1 and broker.v1 gets
-the same verdict from automations.check as it names (and as deploy/bin/contractgoldens gets from the schema). Plus the evaluators:
-when, copies, converters, mapping; the Limits record. Run: python3 core/api/automations_test.py <the seeded Limits record> (./check runs it)."""
+the same verdict from automations.check as it names (and as shared/deploy/bin/contractgoldens gets from the schema). Plus the evaluators:
+when, copies, converters, mapping; the Limits record. Run: python3 core/api/automations_test.py <the seeded Limits record> (shared/checks runs it)."""
 import glob, json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import automations as A
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "contracts")
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "shared", "contracts")
 bad = n = 0
 for g in sorted(glob.glob(os.path.join(ROOT, "*.v1", "golden", "*.json"))):
     d = json.load(open(g))
@@ -311,7 +311,7 @@ r = A.apply_mapping(MW, {"users": [{"id": "1", "weeks": [2, 1, 0]}, {"id": "2", 
 if r != [("1", {"item_id": "1", "weeks": [2, 1, 0]}, []), ("2", {"item_id": "2"}, ["weeks"])]: bad += 1; print("  RED apply int_list: %r" % (r,))
 # ---- the Limits record (2 Dec 2026): the numbers live in the operator's record, never here --------------------------------------------
 import limits as LM
-SEEDED = json.load(open(sys.argv[1]))   # the seeded Limits record: ./check passes its path, so core code names no product path
+SEEDED = json.load(open(sys.argv[1]))   # the seeded Limits record: shared/checks passes its path, so core code names no product path
 LIM, CEIL, why = LM.check(SEEDED)
 n += 1
 if why: bad += 1; print("  RED the seeded Limits record does not fit limits.check: %s" % why)

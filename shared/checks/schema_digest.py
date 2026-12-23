@@ -7,7 +7,7 @@ The authoritative schema is admin-api's models (it owns the tables; its ``ensure
 them) plus meeting-api's byte-faithful mirror, agent-api's session store DDL, the flows unit's
 ``schema.sql`` and each service-private SQLite whose DDL is a source constant (``SQLITE_DDL_FILES``:
 the credential broker's ``metadata.sqlite``). ``gate:db-schema`` diffs this digest against
-``schema.seal.json``; ANY table/column add, drop, or change trips the gate and requires a deliberate
+``shared/checks/seals/schema.seal.json``; ANY table/column add, drop, or change trips the gate and requires a deliberate
 ``pnpm seal:schema`` re-seal — a human review step. So the DB schema cannot drift silently and a
 stray migration/model edit is caught in CI (the "no unreviewed database changes" rule, enforced).
 
@@ -21,12 +21,12 @@ import ast
 import json
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 
 # The schema-of-record + its mirror. Add a file here only when a NEW service owns real tables.
 MODEL_FILES = [
-    "core/identity/services/admin-api/src/admin_api/schema/models.py",
-    "core/meetings/services/meeting-api/src/meeting_api/sessions/models.py",
+    "meetings/identity/src/admin_api/schema/models.py",
+    "meetings/meeting-api/src/meeting_api/sessions/models.py",
 ]
 
 # SQLite databases a service creates from DDL it carries as source constants, not models: the file,

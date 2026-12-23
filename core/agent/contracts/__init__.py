@@ -1,7 +1,7 @@
 """contracts — schema loaders/validators for the published cross-domain contracts.
 
 The schema JSON subdirs (workspace.v1/, event.v1/, …) live alongside this package;
-``loader`` resolves them by walking ``__file__.parents`` to the ``core/`` root.
+``loader`` resolves them by walking ``__file__.parents`` to the first directory that holds each path.
 """
 from contracts.loader import *  # noqa: F401,F403
 from contracts.loader import (

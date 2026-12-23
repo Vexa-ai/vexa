@@ -24,7 +24,7 @@ import { restoreSession } from './session-restore.js';
 import { parseInvocation, type Invocation } from './config.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const GOLDEN = join(HERE, '..', '..', '..', 'contracts', 'session-profile.v1', 'golden');
+const GOLDEN = join(HERE, '..', '..', 'shared', 'contracts', 'session-profile.v1', 'golden');
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail = ''): void => {

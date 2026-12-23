@@ -4,7 +4,7 @@
  *
  * One profile definition, three backends:
  *   - SESSION_PROFILE — the auth-essential subset of a Chromium profile, defined by the
- *          session-profile.v1 contract (core/meetings/contracts/session-profile.v1) and read from
+ *          session-profile.v1 contract (meetings/shared/contracts/session-profile.v1) and read from
  *          this package's verbatim copy of its schema. Nothing outside it is restored, uploaded,
  *          saved or loaded, and meeting-api's write-back route, which reads the same file,
  *          accepts nothing outside it.

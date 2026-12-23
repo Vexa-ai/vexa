@@ -1,7 +1,7 @@
 """Load the SEALED gateway contracts BY PATH and validate payloads against them.
 
 The contracts live one lane up at ``v0.12/gateway/contracts/{api.v1,ws.v1}/`` and are
-frozen by ``contracts.seal.json``. This module is the ONLY place the schema is read; it
+frozen by ``shared/checks/seals/contracts.seal.json``. This module is the ONLY place the schema is read; it
 never invents shapes — it loads ``api.schema.json`` / ``ws.schema.json`` off disk and
 validates against a named component:
 
@@ -23,10 +23,10 @@ from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 from referencing.jsonschema import DRAFT202012
 
-# v0.12/gateway/services/conformance/src/gateway_conformance/contracts.py
-#   .parents[4] == v0.12/gateway  →  contracts/ sits beside services/
-_GATEWAY_ROOT = Path(__file__).resolve().parents[4]
-CONTRACTS_DIR = _GATEWAY_ROOT / "contracts"
+# meetings/gateway/tests/conformance/src/gateway_conformance/contracts.py
+#   .parents[5] == meetings  →  shared/contracts/ holds the sealed contracts
+_MEETINGS_ROOT = Path(__file__).resolve().parents[5]
+CONTRACTS_DIR = _MEETINGS_ROOT / "shared" / "contracts"
 
 API_SCHEMA_PATH = CONTRACTS_DIR / "api.v1" / "api.schema.json"
 WS_SCHEMA_PATH = CONTRACTS_DIR / "ws.v1" / "ws.schema.json"

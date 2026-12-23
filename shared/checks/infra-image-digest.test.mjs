@@ -1,11 +1,11 @@
 // Third-party images are pinned by digest, tag kept for reading, on every deploy surface — and one
 // tag means one set of bytes wherever it appears.
-// Run: node --test scripts/infra-image-digest.test.mjs   (CI: the gates.yml `static` job)
+// Run: node --test shared/checks/infra-image-digest.test.mjs   (CI: the gates.yml `static` job)
 //
 // A tag such as `postgres:17-alpine` moves whenever its publisher pushes; the digest is the bytes a
-// release was validated on. The set checked is scripts/pinned-images.mjs, the list CVE scanning and
-// gate:image-licenses read: every compose file and Helm chart under deploy/ (`${VAR:-default}` →
-// the default), every Dockerfile's base, `docker run` and `*_IMAGE` variables in deploy/ scripts and
+// release was validated on. The set checked is shared/checks/pinned-images.mjs, the list CVE scanning and
+// gate:image-licenses read: every compose file and Helm chart under meetings/shared/deploy/ (`${VAR:-default}` →
+// the default), every Dockerfile's base, `docker run` and `*_IMAGE` variables in meetings/shared/deploy/ scripts and
 // Makefiles. Each ref must read `name:tag@sha256:<64 hex>`. A ref that is the same `name:tag` on two
 // surfaces (compose and Helm, compose and Lite) must carry the same digest, or one surface validates
 // against different bytes than the other.
@@ -20,7 +20,7 @@ import { collectPinnedImages } from "./pinned-images.mjs";
 
 guardTree();
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const PINNED = /^[a-z0-9./-]+:[A-Za-z0-9._-]+@sha256:[a-f0-9]{64}$/;
 const DIGEST = "@sha256:" + "a".repeat(64);
 
@@ -38,8 +38,8 @@ function thirdPartyImages(rel) {
 }
 const nameOf = (ref) => ref.split(/[:@]/)[0];
 
-const COMPOSE = thirdPartyImages("deploy/compose/docker-compose.yml");
-const HELM = thirdPartyImages("deploy/helm/charts/vexa/values.yaml");
+const COMPOSE = thirdPartyImages("meetings/shared/deploy/compose/docker-compose.yml");
+const HELM = thirdPartyImages("meetings/shared/deploy/helm/charts/vexa/values.yaml");
 
 test("the stack's infrastructure images are among the ones checked", () => {
   for (const name of ["postgres", "valkey/valkey", "versity/versitygw", "livekit/livekit-server", "searxng/searxng"])
@@ -48,7 +48,7 @@ test("the stack's infrastructure images are among the ones checked", () => {
     assert.ok(HELM.some(({ ref }) => nameOf(ref) === name), `no literal ${name} image line in the Helm values`);
   // Lite's sidecars come from Makefile variables, the transcription unit from its own compose files.
   for (const name of ["fedirz/faster-whisper-server", "postgres", "versity/versitygw", "nginx"])
-    assert.ok(PINS.has(name), `${name} is missing from scripts/pinned-images.mjs`);
+    assert.ok(PINS.has(name), `${name} is missing from shared/checks/pinned-images.mjs`);
 });
 
 test("the pin pattern takes a tagged digest and refuses a tag alone or a digest alone", () => {

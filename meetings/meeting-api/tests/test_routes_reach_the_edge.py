@@ -1,7 +1,7 @@
-"""Every person-facing meeting-api route has a row in core/meetings/routes.v1.json, so the gateway forwards it.
+"""Every person-facing meeting-api route has a row in meetings/meeting-api/routes.v1.json, so the gateway forwards it.
 
 A route served with no routes.v1 row and no gateway route answers 404 at the edge. The gateway's own suite already holds every
-routes.v1 row to a gateway route (core/gateway/services/gateway/tests/test_meeting_paths.py); this test closes the other half: a
+routes.v1 row to a gateway route (meetings/gateway/tests/test_meeting_paths.py); this test closes the other half: a
 route meeting-api serves to people must have a row. Routes that are meeting-api's own (callbacks, internal, health, docs) are
 skipped by prefix; the few person-facing ones not at the edge today are listed by name, each with why, so a new one cannot slip in.
 """
@@ -12,7 +12,7 @@ import pathlib
 import re
 
 SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "meeting_api"
-ROUTES_V1 = pathlib.Path(__file__).resolve().parents[3] / "routes.v1.json"
+ROUTES_V1 = pathlib.Path(__file__).resolve().parents[1] / "routes.v1.json"
 DECORATOR = re.compile(r"@(?:router|app)\.(get|post|put|patch|delete)\(\s*\"([^\"]+)\"")
 #: meeting-api's own routes, never at the edge: callbacks from bots and the runtime, internal calls, health and docs.
 OWN = ("/internal", "/bots/internal", "/health", "/ready", "/metrics", "/runtime/", "/.well-known", "/docs", "/openapi", "/redoc")
@@ -47,7 +47,7 @@ def test_every_person_facing_route_has_a_routes_v1_row():
     assert served, "no route decorators found: the scan is broken"
     missing = sorted((k, where) for k, where in served.items()
                      if k not in rows and k not in NOT_AT_EDGE and not k[1].startswith(OWN))
-    assert not missing, ("meeting-api serves routes the gateway does not forward (add a row to core/meetings/routes.v1.json "
+    assert not missing, ("meeting-api serves routes the gateway does not forward (add a row to meetings/meeting-api/routes.v1.json "
                          "and the gateway route, or list it in NOT_AT_EDGE with why): %s" % missing)
 
 

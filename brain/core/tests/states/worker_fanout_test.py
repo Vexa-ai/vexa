@@ -1,6 +1,6 @@
 """worker_fanout_test.py · automation.v1 each_linked (a step's target fanned out over one link kind), run for real in worker.py against
 an in-memory stand-in of brain-api's get_node (ends, link_kind, ends_kinds, links_after paging, per-caller visibility) and write
-(per-caller change, a refusal per node). The database's own check is proven on the image by deploy/test/worker_test.py (F1-F6).
+(per-caller change, a refusal per node). The database's own check is proven on the image by shared/deploy/test/worker_test.py (F1-F6).
 
   python3 core/tests/states/worker_fanout_test.py"""
 import copy, itertools, json, os, sys, types
@@ -57,7 +57,7 @@ st = Store()
 S = types.SimpleNamespace(get_node=st.get_node, write=st.write, Fail=Fail, seedkeys=seedkeys, op_writer=lambda by: by == OP, AGENT=types.SimpleNamespace(v=None))
 import worker as W
 import json as _json, limits as LM   # the seeded Limits record (stand-seed/product/operator/limits.json): the values the core had in code
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))); from pkg.corepath import seed_root   # noqa: E402 (core/brain/; PKG_SEED: the stand seed)
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "installer"))); from pkg.corepath import seed_root   # noqa: E402 (brain/; PKG_SEED: the stand seed)
 W.LIMS, W.CEILS, _ = LM.check(_json.load(open(os.path.join(seed_root(), "product", "operator", "limits.json"))))
 W.S = S
 w = W.Worker(OP)

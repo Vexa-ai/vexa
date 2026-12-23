@@ -7,7 +7,7 @@ own — could be wired two ways and both were wrong: refuse the person, or hand 
 
 This module is the third way, and it is deliberately NOT a new answer to "who is this". Identity
 owns that answer and publishes it at `/internal/validate`; the gateway is the caller everyone knows
-about (`core/gateway/services/gateway/src/gateway/adapters.py:85`). Flows is now a SECOND CALLER of
+about (`meetings/gateway/src/gateway/adapters.py:85`). Flows is now a SECOND CALLER of
 that ONE resolver, not a second resolver — the distinction P23 is about. Nothing here parses a
 token, reads a users table, or decides what a scope means.
 

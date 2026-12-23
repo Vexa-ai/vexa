@@ -1,9 +1,9 @@
 """view_cuts_test.py · an Entry's view.cuts (Shell 1.78, Support's Let down): a tab beside the stage tabs that lists the records with
 one field set, whatever their stage. {name: {label, exists: field}}, at most 4; the field must be the Type's own; a name is never
-"all". Run from core/brain/: python3 pkg/tests/view_cuts_test.py"""
+"all". Run from brain/: python3 pkg/tests/view_cuts_test.py"""
 import json, os, sys
-BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path[:0] = [BRAIN, os.path.join(BRAIN, "core", "api")]
+BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+sys.path[:0] = [os.path.join(BRAIN, "installer"), os.path.join(BRAIN, "core", "api")]
 from pkg.corepath import packages_root  # noqa: E402
 from pkg import disk
 from pkg.compiler import compile_package

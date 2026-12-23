@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks — reports are step 1 of our delivery loop ([docs/docs/governance/delivery.mdx](../blob/main/docs/docs/governance/delivery.mdx)).
+        Thanks — reports are step 1 of our delivery loop ([shared/docs/docs/governance/delivery.mdx](../blob/main/shared/docs/docs/governance/delivery.mdx)).
         This becomes a prepared issue, and when the fix ships you'll be told and invited to validate it. **It will not dead-end.**
         Three days is our triage target and we are not hitting it: measured 2026-08-20, 26 reports were waiting, median wait 13 days.
   - type: textarea

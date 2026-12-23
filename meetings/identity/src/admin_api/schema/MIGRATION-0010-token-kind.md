@@ -37,4 +37,4 @@ decisions that need one are refused, never granted.
 |---|---|---|
 | Contracts | identity.v1 `ValidateResponse` gains `credential_class`; gateway-identity.v1 gains the claim. Re-sealed. | `gate:schema`, `gate:contract-version` |
 | One writer | identity is the column's one writer; the terminal holds the only second secret. | `tests/test_session_credential.py` |
-| no unreviewed DB change | `schema.seal.json` re-sealed with this column. | `gate:db-schema` |
+| no unreviewed DB change | `shared/checks/seals/schema.seal.json` re-sealed with this column. | `gate:db-schema` |

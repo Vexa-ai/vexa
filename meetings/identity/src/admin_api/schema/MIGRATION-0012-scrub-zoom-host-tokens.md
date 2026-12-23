@@ -1,7 +1,7 @@
 # MIGRATION-0012 — remove stored Zoom host tokens (`zak`) and mask passcodes in stored diagnostics
 
 **Status:** an **out-of-band, human-run ops step** (like MIGRATION-0001..0003). Data only: no
-column, index or table changes, so `schema.seal.json` is unchanged. `ensure_schema` does NOT run it.
+column, index or table changes, so `shared/checks/seals/schema.seal.json` is unchanged. `ensure_schema` does NOT run it.
 
 ## What it fixes
 
@@ -38,7 +38,7 @@ meeting-api pod of this release (it reads the same database settings the service
   finds no rows.
 
 Output is counts and key names only, never a token, a passcode or a URL. Proven on Postgres by
-`core/meetings/services/meeting-api/tests/test_scrub_host_tokens_postgres.py`.
+`meetings/meeting-api/tests/test_scrub_host_tokens_postgres.py`.
 
 ## Production rollout
 

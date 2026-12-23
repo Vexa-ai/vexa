@@ -10,7 +10,7 @@ credentials (`S3_*`, else `MINIO_*`) at `BOT_S3_ENDPOINT` / `BOT_S3_BUCKET`.
 
 ## Route
 
-`PUT /internal/browser-session/{session_uid}` — the [`session-profile.v1`](../../../../../contracts/session-profile.v1)
+`PUT /internal/browser-session/{session_uid}` — the [`session-profile.v1`](../../../../shared/contracts/session-profile.v1)
 contract's route (`x-routes`, read from it as `SESSION_WRITEBACK_ROUTE`); `include_in_schema=False`;
 bots only, the gateway routes nothing here. Body: the contract's `WritebackBody`,
 `{"files": [{"path": "<profile path>", "data": "<base64>"}]}`; answer: its `WritebackResult`.
@@ -48,7 +48,7 @@ second route) lives in `bot_accounts/router.py`.
 The profile is the `session-profile.v1` contract's `$defs.SessionProfile`, read from
 [`session-profile.v1.schema.json`](session-profile.v1.schema.json): a **verbatim copy** of the
 contract's sealed schema, the same file
-[`@vexa/remote-browser`](../../../../../modules/remote-browser/src/session-profile.v1.schema.json)
+[`@vexa/remote-browser`](../../../../bot/modules/remote-browser/src/session-profile.v1.schema.json)
 restores and collects with. `gate:fact-parity` (`session-profile-contract`) fails when either copy
 differs from the contract. To change it: edit the contract, re-seal, copy it over both.
 [`tests/test_session_profile.py`](../../../tests/test_session_profile.py) runs the contract's

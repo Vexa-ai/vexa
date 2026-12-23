@@ -136,7 +136,7 @@ ROUTE_SCOPES: Dict[Tuple[str, str], FrozenSet[str]] = dict(_ASSEMBLED.scopes)
 # everywhere else. The EDGE's own three are identity-only and forward nothing downstream: /health is
 # the LB probe (unauthenticated by design), /auth/me is "who is this key" — a browser-only key must be
 # able to learn that it is a browser-only key — and /internal/mcp/taint; they are the only ones it
-# declares for itself (`core/gateway/services/gateway/routes.v1.json`). The one row another domain
+# declares for itself (`meetings/gateway/routes.v1.json`). The one row another domain
 # declares with no scope is identity's `POST /connect`, the one route forwarded with NO key: its body's
 # raw ID token is the credential, and identity verifies it (`_forward_no_key` below).
 UNSCOPED_ROUTES: FrozenSet[Tuple[str, str]] = frozenset(_ASSEMBLED.unscoped)

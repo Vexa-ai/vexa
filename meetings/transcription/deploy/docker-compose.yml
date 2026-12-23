@@ -8,8 +8,8 @@
 #   docker compose up -d            # GPU (this file)
 #   docker compose -f docker-compose.cpu.yml up -d   # CPU-only (no GPU)
 #
-# Build context is the carve root (../..) so the worker image is built from the
-# core/meetings/services/transcription brick.
+# Build context is the carve root (../../..) so the worker image is built from the
+# meetings/transcription brick.
 services:
   # Nginx load balancer — the single front door (least-conn across workers).
   transcription-api:
@@ -27,8 +27,8 @@ services:
   # Worker 1 (GPU). Scale out by uncommenting worker-2/3 here AND in nginx.conf.
   transcription-worker-1:
     build:
-      context: ../..
-      dockerfile: core/meetings/services/transcription/Dockerfile
+      context: ../../..
+      dockerfile: meetings/transcription/Dockerfile
     image: vexaai/v012-transcription:${IMAGE_TAG:-dev}
     environment:
       - WORKER_ID=1
@@ -52,8 +52,8 @@ services:
   # # Worker 2 (GPU) — uncomment + add to nginx.conf upstream (needs a second GPU).
   # transcription-worker-2:
   #   build:
-  #     context: ../..
-  #     dockerfile: core/meetings/services/transcription/Dockerfile
+  #     context: ../../..
+  #     dockerfile: meetings/transcription/Dockerfile
   #   image: vexaai/v012-transcription:${IMAGE_TAG:-dev}
   #   environment:
   #     - WORKER_ID=2

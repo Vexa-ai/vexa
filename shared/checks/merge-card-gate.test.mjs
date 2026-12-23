@@ -1,7 +1,7 @@
 // Unit tests for merge-card-gate.mjs: the value-fsm verdict + wait logic (issue #655), the
 // acceptance row over closing-issue bodies (issue #712), the architecture + security pass rows
 // bound to the head sha, and merge-card-pass.yml's choice of which run to re-run.
-// Run: node --test scripts/merge-card-gate.test.mjs
+// Run: node --test shared/checks/merge-card-gate.test.mjs
 //
 // #655 regression: a non-terminal value-fsm run (queued|in_progress, conclusion === null) on the
 // head sha was collapsed to "failure", red-carding a PR whose value-fsm was on its way to green.
@@ -597,7 +597,7 @@ test("S6: the Diff row reads approvals against the bound head; a merge_group run
 
 test("S6: both card workflows hand the script the head their check is posted for", () => {
   for (const f of ["merge-card.yml", "merge-card-comment.yml"]) {
-    const wf = readFileSync(new URL(`../.github/workflows/${f}`, import.meta.url), "utf8");
+    const wf = readFileSync(new URL(`../../.github/workflows/${f}`, import.meta.url), "utf8");
     assert.match(wf, /HEAD_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \}\}/, f);
   }
   assert.match(readFileSync(new URL("./merge-card-gate.mjs", import.meta.url), "utf8"), /process\.env\.HEAD_SHA/);
@@ -607,7 +607,7 @@ test("S6: both card workflows hand the script the head their check is posted for
 
 test("A5: the card marker is one constant, and the comment workflow looks for exactly it", () => {
   assert.equal(gate.CARD_MARKER, "<!-- merge-card -->");
-  const wf = readFileSync(new URL("../.github/workflows/merge-card-comment.yml", import.meta.url), "utf8");
+  const wf = readFileSync(new URL("../../.github/workflows/merge-card-comment.yml", import.meta.url), "utf8");
   const literals = [...wf.matchAll(/'(<!--[^']*-->)'/g)].map((x) => x[1]);
   assert.ok(literals.length >= 2);
   assert.deepEqual([...new Set(literals)], [gate.CARD_MARKER]);
@@ -620,7 +620,7 @@ test("no API call goes through a shell: logins from comments never reach a comma
 
 // ── S3 + S4: merge-card-pass re-runs the right run, and never one awaiting approval ─────────────
 
-const PASS_WF = readFileSync(new URL("../.github/workflows/merge-card-pass.yml", import.meta.url), "utf8");
+const PASS_WF = readFileSync(new URL("../../.github/workflows/merge-card-pass.yml", import.meta.url), "utf8");
 const HAVE_JQ = (() => { try { execFileSync("jq", ["--version"], { stdio: "ignore" }); return true; } catch { return false; } })();
 const NO_JQ = !HAVE_JQ && "jq is not installed";
 const wfRun = (o) => ({
@@ -674,8 +674,8 @@ test("S4: a run awaiting approval is reported, never re-run; a run in flight is 
 });
 
 test("S3: the card workflows name each run after its PR, which is what the pick matches", () => {
-  const card = readFileSync(new URL("../.github/workflows/merge-card.yml", import.meta.url), "utf8");
-  const sticky = readFileSync(new URL("../.github/workflows/merge-card-comment.yml", import.meta.url), "utf8");
+  const card = readFileSync(new URL("../../.github/workflows/merge-card.yml", import.meta.url), "utf8");
+  const sticky = readFileSync(new URL("../../.github/workflows/merge-card-comment.yml", import.meta.url), "utf8");
   assert.match(card, /^run-name: .*format\('merge-card: PR #\{0\}', github\.event\.pull_request\.number\)/m);
   assert.match(sticky, /^run-name: "merge-card-comment: PR #\$\{\{ github\.event\.pull_request\.number \}\}"$/m);
   assert.match(PASS_WF, /^\s+rerun merge-card\.yml merge-card ""\s/m);
@@ -779,7 +779,7 @@ test("R2-S3: the head is re-read just before each re-run, and a stale head is ne
 });
 
 test("R2-A1, R2-A2: the comment workflow and the enforcement map say what GitHub and the card do", () => {
-  const sticky = readFileSync(new URL("../.github/workflows/merge-card-comment.yml", import.meta.url), "utf8");
+  const sticky = readFileSync(new URL("../../.github/workflows/merge-card-comment.yml", import.meta.url), "utf8");
   const header = sticky.split("\nname:")[0];
   assert.doesNotMatch(header, /no untrusted code runs/);
   assert.match(header, /pull_request_review[\s\S]*merge commit/);

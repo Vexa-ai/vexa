@@ -35,7 +35,7 @@ export { DocNavContext, DocMetaContext, useOpenEntity, ENTITY_CHIP, DEFAULT_ENTI
 export type { DocNavigate } from "./docRefs";
 
 // ── path + slug helpers ──────────────────────────────────────────────────────────
-/** core/workspaces/shared/entities.py `_TRANSLIT`, verbatim (scripts/parity.json `entity-slug-translit`
+/** core/workspaces/shared/entities.py `_TRANSLIT`, verbatim (shared/checks/parity.json `entity-slug-translit`
  *  holds the two to one spelling): lowercase letter:latin, space-separated, a two-letter key a digraph. */
 const TRANSLIT = "а:a б:b в:v г:g д:d е:e ж:zh з:z и:i й:i к:k л:l м:m н:n о:o п:p р:r с:s т:t у:u ф:f х:kh ц:ts ч:ch ш:sh щ:shch ъ:ie ы:y ь: э:e ю:iu я:ia ё:e є:ie і:i ї:i ґ:g ў:u ђ:dj ј:j љ:lj њ:nj ћ:c џ:dz ѓ:gj ќ:kj ѕ:dz α:a β:v γ:g δ:d ε:e ζ:z η:i θ:th ι:i κ:k λ:l μ:m ν:n ξ:x ο:o π:p ρ:r σ:s ς:s τ:t υ:y φ:f χ:ch ψ:ps ω:o ου:ou";
 const TRANSLIT_MAP = new Map(TRANSLIT.split(" ").map((p) => { const i = p.indexOf(":"); return [p.slice(0, i), p.slice(i + 1)] as const; }));

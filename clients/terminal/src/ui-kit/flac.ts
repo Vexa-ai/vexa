@@ -1,4 +1,4 @@
-/** Copied from core/meetings/modules/whisper/src/flac.ts (the terminal image builds without @vexa/* workspace deps).
+/** Copied from meetings/bot/modules/whisper/src/flac.ts (the terminal image builds without @vexa/* workspace deps).
  *
  * A minimal FLAC encoder — 16-bit mono PCM → a lossless .flac body for the STT upload.
  *

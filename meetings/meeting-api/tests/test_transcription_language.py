@@ -45,7 +45,7 @@ def _env(monkeypatch):
 # ── the reading: the contract's goldens ────────────────────────────────────────────────────────────
 
 def _golden_dir() -> Path:
-    rel = Path("meetings") / "contracts" / "transcription-language.v1" / "golden"
+    rel = Path("meetings") / "shared" / "contracts" / "transcription-language.v1" / "golden"
     for parent in Path(__file__).resolve().parents:
         if (parent / rel).is_dir():
             return parent / rel

@@ -16,7 +16,7 @@ import { guardTree } from "./test-tree.mjs";
 
 guardTree();
 
-const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
+const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 function fixture(files) {
   const root = mkdtempSync(join(tmpdir(), "doors-"));
@@ -96,11 +96,11 @@ test("a door declared 'defaulted' does NOT pass — a default asserts the domain
 
 test("a PUBLISH edge passes — a domain that declares publishes_events may reach flows' ingress", () => {
   const withManifest = (publishes) => fixture({
-    "core/meetings/mcp.tools.v1.json": JSON.stringify({
+    "meetings/meeting-api/mcp.tools.v1.json": JSON.stringify({
       contract: "mcp.tools.v1", domain: "meetings", base_url_env: "MEETING_API_URL", tools: [],
       ...(publishes ? { publishes_events: [{ event: "meeting.completed" }] } : {}),
     }),
-    "core/meetings/src/publish.py": 'import os\n\nFLOWS = os.getenv("FLOWS_API_URL", "")\n',
+    "meetings/src/publish.py": 'import os\n\nFLOWS = os.getenv("FLOWS_API_URL", "")\n',
   });
   const yes = withManifest(true);
   const no = withManifest(false);
@@ -122,8 +122,8 @@ test("a PUBLISH EDGE declared on the KEY passes — a publish is not a dependenc
     keys: [{ key: "FLOWS_API_URL", class: cls, description: "flows' intake", ...extra }],
   });
   const build = (cls, extra) => fixture({
-    "core/identity/services/admin-api/src/admin_api/config.v1.json": decl(cls, extra),
-    "core/identity/services/admin-api/src/admin_api/app/events.py":
+    "meetings/identity/src/admin_api/config.v1.json": decl(cls, extra),
+    "meetings/identity/src/admin_api/app/events.py":
       'import os\n\nFLOWS = os.getenv("FLOWS_API_URL", "")\n',
   });
   const pub = build("publish-edge", { publishes_events: ["onboarding.completed"] });
@@ -148,7 +148,7 @@ test("an edit ABOVE a door does not stale its allowlist entry (the #1473 shape)"
                 from: "flows", to: "meetings", ruling: "a ruling long enough to name what closes it" }],
   });
   const build = (pad) => fixture({
-    "scripts/domain-doors.allow.json": allow,
+    "shared/checks/domain-doors.allow.json": allow,
     "core/flows/src/flows_config.py": FLOWS_CONTRACT,
     "core/flows/src/steps.py": src(pad),
   });
@@ -163,7 +163,7 @@ test("an edit ABOVE a door does not stale its allowlist entry (the #1473 shape)"
     }
     // …and the strictness is intact: a SECOND door of the same name in that file is not excused.
     const twice = fixture({
-      "scripts/domain-doors.allow.json": allow,
+      "shared/checks/domain-doors.allow.json": allow,
       "core/flows/src/flows_config.py": FLOWS_CONTRACT,
       "core/flows/src/steps.py": 'import os\n\nA = os.getenv("MEETING_API_URL", "")\nB = os.getenv("MEETING_API_URL", "")\n',
     });
@@ -174,7 +174,7 @@ test("an edit ABOVE a door does not stale its allowlist entry (the #1473 shape)"
     } finally { rmSync(twice, { recursive: true, force: true }); }
     // …and an entry whose door is gone is still stale.
     const gone = fixture({
-      "scripts/domain-doors.allow.json": allow,
+      "shared/checks/domain-doors.allow.json": allow,
       "core/flows/src/flows_config.py": FLOWS_CONTRACT,
       "core/flows/src/steps.py": "import os\n",
     });
@@ -189,7 +189,7 @@ test("the edge forwards only through a declared route binding", () => {
     "core/flows/mcp.tools.v1.json": JSON.stringify({
       contract: "mcp.tools.v1", domain: "flows", base_url_env: "FLOWS_API_URL", tools: [],
     }),
-    "core/gateway/services/gateway/src/gateway/adapters.py":
+    "meetings/gateway/src/gateway/adapters.py":
       'import os\n\nflows = os.getenv("FLOWS_API_URL", "")\nagent = os.getenv("AGENT_API_URL", "")\n',
   });
   try {

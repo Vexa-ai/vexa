@@ -1,5 +1,5 @@
 """core/tests/unit_codegate_test.py · the code gate's one allowed use of signal, and what stays refused (15 Dec 2026). Runs the gate's own
-scan (deploy/bin/codegate) over small files in a temporary folder laid out as the repository. Offline.
+scan (shared/deploy/bin/codegate) over small files in a temporary folder laid out as the repository. Offline.
 
   python3 core/tests/unit_codegate_test.py"""
 import os, sys, tempfile
@@ -8,7 +8,7 @@ from importlib.util import module_from_spec, spec_from_loader
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 sys.dont_write_bytecode = True
-_l = SourceFileLoader("codegate", os.path.join(ROOT, "deploy", "bin", "codegate"))
+_l = SourceFileLoader("codegate", os.path.join(ROOT, "shared", "deploy", "bin", "codegate"))
 G = module_from_spec(spec_from_loader("codegate", _l)); _l.exec_module(G)
 OK, BAD = [0], []
 TMP = tempfile.TemporaryDirectory(); G.ROOT = TMP.name

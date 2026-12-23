@@ -1,4 +1,4 @@
-// dco-range: the whole-range DCO check. Run: node --test scripts/dco-range.test.mjs
+// dco-range: the whole-range DCO check. Run: node --test shared/checks/dco-range.test.mjs
 //
 // Every failing case is planted in a throwaway git repository and read back through git, so the
 // assertions cover the same path CI runs: an unsigned commit, a sign-off by someone other than the

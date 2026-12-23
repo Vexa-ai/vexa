@@ -1,7 +1,7 @@
 """The meeting-api SQLAlchemy models — the per-service mirror of the backing-stack
 ``meetings`` / ``transcriptions`` / ``meeting_sessions`` tables.
 
-SELF-CONTAINED per-service mirror (the SSOT is ``identity/services/admin-api/.../schema/
+SELF-CONTAINED per-service mirror (the SSOT is ``meetings/identity/.../schema/
 models.py``). Co-located here — NOT imported across the lane seam — for the same reason
 ``obs.py`` is duplicated per service: it keeps the cross-domain import-boundary gates
 (``gate:isolation-py`` / ``gate:graph-py``) clean while binding the SAME physical Postgres

@@ -14,12 +14,12 @@ Where each finding is tested, and how to run it (the build host, from the reposi
   F11 (loader)                    stand-seed/load_lifecycle_test.py           .venv/bin/python stand-seed/load_lifecycle_test.py
   F12 F13 F14 F15 F17 F18         core/tests/48-53_lc_*.py      CHECK_ONLY="48 49 50 51 52 53" core/check/root/stand/stand.sh run check
   F16                             core/api/lifecycle_automations_test.py    python3 core/api/lifecycle_automations_test.py
-Until the spec's delete verb (scope O2) and uninstall (Q8) are built, ./check fails on these on purpose: they are their acceptance
+Until the spec's delete verb (scope O2) and uninstall (Q8) are built, shared/checks fails on these on purpose: they are their acceptance
 tests (F12-F18 included: evidence page revision 4)."""
 import json, os
 import psycopg
 from lib import *
-import sys; sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))); from pkg.corepath import seed_root   # noqa: E402 (core/brain/; PKG_SEED: the stand seed)
+import sys; sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "installer"))); from pkg.corepath import seed_root   # noqa: E402 (brain/; PKG_SEED: the stand seed)
 LIMITS = os.path.join(seed_root(), "product", "operator", "limits.json")     # W0's seeded Limits record (REPO: core/tests/lib.py L7)
 
 J = json.dumps

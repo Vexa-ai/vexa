@@ -73,7 +73,7 @@ RUNTIME_URL = f"http://127.0.0.1:{RUNTIME_HOST_PORT}"
 # refuses a value published for the admin key (fact admin-token-placeholders).
 # Derived rather than written out: a token-shaped literal reads to secret scanners as a leaked
 # provider key. It is a fixed function of a public label, so every run boots with the same value.
-ADMIN_TOKEN = "compose-test-admin-" + hashlib.sha256(b"deploy/compose/tests ADMIN_TOKEN").hexdigest()[:32]
+ADMIN_TOKEN = "compose-test-admin-" + hashlib.sha256(b"meetings/shared/deploy/compose/tests ADMIN_TOKEN").hexdigest()[:32]
 INTERNAL_API_SECRET = "gate-internal-secret"
 # Compose requires NEXTAUTH_SECRET for the whole file, whichever services a test brings up.
 NEXTAUTH_SECRET = "gate-nextauth-secret-0123456789abcdef0123"
@@ -217,7 +217,7 @@ def _stack_env() -> dict:
         "TERMINAL_PORT": TERMINAL_HOST_PORT,
         "TERMINAL_CANVAS_HOST_PORT": TERMINAL_CANVAS_HOST_PORT,
         # every published host port must be pinned here — a var left out falls through to
-        # deploy/compose/.env (a developer's live stack) and collides with its running ports
+        # meetings/shared/deploy/compose/.env (a developer's live stack) and collides with its running ports
         "MCP_HOST_PORT": MCP_HOST_PORT,
         "POSTGRES_HOST_PORT": POSTGRES_HOST_PORT,
         "STORAGE_HOST_PORT": STORAGE_HOST_PORT,

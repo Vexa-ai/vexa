@@ -17,7 +17,7 @@
  *
  * O-TEL hook: a 'mis-attribution'/'oversegment' issue carrying a captured-signal.v1 `signal` link
  * reproduces OFFLINE + deterministically through the REAL gmeet pipeline — the gate:replay path
- * (`pnpm --filter @vexa/bot run replay`, services/bot/src/replay.test.ts). No live meeting, no STT
+ * (`pnpm --filter @vexa/bot run replay`, meetings/bot/src/replay.test.ts). No live meeting, no STT
  * model, no server — the exact module is debugged in isolation.
  */
 import { readFileSync } from 'node:fs';
@@ -91,7 +91,7 @@ function attributeFlags(flags) {
   }
   console.log('Reproduce OFFLINE (separates the brick from the live meeting):');
   console.log('  ' + REPLAY);
-  if (signalLink) console.log(`  node meetings/eval/src/replay.mjs ${signalLink}   # live-twin: re-send THIS run's captured signal into a desktop ingest`);
+  if (signalLink) console.log(`  node meetings/shared/checks/eval/src/replay.mjs ${signalLink}   # live-twin: re-send THIS run's captured signal into a desktop ingest`);
 }
 
 if (EMPTY || (!file && STATUS)) { attributeEmpty(); process.exit(0); }

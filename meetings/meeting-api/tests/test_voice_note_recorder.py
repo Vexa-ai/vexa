@@ -18,7 +18,7 @@ from meeting_api.regime import REFUSAL
 
 KEY = identity_token.generate_signing_key()
 INTERNAL = "meeting-test-internal-secret"
-MEETINGS = pathlib.Path(__file__).resolve().parents[3]
+SERVICE = pathlib.Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture
@@ -63,16 +63,16 @@ def test_no_identity_is_no_recorder(client):
 
 
 def test_the_tool_is_declared_and_described_for_an_agent():
-    manifest = json.loads((MEETINGS / "mcp.tools.v1.json").read_text())
+    manifest = json.loads((SERVICE / "mcp.tools.v1.json").read_text())
     tool = next(t for t in manifest["tools"] if t["name"] == "record_voice_note")
     assert tool["route"] == {"method": "POST", "path": "/voice-notes/recorder"}
-    slice_ = json.loads((MEETINGS / "mcp.tools.v1.openapi.json").read_text())
+    slice_ = json.loads((SERVICE / "mcp.tools.v1.openapi.json").read_text())
     desc = slice_["paths"]["/voice-notes/recorder"]["post"]["description"]
     assert len([s for s in re.split(r"(?<=[.!?])\s+", desc.strip()) if s]) >= 2, desc
 
 
 def test_the_gateway_fronts_the_route_for_the_mcp():
-    routes = json.loads((MEETINGS / "routes.v1.json").read_text())["routes"]
+    routes = json.loads((SERVICE / "routes.v1.json").read_text())["routes"]
     row = next(r for r in routes if r["method"] == "POST" and r["path"] == "/voice-notes/recorder")
     assert row["scopes"] == ["bot", "tx"]
     assert row.get("mcp_reentry") is True

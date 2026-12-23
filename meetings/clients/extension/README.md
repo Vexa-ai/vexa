@@ -1,6 +1,6 @@
 # extension — in-tab capture driver (Chrome, Manifest V3)
 
-_Governed by `docs/docs/governance/architecture.mdx` (P1–P12). A client app, not a library — `"private": true`, so the exports gate skips it._
+_Governed by `shared/docs/docs/governance/architecture.mdx` (P1–P12). A client app, not a library — `"private": true`, so the exports gate skips it._
 
 Transcribes the meeting tab you are already in: no bot, no waiting room. It captures audio in your own
 tab, streams **capture.v1** over a WebSocket to an ingest (the Vexa desktop by default), and shows the

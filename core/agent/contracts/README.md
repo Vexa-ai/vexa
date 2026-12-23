@@ -29,4 +29,4 @@ same as `meetings/contracts/transcript.v1`), it no longer PUBLISHES it.
 | **`credential-broker.v1`** | the Connections credential broker's wire: the signed role assertion (`agent` · `human` · `git`) and every route's request and response body. Carries the canonical Python signer (`assertion.py`) its callers vendor. | **yes** |
 
 Note: `schedule.v1` (the runtime Scheduler's job spec, which routines no longer use) is owned by
-`runtime`, not `agent` — see `core/runtime/contracts/schedule.v1/`.
+`runtime`, not `agent` — see `meetings/shared/contracts/schedule.v1/`.

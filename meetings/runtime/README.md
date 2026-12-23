@@ -35,11 +35,11 @@ its own host source must name one of `RUNTIME_EXTRA_MOUNT_SOURCES`. The runtime 
 | **calls** | the job's target service | the job's `request.url` (HTTP, injectable `dispatch`) | the scheduled HTTP request when due |
 
 ## Contracts
-**Owns:** [`core/runtime/contracts/runtime.v1`](contracts/runtime.v1) (WorkloadSpec · WorkloadStatus
+**Owns:** [`meetings/shared/contracts/runtime.v1`](../shared/contracts/runtime.v1) (WorkloadSpec · WorkloadStatus
 · RuntimeEvent + RuntimeState/StopReason enums) and
-[`core/runtime/contracts/schedule.v1`](contracts/schedule.v1) (ScheduleJob · Request · Retry).
+[`meetings/shared/contracts/schedule.v1`](../shared/contracts/schedule.v1) (ScheduleJob · Request · Retry).
 **Consumes:** none — it is the bottom of the stack; callers reference its `*.v1` by path.
-Both are sealed in the registry [`contracts.seal.json`](../../contracts.seal.json). Schemas live next to each contract — not restated here.
+Both are sealed in the registry [`shared/checks/seals/contracts.seal.json`](../../shared/checks/seals/contracts.seal.json). Schemas live next to each contract — not restated here.
 
 ## Isolated evaluation
 `tests/` runs L1 contract (goldens ≡ schema), L2 unit (faked Backend/Store, `fakeredis` + `FakeClock`

@@ -13,7 +13,7 @@
 // Usage (from the repo root, while a session is live):
 //   pnpm observe <platform> <native_meeting_id>     e.g. pnpm observe youtube 53yPfrqbpkE
 //   pnpm observe                                    watch ALL sessions
-// (or `./bin/eval.sh observe …` from meetings/eval). Uses Node's built-in global
+// (or `./bin/eval.sh observe …` from meetings/shared/checks/eval). Uses Node's built-in global
 // WebSocket (Node 21+) — no `ws` dependency, so it lives in @vexa/eval cleanly.
 import { writeFileSync, appendFileSync } from 'node:fs';
 

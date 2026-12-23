@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/Vexa-ai/vexa/main/calm/controls/no-egress.requirement.json",
+  "$id": "https://raw.githubusercontent.com/Vexa-ai/vexa/main/shared/docs/calm/controls/no-egress.requirement.json",
   "title": "Tenant data-egress control",
   "description": "An edge that carries tenant data to another system declares its egress posture, so a security review can gate it. Data that leaves for a system the tenant does not host must be approved.",
   "type": "object",

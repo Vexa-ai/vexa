@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 
 DEFAULT_GATEWAY = "http://127.0.0.1:18056"
-ENV_FILE = Path(__file__).resolve().parents[2] / "terminal" / ".env.local"
+ENV_FILE = Path(__file__).resolve().parents[4] / "clients" / "terminal" / ".env.local"
 
 
 def load_env() -> None:

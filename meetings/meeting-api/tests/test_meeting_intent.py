@@ -147,7 +147,7 @@ def test_intent_idempotent_noop_does_not_publish():
 
 # ---- PRODUCER pinned to the SHARED ws.v1 golden ------------------------------------
 # The published `u:{user_id}:meetings` frame is the SHARED contract every party agrees on. We load the
-# sealed golden (core/gateway/contracts/ws.v1/golden/MeetingStatus.scheduled.json) and assert the frame
+# sealed golden (meetings/shared/contracts/ws.v1/golden/MeetingStatus.scheduled.json) and assert the frame
 # meeting-api PUBLISHES conforms to it — same `type`, same FLAT field set, same per-field types. If
 # meeting-api's frame shape drifts from the sealed contract, this fails.
 

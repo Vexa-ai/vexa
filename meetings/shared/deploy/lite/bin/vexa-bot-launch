@@ -72,5 +72,5 @@ exec 9<"$screenshots"
 # Run from the bot package dir so its relative schema path (src→../../../contracts) and the
 # pnpm-linked workspace deps resolve, exactly like the bot's container entrypoint does. The
 # page-side capture bundle is at /app/browser-utils.global.js (capture-bridge injects that path).
-cd /app/core/meetings/services/bot
+cd /app/meetings/bot
 exec node dist/index.js

@@ -1,4 +1,4 @@
-# deploy/bin — operator scripts
+# meetings/shared/deploy/bin — operator scripts
 
 Small scripts run by hand on a host that runs the stack. No service or image build uses them.
 

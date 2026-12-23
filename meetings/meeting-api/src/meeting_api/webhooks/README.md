@@ -2,7 +2,7 @@
 
 Outbound webhook delivery behind a **`WebhookSink`** port. Derived from the parent
 `services/meeting-api/meeting_api/{webhook_delivery.py, webhook_url.py, webhook_retry_worker.py,
-webhooks.py}`, reimplemented clean. The wire shape is sealed in `meetings/contracts/webhook.v1`.
+webhooks.py}`, reimplemented clean. The wire shape is sealed in `meetings/shared/contracts/webhook.v1`.
 
 ## What it does
 - **Envelope + HMAC** (`delivery.py`) — `build_envelope` = the `{event_id, event_type, api_version,

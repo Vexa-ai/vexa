@@ -11,7 +11,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { artifactsDeleted, type MeetingRowDTO } from "../liveMeetings";
 
-const API_V1 = join(__dirname, "../../../../../core/gateway/contracts/api.v1");
+const API_V1 = join(__dirname, "../../../../../meetings/shared/contracts/api.v1");
 const schema = JSON.parse(readFileSync(join(API_V1, "api.schema.json"), "utf8"));
 const meetingGoldens = readdirSync(join(API_V1, "golden"))
   .filter((f) => f.startsWith("MeetingResponse.") && f.endsWith(".json"))

@@ -54,11 +54,11 @@ authenticated and where they meant to be, in one hop.
 oidc, email. A door left out is not registered, or for the emailed link its routes answer 404, and
 `instance/` says `email_link: false` so the card draws no form. `server.mjs` refuses to start on an
 unknown method or a half-configured OIDC provider. Operator guide:
-[`docs/docs/sign-in-oidc.mdx`](../../../../../../docs/docs/sign-in-oidc.mdx).
+[`shared/docs/docs/sign-in-oidc.mdx`](../../../../../../shared/docs/docs/sign-in-oidc.mdx).
 
 `login/` — direct email login — is **development-only** and answers 403 on any other build. To sign
 in against a deployed container, request a link and redeem it. `logout/` clears the vexa cookies and the NextAuth session cookies. `company/` is the Company profile switch: an instance administrator works as the admin account on this tab and switches back (ADR-0049). `adminApi.ts` is the
 server-only admin-api client.
 
 The user-facing description, the end-to-end flow and the compliance notes are in
-[`docs/docs/authentication.mdx`](../../../../../../docs/docs/authentication.mdx).
+[`shared/docs/docs/authentication.mdx`](../../../../../../shared/docs/docs/authentication.mdx).

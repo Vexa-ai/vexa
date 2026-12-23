@@ -145,9 +145,9 @@ recognises a meeting bundle and imports it as a call of yours, then links its tr
 - **Meetings stands alone.** `gate:domain-doors` fails when the meetings domain calls a door other than
   its own, identity's or the runtime's, unless that call is declared as an optional capability.
 - **P23 one writer.** meeting-api is the only writer of the meeting feed; `gate:dataflow` checks the
-  chart in `architecture.calm.json`.
+  chart in `shared/docs/calm/architecture.calm.json`.
 - **P20 and the stream.** Deny tests under `gate:python`, in
-  `core/meetings/services/meeting-api/tests/`: `test_segment_entry_auth.py`
+  `meetings/meeting-api/tests/`: `test_segment_entry_auth.py`
   (`test_a_bot_cannot_write_another_meetings_transcript`), `test_collector_api.py`
   (`test_get_transcript_other_user_is_404`), `test_lifecycle_machine.py` (`test_illegal_edges`).
 - **P22 teardown.** Stopping a bot is guaranteed by the meeting-lifecycle eval under `gate:python`.

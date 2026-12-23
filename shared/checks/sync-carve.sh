@@ -8,7 +8,7 @@
 # change. Commercial surface (clients/dashboard*, hosted ops, billing) is excluded.
 #
 # Usage:
-#   scripts/sync-carve.sh [PUB_DIR]
+#   shared/checks/sync-carve.sh [PUB_DIR]
 #     PUB_DIR defaults to /home/dima/vexa-runtime (a clone of the standalone repo)
 # Env:
 #   DRY_RUN=1   copy + show status, do NOT commit/push (for local trials)
@@ -23,23 +23,34 @@ PUB="${1:-${PUB:-/home/dima/vexa-runtime}}"
 INCLUDE=(
   # the four contributed pillars + their workspace
   core
+  brain
+  meetings/README.md
+  meetings/bot
+  meetings/clients/mcp
+  meetings/desktop
+  meetings/gateway
+  meetings/identity
+  meetings/meeting-api
+  meetings/runtime
+  meetings/shared
+  meetings/transcription
   deploy
   integrations
   sdks
   tools
-  packages
-  scripts
+  meetings/clients/transcript-rendering
+  shared/checks
   # public clients only — dashboard* stays commercial, excluded below
-  clients/extension
-  clients/slim
+  meetings/clients/extension
+  meetings/clients/python
   clients/terminal
   clients/README.md
   # FINOS CALM architecture-as-code model (validated by gate:calm)
-  calm
+  shared/docs/calm
   # public docs (Mintlify-hosted) + generated CALM views (checked by gate:dataflow)
-  docs/docs
-  docs/views
-  docs/README.md
+  shared/docs/docs
+  shared/docs/views
+  shared/docs/README.md
   # root scaffolding required to build/run the workspace
   package.json
   pnpm-workspace.yaml
@@ -47,21 +58,16 @@ INCLUDE=(
   turbo.json
   tsconfig.base.json
   Makefile
-  .dependency-cruiser.cjs
   .gitignore
   .dockerignore
-  .githooks
   .github
   AGENTS.md
   README.md
-  architecture.calm.json
-  architecture.seal.json
-  contracts.seal.json
-  license-exceptions.json
+  shared/docs/licenses/license-exceptions.json
   # licence + CVE gate data the gates and .github/workflows read (gate:licenses, gate:image-licenses,
   # cve-scanning.yml); without them those checks fail or go green-on-empty in the published repo
-  python-licenses.json
-  image-licenses.json
+  shared/docs/licenses/python-licenses.json
+  shared/docs/licenses/image-licenses.json
   osv-scanner.toml
 )
 
@@ -71,6 +77,7 @@ RSYNC_EXCLUDES=(--exclude '.git' --exclude 'node_modules' --exclude '.turbo'
                 --exclude '__pycache__' --exclude '*.pyc' --exclude '.pytest_cache'
                 --exclude '.mypy_cache' --exclude '.ruff_cache' --exclude 'coverage'
                 --exclude '*.so' --exclude '.DS_Store' --exclude 'build'
+                --exclude '/checks/release'   # the release scripts are not part of the carve
                 --exclude 'sync-carve.sh')   # the carve tool itself stays private
 
 # --- open-core-OWNED files (absent from SRC; maintained in the published repo) ---
@@ -80,12 +87,12 @@ RSYNC_EXCLUDES=(--exclude '.git' --exclude 'node_modules' --exclude '.turbo'
 PRESERVE=(
   LICENSE
   NOTICE
-  CONTRIBUTING.md
+  .github/CONTRIBUTING.md
   CODE_OF_CONDUCT.md
   MAINTAINERS.md
-  SECURITY.md
-  security-insights.yml
-  security   # OSPS baseline assessments (published-repo-owned dir)
+  .github/SECURITY.md
+  .github/security-insights.yml
+  shared/docs/security   # OSPS baseline assessments (published-repo-owned dir)
   ARCHITECTURE.md   # OSPS-SA-01 root design doc (indexes CALM + docs; published-repo-owned)
 )
 

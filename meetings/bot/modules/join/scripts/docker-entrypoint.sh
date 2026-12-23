@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Start a virtual display, then run the join-layer debug runner on it FROM SOURCE.
-# src/ and scripts/ are mounted live from the host (make debug) — tsx runs the
+# src/ and shared/checks/ are mounted live from the host (make debug) — tsx runs the
 # TypeScript directly, so a host edit + re-run is instant, no rebuild. The image
 # bakes only the reproducible environment (Xvfb + humanized X11 + noVNC + deps).
 # startDebugView() auto-spawns x11vnc + websockify(noVNC:6080) because DISPLAY is set.

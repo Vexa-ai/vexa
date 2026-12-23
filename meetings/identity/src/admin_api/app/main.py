@@ -350,7 +350,7 @@ class CalendarPatch(BaseModel):
     model_config = {"extra": "forbid"}
 
 
-# ── the sign-in admission wire, sealed as core/identity/contracts/signin.v1 ─────────────────────────
+# ── the sign-in admission wire, sealed as meetings/shared/contracts/signin.v1 ─────────────────────────
 # The reason vocabularies are GENERATED from that schema (`signin_wire.py`, the terminal's
 # `signinWire.ts`), so a reason this service returns is one the terminal knows, and one the schema
 # does not know fails the response here instead of reading as a refusal there.

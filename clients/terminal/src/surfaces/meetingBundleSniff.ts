@@ -1,7 +1,7 @@
 /** Is this file a meeting bundle (meeting-bundle.v1)? Decided from the file's own bytes, by the
  *  contract's first rules, never from its name.
  *
- *  `deploy/contracts/meeting-bundle.v1/README.md` § Importing a bundle safely, rules 1 and 2: a bundle
+ *  `meetings/shared/contracts/meeting-bundle.v1/README.md` § Importing a bundle safely, rules 1 and 2: a bundle
  *  is a zip with a `manifest.json`, and that manifest names the `meeting-bundle` contract. This reads
  *  the zip's central directory the way the contract's reference reader (`validate.mjs`) does — the
  *  end-of-central-directory record, then each entry's name — and, when the manifest can be inflated

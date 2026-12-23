@@ -1,5 +1,5 @@
-# What ./check and its stand need (./check refuses with FAIL deps while one is missing); the pins of deploy/Dockerfile,
-# and jsonschema (deploy/bin/contractgoldens) at the version broker/uv.lock resolves.
+# What shared/checks and its stand need (shared/checks refuses with FAIL deps while one is missing); the pins of shared/deploy/Dockerfile,
+# and jsonschema (shared/deploy/bin/contractgoldens) at the version broker/uv.lock resolves.
 psycopg==3.3.9
 psycopg-binary==3.3.9
 psycopg-pool==3.3.3

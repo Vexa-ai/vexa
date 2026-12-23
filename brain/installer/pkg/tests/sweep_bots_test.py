@@ -1,7 +1,7 @@
 """sweep_bots_test.py · Meetings' hourly sweep reaches every Vexa user. A VexaUser is keyed account_by_vexa_user:<id> in the Vexa
 users group's key space and filed in its Person's own accounts, never in the sweep's scope (meetings:scope): a for_each over the
 scope finds none, so the sweep never ran. It reads that key space, which Meetings' identity is a member of (worker.for_each_nodes:
-with space, run_as must be a member). Run from core/brain/: python3 pkg/tests/sweep_bots_test.py"""
+with space, run_as must be a member). Run from brain/: python3 pkg/tests/sweep_bots_test.py"""
 import json, os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

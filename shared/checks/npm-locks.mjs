@@ -3,7 +3,7 @@
 // The terminal is one: its image and Lite's terminal stage run `npm ci` from
 // clients/terminal/package-lock.json, whose overrides differ from pnpm's, so `pnpm licenses list`
 // does not describe what those images install. gate:licenses classifies these locks with the same
-// rules as the pnpm tree, and scripts/sbom.mjs inventories them. A lock under a directory that
+// rules as the pnpm tree, and shared/checks/sbom.mjs inventories them. A lock under a directory that
 // carries `.gateignore` is a vendored subtree opted out of the per-directory gates (the retiring
 // dashboard), and is skipped here for the same reason.
 //

@@ -17,7 +17,7 @@ Where the implementation has a real reliability gap, the test is marked
 `xfail(strict=True, reason="BUG: ...")` with an expected-vs-actual message, so the gap
 is recorded and a future fix flips it green (a regression then re-reds it).
 
-Run: cd core/meetings/services/meeting-api && python -m pytest tests/test_webhook_seam.py -q
+Run: cd meetings/meeting-api && python -m pytest tests/test_webhook_seam.py -q
 """
 from __future__ import annotations
 

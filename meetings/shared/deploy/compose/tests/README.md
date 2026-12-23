@@ -1,8 +1,8 @@
-# deploy/compose/tests — the gate:compose stack-readiness proof (P5)
+# meetings/shared/deploy/compose/tests — the gate:compose stack-readiness proof (P5)
 
 `stack_test.py` brings up the **real** v0.12 compose stack (see `../docker-compose.yml`), proves it
 is ready to run the vexa bot, and tears it all down (`down -v`) in a guaranteed finally — the
-"fully tested / proven ready" deliverable, run via `make -C deploy/compose stack-test`.
+"fully tested / proven ready" deliverable, run via `make -C meetings/shared/deploy/compose stack-test`.
 
 The `stack` session fixture (`conftest.py`) owns the whole lifecycle: `docker compose up -d --build`
 under an isolated project name, a bounded wait for every service `healthy`, then `down -v` on exit.
@@ -26,8 +26,8 @@ Everything polls with bounded timeouts — never sleep-and-hope. Absent docker �
 ## Run
 
 ```bash
-make -C deploy/compose stack-test        # always-on subset (what gate:compose runs)
-make -C deploy/compose stack-test-bot    # + the real bot-spawn proof (COMPOSE_BOT=1, slow ~7GB image)
+make -C meetings/shared/deploy/compose stack-test        # always-on subset (what gate:compose runs)
+make -C meetings/shared/deploy/compose stack-test-bot    # + the real bot-spawn proof (COMPOSE_BOT=1, slow ~7GB image)
 ```
 
 On a host where other services hold the default ports (or a dev stack is already up), run the proof
@@ -37,7 +37,7 @@ beside them with `COMPOSE_DYNAMIC_PORTS=1` so the gate binds free random host po
 
 Steps 3 and 6a drive a **real `vexaai/vexa-bot:v012` container** (Playwright browser, ~7GB image)
 through its lifecycle (the published `vexaai/vexa-bot:dev` is the old 0.10 line and fails the
-`lifecycle.v1` handshake; a source-built bot from `make -C deploy/compose bot` also works). That
+`lifecycle.v1` handshake; a source-built bot from `make -C meetings/shared/deploy/compose bot` also works). That
 is slow and inherently flaky for a routine gate (browser boot, a dummy
 meeting URL, callback timing). The fast steps (1·2·4·5·6c·6d·6b) exercise the entire control plane —
 auth, the transcript bus, recordings→object-store, and the lifecycle/scheduling wiring — with no real

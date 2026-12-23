@@ -25,7 +25,7 @@ import { OPEN_SESSION_EVENT } from "../../platform/events";
 // Founder 2026-10-13: "we need notifications popup in UI when people invite each other etc, and if a
 // chat session is shared it should appear in their chats as shared".
 
-const GOLDEN = join(__dirname, "../../../../../core/gateway/contracts/ws.v1/golden");
+const GOLDEN = join(__dirname, "../../../../../meetings/shared/contracts/ws.v1/golden");
 const notice = (id: string, extra: Record<string, unknown> = {}) => ({
   id, kind: "chat_added", text: `Alice added you to the chat “Q${id}”`, created: 1760360000, read: false,
   actor: { id: "u_alice", name: "Alice" }, object: { kind: "chat", id: `s-${id}`, name: `Q${id}` }, ...extra,

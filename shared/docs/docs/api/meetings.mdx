@@ -261,7 +261,7 @@ Deleting a recording stays owner-only. The terminal flow is described in
 
 ## api.v1 native-id support (per route)
 
-`api.v1` is sealed as a **file hash** (`contracts.seal.json`), which pins the schema document, not
+`api.v1` is sealed as a **file hash** (`shared/checks/seals/contracts.seal.json`), which pins the schema document, not
 the running implementation. This table states, per route, whether the `(platform,
 native_meeting_id)` keying a 0.10 client uses is served by the 0.12 core:
 
@@ -281,7 +281,7 @@ native_meeting_id)` keying a 0.10 client uses is served by the 0.12 core:
 **What the seal enforces now.** Because the file hash pins the *document* and not the *running
 implementation*, CI now also runs a **reverse** conformance check (`gate:contract-conformance`): for
 every `(path, method)` `api.v1` declares, the shipped gateway + meeting-api must serve it — otherwise
-the route must be recorded in the audited `core/gateway/contracts/api.v1/KNOWN_GAPS.json` ledger (with
+the route must be recorded in the audited `meetings/shared/contracts/api.v1/KNOWN_GAPS.json` ledger (with
 a reason + issue link), which the gate prints loudly on every run. A sealed endpoint renamed or dropped
 without a ledger entry fails CI. The frozen golden examples are also driven against the real responses,
 so a renamed response field (e.g. `running_bots` → `running`) fails too. The two **Not implemented**
@@ -638,7 +638,7 @@ real container's extension).
 
 1. **Gateway.** Your request reaches the gateway with `X-API-Key`. The gateway checks the key with
    admin-api and fails closed: `401` for a missing, unknown, revoked or expired key, `403` when the
-   key lacks the route's scope. Each route's scopes come from `core/meetings/routes.v1.json`.
+   key lacks the route's scope. Each route's scopes come from `meetings/meeting-api/routes.v1.json`.
 2. **Signed identity.** The gateway forwards the request to meeting-api with the caller's identity,
    signed with the gateway's Ed25519 key (`gateway-identity.v1`). meeting-api checks the signature
    with the public key and refuses an unsigned or forged identity. It also checks the route's scopes
@@ -657,7 +657,7 @@ real container's extension).
 - **P6 one front door.** `gate:domain-doors` fails when a client or the gateway reaches the meetings
   domain other than through a route declared in `routes.v1.json`.
 - **P20 authorize every access.** Deny tests under `gate:python`, in
-  `core/meetings/services/meeting-api/tests/`: `test_identity_guard.py`
+  `meetings/meeting-api/tests/`: `test_identity_guard.py`
   (`test_an_unsigned_identity_is_refused`, `test_a_forged_signature_is_refused`),
   `test_route_scopes.py` (`test_a_key_without_the_route_s_scope_is_refused`), `test_collector_api.py`
   (`test_get_transcript_other_user_is_404`), `test_completed_artifact_deletion.py`

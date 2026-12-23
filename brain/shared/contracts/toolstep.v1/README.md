@@ -10,10 +10,10 @@ a later press closes it, a re-press brings it back.
 | File | What it says |
 |---|---|
 | `toolstep.schema.json` | one step: `$defs/step`. Its op is a fixed name; the four placeholders; `existing`; a create's key of inputs |
-| `golden/accept-*.json`, `golden/refuse-*.json` | must-validate and must-refuse steps, checked by `deploy/bin/contractgoldens` |
+| `golden/accept-*.json`, `golden/refuse-*.json` | must-validate and must-refuse steps, checked by `shared/deploy/bin/contractgoldens` |
 
 core/api/toolsession.py `tool_step_problems` checks exactly this schema, in code: a Tool whose steps do not all fit is refused when
-it is written (400). `deploy/bin/contractgoldens` runs both on every golden and on every
+it is written (400). `shared/deploy/bin/contractgoldens` runs both on every golden and on every
 step of every Tool JSON file in the tree, and fails on any step they judge apart.
 
 ## Placeholders
@@ -108,14 +108,14 @@ in the caller's own key space (no space), so the record's id is `core_key_id(tha
   record) and applies nothing: no edit of it, no new fact, no link from any later step, nothing an earlier step did. This is the
   core's own answer to a repeated keyed create (server.Existing), so it stands whatever the tool's other steps are.
 
-Checked offline in `./check` (keyed create).
+Checked offline in `shared/checks` (keyed create).
 
 ## Unend and an operator's end
 
 An unend, by `$own` or by `existing: "unend"`, undoes any end on a node the caller may change, whoever wrote it. So an
 operator's end on the owner's own node stays only if the operator also removes the owner's change right on it.
 
-Checked offline in `./check` (own fill) and on a fresh database (91_tool_own, 92_tool_repress_link).
+Checked offline in `shared/checks` (own fill) and on a fresh database (91_tool_own, 92_tool_repress_link).
 
 ## An edit's computed values: op trees, `$field` and `check` (19 Dec 2026, back-compatible)
 
@@ -148,7 +148,7 @@ An `edit` step may compute what it writes and what it checks from the record it 
 - The schema checks the places, the ops, their arities and the depth; the code also checks the node count and the literal args
   (field, pluck, let, var, the time units), which this shape cannot.
 
-Checked offline in `./check` (tool field).
+Checked offline in `shared/checks` (tool field).
 
 
 Since 19 Dec 2026: in a declared tool's `edit` step, an op-shaped value in `set`, a patch `set`/`is`, or a `check` computes (automations_ops, plus `$field` of the edit's own target); before, it was stored as data. Op-shaped values anywhere else, and every value a caller sends, stay data.

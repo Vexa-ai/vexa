@@ -41,7 +41,7 @@ export interface MeetingRowDTO {
     attendees?: { email: string; name?: string; partstat?: string }[];
     // stamped by meeting-api when the owner deletes the meeting's transcript and recordings; the
     // row itself is kept as history. Its shape is api.v1's `ArtifactDeletion`
-    // (core/gateway/contracts/api.v1), and `artifactsDeleted` below is its one reader here.
+    // (meetings/shared/contracts/api.v1), and `artifactsDeleted` below is its one reader here.
     artifact_deletion?: { state: "pending" | "completed"; [extra: string]: unknown } | null;
     // the language setting the bot runs with, and where it came from; rewritten on every live switch
     transcription_language?: { language?: string | null; allowed_languages?: string[] | null; source?: string } | null;

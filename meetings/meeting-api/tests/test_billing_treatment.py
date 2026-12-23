@@ -130,7 +130,7 @@ def test_constructor_refuses_a_treatment_on_a_denial():
 
 
 def test_contract_golden_with_treatment_parses_strictly():
-    golden = _repo_root() / "meetings" / "contracts" / "service-authority.v1" / "golden" / (
+    golden = _repo_root() / "meetings" / "shared" / "contracts" / "service-authority.v1" / "golden" / (
         "Decision.allow-treatment.json"
     )
     body = json.loads(golden.read_text())

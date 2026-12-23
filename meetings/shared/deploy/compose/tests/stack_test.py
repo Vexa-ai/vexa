@@ -430,7 +430,7 @@ def test_03_real_bot_spawn_joining(stack):
     try:
         # PROOF (a): a real vexa-… container appears in `docker ps` within a bounded wait. If it never
         # appears, surface the runtime workload's stopReason so the failure is self-explaining (e.g.
-        # `start_failed` ⇒ the runtime image's docker CLI gap — see deploy/compose/README.md).
+        # `start_failed` ⇒ the runtime image's docker CLI gap — see meetings/shared/deploy/compose/README.md).
         appeared = None
         deadline = time.time() + 60
         while time.time() < deadline:

@@ -187,8 +187,8 @@ IN_KINDS = ("in", 5)                              # the link kind that placehold
 
 
 def tool_step_problems(calls):
-    """Why a Tool's steps, as the author wrote them, do not fit core/contracts/toolstep.v1/toolstep.schema.json ([] when they
-    all do). This is that schema, in code: deploy/bin/contractgoldens runs both on every golden and every Tool step in the
+    """Why a Tool's steps, as the author wrote them, do not fit shared/contracts/toolstep.v1/toolstep.schema.json ([] when they
+    all do). This is that schema, in code: shared/deploy/bin/contractgoldens runs both on every golden and every Tool step in the
     tree and fails on any step they judge apart. Checked when the Tool is written (problems_in_tool).
       * a step is an object whose op is a fixed name;
       * a placeholder is an object of exactly one field: {"$in": "<input>"} and {"$open": "id" | "rev"} anywhere;
@@ -225,7 +225,7 @@ def tool_step_problems(calls):
 
 # ── A create keyed by the call's inputs: key {"args": [...]} and/or {"field": {"arg": ..., "path": ...}} ─────────────────────
 INPUT_KEY_FIELDS = ("args", "field")
-TOOLSTEP_SCHEMA = os.path.normpath(os.path.dirname(os.path.abspath(__file__)) + "/../contracts/toolstep.v1/toolstep.schema.json")
+TOOLSTEP_SCHEMA = os.path.normpath(os.path.dirname(os.path.abspath(__file__)) + "/../../shared/contracts/toolstep.v1/toolstep.schema.json")
 
 
 def input_key_path_pattern():

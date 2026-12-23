@@ -3,7 +3,7 @@
 Off unless VEXA_CONNECTIONS_SCREEN names the policy file (the image carries it at
 /app/guard.v1.json); off, nothing is imported or mounted and every answer is as before.
 On, a request to /hooks/ (the only path the edge forwards here,
-deploy/chart/templates/edge.yaml) passes fastapi-guard before anything else; every other
+shared/deploy/chart/templates/edge.yaml) passes fastapi-guard before anything else; every other
 route is reached only by brain-api with a signed request and is not screened. The policy
 is fastapi-guard's own config, kept out of src/. Its own log lines carry headers and the
 request line, so the policy turns them off and a refusal is logged here as a typed line

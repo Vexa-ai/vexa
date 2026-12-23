@@ -19,8 +19,8 @@ from test_credential_account import Conns, refused, world  # noqa: F401  (world:
 from test_declared_connection import GRANT, PERSON
 
 ROOT = Path(__file__).resolve().parents[2]
-GOLDEN = ROOT / "core" / "contracts" / "broker.v1" / "golden"
-#: the deployment's OAuth allow-list: the file BROKER_OAUTH_CLIENTS names, else <top>/deploy/oauth-clients.v1.json beside core/brain/
+GOLDEN = ROOT / "shared" / "contracts" / "broker.v1" / "golden"
+#: the deployment's OAuth allow-list: the file BROKER_OAUTH_CLIENTS names, else <top>/deploy/oauth-clients.v1.json beside brain/
 CLIENTS_FILE = Path(os.environ.get("BROKER_OAUTH_CLIENTS") or ROOT.parent / "deploy" / "oauth-clients.v1.json")
 if not CLIENTS_FILE.is_file():
     pytest.skip("no oauth_clients.v1 file at %s (set BROKER_OAUTH_CLIENTS)" % CLIENTS_FILE, allow_module_level=True)

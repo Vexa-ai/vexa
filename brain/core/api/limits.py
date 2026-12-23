@@ -1,5 +1,5 @@
 """limits.py · the operator's Limits record: every policy limit the core applies, read from data, never from code
-(the core has no limit constants). Its contract: core/contracts/limits.v1.
+(the core has no limit constants). Its contract: shared/contracts/limits.v1.
 
 The record is one node at the operator's key operator:limits (seedkeys.sid), kind Limits, trusted only when its current revision was
 written by the operator (as the settings node, server.settings):

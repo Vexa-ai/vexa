@@ -2,7 +2,7 @@
  *
  *  Pins gatewayWS.parseFrame to the SHARED ws.v1 golden — the same sealed frame the producer (meeting-api)
  *  and the other consumer (gateway) assert against:
- *      core/gateway/contracts/ws.v1/golden/MeetingStatus.scheduled.json
+ *      meetings/shared/contracts/ws.v1/golden/MeetingStatus.scheduled.json
  *  (vendored verbatim into ./fixtures/ for the terminal package). If the contract drifts, this fails.
  */
 import { describe, it, expect } from "vitest";

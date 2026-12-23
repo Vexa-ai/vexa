@@ -1,6 +1,6 @@
 """gate:contract-conformance — the SHIPPED meeting-api conforms to the sealed api.v1 (P8).
 
-The contract (``core/gateway/contracts/api.v1/api.schema.json``, "Vexa API Gateway" 1.5.0) is the
+The contract (``meetings/shared/contracts/api.v1/api.schema.json``, "Vexa API Gateway" 1.5.0) is the
 spec; the gateway proxies the public surface VERBATIM to meeting-api, so meeting-api is the
 implementation behind every meeting-domain api.v1 route. ``gate:schema`` proves goldens ≡ schema and
 ``gate:contract-version`` freezes the seal, but NOTHING proved the *running service* conforms to the
@@ -73,7 +73,7 @@ WAIVED: dict[tuple[str, str], str] = {
 
 def _api_v1_declared() -> set[tuple[str, str]]:
     """The (METHOD, path) pairs the SEALED api.v1 contract declares (read by path, the seam — P8)."""
-    rel = Path("core") / "gateway" / "contracts" / "api.v1" / "api.schema.json"
+    rel = Path("meetings") / "shared" / "contracts" / "api.v1" / "api.schema.json"
     for parent in Path(__file__).resolve().parents:
         if (parent / rel).is_file():
             spec = json.loads((parent / rel).read_text())
@@ -83,7 +83,7 @@ def _api_v1_declared() -> set[tuple[str, str]]:
                 for method in item
                 if method.upper() != "OPTIONS"
             }
-    raise FileNotFoundError("monorepo root with core/gateway/contracts/api.v1/api.schema.json not found")
+    raise FileNotFoundError("monorepo root with meetings/shared/contracts/api.v1/api.schema.json not found")
 
 
 def _implemented() -> set[tuple[str, str]]:

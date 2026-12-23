@@ -6,7 +6,7 @@ Deterministic: every vector is minted by `subject_ticket.mint` at a fixed `now`,
 golden's `reason` is what the Python verifier answers. Ed25519 is deterministic, so re-running this
 reproduces every file byte for byte.
 
-    uv run --with cryptography python core/gateway/contracts/subject-ticket.v1/make_goldens.py
+    uv run --with cryptography python meetings/shared/contracts/subject-ticket.v1/make_goldens.py
 """
 from __future__ import annotations
 

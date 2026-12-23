@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""deploy/bin/contractcode [ROOT] · sql.v1 and record.v1 against the code, offline, both ways. No database: it reads schema.seal.json
-(the digest of a fresh install, which deploy/imagecheck.sh compares with a real one: `seal check-schema`) and core/sql.
+"""shared/deploy/bin/contractcode [ROOT] · sql.v1 and record.v1 against the code, offline, both ways. No database: it reads schema.seal.json
+(the digest of a fresh install, which shared/deploy/imagecheck.sh compares with a real one: `seal check-schema`) and core/sql.
 
-  sql.v1 (core/contracts/sql.v1/sql.schema.json):
+  sql.v1 (shared/contracts/sql.v1/sql.schema.json):
     * functions: exactly those whose grants in schema.seal.json give core_app EXECUTE, each by name and argument types, with the
       result schema.seal.json records; its live body (the last CREATE [OR REPLACE] FUNCTION of that name and those argument types
       in core/sql, in file order: an overload is matched by its own argument types, never by name alone) hashes to the body
@@ -14,16 +14,16 @@
       and update columns, delete, row-level security; for node, link and fact, `refuses` per statement = the SQLSTATEs of the triggers
       that fire on it and of the functions those call.
     * sequences: exactly those core_app may use.
-  record.v1 (core/contracts/record.v1/record.schema.json):
+  record.v1 (shared/contracts/record.v1/record.schema.json):
     * every function with a live body that inserts into fact is the `x-writer` of a shape, and every `x-writer` is such a function;
       a writer's body names the shape's source, its op and every key the shape requires; every key a writer's jsonb_build_object
       names is a property of one of its shapes; `cause` is the object fact_cause adds (each of its forms), and fact_cause checks each key any form requires.
 Exit 1 names every difference."""
 import glob, hashlib, json, os, re, sys
 
-ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
-SQLV1 = "core/contracts/sql.v1/sql.schema.json"
-RECV1 = "core/contracts/record.v1/record.schema.json"
+ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..")
+SQLV1 = "shared/contracts/sql.v1/sql.schema.json"
+RECV1 = "shared/contracts/record.v1/record.schema.json"
 HDR = re.compile(r"CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(?:public\.)?([a-z_0-9]+(?:%\d\$s[a-z_0-9]*)?)\s*\(")
 
 

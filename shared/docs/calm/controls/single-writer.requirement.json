@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/Vexa-ai/vexa/main/calm/controls/single-writer.requirement.json",
+  "$id": "https://raw.githubusercontent.com/Vexa-ai/vexa/main/shared/docs/calm/controls/single-writer.requirement.json",
   "title": "Single-writer ownership (P23)",
   "description": "A data carrier declares the producers allowed to write it; readers never re-derive a producer's data. P23 asks for exactly one writer: a set of more than one is a named exception in the chart, and gate:dataflow holds the code to whatever set is declared.",
   "type": "object",

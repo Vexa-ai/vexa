@@ -396,7 +396,7 @@ export async function mintFirstVisitScaffold(
 //    be open to anyone with an email address by default.
 
 /** The verdict on one address. `why` is a reason for logs and tests, never shown to the person.
- *  The reasons are signin.v1's (core/identity/contracts/signin.v1), generated into `signinWire.ts`
+ *  The reasons are signin.v1's (meetings/shared/contracts/signin.v1), generated into `signinWire.ts`
  *  from the same schema admin-api's are, so this process knows every reason admin-api can give. */
 export type SigninAdmission =
   | { admitted: true; why: AdmittedReason }

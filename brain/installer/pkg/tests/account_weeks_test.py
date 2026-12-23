@@ -1,8 +1,8 @@
 """People's weekly bot counts: the new read beside the old ones, and what a row sets, against fixtures of the endpoint's answer
 (GET /api/brain/weeks: {users: [{id, bots_this_week, bots_last_week, weeks?}], after?}), with and without weeks."""
 import json, os, sys
-BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path[:0] = [BRAIN, os.path.join(BRAIN, "core", "api")]
+BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+sys.path[:0] = [os.path.join(BRAIN, "installer"), os.path.join(BRAIN, "core", "api")]
 from pkg.corepath import packages_root  # noqa: E402
 import automations as core
 from pkg import disk

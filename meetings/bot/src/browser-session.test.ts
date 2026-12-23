@@ -29,7 +29,7 @@ import {
 } from './browser-session.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const CONTRACT = join(HERE, '..', '..', '..', 'contracts', 'session-profile.v1');
+const CONTRACT = join(HERE, '..', '..', 'shared', 'contracts', 'session-profile.v1');
 const schema = JSON.parse(readFileSync(join(CONTRACT, 'session-profile.schema.json'), 'utf8'));
 const ajv = new Ajv2020({ strict: false, allErrors: true });
 ajv.addSchema(schema);

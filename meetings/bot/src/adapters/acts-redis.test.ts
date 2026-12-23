@@ -23,7 +23,7 @@ const check = (name: string, cond: boolean, detail = '') => {
 };
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const ACTS_GOLDEN = join(HERE, '..', '..', '..', '..', 'contracts', 'acts.v1', 'golden');
+const ACTS_GOLDEN = join(HERE, '..', '..', '..', 'shared', 'contracts', 'acts.v1', 'golden');
 const golden = (n: string): string => readFileSync(join(ACTS_GOLDEN, n), 'utf8');
 
 /** A fake redis subscriber: captures the channel + listener so the test can DELIVER messages. */

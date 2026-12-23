@@ -4,7 +4,7 @@
 #   CORPUS=<dir of normalized tapes> OUT=<dir> \
 #   BASELINE_NAMER=<path> FIX_NAMER=<path> ./run.sh
 #
-# The two namers are the SAME file at two commits — `git show <commit>:core/meetings/modules/
+# The two namers are the SAME file at two commits — `git show <commit>:meetings/bot/modules/
 # mixed-pipeline/src/track-namer.ts`. Nothing else differs between the arms, which is the point:
 # a difference in the scorecard can only have come from the namer.
 set -euo pipefail

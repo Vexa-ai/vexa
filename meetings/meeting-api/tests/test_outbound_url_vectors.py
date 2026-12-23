@@ -1,6 +1,6 @@
 """The Python outbound URL guard against the shared vector table — the same rows the TypeScript
 guard (`@vexa/transcribe-whisper` url-guard.ts) is held to, from a byte-identical copy
-(`scripts/parity.json`, fact `outbound-url-vectors`). The guard is vendored verbatim into every
+(`shared/checks/parity.json`, fact `outbound-url-vectors`). The guard is vendored verbatim into every
 Python image, so holding this copy holds them all."""
 from __future__ import annotations
 

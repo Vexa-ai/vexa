@@ -2,7 +2,7 @@
 env each one carries conforms to the sealed contracts (by path):
 
   • meeting-bot — its constructor is one env var VEXA_BOT_CONFIG, a JSON-encoded Invocation that must
-                 validate against meetings/contracts/invocation.v1 (ADR-0002).
+                 validate against meetings/shared/contracts/invocation.v1 (ADR-0002).
   • agent      — its env must match the keys in runtime.v1 golden spec-agent.json.
 
 The kernel never sees these images/commands (P11 — profile is opaque); this test exercises the
@@ -17,12 +17,12 @@ from referencing import Registry, Resource
 from runtime_kernel import default_registry
 from runtime_kernel.profiles import Runnable, apply_command_overrides, worker_image_for
 
-V012 = Path(__file__).resolve().parents[2]  # …/v0.12
+MEETINGS = Path(__file__).resolve().parents[2]
 INVOCATION_SCHEMA = json.loads(
-    (V012 / "meetings" / "contracts" / "invocation.v1" / "invocation.schema.json").read_text()
+    (MEETINGS / "shared" / "contracts" / "invocation.v1" / "invocation.schema.json").read_text()
 )
 SPEC_AGENT_GOLDEN = json.loads(
-    (Path(__file__).resolve().parents[1] / "contracts" / "runtime.v1" / "golden" / "spec-agent.json").read_text()
+    (Path(__file__).resolve().parents[2] / "shared" / "contracts" / "runtime.v1" / "golden" / "spec-agent.json").read_text()
 )
 
 _INV_REGISTRY = Registry().with_resource(

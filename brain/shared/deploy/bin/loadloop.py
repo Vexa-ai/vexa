@@ -1,5 +1,5 @@
-"""deploy/bin/loadloop.py · PROOF ONLY load through the Service, reads and writes, for deploy/ops.sh.
-  python deploy/bin/loadloop.py <seconds> <tag>     env BRAIN_API, BRAIN_SIGNER_KEY (the stand-in signer: stand only)
+"""shared/deploy/bin/loadloop.py · PROOF ONLY load through the Service, reads and writes, for shared/deploy/ops.sh.
+  python shared/deploy/bin/loadloop.py <seconds> <tag>     env BRAIN_API, BRAIN_SIGNER_KEY (the stand-in signer: stand only)
 Reads: /readyz, /v1/health, GET the operator's node. Writes: one batch {node with a client-chosen id, one fact}. A write that
 fails or times out is retried with the SAME id: the batch is all-or-none and the id is the primary key, so a retry after a write
 that did land answers 409 and is then confirmed by a GET (never written twice). Prints one JSON line: counts and confirmed ids."""

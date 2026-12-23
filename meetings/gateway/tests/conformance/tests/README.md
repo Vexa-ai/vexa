@@ -14,5 +14,5 @@
 The gateway runs in-process against port fakes; no network and no Docker. From the repository root:
 
 ```bash
-cd core/gateway/services/conformance && uv run pytest -q
+cd meetings/gateway/tests/conformance && uv run pytest -q
 ```

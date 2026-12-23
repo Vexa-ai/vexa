@@ -31,7 +31,7 @@ from fastapi import APIRouter, Header
 
 from . import transcription_language as tlang
 
-_CATALOG_PATH = Path("meetings") / "contracts" / "transcription-language.v1" / "catalog.json"
+_CATALOG_PATH = Path("meetings") / "shared" / "contracts" / "transcription-language.v1" / "catalog.json"
 
 #: How long a backend's answer (or its silence) about its model is kept.
 PROBE_TTL_S = 300.0

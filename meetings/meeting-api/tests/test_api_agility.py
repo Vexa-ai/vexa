@@ -1,6 +1,6 @@
 """ADVERSARIAL api.v1 agility + robustness probe for the meeting-api layer.
 
-The public api.v1 surface (sealed: ``gateway/contracts/api.v1/api.schema.json``, "Vexa API
+The public api.v1 surface (sealed: ``meetings/shared/contracts/api.v1/api.schema.json``, "Vexa API
 Gateway" 1.5.0) is served by the gateway and proxied verbatim to meeting-api. These tests drive
 the SHIPPED meeting-api handlers (via ``meeting_api.create_app(...)`` over the in-memory fakes,
 TestClient, fully offline) and hammer them with bad / hostile input to assert:

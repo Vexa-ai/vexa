@@ -21,7 +21,7 @@ subject for an already-bound provider is refused.
 The OIDC provider (`authOptions.ts` `oidcProviders`) uses discovery, PKCE + state + nonce, reads its
 profile from the ID token only (never userinfo), and adds `VEXA_OIDC_CA_FILE` to the public roots.
 Its redirect URI is `<public URL>/api/auth/callback/oidc`. Guide:
-[`docs/docs/sign-in-oidc.mdx`](../../../../../../../docs/docs/sign-in-oidc.mdx).
+[`shared/docs/docs/sign-in-oidc.mdx`](../../../../../../../shared/docs/docs/sign-in-oidc.mdx).
 
 Providers self-gate on env presence; credentials come from `vexa-secrets` (see the
 parent `README.md` and the repo `.env.local`). Mirrors the production webapp's nextauth route.

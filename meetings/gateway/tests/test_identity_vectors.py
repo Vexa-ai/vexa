@@ -16,7 +16,7 @@ import pytest
 from gateway import identity_token as it
 from gateway.delegation import MCP_REENTRY_HEADER, McpReentry
 
-GOLDEN = pathlib.Path(__file__).resolve().parents[3] / "contracts" / "gateway-identity.v1" / "golden"
+GOLDEN = pathlib.Path(__file__).resolve().parents[2] / "shared" / "contracts" / "gateway-identity.v1" / "golden"
 
 
 def _golden(name: str) -> dict:

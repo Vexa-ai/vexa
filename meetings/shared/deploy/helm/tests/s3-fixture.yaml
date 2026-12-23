@@ -11,7 +11,7 @@
 #   kubectl -n vexa create secret generic s3-fixture-credentials \
 #     --from-literal=AWS_ACCESS_KEY_ID="$(openssl rand -hex 10)" \
 #     --from-literal=AWS_SECRET_ACCESS_KEY="$(openssl rand -hex 20)"
-#   kubectl -n vexa apply -f deploy/helm/tests/s3-fixture.yaml
+#   kubectl -n vexa apply -f meetings/shared/deploy/helm/tests/s3-fixture.yaml
 #   kubectl -n vexa wait --for=condition=complete job/s3-fixture-bucket --timeout=180s
 apiVersion: apps/v1
 kind: Deployment

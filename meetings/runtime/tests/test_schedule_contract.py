@@ -10,7 +10,7 @@ from referencing import Registry, Resource
 
 from runtime_kernel import FakeClock, Scheduler
 
-CONTRACT = Path(__file__).resolve().parents[1] / "contracts" / "schedule.v1"
+CONTRACT = Path(__file__).resolve().parents[2] / "shared" / "contracts" / "schedule.v1"
 SCHEMA = json.loads((CONTRACT / "schedule.schema.json").read_text())
 _REGISTRY = Registry().with_resource(SCHEMA["$id"], Resource.from_contents(SCHEMA))
 

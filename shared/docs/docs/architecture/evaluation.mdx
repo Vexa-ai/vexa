@@ -17,11 +17,11 @@ Five core domains behind one front door. The **gateway** is the only world-facin
 resolves `x-api-key` fail-closed, enforces per-route scopes, and proxies the REST surface plus a
 `/ws` multiplex. Everything else binds loopback or the internal network.
 
-- **core/meetings** — joins the call, captures audio, emits a speaker-attributed `transcript.v1`.
-- **core/gateway** — the edge; the one authenticated boundary.
-- **core/runtime** — the kernel that spawns and supervises isolated workloads (one browser
+- **meetings** — joins the call, captures audio, emits a speaker-attributed `transcript.v1`.
+- **meetings/gateway** — the edge; the one authenticated boundary.
+- **meetings/runtime** — the kernel that spawns and supervises isolated workloads (one browser
   container per meeting, one agent container per dispatch).
-- **core/identity** — authN/authZ and accounts, default-deny.
+- **meetings/identity** — authN/authZ and accounts, default-deny.
 - **core/agent** — the knowledge layer: transcripts into a git Markdown workspace via sandboxed
   agents. **Self-hosted only.** The hosted service runs meetings and transcription; it does not
   run the agent plane.
@@ -50,21 +50,21 @@ profiles; agent workspaces sit on a volume. Redis holds the streams and the bot 
 ### The egress answer, precisely
 
 The repository models its own egress as machine-checkable architecture. In
-[`architecture.calm.json`](https://github.com/Vexa-ai/vexa/tree/main/architecture.calm.json) every
+[`shared/docs/calm/architecture.calm.json`](https://github.com/Vexa-ai/vexa/tree/main/shared/docs/calm/architecture.calm.json) every
 edge that carries tenant data to another system declares its egress posture: `bot → transcription`
 (audio), `signals → signal model` (transcript lines), `agent-worker → model provider` (agent turns),
 `agent-api → model provider` (home ranking) and `meeting-api → customer webhook` (meeting metadata). A CI gate (`pnpm gate:dataflow`,
 `gate:calm`) fails the build if that changes. The rendered view is
-[`docs/views/egress.mmd`](https://github.com/Vexa-ai/vexa/tree/main/docs/views/egress.mmd).
+[`shared/docs/views/egress.mmd`](https://github.com/Vexa-ai/vexa/tree/main/shared/docs/views/egress.mmd).
 
 So the honest statement is conditional, and the condition is yours to set:
 
 - **Point `TRANSCRIPTION_SERVICE_URL` at your own STT** — the bundled GPU unit under
-  `deploy/transcription`, or any OpenAI-compatible endpoint — and audio never leaves your
+  `meetings/transcription/deploy`, or any OpenAI-compatible endpoint — and audio never leaves your
   perimeter. This is the no-egress posture [Security & compliance](/security-compliance)
   describes.
 - **Leave it unset and follow the quickstart** and you are using hosted STT: the variable ships
-  empty in `deploy/compose/.env.example`, and the quickstart hands you a hosted token to get
+  empty in `meetings/shared/deploy/compose/.env.example`, and the quickstart hands you a hosted token to get
   going. That is a fine way to evaluate and the wrong way to run a sovereignty requirement.
   **Self-hosting the control plane does not by itself make the deployment zero-egress.**
 
@@ -93,15 +93,15 @@ Three shapes, all in-tree, none requiring a GPU for the control plane:
 Every count in that table is a command, not a claim. On a clean clone, before you install anything:
 
 ```bash
-docker compose -f deploy/compose/docker-compose.yml config --services   # 13 with no profiles enabled
-helm template vexa deploy/helm/charts/vexa --set secrets.internalApiSecret=x \
+docker compose -f meetings/shared/deploy/compose/docker-compose.yml config --services   # 13 with no profiles enabled
+helm template vexa meetings/shared/deploy/helm/charts/vexa --set secrets.internalApiSecret=x \
   --set storage.s3.endpoint=https://s3.example.com --set storage.s3.bucket=b \
   --set storage.s3.existingSecret=s | grep -E '^kind:' | sort | uniq -c
-grep -c '^\[program:' deploy/lite/supervisord.conf                      # 13
+grep -c '^\[program:' meetings/shared/deploy/lite/supervisord.conf                      # 13
 ```
 
 **GPU** is needed only if you self-host STT, and then only for that one unit
-(`deploy/transcription`, which ships a CPU variant too).
+(`meetings/transcription/deploy`, which ships a CPU variant too).
 
 Helm's shipped resource requests, which is the number a capacity plan wants:
 
@@ -123,7 +123,7 @@ chart at an external Postgres and Valkey and you schedule the application tier o
 3 GiB. Meetings and agent dispatches are ephemeral Pods on top,
 and are **not** in either figure.
 
-**Configuration surface.** `deploy/compose/.env.example` declares **77 variables**. `make all` seeds
+**Configuration surface.** `meetings/shared/deploy/compose/.env.example` declares **77 variables**. `make all` seeds
 `.env` from it and the stack comes up on the defaults for all but two credential blocks you supply
 yourself: transcription (`TRANSCRIPTION_SERVICE_URL` + `_TOKEN` — without it bots join and record but
 produce no transcript) and one model credential for the agent plane (any one of five accepted names —
@@ -177,8 +177,8 @@ what we do not ship.
 ## 4. How it fails
 
 Failure reasons are not prose. They are a **sealed contract** —
-[`lifecycle.v1`](https://github.com/Vexa-ai/vexa/tree/main/core/meetings/contracts/lifecycle.v1/lifecycle.schema.json),
-one of the 16 frozen in `contracts.seal.json`, with a sha256 that CI refuses to let drift, and
+[`lifecycle.v1`](https://github.com/Vexa-ai/vexa/tree/main/meetings/shared/contracts/lifecycle.v1/lifecycle.schema.json),
+one of the 16 frozen in `shared/checks/seals/contracts.seal.json`, with a sha256 that CI refuses to let drift, and
 golden fixtures beside it.
 
 `BotStatus`: `joining · awaiting_admission · active · needs_help · completed · failed`.
@@ -213,12 +213,12 @@ What is real and checkable:
 - **Agents are untrusted by design:** ephemeral isolated container, no egress except brokered
   tools, propose-only on untrusted input, irreversible effects gated.
 - **Procurement artifacts resolve**, and they are files, not assertions:
-  [`architecture.calm.json`](https://github.com/Vexa-ai/vexa/tree/main/architecture.calm.json) (FINOS
-  CALM), [`SECURITY.md`](https://github.com/Vexa-ai/vexa/tree/main/SECURITY.md),
-  [`security-insights.yml`](https://github.com/Vexa-ai/vexa/tree/main/security-insights.yml) (OpenSSF),
-  [`license-exceptions.json`](https://github.com/Vexa-ai/vexa/tree/main/license-exceptions.json) and
-  [`THIRD_PARTY_LICENSES.md`](https://github.com/Vexa-ai/vexa/tree/main/THIRD_PARTY_LICENSES.md), and
-  the CI gates at [`scripts/gates.mjs`](https://github.com/Vexa-ai/vexa/tree/main/scripts/gates.mjs).
+  [`shared/docs/calm/architecture.calm.json`](https://github.com/Vexa-ai/vexa/tree/main/shared/docs/calm/architecture.calm.json) (FINOS
+  CALM), [`.github/SECURITY.md`](https://github.com/Vexa-ai/vexa/tree/main/.github/SECURITY.md),
+  [`.github/security-insights.yml`](https://github.com/Vexa-ai/vexa/tree/main/.github/security-insights.yml) (OpenSSF),
+  [`shared/docs/licenses/license-exceptions.json`](https://github.com/Vexa-ai/vexa/tree/main/shared/docs/licenses/license-exceptions.json) and
+  [`shared/docs/licenses/THIRD_PARTY_LICENSES.md`](https://github.com/Vexa-ai/vexa/tree/main/shared/docs/licenses/THIRD_PARTY_LICENSES.md), and
+  the CI gates at [`shared/checks/gates.mjs`](https://github.com/Vexa-ai/vexa/tree/main/shared/checks/gates.mjs).
 
 What is **not** claimed, stated plainly so no one has to discover it in a questionnaire:
 

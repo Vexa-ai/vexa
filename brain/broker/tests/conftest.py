@@ -26,7 +26,7 @@ from credential_broker.broker import Broker
 from credential_broker.settings import Settings
 from credential_broker.store import Record, StoreUnavailable
 
-CONTRACT = Path(__file__).resolve().parents[1] / "contracts" / "credential-broker.v1"
+CONTRACT = Path(__file__).resolve().parents[2] / "shared" / "contracts" / "credential-broker.v1"
 GOOGLE = {"client_id": "fixture-client.apps.googleusercontent.com", "client_secret": "fixture-client-secret"}
 REDIRECT = "https://app.example.test/api/auth/callback/google"
 #: A made-up service whose grants the broker makes from data alone (calendar as data, R2): its Connection declares

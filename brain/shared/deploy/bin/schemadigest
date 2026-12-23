@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""deploy/bin/schemadigest DSN · the canonical digest of a database's schema AND behaviour, as JSON on stdout, read from pg_catalog only:
+"""shared/deploy/bin/schemadigest DSN · the canonical digest of a database's schema AND behaviour, as JSON on stdout, read from pg_catalog only:
   tables     every table and view outside the system schemas: each column's type, NOT NULL, default and column grants, plus the
              table's owner, grants, and whether row-level security is enabled and forced
   functions  every function: argument types, result, language, SECURITY DEFINER, volatility, settings, owner, grants, and the sha256
@@ -9,9 +9,9 @@
   constraints, indexes   pg_get_constraintdef, pg_get_indexdef
   sequences, types, schemas, roles, default_acl   owners, grants, role attributes and memberships (not the bootstrap superuser)
 postgres_major is the server's major version: grants and catalogs differ between majors (PostgreSQL 17 gives a table's owner
-MAINTAIN, "m"), so deploy/bin/seal records and checks the seal on one pinned major only and refuses a digest of any other.
-Objects that belong to an extension are left out. Sorted, so only a real change moves the bytes. deploy/imagecheck.sh runs it on the
-fresh install it makes (migrate with FIRST_OPERATOR_EMAIL) and `deploy/bin/seal check-schema` compares it with schema.seal.json; `seal schema
+MAINTAIN, "m"), so shared/deploy/bin/seal records and checks the seal on one pinned major only and refuses a digest of any other.
+Objects that belong to an extension are left out. Sorted, so only a real change moves the bytes. shared/deploy/imagecheck.sh runs it on the
+fresh install it makes (migrate with FIRST_OPERATOR_EMAIL) and `shared/deploy/bin/seal check-schema` compares it with schema.seal.json; `seal schema
 <file>` freezes a reviewed change. Read-only."""
 import hashlib, json, sys
 import psycopg

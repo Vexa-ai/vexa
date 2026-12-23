@@ -4,7 +4,7 @@ compiled: it links the new ActionPoint About its Meeting and files it in the per
 import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from pkg.corepath import packages_root  # noqa: E402
-BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from pkg.compiler import compile_package
 from pkg.disk import from_disk
 

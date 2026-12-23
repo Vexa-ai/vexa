@@ -663,7 +663,7 @@ async def test_a_queued_start_refused_at_admit_for_another_reason_fails(monkeypa
 def test_the_queued_reason_is_the_one_the_contract_declares():
     import json
     from pathlib import Path
-    golden = (Path(__file__).resolve().parents[3] / "contracts" / "service-authority.v1" / "golden"
+    golden = (Path(__file__).resolve().parents[2] / "shared" / "contracts" / "service-authority.v1" / "golden"
               / "Decision.full.json")
     decision = json.loads(golden.read_text())
     assert decision["allow"] is False

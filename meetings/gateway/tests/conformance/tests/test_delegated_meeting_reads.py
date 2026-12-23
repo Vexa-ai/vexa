@@ -8,7 +8,7 @@ bound to one of the identity's `workspaces`.
 
 Identity answers a delegation with the person's memberships narrowed to the dispatch's ceiling, by
 the delegation contract's rule (`ceiling_reads`, loaded here by path from
-`core/identity/contracts/delegation.v1/delegation.py`, the file identity and agent-api vendor). The
+`meetings/shared/contracts/delegation.v1/delegation.py`, the file identity and agent-api vendor). The
 SHIPPED gateway and the SHIPPED meeting-api run in process; the MCP's own hop is the request below.
 
 The person (uid 42) is a member of `ws_alpha` and `ws_beta`; a colleague (uid 9) owns two meetings,
@@ -33,7 +33,7 @@ from gateway_conformance.gateway_app import _ConformanceDownstream, _NullRedis
 
 _ROOT = pathlib.Path(__file__).resolve().parents[5]
 _spec = importlib.util.spec_from_file_location(
-    "delegation_contract", _ROOT / "core/identity/contracts/delegation.v1/delegation.py")
+    "delegation_contract", _ROOT / "meetings/shared/contracts/delegation.v1/delegation.py")
 delegation = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(delegation)
 

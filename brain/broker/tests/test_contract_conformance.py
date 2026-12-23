@@ -34,10 +34,10 @@ MODELS = {
 DELETED_SHAPES = {"PrepareRequest", "CustomSecretRequest", "OAuthApplicationRequest", "AccountReadRequest",
                   "GmailDraftRequest", "GmailDraftUpdateRequest", "CalendarEventRequest", "CustomCallRequest",
                   "GitSecretRequest", "BotAccountRequest", "MailCredentialRequest", "SignalsModelKeyRequest"}
-#: broker.v1 (core/contracts/broker.v1), served beside credential-broker.v1.
+#: broker.v1 (shared/contracts/broker.v1), served beside credential-broker.v1.
 BROKER_V1 = {("POST", "/request"), ("POST", "/stream"), ("POST", "/bytes"), ("POST", "/api/broker-grants/{gid}/authorize"),
              ("POST", "/api/connections/{account}/grant")}
-#: held-connections.v1 (broker/contracts/held-connections.v1, routes_held.py), served beside both.
+#: held-connections.v1 (shared/contracts/held-connections.v1, routes_held.py), served beside both.
 HELD = {("POST", "/held/list"), ("POST", "/held/secret"), ("POST", "/held/state"), ("POST", "/held/ticket"), ("POST", "/held/redeem")}
 #: services a person connects themself (own_keys.py): the page's two routes and the core's signed one
 OWN = {("POST", "/api/own/{rid}/view"), ("POST", "/api/own/{rid}/connect"), ("POST", "/own"),

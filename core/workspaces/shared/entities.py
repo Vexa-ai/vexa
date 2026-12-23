@@ -111,7 +111,7 @@ def _kind_entries(root, kind: str):
 # fold: Cyrillic as ICAO Doc 9303 spells it for passports (plus the Ukrainian, Belarusian and South
 # Slavic letters), Greek as ELOT 743 simplified. Latin letters are not in it, so every name that was
 # writable before keeps exactly the slug it had. The terminal's `entitySlug`
-# (clients/terminal/src/ui-kit/docLinks.tsx) carries this string verbatim and scripts/parity.json
+# (clients/terminal/src/ui-kit/docLinks.tsx) carries this string verbatim and shared/checks/parity.json
 # holds the two to one spelling: change one, change both.
 _TRANSLIT = ("а:a б:b в:v г:g д:d е:e ж:zh з:z и:i й:i к:k л:l м:m н:n о:o п:p р:r с:s т:t у:u "
              "ф:f х:kh ц:ts ч:ch ш:sh щ:shch ъ:ie ы:y ь: э:e ю:iu я:ia ё:e є:ie і:i ї:i ґ:g ў:u "

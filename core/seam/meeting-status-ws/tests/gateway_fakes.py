@@ -1,5 +1,5 @@
 """Re-export the gateway package's OWN injected test fakes (FakeRedis pub/sub hub + FakeAuthorizer) so the
-seam reuses them VERBATIM. They live in gateway/services/gateway/tests/conftest.py, which can't be imported
+seam reuses them VERBATIM. They live in meetings/gateway/tests/conftest.py, which can't be imported
 as `conftest` here (that name is taken by this seam's own conftest.py), so we load it by file path.
 """
 from __future__ import annotations
@@ -9,7 +9,7 @@ from pathlib import Path
 
 
 def _load():
-    rel = Path("gateway") / "services" / "gateway" / "tests" / "conftest.py"
+    rel = Path("meetings") / "gateway" / "tests" / "conftest.py"
     for parent in Path(__file__).resolve().parents:
         cand = parent / rel
         if cand.is_file():
@@ -18,7 +18,7 @@ def _load():
             assert spec and spec.loader
             spec.loader.exec_module(mod)
             return mod
-    raise FileNotFoundError("gateway/services/gateway/tests/conftest.py not found")
+    raise FileNotFoundError("meetings/gateway/tests/conftest.py not found")
 
 
 _gw = _load()

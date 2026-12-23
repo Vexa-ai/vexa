@@ -22,7 +22,7 @@
  *
  *  ONE SPELLING, TWO LANGUAGES. `core/agent/shared/meeting_doc.py` writes this marker; this file
  *  reads it. They are pinned together by `gate:fact-parity` (`transcript-slot-marker` in
- *  `scripts/parity.json`) rather than by a comment asking two files to be nice to each other.
+ *  `shared/checks/parity.json`) rather than by a comment asking two files to be nice to each other.
  */
 
 /** The tab kind the widget registers under (`contributions`), so ui-kit never imports the canvas. */

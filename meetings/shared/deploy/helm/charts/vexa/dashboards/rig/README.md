@@ -28,8 +28,8 @@ docker run -d --name ap-pg --network adoption-panel-net -p 127.0.0.1:33456:5432 
   -e POSTGRES_PASSWORD=panel -e POSTGRES_USER=panel -e POSTGRES_DB=vexa postgres:16-alpine
 docker exec ap-pg psql -U panel -d vexa -c "CREATE DATABASE flows"
 
-D="$PWD/deploy/helm/charts/vexa/dashboards"
-(cd core/identity/services/admin-api && uv run python "$D/rig/seed_rig.py" \
+D="$PWD/meetings/shared/deploy/helm/charts/vexa/dashboards"
+(cd meetings/identity && uv run python "$D/rig/seed_rig.py" \
   "$(git rev-parse --show-toplevel)" \
   postgresql://panel:panel@127.0.0.1:33456/vexa \
   postgresql://panel:panel@127.0.0.1:33456/flows)

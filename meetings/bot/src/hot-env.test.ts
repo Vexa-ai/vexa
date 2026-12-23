@@ -64,7 +64,7 @@ for (const [why, doc] of [['not JSON', '{'], ['another schema', { schema: 'x' }]
 check('every variable appears once', new Set(all.map((x) => x.b.env)).size === all.length);
 for (const { g, n, b } of all) if (!settingOk(b, b.default)) check(`${g}.${n}: its default is inside its bounds`, false);
 const src = (dir: string) => readdirSync(dir).filter((f) => f.endsWith('.ts') && !f.includes('.test.')).map((f) => readFileSync(join(dir, f), 'utf8')).join('\n');
-const modules = join(HERE, '..', '..', '..', 'modules');
+const modules = join(HERE, '..', 'modules');
 const code = [HERE, ...['mixed-pipeline', 'gmeet-pipeline', 'whisper'].map((m) => join(modules, m, 'src'))].map(src).join('\n');
 {
   // `… X) || 4000`, `X || 4000` and `envNumber('X', 4000)` are the ways a lane reads a variable with a default
@@ -143,7 +143,7 @@ const code = [HERE, ...['mixed-pipeline', 'gmeet-pipeline', 'whisper'].map((m) =
   check('the table marks it so', table.capture.aloneSilenceWindowMs.hot === false);
 }
 {
-  const dir = join(HERE, '..', '..', '..', 'contracts', 'bot-hot.v1');
+  const dir = join(HERE, '..', '..', 'shared', 'contracts', 'bot-hot.v1');
   const schema = JSON.parse(readFileSync(join(dir, 'bot-hot.schema.json'), 'utf8'));
   const ajv = new (Ajv2020 as any)({ strict: false }); ajv.addSchema(schema);
   const { r } = apply(readFileSync(join(dir, 'golden', 'Launch.full.json'), 'utf8'));

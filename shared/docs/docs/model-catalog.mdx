@@ -134,9 +134,9 @@ file:
 
 | Surface | Where you write it | How it reaches agent-api |
 |---|---|---|
-| Compose | `deploy/compose/.env`, key `VEXA_MODEL_CATALOG` (documented in `deploy/compose/.env.example`) | compose passes `.env` to the agent-api container |
-| Helm | your values file, key `models.catalog` (default empty in `deploy/helm/charts/vexa/values.yaml`); keys in `models.catalogSecrets` | `deploy/helm/charts/vexa/templates/deployment-agent-api.yaml` renders it as the `VEXA_MODEL_CATALOG` env var and each secret from the Secret you name |
-| Lite | the repository-root `.env` that `make -C deploy/lite up` reads, key `VEXA_MODEL_CATALOG` | `deploy/lite/entrypoint.sh` exports it to agent-api |
+| Compose | `meetings/shared/deploy/compose/.env`, key `VEXA_MODEL_CATALOG` (documented in `meetings/shared/deploy/compose/.env.example`) | compose passes `.env` to the agent-api container |
+| Helm | your values file, key `models.catalog` (default empty in `meetings/shared/deploy/helm/charts/vexa/values.yaml`); keys in `models.catalogSecrets` | `meetings/shared/deploy/helm/charts/vexa/templates/deployment-agent-api.yaml` renders it as the `VEXA_MODEL_CATALOG` env var and each secret from the Secret you name |
+| Lite | the repository-root `.env` that `make -C meetings/shared/deploy/lite up` reads, key `VEXA_MODEL_CATALOG` | `meetings/shared/deploy/lite/entrypoint.sh` exports it to agent-api |
 
 A provider's key is never in the catalog. The provider names a variable
 (`secret_ref: env:VEXA_MODEL_SECRET_<NAME>`), and you set that variable beside the catalog: on its
@@ -325,7 +325,7 @@ and `mcp.tools.v1` (`models_list`), all sealed.
 **Configuration.** `VEXA_MODEL_CATALOG` and the `VEXA_MODEL_SECRET_<NAME>` variables it references,
 on agent-api only: see [Configuration](/configuration#agent-inference-bring-your-own),
 [Kubernetes: the model catalog](/deployment-kubernetes#the-model-catalog) and the
-[Helm chart README](https://github.com/Vexa-ai/vexa/blob/main/deploy/helm/charts/vexa/README.md#the-model-catalog).
+[Helm chart README](https://github.com/Vexa-ai/vexa/blob/main/meetings/shared/deploy/helm/charts/vexa/README.md#the-model-catalog).
 
 **Company policy.** `model_chat_default` in the front matter of `_global/POLICIES.md`, read on
 every listing and dispatch; its one value is `catalog`. Unset or unreadable means the rule above
@@ -333,7 +333,7 @@ every listing and dispatch; its one value is `catalog`. Unset or unreadable mean
 
 The module README
 ([`core/agent/control_plane/model_providers/README.md`](https://github.com/Vexa-ai/vexa/blob/main/core/agent/control_plane/model_providers/README.md))
-and [ADR-0043](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0043-model-choice-catalog-behind-a-provider-port.md)
+and [ADR-0043](https://github.com/Vexa-ai/vexa/blob/main/shared/docs/adr/0043-model-choice-catalog-behind-a-provider-port.md)
 carry the design in full.
 
 ## Why it complies
@@ -362,7 +362,7 @@ Rules are the [architecture principles](/governance/architecture).
    (`test_an_inline_credential_is_refused_and_never_quoted`,
    `test_a_secret_ref_outside_the_catalog_prefix_is_refused_even_when_it_is_set`,
    `test_the_resolver_never_reads_a_variable_outside_the_prefix`; chart checks in
-   `deploy/helm/tests/test_template.sh`).
+   `meetings/shared/deploy/helm/tests/test_template.sh`).
 2. **agent-api → browser and MCP.** The listing carries no endpoint, credential or request setting,
    and only the models the caller's role allows
    (`test_no_listing_ever_carries_an_endpoint_or_a_credential`,

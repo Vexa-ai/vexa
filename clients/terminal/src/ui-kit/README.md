@@ -7,7 +7,7 @@ inline glyph set). Surfaces and the workbench consume these; they hold no state 
 ## Layout and primitives (terminal design guidelines)
 
 The full guidelines, with "How it works" and "Why it complies", are the docs page
-`docs/docs/governance/ui-design.mdx`. In this folder:
+`shared/docs/docs/governance/ui-design.mdx`. In this folder:
 
 - `layout/` — the responsive shell: `shellLayout()` (pure), `useShellLayout` (the one writer of
   `vexa.shell.v1`), `Splitter`, `Sheet`, `Drawer`.

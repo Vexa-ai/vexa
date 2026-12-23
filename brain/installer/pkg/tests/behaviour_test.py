@@ -22,7 +22,7 @@ from pkg.load import Refused
 from fake import FakeBrain
 
 SOURCES = from_disk(PACKAGES, SAMPLES)
-CONTRACTS = os.path.join(OPEN, "core", "contracts")
+CONTRACTS = os.path.join(OPEN, "shared", "contracts")
 sys.path.insert(0, os.path.join(OPEN, "core", "api"))
 import automations as core                                                     # the core's own checker
 

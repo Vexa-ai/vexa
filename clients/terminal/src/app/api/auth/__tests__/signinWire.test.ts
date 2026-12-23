@@ -1,6 +1,6 @@
 /** The terminal reads admin-api's admission answers through signin.v1 (S10).
  *
- *  `signinWire.ts` is generated from core/identity/contracts/signin.v1/signin.schema.json, as is
+ *  `signinWire.ts` is generated from meetings/shared/contracts/signin.v1/signin.schema.json, as is
  *  admin-api's `signin_wire.py`, and `validate.mjs --check` (gate:schema) fails when either drifts.
  *  These cases drive the real `signinAdmission` / `claimAdminRole` with every golden the contract
  *  pins, so a reason admin-api can give is a reason this side admits — not one it quietly refuses.
@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { claimAdminRole, signinAdmission } from "../adminApi";
 import { ADMITTED_REASONS, CLAIM_REASONS } from "../signinWire";
 
-const GOLDEN = join(__dirname, "../../../../../../../core/identity/contracts/signin.v1/golden");
+const GOLDEN = join(__dirname, "../../../../../../../meetings/shared/contracts/signin.v1/golden");
 const golden = (prefix: string) => readdirSync(GOLDEN)
   .filter((f) => f.startsWith(`${prefix}.`) && f.endsWith(".json"))
   .map((f) => ({ name: f, body: JSON.parse(readFileSync(join(GOLDEN, f), "utf8")) as Record<string, unknown> }));

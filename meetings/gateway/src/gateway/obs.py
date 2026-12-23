@@ -3,7 +3,7 @@
 This is the gateway's PRODUCTION emitter (promoted out of the conformance harness).
 The SHARED SSOT is the ``logevent.v1`` CONTRACT, not shared code: the real ``meeting-api``
 and ``runtime`` services each carry their OWN equivalent emitter bound to their own service
-name — duplicated ~by design so no cross-domain Python import crosses the ``services/`` seam.
+name — duplicated ~by design so no cross-domain Python import crosses the ``meetings/`` seam.
 The wire format (the JSON envelope) is identical because all conform to the one contract.
 
 It provides:

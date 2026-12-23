@@ -570,7 +570,7 @@ def test_the_manifest_only_claims_to_publish_what_this_domain_actually_produces(
     this test started requiring `meeting.started` be in it. Both are still true at once: flows'
     OWN `invite_intake` v3 still runs `emit_started` / `emit_completed` (`_produced()` below still
     finds both — that code did not change), but `publishes_events` claims a DOMAIN, and
-    `gate:config-contract` (scripts/gates.mjs) requires a manifest's claimed domain to equal the
+    `gate:config-contract` (shared/checks/gates.mjs) requires a manifest's claimed domain to equal the
     carrier census owner. meeting-api now ALSO publishes both (its own config.v1 publish-edge,
     `meeting_api/events.py` — the fix for an ad hoc, MCP-dispatched meeting, which ran no
     `invite_intake` reaction and so told flows nothing at all), and the census now records

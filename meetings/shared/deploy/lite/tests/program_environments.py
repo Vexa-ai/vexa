@@ -1,11 +1,11 @@
-"""Run INSIDE a booted Lite container (`make -C deploy/lite test` pipes it to `docker exec -i … python3 -`):
+"""Run INSIDE a booted Lite container (`make -C meetings/shared/deploy/lite test` pipes it to `docker exec -i … python3 -`):
 read every process's environment and check that the runtime caller credential is held by the runtime,
 agent-api and meeting-api — and by nothing else: not supervisord, not any other program, not a bot or
 worker the runtime spawned. Exits 1 with the offending programs named; never prints a value.
 
 Stdlib only; reads /proc as root (the container's own processes). A process the kernel will not show
 (a worker that dropped to its tenant uid is not dumpable) is skipped: the runtime builds every child's
-environment from scratch, which core/runtime's tests prove offline.
+environment from scratch, which meetings/runtime's tests prove offline.
 """
 import os
 import re

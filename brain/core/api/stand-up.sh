@@ -5,7 +5,7 @@
 #                                the stand-only bootstrap stand-in; a real install names FIRST_OPERATOR_EMAIL instead)
 #   core/api/stand-up.sh api     start brain-api detached (port $API_PORT, default 18640; 127.0.0.1 only), log in results/api.log
 #                                + STAND ONLY webapp origin on $WEBAPP_PORT (default 18641): lifted webapp pages unsandboxed, dev mock sign-in cookie
-#   core/api/stand-up.sh seed    land packages/ through brain-api as the operator ($PKG_SEED/load.py), then fixtures/dev-stand/seed.py (people)
+#   core/api/stand-up.sh seed    land packages/ through brain-api as the operator ($PKG_SEED/load.py), then shared/fixtures/dev-stand/seed.py (people)
 #   core/api/stand-up.sh down    stop the API and remove this container (only this one, by name)
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -39,7 +39,7 @@ case "${1:-}" in
     done
     $PSQL -c "CREATE DATABASE brain" >/dev/null
     BOOTSTRAP_FIXTURE=1 CORE_APP_PASSWORD=spike "$ROOT/core/install.sh" brain   # STAND ONLY: the fixture brings "all" and its admin
-    ( cd "$ROOT/fixtures/core-company" && ./load.sh brain )
+    ( cd "$ROOT/shared/fixtures/core-company" && ./load.sh brain )
     echo "db up: 127.0.0.1:$PGPORT/brain (dies by itself after ${MAXLIFE}s)";;
   api)
     mkdir -p "$KEYDIR"; [ -f "$KEYDIR/signer.key" ] || "$PY" "$ROOT/core/api/testsigner.py" keygen "$KEYDIR"
@@ -50,7 +50,7 @@ case "${1:-}" in
     echo $! > "$ROOT/results/api.pid"; sleep 1; curl -s "http://127.0.0.1:$API_PORT/v1/health"; echo;;
   seed)
     BRAIN_API=http://127.0.0.1:$API_PORT BRAIN_SIGNER_KEY=$KEYDIR/signer.key "$PY" "${PKG_SEED:?set PKG_SEED}/load.py" --out "$ROOT/results/seed.json"
-    BRAIN_API=http://127.0.0.1:$API_PORT BRAIN_SIGNER_KEY=$KEYDIR/signer.key "$PY" "$ROOT/fixtures/dev-stand/seed.py" "$ROOT/results/seed.json";;
+    BRAIN_API=http://127.0.0.1:$API_PORT BRAIN_SIGNER_KEY=$KEYDIR/signer.key "$PY" "$ROOT/shared/fixtures/dev-stand/seed.py" "$ROOT/results/seed.json";;
   down)
     [ -f "$ROOT/results/api.pid" ] && kill "$(cat "$ROOT/results/api.pid")" 2>/dev/null || true
     docker rm -fv $C >/dev/null 2>&1 || true;;

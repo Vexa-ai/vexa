@@ -8,7 +8,7 @@
 4. Bounds: more than 400 buckets is 400 bucket_ceiling (400 answer); more than 8 split conditions is refused; past find_sort_nodes rows read
    the answer is partial: true with scanned the rows read, never a silent cut; below it partial is false and every row counted.
 5. A bad where is refused as find refuses it (the same status and words); a bad part names its place.
-6. No app words: deploy/bin/coremin passes on the tree (the core names no package, kind or product).
+6. No app words: shared/deploy/bin/coremin passes on the tree (the core names no package, kind or product).
 7. v2 (step 70): of + agg (count, sum, least, most, latest) answer v beside n and split_v beside split, exact (a whole sum an int, any
    other a string), a missing, null or non-number value skipped and counted in skipped; latest by the newest time (ties: greater id),
    with no time newest in find's order; by groups per bucket, the 50 largest kept (ties by value) and the rest folded into other;
@@ -241,8 +241,8 @@ R.TALLY_CELLS = 2000
 old = w.run(B, "SELECT core_tally('Row', NULL, ARRAY['t'], 'hour', 30, 0, %s::jsonb, 50, 5000, 400)::text", (json.dumps(pa),))[0][0]
 new = w.run(B, "SELECT core_tally('Row', NULL, ARRAY['t'], 'hour', 30, 0, %s::jsonb, 50, 5000, 400, NULL, NULL, NULL, NULL, NULL)::text", (json.dumps(pa),))[0][0]
 C.add("...the ten-argument call (step-69 code) answers, the same text as the new call with no of, agg, by", old == new and '"split"' in old, (old[:200], new[:200]))
-# the step-68 function itself (deploy/migrations/68.sql, renamed) beside the new one: the same text for the same calls, each caller
-s68 = open(os.path.join(REPO, "deploy", "migrations", "68.sql")).read().replace("core_tally(", "core_tally_s68(")
+# the step-68 function itself (shared/deploy/migrations/68.sql, renamed) beside the new one: the same text for the same calls, each caller
+s68 = open(os.path.join(REPO, "shared", "deploy", "migrations", "68.sql")).read().replace("core_tally(", "core_tally_s68(")
 w.su.execute(s68); w.su.execute("RESET ROLE")
 CALLS = [("Row", None, None, None, None, None, None), ("Row", json.dumps(wh), "{t}", "hour", 30, 0, json.dumps(pa)),
          ("BDay", None, "{t}", "day", 100, 0, None), ("BWeek", None, "{t}", "week", 24 * 7 * 8, 24, json.dumps(pa[:1])),
@@ -344,8 +344,8 @@ r = w.run(P, "SELECT core_tally('Item', NULL, NULL, NULL, NULL, NULL, NULL, 50, 
 C.add("...and in SQL: byp2 without byp answers NULL (refused)", r is True)
 
 # ---- 6. no app words ---------------------------------------------------------------------------------------------------------
-cm = subprocess.run([os.path.join(REPO, "deploy", "bin", "coremin")], cwd=REPO, capture_output=True, text=True)
-C.add("6. no app words: deploy/bin/coremin passes", cm.returncode == 0, (cm.stdout + cm.stderr)[-400:])
+cm = subprocess.run([os.path.join(REPO, "shared", "deploy", "bin", "coremin")], cwd=REPO, capture_output=True, text=True)
+C.add("6. no app words: shared/deploy/bin/coremin passes", cm.returncode == 0, (cm.stdout + cm.stderr)[-400:])
 
 finish("90_tally", C, "tally: counts only what find answers, buckets hour/day/week/month with every empty bucket, split conditions each on its own, bounded and partial",
        {"rows_owner": one(P), "rows_reader": one(B)},

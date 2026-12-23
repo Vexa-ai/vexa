@@ -19,11 +19,11 @@ RUN uv python install 3.12
 
 WORKDIR /app
 
-COPY core/meetings/services/transcription/pyproject.toml core/meetings/services/transcription/uv.lock ./
+COPY meetings/transcription/pyproject.toml meetings/transcription/uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-install-project --no-dev
 
-COPY core/meetings/services/transcription/src ./src
+COPY meetings/transcription/src ./src
 RUN mkdir -p /app/models
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \

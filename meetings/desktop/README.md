@@ -21,9 +21,9 @@ meeting-api + collector + gateway, here as a single deployable "modular monolith
 ## Contracts
 
 **Owns:** none — the gateway shapes are local HTTP, not a sealed `*.v1` it defines.
-**Consumes:** [`core/meetings/contracts/transcript.v1`](../../contracts/transcript.v1) (the transcript
+**Consumes:** [`meetings/shared/contracts/transcript.v1`](../shared/contracts/transcript.v1) (the transcript
 envelope it emits over `/ws` + `/transcripts`) and, through `@vexa/transcribe-whisper`,
-[`transcription.v1`](../../contracts/transcription.v1); `capture.v1` / `recording.v1` are owned by
+[`transcription.v1`](../shared/contracts/transcription.v1); `capture.v1` / `recording.v1` are owned by
 the `@vexa/capture-codec` and `@vexa/recording` packages it composes, not
 by the meetings `contracts/` registry. Access is mediated through one `canAccess` seam (`access.ts`,
 P20 / ADR-0012; default `ownerOnly` = allow-all on single-user localhost).

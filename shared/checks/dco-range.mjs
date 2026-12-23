@@ -5,7 +5,7 @@
 // pull request (a release line carries hundreds) it can neither pass nor say which commit is wrong.
 // This check walks the range with git itself, from full history.
 //
-// The rule, per CONTRIBUTOR_RIGHTS.md: every non-merge commit carries
+// The rule, per .github/CONTRIBUTOR_RIGHTS.md: every non-merge commit carries
 //   Signed-off-by: <author name> <author email>
 // matching that commit's author, or the same author adds a DCO App individual remediation commit
 // inside the range naming it:
@@ -17,8 +17,8 @@
 // not from the default branch, whose commits already passed the default branch's own gates.
 //
 // Usage:
-//   node scripts/dco-range.mjs --head <rev> --exclude <rev> [--exclude <rev> ...]
-//   node scripts/dco-range.mjs            (in CI: reads the pull_request or merge_group event)
+//   node shared/checks/dco-range.mjs --head <rev> --exclude <rev> [--exclude <rev> ...]
+//   node shared/checks/dco-range.mjs            (in CI: reads the pull_request or merge_group event)
 // Exit 0 when every commit is certified, 1 when any is not, 2 when the range cannot be read.
 // The full commit list goes to stdout and, in Actions, to the job summary.
 
@@ -135,7 +135,7 @@ export function renderReport(result, { head, exclude }) {
       "I, <author name> <author email>, hereby add my Signed-off-by to this commit: <sha>",
       "```",
       "",
-      "See CONTRIBUTOR_RIGHTS.md, *Fixing a DCO failure*.",
+      "See .github/CONTRIBUTOR_RIGHTS.md, *Fixing a DCO failure*.",
       "",
     );
   }

@@ -20,7 +20,7 @@ per file, human-readable in the pages panel, and rewritten in place so a re-fetc
 than duplicates. An asset with no row is an asset nobody can check.
 
 **THE ADDRESS RULE IS ``shared/ssrf.py``**, the one outbound URL guard, vendored byte for byte into
-every image that fetches a URL somebody else chose (``scripts/parity.json``, ``outbound-url-guard``).
+every image that fetches a URL somebody else chose (``shared/checks/parity.json``, ``outbound-url-guard``).
 ``fetch_refusal`` below only phrases its answer for the caller; ``llm/web_tools.fetch_refusal`` does
 the same for the worker image, and ``tests/test_workspace_assets.py::test_the_two_outbound_guards_agree``
 holds the two verdicts together. Every request goes out through ``outbound_client``, whose transport

@@ -1,6 +1,6 @@
 """call_participants_test.py · who was in each call, for every user, from the meetings service, read as the person.
 Meetings' ParticipantsFromSweep, compiled, and the core worker's own request step run on it without a database (a stub world,
-as grant_trigger_test does). Run from core/brain/ after bin/materialise: PYTHONPATH=.:core/api python3 pkg/tests/call_participants_test.py"""
+as grant_trigger_test does). Run from brain/ after bin/materialise: PYTHONPATH=.:core/api python3 pkg/tests/call_participants_test.py"""
 import json, os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

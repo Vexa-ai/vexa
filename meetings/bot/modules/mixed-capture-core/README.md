@@ -27,7 +27,7 @@ reads `getStats()` on the hooked peer connections and logs the negotiated inboun
 (`decoding` · `proprietary-codec` · `no-samples` · `no-inbound-audio`) — observation only.
 
 **Two hosts, one brick** — the [extension](../../../clients/)'s offscreen document and the
-[bot](../../services/) container both consume this; same shape as the other capture bricks.
+[bot](../../../) container both consume this; same shape as the other capture bricks.
 Recording (the mix → `recording.v1`) is a separate concern, not here.
 
 ## Surface

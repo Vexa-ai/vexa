@@ -102,7 +102,7 @@ spec:
   podSelector: {}
   policyTypes: [Egress]
 ---
-# ── the deployer: namespace-scoped, the rights docs/docs/deployment-kubernetes.mdx#required-permissions names ──
+# ── the deployer: namespace-scoped, the rights shared/docs/docs/deployment-kubernetes.mdx#required-permissions names ──
 apiVersion: v1
 kind: ServiceAccount
 metadata: {name: bank-deployer, namespace: vexa}

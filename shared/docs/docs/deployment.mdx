@@ -32,7 +32,7 @@ make bot      # build the meeting bot FROM SOURCE — required before a bot can 
 `make all` seeds `.env` from `.env.example`, mints the secrets the services refuse to boot without
 (`INTERNAL_API_SECRET`, `RUNTIME_API_TOKEN`, `VEXA_FLOWS_API_KEY`, `VEXA_FLOWS_SERVICE_KEY`,
 `VEXA_FLOWS_TIMELINE_KEY`, `VEXA_MODEL_PROXY_SECRET`, `NEXTAUTH_SECRET` and the rest of the keys
-`deploy/compose/mint-dev-env.sh` names — a value you already set is kept),
+`meetings/shared/deploy/compose/mint-dev-env.sh` names — a value you already set is kept),
 brings the stack up, and **prints an API key plus the
 service URLs** when it's done. The **meeting bot is built from source** (`make bot`), **not pulled** —
 the published `vexaai/vexa-bot:dev` on Docker Hub is the older 0.10 line and is **not compatible** with
@@ -82,7 +82,7 @@ absent).
   ([Configuration](/configuration#database-storage)). Back the volume up
   with an attribute-preserving copy ([Recordings → Backups](/how-to/recordings#backups)).
   Upgrading a stack that ran MinIO: old recordings stay in the old volume and do not play back
-  from the new storage until copied with `make -C deploy/compose migrate-storage`. Update the old
+  from the new storage until copied with `make -C meetings/shared/deploy/compose migrate-storage`. Update the old
   `.env` endpoint as described in [Where your recordings live now](/upgrade-from-minio).
 - **Agent inference** — bring your own: point the agent at your endpoint so no inference leaves the
   network (`VEXA_AGENT_MODEL` / mounted credentials).
@@ -92,8 +92,8 @@ absent).
 
 Speech-to-text is the one **GPU workload**, so it is **carved out** of the main stack: `make all`
 runs GPU-free and anywhere, and the STT service is its own deploy unit at
-[`deploy/transcription`](https://github.com/Vexa-ai/vexa/tree/main/deploy/transcription)
-([`core/meetings/services/transcription`](https://github.com/Vexa-ai/vexa/tree/main/core/meetings/services/transcription)
+[`meetings/transcription/deploy`](https://github.com/Vexa-ai/vexa/tree/main/meetings/transcription/deploy)
+([`meetings/transcription`](https://github.com/Vexa-ai/vexa/tree/main/meetings/transcription)
 is the brick — faster-whisper / CTranslate2 behind an OpenAI-compatible `/v1/audio/transcriptions`).
 Language is detected per transcription window and stamped on each segment; force a single language
 via the bot request's `language` (see [Send a bot](/how-to/send-a-bot)).
@@ -101,7 +101,7 @@ via the bot request's `language` (see [Send a bot](/how-to/send-a-bot)).
 Stand it up wherever a GPU lives (the same host or a dedicated GPU box):
 
 ```bash
-cd deploy/transcription
+cd meetings/transcription/deploy
 cp .env.example .env          # set MODEL_SIZE, API_TOKEN, TRANSCRIPTION_LB_PORT
 docker compose up -d          # GPU (needs nvidia-container-toolkit)
 # no GPU? CPU variant (slower, use a smaller model):
@@ -114,7 +114,7 @@ curl http://localhost:8083/health   # waits on the model load
 because 20 CPU jobs sharing the cores never finish and the worker deadlocks while still reporting
 healthy. Set `MAX_ACTIVE_REQUESTS` explicitly if your hardware differs; an explicit value always wins.
 
-Then point the main stack at it in `deploy/compose/.env`:
+Then point the main stack at it in `meetings/shared/deploy/compose/.env`:
 
 ```bash
 TRANSCRIPTION_SERVICE_URL=http://<gpu-host>:8083   # base URL; client appends /v1/audio/transcriptions
@@ -141,7 +141,7 @@ hostname, put a TLS-terminating reverse proxy in front of the terminal port (`TE
 links are correct (the link is built only from `NEXTAUTH_URL`; without it the terminal sends none):
 
 ```bash
-# deploy/compose/.env
+# meetings/shared/deploy/compose/.env
 NEXTAUTH_URL=https://your-host.example.com
 NEXTAUTH_SECRET=<openssl rand -hex 32>   # required; make all mints one
 ```
@@ -190,12 +190,12 @@ Every terminal sign-in — the emailed link, Google, Microsoft — is admitted o
 user** of this instance, an **admin**, or an address on the **sign-in allow-list**. Anybody else is
 refused before an account is created, and the email form answers "check your email" either way
 without sending them anything. An emailed link signs in only the browser that asked for it: opened
-in another browser (a phone, a different profile), it says so and asks for a new link there. Seed the list in `deploy/compose/.env` (admin-api reads it; restart
+in another browser (a phone, a different profile), it says so and asks for a new link there. Seed the list in `meetings/shared/deploy/compose/.env` (admin-api reads it; restart
 it after a change), and add more in the terminal under **Settings → Sign-in** — the effective list is
 both:
 
 ```bash
-# deploy/compose/.env
+# meetings/shared/deploy/compose/.env
 VEXA_ADMIN_EMAILS=admin@example.com                 # optional: names the admins, no claim code needed
 VEXA_SIGNIN_ALLOW=@example.com,alice@example.org    # exact addresses and whole domains
 ```
@@ -283,7 +283,7 @@ recordings in your object storage. A bundled STT unit means the audio path never
 posture the regulated verticals ask for.
 
 Two calls leave the host unless you switch them off: agent-api reads public model prices from
-`openrouter.ai` once a day (`VEXA_MODEL_PRICES_URL=off` in `deploy/compose/.env` uses the snapshot
+`openrouter.ai` once a day (`VEXA_MODEL_PRICES_URL=off` in `meetings/shared/deploy/compose/.env` uses the snapshot
 bundled with the release), and the Codex CLI inside agent workers may contact its vendor for
 telemetry and update checks (block it at your egress proxy; Claude Code's non-essential traffic is
 off in the image). Every
@@ -343,7 +343,7 @@ themselves.
 shipped for it: Compose's `dev-admin-token`, the chart's `CHANGE_ME`, `changeme`, and the CI, test and
 old documentation examples (the full list is each service's `config.v1.json`). **Compose:** `make up` /
 `make all` mint one into `.env` and replace a published one there; if you start the stack with
-`docker compose` directly, run `deploy/compose/mint-dev-env.sh .env` first. **Helm:** leave
+`docker compose` directly, run `meetings/shared/deploy/compose/mint-dev-env.sh .env` first. **Helm:** leave
 `secrets.adminApiToken` empty and the chart keeps the value its Secret already holds, or replaces a
 published one with a generated one. An explicit published value refuses the render, and that includes
 the old default `CHANGE_ME`, which `helm upgrade --reuse-values` carries over: pass
@@ -358,14 +358,14 @@ start on an unset `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` or on the old defaults
 `vexa-secret-key`. Compose `make up` / `make all` and Lite `make lite` mint a pair into `.env`, replace
 the old defaults there, and restart the storage with the new pair over the same volume, so existing
 recordings stay readable. If you start Compose with `docker compose` directly, run
-`deploy/compose/mint-dev-env.sh .env` first. The Lite image refuses to start with `MINIO_ENDPOINT` set
+`meetings/shared/deploy/compose/mint-dev-env.sh .env` first. The Lite image refuses to start with `MINIO_ENDPOINT` set
 and either value unset or a default.
 
 **Rotate `NEXTAUTH_SECRET` if it was ever a default.** The terminal now requires a secret of at least
 32 bytes that is not published in this repository, and refuses to start otherwise. If your install
 ever ran with the old example value (`dev-nextauth-secret`, or Lite's built-in one), treat it as known:
 set a new value (`openssl rand -hex 32`) and restart the terminal. `make all` replaces the old example
-value in `deploy/compose/.env` for you; Helm replaces it in the chart-managed Secret on upgrade; Lite
+value in `meetings/shared/deploy/compose/.env` for you; Helm replaces it in the chart-managed Secret on upgrade; Lite
 mints a new one when you stop passing the old one. Rotating signs everybody out of the web UI once and
 invalidates sign-in links already sent; API keys are not affected.
 
@@ -381,7 +381,7 @@ repository. A new install gets one from `make up` / `make all`. An install whose
 and brings the stack back up:
 
 ```bash
-make -C deploy/compose rotate-db-password
+make -C meetings/shared/deploy/compose rotate-db-password
 ```
 
 **Docker Compose: Redis requires a password.** `REDIS_PASSWORD` is new and the `redis` service refuses
@@ -403,10 +403,10 @@ reader serves it). This sweep removes it for every deleted meeting and touches n
 
 ```bash
 # Docker Compose
-docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml exec meeting-api \
+docker compose -p vexa-v012 -f meetings/shared/deploy/compose/docker-compose.yml exec meeting-api \
   python -m meeting_api.collector.erased_feed_sweep
 # Kubernetes (find the Deployment with: kubectl -n vexa get deploy -l app.kubernetes.io/component=meeting-api)
-kubectl -n vexa exec deploy/<meeting-api deployment> -- python -m meeting_api.collector.erased_feed_sweep
+kubectl -n vexa exec meetings/shared/deploy/<meeting-api deployment> -- python -m meeting_api.collector.erased_feed_sweep
 # Vexa Lite
 docker exec -e REDIS_URL=redis://localhost:6379/0 vexa-lite \
   /opt/venvs/meeting/bin/python -m meeting_api.collector.erased_feed_sweep
@@ -428,4 +428,4 @@ manage:
 - `database.existingSecret` (keys `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`; the chart
   renders no credentials Secret and never rotates this one), or `database.password`.
 
-See [Kubernetes](/deployment-kubernetes) and `deploy/helm/README.md`.
+See [Kubernetes](/deployment-kubernetes) and `meetings/shared/deploy/helm/README.md`.

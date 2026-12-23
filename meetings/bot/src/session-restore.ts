@@ -27,8 +27,8 @@ export interface RestoreOptions {
   timeoutMs?: number;
 }
 
-// src/ → ../../../contracts/session-profile.v1 (meetings/services/bot/src → meetings/contracts/…)
-const SCHEMA_PATH = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'contracts', 'session-profile.v1', 'session-profile.schema.json');
+// src/ → ../../shared/contracts/session-profile.v1 (meetings/bot/src → meetings/shared/contracts/…)
+const SCHEMA_PATH = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'shared', 'contracts', 'session-profile.v1', 'session-profile.schema.json');
 let _isBody: ValidateFunction | undefined;
 function isWritebackBody(): ValidateFunction {
   if (_isBody) return _isBody;

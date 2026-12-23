@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copy recordings from a MinIO-era install into the new storage (versitygw), verifying every object.
-# Called by `make -C deploy/lite migrate-storage` and `make -C deploy/compose migrate-storage`, which
+# Called by `make -C meetings/shared/deploy/lite migrate-storage` and `make -C meetings/shared/deploy/compose migrate-storage`, which
 # set the variables below. The copy never changes or deletes objects in the old storage.
 # A second copy copies only objects new or changed in the old storage since the first copy;
 # it never overwrites or re-creates anything the new storage changed or deleted after the switch.

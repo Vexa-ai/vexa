@@ -2,7 +2,7 @@
 
 Skipped unless the suite runs as root on Linux — run it in a container, e.g. the runtime image:
 
-    docker run --rm -v "$PWD/core/runtime:/src" -w /src -e PYTHONPATH=/src/src:<pytest> \\
+    docker run --rm -v "$PWD/meetings/runtime:/src" -w /src -e PYTHONPATH=/src/src:<pytest> \\
         <runtime image> python -m pytest -q tests/test_isolation_root.py
 
 Every case spawns real children through ``ProcessBackend.start`` and reads what the kernel says

@@ -27,17 +27,17 @@ TOKEN = "scoped-jwt-token"
 
 def _repo_root() -> Path:
     for parent in Path(__file__).resolve().parents:
-        if (parent / "meetings/contracts/transcript.v1/golden").is_dir():
+        if (parent / "meetings/shared/contracts/transcript.v1/golden").is_dir():
             return parent
     raise FileNotFoundError("monorepo root not found")
 
 
 def _transcript_golden(name: str) -> dict:
-    return json.loads((_repo_root() / "meetings/contracts/transcript.v1/golden" / name).read_text())
+    return json.loads((_repo_root() / "meetings/shared/contracts/transcript.v1/golden" / name).read_text())
 
 
 def _invoke_golden(name: str) -> dict:
-    return json.loads((_repo_root() / "agent/contracts/invoke.v1/golden" / name).read_text())
+    return json.loads((_repo_root() / "core/agent/contracts/invoke.v1/golden" / name).read_text())
 
 
 def _bridge(runtime: FakeRuntime) -> TranscriptBridge:

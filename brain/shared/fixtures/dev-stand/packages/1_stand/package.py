@@ -5,7 +5,7 @@ connections (credential-broker.v1 ConnectionList: {connections: [...]}). A stand
 from the declared /api/* routes (server.py at_api -> web_route) and, with nothing declared, 404s: the Shell's Settings page then
 fails to load. This package declares the empty list there, signed in or out.
 
-It lives under fixtures/dev-stand, never brain/packages: only fixtures/dev-stand/seed.py installs it, so a real deployment
+It lives under shared/fixtures/dev-stand, never brain/packages: only shared/fixtures/dev-stand/seed.py installs it, so a real deployment
 (which installs brain/packages) never has it. On a brain where the broker is on, the route is never read (server.py connect).
 """
 from pkg import Declaration, Package

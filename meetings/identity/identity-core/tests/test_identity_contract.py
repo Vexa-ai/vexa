@@ -16,7 +16,7 @@ from referencing.jsonschema import DRAFT202012
 
 from identity_core import Resource, can_access, mint_token
 
-CONTRACT_DIR = Path(__file__).resolve().parents[1] / "contracts" / "identity.v1"
+CONTRACT_DIR = Path(__file__).resolve().parents[3] / "shared" / "contracts" / "identity.v1"
 SCHEMA = json.loads((CONTRACT_DIR / "identity.schema.json").read_text())
 GOLDEN_DIR = CONTRACT_DIR / "golden"
 

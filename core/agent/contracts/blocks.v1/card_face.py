@@ -1,7 +1,7 @@
 """card_face.py — the card-face profile of blocks.v1: sanitise a stored face, resolve it per viewer.
 
 CANONICAL COPY (ADR-0044). Edit this file and copy it VERBATIM over every vendored copy (listed in
-``scripts/parity.json``, fact ``card-face``); never edit a copy in place. Standard library only,
+``shared/checks/parity.json``, fact ``card-face``); never edit a copy in place. Standard library only,
 stateless.
 
 A card face is composed from a small vocabulary (desktop ADR §2.2). Two kinds of block:

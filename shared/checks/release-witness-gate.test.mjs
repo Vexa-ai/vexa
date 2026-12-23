@@ -1,5 +1,5 @@
 // Unit tests for the receipt validation in release-witness-gate.mjs (issue #713).
-// Run: node --test scripts/release-witness-gate.test.mjs   (offline — fixtures + a temp-dir CLI spawn)
+// Run: node --test shared/checks/release-witness-gate.test.mjs   (offline — fixtures + a temp-dir CLI spawn)
 //
 // The regression: v0.12.10 shipped a SIGNED receipt whose deployment field recorded the witnessed
 // image as `sha256:a3128453…` — 8 hex chars and a literal ellipsis. The field's whole job is pinning
@@ -131,10 +131,10 @@ const gate = (dir, version) => {
 };
 const stage = (mutate) => {
   const dir = mkdtempSync(join(tmpdir(), "witness-gate-"));
-  mkdirSync(join(dir, "releases/v0.12.10"), { recursive: true });
-  const r = JSON.parse(readFileSync(join(SCRIPTS, "../releases/v0.12.10/witness.json"), "utf8"));
+  mkdirSync(join(dir, "shared/docs/releases/v0.12.10"), { recursive: true });
+  const r = JSON.parse(readFileSync(join(SCRIPTS, "../docs/releases/v0.12.10/witness.json"), "utf8"));
   if (mutate) mutate(r);
-  writeFileSync(join(dir, "releases/v0.12.10/witness.json"), JSON.stringify(r, null, 2));
+  writeFileSync(join(dir, "shared/docs/releases/v0.12.10/witness.json"), JSON.stringify(r, null, 2));
   return dir;
 };
 

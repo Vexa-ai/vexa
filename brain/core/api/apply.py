@@ -20,7 +20,7 @@ carries is one of the names; any other key it carries, whatever it is, rolls it 
 later expect), with the keys that stopped it. A key is a fact of the diff ("misfits"), one of its access facts ("access.grants"),
 an op kind ("op:retire"), or one of the two checks only this way reads: "kind_changed" (an edit whose stored record has another
 kind) and "rev_differs" (an edit whose rev is not the one the caller passed in revs, {key: rev}); it is carried when its value is
-anything but empty. The keys are a closed list, core/contracts/api.v1/apply.keys.json: a name outside it is refused, and a key the
+anything but empty. The keys are a closed list, shared/contracts/api.v1/apply.keys.json: a name outside it is refused, and a key the
 answer carries outside it (a fact a later core adds, before the list names it) does not commit. An answer without the access facts
 does not commit. The checks are answered beside the diff, not in it: the hash is the dry run's.
 dry_run and expect run one path: the diff is read, its ops run through write() (op_begin first, so only an operator may; every check,
@@ -45,7 +45,7 @@ OWNS_MAX, OWN_KEY_MAX = 20000, 512   # the Setup's `owns`: keys only, as core_ap
 AN_ID = re.compile(r"[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}")
 LOCK_SPACE = 20261217   # apply's advisory locks, a key space of two ints: apart from 7001, 7005 and 7110 (one bigint each, 50-locks.sql)
 HASH = "plan_sha256"          # the answer's name for the diff's hash, the one expect sends back
-_KEYS = json.load(open(os.path.dirname(os.path.abspath(__file__)) + "/../contracts/api.v1/apply.keys.json"))
+_KEYS = json.load(open(os.path.dirname(os.path.abspath(__file__)) + "/../../shared/contracts/api.v1/apply.keys.json"))
 CHECKS = tuple(_KEYS["checks"])            # read only for commit_if_only, answered beside the diff (not hashed)
 VOCAB = frozenset(_KEYS["facts"] + ["access." + k for k in _KEYS["access"]] + ["op:" + k for k in _KEYS["ops"]] + _KEYS["checks"])
 ONLY_MAX, REVS_MAX = 100, DESIRED_MAX + 1
@@ -151,7 +151,7 @@ def only_of(a):
     if not isinstance(cu, list) or not cu or len(cu) > ONLY_MAX or not all(isinstance(x, str) and 1 <= len(x) <= 100 for x in cu):
         raise S.Fail(400, "commit_if_only is a list of 1 to %d key names" % ONLY_MAX)
     bad = [x for x in cu if x not in VOCAB]
-    if bad: raise S.Fail(400, "commit_if_only: no key named %s (core/contracts/api.v1/apply.keys.json)" % bad[:5], reason="apply_key_unknown")
+    if bad: raise S.Fail(400, "commit_if_only: no key named %s (shared/contracts/api.v1/apply.keys.json)" % bad[:5], reason="apply_key_unknown")
     if revs is None: revs = {}
     if not isinstance(revs, dict) or len(revs) > REVS_MAX or not all(
             isinstance(k, str) and 1 <= len(k) <= 200 and isinstance(v, int) and not isinstance(v, bool) for k, v in revs.items()):

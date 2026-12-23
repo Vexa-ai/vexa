@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * The Python modular-monolith boundary checker — the Python twin of the TS bricks'
- * scripts/check-isolation.js + .dependency-cruiser.cjs (ARCHITECTURE.md §3/§4, P2/P3).
+ * scripts/check-isolation.js + shared/checks/settings/.dependency-cruiser.cjs (ARCHITECTURE.md §3/§4, P2/P3).
  *
  * One DRY scan over every Python package's src/**\/*.py drives BOTH Python gates:
  *   --mode=isolation : a sibling-package import is a RED unless the import is the package's
@@ -31,7 +31,7 @@ import { readdirSync, readFileSync, existsSync, statSync } from "node:fs";
 import { join, relative, dirname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SKIP = new Set(["node_modules", "dist", ".turbo", "__pycache__", ".venv"]);
 const skippable = (n) => n.startsWith(".") || SKIP.has(n);
 
@@ -40,8 +40,7 @@ const skippable = (n) => n.startsWith(".") || SKIP.has(n);
 // were the only Python in `core/` that gate:isolation-py, gate:graph-py and gate:test-isolation had
 // never read — the domain whose own README states the strictest boundary rule in the tree ("the
 // engine imports stdlib only at module scope") was the one nothing checked.
-const ROOTS = ["core/runtime", "core/gateway", "core/meetings", "core/identity", "core/agent",
-               "core/flows", "core/signals"];
+const ROOTS = ["meetings", "core/agent", "core/flows", "core/signals"];
 
 // ── allowed cross-package edges ───────────────────────────────────────────────────────────────
 // importer-module → set of sibling modules it MAY import (src→src). Each edge carries a reason so
@@ -132,7 +131,8 @@ function* pyFiles(dir) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     if (skippable(e.name)) continue;
     const p = join(dir, e.name);
-    if (e.isDirectory()) yield* pyFiles(p);
+    // A package inside another's folder (gateway/tests/conformance) is scanned as its own.
+    if (e.isDirectory()) { if (!existsSync(join(p, "pyproject.toml"))) yield* pyFiles(p); }
     else if (e.name.endsWith(".py")) yield p;
   }
 }

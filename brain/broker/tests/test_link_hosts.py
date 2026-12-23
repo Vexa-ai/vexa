@@ -42,7 +42,7 @@ def node(body, **over):
 
 
 def test_the_key_id_is_the_cores():
-    # the same derivation as brain/pkg/wire.py key_id and the Shell shim's nodeId (core_key_id, core/sql/23-own-ids.sql)
+    # the same derivation as brain/installer/pkg/wire.py key_id and the Shell shim's nodeId (core_key_id, core/sql/23-own-ids.sql)
     import hashlib, uuid
     d = bytearray(hashlib.sha256(("4f6b1f6e-6c1a-4c55-9a0b-1d2b7e7c0b12:%s:installed:platforms" % OPERATOR).encode()).digest()[:16])
     d[6], d[8] = (d[6] & 15) | 128, (d[8] & 63) | 128

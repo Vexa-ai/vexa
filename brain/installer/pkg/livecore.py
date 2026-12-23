@@ -3,7 +3,7 @@
 A core feature is named by its marker: a text in one core file (def is_account_scope( in core/api/automations.py, say). The
 commit that brought it is the first in this repository's history where that file holds the marker (git log -S). The live brain
 runs it when its build (/healthz "build", the commit its image was made from) contains that commit. A schema step cannot say
-this: a core change with no step of its own (G1, G3) leaves deploy/SCHEMA_SEQ, and readyz's code_step, where they were.
+this: a core change with no step of its own (G1, G3) leaves shared/deploy/SCHEMA_SEQ, and readyz's code_step, where they were.
 
     use(origin)          the brain the install writes to; read once, its /healthz build
     runs(path, marker)   the pinned core holds the marker, and (when a brain is in use) its build contains the marker's commit
@@ -15,7 +15,7 @@ import json, os, subprocess
 
 from .corepath import core_path
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # core/brain/: any folder of the repository
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))     # brain/: any folder of the repository
 LIVE = {"origin": None, "build": None}
 _TEXT, _COMMIT = {}, {}
 
@@ -52,7 +52,7 @@ def commit_of(path, marker):
     """the first commit in which core/<path> holds the marker, or None"""
     if (path, marker) not in _COMMIT:
         rc, out = git("log", "--format=%H", "--reverse", "-S" + marker, "HEAD", "--", "core/" + path,
-                      ":(top)core/" + path)          # and where core/ was before the repo split (18 Dec 2026), for its history
+                      ":(top)core/brain/core/" + path, ":(top)core/" + path)   # and where core/ was before it moved, for its history
         _COMMIT[(path, marker)] = out.splitlines()[0] if rc == 0 and out else None
     return _COMMIT[(path, marker)]
 

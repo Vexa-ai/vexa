@@ -19,7 +19,7 @@
 # (PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1) instead of re-fetching them.
 #
 # Build context = the v0.12 repo root (pnpm-workspace.yaml is there). Build with:
-#   docker build -t vexaai/vexa-bot:v012 -f meetings/services/bot/Dockerfile .
+#   docker build -t vexaai/vexa-bot:v012 -f meetings/bot/Dockerfile .
 # ==============================================================================
 
 # ------------------------------------------------------------------------------
@@ -29,7 +29,7 @@
 #   docker build --build-context hotkeys=<dir holding keys.json> …
 # ------------------------------------------------------------------------------
 FROM scratch AS hotkeys
-COPY core/meetings/services/bot/hot/keys.json /keys.json
+COPY meetings/bot/hot/keys.json /keys.json
 
 # ------------------------------------------------------------------------------
 # Stage 1: builder — install + build the workspace slice @vexa/bot depends on.
@@ -55,16 +55,28 @@ WORKDIR /build
 # whole tree is simplest+robust for a carved monorepo; the dep layer still caches
 # on the lockfile via the cache mount below.
 COPY pnpm-workspace.yaml pnpm-lock.yaml package.json tsconfig.base.json turbo.json ./
-# The source the bot build needs: the five backend domains under core/ (the bot + its @vexa/* workspace
-# deps all live under core/meetings/modules/*). The workspace's clients/* packages are intentionally
+# The source the bot build needs: the backend services and their contracts (the bot + its @vexa/* workspace
+# deps all live under meetings/bot/modules/*). The browser, dashboard and
+# Python clients are intentionally
 # NOT copied: the bot depends on none of them.
 COPY core ./core
-# NB: `scripts/` and `schemas/` are pnpm-workspace globs that are green-on-empty in this carved tree
+COPY brain ./brain
+COPY meetings/bot ./meetings/bot
+COPY meetings/clients/mcp ./meetings/clients/mcp
+COPY meetings/desktop ./meetings/desktop
+COPY meetings/gateway ./meetings/gateway
+COPY meetings/identity ./meetings/identity
+COPY meetings/meeting-api ./meetings/meeting-api
+COPY meetings/runtime ./meetings/runtime
+COPY meetings/shared/checks ./meetings/shared/checks
+COPY meetings/shared/contracts ./meetings/shared/contracts
+COPY meetings/transcription ./meetings/transcription
+# NB: `shared/checks/` and `schemas/` are pnpm-workspace globs that are green-on-empty in this carved tree
 # (no packages) — they aren't present in the open-core repo, so they're intentionally not COPYed here.
 
 # Install the whole workspace from pnpm-lock.yaml as it is (--frozen-lockfile): the bot carries native
 # modules, and the image runs exactly the versions the lockfile pins. A stale lockfile fails the build;
-# refresh it with `pnpm install` at the repo root and commit it (scripts/image-lockfile.test.mjs).
+# refresh it with `pnpm install` at the repo root and commit it (shared/checks/image-lockfile.test.mjs).
 # allowBuilds in pnpm-workspace.yaml lets esbuild/onnxruntime-node/sharp/protobufjs
 # run their native postinstall; the playwright postinstall no-ops (SKIP flag above).
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
@@ -85,10 +97,10 @@ RUN pnpm --filter "@vexa/capture-codec" --filter "@vexa/gmeet-capture" --filter 
 RUN pnpm --filter "@vexa/bot..." run build
 
 # Sanity: the entry the runtime will exec + the capture bundle must exist after the build.
-RUN test -f /build/core/meetings/services/bot/dist/index.js \
+RUN test -f /build/meetings/bot/dist/index.js \
     && echo "[builder] @vexa/bot dist/index.js present" \
-    && test -s /build/core/meetings/services/bot/dist/browser-utils.global.js \
-    && echo "[builder] capture bundle browser-utils.global.js present ($(wc -c < /build/core/meetings/services/bot/dist/browser-utils.global.js) bytes)"
+    && test -s /build/meetings/bot/dist/browser-utils.global.js \
+    && echo "[builder] capture bundle browser-utils.global.js present ($(wc -c < /build/meetings/bot/dist/browser-utils.global.js) bytes)"
 
 # Bake the mixed-lane diarization model (onnx-community/pyannote-segmentation-3.0)
 # into an image-resident HF cache so the Zoom/Teams lane loads it OFFLINE at
@@ -99,7 +111,7 @@ ENV VEXA_HF_CACHE=/opt/hf-cache
 # The script self-resolves @huggingface/transformers via the mixed-pipeline
 # package (the bot doesn't list it as a direct dep — it's transitive), so CWD
 # doesn't matter; run from /build for a stable path to the script.
-RUN cd /build && node core/meetings/services/bot/warm-hf-cache.mjs
+RUN cd /build && node meetings/bot/warm-hf-cache.mjs
 
 # ------------------------------------------------------------------------------
 # Stage 2: runtime — the ephemeral worker. Same env base; add the bot's own audio
@@ -165,18 +177,18 @@ WORKDIR /app
 
 # Carry the entire built workspace (sources, dist/, and the pnpm node_modules
 # symlink farm). Same base ⇒ the workspace symlinks (node_modules/@vexa/* →
-# ../../meetings/modules/*) and the .pnpm hardlink store stay valid; no install
+# ../meetings/bot/modules/*) and the .pnpm hardlink store stay valid; no install
 # in runtime. The bot is run from its package dir so its relative schema-path
-# (src→../../../contracts/invocation.v1) and pnpm-linked deps resolve.
+# (src→../../shared/contracts/invocation.v1) and pnpm-linked deps resolve.
 COPY --from=builder /build /app
-COPY --from=hotkeys /keys.json /app/core/meetings/services/bot/hot/keys.json
+COPY --from=hotkeys /keys.json /app/meetings/bot/hot/keys.json
 
 # The page-side capture bundle, at the EXACT path capture-bridge.ts injects via
 # addInitScript: BROWSER_UTILS_PATH = '/app/browser-utils.global.js'. It is already
-# in the tree above (meetings/services/bot/dist/), but the bot resolves it from
+# in the tree above (meetings/bot/dist/), but the bot resolves it from
 # /app, so place it there explicitly so window.VexaBrowserUtils is present on every
 # page navigation (the gmeet per-channel + mixed-lane capture wiring depends on it).
-COPY --from=builder /build/core/meetings/services/bot/dist/browser-utils.global.js /app/browser-utils.global.js
+COPY --from=builder /build/meetings/bot/dist/browser-utils.global.js /app/browser-utils.global.js
 
 # The baked HF model cache (mixed-lane pyannote segmentation), carried from the
 # builder. VEXA_HF_CACHE points the @huggingface/transformers env.cacheDir here
@@ -185,13 +197,13 @@ COPY --from=builder /opt/hf-cache /opt/hf-cache
 ENV VEXA_HF_CACHE=/opt/hf-cache
 # License hygiene: the baked weights are onnx-community/pyannote-segmentation-3.0
 # (MIT). MIT requires the copyright + permission notice travel with the software,
-# so ship it next to the cache. Recorded in repo THIRD_PARTY_LICENSES.md + the
-# per-release SPDX SBOM (scripts/sbom.mjs); model weights sit outside gate:licenses.
-COPY licenses/onnx-community-pyannote-segmentation-3.0.LICENSE.txt /opt/hf-cache/LICENSE.pyannote-segmentation-3.0
+# so ship it next to the cache. Recorded in repo shared/docs/licenses/THIRD_PARTY_LICENSES.md + the
+# per-release SPDX SBOM (shared/checks/sbom.mjs); model weights sit outside gate:licenses.
+COPY shared/docs/licenses/onnx-community-pyannote-segmentation-3.0.LICENSE.txt /opt/hf-cache/LICENSE.pyannote-segmentation-3.0
 
 # Entrypoint: bring up Xvfb + PulseAudio (the env the browser/capture/speak path
 # expects), then run the worker. Boot → validate config → launch browser → join.
-COPY core/meetings/services/bot/entrypoint.sh /app/entrypoint.sh
+COPY meetings/bot/entrypoint.sh /app/entrypoint.sh
 RUN chmod +x /app/entrypoint.sh
 
 # A WRITABLE HOME, because the UID is not ours to choose. Under OpenShift's `restricted-v2`

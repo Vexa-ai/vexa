@@ -201,7 +201,7 @@ C.add("6 production's shape: the operator leaves its direct link; the group hold
       code2(OPx, "DELETE FROM link WHERE src = %s AND dst = %s AND kind = 1", (OPx, G2)) == "done"
       and w2.one("SELECT array_agg(src::text) FROM link WHERE dst = %s AND kind = 1", (G2,)) == [DG]
       and w2.one("SELECT core_operator_member(%s)", (OPx,)) is True and w2.one("SELECT core_operator_member(%s)", (P2,)) is True)
-mig = open(os.path.join(REPO, "deploy", "migrations", "53.sql")).read()
+mig = open(os.path.join(REPO, "shared", "deploy", "migrations", "53.sql")).read()
 C.add("6 step 53 is a nodata step: it writes no link and refuses nothing (the gate rehearses it in one REPEATABLE READ transaction)",
       "INSERT INTO link" not in mig and "RAISE EXCEPTION 'step 53" not in mig)
 C.add("6 one of the two people leaves the inner group: done", code2(P2, "DELETE FROM link WHERE src = %s AND dst = %s AND kind = 1", (P2, DG)) == "done"

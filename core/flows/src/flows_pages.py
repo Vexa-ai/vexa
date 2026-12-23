@@ -6,7 +6,7 @@ never as the page. A flow is a list of steps and each step already carries a doc
 what it reads, what it does and what it leaves behind; that contract is in the code, and a page
 somebody maintains beside it is a page that is wrong the first week nobody remembers to.
 
-So the page is DERIVED, the same way `docs/docs/flows/vocabulary.mdx` already is
+So the page is DERIVED, the same way `shared/docs/docs/flows/vocabulary.mdx` already is
 (`scripts/gen_vocab_docs.py`), and `tests/test_flow_pages.py` asserts the committed pages are what
 this module produces right now. A step whose behaviour changes and whose page does not is a red
 test, not a discovery six weeks later.

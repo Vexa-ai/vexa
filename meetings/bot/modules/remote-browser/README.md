@@ -17,7 +17,7 @@ Two flows:
 Backends: S3 (`syncBrowserData{To,From}S3` — production, shells the `aws` CLI) or local
 (`saveSessionLocal` / `loadSessionLocal`). Only the **session profile** — the auth-essential subset of a
 Chromium profile (~200 KB), defined by the sealed
-[`session-profile.v1`](../../contracts/session-profile.v1) contract and exported as `SESSION_PROFILE` —
+[`session-profile.v1`](../../../shared/contracts/session-profile.v1) contract and exported as `SESSION_PROFILE` —
 is ever moved: restore lists the stored prefix and downloads only profile paths (an extension, cache or
 any other key stored there is never fetched), and uploads and local copies take regular files only
 (never a symlink). The package reads the profile from

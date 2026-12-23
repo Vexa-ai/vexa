@@ -8,7 +8,7 @@ git fetch && git checkout feat/terminal-mvp0`. Build/run on bbb (the live 0.12 d
 no clobber.
 
 ## D1 — new `unit.v1` over `invoke.v2`
-`invoke.v1` is **sealed** (`contracts.seal.json`) and meeting-shaped (`meeting` required, titled
+`invoke.v1` is **sealed** (`shared/checks/seals/contracts.seal.json`) and meeting-shaped (`meeting` required, titled
 "meeting → agent trigger"). Three of four triggers have no meeting. Cut a new
 `core/agent/contracts/unit.v1` (the universal invocation taxonomy) and leave `invoke.v1` frozen for the
 meetings path (retired later) — vs. a breaking reshape of a sealed contract. (Confirmed direction with

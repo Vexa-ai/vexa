@@ -17,7 +17,7 @@ This sub-package also owns the meeting-api's **single SQLAlchemy mirror** (`Meet
 
 ## Shared-models decision (P2)
 These models are a **self-contained per-service mirror** of the backing-stack tables (the SSOT is
-`identity/services/admin-api/.../schema/models.py`) — the same pattern as `obs.py`. `gate:isolation-py`
+`meetings/identity/.../schema/models.py`) — the same pattern as `obs.py`. `gate:isolation-py`
 PRE-ALLOWS a `meeting_api → admin_api` edge for the models, but meeting-api does **not** take it: the
 mirror keeps the monolith import-free of the identity domain (no real cross-package edge is created),
 exactly as the folded-in collector already did. Recordings + notes live in `meetings.data` JSONB

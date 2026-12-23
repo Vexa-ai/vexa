@@ -1,7 +1,7 @@
 /**
  * transcript.v1 — the TS view of the SEALED contract.
  *
- * SSOT is the JSON Schema at meetings/contracts/transcript.v1/transcript.schema.json
+ * SSOT is the JSON Schema at meetings/shared/contracts/transcript.v1/transcript.schema.json
  * (Draft 2020-12). This is the pipeline's typed view of that schema's TranscriptSegment
  * + the sink port it emits to; the replay golden (pipeline-conformance.test.ts) validates
  * the pipeline's actual output against the SSOT, so this view can never silently drift.

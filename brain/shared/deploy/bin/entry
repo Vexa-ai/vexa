@@ -4,9 +4,9 @@ set -e
 cd /app
 case "${1:-api}" in
   api)
-    : "${BRAIN_SCHEMA_SEQ:=$(cat deploy/SCHEMA_SEQ)}"; export BRAIN_SCHEMA_SEQ
+    : "${BRAIN_SCHEMA_SEQ:=$(cat shared/deploy/SCHEMA_SEQ)}"; export BRAIN_SCHEMA_SEQ
     exec python core/api/server.py;;
-  migrate)     exec deploy/bin/migrate;;
-  verify)      exec deploy/bin/verify;;
+  migrate)     exec shared/deploy/bin/migrate;;
+  verify)      exec shared/deploy/bin/verify;;
   *) echo "entry: unknown role $1 (api|migrate|verify)" >&2; exit 2;;
 esac

@@ -171,7 +171,7 @@ def test_a_path_parameter_is_an_argument_without_being_declared():
 
 def test_an_edge_owned_tool_needs_no_openapi():
     doc = {"contract": "mcp.tools.v1", "domain": "gateway", "source": "oss",
-           "owner": "core/gateway/services/mcp", "base_url_env": None, "served_at": None,
+           "owner": "meetings/clients/mcp", "base_url_env": None, "served_at": None,
            "depends_on": ["identity"],
            "tools": [{"name": "vexa_overview", "identity": "none", "auth": "subject", "requires": ["identity"],
                       "route": None}]}

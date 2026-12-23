@@ -10,56 +10,56 @@ store (role `bots`, ADR-0049).
 
 > **Two copies of this contract id exist in the repository.** `core/agent/contracts/credential-broker.v1` is the one the
 > repository's own seal pins, and the one agent-api, the terminal and meeting-api are built against. This copy is the wire of the
-> broker under `core/brain/broker`, which is a later revision of the same service (it adds the hook routes, the sensor grants and
-> the connections erase route) and is pinned by `core/brain/broker.seal.json`. They keep one id because both are `credential-broker.v1`
+> broker under `brain/broker`, which is a later revision of the same service (it adds the hook routes, the sensor grants and
+> the connections erase route) and is pinned by `brain/broker.seal.json`. They keep one id because both are `credential-broker.v1`
 > on the wire: the callers' role names, the assertion format and the routes they share are the same, and the id is bound into
 > every stored credential's encryption (`store.py`), so renaming this copy would make stored credentials unreadable. Until the two
 > services are one, a change to a shared route is made in both copies.
 
 > **Two copies of this contract id exist in the repository.** `core/agent/contracts/credential-broker.v1` is the one the
 > repository's own seal pins, and the one agent-api, the terminal and meeting-api are built against. This copy is the wire of the
-> broker under `core/brain/broker`, which is a later revision of the same service (it adds the hook routes, the sensor grants and
-> the connections erase route) and is pinned by `core/brain/broker.seal.json`. They keep one id because both are `credential-broker.v1`
+> broker under `brain/broker`, which is a later revision of the same service (it adds the hook routes, the sensor grants and
+> the connections erase route) and is pinned by `brain/broker.seal.json`. They keep one id because both are `credential-broker.v1`
 > on the wire: the callers' role names, the assertion format and the routes they share are the same, and the id is bound into
 > every stored credential's encryption (`store.py`), so renaming this copy would make stored credentials unreadable. Until the two
 > services are one, a change to a shared route is made in both copies.
 
 > **Two copies of this contract id exist in the repository.** `core/agent/contracts/credential-broker.v1` is the one the
 > repository's own seal pins, and the one agent-api, the terminal and meeting-api are built against. This copy is the wire of the
-> broker under `core/brain/broker`, which is a later revision of the same service (it adds the hook routes, the sensor grants and
-> the connections erase route) and is pinned by `core/brain/broker.seal.json`. They keep one id because both are `credential-broker.v1`
+> broker under `brain/broker`, which is a later revision of the same service (it adds the hook routes, the sensor grants and
+> the connections erase route) and is pinned by `brain/broker.seal.json`. They keep one id because both are `credential-broker.v1`
 > on the wire: the callers' role names, the assertion format and the routes they share are the same, and the id is bound into
 > every stored credential's encryption (`store.py`), so renaming this copy would make stored credentials unreadable. Until the two
 > services are one, a change to a shared route is made in both copies.
 
 > **Two copies of this contract id exist in the repository.** `core/agent/contracts/credential-broker.v1` is the one the
 > repository's own seal pins, and the one agent-api, the terminal and meeting-api are built against. This copy is the wire of the
-> broker under `core/brain/broker`, which is a later revision of the same service (it adds the hook routes, the sensor grants and
-> the connections erase route) and is pinned by `core/brain/broker.seal.json`. They keep one id because both are `credential-broker.v1`
+> broker under `brain/broker`, which is a later revision of the same service (it adds the hook routes, the sensor grants and
+> the connections erase route) and is pinned by `brain/broker.seal.json`. They keep one id because both are `credential-broker.v1`
 > on the wire: the callers' role names, the assertion format and the routes they share are the same, and the id is bound into
 > every stored credential's encryption (`store.py`), so renaming this copy would make stored credentials unreadable. Until the two
 > services are one, a change to a shared route is made in both copies.
 
 > **Two copies of this contract id exist in the repository.** `core/agent/contracts/credential-broker.v1` is the one the
 > repository's own seal pins, and the one agent-api, the terminal and meeting-api are built against. This copy is the wire of the
-> broker under `core/brain/broker`, which is a later revision of the same service (it adds the hook routes, the sensor grants and
-> the connections erase route) and is pinned by `core/brain/broker.seal.json`. They keep one id because both are `credential-broker.v1`
+> broker under `brain/broker`, which is a later revision of the same service (it adds the hook routes, the sensor grants and
+> the connections erase route) and is pinned by `brain/broker.seal.json`. They keep one id because both are `credential-broker.v1`
 > on the wire: the callers' role names, the assertion format and the routes they share are the same, and the id is bound into
 > every stored credential's encryption (`store.py`), so renaming this copy would make stored credentials unreadable. Until the two
 > services are one, a change to a shared route is made in both copies.
 
 > **Two copies of this contract id exist in the repository.** `core/agent/contracts/credential-broker.v1` is the one the
 > repository's own seal pins, and the one agent-api, the terminal and meeting-api are built against. This copy is the wire of the
-> broker under `core/brain/broker`, which is a later revision of the same service (it adds the hook routes, the sensor grants and
-> the connections erase route) and is pinned by `core/brain/broker.seal.json`. They keep one id because both are `credential-broker.v1`
+> broker under `brain/broker`, which is a later revision of the same service (it adds the hook routes, the sensor grants and
+> the connections erase route) and is pinned by `brain/broker.seal.json`. They keep one id because both are `credential-broker.v1`
 > on the wire: the callers' role names, the assertion format and the routes they share are the same, and the id is bound into
 > every stored credential's encryption (`store.py`), so renaming this copy would make stored credentials unreadable. Until the two
 > services are one, a change to a shared route is made in both copies.
 
 > **Two copies of this contract id exist in the repository.** `core/agent/contracts/credential-broker.v1` is the one the
 > repository's own seal pins, and the one agent-api, the terminal and meeting-api are built against. This copy is the wire of the
-> broker under `core/brain/broker`, which is a later revision of the same service (it adds the hook routes, the sensor grants and
-> the connections erase route) and is pinned by `core/brain/broker.seal.json`. They keep one id because both are `credential-broker.v1`
+> broker under `brain/broker`, which is a later revision of the same service (it adds the hook routes, the sensor grants and
+> the connections erase route) and is pinned by `brain/broker.seal.json`. They keep one id because both are `credential-broker.v1`
 > on the wire: the callers' role names, the assertion format and the routes they share are the same, and the id is bound into
 > every stored credential's encryption (`store.py`), so renaming this copy would make stored credentials unreadable. Until the two
 > services are one, a change to a shared route is made in both copies.

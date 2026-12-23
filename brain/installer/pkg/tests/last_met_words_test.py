@@ -2,8 +2,8 @@
 state the Shell's read can end in; never met names what was searched; met opens that call. No fixed per-person strings. And pkg
 refuses words for a state the Shell does not know."""
 import json, os, sys, copy
-BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path[:0] = [BRAIN]
+BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+sys.path[:0] = [os.path.join(BRAIN, "installer")]
 from pkg.corepath import packages_root  # noqa: E402
 from pkg import disk
 from pkg.compiler import compile_package
@@ -35,7 +35,7 @@ check("the Person page's Last met links to that call", '"opens": {"read": "it", 
 check("no person is named in the words", not any(c in json.dumps(says) for c in ("@", "Gill")))
 
 import re, shutil, tempfile
-src = open(os.path.join(BRAIN, "pkg", "load.py")).read()
+src = open(os.path.join(BRAIN, "installer", "pkg", "load.py")).read()
 check("pkg knows the same six states the Shell does", all('"%s"' % k in src for k in ("never", "off", "cut", "hidden", "unread", "unknown"))
       and 'var SAYS = ["never", "off", "cut", "hidden", "unread", "unknown"]' in open(os.path.join(packages_root(), "1_shell", "ui", "host.js")).read())
 

@@ -10,11 +10,11 @@ So each domain declares its own routes beside its service, in a `routes.v1.json`
 as the `mcp.tools.v1` manifests and for the same reason: the domain that owns the door behind a
 route is the only one that can say what the route is and what it costs.
 
-    core/meetings/routes.v1.json                   46 rows
-    core/identity/routes.v1.json                   12
-    core/gateway/services/mcp/routes.v1.json      12
+    meetings/meeting-api/routes.v1.json                   46 rows
+    meetings/identity/routes.v1.json                   12
+    meetings/clients/mcp/routes.v1.json      12
     core/agent/routes.v1.json                      40   ← absent in the no-agents profile
-    core/gateway/services/gateway/routes.v1.json    2   the edge's OWN /health and /auth/me
+    meetings/gateway/routes.v1.json    2   the edge's OWN /health and /auth/me
 
 WHAT THIS MODULE REFUSES, and why each is a boot failure rather than a log line — every one of them
 is otherwise found by a person hitting a route that answers wrongly:
@@ -68,7 +68,7 @@ from dataclasses import dataclass, field
 from typing import Dict, FrozenSet, Iterable, Optional, Set, Tuple
 
 CONTRACT = "routes.v1"
-#: The scope vocabulary `docs/docs/authentication.mdx` defines. A manifest may not invent one: an
+#: The scope vocabulary `shared/docs/docs/authentication.mdx` defines. A manifest may not invent one: an
 #: unknown scope name would be a set no key can satisfy, which reads as a deny and looks like a
 #: policy decision somebody made on purpose.
 SCOPES = frozenset({"bot", "tx", "browser"})
@@ -113,10 +113,10 @@ def manifest_paths(repo_root: pathlib.Path) -> Dict[str, pathlib.Path]:
     """Where each domain's manifest lives. A map rather than a glob: a glob would silently pick up
     a manifest somebody dropped in a build directory, and silently MISS one whose service moved."""
     return {
-        "gateway": repo_root / "core/gateway/services/gateway/routes.v1.json",
-        "meetings": repo_root / "core/meetings/routes.v1.json",
-        "identity": repo_root / "core/identity/routes.v1.json",
-        "mcp": repo_root / "core/gateway/services/mcp/routes.v1.json",
+        "gateway": repo_root / "meetings/gateway/routes.v1.json",
+        "meetings": repo_root / "meetings/meeting-api/routes.v1.json",
+        "identity": repo_root / "meetings/identity/routes.v1.json",
+        "mcp": repo_root / "meetings/clients/mcp/routes.v1.json",
         "agent": repo_root / "core/agent/routes.v1.json",
         # The optional CRM: present only where CRM_API_URL names its door.
         "crm": repo_root / "core/crm/routes.v1.json",
@@ -379,7 +379,7 @@ def _repo_root() -> pathlib.Path:
     now — and the breakage is an import error at boot in one deployment shape and not another."""
     here = pathlib.Path(__file__).resolve()
     for p in here.parents:
-        if (p / "core" / "gateway").is_dir() and (p / "core" / "meetings").is_dir():
+        if (p / "meetings" / "gateway").is_dir() and (p / "meetings").is_dir():
             return p
     raise ManifestError(
         "cannot find the repository root from "

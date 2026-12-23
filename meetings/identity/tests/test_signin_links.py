@@ -100,7 +100,7 @@ def test_a_malformed_request_is_refused(client, link_ledger, body):
 
 def _contract():
     for parent in Path(__file__).resolve().parents:
-        p = parent / "contracts" / "signin.v1" / "signin.schema.json"
+        p = parent / "shared" / "contracts" / "signin.v1" / "signin.schema.json"
         if p.is_file():
             return json.loads(p.read_text(encoding="utf-8"))
     raise FileNotFoundError("signin.v1")

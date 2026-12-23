@@ -9,7 +9,7 @@ which calls this via an injected `transcribe(pcm, prompt)` fn — so whisper kno
 nothing of topology, naming, or confirmation.
 
 The request and the fields read from the answer are the
-[`transcription.v1`](../../contracts/transcription.v1) contract; `src/contract.test.ts` holds the client
+[`transcription.v1`](../../../shared/contracts/transcription.v1) contract; `src/contract.test.ts` holds the client
 to its goldens.
 
 - `isLowConfidenceSegment` drops acoustically-junk segments (bad logprob, high

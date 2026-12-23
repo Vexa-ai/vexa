@@ -12,13 +12,13 @@
     "isolatedModules": true,
     "baseUrl": ".",
     "paths": {
-      "@vexa/gmeet-capture": ["../../core/meetings/modules/gmeet-capture/src/index.ts"],
-      "@vexa/capture-codec": ["../../core/meetings/modules/capture-codec/src/index.ts"],
-      "@vexa/mixed-capture-core": ["../../core/meetings/modules/mixed-capture-core/src/index.ts"],
-      "@vexa/zoom-capture": ["../../core/meetings/modules/zoom-capture/src/index.ts"],
-      "@vexa/teams-capture": ["../../core/meetings/modules/teams-capture/src/index.ts"],
-      "@vexa/record-chunker": ["../../core/meetings/modules/record-chunker/src/index.ts"],
-      "@vexaai/transcript-rendering": ["../../packages/transcript-rendering/src/index.ts"]
+      "@vexa/gmeet-capture": ["../../bot/modules/gmeet-capture/src/index.ts"],
+      "@vexa/capture-codec": ["../../bot/modules/capture-codec/src/index.ts"],
+      "@vexa/mixed-capture-core": ["../../bot/modules/mixed-capture-core/src/index.ts"],
+      "@vexa/zoom-capture": ["../../bot/modules/zoom-capture/src/index.ts"],
+      "@vexa/teams-capture": ["../../bot/modules/teams-capture/src/index.ts"],
+      "@vexa/record-chunker": ["../../bot/modules/record-chunker/src/index.ts"],
+      "@vexaai/transcript-rendering": ["../transcript-rendering/src/index.ts"]
     }
   },
   "include": ["src/**/*.ts"]

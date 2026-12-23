@@ -1,6 +1,6 @@
 # mcp.tools.v1 — the MCP tools a domain serves, and the door behind each
 
-The MCP (`core/gateway/services/mcp`) is an edge, like the gateway: it asks each deployed domain what
+The MCP (`meetings/clients/mcp`) is an edge, like the gateway: it asks each deployed domain what
 it serves and presents the union as one tool surface (`vexa_mcp/manifest.py`). A domain declares its
 tools in an `mcp.tools.v1.json` beside its service (`core/agent/`, `core/flows/`). A private deployment
 mounts more as `*.mcp.tools.v1.json`; the loader stamps those `mounted`, and they compete for names with
@@ -17,6 +17,6 @@ whether a person may act).
 A manifest with a key this schema does not name is refused, so a new policy key is a contract change
 (lane:contract). The loader refuses the same things at boot.
 
-`node validate.mjs --check` checks the goldens and every manifest under `core/`, then that no tool name
+`node validate.mjs --check` checks the goldens and every manifest under `core/` and `meetings/`, then that no tool name
 is claimed twice and that there is at most one entitlement hook. Goldens: `Manifest.*` conform;
 `Refused.*` carry a manifest that must be refused and the reason.

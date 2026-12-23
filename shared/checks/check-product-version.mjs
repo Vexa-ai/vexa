@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
  * check-product-version.mjs — the product's version is written in one file, VERSION, and everywhere
- * else only where `node release/version.mjs set` writes it.
+ * else only where `node shared/checks/release/version.mjs set` writes it.
  *
- *   node scripts/check-product-version.mjs                exit 1 on a finding
- *   node scripts/check-product-version.mjs --root <dir>   check another checkout
+ *   node shared/checks/check-product-version.mjs                exit 1 on a finding
+ *   node shared/checks/check-product-version.mjs --root <dir>   check another checkout
  *
  * TWO RULES
- *   1. Every surface release/version.mjs lists reads what VERSION reads.
+ *   1. Every surface shared/checks/release/version.mjs lists reads what VERSION reads.
  *   2. A version DECLARED anywhere else fails, even when it is the right number today: the next
  *      release would leave it behind. DECLARATIONS below are the shapes that state "this is version
  *      X": a package manifest, a chart, a `version=` in code, a Vexa image tag, and a name or title
@@ -18,22 +18,23 @@
  * contract folders, tests, evals and fixtures, whose versions are other people's or invented, nor a
  * folder holding a `.gateignore`.
  *
- * ALLOWED PLACES — scripts/product-version.allow.json maps a file, or a folder ending in "/", to the
+ * ALLOWED PLACES — shared/checks/product-version.allow.json maps a file, or a folder ending in "/", to the
  * reason it states a version of its own. An entry that excuses nothing fails: remove it.
  */
 import { lstatSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { SURFACES, checkVersions, sourceVersion } from "../release/version.mjs";
+import { SURFACES, checkVersions, sourceVersion } from "./release/version.mjs";
 import { trackedFiles } from "./pinned-images.mjs";
 
-const DEFAULT_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-export const ALLOW_PATH = "scripts/product-version.allow.json";
+const DEFAULT_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+export const ALLOW_PATH = "shared/checks/product-version.allow.json";
 
 const NOT_READ = [
   /(^|\/)(uv\.lock|pnpm-lock\.yaml|package-lock\.json)$/,
-  /^releases\//,
-  /(^|\/)(contracts|golden|goldens|fixtures|tests|__tests__|eval)\//,
+  /^shared\/docs\/releases\//,
+  // The gateway's conformance package sits under tests/ but is a package: only its own test folders are not read.
+  /^(?!meetings\/gateway\/tests\/conformance\/(?!(.*\/)?(contracts|golden|goldens|fixtures|tests|__tests__|eval)\/)).*(^|\/)(contracts|golden|goldens|fixtures|tests|__tests__|eval)\//,
   /\.test\.[cm]?[jt]sx?$|_test\.py$|(^|\/)test_[^/]*$/,
 ];
 
@@ -57,7 +58,7 @@ function readText(root, file) {
   return text.includes("\0") ? null : text;
 }
 
-// The line numbers of `text` that release/version.mjs writes.
+// The line numbers of `text` that shared/checks/release/version.mjs writes.
 function surfaceLines(file, text) {
   const lines = new Set();
   for (const s of SURFACES) {
@@ -69,7 +70,7 @@ function surfaceLines(file, text) {
   return lines;
 }
 
-/** Every place that declares a version and is not one release/version.mjs writes. */
+/** Every place that declares a version and is not one shared/checks/release/version.mjs writes. */
 export function strayDeclarations(root = DEFAULT_ROOT) {
   const strays = [];
   let files = 0;
@@ -92,14 +93,14 @@ export function strayDeclarations(root = DEFAULT_ROOT) {
 }
 
 export function checkProductVersion(root = DEFAULT_ROOT) {
-  const errs = checkVersions(root).map((b) => `${b.file} reads ${b.found}, VERSION reads ${b.want}: run \`node release/version.mjs set ${b.want}\``);
+  const errs = checkVersions(root).map((b) => `${b.file} reads ${b.found}, VERSION reads ${b.want}: run \`node shared/checks/release/version.mjs set ${b.want}\``);
   const { strays, files } = strayDeclarations(root);
   const { allow } = JSON.parse(readFileSync(join(root, ALLOW_PATH), "utf8"));
   const used = new Set();
   for (const s of strays) {
     const key = Object.keys(allow).find((k) => (k.endsWith("/") ? s.file.startsWith(k) : s.file === k));
     if (key) { used.add(key); continue; }
-    errs.push(`${s.file}:${s.line} writes the version ${s.version} (${s.shape}). Drop the number, or add the place to SURFACES in release/version.mjs so a release writes it; a version that is not the product's goes in ${ALLOW_PATH} with its reason`);
+    errs.push(`${s.file}:${s.line} writes the version ${s.version} (${s.shape}). Drop the number, or add the place to SURFACES in shared/checks/release/version.mjs so a release writes it; a version that is not the product's goes in ${ALLOW_PATH} with its reason`);
   }
   for (const key of Object.keys(allow)) {
     if (!allow[key]) errs.push(`${ALLOW_PATH}: ${key} gives no reason`);

@@ -112,7 +112,7 @@
    "key": "DB_PASSWORD",
    "class": "required-explicit",
    "secret": true,
-   "description": "PostgreSQL password for the users/tokens store. No default: it read 'postgres' here and in the code, a value published in this repository, so every stack nobody configured shared one database password anyone could read. Unset or a published literal refuses the boot, the same refusal compose's postgres service makes (deploy/compose/docker-compose.yml). Required even when DATABASE_URL overrides the URL.",
+   "description": "PostgreSQL password for the users/tokens store. No default: it read 'postgres' here and in the code, a value published in this repository, so every stack nobody configured shared one database password anyone could read. Unset or a published literal refuses the boot, the same refusal compose's postgres service makes (meetings/shared/deploy/compose/docker-compose.yml). Required even when DATABASE_URL overrides the URL.",
    "forbidden_values": [
      "postgres",
      "password",
@@ -137,14 +137,14 @@
    "key": "DB_POOL_SIZE",
    "class": "defaulted",
    "default": "5",
-   "description": "SQLAlchemy async-engine pool_size (persistent connections per pod). Pure runtime override — reconcile with deploy/db-budget.json (Σ replicas × (pool_size + max_overflow) + reserved ≤ max_connections) on managed Postgres. #635.",
+   "description": "SQLAlchemy async-engine pool_size (persistent connections per pod). Pure runtime override — reconcile with meetings/shared/deploy/db-budget.json (Σ replicas × (pool_size + max_overflow) + reserved ≤ max_connections) on managed Postgres. #635.",
    "targets": []
   },
   {
    "key": "DB_MAX_OVERFLOW",
    "class": "defaulted",
    "default": "10",
-   "description": "SQLAlchemy async-engine max_overflow (burst connections above pool_size per pod). Pure runtime override — reconcile with deploy/db-budget.json. #635.",
+   "description": "SQLAlchemy async-engine max_overflow (burst connections above pool_size per pod). Pure runtime override — reconcile with meetings/shared/deploy/db-budget.json. #635.",
    "targets": []
   },
   {

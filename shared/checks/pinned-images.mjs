@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 /**
  * Every third-party container image a Vexa deploy surface pins: the one list that gate:image-licenses
- * audits for licence (image-licenses.json) and that .github/workflows/cve-scanning.yml scans for CVEs.
+ * audits for licence (shared/docs/licenses/image-licenses.json) and that .github/workflows/cve-scanning.yml scans for CVEs.
  * Reading both from here is what keeps the scanned set and the audited set from drifting apart.
  *
  * Where it looks, discovered rather than listed:
- *   • every compose file under deploy/ (any tracked `*compose*.yml`: the stack, its overlays, the
- *     transcription stack) and every Helm chart under deploy/helm/charts (values*.yaml and templates);
+ *   • every compose file under meetings/shared/deploy/ (any tracked `*compose*.yml`: the stack, its overlays, the
+ *     transcription stack) and every Helm chart under meetings/shared/deploy/helm/charts (values*.yaml and templates);
  *   • every tracked Dockerfile (`Dockerfile`, `Dockerfile.*`, `*.Dockerfile`), all stages: a builder
  *     stage's bytes feed the final image, and a base image is an input like any other;
- *   • `docker run` lines in the shell scripts and Makefiles under deploy/ (the dogfood rig's mail
+ *   • `docker run` lines in the shell scripts and Makefiles under meetings/shared/deploy/ (the dogfood rig's mail
  *     catcher), and non-recipe `*_IMAGE` variable assignments in those Makefiles.
  * Forms read: scalar `image: ref` (`${VAR:-default}` → default); structured Helm
  * `image: { repository, tag }` blocks; `FROM ref` with `ARG NAME=default` substituted; the image
@@ -17,14 +17,14 @@
  * gate skips it (the retiring dashboard, which this line does not build). Our own vexaai/* and vexa/*
  * images are built here, not third-party inputs, and are skipped.
  *
- * Usage: node scripts/pinned-images.mjs --json   → ["ref", …] (every distinct ref, sorted)
+ * Usage: node shared/checks/pinned-images.mjs --json   → ["ref", …] (every distinct ref, sorted)
  */
 import { readdirSync, readFileSync, existsSync, realpathSync } from "node:fs";
 import { join, dirname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 
-const DEFAULT_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const DEFAULT_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 // Tracked files, repo-relative, minus any under a `.gateignore` directory. Outside a git checkout
 // (a bare copy) every file on disk counts.
@@ -81,13 +81,13 @@ function dockerRunImage(command) {
 export function collectPinnedImages(root = DEFAULT_ROOT) {
   const rel = (p) => p.slice(root.length + 1);
   const files = trackedFiles(root);
-  const deployDir = (f) => f.startsWith("deploy/");
-  const chartFiles = files.filter((f) => /^deploy\/helm\/charts\/[^/]+\//.test(f));
-  const helmValueFiles = chartFiles.filter((f) => /^deploy\/helm\/charts\/[^/]+\/values[^/]*\.ya?ml$/.test(f))
+  const deployDir = (f) => /^(deploy|meetings\/shared\/deploy|meetings\/transcription\/deploy)\//.test(f);
+  const chartFiles = files.filter((f) => /^meetings\/shared\/deploy\/helm\/charts\/[^/]+\//.test(f));
+  const helmValueFiles = chartFiles.filter((f) => /^meetings\/shared\/deploy\/helm\/charts\/[^/]+\/values[^/]*\.ya?ml$/.test(f))
     .map((f) => join(root, f));
   const deployFiles = [
     ...files.filter((f) => deployDir(f) && /compose[^/]*\.ya?ml$/i.test(basename(f))),
-    ...chartFiles.filter((f) => /^deploy\/helm\/charts\/[^/]+\/(values[^/]*|templates\/[^/]+)\.ya?ml$/.test(f)),
+    ...chartFiles.filter((f) => /^meetings\/shared\/deploy\/helm\/charts\/[^/]+\/(values[^/]*|templates\/[^/]+)\.ya?ml$/.test(f)),
   ].map((f) => join(root, f));
   const found = new Map();
   // Images this repository BUILDS (`docker build … -t name:tag` in a workflow, Makefile or script) are

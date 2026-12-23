@@ -12,7 +12,7 @@ import subprocess
 
 from workspace_store_wiring_test import ROOT, _service
 
-MINT = ROOT / "deploy" / "compose" / "mint-dev-env.sh"
+MINT = ROOT / "meetings" / "shared" / "deploy" / "compose" / "mint-dev-env.sh"
 
 
 def _env(block: str, key: str):

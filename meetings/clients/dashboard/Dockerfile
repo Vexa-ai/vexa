@@ -1,39 +1,39 @@
 # Build from the repository root, with BuildKit (the default builder):
 #
-#   docker build -f services/dashboard/Dockerfile \
+#   docker build -f meetings/clients/dashboard/Dockerfile \
 #     --build-arg VEXA_API_URL=http://<gateway-service>:<port> .
 #
 # VEXA_API_URL is required: the /b and /ws rewrites are baked into the build and
 # must match the runtime VEXA_API_URL (docker-entrypoint.sh checks it is set).
-# The build context is filtered by services/dashboard/Dockerfile.dockerignore,
+# The build context is filtered by meetings/clients/dashboard/Dockerfile.dockerignore,
 # which BuildKit uses instead of the repository-root .dockerignore.
-# The release identity comes from deploy/helm/charts/vexa/Chart.yaml appVersion
+# The release identity comes from meetings/shared/deploy/helm/charts/vexa/Chart.yaml appVersion
 # (NEXT_PUBLIC_VEXA_OSS_VERSION, if passed, must equal it).
 
 # Build stage
 FROM node:20-alpine AS builder
 
-WORKDIR /workspace/services/dashboard
+WORKDIR /workspace/meetings/clients/dashboard
 
 # Copy transcript-rendering built package
-COPY packages/transcript-rendering/package.json /workspace/packages/transcript-rendering/package.json
-COPY packages/transcript-rendering/dist/ /workspace/packages/transcript-rendering/dist/
+COPY meetings/clients/transcript-rendering/package.json /workspace/meetings/clients/transcript-rendering/package.json
+COPY meetings/clients/transcript-rendering/dist/ /workspace/meetings/clients/transcript-rendering/dist/
 
 # Install the exact dependency graph committed with the dashboard. The package
 # is copied to the same relative location expected by the manifests.
-COPY services/dashboard/package.json services/dashboard/package-lock.json ./
+COPY meetings/clients/dashboard/package.json meetings/clients/dashboard/package-lock.json ./
 RUN npm ci --ignore-scripts
 # Ensure transcript-rendering is physically copied (not symlinked)
 RUN rm -rf node_modules/@vexaai/transcript-rendering && \
-    cp -r /workspace/packages/transcript-rendering node_modules/@vexaai/transcript-rendering
+    cp -r /workspace/meetings/clients/transcript-rendering node_modules/@vexaai/transcript-rendering
 
 # Copy source code
-COPY services/dashboard/src ./src
-COPY services/dashboard/public ./public
-COPY services/dashboard/scripts ./scripts
-COPY services/dashboard/next.config.ts services/dashboard/tsconfig.json services/dashboard/postcss.config.mjs services/dashboard/eslint.config.mjs ./
-COPY services/dashboard/components.json ./
-COPY deploy/helm/charts/vexa/Chart.yaml /repo/deploy/helm/charts/vexa/Chart.yaml
+COPY meetings/clients/dashboard/src ./src
+COPY meetings/clients/dashboard/public ./public
+COPY meetings/clients/dashboard/scripts ./scripts
+COPY meetings/clients/dashboard/next.config.ts meetings/clients/dashboard/tsconfig.json meetings/clients/dashboard/postcss.config.mjs meetings/clients/dashboard/eslint.config.mjs ./
+COPY meetings/clients/dashboard/components.json ./
+COPY meetings/shared/deploy/helm/charts/vexa/Chart.yaml /repo/meetings/shared/deploy/helm/charts/vexa/Chart.yaml
 
 # Version disclosure (NEXT_PUBLIC_VEXA_OSS_VERSION + RELEASE_DATE).
 #
@@ -63,10 +63,10 @@ ENV NODE_ENV=production
 RUN addgroup --system --gid 1001 nodejs
 RUN adduser --system --uid 1001 nextjs
 
-COPY --from=builder /workspace/services/dashboard/public ./public
-COPY --from=builder --chown=nextjs:nodejs /workspace/services/dashboard/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /workspace/services/dashboard/.next/static ./.next/static
-COPY --chown=nextjs:nodejs services/dashboard/docker-entrypoint.sh ./docker-entrypoint.sh
+COPY --from=builder /workspace/meetings/clients/dashboard/public ./public
+COPY --from=builder --chown=nextjs:nodejs /workspace/meetings/clients/dashboard/.next/standalone ./
+COPY --from=builder --chown=nextjs:nodejs /workspace/meetings/clients/dashboard/.next/static ./.next/static
+COPY --chown=nextjs:nodejs meetings/clients/dashboard/docker-entrypoint.sh ./docker-entrypoint.sh
 
 USER nextjs
 

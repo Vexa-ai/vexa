@@ -1,6 +1,6 @@
 """The meeting-bundle.v1 golden bundles — how each is made, in one place.
 
-`deploy/contracts/meeting-bundle.v1/golden/bundles/*.zip` are written by the SHIPPED exporter from the
+`meetings/shared/contracts/meeting-bundle.v1/golden/bundles/*.zip` are written by the SHIPPED exporter from the
 fixed inputs below, and `golden/refused/*.zip` are hand-made archives each breaking one rule. The
 conformance test (`test_meeting_bundle_contract.py`) rebuilds every one and requires the committed
 bytes to be identical, so a golden can only change with the code that writes it; the Node validator
@@ -19,9 +19,9 @@ from pathlib import Path
 
 from meeting_api.bundle import MediaBlob, write_bundle, write_parts
 
-CONTRACT_DIR = next(p / "deploy" / "contracts" / "meeting-bundle.v1"
+CONTRACT_DIR = next(p / "meetings" / "shared" / "contracts" / "meeting-bundle.v1"
                     for p in Path(__file__).resolve().parents
-                    if (p / "deploy" / "contracts" / "meeting-bundle.v1").is_dir())
+                    if (p / "meetings" / "shared" / "contracts" / "meeting-bundle.v1").is_dir())
 GOLDEN = CONTRACT_DIR / "golden"
 
 # Fixed identities so the bytes are reproducible. The deployment id is what `deployment_id()` derives

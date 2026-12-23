@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { SERVICE_MODULES, SURFACES, VERSION_FILE, checkVersions, setVersion, sourceVersion } from "./version.mjs";
-import { guardTree } from "../scripts/test-tree.mjs";
+import { guardTree } from "../test-tree.mjs";
 
 guardTree();
 
@@ -13,7 +13,7 @@ test("every version surface of this tree reads what VERSION reads", () => {
 });
 
 function copyTree() {
-  const real = join(dirname(new URL(import.meta.url).pathname), "..");
+  const real = join(dirname(new URL(import.meta.url).pathname), "..", "..", "..");
   const dir = mkdtempSync(join(tmpdir(), "vexa-version-"));
   for (const f of [VERSION_FILE, ...new Set(SURFACES.map((s) => s.file))]) {
     mkdirSync(dirname(join(dir, f)), { recursive: true });
@@ -24,22 +24,22 @@ function copyTree() {
 
 test("a surface left behind is named, with what it says and what VERSION says", () => {
   const dir = copyTree();
-  const p = join(dir, "deploy/helm/charts/vexa/Chart.yaml");
+  const p = join(dir, "meetings/shared/deploy/helm/charts/vexa/Chart.yaml");
   writeFileSync(p, readFileSync(p, "utf8").replace(/^appVersion:.*$/m, 'appVersion: "9.9.9"'));
   const bad = checkVersions(dir);
   assert.equal(bad.length, 1);
-  assert.equal(bad[0].file, "deploy/helm/charts/vexa/Chart.yaml");
+  assert.equal(bad[0].file, "meetings/shared/deploy/helm/charts/vexa/Chart.yaml");
   assert.equal(bad[0].found, "9.9.9");
   assert.equal(bad[0].want, sourceVersion(dir));
 });
 
 test("set writes one version to VERSION and every surface, and nothing else changes", () => {
   const dir = copyTree();
-  const before = readFileSync(join(dir, "docs/docs/changelog.mdx"), "utf8");
+  const before = readFileSync(join(dir, "shared/docs/docs/changelog.mdx"), "utf8");
   setVersion("1.2.3", dir);
   assert.equal(sourceVersion(dir), "1.2.3");
   assert.deepEqual(checkVersions(dir), []);
-  const after = readFileSync(join(dir, "docs/docs/changelog.mdx"), "utf8");
+  const after = readFileSync(join(dir, "shared/docs/docs/changelog.mdx"), "utf8");
   assert.equal(after.split("\n").length, before.split("\n").length);
   assert.equal(readFileSync(join(dir, VERSION_FILE), "utf8"), "1.2.3\n");
   assert.equal(JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).version, "1.2.3");

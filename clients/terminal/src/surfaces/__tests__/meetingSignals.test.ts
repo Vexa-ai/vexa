@@ -1,6 +1,6 @@
 /** Transcript signals reach the terminal on the shared `/ws` socket (ws.v1 `meeting.signals`).
  *
- *  Pinned to the sealed golden (vendored from core/gateway/contracts/ws.v1/golden), and the socket
+ *  Pinned to the sealed golden (vendored from meetings/shared/contracts/ws.v1/golden), and the socket
  *  side: a meeting view that wants signals sends ONE `subscribe` naming `streams:["signals"]` (never
  *  the transcript a second time — the view already reads it over its own feed), re-sends it after a
  *  reconnect, and unsubscribes when the last viewer leaves. */

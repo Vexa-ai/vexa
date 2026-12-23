@@ -27,7 +27,7 @@ from runtime_kernel.profiles import NODE_NAME_ENV, Runnable
 
 from _profiles import agent, bot
 
-CONTRACT = Path(__file__).resolve().parents[1] / "contracts" / "runtime.v1"
+CONTRACT = Path(__file__).resolve().parents[2] / "shared" / "contracts" / "runtime.v1"
 SCHEMA = json.loads((CONTRACT / "runtime.schema.json").read_text())
 NODES = ["lke100001-200002-0a1b2c3d0000", "lke100001-200002-4e5f6a7b0000"]
 TERM = {"weight": 100, "preference": {"matchExpressions": [

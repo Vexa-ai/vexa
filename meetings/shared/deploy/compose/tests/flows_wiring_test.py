@@ -18,8 +18,8 @@ import pytest
 import re
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
-COMPOSE = ROOT / "deploy" / "compose" / "docker-compose.yml"
+ROOT = Path(__file__).resolve().parents[5]
+COMPOSE = ROOT / "meetings" / "shared" / "deploy" / "compose" / "docker-compose.yml"
 
 
 def _service(name: str) -> str:
@@ -36,7 +36,7 @@ def _service(name: str) -> str:
 
 def test_the_stack_defines_a_flows_api_service():
     block = _service("flows-api")
-    assert "context: ../.." in block, "flows' image builds from the repo root (it COPYs behavior/)"
+    assert "context: ../../../.." in block, "flows' image builds from the repo root (it COPYs behavior/)"
     assert "core/flows/Dockerfile" in block
     assert "flows_integrations.flows_api" in block, "the api entrypoint is a command override"
 

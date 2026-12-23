@@ -10,7 +10,7 @@ su, app = fresh_db("core_decl_diff"); w = World("core_decl_diff", su, app); C = 
 OP = w.person(9811, J({"kind": "Person", "name": "operator"}))
 w.mk(OP, "INSERT INTO node (id, body) VALUES (%s, 'all')", (ALL,))
 su.execute("INSERT INTO core_operator_id (id) VALUES (%s) ON CONFLICT DO NOTHING", (OP,))
-spec = importlib.util.spec_from_file_location("decldiff", os.path.join(REPO, "deploy", "rollout", "declaration-diff.py"))
+spec = importlib.util.spec_from_file_location("decldiff", os.path.join(REPO, "shared", "deploy", "rollout", "declaration-diff.py"))
 D = importlib.util.module_from_spec(spec); spec.loader.exec_module(D)
 DSN = dsn("core_decl_diff", "core_app", APP_PW)
 

@@ -142,7 +142,7 @@ def test_the_runtime_binds_a_room_mount_read_only(tmp_path):
     import importlib.util
     import sys
 
-    mounts_py = Path(__file__).resolve().parents[2] / "runtime" / "src" / "runtime_kernel" / "mounts.py"
+    mounts_py = Path(__file__).resolve().parents[3] / "meetings" / "runtime" / "src" / "runtime_kernel" / "mounts.py"
     name = "runtime_kernel_mounts_under_test"
     spec = importlib.util.spec_from_file_location(name, mounts_py)
     assert spec and spec.loader, mounts_py

@@ -101,14 +101,14 @@ for (const f of readdirSync(join(HERE, "golden")).filter((n) => n.endsWith(".jso
 
 // Every manifest in the repository, and their union as the edge assembles it.
 const manifests = [];
-(function walk(dir) {
+for (const top of ["core", "meetings"]) (function walk(dir) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     if (e.name.startsWith(".") || ["node_modules", "dist", "__pycache__"].includes(e.name)) continue;
     const p = join(dir, e.name);
     if (e.isDirectory()) walk(p);
     else if (e.name === "routes.v1.json") manifests.push(p);
   }
-})(join(REPO, "core"));
+})(join(REPO, top));
 const owner = new Map();
 for (const p of manifests.sort()) {
   const doc = JSON.parse(readFileSync(p, "utf8"));
@@ -125,6 +125,6 @@ for (const p of manifests.sort()) {
     owner.set(key, where);
   }
 }
-if (!manifests.length) bad("no routes.v1.json found under core/");
+if (!manifests.length) bad("no routes.v1.json found under core/ or meetings/");
 console.log(failed ? `routes.v1: ${failed} FAILED` : `routes.v1: ${checked} goldens conform; ${manifests.length} manifests (${owner.size} rows) hold`);
 process.exit(failed ? 1 : 0);
