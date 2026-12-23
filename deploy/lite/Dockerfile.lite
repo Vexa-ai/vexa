@@ -106,16 +106,14 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get inst
       supervisor postgresql-client \
       xvfb fluxbox \
       pulseaudio xdotool xclip socat ffmpeg libsndfile1 \
-      curl git ca-certificates unzip \
+      curl git ca-certificates unzip gpgv \
  && usermod -aG pulse-access root 2>/dev/null || true \
  && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # The aws CLI: a signed-in bot restores its stored browser session with `aws s3` (@vexa/remote-browser
-# session-store.ts). AWS's own v2 installer, as in the bot's image: the Ubuntu archive has no awscli.
-RUN set -eu; \
-    curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-$(uname -m).zip" -o /tmp/awscliv2.zip; \
-    unzip -q /tmp/awscliv2.zip -d /tmp; /tmp/aws/install; \
-    rm -rf /tmp/aws /tmp/awscliv2.zip; aws --version
+# session-store.ts). AWS's own v2 installer, as in the bot's image (the Ubuntu archive has no awscli),
+# run only once AWS's signature on it is checked.
+RUN --mount=type=bind,source=deploy/aws-cli,target=/mnt/aws-cli sh /mnt/aws-cli/install.sh
 
 # Valkey 8.1.9 (BSD-3) — the internal cache/stream store, glibc-matched from valkey-builder. Ships
 # valkey-server + valkey-cli on PATH (supervisord runs valkey-server; healthchecks use valkey-cli),
