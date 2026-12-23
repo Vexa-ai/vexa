@@ -12,7 +12,7 @@ from vexa_meeting_api.bots.spawn.sql.meeting_rows import _row_to_dict
 from vexa_meeting_api.bots.spawn.stop_timing import (
     BOT_WROTE_AT, quiet_since, reconcile_grace_for_status, STOP_REQUESTED_AT,
 )
-from vexa_meeting_api.meeting.tables import stale_requested
+from vexa_meeting_api.meeting.tables.stale_requested import stale_requested
 from vexa_meeting_api.meeting.tables.models import Meeting, MeetingSession
 from vexa_meeting_api.meeting.tables.statuses import BOT_RUNNING_STATUSES
 

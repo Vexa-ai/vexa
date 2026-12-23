@@ -12,7 +12,7 @@ from vexa_meeting_api.bots.lifecycle.meet_respawn.decision import bot_not_heard,
 from vexa_meeting_api.bots.spawn.hot_launches import merge_data
 from vexa_meeting_api.bots.spawn.ports.meeting_rows import both_heard
 from vexa_meeting_api.bots.spawn.ports.seats import SEAT_STATUSES
-from vexa_meeting_api.meeting.tables import stale_requested
+from vexa_meeting_api.meeting.tables.stale_requested import stale_requested
 from vexa_meeting_api.meeting.tables.models import Meeting, MeetingSession
 
 

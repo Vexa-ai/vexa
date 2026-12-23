@@ -8,12 +8,10 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import and_, case, event, exists, func, inspect, true
+from sqlalchemy import and_, exists, func, true
 
 from vexa_meeting_api.meeting.tables.models import Meeting, MeetingSession
-
-
-REQUESTED_STALE_S = 3600.0
+from vexa_meeting_api.meeting.tables.statuses import REQUESTED_STALE_S
 
 
 def stale_requested(*, aged: bool = True) -> Any:
@@ -25,15 +23,3 @@ def stale_requested(*, aged: bool = True) -> Any:
         func.coalesce(Meeting.updated_at, func.timezone("UTC", func.now())) < cutoff if aged else true(),
         ~exists().where(MeetingSession.meeting_id == Meeting.id),
     )
-
-
-@event.listens_for(Meeting, "before_update")
-def _keep_the_age_of_a_start(mapper, connection, m) -> None:
-    """The row's age is judged by ``updated_at``, the time of its start. A write that leaves it
-    ``requested`` (a title, a calendar's event, a sweep's mark) does not renew that time."""
-    columns = inspect(m).attrs
-    if m.status != "requested" or columns.status.history.has_changes() or columns.updated_at.history.added:
-        return
-    m.updated_at = case(
-        (exists().where(MeetingSession.meeting_id == Meeting.id), func.now()),
-        else_=func.coalesce(Meeting.updated_at, func.now()))

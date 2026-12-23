@@ -13,3 +13,6 @@ BOT_RUNNING_STATUSES = frozenset({
 #: The bot has NOT yet reached the meeting. `needs_help` is one: it is an escalation on the way in
 #: (`joining`/`awaiting_admission` → `needs_help` → `active`|`failed`), never a live state.
 PRE_ACTIVE_STATUSES = frozenset({"requested", "joining", "awaiting_admission", "needs_help"})
+
+#: A `requested` row with no session and no change for this many seconds has no bot (`stale_requested.py`).
+REQUESTED_STALE_S = 3600.0

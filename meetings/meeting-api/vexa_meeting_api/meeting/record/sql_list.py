@@ -119,7 +119,7 @@ class SqlMeetingList:
 
         from vexa_meeting_api.outputs.transcripts.models import Meeting
         from vexa_meeting_api.doors.outbound.stored_text import Budget
-        from vexa_meeting_api.meeting.tables import stale_requested
+        from vexa_meeting_api.meeting.tables.stale_requested import stale_requested
         from vexa_meeting_api.meeting.record.projection import DEFAULT_LIST_LIMIT, LIST_PIN_STATUSES, has_capture, project_list_data
 
         async with self._session_factory() as db:

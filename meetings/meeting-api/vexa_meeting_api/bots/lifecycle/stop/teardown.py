@@ -16,7 +16,7 @@ from vexa_meeting_api.bots.lifecycle.stop.ports import StopRows, Workloads
 from vexa_meeting_api.bots.spawn.ports import WORKLOAD_LEFT, WorkloadUnknown, quiet_since
 from vexa_meeting_api.doors.outbound.runtime_fault import for_log
 from vexa_meeting_api.machinery.infra.logs import log_event
-from vexa_meeting_api.meeting.tables import REQUESTED_STALE_S
+from vexa_meeting_api.meeting.tables.statuses import REQUESTED_STALE_S
 from vexa_meeting_api.meeting.tables.statuses import PRE_ACTIVE_STATUSES
 
 #: Waits between tries to delete a workload whose row ends once it is gone.

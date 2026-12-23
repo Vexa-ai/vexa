@@ -10,7 +10,7 @@ from vexa_meeting_api.bots.spawn.hot_launches import merge_data
 from vexa_meeting_api.bots.spawn.ports.meeting_rows import both_heard
 from vexa_meeting_api.bots.spawn.ports.seats import SEAT_STATUSES
 from vexa_meeting_api.bots.spawn.stop_timing import quiet_since
-from vexa_meeting_api.meeting.tables import REQUESTED_STALE_S
+from vexa_meeting_api.meeting.tables.statuses import REQUESTED_STALE_S
 
 
 class MeetingTable:

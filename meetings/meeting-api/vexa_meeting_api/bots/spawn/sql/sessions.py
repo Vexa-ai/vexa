@@ -6,8 +6,7 @@ from typing import Optional
 from sqlalchemy import func, select
 
 from vexa_meeting_api.bots.spawn.sql.meeting_rows import _row_to_dict
-from vexa_meeting_api.meeting.tables import new_session
-from vexa_meeting_api.meeting.tables.models import Meeting, MeetingSession
+from vexa_meeting_api.meeting.tables.models import Meeting, MeetingSession, new_session
 
 
 class SqlSessions:

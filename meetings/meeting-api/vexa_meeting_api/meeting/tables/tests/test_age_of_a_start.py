@@ -10,7 +10,7 @@ pytest.importorskip("sqlalchemy")
 from sqlalchemy import inspect  # noqa: E402
 from sqlalchemy.orm import make_transient_to_detached  # noqa: E402
 
-from vexa_meeting_api.meeting.tables import Meeting  # noqa: E402
+from vexa_meeting_api.meeting.tables.models import Meeting  # noqa: E402
 
 STARTED = datetime(2026, 1, 1, 12, 0)
 
