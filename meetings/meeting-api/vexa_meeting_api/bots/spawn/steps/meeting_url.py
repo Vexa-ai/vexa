@@ -70,7 +70,7 @@ def teams_id_needs_meeting_url(native_meeting_id: str) -> bool:
 #: The caller names the host through the api.v1 ``teams_base_host`` field (the MCP link parser
 #: fills it from the link it parsed) and the bot's browser then navigates it — so this is an
 #: ALLOWLIST, not a passthrough. An arbitrary host here is the same SSRF surface
-#: ``_validate_meeting_url`` guards on the URL path, and it would also aim an anonymous join at a
+#: ``validate_meeting_url`` guards on the URL path, and it would also aim an anonymous join at a
 #: look-alike page. ``teams.microsoft.com`` is the default when the caller names nothing.
 _TEAMS_HOST_SUFFIXES = TEAMS_HOST_SUFFIXES
 
