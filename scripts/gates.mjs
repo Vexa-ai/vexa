@@ -24,7 +24,7 @@ import { checkVendorPayload, NATIVE_DIR } from "./check-vendor-payload.mjs";
 import { checkHostDemands, LEDGER_PATH as HOST_DEMANDS_LEDGER, TABLE_DOC as HOST_DEMANDS_TABLE } from "./check-host-demands.mjs";
 import { checkPythonLicenses, INDEX_FILE as PY_LICENSE_INDEX } from "./check-python-licenses.mjs";
 import { collectPinnedImages, trackedFiles, isDockerfile } from "./pinned-images.mjs";
-import { npmLockInventory } from "./npm-locks.mjs";
+import { LICENCE_LOCKS, npmLockInventory } from "./npm-locks.mjs";
 import { checkVersions } from "../release/version.mjs";
 import { MINT_VERSION, judgeMintOutput } from "./check-docs-links.mjs";
 import { sourceFiles, suspects } from "./import-graph.mjs";
@@ -589,13 +589,14 @@ function gateLicenses() {
   // index does not describe them (S73). Each such lock is folded into the same index and classified by
   // the same rules, exceptions included.
   let lockInv;
-  try { lockInv = npmLockInventory(ROOT); }
+  try { lockInv = npmLockInventory(ROOT, LICENCE_LOCKS); }
   catch (e) { return fail([`npm lockfiles: could not be read — ${errText(e).slice(0, 400)}`]); }
   let lockAdded = 0;
   for (const p of lockInv.packages) {
     const list = (data[p.license] ||= []);
-    if (list.some((q) => q.name === p.name)) continue;
-    list.push({ name: p.name, versions: [p.version], from: p.locks });
+    // A Cat X package is kept whatever else shares its name: its row below admits one version in one lock.
+    if (classifyLicense(p.license) !== "X" && list.some((q) => q.name === p.name)) continue;
+    list.push({ name: p.name, versions: [p.version], from: p.locks, lock: true });
     lockAdded++;
   }
   const exFile = join(ROOT, "license-exceptions.json");
@@ -607,6 +608,11 @@ function gateLicenses() {
   // resolution is a human reading the licence file the package actually ships and recording what it
   // says. `undeclared` is that record; anything not in it still fails, exactly as Cat B does.
   const undeclared = exFileData.undeclared || [];
+  // An interim row admits one exact version of a Category X package in one npm lock, until the package or
+  // the lock is gone. It never covers another version, another lock or the pnpm tree.
+  const interim = (exFileData.interimCategoryX || []).filter((e) => e.ecosystem === "npm");
+  const admittedX = (p, lic) => p.lock === true && p.from.every((f) => interim.some((e) =>
+    p.name.startsWith(e.package) && e.version === p.versions[0] && e.license === lic && e.lock === f));
   const listedIn = (list, name) => list.some((e) => name === e.package || name.startsWith(e.package));
   const excepted = (name) => listedIn(exceptions, name);
   const bad = [], flagged = [];
@@ -626,7 +632,12 @@ function gateLicenses() {
       else flagged.push(`${lic} (${names.join(", ")})`);
       continue;
     }
-    if (cat === "X") { bad.push(`FORBIDDEN (Cat X) ${lic}: ${names.join(", ")} — replace this dependency`); continue; }
+    if (cat === "X") {
+      const forbidden = pkgs.filter((p) => !admittedX(p, lic)).map((p) => p.name);
+      if (forbidden.length) bad.push(`FORBIDDEN (Cat X) ${lic}: ${forbidden.join(", ")} — replace this dependency`);
+      else flagged.push(`${lic} (${names.join(", ")}, interim)`);
+      continue;
+    }
     if (lic === "Unknown") {
       const unlisted = names.filter((n) => !listedIn(undeclared, n));
       if (unlisted.length) bad.push(`no licence declared by: ${unlisted.join(", ")} — read the package's own licence file and log it in license-exceptions.json (undeclared), or replace the dep`);

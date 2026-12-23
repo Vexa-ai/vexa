@@ -85,6 +85,18 @@
       "license": "BSD-2-Clause",
       "disposition": "sidecar",
       "note": "The transcription stack's load balancer (deploy/transcription/docker-compose*.yml, nginx:alpine-slim, pinned by digest). nginx is BSD-2-Clause, Category A; operator-pulled and not redistributed."
+    },
+    {
+      "name": "caddy",
+      "license": "Apache-2.0",
+      "disposition": "base-image",
+      "note": "Base of brain-edge (core/brain/deploy/edge/Dockerfile), pinned by tag and digest. Caddy is Apache-2.0, Category A."
+    },
+    {
+      "name": "alpine",
+      "license": "MIT",
+      "disposition": "base-image",
+      "note": "Base of brain-pooler (core/brain/deploy/pooler/Dockerfile), pinned by tag and digest. Alpine's build scripts and package recipes are MIT; its packages are aggregated, not linked by Vexa, and are inventoried by the image scan, as for the other base images."
     }
   ],
   "bundled": [

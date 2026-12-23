@@ -655,6 +655,23 @@ test("licenses RED: a Cat X package in the terminal's npm lock is forbidden", ()
   assert.match(r.out, /FORBIDDEN \(Cat X\) LGPL-3\.0-only: zod/);
 });
 
+// The hosted dashboard is out of the per-directory gates (ADR-0007) but still in the product, so its
+// lock is read too, and its Cat X rows admit one version in one lock.
+test("licenses RED: a Cat X package in the dashboard's npm lock is forbidden", () => {
+  const r = withEdited("services/dashboard/package-lock.json",
+    /("node_modules\/zustand": \{[^}]*?"license": ")MIT(")/, "$1LGPL-3.0-only$2", () => runGate("licenses"));
+  assert.equal(r.green, false, "the dashboard's npm lock was not read");
+  assert.match(r.out, /FORBIDDEN \(Cat X\) LGPL-3\.0-only: zustand/);
+});
+
+test("licenses RED: an interim npm row admits its own version and its own lock only", () => {
+  const row = (from, to) => withEdited("license-exceptions.json", from, to, () => runGate("licenses"));
+  const version = row(/("@img\/sharp-libvips-",\s*"version": ")[^"]+/, "$19.9.9");
+  assert.match(version.out, /FORBIDDEN \(Cat X\) LGPL-3\.0-or-later: @img\/sharp-libvips-/);
+  const lock = row(/("@img\/sharp-libvips-"[^}]*?"lock": ")[^"]+/, "$1clients/terminal/package-lock.json");
+  assert.match(lock.out, /FORBIDDEN \(Cat X\) LGPL-3\.0-or-later: @img\/sharp-libvips-/);
+});
+
 // ── gate:dataflow sees key-value writes, and refuses an op it cannot see (S60, ADR-0042) ───────────
 
 // Change the sandbox's chart, re-seal it and regenerate its projection (so only the change is
