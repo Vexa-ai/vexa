@@ -17,6 +17,10 @@ constraints learned the hard way in the extension's offscreen document). `instal
 patches `RTCPeerConnection` so each remote participant's audio track is mirrored into a hidden
 `<audio data-vexa-injected>` element, exposing per-participant streams that Zoom/Teams hide in the DOM.
 
+`createMixWatch` tells a chain that stands still from a quiet meeting: a running `AudioContext` moves
+its clock and calls the capture back whether or not anyone speaks. The bot asks it on every rescan and
+replaces a chain that stands still (every other time on a context that needs no output device).
+
 `installTeamsCodecGuard` keeps a Teams call on Opus: it wraps `fetch` at document start and, in
 every 200 response from Teams' calling config (`/config/v<N>/`), switches off each enabled
 `audioWasmCodec` block. Left on, that block moves the call to Microsoft's own codecs (SATIN/MUCH,
@@ -31,7 +35,7 @@ reads `getStats()` on the hooked peer connections and logs the negotiated inboun
 Recording (the mix → `recording.v1`) is a separate concern, not here.
 
 ## Surface
-`createMixedAudioCapture` · `installRemoteAudioHook` · `installTeamsCodecGuard` ·
+`createMixedAudioCapture` · `createMixWatch` · `newCaptureContext` · `installRemoteAudioHook` · `installTeamsCodecGuard` ·
 `startInboundCodecWatch` (+ types `MixedAudioCapture`, `MixedAudioOptions`, `InboundCodecObservation`). Front door: [`src/index.ts`](src/index.ts).
 
 ## Verify

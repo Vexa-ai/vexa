@@ -1109,8 +1109,48 @@ export async function startCaptureBridge(
         w.__vexaQuietAt = null;
         try { w.__vexaStreamPresence?.(live, quiet); } catch { /* presence must never break capture */ }
       };
+      // Keep the chain itself alive. The contexts can fail to start, or be suspended for good when the
+      // audio device fails, and the page's elements stop playing with it: nothing throws, no frame
+      // comes. Drop a chain that stands still; the rest of this rescan makes a new one over the same
+      // streams, without an output device on every other attempt.
+      const superviseMix = (): void => {
+        const u = w.VexaBrowserUtils;
+        if (u?.playbackFailed?.()) {
+          if (!w.__vexaMixRecovering) w.logBot?.('[mixed] the page stopped playing remote audio — starting it again');
+          w.__vexaMixRecovering = true;
+          void u.revivePlayback?.();   // tried again on every rescan until it plays
+        }
+        if (!w.__vexaMixCtx || !u?.createMixWatch) return;
+        const watch = (w.__vexaMixWatch = w.__vexaMixWatch || u.createMixWatch());
+        const cap = typeof w.__vexaMixedCapture?.idleMs === 'function' ? w.__vexaMixedCapture : null;
+        const v = watch.check(w.__vexaMixCtx, cap);
+        if (v.verdict === 'running' && w.__vexaMixRecovering && !u.playbackFailed?.()) {
+          w.__vexaMixRecovering = false;
+          w.logBot?.('[mixed] capture is running again');
+          w.__vexaObservation?.('mixed', { type: 'capture-recovered', tMs: Date.now() }, Date.now());
+          // The bot could not hear until now, so the silence window starts again from here.
+          Promise.resolve(w.__vexaRemoteAudioReady?.()).catch(() => { /* page closing */ });
+        }
+        if (v.verdict !== 'stalled') return;
+        w.__vexaMixRecovering = true;
+        const { verdict: _verdict, ...detail } = v;
+        const observation = { type: 'capture-stalled', ...detail, framesSeen: w.__vexaMixFrames || 0, attempt: watch.rebuilds + 1, tMs: Date.now() };
+        w.logBot?.('[mixed] capture chain stands still — replacing it ' + JSON.stringify(observation));
+        w.__vexaObservation?.('mixed', observation, Date.now());
+        try { cap?.stop?.(); } catch { /* best-effort */ }
+        try { w.__vexaMixCtx.close?.()?.catch?.(() => { /* already closed */ }); } catch { /* best-effort */ }
+        w.__vexaMixCtx = null;
+        w.__vexaMixDest = null;
+        w.__vexaMixStreamRefs = [];
+        w.__vexaMixedCapture = null;
+        w.__vexaMixTopology = 0;
+        w.__vexaMixCaptureStartedMs = null;   // time spent deaf says nothing about the picked stream
+        watch.rebuilt();
+        w.__vexaMixDeviceless = watch.rebuilds % 2 === 1;
+      };
       const setupMix = (): void => {
         reportStreamPresence();
+        superviseMix();
         let streams = (w.__vexaCapturedRemoteAudioStreams || []) as Array<any>;
         if (isTeams && streams.length) {
           // selectTeamsMixStreams (bundled via VexaBrowserUtils) prefers the server mix and FAILS OPEN
@@ -1178,8 +1218,9 @@ export async function startCaptureBridge(
           w.__vexaObservation?.('mixed', { type: 'mix-topology', streams: n, tMs: Date.now() }, Date.now());
         };
         if (!w.__vexaMixCtx) {
-          w.__vexaMixCtx = new (globalThis as any).AudioContext({ sampleRate: 16000 });
-          w.__vexaMixCtx.resume?.();
+          w.__vexaMixCtx = w.VexaBrowserUtils?.newCaptureContext?.(16000, !!w.__vexaMixDeviceless)
+            ?? new (globalThis as any).AudioContext({ sampleRate: 16000 });
+          w.__vexaMixCtx.resume?.()?.catch?.(() => { /* the watch sees a context that does not run */ });
           w.__vexaMixDest = w.__vexaMixCtx.createMediaStreamDestination();
           w.__vexaMixSeen = new Set();
         }
@@ -1221,6 +1262,7 @@ export async function startCaptureBridge(
           Promise.resolve(w.VexaBrowserUtils.createMixedAudioCapture(w.__vexaMixDest.stream, meterAndForward,
             {
               log: (m: string) => w.logBot?.(`[mixed] ${m}`),
+              deviceless: !!w.__vexaMixDeviceless,
               quietReceiver: isTeams ? {
                 streams: w.__vexaMixStreamRefs,
                 notify: () => { w.__vexaQuietAt = performance.now(); },
@@ -1245,7 +1287,8 @@ export async function startCaptureBridge(
               return cap?.start?.();
             })
             .then(async () => {
-              await w.__vexaRemoteAudioReady?.();
+              // A replaced chain has to prove that it runs first: superviseMix says when it does.
+              if (!w.__vexaMixWatch?.rebuilds) await w.__vexaRemoteAudioReady?.();
               w.logBot?.('[mixed] capture started over ' + w.__vexaMixSeen.size + ' stream(s)');
             })
             .catch((e: any) => { w.__vexaMixedCapture = null; w.logBot?.('[mixed] capture start failed: ' + String(e)); });
