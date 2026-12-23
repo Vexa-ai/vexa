@@ -34,8 +34,6 @@ import {
   Send,
   Bot,
   AlertTriangle,
-  Monitor,
-  Save,
 } from "lucide-react";
 import { AudioPlayer, type AudioPlayerHandle, type AudioFragment } from "@/components/recording/audio-player";
 import { VideoPlayer, type VideoPlayerHandle } from "@/components/recording/video-player";
@@ -94,7 +92,6 @@ import { getCookie, setCookie } from "@/lib/cookies";
 import { DocsLink } from "@/components/docs/docs-link";
 import { MeetingAgentPanel } from "@/components/agent/meeting-agent-panel";
 import { WebhookDeliverySection } from "@/components/webhooks/webhook-delivery-section";
-import { BrowserSessionView } from "@/components/meetings/browser-session-view";
 import { useRuntimeConfig } from "@/hooks/use-runtime-config";
 
 export default function MeetingDetailPage() {
@@ -123,22 +120,11 @@ export default function MeetingDetailPage() {
     clearCurrentMeeting,
   } = useMeetingsStore();
   const authToken = useAuthStore((s) => s.token);
-  const { config: runtimeConfig, isLoading: isRuntimeConfigLoading } = useRuntimeConfig();
+  const { config: runtimeConfig } = useRuntimeConfig();
   const apiBaseUrl = runtimeConfig?.apiUrl || "";
-  const gatewayBrowserBase = apiBaseUrl.replace(/\/+$/, "");
-  const browserRouteUrl = useCallback(
-    (path: string) => {
-      if (isRuntimeConfigLoading) return "";
-      return gatewayBrowserBase ? `${gatewayBrowserBase}${path}` : withBasePath(path);
-    },
-    [gatewayBrowserBase, isRuntimeConfigLoading]
-  );
 
   // Agent panel state
   const [agentPanelOpen, setAgentPanelOpen] = useState(false);
-
-  // Browser view mode state
-  const [viewMode, setViewMode] = useState<'transcript' | 'browser'>('transcript');
 
   // API view toggle state — default ON when coming from onboarding (?apiView=1)
   const [apiViewOpen, setApiViewOpen] = useState(() => searchParams?.get("apiView") === "1");
@@ -701,8 +687,7 @@ export default function MeetingDetailPage() {
     !playbackConnectionError;
 
   useEffect(() => {
-    // Active browser sessions use VNC — no transcript fetch needed.
-    // Fetching transcripts while active would hit /transcripts which requires 'tx' scope.
+    // A browser session has no transcript.
     if (isBrowserSession && meetingStatus !== "stopping" && meetingStatus !== "completed") {
       return;
     }
@@ -844,13 +829,6 @@ export default function MeetingDetailPage() {
     return null;
   }, [playbackTime, isPlaybackActive, recordingFragments, sessionStartMsBySessionUid]);
 
-  // Browser session check runs first — transcript errors must not block the VNC view.
-  // The transcript fetch is skipped for active browser sessions, but if a stale error
-  // exists in the store (e.g. from a prior page visit), we still want to show the VNC.
-  if (currentMeeting && currentMeeting.data?.mode === "browser_session") {
-    return <BrowserSessionView meeting={currentMeeting} />;
-  }
-
   if (error) {
     return (
       <div className="space-y-6">
@@ -958,71 +936,6 @@ export default function MeetingDetailPage() {
     return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
   };
 
-  // Browser view available for any active meeting bot (VNC runs in all bot containers)
-  const hasBrowserView = !!(['requested', 'joining', 'awaiting_admission', 'active'].includes(currentMeeting?.status));
-  const browserSessionEscalation = currentMeeting.data?.escalation as Record<string, unknown> | undefined;
-  const browserSessionToken =
-    (browserSessionEscalation?.session_token as string | undefined) ||
-    (currentMeeting.data?.session_token as string | undefined) ||
-    String(currentMeeting.id);
-  const browserVncUrl = browserSessionToken
-    ? browserRouteUrl(`/b/${browserSessionToken}/vnc/vnc.html?autoconnect=true&resize=scale&reconnect=true&view_only=false&path=b/${browserSessionToken}/vnc/websockify`)
-    : "";
-
-  const browserViewIframe = hasBrowserView && viewMode === 'browser' ? (() => {
-    return (
-      <div className="flex-1 overflow-hidden">
-        {browserVncUrl ? (
-          <iframe
-            src={browserVncUrl}
-            className="w-full h-full border-0"
-            allow="clipboard-read; clipboard-write"
-          />
-        ) : (
-          <div className="h-full flex items-center justify-center">
-            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-          </div>
-        )}
-      </div>
-    );
-  })() : null;
-
-  // When browser view is active, render full-screen layout (like BrowserSessionView)
-  if (browserViewIframe) {
-    return (
-      <div className="flex flex-col h-[calc(100vh-64px)] -m-4 md:-m-6 relative z-10">
-        {/* Minimal toolbar */}
-        <div className="flex items-center gap-2 px-3 py-1.5 border-b bg-background">
-          <Button variant="ghost" size="sm" asChild className="h-8 px-2 text-muted-foreground hover:text-foreground">
-            <Link href="/meetings">
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
-          </Button>
-          <span className="text-sm font-medium truncate">{currentMeeting.data?.name || currentMeeting.platform_specific_id}</span>
-          <Badge className={cn("shrink-0", statusConfig.bgColor, statusConfig.color)}>
-            {statusConfig.label}
-          </Badge>
-          <div className="flex-1" />
-          <div className="flex items-center border rounded-md overflow-hidden bg-background shadow-sm h-8">
-            <Button variant="ghost" size="sm" className={cn("rounded-r-none h-full gap-1.5 text-xs", viewMode === 'transcript' && "bg-muted")} onClick={() => setViewMode('transcript')}>
-              <FileText className="h-3.5 w-3.5" />
-              Transcript
-            </Button>
-            <Button variant="ghost" size="sm" className={cn("rounded-l-none h-full gap-1.5 text-xs", viewMode === 'browser' && "bg-muted")} onClick={() => setViewMode('browser')}>
-              <Monitor className="h-3.5 w-3.5" />
-              Browser
-            </Button>
-          </div>
-          <Button variant="outline" size="sm" className="h-8" disabled={!browserVncUrl} onClick={() => { if (browserVncUrl) window.open(browserVncUrl, "_blank"); }}>
-            <ExternalLink className="h-3.5 w-3.5 mr-1" />
-            Fullscreen
-          </Button>
-        </div>
-        {browserViewIframe}
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-2 lg:space-y-6 h-full flex flex-col">
       {/* Desktop Header */}
@@ -1126,28 +1039,6 @@ export default function MeetingDetailPage() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {hasBrowserView && (
-            <div className="flex items-center border rounded-md overflow-hidden bg-background shadow-sm h-9">
-              <Button
-                variant="ghost"
-                size="sm"
-                className={cn("rounded-r-none h-full gap-1.5", viewMode === 'transcript' && "bg-muted")}
-                onClick={() => setViewMode('transcript')}
-              >
-                <FileText className="h-4 w-4" />
-                Transcript
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                className={cn("rounded-l-none h-full gap-1.5", viewMode === 'browser' && "bg-muted")}
-                onClick={() => setViewMode('browser')}
-              >
-                <Monitor className="h-4 w-4" />
-                Browser
-              </Button>
-            </div>
-          )}
           {(currentMeeting.status === "active" || currentMeeting.status === "completed" || currentMeeting.status === "failed") && transcripts.length > 0 && (
             <div className="flex items-center gap-2">
               <AIChatPanel
@@ -1471,19 +1362,6 @@ export default function MeetingDetailPage() {
                 {statusConfig.label}
               </Badge>
 
-              {/* Browser view toggle - Mobile */}
-              {hasBrowserView && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className={cn("h-7 w-7", viewMode === 'browser' && "bg-muted")}
-                  onClick={() => setViewMode(viewMode === 'browser' ? 'transcript' : 'browser')}
-                  title={viewMode === 'browser' ? 'Show transcript' : 'Show browser view'}
-                >
-                  <Monitor className="h-3.5 w-3.5" />
-                </Button>
-              )}
-
               {/* Language Selector - Mobile (only when active) */}
               {currentMeeting.status === "active" && (
                 <div className="flex items-center gap-0.5 shrink-0 ml-0.5">
@@ -1729,10 +1607,9 @@ export default function MeetingDetailPage() {
       )}
 
       {/* Main content */}
-      <div className={cn("grid grid-cols-1 gap-6 flex-1 min-h-0", browserViewIframe ? "" : "lg:grid-cols-3")}>
-        {/* Transcript or Browser View */}
-        <div className={cn("order-2 lg:order-1 flex flex-col min-h-0 flex-1", browserViewIframe ? "col-span-full" : "lg:col-span-2")}>
-          {browserViewIframe ? browserViewIframe : (<>
+      <div className="grid grid-cols-1 gap-6 flex-1 min-h-0 lg:grid-cols-3">
+        {/* Transcript */}
+        <div className="order-2 lg:order-1 flex flex-col min-h-0 flex-1 lg:col-span-2">
           {/* Show bot status for early states */}
           {(currentMeeting.status === "requested" ||
             currentMeeting.status === "joining" ||
@@ -1767,56 +1644,6 @@ export default function MeetingDetailPage() {
                       || "The bot is blocked and needs human intervention to continue."}
                   </p>
                   <div className="flex gap-2 flex-wrap justify-center">
-                    {(() => {
-                      const escalation = currentMeeting.data?.escalation as Record<string, unknown> | undefined;
-                      const sessionToken = escalation?.session_token as string
-                        || currentMeeting.data?.session_token as string;
-                      if (!sessionToken) return null;
-                      const vncUrl = browserRouteUrl(`/b/${sessionToken}/vnc/vnc.html?autoconnect=true&resize=scale&reconnect=true&view_only=false&path=b/${sessionToken}/vnc/websockify`);
-                      return (
-                        <Button
-                          variant="default"
-                          size="sm"
-                          className="gap-2 bg-orange-600 hover:bg-orange-700"
-                          disabled={!vncUrl}
-                          onClick={() => {
-                            if (vncUrl) window.open(vncUrl, "_blank");
-                          }}
-                        >
-                          <Monitor className="h-4 w-4" />
-                          Open Remote Browser
-                        </Button>
-                      );
-                    })()}
-                    {(() => {
-                      const escalation = currentMeeting.data?.escalation as Record<string, unknown> | undefined;
-                      const sessionToken = escalation?.session_token as string
-                        || currentMeeting.data?.session_token as string;
-                      if (!sessionToken) return null;
-                      return (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="gap-2"
-                          onClick={async () => {
-                            try {
-                              const saveUrl = browserRouteUrl(`/b/${sessionToken}/save`);
-                              if (!saveUrl) throw new Error("Runtime config is still loading");
-                              const response = await fetch(saveUrl, {
-                                method: "POST",
-                              });
-                              if (!response.ok) throw new Error(await response.text());
-                              toast.success("Browser state saved");
-                            } catch (error) {
-                              toast.error("Save failed: " + (error as Error).message);
-                            }
-                          }}
-                        >
-                          <Save className="h-4 w-4" />
-                          Save Browser State
-                        </Button>
-                      );
-                    })()}
                     <Button
                       variant="destructive"
                       size="sm"
@@ -1904,7 +1731,6 @@ export default function MeetingDetailPage() {
               }}
             />
           )}
-          </>)}
 
         </div>
 

@@ -55,13 +55,8 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ["https://dashboard.dev.vexa.ai"],
   // A rewrite that reaches a service must be listed in SERVICE_REWRITES in
   // src/lib/access.ts, so that it needs a session like the API routes do.
-  // Proxy /b/ routes to the agentic gateway for VNC/CDP (supports WebSocket upgrade)
   async rewrites() {
     return [
-      {
-        source: "/b/:path*",
-        destination: `${VEXA_API_URL}/b/:path*`,
-      },
       {
         source: "/ws",
         destination: `${VEXA_API_URL}/ws`,
@@ -69,8 +64,6 @@ const nextConfig: NextConfig = {
     ];
   },
   // #1969: anti-framing headers on every dashboard page and API route.
-  // NOT the /b/ proxy: the dashboard frames its own noVNC page there
-  // (withBasePath("/b/...")) when the runtime apiUrl is empty.
   // Next prefixes these sources with basePath on its own.
   async headers() {
     const antiFraming = [
@@ -79,7 +72,7 @@ const nextConfig: NextConfig = {
     ];
     return [
       { source: "/", headers: antiFraming },
-      { source: "/:path((?!b(?:/|$)).*)", headers: antiFraming },
+      { source: "/:path*", headers: antiFraming },
     ];
   },
   // /docs and everything under it lead to the documentation site.

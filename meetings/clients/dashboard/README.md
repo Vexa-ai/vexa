@@ -12,8 +12,8 @@ The product answers calls and has no page. A person who writes no code needs one
 
 1. A page in `src/app/` draws itself from `src/components/`, and keeps what it knows in `src/stores/`.
 2. It calls the app's own `/api/*` routes. Each forwards to the Gateway with the person's token, which lies in a cookie.
-3. Two things go to the Gateway without a route: `/b/*`, the view of a bot's browser, and `/ws`, live updates.
-4. `src/proxy.ts` runs before every request, routes and both rewrites included, and lets none through without the session
+3. `/ws`, live updates, goes to the Gateway without a route.
+4. `src/proxy.ts` runs before every request, routes and the rewrite included, and lets none through without the session
    it needs.
 
 ### Sessions
@@ -23,7 +23,7 @@ The product answers calls and has no page. A person who writes no code needs one
 | Path | Needs |
 |---|---|
 | the sign-in routes, `/api/config`, `/api/health` | nothing; each is listed with its reason |
-| any other `/api/*`, `/b/*`, `/ws` | a signed-in person |
+| any other `/api/*`, `/ws` | a signed-in person |
 | `/api/admin/*` | an open admin session |
 | pages and static files | nothing: a page holds no data until a route gives it some |
 
@@ -106,10 +106,9 @@ All gateway requests from the browser go through Next.js server-side proxies —
 | Browser path | Proxied to | Configured in |
 |---|---|---|
 | `/api/vexa/*` | `${VEXA_API_URL}/*` | `src/app/api/vexa/[...path]/route.ts` |
-| `/b/*` | `${VEXA_API_URL}/b/*` | `next.config.ts` rewrites |
 | `/ws` | `${VEXA_API_URL}/ws` | `next.config.ts` rewrites |
 
-**Rule:** Components must use relative paths (`/b/{token}/save`, `/api/vexa/meetings`) for fetch calls. The public gateway URL (`publicApiUrl` from `/api/config`) is only for display purposes (e.g., CDP connection strings for external tools).
+**Rule:** Components must use relative paths (`/api/vexa/meetings`) for fetch calls. The public gateway URL (`publicApiUrl` from `/api/config`) is only for display.
 
 In Docker Compose, `VEXA_API_URL` comes from the root `.env`. In Kubernetes, it comes from a ConfigMap.
 

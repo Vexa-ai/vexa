@@ -31,7 +31,7 @@ meetings/clients/
 ├── dashboard/                the web pages: send a bot, read live and past transcripts and recordings, manage keys and the webhook
 │   ├── README.md             the dashboard's own page: its sessions, its tree
 │   ├── .env.example          every setting the server side reads
-│   ├── next.config.ts        base path and the rewrites of /b/* and /ws to the Gateway
+│   ├── next.config.ts        base path and the rewrite of /ws to the Gateway
 │   ├── Dockerfile, docker-entrypoint.sh, Makefile     the image and how it is made
 │   ├── scripts/              write and check the release label the pages show
 │   ├── src/                  proxy.ts (the session check before every request), app, components, hooks, stores, lib, types
