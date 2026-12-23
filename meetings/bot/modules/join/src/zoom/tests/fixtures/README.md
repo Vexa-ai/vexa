@@ -1,7 +1,7 @@
-# join/src/zoom/__fixtures__ — captured Zoom web-client pages
+# Captured Zoom web-client pages
 
 Pages captured from `app.zoom.us/wc/<id>/join?wpk=…` on 2026-10-21 and trimmed to what the join
-reads; meeting ids, tokens and asset version paths replaced. `../prejoin.test.ts` plays them in the
+reads; meeting ids, tokens and asset version paths replaced. `../prejoin-state.test.ts` plays them in the
 order Zoom serves them.
 
 - `zoom-joining-shell.html` — the web client's "Joining Meeting..." loading shell.

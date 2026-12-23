@@ -17,8 +17,7 @@ import {
   type CallRoomHandlers,
 } from '../index.js';
 import { createBotPipeline } from '../../../transcription/bot-pipeline.js';
-import type { Invocation } from '../../../config/config.js';
-import type { TranscriptSegment } from '../../../config/contracts.js';
+import type { Invocation, TranscriptSegment } from '../../../config/index.js';
 
 let passed = 0, failed = 0;
 const check = (name: string, cond: boolean, detail = '') => {

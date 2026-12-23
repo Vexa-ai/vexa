@@ -9,10 +9,10 @@
  *   tsx src/transcription/tests/transcript-gaps.test.ts
  */
 import { transcriptGapsReport, mergeDegraded } from '../transcript-gaps.js';
-import { createOrchestrator } from '../../orchestrator/orchestrator.js';
+import { createOrchestrator } from '../../orchestrator/index.js';
+import { buildJoinEvidence } from '../../join/evidence.js';
 import { createBotPipeline } from '../bot-pipeline.js';
-import type { Invocation } from '../../config/config.js';
-import type { LifecycleEvent } from '../../config/contracts.js';
+import type { Invocation, LifecycleEvent } from '../../config/index.js';
 import type { ActsSource, JoinDriver, LifecycleSink, TranscriptSink } from '../../orchestrator/ports.js';
 import { noopAloneness } from '../../orchestrator/tests/test-doubles.js';
 
@@ -76,6 +76,7 @@ const lostTeams = { speakerName: 'CSRC 7', startMs: T0, endMs: T0 + 2_000, reaso
   };
   const acts: ActsSource = { subscribe() { return () => { /* */ }; } };
   const o = createOrchestrator(inv, {
+    evidence: buildJoinEvidence,
     lifecycle, join, pipeline: engine, acts, aloneness: noopAloneness(),
     degraded: () => mergeDegraded(undefined, transcriptGapsReport(engine.missingRanges?.() ?? [])),
   });

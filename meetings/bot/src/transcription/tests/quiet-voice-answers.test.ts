@@ -7,7 +7,7 @@
  *   npx tsx src/transcription/tests/quiet-voice-answers.test.ts
  */
 import { createBotPipeline } from '../bot-pipeline.js';
-import type { Invocation } from '../../config/config.js';
+import type { Invocation } from '../../config/index.js';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail = '') => { console.log(`  ${cond ? '✅' : '❌'} ${name}${cond ? '' : '  — ' + detail}`); if (!cond) failed++; };

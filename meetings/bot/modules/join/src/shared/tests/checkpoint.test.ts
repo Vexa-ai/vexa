@@ -1,4 +1,4 @@
-/** The checkpoint pictures go to the configured folder. Run: npx tsx src/shared/checkpoint.test.ts */
+/** The checkpoint pictures go to the configured folder. Run: npx tsx src/shared/tests/checkpoint.test.ts */
 process.env.VEXA_SCREENSHOT_DIR = "/data/pictures";
 
 void (async () => {

@@ -2,8 +2,8 @@
  * gmeet-capture-v1 — the Google Meet capture.v1 PRODUCER (browser context).
  *
  * Composes the two raw-signal bricks of this module into ONE capture.v1 stream:
- *   - gmeet-capture   → per-participant PCM chunks (onAudio(index, pcm))
- *   - gmeet-speakers  → the live glow (litNames(): who is lit RIGHT NOW)
+ *   - audio.ts        → per-participant PCM chunks (onAudio(index, pcm))
+ *   - speakers.ts     → the live glow (litNames(): who is lit RIGHT NOW)
  *
  * and STAMPS each audio chunk with the glow name lit at that chunk's capture time.
  * This binds identity to AUDIO at the source — the inversion the gmeet rethink

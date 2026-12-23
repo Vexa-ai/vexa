@@ -1,6 +1,6 @@
 /**
  * Google Meet removal detection against a stand-in page: no browser, no live meeting.
- * Run: npx tsx src/googlemeet/removal-screens.test.ts
+ * Run: npx tsx src/googlemeet/tests/removal-screens.test.ts
  */
 
 import { checkForGoogleRemoval, startGoogleRemovalMonitor } from '../removal';

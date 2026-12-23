@@ -17,7 +17,8 @@
  *      webhook.v1 envelope carries.
  *   3. KEPT EVENTS. Each event in the broker's example page is a webhook.v1 Envelope, event type included.
  *   4. DELIVERIES. Each webhook.v1 golden is one the broker takes: an Envelope as a kept HookEvent, under
- *      the id the hook's spec picks; a SignatureHeaders carrying both headers in the format's shape.
+ *      the id the hook's spec picks; a MeetingData inside a completed meeting's Envelope, taken the same
+ *      way; a SignatureHeaders carrying both headers in the format's shape.
  *
  * WHAT IT DOES NOT SEE
  *   - A pinned `calls` entry is only the sha256 of its declaration. The declaration, with its method
@@ -47,6 +48,7 @@ export const WS = "meetings/shared/contracts/ws.v1/ws.schema.json";
 export const BROKER = "brain/shared/contracts/credential-broker.v1";
 export const WEBHOOK = "meetings/shared/contracts/webhook.v1";
 export const HOOK_EXAMPLE = `${BROKER}/golden/HookCreateRequest.vexa-generated.json`;
+export const COMPLETED_EXAMPLE = `${WEBHOOK}/golden/Envelope.meeting-completed.json`;
 export const EVENTS_EXAMPLE = `${BROKER}/golden/HookEventsResponse.page.json`;
 
 /** What the hook format `sha256-ts` puts in its two headers. */
@@ -139,13 +141,20 @@ function checkWebhook(root, errs) {
   const goldens = readdirSync(join(root, WEBHOOK, "golden")).filter((n) => n.endsWith(".json")).sort();
   for (const shape of ["Envelope", "SignatureHeaders"])
     if (!goldens.some((n) => n.startsWith(`${shape}.`))) errs.push(`${WEBHOOK}/golden has no ${shape} example`);
+  const completed = readJson(root, COMPLETED_EXAMPLE);
+  const kept = (event) => taken("HookEvent", { seq: 1, event_id: dotted(event, spec.id_field), received: 0, event });
   for (const name of goldens) {
     const at = `${WEBHOOK}/golden/${name}`;
     const golden = readJson(root, at);
     const shape = name.split(".")[0];
     if (shape === "Envelope") {
-      const bad = taken("HookEvent", { seq: 1, event_id: dotted(golden, spec.id_field), received: 0, event: golden });
+      const bad = kept(golden);
       if (bad) errs.push(`${at}: the broker's hook does not take it: ${bad}`);
+    } else if (shape === "MeetingData") {
+      // Never delivered alone: it is the `data.meeting.data` of a meeting's Envelope.
+      const event = { ...completed, data: { ...completed.data, meeting: { ...completed.data?.meeting, data: golden } } };
+      const bad = sent("MeetingData", golden) || sent("Envelope", event) || kept(event);
+      if (bad) errs.push(`${at}: the broker's hook does not take a completed meeting that carries it: ${bad}`);
     } else if (shape === "SignatureHeaders") {
       for (const [field, format] of Object.entries(SHA256_TS))
         if (!format.test(header(golden, spec[field]) ?? ""))

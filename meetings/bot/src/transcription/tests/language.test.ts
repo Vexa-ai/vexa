@@ -11,20 +11,12 @@
  */
 import { ChunkedTranscriber, type BoundarySource, type ChunkedTranscriberCallbacks, type TeamsCsrcGmeetPipelineOptions } from '@vexa/mixed-pipeline';
 import type { TranscriptionResult } from '@vexa/transcribe-whisper';
-import { parseInvocation, InvocationError, type Invocation } from '../../config/config.js';
-import type { Act, TranscriptSegment } from '../../config/contracts.js';
-import { teeActs } from '../../index.js';
-import { createBotPipeline, createTranscribe, languageControlFrom } from '../bot-pipeline.js';
+import { parseInvocation, InvocationError, type Invocation, type Act, type TranscriptSegment } from '../../config/index.js';
+import { teeActs } from '../../orchestrator/index.js';
+import { createBotPipeline } from '../bot-pipeline.js';
+import { createTranscribe, languageControlFrom } from '../stt.js';
 import type { ActsSource, TranscriptSink } from '../../orchestrator/ports.js';
-import {
-  createLanguageControl,
-  languageActHandler,
-  languageAwareTranscribe,
-  summarize,
-  LanguageSettingError,
-  type LanguageObservation,
-  type SttCall,
-} from '../language.js';
+import { createLanguageControl, languageActHandler, languageAwareTranscribe, summarize, LanguageSettingError, type LanguageObservation, type SttCall } from '../language.js';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail = '') => {

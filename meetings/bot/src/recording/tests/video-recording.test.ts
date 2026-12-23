@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { captureArgs, videoEncoderArgs } from '@vexa/recording';
-import type { Invocation } from '../../config/config.js';
+import type { Invocation } from '../../config/index.js';
 import { startVideoRecording, stopBoth, wantsVideoCapture, type Capture } from '../video-recording.js';
 
 let failed = 0;

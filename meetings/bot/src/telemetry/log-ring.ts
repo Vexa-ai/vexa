@@ -15,7 +15,7 @@
  * A log tap must never break the bot: every write is swallowed, and `tail()` cannot throw.
  */
 import { redactUrlsIn } from '@vexa/join/url-redaction';
-import type { Invocation } from '../config/config.js';
+import type { Invocation } from '../config/index.js';
 
 /** Is the failure log on for this bot? */
 export function failureLogsEnabled(env: NodeJS.ProcessEnv): boolean {

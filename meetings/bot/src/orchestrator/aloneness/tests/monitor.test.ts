@@ -1,19 +1,11 @@
 /** Deterministic proof for silence-based active-phase aloneness. */
-import {
-  DEFAULT_ALONE_SILENCE_WINDOW_MS,
-  type CaptureFaultIncident,
-  captureFaultLeaveFault,
-  DEFAULT_STREAM_PRESENCE_STALENESS_MS,
-  createDeafCaptureGuardAdapter,
-  createDeafLaneMonitor,
-  createRemoteAudioActivityTap,
-  createSilenceAlonenessSource,
-  deafCaptureGuardAdapter,
-  deafLaneFault,
-  resolveAloneSilenceWindowMs,
-  rosterEmptyForMs,
-  silenceAlonenessAdapter,
-} from '../monitor.js';
+import { DEFAULT_ALONE_SILENCE_WINDOW_MS, resolveAloneSilenceWindowMs } from '../silence-window.js';
+import { type CaptureFaultIncident, captureFaultLeaveFault, createSilenceAlonenessSource } from '../monitor.js';
+import { DEFAULT_STREAM_PRESENCE_STALENESS_MS, createDeafCaptureGuardAdapter, deafCaptureGuardAdapter } from '../deaf-capture-guard.js';
+import { createDeafLaneMonitor, deafLaneFault } from '../deaf-lane-monitor.js';
+import { createRemoteAudioActivityTap } from '../activity-tap.js';
+import { rosterEmptyForMs } from '../roster.js';
+import { silenceAlonenessAdapter } from '../verdict.js';
 import { createSttFaultReporter } from '../../../transcription/stt-faults.js';
 
 let failed = 0;

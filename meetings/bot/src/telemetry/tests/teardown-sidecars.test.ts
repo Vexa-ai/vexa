@@ -21,8 +21,7 @@ import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startBotLogSidecar, wrapTranscriptWithSnapshot, createCaptureSignalRecorder, uploadSignalTapes } from '../index.js';
-import type { Invocation } from '../../config/config.js';
-import type { TranscriptSegment } from '../../config/contracts.js';
+import type { Invocation, TranscriptSegment } from '../../config/index.js';
 import type { TranscriptSink } from '../../orchestrator/ports.js';
 
 let failed = 0;

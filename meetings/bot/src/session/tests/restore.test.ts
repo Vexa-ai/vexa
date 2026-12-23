@@ -21,7 +21,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SessionSyncError, readSessionProfile, CREDENTIAL_FILES } from '@vexa/remote-browser';
 import { restoreSession } from '../restore.js';
-import { parseInvocation, type Invocation } from '../../config/config.js';
+import { parseInvocation, type Invocation } from '../../config/index.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const GOLDEN = join(HERE, '..', '..', '..', '..', 'shared', 'contracts', 'session-profile.v1', 'golden');
@@ -137,11 +137,11 @@ async function main(): Promise<void> {
   }
 
   // ── launchBrowser restores from the URL and writes back for it (source check; the launch is L4) ──
-  const bridge = readFileSync(join(HERE, '../../capture/bridge.ts'), 'utf8');
+  const launch = readFileSync(join(HERE, '../../capture/browser-launch.ts'), 'utf8');
   check('launchBrowser restores over HTTP when sessionRestoreUrl is set',
-    /inv\.authenticated && \(inv\.sessionRestoreUrl \|\| inv\.userdataS3Path\)/.test(bridge) && /await restoreSession\(inv, dataDir\)/.test(bridge));
+    /inv\.authenticated && \(inv\.sessionRestoreUrl \|\| inv\.userdataS3Path\)/.test(launch) && /await restoreSession\(inv, dataDir\)/.test(launch));
   check('write-back runs for an authenticated bot with either userdataS3Path or sessionRestoreUrl',
-    /inv\.authenticated && \(inv\.userdataS3Path \|\| inv\.sessionRestoreUrl\)/.test(bridge));
+    /inv\.authenticated && \(inv\.userdataS3Path \|\| inv\.sessionRestoreUrl\)/.test(launch));
 
   if (failed) {
     console.error(`\n❌ session-restore.test — ${failed} check(s) failed`);

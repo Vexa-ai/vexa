@@ -1,17 +1,14 @@
 /**
- * Jitsi Meet chat reader + sender — SHARED browser module, mirror of
- * teams-chat.ts / zoom-chat.ts. Emits each new chat message as { sender, text }.
+ * The chat reader: each new conference message, once, as `{ sender, text }`.
  *
- * Unlike the Teams/Zoom readers (pure DOM — their panel must be OPEN), the
- * primary source here is the app's own redux state
- * (`APP.store.getState()['features/chat'].messages`), which receives every
- * message whether or not the panel is mounted. The DOM observer
- * (#chatconversation / .chatmessage) is the fallback for builds that strip the
- * APP global — there the panel must be open, same constraint as Teams/Zoom.
- *
- * Sending uses the conference's own `sendTextMessage` (lib-jitsi-meet public
- * API) — a capability the Teams/Zoom modules don't have.
+ * The first source is the app's own state (`APP.store`, `features/chat`), which holds every
+ * message whether or not the panel is open. A build without that global is read from the page,
+ * and there the panel must be open.
  */
+import {
+  jitsiChatContainerSelectors, jitsiChatMessageSelectors, jitsiChatSenderSelectors,
+  jitsiChatTextSelectors,
+} from "./selectors.js";
 
 export interface JitsiChatMessage { sender: string; text: string }
 
@@ -25,40 +22,6 @@ export interface JitsiChatOptions {
 export interface JitsiChat {
   destroy(): void;
   getState(): { mode: "redux" | "dom" | null; seen: number; recent: JitsiChatMessage[] };
-}
-
-// DOM fallback selectors (stock jitsi chat panel; classic class names).
-export const jitsiChatContainerSelectors: string[] = [
-  "#chatconversation",
-  '[aria-label*="Chat messages"]',
-  '[class*="chat-conversation"]',
-];
-export const jitsiChatMessageSelectors: string[] = [
-  ".chatmessage-wrapper",
-  ".chatmessage",
-  '[class*="chat-message-group"]',
-];
-export const jitsiChatSenderSelectors: string[] = [
-  ".display-name",
-  '[class*="display-name"]',
-  '[class*="sender"]',
-];
-export const jitsiChatTextSelectors: string[] = [
-  ".usermessage",
-  '[class*="usermessage"]',
-  '[class*="message-text"]',
-];
-
-/** Send a text message into the conference chat via the app's own API.
- *  Returns false when the API is unavailable (custom build / not joined). */
-export function sendJitsiChatMessage(text: string): boolean {
-  try {
-    const room = (globalThis as any).APP?.conference?._room;
-    if (room?.sendTextMessage) { room.sendTextMessage(text); return true; }
-    return false;
-  } catch {
-    return false;
-  }
 }
 
 /** Defensive read of the chat feature state → the RAW message list (jitsi's own array;

@@ -10,10 +10,11 @@ import {
   RETAINED_MAX_BYTES, RETAINED_MAX_EVENTS, RETAINED_MAX_PARTICIPANTS,
   type RetainedMeetingContext,
 } from '../retained-context.js';
-import { makeObservationSink, makeSpeakerHintSink } from '../../capture/bridge.js';
-import { createOrchestrator } from '../orchestrator.js';
-import type { Invocation } from '../../config/config.js';
-import type { LifecycleEvent } from '../../config/contracts.js';
+import { makeObservationSink } from '../../capture/observations.js';
+import { makeSpeakerHintSink } from '../../capture/speaker-hints.js';
+import { createOrchestrator } from '../index.js';
+import { buildJoinEvidence } from '../../join/evidence.js';
+import type { Invocation, LifecycleEvent } from '../../config/index.js';
 import type { ActsSource, JoinDriver, LifecycleSink, Pipeline } from '../ports.js';
 import { noopAloneness } from './test-doubles.js';
 
@@ -157,7 +158,7 @@ async function run(retainedContext: () => Pick<LifecycleEvent, 'retained_context
   const acts: ActsSource = { subscribe() { return () => { /* */ }; } };
   const pipeline = { async start() { /* */ }, async stop() { /* */ } } as unknown as Pipeline;
   const inv = { platform: 'teams', meetingUrl: 'https://example.test/m', botName: 'B', connectionId: 'c1', redisUrl: 'redis://x', nativeMeetingId: 'm' } as Invocation;
-  const result = await createOrchestrator(inv, { lifecycle, join, pipeline, acts, aloneness: noopAloneness(), retainedContext }).run({ maxActiveMs: 30 });
+  const result = await createOrchestrator(inv, { evidence: buildJoinEvidence, lifecycle, join, pipeline, acts, aloneness: noopAloneness(), retainedContext }).run({ maxActiveMs: 30 });
   return { events, result };
 }
 {
@@ -174,7 +175,7 @@ async function run(retainedContext: () => Pick<LifecycleEvent, 'retained_context
 
 // ── gmeet has no hint path, so its page wiring is pinned at the source ──
 {
-  const src = readFileSync(new URL('../../capture/bridge.ts', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../../capture/page/per-channel.ts', import.meta.url), 'utf8');
   check('the gmeet glow and tile roster are wired to the record',
     /onParticipant: \(name: string\) => \{ void w\.__vexaParticipantSeen/.test(src)
     && /onSpeaking: \(name: string, isEnd: boolean\) => \{ void w\.__vexaParticipantSpeaking/.test(src));

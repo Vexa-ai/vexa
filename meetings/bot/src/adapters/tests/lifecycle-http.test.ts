@@ -10,7 +10,7 @@
  * Run: npx tsx src/adapters/tests/lifecycle-http.test.ts
  */
 import { createHttpLifecycleSink, type FetchLike } from '../lifecycle-http.js';
-import type { LifecycleEvent } from '../../config/contracts.js';
+import type { LifecycleEvent } from '../../config/index.js';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail = '') => {

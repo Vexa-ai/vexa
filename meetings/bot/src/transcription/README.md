@@ -5,10 +5,21 @@ reported on the meeting's last lifecycle event.
 
 | File | Why it exists |
 |---|---|
-| `bot-pipeline.ts` | The pipeline behind the orchestrator's port: picks the lane, feeds it, sends windows to the speech service and publishes segments. |
+| `index.ts` | The folder's one door. |
+| `live-pipeline.ts` | What starts after admission: capture, recording, engine. Its start always resolves. |
+| `bot-pipeline.ts` | Picks the lane for the platform and wires the speech service and the transcript sink into it. |
+| `lane.ts` | What every lane offers the capture side: frames and naming evidence in, missing audio out. |
+| `lanes/per-channel.ts` | Google Meet, Zoom, Nextcloud Talk, a call, a voice note: one channel is one speaker. |
+| `lanes/teams.ts` | Teams: one mix, split by RTP contributing source; its own window settings. |
+| `lanes/mixed.ts` | Jitsi, Telemost: one mix, cut into speakers by a segmentation model, named from hints. |
+| `segments.ts` | Each lane's segment becomes a transcript.v1 segment; an unnamed speaker becomes blank. |
+| `stt.ts` | The speech-to-text call, built from the invocation. |
 | `language.ts` | The live language setting, and the transcribe call that honours it. |
+| `stop-budget.ts` | A stopping bot waits a bounded time for its lane; the rest is recorded as missing. |
 | `stt-faults.ts` | Collects the speech service's refusals, so an empty transcript says why it is empty. |
 | `transcript-gaps.ts` | Collects the stretches of audio that were given up. |
+
+Read `live-pipeline.ts`, `bot-pipeline.ts`, `lane.ts`, one of `lanes/`, then `stt.ts`.
 
 ## Transcription language
 

@@ -3,9 +3,9 @@
  * as presence, and what a capture failure leaves on record. Run: npx tsx src/wiring/tests/meeting-backend.test.ts
  */
 import { createActDispatch } from '../../orchestrator/act-dispatch.js';
-import { createRemoteAudioActivityTap } from '../../orchestrator/aloneness/monitor.js';
+import { createRemoteAudioActivityTap } from '../../orchestrator/aloneness/activity-tap.js';
 import { createBackendPipeline, pagelessControllers, type BackendCapture, type MeetingBackend } from '../meeting-backend.js';
-import type { BotPipeline } from '../../transcription/bot-pipeline.js';
+import type { BotPipeline } from '../../transcription/lane.js';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail = '') => {

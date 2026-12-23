@@ -1,3 +1,11 @@
+/**
+ * The one place that clears Teams' "Are you sure you don't want audio or video?" dialog.
+ *
+ * Trap: Teams shows it after the "Join now" click, and while it is up the pre-join "Join now"
+ * button stays on screen behind it. Left alone it blocks the join and makes the bot look as if
+ * it were waiting in a lobby. So it is cleared both right after the click and during the
+ * admission wait.
+ */
 import { Page } from "playwright";
 import { log } from "../_host";
 import { teamsContinueWithoutMediaSelectors } from "./selectors";
@@ -44,4 +52,21 @@ export async function dismissTeamsAvConfirmModal(page: Page): Promise<boolean> {
 export async function isTeamsAvConfirmModalVisible(page: Page): Promise<boolean> {
   const selector = teamsContinueWithoutMediaSelectors.join(", ");
   return await page.locator(selector).first().isVisible().catch(() => false);
+}
+
+// Clear the Teams "Continue without audio or video" confirm modal if present,
+// then re-click "Join now". This modal can keep the pre-join "Join now" button
+// in the DOM, which the waiting-room checks below would otherwise read as a
+// lobby forever (Vexa-ai/vexa#467). See modals.ts. Returns true if a modal was
+// dismissed.
+export async function clearAvConfirmModalAndRejoin(page: Page): Promise<boolean> {
+  const dismissed = await dismissTeamsAvConfirmModal(page);
+  if (dismissed) {
+    const joinAgain = page.locator('button:has-text("Join now")').first();
+    if (await joinAgain.isVisible().catch(() => false)) {
+      await joinAgain.click().catch(() => {});
+      log("✅ Re-clicked 'Join now' after clearing AV-confirmation modal");
+    }
+  }
+  return dismissed;
 }

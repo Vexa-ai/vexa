@@ -20,11 +20,9 @@
  * `redisClientFrom(url)` wraps node-redis v4 into that minimal interface for the composition root.
  */
 import { createHmac } from 'node:crypto';
-import { createClient } from 'redis';
-import type { TranscriptSegment } from '../config/contracts.js';
+import type { TranscriptSegment } from '../config/index.js';
 import type { ActReport, ChatSendReport, TranscriptionProgressReport, TranscriptSink } from '../orchestrator/ports.js';
-import { makeLazyConnect } from './redis-lazy-connect.js';
-import { botReconnectStrategy, type BotRedisOptions } from './redis-session-end.js';
+import { openBotRedis, type BotRedisOptions } from './redis-client.js';
 
 /** The redis stream the collector consumes (durable transcript.v1 feed). */
 export const TRANSCRIPTION_STREAM = 'transcription_segments';
@@ -222,15 +220,7 @@ export type LiveRedisTranscriptClient = RedisTranscriptClient & {
  *  connects on first use so the composition root can construct it before redis is reachable
  *  (the connection error surfaces on the first publish, not at construction). */
 export function redisClientFrom(redisUrl: string, opts: BotRedisOptions = {}): LiveRedisTranscriptClient {
-  // Stops reconnecting once the session is over (`adapters/redis-session-end.ts`): a revoked credential ends it.
-  const client = createClient({ url: redisUrl, socket: { reconnectStrategy: botReconnectStrategy(opts.session) } });
-  // node-redis emits 'error' events; without a listener an unreachable server throws unhandled.
-  client.on('error', (err: unknown) => {
-    console.error(`[bot] redis (transcript) error: ${(err as Error)?.message ?? String(err)}`);
-  });
-  // Idempotent lazy connect (shared with the acts subscriber): concurrent first-use callers share
-  // ONE connect(), so the "Socket already opened" first-use race can't recur. See redis-lazy-connect.ts.
-  const lazy = makeLazyConnect(client);
+  const { client, lazy } = openBotRedis(redisUrl, 'transcript', opts);
   return {
     async xAdd(key, id, fields) {
       await lazy.ensure();

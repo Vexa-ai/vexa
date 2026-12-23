@@ -13,7 +13,7 @@
  * zoom admission tests). Escalation note: cases conclude before any checkEscalation threshold
  * (see zoom/admission.test.ts) so the 5-minute escalation extension never latches.
  *
- * Run: npx tsx src/msteams/admission.test.ts
+ * Run: npx tsx src/msteams/tests/admission.test.ts
  */
 
 import { waitForTeamsMeetingAdmission } from "../admission";

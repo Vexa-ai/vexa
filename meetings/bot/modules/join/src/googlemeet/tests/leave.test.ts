@@ -16,7 +16,7 @@
  * browser): the confirmation dialog is clickable, priorities hold, and no
  * selector error fires.
  *
- * Run: npx tsx src/googlemeet/leave.test.ts
+ * Run: npx tsx src/googlemeet/tests/leave.test.ts
  */
 
 import { JSDOM } from 'jsdom';

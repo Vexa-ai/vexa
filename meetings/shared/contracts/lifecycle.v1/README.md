@@ -46,6 +46,13 @@ ownership remains unresolved for downstream billing. An admitted mixed-version s
 lifecycle event lacks a producer timestamp is likewise unresolved: receiver time remains useful
 for operations, but retry latency makes it invalid for rating.
 
+## `recording_fault`: recording was on and nothing was recorded
+
+An additive field on the terminal event, like `stt_fault`; the schema does not change. `kind` is `start_failed` (the
+recorder could not start in the meeting page; `detail` says why) or `nothing_recorded` (the meeting ended without one
+chunk of audio). `reason` then begins `recording_failed:`, unless a transcription fault already gave the reason. A
+recording that has any audio carries no such field: what is missing from it travels with its chunks as `gaps`.
+
 ## `join_evidence` — typed join-failure evidence (#1059, #1058)
 
 An **additive** field on a terminal `failed` event, riding this contract's liberal ingestion

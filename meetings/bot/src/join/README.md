@@ -8,6 +8,7 @@ into typed evidence and one picture.
 |---|---|
 | `driver.ts` | The `JoinDriver` port over `@vexa/join`: join, wait for admission, watch for removal, leave. |
 | `loader.ts` | Which `@vexa/join` this launch runs: the signed bundle its hot configuration names, or the module in the image. |
+| `policy.ts` | The deployment's knock settings as a join policy, with the launch's hot policy on top. |
 | `navigation.ts` | Where the bot's browser may go, for every bot, guest or signed in. |
 | `navigation-guard.ts` | That rule held in the browser: first requests, redirects and landings. |
 | `evidence.ts` | The typed reason a join failed, named where it is seen. |

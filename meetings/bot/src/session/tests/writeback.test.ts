@@ -24,8 +24,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { isSessionProfilePath } from '@vexa/remote-browser';
-import { writeBackSession, shouldWriteBack, createSignInEvidence, observeLifecycle } from '../writeback.js';
-import { parseInvocation, type Invocation } from '../../config/config.js';
+import { shouldWriteBack, createSignInEvidence, observeLifecycle } from '../sign-in-evidence.js';
+import { writeBackSession } from '../writeback.js';
+import { parseInvocation, type Invocation } from '../../config/index.js';
 
 // src/ → ../../shared/contracts/session-profile.v1 (meetings/bot/src → meetings/shared/contracts/…)
 const CONTRACT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', 'shared', 'contracts', 'session-profile.v1');
@@ -195,13 +196,14 @@ async function main(): Promise<void> {
   try { await noGate.emit({ connection_id: 'c', status: 'active' } as any); } catch { threw = true; }
   check('an observer fault never stops a report', !threw);
   // launchBrowser's teardown asks for the decision before writing back (source check; the launch is L4)
-  const bridge = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../capture/bridge.ts'), 'utf8');
+  const launch = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../capture/browser-launch.ts'), 'utf8');
   check('teardown withholds the write-back without sign-in evidence',
-    /!shouldWriteBack\(inv\.authenticated, opts\.signInEvidence\?\.\(\) \?\? \{ lobbyReached: false, admitted: false \}\)/.test(bridge));
-  const index = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../index.ts'), 'utf8');
+    /!shouldWriteBack\(inv\.authenticated, opts\.signInEvidence\?\.\(\) \?\? \{ lobbyReached: false, admitted: false \}\)/.test(launch));
+  const wiring = (file: string) =>
+    readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../wiring', file), 'utf8');
   check('the composition root feeds the lifecycle statuses to the evidence and hands it to the launch',
-    /observeLifecycle\(lifecycleSink, \(status\) => signIn\.observe\(status\)\)/.test(index)
-    && /launchBrowser\(inv, \{ signInEvidence: signIn\.evidence, /.test(index));
+    /observeLifecycle\(lifecycleSink, \(status\) => signIn\.observe\(status\)\)/.test(wiring('control-plane.ts'))
+    && /launchBrowser\(inv, \{ signInEvidence: signIn\.evidence, /.test(wiring('browser-meeting.ts')));
 
   if (failed) {
     console.error(`\n❌ session-writeback.test — ${failed} check(s) failed`);

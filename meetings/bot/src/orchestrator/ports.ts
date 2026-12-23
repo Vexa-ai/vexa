@@ -13,7 +13,7 @@
  *
  * The L2 harness substitutes in-memory FAKES for every one of these (no client libs needed).
  */
-import type { BotStatus, LifecycleEvent, Act, ActAction, TranscriptSegment } from '../config/contracts.js';
+import type { BotStatus, FailureStage, LifecycleEvent, Act, ActAction, TranscriptSegment } from '../config/index.js';
 
 /** The outcome of the join+admission attempt (an Anti-Corruption verdict, P5 — the
  *  platform's many failure modes translated into the bot's vocabulary). */
@@ -93,6 +93,14 @@ export interface JoinDriver {
    *  a driver with no page (a call, a voice note) has none. MUST NOT throw. */
   screenshot?(): Promise<Buffer | undefined>;
 }
+
+/** Turns the measurements of a join that did not end in admission into the `join_evidence` block
+ *  (`join/evidence.ts`). No block is better than a terminal report that was never sent. */
+export type JoinEvidenceBuilder = (
+  outcome: Exclude<JoinOutcome, 'admitted'> | 'stopped',
+  stage: FailureStage | undefined,
+  signals?: JoinSignals,
+) => LifecycleEvent['join_evidence'] | undefined;
 
 /** The capture → lane → STT → transcript/recording engine. The orchestrator starts/stops
  *  it; the real impl wires @vexa/{gmeet,mixed}-pipeline + capture + STT; the L2 fake is a
@@ -230,3 +238,15 @@ export interface TelemetrySink {
    *  fire-and-forget contract as captureFrame. */
   captureHint?(hint: HintEvent): void;
 }
+
+/** Why a chat line did not reach the meeting. */
+export type ChatSendFailure =
+  | 'unsupported_platform'  // the platform's bot has no chat sender
+  | 'no_composer'           // no visible chat composer, even after opening the panel
+  | 'not_landed'            // written and sent, but the line never showed in the message list
+  | 'no_chat_api'           // the page has no sender (bundle missing / jitsi conference API absent)
+  | 'page_error'            // the page-side sender threw
+  | 'empty_text';
+
+/** The outcome of one chat_send: sent only once the line is in the meeting. */
+export type ChatSendResult = { sent: true; via: string } | { sent: false; reason: ChatSendFailure };

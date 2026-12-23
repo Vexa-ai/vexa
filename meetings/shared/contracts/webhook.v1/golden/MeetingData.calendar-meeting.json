@@ -1,0 +1,44 @@
+{
+  "title": "Weekly sync",
+  "scheduled_at": "2026-06-18T10:00:00+00:00",
+  "metadata": {
+    "ticket": "A-1",
+    "crm": {
+      "id": 7,
+      "api_key": "the-caller's-own"
+    }
+  },
+  "attendees": [
+    {
+      "email": "ana@example.test",
+      "name": "Ana",
+      "partstat": "ACCEPTED"
+    },
+    {
+      "email": "bo@example.test"
+    }
+  ],
+  "calendar_uid": "weekly-sync@example.test",
+  "calendar_sources": [
+    {
+      "id": "c1",
+      "name": "Work",
+      "uid": "weekly-sync@example.test",
+      "auto_join": true,
+      "bot_name": "Notes"
+    }
+  ],
+  "recordings": [
+    {
+      "id": 5,
+      "status": "completed",
+      "media_files": [
+        {
+          "id": 9,
+          "type": "audio",
+          "storage_path": "recordings/7/5/audio/master.webm"
+        }
+      ]
+    }
+  ]
+}

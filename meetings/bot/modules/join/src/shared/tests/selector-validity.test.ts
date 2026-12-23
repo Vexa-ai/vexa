@@ -35,7 +35,7 @@
  * real CSS engine, no browser needed). `text` fields are raw strings matched
  * against textContent in-page, never parsed as selectors.
  *
- * Run: npx tsx src/shared/selector-validity.test.ts
+ * Run: npx tsx src/shared/tests/selector-validity.test.ts
  */
 
 import * as path from 'path';

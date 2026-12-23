@@ -34,8 +34,8 @@ import { fileURLToPath } from 'node:url';
 import { launchPersistentBrowser, type BrowserContext } from '@vexa/remote-browser';
 import { startCaptureBridge } from '../../bridge.js';
 import { createCaptureSignalRecorder } from '../../../telemetry/recorder.js';
-import type { BotPipeline, HintCounters } from '../../../transcription/bot-pipeline.js';
-import type { Invocation } from '../../../config/config.js';
+import type { BotPipeline, HintCounters } from '../../../transcription/lane.js';
+import type { Invocation } from '../../../config/index.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BOT_DIR = join(HERE, '../../../..');

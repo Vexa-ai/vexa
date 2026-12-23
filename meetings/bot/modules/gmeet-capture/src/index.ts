@@ -17,11 +17,28 @@ export type { GmeetCaptureV1, GmeetCaptureV1Options } from "./capture.js";
 export { GmeetChannelBinder } from "./naming.js";
 export type { GmeetChannelBinderOptions } from "./naming.js";
 export {
-  createGmeetChat, sendGmeetChatMessage, openGmeetChatPanel, prepareGmeetChatSend, rememberGmeetChatSent,
-  awaitGmeetChatLanded, countGmeetChatLines, isRecaptcha, isShown, gmeetChatPanelState,
-  findGmeetChatContainer, findGmeetChatComposer, findGmeetChatSendButton, findGmeetChatToggle,
-  GMEET_CHAT_COMPOSER_MARK, GMEET_CHAT_SEND_MARK,
-} from "./chat/reader.js";
+  createGmeetChat,
+  sendGmeetChatMessage,
+  prepareGmeetChatSend,
+  awaitGmeetChatLanded,
+  countGmeetChatLines,
+  GMEET_CHAT_COMPOSER_MARK,
+  GMEET_CHAT_SEND_MARK,
+  openGmeetChatPanel,
+  gmeetChatPanelState,
+  findGmeetChatContainer,
+  findGmeetChatComposer,
+  findGmeetChatSendButton,
+  findGmeetChatToggle,
+  rememberGmeetChatSent,
+  isRecaptcha,
+  isShown,
+} from "./chat/index.js";
 export type {
-  GmeetChat, GmeetChatHit, GmeetChatMessage, GmeetChatOptions, GmeetChatSendFailure, GmeetChatSendResult,
-} from "./chat/reader.js";
+  GmeetChat,
+  GmeetChatMessage,
+  GmeetChatOptions,
+  GmeetChatHit,
+  GmeetChatSendFailure,
+  GmeetChatSendResult,
+} from "./chat/index.js";

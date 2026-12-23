@@ -38,9 +38,9 @@ import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { startCaptureBridge } from '../bridge.js';
-import type { Invocation } from '../../config/config.js';
-import type { BotPipeline } from '../../transcription/bot-pipeline.js';
-import type { RemoteAudioActivityTap } from '../../orchestrator/aloneness/monitor.js';
+import type { Invocation } from '../../config/index.js';
+import type { BotPipeline } from '../../transcription/lane.js';
+import type { RemoteAudioActivityTap } from '../../orchestrator/aloneness/activity-tap.js';
 import type { TelemetrySink } from '../../orchestrator/ports.js';
 
 let failed = 0;
@@ -261,5 +261,5 @@ Object.defineProperty(globalThis, 'performance', { configurable: true, value: re
 (g as any).setInterval = realSetInterval;
 (g as any).clearInterval = realClearInterval;
 
-if (failed) { console.error(`\n❌ zoom-speaker-wiring: ${failed} checks FAILED.`); process.exit(1); }
-console.log('\n✅ zoom-speaker-wiring: real bundle + real bridge carry Zoom active-speaker transitions page→Node to the seams the per-track lane actually uses (resolver, tape, presence, typed observations).');
+if (failed) { console.error(`\n❌ zoom-speakers: ${failed} checks FAILED.`); process.exit(1); }
+console.log('\n✅ zoom-speakers: real bundle + real bridge carry Zoom active-speaker transitions page→Node to the seams the per-track lane actually uses (resolver, tape, presence, typed observations).');

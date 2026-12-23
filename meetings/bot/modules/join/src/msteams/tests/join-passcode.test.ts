@@ -14,7 +14,7 @@
  * browser was told to open AND absent from what was written down. A one-sided version of this
  * test would pass if the passcode simply went missing everywhere, which is the bug it guards.
  *
- * Run: npx tsx src/msteams/join-passcode.test.ts
+ * Run: npx tsx src/msteams/tests/join-passcode.test.ts
  */
 
 import { joinMicrosoftTeams } from '../join';

@@ -13,7 +13,7 @@
  * reads; meeting ids and tokens replaced): the "Joining Meeting..." shell at the first URL, the hold
  * page, and the React pre-join. The app-only page is made from its reported wording. A fake page swaps them on a virtual clock the way Zoom does.
  *
- * No browser, no live meeting. Run: npx tsx src/zoom/prejoin.test.ts
+ * No browser, no live meeting. Run: npx tsx src/zoom/tests/prejoin-state.test.ts
  */
 import { JSDOM } from 'jsdom';
 import * as fs from 'fs';

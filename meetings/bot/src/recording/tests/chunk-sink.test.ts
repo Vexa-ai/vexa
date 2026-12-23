@@ -22,7 +22,10 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createBotRecordingSink, type ChunkUploader } from '../chunk-sink.js';
-import type { Invocation } from '../../config/config.js';
+import type { Invocation, LifecycleEvent } from '../../config/index.js';
+import { createOrchestrator } from '../../orchestrator/index.js';
+import { noopAloneness } from '../../orchestrator/tests/test-doubles.js';
+import { buildJoinEvidence } from '../../join/evidence.js';
 import type { RecordingContinuity, RecordingMasterFormat } from '@vexa/recording';
 
 let failed = 0;
@@ -308,6 +311,48 @@ async function main(): Promise<void> {
       check('a first chunk that never uploads is a gap, and the end of the recording is still told',
         sent.length === 1 && sent[0].isFinal && sent[0].continuity?.gaps?.[0]?.reason === 'chunk_upload_failed', JSON.stringify(sent));
     }
+  }
+
+  // ── recording on, nothing recorded: the last status callback says so, by kind ──
+  {
+    const endOf = async (feed: (sink: ReturnType<typeof createBotRecordingSink>) => void) => {
+      const events: LifecycleEvent[] = [];
+      const sink = createBotRecordingSink({ inv: inv(), uploadChunk: () => { /* stored */ } });
+      const orchestrator = createOrchestrator(inv(), {
+        lifecycle: { async emit(e) { events.push(e); } },
+        join: {
+          async join() { return 'admitted'; }, onRemoval() { return () => { /* */ }; },
+          async leave() { /* */ }, async withdraw() { /* */ },
+        },
+        evidence: buildJoinEvidence,
+        pipeline: { async start() { feed(sink); setTimeout(() => orchestrator.stop(), 0); }, async stop() { /* */ } },
+        acts: { subscribe() { return () => { /* */ }; } },
+        aloneness: noopAloneness(),
+        recording: sink,
+        degraded: () => sink.report(),
+      });
+      await orchestrator.run();
+      return events[events.length - 1] as LifecycleEvent & { recording_fault?: { kind: string; detail?: string } };
+    };
+
+    const silent = await endOf(() => { /* no chunk ever arrives */ });
+    check('zero chunks at close: the completed report carries recording_fault nothing_recorded',
+      silent.status === 'completed' && silent.recording_fault?.kind === 'nothing_recorded'
+        && silent.reason === 'recording_failed: nothing was recorded', JSON.stringify(silent));
+
+    const empty = await endOf((sink) => sink.chunk('k', 0, true, 'webm', new Uint8Array(0)));
+    check('an empty final chunk alone is no recording either', empty.recording_fault?.kind === 'nothing_recorded', JSON.stringify(empty));
+
+    const refused = await endOf((sink) => sink.startFailed(new Error('no recorder at https://meet.example.test/room?pwd=hunter2')));
+    check('a recorder that could not start: start_failed, with its error and no passcode',
+      refused.recording_fault?.kind === 'start_failed' && !!refused.recording_fault.detail?.includes('no recorder')
+        && !JSON.stringify(refused).includes('hunter2'), JSON.stringify(refused));
+
+    const healthy = await endOf((sink) => sink.chunk('k', 0, false, 'webm', new Uint8Array([1])));
+    check('a recording with audio reports no fault', healthy.recording_fault === undefined && healthy.reason === undefined, JSON.stringify(healthy));
+
+    const running = createBotRecordingSink({ inv: inv(), uploadChunk: () => { /* */ } });
+    check('nothing is said before the meeting ended: a failed join is not a failed recording', running.report() === undefined);
   }
 
   if (failed) { console.error(`\n❌ recording (L3): ${failed} check(s) FAILED.`); process.exit(1); }

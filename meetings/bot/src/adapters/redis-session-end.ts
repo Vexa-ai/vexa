@@ -53,9 +53,3 @@ export function botReconnectStrategy(session?: Pick<SessionEnd, 'ended'>): Recon
     return Math.min(retries * 50, 500);
   };
 }
-
-/** The options the bot's client factories take. */
-export interface BotRedisOptions {
-  /** Ended when the session is over; omitted, the client reconnects as node-redis does by default. */
-  session?: Pick<SessionEnd, 'ended'>;
-}

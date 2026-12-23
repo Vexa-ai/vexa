@@ -18,9 +18,10 @@ import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { makeTelemetryTap, makeSpeakerHintSink } from '../../capture/bridge.js';
+import { makeTelemetryTap } from '../../capture/frame-taps.js';
+import { makeSpeakerHintSink } from '../../capture/speaker-hints.js';
 import { createCaptureSignalRecorder, type SignalWriter } from '../recorder.js';
-import type { Invocation } from '../../config/config.js';
+import type { Invocation } from '../../config/index.js';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail = ''): void => {

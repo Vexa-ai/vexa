@@ -6,7 +6,7 @@
  * Escape; the incoming-video item toggles its aria-label between "Stop Incoming Video" and
  * "Start Incoming Video" and closes the menu, as Zoom does.
  *
- * Run: npx tsx src/zoom/incoming-video.test.ts
+ * Run: npx tsx src/zoom/tests/incoming-video.test.ts
  */
 
 import { JSDOM } from 'jsdom';

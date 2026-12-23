@@ -3,7 +3,7 @@
  * around it has no jitsi DOM. Drives the shipped admission, password, removal and leave code over
  * stub frames, each with its own document and APP (no browser).
  *
- * Run: npx tsx src/jitsi/embedded.test.ts
+ * Run: npx tsx src/jitsi/tests/embedded.test.ts
  */
 import { getAppJoinedState, isAdmitted, waitForJitsiMeetingAdmission } from "../admission";
 import { fillPasswordPromptIfPresent } from "../password";

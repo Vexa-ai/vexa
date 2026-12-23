@@ -3,7 +3,7 @@
  * a join that then fails is typed as `UiLocaleMismatchError` instead of the English detectors'
  * reading of a page they cannot read.
  *
- * Run: npx tsx src/shared/ui-locale.test.ts
+ * Run: npx tsx src/shared/tests/ui-locale.test.ts
  */
 import {
   PINNED_UI_LOCALE, UI_LOCALE_MISMATCH, UiLocaleMismatchError,

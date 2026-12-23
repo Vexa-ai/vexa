@@ -1,41 +1,36 @@
-# @vexa/zoom-capture — Zoom's contribution to the mixed lane (browser)
+# zoom-capture
 
-_meetings/ · module · Zoom page → `mixed-capture.v1` hints (the WHO signal) + chat._
+**One idea:** inside a Zoom web page, say who is speaking and what is written in the chat. It captures no audio of its own: the audio comes from `mixed-capture-core`.
 
-Runs **inside the meeting page**. Zoom mixes all participants into one audio stream (captured by
-[`@vexa/mixed-capture-core`](../mixed-capture-core/)), so this brick provides only the **WHO** signal —
-no audio of its own:
+Page code: no Node, no Playwright, no imports from outside the package.
 
-- `createZoomSpeakers` — polls Zoom's active-speaker DOM (~250 ms) and emits a name change on each
-  transition → a `mixed-capture.v1` **hint** (`{ name, ts, isEnd }`, kind `dom-active`). Attribution
-  is TEMPORAL (Zoom exposes only mixed audio, not per-participant `<audio>`): read who Zoom renders as
-  the active speaker and label the mixed audio with that name. A ~2 s heartbeat re-asserts the current
-  speaker so a consumer that started mid-turn learns who's talking without waiting for the next change.
-  The downstream [`@vexa/mixed-pipeline`](../mixed-pipeline/) namer window-matches these hints against
-  segmentation turns. `getState()` surfaces matched selectors + a tile survey for live selector tuning.
-- `createZoomChat` — reads the chat panel (content tier); emits each new message as `{ sender, text }`.
-- `createTrackNameResolver` — the **per-track** lane's channel↔name correlator. Zoom in fact delivers
-  one WebRTC track per participant (witnessed live: 5 streams / 5 speakers, 0 remaps), so the bot can
-  capture each participant on their own channel and skip the mix entirely. That makes the audio
-  trustworthy and the NAME the unreliable part, which is the same shape Teams has and the opposite of
-  Meet's (Meet hands the name over at turn onset). This is the resolver for it: vote/argmax binding,
-  margin hysteresis, 1:1 by identity with a purity co-hold for genuinely duplicate names, idle release
-  on rejoin, a sticky **self-exclusion** backstop, and stable **`Speaker A/B/C`** labels for channels
-  that never earn a name. **Pure logic — no DOM, no audio** — so it is golden-testable offline, the
-  way [`GmeetChannelBinder`](../gmeet-capture/) and [`TrackNamer`](../mixed-pipeline/) are.
+## Layout (the same in every capture module)
 
-**Two hosts, one brick** — the [bot](../../../) reads `window.__vexaZoomSpeakers` (bundled into
-its browser globals); the [extension](../../../clients/) imports it to label the mixed `tabCapture`
-track. Selectors mirror the bot's Zoom `selectors.ts` and are defensive (Zoom's DOM shifts across builds).
+| Role | File | What it holds |
+|---|---|---|
+| door | `src/index.ts` | the names other packages may import |
+| speakers | `src/speakers.ts` | the name Zoom shows as the active speaker, on each change |
+| naming | `src/naming.ts` | audio track ↔ name by votes (pure logic) |
+| chat | `src/chat/index.ts` | the chat's door |
+| | `src/chat/selectors.ts` | where Zoom keeps the message list, a message, its sender and text |
+| | `src/chat/reader.ts` | emit each new chat message |
 
-## Surface
-`createZoomSpeakers` · `createZoomChat` · `createTrackNameResolver` · `speakerLabel` ·
-`TRACK_NAME_DEFAULTS` (+ types `ZoomSpeakers`, `ZoomChat`, `ZoomChatMessage`, `TrackNameResolver`,
-`TrackNameResolverOptions`). Front door: [`src/index.ts`](src/index.ts).
+No `capture.ts` and no `audio.ts`: the host composes the stream from `mixed-capture-core`'s audio and these hints. No `chat/send.ts`: this module does not write to Zoom's chat.
+
+## Reading order
+`speakers.ts` → `naming.ts` → `chat/reader.ts`.
+
+## Dependencies point inward
+`naming.ts` imports nothing and touches no DOM. `speakers.ts` and `chat/reader.ts` do not know each other.
+
+## Tests (each folder's own `tests/`)
+
+- `src/tests/speakers.test.ts`, `src/chat/tests/reader.test.ts`
+- `src/tests/naming.golden.test.ts`
 
 ## Verify
-`pnpm --filter @vexa/zoom-capture run build` — `tsc` clean; `run test` chains the chat/active-speaker
-unit and the resolver goldens. The DOM scraping (active-speaker + chat) is
-validated **live** in a real Zoom (extension/bot) — consistent with how the lane has always been tested;
-the resolver, being pure, is proved offline against its goldens instead.
-`tsconfig` adds the `DOM` lib. Covered by `gate:node`, `gate:isolation`, `gate:exports`, `gate:readme`.
+
+```bash
+pnpm --filter @vexa/zoom-capture build
+pnpm --filter @vexa/zoom-capture test
+```

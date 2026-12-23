@@ -8,10 +8,10 @@
  *
  * Run: npx tsx src/orchestrator/tests/stress.test.ts
  */
-import { createOrchestrator } from '../orchestrator.js';
-import { canTransition, type Act, type BotStatus, type LifecycleEvent } from '../../config/contracts.js';
+import { createOrchestrator } from '../index.js';
+import { buildJoinEvidence } from '../../join/evidence.js';
+import { canTransition, type Act, type BotStatus, type LifecycleEvent, type Invocation } from '../../config/index.js';
 import type { JoinDriver, JoinOutcome, Pipeline, LifecycleSink, ActsSource } from '../ports.js';
-import type { Invocation } from '../../config/config.js';
 import { noopAloneness, noopPipeline, noopActs } from './test-doubles.js';
 
 let failed = 0;
@@ -58,7 +58,7 @@ async function main(): Promise<void> {
       async leave() { /* */ },
       async withdraw() { /* */ },
     };
-    const o = createOrchestrator(inv(), { lifecycle: lc, join, pipeline: noopPipeline(), acts, aloneness: noAloneness });
+    const o = createOrchestrator(inv(), { evidence: buildJoinEvidence, lifecycle: lc, join, pipeline: noopPipeline(), acts, aloneness: noAloneness });
     const res = await o.run();  // 200 leave acts flood in during the active phase
     check('act-flood: completed(stopped)', res.status === 'completed' && res.completionReason === 'stopped');
     check('act-flood: EXACTLY one terminal (no double-terminal under 200 leaves)', terminals(lc.events).length === 1,
@@ -81,7 +81,7 @@ async function main(): Promise<void> {
       async leave() { /* */ },
       async withdraw() { withdrew++; },
     };
-    const o = createOrchestrator(inv(), { lifecycle: lc, join: lobbyJoin, pipeline: noopPipeline(), acts, aloneness: noAloneness });
+    const o = createOrchestrator(inv(), { evidence: buildJoinEvidence, lifecycle: lc, join: lobbyJoin, pipeline: noopPipeline(), acts, aloneness: noAloneness });
     const res = await o.run();
     check('lobby-flood: failed(stopped) via withdraw', res.status === 'failed' && res.completionReason === 'stopped');
     check('lobby-flood: withdraw invoked EXACTLY once (200 leaves are idempotent)', withdrew === 1, `withdrew=${withdrew}`);
@@ -106,6 +106,7 @@ async function main(): Promise<void> {
       async withdraw() { /* */ },
     };
     const o = createOrchestrator(inv(), {
+      evidence: buildJoinEvidence,
       lifecycle: lc, join: floodJoin, pipeline: noopPipeline(), acts, aloneness: noAloneness,
     });
     const res = await o.run();
@@ -126,7 +127,7 @@ async function main(): Promise<void> {
       async leave() { left = true; },
       async withdraw() { /* */ },
     };
-    const o = createOrchestrator(inv(), { lifecycle: lc, join, pipeline: failingPipeline, acts: noActs, aloneness: noAloneness });
+    const o = createOrchestrator(inv(), { evidence: buildJoinEvidence, lifecycle: lc, join, pipeline: failingPipeline, acts: noActs, aloneness: noAloneness });
     const res = await o.run();
     check('fail-under-load: terminal failed', res.status === 'failed');
     check('fail-under-load: LEFT the meeting (no ghost participant)', left);

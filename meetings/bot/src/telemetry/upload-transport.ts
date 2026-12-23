@@ -7,7 +7,7 @@
 import { createReadStream } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
-import type { Invocation } from '../config/config.js';
+import type { Invocation } from '../config/index.js';
 import { TAPE_PARTS, type TapePart } from './parts.js';
 
 /** Deliver one file. Rejects on failure; the caller records it and moves on. */

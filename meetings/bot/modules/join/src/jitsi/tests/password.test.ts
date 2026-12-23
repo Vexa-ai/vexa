@@ -5,7 +5,7 @@
  * `fillPasswordPromptIfPresent` + `waitForJitsiMeetingAdmission` over a
  * fabricated Page stub (same pattern as the other jitsi tests: no browser).
  *
- * Run: npx tsx src/jitsi/password.test.ts
+ * Run: npx tsx src/jitsi/tests/password.test.ts
  */
 
 import { fillPasswordPromptIfPresent } from "../password";

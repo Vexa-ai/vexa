@@ -12,8 +12,7 @@
  * Zoom Web exposes only mixed audio (the bot uses PulseAudio; the extension
  * uses chrome.tabCapture). Attribution is therefore TEMPORAL: read who Zoom is
  * currently rendering as the active speaker from the DOM, and label the mixed
- * audio with that name. Selectors mirror vexa-bot zoom/web/selectors.ts +
- * recording.ts startSpeakerPolling.
+ * audio with that name.
  */
 
 export interface ZoomSpeakersOptions {
@@ -98,8 +97,8 @@ export function createZoomSpeakers(opts: ZoomSpeakersOptions = {}): ZoomSpeakers
   let candidate: string | null = null;
   let candidateCount = 0;
 
-  // ── Multi-channel track→name voting (same vote/lock idea as gmeet-speakers
-  //    and the bot's speaker-identity.ts) ──────────────────────────────────
+  // ── Multi-channel track→name voting (same vote/lock idea as Google Meet's
+  //    channel naming) ──────────────────────────────────
   const lastTrackAudio = new Map<number, number>();          // index → ts (ms)
   const votes = new Map<number, Map<string, number>>();      // index → name → count
   const lockedTrack = new Map<number, string>();             // index → locked name

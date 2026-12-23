@@ -19,7 +19,7 @@
  * Fabricated-DOM test in the same style as msteams/modals.test.ts — no
  * browser, no live meeting.
  *
- * Run: npx tsx src/msteams/removal.test.ts
+ * Run: npx tsx src/msteams/tests/removal.test.ts
  */
 
 import { checkForTeamsRemoval } from '../removal';

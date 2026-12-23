@@ -1,5 +1,5 @@
 /**
- * debug-join.ts — drives the joining layer inside the HOT DEBUG CONTAINER.
+ * Drives the joining layer inside the HOT DEBUG CONTAINER.
  *
  * Do not run on a host. The only supported invocation is:
  *
@@ -29,7 +29,7 @@ const isMeetUrl = !!url && url.includes("meet.google.com");
 const isTeamsUrl = !!url && (url.includes("teams.microsoft.com") || url.includes("teams.live.com"));
 const isZoomUrl = !!url && URL.canParse(url) && isZoomHost(new URL(url).hostname);
 if (!isMeetUrl && !isTeamsUrl && !isZoomUrl) {
-  console.error("Usage: tsx scripts/debug-join.ts <google-meet, teams, or zoom url>");
+  console.error("Usage: tsx debug/join.ts <google-meet, teams, or zoom url>");
   process.exit(1);
 }
 

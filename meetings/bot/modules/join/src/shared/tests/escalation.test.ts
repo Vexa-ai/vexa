@@ -1,7 +1,7 @@
 /**
  * Admission escalation: it extends the wait once, reports it once, and opens no display.
  *
- * Run: npx tsx src/shared/escalation.test.ts
+ * Run: npx tsx src/shared/tests/escalation.test.ts
  */
 import childProcess from 'child_process';
 import { setHooks } from '../../_host';

@@ -11,7 +11,7 @@
  * runs the probe fns in-node against a fake `document` (same no-browser pattern as
  * jitsi/admission.test.ts).
  *
- * Run: npx tsx src/zoom/admission.test.ts
+ * Run: npx tsx src/zoom/tests/admission.test.ts
  */
 
 import { waitForZoomMeetingAdmission, checkForZoomAdmissionSilent } from "../admission";

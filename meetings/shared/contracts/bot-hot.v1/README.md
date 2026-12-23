@@ -30,7 +30,7 @@ ignored: an image that predates this contract runs as it is, and reports nothing
 
 - The bot runs a bundle only when all of it checks out: a key in the image's `hot/keys.json`, a URL under
   its `bundle_urls`, no redirect, the sha256, the Ed25519 signature over
-  `<kind>-bundle.v1\n<sha256>\n<version>\n<api>`, the `api` the image was built for (join 2 since Vexa 1.0, capture 1), and
+  `<kind>-bundle.v1\n<sha256>\n<version>\n<api>`, the `api` the image was built for (join 3 since Vexa 1.0, capture 1), and
   every function the bot calls. Any failure runs the image's own code with a typed reason. It never fails a launch.
 - meeting-api reads only a rollout signed by a key in `VEXA_BOT_HOT_KEYS`, over
   `bot-hot-rollout.v1\n<payload>`, and never one older than it has already read. It pins every bundle by

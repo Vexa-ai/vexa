@@ -2,7 +2,7 @@
  * Screen recording — the meeting as the bot's display shows it, with its sound, as live HLS.
  *
  * Off unless the deployment sets RECORD_VIDEO; then every meeting that is recorded also gets its
- * picture. It runs beside the audio recording (recording.ts), which stays as it is and creates the
+ * picture. It runs beside the audio recording (chunk-sink.ts), which stays as it is and creates the
  * recording this one adds to. Best-effort: a fault here never changes how the bot joins or leaves.
  *
  * Needs ffmpeg, the X display and the `record_sink` PulseAudio sink that the bot's entrypoint adds
@@ -10,7 +10,7 @@
  */
 import * as fs from 'fs';
 import { RecordingService, RecordingCaptureService } from '@vexa/recording';
-import type { Invocation } from '../config/config.js';
+import type { Invocation } from '../config/index.js';
 
 /** The deployment turned video on, and this meeting is recorded. */
 export function wantsVideoCapture(inv: Invocation, env: NodeJS.ProcessEnv = process.env): boolean {

@@ -6,7 +6,7 @@
  * rather than truncating it.
  */
 import { stat } from 'node:fs/promises';
-import type { Invocation } from '../config/config.js';
+import type { Invocation } from '../config/index.js';
 import { resolveMaxTapeBytes } from './cap.js';
 import { signalEvent } from './events.js';
 import { TAPE_PARTS, partPath, type TapePart } from './parts.js';

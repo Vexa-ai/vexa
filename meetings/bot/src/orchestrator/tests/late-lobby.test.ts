@@ -9,10 +9,10 @@
  */
 import * as bakedJoin from '@vexa/join';
 import { createBrowserJoinDriver } from '../../join/driver.js';
-import { createOrchestrator } from '../orchestrator.js';
+import { createOrchestrator } from '../index.js';
+import { buildJoinEvidence } from '../../join/evidence.js';
 import type { JoinModule } from '../../join/loader.js';
-import type { Invocation } from '../../config/config.js';
-import { canTransition, type Act, type LifecycleEvent } from '../../config/contracts.js';
+import { type Invocation, canTransition, type Act, type LifecycleEvent } from '../../config/index.js';
 import { noopAloneness, noopPipeline } from './test-doubles.js';
 
 let failed = 0;
@@ -68,6 +68,7 @@ async function drive(page: ReturnType<typeof meetPage>) {
   } as Invocation;
   let act: (a: Act) => unknown = () => {};
   const orchestrator = createOrchestrator(inv, {
+    evidence: buildJoinEvidence,
     lifecycle: { async emit(e) { events.push(e); if (e.status === 'active') setTimeout(() => act({ action: 'leave' }), 5); } },
     join: { ...createBrowserJoinDriver(page as any, inv, () => clock, fromAdmission), onRemoval: () => () => {}, async leave() {} },
     pipeline: noopPipeline(), acts: { subscribe(h) { act = h; return () => {}; } }, aloneness: noopAloneness(),

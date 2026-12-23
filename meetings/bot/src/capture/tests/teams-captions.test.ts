@@ -24,9 +24,11 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { startCaptureBridge, makeTeamsCaptionSink, runTeamsCaptionEnable, type TeamsCaptionRecord, type CaptionCapableSink } from '../bridge.js';
-import type { Invocation } from '../../config/config.js';
-import type { BotPipeline } from '../../transcription/bot-pipeline.js';
+import { startCaptureBridge } from '../bridge.js';
+import { makeTeamsCaptionSink, type TeamsCaptionRecord, type CaptionCapableSink } from '../teams-captions.js';
+import { runTeamsCaptionEnable } from '../teams-caption-enable.js';
+import type { Invocation } from '../../config/index.js';
+import type { BotPipeline } from '../../transcription/lane.js';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail?: string) => {

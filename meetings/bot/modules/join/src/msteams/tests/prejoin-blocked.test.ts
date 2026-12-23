@@ -18,7 +18,7 @@
  * The live DOM facts it models were captured against teams.live.com on 2026-10-11: the button is
  * `button[data-tid="prejoin-join-button"]` "Join now", `disabled` while the name is invalid.
  *
- * Run: npx tsx src/msteams/prejoin-blocked.test.ts
+ * Run: npx tsx src/msteams/tests/prejoin-blocked.test.ts
  */
 
 import { joinMicrosoftTeams } from '../join';
@@ -53,16 +53,17 @@ const TEAMS_RULE_TEXT =
 
 /**
  * A Teams light-meetings pre-join: name input + an enabled/disabled "Join now". `enabledAfter` is
- * how many isEnabled() reads report disabled before it enables (Infinity = never).
+ * how many isEnabled() reads report disabled before it enables (Infinity = never). `failingClicks` is
+ * how many clicks on it fail first; `leaves` = a failed click still leaves the pre-join screen.
  */
-function prejoinPage(enabledAfter: number) {
-  let enabledReads = 0;
+function prejoinPage(enabledAfter: number, failingClicks = 0, leaves = false) {
+  let enabledReads = 0, failures = 0, left = false;
   const clicks: string[] = [];
   const filled: string[] = [];
   const isJoinNow = (sel: string) => sel.includes('Join now');
   const node = (sel: string): any => ({
     first: () => node(sel),
-    isVisible: async () => isJoinNow(sel) || sel.includes('placeholder*="name"'),
+    isVisible: async () => (isJoinNow(sel) && !left) || sel.includes('placeholder*="name"'),
     isEnabled: async () => {
       if (!isJoinNow(sel)) return true;
       enabledReads += 1;
@@ -73,8 +74,14 @@ function prejoinPage(enabledAfter: number) {
       throw new Error(`timeout waiting for ${sel}`);
     },
     click: async () => {
-      if (isJoinNow(sel)) clicks.push(sel);
-      else throw new Error(`no element for ${sel}`);
+      if (isJoinNow(sel)) {
+        if (failures < failingClicks) {
+          failures++;
+          left = leaves;
+          throw new Error('locator.click: Timeout 30000ms exceeded.\nCall log: another element intercepts pointer events');
+        }
+        clicks.push(sel);
+      } else throw new Error(`no element for ${sel}`);
     },
     fill: async (v: string) => { filled.push(v); },
     getAttribute: async () => null,
@@ -96,8 +103,8 @@ function prejoinPage(enabledAfter: number) {
 const URL = 'https://teams.live.com/meet/9000000000001?p=FakeTestPass';
 const CFG = { platform: 'teams' } as any;
 
-async function run(name: string, enabledAfter: number) {
-  const { page, clicks, filled } = prejoinPage(enabledAfter);
+async function run(name: string, enabledAfter: number, failingClicks = 0, leaves = false) {
+  const { page, clicks, filled } = prejoinPage(enabledAfter, failingClicks, leaves);
   const t0 = vnow;
   let error: any = null;
   startCapture();
@@ -142,6 +149,23 @@ async function run(name: string, enabledAfter: number) {
     const r = await run('Vexa Bot', 3);
     check('no error', r.error === null, String(r.error));
     check('"Join now" was clicked once it enabled', r.clicks.length >= 1);
+  }
+
+  realConsoleLog('\n=== an enabled button that cannot be pressed is not a lobby either ===');
+  {
+    const r = await run('Vexa Bot', 0, Infinity);
+    check('the join rejects with TeamsPreJoinBlockedError', r.error instanceof TeamsPreJoinBlockedError, String(r.error));
+    check('the message leads with the discriminator and says why',
+      /^teams_prejoin_blocked: .*could not be pressed \(locator\.click: Timeout 30000ms exceeded\.\), so the bot never asked to join/.test(String(r.error?.message)), String(r.error?.message));
+    check('the message does not claim the button was disabled', !/disabled/.test(String(r.error?.message)), String(r.error?.message));
+  }
+  {
+    const r = await run('Vexa Bot', 0, 1);
+    check('a press that works on the second try joins', r.error === null && r.clicks.length === 1, `${r.error}; ${r.clicks.length} clicks`);
+  }
+  {
+    const r = await run('Vexa Bot', 0, 1, true);
+    check('a press reported as failed that still left the pre-join screen joins', r.error === null && r.clicks.length === 0, String(r.error));
   }
 
   realConsoleLog('\n=== the advisory character check ===');

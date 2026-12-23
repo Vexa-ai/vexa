@@ -13,11 +13,11 @@
  *     and teardown all cross the injected CSRC/GMeet transcriber seam.
  * Run: npx tsx src/capture/tests/speaker-hints.test.ts
  */
-import { hintCutsTurnsFor } from '../../config/config.js';
+import { hintCutsTurnsFor, type Invocation } from '../../config/index.js';
 import { ChunkedTranscriber, type BoundarySource, type TeamsCsrcGmeetPipelineOptions } from '@vexa/mixed-pipeline';
-import { createBotPipeline, hintKindForPlatform, type BotPipeline } from '../../transcription/bot-pipeline.js';
-import { makeSpeakerHintSink } from '../bridge.js';
-import type { Invocation } from '../../config/config.js';
+import { createBotPipeline, hintKindForPlatform } from '../../transcription/bot-pipeline.js';
+import { type BotPipeline } from '../../transcription/lane.js';
+import { makeSpeakerHintSink } from '../speaker-hints.js';
 import type { TranscriptSink } from '../../orchestrator/ports.js';
 
 let failed = 0;
@@ -94,7 +94,7 @@ async function main(): Promise<void> {
       JSON.stringify(spy.hints));
   }
   // Zoom is no longer on the mixed transcriber (it rides the per-track lane; its watcher→resolver
-  // path is covered by zoom-speaker-wiring.test.ts) — and Teams rides the CSRC/GMeet lane above.
+  // path is covered by zoom-speakers.test.ts) — and Teams rides the CSRC/GMeet lane above.
   // Only jitsi and telemost forward hints to the legacy mixed recordHint.
   for (const platform of ['jitsi', 'telemost'] as const) {
     const kind = 'dom-active';
