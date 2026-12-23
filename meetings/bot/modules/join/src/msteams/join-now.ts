@@ -3,7 +3,8 @@
  *
  * A visible "Join now" that stays disabled means Teams refused the pre-join (most often the
  * display name): the join stops with TeamsPreJoinBlockedError and the button is never clicked.
- * Without that check the disabled button would later be read as a lobby.
+ * One that is enabled and cannot be pressed stops the join the same way (assertLeftPreJoin).
+ * Without these checks the button would later be read as a lobby.
  */
 import { Page } from "playwright";
 import { log, joinPolicy } from "../_host";
@@ -62,9 +63,13 @@ export async function assertTeamsJoinNowEnabled(page: Page, joinNowButton: any, 
   throw err;
 }
 
+/** How long the second press of "Join now" may take. */
+const JOIN_NOW_RETRY_MS = 10000;
+
 /** Click "Join now", or the generic join button when "Join now" is not shown. A visible button that stays disabled throws
- *  TeamsPreJoinBlockedError; one that is not found is logged and left to the admission check. */
-export async function pressJoinNow(page: Page, botName: string): Promise<void> {
+ *  TeamsPreJoinBlockedError; one that is not found is logged and left to the admission check. Returns why a visible
+ *  "Join now" could not be pressed, for assertLeftPreJoin, or null. */
+export async function pressJoinNow(page: Page, botName: string): Promise<string | null> {
   log("Step 6: Clicking 'Join now' to enter the meeting...");
   // Use the more specific "Join now" selector first to avoid ambiguity
   const joinNowButton = page.locator('button:has-text("Join now")').first();
@@ -88,6 +93,30 @@ export async function pressJoinNow(page: Page, botName: string): Promise<void> {
     // Keep Playwright's reason: "not found" and "found but not clickable" read the same otherwise.
     const reason = String(error?.message || error).split("\n")[0];
     log(`⚠️ Join button not found or not clickable — bot may not be able to enter the meeting (${reason})`);
+    if (joinNowVisible) return reason;
+  }
+  return null;
+}
+
+/**
+ * After a press of "Join now" that failed: is the bot still on the pre-join screen? The dialog that
+ * may have covered the button is cleared by now, so press once more; when that fails too and the
+ * button is still there, no host was ever asked, and the join ends instead of waiting in a lobby
+ * that does not exist.
+ */
+export async function assertLeftPreJoin(page: Page, botName: string): Promise<void> {
+  const joinNow = page.locator('button:has-text("Join now")').first();
+  const onPreJoin = () => joinNow.isVisible().catch(() => false);
+  if (!(await onPreJoin())) return;
+  try {
+    await joinNow.click({ timeout: JOIN_NOW_RETRY_MS });
+    log("✅ Clicked 'Join now' button on the second try");
+    return;
+  } catch (error: any) {
+    if (!(await onPreJoin())) return;
+    const err = new TeamsPreJoinBlockedError(botName, null, String(error?.message || error).split("\n")[0]);
+    log(`❌ ${err.message}`);
+    throw err;
   }
 }
 

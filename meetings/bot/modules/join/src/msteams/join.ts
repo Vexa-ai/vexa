@@ -12,7 +12,7 @@ import { checkUiLocale } from "../shared/ui-locale";
 import { gotoMeetingPage } from "../shared/navigation";
 import { authRedirectError, isMicrosoftLoginUrl, meetingOriginHost, redactUrl } from "./auth-redirect";
 import { watchTeamsAnonymousRefusal } from "./anonymous-refusal";
-import { pressJoinNow, clearAvConfirmAfterJoinNow, muteMicrophone } from "./join-now";
+import { pressJoinNow, clearAvConfirmAfterJoinNow, assertLeftPreJoin, muteMicrophone } from "./join-now";
 import { waitForTeamsPreJoinReadiness, clickContinueOnThisBrowser } from "./prejoin-ready";
 import { turnCameraOff, setDisplayName, selectComputerAudio } from "./prejoin-setup";
 
@@ -22,7 +22,7 @@ const PREJOIN_READY_TIMEOUT_MS = 45000;
 /**
  * Join the meeting at `meetingUrl` under the name `botName`. Throws TeamsJoinRedirectError when the
  * link leads to a sign-in page or away from the meeting, and TeamsPreJoinBlockedError when Teams keeps
- * "Join now" disabled.
+ * "Join now" disabled or the button cannot be pressed.
  */
 export async function joinMicrosoftTeams(
   page: Page,
@@ -59,7 +59,8 @@ export async function joinMicrosoftTeams(
   await setDisplayName(page, botName);
   await selectComputerAudio(page);
 
-  await pressJoinNow(page, botName);
+  const pressFailed = await pressJoinNow(page, botName);
   await clearAvConfirmAfterJoinNow(page);
+  if (pressFailed) await assertLeftPreJoin(page, botName);
   await muteMicrophone(page);
 }

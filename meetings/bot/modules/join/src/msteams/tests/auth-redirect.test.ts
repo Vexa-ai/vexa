@@ -60,7 +60,7 @@ function mockPage(url: string | string[], visible: string[] = []): any {
     first: () => node(sel),
     isVisible: async () => visible.some((v) => sel.includes(v)),
     waitFor: async () => { throw new Error(`timeout waiting for ${sel}`); },
-    click: async () => { throw new Error(`no element for ${sel}`); },
+    click: async () => { if (!(visible.some((v) => sel.includes(v)))) throw new Error(`no element for ${sel}`); },
     fill: async () => { throw new Error(`no element for ${sel}`); },
     getAttribute: async () => null,
   });
