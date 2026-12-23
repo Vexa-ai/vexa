@@ -386,6 +386,11 @@ class SigninAdmissionResponse(BaseModel):
         return self
 
 
+class SigninDecision(SigninAdmissionResponse):
+    #: Is a sign-in list set at all? Without one a door that has a rule of its own goes by that.
+    list_set: bool
+
+
 class AdminClaimRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     user_id: int | str
@@ -1534,6 +1539,16 @@ def create_app() -> FastAPI:
         admitted, why = await _admission(payload.email, db, claim_code_value=payload.claim_code,
                                          via_invite=bool(payload.via_invite))
         return {"admitted": admitted, "why": why}
+
+    @app.post("/admin/signin-admission", include_in_schema=False, response_model=SigninDecision,
+              dependencies=[Depends(verify_admin_token)])
+    async def signin_admission_for_admin_key(payload: SigninAdmissionRequest,
+                                             db: AsyncSession = Depends(get_db)):
+        """The same decision for a door that holds the admin key and not the internal secret: the
+        dashboard, before it makes an account. An admin key can look an address up anyway."""
+        admitted, why = await _admission(payload.email, db, claim_code_value=payload.claim_code,
+                                         via_invite=bool(payload.via_invite))
+        return {"admitted": admitted, "why": why, "list_set": bool(await _effective_allow(db))}
 
     async def _admission(email: str, db: AsyncSession, *, claim_code_value: Optional[str] = None,
                          via_invite: bool = False) -> "tuple[bool, str]":

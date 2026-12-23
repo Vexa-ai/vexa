@@ -283,6 +283,15 @@ run as uid 10002. The runtime and agent-api still run as root.
   `VEXA_SIGNIN_ALLOW=*` opens sign-in to everyone; use it only on a dev or demo stack. See
   [Who may sign in](/deployment#who-may-sign-in).
 
+**The dashboard keeps to the sign-in list.**
+
+- **Hits:** installs with `VEXA_SIGNIN_ALLOW` or a stored sign-in list, together with the dashboard.
+- **If you skip it:** a new address that is not on the list gets no account in the dashboard, even with
+  `ALLOW_REGISTRATIONS=true`. An address on the list gets one, even with `false`. Existing accounts keep
+  signing in, and an install without a list is unchanged.
+- **Do:** check the list before the upgrade. Upgrade admin-api together with the dashboard: until both are
+  on the new version, the dashboard makes no new accounts.
+
 **`VEXA_ADMIN_EMAILS` is read by admin-api.**
 
 - **Hits:** Helm installs that set it under `terminal.extraEnv`.

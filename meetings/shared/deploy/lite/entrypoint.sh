@@ -72,8 +72,8 @@ export VEXA_MCP_TOOLS_DENY="${VEXA_MCP_TOOLS_DENY:-}"
 export VEXA_MCP_TOOLS_COHORT="${VEXA_MCP_TOOLS_COHORT:-}"
 # The kill switch for model calls (agent-api, control_plane/llm_budget.py): 1 refuses every turn.
 export VEXA_LLM_KILL_SWITCH="${VEXA_LLM_KILL_SWITCH:-}"
-# Who may sign in through identity's own sign-in besides existing users and admins (admin-api reads it;
-# the dashboard does not: ALLOW_REGISTRATIONS below decides who may create an account there).
+# Who may sign in besides existing users and admins (admin-api reads it and decides for every sign-in, the
+# dashboard's included). With no list, ALLOW_REGISTRATIONS below decides who gets an account in the dashboard.
 export VEXA_SIGNIN_ALLOW="${VEXA_SIGNIN_ALLOW:-}"
 # The administrators, comma-separated full addresses (admin-api reads it).
 # Naming them closes the admin claim — set it whenever Lite is reachable from outside.

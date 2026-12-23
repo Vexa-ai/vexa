@@ -288,6 +288,23 @@ def test_admission_reads_the_env_and_the_settings_lists_together(make_client, mo
     assert _ask(c, "bob@example.com").json() == {"admitted": False, "why": "not-allowed"}
 
 
+def test_the_admin_key_gets_the_same_decision_and_whether_a_list_is_set(make_client, monkeypatch):
+    ask = lambda c, email, key=ADMIN: c.post(  # noqa: E731
+        "/admin/signin-admission", headers={"X-Admin-API-Key": key}, json={"email": email})
+    c = make_client(FakeDB(users={"member@example.com"}))
+    assert ask(c, "member@example.com").json() == {
+        "admitted": True, "why": "existing-user", "list_set": False}
+    assert ask(c, "bob@example.com").json() == {
+        "admitted": False, "why": "not-allowed", "list_set": False}
+    assert ask(c, "bob@example.com", key="wrong").status_code in (401, 403)
+    stored = make_client(FakeDB(signin_allow="alice@example.com"))
+    assert ask(stored, "alice@example.com").json() == {
+        "admitted": True, "why": "allow-list", "list_set": True}
+    monkeypatch.setenv("VEXA_SIGNIN_ALLOW", "@bank.example")
+    assert ask(c, "anna@bank.example").json() == {"admitted": True, "why": "allow-list", "list_set": True}
+    assert ask(c, "bob@example.com").json() == {"admitted": False, "why": "not-allowed", "list_set": True}
+
+
 def _live_code(db: FakeDB, code: str = "ABCD-EFGH-JKMN-PQRS") -> str:
     """Put a live claim code in the fake's admin_claim row, as the boot hook would."""
     from datetime import datetime, timezone
