@@ -30,7 +30,7 @@ const check = (name: string, cond: boolean, detail = '') => {
 
 {
   // GUARD: a genuine 3-way ambiguity where recency does NOT separate the top two
-  // must still refuse rather than stamp a name (the founder ruling: blank > wrong).
+  // must still refuse rather than stamp a name: a blank name is better than a wrong one.
   const b = new ClusterNameBinder({ kindLagMs: { "dom-active": 0 } });
   b.recordHint({ name: "Ann", tMs: 1000, kind: "dom-active" });
   b.recordHint({ name: "Bob", tMs: 1000, kind: "dom-active" });
