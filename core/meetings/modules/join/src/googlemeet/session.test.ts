@@ -106,6 +106,14 @@ function check(name: string, ok: boolean, detail = '') {
       JSON.stringify(page.navigation));
   }
 
+  // 0b. The checkpoint pictures are a diagnostic: a host that cannot store them still joins.
+  {
+    const page = mockPage([...CTA_ENGLISH]);
+    page.screenshot = async () => { throw new Error("EROFS: read-only file system, open '/app/storage/screenshots/x.png'"); };
+    const err = await join(page).then(() => null, (e: unknown) => e);
+    check('a read-only disk does not end the join', err === null && page.clicks.length === 1, `${err}; clicks: ${page.clicks}`);
+  }
+
   // 1. Signed-out ENGLISH guest lobby → typed refusal, no click.
   {
     const page = mockPage([...CTA_ENGLISH, ...PROBE_ENGLISH]);
