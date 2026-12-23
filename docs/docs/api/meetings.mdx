@@ -107,7 +107,7 @@ message from another participant arrives as a segment with `source: "chat"` (the
 chat panel itself and reads only lines sent after it joined.
 
 For `nextcloud_talk`, the full `meeting_url` is **required**: `https://<host>/call/<token>`, on a
-host listed in `VEXA_NEXTCLOUD_HOSTS`, https only. `native_meeting_id` is the room token. The bot
+host listed in `VEXA_NEXTCLOUD_HOSTS`, https only, from a user listed in `NEXTCLOUD_TALK_USERS`. `native_meeting_id` is the room token. The bot
 signs in as the deployment's Nextcloud user, so it joins only rooms that user is a member of, and
 only a call that is already running.
 

@@ -1,4 +1,5 @@
 import { Page } from "playwright";
+import { redactMeetingUrl } from "../shared/url-redaction";
 
 // Talk's own verdicts over its OCS API, fetched inside the page so they ride the session cookie and
 // stay independent of the UI language.
@@ -16,12 +17,12 @@ export function parseTalkCallUrl(meetingUrl: string): TalkCall {
   let url: URL;
   try {
     url = new URL(meetingUrl);
-  } catch (err: any) {
-    throw new Error(`Invalid Nextcloud Talk URL: ${meetingUrl} — ${err.message}`);
+  } catch {
+    throw new Error(`Invalid Nextcloud Talk URL: ${redactMeetingUrl(meetingUrl)}`);
   }
   const m = url.pathname.match(/^(.*?)(?:\/index\.php)?\/call\/([A-Za-z0-9]{1,64})\/?$/);
   if (url.protocol !== "https:" || !m) {
-    throw new Error(`Not a Nextcloud Talk call URL (expected https://<host>/call/<token>): ${meetingUrl}`);
+    throw new Error(`Not a Nextcloud Talk call URL (expected https://<host>/call/<token>): ${redactMeetingUrl(meetingUrl)}`);
   }
   return { origin: url.origin + m[1], token: m[2], url: url.origin + url.pathname };
 }

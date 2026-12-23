@@ -32,6 +32,7 @@ PLATFORMS = {
     "zoom": "Zoom",
     "jitsi": "Jitsi",
     "discord": "Discord",
+    "nextcloud_talk": "Nextcloud Talk",
 }
 
 

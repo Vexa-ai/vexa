@@ -9,7 +9,7 @@ import type { Page } from '@vexa/remote-browser';
 import * as bakedJoin from '@vexa/join';
 import type { JoinState, Platform as JoinPlatform, AdmissionOutcome } from '@vexa/join';
 import type { JoinModule } from './join-loader.js';
-import { legacyJoinPolicyFromEnv, withHotPolicy } from './join-loader.js';
+import { joinModuleFor, legacyJoinPolicyFromEnv, withHotPolicy } from './join-loader.js';
 import type { BotStatus } from './contracts.js';
 import type { Invocation } from './config.js';
 import type { JoinDriver, JoinOutcome, JoinResult, JoinSignals } from './ports.js';
@@ -112,7 +112,7 @@ export function createBrowserJoinDriver(
     startGoogleRemovalMonitor, startTeamsRemovalMonitor, startZoomRemovalMonitor, startJitsiRemovalMonitor,
     startNextcloudTalkRemovalMonitor,
     stopZoomIncomingVideo,
-  } = join;
+  } = joinModuleFor(inv.platform, join);
   // The launch's join_policy: meeting-api's choice, field by field, over the deployment's knock env.
   const joinPolicy = withHotPolicy(legacyJoinPolicyFromEnv(), hotPolicy);
   const platform = joinPlatform(inv.platform);

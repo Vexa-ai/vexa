@@ -250,6 +250,7 @@ async def test_the_auto_join_stamps_a_refused_link_and_spawns_nothing():
 
 def test_a_talk_host_must_be_declared_and_still_reach_the_internet(monkeypatch):
     talk = {"platform": "nextcloud_talk", "native_meeting_id": "abc123xy"}
+    monkeypatch.setenv("NEXTCLOUD_TALK_USERS", "*")
     monkeypatch.setenv("VEXA_NEXTCLOUD_HOSTS", "cloud.example.org,jitsi.corp.example")
     r, runtime = _post({**talk, "meeting_url": "https://cloud.example.org/call/abc123xy"})
     assert r.status_code == 201, r.text

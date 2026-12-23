@@ -106,11 +106,11 @@ The only thing that changes between platforms is the `platform` value.
     ```
   </Tab>
   <Tab title="Nextcloud Talk">
-    Self-hosted only. Every Talk bot signs in as one Nextcloud user that you configure on the deployment:
+    Self-hosted only, off by default. Every Talk bot signs in as one Nextcloud user that you configure on the deployment:
     `NEXTCLOUD_BOT_USER` + `NEXTCLOUD_BOT_PASSWORD` (an app password) on the runtime, and
     `VEXA_NEXTCLOUD_HOSTS` on the runtime, meeting-api and MCP (compose; on helm set them through
-    `extraEnv`, the password as `valueFrom.secretKeyRef`). Any holder of a Vexa API key can send the bot into every room that user is a member of,
-    so invite it only where recording is wanted. Validated only with the high-performance backend.
+    `extraEnv`, the password as `valueFrom.secretKeyRef`). `NEXTCLOUD_TALK_USERS` on meeting-api names who may send it (user ids, or `*`):
+    each of them can bring it into every room that user is a member of. Validated only with the high-performance backend.
     A Nextcloud host that resolves to a private address also needs `VEXA_MEETING_HOST_ALLOW` on meeting-api.
 
     ```bash

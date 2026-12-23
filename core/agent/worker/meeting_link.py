@@ -59,7 +59,7 @@ LIVE_STATUSES = frozenset({"requested", "joining", "awaiting_admission", "active
 CALL_TIMEOUT_S = 30.0
 
 _PLATFORM_NAMES = {"google_meet": "Google Meet", "teams": "Microsoft Teams", "zoom": "Zoom",
-                   "jitsi": "Jitsi"}
+                   "jitsi": "Jitsi", "nextcloud_talk": "Nextcloud Talk"}
 
 
 def candidate(prompt: str, person: str) -> Optional[str]:

@@ -49,7 +49,7 @@ export function meetingRefOfHref(href?: string | null): string | null {
 }
 
 const PLATFORM_NAMES: Record<string, string> = {
-  google_meet: "Google Meet", "google meet": "Google Meet", teams: "Teams", zoom: "Zoom", jitsi: "Jitsi", discord: "Discord",
+  google_meet: "Google Meet", "google meet": "Google Meet", teams: "Teams", zoom: "Zoom", jitsi: "Jitsi", discord: "Discord", nextcloud_talk: "Nextcloud Talk",
 };
 /** What a meeting is called when nobody named it: its platform. */
 export function platformName(platform?: string | null): string {

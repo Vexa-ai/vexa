@@ -1,5 +1,6 @@
 import { Page } from "playwright";
 import { log } from "../_host";
+import { redactMeetingUrl } from "../shared/url-redaction";
 import { getTalkRoom, TalkRoomState } from "./api";
 
 /** Why the bot is no longer in the call, or null while it still is. */
@@ -41,7 +42,7 @@ export function startNextcloudTalkRemovalMonitor(
     const url: string = frame.url();
     if (!url || url.startsWith("about:")) return;
     try {
-      if (new URL(url).origin !== origin) triggerRemoval(`Navigation away from Nextcloud: ${url}`);
+      if (new URL(url).origin !== origin) triggerRemoval(`Navigation away from Nextcloud: ${redactMeetingUrl(url)}`);
     } catch { /* unparsable URL — leave it to the poll */ }
   };
   page.on("framenavigated", onNavigated);

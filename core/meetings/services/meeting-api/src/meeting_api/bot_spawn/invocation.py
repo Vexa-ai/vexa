@@ -63,8 +63,11 @@ _RT_REGISTRY = Registry().with_resource(
 #: over the gateway. ``https://discord.com/channels/{guild}/{channel}`` is a link for people.
 NO_MEETING_URL_PLATFORMS = frozenset({"discord"})
 
-#: Platforms whose bot is a service of its own rather than the browser bot, and the runtime profile it
-#: runs as. Every other platform runs as :func:`bot_profile` says.
+#: Platforms whose bot is a service of its own and opens no browser: no page code, no recording, no chat.
+NO_BROWSER_PLATFORMS = frozenset({"discord"})
+
+#: Platforms joined with a login of the deployment, and the runtime profile that holds it. Every other
+#: platform runs as :func:`bot_profile` says.
 PLATFORM_PROFILES = {"discord": "discord-bot", "nextcloud_talk": "nextcloud-talk-bot"}
 
 

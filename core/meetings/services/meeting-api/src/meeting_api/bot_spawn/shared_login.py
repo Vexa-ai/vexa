@@ -1,7 +1,7 @@
 """Platforms a bot reaches through ONE login of the whole deployment, and who may use it.
 
-A Discord bot joins with the deployment's own bot token, so whoever may ask for one can bring it into any
-room that login can enter. The operator therefore names those people, per platform: a comma-separated
+A Discord bot joins with the deployment's own bot token and a Nextcloud Talk bot signs in as the
+deployment's own user, so whoever may ask for one can bring it into any room that login can enter. The operator therefore names those people, per platform: a comma-separated
 list of user ids, or ``*`` for everybody. Unset, the platform is off and is refused like one this
 deployment has never heard of.
 """
@@ -11,7 +11,7 @@ import os
 from typing import Optional
 
 #: platform → the setting that names its users
-SHARED_LOGIN_USERS_ENV = {"discord": "DISCORD_USERS"}
+SHARED_LOGIN_USERS_ENV = {"discord": "DISCORD_USERS", "nextcloud_talk": "NEXTCLOUD_TALK_USERS"}
 
 
 def _users(platform: str) -> frozenset[str]:

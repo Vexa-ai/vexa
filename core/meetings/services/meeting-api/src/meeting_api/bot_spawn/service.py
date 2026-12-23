@@ -44,6 +44,7 @@ from ..service_authority import (
 from .auth_session import auth_session_config
 from .invocation import (
     NO_MEETING_URL_PLATFORMS,
+    NO_BROWSER_PLATFORMS,
     PLATFORM_PROFILES,
     build_invocation,
     build_workload_spec,
@@ -610,12 +611,13 @@ async def request_bot(
     # A call has no page either: its audio is the LiveKit room's tracks (calls).
     is_call = platform == CALL_PLATFORM
     no_page = is_voice_note or is_call
-    # A platform with a bot service of its own (discord) joins a room, but runs no browser: no page
-    # code, no signed-in profile, no recording.
-    no_browser = no_page or platform in PLATFORM_PROFILES
+    # A platform with a login of its own (PLATFORM_PROFILES) gets no signed-in browser profile.
+    own_login = no_page or platform in PLATFORM_PROFILES
+    # A platform with a bot service of its own (discord) joins a room, but opens no browser.
+    no_browser = no_page or platform in NO_BROWSER_PLATFORMS
     if not may_use(platform, user_id):
         raise SharedLoginRefused(platform)
-    if platform in PLATFORM_PROFILES:
+    if no_browser:
         recording_enabled = False
     if is_call:
         recording_enabled = False
@@ -761,11 +763,11 @@ async def request_bot(
     # A bot account replaces the deployment's session for THIS spawn: the deployment knob is not
     # consulted (its store is not where this bot's profile lives). A spawn with no page (a voice
     # note, a call) signs nothing in either way.
-    bot_account_id: Optional[str] = None if no_browser else ((bot_account or {}).get("id") or None)
+    bot_account_id: Optional[str] = None if own_login else ((bot_account or {}).get("id") or None)
     # The account's sign-in this bot starts from: its write-back is stored only while that is still the
     # account's (session_profile/router.py).
     bot_account_verified_at: Optional[str] = ((bot_account or {}).get("verified_at") or None) if bot_account_id else None
-    auth_cfg = None if (no_browser or bot_account_id is not None) else auth_session_config()
+    auth_cfg = None if (own_login or bot_account_id is not None) else auth_session_config()
     authenticated = auth_cfg is not None or bot_account_id is not None
     auth_userdata_path: Optional[str] = (
         f"bot-account:{bot_account_id}" if bot_account_id else (auth_cfg.userdata_path if auth_cfg else None)

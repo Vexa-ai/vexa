@@ -933,6 +933,8 @@ services:
       - VEXA_MEETING_HOST_ALLOW=${VEXA_MEETING_HOST_ALLOW:-}
       # Who may send a bot to a Discord voice channel (see .env.example). Empty: Discord is off.
       - DISCORD_USERS=${DISCORD_USERS:-}
+      # Who may send a bot to a Nextcloud Talk call (see .env.example). Empty: Nextcloud Talk is off.
+      - NEXTCLOUD_TALK_USERS=${NEXTCLOUD_TALK_USERS:-}
       # ADMIN_TOKEN is the SAME admin secret admin-api holds (admin-api gets ADMIN_API_TOKEN=${ADMIN_TOKEN}).
       # meeting-api derives the MeetingToken key from it (HMAC-SHA256 under "vexa/meeting-token/v1") and
       # signs (mint) AND verifies (callbacks, uploads, stream entries) with that key, never with the

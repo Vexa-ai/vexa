@@ -1544,6 +1544,7 @@ _TALK = {"platform": "nextcloud_talk", "native_meeting_id": "abc123xy",
 
 def test_post_bots_nextcloud_talk_201_on_declared_host(monkeypatch):
     _spawn_env(monkeypatch)
+    monkeypatch.setenv("NEXTCLOUD_TALK_USERS", "*")
     monkeypatch.setenv("VEXA_NEXTCLOUD_HOSTS", "cloud.example.org")
     runtime = FakeRuntimeClient()
     r = _client(runtime=runtime).post("/bots", headers=HEADERS, json=_TALK)
@@ -1569,6 +1570,7 @@ def test_post_bots_nextcloud_talk_201_on_declared_host(monkeypatch):
 def test_post_bots_nextcloud_talk_undeclared_host_422(monkeypatch, hosts, url):
     """The login must never travel to a host the operator did not name, nor in cleartext."""
     _spawn_env(monkeypatch)
+    monkeypatch.setenv("NEXTCLOUD_TALK_USERS", "*")
     if hosts:
         monkeypatch.setenv("VEXA_NEXTCLOUD_HOSTS", hosts)
     else:
@@ -1581,6 +1583,7 @@ def test_post_bots_nextcloud_talk_undeclared_host_422(monkeypatch, hosts, url):
 
 def test_post_bots_nextcloud_talk_declared_port_201(monkeypatch):
     _spawn_env(monkeypatch)
+    monkeypatch.setenv("NEXTCLOUD_TALK_USERS", "*")
     monkeypatch.setenv("VEXA_NEXTCLOUD_HOSTS", "cloud.example.org:8443")
     r = _client().post("/bots", headers=HEADERS,
                        json={**_TALK, "meeting_url": "https://cloud.example.org:8443/call/abc123xy"})
@@ -1589,6 +1592,7 @@ def test_post_bots_nextcloud_talk_declared_port_201(monkeypatch):
 
 def test_post_bots_nextcloud_talk_token_mismatch_422(monkeypatch):
     _spawn_env(monkeypatch)
+    monkeypatch.setenv("NEXTCLOUD_TALK_USERS", "*")
     monkeypatch.setenv("VEXA_NEXTCLOUD_HOSTS", "cloud.example.org")
     r = _client().post("/bots", headers=HEADERS, json={**_TALK, "native_meeting_id": "other999"})
     assert r.status_code == 422, r.text
@@ -1596,8 +1600,23 @@ def test_post_bots_nextcloud_talk_token_mismatch_422(monkeypatch):
 
 def test_post_bots_nextcloud_talk_url_only_derives_token(monkeypatch):
     _spawn_env(monkeypatch)
+    monkeypatch.setenv("NEXTCLOUD_TALK_USERS", "*")
     monkeypatch.setenv("VEXA_NEXTCLOUD_HOSTS", "cloud.example.org")
     r = _client().post("/bots", headers=HEADERS,
                        json={"meeting_url": "https://cloud.example.org/call/abc123xy"})
     assert r.status_code == 201, r.text
     assert (r.json()["platform"], r.json()["native_meeting_id"]) == ("nextcloud_talk", "abc123xy")
+
+
+@pytest.mark.parametrize("users, status", [(None, 422), (f"{USER}0", 403), (str(USER), 201)])
+def test_post_bots_nextcloud_talk_is_for_the_people_the_operator_names(monkeypatch, users, status):
+    """The one Nextcloud login can enter every room its user is in."""
+    _spawn_env(monkeypatch)
+    monkeypatch.setenv("VEXA_NEXTCLOUD_HOSTS", "cloud.example.org")
+    monkeypatch.delenv("NEXTCLOUD_TALK_USERS", raising=False)
+    if users:
+        monkeypatch.setenv("NEXTCLOUD_TALK_USERS", users)
+    runtime = FakeRuntimeClient()
+    r = _client(runtime=runtime).post("/bots", headers=HEADERS, json=_TALK)
+    assert r.status_code == status, r.text
+    assert len(runtime.specs) == (status == 201)
