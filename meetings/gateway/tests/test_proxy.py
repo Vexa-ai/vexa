@@ -1,7 +1,6 @@
 """Focused unit tests for the REST proxy half of ``create_app`` (with injected fakes).
 
-Proves, in isolation from the conformance contract layer, the load-bearing carve of
-``main.forward_request``:
+Proves, in isolation from the conformance contract layer, what every forward keeps:
   * fail-closed auth (no key → 401; bad key → 401),
   * scope 403 (a token lacking the route scope is rejected),
   * verbatim body + status passthrough on success,

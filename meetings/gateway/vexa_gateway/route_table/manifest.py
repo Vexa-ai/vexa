@@ -367,10 +367,9 @@ def load_carried(candidates: Iterable[str], *, repo_root: Optional[pathlib.Path]
 
 
 def _repo_root() -> pathlib.Path:
-    """The carve root, found by walking up for a marker rather than counting `parents[n]`.
+    """The repository root, found by walking up for a marker rather than counting `parents[n]`.
 
-    Counted parents break silently when a package moves — the `core-mcp` split is moving one right
-    now — and the breakage is an import error at boot in one deployment shape and not another."""
+    Counted parents break silently when a package moves, and the breakage is an import error at boot in one deployment shape and not another."""
     here = pathlib.Path(__file__).resolve()
     for p in here.parents:
         if (p / "meetings" / "gateway").is_dir() and (p / "meetings").is_dir():

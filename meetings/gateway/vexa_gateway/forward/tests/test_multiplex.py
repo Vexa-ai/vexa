@@ -1,7 +1,7 @@
-"""Focused unit tests for the ``/ws`` multiplex half of the gateway (``_run_multiplex``).
+"""Focused unit tests for the ``/ws`` multiplex half of the gateway (``run_multiplex``).
 
 Drives the control loop directly with a fake WebSocket (no real socket, no real redis),
-proving the carve of ``main.websocket_multiplex``:
+proving:
   * missing api-key → missing_api_key error + close 4401,
   * subscribe → subscribed ack; a redis payload on a subscribed channel is forwarded RAW,
   * unsubscribe → unsubscribed ack AND the fan-in STOPS (later payloads are not forwarded),

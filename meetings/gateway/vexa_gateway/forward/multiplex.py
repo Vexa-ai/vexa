@@ -57,7 +57,7 @@ def _assembled_scopes() -> dict:
 
 async def run_multiplex(ws: WebSocket, authorizer: Authorizer, redis: RedisBus, *,
                         route_scopes: "dict | None" = None) -> None:
-    """The ``/ws`` control loop + fan-in, carved verbatim from main.websocket_multiplex.
+    """The ``/ws`` control loop + fan-in.
 
     PUBLIC: the conformance ws-harness drives this directly to exercise the SHIPPED
     multiplex against its fakes — exposed on the front door (``vexa_gateway.run_multiplex``) so the
@@ -116,7 +116,7 @@ async def run_multiplex(ws: WebSocket, authorizer: Authorizer, redis: RedisBus, 
 
     # Connect-time identity resolve (Track G — meeting-status-ws §C.2). Today connect only checked
     # the key was PRESENT and resolved user_id per-subscribe; now we resolve the key to a user up
-    # front (the SAME resolver /auth/me + the proxy use — ports.py resolve / app.py:96-99,119-125)
+    # front (the SAME resolver /auth/me + the proxy use — ``Authorizer.resolve``)
     # so we can auto-subscribe the socket to its USER-SCOPED channel. Fail-closed like the proxy:
     # a present-but-invalid key → invalid_api_key + close 4401, not a silently half-open socket.
     try:

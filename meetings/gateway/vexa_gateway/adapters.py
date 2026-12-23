@@ -8,7 +8,7 @@ v0.12 folded the transcription-collector INTO meeting-api (one modular monolith)
 proxy forward AND the ``/ws/authorize-subscribe`` hop target meeting-api — there is no longer a
 separate collector URL.
 
-They are deliberately thin — the carved behavior lives in ``app.py``; these only translate
+They are deliberately thin — the behaviour lives in the parts ``app.py`` wires; these only translate
 the port calls to the concrete clients, exactly as ``services/api-gateway/main.py`` does
 (``_resolve_token`` → admin-api ``/internal/validate``; the ``/ws/authorize-subscribe`` POST;
 ``client.request`` for the proxy; ``redis.pubsub()`` for fan-in). They carry NO test logic.
