@@ -6,7 +6,7 @@
  * join_policy google_meet.maxKnocks (default 10) within the same lobby budget. Waits between knocks and
  * the fresh-guest wipe exist but are off unless the policy sets them. Anything else ends the loop untouched.
  *
- * Run: npx tsx src/googlemeet/refusal.test.ts
+ * Run: npx tsx src/googlemeet/tests/refusal.test.ts
  */
 import {
   knockUntilGoogleAccepts, GoogleJoinRefusedError, GoogleKnockExpiredError, GOOGLE_GUEST_BLOCKED, GOOGLE_JOIN_REFUSED, googleKnockConfig,

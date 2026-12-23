@@ -17,7 +17,7 @@
  * call inside the join path turns this suite RED offline, which no other suite
  * did (#756).
  *
- * Run: npx tsx src/googlemeet/session.test.ts
+ * Run: npx tsx src/googlemeet/tests/signed-in-lobby.test.ts
  */
 
 import { joinGoogleMeeting } from '../join';

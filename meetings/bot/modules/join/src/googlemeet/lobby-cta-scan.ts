@@ -27,7 +27,7 @@ export interface LobbyCtaScanOptions { iconGlyphSelector: string; maxLabelChars:
  * RUNS IN BROWSER CONTEXT (page.evaluateHandle serializes this function's
  * source), so it is self-contained by construction: it closes over nothing,
  * reads only its argument and `document`, and uses plain CSS. That also makes it
- * directly executable against a jsdom document, which is how join-cta.test.ts
+ * directly executable against a jsdom document, which is how lobby-cta-scan.test.ts
  * pins it against a real DOM rather than a mock.
  *
  * The discriminator is positive and structural, never textual: the lobby's

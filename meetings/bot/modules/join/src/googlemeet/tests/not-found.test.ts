@@ -1,7 +1,7 @@
 /**
  * A dead Google Meet link is a typed `meeting_not_found`, read from Meet's own codes.
  *
- * Run: tsx src/googlemeet/not-found.test.ts
+ * Run: tsx src/googlemeet/tests/not-found.test.ts
  */
 import { JSDOM } from "jsdom";
 import { EventEmitter } from "events";

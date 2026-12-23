@@ -21,7 +21,7 @@
  * Fabricated-DOM test in the same style as msteams/removal.test.ts — no
  * browser, no live meeting.
  *
- * Run: npx tsx src/googlemeet/removal.test.ts
+ * Run: npx tsx src/googlemeet/tests/removal.test.ts
  */
 
 import { checkForGoogleRemoval, startGoogleRemovalMonitor } from '../removal';

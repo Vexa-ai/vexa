@@ -173,7 +173,7 @@ console.log("\nTest 4: X11Input command emission (dryRun)");
   console.log("\nTest 7: locale-agnostic join/name selectors (hu UI)");
   {
     const selectorsSrc = fs.readFileSync(
-      path.join(__dirname, "..", "..", "selectors.ts"),
+      path.join(__dirname, "..", "..", "selectors/lobby.ts"),
       "utf-8"
     );
     // (a) join button: #856 reorder — the EXACT English text selector precedes the

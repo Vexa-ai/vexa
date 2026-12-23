@@ -10,7 +10,7 @@
  * The negative control is the reason the pin exists: the same waiting room in German is not
  * recognised by the English detectors, and the locale check reports it as `ui_locale_mismatch`.
  *
- * Run: npx tsx src/googlemeet/english-pin.test.ts
+ * Run: npx tsx src/googlemeet/tests/english-pin.test.ts
  */
 import { JSDOM } from "jsdom";
 import { getJoinBrowserArgs } from "../../browser-args";

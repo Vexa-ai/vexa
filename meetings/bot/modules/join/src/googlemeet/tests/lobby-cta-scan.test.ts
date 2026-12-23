@@ -40,7 +40,7 @@
  *
  * No browser, no live meeting, no Google.
  *
- * Run: npx tsx src/googlemeet/join-cta.test.ts
+ * Run: npx tsx src/googlemeet/tests/lobby-cta-scan.test.ts
  */
 
 import { JSDOM } from 'jsdom';
