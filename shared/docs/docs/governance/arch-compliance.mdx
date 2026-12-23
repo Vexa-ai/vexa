@@ -12,13 +12,13 @@ description: "Generated map: each modularity rule and the check script that read
 | Principle | Rule | Gate(s) | Evidence | Status |
 |---|---|---|---|---|
 | **P2** | Couple only through contracts — no import reaches around a contract into a sibling module's internals (prod AND tests). | `gate:isolation` · `gate:isolation-py` · `gate:test-isolation` | 22 brick(s) checked; every Python sibling import is own-module, declared, or an allowed edge; no Python test imports a sibling module's internals (test lane gated, P2) | ✅ |
-| **P3** | Dependencies point inward to the kernel; the graph is acyclic (runtime depends on nothing above). | `gate:graph` · `gate:graph-py` | acyclic + allowed-edges; Python cross-package edges acyclic + allow-listed | ✅ |
+| **P3** | Dependencies point inward to the kernel; the graph is acyclic (runtime depends on nothing above). | `gate:graph` · `gate:graph-py` | gate:graph — dependency-cruiser is not installed here (run `pnpm install`); Python cross-package edges acyclic + allow-listed | ❌ |
 | **P4** | Cross a process/network boundary → a sealed, versioned, golden-pinned schema. | `gate:schema` · `gate:contract-version` | 49 contract(s) conform (goldens ≡ schema); 65 sealed contract(s) frozen | ✅ |
 | **P6** | One public front door per module; internals are private. | `gate:exports` | 17 library package(s) lock their front door | ✅ |
-| **P12** | Every folder self-documents (README: concern · surface · deps). | `gate:readme` | 547 dirs each carry a README | ✅ |
+| **P12** | Every folder self-documents (README: concern · surface · deps). | `gate:readme` | missing/empty README: meetings/meeting-api/vexa_meeting_api/meeting/record/ | ❌ |
 | **P23** | One writer per data carrier; a reader never re-derives a producer's data (data-flow ownership, shared/docs/calm/architecture.calm.json). | `gate:dataflow` | 179 nodes · 156 edges · 38 carriers · complete + sealed (P23) | ✅ |
 
-**Modularity verdict: all of these checks are green.**
+**Modularity verdict: RED — a modularity gate is failing.**
 
 Per-service module structure (each a front-doored brick, independently testable): `meeting-api` =
 `{lifecycle · bot_spawn · collector · recordings · webhooks · scheduling · sessions · obs}`; `runtime` =
