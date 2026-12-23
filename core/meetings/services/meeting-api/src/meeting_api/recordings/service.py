@@ -98,8 +98,8 @@ async def upload_chunk(
     object is removed again.
 
     Raises ``InvalidRecordingChunk`` (422) for bytes the codec cannot parse — BEFORE the session
-    lookup, because bad bytes are bad whatever the session state, and because a 422 stops the bot's
-    retry loop where the ``pending`` receipt would not. Rejecting here is the point of introduction:
+    lookup, because bad bytes are bad whatever the session state, and because on a 422 the bot gives up
+    after its three attempts instead of retrying for two minutes, as it does for a 5xx. Rejecting here is the point of introduction:
     an unassemblable chunk never enters ``meeting.data`` and never poisons a later master read. The
     caller's bytes are never rewritten — an ffmpeg WAV with a ``LIST`` chunk is stored verbatim and
     parsed on assembly.
@@ -377,7 +377,7 @@ async def finalize_master(
     normalized = False
     duration = None
     master_written = False
-    unreadable: list = []
+    unreadable: Optional[list] = None       # set when this read put the parts together
     repair_metadata = media_format == "webm" and mf.get("seekable_version") != 1
     if rebuild or (master_exists and repair_metadata):
         if master_exists and assembled_count is not None and listed_count > assembled_count:
@@ -432,8 +432,11 @@ async def finalize_master(
             m["seekable_version"] = 1
             m["duration_seconds"] = duration
             m["file_size_bytes"] = len(master_bytes)
-        if unreadable:
+        if unreadable is not None:
+            # Every part was read again, so what an earlier read could not is told anew.
             known = [g for g in r.get("gaps") or [] if g.get("reason") != "part_unreadable"]
+            r.pop("gaps", None)
+            r.pop("incomplete", None)
             mark_gaps(r, sorted(known + unreadable, key=lambda g: g["start_ms"]))
         m["storage_path"] = master_key
         m["is_final"] = True

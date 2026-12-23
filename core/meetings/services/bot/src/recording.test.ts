@@ -289,14 +289,24 @@ async function main(): Promise<void> {
         JSON.stringify(last(sent)));
     }
     {
-      const { sent, sink, at } = run((seq) => seq === 0);
+      let refused = false;
+      const { sent, sink, at } = run((seq) => seq === 0 && !refused && (refused = true));
       at(15_000); sink.chunk('k', 0, false, 'webm', HEADER, T);
       at(30_000); sink.chunk('k', 1, false, 'webm', MORE, T);
       sink.chunk('k', 2, true, 'webm', new Uint8Array(0), T);
       await flush();
-      check('a first chunk that failed to upload goes out with the next one, so the recording stays readable',
-        JSON.stringify(sent[0].bytes) === JSON.stringify([...HEADER, ...MORE]) && sent.every((s) => s.continuity === undefined),
+      check('a first chunk that failed to upload goes out again under its own number, so it is stored once',
+        JSON.stringify(sent.map((s) => [s.seq, s.bytes])) === JSON.stringify([[0, [...HEADER]], [1, [...MORE]], [2, []]])
+        && sent.every((s) => s.continuity === undefined),
         JSON.stringify(sent));
+    }
+    {
+      const { sent, sink, at } = run((seq) => seq === 0);
+      at(15_000); sink.chunk('k', 0, false, 'webm', HEADER, T);
+      sink.chunk('k', 1, true, 'webm', new Uint8Array(0), T);
+      await flush();
+      check('a first chunk that never uploads is a gap, and the end of the recording is still told',
+        sent.length === 1 && sent[0].isFinal && sent[0].continuity?.gaps?.[0]?.reason === 'chunk_upload_failed', JSON.stringify(sent));
     }
   }
 

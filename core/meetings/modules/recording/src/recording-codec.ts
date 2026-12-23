@@ -27,6 +27,8 @@
 
 const WAV_HEADER_BYTES = 44;
 const WAVE_FORMAT_EXTENSIBLE = 0xfffe;
+/** A real WAV holds a handful of chunks before `data`; a buffer of empty ones is refused, not walked. */
+const MAX_RIFF_CHUNKS = 1000;
 
 /** Walk the RIFF chunk list (id(4) + size(4) + body, odd bodies padded to even) for `fmt ` and
  *  `data`. A standard WAV carries chunks between them — ffmpeg writes LIST/INFO by default — so
@@ -42,7 +44,7 @@ function parseWavHeader(buf: Buffer): { fmtChunk: Buffer; payload: Buffer } {
 
   let fmtChunk: Buffer | null = null;
   let pos = 12;
-  while (pos + 8 <= buf.length) {
+  for (let walked = 0; walked < MAX_RIFF_CHUNKS && pos + 8 <= buf.length; walked++) {
     const id = buf.toString("ascii", pos, pos + 4);
     const size = buf.readUInt32LE(pos + 4);
     const bodyAt = pos + 8;

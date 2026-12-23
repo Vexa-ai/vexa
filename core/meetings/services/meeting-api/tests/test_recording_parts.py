@@ -83,7 +83,8 @@ def test_the_upload_route_puts_gaps_on_the_record_and_in_the_list():
 
 @pytest.mark.parametrize("gaps", [
     None, "x", {}, [None], [{"start_ms": 5, "end_ms": 5}], [{"start_ms": -1, "end_ms": 5}],
-    [{"start_ms": True, "end_ms": 5}], [{"start_ms": 0, "end_ms": float("inf")}], [{"start_ms": 0, "end_ms": 10**12}]])
+    [{"start_ms": True, "end_ms": 5}], [{"start_ms": 0, "end_ms": float("inf")}], [{"start_ms": 0, "end_ms": 10**12}],
+    [{"start_ms": 0, "end_ms": 10**400}]])
 def test_malformed_gaps_are_ignored(gaps):
     assert valid_gaps(gaps) == []
 
@@ -98,6 +99,25 @@ def test_a_gap_reason_is_a_short_word():
     [PARTS[0], {"chunk_seq": 2, "started_at_ms": T + 10**10}]])
 def test_malformed_parts_are_ignored_whole(parts):
     assert valid_parts(parts) == []
+
+
+def test_parts_far_from_the_recordings_start_are_ignored():
+    assert valid_parts(PARTS, T) == PARTS
+    assert valid_parts(PARTS, T - 3 * 86_400_000) == []
+
+
+async def test_a_part_that_can_be_read_later_is_no_longer_reported(monkeypatch):
+    repo, storage = _seeded()
+    lost = [{"start_ms": 5000, "end_ms": 6000, "reason": "part_unreadable"}]
+    monkeypatch.setattr(service, "join_webm_parts", lambda parts: (b"master", 9.0, lost if len(parts[-1][0]) < 4 else []))
+    for seq, data in enumerate((b"a0", b"a1", b"b2")):
+        receipt = await _send(repo, storage, seq, data, **({"parts": PARTS} if seq >= 2 else {}))
+    await finalize_master(repo, storage, meeting_id=MEETING, recording_id=receipt["recording_id"])
+    assert (await repo.get_recordings(MEETING))[0]["gaps"] == lost
+    await _send(repo, storage, 3, b"b3", final=True, parts=PARTS)
+    await finalize_master(repo, storage, meeting_id=MEETING, recording_id=receipt["recording_id"])
+    rec = (await repo.get_recordings(MEETING))[0]
+    assert "gaps" not in rec and "incomplete" not in rec
 
 
 async def test_a_recording_in_one_piece_is_still_a_plain_concatenation(monkeypatch):

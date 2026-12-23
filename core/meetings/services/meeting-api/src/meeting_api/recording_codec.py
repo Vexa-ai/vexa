@@ -45,6 +45,8 @@ _WAV_FORMAT = b"WAVE"
 # A canonical PCM WAV header is exactly 44 bytes:
 # RIFF<sz4>WAVE fmt <16><fmt-chunk-16-bytes> data<datasz4>
 _WAV_HEADER_BYTES = 44
+# A real WAV holds a handful of chunks before `data`; a buffer of empty ones is refused, not walked.
+_MAX_RIFF_CHUNKS = 1000
 _WAVE_FORMAT_EXTENSIBLE = b"\xfe\xff"
 
 
@@ -78,7 +80,9 @@ def _parse_wav_header(buf: bytes) -> Tuple[bytes, bytes]:
 
     fmt_body: bytes | None = None
     pos = 12
-    while pos + 8 <= len(buf):
+    for _ in range(_MAX_RIFF_CHUNKS):
+        if pos + 8 > len(buf):
+            break
         chunk_id = buf[pos:pos + 4]
         size = struct.unpack("<I", buf[pos + 4:pos + 8])[0]
         body_at = pos + 8

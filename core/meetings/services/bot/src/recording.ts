@@ -122,7 +122,8 @@ export function createBotRecordingSink(opts: RecordingSinkOptions): BotRecording
   let restarted = false;
   const arrivedAt = new Map<number, number>();         // data chunks: seq → arrival, epoch ms
   let lastDataAt: number | undefined;
-  let held: { bytes: Uint8Array; gap: Gap } | null = null;  // a part's first chunk whose upload failed
+  /** A part's first chunk whose upload failed. */
+  let held: { seq: number; format: RecordingMasterFormat; bytes: Uint8Array; gap: Gap } | null = null;
 
   const gap = (fromMs: number, toMs: number, reason: string): Gap => {
     const g = { fromMs, toMs, reason };
@@ -185,20 +186,28 @@ export function createBotRecordingSink(opts: RecordingSinkOptions): BotRecording
     if (isFinal) finalSent = true;
     queue = queue.then(async () => {
       // A part is unreadable without its first chunk, which holds the container's header. When that
-      // one could not be uploaded, it goes out in front of the next chunk of the same part.
+      // one could not be uploaded, it goes out again before the next chunk of the same part — under
+      // its own number, so that an upload that timed out but was stored is replaced, not doubled.
       if (held && isWebmHeader(bytes)) held = null;
-      const carried = held;
-      const body = carried ? concat(carried.bytes, bytes) : bytes;
-      if (carried && gaps.includes(carried.gap)) gaps.splice(gaps.indexOf(carried.gap), 1);
+      const again = held;
+      if (again && gaps.includes(again.gap)) gaps.splice(gaps.indexOf(again.gap), 1);
       try {
-        await upload(seq, isFinal, format, body, recordingStartedAtMs, continuity());
-        held = null;
+        if (again) {
+          try {
+            await upload(again.seq, false, again.format, again.bytes, recordingStartedAtMs, continuity());
+            held = null;
+          } catch (e) {
+            if (!isFinal) throw e;
+            gaps.push(again.gap);                      // the end of the recording is told even so
+          }
+        }
+        await upload(seq, isFinal, format, bytes, recordingStartedAtMs, continuity());
       } catch (e) {
         log(`recording: chunk ${seq} (isFinal=${isFinal}) upload failed — continuing: ${String(e)}`);
-        if (carried) gaps.push(carried.gap);
+        if (held && !gaps.includes(held.gap)) gaps.push(held.gap);
         if (bytes.length === 0) return;
         const lost = gap(from, at, 'chunk_upload_failed');
-        if (isWebmHeader(bytes)) held = { bytes, gap: lost };
+        if (isWebmHeader(bytes)) held = { seq, format, bytes, gap: lost };
       }
     });
   };
@@ -221,10 +230,3 @@ export function createBotRecordingSink(opts: RecordingSinkOptions): BotRecording
 /** True when `bytes` starts a webm container (EBML magic) rather than continuing one. */
 const isWebmHeader = (bytes: Uint8Array): boolean =>
   bytes.length >= 4 && bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3;
-
-const concat = (a: Uint8Array, b: Uint8Array): Uint8Array => {
-  const out = new Uint8Array(a.length + b.length);
-  out.set(a, 0);
-  out.set(b, a.length);
-  return out;
-};

@@ -8,7 +8,6 @@ is NO separate recordings table).
 """
 from __future__ import annotations
 
-import math
 import os
 import re
 import uuid
@@ -36,7 +35,8 @@ _REASON = re.compile(r"[a-z][a-z0-9_]{0,39}")
 
 
 def _is_ms(value: Any) -> bool:
-    return type(value) in (int, float) and math.isfinite(value)
+    # A JSON integer can be too large for a float; far outside every bound below, it is refused here.
+    return type(value) in (int, float) and abs(value) < 1e15
 
 
 def valid_gaps(gaps: Any) -> list[dict]:
@@ -53,9 +53,10 @@ def valid_gaps(gaps: Any) -> list[dict]:
     return out
 
 
-def valid_parts(parts: Any) -> list[dict]:
+def valid_parts(parts: Any, capture_started_at_ms: Optional[float] = None) -> list[dict]:
     """The uploader's ``parts`` — the separately started containers the chunks belong to — or ``[]``
-    when any entry is malformed or out of order: half a list would join the chunks wrongly."""
+    when any entry is malformed, out of order or far from the recording's own start: half a list would
+    join the chunks wrongly, and a wrong clock would put hours of silence between them."""
     if not isinstance(parts, list) or len(parts) > _MAX_CONTINUITY_ENTRIES:
         return []
     out: list[dict] = []
@@ -65,6 +66,8 @@ def valid_parts(parts: Any) -> list[dict]:
         if type(seq) is not int or seq < 0 or not _is_ms(at) or not 1e12 < at < 1e14:
             return []
         if out and (seq <= out[-1]["chunk_seq"] or not 0 <= at - out[0]["started_at_ms"] <= _MAX_OFFSET_MS):
+            return []
+        if capture_started_at_ms is not None and abs(at - capture_started_at_ms) > _MAX_OFFSET_MS:
             return []
         out.append({"chunk_seq": seq, "started_at_ms": int(at)})
     return out
@@ -155,7 +158,7 @@ def apply_chunk_to_recording(
         origin = capture_started_at_ms
     # The restarts of the recorder, needed to assemble the master (each part is its own container).
     known_parts = (prior_same_type or {}).get("parts") or []
-    new_parts = valid_parts(parts)
+    new_parts = valid_parts(parts, origin)
     if len(new_parts) >= len(known_parts):
         known_parts = new_parts
     mark_gaps(rec_payload, valid_gaps(gaps))
