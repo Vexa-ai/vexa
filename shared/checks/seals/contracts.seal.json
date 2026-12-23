@@ -40,7 +40,7 @@
   "meetings/shared/contracts/sdk-join.v1": "a06b7ed198cd9046ee15862732f82baa003fb9ee1879b004f29fbf8548b33192",
   "meetings/shared/contracts/service-authority.v1": "4fa895e589b0a57cf9e7a832b22a895f38c0efb38b43202dd221a18e43393c44",
   "meetings/shared/contracts/session-profile.v1": "b43e8b6438e84e496f3c4c5f85651fce844598489f167668e127e77fdaa22930",
-  "meetings/shared/contracts/signin.v1": "882d71cc65fb430a86878ebfd8fb14de4ed60e333829930304dd5c11eccb24e1",
+  "meetings/shared/contracts/signin.v1": "f8acd1c8237d41211dd92564c9998487518b647422f325064dc67fa37197fe21",
   "meetings/shared/contracts/subject-ticket.v1": "0c2880702eb11aacaa7012c80096ca923c4c3c1dd9f4ff5b6c741bd66cd75a03",
   "meetings/shared/contracts/transcript.v1": "37dbbdb628512331cf7b4a4a168980cbf444a8822582099c0a4e52b931ffd803",
   "meetings/shared/contracts/transcription-language.v1": "bd045f0335fce7edb9e993d0ab5f8d20706381d6b2372c1eb81db5f0251933c1",

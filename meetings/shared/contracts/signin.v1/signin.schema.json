@@ -69,6 +69,23 @@
         }
       ]
     },
+    "SigninDecision": {
+      "description": "POST /admin/signin-admission — the same verdict for a caller that holds the admin key, and whether a sign-in list is set at all: without one, a door with a rule of its own goes by that.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["admitted", "why", "list_set"],
+          "properties": { "admitted": { "const": true }, "why": { "$ref": "#/$defs/AdmittedReason" }, "list_set": { "type": "boolean" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["admitted", "why", "list_set"],
+          "properties": { "admitted": { "const": false }, "why": { "$ref": "#/$defs/RefusedReason" }, "list_set": { "type": "boolean" } }
+        }
+      ]
+    },
     "AdminClaimRequest": {
       "description": "POST /internal/bootstrap-admin — make this user the administrator, if admin-api's claim rule allows it.",
       "type": "object",
