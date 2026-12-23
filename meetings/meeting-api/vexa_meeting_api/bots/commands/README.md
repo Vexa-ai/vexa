@@ -11,6 +11,7 @@ Commands to a running bot (acts.v1), and what became of them.
 | `fakes.py` | a command bus in memory, so a command can be sent with no Redis |
 | `room.py` | the room a `/bots/{platform}/{native_meeting_id}` route names: on which platform, and which of the caller's bots are still running in it |
 | `speak.py` | `POST` and `DELETE /bots/{platform}/{native_meeting_id}/speak`: say a text in the meeting, stop saying it |
+| `speak_body.py` | what a speak request says: its size, its text or audio, and the act they become |
 
 ## A command the bot cannot do
 

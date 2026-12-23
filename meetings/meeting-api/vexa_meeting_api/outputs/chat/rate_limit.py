@@ -19,7 +19,7 @@ class ChatRateLimit:
     In Redis when the store is a Redis client (one ``INCR`` per post on the window's own key, which
     expires with it, so every meeting-api replica draws on the same count), else in this process.
     ``prefix`` names the count: chat's is the default; the speak route keeps its own
-    (``speak_router.SPEAK_RATE_PREFIX``), so neither draws on the other's.
+    (``bots.commands.speak.SPEAK_RATE_PREFIX``), so neither draws on the other's.
     """
 
     PREFIX = "chat:rate:meeting:"
