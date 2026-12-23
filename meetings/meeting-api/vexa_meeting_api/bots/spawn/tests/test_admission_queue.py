@@ -40,7 +40,7 @@ ON = dict(mode="on", queue="on")
 def _env(monkeypatch):
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt.example.test")
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_TOKEN", "tok-test")
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     monkeypatch.delenv("VEXA_BOT_ADMISSION_QUEUE_MAX_WAIT_S", raising=False)
     monkeypatch.delenv("VEXA_BOT_ADMISSION_QUEUE_MAX_PER_ACCOUNT", raising=False)
     admission._peaks.clear()

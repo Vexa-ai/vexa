@@ -106,7 +106,7 @@ def runtime(request):
 
 @pytest.fixture(autouse=True)
 def _env(monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt.example.test")
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_TOKEN", STT)
     monkeypatch.setenv("REDIS_URL", REDIS_URL)

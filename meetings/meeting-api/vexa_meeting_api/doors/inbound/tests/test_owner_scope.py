@@ -47,7 +47,7 @@ def _not_scope_refused(r) -> bool:
 def test_one_key_sends_a_bot_and_reads_its_own_transcript(rig, scopes):
     client, mine, _ = rig
     # The spawn passes the scope gate and reaches the route; this in-process app has no runtime to
-    # schedule a bot on (no ADMIN_TOKEN to mint its MeetingToken), so only the gate is asserted here.
+    # schedule a bot on (no MEETING_TOKEN_SECRET to mint its MeetingToken), so only the gate is asserted here.
     spawner = TestClient(client.app, raise_server_exceptions=False)
     spawn = spawner.post("/bots", headers=_signed(scopes),
                          json={"platform": "google_meet", "native_meeting_id": "abc-defg-hij"})

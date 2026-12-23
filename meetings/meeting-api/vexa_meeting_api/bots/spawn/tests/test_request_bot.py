@@ -343,7 +343,7 @@ def _client(repo=None, runtime=None):
 
 
 def test_post_bots_201(monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt.vexa.ai")
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_TOKEN", "tok-test")
     client = _client()
@@ -354,7 +354,7 @@ def test_post_bots_201(monkeypatch):
 
 
 def _test_room_env(monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt.vexa.ai")
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_TOKEN", "tok-test")
     monkeypatch.delenv("VEXA_BOT_RESOURCES_BY_PLATFORM", raising=False)
@@ -408,7 +408,7 @@ def test_a_customer_cannot_pick_the_test_room_class_from_a_header(monkeypatch, e
 
 
 def test_post_bots_forwards_automatic_leave_to_invocation(monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt.vexa.ai")
     repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
     r = _client(repo, runtime).post(
@@ -433,7 +433,7 @@ def test_post_bots_forwards_automatic_leave_to_invocation(monkeypatch):
 
 
 def test_post_bots_legacy_everyone_left_alias_still_works(monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt.vexa.ai")
     runtime = FakeRuntimeClient()
     r = _client(runtime=runtime).post(
@@ -449,7 +449,7 @@ def test_post_bots_legacy_everyone_left_alias_still_works(monkeypatch):
 
 
 def test_post_bots_omits_everyone_left_when_not_explicit(monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt.vexa.ai")
     runtime = FakeRuntimeClient()
     r = _client(runtime=runtime).post(
@@ -464,7 +464,7 @@ def test_post_bots_omits_everyone_left_when_not_explicit(monkeypatch):
 def test_post_bots_lobby_budget_default_is_fifteen_minutes(monkeypatch):
     """#1208 — the deployment default the spawn ISSUES, with no caller opinion: 900s."""
     monkeypatch.delenv("VEXA_LOBBY_BUDGET_S", raising=False)
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt.vexa.ai")
     runtime = FakeRuntimeClient()
     r = _client(runtime=runtime).post(
@@ -480,7 +480,7 @@ def test_post_bots_lobby_budget_honours_the_env_override(monkeypatch):
     """``VEXA_LOBBY_BUDGET_S`` configures the issued deadline — read per request, not frozen at
     import, so a deploy value takes effect without a code change."""
     monkeypatch.setenv("VEXA_LOBBY_BUDGET_S", "1200")
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt.vexa.ai")
     runtime = FakeRuntimeClient()
     r = _client(runtime=runtime).post(
@@ -505,7 +505,7 @@ def test_lobby_budget_ignores_unusable_env_values(monkeypatch):
 def test_explicit_max_wait_for_admission_still_beats_the_env_default(monkeypatch):
     """The caller's own opinion wins over the deployment default — the env only fills the gap."""
     monkeypatch.setenv("VEXA_LOBBY_BUDGET_S", "900")
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt.vexa.ai")
     runtime = FakeRuntimeClient()
     r = _client(runtime=runtime).post(
@@ -534,7 +534,7 @@ def test_post_bots_rejects_invalid_automatic_leave_timeout(monkeypatch):
 
 
 def test_post_bots_409_on_duplicate(monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt.vexa.ai")
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_TOKEN", "tok-test")
     repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
@@ -545,7 +545,7 @@ def test_post_bots_409_on_duplicate(monkeypatch):
 
 
 def test_post_bots_429_on_quota(monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt.vexa.ai")
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_TOKEN", "tok-test")
     client = _client(runtime=FakeRuntimeClient(quota_exceeded=True))
@@ -557,7 +557,7 @@ def test_post_bots_429_on_quota(monkeypatch):
 def test_post_bots_502_when_workload_dead_on_arrival(monkeypatch):
     """Route level (#718 A1): a workload dead at start → POST /bots is 502 with a reference, and the
     meeting row is ``failed`` (NOT a lingering ``requested`` that would 409 the user's retry)."""
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt.vexa.ai")
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_TOKEN", "tok-test")
     repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient(dead_on_arrival=True)
@@ -571,7 +571,7 @@ def test_post_bots_502_when_workload_dead_on_arrival(monkeypatch):
 
 
 def test_post_bots_401_without_identity(monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt.vexa.ai")
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_TOKEN", "tok-test")
     client = _client()
@@ -581,7 +581,7 @@ def test_post_bots_401_without_identity(monkeypatch):
 
 def test_post_bots_transcribe_without_stt_fails_loud(monkeypatch):
     """No env TRANSCRIPTION_SERVICE_URL and no Settings backend → 503 when transcribe_enabled."""
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     monkeypatch.delenv("TRANSCRIPTION_SERVICE_URL", raising=False)
     monkeypatch.delenv("TRANSCRIPTION_SERVICE_TOKEN", raising=False)
     client = _client()
@@ -595,7 +595,7 @@ def test_post_bots_transcribe_with_settings_stt_passes(monkeypatch):
     """Settings-configured backend (monkeypatched bot-context) → spawn proceeds."""
     from vexa_meeting_api.bots.spawn import service as spawn_service
 
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
 
     async def fake_resolve(user_id):
         return {"transcription": {"url": "https://stt-settings.example.com",
@@ -870,7 +870,7 @@ async def test_request_bot_env_transcription_model_rides_invocation(monkeypatch)
 # is the negative control that proves the guard discriminates.
 
 def test_post_bots_jitsi_http_url_422(monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     r = _client().post("/bots", headers=HEADERS,
                        json={"platform": "jitsi", "native_meeting_id": "Room",
                              "meeting_url": "http://meet.example.org/Room"})
@@ -879,7 +879,7 @@ def test_post_bots_jitsi_http_url_422(monkeypatch):
 
 
 def test_post_bots_jitsi_private_ip_url_422(monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     r = _client().post("/bots", headers=HEADERS,
                        json={"platform": "jitsi", "native_meeting_id": "Room",
                              "meeting_url": "https://10.0.0.5/Room"})
@@ -888,7 +888,7 @@ def test_post_bots_jitsi_private_ip_url_422(monkeypatch):
 
 
 def test_post_bots_jitsi_localhost_and_ipv6_422(monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     client = _client()
     for bad in ("https://localhost/Room", "https://foo.localhost/Room", "https://[::1]/Room",
                 "https://169.254.169.254/Room"):
@@ -900,7 +900,7 @@ def test_post_bots_jitsi_localhost_and_ipv6_422(monkeypatch):
 
 def test_post_bots_jitsi_hostname_url_accepted(monkeypatch):
     """Negative control: a real https hostname deployment sails through the guard → 201."""
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     r = _client().post("/bots", headers=HEADERS,
                        json={"platform": "jitsi", "native_meeting_id": "Room",
                              "meeting_url": "https://meet.example.org/room"})
@@ -909,7 +909,7 @@ def test_post_bots_jitsi_hostname_url_accepted(monkeypatch):
 
 def test_post_bots_zoom_shares_meeting_url_guard(monkeypatch):
     """The zoom passthrough rides the SAME validator (one shared entry-point guard)."""
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     r = _client().post("/bots", headers=HEADERS,
                        json={"platform": "zoom", "native_meeting_id": "123456",
                              "meeting_url": "https://192.168.1.10/j/123456"})
@@ -924,7 +924,7 @@ def test_post_bots_zoom_shares_meeting_url_guard(monkeypatch):
 # or a typed 422 — never a 201 persisting native_meeting_id='' (the unaddressable orphan).
 
 def _spawn_env(monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt.vexa.ai")
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_TOKEN", "tok-test")
 
@@ -1044,7 +1044,7 @@ def test_post_bots_explicit_native_id_unchanged_by_url(monkeypatch):
 
 
 def test_browser_session_with_url_is_422_and_writes_no_row(monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", "test-admin-token")
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", "test-admin-token")
     repo = InMemoryMeetingRepo()
     r = _client(repo).post("/bots", headers=HEADERS, json={
         "platform": "browser_session",
@@ -1078,7 +1078,7 @@ def test_native_meeting_id_over_column_length_is_422_not_500(monkeypatch):
     """#843: `platform_specific_id` is varchar(255). An over-long id used to sail past this
     boundary and die at the INSERT on asyncpg's StringDataRightTruncationError — a 500 ~5.6s in,
     observed in production. It must be refused HERE, typed, and write no row."""
-    monkeypatch.setenv("ADMIN_TOKEN", "test-admin-token")
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", "test-admin-token")
     repo = InMemoryMeetingRepo()
     r = _client(repo).post("/bots", headers=HEADERS, json={
         "platform": "google_meet", "native_meeting_id": "A" * 20000,
@@ -1091,7 +1091,7 @@ def test_native_meeting_id_over_column_length_is_422_not_500(monkeypatch):
 
 def test_native_meeting_id_with_nul_byte_is_422_not_500(monkeypatch):
     """#843: a NUL byte reaches Postgres as an invalid text value and 500s at the INSERT."""
-    monkeypatch.setenv("ADMIN_TOKEN", "test-admin-token")
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", "test-admin-token")
     repo = InMemoryMeetingRepo()
     r = _client(repo).post("/bots", headers=HEADERS, json={
         "platform": "google_meet", "native_meeting_id": "abc" + chr(0) + "def",
@@ -1110,7 +1110,7 @@ def test_native_meeting_id_bounds_do_not_validate_SHAPE(monkeypatch):
     so a format rule would refuse working meetings. The Teams thread-id form
     (`19:…@thread.v2` — `: @ . _ -`) and Meet dash-codes must all still spawn; only URL-structural
     chars are refused (see #892 test below)."""
-    monkeypatch.setenv("ADMIN_TOKEN", "test-admin-token")
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", "test-admin-token")
     for odd_but_legal in (
         "123456789012", "abc-defg-hij", "x", "A" * 255,
         "19:meeting_AbC-dEf_123@thread.v2",  # Teams thread id: `:@._-` must survive the #892 guard
@@ -1128,7 +1128,7 @@ def test_native_meeting_id_with_url_chars_is_422_not_join_failure(monkeypatch):
     guards, then string-interpolated into `construct_meeting_url` to build a broken join URL
     (`…/l/meetup-join/…345?p=TEST…` → join_failure) and stored an unfindable `platform_specific_id`.
     It must be refused HERE, typed 422, naming the fix, and write NO row."""
-    monkeypatch.setenv("ADMIN_TOKEN", "test-admin-token")
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", "test-admin-token")
     # The reproduced value from the issue, plus one per URL-structural class + a literal space.
     for bad_id in (
         "123456789012345?p=TESTTEAMSPASSCODE4",  # the reproduced Teams-passcode case
@@ -1186,7 +1186,7 @@ def test_teams_short_id_plus_passcode_builds_the_passcode_bearing_join_url(monke
     short id's path, and `construct_meeting_url` took no passcode at all, so there was no seam for
     the credential to arrive through. The old positive control saw none of that because it stopped
     at the 201."""
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     runtime = FakeRuntimeClient()
     r = _client(InMemoryMeetingRepo(), runtime).post("/bots", headers=HEADERS, json={
         "platform": "teams", "native_meeting_id": short_id, "passcode": TEAMS_PASSCODE,
@@ -1203,7 +1203,7 @@ def test_teams_short_id_plus_passcode_builds_the_passcode_bearing_join_url(monke
 
 @pytest.mark.parametrize("code", ["abc-defg-hij", "ABC-defG-HIJ"])
 def test_teams_meet_code_rejected_before_spawn(monkeypatch, code):
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     runtime = FakeRuntimeClient()
     repo = InMemoryMeetingRepo()
     r = _client(repo, runtime).post("/bots", headers=HEADERS, json={
@@ -1220,7 +1220,7 @@ def test_teams_bare_thread_id_is_refused_at_the_door(monkeypatch):
     7 days to 28 Oct 2026: 9 of 9 bare thread ids ended `teams_auth_redirect`; reproduced on our
     own Graph meeting). PRE-FIX this was a 201 and a bot that could only fail; now it is a 422
     that names the fix, and nothing is spawned or written."""
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     runtime = FakeRuntimeClient()
     repo = InMemoryMeetingRepo()
     r = _client(repo, runtime).post("/bots", headers=HEADERS, json={
@@ -1234,7 +1234,7 @@ def test_teams_bare_thread_id_is_refused_at_the_door(monkeypatch):
 def test_teams_thread_id_with_its_link_keeps_the_full_deep_link(monkeypatch):
     """The same thread id WITH the caller's full link joins through that link, `context`
     included — the one address Teams turns into a pre-join for an anonymous guest."""
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     runtime = FakeRuntimeClient()
     url = (f"https://teams.microsoft.com/l/meetup-join/{TEAMS_THREAD_ID}/0"
            "?context=%7b%22Tid%22%3a%22t%22%2c%22Oid%22%3a%22o%22%7d")
@@ -1248,7 +1248,7 @@ def test_teams_thread_id_with_its_link_keeps_the_full_deep_link(monkeypatch):
 def test_teams_17_digit_short_id_joins_at_meet_not_meetup_join(monkeypatch):
     """A 17-digit Teams meeting id is a SHORT id: prod handed such ids out as `/meet/<id>` and
     they joined, while every bare one built onto `/l/meetup-join/` hit the sign-in page."""
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     runtime = FakeRuntimeClient()
     r = _client(InMemoryMeetingRepo(), runtime).post("/bots", headers=HEADERS, json={
         "platform": "teams", "native_meeting_id": "12345678901234567",
@@ -1262,7 +1262,7 @@ def test_teams_passcode_never_reaches_meeting_readback(monkeypatch):
     back. `constructed_meeting_url` is persisted in `meeting.data` and returned on every
     MeetingResponse (and re-sent verbatim by the dashboard's send-bot), so a credential there
     would leak on a path nobody is looking at."""
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
     r = _client(repo, runtime).post("/bots", headers=HEADERS, json={
         "platform": "teams", "native_meeting_id": TEAMS_SHORT_ID, "passcode": TEAMS_PASSCODE,
@@ -1281,7 +1281,7 @@ def test_teams_base_host_selects_the_web_client_and_rejects_anything_else(monkey
     every short link it parses (gov/dod clouds, teams.live.com personal meetings). It was read by
     nobody, so a GCC-High caller's bare id was rebuilt on the world-wide host — a different Teams.
     The bot navigates this host, so an unrecognized one is a typed 422, not a passthrough."""
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     for host in ("gov.teams.microsoft.us", "teams.live.com"):
         runtime = FakeRuntimeClient()
         r = _client(InMemoryMeetingRepo(), runtime).post("/bots", headers=HEADERS, json={
@@ -1307,7 +1307,7 @@ def test_password_aliases_are_422_not_a_silently_dropped_credential(monkeypatch)
     lot of debugging". `POST /bots` with `meeting_password` returned 201 and dropped the code, so
     the bot joined nothing and the response said it worked. Refuse before any DB/runtime work and
     name the field that does work."""
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     for alias in ("password", "meeting_password", "meetingPassword", "pwd", "pass_code"):
         repo = InMemoryMeetingRepo()
         r = _client(repo).post("/bots", headers=HEADERS, json={
@@ -1341,7 +1341,7 @@ def test_full_meeting_url_with_passcode_query_stays_green(monkeypatch):
     """#892 A3 — the path that ALREADY worked keeps working, both ways in: URL-only derivation,
     and a URL with its explicit-ID companion. A caller-supplied URL is authoritative — it passes
     through untouched, and its own `?p=` is never overwritten by a separate `passcode`."""
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     url = f"https://teams.microsoft.com/meet/{TEAMS_SHORT_ID}?p={TEAMS_PASSCODE}"
 
     # URL only — platform and id derived, passcode read off the query.
@@ -1374,7 +1374,7 @@ def test_passcode_is_not_written_onto_non_teams_join_urls(monkeypatch):
     """#892 A- — zoom and jitsi TYPE their passcode into a page (`join/src/zoom/join.ts`,
     `join/src/jitsi/password.ts`) off the invocation's `passcode` field. Appending `?p=` to their
     URLs would corrupt a working join, so the URL rewrite is Teams-short-link-only."""
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     cases = [
         ("zoom", "9300000013", "https://zoom.us/j/9300000013"),
         ("jitsi", "VexaStandup", "https://meet.jit.si/VexaStandup"),
@@ -1409,7 +1409,7 @@ async def test_spawn_defaults_capture_signal_on_when_identity_is_unreachable(mon
     arrived. The bot-context lookup is best-effort by contract, so its failure mode must be the
     product default, not the absence of one.
     """
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
     await request_bot(repo, runtime, user_id=USER, platform="google_meet",
                       native_meeting_id="ctx-unreachable", redis_url="redis://redis:6379/0",
@@ -1430,7 +1430,7 @@ async def test_spawn_threads_capture_signal_from_bot_context(monkeypatch, ctx, e
     boolean, so a string arriving here means a contract drift, and defaulting ON is the safe read."""
     from vexa_meeting_api.bots.spawn import service as spawn_service
 
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
 
     async def fake_ctx(_user_id):
         return ctx
@@ -1459,7 +1459,7 @@ def _spawn(client, body, workspaces=None, writable=None):
 
 
 def test_spawn_binds_the_meeting_to_the_callers_workspace(monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     repo = InMemoryMeetingRepo()
     r = _spawn(_client(repo), {"platform": "google_meet", "native_meeting_id": "grp-aaaa-bbb",
                                "workspace_id": "team-notes"}, ["team-notes", "other-ws"])
@@ -1470,7 +1470,7 @@ def test_spawn_binds_the_meeting_to_the_callers_workspace(monkeypatch):
 def test_spawn_without_a_workspace_is_the_meeting_it_has_always_been(monkeypatch):
     """The bind is additive. A caller that names no workspace gets its own private meeting, exactly
     as before — which is what keeps every existing integration behaving as it does today."""
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     r = _spawn(_client(), {"platform": "google_meet", "native_meeting_id": "solo-aaaa-bbb"},
                ["team-notes"])
     assert r.status_code == 201, r.text
@@ -1482,7 +1482,7 @@ def test_spawn_refuses_a_workspace_the_caller_is_not_in(monkeypatch):
     resolved identity; without this check anyone with an api key could publish a meeting into a
     workspace they do not belong to, and every member of it would find a stranger's call in their
     list, on their meeting page and in its live transcript."""
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     r = _spawn(_client(), {"platform": "google_meet", "native_meeting_id": "sneak-aaaa-bbb",
                            "workspace_id": "someone-elses"}, ["team-notes"])
     assert r.status_code == 403
@@ -1510,7 +1510,7 @@ def _spawn_as_worker(client, body, workspaces, target):
 
 
 def test_a_workers_bot_belongs_to_the_workspace_its_chat_is_working_in(monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     r = _spawn_as_worker(_client(), {"platform": "google_meet", "native_meeting_id": "tgt-aaaa-bbb"},
                          ["team-notes"], "team-notes")
     assert r.status_code == 201, r.text
@@ -1520,7 +1520,7 @@ def test_a_workers_bot_belongs_to_the_workspace_its_chat_is_working_in(monkeypat
 def test_a_target_that_is_not_a_shared_workspace_of_theirs_binds_nothing(monkeypatch):
     """The target can be the person's own desk, which is not a membership. That is a private
     meeting, exactly as before — never a refusal for a workspace the caller never named."""
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     r = _spawn_as_worker(_client(), {"platform": "google_meet", "native_meeting_id": "desk-aaaa-bbb"},
                          ["team-notes"], "u_jane")
     assert r.status_code == 201, r.text
@@ -1529,7 +1529,7 @@ def test_a_target_that_is_not_a_shared_workspace_of_theirs_binds_nothing(monkeyp
 
 @pytest.mark.parametrize("word", ["personal", "desk"])
 def test_personal_keeps_a_workers_bot_private(monkeypatch, word):
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     r = _spawn_as_worker(_client(), {"platform": "google_meet", "native_meeting_id": f"{word}-aaaa-bbb",
                                      "workspace_id": word}, ["team-notes"], "team-notes")
     assert r.status_code == 201, r.text
@@ -1538,7 +1538,7 @@ def test_personal_keeps_a_workers_bot_private(monkeypatch, word):
 
 @pytest.mark.parametrize("bad", ["", "   ", 7, [], {}])
 def test_spawn_refuses_a_workspace_id_that_is_not_a_slug(monkeypatch, bad):
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     r = _spawn(_client(), {"platform": "google_meet", "native_meeting_id": "bad-aaaa-bbb",
                            "workspace_id": bad}, ["team-notes"])
     assert r.status_code == 422, r.text
@@ -1549,14 +1549,14 @@ def test_spawn_refuses_a_workspace_id_that_is_not_a_slug(monkeypatch, bad):
 def test_spawn_refuses_to_bind_into_a_workspace_the_caller_only_reads(monkeypatch):
     """A viewer is a member, so the membership check passes — and the bind is still refused: it
     would publish this meeting to every member of a workspace the caller may only read."""
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     r = _spawn(_client(), {"platform": "google_meet", "native_meeting_id": "view-aaaa-bbb",
                            "workspace_id": "team-notes"}, ["team-notes"], writable=[])
     assert r.status_code == 403 and "edit access" in r.json()["detail"]
 
 
 def test_a_workers_default_into_a_read_only_workspace_stays_private(monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     headers = {**HEADERS, "x-user-workspaces": "team-notes", "x-user-writable-workspaces": "",
                "x-user-regime": "human", "x-user-delegation-workspaces": "*",
                "x-user-delegation-target": "team-notes"}
@@ -1570,7 +1570,7 @@ def test_a_workers_default_into_a_read_only_workspace_stays_private(monkeypatch)
 
 
 def _spawn_voice(monkeypatch, extra: dict):
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt.vexa.ai")
     repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
     r = _client(repo, runtime).post(

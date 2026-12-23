@@ -41,9 +41,9 @@ and stays in their ecosystem (FastAPI + redis + DB).
 
 ### The session token (MeetingToken)
 
-The one credential a meeting bot holds (`src/meeting_api/meeting_token.py`). An HS256 JWT signed
-with the MeetingToken key, which is derived from `ADMIN_TOKEN` (HMAC-SHA256 of it under the label
-`vexa/meeting-token/v1`, fact `meeting-token-key-label`) and is never the admin secret itself. It is
+The one credential a meeting bot holds (`vexa_meeting_api/doors/inbound/meeting_token.py`). An HS256 JWT signed
+with the MeetingToken key, which is derived from `MEETING_TOKEN_SECRET` (HMAC-SHA256 of it under the
+label `vexa/meeting-token/v1`, fact `meeting-token-key-label`). It is
 minted by `POST /bots` for ONE bot session and bound to it: its `session_uid` claim is the spawn's
 `connection_id`, the id the eager `MeetingSession` is keyed by, and it carries `exp`, the
 MeetingToken's own `aud` and `scope`. It rides the bot's `invocation.v1` as `token`, so the bot
@@ -59,8 +59,8 @@ header.payload) and `sig` (HMAC of the payload keyed with the token), and the co
 entries whose token names the meeting they write for (transcript.v1 `StreamEntry`). The bot's other
 credential is the Redis user in its `redisUrl`, defined for its session alone; with
 `REDIS_WORKLOAD_ACL=shared` the invocation carries meeting-api's own Redis connection instead, the one
-case where a service credential is placed in an invocation. With no `ADMIN_TOKEN` (or no
-`RUNTIME_API_TOKEN` for the runtime callback) a door refuses every caller; only the in-process test
+case where a service credential is placed in an invocation. With no `MEETING_TOKEN_SECRET` (or no
+`RUNTIME_CALLBACK_SECRET` for the runtime callback) a door refuses every caller; only the in-process test
 harness opens them, with `create_app(open_callbacks=True)`.
 
 ## Contracts

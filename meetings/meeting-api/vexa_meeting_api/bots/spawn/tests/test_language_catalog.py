@@ -30,7 +30,7 @@ ENV_URL = "http://transcription:8000"
 
 @pytest.fixture(autouse=True)
 def _env(monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", "test-admin-token")
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", "test-admin-token")
     for key in (tlang.ENV_LANGUAGE, tlang.ENV_ALLOWED, "TRANSCRIPTION_MODEL",
                 "TRANSCRIPTION_SERVICE_TOKEN"):
         monkeypatch.delenv(key, raising=False)

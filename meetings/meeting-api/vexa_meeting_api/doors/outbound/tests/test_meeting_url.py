@@ -51,7 +51,7 @@ def test_vectors(section, fn):
 # ── POST /bots ────────────────────────────────────────────────────────────────────────────────────
 
 def _bots(monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt.vexa.ai")
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_TOKEN", "tok-test")
     from fastapi import FastAPI

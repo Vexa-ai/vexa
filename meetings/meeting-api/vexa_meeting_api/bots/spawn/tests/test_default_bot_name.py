@@ -41,7 +41,7 @@ URL = "https://meet.google.com/abc-defg-hij"
 @pytest.fixture(autouse=True)
 def _admin_token(monkeypatch):
     """Minting a MeetingToken needs the deployment's secret — the same one every spawn test sets."""
-    monkeypatch.setenv("ADMIN_TOKEN", "test-admin-token")
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", "test-admin-token")
 
 
 def _client(monkeypatch, context=None, calls=None):

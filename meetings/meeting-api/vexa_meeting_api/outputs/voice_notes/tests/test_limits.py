@@ -31,7 +31,7 @@ def frame(samples: int, ts: float = 1_760_000_000_000.0) -> bytes:
 
 @pytest.fixture()
 def env(monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "http://stt:8000/v1/audio/transcriptions")
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_TOKEN", "stt-token")
     monkeypatch.setenv("VOICE_NOTE_MAX_DURATION_SEC", "60")

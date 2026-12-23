@@ -23,7 +23,7 @@ AT = "2027-01-01T10:00:00Z"
 
 @pytest.fixture(autouse=True)
 def _token_secret(monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", "t" * 32)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", "t" * 32)
 
 
 class _Authority:

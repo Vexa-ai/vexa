@@ -4,7 +4,7 @@ back what the collector admitted.
 The collector admits a stream entry only when the meeting's own session signed it (``auth`` + ``sig``
 from a MeetingToken that names the meeting; ``vexa_meeting_api.outputs.transcripts.ingest``). So a tool that writes
 the stream mints a token for the meeting it publishes to and signs every entry with the collector's
-own signer, ``signed_entry``. Minting needs ``ADMIN_TOKEN``, so this runs where meeting-api runs:
+own signer, ``signed_entry``. Minting needs ``MEETING_TOKEN_SECRET``, so this runs where meeting-api runs:
 ``remote()`` returns this module's source plus one call, for ``docker exec <meeting-api> python -c``.
 
 It writes only the raw stream. ``tc:meeting:{meeting_id}`` (keyed by the numeric meeting id) is the

@@ -3,7 +3,7 @@
 The collector admits an entry only when it carries ``auth`` (the session MeetingToken's
 header.payload) and ``sig`` (HMAC-SHA256 of the ``payload`` keyed with the token) for the meeting
 the payload names — what the bot's sink writes (``transcript-redis.ts`` ``entryAuth``). Tests set
-``ADMIN_TOKEN`` to :data:`SECRET` (the ``admin_token`` fixture) and enqueue through
+``MEETING_TOKEN_SECRET`` to :data:`SECRET` (the ``admin_token`` fixture) and enqueue through
 :func:`signed_xadd`.
 """
 from __future__ import annotations
@@ -22,7 +22,7 @@ STREAM = "transcription_segments"
 
 @pytest.fixture
 def admin_token(monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     return SECRET
 
 

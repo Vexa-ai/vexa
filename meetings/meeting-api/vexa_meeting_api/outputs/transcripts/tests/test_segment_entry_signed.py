@@ -88,7 +88,7 @@ async def test_every_other_entry_is_dropped(store, bus, admin_token, monkeypatch
         fields["auth"] = ".".join(token_for(2).split(".")[:2])
     else:
         fields = signed_fields(data)
-        monkeypatch.delenv("ADMIN_TOKEN")
+        monkeypatch.delenv("MEETING_TOKEN_SECRET")
     assert _admitted(fields) is False
     await bus._client.xadd(STREAM_NAME, fields)
     assert await consume_segments(store, bus) == 0

@@ -701,7 +701,7 @@
     },
     {
       "id": "meeting-token-key-label",
-      "fact": "the purpose label the MeetingToken key is derived under: HMAC-SHA256(ADMIN_TOKEN, label)",
+      "fact": "the purpose label the MeetingToken key is derived under: HMAC-SHA256(MEETING_TOKEN_SECRET, label)",
       "kind": "literal",
       "enforced": true,
       "canonical": "meetings/meeting-api/vexa_meeting_api/doors/inbound/meeting_token.py — KEY_LABEL",
@@ -977,10 +977,10 @@
         },
         {
           "path": "meetings/meeting-api/vexa_meeting_api/machinery/infra/config.v1.json",
-          "pattern": "\"key\"\\s*:\\s*\"(?!DB_PASSWORD\"|ADMIN_TOKEN\")[A-Z0-9_]+\"[^{}]*?\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]",
+          "pattern": "\"key\"\\s*:\\s*\"(?!DB_PASSWORD\"|MEETING_TOKEN_SECRET\"|BOT_REDIS_PASSWORD_SECRET\")[A-Z0-9_]+\"[^{}]*?\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]",
           "flags": "m",
           "all": true,
-          "note": "every forbidden_values list on a secret row of this contract must be the same list; the DB_PASSWORD row carries database-password-placeholders instead, and the ADMIN_TOKEN row admin-token-placeholders"
+          "note": "every forbidden_values list on a secret row of this contract must be the same list; the DB_PASSWORD row carries database-password-placeholders instead, and the MEETING_TOKEN_SECRET and BOT_REDIS_PASSWORD_SECRET rows admin-token-placeholders, since an upgrade gives them the admin key's value"
         },
         {
           "path": "core/flows/src/flows_steps/common.py",
@@ -1054,7 +1054,7 @@
       "enforced": true,
       "canonical": "meetings/identity/src/admin_api/config.v1.json — ADMIN_API_TOKEN (the key's owner; its boot preflight refuses these)",
       "how_to_agree": "one list for one key under three names: a published value found for the admin key joins every site in one change",
-      "why": "The admin key mints an API key for any user, and meeting-api derives the MeetingToken key from it. It shipped as dev-admin-token in compose's .env.example and as CHANGE_ME in the chart's values, and CI, the dashboard harness, the test chart values and the old docs carried more literals; none of them refused anywhere, because the three declarations only carried the internal-secret placeholders. admin-api and meeting-api refuse the declared values at boot (flows does not hold the key), the chart refuses an explicit secrets.adminApiToken on the same list and replaces a release Secret still holding one, and mint-dev-env.sh replaces one found in .env. Four copies of one list drift unless they are held together; a value one of them accepts and another refuses is a stack that boots half-way.",
+      "why": "The admin key mints an API key for any user, and on an upgrade the two keys meeting-api derives bot credentials from hold its value. It shipped as dev-admin-token in compose's .env.example and as CHANGE_ME in the chart's values, and CI, the dashboard harness, the test chart values and the old docs carried more literals; none of them refused anywhere, because the three declarations only carried the internal-secret placeholders. admin-api and meeting-api refuse the declared values at boot (flows does not hold the key), the chart refuses an explicit secrets.adminApiToken on the same list and replaces a release Secret still holding one, and mint-dev-env.sh replaces one found in .env. Four copies of one list drift unless they are held together; a value one of them accepts and another refuses is a stack that boots half-way.",
       "sites": [
         {
           "path": "meetings/identity/src/admin_api/config.v1.json",
@@ -1062,7 +1062,9 @@
         },
         {
           "path": "meetings/meeting-api/vexa_meeting_api/machinery/infra/config.v1.json",
-          "pattern": "\"key\"\\s*:\\s*\"ADMIN_TOKEN\"[^{}]*?\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]"
+          "pattern": "\"key\"\\s*:\\s*\"(?:MEETING_TOKEN_SECRET|BOT_REDIS_PASSWORD_SECRET)\"[^{}]*?\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]",
+          "flags": "m",
+          "all": true
         },
         {
           "path": "meetings/shared/deploy/helm/charts/vexa/templates/secret.yaml",

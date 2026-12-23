@@ -37,7 +37,7 @@ URL = "https://meet.google.com/abc-defg-hij"
 
 @pytest.fixture(autouse=True)
 def _env(monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", "test-admin-token")
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", "test-admin-token")
     monkeypatch.delenv(tlang.ENV_LANGUAGE, raising=False)
     monkeypatch.delenv(tlang.ENV_ALLOWED, raising=False)
 

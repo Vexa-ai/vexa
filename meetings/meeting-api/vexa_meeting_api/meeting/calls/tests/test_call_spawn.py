@@ -30,7 +30,7 @@ def _claims(token: str) -> dict:
 
 @pytest.fixture()
 def env(monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "http://stt:8000/v1/audio/transcriptions")
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_TOKEN", "stt-token")
     monkeypatch.delenv("CALL_TRANSCRIPTION_SWITCHABLE", raising=False)
@@ -135,7 +135,7 @@ def test_a_wrong_setting_is_a_503_with_a_fixed_sentence(env, monkeypatch, capsys
 
 
 def test_no_livekit_means_no_calls(monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "http://stt:8000/v1/audio/transcriptions")
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_TOKEN", "stt-token")
     client = TestClient(create_app(meeting_repo=InMemoryMeetingRepo(), runtime=FakeRuntimeClient(),
@@ -152,7 +152,7 @@ def test_a_call_is_stopped_like_any_meeting(env):
 
 
 def _client_with(monkeypatch, runtime):
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "http://stt:8000/v1/audio/transcriptions")
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_TOKEN", "stt-token")
     rooms = InMemoryCallRooms()

@@ -26,7 +26,7 @@ USER = 7
 
 @pytest.fixture(autouse=True)
 def _env(monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     monkeypatch.setenv("INTERNAL_API_SECRET", INTERNAL)
 
 

@@ -45,7 +45,7 @@ def _resolve(host: str):
 
 @pytest.fixture(autouse=True)
 def _env(monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     monkeypatch.delenv("VEXA_MEETING_HOST_ALLOW", raising=False)
     monkeypatch.setattr(meeting_host, "resolver", _resolve)
 
