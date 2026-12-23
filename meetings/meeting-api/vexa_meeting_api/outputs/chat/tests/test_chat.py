@@ -29,9 +29,8 @@ from vexa_meeting_api.outputs.transcripts import create_app as create_collector_
 from vexa_meeting_api.outputs.transcripts import ingest
 from vexa_meeting_api.outputs.transcripts.db_writer import db_writer_tick
 from vexa_meeting_api.outputs.transcripts.fakes import FakeRedisBus, InMemoryTranscriptStore
-from vexa_meeting_api.outputs.chat.router import (
-    CHAT_POSTS_PER_WINDOW, CHAT_WINDOW_SEC, MAX_CHAT_CHARS, ChatRateLimit,
-)
+from vexa_meeting_api.outputs.chat.rate_limit import CHAT_POSTS_PER_WINDOW, CHAT_WINDOW_SEC, ChatRateLimit
+from vexa_meeting_api.outputs.chat.send import MAX_CHAT_CHARS
 from vexa_meeting_api.bots.lifecycle.stop.router import InMemoryCommandPublisher
 
 from doubles.public_api_contract import assert_api_conforms
