@@ -30,6 +30,7 @@ import {
 } from './capture-bridge.js';
 import type { Invocation } from './config.js';
 import type { BotPipeline } from './pipeline.js';
+import { createRemoteAudioActivityTap, deafCaptureGuardAdapter } from './aloneness.js';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail?: string) => {
@@ -118,7 +119,7 @@ class FakeAudioContext {
   close(): void { /* no-op */ }
 }
 (g as any).AudioContext = FakeAudioContext;
-g.__vexaCapturedRemoteAudioStreams = [{ id: 'stream-1', getAudioTracks: () => [{ id: 'mainAudio-abc' }] }];
+g.__vexaCapturedRemoteAudioStreams = [{ id: 'stream-1', getAudioTracks: () => [{ id: 'mainAudio-abc', readyState: 'live', muted: false }] }];
 
 // The transport, as the sensor sees it: one audio receiver on one peer connection. `timestamp` is
 // the PERFORMANCE clock (what a real UA reports), so this also proves the epoch conversion rather
@@ -168,7 +169,8 @@ const telemetry: CsrcCapableSink & ObservationCapableSink = {
 const inv = { platform: 'teams', botName: 'Vexa Bot', connectionId: 'test' } as unknown as Invocation;
 
 const t0 = Date.now();
-const stop = await startCaptureBridge(page, inv, pipeline, telemetry);
+const activity = createRemoteAudioActivityTap();
+const stop = await startCaptureBridge(page, inv, pipeline, telemetry, undefined, activity);
 const tick = (n = 1) => { for (const cb of [...intervals]) for (let i = 0; i < n; i++) cb(); };
 
 check('the mixed lane started the transport sensor (teams — the shared init, not a per-track branch)',
@@ -180,6 +182,31 @@ check('the mix topology crossed as DATA, not only as a log line',
 // Nobody speaking: the sensor must be silent rather than reporting a floor.
 tick(3);
 check('silence emits no transitions', transitions.length === 0, JSON.stringify(transitions));
+
+// An emptied Teams room. Its single server mix stays live and unmuted whoever is there, so the page
+// reports one connected stream and delivers no frame. The receiver's packets of silence are what tell
+// that room from a capture that went deaf, and only while they keep coming.
+{
+  const windowMs = 600_000;
+  const verdict = (packetsOfSilence: boolean, laterMs = 0) => {
+    activity.ready();
+    if (packetsOfSilence) g.__vexaQuietAt = performance.now();
+    tick(1);
+    const seen = activity.snapshot();
+    return { seen, says: deafCaptureGuardAdapter.evaluate(seen, Date.now() + laterMs, windowMs) };
+  };
+  const empty = verdict(true);
+  check('an empty Teams room still counts its one live mix track',
+    empty.seen.streamsConnected === 1, JSON.stringify(empty.seen));
+  check('a live Teams mix that only carries silence does not hold the bot',
+    empty.says === 'alone', JSON.stringify(empty));
+  const stalled = verdict(true, 6_000);
+  check('silence that stopped arriving is a capture fault again',
+    stalled.says === 'capture-fault', JSON.stringify(stalled));
+  const deaf = verdict(false);
+  check('a live Teams mix with no packets at all is a capture fault',
+    deaf.says === 'capture-fault', JSON.stringify(deaf));
+}
 
 speakingSince = (globalThis as unknown as { performance: { now: () => number } }).performance.now();
 tick(1);
