@@ -235,6 +235,10 @@ def test_platform_policy_refusal_is_exogenous_not_the_hosts_doing():
         detail="[Zoom Web] zoom_requires_rtms: meeting/account blocks automated browser joins",
     ) is JoinFailureAttribution.EXOGENOUS_PLATFORM
     assert attribute_join_failure(
+        JoinFailureReason.AWAITING_ADMISSION_REJECTED,
+        detail="[Zoom Web] zoom_app_only: Zoom lets only its own app into this meeting",
+    ) is JoinFailureAttribution.EXOGENOUS_PLATFORM
+    assert attribute_join_failure(
         JoinFailureReason.AWAITING_ADMISSION_REJECTED, detail="reCAPTCHA challenge presented",
     ) is JoinFailureAttribution.EXOGENOUS_PLATFORM
 

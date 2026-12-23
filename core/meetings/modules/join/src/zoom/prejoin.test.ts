@@ -11,14 +11,14 @@
  *
  * The documents below are CAPTURED from app.zoom.us on 2026-10-21 (trimmed to the parts the join
  * reads; meeting ids and tokens replaced): the "Joining Meeting..." shell at the first URL, the hold
- * page, and the React pre-join. A fake page swaps them on a virtual clock the way Zoom does.
+ * page, and the React pre-join. The app-only page is made from its reported wording. A fake page swaps them on a virtual clock the way Zoom does.
  *
  * No browser, no live meeting. Run: npx tsx src/zoom/prejoin.test.ts
  */
 import { JSDOM } from 'jsdom';
 import * as fs from 'fs';
 import * as path from 'path';
-import { joinZoomMeeting, ZOOM_PREJOIN_HELD, ZOOM_NAME_INPUT_MISSING } from './join';
+import { joinZoomMeeting, ZOOM_PREJOIN_HELD, ZOOM_NAME_INPUT_MISSING, ZOOM_APP_ONLY } from './join';
 import { AdmissionError } from '../shared/admission';
 import {
   classifyZoomPreJoin,
@@ -51,6 +51,7 @@ const html = (f: string) => fs.readFileSync(path.join(FIX, f), 'utf8');
 const SHELL = html('zoom-joining-shell.html');
 const HOLD = html('zoom-hold-host-meeting-in-progress.html');
 const PREJOIN = html('zoom-prejoin-react.html');
+const APP_ONLY = html('zoom-app-only-made.html');
 
 const FIRST_URL = 'https://app.zoom.us/wc/70000000001/join?pwd=FakeTestPass.1';
 const WPK_URL = 'https://app.zoom.us/wc/70000000001/join?wpk=wcpk%7B0%7Dfake&_x_zm_rtaid=fake';
@@ -68,14 +69,15 @@ function snap(markup: string, url = WPK_URL): ZoomPreJoinSnapshot {
 /**
  * A page that plays Zoom's sequence on the virtual clock: the shell at the first URL, the `?wpk=`
  * replacement after `redirectMs`, then the hold page until `holdMs` has passed (the page "reloads"
- * every 5 s while held), then the pre-join.
+ * every 5 s while held), then the pre-join. `held` is the page shown while it waits.
  */
-function zoomPage(opts: { redirectMs: number; holdMs: number }) {
+interface Play { redirectMs: number; holdMs: number; held?: string }
+function zoomPage(opts: Play) {
   let navAt = vnow;
   const current = () => {
     const t = vnow - navAt;
     if (t < opts.redirectMs) return { markup: SHELL, url: FIRST_URL };
-    if (t < opts.redirectMs + opts.holdMs) return { markup: HOLD, url: WPK_URL };
+    if (t < opts.redirectMs + opts.holdMs) return { markup: opts.held ?? HOLD, url: WPK_URL };
     return { markup: PREJOIN, url: WPK_URL };
   };
   const doc = () => { const c = current(); return new JSDOM(c.markup, { url: c.url }).window; };
@@ -125,12 +127,12 @@ function zoomPage(opts: { redirectMs: number; holdMs: number }) {
   return { page, typed, clicked, joined: () => joinClicked };
 }
 
-async function run(opts: { redirectMs: number; holdMs: number }) {
+async function run(opts: Play, meetingUrl = FIRST_URL, config: object = {}) {
   const z = zoomPage(opts);
   const t0 = vnow;
   let error: any = null;
   startCapture();
-  try { await joinZoomMeeting(z.page, FIRST_URL, 'Vexa', { platform: 'zoom', meetingUrl: FIRST_URL } as any); }
+  try { await joinZoomMeeting(z.page, meetingUrl, 'Vexa', { platform: 'zoom', meetingUrl, ...config } as any); }
   catch (e) { error = e; }
   const logs = stopCapture();
   return { error, logs, typed: z.typed, joined: z.joined(), elapsedMs: vnow - t0 };
@@ -204,6 +206,34 @@ async function run(opts: { redirectMs: number; holdMs: number }) {
       String(r.error?.message));
     check('the message does not carry the passcode', !String(r.error?.message).includes('FakeTestPass'), String(r.error?.message));
     check('it gave up at ~30 s', r.elapsedMs >= 30_000 && r.elapsedMs < 40_000, `${r.elapsedMs}ms`);
+  }
+
+  realConsoleLog('\n=== a meeting only the Zoom app may enter (end-to-end encryption) ends at once, for good ===');
+  {
+    const only = classifyZoomPreJoin(snap(APP_ONLY));
+    check('the app-only page is app_only', only.kind === 'app_only', JSON.stringify(only));
+    const browser = classifyZoomPreJoin(snap(APP_ONLY.replace('</p>', '</p><a href="#">Join from your browser</a>')));
+    check('the same page with a browser link is not', browser.kind === 'pending', JSON.stringify(browser));
+    const half = classifyZoomPreJoin(snap(APP_ONLY.replace('Download Now', '')));
+    check('the app button alone is not', half.kind === 'pending', JSON.stringify(half));
+    const form = classifyZoomPreJoin(snap(PREJOIN.replace('</body>', '<p>Join from Zoom Workplace app. Download Now</p></body>')));
+    check('a name field wins over the app offer', form.kind === 'name_field', JSON.stringify(form));
+
+    for (const config of [{}, { authenticated: true }]) {
+      const who = 'authenticated' in config ? 'signed-in bot' : 'guest';
+      const r = await run({ redirectMs: 1500, holdMs: Infinity, held: APP_ONLY }, FIRST_URL, config);
+      check(`${who}: outcome denial (permanent, never retried)`, r.error instanceof AdmissionError && r.error.outcome === 'denial', String(r.error));
+      check(`${who}: the message leads with ${ZOOM_APP_ONLY} and says what to do`,
+        String(r.error?.message).includes(`${ZOOM_APP_ONLY}:`) && String(r.error?.message).includes('end-to-end encryption'), String(r.error?.message));
+      check(`${who}: it does not carry the passcode`, !String(r.error?.message).includes('FakeTestPass'));
+      check(`${who}: it ended within 15 s and typed nothing`, r.elapsedMs < 15_000 && r.typed.length === 0, `${r.elapsedMs}ms`);
+    }
+
+    const brief = await run({ redirectMs: 1500, holdMs: 4000, held: APP_ONLY });
+    check('an app offer that gives way to the name field still joins', brief.error === null && brief.typed.includes('Vexa'), String(brief.error));
+
+    const portal = await run({ redirectMs: 0, holdMs: 60_000, held: APP_ONLY }, 'https://zoom-portal.example.org/meeting/70000000001');
+    check("on an organisation's own portal a person can still click through", portal.error === null, String(portal.error));
   }
 
   realConsoleLog(`\n${passed} passed, ${failed} failed`);

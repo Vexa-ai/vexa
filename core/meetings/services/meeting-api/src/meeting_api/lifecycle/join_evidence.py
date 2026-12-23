@@ -221,6 +221,7 @@ _ATTRIBUTION_BY_REASON: Dict[JoinFailureReason, JoinFailureAttribution] = {
 #: host's choice or our own defect.
 _PLATFORM_POLICY_MARKERS = (
     "zoom_requires_rtms",
+    "zoom_app_only",
     "blocks automated browser joins",
     "recaptcha",
     "captcha",

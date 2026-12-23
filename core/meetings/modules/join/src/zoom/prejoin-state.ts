@@ -11,7 +11,9 @@
  *     page will refresh in 5 seconds, or <a id="refresh">reload the page</a> now.</p></div>`. Zoom
  *     serves it while the host's account is in a different meeting; the page reloads itself every
  *     ~5 s and turns into the pre-join once that meeting ends;
- *   - a sign-in page — the host admits only authenticated users.
+ *   - a sign-in page — the host admits only authenticated users;
+ *   - an app-only page ("Join from Zoom Workplace app", "Download Now", no browser link): no web client
+ *     may enter, which is how Zoom treats an end-to-end encrypted meeting.
  *
  * The join reads the page with `readZoomPreJoinSnapshot` (in the browser) and decides with the pure
  * `classifyZoomPreJoin`, over and over until the page settles, so a page that redirects or reloads
@@ -24,6 +26,8 @@ import {
   zoomHoldHeadlineSelector,
   zoomAuthRequiredTexts,
   zoomInvalidMeetingTitle,
+  zoomAppOnlyTexts,
+  zoomBrowserJoinTexts,
 } from "./selectors";
 import { redactMeetingUrl } from "../shared/url-redaction";
 
@@ -44,6 +48,7 @@ export type ZoomPreJoinState =
   | { kind: "host_not_started" }
   | { kind: "hold"; headline: string }
   | { kind: "auth_required" }
+  | { kind: "app_only" }
   /** None of the above yet: a redirect or a render is still in flight. */
   | { kind: "pending" };
 
@@ -102,6 +107,9 @@ export function classifyZoomPreJoin(s: ZoomPreJoinSnapshot | null): ZoomPreJoinS
   if (s.hold) return { kind: "hold", headline: s.hold.headline };
   const text = s.text.toLowerCase();
   if (zoomAuthRequiredTexts.some((t) => text.includes(t))) return { kind: "auth_required" };
+  if (zoomAppOnlyTexts.every((t) => text.includes(t)) && !zoomBrowserJoinTexts.some((t) => text.includes(t))) {
+    return { kind: "app_only" };
+  }
   return { kind: "pending" };
 }
 

@@ -94,10 +94,13 @@ export function buildZoomWebClientUrl(meetingUrl: string): string {
 
 const HOST_NOT_STARTED_RETRY_INTERVAL_MS = 15000;
 const ZOOM_PREJOIN_POLL_MS = 500;
+/** How long the app-only page must stay before it is the verdict and not a step of the page's load. */
+const ZOOM_APP_ONLY_SETTLE_MS = 8000;
 
 /** Reason codes that lead a typed pre-join failure's message (they ride into the run's last_error). */
 export const ZOOM_PREJOIN_HELD = 'zoom_prejoin_held';
 export const ZOOM_NAME_INPUT_MISSING = 'name_input_missing';
+export const ZOOM_APP_ONLY = 'zoom_app_only';
 
 export async function joinZoomMeeting(
   page: Page,
@@ -138,12 +141,25 @@ export async function joinZoomMeeting(
   let navigatedAt = Date.now();
   let nameDeadline = navigatedAt + nameInputTimeoutMs;
   let lastHeadline: string | null = null;
+  let appOnlySince: number | null = null;
   while (true) {
     await page.waitForTimeout(ZOOM_PREJOIN_POLL_MS);
     const snapshot = await readZoomPreJoinSnapshot(page);
     const state = classifyZoomPreJoin(snapshot);
 
     if (state.kind === 'name_field') break;
+
+    // An organisation's own portal may offer the app next to its own steps, so there it is a page a
+    // person can click through and not a verdict.
+    if (state.kind === 'app_only' && !isWhiteLabel) {
+      appOnlySince ??= Date.now();
+      if (Date.now() - appOnlySince >= ZOOM_APP_ONLY_SETTLE_MS) {
+        // PERMANENT: no web client may enter, so a re-spawn meets the same page.
+        throw new AdmissionError('denial', `[Zoom Web] ${ZOOM_APP_ONLY}: Zoom lets only its own app into this meeting, which is what end-to-end encryption does; turn end-to-end encryption off for the meeting and send the bot again; ${describeZoomPreJoin(snapshot)}`);
+      }
+      continue;
+    }
+    appOnlySince = null;
 
     if (state.kind === 'auth_required') {
       if (!authenticated) {
