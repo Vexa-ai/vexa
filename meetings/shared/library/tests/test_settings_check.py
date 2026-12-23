@@ -322,7 +322,8 @@ def test_a_redirect_that_drops_the_audio_is_not_followed(tmp_path, endpoint):
     assert "drops the audio" in row["probe"]["reason"] and len(endpoint.asked) == 1
 
 
-@pytest.mark.parametrize("answer, kind", [(401, "redirected"), (200, None)])
+@pytest.mark.parametrize("answer, kind", [(401, "redirected"), (400, "redirected"), (402, "redirected"),
+                                          (404, "redirected"), (500, "redirected"), (200, None), (204, None)])
 def test_from_http_to_https_the_key_is_not_carried_along(tmp_path, monkeypatch, answer, kind):
     seen = []
 
@@ -352,13 +353,53 @@ def test_from_http_to_https_the_key_is_not_carried_along(tmp_path, monkeypatch, 
     first, second = seen
     assert first.get_header("Authorization") == "Bearer k" and second.get_header("Authorization") is None
     assert second.data == first.data and row["probe"].get("kind") == kind
+    assert kind is None or "the key is not carried along" in row["probe"]["reason"]
 
 
-def test_a_required_setting_whose_former_value_meant_the_default_is_missing(tmp_path):
+@pytest.mark.parametrize("url, target", [("http://a.example/x", "http://a.example/y"),
+                                         ("http://a.example/x", "https://a.example/x")])
+def test_a_redirect_never_repeats_the_key_of_a_proxy(url, target):
+    asked = urllib.request.Request(url, data=b"x", headers={"Authorization": "Bearer k", "Proxy-Authorization": "Basic p"})
+    again = _SameHost().redirect_request(asked, None, 307, "", {}, target)
+    assert again.get_header("Proxy-authorization") is None
+    assert again.get_header("Authorization") == (None if target.startswith("https") else "Bearer k")
+
+
+def test_a_refresh_by_the_model_list_does_not_lift_a_redirect_that_loses_the_audio(tmp_path, endpoint, monkeypatch):
+    declaration = json.loads(json.dumps(DECLARATION))
+    http = declaration["capabilities"]["stt"]["probe"]["http"]
+    http["model_refresh"] = {"mode_key": "MODE", "model_key": "MODEL"}
+    settings = check(tmp_path, declaration)
+    env = {**SET, "STT_URL": endpoint.url, "STT_KEY": "k", "MODE": "models"}
+    now = [1000.0]
+    monkeypatch.setattr("vexa_shared.settings_check.check.time.monotonic", lambda: now[0])
+    endpoint.status, endpoint.location = 302, "/same"
+    assert settings.preflight(env)["capabilities"]["stt"]["probe"]["kind"] == "redirected"
+    now[0] += 61
+    row = settings.capability_health(env)["stt"]
+    assert (row["state"], row["probe"]["kind"]) == (MISCONFIGURED, "redirected")
+    endpoint.status, endpoint.location = 200, None          # the address is right again: the audio itself proves it
+    now[0] += 61
+    assert settings.capability_health(env)["stt"]["state"] == CONFIGURED and b"RIFF" in endpoint.asked[-1][2]
+    now[0] += 61
+    assert settings.capability_health(env)["stt"]["probe"]["check"] == "models"
+
+
+def test_a_required_setting_whose_former_value_meant_the_default_is_missing(tmp_path, caplog):
     settings = check(tmp_path, {"service": "example", "keys": [
         {"key": "A", "class": "required-explicit", "description": "opens", "type": "address", "former_values": ["off"]}]})
-    with pytest.raises(ConfigError, match=r"not set: A \(opens\)"):
+    with pytest.raises(ConfigError, match=r"took for a default there no longer is: A \(opens\)") as refused:
         settings.preflight({"A": "off"})
+    assert "not set" not in str(refused.value) and "'off'" not in str(refused.value)
+    assert "still means" not in caplog.text
+    with pytest.raises(ConfigError, match=r"not set: A \(opens\)"):
+        settings.preflight({})
+
+
+@pytest.mark.parametrize("listed", [[""], {"": "true"}, {" ": None}])
+def test_an_empty_former_value_is_a_bug_since_empty_is_unset(tmp_path, listed):
+    with pytest.raises(ConfigError, match="'A' lists an empty former value"):
+        former(tmp_path, "boolean", listed)
 
 
 @pytest.mark.parametrize("listed", [[1], "off", {"1": False}, {"1": 5}, 7])

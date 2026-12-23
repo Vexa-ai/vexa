@@ -81,6 +81,8 @@ def former_mistake(entry: Mapping[str, Any]) -> Optional[str]:
         return "has former values that are neither a list nor an object"
     if not all(isinstance(old, str) for old in listed):
         return "lists a former value that is not text"
+    if not all(old.strip() for old in listed):
+        return "lists an empty former value, and an empty setting is unset"
     if entry.get("type") is None:
         return "lists former values but has no type"
     for meant in former(entry).values():

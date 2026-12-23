@@ -113,7 +113,8 @@ def _place(parts: urllib.parse.SplitResult) -> tuple:
 class _SameHost(urllib.request.HTTPRedirectHandler):
     """Follows a redirect as the bot's own client gets through it, so that the check passes only where a
     meeting's audio would. It goes to the same host and port with the key, or from http to https on their usual
-    ports without it; nobody configured another host to receive the key. A 307 or 308 repeats the request as it
+    ports without it; nobody configured another host to receive the key. A proxy's own key is never repeated: the
+    proxy of the next request, if there is one, is given it anew. A 307 or 308 repeats the request as it
     was, body included, which urllib itself does not do. A POST that a 301, 302 or 303 turns into a GET loses its
     audio and is not repeated."""
 
@@ -124,7 +125,8 @@ class _SameHost(urllib.request.HTTPRedirectHandler):
             raise _Redirected("redirects to another host; the key was not sent there. Set the address it leads to")
         if code not in (307, 308) and req.get_method() not in ("GET", "HEAD"):
             raise _Redirected(f"redirects (HTTP {code}) in a way that drops the audio. Set the address it leads to")
-        kept = {name: value for name, value in req.headers.items() if not (upgrade and name == "Authorization")}
+        dropped = {"proxy-authorization", *(["authorization"] if upgrade else [])}
+        kept = {name: value for name, value in req.headers.items() if name.lower() not in dropped}
         return urllib.request.Request(newurl.replace(" ", "%20"), data=req.data, headers=kept,
                                       method=req.get_method(), origin_req_host=req.origin_req_host,
                                       unverifiable=True)
@@ -141,7 +143,8 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
     ``exhausted``, the token is authentic but cannot buy the work · declared ``invalid_statuses``
     (404 for an OpenAI-compatible transcriptions path) ⇒ ``invalid_endpoint``, the URL shape is
     wrong · a redirect that leads to no answer (another host, a loop, a place that is no web address, a lost key or body) ⇒
-    ``redirected``. Any OTHER status proves reachability + accepted auth ⇒ ok.
+    ``redirected``, and so is every answer but a 2xx once a redirect from http to https left the key behind: it
+    says nothing of the key. Any OTHER status proves reachability + accepted auth ⇒ ok.
 
     ``discover_model`` (set by ``SettingsCheck`` for a routine refresh under ``model_refresh``) asks
     ``GET /v1/models`` instead: only a 200 that lists that exact model passes.
@@ -209,11 +212,12 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
         cause = getattr(e, "reason", None)
         inner = f" ({cause.__class__.__name__})" if isinstance(cause, Exception) else ""
         return {"ok": False, "kind": "unreachable", "reason": f"unreachable: {e.__class__.__name__}{inner}"}
+    key_left_behind = token and urllib.parse.urlsplit(url).scheme != urllib.parse.urlsplit(answered_at).scheme
+    if key_left_behind and not 200 <= status < 300:
+        return {"ok": False, "status": status, "kind": "redirected",
+                "reason": f"the address {_shown(url)} redirects to https, where the key is not carried along "
+                          f"(HTTP {status}). Set the https address"}
     if status in (spec.get("unauthorized_statuses") or [401, 403]):
-        if token and urllib.parse.urlsplit(url).scheme != urllib.parse.urlsplit(answered_at).scheme:
-            return {"ok": False, "status": status, "kind": "redirected",
-                    "reason": f"the address {_shown(url)} redirects to https, where the key is not carried along. "
-                              f"Set the https address"}
         return {"ok": False, "status": status, "kind": "unauthorized",
                 "reason": "unauthorized — the configured token was REJECTED by the endpoint"}
     if status in (spec.get("exhausted_statuses") or []):
