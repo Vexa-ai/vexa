@@ -31,7 +31,7 @@ from vexa_mcp import create_app, register
 REPO = pathlib.Path(__file__).resolve().parents[4]
 GATEWAY_HOST = "gateway.test"
 MANIFESTS = {
-    "gateway": REPO / "meetings" / "gateway" / "routes.v1.json",
+    "gateway": REPO / "meetings" / "gateway" / "vexa_gateway" / "routes.v1.json",
     "meetings": REPO / "meetings" / "meeting-api" / "routes.v1.json",
     "identity": REPO / "meetings" / "identity" / "routes.v1.json",
 }
