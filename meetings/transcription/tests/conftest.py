@@ -14,20 +14,23 @@ from fastapi.testclient import TestClient
 
 from vexa_transcription.app import create_app
 from vexa_transcription.model import WhisperTranscriber
-from vexa_transcription.settings import DecodingSettings, LoadSettings, ModelSettings, Settings
+from vexa_transcription.settings import DecodingSettings, LoadSettings, ModelSettings, Settings, read_settings
 from vexa_transcription.slots import Slots
+
+TOKEN = "example-token"
 
 
 @dataclass
 class Service:
     app: FastAPI
-    client: TestClient
+    client: TestClient      # sends the token
+    stranger: TestClient    # sends none
     transcriber: WhisperTranscriber
     slots: Slots
     settings: Settings
 
 
-def make_service(model: Any = None, *, token: str = "", decoding: DecodingSettings = DecodingSettings(),
+def make_service(model: Any = None, *, token: str = TOKEN, decoding: DecodingSettings = DecodingSettings(),
                  **load: Any) -> Service:
     """The app as it is served, with `model` as the loaded faster-whisper model (None: not loaded yet)."""
     settings = Settings(api_token=token, model=ModelSettings(device="cuda"), decoding=decoding,
@@ -36,7 +39,12 @@ def make_service(model: Any = None, *, token: str = "", decoding: DecodingSettin
     transcriber._model = model
     slots = Slots(settings.load)
     app = create_app(settings, transcriber, slots=slots)
-    return Service(app, TestClient(app), transcriber, slots, settings)
+    return Service(app, TestClient(app, headers={"X-API-Key": token}), TestClient(app), transcriber, slots, settings)
+
+
+def settings_of(**env: str) -> Settings:
+    """The settings of an environment that holds these and a token."""
+    return read_settings({"API_TOKEN": TOKEN, **env})
 
 
 @pytest.fixture

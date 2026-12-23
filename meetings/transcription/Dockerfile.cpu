@@ -29,6 +29,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-install-project --no-dev
 
 COPY meetings/transcription/vexa_transcription ./vexa_transcription
+COPY meetings/shared/library/vexa_shared ./vexa_shared
 RUN mkdir -p /app/models
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \

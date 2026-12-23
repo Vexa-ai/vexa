@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from conftest import make_service
+from conftest import make_service, settings_of
 from vexa_transcription import audio
 from vexa_transcription.settings import DecodingSettings
 
@@ -104,9 +104,8 @@ def test_the_api_pages_are_off_in_production(env, paths):
     from fastapi.testclient import TestClient
 
     from vexa_transcription import create_app
-    from vexa_transcription.settings import read_settings
 
     service = make_service()
-    settings = replace(service.settings, public_docs=read_settings({"VEXA_ENV": env}).public_docs)
+    settings = replace(service.settings, public_docs=settings_of(VEXA_ENV=env).public_docs)
     client = TestClient(create_app(settings, service.transcriber))
     assert {client.get(p).status_code for p in ("/docs", "/redoc", "/openapi.json")} == {paths}

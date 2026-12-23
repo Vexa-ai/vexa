@@ -75,7 +75,7 @@ def test_a_golden_request_gets_the_golden_answer(request_name, answer_name):
 def test_every_field_of_the_full_request_reaches_the_model():
     request = _golden("Request.full")
     model = _Model(_golden("Answer.empty"))
-    client = make_service(model, token=request["authorization"].removeprefix("Bearer ")).client
+    client = make_service(model, token=request["authorization"].removeprefix("Bearer ")).stranger
     assert _post(client, request).status_code == 200
     fields = request["fields"]
     assert model.options["language"] == fields["language"]
@@ -93,5 +93,5 @@ def test_a_full_service_gives_the_golden_busy_error():
 
 
 def test_a_missing_token_gives_the_golden_unauthorized_error():
-    r = _post(make_service(token="example-token").client, _golden("Request.minimal"))
+    r = _post(make_service().stranger, _golden("Request.minimal"))
     assert {"status": r.status_code, "body": r.json()} == _golden("Error.unauthorized")

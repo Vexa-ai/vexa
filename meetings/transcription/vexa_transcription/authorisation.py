@@ -16,13 +16,10 @@ BEARER = "Bearer "
 
 def token_check(token: str) -> Callable[..., Awaitable[None]]:
     """The dependency of the transcription route: 401 unless `X-API-Key` or `Authorization: Bearer`
-    carries `token`. An empty `token` lets every request in, with a warning."""
+    carries `token`. There is no open mode: without a token the service does not start."""
 
     async def check(request: Request,
                     api_key: Optional[str] = Depends(APIKeyHeader(name="X-API-Key", auto_error=False))) -> None:
-        if not token:
-            logger.warning("API_TOKEN not configured - allowing all requests")
-            return
         authorization = request.headers.get("Authorization", "")
         bearer = authorization.removeprefix(BEARER).strip() if authorization.startswith(BEARER) else None
         if not (_same(api_key, token) or _same(bearer, token)):

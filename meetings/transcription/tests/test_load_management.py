@@ -26,9 +26,9 @@ import time
 import numpy as np
 import soundfile as sf
 
-from conftest import make_service
+from conftest import make_service, settings_of
 from vexa_transcription.model import too_slow_for_cpu
-from vexa_transcription.settings import default_max_active, read_settings
+from vexa_transcription.settings import default_max_active
 
 # --- default selection: pure function, no env/import gymnastics needed -----------------------
 
@@ -59,22 +59,22 @@ def test_default_max_concurrent_requires_exact_lowercase_cuda():
 # --- the same default, wired end to end through the reading of the settings ----------------------
 
 def test_module_default_is_two_on_cpu():
-    s = read_settings({"DEVICE": "cpu"})
+    s = settings_of(DEVICE="cpu")
     assert s.load.max_active == 2
 
 
 def test_module_default_is_twenty_on_cuda():
-    s = read_settings({"DEVICE": "cuda"})
+    s = settings_of(DEVICE="cuda")
     assert s.load.max_active == 20
 
 
 def test_explicit_env_overrides_default_on_cpu():
-    s = read_settings({"DEVICE": "cpu", "MAX_ACTIVE_REQUESTS": "7"})
+    s = settings_of(DEVICE="cpu", MAX_ACTIVE_REQUESTS="7")
     assert s.load.max_active == 7
 
 
 def test_explicit_env_overrides_default_on_cuda():
-    s = read_settings({"DEVICE": "cuda", "MAX_ACTIVE_REQUESTS": "3"})
+    s = settings_of(DEVICE="cuda", MAX_ACTIVE_REQUESTS="3")
     assert s.load.max_active == 3
 
 
@@ -82,33 +82,33 @@ def test_legacy_env_name_still_honored():
     # MAX_CONCURRENT_TRANSCRIPTIONS is the back-compat name; MAX_ACTIVE_REQUESTS takes priority
     # when both are set (unchanged precedence, just re-asserted here since the default it falls
     # back to is no longer a bare literal).
-    s = read_settings({"DEVICE": "cpu", "MAX_CONCURRENT_TRANSCRIPTIONS": "9"})
+    s = settings_of(DEVICE="cpu", MAX_CONCURRENT_TRANSCRIPTIONS="9")
     assert s.load.max_active == 9
-    s = read_settings({"DEVICE": "cpu", "MAX_ACTIVE_REQUESTS": "5", "MAX_CONCURRENT_TRANSCRIPTIONS": "9"})
+    s = settings_of(DEVICE="cpu", MAX_ACTIVE_REQUESTS="5", MAX_CONCURRENT_TRANSCRIPTIONS="9")
     assert s.load.max_active == 5
 
 
 def test_module_default_is_two_on_auto():
     # "auto" is not the literal "cuda" - faster-whisper resolves it to whatever CTranslate2 finds
     # at runtime, which can be CPU, so it must get the conservative default, not the GPU one.
-    s = read_settings({"DEVICE": "auto"})
+    s = settings_of(DEVICE="auto")
     assert s.load.max_active == 2
 
 
 def test_device_env_is_normalized():
     # Stray casing/whitespace in the operator-set DEVICE must not defeat the "cuda"-only GPU
     # default, and must not defeat the "cpu"-only CPU_THREADS branch either.
-    s = read_settings({"DEVICE": "CUDA"})
+    s = settings_of(DEVICE="CUDA")
     assert s.model.device == "cuda"
     assert s.load.max_active == 20
-    s = read_settings({"DEVICE": " cpu "})
+    s = settings_of(DEVICE=" cpu ")
     assert s.model.device == "cpu"
     assert s.load.max_active == 2
 
 
 def test_unset_device_still_defaults_to_cuda():
     # Existing GPU deployments that never set DEVICE must keep getting the GPU default.
-    s = read_settings({})
+    s = settings_of()
     assert s.model.device == "cuda"
     assert s.load.max_active == 20
 
@@ -120,12 +120,12 @@ def test_timeout_default_is_120s():
     # work, not under the bot's 30s per-attempt AbortController. Measured on a reference CPU
     # deployment, a full-size (~30s) chunk takes ~28.5-29.0s wall clock on its own; 120s leaves
     # ~4x margin over that. See the comment on LoadSettings.time_limit_s.
-    s = read_settings({"DEVICE": "cpu"})
+    s = settings_of(DEVICE="cpu")
     assert s.load.time_limit_s == 120.0
 
 
 def test_timeout_env_override():
-    s = read_settings({"DEVICE": "cpu", "TRANSCRIPTION_TIMEOUT_S": "5"})
+    s = settings_of(DEVICE="cpu", TRANSCRIPTION_TIMEOUT_S="5")
     assert s.load.time_limit_s == 5.0
 
 

@@ -16,8 +16,8 @@ import soundfile as sf
 from conftest import make_service
 
 
-def test_transcribe_requires_token_when_configured():
-    client = make_service(token="secret-token").client
+def test_transcribe_requires_the_token():
+    client = make_service().stranger
     # No X-API-Key / Bearer → rejected before any model work.
     r = client.post(
         "/v1/audio/transcriptions",
@@ -39,7 +39,7 @@ def test_transcribe_requires_token_when_configured():
     ({"Authorization": "secret-token"}, 401),
 ])
 def test_either_header_carries_the_token_and_nothing_else_passes(headers, status):
-    client = make_service(_FakeModel(), token="secret-token").client
+    client = make_service(_FakeModel(), token="secret-token").stranger
     wav = io.BytesIO()
     sf.write(wav, np.zeros(1600, dtype=np.float32), 16000, format="WAV")
     r = client.post("/v1/audio/transcriptions", headers=headers, data={"model": "m"},
@@ -48,7 +48,7 @@ def test_either_header_carries_the_token_and_nothing_else_passes(headers, status
 
 
 def test_transcribe_rejects_missing_file(client):
-    # No token configured → auth open; FastAPI multipart validation rejects the missing file.
+    # The token is there; FastAPI multipart validation rejects the missing file.
     r = client.post("/v1/audio/transcriptions", data={"model": "large-v3-turbo"})
     assert r.status_code == 422
 

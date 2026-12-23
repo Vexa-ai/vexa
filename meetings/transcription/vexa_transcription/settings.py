@@ -1,12 +1,17 @@
-"""Every setting, read once at the start."""
+"""Every setting, read once at the start. Without a token the service does not start."""
 from __future__ import annotations
 
 import logging
 import os
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Mapping, Optional
 
+from vexa_shared.settings_check import ConfigError, SettingsCheck
+
 logger = logging.getLogger(__name__)
+
+preflight = SettingsCheck(Path(__file__).with_name("config.v1.json")).preflight
 
 TRUE_WORDS = ("1", "true", "yes", "y", "on")
 
@@ -69,11 +74,13 @@ class Settings:
 
 
 def read_settings(env: Optional[Mapping[str, str]] = None) -> Settings:
-    """The settings of `env`, the process's own by default."""
+    """The settings of `env`, the process's own by default. ConfigError when the token is missing or is a
+    placeholder from an example file."""
     env = os.environ if env is None else env
+    preflight(env)
     device = env.get("DEVICE", "cuda").strip().lower()
     return Settings(
-        api_token=env.get("API_TOKEN", "").strip(),
+        api_token=env["API_TOKEN"].strip(),
         model=ModelSettings(
             size=env.get("MODEL_SIZE", "large-v3-turbo"),
             device=device,
@@ -142,3 +149,7 @@ def _number(env: Mapping[str, str], name: str, default: float) -> float:
     except ValueError:
         logger.warning(f"Invalid float env {name}={raw!r}, using default {default}")
         return default
+
+
+__all__ = ["ConfigError", "DecodingSettings", "LoadSettings", "ModelSettings", "Settings", "default_max_active",
+           "read_settings"]

@@ -48,7 +48,8 @@ class _LazyModel:
 
 
 def _client(service):
-    return httpx.AsyncClient(transport=httpx.ASGITransport(app=service.app), base_url="http://test")
+    return httpx.AsyncClient(transport=httpx.ASGITransport(app=service.app), base_url="http://test",
+                             headers={"X-API-Key": service.settings.api_token})
 
 
 def _post(client, **data):

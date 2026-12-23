@@ -12,10 +12,10 @@ from types import SimpleNamespace
 import numpy as np
 import soundfile as sf
 
-from conftest import make_service
+from conftest import make_service, settings_of
 from vexa_transcription import model as model_file
 from vexa_transcription.model import WhisperTranscriber, warm_up
-from vexa_transcription.settings import ModelSettings, read_settings
+from vexa_transcription.settings import ModelSettings
 
 SAMPLE_RATE = 16000
 
@@ -86,8 +86,8 @@ async def _start(monkeypatch, **values) -> tuple[WhisperTranscriber, FakeModel]:
 
 
 def test_the_worker_starts_without_a_warm_up_unless_asked(monkeypatch):
-    assert read_settings({}).model.warm_up is False
-    assert read_settings({"WARMUP": "true"}).model.warm_up is True
+    assert settings_of().model.warm_up is False
+    assert settings_of(WARMUP="true").model.warm_up is True
     assert asyncio.run(_start(monkeypatch))[1].calls == []
 
 

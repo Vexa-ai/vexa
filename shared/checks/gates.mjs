@@ -1305,6 +1305,14 @@ const CONFIG_ADOPTED = [
     compose: "runtime", helm: ["deployment-runtime.yaml"], lite: "runtime",
   },
   {
+    // Deployed on its own (meetings/transcription/deploy), so it is on none of the three surfaces.
+    service: "transcription",
+    decl: "meetings/transcription/vexa_transcription/config.v1.json",
+    preflight: null,
+    scan: ["meetings/transcription/vexa_transcription"],
+    compose: [], helm: [], lite: null,
+  },
+  {
     service: "agent-api",
     decl: "core/agent/control_plane/config.v1.json",
     preflight: "core/agent/control_plane/config_preflight.py",
