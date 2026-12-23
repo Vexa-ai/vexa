@@ -282,6 +282,13 @@ class DockerBackend:
         if hands_subscription(runnable, env):
             for cred in runnable.credential_files:
                 binds.append(f"{cred.source}:{cred.target}:ro")
+        # The operator's own file for this profile (RUNTIME_BOT_SECRET_FILE for a meeting bot); unset ⇒
+        # no bind. A long-form mount, so a missing file fails the create: the short form would make a
+        # directory in its place.
+        if runnable.secret_file:
+            host_config.setdefault("Mounts", []).append({
+                "Type": "bind", "Source": runnable.secret_file.source,
+                "Target": runnable.secret_file.target, "ReadOnly": True})
         # DEV hot-mount (parallels the dev.yml service hot-reload): bind a HOST source tree over the
         # image's baked copy so a SPAWNED workload runs the latest code with NO image rebuild — the
         # next spawn picks up the change. Host path (daemon-resolved); set only in dev.

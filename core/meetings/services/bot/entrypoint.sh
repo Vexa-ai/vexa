@@ -62,7 +62,8 @@ fi
 # and the pnpm-linked workspace deps resolve. Always emit start + exit breadcrumbs
 # so an instant crash is never silent in container stdout.
 # BOT_APP_DIR/BOT_WORKER_ENTRY are overridable so the entrypoint's signal handling is
-# unit-testable outside the image (entrypoint.test.ts drives a stub worker through it).
+# unit-testable outside the image (entrypoint.test.ts drives a stub worker through it), and so an
+# image an operator derives from this one can name a worker entry of its own.
 cd "${BOT_APP_DIR:-/app/core/meetings/services/bot}" || exit 1
 echo "[entrypoint] Starting @vexa/bot worker (node dist/index.js, DISPLAY=${DISPLAY})..."
 

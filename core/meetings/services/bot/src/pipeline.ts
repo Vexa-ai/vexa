@@ -294,6 +294,7 @@ function createGmeetBotPipeline(
   onsetGapMs?: number,
   stopBudgetMs: number = STOP_TRANSCRIBE_BUDGET_MS,
   reconfirmSec = 0,
+  channelKey?: (channel: number) => string,
 ): BotPipeline {
   // Progress → the meeting's feed: a viewer sees "catching up (Ns behind)" while transcription is
   // behind capture, and "finishing" while the final pass runs after stop.
@@ -304,6 +305,8 @@ function createGmeetBotPipeline(
   };
   const lane = createGmeetPipeline({
     transcribe, sink: laneSink(sink, onError), config, onError, onsetGapMs, reconfirmSec,
+    // A channel with an identity of its own was not named by the page's speaking indicator.
+    ...(channelKey ? { channelKey, speakerSource: null } : {}),
     // Under overload a reconfirmation waits; it must still end inside the stop budget.
     reconfirmHoldMs: Math.min(15_000, Math.max(1_000, stopBudgetMs - 10_000)),
     // The final pass ends inside the stop budget, so the terminal report goes out with what is left.
@@ -589,6 +592,9 @@ export function createBotPipeline(
     /** Show fast, then reconfirm (per-channel lane): seconds of speech a reconfirmation covers at
      *  most. Default `reconfirmSecFromEnv()` (BOT_TRANSCRIPT_RECONFIRM_SEC, 10; 0 = off). */
     reconfirmSec?: number;
+    /** Per-channel lane: the participant identity behind a channel, carried in `speaker_key`. Given
+     *  by a backend whose channels have one (meeting-backend.ts); absent for page channels. */
+    channelKey?: (channel: number) => string;
   } = {},
 ): BotPipeline {
   const stopBudgetMs = opts.stopBudgetMs ?? STOP_TRANSCRIBE_BUDGET_MS;
@@ -612,7 +618,7 @@ export function createBotPipeline(
   return createGmeetBotPipeline(
     transcribe, sink, perChannelLaneConfig(inv.platform, opts.config?.byLanguage
       ? { ...opts.config, language: () => pinnedLanguage(languageControl.get()) } : opts.config), opts.onError, perChannelOnsetGapMs(inv.platform),
-    stopBudgetMs, opts.reconfirmSec ?? reconfirmSecFromEnv(),
+    stopBudgetMs, opts.reconfirmSec ?? reconfirmSecFromEnv(), opts.channelKey,
   );
 }
 
