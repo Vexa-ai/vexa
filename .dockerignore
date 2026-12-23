@@ -30,6 +30,12 @@ shared/docs/docs/
 shared/docs/test-scenarios/
 shared/docs/views/
 shared/docs/*.md
+# Contracts and compose files of the deployment itself: no image reads them.
+meetings/shared/contracts/config.v1/
+meetings/shared/contracts/execution-targets.v1/
+meetings/shared/contracts/meeting-bundle.v1/
+meetings/shared/contracts/outbound-url.v1/
+meetings/transcription/deploy/
 # Optional operator-supplied native meeting SDK (P17, ADR-0039): its archive, headers, libraries,
 # bundled Qt and the compiled wrapper are operator files. They never enter git or an image build
 # context, even when a local checkout holds them. Everything under native-meeting/native/ is denied
