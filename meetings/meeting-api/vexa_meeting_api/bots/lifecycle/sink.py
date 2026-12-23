@@ -30,6 +30,7 @@ from vexa_meeting_api.bots.lifecycle.status import (
     dominant_completion_reason,
     unasked_stop,
 )
+from vexa_meeting_api.bots.lifecycle.recording_fault import sanitize_recording_fault
 from vexa_meeting_api.bots.lifecycle.transcript_gaps import count_transcript_gaps, sanitize_transcript_gaps
 from vexa_meeting_api.doors.outbound.stored_text import safe_text
 from vexa_meeting_api.meeting.record.retained_context import sanitize_retained_context
@@ -172,13 +173,14 @@ class LifecycleSink:
         return CompletionReason(raw) if raw else None
 
     def _keep_forensics(self, rec: MeetingRecord, event: Dict[str, Any]) -> None:
-        """On a terminal: trimmed bot logs, resources, transcription fault, transcript gaps, who was there."""
+        """On a terminal: trimmed bot logs, resources, transcription and recording faults, transcript gaps, who was there."""
         if event.get("bot_logs"):
             rec.bot_logs, rec.bot_logs_truncated = trim_bot_logs(list(event["bot_logs"]))
         if event.get("bot_resources"):
             rec.bot_resources = dict(event["bot_resources"])
         if event.get("stt_fault"):
             rec.stt_fault = dict(event["stt_fault"])
+        rec.recording_fault = sanitize_recording_fault(event.get("recording_fault")) or rec.recording_fault
         gaps = sanitize_transcript_gaps(event.get("transcript_gaps"))
         if gaps:
             rec.transcript_gaps = gaps

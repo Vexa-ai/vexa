@@ -46,6 +46,8 @@ class MeetingRecord:
     bot_resources: Optional[Dict[str, Any]] = None
     # What degraded the meeting without ending it: the transcription backend refusing audio.
     stt_fault: Optional[Dict[str, Any]] = None
+    # Recording was on and nothing was recorded; see recording_fault.py.
+    recording_fault: Optional[Dict[str, Any]] = None
     # Audio the bot captured and will never transcribe; see transcript_gaps.py.
     transcript_gaps: Optional[List[Dict[str, Any]]] = None
     # Who was in the meeting and when the platform showed them speaking; see meeting/record/retained_context.py.
@@ -71,7 +73,8 @@ class MeetingRecord:
 
         Keys: status_transition, completion_reason, failure_stage, reason, join_evidence,
         bot_hot_ran, last_error, bot_logs, bot_logs_truncated, bot_resources, stop_requested,
-        stt_fault, transcript_gaps, retained_context. A key left out here is a fact no query can ask about.
+        stt_fault, recording_fault, transcript_gaps, retained_context. A key left out here is a fact no
+        query can ask about.
         """
         d: Dict[str, Any] = {"status_transition": list(self.status_transition)}
         if self.completion_reason is not None:
@@ -99,6 +102,8 @@ class MeetingRecord:
             d["stop_requested"] = True
         if self.stt_fault is not None:
             d["stt_fault"] = dict(self.stt_fault)
+        if self.recording_fault is not None:
+            d["recording_fault"] = dict(self.recording_fault)
         if self.transcript_gaps:
             d["transcript_gaps"] = [dict(g) for g in self.transcript_gaps]
         if self.retained_context is not None:

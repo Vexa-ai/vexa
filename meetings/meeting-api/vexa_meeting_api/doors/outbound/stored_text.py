@@ -36,7 +36,7 @@ _OURS = re.compile(
 #: The ``meeting.data`` keys that hold free text, on their own or anywhere inside, in the order the budget is
 #: spent: why a bot failed first, its log last.
 TEXT_KEYS = ("failure_reason", "auto_join_error", "reason", "last_error", "error_details", "join_evidence",
-             "stt_fault", "meet_respawn", "completion_history", "status_transition", "bot_logs")
+             "stt_fault", "recording_fault", "meet_respawn", "completion_history", "status_transition", "bot_logs")
 SPEECH_FAULT = "stt_fault"
 MAX_DEPTH = 32
 #: How much of one row is read: the characters of its texts and keys, and ``_PER_ITEM`` for each value, so

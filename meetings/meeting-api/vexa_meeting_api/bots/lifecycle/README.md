@@ -45,6 +45,7 @@ The table is in `status.py`. The meeting row has two more statuses, which the bo
 | `status_webhook.py` | the `meeting.status_change` envelope and the typed events beside it |
 | `system_status.py` | status writes outside the machine, told to the operator |
 | `provenance.py` | which services a run used, as facts that name no person |
+| `recording_fault.py` | recording was on and nothing was recorded: the kind and the cause, bounded |
 | `transcript_gaps.py` | audio the bot captured and never transcribed, bounded and counted |
 
 Read `status.py` first, then `sink.py`, `callbacks/apply.py`, `stop/router.py` and `reconcile/`.

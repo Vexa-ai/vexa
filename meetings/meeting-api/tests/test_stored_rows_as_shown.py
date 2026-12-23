@@ -74,6 +74,7 @@ FREE_TEXT = {
     "meet_respawn": lambda t: {"state": "exhausted", "attempts": [{"refused": True, "detail": t("meet_respawn")}]},
     "bot_logs": lambda t: ["line one", t("bot_logs")],
     "stt_fault": lambda t: {"message": t("stt_fault"), "token": "planted-cred-by-name"},
+    "recording_fault": lambda t: {"kind": "start_failed", "detail": t("recording_fault")},
     "completion_history": lambda t: [{"failure_reason": t("history"), "reason": t("history.reason"),
                                       "last_error": {"reason": t("history.last_error")}}],
 }
@@ -459,6 +460,7 @@ def test_whatever_text_a_bot_reports_lands_under_a_masked_key():
     text = {"a": ["planted extra"]}
     event.update(connection_id="sess-x", status="failed", completion_reason="join_failure", failure_stage="joining",
                  timestamp="2026-11-02T10:00:00.000Z", extra=text, join_evidence=text, stt_fault=text, last_error=text,
+                 recording_fault={"kind": "start_failed", "detail": "planted fault"},
                  transcript_gaps=[{"start": 1, "end": 2, "reason": "planted gap", "speaker": "planted gap"}])
     repo = InMemoryMeetingRepo()
     repo._meetings[LIVE] = {"id": LIVE, "user_id": USER, "platform": P, "native_meeting_id": NATIVE[LIVE], "status": "joining",
