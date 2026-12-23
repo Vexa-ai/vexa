@@ -16,23 +16,18 @@ from fastapi.testclient import TestClient
 
 from vexa_meeting_api import create_app
 from vexa_meeting_api.bots.spawn.fakes import InMemoryMeetingRepo
-from vexa_meeting_api.events.webhooks import (
-    BACKOFF_SCHEDULE,
-    MAX_AGE_SECONDS,
+from vexa_meeting_api.events.webhooks.retry_queue import BACKOFF_SCHEDULE, MAX_AGE_SECONDS
+from vexa_meeting_api.events.webhooks.system.targets import (
     SYSTEM_DEAD_LETTER_KEY,
     SYSTEM_PROCESSING_KEY,
     SYSTEM_RETRY_QUEUE_KEY,
-    SystemWebhookFanout,
-    SystemWebhookSink,
-    build_envelope,
-    RetryQueue,
-    build_system_webhook_from_env,
-    minimal_terminal_envelope,
-    run_system_drain_loop,
-    sign_payload,
     system_queue_keys,
-    verify_signature,
 )
+from vexa_meeting_api.events.webhooks.system.sink import SystemWebhookFanout, SystemWebhookSink
+from vexa_meeting_api.events.webhooks.envelope import build_envelope
+from vexa_meeting_api.events.webhooks import RetryQueue, build_system_webhook_from_env, run_system_drain_loop
+from vexa_meeting_api.events.webhooks.system.envelope import minimal_terminal_envelope
+from vexa_meeting_api.events.webhooks.signing import sign_payload, verify_signature
 
 from doubles.pytest_fixtures import FakeResponse
 from doubles.places import FIXTURES
@@ -463,7 +458,7 @@ class _CustomerSink:
         return self._delivered
 
     async def deliver(self, url, envelope, secret=None, *, events_config=None, label="", **_):
-        from vexa_meeting_api.events.webhooks import DeliveryResult
+        from vexa_meeting_api.events.webhooks.sink import DeliveryResult
 
         self.events.append(envelope["event_type"])
         if envelope["event_type"] == "meeting.completed":
@@ -981,7 +976,7 @@ def test_a_language_block_holding_personal_text_in_a_dict_is_dropped():
 
 def test_the_closed_vocabularies_match_the_lifecycle_enums():
     from vexa_meeting_api.bots.lifecycle.machine import CompletionReason, FailureStage
-    from vexa_meeting_api.events.webhooks.system import sink as system
+    from vexa_meeting_api.events.webhooks.system import envelope as system
 
     from vexa_meeting_api.bots.lifecycle.occurrence import START_FAILED
 

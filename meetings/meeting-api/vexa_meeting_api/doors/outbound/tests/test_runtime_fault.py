@@ -40,7 +40,7 @@ from vexa_meeting_api.bots.lifecycle.meet_respawn import decision as meet_respaw
 from vexa_meeting_api.bots.lifecycle.reconcile import _workload_evidence
 from vexa_meeting_api.bots.lifecycle.stop.router import InMemoryCommandPublisher
 from vexa_meeting_api.bots.lifecycle.system_status import announce_failures
-from vexa_meeting_api.events.webhooks.delivery import clean_meeting_data
+from vexa_meeting_api.events.webhooks.envelope import clean_meeting_data
 
 from tests.postgres import test_seat_count as seats
 from vexa_meeting_api.schedule.calendar_sync.tests.test_sync import _SharedStore

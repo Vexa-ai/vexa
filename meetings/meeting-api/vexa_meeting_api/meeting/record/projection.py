@@ -75,7 +75,7 @@ CALENDAR_SOURCE_LIST_KEYS = frozenset({
 # response edge for EVERY viewer INCLUDING THE OWNER — not because the owner is untrusted, but
 # because no meeting response is the right carrier for them and each already has a purpose-built
 # surface. This matches how the delivery path treats the same blob
-# (``webhooks.delivery._INTERNAL_DATA_KEYS``) and how ``GET /user/webhook`` reports the config
+# (``webhooks.envelope.INTERNAL_DATA_KEYS``) and how ``GET /user/webhook`` reports the config
 # (``webhook_secret_set`` + a masked value, never the value).
 SENSITIVE_OMIT_KEYS = frozenset({
     # The webhook SIGNING SECRET. It is the entire security property of the webhook: anyone holding

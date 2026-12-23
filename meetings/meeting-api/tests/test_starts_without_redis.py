@@ -25,6 +25,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from vexa_meeting_api.app import create_app
+from vexa_meeting_api.health import PipelineWatch
 
 
 class _DeadRedis:
@@ -62,17 +63,11 @@ class _LiveRedis(_DeadRedis):
 
 
 def _app_with_pipeline(redis_client):
-    """The shared app with the #527 pipeline heartbeats wired (so /health runs _pipeline_health) and a
+    """The shared app with the #527 pipeline heartbeats wired (so /health answers the pipeline section) and a
     fresh (already-stamped) db-writer tick, so the ONLY health signal under test is Redis reachability."""
-    app = create_app()
-    app.state.pipeline_ticks = {"db-writer": time.monotonic()}
-    app.state.pipeline_redis = redis_client
-    app.state.pipeline_stream = "transcription_segments"
-    app.state.pipeline_group = "collector"
-    app.state.pipeline_tick_stale_s = 120.0
-    app.state.pipeline_lag_alarm = 500
-    app.state.pipeline_pending_alarm = 100
-    return app
+    return create_app(pipeline_watch=PipelineWatch(
+        redis=redis_client, stream="transcription_segments", group="collector",
+        ticks={"db-writer": time.monotonic()}))
 
 
 def test_health_stays_200_and_reports_redis_unreachable_honestly():

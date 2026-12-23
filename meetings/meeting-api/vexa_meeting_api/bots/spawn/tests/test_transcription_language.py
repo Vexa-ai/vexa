@@ -274,18 +274,18 @@ def test_the_calendar_sweep_applies_the_persons_and_the_deployments_defaults(mon
     {tlang.ENV_LANGUAGE: "fr", tlang.ENV_ALLOWED: "de,en"},
 ])
 def test_a_refused_deployment_default_stops_the_boot(env):
-    from vexa_meeting_api.__main__ import _transcription_language_at_boot
+    from vexa_meeting_api.boot.settings import check_transcription_language
     from vexa_meeting_api.machinery.infra.declared_settings import ConfigError
 
     with pytest.raises(ConfigError, match="DEFAULT_TRANSCRIPTION"):
-        _transcription_language_at_boot(env)
+        check_transcription_language(env)
 
 
 def test_a_valid_or_empty_deployment_default_boots():
-    from vexa_meeting_api.__main__ import _transcription_language_at_boot
+    from vexa_meeting_api.boot.settings import check_transcription_language
 
-    _transcription_language_at_boot({})
-    _transcription_language_at_boot({tlang.ENV_LANGUAGE: "de", tlang.ENV_ALLOWED: "de,en"})
+    check_transcription_language({})
+    check_transcription_language({tlang.ENV_LANGUAGE: "de", tlang.ENV_ALLOWED: "de,en"})
 
 
 # ── the live change: PUT /bots/{platform}/{native}/config ──────────────────────────────────────────

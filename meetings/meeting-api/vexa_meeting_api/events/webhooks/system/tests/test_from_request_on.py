@@ -19,17 +19,13 @@ from fastapi.testclient import TestClient
 
 from vexa_meeting_api import create_app
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
-from vexa_meeting_api.events.webhooks import (
-    PRE_ACTIVE_STATUSES,
-    STATUS_CHANGE_STATUSES,
-    SystemWebhookFanout,
-    SystemWebhookSink,
-    WebhookSink,
-    build_envelope,
-    minimal_terminal_envelope,
-    system_queue_keys,
-    verify_signature,
-)
+from vexa_meeting_api.events.webhooks.system.events import PRE_ACTIVE_STATUSES, STATUS_CHANGE_STATUSES
+from vexa_meeting_api.events.webhooks.system.sink import SystemWebhookFanout, SystemWebhookSink
+from vexa_meeting_api.events.webhooks import WebhookSink
+from vexa_meeting_api.events.webhooks.envelope import build_envelope
+from vexa_meeting_api.events.webhooks.system.envelope import minimal_terminal_envelope
+from vexa_meeting_api.events.webhooks.system.targets import system_queue_keys
+from vexa_meeting_api.events.webhooks.signing import verify_signature
 
 from doubles.pytest_fixtures import FakeResponse
 

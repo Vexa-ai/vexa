@@ -304,17 +304,17 @@ def test_segment_consumer_loop_survives_a_throwing_tick():
 
 
 def test_real_loop_factory_survives_throwing_consume(monkeypatch):
-    """Build the production app+loops via __main__._attach_background_loops and confirm the wired
+    """Attach the production loops and confirm the wired
     `_segment_consumer_loop` (the SHIPPED closure) survives a `consume_segments` that throws once.
 
     We patch the module-level `consume_segments` the loop imports, start the loop task, let it tick
     a few times, then assert the task is still RUNNING (not crashed) and that consume was retried."""
     import importlib
 
-    import vexa_meeting_api.__main__ as entry
+    from doubles.attached_loops import attach_loops
 
     # `vexa_meeting_api.outputs.transcripts.__init__` re-exports the `ingest` function, shadowing the submodule for
-    # attribute access — use importlib to get the real module object. `_attach_background_loops` does
+    # attribute access — use importlib to get the real module object. `attach_background_loops` does
     # `from .collector.ingest import consume_segments` at call-time, so patching the module attr here
     # (before the attach) is what the loop closure will pick up.
     ingest_mod = importlib.import_module("vexa_meeting_api.outputs.transcripts.ingest")
@@ -334,9 +334,8 @@ def test_real_loop_factory_survives_throwing_consume(monkeypatch):
         from fastapi import FastAPI
 
         app = FastAPI()
-        # Attach only the loops; the consumer loop is what we exercise. Signature is positional:
-        # _attach_background_loops(app, transcript_store, segment_bus, redis_client, meeting_repo=None).
-        entry._attach_background_loops(app, object(), object(), object(), None)
+        # Attach only the loops; the consumer loop is what we exercise.
+        attach_loops(app, object(), object(), object(), None)
         # The lifespan starts the four loop tasks.
         async with app.router.lifespan_context(app):
             # Let the consumer tick: fail once, then keep ticking.
@@ -905,11 +904,11 @@ def _assert_concurrent_dedup():
 
 
 def test_startup_requires_the_meeting_token_secret(monkeypatch):
-    """FIXED (A4): the production boot (__main__._require_config, called by build_production_app)
+    """FIXED (A4): the production boot (boot.settings.require_config, called by read_settings)
     REFUSES to start when MEETING_TOKEN_SECRET is unset — a clear RuntimeError naming the missing var — instead
     of booting fine and 500-ing every POST /bots when mint_meeting_token hits the missing secret deep
     in the request path. So a misconfigured deploy fails loud at boot (P18)."""
-    import vexa_meeting_api.__main__ as entry
+    from vexa_meeting_api.boot import settings
 
     monkeypatch.delenv("MEETING_TOKEN_SECRET", raising=False)
     monkeypatch.setenv("VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE", "/run/vexa-identity/public/key.pem")
@@ -918,13 +917,13 @@ def test_startup_requires_the_meeting_token_secret(monkeypatch):
     monkeypatch.setenv("RUNTIME_CALLBACK_SECRET", "runtime-callback-key-for-tests-0123456789abcdef")
     monkeypatch.setenv("DB_PASSWORD", "db-password-for-tests-0123456789abcdef")
     with pytest.raises(RuntimeError) as ei:
-        entry._require_config()
+        settings.require_config()
     msg = str(ei.value)
     assert "MEETING_TOKEN_SECRET" in msg, f"the error must name the missing var, got: {msg!r}"
 
     # And with it set, the config check passes (the happy path the deploy actually runs).
     monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
-    entry._require_config()  # must not raise
+    settings.require_config()  # must not raise
 
 
 def test_mint_meeting_token_surfaces_clear_config_error(monkeypatch):

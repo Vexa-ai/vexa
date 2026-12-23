@@ -65,15 +65,16 @@ domain).
 
 | File | What it holds |
 |---|---|
-| `runner.py`, `router.py` | one person's whole pass; the routes that run it now and show the last result |
+| `sweep.py`, `runner.py` | everybody's calendars, on the clock; one person's whole pass |
+| `sync_now.py`, `router.py` | one person's calendars, on request; the routes for it and for the last result |
 | `connections.py`, `fetch.py` | who has a calendar connected; the feed's text |
 | `ics.py`, `ics_snapshot.py`, `occurrences.py` | the feed as meetings to plan; an event as JSON; when it happens next |
 | `sync.py`, `sources.py`, `past_runs.py` | the changes to the rows; which calendars a row came from; what earlier runs mean |
 | `changeover.py`, `stamps.py` | moving to the event's own timezone; the last result in Redis |
 
 ## Wiring (entrypoint)
-`meeting_api.__main__._attach_background_loops` runs one sweep per `CALENDAR_SYNC_INTERVAL_S`
-(default 300 s): configs → grouped by user → up to `CALENDAR_SYNC_CONCURRENCY` users at a time,
+The `calendar-sync` loop (`boot/loops_outbound.py`) runs one sweep per `CALENDAR_SYNC_INTERVAL_S`
+(default 300 s): configs → grouped by user → up to `CALENDAR_SYNC_CONCURRENCY` (`sweep.py`) users at a time,
 each reading its meeting rows ONCE and threading them through that user's calendars over one shared
 pinned client (per-user try/except — one bad feed never stalls the sweep) → WS frames per changed
 row → `cal:sync:{user_id}` redis stamp (`last_sync`/`last_error`/counts, read back by the terminal's
@@ -84,4 +85,4 @@ calendar leaves no meeting armed. Unset `ADMIN_API_URL`/`INTERNAL_API_SECRET` �
 
 ## Dependencies
 `icalendar` + `python-dateutil` (both FINOS Category A), imported lazily. Depends on
-`collector` (meeting_link + the planned-meeting store port) and `webhooks.ssrf` only.
+`collector` (meeting_link + the planned-meeting store port) and `vexa_shared.outbound_url` only.

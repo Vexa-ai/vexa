@@ -53,15 +53,12 @@ def _unified_health(*, pending, lag=0, pending_alarm=0):
     import time
 
     from vexa_meeting_api import create_app as create_unified_app
+    from vexa_meeting_api.health import PipelineWatch
 
-    app = create_unified_app()
-    app.state.pipeline_ticks = {"segment-consumer": time.monotonic(), "db-writer": time.monotonic()}
-    app.state.pipeline_redis = _PendingRedis(pending=pending, lag=lag)
-    app.state.pipeline_stream = "transcription_segments"
-    app.state.pipeline_group = "collector_group"
-    app.state.pipeline_tick_stale_s = 120.0
-    app.state.pipeline_lag_alarm = 500
-    app.state.pipeline_pending_alarm = pending_alarm
+    app = create_unified_app(pipeline_watch=PipelineWatch(
+        redis=_PendingRedis(pending=pending, lag=lag), stream="transcription_segments", group="collector_group",
+        tick_stale_s=120.0, lag_alarm=500, pending_alarm=pending_alarm,
+        ticks={"segment-consumer": time.monotonic(), "db-writer": time.monotonic()}))
     return TestClient(app).get("/health")
 
 

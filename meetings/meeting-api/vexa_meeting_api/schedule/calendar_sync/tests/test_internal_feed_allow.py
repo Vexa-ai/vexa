@@ -117,11 +117,11 @@ async def test_the_production_client_reads_the_operator_allowance(monkeypatch):
     "bad..name",
 ])
 def test_an_unsafe_or_malformed_entry_refuses_the_boot(bad):
-    from vexa_meeting_api.__main__ import _calendar_feed_allow_at_boot
+    from vexa_meeting_api.boot.settings import check_calendar_feed_allow
     from vexa_meeting_api.machinery.infra.declared_settings import ConfigError
 
     with pytest.raises(ConfigError, match="VEXA_CALENDAR_FEED_ALLOW"):
-        _calendar_feed_allow_at_boot({"VEXA_CALENDAR_FEED_ALLOW": bad})
+        check_calendar_feed_allow({"VEXA_CALENDAR_FEED_ALLOW": bad})
 
 
 def test_unset_is_the_rule_with_no_exception():

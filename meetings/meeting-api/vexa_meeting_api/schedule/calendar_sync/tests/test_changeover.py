@@ -559,20 +559,20 @@ def test_the_settings_are_times_with_an_offset():
     (_env(None, "2026-12-24T20:00:00Z"), "VEXA_CALENDAR_LOCAL_TIME_UNTIL"),
 ])
 def test_anything_else_refuses_the_boot(env, named):
-    from vexa_meeting_api.__main__ import _calendar_changeover_at_boot
+    from vexa_meeting_api.boot.settings import check_calendar_changeover
     from vexa_meeting_api.machinery.infra.declared_settings import ConfigError
 
     with pytest.raises(ConfigError, match=named):
-        _calendar_changeover_at_boot(env)
+        check_calendar_changeover(env)
 
 
 def test_every_replica_writes_its_settings_to_the_log(capsys):
-    from vexa_meeting_api.__main__ import _calendar_changeover_at_boot
+    from vexa_meeting_api.boot.settings import check_calendar_changeover
 
-    assert _calendar_changeover_at_boot({}) is None
+    assert check_calendar_changeover({}) is None
     assert capsys.readouterr().out == ""
-    _calendar_changeover_at_boot(_env("2026-12-24T20:00:00Z"))
-    _calendar_changeover_at_boot(_env("2026-12-24T20:00:00Z", "2026-12-26T00:00:00Z"))
+    check_calendar_changeover(_env("2026-12-24T20:00:00Z"))
+    check_calendar_changeover(_env("2026-12-24T20:00:00Z", "2026-12-26T00:00:00Z"))
     first, second = capsys.readouterr().out.splitlines()
     assert '"event":"calendar_local_time"' in first and '"until":null' in first
     assert '"from":"2026-12-24T20:00:00+00:00"' in second and '"until":"2026-12-26T00:00:00+00:00"' in second

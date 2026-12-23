@@ -12,16 +12,12 @@ from fastapi.testclient import TestClient
 
 from vexa_meeting_api import create_app
 from vexa_meeting_api.bots.spawn.fakes import InMemoryMeetingRepo
-from vexa_meeting_api.events.webhooks import (
-    BACKOFF_SCHEDULE,
-    RETRY_QUEUE_KEY,
-    SYSTEM_RETRY_QUEUE_KEY,
-    SystemWebhookSink,
-    WebhookSink,
-    build_envelope,
-    build_system_webhook_from_env,
-    verify_signature,
-)
+from vexa_meeting_api.events.webhooks.retry_queue import BACKOFF_SCHEDULE, RETRY_QUEUE_KEY
+from vexa_meeting_api.events.webhooks.system.targets import SYSTEM_RETRY_QUEUE_KEY
+from vexa_meeting_api.events.webhooks.system.sink import SystemWebhookSink
+from vexa_meeting_api.events.webhooks import WebhookSink, build_system_webhook_from_env
+from vexa_meeting_api.events.webhooks.envelope import build_envelope
+from vexa_meeting_api.events.webhooks.signing import verify_signature
 
 
 SECRET = "system-callback-secret"

@@ -53,7 +53,7 @@ async def sweep_erased_feeds(store: ErasedMeetings, redis_client: TranscriptKeys
 
 
 def _database_url() -> str:
-    from vexa_meeting_api.__main__ import _database_url as service_database_url
+    from vexa_meeting_api.boot.settings import database_url as service_database_url
 
     return service_database_url()
 

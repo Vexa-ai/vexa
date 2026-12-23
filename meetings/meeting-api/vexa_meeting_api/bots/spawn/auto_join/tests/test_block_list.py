@@ -136,11 +136,11 @@ def test_a_bad_entry_is_refused(entry):
 
 
 def test_a_bad_deployment_list_refuses_the_boot():
-    from vexa_meeting_api.__main__ import _auto_join_block_at_boot
+    from vexa_meeting_api.boot.settings import auto_join_block
     from vexa_meeting_api.machinery.infra.declared_settings import ConfigError
 
     with pytest.raises(ConfigError, match="VEXA_AUTO_JOIN_BLOCK"):
-        _auto_join_block_at_boot({"VEXA_AUTO_JOIN_BLOCK": "gated.example, *"})
+        auto_join_block({"VEXA_AUTO_JOIN_BLOCK": "gated.example, *"})
     assert deployment_block("gated.example ceo@partner.example").emails == {"ceo@partner.example"}
 
 

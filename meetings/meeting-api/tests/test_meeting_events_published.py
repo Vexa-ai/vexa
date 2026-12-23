@@ -3,7 +3,7 @@
 An ad hoc bot — started via the MCP `request_meeting_bot`, never through a calendar invite — ran no
 `invite_intake` reaction, and that flow was the only thing that ever told flows a meeting started or
 finished. This is the fix: `meeting_api/events.py` publishes `meeting.started` / `meeting.completed`
-from the same lifecycle callback that already fires the operator webhook (`webhooks/system.py`), so
+from the same lifecycle callback that already fires the operator webhook (`webhooks/system/`), so
 `live_meeting` / `post_meeting` now react to a bot however it was dispatched.
 
 Mirrors `meetings/identity/tests/test_onboarding_event.py` (the publish-edge shape:

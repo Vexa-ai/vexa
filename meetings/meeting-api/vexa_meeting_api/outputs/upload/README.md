@@ -10,7 +10,7 @@ response the job decodes the file to 16 kHz mono (`audio.decode`, audio containe
 it to this deployment's STT backend in 30-second windows (`audio.transcribe`, `audio.asker`). The
 segments land through `TranscriptStore.complete_transcript_import` (source `upload`); a failure ends
 the row through `TranscriptStore.fail_upload` with a typed fault. A row whose job died with its
-process is failed by the `upload-deadline` sweep in `__main__.py` once its deadline has passed.
+process is failed by the `upload-deadline` loop (`boot/loops_transcript.py`) once its deadline has passed.
 
 ## Front door (`__init__.py`)
 

@@ -8,8 +8,9 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from vexa_meeting_api.events.webhooks import WebhookSink, build_envelope
-from vexa_meeting_api.events.webhooks.ssrf import SSRFError, build_pinned_transport
+from vexa_meeting_api.events.webhooks import WebhookSink
+from vexa_meeting_api.events.webhooks.envelope import build_envelope
+from vexa_shared.outbound_url import SSRFError, build_pinned_transport
 
 _PUBLIC = lambda host: ["93.184.216.34"]   # noqa: E731
 EVENTS = {"meeting.completed": True}

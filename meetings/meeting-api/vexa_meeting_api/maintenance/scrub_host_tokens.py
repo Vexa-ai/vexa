@@ -136,9 +136,9 @@ def main(argv: "list[str] | None" = None) -> int:
     parser.add_argument("--batch", type=int, default=200)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="[scrub-host-tokens] %(message)s")
-    from vexa_meeting_api.__main__ import _database_url
+    from vexa_meeting_api.boot.settings import database_url
 
-    report = asyncio.run(run(_database_url(), do_apply=args.apply, batch=args.batch))
+    report = asyncio.run(run(database_url(), do_apply=args.apply, batch=args.batch))
     print(json.dumps(report, sort_keys=True))
     if args.apply and report["after"]["rows"]:
         log.error("STOP: %d row(s) still carry a host token or a diagnostic passcode",

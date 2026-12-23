@@ -187,7 +187,8 @@ class _Sent:
         self.bodies = []
 
     def parts(self, _sf):
-        from vexa_meeting_api.events.webhooks import SystemWebhookFanout, SystemWebhookSink, WebhookSink
+        from vexa_meeting_api.events.webhooks.system.sink import SystemWebhookFanout, SystemWebhookSink
+        from vexa_meeting_api.events.webhooks import WebhookSink
 
         async def send(url, body, headers):
             self.bodies.append((url, body.decode()))

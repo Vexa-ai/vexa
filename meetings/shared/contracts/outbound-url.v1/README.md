@@ -46,14 +46,14 @@ Where each service applies it:
 
 | Service (copy) | URL checked | Where |
 |---|---|---|
-| meeting-api (`webhooks/ssrf.py`) | customer webhook, at send; calendar feed fetch | `webhooks/delivery.py`, `__main__.py` (pinned transports), `calendar_sync/adapters.py` |
+| meeting-api (`vexa_shared.outbound_url`) | customer webhook, at send; calendar feed fetch | `events/webhooks/sink.py`, `events/webhooks/http_transport.py` (the pinned transport), `schedule/calendar_sync/adapters.py` |
 | admin-api (`app/ssrf.py`) | saved webhook (`PUT /user/webhook`), saved transcription endpoint (`PUT /user/transcription`), saved calendar feed | `app/main.py`, `app/calendars.py` |
 | agent control plane (`shared/ssrf.py`) | asset and page-image fetches; model endpoint host; repository host and the git connection (`shared/git_egress.py`); the Settings transcription-endpoint test | `shared/asset_source.py`, `shared/page_images.py`, `control_plane/model_endpoint.py`, `control_plane/repo_ref.py`, `control_plane/config_test.py` |
 | agent worker (`llm/ssrf.py`) | WebFetch | `llm/web_tools.py` |
 | signals (`meeting_signals/ssrf.py`) | the signal model's `base_url` from `_global/POLICIES.md`, on every request | `model.py` |
 | credential broker (`ssrf.py`) | custom-service calls and OAuth exchanges: the host must resolve only to public addresses | `secret_service.py`, `service_oauth.py` |
 | bot (`@vexa/transcribe-whisper` `url-guard.ts`) | the person's own transcription endpoint, on every request (`publicOnly` when the endpoint's owner is the customer) | `transcription-client.ts` |
-| meeting-api (`webhooks/ssrf.py`) | a bot's `meeting_url`: the host must be the platform's (or, for Jitsi and Zoom front doors, the organisation's own) and resolve only to public or operator-listed addresses | `bot_spawn/meeting_host.py` |
+| meeting-api (`vexa_shared.outbound_url`) | a bot's `meeting_url`: the host must be the platform's (or, for Jitsi and Zoom front doors, the organisation's own) and resolve only to public or operator-listed addresses | `bots/spawn/meeting_host.py` |
 | bot (`url-guard.ts`) | every navigation and redirect of the bot's browser: resolved and checked before Chromium follows it; any request to an internal literal or deployment-only name refused; an organisation's own meeting host pinned in Chromium's resolver | `meetings/bot/src/meeting-navigation.ts` |
 
 The deployment's own endpoints (its bundled transcription service, its own model gateway) are

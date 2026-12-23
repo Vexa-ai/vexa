@@ -2,7 +2,7 @@
 
 Off where the serving role does not own `transcriptions` (prod), so the build fails on every boot, and
 where serving processes run no DDL. Off: the task is not started and one line is logged. Drives
-the real `_attach_background_loops` lifespan, as test_main_ensure_fts_index_wiring.py does.
+the real `attach_background_loops` lifespan, as test_main_ensure_fts_index_wiring.py does.
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ import pytest
 
 from doubles.places import PACKAGE
 
-import vexa_meeting_api.__main__ as main_mod
+from doubles.attached_loops import attach_loops
 
 
 class _Store:
@@ -35,8 +35,8 @@ class _Redis:
 
 async def _boot(store):
     app = types.SimpleNamespace(state=types.SimpleNamespace(), router=types.SimpleNamespace())
-    main_mod._attach_background_loops(
-        app, transcript_store=store, segment_bus=types.SimpleNamespace(), redis_client=_Redis(),
+    attach_loops(
+        app, transcript_store=store, segment_bus=types.SimpleNamespace(), redis=_Redis(),
         meeting_repo=None, runtime=None, service_authority=None, system_webhook_sink=None,
         session_factory=None, storage=None)
     async with app.router.lifespan_context(app):

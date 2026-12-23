@@ -9,9 +9,11 @@ from vexa_meeting_api.schedule.calendar_sync.fetch import build_ics_client, fetc
 from vexa_meeting_api.schedule.calendar_sync.ics import parse_ics
 from vexa_meeting_api.schedule.calendar_sync.runner import run_user_sync
 from vexa_meeting_api.schedule.calendar_sync.stamps import aggregate_stamps, read_stamp, store_stamp
+from vexa_meeting_api.schedule.calendar_sync.sweep import sync_all_users
 from vexa_meeting_api.schedule.calendar_sync.sync import sync_user
+from vexa_meeting_api.schedule.calendar_sync.sync_now import build_user_sync
 
 __all__ = ["parse_ics", "sync_user", "fetch_ics", "fetch_configs", "build_ics_client",
            "CalendarConfigsUnavailable", "local_time_changeover",
            "run_user_sync", "aggregate_stamps", "store_stamp", "read_stamp",
-           "active_configs"]
+           "active_configs", "sync_all_users", "build_user_sync"]

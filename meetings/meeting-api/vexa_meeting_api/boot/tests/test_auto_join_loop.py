@@ -6,14 +6,14 @@ commit 1699aa3ac ("bot_name: no fourth store") — the commit correctly folded t
 every `_auto_join_loop` sweep raised `NameError: name 'publish_status' is not defined` inside
 `_tick()`, so calendar auto-join has been silently dead since the commit landed.
 
-This test drives the REAL `_attach_background_loops` wiring in `vexa_meeting_api.__main__` — not a
+This test drives the REAL `attach_background_loops` of `vexa_meeting_api.boot.background` — not a
 reimplementation of it — so it fails with the NameError on the buggy tip and passes once
 `publish_status` is restored. It stubs `auto_join_tick` to capture the kwargs `_tick()` builds
 (proving `publish_status` is a real callable, not merely present) and then invokes the captured
 `publish_status` to prove it publishes a `meeting.status` frame to redis exactly as main's
 pre-regression closure did.
 
-Every OTHER background loop `_attach_background_loops` starts (segment-consumer, db-writer,
+Every OTHER background loop `attach_background_loops` starts (segment-consumer, db-writer,
 webhook-drain, stop-reconcile, service-authority, calendar-sync, signal-tape-janitor) is left
 running for real against bare fakes — cheapest way to reach the auto-join tick is through the
 actual `lifespan` context manager, and a patched `asyncio.sleep` that raises after being awaited
@@ -27,7 +27,8 @@ import json
 import sys
 import types
 
-import vexa_meeting_api.__main__ as main_mod
+from doubles.attached_loops import attach_loops
+from vexa_meeting_api.boot import background
 import vexa_meeting_api.bots.spawn.auto_join.sweep as auto_join_mod
 
 
@@ -83,7 +84,7 @@ async def test_auto_join_tick_publish_status_is_wired_and_publishes(monkeypatch)
         if exc is not None:
             logged_exceptions.append(exc)
 
-    monkeypatch.setattr(main_mod.log, "exception", _record_exception)
+    monkeypatch.setattr(background.log, "exception", _record_exception)
 
     real_sleep = asyncio.sleep  # captured before the patch below — used to yield the event loop
 
@@ -95,11 +96,11 @@ async def test_auto_join_tick_publish_status_is_wired_and_publishes(monkeypatch)
     app = _fake_app()
     redis_client = _FakeRedis()
 
-    main_mod._attach_background_loops(
+    attach_loops(
         app,
         transcript_store=types.SimpleNamespace(),
         segment_bus=types.SimpleNamespace(),
-        redis_client=redis_client,
+        redis=redis_client,
         meeting_repo=_FakeMeetingRepo(),
         runtime=_FakeRuntime(),
         service_authority=None,

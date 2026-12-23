@@ -67,7 +67,8 @@ def run_scenario() -> dict:
 
     from vexa_meeting_api import create_app
     from vexa_meeting_api.bots.spawn.fakes import InMemoryMeetingRepo
-    from vexa_meeting_api.events.webhooks import SystemWebhookFanout, SystemWebhookSink, WebhookSink
+    from vexa_meeting_api.events.webhooks.system.sink import SystemWebhookFanout, SystemWebhookSink
+    from vexa_meeting_api.events.webhooks import WebhookSink
 
     recorder = Recorder()
     repo = InMemoryMeetingRepo()

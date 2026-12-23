@@ -14,6 +14,7 @@ from typing import Any, Awaitable, Callable, Optional
 from vexa_meeting_api.schedule.calendar_sync.changeover import local_time_changeover
 from vexa_meeting_api.schedule.calendar_sync.fetch import fetch_ics
 from vexa_meeting_api.schedule.calendar_sync.ics import parse_ics
+from vexa_meeting_api.schedule.calendar_sync.stamps import store_stamp
 from vexa_meeting_api.schedule.calendar_sync.sync import sync_user
 
 
@@ -73,3 +74,26 @@ async def run_user_sync(
     except Exception:
         stamp["last_error"] = "the feed couldn't be parsed as an ICS calendar"
     return stamp
+
+
+async def sync_user_calendars(store: Any, redis_client: Any, user_id: int, configs: list,
+                              *, publish: Optional[Callable[[int, dict], Awaitable[None]]] = None,
+                              client: Any = None) -> list:
+    """Sync one person's connections and return the stamps of those they still have.
+
+    Their meeting rows are read once and passed through every connection: ``sync_user`` keeps the list
+    current as it writes, so a second calendar sees the first one's inserts. A deleted connection is
+    synced too, as an empty feed, which is how its rows are retired; its stamp is neither stored nor
+    returned, because the returned list is the roster the person reads back.
+    """
+    rows = await store.list_meetings(user_id)
+    stamps = []
+    for cfg in configs:
+        stamp = await run_user_sync(store, cfg, publish=publish, rows=rows, client=client)
+        if cfg.get("deleted"):
+            continue
+        stamp["calendar_id"] = cfg.get("calendar_id")
+        stamp["calendar_name"] = cfg.get("calendar_name")
+        await store_stamp(redis_client, user_id, stamp, cfg.get("calendar_id"))
+        stamps.append(stamp)
+    return stamps

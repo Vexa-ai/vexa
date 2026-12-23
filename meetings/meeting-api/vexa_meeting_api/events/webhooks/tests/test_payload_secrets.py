@@ -15,7 +15,9 @@ from vexa_meeting_api.bots.spawn.fakes import InMemoryMeetingRepo
 from vexa_meeting_api.meeting.record.projection import (
     OWNER_ONLY_KEYS, RESPONSE_OMIT_KEYS, SENSITIVE_KEY_SUFFIXES,
 )
-from vexa_meeting_api.events.webhooks import DeliveryResult, WebhookSink, build_envelope, clean_meeting_data
+from vexa_meeting_api.events.webhooks.sink import DeliveryResult
+from vexa_meeting_api.events.webhooks import WebhookSink, clean_meeting_data
+from vexa_meeting_api.events.webhooks.envelope import build_envelope
 
 URL = "https://hooks.example.com/vexa"
 CONTENT = {"name": "Weekly sync", "notes": "kept", "completion_reason": "stopped"}

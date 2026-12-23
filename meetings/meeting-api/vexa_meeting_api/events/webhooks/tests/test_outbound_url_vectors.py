@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from vexa_meeting_api.events.webhooks import ssrf
+from vexa_shared import outbound_url as ssrf
 from doubles.places import FIXTURES
 
 VECTORS = json.loads((FIXTURES / "outbound-url-vectors.json").read_text())

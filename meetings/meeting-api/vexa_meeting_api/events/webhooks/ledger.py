@@ -1,39 +1,15 @@
-"""The per-user delivery ledger — the queryable record of webhook delivery outcomes.
-
-#841: deliveries reach the receiver, but the dashboard's Delivery History was blind to them —
-the core reported every outcome (#815→#817) only as a ``logevent.v1`` system log, which rotates
-and is not a user-facing surface. The dashboard read a *different* store that only its own Test
-button (and a legacy-era path) ever wrote, so "Delivered 27 / Failed 0" was an artifact of stale
-rows, not a statement about current deliveries.
-
-This is the user-facing completion of #815→#817: outcome → observable → **queryable**. Each
-delivery attempt (the initial POST at the lifecycle callback) is recorded here, keyed by the
-subscriber's ``user_id``, and read back by ``GET /webhooks/deliveries`` (gateway-fronted at
-``/user/webhook/deliveries``). Logs rotate; users need history.
-
-**What a row carries (P14 — never a URL or a secret):** ``event_type``, ``event_id``, the target
-**host only** (a webhook URL can carry a token in its path/query — the same rule #817's logs
-follow), ``outcome`` (the #817 taxonomy: ``delivered | queued | suppressed | blocked | failed``),
-``status_code``, ``attempt``, and ``created_at``. Never ``webhook_url`` or ``webhook_secret``.
-
-The store is a port. ``fakes.InMemoryDeliveryLedger`` backs the app-factory / conformance path (no
-redis); ``RedisDeliveryLedger`` is the production adapter — a per-user capped Redis list, the same
-shape the RetryQueue uses (LPUSH newest-first, LTRIM to the cap). Recording is best-effort and MUST
-never fail the bot's lifecycle callback (P3a): a ledger hiccup is swallowed by the caller.
-"""
+"""A person's delivery history: what was sent to their endpoint and how it went. Never a URL or a secret."""
 from __future__ import annotations
 
 import json
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-# Keep the newest N deliveries per user. History, not an audit log of all time — the dashboard
-# shows a recent window, and an unbounded per-user list would grow without limit.
 DEFAULT_MAX_PER_USER = 100
+LEDGER_KEY_PREFIX = "webhook:deliveries:"
 
-# The fields a ledger row is allowed to carry. Enforced by `build_delivery_record` so a URL or a
-# secret can never leak into the ledger even if a caller passes extra keys (P14).
-_ALLOWED_FIELDS = (
+# The only fields a row may hold. A webhook URL can carry a token in its path, so the host alone is kept.
+ALLOWED_FIELDS = (
     "event_type", "event_id", "target_host", "outcome",
     "status_code", "attempt", "created_at", "meeting_id",
 )
@@ -50,7 +26,7 @@ def build_delivery_record(
     meeting_id: Optional[Any] = None,
     created_at: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Build one ledger row from a delivery outcome — host only, never the URL or secret (P14)."""
+    """Build one ledger row from a delivery outcome — host only, never the URL or secret."""
     return {
         "event_type": event_type,
         "event_id": event_id,
@@ -63,9 +39,9 @@ def build_delivery_record(
     }
 
 
-def _sanitize(record: Dict[str, Any]) -> Dict[str, Any]:
-    """Keep only the allowed fields — a belt-and-braces guard against a URL/secret ever landing."""
-    return {k: record.get(k) for k in _ALLOWED_FIELDS}
+def only_allowed_fields(record: Dict[str, Any]) -> Dict[str, Any]:
+    """Keep only the allowed fields — whatever the caller passed."""
+    return {k: record.get(k) for k in ALLOWED_FIELDS}
 
 
 class RedisDeliveryLedger:
@@ -75,7 +51,7 @@ class RedisDeliveryLedger:
     is best-effort — the caller swallows any error so a ledger outage never fails a delivery."""
 
     def __init__(self, redis: Any, max_per_user: int = DEFAULT_MAX_PER_USER,
-                 key_prefix: str = "webhook:deliveries:"):
+                 key_prefix: str = LEDGER_KEY_PREFIX):
         self.redis = redis
         self.max_per_user = max_per_user
         self.key_prefix = key_prefix
@@ -87,7 +63,7 @@ class RedisDeliveryLedger:
         if user_id is None:
             return
         key = self._key(user_id)
-        await self.redis.lpush(key, json.dumps(_sanitize(record)))
+        await self.redis.lpush(key, json.dumps(only_allowed_fields(record)))
         await self.redis.ltrim(key, 0, self.max_per_user - 1)
 
     async def list(self, user_id: Any, limit: int = DEFAULT_MAX_PER_USER) -> List[Dict[str, Any]]:

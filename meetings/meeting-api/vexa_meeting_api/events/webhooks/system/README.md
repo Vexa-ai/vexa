@@ -1,7 +1,16 @@
-# system
+# webhooks/system
 
-Webhooks to the operator's own addresses, set once when the service starts.
+The operator's own targets: chosen in the deployment's configuration, frozen at boot, each with its
+own secret, timeout and retry lists, so one slow or failing target never delays another.
 
-`sink.py` sends facts about the service: how a meeting ended, that a bot started, and a failure before it got in. They
-are signed with the address's own secret and retried from their own queue, and they never hold `meeting.data`. Webhooks
-to a customer's address are one folder up.
+| File | Why it exists |
+|---|---|
+| `__init__.py` | the door |
+| `events.py` | which events a default target and a named target are told |
+| `targets.py` | what a valid target is, and the Redis lists that are its alone |
+| `envelope.py` | the allow-listed body a named target receives |
+| `sink.py` | `SystemWebhookSink` for one target, `SystemWebhookFanout` for several |
+| `from_env.py` | the environment keys, read once into sinks |
+| `in_flight.py` | sends still on their way, awaited at shutdown |
+| `pre_active.py` | a status before `active`, sent off the bot's path and logged |
+| `drain.py` | one target's retry loop |

@@ -47,7 +47,7 @@ def test_the_s3_row_is_the_declared_one(monkeypatch, backend):
     ("gcs", {"GCS_BUCKET": "tapes"}),
 ])
 def test_the_boot_log_says_what_health_says(store, settings, caplog):
-    from vexa_meeting_api.boot.health_rows import capability_rows
+    from vexa_meeting_api.capability_rows import capability_rows
 
     required = {e["key"]: "x" * 40 for e in cp.declaration["keys"] if e.get("class") == "required-explicit"}
     with caplog.at_level("INFO"):

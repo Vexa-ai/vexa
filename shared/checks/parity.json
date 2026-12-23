@@ -1946,7 +1946,7 @@
           "pattern": "validation_alias=AliasChoices\\(\"REDIS_WORKLOAD_ACL\"\\),\\s*pattern=\"\\^\\(([^)]*)\\)\\$\""
         },
         {
-          "path": "meetings/meeting-api/vexa_meeting_api/__main__.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/boot/settings.py",
           "pattern": "^_REDIS_WORKLOAD_ACL = re\\.compile\\(r\"\\^\\(([^)]*)\\)\\$\"\\)"
         }
       ]

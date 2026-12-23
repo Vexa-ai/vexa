@@ -33,7 +33,7 @@ from vexa_meeting_api.bots.authority import (
     run_service_authority_sweep,
 )
 from vexa_meeting_api.bots.authority.fakes import RecordingAuthority, decision as _decision
-from vexa_meeting_api.events.webhooks.delivery import clean_meeting_data
+from vexa_meeting_api.events.webhooks.envelope import clean_meeting_data
 
 
 UTC = timezone.utc

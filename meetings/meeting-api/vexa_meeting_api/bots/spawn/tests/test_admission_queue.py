@@ -22,7 +22,7 @@ from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeeting
 from vexa_meeting_api.bots.spawn.ports import DuplicateMeeting, MaxBotsExceeded
 from vexa_meeting_api.bots.spawn.request_bot import admit_queued_request
 from vexa_meeting_api.meeting.record.projection import project_response_data
-from vexa_meeting_api.events.webhooks.delivery import clean_meeting_data
+from vexa_meeting_api.events.webhooks.envelope import clean_meeting_data
 from doubles.places import MEETINGS
 
 SECRET = "test-secret-32-bytes-long-xxxxxxxx"
