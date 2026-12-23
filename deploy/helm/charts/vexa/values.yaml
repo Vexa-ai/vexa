@@ -776,6 +776,8 @@ runtime:
   recordVideo: ""
   recordVideoCodec: ""   # h264 (default) | hevc | vp9 | av1
   videoHwaccel: ""       # none (default) | vaapi | nvenc
+  # "true" = a finished meeting keeps the names the bot saw and when each was shown speaking.
+  retainParticipants: ""
   resources:
     requests: { cpu: 50m, memory: 256Mi }
     limits:   { cpu: 500m, memory: 768Mi }

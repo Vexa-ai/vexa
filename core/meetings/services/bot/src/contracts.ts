@@ -51,6 +51,7 @@ export interface LifecycleEvent {
   failure_stage?: FailureStage;
   bot_logs?: string[];
   bot_resources?: { peak_memory_bytes?: number; cpu_usage_usec?: number; [k: string]: unknown };
+  speaker_events?: unknown[];
   /** Who was in the meeting and when the platform showed them speaking, on the TERMINAL event only.
    *  Absent when nobody was observed. meeting-api persists it at `meeting.data.retained_context`. */
   retained_context?: RetainedMeetingContext;

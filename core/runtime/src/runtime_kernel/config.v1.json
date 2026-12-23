@@ -665,6 +665,17 @@
       ]
     },
     {
+      "key": "RETAIN_PARTICIPANTS",
+      "class": "defaulted",
+      "default": "(unset — off)",
+      "description": "true: a finished meeting keeps the display names the bot saw and when each was shown speaking; forwarded to spawned bots",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
       "key": "VEXA_CSRC_INACTIVE_MS",
       "class": "defaulted",
       "default": "(unset — bot default 800 ms)",

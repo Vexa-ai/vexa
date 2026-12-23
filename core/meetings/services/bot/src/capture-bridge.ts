@@ -886,10 +886,10 @@ export async function startCaptureBridge(
   // Node-side ones (the caption-enable outcome) call this sink directly.
   const { sink: onObservation, crossed: obsBridgeCrossed } = makeObservationSink(
     lane, telemetry, undefined,
-    (name, tMs) => {
+    mixed || participants ? (name, tMs) => {
       if (mixed) pipeline.recordRosterName?.(name, tMs);
       participants?.seen(name, tMs);
-    },
+    } : undefined,
     mixed ? (named, participants, tMs) => pipeline.recordRosterCoverage?.(named, participants, tMs) : undefined,
   );
   // C1: the four hint hops on one periodic, cumulative counter line —

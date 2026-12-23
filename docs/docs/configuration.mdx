@@ -40,6 +40,7 @@ are public.
 | `RECORD_VIDEO` | (unset) | `true` = every meeting that is recorded also gets a **screen recording**: the bot's display and the meeting's sound, as HLS, beside the audio recording, which is unchanged. Its address is `playback_url.hls` on the recording. It costs CPU and storage per bot; tell the people in the meeting. |
 | `RECORD_VIDEO_CODEC` | `h264` | `h264` plays in every browser. `hevc`, `vp9` and `av1` are smaller and play in fewer. |
 | `VIDEO_HWACCEL` | `none` | `vaapi` (Intel, AMD; needs `/dev/dri` in the bot) or `nvenc` (NVIDIA runtime). A pair that cannot encode, such as `nvenc` with `vp9`, is refused: the meeting is then recorded as audio only. |
+| `RETAIN_PARTICIPANTS` | (unset) | `true` = a finished meeting keeps the display names the bot saw and when the platform showed each of them speaking ([Meetings API](/api/meetings#who-was-there-and-who-was-shown-speaking)). It is personal data of everybody in the room, so tell them; deleting the meeting deletes it. |
 
 The STT service is the **GPU workload, deployed separately** from this stack — see
 [Deployment → Transcription](/deployment#transcription-the-separate-gpu-unit). The main stack

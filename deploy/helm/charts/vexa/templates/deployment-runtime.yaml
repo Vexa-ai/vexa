@@ -113,6 +113,8 @@ spec:
               value: {{ .Values.runtime.recordVideoCodec | default "" | quote }}
             - name: VIDEO_HWACCEL
               value: {{ .Values.runtime.videoHwaccel | default "" | quote }}
+            - name: RETAIN_PARTICIPANTS
+              value: {{ .Values.runtime.retainParticipants | default "" | quote }}
             # The runtime caller credential: every route but /health requires it as a bearer. The
             # runtime refuses to boot without it.
             - name: RUNTIME_API_TOKEN

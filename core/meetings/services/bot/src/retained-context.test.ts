@@ -6,7 +6,7 @@
  */
 import { readFileSync } from 'node:fs';
 import {
-  createRetainedContextCollector, normalizeDisplayName,
+  createRetainedContextCollector, normalizeDisplayName, retainsParticipants,
   RETAINED_MAX_BYTES, RETAINED_MAX_EVENTS, RETAINED_MAX_PARTICIPANTS,
   type RetainedMeetingContext,
 } from './retained-context.js';
@@ -74,6 +74,10 @@ const told = (c: RetainedMeetingContext): string[] => {
   check('on a one-active-speaker platform a new turn ends the running one', told(context(z)).join('; ')
     === 'Alice on 0; Alice off 5; Bob on 5; Bob off 7', told(context(z)).join('; '));
 }
+
+// ── only where the deployment asks for it ──
+check('off unless the deployment asks', !retainsParticipants({}) && !retainsParticipants({ RETAIN_PARTICIPANTS: 'false' })
+  && retainsParticipants({ RETAIN_PARTICIPANTS: 'true' }));
 
 // ── names ──
 {

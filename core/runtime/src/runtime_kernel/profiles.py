@@ -445,6 +445,8 @@ def default_registry() -> ProfileRegistry:
             # How long the Teams speaker sensor holds a silent source active, in ms.
             "VEXA_CSRC_INACTIVE_MS",
             "RECORD_VIDEO", "RECORD_VIDEO_CODEC", "VIDEO_HWACCEL",
+            # Keep the names and speaking times of the people in a finished meeting.
+            "RETAIN_PARTICIPANTS",
         )
         if os.environ.get(key, "").strip()
     }

@@ -28,6 +28,12 @@ const MERGE_GAPS_MS = [1_000, 2_000, 4_000] as const;
 const RAW_MAX = 20_000;
 const HEAD_KEEP = RETAINED_MAX_EVENTS / 2;
 
+/** Whether this deployment keeps who was there. Off unless RETAIN_PARTICIPANTS says so: it is a
+ *  record of people, and whoever runs the deployment has to want it. */
+export function retainsParticipants(env: NodeJS.ProcessEnv): boolean {
+  return ['1', 'true', 'yes', 'on'].includes((env.RETAIN_PARTICIPANTS ?? '').trim().toLowerCase());
+}
+
 export type SpeakerEventSource = 'dom-active' | 'dom-outline';
 
 export interface RetainedParticipant {

@@ -2,7 +2,7 @@
 
 Pins: persisted once, on a terminal only; contract-shaped and bounded whatever the producer sends; a
 defect in it never costs the terminal; typed on the single meeting, counts on a list, nothing on a
-webhook; ``null`` (not an empty roster) when nobody recorded it. Erasure is pinned in
+webhook; absent when nobody recorded it. Erasure is pinned in
 ``test_completed_artifact_deletion``.
 """
 from __future__ import annotations
@@ -148,10 +148,10 @@ def test_the_single_meeting_carries_the_typed_context_once():
     assert client.get(f"/meetings/{ids['with']}", headers={"x-user-id": "9"}).status_code == 404
 
 
-def test_not_recorded_is_null_and_says_so():
+def test_a_meeting_without_a_record_answers_as_before():
     client, ids = _client()
     body = client.get(f"/meetings/{ids['without']}", headers={"x-user-id": str(USER)}).json()
-    assert body["retained_context"] is None and body["retained_context_status"] == "not_recorded"
+    assert "retained_context" not in body and "retained_context_status" not in body
     assert_api_conforms("MeetingResponse", body)
 
 

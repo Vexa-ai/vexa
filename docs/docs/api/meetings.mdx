@@ -590,8 +590,8 @@ Every row says where it came from, because the sources answer different question
 actually contributed, so `[]` means none did.
 
 <Note>
-**`observed_roster` says whether the bot recorded who was present.** `"not_recorded"` — a meeting from
-before this was recorded, a bot that never got in, or one that died before its final report — means
+**`observed_roster` says whether the bot recorded who was present.** `"not_recorded"` — a deployment
+that does not keep it, a meeting from before it did, a bot that never got in, or one that died before its final report — means
 **attendance was never captured**. An empty `participants` can then not mean "nobody attended", and
 your client should not render it that way.
 
@@ -602,8 +602,9 @@ silently merges two people — so the API hands you both layers, labelled, and l
 
 ## Who was there, and who was shown speaking
 
-`GET /meetings/{meeting_id}` returns what the bot saw of the meeting's participants once the meeting has
-ended:
+On a deployment that sets `RETAIN_PARTICIPANTS=true`, `GET /meetings/{meeting_id}` returns what the bot
+saw of the meeting's participants once the meeting has ended. It is off by default, because it keeps the
+names of everybody in the room:
 
 ```json
 {
@@ -629,8 +630,7 @@ ended:
 - **A name belongs to a connection, not to a voice.** `started_speaking` means the platform
   highlighted that participant. A meeting room with one microphone is one participant and several
   people, so check a name against the audio before you put it on a speaker.
-- **Not recorded is `null`**, with `"retained_context_status": "not_recorded"`. It never means that
-  nobody attended.
+- **Not recorded means the two fields are absent.** It never means that nobody attended.
 - **Placing events on the recording:** subtract the audio file's `capture_started_at_ms` (under
   `data.recordings[].media_files[]`, and on `GET /recordings`) from `at`.
 - `participant_key` holds inside this one meeting only. Platform ids, emails and avatars are not

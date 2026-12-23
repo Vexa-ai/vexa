@@ -164,11 +164,11 @@ def observed_names(data: Any) -> Optional[List[str]]:
 
 
 def detail_fields(data: Any) -> Dict[str, Any]:
-    """The top-level fields of ONE meeting's response. No record is ``null`` plus the reason, never
-    an empty roster: "nobody wrote it down" is not "nobody came"."""
+    """The top-level fields of ONE meeting's response: none when nothing was recorded, so the answer
+    of a deployment that keeps no participants is the answer it always was."""
     context = stored_context(data)
     if context is None:
-        return {"retained_context": None, "retained_context_status": "not_recorded"}
+        return {}
     return {"retained_context": context, "retained_context_status": "recorded"}
 
 

@@ -64,6 +64,7 @@ def test_meeting_bot_forwards_speaker_stream_tuning(monkeypatch):
     monkeypatch.setenv("VEXA_CSRC_INACTIVE_MS", "1200")
     monkeypatch.setenv("RECORD_VIDEO", "true")
     monkeypatch.setenv("VIDEO_HWACCEL", "")
+    monkeypatch.setenv("RETAIN_PARTICIPANTS", "true")
     monkeypatch.delenv("BOT_SPEAKER_SUBMIT_INTERVAL_SEC", raising=False)
     reg = default_registry()
     assert reg.get("meeting-bot").base_env == {
@@ -74,6 +75,7 @@ def test_meeting_bot_forwards_speaker_stream_tuning(monkeypatch):
         # capture-bridge guards the value; the kernel's job is only to carry it
         "VEXA_CSRC_INACTIVE_MS": "1200",
         "RECORD_VIDEO": "true",
+        "RETAIN_PARTICIPANTS": "true",
     }
 
 

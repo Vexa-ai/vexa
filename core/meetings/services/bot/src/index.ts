@@ -55,7 +55,7 @@ import { captureFaultLeaveFault, createDeafLaneMonitor, createRemoteAudioActivit
 import { installSignalHandlers } from './signals.js';
 import { createVoiceNoteJoinDriver, createVoiceNotePipeline, createVoiceNoteSource, voiceNoteIdleMs, voiceNoteMaxActiveMs } from './voice-note.js';
 import { createRedisAudioStreamReader, redisStreamClientFrom, type LiveRedisStreamClient } from './adapters/voice-note-redis.js';
-import { createRetainedContextCollector } from './retained-context.js';
+import { createRetainedContextCollector, retainsParticipants } from './retained-context.js';
 import { createSessionEnd } from './adapters/redis-terminal.js';
 import { callMaxActiveMs, createCallJoinDriver, createCallPipeline, createCallSource } from './call.js';
 import { createLiveKitRoom, type LiveKitSdk } from './adapters/livekit-room.js';
@@ -278,11 +278,11 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
   // Counts STT failures across the meeting so the terminal lifecycle event can carry WHY a
   // transcript is short or empty, instead of leaving it indistinguishable from a silent room.
   const sttFaults = createSttFaultReporter();
-  const retainedContext = createRetainedContextCollector({
+  const retainedContext = retainsParticipants(env) ? createRetainedContextCollector({
     selfName: inv.botName,
     source: inv.platform === 'teams' ? 'dom-outline' : 'dom-active',
     oneAtATime: inv.platform === 'zoom',
-  });
+  }) : undefined;
   const speakerStreamConfig = speakerLaneConfig(inv.platform, env, hotLaunch.envByLanguage);
   const remoteAudioActivity = createRemoteAudioActivityTap();
   firstAudioAt = () => remoteAudioActivity.snapshot().firstRemoteAudioAt;
@@ -560,7 +560,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
       if (line) console.error(line);
       return mergeDegraded(sttFaults.report(), transcriptGapsReport(ranges));
     },
-    retainedContext: () => retainedContext.report(),
+    retainedContext: () => retainedContext?.report(),
   });
 
   // Disposability (P7): a termination signal ends the active phase gracefully (leave → flush →

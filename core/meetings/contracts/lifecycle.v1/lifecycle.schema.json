@@ -90,6 +90,7 @@
             "cpu_usage_usec": { "type": "integer" }
           }
         },
+        "speaker_events": { "type": "array" },
         "retained_context": { "$ref": "#/$defs/RetainedMeetingContext", "description": "terminal only: who was in the meeting and when the platform showed them speaking; absent when nobody was observed" },
         "timestamp": { "type": "string", "description": "ISO8601 emit time — the real bot sends it on every callback" },
         "error_details": { "type": "string", "description": "terminal: free-text error context from the bot" }

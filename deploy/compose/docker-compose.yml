@@ -492,6 +492,7 @@ services:
       - RECORD_VIDEO=${RECORD_VIDEO:-}
       - RECORD_VIDEO_CODEC=${RECORD_VIDEO_CODEC:-}
       - VIDEO_HWACCEL=${VIDEO_HWACCEL:-}
+      - RETAIN_PARTICIPANTS=${RETAIN_PARTICIPANTS:-}
       - VEXA_AGENT_SRC_MOUNT=${VEXA_AGENT_SRC_MOUNT:-}
       - REDIS_URL=redis://:${REDIS_PASSWORD:-}@redis:6379/0
       # The deployment's model SUBSCRIPTION file, mounted into each worker for the vendor's own CLI
