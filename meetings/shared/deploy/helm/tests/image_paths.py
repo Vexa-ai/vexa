@@ -23,7 +23,7 @@ IMAGES = {
     "vexa-meeting-api": ("meetings/meeting-api/Dockerfile", "."),
     "vexa-gateway": ("meetings/gateway/Dockerfile", "."),
     "vexa-mcp": ("meetings/clients/mcp/Dockerfile", "meetings/clients/mcp"),
-    "vexa-dashboard": ("meetings/clients/dashboard/Dockerfile", "meetings/clients/dashboard"),
+    "vexa-dashboard": ("meetings/clients/dashboard/Dockerfile", "."),
     "vexa-agent-api": ("core/agent/services/agent-api/Dockerfile", "."),
     "vexa-flows": ("core/flows/Dockerfile", "."),
     "vexa-crm": ("core/crm/Dockerfile", "core/crm"),

@@ -118,33 +118,6 @@
       "dockerfile": "deploy/production/flows/Dockerfile",
       "reason": "The Postgres driver in the released flows image of v0.12.27, which this recipe makes again as it was released; it is used unmodified, as an ordinary installed package.",
       "disposition": "Interim, dated 2026-12-23: goes with the recipe, when the hosted service moves to the engine in core/flows. The row admits this version in this image only."
-    },
-    {
-      "package": "@img/sharp-libvips-",
-      "version": "1.3.4",
-      "ecosystem": "npm",
-      "license": "LGPL-3.0-or-later",
-      "lock": "meetings/clients/dashboard/package-lock.json",
-      "reason": "Image library behind next/image, an optional dependency of next 16. It is used unmodified, as an ordinary installed package, loaded as a shared library, and only in the hosted dashboard.",
-      "disposition": "Interim, dated 2026-12-23: goes with the dashboard when it is retired, or sooner if its image optimizer is switched off as the terminal's is. The row admits this version in this lock only."
-    },
-    {
-      "package": "@img/sharp-win32-",
-      "version": "0.35.5",
-      "ecosystem": "npm",
-      "license": "Apache-2.0 AND LGPL-3.0-or-later",
-      "lock": "meetings/clients/dashboard/package-lock.json",
-      "reason": "Image library behind next/image, an optional dependency of next 16. It is used unmodified, as an ordinary installed package, loaded as a shared library, and only in the hosted dashboard.",
-      "disposition": "Interim, dated 2026-12-23: goes with the dashboard when it is retired, or sooner if its image optimizer is switched off as the terminal's is. The row admits this version in this lock only."
-    },
-    {
-      "package": "@img/sharp-wasm32",
-      "version": "0.35.5",
-      "ecosystem": "npm",
-      "license": "Apache-2.0 AND LGPL-3.0-or-later AND MIT",
-      "lock": "meetings/clients/dashboard/package-lock.json",
-      "reason": "Image library behind next/image, an optional dependency of next 16. It is used unmodified, as an ordinary installed package, loaded as a shared library, and only in the hosted dashboard.",
-      "disposition": "Interim, dated 2026-12-23: goes with the dashboard when it is retired, or sooner if its image optimizer is switched off as the terminal's is. The row admits this version in this lock only."
     }
   ]
 }

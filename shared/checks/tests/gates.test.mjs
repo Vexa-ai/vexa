@@ -645,12 +645,18 @@ test("licenses RED: a Cat X package in the dashboard's npm lock is forbidden", (
   assert.match(r.out, /FORBIDDEN \(Cat X\) LGPL-3\.0-only: zustand/);
 });
 
-test("licenses RED: an interim npm row admits its own version and its own lock only", () => {
-  const row = (from, to) => withEdited("shared/docs/licenses/license-exceptions.json", from, to, () => runGate("licenses"));
-  const version = row(/("@img\/sharp-libvips-",\s*"version": ")[^"]+/, "$19.9.9");
-  assert.match(version.out, /FORBIDDEN \(Cat X\) LGPL-3\.0-or-later: @img\/sharp-libvips-/);
-  const lock = row(/("@img\/sharp-libvips-"[^}]*?"lock": ")[^"]+/, "$1clients/terminal/package-lock.json");
-  assert.match(lock.out, /FORBIDDEN \(Cat X\) LGPL-3\.0-or-later: @img\/sharp-libvips-/);
+test("licenses: an interim npm row admits its own version and its own lock only", () => {
+  const lock = "meetings/clients/dashboard/package-lock.json";
+  const planted = { package: "zustand", ecosystem: "npm", license: "LGPL-3.0-only", lock, reason: "planted", disposition: "planted" };
+  const version = JSON.parse(readFileSync(join(ROOT, lock), "utf8")).packages["node_modules/zustand"].version;
+  const withRow = (row) => withEdited(lock, /("node_modules\/zustand": \{[^}]*?"license": ")MIT(")/, "$1LGPL-3.0-only$2",
+    () => withEdited("shared/docs/licenses/license-exceptions.json", /\n  \]\n\}\s*$/,
+      `,\n${JSON.stringify({ ...planted, version, ...row })}\n  ]\n}\n`, () => runGate("licenses")));
+  const own = withRow({});
+  assert.equal(own.green, true, own.out);
+  for (const other of [{ version: "9.9.9" }, { lock: "clients/terminal/package-lock.json" }]) {
+    assert.match(withRow(other).out, /FORBIDDEN \(Cat X\) LGPL-3\.0-only: zustand/);
+  }
 });
 
 // ── gate:dataflow sees key-value writes, and refuses an op it cannot see (S60, ADR-0042) ───────────
