@@ -292,6 +292,9 @@ bucket. On a machine outside Google Cloud, mount a credentials file into the con
 
 meeting-api does not start when `gcs` is chosen without a bucket.
 
+With either store, the `object_storage` row of meeting-api's `GET /health` names it (`"store": "azure"`)
+and is `configured` when that store's settings are present. It does not check that they work.
+
 ### Object storage on Kubernetes
 
 On Helm, meeting-api's storage variables come from the chart's `storage.s3` values — see
