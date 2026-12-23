@@ -35,7 +35,17 @@ helm list -n vexa                                                    # Helm
 ## What is new
 
 - **Dashboard** at port 13000 on Compose. It takes the place of the terminal as the web page people sign in to.
-- **Speak**: a bot can say a text in the meeting, with a speech service you name (`TTS_SERVICE_URL`).
+- **More platforms**: Yandex Telemost. Nextcloud Talk and [Discord voice channels](/how-to/discord) are off until you name who may
+  use them (`NEXTCLOUD_TALK_USERS`, `DISCORD_USERS`).
+- **Speak**: a bot can say a text in the meeting, with a speech service you name (`TTS_SERVICE_URL`), or play
+  [audio you send](/interactive-bots#speak), without one.
+- **A word to the room**: on Google Meet and Jitsi the bot can [announce itself in the chat and leave when somebody writes a stop
+  word](/how-to/send-a-bot#let-the-room-know-and-let-it-say-stop).
+- **[Screen recording](/how-to/recordings#screen-recording)** beside the audio (`RECORD_VIDEO`), off until you set it.
+- **Who was there**: a finished meeting can keep [the names the bot saw and when each one spoke](/api/meetings#who-was-there-and-who-was-shown-speaking)
+  (`RETAIN_PARTICIPANTS`), off until you set it.
+- **Recordings in [Azure Blob Storage](/configuration#recordings-in-azure-blob-storage) or
+  [Google Cloud Storage](/configuration#recordings-in-google-cloud-storage)** (`STORAGE_BACKEND`).
 - **Reading only what changed**: `since` and `updated_after` when you list meetings and transcripts.
 - **Zoom, Jitsi and Teams** join in more cases, and a failed join says why (such as `meeting_not_found`).
 - **Hot words and translation** for transcription.
@@ -112,26 +122,19 @@ These nine changes close doors that stood open or make a hidden fault visible. A
 
 - **To go back:** set `VEXA_DESKTOP_HOST=0.0.0.0`, or start the earlier version.
 
-### 5. A mistake in a setting stops the start, and the message names it
+### 5. A mistake in a setting of the transcription service stops its start
 
-- **Who notices:** you, if a setting holds something that cannot be read, such as `BEAM_SIZE=five` or
-  `STOP_RECONCILE_MAX_S=2m`. Until now the default was used, with a warning at most. An empty setting still means the default.
-  The message names all of them at once and quotes no value: `meeting-api is misconfigured and refuses to boot — DB_POOL_SIZE must be a whole number.`
-  A known value that an earlier release replaced by the default, and a name that looks misspelt, only write a warning.
-- **Before you upgrade:** look for warnings in the services you run now, and correct what they name.
-
-  ```bash
-  docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml logs | grep -iE 'invalid|not a (number|valid)'
-  ```
-
-  The bundled transcription service has a Compose file of its own: look in its log too. If a service stops after the upgrade, its last
-  lines name the setting:
+- **Who notices:** you, if you run the bundled transcription service and a setting holds something that cannot be read, such as
+  `BEAM_SIZE=five`. Until now the default was used. An empty setting still means the default. The message names all of them at once,
+  such as `BEAM_SIZE must be a whole number, not 'five'`.
+- **Before you upgrade:** look through the settings in `deploy/transcription/.env`. If the service stops after the upgrade, its last lines
+  name the setting:
 
   ```bash
-  docker compose -p vexa-v012 -f meetings/shared/deploy/compose/docker-compose.yml logs --tail 20 meeting-api
+  (cd meetings/transcription/deploy && docker compose logs --tail 20)
   ```
 
-- **To go back:** correct or empty the setting. The earlier images accept the corrected value too.
+- **To go back:** correct or empty the setting. The earlier image accepts the corrected value too.
 
 ### 6. One key for each purpose
 
@@ -139,7 +142,7 @@ These nine changes close doors that stood open or make a hidden fault visible. A
 
   | Key today | Its two jobs | In 1.0 |
   |---|---|---|
-  | `RUNTIME_API_TOKEN` | lets the Meeting API start bots; signs the runtime's events | `RUNTIME_CALLBACK_SECRET` signs the events. The runtime, the Meeting API and any receiver of yours hold the same value. At least 32 bytes is our advice, not a condition: with a shorter one the runtime starts and logs a warning |
+  | `RUNTIME_API_TOKEN` | lets the Meeting API start bots; signs the runtime's events | `RUNTIME_CALLBACK_SECRET` signs the events. The runtime, the Meeting API and any receiver of yours hold the same value. Use at least 32 bytes: with a shorter one the runtime starts and logs a warning |
   | `ADMIN_TOKEN` | the administrator's key; the root of each bot's meeting token and Redis password | `MEETING_TOKEN_SECRET` and `BOT_REDIS_PASSWORD_SECRET`, both for the Meeting API, which no longer reads `ADMIN_TOKEN` |
   | `VEXA_ADMIN_API_KEY` in the dashboard | calls the admin API; signs sign-in cookies and the calendar and Zoom sign-in when their own secret is empty | `NEXTAUTH_SECRET` is required and signs all three. `GOOGLE_OAUTH_STATE_SECRET` and `ZOOM_OAUTH_STATE_SECRET` are optional |
 
@@ -170,28 +173,12 @@ These nine changes close doors that stood open or make a hidden fault visible. A
 
 - **To go back:** start the earlier images, or remove the two fields from your request.
 
-### 8. A segment that failed through our own fault is tried again
-
-- **Who notices:** nobody has to act. A piece of a transcript that the server could not store because of its own error used to be
-  dropped. It now waits and is tried again, so text may arrive late instead of never. A piece with a bad signature or form is
-  still refused.
-- **Before you upgrade:** nothing to set. Give Redis some spare memory if it runs near its limit.
-
-  ```bash
-  docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml exec redis redis-cli info memory | grep used_memory_human
-  ```
-
-  If your Redis has a password, add it to the command.
-- **To go back:** start the earlier images. Pieces still waiting may then be dropped.
-
-### 9. A command the bot cannot do answers "not supported"
+### 8. A command the bot cannot do answers "not supported"
 
 - **Who notices:** you, if you send a bot, through its command channel, `chat_read`, `screen_show`, `screen_stop`, `avatar_set` or
   `avatar_reset`. They were accepted and nothing happened. Now the bot answers on its own
-  transcript stream with an `act_result` that holds the name (`action`) and `"outcome": "not_supported"`. It answers the same to `speak`
-  and `speak_audio` where it has no voice, to `speak_audio` with only a link, and to a `chat_send` without an `id` where it cannot
-  write to the chat. The Meeting API keeps the newest answer to each command for an hour, in Redis under
-  `acts:result:<meeting id>:<action>`. No public route sends the five commands above or reads the answer.
+  transcript stream with an `act_result` that holds the name (`action`) and `"outcome": "not_supported"`. The Meeting API keeps it for
+  an hour. No public route sends these commands.
 - **Before you upgrade:** find these commands in your code and treat the answer as final; do not send them again.
 
   ```bash
@@ -200,18 +187,42 @@ These nine changes close doors that stood open or make a hidden fault visible. A
 
 - **To go back:** start the earlier images. The commands are ignored again, without a word.
 
+### 9. The database password is taken as you wrote it
+
+- **Who notices:** you, if the password or the user name of your database has a special character and you wrote it percent-encoded,
+  such as `p%40ss` for `p@ss`, because the services did not connect otherwise. The admin API and the Meeting API now encode it themselves,
+  so the encoded one is refused by the database. A complete address in `DATABASE_URL` is used as it is, and stays encoded.
+- **Before you upgrade:** see whether there is a `%` in it. If you put it there to encode a character, write the plain password when you
+  start 1.0, not before.
+
+  ```bash
+  grep -E '^DB_(USER|PASSWORD)=.*%' deploy/compose/.env | cut -d= -f1
+  ```
+
+  On Helm look at `POSTGRES_PASSWORD` in the Secret named by `postgres.credentialsSecretName`. A flows engine that you
+  [keep](#keep-a-flows-engine-you-already-run) still needs the encoded one.
+- **To go back:** write it percent-encoded again before you start the earlier images.
+
 ## Other changes you may notice
 
 - **`automatic_leave.max_bot_time` works.** It was accepted and ignored; now it sets how long the bot stays in the meeting, in place of
   the deployment's `BOT_MAX_ACTIVE_MS`, and never less than the bot's other timeouts plus a minute. A value that is not a positive whole
-  number of milliseconds is refused with `422`. `no_one_joined_timeout` still ends no meeting by itself.
+  number of milliseconds is refused with `422`. `no_one_joined_timeout` ends a meeting by itself only on Discord.
 - **Webhook bodies are narrower.** They no longer carry `share_grants`, `transcript_viewers`, `auth_userdata_path` or the raw
   calendar event. Your own `metadata` and a recording's `storage_path` come as before.
 - **Status `needs_help` can follow `joining` directly**, and there is a new end reason, `meeting_not_found`. Accept both in your client.
 - **A bot whose page crashes ends its meeting at once**, as `completed`, and `reason` names the crash.
 - **Expired API keys** are no longer listed.
 - **Calendar feeds** up to 10 MB are read (`CALENDAR_MAX_ICS_BYTES`).
-- **Teams** joins a speaker's pauses up to 800 ms.
+- **Teams** joins a speaker's pauses up to 800 ms. `VEXA_CSRC_INACTIVE_MS=400` brings the earlier value back.
+- **A Teams bot left alone** leaves after one silent window when the list of participants shows nobody else.
+- **Google Meet notices**: the bot clicks **Join now** on a notice that notes are being taken. On one that only says the call is recorded
+  or transcribed it asks for a person, unless you set `VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE=1`.
+- **`GET /bots/status`** also lists a bot that waits for a person's help (`needs_help`).
+- **Repeating calendar events** keep the hour of their own time zone when the clocks change. They were stepped in UTC, so a planned call can
+  move by an hour. To move over at a time you choose, set `VEXA_CALENDAR_LOCAL_TIME_FROM` ([Configuration](/configuration#auto-join--calendar-sync)).
+- **On Kubernetes** a bot mounts shared memory of up to 2 GiB, which counts against its memory limit (`workloadResources.meetingBot.memoryMb`).
+  `RUNTIME_K8S_BOT_SHM_SIZE` on the runtime sets another size, and `0` mounts none.
 - **The dashboard** cannot be shown inside a frame of another site.
 - **Signing in to the dashboard** follows the sign-in list of the admin API (`VEXA_SIGNIN_ALLOW`, and what an administrator added to it):
   an address on the list gets an account, any other new address is refused. Existing accounts sign in as before. Without a list nothing changes.
@@ -416,7 +427,7 @@ docker volume rm vexa-v012_agent-workspaces      # cannot be undone
 | Before | In 1.0 |
 |---|---|
 | `TERMINAL_PORT` (Compose) | `DASHBOARD_PORT`, 13000 unless you set it |
-| `HOST_TERMINAL_PORT` (Lite) | `HOST_DASHBOARD_PORT`, 3001 unless you set it. Give it to the command, it is not read from `.env`: `make lite HOST_DASHBOARD_PORT=3999`. While the old setting is still given, the start prints a warning |
+| `HOST_TERMINAL_PORT` (Lite) | `HOST_DASHBOARD_PORT`, 3001 unless you set it. Give it to the command, it is not read from `.env`: `make lite HOST_DASHBOARD_PORT=3999` |
 | `terminal.*` in the Helm values | `dashboard.*` |
 | `VEXA_MAIL_SMTP_*`, `GOOGLE_*`, `MICROSOFT_*` | Same names in `.env`; Compose hands them to the dashboard |
 | — | New: `MEETING_TOKEN_SECRET`, `BOT_REDIS_PASSWORD_SECRET`, `RUNTIME_CALLBACK_SECRET` ([their values](#upgrading-while-bots-run)) |
