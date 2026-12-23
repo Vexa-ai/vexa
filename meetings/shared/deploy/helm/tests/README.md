@@ -10,3 +10,4 @@ What a render must hold, and a run on a locked-down cluster. `run.sh` needs no c
 - `test_image_digests.sh` — Every image can be pinned by digest, and what must be refused is refused
 - `test_redis_security_context.sh` — The Redis pod's and container's rights
 - `test_template.sh` — Everything else a render must hold or refuse: storage, secrets, sign-in, network rules, the runtime and its bots
+- `image_paths.py` — Every module and path the chart runs is in its image, by the image's Dockerfile; `test_template.sh` runs it

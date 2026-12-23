@@ -2703,6 +2703,20 @@ tb "runtime.botKeysConfigMap names the ConfigMap to the runtime" \
   '[ "$(envval RUNTIME_K8S_BOT_KEYS_CONFIGMAP "$(cat "$ckf/KEYS.yaml")")" = "\"my-bot-keys\"" ]'
 tb "the runtime may get that one ConfigMap and do nothing else with any" \
   '[ "$(grep -A2 "resources: .\"configmaps\"" "$ckf/KEYS.yaml" | tr -s " \n" " ")" = " resources: [\"configmaps\"] resourceNames: [\"my-bot-keys\"] verbs: [\"get\"] " ]'
+# Every module and every path the chart starts or copies out of an image is in that image.
+# The password job is rendered by a copy of the chart, as above: the chart itself makes it on an upgrade only.
+cp -R "$CHART" "$ckf/chart"
+printf '{{ include "vexa.postgresPasswordHook" . }}\n' > "$ckf/chart/templates/zz-render-postgres-password-hook.yaml"
+IMG_ALL="$(helm template vexa "$ckf/chart" -n vexa -f "$CHART/values-test.yaml" "${CRM[@]}" --set flows.enabled=true --set flows.mail.enabled=true \
+  --set flows.mail.address=minutes@example.com --set runtime.botSandbox.enabled=true --set runtime.botSandbox.installer.enabled=true)"
+tb "every module and path the chart runs is in its image" \
+  'python3 "$HELM_DIR/tests/image_paths.py" <<< "$IMG_ALL"'
+tb "the check sees the password job and the seccomp installer" \
+  'grep -q "vexa_runtime.ops.pg_password_rotate" <<< "$IMG_ALL" && grep -q "cp /app/vexa_runtime/" <<< "$IMG_ALL"'
+tb "a module the image does not have fails the check" \
+  '! sed "s/vexa_runtime.ops.pg_password_rotate/runtime_gone.pg_password_rotate/" <<< "$IMG_ALL" | python3 "$HELM_DIR/tests/image_paths.py" >/dev/null'
+tb "a path the image does not have fails the check" \
+  '! sed "s#/app/vexa_runtime/backends#/app/src/backends#" <<< "$IMG_ALL" | python3 "$HELM_DIR/tests/image_paths.py" >/dev/null'
 # GET /version answers the release the chart names, whatever tag the images carry.
 VER_OUT="$(ck --set global.imageTag=vOTHER)"
 APP_VER="$(sed -n 's/^appVersion: *"\(.*\)"$/\1/p' "$CHART/Chart.yaml")"
