@@ -1,11 +1,18 @@
-# tests — the O-API-1 behavioral evals (ride gate:python)
+# tests — conformance of the gateway's public edge
 
-- `test_api_surface.py` — api.v1: drives all 10 CORE paths through the TestClient gateway
-  + port-fake meeting-api; asserts 2xx + body conforms to its sealed
-  `#/components/schemas/<Shape>`; auth-negative (no key → 401), invalid key → 401,
-  insufficient scope → 403; on-disk goldens conform; sealed identity is main 1.5.0.
-- `test_ws_protocol.py` — ws.v1: replays subscribe→`Subscribed` ack, forwarded redis
-  payloads → `TranscriptionSegment`/`BotStatus`/`ChatMessage` frames, malformed →
-  `Error` frames, missing key → `missing_api_key` + close 4401; on-disk goldens conform.
+| Suite | What it holds |
+|---|---|
+| `test_api_surface.py` | `api.v1`: each core path answers 2xx with a body that conforms to its sealed schema; no key and an unknown key are 401, a missing scope is 403; the goldens conform |
+| `test_contract_conformance.py` | the reverse direction: everything the sealed `api.v1` promises exists in the implementation |
+| `test_delegated_meeting_reads.py` | a delegated worker reads only the meetings inside its ceiling |
+| `test_gateway_seam.py` | regression guards for the gateway app's public edge |
+| `test_health.py` | `/health` answers in the conforming shape |
+| `test_tracing.py` | trace propagation and structured logs |
+| `test_ws_bot_only_key.py` | a `bot`-only key streams its own meeting over `/ws` and nobody else's |
+| `test_ws_protocol.py` | `ws.v1`: subscribe and its ack, forwarded frames, malformed input, a missing key |
 
-Run: `cd v0.12/gateway/services/conformance && uv run pytest -q`.
+The gateway runs in-process against port fakes; no network and no Docker. From the repository root:
+
+```bash
+cd core/gateway/services/conformance && uv run pytest -q
+```

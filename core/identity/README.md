@@ -3,7 +3,7 @@
 ## Purpose
 The identity lane owns **who you are** and **what you may do** for the whole platform: it
 authenticates opaque API tokens to a `User`, decides ownership/scope access (default-deny, P20),
-and brokers scoped credentials. It exists TWICE on purpose — the live DB-backed
+and brokers scoped credentials. It has two parts — the live DB-backed
 `services/admin-api` (users · scoped tokens · `/internal/validate`, the one auth oracle) and the
 pure, DB-free `src/identity_core` reference library — both honoring the frozen `identity.v1` wire
 shape. Python because the gate stack (`gate:python` / `gate:stack`) and the admin-api token model
@@ -19,9 +19,14 @@ already live here.
 | produces | `core/agent`, `core/runtime` consumers | `identity.v1` `ScopedToken` value object | validated subject + scopes + expiry — the identity that travels in a worker's `env` |
 
 ## Contracts
-**Owns:** [`core/identity/contracts/identity.v1`](contracts/identity.v1) — `ScopedToken`,
-`AccessDecision`, `ResourceKind` (sealed in the registry `contracts.seal.json`; goldens under
-`contracts/identity.v1/golden/`).
+**Owns**, each sealed in the root `contracts.seal.json`, with goldens beside the schema:
+
+- [`identity.v1`](contracts/identity.v1) — `ScopedToken`, `AccessDecision`, `ResourceKind`.
+- [`delegation.v1`](contracts/delegation.v1) — the short-lived token a worker presents as the person it
+  acts for; agent-api mints it, identity verifies it.
+- [`signin.v1`](contracts/signin.v1) — sign-in admission and the administrator claim, between the
+  terminal's server and admin-api.
+
 **Consumes:** none — identity is the root of the trust graph; it reads no other lane's `*.v1`.
 
 ## Isolated evaluation
@@ -30,15 +35,8 @@ already live here.
   ```bash
   uv run pytest -q
   ```
-- **`services/admin-api/tests/`** — the Group-1 backing-stack evals (L3 integration, testcontainers
-  PG + Redis; skip cleanly if docker is absent):
+- **`services/admin-api/tests/`** — the service's own suite; the tests that need Postgres or Redis start
+  them with testcontainers and skip when Docker is absent:
   ```bash
   cd services/admin-api && uv run pytest -q     # or: pnpm gate:stack
   ```
-
-## Status
-- ✅ delivered — `identity.v1` sealed (`ScopedToken` · `AccessDecision` · `ResourceKind`) + goldens
-- ✅ delivered — `identity_core`: scoped tokens, `canAccess` default-deny owner-only policy (P20), `SecretsPort` broker (P15)
-- ✅ delivered — `admin-api`: 3 auth tiers, `/internal/validate` fail-closed oracle, scoped-token minting
-- ✅ delivered — Group-1 stack evals (PG schema convergence, redis usage classes, admin-api flow)
-- ⬜ planned — map the authed `user_id` → the agent `subject` (`subject = u_<user_id>`) so one user ⇒ one workspace + agents + meetings + routines

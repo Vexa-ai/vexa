@@ -1,8 +1,23 @@
-# tests — the Group-1 backing-stack evals (gate:stack)
+# tests — admin-api
 
-Autonomous testcontainers evals — ephemeral Postgres + Redis, no live bbb stack, no meetings.
-`conftest.py` owns the PG/Redis fixtures and the skip-if-docker-absent guard (mirrors
-`runtime/tests/test_docker_backend.py`). O-STACK-1 `test_stack_postgres.py`, O-STACK-2
-`test_stack_redis.py`, O-STACK-3 `test_stack_admin_api.py`.
+Most files drive the app or one of its modules in-process; each file's docstring says what it holds.
+The groups, by file name:
 
-_Governed by `docs/docs/governance/architecture.mdx` (P1–P12). This folder owns one concern; its public surface is its `index`/contract; it may depend only on what the dependency-rules allow._
+| Files | What they cover |
+|---|---|
+| `test_stack_*`, `test_*_pg.py` | the schema, its migrations and the main flows against real Postgres and Redis |
+| `test_validate_*`, `test_internal_validate_*` | the `/internal/validate` oracle: keys, delegation tokens, revocation, lock waits |
+| `test_internal_*` | the other internal-tier routes and who may call them |
+| `test_signin_*`, `test_claim_code.py`, `test_bootstrap_admin.py`, `test_admin_account.py`, `test_session_credential.py`, `test_connect.py` | sign-in, the administrator claim and sessions |
+| `test_admin_user_*`, `test_test_users.py`, `test_email_*` | the admin tier's user routes and address handling |
+| `test_bot_*`, `test_capture_signal*`, `test_guest_prelobby_failure_policy.py` | what a bot launch is told: limits, flags, failure policy |
+| `test_person_*`, `test_user_*`, `test_model_*`, `test_default_model_field.py`, `test_calendar_*`, `test_transcription_*`, `test_notification_policy.py`, `test_presence_setting.py`, `test_public_profile.py` | settings of a person and of the deployment |
+| `test_workspace_*`, `test_writable_workspaces.py`, `test_delegation_workspaces.py`, `test_orgs_*` | workspace and organisation membership |
+| `test_schema_sync_*`, `test_migrate_oneshot.py`, `test_boot_db_retry.py`, `test_db_pool.py`, `test_concurrent_index_pg.py`, `test_config_contract.py`, `test_health.py`, `test_trace_obs.py` | boot, schema convergence, configuration, health and tracing |
+
+`conftest.py` starts the ephemeral Postgres and Valkey containers and skips the tests that need them
+when Docker is absent.
+
+```bash
+cd core/identity/services/admin-api && uv run pytest -q
+```

@@ -1,120 +1,126 @@
-# meetings/eval — the L4 live+eval gate
+# meetings/eval — live and offline evaluation of the meetings domain
 
-_Governed by `docs/docs/governance/architecture.mdx` (validation pyramid: L1 contract → L2 unit → L3 integration → **L4 live+eval**). This is the meetings domain's L4: a real meeting, scored._
+The meetings domain's L4 in the validation pyramid (L1 contract → L2 unit → L3 integration → L4
+live+eval, `docs/docs/governance/architecture.mdx`): a real meeting, scored. Beside it, tools to debug a
+transcript offline from a recorded signal.
 
-> **Offline, no live meeting?** See **[`COUNTING-FIXTURES.md`](COUNTING-FIXTURES.md)** — a deterministic
-> 1..N counting oracle (TTS → STT → the real transcript pipeline) that runs autonomously any time and
-> attributes any loss to the exact stage. Proven: the **gmeet downstream is lossless @ 1-500 scale**; loss is
-> upstream STT. (This live harness below adds the real bot capture/diarization the offline path can't.)
+| Part | What it is |
+|---|---|
+| `bin/eval.sh`, `src/` | the harness: speaker bots, scoring, replay and debugging (this page) |
+| [`BASELINE.md`](BASELINE.md) | recorded scores per lane that later runs must not regress (`gate:eval-baseline`) |
+| [`COUNTING-FIXTURES.md`](COUNTING-FIXTURES.md) | an offline 1..N counting oracle through TTS, STT and the collector |
+| [`call-e2e/`](call-e2e/) · [`voice-note-e2e/`](voice-note-e2e/) | end-to-end runs of a call and of a voice note, on a Docker host |
+| [`mixed-ui/`](mixed-ui/) | viewers and replay tools for the Teams CSRC lane |
+| [`namer-corpus/`](namer-corpus/) | replays recorded attribution inputs through the speaker namer and scores it |
+| [`replay-fixture/`](replay-fixture/) | small committed fixtures for the offline checks |
 
-A **contract-driven, self-oracling** end-to-end validator. It doesn't touch internals —
-it drives whatever Vexa the bots are pointed at through the **public service API**, and
-carries its own ground truth + scoring. So it validates the **live 0.11 deployment today**
-(to set a baseline) and the **0.12 stack as it lands** — same harness, same truth, same
-metrics.
+## Commands — `./bin/eval.sh <cmd>`
 
-## How it works
-
-Service **test-account bots** join a live meeting and speak **known TTS clips** on a dialed
-timeline (length + overlap), logging ground truth; then the captured `transcript.v1` is
-scored against that truth. No human admits anyone; the leakage check is content-based (a
-clip literally says *"Boris here…"*), so it's robust under fuzzy overlap timing.
-
-```
-launch ─► bots join + transcribe (staggered, IP-safe)
-drive  ─► bots speak the timeline  → truth.jsonl (who said what, when)
-judge  ─► read transcript.v1, score vs truth → completeness · leakage · attribution
-```
-
-## The acceptance contract (what the system-under-test must expose)
-
-The harness couples to the deployment through exactly four operations — **this is the
-public surface `meetings/services/meeting-api` must satisfy** (the validator defines the API,
-contract-first):
-
-| op | endpoint | purpose |
+| Command | What it does | Needs |
 |---|---|---|
-| launch | `POST /bots` `{platform, native_meeting_id, bot_name, language, task}` | spawn a bot (→ runtime kernel) |
-| admit  | `GET /bots` (X-API-Key) → `[{native_meeting_id, status}]` | admission signal (`active`) |
-| drive  | `POST /bots/{platform}/{native}/speak` `{audio_base64, format, sample_rate}` | drive a bot mic |
-| read   | `GET /transcripts/{platform}/{native}` → `{ segments: [transcript.v1] }` | read the transcript |
+| `launch` | sends the speaker bots into a meeting, staggered | settings file, a person |
+| `drive` | makes the admitted bots speak a timeline; writes `truth.jsonl` | settings file, a person |
+| `judge` | scores the transcript against that truth | settings file |
+| `noise` | one bot plays short noise bursts, to provoke active-speaker flicker | settings file, a person |
+| `corpus` | regenerates the clip pools (`FORCE_REGEN=1`) | settings file with `DG_KEY` |
+| `observe [platform] [native]` | watches a session live: forming, confirmed, lost, hijacked | a local desktop |
+| `replay <signal.jsonl>` | feeds a recorded signal into the desktop ingest at its original pace (`SPEED`, `REPLAY_PLATFORM`, `REPLAY_NATIVE`) | a local desktop |
+| `analyze <platform> <native>` | scores one transcript: mid-sentence cuts, duplicates, unbound speakers, wrong names, hijacks; one `SCORE` line | a local desktop |
+| `capture <signal.jsonl>` | checks the recorded signal itself: which channels arrived, silence, stalls | the file |
+| `benchmark <signal.jsonl> [platform] [native]` | re-transcribes the whole recording and compares: recall, lost and misplaced spans; one `BENCH` line | a local desktop, STT |
+| `replay-test` | the deterministic offline replay (`gate:replay`) | nothing |
+| `flag-test` | the offline flag → store → replay-routing check | nothing |
 
-So **0.12's bot is "done" when its live scores ≥ the 0.11 baseline** — objective, not "it compiles."
+"A local desktop" is [`@vexa/desktop`](../services/desktop): ingest on `ws://localhost:9099`, transcripts
+on `http://localhost:8056`. STT is `TRANSCRIPTION_SERVICE_URL` and `TRANSCRIPTION_SERVICE_TOKEN`.
 
-## Run it
+## Score a live meeting
 
-Secrets + clip pools live OUTSIDE the repo (real transcripts are sensitive):
+Speaker bots join a real meeting and speak known clips on a timeline you set, logging who said what and
+when. The captured `transcript.v1` is then scored against that truth. The leakage check reads the
+content (a clip says *"Boris here…"*), so it holds under inexact overlap timing.
 
-```bash
-cd meetings/eval
-export SECRETS=~/vexa-test-rig/secrets.env      # VEXA_BASE, TRANSCRIPTS_BASE, NATIVE_ID, TOK_*
-export EVAL_CACHE=~/vexa-test-rig/cache          # the 9 cached TTS voices (no Deepgram per run)
-./bin/eval.sh launch                             # send the speaker bots in (staggered)
-GAP_MEAN=-0.5 DURATION_S=180 ./bin/eval.sh drive # bots speak ~3 min; ground truth → truth.jsonl
-./bin/eval.sh judge                              # the 3 metrics vs ground truth
-```
-
-Dials (all env): speakers = which `TOK_*` are set; overlap = `GAP_MEAN` (lower/negative =
-more overlap); length set at corpus-gen time (`LEN_*`); `DURATION_S`, `STAGGER_S`. Vary ONE
-dial at a time to compare runs.
-
-## The three metrics (`judge`)
-1. **COMPLETENESS** — was each truth turn transcribed at all (any label)?
-2. **LEAKAGE** — does a segment's CONTENT self-ID a speaker ≠ its label?
-3. **ATTRIBUTION** — of named segments, label == true speaker (precision + unknown%).
-
-## Invariants
-- **Service test accounts only**, staggered launches — never burst joins (egress IP safety).
-- `secrets.env`, `cache/`, `truth*.jsonl` stay **out of the repo** (git-ignored).
-- A speaker never overlaps itself — every overlap is two different people.
-- Not a workspace package (a CLI harness, run directly) — exempt from `gate:exports`/`gate:node`.
-
-## Telemetry · replay · bug-flag (Group 8 — O-TEL-1/2/3)
-
-Turns a **live meeting bug into a reproducible OFFLINE test**. The raw signal is teed at the bot's
-capture bridge (`services/bot/src/capture-bridge.ts`, the `TelemetrySink` port) as
-[`captured-signal.v1`](../contracts/captured-signal.v1); a stored signal replays through the EXACT
-pipeline; analyze.mjs auto-flags defects as [`flagged-issue.v1`](../contracts/flagged-issue.v1) that
-route back to the replay.
-
-**O-TEL-2 — deterministic replay (the `gate:replay` target).** A small golden captured-signal.v1
-fixture (`replay-fixture/session.captured-signal.jsonl`) replays through the real `@vexa/gmeet-pipeline`
-lane (deterministic mock STT, no model, no server) → the same transcript structure every time. The
-runner lives in the bot package (where the lane resolves); the **exact command** the orchestrator
-wires for `gate:replay`:
+The settings file and the clips stay outside the repository:
 
 ```bash
-pnpm --filter @vexa/bot run replay        # from the repo root (v0.12/)
-# equivalently:  cd meetings/services/bot && npx tsx src/replay.test.ts
-# or via this harness:  ./bin/eval.sh replay-test
+cd core/meetings/eval
+cp secrets.env.example "$SECRETS"      # then fill it in; SECRETS is a path of your own
+export SECRETS EVAL_CACHE              # EVAL_CACHE: the directory of generated clips
+./bin/eval.sh launch
+GAP_MEAN=-0.5 DURATION_S=180 ./bin/eval.sh drive
+./bin/eval.sh judge
 ```
 
-It asserts: same input ⇒ same output (run twice, byte-identical), the expected Alice→Bob→Alice
-segmentation/attribution from the captured glow names, and transcript.v1-validity.
+The dials are environment variables; change one at a time to compare runs. Speakers: which `TOK_*` are
+set. Overlap: `GAP_MEAN` (lower or negative means more overlap). Clip length: `LEN_*`, when the clips are
+generated. Also `DURATION_S` and `STAGGER_S`.
 
-**`replay` now takes a captured-signal.v1 OR a legacy tape** (auto-detected) and re-sends it into a
-LIVE desktop ingest (re-encoded to the `@vexa/capture-codec` wire) — the server-backed twin of the
-offline gate. Watch the result with `observe`.
+`judge` reports three metrics:
 
-**O-TEL-3 — flag→store→surface→replay-routing.** `analyze.mjs --flag-issues` emits flagged-issue.v1
-records (issue_type from its mis-attribution / oversegmentation oracles); `src/flag-store.mjs` is the
-flag store + system queue + `routeToReplay`. The offline eval:
+1. **Completeness** — was each spoken turn transcribed at all, under any name?
+2. **Leakage** — does a segment's content name a speaker other than its label?
+3. **Attribution** — of the named segments, how many carry the true speaker, and how many are unknown?
+
+The harness uses only the public API, so it runs against any deployment:
+
+| Step | Endpoint |
+|---|---|
+| launch | `POST /bots` `{platform, native_meeting_id, bot_name, language, task}` |
+| admission | `GET /bots` → `[{native_meeting_id, status}]` |
+| drive | `POST /bots/{platform}/{native}/speak` `{audio_base64, format, sample_rate}` |
+| read | `GET /transcripts/{platform}/{native}` → `{segments: [transcript.v1]}` |
+
+Use test accounts of your own and keep the staggered launches: a burst of joins from one address gets
+the bots refused.
+
+## Debug a transcript offline
+
+1. **Record.** A bot started with `VEXA_CAPTURE_SIGNAL=1`, or for an account or deployment where signal
+   capture is on, stores what it captured as [`captured-signal.v1`](../contracts/captured-signal.v1).
+   `replay` also reads the older `capture.v1` tapes.
+2. **Check the signal.** `capture` first: a silent or missing channel is a capture fault, not a pipeline
+   one.
+3. **Reproduce.** `replay` the file into a local desktop, then `analyze`. The file is the regression
+   test.
+4. **Fix and repeat.** Mid-sentence cuts and duplicates should fall without new unbound speakers or
+   merged ones. Cuts are fixed in the segmenter ([`mixed-pipeline`](../modules/mixed-pipeline)), not by
+   merging text afterwards: by then Whisper has already seen the broken context.
+5. **Check for loss.** `benchmark` compares the live transcript with a full re-transcription. On clips
+   that repeat, a repeated phrase can hide a loss in the overall recall; read the `misplaced` count and
+   the `LOST` lines of `observe` as well.
+
+Many short segments are not a defect in themselves: in a lively call about half the turns are three
+words or fewer.
+
+## Steps that need a person
+
+An automated run cannot do these, so stop and wait for them:
+
+- **Capturing from the extension.** Join the meeting in Chrome, in the web client. Click the Vexa
+  toolbar icon on that tab and press Start. Only that click grants the tab's audio, and it is lost on
+  every reload of the tab or the extension; without it the session shows hints and no audio.
+- **Admitting bots.** Let the `spk-*` bots in from the lobby as they appear.
+
+## Offline checks
+
+The two that need no meeting, model or server, from the repository root:
 
 ```bash
-node eval/flag.test.mjs        # or ./bin/eval.sh flag-test  (offline, no meeting, no secrets)
-FLAG_SIGNAL=<captured-signal.jsonl> ./bin/eval.sh analyze <p> <native> --flag-issues   # auto-flag a live/replayed transcript
+pnpm --filter @vexa/bot run replay        # replays the committed signal through the real pipeline
+node core/meetings/eval/flag.test.mjs     # flagged-issue.v1 → store → replay route
 ```
 
-## Live companion — `observe` ([`src/observe.mjs`](src/observe.mjs))
+`replay` runs the fixture twice with a fixed STT stand-in and asserts identical output, the expected
+speaker order and conformance to `transcript.v1`.
 
-Where `launch/drive/judge` **score** a synthetic run against ground truth, the live observer
-**watches** a real session's transcript *dynamics* as they stream — `forming → confirm`,
-per-segment gap, the oversegmentation % (≤3-word fragments), the warm-up (time to first
-confirm), and a lost-transcript monitor (`⚠ LOST` = pending shown then cleared without
-confirming). No secrets, no deps (Node's built-in `WebSocket`, taps the local desktop `/ws`):
+To file defects from a transcript as [`flagged-issue.v1`](../contracts/flagged-issue.v1) records that
+point at the signal they came from:
 
 ```bash
-pnpm observe <platform> <native_meeting_id>            # from the repo root
-./bin/eval.sh observe <platform> <native_meeting_id>   # or from here — e.g. youtube 53yPfrqbpkE
-pnpm observe                                           # watch ALL sessions
+FLAG_SIGNAL=<signal.jsonl> ./bin/eval.sh analyze <platform> <native> --flag-issues
 ```
+
+## What stays out of the repository
+
+The settings file, clips, recorded signals, `truth*.jsonl` and any transcript of a real meeting. The
+harness is not a workspace package; run it directly.

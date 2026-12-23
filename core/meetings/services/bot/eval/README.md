@@ -1,62 +1,81 @@
-# @vexa/bot — eval (the bot-local L4 harness)
+# @vexa/bot — eval
 
-Validate + stress-test the **standalone carved bot** against a **live Google Meet**, with synthetic
-speaker-bots, a **live eyeball viewer**, and an **autonomous PASS/FAIL verdict**. The bot is treated as
-a **module whose only difference is it's a runnable service**: one command in, one verdict out.
+Runs the bot image as a standalone container against a live Google Meet, with synthetic speakers, a
+live viewer and a PASS/FAIL verdict. It reuses the shared [`meetings/eval`](../../../eval) harness and
+adds the runner, the viewer and the verdict. Two more tools here need no meeting: they measure the
+transcription lanes and the STT filters against a real STT service.
 
-It reuses the shared `meetings/eval` machinery in place (speakers · launch · drive · corpus · noise ·
-analyze · judge · read-redis-transcript) — nothing is forked — and adds only the bot-targeted runner,
-the viewer, and the verdict/attribution glue.
+| File | What it does |
+|---|---|
+| `run.sh` | the whole run: viewer → bot → feed → speakers → score → verdict |
+| `viewer/` | a page with the transcript, the lifecycle and the verdict, fed over HTTP |
+| `feed.mjs` | copies the bot's lifecycle log and its transcript stream to the viewer |
+| `verdict.mjs` | scores with `analyze.mjs` and `judge.py` against [`BASELINE.md`](../../../eval/BASELINE.md); exits 0 or 1 |
+| `attribute.mjs` | on a failure, names the package the failing metric points at |
+| `verify.sh` | offline self-test of the verdict: a clean fixture passes, a mislabelled one fails |
+| `guarantee.ts` | replays a synthetic multi-speaker fixture through a platform's real lane, with an injected STT fault; reports latency, completeness and attribution |
+| `confidence.ts` | records what an STT returns per segment and scores candidate confidence rules on it |
+| `config.env.example` | settings of a run; copy to `config.env` (ignored by git) |
 
-## One command
+## Run it against a meeting
 
-```bash
-make -C meetings/services/bot/eval run MEETING=rvf-kywf-pxb
-# or, as a one-liner subagent:  "validate bot standalone + rvf-kywf-pxb"  (see ../RUNBOOK.md)
-```
+You need:
 
-What it does: starts the **viewer** (`http://localhost:8090`) → spawns the bot on **bbb** into the Meet
-→ bridges its `lifecycle.v1` + `transcript.v1` live to the viewer → (you admit `vexa-0.12-bot` once) →
-drives synthetic speakers from the Vexa cloud → scores the bot's transcript vs `BASELINE.md` → prints
-`VERDICT PASS|FAIL` (and the suspected upstream brick on red). Full procedure + prereqs: `**RUNBOOK.md`**.
-
-## Pieces
-
-
-| File                                      | Role                                                                                                                                                                     |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `run.sh`                                  | the orchestrator (viewer + bot-on-bbb + feed bridge → drive → score → verdict). `make run MEETING=<id>`.                                                                 |
-| `viewer/server.mjs` · `viewer/index.html` | the live eyeball — a dumb SSE sink (POST `/lifecycle` `/transcript` `/verdict`) + a 1-page UI: transcript feed · lifecycle timeline · verdict banner. No deps, no build. |
-| `feed.mjs`                                | bbb→viewer bridge: `docker logs -f` → `/lifecycle`; poll the `transcription_segments` redis stream (via the reused `read-redis-transcript.mjs`) → `/transcript`.         |
-| `verdict.mjs`                             | the autonomous oracle: runs `analyze.mjs` (SCORE) + `judge.py` (JUDGE) vs `BASELINE.md` → one PASS/FAIL, POSTs the banner, exits 0/1.                                    |
-| `attribute.mjs`                           | on red, maps the failing metric → the upstream `@vexa/*` brick + the offline `gate:replay` repro command.                                                                |
-| `verify.sh`                               | offline self-test of the oracle (clean→PASS, misattr→FAIL→brick). `make verify`.                                                                                         |
-| `RUNBOOK.md`                              | the full self-contained procedure the validator agent follows.                                                                                                           |
-| `config.env.example`                      | bbb topology + secrets path + run knobs. `cp` → `config.env` (gitignored).                                                                                               |
-
-
-## Verify offline (no meeting, no bbb)
+- a Docker host you reach over ssh (`BBB_HOST` in `config.env`), running the compose stack and holding the
+  bot image (`BOT_IMAGE`). `VEXA_NET`, `REDIS_CONTAINER` and `RUNTIME_CONTAINER` name the stack's
+  network and containers;
+- a settings file for the speakers (`SECRETS`), as in
+  [`secrets.env.example`](../../../eval/secrets.env.example), with the tokens of the accounts that own the
+  speaker bots, and the generated clips. Never commit or print the tokens. Without the file the run
+  skips the speakers: talk in the meeting yourself, and read the result as a smoke test.
 
 ```bash
-make -C meetings/services/bot/eval verify     # gates: clean fixture → PASS, misattr fixture → FAIL → brick
-PORT=8097 node viewer/server.mjs &            # then curl /lifecycle /transcript /verdict and open :8097
+cp core/meetings/services/bot/eval/config.env.example core/meetings/services/bot/eval/config.env
+make -C core/meetings/services/bot/eval run MEETING=<meeting-id>
 ```
 
-## The verdict (gmeet lane, from `meetings/eval/BASELINE.md`)
+The run prints one marker per phase:
 
-HARD: `misattr=0` · `dup=0` · `seg_N=0` (fully speaker-bound) · `leakage=0` · `hijack=0` (noise lane).
-SOFT: oversegmentation `midcut/segments ≤ 10%`. `completeness`/`attribution_pct` are reported, not
-hard-gated (attribution over-counts under `/speak` latency — Learning #18). `0 segments` ⇒ FAIL.
+1. `EYEBALL: http://localhost:8090` — open the viewer (`VIEWER_PORT`).
+2. `ADMIT: …` — a person lets the bot, and on a first run the speakers, in from the lobby.
+3. `[run] bot is ACTIVE` — the speakers start.
+4. `VERDICT PASS` or `VERDICT FAIL`, with the metrics.
 
-## Separating concerns (debug the right module)
+The bot gets no callback URL, so its lifecycle comes from its log. The transcript is read from the
+`transcription_segments` stream. Results are written to `/tmp/bot-eval-<meeting-id>.*`.
 
-A red verdict points at ONE brick (`attribute.mjs`): join → `@vexa/join`; silent → capture /
-`@vexa/gmeet-capture`; no text → `@vexa/transcribe-whisper`; misattr/overseg → `@vexa/gmeet-pipeline`.
-Reproduce it OFFLINE + deterministically through the real pipeline — no live Meet, no STT, no server —
-with `pnpm --filter @vexa/bot run replay` (`gate:replay`, `../src/replay.test.ts`).
+## The verdict
 
-## Prereqs (brief — full list in RUNBOOK.md)
+- **Must be zero:** wrong names, duplicates, unbound speakers, leakage, and hijacks in a noise run.
+- **At most 10%:** segments cut mid-sentence.
+- **Reported only:** completeness and attribution percentage; delays in `/speak` shift the truth timeline
+  and distort attribution.
+- No segments at all is a failure.
 
-`ssh bbb` + `vexaai/vexa-bot:v012` present; compose stack up on bbb (redis `vexa-redis-1`, runtime
-`vexa-runtime-api-1`, net `vexa_vexa`); `$SECRETS` (default `~/vexa-test-rig/secrets.env`) with
-`VEXA_BASE`, `PLATFORM`, `NATIVE_ID`, prod `TOK_A..H` (decrypt from `~/dev/vexa-secrets`, never commit).
+A PASS covers what the metrics measure. It says nothing about recording upload, or about words lost in
+transcription beyond the completeness figure.
+
+## When it fails
+
+| Symptom | Look at |
+|---|---|
+| never `active` | `@vexa/join`, `@vexa/remote-browser` |
+| `active`, no audio | the capture bridge, `@vexa/gmeet-capture` |
+| audio, no text | `@vexa/transcribe-whisper` |
+| wrong names, unbound speakers, cuts, hijacks | `@vexa/gmeet-pipeline` |
+
+Reproduce it offline through the real pipeline with `pnpm --filter @vexa/bot run replay`.
+
+## Without a meeting
+
+```bash
+make -C core/meetings/services/bot/eval verify     # the verdict's self-test
+make -C core/meetings/services/bot/eval viewer     # the viewer alone
+
+cd core/meetings/services/bot
+STT_URL=<url> STT_TOKEN=<token> npx tsx eval/guarantee.ts --fixture <dir> --platform google_meet --fault none
+STT_URL=<url> STT_TOKEN=<token> npx tsx eval/confidence.ts --set <name> --out rows.jsonl --nonspeech
+```
+
+The header of each script lists its options and its fixture format. Use synthetic voices, and keep any
+output that holds text out of the repository.

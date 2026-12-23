@@ -32,11 +32,19 @@ meet **only at the gateway**, over published contracts (`transcript.v1`, `api.v1
 
 ## Contracts
 
-**Owns:** [`transcript.v1`](contracts/transcript.v1) · [`lifecycle.v1`](contracts/lifecycle.v1) ·
-[`acts.v1`](contracts/acts.v1) · [`webhook.v1`](contracts/webhook.v1) ·
-[`captured-signal.v1`](contracts/captured-signal.v1) · [`flagged-issue.v1`](contracts/flagged-issue.v1) ·
-[`invocation.v1`](contracts/invocation.v1) (sealed in the root `contracts.seal.json`; `webhook`/
-`flagged-issue` still UNSEALED).
+**Owns**, each sealed in the root `contracts.seal.json`:
+
+- the bot: [`invocation.v1`](contracts/invocation.v1) · [`lifecycle.v1`](contracts/lifecycle.v1) ·
+  [`acts.v1`](contracts/acts.v1) · [`bot-hot.v1`](contracts/bot-hot.v1) ·
+  [`session-profile.v1`](contracts/session-profile.v1)
+- the transcript: [`transcript.v1`](contracts/transcript.v1) ·
+  [`transcription-language.v1`](contracts/transcription-language.v1)
+- the native Zoom SDK runtime: [`sdk-join.v1`](contracts/sdk-join.v1) ·
+  [`sdk-capture.v1`](contracts/sdk-capture.v1)
+- outward: [`webhook.v1`](contracts/webhook.v1) · [`service-authority.v1`](contracts/service-authority.v1)
+- diagnosis: [`captured-signal.v1`](contracts/captured-signal.v1) ·
+  [`flagged-issue.v1`](contracts/flagged-issue.v1)
+
 **Consumes:** [`runtime/contracts/runtime.v1`](../runtime/contracts/runtime.v1) ·
 [`runtime/contracts/schedule.v1`](../runtime/contracts/schedule.v1) ·
 [`gateway/contracts/api.v1`](../gateway/contracts/api.v1).
@@ -51,12 +59,3 @@ meet **only at the gateway**, over published contracts (`transcript.v1`, `api.v1
   replay, `gate:replay`); `node eval/flag.test.mjs` (flag→store→route).
 - **L4 live+eval** — [`eval/`](eval/README.md): real bots join a live meeting, speak known clips, and
   score the resulting transcript (`./bin/eval.sh launch|drive|judge`).
-
-## Status
-
-- ✅ delivered — 7 owned contracts published + sealed (webhook/flagged-issue UNSEALED in dev)
-- ✅ delivered — meeting-api unified modular monolith (lifecycle FSM · bot_spawn · folded-in collector · recordings)
-- ✅ delivered — bot capture pipeline (gmeet/teams/zoom capture · whisper STT · recording · capture bridge tee)
-- ✅ delivered — desktop single-process host (gmeet subset)
-- ✅ delivered — L4 live eval harness + deterministic offline replay + flag→replay routing
-- 🟡 partial — webhooks + scheduling library bricks present, not yet on the unified app's HTTP path
