@@ -32,6 +32,13 @@ pactl load-module module-null-sink sink_name=tts_sink \
 pactl load-module module-remap-source master=tts_sink.monitor source_name=virtual_mic \
   source_properties=device.description="VirtualMicrophone" 2>/dev/null || true
 pactl set-default-source virtual_mic 2>/dev/null || true
+# Screen recording (RECORD_VIDEO, off by default): the browser plays into a sink of its own, whose
+# monitor the recorder reads. The bot's speech keeps going to tts_sink by name.
+case "${RECORD_VIDEO:-}" in 1|true|yes|on)
+  pactl load-module module-null-sink sink_name=record_sink rate=48000 channels=2 \
+    sink_properties=device.description="RecordSink" 2>/dev/null || true
+  pactl set-default-sink record_sink 2>/dev/null || true;;
+esac
 pactl set-sink-mute tts_sink 1 2>/dev/null || true
 pactl set-source-mute virtual_mic 1 2>/dev/null || true
 

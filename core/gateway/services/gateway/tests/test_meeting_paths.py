@@ -39,7 +39,8 @@ _VALUES = {"platform": "google_meet", "native_meeting_id": "abc-defg-hij", "meet
            "recording_id": "34", "media_file_id": "56", "calendar_id": "work-1",
            "grant_id": "a1b2c3d4", "viewer_id": "78", "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
            "session_id": "0123456789abcdef0123456789abcdef",
-           "account_id": "fedcba9876543210fedcba9876543210", "path": "app/ui.js"}
+           "account_id": "fedcba9876543210fedcba9876543210", "path": "app/ui.js",
+           "name": "playlist.m3u8"}
 
 
 def _fill(template: str, **override: str) -> str:

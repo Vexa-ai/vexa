@@ -634,6 +634,10 @@ these are preserved **through the gateway**, not only on a direct hit, so browse
 `download=1` for `Content-Disposition: attachment` (same ownership check; the filename carries the
 real container's extension).
 
+A deployment that sets `RECORD_VIDEO` also records the screen. Such a recording carries
+`playback_url.hls`: `GET /recordings/{recording_id}/hls/playlist.m3u8`, whose parts are read on the same
+path with the same key.
+
 ## How it works
 
 1. **Gateway.** Your request reaches the gateway with `X-API-Key`. The gateway checks the key with

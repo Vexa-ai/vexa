@@ -1,92 +1,91 @@
 /**
- * Recording wiring (2b) — the server-side ffmpeg-for-all capture path.
+ * Screen recording — the meeting as the bot's display shows it, with its sound, as live HLS.
  *
- * ONE ffmpeg (RecordingCaptureService) captures the meeting audio (record_sink.monitor) — plus the
- * bot's Xvfb display when the invocation asks for video — and writes live MPEG-DASH. It is the SOLE
- * recording path for both audio-only and A+V meetings: no browser MediaRecorder, no separate x11grab.
+ * Off unless the deployment sets RECORD_VIDEO; then every meeting that is recorded also gets its
+ * picture. It runs beside the audio recording (recording.ts), which stays as it is and creates the
+ * recording this one adds to. Best-effort: a fault here never changes how the bot joins or leaves.
  *
- * Because each bot runs in its own container with its own Xvfb, concurrent bots never capture each
- * other's screen — the shared-display cross-contamination of the pre-restructure design cannot occur.
- *
- * Gating: recordingEnabled always records audio; captureModes including "video" adds the display.
- * L4-gated (needs ffmpeg + PulseAudio + a live X display) — exercised on the VM run, not unit tests.
- * Every path here is best-effort: a recording fault must never change the bot's join/leave/exit.
+ * Needs ffmpeg, the X display and the `record_sink` PulseAudio sink that the bot's entrypoint adds
+ * when RECORD_VIDEO is on, so what it captures is proven only in the bot image.
  */
 import * as fs from 'fs';
 import { RecordingService, RecordingCaptureService } from '@vexa/recording';
 import type { Invocation } from './config.js';
 
-/** True when this invocation asks the recording to also capture the display (recording on + "video"). */
-export function wantsVideoCapture(inv: Invocation): boolean {
-  return !!inv.recordingEnabled && Array.isArray(inv.captureModes) && inv.captureModes.includes('video');
+/** The deployment turned video on, and this meeting is recorded. */
+export function wantsVideoCapture(inv: Invocation, env: NodeJS.ProcessEnv = process.env): boolean {
+  const on = ['1', 'true', 'yes', 'on'].includes((env.RECORD_VIDEO ?? '').trim().toLowerCase());
+  return on && !!inv.recordingEnabled && !!inv.captureModes?.includes('video');
 }
 
-/**
- * Start ffmpeg-for-all recording: one RecordingCaptureService captures the meeting audio
- * (record_sink.monitor) — plus the Xvfb display when `withVideo` — and writes live MPEG-DASH. Each
- * DASH file uploads to the recordings `/dash` endpoint as it lands (serialized), and a final manifest
- * upload (is_final) flips the recording COMPLETED. Returns an idempotent best-effort stop.
- *
- * Call from pipeline.start() (post-admission) so capture begins once the live meeting is rendering;
- * call the returned stop from pipeline.stop() and again in the composition-root teardown (no-op after
- * the first call).
- */
-export function startFfmpegRecording(inv: Invocation, withVideo: boolean, log: (m: string) => void): () => Promise<void> {
-  const meetingId = inv.meeting_id ?? 0;
-  const sessionUid = inv.connectionId ?? inv.nativeMeetingId ?? 'session';
-  const url = inv.recordingUploadUrl;
-  const hlsUrl = url ? url.replace(/\/upload$/, '/hls') : undefined; // sibling of the chunk endpoint
-  const token = inv.internalSecret ?? '';
-  const uploader = hlsUrl ? new RecordingService(meetingId, sessionUid) : null;
+/** The part of RecordingCaptureService this uses; tests give a fake. */
+export interface Capture {
+  start(): void;
+  stop(): Promise<void>;
+  cleanup(): Promise<void>;
+  getStartTime(): number;
+  getPlaylistPath(): string;
+}
+
+export interface VideoRecordingDeps {
+  capture?: (onFile: (name: string, absPath: string) => void) => Capture;
+  upload?: (data: Buffer, name: string, isFinal: boolean, startedAtMs: number) => Promise<void>;
+  log: (m: string) => void;
+  retryDelayMs?: number;
+}
+
+const ATTEMPTS = 6;
+/** How long a leaving bot goes on sending what is left. */
+const STOP_MS = 60_000;
+
+/** Start recording the screen. Returns the stop, which sends what is left; calling it again does nothing. */
+export function startVideoRecording(inv: Invocation, deps: VideoRecordingDeps): () => Promise<void> {
+  const { log } = deps;
+  const url = inv.recordingUploadUrl?.replace(/\/upload$/, '/hls');
+  if (!deps.upload && !url) { log('video: no recording upload address, not recording'); return async () => {}; }
+  const service = new RecordingService(inv.meeting_id ?? 0, inv.connectionId ?? '');
+  const upload = deps.upload ?? ((data, name, isFinal, startedAtMs) =>
+    service.uploadHlsFile(url!, inv.token ?? '', data, name, isFinal, startedAtMs));
+
+  let giveUpAt = Infinity;
   let queue: Promise<void> = Promise.resolve();
-  // The recorder's true t=0 (ffmpeg start, absolute ISO) — set once start() runs and sent with every
-  // HLS upload so the server anchors first_chunk_at to it, keeping transcript↔video sync tight.
-  let startedAtIso: string | undefined;
-
-  let svc: RecordingCaptureService | null = null;
-  try {
-    svc = new RecordingCaptureService({ meetingId, sessionUid, withVideo });
-    if (uploader && hlsUrl) {
-      svc.onFile = (relpath, absPath) => {
-        queue = queue.then(async () => {
-          try {
-            const bytes = await fs.promises.readFile(absPath);
-            await uploader.uploadHlsFile(hlsUrl, token, bytes, relpath, false, startedAtIso, withVideo);
-          } catch (e) {
-            log(`ffmpeg-rec: upload ${relpath} failed — continuing: ${String(e)}`);
-          }
-        });
-      };
-    }
-    svc.start();
-    startedAtIso = new Date(svc.getStartTime()).toISOString();
-    log(`ffmpeg-rec: started (video=${withVideo}, session ${sessionUid})`);
-  } catch (e) {
-    log(`ffmpeg-rec: start FAILED (session ${sessionUid}): ${String(e)}`);
-    svc = null;
-  }
-
-  let stopped = false;
-  return async () => {
-    if (stopped || !svc) return;
-    stopped = true;
-    const s = svc;
-    try {
-      await s.stop();  // flushes remaining segments + the final playlist (with ENDLIST) via onFile
-      await queue;     // drain uploads
-      if (uploader && hlsUrl) {
+  // In order, one at a time. The first files wait for the audio's first chunk, which creates the
+  // recording; until then the server answers 409, hence the retries.
+  const send = (capture: Capture, name: string, absPath: string, isFinal = false): void => {
+    queue = queue.then(async () => {
+      if (Date.now() > giveUpAt) return;
+      for (let attempt = 1; ; attempt++) {
         try {
-          const bytes = await fs.promises.readFile(s.getPlaylistPath());
-          await uploader.uploadHlsFile(hlsUrl, token, bytes, 'playlist.m3u8', true, startedAtIso, withVideo); // is_final → COMPLETED
-          log(`ffmpeg-rec: finalized (session ${sessionUid})`);
+          await upload(await fs.promises.readFile(absPath), name, isFinal, capture.getStartTime());
+          if (name.endsWith('.m4s')) await fs.promises.unlink(absPath);   // the disk holds only what is not sent
+          return;
         } catch (e) {
-          log(`ffmpeg-rec: finalize upload failed (session ${sessionUid}): ${String(e)}`);
+          if (attempt >= (giveUpAt < Infinity ? 2 : ATTEMPTS)) { log(`video: ${name} not uploaded: ${String(e)}`); return; }
+          await new Promise((r) => setTimeout(r, deps.retryDelayMs ?? 5_000));
         }
       }
-    } catch (e) {
-      log(`ffmpeg-rec: stop/upload FAILED (session ${sessionUid}): ${String(e)}`);
-    } finally {
-      await s.cleanup().catch(() => { /* best-effort */ });
-    }
+    });
+  };
+
+  const make = deps.capture ?? ((onFile) => new RecordingCaptureService({ onFile }));
+  const capture: Capture = make((name, absPath) => send(capture, name, absPath));
+  try {
+    capture.start();
+  } catch (e) {
+    void capture.cleanup();
+    throw e;
+  }
+  log('video: recording the screen');
+
+  let stopped: Promise<void> | null = null;
+  return () => {
+    stopped ??= (async () => {
+      giveUpAt = Date.now() + STOP_MS;
+      await capture.stop();
+      send(capture, 'playlist.m3u8', capture.getPlaylistPath(), true);
+      await queue;
+      await capture.cleanup();
+    })();
+    return stopped;
   };
 }

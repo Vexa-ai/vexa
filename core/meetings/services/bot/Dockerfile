@@ -126,6 +126,7 @@ RUN export DEBIAN_FRONTEND=noninteractive \
     && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends \
        pulseaudio \
+       ffmpeg \
        fluxbox \
        socat \
        ca-certificates \

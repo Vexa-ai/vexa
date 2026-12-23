@@ -632,6 +632,39 @@
       ]
     },
     {
+      "key": "RECORD_VIDEO",
+      "class": "defaulted",
+      "default": "(unset — audio only)",
+      "description": "true = every meeting that is recorded also gets a screen recording (HLS); forwarded to spawned bots. Costs CPU and storage per bot",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
+      "key": "RECORD_VIDEO_CODEC",
+      "class": "defaulted",
+      "default": "(unset — bot default h264)",
+      "description": "screen recording codec: h264, hevc, vp9 or av1; forwarded to spawned bots",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
+      "key": "VIDEO_HWACCEL",
+      "class": "defaulted",
+      "default": "(unset — bot default none)",
+      "description": "screen recording encoder: none, vaapi or nvenc; the bot container needs the device; forwarded to spawned bots",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
       "key": "VEXA_CSRC_INACTIVE_MS",
       "class": "defaulted",
       "default": "(unset — bot default 800 ms)",

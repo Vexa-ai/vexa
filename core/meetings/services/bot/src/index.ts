@@ -46,6 +46,7 @@ import { uploadSignalTapes } from './signal-upload.js';
 import { uploadJoinFailureScreenshot } from './join-screenshot.js';
 import { describeGaps, mergeDegraded, transcriptGapsReport } from './transcript-gaps.js';
 import { createSttFaultReporter } from './stt-faults.js';
+import { startVideoRecording, wantsVideoCapture } from './video-recording.js';
 import { withNavigationRefusal } from './meeting-navigation.js';
 import { launchBrowser, startCaptureBridge, startRecording, restartMixedCapture, createSpeakController, createChatSender, type BrowserSession } from './capture-bridge.js';
 import { createChatConsent, CHAT_STOP_REASON_PREFIX, type ChatConsent } from './chat-consent.js';
@@ -64,6 +65,7 @@ import type {
   LifecycleSink,
   TranscriptSink,
   ActsSource,
+  RecordingSink,
 } from './ports.js';
 
 /** A console-only lifecycle sink — used for self-host (no `meetingApiCallbackUrl`) and as the
@@ -441,7 +443,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
     // window.VexaBrowserUtils and the participant <audio> elements exist. Starting it at launch ran
     // the page.evaluate on the BLANK pre-navigation page (no VexaBrowserUtils, no audio), and the
     // subsequent goto to the meeting URL destroyed that context — so capture never attached. (L4.)
-    const sess = session, bp = botPipeline;
+    const sess = session, bp = botPipeline, rec = recording;
     restartCapture = () => {
       void restartMixedCapture(sess.page)
         .then((requested) => console.log(`[bot] capture restart ${requested ? 'requested' : 'not applicable (no mixed rescan)'}`))
@@ -485,7 +487,14 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
       // on the live meeting page; the chat notice goes out once capture (and so the chat reader) is up
       startCapture: () => startCaptureBridge(sess.page, inv, bp, signalRecorder?.sink, publishChat, remoteAudioActivity)
         .then((r) => { if (consent) void consent.announce(); return r; }),
-      startRecording: rec ? () => startRecording(sess.page, inv, rec) : undefined,          // MediaRecorder → recording.v1
+      startRecording: rec ? async () => {
+        const stopAudio = await startRecording(sess.page, inv, rec);          // MediaRecorder → recording.v1
+        if (!wantsVideoCapture(inv)) return stopAudio;
+        let stopVideo: (() => Promise<void>) | undefined;
+        try { stopVideo = startVideoRecording(inv, { log: (m) => console.log(`[bot] ${m}`) }); }
+        catch (e) { console.error(`[bot] video: not started (the audio recording goes on): ${serr(e)}`); }
+        return async () => { await stopAudio(); await stopVideo?.(); };
+      } : undefined,
       engine: bp,
       onFault: (stage, e) => {
         console.error(`[bot] live-pipeline: ${stage} failed (non-fatal, bot stays seated): ${serr(e)}`);

@@ -444,6 +444,7 @@ def default_registry() -> ProfileRegistry:
             "VEXA_GOOGLE_REKNOCK_WIPE",
             # How long the Teams speaker sensor holds a silent source active, in ms.
             "VEXA_CSRC_INACTIVE_MS",
+            "RECORD_VIDEO", "RECORD_VIDEO_CODEC", "VIDEO_HWACCEL",
         )
         if os.environ.get(key, "").strip()
     }

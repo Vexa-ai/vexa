@@ -1128,9 +1128,6 @@ async def request_bot(
         meeting_id, user_id, platform, native_meeting_id, secret=token_secret,
         ttl_seconds=token_ttl_seconds, session_uid=connection_id,
     )
-    # Recording captures audio always; video only when RECORD_VIDEO is set (default AUDIO-ONLY, so a
-    # plain deployment carries no encode cost). captureModes drives the bot's ffmpeg recorder.
-    record_video = env_flag("RECORD_VIDEO")
     invocation = build_invocation(
         meeting_id=meeting_id,
         platform=platform,
@@ -1153,7 +1150,7 @@ async def request_bot(
         transcription_service_owner=("customer" if configured.get("url") and configured.get("provider") == "customer"
                                      else None),
         recording_enabled=recording_enabled,
-        capture_modes=((["audio", "video"] if record_video else ["audio"]) if recording_enabled else None),
+        capture_modes=(["audio", "video"] if recording_enabled else None),
         # O-TEL-1: the tape is INDEPENDENT of recording_enabled — a meeting the user never asked to
         # record still yields a fixture. Both ride the same upload endpoint below.
         capture_signal_enabled=capture_signal_enabled,

@@ -771,6 +771,11 @@ runtime:
     reknockWipe: ""
   # Teams CSRC transport-sensor inactivity window (ms). Empty uses the bot's measured 800 ms.
   csrcInactiveMs: ""
+  # Screen recording: "true" = every meeting that is recorded also gets its picture. Off by default.
+  # The video encoder's CPU comes on top of the bot profile's request.
+  recordVideo: ""
+  recordVideoCodec: ""   # h264 (default) | hevc | vp9 | av1
+  videoHwaccel: ""       # none (default) | vaapi | nvenc
   resources:
     requests: { cpu: 50m, memory: 256Mi }
     limits:   { cpu: 500m, memory: 768Mi }

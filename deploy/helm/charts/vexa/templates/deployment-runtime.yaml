@@ -107,6 +107,12 @@ spec:
               value: {{ .Values.runtime.googleMeetKnock.reknockWipe | default "" | quote }}
             - name: VEXA_CSRC_INACTIVE_MS
               value: {{ .Values.runtime.csrcInactiveMs | default "" | quote }}
+            - name: RECORD_VIDEO
+              value: {{ .Values.runtime.recordVideo | default "" | quote }}
+            - name: RECORD_VIDEO_CODEC
+              value: {{ .Values.runtime.recordVideoCodec | default "" | quote }}
+            - name: VIDEO_HWACCEL
+              value: {{ .Values.runtime.videoHwaccel | default "" | quote }}
             # The runtime caller credential: every route but /health requires it as a bearer. The
             # runtime refuses to boot without it.
             - name: RUNTIME_API_TOKEN

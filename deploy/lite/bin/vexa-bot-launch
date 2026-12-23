@@ -54,14 +54,21 @@ pulse_dir="$home/pulse"
 mkdir -p -m 0700 "$pulse_dir"
 export XDG_RUNTIME_DIR="$pulse_dir"
 export PULSE_SERVER="unix:$pulse_dir/native"
+# Screen recording (RECORD_VIDEO, off by default) reads the monitor of a sink of its own.
+record_sink=""
+case "${RECORD_VIDEO:-}" in 1|true|yes|on)
+    record_sink="--load=module-null-sink sink_name=record_sink rate=48000 channels=2 sink_properties=device.description=RecordSink";;
+esac
 pulseaudio --daemonize=no --exit-idle-time=-1 --disallow-exit -n --use-pid-file=no --system=no \
     --realtime=no --high-priority=no --log-target=stderr --log-level=error \
     --load="module-native-protocol-unix socket=$pulse_dir/native" \
     --load="module-null-sink sink_name=tts_sink sink_properties=device.description=TTSAudioSink" \
     --load="module-remap-source master=tts_sink.monitor source_name=virtual_mic source_properties=device.description=VirtualMicrophone" \
+    ${record_sink:+"$record_sink"} \
     --disallow-module-loading &
 for _ in $(seq 1 50); do pactl info >/dev/null 2>&1 && break; sleep 0.1; done
 pactl set-default-source virtual_mic 2>/dev/null || true
+[ -n "$record_sink" ] && pactl set-default-sink record_sink 2>/dev/null
 pactl set-sink-mute tts_sink 1 2>/dev/null || true
 pactl set-source-mute virtual_mic 1 2>/dev/null || true
 

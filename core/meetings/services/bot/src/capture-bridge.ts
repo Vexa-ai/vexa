@@ -44,6 +44,7 @@ import type { RecordingMasterFormat } from '@vexa/recording';
 import { isMixedLanePlatform, isPerTrackLanePlatform, type Invocation } from './config.js';
 import type { BotPipeline } from './pipeline.js';
 import type { BotRecordingSink } from './recording.js';
+import { wantsVideoCapture } from './video-recording.js';
 import type { TelemetrySink } from './ports.js';
 import type { RemoteAudioActivityTap, RosterScan } from './aloneness.js';
 import { createTtsPlayback } from './tts-playback.js';
@@ -676,7 +677,11 @@ export async function launchBrowser(inv: Invocation, opts: LaunchBrowserOptions 
   // next). A signed-in bot runs on its restored profile, which an incognito window never reads.
   const joinArgs = inv.authenticated ? withStoredSession(getJoinBrowserArgs()) : getJoinBrowserArgs();
   const baseArgs = [...getAuthenticatedBrowserArgs(), ...joinArgs];
-  const args = [...(authDomains ? withSiteIsolation(baseArgs) : baseArgs), ...pinArgs];
+  const args = [
+    ...(authDomains ? withSiteIsolation(baseArgs) : baseArgs), ...pinArgs,
+    // The meeting fills the display when the display is what is recorded.
+    ...(wantsVideoCapture(inv) ? ['--window-position=0,0', '--window-size=1920,1080', '--start-fullscreen'] : []),
+  ];
   const { context, page } = await launchPersistentBrowser({ dataDir, args });
   // What the stored profile gives Chromium, before any navigation (the launch only blanked its page).
   await logZoomSignInCookies(inv, context, 'at launch (restored profile, before navigation)');
