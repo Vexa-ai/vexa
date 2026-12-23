@@ -50,7 +50,7 @@ def _register_workspaces_package() -> None:
     marker = Path("meetings/shared/contracts/transcript.v1/golden")
     for parent in Path(__file__).resolve().parents:
         if (parent / marker).is_dir():
-            workspaces_dir = parent / "workspaces"
+            workspaces_dir = parent / "core" / "workspaces"
             break
     else:
         raise FileNotFoundError("monorepo root with transcript.v1 goldens not found")

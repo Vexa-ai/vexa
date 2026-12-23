@@ -29,10 +29,10 @@ bot:                 ## build the meeting bot from source → vexa/vexa-bot:dev 
 	@$(MAKE) --no-print-directory -C meetings/shared/deploy/compose bot
 
 probe:               ## full-journey smoke probe (spawn→…→stop + log sweep) of a running install — see meetings/shared/deploy/$(SURFACE)/probe.sh
-	@./deploy/$(SURFACE)/probe.sh
+	@./meetings/shared/deploy/$(SURFACE)/probe.sh
 
 bank-profile:        ## bank-ready gate: kind + Calico + PSA restricted/restricted-v2 + egress allowlist + corp CA + OIDC — see meetings/shared/deploy/bank-profile
-	@./deploy/bank-profile/run.sh all
+	@./meetings/shared/deploy/bank-profile/run.sh all
 
 login:               ## provision an authenticated-bot session — sign in once, persist it (docs: /authenticated-bots)
 	@pnpm --filter @vexa/remote-browser login

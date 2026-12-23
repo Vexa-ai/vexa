@@ -378,22 +378,22 @@ const ADMIN_DF = "meetings/identity/Dockerfile";
 test("image-licenses RED: a base image pinned by tag only reds", () => {
   const r = withEdited(ADMIN_DF, /^FROM python:3\.12-slim@sha256:[0-9a-f]{64}/m, "FROM python:3.12-slim", () => runGate("image-licenses"));
   assert.equal(r.green, false);
-  assert.match(r.out, /admin-api\/Dockerfile: FROM python:3\.12-slim is not pinned by digest/);
+  assert.match(r.out, /meetings\/identity\/Dockerfile: FROM python:3\.12-slim is not pinned by digest/);
 });
 
 test("image-licenses RED: a download piped into a shell reds", () => {
   const r = withEdited(ADMIN_DF, /^RUN pip install --no-cache-dir uv==[\d.]+$/m,
     "RUN curl -LsSf https://astral.sh/uv/install.sh | sh", () => runGate("image-licenses"));
   assert.equal(r.green, false);
-  assert.match(r.out, /admin-api\/Dockerfile: a RUN pipes a download into a shell/);
+  assert.match(r.out, /meetings\/identity\/Dockerfile: a RUN pipes a download into a shell/);
 });
 
 test("image-licenses RED: a package installed beside the lock, or an old uv, reds", () => {
   const r = withEdited(ADMIN_DF, /^RUN pip install --no-cache-dir uv==[\d.]+$/m,
     'RUN pip install --no-cache-dir uv==0.9.22 && uv pip install --system "uvicorn[standard]==0.34.0"', () => runGate("image-licenses"));
   assert.equal(r.green, false);
-  assert.match(r.out, /admin-api\/Dockerfile: installs "uvicorn\[standard\]==0\.34\.0" beside the lock/);
-  assert.match(r.out, /admin-api\/Dockerfile: uv==0\.9\.22 is older than 0\.11\.15/);
+  assert.match(r.out, /meetings\/identity\/Dockerfile: installs "uvicorn\[standard\]==0\.34\.0" beside the lock/);
+  assert.match(r.out, /meetings\/identity\/Dockerfile: uv==0\.9\.22 is older than 0\.11\.15/);
 });
 
 const TERMINAL_DOCKERFILE = "clients/terminal/Dockerfile";
@@ -592,7 +592,7 @@ test("licenses RED: a pip install line with no recorded closure reds", () => {
 test("licenses RED: a Python Cat-B package without its exception row reds", () => {
   const r = withEdited(EXCEPTIONS, '"package": "certifi",', '"package": "certifi-removed",', () => runGate("licenses"));
   assert.equal(r.green, false, "certifi (MPL-2.0) shipped with no exception row");
-  assert.match(r.out, /Cat-B MPL-2\.0 needs a license-exceptions\.json categoryB row with "ecosystem": "pypi": certifi/);
+  assert.match(r.out, /Cat-B MPL-2\.0 needs a shared\/docs\/licenses\/license-exceptions\.json categoryB row with "ecosystem": "pypi": certifi/);
 });
 
 test("licenses RED: a Python package under a Cat X licence is FORBIDDEN", () => {
@@ -606,7 +606,7 @@ test("licenses RED: an AND expression is as restrictive as its worst term (Apach
   const key = firstKey("h11==");
   const r = withEdited(PY_INDEX, `"${key}": "MIT"`, `"${key}": "Apache-2.0 AND MPL-2.0"`, () => runGate("licenses"));
   assert.equal(r.green, false, "an AND with an MPL term was read as Cat A from its leading term");
-  assert.match(r.out, /Cat-B Apache-2\.0 AND MPL-2\.0 needs a license-exceptions\.json categoryB row/);
+  assert.match(r.out, /Cat-B Apache-2\.0 AND MPL-2\.0 needs a shared\/docs\/licenses\/license-exceptions\.json categoryB row/);
 });
 
 // ── S71: one LGPL category, FINOS's ─────────────────────────────────────────────────────────────
@@ -627,7 +627,7 @@ test("licenses RED: CDDL is Category B and needs a logged row", () => {
   const key = firstKey("h11==");
   const r = withEdited(PY_INDEX, `"${key}": "MIT"`, `"${key}": "CDDL-1.0"`, () => runGate("licenses"));
   assert.equal(r.green, false, "a CDDL package passed with no logged row");
-  assert.match(r.out, /Cat-B CDDL-1\.0 needs a license-exceptions\.json categoryB row/);
+  assert.match(r.out, /Cat-B CDDL-1\.0 needs a shared\/docs\/licenses\/license-exceptions\.json categoryB row/);
 });
 
 test("licenses RED: a categoryB row may not hold an LGPL licence", () => {

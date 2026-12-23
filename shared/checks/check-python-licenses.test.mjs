@@ -163,6 +163,7 @@ test("an interim Category X row admits one version in one Dockerfile, and nothin
         mkdirSync(join(root, f, ".."), { recursive: true });
         writeFileSync(join(root, f), "FROM python:3.12\nRUN pip install drv==1.0\n");
       }
+      mkdirSync(join(root, "shared/docs/licenses"), { recursive: true });
       writeFileSync(join(root, "shared/docs/licenses/python-licenses.json"), JSON.stringify({ licenses: { "drv==1.0": "LGPL-3.0-only" }, installs: { [installKey(null, ["drv==1.0"])]: ["drv==1.0"] } }));
       writeFileSync(join(root, "shared/docs/licenses/license-exceptions.json"), JSON.stringify({ interimCategoryX: rows }));
       execFileSync("git", ["-C", root, "add", "."]);

@@ -120,7 +120,7 @@ async def test_the_shipped_exporter_writes_the_golden_bytes():
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not on PATH")
 def test_node_validator_agrees():
     """The second-language half: the contract's own validator, run on the same goldens."""
-    root = G.CONTRACT_DIR.parents[2]
+    root = G.CONTRACT_DIR.parents[3]
     if not (root / "node_modules" / "ajv").exists():
         pytest.skip("repo node_modules not installed")
     out = subprocess.run(["node", str(G.CONTRACT_DIR / "validate.mjs"), "--check"],

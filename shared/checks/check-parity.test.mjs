@@ -352,7 +352,7 @@ test("forbid_elsewhere sweeps Dockerfiles, which carry no extension", () => {
   const facts = [{
     id: "pin", fact: "the pin", kind: "literal", enforced: true, canonical: "core/worker/Dockerfile",
     sites: [{ path: "core/worker/Dockerfile", pattern: "tool@([0-9.]+)" }],
-    forbid_elsewhere: "tool@", scan: ["core", "deploy"],
+    forbid_elsewhere: "tool@", scan: ["core", "meetings"],
   }];
   const stray = fixture(facts, {
     "core/worker/Dockerfile": "RUN npm i -g tool@1.2.3\n",
