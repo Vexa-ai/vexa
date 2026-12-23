@@ -242,6 +242,13 @@ class InMemoryTranscriptStore:
                         "access": access, "mark": mark})
         return out
 
+    async def find_owned_native_meetings(self, user_id, platform, native_meeting_id):
+        rows = [{"id": mid, "status": m["status"], "created_at": m.get("created_at")}
+                for mid, m in self._meetings.items()
+                if share_access.owns(m.get("user_id"), m.get("data"), user_id)
+                and (m["platform"], m["native_meeting_id"]) == (platform, native_meeting_id)]
+        return sorted(rows, key=lambda r: (str(r["created_at"] or ""), r["id"]), reverse=True)
+
     async def list_meetings(self, user_id, *, status=None, platform=None, limit=None, offset=None,
                             member_workspaces=None, list_view=False, meeting_id=None, slim=False,
                             metadata_filter=None, live=False):
@@ -370,8 +377,14 @@ class InMemoryTranscriptStore:
             "speakers": sorted(first_at, key=lambda n: (first_at[n], n)),
         }
 
-    async def bind_workspace(self, user_id, platform, native_meeting_id, workspace_id):
-        mid = self._find(user_id, platform, native_meeting_id)
+    def _find_selected(self, user_id, platform, native_meeting_id, meeting_id):
+        if meeting_id is None:
+            return self._find(user_id, platform, native_meeting_id)
+        row = self._meetings.get(meeting_id)
+        return meeting_id if row and row["user_id"] == user_id and row["platform"] == platform and row["native_meeting_id"] == native_meeting_id else None
+
+    async def bind_workspace(self, user_id, platform, native_meeting_id, workspace_id, *, meeting_id=None):
+        mid = self._find_selected(user_id, platform, native_meeting_id, meeting_id)
         if mid is None:
             return None
         self._meetings[mid]["data"]["workspace_id"] = workspace_id
@@ -498,10 +511,10 @@ class InMemoryTranscriptStore:
             return share_access.access_view(d, meeting_id=mid, owner_id=owner)
         return self._owned_row_edit(user_id, meeting_id, edit)
 
-    async def connect_doc(self, user_id, platform, native_meeting_id, doc):
+    async def connect_doc(self, user_id, platform, native_meeting_id, doc, *, meeting_id=None):
         from .adapters import _upsert_doc
 
-        mid = self._find(user_id, platform, native_meeting_id)
+        mid = self._find_selected(user_id, platform, native_meeting_id, meeting_id)
         if mid is None:
             return None
         data = self._meetings[mid]["data"]
@@ -509,10 +522,10 @@ class InMemoryTranscriptStore:
         data["docs"] = docs
         return docs
 
-    async def disconnect_doc(self, user_id, platform, native_meeting_id, path):
+    async def disconnect_doc(self, user_id, platform, native_meeting_id, path, *, meeting_id=None):
         from .adapters import _remove_doc
 
-        mid = self._find(user_id, platform, native_meeting_id)
+        mid = self._find_selected(user_id, platform, native_meeting_id, meeting_id)
         if mid is None:
             return None
         data = self._meetings[mid]["data"]
@@ -520,8 +533,8 @@ class InMemoryTranscriptStore:
         data["docs"] = docs
         return docs
 
-    async def set_intent(self, user_id, platform, native_meeting_id, status, scheduled_at=None):
-        mid = self._find(user_id, platform, native_meeting_id)
+    async def set_intent(self, user_id, platform, native_meeting_id, status, scheduled_at=None, *, meeting_id=None):
+        mid = self._find_selected(user_id, platform, native_meeting_id, meeting_id)
         if mid is None:
             return None
         m = self._meetings[mid]

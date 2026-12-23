@@ -607,6 +607,13 @@
    "targets": []
   },
   {
+   "key": "VEXA_NATIVE_WRITES_AMBIGUOUS",
+   "class": "defaulted",
+   "default": "newest",
+   "description": "what a write addressed by /meetings/{platform}/{native_meeting_id} does when several of the caller's meetings share that link and no ?meeting_id= names one. newest (default) = the newest is changed. refuse = 409 with the candidates, unless exactly one has not ended yet; a delete is refused even then.",
+   "targets": []
+  },
+  {
    "key": "VEXA_LANGUAGE_HISTORY_TIER",
    "class": "defaulted",
    "default": "off",
