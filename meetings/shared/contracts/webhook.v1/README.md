@@ -41,9 +41,38 @@ this shape.
   version) — never `meeting.data` — signed with that target's own secret and retried from its own
   queue. The `event_id` is the same for every target.
 
+## What `meeting.data` holds
+`data.meeting.data` is the meeting's stored detail, sent to the address the meeting's owner set. The rule is
+**everything stored is sent, except what this section names**; a consumer ignores keys it does not know.
+
+**Sent, among the rest:**
+- `metadata`, exactly as the caller set it, whatever its keys are called.
+- `recordings`, with each file's `storage_path`. The path names a place in the deployment's storage and opens nothing.
+- `attendees`: the people the calendar invitation names, **with their email addresses**. It is the account's own
+  calendar, sent to the account's own webhook.
+- `calendar_sources`: which connected calendars the meeting came from, each with `id`, `name`, `uid`, `auto_join`,
+  `bot_name`.
+- `bot_logs` of a failed bot, and error texts, with credentials masked.
+
+**Never sent:**
+- `calendar_sources[].event`, the raw calendar event: an unfiltered copy of another service's object, whose fields
+  this contract cannot state.
+- The webhook's own configuration and history: `webhook_url`, `webhook_secret`, `webhook_events`, `webhook_delivery`.
+- `share_grants` (share-link hashes), and the people a transcript is or was shared with: `transcript_viewers`,
+  `share_viewers`, `share_removed`.
+- `auth_userdata_path`, where a signed-in browser profile is stored.
+- Any other top-level key named like a credential (`…_token`, `…_secret`, `…_password`, `…_api_key`, …). `metadata`
+  is the caller's and is not searched.
+- The service's own bookkeeping, such as container names and dispatch state.
+
+`golden/MeetingData.calendar-meeting.json` is an example; the producer's tests send it with every withheld key added
+and expect it back unchanged.
+
 ## Shapes (`$defs`)
 - **`Envelope`** — `event_id · event_type · api_version · created_at · data`. The body POSTed is
   `JSON.stringify(Envelope)`. `data` is event-type-specific (for `meeting.*`: `{ meeting, status_change? }`).
+- **`MeetingData`** — `data.meeting.data` of a `meeting.*` or `bot.failed` event: the rule above. Open but for the
+  keys that are never sent.
 - **`EventType`** — the delivered event vocabulary (`meeting.started · meeting.status_change ·
   meeting.completed · bot.failed · recording.ready · transcription.ready`).
 - **`SignatureHeaders`** — the headers a verifier recomputes. The signature is

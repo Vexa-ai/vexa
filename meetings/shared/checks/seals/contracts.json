@@ -62,6 +62,6 @@
   "meetings/shared/contracts/transcript.v1": "37dbbdb628512331cf7b4a4a168980cbf444a8822582099c0a4e52b931ffd803",
   "meetings/shared/contracts/transcription-language.v1": "bd045f0335fce7edb9e993d0ab5f8d20706381d6b2372c1eb81db5f0251933c1",
   "meetings/shared/contracts/transcription.v1": "97efb967bdc04688d9117237dd3dd69f02e7a401a96476ee9265b6b1508b9853",
-  "meetings/shared/contracts/webhook.v1": "7d5b9d674544cf8ce7bdeda85b5156907be7c4d3e9be359366cc2ab1665bafba",
+  "meetings/shared/contracts/webhook.v1": "1364d2b3491d94b37b3d15ac46f6639c6da311879d29e45f79c27e6fe0f62cf4",
   "meetings/shared/contracts/ws.v1": "27ec6810425ea643dfcc329b83d61796c9ee775054a49ef09a956f03db54b033"
 }
