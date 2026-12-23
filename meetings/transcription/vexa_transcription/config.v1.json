@@ -39,6 +39,7 @@
   },
   {
    "key": "CPU_THREADS",
+   "type": "integer",
    "class": "defaulted",
    "default": "0",
    "description": "threads on a CPU; 0 lets the library choose",
@@ -46,6 +47,7 @@
   },
   {
    "key": "WARMUP",
+   "type": "boolean",
    "class": "defaulted",
    "default": "false",
    "description": "one short transcription before the worker reports healthy, so the first caller does not wait for it",
@@ -60,6 +62,7 @@
   },
   {
    "key": "PORT",
+   "type": "integer",
    "class": "defaulted",
    "default": "8000",
    "description": "port the service listens on",
@@ -81,6 +84,7 @@
   },
   {
    "key": "BEAM_SIZE",
+   "type": "integer",
    "class": "defaulted",
    "default": "5",
    "description": "decoding: beams kept",
@@ -88,6 +92,7 @@
   },
   {
    "key": "BEST_OF",
+   "type": "integer",
    "class": "defaulted",
    "default": "5",
    "description": "decoding: candidates compared",
@@ -95,6 +100,7 @@
   },
   {
    "key": "COMPRESSION_RATIO_THRESHOLD",
+   "type": "number",
    "class": "defaulted",
    "default": "1.8",
    "description": "above this a segment repeats itself too much to be believed",
@@ -102,6 +108,7 @@
   },
   {
    "key": "LOG_PROB_THRESHOLD",
+   "type": "number",
    "class": "defaulted",
    "default": "-1.0",
    "description": "below this a segment is not believed",
@@ -109,6 +116,7 @@
   },
   {
    "key": "NO_SPEECH_THRESHOLD",
+   "type": "number",
    "class": "defaulted",
    "default": "0.6",
    "description": "above this a segment counts as silence",
@@ -116,6 +124,7 @@
   },
   {
    "key": "CONDITION_ON_PREVIOUS_TEXT",
+   "type": "boolean",
    "class": "defaulted",
    "default": "false",
    "description": "feed earlier text to the model",
@@ -123,6 +132,7 @@
   },
   {
    "key": "PROMPT_RESET_ON_TEMPERATURE",
+   "type": "number",
    "class": "defaulted",
    "default": "0.3",
    "description": "forget the prompt above this temperature",
@@ -130,6 +140,7 @@
   },
   {
    "key": "REPETITION_PENALTY",
+   "type": "number",
    "class": "defaulted",
    "default": "1.1",
    "description": "decoding: cost of repeating a token",
@@ -137,6 +148,7 @@
   },
   {
    "key": "NO_REPEAT_NGRAM_SIZE",
+   "type": "integer",
    "class": "defaulted",
    "default": "3",
    "description": "decoding: length of a phrase that may not repeat",
@@ -144,6 +156,7 @@
   },
   {
    "key": "VAD_FILTER",
+   "type": "boolean",
    "class": "defaulted",
    "default": "true",
    "description": "cut silence before the model hears it",
@@ -151,6 +164,7 @@
   },
   {
    "key": "VAD_FILTER_THRESHOLD",
+   "type": "number",
    "class": "defaulted",
    "default": "0.5",
    "description": "how sure the silence filter must be of speech",
@@ -158,6 +172,7 @@
   },
   {
    "key": "VAD_MIN_SILENCE_DURATION_MS",
+   "type": "integer",
    "class": "defaulted",
    "default": "160",
    "description": "a pause this long ends a segment; a request may set its own",
@@ -165,6 +180,7 @@
   },
   {
    "key": "VAD_MAX_SPEECH_DURATION_S",
+   "type": "number",
    "class": "defaulted",
    "default": "15.0",
    "description": "the longest segment before it is cut; a request may set its own",
@@ -172,6 +188,7 @@
   },
   {
    "key": "USE_TEMPERATURE_FALLBACK",
+   "type": "boolean",
    "class": "defaulted",
    "default": "false",
    "description": "try again at higher temperatures when an answer looks made up",
@@ -179,6 +196,7 @@
   },
   {
    "key": "MAX_ACTIVE_REQUESTS",
+   "type": "integer",
    "class": "defaulted",
    "default": "(20 on cuda, 2 elsewhere)",
    "description": "requests transcribed at once; unset: 20 on cuda, 2 elsewhere",
@@ -186,6 +204,7 @@
   },
   {
    "key": "MAX_CONCURRENT_TRANSCRIPTIONS",
+   "type": "integer",
    "class": "defaulted",
    "default": "(the default of MAX_ACTIVE_REQUESTS)",
    "description": "the earlier name of MAX_ACTIVE_REQUESTS, read when that one is unset",
@@ -193,6 +212,7 @@
   },
   {
    "key": "MAX_QUEUE_SIZE",
+   "type": "integer",
    "class": "defaulted",
    "default": "10",
    "description": "requests that may wait for a slot",
@@ -200,6 +220,7 @@
   },
   {
    "key": "FAIL_FAST_WHEN_BUSY",
+   "type": "boolean",
    "class": "defaulted",
    "default": "true",
    "description": "refuse at once instead of queueing",
@@ -207,6 +228,7 @@
   },
   {
    "key": "BUSY_RETRY_AFTER_S",
+   "type": "integer",
    "class": "defaulted",
    "default": "1",
    "description": "the Retry-After a busy answer carries",
@@ -214,6 +236,7 @@
   },
   {
    "key": "REALTIME_RESERVED_SLOTS",
+   "type": "integer",
    "class": "defaulted",
    "default": "1",
    "description": "slots a deferred request never takes",
@@ -221,6 +244,7 @@
   },
   {
    "key": "TRANSCRIPTION_TIMEOUT_S",
+   "type": "number",
    "class": "defaulted",
    "default": "120.0",
    "description": "seconds one request may take before its slot is freed",

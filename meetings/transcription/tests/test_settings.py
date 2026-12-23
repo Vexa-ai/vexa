@@ -37,10 +37,23 @@ def test_every_value_that_cannot_be_read_is_named_at_once():
                     REPETITION_PENALTY="nan")
     said = str(refused.value)
     assert said.startswith("transcription is misconfigured and refuses to boot — ")
-    for fault in ("BEAM_SIZE must be a whole number, not 'five'", "VAD_FILTER must be true or false, not 'ja'",
-                  "TRANSCRIPTION_TIMEOUT_S must be a number, not '2m'",
-                  "CPU_THREADS must be a whole number, not '1.5'", "REPETITION_PENALTY must be a number, not 'nan'"):
+    for fault in ("BEAM_SIZE must be a whole number", "VAD_FILTER must be true or false",
+                  "TRANSCRIPTION_TIMEOUT_S must be a number", "CPU_THREADS must be a whole number",
+                  "REPETITION_PENALTY must be a number"):
         assert fault in said
+    for value in ("five", "ja", "2m", "1.5", "nan"):
+        assert value not in said.replace("must be a number", "")
+
+
+def test_every_number_and_switch_is_checked_at_the_start():
+    """A setting without a declared type is not checked, so each one the service reads as a number or a
+    switch has to have one."""
+    typed = {key["key"] for key in settings_file.check.declaration["keys"] if "type" in key}
+    for name in typed:
+        with pytest.raises(ConfigError, match=name):
+            settings_of(**{name: "no such value"})
+    text = {key["key"] for key in settings_file.check.declaration["keys"]} - typed
+    assert text == {"API_TOKEN", "MODEL_SIZE", "DEVICE", "COMPUTE_TYPE", "WORKER_ID", "LOG_LEVEL", "VEXA_ENV"}
 
 
 def test_an_empty_setting_means_its_default():
