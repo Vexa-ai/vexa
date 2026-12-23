@@ -323,6 +323,8 @@ COPY --from=bot-builder /build/meetings          /app/meetings
 COPY --from=bot-builder /build/node_modules      /app/node_modules
 COPY --from=bot-builder /build/package.json /build/pnpm-workspace.yaml /build/pnpm-lock.yaml /build/tsconfig.base.json /build/turbo.json /app/
 COPY --from=bot-builder /build/meetings/bot/dist/browser-utils.global.js /app/browser-utils.global.js
+# The browser policy of the bot's own image: no warning bar about --no-sandbox over the meeting page.
+COPY meetings/bot/browser-policy.json /etc/chromium/policies/managed/vexa.json
 # The join module writes checkpoint screenshots to /app/storage/screenshots. Every bot runs as its own
 # uid, so that path is a link to the directory its launcher opens as fd 9 (bin/vexa-bot-launch): each
 # bot writes into its own private HOME and no bot reads another's.
