@@ -10,12 +10,12 @@ from datetime import datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from admin_api import delegation
-from admin_api.app import sessions as sessions_mod
-from admin_api.app import validate as validate_mod
-from admin_api.app.db import get_db
-from admin_api.app.main import create_app
-from admin_api.schema.models import APIToken, User
+from vexa_identity import delegation
+from vexa_identity.accounts import sessions as sessions_mod
+from vexa_identity.validation import doors as validate_mod
+from vexa_identity.db import get_db
+from vexa_identity.app import create_app
+from vexa_identity.schema.models import APIToken, User
 
 INTERNAL = "internal-secret-for-tests"
 SESSION_SECRET = "terminal-session-secret-for-tests"
@@ -284,7 +284,7 @@ def test_a_minted_session_ends_with_its_cookie(world):
 
 
 def test_a_session_lives_as_long_as_the_convergence_bounds_one():
-    from admin_api.schema import sync
+    from vexa_identity.schema import sync
     assert sessions_mod.SESSION_LIFETIME_SECONDS == sync.LOGIN_LIFETIME_SECONDS == 30 * 24 * 3600
 
 

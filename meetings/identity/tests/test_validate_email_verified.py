@@ -13,11 +13,11 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from admin_api.app import public_profile as pp
-from admin_api.app import validate as validate_mod
-from admin_api.app.db import get_db
-from admin_api.app.main import create_app
-from admin_api.schema.models import User
+from vexa_identity.person.profile import profile as pp
+from vexa_identity.validation import doors as validate_mod
+from vexa_identity.db import get_db
+from vexa_identity.app import create_app
+from vexa_identity.schema.models import User
 
 INTERNAL = "internal-secret-for-tests"
 DLG = "delegation-secret-for-tests"

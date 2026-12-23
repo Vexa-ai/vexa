@@ -13,7 +13,7 @@ import json
 import pytest
 from PIL import Image
 
-from admin_api.app import person_photos as pp
+from vexa_identity.person.photo import photos as pp
 from photo_samples import GIF, SVG, has_metadata, jpeg, png, webp
 
 

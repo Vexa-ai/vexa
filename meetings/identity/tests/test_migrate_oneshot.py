@@ -9,7 +9,7 @@ import asyncio
 
 import pytest
 
-from admin_api import migrate
+from vexa_identity import migrate
 
 
 def test_converges_the_one_schema_with_the_service_url_and_exits_0(monkeypatch):

@@ -13,8 +13,8 @@ import json
 
 from sqlalchemy import create_engine, text
 
-from admin_api.app import admin_account
-from admin_api.app import connect as connect_mod
+from vexa_identity.signin import admin_account
+from vexa_identity.signin import connect as connect_mod
 
 from conftest import requires_docker
 from test_connect import EMAIL, _admin, client, connect, counter, id_token  # noqa: F401 — fixtures

@@ -5,9 +5,9 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from admin_api.app.calendars import decode_configs_cursor, encode_configs_cursor
-from admin_api.app.db import get_db
-from admin_api.app.main import create_app
+from vexa_identity.person.calendars import decode_configs_cursor, encode_configs_cursor
+from vexa_identity.db import get_db
+from vexa_identity.app import create_app
 
 
 @pytest.mark.parametrize("value", [1, 200, 2147483647])

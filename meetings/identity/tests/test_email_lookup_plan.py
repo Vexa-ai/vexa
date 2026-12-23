@@ -20,8 +20,8 @@ from __future__ import annotations
 
 import inspect
 
-from admin_api.app.main import create_app, normalise_email
-from admin_api.schema.models import User
+from vexa_identity.app import create_app, normalise_email
+from vexa_identity.schema.models import User
 
 
 def test_new_addresses_are_folded_and_trimmed():
@@ -52,7 +52,7 @@ def test_the_email_index_is_not_unique_and_says_why():
     assert index.unique is False
 
     doc = (pathlib.Path(__file__).resolve().parents[1]
-           / "src/admin_api/schema/MIGRATION-0007-users-email-lower.md")
+           / "vexa_identity/schema/MIGRATION-0007-users-email-lower.md")
     assert doc.exists(), "a non-unique index for a unique invariant needs its migration note"
     body = doc.read_text()
     assert "CREATE UNIQUE INDEX CONCURRENTLY uq_users_email_lower" in body
@@ -94,7 +94,7 @@ def test_the_migration_note_is_reachable_from_the_model():
     import pathlib
 
     models = (pathlib.Path(__file__).resolve().parents[1]
-              / "src/admin_api/schema/models.py").read_text()
+              / "vexa_identity/schema/models.py").read_text()
     assert "MIGRATION-0007-users-email-lower.md" in models
 
 

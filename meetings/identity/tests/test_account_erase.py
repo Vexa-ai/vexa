@@ -12,9 +12,9 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from admin_api.app import account_erase
-from admin_api.app.db import get_db
-from admin_api.app.main import create_app
+from vexa_identity.accounts import erasure as account_erase
+from vexa_identity.db import get_db
+from vexa_identity.app import create_app
 
 SECRET, ADMIN = "erase-internal-secret", "erase-admin-token"
 

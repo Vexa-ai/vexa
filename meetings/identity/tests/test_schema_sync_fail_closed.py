@@ -25,8 +25,8 @@ from contextlib import nullcontext
 
 import pytest
 
-from admin_api.schema import sync as sync_mod
-from admin_api.schema.errors import SchemaInvariantError
+from vexa_identity.schema import sync as sync_mod
+from vexa_identity.schema.errors import SchemaInvariantError
 
 BLOCKED = "could not create unique index \"uq_x\"\nDETAIL:  Key (a)=(1) is duplicated."
 
@@ -158,7 +158,7 @@ def test_clean_convergence_does_not_raise(patched_inspect):
 
 def test_schema_invariant_error_is_not_treated_as_a_transient_connect_error():
     """#901's boot retry must NOT burn its budget on a data problem (and must not swallow it)."""
-    from admin_api.__main__ import _is_transient_connect_error
+    from vexa_identity.__main__ import _is_transient_connect_error
 
     err = SchemaInvariantError("blocked")
     err.__cause__ = ConnectionResetError("driver socket noise")   # chain that would match #901

@@ -21,7 +21,7 @@ import socket
 
 import pytest
 
-from admin_api.__main__ import _connect_with_retry, _is_transient_connect_error
+from vexa_identity.__main__ import _connect_with_retry, _is_transient_connect_error
 
 
 async def _nosleep(_delay):

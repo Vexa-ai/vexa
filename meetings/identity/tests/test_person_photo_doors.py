@@ -14,14 +14,14 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from admin_api import delegation
-from admin_api.app import delegation_revocation as revocation
-from admin_api.app import main as main_mod
-from admin_api.app import person_photo_doors as doors
-from admin_api.app import person_photos as pp
-from admin_api.app import photo_storage
-from admin_api.app.db import get_db
-from admin_api.schema.models import User
+from vexa_identity import delegation
+from vexa_identity.validation import delegation_revocation as revocation
+from vexa_identity import app as main_mod
+from vexa_identity.person.photo import doors
+from vexa_identity.person.photo import photos as pp
+from vexa_identity.person.photo import storage as photo_storage
+from vexa_identity.db import get_db
+from vexa_identity.schema.models import User
 from photo_samples import SVG, has_metadata, jpeg, png
 
 DLG = "delegation-secret-for-the-photo-doors"
@@ -403,9 +403,9 @@ from conftest import requires_docker  # noqa: E402
 def test_db_store_keeps_a_key_not_bytes_and_user_delete_takes_the_objects(pg_url, pg_async_url, monkeypatch):
     from sqlalchemy import create_engine, inspect, text
 
-    from admin_api.app import db as app_db
-    from admin_api.schema.models import Base
-    from admin_api.schema.sync import ensure_schema_sync
+    from vexa_identity import db as app_db
+    from vexa_identity.schema.models import Base
+    from vexa_identity.schema.sync import ensure_schema_sync
 
     eng = create_engine(pg_url)
     Base.metadata.drop_all(eng)

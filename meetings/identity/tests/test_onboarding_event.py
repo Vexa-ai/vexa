@@ -23,11 +23,11 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 
-from admin_api.app import db as app_db
-from admin_api.app import events as events_mod
-from admin_api.app.main import create_app
-from admin_api.schema.models import Base
-from admin_api.schema.sync import ensure_schema_sync
+from vexa_identity import db as app_db
+from vexa_identity import events as events_mod
+from vexa_identity.app import create_app
+from vexa_identity.schema.models import Base
+from vexa_identity.schema.sync import ensure_schema_sync
 
 from conftest import requires_docker
 from test_stack_admin_api import ADMIN_TOKEN, INTERNAL_SECRET, _admin, _dispose_async_engine

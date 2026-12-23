@@ -12,14 +12,15 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import DBAPIError
 
-from admin_api import erase_key_values, token_scope
-from admin_api.app import db as app_db
-from admin_api.app import validate as validate_mod
-from admin_api.app.db import get_db
-from admin_api.app.main import create_app
-from admin_api.schema import sync as sync_mod
-from admin_api.schema.models import APIToken, User
-from admin_api.token_hash import token_hash
+from vexa_identity import erase_key_values
+from vexa_identity import token_scope
+from vexa_identity import db as app_db
+from vexa_identity.validation import doors as validate_mod
+from vexa_identity.db import get_db
+from vexa_identity.app import create_app
+from vexa_identity.schema import sync as sync_mod
+from vexa_identity.schema.models import APIToken, User
+from vexa_identity.people.key_hash import token_hash
 
 INTERNAL = "internal-secret-for-tests"
 SESSION_SECRET = "terminal-session-secret-for-tests"

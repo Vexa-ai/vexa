@@ -8,11 +8,11 @@ set is narrowed by the same ceiling as its read set. No database: a session that
 import pytest
 from fastapi.testclient import TestClient
 
-from admin_api import delegation
-from admin_api.app import validate as validate_mod
-from admin_api.app.db import get_db
-from admin_api.app.main import create_app
-from admin_api.schema.models import User
+from vexa_identity import delegation
+from vexa_identity.validation import doors as validate_mod
+from vexa_identity.db import get_db
+from vexa_identity.app import create_app
+from vexa_identity.schema.models import User
 
 from test_delegation_workspaces import _Session, DLG, INTERNAL
 
@@ -60,7 +60,7 @@ def test_a_workers_write_set_is_narrowed_by_its_ceiling(client):
 def test_a_worker_cannot_write_into_global_because_its_person_edits_it(monkeypatch):
     """`_global` is in every subject's READ set; a worker whose ceiling does not name it
     must not get it in its WRITE set, whatever role its person holds there."""
-    from admin_api.schema.models import User as _User
+    from vexa_identity.schema.models import User as _User
     monkeypatch.setenv("INTERNAL_API_SECRET", INTERNAL)
     monkeypatch.setenv("VEXA_MCP_DELEGATION_SECRET", DLG)
     monkeypatch.setenv("DEV_MODE", "false")

@@ -13,9 +13,9 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from admin_api.app import platform_settings as ps
-from admin_api.app.db import get_db
-from admin_api.app.main import create_app
+from vexa_identity.deployment_settings import settings as ps
+from vexa_identity.db import get_db
+from vexa_identity.app import create_app
 
 SECRET = "internal-secret-for-tests"
 H = {"X-Internal-Secret": SECRET}

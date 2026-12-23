@@ -5,7 +5,7 @@ connection syncs, which one retires rows, and which single connection may claim 
 pre-plural singular feed imported. Each of those is load-bearing for the sweep on the other side
 of the hop, so they are pinned here rather than only through the HTTP edge.
 """
-from admin_api.app.calendars import _legacy_id, internal_connections
+from vexa_identity.person.calendars import _legacy_id, internal_connections
 
 ICS = "https://calendar.google.com/calendar/ical/private-abc123/basic.ics"
 ICS_2 = "https://outlook.office365.com/owa/calendar/private-fedcba/calendar.ics"

@@ -16,8 +16,8 @@ import pytest
 from fastapi.testclient import TestClient
 import re
 
-from admin_api.app import signin_links
-from admin_api.app.main import create_app
+from vexa_identity.signin import links as signin_links
+from vexa_identity.app import create_app
 
 SECRET = "internal-secret-for-links"
 JTI = "0b6f2f3e-6a2c-4c7e-9f1d-2d3b4a5c6e7f"

@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import httpx
 
-from admin_api.app import ssrf, transcription_probe
+from vexa_identity import outbound_url as ssrf
+from vexa_identity.person import transcription_probe
 
 
 def test_each_probe_carries_its_own_idempotency_key(monkeypatch):

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from admin_api import config_preflight as cp
+from vexa_identity import declared_settings as cp
 
 
 def test_declaration_loads_and_internal_secret_is_required():
@@ -173,7 +173,7 @@ def test_preflight_refuses_a_published_db_password_without_echoing_it(published)
 def test_the_boot_refuses_the_published_db_password(monkeypatch):
     """The process, not just the declaration: `build_production_app` runs the preflight before it
     builds a database URL, so a stack on the published password never connects with it."""
-    from admin_api.__main__ import build_production_app
+    from vexa_identity.__main__ import build_production_app
 
     monkeypatch.setenv("INTERNAL_API_SECRET", "a-real-secret")
     monkeypatch.delenv("DATABASE_URL", raising=False)
@@ -186,7 +186,7 @@ def test_the_boot_refuses_the_published_db_password(monkeypatch):
 
 
 def test_the_database_url_has_no_password_fallback(monkeypatch):
-    from admin_api.__main__ import _database_url
+    from vexa_identity.__main__ import _database_url
 
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.setenv("DB_PASSWORD", "a-real-db-password")

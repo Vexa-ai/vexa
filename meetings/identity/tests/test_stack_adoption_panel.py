@@ -26,8 +26,8 @@ import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 
-from admin_api.schema.models import Base
-from admin_api.schema.sync import ensure_schema_sync
+from vexa_identity.schema.models import Base
+from vexa_identity.schema.sync import ensure_schema_sync
 
 from conftest import requires_docker
 

@@ -2,7 +2,7 @@
 import pytest
 from pydantic import ValidationError
 
-from admin_api.app.main import UserAdminPatch
+from vexa_identity.app import UserAdminPatch
 
 
 def test_a_fixed_answer_is_kept_alone():

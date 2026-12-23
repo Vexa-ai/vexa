@@ -12,10 +12,10 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from admin_api.app import db as app_db
-from admin_api.app import public_profile as pp
-from admin_api.app import profile_doors
-from admin_api.app.main import create_app, get_current_person, get_current_person_for_update
+from vexa_identity import db as app_db
+from vexa_identity.person.profile import profile as pp
+from vexa_identity.person.profile import doors as profile_doors
+from vexa_identity.app import create_app, get_current_person, get_current_person_for_update
 
 
 def _published(name="Jonas Example", **extra):
@@ -367,7 +367,7 @@ def test_the_query_id_is_unpredictable():
 
 def test_handle_reads_take_no_row_lock_and_the_handle_is_indexed():
     import inspect
-    from admin_api.schema.models import User
+    from vexa_identity.schema.models import User
     assert "with_for_update" not in inspect.getsource(profile_doors.user_by_handle).split("if for_update")[0]
     names = {getattr(i, "name", "") for i in User.__table_args__ if hasattr(i, "name")}
     assert "ix_users_public_profile_handle" in names

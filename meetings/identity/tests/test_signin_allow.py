@@ -19,10 +19,10 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.dialects import postgresql
 
-from admin_api.app import db as app_db
-from admin_api.app import claim_code
-from admin_api.app import signin_allow as sa
-from admin_api.app.main import create_app
+from vexa_identity import db as app_db
+from vexa_identity.signin import claim_code
+from vexa_identity.signin import admission as sa
+from vexa_identity.app import create_app
 
 SECRET = "internal-secret-for-the-signin-test"
 ADMIN = "admin-token-for-the-signin-test"
@@ -517,7 +517,7 @@ def test_every_reason_the_rule_can_give_is_in_the_contract():
     """signin_wire.py is generated from meetings/shared/contracts/signin.v1 — the same file the
     terminal's signinWire.ts comes from. A reason the rule returns that the contract does not know
     would be refused by the terminal without anyone saying why."""
-    from admin_api.app import signin_wire
+    from vexa_identity.signin import wire as signin_wire
     admitted = {sa.WHY_ADMIN, sa.WHY_ADMIN_EMAIL, sa.WHY_ADMIN_ACCOUNT, sa.WHY_EXISTING_USER, sa.WHY_ALLOW_LIST, sa.WHY_CLAIM_CODE,
                 sa.WHY_INVITED}
     assert admitted == set(signin_wire.ADMITTED_REASONS)
@@ -603,8 +603,8 @@ def test_a_stored_wildcard_is_named_at_boot(monkeypatch, caplog):
     import contextlib
     import logging
 
-    from admin_api import __main__ as boot
-    from admin_api.app import db as app_db
+    from vexa_identity import __main__ as boot
+    from vexa_identity import db as app_db
 
     for stored, warned in (("*, alice@example.com", True), ("alice@example.com", False)):
         fake = FakeDB(signin_allow=stored)

@@ -5,7 +5,7 @@ docker, unlike test_onboarding_event.py's stack-backed suite.
 """
 from __future__ import annotations
 
-from admin_api.app import events as events_mod
+from vexa_identity import events as events_mod
 
 
 def _clear(monkeypatch):

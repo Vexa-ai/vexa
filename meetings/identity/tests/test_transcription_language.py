@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from admin_api.app import transcription_language as tl
+from vexa_identity.person import transcription_prefs as tl
 
 
 def _golden_dir() -> Path:
@@ -70,10 +70,10 @@ def client(pg_url, pg_async_url, monkeypatch):
     from fastapi.testclient import TestClient
     from sqlalchemy import create_engine
 
-    from admin_api.app import db as app_db
-    from admin_api.app.main import create_app
-    from admin_api.schema.models import Base
-    from admin_api.schema.sync import ensure_schema_sync
+    from vexa_identity import db as app_db
+    from vexa_identity.app import create_app
+    from vexa_identity.schema.models import Base
+    from vexa_identity.schema.sync import ensure_schema_sync
     from test_stack_admin_api import ADMIN_TOKEN, INTERNAL_SECRET, _dispose_async_engine
 
     sync_engine = create_engine(pg_url)

@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import pytest
 
-from admin_api.app import signin_allow
-from admin_api.config_preflight import ConfigError
+from vexa_identity.signin import admission as signin_allow
+from vexa_identity.declared_settings import ConfigError
 
 FAKE_URL = "postgresql+asyncpg://u:p@localhost:5432/vexa"
 
@@ -26,7 +26,7 @@ def boot_env(monkeypatch):
 
 
 def _boot():
-    from admin_api.__main__ import build_production_app
+    from vexa_identity.__main__ import build_production_app
     return build_production_app()
 
 

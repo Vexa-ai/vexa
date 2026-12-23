@@ -12,8 +12,8 @@ The pure half runs anywhere; the route half is the same testcontainers-PG harnes
 """
 import pytest
 
-from admin_api.app import admin_account as aa
-from admin_api.app import signin_allow as sa
+from vexa_identity.signin import admin_account as aa
+from vexa_identity.signin import admission as sa
 
 ADMIN = "admin@example.com"
 PERSON = "person@example.com"
@@ -77,10 +77,10 @@ def client(pg_url, pg_async_url, monkeypatch):
     from fastapi.testclient import TestClient
     from sqlalchemy import create_engine
 
-    from admin_api.app import db as app_db
-    from admin_api.app.main import create_app
-    from admin_api.schema.models import Base
-    from admin_api.schema.sync import ensure_schema_sync
+    from vexa_identity import db as app_db
+    from vexa_identity.app import create_app
+    from vexa_identity.schema.models import Base
+    from vexa_identity.schema.sync import ensure_schema_sync
     from test_stack_admin_api import ADMIN_TOKEN, INTERNAL_SECRET, _dispose_async_engine
 
     sync_engine = create_engine(pg_url)

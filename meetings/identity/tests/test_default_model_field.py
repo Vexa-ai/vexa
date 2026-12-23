@@ -7,8 +7,8 @@ shared/checks/parity.json). L1: the rulebook alone, no database.
 import pytest
 from fastapi import HTTPException
 
-from admin_api.app.platform_settings import (MODELS_FIELDS, SETTINGS, apply_config_update,
-                                             validate_config_fields)
+from vexa_identity.deployment_settings.settings import (MODELS_FIELDS, SETTINGS, apply_config_update,
+                                                        validate_config_fields)
 
 
 def test_default_model_is_a_models_field_on_both_tiers():

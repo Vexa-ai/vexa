@@ -16,11 +16,11 @@ import pathlib
 import pytest
 from fastapi.testclient import TestClient
 
-from admin_api.app import db as app_db
-from admin_api.app import main as main_mod
-from admin_api.app import workspace_regime as wr
-from admin_api.app.main import create_app
-from admin_api.schema.models import User
+from vexa_identity import db as app_db
+from vexa_identity import app as main_mod
+from vexa_identity.person import workspace_regime as wr
+from vexa_identity.app import create_app
+from vexa_identity.schema.models import User
 
 SERVICE = pathlib.Path(__file__).resolve().parents[1]
 
@@ -148,7 +148,7 @@ def test_the_edge_registers_the_four_user_routes():
 
 
 def test_the_identity_manifest_names_the_four_tools_on_those_routes():
-    doc = json.loads((SERVICE / "src" / "admin_api" / "mcp.tools.v1.json").read_text())
+    doc = json.loads((SERVICE / "vexa_identity" / "mcp.tools.v1.json").read_text())
     assert doc["domain"] == "identity" and doc["base_url_env"] == "ADMIN_API_URL"
     rows = {t["name"]: (t["route"]["method"], t["route"]["path"]) for t in doc["tools"]}
     assert rows == {"settings": ("GET", "/user/settings"), "settings_set": ("PUT", "/user/settings"),

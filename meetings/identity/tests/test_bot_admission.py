@@ -9,8 +9,9 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 
-from admin_api.app import admin_account, bot_admission
-from admin_api.app.platform_settings import SETTINGS
+from vexa_identity.signin import admin_account
+from vexa_identity.bot_limits import limits as bot_admission
+from vexa_identity.deployment_settings.settings import SETTINGS
 
 FIELDS = ("mode", "queue", "floor", "peak_factor", "peak_window_days", "booking_min_lead_s",
           "max_booked_per_slot", "bookings_per_hour")

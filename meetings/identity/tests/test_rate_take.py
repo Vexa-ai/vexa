@@ -7,7 +7,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from admin_api.app.main import create_app
+from vexa_identity.app import create_app
 
 SECRET = "internal-secret-for-rates"
 

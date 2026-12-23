@@ -18,7 +18,7 @@ service stays out of the identity business. Python because it carves the parent 
 | **consumes** | the gateway, flows, the terminal's server | `POST /internal/validate` | `ValidateRequest {token}` → `ValidatedIdentity {user_id, scopes, max_concurrent, email, email_verified, is_admin, webhook_*?, workspaces?}` (fail-closed; `app/validate.py`). A worker's delegation token (`vxd_…`, verified with `VEXA_MCP_DELEGATION_SECRET`) answers the same shape with scopes `bot`+`tx`, no admin role, the dispatch's ceiling as `delegation`, and `person_is_admin` — whether the person it acts for is the instance admin (a fact about them, never a role the worker holds) |
 | **consumes** | the terminal's admin settings editor | `GET/PUT /internal/settings/{key}` | the platform-wide defaults (`models`, `transcription`, `setup`, `diagnostics`, `signin`) → `PlatformSettingResponse {key, value, env?, env_problems?}` (`app/platform_settings.py`) |
 | **calls** | bot/worker clients | `X-API-Key` on `/user/*` | user-tier self-serve (webhook config in `user.data`) |
-| **produces** | the MCP edge (`meetings/clients/mcp`) | `GET /.well-known/mcp-tools.json` (open) + `/openapi.json` | identity's tool manifest, [`src/admin_api/mcp.tools.v1.json`](src/admin_api/mcp.tools.v1.json): `settings`, `settings_set`, `workspace_regime`, `workspace_regime_set` on `GET/PUT /user/settings` and `/user/workspace-regime` |
+| **produces** | the MCP edge (`meetings/clients/mcp`) | `GET /.well-known/mcp-tools.json` (open) + `/openapi.json` | identity's tool manifest, [`vexa_identity/mcp.tools.v1.json`](vexa_identity/mcp.tools.v1.json): `settings`, `settings_set`, `workspace_regime`, `workspace_regime_set` on `GET/PUT /user/settings` and `/user/workspace-regime` |
 | **produces** | Postgres (backing stack) | SQLAlchemy `users` · `api_tokens` | the identity tables (one `Base`, FK `api_tokens.user_id → users.id`) |
 | **reads** | agent-api, through the service Redis (`REDIS_URL`) | `EXISTS vexa:delegation:live:<jti>`, `EXISTS vexa:delegation:revoked:<jti>` | whether agent-api still holds a worker's delegation token live and has not revoked it when its unit ended (`app/delegation_revocation.py`); a token without its live key is refused; asked only for a `vxd_` whose signature verified, and a store it cannot read refuses that token with 503 — API keys never read it |
 
@@ -29,10 +29,10 @@ service stays out of the identity business. Python because it carves the parent 
 `ResourceKind` — and [`meetings/shared/contracts/signin.v1`](../shared/contracts/signin.v1), the sign-in
 admission and admin-claim wire (`app/signin_wire.py` is generated from it). Both sealed in
 [`shared/checks/seals/contracts.seal.json`](../../shared/checks/seals/contracts.seal.json).
-Token prefix/scope rules live in `src/admin_api/token_scope.py` (`VALID_SCOPES`, `vxa_<scope>_…`).
-A presented key is found by its SHA-256 (`src/admin_api/token_hash.py`); the values stay stored until an
+Token prefix/scope rules live in `vexa_identity/token_scope.py` (`VALID_SCOPES`, `vxa_<scope>_…`).
+A presented key is found by its SHA-256 (`vexa_identity/people/key_hash.py`); the values stay stored until an
 operator runs `python -m admin_api.erase_key_values`, which has no way back
-([MIGRATION-0013](src/admin_api/schema/MIGRATION-0013-token-hash.md)).
+([MIGRATION-0013](vexa_identity/schema/MIGRATION-0013-token-hash.md)).
 
 **Consumes:** none — this is the root of the identity domain; it produces the token others validate.
 

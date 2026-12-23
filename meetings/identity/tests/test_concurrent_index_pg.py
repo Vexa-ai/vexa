@@ -14,9 +14,9 @@ import time
 
 from sqlalchemy import create_engine, event, text
 
-from admin_api.schema import sync as sync_mod
-from admin_api.schema.models import Base
-from admin_api.schema.sync import ensure_schema, ensure_schema_sync
+from vexa_identity.schema import sync as sync_mod
+from vexa_identity.schema.models import Base
+from vexa_identity.schema.sync import ensure_schema, ensure_schema_sync
 from conftest import requires_docker
 
 pytestmark = requires_docker

@@ -6,7 +6,7 @@ so; compose and Lite leave it unset and keep tapes ON. Pure: no docker, no DB.
 """
 import pytest
 
-from admin_api.app.main import _resolve_capture_signal, capture_signal_default
+from vexa_identity.app import _resolve_capture_signal, capture_signal_default
 
 
 def test_the_deployment_default_off_means_nothing_is_taped_when_nothing_is_configured(monkeypatch):

@@ -5,7 +5,7 @@ over platform, field by field, except that naming your own `base_url` makes you 
 endpoint's credential and request fields. The database-backed twin is
 `test_model_settings.py::test_a_persons_own_endpoint_never_inherits_the_platform_credential`.
 """
-from admin_api.app.main import _effective_models
+from vexa_identity.app import _effective_models
 
 PLATFORM = {"mode": "custom", "base_url": "https://gw.operator.example/v1", "api_key": "operator-key",
             "extra_body": '{"operator": true}', "model": "operator-model", "effort": "medium"}

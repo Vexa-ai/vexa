@@ -22,12 +22,12 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from admin_api import delegation
-from admin_api.app import delegation_revocation as revocation
-from admin_api.app import person_settings as ps
-from admin_api.app.db import get_db
-from admin_api.app.main import create_app
-from admin_api.schema.models import User
+from vexa_identity import delegation
+from vexa_identity.validation import delegation_revocation as revocation
+from vexa_identity.person import settings as ps
+from vexa_identity.db import get_db
+from vexa_identity.app import create_app
+from vexa_identity.schema.models import User
 
 DLG = "delegation-secret-for-the-presence-test"
 SECRET = "internal-secret-for-the-presence-test"
@@ -108,7 +108,7 @@ def client(monkeypatch, people):
 
 def _own_key(client, monkeypatch, user):
     """The person's own API key: the token-table lookup, stubbed to answer this person."""
-    from admin_api.app import main as main_mod
+    from vexa_identity import app as main_mod
 
     async def _me():
         return user

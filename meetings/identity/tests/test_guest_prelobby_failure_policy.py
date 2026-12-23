@@ -2,8 +2,8 @@
 import pytest
 from fastapi import HTTPException
 
-from admin_api.app import person_settings as ps
-from admin_api.app import platform_settings as pls
+from vexa_identity.person import settings as ps
+from vexa_identity.deployment_settings import settings as pls
 
 
 def test_default_is_retry_signed_in_with_nothing_set():

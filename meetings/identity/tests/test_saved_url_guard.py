@@ -4,8 +4,8 @@ No database, no DNS: a saved URL is checked as written; the fetch resolves and p
 import pytest
 from fastapi import HTTPException
 
-from admin_api.app import ssrf
-from admin_api.app.calendars import validate_ics_url
+from vexa_identity import outbound_url as ssrf
+from vexa_identity.person.calendars import validate_ics_url
 
 
 @pytest.mark.parametrize("url", [

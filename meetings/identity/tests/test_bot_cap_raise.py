@@ -6,8 +6,8 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from pydantic import ValidationError
 
-from admin_api.app import admin_account as aa
-from admin_api.app import bot_limits as bl
+from vexa_identity.signin import admin_account as aa
+from vexa_identity.bot_limits import raise_ as bl
 from conftest import requires_docker
 from test_admin_account import ADMIN, PERSON, _h, _mk, _token, _who, client  # noqa: F401  (fixture reuse)
 

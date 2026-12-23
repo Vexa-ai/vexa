@@ -1,8 +1,8 @@
 """The key list tells a signed-in browser's credential from a key the person made (#1868)."""
 import pytest
 
-from admin_api.app.sessions import is_sign_in
-from admin_api.schema.models import APIToken
+from vexa_identity.accounts.sessions import is_sign_in
+from vexa_identity.schema.models import APIToken
 
 
 @pytest.mark.parametrize("kind,name,sign_in", [
@@ -24,9 +24,9 @@ def test_which_rows_are_sign_ins(kind, name, sign_in):
 def test_the_list_carries_every_row_and_marks_the_sign_ins(monkeypatch):
     from fastapi.testclient import TestClient
 
-    from admin_api.app.db import get_db
-    from admin_api.app.main import create_app
-    from admin_api.schema.models import User
+    from vexa_identity.db import get_db
+    from vexa_identity.app import create_app
+    from vexa_identity.schema.models import User
 
     monkeypatch.setenv("ADMIN_API_TOKEN", "admin-token-for-tests-0123456789")
     rows = [APIToken(id=1, user_id=42, scopes=["bot"], name="ci", kind="key"),

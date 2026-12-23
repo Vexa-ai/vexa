@@ -76,7 +76,7 @@ class FakeRevocationStore:
         self.reads = 0
 
     def revoke(self, jti: str) -> None:
-        from admin_api.app import delegation_revocation
+        from vexa_identity.validation import delegation_revocation
 
         self.keys.add(delegation_revocation.REVOKED_PREFIX + jti)
         self.not_live.add(jti)
@@ -130,7 +130,7 @@ class FakeLinkLedger:
 @pytest.fixture(autouse=True)
 def link_ledger(monkeypatch):
     """Every test redeems sign-in links against an in-memory ledger, never a real Redis."""
-    from admin_api.app import signin_links
+    from vexa_identity.signin import links as signin_links
 
     ledger = FakeLinkLedger()
     monkeypatch.setattr(signin_links, "_client", ledger)
@@ -141,7 +141,7 @@ def link_ledger(monkeypatch):
 def revocation_store(monkeypatch):
     """Every test answers delegation tokens against an empty in-memory store, never a real Redis; a
     test that needs a revoked token or a dead store asks for this fixture."""
-    from admin_api.app import delegation_revocation
+    from vexa_identity.validation import delegation_revocation
 
     store = FakeRevocationStore()
     monkeypatch.setattr(delegation_revocation, "_client", store)

@@ -4,7 +4,7 @@ unset, enforces every cap. The admin account's 0 and a cap of 0 or below hold wh
 says (a guard, not a limit)."""
 import pytest
 
-from admin_api.app import admin_account as aa
+from vexa_identity.signin import admin_account as aa
 from conftest import requires_docker
 from test_admin_account import ADMIN, PERSON, _h, _mk, _token, _who, client  # noqa: F401  (fixture reuse)
 
@@ -90,7 +90,7 @@ def test_a_cap_of_zero_stays_no_bots_either_way(client, monkeypatch, tier, value
 
 @pytest.mark.parametrize("value,lifted", SWITCH)
 def test_bot_cap(monkeypatch, value, lifted):
-    from admin_api.app import validate
+    from vexa_identity.validation import doors as validate
     _set(monkeypatch, value)
     payg = {"subscription_tier": "bot_service"}
     assert validate.bot_cap(0, data=payg) == 0

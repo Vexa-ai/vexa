@@ -21,13 +21,13 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 
-from admin_api.app import db as app_db_mod  # noqa: F401 — imported for the override below
-from admin_api.app import idp_tokens
-from admin_api.app import main as main_mod
-from admin_api.app import person_photo_doors as doors
-from admin_api.app import person_photos as pp
-from admin_api.app.db import get_db
-from admin_api.schema.models import User
+from vexa_identity import db as app_db_mod  # noqa: F401 — imported for the override below
+from vexa_identity.signin import idp_tokens
+from vexa_identity import app as main_mod
+from vexa_identity.person.photo import doors
+from vexa_identity.person.photo import photos as pp
+from vexa_identity.db import get_db
+from vexa_identity.schema.models import User
 from photo_samples import SVG, jpeg
 
 SECRET = "internal-secret-for-the-id-token-door"
@@ -247,7 +247,7 @@ def test_the_outbound_guard_refuses_a_private_picture_address(url):
 
 
 def test_a_redirect_to_a_private_address_is_refused():
-    from admin_api.app.ssrf import build_pinned_transport
+    from vexa_identity.outbound_url import build_pinned_transport
 
     seen = []
 

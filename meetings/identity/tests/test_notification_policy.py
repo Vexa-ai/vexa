@@ -7,11 +7,11 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from admin_api.app import db as app_db
-from admin_api.app import main as main_mod
-from admin_api.app import notification_policy as np
-from admin_api.app.main import create_app
-from admin_api.schema.models import User
+from vexa_identity import db as app_db
+from vexa_identity import app as main_mod
+from vexa_identity.person import notification_policy as np
+from vexa_identity.app import create_app
+from vexa_identity.schema.models import User
 
 
 # ── the vocabulary ──────────────────────────────────────────────────────────────────────────────

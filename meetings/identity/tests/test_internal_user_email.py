@@ -8,9 +8,9 @@ internal tier. No database: a session that knows one user.
 import pytest
 from fastapi.testclient import TestClient
 
-from admin_api.app.db import get_db
-from admin_api.app.main import create_app
-from admin_api.schema.models import User
+from vexa_identity.db import get_db
+from vexa_identity.app import create_app
+from vexa_identity.schema.models import User
 
 from test_delegation_workspaces import _Session, INTERNAL
 

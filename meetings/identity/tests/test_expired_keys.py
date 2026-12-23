@@ -22,10 +22,10 @@ def client(pg_url, pg_async_url, monkeypatch):
     from fastapi.testclient import TestClient
     from sqlalchemy import create_engine
 
-    from admin_api.app import db as app_db
-    from admin_api.app.main import create_app
-    from admin_api.schema.models import Base
-    from admin_api.schema.sync import ensure_schema_sync
+    from vexa_identity import db as app_db
+    from vexa_identity.app import create_app
+    from vexa_identity.schema.models import Base
+    from vexa_identity.schema.sync import ensure_schema_sync
     from test_stack_admin_api import ADMIN_TOKEN, INTERNAL_SECRET, _dispose_async_engine
 
     sync_engine = create_engine(pg_url)
@@ -93,7 +93,7 @@ def test_the_key_list_skips_expired_tokens(client, pg_url):
 
 @requires_docker
 def test_prune_dry_run_deletes_nothing(client, pg_url, pg_async_url):
-    from admin_api import prune_expired_keys as p
+    from vexa_identity import prune_expired_keys as p
     uid, _ = _seed(client, pg_url)
     lines = []
     assert asyncio.run(p.run(pg_async_url, apply=False, max_rows=None, grace_hours=1, batch=500, out=lines.append)) == 0
@@ -104,7 +104,7 @@ def test_prune_dry_run_deletes_nothing(client, pg_url, pg_async_url):
 
 @requires_docker
 def test_prune_refuses_more_than_max(client, pg_url, pg_async_url):
-    from admin_api import prune_expired_keys as p
+    from vexa_identity import prune_expired_keys as p
     uid, _ = _seed(client, pg_url)
     lines = []
     assert asyncio.run(p.run(pg_async_url, apply=True, max_rows=1, grace_hours=1, batch=500, out=lines.append)) == 2
@@ -113,7 +113,7 @@ def test_prune_refuses_more_than_max(client, pg_url, pg_async_url):
 
 @requires_docker
 def test_prune_deletes_only_long_expired_keys(client, pg_url, pg_async_url):
-    from admin_api import prune_expired_keys as p
+    from vexa_identity import prune_expired_keys as p
     uid, _ = _seed(client, pg_url)
     lines = []
     assert asyncio.run(p.run(pg_async_url, apply=True, max_rows=2, grace_hours=1, batch=1, out=lines.append)) == 0
@@ -152,7 +152,7 @@ def test_prune_cap_holds_when_rows_appear_mid_run(client, pg_url, pg_async_url, 
     import sqlalchemy.ext.asyncio as sa_async
     from sqlalchemy import create_engine, text
 
-    from admin_api import prune_expired_keys as p
+    from vexa_identity import prune_expired_keys as p
     uid, _ = _seed(client, pg_url)
     long_ago = datetime.utcnow() - timedelta(days=5)
     real = sa_async.async_sessionmaker
@@ -187,7 +187,7 @@ def test_prune_cap_holds_when_rows_appear_mid_run(client, pg_url, pg_async_url, 
 def test_before_pins_the_cutoff(client, pg_url, pg_async_url):
     """The dry run prints its cutoff; --apply --before <that> deletes against it, not against a new
     now-1h: a key that expired after the pinned cutoff (but over an hour ago) stays."""
-    from admin_api import prune_expired_keys as p
+    from vexa_identity import prune_expired_keys as p
     uid, ids = _seed(client, pg_url)
     pinned = _whole_seconds_ago(hours=2)
     lines = []
@@ -206,7 +206,7 @@ def test_before_pins_the_cutoff(client, pg_url, pg_async_url):
 
 @requires_docker
 def test_a_key_expiring_exactly_at_the_cutoff_stays(client, pg_url, pg_async_url):
-    from admin_api import prune_expired_keys as p
+    from vexa_identity import prune_expired_keys as p
     uid, ids = _seed(client, pg_url)
     cutoff = _whole_seconds_ago(hours=2)
     _set_expiry(pg_url, ids["old2"], cutoff)                              # exactly at the cutoff
@@ -219,7 +219,7 @@ def test_a_key_expiring_exactly_at_the_cutoff_stays(client, pg_url, pg_async_url
 
 @requires_docker
 def test_breakdown_shows_names_and_scopes_without_token_values(client, pg_url, pg_async_url):
-    from admin_api import prune_expired_keys as p
+    from vexa_identity import prune_expired_keys as p
     tokens, long_ago = [], datetime.utcnow() - timedelta(days=3)
     for i in range(3):
         uid = client.post("/admin/users", headers=_admin(), json={"email": f"acct{i}@example.com"}).json()["id"]
@@ -240,7 +240,7 @@ def test_breakdown_shows_names_and_scopes_without_token_values(client, pg_url, p
 
 
 def test_before_in_the_future_or_with_grace_is_refused():
-    from admin_api import prune_expired_keys as p
+    from vexa_identity import prune_expired_keys as p
     lines = []
     future = datetime.utcnow() + timedelta(hours=1)
     assert asyncio.run(p.run("postgresql+asyncpg://u:p@127.0.0.1:1/x", apply=True, max_rows=10, grace_hours=1,
@@ -255,6 +255,6 @@ def test_before_in_the_future_or_with_grace_is_refused():
 
 
 def test_apply_needs_max():
-    from admin_api import prune_expired_keys as p
+    from vexa_identity import prune_expired_keys as p
     with pytest.raises(SystemExit):
         p.main(["--apply"])
