@@ -55,12 +55,6 @@ def _room_rig(monkeypatch, *, report="## Decided\n- ship it"):
 
 # ── item 3: the opt-out ─────────────────────────────────────────────────────────────────────────
 
-def _followup_on(refs):
-    reg = production.Registry() if hasattr(production, "Registry") else None
-    assert reg is None or True
-    return production._FOLLOWUP_ON_FOR_TESTS(_ctx(dict(refs)))
-
-
 def test_the_opt_out_ref_turns_the_fan_out_off(monkeypatch):
     """RED BEFORE THE FIX: `share_opt_out` was a key nothing read, so the fan-out ran anyway."""
     reg, sent = _room_rig(monkeypatch)

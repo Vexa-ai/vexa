@@ -1486,7 +1486,7 @@ def _build_production_app() -> FastAPI:
     # what is ALLOWED and the DEFAULTS come from the company's policy, read live (#1783, `budgets`)
     try:
         from control_plane import budgets as _budgets_mod  # noqa: PLC0415
-        catalog.policy = lambda: _budgets_mod.read(_global_root())
+        catalog.policy = lambda: _budgets_mod.read(system_mounts.global_root(settings))
     except Exception:  # noqa: BLE001
         pass
     if not catalog.empty:

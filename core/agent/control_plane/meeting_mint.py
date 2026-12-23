@@ -41,6 +41,7 @@ import logging
 import re
 import urllib.request
 from pathlib import Path
+from typing import Optional
 
 from control_plane import meeting_note
 from shared import obs

@@ -356,7 +356,7 @@ def load(a):
     pool = Pool(a.dsn, sensors, a.interval, a.threads, a.lead, stats)
     proc_c0 = time.process_time()
     pool.start()
-    t0 = time.time()
+    t0 = ts = time.time()   # ts: the start of the steady state, set again once it is reached
     warm_done = False
     base = None
     while not warm_done or time.time() - ts < a.seconds:

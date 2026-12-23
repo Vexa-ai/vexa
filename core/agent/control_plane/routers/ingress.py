@@ -8,6 +8,8 @@ handlers already used.
 """
 from __future__ import annotations
 
+from typing import Optional
+
 from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import JSONResponse
 from jsonschema.exceptions import ValidationError
