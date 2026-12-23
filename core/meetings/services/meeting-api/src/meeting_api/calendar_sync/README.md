@@ -17,8 +17,10 @@ domain).
   store primitives `POST /meetings` uses (advisory-locked). Intent rows follow the feed; FSM rows
   are never touched; a manual plan on the same link is ADOPTED (uid stamped), not duplicated;
   vanished/cancelled UIDs retire their still-planned rows. When two different events carry one link,
-  the armed one that starts first holds it; the other keeps a link-less row whose
-  `data.auto_join_error` names the holder, and takes the link on the sweep after the holder is over.
+  the armed one that starts first holds it; the other keeps a link-less row and takes the link
+  on the sweep after the holder is over. `data.auto_join_waiting` (`{code: "link_in_use", message}`)
+  says so on that row. It is not a failure, and it names nothing of the other event: a row is read by
+  people who may not see that one.
   Two rules the whole-row semantics rest on:
   `auto_join` is DERIVED from the connected calendars' policy **unless** the user pinned it on that
   row (`data.auto_join_user_set`, written by `PATCH /meetings/{id}`), and rows imported before plural

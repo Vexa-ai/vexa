@@ -104,9 +104,10 @@ preference.
 
 **Two events on one meeting link.** A link can serve one planned meeting at a time. When two events
 in your calendar reuse the same room, the next one to start gets the link and the bot; the other is
-still listed, without a link, and `data.auto_join_error` names the event that holds it. It takes the
-link on the first poll after that event is over. An event with auto-join off does not hold the link
-against one with auto-join on.
+still listed, without a link, and `data.auto_join_waiting` says it is waiting
+(`{"code": "link_in_use", "message": …}`, never which event holds the link). It takes the link on the
+first poll after that event is over. An event with auto-join off does not hold the link against one
+with auto-join on.
 
 The calendar provider controls when an edit appears in its published ICS feed, so the practical
 delay is provider publication time plus up to one Vexa polling interval. Sync now cannot make an

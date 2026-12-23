@@ -19,8 +19,8 @@ a row the bot FSM owns (live/completed) is NEVER touched by sync.
 
 Two DIFFERENT events on one link (a standing room reused by a second invite) cannot both hold it:
 the active-row index allows one row per link. The armed event that starts first holds it; the other
-keeps a LINK-LESS row whose ``auto_join_error`` names the holder, and takes the link on the sweep
-after the holder is over (``_ranks_before``, ``claim_link``).
+keeps a LINK-LESS row marked ``auto_join_waiting``, and takes the link on the sweep after the holder
+is over (``_ranks_before``, ``claim_link``).
 
 Adoption by link is by (platform, native) over EVERY non-terminal row, intent AND live. An
 imported event whose meeting is already running attaches its calendar identity to that live row
@@ -529,13 +529,12 @@ def _ranks_before(auto_join: bool, when: Any, other_auto_join: bool, other_when:
     return a is not None and (b is None or a < b)
 
 
-def _link_held_note(title: Any, when: Any) -> str:
-    """What the row without the link tells its owner."""
-    at = _as_utc(_parse_iso(when))
-    name = f'"{title}"' if title else "another meeting"
-    start = f" ({at:%Y-%m-%d %H:%M} UTC)" if at else ""
-    return safe_text(f"{name}{start} has the same meeting link, and a link serves one planned meeting "
-                     f"at a time — this one gets it when that one is over")
+#: What the row without the link carries. Everyone who may read that row reads this, and they need not
+#: be allowed to see the event that holds the link, so it says nothing about which one it is.
+LINK_IN_USE = {
+    "code": "link_in_use",
+    "message": "Another planned meeting has the same link. This one gets it when that one is over.",
+}
 
 
 async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: bool = True,
@@ -652,9 +651,9 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
                                "status": row.get("status"),
                                "when": (row.get("data") or {}).get("scheduled_at")})
 
-    async def claim_link(ev: dict, holder: dict, auto_join: bool) -> Optional[str]:
-        """Take ``ev``'s link from the event holding it when ``ev`` ranks before it. ``None`` when the
-        link is free for ``ev``; otherwise the note its link-less row carries. Never taken from a row
+    async def claim_link(ev: dict, holder: dict, auto_join: bool) -> bool:
+        """Take ``ev``'s link from the event holding it when ``ev`` ranks before it. True when the
+        link is free for ``ev``; otherwise its row waits without one. Never taken from a row
         the bot FSM owns or one the user planned by hand."""
         held = holder.get("data") if isinstance(holder.get("data"), dict) else {}
         held_uid = next((s.get("uid") for s in _calendar_sources(held) if s.get("id") == calendar_id),
@@ -665,7 +664,7 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
                                   bool(held.get("auto_join", True)), held_when)):
             released = await store.update_planned_meeting(user_id, holder["id"], {
                 "platform": "unknown", "native_meeting_id": None, "constructed_meeting_url": None,
-                "auto_join_error": _link_held_note(ev["title"], ev["scheduled_at"]),
+                "auto_join_waiting": LINK_IN_USE,
             })
             if isinstance(released, dict) and not released.get("error"):
                 index_link(released)
@@ -673,8 +672,8 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
                     if known["id"] == released["id"]:
                         by_uid[uid] = released
                 record_update(released)
-                return None
-        return _link_held_note(held.get("title"), held_when)
+                return True
+        return False
 
     for ev in events:
         link = (ev["platform"], ev["native_meeting_id"])
@@ -703,21 +702,19 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
             # armed row's link (and never churns the row back to 'unknown' every sweep)
             if ev["platform"] and (row.get("native_meeting_id") != ev["native_meeting_id"] or row.get("platform") != ev["platform"]):
                 holder = by_native.get(link) if ev["native_meeting_id"] else None
-                note = await claim_link(ev, holder, bool(data.get("auto_join", True))) \
-                    if holder is not None else None
-                if note is None:
+                if holder is None or await claim_link(ev, holder, bool(data.get("auto_join", True))):
                     updates["platform"] = ev["platform"]
                     updates["native_meeting_id"] = ev["native_meeting_id"]
                     updates["constructed_meeting_url"] = ev["meeting_url"]
-                    if not row.get("native_meeting_id") and data.get("auto_join_error"):
-                        updates["auto_join_error"] = None
                 else:
                     if row.get("native_meeting_id"):
                         updates["platform"] = "unknown"
                         updates["native_meeting_id"] = None
                         updates["constructed_meeting_url"] = None
-                    if data.get("auto_join_error") != note:
-                        updates["auto_join_error"] = note
+                    if data.get("auto_join_waiting") != LINK_IN_USE:
+                        updates["auto_join_waiting"] = LINK_IN_USE
+            elif data.get("auto_join_waiting"):
+                updates["auto_join_waiting"] = None    # the event has no link any more
             # attendees follow the feed both ways — an invite list changes right up to the call
             if (data.get("attendees") or []) != (ev.get("attendees") or []):
                 updates["attendees"] = ev.get("attendees") or []
@@ -789,9 +786,8 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
         if _finished_row(finished_rows.get(ev["uid"]), ev) is not None:
             continue
 
-        link_note = await claim_link(ev, shared_with, auto_join_default) \
-            if shared_with is not None else None
-        if link_note is not None:
+        waiting = shared_with is not None and not await claim_link(ev, shared_with, auto_join_default)
+        if waiting:
             ev = {**ev, "platform": None, "native_meeting_id": None, "meeting_url": None}
 
         inherited_ws = series_ws.get(ev["uid"])  # None = no binding OR tombstoned — both mean "don't"
@@ -825,7 +821,8 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
             workspace_source="series" if inherited_ws else None,
             attendees=ev.get("attendees") or None,
             auto_join_last_attempt=(spent or {}).get("auto_join_last_attempt"),
-            auto_join_error=link_note or (spent or {}).get("auto_join_error"),
+            auto_join_error=(spent or {}).get("auto_join_error"),
+            auto_join_waiting=LINK_IN_USE if waiting else None,
         )
         if isinstance(created, dict) and not created.get("error"):
             index_link(created)

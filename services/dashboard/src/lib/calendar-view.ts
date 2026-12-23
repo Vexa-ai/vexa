@@ -8,6 +8,12 @@ export interface CalendarMeetingGroup {
   meetings: Meeting[];
 }
 
+/** A planned meeting whose link another meeting holds for now: healthy, and not a failure. */
+export function waitsForLink(meeting: Meeting): boolean {
+  return meeting.data.auto_join_waiting?.code === "link_in_use";
+}
+
+/** Meetings a bot will join: they have a link, or wait for the one they share. */
 export function isUpcomingAutoJoin(meeting: Meeting, nowMs: number): boolean {
   const at = typeof meeting.data.scheduled_at === "string"
     ? Date.parse(meeting.data.scheduled_at)
@@ -15,8 +21,8 @@ export function isUpcomingAutoJoin(meeting: Meeting, nowMs: number): boolean {
   return Number.isFinite(at)
     && at >= nowMs
     && meeting.data.auto_join !== false
-    && String(meeting.platform) !== "unknown"
-    && Boolean(meeting.platform_specific_id)
+    && (waitsForLink(meeting)
+      || (String(meeting.platform) !== "unknown" && Boolean(meeting.platform_specific_id)))
     && Array.isArray(meeting.data.calendar_sources)
     && meeting.data.calendar_sources.some((source) => source.auto_join !== false);
 }

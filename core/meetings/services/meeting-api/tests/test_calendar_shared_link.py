@@ -4,13 +4,18 @@ Drives the shipped parse_ics/sync_user over the in-memory store, offline.
 """
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from fastapi.testclient import TestClient
 
 from meeting_api.bot_spawn.auto_join import due_rows
 from meeting_api.calendar_sync import parse_ics, sync_user
+from meeting_api.calendar_sync.service import LINK_IN_USE
+from meeting_api.collector import create_app
 from meeting_api.collector.fakes import InMemoryTranscriptStore
+from meeting_api.webhooks import clean_meeting_data
 
 USER = 7
 NOW = datetime(2026, 9, 23, 6, 0, tzinfo=timezone.utc)
@@ -46,9 +51,10 @@ async def test_both_events_are_listed_and_the_next_one_holds_the_link(calendar, 
     rows = await _rows(store)
     assert set(rows) == {"PRODUCT", "Daily Check"}
     assert rows["Daily Check"]["native_meeting_id"] == ROOM
-    assert "auto_join_error" not in rows["Daily Check"]["data"]
+    assert "auto_join_waiting" not in rows["Daily Check"]["data"]
     assert rows["PRODUCT"]["native_meeting_id"] is None
-    assert '"Daily Check" (2026-09-23 09:00 UTC)' in rows["PRODUCT"]["data"]["auto_join_error"]
+    assert rows["PRODUCT"]["data"]["auto_join_waiting"] == LINK_IN_USE
+    assert "auto_join_error" not in rows["PRODUCT"]["data"]      # waiting is not a failure
 
     again = await _sync(store, *feed, calendar=calendar)
     assert again["counts"] == {"created": 0, "updated": 0, "cancelled": 0}
@@ -77,7 +83,7 @@ async def test_the_link_moves_on_when_its_holder_is_over():
         await _sync(store, PRODUCT, DAILY, now=after + timedelta(minutes=20))
     rows = await _rows(store)
     assert rows["PRODUCT"]["native_meeting_id"] == ROOM
-    assert "auto_join_error" not in rows["PRODUCT"]["data"]
+    assert "auto_join_waiting" not in rows["PRODUCT"]["data"]
     assert rows["Daily Check"]["native_meeting_id"] is None
     at = datetime(2026, 9, 24, 14, 0, tzinfo=timezone.utc)
     assert [r["id"] for r in due_rows(list(rows.values()), now=at)] == [rows["PRODUCT"]["id"]]
@@ -133,3 +139,52 @@ async def test_a_meeting_planned_by_hand_keeps_its_link():
     assert store._meetings[by_hand["id"]]["native_meeting_id"] == ROOM
     rows = await _rows(store)
     assert rows["Daily Check"]["native_meeting_id"] is None
+
+
+async def test_a_row_given_a_link_or_whose_event_lost_its_own_no_longer_waits():
+    store = InMemoryTranscriptStore()
+    await _sync(store, PRODUCT, DAILY)
+    waiting = (await _rows(store))["PRODUCT"]["id"]
+    await _sync(store, DAILY, PRODUCT.replace(f"LOCATION:https://meet.google.com/{ROOM}\r\n", ""))
+    assert "auto_join_waiting" not in store._meetings[waiting]["data"]
+    await _sync(store, PRODUCT, DAILY)
+    assert store._meetings[waiting]["data"]["auto_join_waiting"] == LINK_IN_USE
+    await store.update_planned_meeting(USER, waiting, {
+        "platform": "google_meet", "native_meeting_id": "by-hand-abc"})
+    assert "auto_join_waiting" not in store._meetings[waiting]["data"]
+
+
+@pytest.mark.parametrize("private_first", [True, False])
+async def test_no_reader_learns_which_event_holds_the_link(private_first):
+    """The waiting row may be shared with people who may not see the event that holds its link."""
+    private = _event("p", "Exit talk with Ada",
+                     "20260924T031700Z" if private_first else "20260925T031700Z")
+    team = _event("t", "Team weekly", "20260924T140000Z")
+    store = InMemoryTranscriptStore()
+    await _sync(store, team)                       # the team's event has the link first in both cases
+    row = (await _rows(store))["Team weekly"]["id"]
+    if not private_first:
+        await store.update_planned_meeting(USER, row, {"auto_join": False, "auto_join_user_set": True})
+    await _sync(store, private, team)
+    assert store._meetings[row]["data"]["auto_join_waiting"] == LINK_IN_USE
+    await store.update_planned_meeting(USER, row, {"workspace_id": "ws_team"})
+
+    client = TestClient(create_app(store, redis=None))
+    member = {"x-user-id": "8", "x-user-workspaces": "ws_team"}
+    owner = {"x-user-id": str(USER)}
+    link = client.post(f"/meetings/{row}/share", headers=owner, json={"mode": "open"})
+    accepted = client.post("/transcripts/share/accept", headers={"x-user-id": "9"},
+                           json={"token": link.json()["token"]})
+    assert accepted.status_code == 200, accepted.text
+    seen = {}
+    for who, headers in {"member": member, "share": {"x-user-id": "9"}}.items():
+        for path in ("/meetings", f"/meetings/{row}", f"/transcripts/by-id/{row}"):
+            seen[who, path] = client.get(path, headers=headers)
+    assert client.get("/meetings", headers=member).json()["meetings"][0]["id"] == row
+    seen["webhook", ""] = json.dumps(clean_meeting_data(store._meetings[row]["data"]))
+    for where, answer in seen.items():
+        body = answer if isinstance(answer, str) else answer.text
+        assert isinstance(answer, str) or answer.status_code == 200, (where, body)
+        assert "Team weekly" in body, where
+        for told in ("Exit talk", "Ada", "03:17", "2026-09-25"):
+            assert told not in body, where
