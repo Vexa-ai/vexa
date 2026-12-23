@@ -122,7 +122,7 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get inst
       python3 python3-pip python3-venv python3-dev build-essential \
       supervisor postgresql-client \
       xvfb fluxbox \
-      pulseaudio xdotool xclip socat ffmpeg libsndfile1 \
+      pulseaudio xdotool xclip ffmpeg libsndfile1 \
       curl git ca-certificates unzip gpgv \
  && usermod -aG pulse-access root 2>/dev/null || true \
  && apt-get clean && rm -rf /var/lib/apt/lists/*
