@@ -96,6 +96,25 @@ The body replaces the running setting: a field you leave out is cleared, so
 `{"language": null, "allowed_languages": null}` returns to auto-detect. The bot uses the new setting
 from its next transcription call; text already transcribed is not redone.
 
+## Translate into English
+
+Send `task: "translate"` when you start the bot, and its transcript is written in English whatever is
+spoken. It is off unless you ask for it.
+
+```bash
+curl -X POST "$API_BASE/bots" \
+  -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"platform": "google_meet", "native_meeting_id": "abc-defg-hij", "task": "translate"}'
+```
+
+Naming a `task` in the live change above switches it during the meeting: `translate` turns it on,
+`transcribe` turns it off, and a change without a `task` keeps the one that runs.
+
+- The original words are not kept beside the translation.
+- Each segment's `language` stays the language that was spoken.
+- The speech-to-text service does the translation. The bundled service supports it, given a model that
+  can translate. A service that ignores the `task` field of the request returns the original words.
+
 ## Configure the deployment default (Helm)
 
 ```yaml
@@ -115,7 +134,7 @@ and in the Helm values table ([`deploy/helm/README.md`](https://github.com/Vexa-
 
 ## Limits
 
-- **Transcribe only.** `task: "translate"` is accepted on the API but the bot only transcribes.
+- **Translation is into English only, and only live.** See [Translate into English](#translate-into-english).
 - **A few languages can cost a second call.** A window detected outside the list is transcribed twice.
   With a list that matches the meeting, this is rare.
 - **Granularity is the window**, a few seconds of one speaker, not a word. A sentence that switches

@@ -224,9 +224,10 @@ export class TranscriptionClient {
   /**
    * Transcribe a Float32Array audio buffer.
    * Converts to WAV, POSTs to transcription-service, returns parsed result.
-   * Retries on transient failures (503, network errors).
+   * Retries on transient failures (503, network errors). `task: 'translate'` asks the service to
+   * write English whatever is spoken; the result's `language` stays the one spoken.
    */
-  async transcribe(audioData: Float32Array, language?: string, prompt?: string): Promise<TranscriptionResult> {
+  async transcribe(audioData: Float32Array, language?: string, prompt?: string, task?: 'transcribe' | 'translate'): Promise<TranscriptionResult> {
     const audioSec = audioData.length / this.sampleRate;
     const requestId = ++this.requestSeq;
     let format = this.audioFormat;
@@ -246,7 +247,7 @@ export class TranscriptionClient {
         const release = await this.gate.acquire();
         let result: TranscriptionResult;
         try {
-          result = await this.sendRequest(body, language, prompt, timeoutMs, format, audioSec);
+          result = await this.sendRequest(body, language, prompt, timeoutMs, format, audioSec, task);
         } finally {
           release();
         }
@@ -379,7 +380,8 @@ export class TranscriptionClient {
   }
 
   private async sendRequest(audioBody: Buffer, language?: string, prompt?: string,
-      timeoutMs: number = this.requestTimeoutMs, format: 'flac' | 'wav' = 'wav', audioSec = Infinity): Promise<TranscriptionResult> {
+      timeoutMs: number = this.requestTimeoutMs, format: 'flac' | 'wav' = 'wav', audioSec = Infinity,
+      task?: 'transcribe' | 'translate'): Promise<TranscriptionResult> {
     // Strict applies only to windows as long as the ones it was measured on: a short window's
     // average log-probability is lower for real speech too.
     const filterMode = audioSec >= STRICT_MIN_AUDIO_SEC ? this.confidenceFilter : 'off';
@@ -417,6 +419,15 @@ export class TranscriptionClient {
         `--${boundary}\r\n` +
         `Content-Disposition: form-data; name="language"\r\n\r\n` +
         `${language}\r\n`
+      ));
+    }
+
+    // Task part, only when it is not the service's default, so a plain request is unchanged.
+    if (task === 'translate') {
+      parts.push(Buffer.from(
+        `--${boundary}\r\n` +
+        `Content-Disposition: form-data; name="task"\r\n\r\n` +
+        `${task}\r\n`
       ));
     }
 

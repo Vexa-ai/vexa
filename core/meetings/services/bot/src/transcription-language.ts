@@ -14,6 +14,10 @@
  * carries. The next STT call reads the new setting; a call already in flight finishes with the one
  * it started with. A malformed reconfigure is refused loudly and changes nothing.
  *
+ * Beside the language, the control holds the TASK: `transcribe` (the default), or `translate`, where
+ * the speech-to-text service writes English whatever is spoken. The request that starts the bot sets
+ * it, and a `reconfigure` that names a task changes it from the next call on.
+ *
  * Pure: no browser, no redis, no network. The STT round-trip is injected.
  */
 import type { TranscriptionResult } from '@vexa/transcribe-whisper';
@@ -32,6 +36,13 @@ export type LanguageMode = 'auto' | 'forced' | 'restricted';
 export function modeOf(s: LanguageSetting): LanguageMode {
   if (s.allowedLanguages.length > 0) return 'restricted';
   return s.language ? 'forced' : 'auto';
+}
+
+/** What the speech-to-text service does with the audio. */
+export type SttTask = 'transcribe' | 'translate';
+
+export function isSttTask(task: unknown): task is SttTask {
+  return task === 'transcribe' || task === 'translate';
 }
 
 /** Why a setting is off-contract, or null when it is valid. */
@@ -92,15 +103,23 @@ export interface LanguageControl {
   get(): LanguageSetting;
   /** Apply a `reconfigure` act: present keys replace, absent keys keep, malformed acts are refused. */
   apply(act: Extract<Act, { action: 'reconfigure' }>): ReconfigureOutcome;
+  task(): SttTask;
+  setTask(task: SttTask): void;
 }
 
-/** The live setting, seeded from invocation.v1. An off-contract seed throws LanguageSettingError. */
-export function createLanguageControl(initial: { language?: string | null; allowedLanguages?: readonly string[] }): LanguageControl {
+/** The live setting, seeded from invocation.v1. An off-contract seed throws LanguageSettingError; a
+ *  task the bot does not know is reported and transcribes, as it always has. */
+export function createLanguageControl(initial: { language?: string | null; allowedLanguages?: readonly string[]; task?: string | null }): LanguageControl {
   const seedProblem = settingProblem(initial);
   if (seedProblem) throw new LanguageSettingError(`transcription language: ${seedProblem}`);
   let current: LanguageSetting = freeze(initial.language ?? null, initial.allowedLanguages ?? []);
+  let task: SttTask = 'transcribe';
+  if (isSttTask(initial.task)) task = initial.task;
+  else if (initial.task) console.error(unsupportedTask(initial.task));
   return {
     get: () => current,
+    task: () => task,
+    setTask(next) { task = next; },
     apply(act) {
       const hasLanguage = Object.prototype.hasOwnProperty.call(act, 'language');
       const hasList = Object.prototype.hasOwnProperty.call(act, 'allowedLanguages');
@@ -117,6 +136,10 @@ export function createLanguageControl(initial: { language?: string | null; allow
       return { outcome: 'applied', previous, current };
     },
   };
+}
+
+function unsupportedTask(task: unknown): string {
+  return `[bot] transcription task ${JSON.stringify(task)} is not supported (transcribe or translate); ignored`;
 }
 
 function freeze(language: string | null, allowedLanguages: readonly string[]): LanguageSetting {
@@ -147,13 +170,16 @@ export function languageActHandler(
   const error = deps.error ?? ((line) => console.error(line));
   return (act) => {
     if (act.action !== 'reconfigure') return;
-    if (act.task !== undefined && act.task !== null && act.task !== 'transcribe') {
-      error(`[bot] transcription language: reconfigure task "${String(act.task)}" is not supported by this bot (transcribe only); task ignored`);
-    }
+    const task = act.task ?? undefined;
+    if (task !== undefined && !isSttTask(task)) error(unsupportedTask(task));
     const result = control.apply(act);
     if (result.outcome === 'refused') {
       error(`[bot] transcription language: reconfigure REFUSED — ${result.reason}; setting stays ${summarize(control.get())}`);
       return;
+    }
+    if (isSttTask(task) && task !== control.task()) {
+      log(`[bot] transcription task: ${control.task()} → ${task} (reconfigure)`);
+      control.setTask(task);
     }
     if (result.outcome === 'untouched') return;
     log(`[bot] transcription language: ${summarize(result.previous)} → ${summarize(result.current)} (reconfigure)`);
@@ -183,7 +209,7 @@ export function detectedCode(language: unknown): string {
 }
 
 /** The STT round-trip as the transcription client exposes it. */
-export type SttCall = (pcm: Float32Array, language?: string, prompt?: string) => Promise<TranscriptionResult>;
+export type SttCall = (pcm: Float32Array, language?: string, prompt?: string, task?: SttTask) => Promise<TranscriptionResult>;
 
 export interface LanguageAwareTranscribe {
   (pcm: Float32Array, prompt?: string, hint?: { language?: string }): Promise<TranscriptionResult>;
@@ -203,17 +229,18 @@ export function languageAwareTranscribe(
   let fallbacks = 0;
   const transcribe = async (pcm: Float32Array, prompt?: string, hint?: { language?: string }): Promise<TranscriptionResult> => {
     const setting = control.get();
+    const task = control.task();
     const pinned = pinnedLanguage(setting);
     // Auto: the lane's per-speaker pin (detected with agreement) replaces per-window re-detection.
-    if (pinned || modeOf(setting) === 'auto') return stt(pcm, pinned ?? hint?.language, prompt);
-    if (hint?.language && setting.allowedLanguages.includes(hint.language)) return stt(pcm, hint.language, prompt);
-    const result = await stt(pcm, undefined, prompt);
+    if (pinned || modeOf(setting) === 'auto') return stt(pcm, pinned ?? hint?.language, prompt, task);
+    if (hint?.language && setting.allowedLanguages.includes(hint.language)) return stt(pcm, hint.language, prompt, task);
+    const result = await stt(pcm, undefined, prompt, task);
     const detected = detectedCode(result.language);
     if (setting.allowedLanguages.includes(detected)) return result;
     const fallback = fallbackLanguage(setting)!;
     fallbacks++;
     log(`[bot] transcription language: detected ${detected ? `"${detected}"` : 'nothing'} outside [${setting.allowedLanguages.join(',')}] → re-run pinned to ${fallback} (fallback #${fallbacks})`);
-    return stt(pcm, fallback, prompt);
+    return stt(pcm, fallback, prompt, task);
   };
   Object.defineProperty(transcribe, 'fallbacks', { get: () => fallbacks, enumerable: true });
   return transcribe as LanguageAwareTranscribe;

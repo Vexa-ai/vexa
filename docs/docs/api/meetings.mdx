@@ -343,7 +343,7 @@ Undetermined windows yield `language: null`. See [Transcription language](/how-t
 at most 16): a window detected outside the list is transcribed again in `language`, or in the first
 entry. The meeting stores the setting it runs with as `data.transcription_language`
 (`{language, allowed_languages, source}`). A refused value is `422`.</ParamField>
-<ParamField body="task" type="string">`transcribe` (default) or `translate`.</ParamField>
+<ParamField body="task" type="string">`transcribe` (default) or `translate`: the transcript is written in English, whatever is spoken.</ParamField>
 
 The codes `language` and `allowed_languages` can take for your bots, and the deployment default, come
 from the deployment:
