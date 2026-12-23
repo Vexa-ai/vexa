@@ -7,7 +7,7 @@ name: terminal-layout
 # composer toolbar on two rows, or a tab strip that hides a tab without its overflow control.
 #
 # Each width is a FRESH LOAD: a headless browser on a loaded runner may render no frames at all, and
-# then neither resize events nor ResizeObserver arrive after a viewport change (seen on the bbb sweep
+# then neither resize events nor ResizeObserver arrive after a viewport change (seen on a loaded
 # runner). Resizing a live page is covered by the unit width sweep under gate:ui-design.
 #
 # Playwright (Apache-2.0) is installed here only, never into the terminal's lockfile (P17).

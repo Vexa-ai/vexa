@@ -131,7 +131,7 @@ env:
   # the Next.js bundle (clients/terminal/Dockerfile:33,78 → src/platform/mode.ts:25), so the variant is
   # a property of the BYTES and no runtime flag can change it — which is why it has to be proved on
   # the artifact rather than trusted from the build. This line ships the minutes terminal: bytes
-  # identical to the demo the pilot was shown at app.dev.vexa.ai. A line that ships the full
+  # identical to the hosted demo. A line that ships the full
   # workbench sets this to `default` (the Dockerfile's spelling for "no mode arg was passed").
   EXPECTED_TERMINAL_MODE: minutes
   # ── where the legs that RUN our images pull them from (#715) ────────────────────────────────

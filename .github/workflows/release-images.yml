@@ -45,7 +45,7 @@ on:
         required: true
         type: string
       # No promote_latest here: this workflow never promotes (see the validate handoff, promote:false).
-      # Moving :v012 (and, by explicit ruling, :latest) is a separate release-validate dispatch that
+      # Moving :v012 (and, only when asked for, :latest) is a separate release-validate dispatch that
       # clears the witness + value gates and the release-promote Environment.
 
 concurrency:
