@@ -96,6 +96,9 @@
   },
   {
    "key": "DB_PORT",
+   "type": "integer",
+   "minimum": 1,
+   "maximum": 65535,
    "class": "defaulted",
    "default": "5432",
    "description": "PostgreSQL port"
@@ -139,6 +142,7 @@
   },
   {
    "key": "DB_POOL_SIZE",
+   "type": "integer",
    "class": "defaulted",
    "default": "5",
    "description": "SQLAlchemy async-engine pool_size (persistent connections per pod). Pure runtime override — reconcile with meetings/shared/deploy/db-budget.json (Σ replicas × (pool_size + max_overflow) + reserved ≤ max_connections) on managed Postgres. #635.",
@@ -146,6 +150,7 @@
   },
   {
    "key": "DB_MAX_OVERFLOW",
+   "type": "integer",
    "class": "defaulted",
    "default": "10",
    "description": "SQLAlchemy async-engine max_overflow (burst connections above pool_size per pod). Pure runtime override — reconcile with meetings/shared/deploy/db-budget.json. #635.",
@@ -153,6 +158,7 @@
   },
   {
    "key": "DB_CONNECT_MAX_ATTEMPTS",
+   "type": "integer",
    "class": "defaulted",
    "default": "10",
    "description": "bounded initial-DB-connect retry: max attempts before failing loud. On a cold start where Postgres DNS isn't resolvable yet, the boot retries the first connect instead of exit(3)-ing into the k8s restart loop (#901). After this many attempts it re-raises.",
@@ -160,6 +166,7 @@
   },
   {
    "key": "DB_CONNECT_BASE_DELAY",
+   "type": "number",
    "class": "defaulted",
    "default": "0.5",
    "description": "bounded initial-DB-connect retry: base backoff seconds (capped-exponential: base×2^(n-1), clamped to DB_CONNECT_MAX_DELAY). #901.",
@@ -167,6 +174,7 @@
   },
   {
    "key": "DB_CONNECT_MAX_DELAY",
+   "type": "number",
    "class": "defaulted",
    "default": "8.0",
    "description": "bounded initial-DB-connect retry: max backoff seconds per attempt (the exponential is clamped here). #901.",
@@ -174,6 +182,8 @@
   },
   {
    "key": "VEXA_BOT_LIMITS",
+   "type": "boolean",
+   "former_values": ["Off", "OFF", "0", "false", "False", "FALSE", "no", "No", "NO", "n", "N"],
    "class": "defaulted",
    "default": "on",
    "description": "the per-user bot cap switch: exactly 'off' lifts the per-account cap of pay-as-you-go accounts (subscription_tier bot_service), so /internal/validate and bot-context answer no cap for them; any other value, or unset, makes them answer each user's max_concurrent_bots, or an operator's live raise above it (meeting-api enforces it, 429 at the cap). Every other tier keeps its cap either way, and a cap of 0 or below (no bots) still refuses, as does the admin account's 0.",
@@ -194,6 +204,8 @@
   },
   {
    "key": "VEXA_SIGNIN_INVITES_ADMIT",
+   "type": "boolean",
+   "former_values": ["n", "N"],
    "class": "defaulted",
    "default": "1",
    "description": "Whether a workspace invite this deployment MAILED admits its one address to sign in. On (default): the invitee's one click on the join page signs in a new account — the terminal asks POST /internal/signin-admission with via_invite only after agent-api spent the invite's sign-in half. 0/false/off: only existing users, admins and the allow-list sign in, and an invitee outside them is refused like any stranger.",
@@ -229,6 +241,7 @@
   },
   {
    "key": "MEETING_API_URL",
+   "type": "address",
    "class": "capability",
    "capability": "meeting_data_erase",
    "description": "meeting-api's base URL. When set, DELETE /admin/users/{id} first asks meeting-api to erase that person's meetings with their recordings and transcripts (POST /internal/users/<id>/erase, internal secret), and deletes nothing unless meeting-api confirms (502; 409 while one of their bots is in a meeting), so a retry is safe. Unset: the rows are deleted and the recording files stay in the object store, which the log says at each delete. compose, helm and lite set it.",
@@ -236,6 +249,7 @@
   },
   {
    "key": "CRM_API_URL",
+   "type": "address",
    "class": "capability",
    "capability": "personal_crm_erase",
    "description": "crm-api's base URL. When set, DELETE /admin/users/{id} first asks crm-api to erase that person's own CRM (POST /internal/orgs/p-<id>/erase, internal secret) whenever the account has an org of one, and deletes nothing if the CRM cannot confirm the erasure (502), so a retry is safe. Unset: there is no CRM, and nothing to erase. An install running personal_crm must set it.",
@@ -243,6 +257,7 @@
   },
   {
    "key": "VEXA_FLOWS_API_URL",
+   "type": "address",
    "class": "publish-edge",
    "publishes_events": ["onboarding.completed"],
    "description": "flows' intake, told that a person finished onboarding. IDENTITY TELLS FLOWS; IT DOES NOT ASK IT — the publish is best-effort, bounded at 2s and swallowed, so a deployment with no flows domain onboards people exactly as one with a flows domain does, and so does one where flows is simply down. Unset is therefore not a degraded state, it is a profile. The fact itself is stamped on the person in the same transaction as the account, so the record survives a publish that never lands (app/events.py, app/main.py POST /admin/users). Spelled bare FLOWS_API_URL until the rename — the only one of the three flows publishers not carrying the VEXA_ prefix this repo uses for its own keys; app/events.py still reads that name for one release, with a boot warning, so an unmigrated deployment keeps publishing.",
@@ -265,6 +280,9 @@
   },
   {
    "key": "PORT",
+   "type": "integer",
+   "minimum": 0,
+   "maximum": 65535,
    "class": "defaulted",
    "default": "8001",
    "description": "uvicorn bind port",
@@ -289,6 +307,7 @@
   },
   {
    "key": "VEXA_CAPTURE_SIGNAL_DEFAULT",
+   "type": "boolean",
    "class": "defaulted",
    "default": "true (the Helm chart sets false)",
    "targets": ["helm"],
@@ -296,6 +315,8 @@
   },
   {
    "key": "VEXA_PERSON_GRAVATAR",
+   "type": "boolean",
+   "former_values": ["n", "N"],
    "class": "defaulted",
    "default": "true",
    "targets": ["compose"],
@@ -303,6 +324,7 @@
   },
   {
    "key": "S3_ENDPOINT",
+   "type": "address",
    "class": "defaulted",
    "default": "(unset \u2014 falls back to MINIO_ENDPOINT/MINIO_SECURE)",
    "targets": ["compose", "helm"],
@@ -332,6 +354,8 @@
   },
   {
    "key": "MINIO_SECURE",
+   "type": "boolean",
+   "former_values": ["1", "yes", "Yes", "YES", "y", "Y", "on", "On", "ON"],
    "class": "defaulted",
    "default": "false",
    "targets": ["compose", "lite"],
@@ -367,6 +391,7 @@
   },
   {
    "key": "VEXA_OIDC_ISSUER",
+   "type": "address",
    "class": "defaulted",
    "default": "(unset \u2014 no OIDC provider photo)",
    "targets": ["compose"],
@@ -387,15 +412,15 @@
    "description": "people's photos (app/idp_tokens.py): a PEM bundle with the CA chain of the OIDC provider's TLS (an internal PKI), for reading its discovery document and keys. The same file as the terminal's."
   },
   {"key": "VEXA_FEATURES", "class": "defaulted", "default": "(empty — the release default: every switchable feature off)", "targets": ["compose", "helm", "lite"], "description": "the install's switched-on features (core/agent/control_plane/features.py rules). admin-api answers `public_profiles` only, and only when it is NAMED (`all` does not switch an explicit feature on): off, /user/profile*, /user/directory/*, /user/company-verification* and /internal/profiles/* refuse 403 `feature_disabled` (app/public_profile.py)"},
-  {"key": "VEXA_DIRECTORY_READS_PER_MINUTE", "class": "defaulted", "default": "30", "targets": [], "description": "directory reads (search or one profile) one person may make a minute, per admin-api process; past it the door answers 429 (app/profile_doors.py)"},
+  {"key": "VEXA_DIRECTORY_READS_PER_MINUTE", "type": "integer", "class": "defaulted", "default": "30", "targets": [], "description": "directory reads (search or one profile) one person may make a minute, per admin-api process; past it the door answers 429 (app/profile_doors.py)"},
   {"key": "VEXA_DNS_RESOLVER", "class": "defaulted", "default": "(empty — the first nameserver in /etc/resolv.conf)", "targets": [], "description": "the DNS server the company-domain verification asks for the domain's TXT records (app/profile_doors.py)"},
   {"key": "VEXA_BOT_ADMISSION_MODE", "class": "defaulted", "default": "(unset — meeting-api's built-in default; MODE unset or off is off)", "targets": [], "description": "off, shadow or on: whether meeting-api enforces bot admission instead of the fixed per-account cap; set only here, never at run time, and stated to meeting-api on the bot-context as bot_limits.admission (app/bot_admission.py)"},
-  {"key": "VEXA_BOT_ADMISSION_QUEUE", "class": "defaulted", "default": "(unset — meeting-api's built-in default; MODE unset or off is off)", "targets": [], "description": "off or on: whether a bot start over the admission ceiling waits in a queue instead of being refused; set only here, never at run time, and stated to meeting-api on the bot-context as bot_limits.admission (app/bot_admission.py)"},
-  {"key": "VEXA_BOT_ADMISSION_FLOOR", "class": "defaulted", "default": "(unset — meeting-api's built-in default; MODE unset or off is off)", "targets": [], "description": "the smallest admission ceiling of any account (unset: the account's own cap); set only here, never at run time, and stated to meeting-api on the bot-context as bot_limits.admission (app/bot_admission.py)"},
-  {"key": "VEXA_BOT_ADMISSION_PEAK_FACTOR", "class": "defaulted", "default": "(unset — meeting-api's built-in default; MODE unset or off is off)", "targets": [], "description": "the admission ceiling grows to this multiple of the account's peak concurrent bots; set only here, never at run time, and stated to meeting-api on the bot-context as bot_limits.admission (app/bot_admission.py)"},
-  {"key": "VEXA_BOT_ADMISSION_PEAK_WINDOW_DAYS", "class": "defaulted", "default": "(unset — meeting-api's built-in default; MODE unset or off is off)", "targets": [], "description": "how many days back the account's peak concurrent bots is read; set only here, never at run time, and stated to meeting-api on the bot-context as bot_limits.admission (app/bot_admission.py)"},
-  {"key": "VEXA_BOT_ADMISSION_BOOKING_MIN_LEAD_S", "class": "defaulted", "default": "(unset — meeting-api's built-in default; MODE unset or off is off)", "targets": [], "description": "a booked bot created at least this many seconds before its start is not counted against the ceiling; set only here, never at run time, and stated to meeting-api on the bot-context as bot_limits.admission (app/bot_admission.py)"},
-  {"key": "VEXA_BOT_ADMISSION_MAX_BOOKED_PER_SLOT", "class": "defaulted", "default": "(unset — meeting-api's built-in default; MODE unset or off is off)", "targets": [], "description": "booked bots of one account that may start in one slot; set only here, never at run time, and stated to meeting-api on the bot-context as bot_limits.admission (app/bot_admission.py)"},
-  {"key": "VEXA_BOT_ADMISSION_BOOKINGS_PER_HOUR", "class": "defaulted", "default": "(unset — meeting-api's built-in default; MODE unset or off is off)", "targets": [], "description": "booked bots one account may create per hour; set only here, never at run time, and stated to meeting-api on the bot-context as bot_limits.admission (app/bot_admission.py)"}
+  {"key": "VEXA_BOT_ADMISSION_QUEUE", "type": "boolean", "former_values": ["1", "true", "True", "TRUE", "yes", "Yes", "YES", "y", "Y", "0", "false", "False", "FALSE", "no", "No", "NO", "n", "N"], "class": "defaulted", "default": "(unset — meeting-api's built-in default; MODE unset or off is off)", "targets": [], "description": "off or on: whether a bot start over the admission ceiling waits in a queue instead of being refused; set only here, never at run time, and stated to meeting-api on the bot-context as bot_limits.admission (app/bot_admission.py)"},
+  {"key": "VEXA_BOT_ADMISSION_FLOOR", "type": "number", "minimum": 1, "maximum": 10000, "former_values": ["0"], "class": "defaulted", "default": "(unset — meeting-api's built-in default; MODE unset or off is off)", "targets": [], "description": "the smallest admission ceiling of any account (unset: the account's own cap); set only here, never at run time, and stated to meeting-api on the bot-context as bot_limits.admission (app/bot_admission.py)"},
+  {"key": "VEXA_BOT_ADMISSION_PEAK_FACTOR", "type": "number", "minimum": 1, "maximum": 100, "former_values": ["0"], "class": "defaulted", "default": "(unset — meeting-api's built-in default; MODE unset or off is off)", "targets": [], "description": "the admission ceiling grows to this multiple of the account's peak concurrent bots; set only here, never at run time, and stated to meeting-api on the bot-context as bot_limits.admission (app/bot_admission.py)"},
+  {"key": "VEXA_BOT_ADMISSION_PEAK_WINDOW_DAYS", "type": "number", "minimum": 1, "maximum": 365, "former_values": ["0"], "class": "defaulted", "default": "(unset — meeting-api's built-in default; MODE unset or off is off)", "targets": [], "description": "how many days back the account's peak concurrent bots is read; set only here, never at run time, and stated to meeting-api on the bot-context as bot_limits.admission (app/bot_admission.py)"},
+  {"key": "VEXA_BOT_ADMISSION_BOOKING_MIN_LEAD_S", "type": "number", "minimum": 0, "maximum": 86400, "class": "defaulted", "default": "(unset — meeting-api's built-in default; MODE unset or off is off)", "targets": [], "description": "a booked bot created at least this many seconds before its start is not counted against the ceiling; set only here, never at run time, and stated to meeting-api on the bot-context as bot_limits.admission (app/bot_admission.py)"},
+  {"key": "VEXA_BOT_ADMISSION_MAX_BOOKED_PER_SLOT", "type": "number", "minimum": 1, "maximum": 10000, "former_values": ["0"], "class": "defaulted", "default": "(unset — meeting-api's built-in default; MODE unset or off is off)", "targets": [], "description": "booked bots of one account that may start in one slot; set only here, never at run time, and stated to meeting-api on the bot-context as bot_limits.admission (app/bot_admission.py)"},
+  {"key": "VEXA_BOT_ADMISSION_BOOKINGS_PER_HOUR", "type": "number", "minimum": 1, "maximum": 100000, "former_values": ["0"], "class": "defaulted", "default": "(unset — meeting-api's built-in default; MODE unset or off is off)", "targets": [], "description": "booked bots one account may create per hour; set only here, never at run time, and stated to meeting-api on the bot-context as bot_limits.admission (app/bot_admission.py)"}
  ]
 }

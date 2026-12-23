@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 
 from vexa_identity.signin import admission
-from vexa_identity.declared_settings import ConfigError
+from vexa_shared.settings_check import ConfigError
 
 FAKE_URL = "postgresql+asyncpg://u:p@localhost:5432/vexa"
 

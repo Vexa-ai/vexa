@@ -8,7 +8,7 @@ The running service. Three kinds of caller reach it: the operator with `X-Admin-
 | `app.py` | every route of the service, in the order they are matched, and the rules not yet in a folder of their own: users and keys, webhooks, calendars, models, transcription |
 | `__main__.py` | the start-up sequence: check the settings, open the database, bring the tables up to date, issue the administrator's claim code |
 | `config.v1.json` | the declaration of every setting this service reads |
-| `declared_settings.py` | reads that declaration and refuses to start on a missing or published value |
+| `declared_settings.py` | the check of those settings before the start and their reader, taken from the shared library |
 | `mcp.tools.v1.json` | the four settings tools it offers an agent; `mcp.tools.v1.openapi.json` is their schema |
 | `allow_list.py` | a list of addresses and domains, and whether an address is on it |
 | `token_scope.py` | the shape of a key and the scopes it can carry |

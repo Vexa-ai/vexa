@@ -133,9 +133,6 @@
           "path": "meetings/gateway/src/gateway/config_preflight.py"
         },
         {
-          "path": "meetings/identity/vexa_identity/declared_settings.py"
-        },
-        {
           "path": "meetings/clients/mcp/src/vexa_mcp/config_preflight.py"
         },
         {

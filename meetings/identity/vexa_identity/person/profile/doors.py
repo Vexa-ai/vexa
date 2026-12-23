@@ -32,9 +32,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from vexa_identity.schema.models import User
 from vexa_identity.person.profile import profile as pp
 from vexa_identity.db import get_db
+from vexa_identity.declared_settings import settings
 from vexa_identity.callers.internal_secret import check_internal
 
-LIMITER = pp.RateLimiter(per_minute=int(os.environ.get("VEXA_DIRECTORY_READS_PER_MINUTE", "30") or 30))
+LIMITER = pp.RateLimiter(per_minute=settings.integer("VEXA_DIRECTORY_READS_PER_MINUTE", 30))
 PREFIXES = ("/user/profile", "/user/directory/", "/user/company-verification", "/internal/profiles/")
 
 

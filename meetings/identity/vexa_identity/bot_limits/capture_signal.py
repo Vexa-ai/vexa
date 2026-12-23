@@ -37,7 +37,7 @@ def capture_signal_default(raw: Optional[str] = None) -> bool:
         return True
     flag = _as_flag(value)
     if flag is None:
-        raise ValueError(f"{CAPTURE_SIGNAL_DEFAULT_ENV}={value!r} is not a recognized boolean "
+        raise ValueError(f"{CAPTURE_SIGNAL_DEFAULT_ENV} is not a recognized boolean "
                          f"({'/'.join(_FLAG_TRUE)} / {'/'.join(_FLAG_FALSE)})")
     return flag
 

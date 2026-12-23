@@ -1,6 +1,6 @@
 """Judge a person's saved STT endpoint with the SAME oracle the deployment's own backend gets.
 
-The request is the one ``config_preflight._http_probe`` makes (a real ~1s audio round-trip) and the
+The request is the one the check of the settings makes (a real ~1s audio round-trip) and the
 classification is the same oracle: 401/403 ``unauthorized``, 402 ``exhausted``, 404
 ``invalid_endpoint``, a network failure ``unreachable``, anything else ok. It is sent through the
 outbound URL guard (``vexa_shared.outbound_url``): every address the host resolves to is checked, the connection is
@@ -14,8 +14,7 @@ import logging
 
 import httpx
 
-from vexa_identity import declared_settings as cp
-from vexa_shared import outbound_url
+from vexa_shared import outbound_url, settings_check
 
 # Mirrors the request/oracle fields of meeting-api's `stt` probe in its config.v1.json (admin-api's
 # own declaration has no stt capability); tests/test_transcription_save_probe.py fails if they drift
@@ -47,13 +46,13 @@ def _status(url: str, token: str, resolver=None, model: str = "") -> int:
     """POST the probe audio and return the HTTP status, through the pinned transport, no redirects.
     It asks for the model the person's bots will ask for: a backend that knows only its own model ids
     answers any other with a 404, which reads as a wrong path."""
-    content_type, body = cp.audio_probe_body(model or STT_PROBE_SPEC.get("payload_model") or "whisper-1")
-    headers = {"Content-Type": content_type, cp.IDEMPOTENCY_HEADER: cp.new_idempotency_key()}
+    content_type, body = settings_check.audio_probe_body(model or STT_PROBE_SPEC.get("payload_model") or "whisper-1")
+    headers = {"Content-Type": content_type, settings_check.IDEMPOTENCY_HEADER: settings_check.new_idempotency_key()}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     transport = outbound_url.build_pinned_sync_transport(resolver=resolver)
     with httpx.Client(transport=transport, follow_redirects=False, timeout=PROBE_TIMEOUT_S) as client:
-        return client.post(cp.probe_url(url, STT_PROBE_SPEC["path"]), content=body, headers=headers).status_code
+        return client.post(settings_check.probe_url(url, STT_PROBE_SPEC["path"]), content=body, headers=headers).status_code
 
 
 def probe_endpoint(url: str, token: str, resolver=None, model: str = "") -> dict:
@@ -86,4 +85,4 @@ def probe_endpoint(url: str, token: str, resolver=None, model: str = "") -> dict
 
 
 def is_config_fault(kind: str) -> bool:
-    return kind in cp.CONFIG_FAULT_KINDS
+    return kind in settings_check.CONFIG_FAULT_KINDS

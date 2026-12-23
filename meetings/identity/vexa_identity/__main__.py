@@ -16,7 +16,9 @@ from urllib.parse import quote
 # Dependency-free by design (no SQLAlchemy) so this module stays importable in the offline gate
 # venv — see `schema/errors.py`.
 from vexa_identity import allow_list
+from vexa_identity.declared_settings import settings
 from vexa_identity.schema.errors import SchemaInvariantError
+from vexa_shared.settings_check import ConfigError
 
 logger = logging.getLogger("admin_api.boot")
 
@@ -25,9 +27,7 @@ logger = logging.getLogger("admin_api.boot")
 # on the first miss and leaning on the k8s restart loop (observed 2× in the first ~20s of the
 # v0.12.17-rc.1 smoke), we retry with capped exponential backoff, then fail LOUD after the bound.
 # Bounds are env-tunable but default to ~ (0.5+1+2+4+8)*→ under the 40×5s startup-probe budget.
-DB_CONNECT_MAX_ATTEMPTS = int(os.getenv("DB_CONNECT_MAX_ATTEMPTS", "10"))
-DB_CONNECT_BASE_DELAY = float(os.getenv("DB_CONNECT_BASE_DELAY", "0.5"))
-DB_CONNECT_MAX_DELAY = float(os.getenv("DB_CONNECT_MAX_DELAY", "8.0"))
+# They are read when the connect starts, after the settings are checked.
 
 # Transient boot-time connect failures worth retrying: DNS not-yet-resolvable (socket.gaierror is
 # an OSError subclass) and refused/reset sockets (ConnectionError ⊂ OSError). SQLAlchemy wraps the
@@ -56,13 +56,19 @@ def _is_transient_connect_error(exc: BaseException) -> bool:
 async def _connect_with_retry(
     connect,
     *,
-    max_attempts: int = DB_CONNECT_MAX_ATTEMPTS,
-    base_delay: float = DB_CONNECT_BASE_DELAY,
-    max_delay: float = DB_CONNECT_MAX_DELAY,
+    max_attempts: int | None = None,
+    base_delay: float | None = None,
+    max_delay: float | None = None,
     sleep=asyncio.sleep,
 ):
     """Await ``connect()`` (a zero-arg coroutine fn), retrying transient connect errors with capped
     exponential backoff. Re-raises the last error LOUD once ``max_attempts`` is exhausted (#901)."""
+    if max_attempts is None:
+        max_attempts = settings.integer("DB_CONNECT_MAX_ATTEMPTS", 10)
+    if base_delay is None:
+        base_delay = settings.number("DB_CONNECT_BASE_DELAY", 0.5)
+    if max_delay is None:
+        max_delay = settings.number("DB_CONNECT_MAX_DELAY", 8.0)
     for attempt in range(1, max_attempts + 1):
         try:
             return await connect()
@@ -98,22 +104,20 @@ def _database_url() -> str:
 
 def build_production_app():
     """Configure the DB engine + assemble the app; converge the schema on startup."""
-    from vexa_identity import db as app_db
-    from vexa_identity.events import FLOWS_API_URL_ENV, deprecated_flows_url_env_in_use
-    from vexa_identity.app import create_app
-    from vexa_identity.declared_settings import preflight
-    from vexa_identity.schema.models import Base
-    from vexa_identity.schema.sync import ensure_schema
-
     # #526: refuse to boot a misconfigured deploy — a missing INTERNAL_API_SECRET makes the
     # fail-closed /internal/validate guard 503 every gateway validation hop, but the process would
     # otherwise come up green (the 2026-04-23 shape: 23 meetings failed while monitors stayed green).
-    preflight()
+    settings.preflight()
+
+    from vexa_identity import db as app_db
+    from vexa_identity.events import FLOWS_API_URL_ENV, deprecated_flows_url_env_in_use
+    from vexa_identity.app import create_app
+    from vexa_identity.schema.models import Base
+    from vexa_identity.schema.sync import ensure_schema
 
     # The two sign-in lists are not free strings: a malformed entry matches nothing, silently. Refuse
-    # the boot instead, naming the key and the entry, as preflight() does for a missing key.
+    # the boot instead, naming the key and the entry, as the settings check does for a missing key.
     from vexa_identity.signin.admission import boot_problems, open_to_everyone
-    from vexa_identity.declared_settings import ConfigError
     from vexa_identity.signin import admin_account
     problems = boot_problems() + admin_account.boot_problems()
     if problems:
@@ -149,8 +153,8 @@ def build_production_app():
     # (the mitigation the 2026-04-21 outage required). Defaults 5/10 match meetings/shared/deploy/db-budget.json:7.
     app_db.configure(
         _database_url(),
-        pool_size=int(os.getenv("DB_POOL_SIZE", "5")),
-        max_overflow=int(os.getenv("DB_MAX_OVERFLOW", "10")),
+        pool_size=settings.integer("DB_POOL_SIZE", 5),
+        max_overflow=settings.integer("DB_MAX_OVERFLOW", 10),
     )
     app = create_app()
 
@@ -269,7 +273,7 @@ def main() -> None:
     uvicorn.run(
         build_production_app(),
         host=os.getenv("HOST", "0.0.0.0"),
-        port=int(os.getenv("PORT", "8001")),
+        port=settings.integer("PORT", 8001),
         log_level=os.getenv("LOG_LEVEL", "info").lower(),
     )
 

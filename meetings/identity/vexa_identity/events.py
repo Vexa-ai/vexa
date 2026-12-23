@@ -88,7 +88,7 @@ def deprecated_flows_url_env_in_use(env: Optional[dict] = None) -> Optional[str]
 
     A pure check — this module never logs itself (`_flows_base` is called on every onboarding, and
     a warning per request would be noise); `__main__.build_production_app` calls this once at boot
-    and logs it there, the same split `config_preflight.preflight()` already uses."""
+    and logs it there, the same split the settings check already uses."""
     env = os.environ if env is None else env
     if (env.get(FLOWS_API_URL_ENV) or "").strip():
         return None
