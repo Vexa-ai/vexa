@@ -70,8 +70,9 @@ A stale bot key surfaces as `native_resolve:{ok:false,kind:"unauthorized"}` rath
 1. **Capture.** The bot's collector in meeting-api appends each segment, `retract` and session marker
    to the Redis stream `tc:meeting:{row id}`. It is the only writer of that stream.
 2. **Gateway.** `GET /agent/meeting/stream` is a declared `stream` route in
-   `core/agent/routes.v1.json` (scopes `bot`, `tx`). The gateway relays it as server-sent events to
-   agent-api's `/api/meeting/stream`, with the signed caller identity.
+   `core/agent/routes.v1.json` (scopes `bot`, `tx`). The gateway asks meeting-api for the meeting
+   row as the caller, answers `403` when they may not read it, and otherwise relays the route as
+   server-sent events to agent-api's `/api/meeting/stream`, with the signed caller identity.
 3. **Access.** agent-api asks meeting-api one question: may this person read this meeting (owner,
    share recipient, or member of the bound workspace)? Memberships are read from the workspace's
    `policy/members.json`, never from a header. `session_uid` must match that same meeting.

@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 
 from gateway import create_app
 from gateway.ports import AuthUnavailable
-from conftest import VALID_KEY, FakeAuthorizer, FakeDownstream, FakeRedis
+from conftest import VALID_KEY, FakeAuthorizer, FakeDownstream, FakeRedis, needs_agent
 
 AUTH = {"x-api-key": VALID_KEY}
 
@@ -29,6 +29,30 @@ class UnavailableAuthorizer:
 
     async def authorize_subscribe(self, api_key, meetings):
         return {"authorized": [], "errors": ["unavailable"]}
+
+
+class _MeetingRows(FakeDownstream):
+    """meeting-api's ``GET /meetings/{id}`` (the row when the caller may read it, else 404) beside an
+    agent-api that streams whatever it is asked for. ``fault`` replaces meeting-api's answer."""
+
+    def __init__(self, readable, fault=None):
+        super().__init__(content_type="text/event-stream")
+        self._readable, self._fault = readable, fault
+        self.asked, self.opened = [], []
+
+    async def request(self, method, url, *, headers=None, params=None, content=None):
+        self.asked.append((method, url, (headers or {}).get("x-user-id")))
+        if isinstance(self._fault, Exception):
+            raise self._fault
+        row = url.rsplit("/", 1)[1]
+        ok = row in self._readable
+        status = self._fault or (200 if ok else 404)
+        body = {"id": int(row)} if ok else {"detail": "Meeting not found"}
+        return await FakeDownstream(status_code=status, body=body).request(method, url)
+
+    def open_stream(self, method, url, **kw):
+        self.opened.append(url)
+        return super().open_stream(method, url, **kw)
 
 
 def _client(authorizer=None, downstream=None):
@@ -177,26 +201,56 @@ def test_rate_limit_does_not_apply_when_unconfigured():
         assert client.get("/bots/status", headers=AUTH).status_code == 200
 
 
-@pytest.mark.xfail(
-    reason="FINDING terminal-p20-complete-mediation: GET /agent/meeting/stream forwards WITHOUT a "
-    "per-meeting ownership check (gateway app.py agent_meeting_stream → _forward_stream). Any "
-    "authenticated user can stream any meeting's live transcript by passing its native id — the "
-    "WS /ws path authorizes via authorize_subscribe, the SSE path does not. Fix is lane:contract "
-    "(human-gated, P20/ADR-0012): authorize the requested meeting like /ws before forwarding. This "
-    "executable spec flips RED (strict xfail) the moment the authz lands, forcing the marker's removal.",
-    strict=True,
-)
-def test_meeting_stream_denies_a_meeting_the_user_does_not_own():
-    """P20 complete mediation on the live-transcript SSE: a subscribe to a meeting the user does not
-    own must be denied (403), not silently forwarded. auth_map is EMPTY → the user owns no meeting."""
-    client, _ = _client(authorizer=FakeAuthorizer(auth_map={}))
+@needs_agent
+@pytest.mark.parametrize("meeting_id", ["someone-elses-native", "41"])
+def test_meeting_stream_denies_a_meeting_the_user_does_not_own(meeting_id):
+    """The live-transcript SSE serves only a meeting the caller may read: any other is a 403, and the
+    stream is never opened. meeting-api answers 404 for a row the caller has no claim on."""
+    downstream = _MeetingRows(readable=set())
+    client, _ = _client(downstream=downstream)
     r = client.get(
         "/agent/meeting/stream",
         headers=AUTH,
-        params={"meeting_id": "someone-elses-native", "platform": "google_meet",
-                "session_uid": "someone-elses-native"},
+        params={"meeting_id": meeting_id, "platform": "google_meet", "session_uid": meeting_id},
     )
     assert r.status_code == 403
+    assert r.json() == {"detail": "not authorized for this meeting"}
+    assert downstream.opened == []
+
+
+@needs_agent
+def test_meeting_stream_opens_for_a_meeting_the_user_may_read():
+    """The row is asked for with the caller's resolved identity, then the stream is relayed."""
+    downstream = _MeetingRows(readable={"41"})
+    client, _ = _client(downstream=downstream)
+    r = client.get("/agent/meeting/stream", headers={**AUTH, "x-user-id": "999"},
+                   params={"meeting_id": "41", "session_uid": "41"})
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/event-stream")
+    assert downstream.asked == [("GET", "http://meeting-api/meetings/41", "7")]
+    assert downstream.opened == ["http://agent-api/api/meeting/stream"]
+
+
+@needs_agent
+def test_meeting_stream_without_a_meeting_is_422():
+    downstream = _MeetingRows(readable={"41"})
+    client, _ = _client(downstream=downstream)
+    assert client.get("/agent/meeting/stream", headers=AUTH).status_code == 422
+    assert downstream.asked == [] and downstream.opened == []
+
+
+@needs_agent
+@pytest.mark.parametrize("fault,status", [
+    (httpx.ConnectError("down"), 502), (httpx.ReadTimeout("slow"), 504), (503, 503),
+])
+def test_meeting_stream_stays_closed_when_the_meeting_cannot_be_checked(fault, status):
+    """No answer about the meeting is a retryable server fault, never an open stream."""
+    downstream = _MeetingRows(readable={"41"}, fault=fault)
+    client, _ = _client(downstream=downstream)
+    r = client.get("/agent/meeting/stream", headers=AUTH,
+                   params={"meeting_id": "41", "session_uid": "41"})
+    assert r.status_code == status
+    assert downstream.opened == []
 
 
 def test_identity_headers_injected_and_spoof_stripped():

@@ -115,16 +115,16 @@ def test_chat_keyless_is_401():
 def test_meeting_stream_is_streamed_with_injected_user():
     """GET /api/meeting/stream (the live transcript SSE) is streamed (not buffered by the
     catch-all) and carries the injected X-User-Id, with its query (meeting_id/session_uid) forwarded."""
-    client, downstream = _client(FakeDownstream(content_type="text/event-stream", stream_chunks=[
+    client, downstream = _client(FakeDownstream(body={"id": 1}, content_type="text/event-stream", stream_chunks=[
         b'data: {"type":"transcript","text":"hello"}\n\n',
         b'data: {"type":"meeting-end"}\n\n',
     ]))
-    r = client.get("/agent/meeting/stream?meeting_id=m1&session_uid=s1", headers=AUTH)
+    r = client.get("/agent/meeting/stream?meeting_id=1&session_uid=s1", headers=AUTH)
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("text/event-stream")
     assert '"type":"transcript"' in r.text and '"type":"meeting-end"' in r.text
     assert downstream.last["url"] == "http://agent-api/api/meeting/stream"
-    assert downstream.last["params"] == {"meeting_id": "m1", "session_uid": "s1"}
+    assert downstream.last["params"] == {"meeting_id": "1", "session_uid": "s1"}
     assert downstream.last["headers"]["x-user-id"] == "7"
 
 
@@ -137,7 +137,7 @@ def test_verified_email_injected_and_spoof_stripped():
     assert downstream.last["headers"]["x-user-email"] == "u@example.com"  # resolved, not the spoof
 
 
-@pytest.mark.parametrize("path,method", [("/agent/chat", "POST"), ("/agent/meeting/stream", "GET")])
+@pytest.mark.parametrize("path,method", [("/agent/chat", "POST"), ("/agent/meeting/stream?meeting_id=1", "GET")])
 @pytest.mark.parametrize("status,body", [
     (403, {"detail": {"status": "refused", "reason": "delegated_dispatch"}}),
     (404, {"detail": "unknown meeting"}),
@@ -147,8 +147,11 @@ def test_an_upstream_refusal_on_an_sse_route_keeps_its_own_status_and_body(path,
     """The SSE leg relays a stream only when the upstream answered one. A refusal reaches the
     caller as itself — its status and its body — not as a 200 event stream wrapped around it."""
     import json as _json
-    client, _ = _client(FakeDownstream(status_code=status, content_type="application/json",
-                                       stream_chunks=[_json.dumps(body).encode()]))
+    downstream = FakeDownstream(status_code=status, content_type="application/json",
+                                stream_chunks=[_json.dumps(body).encode()])
+    meeting = FakeDownstream(body={"id": 1})   # meeting-api: the caller may read meeting 1
+    downstream.request = meeting.request
+    client, _ = _client(downstream)
     r = client.request(method, path, headers=AUTH, json={"prompt": "hi"} if method == "POST" else None)
     assert r.status_code == status
     assert r.headers["content-type"].startswith("application/json")
