@@ -20,7 +20,7 @@ import zlib
 from typing import Optional
 
 from . import share_access
-from .ports import ARTIFACT_DELETION_FIELD, deletion_stamp
+from .ports import ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, deletion_stamp
 
 
 def _segment_to_api(seg: dict) -> dict:
@@ -858,8 +858,17 @@ class InMemoryTranscriptStore:
 
     async def account_meetings(self, user_id):
         return [{"id": mid, "status": m["status"], "platform": m["platform"],
-                 "native_meeting_id": m["native_meeting_id"]}
+                 "native_meeting_id": m["native_meeting_id"],
+                 "erased": bool((m.get("data") or {}).get(ACCOUNT_ERASED_FIELD))}
                 for mid, m in sorted(self._meetings.items()) if m.get("user_id") == user_id]
+
+    async def mark_account_erased(self, user_id, meeting_id):
+        from datetime import datetime, timezone
+
+        m = self._meetings.get(meeting_id)
+        if m is not None and m.get("user_id") == user_id:
+            m["data"] = {**(m.get("data") or {}),
+                         ACCOUNT_ERASED_FIELD: datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")}
 
     async def delete_planned_meeting(self, user_id, meeting_id, *, account=False):
         m = self._meetings.get(meeting_id)

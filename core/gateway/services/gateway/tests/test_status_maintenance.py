@@ -1,7 +1,7 @@
 """#1964 — the public ``GET /status`` and the ``X-Vexa-Maintenance`` header (gateway side).
 
 A1/A2 against ``create_app`` + ``apply_maintenance_header`` with a fake store standing in for the
-Redis key admin-api writes; T1 with a store that raises, hangs or returns garbage (a stopped
+Redis key the operator writes; T1 with a store that raises, hangs or returns garbage (a stopped
 Redis); T4 proves the default null store changes nothing about the replies' headers.
 """
 from __future__ import annotations

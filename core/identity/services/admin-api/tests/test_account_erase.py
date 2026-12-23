@@ -81,6 +81,9 @@ class _Session:
     async def delete(self, _row):
         self.log.append("DELETE user")
 
+    async def rollback(self):
+        self.log.append("rollback")
+
     async def commit(self):
         self.log.append("commit")
 
@@ -110,13 +113,15 @@ def route(monkeypatch):
 def test_the_files_are_erased_before_any_row_that_names_them(route):
     r, log = route(True)
     assert r.status_code == 204, r.text
-    assert log[:2] == ["SELECT", "erase 7"]
-    assert "DELETE meetings" in log[2:] and log[-1] == "commit"
+    asked = log.index("erase 7")
+    assert log[asked - 1] == "rollback", "no transaction is open while meeting-api erases"
+    assert not [step for step in log[:asked] if step.startswith("DELETE")]
+    assert "DELETE meetings" in log[asked:] and log[-1] == "commit"
 
 
 def test_unconfirmed_nothing_is_deleted_and_a_retry_goes_through(route):
     r, log = route(False)
     assert r.status_code == 502
-    assert log == ["SELECT", "erase 7"]
+    assert log[-1] == "erase 7" and not [step for step in log if step.startswith("DELETE")]
     r, _ = route(True)
     assert r.status_code == 204

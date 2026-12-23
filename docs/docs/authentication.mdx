@@ -126,12 +126,20 @@ copies in your own backups expire by your backup policy.
 | Answer | What it means |
 |---|---|
 | `409` | A bot of this person is in a meeting. Nothing was deleted: stop the bot and call again. With `VEXA_MEETING_DELETE_LIVE=stop` on meeting-api the bot is asked to leave, and you call again once it has. |
-| `502` | The meetings service (or the CRM, if you run it) did not confirm. The account stays. Some files may already be erased; calling again finishes the rest. |
+| `409` | Something was added to the account while it was being erased. The account stays; call again. |
+| `502` | The meetings service (or the CRM, if you run it) did not confirm. The account stays. Meetings and recordings may already be erased; calling again finishes the rest. |
 
 admin-api finds the meetings service at `MEETING_API_URL`, which compose, Helm and Lite set. If you run
 admin-api without it, the rows are deleted but the recording files stay in your object store, and each
 delete logs a warning that says so. Signed-in bot accounts are kept by the secret store: remove them first
 with `DELETE /bot-accounts/{id}`.
+
+<Warning>
+Give every install a recordings bucket of its own, and empty the bucket when you reset the database. The
+delete removes everything stored under the account's number (`recordings/<id>/` and `signal/<id>/`). If two
+installs share a bucket, or a new database starts counting accounts again over an old bucket, the same
+number is another person there, and that person's files are deleted too.
+</Warning>
 
 ## Who may sign in to the terminal
 

@@ -89,6 +89,46 @@ def test_a_storage_failure_confirms_nothing_and_a_retry_finishes_what_is_left(wo
     assert _erase(client).status_code == 200, "asking again once done is no error"
 
 
+def test_a_repeated_call_goes_on_where_the_last_one_stopped(world, monkeypatch):
+    client, store, storage = world
+    for m in range(100, 120):
+        _add(store, storage, m)
+    finalized, listed = [], []
+    finalize, listing = store.finalize_completed_artifact_deletion, storage.list
+
+    async def count_finalize(user_id, meeting_id, **kw):
+        finalized.append(meeting_id)
+        return await finalize(user_id, meeting_id, **kw)
+
+    async def count_list(prefix):
+        listed.append(prefix)
+        return await listing(prefix)
+
+    monkeypatch.setattr(store, "finalize_completed_artifact_deletion", count_finalize)
+    monkeypatch.setattr(storage, "list", count_list)
+    storage.fail_on = "sess-110/audio/master.wav"
+    assert _erase(client).status_code == 500
+    assert finalized == list(range(100, 110))
+
+    storage.fail_on = None
+    assert _erase(client).json() == {"status": "erased", "meetings": 20}
+    assert finalized == list(range(100, 120)), "each meeting is erased once over both calls"
+    assert storage.blobs == {}
+
+    listed.clear()
+    assert _erase(client).status_code == 200
+    assert len(finalized) == 20 and listed == [f"recordings/{USER}/", f"signal/{USER}/"]
+
+
+def test_a_meeting_the_person_deleted_before_is_walked_once_too(world):
+    client, store, storage = world
+    _add(store, storage, 41)
+    assert client.delete("/meetings/41", headers={"x-user-id": str(USER)}).status_code == 204
+    storage.blobs["join-evidence/41/late.png"] = b"x"
+    assert _erase(client).status_code == 200
+    assert storage.blobs == {}
+
+
 def test_a_person_without_meetings(world):
     client, store, storage = world
     _add(store, storage, 50, user=OTHER)
@@ -130,6 +170,23 @@ def test_under_stop_the_bot_is_asked_to_leave_and_a_later_call_erases(monkeypatc
     store._meetings[41]["status"] = "completed"
     assert _erase(client).status_code == 200
     assert erased == [(USER, 41, {"may_defer": False, "account": True})]
+
+
+def test_a_platform_with_no_stop_still_answers_that_a_bot_is_in_a_meeting(monkeypatch):
+    from fastapi import FastAPI, HTTPException
+
+    from meeting_api.account_erase import build_router
+
+    monkeypatch.setenv("VEXA_MEETING_DELETE_LIVE", "stop")
+    store, storage = InMemoryTranscriptStore(), InMemoryStorage()
+    _add(store, storage, 41, status="active")
+
+    async def stop(*_):
+        raise HTTPException(422, "unsupported platform")
+
+    app = FastAPI()
+    app.include_router(build_router(store, storage, erase_meeting=None, meeting_stopper=stop, internal_secret=SECRET))
+    assert _erase(TestClient(app)).status_code == 409
 
 
 def test_only_the_internal_tier_may_ask(world):

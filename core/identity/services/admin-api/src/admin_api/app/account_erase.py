@@ -16,7 +16,7 @@ logger = logging.getLogger("admin_api")
 
 #: meeting-api's address (config.v1 capability ``meeting_data_erase``).
 MEETING_API_URL_ENV = "MEETING_API_URL"
-#: An account with many recordings takes a while; what is erased stays erased, so a retry goes on.
+#: An account with many recordings takes a while; meetings already erased are skipped, so a retry goes on.
 ERASE_TIMEOUT_S = 120.0
 
 NOT_CONFIRMED = "the meetings service could not erase this person's meetings; the account was not deleted"
@@ -24,6 +24,7 @@ NOT_CONFIRMED = "the meetings service could not erase this person's meetings; th
 
 async def erase_meetings(user_id: int, *, transport=None) -> None:
     """Return once meeting-api has confirmed the erasure; otherwise raise, and the caller deletes nothing.
+    It can take minutes, so the caller holds no open transaction.
 
     409 when one of their bots is still in a meeting, 502 for every other failure. Without
     ``MEETING_API_URL`` nothing is asked: the files stay in the object store, and the log says so."""

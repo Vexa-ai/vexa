@@ -135,17 +135,24 @@ CRM_API_URL_ENV = "CRM_API_URL"
 ERASE_TIMEOUT_S = 30.0
 
 
-async def erase_personal(db: AsyncSession, user: User, *, transport=None) -> None:
-    """On account delete: erase the person's own CRM (their org of one) through crm-api's door,
-    THEN remove the org row (its memberships cascade). Called before the account row goes.
+CRM_NOT_CONFIRMED = ("the CRM could not erase this person's CRM; the account was not deleted, but its meetings and "
+                     "recordings may already be erased. Call again to finish")
+
+
+async def has_personal(db: AsyncSession, user: User) -> bool:
+    """Does the account have an org of one, and so a CRM of its own?"""
+    oid = personal_org_id(user.id)
+    return home_org(user) == oid or (
+        await db.execute(select(Org.id).where(Org.id == oid))).scalar_one_or_none() is not None
+
+
+async def erase_personal_crm(user_id: int, *, transport=None) -> None:
+    """On account delete: erase the person's own CRM (their org of one) through crm-api's door.
+    Takes no database session: the caller waits here with no transaction open.
 
     Fails closed: when a CRM is deployed and does not confirm the erasure, this raises 502 and the
-    caller deletes nothing, so a retry is safe and no personal CRM outlives its account. An account
-    with no org of one is untouched (nothing is asked)."""
-    oid = personal_org_id(user.id)
-    org = (await db.execute(select(Org).where(Org.id == oid))).scalar_one_or_none()
-    if org is None and home_org(user) != oid:
-        return
+    caller keeps the account, so a retry is safe and no personal CRM outlives it."""
+    oid = personal_org_id(user_id)
     base = (os.environ.get(CRM_API_URL_ENV) or "").strip().rstrip("/")
     if base:
         import httpx  # noqa: PLC0415
@@ -155,11 +162,14 @@ async def erase_personal(db: AsyncSession, user: User, *, transport=None) -> Non
                 r = await client.post(f"{base}/internal/orgs/{oid}/erase",
                                       headers={"X-Internal-Secret": internal_secret()})
         except httpx.HTTPError as exc:
-            raise HTTPException(status.HTTP_502_BAD_GATEWAY,
-                                detail="the CRM could not erase this person's CRM; nothing was deleted") from exc
+            raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail=CRM_NOT_CONFIRMED) from exc
         if r.status_code != 200:
-            raise HTTPException(status.HTTP_502_BAD_GATEWAY,
-                                detail="the CRM could not erase this person's CRM; nothing was deleted")
+            raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail=CRM_NOT_CONFIRMED)
+
+
+async def delete_personal(db: AsyncSession, user_id: int) -> None:
+    """Remove the org of one and its memberships, after its CRM is erased."""
+    oid = personal_org_id(user_id)
     await db.execute(delete(OrgMember).where(OrgMember.org_id == oid))
     await db.execute(delete(Org).where(Org.id == oid))
 

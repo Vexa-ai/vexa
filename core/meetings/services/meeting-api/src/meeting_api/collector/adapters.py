@@ -26,7 +26,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from . import share_access
-from .ports import ARTIFACT_DELETION_FIELD, RedisBus, TranscriptStore, deletion_stamp
+from .ports import ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, RedisBus, TranscriptStore, deletion_stamp
 
 log = logging.getLogger("meeting_api.collector.adapters")
 
@@ -1882,10 +1882,31 @@ class SqlAlchemyTranscriptStore:
 
         async with self._session_factory() as db:
             rows = (await db.execute(
-                select(Meeting.id, Meeting.status, Meeting.platform, Meeting.platform_specific_id)
+                select(Meeting.id, Meeting.status, Meeting.platform, Meeting.platform_specific_id,
+                       Meeting.data.has_key(ACCOUNT_ERASED_FIELD).label("erased"))
                 .where(Meeting.user_id == user_id).order_by(Meeting.id))).all()
         return [{"id": r.id, "status": r.status, "platform": r.platform,
-                 "native_meeting_id": r.platform_specific_id} for r in rows]
+                 "native_meeting_id": r.platform_specific_id, "erased": bool(r.erased)} for r in rows]
+
+    async def mark_account_erased(self, user_id, meeting_id) -> None:
+        from datetime import datetime, timezone
+
+        from sqlalchemy import select
+        from sqlalchemy.orm.attributes import flag_modified
+
+        from .models import Meeting
+
+        async with self._session_factory() as db:
+            meeting = (await db.execute(
+                select(Meeting).where(Meeting.id == meeting_id, Meeting.user_id == user_id).with_for_update()
+            )).scalars().first()
+            if meeting is None:
+                return
+            data = dict(meeting.data) if isinstance(meeting.data, dict) else {}
+            data[ACCOUNT_ERASED_FIELD] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+            meeting.data = data
+            flag_modified(meeting, "data")
+            await db.commit()
 
     async def delete_planned_meeting(self, user_id, meeting_id, *, account=False) -> "Optional[bool]":
         from sqlalchemy import select

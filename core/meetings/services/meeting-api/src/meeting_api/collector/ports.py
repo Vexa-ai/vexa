@@ -26,6 +26,8 @@ from typing import Any, AsyncIterator, Optional, Protocol, runtime_checkable
 #: ``MeetingResponse.data.artifact_deletion`` (schema ``ArtifactDeletion``), which agent-api and the
 #: terminal read to show the meeting as deleted. ``deletion_stamp`` is its one shape.
 ARTIFACT_DELETION_FIELD = "artifact_deletion"
+#: ``Meeting.data`` key: when deleting the whole account finished with this meeting (ISO-8601, Z).
+ACCOUNT_ERASED_FIELD = "account_erased_at"
 #: api.v1 ``ArtifactDeletion.state`` — both mean the transcript and recordings are gone. Pinned to the
 #: sealed schema by ``tests/test_artifact_deletion_contract.py``.
 ARTIFACT_DELETION_STATES = ("pending", "completed")
@@ -477,9 +479,15 @@ class TranscriptStore(Protocol):
         ...
 
     async def account_meetings(self, user_id: int) -> list[dict]:
-        """``{id, status, platform, native_meeting_id}`` of EVERY meeting keyed to this account, a room's
-        included: what deleting the account erases. The three deletion methods below reach the same rows
+        """``{id, status, platform, native_meeting_id, erased}`` of EVERY meeting keyed to this account, a
+        room's included: what deleting the account erases. ``erased``: ``mark_account_erased`` was called
+        for it. The three deletion methods below reach the same rows
         with ``account=True``; without it they stay owner-scoped."""
+        ...
+
+    async def mark_account_erased(self, user_id: int, meeting_id: int) -> None:
+        """Record that everything of this meeting is erased for the account's delete, its caches included,
+        so a repeated call goes on with the next one. A row that is gone already is no error."""
         ...
 
     async def delete_planned_meeting(

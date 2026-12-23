@@ -206,12 +206,14 @@ def test_deleting_an_individual_erases_their_crm_then_their_org(client, two_orgs
     assert client.get(f"/internal/users/{a}/org", headers={"X-Internal-Secret": INTERNAL_SECRET}).status_code == 404
 
 
-def test_if_the_crm_cannot_erase_nothing_is_deleted(client, two_orgs, pg_url, monkeypatch):
+def test_if_the_crm_cannot_erase_the_account_stays(client, two_orgs, pg_url, monkeypatch):
     from test_stack_admin_api import _admin
     a = two_orgs["a"]
     client.post(f"/internal/users/{a}/personal-org", headers={"X-Internal-Secret": INTERNAL_SECRET})
     _crm(monkeypatch, 503)
-    assert client.delete(f"/admin/users/{a}", headers=_admin()).status_code == 502
+    r = client.delete(f"/admin/users/{a}", headers=_admin())
+    assert r.status_code == 502
+    assert "recordings may already be erased" in r.json()["detail"] and "nothing was" not in r.json()["detail"]
     assert _org_rows(pg_url, f"p-{a}") == (1, 1)
     assert client.get(f"/internal/users/{a}/org", headers={"X-Internal-Secret": INTERNAL_SECRET}).status_code == 200
 

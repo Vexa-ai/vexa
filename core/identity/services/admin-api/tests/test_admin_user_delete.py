@@ -7,10 +7,13 @@ pinning a config to somebody else meant the platform setting, which changes the 
 
 Same testcontainers-PG harness as the rest of this suite (skips without docker).
 """
+import asyncio
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
+from admin_api.app import account_erase
 from admin_api.app import db as app_db
 from admin_api.app.main import create_app
 from admin_api.schema.models import Base
@@ -164,3 +167,58 @@ def test_it_needs_the_admin_token_and_404s_on_an_unknown_user(client):
         in (401, 403)
     assert client.put("/admin/users/424242/models", headers=_admin(),
                       json={"runner": "openai-agent"}).status_code == 404
+
+
+# ── the wait for meeting-api, against a database that ends idle transactions ─────────────────────
+
+
+def _erasing(monkeypatch, during):
+    async def erase(user_id, **_):
+        await during(user_id)
+
+    monkeypatch.setattr(account_erase, "erase_meetings", erase)
+
+
+@pytest.fixture()
+def idle_limit(client):
+    """Idle transactions end after 300 ms (Compose and Helm: 60 s)."""
+    name = _sql(client, "SELECT current_database()")[0][0]
+    _sql(client, f'ALTER DATABASE "{name}" SET idle_in_transaction_session_timeout = 300')
+    yield
+    _sql(client, f'ALTER DATABASE "{name}" RESET idle_in_transaction_session_timeout')
+
+
+def test_an_erase_longer_than_the_idle_transaction_limit_still_deletes(client, idle_limit, monkeypatch):
+    uid = _user(client, "long-erase@example.com")
+    _dispose_async_engine()
+    app_db.configure(client.pg_url.replace("+psycopg://", "+asyncpg://"))   # connections under the new limit
+
+    async def slow(_uid):
+        await asyncio.sleep(1)
+
+    _erasing(monkeypatch, slow)
+    assert client.delete(f"/admin/users/{uid}", headers=_admin()).status_code == 204
+    assert _sql(client, "SELECT 1 FROM users WHERE id = :u", u=uid) == []
+
+
+def test_a_meeting_added_during_the_erase_keeps_the_account(client, monkeypatch):
+    uid = _user(client, "added-meanwhile@example.com")
+
+    def add():
+        _sql(client, "INSERT INTO meetings (user_id, platform, platform_specific_id, status, data) "
+                     "VALUES (:u, 'google_meet', 'late-one', 'completed', '{}')", u=uid)
+
+    async def adds(_uid):
+        await asyncio.to_thread(add)
+
+    async def nothing(_uid):
+        return None
+
+    add()
+    _erasing(monkeypatch, adds)
+    r = client.delete(f"/admin/users/{uid}", headers=_admin())
+    assert r.status_code == 409 and "was not deleted" in r.json()["detail"]
+    assert _sql(client, "SELECT count(*) FROM meetings WHERE user_id = :u", u=uid) == [(2,)]
+
+    _erasing(monkeypatch, nothing)
+    assert client.delete(f"/admin/users/{uid}", headers=_admin()).status_code == 204
