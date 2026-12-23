@@ -684,6 +684,13 @@
    "targets": []
   },
   {
+   "key": "VEXA_LIVE_FULL_DRAFTS",
+   "class": "defaulted",
+   "default": "false",
+   "description": "Each live transcript frame's `pending` carries the speaker's every open draft, and a frame follows when a draft is withdrawn, so a client that replaces a speaker's drafts with `pending` never loses one. Off: `pending` carries only the drafts that changed. On, the collector reads the meeting's live rows once more per update.",
+   "targets": []
+  },
+  {
    "key": "VEXA_SERVICE_AUTHORITY_CONFIG",
    "class": "defaulted",
    "default": "(unset — explicit allow-all OSS behavior)",

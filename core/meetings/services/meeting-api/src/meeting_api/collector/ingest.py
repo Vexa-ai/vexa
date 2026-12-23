@@ -32,6 +32,7 @@ import socket
 from datetime import datetime, timezone
 from typing import Optional
 
+from ..bot_spawn.env_flags import env_flag
 from . import segment_entry
 from .chat import chat_channel, chat_frame, is_chat
 from .ports import RedisBus, TranscriptStore
@@ -263,6 +264,73 @@ async def _erased(store: TranscriptStore, meeting_id: int) -> bool:
         return False
 
 
+# A draft is "covered" by a confirmed row of the same track whose window contains it (one
+# confirmed segment can replace several drafts); 1 ms slack, in the segments' seconds.
+_COVER_EPS = 1e-3
+
+
+def _is_csrc(row: dict) -> bool:
+    """Teams CSRC rows (the discriminator ``db_writer.threshold_for`` uses): Teams sends its own snapshot."""
+    return row.get("source") == "merged" and str(row.get("speaker_key") or "").startswith("csrc:")
+
+
+def _is_open_draft(row: dict) -> bool:
+    return (not row.get("completed")) and bool((row.get("text") or "").strip()) and row.get("source") != "chat"
+
+
+def _same_track(a: dict, b: dict) -> bool:
+    if a.get("speaker_key") and b.get("speaker_key"):
+        return a["speaker_key"] == b["speaker_key"]
+    return (a.get("speaker") or "") == (b.get("speaker") or "")
+
+
+def _covered(d: dict, confirmed: list) -> bool:
+    try:
+        ds, de = float(d["start"]), float(d["end"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    if de - ds <= _COVER_EPS:  # the in-progress (zero-length) window is never covered
+        return False
+    for c in confirmed:
+        try:
+            cs, ce = float(c["start"]), float(c["end"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if _same_track(c, d) and cs - _COVER_EPS <= ds and de <= ce + _COVER_EPS:
+            return True
+    return False
+
+
+def open_drafts(rows: dict, speaker: str) -> list:
+    """``speaker``'s COMPLETE open-draft set in the live tail, in start order: non-empty, non-chat
+    drafts of that slot (``""`` for unnamed) that no confirmed row of the same track covers."""
+    confirmed = [r for r in rows.values() if r.get("completed")]
+    out = [
+        r for r in rows.values()
+        if (r.get("speaker") or "") == speaker and _is_open_draft(r) and not _covered(r, confirmed)
+    ]
+    return sorted(out, key=lambda r: float(r.get("start") or 0.0))
+
+
+def _full_drafts() -> bool:
+    """``VEXA_LIVE_FULL_DRAFTS``: does a live bundle's ``pending`` carry the speaker's every open draft?"""
+    return env_flag("VEXA_LIVE_FULL_DRAFTS", default=False)
+
+
+async def _live_rows(store: TranscriptStore, meeting_id: int) -> Optional[dict]:
+    """The live tail, or ``None`` when the store has no reader the read fails, or
+    ``VEXA_LIVE_FULL_DRAFTS`` is off (→ the entry-only bundle)."""
+    fn = getattr(store, "live_rows", None)
+    if fn is None or not _full_drafts():
+        return None
+    try:
+        rows = await fn(meeting_id)
+    except Exception as e:  # noqa: BLE001 — the fallback is the entry-only bundle
+        _log_publish_failure(meeting_id, e)
+        return None
+    return rows if isinstance(rows, dict) else None
+
+
 async def ingest(store: TranscriptStore, redis: RedisBus, message: dict) -> int:
     """Process ONE ``transcription_segments`` stream message.
 
@@ -316,6 +384,11 @@ async def ingest(store: TranscriptStore, redis: RedisBus, message: dict) -> int:
         if await _erased(store, meeting_id):
             return 0
         ids = [str(s) for s in seg_ids if s]
+        # The speakers whose open draft this withdraws: each gets its updated set afterwards.
+        before = await _live_rows(store, meeting_id) or {}
+        withdrawn = [before[sid] for sid in ids if sid in before]
+        affected = list(dict.fromkeys(
+            r.get("speaker") or "" for r in withdrawn if _is_open_draft(r) and not _is_csrc(r)))
         try:
             await store.delete_segments(meeting_id, ids)
         except Exception as e:  # noqa: BLE001 — best-effort; never abort the batch on a retract
@@ -326,6 +399,13 @@ async def ingest(store: TranscriptStore, redis: RedisBus, message: dict) -> int:
                 _mutable_channel(meeting_id),
                 json.dumps({"type": "transcript_retract", "meeting": {"id": meeting_id}, "segment_ids": ids}),
             )
+            remaining = {k: v for k, v in before.items() if k not in set(ids)}
+            for spk in affected:
+                await redis.publish(
+                    _mutable_channel(meeting_id),
+                    json.dumps({"type": "transcript", "meeting": {"id": meeting_id}, "speaker": spk,
+                                "confirmed": [], "pending": open_drafts(remaining, spk), "ts": _now_iso()}),
+                )
         except Exception as e:  # noqa: BLE001 — best-effort live fan-out
             _log_publish_failure(meeting_id, e)
         return 0
@@ -402,6 +482,14 @@ async def ingest(store: TranscriptStore, redis: RedisBus, message: dict) -> int:
         confirmed = [s for s in persisted if s["completed"]]
         pending = [s for s in persisted if not s["completed"]]
         speaker = persisted[0].get("speaker") or ""
+        # With VEXA_LIVE_FULL_DRAFTS, ``pending`` is the speaker's complete open-draft set (a client
+        # replaces that speaker's drafts with it) plus this entry's drafts of other speakers. Teams
+        # CSRC entries keep the entry-only bundle: that lane sends its own snapshot.
+        live = None if any(_is_csrc(s) for s in persisted) else await _live_rows(store, meeting_id)
+        if live is not None:
+            rows = {**live, **{s["segment_id"]: s for s in persisted}}
+            pending = open_drafts(rows, speaker) + [
+                s for s in pending if (s.get("speaker") or "") != speaker and (s.get("text") or "").strip()]
         # Stamp the NATIVE meeting id (and platform) so the agent-api live relay can re-key
         # numeric→native WITHOUT a user-scoped /meetings lookup (which fails for any meeting not owned
         # by the relay's bot key → segments never reach the terminal's native channel). The collector
