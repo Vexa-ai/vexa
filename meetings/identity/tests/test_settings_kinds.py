@@ -19,7 +19,7 @@ from vexa_shared.settings_check.values import BOOLEANS
 REQUIRED = {"INTERNAL_API_SECRET": "a-real-secret", "DB_PASSWORD": "a-real-db-password"}
 ENTRIES = {entry["key"]: entry for entry in settings.declaration["keys"]}
 TYPED = {key: entry["type"] for key, entry in ENTRIES.items() if "type" in entry}
-WORDS = sorted({form for word in BOOLEANS for form in (word, word.capitalize(), word.upper())})
+WORDS = sorted({form for word in BOOLEANS for form in (word, word.capitalize(), word.upper(), word[:1] + word[1:].upper())})
 
 
 @pytest.mark.parametrize("key", sorted(TYPED))
@@ -70,7 +70,9 @@ def test_each_switch_means_what_it_meant_in_the_earlier_releases(word, monkeypat
     assert storage._endpoint().startswith("https://") is (low == "true") is settings.boolean("MINIO_SECURE", False)
 
     monkeypatch.setenv("VEXA_BOT_LIMITS", word)
-    assert bot_limits_off() is (word == "off") is (not settings.boolean("VEXA_BOT_LIMITS", True))
+    assert bot_limits_off() is (word == "off")
+    if low != "off":        # "OFF" is no "off" to the service, and the limits stay on
+        assert settings.boolean("VEXA_BOT_LIMITS", False) is True
 
     on = low not in ("0", "false", "off", "no")
     monkeypatch.setenv("VEXA_SIGNIN_INVITES_ADMIT", word)
@@ -81,6 +83,21 @@ def test_each_switch_means_what_it_meant_in_the_earlier_releases(word, monkeypat
     monkeypatch.setenv("VEXA_BOT_ADMISSION_QUEUE", word)
     assert (limits.env_half()[0].get("queue") == "on") is (low == "on") is settings.boolean(
         "VEXA_BOT_ADMISSION_QUEUE", False)
+
+
+@pytest.mark.parametrize("key, word", [
+    ("MINIO_SECURE", "1"), ("MINIO_SECURE", "yes"), ("MINIO_SECURE", "On"), ("VEXA_BOT_ADMISSION_QUEUE", "true"),
+    ("VEXA_BOT_LIMITS", "FALSE"), ("VEXA_SIGNIN_INVITES_ADMIT", "N")])
+def test_a_word_that_keeps_its_old_meaning_is_named_in_the_log(key, word, caplog):
+    settings.preflight({**REQUIRED, key: word})
+    assert f"{key} holds a value only earlier releases accepted" in caplog.text
+
+
+@pytest.mark.parametrize("key, word", [("MINIO_SECURE", "true"), ("VEXA_BOT_LIMITS", "off"), ("VEXA_BOT_LIMITS", "on"),
+                                       ("VEXA_BOT_ADMISSION_QUEUE", "on"), ("VEXA_SIGNIN_INVITES_ADMIT", "0")])
+def test_the_documented_words_warn_of_nothing(key, word, caplog):
+    settings.preflight({**REQUIRED, key: word})
+    assert "earlier releases" not in caplog.text
 
 
 @pytest.mark.parametrize("field", sorted(limits._NUMBERS))

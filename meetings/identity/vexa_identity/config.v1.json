@@ -183,7 +183,7 @@
   {
    "key": "VEXA_BOT_LIMITS",
    "type": "boolean",
-   "former_values": ["Off", "OFF", "0", "false", "False", "FALSE", "no", "No", "NO", "n", "N"],
+   "former_values": {"0": "on", "false": "on", "False": "on", "FALSE": "on", "no": "on", "n": "on"},
    "class": "defaulted",
    "default": "on",
    "description": "the per-user bot cap switch: exactly 'off' lifts the per-account cap of pay-as-you-go accounts (subscription_tier bot_service), so /internal/validate and bot-context answer no cap for them; any other value, or unset, makes them answer each user's max_concurrent_bots, or an operator's live raise above it (meeting-api enforces it, 429 at the cap). Every other tier keeps its cap either way, and a cap of 0 or below (no bots) still refuses, as does the admin account's 0.",
@@ -205,7 +205,7 @@
   {
    "key": "VEXA_SIGNIN_INVITES_ADMIT",
    "type": "boolean",
-   "former_values": ["n", "N"],
+   "former_values": {"n": "true"},
    "class": "defaulted",
    "default": "1",
    "description": "Whether a workspace invite this deployment MAILED admits its one address to sign in. On (default): the invitee's one click on the join page signs in a new account — the terminal asks POST /internal/signin-admission with via_invite only after agent-api spent the invite's sign-in half. 0/false/off: only existing users, admins and the allow-list sign in, and an invitee outside them is refused like any stranger.",
@@ -316,7 +316,7 @@
   {
    "key": "VEXA_PERSON_GRAVATAR",
    "type": "boolean",
-   "former_values": ["n", "N"],
+   "former_values": {"n": "true"},
    "class": "defaulted",
    "default": "true",
    "targets": ["compose"],
@@ -355,7 +355,7 @@
   {
    "key": "MINIO_SECURE",
    "type": "boolean",
-   "former_values": ["1", "yes", "Yes", "YES", "y", "Y", "on", "On", "ON"],
+   "former_values": {"1": "false", "yes": "false", "y": "false", "on": "false"},
    "class": "defaulted",
    "default": "false",
    "targets": ["compose", "lite"],
@@ -415,7 +415,7 @@
   {"key": "VEXA_DIRECTORY_READS_PER_MINUTE", "type": "integer", "class": "defaulted", "default": "30", "targets": [], "description": "directory reads (search or one profile) one person may make a minute, per admin-api process; past it the door answers 429 (app/profile_doors.py)"},
   {"key": "VEXA_DNS_RESOLVER", "class": "defaulted", "default": "(empty — the first nameserver in /etc/resolv.conf)", "targets": [], "description": "the DNS server the company-domain verification asks for the domain's TXT records (app/profile_doors.py)"},
   {"key": "VEXA_BOT_ADMISSION_MODE", "class": "defaulted", "default": "(unset — meeting-api's built-in default; MODE unset or off is off)", "targets": [], "description": "off, shadow or on: whether meeting-api enforces bot admission instead of the fixed per-account cap; set only here, never at run time, and stated to meeting-api on the bot-context as bot_limits.admission (app/bot_admission.py)"},
-  {"key": "VEXA_BOT_ADMISSION_QUEUE", "type": "boolean", "former_values": ["1", "true", "True", "TRUE", "yes", "Yes", "YES", "y", "Y", "0", "false", "False", "FALSE", "no", "No", "NO", "n", "N"], "class": "defaulted", "default": "(unset — meeting-api's built-in default; MODE unset or off is off)", "targets": [], "description": "off or on: whether a bot start over the admission ceiling waits in a queue instead of being refused; set only here, never at run time, and stated to meeting-api on the bot-context as bot_limits.admission (app/bot_admission.py)"},
+  {"key": "VEXA_BOT_ADMISSION_QUEUE", "type": "boolean", "former_values": {"1": "off", "true": "off", "True": "off", "TRUE": "off", "yes": "off", "y": "off", "0": "off", "false": "off", "False": "off", "FALSE": "off", "no": "off", "n": "off"}, "class": "defaulted", "default": "(unset — meeting-api's built-in default; MODE unset or off is off)", "targets": [], "description": "off or on: whether a bot start over the admission ceiling waits in a queue instead of being refused; set only here, never at run time, and stated to meeting-api on the bot-context as bot_limits.admission (app/bot_admission.py)"},
   {"key": "VEXA_BOT_ADMISSION_FLOOR", "type": "number", "minimum": 1, "maximum": 10000, "former_values": ["0"], "class": "defaulted", "default": "(unset — meeting-api's built-in default; MODE unset or off is off)", "targets": [], "description": "the smallest admission ceiling of any account (unset: the account's own cap); set only here, never at run time, and stated to meeting-api on the bot-context as bot_limits.admission (app/bot_admission.py)"},
   {"key": "VEXA_BOT_ADMISSION_PEAK_FACTOR", "type": "number", "minimum": 1, "maximum": 100, "former_values": ["0"], "class": "defaulted", "default": "(unset — meeting-api's built-in default; MODE unset or off is off)", "targets": [], "description": "the admission ceiling grows to this multiple of the account's peak concurrent bots; set only here, never at run time, and stated to meeting-api on the bot-context as bot_limits.admission (app/bot_admission.py)"},
   {"key": "VEXA_BOT_ADMISSION_PEAK_WINDOW_DAYS", "type": "number", "minimum": 1, "maximum": 365, "former_values": ["0"], "class": "defaulted", "default": "(unset — meeting-api's built-in default; MODE unset or off is off)", "targets": [], "description": "how many days back the account's peak concurrent bots is read; set only here, never at run time, and stated to meeting-api on the bot-context as bot_limits.admission (app/bot_admission.py)"},
