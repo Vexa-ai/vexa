@@ -4,7 +4,8 @@
  *
  * The bot answers a notes notice the way every joiner does, with its «Join now», and never «Leave». A
  * recording notice it answers only when the launch says it may. Anything else is a real decision: the
- * bot holds and a person is asked.
+ * bot holds and a person is asked. When both notices are up at once, the bot answers the notes notice,
+ * leaves the recording notice as it is, and joins.
  */
 import { Locator, Page } from "playwright";
 import { log } from "../_host";
@@ -16,27 +17,42 @@ import {
 } from "./selectors";
 import { AdmissionError } from "../shared/admission";
 
-// The join notice on the page (selectors.ts), if any, and its "Join now". The one place that reads what a
-// notice says: a dialog that names recording or transcription, and none of notes being taken, Gemini or
-// sharing with a notetaker, is a `recording` notice, and while one is up no other notice is offered.
-async function readMeetNotice(page: Page): Promise<{ kind: "recording" | "notes"; joinNow: Locator } | null> {
+interface MeetNotices {
+  /** "Join now" of a notice about notes being taken, Gemini or sharing with a notetaker. */
+  notes: Locator | null;
+  /** "Join now" of a notice that names recording or transcription and none of those. */
+  recording: Locator | null;
+}
+
+// The recording notice that stood beside a notes notice when the bot answered that one, by page. It no
+// longer holds the bot. Forgotten once no recording notice is up, so one that comes later holds again.
+const leftBesideNotes = new WeakSet<Page>();
+
+// The join notices on the page (selectors.ts). The one place that reads what a notice says.
+async function readMeetNotices(page: Page): Promise<MeetNotices> {
+  const up: MeetNotices = { notes: null, recording: null };
   try {
     const dialogs = page.locator(googleNoticeDialogSelector);
+    // Each locator is resolved again at the click: a dialog whose text changed kind in between is not clicked.
+    const notes = dialogs.filter({ hasText: googleNotesNoticeText }).locator(googleNoticeJoinNowSelector).first();
     const recording = dialogs.filter({ hasText: googleRecordingNoticeText, hasNotText: googleNotesNoticeText })
       .locator(googleNoticeJoinNowSelector).first();
-    if (await recording.isVisible()) return { kind: "recording", joinNow: recording };
     // An icon or the dialog itself can say it only to a screen reader.
     const labelled = page.locator(googleRecordingNoticeLabelSelector).filter({ hasNotText: googleNotesNoticeText })
       .locator(googleNoticeJoinNowSelector).first();
-    if (await labelled.isVisible()) return { kind: "recording", joinNow: labelled };
-    // The locator is resolved again at the click: a dialog whose text turned into a recording notice in
-    // between is not clicked.
-    const notes = dialogs.filter({ hasText: googleNotesNoticeText }).locator(googleNoticeJoinNowSelector).first();
-    if (await notes.isVisible()) return { kind: "notes", joinNow: notes };
+    if (await recording.isVisible()) up.recording = recording;
+    else if (await labelled.isVisible()) up.recording = labelled;
+    else leftBesideNotes.delete(page);
+    if (await notes.isVisible()) up.notes = notes;
   } catch {
-    // An unreadable page shows no notice the bot could answer.
+    // An unreadable page shows no further notice the bot could answer.
   }
-  return null;
+  return up;
+}
+
+/** Whether a recording notice is up that still waits for an answer. */
+function recordingHolds(page: Page, up: MeetNotices): boolean {
+  return !!up.recording && !leftBesideNotes.has(page);
 }
 
 // Detect a Meet prompt over the call (a join notice, or Gemini's "take notes for me") — the bot isn't
@@ -44,7 +60,8 @@ async function readMeetNotice(page: Page): Promise<{ kind: "recording" | "notes"
 // checkForWaitingRoomIndicators: a pre-admission state that suppresses the "admitted" signal. Callers
 // first try acknowledgeJoinNotice; only a prompt it can't answer escalates to needs_human_help.
 export async function hasConsentPrompt(page: Page): Promise<boolean> {
-  if (await readMeetNotice(page)) return true;
+  const up = await readMeetNotices(page);
+  if (up.notes || recordingHolds(page, up)) return true;
   for (const selector of googleConsentPromptIndicators) {
     try {
       const element = await page.locator(selector).first();
@@ -64,15 +81,22 @@ export async function hasConsentPrompt(page: Page): Promise<boolean> {
 const NOTICE_CLICK_MS = 2_000;
 
 export async function acknowledgeJoinNotice(page: Page, acceptRecordingNotice = false): Promise<boolean> {
-  const notice = await readMeetNotice(page);
-  if (!notice || (notice.kind === "recording" && !acceptRecordingNotice)) return false;
+  const pick = (up: MeetNotices): keyof MeetNotices | null =>
+    up.recording && acceptRecordingNotice ? "recording" : up.notes ? "notes" : null;
+  const before = await readMeetNotices(page);
+  const kind = pick(before);
+  if (!kind) return false;
   try {
-    // Wait until the button can be clicked, then read the notice again: while something covered it, the
+    // Wait until the button can be clicked, then read the notices again: while something covered it, the
     // dialog may have turned into one about recording.
-    await notice.joinNow.click({ trial: true, timeout: NOTICE_CLICK_MS });
-    const now = await readMeetNotice(page);
-    if (now?.kind !== notice.kind) return false;
-    await now.joinNow.click({ timeout: NOTICE_CLICK_MS });
+    await before[kind]!.click({ trial: true, timeout: NOTICE_CLICK_MS });
+    const now = await readMeetNotices(page);
+    if (pick(now) !== kind) return false;
+    await now[kind]!.click({ timeout: NOTICE_CLICK_MS });
+    if (kind === "notes" && now.recording) {
+      leftBesideNotes.add(page);
+      log("Meet recording notice beside the notes notice: left unanswered");
+    }
     return true;
   } catch {
     return false;
@@ -99,7 +123,7 @@ export const GOOGLE_RECORDING_NOTICE = "google_meet_recording_notice";
 // The wait is over and Meet's recording or transcription notice is still up: the host did admit the bot,
 // so this is not a lobby timeout, and another bot would stop at the same notice.
 export async function throwIfRecordingNoticeUnanswered(page: Page): Promise<void> {
-  if ((await readMeetNotice(page))?.kind !== "recording") return;
+  if (!recordingHolds(page, await readMeetNotices(page))) return;
   throw new AdmissionError("denial",
     `${GOOGLE_RECORDING_NOTICE}: Google Meet is recording or transcribing this call and asks each participant to accept that before joining; ` +
     "nobody answered for the bot. Set VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE=1 to let bots accept it");

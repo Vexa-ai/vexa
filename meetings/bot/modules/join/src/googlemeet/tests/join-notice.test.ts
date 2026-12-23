@@ -165,12 +165,36 @@ import { check, mockPage, notice, outcomeOf, type Dialog, finish } from "./admis
       await check(`… and the reports are ${expected.join(', ')}`, JSON.stringify(states) === JSON.stringify(expected), true, JSON.stringify(states));
     }
   }
-  // The recording notice holds even while another notice is up beside it.
-  {
+  // A notes notice and a recording-only notice up at once, in either order: the bot answers the notes one,
+  // leaves the other as it is, and joins. Over the lobby text it is let in on a later pass, with the
+  // recording notice still up.
+  for (const [order, both] of [['notes first', [GEMINI, RECORDED]], ['recording first', [RECORDED, GEMINI]]] as const) {
+    for (const behind of [[], [LOBBY_BEHIND]]) {
+      resetEscalation();
+      const clicks: string[] = [];
+      const states: string[] = [];
+      setHooks({ onState: (s: string) => { states.push(s); } } as any);
+      const visible: (string | Dialog)[] = [...behind, ...both.map(notice)];
+      const page = mockPage(visible, false, ['John Doe'], undefined, clicks);
+      page.waitForTimeout = async (ms: number) => {
+        skewMs += ms;
+        if (clicks.length && visible[0] === LOBBY_BEHIND) visible.shift();
+      };
+      const got = await outcomeOf(waitForGoogleMeetingAdmission(page, 60_000, {} as any));
+      setHooks({});
+      const where = `${order}${behind.length ? ', over the lobby text' : ''}`;
+      await check(`both notices up (${where}), no setting → admitted`, got === 'resolved', true, got);
+      await check('… one click, on the notes notice', clicks.length === 1 && clicks[0] === GEMINI, true, JSON.stringify(clicks));
+      await check('… and no person was asked for', !states.includes('needs_human_help'), true, JSON.stringify(states));
+      // The recording notice goes; one that comes up later is alone and holds as ever.
+      visible.length = 0;
+      await hasConsentPrompt(page);
+      visible.push(notice(RECORDED));
+      await check('… a recording notice that comes up later holds', await hasConsentPrompt(page), true);
+    }
     const clicks: string[] = [];
-    const page = mockPage([notice(GEMINI), notice(RECORDED)], false, ['John Doe'], undefined, clicks);
-    await check('a notes notice beside a recording notice, no setting → held, no click',
-      !(await checkForGoogleAdmissionIndicators(page)) && clicks.length === 0, true, JSON.stringify(clicks));
+    await acknowledgeJoinNotice(mockPage(both.map(notice), false, [], undefined, clicks), true);
+    await check(`both notices up (${order}), setting on → the recording notice is answered`, clicks.join() === RECORDED, true, JSON.stringify(clicks));
   }
   // A notes notice stays one when only a label names the recording.
   {
