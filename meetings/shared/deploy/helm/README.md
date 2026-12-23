@@ -8,6 +8,10 @@ is the **spawn substrate**: on k8s the `runtime` launches the bot and agent-work
 `kubectl`, under a chart-provided ServiceAccount/RBAC), selected by `RUNTIME_BACKEND=k8s` — not the
 host Docker socket.
 
+- `charts/` — The chart, `vexa`
+- `tests/` — What a render must hold, and a run on a locked-down cluster
+- `Makefile` — Lint, render, test, install
+
 ## Chart
 
 [`charts/vexa`](charts/vexa/) — the full multi-service deployment. Production-hardened scaffolding

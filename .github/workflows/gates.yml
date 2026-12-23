@@ -91,10 +91,7 @@ jobs:
         run: |
           command -v helm >/dev/null 2>&1 || { echo "::error ::helm is not on this runner, so the chart's fence tests would SKIP"; exit 1; }
           helm version --short
-          bash meetings/shared/deploy/helm/tests/test_helm_lint.sh
-          bash meetings/shared/deploy/helm/tests/test_template.sh
-          bash meetings/shared/deploy/helm/tests/test_image_digests.sh
-          bash meetings/shared/deploy/helm/tests/test_redis_security_context.sh
+          bash meetings/shared/deploy/helm/tests/run.sh
       # Tests OF the gate scripts (the instruments the steps above trust). shared/checks/ is not a
       # workspace package, so `pnpm test` — turbo run test — never reaches it: this step is the
       # only lane these files run in. Kept here, beside the gates they cover, rather than in the

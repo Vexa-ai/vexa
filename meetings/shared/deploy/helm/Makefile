@@ -22,10 +22,7 @@ template:
 
 ## test — the static gate:helm proof (structure + lint + render assertions, no cluster)
 test:
-	bash tests/test_helm_lint.sh
-	bash tests/test_template.sh
-	bash tests/test_image_digests.sh
-	bash tests/test_redis_security_context.sh
+	bash tests/run.sh
 
 ## build — build the 5 control-plane images (:dev) via the compose build
 build:
