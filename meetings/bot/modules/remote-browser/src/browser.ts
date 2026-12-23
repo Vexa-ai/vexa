@@ -1,15 +1,14 @@
 /**
- * browser — the one true persistent-context launch.
+ * The one place a browser is launched on a profile folder.
  *
- * A *persistent* context (vs a fresh newContext) is what makes authentication work:
- * cookies / localStorage / Login Data written into `dataDir` survive across launches.
- * Carved from the two byte-identical call sites in vexa-bot (browser-session.ts and
- * the index.ts authenticated branch) — same options, single source of truth.
+ * A browser launched on a profile folder reads the cookies and local storage in it, which is what
+ * makes a stored sign-in work. The launch keeps Chromium's sandbox on wherever it can start, gives
+ * the browser only the environment it needs, and hands the caller exactly one blank page.
  */
 import { chromium } from 'playwright-extra';
 import StealthPlugin from 'puppeteer-extra-plugin-stealth';
 import type { BrowserContext, Page } from 'playwright';
-import { BROWSER_DATA_DIR } from './session/profile';
+import { BROWSER_DATA_DIR } from './session/profile-dir';
 import { browserEnv, launchWithSandbox, NO_SANDBOX_ARGS } from './sandbox';
 
 // Anti-detection: register the stealth evasions ONCE at module load — playwright-extra's `chromium`
@@ -20,6 +19,7 @@ import { browserEnv, launchWithSandbox, NO_SANDBOX_ARGS } from './sandbox';
 // WebGL vendor/renderer, chrome.runtime, permissions, iframe.contentWindow, and more.
 chromium.use(StealthPlugin());
 
+/** How to launch a browser on a profile. */
 export interface LaunchPersistentOptions {
   /** Chromium profile dir — the durable session lives here. Defaults to BROWSER_DATA_DIR. */
   dataDir?: string;
@@ -39,9 +39,8 @@ export interface LaunchPersistentOptions {
 }
 
 /**
- * Chromium's sandbox stays on wherever it can start (sandbox.ts: not as root, not where the host
- * refuses an unprivileged user namespace — then the launch says why it runs without), and the
- * browser gets only the environment it needs (sandbox.ts browserEnv), never the bot's own.
+ * Launch Chromium on `dataDir` and return its context, one blank page, and whether it runs
+ * sandboxed. The browser gets browserEnv(), never the caller's own environment.
  */
 export async function launchPersistentBrowser(
   opts: LaunchPersistentOptions,
@@ -101,7 +100,7 @@ export async function launchPersistentBrowser(
   return { context: context as BrowserContext, page, sandboxed };
 }
 
-/** A page's URL as a launch may log it: its host only — `about:blank` and an empty URL as they are. */
+/** A page's URL as a launch may log it: its host only. `about:blank` and an empty URL stay as they are. */
 export function pageHost(raw: string): string {
   if (!raw) return '(empty)';
   if (raw === 'about:blank') return raw;
@@ -109,11 +108,10 @@ export function pageHost(raw: string): string {
 }
 
 /**
- * The launch hands the caller exactly ONE page, on about:blank. A restored profile can make Chromium
- * open pages of an earlier run (an old meeting's join URL): every page but the first is closed, and
- * the first is sent to about:blank before anyone uses it. One line is logged — how many pages were
- * found and each one's host only (no path, no query). A failed close or navigation is logged and the
- * launch goes on: this never throws on their account.
+ * Leave exactly one page, on about:blank. A restored profile can make Chromium reopen pages of an
+ * earlier run: every page but the first is closed and the first is blanked before anyone uses it.
+ * Logs one line with the page count and each page's host only. A failed close or navigation is
+ * logged and never thrown.
  */
 export async function keepOneBlankPage(
   context: Pick<BrowserContext, 'pages' | 'newPage'>,

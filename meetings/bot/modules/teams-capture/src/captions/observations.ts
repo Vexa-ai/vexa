@@ -2,8 +2,8 @@
  * The caption event, the availability reports, the health snapshot.
  *
  * Captions can fail to switch on, vanish mid-meeting or be forbidden by the organisation, so each
- * change of availability is a typed report. A consumer can then tell "captions were live and said
- * nothing" from "there were no captions".
+ * change of availability is a typed report. A consumer can then tell captions that said nothing
+ * apart from captions that were never there.
  */
 
 /** One caption entry as Teams attributed it. Diagnostic: not a transcript segment, not a hint. */

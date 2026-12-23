@@ -1,34 +1,30 @@
 /**
- * provision-cli — the operator entry point that creates an authenticated bot session
- * (the `make login` / `pnpm --filter @vexa/remote-browser login` command, #724 C1).
+ * The command `make login` runs: an operator signs a bot account in and the session is uploaded.
  *
- * Flow: open the platform's sign-in page in the provisioning browser (headed locally, or
- * via the module's VNC flow inside a container) → a human signs in → `provisionLogin`
- * confirms with `validateLoggedIn` → the session profile (SESSION_PROFILE) is uploaded
- * to the deployment's userdata prefix (`syncBrowserDataToS3`). Every bot spawned by a
- * deployment configured with `BOT_AUTHENTICATED=true` then restores this session and
- * joins signed-in.
+ * Opens the platform's sign-in page, waits for the person, confirms the sign-in, then uploads the
+ * session profile to the deployment's store. Bots of a deployment set to join signed-in restore it.
  *
- * Env (the location uses the SAME names meeting-api's spawn knob reads):
- *   AUTH_PLATFORM            google | zoom | teams        (default: google)
- *   BOT_USERDATA_S3_PATH     userdata prefix, e.g. userdata/bot-identity-1
- *   BOT_S3_ENDPOINT          e.g. http://localhost:18900
- *   BOT_S3_BUCKET            e.g. vexa
- *   LOGIN_S3_ACCESS_KEY / LOGIN_S3_SECRET_KEY   a key pair that can WRITE the userdata prefix
- *                            (on Compose: the storage's own MINIO_ACCESS_KEY / MINIO_SECRET_KEY).
- *                            The bots' BOT_S3_* pair is read-only and cannot upload a session.
- *   LOGIN_PROFILE_DIR        where the live profile is written (default: BROWSER_DATA_DIR)
- *   LOGIN_TIMEOUT_MS         how long to wait for the human sign-in (default: 10 min)
+ * Environment:
+ *   AUTH_PLATFORM          google | zoom | teams (default google)
+ *   BOT_USERDATA_S3_PATH   the session's prefix in the store
+ *   BOT_S3_ENDPOINT        the store's endpoint
+ *   BOT_S3_BUCKET          the store's bucket
+ *   LOGIN_S3_ACCESS_KEY / LOGIN_S3_SECRET_KEY
+ *                          a key pair that can write the prefix; the bots' own pair is read-only
+ *   LOGIN_PROFILE_DIR      where the live profile is written (default BROWSER_DATA_DIR)
+ *   LOGIN_TIMEOUT_MS       how long to wait for the person (default 10 min)
  *
- * Exit codes: 0 = signed in AND (when S3 is configured) uploaded; 1 = login not confirmed
- * (the userdata prefix is untouched) or the upload shipped nothing.
+ * Exit code 0: signed in and, when a store is configured, uploaded. Exit code 1: the sign-in was
+ * not confirmed (the store is untouched), or the upload sent nothing.
  */
 import { provisionLogin } from './login';
-import { BROWSER_DATA_DIR, syncBrowserDataToS3, type S3Config } from './session/profile';
+import { BROWSER_DATA_DIR } from './session/profile-dir';
+import { syncBrowserDataToS3, type S3Config } from './session/s3-store';
 import type { AuthPlatform } from './types';
 
-const PLATFORMS: AuthPlatform[] = ['google', 'zoom', 'teams'];
+const PLATFORMS: AuthPlatform[] = ["google", "zoom", "teams"];
 
+/** Read the environment, run the sign-in, upload the session; returns the exit code. */
 async function main(): Promise<number> {
   const raw = (process.env.AUTH_PLATFORM || process.argv[2] || 'google').toLowerCase();
   if (!PLATFORMS.includes(raw as AuthPlatform)) {
