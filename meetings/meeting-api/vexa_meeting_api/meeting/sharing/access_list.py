@@ -1,4 +1,4 @@
-"""share_access.py — who a meeting is shared with, and the owner's three edits to that list.
+"""Who a meeting is shared with, and the owner's three edits to that list.
 
 A meeting is shared through the transcript-share grants this module's callers already mint
 (``data.share_grants[]``, hash-at-rest) and redeem (``data.transcript_viewers[]``, the user ids the
@@ -26,6 +26,8 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from typing import Optional
+
+from vexa_meeting_api.meeting.sharing.grant import grant_expired
 
 #: ``data.room_principal`` — ``{"principal", "principal_workspace"}`` on a meeting a ROOM'S TURN made
 #: (a workspace principal's bot, keyed to the account that pays for it, ``bot_spawn``). Written once,
@@ -95,11 +97,6 @@ def _parse(iso: Optional[str]) -> Optional[datetime]:
     except ValueError:
         return None
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
-
-
-def _expired(grant: dict) -> bool:
-    exp = _parse(grant.get("expires_at"))
-    return bool(exp and exp < datetime.now(timezone.utc))
 
 
 def redeem_refusal(data: dict, user_id: int, grant: dict) -> Optional[str]:
@@ -192,7 +189,7 @@ def access_view(data: dict, *, meeting_id: int, owner_id: int) -> dict:
     # every grant behind the row, so withdrawing the invite withdraws all of them.
     by_email: dict = {}
     for g in data.get("share_grants") or []:
-        if g.get("revoked") or _expired(g):
+        if g.get("revoked") or grant_expired(g.get("expires_at")):
             continue
         public = {"id": g.get("id"), "mode": g.get("mode"), "created_at": g.get("created_at"),
                   "expires_at": g.get("expires_at")}
@@ -245,7 +242,7 @@ def revoke_grant(data: dict, grant_id: str) -> bool:
     if found is None:
         return False
     data["share_grants"] = grants
-    live = {g.get("id") for g in grants if not g.get("revoked") and not _expired(g)}
+    live = {g.get("id") for g in grants if not g.get("revoked") and not grant_expired(g.get("expires_at"))}
     roster = {v.get("user_id"): v for v in (data.get("share_viewers") or [])}
     gone = set()
     for uid in data.get("transcript_viewers") or []:

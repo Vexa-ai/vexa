@@ -417,11 +417,11 @@ class InMemoryTranscriptStore:
 
     def _mint_share_on(self, mid, mode, allowed_emails, expires_in_sec):
         """The grant, once, for both address shapes — mirrors the SqlAlchemy store's ``_mint_share_on``."""
-        from vexa_meeting_api.outputs.transcripts.adapters import _build_share_grant
+        from vexa_meeting_api.meeting.sharing.grant import build_share_grant
 
         if mid is None or mid not in self._meetings:
             return None
-        grant, secret = _build_share_grant(mode, allowed_emails, expires_in_sec)
+        grant, secret = build_share_grant(mode, allowed_emails, expires_in_sec)
         self._meetings[mid]["data"].setdefault("share_grants", []).append(grant)
         return {"id": grant["id"], "token": f"{mid}.{secret}",
                 "mode": mode, "expires_at": grant["expires_at"]}
@@ -445,7 +445,7 @@ class InMemoryTranscriptStore:
         return self._mint_share_on(mid, mode, allowed_emails, expires_in_sec)
 
     async def redeem_transcript_share(self, user_id, user_email, token):
-        from vexa_meeting_api.outputs.transcripts.adapters import _sha, validate_transcript_grant
+        from vexa_meeting_api.meeting.sharing.grant import secret_hash, validate_transcript_grant
         if not token or "." not in token:
             return None
         mid_s, secret = token.split(".", 1)
@@ -456,7 +456,7 @@ class InMemoryTranscriptStore:
         m = self._meetings.get(mid)
         if not m:
             return None
-        grant = next((g for g in m["data"].get("share_grants", []) if g.get("secret_hash") == _sha(secret)), None)
+        grant = next((g for g in m["data"].get("share_grants", []) if g.get("secret_hash") == secret_hash(secret)), None)
         if not grant:
             return {"error": "invalid"}
         from vexa_meeting_api.meeting.sharing import access_list as share_access
