@@ -1,9 +1,9 @@
-// The import graph of the TypeScript and JavaScript sources, read as text.
+// The import graph of the TypeScript and JavaScript sources, read as text: the quick answer a push gets.
 //
-// It holds every edge dependency-cruiser finds and some more: a plain import whose names turn out to
-// be types only is an edge here, and dependency-cruiser drops it. So a tree with no cycle and no forbidden edge here has
-// none there either, and gate:graph passes at once. When something is found here, gate:graph runs
-// dependency-cruiser, whose answer is exact and counts.
+// It is made to hold more edges than dependency-cruiser, never fewer: every tracked source file is a
+// node, a package import reaches every entry its package.json names, and an import it cannot place
+// counts as a finding. Anything found is settled by dependency-cruiser. It is still a reading of text,
+// so the full suite does not use it: `gates.mjs graph` always runs dependency-cruiser.
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -14,7 +14,8 @@ const SOURCE = /\.(tsx?|mts|cts|jsx?|mjs|cjs)$/;
 const EXT = ["", ".ts", ".tsx", ".d.ts", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".json", "/index.ts", "/index.tsx", "/index.js", "/index.mjs"];
 // `import type … from` and `export type … from` never reach the running program.
 const TYPE_ONLY = /\b(?:import|export)\s+type\s+(?:[\w$]+|\{[^}]*\}|\*(?:\s+as\s+[\w$]+)?)\s+from\s*(["'])[^"'\n]+\1/g;
-const SPEC = /(?:\bfrom|\bimport|\brequire)\s*\(?\s*(?:\/\*[\s\S]*?\*\/\s*)?(["'`])([^"'`\n]+)\1/g;
+const GAP = String.raw`(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n]*\n)*`;
+const SPEC = new RegExp(String.raw`(?:\bfrom|\bimport|\brequire)${GAP}\(?${GAP}(["'` + "`" + String.raw`])([^"'` + "`" + String.raw`\n]+)\1`, "g");
 
 // Tracked and new files, never what git ignores (installed packages, compiled output).
 export function sourceFiles(root, dirs) {
@@ -25,44 +26,75 @@ export function sourceFiles(root, dirs) {
   return [...new Set(out.split("\0").filter(Boolean))];
 }
 
+const strings = (v) => typeof v === "string" ? [v] : v && typeof v === "object" ? Object.values(v).flatMap(strings) : [];
+
 export function importGraph(root) {
-  const files = sourceFiles(root, TARGETS);
-  const known = new Set(files);
-  // A workspace package is named in its package.json; importing it reaches its source entry.
-  const packages = new Map();
-  for (const f of files) {
-    if (posix.basename(f) !== "package.json") continue;
-    let j; try { j = JSON.parse(readFileSync(join(root, f), "utf8")); } catch { continue; }
-    if (j.name) packages.set(j.name, posix.dirname(f));
-  }
+  const files = sourceFiles(root, ["."]);
+  const known = new Set(files), unplaced = [];
   const resolve = (base) => {
     for (const e of EXT) if (known.has(base + e)) return base + e;
     const m = /^(.*)\.(jsx?|mjs|cjs)$/.exec(base);     // "./x.js" names x.ts in an ES module
     if (m) for (const e of [".ts", ".tsx", ".mts", ".cts"]) if (known.has(m[1] + e)) return m[1] + e;
     return null;
   };
-  const graph = new Map();
+  // Every folder that carries a package name: two may share one, and a dependency may be installed
+  // under another name (`file:`, `link:`, `npm:`).
+  const packages = new Map(), aliases = [];
+  const add = (name, pkg) => { if (!packages.has(name)) packages.set(name, new Set()); packages.get(name).add(pkg); };
+  const byDir = new Map();
   for (const f of files) {
-    if (!SOURCE.test(f)) continue;
-    const p = join(root, f);
-    let src; try { if (!lstatSync(p).isFile()) continue; src = readFileSync(p, "utf8").replace(TYPE_ONLY, ""); } catch { continue; }
-    const to = new Set();
-    for (const [, , spec] of src.matchAll(SPEC)) {
-      let hit = null;
-      if (spec.startsWith(".")) hit = resolve(posix.normalize(posix.join(posix.dirname(f), spec)));
-      else {
-        const parts = spec.split("/"), n = spec.startsWith("@") ? 2 : 1;
-        const dir = packages.get(parts.slice(0, n).join("/"));
-        if (dir) {
-          const sub = parts.slice(n).join("/");
-          hit = (sub ? resolve(`${dir}/${sub}`) || resolve(`${dir}/src/${sub}`) : null) || resolve(`${dir}/src/index`) || resolve(`${dir}/index`) || `${dir}/package.json`;
-        }
-      }
-      if (hit) to.add(hit);
-    }
-    graph.set(f, to);
+    if (posix.basename(f) !== "package.json") continue;
+    let json; try { json = JSON.parse(readFileSync(join(root, f), "utf8")); } catch { unplaced.push(`${f}: not readable as JSON`); continue; }
+    const pkg = { dir: posix.dirname(f), json }; byDir.set(pkg.dir, pkg);
+    if (json.name) add(json.name, pkg);
+    for (const k of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"])
+      for (const [name, v] of Object.entries(json[k] || {})) if (/^(file|link|npm):/.test(v)) aliases.push([name, v, pkg.dir]);
   }
-  return graph;
+  for (const [name, v, dir] of aliases) {
+    if (v.startsWith("npm:")) { for (const pkg of packages.get(v.slice(4).replace(/(.)@.*$/, "$1")) || []) add(name, pkg); continue; }
+    const pkg = byDir.get(posix.normalize(posix.join(dir, v.replace(/^\w+:/, ""))));
+    if (pkg) add(name, pkg); else if (!/\.t(ar\.)?gz$/.test(v)) unplaced.push(`${dir}/package.json: ${name} → ${v}`);
+  }
+  // Compiled entries (dist/x.js) are not in the tree: they stand for the source they are made from.
+  const entry = (dir, path) => {
+    const p = posix.normalize(posix.join(dir, path)).replace(/\.d\.ts$/, ".js");
+    return resolve(p) || resolve(p.replace(`${dir}/dist/`, `${dir}/src/`));
+  };
+  const reach = ({ dir, json }, sub) => {
+    const exp = json.exports, table = exp && typeof exp === "object" && Object.keys(exp).some((k) => k.startsWith("."));
+    const named = sub ? (table ? strings(exp[`./${sub}`]) : []) : [...strings(table ? exp["."] : exp), json.main, json.module].filter(Boolean);
+    const hits = named.map((p) => entry(dir, p)).filter(Boolean);
+    if (sub) hits.push(...[resolve(`${dir}/${sub}`), resolve(`${dir}/src/${sub}`)].filter(Boolean));
+    else hits.push(...[resolve(`${dir}/src/index`), resolve(`${dir}/index`)].filter(Boolean));
+    return hits;
+  };
+  const read = (f) => {
+    const p = join(root, f), to = new Set();
+    let src; try { if (!lstatSync(p).isFile()) return to; src = readFileSync(p, "utf8").replace(TYPE_ONLY, ""); } catch { return to; }
+    for (const [, , spec] of src.matchAll(SPEC)) {
+      if (spec.startsWith(".")) {
+        const base = posix.normalize(posix.join(posix.dirname(f), spec)), hit = resolve(base);
+        if (hit) to.add(hit);
+        // On disk but not in git, and not compiled output: dependency-cruiser would follow it.
+        else if (!/(^|\/)(dist|node_modules|\.next)\//.test(base) && existsSync(join(root, base)) && SOURCE.test(base)) unplaced.push(`${f}: ${spec} is not in git`);
+        continue;
+      }
+      const parts = spec.split("/"), n = spec.startsWith("@") ? 2 : 1, own = packages.get(parts.slice(0, n).join("/"));
+      if (!own) continue;
+      const hits = [...own].flatMap((pkg) => reach(pkg, parts.slice(n).join("/")));
+      if (!hits.length) unplaced.push(`${f}: ${spec} names a package of this repository, and no source file was found for it`);
+      for (const h of hits) to.add(h);
+    }
+    return to;
+  };
+  // Start where dependency-cruiser starts and follow every import, wherever it leads.
+  const graph = new Map(), queue = files.filter((f) => SOURCE.test(f) && TARGETS.includes(f.split("/")[0]));
+  while (queue.length) {
+    const f = queue.pop();
+    if (graph.has(f) || !SOURCE.test(f)) continue;
+    const to = read(f); graph.set(f, to); queue.push(...to);
+  }
+  return { graph, unplaced };
 }
 
 // Strongly connected groups of more than one file, and files that import themselves.
@@ -99,7 +131,7 @@ export function cycles(graph) {
 // does not know makes the answer "suspect", which hands the decision to dependency-cruiser.
 export function suspects(root) {
   const config = createRequire(import.meta.url)(join(root, ".dependency-cruiser.cjs"));
-  const graph = importGraph(root), out = [];
+  const { graph, unplaced } = importGraph(root), out = unplaced.map((u) => `cannot place: ${u}`);
   const excluded = config.options?.exclude?.path ? new RegExp(config.options.exclude.path) : null;
   if (excluded) for (const f of [...graph.keys()]) if (excluded.test(f)) graph.delete(f);
   for (const rule of config.forbidden || []) {

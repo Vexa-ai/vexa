@@ -223,14 +223,14 @@ function gateGraph() {
   if (!packageDirs().length) { console.log("  ✓ gate:graph — no packages yet (green-on-empty)"); return true; }
   const targets = ["core", "integrations", "clients", "sdks", "schemas", "tools"]
     .filter((d) => existsSync(join(ROOT, d)));
-  // The text graph holds every edge dependency-cruiser would find, so nothing found there is the
-  // answer. Anything found is settled by dependency-cruiser, run from this checkout's own packages:
-  // `npx depcruise` without them fetched an unrelated placeholder that exits 0 and checked nothing.
-  const quick = suspects(ROOT);
+  // dependency-cruiser decides, run from this checkout's own packages: `npx depcruise` without them
+  // fetched an unrelated placeholder that exits 0 and checked nothing. `fast` first reads the imports
+  // as text and stops there when that finds nothing.
+  const quick = process.env.GATE_GRAPH_QUICK ? suspects(ROOT) : { files: 1, found: [] };
   if (!quick.files) return fail(["gate:graph — no source file was read"]);
-  if (quick.found.length || process.env.GATE_GRAPH_EXACT) {
+  if (!process.env.GATE_GRAPH_QUICK || quick.found.length) {
     const bin = join(ROOT, "node_modules", ".bin", "depcruise");
-    if (!existsSync(bin)) return fail(["gate:graph — dependency-cruiser is not installed here (run `pnpm install`), and the quick reading found:", ...quick.found.slice(0, 10)]);
+    if (!existsSync(bin)) return fail(["gate:graph — dependency-cruiser is not installed here (run `pnpm install`)" + (quick.found.length ? ", and the quick reading found:" : ""), ...quick.found.slice(0, 10)]);
     try { execFileSync(bin, ["--config", ".dependency-cruiser.cjs", "--no-progress", ...targets], { stdio: "pipe" }); }
     catch (e) { return fail([`dependency-cruiser:\n${errText(e)}`]); }
   }
@@ -2046,7 +2046,7 @@ if (which === "fast") {
   const results = await Promise.all(FAST.map((job) => new Promise((done) => {
     const [gate, share] = job.split(" ");
     const t = performance.now(); let out = "";
-    const child = spawn(process.execPath, [join(ROOT, "scripts", "gates.mjs"), gate], { cwd: ROOT, env: { ...process.env, ...(share ? { GATE_SHARE: share } : {}) } });
+    const child = spawn(process.execPath, [join(ROOT, "scripts", "gates.mjs"), gate], { cwd: ROOT, env: { ...process.env, GATE_GRAPH_QUICK: "1", ...(share ? { GATE_SHARE: share } : {}) } });
     child.stdout.on("data", (c) => { out += c; }); child.stderr.on("data", (c) => { out += c; });
     child.on("error", (e) => done({ job, gate, ok: false, out: String(e), s: 0 }));
     child.on("close", (code) => done({ job, gate, ok: code === 0, out, s: (performance.now() - t) / 1000 }));
