@@ -102,7 +102,7 @@ export interface Desktop { host: string; ingestPort: number; gatewayPort: number
 
 export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> {
   const log = opts.quiet ? (_m: string) => { /* */ } : (m: string) => console.log(m);
-  const host = opts.host ?? process.env.VEXA_DESKTOP_HOST ?? '127.0.0.1';
+  const host = opts.host?.trim() || process.env.VEXA_DESKTOP_HOST?.trim() || '127.0.0.1';
   const TX_URL = opts.txUrl ?? process.env.TRANSCRIPTION_SERVICE_URL ?? '';
   const TX_TOKEN = opts.txToken ?? process.env.TRANSCRIPTION_SERVICE_TOKEN ?? '';
   const txClient = TX_URL ? new TranscriptionClient({ serviceUrl: TX_URL, apiToken: TX_TOKEN, sampleRate: SAMPLE_RATE, maxSpeechDurationSec: 15 }) : null;

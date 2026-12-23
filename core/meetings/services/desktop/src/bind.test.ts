@@ -57,6 +57,10 @@ async function main() {
     check('VEXA_DESKTOP_HOST sets the host', desk.host === '0.0.0.0', String(desk.host));
     await desk.close();
     desk = await startDesktop({ ingestPort: 0, gatewayPort: 0, quiet: true, host: '127.0.0.1' });
+    process.env.VEXA_DESKTOP_HOST = ' ';
+    const blank = await startDesktop({ ingestPort: 0, gatewayPort: 0, quiet: true });
+    check('a blank VEXA_DESKTOP_HOST stays on loopback', blank.host === '127.0.0.1', String(blank.host));
+    await blank.close();
     check('opts.host overrides VEXA_DESKTOP_HOST', desk.host === '127.0.0.1', String(desk.host));
     if (lanIp) check(`opts.host 127.0.0.1: gateway REFUSED on LAN ${lanIp}`, !(await tcpOpens(lanIp, desk.gatewayPort)));
     await desk.close();
