@@ -141,6 +141,12 @@ spec:
                 secretKeyRef:
                   name: {{ include "vexa.adminTokenSecretName" . }}
                   key: RUNTIME_API_TOKEN
+            # Signs the events the runtime sends to meeting-api (helpers/_bot-keys.tpl).
+            - name: RUNTIME_CALLBACK_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "vexa.adminTokenSecretName" . }}
+                  key: {{ include "vexa.botKeyName" (list . "runtimeCallback") }}
             # The workspace store as the RUNTIME serves it — never as a workload spec describes it.
             # Every mount a spec declares must sit under the target, which is agent-api's
             # VEXA_WORKSPACES_DIR (one helper, vexa.workspacesDir); the only out-of-store source a

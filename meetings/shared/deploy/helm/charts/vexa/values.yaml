@@ -67,7 +67,7 @@ global:
   # Dockerfile USER) and as root on the docker backend, which holds the container engine (its pod asks
   # for uid 0). agent-api runs as root: it moves workspace trees
   # that root-run workers and per-subject uids write. Agent workers start as root and run every tool
-  # as the tools uid. shared/checks/image-user.test.mjs holds each Dockerfile to this.
+  # as the tools uid. shared/checks/release/tests/image-user.test.mjs holds each Dockerfile to this.
   #
   # `deliver` is the OpenShift switch, and it gates BOTH securityContext blocks (pod-level and
   # container-level) on every workload this chart renders. It exists because the two platforms
@@ -236,6 +236,20 @@ secrets:
                                     # runtime refuses every workload/schedule call without it; only
                                     # agent-api and meeting-api hold it. Empty → kept from this release's
                                     # Secret, else generated; with existingSecretName, carry RUNTIME_API_TOKEN.
+  # Three keys that running bots depend on, one use each. Empty: an upgrade keeps the value the earlier
+  # release used (named on each line), and a new install generates one. Bots that are in a meeting
+  # then go on, through the upgrade and through the way back. Two keys may hold the same value.
+  # Whoever changes one does so while no bot runs.
+  meetingTokenSecret: ""            # signs the token each bot carries (MEETING_TOKEN_SECRET); earlier
+                                    # releases used ADMIN_API_TOKEN
+  botRedisPasswordSecret: ""        # each bot's Redis password is derived from it
+                                    # (BOT_REDIS_PASSWORD_SECRET); earlier: ADMIN_API_TOKEN
+  runtimeCallbackSecret: ""         # signs the runtime's events to meeting-api
+                                    # (RUNTIME_CALLBACK_SECRET); earlier: RUNTIME_API_TOKEN
+  existingSecretKeys:               # with existingSecretName: which key of your Secret holds each. The
+    meetingToken: ADMIN_API_TOKEN   # defaults are the keys it already has, so an upgrade needs nothing.
+    botRedisPassword: ADMIN_API_TOKEN
+    runtimeCallback: RUNTIME_API_TOKEN
   livekitApiSecret: ""              # calls (livekit.enabled): the LiveKit API secret (32+ bytes) meeting-api and
                                     # agent-api sign room tokens with. Empty → kept from this release's
                                     # Secret, else generated; with existingSecretName, carry LIVEKIT_API_SECRET.
@@ -1280,7 +1294,7 @@ pgbouncer:
 
 postgres:
   enabled: true
-  # Pinned by digest, the same bytes as meetings/shared/deploy/compose (shared/checks/infra-image-digest.test.mjs).
+  # Pinned by digest, the same bytes as meetings/shared/deploy/compose (shared/checks/release/tests/infra-image-digest.test.mjs).
   image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
   credentialsSecretName: postgres-credentials
   idleInTransactionTimeoutMs: 60000

@@ -1176,6 +1176,74 @@ grep -q 'adminApiToken: ""' "$CHART/values.yaml" && echo "  OK: values.yaml ship
   || { echo "  FAIL: values.yaml ships a default secrets.adminApiToken"; fail=1; }
 exact 0 '^  ADMIN_API_TOKEN: "(CHANGE_ME|test-admin-token)"$' "no published ADMIN_API_TOKEN in the default render"
 
+# The three keys running bots depend on. An upgrade must keep the values the earlier release used, or
+# the bots that are in a meeting are refused; a new install gets a value of its own for each.
+bot_keys() {  # bot_keys <helm args...> → what the chart's Secret renders for the three, in order
+  helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "$@" --show-only templates/secret.yaml \
+    | sed -nE 's/^  (MEETING_TOKEN_SECRET|BOT_REDIS_PASSWORD_SECRET|RUNTIME_CALLBACK_SECRET): "(.*)"$/\2/p'
+}
+BK="$(bot_keys --set secrets.adminApiToken= --set secrets.runtimeApiToken=)"
+[ "$(sort -u <<< "$BK" | awk 'length($0)==64' | wc -l | tr -d ' ')" = 3 ] \
+  && echo "  OK: a new install generates a value of its own for each of the three bot keys" \
+  || { echo "  FAIL: the three bot keys of a new install are not three generated values"; fail=1; }
+BT=short-but-in-use
+[ "$(bot_keys --set secrets.adminApiToken=$GIVEN --set secrets.runtimeApiToken=${GIVEN}r)" = "$GIVEN
+$GIVEN
+${GIVEN}r" ] && echo "  OK: a render without a cluster takes the given admin and runtime tokens, the same each time" \
+  || { echo "  FAIL: the bot keys do not follow the given admin and runtime tokens"; fail=1; }
+[ "$(bot_keys --set secrets.adminApiToken=$GIVEN --set secrets.meetingTokenSecret=$BT --set secrets.botRedisPasswordSecret=$BT \
+     --set secrets.runtimeCallbackSecret=$BT)" = "$BT
+$BT
+$BT" ] && echo "  OK: given bot keys are used as they are, equal and short ones too" \
+  || { echo "  FAIL: given bot keys did not render as given"; fail=1; }
+# The live Secret is only seen in a cluster, so the rule itself is rendered with a stand-in for it.
+BKC="$(mktemp -d)"; cp -R "$CHART" "$BKC/vexa"
+cat > "$BKC/vexa/templates/zz-bot-keys.yaml" <<'TPL'
+upgrade: {{ include "vexa.botKey" (dict "given" "" "live" "" "liveEarlier" "in-use" "givenEarlier" "new-admin") }}
+kept: {{ include "vexa.botKey" (dict "given" "" "live" "own" "liveEarlier" "in-use" "givenEarlier" "new-admin") }}
+changed: {{ include "vexa.botKey" (dict "given" "mine" "live" "own" "liveEarlier" "in-use" "givenEarlier" "new-admin") }}
+TPL
+[ "$(helm template vexa "$BKC/vexa" -n vexa -f "$CHART/values-test.yaml" --show-only templates/zz-bot-keys.yaml | grep -E '^[a-z]+: ')" = "upgrade: in-use
+kept: own
+changed: mine" ] && echo "  OK: an upgrade keeps the token the live Secret holds, then the key's own value, unless one is given" \
+  || { echo "  FAIL: an upgrade does not keep the values running bots use"; fail=1; }
+rm -rf "${BKC:?}"
+bot_key_refs() {  # bot_key_refs <helm args...> → "<Deployment> <variable> <Secret>/<key>", sorted
+  helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "$@" | python3 -c '
+import sys, yaml
+for d in yaml.safe_load_all(sys.stdin):
+    pod = ((d or {}).get("spec") or {}).get("template") if isinstance(d, dict) else None
+    if not isinstance(pod, dict): continue
+    for c in pod["spec"].get("containers", []) + pod["spec"].get("initContainers", []):
+        for e in c.get("env") or []:
+            if e["name"] in ("MEETING_TOKEN_SECRET", "BOT_REDIS_PASSWORD_SECRET", "RUNTIME_CALLBACK_SECRET"):
+                r = e["valueFrom"]["secretKeyRef"]
+                print(d["metadata"]["name"], e["name"], r["name"] + "/" + r["key"])' | sort
+}
+check_refs() {  # check_refs <label> <want> <helm args...>
+  local label="$1" want="$2" got; shift 2
+  got="$(bot_key_refs "$@")"
+  if [ "$got" = "$want" ]; then echo "  OK: $label"; else echo "  FAIL: $label — got: $got"; fail=1; fi
+}
+check_refs "the bot keys reach meeting-api, and the callback key the runtime too; nobody else" \
+"vexa-vexa-meeting-api BOT_REDIS_PASSWORD_SECRET vexa-vexa-secrets/BOT_REDIS_PASSWORD_SECRET
+vexa-vexa-meeting-api MEETING_TOKEN_SECRET vexa-vexa-secrets/MEETING_TOKEN_SECRET
+vexa-vexa-meeting-api RUNTIME_CALLBACK_SECRET vexa-vexa-secrets/RUNTIME_CALLBACK_SECRET
+vexa-vexa-runtime RUNTIME_CALLBACK_SECRET vexa-vexa-secrets/RUNTIME_CALLBACK_SECRET"
+check_refs "an operator's own Secret is read at the keys it already holds, so an upgrade needs nothing" \
+"vexa-vexa-meeting-api BOT_REDIS_PASSWORD_SECRET mine/ADMIN_API_TOKEN
+vexa-vexa-meeting-api MEETING_TOKEN_SECRET mine/ADMIN_API_TOKEN
+vexa-vexa-meeting-api RUNTIME_CALLBACK_SECRET mine/RUNTIME_API_TOKEN
+vexa-vexa-runtime RUNTIME_CALLBACK_SECRET mine/RUNTIME_API_TOKEN" \
+  --set secrets.existingSecretName=mine --set secrets.existingSecretKeys=null
+check_refs "secrets.existingSecretKeys names the keys of an operator's own Secret" \
+"vexa-vexa-meeting-api BOT_REDIS_PASSWORD_SECRET mine/B
+vexa-vexa-meeting-api MEETING_TOKEN_SECRET mine/A
+vexa-vexa-meeting-api RUNTIME_CALLBACK_SECRET mine/C
+vexa-vexa-runtime RUNTIME_CALLBACK_SECRET mine/C" --set secrets.existingSecretName=mine \
+  --set secrets.existingSecretKeys.meetingToken=A --set secrets.existingSecretKeys.botRedisPassword=B \
+  --set secrets.existingSecretKeys.runtimeCallback=C
+
 # The admin list is admin-api's (VEXA_ADMIN_EMAILS).
 admin_emails() {  # admin_emails <helm args...> → the value admin-api's VEXA_ADMIN_EMAILS renders to
   # awk reads the whole render: a reader that stops early SIGPIPEs helm, and under pipefail that
