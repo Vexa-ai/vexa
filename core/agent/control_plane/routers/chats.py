@@ -1466,6 +1466,8 @@ def build(**d) -> APIRouter:
 
     def _chat(body: ChatBody, request: Request, *, stream: bool):
         _refuse_delegated(request)
+        if not dispatch_mod.is_subject(str(subject_of(request))):
+            raise HTTPException(status_code=400, detail="invalid user id")
         if not (request.headers.get("x-vexa-flow-step") or "").strip():
             # THE PERSON'S OWN WORDS confirm a held write (`private_taint`): only here, never from
             # a delegated caller, so an agent cannot confirm its own write.

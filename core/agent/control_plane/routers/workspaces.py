@@ -22,6 +22,7 @@ from control_plane import global_layer
 from control_plane import kg_templates
 from control_plane import meeting_note as meeting_note_mod
 from control_plane import page_merge
+from control_plane import dispatch as dispatch_mod
 from control_plane import publish as publish_mod
 from control_plane import repo_ref
 from control_plane import scaffolds as scaffolds_mod
@@ -67,7 +68,7 @@ from shared import friction as friction_mod
 from shared import page_images
 from shared.git_redaction import redact as redact_secrets
 from shared.gitexec import run_git
-from shared.seeding import resolve_seed_dir, seed_workspace, validate_seed
+from shared.seeding import creation_lock, resolve_seed_dir, seed_workspace, validate_seed
 from typing import Annotated, Optional
 from pydantic import BaseModel, Field
 import hashlib
@@ -1489,6 +1490,8 @@ def build(**d) -> APIRouter:
         Idempotent — existing tiers (`.git` present) are returned untouched, so it's safe to call on every
         login. The same seams the worker uses lazily on first dispatch, surfaced as a control."""
         subject = subject_of(request)
+        if not dispatch_mod.is_subject(str(subject)):
+            raise HTTPException(status_code=400, detail="invalid user id")
         ws = wsr.workspace_dir(subject)
         # Select the seed out of the registry root (default template for now; per-request template
         # selection lands with the second seed). VEXA_WORKSPACE_SEED_DIR still overrides.
@@ -1499,8 +1502,9 @@ def build(**d) -> APIRouter:
         problems = validate_seed(seed_dir)
         if problems:
             raise HTTPException(status_code=500, detail="invalid workspace seed: " + "; ".join(problems))
-        existed = (ws / ".git").exists()
-        seed_workspace(ws, seed_dir)
+        with creation_lock(ws):      # a first chat may be creating it too: one of the two did
+            existed = (ws / ".git").exists()
+            seed_workspace(ws, seed_dir)
         # The PRIVATE SYSTEM tier (`_system`) — always-mounted, holds the light identity reference. Ensure
         # it up front too so identity + chats/settings have a home from the very first turn. Idempotent.
         system_existed = (system_mounts.system_store_path(wsr.root, subject) / ".git").exists()

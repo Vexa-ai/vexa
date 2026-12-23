@@ -35,6 +35,7 @@ from pathlib import Path
 from typing import Optional
 
 from shared.gitexec import run_git
+from shared.seeding import creation_lock
 from workspaces.shared import workspace_paths as wpaths
 
 logger = logging.getLogger("agent_api.system_mounts")
@@ -213,8 +214,11 @@ def ensure_system_workspace(root: str, subject: str, *, seed_dir: Optional[Path]
     git repo with a single ``README`` marker is created. Either way it ends as a git repo with a HEAD so
     a turn can commit onto it."""
     home = _system_store(Path(root), subject)
-    if (home / ".git").exists():
-        return home
+    with creation_lock(home):
+        return home if (home / ".git").exists() else _create_system_workspace(home, seed_dir)
+
+
+def _create_system_workspace(home: Path, seed_dir: Optional[Path]) -> Path:
     home.mkdir(parents=True, exist_ok=True)
     if seed_dir and Path(seed_dir).exists():
         # nofollow writes into the new `_system` (a link planted there is replaced or refused)

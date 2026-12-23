@@ -56,6 +56,13 @@ def _stream_id_le(a: str, b: str) -> bool:
         return False
 
 
+class WorkspaceUnavailable(RuntimeError):
+    """The person's workspace does not exist and could not be created, so no worker was started: the
+    runtime cannot mount a folder that is not there. ``detail`` is what the person reads."""
+
+    detail = "Your workspace could not be created just now. Nothing was run, please try again shortly."
+
+
 def _ensure_workspace_exists(settings: Settings, subject: str) -> bool:
     """Make sure this subject HAS a workspace directory before we ask the runtime to mount it.
 
@@ -73,25 +80,24 @@ def _ensure_workspace_exists(settings: Settings, subject: str) -> bool:
     is the one the growth loop is built on: an attendee who presses the button in a meeting
     follow-up is a brand-new platform user, has never onboarded, and lands on an error.
 
-    Idempotent and fail-soft: an existing workspace is untouched, and a seeding failure logs
-    and lets the spawn proceed exactly as before rather than turning a degraded turn into no
-    turn at all.
+    Idempotent: an existing workspace is untouched, and two first turns at once create one. A
+    creation that fails raises ``WorkspaceUnavailable`` before anything is delivered or started.
     """
     try:
-        from pathlib import Path
-
-        from shared.seeding import resolve_seed_dir, seed_workspace
+        from shared.seeding import creation_lock, resolve_seed_dir, seed_workspace
         ws = Path(settings.workspaces_dir) / str(subject)
-        if (ws / ".git").exists():
-            return False
-        seed_workspace(ws, resolve_seed_dir(
-            getattr(settings, "default_template", None),
-            seeds_root=getattr(settings, "workspace_seeds_dir", None)))
+        with creation_lock(ws):
+            if (ws / ".git").exists():
+                return False
+            seed_workspace(ws, resolve_seed_dir(
+                getattr(settings, "default_template", None),
+                seeds_root=getattr(settings, "workspace_seeds_dir", None)))
         logger.info("dispatch SEEDED workspace for subject=%s (first turn, never onboarded)", subject)
         return True
-    except Exception:  # noqa: BLE001 — never let this be the reason a turn does not happen
-        logger.warning("workspace ensure failed for subject=%s — spawning anyway", subject, exc_info=True)
-        return False
+    except Exception as exc:  # noqa: BLE001 — whatever stopped it, a worker has nothing to mount
+        # the type only: git's own words can carry a path or a credential
+        logger.error("workspace creation failed for subject=%s: %s", subject, type(exc).__name__)
+        raise WorkspaceUnavailable(type(exc).__name__) from exc
 
 
 def _mount_dict(m) -> dict:
@@ -1371,8 +1377,15 @@ def _without_chat_session(invocation: dict) -> dict:
 _DELIVERY_FAILED = object()
 
 
-#: A poster as the session store records one: a subject id, never a path.
-_POSTER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._@+-]{0,199}$")
+#: A person's id, a poster's in the session store included: a subject id, never a path.
+_SUBJECT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._@+-]{0,199}")
+
+
+def is_subject(value: str) -> bool:
+    """Whether ``value`` can be a person's id. It names their folder in the workspace store, so it
+    is never a path and never one of the store's own folders (``.system``, ``_global``)."""
+    return _SUBJECT.fullmatch(value) is not None
+
 
 class WarmDeliveryFailed(RuntimeError):
     """A chat turn could not be handed to its worker.
@@ -1481,7 +1494,7 @@ class Dispatcher:
         root = getattr(self._settings, "workspaces_dir", None)
 
         def read(poster: str, path: str):
-            if not root or not _att.STORED.fullmatch(path or "") or not _POSTER.fullmatch(poster or ""):
+            if not root or not _att.STORED.fullmatch(path or "") or not is_subject(poster or ""):
                 return None
             return _wp.read_bytes_inside(_P(root) / poster, path, max_bytes=25 * 1024 * 1024)
 
