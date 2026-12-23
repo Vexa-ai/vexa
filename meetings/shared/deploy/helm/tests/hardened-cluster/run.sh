@@ -154,7 +154,7 @@ YAML
     "$ROOT/meetings/shared/deploy/helm/tests/s3-fixture.yaml" | python3 -c 'import sys,yaml; print(yaml.safe_dump([d for d in yaml.safe_load_all(sys.stdin) if d and d["kind"]=="Job"][0]))' \
     | k -n bank-ext apply -f - >/dev/null
   k -n bank-platform rollout status deploy/scc --timeout=300s
-  for d in model stt idp vexa s3-fixture; do k -n bank-ext rollout status "meetings/shared/deploy/$d" --timeout=300s; done
+  for d in model stt idp vexa s3-fixture; do k -n bank-ext rollout status "deploy/$d" --timeout=300s; done
   k -n bank-db rollout status deploy/pg --timeout=300s
   k -n bank-ext wait --for=condition=complete job/s3-fixture-bucket job/s3-sessions-bucket --timeout=300s
   k -n bank-users wait --for=condition=Ready pod/workstation --timeout=300s
