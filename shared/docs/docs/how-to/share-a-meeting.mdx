@@ -202,13 +202,13 @@ person who was never invited.
   - `test_the_bind_route_refuses_a_caller_who_cannot_write` (viewer, non-member, no claim)
   - `test_planned_meetings_refuse_it_on_create_and_patch`
 - `meetings/meeting-api/tests/test_bot_spawn.py::test_spawn_refuses_to_bind_into_a_workspace_the_caller_only_reads`
-- `meetings/identity/tests/test_writable_workspaces.py`: `test_a_viewer_membership_is_readable_but_not_writable`, `test_a_worker_cannot_write_into_global_because_its_person_edits_it`
+- `meetings/identity/vexa_identity/validation/tests/test_writable_workspaces.py`: `test_a_viewer_membership_is_readable_but_not_writable`, `test_a_worker_cannot_write_into_global_because_its_person_edits_it`
 - `core/flows/tests/test_meeting_share_mail.py`: `test_the_link_is_minted_at_send_time_for_exactly_this_address_as_the_owner`, `test_an_owner_title_is_one_bounded_plain_line`, `test_no_address_owner_or_meeting_refuses_and_sends_nothing`
 - Readers from before the roster (`test_meeting_share_access.py`):
   - `test_the_owners_first_view_names_a_legacy_reader_and_settles_their_invite`
   - `test_removing_a_backfilled_reader_withdraws_their_invite_and_keeps_them_out`
   - `test_the_backfill_never_runs_for_a_non_owner`
-- `meetings/identity/tests/test_internal_user_email.py`: `test_anyone_else_is_refused`, `test_dev_mode_does_not_open_the_door`
+- `meetings/identity/vexa_identity/accounts/tests/test_internal_user_email.py`: `test_anyone_else_is_refused`, `test_dev_mode_does_not_open_the_door`
 - `core/agent/tests/test_meeting_share_live_revoke.py`:
   - `test_outsider_cannot_open_the_live_stream`
   - `test_removed_invitee_is_cut_off_mid_stream_with_an_explicit_event`

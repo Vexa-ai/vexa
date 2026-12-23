@@ -66,7 +66,7 @@ Beside these, every tool a deployed domain declares in its manifest joins the sa
 meetings' `get_bot_status` and `get_recording`
 ([`meetings/meeting-api/mcp.tools.v1.json`](../../meeting-api/mcp.tools.v1.json), served by meeting-api); identity's
 `settings`, `settings_set`, `workspace_regime` and `workspace_regime_set`
-([`admin_api/mcp.tools.v1.json`](../../identity/src/admin_api/mcp.tools.v1.json));
+([`vexa_identity/mcp.tools.v1.json`](../../identity/vexa_identity/mcp.tools.v1.json));
 with the agent domain deployed, its workspace, claims, page, Connections, clock and `chat_name`
 tools ([`core/agent/mcp.tools.v1.json`](../../../core/agent/mcp.tools.v1.json)); with flows,
 `whats_waiting`, `report_friction` and the flow tools
