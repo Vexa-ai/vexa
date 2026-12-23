@@ -1,6 +1,6 @@
 """The page over the fixture records, with no brain and no sign-in provider: for looking at a change to 1_shell/ui.
 
-    python3 packages-example/tests/stand.py [port]        then open http://127.0.0.1:<port>/panel
+    python3 packages/tests/stand.py [port]        then open http://127.0.0.1:<port>/panel
 
 It answers the few reads the page makes, in the shape the core answers them. It decides no rights and keeps nothing.
 """

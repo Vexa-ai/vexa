@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
-"""shared/deploy/bin/redrule · the red ledger, shared/deploy/seal/red.json: a test listed there with its owner is red until its row goes.
+"""shared/checks/gates/redrule · the red ledger, shared/checks/seals/red.json: a test listed there with its owner is red until its row goes.
 
-  redrule run <path> -- <command...>   one offline line of shared/checks. An unlisted <path> returns the command's own exit code. A listed
+  redrule run <path> -- <command...>   one offline line of shared/checks/check. An unlisted <path> returns the command's own exit code. A listed
                                        one that reached its own verdict and failed (exit 1, no Python traceback in its output) prints
                                        "RED (owner …)" and returns 0; one that passes prints "… passed: remove its row (owner …)" and
                                        returns 1; any other end (a traceback, another exit code) is an error, never RED, and returns 1.
-  redrule judge results/check.json     after the stand run: sets `pass` in that file by collect.py's own verdict (core/check/collect.py)
+  redrule judge results/check.json     after the stand run: sets `pass` in that file by collect.py's own verdict (core/tests/runner/collect.py)
                                        with exactly two changes, read per row against red.json: a listed FAIL row counts as a good row,
                                        and a listed PASS row counts as a bad one and prints "… passed: remove its row (owner …)". An
                                        ERROR row (no result file) is never RED, listed or not. Each row's exit comes from check-times.txt
                                        beside the file, CHECK_ONLY from the environment, as collect.py reads them.
 
 red.json is keyed by the test's path from the repository root ({"<path>": {"owner", "finding", "since"}}); a core suite row matches
-the key whose basename without .py is the row's name (its finish() name). The file is pinned with shared/deploy/seal (core.seal.json), so a
+the key whose basename without .py is the row's name (its finish() name). The file is pinned with shared/checks/seals (core.seal.json), so a
 row is added only in a reviewed reseal, and it goes when its test turns green."""
 import json, os, subprocess, sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
-RED = os.path.join(ROOT, "shared", "deploy", "seal", "red.json")
+RED = os.path.join(ROOT, "shared", "checks", "seals", "red.json")
 
 
 def ledger():
@@ -34,7 +34,7 @@ def run(path, cmd):
     if p.returncode == 0:
         print("%s passed: remove its row (%s)" % (path, who)); return 1
     if p.returncode == 1 and "Traceback (most recent call last):" not in out:
-        print("RED (%s): %s, listed in shared/deploy/seal/red.json" % (who, path)); return 0
+        print("RED (%s): %s, listed in shared/checks/seals/red.json" % (who, path)); return 0
     print("%s errored (exit %s): an error is never RED (%s)" % (path, p.returncode, who)); return 1
 
 
@@ -53,7 +53,7 @@ def judge(rel):
         if result == "NOT RUN": continue
         if result == "ERROR": ok = False; continue
         if row is not None and result == "FAIL":
-            print("RED (owner %s, %s): %s, listed in shared/deploy/seal/red.json" % (row.get("owner"), row.get("finding"), t)); continue
+            print("RED (owner %s, %s): %s, listed in shared/checks/seals/red.json" % (row.get("owner"), row.get("finding"), t)); continue
         if row is not None and result == "PASS":
             print("%s passed: remove its row (owner %s, %s)" % (t, row.get("owner"), row.get("finding"))); ok = False; continue
         ok = ok and result == "PASS" and times.get(t, (1,))[0] == 0

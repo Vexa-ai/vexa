@@ -6,7 +6,7 @@ import sqlite3
 
 import httpx
 
-from credential_broker.store import LocalEncryptedStore, OpenBaoStore
+from vexa_broker.store import LocalEncryptedStore, OpenBaoStore
 
 KEY = bytes(range(32))
 

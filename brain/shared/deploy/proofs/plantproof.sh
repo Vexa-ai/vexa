@@ -1,14 +1,14 @@
 #!/bin/bash
-# shared/deploy/plantproof.sh · the upgrade to this tree's schema step with OLD data planted (an independent run's leftovers), in plain containers.
-#   shared/deploy/plantproof.sh snap <dir>   (where git is) the tree of the previous step (the ledger's commit PREV below) into <dir>
-#   shared/deploy/plantproof.sh run  <dir>   a capped Postgres (PGIMAGE, default postgres:17.12); the previous step's core installed and
+# shared/deploy/proofs/plantproof.sh · the upgrade to this tree's schema step with OLD data planted (an independent run's leftovers), in plain containers.
+#   shared/deploy/proofs/plantproof.sh snap <dir>   (where git is) the tree of the previous step (the ledger's commit PREV below) into <dir>
+#   shared/deploy/proofs/plantproof.sh run  <dir>   a capped Postgres (PGIMAGE, default postgres:17.12); the previous step's core installed and
 #        its API started from <dir>; core/api/plant_test.py plant writes the old shapes through that API; this tree's image runs its
-#        own `migrate` (the real path: shared/deploy/bin/migrate, migration file and all) as a superuser; this tree's API starts; every
+#        own `migrate` (the real path: shared/deploy/run/migrate, migration file and all) as a superuser; this tree's API starts; every
 #        core_*_check must be 0, plant_test.py check must pass, rights_test must pass, and replay of the record equals the links.
 # The stand database is installed by core/install.sh, so its step is recorded first by hand (migrate's documented adopt path).
 # Capped, uniquely named, removed on exit, self-delete timer (PLANTPROOF_TTL s, 3600). Exit 0 = PASS. Result: results/deploy/plantproof.log
 set -uo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../../.."
 PREV=1b6534d          # main at schema step 16 (shared/deploy/SCHEMA_SQL 16 1b538c1d21478d7a)
 # repo split: this tree is brain/ of the repository; a commit from before the split holds it at its top
 arch() { T=$(git rev-parse --show-toplevel); if git -C "$T" cat-file -e "$1:open" 2>/dev/null; then r="$1:open"; else r="$1^{tree}"; fi; shift; git -C "$T" archive "$r" "$@"; }

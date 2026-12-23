@@ -2,7 +2,7 @@
 automations.py and worker.py against in-memory stand-ins (get_node, walk, write): the for_each schedule (what it picks, once per slot,
 the FOR_EACH_MAX bound), {new: uuid} (stable on a retry), answer.* after a request step, {copy: node}, the epoch_ms and url converters,
 a per_person mapping with carry (the key holds the person; the person, the node and the carried arguments are the worker's own),
-rule 23's mapped Person (the load check and the run check), and the require step. The database's own walls are proven on the image (shared/deploy/test/worker_test.py).
+rule 23's mapped Person (the load check and the run check), and the require step. The database's own walls are proven on the image (shared/deploy/proofs/test/worker_test.py).
 
   python3 core/tests/states/worker_calendar_test.py"""
 import copy, json, os, sys, types
@@ -47,7 +47,7 @@ S = types.SimpleNamespace(get_node=st.get_node, write=st.write, Fail=Fail, seedk
 import automations as A
 import worker as W
 import json as _json, limits as LM   # the Limits record a fresh install writes: the values the core had in code
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/)
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared", "stand"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/stand/)
 W.LIMS, W.CEILS, _ = LM.check(limits_record())
 W.S = S
 T = [1_800_000_000.0]

@@ -337,7 +337,7 @@ C.add("back on the declared provider: the goldens' address again", fixed_start(p
 # the declaration is a trust anchor (token_url, issuers): it is in the core seal, and an edit to it fails seal check
 import importlib.machinery, importlib.util
 _ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-_ld = importlib.machinery.SourceFileLoader("seal_under_test", os.path.join(_ROOT, "shared", "deploy", "bin", "seal"))
+_ld = importlib.machinery.SourceFileLoader("seal_under_test", os.path.join(_ROOT, "shared/checks/gates/seal"))
 seal = importlib.util.module_from_spec(importlib.util.spec_from_loader(_ld.name, _ld)); _ld.exec_module(seal)
 _decl = "shared/deploy/signin/google.json"
 C.add("seal: shared/deploy/signin is in the core seal (CORE_FILES) and its declaration is in core.seal.json",

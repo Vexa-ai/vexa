@@ -1,17 +1,17 @@
 #!/bin/bash
-# shared/deploy/upgradeproof.sh · the full multi-step upgrade proof in plain containers (no kind), docker's default bridge.
-#   shared/deploy/upgradeproof.sh snap <dir>   (where git is) write core/sql of every schema step into <dir>/<k>/core/sql, hash-checked
-#   shared/deploy/upgradeproof.sh run  <dir>   build one image per step k=1..SCHEMA_SEQ (this tree's code, core/sql of step k,
+# shared/deploy/proofs/upgradeproof.sh · the full multi-step upgrade proof in plain containers (no kind), docker's default bridge.
+#   shared/deploy/proofs/upgradeproof.sh snap <dir>   (where git is) write core/sql of every schema step into <dir>/<k>/core/sql, hash-checked
+#   shared/deploy/proofs/upgradeproof.sh run  <dir>   build one image per step k=1..SCHEMA_SEQ (this tree's code, core/sql of step k,
 #        SCHEMA_SEQ=k, no step files above k); install at step 1 (the oldest the migrations allow: core/sql of that step, stand
-#        fixture); then for each k: the in-container loader (shared/deploy/bin/loadloop.py: reads + idempotent writes) runs against the
+#        fixture); then for each k: the in-container loader (shared/deploy/proofs/loadloop.py: reads + idempotent writes) runs against the
 #        API of step k-1 WHILE migrate of image k moves the database to k; every confirmed write is present exactly once;
 #        verify (core_*_check) passes; the API of image k becomes ready at schema k. At the top: roll back to the API of step
 #        k-1 under load (forward-only schema, compat_min), ready, nothing lost, verify passes.
-# Not proven here (shared/deploy/prove.sh on kind proves it for one step): a rolling swap behind a Service. Here the old API keeps
+# Not proven here (shared/deploy/proofs/prove.sh on kind proves it for one step): a rolling swap behind a Service. Here the old API keeps
 # serving through each migrate and the new one starts after it; there is no load balancer between them.
 # Capped, uniquely named, removed on exit, self-delete timer (UPGRADEPROOF_TTL s, 3600). Result: results/deploy/upgradeproof.json
 set -uo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../../.."
 # step -> a commit whose core/sql has the ledger's hash for that step (shared/deploy/SCHEMA_SQL; checked by `snap`)
 STEPS="1:a6de967 2:efaa975 3:0d6512f 4:a69cd60 5:d51dae9 6:f3cd09c 7:f8eb5bf 8:aabdaaf 9:cab4b4a 10:c067b6e 11:607cb10 12:8ed8b5f 13:94f213e"
 H() { (cd "$1" && { command -v sha256sum >/dev/null && sha256sum core/sql/[0-9]*.sql | sha256sum || shasum -a 256 core/sql/[0-9]*.sql | shasum -a 256; } | cut -c1-16); }
@@ -66,7 +66,7 @@ api() {   # api <k>: start the API of image k as $N-api<k>, wait until /readyz 2
 verify() { docker run --rm --cpus 1 --memory 512m -e VERIFY_DSN="$MDSN" $IMG:$1 verify 2>&1 | tr '\n' ' '; }
 load() {   # load <k-of-api> <tag> <secs>: loader in its own container against that API; leaves $N-load running
   docker run -d --name $N-load --cpus 0.5 --memory 256m -v "$TMP":/keys:ro -e BRAIN_API=http://$(ip $N-api$1):8080 \
-    -e BRAIN_SIGNER_KEY=/keys/signer.key --entrypoint python $IMG:$SEQ /app/shared/deploy/bin/loadloop.py $3 $2 >/dev/null; }
+    -e BRAIN_SIGNER_KEY=/keys/signer.key --entrypoint python $IMG:$SEQ /app/shared/deploy/proofs/loadloop.py $3 $2 >/dev/null; }
 loadres() {   # -> "reads_ok/fail writes confirmed gave_up | present-once" ; ok when nothing failed, gave up, was lost or doubled
   docker wait $N-load >/dev/null; docker logs $N-load 2>&1 | tail -1 >$TMP/load.json; docker rm $N-load >/dev/null
   python3 - $TMP/load.json $1 <<'PY' >$TMP/load.ids

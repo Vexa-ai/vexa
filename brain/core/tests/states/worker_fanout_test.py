@@ -1,6 +1,6 @@
 """worker_fanout_test.py · automation.v1 each_linked (a step's target fanned out over one link kind), run for real in worker.py against
 an in-memory stand-in of brain-api's get_node (ends, link_kind, ends_kinds, links_after paging, per-caller visibility) and write
-(per-caller change, a refusal per node). The database's own check is proven on the image by shared/deploy/test/worker_test.py (F1-F6).
+(per-caller change, a refusal per node). The database's own check is proven on the image by shared/deploy/proofs/test/worker_test.py (F1-F6).
 
   python3 core/tests/states/worker_fanout_test.py"""
 import copy, itertools, json, os, sys, types
@@ -57,7 +57,7 @@ st = Store()
 S = types.SimpleNamespace(get_node=st.get_node, write=st.write, Fail=Fail, seedkeys=seedkeys, op_writer=lambda by: by == OP, AGENT=types.SimpleNamespace(v=None))
 import worker as W
 import json as _json, limits as LM   # the Limits record a fresh install writes: the values the core had in code
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/)
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared", "stand"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/stand/)
 W.LIMS, W.CEILS, _ = LM.check(limits_record())
 W.S = S
 w = W.Worker(OP)

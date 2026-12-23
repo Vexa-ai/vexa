@@ -19,7 +19,7 @@ import time
 import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.dirname(os.path.dirname(HERE))
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 CORE = os.path.join(REPO, "brain", "core")
 CLIENT = "example.apps.googleusercontent.com"
 OPERATOR = "operator@example.com"

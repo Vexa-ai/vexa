@@ -1,11 +1,11 @@
 #!/bin/bash
-# shared/deploy/connstandcheck.sh · shared/deploy/test/brokerconn_stand_test.py on plain docker: the runtime image on a
+# shared/deploy/proofs/connstandcheck.sh · shared/deploy/proofs/test/brokerconn_stand_test.py on plain docker: the runtime image on a
 # throwaway postgres:17, migrated fresh with the stand fixture, one brain-api, the seeds loaded through the API, then the broker booted
 # on the host (main.build_app, production's settings, no VEXA_BROKER_GMAIL_MAILBOXES) against that core: with and without the one `see`
 # link operator:connections -> the broker's identity. Capped, uniquely named, removed on exit, self-delete timer (CONNSTAND_TTL s,
 # 1800). IMG=<image> reuses a built image. PY=<python with the broker's deps> (default: python3). Exit 0 = the test passed.
 set -uo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../../.."
 SEED=${PKG_SEED:?set PKG_SEED: the stand seed folder, whose load.py seeds the stand}   # mounted at /seed/stand-seed, this tree at /open: the loader reaches the core as ../../open
 N=cnstd-$(date -u +%H%M%S)-$$; TTL=${CONNSTAND_TTL:-1800}; OWN=0; PY=${PY:-python3}
 hex() { head -c $1 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
@@ -35,7 +35,7 @@ docker run --rm --network container:$N-api --cpus 1 --memory 512m -v "$TMP":/key
   -e BRAIN_SIGNER_KEY=/keys/signer.key -e BRAIN_OPERATOR=$OPID --entrypoint python $IMG /seed/stand-seed/load.py --out /keys/seed.json >$OUT/connstand-seed.log 2>&1 \
   || { tail -15 $OUT/connstand-seed.log; fail seeds; }
 mkdir -p "$TMP/broker"
-BRAIN_API=http://$AIP:8080 BRAIN_SIGNER_KEY=$TMP/signer.key BRAIN_OPERATOR=$OPID STAND_DIR=$TMP/broker $PY shared/deploy/test/brokerconn_stand_test.py >$OUT/connstand.log 2>&1; rc=$?
+BRAIN_API=http://$AIP:8080 BRAIN_SIGNER_KEY=$TMP/signer.key BRAIN_OPERATOR=$OPID STAND_DIR=$TMP/broker $PY shared/deploy/proofs/test/brokerconn_stand_test.py >$OUT/connstand.log 2>&1; rc=$?
 docker logs $N-api >$OUT/connstand-api.log 2>&1
 grep -E "^(ok|FAIL|brokerconn_stand_test)" $OUT/connstand.log
 [ $rc = 0 ] && say "PASS brokerconn_stand_test (real core and seeds, the broker's boot path, plain docker)" || fail "brokerconn_stand_test rc=$rc ($OUT/connstand.log)"

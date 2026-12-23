@@ -1,4 +1,4 @@
-"""python3 pkg/tests/stand_seed_test.py · shared/fixtures/dev-stand/seed.py's package install (pkg.hot.everything) refuses an API
+"""python3 pkg/tests/stand_seed_test.py · shared/stand/fixtures/dev-stand/seed.py's package install (pkg.hot.everything) refuses an API
 that is not a stand before any call: seed.py never marks its own API a stand ($VEXA_STAND_ORIGIN is the stand launcher's)."""
 import importlib.util
 import os
@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from where import OPEN                                   # noqa: E402  (makes `import pkg` work)
 from pkg import hot, wire                                # noqa: E402
 
-ROOT = OPEN                                              # shared/fixtures/ beside installer/
+ROOT = OPEN                                              # shared/stand/fixtures/ beside installer/
 failures = 0
 
 
@@ -42,7 +42,7 @@ def seed_against(api, stand_env=None):
     wire.http, wire.Mcp.open = http, opened
     try:
         sys.modules.pop("client", None)                  # core/api/client.py reads BRAIN_API at import
-        spec = importlib.util.spec_from_file_location("stand_seed", os.path.join(ROOT, "shared", "fixtures", "dev-stand", "seed.py"))
+        spec = importlib.util.spec_from_file_location("stand_seed", os.path.join(ROOT, "shared", "stand", "fixtures", "dev-stand", "seed.py"))
         seed = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(seed)
         seed.token = lambda *a, **k: "t"                 # minted locally on a stand; no key needed to reach the refusal

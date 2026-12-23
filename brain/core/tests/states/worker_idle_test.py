@@ -10,7 +10,7 @@ import os, sys, threading, time, types, uuid
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "api")); sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import worker as W, listen_standin
 import json as _json, limits as LM   # the Limits record a fresh install writes
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/)
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared", "stand"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/stand/)
 W.LIMS, W.CEILS, _ = LM.check(limits_record())
 
 OP = str(uuid.UUID(int=1)); COLL = str(uuid.UUID(int=2)); QUEUE = str(uuid.UUID(int=3)); AUTO = str(uuid.UUID(int=4)); N1 = str(uuid.UUID(int=5))

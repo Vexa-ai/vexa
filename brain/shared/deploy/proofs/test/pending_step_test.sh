@@ -1,6 +1,6 @@
 #!/bin/bash
-# shared/deploy/test/pending_step_test.sh · the pending schema step (shared/deploy/pending-step.sql, shared/deploy/SCHEMA_PENDING, shared/deploy/bin/number-step)
-# against a real PostgreSQL, with shared/deploy/bin/migrate as it is (only its "cd /app" is pointed at a staged copy of this tree).
+# shared/deploy/proofs/test/pending_step_test.sh · the pending schema step (shared/deploy/pending-step.sql, shared/deploy/SCHEMA_PENDING, shared/deploy/run/number-step)
+# against a real PostgreSQL, with shared/deploy/run/migrate as it is (only its "cd /app" is pointed at a staged copy of this tree).
 # Needs: psql, createdb, dropdb, pg_dump and a superuser connection from the libpq environment (PGHOST, PGPORT, PGUSER); a throwaway
 # server, since the core's roles are made in it. No server: prints SKIP and exits 0.
 # OLD_TREE=<a checkout whose core/sql hashes to the step's from_sql> adds the proof that a database installed from the old files and
@@ -11,7 +11,7 @@
 #   8 the from_sql hash recorded at the new step: refused   9 fresh install from the numbered tree   10 (OLD_TREE) same schema both ways
 #   11 (OLD_TREE) the rows step 100 writes into core_write_rule_yes read the same both ways, and no other row is changed
 set -uo pipefail
-HERE=$(cd "$(dirname "$0")/../../.." && pwd); T=$(mktemp -d); N=pst$$; ok=0; bad=0
+HERE=$(cd "$(dirname "$0")/../../../.." && pwd); T=$(mktemp -d); N=pst$$; ok=0; bad=0
 psql -X -Atqc 'select 1' postgres >/dev/null 2>&1 || { echo "pending_step_test: SKIP (no PostgreSQL to connect to)"; exit 0; }
 [ -e "$HERE/shared/deploy/SCHEMA_PENDING" ] || { echo "pending_step_test: SKIP (no pending step in this tree)"; exit 0; }
 S256=$(command -v sha256sum >/dev/null && echo sha256sum || echo "shasum -a 256")
@@ -20,9 +20,11 @@ trap 'for d in $dbs; do dropdb --if-exists $d 2>/dev/null; done; rm -rf "$T"' EX
 say() { if [ "$2" = 1 ]; then ok=$((ok+1)); echo "  ok   $1"; else bad=$((bad+1)); echo "  FAIL $1 ${3:-}"; fi; }
 stage() {   # stage <tree> <dir>: the image's layout (shared/deploy/Dockerfile), the deploy folder copied so number-step can change it
   local s=shared/; [ -d "$1/shared/deploy" ] || s=   # a tree from before the folders moved holds them at its top
-  mkdir -p "$2/$s"; cp -R "$1/${s}deploy" "$2/${s}deploy"; ln -s "$1/core" "$2/core"; ln -s "$1/${s}fixtures" "$2/${s}fixtures"
+  local run=run; [ -d "$1/${s}deploy/run" ] || run=bin
+  mkdir -p "$2/$s"; cp -R "$1/${s}deploy" "$2/${s}deploy"; ln -s "$1/core" "$2/core"
+  if [ $run = run ]; then ln -s "$1/shared/stand" "$2/shared/stand"; ln -s "$1/shared/checks" "$2/shared/checks"; else ln -s "$1/${s}fixtures" "$2/${s}fixtures"; fi
   (cd "$2" && $S256 core/sql/[0-9]*.sql | $S256 | cut -c1-16 > ${s}deploy/SQL_SHA)
-  sed 's#^cd /app$#cd "$APP_DIR"#' "$2/${s}deploy/bin/migrate" > "$2/migrate.sh"; grep -q '^cd "\$APP_DIR"$' "$2/migrate.sh" || { echo "migrate has no cd /app"; exit 1; }; }
+  sed 's#^cd /app$#cd "$APP_DIR"#' "$2/${s}deploy/$run/migrate" > "$2/migrate.sh"; grep -q '^cd "\$APP_DIR"$' "$2/migrate.sh" || { echo "migrate has no cd /app"; exit 1; }; }
 mig() { APP_DIR="$1" MIGRATE_DSN="dbname=$N$2" BOOTSTRAP_FIXTURE=1 bash "$1/migrate.sh" 2>&1; }
 ver() { psql -X -Atqc "SELECT coalesce((SELECT seq || ' ' || sql_sha FROM brain_deploy.schema_version ORDER BY seq DESC LIMIT 1), 'none')" "$N$1" 2>/dev/null || echo "no bookkeeping"; }
 at() {      # at <db> <seq> <sha>: a database holding this tree's core, recorded at (seq, sha)
@@ -35,9 +37,9 @@ say "1 pending: an empty database is refused and not touched" $([ $rc != 0 ] && 
 at b $SEQ $FROM; o=$(mig "$T/pending" b); rc=$?
 say "2 pending: a database at step $SEQ is refused, unchanged" $([ $rc != 0 ] && echo "$o" | grep -q "REFUSED" && [ "$(ver b)" = "$SEQ $FROM" ] && echo 1 || echo 0) "$o"
 stage "$HERE" "$T/num"
-o=$(SQLGUARD_ROOT="$T/num" bash "$T/num/shared/deploy/bin/number-step" $((SEQ+2)) 2>&1); rc=$?
+o=$(SQLGUARD_ROOT="$T/num" bash "$T/num/shared/deploy/run/number-step" $((SEQ+2)) 2>&1); rc=$?
 say "3 number-step refuses $((SEQ+2)): only the next number" $([ $rc != 0 ] && [ -e "$T/num/shared/deploy/SCHEMA_PENDING" ] && [ "$(cat "$T/num/shared/deploy/SCHEMA_SEQ")" = "$SEQ" ] && echo 1 || echo 0) "$o"
-o=$(SQLGUARD_ROOT="$T/num" bash "$T/num/shared/deploy/bin/number-step" $NEXT 2>&1); rc=$?
+o=$(SQLGUARD_ROOT="$T/num" bash "$T/num/shared/deploy/run/number-step" $NEXT 2>&1); rc=$?
 say "4 number-step $NEXT: the step is shared/deploy/migrations/$NEXT.sql, the ledger ends at $NEXT $NEW, sqlguard passes" $([ $rc = 0 ] && [ -f "$T/num/shared/deploy/migrations/$NEXT.sql" ] && [ ! -e "$T/num/shared/deploy/SCHEMA_PENDING" ] && [ "$(tail -1 "$T/num/shared/deploy/SCHEMA_SQL")" = "$NEXT $NEW" ] && echo "$o" | grep -q "sqlguard: PASS core/sql $NEW = step $NEXT" && echo 1 || echo 0) "$o"
 at c $SEQ $FROM; o=$(mig "$T/num" c); rc=$?
 say "5 a database at step $SEQ with hash $FROM is moved to step $NEXT, recorded with $NEW" $([ $rc = 0 ] && [ "$(ver c)" = "$NEXT $NEW" ] && echo 1 || echo 0) "$o"

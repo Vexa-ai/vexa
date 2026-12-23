@@ -1,7 +1,7 @@
 """worker_account_test.py · automation.v1 rule 19's `by` and rule 23 (create's `in` an account), run for real in worker.py against
 stand-ins: get_node for the hop, and a cursor that answers rule 23's reads from a table of who sees, changes, created and wrote
 what (as the walls would, per core.caller). The database's own walls and the row lock are proven on the image by
-shared/deploy/test/account_worker_test.py (R1-R16).
+shared/deploy/proofs/test/account_worker_test.py (R1-R16).
 
   python3 core/tests/states/worker_account_test.py"""
 import datetime, json, os, sys, types
@@ -37,7 +37,7 @@ S = types.SimpleNamespace(get_node=get_node, Fail=Fail, seedkeys=seedkeys, op_wr
 import automations as A
 import worker as W
 import json as _json, limits as LM   # the Limits record a fresh install writes: the values the core had in code
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/)
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared", "stand"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/stand/)
 W.LIMS, W.CEILS, _ = LM.check(limits_record())
 W.S = S
 

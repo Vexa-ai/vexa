@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""shared/deploy/bin/quality · the code-quality ratchet: today's findings are frozen, a change may not add one.
+"""shared/checks/gates/quality · the code-quality ratchet: today's findings are frozen, a change may not add one.
 
-  shared/deploy/bin/quality check     every tool, per file, against shared/deploy/seal/quality.json: exit 1 on a count above the baseline (a new
+  shared/checks/gates/quality check     every tool, per file, against shared/checks/seals/quality.json: exit 1 on a count above the baseline (a new
                                finding); a count below it passes (the rule of installer/pkg/copies.py), and says freeze may lower it
-  shared/deploy/bin/quality freeze    lower shared/deploy/seal/quality.json to the tree as it is now; it only lowers: refused (exit 1, nothing
+  shared/checks/gates/quality freeze    lower shared/checks/seals/quality.json to the tree as it is now; it only lowers: refused (exit 1, nothing
                                written) when any count would go up, so a new finding is never frozen in by one command
-  shared/deploy/bin/quality self-test the judge on fixed counts: equal and one fewer pass; one more, a new complex function, a new
+  shared/checks/gates/quality self-test the judge on fixed counts: equal and one fewer pass; one more, a new complex function, a new
                                suppression fail; freeze refuses a raise and lowers a drop
 
-The tools are pinned in shared/deploy/quality.txt (python3 -m pip install -r shared/deploy/quality.txt) and run as python3 -m <tool>:
+The tools are pinned in shared/checks/quality.txt (python3 -m pip install -r shared/checks/quality.txt) and run as python3 -m <tool>:
   lint        ruff: real defects only (pyflakes F, bugbear B, syntax E9, comparisons and bare except E711-E722); the repo's one-line
               style (E701, E702, line length) is a choice, not a defect, and is not counted
   types       mypy, plain mode (no strict), as Python 3.12 (the image's), installed packages not read: the same count wherever it runs
@@ -17,12 +17,13 @@ The tools are pinned in shared/deploy/quality.txt (python3 -m pip install -r sha
               fails; one that drops to 20 or below passes
   suppressions  every "# nosec", "# type: ignore" and "# noqa" per file (code and tests): a finding silenced by a comment is
               still counted, so a new one fails like the finding it hides
-Scope: core/api and broker/src (test files only for lint). The broker's coverage floor is its own gate (broker/pyproject.toml).
+Scope: core/api and the broker's package (test files only for lint). The broker's coverage floor is its own gate (broker/pyproject.toml).
 """
-import io, json, os, re, subprocess, sys
+import glob, io, json, os, re, subprocess, sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-BASE = os.path.join(ROOT, "shared", "deploy", "seal", "quality.json")
+BROKER = os.path.relpath(os.path.dirname(glob.glob(os.path.join(ROOT, "broker", "*", "main.py"))[0]), ROOT)   # its one package
+BASE = os.path.join(ROOT, "shared", "checks", "seals", "quality.json")
 LINT = "F,B,E9,E711,E712,E713,E714,E721,E722"
 MAX_CC = 20
 KINDS = ("lint", "types", "security", "complexity", "suppressions")
@@ -50,13 +51,13 @@ def per_file(text, pat):
 
 
 def measure():
-    api, brk = files("core/api"), files("broker/src")
+    api, brk = files("core/api"), files(BROKER)
     lint = per_file(run(["ruff", "check", "--isolated", "--select", LINT, "--output-format", "concise", "--exit-zero"] + api + brk),
                     r"^([^\s:]+\.py):\d+:\d+: [A-Z]+\d+")
     cache = ["--cache-dir", os.path.join(ROOT, "results", ".mypy-cache")]
     mopts = ["mypy", "--python-version", "3.12", "--no-site-packages", "--ignore-missing-imports", "--follow-imports=silent", "--no-error-summary", "--hide-error-context"] + cache
     types = per_file(run(mopts + code(api), {"MYPYPATH": "core/api"}), r"^([^\s:]+\.py):\d+: error:")
-    types.update(per_file(run(mopts + ["-p", "credential_broker"], {"MYPYPATH": "broker/src"}), r"^([^\s:]+\.py):\d+: error:"))
+    types.update(per_file(run(mopts + ["-p", os.path.basename(BROKER)], {"MYPYPATH": "broker"}), r"^([^\s:]+\.py):\d+: error:"))
     sec = json.loads(run(["bandit", "-q", "-ll", "-f", "json"] + code(api) + code(brk), out_only=True) or "{}")
     security = {}
     for r in sec.get("results", []): security[r["filename"]] = security.get(r["filename"], 0) + 1
@@ -87,7 +88,7 @@ def check(base, now):
                 print("  FAIL %s: %s %s (frozen at %s)" % (kind, k, got, was) if kind != "complexity" or was else
                       "  FAIL complexity: %s is %s, over %d (split it; a new function stays at %d or below)" % (k, got, MAX_CC, MAX_CC))
             elif got < was:
-                print("  lower %s: %s %s, below its frozen %s (shared/deploy/bin/quality freeze may lower it)" % (kind, k, got, was))
+                print("  lower %s: %s %s, below its frozen %s (shared/checks/gates/quality freeze may lower it)" % (kind, k, got, was))
         print("  %s %s: %d finding(s) in %d place(s)%s" % ("ok  " if bad == bad0 else "BAD ", kind, sum(n.values()) if kind != "complexity" else len(n),
                                                            len(n), ", as frozen" if bad == bad0 else ""))
     return bad
@@ -133,8 +134,8 @@ if __name__ == "__main__":
         if up:
             for u in up: print("  REFUSED raise: " + u)
             print("quality: freeze refused, nothing written: a count would go up (fix the finding; a freeze only lowers)"); sys.exit(1)
-        json.dump(dict({"_README": "shared/deploy/bin/quality: per-file counts; a change may not add a finding or a suppression comment, and "
-                        "`shared/deploy/bin/quality freeze` only lowers them"}, **low), open(BASE, "w"), indent=1)
+        json.dump(dict({"_README": "shared/checks/gates/quality: per-file counts; a change may not add a finding or a suppression comment, and "
+                        "`shared/checks/gates/quality freeze` only lowers them"}, **low), open(BASE, "w"), indent=1)
         open(BASE, "a").write("\n"); print("quality: frozen"); sys.exit(0)
     if cmd != "check": print(__doc__); sys.exit(2)
     bad = check(json.load(open(BASE)), now)

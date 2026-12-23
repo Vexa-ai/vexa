@@ -134,7 +134,7 @@ migrate:
   firstOperatorEmail: ""    # REQUIRED on a fresh install: the first operator's address. Migrate refuses a fresh install without it and prints the
                             # new operator's id, which api.operator then names; ignored on an upgrade
   firstAdmin: ""            # the operator's id where api.operator is not set
-  bootstrapFixture: false   # STAND ONLY, instead of firstOperatorEmail: load shared/fixtures/core-company on a fresh install (its root is the admin)
+  bootstrapFixture: false   # STAND ONLY, instead of firstOperatorEmail: load shared/stand/fixtures/core-company on a fresh install (its root is the admin)
   resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {cpu: 500m, memory: 256Mi}}
 verify:
   enabled: true             # false: no verify CronJob (it needs the admin DSN until the verify login exists, docs/rollout.md)
@@ -144,14 +144,14 @@ verify:
 # apiVia (one step per install): direct = the pooler runs, brain-api still direct; pooler = brain-api uses authSecret's dsn (host
 # <fullname>-pooler, the same core_app login) and apiPool, verifies the pooler (verify-full, authSecret's CA), its direct egress kept
 # for the old pods; pooler-only = that egress closed. The pooler verifies the database with secrets.dbCa. Through the pooler the
-# database sees at most (replicas + 1 surge) x poolSize core_app connections, whatever api.replicas is (shared/deploy/capcheck.py).
+# database sees at most (replicas + 1 surge) x poolSize core_app connections, whatever api.replicas is (shared/deploy/proofs/capcheck.py).
 # Rollback: the same steps backwards, then enabled false.
 pooler:
   enabled: false
   apiVia: direct            # direct | pooler | pooler-only
   apiPool: {min: 2, max: 8} # brain-api's pool while it goes through the pooler (costs the database nothing; api.pool otherwise)
   listenDirect: false       # pool-leader B: with apiVia pooler, the change listener (worker lock, readiness) connects direct (secrets.appDsn,
-                            # secrets.dbCa): one core_app connection per pod outside the pooler, counted by shared/deploy/capcheck.py
+                            # secrets.dbCa): one core_app connection per pod outside the pooler, counted by shared/deploy/proofs/capcheck.py
   replicas: 2
   port: 6432
   poolSize: 5               # server connections per pooler pod (default_pool_size = max_db_connections)

@@ -2,7 +2,7 @@
 self-held identity, run for real in worker.py against an in-memory stand-in of brain-api's get_node (grants, filed_in, facts by
 kind, per-caller sight and change) and write (keyed nodes, `in` links, the caller's own id, edits at the revision read, facts; a
 whole write applies or nothing). The database's own check (nobody else may change a handed-over node, the operator's token
-included) is proven on the image by shared/deploy/test/worker_test.py (J1..J14).
+included) is proven on the image by shared/deploy/proofs/test/worker_test.py (J1..J14).
 
   python3 core/tests/states/worker_sealed_test.py"""
 import copy, hashlib, itertools, json, os, sys, types
@@ -83,7 +83,7 @@ S = types.SimpleNamespace(get_node=st.get_node, write=st.write, Fail=Fail, seedk
 import automations as A
 import worker as W
 import json as _json, limits as LM   # the Limits record a fresh install writes: the values the core had in code
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/)
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared", "stand"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/stand/)
 W.LIMS, W.CEILS, _ = LM.check(limits_record())
 W.S = S
 w = W.Worker(OP)

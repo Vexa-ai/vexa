@@ -1,16 +1,16 @@
-"""shared/deploy/test/worker_test.py · the worker inside brain-api runs automations as fixed actions, against a stub broker that follows
-broker.v1 (shared/deploy/test/stubbroker.py). Needs a seeded stand: two brain-api processes on one database (BRAIN_API, API2), both with
+"""shared/deploy/proofs/test/worker_test.py · the worker inside brain-api runs automations as fixed actions, against a stub broker that follows
+broker.v1 (shared/deploy/proofs/test/stubbroker.py). Needs a seeded stand: two brain-api processes on one database (BRAIN_API, API2), both with
 BRAIN_OPERATOR, BRAIN_BROKER_URL and BRAIN_BROKER_SIGNING_KEY; the webapp origin (WEBAPP, dev mock sign-in) for the signed-in routes;
 the stub broker (BROKER) for its call counts; BRAIN_SIGNER_KEY to mint stand tokens.
 
 The design's 11 tests are W1..W11; A1..A5 cover the four sealed additions and the cause."""
 import json, os, sys, time, urllib.request, urllib.error, uuid
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "core", "api"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "core", "api"))
 import client
 from client import Checks, call, token, fid
 import seedkeys as _sk; _sk.OPERATOR = os.environ.get("BRAIN_OPERATOR") or _sk.OPERATOR   # the operator this client acts for (brain-api reads it from the database)
 from seedkeys import key_id, space_key_id as key_id_space
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "installer"))); from pkg.corepath import seed_root   # noqa: E402 (brain/; PKG_SEED: the stand seed)
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "installer"))); from pkg.corepath import seed_root   # noqa: E402 (brain/; PKG_SEED: the stand seed)
 
 C = Checks()
 _add = C.add

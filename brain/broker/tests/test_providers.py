@@ -7,8 +7,8 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 import httpx
 import pytest
 
-from credential_broker import providers
-from credential_broker.faults import UpstreamFault
+from vexa_broker import providers
+from vexa_broker.faults import UpstreamFault
 from conftest import ACME_CLIENT, ACME_OAUTH2, ACME_PROVIDER, OWNER
 
 

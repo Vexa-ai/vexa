@@ -5,7 +5,7 @@ address that was checked."""
 import httpx
 import pytest
 
-from credential_broker import declared_call, feed, ssrf
+from vexa_broker import declared_call, feed, ssrf
 
 PUBLIC = "93.184.216.34"
 

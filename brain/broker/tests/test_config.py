@@ -9,8 +9,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from conftest import VEXA, write_keys
-from credential_broker import assertion, identity_token, main, settings as settings_module
-from credential_broker.config_preflight import ConfigError
+from vexa_broker import assertion, identity_token, main, settings as settings_module
+from vexa_broker.config_preflight import ConfigError
 
 SRC = Path(settings_module.__file__).parent
 DECLARED = {k["key"] for k in json.loads((SRC / "config.v1.json").read_text())["keys"]}

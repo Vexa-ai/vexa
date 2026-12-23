@@ -2,8 +2,8 @@
 import httpx
 import pytest
 
-from credential_broker import connections as cx, declared_call as dc, public_call as pc
-from credential_broker.grants import Refused
+from vexa_broker import connections as cx, declared_call as dc, public_call as pc
+from vexa_broker.grants import Refused
 
 AID = "db4ba254-0838-8518-9f3f-1fc54f15c71f"
 OTHER = "7093dab0-2322-870b-b469-e5f69bb7d4dd"

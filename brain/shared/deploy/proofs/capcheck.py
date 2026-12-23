@@ -1,6 +1,6 @@
-"""shared/deploy/capcheck.py <values.yaml> [<overlay.yaml> ...] · fail if the values' database connections can exceed the limits they are sized for.
+"""shared/deploy/proofs/capcheck.py <values.yaml> [<overlay.yaml> ...] · fail if the values' database connections can exceed the limits they are sized for.
 Later files override earlier ones key by key (helm's -f order), so the production pooler overlay is checked as it is installed:
-  python3 shared/deploy/capcheck.py shared/deploy/values-production-shared.yaml shared/deploy/values-production-pooler.yaml
+  python3 shared/deploy/proofs/capcheck.py shared/deploy/values-production-shared.yaml shared/deploy/values-production-pooler.yaml
 
 Direct (pooler off): core_app = (replicas + surge) x (pool.max + 1), the 1 being each API process's change listener
 (core/api/listen.py); database = core_app + jobs + spare.

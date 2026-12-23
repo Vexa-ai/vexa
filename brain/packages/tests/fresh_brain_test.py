@@ -1,6 +1,6 @@
 """The install as README.md writes it, on a fresh brain, and then every tool of the Starter package over /mcp.
 
-Run: python3 packages-example/tests/fresh_brain_test.py
+Run: python3 packages/tests/fresh_brain_test.py
 Needs PostgreSQL 16 or later (its programs on the PATH, or their folder in PG_BIN), git and brain/core/api/requirements.txt.
 """
 import json
@@ -23,7 +23,7 @@ LEFT_OUT = shutil.ignore_patterns("__pycache__", ".venv", "results")
 
 def commands():
     """the shell commands under «Install» in README.md"""
-    with open(os.path.join(REPO, "packages-example", "README.md"), encoding="utf-8") as f:
+    with open(os.path.join(REPO, "brain", "packages", "README.md"), encoding="utf-8") as f:
         return re.search(r"## Install\n.*?```bash\n(.*?)```", f.read(), re.S).group(1)
 
 
@@ -31,8 +31,7 @@ def installed_copy(brain, git):
     """this tree in a folder of its own, as somebody downloads it: a git clone, or a released copy on a machine without git;
     then README.md's commands, run there -> the finished process"""
     top = brain.path("vexa")
-    for part in ("brain", "packages-example"):
-        shutil.copytree(os.path.join(REPO, part), os.path.join(top, part), ignore=LEFT_OUT)
+    shutil.copytree(os.path.join(REPO, "brain"), os.path.join(top, "brain"), ignore=LEFT_OUT)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("BRAIN_", "VEXA_", "PKG_", "GIT_", "PYTHONPATH"))}
     env.update(HOME=brain.path("home"), PYTHONDONTWRITEBYTECODE="1", OPERATOR_ID=brain.operator, SIGNER_KEY=brain.path("keys", "signer.key"))
     programs = brain.path("bin")                         # python3 is this Python
@@ -137,7 +136,7 @@ class Install(unittest.TestCase):
             with self.assertRaisesRegex(wire.Refused, "404"):     # this brain runs no credential broker, so there is no such read
                 call(name, connection=connection, **given)
 
-        parts = compile_package(from_disk(os.path.join(REPO, "packages-example")), "starter")
+        parts = compile_package(from_disk(os.path.join(REPO, "brain", "packages")), "starter")
         shipped = [json.loads(part) for path, part in parts.items() if path.startswith("tools/")]
         self.assertEqual({part["name"] for part in shipped if part.get("kind") == "Tool"}, used)
 

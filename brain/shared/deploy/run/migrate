@@ -7,7 +7,7 @@
 #                 The install makes the operator (a new person id, printed), "all" and the operator's group with the operator its
 #                 creator and first member, and records the address as the core setting operator_email, nothing else
 #                 (core/bootstrap.sql). A fresh install without it is refused. Ignored on upgrades.
-#   BOOTSTRAP_FIXTURE=1   STAND ONLY, instead of FIRST_OPERATOR_EMAIL: load shared/fixtures/core-company (its `root` is "all" and the admin).
+#   BOOTSTRAP_FIXTURE=1   STAND ONLY, instead of FIRST_OPERATOR_EMAIL: load shared/stand/fixtures/core-company (its `root` is "all" and the admin).
 #   APP_CONN_LIMIT, DB_CONN_LIMIT   optional integers: the CONNECTION LIMIT of APP_ROLE and of this database, set on every run
 #                 (idempotent) right after the schema steps, before the new API pods start. Unset: left as they are. Production:
 #                 12 and 15 (shared/deploy/values-production-shared.yaml cap.core_app, cap.database).
@@ -28,8 +28,8 @@
 set -euo pipefail
 cd /app
 # a step with no number yet (shared/deploy/SCHEMA_PENDING, shared/deploy/pending-step.sql): core/sql in this tree is ahead of the last numbered
-# step, so nothing is installed or moved from it until shared/deploy/bin/number-step has numbered the step
-[ ! -e shared/deploy/SCHEMA_PENDING ] || { echo "migrate: REFUSED: this tree carries a schema step with no number yet (shared/deploy/pending-step.sql): no database is installed or moved from it until shared/deploy/bin/number-step gives the step its number"; exit 1; }
+# step, so nothing is installed or moved from it until shared/deploy/run/number-step has numbered the step
+[ ! -e shared/deploy/SCHEMA_PENDING ] || { echo "migrate: REFUSED: this tree carries a schema step with no number yet (shared/deploy/pending-step.sql): no database is installed or moved from it until shared/deploy/run/number-step gives the step its number"; exit 1; }
 SEQ=$(cat shared/deploy/SCHEMA_SEQ); SHA=$(cat shared/deploy/SQL_SHA); APP=${APP_ROLE:-core_app}
 P() { psql "$MIGRATE_DSN" -X -q -v ON_ERROR_STOP=1 "$@"; }
 for i in $(seq 1 60); do P -Atc 'select 1' >/dev/null 2>&1 && break; [ $i = 60 ] && { echo "migrate: database unreachable"; exit 1; }; sleep 2; done
@@ -58,7 +58,7 @@ if [ -z "$have" ]; then
   fi
   for f in core/sql/[0-9]*.sql; do [ -f "$f" ] || continue; P < "$f" >/dev/null || { echo "migrate: install failed in $f"; exit 1; }; done
   if [ "${BOOTSTRAP_FIXTURE:-}" = 1 ]; then
-    cat shared/fixtures/core-company/fx.sql shared/fixtures/core-company/gen.sql shared/fixtures/core-company/worker.sql | P >/dev/null   # W3: and the worker's identity
+    cat shared/stand/fixtures/core-company/fx.sql shared/stand/fixtures/core-company/gen.sql shared/stand/fixtures/core-company/worker.sql | P >/dev/null   # W3: and the worker's identity
     echo "migrate: STAND ONLY bootstrap stand-in loaded (fixture core-company; «all» and its root)"
   else
     op=$(P -v email="$FIRST_OPERATOR_EMAIL" < core/bootstrap.sql | sed -n 's/^operator //p') && [ -n "$op" ] || { echo "migrate: bootstrap failed (core/bootstrap.sql)"; exit 1; }

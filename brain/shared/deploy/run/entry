@@ -8,7 +8,7 @@ case "${1:-api}" in
     # with people named in LIVE_AGENT_PEOPLE the cloud agent runs beside the API, in the same process (core/api/agent); empty = the API alone
     if [ -n "${LIVE_AGENT_PEOPLE:-}" ]; then export PYTHONPATH=/app/core/api; exec python -m agent; fi
     exec python core/api/server.py;;
-  migrate)     exec shared/deploy/bin/migrate;;
-  verify)      exec shared/deploy/bin/verify;;
+  migrate)     exec shared/deploy/run/migrate;;
+  verify)      exec shared/deploy/run/verify;;
   *) echo "entry: unknown role $1 (api|migrate|verify)" >&2; exit 2;;
 esac

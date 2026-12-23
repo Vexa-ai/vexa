@@ -9,10 +9,10 @@ import json
 import sqlite3
 from pathlib import Path
 
-from credential_broker import metadata
+from vexa_broker import metadata
 
 REPO = Path(__file__).resolve().parents[1]  # broker/: the seal is vendored here since the R23 move
-KEY = "src/credential_broker/metadata.py"
+KEY = "vexa_broker/metadata.py"
 
 
 def _built() -> dict:

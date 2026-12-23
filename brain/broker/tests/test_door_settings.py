@@ -14,8 +14,8 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from credential_broker import brain_gmail as g, connections as cx, routes_request as rr
-from credential_broker.broker import Broker
+from vexa_broker import brain_gmail as g, connections as cx, routes_request as rr
+from vexa_broker.broker import Broker
 
 BROKER_ID = "55555555-5555-4555-8555-555555555555"
 COLLECTION = "66666666-6666-4666-8666-666666666666"

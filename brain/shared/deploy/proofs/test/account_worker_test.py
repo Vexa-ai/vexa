@@ -1,11 +1,11 @@
-"""shared/deploy/test/account_worker_test.py · the account record design on a real database: automation.v1 rule 19's
+"""shared/deploy/proofs/test/account_worker_test.py · the account record design on a real database: automation.v1 rule 19's
 `by` and rule 23 (create's `in` a Collection of a Person's account group), run by the worker inside brain-api, against the stand
-shared/deploy/workercheck.sh makes (two replicas, the stub broker; TEST_DSN: core_app on the stand's database, for the concurrent grant).
+shared/deploy/proofs/workercheck.sh makes (two replicas, the stub broker; TEST_DSN: core_app on the stand's database, for the concurrent grant).
 
 Each case is named R<n> and the section-I test it measures (I1..I12). Steps A.1 (sign-in's writes) are done here by hand, as the
 Person, in the same shape signin.account_nodes writes them; the broker's connect fact (B.3) is written as the broker's identity."""
 import json, os, sys, threading, time, urllib.request, urllib.error, uuid
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "core", "api"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "core", "api"))
 from client import Checks, call, token, fid
 import seedkeys as _sk; _sk.OPERATOR = os.environ.get("BRAIN_OPERATOR") or _sk.OPERATOR   # the operator this client acts for (brain-api reads it from the database)
 from seedkeys import key_id, space_key_id
@@ -308,7 +308,7 @@ if dsn:
         unlink(OP, MG, "member")              # the set-up the crashed block did not undo; the held link insert rolled back with it
     xfail("R8 I4 the row-lock case runs through without the stand idle-in-transaction timeout", "ccfdc501-6735-8200-8882-bd034eabe983", r8_crash is None, r8_crash)
 else:
-    C.add("R8 I4 needs TEST_DSN (shared/deploy/workercheck.sh passes it)", False)
+    C.add("R8 I4 needs TEST_DSN (shared/deploy/proofs/workercheck.sh passes it)", False)
 
 # ---- R9 (I8): two Persons whose facts name one Vexa user: one record, the second run refused at step 6 -----------------------
 Q = person_with_account("cy")

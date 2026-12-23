@@ -7,7 +7,7 @@
 #        core_app ready at this step. Also: the admin is not a superuser, core_app holds no role, no login gained CREATE on the database.
 # PGIMAGE (default postgres:17.12). Exit 0 = PASS. Result: results/deploy/nsucheck.log
 set -uo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../../.."
 PREV=46c4192d8372     # the core at schema step 18
 # repo split: this tree is brain/ of the repository; a commit from before the split holds it at its top
 arch() { T=$(git rev-parse --show-toplevel); if git -C "$T" cat-file -e "$1:open" 2>/dev/null; then r="$1:open"; else r="$1^{tree}"; fi; shift; git -C "$T" archive "$r" "$@"; }

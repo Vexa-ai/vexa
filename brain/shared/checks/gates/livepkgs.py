@@ -1,6 +1,6 @@
-"""shared/deploy/bin/livepkgs.py · the live packages (<PKG_PACKAGES>/<n>_<name>/), compiled once by pkg/, for the core's gates.
+"""shared/checks/gates/livepkgs.py · the live packages (<PKG_PACKAGES>/<n>_<name>/), compiled once by pkg/, for the core's gates.
 
-The gates that judge package data (shared/deploy/bin/seal's derived words, shared/deploy/bin/coremin's denylist, shared/deploy/bin/contractgoldens'
+The gates that judge package data (shared/checks/gates/seal's derived words, shared/checks/gates/coremin's denylist, shared/checks/gates/contractgoldens'
 splits, tool steps and link names) read what the live packages compile to, never the dev stand's seed tree, which nothing
 installs ("those gates check the old tree, not the live one"). The packages are the folder the caller
 names in PKG_PACKAGES (an absolute path; nothing in this tree names where they live). One compile of every package takes ~20 s,

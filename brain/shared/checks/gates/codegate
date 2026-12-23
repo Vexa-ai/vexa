@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""shared/deploy/bin/codegate · nothing in brain-api runs code it did not ship. Read from the syntax tree of every non-test file under
+"""shared/checks/gates/codegate · nothing in brain-api runs code it did not ship. Read from the syntax tree of every non-test file under
 core/api (subdirectories included), not by grep. Red, by file:line, on:
   * an import of any module not on ALLOWED (an allow-list: subprocess, pty, importlib, ctypes, pickle, marshal, runpy, code,
     multiprocessing, asyncio, posix, _posixsubprocess, builtins, types and everything else not listed are refused by not being

@@ -1,4 +1,4 @@
-"""shared/deploy/test/press_stand_test.py · the server presses (core/api/connections.py "server presses", GET/POST /press/<name>) against
+"""shared/deploy/proofs/test/press_stand_test.py · the server presses (core/api/connections.py "server presses", GET/POST /press/<name>) against
 the REAL database, on two brain-api replicas (review 1126 #2). core/api/press_test.py drives every refusal against a stand-in data
 layer; here the two things that stand-in only imitates are the database's own answers:
   * whose target a press reaches: connections.TARGETS (the link table and core_may_see as the presser) and server.holds (change on
@@ -6,12 +6,12 @@ layer; here the two things that stand-in only imitates are the database's own an
   * the keyed write: connections.request_of -> server.write at the presser's own key (core_node_key), so a repeat of one intent
     (the same nonce) inside the window, on either replica or at the same moment on both, is ONE node whose id is the broker
     call's request; another nonce is another node.
-Needs the stand shared/deploy/presscheck.sh builds: BRAIN_API and API2 (two replicas, one database, one session key), BROKER
-(shared/deploy/test/pressbroker.py: verifies each call with the press key, one answer per request id, counts deliveries and what it made),
+Needs the stand shared/deploy/proofs/presscheck.sh builds: BRAIN_API and API2 (two replicas, one database, one session key), BROKER
+(shared/deploy/proofs/test/pressbroker.py: verifies each call with the press key, one answer per request id, counts deliveries and what it made),
 BRAIN_SIGNER_KEY (stand tokens, for setup only: a press itself never takes a token), and the replicas' own sign-in settings in the
 environment (the session cookie is sealed here with the key derived from the same file, as a sign-in would have set it)."""
 import http.client, json, os, re, sys, threading, time, urllib.parse, urllib.request, uuid
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "core", "api"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "core", "api"))
 import client
 from client import Checks, call, token, fid
 import seedkeys as _sk; _sk.OPERATOR = os.environ.get("BRAIN_OPERATOR") or _sk.OPERATOR   # the operator this client acts for (brain-api reads it from the database)

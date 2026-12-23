@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""shared/deploy/bin/pkgkeys · the done-check: the running core (core/api outside tests, core/sql, core/bootstrap.sql) reads no record
+"""shared/checks/gates/pkgkeys · the done-check: the running core (core/api outside tests, core/sql, core/bootstrap.sql) reads no record
 a package wrote at a fixed key. Every key literal next to a key derivation (key_id, sid, core_key_id, core_key_id_of, a *_KEY name)
 is listed; each must be on the allow-list below, with why it is not a package's. Runs from the repository root; exit 1 on any other."""
 import glob, os, re, sys

@@ -1,6 +1,6 @@
 """chart_test · what the chart renders, read with `helm template`: no cluster, no image.
 
-    python3 shared/deploy/test/chart_test.py        needs helm on the PATH
+    python3 shared/deploy/proofs/test/chart_test.py        needs helm on the PATH
 """
 import json
 import os
@@ -8,7 +8,7 @@ import re
 import subprocess
 import unittest
 
-CHART = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "chart")
+CHART = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "helm", "charts", "brain")
 DIGEST = "sha256:" + "0" * 64
 OPERATOR = "11111111-1111-4111-8111-111111111111"
 BASE = {

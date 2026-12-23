@@ -9,7 +9,7 @@ from contextlib import closing
 
 import pytest
 
-from credential_broker import identity_token, routes_hooks
+from vexa_broker import identity_token, routes_hooks
 from conftest import GATEWAY_KEY, OWNER, SENDERS, STRIPE, STRIPE_SPEC, VEXA, VEXA_SPEC
 
 EVENTS = "/api/internal/sensor/hook-events"

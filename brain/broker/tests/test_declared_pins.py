@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from credential_broker import connections as cx, service_key as sk
+from vexa_broker import connections as cx, service_key as sk
 
 ROOT = Path(__file__).resolve().parents[2]
 #: where the declarations live: PKG_PACKAGES and PKG_SEED, else app/packages and app/stand-seed beside brain/ (the repo split's layout)

@@ -1,8 +1,8 @@
-# credential_broker
+# vexa_broker
 
 | Module | Concern |
 |---|---|
-| `main.py` | composition root: preflight → settings → store → app (`uvicorn credential_broker.main:app`) |
+| `main.py` | composition root: preflight → settings → store → app (`uvicorn vexa_broker.main:app`) |
 | `app.py` | the app factory: the assertion middleware, the error handlers, the health probe; includes the routes |
 | `broker.py` | the shared core every route calls: metadata access, the store port, caller checks, the audit trail, typed fault lines, OAuth helpers |
 | `models.py` | the request bodies, one strict model per contract request shape |

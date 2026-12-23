@@ -21,8 +21,8 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI
 
-from credential_broker import route_table
-from credential_broker.app import create_app
+from vexa_broker import route_table
+from vexa_broker.app import create_app
 
 SRC = Path(route_table.__file__).parent
 CID = "0123456789abcdef0123456789abcdef"

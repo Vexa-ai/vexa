@@ -12,8 +12,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from credential_broker import screen
-from credential_broker.app import create_app
+from vexa_broker import screen
+from vexa_broker.app import create_app
 
 POLICY = str(Path(__file__).resolve().parents[1] / "guard.v1.json")
 VOLATILE = {"date", "content-length", "x-trace-id"}   # x-trace-id: new per request

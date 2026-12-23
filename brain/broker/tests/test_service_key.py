@@ -14,8 +14,8 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 
-from credential_broker import brain_gmail as g, connections as cx, declared_call, grants as gr, routes_bytes, routes_request as rr, routes_stream, service_key as sk
-from credential_broker.app import create_app
+from vexa_broker import brain_gmail as g, connections as cx, declared_call, grants as gr, routes_bytes, routes_request as rr, routes_stream, service_key as sk
+from vexa_broker.app import create_app
 
 RUN_AS = "11111111-1111-4111-8111-111111111111"
 AUTO = "22222222-2222-4222-8222-222222222222"

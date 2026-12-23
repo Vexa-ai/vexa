@@ -10,7 +10,7 @@ reads need `gmail.readonly` (Google itself refuses a send with it), `gmail.draft
 `gmail.compose`. A Grant naming calls of both kinds is refused, so a reader never carries compose.
 
 This module holds pure checks and the fixed Gmail calls. It never names a Gmail send endpoint; the
-build check (tests/test_brain_gmail_nosend.py) fails if any file in src/ does.
+build check (tests/test_brain_gmail_nosend.py) fails if any file of this folder does.
 """
 from __future__ import annotations
 

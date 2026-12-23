@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""shared/deploy/seal/goldens.py API_MD MCP_MD OUT_DIR · turns the generated docs/api-examples.md and docs/mcp-examples.md (real requests and
+"""shared/checks/gates/goldens.py API_MD MCP_MD OUT_DIR · turns the generated docs/api-examples.md and docs/mcp-examples.md (real requests and
 answers from a stand, written by core/api/docs_examples.py and mcp_examples.py) into one golden file per example. Each HTTP golden names
-the contract door it is a request of ("METHOD /v1/..." as the V1 table spells it), so shared/deploy/bin/seal can check its answer's fields."""
+the contract door it is a request of ("METHOD /v1/..." as the V1 table spells it), so shared/checks/gates/seal can check its answer's fields."""
 import json, os, re, sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bin"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__))))
 
 
 def blocks(md):
@@ -39,7 +39,7 @@ def slug(t): return re.sub(r"[^a-z0-9]+", "-", t.lower()).strip("-")[:60]
 
 def main(api_md, mcp_md, out):
     import importlib.machinery, importlib.util
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bin", "seal")
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "seal")
     seal = importlib.util.module_from_spec(importlib.util.spec_from_loader("seal", importlib.machinery.SourceFileLoader("seal", path)))
     seal.__loader__.exec_module(seal)
     S, _ = seal.tables()

@@ -20,7 +20,7 @@ export const VERSION_FILE = "VERSION";
 // The Python projects. uv reads `version` from pyproject.toml only; reading another file is a build
 // backend's feature, and these projects have none (they are never built into a package). So each
 // states the number, and its uv.lock repeats it in the project's own entry.
-// brain/broker is not here: its files are sealed (brain/broker.seal.json), so a release
+// brain/broker is not here: its files are sealed (brain/shared/checks/seals/broker.seal.json), so a release
 // must not rewrite them.
 export const PYTHON_PROJECTS = [
   "meetings/clients/python",

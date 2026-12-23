@@ -6,16 +6,16 @@ The calls of `docs/api.md` over the promoted core, as HTTP JSON on `/v1/`. Dev s
 
     core/api/stand-up.sh db      # container core-state-1120-api, Postgres 16, 2 CPUs / 2 GB, 127.0.0.1:18690, dies after 6 h; core/sql + core-company
     core/api/stand-up.sh api     # brain-api on 127.0.0.1:18640 (log results/api.log); makes the stand-in signer's keys in results/api-keys/
-    core/api/stand-up.sh seed    # shared/fixtures/dev-stand/seed.py through the API as the operator -> results/seed.json
+    core/api/stand-up.sh seed    # shared/stand/fixtures/dev-stand/seed.py through the API as the operator -> results/seed.json
     BRAIN_SIGNER_KEY=results/api-keys/signer.key .venv/bin/python core/api/smoke.py       # every built call
     BRAIN_SIGNER_KEY=results/api-keys/signer.key .venv/bin/python core/api/flow_test.py   # slice d
-    BRAIN_API=http://127.0.0.1:18640 BRAIN_SIGNER_KEY=results/api-keys/signer.key .venv/bin/python shared/fixtures/dev-stand/seed.py --tools results/seed.json   # declared MCP tools
+    BRAIN_API=http://127.0.0.1:18640 BRAIN_SIGNER_KEY=results/api-keys/signer.key .venv/bin/python shared/stand/fixtures/dev-stand/seed.py --tools results/seed.json   # declared MCP tools
     BRAIN_SIGNER_KEY=results/api-keys/signer.key BRAIN_SEED=results/seed.json .venv/bin/python core/api/mcp_test.py           # the MCP face
     core/api/stand-up.sh down    # stop the API, remove that one container
 
 From a workstation: `ssh -fNL 18640:127.0.0.1:18640 the build host`, then `http://localhost:18640/`.
 
-Dependencies: pinned in `core/api/requirements.txt` (psycopg 3, psycopg_pool, `cryptography==44.0.0` for Ed25519; the pins of shared/deploy/Dockerfile), installed into the python3 that runs `shared/checks` and the stand. `shared/checks` refuses with `FAIL deps` while one is missing.
+Dependencies: pinned in `core/api/requirements.txt` (psycopg 3, psycopg_pool, `cryptography==44.0.0` for Ed25519; the pins of shared/deploy/Dockerfile), installed into the python3 that runs `shared/checks/check` and the stand. `shared/checks/check` refuses with `FAIL deps` while one is missing.
 
 ## How it is built
 

@@ -1,14 +1,14 @@
 #!/bin/bash
-# shared/deploy/prove.sh · the local proof, one command, on a build host from the repository root:
-#   shared/deploy/prove.sh          create kind cluster core-state-1120-k8s (node capped 4 CPUs / 6 GB), build+load image v1,
+# shared/deploy/proofs/prove.sh · the local proof, one command, on a build host from the repository root:
+#   shared/deploy/proofs/prove.sh          create kind cluster core-state-1120-k8s (node capped 4 CPUs / 6 GB), build+load image v1,
 #                            throwaway Postgres (I4 rules), helm install (migrate hook), seeds via the API, API tests,
 #                            verify job, upgrade to v2 under load, forward-only refusal, rollback to v1 under load, data intact.
-#   shared/deploy/prove.sh down     delete the cluster and this proof's images (only ours, by name)
+#   shared/deploy/proofs/prove.sh down     delete the cluster and this proof's images (only ours, by name)
 #   PQ_MODE=accept           brain-api runs BRAIN_PQ_MODE=accept; the API tests mint v2 (Ed25519 + ML-DSA-65) bearers (on a fresh cluster:
 #                            a release already installed keeps its mode until the upgrade step)
 # Results: results/deploy/*.log, results/deploy/prove.json. Local ports 18740/18741 (the stand's 18640/18641 stay untouched).
 set -uo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../../.."
 export KUBECONFIG=${KUBECONFIG:-$HOME/.kube/config}   # the build host: the default kubectl reads k3s config otherwise
 CL=core-state-1120-k8s; K="kubectl --context kind-$CL"; H="helm --kube-context kind-$CL"; IMG=brain-core-state-1120
 OUT=results/deploy; mkdir -p $OUT; PY=.venv/bin/python; KEYS=$OUT/keys
@@ -17,7 +17,7 @@ rec() { STEPS+=("{\"step\":\"$1\",\"ok\":$2,\"note\":\"$3\"}"); echo "   -> $1: 
 if [ "${1:-}" = down ]; then kind delete cluster --name $CL; docker rmi $IMG:v1 $IMG:v2 $IMG:ops-a $IMG:ops-b 2>/dev/null; exit 0; fi
 
 step "sqlguard"
-G=$(shared/deploy/bin/sqlguard 2>&1); rc=$?; rec sqlguard $([ $rc = 0 ] && echo true || echo false) "$(echo $G | tr -d '"')"
+G=$(shared/checks/gates/sqlguard 2>&1); rc=$?; rec sqlguard $([ $rc = 0 ] && echo true || echo false) "$(echo $G | tr -d '"')"
 
 step "cluster"
 kind get clusters | grep -qx $CL || kind create cluster --name $CL --wait 120s >$OUT/kind.log 2>&1 || { echo "kind create failed"; exit 1; }
@@ -49,7 +49,7 @@ $K create secret generic brain-app --from-literal=dsn="host=brain-pg dbname=stat
 $K create secret generic brain-migrate --from-literal=dsn="host=brain-pg dbname=state user=postgres password=$(g postgres)" --dry-run=client -o yaml | $K apply -f - >/dev/null
 $K create secret generic brain-signer --from-file=signer.pub=$KEYS/signer.pub --from-file=signer.mldsa65.pub=$KEYS/signer.mldsa65.pub --dry-run=client -o yaml | $K apply -f - >/dev/null
 $K create secret generic brain-dev --from-file=signer.key=$KEYS/signer.key --from-file=signer.mldsa65.key=$KEYS/signer.mldsa65.key --dry-run=client -o yaml | $K apply -f - >/dev/null
-$K apply -f shared/deploy/postgres-local.yaml >/dev/null
+$K apply -f shared/deploy/proofs/postgres-local.yaml >/dev/null
 $K rollout status deploy/brain-pg --timeout=180s >/dev/null && sleep 3
 PGP=$($K get pod -l app=brain-pg -o name | head -1)
 i4=$($K exec $PGP -- psql -U postgres -Atc "SELECT string_agg(datname||':'||has_database_privilege('public',datname,'CONNECT')::text, ' ' ORDER BY datname) FROM pg_database WHERE datname IN ('identity','meetings','state','postgres','template1'); SELECT string_agg(rolname||'='||rolconnlimit, ' ' ORDER BY rolname) FROM pg_roles WHERE rolname LIKE '%_app'" | tr '\n' ' ')
@@ -63,7 +63,7 @@ case "${PQ_MODE:-off}" in off) ;; accept) VALS="$VALS --set api.pqMode=$PQ_MODE 
 
 step "install v1"
 if $H status brain >/dev/null 2>&1; then rec install true "already installed (re-run)"; else
-  $H install brain shared/deploy/chart $VALS --set image.tag=v1 --wait --timeout 5m >$OUT/install.log 2>&1; rc=$?
+  $H install brain shared/deploy/helm/charts/brain $VALS --set image.tag=v1 --wait --timeout 5m >$OUT/install.log 2>&1; rc=$?
   $K logs job/brain-migrate >$OUT/migrate-v1.log 2>&1
   rec install $([ $rc = 0 ] && echo true || echo false) "$(tail -1 $OUT/migrate-v1.log)"
 fi
@@ -75,7 +75,7 @@ startpf
 export BRAIN_API=http://127.0.0.1:18740 WEBAPP=http://127.0.0.1:18741 BRAIN_SIGNER_KEY=$KEYS/signer.key BRAIN_SEED=$OUT/seed.json
 
 step "seeds (through the API, as the operator)"
-$PY "${PKG_SEED:?set PKG_SEED}/load.py" --out $OUT/seed.json >$OUT/seed.log 2>&1 && $PY shared/fixtures/dev-stand/seed.py $OUT/seed.json >>$OUT/seed.log 2>&1; rec seeds $([ $? = 0 ] && echo true || echo false) "$(grep -i changed $OUT/seed.log | tail -1)"
+$PY "${PKG_SEED:?set PKG_SEED}/load.py" --out $OUT/seed.json >$OUT/seed.log 2>&1 && $PY shared/stand/fixtures/dev-stand/seed.py $OUT/seed.json >>$OUT/seed.log 2>&1; rec seeds $([ $? = 0 ] && echo true || echo false) "$(grep -i changed $OUT/seed.log | tail -1)"
 
 T() { $PY "$@" >$OUT/t-$(basename $1 .py).log 2>&1; local rc=$?; rec "test:$(basename $1 .py)" $([ $rc = 0 ] && echo true || echo false) "$(tail -1 $OUT/t-$(basename $1 .py).log | tr -d '"' | cut -c1-120)"; }
 step "API tests"
@@ -110,7 +110,7 @@ loadres() { $K wait --for=jsonpath='{.status.phase}'=Succeeded pod/loader --time
 
 step "upgrade v1 -> v2 under load"
 loader 150
-$H upgrade brain shared/deploy/chart $VALS --set image.tag=v2 --wait --timeout 5m >$OUT/upgrade.log 2>&1; rc=$?
+$H upgrade brain shared/deploy/helm/charts/brain $VALS --set image.tag=v2 --wait --timeout 5m >$OUT/upgrade.log 2>&1; rc=$?
 $K logs job/brain-migrate >$OUT/migrate-v2.log 2>&1
 L=$(loadres); pf; startpf
 B=$(curl -s $BRAIN_API/healthz)

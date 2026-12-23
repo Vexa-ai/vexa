@@ -2267,11 +2267,11 @@ def is_stand(origin, env=None):
 
 
 def everything(origin, root, token=None, only=(), skip=(), gap=(), land=True, stand=False):
-    """every package of root (or only these), layer by layer, into one brain: --all, as a function (shared/fixtures/dev-stand/seed.py).
+    """every package of root (or only these), layer by layer, into one brain: --all, as a function (shared/stand/fixtures/dev-stand/seed.py).
     The stand seed: no boundary, no crawl, sweeps over empty kinds lifted. So it refuses, before any call, unless stand=True AND
     the origin is a stand (is_stand): a real brain is installed by `pkg install` only, with every stop."""
     if not stand:
-        raise SystemExit("pkg.hot.everything is the stand seed: pass stand=True (shared/fixtures/dev-stand/seed.py); a brain is installed "
+        raise SystemExit("pkg.hot.everything is the stand seed: pass stand=True (shared/stand/fixtures/dev-stand/seed.py); a brain is installed "
                          "with `pkg install`")
     if not is_stand(origin):
         raise SystemExit("pkg.hot.everything: %s is not a stand (a local host, *.localhost, *.test, or $%s): refused, nothing sent"

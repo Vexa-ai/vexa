@@ -14,14 +14,14 @@ from conftest import OWNER
 import pytest
 from fastapi import HTTPException
 
-from credential_broker import providers, reasons
-from credential_broker.faults import UpstreamFault
+from vexa_broker import providers, reasons
+from vexa_broker.faults import UpstreamFault
 
-SRC = Path(__file__).resolve().parents[1] / "src" / "credential_broker"
+SRC = Path(__file__).resolve().parents[1] / "vexa_broker"
 
 
 def test_every_reconnect_sentence_is_listed():
-    from credential_broker import reasons
+    from vexa_broker import reasons
 
     raised = set()
     for f in SRC.glob("*.py"):

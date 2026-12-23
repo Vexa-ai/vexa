@@ -9,11 +9,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from conftest import OWNER
-from credential_broker import connections as cx, hook_facts as hf, service_key as sk
-from credential_broker import routes_hooks
-from credential_broker.app import create_app
-from credential_broker.broker import Broker
-from credential_broker.config_preflight import ConfigError
+from vexa_broker import connections as cx, hook_facts as hf, service_key as sk
+from vexa_broker import routes_hooks
+from vexa_broker.app import create_app
+from vexa_broker.broker import Broker
+from vexa_broker.config_preflight import ConfigError
 from test_config import env_for
 from test_hooks import STRIPE_SECRET, hook, stripe_header  # noqa: F401 (hook: the fixture)
 
@@ -307,7 +307,7 @@ def test_the_boot_refuses_a_deployment_that_still_sets_keep(tmp_path, token_file
     decl = json.dumps({"hk_" + "0" * 32: {"connection": "stripe", "node": NODE, "keep": ["id"]}})
     env, _ = env_for(tmp_path, VEXA_BROKER_HOOK_FACTS=decl, VEXA_BROKER_CORE_URL="http://brain-api:8080",
                      VEXA_BROKER_CORE_TOKEN_FILE=token_file, VEXA_CONNECTIONS_COLLECTION="66666666-6666-4666-8666-666666666666")
-    from credential_broker import main
+    from vexa_broker import main
     with pytest.raises(ConfigError) as e:
         main.build_app(env)
     assert "keep" in str(e.value)
@@ -316,7 +316,7 @@ def test_the_boot_refuses_a_deployment_that_still_sets_keep(tmp_path, token_file
 def test_the_boot_refuses_a_declaration_without_the_core(tmp_path):
     decl = json.dumps({"hk_" + "0" * 32: {"connection": "stripe", "node": NODE}})
     env, _ = env_for(tmp_path, VEXA_BROKER_HOOK_FACTS=decl)
-    from credential_broker import main
+    from vexa_broker import main
     with pytest.raises(ConfigError) as e:
         main.build_app(env)
     assert "VEXA_BROKER_CORE_URL" in str(e.value)
@@ -326,14 +326,14 @@ def test_the_boot_refuses_a_declaration_without_the_connections(tmp_path, token_
     decl = json.dumps({"hk_" + "0" * 32: {"connection": "stripe", "node": NODE}})
     env, _ = env_for(tmp_path, VEXA_BROKER_HOOK_FACTS=decl, VEXA_BROKER_CORE_URL="http://brain-api:8080",
                      VEXA_BROKER_CORE_TOKEN_FILE=token_file)
-    from credential_broker import main
+    from vexa_broker import main
     with pytest.raises(ConfigError) as e:
         main.build_app(env)
     assert "VEXA_CONNECTIONS_COLLECTION" in str(e.value)
 
 
 def test_the_boot_wires_a_declaration_with_the_core(tmp_path, token_file, monkeypatch):
-    from credential_broker import main
+    from vexa_broker import main
     started = []
     monkeypatch.setattr(hf.HookFacts, "start", lambda self, every=hf.FIRST_WAIT: started.append(self) or self.own_connections())
     decl = json.dumps({"hk_" + "0" * 32: {"connection": "stripe", "node": NODE}})

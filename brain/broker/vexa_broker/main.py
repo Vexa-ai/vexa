@@ -1,6 +1,6 @@
 """Composition root: environment → preflight → settings → store → app.
 
-`uvicorn credential_broker.main:app` resolves `app` lazily (PEP 562), so importing this package in
+`uvicorn vexa_broker.main:app` resolves `app` lazily (PEP 562), so importing this package in
 a test never boots a broker from the test process's environment.
 """
 from __future__ import annotations

@@ -1,24 +1,25 @@
 #!/bin/bash
-# shared/checks    the one command: the seal (shared/deploy/bin/seal check; the schema seal runs inside shared/deploy/imagecheck.sh), then a fresh stand container, install core/sql, load fixtures (checksums verified), run every test in
+# shared/checks/check    the one command: the seal (shared/checks/gates/seal check; the schema seal runs inside shared/deploy/proofs/imagecheck.sh), then a fresh stand container, install core/sql, load fixtures (checksums verified), run every test in
 #            core/tests, print one line per test and PASS or FAIL, exit non-zero on any failure, write results/check.json.
-#            Then the image must start (shared/deploy/imagecheck.sh). The lines that need the stand seed (the seeded Limits golden, the seed's
+#            Then the image must start (shared/deploy/proofs/imagecheck.sh). The lines that need the stand seed (the seeded Limits golden, the seed's
 #            own tests) and the render check (render_test, obs_test, worker_test, in the test image with the seed) run from the
 #            product's wrapper beside brain/, which runs this first (repo split, 18 Dec 2026).
-# CHECK_ONLY="01 04" shared/checks   runs only those tests (never reported as a pass).
-# A test listed in shared/deploy/seal/red.json with its owner is red, not a failure, until its row goes (shared/deploy/bin/redrule run, redrule judge).
-cd "$(dirname "$0")/.." || exit 2
+# CHECK_ONLY="01 04" shared/checks/check   runs only those tests (never reported as a pass).
+# A test listed in shared/checks/seals/red.json with its owner is red, not a failure, until its row goes (shared/checks/gates/redrule run, redrule judge).
+cd "$(dirname "$0")/../.." || exit 2
 mkdir -p results .venv
-if command -v flock >/dev/null; then exec 9> results/.check.lock; flock -n 9 || { echo "another shared/checks is running here; one at a time (they share results/)"; exit 2; }; fi
+ln -sfn ../../../../results core/tests/runner/root/results   # the stand writes there; made here, so a clone holds no link to a folder it lacks
+if command -v flock >/dev/null; then exec 9> results/.check.lock; flock -n 9 || { echo "another shared/checks/check is running here; one at a time (they share results/)"; exit 2; }; fi
 rm -f results/CHECK.json results/check.json
 for m in psycopg psycopg_pool cryptography jsonschema; do python3 -c "import $m" 2>/dev/null || { echo "FAIL deps: missing $m; run: python3 -m pip install -r core/api/requirements.txt"; exit 2; }; done   # declared in core/api/requirements.txt
-for m in ruff mypy bandit radon; do python3 -m $m --version >/dev/null 2>&1 || { echo "FAIL deps: missing $m; run: python3 -m pip install -r shared/deploy/quality.txt"; exit 2; }; done
-shared/deploy/bin/seal check || { echo "FAIL seal: a byte of the closed core, the served API, its sealed contract or the product-word baseline differs from the seal (core.seal.json, contracts.seal.json)"; exit 1; }   # FIRST
+for m in ruff mypy bandit radon; do python3 -m $m --version >/dev/null 2>&1 || { echo "FAIL deps: missing $m; run: python3 -m pip install -r shared/checks/quality.txt"; exit 2; }; done
+shared/checks/gates/seal check || { echo "FAIL seal: a byte of the closed core, the served API, its sealed contract or the product-word baseline differs from the seal (core.seal.json, contracts.seal.json)"; exit 1; }   # FIRST
 # From here to the stand nothing stops the run: every red gate and test prints its FAIL and the next one runs; `red` makes the end a FAIL.
 red=0
 end() { [ "$red" = 0 ] || { echo "FAIL: red above, before the stand"; echo FAIL; exit 1; }; echo "$1"; exit "${2:-0}"; }
-shared/deploy/bin/contractgoldens | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL contract goldens: a golden of a data contract (shared/contracts) does not get the verdict it names, or a checker, a tool step, a stream call or a link name disagrees with its schema"; red=1; }
+shared/checks/gates/contractgoldens | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL contract goldens: a golden of a data contract (shared/contracts) does not get the verdict it names, or a checker, a tool step, a stream call or a link name disagrees with its schema"; red=1; }
 python3 shared/contracts/guard.v1/validate.py --tables | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL guard contract: a door id of shared/contracts/guard.v1 is not one brain-api serves, or default.json or a golden does not get its verdict (shared/contracts/guard.v1/validate.py --tables)"; red=1; }
-shared/deploy/bin/contractcode | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL contract code: sql.v1 or record.v1 differs from core/sql and schema.seal.json (shared/deploy/bin/contractcode)"; red=1; }
+shared/checks/gates/contractcode | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL contract code: sql.v1 or record.v1 differs from core/sql and schema.seal.json (shared/checks/gates/contractcode)"; red=1; }
 python3 core/tests/unit_value_op_tree_test.py | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL op tree: an op, the nesting, the always-on guard (64 nodes, 8 deep) or an existing value form written as ops disagrees (core/api/automations_ops.py)"; red=1; }
 python3 core/tests/unit_when_op_tree_test.py | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL when op tree: an op-tree condition disagrees with the comparison it stands for, the guard, or a path reader (core/api/automations.py holds)"; red=1; }
 python3 core/tests/unit_one_clock_test.py | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL one clock: epoch(x) is not automations.epoch as a whole number, or one run writes two times"; red=1; }
@@ -76,28 +77,28 @@ python3 core/api/testsigner_test.py | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { ech
 python3 core/api/doors_press_test.py | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL doors press (offline): a v1 or v2 press (sig_pq) was taken or refused against BRAIN_PQ_MODE (core/api/doors.py verify_press)"; red=1; }
 python3 core/api/limits_test.py | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL limits (offline): the Limits record's code disagrees with shared/contracts/limits.v1, trusts a record the operator did not write, or the worker runs without one (core/api/limits.py)"; red=1; }
 python3 installer/pkg/tests/release_test.py | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL release: a released copy did not install without git, or one changed since it was released did (installer/pkg/tests/release_test.py)"; red=1; }
-if command -v helm >/dev/null; then python3 shared/deploy/test/chart_test.py 2>&1 | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL chart: the chart renders something other than shared/deploy/test/chart_test.py names"; red=1; }
+if command -v helm >/dev/null; then python3 shared/deploy/proofs/test/chart_test.py 2>&1 | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL chart: the chart renders something other than shared/deploy/proofs/test/chart_test.py names"; red=1; }
 else echo "chart: skipped, no helm on the PATH"; fi
 python3 core/tests/unit_codegate_test.py | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL codegate self-test: the one allowed signal use is red, or another use passes (core/tests/unit_codegate_test.py)"; red=1; }
 PYTHONPATH=core/api python3 -m unittest discover -s core/api/agent/tests -p '*_test.py' 2>&1 | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL cloud agent (offline): a job was taken, done or ended wrongly against the stand-ins, or a name it uses of the core is gone (core/api/agent/tests)"; red=1; }
-shared/deploy/bin/codegate | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL codegate: core/api runs or loads code it did not ship"; red=1; }
-shared/deploy/bin/quality self-test >/dev/null || { echo "FAIL quality self-test: the ratchet's judge is broken (shared/deploy/bin/quality self-test)"; red=1; }
-shared/deploy/bin/quality check | grep -v "^  ok"; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL quality: a change adds a lint, type, security or complexity finding or a suppression comment (shared/deploy/bin/quality check; freeze only lowers)"; red=1; }
-shared/deploy/bin/coremin --self-test | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL coremin self-test: a planted package name or kind was not red (shared/deploy/bin/coremin --self-test)"; red=1; }
-shared/deploy/bin/coremin || { echo "FAIL coremin: the core names a package, a package's kind or a product word (file:line above; shared/deploy/seal/coremin.json)"; red=1; }
-shared/deploy/bin/redrule run core/api/lifecycle_automations_test.py -- python3 core/api/lifecycle_automations_test.py | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL lifecycle automations (F16): an owned red passed (remove its row from shared/deploy/seal/red.json) or errored (core/api/lifecycle_automations_test.py)"; red=1; }
-shared/deploy/bin/sqlguard || { echo "FAIL sqlguard: core/sql changed without a schema step (shared/deploy/README.md § Schema steps)"; red=1; }
-shared/deploy/bin/pkgkeys >/dev/null || { shared/deploy/bin/pkgkeys; echo "FAIL pkgkeys: the core reads a fixed key a package may write"; red=1; }
-core/check/root/stand/stand.sh run check 9>&-; rc=$?     # 9>&-: the lock is not passed on to what the stand leaves running
-rm -f core/check/root/spikes/check-core/result.json            # the stand's copy; the result lives in results/check.json
+shared/checks/gates/codegate | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL codegate: core/api runs or loads code it did not ship"; red=1; }
+shared/checks/gates/quality self-test >/dev/null || { echo "FAIL quality self-test: the ratchet's judge is broken (shared/checks/gates/quality self-test)"; red=1; }
+shared/checks/gates/quality check | grep -v "^  ok"; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL quality: a change adds a lint, type, security or complexity finding or a suppression comment (shared/checks/gates/quality check; freeze only lowers)"; red=1; }
+shared/checks/gates/coremin --self-test | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL coremin self-test: a planted package name or kind was not red (shared/checks/gates/coremin --self-test)"; red=1; }
+shared/checks/gates/coremin || { echo "FAIL coremin: the core names a package, a package's kind or a product word (file:line above; shared/checks/seals/coremin.json)"; red=1; }
+shared/checks/gates/redrule run core/api/lifecycle_automations_test.py -- python3 core/api/lifecycle_automations_test.py | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL lifecycle automations (F16): an owned red passed (remove its row from shared/checks/seals/red.json) or errored (core/api/lifecycle_automations_test.py)"; red=1; }
+shared/checks/gates/sqlguard || { echo "FAIL sqlguard: core/sql changed without a schema step (shared/deploy/README.md § Schema steps)"; red=1; }
+shared/checks/gates/pkgkeys >/dev/null || { shared/checks/gates/pkgkeys; echo "FAIL pkgkeys: the core reads a fixed key a package may write"; red=1; }
+core/tests/runner/root/stand/stand.sh run check 9>&-; rc=$?     # 9>&-: the lock is not passed on to what the stand leaves running
+rm -f core/tests/runner/root/spikes/check-core/result.json            # the stand's copy; the result lives in results/check.json
 [ -f results/CHECK.json ] || { echo "FAIL: the run produced no result"; exit 1; }
 cp results/CHECK.json results/check.json
-shared/deploy/bin/redrule judge results/check.json || { echo "FAIL red ledger: results/check.json could not be judged against shared/deploy/seal/red.json (shared/deploy/bin/redrule)"; exit 1; }
+shared/checks/gates/redrule judge results/check.json || { echo "FAIL red ledger: results/check.json could not be judged against shared/checks/seals/red.json (shared/checks/gates/redrule)"; exit 1; }
 case "$(python3 -c "import json; print(json.load(open('results/check.json')).get('pass'))")" in
   True)  [ $rc -eq 0 ] || { echo FAIL; exit 1; }
-         # the image must start (shared/deploy/imagecheck.sh): build, migrate a fresh Postgres, core_app logs in, /readyz 200 at SCHEMA_SEQ
+         # the image must start (shared/deploy/proofs/imagecheck.sh): build, migrate a fresh Postgres, core_app logs in, /readyz 200 at SCHEMA_SEQ
          if [ "${IMAGE_CHECK:-1}" = 0 ]; then end "PASS (image check skipped: IMAGE_CHECK=0; not a pass for landing)"; fi
-         shared/deploy/imagecheck.sh 9>&- || { echo "FAIL image-start (shared/deploy/imagecheck.sh)"; exit 1; }
+         shared/deploy/proofs/imagecheck.sh 9>&- || { echo "FAIL image-start (shared/deploy/proofs/imagecheck.sh)"; exit 1; }
          end PASS;;
   None)  end "PARTIAL (CHECK_ONLY): the tests that ran passed; this is not a pass of the core" 3;;
 esac

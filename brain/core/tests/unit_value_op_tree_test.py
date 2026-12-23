@@ -142,7 +142,7 @@ try:
     check("schema: mapping op field accepted", vm.is_valid(M))
     check("schema: mapping object arg refused", not vm.is_valid(dict(M, fields={"f": op("coalesce", {"value": "x"})})))
 except ImportError:
-    print("skip schema checks: no jsonschema here (shared/deploy/bin/contractgoldens runs them in shared/checks)")
+    print("skip schema checks: no jsonschema here (shared/checks/gates/contractgoldens runs them in shared/checks/check)")
 
 # ---- review 1: the value guard, unique in one pass, keys, fingerprints ----
 import time

@@ -1,4 +1,4 @@
-"""core/check/collect.py <repo> <seconds>: merge every test's result into the one result the stand expects ($RESULTS/CHECK.json)."""
+"""core/tests/runner/collect.py <repo> <seconds>: merge every test's result into the one result the stand expects ($RESULTS/CHECK.json)."""
 import glob, json, os, sys
 from harness import result
 repo, secs = sys.argv[1], int(sys.argv[2]); R = os.environ["RESULTS"]

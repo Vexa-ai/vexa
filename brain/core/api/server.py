@@ -478,7 +478,7 @@ def connector_record(c, me, filed):
 def tx(caller):
     """a transaction with the caller set the way core/tests/lib.py sets it, inside the request's bound (Slot, C3b); core.elevated
     naming the caller when elevated_for(caller) (step 72), and core.class, the session's class for that caller (session_class): the
-    only place brain-api sets either (shared/deploy/bin/codegate pins that); and core.broker, the deploy's broker (BROKER_IDENTITY_ENV, ''
+    only place brain-api sets either (shared/checks/gates/codegate pins that); and core.broker, the deploy's broker (BROKER_IDENTITY_ENV, ''
     when none), which the write rules' "connections" holder falls back to when the setting broker_identity is unset, as core_setting
     does (core/sql/89-rule-broker.sql: one source for both)"""
     class T:
@@ -2936,7 +2936,7 @@ class C(H):
 
 
 # ---- the served doors: ONE table per origin ------------------------------------------------------------------------------
-# _route and W.route dispatch from these rows and from nothing else. shared/deploy/bin/seal reads them (with mcp.GENERIC, OPS, doors.ACTS
+# _route and W.route dispatch from these rows and from nothing else. shared/checks/gates/seal reads them (with mcp.GENERIC, OPS, doors.ACTS
 # and AUTH) and compares them, both ways, with the sealed contract shared/contracts/api.v1: a row that is neither in the contract nor
 # in its NOT-IN-CONTRACT.json fails the gate, and so does a contract entry that no row serves. A Route is matched in order on the
 # path: exact (any of paths), prefix (paths[0]) or version (the pattern paths[0]); its `run` is a method (m, p, q). `code` names

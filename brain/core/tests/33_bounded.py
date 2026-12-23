@@ -2,13 +2,13 @@
 ,. Every act under test runs as core_app with core.caller (and core.bounded) set, as
 brain-api sets them. Hostile cases first are what an earlier test found open (a task granted "all" see: 201).
 Run: BOUNDED_DSN="host=... port=... dbname=brain user=core_app password=..." python core/tests/33_bounded.py   (a stand with core/sql
-installed and a fixture that brings "all" and its admin, e.g. core/api/stand-up.sh db), or from shared/checks through lib."""
+installed and a fixture that brings "all" and its admin, e.g. core/api/stand-up.sh db), or from shared/checks/check through lib."""
 import datetime, os, sys, uuid
 import psycopg
 
 ALL = "00000000-0000-0000-0000-000000000001"
 DSN = os.environ.get("BOUNDED_DSN"); DSN_FROM_CHECK = DSN is None
-if DSN is None:                                      # inside shared/checks: a fresh database of our own
+if DSN is None:                                      # inside shared/checks/check: a fresh database of our own
     from lib import fresh_db
     _owner, _app = fresh_db("core_bounded"); _app.close(); _owner.close()
     from harness import dsn as _dsn
@@ -42,7 +42,7 @@ def edit(caller, node, name, bounded=None):
 with psycopg.connect(DSN, autocommit=True) as c:
     c.execute("SELECT set_config('core.caller', %s, false)", (ALL,))
 OP = run(ALL, "SELECT core_operator()")[1][0][0]
-if OP is None:                                        # shared/checks's fresh database names no operator (a stand's fixture does): name one,
+if OP is None:                                        # shared/checks/check's fresh database names no operator (a stand's fixture does): name one,
     OP = str(uuid.uuid4())                            # as 15_public does, an ordinary identity recorded in core_operator_id
     assert run(OP, "SELECT core_node_self(%s)", ('{"kind":"Person","name":"operator"}',))[0] == "ok"
     with psycopg.connect(OWNER, autocommit=True) as c: c.execute("INSERT INTO core_operator_id (id) VALUES (%s) ON CONFLICT DO NOTHING", (OP,))
@@ -130,7 +130,7 @@ if N:
     check("after task end, the operator keeps every node the task made, beside Alice", look("SELECT count(*) FROM link WHERE src = %s AND dst = ANY(%s::uuid[]) AND kind = 3 AND until IS NULL", (OP, [N, N2]))[0][0] == 2)
     check("core_filing_stale names nothing the task wrote", look("SELECT count(*) FROM core_filing_stale() WHERE writer = %s", (P,))[0][0] == 0)
 n = sum(rows); print("33_bounded %d/%d" % (n, len(rows)))
-if DSN_FROM_CHECK:                                    # inside shared/checks: the result file every test writes (lib.finish)
+if DSN_FROM_CHECK:                                    # inside shared/checks/check: the result file every test writes (lib.finish)
     from lib import finish
     class _C: pass
     R = _C(); R.ok = n == len(rows); R.rows = [{"name": k, "ok": v} for k, v in zip(names, rows)]

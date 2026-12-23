@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 import pytest
 
-from credential_broker import assertion, providers
+from vexa_broker import assertion, providers
 
 
 def test_forged_signature_refused(signed, client, keys, tmp_path):

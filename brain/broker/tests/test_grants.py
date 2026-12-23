@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 import httpx
 import pytest
 
-from credential_broker import connections as cx, declared_call, grants as gr, sign_in as si
+from vexa_broker import connections as cx, declared_call, grants as gr, sign_in as si
 from test_declared_connection import (AUTO, BROKER_ID, FEED, GRANT, OTHER, PERSON, PUBLIC_IP, Conns, FakeCore)
 
 NOW = datetime.now(timezone.utc)
@@ -76,7 +76,7 @@ def test_calls_of_one_grant_need_the_same_from_the_sign_in():
 
 
 def test_the_gmail_files_use_the_same_refusal_classes():
-    from credential_broker import brain_gmail, gmail_connect
+    from vexa_broker import brain_gmail, gmail_connect
     assert brain_gmail.Refused is gr.Refused and brain_gmail.Failed is gr.Failed
     assert gmail_connect.CoreWriter is gr.CoreWriter
 
@@ -290,8 +290,8 @@ def test_the_authorize_route_starts_a_sign_in_for_a_connection_with_a_sign_in_bl
     from pathlib import Path
     from fastapi.testclient import TestClient
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-    from credential_broker import assertion, brain_gmail as g, routes_request as rr
-    from credential_broker.app import create_app
+    from vexa_broker import assertion, brain_gmail as g, routes_request as rr
+    from vexa_broker.app import create_app
     core = FakeCore()
     core.add(GRANT, state=None, by="product-user", person="product-user")
     door = rr.Door(broker, core_public_key=Ed25519PrivateKey.generate().public_key(), boxes={}, broker_id=BROKER_ID,

@@ -1,5 +1,5 @@
 #!/bin/bash
-# shared/deploy/pitrproof.sh · point-in-time recovery, proven in plain containers on docker's default bridge (the install rule it proves
+# shared/deploy/proofs/pitrproof.sh · point-in-time recovery, proven in plain containers on docker's default bridge (the install rule it proves
 # is in shared/deploy/README.md § Point-in-time recovery).
 #   1. postgres:16 with wal_level=replica, archive_mode=on, archive_command copying each finished WAL segment to an archive volume
 #   2. the core installed by this image's migrate (stand fixture), verify passes
@@ -10,7 +10,7 @@
 #   7. KEEP is there, GONE is not, verify (core_*_check) passes on the restored copy, the API of this image is ready on it.
 # Capped, uniquely named, removed on exit (containers and volumes), self-delete timer (PITRPROOF_TTL s, 1800).
 set -uo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../../.."
 N=pitr-$(date -u +%H%M%S)-$$; IMG=brain-pitr:$N; TTL=${PITRPROOF_TTL:-1800}; OUT=results/deploy; mkdir -p $OUT
 PW=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n'); APW=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
 TMP=$(mktemp -d); chmod 777 "$TMP"; R=()

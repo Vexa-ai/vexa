@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""shared/deploy/bin/seal · the sealed contract of the brain core's API (shared/contracts/api.v1), in the form the contract gates seal contracts.
+"""shared/checks/gates/seal · the sealed contract of the brain core's API (shared/contracts/api.v1), in the form the contract gates seal contracts.
 
   seal check              the gates, no database: contract-version, contract-conformance (both ways), words. Exit 1 on any red.
-  seal check-schema F     schema seal: the digest F (shared/deploy/bin/schemadigest on a fresh install) equals schema.seal.json. Refused when
+  seal check-schema F     schema seal: the digest F (shared/checks/gates/schemadigest on a fresh install) equals schema.seal.json. Refused when
                           F or schema.seal.json is not of PostgreSQL PG_MAJOR (grants and catalogs differ between majors).
   seal pg-major NUM       exit 1 with the refusal when a server's `SHOW server_version_num` is not of PostgreSQL PG_MAJOR.
   seal write [--in KEY].. [--out DIR]
@@ -10,7 +10,7 @@
                           server.OPS/OP_FIELDS, doors.ACTS/ACT_FIELDS, server.AUTH, server.SEAL_PINS). What NOT-IN-CONTRACT.json lists
                           stays out; anything else served goes in. --in KEY moves a listed row into the contract; --out writes elsewhere.
   seal seal               rewrite contracts.seal.json from the files as they are now (the act a human reviews: its diff).
-  seal words              rewrite the frozen word counts in shared/deploy/seal/words.json (the same: the diff is the review).
+  seal words              rewrite the frozen word counts in shared/checks/seals/words.json (the same: the diff is the review).
   seal diff REF           the contract's change since git REF, in plain words (what the reviewer reads).
   seal self-test         the word counter on a throwaway tree (a new migration's compat_min header is structure, not prose).
 
@@ -30,14 +30,15 @@ EDGE_CONTRACTS = ("shared/contracts/brain-edge.v1", "shared/contracts/guard.v1")
 BROKER_CONTRACTS = ("shared/contracts/credential-broker.v1", "shared/contracts/held-connections.v1")   # the broker's: in its seal
 NOT_CORE = EDGE_CONTRACTS + BROKER_CONTRACTS   # every other contract of the folder is the core's, a new one included
 API = "shared/contracts/api.v1"
-SEAL = "contracts.seal.json"
-SCHEMA_SEAL = "schema.seal.json"
+SEALS = "shared/checks/seals/"
+SEAL = SEALS + "contracts.seal.json"
+SCHEMA_SEAL = SEALS + "schema.seal.json"
 PG_MAJOR = 17                 # the one PostgreSQL major the schema seal is recorded and checked on: production's, and the default
-PG_KEY = "postgres_major"     # image of shared/deploy/imagecheck.sh. schemadigest writes the server's major under PG_KEY; the seal file keeps it
-WORDS = "shared/deploy/seal/words.json"
+PG_KEY = "postgres_major"     # image of shared/deploy/proofs/imagecheck.sh. schemadigest writes the server's major under PG_KEY; the seal file keeps it
+WORDS = "shared/checks/seals/words.json"
 LEDGER = API + "/NOT-IN-CONTRACT.json"
-CORE_SEAL = "core.seal.json"
-BROKER_SEAL = "broker.seal.json"
+CORE_SEAL = SEALS + "core.seal.json"
+BROKER_SEAL = SEALS + "broker.seal.json"
 PINNED_FILES = (CORE_SEAL, BROKER_SEAL)   # the core's files are in the core seal's manifest (CORE_FILES); the broker's in the broker's
 BROKER = "broker"             # every file of the broker (and BROKER_CONTRACTS): sha256 per file in broker.seal.json
 # The core is CLOSED: every byte of these files is pinned in core.seal.json (sha256 per file), and core.seal.json is pinned in
@@ -45,8 +46,10 @@ BROKER = "broker"             # every file of the broker (and BROKER_CONTRACTS):
 # (directory, which files: "all", or "code" = all but *_test.py; a path that is a file is taken whole)
 CORE_FILES = (("core/api", "code"), ("core/sql", "all"), ("core/bootstrap.sql", "all"), ("core/install.sh", "all"),
               ("core/build-schema.sh", "all"), ("shared/contracts", "all"), ("shared/deploy/migrations", "all"), ("shared/deploy/sql", "all"),
-              ("shared/deploy/SCHEMA_SEQ", "all"), ("shared/deploy/SCHEMA_SQL", "all"), ("shared/deploy/signin", "all"), ("shared/deploy/stepup", "all"), ("shared/deploy/bin", "all"), ("shared/deploy/Dockerfile", "all"), ("shared/deploy/pyproject.toml", "all"), ("shared/deploy/uv.lock", "all"),
-              ("shared/deploy/imagecheck.sh", "all"), ("shared/deploy/seal", "all"), ("shared/checks", "all"), ("schema.seal.json", "all"))
+              ("shared/deploy/SCHEMA_SEQ", "all"), ("shared/deploy/SCHEMA_SQL", "all"), ("shared/deploy/signin", "all"), ("shared/deploy/stepup", "all"), ("shared/deploy/run", "all"), ("shared/deploy/Dockerfile", "all"), ("shared/deploy/pyproject.toml", "all"), ("shared/deploy/uv.lock", "all"),
+              ("shared/deploy/proofs/imagecheck.sh", "all"), ("shared/deploy/proofs/loadloop.py", "all"), ("shared/checks/check", "all"),
+              ("shared/checks/nightly", "all"), ("shared/checks/gates", "all")) + tuple(
+              (SEALS + f, "all") for f in ("README.md", "coremin.json", "quality.json", "red.json", "words.json", "schema.seal.json"))   # the two manifests beside them hold the hashes, not themselves
 FILES = ("routes.schema.json", "mcp.schema.json", "writes.schema.json")
 
 
@@ -396,9 +399,10 @@ HEADER_FROZEN_UPTO = 70       # shared/deploy/migrations/1..70.sql were frozen i
 
 
 def without_header(rel, text):
-    """the `-- compat_min: <n>` header of a migration numbered above HEADER_FROZEN_UPTO is structure, not prose: its "min" is not
+    """the path of the folder this file lies in is an address, not prose: naming it adds no "gate". The `-- compat_min: <n>` header of a migration numbered above HEADER_FROZEN_UPTO is structure, not prose: its "min" is not
     counted. Only a line that is exactly that header, only in shared/deploy/migrations/<N>.sql with N > HEADER_FROZEN_UPTO; files up to it
     (frozen with the header counted) and every other line are counted exactly as before"""
+    text = text.replace("shared/checks/gates/", "shared/checks/")
     m = re.fullmatch(r"shared/deploy/migrations/(\d+)\.sql", rel)
     if m and int(m.group(1)) > HEADER_FROZEN_UPTO: return COMPAT_MIN.sub("", text)
     return text
@@ -518,7 +522,7 @@ def gate_clean():
 def pg_refusal(major, what):
     """None when `major` is the pinned PostgreSQL major, else the refusal in plain words"""
     if major == PG_MAJOR: return None
-    return ("refused: %s %s. The schema seal is recorded and checked on PostgreSQL %d only (PG_MAJOR in shared/deploy/bin/seal), because "
+    return ("refused: %s %s. The schema seal is recorded and checked on PostgreSQL %d only (PG_MAJOR in shared/checks/gates/seal), because "
             "grants and catalogs differ between majors. Run it on postgres:%d; a move to another major changes PG_MAJOR and re-records "
             "schema.seal.json in a reviewed pull request"
             % (what, "names no PostgreSQL major (made by an older schemadigest)" if major is None else "is of PostgreSQL %s" % major,
@@ -560,12 +564,12 @@ def gate_schema(digest_path, old=None):
 
 
 def gate_pg_major():
-    """the pin holds together, and the refusal works (its test, run with every `seal check`): shared/deploy/imagecheck.sh's default server
+    """the pin holds together, and the refusal works (its test, run with every `seal check`): shared/deploy/proofs/imagecheck.sh's default server
     is of PG_MAJOR; the gate and the recorder take a digest of PG_MAJOR and refuse any other major, or none, without writing"""
     import contextlib, io, tempfile
     bad = []
-    img = re.findall(r"PGIMAGE:-postgres:(\d+)", rd("shared/deploy/imagecheck.sh").decode())
-    if set(img) != {str(PG_MAJOR)}: bad.append("shared/deploy/imagecheck.sh's default server is postgres:%s, PG_MAJOR is %d" % ("/".join(sorted(set(img))) or "?", PG_MAJOR))
+    img = re.findall(r"PGIMAGE:-postgres:(\d+)", rd("shared/deploy/proofs/imagecheck.sh").decode())
+    if set(img) != {str(PG_MAJOR)}: bad.append("shared/deploy/proofs/imagecheck.sh's default server is postgres:%s, PG_MAJOR is %d" % ("/".join(sorted(set(img))) or "?", PG_MAJOR))
     base = {"tables": {"public.t": {"(table)": "table owner o grants o=arwdDxtm/o rls off"}}, "roles": {"o": "super False"}}
     with tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()):
         def digest(major):
@@ -583,7 +587,7 @@ def gate_pg_major():
             if len(g) != 1 or not g[0].startswith("refused: schema.seal.json"): bad.append("the gate does not refuse a seal recorded on PostgreSQL %s" % wrong)
             r = record_schema(digest(wrong), out)
             if not (r or "").startswith("refused: ") or os.path.exists(out): bad.append("the recorder does not refuse a digest of PostgreSQL %s" % wrong)
-    if not bad: print("  ok pg-major: PostgreSQL %d is pinned (shared/deploy/imagecheck.sh agrees); the gate and the recorder refuse %d, %d and an unnamed major"
+    if not bad: print("  ok pg-major: PostgreSQL %d is pinned (shared/deploy/proofs/imagecheck.sh agrees); the gate and the recorder refuse %d, %d and an unnamed major"
                       % (PG_MAJOR, PG_MAJOR - 1, PG_MAJOR + 1))
     return bad
 
@@ -625,9 +629,9 @@ def main(argv):
     if cmd == "write": cmd_write(argv[1:]); return 0
     if cmd == "keys": print("\n".join(served())); return 0
     if cmd == "seal":
-        m = core_manifest(); wr(P(CORE_SEAL), jdump({"_README": "the core is closed: sha256 of every file of the core (shared/deploy/bin/seal CORE_FILES); pinned in contracts.seal.json", "files": m}))
+        m = core_manifest(); wr(P(CORE_SEAL), jdump({"_README": "the core is closed: sha256 of every file of the core (shared/checks/gates/seal CORE_FILES); pinned in contracts.seal.json", "files": m}))
         print("seal: core.seal.json, %d file(s)" % len(m))
-        b = broker_manifest(); wr(P(BROKER_SEAL), jdump({"_README": "the broker is sealed: sha256 of every file of the broker (shared/deploy/bin/seal BROKER); pinned in contracts.seal.json", "files": b}))
+        b = broker_manifest(); wr(P(BROKER_SEAL), jdump({"_README": "the broker is sealed: sha256 of every file of the broker (shared/checks/gates/seal BROKER); pinned in contracts.seal.json", "files": b}))
         print("seal: broker.seal.json, %d file(s)" % len(b))
         s = seal_now(); wr(P(SEAL), jdump(s)); print("seal: %d item(s) -> %s, root %s" % (len(s), SEAL, sha(rd(SEAL))[:16])); return 0
     if cmd == "self-test": return 0 if self_test() else 1

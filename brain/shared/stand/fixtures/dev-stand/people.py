@@ -1,4 +1,4 @@
-"""shared/fixtures/dev-stand/people.py · DEV STAND ONLY: the three dev-stand people seed.py creates (Ana, Ben, Cy), at their stable
+"""shared/stand/fixtures/dev-stand/people.py · DEV STAND ONLY: the three dev-stand people seed.py creates (Ana, Ben, Cy), at their stable
 stand-in-identity ids. Moved out of core/api/seedkeys.py: nothing in the running core reads them."""
 import uuid
 

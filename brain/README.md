@@ -6,18 +6,18 @@ The state core of Vexa: three tables, an access model, and the services around t
 
 ## One command
 
-    shared/checks
+    shared/checks/check
 
-It brings up a fresh, resource-limited Postgres 16 container (the stand's), installs `core/sql`, loads the fixtures and verifies their checksums, runs every test in `core/tests`, prints one line per test and `PASS` or `FAIL`, exits non-zero on any failure, and writes `results/check.json`. Run it on a build host, from a checkout of this repository. It takes about 12 minutes (704 s on 20 Nov, half of it loading 10,000 people). `CHECK_ONLY="02 04" shared/checks` runs only those tests and is never reported as a pass.
+It brings up a fresh, resource-limited Postgres 16 container (the stand's), installs `core/sql`, loads the fixtures and verifies their checksums, runs every test in `core/tests`, prints one line per test and `PASS` or `FAIL`, exits non-zero on any failure, and writes `results/check.json`. Run it on a build host, from a checkout of this repository. It takes about 12 minutes (704 s on 20 Nov, half of it loading 10,000 people). `CHECK_ONLY="02 04" shared/checks/check` runs only those tests and is never reported as a pass.
 
 ## What is here
 
 | Path | What | State |
 |---|---|---|
 | `core/sql/` | The data layer, one file per concern, loaded in order by `core/install.sh <db>` | Promoted from the spikes; each file says which spike proved it |
-| `core/tests/` | One test per concern, run from fixtures by `shared/checks` | Last result below |
+| `core/tests/` | One test per concern, run from fixtures by `shared/checks/check` | Last result below |
 | `core/state.sql` | The whole schema in one file. Generated from `core/sql` by `core/build-schema.sh`; do not edit | The sum of what was promoted |
-| `shared/fixtures/core-company`, `shared/fixtures/core-people` | Seeded data on the promoted schema, with recorded checksums | Used by `shared/checks` |
+| `shared/stand/fixtures/core-company`, `shared/stand/fixtures/core-people` | Seeded data on the promoted schema, with recorded checksums | Used by `shared/checks/check` |
 | `core/api/`, `core/seed/`, `core/flow.md` | The working version (20 Nov): brain-api v1 over `core/sql` with its MCP face at `/mcp` (generic tools + tools declared as data in setups), global and the operator's group as seeded data, the panel frame and templates as nodes, one flow in a browser | Dev stand only, with named stand-ins; see `core/api/README.md` |
 | `core/api/server.py` class `W` and `web_route`, seed `web:routes` | **STAND ONLY — dev mock sign-in**: the lifted webapp pages unsandboxed on their own origin (127.0.0.1:18641, never /panel or /v1), an HttpOnly dev cookie, `/api/*` from the declared route map (G3): fixed answers and settings only, nothing runs (the account reads return with the billing build) | Signed-in page render blocked by the bundle's missing build env; see `docs/real-webapp.md` |
 | `stand/` | The throwaway test stand: `shared/stand/stand.sh run <spike>` | See `stand/README.md` |

@@ -22,7 +22,7 @@ PGHOST PGPORT PGUSER=spike PGPASSWORD=spike (superuser, TCP on 127.0.0.1) · `$P
 `$PSQL -d mydb < schema.sql`, variables with `-v N=1000`) · `$PY` (venv python with psycopg 3 and psycopg_pool) ·
 `PYTHONPATH=$LIB` so `from harness import connect, load, time_calls, pct, result, Checks, psql` works · `$RESULTS` · `$SPIKE`.
 
-## harness (stand/lib/harness.py)
+## harness (harness.py)
 - `connect(db, user, password)` autocommit psycopg connection. `Checks()` with `.add(name, ok, detail)` and `.refused(name, fn, expect)`.
 - `load(make, arg, conc, seconds, db, user, procs=16)` conc callers over up to 16 client processes; `make(arg, rnd) -> (sql, params)` top-level.
 - `time_calls(fn, n)` one caller. `result(passed, headline, numbers, conditions, checks)`: passed True/False/None (None = a number, no pass line).

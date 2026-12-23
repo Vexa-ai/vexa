@@ -2,7 +2,7 @@
 changes 4 times a second.
 
 One per process. It holds ONE database connection of its own (outside the pool, so the process uses at most BRAIN_POOL_MAX + 1;
-shared/deploy/capcheck.py counts it) and every TICK_S asks core_stream_changes(lo, lim) (core/sql/29-changes.sql): which nodes changed in
+shared/deploy/proofs/capcheck.py counts it) and every TICK_S asks core_stream_changes(lo, lim) (core/sql/29-changes.sql): which nodes changed in
 the stream's newly closed window [lo, hi). It wakes the GET /v1/stream requests waiting on those nodes, and moves lo to hi.
 Nothing on the write path: no trigger, no notification, no lock at commit.
 
@@ -50,7 +50,7 @@ process's while this connection is a session of its own. Through PgBouncer in tr
 connection that the pooler lends to every client, any pod whose query runs there reads "true", and several pods lead at once. So the
 listener opens its session on BRAIN_LISTEN_DSN when it is set (the chart sets it to the direct core_app DSN when brain-api goes through the
 pooler, with BRAIN_LISTEN_SSLROOTCERT the database's CA, since PGSSLROOTCERT then names the pooler's), else to BRAIN_DSN as before.
-That also keeps readiness off the pooler: a saturated pooler no longer reads as a dead database. shared/deploy/capcheck.py counts it.
+That also keeps readiness off the pooler: a saturated pooler no longer reads as a dead database. shared/deploy/proofs/capcheck.py counts it.
 
 Fail closed on a pooled session (worker-priority F, 14 Dec 2026: two processes led at once at 15:52Z, BRAIN_LISTEN_DSN unset under apiVia
 pooler, chart 0.2.29 has no pooler.listenDirect). The session pins itself at its start: its backend pid and a tag of this process

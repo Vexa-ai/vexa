@@ -8,8 +8,8 @@ from unittest.mock import patch
 
 import httpx
 
-from credential_broker import providers
-from credential_broker.calendar_sync import calendar_changes, links, normalise, video_link
+from vexa_broker import providers
+from vexa_broker.calendar_sync import calendar_changes, links, normalise, video_link
 from conftest import OWNER
 
 PATH = "/api/internal/sensor/calendar-changes"
@@ -125,8 +125,8 @@ def _page(seen):
 
 def test_a_transient_host_read_is_a_retryable_fault_with_no_cursor_then_the_link_is_kept(monkeypatch):
     import pytest
-    from credential_broker import calendar_sync, link_hosts
-    from credential_broker.faults import UpstreamFault
+    from vexa_broker import calendar_sync, link_hosts
+    from vexa_broker.faults import UpstreamFault
 
     class Flaky:
         up = False
@@ -148,7 +148,7 @@ def test_a_transient_host_read_is_a_retryable_fault_with_no_cursor_then_the_link
 
 
 def test_not_installed_proceeds_with_no_links(monkeypatch):
-    from credential_broker import calendar_sync
+    from vexa_broker import calendar_sync
 
     class NotInstalled:
         def hosts(self):

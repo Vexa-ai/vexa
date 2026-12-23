@@ -1,16 +1,16 @@
-"""shared/deploy/test/worker_identity_copy_test.py · W3 (the worker's own identity): the migration on a copy of a live database.
+"""shared/deploy/proofs/test/worker_identity_copy_test.py · W3 (the worker's own identity): the migration on a copy of a live database.
 Never production: WORKER_COPY_DSN is a restored copy on your own Postgres (its superuser); the test refuses a DSN that names no copy.
   8  migrate's upgrade path brings the copy to W3's step, which writes no data (nodata): before core_worker_ensure() core_worker() is
      NULL and the operator's worker record is still written (rolled back); brain-api's start calls core_worker_ensure() once (here
      as core_app, as the listener's session does), a second call changes nothing; then: one node at core_worker(), one core_worker_id row, change on worker:queue,
      worker:automations and worker:stops (the last where the copy has it: W0b's tree), core_worker_check() 0; and the worker claims
      worker:queue's open items (core_claim as the worker, inside a transaction rolled back: the copy is left as it was).
-Settings, each required (no default): WORKER_COPY_DSN, WORKER_TREE (a checkout with W3 applied: its shared/deploy/bin/migrate, migrations
+Settings, each required (no default): WORKER_COPY_DSN, WORKER_TREE (a checkout with W3 applied: its shared/deploy/run/migrate, migrations
 and core/sql). Run values.worker_on false on the copy's side: nothing else attached to it.
 
-  python3 shared/deploy/test/worker_identity_copy_test.py"""
+  python3 shared/deploy/proofs/test/worker_identity_copy_test.py"""
 import os, subprocess, sys
-HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, "..", "..", "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "core", "api"))
 DSN, TREE = os.environ.get("WORKER_COPY_DSN"), os.environ.get("WORKER_TREE")
 if not DSN or not TREE: sys.exit("set WORKER_COPY_DSN (a restored copy on your own Postgres) and WORKER_TREE (no default)")
@@ -20,7 +20,7 @@ from client import Checks
 C = Checks()
 
 # migrate as in the image, with SQL_SHA computed the way shared/deploy/Dockerfile L33 computes it (the tree is mounted read-only)
-mig = open(os.path.join(TREE, "shared", "deploy", "bin", "migrate")).read().replace(
+mig = open(os.path.join(TREE, "shared", "deploy", "run", "migrate")).read().replace(
     "$(cat shared/deploy/SQL_SHA)", "$(sha256sum core/sql/[0-9]*.sql | sha256sum | cut -c1-16)")
 r = subprocess.run(["docker", "run", "--rm", "--network", "host", "-v", os.path.abspath(TREE) + ":/app:ro", "-w", "/app",
                     "-e", "MIGRATE_DSN=" + DSN, "postgres:16", "bash", "-c", mig], capture_output=True, text=True)

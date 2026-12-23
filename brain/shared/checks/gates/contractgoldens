@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""shared/deploy/bin/contractgoldens [ROOT] · every golden of a data contract (<name>.vN/golden/{accept,refuse}-*.json under
+"""shared/checks/gates/contractgoldens [ROOT] · every golden of a data contract (<name>.vN/golden/{accept,refuse}-*.json under
 shared/contracts) is checked against the schema it names: an accept golden must validate, a refuse golden must not. The
-goldens of api.v1 (shared/deploy/bin/seal), brain-edge.v1 and credential-broker.v1 (their own validate) carry no verdict and are skipped here. Exit 1 names every golden that is wrong."""
+goldens of api.v1 (shared/checks/gates/seal), brain-edge.v1 and credential-broker.v1 (their own validate) carry no verdict and are skipped here. Exit 1 names every golden that is wrong."""
 import contextlib, datetime, glob, inspect, json, os, sys, types, uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

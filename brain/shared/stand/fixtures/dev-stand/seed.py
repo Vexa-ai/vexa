@@ -1,4 +1,4 @@
-"""shared/fixtures/dev-stand/seed.py <seed.json> · what is NOT yet a seed file (20 Nov 2026, after seeds became code).
+"""shared/stand/fixtures/dev-stand/seed.py <seed.json> · what is NOT yet a seed file (20 Nov 2026, after seeds became code).
 
 Everything the operator lands (global and its declarations, the operator's group, Starter and Operator tools, the declared
 tools, sidebar entries, the sidebar, the template index, the real templates, the stand-ins, the kit, the panel frame and the
@@ -16,7 +16,7 @@ Shell ($PKG_PACKAGES/0_base, 1_shell) go in through pkg.hot.everything (pkg inst
 install`, as the operator; the Shell's install lands web.shell. A second run plans nothing and writes nothing.
 """
 import json, os, sys, uuid
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "core", "api"))
 sys.path.insert(0, os.path.join(ROOT, "installer"))                                   # pkg (corepath, and the installer below)
 from pkg.corepath import packages_root, seed_root
@@ -54,8 +54,8 @@ def install_packages():
 def broker_identity():
     """the broker's own identity node, at the id pkg grants `see` to for a seed holder "@broker" (BROKER, installer/pkg/install.py). On a
     deployment the running broker made it itself; a stand runs no broker, so without it every install that grants @broker is refused
-    404 (the holder of the see link does not exist). Made here as itself, holding nothing, as shared/deploy/test/brokerconn_stand_test.py
-    makes its own. STAND ONLY: shared/fixtures/dev-stand never runs on a real deployment. A second run answers 409 and changes nothing."""
+    404 (the holder of the see link does not exist). Made here as itself, holding nothing, as shared/deploy/proofs/test/brokerconn_stand_test.py
+    makes its own. STAND ONLY: shared/stand/fixtures/dev-stand never runs on a real deployment. A second run answers 409 and changes nothing."""
     sys.path.insert(0, os.path.join(ROOT, "installer"))
     from pkg.install import BROKER
     st, b = call("POST", "/v1/node", {"id": BROKER, "body": {"kind": "Person", "name": "stand broker"}}, tok=token(BROKER))

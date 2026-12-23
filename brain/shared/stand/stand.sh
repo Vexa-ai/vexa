@@ -17,8 +17,8 @@ mkdir -p "$ROOT/results"
 venv() {
   if [ ! -x "$ROOT/.venv/bin/python" ]; then
     mkdir -p "$ROOT/.venv"
-    python3 -m venv "$(cd "$ROOT/.venv" && pwd -P)"   # the real path: Python 3.13's venv refuses a symlinked .venv (core/check/root/.venv)
-    "$ROOT/.venv/bin/pip" -q install -r "$(cd "$(dirname "$0")" && pwd -P)/../../core/api/requirements.txt" >/dev/null   # the pins live in one file; the real path: shared/checks runs this through the symlink core/check/root/stand
+    python3 -m venv "$(cd "$ROOT/.venv" && pwd -P)"   # the real path: Python 3.13's venv refuses a symlinked .venv (core/tests/runner/root/.venv)
+    "$ROOT/.venv/bin/pip" -q install -r "$(cd "$(dirname "$0")" && pwd -P)/../../core/api/requirements.txt" >/dev/null   # the pins live in one file; the real path: shared/checks/check runs this through the symlink core/tests/runner/root/stand
   fi
 }
 
@@ -49,7 +49,7 @@ run_one() {
   done
   export PGHOST=127.0.0.1 PGPORT=$(docker port "$C" 5432 | head -1 | sed 's/.*://') PGUSER=spike PGPASSWORD=spike PGDATABASE=spike
   export STAND_CONTAINER=$C PSQL="docker exec -i $C psql -U spike -q -v ON_ERROR_STOP=1" PY=$ROOT/.venv/bin/python
-  export LIB=$ROOT/stand/lib RESULTS=$ROOT/results PYTHONPATH=$ROOT/stand/lib SPIKE=$S FIXTURE=$ROOT/stand/fixture.sh
+  export LIB=$ROOT/stand RESULTS=$ROOT/results PYTHONPATH=$ROOT/stand SPIKE=$S FIXTURE=$ROOT/stand/fixture.sh
   rm -f "$ROOT/results/fixtures-$S.txt"
   export STAND_LIMITS="cpus=$CPUS mem=$MEM shared_buffers=$SB synchronous_commit=$SYNC image=$PGIMG host=build"
   local rc=0

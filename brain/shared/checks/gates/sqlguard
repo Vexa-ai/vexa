@@ -1,5 +1,5 @@
 #!/bin/bash
-# shared/deploy/bin/sqlguard · fails when core/sql changed without a schema step. Runs from the repository root, no database, no docker.
+# shared/checks/gates/sqlguard · fails when core/sql changed without a schema step. Runs from the repository root, no database, no docker.
 # shared/deploy/SCHEMA_SQL is the ledger "<step> <core/sql hash>", one line per step, the last line = shared/deploy/SCHEMA_SEQ. Checks:
 #   1. the hash of core/sql now (same formula as shared/deploy/Dockerfile's SQL_SHA) equals the ledger's last line;
 #   2. every shared/deploy/migrations/<n>.sql exists for n = 2..SCHEMA_SEQ and its "-- from_sql:" equals the ledger's line n-1.
@@ -12,7 +12,7 @@ now=$($S core/sql/[0-9]*.sql | $S | cut -c1-16); seq=$(cat shared/deploy/SCHEMA_
 last=$(tail -1 shared/deploy/SCHEMA_SQL)
 [ "${last%% *}" = "$seq" ] || { echo "sqlguard: FAIL shared/deploy/SCHEMA_SQL ends at step ${last%% *}, shared/deploy/SCHEMA_SEQ is $seq"; bad=1; }
 # a step with no number yet: shared/deploy/SCHEMA_PENDING holds the hash of core/sql as it is now, shared/deploy/pending-step.sql is the step that
-# goes from the last numbered step to it (shared/deploy/bin/number-step numbers it). core/sql must equal the pending hash, not the ledger's.
+# goes from the last numbered step to it (shared/deploy/run/number-step numbers it). core/sql must equal the pending hash, not the ledger's.
 if [ -e shared/deploy/SCHEMA_PENDING ]; then
   pend=$(cat shared/deploy/SCHEMA_PENDING); pf=shared/deploy/pending-step.sql
   [ "$pend" = "$now" ] || { echo "sqlguard: FAIL core/sql is $now, shared/deploy/SCHEMA_PENDING says $pend"; bad=1; }
@@ -21,7 +21,7 @@ if [ -e shared/deploy/SCHEMA_PENDING ]; then
   from=$(sed -n 's/^-- from_sql: *\([0-9a-f]*\).*/\1/p' $pf 2>/dev/null | head -1)
   [ "$from" = "${last#* }" ] || { echo "sqlguard: FAIL $pf from_sql ${from:-<none>}, step $seq is ${last#* }"; bad=1; }
   grep -q '^-- compat_min: *[0-9]' $pf 2>/dev/null || { echo "sqlguard: FAIL $pf has no compat_min"; bad=1; }
-  now=${last#* }; pending=" · core/sql $pend is a pending step with no number (shared/deploy/bin/migrate refuses until shared/deploy/bin/number-step)"
+  now=${last#* }; pending=" · core/sql $pend is a pending step with no number (shared/deploy/run/migrate refuses until shared/deploy/run/number-step)"
 elif [ -e shared/deploy/pending-step.sql ]; then echo "sqlguard: FAIL shared/deploy/pending-step.sql without shared/deploy/SCHEMA_PENDING"; bad=1
 fi
 [ "${last#* }" = "$now" ] || { echo "sqlguard: FAIL core/sql is $now, step $seq was recorded at ${last#* }: core/sql changed without a new step (shared/deploy/migrations/$((seq+1)).sql)"; bad=1; }

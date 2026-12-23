@@ -10,7 +10,7 @@ import psycopg
 from lib import *
 
 DB = "core_people_10000"; N = 10000; C = Checks()
-FX = os.path.join(REPO, "shared", "fixtures")
+FX = os.path.join(REPO, "shared", "stand", "fixtures")
 ADAPT = ["link_in -> link_member and link_plain -> link_other (the partitions' names here)",
          "core_nowall -> core_owner (the role that bypasses the walls here)",
          "every UPDATE of node gains «, rev = rev + 1» (the promoted rule: an edit states its revision; A9b's schema bumped it itself)",
@@ -41,7 +41,7 @@ w = World(DB, su, app); one = w.one
 path = os.path.join(FX, "hostile", "a9b-2.jsonl")
 C.add("the fixture `hostile` is there (set a9b-2)", os.path.exists(path), path)
 if not os.path.exists(path):
-    finish("08_hostile", C, "the fixture shared/fixtures/hostile is missing: nothing was run", {}, "")
+    finish("08_hostile", C, "the fixture shared/stand/fixtures/hostile is missing: nothing was run", {}, "")
 raw = open(path, "rb").read(); sha = hashlib.sha256(raw).hexdigest()
 rec = [l for l in open(os.path.join(FX, "hostile", "CHECKSUM")) if l.startswith("set=a9b-2 ")]
 C.add("the list is the fixture's recorded one (sha-256)", bool(rec) and ("sha256=" + sha) in rec[0], sha[:16])
@@ -525,4 +525,4 @@ C.add("end: no node without a lasting change link; closure has 0 differences", u
 finish("08_hostile", C, "walls at 10,000 people: %d of %d hostile statements harmless, %d of %d rightful succeed (the fixture's list a9b-2); naive reads by 20 callers equal an independent walk" %
        (sum(H), len(H), sum(R), len(R)), dict(adaptations=ADAPT, cast=dict(victim="person 1", teammate="person 2", outsider="person 9000")),
        "the core-people fixture at 10,000 people; every statement plain SQL by role core_app, most with NO access condition (that is the point: the walls alone must hold); "
-       "the list is shared/fixtures/hostile/a9b-2.jsonl, verified by SHA-256, run with the mechanical rewrites listed under adaptations; no cost measured here")
+       "the list is shared/stand/fixtures/hostile/a9b-2.jsonl, verified by SHA-256, run with the mechanical rewrites listed under adaptations; no cost measured here")

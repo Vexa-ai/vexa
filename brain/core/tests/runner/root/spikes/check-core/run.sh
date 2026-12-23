@@ -1,8 +1,8 @@
 #!/bin/bash
-# Run by shared/stand/stand.sh (through shared/checks). Runs every core/tests/NN_*.py in order, one line per test, then the summary.
+# Run by shared/stand/stand.sh (through shared/checks/check). Runs every core/tests/NN_*.py in order, one line per test, then the summary.
 # CHECK_ONLY="01 04" runs only those tests (the result is then marked partial and never a PASS).
 set -u
-REPO=$(cd -P "$(dirname "$0")/../../../../.." && pwd -P)
+REPO=$(cd -P "$(dirname "$0")/../../../../../.." && pwd -P)
 export PYTHONPATH="$REPO/core/tests:$PYTHONPATH" CORE_APP_PASSWORD=spike
 rm -f "$RESULTS"/check-*.json
 t0=$(date +%s)
@@ -17,4 +17,4 @@ for t in "$REPO"/core/tests/[0-9][0-9]_*.py; do
   echo "$name $rc $(( $(date +%s) - s ))" >> "$RESULTS/check-times.txt.new"
 done
 mv -f "$RESULTS/check-times.txt.new" "$RESULTS/check-times.txt" 2>/dev/null
-$PY "$REPO/core/check/collect.py" "$REPO" $(( $(date +%s) - t0 ))
+$PY "$REPO/core/tests/runner/collect.py" "$REPO" $(( $(date +%s) - t0 ))

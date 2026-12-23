@@ -17,8 +17,8 @@ import httpx
 import pytest
 
 from conftest import ACME_OAUTH2
-from credential_broker import providers
-from credential_broker.faults import UpstreamFault
+from vexa_broker import providers
+from vexa_broker.faults import UpstreamFault
 
 def lines(capsys, event):
     return [json.loads(line) for line in capsys.readouterr().out.splitlines() if f'"event":"{event}"' in line]

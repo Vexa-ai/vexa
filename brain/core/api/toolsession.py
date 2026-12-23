@@ -188,7 +188,7 @@ IN_KINDS = ("in", 5)                              # the link kind that placehold
 
 def tool_step_problems(calls):
     """Why a Tool's steps, as the author wrote them, do not fit shared/contracts/toolstep.v1/toolstep.schema.json ([] when they
-    all do). This is that schema, in code: shared/deploy/bin/contractgoldens runs both on every golden and every Tool step in the
+    all do). This is that schema, in code: shared/checks/gates/contractgoldens runs both on every golden and every Tool step in the
     tree and fails on any step they judge apart. Checked when the Tool is written (problems_in_tool).
       * a step is an object whose op is a fixed name;
       * a placeholder is an object of exactly one field: {"$in": "<input>"} and {"$open": "id" | "rev"} anywhere;

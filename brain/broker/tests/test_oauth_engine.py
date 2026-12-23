@@ -15,10 +15,10 @@ import httpx
 import pytest
 
 from conftest import ACME, ACME_CLIENT, ACME_OAUTH2, ACME_ALLOW, ACME_PROVIDER, OWNER, nodes
-from credential_broker import connections as cx, declared_call, providers
-from credential_broker.faults import UpstreamFault
-from credential_broker.grants import Failed
-from credential_broker.providers import owner_of as real_owner_of   # before the offline fixture patches it
+from vexa_broker import connections as cx, declared_call, providers
+from vexa_broker.faults import UpstreamFault
+from vexa_broker.grants import Failed
+from vexa_broker.providers import owner_of as real_owner_of   # before the offline fixture patches it
 
 REPO_CLIENTS = Path(os.environ.get("BROKER_OAUTH_CLIENTS") or Path(__file__).resolve().parents[3] / "deploy" / "oauth-clients.v1.json")   # the deployment's file (BROKER_OAUTH_CLIENTS)
 TOKEN = {"access_token": "fixture-user-secret", "refresh_token": "fixture-refresh-secret",

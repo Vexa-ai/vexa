@@ -1,14 +1,14 @@
 #!/bin/bash
-# shared/deploy/presscheck.sh · shared/deploy/test/press_stand_test.py on plain docker: the runtime image on a throwaway postgres:17, migrated fresh
+# shared/deploy/proofs/presscheck.sh · shared/deploy/proofs/test/press_stand_test.py on plain docker: the runtime image on a throwaway postgres:17, migrated fresh
 # with the stand fixture, TWO brain-api replicas on that one database, both with sign-in on (one shared session key, so a sign-in
 # session is the same person on either replica) and the server presses on (BRAIN_BROKER, the three role keys), a broker that
-# verifies every call with the press key (shared/deploy/test/pressbroker.py), the seeds loaded through the API, then the test from the
+# verifies every call with the press key (shared/deploy/proofs/test/pressbroker.py), the seeds loaded through the API, then the test from the
 # same image. What press_test.py checks against a stand-in is checked here against the real database: who a press's target is
 # (the link and S.holds as the database answers them) and the keyed write (one node per press across two replicas).
 # Capped, uniquely named, removed on exit, self-delete timer (PRESSCHECK_TTL s, 1800). IMG=<image> reuses a built image.
 # Exit 0 = press_stand_test passed.
 set -uo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../../.."
 SEED=${PKG_SEED:?set PKG_SEED: the stand seed folder, whose load.py seeds the stand}   # mounted at /seed/stand-seed, this tree at /open: the loader reaches the core as ../../open
 N=prchk-$(date -u +%H%M%S)-$$; TTL=${PRESSCHECK_TTL:-1800}; OWN=0
 hex() { head -c $1 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
@@ -34,7 +34,7 @@ for k in session h s p gsecret; do hex 32 > "$TMP/$k.key"; chmod 644 "$TMP/$k.ke
 OPID=$(R -c "import sys;sys.path.insert(0,'core/api');from client import fid;print(fid(1))")
 ROLE=billing   # the one role of credential-broker.v1 a server press may sign as today (broker_assertion.ROLES less human, sensors): data here, as in the declaration
 docker run -d --name $N-broker --cpus 0.5 --memory 256m -v "$TMP":/keys:ro -v "$PWD":/src:ro -w /src -e PRESS_ROLE=$ROLE -e PRESS_KEY_FILE=/keys/p.key \
-  -e BROKER_BIND=0.0.0.0 -e BROKER_PORT=8099 --entrypoint python $IMG shared/deploy/test/pressbroker.py >/dev/null || fail "broker start"
+  -e BROKER_BIND=0.0.0.0 -e BROKER_PORT=8099 --entrypoint python $IMG shared/deploy/proofs/test/pressbroker.py >/dev/null || fail "broker start"
 BIP=$(ip $N-broker)
 # the sign-in and press settings both replicas AND the test share (the test derives the session cookie's key from the same file)
 SIGN=(-e PANEL_ORIGIN=http://127.0.0.1:8080 -e BRAIN_GOOGLE_CLIENT_ID=stand.apps.googleusercontent.com -e BRAIN_GOOGLE_SECRET_FILE=/keys/gsecret.key
@@ -53,7 +53,7 @@ T() { docker run --rm --network container:$N-api --cpus 1 --memory 512m -v "$TMP
   -e API2=http://$A2:8080 -e WEBAPP=http://127.0.0.1:8081 -e BROKER=http://$BIP:8099 -e BRAIN_SIGNER_KEY=/keys/signer.key -e PRESS_ROLE=$ROLE \
   "${SIGN[@]}" --entrypoint python $IMG "$@"; }
 T /seed/stand-seed/load.py --out /keys/seed.json >$OUT/presscheck-seed.log 2>&1 || { tail -15 $OUT/presscheck-seed.log; fail seeds; }
-T shared/deploy/test/press_stand_test.py >$OUT/presscheck.log 2>&1; rc=$?
+T shared/deploy/proofs/test/press_stand_test.py >$OUT/presscheck.log 2>&1; rc=$?
 for c in api api2 broker; do docker logs $N-$c >$OUT/presscheck-$c.log 2>&1; done
 grep -E "^(FAIL|press_stand_test)" $OUT/presscheck.log
 [ $rc = 0 ] && say "PASS press_stand_test (two replicas, real Postgres, a verifying broker, plain docker)" || fail "press_stand_test rc=$rc ($OUT/presscheck.log)"

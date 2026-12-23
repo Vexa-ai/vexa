@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 import pytest
 
 from conftest import PQ_KEY, pq_header
-from credential_broker import connections as cx, feed, routes_stream
+from vexa_broker import connections as cx, feed, routes_stream
 from test_declared_connection import GRANT, GRANT_OTHER, KEY, OTHER, PERSON, _pinned, world  # noqa: F401 — the shared world (and its pins)
 
 
@@ -44,7 +44,7 @@ def streams(world):  # noqa: F811
     sd = routes_stream.StreamDoor(send.door, opener=lambda h, p, hd, k: FakeSocket(h, p, hd, k, opened))
     send.door.stream = sd
     from fastapi.testclient import TestClient
-    from credential_broker.app import create_app
+    from vexa_broker.app import create_app
     client = TestClient(create_app(send.door.b, routes="brain", door=send.door))
 
     def body(call="items.live", args=None, grant=GRANT, person=PERSON, **extra):
@@ -239,7 +239,7 @@ class _E2EGuard:
         self.seen, self.refuse = [], set(refuse)
 
     def guard(self, req):
-        from credential_broker.grants import Refused
+        from vexa_broker.grants import Refused
         self.seen.append(req["call"])
         if req["call"] in self.refuse:
             raise Refused("e2e_call_refused")

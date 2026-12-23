@@ -1,6 +1,6 @@
 """The three packages, with no brain: they compile, install in order, and draw only what the Shell can draw.
 
-Run: python3 packages-example/tests/test_packages.py
+Run: python3 packages/tests/test_packages.py
 """
 import datetime
 import json
@@ -11,7 +11,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PACKAGES = os.path.dirname(HERE)
-BRAIN = os.path.join(os.path.dirname(PACKAGES), "brain", "installer")
+BRAIN = os.path.join(os.path.dirname(PACKAGES), "installer")
 SAMPLES = os.path.join(BRAIN, "pkg", "tests", "packages")
 sys.path[:0] = [BRAIN, os.path.join(BRAIN, "pkg", "tests")]
 

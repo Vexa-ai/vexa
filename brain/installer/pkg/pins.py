@@ -1,9 +1,9 @@
 """pkg.pins · the hashes in the broker's pin file, taken from the packages (core-fast change 7).
 
 The broker runs a service Connection's call only when the call, the automation that asks for it and that automation's mapping are
-byte for byte the reviewed ones: connection_pins.v1.json holds the sha256 of each (broker/src/credential_broker/service_key.py).
+byte for byte the reviewed ones: connection_pins.v1.json holds the sha256 of each (broker/vexa_broker/service_key.py).
 The packages are where they are written. This compiles the packages, works out each record's id and body as the install writes them,
-and compares. The broker, its image and shared/deploy/bin read only the committed pin file; none of them runs this.
+and compares. The broker, its image and shared/deploy/run read only the committed pin file; none of them runs this.
 
     python3 -m pkg.pins                 exit 1 naming every pin that is not what the packages declare
     python3 -m pkg.pins --write         refresh the hashes of what is already pinned; the diff is what a reviewer reads
@@ -33,7 +33,7 @@ from .corepath import packages_root
 from .install import resolve, seed_id
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))     # brain/: broker/ beside installer/
-PINS = os.path.join("broker", "src", "credential_broker", "connection_pins.v1.json")
+PINS = os.path.join("broker", "vexa_broker", "connection_pins.v1.json")
 UNPACKAGED = os.path.join("broker", "tests", "declarations_unpackaged.json")
 
 

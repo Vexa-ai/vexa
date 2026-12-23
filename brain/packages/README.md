@@ -1,6 +1,6 @@
 # Example packages
 
-Three packages that turn an empty brain into something a person can open and use. They stand outside `core/brain`, as any
+Three packages that turn an empty brain into something a person can open and use. They stand beside the Core as any
 client does: the installer reads this folder and writes records through the brain's own API, and nothing in the brain imports
 or names them.
 
@@ -24,7 +24,7 @@ Run this at the top of the repository, with the packages of `brain/core/api/requ
 the private key's file and `OPERATOR_ID` the operator's id:
 
 ```bash
-export PKG_PACKAGES="$PWD/packages-example" PYTHONPATH="$PWD/brain/installer"
+export PKG_PACKAGES="$PWD/brain/packages" PYTHONPATH="$PWD/brain/installer"
 export VEXA_PKG_BASE="$(git rev-parse HEAD)"               # in a git clone: the commit you checked out
 (umask 077; python3 brain/core/api/testsigner.py issue "$SIGNER_KEY" "$OPERATOR_ID" > "$HOME/operator.token")
 python3 -m pkg install --brain https://brain.example.com --token-file "$HOME/operator.token" base shell starter
@@ -40,8 +40,8 @@ Its lists appear in the sidebar at the next load of the page.
 ## Check a change
 
 ```bash
-python3 packages-example/tests/test_packages.py          # compile, install into a stand-in, shared read cases
-node --test packages-example/1_shell/tests/read_test.mjs  # the page reads as the installer's reference does
-python3 packages-example/tests/fresh_brain_test.py        # the install above on a new brain, then every tool; needs PostgreSQL
-python3 packages-example/tests/stand.py                   # the page over invented records, in your browser
+python3 brain/packages/tests/test_packages.py          # compile, install into a stand-in, shared read cases
+node --test brain/packages/1_shell/tests/read_test.mjs  # the page reads as the installer's reference does
+python3 brain/packages/tests/fresh_brain_test.py        # the install above on a new brain, then every tool; needs PostgreSQL
+python3 brain/packages/tests/stand.py                   # the page over invented records, in your browser
 ```

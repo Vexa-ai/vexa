@@ -43,7 +43,7 @@ and the core's signing key for it (`BRAIN_BROKER_URL`, `BRAIN_BROKER_SIGNING_KEY
 
     LIVE_AGENT_PEOPLE=<person id> PYTHONPATH=core/api python3 -m agent      # from core/brain, with the API's own settings
 
-The image's `api` role does the same when `LIVE_AGENT_PEOPLE` is set (`shared/deploy/bin/entry`).
+The image's `api` role does the same when `LIVE_AGENT_PEOPLE` is set (`shared/deploy/run/entry`).
 
 ## Where turn.py comes from
 
