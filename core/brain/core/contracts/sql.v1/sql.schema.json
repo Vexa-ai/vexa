@@ -158,6 +158,13 @@
    "sql": 84,
    "writes": []
   },
+  "core_audience_allows(uuid[], uuid[], boolean)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "boolean",
+   "sql": 96,
+   "writes": []
+  },
   "core_body_at(uuid, integer)": {
    "caller": "any",
    "refuses": [],
@@ -279,7 +286,8 @@
    "caller": "any",
    "refuses": [
     "23514",
-    "42501"
+    "42501",
+    "54000"
    ],
    "returns": "jsonb",
    "sql": 60,
@@ -522,6 +530,13 @@
    "sql": 43,
    "writes": []
   },
+  "core_node_heads(uuid[])": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(node uuid, kind text, bytes integer)",
+   "sql": 94,
+   "writes": []
+  },
   "core_node_key(text, text)": {
    "caller": "any",
    "refuses": [],
@@ -693,6 +708,13 @@
     "fact insert"
    ],
    "sql": 85
+  },
+  "core_sight_gone(uuid, uuid, text)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "uuid",
+   "sql": 93,
+   "writes": []
   },
   "core_write_missing_lifts(jsonb, text[])": {
    "returns": "text[]",

@@ -171,7 +171,7 @@ def checks(c, shown, revs):
     return {"kind_changed": kind_changed, "rev_differs": rev_differs}
 
 
-EMPTY = (None, False, 0, "", [], {})
+EMPTY: tuple = (None, False, 0, "", [], {})
 
 
 def carried(out, got):
