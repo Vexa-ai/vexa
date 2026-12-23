@@ -73,7 +73,7 @@ def test_each_bot_runs_its_own_audio_daemon_and_no_shared_one_exists():
     for piece in ("--system=no", "-n ", "sink_name=tts_sink", "source_name=virtual_mic", "--disallow-module-loading"):
         assert piece in BOT_LAUNCH, piece
     assert BOT_LAUNCH.index("pulseaudio --daemonize=no") < BOT_LAUNCH.index("exec node")
-    workload_env = (ROOT / "meetings" / "runtime" / "src" / "runtime_kernel" / "workload_env.py").read_text()
+    workload_env = (ROOT / "meetings" / "runtime" / "vexa_runtime" / "spec" / "env.py").read_text()
     plumbing = workload_env.split("PROCESS_PLUMBING_ENV = (", 1)[1].split(")", 1)[0]
     for key in ("DISPLAY", "PULSE_SERVER", "PULSE_SINK", "PULSE_SOURCE", "XDG_RUNTIME_DIR"):
         assert f'"{key}"' not in plumbing, key
@@ -138,7 +138,7 @@ def test_each_bot_starts_its_own_display_and_no_shared_one_exists():
     assert "/run/vexa/display" not in BOT_LAUNCH and ":99" not in BOT_LAUNCH
     assert "/run/vexa/display" not in ENTRYPOINT and "vexa-display" not in DOCKERFILE + ENTRYPOINT
     assert "rm -rf /tmp/.X11-unix /tmp/.X*-lock\nmkdir -m 1777 /tmp/.X11-unix" in ENTRYPOINT
-    profiles = (ROOT / "meetings" / "runtime" / "src" / "runtime_kernel" / "profiles.py").read_text()
+    profiles = (ROOT / "meetings" / "runtime" / "vexa_runtime" / "profiles" / "deployment.py").read_text()
     assert "vexa-display" not in profiles
     smoke = (LITE / "tests" / "live" / "concurrent-bots.sh").read_text()
     assert 'python3 - < "$(dirname "$0")/bot_displays.py" || die' in smoke
@@ -266,7 +266,7 @@ def test_the_container_profile_is_dockers_default_plus_user_namespaces():
     capability, so a meeting bot's Chromium can build its sandbox — and `make up` runs Lite under it."""
     import json
 
-    profile = json.loads((ROOT / "meetings/runtime/src/runtime_kernel/seccomp-userns.json").read_text())
+    profile = json.loads((ROOT / "meetings/runtime/vexa_runtime/backends/process/seccomp-userns.json").read_text())
     assert profile["defaultAction"] == "SCMP_ACT_ERRNO"
     ours = [r for r in profile["syscalls"] if r.get("comment", "").startswith("Vexa:")]
     assert len(ours) == 1
@@ -278,7 +278,7 @@ def test_the_container_profile_is_dockers_default_plus_user_namespaces():
     others = [r for r in profile["syscalls"] if r is not rule and "unshare" in r["names"]]
     assert others and all(r.get("includes", {}).get("caps") == ["CAP_SYS_ADMIN"] for r in others)
     makefile = (LITE / "Makefile").read_text()
-    assert '--security-opt seccomp="$(ROOT)/meetings/runtime/src/runtime_kernel/seccomp-userns.json"' in makefile
+    assert '--security-opt seccomp="$(ROOT)/meetings/runtime/vexa_runtime/backends/process/seccomp-userns.json"' in makefile
 
 
 def test_every_service_but_the_runtime_is_refused_user_namespaces():
@@ -293,10 +293,10 @@ def test_every_service_but_the_runtime_is_refused_user_namespaces():
         wrapped = command.startswith("/usr/local/bin/no-user-namespaces ")
         assert wrapped == (name != "runtime"), name
     wrapper = (LITE / "bin" / "no-user-namespaces").read_text()
-    assert 'USERNS = "/app/runtime/src/runtime_kernel/userns.py"' in wrapper
-    assert "COPY meetings/runtime/src /app/runtime/src" in DOCKERFILE and "bin/no-user-namespaces" in DOCKERFILE
+    assert 'USERNS = "/app/runtime/vexa_runtime/backends/process/userns.py"' in wrapper
+    assert "COPY meetings/runtime/vexa_runtime /app/runtime/vexa_runtime" in DOCKERFILE and "bin/no-user-namespaces" in DOCKERFILE
     assert wrapper.index("refuse_user_namespaces()") < wrapper.index("os.execvp")
-    profiles = (ROOT / "meetings" / "runtime" / "src" / "runtime_kernel" / "profiles.py").read_text()
+    profiles = (ROOT / "meetings" / "runtime" / "vexa_runtime" / "profiles" / "deployment.py").read_text()
     assert profiles.count("user_namespaces=True") == 1
 
 

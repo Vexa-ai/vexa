@@ -5,7 +5,7 @@ with an HMAC over the signing time, the URL it delivers to and the event, keyed 
 caller credential (``RUNTIME_API_TOKEN``), which meeting-api also holds. The token itself never
 travels to a callback URL. A callback is accepted only when the signature is valid for the URL it
 was received on, its time is within :data:`SKEW_SEC` of this clock, and it has not been accepted
-before (:class:`ReplayGuard`). Mirrors ``runtime_kernel.caller_auth.sign_callback`` byte for byte;
+before (:class:`ReplayGuard`). Mirrors ``vexa_runtime.service.caller_auth.sign_callback`` byte for byte;
 ``tests/test_runtime_callback_signature.py`` pins both against one vector.
 """
 from __future__ import annotations

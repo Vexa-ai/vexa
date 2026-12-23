@@ -3,14 +3,15 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-from runtime_kernel import Runtime, metrics
-from runtime_kernel.api import create_app
+from vexa_runtime import Runtime
+from vexa_runtime.service import metrics
+from vexa_runtime.app import create_app
 
-from _caller import TOKEN, caller_client
+from _caller import KEYS, caller_client
 
 
 def _app():
-    return create_app(Runtime(profiles={"test": ["sleep", "30"]}, grace_sec=1.0), caller_token=TOKEN)
+    return create_app(Runtime(profiles={"test": ["sleep", "30"]}, grace_sec=1.0), **KEYS)
 
 
 def test_starts_are_counted_and_served_without_ids():

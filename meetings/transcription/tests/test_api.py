@@ -13,11 +13,11 @@ import numpy as np
 import pytest
 import soundfile as sf
 
+from conftest import make_service
 
-def test_transcribe_requires_token_when_configured(client, monkeypatch):
-    import transcription.main as svc
 
-    monkeypatch.setattr(svc, "API_TOKEN", "secret-token")
+def test_transcribe_requires_the_token():
+    client = make_service().stranger
     # No X-API-Key / Bearer → rejected before any model work.
     r = client.post(
         "/v1/audio/transcriptions",
@@ -27,11 +27,28 @@ def test_transcribe_requires_token_when_configured(client, monkeypatch):
     assert r.status_code == 401
 
 
-def test_transcribe_rejects_missing_file(client, monkeypatch):
-    import transcription.main as svc
+@pytest.mark.parametrize("headers,status", [
+    ({"X-API-Key": "secret-token"}, 200),
+    ({"Authorization": "Bearer secret-token"}, 200),
+    ({"X-API-Key": "wrong", "Authorization": "Bearer secret-token"}, 200),
+    ({"X-API-Key": "wrong"}, 401),
+    ({"X-API-Key": ""}, 401),
+    ({"Authorization": "Bearer "}, 401),
+    ({"Authorization": "Bearer secret"}, 401),
+    ({"Authorization": "Basic secret-token"}, 401),
+    ({"Authorization": "secret-token"}, 401),
+])
+def test_either_header_carries_the_token_and_nothing_else_passes(headers, status):
+    client = make_service(_FakeModel(), token="secret-token").stranger
+    wav = io.BytesIO()
+    sf.write(wav, np.zeros(1600, dtype=np.float32), 16000, format="WAV")
+    r = client.post("/v1/audio/transcriptions", headers=headers, data={"model": "m"},
+                    files={"file": ("a.wav", wav.getvalue(), "audio/wav")})
+    assert r.status_code == status
 
-    # No token configured → auth open; FastAPI multipart validation rejects the missing file.
-    monkeypatch.setattr(svc, "API_TOKEN", "")
+
+def test_transcribe_rejects_missing_file(client):
+    # The token is there; FastAPI multipart validation rejects the missing file.
     r = client.post("/v1/audio/transcriptions", data={"model": "large-v3-turbo"})
     assert r.status_code == 422
 
@@ -56,15 +73,11 @@ class _FakeModel:
     ({"timestamp_granularities[]": "segment"}, False),
     ({}, False),
 ])
-def test_word_timestamps_are_read_from_either_spelling(client, monkeypatch, fields, words):
-    import transcription.main as svc
-
+def test_word_timestamps_are_read_from_either_spelling(fields, words):
     fake = _FakeModel()
-    monkeypatch.setattr(svc, "API_TOKEN", "")
-    monkeypatch.setattr(svc, "model", fake)
     wav = io.BytesIO()
     sf.write(wav, np.zeros(16000, dtype=np.float32), 16000, format="WAV")
-    r = client.post("/v1/audio/transcriptions", files={"file": ("a.wav", wav.getvalue(), "audio/wav")},
+    r = make_service(fake).client.post("/v1/audio/transcriptions", files={"file": ("a.wav", wav.getvalue(), "audio/wav")},
                     data={"model": "whisper-1", "response_format": "verbose_json", **fields})
     assert r.status_code == 200, r.text
     assert set(fake.word_timestamps) == {words}

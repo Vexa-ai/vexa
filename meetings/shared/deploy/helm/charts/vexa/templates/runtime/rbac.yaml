@@ -25,6 +25,13 @@ rules:
   - apiGroups: [""]
     resources: ["secrets"]
     verbs: ["create"]
+  {{- with .Values.runtime.botKeysConfigMap }}
+  # The operator's list of trusted bundle keys, read before each bot start: this one ConfigMap and no other.
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: [{{ . | quote }}]
+    verbs: ["get"]
+  {{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

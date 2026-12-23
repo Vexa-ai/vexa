@@ -1,7 +1,7 @@
 """#528 · B1 (runtime lane) — the standing gate: no bare Redis client construction.
 
 Twin of meetings/meeting-api/tests/test_redis_client_hardening.py, rooted at the
-runtime_kernel package. Kept identical by contract (no cross-brick import) — a bare Redis client
+vexa_runtime package. Kept identical by contract (no cross-brick import) — a bare Redis client
 (no socket_timeout / health_check_interval) is the shape that turned a Redis blip into a hung
 scheduler tick that only a restart healed (2026-04-21). Zero deps — stdlib ``ast``.
 """
@@ -10,7 +10,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-SRC = Path(__file__).resolve().parent.parent / "src" / "runtime_kernel"
+SRC = Path(__file__).resolve().parent.parent / "vexa_runtime"
 
 # Reviewed exceptions: "<relpath>:<lineno>" → justification. Empty by design: the one site is hardened.
 ALLOWLIST: dict[str, str] = {}
@@ -51,7 +51,7 @@ def scan(root: Path = SRC) -> list[str]:
 
 
 def test_no_bare_redis_clients():
-    """Every Redis client in runtime_kernel sets socket_timeout + health_check_interval. RED at base
+    """Every Redis client in vexa_runtime sets socket_timeout + health_check_interval. RED at base
     (1 finding: __main__.py), GREEN at head."""
     findings = scan()
     assert findings == [], "bare Redis client construction (see #528):\n" + "\n".join(findings)

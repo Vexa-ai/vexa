@@ -87,7 +87,7 @@ test("the vendored, modified moby seccomp profile is in the SPDX with its licenc
   const pkg = doc.packages.find((entry) => entry.name === "moby/profiles seccomp/default.json");
   assert(pkg, "the vendored seccomp profile is absent from the SPDX");
   assert.equal(pkg.licenseDeclared, "Apache-2.0");
-  assert.match(pkg.comment, /meetings\/runtime\/src\/runtime_kernel\/seccomp-userns\.json/);
+  assert.match(pkg.comment, /meetings\/runtime\/vexa_runtime\/backends\/process\/seccomp-userns\.json/);
   assert(doc.relationships.some(
     (edge) => edge.relatedSpdxElement === pkg.SPDXID && edge.relationshipType === "CONTAINS",
   ));

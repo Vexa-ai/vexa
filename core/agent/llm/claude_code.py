@@ -740,7 +740,7 @@ def _link_chat_into_workspace(work: Path) -> None:
 #: ``proxy`` for any other route through the model proxy (``control_plane.model_proxy.confine``).
 SUBJECT_ROUTE_ENV = "VEXA_MODEL_ROUTE"
 #: The CLI's credential file, relative to its config directory — where the runtime stages the
-#: deployment's subscription in a process-backend HOME (``runtime_kernel.profiles``, a test holds
+#: deployment's subscription in a process-backend HOME (``vexa_runtime.profiles``, a test holds
 #: the two equal).
 CREDENTIAL_FILE = ".credentials.json"
 

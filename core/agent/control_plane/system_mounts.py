@@ -25,7 +25,7 @@ the middle tier; ``dispatch.build_mount_set`` composes the full stack ``[_global
 Pure + path-driven so the mount stack is unit-tested offline (no docker/kubectl): both builders take a
 ``workspaces_dir`` root + settings-like knobs and return the ``{slug, path, role, write, primary}`` mount
 dicts the runtime backends already understand (an out-of-store ``_global`` path becomes its own bind; the
-in-store ``_system`` path is bound as its own store subpath — see ``runtime_kernel.mounts``).
+in-store ``_system`` path is bound as its own store subpath — see ``vexa_runtime.spec.mounts``).
 """
 from __future__ import annotations
 
@@ -171,7 +171,7 @@ def global_mount(settings, root: str) -> dict:
     #
     # THE FIX IS TO STOP HAVING TWO. When `_global` sits inside the store root, emit NO source: the
     # runtime then binds it out of the store volume by subpath, exactly the way `/workspaces/57`
-    # and `_system` are already bound (runtime_kernel.mounts.workspace_binds). One store, resolved
+    # and `_system` are already bound (vexa_runtime.spec.mounts.workspace_binds). One store, resolved
     # once, by the component that owns it — and it is the same bytes agent-api reads, by
     # construction rather than by a check that can drift.
     #

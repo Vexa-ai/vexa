@@ -1,4 +1,4 @@
-"""ports.py — the provider-agnostic port of the llm module (mirrors runtime_kernel/backend.py).
+"""ports.py — the provider-agnostic port of the llm module (mirrors vexa_runtime/backends/port.py).
 
 ONE call shape, one port:
 
@@ -62,7 +62,7 @@ def scrubbed_git_env() -> dict[str, str]:
 #
 # Every credential the worker PROCESS holds for its own use is listed, not just the data-plane ones:
 # what the CLI's environment carries, the model's shell carries. The audit of a worker's environment
-# (dispatch's stamped env + runtime_kernel.workload_env.WORKER_FORWARD_ENV) finds these credentials.
+# (dispatch's stamped env + vexa_runtime.spec.env.WORKER_FORWARD_ENV) finds these credentials.
 # MODEL-PROVIDER CREDENTIALS ARE AMONG THEM (H5/W1): no worker is given one — agent-api hands it a
 # per-turn token to the model proxy instead (shared/model_grant.py) — and should one reach this
 # process's environment anyway, no harness subprocess inherits it. Each harness adds the turn's token
@@ -575,7 +575,7 @@ _POLICY_DIR = "policy"
 # commit can forge this one too. Nothing in-tree can stop that, and nothing in-tree ever could. The
 # boundary is the MOUNT TABLE, which is why the invite store — the only capability material policy/
 # ever held — now lives at `<store-root>/.invites/`, outside every workspace bind
-# (`runtime_kernel.mounts.workspace_binds` emits one subpath bind per mounted workspace and never the
+# (`vexa_runtime.spec.mounts.workspace_binds` emits one subpath bind per mounted workspace and never the
 # store root). What is left here is the member roster, which travels with the workspace on purpose,
 # and for it this guard remains what it always was: a heal that undoes a turn's writes.
 _PLATFORM_COMMITTER_EMAIL = "platform@vexa.ai"

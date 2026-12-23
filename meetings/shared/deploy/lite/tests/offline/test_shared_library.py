@@ -6,7 +6,7 @@ import runpy
 from pathlib import Path
 
 LITE = Path(__file__).resolve().parents[2]
-SERVICES = {"admin-api": "/app/admin-api/src", "runtime": "/app/runtime/src",
+SERVICES = {"admin-api": "/app/admin-api/src", "runtime": "/app/runtime",
             "meeting-api": "/app/meeting-api/src", "gateway": "/app/gateway"}
 
 
@@ -22,5 +22,5 @@ def test_each_meetings_service_finds_its_own_source_first_and_the_library_after_
 
 def test_the_runtime_launcher_reads_the_runtimes_files_from_the_first_entry():
     source = runpy.run_path(str(LITE / "bin" / "vexa-runtime"))["runtime_source"]
-    assert source({"PYTHONPATH": "/app/runtime/src:/app/shared"}) == "/app/runtime/src"
-    assert source({}) == "/app/runtime/src"
+    assert source({"PYTHONPATH": "/app/runtime:/app/shared"}) == "/app/runtime"
+    assert source({}) == "/app/runtime"

@@ -4,7 +4,7 @@
 # Boots from VEXA_BOT_CONFIG (invocation.v1, platform="discord"), joins a Discord voice channel
 # over the DAVE/E2EE voice-gateway receive path (dave_voice/), receives per-speaker audio,
 # transcribes, and reports lifecycle.v1 / transcript.v1 / acts.v1 — the runtime.v1 `discord-bot`
-# profile execs this image with no command (see meetings/runtime/src/runtime_kernel/profiles.py).
+# profile execs this image with no command (see meetings/runtime/vexa_runtime/profiles/deployment.py).
 #
 # Python 3.12, not later: dave_voice/opus_decode.py and discord_bot/audio.py use the standard library's
 # `audioop`, which 3.13 removed.

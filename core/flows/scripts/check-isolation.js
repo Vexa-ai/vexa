@@ -40,7 +40,7 @@ for (const f of pyFiles(join(ROOT, "src", "flows"))) {
 for (const pkg of ["flows_steps", "flows_defs"]) {
   for (const f of pyFiles(join(ROOT, "src", pkg))) {
     for (const mod of topImports(readFileSync(f, "utf8"))) {
-      if (["meeting_api","agent","runtime_kernel","control_plane"].includes(mod))
+      if (["meeting_api","agent","vexa_runtime","control_plane"].includes(mod))
         bad.push(`${f.slice(ROOT.length + 1)} → ${mod} (domains are HTTP-only from steps)`);
     }
   }

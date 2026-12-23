@@ -16,7 +16,7 @@
  *
  * The v0.12 Python packages and their src/ module names. A package is a pyproject.toml over a src/,
  * and a package may hold MORE THAN ONE top-level module — every one of them is a sibling name:
- *   runtime_kernel · vexa_gateway · conformance · meeting_api ·
+ *   vexa_runtime · vexa_transcription · vexa_shared · vexa_gateway · conformance · meeting_api ·
  *   admin_api · identity_core · agent_api ·
  *   core/flows, one package over seven: flows · flows_defs · flows_integrations · flows_schema ·
  *     flows_steps · flows_timeline · flows_worker
@@ -25,7 +25,7 @@
  * Why a curated allowed-edges table instead of reading pyproject `dependencies`: the only legit
  * cross-package edges (conformance → vexa_gateway, conformance → meeting_api) are wired
  * via pytest `pythonpath`, NOT declared as pip dependencies — so the table is the authority.
- * runtime_kernel must import NOTHING from the others (kernel depends on nothing above).
+ * vexa_runtime must import NOTHING from the others but the shared library, which imports none of them.
  */
 import { readdirSync, readFileSync, existsSync, statSync } from "node:fs";
 import { join, relative, dirname, sep } from "node:path";
@@ -267,11 +267,9 @@ if (mode === "graph") {
   }
   for (const n of Object.keys(adj)) if (!color[n]) { if (dfs(n)) break; if (cycle) break; }
   if (cycle) bad.push(`cycle: ${cycle}`);
-  // 3) runtime_kernel must depend on NOTHING above (no outgoing edges at all).
-  for (const kernel of ["runtime_kernel", "vexa_runtime"]) {
-    const above = (adj[kernel] || []).filter((m) => m !== SHARED_LIBRARY);
-    if (above.length) bad.push(`${kernel} must import nothing above — found: ${above.join(", ")}`);
-  }
+  // 3) vexa_runtime must depend on NOTHING above it; the shared library stands below.
+  const above = (adj["vexa_runtime"] || []).filter((m) => m !== SHARED_LIBRARY);
+  if (above.length) bad.push(`vexa_runtime must import nothing above — found: ${above.join(", ")}`);
 
   if (bad.length) { console.error("❌ PY-GRAPH VIOLATION:\n  " + bad.join("\n  ")); process.exit(1); }
   const list = [...edges].sort().join(", ") || "(none — all packages self-contained)";

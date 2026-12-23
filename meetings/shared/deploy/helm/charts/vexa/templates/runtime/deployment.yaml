@@ -279,6 +279,11 @@ spec:
               value: {{ if $sandbox.enabled }}{{ $sandbox.localhostProfile | default "vexa/seccomp-userns.json" | quote }}{{ else }}{{ $bot.seccompProfile | default "" | quote }}{{ end }}
             - name: RUNTIME_K8S_AGENT_WORKER_SECCOMP_PROFILE
               value: {{ $worker.seccompProfile | default "" | quote }}
+            {{- with .Values.runtime.botKeysConfigMap }}
+            # The ConfigMap whose list of trusted bundle keys each bot gets in place of its image's.
+            - name: RUNTIME_K8S_BOT_KEYS_CONFIGMAP
+              value: {{ . | quote }}
+            {{- end }}
             # A toleration with no key, or for a control-plane/system taint, is refused unless this
             # is true (runtime-wide and per class alike).
             - name: RUNTIME_K8S_ALLOW_BROAD_TOLERATIONS

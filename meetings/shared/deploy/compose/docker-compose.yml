@@ -442,8 +442,8 @@ services:
 
   runtime:
     build:
-      context: ../../../runtime
-      dockerfile: Dockerfile
+      context: ../../../..
+      dockerfile: meetings/runtime/Dockerfile
     image: vexaai/vexa-runtime:${IMAGE_TAG:-dev}
     # The runtime spawns bot containers via the host Docker socket (DockerBackend → socket API,
     # requests_unixsocket — no docker CLI in the image, like main). It runs as the unprivileged uid

@@ -293,7 +293,7 @@ up: preflight retired-settings storage-up
 	echo "Starting Vexa Lite ($$IMG)..."; \
 	docker rm -f $(APP_CONTAINER) 2>/dev/null || true; \
 	docker run -d --name $(APP_CONTAINER) --shm-size=2g --network $(NETWORK) --restart unless-stopped \
-		--security-opt seccomp="$(ROOT)/meetings/runtime/src/runtime_kernel/seccomp-userns.json" \
+		--security-opt seccomp="$(ROOT)/meetings/runtime/vexa_runtime/backends/process/seccomp-userns.json" \
 		--env-file $(ENV_FILE) \
 		-v $(STATE_VOLUME):/var/lib/vexa/state \
 		-p $(PUBLISH_ON)$(HOST_GATEWAY_PORT):8056 -p $(PUBLISH_ON)$(HOST_DASHBOARD_PORT):3001 -p $(PUBLISH_ON)$(HOST_AGENT_PORT):8100 \

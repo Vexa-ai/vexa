@@ -85,7 +85,6 @@ export const REFERENCE_SCOPES = [
   "meetings/bot/entrypoint.sh",
   "meetings/meeting-api/src/",
   "meetings/meeting-api/vexa_meeting_api/",
-  "meetings/runtime/src/",
   "meetings/runtime/vexa_runtime/",
   "meetings/shared/deploy/compose/",
   "meetings/shared/deploy/helm/",

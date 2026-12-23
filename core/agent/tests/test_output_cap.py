@@ -68,8 +68,8 @@ def test_openai_agent_sends_the_cap_as_max_tokens_on_the_wire(tmp_path, monkeypa
 
 def test_the_runtime_forwards_the_cap_into_every_worker():
     import re
-    src = (Path(__file__).resolve().parents[3] / "meetings" / "runtime" / "src" / "runtime_kernel"
-           / "workload_env.py").read_text()
+    src = (Path(__file__).resolve().parents[3] / "meetings" / "runtime" / "vexa_runtime"
+           / "spec" / "env.py").read_text()
     forward = src[src.index("WORKER_FORWARD_ENV = ("):]
     forward = forward[: forward.index("\n)\n")]
     assert re.search(r'"VEXA_AGENT_MAX_OUTPUT_TOKENS"', forward)
@@ -81,7 +81,7 @@ def test_every_place_that_names_the_cap_says_what_codex_does_with_it():
     import json
     agent = Path(__file__).resolve().parents[1]
     for f in (agent / "control_plane" / "config.v1.json",
-              agent.parents[1] / "meetings" / "runtime" / "src" / "runtime_kernel" / "config.v1.json"):
+              agent.parents[1] / "meetings" / "runtime" / "vexa_runtime" / "service" / "config.v1.json"):
         row = next(k for k in json.loads(f.read_text())["keys"]
                    if k["key"] == "VEXA_AGENT_MAX_OUTPUT_TOKENS")
         assert "codex does not read it" in row["description"], f

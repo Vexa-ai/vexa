@@ -101,7 +101,7 @@ _POLICY_ALLOW = (POLICY_DIR,)
 # and migration in another service for state agent-api already owns. The store-root dot-namespace is
 # what agent-api already uses for capability material (``.invites/``, ``.attached/``): every
 # enumerator skips it, and the runtime binds one subpath per mounted workspace and never the store
-# root (``runtime_kernel.mounts.workspace_binds``), so it is not merely unwritten by a worker, it is
+# root (``vexa_runtime.spec.mounts.workspace_binds``), so it is not merely unwritten by a worker, it is
 # not present in one. Nothing a caller route or an agent turn can reach writes it.
 #
 # THE TREE KEEPS A MIRROR. The platform still writes ``policy/*.json`` into the workspace and commits
@@ -177,7 +177,7 @@ ADOPTION_RECORD = f"{POLICY_STORE_DIR}/_tree_adoption.json"
 # So: ``<store-root>/.invites/<workspace_id>.json``, in the store's dot-namespace — the same
 # convention ``.attached/`` already uses, and one every enumerator here already skips. The runtime
 # binds ONE SUBPATH PER MOUNTED WORKSPACE and never the store root
-# (``runtime_kernel.mounts.workspace_binds``: *"a mount AT the root would re-expose the whole store —
+# (``vexa_runtime.spec.mounts.workspace_binds``: *"a mount AT the root would re-expose the whole store —
 # never emit it"*), so this path is not merely unwritten by a worker, it is not present in one.
 INVITE_STORE_DIR = ".invites"
 

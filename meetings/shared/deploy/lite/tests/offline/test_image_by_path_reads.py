@@ -92,7 +92,7 @@ def _requirements():
 def test_the_scan_sees_the_reads_it_exists_for():
     required = {img for _src, img in _requirements()}
     assert "/app/agent/mcp.tools.v1.json" in required
-    assert "/app/runtime/src/runtime_kernel/config.v1.json" in required
+    assert "/app/runtime/vexa_runtime/service/config.v1.json" in required
 
 
 def test_a_package_with_its_tests_inside_is_copied_without_them():

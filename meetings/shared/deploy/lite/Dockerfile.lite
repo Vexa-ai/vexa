@@ -209,7 +209,7 @@ RUN cd /tmp/mcp && uv venv --python 3.12 /opt/venvs/mcp \
 RUN rm -rf /tmp/admin /tmp/runtime /tmp/meeting /tmp/gateway /tmp/agent /tmp/mcp
 
 # The agent worker is the ONE venv exec'd as a NON-ROOT per-subject uid (the runtime process
-# backend's POSIX tenant isolation — meetings/runtime/src/runtime_kernel/isolation.py). Its interpreter
+# backend's POSIX tenant isolation — meetings/runtime/vexa_runtime/backends/process/ids.py). Its interpreter
 # is the uv-managed CPython under /root/.local (uv installs managed pythons under HOME), and /root
 # is 0700 — so the sandbox uid cannot TRAVERSE /root to exec python: every dispatch dies with
 # "Permission denied" (exit 126) and respawns forever ("starting agent"). Grant traverse-only: the
@@ -235,8 +235,8 @@ RUN mkdir -p /etc/claude-code && \
 COPY meetings/shared/library/vexa_shared /app/shared/vexa_shared
 # admin-api  (PYTHONPATH=/app/admin-api/src:/app/shared)
 COPY meetings/identity/src /app/admin-api/src
-# runtime    (PYTHONPATH=/app/runtime/src:/app/shared)
-COPY meetings/runtime/src /app/runtime/src
+# runtime    (PYTHONPATH=/app/runtime:/app/shared)
+COPY meetings/runtime/vexa_runtime /app/runtime/vexa_runtime
 # gateway    (PYTHONPATH=/app/gateway:/app/shared; repo_root walk-up == /app/gateway)
 COPY --exclude=**/tests meetings/gateway/vexa_gateway /app/gateway/vexa_gateway
 # THE ROUTE MANIFESTS, at their repo-relative paths under /app/gateway (A1). The edge no longer

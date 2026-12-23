@@ -1,5 +1,5 @@
 """An in-memory stand-in for the four Kubernetes API calls the K8sBackend makes (create a Pod or a
-Secret, get a Pod, list Pods by label, delete a Pod), installed in place of ``k8s_backend._api``.
+Secret, get a Pod, list Pods by label, delete a Pod), installed in place of ``api_server.call``.
 
 It answers the way the API server does — 201 with the stored object (a uid added), 409
 AlreadyExists, 200 or 404 Status objects — and records every call, so a test asserts both what
@@ -10,9 +10,9 @@ import copy
 import re
 from typing import Optional
 
-from runtime_kernel import k8s_backend
+from vexa_runtime.backends.k8s import api_server
 
-_PATH = re.compile(r"^/api/v1/namespaces/(?P<ns>[^/]+)/(?P<res>pods|secrets)(?:/(?P<name>[^/]+))?$")
+_PATH = re.compile(r"^/api/v1/namespaces/(?P<ns>[^/]+)/(?P<res>pods|secrets|configmaps)(?:/(?P<name>[^/]+))?$")
 
 
 def _status(code: int, reason: str, message: str) -> dict:
@@ -36,6 +36,7 @@ class FakeApi:
                  uid: Optional[str] = None) -> None:
         self.pods: dict[str, dict] = {}
         self.secrets: list[dict] = []
+        self.config_maps: dict[str, dict] = {}
         self.calls: list[tuple[str, str, Optional[dict], Optional[dict]]] = []
         self.namespaces: list[str] = []
         #: labelSelector → items, answered as given (instead of filtering the stored Pods).
@@ -59,15 +60,15 @@ class FakeApi:
         return [(c[1].rsplit("/", 1)[1], c[3]) for c in self.calls if c[0] == "DELETE"]
 
     def install(self, monkeypatch) -> "FakeApi":
-        monkeypatch.setattr(k8s_backend, "_api", self)
-        monkeypatch.setattr(k8s_backend, "_sa_namespace", lambda: "sa-ns")
+        monkeypatch.setattr(api_server, "call", self)
+        monkeypatch.setattr(api_server, "namespace", lambda: "sa-ns")
         return self
 
     def __call__(self, method: str, path: str, *, body: Optional[dict] = None,
                  params: Optional[dict] = None) -> tuple[int, dict]:
         self.calls.append((method, path, copy.deepcopy(params), copy.deepcopy(body)))
         m = _PATH.match(path)
-        assert m, f"not a core v1 namespaced pods/secrets path: {path}"
+        assert m, f"not a core v1 namespaced path of the backend's: {path}"
         ns, res, name = m["ns"], m["res"], m["name"]
         self.namespaces.append(ns)
         if (method, res) in self.fail:
@@ -85,6 +86,10 @@ class FakeApi:
             obj.setdefault("status", {"phase": "Pending"})
             self.pods[meta["name"]] = obj
             return 201, copy.deepcopy(obj)
+        if method == "GET" and res == "configmaps" and name is not None:
+            if name in self.config_maps:
+                return 200, copy.deepcopy(self.config_maps[name])
+            return 404, _status(404, "NotFound", f'configmaps "{name}" not found')
         if method == "GET" and res == "pods" and name is not None:
             if name in self.pods:
                 return 200, copy.deepcopy(self.pods[name])

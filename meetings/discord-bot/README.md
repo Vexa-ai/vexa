@@ -6,7 +6,7 @@ Python, not TypeScript, because the hard part is protocol work the rest of the t
 
 ## Why a second language for one platform
 
-`meetings/runtime`'s `WorkloadSpec.profile` is opaque (`runtime.v1`) — the kernel already resolves `meeting-bot` and `agent` to different image/command pairs (`runtime_kernel/profiles.py`). A third profile, `discord-bot`, pointed at its own Python image, is a drop-in, not an architectural exception (`meetings/runtime/README.md`, `meetings/runtime/src/runtime_kernel/README.md`).
+`meetings/runtime`'s `WorkloadSpec.profile` is opaque (`runtime.v1`) — the kernel already resolves `meeting-bot` and `agent` to different image/command pairs (`vexa_runtime/profiles/deployment.py`). A third profile, `discord-bot`, pointed at its own Python image, is a drop-in, not an architectural exception (`meetings/runtime/README.md`, `meetings/runtime/vexa_runtime/README.md`).
 
 ## Wire contracts (same seams every meeting-bot kind speaks)
 

@@ -107,7 +107,7 @@ display (cookie only it holds) and audio daemon. There is no shared screen, so n
 Each bot's browser runs with Chromium's sandbox, and with none of the bot's own environment. The
 sandbox is built on user namespaces, which Docker's default seccomp profile refuses, so `make up`
 starts the container under
-[`seccomp-userns.json`](../../../runtime/src/runtime_kernel/seccomp-userns.json): Docker Engine
+[`seccomp-userns.json`](../../../runtime/vexa_runtime/backends/process/seccomp-userns.json): Docker Engine
 29.6.2's default profile ([moby/profiles](https://github.com/moby/profiles), Apache-2.0) with one
 rule added, letting a process without `CAP_SYS_ADMIN` call `clone`/`unshare` for new namespaces and
 `chroot` inside one. Only the bots keep that: every service starts through `bin/no-user-namespaces`,

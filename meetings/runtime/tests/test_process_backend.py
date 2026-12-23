@@ -17,8 +17,9 @@ import time
 
 import pytest
 
-from runtime_kernel.process_backend import ProcessBackend, _log_dir
-from runtime_kernel.profiles import Runnable
+from vexa_runtime.backends.process.backend import ProcessBackend
+from vexa_runtime.backends.process.output import log_dir
+from vexa_runtime.profiles.runnable import Runnable
 
 
 def _py(code: str) -> Runnable:
@@ -79,18 +80,18 @@ def _start_and_wait(backend: ProcessBackend, workload_id: str, runnable: Runnabl
 def test_log_dir_defaults_under_tempdir(monkeypatch):
     monkeypatch.delenv("PROCESS_LOG_DIR", raising=False)
     monkeypatch.setattr(os, "geteuid", lambda: 501)
-    assert _log_dir() == os.path.join(tempfile.gettempdir(), "vexa-workloads")
+    assert log_dir() == os.path.join(tempfile.gettempdir(), "vexa-workloads")
 
 
 def test_a_root_runtimes_log_dir_is_never_the_shared_tmp(monkeypatch):
     monkeypatch.delenv("PROCESS_LOG_DIR", raising=False)
     monkeypatch.setattr(os, "geteuid", lambda: 0)
-    assert _log_dir() == "/var/lib/vexa-runtime/logs"
+    assert log_dir() == "/var/lib/vexa-runtime/logs"
 
 
 def test_log_dir_env_override(monkeypatch, tmp_path):
     monkeypatch.setenv("PROCESS_LOG_DIR", str(tmp_path / "wl"))
-    assert _log_dir() == str(tmp_path / "wl")
+    assert log_dir() == str(tmp_path / "wl")
 
 
 # ── capture + failure tail ────────────────────────────────────────────────────────────────────────
@@ -103,7 +104,7 @@ def test_failed_spawn_output_lands_in_log_file_and_error_tail(monkeypatch, tmp_p
         backend, "w-crash",
         _py("import sys; print('boom-stdout'); sys.stderr.write('boom-stderr\\n'); sys.exit(3)"),
     )
-    with caplog.at_level(logging.ERROR, logger="runtime_kernel.process"):
+    with caplog.at_level(logging.ERROR, logger="vexa_runtime.process"):
         assert backend.exit_code(h) == 3
 
     text = (tmp_path / "w-crash.log").read_text()
@@ -122,7 +123,7 @@ def test_failure_tail_logged_once(monkeypatch, tmp_path, caplog):
     monkeypatch.setenv("PROCESS_LOG_DIR", str(tmp_path))
     backend = ProcessBackend()
     h = _start_and_wait(backend, "w-poll", _py("raise SystemExit(1)"))
-    with caplog.at_level(logging.ERROR, logger="runtime_kernel.process"):
+    with caplog.at_level(logging.ERROR, logger="vexa_runtime.process"):
         for _ in range(3):
             assert backend.exit_code(h) == 1
     assert len([r for r in caplog.records if r.levelno == logging.ERROR]) == 1
@@ -132,7 +133,7 @@ def test_clean_exit_captures_output_without_error(monkeypatch, tmp_path, caplog)
     monkeypatch.setenv("PROCESS_LOG_DIR", str(tmp_path))
     backend = ProcessBackend()
     h = _start_and_wait(backend, "w-ok", _py("print('all fine')"))
-    with caplog.at_level(logging.WARNING, logger="runtime_kernel.process"):
+    with caplog.at_level(logging.WARNING, logger="vexa_runtime.process"):
         assert backend.exit_code(h) == 0
     assert "all fine" in (tmp_path / "w-ok.log").read_text()  # captured even on success
     assert not caplog.records
@@ -143,7 +144,7 @@ def test_backend_initiated_stop_is_not_reported_as_failure(monkeypatch, tmp_path
     monkeypatch.setenv("PROCESS_LOG_DIR", str(tmp_path))
     backend = ProcessBackend()
     h = backend.start("w-stop", _py("import time; time.sleep(30)"), {})
-    with caplog.at_level(logging.ERROR, logger="runtime_kernel.process"):
+    with caplog.at_level(logging.ERROR, logger="vexa_runtime.process"):
         backend.terminate(h)
         h._impl.wait(timeout=10)
         code = backend.exit_code(h)
@@ -158,7 +159,7 @@ def test_unwritable_log_dir_falls_back_to_devnull(monkeypatch, tmp_path, caplog)
     blocker.write_text("file, not dir")
     monkeypatch.setenv("PROCESS_LOG_DIR", str(blocker / "sub"))
     backend = ProcessBackend()
-    with caplog.at_level(logging.WARNING, logger="runtime_kernel.process"):
+    with caplog.at_level(logging.WARNING, logger="vexa_runtime.process"):
         h = _start_and_wait(backend, "w-nolog", _py("raise SystemExit(2)"))
         assert backend.exit_code(h) == 2
     assert any("cannot capture output" in r.getMessage() for r in caplog.records)
@@ -190,7 +191,7 @@ def test_self_exit_reaps_whole_group(monkeypatch, tmp_path, caplog):
     child_pids = _read_pids(f1, f2)
     assert all(_alive(p) for p in child_pids)    # precondition: children outlived the leader
 
-    with caplog.at_level(logging.ERROR, logger="runtime_kernel.process"):
+    with caplog.at_level(logging.ERROR, logger="vexa_runtime.process"):
         assert backend.exit_code(h) == 1         # first observation triggers the group sweep
     backend.cleanup(h)
 
@@ -234,7 +235,7 @@ def test_childless_workload_reap_is_silent(monkeypatch, tmp_path, caplog):
     monkeypatch.setenv("PROCESS_LOG_DIR", str(tmp_path))
     backend = ProcessBackend()
     h = _start_and_wait(backend, "w-lonely", _py("import sys; sys.exit(0)"))
-    with caplog.at_level(logging.ERROR, logger="runtime_kernel.process"):
+    with caplog.at_level(logging.ERROR, logger="vexa_runtime.process"):
         assert backend.exit_code(h) == 0
         backend.cleanup(h)
     assert not [r for r in caplog.records if r.levelno == logging.ERROR]
@@ -252,7 +253,7 @@ def test_workload_env_still_layered_over_process_env(monkeypatch, tmp_path):
     assert "from-spec" in (tmp_path / "w-env.log").read_text()
 
 
-# ── a root runtime never starts a root child (H6/H7 on Lite) ───────────────────────────────────────
+# ── a root runtime never starts a root child ───────────────────────────────────────
 # What a real root runtime does is proven in test_isolation_root.py (run as root). Here the runtime
 # only BELIEVES it is root (geteuid patched): every isolation step that needs root then fails, and the
 # spawn must be refused — never degraded to a child that keeps the runtime's identity.
@@ -277,11 +278,11 @@ def _as_root(monkeypatch, tmp_path):
     {"VEXA_OWNER": "17", "VEXA_MOUNTS": '[{"slug": "s", "path": "/workspaces/17"}]'},
 ])
 def test_a_root_runtime_refuses_a_child_it_cannot_isolate(monkeypatch, tmp_path, caplog, env):
-    from runtime_kernel.isolation import IsolationRefused
+    from vexa_runtime.backends.process.errors import IsolationRefused
 
     spawned = _as_root(monkeypatch, tmp_path)
     backend = ProcessBackend(homes_root=str(tmp_path / "homes"))
-    with caplog.at_level(logging.ERROR, logger="runtime_kernel.process"):
+    with caplog.at_level(logging.ERROR, logger="vexa_runtime.process"):
         with pytest.raises(IsolationRefused):
             backend.start("w-refused", _py("print('ran')"), env)
     assert spawned == []

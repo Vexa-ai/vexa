@@ -16,14 +16,15 @@ import pytest
 from pydantic import ValidationError
 from referencing import Registry, Resource
 
-import runtime_kernel.k8s_backend as k8s_backend
-from runtime_kernel import Runtime
-from runtime_kernel.docker_backend import DockerBackend
-from runtime_kernel.k8s_backend import build_pod
-from runtime_kernel.models import WorkloadSpec
-from runtime_kernel.pod_scheduling import MAX_AVOID_NODES, apply_avoid_nodes
-from runtime_kernel.process_backend import ProcessBackend
-from runtime_kernel.profiles import NODE_NAME_ENV, Runnable
+import vexa_runtime.backends.k8s.backend as k8s_backend
+from vexa_runtime import Runtime
+from vexa_runtime.backends.docker.backend import DockerBackend
+from vexa_runtime.backends.k8s.pod import build_pod
+from vexa_runtime.spec.shapes import MAX_AVOID_NODES, WorkloadSpec
+from vexa_runtime.backends.k8s.affinity import apply_avoid_nodes
+from vexa_runtime.backends.process.backend import ProcessBackend
+from vexa_runtime.profiles.deployment import NODE_NAME_ENV
+from vexa_runtime.profiles.runnable import Runnable
 
 from _profiles import agent, bot
 
@@ -122,7 +123,7 @@ def test_it_merges_with_affinity_already_on_the_pod():
 
 def test_the_profiles_own_placement_still_applies():
     from dataclasses import replace
-    from runtime_kernel.pod_scheduling import PodScheduling
+    from vexa_runtime.backends.k8s.placement import PodScheduling
     runnable = replace(bot(), scheduling=PodScheduling(node_selector={"pool": "bots"},
                                                        priority_class_name="vexa-bots"))
     spec = _pod(runnable, avoid=NODES)["spec"]

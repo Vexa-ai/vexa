@@ -199,7 +199,7 @@ check_sb "$RENDER" RUNTIME_K8S_BOT_SECCOMP_PROFILE '"vexa/seccomp-userns.json"'
 check_sb "$RENDER" RUNTIME_K8S_AGENT_WORKER_SECCOMP_PROFILE '""'
 for want in 'automountServiceAccountToken: false' 'runAsUser: 0' 'allowPrivilegeEscalation: false' \
             'readOnlyRootFilesystem: true' 'drop: \["ALL"\]' 'path: "/var/lib/kubelet/seccomp"' \
-            'type: DirectoryOrCreate' 'cp /app/src/runtime_kernel/seccomp-userns.json' \
+            'type: DirectoryOrCreate' 'cp /app/vexa_runtime/backends/process/seccomp-userns.json' \
             'dest="/host-seccomp/vexa/seccomp-userns.json"' 'image: "vexaai/vexa-runtime:'; do
   grep -qE -- "$want" <<< "$DS" || { echo "  FAIL: bot-seccomp DaemonSet lacks: $want"; sb_ok=0; }
 done
@@ -819,7 +819,7 @@ AZ=(--set storage.backend=azure --set storage.azure.container=tapes)
 NO_S3=(--set storage.s3.endpoint= --set storage.s3.bucket= --set storage.s3.existingSecret=)
 AZ_ID="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${AZ[@]}" "${NO_S3[@]}" \
   --set storage.azure.accountUrl=https://acct.blob.core.windows.net --set meetingApi.serviceAccountName=vexa-recordings \
-  --set-string 'meetingApi.podLabels.azure\.workload\.identity/use=true' --show-only templates/deployment-meeting-api.yaml)"
+  --set-string 'meetingApi.podLabels.azure\.workload\.identity/use=true' --show-only templates/meeting-api/deployment.yaml)"
 if grep -A1 'name: STORAGE_BACKEND$' <<< "$AZ_ID" | has 'value: "azure"' \
    && grep -A1 'name: AZURE_STORAGE_CONTAINER$' <<< "$AZ_ID" | has 'value: "tapes"' \
    && grep -A1 'name: AZURE_STORAGE_ACCOUNT_URL$' <<< "$AZ_ID" | has 'value: "https://acct.blob.core.windows.net"' \
@@ -828,7 +828,7 @@ if grep -A1 'name: STORAGE_BACKEND$' <<< "$AZ_ID" | has 'value: "azure"' \
   echo "  OK: storage.backend=azure renders with a workload identity and no storage.s3"
 else echo "  FAIL: storage.backend=azure with a workload identity is not wired"; fail=1; fi
 AZ_KEY="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${AZ[@]}" \
-  --set storage.azure.existingSecret=vexa-azure --show-only templates/deployment-meeting-api.yaml)"
+  --set storage.azure.existingSecret=vexa-azure --show-only templates/meeting-api/deployment.yaml)"
 if grep -A5 'name: AZURE_STORAGE_CONNECTION_STRING$' <<< "$AZ_KEY" | tr -d '\n' | has -E 'secretKeyRef:[[:space:]]+name: "vexa-azure"' \
    && has 'name: MINIO_BUCKET' <<< "$AZ_KEY"; then
   echo "  OK: storage.azure.existingSecret is read by secretKeyRef, beside storage.s3"
@@ -853,7 +853,7 @@ for store in "azure --set storage.azure.container=tapes --set storage.azure.acco
     "${NO_S3[@]}" --set-string meetingApi.botAuthenticated=true --set storage.backend=$store
 done
 GCS="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${NO_S3[@]}" --set storage.backend=gcs \
-  --set storage.gcs.bucket=tapes --set meetingApi.serviceAccountName=vexa-recordings --show-only templates/deployment-meeting-api.yaml)"
+  --set storage.gcs.bucket=tapes --set meetingApi.serviceAccountName=vexa-recordings --show-only templates/meeting-api/deployment.yaml)"
 if grep -A1 'name: STORAGE_BACKEND$' <<< "$GCS" | has 'value: "gcs"' \
    && grep -A1 'name: GCS_BUCKET$' <<< "$GCS" | has 'value: "tapes"' \
    && has 'serviceAccountName: "vexa-recordings"' <<< "$GCS" && ! has -E 'name: (S3|MINIO|AZURE_STORAGE)_' <<< "$GCS"; then
@@ -1410,7 +1410,7 @@ HOOK="$(helm template vexa "$HOOK_CHART/vexa" -n vexa -f "$CHART/values-test.yam
 rm -rf "$HOOK_CHART"
 hook_job="$(awk 'BEGIN{RS="\n---\n"} /kind: Job/ && /name: vexa-vexa-postgres-password\n/' <<< "$HOOK")"
 hook_role="$(awk 'BEGIN{RS="\n---\n"} /kind: Role\n/ && /name: vexa-vexa-postgres-password\n/' <<< "$HOOK")"
-if grep -q 'command: \["python", "-m", "runtime_kernel.pg_password_rotate"\]' <<< "$hook_job" \
+if grep -q 'command: \["python", "-m", "vexa_runtime.ops.pg_password_rotate"\]' <<< "$hook_job" \
    && grep -q 'image: "vexaai/vexa-runtime:' <<< "$hook_job" && ! grep -q 'kubectl ' <<< "$hook_job" \
    && grep -q 'serviceAccountName: vexa-vexa-postgres-password' <<< "$hook_job" \
    && grep -A1 'name: CONSUMERS' <<< "$hook_job" | grep -q 'vexa-vexa-flows-worker'; then
@@ -2705,6 +2705,14 @@ tb "no runtime.tts → an empty TTS_SERVICE_URL and no TTS_API_TOKEN" \
   '[ "$(envval TTS_SERVICE_URL "$CK_A")" = "\"\"" ] && ! grep -q "name: TTS_API_TOKEN" "$ckf/A.yaml"'
 tb "runtime.tts reaches the runtime, the token by Secret reference" \
   '[ "$(envval TTS_SERVICE_URL "$(cat "$ckf/TTS.yaml")")" = "\"http://tts:8880\"" ] && grep -A4 "name: TTS_API_TOKEN" "$ckf/TTS.yaml" | grep -q "name: \"my-tts\""'
+# The operator's list of trusted bundle keys: one named ConfigMap, and nothing at all when none is named.
+ck --set runtime.botKeysConfigMap=my-bot-keys > "$ckf/KEYS.yaml"
+tb "no runtime.botKeysConfigMap: no setting and no right to read a ConfigMap" \
+  '! grep -qE "RUNTIME_K8S_BOT_KEYS_CONFIGMAP|\"configmaps\"" "$ckf/A.yaml"'
+tb "runtime.botKeysConfigMap names the ConfigMap to the runtime" \
+  '[ "$(envval RUNTIME_K8S_BOT_KEYS_CONFIGMAP "$(cat "$ckf/KEYS.yaml")")" = "\"my-bot-keys\"" ]'
+tb "the runtime may get that one ConfigMap and do nothing else with any" \
+  '[ "$(grep -A2 "resources: .\"configmaps\"" "$ckf/KEYS.yaml" | tr -s " \n" " ")" = " resources: [\"configmaps\"] resourceNames: [\"my-bot-keys\"] verbs: [\"get\"] " ]'
 # GET /version answers the release the chart names, whatever tag the images carry.
 VER_OUT="$(ck --set global.imageTag=vOTHER)"
 APP_VER="$(sed -n 's/^appVersion: *"\(.*\)"$/\1/p' "$CHART/Chart.yaml")"

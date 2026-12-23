@@ -1,7 +1,7 @@
 {{- /*
 The seccomp profile meeting bots run under (runtime.botSandbox), written onto every node bots may
 land on. Bot Pods name it as a Localhost profile; the kubelet reads it from its seccomp root. The
-file comes from the runtime image (runtime_kernel/seccomp-userns.json, with its Apache-2.0 licence
+file comes from the runtime image (vexa_runtime/backends/process/seccomp-userns.json, with its Apache-2.0 licence
 beside it), so the chart carries no copy of its own. Root only to write into the root-owned kubelet
 directory: no capability, no privilege escalation, a read-only root filesystem.
 */ -}}
@@ -55,8 +55,8 @@ spec:
               dest="/host-seccomp/{{ $profile }}"
               dir="$(dirname "$dest")"
               mkdir -p "$dir"
-              cp /app/src/runtime_kernel/seccomp-userns.json "$dest.tmp"
-              cp /app/src/runtime_kernel/seccomp-userns.LICENSE.txt "$dir/seccomp-userns.LICENSE.txt"
+              cp /app/vexa_runtime/backends/process/seccomp-userns.json "$dest.tmp"
+              cp /app/vexa_runtime/backends/process/seccomp-userns.LICENSE.txt "$dir/seccomp-userns.LICENSE.txt"
               mv -f "$dest.tmp" "$dest"
               echo "installed the meeting-bot seccomp profile at {{ $installer.kubeletSeccompDir }}/{{ $profile }}"
               exec sleep infinity

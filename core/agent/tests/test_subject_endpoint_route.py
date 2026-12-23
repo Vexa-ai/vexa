@@ -9,7 +9,7 @@ VEXA_LLM_* first: the turn ran on the deployment's Qwen with the person's key at
 
 These tests run the real chain, offline: ``build_unit_env`` (the dispatch), the model proxy's
 ``confine`` (H5/W1: the route sealed for the proxy, a per-turn token in the worker's env), the
-runtime's own merge (``runtime_kernel.workload_env``, loaded from its file, so its forward list is the
+runtime's own merge (``vexa_runtime.spec.env``, loaded from its file, so its forward list is the
 live one), then ``OpenAIAgentHarness`` on the worker's env, through the proxy, with a mock provider
 recording what reaches the wire (``tests/model_proxy_chain.py``). A route's endpoint and key are read
 where they now live — the route the proxy holds — and every chain checks the worker's own env holds
@@ -46,8 +46,8 @@ DEPLOYMENT_SECRETS = ("deployment-oauth", "deployment-llm-key", "deployment-anth
 def _runtime_workload_env():
     """The runtime's env module, read from its file (stdlib-only), so the forward list and the
     merge rule under test are the ones the runtime ships rather than a copy."""
-    path = REPO / "meetings" / "runtime" / "src" / "runtime_kernel" / "workload_env.py"
-    name = "runtime_kernel_workload_env_route_test"
+    path = REPO / "meetings" / "runtime" / "vexa_runtime" / "spec" / "env.py"
+    name = "vexa_runtime_workload_env_route_test"
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec and spec.loader, path
     module = importlib.util.module_from_spec(spec)

@@ -134,7 +134,7 @@ def main() -> int:
                 failures.append(f"a bot's Chromium (pid {pid}) holds keys off the browser's list: {sorted(extra)}")
     if browsers_read < len(bots):
         failures.append(f"read {browsers_read} browser environments for {len(bots)} bots")
-    runtime = next((pid for pid, (_st, line) in procs.items() if line[1:3] == ["-m", "runtime_kernel"]), None)
+    runtime = next((pid for pid, (_st, line) in procs.items() if line[1:3] == ["-m", "vexa_runtime"]), None)
     base = filters(procs[1][0])
     if base < 0:
         print("  · bot browsers: this kernel does not report seccomp filter counts; filter check skipped")

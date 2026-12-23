@@ -1,5 +1,5 @@
 """The signed-in bot profile (prod rung MVP0): its own image, registered only when named."""
-from runtime_kernel import profiles
+from vexa_runtime.profiles import deployment as profiles
 
 
 def test_without_a_signed_in_image_the_registry_is_what_it_was(monkeypatch):

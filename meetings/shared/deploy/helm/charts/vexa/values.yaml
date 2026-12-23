@@ -945,7 +945,7 @@ runtime:
   # its sandbox is built on user namespaces, which the container runtime's default seccomp profile
   # refuses. With this on, bot Pods (non-root) run under a Localhost profile that allows them for
   # the bot's container only: Docker Engine's default profile plus that one rule
-  # (runtime_kernel/seccomp-userns.json in the runtime image; Apache-2.0, see shared/docs/licenses/THIRD_PARTY_LICENSES.md).
+  # (vexa_runtime/backends/process/seccomp-userns.json in the runtime image; Apache-2.0, see shared/docs/licenses/THIRD_PARTY_LICENSES.md).
   # Off: RuntimeDefault, and each bot logs that its browser runs without its sandbox.
   botSandbox:
     enabled: true
@@ -968,6 +968,11 @@ runtime:
       resources:
         requests: { cpu: 5m, memory: 16Mi }
         limits:   { cpu: 50m, memory: 64Mi }
+  # The name of a ConfigMap you create in the release's namespace, holding one file: the keys a meeting bot
+  # trusts for signed bundles, in the form of meetings/bot/hot/keys.json. Each bot gets it in place of the
+  # list in its image, which is empty as published. The runtime may read this one ConfigMap and no other.
+  # "" = bots keep their image's list, and the runtime reads no ConfigMap.
+  botKeysConfigMap: ""
   # Per-component override of global.topologySpreadConstraints (same shape). Applies to the runtime
   # Deployment's OWN pods (not the bot/agent Pods it spawns — those carry runtime.tolerations/
   # nodeSelector via the RUNTIME_K8S_* env below). Omit `labelSelector` and the runtime's own pod
@@ -1046,7 +1051,7 @@ agentApi:
   # agent-api holds this claim for its entire lifetime (deployment-agent-api.yaml volumes:
   # persistentVolumeClaim), and every worker Pod the runtime spawns mounts the SAME claim —
   # the runtime is configured with its name (VEXA_WORKSPACE_MOUNT_SOURCE on the runtime) and
-  # runtime_kernel/k8s_backend.py builds the worker Pod around it. ReadWriteOnce binds a volume to one NODE, so a worker scheduled
+  # vexa_runtime/backends/k8s/pod.py builds the worker Pod around it. ReadWriteOnce binds a volume to one NODE, so a worker scheduled
   # onto any other node fails Multi-Attach and the dispatch never starts; it is also why agent-api's
   # own rollout is Recreate rather than RollingUpdate (deployment-agent-api.yaml).
   # Single-node (k3s local-path) is correct on RWO. MULTI-NODE NEEDS ReadWriteMany, which also needs

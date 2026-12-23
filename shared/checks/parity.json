@@ -139,9 +139,6 @@
           "path": "meetings/meeting-api/src/meeting_api/config_preflight.py"
         },
         {
-          "path": "meetings/runtime/src/runtime_kernel/config_preflight.py"
-        },
-        {
           "path": "core/agent/services/credential-broker/src/credential_broker/config_preflight.py"
         }
       ]
@@ -694,7 +691,7 @@
           "pattern": "^const CALLBACK_LABEL = \"([^\"]+)\""
         },
         {
-          "path": "meetings/runtime/src/runtime_kernel/caller_auth.py",
+          "path": "meetings/runtime/vexa_runtime/service/caller_auth.py",
           "pattern": "^_CALLBACK_LABEL = b\"([^\"]+)\""
         },
         {
@@ -733,12 +730,12 @@
       "fact": "the header a RuntimeEvent callback carries its signature in",
       "kind": "literal",
       "enforced": true,
-      "canonical": "meetings/runtime/src/runtime_kernel/caller_auth.py — SIGNATURE_HEADER",
+      "canonical": "meetings/runtime/vexa_runtime/service/caller_auth.py — SIGNATURE_HEADER",
       "how_to_agree": "rename on both sides in one change",
       "why": "The signer writes the header and the verifier reads it, and an unread header is an unsigned callback: every one refused.",
       "sites": [
         {
-          "path": "meetings/runtime/src/runtime_kernel/caller_auth.py",
+          "path": "meetings/runtime/vexa_runtime/service/caller_auth.py",
           "pattern": "^SIGNATURE_HEADER = \"([^\"]+)\""
         },
         {
@@ -991,7 +988,7 @@
           "pattern": "INTERNAL_SECRET_PLACEHOLDERS = \\(([^)]*)\\)"
         },
         {
-          "path": "meetings/runtime/src/runtime_kernel/config.v1.json",
+          "path": "meetings/runtime/vexa_runtime/service/config.v1.json",
           "pattern": "\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]",
           "flags": "m",
           "all": true,
@@ -1576,7 +1573,7 @@
           "pattern": "VEXA_WORKSPACE_MOUNT_TARGET=\"([^\"]+)\""
         },
         {
-          "path": "meetings/runtime/src/runtime_kernel/workload_env.py",
+          "path": "meetings/runtime/vexa_runtime/spec/env.py",
           "pattern": "^DEFAULT_STORE_TARGET = \"([^\"]+)\""
         },
         {
@@ -1974,16 +1971,16 @@
       "fact": "the label every spawned workload carries and the Helm NetworkPolicies select spawned Pods by",
       "kind": "literal",
       "enforced": true,
-      "canonical": "meetings/runtime/src/runtime_kernel/k8s_backend.py — MANAGED_LABEL",
+      "canonical": "meetings/runtime/vexa_runtime/backends/k8s/backend.py — MANAGED_LABEL",
       "how_to_agree": "rename it in both backends and every NetworkPolicy in one change",
       "why": "The runtime stamps it and the chart's policies select on it. A rename on one side leaves spawned Pods outside every workload policy, silently, and only under an enforcing CNI, which CI does not have (architecture pass 4, S54).",
       "sites": [
         {
-          "path": "meetings/runtime/src/runtime_kernel/k8s_backend.py",
+          "path": "meetings/runtime/vexa_runtime/backends/k8s/pod.py",
           "pattern": "^MANAGED_LABEL = \"([^\"]+)\""
         },
         {
-          "path": "meetings/runtime/src/runtime_kernel/docker_backend.py",
+          "path": "meetings/runtime/vexa_runtime/backends/docker/container.py",
           "pattern": "^MANAGED_LABEL = \"([^\"]+)\""
         },
         {
@@ -2008,16 +2005,16 @@
       "fact": "the label key that names a spawned workload's class",
       "kind": "literal",
       "enforced": true,
-      "canonical": "meetings/runtime/src/runtime_kernel/profiles.py — CLASS_LABEL, and the agent profile's \"worker\"",
+      "canonical": "meetings/runtime/vexa_runtime/profiles/deployment.py — CLASS_LABEL, and the agent profile's \"worker\"",
       "how_to_agree": "rename the key or the worker value in the profiles, the docker backend's naming and every NetworkPolicy in one change",
       "why": "A worker is told apart from a bot only by this label: the worker policy selects it, the bot policy and meeting-api's ingress select everything without it. A renamed key or value puts workers under the bot policy, silently (architecture pass 4, S54).",
       "sites": [
         {
-          "path": "meetings/runtime/src/runtime_kernel/profiles.py",
+          "path": "meetings/runtime/vexa_runtime/profiles/runnable.py",
           "pattern": "^CLASS_LABEL = \"([^\"]+)\""
         },
         {
-          "path": "meetings/runtime/src/runtime_kernel/docker_backend.py",
+          "path": "meetings/runtime/vexa_runtime/backends/docker/container.py",
           "pattern": "\\{\"([a-z.]+)\": \"worker\""
         },
         {
@@ -2043,16 +2040,16 @@
       "fact": "the class value of an agent worker, as the runtime stamps it and the NetworkPolicies select it",
       "kind": "literal",
       "enforced": true,
-      "canonical": "meetings/runtime/src/runtime_kernel/profiles.py — the agent profile's labels",
+      "canonical": "meetings/runtime/vexa_runtime/profiles/deployment.py — the agent profile's labels",
       "how_to_agree": "rename the value in the profile, the docker backend's naming and every NetworkPolicy in one change",
       "why": "Every site's pattern names the value itself, so a site that renames it matches nothing and fails here: a renamed worker class would otherwise fall under the bot policy (architecture pass 4, S54).",
       "sites": [
         {
-          "path": "meetings/runtime/src/runtime_kernel/profiles.py",
+          "path": "meetings/runtime/vexa_runtime/profiles/deployment.py",
           "pattern": "labels=\\{CLASS_LABEL: \"(worker)\"\\}"
         },
         {
-          "path": "meetings/runtime/src/runtime_kernel/docker_backend.py",
+          "path": "meetings/runtime/vexa_runtime/backends/docker/container.py",
           "pattern": "\\{\"vexa\\.role\": \"(worker)\""
         },
         {
@@ -2212,14 +2209,14 @@
       "kind": "file-bytes",
       "enforced": true,
       "canonical": "shared/docs/licenses/moby-profiles.LICENSE.txt",
-      "how_to_agree": "copy the verbatim upstream licence beside the profile in the runtime package, so every image that carries meetings/runtime/src carries its licence",
-      "why": "runtime_kernel/seccomp-userns.json is Docker Engine's default profile with one rule added. shared/docs/licenses/ holds the verbatim upstream text (shared/docs/licenses/THIRD_PARTY_LICENSES.md); the runtime image's build context is meetings/runtime, so the copy that travels with the bytes must live there.",
+      "how_to_agree": "copy the verbatim upstream licence beside the profile in the runtime package, so every image that carries the runtime package carries its licence",
+      "why": "vexa_runtime/backends/process/seccomp-userns.json is Docker Engine's default profile with one rule added. shared/docs/licenses/ holds the verbatim upstream text (shared/docs/licenses/THIRD_PARTY_LICENSES.md); the runtime image takes the runtime package only, so the copy that travels with the bytes must live there.",
       "sites": [
         {
           "path": "shared/docs/licenses/moby-profiles.LICENSE.txt"
         },
         {
-          "path": "meetings/runtime/src/runtime_kernel/seccomp-userns.LICENSE.txt"
+          "path": "meetings/runtime/vexa_runtime/backends/process/seccomp-userns.LICENSE.txt"
         }
       ]
     },
@@ -2493,10 +2490,10 @@
           "path": "meetings/meeting-api/src/meeting_api/release_version.py"
         },
         {
-          "path": "meetings/transcription/src/transcription/release_version.py"
+          "path": "meetings/transcription/vexa_transcription/version.py"
         },
         {
-          "path": "meetings/runtime/src/runtime_kernel/release_version.py"
+          "path": "meetings/runtime/vexa_runtime/version.py"
         }
       ]
     }

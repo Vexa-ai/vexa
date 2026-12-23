@@ -42,10 +42,10 @@ and keeps Lite off both jammy apt's stale Redis 6.0.16 and source-available Redi
 
 | Artifact | Version | License | Source | Shipped in | In-image path |
 | --- | --- | --- | --- | --- | --- |
-| `seccomp/default.json` (modified) | Docker Engine `29.6.2` | Apache-2.0 | [github.com/moby/profiles](https://github.com/moby/profiles) | `vexaai/vexa-runtime`, `vexaai/vexa-lite`; installed on Kubernetes nodes by the chart | `/app/src/runtime_kernel/seccomp-userns.json` (runtime), `/app/runtime/src/runtime_kernel/seccomp-userns.json` (Lite), each with `seccomp-userns.LICENSE.txt` beside it |
+| `seccomp/default.json` (modified) | Docker Engine `29.6.2` | Apache-2.0 | [github.com/moby/profiles](https://github.com/moby/profiles) | `vexaai/vexa-runtime`, `vexaai/vexa-lite`; installed on Kubernetes nodes by the chart | `/app/vexa_runtime/backends/process/seccomp-userns.json` (runtime), `/app/runtime/vexa_runtime/backends/process/seccomp-userns.json` (Lite), each with `seccomp-userns.LICENSE.txt` beside it |
 
 **`seccomp-userns.json`** — the seccomp profile meeting bots run under:
-[`meetings/runtime/src/runtime_kernel/seccomp-userns.json`](../../../meetings/runtime/src/runtime_kernel/seccomp-userns.json)
+[`meetings/runtime/vexa_runtime/backends/process/seccomp-userns.json`](../../../meetings/runtime/vexa_runtime/backends/process/seccomp-userns.json)
 is Docker Engine 29.6.2's default profile (the Moby project's `seccomp/default.json`, as vendored
 in that release), **modified**: one rule is added, commented in the file itself, letting a process
 without `CAP_SYS_ADMIN` call `clone`/`unshare` for new namespaces and `chroot` (the kernel still

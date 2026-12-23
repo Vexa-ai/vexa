@@ -7,7 +7,7 @@ slim image from `<service>/Dockerfile`:
 | service      | build context                          | host port | entrypoint                         |
 |--------------|----------------------------------------|-----------|------------------------------------|
 | admin-api    | `meetings/identity`     | 18057     | `python -m admin_api`              |
-| runtime      | `meetings/runtime`                         | 18090     | `python -m runtime_kernel`         |
+| runtime      | `meetings/runtime`                         | 18090     | `python -m vexa_runtime`         |
 | meeting-api  | `meetings/meeting-api`   | 18080     | `python -m meeting_api`            |
 | agent-api    | `core/agent/services/agent-api`        | 18100     | `uvicorn control_plane.api`        |
 | gateway      | `meetings/gateway`        | 18056     | `python -m vexa_gateway`                |
@@ -86,7 +86,7 @@ long-running compose service.
 Each bot container is created by the runtime, not by compose, so its hardening is set there (the
 Docker API's `HostConfig`, the fields compose's `cap_drop`/`security_opt` set): every capability
 dropped, `no-new-privileges`, and a seccomp profile that lets the bot's Chromium build its sandbox
-(`meetings/runtime/src/runtime_kernel/seccomp-userns.json`: Docker's default profile plus user
+(`meetings/runtime/vexa_runtime/backends/process/seccomp-userns.json`: Docker's default profile plus user
 namespaces, for the bot's own container only). The bot image runs as a non-root uid (10002), which
 Chromium's sandbox requires; each bot logs `Chromium runs with its sandbox`, or why it does not.
 

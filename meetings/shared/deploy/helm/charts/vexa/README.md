@@ -187,7 +187,7 @@ sandbox, e.g. under `RuntimeDefault` with `botSandbox.enabled=false`).
 **OpenShift.** `restricted-v2` admits only `runtime/default` seccomp and no `hostPath`, so:
 
 1. Install the profile on the nodes yourself: a `MachineConfig` writing
-   `/var/lib/kubelet/seccomp/vexa/seccomp-userns.json` (the file is `runtime_kernel/seccomp-userns.json`
+   `/var/lib/kubelet/seccomp/vexa/seccomp-userns.json` (the file is `vexa_runtime/backends/process/seccomp-userns.json`
    in the runtime image), or the Security Profiles Operator with a `SeccompProfile` of that content —
    then set `runtime.botSandbox.localhostProfile` to the path it installs
    (`operator/<namespace>/<name>.json`). Set `runtime.botSandbox.installer.enabled=false`.

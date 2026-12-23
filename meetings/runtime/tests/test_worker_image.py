@@ -15,11 +15,11 @@ import json
 
 import pytest
 
-from runtime_kernel import Runtime
-from runtime_kernel.docker_backend import DockerBackend
-from runtime_kernel.models import WorkloadSpec
-from runtime_kernel.profiles import Runnable
-from runtime_kernel.workload_env import MountRefused
+from vexa_runtime import Runtime
+from vexa_runtime.backends.docker.backend import DockerBackend
+from vexa_runtime.spec.shapes import WorkloadSpec
+from vexa_runtime.profiles.runnable import Runnable
+from vexa_runtime.spec.env import MountRefused
 
 import _profiles
 
@@ -54,7 +54,7 @@ class FakeSession:
 def _backend(routes) -> tuple[DockerBackend, FakeSession]:
     b = DockerBackend()
     sess = FakeSession(routes)
-    b._session = sess
+    b.engine.session = sess
     return b, sess
 
 
@@ -92,7 +92,7 @@ def test_noop_when_worker_image_present():
 def test_pulls_when_worker_image_missing():
     b = DockerBackend()
     sess = PullingSession()
-    b._session = sess
+    b.engine.session = sess
     assert b.ensure_worker_image(TARGET) == TARGET
     pulls = [p for (m, p) in sess.calls if m == "POST" and p.startswith("/images/create")]
     # exactly one pull, of the WORKER repo+tag (percent-encoded query values)
@@ -103,7 +103,7 @@ def test_pulls_when_worker_image_missing():
 
 def test_pull_failure_keeps_worker_name_fail_visible():
     b = DockerBackend()
-    b._session = PullingSession(pull_status=500)
+    b.engine.session = PullingSession(pull_status=500)
     # the WORKER name comes back even though the pull failed: dispatch must fail with
     # 'No such image: …agent-worker…', NOT silently run agent-api bytes under the wrong name.
     assert b.ensure_worker_image(TARGET) == TARGET
@@ -121,7 +121,7 @@ def test_returns_target_on_exception():
             raise RuntimeError("socket gone")
 
     b = DockerBackend()
-    b._session = Boom({})
+    b.engine.session = Boom({})
     assert b.ensure_worker_image(TARGET) == TARGET  # never raises, keeps the truthful name
 
 
@@ -180,7 +180,7 @@ def test_worker_dev_mount_is_first_on_pythonpath(monkeypatch):
 
 
 def test_worker_create_spec_carries_the_dispatchs_model_route_and_nothing_of_the_runtimes(monkeypatch):
-    """H5/W1: the model route is the dispatch's (agent-api stamps the proxy and the turn's token); the
+    """The model route is the dispatch's (agent-api stamps the proxy and the turn's token); the
     runtime's own environment contributes no model key and no model route."""
     routes = {
         ("POST", "/containers/create"): FakeResp(201, body={"Id": "cid123"}),
@@ -318,7 +318,7 @@ def test_a_bot_receives_no_model_credential(monkeypatch, tmp_path):
     assert not (bot["HostConfig"].get("Binds") or [])
     worker = _create_payload(monkeypatch, _profiles.agent(TARGET), "agent-foo-chat", _SUB)
     env = dict(item.split("=", 1) for item in worker["Env"])
-    # no API key reaches a worker either (H5/W1); on the subscription route the subscription FILE
+    # no API key reaches a worker either; on the subscription route the subscription FILE
     # does, for the official CLI
     assert "ANTHROPIC_API_KEY" not in env
     assert "/host/.claude/.credentials.json:/root/.claude/.credentials.json:ro" in worker["HostConfig"]["Binds"]
@@ -331,8 +331,8 @@ def test_the_codex_credential_lands_where_the_worker_looks(monkeypatch):
     import pathlib
     import re
 
-    from runtime_kernel.k8s_backend import build_pod
-    from runtime_kernel.workload_env import CODEX_HOME_ENV, WORKER_CODEX_HOME
+    from vexa_runtime.backends.k8s.pod import build_pod
+    from vexa_runtime.spec.env import CODEX_HOME_ENV, WORKER_CODEX_HOME
 
     monkeypatch.setenv("HOST_CODEX_CREDENTIALS", "/host/.codex/auth.json")
     worker = _create_payload(monkeypatch, _profiles.agent(TARGET), "agent-foo-chat", _SUB)

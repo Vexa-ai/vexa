@@ -20,12 +20,12 @@ import os
 import pytest
 
 from k8s_fake import FakeApi
-from runtime_kernel import Runtime
-from runtime_kernel.k8s_backend import K8sBackend
-from runtime_kernel.models import WorkloadSpec
-from runtime_kernel.pod_scheduling import PlacementForTestRooms, room_placement_from_env
-from runtime_kernel.profiles import default_registry
-from runtime_kernel.workload_env import StoreConfig
+from vexa_runtime import Runtime
+from vexa_runtime.backends.k8s.backend import K8sBackend
+from vexa_runtime.spec.shapes import WorkloadSpec
+from vexa_runtime.backends.k8s.placement import PlacementForTestRooms, room_placement_from_env
+from vexa_runtime.profiles.deployment import default_registry
+from vexa_runtime.spec.env import StoreConfig
 
 POOL = {"vexa.ai/pool": "bots"}
 TAINT = {"key": "vexa.ai/test-room", "operator": "Equal", "value": "true", "effect": "NoSchedule"}
@@ -228,7 +228,7 @@ def test_no_pull_secret_configured_means_none_on_the_pod(monkeypatch):
 def test_the_overlay_can_set_only_its_allowed_keys(monkeypatch):
     """Whatever the env-derived overlay carries, only volumes, tolerations, nodeSelector and the
     container's volumeMounts reach the Pod; identity and privilege keys are dropped."""
-    import runtime_kernel.k8s_backend as kb
+    from vexa_runtime.backends.k8s import pod as k8s_pod
 
     def hostile(env, *, container_name, credential_mounts=False):
         return {"spec": {
@@ -241,7 +241,7 @@ def test_the_overlay_can_set_only_its_allowed_keys(monkeypatch):
                             "securityContext": {"privileged": True}, "image": "other:1"}],
         }}
 
-    monkeypatch.setattr(kb, "pod_overrides", hostile)
+    monkeypatch.setattr(k8s_pod, "pod_overrides", hostile)
     monkeypatch.setenv("RUNTIME_K8S_BOT_IMAGE_PULL_SECRETS", '["bot-reg"]')
     monkeypatch.setenv("RUNTIME_K8S_BOT_SHM_SIZE", "0")       # leaves only the overlay's own mounts
     pod = _spawn(monkeypatch, "meeting-bot", "google_meet")

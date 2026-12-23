@@ -16,17 +16,19 @@ import json
 
 import pytest
 
-import runtime_kernel.k8s_backend as k8s_backend
+from vexa_runtime.backends.k8s import pod as k8s_pod
 from k8s_fake import FakeApi
-from runtime_kernel import Runtime
-from runtime_kernel.api import create_app
-from runtime_kernel.k8s_backend import K8sBackend, build_pod
-from runtime_kernel.models import WorkloadSpec
-from runtime_kernel.pod_scheduling import PodScheduling
-from runtime_kernel.profiles import Runnable, default_registry
-from runtime_kernel.workload_env import StoreConfig
+from vexa_runtime import Runtime
+from vexa_runtime.app import create_app
+from vexa_runtime.backends.k8s.backend import K8sBackend
+from vexa_runtime.backends.k8s.pod import build_pod
+from vexa_runtime.spec.shapes import WorkloadSpec
+from vexa_runtime.backends.k8s.placement import PodScheduling
+from vexa_runtime.profiles.runnable import Runnable
+from vexa_runtime.profiles.deployment import default_registry
+from vexa_runtime.spec.env import StoreConfig
 
-from _caller import TOKEN, caller_client
+from _caller import KEYS, caller_client
 from test_worker_image import _create_payload
 
 BOT = "RUNTIME_K8S_BOT_"
@@ -65,8 +67,8 @@ def _clean(monkeypatch):
         for suffix in ("NODE_SELECTOR", "TOLERATIONS", "PRIORITY_CLASS_NAME", "IMAGE_PULL_SECRETS",
                        "SCHEDULER_NAME"):
             monkeypatch.delenv(prefix + suffix, raising=False)
-    monkeypatch.delenv(k8s_backend.TOLERATIONS_ENV, raising=False)
-    monkeypatch.delenv(k8s_backend.NODE_SELECTOR_ENV, raising=False)
+    monkeypatch.delenv(k8s_pod.TOLERATIONS_ENV, raising=False)
+    monkeypatch.delenv(k8s_pod.NODE_SELECTOR_ENV, raising=False)
 
 
 def _pod(profile: str, overlay_env=None) -> dict:
@@ -100,8 +102,8 @@ def test_unset_or_empty_adds_nothing_to_the_pod(monkeypatch, profile, rendered_e
 
 
 def test_unset_keeps_the_runtime_wide_placement(monkeypatch):
-    runtime_wide = {k8s_backend.TOLERATIONS_ENV: json.dumps([{"key": "main", "operator": "Exists"}]),
-                    k8s_backend.NODE_SELECTOR_ENV: json.dumps({"pool": "main"})}
+    runtime_wide = {k8s_pod.TOLERATIONS_ENV: json.dumps([{"key": "main", "operator": "Exists"}]),
+                    k8s_pod.NODE_SELECTOR_ENV: json.dumps({"pool": "main"})}
     spec = _pod("meeting-bot", overlay_env=runtime_wide)["spec"]
     assert spec["tolerations"] == [{"key": "main", "operator": "Exists"}]
     assert spec["nodeSelector"] == {"pool": "main"}
@@ -127,8 +129,8 @@ def test_each_class_gets_its_own_placement(monkeypatch):
 
 def test_a_class_value_replaces_the_runtime_wide_one_for_that_field_only(monkeypatch):
     monkeypatch.setenv(BOT + "NODE_SELECTOR", json.dumps({"vexa.ai/pool": "stealth"}))
-    runtime_wide = {k8s_backend.TOLERATIONS_ENV: json.dumps([{"key": "main", "operator": "Exists"}]),
-                    k8s_backend.NODE_SELECTOR_ENV: json.dumps({"pool": "main"})}
+    runtime_wide = {k8s_pod.TOLERATIONS_ENV: json.dumps([{"key": "main", "operator": "Exists"}]),
+                    k8s_pod.NODE_SELECTOR_ENV: json.dumps({"pool": "main"})}
     bot = _pod("meeting-bot", overlay_env=runtime_wide)["spec"]
     assert bot["nodeSelector"] == {"vexa.ai/pool": "stealth"}               # replaced, not merged
     assert bot["tolerations"] == [{"key": "main", "operator": "Exists"}]  # untouched
@@ -213,12 +215,13 @@ def test_a_malformed_value_stops_the_registry_by_name(monkeypatch, prefix, suffi
 
 
 def test_a_malformed_value_stops_the_production_boot(monkeypatch):
-    from runtime_kernel.__main__ import build_production_app
+    from vexa_runtime.__main__ import build_production_app
 
     monkeypatch.setenv("RUNTIME_BACKEND", "process")
     monkeypatch.delenv("REDIS_URL", raising=False)
     monkeypatch.delenv("AGENT_IMAGE", raising=False)
     monkeypatch.setenv("RUNTIME_API_TOKEN", "a-runtime-caller-token-of-sufficient-length-0123")
+    monkeypatch.setenv("RUNTIME_CALLBACK_SECRET", "a-runtime-callback-secret-of-sufficient-length")
     monkeypatch.setenv(BOT + "PRIORITY_CLASS_NAME", "system-cluster-critical")
     with pytest.raises(ValueError, match=BOT + "PRIORITY_CLASS_NAME"):
         build_production_app()
@@ -237,8 +240,8 @@ def test_a_spec_env_cannot_place_the_pod(monkeypatch):
         BOT + "TOLERATIONS": json.dumps([{"operator": "Exists"}]),
         BOT + "IMAGE_PULL_SECRETS": json.dumps(["someone-elses"]),
         BOT + "SCHEDULER_NAME": "someone-elses-scheduler",
-        k8s_backend.NODE_SELECTOR_ENV: json.dumps({"pool": "customer"}),
-        k8s_backend.TOLERATIONS_ENV: json.dumps([{"operator": "Exists"}]),
+        k8s_pod.NODE_SELECTOR_ENV: json.dumps({"pool": "customer"}),
+        k8s_pod.TOLERATIONS_ENV: json.dumps([{"operator": "Exists"}]),
     }
     rt.create(WorkloadSpec(workloadId="mtg-2", profile="meeting-bot", env=hostile))
     pod = submitted[0]
@@ -253,7 +256,7 @@ def test_a_spec_env_cannot_place_the_pod(monkeypatch):
 def test_a_spec_field_cannot_place_the_pod(field):
     """``WorkloadSpec`` names no placement field, and refuses any it does not name (422)."""
     client = caller_client(create_app(Runtime(profiles={"test": ["sleep", "30"]}, grace_sec=0.1),
-                                      deliver=lambda e: None, caller_token=TOKEN))
+                                      deliver=lambda e: None, **KEYS))
     r = client.post("/workloads", json={"workloadId": "w1", "profile": "test", "env": {},
                                         field: "system-node-critical"})
     assert r.status_code == 422, r.text
@@ -311,7 +314,7 @@ def test_a_valid_runtime_wide_placement_boots(monkeypatch):
 # ── spawned Pods are hardened (RT5-6) ───────────────────────────────────────────────────────────
 
 def test_spawned_pods_drop_every_capability_but_the_profiles(monkeypatch):
-    from runtime_kernel.profiles import WORKER_CAPABILITIES
+    from vexa_runtime.profiles.deployment import WORKER_CAPABILITIES
 
     bot = _pod("meeting-bot")["spec"]["containers"][0]["securityContext"]
     worker = _pod("agent")["spec"]["containers"][0]["securityContext"]
@@ -356,8 +359,8 @@ def test_the_operator_narrows_a_class_capabilities(monkeypatch):
 
 
 def test_a_profile_whose_image_runs_non_root_requires_it():
-    from runtime_kernel.k8s_backend import build_pod
-    from runtime_kernel.profiles import Runnable
+    from vexa_runtime.backends.k8s.pod import build_pod
+    from vexa_runtime.profiles.runnable import Runnable
 
     pod = build_pod(name="p", workload_id="w", runnable=Runnable(image="i", run_as_non_root=True), env={},
                     namespace=None, resources=None)
