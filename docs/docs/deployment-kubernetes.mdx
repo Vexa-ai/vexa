@@ -1158,7 +1158,7 @@ are the chart's own `values.yaml`; "opt-in" means off until you set it.
 | K6 | The runtime runs as root, only with `runtime.backend: docker` | runtime | That backend holds the engine's socket. On the default `k8s` backend the runtime only calls the API server and runs as uid 10001. | Only with the docker backend | Keep the default backend. |
 | K7 | agent-api runs as root | agent-api | Moves workspace trees that root-run workers and per-subject uids write | Yes, while workers run as root | — |
 | K8 | Agent workers run as root and keep `CHOWN DAC_OVERRIDE FOWNER FSETID KILL SETGID SETUID` | agent workers | They run the model's tools as a separate uid that cannot read the worker's credentials | Yes, for that separation | `runtime.workloadScheduling.agentWorker.capabilities: []` keeps none, as `values-openshift.yaml` does for `restricted-v2`. |
-| K9 | The in-chart Postgres, Redis and PgBouncer run their images' root entrypoints; the chart sets only their seccomp profile | postgres, redis | Upstream images | No | External Postgres and Redis. |
+| K9 | The in-chart Postgres, Redis and PgBouncer run their images' root entrypoints; the chart sets only their seccomp profile | postgres, redis | Upstream images | No | External Postgres and Redis. Redis alone can also start as its own user, with no capabilities: `redis.podSecurityContext`. |
 
 **Compute**
 

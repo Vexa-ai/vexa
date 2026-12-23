@@ -1347,6 +1347,12 @@ redis:
   resources:
     requests: { cpu: 100m, memory: 256Mi }
     limits:   { cpu: 1000m, memory: 1Gi }
+  # Empty: the image's own entrypoint runs as root, takes ownership of /data and steps down to its
+  # user, which needs capabilities. Under Pod Security `restricted`, start it as that user instead;
+  # the container then also gets global.securityContext (no capabilities, no privilege escalation).
+  # For the image above:
+  #   podSecurityContext: {runAsNonRoot: true, runAsUser: 999, runAsGroup: 1000, fsGroup: 1000}
+  podSecurityContext: {}
   # The startup probe budget (periodSeconds × failureThreshold, 5 min by default) covers replaying
   # the append-only file; liveness runs only after it passes.
   probes:

@@ -1,1 +1,2 @@
-Redis now receives the chart-wide pod and container security contexts, matching the other Helm-managed Vexa services.
+- **Helm: the bundled Redis can run without root (#1330).** Set `redis.podSecurityContext` to start it as
+  the image's own user; it then drops every capability, as the other services do. Off by default.
