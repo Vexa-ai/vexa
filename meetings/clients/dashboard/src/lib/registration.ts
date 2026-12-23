@@ -13,7 +13,7 @@ export interface RegistrationConfig {
  * Get registration configuration from environment variables
  */
 export function getRegistrationConfig(): RegistrationConfig {
-  const allowRegistrations = process.env.ALLOW_REGISTRATIONS !== "false";
+  const allowRegistrations = process.env.ALLOW_REGISTRATIONS?.trim().toLowerCase() === "true";
 
   const domainsEnv = process.env.ALLOWED_EMAIL_DOMAINS;
   const allowedDomains = domainsEnv

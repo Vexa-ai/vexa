@@ -292,6 +292,13 @@ run as uid 10002. The runtime and agent-api still run as root.
 - **Do:** check the list before the upgrade. Upgrade admin-api together with the dashboard: until both are
   on the new version, the dashboard makes no new accounts.
 
+**A dashboard run on its own is closed to new accounts by default.**
+
+- **Hits:** a dashboard image started without `ALLOW_REGISTRATIONS`, or with a value other than `true`.
+  Compose, Lite and Helm always pass it.
+- **If you skip it:** only existing accounts sign in; before, a missing value let anybody make one.
+- **Do:** set `ALLOW_REGISTRATIONS=true` if you want that.
+
 **`VEXA_ADMIN_EMAILS` is read by admin-api.**
 
 - **Hits:** Helm installs that set it under `terminal.extraEnv`.

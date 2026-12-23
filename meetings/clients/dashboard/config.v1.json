@@ -103,7 +103,7 @@
     {
       "key": "ALLOW_REGISTRATIONS",
       "class": "defaulted",
-      "default": "false in every deployment here",
+      "default": "false",
       "description": "`true` lets anybody who can receive a sign-in mail or pass a provider create an account; ALLOWED_EMAIL_DOMAINS narrows that. Otherwise only existing accounts sign in.",
       "targets": [
         "compose",

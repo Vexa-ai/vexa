@@ -81,7 +81,7 @@ describe.each(Object.entries(DOORS))("sign-in through %s", (_name, admits) => {
     expect(await admits("new@example.com")).toBe(true);
   });
 
-  it.each([["true", true], ["false", false]])(
+  it.each([["true", true], ["false", false], ["", false], [undefined, false]])(
     "without a list ALLOW_REGISTRATIONS=%s decides: %s",
     async (value, expected) => {
       vi.stubEnv("ALLOW_REGISTRATIONS", value);
