@@ -32,7 +32,7 @@ export function sigtermGraceMs(env: NodeJS.ProcessEnv = process.env): number {
 
 /** The slice of `process` the handler needs — injectable so tests drive a fake. */
 export interface SignalTarget {
-  once(event: string, handler: () => void): unknown;
+  on(event: string, handler: () => void): unknown;
   off(event: string, handler: () => void): unknown;
   exit(code: number): void;
 }
@@ -57,7 +57,11 @@ export function installSignalHandlers(opts: SignalOptions): () => void {
   const log = opts.log ?? ((m: string) => console.error(m));
   let watchdog: ReturnType<typeof setTimeout> | null = null;
 
+  // The listeners stay for the whole leave: with none left, a repeated signal would kill the bot mid-way.
+  let signalled = false;
   const onSignal = () => {
+    if (signalled) return;
+    signalled = true;
     log(`[bot] termination signal — triggering graceful leave (force-exit watchdog ${graceMs}ms)`);
     try {
       opts.stop('stopped');
@@ -72,8 +76,8 @@ export function installSignalHandlers(opts: SignalOptions): () => void {
     }
   };
 
-  proc.once('SIGTERM', onSignal);
-  proc.once('SIGINT', onSignal);
+  proc.on('SIGTERM', onSignal);
+  proc.on('SIGINT', onSignal);
   return () => {
     proc.off('SIGTERM', onSignal);
     proc.off('SIGINT', onSignal);

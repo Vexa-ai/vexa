@@ -657,7 +657,7 @@ export async function launchBrowser(inv: Invocation, opts: LaunchBrowserOptions 
   const joinArgs = inv.authenticated ? withStoredSession(getJoinBrowserArgs()) : getJoinBrowserArgs();
   const baseArgs = [...getAuthenticatedBrowserArgs(), ...joinArgs];
   const args = [...(authDomains ? withSiteIsolation(baseArgs) : baseArgs), ...pinArgs];
-  const { context, page } = await launchPersistentBrowser({ dataDir, args });
+  const { context, page } = await launchPersistentBrowser({ dataDir, args, ownSignals: true });   // signals.ts leaves first
   // What the stored profile gives Chromium, before any navigation (the launch only blanked its page).
   await logZoomSignInCookies(inv, context, 'at launch (restored profile, before navigation)');
   const navigation = await guardMeetingNavigation(context, navigationPolicy);
