@@ -965,7 +965,7 @@ jobs:
       # The script itself waits for the /bots route to answer non-5xx before spawning
       # (the v0.12.1 maiden run failed here with a 502: gateway up, meeting-api not yet).
       - name: Concurrent-bots smoke (the #478 class — ≥2 bots, per-bot profile dirs)
-        run: ADMIN_TOKEN="$(sed -n 's/^ADMIN_TOKEN=//p' .env)" meetings/shared/deploy/lite/tests/concurrent-bots.sh
+        run: ADMIN_TOKEN="$(sed -n 's/^ADMIN_TOKEN=//p' .env)" meetings/shared/deploy/lite/tests/live/concurrent-bots.sh
       - name: Lite state on failure
         if: failure()
         run: |

@@ -5,7 +5,7 @@ import re
 import textwrap
 from pathlib import Path
 
-LITE = Path(__file__).resolve().parents[1]
+LITE = Path(__file__).resolve().parents[2]
 ROOT = LITE.parents[3]
 
 

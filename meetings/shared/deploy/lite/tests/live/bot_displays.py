@@ -1,4 +1,4 @@
-"""Run INSIDE a booted Lite container while two or more meeting bots run (tests/concurrent-bots.sh
+"""Run INSIDE a booted Lite container while two or more meeting bots run (tests/live/concurrent-bots.sh
 pipes it in during its window): each bot has its own X display, and no bot can capture another's.
 
 * every running bot (its node worker, a workload uid) has exactly one X socket of its own and one

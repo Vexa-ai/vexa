@@ -1,4 +1,4 @@
-"""Run INSIDE a booted Lite container while two or more meeting bots run (tests/concurrent-bots.sh
+"""Run INSIDE a booted Lite container while two or more meeting bots run (tests/live/concurrent-bots.sh
 pipes it in during its window): each bot's browser is sandboxed and carries none of the bot's own
 environment, and only bots may create user namespaces.
 

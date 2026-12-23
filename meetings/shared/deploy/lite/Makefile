@@ -327,12 +327,12 @@ init-db:
 	@echo "  ✓ Schema converges in-process on service startup"
 
 ## test — probe the published front doors. Each door gets up to TEST_WAIT_SECONDS to answer. Then
-## read every process's environment inside the container (tests/program_environments.py): the
+## read every process's environment inside the container (tests/live/program_environments.py): the
 ## runtime caller credential is held by the runtime, agent-api and meeting-api and nothing else.
-## Then check the services (tests/service_checks.py): the admin key is not a published one, and
+## Then check the services (tests/live/service_checks.py): the admin key is not a published one, and
 ## admin-api reads its delegation revocation store in Redis.
 ## Then start a worker for a numeric and a named subject, a bot, and refused dispatches through the
-## runtime (tests/child_identities.py): no child is root, each runs as its own uid, and none can read
+## runtime (tests/live/child_identities.py): no child is root, each runs as its own uid, and none can read
 ## another process's environment, a secret on any command line, or root's state.
 TEST_WAIT_SECONDS ?= 120
 test:
@@ -344,9 +344,9 @@ test:
 		done; \
 		if [ $$OK = 1 ]; then echo "  ✓ $$NAME (:$$PORT)"; else echo "  ✗ $$NAME not responding after $(TEST_WAIT_SECONDS)s (:$$PORT)"; FAIL=1; fi; \
 	done; \
-	docker exec -i $(APP_CONTAINER) python3 - < "$(ROOT)/meetings/shared/deploy/lite/tests/program_environments.py" || FAIL=1; \
-	docker exec -i $(APP_CONTAINER) python3 - < "$(ROOT)/meetings/shared/deploy/lite/tests/service_checks.py" || FAIL=1; \
-	docker exec -i $(APP_CONTAINER) python3 - < "$(ROOT)/meetings/shared/deploy/lite/tests/child_identities.py" || FAIL=1; \
+	docker exec -i $(APP_CONTAINER) python3 - < "$(ROOT)/meetings/shared/deploy/lite/tests/live/program_environments.py" || FAIL=1; \
+	docker exec -i $(APP_CONTAINER) python3 - < "$(ROOT)/meetings/shared/deploy/lite/tests/live/service_checks.py" || FAIL=1; \
+	docker exec -i $(APP_CONTAINER) python3 - < "$(ROOT)/meetings/shared/deploy/lite/tests/live/child_identities.py" || FAIL=1; \
 	exit $$FAIL
 
 ## down — stop + remove app + sidecars + network (volumes persist; `docker volume rm vexa-lite-pgdata vexa-lite-storagedata` to wipe).

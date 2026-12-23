@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-LITE = Path(__file__).resolve().parents[1]
+LITE = Path(__file__).resolve().parents[2]
 
 
 def _published(*args):

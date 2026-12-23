@@ -12,7 +12,7 @@ import hashlib
 import re
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[5]
+ROOT = Path(__file__).resolve().parents[6]
 RUNTIME_DF = (ROOT / "meetings" / "runtime" / "Dockerfile").read_text()
 LITE_DF = (ROOT / "meetings" / "shared" / "deploy" / "lite" / "Dockerfile.lite").read_text()
 FIXED_UV = (0, 11, 15)

@@ -10,7 +10,7 @@ start children through the runtime the way agent-api and meeting-api do, and che
   API keys, the signing key, the workload logs, the VNC password, the mounted model credential), and
   the browser install and the workspace store are not writable; and for every uid at once, each of
   those paths is root's with no group or other read or write bit;
-* there is no shared X display (each bot starts its own: tests/bot_displays.py checks those, with two
+* there is no shared X display (each bot starts its own: tests/live/bot_displays.py checks those, with two
   bots running) and nothing answers on the VNC or noVNC port;
 * when a chat turn can start (model credentials configured), the turn's prompt appears on no
   process's command line while its CLI runs;

@@ -15,7 +15,7 @@ from pathlib import Path
 
 from support import entrypoint
 
-LITE = Path(__file__).resolve().parents[1]
+LITE = Path(__file__).resolve().parents[2]
 MINTED = re.compile(r"[0-9a-f]{64}")
 BOT_KEYS = ("MEETING_TOKEN_SECRET", "BOT_REDIS_PASSWORD_SECRET")
 ADMIN, RUNTIME, OWN = "a" * 64, "r" * 64, "o" * 64

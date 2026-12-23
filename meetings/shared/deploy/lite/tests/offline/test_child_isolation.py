@@ -5,7 +5,7 @@ its tests run the real drop as root). The image's part: the browser install, the
 Valkey's data are not theirs to write or read, the tools user the harness looks for exists, each bot
 brings up its own X display and audio daemon and writes its screenshots into its own HOME, and
 Valkey's password is never on a command line. The live counterparts are ``child_identities.py``
-(``make -C meetings/shared/deploy/lite test``) and ``bot_displays.py`` (run by ``tests/concurrent-bots.sh``).
+(``make -C meetings/shared/deploy/lite test``) and ``bot_displays.py`` (run by ``tests/live/concurrent-bots.sh``).
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from pathlib import Path
 
 from support import entrypoint
 
-ROOT = Path(__file__).resolve().parents[5]
+ROOT = Path(__file__).resolve().parents[6]
 LITE = ROOT / "meetings" / "shared" / "deploy" / "lite"
 DOCKERFILE = (LITE / "Dockerfile.lite").read_text()
 ENTRYPOINT = entrypoint()
@@ -140,7 +140,7 @@ def test_each_bot_starts_its_own_display_and_no_shared_one_exists():
     assert "rm -rf /tmp/.X11-unix /tmp/.X*-lock\nmkdir -m 1777 /tmp/.X11-unix" in ENTRYPOINT
     profiles = (ROOT / "meetings" / "runtime" / "src" / "runtime_kernel" / "profiles.py").read_text()
     assert "vexa-display" not in profiles
-    smoke = (LITE / "tests" / "concurrent-bots.sh").read_text()
+    smoke = (LITE / "tests" / "live" / "concurrent-bots.sh").read_text()
     assert 'python3 - < "$(dirname "$0")/bot_displays.py" || die' in smoke
 
 
@@ -251,13 +251,13 @@ def test_only_the_credential_file_is_mounted_into_a_root_only_directory():
 
 def test_workload_logs_live_beside_the_homes_not_in_tmp():
     assert 'PROCESS_LOG_DIR="/var/lib/vexa-runtime/logs"' in SUPERVISORD
-    for script in ("probe.sh", "tests/concurrent-bots.sh"):
+    for script in ("probe.sh", "tests/live/concurrent-bots.sh"):
         assert "/tmp/vexa-workloads" not in (LITE / script).read_text()
 
 
 def test_the_live_check_runs_in_make_test():
     makefile = (LITE / "Makefile").read_text()
-    assert 'tests/child_identities.py" || FAIL=1' in makefile
+    assert 'tests/live/child_identities.py" || FAIL=1' in makefile
 
 
 def test_the_container_profile_is_dockers_default_plus_user_namespaces():
@@ -301,5 +301,5 @@ def test_every_service_but_the_runtime_is_refused_user_namespaces():
 
 
 def test_the_bots_browser_checks_run_with_the_concurrent_bots():
-    smoke = (LITE / "tests" / "concurrent-bots.sh").read_text()
+    smoke = (LITE / "tests" / "live" / "concurrent-bots.sh").read_text()
     assert 'python3 - < "$(dirname "$0")/bot_browsers.py" || die' in smoke

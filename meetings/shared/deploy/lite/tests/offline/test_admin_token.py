@@ -15,7 +15,7 @@ from pathlib import Path
 
 from support import entrypoint
 
-ROOT = Path(__file__).resolve().parents[5]
+ROOT = Path(__file__).resolve().parents[6]
 LITE = ROOT / "meetings" / "shared" / "deploy" / "lite"
 MAKEFILE = (LITE / "Makefile").read_text()
 ENTRYPOINT = entrypoint()
@@ -65,4 +65,4 @@ def test_admin_api_is_given_the_redis_its_revocation_store_lives_in():
 
 
 def test_the_live_checks_run_in_make_test():
-    assert 'tests/service_checks.py" || FAIL=1' in MAKEFILE
+    assert 'tests/live/service_checks.py" || FAIL=1' in MAKEFILE

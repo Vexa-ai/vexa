@@ -767,7 +767,7 @@ jobs:
             }
             sleep 15
           done
-          ADMIN_TOKEN="$(sed -n 's/^ADMIN_TOKEN=//p' .env)" meetings/shared/deploy/lite/tests/concurrent-bots.sh
+          ADMIN_TOKEN="$(sed -n 's/^ADMIN_TOKEN=//p' .env)" meetings/shared/deploy/lite/tests/live/concurrent-bots.sh
       - name: Lite state on failure
         if: failure()
         run: |

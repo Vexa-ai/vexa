@@ -5,7 +5,7 @@ import re
 import runpy
 from pathlib import Path
 
-LITE = Path(__file__).resolve().parents[1]
+LITE = Path(__file__).resolve().parents[2]
 SERVICES = {"admin-api": "/app/admin-api/src", "runtime": "/app/runtime/src",
             "meeting-api": "/app/meeting-api/src", "gateway": "/app/gateway/src"}
 

@@ -23,7 +23,7 @@ from pathlib import Path
 
 from support import entrypoint
 
-ROOT = Path(__file__).resolve().parents[5]
+ROOT = Path(__file__).resolve().parents[6]
 LAUNCHER = ROOT / "meetings" / "shared" / "deploy" / "lite" / "bin" / "vexa-runtime"
 RUNTIME_SRC = ROOT / "meetings" / "runtime" / "src"
 SUPERVISORD = ROOT / "meetings" / "shared" / "deploy" / "lite" / "supervisord.conf"

@@ -225,7 +225,7 @@ jobs:
             echo "TRANSCRIPTION_SERVICE_TOKEN="
           } > .env
       - name: agent-api loads with the model catalog unset and set (ADR-0043)
-        run: meetings/shared/deploy/lite/tests/model-catalog-boot.sh vexa-lite:dev
+        run: meetings/shared/deploy/lite/tests/live/model-catalog-boot.sh vexa-lite:dev
       - name: Bring Lite up from that image
         run: make -C meetings/shared/deploy/lite up init-db
       - name: Probe the front doors (make test exits non-zero on failure)
@@ -237,7 +237,7 @@ jobs:
           echo "::error ::lite front-door probes failed after 10 attempts"
           exit 1
       - name: Two bots at once
-        run: ADMIN_TOKEN="$(sed -n 's/^ADMIN_TOKEN=//p' .env)" meetings/shared/deploy/lite/tests/concurrent-bots.sh
+        run: ADMIN_TOKEN="$(sed -n 's/^ADMIN_TOKEN=//p' .env)" meetings/shared/deploy/lite/tests/live/concurrent-bots.sh
       - name: Lite state on failure
         if: failure()
         run: |

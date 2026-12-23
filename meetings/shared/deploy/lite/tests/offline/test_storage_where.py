@@ -22,11 +22,11 @@ def test_storage_where(tmp_path, contents, endpoint, use_makefile_flag):
     env_file = tmp_path / ".env"
     env_file.write_text(contents)
     makefile_args = ["-f", "meetings/shared/deploy/lite/Makefile"] if use_makefile_flag else [
-        "-C", str(Path(__file__).parents[1]),
+        "-C", str(Path(__file__).parents[2]),
     ]
     result = subprocess.run(
         ["make", "-s", *makefile_args, "storage-where", f"ENV_FILE={env_file}"],
-        cwd=Path(__file__).resolve().parents[5],
+        cwd=Path(__file__).resolve().parents[6],
         capture_output=True, text=True, check=False,
     )
     assert result.returncode == 0, result.stderr

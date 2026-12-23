@@ -21,7 +21,7 @@ import pytest
 
 from support import entrypoint
 
-ROOT = Path(__file__).resolve().parents[5]
+ROOT = Path(__file__).resolve().parents[6]
 LITE = ROOT / "meetings" / "shared" / "deploy" / "lite"
 DASHBOARD = ROOT / "meetings" / "clients" / "dashboard"
 PROVISION = LITE / "bin" / "provision-key.sh"

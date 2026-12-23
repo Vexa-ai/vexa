@@ -10,9 +10,9 @@ import ast
 import re
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[5]
+ROOT = Path(__file__).resolve().parents[6]
 APP = ROOT / "meetings" / "identity" / "src" / "admin_api" / "app"
-CHECK = (Path(__file__).resolve().parent / "service_checks.py").read_text()
+CHECK = (Path(__file__).resolve().parents[1] / "live" / "service_checks.py").read_text()
 
 
 def test_validate_admits_through_one_public_function_the_module_defines():

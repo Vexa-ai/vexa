@@ -12,4 +12,4 @@ against `aws-cli-team.asc` and fails the build when it does not match.
 [AWS's install guide](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html):
 fingerprint `FB5D B77F D5C1 18B8 0511 ADA8 A631 0ACC 4672 475C`, expiring 2027-07-01. When AWS renews or
 replaces the key, copy the new block from that page and check its fingerprint against the page;
-`meetings/shared/deploy/lite/tests/test_image_supply.py` holds the file to the fingerprint above.
+`meetings/shared/deploy/lite/tests/offline/test_image_supply.py` holds the file to the fingerprint above.

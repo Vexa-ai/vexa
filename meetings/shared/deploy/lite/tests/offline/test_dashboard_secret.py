@@ -15,7 +15,7 @@ from pathlib import Path
 
 from support import entrypoint
 
-ROOT = Path(__file__).resolve().parents[5]
+ROOT = Path(__file__).resolve().parents[6]
 HELPER = ROOT / "meetings" / "shared" / "deploy" / "lite" / "bin" / "persisted-secret"
 PUBLISHED = ("dev-nextauth-secret", "vexa-lite-nextauth-secret", "vexa-lite-jwt-secret")
 
