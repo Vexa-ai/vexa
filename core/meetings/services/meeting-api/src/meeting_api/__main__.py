@@ -29,6 +29,7 @@ import logging
 import os
 import re
 from contextlib import asynccontextmanager
+from urllib.parse import quote
 
 log = logging.getLogger("meeting_api.entrypoint")
 
@@ -42,7 +43,8 @@ def _database_url() -> str:
     name = os.getenv("DB_NAME", "vexa")
     user = os.getenv("DB_USER", "postgres")
     password = os.getenv("DB_PASSWORD", "")  # required: the boot preflight refuses unset
-    return f"postgresql+asyncpg://{user}:{password}@{host}:{port}/{name}"
+    # Percent-encoded: a password may hold the characters an address reserves (``@ : / ? # %``).
+    return f"postgresql+asyncpg://{quote(user, safe='')}:{quote(password, safe='')}@{host}:{port}/{name}"
 
 
 def _require_config(env: "os._Environ | dict | None" = None) -> None:

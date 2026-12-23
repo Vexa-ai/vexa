@@ -11,6 +11,7 @@ import asyncio
 import logging
 import os
 import socket
+from urllib.parse import quote
 
 # Dependency-free by design (no SQLAlchemy) so this module stays importable in the offline gate
 # venv — see `schema/errors.py`.
@@ -90,7 +91,8 @@ def _database_url() -> str:
     user = os.getenv("DB_USER", "postgres")
     # No fallback: the boot preflight has already refused an unset or published DB_PASSWORD.
     password = os.environ["DB_PASSWORD"]
-    return f"postgresql+asyncpg://{user}:{password}@{host}:{port}/{name}"
+    # Percent-encoded: a password may hold the characters an address reserves (``@ : / ? # %``).
+    return f"postgresql+asyncpg://{quote(user, safe='')}:{quote(password, safe='')}@{host}:{port}/{name}"
 
 
 def build_production_app():
