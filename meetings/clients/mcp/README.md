@@ -1,14 +1,81 @@
-# mcp — the Model Context Protocol front for the Vexa public API (Python)
+# MCP
 
-## Purpose
+The tools an AI client may call to work with a person's meetings.
 
-AI clients (Claude, Cursor, any MCP-compatible agent) get Vexa's meeting capabilities as
-standard **MCP tools + prompts** without bespoke API integrations. This service is the v0.12
-port of 0.10.6 `meetings/clients/mcp`: a stateless FastAPI app whose routes ARE the tools
-(`FastApiMCP` derives the MCP surface and mounts the streamable-HTTP transport at `/mcp`).
-It wraps the **public API only** — every tool call forwards the caller's credential to the
-**gateway** as `X-API-Key`; the gateway resolves the key and enforces scopes. No DB, no
-redis, never reaches into meeting-api or admin-api directly.
+## Why it exists
+
+An AI client speaks the Model Context Protocol: it keeps a long stream open and asks which tools there are. The Gateway
+speaks plain requests. This service stands between the two. It is a service of its own because its streams stay open for
+hours and it must be restarted and scaled without touching the Gateway. It keeps no data, and to the rest of meetings it
+is a client: every built-in tool is a call to the Gateway with the caller's own key.
+
+## How it works
+
+1. An AI client connects to `/mcp` on the Gateway, which checks the key and forwards.
+2. At start the service asks each domain it has an address for which tools it offers: `/.well-known/mcp-tools.json` names
+   them, `/openapi.json` gives their arguments. A manifest that breaks a rule stops the start.
+3. The client is shown the built-in tools and the domains' tools, less what the operator hides.
+4. A call becomes a request to the Gateway with the caller's key and the signed identity it came with.
+5. The answer goes back; a refusal keeps its status and its reason.
+6. With `FLOWS_API_URL` set, what is waiting for the person rides on the results of the meeting tools as **notices**.
+
+The domains are Identity (`ADMIN_API_URL`), without which the service does not start, and the Meeting API
+(`MEETING_API_URL`), the agent (`AGENT_API_URL`), flows (`FLOWS_API_URL`) and the CRM (`CRM_API_URL`). Any of these four may be
+down at start: the rest is served, and their tools join when they answer. A private deployment may add manifests of its
+own from the folder `VEXA_MCP_MANIFEST_DIR` names, under the same rules.
+
+## The tree
+
+```
+mcp/
+├── vexa_mcp/
+│   ├── __main__.py           python -m vexa_mcp: serve it
+│   ├── app.py                the service put together, in order
+│   ├── gateway.py            the one way to the Gateway
+│   ├── config.v1.json        every setting it reads
+│   ├── routes.v1.json        the paths the Gateway serves for it
+│   │                         the tools
+│   ├── builtin_tools.py      the tools it holds itself: bots, meetings, transcripts, recordings, bot accounts
+│   ├── tool_models.py        their arguments
+│   ├── annotations.py        which of them read, change or destroy
+│   ├── link_parser.py        a pasted meeting link as platform, id and passcode
+│   ├── report_issue.py       the tool that reports a defect
+│   ├── tickets.py            where such a report goes
+│   ├── prompts.py            the four prompts a client may offer
+│   │                         the domains
+│   ├── discover.py           which domains this deployment has, and their manifests
+│   ├── manifest.py           what a manifest may say; two tools with one name stop the start
+│   ├── bind.py               a manifest held against the domain's own description of its routes
+│   ├── register.py           a declared tool becomes one that can be called
+│   ├── late.py               a domain that answers only after start
+│   ├── features.py           a feature that is off offers no tool
+│   ├── visibility.py         which tools a caller is shown and may call
+│   │                         one call
+│   ├── streamable_http.py    the transport at /mcp, and streams that stay open
+│   ├── arguments.py          an argument sent as text is read as the value it spells
+│   ├── identity.py           the words for a meeting's identity
+│   ├── reentry.py            the signed identity carried on the way back
+│   ├── taint.py              an answer that carries private data is reported to the Gateway
+│   ├── paths.py              a caller's value is one segment of a path and nothing else
+│   ├── tool_errors.py        a refusal as a structure: what failed, whose fault, whether to try again
+│   ├── notices.py            what is waiting for the person, on the results of meeting tools
+│   ├── obs.py                one log line per call, under the caller's trace id
+│   └── config_preflight.py   the settings checked against config.v1.json
+└── tests/
+```
+
+## What it does not do
+
+- It keeps nothing and has no database.
+- It holds no person's key. The one key of its own is the operator's key to flows, sent only to tools marked for it.
+- It decides nothing about access to a meeting: the Gateway judges every call.
+
+## Run and check it alone
+
+```
+GATEWAY_URL=<the Gateway> ADMIN_API_URL=<Identity> python -m vexa_mcp
+pytest meetings/clients/mcp/tests
+```
 
 ## Seams
 
@@ -16,7 +83,7 @@ redis, never reaches into meeting-api or admin-api directly.
 |---|---|---|---|
 | serves | MCP clients — a person's own client and every agent worker's toolbelt | `POST/GET /mcp` (streamable HTTP, relayed by the gateway) | tool calls + prompt gets; auth = `Authorization: Bearer <credential>` — a Vexa API key, or a worker's per-dispatch delegation token (`vxd_…`), which the gateway resolves through identity like a key (back-compat: raw `Authorization` or `X-API-Key`) |
 | logs | stdout | one `logevent.v1` JSON line per event (`service: "mcp"`; `tool_called`, `upstream_failed`) | ids and outcomes only — `X-Trace-Id` is read from the gateway (minted if absent), echoed, and sent on every call this service makes, so its lines and the gateway's share one trace (`vexa_mcp/obs.py`); no `session` field, since this edge verifies no signed identity |
-| asks | each deployed domain (`ADMIN_API_URL`, `MEETING_API_URL`, `AGENT_API_URL`, `FLOWS_API_URL`) | `GET /.well-known/mcp-tools.json` + `/openapi.json`, once at boot | the manifests assembled below; a named domain that never answers fails the boot |
+| asks | each deployed domain (`ADMIN_API_URL`, `MEETING_API_URL`, `AGENT_API_URL`, `FLOWS_API_URL`) | `GET /.well-known/mcp-tools.json` + `/openapi.json`, once at boot | the manifests assembled below; Identity must answer or the boot fails; another domain joins when it answers |
 | calls | ticket sink (`VEXA_TICKET_SINK_URL`) | `POST <sink>` | `report_issue` tickets: the agent's words + a server timestamp + a dedupe fingerprint + a **salted fingerprint of the caller's key** (never the key). Unset → `report_issue` returns 503 and nothing else is affected. |
 | calls | gateway (`GATEWAY_URL`) | the built-in tools' routes (table below), and, for an assembled domain whose manifest declares `forward` (meetings: `/` ↔ `/`; identity: `/user/` ↔ `/user/`; the agent: `/agent/` ↔ `/api/`), its tools at `<edge_prefix><path>` | each tool forwards verbatim with the caller's own credential as `X-API-Key` — plus, when the request it serves came through the gateway, the identity the gateway signed onto it, as `X-Vexa-Internal-Mcp-Identity` (`vexa_mcp/reentry.py`; the gateway admits a worker's delegation token on a REST route only with it, and only on a route its `routes.v1` row flags `mcp_reentry` — every route a tool here calls, held so by `tests/test_callback_routes.py`) — and waits as long as the gateway's buffered leg does (30 s). Every caller-supplied value in a path (`platform`, `native_meeting_id`, a row id, an assembled tool's path parameter) is one percent-encoded segment (`vexa_mcp/paths.py`), and `platform` is one of the four the link parser produces or a `422` |
 
@@ -73,7 +140,7 @@ tools ([`core/agent/mcp.tools.v1.json`](../../../core/agent/mcp.tools.v1.json));
 ([`core/flows/mcp.tools.v1.json`](../../../core/flows/mcp.tools.v1.json)).
 An optional object or list argument (`setup`, `receipts`) is published with its own type.
 
-The fifteen below stay this edge's own because each does work a forward cannot (meetings'
+The eighteen below stay this edge's own because each does work a forward cannot (meetings'
 manifest `note` says which); `parse_meeting_link` and `report_issue` are edge logic outright.
 
 | Tool | Wraps |
@@ -92,6 +159,7 @@ manifest `note` says which); `parse_meeting_link` and `report_issue` are edge lo
 | `speak_in_meeting` | `POST /bots/{platform}/{native}/speak` — needs `asked_by_a_human=true` |
 | `get_meeting_chat` | `GET /bots/{platform}/{native}/chat` |
 | `list_recordings` | `GET /recordings` |
+| `browser_session_open`, `bot_accounts_list`, `bot_account_verify` | the bot accounts; only with the `browser_bots` feature |
 | `report_issue` | `GET /meetings` to authenticate the caller, then the ticket is POSTed to `VEXA_TICKET_SINK_URL` |
 
 Each meeting tool is listed with MCP annotations (`annotations.py`): read-only, destructive, idempotent,

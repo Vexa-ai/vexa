@@ -3,11 +3,14 @@
 The MCP service logic, injectable. Public surface is `__init__.py`: **`create_app(...)`**
 (+ the pure `parse_meeting_url` / `ParseMeetingLinkResponse`). Modules:
 
-- **`app.py`** — `create_app(gateway_url, transport=...) -> FastAPI`: every ported tool is a
-  thin FastAPI route; `FastApiMCP` derives the MCP tool surface from them and mounts the
-  streamable-HTTP transport at `/mcp`. Auth extraction (`Bearer` / raw `Authorization` /
-  `X-API-Key`) is fail-closed; the caller's key is forwarded verbatim to the gateway as
-  `X-API-Key`. The gateway transport is an injected port (`httpx.MockTransport` in tests).
+- **`app.py`** — `create_app(gateway_url, transport=...) -> FastAPI`: puts the service together. `FastApiMCP`
+  derives the MCP tools from the routes and mounts the streamable-HTTP transport at `/mcp`. Reading the
+  caller's key (`Bearer` / raw `Authorization` / `X-API-Key`) is fail-closed.
+- **`gateway.py`** — `Gateway`: the call to the gateway with the caller's key as `X-API-Key`. Its transport is
+  an injected port (`httpx.MockTransport` in tests).
+- **`builtin_tools.py`** · **`tool_models.py`** — the tools this service holds itself, each a thin route, and
+  their request models.
+- **`report_issue.py`** — the `report_issue` tool.
 - **`link_parser.py`** — the pure meeting-URL parser (no gateway hop): URL → platform /
   `native_meeting_id` / passcode, behind the `parse_meeting_link` tool.
 - **`prompts.py`** — the MCP prompt catalog (`vexa.meeting_prep` et al.), registered on the
