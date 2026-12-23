@@ -103,7 +103,7 @@ def build_production_app():
     """Wire the runtime API with the env-selected spawn backend + the env-driven profile registry,
     plus the durable cron scheduler (REDIS_URL) with a background tick loop."""
     from vexa_runtime.app import create_app
-    from vexa_runtime.service.caller_auth import load_caller_token
+    from vexa_runtime.service.caller_auth import load_callback_secret, load_caller_token
     from vexa_runtime.service.declared_settings import preflight
     from vexa_runtime.workload.runtime import Runtime
     from vexa_runtime.profiles.deployment import apply_command_overrides, default_registry, network_envs, worker_image_for
@@ -117,6 +117,7 @@ def build_production_app():
     # in the boot log and on /health BEFORE any workload runs. Capabilities never block boot.
     preflight()
     caller_token = load_caller_token()
+    callback_secret = load_callback_secret()
     # The workspace store as this runtime serves it — from its own env, never from a spec.
     workspace_store = StoreConfig.from_env()
 
@@ -161,7 +162,8 @@ def build_production_app():
             )
     except Exception as e:  # noqa: BLE001 — adoption is a boot aid; it must never block the boot
         logger.warning("workload re-adoption failed: %s", e)
-    return create_app(runtime, scheduler=scheduler, caller_token=caller_token)
+    return create_app(runtime, scheduler=scheduler, caller_token=caller_token,
+                      callback_secret=callback_secret)
 
 
 def main() -> None:

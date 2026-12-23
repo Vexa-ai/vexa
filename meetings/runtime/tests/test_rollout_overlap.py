@@ -20,7 +20,7 @@ from vexa_runtime.workload.events import CallbackQueue
 from vexa_runtime.workload.runtime import Runtime
 from vexa_runtime.profiles.deployment import Runnable
 
-from _caller import TOKEN, caller_client
+from _caller import KEYS, caller_client
 from k8s_fake import FakeApi
 
 CB = "http://meeting-api/callback"
@@ -36,7 +36,7 @@ def _instance(posted: list):
     rt = Runtime(backend=k8s_backend.K8sBackend(), profiles={"meeting-bot": Runnable(image="bot")},
                  grace_sec=0.05)
     queue = CallbackQueue(poster=lambda url, event, headers: posted.append(event) or 200)
-    return caller_client(create_app(rt, callback_queue=queue, caller_token=TOKEN))
+    return caller_client(create_app(rt, callback_queue=queue, **KEYS))
 
 
 def _spawn(client, wid):

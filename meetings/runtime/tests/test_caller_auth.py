@@ -10,9 +10,9 @@ from fastapi.testclient import TestClient
 
 from vexa_runtime import FakeClock, Runtime, Scheduler
 from vexa_runtime.app import create_app
-from vexa_runtime.service.caller_auth import CallerTokenError, load_caller_token
+from vexa_runtime.service.caller_auth import CallerTokenError, load_callback_secret, load_caller_token
 
-from _caller import TOKEN, caller_client
+from _caller import CALLBACK_SECRET, KEYS, TOKEN, caller_client
 
 GUARDED = [
     ("POST", "/workloads", {"workloadId": "w1", "profile": "test", "env": {}}),
@@ -32,7 +32,7 @@ def _app():
     sched = Scheduler(fakeredis.FakeRedis(decode_responses=True), dispatch=lambda r: {"status_code": 200},
                       clock=FakeClock(start=0.0))
     return create_app(Runtime(profiles={"test": ["sleep", "30"]}, grace_sec=1.0), scheduler=sched,
-                      caller_token=TOKEN)
+                      **KEYS)
 
 
 @pytest.mark.parametrize("method,path,body", GUARDED)
@@ -69,28 +69,44 @@ def test_health_stays_open_for_probes():
 
 def test_an_app_without_a_credential_cannot_be_built():
     with pytest.raises(CallerTokenError):
-        create_app(Runtime(profiles={}), caller_token="")
+        create_app(Runtime(profiles={}), **{**KEYS, "caller_token": ""})
+    with pytest.raises(CallerTokenError):
+        create_app(Runtime(profiles={}), **{**KEYS, "callback_secret": ""})
+
+
+KEY_LOADERS = [("RUNTIME_API_TOKEN", load_caller_token), ("RUNTIME_CALLBACK_SECRET", load_callback_secret)]
 
 
 @pytest.mark.parametrize("value", ["", "   ", "changeme", "vexa-internal-secret", "short-but-not-empty"])
-def test_boot_refuses_an_unusable_token(value):
-    with pytest.raises(CallerTokenError):
-        load_caller_token({"RUNTIME_API_TOKEN": value})
+@pytest.mark.parametrize("key,load", KEY_LOADERS)
+def test_boot_refuses_an_unusable_key(key, load, value):
+    with pytest.raises(CallerTokenError, match=key):
+        load({key: value})
 
 
-def test_every_value_the_declaration_forbids_is_refused_as_published():
+@pytest.mark.parametrize("key,load", KEY_LOADERS)
+def test_every_value_the_declaration_forbids_is_refused_as_published(key, load):
     """The declaration's forbidden_values is the one list: each is refused by name, not by length."""
     from vexa_runtime.service import declared_settings as cp
 
-    (entry,) = [k for k in cp.declaration["keys"] if k["key"] == "RUNTIME_API_TOKEN"]
+    (entry,) = [k for k in cp.declaration["keys"] if k["key"] == key]
     assert entry["forbidden_values"]
     for value in entry["forbidden_values"]:
         with pytest.raises(CallerTokenError, match="published"):
-            load_caller_token({"RUNTIME_API_TOKEN": value})
+            load({key: value})
 
 
 def test_boot_accepts_a_real_token():
     assert load_caller_token({"RUNTIME_API_TOKEN": TOKEN}) == TOKEN
+
+
+def test_neither_key_stands_in_for_the_other_and_they_may_be_equal():
+    with pytest.raises(CallerTokenError, match="RUNTIME_CALLBACK_SECRET"):
+        load_callback_secret({"RUNTIME_API_TOKEN": TOKEN})
+    with pytest.raises(CallerTokenError, match="RUNTIME_API_TOKEN"):
+        load_caller_token({"RUNTIME_CALLBACK_SECRET": TOKEN})
+    same = {"RUNTIME_API_TOKEN": TOKEN, "RUNTIME_CALLBACK_SECRET": TOKEN}
+    assert load_caller_token(same) == load_callback_secret(same) == TOKEN
 
 
 def test_production_boot_refuses_without_a_token(monkeypatch):
@@ -103,8 +119,16 @@ def test_production_boot_refuses_without_a_token(monkeypatch):
     monkeypatch.delenv("RUNTIME_API_TOKEN", raising=False)
     with pytest.raises((ConfigError, CallerTokenError)):
         build_production_app()
+    monkeypatch.setenv("RUNTIME_API_TOKEN", TOKEN)
+    monkeypatch.delenv("RUNTIME_CALLBACK_SECRET", raising=False)
+    with pytest.raises((ConfigError, CallerTokenError), match="RUNTIME_CALLBACK_SECRET"):
+        build_production_app()
+    monkeypatch.setenv("RUNTIME_CALLBACK_SECRET", "too-short")
+    with pytest.raises(CallerTokenError, match="RUNTIME_CALLBACK_SECRET"):
+        build_production_app()
+    monkeypatch.setenv("RUNTIME_CALLBACK_SECRET", CALLBACK_SECRET)
     monkeypatch.setenv("RUNTIME_API_TOKEN", "too-short")
-    with pytest.raises(CallerTokenError):
+    with pytest.raises(CallerTokenError, match="RUNTIME_API_TOKEN"):
         build_production_app()
 
 
@@ -120,9 +144,12 @@ VECTOR_SIGNATURE = "t=1791504000,v2=f1ed1283cda387b2dbe249719eb9546925955eba96f7
 
 
 def test_the_callback_signature_matches_the_shared_vector():
+    """The vector is of a release that signed with the caller token: with that token's value in
+    RUNTIME_CALLBACK_SECRET the signature is the same byte for byte."""
     from vexa_runtime.service.caller_auth import sign_callback
 
-    assert sign_callback(VECTOR_TOKEN, VECTOR_EVENT, VECTOR_URL, VECTOR_TIMESTAMP) == VECTOR_SIGNATURE
+    secret = load_callback_secret({"RUNTIME_CALLBACK_SECRET": VECTOR_TOKEN})
+    assert sign_callback(secret, VECTOR_EVENT, VECTOR_URL, VECTOR_TIMESTAMP) == VECTOR_SIGNATURE
 
 
 def test_the_signature_covers_the_time_the_url_and_the_event():
@@ -136,7 +163,7 @@ def test_the_signature_covers_the_time_the_url_and_the_event():
     assert sign_callback(VECTOR_TOKEN, VECTOR_EVENT, VECTOR_URL, VECTOR_TIMESTAMP + 1) != base
 
 
-def test_every_callback_carries_the_runtimes_signature_and_never_its_token():
+def test_every_callback_carries_the_runtimes_signature_and_never_its_keys():
     from vexa_runtime.workload.events import CallbackQueue
     from vexa_runtime.service.caller_auth import SIGNATURE_HEADER, sign_callback
     from vexa_runtime.workload.runtime import Runtime
@@ -144,7 +171,7 @@ def test_every_callback_carries_the_runtimes_signature_and_never_its_token():
     posted = []
     queue = CallbackQueue(poster=lambda url, body, headers: posted.append((url, body, headers)) or 200)
     rt = Runtime(profiles={"test": ["sleep", "30"]}, grace_sec=1.0)
-    client = caller_client(create_app(rt, callback_queue=queue, caller_token=TOKEN))
+    client = caller_client(create_app(rt, callback_queue=queue, **KEYS))
     assert client.post("/workloads", json={"workloadId": "w1", "profile": "test", "env": {},
                                            "callbackUrl": "http://meeting-api:8080/runtime/callback"}).status_code == 201
     client.delete("/workloads/w1")
@@ -152,8 +179,9 @@ def test_every_callback_carries_the_runtimes_signature_and_never_its_token():
     for url, body, headers in posted:
         ts = int(headers[SIGNATURE_HEADER].split(",")[0][2:])
         assert abs(ts - time.time()) < 60
-        assert headers[SIGNATURE_HEADER] == sign_callback(TOKEN, body, url, ts)
-        assert TOKEN not in str(headers) and TOKEN not in str(body)
+        assert headers[SIGNATURE_HEADER] == sign_callback(CALLBACK_SECRET, body, url, ts)
+        for key in (TOKEN, CALLBACK_SECRET):
+            assert key not in str(headers) and key not in str(body)
 
 
 def test_a_retried_callback_is_signed_when_it_is_sent():

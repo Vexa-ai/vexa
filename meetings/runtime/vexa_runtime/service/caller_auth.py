@@ -1,4 +1,5 @@
-"""caller_auth.py — who may drive the runtime's workload and schedule surfaces.
+"""caller_auth.py — who may drive the runtime's workload and schedule surfaces, and the key its events
+are signed with.
 
 The runtime starts containers, Pods and processes with the environment and mount set a caller
 names, and fires the HTTP requests a caller schedules. Those are control-plane verbs, so every
@@ -10,6 +11,10 @@ builds each child's environment from scratch — see ``process_backend.child_env
 The token is required at boot. A runtime without one refuses to start rather than serving the
 workload API open, and a value shorter than :data:`MIN_TOKEN_BYTES` or published in this repository
 is refused the same way.
+
+``RUNTIME_CALLBACK_SECRET`` signs every event, and nothing else does. It is required under the same
+conditions, and neither key is read in place of the other. Earlier releases signed with the caller
+token: with that value here, every signature is the one they made. The two may be equal.
 """
 from __future__ import annotations
 
@@ -22,39 +27,50 @@ from typing import Callable, Mapping, Optional
 from fastapi import HTTPException, Request
 
 TOKEN_ENV = "RUNTIME_API_TOKEN"
-#: A caller token shorter than this is refused at boot (32 hex characters = 128 bits).
+CALLBACK_SECRET_ENV = "RUNTIME_CALLBACK_SECRET"
+#: A key shorter than this is refused at boot (32 hex characters = 128 bits).
 MIN_TOKEN_BYTES = 32
 
 
-def _published_tokens() -> frozenset[str]:
-    """The literals that must never be the caller token: the ``forbidden_values`` the runtime's
+def _published_values(name: str) -> frozenset[str]:
+    """The literals that must never be this key: the ``forbidden_values`` the runtime's
     config.v1 declaration lists for it (the one list; the boot preflight checks the same)."""
     from vexa_runtime.service.declared_settings import declaration
 
-    entry = next(k for k in declaration["keys"] if k["key"] == TOKEN_ENV)
+    entry = next(k for k in declaration["keys"] if k["key"] == name)
     return frozenset(entry.get("forbidden_values") or ())
 
 
 class CallerTokenError(RuntimeError):
-    """The runtime caller token is absent or unusable — the runtime must not serve."""
+    """A key of the runtime is absent or unusable — the runtime must not serve."""
 
 
 def load_caller_token(env: Optional[Mapping[str, str]] = None) -> str:
     """The configured caller token, or :class:`CallerTokenError` naming what is wrong. Never echoes
     the value."""
+    return _load(TOKEN_ENV, env, "the runtime refuses to serve its workload API without a caller credential. "
+                 "Generate one (`openssl rand -hex 32`) and set the same value on the runtime, agent-api and "
+                 "meeting-api.")
+
+
+def load_callback_secret(env: Optional[Mapping[str, str]] = None) -> str:
+    """The secret events are signed with, or :class:`CallerTokenError` naming what is wrong. Never
+    echoes the value."""
+    return _load(CALLBACK_SECRET_ENV, env, "the runtime refuses to send events it cannot sign. Set the same value "
+                 "on the runtime and meeting-api: on an upgrade the value of RUNTIME_API_TOKEN, on a new install "
+                 "one of its own (`openssl rand -hex 32`).")
+
+
+def _load(name: str, env: Optional[Mapping[str, str]], when_missing: str) -> str:
     env = os.environ if env is None else env
-    token = (env.get(TOKEN_ENV) or "").strip()
-    if not token:
-        raise CallerTokenError(
-            f"{TOKEN_ENV} is not set — the runtime refuses to serve its workload API without a "
-            "caller credential. Generate one (`openssl rand -hex 32`) and set the same value on "
-            "the runtime, agent-api and meeting-api."
-        )
-    if token in _published_tokens():
-        raise CallerTokenError(f"{TOKEN_ENV} holds a value published in the Vexa repository — generate a real one")
-    if len(token.encode("utf-8")) < MIN_TOKEN_BYTES:
-        raise CallerTokenError(f"{TOKEN_ENV} must be at least {MIN_TOKEN_BYTES} bytes")
-    return token
+    value = (env.get(name) or "").strip()
+    if not value:
+        raise CallerTokenError(f"{name} is not set — {when_missing}")
+    if value in _published_values(name):
+        raise CallerTokenError(f"{name} holds a value published in the Vexa repository — generate a real one")
+    if len(value.encode("utf-8")) < MIN_TOKEN_BYTES:
+        raise CallerTokenError(f"{name} must be at least {MIN_TOKEN_BYTES} bytes")
+    return value
 
 
 #: The header a RuntimeEvent callback carries its signature in: ``t=<unix seconds>,v2=<hex>``.
@@ -74,11 +90,11 @@ def callback_message(timestamp: int, url: str, event: Mapping[str, object]) -> b
     return f"{int(timestamp)}\n{url}\n".encode("utf-8") + _canonical(event)
 
 
-def sign_callback(token: str, event: Mapping[str, object], url: str, timestamp: int) -> str:
+def sign_callback(secret: str, event: Mapping[str, object], url: str, timestamp: int) -> str:
     """The signature a callback receiver checks: an HMAC over the signing time, the delivery URL and
-    the event, keyed from the caller token (so the token itself never travels to a callback URL).
+    the event, keyed from the callback secret (which itself never travels to a callback URL).
     Made at every delivery attempt, so a retry carries a fresh time."""
-    key = hmac.new(token.encode("utf-8"), _CALLBACK_LABEL, hashlib.sha256).digest()
+    key = hmac.new(secret.encode("utf-8"), _CALLBACK_LABEL, hashlib.sha256).digest()
     digest = hmac.new(key, callback_message(timestamp, url, event), hashlib.sha256).hexdigest()
     return f"t={int(timestamp)},v2={digest}"
 

@@ -20,7 +20,7 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from vexa_runtime.service.caller_auth import SIGNATURE_HEADER, bearer_guard, sign_callback
+from vexa_runtime.service.caller_auth import SIGNATURE_HEADER, CallerTokenError, bearer_guard, sign_callback
 from vexa_runtime.workload.events import CallbackQueue
 from vexa_runtime.service import metrics as _metrics
 from vexa_runtime.workload.runtime import QuotaExceeded, Runtime, StartFailed
@@ -37,12 +37,12 @@ class StopBody(BaseModel):
     reason: Optional[StopReason] = None
 
 
-def _queue_deliver(rt: Runtime, queue: CallbackQueue, caller_token: str) -> Callable[[RuntimeEvent], None]:
-    """Durable delivery: enqueue each event for the workload's callbackUrl, signed with the caller
-    token (``X-Runtime-Signature``) so the receiver can tell a runtime event from anyone else's POST.
+def _queue_deliver(rt: Runtime, queue: CallbackQueue, callback_secret: str) -> Callable[[RuntimeEvent], None]:
+    """Durable delivery: enqueue each event for the workload's callbackUrl, signed with the callback
+    secret (``X-Runtime-Signature``) so the receiver can tell a runtime event from anyone else's POST.
     The queue posts immediately and keeps anything the receiver hasn't acked, so a later sweep()
     retries it."""
-    queue.sign = lambda url, event: {SIGNATURE_HEADER: sign_callback(caller_token, event, url, int(time.time()))}
+    queue.sign = lambda url, event: {SIGNATURE_HEADER: sign_callback(callback_secret, event, url, int(time.time()))}
 
     def deliver(ev: RuntimeEvent) -> None:
         record = rt.store.get(ev.workloadId)
@@ -75,13 +75,16 @@ def create_app(
     scheduler: Optional[Scheduler] = None,
     *,
     caller_token: str,
+    callback_secret: str,
 ) -> FastAPI:
     """``caller_token`` is the bearer credential every route but ``/health`` and ``/metrics`` requires. There is no
-    unauthenticated mode: an empty token raises before any route exists."""
+    unauthenticated mode: an empty token raises before any route exists. ``callback_secret`` signs every event."""
+    if not callback_secret:
+        raise CallerTokenError("create_app needs a non-empty callback secret")
     guard = bearer_guard(caller_token)   # refuses an empty token before anything is built
     rt = runtime or Runtime()
     queue = callback_queue or CallbackQueue()
-    sink = deliver or _queue_deliver(rt, queue, caller_token)
+    sink = deliver or _queue_deliver(rt, queue, callback_secret)
     prior = rt.on_event
     rt.on_event = lambda ev: (prior(ev), sink(ev))  # chain: preserve any existing handler, then deliver
 

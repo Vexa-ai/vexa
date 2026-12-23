@@ -23,7 +23,7 @@ from fastapi.testclient import TestClient
 from vexa_runtime import Runtime
 from vexa_runtime.app import create_app
 
-from _caller import TOKEN, caller_client
+from _caller import KEYS, caller_client
 from vexa_runtime.backends.port import WorkloadHandle
 from vexa_runtime.backends.docker.backend import DockerBackend
 from vexa_runtime.spec.shapes import RuntimeState, WorkloadSpec, WorkloadStatus
@@ -276,7 +276,7 @@ def test_adopt_makes_get_truthful_after_restart():
     assert status.profile == "adopted"
 
     # …and over HTTP, exactly what meeting-api polls:
-    client = caller_client(create_app(rt, caller_token=TOKEN))
+    client = caller_client(create_app(rt, **KEYS))
     r = client.get("/workloads/mtg-2-d93eee39")
     assert r.status_code == 200, "recreated runtime must not 404 a live workload"
     assert r.json()["state"] == "running"

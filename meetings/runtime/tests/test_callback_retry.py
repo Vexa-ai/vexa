@@ -15,7 +15,7 @@ from vexa_runtime import CallbackQueue, FakeClock, RedisPendingStore, Runtime
 from vexa_runtime.app import create_app
 from vexa_runtime.workload.events import KEEP_SEC
 
-from _caller import TOKEN, caller_client
+from _caller import KEYS, caller_client
 
 
 def test_queue_retries_until_ack():
@@ -73,7 +73,7 @@ def test_api_delivers_lifecycle_event_durably():
 
     queue = CallbackQueue(poster=poster)
     rt = Runtime(profiles={"test": ["sleep", "30"]}, grace_sec=2.0)
-    app = create_app(rt, callback_queue=queue, caller_token=TOKEN)
+    app = create_app(rt, callback_queue=queue, **KEYS)
     client = caller_client(app)
 
     # Create with a callbackUrl → emits starting+running events; deliveries 500 (attempts 1,2).

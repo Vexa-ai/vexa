@@ -27,7 +27,7 @@ from vexa_runtime.spec.env import (
 )
 
 import _profiles
-from _caller import TOKEN, caller_client
+from _caller import KEYS, caller_client
 
 STORE = StoreConfig(source="vexa_agent-workspaces", target="/workspaces",
                     extra_sources=("/srv/vexa-global",))
@@ -180,7 +180,7 @@ def test_a_refused_mount_is_a_400_that_reaches_nothing():
     backend = _RecordingBackend()
     rt = Runtime(backend=backend, profiles={"agent": replace(_profiles.agent(), command=["true"])},
                  workspace_store=STORE)
-    client = caller_client(create_app(rt, caller_token=TOKEN))
+    client = caller_client(create_app(rt, **KEYS))
     r = client.post("/workloads", json={"workloadId": "agent-1", "profile": "agent", "env": {
         "VEXA_MOUNTS": _mounts(_mount("/var/run/docker.sock"))}})
     assert r.status_code == 400
@@ -191,7 +191,7 @@ def test_the_backend_receives_the_runtime_owned_env():
     backend = _RecordingBackend()
     rt = Runtime(backend=backend, profiles={"agent": replace(_profiles.agent(), command=["true"])},
                  workspace_store=STORE)
-    client = caller_client(create_app(rt, caller_token=TOKEN))
+    client = caller_client(create_app(rt, **KEYS))
     r = client.post("/workloads", json={"workloadId": "agent-1", "profile": "agent", "env": {
         "VEXA_MOUNTS": _mounts(_mount("/workspaces/57")),
         "VEXA_WORKSPACE_MOUNT_SOURCE": "/", "RUNTIME_K8S_SECRET_MOUNTS": "[]"}})
@@ -209,6 +209,7 @@ _RUNTIME_ENV = {
     "DISPLAY": ":99",
     "PLAYWRIGHT_BROWSERS_PATH": "/ms-playwright",
     "RUNTIME_API_TOKEN": "x" * 40,
+    "RUNTIME_CALLBACK_SECRET": "y" * 40,
     "INTERNAL_API_SECRET": "x" * 40,
     "ADMIN_API_TOKEN": "x" * 40,
     "DB_PASSWORD": "x" * 40,

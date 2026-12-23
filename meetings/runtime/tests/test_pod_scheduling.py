@@ -26,7 +26,7 @@ from vexa_runtime.backends.k8s.placement import PodScheduling
 from vexa_runtime.profiles.deployment import Runnable, default_registry
 from vexa_runtime.spec.env import StoreConfig
 
-from _caller import TOKEN, caller_client
+from _caller import KEYS, caller_client
 from test_worker_image import _create_payload
 
 BOT = "RUNTIME_K8S_BOT_"
@@ -219,6 +219,7 @@ def test_a_malformed_value_stops_the_production_boot(monkeypatch):
     monkeypatch.delenv("REDIS_URL", raising=False)
     monkeypatch.delenv("AGENT_IMAGE", raising=False)
     monkeypatch.setenv("RUNTIME_API_TOKEN", "a-runtime-caller-token-of-sufficient-length-0123")
+    monkeypatch.setenv("RUNTIME_CALLBACK_SECRET", "a-runtime-callback-secret-of-sufficient-length")
     monkeypatch.setenv(BOT + "PRIORITY_CLASS_NAME", "system-cluster-critical")
     with pytest.raises(ValueError, match=BOT + "PRIORITY_CLASS_NAME"):
         build_production_app()
@@ -253,7 +254,7 @@ def test_a_spec_env_cannot_place_the_pod(monkeypatch):
 def test_a_spec_field_cannot_place_the_pod(field):
     """``WorkloadSpec`` names no placement field, and refuses any it does not name (422)."""
     client = caller_client(create_app(Runtime(profiles={"test": ["sleep", "30"]}, grace_sec=0.1),
-                                      deliver=lambda e: None, caller_token=TOKEN))
+                                      deliver=lambda e: None, **KEYS))
     r = client.post("/workloads", json={"workloadId": "w1", "profile": "test", "env": {},
                                         field: "system-node-critical"})
     assert r.status_code == 422, r.text
