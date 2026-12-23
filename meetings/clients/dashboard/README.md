@@ -1,74 +1,103 @@
-# Vexa Dashboard
+# Dashboard
 
-The web client of a Vexa deployment. Compose, Helm and Lite all ship it.
+The web pages of meetings: send a bot, read a transcript live or later, play a recording, manage keys and the webhook.
 
-## Why
+Compose, Helm and Lite all ship it.
 
-Users need a visual interface to launch bots into meetings, watch live transcripts with speaker attribution, manage API tokens, and review past meetings. Without the dashboard, all interaction with Vexa requires direct API calls. The dashboard provides the self-service experience for non-technical users and a convenient dev tool for API users.
+## Why it exists
 
-## What
+The product answers calls and has no page. A person who writes no code needs one to send a bot and read what was said.
 
-A Next.js web application that provides:
-- Meeting management: launch bots (with optional authenticated mode toggle), see active/past meetings
-- Live transcript viewer: real-time segments via WebSocket with speaker labels
-- Recording playback: audio player synced with transcript segments
-- Browser session management: VNC view, save/clear storage for authenticated bot credentials
-- User/token management: create API keys, configure webhooks
-- Admin analytics: user and meeting statistics
+## How it works
 
-### Dependencies
+1. A page in `src/app/` draws itself from `src/components/`, and keeps what it knows in `src/stores/`.
+2. It calls the app's own `/api/*` routes. Each forwards to the Gateway with the person's token, which lies in a cookie.
+3. Two things go to the Gateway without a route: `/b/*`, the view of a bot's browser, and `/ws`, live updates.
+4. `src/proxy.ts` runs before every request, routes and both rewrites included, and lets none through without the session
+   it needs.
 
-- **api-gateway** -- all API calls route through the gateway
-- **admin-api** (via gateway) -- user authentication and token management
-- No direct database access -- fully API-driven
+### Sessions
 
-## How
+`src/lib/access.ts` says what each path needs, and a path it does not name needs a session.
 
-See Quick Start and Local Development sections below.
+| Path | Needs |
+|---|---|
+| the sign-in routes, `/api/config`, `/api/health` | nothing; each is listed with its reason |
+| any other `/api/*`, `/b/*`, `/ws` | a signed-in person |
+| `/api/admin/*` | an open admin session |
+| pages and static files | nothing: a page holds no data until a route gives it some |
 
----
+- No session is `401`. When the Gateway cannot say whose token it is, the answer is `503`, never a pass.
+- There is no setting that turns sign-in off. For a machine nobody else reaches, `VEXA_ALLOW_DIRECT_LOGIN=true` signs an
+  email in at once, unverified.
+- A token the Gateway accepted is not asked about again for 10 seconds, so a revoked key can work that long.
+- Uptime checks use `/api/health`; `/api/version` needs a session.
+- `/api/agent/*` takes the person from the session, never from the request.
+- Connecting Zoom or Google Calendar can be finished only by the person who started it.
+- Each cookie has its own signing secret: `NEXTAUTH_SECRET` for Google and Microsoft sign-in, `JWT_SECRET` for emailed links
+  and the admin session. The key to Identity signs nothing.
 
-Open-source web UI for [Vexa](https://github.com/Vexa-ai/vexa): join meetings, watch live transcripts, manage users/tokens, and review transcript history.
+## The tree
 
-Main backend repo: [Vexa](https://github.com/Vexa-ai/vexa)
+```
+dashboard/
+├── README.md
+├── .env.example              every setting, one line each
+├── next.config.ts            path prefix, the two rewrites, the redirect of /docs to the documentation site
+├── Dockerfile, docker-entrypoint.sh, Makefile     the image and how it is made
+├── scripts/                  write the release label the pages show, and check that the image holds it
+├── src/
+│   ├── proxy.ts              the session check before every request
+│   ├── app/                  one file per page and per route; its folders are the addresses
+│   │   └── api/              the routes: forward to the Gateway, to Identity, to the agent service; sign-in; webhooks
+│   ├── components/           what pages are drawn from, one folder per area; ui/ holds the plain controls
+│   ├── hooks/                live updates, the runtime settings, a link kept through sign-in
+│   ├── stores/               what a page knows: who is signed in, the meetings, the open meeting
+│   ├── lib/                  sessions, calls to the services, and small pure helpers
+│   └── types/                meeting, transcript and recording as the Gateway sends them
+└── tests/                    the tests; session-guard.test.ts holds every route to the table above
+```
 
-## Quick Start (Docker)
+## Doors and seams
+
+| Direction | The other side | By which contract |
+|---|---|---|
+| in | a person's browser | the pages and `/api/*` |
+| out | the Gateway | `api.v1`; `ws.v1` on the live socket |
+| out | Identity, with the operator's key: people, their keys, their webhook | Identity's admin routes |
+| out | an agent service, when `AGENT_API_URL` is set | that service's own; the chat and workspace pages answer only then |
+| out | a language model, when `AI_MODEL` is set | the provider's |
+
+The call to Identity is the one place where a client goes past the Gateway.
+
+## What it does not do
+
+- It keeps no data. Everything it shows it asked for.
+- It decides no rights: the Gateway and Identity do.
+
+## Run and check it alone
+
+From this folder, with the settings of `.env.example` in `.env.local`:
+
+```
+npm run dev       # http://localhost:3001
+npm test
+```
+
+## Run the image
 
 ```bash
 docker run --rm -p 3000:3000 \
   -e VEXA_API_URL=http://your-vexa-host:8056 \
   -e VEXA_ADMIN_API_KEY=your_admin_api_key \
+  -e NEXTAUTH_SECRET="$(openssl rand -hex 32)" \
+  -e JWT_SECRET="$(openssl rand -hex 32)" \
   vexaai/dashboard:latest
 ```
 
 > **Production:** Use immutable tags (e.g., `0.10.0-260405-0108`) instead of `:latest` for reproducible deployments.
 
 Then open `http://localhost:3000`. (The container listens on port 3000; the `npm run dev` server uses port 3001.)
-
-## Local Development
-
-The dashboard lives in the Vexa monorepo at `meetings/clients/dashboard/`.
-
-```bash
-git clone https://github.com/Vexa-ai/vexa.git
-cd vexa/meetings/clients/dashboard
-npm install
-cp .env.example .env.local
-npm run dev
-```
-
-Local dev server runs on `http://localhost:3001`.
-
-## Recording Playback (Post-Meeting)
-
-On completed meetings, the meeting detail page can show an audio playback strip (if a recording exists) and highlight transcript segments during playback. Clicking a segment seeks the audio.
-
-Backend requirements:
-- Vexa must expose recordings in the transcript response (so the dashboard can discover recordings without extra calls).
-- `GET /recordings/{recording_id}/media/{media_file_id}/raw` should stream audio with `Range` support (`206`) and `Content-Disposition: inline` so browser seeking works.
-
-Notes:
-- The dashboard fetches audio through its own `/api/vexa/...` proxy to avoid MinIO/S3 CORS issues.
 
 ## URL Proxy Pattern
 
@@ -84,24 +113,16 @@ All gateway requests from the browser go through Next.js server-side proxies —
 
 In Docker Compose, `VEXA_API_URL` comes from the root `.env`. In Kubernetes, it comes from a ConfigMap.
 
-## Sessions
+## Recording Playback (Post-Meeting)
 
-`src/proxy.ts` runs before every request. Everything under `/api`, and the `/b` and `/ws` rewrites, needs a
-signed-in user (`/api/admin/*` needs the admin console session). Without one the answer is `401`, and nothing is
-sent to a service; when the gateway cannot confirm the session the answer is `503`.
+On completed meetings, the meeting detail page can show an audio playback strip (if a recording exists) and highlight transcript segments during playback. Clicking a segment seeks the audio.
 
-The exceptions are named, each with its reason, in `src/lib/access.ts`: the sign-in routes, `/api/config` (read by the
-sign-in page) and `/api/health`. A new route needs a session unless it is added there.
+Backend requirements:
+- Vexa must expose recordings in the transcript response (so the dashboard can discover recordings without extra calls).
+- `GET /recordings/{recording_id}/media/{media_file_id}/raw` should stream audio with `Range` support (`206`) and `Content-Disposition: inline` so browser seeking works.
 
-- There is no setting that turns sign-in off. For a private machine without email or OAuth, set
-  `VEXA_ALLOW_DIRECT_LOGIN=true`: entering an email address signs in without a confirmation.
-- `/api/agent/*` acts as the signed-in user: the dashboard fills in `user_id` and refuses a request that names another
-  one. Connecting Zoom or Google Calendar must be finished by the user who started it.
-- Uptime checks should use `/api/health`. `/api/version` needs a session.
-- External tools (a CDP client, a WebSocket client) connect to the gateway address, not through the dashboard. Set
-  `VEXA_PUBLIC_API_URL` so that the dashboard shows that address.
-- An accepted session is not checked again for 10 seconds, so a revoked key can keep working that long on
-  routes that do not check it themselves, such as the AI chat.
+Notes:
+- The dashboard fetches audio through its own `/api/vexa/...` proxy to avoid MinIO/S3 CORS issues.
 
 ## Zoom Notes
 
@@ -121,7 +142,7 @@ Zoom meeting joins require additional setup in the Vexa backend (Zoom Meeting SD
 |---|---|
 | Session/auth | `NEXTAUTH_URL`, `NEXTAUTH_SECRET`, `JWT_SECRET`, `NEXT_PUBLIC_APP_URL` |
 | Magic-link email | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` |
-| Google OAuth | `ENABLE_GOOGLE_AUTH`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
+| Google OAuth | `ENABLE_GOOGLE_AUTH`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`; for the calendar `GOOGLE_OAUTH_STATE_SECRET` |
 | Zoom OAuth | `ZOOM_OAUTH_CLIENT_ID`, `ZOOM_OAUTH_CLIENT_SECRET`, `ZOOM_OAUTH_REDIRECT_URI`, `ZOOM_OAUTH_STATE_SECRET` |
 | AI assistant | `AI_MODEL`, `AI_API_KEY`, `AI_BASE_URL` |
 | Registration policy | `ALLOW_REGISTRATIONS`, `ALLOWED_EMAIL_DOMAINS` |
@@ -132,29 +153,6 @@ Zoom meeting joins require additional setup in the Vexa backend (Zoom Meeting SD
 
 See `.env.example` for a complete template.
 
-## Compose Example
-
-```yaml
-services:
-  vexa-dashboard:
-    image: vexaai/dashboard:latest  # For production, use immutable tags (e.g., 0.10.0-260405-0108)
-    ports:
-      - "3000:3000"
-    environment:
-      VEXA_API_URL: http://vexa:8056
-      VEXA_ADMIN_API_KEY: ${VEXA_ADMIN_API_KEY}
-```
-
-## Test
-
-```bash
-cd meetings/clients/dashboard
-npm install
-npm test
-```
-
-Runs vitest against `tests/` — covers `parseMeetingInput`, `parseUTCTimestamp`, `cn`, and language utilities.
-
 ## Troubleshooting
 
 - Login or admin routes fail: verify `VEXA_ADMIN_API_KEY` is valid.
@@ -163,33 +161,3 @@ Runs vitest against `tests/` — covers `parseMeetingInput`, `parseUTCTimestamp`
 - Transcript page shows no data: verify the user's token has `tx` scope. Tokens with only `bot` scope can create bots but can't read transcripts (403 on `/transcripts` endpoints).
 - Browser session creation fails: verify the token has `browser` scope and concurrent bot limit is not exceeded (error: "Concurrent bot limit reached (N/5)").
 - POST /bots returns 422 `[object Object]`: the gateway requires `platform` + `native_meeting_id` fields. The dashboard client-side parses meeting URLs to extract these. If the URL parse fails, the raw URL is sent and the gateway rejects it.
-
-### Verified 2026-04-05 (compose mode)
-
-All backend calls validated from inside the dashboard container:
-- GET: gateway root → 200, /meetings → 401 (correct — needs auth), /bots/status → 401, admin /users → 200, agent-api health → 200, internal auth → 200
-- POST: /api/vexa/bots (browser_session) → 201, /api/vexa/bots (meeting join) → 201
-- Dashboard serving on port 3001 (dev) / 3000 (production Docker)
-
-## Related
-
-- [Vexa deployment guide](https://docs.vexa.ai/deployment)
-- [Vexa Lite deployment guide](https://docs.vexa.ai/deployment-lite)
-- [Vexa documentation](https://docs.vexa.ai)
-
-## DoD
-
-| # | Check | Weight | Ceiling | Status | Evidence | Last checked | Tests |
-|---|-------|--------|---------|--------|----------|--------------|-------|
-| 1 | Dashboard loads on port 3000 (Docker) / 3001 (dev) without errors | 20 | ceiling | untested | — | — | — |
-| 2 | `VEXA_API_URL` reachable and proxy `/api/vexa/*` returns upstream responses | 25 | ceiling | untested | — | — | — |
-| 3 | Login flow works (admin key or OAuth) and user session established | 20 | ceiling | untested | — | — | — |
-| 4 | Meeting list page loads via `GET /meetings` through gateway | 15 | — | untested | — | — | — |
-| 5 | `VEXA_ADMIN_API_KEY` set and admin endpoints accessible | 10 | ceiling | untested | — | — | — |
-| 6 | `npm test` passes (parseMeetingInput, parseUTCTimestamp, cn, language utils) | 10 | — | untested | — | — | — |
-
-Confidence: 75 (5/6 items covered by tests3: DASHBOARD_UP health check, DASHBOARD_LOGIN contract, dashboard-auth.sh (login+cookie+identity), dashboard-proxy.sh (meetings+pagination+transcript), DASHBOARD_ADMIN_KEY_VALID. -15: npm test not run. -10: DoD items not scored individually against evidence.)
-
-## License
-
-Apache-2.0 (`LICENSE`)
