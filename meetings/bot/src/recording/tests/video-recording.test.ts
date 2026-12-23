@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { captureArgs, videoEncoderArgs } from '@vexa/recording';
 import type { Invocation } from '../../config/config.js';
-import { startVideoRecording, wantsVideoCapture, type Capture } from '../video-recording.js';
+import { startVideoRecording, stopBoth, wantsVideoCapture, type Capture } from '../video-recording.js';
 
 let failed = 0;
 const check = (name: string, ok: boolean): void => { console.log(`  ${ok ? '✅' : '❌'} ${name}`); if (!ok) failed++; };
@@ -58,6 +58,10 @@ async function main(): Promise<void> {
   await stopBroken();
   check('a server that never answers does not hold the bot', gaveUp);
   fs.rmSync(dir, { recursive: true, force: true });
+
+  let videoStopped = false;
+  const audioError = await stopBoth(async () => { throw new Error('audio'); }, async () => { videoStopped = true; }).catch((e: Error) => e.message);
+  check('the picture is stopped even when stopping the audio throws', videoStopped && audioError === 'audio');
   if (failed) { console.error(`${failed} failed`); process.exit(1); }
 }
 void main();

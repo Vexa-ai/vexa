@@ -20,7 +20,7 @@ from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Query, Re
 
 from .. import features
 from ..collector.transcript_import import normalize_segments, parse_instant, session_uid_for
-from ..lifecycle.stop_router import _resolve_user_id
+from ..lifecycle.stop_router import resolve_user_id
 from ..obs import log_event
 from . import audio
 from .audio import UploadFault
@@ -111,7 +111,7 @@ def build_router(store, backend: Callable[[int], Awaitable[tuple]], publish: Cal
         language: Optional[str] = Query(default=None, max_length=16),
         x_user_id: Optional[str] = Header(default=None),
     ):
-        user_id = _resolve_user_id(x_user_id)
+        user_id = resolve_user_id(x_user_id)
         if not features.switched_on(FEATURE):
             raise HTTPException(status_code=403, detail=features.refusal(FEATURE, SUMMARY))
         if authority_configured:

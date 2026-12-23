@@ -47,6 +47,9 @@ function PlatformIcon({ platform }: { platform: string }) {
   if (platform === "nextcloud_talk") {
     return <Video className="h-5 w-5 text-blue-500" aria-label="Nextcloud Talk" />;
   }
+  if (platform === "discord") {
+    return <Video className="h-5 w-5 text-indigo-500" aria-label="Discord" />;
+  }
   if (platform === "telemost") {
     return <Video className="h-5 w-5 text-blue-500" aria-label="Yandex Telemost" />;
   }

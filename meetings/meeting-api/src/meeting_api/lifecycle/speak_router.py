@@ -58,7 +58,7 @@ from ..obs import log_event
 from ..regime import live_bot_guard
 from .chat_router import ChatRateLimit
 from .stop import leave_command_channel
-from .stop_router import CommandPublisher, _active_rows, _resolve_user_id
+from .stop_router import CommandPublisher, active_rows, resolve_user_id
 
 #: The platforms with a meeting a bot can be heard in. ``browser_session``, ``voice_note`` and
 #: ``vexa_call`` have no call to speak into.
@@ -132,7 +132,7 @@ def _read_wav(payload: bytes) -> tuple[bytes, int, int, int]:
         with wave.open(io.BytesIO(payload), "rb") as wav:
             return (wav.readframes(wav.getnframes()), wav.getnchannels(), wav.getsampwidth(),
                     wav.getframerate())
-    except (wave.Error, EOFError, ValueError) as error:
+    except (wave.Error, EOFError, ValueError, RuntimeError) as error:   # RuntimeError: a chunk larger than the file
         raise _Refused(422, "bad_audio", "audio_base64 is not an uncompressed (PCM) WAV file") from error
 
 
@@ -151,6 +151,8 @@ def _parse_audio(body: dict, request_id: str) -> tuple[dict, dict]:
         raise _Refused(422, "bad_audio", "'format' must be wav or pcm")
     if not 8000 <= rate <= 96000 or channels not in (1, 2):
         raise _Refused(422, "bad_audio", "the audio must be mono or stereo, 8000 to 96000 samples a second")
+    if not 1 <= width <= 4:
+        raise _Refused(422, "bad_audio", "the audio must have 8 to 32 bits a sample")
     if not frames or len(frames) % (channels * width):
         raise _Refused(422, "bad_audio", "the audio is empty or ends in the middle of a sample")
     seconds = round(len(frames) / (channels * width * rate), 1)
@@ -169,7 +171,7 @@ def _parse(raw: bytes, request_id: str) -> tuple[dict, dict]:
                        f"the request body is larger than {MAX_SPEAK_AUDIO_BODY_BYTES} bytes")
     try:
         body = json.loads(raw or b"null")
-    except ValueError:
+    except (ValueError, RecursionError):   # RecursionError: nested too deep to read
         body = None
     if not isinstance(body, dict):
         raise _Refused(422, "bad_body", "the body must be a JSON object: {\"text\": \"…\"}")
@@ -208,7 +210,7 @@ def _check_platform(platform: str) -> None:
 
 async def _resolve(repo, user_id: int, platform: str, native_meeting_id: str) -> list:
     """The caller's OWN running rows, newest first; 404 when there are none."""
-    rows = [row for row in await _active_rows(repo, user_id, platform, native_meeting_id)
+    rows = [row for row in await active_rows(repo, user_id, platform, native_meeting_id)
             if owns(row.get("user_id"), row.get("data"), user_id)]
     if not rows:
         raise _Refused(404, "no_meeting",
@@ -233,7 +235,7 @@ def build_speak_router(repo, publisher: CommandPublisher,
         request: Request,
         x_user_id: Optional[str] = Header(default=None),
     ):
-        user_id = _resolve_user_id(x_user_id)
+        user_id = resolve_user_id(x_user_id)
         meeting_id: Any = None
         request_id = uuid.uuid4().hex
         try:
@@ -304,7 +306,7 @@ def build_speak_router(repo, publisher: CommandPublisher,
         native_meeting_id: str,
         x_user_id: Optional[str] = Header(default=None),
     ):
-        user_id = _resolve_user_id(x_user_id)
+        user_id = resolve_user_id(x_user_id)
         try:
             _check_platform(platform)
             rows = await _resolve(repo, user_id, platform, native_meeting_id)

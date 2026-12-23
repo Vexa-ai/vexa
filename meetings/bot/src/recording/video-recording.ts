@@ -38,6 +38,11 @@ const ATTEMPTS = 6;
 /** How long a leaving bot goes on sending what is left. */
 const STOP_MS = 60_000;
 
+/** Stops the audio, then the picture, which is stopped even when stopping the audio fails. */
+export async function stopBoth(stopAudio: () => Promise<void>, stopVideo?: () => Promise<void>): Promise<void> {
+  try { await stopAudio(); } finally { await stopVideo?.(); }
+}
+
 /** Start recording the screen. Returns the stop, which sends what is left; calling it again does nothing. */
 export function startVideoRecording(inv: Invocation, deps: VideoRecordingDeps): () => Promise<void> {
   const { log } = deps;
