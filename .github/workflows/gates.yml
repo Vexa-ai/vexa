@@ -57,6 +57,7 @@ jobs:
       - run: pnpm gate:fact-parity
       - run: pnpm gate:vendor-payload
       - run: pnpm gate:host-demands
+      - run: pnpm gate:brain-meetings
       - run: pnpm gate:db-schema
       - run: pnpm gate:db-budget
       - run: pnpm gate:dataflow
