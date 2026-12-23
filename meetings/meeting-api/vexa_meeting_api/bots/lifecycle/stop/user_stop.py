@@ -22,11 +22,11 @@ import json
 from typing import Any, Protocol, runtime_checkable
 
 from vexa_meeting_api.bots.commands.channel import bot_command_channel
-from vexa_meeting_api.bots.lifecycle.machine import (
+from vexa_meeting_api.bots.lifecycle.record import MeetingRecord
+from vexa_meeting_api.bots.lifecycle.status import (
     USER_STOP_REASON,
     BotStatus,
     CompletionReason,
-    MeetingRecord,
     TransitionSource,
     dominant_completion_reason,
 )

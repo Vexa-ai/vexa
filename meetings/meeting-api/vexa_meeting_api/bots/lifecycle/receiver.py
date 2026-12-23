@@ -21,7 +21,9 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from referencing import Registry, Resource
 
-from vexa_meeting_api.bots.lifecycle.machine import IllegalTransition, LifecycleSink, MeetingStore, TransitionSource
+from vexa_meeting_api.bots.lifecycle.record import MeetingStore
+from vexa_meeting_api.bots.lifecycle.sink import LifecycleSink
+from vexa_meeting_api.bots.lifecycle.status import IllegalTransition, TransitionSource
 from vexa_meeting_api.bots.lifecycle.status_webhook import build_status_change_envelope, build_typed_envelope
 from vexa_meeting_api.machinery.infra.logs import TraceMiddleware, log_event
 from vexa_meeting_api.release_version import VERSION

@@ -8,7 +8,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import Any, Optional
 
-from vexa_meeting_api.bots.lifecycle.machine import CompletionReason
+from vexa_meeting_api.bots.lifecycle.status import CompletionReason
 
 USER_STOP_REASON = CompletionReason.STOPPED.value
 

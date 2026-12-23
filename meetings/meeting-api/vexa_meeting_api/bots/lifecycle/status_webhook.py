@@ -14,7 +14,8 @@ import jsonschema
 from referencing import Registry, Resource
 
 from vexa_meeting_api.doors.outbound.stored_text import safe_text
-from vexa_meeting_api.bots.lifecycle.machine import BotStatus, StatusChange
+from vexa_meeting_api.bots.lifecycle.sink import StatusChange
+from vexa_meeting_api.bots.lifecycle.status import BotStatus
 
 WEBHOOK_API_VERSION = "2026-03-01"
 #: The status a meeting row is made in. The state machine starts after it.

@@ -31,7 +31,7 @@ from typing import Any, Awaitable, Callable, Optional
 from vexa_meeting_api.bots.spawn.ports import WORKLOAD_LEFT, WorkloadUnknown, is_leaving
 from vexa_meeting_api.doors.outbound.runtime_fault import for_log
 from vexa_meeting_api.meeting.tables.statuses import PRE_ACTIVE_STATUSES
-from vexa_meeting_api.bots.lifecycle.machine import dominant_completion_reason
+from vexa_meeting_api.bots.lifecycle.status import dominant_completion_reason
 
 
 async def _teardown_verdict(

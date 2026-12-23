@@ -32,13 +32,9 @@ from fastapi.testclient import TestClient
 from vexa_meeting_api import create_app
 from vexa_meeting_api.bots.spawn.fakes import InMemoryMeetingRepo
 from vexa_meeting_api.bots.spawn.ports import WorkloadUnknown
-from vexa_meeting_api.bots.lifecycle.machine import (
-    BotStatus,
-    FailureStage,
-    LifecycleSink,
-    MeetingStore,
-    can_transition,
-)
+from vexa_meeting_api.bots.lifecycle.record import MeetingStore
+from vexa_meeting_api.bots.lifecycle.sink import LifecycleSink
+from vexa_meeting_api.bots.lifecycle.status import BotStatus, FailureStage, can_transition
 
 ENDPOINT = "/bots/internal/callback/lifecycle"
 NO_INDICATORS = (

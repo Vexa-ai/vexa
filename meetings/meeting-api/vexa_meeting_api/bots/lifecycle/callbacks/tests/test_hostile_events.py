@@ -30,12 +30,9 @@ from fastapi.testclient import TestClient
 
 from vexa_meeting_api import create_app
 from vexa_meeting_api.bots.spawn.fakes import InMemoryMeetingRepo
-from vexa_meeting_api.bots.lifecycle.machine import (
-    BotStatus,
-    LifecycleSink,
-    MeetingStore,
-    can_transition,
-)
+from vexa_meeting_api.bots.lifecycle.record import MeetingStore
+from vexa_meeting_api.bots.lifecycle.sink import LifecycleSink
+from vexa_meeting_api.bots.lifecycle.status import BotStatus, can_transition
 
 ENDPOINT = "/bots/internal/callback/lifecycle"
 
@@ -1318,7 +1315,7 @@ def test_user_stop_before_admission_is_never_retried():
     (retry.py), so attributing a deliberate cancellation to it would re-spawn the bot three times
     against a meeting the user already walked away from — spending their quota to do it."""
     from vexa_meeting_api.bots.lifecycle.retry import RetryClass, classify_retry
-    from vexa_meeting_api.bots.lifecycle.machine import CompletionReason
+    from vexa_meeting_api.bots.lifecycle.status import CompletionReason
 
     for stage in ("requested", "joining", "awaiting_admission"):
         row = _stop_then_destroy(stage)
@@ -1332,7 +1329,7 @@ def test_a_timed_out_admission_is_still_transient_and_still_retried():
     """No-regression: without a user stop, an admission wait that dies on its own keeps the
     TRANSIENT reason — the retry behaviour this fix must not disturb."""
     from vexa_meeting_api.bots.lifecycle.retry import RetryClass, classify_retry
-    from vexa_meeting_api.bots.lifecycle.machine import CompletionReason
+    from vexa_meeting_api.bots.lifecycle.status import CompletionReason
 
     repo = _ReconcileRepo()
     m = _seed(repo, status="awaiting_admission")
@@ -1454,7 +1451,7 @@ def test_dead_lobby_workload_is_attributed_to_the_admission_wait_with_evidence()
     (`awaiting_admission` → `awaiting_admission_timeout`) and carries the probe's own evidence
     (workload state + exit code). No more manufactured `left_alone`/"bot gone while …", which was
     written with zero liveness evidence AND is `_PERMANENT` — it cancelled the legitimate re-spawn."""
-    from vexa_meeting_api.bots.lifecycle.machine import CompletionReason
+    from vexa_meeting_api.bots.lifecycle.status import CompletionReason
     from vexa_meeting_api.bots.lifecycle.retry import RetryClass, classify_retry
 
     repo = InMemoryMeetingRepo()
@@ -1484,7 +1481,7 @@ def test_dead_lobby_workload_is_attributed_to_the_admission_wait_with_evidence()
 def test_dead_joining_workload_is_attributed_to_join_failure():
     """The earlier pre-active stages never reached the waiting room → `join_failure` (also
     TRANSIENT), not the admission-timeout reason and not `left_alone`."""
-    from vexa_meeting_api.bots.lifecycle.machine import CompletionReason
+    from vexa_meeting_api.bots.lifecycle.status import CompletionReason
     from vexa_meeting_api.bots.lifecycle.retry import RetryClass, classify_retry
 
     repo = InMemoryMeetingRepo()
@@ -1508,7 +1505,7 @@ def test_user_stopped_pre_active_reap_is_never_retried():
     """`stop_requested` still overrides the stage attribution (#807): a deliberate cancellation
     seals as the PERMANENT `stopped`, so the re-spawn machinery never spends the user's quota
     re-joining a meeting they walked away from."""
-    from vexa_meeting_api.bots.lifecycle.machine import CompletionReason
+    from vexa_meeting_api.bots.lifecycle.status import CompletionReason
     from vexa_meeting_api.bots.lifecycle.retry import RetryClass, classify_retry
 
     repo = InMemoryMeetingRepo()

@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Callable, Dict, List, Optional
 
-from vexa_meeting_api.bots.lifecycle.machine import CompletionReason
+from vexa_meeting_api.bots.lifecycle.status import CompletionReason
 from vexa_meeting_api.bots.lifecycle.occurrence import TRANSIENT_REASONS
 
 

@@ -24,7 +24,7 @@ from datetime import timedelta
 import pytest
 
 from vexa_meeting_api.schedule.calendar_sync import parse_ics, sync_user
-from vexa_meeting_api.bots.lifecycle.machine import CompletionReason, dominant_completion_reason
+from vexa_meeting_api.bots.lifecycle.status import CompletionReason, dominant_completion_reason
 from vexa_meeting_api.bots.lifecycle.occurrence import (
     KNOWN_REASONS,
     Disposition,

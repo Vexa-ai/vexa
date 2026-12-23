@@ -25,7 +25,7 @@ from fastapi.responses import JSONResponse
 from vexa_meeting_api.events import bus as _flows_events
 from vexa_meeting_api.doors.inbound import meeting_token
 from vexa_meeting_api.bots.spawn.ports import START_FAILED, START_HEARD, WORKLOAD_LEFT
-from vexa_meeting_api.bots.lifecycle.machine import LifecycleSink
+from vexa_meeting_api.bots.lifecycle.sink import LifecycleSink
 from vexa_meeting_api.meeting.record.retained_context import with_sanitized_context
 
 if TYPE_CHECKING:
@@ -98,7 +98,7 @@ def mount_lifecycle(
     """
     import jsonschema
 
-    from vexa_meeting_api.bots.lifecycle.machine import IllegalTransition, TransitionSource
+    from vexa_meeting_api.bots.lifecycle.status import IllegalTransition, TransitionSource
     from vexa_meeting_api.bots.lifecycle.provenance import build_service_provenance, partial_outcome_enabled
     from vexa_meeting_api.bots.lifecycle.receiver import conforms
     from vexa_meeting_api.bots.lifecycle.status_webhook import build_status_change_envelope, build_typed_envelope
@@ -1048,7 +1048,7 @@ def mount_lifecycle(
         try:
             import logging as _logging
 
-            from vexa_meeting_api.bots.lifecycle.machine import TransitionSource as _TS
+            from vexa_meeting_api.bots.lifecycle.status import TransitionSource as _TS
             from vexa_meeting_api.bots.lifecycle.reconcile import synthesize_terminal_for_dead_workload
             from vexa_meeting_api.bots.lifecycle.stop.router import spawn_delete_left
 
