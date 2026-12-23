@@ -27,9 +27,10 @@ WITHHELD = {
 
 
 def test_every_key_withheld_from_another_reader_is_withheld_from_a_webhook():
-    data = {**CONTENT, **{k: "x" for k in RESPONSE_OMIT_KEYS}, **WITHHELD}
+    logs = {"bot_logs": ["x"], "bot_logs_truncated": True}     # the owner's own, and so is the endpoint
+    data = {**CONTENT, **{k: "x" for k in RESPONSE_OMIT_KEYS}, **WITHHELD, **logs}
     before = json.loads(json.dumps(data))
-    assert clean_meeting_data(data) == CONTENT
+    assert clean_meeting_data(data) == {**CONTENT, **logs}
     assert data == before, "the stored row must keep its keys"
 
 
