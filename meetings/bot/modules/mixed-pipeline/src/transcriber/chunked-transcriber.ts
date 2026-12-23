@@ -158,9 +158,9 @@ export class ChunkedTranscriber {
     this.retry.stopping = true;
     this.stopHeartbeat();
     this.naming.tracks.finish();   // a name earned in the last seconds still repaints
-    await this.pumpIdle();
+    if (this.pumping) await this.pumpIdle();   // an idle lane sends its last window at once
     await this.pump();
-    await this.pumpIdle();
+    if (this.pumping) await this.pumpIdle();
     for (const turn of this.retry.takeAll()) {
       this.retry.lostAtEnd(turn);
       this.confirm.closeOut(turn);

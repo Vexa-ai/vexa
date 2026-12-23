@@ -117,7 +117,8 @@ export class ConfirmLoop {
   async pass(turn: Turn, closing: boolean): Promise<void> {
     if (!(closing && turn.heldPcm)) this.skipLostAudio(turn);
     const window = this.windowOf(turn, closing);
-    const answer = await this.transcribe(turn, window, closing);
+    const pcm = this.audioToSend(turn, window, closing);
+    const answer = pcm && await this.transcribe(turn, pcm, closing);
     if (answer === 'kept for retry') return;
     const heard = answer ? this.publishable(answer.result, answer.prompt, window, closing) : [];
     if (heard.length > 0) {
@@ -148,8 +149,8 @@ export class ConfirmLoop {
     return { startMs: turn.confirmedUpToMs, publishEndMs, endMs };
   }
 
-  private async transcribe(turn: Turn, { startMs, endMs }: Window, closing: boolean):
-  Promise<{ result: TranscriptionResult; prompt?: string } | 'kept for retry' | null> {
+  /** The window's audio, or null when it is not worth a call: too short, too quiet, or nothing new in it. */
+  private audioToSend(turn: Turn, { startMs, endMs }: Window, closing: boolean): Float32Array | null {
     const what = `turn=${turn.turnId} ${startMs}..${endMs}`;
     if (endMs - startMs < (closing ? MIN_CLOSING_MS : this.settings.minSubmitMs)) {
       this.trace(`skip-short ${what} (${endMs - startMs}ms) closing=${closing}`);
@@ -164,7 +165,11 @@ export class ConfirmLoop {
       return null;
     }
     this.trace(`submit ${what} (${endMs - startMs}ms) closing=${closing}`);
+    return pcm;
+  }
 
+  private async transcribe(turn: Turn, pcm: Float32Array, closing: boolean):
+  Promise<{ result: TranscriptionResult; prompt?: string } | 'kept for retry' | null> {
     const prompt = this.promptText ? this.promptText.slice(-PROMPT_TAIL_CHARS) : undefined;
     if (closing) this.retry.closingInFlight.add(turn);
     try {
