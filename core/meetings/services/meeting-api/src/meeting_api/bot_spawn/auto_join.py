@@ -70,6 +70,9 @@ DEFAULT_LEAD_S = 120         # AUTO_JOIN_LEAD_S — join this many seconds BEFOR
 DEFAULT_GRACE_S = 600        # AUTO_JOIN_GRACE_S — never join more than this AFTER scheduled_at
 DEFAULT_RETRY_BACKOFF_S = 300  # AUTO_JOIN_RETRY_BACKOFF_S — error-stamped rows wait this long
 
+#: What a meeting shows when its bot could not be started for a reason this sweep does not name.
+START_FAILED = "The bot could not be started. It is tried again while the meeting is due."
+
 
 def _parse_iso(value: Any) -> Optional[datetime]:
     if not isinstance(value, str) or not value:
@@ -377,6 +380,15 @@ async def auto_join_tick(
         except MeetingHostRefused as e:
             # The link's host is not the platform's, or reaches inside the deployment's network.
             await _stamp_error(row, str(e))
+            continue
+        except Exception as e:  # noqa: BLE001 — one meeting's failure never costs the others their bot
+            # Raised, it would end the tick, and every row after this one would wait for a sweep that
+            # stops at the same row again. The error's own text may hold deployment details, so the
+            # row gets a fixed sentence and the log the error's type.
+            log_event("auto_join_unexpected_error", audience="system", level="error",
+                      span="meetings.auto_join", user_id=user_id, meeting_id=str(row["id"]),
+                      fields={"reason": type(e).__name__})
+            await _stamp_error(row, START_FAILED)
             continue
         counters["spawned"] += 1
         spawned = booking.spawned_patch(row, now)

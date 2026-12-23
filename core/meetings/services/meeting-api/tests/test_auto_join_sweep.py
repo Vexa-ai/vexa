@@ -467,3 +467,27 @@ async def test_unconfigured_user_does_not_block_another_users_scheduled_join(mon
     assert repo._meetings[1]["status"] == "scheduled"
     assert repo._meetings[2]["status"] == "requested"
     assert len(runtime.specs) == 1
+
+
+async def test_an_unexpected_failure_on_one_meeting_does_not_stop_the_sweep(monkeypatch):
+    """A failure the sweep does not name is stamped on its own meeting; the next one is still sent."""
+    from meeting_api.bot_spawn import auto_join
+
+    repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
+    broken = _seed(repo, mid=1)
+    healthy = _seed(repo, mid=2, native="xyz-uvwx-rst")
+    real = auto_join.request_bot
+
+    async def request_bot(*args, **kwargs):
+        if kwargs["native_meeting_id"] == NID:
+            raise RuntimeError("connect to 10.0.0.7:5432 refused")
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(auto_join, "request_bot", request_bot)
+    counters = await _tick(repo, runtime)
+    assert counters["errors"] == 1 and counters["spawned"] == 1
+    assert repo._meetings[healthy]["status"] == "requested"
+    row = repo._meetings[broken]
+    assert row["status"] == "scheduled"
+    assert row["data"]["auto_join_error"] == auto_join.START_FAILED
+    assert row["data"]["auto_join_next_retry"] == (NOW + timedelta(seconds=300)).isoformat()
