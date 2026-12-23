@@ -1876,5 +1876,11 @@
    "mode": "all",
    "when_unconfigured": "every bot-account route answers 409 \"bot accounts are not configured on this deployment\"; POST /bots spawns guest bots (or the deployment-wide BOT_AUTHENTICATED session) exactly as before"
   }
- }
+ },
+ "surface_only": [
+  {
+   "key": "ADMIN_TOKEN",
+   "reason": "meeting-api reads it nowhere: MEETING_TOKEN_SECRET and BOT_REDIS_PASSWORD_SECRET took its two uses. The deployments still set it, so that going back to the earlier meeting-api image works with the same files: that image does not start without it"
+  }
+ ]
 }

@@ -1319,6 +1319,18 @@
   },
   "surface_only": [
     {
+      "key": "MEETING_TOKEN_SECRET",
+      "reason": "compose blanks it here, because the env_file hands every service the whole .env; it is meeting-api's key and this service reads none"
+    },
+    {
+      "key": "BOT_REDIS_PASSWORD_SECRET",
+      "reason": "compose blanks it here, because the env_file hands every service the whole .env; it is meeting-api's key and this service reads none"
+    },
+    {
+      "key": "RUNTIME_CALLBACK_SECRET",
+      "reason": "the deployments set it to the value meeting-api checks the runtime's events with; unset it is RUNTIME_API_TOKEN, which this runtime signs with"
+    },
+    {
       "key": "LIVEKIT_API_SECRET",
       "reason": "compose blanks it on the runtime (LIVEKIT_API_SECRET= in its environment block) so the whole-.env env_file does not hand the runtime the LiveKit API secret; the runtime reads no LiveKit key"
     },

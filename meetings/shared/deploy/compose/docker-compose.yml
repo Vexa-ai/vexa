@@ -958,13 +958,8 @@ services:
       - DISCORD_USERS=${DISCORD_USERS:-}
       # Who may send a bot to a Nextcloud Talk call (see .env.example). Empty: Nextcloud Talk is off.
       - NEXTCLOUD_TALK_USERS=${NEXTCLOUD_TALK_USERS:-}
-      # ADMIN_TOKEN is the SAME admin secret admin-api holds (admin-api gets ADMIN_API_TOKEN=${ADMIN_TOKEN}).
-      # meeting-api derives the MeetingToken key from it (HMAC-SHA256 under "vexa/meeting-token/v1") and
-      # signs (mint) AND verifies (callbacks, uploads, stream entries) with that key, never with the
-      # admin secret itself. __main__ passes token_secret=ADMIN_TOKEN.
-      # NO `changeme` FALLBACK (A19) — same credential as admin-api's ADMIN_API_TOKEN above, and
-      # meeting-api declares it required-explicit, so an unset value refuses the boot loudly
-      # instead of signing every MeetingToken with a secret published in this repository.
+      # This meeting-api reads no ADMIN_TOKEN. The earlier image does not start without it, so it stays
+      # here for going back to that image with the same file.
       - ADMIN_TOKEN=${ADMIN_TOKEN:-}
       # Three keys with one use each: the token a bot carries, the bot's own Redis password, and the
       # runtime's events (the runtime holds the same value). Unset, each is the value earlier releases
