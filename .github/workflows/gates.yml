@@ -151,7 +151,7 @@ jobs:
             printf '%s\n' "$files" | grep -E '^(core|meetings|brain)/|^(package\.json|pnpm-lock\.yaml)$' \
               | grep -qvE '^meetings/(clients/(dashboard|transcript-rendering|extension|python)|transcription/deploy|shared/deploy/(helm|storage|bin))/' \
               || stack=false
-            printf '%s\n' "$files" | grep -qE '^(core/|brain/|meetings/(shared/deploy/lite|bot|clients/mcp|desktop|gateway|identity|meeting-api|runtime|shared/checks/eval|shared/contracts|transcription)/|(package\.json|pnpm-lock\.yaml)$)' \
+            printf '%s\n' "$files" | grep -qE '^(brain/|meetings/(shared/deploy/lite|bot|clients/mcp|desktop|gateway|identity|meeting-api|runtime|shared/checks/eval|shared/contracts|shared/deploy/storage|shared/library|transcription)/|(package\.json|pnpm-lock\.yaml)$)' \
               || lite=false
           fi
           echo "stack=$stack lite=$lite"

@@ -1214,7 +1214,8 @@ function gateDataflow() {
 //   4. surfaces → declaration: every key a surface sets on the service is declared (or carried in the
 //      declaration's `surface_only` list with a reason) — only process-plumbing vars are allowlisted;
 //   5. undeclared-read scan: every literal os.getenv/os.environ read in the service's source names a
-//      declared key (so a new env read MUST land in the declaration — the SSOT — to pass CI).
+//      declared key (so a new env read MUST land in the declaration — the SSOT — to pass CI);
+//      the parts of the shared library that the service imports are its source too;
 //   6. publish edges: a `publish-edge` key names the carriers it hands over (class `publish-edge`,
 //      field `publishes_events`), and each must be registered in the flows carrier census OWNED BY
 //      THIS SERVICE'S DOMAIN. A PUBLISH EDGE IS NOT A DEPENDENCY — a dependency is a call whose
@@ -1484,7 +1485,7 @@ const CONFIG_LITE_UNADOPTED = {
   REDIS_PORT: "the same, the port part of the internal REDIS_URL; no service reads it",
   ADMIN_API_HOST: "the Lite entrypoint's bind address for [program:admin-api] (supervisord interpolates it into that program's HOST); admin-api reads HOST, not this name",
 };
-function scanEnvReads(dirs) {
+function scanEnvReads(dirs, spellings = CONFIG_READ_RES) {
   const found = new Map(); // key -> first "file" it was seen in
   const walk = (dir) => {
     for (const name of readdirSync(dir)) {
@@ -1494,7 +1495,7 @@ function scanEnvReads(dirs) {
       if (s.isDirectory()) { walk(p); continue; }
       if (!name.endsWith(".py")) continue;
       const text = readFileSync(p, "utf8");
-      for (const re of CONFIG_READ_RES) {
+      for (const re of spellings) {
         re.lastIndex = 0;
         for (const m of text.matchAll(re)) {
           if (!found.has(m[1])) found.set(m[1], rel(p));
@@ -1504,6 +1505,38 @@ function scanEnvReads(dirs) {
   };
   for (const d of dirs) if (existsSync(join(ROOT, d))) walk(join(ROOT, d));
   return found;
+}
+
+// The parts of the shared library a service's source imports, and the parts those import: a setting that a
+// part reads by its name is a setting of every service that uses it.
+const LIBRARY = "meetings/shared/library/vexa_shared";
+// The library is handed the environment, so it can also name a setting on what it was handed.
+const LIBRARY_READ_RES = [...CONFIG_READ_RES,
+  /\benv\.get\(\s*["']([A-Z][A-Z0-9_]*)["']/g,
+  /\benv\[\s*["']([A-Z][A-Z0-9_]*)["']\s*\]/g,
+  /\bvalues\.text\(\s*env\s*,\s*["']([A-Z][A-Z0-9_]*)["']/g,
+];
+function libraryPartsOf(dirs) {
+  const parts = new Set();
+  const visit = (dir) => {
+    for (const name of readdirSync(join(ROOT, dir))) {
+      if (skippable(name) || name === "tests") continue;
+      const path = `${dir}/${name}`;
+      if (statSync(join(ROOT, path)).isDirectory()) { visit(path); continue; }
+      if (!name.endsWith(".py")) continue;
+      const text = readFileSync(join(ROOT, path), "utf8");
+      const named = [...text.matchAll(/^\s*(?:from|import) vexa_shared\.(\w+)/gm)].map((m) => m[1]);
+      for (const m of text.matchAll(/^\s*from vexa_shared import (?:\(([^)]*)\)|(.*))/gm)) named.push(...(m[1] ?? m[2]).match(/\w+/g) ?? []);
+      for (const part of named) {
+        const folder = `${LIBRARY}/${part}`;
+        if (parts.has(folder) || !existsSync(join(ROOT, folder))) continue;
+        parts.add(folder);
+        visit(folder);
+      }
+    }
+  };
+  for (const dir of dirs) if (existsSync(join(ROOT, dir))) visit(dir);
+  return [...parts];
 }
 
 function gateConfigContract() {
@@ -1571,7 +1604,7 @@ function gateConfigContract() {
       }
     }
     // 5. undeclared literal env reads in the service's source (Python, and TypeScript for the dashboard)
-    const reads = new Map([...scanEnvReads(svc.scan), ...(svc.scanTs ? scanTsEnvReads(svc.scanTs) : [])]);
+    const reads = new Map([...scanEnvReads(libraryPartsOf(svc.scan), LIBRARY_READ_RES), ...scanEnvReads(svc.scan), ...(svc.scanTs ? scanTsEnvReads(svc.scanTs) : [])]);
     for (const [key, where] of reads) {
       if (inScope(key) && !declared.has(key) && !CONFIG_SURFACE_ALLOW.has(key))
         errs.push(`${svc.service}: undeclared env read ${key} at ${where} — add it to ${svc.decl}`);

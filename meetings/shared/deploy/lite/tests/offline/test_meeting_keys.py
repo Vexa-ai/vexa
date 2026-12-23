@@ -24,11 +24,11 @@ ADMIN, RUNTIME, OWN = "a" * 64, "r" * 64, "o" * 64
 def _keys(**given: str) -> dict[str, str]:
     """The values after the entrypoint's own lines that set them, run with ``given`` as the environment."""
     text = entrypoint()
-    lines = re.findall(r"^(?:export (?:ADMIN_API_TOKEN|MEETING_TOKEN_SECRET|BOT_REDIS_PASSWORD_SECRET)=.*"
-                       r"|(?:given_admin_token|runtime_api_token|runtime_callback_secret)=.*)$", text, flags=re.M)
+    lines = re.findall(r"^(?:export ADMIN_API_TOKEN=.*|(?:given_admin_token|meeting_token_secret|bot_redis_password_secret"
+                       r"|runtime_api_token|runtime_callback_secret)=.*)$", text, flags=re.M)
     assert len(lines) == 6
-    show = "\n".join(f'echo "{k}=${k}"' for k in
-                     ("ADMIN_API_TOKEN", *BOT_KEYS, "runtime_api_token", "runtime_callback_secret"))
+    show = "\n".join([f'echo "{k}=${k.lower()}"' for k in BOT_KEYS] + [f'echo "{k}=${k}"' for k in
+                     ("ADMIN_API_TOKEN", "runtime_api_token", "runtime_callback_secret")])
     run = subprocess.run(["bash", "-euc", "\n".join(lines) + "\n" + show], capture_output=True, text=True, check=True,
                          env={"PATH": "/usr/bin:/bin:/usr/local/bin", **given})
     return dict(line.split("=", 1) for line in run.stdout.splitlines())
@@ -53,7 +53,7 @@ def test_a_given_value_is_used_and_equal_values_are_not_refused():
     loader = importlib.machinery.SourceFileLoader("render_supervisord", str(LITE / "bin" / "render-supervisord"))
     module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
     loader.exec_module(module)
-    assert OWN in module.render((LITE / "supervisord.conf").read_text(), OWN, OWN)
+    assert OWN in module.render((LITE / "supervisord.conf").read_text(), *[OWN] * 4)
 
 
 def _env_after_up(tmp_path: Path, content: str) -> dict[str, str]:

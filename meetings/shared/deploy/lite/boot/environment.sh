@@ -176,16 +176,15 @@ print_first_signin_link() {
 
 # Given the container's command. Hands each rendered secret only to the programs that hold it.
 render_supervisord_config() {
-  # The supervisor config supervisord runs: the shipped template with the runtime caller credential and
-  # the event-signing secret in place, root-only. Refuses (and the container stops) on a value that is
-  # short or not URL-safe.
+  # The supervisor config supervisord runs: the shipped template with the four secrets that only some
+  # programs may hold in place, root-only. Refuses (and the container stops) on a value it cannot write.
   case "$*" in
       *supervisord*)
-          printf '%s\n%s\n' "$runtime_api_token" "$runtime_callback_secret" \
+          printf '%s\n' "$runtime_api_token" "$runtime_callback_secret" "$meeting_token_secret" "$bot_redis_password_secret" \
               | python3 /usr/local/bin/render-supervisord /etc/supervisor/conf.d/vexa.conf /run/vexa/supervisord.conf \
               || exit 1 ;;
   esac
-  unset runtime_api_token runtime_callback_secret
+  unset runtime_api_token runtime_callback_secret meeting_token_secret bot_redis_password_secret
   # Valkey's password reaches it in a root-only config file, never on its command line: every process
   # in the container can read any process's command line.
   ( umask 077; printf 'requirepass "%s"\n' "$(printf '%s' "$REDIS_PASSWORD" | sed 's/[\\"]/\\&/g')" > /run/vexa/valkey.conf )

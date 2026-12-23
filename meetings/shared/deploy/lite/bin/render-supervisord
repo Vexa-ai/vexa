@@ -1,45 +1,51 @@
 #!/usr/bin/env python3
-"""render-supervisord <template> <output> — write the supervisor config Lite runs, with the runtime
-caller credential and the secret the runtime signs its events with (read from stdin, one per line) in
-the environment of the programs that hold them. The two may be equal.
+"""render-supervisord <template> <output> — write the supervisor config Lite runs, with four secrets in
+the environment of the programs that read them, and of no other. The values come on stdin, one per line,
+in the order of NAMES; any of them may be equal.
 
 Every supervisord program inherits supervisord's own environment, so a secret the entrypoint exported
-would reach all of them. Neither value is therefore exported: the template names them as
-``@RUNTIME_API_TOKEN@`` (the runtime and its caller, meeting-api) and ``@RUNTIME_CALLBACK_SECRET@`` (the
-runtime and meeting-api) in ``environment=`` lines, and this writes a copy with the values in place,
-readable by root only (0600 in a 0700 directory). Each value must be at least 32 bytes of URL-safe characters (what `secrets.token_hex` and
-`openssl rand -hex` produce), so it cannot break out of the quoted ``environment=`` value. Prints
-nothing but errors.
+would reach all of them. None is therefore exported: the template names each as ``@NAME@`` in the
+``environment=`` line of each program that reads it, and this writes a copy with the values in place,
+readable by root only (0600 in a 0700 directory). The runtime's two must be at least 32 bytes of URL-safe
+characters (what `secrets.token_hex` and `openssl rand -hex` produce). The other two can be an admin key
+of any shape that an earlier release accepted, so only what would break out of the quoted value, or be
+cut off as a comment, is refused. Prints nothing but errors.
 """
 import os
 import re
 import sys
 
-NAMES = ("RUNTIME_API_TOKEN", "RUNTIME_CALLBACK_SECRET")
+STRICT = ("RUNTIME_API_TOKEN", "RUNTIME_CALLBACK_SECRET")
+NAMES = (*STRICT, "MEETING_TOKEN_SECRET", "BOT_REDIS_PASSWORD_SECRET")
 MIN_BYTES = 32
 SAFE = re.compile(r"[A-Za-z0-9._~+/=-]+")
+BREAKS_OUT = re.compile(r'["\\\x00-\x1f]|\s[;#]')
 
 
-def render(template: str, token: str, callback_secret: str) -> str:
-    for name, value in zip(NAMES, (token, callback_secret)):
-        if len(value.encode("utf-8")) < MIN_BYTES or not SAFE.fullmatch(value):
+def render(template: str, *values: str) -> str:
+    for name, value in zip(NAMES, values, strict=True):
+        if name in STRICT and (len(value.encode("utf-8")) < MIN_BYTES or not SAFE.fullmatch(value)):
             raise ValueError(
                 f"{name} must be at least 32 characters of A-Z a-z 0-9 . _ ~ + / = - "
                 "(openssl rand -hex 32)")
+        if not value or BREAKS_OUT.search(value):
+            raise ValueError(f"{name} (or the admin key it is taken from) is empty or holds a double quote, a backslash, "
+                             "a control character, or a space before ; or #. Set another (openssl rand -hex 32)")
         if f"@{name}@" not in template:
             raise ValueError(f"the supervisor template names no @{name}@")
-        template = template.replace(f"@{name}@", value)
-    return template
+    given = dict(zip(NAMES, values))
+    # One pass, so that a value is never searched for another's name. supervisord reads %% as %.
+    return re.sub(f"@({'|'.join(NAMES)})@", lambda m: given[m.group(1)].replace("%", "%%"), template)
 
 
 def main(argv):
     if len(argv) != 3:
-        print("usage: render-supervisord <template> <output>  (token and callback secret on stdin, one per line)", file=sys.stderr)
+        print("usage: render-supervisord <template> <output>  (the values on stdin, one per line)", file=sys.stderr)
         return 2
     template_path, output_path = argv[1], argv[2]
     values = [line.strip() for line in sys.stdin.read().splitlines()]
     if len(values) != len(NAMES):
-        print(f"render-supervisord: expected {' and '.join(NAMES)} on stdin, one per line", file=sys.stderr)
+        print(f"render-supervisord: expected {', '.join(NAMES)} on stdin, one per line", file=sys.stderr)
         return 1
     try:
         with open(template_path, encoding="utf-8") as f:

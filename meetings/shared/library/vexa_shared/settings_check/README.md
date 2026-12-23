@@ -29,7 +29,8 @@ most 20 times, when the next address has the same scheme, host and port, or goes
 with the usual port on both sides. In that second case the key is not carried along, so that only a 2xx answer passes
 there. Another host, another port, and a 301, 302 or 303 are not followed and fail the check. After such a failure the
 routine refresh sends audio again, within a minute and never the model list, until audio has passed; an answer that
-never comes does not lift the fault.
+never comes does not lift the fault. The fault is shown (`redirected`) and is none of `CONFIG_FAULT_KINDS`: a bot's
+start is not refused for it.
 
 **Reading a setting:** `integer`, `number`, `boolean` and `text` take the key and its default and read the value as
 the check at the start did.

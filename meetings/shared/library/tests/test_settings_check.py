@@ -306,7 +306,44 @@ def test_a_redirect_that_leads_to_no_answer_does_not_pass(tmp_path, endpoint, st
     endpoint.status, endpoint.location = status, location
     row = check(tmp_path).preflight({**SET, "STT_URL": endpoint.url, "STT_KEY": "k"})["capabilities"]["stt"]
     assert (row["state"], row["probe"]["kind"]) == (MISCONFIGURED, "redirected")
-    assert row["probe"]["kind"] in CONFIG_FAULT_KINDS
+    assert row["probe"]["kind"] not in CONFIG_FAULT_KINDS       # shown, and no bot's start is refused for it
+
+
+class TwoHosts(_SameHost):
+    """http://a.example redirects with `code` to `location`; what stands there answers `there`. No network."""
+    handler_order = 100     # before urllib's own handlers
+    code, location, there = 307, "/moved", 200
+
+    def http_open(self, req):
+        first = req.full_url.startswith("http://a.example/v1")
+        message = Message()
+        message["Location"] = self.location
+        response = urllib.response.addinfourl(io.BytesIO(b""), message, req.full_url, self.code if first else self.there)
+        response.msg = ""
+        return response
+
+
+@pytest.mark.parametrize("code", [301, 302, 303, 307, 308])
+@pytest.mark.parametrize("location, there", [("/moved", 200), ("/moved", 401), ("/moved", 404), ("http://b.example/x", 200)])
+def test_no_redirect_refuses_a_bots_start(tmp_path, monkeypatch, code, location, there):
+    """Release 0.14 took every one of these addresses for reachable and started the bot, which records even
+    when no words come. The address is shown as misconfigured, but where the audio passes."""
+    web = type("Web", (TwoHosts,), {"code": code, "location": location, "there": there})
+    monkeypatch.setattr(probes, "_opener", urllib.request.build_opener(web))
+    row = check(tmp_path).preflight({**SET, "STT_URL": "http://a.example", "STT_KEY": "k"})["capabilities"]["stt"]
+    assert row["probe"].get("kind") not in CONFIG_FAULT_KINDS
+    passes = code in (307, 308) and location == "/moved" and there == 200
+    assert row["state"] == (CONFIGURED if passes else MISCONFIGURED)
+    assert passes or (row["probe"]["kind"] == "redirected" and row["probe"]["reason"])
+
+
+@pytest.mark.parametrize("answer", [401, 402, 403, 404])
+def test_a_refusal_where_a_redirect_led_to_refuses_no_start(tmp_path, monkeypatch, answer):
+    web = type("Web", (TwoHosts,), {"there": answer})
+    monkeypatch.setattr(probes, "_opener", urllib.request.build_opener(web))
+    row = check(tmp_path).preflight({**SET, "STT_URL": "http://a.example", "STT_KEY": "k"})["capabilities"]["stt"]
+    assert row["state"] == MISCONFIGURED and row["probe"]["status"] == answer
+    assert row["probe"]["kind"] == "redirected" and row["probe"]["kind"] not in CONFIG_FAULT_KINDS
 
 
 def test_the_usual_port_is_the_same_host_as_none():

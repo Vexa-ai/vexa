@@ -1,6 +1,6 @@
 """Run INSIDE a booted Lite container (`make -C meetings/shared/deploy/lite test` pipes it to `docker exec -i … python3 -`):
-read every process's environment and check that the runtime caller credential is held by the runtime
-and meeting-api — and by nothing else: not supervisord, not any other program, not a bot
+read every process's environment and check that each secret in HOLDERS is held by the programs that read
+it — and by nothing else: not supervisord, not any other program, not a bot
 the runtime spawned. Exits 1 with the offending programs named; never prints a value.
 
 Stdlib only; reads /proc as root (the container's own processes). A process the kernel will not show
@@ -13,8 +13,13 @@ import subprocess
 import sys
 import time
 
-KEY = b"RUNTIME_API_TOKEN="
-HOLDERS = {"runtime", "meeting-api"}
+HOLDERS = {
+    "RUNTIME_API_TOKEN": {"runtime", "meeting-api"},
+    "RUNTIME_CALLBACK_SECRET": {"runtime", "meeting-api"},
+    "MEETING_TOKEN_SECRET": {"meeting-api"},
+    "BOT_REDIS_PASSWORD_SECRET": {"meeting-api"},
+}
+PROGRAMS = set().union(*HOLDERS.values())
 CONF = "/etc/supervisor/conf.d/vexa.conf"
 
 
@@ -30,29 +35,31 @@ def parent(pid: int) -> int:
         return int(f.read().rsplit(b")", 1)[1].split()[1])
 
 
-def holds(pid: int) -> bool:
+def held(pid: int) -> set[str]:
     with open(f"/proc/{pid}/environ", "rb") as f:
-        return any(entry.startswith(KEY) for entry in f.read().split(b"\0"))
+        return {entry.split(b"=", 1)[0].decode("ascii", "replace") for entry in f.read().split(b"\0")} & set(HOLDERS)
 
 
 def main() -> int:
     deadline = time.time() + 90
     progs = programs()
-    while not HOLDERS <= set(progs.values()) and time.time() < deadline:
+    while not PROGRAMS <= set(progs.values()) and time.time() < deadline:
         time.sleep(3)
         progs = programs()
-    missing = HOLDERS - set(progs.values())
+    missing = PROGRAMS - set(progs.values())
     if missing:
         print(f"  ✗ program environments: {sorted(missing)} not running", file=sys.stderr)
         return 1
 
-    held_by, offenders = set(), set()
+    held_by = {key: set() for key in HOLDERS}
+    offenders = {key: set() for key in HOLDERS}
     for entry in os.listdir("/proc"):
         if not entry.isdigit():
             continue
         pid = int(entry)
         try:
-            if not holds(pid):
+            keys = held(pid)
+            if not keys:
                 continue
             node, owner = pid, None
             while node > 1:
@@ -62,18 +69,21 @@ def main() -> int:
                 node = parent(node)
         except (FileNotFoundError, ProcessLookupError, PermissionError):
             continue                                   # exited while we looked
-        # A holder program's own process holds it; so may meeting-api's helpers. A
-        # child of the runtime is a bot and must not.
-        if owner in HOLDERS and (pid in progs or owner != "runtime"):
-            held_by.add(owner)
+        for key in keys:
+            # A holder program's own process holds it; so may meeting-api's helpers. A
+            # child of the runtime is a bot and must not.
+            if owner in HOLDERS[key] and (pid in progs or owner != "runtime"):
+                held_by[key].add(owner)
+            else:
+                offenders[key].add(owner or f"pid {pid} (no supervised program)")
+    wrong = 0
+    for key, holders in HOLDERS.items():
+        if offenders[key] or held_by[key] != holders:
+            print(f"  ✗ {key} held by {sorted(offenders[key])}; holders seen {sorted(held_by[key])}", file=sys.stderr)
+            wrong = 1
         else:
-            offenders.add(owner or f"pid {pid} (no supervised program)")
-    if offenders or held_by != HOLDERS:
-        print(f"  ✗ RUNTIME_API_TOKEN held by {sorted(offenders)}; holders seen {sorted(held_by)}",
-              file=sys.stderr)
-        return 1
-    print("  ✓ RUNTIME_API_TOKEN: held by the runtime and meeting-api only")
-    return 0
+            print(f"  ✓ {key}: held by {', '.join(sorted(holders))} only")
+    return wrong
 
 
 if __name__ == "__main__":

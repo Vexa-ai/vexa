@@ -22,10 +22,13 @@ mint_or_refuse_secrets() {
   esac
   # Two keys of meeting-api: one signs the token each bot carries, the other each bot's own Redis password
   # is derived from. Unset, each takes the admin key the operator gave, which earlier releases used for
-  # both, so every token and password stays the same; with no admin key given each is minted.
-  export MEETING_TOKEN_SECRET="${MEETING_TOKEN_SECRET:-${given_admin_token:-$(python3 -c "import secrets; print(secrets.token_hex(32))")}}"
-  export BOT_REDIS_PASSWORD_SECRET="${BOT_REDIS_PASSWORD_SECRET:-${given_admin_token:-$(python3 -c "import secrets; print(secrets.token_hex(32))")}}"
+  # both, so every token and password stays the same; with no admin key given each is minted. Not exported:
+  # rendered into meeting-api's environment= alone, like the two of the runtime below.
+  meeting_token_secret="${MEETING_TOKEN_SECRET:-${given_admin_token:-$(python3 -c "import secrets; print(secrets.token_hex(32))")}}"
+  bot_redis_password_secret="${BOT_REDIS_PASSWORD_SECRET:-${given_admin_token:-$(python3 -c "import secrets; print(secrets.token_hex(32))")}}"
   unset given_admin_token
+  unset MEETING_TOKEN_SECRET
+  unset BOT_REDIS_PASSWORD_SECRET
   # The internal tier. lite is ONE container, so every service that shares this secret shares this
   # process's environment — which means the fallback can be MINTED per boot instead of shipped as
   # a literal. `lite-internal-secret` is published in this repository, so anyone who could reach the

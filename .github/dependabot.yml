@@ -19,6 +19,7 @@ updates:
       - /meetings/clients/mcp
       - /meetings/clients/python
       - /meetings/credential-broker
+      - /meetings/discord-bot
       - /meetings/gateway
       - /meetings/gateway/tests/conformance
       - /meetings/gateway/tests/meeting-status-ws
@@ -30,6 +31,7 @@ updates:
       - /meetings/shared/deploy/compose/tests
       - /meetings/shared/deploy/lite
       - /meetings/shared/deploy/storage
+      - /meetings/shared/library
       - /meetings/transcription
     schedule: { interval: weekly }
     open-pull-requests-limit: 0

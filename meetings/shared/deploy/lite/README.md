@@ -128,8 +128,8 @@ The repo-root `.env` (auto-seeded from `meetings/shared/deploy/compose/.env` if 
 | `DB_PASSWORD` | minted by `make up` | the database password. There is no default: `make up` mints one into `.env` when it is unset or a published value (`postgres`), and sets it on the postgres sidecar on every run — so a volume created with the old `postgres` password moves to it without a separate step. Running the image yourself, pass your database's password; the entrypoint refuses to start without one. |
 | `RUNTIME_API_TOKEN` | minted per boot | the runtime caller credential. Not exported to the container's programs: the entrypoint renders it into the environment of the runtime and meeting-api only (a root-only copy of the supervisor config at `/run/vexa/supervisord.conf`). `make test` checks that no other process holds it. |
 | `RUNTIME_CALLBACK_SECRET` | a given `RUNTIME_API_TOKEN`, else minted per boot | what the runtime signs its events to meeting-api with; rendered into the environment of those two only |
-| `MEETING_TOKEN_SECRET` | the given admin token, else minted | signs the token each bot carries. `make up` mints one of its own beside a new `ADMIN_TOKEN` |
-| `BOT_REDIS_PASSWORD_SECRET` | the given admin token, else minted | each bot's own Redis password is derived from it; minted like the one above |
+| `MEETING_TOKEN_SECRET` | the given admin token, else minted | signs the token each bot carries. `make up` mints one of its own beside a new `ADMIN_TOKEN`. In the environment of meeting-api only |
+| `BOT_REDIS_PASSWORD_SECRET` | the given admin token, else minted | each bot's own Redis password is derived from it; minted and held like the one above |
 
 `make` variables (not `.env`) for the bundled local STT: `LOCAL_STT=1` (off by default),
 `WHISPER_MODEL` (`Systran/faster-whisper-tiny.en`), `WHISPER_IMAGE`, `HOST_STT_PORT` (`8083`). When

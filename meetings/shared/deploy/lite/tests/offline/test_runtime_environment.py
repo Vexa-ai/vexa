@@ -32,6 +32,8 @@ RENDERER = ROOT / "meetings" / "shared" / "deploy" / "lite" / "bin" / "render-su
 TOKEN = "t" * 64
 CALLBACK_SECRET = "c" * 64
 HOLDERS = {"runtime", "meeting-api"}
+BOT_KEYS = {"MEETING_TOKEN_SECRET": "m" * 64, "BOT_REDIS_PASSWORD_SECRET": "b" * 64}
+VALUES = (TOKEN, CALLBACK_SECRET, *BOT_KEYS.values())
 
 
 def _load(path: Path, name: str):
@@ -67,9 +69,9 @@ def _supervisord_env() -> dict[str, str]:
     return {**_image_env(), **_exports()}
 
 
-def _rendered_programs(token: str = TOKEN) -> dict[str, tuple[str, dict[str, str]]]:
+def _rendered_programs() -> dict[str, tuple[str, dict[str, str]]]:
     """program → (command, effective environment) from the config the entrypoint renders."""
-    text = _load(RENDERER, "render_supervisord").render(SUPERVISORD.read_text(), token, CALLBACK_SECRET)
+    text = _load(RENDERER, "render_supervisord").render(SUPERVISORD.read_text(), *VALUES)
     parent = _supervisord_env()
     out = {}
     for name, body in re.findall(r"^\[program:([a-z-]+)\]\n(.*?)(?=^\[|\Z)", text, flags=re.S | re.M):
@@ -125,8 +127,23 @@ def test_only_the_runtime_and_meeting_api_hold_the_event_signing_secret():
     assert not any(CALLBACK_SECRET in cmd for cmd, _env in programs.values())
 
 
+def test_only_meeting_api_holds_the_two_keys_of_its_bots():
+    programs = _rendered_programs()
+    for key, value in BOT_KEYS.items():
+        assert {name: env[key] for name, (_cmd, env) in programs.items() if key in env} == {"meeting-api": value}
+        assert not any(value in cmd for cmd, _env in programs.values())
+
+
+def test_an_older_admin_key_of_any_shape_still_starts_lite():
+    render = _load(RENDERER, "render_supervisord").render
+    for old in ("short", "p@ss, w%rd;x#y'z", "@RUNTIME_API_TOKEN@", "%(ENV_X)s"):
+        text = render(SUPERVISORD.read_text(), TOKEN, CALLBACK_SECRET, old, old)
+        written = old.replace("%", "%%")
+        assert f'MEETING_TOKEN_SECRET="{written}",BOT_REDIS_PASSWORD_SECRET="{written}"' in text
+
+
 def test_the_rendered_secrets_are_never_exported_or_baked():
-    for key in ("RUNTIME_API_TOKEN", "RUNTIME_CALLBACK_SECRET"):
+    for key in ("RUNTIME_API_TOKEN", "RUNTIME_CALLBACK_SECRET", *BOT_KEYS):
         assert key not in _exports()
         assert key not in _image_env()
         assert re.search(rf"^unset {key}$", entrypoint(), flags=re.M)
@@ -144,12 +161,18 @@ def test_the_renderer_refuses_a_credential_that_could_break_the_config(tmp_path)
     for bad in ("", "short", 'a"' + "b" * 40, "a," + "b" * 40, "%(ENV_X)s" + "b" * 40):
         for pair in ((bad, CALLBACK_SECRET), (TOKEN, bad)):
             try:
-                render(SUPERVISORD.read_text(), *pair)
+                render(SUPERVISORD.read_text(), *pair, *BOT_KEYS.values())
             except ValueError:
                 continue
             raise AssertionError(f"rendered with {bad!r}")
+    for bad in ("", 'a"b', "a\\b", "a\nb", "a ;b", "a #b"):
+        try:
+            render(SUPERVISORD.read_text(), TOKEN, CALLBACK_SECRET, bad, "b" * 64)
+        except ValueError:
+            continue
+        raise AssertionError(f"rendered with {bad!r}")
     try:
-        render("[program:x]\n", TOKEN, CALLBACK_SECRET)
+        render("[program:x]\n", *VALUES)
     except ValueError:
         pass
     else:
@@ -162,7 +185,7 @@ def test_the_renderer_writes_a_root_only_copy(tmp_path):
     import sys
 
     out = tmp_path / "run" / "supervisord.conf"
-    subprocess.run([sys.executable, str(RENDERER), str(SUPERVISORD), str(out)], input=f"{TOKEN}\n{CALLBACK_SECRET}\n",
+    subprocess.run([sys.executable, str(RENDERER), str(SUPERVISORD), str(out)], input="".join(f"{v}\n" for v in VALUES),
                    text=True, check=True)
     assert TOKEN in out.read_text() and "@RUNTIME_API_TOKEN@" not in out.read_text()
     assert CALLBACK_SECRET in out.read_text() and "@RUNTIME_CALLBACK_SECRET@" not in out.read_text()
