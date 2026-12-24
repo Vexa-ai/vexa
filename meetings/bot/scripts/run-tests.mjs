@@ -5,6 +5,9 @@
  * Tests are found, not listed, so a new test file cannot be left out of the run. Each `*.test.ts` is a script of its
  * own that passes or exits non-zero; `*.test.mjs` and `*.test.cjs` run under Node's test runner. TEST_JOBS sets how
  * many run at once (default 4). The output of a test is printed when it fails.
+ *
+ * A test that this machine cannot run, for want of a browser or a display, prints a line `⚠️ SKIP <why>`. The line is
+ * shown here; with TEST_SKIP=fail, as in CI, the test fails instead.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
@@ -13,6 +16,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const TEST = /\.test\.(ts|mjs|cjs)$/;
+const SKIPPED = /^\s*⚠️ SKIP.*$/gm;
 const SKIP = new Set(['node_modules', 'dist', 'fixtures']);
 
 function find(dir) {
@@ -51,8 +55,10 @@ const failed = [];
 async function worker() {
   for (let file = queue.shift(); file; file = queue.shift()) {
     const r = await run(file);
+    const skipped = r.out.match(SKIPPED) ?? [];
+    if (skipped.length && process.env.TEST_SKIP === 'fail') r.code ||= 1;
     if (r.code) failed.push(r);
-    console.log(`${r.code ? 'FAIL' : 'ok  '} ${file}`);
+    console.log([`${r.code ? 'FAIL' : 'ok  '} ${file}`, ...(r.code ? [] : skipped)].join('\n'));
     if (r.code || process.env.TEST_VERBOSE) console.log(r.out.trimEnd());
   }
 }

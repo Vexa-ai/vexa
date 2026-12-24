@@ -133,7 +133,11 @@ jobs:
         env: { ONNXRUNTIME_NODE_INSTALL: skip }
       - run: pnpm typecheck
       - run: pnpm build
-      - run: pnpm test
+      # The bot's browser tests drive a real Chromium, one of them on a display too. Without either they
+      # skip on a person's machine and fail here.
+      - run: pnpm --filter @vexa/remote-browser exec playwright install --with-deps chromium
+      - run: xvfb-run -a pnpm test
+        env: { TEST_SKIP: fail }
 
   # transcript-rendering comes first: the dashboard takes the package from its `dist`.
   clients:
