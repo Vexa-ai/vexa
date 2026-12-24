@@ -241,6 +241,13 @@ if grep -A1 'name: SMTP_HOST$' <<< "$RENDER_DASH" | has 'value: "relay.corp.exam
    && grep -A1 'name: ALLOW_REGISTRATIONS$' <<< "$RENDER_DASH" | has 'value: "false"'; then
   echo "  OK: the dashboard gets the mail relay and its public URL, and registrations are closed by default"
 else echo "  FAIL: dashboard mail, public URL or registration wiring"; fail=1; fi
+dash_proxies() { helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "$@" \
+  --show-only templates/dashboard/deployment.yaml | grep -A1 'name: DASHBOARD_TRUSTED_PROXIES$' | sed -n 's/.*value: //p'; }
+if [ "$(dash_proxies)" = '"10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10,fc00::/7"' ] \
+   && [ "$(dash_proxies --set dashboard.service.type=LoadBalancer)" = '""' ] \
+   && [ "$(dash_proxies --set dashboard.trustedProxies=203.0.113.7)" = '"203.0.113.7"' ]; then
+  echo "  OK: the dashboard believes the ingress about the client behind a ClusterIP Service, else only the proxies you name"
+else echo "  FAIL: dashboard trusted proxies"; fail=1; fi
 
 # #1783 — calls: the LiveKit server is OPT-IN (absent by default, so the counts above never grow by
 # it); enabled, it renders its Deployment + Service, meeting-api gets the LIVEKIT_* env, and the
@@ -885,6 +892,20 @@ OAUTH="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set 
 if grep -q 'value: "https://app.example.test/api/auth/callback/google"' <<< "$OAUTH" \
    && grep -q 'key: google-client-secret' <<< "$OAUTH"; then echo "  OK: Google consent uses the callback credentialBroker.productRedirect names"
 else echo "  FAIL: Google consent wiring"; fail=1; fi
+refuse "a mail relay without the dashboard's address" 'dashboard.mail.smtpHost needs dashboard.publicUrl' \
+  -f "$CHART/values-test.yaml" --set dashboard.mail.smtpHost=relay.corp.example
+refuse "a mail relay behind an ingress without TLS" 'dashboard.mail.smtpHost needs dashboard.publicUrl' \
+  -f "$CHART/values-test.yaml" --set dashboard.mail.smtpHost=relay.corp.example --set ingress.enabled=true --set ingress.host=app.example.test
+DASH_URL() { helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set dashboard.mail.smtpHost=relay.corp.example "$@" \
+  --show-only templates/dashboard/deployment.yaml | grep -A1 'name: NEXTAUTH_URL$' | grep 'value:' || true; }
+TLS_INGRESS=(--set ingress.enabled=true --set ingress.host=app.example.test --set 'ingress.tls[0].hosts[0]=app.example.test')
+from_ingress="$(DASH_URL "${TLS_INGRESS[@]}")"
+named="$(DASH_URL "${TLS_INGRESS[@]}" --set dashboard.publicUrl=https://vexa.example.test)"
+by_hand="$(DASH_URL "${TLS_INGRESS[@]}" --set 'dashboard.extraEnv[0].name=NEXTAUTH_URL' --set 'dashboard.extraEnv[0].value=https://own.example.test')"
+if has '"https://app.example.test"' <<< "$from_ingress" && has '"https://vexa.example.test"' <<< "$named" \
+   && has 'https://own.example.test' <<< "$by_hand" && [ "$(wc -l <<< "$by_hand")" -eq 1 ]; then
+  echo "  OK: the dashboard's address is publicUrl, else the TLS host of the chart's ingress, and extraEnv is left alone"
+else echo "  FAIL: dashboard address: ingress=$from_ingress named=$named by_hand=$by_hand"; fail=1; fi
 refuse "values that still configure the terminal" 'the chart has no terminal' \
   -f "$CHART/values-test.yaml" --set terminal.publicUrl=https://app.example.test
 refuse "openbao backend without an address" 'credentialBroker\.openbao\.address is required' \

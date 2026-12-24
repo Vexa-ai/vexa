@@ -40,7 +40,7 @@ default_service_settings() {
   # (and that has nothing else). Empty = nobody writes `_global`. `docker run -e VEXA_ADMIN_ACCOUNT=…`.
   export VEXA_ADMIN_ACCOUNT="${VEXA_ADMIN_ACCOUNT:-}"
   # The mail relay the dashboard sends the sign-in link through — the deployment's VEXA_MAIL_SMTP_*
-  # family (see meetings/shared/deploy/compose/.env.example). Host, user and password are all needed.
+  # family (see meetings/shared/deploy/compose/.env.example). User and password: both, or neither.
   export SMTP_HOST="${SMTP_HOST:-${VEXA_MAIL_SMTP_HOST:-}}"
   export SMTP_PORT="${SMTP_PORT:-${VEXA_MAIL_SMTP_PORT:-}}"
   export SMTP_FROM="${SMTP_FROM:-${VEXA_MAIL_SMTP_FROM:-}}"
@@ -132,6 +132,7 @@ default_service_settings() {
   # fresh one.
   export VEXA_PUBLIC_API_URL="${VEXA_PUBLIC_API_URL:-http://localhost:8056}"
   export DASHBOARD_PUBLIC_URL="${DASHBOARD_PUBLIC_URL:-http://localhost:3001}"
+  export DASHBOARD_TRUSTED_PROXIES="${DASHBOARD_TRUSTED_PROXIES:-}"
 }
 
 # Root's directories and the bots' display sockets, with their modes, at every start.

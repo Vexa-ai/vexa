@@ -106,6 +106,7 @@ COMPOSE = (DEPLOY / "compose" / "docker-compose.yml").read_text()
     ("DASHBOARD_PUBLIC_API_URL", "VEXA_PUBLIC_API_URL", "at localhost"),
     ("DASHBOARD_PUBLIC_WS_URL", "VEXA_PUBLIC_API_URL", "live transcript"),
     ("DASHBOARD_ALLOW_REGISTRATIONS", "ALLOW_REGISTRATIONS", "nobody new can sign up"),
+    ("TERMINAL_TRUSTED_PROXIES", "DASHBOARD_TRUSTED_PROXIES", "one client"),
     ("TERMINAL_BOT_NAME", "DEFAULT_BOT_NAME", "called Vexa"),
 ])
 def test_a_setting_with_a_new_name_is_named_and_the_start_goes_on(start, old, new, says):

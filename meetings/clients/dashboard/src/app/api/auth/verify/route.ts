@@ -1,21 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import jwt from "jsonwebtoken";
 import { registrationRefusal } from "@/lib/registration";
 import { findUserByEmail, createUser, createUserToken, type ApiError } from "@/lib/vexa-admin-api";
 import { getAuthCookieName, getUserInfoCookieName } from "@/lib/auth-cookies";
-import { JWT_SECRET_NOT_CONFIGURED, getJwtSecret } from "@/lib/jwt-secret";
+import { JWT_SECRET_NOT_CONFIGURED } from "@/lib/jwt-secret";
+import { refuseOtherOrigin } from "@/lib/same-origin";
+import { BROWSER_COOKIE, browserCookieOptions, spendLink, type LinkRefusal } from "@/lib/sign-in-link/token";
 
 function isSecureRequest(): boolean {
   return process.env.NEXTAUTH_URL?.startsWith("https://") ||
          process.env.DASHBOARD_URL?.startsWith("https://") ||
          false;
-}
-
-
-interface MagicLinkPayload {
-  email: string;
-  type: string;
 }
 
 interface VerifyErrorResponse {
@@ -39,6 +34,34 @@ function errorResponse(
     { error: message, code, details, canRetry },
     { status }
   );
+}
+
+/** The answer to a link that signs nobody in. */
+function linkRefused(reason: LinkRefusal): NextResponse {
+  switch (reason) {
+    case "not-configured":
+      return NextResponse.json(JWT_SECRET_NOT_CONFIGURED, { status: 503 });
+    case "expired":
+      return errorResponse("This link has expired. Please request a new one.", 401, "TOKEN_EXPIRED");
+    case "used":
+      return errorResponse("This link was already used. A link works once. Please request a new one.", 401, "LINK_USED");
+    case "other-browser":
+      return errorResponse(
+        "This link works only in the browser you asked for it from, and only until you sign in there. Please request a new one in this browser.",
+        403,
+        "OTHER_BROWSER"
+      );
+    case "unavailable":
+      return errorResponse(
+        "The link could not be checked right now. It has not been used: try again in a minute.",
+        503,
+        "SERVICE_UNAVAILABLE",
+        undefined,
+        true
+      );
+    default:
+      return errorResponse("Invalid verification link. Please request a new one.", 401, "INVALID_TOKEN");
+  }
 }
 
 /**
@@ -87,6 +110,9 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const refused = refuseOtherOrigin(request.headers);
+  if (refused) return refused;
+
   try {
     const body = await request.json();
     const { token } = body;
@@ -95,35 +121,11 @@ export async function POST(request: NextRequest) {
       return errorResponse("Verification token is required", 400, "MISSING_TOKEN");
     }
 
-    // Step 1: Verify JWT token
-    const jwtSecret = getJwtSecret();
-    if (!jwtSecret) {
-      return NextResponse.json(JWT_SECRET_NOT_CONFIGURED, { status: 503 });
-    }
-    let payload: MagicLinkPayload;
-    try {
-      payload = jwt.verify(token, jwtSecret, { algorithms: ["HS256"] }) as MagicLinkPayload;
-    } catch (jwtError) {
-      const err = jwtError as jwt.JsonWebTokenError;
-      if (err.name === "TokenExpiredError") {
-        return errorResponse(
-          "This link has expired. Please request a new one.",
-          401,
-          "TOKEN_EXPIRED"
-        );
-      }
-      return errorResponse(
-        "Invalid verification link. Please request a new one.",
-        401,
-        "INVALID_TOKEN"
-      );
-    }
-
-    if (payload.type !== "magic-link") {
-      return errorResponse("Invalid token type", 401, "INVALID_TOKEN_TYPE");
-    }
-
-    const email = payload.email;
+    // Step 1: Check the link and use it up. This comes before the account and its key are made, so a
+    // failure after it costs the person a new link and never lets one link sign in twice.
+    const link = await spendLink(token, request.cookies.get(BROWSER_COOKIE)?.value);
+    if (!link.ok) return linkRefused(link.reason);
+    const email = link.email;
 
     // Step 2: Try to find existing user
     const findResult = await findUserByEmail(email);
@@ -209,7 +211,7 @@ export async function POST(request: NextRequest) {
     });
 
     // Step 6: Return success with user info
-    return NextResponse.json({
+    const answer = NextResponse.json({
       success: true,
       isNewUser,
       user: {
@@ -221,6 +223,8 @@ export async function POST(request: NextRequest) {
       },
       token: apiToken,
     });
+    answer.cookies.set(BROWSER_COOKIE, "", { ...browserCookieOptions(isSecureRequest()), maxAge: 0 });
+    return answer;
   } catch (error) {
     console.error("Verify error:", error);
     const err = error as Error;

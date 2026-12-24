@@ -2,6 +2,10 @@
 {{- fail "the chart has no terminal: move terminal.publicUrl, mail and extraEnv to dashboard.*, and VEXA_ADMIN_EMAILS to adminApi.adminEmails" }}
 {{- end }}
 {{- if .Values.dashboard.enabled }}
+{{- $publicUrl := include "vexa.dashboardPublicUrl" . }}
+{{- if and .Values.dashboard.mail.smtpHost (not $publicUrl) (not (include "vexa.dashboardAddressInExtraEnv" .)) }}
+{{- fail "dashboard.mail.smtpHost needs dashboard.publicUrl: sign-in mail needs the dashboard's public address (e.g. https://vexa.example.com)" }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -81,13 +85,13 @@ spec:
               value: {{ .Values.dashboard.allowRegistrations | quote }}
             - name: NEXT_PUBLIC_HOSTED_MODE
               value: "false"
-            {{- if .Values.dashboard.publicUrl }}
+            {{- if $publicUrl }}
             - name: NEXTAUTH_URL
-              value: {{ .Values.dashboard.publicUrl | quote }}
+              value: {{ $publicUrl | quote }}
             - name: NEXT_PUBLIC_APP_URL
-              value: {{ .Values.dashboard.publicUrl | quote }}
+              value: {{ $publicUrl | quote }}
             - name: NEXT_PUBLIC_BASE_URL
-              value: {{ .Values.dashboard.publicUrl | quote }}
+              value: {{ $publicUrl | quote }}
             {{- end }}
             {{- if .Values.dashboard.publicApiUrl }}
             - name: VEXA_PUBLIC_API_URL
@@ -95,7 +99,9 @@ spec:
             - name: NEXT_PUBLIC_VEXA_WS_URL
               value: {{ .Values.dashboard.publicWsUrl | default (printf "%s/ws" (.Values.dashboard.publicApiUrl | replace "https://" "wss://" | replace "http://" "ws://")) | quote }}
             {{- end }}
-            # The mail relay the sign-in link goes through. Host, user and password are all needed.
+            - name: DASHBOARD_TRUSTED_PROXIES
+              value: {{ .Values.dashboard.trustedProxies | default (ternary "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10,fc00::/7" "" (eq .Values.dashboard.service.type "ClusterIP")) | quote }}
+            # The mail relay the sign-in link goes through. User and password: both, or neither.
             - name: SMTP_HOST
               value: {{ .Values.dashboard.mail.smtpHost | default "" | toString | quote }}
             - name: SMTP_PORT

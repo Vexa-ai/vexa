@@ -71,6 +71,7 @@ COPY --from=builder --chown=nextjs:nodejs /workspace/meetings/clients/dashboard/
 COPY --from=builder --chown=nextjs:nodejs /workspace/meetings/clients/dashboard/.next/static ./.next/static
 COPY --chown=nextjs:nodejs meetings/clients/dashboard/docker-entrypoint.sh ./docker-entrypoint.sh
 COPY --chown=nextjs:nodejs meetings/clients/dashboard/scripts/signin-link.mjs ./scripts/signin-link.mjs
+COPY --chown=nextjs:nodejs meetings/clients/dashboard/src/lib/sign-in-link/mint.mjs ./src/lib/sign-in-link/mint.mjs
 
 USER 1001:1001
 

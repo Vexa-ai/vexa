@@ -42,7 +42,7 @@ const meetings = () =>
   proxy(new NextRequest("http://localhost:3000/api/vexa/meetings"), { params: Promise.resolve({ path: ["meetings"] }) });
 const login = () =>
   signIn(new NextRequest("http://localhost:3000/api/auth/send-magic-link", {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: USER.email }),
+    method: "POST", headers: { "Content-Type": "application/json", "sec-fetch-site": "same-origin" }, body: JSON.stringify({ email: USER.email }),
   }));
 
 beforeEach(() => {

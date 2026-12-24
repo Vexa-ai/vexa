@@ -1,78 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
-import jwt from "jsonwebtoken";
-import { sendMagicLinkEmail } from "@/lib/email";
 import { registrationRefusal } from "@/lib/registration";
 import { findUserByEmail, createUser, createUserToken } from "@/lib/vexa-admin-api";
 import { cookies } from "next/headers";
 import { getAuthCookieName, getUserInfoCookieName } from "@/lib/auth-cookies";
 import { isValidEmailFormat } from "@/lib/email-format";
-import { JWT_SECRET_NOT_CONFIGURED, getJwtSecret } from "@/lib/jwt-secret";
-
-const MAGIC_LINK_EXPIRY = "15m"; // 15 minutes
-
-/**
- * Check if SMTP is configured
- */
-function isSmtpConfigured(): boolean {
-  const smtpHost = process.env.SMTP_HOST;
-  const smtpUser = process.env.SMTP_USER;
-  const smtpPass = process.env.SMTP_PASS;
-  return !!(smtpHost && smtpUser && smtpPass);
-}
+import { JWT_SECRET_NOT_CONFIGURED } from "@/lib/jwt-secret";
+import { refuseOtherOrigin } from "@/lib/same-origin";
+import { clientAddressOf } from "@/lib/sign-in-link/client-address";
+import { startDelivery } from "@/lib/sign-in-link/delivery";
+import { takeLinkRequest } from "@/lib/sign-in-link/rate-limit";
+import { BROWSER_COOKIE, browserCookieOptions, browserValue, mintForBrowser } from "@/lib/sign-in-link/token";
+import { smtpSettings } from "@/lib/smtp-settings";
 
 function isDirectLoginAllowed(_request: NextRequest): boolean {
   const raw = (process.env.VEXA_ALLOW_DIRECT_LOGIN || "").toLowerCase();
   return ["1", "true", "yes"].includes(raw);
-}
-
-/**
- * Check if user exists in Vexa API
- */
-async function checkUserExists(email: string): Promise<{ exists: boolean; error?: string }> {
-  const VEXA_ADMIN_API_URL = process.env.VEXA_ADMIN_API_URL || "";
-  const VEXA_ADMIN_API_KEY = process.env.VEXA_ADMIN_API_KEY || "";
-
-  if (!VEXA_ADMIN_API_URL || !VEXA_ADMIN_API_KEY) {
-    return { exists: false };
-  }
-
-  try {
-    const response = await fetch(
-      `${VEXA_ADMIN_API_URL}/admin/users/email/${encodeURIComponent(email)}`,
-      {
-        headers: {
-          "X-Admin-API-Key": VEXA_ADMIN_API_KEY,
-        },
-        signal: AbortSignal.timeout(10000),
-      }
-    );
-
-    if (response.ok) {
-      return { exists: true };
-    }
-
-    if (response.status === 404) {
-      return { exists: false };
-    }
-
-    if (response.status === 401 || response.status === 403) {
-      return {
-        exists: false,
-        error: "Invalid admin API key. Please check VEXA_ADMIN_API_KEY configuration.",
-      };
-    }
-
-    return { exists: false };
-  } catch (error) {
-    const message = (error as Error).message;
-    if (message.includes("timeout") || message.includes("abort")) {
-      return {
-        exists: false,
-        error: "Cannot reach Vexa API. Please check VEXA_API_URL configuration.",
-      };
-    }
-    return { exists: false, error: `API error: ${message}` };
-  }
 }
 
 /**
@@ -178,6 +120,9 @@ async function handleDirectLogin(email: string): Promise<NextResponse> {
  * OR directly authenticates if SMTP is not configured
  */
 export async function POST(request: NextRequest) {
+  const refused = refuseOtherOrigin(request.headers);
+  if (refused) return refused;
+
   // Check Admin API configuration first
   const adminApiKey = process.env.VEXA_ADMIN_API_KEY;
 
@@ -207,7 +152,9 @@ export async function POST(request: NextRequest) {
     }
 
     // Check if SMTP is configured
-    const smtpEnabled = isSmtpConfigured();
+    const smtp = smtpSettings();
+    const smtpEnabled = smtp.state === "on";
+    if (smtp.state === "faulty") console.error("Sign-in mail is misconfigured:", smtp.reason);
 
     if (!smtpEnabled && isDirectLoginAllowed(request)) {
       console.log("Direct login enabled for local/dev dashboard:", email);
@@ -224,79 +171,34 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Magic Link mode - send email verification
-    const jwtSecret = getJwtSecret();
-    if (!jwtSecret) {
+    // Magic Link mode. Every address gets the same answer, whether it may sign in or not.
+    const address = email.toLowerCase();
+    const browser = browserValue(request.cookies.get(BROWSER_COOKIE)?.value);
+    const token = mintForBrowser(address, browser);
+    if (!token) {
       return NextResponse.json(JWT_SECRET_NOT_CONFIGURED, { status: 503 });
     }
 
-    // Check if user exists (also validates API connectivity)
-    const userCheck = await checkUserExists(email);
-
-    if (userCheck.error) {
+    const verdict = await takeLinkRequest(clientAddressOf(request.headers), address);
+    if (verdict === "client-limited") {
       return NextResponse.json(
-        { error: userCheck.error, code: "API_ERROR" },
-        { status: 503 }
+        { error: "Too many sign-in requests. Try again in a few minutes.", code: "RATE_LIMITED" },
+        { status: 429, headers: { "Retry-After": "60" } }
       );
     }
-
-    // Check registration restrictions before sending email
-    const refusal = userCheck.exists ? null : await registrationRefusal(email);
-
-    if (refusal) {
-      return NextResponse.json(
-        { error: refusal.message },
-        { status: refusal.status }
-      );
+    if (verdict === "email-limited") {
+      console.warn("Sign-in link not sent: too many were asked for this address in 15 minutes.");
+    } else {
+      startDelivery(address, `${smtp.address}/auth/verify?token=${encodeURIComponent(token)}`);
     }
 
-    // Generate JWT token with email
-    const token = jwt.sign(
-      { email, type: "magic-link" },
-      jwtSecret,
-      { algorithm: "HS256", expiresIn: MAGIC_LINK_EXPIRY }
-    );
-
-    // Build magic link URL
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL ||
-                   (request.headers.get("origin") ||
-                    `${request.headers.get("x-forwarded-proto") || "http"}://${request.headers.get("host")}`);
-
-    const magicLink = `${baseUrl}/auth/verify?token=${encodeURIComponent(token)}`;
-
-    // Send email
-    try {
-      await sendMagicLinkEmail(email, magicLink);
-    } catch (emailError) {
-      console.error("Failed to send magic link email:", emailError);
-      const errorMessage = (emailError as Error).message;
-
-      // Provide more specific error messages
-      if (errorMessage.includes("ENOTFOUND") || errorMessage.includes("getaddrinfo")) {
-        return NextResponse.json(
-          { error: "Cannot reach email server. Please check SMTP_HOST configuration.", code: "SMTP_UNREACHABLE" },
-          { status: 503 }
-        );
-      }
-
-      if (errorMessage.includes("auth") || errorMessage.includes("535") || errorMessage.includes("Invalid login")) {
-        return NextResponse.json(
-          { error: "Email authentication failed. Please check SMTP_USER and SMTP_PASS configuration.", code: "SMTP_AUTH_FAILED" },
-          { status: 503 }
-        );
-      }
-
-      return NextResponse.json(
-        { error: "Failed to send email. Please try again later.", code: "SMTP_ERROR", details: errorMessage },
-        { status: 500 }
-      );
-    }
-
-    return NextResponse.json({
+    const answer = NextResponse.json({
       success: true,
       mode: "magic-link",
-      message: "Magic link sent to your email",
+      message: "If this address may sign in, a sign-in link is on its way to it.",
     });
+    answer.cookies.set(BROWSER_COOKIE, browser, browserCookieOptions(isSecureRequest()));
+    return answer;
   } catch (error) {
     console.error("Send magic link error:", error);
     return NextResponse.json(

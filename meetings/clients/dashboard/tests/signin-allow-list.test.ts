@@ -1,5 +1,4 @@
 import { NextRequest } from "next/server";
-import jwt from "jsonwebtoken";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined, set: vi.fn() }) }));
@@ -9,6 +8,8 @@ vi.mock("@/lib/email", () => ({ sendMagicLinkEmail: mail.sent }));
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { POST as sendLink } from "@/app/api/auth/send-magic-link/route";
 import { POST as verify } from "@/app/api/auth/verify/route";
+import { _deliveriesDone } from "@/lib/sign-in-link/delivery";
+import { mintLinkToken } from "@/lib/sign-in-link/mint.mjs";
 
 const SECRET = "a-secret-only-these-tests-use-0123456789";
 type Answer = { status?: number; body?: unknown; down?: boolean };
@@ -29,6 +30,8 @@ function adminApi(admission: Answer) {
         ? answer({ id: "1", email: "member@example.com" })
         : answer({ detail: "User not found" }, 404);
     }
+    if (path === "/admin/signin-links/redeem") return answer({ first: true });
+    if (path === "/admin/rate/take") return answer({ allowed: true, count: 1 });
     if (path.endsWith("/tokens")) return answer({ token: "a-token" });
     if (path === "/admin/users" && init?.method === "POST") {
       made.push(JSON.parse(String(init.body)).email);
@@ -39,11 +42,19 @@ function adminApi(admission: Answer) {
 }
 
 const post = (body: unknown) =>
-  new NextRequest("http://dashboard.test/api/auth", { method: "POST", body: JSON.stringify(body) });
+  new NextRequest("http://dashboard.test/api/auth", {
+    method: "POST", headers: { "sec-fetch-site": "same-origin" }, body: JSON.stringify(body),
+  });
 const DOORS: Record<string, (email: string) => Promise<boolean>> = {
   "the opened link": async (email) =>
-    (await verify(post({ token: jwt.sign({ email, type: "magic-link" }, SECRET) }))).status === 200,
-  "the mailed link": async (email) => (await sendLink(post({ email }))).status === 200,
+    (await verify(post({ token: mintLinkToken(email, "operator", process.env) }))).status === 200,
+  "the mailed link": async (email) => {
+    mail.sent.mockClear();
+    // The answer is the same for every address: only the mail tells.
+    expect((await sendLink(post({ email }))).status).toBe(200);
+    await _deliveriesDone();
+    return mail.sent.mock.calls.length === 1;
+  },
   "a provider": async (email) =>
     (await authOptions.callbacks!.signIn!({
       user: { id: "g", email }, account: { provider: "google" }, profile: { email, email_verified: true },
@@ -59,9 +70,11 @@ beforeEach(() => {
   vi.stubEnv("VEXA_ADMIN_API_KEY", "an-admin-key");
   vi.stubEnv("JWT_SECRET", SECRET);
   vi.stubEnv("NEXTAUTH_SECRET", SECRET);
+  vi.stubEnv("NEXTAUTH_URL", "https://dashboard.example.com");
   for (const name of ["SMTP_HOST", "SMTP_USER", "SMTP_PASS"]) vi.stubEnv(name, "x");
   vi.stubEnv("ALLOWED_EMAIL_DOMAINS", "");
   vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 
 afterEach(() => {

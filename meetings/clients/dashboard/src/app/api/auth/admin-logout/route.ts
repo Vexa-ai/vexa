@@ -1,9 +1,13 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
+import { refuseOtherOrigin } from "@/lib/same-origin";
 
 const ADMIN_COOKIE_NAME = "vexa-admin-session";
 
-export async function POST() {
+export async function POST(request: NextRequest) {
+  const refused = refuseOtherOrigin(request.headers);
+  if (refused) return refused;
+
   try {
     const cookieStore = await cookies();
 

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const findUserByEmail = vi.fn();
 const getUserById = vi.fn();
 const updateUser = vi.fn();
+const redeemSigninLink = vi.fn();
 const getAuthenticatedUserId = vi.fn();
 const getAuthenticatedUser = vi.fn();
 const cookieValues = new Map<string, string>();
@@ -13,6 +14,7 @@ vi.mock("@/lib/vexa-admin-api", () => ({
   findUserByEmail: (...args: unknown[]) => findUserByEmail(...args),
   getUserById: (...args: unknown[]) => getUserById(...args),
   updateUser: (...args: unknown[]) => updateUser(...args),
+  redeemSigninLink: (...args: unknown[]) => redeemSigninLink(...args),
 }));
 vi.mock("@/lib/auth-utils", () => ({
   getAuthenticatedUserId: () => getAuthenticatedUserId(),
@@ -42,6 +44,7 @@ const ENV_KEYS = [
   "SMTP_HOST",
   "SMTP_USER",
   "SMTP_PASS",
+  "NEXTAUTH_URL",
 ];
 const savedEnv: Record<string, string | undefined> = {};
 
@@ -459,6 +462,7 @@ describe("magic-link signing secret", () => {
     process.env.SMTP_HOST = "smtp.example.com";
     process.env.SMTP_USER = "u";
     process.env.SMTP_PASS = "p";
+    process.env.NEXTAUTH_URL = "https://dashboard.example.com";
   }
 
   it.each([undefined, "", "default-secret-change-me"])(
@@ -470,48 +474,47 @@ describe("magic-link signing secret", () => {
       const fetchSpy = vi.fn();
       vi.stubGlobal("fetch", fetchSpy);
       const { POST } = await import("@/app/api/auth/send-magic-link/route");
-      const res = await POST(
-        jsonRequest("https://dashboard.example.com/api/auth/send-magic-link", {
-          email: "user@example.com",
-        })
-      );
+      const request = jsonRequest("https://dashboard.example.com/api/auth/send-magic-link", { email: "user@example.com" });
+      request.headers.set("sec-fetch-site", "same-origin");
+      const res = await POST(request);
       expect(res.status).toBe(503);
       expect((await res.json()).code).toBe("JWT_SECRET_NOT_CONFIGURED");
       expect(fetchSpy).not.toHaveBeenCalled();
     }
   );
 
-  it("refuses to verify a link when JWT_SECRET is unset", async () => {
-    delete process.env.JWT_SECRET;
+  /** The verify route, asked by its own page. */
+  async function open(token: string) {
     const { POST } = await import("@/app/api/auth/verify/route");
-    const res = await POST(
-      jsonRequest("https://dashboard.example.com/api/auth/verify", { token: "anything" })
-    );
+    const request = jsonRequest("https://dashboard.example.com/api/auth/verify", { token });
+    request.headers.set("sec-fetch-site", "same-origin");
+    return POST(request);
+  }
+  const mint = async (secret: string) =>
+    (await import("@/lib/sign-in-link/mint.mjs")).mintLinkToken("user@example.com", "operator", { JWT_SECRET: secret })!;
+  const SECRET = "a-secret-only-these-tests-use-0123456789";
+
+  it.each([undefined, "default-secret-change-me"])("refuses to verify a link when JWT_SECRET is %j", async (value) => {
+    if (value === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = value;
+    const res = await open("anything");
     expect(res.status).toBe(503);
     expect((await res.json()).code).toBe("JWT_SECRET_NOT_CONFIGURED");
   });
 
-  it("rejects a link signed with the former default secret", async () => {
-    process.env.JWT_SECRET = "the-real-secret";
-    const jwt = (await import("jsonwebtoken")).default;
-    const forged = jwt.sign({ email: "user@example.com", type: "magic-link" }, "default-secret-change-me");
-    const { POST } = await import("@/app/api/auth/verify/route");
-    const res = await POST(
-      jsonRequest("https://dashboard.example.com/api/auth/verify", { token: forged })
-    );
+  it("rejects a link signed with another secret", async () => {
+    process.env.JWT_SECRET = SECRET;
+    const res = await open(await mint(`another-${SECRET}`));
     expect(res.status).toBe(401);
+    expect(redeemSigninLink).not.toHaveBeenCalled();
     expect(findUserByEmail).not.toHaveBeenCalled();
   });
 
   it("accepts a link signed with JWT_SECRET", async () => {
-    process.env.JWT_SECRET = "the-real-secret";
-    const jwt = (await import("jsonwebtoken")).default;
-    const token = jwt.sign({ email: "user@example.com", type: "magic-link" }, "the-real-secret");
+    process.env.JWT_SECRET = SECRET;
+    redeemSigninLink.mockResolvedValue({ success: true, data: { first: true } });
     findUserByEmail.mockResolvedValue({ success: false, error: { code: "SERVER_ERROR", message: "x" } });
-    const { POST } = await import("@/app/api/auth/verify/route");
-    const res = await POST(
-      jsonRequest("https://dashboard.example.com/api/auth/verify", { token })
-    );
+    const res = await open(await mint(SECRET));
     // Past the signature check: the (stubbed) user lookup is what answers.
     expect(findUserByEmail).toHaveBeenCalledWith("user@example.com");
     expect(res.status).not.toBe(401);

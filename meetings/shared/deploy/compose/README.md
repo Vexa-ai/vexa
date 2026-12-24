@@ -41,7 +41,8 @@ it does not exist.
 **Who may sign in.** Only accounts that exist, until `ALLOW_REGISTRATIONS=true` lets a sign-in create
 one (`ALLOWED_EMAIL_DOMAINS` narrows that to your domains). A sign-in list (`VEXA_SIGNIN_ALLOW`) decides
 instead of both. The doors are Google and Microsoft,
-or, with neither configured, the emailed link (it needs `VEXA_MAIL_SMTP_HOST`, `_USER` and `_PASSWORD`).
+or, with neither configured, the emailed link (it needs `VEXA_MAIL_SMTP_HOST`, a sender in
+`_FROM` or `_USER`, and `_USER` with `_PASSWORD` when the relay asks for a login).
 An address Google or Microsoft did not confirm is refused.
 
 Every service answers `GET /health` and carries a compose healthcheck; `depends_on` waits on

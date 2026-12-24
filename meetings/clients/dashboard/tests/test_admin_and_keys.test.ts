@@ -29,7 +29,7 @@ const savedEnv: Record<string, string | undefined> = {};
 
 beforeEach(() => {
   for (const key of ENV_KEYS) savedEnv[key] = process.env[key];
-  process.env.JWT_SECRET = "jwt-secret-for-tests";
+  process.env.JWT_SECRET = "jwt-secret-for-tests-0123456789-0123456789";
   process.env.VEXA_ADMIN_API_URL = "http://admin.test";
   process.env.VEXA_ADMIN_API_KEY = "admin-key";
 });
@@ -67,10 +67,10 @@ describe("admin session cookie", () => {
     expect(checkAdminSessionValue(`${other}.${sig}`).valid).toBe(false);
     expect(checkAdminSessionValue(`${payload}.${sig.slice(0, -1)}`).valid).toBe(false);
 
-    process.env.JWT_SECRET = "a-different-secret";
+    process.env.JWT_SECRET = "a-different-secret-0123456789-0123456789";
     expect(checkAdminSessionValue(value).valid).toBe(false);
 
-    process.env.JWT_SECRET = "jwt-secret-for-tests";
+    process.env.JWT_SECRET = "jwt-secret-for-tests-0123456789-0123456789";
     const old = createAdminSessionValue(Date.now() - 25 * 60 * 60 * 1000)!;
     expect(checkAdminSessionValue(old)).toEqual({ valid: false, reason: "expired" });
   });
@@ -114,7 +114,7 @@ describe("/api/auth/admin-verify", () => {
   function verifyRequest(token: unknown) {
     return new NextRequest("https://dashboard.example.com/api/auth/admin-verify", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "sec-fetch-site": "same-origin" },
       body: JSON.stringify({ token }),
     });
   }

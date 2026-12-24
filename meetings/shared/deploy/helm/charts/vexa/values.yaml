@@ -878,7 +878,8 @@ dashboard:
     port: 3000
     nodePort: ""
   # External origin once an ingress/LB fronts the dashboard (NEXTAUTH_URL + public app URLs). OAuth
-  # callbacks and sign-in links are made from it.
+  # callbacks and sign-in links are made from it. Empty = https://<ingress.host> when this chart's
+  # ingress serves the dashboard at / and ingress.tls lists that host.
   publicUrl: ""
   # Public gateway origin as the BROWSER reaches it: the live transcript's websocket and the API
   # snippets use it. publicWsUrl overrides the derived wss:// value.
@@ -888,8 +889,15 @@ dashboard:
   # sign-in mail or pass the OAuth provider create one; ALLOWED_EMAIL_DOMAINS in extraEnv narrows it.
   # A sign-in list (adminApi.signinAllow, or the one an admin stored) decides instead of both.
   allowRegistrations: false
-  # The mail relay the sign-in link goes through. Host, user and secrets.mailSmtpPassword are all
-  # needed. Without them, and with no OAuth, an operator prints a link by running
+  # The proxies whose X-Forwarded-For names the client, addresses or CIDR ranges, comma-separated: a
+  # client may ask for 20 sign-in links in 15 minutes. Empty = the private ranges while the Service is
+  # ClusterIP, where only the ingress reaches the pod, and none otherwise.
+  trustedProxies: ""
+  # The mail relay the sign-in link goes through. Sign-in mail needs the dashboard's public address
+  # (publicUrl): without one the chart refuses smtpHost. smtpHost turns it on. user and
+  # secrets.mailSmtpPassword go together, or neither is set for a relay without a login, which then
+  # needs from. An empty smtpPort is 587 with a login, 25 without. With no relay and no OAuth, an
+  # operator prints a link by running
   # `node scripts/signin-link.mjs you@example.com` in a dashboard pod.
   mail:
     smtpHost: ""

@@ -1,9 +1,9 @@
-"""An emailed sign-in link signs in once, across every terminal replica.
+"""An emailed sign-in link signs in once, across every replica of the client that mailed it.
 
-The terminal mints the link (a signed token carrying an email, an expiry and a random ``jti``) and
+The client mints the link (a signed token carrying an email, an expiry and a random ``jti``) and
 verifies the signature and expiry itself. What it cannot do on its own is remember that a ``jti`` was
 already redeemed: a record in one process is not seen by another replica, nor by the same one after
-a restart. So the terminal asks here, and the record lives in the service Redis until the link would
+a restart. So the client asks here, and the record lives in the service Redis until the link would
 have expired anyway (signin.v1 ``SigninLinkRedeemRequest``):
 
     vexa:signin-link:redeemed:<jti>   "1"   (SET NX, expiring at the link's own expiry)
@@ -11,12 +11,14 @@ have expired anyway (signin.v1 ``SigninLinkRedeemRequest``):
 ``POST /internal/signin-links/redeem`` answers 200 ``{"first": true}`` only to the request that
 created the record; every later one, and any link already past its expiry, gets 409.
 
-FAILS CLOSED. A store that is unset, unreachable or erroring answers 503, and the terminal refuses the
+FAILS CLOSED. A store that is unset, unreachable or erroring answers 503, and the client refuses the
 sign-in (the link is not spent; the person can try again). Never "first", which would let a link be
 used twice whenever Redis is down.
 
 Internal tier: a caller that could reach this unauthenticated could spend
-somebody else's link by its jti.
+somebody else's link by its jti. ``POST /admin/signin-links/redeem`` and ``POST /admin/rate/take``
+are the same two questions for a client that holds the admin key and not the internal secret, such
+as the dashboard: the same records, the same answers.
 """
 from __future__ import annotations
 
@@ -24,14 +26,15 @@ import os
 import time
 from typing import Any, Literal, Optional
 
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
+from vexa_identity.callers.admin_key import verify_admin_token
 from vexa_identity.callers.internal_secret import check_internal
 
 #: The record for a redeemed link: ``REDEEMED_PREFIX + jti``.
 REDEEMED_PREFIX = "vexa:signin-link:redeemed:"
-#: The longest a link the terminal mints can live (its MAX_TTL_SECONDS); a record is never kept
+#: The longest a link can live, whichever client mints it; a record is never kept
 #: longer, whatever expiry a caller names.
 MAX_RECORD_SEC = 3600
 #: Where the store is when ``REDIS_URL`` is unset (config.v1 ``REDIS_URL``).
@@ -72,6 +75,16 @@ router = APIRouter()
              response_model=SigninLinkRedeemResponse)
 async def redeem_signin_link(payload: SigninLinkRedeemRequest, request: Request):
     check_internal(request)
+    return await _redeem(payload)
+
+
+@router.post("/admin/signin-links/redeem", include_in_schema=False,
+             response_model=SigninLinkRedeemResponse, dependencies=[Depends(verify_admin_token)])
+async def redeem_signin_link_as_admin(payload: SigninLinkRedeemRequest):
+    return await _redeem(payload)
+
+
+async def _redeem(payload: SigninLinkRedeemRequest) -> dict:
     remaining = payload.expires_at - int(time.time())
     if remaining <= 0:
         raise HTTPException(status.HTTP_409_CONFLICT, detail="this sign-in link has expired")
@@ -88,16 +101,15 @@ async def redeem_signin_link(payload: SigninLinkRedeemRequest, request: Request)
 
 # ── SHARED RATE LIMITS ─────────────────────────────────────────────────────────
 #
-# "rate limits and locks are process-local" — each terminal replica counted
-# requests for an emailed link on its own, and the invite preview and join had no limit at all. The
-# terminal now counts here, in the service Redis, so N replicas give one limit, not N:
+# A client counts the requests for an emailed link here, in the service Redis, so N replicas give one
+# limit, not N:
 #
 #     vexa:rate:<bucket>:<subject>   INCR, expiring at the end of a fixed window
 #
 # A request over the limit is answered `allowed: false` and is not counted (DECR), so a client that
 # keeps hammering does not extend its own lockout past the window. A store that cannot answer is 503;
-# the terminal then falls back to its own process-local count (the pre-0.13.4 behaviour) rather than
-# refusing every sign-in during a Redis outage.
+# the client then falls back to its own process-local count rather than refusing every sign-in during
+# a Redis outage.
 
 RATE_PREFIX = "vexa:rate:"
 
@@ -120,6 +132,16 @@ class RateTakeResponse(BaseModel):
 @router.post("/internal/rate/take", include_in_schema=False, response_model=RateTakeResponse)
 async def rate_take(payload: RateTakeRequest, request: Request):
     check_internal(request)
+    return await _take(payload)
+
+
+@router.post("/admin/rate/take", include_in_schema=False, response_model=RateTakeResponse,
+             dependencies=[Depends(verify_admin_token)])
+async def rate_take_as_admin(payload: RateTakeRequest):
+    return await _take(payload)
+
+
+async def _take(payload: RateTakeRequest) -> dict:
     window = int(time.time()) // payload.window_sec
     key = f"{RATE_PREFIX}{payload.key}:{window}"
     try:

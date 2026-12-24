@@ -863,8 +863,9 @@ services:
       # sign-in mail or pass the OAuth provider create one; ALLOWED_EMAIL_DOMAINS narrows that.
       - ALLOW_REGISTRATIONS=${ALLOW_REGISTRATIONS:-false}
       - ALLOWED_EMAIL_DOMAINS=${ALLOWED_EMAIL_DOMAINS:-}
-      # The emailed sign-in link goes through the deployment's mail relay. Host, user and password are
-      # all needed; without them the login page offers OAuth only, and an operator prints a link with
+      # The emailed sign-in link goes through the deployment's mail relay. The host turns it on;
+      # user and password go together, or neither is set for a relay without a login, which then needs
+      # the sender. Without a relay the login page offers OAuth only, and an operator prints a link with
       # `docker compose exec dashboard node scripts/signin-link.mjs you@example.com`.
       - SMTP_HOST=${VEXA_MAIL_SMTP_HOST:-}
       - SMTP_PORT=${VEXA_MAIL_SMTP_PORT:-}
@@ -872,6 +873,8 @@ services:
       - SMTP_USER=${VEXA_MAIL_SMTP_USER:-}
       - SMTP_PASS=${VEXA_MAIL_SMTP_PASSWORD:-}
       - SMTP_SECURE=${VEXA_MAIL_SMTP_SECURE:-}
+      # Sign-in links are limited per client. Behind a proxy of yours, name it, or all clients count as one.
+      - DASHBOARD_TRUSTED_PROXIES=${DASHBOARD_TRUSTED_PROXIES:-}
       # OAuth: set both the id and the secret of a provider to show its button. Redirect URIs:
       #   Google    → ${NEXTAUTH_URL}/api/auth/callback/google
       #   Microsoft → ${NEXTAUTH_URL}/api/auth/callback/azure-ad

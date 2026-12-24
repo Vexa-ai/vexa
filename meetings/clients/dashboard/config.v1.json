@@ -6,7 +6,7 @@
       "key": "SMTP_HOST",
       "class": "defaulted",
       "default": "(unset — no sign-in link is mailed)",
-      "description": "The relay the emailed sign-in link goes through. Host, user and password are all needed. Compose and Lite fill the SMTP_* keys from the deployment's VEXA_MAIL_SMTP_* family, the chart from dashboard.mail.",
+      "description": "The relay the emailed sign-in link goes through. A host alone is enough for a relay without a login; SMTP_FROM must then be set. Compose and Lite fill the SMTP_* keys from the deployment's VEXA_MAIL_SMTP_* family, the chart from dashboard.mail.",
       "targets": [
         "compose",
         "helm",
@@ -16,7 +16,7 @@
     {
       "key": "SMTP_PORT",
       "class": "defaulted",
-      "default": "587",
+      "default": "(587 with a login, 25 without)",
       "description": "The relay's port.",
       "targets": [
         "compose",
@@ -28,7 +28,7 @@
       "key": "SMTP_FROM",
       "class": "defaulted",
       "default": "(SMTP_USER)",
-      "description": "The From address of the sign-in mail.",
+      "description": "The From address of the sign-in mail. Required when SMTP_USER is unset.",
       "targets": [
         "compose",
         "helm",
@@ -38,8 +38,8 @@
     {
       "key": "SMTP_USER",
       "class": "defaulted",
-      "default": "(unset — no sign-in link is mailed)",
-      "description": "The relay account.",
+      "default": "(unset — the relay is used without a login)",
+      "description": "The relay account, set together with SMTP_PASS. With only one of the two no mail is sent. A login is sent only over TLS.",
       "targets": [
         "compose",
         "helm",
@@ -49,8 +49,8 @@
     {
       "key": "SMTP_PASS",
       "class": "defaulted",
-      "default": "(unset — no sign-in link is mailed)",
-      "description": "The relay account's password.",
+      "default": "(unset — the relay is used without a login)",
+      "description": "The relay account's password, set together with SMTP_USER.",
       "targets": [
         "compose",
         "helm",
@@ -97,6 +97,17 @@
       "description": "That application's tenant (MICROSOFT_TENANT_ID). One named tenant vouches for its own addresses; on common, organizations and consumers a person is admitted only when the token says the address's domain is verified (xms_edov).",
       "targets": [
         "compose",
+        "lite"
+      ]
+    },
+    {
+      "key": "DASHBOARD_TRUSTED_PROXIES",
+      "class": "defaulted",
+      "default": "(unset — every request counts as its connection's; Helm: the private ranges while the Service is ClusterIP)",
+      "description": "The proxies whose X-Forwarded-For names the client, for the limit on sign-in links: addresses or CIDR ranges, comma-separated.",
+      "targets": [
+        "compose",
+        "helm",
         "lite"
       ]
     },

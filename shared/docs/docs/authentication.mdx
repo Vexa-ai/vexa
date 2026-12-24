@@ -154,7 +154,7 @@ instance, found by email address, so two things are checked:
   to it) decides instead of both: an address on it gets an account, any other new address is refused.
 
 An administrator makes an account with `POST /admin/users` (above), or by printing a sign-in link for
-it. The link works for 15 minutes, on any instance, with no mail relay:
+it. That link works once, for 15 minutes, in any browser, on any instance, with no mail relay:
 
 ```bash
 make -C meetings/shared/deploy/compose signin-link EMAIL=you@example.com          # Compose
@@ -167,12 +167,29 @@ kubectl exec deploy/<release>-vexa-dashboard -- node scripts/signin-link.mjs you
 | "Google or Microsoft did not confirm that this email address is yours" | the provider did not vouch for the address (above) |
 | "This address may not sign in here" | a sign-in list is set and does not hold this address |
 | A sentence saying registration is closed | no account for this address, and `ALLOW_REGISTRATIONS` is not `true` |
-| "Invalid or expired" on the link page | the link is older than 15 minutes or was altered |
+| "Verification Link Expired" or "Invalid Verification Link" on the link page | the link is older than 15 minutes, or was altered |
+| "Link Already Used" | a link signs in once; ask for a new one |
+| "Another Browser" | the link was asked for in another browser, or at another address of this dashboard, or that browser has signed in since; ask for a new one here |
+| "This request did not come from a page of this dashboard" | the dashboard is open at an address it does not know: a proxy changed `Host` and sends no `X-Forwarded-Host`, and the configured public address is another one |
+| "Too many sign-in requests" | this client asked for more than 20 links in 15 minutes |
 
 The login page offers a provider only when both its id and its secret are set (`GOOGLE_CLIENT_ID` +
 `GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID` + `MICROSOFT_CLIENT_SECRET`), and the emailed link only
-when the relay's host, user and password are (`VEXA_MAIL_SMTP_*`). Register the redirect URIs
+when a mail relay is set up (`VEXA_MAIL_SMTP_*`): its host, a sender, and the user and password together if it asks
+for a login. The link starts with the dashboard's public address (Compose `NEXTAUTH_URL`, Lite
+`DASHBOARD_PUBLIC_URL`, Helm `dashboard.publicUrl`). With half a login, no sender or no address no link is mailed, and the
+sign-in page, the dashboard's log and `/api/health` name the missing setting. Register the redirect URIs
 `<public URL>/api/auth/callback/google` and `<public URL>/api/auth/callback/azure-ad`.
+
+An emailed link:
+
+- works once, for 15 minutes, and only in the browser that asked for it. Several may wait there; the first one that signs in ends the others;
+- goes to at most 5 requests per email address and 20 per client in 15 minutes. All replicas of the dashboard share the count. Behind
+  a proxy name it in `DASHBOARD_TRUSTED_PROXIES` ([Configuration](/configuration)), or everybody behind it counts as one client;
+- is announced with the same words for every address. If no mail arrives, the dashboard's log says why.
+
+Sign-in and sign-out are taken only from the dashboard's own pages. A script that posts to `/api/auth/send-magic-link` gets `403`; to
+sign in from a script, mint a key ([above](#getting-a-key)) or print a link.
 
 Sessions, link signatures and the OAuth cookie are signed with `NEXTAUTH_SECRET` (at least 32 bytes; no
 default). The rule for a proven address is `src/lib/oauth-email.ts` of the dashboard, tested in

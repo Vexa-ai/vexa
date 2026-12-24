@@ -78,10 +78,11 @@ def test_a_fresh_install_prints_a_sign_in_link_the_dashboard_accepts(tmp_path, a
     run = subprocess.run(["bash", str(provision)], env=env, capture_output=True, text=True, timeout=60)
     assert "Sign in to the dashboard (valid for 15 minutes)" in run.stdout, run.stdout + run.stderr
     token = re.search(r"http://localhost:3001/auth/verify\?token=(\S+)", run.stdout).group(1)
-    head, claims, signature = token.split(".")
-    want = hmac.new(secret.encode(), f"{head}.{claims}".encode(), hashlib.sha256).digest()
+    claims, signature = token.split(".")
+    key = hmac.new(secret.encode(), b"vexa-dashboard/sign-in-link/v1", hashlib.sha256).hexdigest()
+    want = hmac.new(key.encode(), claims.encode(), hashlib.sha256).digest()
     assert base64.urlsafe_b64decode(signature + "==") == want
-    assert json.loads(base64.urlsafe_b64decode(claims + "=="))["email"] == "self-host@vexa.ai"
+    assert json.loads(base64.urlsafe_b64decode(claims + "=="))["e"] == "self-host@vexa.ai"
 
     # `docker exec` starts without the minted admin key: the link command reads the saved one
     env.pop("ADMIN_API_TOKEN")
@@ -94,5 +95,6 @@ def test_the_image_ships_the_link_command_and_registrations_are_closed():
     dockerfile = (LITE / "Dockerfile.lite").read_text()
     assert "meetings/shared/deploy/lite/bin/vexa-signin-link" in dockerfile
     assert "/app/dashboard/scripts/signin-link.mjs" in dockerfile
+    assert "/app/dashboard/src/lib/sign-in-link/mint.mjs" in dockerfile
     entry = entrypoint()
     assert 'export ALLOW_REGISTRATIONS="${ALLOW_REGISTRATIONS:-false}"' in entry

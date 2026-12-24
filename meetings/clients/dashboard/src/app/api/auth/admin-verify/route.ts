@@ -7,6 +7,7 @@ import {
   checkAdminSessionValue,
   createAdminSessionValue,
 } from "@/lib/admin-session";
+import { refuseOtherOrigin } from "@/lib/same-origin";
 
 function isSecureRequest(): boolean {
   return process.env.NEXTAUTH_URL?.startsWith("https://") ||
@@ -21,6 +22,9 @@ function tokensMatch(given: string, expected: string): boolean {
 }
 
 export async function POST(request: NextRequest) {
+  const refused = refuseOtherOrigin(request.headers);
+  if (refused) return refused;
+
   try {
     const { token } = await request.json();
 

@@ -40,6 +40,8 @@ STATE_VOLUME      ?= vexa-lite-state
 KEEP_IN           ?=
 HOST_GATEWAY_PORT   ?= 8056
 HOST_DASHBOARD_PORT  ?= 3001
+# The dashboard's address as a browser reaches it; sign-in links start with it. From the command or .env; empty: localhost.
+DASHBOARD_PUBLIC_URL ?= $(shell sed -n 's/^DASHBOARD_PUBLIC_URL=//p' "$(ENV_FILE)" 2>/dev/null | tail -n 1)
 # The host address the two ports above are published on (the local STT has HOST_STT_BIND). Empty: every interface. 127.0.0.1: this
 # machine only.
 HOST_BIND           ?=
@@ -303,7 +305,7 @@ up: preflight retired-settings old-install storage-up
 		-e MINIO_ENDPOINT=$(STORAGE_CONTAINER):9000 -e MINIO_ACCESS_KEY="$$MINIO_AK" \
 		-e MINIO_SECRET_KEY="$$MINIO_SK" -e MINIO_BUCKET=$(MINIO_BUCKET) -e MINIO_SECURE=false \
 		-e VEXA_PUBLIC_API_URL=http://localhost:$(HOST_GATEWAY_PORT) \
-		-e DASHBOARD_PUBLIC_URL=http://localhost:$(HOST_DASHBOARD_PORT) \
+		-e DASHBOARD_PUBLIC_URL="$(or $(strip $(DASHBOARD_PUBLIC_URL)),http://localhost:$(HOST_DASHBOARD_PORT))" \
 		"$$IMG" > /dev/null; \
 	echo "  Waiting for the gateway (up to 3 min)..."; \
 	for i in $$(seq 1 36); do curl -sf -o /dev/null http://localhost:$(HOST_GATEWAY_PORT)/health 2>/dev/null && break; sleep 5; done; \

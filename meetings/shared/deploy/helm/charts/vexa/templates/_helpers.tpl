@@ -131,6 +131,28 @@ values.
 {{- end -}}
 {{- end -}}
 
+{{/*
+The dashboard's public address: dashboard.publicUrl; else, when the chart's own Ingress serves the
+dashboard at / of a host that ingress.tls lists, that host. Without TLS in the values the scheme is not
+known, so nothing is made up. Empty when dashboard.extraEnv sets the address itself.
+*/}}
+{{- define "vexa.dashboardPublicUrl" -}}
+{{- $i := .Values.ingress -}}
+{{- if .Values.dashboard.publicUrl -}}
+{{- .Values.dashboard.publicUrl -}}
+{{- else if and $i.enabled $i.host (not (include "vexa.dashboardAddressInExtraEnv" .)) -}}
+{{- $served := false -}}
+{{- range $i.paths }}{{ if and (eq .path "/") (eq (.service | default "gateway") "dashboard") }}{{ $served = true }}{{ end }}{{ end -}}
+{{- $tls := false -}}
+{{- range $i.tls }}{{ if has $i.host (.hosts | default list) }}{{ $tls = true }}{{ end }}{{ end -}}
+{{- if and $served $tls -}}https://{{ $i.host }}{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "vexa.dashboardAddressInExtraEnv" -}}
+{{- range .Values.dashboard.extraEnv }}{{ if has .name (list "NEXTAUTH_URL" "NEXT_PUBLIC_APP_URL") }}yes{{ end }}{{ end -}}
+{{- end -}}
+
 {{- define "vexa.adminTokenSecretName" -}}
 {{- if .Values.secrets.existingSecretName -}}
 {{- .Values.secrets.existingSecretName -}}
