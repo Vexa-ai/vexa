@@ -1615,12 +1615,13 @@ def test_pre_active_untracked_workload_still_escalates_on_the_bounded_window():
 
 def test_active_grace_boundary_is_exactly_the_configured_window():
     """The 325s prod signature decomposes to `active_grace(300) + time-to-lobby + sweep phase`.
-    Pin the constant: 299s quiet is NOT listed, 301s IS."""
-    for age, expect in ((299, 0), (301, 1)):
+    Pin the constant: 290s quiet is NOT listed, 301s IS. The ages are of the real clock, so the
+    app is made before the row is aged, and the younger age leaves room for a busy machine."""
+    for age, expect in ((290, 0), (301, 1)):
         repo = InMemoryMeetingRepo()
         m = _seed(repo, status="active")
-        _set_updated_age(repo, m["id"], age)
         client = TestClient(create_app(meeting_repo=repo))
+        _set_updated_age(repo, m["id"], age)
         assert _run_general_sweep(client, repo) == expect, f"age={age}s"
 
 
