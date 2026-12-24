@@ -114,6 +114,20 @@ export class HintTurns {
     return lit;
   }
 
+  /** Who was lit at `tMs`: of several, the one lit last; null for nobody. `lagMs` replaces the lag of each kind. A
+   *  short turn counts here: whether it is a flicker is for the caller to say. */
+  nameAt(tMs: number, lagMs: number): string | null {
+    let latest: HintTurn | null = null;
+    for (const [kind, log] of this.turns) {
+      const at = tMs + lagMs - this.lag[kind];
+      for (const turn of log) {
+        if (turn.tStartMs > at || at >= (turn.tEndMs ?? turn.tStartMs + OPEN_TURN_GRACE_MS)) continue;
+        if (!latest || turn.tStartMs >= latest.tStartMs) latest = turn;
+      }
+    }
+    return latest?.name ?? null;
+  }
+
   /** Turns held, per kind. */
   counts(): Record<string, number> {
     return Object.fromEntries([...this.turns].map(([kind, log]) => [kind, log.length]));

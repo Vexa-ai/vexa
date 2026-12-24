@@ -47,7 +47,7 @@ export class TurnNaming {
     private readonly openTurn: () => Turn | null,
     private readonly log: (msg: string) => void,
   ) {
-    this.published = new Published(cb);
+    this.published = new Published(cb, ({ startMs, endMs }, name) => !!cb.hintIsVerdict && this.shownAt((startMs + endMs) / 2) === name);
     this.binder.onLateResolve = (clusterId, name) => this.onHintsChangedName(clusterId, name);
     this.tracks = new TrackNamer({
       selfName: cb.selfName,
@@ -80,6 +80,12 @@ export class TurnNaming {
     if (this.resolve(turn, true) !== turn.clusterId) return;
     this.unresolved.push({ clusterId: turn.clusterId, t0: turn.t0, t1: turn.t1, blockedNames: turn.blockedNames });
     if (this.unresolved.length > MAX_UNRESOLVED) this.unresolved.shift();
+  }
+
+  /** Who the platform's hints show as speaking at `tMs`, or null. */
+  shownAt(tMs: number): string | null {
+    const name = this.binder.nameAt(tMs, this.cb.hintCutLagMs ?? this.settings.hintCutLagMs);
+    return name && this.tracks.canonicalCase(name);
   }
 
   // ── the name of a turn, asked on every pass ─────────────────────────────────

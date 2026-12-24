@@ -43,6 +43,7 @@ export class ChunkedTranscriber {
   private readonly retry: SttRetry;
   private readonly confirm: ConfirmLoop;
   private readonly missed: MissedEdge;
+  private readonly owner: WordOwner;
 
   private constructor(private readonly cb: ChunkedTranscriberCallbacks, private readonly settings: LaneSettings) {
     const log = (msg: string): void => this.log(msg);
@@ -71,9 +72,9 @@ export class ChunkedTranscriber {
         return at;
       },
     }, log);
-    const owner = new WordOwner(this.naming.tracks, settings);
+    this.owner = new WordOwner(this.naming.tracks, settings, cb.hintIsVerdict ? (tMs) => this.naming.shownAt(tMs) : null);
     this.confirm = new ConfirmLoop(cb, settings, this.ring, this.naming, this.retry,
-      (segment, windowStart, turnName) => owner.split(segment, windowStart, turnName, this.spine.transport), now, log);
+      (segment, windowStart, turnName) => this.owner.split(segment, windowStart, turnName, this.spine.transport), now, log);
   }
 
   /** Start a lane: load the cut source and start the heartbeat. */
@@ -132,7 +133,7 @@ export class ChunkedTranscriber {
       unresolved: this.naming.unresolvedCount, suppressed: this.confirm.suppressed, binder: this.naming.binder.stats(),
       spine: this.spine.current, contested: this.naming.contestedTurns,
       orphans: this.naming.orphanTurns, orphansContained: this.naming.orphansContained,
-      fragmentsNamedBySupport: this.naming.fragmentsNamedBySupport,
+      hintSplits: this.owner.hintSplits, fragmentsNamedBySupport: this.naming.fragmentsNamedBySupport,
       tracks: this.naming.tracks.stats(),
       sources: this.spine.health(),
     };

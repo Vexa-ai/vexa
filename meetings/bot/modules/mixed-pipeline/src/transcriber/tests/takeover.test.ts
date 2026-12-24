@@ -1,6 +1,7 @@
 /**
  * A speaker takes over without a pause, on a platform whose hint is the server's own verdict on who speaks. The
- * segmenter finds no edge there, so both voices are in one turn, and no word is lost or said twice.
+ * segmenter finds no edge there, so both voices are in one turn. No word is lost or said twice, and each is under
+ * the name of the person who said it.
  *
  * The stub hears only words that lie whole inside the window it is sent, as speech-to-text loses a word cut in half.
  * The audio carries its own time in its samples, so the stub knows which words those are.
@@ -35,9 +36,11 @@ interface Call {
   written?: (word: string, i: number) => string;
   /** Let the lane's own clock run beside the audio, so that it confirms as the turn goes on. */
   live?: boolean;
+  env?: Record<string, string>;
 }
 
-async function run({ words, hints, verdict = true, wordTimes = true, perSegment = words, written = (w) => w, live = false }: Call) {
+async function run({ words, hints, verdict = true, wordTimes = true, perSegment = words, written = (w) => w, live = false, env = {} }: Call) {
+  Object.assign(process.env, env);
   let emit!: (ev: BoundaryEvent) => void;
   const rows = new Map<string, { name: string; text: string; startMs: number; endMs: number }>();
   let renames = 0;
@@ -66,6 +69,7 @@ async function run({ words, hints, verdict = true, wordTimes = true, perSegment 
     rename: (_from, to, segments) => { renames++; for (const s of segments) rows.get(s.segmentId)!.name = to; },
     makeSegmenter: async (onBoundary): Promise<BoundarySource> => { emit = onBoundary; return { appendFrame: async () => {}, reset() {} }; },
   } as any);
+  for (const name of Object.keys(env)) delete process.env[name];
   const end = START + words * WORD_MS;
   const due = [...hints];
   emit({ tMs: START, kind: 'silence→speaker', confidence: 0.9 });
@@ -93,9 +97,52 @@ const range = (from: number, to: number) => script(to).slice(from).join(' ');
 // Anna says w0-w9; Boris takes over at 5.15 s, 150 ms into what the mix has as w10.
 const takeover = [...lit('Anna', 1000, 5150), ...lit('Boris', 5150, 9000)];
 {
-  const { said, all, stats } = await run({ words: 20, hints: takeover });
+  const { said, of, all } = await run({ words: 20, hints: takeover });
   check('no word is lost or said twice at the takeover', all === range(0, 20), said);
-  check('the hint opens no turn', stats.turns === 1, stats.turns);
+  check('each word is under the name of who said it', of('Anna') === range(0, 10) && of('Boris') === range(10, 20), said);
+  check('the two rows follow each other in time', said.length === 2 && said[0].endMs <= said[1].startMs, said);
 }
-console.log(failed ? `❌ takeover: ${failed} failed` : '✅ takeover: every word once');
+{
+  const { said, of, renames } = await run({ words: 20, hints: takeover, wordTimes: false });
+  check('a segment without word times stays whole, under the turn\'s name', said.length === 1 && said[0].text === range(0, 20) && said[0].name !== 'Speaker', said);
+  check('… and nothing is repainted', renames === 0 && of(said[0].name) === range(0, 20), renames);
+}
+{
+  // Anna to w17; the hint moves to Boris over the last two words
+  const { said, of } = await run({ words: 20, hints: [...lit('Anna', 1000, 8200), ...lit('Boris', 8200, 9000)] });
+  check('two words at the edge keep the turn\'s name', of('Anna') === range(0, 20), said);
+}
+{
+  const { said, of } = await run({ words: 20, hints: takeover, env: { VEXA_HINT_CUT_LAG_MS: '1100' } });
+  check('a longer lag of the hint moves the split earlier', of('Anna') === range(0, 8) && of('Boris') === range(8, 20), said);
+  const least = await run({ words: 20, hints: [...lit('Anna', 1000, 7000), ...lit('Boris', 7000, 9000)], env: { VEXA_HINT_CUT_MIN_TURN_MS: '3000' } });
+  check('a stretch shorter than the least length keeps the turn\'s name', least.of('Anna') === range(0, 20), least.said);
+}
+{
+  const { of, all, said } = await run({ words: 20, hints: takeover, written: (w, i) => (i % 5 === 4 ? `${w},` : w) });
+  check('punctuation that is only in the text stays with its word',
+    all === script(20).map((w, i) => (i % 5 === 4 ? `${w},` : w)).join(' ') && of('Anna').endsWith('w9,') && of('Boris').startsWith('w10'), said);
+}
+{
+  const { said, all } = await run({ words: 20, hints: takeover, written: (w, i) => (i === 3 ? 'three' : w) });
+  check('words that do not match the text leave it whole', said.length === 1 && all.includes('three') && all.split(' ').length === 20, said);
+}
+{
+  // Anna 4 s, then Boris 16 s: the turn is Anna's when her words confirm, and Boris's by its end
+  const hints = [...lit('Anna', 1000, 5150), ...lit('Boris', 5150, 21_000)];
+  const { said, of, all, stats } = await run({ words: 50, hints, perSegment: 5, live: true });
+  check('a turn that gets another name as it grows: every word once', all === range(0, 50), said);
+  check('… and words known to be the first speaker\'s stay theirs', of('Anna') === range(0, 10) && of('Boris') === range(10, 50), said);
+  check('… in one turn', stats.turns === 1, stats.turns);
+}
+{
+  // Nobody is lit until the turn is over; then Boris is
+  const { said, renames } = await run({ words: 5, hints: [{ name: 'Boris', tMs: 3250 }] });
+  check('a name that comes after the turn closed still repaints it', renames === 1 && said.every((r) => r.name === 'Boris'), said);
+}
+{
+  const { said, renames, stats } = await run({ words: 20, hints: takeover, verdict: false });
+  check('where the hint is no verdict a segment stays whole', said.length === 1 && said[0].text === range(0, 20) && stats.hintSplits === 0 && renames === 0, said);
+}
+console.log(failed ? `❌ takeover: ${failed} failed` : '✅ takeover: every word once, under its own speaker');
 process.exit(failed ? 1 : 0);
