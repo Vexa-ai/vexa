@@ -1,0 +1,8 @@
+{
+  "server": {
+    "url": "wss://live.example.com",
+    "api_key": "APIexample",
+    "saved_at": "2026-01-01T00:00:00Z"
+  },
+  "token": null
+}

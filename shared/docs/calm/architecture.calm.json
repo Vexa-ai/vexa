@@ -2559,6 +2559,26 @@
    }
   },
   {
+   "unique-id": "dash-livekit",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "dashboard"
+     },
+     "destination": {
+      "node": "livekit"
+     }
+    }
+   },
+   "protocol": "WebSocket",
+   "metadata": [
+    {
+     "access": "call"
+    }
+   ],
+   "description": "the call page, in a participant's browser: joins one room with the token meeting-api signed for them, publishes and receives sound and video"
+  },
+  {
    "unique-id": "bot-participant-audio",
    "relationship-type": {
     "connects": {
@@ -2615,7 +2635,7 @@
      "access": "read"
     }
    ],
-   "description": "the call listener: joins hidden and subscribe-only, and transcribes every audio track each participant publishes, on that participant's channel"
+   "description": "the call listener: joins hidden and subscribe-only, and transcribes every audio track each participant publishes, on that participant's channel. For a room on a person's own LiveKit server it connects to that server instead, and is seen there"
   },
   {
    "unique-id": "admin-object-store",
@@ -3467,7 +3487,7 @@
      "contract": "credential-broker.v1"
     }
    ],
-   "description": "meeting-api to the credential broker, signed role assertions (credential-broker.v1): it stores, lists and removes a person's bot accounts and leases one account to one bot session"
+   "description": "meeting-api to the credential broker, signed role assertions (credential-broker.v1): it stores, lists and removes a person's bot accounts and leases one account to one bot session; it keeps a person's own LiveKit server and signs the listener's token for one room of it, and never answers its secret"
   }
  ],
  "flows": [

@@ -9,6 +9,7 @@ const COLORS: Record<string, string> = {
   jitsi: "text-blue-500",
   nextcloud_talk: "text-blue-500",
   discord: "text-indigo-500",
+  vexa_call: "text-emerald-500",
 };
 const SHAPES: Record<string, typeof Video> = { teams: Users, browser_session: Monitor };
 

@@ -69,7 +69,7 @@ export class TranscriptionClient {
         // overloaded, released in the order they came.
         const release = await this.gate.acquire();
         let result: TranscriptionResult;
-        if (!this.maySend()) {
+        if (!this.maySend() || opts.wanted?.() === false) {
           if (release()) this.gate.onOtherFailure();   // a probe that was not sent tells nothing: the next may try
           return { text: '', language: language ?? 'unknown', duration: 0, segments: [] };
         }

@@ -233,14 +233,19 @@ def test_under_stop_the_bot_is_asked_to_leave_and_a_later_call_erases(monkeypatc
     async def erase(user_id, meeting_id, **kw):
         erased.append((user_id, meeting_id, kw))
 
+    async def forget(user_id):
+        forgotten.append(user_id)
+
+    forgotten = []
     app = FastAPI()
-    app.include_router(build_router(store, storage, erase_meeting=erase, meeting_stopper=stop, internal_secret=SECRET))
+    app.include_router(build_router(store, storage, erase_meeting=erase, meeting_stopper=stop, internal_secret=SECRET,
+                                    forget_server=forget))
     client = TestClient(app)
     assert [_erase(client).status_code for _ in range(2)] == [409, 409]
-    assert asked == [(USER, "google_meet", "room-41")] * 2 and not erased
+    assert asked == [(USER, "google_meet", "room-41")] * 2 and not erased and not forgotten
     store._meetings[41]["status"] = "completed"
     assert _erase(client).status_code == 200
-    assert erased == [(USER, 41, {"may_defer": False, "account": True})]
+    assert erased == [(USER, 41, {"may_defer": False, "account": True})] and forgotten == [USER]
 
 
 def test_a_platform_with_no_stop_still_answers_that_a_bot_is_in_a_meeting(monkeypatch):
@@ -256,7 +261,8 @@ def test_a_platform_with_no_stop_still_answers_that_a_bot_is_in_a_meeting(monkey
         raise HTTPException(422, "unsupported platform")
 
     app = FastAPI()
-    app.include_router(build_router(store, storage, erase_meeting=None, meeting_stopper=stop, internal_secret=SECRET))
+    app.include_router(build_router(store, storage, erase_meeting=None, meeting_stopper=stop, internal_secret=SECRET,
+                                    forget_server=None))
     assert _erase(TestClient(app)).status_code == 409
 
 

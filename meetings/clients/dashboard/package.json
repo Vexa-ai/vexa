@@ -36,6 +36,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "date-fns": "^4.1.0",
+    "livekit-client": "^2.26.3",
     "lucide-react": "^0.556.0",
     "next": "16.4.5",
     "next-auth": "^4.24.15",

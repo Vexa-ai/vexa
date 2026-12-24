@@ -6,7 +6,8 @@
  * pass here is listed in README.md. The gate hands frames on itself instead of answering yes or no, because a later
  * version has to keep a frame for a moment before it can decide.
  *
- * It passes everything, at once and unchanged, from when it is open until it is closed. A meeting that has to be told
+ * It passes everything, at once and unchanged, from when it is open until it is closed, but for the sound of a person
+ * who is left out. That needs a source whose every frame says whose it is. A meeting that has to be told
  * first starts `waiting`: what is offered then is dropped, not kept for later.
  */
 export interface Frame {
@@ -36,8 +37,12 @@ export interface RefusalGate {
   /** Called when sound that passed so far may no longer be kept in memory or sent: drop what `isOut` names. On a
    *  closed gate the listener is called at once. */
   onRefusal(listener: () => void): () => void;
-  /** Whether sound of this person or channel has to go. */
+  /** Whether sound of this person or channel has to go. Somebody without a key is out as soon as anybody is. */
   isOut(who: Who): boolean;
+  /** Leave out the one person with this key, whose frames all carry it (`Frame.key`). The others go on. */
+  leaveOut(key: string): void;
+  /** That person is back in: their sound passes from now on. */
+  letBackIn(key: string): void;
   /** The meeting was told: sound passes from now on. Does nothing once the gate is closed. */
   open(): void;
   /** Nothing passes any more in this meeting. The first reason stands. */
@@ -58,12 +63,14 @@ function callAll<A extends unknown[]>(called: Iterable<(...args: A) => void>, ..
 export function createRefusalGate({ waiting = false }: { waiting?: boolean } = {}): RefusalGate {
   const consumers = new Set<(frame: Frame) => void>();
   const listeners = new Set<() => void>();
+  const out = new Set<string>();
+  const isOut = ({ key }: Who): boolean => closedFor !== undefined || (out.size > 0 && (!key || out.has(key)));
   let closedFor: CloseReason | undefined;
   let told = !waiting;
 
   return {
     offer(frame) {
-      if (told && !closedFor) callAll(consumers, frame);
+      if (told && !isOut(frame)) callAll(consumers, frame);
     },
     onPass(consumer) {
       consumers.add(consumer);
@@ -74,7 +81,13 @@ export function createRefusalGate({ waiting = false }: { waiting?: boolean } = {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
     },
-    isOut: () => closedFor !== undefined,
+    isOut,
+    leaveOut(key) {
+      if (closedFor || out.has(key)) return;
+      out.add(key);                   // before the listeners, as in closeAll
+      callAll(listeners);
+    },
+    letBackIn(key) { out.delete(key); },
     open() { told = true; },
     closeAll(reason) {
       if (closedFor) return;

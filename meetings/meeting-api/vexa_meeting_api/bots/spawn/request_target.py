@@ -82,11 +82,13 @@ def read_target(body: dict) -> Target:
             )
         return replace(target, native_meeting_id=target.native_meeting_id or f"vn-{secrets.token_hex(6)}",
                        speaker_name=_speaker_name(body.get("speaker_name")))
+    if body.get("livekit_room") is not None and target.platform != CALL_PLATFORM:
+        raise HTTPException(status_code=422, detail="'livekit_room' names a room for platform vexa_call only")
     if target.platform == CALL_PLATFORM and (addressed or target.native_meeting_id):
         raise HTTPException(
             status_code=422,
-            detail="a vexa_call is a room we create: send no meeting_url, passcode, "
-                   "teams_base_host or native_meeting_id",
+            detail="a vexa_call is a room we create, or one on your own LiveKit server named by "
+                   "livekit_room: send no meeting_url, passcode, teams_base_host or native_meeting_id",
         )
     return target
 

@@ -58,12 +58,14 @@ export interface VoiceNote {
   speakerName?: string;
 }
 
-/** invocation.v1 `Call`: the LiveKit room the listener joins hidden (present iff platform is vexa_call). */
+/** invocation.v1 `Call`: the LiveKit room the listener joins (present iff platform is vexa_call). */
 export interface Call {
-  /** The LiveKit server address inside the deployment (ws:// or wss://). */
+  /** The LiveKit server as the bot reaches it (ws:// or wss://). */
   url: string;
+  /** The server is the user's own and not this deployment's: it is reached only through `adapters/livekit-guarded.ts`. */
+  ownServer?: boolean;
   room: string;
-  /** The listener's own token: hidden, subscribe-only, this room only. */
+  /** The listener's own token: subscribe-only, this room only. */
   token: string;
   maxDurationSec: number;
   /** How long an emptied room is given before the call ends. */

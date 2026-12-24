@@ -7,8 +7,8 @@ One gate between a meeting's captured sound and everything that copies, sends or
 | `gate.ts` | The gate: a frame is offered once, and everyone who wants sound reads what passed. |
 | `after-refusal.ts` | What else ends when the gate closes: speech not yet transcribed, and the recording. |
 
-Sound enters at two places: `capture/frame-intake.ts` for a meeting page, and `wiring/meeting-backend.ts` for a
-meeting without one. A third place that takes sound must offer it here too.
+Sound enters at three places: `capture/frame-intake.ts` for a meeting page, `wiring/meeting-backend.ts` for a
+meeting without one, and `wiring/call.ts` for a call. A further place that takes sound must offer it here too.
 
 **What it does.** It passes everything until somebody in the meeting writes a stop word (`chat_stop_words`). Then it
 closes for the rest of the meeting, before the bot leaves:
@@ -28,9 +28,15 @@ start, the gate closes and the bot leaves. Who is in the meeting may be noted wh
 
 What was already sent before the stop word stays. The meeting's owner can delete it with the meeting.
 
-**What it does not do.** It leaves nobody out while others go on: one refusal ends the capture for all. The bot
-reads the chat a moment after a line is written. A call and a voice note have capture of their own and do not pass
-through the gate.
+**In a call** each participant decides for themselves, on the page they join from, and the others go on (`leaveOut`,
+`letBackIn`). That takes a source whose every frame carries the key of the person it is of. `adapters/livekit-room.ts`
+ends its subscription to their sound; the gate stops what is on its way; the lane forgets their channels (`forget`): the
+sound it holds, the text not confirmed yet and the answers it waits for, with the drafts already shown withdrawn. A
+request of theirs that waits for its turn or a retry is not sent (`wanted`). No log names them from then on.
+
+**What it does not do.** In a meeting with a page it leaves nobody out while others go on: one refusal ends the
+capture for all. The bot reads the chat a moment after a line is written.
+A voice note has capture of its own and does not pass through it.
 
 **What a consumer owes.** Read frames only from `onPass` and never change their samples. On `onRefusal`, drop at once
 whatever is still in memory for those `isOut` names; do not send it to finish a sentence.

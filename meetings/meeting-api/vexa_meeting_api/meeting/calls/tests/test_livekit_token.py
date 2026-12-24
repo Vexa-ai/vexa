@@ -2,7 +2,7 @@
 
 The token says who joins (``sub``), which room (``video.room``), what they may do, and expires soon.
 A participant's token publishes and subscribes; the listener's is hidden and subscribe-only; an
-admin token (room service calls) names the room and grants nothing else.
+admin token (room service calls) names the room; it may also look the room up in the server's list.
 """
 from __future__ import annotations
 
@@ -54,7 +54,7 @@ def test_the_listener_is_hidden_and_cannot_publish():
 
 def test_an_admin_token_is_scoped_to_its_room():
     claims = _decode(admin_token(CFG, room="call-abc", now=1_000), CFG.api_secret)
-    assert claims["video"] == {"room": "call-abc", "roomAdmin": True, "roomCreate": True}
+    assert claims["video"] == {"room": "call-abc", "roomAdmin": True, "roomCreate": True, "roomList": True}
     assert claims["exp"] - claims["nbf"] <= 120
 
 
