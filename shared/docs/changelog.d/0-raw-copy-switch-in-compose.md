@@ -1,1 +1,0 @@
-- **Compose obeys `VEXA_CAPTURE_SIGNAL_DEFAULT`.** Set to `false` in `.env`, it stops bots from keeping the raw sound, captions and speaker events of their meetings in the bucket. Compose used to pass the line to no service, so it did nothing. The default stays on, with recording off too; [Configuration](/configuration#captured-signal-tapes) says where the copy lies.

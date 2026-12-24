@@ -1,2 +1,0 @@
-- **The dashboard draws the platforms' icons itself.** Google Meet, Microsoft Teams, Zoom, ChatGPT and Perplexity have plain icons with the platform's name in place of pictures by Icons8.
-- **The profile page no longer asks for a Git repository and an access token**, which no service used. Opening the page removes a token that an earlier version left in the browser's storage.

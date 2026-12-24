@@ -1,1 +1,0 @@
-- **A meeting continued right after it ended keeps its new bot.** When `POST /bots` with `continue_meeting` came while the end of the last run was still being settled, the meeting could go back to `completed` or `failed` with the new bot in it. The late steps of the ended run now leave a continued meeting alone.

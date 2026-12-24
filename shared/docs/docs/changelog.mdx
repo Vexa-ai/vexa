@@ -1720,6 +1720,149 @@ report carries only seconds, never audio or words.
 
 Changes after 0.15.0. The release collector adds the pending fragments from `shared/docs/changelog.d/` here.
 
+- **Deleting an account is finished, also when the first try fails.** After a delete the Meeting API lists the object store again, and a file that is still there is a failure. A failed deletion stays pending and is tried again every 5 to 10 minutes, also after a restart. Meanwhile the account is closed: its keys and sessions are refused. `DELETE /admin/users/{id}/deletion` withdraws it. Alert on the log event `account_delete_failed`. See [Delete an account](/authentication#delete-an-account).
+- **No account is deleted while its recordings cannot be reached.** Where admin-api has no `MEETING_API_URL`, `DELETE /admin/users/{id}` answers `503` and names the setting. It used to delete the account and leave the recording files. An install that has no Meeting API sets `VEXA_WITHOUT_MEETINGS=true`. Files left by accounts deleted earlier are not touched.
+- **Deleting a meeting or a recording is read back too.** `DELETE /meetings/{id}` and `DELETE /recordings/{id}` answer `502` while a file is still in the object store, and keep the entry, so the same call can be made again.
+- **admin-api says whether it reaches the Meeting API**, before a deletion needs it: `meeting_api_reachable` or `meeting_api_unreachable` in its log, at the start and at every change.
+
+- **Ending a raised bot cap keeps who and why.** `DELETE /admin/users/{id}/bot-limits/raise` takes an optional body with `set_by` and `reason`. Both are logged and kept with the ended raise on the account.
+- **`VEXA_BOT_LIMITS` is read in any letter case.** `OFF` switches the bot limit off as `off` does. It used to leave the limit on.
+- **An unknown `VEXA_BOT_ADMISSION_MODE` stops the admin API at its start** and names the three words it takes. It used to mean `off`.
+- **`max_concurrent` may be `null`.** The API description of `GET /auth/me` now says what the answer already does for an account without a cap.
+
+- **A short Redis failure no longer costs finished phrases.** The bot keeps every finished phrase that Redis did not
+  take and sends it again, also in the last seconds of a meeting. A name corrected meanwhile, or a phrase withdrawn,
+  stays as it is.
+- **Zoom: a bot stopped by a captcha or a sign-in wall says so at once.** It waited up to 15 minutes for a person,
+  though nobody can reach a normal bot's screen.
+- **A speech service that refuses `verbose_json` loses no phrase.** Requests already on their way in that form are now
+  sent again in the plain one.
+- The pauses a bot makes for an overloaded speech service are hot settings: `transcription.sttBreakerThreshold`,
+  `sttOverloadPauseBaseMs` and `sttOverloadPauseMaxMs`.
+
+- **A short fault of the accounts service no longer costs a bot its settings.** At a bot's start the person's own speech
+  service, language, bot name and choice about the raw copy are asked for a second time. If that fails too, the bot starts
+  with the server's defaults as before, and meeting-api logs `bot_context_unavailable`.
+
+- **A meeting says when its bot could not use the chat.** A bot from the queue, a calendar or a second join that turns out to be signed in on an image without chat support joins without `chat_notice` and `chat_stop_words`; `data.chat_unavailable` on the meeting now names them.
+- **Google Meet refusals name the right cause.** A guest retried because no bot account exists, or none may be used, is told `no signed-in bot account is available`. Only when every account is taken does the reason still say they are busy.
+- **The check of a saved transcription endpoint asks for its saved model.** With `VEXA_CHECK_SAVED_STT` on, it always asked for `whisper-1`.
+- **Hot settings in the wrong order are refused.** A rollout with, say, `teams.sttRetryBaseMs` above `teams.sttRetryMaxMs` was recorded as run while the bot kept its own values for both.
+
+- **Repeating events that end on a plain date get their bot.** Some calendars write the end of a series as a date without a time. Vexa planned nothing for such a series and removed what it had planned. It now runs through that day, so with auto-join on, bots begin to come to these meetings.
+- **A repeating rule Vexa cannot read no longer removes the planned meeting.** The meeting stays, and the log says how many events could not be read.
+
+- **Docker Compose hands over every documented setting.** A line in `.env` for `AUTO_JOIN_LEAD_S`, `DB_POOL_SIZE`,
+  `GATEWAY_RATE_LIMIT_RPS`, `REDIS_WORKLOAD_ACL` and twelve others on the Configuration page now reaches its service. Before,
+  it changed nothing. If your `.env` holds such a line, check its value before you upgrade.
+
+- **A meeting continued right after it ended keeps its new bot.** When `POST /bots` with `continue_meeting` came while the end of the last run was still being settled, the meeting could go back to `completed` or `failed` with the new bot in it. The late steps of the ended run now leave a continued meeting alone.
+
+- **The dashboard's live view keeps the API key out of the address.** The page opens `/ws` with the key in the list of WebSocket subprotocols, so it is not in the URL a proxy logs. A proxy of your own must pass `Sec-WebSocket-Protocol` on, as proxies do by default. That header carries the key, so set the proxy to leave it out of its log.
+- **The key in the address of `/ws` (`?api_key=`) still works and stays deprecated.** The documentation named a version that would refuse it and does not. It now says that a later version will.
+
+- **The dashboard mails through a relay whose certificate comes from an authority of your own.** On Compose, `VEXA_MAIL_SMTP_CA_FILE` is the path, on the host, of that authority's PEM file; Helm takes it as `global.extraCA`, Lite as `NODE_EXTRA_CA_CERTS`. The certificate is still always checked.
+
+- **The dashboard draws the platforms' icons itself.** Google Meet, Microsoft Teams, Zoom, ChatGPT and Perplexity have plain icons with the platform's name in place of pictures by Icons8.
+- **The profile page no longer asks for a Git repository and an access token**, which no service used. Opening the page removes a token that an earlier version left in the browser's storage.
+
+- **The dashboard checks its settings when it starts.** It stops, and its log names every wrong one, when a required setting is missing, when `NEXTAUTH_SECRET` or `JWT_SECRET` is shorter than 32 bytes, when `SMTP_PORT` is no port, and when a mail relay has half a login, no sender or no public address. The secrets this repository published as examples are all shorter, so a dashboard no longer runs with one. `.env.example` leaves the secrets empty.
+
+- **A stranger can no longer use up your sign-in mails.** The limit of 5 emailed sign-in links in 15 minutes now holds for one client and one address together. One address gets at most 25 from all clients, and a browser that signed in with a link before has 5 of its own beside them. The answer on the page is the same as before for every address.
+
+- **The dashboard no longer has its own sign-in to Zoom and to Google Calendar.** Neither could be finished, and no service used the result. If you set them, `ZOOM_OAUTH_CLIENT_ID`, `ZOOM_OAUTH_CLIENT_SECRET`, `ZOOM_OAUTH_REDIRECT_URI`, `ZOOM_OAUTH_STATE_SECRET`, `GOOGLE_CALENDAR_REDIRECT_URI` and `GOOGLE_OAUTH_STATE_SECRET` no longer do anything in the dashboard and can be removed. Connecting a calendar works as before, by [its secret address](/how-to/calendar-sync), and so does signing in with Google or Microsoft: `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` stay.
+
+- **A dead bot is found on time when an external service authority is asked each minute.** Its answers no longer restart
+  the wait after which meeting-api checks a silent bot (`RECONCILE_ACTIVE_GRACE_S`), so a meeting whose bot is gone ends
+  and gives back its slot.
+
+- **Discord: a busy transcription service no longer loses the utterance.** The bot asks again after a `429` or a `5xx`, waits as long as `Retry-After` asks, and gives up after three tries or 15 seconds of waiting.
+- **Discord: a command the bot cannot carry out is answered.** Speech, chat, screen and avatar commands now get `not_supported`, as from the other bots without a browser page; until now nothing answered them.
+
+- **The docs say again how to connect Codex, Cursor, Gemini and Windsurf.** Text that was only on the docs site is now in the repository:
+  the MCP steps for each client, stopping a bot on Zoom and Teams, and the Python client.
+
+- **The browser extension opens none of its files to web pages.** A web site can no longer load its inner pages, or tell by them that the extension is installed.
+
+- **Fewer stray `502` answers from the gateway.** It could send a request on a connection that the service behind it was just
+  closing for being unused. It now drops such connections first. A request that is under way when a service is stopped can still
+  answer `502`.
+- **The bot's and Lite's images are smaller by the brain's source files**, which nothing in them used.
+
+- **Jitsi: a change of speaker no longer cuts a word in half.** When one person took over from another without a pause, the bot
+  cut the sound where Jitsi's speaker signal moved, and the word there could be lost. The sound now stays whole. The finished
+  text is split between the two speakers by its word times instead. One or two words at the change, and text from a speech
+  service that sends no word times, stay under one name.
+- **Jitsi: the first words after a change of speaker go to the right person.** Jitsi reports a new speaker up to a second and
+  a half after they began. The bot now finds the pause in which the speaker changed, instead of taking a fixed time.
+- **Teams and Jitsi: speech waiting for a retry is sent when the meeting ends.** A request that the speech service had refused
+  could still be waiting for its next try when the bot was stopped, for up to a minute on Teams. It is now sent at once. What
+  the service still has not transcribed when the bot must stop is recorded as missing from the transcript, on Teams too.
+
+- **No request keeps a bot longer than the server allows.** A time in `automatic_leave` above the deployment's longest time in a meeting (`BOT_MAX_ACTIVE_MS`, 4 hours by default) is shortened to it. Before, only `max_bot_time` was; a longer `max_wait_for_admission`, `max_time_left_alone` or `no_one_joined_timeout` kept a bot past the limit. Those three are also held to 24 hours, whatever the deployment's limit. The bot starts, and `data.leave_times_held` in the answer names each time that was shortened, with the value that applies.
+- **Operators can count the leave times bots run with.** Each meeting keeps them in `data.leave_times`, in the database only: no API answer and no webhook has them. The log says `bot_leave_times_held` when a request's times are shortened.
+- **Bots that may stay long keep their access.** With `BOT_MAX_ACTIVE_MS` above four hours, a bot's token and Redis login last as long as the bot can run, the wait for a Zoom host who has not started included. `MEETING_TOKEN_TTL_SECONDS` is now the least a token lives, and need not be raised by hand.
+
+- **Bot sizes under Docker are named as not enforced.** `RUNTIME_BOT_CPU`, `RUNTIME_BOT_MEMORY_MB` and their per-platform forms
+  limit bots on Kubernetes only. On Compose and Lite the runtime now lists the ones you set in its log at start; bots run as before.
+- **The nginx examples keep a port in the address.** Behind a proxy on a port other than 443 the dashboard and the API now see the
+  host and port that the browser used (`$http_host`). See [Deployment](/deployment).
+- **The brain's edge image** is compiled with `klauspost/compress` 1.20.2.
+
+- **Compose obeys `VEXA_CAPTURE_SIGNAL_DEFAULT`.** Set to `false` in `.env`, it stops bots from keeping the raw sound, captions and speaker events of their meetings in the bucket. Compose used to pass the line to no service, so it did nothing. The default stays on, with recording off too; [Configuration](/configuration#captured-signal-tapes) says where the copy lies.
+
+- **The README and the docs say what leaves your servers.** With a token from vexa.ai the meeting's sound goes to our speech
+  service, with your own unit it does not, and a raw copy of it is kept also when recording is off. Both now stand beside the install steps, with the
+  setting that changes them. Sentences that promised more are gone.
+
+- **Meeting API: `GET /ready`.** It answers `503` when the database does not answer within two seconds or the transcript pipeline is stuck. The Helm chart's readiness probe asks it, so a pod that cannot reach the database gets no traffic after a minute (six failed probes; it was three) and none during its start. `/health`, which liveness asks, is unchanged: a database outage restarts nothing. Each replica keeps one more database connection for the question.
+
+- **An overloaded speech service costs less text on Google Meet, Zoom, Nextcloud Talk, calls and voice notes.** While the
+  service refuses finished phrases, the bot sends no live drafts, so its free slots go to the phrases that are owed.
+  When the bot stops, each refused phrase is sent again without waiting for the others. The stop still takes at most
+  25 seconds for this, and what has no text by then is recorded as missing.
+
+- **A restart of the runtime no longer loses what it knew of running bots.** On Docker and Kubernetes it goes on telling
+  meeting-api how each bot ended, and goes on enforcing the time limits, counted from the bot's start. Bots started before
+  the upgrade are taken over as before, without these.
+
+- **More settings are checked at the start.** The Meeting API and the runtime stop, naming the setting, when `BOT_MAX_ACTIVE_MS` is no time a bot can keep; until now it silently meant four hours. The Meeting API also stops for `VEXA_MEET_RESPAWN_DELAYS_S` it cannot read, for a `VEXA_BOT_ACCOUNT_MAX_MEETINGS` that is not from 1 to 100, and for an unknown word in `STORAGE_BACKEND`, `VEXA_MEETING_DELETE_LIVE`, `VEXA_NATIVE_WRITES_AMBIGUOUS`, `VEXA_COMPANY_BOT_USE`, `VEXA_BROWSER_BOTS_WHO`, `VEXA_MEET_ROOM_ROUTING` and `TRANSCRIPTION_HEALTH_PROBE`. An S3 store of another name is `STORAGE_BACKEND=s3`. Empty still means not set.
+- **Two settings that did nothing are gone.** Nothing read `SCHEDULER_TICK_INTERVAL` and `PROC_PENDING_GRACE_SEC`; a value left in your file still does nothing.
+- **Speech settings of a deployment have the bounds of a launch.** The runtime stops, naming the setting, when one of `BOT_SPEAKER_*`, `BOT_STT_TIMEOUT_SEC` (20 to 300), `BOT_TRANSCRIPT_RECONFIRM_SEC` (0 to 30), `BOT_LANGUAGE_RECHECK_SEC` (0 to 3600), `VEXA_MISSED_OPEN_MS` (4000 to 20000), `VEXA_CSRC_INACTIVE_MS` (100 to 10000), `BOT_STT_CONFIDENCE_FILTER` or `BOT_TRANSCRIPTION_LATENCY` is out of its range or no word it knows. Every value that Compose, Helm and Lite ship passes.
+- **The MCP server checks its settings like the other services.** A `PORT` that is no port, or a `GATEWAY_URL`, `ADMIN_API_URL`, `MEETING_API_URL`, `FLOWS_API_URL` or `VEXA_TICKET_SINK_URL` that does not begin with `http://` or `https://`, stops its start with a message that names the setting. Its image is made from the repository root: `docker build -f meetings/clients/mcp/Dockerfile .`
+
+- **"Yes.", "Yeah.", "Okay." and "No." said on their own are kept on Google Meet and Zoom.** The bot took them for text the speech
+  model invents and dropped them, also when a voice was heard. Where no voice was heard they are still dropped.
+
+- **A slow billing service no longer costs a bot its meeting.** With a service authority configured, an answer
+  that came later than `timeout_ms`, or was lost, could stop the bot once the authority recovered, because the
+  stored decision counted as too old. A decision on a minute now counts whenever it arrives, if it was made after
+  that minute began. Each minute is still decided once. See [Configuration](/configuration).
+
+- **A running meeting is no longer shown as joining.** A bot's status report that arrives late, or at another copy of
+  meeting-api, no longer moves a meeting back from `active`, so a stop lets the bot leave instead of removing it at once.
+- **A bot keeps reporting that it is in the meeting until meeting-api hears it.** The bot, on every platform, tries the
+  report again, at most 10 s apart, for as long as it is in the meeting, and records meanwhile. Before, it gave up after
+  about 7.5 s, and the meeting stayed `joining`.
+
+- **A transcript without a call:** [Voice notes](/how-to/voice-notes#try-it-without-a-call) shows one command that plays a
+  recording into Vexa and prints its text.
+- **Removing Vexa:** `make destroy DESTROY=yes` at the top of the repository deletes the Compose stack with its data, and
+  `make help` names it.
+
+- **The list of who was at a meeting has the silent people too.** With `RETAIN_PARTICIPANTS=true` the list missed people on Zoom, Teams and Jitsi who came late or left early without speaking, and could name the bot itself or a shared video. It now has everybody the meeting page showed the bot, on Google Meet, Teams, Zoom and Jitsi. The setting stays off by default. See [Who was there](/api/meetings#who-was-there-and-who-was-shown-speaking).
+- **A continued meeting keeps the people of its earlier runs.** The last bot's list used to replace them.
+- **A deleted meeting stays empty.** What a bot still reports while its meeting is being deleted no longer puts the names, the recordings' entries or the notes back. Deleting a meeting now also deletes the kept log of a failed bot, which can name people.
+
+- **Google Meet and Zoom: words already shown are not lost when the text is finalised.** The final text of a stretch comes from a second recognition. When that one leaves out four or more consecutive words that were already shown, the bot now asks again for the part of the audio that has no words in the answer, at most three times, and joins what it gets. The shown text is kept when words are still missing. `VEXA_RECONFIRM_LOST_WORDS` in the bot's environment changes the number; `0` uses every second recognition, as before.
+- **Google Meet and Zoom: a word where two stretches of one speaker meet is written once.** The second recognition of each stretch no longer hears the other's audio.
+- **Google Meet and Zoom: speech that arrives while the service answers is no longer skipped.** That could happen when the speech service gave no end time for its text. A segment's end time is now the end of the audio its text came from.
+- **Google Meet and Zoom: a reply shorter than a second is sent to the speech service.** It is sent when at least a quarter second of voice is heard in it, and written only when the service scores its text well. Phrases the service is known to invent, "Thank you." among them, are still left out when they are all it heard.
+- **Google Meet and Zoom: the last words before a pause are no longer cut off.** The second recognition now also hears speech after the last shown text: when the service answered it with invented text, and when a short reply follows.
+
+- **The dashboard of your own installation no longer asks blog.vexa.ai for news.** Each signed-in browser asked for a list of
+  notices about the hosted service. Only the hosted service (`NEXT_PUBLIC_HOSTED_MODE`) does so now.
+
 ## 0.13 — Minutes
 
 0.13.0 and 0.13.1 are the published releases of the Minutes line. This section was written for 0.13.2, which was never
