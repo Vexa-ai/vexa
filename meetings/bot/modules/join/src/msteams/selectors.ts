@@ -261,13 +261,33 @@ export const teamsLeaveButtonMatchers: BrowserContextButtonMatcher[] = [
   { css: 'input[type="submit"][value="Cancel"]' }
 ];
 
+// The leave when the toolbar hang-up button is not on screen (leave.ts). Only controls that take the bot
+// itself out: the hang-up and Leave controls first, then the waiting room's Cancel, which withdraws the
+// request to join. Never "End meeting", which ends the call for everyone when the bot is the organizer,
+// and never Close or Dismiss, which only shut a panel.
+export const teamsFallbackLeaveMatchers: BrowserContextButtonMatcher[] = [
+  { css: 'button[id="hangup-button"]' },
+  { css: 'button[data-tid="hangup-main-btn"]' },
+  { css: '[role="dialog"] button', text: 'Leave' },
+  { css: '[role="alertdialog"] button', text: 'Leave' },
+  { css: 'button[aria-label="Leave"]' },
+  { css: 'button[aria-label*="Leave"]' },
+  { css: 'button[aria-label*="leave"]' },
+  { text: 'Leave' },
+  { css: 'button[aria-label*="Hang up"]' },
+  { text: 'Hang up' },
+  { css: 'button[aria-label="Cancel"]' },
+  { text: 'Cancel' },
+  { css: 'input[type="button"][value="Cancel"]' },
+];
+
 // EXECUTION-CONTEXT DECLARATION — consumed by src/shared/tests/selector-validity.test.ts.
 // teamsLeaveButtonMatchers ships into page.evaluate and runs through
 // document.querySelector, so the gate's LANE 2 additionally CSS-parses every
 // `css` field: a Playwright-only `:has-text()` — invalid in that context —
 // would otherwise ship green as a dead selector. `text` fields are raw strings
 // matched against textContent in-page, never parsed as selectors.
-export const browserContextSelectorArrays: string[] = ['teamsLeaveButtonMatchers', 'teamsMicButtonSelectors'];
+export const browserContextSelectorArrays: string[] = ['teamsLeaveButtonMatchers', 'teamsFallbackLeaveMatchers', 'teamsMicButtonSelectors'];
 
 // ---- In-meeting microphone control (#1866: a voice bot reads it before it clicks it) ----
 // The meeting toolbar's mic toggle, labelled by its action ("Mute mic" / "Mute (Ctrl+Shift+M)" while the
