@@ -29,7 +29,8 @@ seen with synthetic speakers, not yet with real participants — [#883](https://
 
 Run the stack yourself, point it at your own transcription service, and own what your meetings
 produce. Run the speech service yourself and your sound goes to no one but the meeting platform. With
-a token from vexa.ai, the quicker way to try it, the sound goes to our hosted speech service.
+a token from vexa.ai, the quicker way to try it, the sound goes to
+our hosted speech service, which uses Cloudflare Workers AI.
 `TRANSCRIPTION_SERVICE_URL` decides which; it is empty until you set it.
 
 1. **Vexa is *in* the meeting.** A real bot joins Meet, Teams and Zoom — Jitsi tried live with
@@ -67,7 +68,8 @@ evaluation — everything runs in containers either way.
 
 **Prerequisites** — `make`, **Docker engine ≥ v26** (`make all` checks), and transcription: a free token at
 [vexa.ai/account](https://vexa.ai/account), or your own transcription unit
-(`meetings/transcription/deploy`, on a GPU or a CPU). With our token the meeting's sound goes to our speech service; with your own unit it
+(`meetings/transcription/deploy`, on a GPU or a CPU). With our token the meeting's sound goes to
+our hosted speech service, which uses Cloudflare Workers AI; with your own unit it
 does not. By default `POST /bots` **requires** STT and answers **503** when it is missing
 (`make all` warns when the credentials block in `.env` is empty). Capture-only is an explicit opt-out:
 `{"transcribe_enabled": false}` on the spawn (or set `TRANSCRIBE_ENABLED=false` for the deployment).
@@ -228,14 +230,17 @@ Companion** on the axes they structurally can't move:
 | Commercial model | Rented, per-seat subscription | **Owned** — Apache-2.0, no per-seat tax |
 | Adaptable | Generic; no custom vocabulary; vendor roadmap queue | **Your engineers extend it directly** — domain vocabulary, underserved languages, custom workflows |
 | Meeting platforms | Teams-only / Zoom-only | **Meet + Teams + Zoom** (+ Jitsi, tried with synthetic speakers only) |
-| Data control | Transits the vendor's cloud | **Recordings and transcripts on your servers**; the sound goes only to the meeting platform and the speech service you set |
+| Data control | Transits the vendor's cloud | **Recordings and transcripts on your servers**; the sound goes only to the meeting platform and the speech service you set, unless you send it elsewhere |
 | Extensibility | Closed black box | Open source, API-first |
 
 What that means in practice:
 
-- **No meeting data goes to us when the speech service is your own** — your infrastructure, your transcription service. With a
-  token from vexa.ai the meeting's sound goes to our speech service, which turns it into text. Small calls still go out either
-  way, such as this one: sign-in looks up a photo at Gravatar (`VEXA_PERSON_GRAVATAR=false` stops it).
+- **No meeting data goes to us when the speech service is your own** — your infrastructure, your transcription service.
+  With a token from vexa.ai, the sound of your meetings goes to Vexa's hosted speech service, which uses
+  Cloudflare Workers AI to turn it into text. Cloudflare processes it on its global network, so no region can be
+  chosen. See https://vexa.ai/legal/subprocessors. To keep the sound inside your own network,
+  [run your own speech service](https://docs.vexa.ai/deployment#transcription-the-separate-gpu-unit).
+  Small calls still go out either way, such as this one: sign-in looks up a photo at Gravatar (`VEXA_PERSON_GRAVATAR=false` stops it).
 - **Adaptive** — your engineers implement requirements directly: domain vocabulary, underserved
   languages, custom workflows. No vendor feature queue.
 - **Owned, not rented** — deploy once, extend without asking permission. No per-seat tax.
@@ -302,7 +307,7 @@ Honest state of **Vexa 0.15** (mirrors the [status page](https://docs.vexa.ai/ro
 | At-rest encryption (transcripts · recordings) | 🔵 Planned |
 | Change a running bot's transcription language | ✅ Available |
 | Send to the meeting chat (Google Meet, Jitsi) | 🆕 Served; not yet witnessed in a live Google Meet |
-| Speak in the meeting (Meet, Teams, Zoom, Jitsi) | ✅ Available ([guide](https://docs.vexa.ai/interactive-bots)); tried in a live meeting on Google Meet only |
+| Speak in the meeting (Meet, Teams, Zoom, Jitsi) | 🆕 Served ([guide](https://docs.vexa.ai/interactive-bots)); not yet heard in a live meeting with this release |
 
 ✅ Production · 🟡 In progress · 🔵 Planned
 

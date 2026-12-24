@@ -59,7 +59,8 @@ Take a [copy](#before-you-start) first, as before any upgrade. Then check out `v
 run what you ran for 0.15.2. To go back, do the same with `v0.15.2`. Calendar sync then puts a
 planned meeting whose time you had changed back to the event's own time. A meeting you planned by hand that is waiting for its link,
 because an earlier calendar event uses the same one, keeps its time but has no link in 0.15.2, so no bot goes to it: once the
-earlier event is over, set its link again.
+earlier event is over, set its link again. If that event repeats, its next date may take the link first. The link to set is in the
+meeting's `data.auto_join_waiting.link`.
 
 ## From 0.15.1 to 0.15.2
 

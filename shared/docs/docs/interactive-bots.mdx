@@ -8,7 +8,7 @@ in. It cannot share a screen or show a picture as its camera.
 
 | What | Request | Where it works |
 |---|---|---|
-| Speak a text or play your own audio | `POST /bots/{platform}/{native_meeting_id}/speak`; `DELETE` stops it | Google Meet, Microsoft Teams, Zoom, Jitsi. Tried in a live meeting on Google Meet only |
+| Speak a text or play your own audio | `POST /bots/{platform}/{native_meeting_id}/speak`; `DELETE` stops it | Made for Google Meet, Microsoft Teams, Zoom and Jitsi. Not yet heard in a live meeting with this release |
 | Read the chat | `GET /bots/{platform}/{native_meeting_id}/chat` | Google Meet, Jitsi |
 | Write to the chat | `POST /bots/{platform}/{native_meeting_id}/chat` | Google Meet, Jitsi; `422` on Teams and Zoom. Not yet tried in a live Google Meet |
 | Change the transcription language | `PUT /bots/{platform}/{native_meeting_id}/config` | every platform; see [Transcription language](/how-to/transcription-language) |

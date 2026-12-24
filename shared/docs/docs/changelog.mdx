@@ -1829,8 +1829,8 @@ Changes after 0.15.0. The release collector adds the pending fragments from `sha
 
 - **Compose obeys `VEXA_CAPTURE_SIGNAL_DEFAULT`.** Set to `false` in `.env`, it stops bots from keeping the raw sound, captions and speaker events of their meetings in the bucket. Compose used to pass the line to no service, so it did nothing. The default stays on, with recording off too; [Configuration](/configuration#captured-signal-tapes) says where the copy lies.
 
-- **The README and the docs say what leaves your servers.** With a token from vexa.ai the meeting's sound goes to our speech
-  service, with your own unit it does not, and a raw copy of it is kept also when recording is off. Both now stand beside the install steps, with the
+- **The README and the docs say what leaves your servers.** With a token from vexa.ai the meeting's sound goes to our hosted speech
+  service, which uses Cloudflare Workers AI; with your own unit it does not; and a raw copy of it is kept also when recording is off. Both now stand beside the install steps, with the
   setting that changes them. Sentences that promised more are gone.
 
 - **Meeting API: `GET /ready`.** It answers `503` when the database does not answer within two seconds or the transcript pipeline is stuck. The Helm chart's readiness probe asks it, so a pod that cannot reach the database gets no traffic after a minute (six failed probes; it was three) and none during its start. `/health`, which liveness asks, is unchanged: a database outage restarts nothing. Each replica keeps one more database connection for the question.
