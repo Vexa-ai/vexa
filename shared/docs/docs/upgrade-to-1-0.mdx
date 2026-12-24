@@ -619,7 +619,7 @@ New, for who may sign in: `ALLOW_REGISTRATIONS` (`false`), `ALLOWED_EMAIL_DOMAIN
 `SEARXNG_*`, `TERMINAL_*`, `GA_MEASUREMENT_ID`, `VEXA_AGENT_*`, `VEXA_LLM_*`, `VEXA_MODEL_*`, `VEXA_RUNNER`, `VEXA_SEARCH_*`,
 `VEXA_GIT_*`, `VEXA_DISPATCH_SIGNING_KEY`, `VEXA_SECRETS_KEY`, `VEXA_SESSIONS_*`,
 `VEXA_SIGNALS_MODEL_ALLOW`, `VEXA_SIGNIN_METHODS`, `VEXA_MIDTURN_INJECT`, `MEETINGS_DB_URL`, `FLOWS_API_HOST_PORT`, `CRM_*`, `VEXA_CRM_*`,
-`VEXA_MEETING_API_URL`, `VEXA_MEETING_MODEL`, `VEXA_ADMIN_API_TOKEN`, `VEXA_BEHAVIOR_DIR`, `VEXA_BUILD_SHA`, `VEXA_BOT_API_KEY`, `VEXA_CODEX_MODEL`,
+`VEXA_MEETING_API_URL`, `VEXA_MEETING_MODEL`, `VEXA_ADMIN_API_TOKEN`, `VEXA_BEHAVIOR_DIR`, `VEXA_BUILD_SHA`, `VEXA_CODEX_MODEL`,
 `VEXA_GRAPH_*`, `VEXA_MAILPIT_*`, `VEXA_NOTIFY_CHANNEL`, `VEXA_TIMELINE_SCAN_ROWS`, `VEXA_UI_URL`, `VEXA_GLOBAL_SYSTEM_WORKSPACE_*`. On Lite also
 `HOST_AGENT_PORT`.
 `VEXA_MAIL_*` and `VEXA_FLOWS_*` have none either, but for `VEXA_MAIL_SMTP_*` and the three of a
@@ -627,7 +627,7 @@ New, for who may sign in: `ALLOW_REGISTRATIONS` (`false`), `ALLOWED_EMAIL_DOMAIN
 `VEXA_CONNECTIONS_PUBLIC_ORIGIN`: the credential broker reads them.
 
 **Sign-in with your own OIDC provider left with the terminal.** The dashboard signs people in with an emailed link, Google or Microsoft.
-`VEXA_OIDC_ISSUER` and `VEXA_OIDC_CLIENT_ID` are now read only for profile photos, the other `VEXA_OIDC_*` not at all.
+`VEXA_OIDC_ISSUER`, `VEXA_OIDC_CLIENT_ID` and `VEXA_OIDC_CA_FILE` are now read only for profile photos, the other `VEXA_OIDC_*` not at all.
 
 They may stay in `.env`, but a key that is no longer used is better removed. To see which you set:
 
@@ -963,29 +963,49 @@ Then, to any version:
 OLD=<your earlier tag>
 git checkout "$OLD"
 sed -i.bak "s/^IMAGE_TAG=.*/IMAGE_TAG=$OLD/" .env && rm .env.bak
+for k in INTERNAL_API_SECRET NEXTAUTH_SECRET; do                # a value of your own where there is none
+  grep -q "^$k=[^[:space:]#]" .env || { sed -i.bak "/^$k=/d" .env; printf '\n%s=%s\n' "$k" "$(openssl rand -hex 32)" >> .env; }
+done; rm -f .env.bak
 make lite                                                       # with the MinIO keys you gave on the command before, if you did
 docker cp - vexa-lite:/ < "$B/agent-workspaces.tar"             # your workspaces, back in the new container
 ```
 
+Do not leave those two empty. An earlier Lite then signs people in with a secret that is published in the repository, and up to 0.12.26 it takes a
+published `INTERNAL_API_SECRET` too: anyone who can reach it could sign in as someone else.
+
 ### Back with Helm
 
 Do not use `helm rollback` alone. It brings back the old Secret with the old password and keys, while the database has the new password. Use the
-earlier chart with your earlier values and the present password and keys:
+earlier chart with your earlier values and the present password and keys. Put those in a file that only you can open, not on the command line,
+where other users of the machine can see them:
 
 ```bash
 git checkout <your earlier tag>
-DB_PW=$(kubectl -n vexa get secret postgres-credentials -o jsonpath='{.data.POSTGRES_PASSWORD}' | base64 -d)      # the bundled database
-ADMIN=$(kubectl -n vexa get secret <release>-vexa-secrets -o jsonpath='{.data.ADMIN_API_TOKEN}' | base64 -d)
-INTERNAL=$(kubectl -n vexa get secret <release>-vexa-secrets -o jsonpath='{.data.INTERNAL_API_SECRET}' | base64 -d)
+K="$B/present-keys.yaml"; rm -f "$K"; (umask 077 && : > "$K")
+{
+  kubectl -n vexa get secret postgres-credentials -o go-template='database:
+  password: {{printf "%q" (base64decode .data.POSTGRES_PASSWORD)}}
+'
+  kubectl -n vexa get secret <release>-vexa-secrets -o go-template='secrets:
+  adminApiToken: {{printf "%q" (base64decode .data.ADMIN_API_TOKEN)}}
+  internalApiSecret: {{printf "%q" (base64decode .data.INTERNAL_API_SECRET)}}
+  nextauthSecret: {{printf "%q" (base64decode .data.NEXTAUTH_SECRET)}}
+'
+  echo "  dispatchSigningKey: \"$(openssl rand -hex 32)\""
+} > "$K"
+grep -c ': "[^"]' "$K"                                          # must print 5: no value is missing
 kubectl -n vexa rollout pause deploy/<release>-vexa-gateway
-helm upgrade vexa deploy/helm/charts/vexa -n vexa -f "$B/values.yaml" \
-  --set-string database.password="$DB_PW" --set-string secrets.adminApiToken="$ADMIN" --set-string secrets.internalApiSecret="$INTERNAL"
+helm upgrade vexa deploy/helm/charts/vexa -n vexa -f "$B/values.yaml" -f "$K"
 kubectl -n vexa rollout status deploy/<release>-vexa-meeting-api
 kubectl -n vexa rollout status deploy/<release>-vexa-admin-api
 kubectl -n vexa rollout resume deploy/<release>-vexa-gateway    # also if a command above failed
 ```
 
-With a database of your own or a Secret of your own (`secrets.existingSecretName`), leave out the arguments for it: your values already name them.
+`secrets.nextauthSecret` and `secrets.dispatchSigningKey` matter as much as the others: without them the earlier chart uses values that are published
+in the repository, and anyone who can reach it could sign in as someone else. The second is made new here, because 1.0 has none.
+
+With a database of your own or a Secret of your own (`secrets.existingSecretName`), leave out the part for it: your values already name them. Such a
+Secret needs values of your own for `NEXTAUTH_SECRET` and `VEXA_DISPATCH_SIGNING_KEY` as well.
 
 The gateway goes back last because a gateway of 0.13.1 or earlier does not sign who is calling, and the services of 1.0 answer that with `401`. If
 Argo CD or Flux moves everything at once, callers get `401` until the last service of 1.0 is gone. The bundled PostgreSQL and Redis restart, and for
