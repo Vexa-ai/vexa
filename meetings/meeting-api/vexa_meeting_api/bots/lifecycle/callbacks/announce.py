@@ -31,7 +31,9 @@ TERMINAL_EVENTS = ("meeting.completed", "bot.failed")
 async def announce(parts: CallbackParts, change: StatusChange, status_change: dict, row: Optional[dict]) -> None:
     """Send one real move to every recipient. `row` is None when the move did not reach its meeting row: then
     only the operator's targets hear of it."""
-    typed = build_typed_envelope(change, meeting=meeting_projection(row) if row is not None else None)
+    row_data = row.get("data") if row is not None and isinstance(row.get("data"), dict) else None
+    typed = build_typed_envelope(change, meeting=meeting_projection(row) if row is not None else None,
+                                 row_data=row_data)
     if typed is not None:
         parts.recent.typed.append(typed)
     await _publish_to_events_api(typed, row)
