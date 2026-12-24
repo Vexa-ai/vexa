@@ -75,6 +75,8 @@ async def flush_meeting_segments(
             await _leave_active_set(redis_c, meeting_id)
             return 0
         await _store_or_rearm(redis_c, sink, meeting_id, batch)
+        # Before the fields leave the hash: when it fails, the next tick reads them again and tries again.
+        await _drop_withdrawn(redis_c, sink, meeting_id, batch, raw)
     if done_fields:
         await _remove_unchanged(redis_c, hash_key, raw, done_fields)
     if not await redis_c.hlen(hash_key):
@@ -185,6 +187,29 @@ async def _remove_unchanged(redis_c, hash_key: str, read: dict, fields: list) ->
                 return
             except WatchError:
                 continue
+
+
+async def _drop_withdrawn(redis_c, sink, meeting_id: int, batch: list[dict], read: dict) -> None:
+    """Delete the rows just stored of segments the bot withdrew after they were written: a withdrawal that ran
+    while this flush held its copy, or one whose removal from the hash failed. A segment written again since
+    is in the hash, and the next flush stores it over the row."""
+    withdrawn_of = getattr(sink, "retracted_segments", None)
+    if withdrawn_of is None:
+        return
+    withdrawn = await withdrawn_of(meeting_id)
+    stale = [s["segment_id"] for s in batch
+             if _later(_parse_updated_at(withdrawn.get(s["segment_id"])), _parse_updated_at(s.get("updated_at")))]
+    if not stale:
+        return
+    as_read = {_s(field): value for field, value in read.items()}
+    live = await redis_c.hmget(segments_hash_key(meeting_id), stale)
+    gone = [sid for sid, value in zip(stale, live) if value is None or value == as_read.get(sid)]
+    if gone:
+        await sink.delete_segments(meeting_id, gone)
+
+
+def _later(at: Optional[datetime], than: Optional[datetime]) -> bool:
+    return at is not None and than is not None and at > than
 
 
 async def _settle_finalize_retry(sink, meeting_id: int) -> None:

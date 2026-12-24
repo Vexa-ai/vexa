@@ -79,7 +79,8 @@ async def _mark_session_end(store: TranscriptStore, redis: RedisBus, data: dict)
 
 async def _retract_drafts(store: TranscriptStore, redis: RedisBus, data: dict) -> int:
     """``transcript_retract``: delete the drafts the bot withdrew, mark the feed, tell the live
-    channel, and give each speaker who lost an open draft their remaining set. Stores nothing."""
+    channel, and give each speaker who lost an open draft their remaining set. Stores nothing. A delete that
+    fails raises, so the message is taken again."""
     meeting_id = _meeting_id(data)
     seg_ids = data.get("segment_ids")
     if meeting_id is None or not isinstance(seg_ids, list) or not seg_ids:
@@ -91,10 +92,7 @@ async def _retract_drafts(store: TranscriptStore, redis: RedisBus, data: dict) -
     withdrawn = [before[sid] for sid in ids if sid in before]
     affected = list(dict.fromkeys(
         r.get("speaker") or "" for r in withdrawn if is_open_draft(r) and not is_csrc(r)))
-    try:
-        await store.delete_segments(meeting_id, ids)
-    except Exception as e:  # noqa: BLE001 — a failed delete still tells the readers
-        _log_publish_failure(meeting_id, e)
+    await store.delete_segments(meeting_id, ids)
     remaining = {k: v for k, v in before.items() if k not in set(ids)}
     try:
         await redis.xadd(_transcript_stream(meeting_id), {"type": "retract", "segment_ids": ids})

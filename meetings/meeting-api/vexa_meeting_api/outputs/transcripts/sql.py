@@ -394,17 +394,17 @@ class SqlAlchemyTranscriptStore(
     async def delete_segments(self, meeting_id, segment_ids) -> None:
         # Retraction: withdraw superseded/over-extended pending drafts by segment id. Two legs mirror the
         # append path — HDEL the live hash so an UN-flushed draft never reaches Postgres, and DELETE any
-        # rows the db-writer already flushed. Keyed on (meeting_id, segment_id). Idempotent.
+        # rows the db-writer already flushed. Keyed on (meeting_id, segment_id). Idempotent. A step that
+        # fails raises, so the withdrawal is taken again. The withdrawal is written first as well, so a flush
+        # that stores a copy it read before the delete finds it and deletes that row.
         ids = [str(s) for s in (segment_ids or []) if s]
         if not ids:
             return
+        await self._write_withdrawn(meeting_id, ids)
         # Leg 1: drop from the redis flush hash (before the db-writer persists an un-flushed draft).
         if self._redis is not None:
             from vexa_meeting_api.outputs.transcripts.db_writer import segments_hash_key
-            try:
-                await self._redis.hdel(segments_hash_key(meeting_id), *ids)
-            except Exception:  # noqa: BLE001 — best-effort; the DB delete is the durable backstop
-                pass
+            await self._redis.hdel(segments_hash_key(meeting_id), *ids)
         # Leg 2: delete any already-flushed rows.
         from sqlalchemy import bindparam
         from sqlalchemy import text as sql_text
@@ -415,19 +415,23 @@ class SqlAlchemyTranscriptStore(
         async with self._session_factory() as db:
             await db.execute(stmt, {"mid": int(meeting_id), "sids": ids})
             await db.commit()
-        await self._remember_withdrawn(meeting_id, ids)
+        await self._write_withdrawn(meeting_id, ids)
 
     async def _remember_withdrawn(self, meeting_id, ids) -> None:
         """Keep the ids for readers of ``?since=``. Called only once the deletes are done, so no reader
         drops a segment that a full read still returns."""
+        try:
+            await self._write_withdrawn(meeting_id, ids)
+        except Exception as e:  # noqa: BLE001 — the segments are gone either way
+            log.warning("withdrawn segments of meeting %s not remembered: %s", meeting_id, e)
+
+    async def _write_withdrawn(self, meeting_id, ids) -> None:
+        """Write when the ids were withdrawn; the last write is the time readers of ``?since=`` go by."""
         if self._redis is not None and ids:
-            try:
-                async with self._redis.pipeline(transaction=True) as pipe:
-                    pipe.hset(retracted_key(meeting_id), mapping={i: iso(utc_now()) for i in ids})
-                    pipe.expire(retracted_key(meeting_id), RETRACTED_TTL_SEC)
-                    await pipe.execute()
-            except Exception as e:  # noqa: BLE001 — the segments are gone either way
-                log.warning("withdrawn segments of meeting %s not remembered: %s", meeting_id, e)
+            async with self._redis.pipeline(transaction=True) as pipe:
+                pipe.hset(retracted_key(meeting_id), mapping={i: iso(utc_now()) for i in ids})
+                pipe.expire(retracted_key(meeting_id), RETRACTED_TTL_SEC)
+                await pipe.execute()
 
     async def upsert_segments(self, meeting_id, segments) -> None:
         """The db-writer's durable sink — UPSERT a batch of flushed segments into ``transcriptions``

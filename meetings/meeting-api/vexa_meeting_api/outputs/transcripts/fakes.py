@@ -318,7 +318,6 @@ class InMemoryTranscriptStore(InMemoryShares, InMemoryMeetings):
             from vexa_meeting_api.outputs.transcripts.db_writer import segments_hash_key
 
             await self._redis.hdel(segments_hash_key(meeting_id), *ids)
-            return
         segs = self._row_or_placeholder(meeting_id)["segments"]
         for sid in ids:
             segs.pop(sid, None)
