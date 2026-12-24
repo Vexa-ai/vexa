@@ -19,10 +19,10 @@
 # Nothing here moves a public tag: :v012 and :latest are release-publish.yml's, and no workflow moves
 # vexaai/vexa-bot:latest or any :dev tag.
 #
-# The Docker Hub login is two secrets of the GitHub environment `release`: DOCKERHUB_USERNAME, an account that may
-# push to the vexaai organization, and DOCKERHUB_TOKEN, its Read & Write token. The environment admits `main` and
-# tags `v*`, so a run from any other branch cannot read them. It has no reviewer: the owner's approval is
-# release-publish.yml's, whose environment `release-promote` holds the same two secrets.
+# The Docker Hub login is two secrets of the GitHub environment `release`: DOCKERHUB_USERNAME, the account `vexaai`,
+# and DOCKERHUB_TOKEN, its Read & Write token. The environment admits `main`, the release branch and tags `v*`, so a
+# run from any other branch cannot read them. It has no reviewer: the owner's approval is release-publish.yml's,
+# whose environment `release-promote` holds the same two secrets.
 # Image names come from shared/checks/release/image-names.mjs. A Docker Hub repository must exist and be public
 # before its first push: the validation jobs and users pull without signing in.
 name: release-images
