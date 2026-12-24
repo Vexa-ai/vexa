@@ -1,7 +1,7 @@
 // The window that sends a bot to a meeting, opened from any page.
 "use client";
 
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Video, Loader2, Sparkles, Globe, Mic, UserCheck } from "lucide-react";
 import {
@@ -26,7 +26,7 @@ import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { getUserFriendlyError } from "@/lib/error-messages";
 import { getWebappUrl } from "@/lib/docs/webapp-url";
-import { parseMeetingInput } from "@/lib/parse-meeting-input";
+import { meetingTarget, parseMeetingInput, pickerPlatform, type ParsedMeetingInput } from "@/lib/parse-meeting-input";
 
 
 export function JoinModal() {
@@ -81,9 +81,12 @@ export function JoinModal() {
   // Update platform and passcode when detected from URL.
   // platformNeeded URLs (white-label / enterprise) seed the picker with
   // a heuristic default; the user CAN re-pick to override.
+  const previousParsedRef = useRef<ParsedMeetingInput | null>(null);
   useEffect(() => {
+    const previous = previousParsedRef.current;
+    previousParsedRef.current = parsedInput;
     if (parsedInput) {
-      setPlatform(parsedInput.platform);
+      setPlatform((picked) => pickerPlatform(previous, parsedInput, picked));
       if (parsedInput.passcode) {
         setPasscode(parsedInput.passcode);
       }
@@ -107,15 +110,7 @@ export function JoinModal() {
     // platformNeeded: user-supplied platform is canonical; parser couldn't auto-detect
     // (white-label / enterprise URL like Linux Foundation Zoom). Use the picked
     // platform in the request.
-    const effectivePlatform = parsedInput.platform || platform;
-    if (parsedInput.platformNeeded && !effectivePlatform) {
-      toast.error("Platform required", {
-        description: "This URL doesn't match a known meeting platform. Please select Google Meet, Zoom, or Teams.",
-      });
-      return;
-    }
-
-    const finalPasscode = parsedInput.passcode || passcode.trim() || undefined;
+    const { platform: effectivePlatform, passcode: finalPasscode } = meetingTarget(parsedInput, platform, passcode);
     if (effectivePlatform === "teams" && !finalPasscode) {
       toast.error("Passcode required", {
         description: "Microsoft Teams meetings require a passcode",
@@ -129,11 +124,11 @@ export function JoinModal() {
     // meetingId. Otherwise (platformNeeded), send meeting_url + platform; backend
     // synthesizes/extracts native_meeting_id best-effort.
     const request: CreateBotRequest = {
-        platform: effectivePlatform!,
+        platform: effectivePlatform,
         native_meeting_id: parsedInput.meetingId || "",
       };
 
-    if ((effectivePlatform === "teams" || effectivePlatform === "zoom") && finalPasscode) {
+    if (finalPasscode) {
       request.passcode = finalPasscode;
     }
 
