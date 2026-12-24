@@ -76,7 +76,7 @@ export function createChatSender(page: Page, inv: Invocation, opts: { landWaitMs
   const platform = inv.platform;
   const landWaitMs = opts.landWaitMs ?? GMEET_CHAT_LAND_WAIT_MS;
   const report = (text: string, r: ChatSendResult): ChatSendResult => {
-    if (r.sent) console.log(`[bot] chat_send: sent via ${r.via}: "${text.slice(0, 60)}"`);
+    if (r.sent) console.log(`[bot] chat_send: sent via ${r.via} chars=${text.length}`);
     else console.error(`[bot] chat_send_failed reason=${r.reason} platform=${platform} chars=${text.length}`);
     return r;
   };
