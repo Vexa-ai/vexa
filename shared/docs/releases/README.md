@@ -67,7 +67,11 @@ review. Until it is done, the candidate has no reviewed identity — which is ex
      [`release-publish.yml`](../../../.github/workflows/release-publish.yml) (stable versions only; its
      readback counts the map itself), and
    - the canonical-packet assertion in
-     [`shared/checks/release/candidate-image-map.test.mjs`](../../checks/release/candidate-image-map.test.mjs).
+     [`shared/checks/release/tests/candidate-image-map.test.mjs`](../../checks/release/tests/candidate-image-map.test.mjs).
+
+   The run that made the images leaves their digests, configs and platforms as the artifact
+   `published-images-<version>`, read back from the registry together with the commit each image names.
+   The map's `images` are those rows, each with its `class` and `evidence`; its `build_source` is that commit.
 
    ```bash
    REF=vexaai/vexa-lite:vX.Y.Z-rc.N
