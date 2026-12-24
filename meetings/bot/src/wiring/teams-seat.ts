@@ -18,6 +18,15 @@ type Attach = (page: Page) => Promise<Stop>;
 
 /** The longest wait for a part to stop on the page the bot leaves: that page closes anyway. */
 const HALT_LIMIT_MS = 3000;
+/** The longest wait for the first page to leave the call and close by itself. */
+const LEAVE_LIMIT_MS = 15_000;
+
+/** Resolves with `work`, or after `ms`: then false. A failure of `work` is not one here. */
+async function within(ms: number, work: Promise<unknown>): Promise<boolean> {
+  let limit: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<false>((resolve) => { limit = setTimeout(() => resolve(false), ms); });
+  try { return await Promise.race([work.then(() => true, () => true), late]); } finally { clearTimeout(limit); }
+}
 
 export interface TeamsSeat {
   /** Stands for the page in use, for whatever keeps a page for the whole meeting. */
@@ -61,14 +70,7 @@ export function createTeamsSeat(options: {
   const start = async (part: typeof capture): Promise<void> => { if (part.attach) part.stop = await part.attach(inUse.current()); };
   const halt = async (part: typeof capture): Promise<void> => { const stop = part.stop; part.stop = undefined; await stop?.(); };
   /** Stop a part on the page being left, which may be gone or no longer answer. */
-  const haltLeft = async (part: typeof capture): Promise<void> => {
-    let limit: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([
-      halt(part).catch(() => { /* the page is gone */ }),
-      new Promise<void>((resolve) => { limit = setTimeout(resolve, HALT_LIMIT_MS); }),
-    ]);
-    clearTimeout(limit);
-  };
+  const haltLeft = (part: typeof capture): Promise<boolean> => within(HALT_LIMIT_MS, halt(part));
   const watchCrash = (page: Page): void => { page.on('crash', () => { if (inUse.current() === page) crashed?.(); }); };
   const watchRemoval = (cb: () => void): void => {
     // A check under way when the watch is stopped may still answer: the first page's own leave is not a removal.
@@ -88,9 +90,12 @@ export function createTeamsSeat(options: {
     // Each was started with the first page itself, not with the page in use, and so stops there.
     await haltLeft(recorder);
     await haltLeft(capture);
-    const gone = left.withdraw('second_entry').catch(() => { /* best-effort: withdraw closes the page */ });
+    const gone = within(LEAVE_LIMIT_MS, left.withdraw('second_entry'));     // it closes the page, too
     try { await start(capture); } catch (e) { log(`capture did not start on the second page: ${String(e)}`); }
-    await gone;
+    if (!await gone) {
+      log('the first page did not leave in time; it is closed');
+      await within(HALT_LIMIT_MS, options.first.close());
+    }
     moving = false;
     try { await start(recorder); } catch (e) { log(`the recorder did not start on the second page: ${String(e)}`); }
   };

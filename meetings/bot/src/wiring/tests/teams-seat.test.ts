@@ -23,7 +23,8 @@ function setup() {
   const statuses: string[] = [];
   const activity = createRemoteAudioActivityTap();
   const crash: Record<string, () => void> = {}, removed: Record<string, () => void> = {};
-  const page = (id: string): Page => ({ id, on(_e: string, cb: () => void) { crash[id] = cb; }, whoami() { return id; },
+  let answers = true;
+  const page = (id: string): Page => ({ id, async close() { events.push(`${id}: closed`); }, on(_e: string, cb: () => void) { crash[id] = cb; }, whoami() { return id; },
     async bringToFront() { events.push(`${id}: to front`); } }) as unknown as Page;
   let answer!: (o: JoinOutcome) => void;
   const driver = (id: string): JoinDriver => ({
@@ -35,7 +36,7 @@ function setup() {
     },
     onRemoval(cb) { removed[id] = cb; events.push(`${id}: watched`); return () => events.push(`${id}: unwatched`); },
     async leave() { events.push(`${id}: leaves`); },
-    async withdraw() { events.push(`${id}: gone`); },
+    async withdraw() { events.push(`${id}: gone`); if (!answers) await new Promise(() => {}); },
   });
   const seat = createTeamsSeat({
     waitMs: 45_000, first: page('one'), driver: driver('one'), openPage: async () => page('two'), driverFor: () => driver('two'),
@@ -53,7 +54,7 @@ function setup() {
       mock.timers.tick(1000); await settle();
     }
   };
-  return { seat, events, statuses, activity, crash, removed, on, part, seconds, answer: async (o: JoinOutcome) => { answer(o); await settle(); } };
+  return { freeze() { answers = false; }, seat, events, statuses, activity, crash, removed, on, part, seconds, answer: async (o: JoinOutcome) => { answer(o); await settle(); } };
 }
 
 const main = async () => {
@@ -115,12 +116,16 @@ const main = async () => {
     const s = setup();
     s.activity.ready();
     await s.seat.startCapture(async (page) => { await s.part('capture')(page); return () => new Promise<void>(() => {}); });
+    await s.seat.startRecording(s.part('recorder'));
     s.seat.join.onRemoval(() => {});
     await s.seconds(50);
+    s.freeze();
     await s.answer('admitted');
     check('a first page that no longer answers is waited for', !s.events.includes('one: gone') && s.seat.moving(), s.events);
     mock.timers.tick(3000); await settle();
-    check('… but not for long', s.events.slice(-2).join() === 'one: gone,two: capture on' && !s.seat.moving(), s.events);
+    check('… but not for long: the second page listens', s.events.slice(-2).join() === 'one: gone,two: capture on' && s.seat.moving(), s.events);
+    mock.timers.tick(15_000); await settle();
+    check('… and records, once the first page is closed', s.events.slice(-2).join() === 'one: closed,two: recorder on' && !s.seat.moving(), s.events);
     mock.timers.reset();
   }
 
