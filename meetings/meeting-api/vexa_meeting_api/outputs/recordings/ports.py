@@ -26,7 +26,10 @@ class Storage(Protocol):
 
     async def get(self, key: str) -> bytes: ...
 
-    async def exists(self, key: str) -> bool: ...
+    async def exists(self, key: str) -> bool:
+        """False only when the store says the object is not there; raises ``StorageUnavailable`` when it
+        could not say."""
+        ...
 
     async def size(self, key: str) -> int:
         """Object byte size WITHOUT fetching the body — lets the raw media route resolve
@@ -98,6 +101,11 @@ class RecordingRepo(Protocol):
 
     async def list_meeting_recordings(self, user_id: int) -> list[dict]:
         """Every recording across the user's meetings (for ``GET /recordings``)."""
+        ...
+
+    async def recording_holders(self, recording_id: int) -> list[dict]:
+        """``{"meeting_id", "user_id", "recording"}`` of each meeting whose recordings hold this id, whoever
+        owns it. Says nothing of who may read it: the caller decides that."""
         ...
 
     async def list_shared_recordings(self, user_id: int, member_workspaces: "set[str] | None" = None,

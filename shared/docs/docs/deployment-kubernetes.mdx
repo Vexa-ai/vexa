@@ -595,9 +595,12 @@ drains it through the normal persist path — so no transcript segments are orph
 pod dies mid-batch. The reclaim only fires once a batch has idled past
 `COLLECTOR_RECLAIM_MIN_IDLE_MS` (default `60000`), so a live peer's in-flight batch is never
 stolen. `/health` exposes `pipeline.pending_depth` (the group's delivered-but-un-acked
-count) alongside `pipeline.consumer_lag`, and degrades to `503` once it exceeds
-`PIPELINE_PENDING_ALARM` (default `100`) — a stuck batch is a reportable state, not a silent
-stall.
+count) alongside `pipeline.consumer_lag`, and names either one in `pipeline.over_alarm` once it
+exceeds `PIPELINE_PENDING_ALARM` (default `100`) or `PIPELINE_LAG_ALARM` (default `500`) — a stuck
+batch is a reportable state, not a silent stall: each replica also logs a `pipeline_over_alarm`
+warning when a number passes its alarm, and `pipeline_alarm_cleared` when it is back under. Both
+numbers belong to the group every replica shares, so neither fails `/health` or `/ready`: only a
+loop of the replica itself that stops finishing passes does.
 
 A pod's hostname changes on **every recreate** (a rolling deploy, a pod restart, a compose
 `--force-recreate`), so each new container joins `collector_group` under a **new**

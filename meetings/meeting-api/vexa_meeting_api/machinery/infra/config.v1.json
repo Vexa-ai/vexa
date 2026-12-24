@@ -1487,7 +1487,7 @@
    "class": "defaulted",
    "type": "integer",
    "default": "500",
-   "description": "#527: collector-group lag (unread transcription_segments) over this flips /health to degraded+503",
+   "description": "#527: collector-group lag (unread transcription_segments) over this is named in /health pipeline.over_alarm; it never fails /health or /ready, since every replica shares the group",
    "targets": []
   },
   {
@@ -1537,7 +1537,7 @@
    "class": "defaulted",
    "type": "integer",
    "default": "100",
-   "description": "#636: /health degrades to 503 when the segment group's pending-entry (PEL) depth exceeds this — a stuck/orphaned batch is a reportable state (P18)",
+   "description": "#636: the segment group's pending-entry (PEL) depth over this is named in /health pipeline.over_alarm — a stuck/orphaned batch is a reportable state (P18); it never fails /health or /ready, since every replica shares the group",
    "targets": []
   },
   {

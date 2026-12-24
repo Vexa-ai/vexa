@@ -16,6 +16,10 @@ from vexa_meeting_api.outputs.recordings.storage_keys import master_storage_key
 _FINALIZED_BY = "recording_finalizer.master"
 
 
+class _RecordingDeleted(Exception):
+    """The recording was deleted, or its delete began, while its master was being built."""
+
+
 def _stamp_is_current(rec: dict, mf: dict, *, master_key: str, assembled_count: int,
                       media_type: str) -> bool:
     """True when ``finalize_master``'s stamp would write nothing new: the media file already points
@@ -99,7 +103,7 @@ async def finalize_master(
         return None  # an HLS recording is served as it was uploaded; it has no master
     recordings = await repo.get_recordings(meeting_id)
     rec = next((r for r in recordings if r.get("id") == recording_id), None)
-    if rec is None:
+    if rec is None or rec.get("deletion_pending"):
         return None
     mf = next((m for m in rec.get("media_files", []) if m.get("type") == media_type), None)
     if mf is None:
@@ -181,8 +185,8 @@ async def finalize_master(
     # uploaded above, idempotently by key). The mutator re-reads the LIVE recording.
     def _stamp(recs):
         r = next((x for x in recs if x.get("id") == recording_id), None)
-        if r is None:
-            return recs, None
+        if r is None or r.get("deletion_pending"):
+            raise _RecordingDeleted()
         m = next((x for x in r.get("media_files", []) if x.get("type") == media_type), None)
         if m is None:
             return recs, None
@@ -213,9 +217,9 @@ async def finalize_master(
 
     try:
         return await repo.mutate_recordings(meeting_id, _stamp)
-    except MeetingErased:
-        # The meeting's recordings were deleted while this master was being built: nothing is
-        # stamped, and a master this call wrote does not outlive the delete.
+    except (MeetingErased, _RecordingDeleted):
+        # The meeting's recordings, or this recording, were deleted while this master was being built:
+        # nothing is stamped, and a master this call wrote does not outlive the delete.
         if master_written:
             await storage.delete(master_key)
         return None

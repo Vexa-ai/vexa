@@ -552,3 +552,64 @@ async def test_a_process_takes_a_bounded_number_of_recordings(monkeypatch):
     with pytest.raises(TranscribeFault) as ei:
         await run(store, mid, make_stt(lambda r: httpx.Response(500)))
     assert ei.value.kind == "busy"
+
+
+
+async def test_a_recording_being_deleted_gives_no_audio():
+    from vexa_meeting_api.outputs.recordings.fakes import InMemoryRecordingRepo, InMemoryStorage
+    from vexa_meeting_api.outputs.transcribe import master_audio_resolver
+
+    repo, storage = InMemoryRecordingRepo(), InMemoryStorage()
+    repo.seed(meeting_id=1, user_id=7, session_uid="s")
+    key = "recordings/7/9/s/audio/master.wav"
+    await storage.upload(key, b"RIFF-audio", content_type="audio/wav")
+    recording = {"id": 9, "media_files": [{"type": "audio", "format": "wav", "storage_path": key}]}
+    repo._meetings[1]["recordings"] = [recording]
+    resolve = master_audio_resolver(repo, storage)
+    assert await resolve(1) is not None, "a kept recording is read"
+
+    repo._meetings[1]["recordings"] = [{**recording, "deletion_pending": True}]
+    assert await resolve(1) is None
+
+
+
+@pytest.mark.parametrize("resolver_of", ["master_audio_resolver", "every_master_resolver"])
+async def test_a_recording_that_cannot_be_assembled_is_no_recording_not_unavailable(resolver_of):
+    import vexa_meeting_api.outputs.transcribe as transcribe
+    from vexa_meeting_api.outputs.recordings.fakes import InMemoryRecordingRepo, InMemoryStorage
+
+    repo, storage = InMemoryRecordingRepo(), InMemoryStorage()
+    repo.seed(meeting_id=1, user_id=7, session_uid="s")
+    prefix = "recordings/7/9/s/audio/"
+    for seq, chunk in enumerate((b"RIFF" + b"\x00" * 40, b"not a wav chunk at all, the format changed")):
+        await storage.upload(f"{prefix}{seq:06d}.wav", chunk, content_type="audio/wav")
+    repo._meetings[1]["recordings"] = [{"id": 9, "media_files": [
+        {"type": "audio", "format": "wav", "storage_path": f"{prefix}000000.wav", "chunk_count": 2}]}]
+    resolve = getattr(transcribe, resolver_of)(repo, storage)
+    with pytest.raises(TranscribeFault) as ei:
+        if resolver_of == "master_audio_resolver":
+            await resolve(1)
+        else:
+            async for _ in resolve(1):
+                pass
+    assert ei.value.kind == "no_recording"
+
+
+async def test_a_broken_recording_is_passed_over_for_one_that_assembles():
+    """A meeting whose bot was sent again: its first recording cannot be put together, its second can."""
+    from vexa_meeting_api.outputs.recordings.fakes import InMemoryRecordingRepo, InMemoryStorage
+    from vexa_meeting_api.outputs.transcribe import master_audio_resolver
+
+    repo, storage = InMemoryRecordingRepo(), InMemoryStorage()
+    repo.seed(meeting_id=1, user_id=7, session_uid="s")
+    prefix = "recordings/7/9/s/audio/"
+    for seq, chunk in enumerate((b"RIFF" + b"\x00" * 40, b"not a wav chunk at all, the format changed")):
+        await storage.upload(f"{prefix}{seq:06d}.wav", chunk, content_type="audio/wav")
+    good = "recordings/7/10/s2/audio/master.wav"
+    await storage.upload(good, b"RIFF-audio", content_type="audio/wav")
+    repo._meetings[1]["recordings"] = [
+        {"id": 9, "media_files": [{"type": "audio", "format": "wav", "storage_path": f"{prefix}000000.wav",
+                                   "chunk_count": 2}]},
+        {"id": 10, "media_files": [{"type": "audio", "format": "wav", "storage_path": good}]},
+    ]
+    assert await master_audio_resolver(repo, storage)(1) == b"RIFF-audio"

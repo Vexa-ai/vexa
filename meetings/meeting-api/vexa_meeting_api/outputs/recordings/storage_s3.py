@@ -76,13 +76,22 @@ class S3Storage:
         return pieces()
 
     async def exists(self, key: str) -> bool:
+        """False only when the store says the object is not there; any other refusal raises
+        ``StorageUnavailable``, since a store fault read as "absent" would rebuild a master or answer 404
+        for a file that exists."""
         from botocore.exceptions import ClientError
+
+        from vexa_meeting_api.outputs.recordings.errors import StorageUnavailable
 
         try:
             await self._run(self._c().head_object, Bucket=self._bucket, Key=key)
             return True
-        except ClientError:
-            return False
+        except ClientError as e:
+            error = e.response.get("Error") or {}
+            status = (e.response.get("ResponseMetadata") or {}).get("HTTPStatusCode")
+            if error.get("Code") in ("404", "NoSuchKey", "NotFound") or status == 404:
+                return False
+            raise StorageUnavailable(f"the object store did not answer: {error.get('Code') or status}") from e
 
     async def list_detailed(self, prefix: str) -> list[dict]:
         """Key, size and modification time (epoch seconds) of every object under the prefix, read

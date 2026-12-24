@@ -603,6 +603,21 @@ class InMemoryMeetings:
         return bool(m is not None and share_access.owns(m["user_id"], m.get("data"), user_id)
                     and (m.get("data") or {}).get(DELETE_WHEN_ENDED_FIELD))
 
+    async def deferred_deletes_left(self):
+        from datetime import datetime, timedelta, timezone
+
+        from vexa_meeting_api.outputs.transcripts.ports import (
+            DEFERRED_DELETE_SETTLE_S, DEFERRED_DELETES_READ, deferred_delete_left,
+        )
+        settled = datetime.now(timezone.utc) - timedelta(seconds=DEFERRED_DELETE_SETTLE_S)
+
+        def quiet(m):
+            at = parse_instant(m.get("updated_at")) if m.get("updated_at") else None
+            return at is None or at < settled
+
+        return [(m["user_id"], mid) for mid, m in sorted(self._meetings.items())
+                if deferred_delete_left(m.get("status"), m.get("data")) and quiet(m)][:DEFERRED_DELETES_READ]
+
     async def finalize_completed_artifact_deletion(self, user_id, meeting_id, *, account=False):
         from datetime import datetime, timezone
 

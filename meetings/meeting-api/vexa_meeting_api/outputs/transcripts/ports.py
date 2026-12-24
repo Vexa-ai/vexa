@@ -42,6 +42,19 @@ _DELETION_BACKUP_RESIDUALS = "expire_under_deployment_retention_policy"
 #: ``meeting.data`` key set when a meeting is deleted while its bot still runs; the deletion then
 #: completes at the terminal lifecycle callback.
 DELETE_WHEN_ENDED_FIELD = "delete_when_ended"
+#: How many such deletions one pass of the retry tries at most, and how many waiting ones it reads.
+DEFERRED_DELETES_PER_PASS = 50
+DEFERRED_DELETES_READ = 1000
+#: A meeting that ended less than this long ago is left to its own end, which runs the delete itself.
+DEFERRED_DELETE_SETTLE_S = 60
+
+
+def deferred_delete_left(status: Any, data: Any) -> bool:
+    """A meeting that ended, was deleted while its bot ran, and whose deletion has not completed."""
+    if status not in ("completed", "failed") or not isinstance(data, dict) or not data.get(DELETE_WHEN_ENDED_FIELD):
+        return False
+    stamp = data.get(ARTIFACT_DELETION_FIELD)
+    return not (isinstance(stamp, dict) and stamp.get("state", "completed") == "completed")
 
 
 def deletion_stamp(state: str, *, at: str, prior: "Optional[dict]" = None) -> dict:
@@ -751,6 +764,12 @@ class TranscriptStore(Protocol):
 
     async def delete_when_ended_requested(self, user_id: int, meeting_id: int) -> bool:
         """Whether ``mark_delete_when_ended`` was recorded for this owner's meeting."""
+        ...
+
+    async def deferred_deletes_left(self) -> list[tuple[int, int]]:
+        """``(owner, meeting id)`` of every ended meeting that carries ``DELETE_WHEN_ENDED_FIELD``, whose
+        deletion has not completed and whose row was last written ``DEFERRED_DELETE_SETTLE_S`` or more
+        ago, oldest first, at most ``DEFERRED_DELETES_READ``."""
         ...
 
     async def finalize_completed_artifact_deletion(

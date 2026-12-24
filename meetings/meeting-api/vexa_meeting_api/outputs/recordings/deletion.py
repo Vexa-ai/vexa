@@ -22,7 +22,7 @@ async def erase_objects(storage: Storage, keys: Iterable[str], *, prefix: Option
                         named: Iterable[str] = (), keep: Iterable[str] = ()) -> list[str]:
     """Delete ``keys``, then list again: ``ObjectsLeft`` when anything but ``keep`` is still under
     ``prefix``, or anything at one of the ``named`` keys. Returns the keys deleted. Existence is asked with ``list``, which raises on a
-    store fault; ``exists`` answers False for one."""
+    store fault, as ``exists`` does."""
     keys = list(keys)
     for key in keys:
         await storage.delete(key)

@@ -58,6 +58,7 @@ def build_router(
         router.include_router(part)
     router.erase_meeting = deletion.delete                              # type: ignore[attr-defined]
     router.complete_deferred_delete = deletion.complete_deferred        # type: ignore[attr-defined]
+    router.complete_left_deferred = deletion.complete_left_deferred      # type: ignore[attr-defined]
     return router
 
 

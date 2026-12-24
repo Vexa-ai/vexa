@@ -109,6 +109,33 @@ def test_a_report_whose_write_failed_does_not_hold_back_the_next_one():
     assert one.row["status"] == "active"
 
 
+def test_an_end_whose_write_failed_is_asked_again_and_taken_when_sent_again():
+    one = _Replicas(1)
+    one.report(0, "joining")
+    one.report(0, "active")
+    write, one.repo.update_meeting_status = one.repo.update_meeting_status, _down
+    assert one.report(0, "completed", completion_reason="left_alone").status_code == 503
+    assert one.row["status"] == "active"
+    one.repo.update_meeting_status = write
+
+    assert one.report(0, "completed", completion_reason="left_alone").status_code == 200
+    assert one.row["status"] == "completed"
+    ends = [e for e in one.apps[0].state.status_change_webhooks
+            if e["data"]["status_change"]["new_status"] == "completed"]
+    assert len(ends) == 1, "the end is told once, when it is stored"
+
+
+def test_an_end_the_store_refuses_is_not_asked_for_again():
+    """A write the database itself refuses would be refused on every repeat, so the bot is not held on it."""
+    one = _Replicas(1)
+    one.report(0, "joining")
+    one.report(0, "active")
+    write, one.repo.update_meeting_status = one.repo.update_meeting_status, _refused
+    assert one.report(0, "completed", completion_reason="left_alone").status_code == 200
+    assert one.row["status"] == "active"
+    one.repo.update_meeting_status = write
+
+
 @pytest.mark.parametrize("finalizer_fails", [False, True])
 def test_a_meeting_continued_while_its_end_is_settled_belongs_to_the_next_run(finalizer_fails):
     one = _Replicas(1)
@@ -138,3 +165,7 @@ def test_a_meeting_continued_while_its_end_is_settled_belongs_to_the_next_run(fi
 
 async def _down(**_):
     raise ConnectionError("the database is away")
+
+
+async def _refused(**_):
+    raise ValueError("invalid input value for the row")

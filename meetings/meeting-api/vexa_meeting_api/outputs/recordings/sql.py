@@ -42,6 +42,8 @@ class SqlAlchemyRecordingRepo:
     async def get_recordings(self, meeting_id):
         async with self._session_factory() as db:
             m = await self._locked_meeting(db, meeting_id)
+            if m is None:
+                return []
             data = m.data if isinstance(m.data, dict) else {}
             return list(data.get("recordings", []))
 
@@ -69,8 +71,12 @@ class SqlAlchemyRecordingRepo:
 
     async def prepare_recording_deletion(self, user_id, recording_id):
         async with self._session_factory() as db:
+            # Only the meeting that holds the recording is locked; the containment test is served by the
+            # `data` GIN index.
             meetings = (await db.execute(
-                select(Meeting).where(Meeting.user_id == user_id).with_for_update()
+                select(Meeting).where(Meeting.user_id == user_id,
+                                      Meeting.data.contains({"recordings": [{"id": recording_id}]}))
+                .with_for_update()
             )).scalars().all()
             for meeting in meetings:
                 data = dict(meeting.data) if isinstance(meeting.data, dict) else {}
@@ -91,6 +97,17 @@ class SqlAlchemyRecordingRepo:
                 await db.commit()
                 return prepared
             return None
+
+    async def recording_holders(self, recording_id):
+        """Served by the ``data`` GIN index: the meetings whose recordings contain the id."""
+        async with self._session_factory() as db:
+            rows = (await db.execute(
+                select(Meeting.id, Meeting.user_id, Meeting.data)
+                .where(Meeting.data.contains({"recordings": [{"id": recording_id}]}))
+            )).all()
+        return [{"meeting_id": row.id, "user_id": row.user_id, "recording": r}
+                for row in rows for r in ((row.data or {}).get("recordings") or [])
+                if isinstance(r, dict) and r.get("id") == recording_id]
 
     async def list_meeting_recordings(self, user_id):
         async with self._session_factory() as db:
