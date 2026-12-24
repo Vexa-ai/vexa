@@ -23,7 +23,7 @@ Default volume names (Compose project `vexa-v012`):
 Fresh installs use only the new storage. For upgraded Compose installs, change the endpoint in
 `.env` as shown below: until then, an endpoint still pointing to a running MinIO continues to
 use it. If that endpoint no longer answers, the storage readiness check prevents meeting-api
-from starting. Lite's normal startup does not inspect the old MinIO volume.
+from starting. Copy first, then start: until the copy is done, old recordings do not play.
 
 versitygw speaks S3 and keeps object metadata in extended attributes. Back up its volume with
 an attribute-preserving copy (`rsync -aX`, `cp -a`). MinIO's volume is not a directory of plain
@@ -78,18 +78,19 @@ failures; it can include conflicts. Review the report and play old recordings be
 ### Lite
 
 From the repository root, after checking out the new release, clear `S3_ENDPOINT` in `.env`
-if it points at the old MinIO (`S3_ENDPOINT=`). Then start and copy:
+if it points at the old MinIO (`S3_ENDPOINT=`), and set `IMAGE_TAG` to the new release. `make lite` replaces the old
+container, and with it the agent workspaces inside: [copy them out](/upgrade-to-1-0#before-you-start) first. Then copy the
+recordings, and start when it ends with `VERIFIED`:
 
 ```bash
-make lite
 make -C meetings/shared/deploy/lite migrate-storage
+make lite
 ```
 
-With `S3_ENDPOINT` empty or absent, `make lite` starts `vexa-lite-storage` and the app on the
+The first command starts `vexa-lite-storage`. With `S3_ENDPOINT` empty or absent, `make lite` starts the app on the
 new storage. The copy reads through `vexa-lite-minio` if it is running. Otherwise it starts a temporary MinIO on the old volume
 using the stopped container's image, then removes the temporary container after the copy.
-You can run the copy before switching the app, too; repeat it after switching to capture any
-recordings the old app wrote between the first copy and the switch.
+If a meeting ran between the copy and the start, repeat the copy: it adds what the old app wrote in between.
 
 For non-default source settings, pass `LEGACY_MINIO_CONTAINER`, `LEGACY_MINIO_VOLUME`,
 `LEGACY_MINIO_ACCESS_KEY`, `LEGACY_MINIO_SECRET_KEY`, or `LEGACY_MINIO_BUCKET` on the make command.
@@ -107,9 +108,13 @@ cp -p .env .env.before-storage-switch
 sed -i.bak 's/^MINIO_ENDPOINT=minio:9000[[:space:]]*$/MINIO_ENDPOINT=storage:9000/' .env
 sed -i.bak 's|^BOT_S3_ENDPOINT=http://minio:9000[[:space:]]*$|BOT_S3_ENDPOINT=http://storage:9000|' .env
 grep -E '^(MINIO_ENDPOINT|S3_ENDPOINT|BOT_S3_ENDPOINT)=' .env
+./mint-dev-env.sh .env      # adds the keys the new storage needs
+make migrate-storage        # go on when it ends with VERIFIED
 make up
-make migrate-storage
 ```
+
+If `.env` still says `DB_PASSWORD=postgres`, or has no `DB_PASSWORD`, run `make rotate-db-password` before `make up`: the database does not
+start with a published password. If you took the old stack down first, name MinIO's image, as [below](#if-the-old-minio-container-or-image-is-gone).
 
 Confirm `MINIO_ENDPOINT=storage:9000`. If the old value is quoted, includes a URL scheme or has
 an inline comment, edit that line to this value manually. `S3_ENDPOINT`, when nonempty, takes

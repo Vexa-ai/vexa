@@ -121,7 +121,7 @@ for u in ("https://evil.example/?state=vxc_a", signin.AUTH_URL + "?state=abc", s
     C.add("no state from %r" % (u,), connections.state_of(u) is None)
 C.add("is_connect: vxc_ state", connections.is_connect({"state": ["vxc_x"]}) and not connections.is_connect({"state": ["abc"]})
       and not connections.is_connect({"state": ["vxc_a", "vxc_b"]}))
-# ---- 2b. the declared presses through answer(), offline (re-review 1126-2 #2) --------------------------------------------------
+# ---- 2b. the declared presses through answer(), offline --------------------------------------------------
 # GET /api/connections/<name>/connect driven through connections.answer exactly as server.H.connect hands it over, against an
 # in-process stand-in that VERIFIES each call with the role's key (BA.verify). It fails when answer() stops recognising a declared
 # press (25214327 matched the path against another door's pattern: every declared press answered 404).
@@ -386,7 +386,7 @@ FakeServer.settings = classmethod(lambda cls: {})
 C.add("answer(): nothing declared -> 404", door("GET", "/api/connections/docs/connect", dict(NAV, Cookie=COOKIE)).status == 404 and len(SEEN2) == n)
 stub.shutdown()
 cfg = conf()
-# ---- 2d. the binding read (binding.py, from live-core-1126): a service user's record about the person ---------------------
+# ---- 2d. the binding read (binding.py): a service user's record about the person ---------------------
 SV = "vexa"     # a service name, as the settings will name it: the core's code names none
 import uuid as _uuid
 import binding
@@ -743,7 +743,7 @@ try:
     W7["bound"][OWN7] = ("none", None); C.add("4 the owner has no counted record: none", connections.node_owner(OWN7, TID7, d7)[0] is None); W7["bound"][OWN7] = ("one", "42")
     W7["filed"].append((str(_u7.uuid4()), WR7)); C.add("4 filed in two Collections by its writer: none", connections.node_owner(OWN7, TID7, d7)[0] is None); W7["filed"].pop()
     W7["members"][GRP7] = []; C.add("4 the group's writer is not its member: none", connections.node_owner(OWN7, TID7, d7)[0] is None); W7["members"][GRP7] = [OWN7]
-    # review condition (a): only the Group whose own key space the Collection sits in; a second group given change never resolves
+    # condition (a): only the Group whose own key space the Collection sits in; a second group given change never resolves
     W7["groups"][GRP7B] = ({"kind": "Group"}, OTHER7); W7["chg"].append(GRP7B); W7["bound"][OTHER7] = ("one", "42")
     C.add("4 (a) a second group given change on the Collection, its Person's record naming the user: still the Collection's own account group",
           connections.node_owner(READ7, TID7, d7) == (OWN7, "42"), connections.node_owner(READ7, TID7, d7))
@@ -756,7 +756,7 @@ try:
     W7["groups"][GRP7] = ({"kind": "Group"}, OTHER7)
     C.add("4 (a) a group at the owner's key whose writer is someone else: not found", connections.node_owner(READ7, TID7, d7)[0] is None)
     W7["groups"][GRP7] = ({"kind": "Group", "name": "Account"}, OWN7)
-    # review condition (c): exactly one, or not found, recorded
+    # condition (c): exactly one, or not found, recorded
     W7["members"][GRP7] = sorted([OWN7, OTHER7])
     C.add("4 (c) a second member in the account group: not found (many)", connections.node_owner(READ7, TID7, d7) == (None, "many"))
     W7["members"][GRP7] = [OWN7]
@@ -797,7 +797,7 @@ try:
     n = len(REQS7); s7 = d7h(dict(O7, **{"X-Read": "1"}), {"call": "lines", "node": TID7})
     C.add("4 an open reader who may see it, a reader's call: sent as its owner, its args the node's own (ref r1)",
           s7[0] == 200 and REQS7[n:] and REQS7[n][0] == OWN7 and REQS7[n][3] == {"ref": "r1"}, (s7, REQS7[n:]))
-    # security review 28 Nov (HIGH): a reader's call is bound to the one node it may see
+    # a reader's call is bound to the one node it may see
     n = len(REQS7); s7 = d7h(dict(O7, **{"X-Read": "1"}), {"call": "lines", "node": TID7, "args": {"ref": "r1"}})
     C.add("4 HIGH a reader sending exactly its node's own args: sent, those args", s7[0] == 200 and REQS7[n:] and REQS7[n][3] == {"ref": "r1"}, (s7, REQS7[n:]))
     n = len(REQS7); s7 = d7h(dict(O7, **{"X-Read": "1"}), {"call": "lines", "node": TID7, "args": {"ref": "r2"}})
@@ -1111,7 +1111,7 @@ try:
     C.add("meetings link as an iframe: 403", req("GET", MEET, {**CK, **NAV, "Sec-Fetch-Dest": "iframe"})[0] == 403)
     st, j, hs = req("GET", MEET, {k: v for k, v in {**CK, **NAV}.items() if k != "Sec-Fetch-User"})
     C.add("meetings link same-origin without a user press: the press page, no hook", st == 200 and "href='%s'" % MEET in str(j), st)
-    if os.environ.get("BROKER_HOOKS"):            # a broker with routes_hooks (credential-broker brain/broker-hooks-1123)
+    if os.environ.get("BROKER_HOOKS"):            # a broker with routes_hooks (credential-broker)
         st, j, hs = req("GET", MEET, dict(CK, **NAV))
         import re as _re
         m1 = _re.search(r"/hooks/(hk_[0-9a-f]{32})</code>", str(j)); s1 = _re.search(r"<code>([0-9a-f]{64})</code>", str(j))
@@ -1186,7 +1186,7 @@ try:
         C.add("(a) an empty Authorization header with the session cookie still needs this site's Origin: 403",
               req("POST", HOOKS, dict(CK, **{"Content-Type": "application/json", "Authorization": ""}),
                   json.dumps({"label": "x", "scheme": "hmac", "spec": HSPEC, "owner": G}))[0] == 403)
-        C.add("(a) a token with no agent claim cannot make a group hook, the operator's or a change holder's: 403 (re-review)",
+        C.add("(a) a token with no agent claim cannot make a group hook, the operator's or a change holder's: 403",
               make(tok, G)[0] == 403 and make(th, G)[0] == 403)
         st, j, _ = jr("POST", HOOKS, {"label": "x", "scheme": "nope", "spec": HSPEC, "owner": G}, None, dict(CK, Origin=ORIGIN))
         C.add("a body the broker refuses (422) is answered in fixed words", st == 422 and "nope" not in json.dumps(j), (st, j))
@@ -1271,7 +1271,7 @@ try:
         stl = jr("POST", "/v1/link", {"src": holder, "dst": SG, "kind": "change", "until": soon}, tok)[0]
         before = make(SH, SG)[0]; time.sleep(4)
         C.add("(a) a change grant past its end time no longer makes one: 200 while live, then 403", stl == 201 and before == 200 and make(SH, SG)[0] == 403, (stl, before))
-        # ---- erase: no group webhook outlives its group or its maker (security re-review, 25 Nov) ------------------------
+        # ---- erase: no group webhook outlives its group or its maker ------------------------
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey as _E
         from cryptography.hazmat.primitives import serialization as _SER
         erin, te, s4, SE = person("erin")
@@ -1327,7 +1327,7 @@ try:
     C.add("connect link: a Lax connect cookie", c2 and any(v.startswith("brain-connect=") and "SameSite=Lax" in v for v in hget(hs, "Set-Cookie")))
     st, j, _ = req("GET", "/api/auth/callback/google?state=%s&code=4/fake" % urllib.parse.quote(lq.get("state", "")), {"Cookie": "brain-connect=" + (c2 or "")})
     C.add("connect link's callback: forwarded as the person (Google refuses the placeholder client: 403, no grant tried)", st == 403, st)
-    # signed out between consent and callback: refused here, nothing forwarded (review 1123 #2; the runner counts the broker's
+    # signed out between consent and callback: refused here, nothing forwarded (the runner counts the broker's
     # exchange_refused lines: exactly 2, the two forwarded callbacks above)
     s3, sess3 = sign_in()
     CK3 = {"Cookie": "brain-session=" + (sess3 or "")}

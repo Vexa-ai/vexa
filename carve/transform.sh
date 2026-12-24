@@ -44,7 +44,7 @@ PY
   fi
 fi
 
-# De-robot the Vexum surface (vexa-platform#239): noindex every docs.core.vexa.ai page.
+# De-robot the Vexum surface: noindex every docs.core.vexa.ai page.
 # PROJECTION-ONLY — pairs with the carve/overrides/docs-* files; the mono's docs.json
 # must never carry this key (it would noindex docs.vexa.ai).
 if [ -f shared/docs/docs/docs.json ]; then

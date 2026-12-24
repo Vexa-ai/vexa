@@ -27,6 +27,7 @@ command, and runs the ONE shared journey here.
 |---|---|
 | `journey.sh` | the shared journey: stages S0–S8, the one contract all surfaces fan into |
 | `ws_tail.py` | live `/ws` feed listener started BEFORE spawn (reuses `meetings/shared/deploy/compose/tests/_ws.py` — no new WS client) |
+| `link_tail.py` | follows the person's stream of calls, `GET /link/events`, from before the spawn; S6 asks it whether the probe's meeting was in it |
 
 ## Modes
 

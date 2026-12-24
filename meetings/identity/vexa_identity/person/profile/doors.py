@@ -31,7 +31,8 @@ from vexa_identity.db import get_db
 from vexa_identity.declared_settings import settings
 from vexa_identity.callers.internal_secret import check_internal
 
-LIMITER = pp.RateLimiter(per_minute=settings.integer("VEXA_DIRECTORY_READS_PER_MINUTE", 30))
+# Read when it is needed: the check at the start, which names every bad setting at once, comes after the import.
+LIMITER = pp.RateLimiter(per_minute=lambda: settings.integer("VEXA_DIRECTORY_READS_PER_MINUTE", 30))
 PREFIXES = ("/user/profile", "/user/directory/", "/user/company-verification", "/internal/profiles/")
 
 

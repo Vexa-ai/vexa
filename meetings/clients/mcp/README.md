@@ -20,7 +20,7 @@ is a client: every built-in tool is a call to the Gateway with the caller's own 
 6. With `FLOWS_API_URL` set, what is waiting for the person rides on the results of the meeting tools as **notices**.
 
 The domains are Identity (`ADMIN_API_URL`), without which the service does not start, and the Meeting API
-(`MEETING_API_URL`), the agent (`AGENT_API_URL`), flows (`FLOWS_API_URL`) and the CRM (`CRM_API_URL`). Any of these four may be
+(`MEETING_API_URL`) and flows (`FLOWS_API_URL`, when one is set). Either of these two may be
 down at start: the rest is served, and their tools join when they answer. A private deployment may add manifests of its
 own from the folder `VEXA_MCP_MANIFEST_DIR` names, under the same rules.
 

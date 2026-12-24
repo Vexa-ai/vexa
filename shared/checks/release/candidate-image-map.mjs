@@ -95,7 +95,6 @@ const RUNTIME_INPUTS_BY_SERVICE = {
     "meetings/shared/contracts/lifecycle.v1/lifecycle.schema.json",
     "meetings/shared/contracts/webhook.v1/webhook.schema.json",
     "meetings/shared/contracts/runtime.v1/runtime.schema.json",
-    "meetings/shared/contracts/schedule.v1/schedule.schema.json",
   ],
   "gateway": [
     ".dockerignore",

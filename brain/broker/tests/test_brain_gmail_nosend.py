@@ -2,14 +2,14 @@
 
 1. the allowlist of Gmail requests is exactly the reviewed one (a change here is a reviewed change);
 2. no file in vexa_broker/ names a Gmail send endpoint (the SMTP, Telegram and custom-service senders that
-   were once named exemptions were deleted on R21). The declared configuration's half of design
+   were once named exemptions are gone). The declared configuration's half of design
    §5.2 is the broker.v1 schema's path `not` pattern (the brain's contract goldens refuse-19..27).
    A scan can be dodged by splitting a string; the runtime guard (check 3, brain_gmail.ALLOWED) is
    the control, this is the tripwire;
 3. every declared Gmail call, run once against the recording fake Gmail, records no send, import,
    insert or settings path;
 4. the broker mounts only the owned routes of broker-routes.v1.json: no SMTP credential, /call, /draft,
-   /draft-update or /calendar-event route exists (deleted on R21; tests/test_route_table.py).
+   /draft-update or /calendar-event route exists (deleted; tests/test_route_table.py).
 """
 from __future__ import annotations
 
@@ -47,7 +47,7 @@ def test_gmail_allowlist_is_exactly_the_reviewed_one():
 # --- 2 ------------------------------------------------------------------------------------------
 SEND = re.compile(r"(?i)(/messages/send|/drafts/send|upload/gmail|messages\.send|drafts\.send|"
                   r"gmail[^\n\"']{0,80}[/.:]send\b|\bsendAs\b|forwardingAddresses|/settings/)")
-#: No exemptions: the files that sent by other means (SMTP, Telegram) were deleted on R21.
+#: No exemptions: the files that sent by other means (SMTP, Telegram) are gone.
 EXEMPT: dict[str, str] = {}
 
 

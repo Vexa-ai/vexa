@@ -8,7 +8,7 @@
  * a Meet lobby expiry ended up sharing one label.
  *
  * So the classification happens HERE, on the evidence, and rides the terminal lifecycle.v1 event as
- * `join_evidence`. The control plane mirrors this taxonomy (`meeting_api/lifecycle/join_evidence.py`)
+ * `join_evidence`. The control plane mirrors this taxonomy (`vexa_meeting_api/bots/lifecycle/join_evidence/`)
  * and re-derives a verdict when a producer sends none — the two implementations must stay in step,
  * and the shared vocabulary below is the contract between them.
  *

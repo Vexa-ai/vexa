@@ -13,7 +13,7 @@ The list-view sort is now, in order:
 Drives the SHIPPED handlers over the in-memory fake (TestClient, offline). The fake mirrors the
 real ``SqlAlchemyTranscriptStore`` through the shared ``projection.list_order_key`` /
 ``LIST_PIN_STATUSES`` (the real store's SQL — ``meeting_event_time()`` + the status-pin expression
-— is the same key, see collector/adapters.py + MIGRATION-0005), so the ordering proven here is the
+— is the same key, see meeting/record/sql_list.py + MIGRATION-0005), so the ordering proven here is the
 shipped semantics. Internal enumeration (non-list_view) keeps created_at DESC — pinned separately.
 """
 from __future__ import annotations

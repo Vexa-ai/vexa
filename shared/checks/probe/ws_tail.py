@@ -6,7 +6,7 @@ stack proof already carries (``meetings/shared/deploy/compose/tests/_ws.py``) â€
 client. ``journey.sh`` starts it BEFORE spawning the bot, so live transcript frames are
 caught the moment the collector fans them out, and greps the JSONL afterwards.
 
-usage: ws_tail.py <gateway_url> <api_key> <platform> <native_id> <seconds> <out_file>
+usage: VEXA_API_KEY=<key> ws_tail.py <gateway_url> <platform> <native_id> <seconds> <out_file>
 
 Writes one JSON object per line (the ``subscribed`` ack first, then each frame).
 Exits 0 iff the subscribe ack arrived.
@@ -14,6 +14,7 @@ Exits 0 iff the subscribe ack arrived.
 from __future__ import annotations
 
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -22,7 +23,8 @@ HERE = Path(__file__).resolve()
 sys.path.insert(0, str(HERE.parents[3] / "meetings" / "shared" / "deploy" / "compose" / "tests"))
 from _ws import WS  # noqa: E402 â€” the reused stdlib WS client
 
-gateway, api_key, platform, native_id, seconds, out_file = sys.argv[1:7]
+gateway, platform, native_id, seconds, out_file = sys.argv[1:6]
+api_key = os.environ["VEXA_API_KEY"]  # not an argument: any process can read another's command line
 ws_url = gateway.replace("http://", "ws://").replace("https://", "wss://").rstrip("/")
 
 acked = False

@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
 # ── transcript-share mint bounds (`_share_payload`) ────────────────────────────────────────────
 # THE MODE SET IS CLOSED AND THAT IS THE SECURITY-RELEVANT ONE. `validate_transcript_grant`
-# (collector/adapters.py) applies the email allow-list only when `mode == "restricted"` — every
+# (sharing/grant.py) applies the email allow-list only when `mode == "restricted"` — every
 # other string, including a near-miss typo, is stored verbatim and read back as an OPEN share that
 # anyone authenticated can redeem. The failure is silent and it points the wrong way, so the value
 # is checked at the door instead of being trusted downstream.

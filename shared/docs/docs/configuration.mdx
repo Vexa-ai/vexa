@@ -25,7 +25,7 @@ are public.
 | `TRANSCRIBE_ENABLED` | `true` | Deployment-level default for a spawn's `transcribe_enabled` when `POST /bots` does not say. Resolution: **explicit request body wins** → else this env → else `true`. Set `false` for a deliberately no-STT deployment: bots spawn **capture-only** instead of answering 503. Leaving it **empty means `true`** — only an explicit `false`/`0`/`no`/`off` opts out. |
 | `RECORDING_ENABLED` | `true` | Deployment-level default for a spawn's recording when `POST /bots` does not say. Same empty-means-default rule as above. |
 | `BOT_ALONE_SILENCE_WINDOW_MS` | `600000` | Active-phase remote-audio silence window before the bot leaves with `completed(left_alone)`. Forwarded to spawned bots. A request's `automatic_leave.max_time_left_alone` overrides it. |
-| `BOT_MAX_ACTIVE_MS` | `14400000` | Longest time a bot stays active in one meeting, in milliseconds (4 hours). Past it the meeting ends as `completed(max_bot_time_exceeded)`. Never shorter than the silence, lobby and nobody-joined timeouts plus a minute. Raise `MEETING_TOKEN_TTL_SECONDS` (meeting-api, default `18000`, 5 hours) with it: a bot whose token has run out can no longer upload or report. Forwarded to spawned bots. Helm: `runtime.maxActiveMs`. |
+| `BOT_MAX_ACTIVE_MS` | `14400000` | Longest time a bot stays active in one meeting, in milliseconds (4 hours). Past it the meeting ends as `completed(max_bot_time_exceeded)`. Never shorter than the silence, lobby and nobody-joined timeouts plus a minute. Raise `MEETING_TOKEN_TTL_SECONDS` (meeting-api, default `18000`, 5 hours) with it: a bot whose token has run out can no longer upload or report. A request's `automatic_leave.max_bot_time` can only shorten it. Forwarded to spawned bots. Helm: `runtime.maxActiveMs`. |
 | `RUNTIME_STOPPED_RETENTION_SEC` | `0` | How long, in seconds, a finished meeting bot keeps its exited container before the runtime removes it together with its logs. `0` leaves exited containers in place. |
 | `BOT_SPEAKER_MIN_AUDIO_SEC` | `2` | Google Meet minimum audio window before submitting to STT. Lower values reduce first-transcript latency but increase request frequency. |
 | `BOT_SPEAKER_SUBMIT_INTERVAL_SEC` | `2` | Google Meet speaker-stream submission interval. |
@@ -52,6 +52,12 @@ are public.
 | `DISCORD_BOT_IMAGE`, `DISCORD_TOKEN`, `DISCORD_USERS` | (unset) | The [Discord bot](/how-to/discord): its image, the bot token of your Discord application, and who may send it (user ids, comma-separated, or `*`). With `DISCORD_USERS` unset Discord is off. |
 | `VEXA_NEXTCLOUD_HOSTS`, `NEXTCLOUD_BOT_USER`, `NEXTCLOUD_BOT_PASSWORD`, `NEXTCLOUD_TALK_USERS` | (unset) | [Nextcloud Talk](/how-to/send-a-bot): the hosts, the Nextcloud user every Talk bot signs in as (an app password), and who may send it (user ids, comma-separated, or `*`). With `NEXTCLOUD_TALK_USERS` unset Nextcloud Talk is off. |
 
+Some settings that are off by default are described where they are used: `TRANSCRIPTION_HEALTH_PROBE` and
+`VEXA_CHECK_SAVED_STT` in [Use a custom STT endpoint](/how-to/custom-stt), `VEXA_LIVE_FULL_DRAFTS` in
+[Stream a transcript](/how-to/stream-transcript), `VEXA_BOT_FAILURE_LOGS` and `VEXA_RETRY_UNASKED_STOP` in
+[Completion reasons](/troubleshooting/completion-reasons#see-more-of-a-failed-run). The transcription service itself
+reads `WARMUP`: `true` runs one short transcription before it reports healthy.
+
 The STT service is the **GPU workload, deployed separately** from this stack — see
 [Deployment → Transcription](/deployment#transcription-the-separate-gpu-unit). The main stack
 stays GPU-free and reaches it over the network via the two variables above.
@@ -59,11 +65,10 @@ stays GPU-free and reaches it over the network via the two variables above.
 ### When the backend is wrong, you learn at configure time
 
 A URL or token that does not work is refused where you set it, not by an empty transcript hours
-later. The same live check runs at three surfaces, and all three name the same cause:
+later. The same live check runs at two surfaces, and both name the same cause:
 
 | Surface | What you see |
 |---|---|
-| Setup wizard — **Save & test** | Red with the endpoint's own status: `Token REJECTED by … (HTTP 401)` or `No transcriptions endpoint at … (HTTP 404)`. A green here means a bot will transcribe — the wizard verifies with the exact request a bot's first audio chunk makes. |
 | Boot log + `GET /health` | The `stt` capability row reads `misconfigured` with a `probe.reason`, instead of `configured`. A failing probe warns loudly but never blocks boot. |
 | `POST /bots` | `503` that says what is wrong (access refused, no credit, wrong address), **before** any meeting row is written — never a bot that joins and silently transcribes nothing. |
 
@@ -148,7 +153,10 @@ redirect this operator callback. Leave all of these unset for the stock OSS beha
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `ADMIN_TOKEN` | none — you must set it | Admin API key (`X-Admin-API-Key`) — mints users and tokens (meeting-api reads it as `ADMIN_TOKEN`, admin-api as `ADMIN_API_TOKEN`). meeting-api derives the key that signs every per-spawn MeetingToken from it and never signs with it directly. Never a value published in this repository: the services refuse to boot on one. |
+| `ADMIN_TOKEN` | none — you must set it | Admin API key (`X-Admin-API-Key`) — mints users and tokens (admin-api reads it as `ADMIN_API_TOKEN`). It signs nothing. Never a value published in this repository: the services refuse to boot on one. Leaked? See [Replacing a leaked key](#replacing-a-leaked-key). |
+| `MEETING_TOKEN_SECRET` | none — generated at install; the old `ADMIN_TOKEN` on an upgrade | **meeting-api.** The key that signs the token of each bot is derived from it. With that token a bot reports its status and uploads its recording, and its transcript is accepted. Helm: `secrets.meetingTokenSecret`. |
+| `BOT_REDIS_PASSWORD_SECRET` | none — generated at install; the old `ADMIN_TOKEN` on an upgrade | **meeting-api.** The Redis password of each bot is derived from it. Helm: `secrets.botRedisPasswordSecret`. |
+| `RUNTIME_CALLBACK_SECRET` | none — generated at install; the old `RUNTIME_API_TOKEN` on an upgrade | **runtime, meeting-api.** Signs the events the runtime sends to meeting-api. Both must hold the same value. Helm: `secrets.runtimeCallbackSecret`. |
 | `INTERNAL_API_SECRET` | none — you must set it | Shared secret for service-to-service calls. |
 | `REDIS_PASSWORD` | none — you must set it (compose) | The bundled Redis's default-user password; the services connect with it inside their Redis URL, and no bot sees it. Compose's `redis` refuses to start without one (`make all` mints it; keep it URL-safe — `openssl rand -hex 32`); Helm generates one (`secrets.redisPassword`, or a `REDIS_PASSWORD` key in `secrets.existingSecretName`); Lite mints one per boot. |
 | `REDIS_WORKLOAD_ACL` | `per-workload` | **meeting-api.** What a spawned meeting bot connects to Redis as. `per-workload`: a Redis user of its own, limited to its own meeting's two channels and the transcript stream it appends to — defined at spawn and removed when it ends. `shared`: the service connection, only for a Redis that cannot define users (some managed services); every worker and bot can then read and write every other's keys, so set it only where every person on the instance trusts every other. With your own Redis, the services' user needs `ACL SETUSER` / `ACL DELUSER` / `ACL GETUSER`, and the server needs read-only key permissions (Redis 7+ or Valkey 7.2+, which every Vexa surface ships): on an older server no agent worker user is defined and its turn is refused, because a read-write user could rewrite the privacy marks and mount audience its own commit hold reads. Any other value refuses the boot of both services. |
@@ -171,7 +179,30 @@ Neither has a default any more. Both services **refuse to boot** on a placeholde
 `ADMIN_TOKEN` every value this repository ever shipped for it, such as `dev-admin-token` and
 `CHANGE_ME`): a value published in this repository is not a secret, and a stack running on one comes up green while
 anyone who read the repo can mint an API key for any account. Generate each with
-`openssl rand -hex 32` and set the same `ADMIN_TOKEN` on every service that shares the tier.
+`openssl rand -hex 32`.
+
+### Replacing a leaked key
+
+An installation that was upgraded to 1.0 keeps old values in the new keys, so that bots in a meeting are not cut off. Whoever has the old
+`ADMIN_TOKEN` can then also make a bot's token and its Redis password. Replace them together:
+
+| Leaked | Replace |
+|---|---|
+| `ADMIN_TOKEN` | `ADMIN_TOKEN`, `MEETING_TOKEN_SECRET` and `BOT_REDIS_PASSWORD_SECRET` |
+| `RUNTIME_API_TOKEN` | `RUNTIME_API_TOKEN` and `RUNTIME_CALLBACK_SECRET` |
+
+An installation that began with 1.0 has a value of its own in each, and needs only the leaked one replaced.
+
+**What it does to bots that are in a meeting.** With a new `MEETING_TOKEN_SECRET` their status reports and recording uploads are refused, and
+what they transcribe is dropped, until you send them again. With a new `BOT_REDIS_PASSWORD_SECRET` they can lose their connection to Redis. A new
+`RUNTIME_CALLBACK_SECRET` does not touch them, as long as the runtime and meeting-api get it together. So wait until `GET /bots/status` lists no
+bot, or stop them first. If the key is in the wrong hands now, do not wait: replace it and send the bots again. API keys of people keep working.
+
+- **Compose:** give each line in `meetings/shared/deploy/compose/.env` a new value from `openssl rand -hex 32`, then `make up`.
+- **Lite:** the same in `.env`, then `make lite`. The names are those of the tables. One of the new keys without a line there takes the value of the old
+  one, so add its line.
+- **Helm:** set the values above, or the keys in your own Secret, and run `helm upgrade`. In your own Secret `secrets.existingSecretKeys` says which key
+  each is read from: on an upgrade two of them may still point at `ADMIN_API_TOKEN` and one at `RUNTIME_API_TOKEN`, and then change with it.
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -374,8 +405,9 @@ Off unless a source is named: every bot then runs its image.
 | `BOT_HOT_S3_ENDPOINT` | `S3_ENDPOINT`, else AWS S3 | The object store's URL as meeting-api reaches it. |
 | `BOT_HOT_S3_BOT_ENDPOINT` | the URL above | The object store's URL as bots reach it, when that is another one. |
 | `BOT_HOT_S3_REGION` | `us-east-1` | The region requests and links are signed for. |
+| `RUNTIME_K8S_BOT_KEYS_CONFIGMAP` | empty (bots keep the list in their image) | runtime, Kubernetes only: the ConfigMap that holds the keys meeting bots trust for signed bundles. Helm: `runtime.botKeysConfigMap`. Without the chart, give the runtime `get` on it. A value that is not a Kubernetes object name stops the runtime's start. On Docker and Lite the list is the one in the bot's image. |
 
-On Kubernetes, set them in `meetingApi.extraEnv`, the two keys from a Secret.
+On Kubernetes, set those of meeting-api in `meetingApi.extraEnv`, the two keys from a Secret.
 
 ## External flows engine
 

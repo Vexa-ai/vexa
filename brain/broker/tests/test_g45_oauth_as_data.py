@@ -1,4 +1,4 @@
-"""G45: a package declares a person's OAuth account as data, `credential.oauth2`, for any client in broker.v1's allow-list;
+"""A package declares a person's OAuth account as data, `credential.oauth2`, for any client in broker.v1's allow-list;
 the broker holds it to that client's allow-list on this deployment (oauth_clients.v1) instead of a pin per Connection.
 
 Google Calendar and Gmail run on the same Google client, each with its own scopes; the live google-calendar node (as the
@@ -108,7 +108,7 @@ G, M = "https://www.googleapis.com/auth/", "https://graph.microsoft.com/"
                                    G + "gmail.send", G + "chat.messages", G + "chat.spaces", G + "calendar", G + "calendar.events", "https://mail.google.com/",
                                    G + "GMAIL.READONLY"])
 def test_google_scopes_are_an_allow_list(scope):
-    """G45 review 2: each client's scopes are enumerated; anything else is refused, not only `.send`"""
+    """each client's scopes are enumerated; anything else is refused, not only `.send`"""
     assert cx.fits(_gmail(scopes=[G + "gmail.readonly", scope])) == "oauth2 scopes"
 
 
@@ -129,7 +129,7 @@ def test_the_contracts_scope_lists_are_the_brokers():
 
 
 def test_one_connection_cannot_ask_for_anothers_scopes_or_call_its_api():
-    """G45 review 4: Calendar and Gmail share the Google client; each is held to its own name's scopes and paths"""
+    """Calendar and Gmail share the Google client; each is held to its own name's scopes and paths"""
     cal = copy.deepcopy(CALENDAR)
     cal["credential"]["oauth2"]["scopes"].append(G + "gmail.readonly")         # within the client's ceiling, not the name's
     assert cx.fits(cal) == "" and cx.held(cal, CLIENTS) == "oauth2 scopes over the ceiling"
@@ -197,7 +197,7 @@ def test_a_send_is_refused_and_nothing_leaves(mail):
 SENDING = ["/gmail/v1/users/me/messages/send", "/gmail/v1/users/me/drafts/send", "/v1.0/me/sendMail",
            "/v1.0/me/messages/m1/reply", "/v1.0/me/messages/m1/replyAll", "/v1.0/me/messages/m1/forward",
            "/v1/things:send", "/v1/x/SEND",
-           # G45 review 3: after a dot, batches, chats and channels, forwarding and inbox rules
+           # after a dot, batches, chats and channels, forwarding and inbox rules
            "/v1.0/me/microsoft.graph.sendMail", "/v1.0/me/messages/m1/microsoft.graph.send", "/v1.0/me/messages/m1/microsoft.graph.forward",
            "/batch/gmail/v1", "/v1.0/$batch", "/v1.0/%24batch", "/v1.0/%2524batch", "/v1.0/me/chats/c1/messages",
            "/v1.0/teams/t1/channels/c1/messages", "/v1.0/chats/c1/messages/m1/replies",
@@ -252,7 +252,7 @@ def test_a_path_that_only_looks_like_sending_is_kept(path):
     assert declared_call.fill(path, {}, set()) == path
 
 
-# ---- dot segments (G45 re-review 1): the path sent is the path checked -----------------------------------------------------------
+# ---- dot segments: the path sent is the path checked -----------------------------------------------------------
 CLIMB = "/calendar/v3/../../gmail/v1/users/me/messages"
 
 
@@ -362,7 +362,7 @@ def test_a_microsoft_client_file_wider_than_broker_v1_stops_the_boot(tmp_path):
     f = tmp_path / "clients.json"
     for bad in ({**MICROSOFT, "authorize": ["https://login.microsoftonline.com/contoso/oauth2/v2.0/authorize"]},
                 {**MICROSOFT, "scopes": ["https://graph.microsoft.com/Mail.Send"]},
-                {**MICROSOFT, "unechoed": ["offline_access", "openid"]}):                      # G45 review 6: unechoed within the ceiling
+                {**MICROSOFT, "unechoed": ["offline_access", "openid"]}):                      # unechoed within the ceiling
         f.write_text(json.dumps({"contract": "oauth_clients.v1", "clients": {"microsoft": bad}}))
         with pytest.raises(ValueError):
             cx.load_oauth_clients(str(f))

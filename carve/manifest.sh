@@ -6,11 +6,11 @@
 # =============================================================================
 
 # Source monorepo + the source branch to carve from
-export MONO="${MONO:-/home/dima/vexa-0.12}"
+export MONO="${MONO:-$HOME/vexa}"
 export SRC_BRANCH="${SRC_BRANCH:-0.12}"
 
 # Published open-core repo (local clone) + its GitHub remote
-export CARVE="${CARVE:-/home/dima/vexa-core}"
+export CARVE="${CARVE:-$HOME/vexa-core}"
 export CARVE_REMOTE="${CARVE_REMOTE:-https://github.com/Vexa-ai/vexa-core.git}"
 
 # --- INCLUDE: the open-core allowlist (paths relative to MONO) ---------------
@@ -29,10 +29,7 @@ export CARVE_INCLUDE=(
   meetings/runtime
   meetings/shared
   meetings/transcription
-  # the deployment files whole (meetings/shared/deploy, and what is left in deploy/): compose, helm, lite, bin.
-  # carving only compose+transcription was a mistake — the chart and the single-container image
-  # are part of the contribution.
-  deploy
+  # meetings/shared brings the deployment files whole: compose, helm and lite.
   Makefile
   meetings/clients/python
   # meetings/clients/transcript-rendering: shared transcript state library (published as
@@ -64,7 +61,7 @@ export CARVE_INCLUDE=(
 # personal-infra files are surfaced by propose.sh for per-file sign-off, not
 # auto-dropped here.
 export CARVE_EXCLUDE=(
-  # [approved A] personal-infra runbooks (ssh bbb / /home/dima rig) — no external value
+  # [approved A] runbooks that name one person's machines: of no use to anyone else
   meetings/shared/checks/eval/BASELINE.md
   meetings/shared/checks/eval/src/read-redis-transcript.mjs
   meetings/bot/eval/README.md
@@ -75,7 +72,7 @@ export CARVE_EXCLUDE=(
 # never auto-removing. The human approves: sanitize (keep) or add to CARVE_EXCLUDE.
 # High-signal only: personal paths/hosts, internal hostnames, refs to dropped dirs.
 # Deliberately NOT flagging 127.0.0.1/0.0.0.0/169.254/private-CIDR bind+test IPs (legit).
-export CARVE_FLAG_PATTERNS='/home/dima|ssh bbb|\.env\.local|transcription\.vexa\.ai|clients/dashboard'
+export CARVE_FLAG_PATTERNS='/(home|Users)/[a-z]+/|ssh [a-z0-9-]+ |\.env\.local|transcription\.vexa\.ai|clients/dashboard'
 
 # --- Identity normalization (placeholder authors → real identities) ----------
 export CARVE_MAILMAP="$MONO/carve/mailmap.txt"
@@ -84,7 +81,7 @@ export CARVE_MAILMAP="$MONO/carve/mailmap.txt"
 # Each line: "<override-file-under-carve/overrides/>  <dest-path-in-carve>"
 export CARVE_OVERRIDES=(
   bot-eval-README.md:meetings/bot/eval/README.md
-  # De-robot the Vexum surface (vexa-platform#239): docs.core.vexa.ai stays up for
+  # De-robot the Vexum surface: docs.core.vexa.ai stays up for
   # humans, invisible to robots. These four files + the docs.json seo transform in
   # transform.sh are PROJECTION-ONLY — they must never appear in the mono's shared/docs/docs
   # (they would noindex docs.vexa.ai).

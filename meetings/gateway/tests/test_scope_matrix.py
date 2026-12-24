@@ -1,8 +1,8 @@
 """The per-route scope matrix, and the deny-by-default guard that keeps it complete.
 
 Motivated by the rc.18 documented-API sweep against staging: a key holding ONLY the
-``browser`` scope returned 201 on ``POST /bots`` and scheduled a real bot container
-(``mtg-90011-7c9e8908``), then stopped it with ``DELETE``. Same hole on ``GET /bots``,
+``browser`` scope returned 201 on ``POST /bots`` and scheduled a real bot container,
+then stopped it with ``DELETE``. Same hole on ``GET /bots``,
 ``/bots/status``, ``/bots/{p}/{n}/chat``, ``/user/webhook`` and ``/user/calendar``, while
 ``/meetings``, ``/transcripts/*`` and ``/recordings`` refused it correctly — the mechanism existed
 and those routes simply were not using it.

@@ -1,8 +1,8 @@
 #!/bin/bash
-# shared/deploy/nsucheck.sh · install and upgrade as a NON-superuser admin, shaped like production's (LOGIN CREATEROLE CREATEDB BYPASSRLS,
+# shared/deploy/proofs/nsucheck.sh · install and upgrade as a NON-superuser admin, shaped like production's (LOGIN CREATEROLE CREATEDB BYPASSRLS,
 # owner of the empty database, not superuser). In plain containers, capped, uniquely named, removed on exit, self-delete timer.
-#   shared/deploy/nsucheck.sh snap <dir>   (where git is) the tree of the previous schema step (PREV below) into <dir>
-#   shared/deploy/nsucheck.sh run  <dir>   as the admin: install with the previous step's image (FIRST_ADMIN up to step 53, FIRST_OPERATOR_EMAIL after), migrate again with it,
+#   shared/deploy/proofs/nsucheck.sh snap <dir>   (where git is) the tree of the previous schema step (PREV below) into <dir>
+#   shared/deploy/proofs/nsucheck.sh run  <dir>   as the admin: install with the previous step's image (FIRST_ADMIN up to step 53, FIRST_OPERATOR_EMAIL after), migrate again with it,
 #        migrate with this tree's image (moves one step), migrate again (a no-op), verify as the admin and as core_verify, the API as
 #        core_app ready at this step. Also: the admin is not a superuser, core_app holds no role, no login gained CREATE on the database.
 # PGIMAGE (default postgres:17.12). Exit 0 = PASS. Result: results/deploy/nsucheck.log

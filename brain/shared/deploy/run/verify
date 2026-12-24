@@ -10,7 +10,7 @@ if rep=$(P -F' ' -c "SELECT name, faults FROM core_report.verify_report()" 2>/de
     if [ "$f" = synchronous_commit ]; then
       [ "$n" = 0 ] && echo "verify: database synchronous_commit = on" || { echo "verify: FAULT: the database does not set synchronous_commit = on"; bad=1; }
     elif [ "$f" = core_ended_grants ]; then
-      echo "verify: $f $n (listed: grants an ended identity gave stay in force, C16)"
+      echo "verify: $f $n (listed: grants an ended identity gave stay in force)"
     elif [ "$n" = 0 ]; then echo "verify: $f ok (0)"; else echo "verify: FAULT: $f = $n (rows that differ from what it re-derives)"; bad=1; fi
   done <<< "$rep"
   [ -n "$rep" ] || { echo "verify: FAULT: the report returned nothing"; bad=1; }

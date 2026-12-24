@@ -4,7 +4,7 @@ running node's `credential.provider`, made as its `credential.oauth2` says.
 
 Every route that could send or hand out a credential (the account reads, Gmail drafts, calendar
 events that mail guests, custom-service calls, custom secrets and OAuth applications, the
-preferences they read) was deleted on R21 (delete, not switch off); the
+preferences they read) is deleted, not switched off; the
 brain's Gmail is the per-Grant broker.v1 `/request` of `routes_request.py` and `brain_gmail.py`.
 `broker-routes.v1.json` lists every mounted route with its owner.
 

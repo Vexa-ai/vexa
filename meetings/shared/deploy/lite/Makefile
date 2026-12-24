@@ -7,7 +7,7 @@ LITE_MAKEFILE := $(abspath $(lastword $(MAKEFILE_LIST)))
 # containers (storage = versitygw, an S3 server that keeps recordings as plain files in a volume),
 # pulls/builds the all-in-one image, runs it with the process backend, and verifies the front doors.
 # The app image is lean; postgres and storage stay external.
-.PHONY: all up down init-db test env preflight help stt-smoke storage-up storage-where migrate-storage retired-settings
+.PHONY: all up down init-db test env preflight help stt-smoke storage-up storage-where migrate-storage retired-settings old-recordings
 
 # --- Paths ---
 ROOT       := $(shell git rev-parse --show-toplevel)
@@ -34,6 +34,8 @@ PG_VOLUME         ?= vexa-lite-pgdata
 # on first boot when .env sets none, and the gateway's identity key pair, so re-creating the container
 # keeps sign-in cookies valid and the same signing key.
 STATE_VOLUME      ?= vexa-lite-state
+# Where `up` and `down` put what only an older container holds (keep-old-files.sh). A new folder is made in it; empty: in your home.
+KEEP_IN           ?=
 HOST_GATEWAY_PORT   ?= 8056
 HOST_DASHBOARD_PORT  ?= 3001
 # The host address the two ports above are published on (the local STT has HOST_STT_BIND). Empty: every interface. 127.0.0.1: this
@@ -211,10 +213,13 @@ migrate-storage: preflight storage-up
 ## MEETING_TOKEN_SECRET and BOT_REDIS_PASSWORD_SECRET get a value of their own when they are empty; with
 ## a kept one they stay empty, and the container gives them the admin key's value.
 ##
+## Before it removes a container it runs keep-old-files.sh: up to 0.14 the agent's workspaces and the Redis store
+## were in the container and in no volume. KEEP_IN names the folder for the copies.
+##
 ## Note this recipe does NOT `-e` the spawn-default flags (TRANSCRIBE_ENABLED/RECORDING_ENABLED);
 ## they ride `--env-file`, where an empty value must keep the default. That is enforced in code
 ## (bot_spawn/env_flags.py), not here — compose's `${VAR:-true}` has no `--env-file` equivalent.
-up: preflight retired-settings storage-up
+up: preflight retired-settings old-recordings storage-up
 	@set -e; \
 	docker network inspect $(NETWORK) >/dev/null 2>&1 || docker network create $(NETWORK) >/dev/null; \
 	envv() { grep -E "^$$1=" $(ENV_FILE) 2>/dev/null | head -1 | cut -d= -f2- | sed -E 's/[[:space:]]+#.*$$//; s/[[:space:]]+$$//'; }; \
@@ -283,6 +288,7 @@ up: preflight retired-settings storage-up
 		echo "  ✓ local STT ready — routing transcription to $$TX_URL (model $(WHISPER_MODEL))"; \
 	fi; \
 	echo "Starting Vexa Lite ($$IMG)..."; \
+	KEEP_IN="$(KEEP_IN)" $(ROOT)/meetings/shared/deploy/lite/keep-old-files.sh $(APP_CONTAINER); \
 	docker rm -f $(APP_CONTAINER) 2>/dev/null || true; \
 	docker run -d --name $(APP_CONTAINER) --shm-size=2g --network $(NETWORK) --restart unless-stopped \
 		--security-opt seccomp="$(ROOT)/meetings/runtime/vexa_runtime/backends/process/seccomp-userns.json" \
@@ -301,6 +307,13 @@ up: preflight retired-settings storage-up
 	for i in $$(seq 1 36); do curl -sf -o /dev/null http://localhost:$(HOST_GATEWAY_PORT)/health 2>/dev/null && break; sleep 5; done; \
 	echo "  ✓ Vexa Lite running"
 	@$(MAKE) --no-print-directory -f $(LITE_MAKEFILE) storage-where
+
+## old-recordings — stop before the new storage is made while the recordings of an older Lite are still in MinIO
+## (../storage/old-install.sh). OLD_RECORDINGS=leave starts without them.
+OLD_RECORDINGS ?=
+old-recordings: preflight
+	@OLD_RECORDINGS="$(OLD_RECORDINGS)" $(ROOT)/meetings/shared/deploy/storage/old-install.sh $(ENV_FILE) $(LEGACY_MINIO_VOLUME) $(STORAGE_VOLUME) \
+		"make -C meetings/shared/deploy/lite migrate-storage" "make lite"
 
 ## retired-settings — name a setting that is still given and does nothing, and the one to use.
 retired-settings:
@@ -350,6 +363,7 @@ test:
 ## A MinIO sidecar left by an older Lite (LEGACY_MINIO_CONTAINER) and its volume are not touched.
 down:
 	@echo "Stopping Vexa Lite..."
+	@KEEP_IN="$(KEEP_IN)" $(ROOT)/meetings/shared/deploy/lite/keep-old-files.sh $(APP_CONTAINER)
 	@docker rm -f $(APP_CONTAINER) $(PG_CONTAINER) $(STORAGE_CONTAINER) $(WHISPER_CONTAINER) 2>/dev/null || true
 	@docker network rm $(NETWORK) 2>/dev/null || true
 	@echo "  ✓ Stopped (data volumes kept)"

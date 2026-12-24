@@ -2,7 +2,7 @@
 `auto_join_tick(...)` while the `publish_status` function it referenced had been deleted by
 commit 1699aa3ac ("bot_name: no fourth store") — the commit correctly folded the two
 `fetch_bot_context` builders into one `_bot_context_fetcher()` helper but dropped
-`publish_status` entirely even though `_tick()` still names it. On the running dogfood stack
+`publish_status` entirely even though `_tick()` still names it. On a running stack
 every `_auto_join_loop` sweep raised `NameError: name 'publish_status' is not defined` inside
 `_tick()`, so calendar auto-join has been silently dead since the commit landed.
 

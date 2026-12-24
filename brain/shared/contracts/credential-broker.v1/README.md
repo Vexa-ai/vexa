@@ -1,81 +1,31 @@
 # credential-broker.v1 — the Connections broker wire
 
-The contract between the credential broker (`core/agent/services/credential-broker`) and its four
+The contract between the credential broker (here `brain/broker`) and its four
 callers: agent-api's Connections routes (role `agent`), agent-api's Git credential store (role
 `git`), the terminal's server-side Connections routes (role `human`), and meeting-api's bot-account
 store (role `bots`, ADR-0049).
 
-> **SEALED** — pinned in `contracts.seal.json`; changes ride the human contract review
-> (`pnpm seal:contracts` re-pins the hash).
+> **SEALED**: a change to it is reviewed by a person, and the seal is written again.
 
-> **Two copies of this contract id exist in the repository.** `core/agent/contracts/credential-broker.v1` is the one the
-> repository's own seal pins, and the one agent-api, the terminal and meeting-api are built against. This copy is the wire of the
-> broker under `brain/broker`, which is a later revision of the same service (it adds the hook routes, the sensor grants and
-> the connections erase route) and is pinned by `brain/broker.seal.json`. They keep one id because both are `credential-broker.v1`
-> on the wire: the callers' role names, the assertion format and the routes they share are the same, and the id is bound into
-> every stored credential's encryption (`store.py`), so renaming this copy would make stored credentials unreadable. Until the two
-> services are one, a change to a shared route is made in both copies.
-
-> **Two copies of this contract id exist in the repository.** `core/agent/contracts/credential-broker.v1` is the one the
-> repository's own seal pins, and the one agent-api, the terminal and meeting-api are built against. This copy is the wire of the
-> broker under `brain/broker`, which is a later revision of the same service (it adds the hook routes, the sensor grants and
-> the connections erase route) and is pinned by `brain/broker.seal.json`. They keep one id because both are `credential-broker.v1`
-> on the wire: the callers' role names, the assertion format and the routes they share are the same, and the id is bound into
-> every stored credential's encryption (`store.py`), so renaming this copy would make stored credentials unreadable. Until the two
-> services are one, a change to a shared route is made in both copies.
-
-> **Two copies of this contract id exist in the repository.** `core/agent/contracts/credential-broker.v1` is the one the
-> repository's own seal pins, and the one agent-api, the terminal and meeting-api are built against. This copy is the wire of the
-> broker under `brain/broker`, which is a later revision of the same service (it adds the hook routes, the sensor grants and
-> the connections erase route) and is pinned by `brain/broker.seal.json`. They keep one id because both are `credential-broker.v1`
-> on the wire: the callers' role names, the assertion format and the routes they share are the same, and the id is bound into
-> every stored credential's encryption (`store.py`), so renaming this copy would make stored credentials unreadable. Until the two
-> services are one, a change to a shared route is made in both copies.
-
-> **Two copies of this contract id exist in the repository.** `core/agent/contracts/credential-broker.v1` is the one the
-> repository's own seal pins, and the one agent-api, the terminal and meeting-api are built against. This copy is the wire of the
-> broker under `brain/broker`, which is a later revision of the same service (it adds the hook routes, the sensor grants and
-> the connections erase route) and is pinned by `brain/broker.seal.json`. They keep one id because both are `credential-broker.v1`
-> on the wire: the callers' role names, the assertion format and the routes they share are the same, and the id is bound into
-> every stored credential's encryption (`store.py`), so renaming this copy would make stored credentials unreadable. Until the two
-> services are one, a change to a shared route is made in both copies.
-
-> **Two copies of this contract id exist in the repository.** `core/agent/contracts/credential-broker.v1` is the one the
-> repository's own seal pins, and the one agent-api, the terminal and meeting-api are built against. This copy is the wire of the
-> broker under `brain/broker`, which is a later revision of the same service (it adds the hook routes, the sensor grants and
-> the connections erase route) and is pinned by `brain/broker.seal.json`. They keep one id because both are `credential-broker.v1`
-> on the wire: the callers' role names, the assertion format and the routes they share are the same, and the id is bound into
-> every stored credential's encryption (`store.py`), so renaming this copy would make stored credentials unreadable. Until the two
-> services are one, a change to a shared route is made in both copies.
-
-> **Two copies of this contract id exist in the repository.** `core/agent/contracts/credential-broker.v1` is the one the
-> repository's own seal pins, and the one agent-api, the terminal and meeting-api are built against. This copy is the wire of the
-> broker under `brain/broker`, which is a later revision of the same service (it adds the hook routes, the sensor grants and
-> the connections erase route) and is pinned by `brain/broker.seal.json`. They keep one id because both are `credential-broker.v1`
-> on the wire: the callers' role names, the assertion format and the routes they share are the same, and the id is bound into
-> every stored credential's encryption (`store.py`), so renaming this copy would make stored credentials unreadable. Until the two
-> services are one, a change to a shared route is made in both copies.
-
-> **Two copies of this contract id exist in the repository.** `core/agent/contracts/credential-broker.v1` is the one the
-> repository's own seal pins, and the one agent-api, the terminal and meeting-api are built against. This copy is the wire of the
-> broker under `brain/broker`, which is a later revision of the same service (it adds the hook routes, the sensor grants and
-> the connections erase route) and is pinned by `brain/broker.seal.json`. They keep one id because both are `credential-broker.v1`
-> on the wire: the callers' role names, the assertion format and the routes they share are the same, and the id is bound into
-> every stored credential's encryption (`store.py`), so renaming this copy would make stored credentials unreadable. Until the two
-> services are one, a change to a shared route is made in both copies.
+> **Two copies of this contract id exist in the repository.** `meetings/shared/contracts/credential-broker.v1` is
+> the one the services under `meetings` are built against, pinned in `meetings/shared/checks/seals/contracts.json`. This copy is the wire
+> of the broker under `brain/broker`, a later revision of the same service (it adds the hook routes, the sensor grants and the
+> connections erase route), and is pinned by `brain/shared/checks/seals/broker.seal.json`. They keep one id because both are
+> `credential-broker.v1` on the wire: the callers' role names, the assertion format and the routes they share are the same, and
+> the id is bound into every stored credential's encryption (`store.py`), so renaming this copy would make stored credentials
+> unreadable. Until the two services are one, a change to a shared route is made in both copies.
 
 ## Surface
 
 | File | What it is |
 |---|---|
 | `credential-broker.schema.json` | `$defs` for the signed assertion and every request and response body, plus `x-routes`: each route's method, path, the roles allowed to call it, and its body shapes |
-| `assertion.py` | the canonical Python signer and verifier, stdlib only. Vendored verbatim into agent-api (`control_plane/broker_assertion.py`), the broker (`credential_broker/assertion.py`) and meeting-api (`meeting_api/bot_accounts/broker_assertion.py`); `gate:fact-parity` fails on a differing byte |
-| `golden/` | one vector per shape and case; `SignedAssertionVector.*` are deterministic signing vectors both language bindings must reproduce |
+| `assertion.py` | the canonical Python signer and verifier, stdlib only. Vendored verbatim into agent-api (`control_plane/broker_assertion.py`), the broker (`vexa_broker/assertion.py`) and meeting-api (`meeting_api/bot_accounts/broker_assertion.py`); `gate:fact-parity` fails on a differing byte |
+| `golden/` | one vector per shape and case; `SignedAssertionVector.*` are deterministic signing vectors every signer must reproduce |
 | `validate.mjs` | `gate:schema`: goldens ≡ schema, routes resolve, and the signing vectors re-derive with `node:crypto` |
 
-The TypeScript binding is `clients/terminal/src/app/api/connections/assertion.ts`. It is tested
-against the same `SignedAssertionVector` goldens, so the two languages are held to one wire by
-three derivations: Python, TypeScript and this validator.
+The wire is held by two derivations of the same `SignedAssertionVector` goldens: `assertion.py` in Python
+and this validator in JavaScript. A signer in another language is tested against those goldens too.
 
 ## The assertion
 

@@ -40,7 +40,7 @@ def build_router(store: TranscriptStore, redis: RedisBus, deletion: MeetingDelet
     # --- POST /meetings → CREATE a PLANNED meeting (intent status, NO bot spawned). The user plans a
     # meeting ahead of time — with or without a meeting link, with or without a time. Status starts at
     # `scheduled` (time given) or `idle`. A later POST /bots for the same (platform, native) CLAIMS the
-    # row in place (bot_spawn.create_meeting_guarded), so the plan, its workspace bind, and the eventual
+    # row in place (bots.spawn create_meeting_guarded), so the plan, its workspace bind, and the eventual
     # transcript share ONE row. Link-less plans use platform='unknown' + NULL native id and are addressed
     # by ROW id (PATCH/DELETE below). ---
     @router.post("/meetings", status_code=201)

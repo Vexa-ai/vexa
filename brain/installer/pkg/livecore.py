@@ -64,7 +64,7 @@ def commit_of(path, marker):
     """the first commit in which core/<path> holds the marker, or None"""
     if (path, marker) not in _COMMIT:
         rc, out = git("log", "--format=%H", "--reverse", "-S" + marker, "HEAD", "--", "core/" + path,
-                      ":(top)core/brain/core/" + path, ":(top)core/" + path)   # and where core/ was before it moved, for its history
+                      ":(top)core/brain/core/" + path, ":(top)core/" + path)   # core/brain/core and core/ at the top: its earlier places, so its history is found
         _COMMIT[(path, marker)] = out.splitlines()[0] if rc == 0 and out else None
     return _COMMIT[(path, marker)]
 

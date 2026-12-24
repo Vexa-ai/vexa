@@ -11,7 +11,7 @@ open(os.path.join(D, "keys", "store.key"), "w").write(secrets.token_hex(32) + "\
 pem_pub = lambda k: k.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
 gw = Ed25519PrivateKey.generate()
 open(os.path.join(D, "keys", "gateway.pub"), "wb").write(pem_pub(gw))
-# STAND ONLY: the gateway's private half, so the witness can sign an agent-role identity (R21 route checks)
+# STAND ONLY: the gateway's private half, so the witness can sign an agent-role identity (the checks of deleted routes)
 open(os.path.join(D, "gateway.key"), "wb").write(gw.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
                                                                 serialization.NoEncryption()))
 core = Ed25519PrivateKey.generate()

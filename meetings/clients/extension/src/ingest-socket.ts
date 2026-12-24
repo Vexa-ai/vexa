@@ -2,7 +2,7 @@
  * How the capture.v1 ingest WebSocket is opened — where the API key goes.
  *
  * A browser `WebSocket` cannot set a header, so the key rides the subprotocol list the
- * gateway's ws.v1 § Connect defines (core/gateway/.../ws_auth.py):
+ * gateway's ws.v1 § Connect defines (meetings/gateway/vexa_gateway/admission/ws_auth.py):
  *
  *     new WebSocket(url, ['vexa.v1', 'vexa.key.' + key])
  *

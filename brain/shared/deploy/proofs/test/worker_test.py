@@ -260,7 +260,7 @@ VT = token(viewer); call("POST", "/v1/node", {"id": viewer, "body": {"kind": "Pe
 link(viewer, a7, "see")
 vr = facts(a7, lambda f: f["source"] == "worker" and f["body"].get("kind") == "run", tok=VT)
 hidden = facts(a7, lambda f: f["source"] == "worker" and f["body"].get("kind") != "run", tok=VT)
-C.add("A4 and only the run record: the worker's other notes stay with those who may change it (its answers sit on the item, W3)",
+C.add("A4 and only the run record: the worker's other notes stay with those who may change it (its answers sit on the item)",
       not hidden and answers(a7) and not facts(a7, lambda f: f["body"].get("kind") == "answer"), hidden)
 C.add("A4 the last run {state, reason, at} is visible to whoever sees the automation", vr and vr[0]["body"]["state"] == "refused" and vr[0]["body"].get("reason") and vr[0]["body"].get("at"),
       ("viewer reads", call("GET", "/v1/node/%s?fact_kinds=run" % a7, tok=VT)[0], "op sees", len(runs(a7)), vr))
@@ -421,8 +421,8 @@ s2 = q(tok=ptk); s3 = q(field="v-v"); s4 = q(kind="change")
 C.add("S2 a caller who may not see the holder gets 404; a bad field or a grant kind is 400", s2[0] == 404 and s3[0] == 400 and s4[0] == 400, (s2, s3, s4))
 # ---- K1..K7 (25 Nov 2026): a group's key space, a hop, a multiplied copy, only-when-newer, past, close per minute ---------------
 LG = keyed("wt:%s:ledger" % NONCE, {"kind": "Group", "name": "ledger %s" % NONCE})     # the operator made it: core_in_group (a group is never filed)
-link(OP, LG, "member")   # a ledger group has members, as the billing group does: a key-space node's change is the group's alone (37-space-keys,
-                         # review), and the core keeps every node changeable by someone who can act, so a memberless group cannot hold it
+link(OP, LG, "member")   # a ledger group has members, as the billing group does: a key-space node's change is the group's alone (37-space-keys),
+                         # and the core keeps every node changeable by someone who can act, so a memberless group cannot hold it
 def space_node(key, b):
     st, r = call("POST", "/v1/batch", {"ops": [{"op": "node", "key": key, "space": LG, "body": b, "as": "n"},
                                                 {"op": "link", "src": "n", "dst": COLL, "kind": "in"}]}, tok=T)
@@ -507,7 +507,7 @@ C.add("K6 a close that needs reconciliation keeps the target open with its open 
 hook({"type": "run.ended", "run": "session:r2%s" % NONCE, "start": "2026-11-25T09:00:00Z", "end": "2026-11-25T09:05:10Z",
       "mode": "metered", "source": "own", "outcome": "ok"})
 rc3 = wait(lambda: (lambda b: b if b.get("state") == "closed" else None)(body(node(run2))), 30)
-C.add("K6 review fix #4: after a close that needed reconciliation, a correct close still lands (closed, not refused)",
+C.add("K6 after a close that needed reconciliation, a correct close still lands (closed, not refused)",
       bool(rc3) and rc3.get("state") == "closed", rc3 or body(node(run2)))
 hook({"type": "run.ended", "run": "session:%s" % NONCE, "start": "2026-11-25T09:00:00Z", "end": "2026-11-25T10:37:10Z",
       "mode": "metered", "source": "own", "outcome": "ok"})

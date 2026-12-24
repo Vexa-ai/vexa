@@ -231,7 +231,7 @@ RUN cd /app/gateway && PYTHONPATH=/app/gateway:/app/shared /opt/venvs/gateway/bi
 COPY meetings/clients/mcp/vexa_mcp /app/mcp/vexa_mcp
 RUN cd /app/mcp && PYTHONPATH=/app/mcp /opt/venvs/mcp/bin/python -c "import vexa_mcp.app"
 # meeting-api (PYTHONPATH=/app/meeting-api:/app/shared; repo_root walk-up == /app/meeting-api)
-COPY meetings/meeting-api/vexa_meeting_api /app/meeting-api/vexa_meeting_api
+COPY --exclude=**/tests meetings/meeting-api/vexa_meeting_api /app/meeting-api/vexa_meeting_api
 COPY meetings/shared/contracts/invocation.v1/invocation.schema.json /app/meeting-api/meetings/shared/contracts/invocation.v1/invocation.schema.json
 COPY meetings/bot/modules/join/src/join-policy.bounds.json /app/meeting-api/meetings/bot/modules/join/src/join-policy.bounds.json
 COPY meetings/bot/hot/settings.bounds.json /app/meeting-api/meetings/bot/hot/settings.bounds.json
@@ -240,7 +240,6 @@ COPY meetings/shared/contracts/lifecycle.v1/lifecycle.schema.json   /app/meeting
 COPY meetings/shared/contracts/webhook.v1/webhook.schema.json       /app/meeting-api/meetings/shared/contracts/webhook.v1/webhook.schema.json
 COPY meetings/shared/contracts/transcription-language.v1/catalog.json /app/meeting-api/meetings/shared/contracts/transcription-language.v1/catalog.json
 COPY meetings/shared/contracts/runtime.v1/runtime.schema.json        /app/meeting-api/meetings/shared/contracts/runtime.v1/runtime.schema.json
-COPY meetings/shared/contracts/schedule.v1/schedule.schema.json      /app/meeting-api/meetings/shared/contracts/schedule.v1/schedule.schema.json
 COPY meetings/meeting-api/routes.v1.json                                 /app/meeting-api/meetings/meeting-api/routes.v1.json
 COPY meetings/meeting-api/mcp.tools.v1.json                             /app/meeting-api/meetings/meeting-api/mcp.tools.v1.json
 

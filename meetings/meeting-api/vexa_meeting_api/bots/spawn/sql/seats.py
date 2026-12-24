@@ -206,7 +206,7 @@ class SqlSeats:
             spawns for the SAME user SERIALIZE through this txn (the lock auto-releases at commit/
             rollback). With the lock held, the dedup query + cap COUNT + INSERT see a stable snapshot.
           * a unique partial index on active rows (``uq_meeting_active_user_platform_native`` — see
-            sessions/models.py) as the DB-level backstop: if a racing transaction (or a different
+            meeting/tables/models.py) as the DB-level backstop: if a racing transaction (or a different
             meeting-api process not covered by THIS advisory lock) inserted a duplicate active row, the
             INSERT's commit raises ``IntegrityError`` → mapped to ``DuplicateMeeting``.
         """

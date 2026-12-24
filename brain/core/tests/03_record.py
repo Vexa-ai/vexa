@@ -105,7 +105,7 @@ def one_op(r, conn, live, cnt, lo=None):
             n = run(caller, "INSERT INTO link (src, dst, kind, until) VALUES (%s, %s, %s, %s)", (k[0], k[2], k[1], u), c=conn)
             live[k] = u; cnt["add"] += n
     except (psycopg.errors.UniqueViolation, psycopg.errors.CheckViolation, psycopg.errors.InsufficientPrivilege):
-        refused["n"] += 1   # + step 15's rule refusals (R5, R6)           # a duplicate (concurrent writers) or a cycle: nothing changed, nothing to record
+        refused["n"] += 1   # + step 15's rule refusals           # a duplicate (concurrent writers) or a cycle: nothing changed, nothing to record
 t0 = time.time(); done = 0
 while done < 2000:
     b4 = sum(cnt.values()); one_op(rnd, app, live, cnt); done += 1 if sum(cnt.values()) > b4 else 0

@@ -100,7 +100,7 @@ C.add("GET /v1/nodes/<id> is not this door", call("GET", "/v1/nodes/" + roots[0]
 t0 = time.time(); call("GET", "/v1/nodes?ids=%s&ends=1" % ",".join(roots), tok=ta); one = time.time() - t0
 t0 = time.time(); [call("GET", "/v1/node/%s?ends=1" % r, tok=ta) for r in roots]; four = time.time() - t0
 print("cost: one /v1/nodes %.1f ms, 4 /v1/node %.1f ms" % (one * 1000, four * 1000))
-# a budget for the whole answer (found in review): each node is read within the room left; the first one cut stops the read, the rest unread, in order
+# a budget for the whole answer: each node is read within the room left; the first one cut stops the read, the rest unread, in order
 fat = [node(ta, {"kind": "Document", "name": "fat%d" % i, "text": "x" * (2 << 20)}) for i in range(10)]
 st, d = call("GET", "/v1/nodes?ids=" + ",".join(fat), tok=ta)
 got = [n["id"] for n in d.get("nodes", [])]; un = d.get("unread", [])

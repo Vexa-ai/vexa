@@ -1,7 +1,7 @@
-"""gate:contract-conformance — the brain's broker serves credential-broker.v1 minus what R21 deleted.
+"""gate:contract-conformance — the brain's broker serves credential-broker.v1 minus the deleted routes.
 
 Both directions: every route the app registers is in `x-routes` (or is broker.v1's, the brain's
-own door), and every `x-routes` entry is registered unless it is one of the routes deleted on R21
+own door), and every `x-routes` entry is registered unless it is one of the deleted routes
 (every send or hand-out route nothing owns); each served route refuses every
 role the contract does not grant it; every request golden of a served route is accepted by its
 model; and the responses the routes actually return conform to their response shape.
@@ -30,7 +30,7 @@ MODELS = {
     "HookCreateRequest": models.HookCreateBody,
     "HookEventsRequest": models.HookEventsBody,
 }
-#: The request shapes of the routes deleted on R21: their goldens stay in the shared contract.
+#: The request shapes of the deleted routes: their goldens stay in the shared contract.
 DELETED_SHAPES = {"PrepareRequest", "CustomSecretRequest", "OAuthApplicationRequest", "AccountReadRequest",
                   "GmailDraftRequest", "GmailDraftUpdateRequest", "CalendarEventRequest", "CustomCallRequest",
                   "GitSecretRequest", "BotAccountRequest", "MailCredentialRequest", "SignalsModelKeyRequest"}

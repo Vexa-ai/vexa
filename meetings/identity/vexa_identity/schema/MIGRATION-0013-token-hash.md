@@ -19,12 +19,36 @@ it has no way back**.
   hashes unique, so a missing one costs speed only. Part 2 refuses to run without it.
 - The fill selects only rows with no hash. Running it twice, or in several replicas at once, is safe.
 - The values are hashed inside Postgres and are not read out. The hash is plain SHA-256
-  (`token_hash.py` says why that is enough).
+  (`people/key_hash.py` says why that is enough).
+
+### What the migration step does when a part is held up
+
+`python -m admin_api.migrate` runs once per deploy, before the services are replaced. When a row is left without
+its hash or the index is missing or INVALID, it tries that part again every 10 s for about three minutes
+(`key_hashes.py`). Between two tries it holds no lock and has no open transaction.
+
+| What holds it up | Let go within the time | Not let go |
+|---|---|---|
+| an older transaction, such as a dump | the index is made | the index stays missing or INVALID |
+| a row in use | the row gets its hash | the row is counted |
+
+Its last line is one of these, and it exits 0 with either:
+
+```
+[admin-schema] key hashes COMPLETE: 0 row(s) without a hash; index ux_api_tokens_token_hash is valid and unique
+[admin-schema] key hashes INCOMPLETE: 1 row(s) without a hash; index ux_api_tokens_token_hash is INVALID
+```
+
+INCOMPLETE stops nothing: every key is still found. A row without a hash gets it when its key is next used. Without
+the index each lookup reads the whole table, which a large `api_tokens` feels. The next convergence by the
+table's owner finishes both: a start of admin-api where it owns the tables, else the next run of this step.
+
+A start of admin-api tries once and does not wait.
 
 ### A row with no hash
 
 While both releases run, the previous one still inserts rows without a hash, possibly after the
-last fill. `validate.find_key` therefore looks a key up by hash and, only when that finds nothing, by
+last fill. `validation/api_keys.py::find_key` therefore looks a key up by hash and, only when that finds nothing, by
 value. It then stores the hash, so a row takes that path once. Without this, a key made during a rolling
 start would be refused until the next start. An unknown key costs two indexed reads. Once part 2 has
 run, no value is left for the second read to find.
@@ -72,7 +96,7 @@ while it runs, so it belongs in a maintenance window.
 
 | Rule | How | Enforced by |
 |---|---|---|
-| every lookup goes by hash | `validate.find_key`, the one lookup | `tests/test_token_hash.py` |
+| every lookup goes by hash | `validation/api_keys.py::find_key`, the one lookup | `tests/test_token_hash.py` |
 | the previous release keeps working after part 1 | the value stays in `token` | `tests/test_token_hash_pg.py` |
 | the erase is an operator's act | no other module imports it | `tests/test_token_hash.py::test_nothing_but_an_operator_runs_the_erase` |
 | values and hashes are never logged | counts and error types only; `hide_parameters` on the engine | `tests/test_token_hash.py`, `tests/test_token_hash_pg.py` |

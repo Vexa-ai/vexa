@@ -29,4 +29,6 @@ COPY --from=caddy /usr/bin/caddy /usr/bin/caddy
 ENV XDG_CONFIG_HOME=/config XDG_DATA_HOME=/data
 WORKDIR /srv
 EXPOSE 80 443
+# The user the chart runs it as; the chart's ports are above 1024, so it needs no privilege.
+USER 10001:10001
 CMD ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]

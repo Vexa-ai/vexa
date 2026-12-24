@@ -27,7 +27,7 @@ from vexa_broker.app import create_app
 SRC = Path(route_table.__file__).parent
 CID = "0123456789abcdef0123456789abcdef"
 
-#: Every route deleted on R21, and what owned it in the brain: nothing.
+#: Every deleted route, and what owned it in the brain: nothing.
 DELETED = [
     ("POST", "/api/internal/mail/smtp-credential"),       # SMTP password hand-out (sensors role)
     ("POST", "/api/connections/{cid}/call"),              # custom-service POST: Telegram sendMessage, any HTTPS
@@ -149,8 +149,10 @@ SENDERS = re.compile(r"(?i)(smtplib|smtp[-_]credential|sendMessage|api\.telegram
                      r"secret_service|service_oauth|mail_secret|signals_key|write_calendar_event|"
                      r"create_gmail_draft|read_account)")
 #: Lines that keep reading data the deleted routes left behind (the sealed metadata schema, the
-#: contract's provider names). A line that says the sender was "deleted on R21" is a record, not code.
+#: contract's provider names).
 ALLOWED = {
+    # the module's own words on what it no longer has
+    "app.py": {"calendar events, Git, bot-account and model-key hand-outs) is deleted."},
     # the start-up probe every service shares: the name of the setting that holds a model's name, not a sender's key
     "config_preflight.py": {'key = spec.get("payload_model_key")',
                             "The audio asks for the model the consumer will ask for: ``payload_model_key``'s value when set,",
@@ -167,7 +169,6 @@ def test_no_source_names_a_deleted_sender():
     for path in sorted(SRC.rglob("*")):
         if path.is_file() and path.suffix in (".py", ".json", ".txt", ".toml"):
             for line in path.read_text(errors="replace").splitlines():
-                if SENDERS.search(line) and line.strip() not in ALLOWED.get(path.name, set()) \
-                        and "deleted on R21" not in line:
+                if SENDERS.search(line) and line.strip() not in ALLOWED.get(path.name, set()):
                     hits.append(f"{path.name}: {line.strip()[:120]}")
     assert hits == []

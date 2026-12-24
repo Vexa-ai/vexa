@@ -21,10 +21,11 @@ from vexa_gateway.route_table import manifest as routes_manifest
 from vexa_gateway.route_table.manifest import ManifestError
 
 from conftest import VALID_KEY, FakeAuthorizer, FakeDownstream, FakeRedis
+from test_scope_matrix import CASES
 
-#: The rows the always-present domains publish. A count, not a copy of the table: the content is
-#: checked against the routes themselves in `test_the_assembled_table_matches_the_app_exactly`.
-SCOPED, UNSCOPED = 108, 5
+#: The routes that need no key's scope, by name. The others are the scope matrix's own list, `CASES`.
+OPEN = {("GET", "/health"), ("GET", "/status"), ("GET", "/version"), ("GET", "/auth/me"), ("POST", "/connect")}
+REVIEWED = {(method, template) for method, _, template in CASES}
 CORE = {"gateway", "meetings", "identity", "mcp"}
 
 
@@ -34,8 +35,9 @@ def _app(**kw):
 
 # ── 1 · the full profile is unchanged ────────────────────────────────────────────────────────────
 
-def test_the_published_table_is_exactly_what_this_build_serves():
-    assert (len(ROUTE_SCOPES), len(UNSCOPED_ROUTES)) == (SCOPED, UNSCOPED)
+def test_the_published_table_is_the_list_the_scope_matrix_tries():
+    """A route is published only when somebody wrote it into the matrix, or into OPEN."""
+    assert (set(ROUTE_SCOPES), set(UNSCOPED_ROUTES)) == (REVIEWED, OPEN)
 
 
 def test_the_assembled_table_matches_the_app_exactly():
@@ -174,7 +176,7 @@ def _cut(tmp_path, domains):
 
 def test_a_domain_this_checkout_does_not_ship_is_simply_absent(tmp_path):
     a = routes_manifest.load_carried(_CUT + ("account",), repo_root=_cut(tmp_path, _CUT))
-    assert (len(a.scopes), len(a.unscoped)) == (SCOPED, UNSCOPED)
+    assert (set(a.scopes), set(a.unscoped)) == (REVIEWED, OPEN)
     assert set(a.domains) == set(_CUT)
 
 
@@ -198,7 +200,7 @@ def test_importing_the_package_without_an_optional_manifest_raises_nothing(tmp_p
         cwd=str(root), env={"PYTHONPATH": f"{src}:{_REAL_ROOT}/meetings/shared/library", "PATH": "/usr/bin:/bin"},
         capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
-    assert r.stdout.split() == [str(SCOPED), str(UNSCOPED)]
+    assert r.stdout.split() == [str(len(REVIEWED)), str(len(OPEN))]
 
 
 def test_an_app_that_names_a_domain_it_cannot_describe_refuses_to_build(tmp_path, monkeypatch):

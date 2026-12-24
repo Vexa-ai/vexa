@@ -1184,7 +1184,7 @@ def tally(table, start, end, inputs, only=None, variant=None, minutes=None, micr
     if "zero" in got.values(): return dict(out, **{per: 0, tot: 0})
     pm, ans = automations_tally.tally_pm(table, uses, inputs, only, recon)
     if ans is not None: return ans
-    if m * pm > 2 ** 53: return recon("the total is over 2^53")      # review core-fg #3: never a total a JSON reader loses
+    if m * pm > 2 ** 53: return recon("the total is over 2^53")      # never a total a JSON reader loses
     return automations_tally.tally_total(out, qty, m, pm, per, tot, recon)
 
 

@@ -1,15 +1,15 @@
-# meetings/shared/deploy/compose — the v0.12 control-plane stack (P4)
+# meetings/shared/deploy/compose — the Compose stack (P4)
 
-`docker-compose.yml` brings up the v0.12 control plane: the infra (`postgres:17-alpine`,
-`valkey/valkey:8-alpine`, `storage` (versitygw) + `storage-init`) and the long-running services below, each building its own
-slim image from `<service>/Dockerfile`:
+`docker-compose.yml` brings up the infra (`postgres:17-alpine`,
+`valkey/valkey:8-alpine`, `storage` (versitygw) + `storage-init`) and the long-running services below, each with a
+slim image of its own:
 
 | service      | build context                          | host port | entrypoint                         |
 |--------------|----------------------------------------|-----------|------------------------------------|
-| admin-api    | `meetings/identity`     | 18057     | `python -m vexa_identity`          |
-| runtime      | `meetings/runtime`                         | 18090     | `python -m vexa_runtime`         |
-| meeting-api  | `meetings/meeting-api`   | 18080     | `python -m vexa_meeting_api`       |
-| gateway      | `meetings/gateway`        | 18056     | `python -m vexa_gateway`                |
+| admin-api    | repo root, `meetings/identity/Dockerfile` | 18057  | `python -m vexa_identity`          |
+| runtime      | repo root, `meetings/runtime/Dockerfile` | 18090   | `python -m vexa_runtime`           |
+| meeting-api  | repo root, `meetings/meeting-api/Dockerfile` | 18080 | `python -m vexa_meeting_api`     |
+| gateway      | repo root, `meetings/gateway/Dockerfile` | 18056   | `python -m vexa_gateway`           |
 | dashboard    | repo root, `meetings/clients/dashboard/Dockerfile` | 13000 | the web interface (Next.js) |
 | mcp          | `meetings/clients/mcp`           | 18010     | the MCP transport                  |
 
@@ -61,7 +61,7 @@ Chromium's sandbox requires; each bot logs `Chromium runs with its sandbox`, or 
 ## Usage
 
 ```bash
-./deploy/compose/mint-dev-env.sh   # seeds .env, mints the secrets the services refuse to boot without; sets DOCKER_GID on Linux; then edit ports
+./meetings/shared/deploy/compose/mint-dev-env.sh   # seeds .env, mints the secrets the services refuse to boot without; sets DOCKER_GID on Linux; then edit ports
 docker compose -f meetings/shared/deploy/compose/docker-compose.yml build
 docker compose -f meetings/shared/deploy/compose/docker-compose.yml up -d
 # poll until healthy, then:

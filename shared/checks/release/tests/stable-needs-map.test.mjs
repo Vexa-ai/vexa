@@ -4,7 +4,10 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { guardTree } from "../../tests/test-tree.mjs";
 import { IMAGES, assertNoPreRelease, preReleaseTags } from "../stable-needs-map.mjs";
+
+guardTree();
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
 const answer = (names, status = 200) => ({ status, ok: status < 300, json: async () => ({ results: names.map((name) => ({ name })) }) });

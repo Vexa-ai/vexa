@@ -9,8 +9,8 @@
  *     transcription stack) and every Helm chart under meetings/shared/deploy/helm/charts (values*.yaml and templates);
  *   • every tracked Dockerfile (`Dockerfile`, `Dockerfile.*`, `*.Dockerfile`), all stages: a builder
  *     stage's bytes feed the final image, and a base image is an input like any other;
- *   • `docker run` lines in the shell scripts and Makefiles under meetings/shared/deploy/ (the dogfood rig's mail
- *     catcher), and non-recipe `*_IMAGE` variable assignments in those Makefiles.
+ *   • `docker run` lines in the shell scripts and Makefiles under meetings/shared/deploy/,
+ *     and non-recipe `*_IMAGE` variable assignments in those Makefiles.
  * Forms read: scalar `image: ref` (`${VAR:-default}` → default); structured Helm
  * `image: { repository, tag }` blocks; `FROM ref` with `ARG NAME=default` substituted; the image
  * operand of `docker run`. A tree under a directory carrying `.gateignore` is skipped, as every per-dir

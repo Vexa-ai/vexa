@@ -30,7 +30,7 @@ from typing import Optional
 from vexa_meeting_api.meeting.sharing.grant import grant_expired
 
 #: ``data.room_principal`` — ``{"principal", "principal_workspace"}`` on a meeting a ROOM'S TURN made
-#: (a workspace principal's bot, keyed to the account that pays for it, ``bot_spawn``). Written once,
+#: (a workspace principal's bot, keyed to the account that pays for it, ``bots/spawn``). Written once,
 #: at spawn, by meeting-api. Such a meeting is the room's: it has NO personal owner. The payer's own
 #: credentials reach it exactly as any member of the room's workspace does (the bound-workspace
 #: branch), never as its owner — no owner tier, no share to mint, no rebinding it out of the room,

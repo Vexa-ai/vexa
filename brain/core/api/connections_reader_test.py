@@ -21,7 +21,7 @@ connections.S = FakeServer
 ME, OWNER, NODE = fid(7), fid(8), fid(9)
 SETTINGS = {"connection": "vexa-meetings", "automation": fid(2), "broker": "b", "kind": "Transcript",
             "reader_calls": {"transcript.get": {"platform": "platform", "native_meeting_id": "native_meeting_id"}}}
-BODY = {"kind": "Transcript", "platform": "zoom", "native_meeting_id": "91492872876"}
+BODY = {"kind": "Transcript", "platform": "zoom", "native_meeting_id": "12345678900"}
 SENT, REFUSED = [], []
 OWNERS = {NODE: (OWNER, "u1", BODY)}
 connections.CFG = {"on": True}
@@ -50,11 +50,11 @@ C.add("the owner too reads only a reader call", fails(lambda: connections.reader
 # a node the caller may not read (or not one node_owner resolves): recorded, "not found", nothing sent
 C.add("an unknown node is refused and recorded", fails(lambda: connections.reader_read(ME, fid(99), "transcript.get"), 404)
         and REFUSED == [(ME, "none")] and not SENT)
-C.add("a node that is not an id is refused", fails(lambda: connections.reader_read(ME, "zoom/91492872876", "transcript.get"), 400) and not SENT)
+C.add("a node that is not an id is refused", fails(lambda: connections.reader_read(ME, "zoom/12345678900", "transcript.get"), 400) and not SENT)
 # the node's own fields are the args; the owner's Grant carries it, the caller is by
 a = connections.reader_read(ME, NODE, "transcript.get")
 C.add("one request, as the owner, by the caller", len(SENT) == 1 and SENT[0]["person"] == OWNER and SENT[0]["by"] == ME and SENT[0]["press"] is None)
-C.add("its args are the node's own fields", SENT[0]["args"] == {"platform": "zoom", "native_meeting_id": "91492872876"})
+C.add("its args are the node's own fields", SENT[0]["args"] == {"platform": "zoom", "native_meeting_id": "12345678900"})
 C.add("the whole answer without pick", a == {"id": 1, "segments": SEGS})
 # a node whose body lacks a bound field: not found, nothing sent
 OWNERS[fid(10)] = (OWNER, "u1", {"kind": "Transcript", "platform": "zoom"})

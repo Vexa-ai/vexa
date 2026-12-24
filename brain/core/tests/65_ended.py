@@ -116,7 +116,7 @@ for name in ("pub_node", "by_owner", "host_bytes"):          # owner_bytes is ho
 # 8. the verify check is 0 with ended identities that hold grants (X6 holds grants now; S4 too once C7 adds test 4)
 C.add("8 core_ended_holder_check() is 0 with ended identities holding live grants", w.one("SELECT core_ended_holder_check()") == 0)
 
-# 9. not written here: SR1's check runs on a live brain, not on a fresh database
+# 9. not written here: the check of a brain in use runs on a live brain, not on a fresh database
 
 # 10. rule 3 (O3): a change link held only by an ended identity is not a "last" one to keep; an ended group still counts
 X10 = ident(10); N10 = mk(P, {"kind": "Card", "title": "n10"}); w.link(P, X10, N10, CHANGE); end(X10)

@@ -34,7 +34,7 @@ securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, fsGro
 {{ include "brain.podRest" . }}
 {{- end -}}
 {{- define "brain.podRest" -}}
-automountServiceAccountToken: false   # no pod of the core talks to the Kubernetes API (review C1, 22 Nov)
+automountServiceAccountToken: false   # no pod of the core talks to the Kubernetes API
 {{- with .Values.image.pullSecrets }}
 imagePullSecrets:
 {{- range . }}

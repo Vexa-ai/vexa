@@ -156,7 +156,7 @@ class SqlMeetingList:
 
             # #1222: the USER-FACING list orders by (non-terminal pin, MEETING EVENT time, id), not
             # row-creation time. The expressions are verbatim the ones in ix_meeting_user_event_order /
-            # ix_meeting_workspace_event_order (sessions/models.py), so each branch's top-N is an index
+            # ix_meeting_workspace_event_order (tables/models.py), so each branch's top-N is an index
             # walk and the key is read from the index expression, never by detoasting `data`.
             # `meeting_event_time()` is the IMMUTABLE SQL wrapper for COALESCE(data.scheduled_at,
             # start_time, created_at) (MIGRATION-0005); the fake mirrors it via projection.list_order_key.

@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Optional
 
+from vexa_meeting_api.bots.spawn.invocation import max_bot_time_ms
 from vexa_meeting_api.bots.spawn.steps.hot_choice import HotChoice
 from vexa_meeting_api.bots.spawn.steps.sign_in import BOT_ACCOUNT_PREFIX, SignIn
 from vexa_meeting_api.bots.spawn.steps.spawn_request import SpawnRequest
@@ -49,6 +50,8 @@ def new_row(ask: SpawnRequest, facts: RunFacts, constructed_url: Optional[str]) 
         data["call"] = dict(ask.call_data)
     if ask.is_voice_note:
         data["voice_note"] = {"max_duration_sec": ask.voice_note_max_sec}
+    if (longest := _longest(ask)) is not None:
+        data["max_bot_time"] = longest
     if facts.provider is not None:
         data["transcription_provider"] = facts.provider
     data["service_authority"] = facts.authority
@@ -71,6 +74,11 @@ def new_row(ask: SpawnRequest, facts: RunFacts, constructed_url: Optional[str]) 
         data.update(facts.hot_used or {})
     data.update(_webhook(ask))
     return data
+
+
+def _longest(ask: SpawnRequest) -> Optional[int]:
+    """The longest time in the meeting that applies to a caller who set one (ms), told back on the row."""
+    return None if ask.no_page else max_bot_time_ms(ask.automatic_leave)
 
 
 def _webhook(ask: SpawnRequest) -> dict:
@@ -97,6 +105,7 @@ def continued_row(ask: SpawnRequest, facts: RunFacts, reused: dict) -> dict:
         "bot_account_id": facts.signed_in.bot_account_id,
         "bot_account_verified_at": facts.signed_in.bot_account_verified_at,
         "voice_agent_enabled": True if ask.voice_agent_enabled else None,
+        "max_bot_time": _longest(ask),
         "bot_hot": facts.hot_record,
         "bot_hot_ran": None,
         **(facts.hot_used or {}),
@@ -116,9 +125,11 @@ def continued_row(ask: SpawnRequest, facts: RunFacts, reused: dict) -> dict:
     return patch
 
 
-def respawned_row(facts: RunFacts, respawn_of: dict) -> dict:
+def respawned_row(ask: SpawnRequest, facts: RunFacts, respawn_of: dict) -> dict:
     """The change to a row whose bot is started again: this run's admission, account and hot choice."""
     patch: dict[str, Any] = {"service_authority": facts.authority}
+    if (longest := _longest(ask)) is not None:
+        patch["max_bot_time"] = longest
     if facts.signed_in.bot_account_id:
         patch.update({"auth_userdata_path": facts.signed_in.userdata_path, "bot_account_id": facts.signed_in.bot_account_id,
                       "bot_account_verified_at": facts.signed_in.bot_account_verified_at})

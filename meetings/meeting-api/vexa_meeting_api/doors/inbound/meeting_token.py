@@ -3,7 +3,7 @@
 An HS256 JWT signed with the MeetingToken key. That key is DERIVED from
 ``MEETING_TOKEN_SECRET`` as HMAC-SHA256(secret, ``KEY_LABEL``). Earlier releases derived it the same way
 from ``ADMIN_TOKEN``: with that value in ``MEETING_TOKEN_SECRET`` every token is the same byte for byte.
-meeting-api is the only service that mints or verifies a MeetingToken. ``bot_spawn`` mints one per bot session, bound to that session's connection id (claim
+meeting-api is the only service that mints or verifies a MeetingToken. ``bots/spawn`` mints one per bot session, bound to that session's connection id (claim
 ``session_uid``), and places it in the bot's invocation. The bot presents it as
 ``Authorization: Bearer <token>`` on the only three doors it calls:
 

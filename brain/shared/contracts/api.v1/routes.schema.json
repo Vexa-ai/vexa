@@ -3801,7 +3801,7 @@
     "signin.person_of": "d3faafce086e713a",
     "signin.safe_callback": "57ce30c800316085",
     "signin.start": "6d4c37b0307844d2",
-    "signin.strict": "33265dc50bda99b7",
+    "signin.strict": "e5d23882299bd3c6",
     "signin.test_delete": "689c6e89666df856",
     "signin.test_door": "890ed124493abda6",
     "signin.test_redeem": "e618b5f650515ef3",
@@ -3915,7 +3915,7 @@
    ],
    "pins": {
     "H.at_readyz": "7f478c72b2b360f9",
-    "readyz": "c44735988c05d49d"
+    "readyz": "af7d9031129c6b59"
    }
   },
   "http main prefix /api/": {
@@ -4017,12 +4017,12 @@
     "connections.door_session": "826e524dc7aebb81",
     "connections.door_settings": "76ff76c1cf03a154",
     "connections.feed_join": "617d43df3c9811f7",
-    "connections.gate": "9521c234158d6d58",
+    "connections.gate": "3cb5c2e101ce8ffa",
     "connections.group_hook": "87b92bc1fb18843e",
     "connections.hook": "231d11e8ea075359",
     "connections.may_own": "548652d538549d7b",
     "connections.member_of": "952e02c30c869f39",
-    "connections.node_owner": "ee4fb9eb1e7f98c2",
+    "connections.node_owner": "69d05cfa4748422a",
     "connections.own_bytes": "1ebc89cec50e1ff9",
     "connections.own_door": "550aadd9087a9ead",
     "connections.own_settings": "e81e9771cf976d90",
@@ -4198,7 +4198,7 @@
     "<bytes>"
    ],
    "pins": {
-    "H.v_get_bytes": "2d06b2a972b858e5"
+    "H.v_get_bytes": "1bd6714dce828988"
    },
    "query": [],
    "status": [

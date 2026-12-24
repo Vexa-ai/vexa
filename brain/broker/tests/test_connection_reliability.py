@@ -5,7 +5,7 @@ A person deleted a connection and created it again; the next call with the old i
 replaced it (same person, same kind, same name, created after it), or saying it was deleted.
 Another person's id still answers 404 — nothing is revealed.
 
-The custom-service call and its deadline tests went with the `/call` route (deleted on R21); the
+The custom-service call and its deadline tests went with the `/call` route (deleted); the
 410 is read here through the calendar connection's own routes.
 """
 
