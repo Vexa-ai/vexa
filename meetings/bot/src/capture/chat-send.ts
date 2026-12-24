@@ -11,7 +11,7 @@ export interface ChatSender {
   send(text: string): Promise<ChatSendResult>;
 }
 
-/** How long a sent line may take to show in Meet's message list before the send is a failure. */
+/** How long a sent line may take to show in the message list before the send is a failure. */
 const GMEET_CHAT_LAND_WAIT_MS = Number(process.env.VEXA_GMEET_CHAT_LAND_WAIT_MS || 8000);
 
 /** google_meet's trusted send: page-side lookup + marks, then Playwright input on the marks, then the
@@ -65,7 +65,7 @@ async function sendGmeetTrusted(page: Page, text: string, landWaitMs: number): P
  * cannot run (no Playwright locator, or a step throws before the line went out), the page-side
  * sendGmeetChatMessage (DOM value + click / synthetic Enter) is the fallback. Either way the send
  * counts only when the line shows in Meet's message list (awaitGmeetChatLanded). jitsi calls the
- * conference's own sendTextMessage (sendJitsiChatMessage). Not gated on voiceAgentEnabled: chat is a
+ * conference's own sendTextMessage and waits for the line to come back (postJitsiChatMessage). Not gated on voiceAgentEnabled: chat is a
  * text act, not a voice one. Every other platform reports `unsupported_platform`.
  *
  * The outcome is logged here (`chat_send: sent …` once the line is in the meeting, else
@@ -94,8 +94,10 @@ export function createChatSender(page: Page, inv: Invocation, opts: { landWaitMs
           const res = await u.sendGmeetChatMessage(text, { log, landWaitMs });
           return res.ok ? { sent: true, via: `page-side ${res.send} (composer via ${res.composer})` } : { sent: false, reason: res.reason };
         }
-        return u?.sendJitsiChatMessage && u.sendJitsiChatMessage(text)
-          ? { sent: true, via: 'jitsi conference API' } : { sent: false, reason: 'no_chat_api' };
+        const post = u?.postJitsiChatMessage ? await u.postJitsiChatMessage(text, landWaitMs) : 'no_chat_api';
+        if (post === 'shown') return { sent: true, via: 'jitsi conference API' };
+        if (post === 'unseen') return { sent: true, via: 'jitsi conference API, not seen in the chat', unseen: true };
+        return { sent: false, reason: post };
       }, { text, platform, landWaitMs }).catch((e): ChatSendResult => {
         console.error(`[bot] chat_send: page-side send threw: ${String(e)}`);
         return { sent: false, reason: 'page_error' };

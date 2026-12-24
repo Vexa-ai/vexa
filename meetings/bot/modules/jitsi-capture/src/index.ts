@@ -6,7 +6,7 @@
  *   - createJitsiSpeakers: watches the app's dominant-speaker state (redux
  *     primary, DOM fallback) → a mixed-capture.v1 `hint` (kind 'dom-active').
  *   - createJitsiChat: reads conference chat (redux primary — the panel need
- *     not be open; DOM fallback) + sendJitsiChatMessage over the app's own API.
+ *     not be open; DOM fallback) + postJitsiChatMessage over the app's own API.
  */
 export {
   createJitsiSpeakers,
@@ -16,6 +16,7 @@ export {
 export type { JitsiSpeakers, JitsiSpeakersOptions } from "./speakers.js";
 export {
   createJitsiChat,
+  postJitsiChatMessage,
   sendJitsiChatMessage,
   jitsiChatContainerSelectors,
   jitsiChatMessageSelectors,

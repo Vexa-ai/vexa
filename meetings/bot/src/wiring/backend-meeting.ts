@@ -16,7 +16,8 @@ export function wireBackendMeeting(
   backend: MeetingBackend,
 ): WiredSession {
   const { plane, health, language } = parts;
-  const gate = createRefusalGate();
+  // A backend has no chat to tell the meeting in: asked to tell it first, it lets nothing pass.
+  const gate = createRefusalGate({ waiting: inv.chatNoticeFirst === true });
   const engine = engineFor(inv, parts, {
     gate,
     watch: (t) => health.deafLane.watch(t),

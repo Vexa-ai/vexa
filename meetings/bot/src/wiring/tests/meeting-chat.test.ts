@@ -74,5 +74,17 @@ function harness(launch = inv, sent: () => Promise<unknown> = async () => ({ sen
   await h.chat.announce();
   check('told first without a notice: nothing is captured and the bot leaves', h.gate.state === 'closed' && h.stops.length === 1);
 }
+{
+  const h = harness(toldFirst, async () => ({ sent: true, via: 'test', unseen: true }));
+  h.chat.onReady(h.run);
+  await h.chat.announce();
+  check('told first: a notice nobody saw in the chat does not open the gate', h.gate.closedFor === 'notice_not_posted' && h.stops.length === 1);
+}
+{
+  const h = harness(toldFirst);
+  h.chat.onReady(h.run);
+  await h.chat.announce(false);
+  check('told first: with no chat reader to hear a no, the gate closes', h.gate.state === 'closed' && h.stops.length === 1);
+}
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
 console.log('\nmeeting chat: all passed');

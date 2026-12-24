@@ -4,7 +4,7 @@
  */
 import "../../../../../scripts/test-clock.mjs";
 import {
-  createJitsiChat, sendJitsiChatMessage,
+  createJitsiChat, postJitsiChatMessage, sendJitsiChatMessage,
   jitsiChatContainerSelectors, jitsiChatMessageSelectors,
   jitsiChatSenderSelectors, jitsiChatTextSelectors,
 } from "../index.js";
@@ -66,6 +66,25 @@ async function main() {
   chat.destroy();
 
   // ── send path ────────────────────────────────────────────────────────────────
+  // ── a sent line counts only once the conference shows it ─────────────────────
+  const room = (globalThis as any).APP.conference._room;
+  const plainSend = room.sendTextMessage;
+  const answer = (messageType: string) => {
+    room.sendTextMessage = (t: string) => setTimeout(() => {
+      fakeState["features/chat"].messages = [
+        ...fakeState["features/chat"].messages, { id: `a${Math.random()}`, displayName: "Vexa", message: t, messageType, timestamp: 9 },
+      ];
+    }, 5);
+  };
+  answer("local");
+  check("posted once the bot's own line shows", await postJitsiChatMessage("notice", 500) === "shown");
+  answer("error");
+  check("a line the server refuses is not posted", await postJitsiChatMessage("notice", 500) === "not_landed");
+  room.sendTextMessage = () => {};
+  check("a line that never shows is not posted, whatever an earlier one did", await postJitsiChatMessage("notice", 30) === "not_landed");
+  room.sendTextMessage = plainSend;
+  sent.length = 0;
+
   check("sendJitsiChatMessage uses the conference API", sendJitsiChatMessage("hi room") === true && sent[0] === "hi room", JSON.stringify(sent));
   delete (globalThis as any).APP.conference;
   check("send returns false when the API is absent", sendJitsiChatMessage("nope") === false);

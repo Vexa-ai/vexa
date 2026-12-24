@@ -282,8 +282,8 @@ On Google Meet and Jitsi (the platforms whose bot can write in the meeting chat)
 - **What stops with a stop word.** As soon as the bot reads the line, before it leaves, it keeps and sends no more sound:
   speech not yet transcribed is dropped, the last seconds of the recording are not stored, and the line itself does
   not appear in the transcript. What was kept before the line stays until you delete the meeting. A
-  [screen recording](/how-to/recordings#screen-recording) stops at the same time and can hold its last moment. The
-  bot cannot leave out one person and go on with the others.
+  [screen recording](/how-to/recordings#screen-recording) ends at the same time, without the part that was not sent yet.
+  The bot cannot leave out one person and go on with the others.
 - The bot's own lines never count: the chat readers skip what the bot wrote.
 - On a server that runs signed-in bots on an image of their own (`VEXA_SIGNED_IN_BOT_PROFILE`), a request for a
   signed-in bot that names any of these fields is a `422`: that image cannot carry them out. A bot that turns out to

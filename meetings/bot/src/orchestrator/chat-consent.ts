@@ -34,7 +34,8 @@ export interface ChatConsentOptions {
 }
 
 export interface ChatConsent {
-  /** Post the notice (with retries). Resolves true once it is in the meeting, false otherwise; never throws. */
+  /** Post the notice (with retries). Resolves true once it was seen in the meeting's chat, false otherwise; never
+   *  throws. */
   announce(): Promise<boolean>;
   /** Feed one chat line from another participant. */
   onChat(sender: string, text: string): void;
@@ -72,7 +73,11 @@ export function createChatConsent(opts: ChatConsentOptions): ChatConsent {
         if (stoppedBy) return false;
         let r: ChatSendResult;
         try { r = await opts.send(notice); } catch (e) { r = { sent: false, reason: 'page_error' }; log(`[bot] chat notice: send threw: ${String(e)}`); }
-        if (r.sent) { announced = true; log(`[bot] chat notice: posted (try ${i})`); return true; }
+        if (r.sent) {
+          announced = true;
+          log(`[bot] chat notice: posted (try ${i})${r.unseen ? ', not seen in the chat' : ''}`);
+          return !r.unseen;
+        }
         log(`[bot] chat notice: not posted (try ${i}/${attempts}, reason=${r.reason})`);
         if (r.reason === 'unsupported_platform') return false;
         if (i < attempts) await sleep(retryDelayMs);

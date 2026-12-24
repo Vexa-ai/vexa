@@ -16,20 +16,21 @@ closes for the rest of the meeting, before the bot leaves:
 - no frame reaches the transcription lane or the captured-signal tape;
 - speech the lane still holds, or that waits for its turn or a retry, is not sent (`after-refusal.ts` for the lane, and
   the speech client's `maySend` right before each request); an answer still on its way is thrown away, untaped;
-- the recording keeps the chunks it had; the one being recorded is dropped whole;
+- the recording keeps the chunks it had; the one being recorded is dropped whole. A screen recording is ended the same
+  way: the part under way and every part not sent yet are thrown away;
 - names, captions and speaking times are no longer noted;
 - the stop line itself, and any line after it, is not published.
 
 **When the meeting has to be told first** (`chat_notice_first`) the gate starts `waiting`. The capture is attached, so
-that a stop word is read from the first moment, but its sound and captions and the chat are dropped, and no recording
-starts. The gate opens when the notice is in the meeting's chat. If it cannot be posted, the gate closes and the bot
-leaves. Who is in the meeting may be noted while it waits.
+that a stop word is read before anything is kept, but its sound and captions and the chat are dropped, and no recording
+starts. The gate opens when the notice was seen in the meeting's chat. If it was not, or if the chat reader did not
+start, the gate closes and the bot leaves. Who is in the meeting may be noted while it waits.
 
 What was already sent before the stop word stays. The meeting's owner can delete it with the meeting.
 
-**What it does not do.** It leaves nobody out while others go on: one refusal ends the capture for all. A screen
-recording is stopped at once, so its last moment can hold what the bot heard while stopping. The bot reads the chat a
-moment after a line is written. A call and a voice note have capture of their own and do not pass through the gate.
+**What it does not do.** It leaves nobody out while others go on: one refusal ends the capture for all. The bot
+reads the chat a moment after a line is written. A call and a voice note have capture of their own and do not pass
+through the gate.
 
 **What a consumer owes.** Read frames only from `onPass` and never change their samples. On `onRefusal`, drop at once
 whatever is still in memory for those `isOut` names; do not send it to finish a sentence.

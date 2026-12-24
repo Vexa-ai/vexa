@@ -14,7 +14,7 @@
  *      bundle's senders and reader share one recent-sent set). A send counts only once Meet shows
  *      the line in the message list: a line that never shows is `sent: false, not_landed`, logged
  *      `chat_send_failed`, never `chat_send: sent`.
- *   3. jitsi routes to sendJitsiChatMessage (the conference's own API); a platform with no chat
+ *   3. jitsi routes to postJitsiChatMessage (the conference's own API); a platform with no chat
  *      sender reports unsupported_platform without touching the page.
  * RED at any base where the bundle lacks createGmeetChat or the gmeet branch of the bridge does
  * not start it: zero chat arrivals.
@@ -199,15 +199,22 @@ check('WRITE: an unlanded send logs chat_send_failed with its reason and never "
 // 3. jitsi + unsupported platforms
 const jitsiSent: string[] = [];
 g.APP = { conference: { _room: { sendTextMessage: (t: string) => jitsiSent.push(t) } } };
+// The conference shows the bot's own line once its server sent it round.
+const jitsiChat: { messages: unknown[] } = { messages: [] };
+g.APP.store = { getState: () => ({ 'features/chat': jitsiChat }) };
+g.APP.conference._room.sendTextMessage = (t: string) => {
+  jitsiSent.push(t);
+  jitsiChat.messages = [...jitsiChat.messages, { id: 'own', message: t, messageType: 'local' }];
+};
 const jok = await createChatSender(page, inv('jitsi')).send('hi jitsi');
-check('jitsi chat_send goes through sendJitsiChatMessage (the conference API)', jok.sent && JSON.stringify(jitsiSent) === '["hi jitsi"]', JSON.stringify(jitsiSent));
+check('jitsi chat_send goes through postJitsiChatMessage (the conference API)', jok.sent && JSON.stringify(jitsiSent) === '["hi jitsi"]', JSON.stringify(jitsiSent));
 // Embedded jitsi: the conference API is in an <iframe>, and the page around it has none.
 const embeddedSent: string[] = [];
 const embeddedFrame = {
   async evaluate(fn: (arg: unknown) => unknown, arg: unknown) {
     const saved = { APP: g.APP, bundle: g.VexaBrowserUtils };
     g.APP = { conference: { _room: { sendTextMessage: (t: string) => embeddedSent.push(t) } } };
-    g.VexaBrowserUtils = { sendJitsiChatMessage: (t: string) => { g.APP.conference._room.sendTextMessage(t); return true; } };
+    g.VexaBrowserUtils = { postJitsiChatMessage: async (t: string) => { g.APP.conference._room.sendTextMessage(t); return 'shown'; } };
     try { return await fn(arg); } finally { g.APP = saved.APP; g.VexaBrowserUtils = saved.bundle; }
   },
 };

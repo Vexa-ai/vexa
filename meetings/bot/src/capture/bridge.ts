@@ -59,7 +59,7 @@ export async function startCaptureBridge(
     gate, pipeline, useMix, observe: makeRemoteAudioEnergyTap(activity), tape: makeTelemetryTap(lane, telemetry),
   });
   // Names, captions and speaking times are no sound, but they too say who said what: they end with the gate. Names pass
-  // while it waits, as the page reports some of them only once; what was said does not.
+  // while it waits, as the page reports some of them only once; what was said, and when somebody spoke, does not.
   const untilClosed = <A extends unknown[]>(sink: (...args: A) => void) => (...args: A): void => {
     if (gate.state !== 'closed') sink(...args);
   };
@@ -67,7 +67,7 @@ export async function startCaptureBridge(
   // Epoch-clock-guarded + counted; see makeSpeakerHintSink for the clock contract.
   const { sink: onSpeakerHint, crossed: hintsBridgeCrossed } = makeSpeakerHintSink(
     pipeline, undefined, telemetry,
-    (name, tMs, isEnd) => participants?.speaking(name, tMs, isEnd),
+    (name, tMs, isEnd) => { if (gate.state === 'open') participants?.speaking(name, tMs, isEnd); },
   );
   // Teams live captions: Teams' own ASR names the speaker, which is a second, independent naming
   // source beside the voice-level outline. The AUTHOR (never the text) is now offered to the lane
@@ -115,9 +115,9 @@ export async function startCaptureBridge(
   await page.exposeFunction('__vexaParticipantSeen', untilClosed((name: string): void => {
     participants?.seen(name, Date.now());
   })).catch(() => { /* optional */ });
-  await page.exposeFunction('__vexaParticipantSpeaking', untilClosed((name: string, isEnd: boolean): void => {
-    participants?.speaking(name, Date.now(), isEnd === true);
-  })).catch(() => { /* optional */ });
+  await page.exposeFunction('__vexaParticipantSpeaking', (name: string, isEnd: boolean): void => {
+    if (gate.state === 'open') participants?.speaking(name, Date.now(), isEnd === true);
+  }).catch(() => { /* optional */ });
   await page.exposeFunction('__vexaTeamsCaption', (...args: Parameters<typeof onTeamsCaption>): void => {
     if (gate.state === 'open') onTeamsCaption(...args);
   }).catch(() => { /* optional */ });
@@ -148,6 +148,7 @@ export async function startCaptureBridge(
 
   await startPageCapture(target, inv, !!participants).catch((e) => {
     console.error(`[bot] capture bridge: page-side start failed: ${String(e)}`);
+    if (gate.state === 'waiting') throw e;   // no chat reader: nobody could say no
   });
 
   // Captions are OFF by default now: the bot does not touch the meeting's UI to get a name source

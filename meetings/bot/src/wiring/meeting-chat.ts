@@ -16,8 +16,9 @@ export interface MeetingChat {
   /** One line another participant wrote. */
   onLine(sender: string, text: string): void;
   /** Post the consent notice, when the launch has one. When the meeting has to be told first, this resolves once the
-   *  notice is posted and the gate open, or once the bot was told to leave because it could not be posted. */
-  announce(): Promise<void>;
+   *  notice is posted and the gate open, or once the bot was told to leave because it could not be posted, or because
+   *  no answer could be read: `heard` is false when the capture, and with it the chat reader, did not start. */
+  announce(heard?: boolean): Promise<void>;
   /** Bind the stop. A stop line read before is applied at once. */
   onReady(run: Pick<Orchestrator, 'stop'>): void;
 }
@@ -57,9 +58,9 @@ export function wireMeetingChat(
         absolute_end_time: new Date(nowMs).toISOString(),
       }).catch((e) => console.error(`[bot] chat publish rejected: ${String(e)}`));
     },
-    async announce() {
+    async announce(heard = true) {
       if (!inv.chatNoticeFirst) { void consent?.announce(); return; }
-      const told = await consent?.announce();
+      const told = heard && await consent?.announce();
       if (gate.state === 'closed') return;   // somebody said no meanwhile
       if (told) { gate.open(); return; }
       try { gate.closeAll('notice_not_posted'); } finally { leave(NOTICE_NOT_POSTED); }

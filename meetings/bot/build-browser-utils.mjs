@@ -21,7 +21,7 @@
  *   • createMixedAudioCapture(stream, onPcm)      — mixed lane (zoom/teams)
  *   • createCsrcPoll({ onTransition, … })         — mixed lane transport sensor (CSRC transitions)
  *   • createGmeetChat({ log, onMessage, selfName }) — gmeet chat reader → __vexaChatMessage
- *   • sendGmeetChatMessage(text) / sendJitsiChatMessage(text) — the acts.v1 chat_send senders
+ *   • sendGmeetChatMessage(text) / postJitsiChatMessage(text) — the acts.v1 chat_send senders
  *   • prepareGmeetChatSend(text)                  — marks the Meet composer + send for trusted input
  *   • awaitGmeetChatLanded(text, before, ms)      — a Meet send counts once its line is in the list
  * We additionally expose the rest of the gmeet capture surface
@@ -98,7 +98,7 @@ import {
 import {
   createJitsiSpeakers,
   createJitsiChat,
-  sendJitsiChatMessage,
+  postJitsiChatMessage,
 } from ${JSON.stringify(JITSI)};
 import {
   createTeamsSpeakers,
@@ -140,7 +140,7 @@ const VexaBrowserUtils = {
   // ── jitsi lane (dominant-speaker naming hints + chat over the app's own state) ──
   createJitsiSpeakers,       // capture/bridge.ts: w.VexaBrowserUtils.createJitsiSpeakers
   createJitsiChat,           // capture/bridge.ts: w.VexaBrowserUtils.createJitsiChat
-  sendJitsiChatMessage,       // capture/bridge.ts createChatSender: acts.v1 chat_send on jitsi
+  postJitsiChatMessage,       // capture/chat-send.ts createChatSender: acts.v1 chat_send on jitsi
   // ── teams lane (voice-level "blue-square" outline → speaker hints) ──
   createTeamsSpeakers,       // capture/bridge.ts: w.VexaBrowserUtils.createTeamsSpeakers
   createTeamsCaptions,       // capture/bridge.ts: w.VexaBrowserUtils.createTeamsCaptions (live CC → diagnostics)
@@ -193,6 +193,6 @@ console.log('  - GmeetChannelBinder / createPcmCaptureNode');
 console.log('  - createGmeetChat / sendGmeetChatMessage / openGmeetChatPanel / prepareGmeetChatSend / awaitGmeetChatLanded');
 console.log('  - createMixedAudioCapture / installRemoteAudioHook / selectTeamsMixStreams / createCsrcPoll');
 console.log('  - installTeamsCodecGuard / startInboundCodecWatch');
-console.log('  - createJitsiSpeakers / createJitsiChat / sendJitsiChatMessage');
+console.log('  - createJitsiSpeakers / createJitsiChat / postJitsiChatMessage');
 console.log('  - createTeamsSpeakers / createTeamsCaptions / createZoomSpeakers / createTrackNameResolver');
 console.log('  - window.performLeaveAction');

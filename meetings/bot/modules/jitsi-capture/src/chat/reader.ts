@@ -26,7 +26,7 @@ export interface JitsiChat {
 
 /** Defensive read of the chat feature state → the RAW message list (jitsi's own array;
  *  append-only, so callers may consume it with a cursor). */
-function rawReduxMessages(): any[] | null {
+export function rawReduxMessages(): any[] | null {
   try {
     const app = (globalThis as any).APP;
     const state = app?.store?.getState?.();

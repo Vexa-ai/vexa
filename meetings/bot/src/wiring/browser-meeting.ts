@@ -17,7 +17,7 @@ import {
 } from '../capture/index.js';
 import { createLivePipeline, serr, type BotPipeline } from '../transcription/index.js';
 import { createBotRecordingSink } from '../recording/chunk-sink.js';
-import { startVideoRecording, stopBoth, wantsVideoCapture } from '../recording/video-recording.js';
+import { startVideoRecording, stopBoth, wantsVideoCapture, type VideoRecording } from '../recording/video-recording.js';
 import { createRefusalGate, type RefusalGate } from '../refusal/gate.js';
 import { recordingUntilRefused } from '../refusal/after-refusal.js';
 import { chooseWhatToRun } from './hot-choice.js';
@@ -105,20 +105,23 @@ function livePipelineFor(
     // The chat notice goes out once capture, and so the chat reader, is up. When the meeting has to be told first, the
     // gate lets nothing through until then, and the recording below waits for it.
     startCapture: async () => {
+      let heard = false;
       try {
-        return await startCaptureBridge(page, inv, engine, gate, telemetry.sink, chat.onLine, health.activity, health.retainedContext);
-      } finally { await chat.announce(); }
+        const stop = await startCaptureBridge(page, inv, engine, gate, telemetry.sink, chat.onLine, health.activity, health.retainedContext);
+        heard = true;
+        return stop;
+      } finally { await chat.announce(heard); }
     },
     startRecording: recording ? async () => {
       if (gate.state !== 'open') return async () => {};
       const stopAudio = await startRecording(page, inv, recording);
       // Attaching waits for the first sound: somebody may have said no meanwhile.
       if (!wantsVideoCapture(inv) || gate.state !== 'open') return stopAudio;
-      let stopVideo: (() => Promise<void>) | undefined;
-      try { stopVideo = startVideoRecording(inv, { log: (m) => console.log(`[bot] ${m}`) }); }
+      let video: VideoRecording | undefined;
+      try { video = startVideoRecording(inv, { log: (m) => console.log(`[bot] ${m}`) }); }
       catch (e) { console.error(`[bot] video: not started (the audio recording goes on): ${serr(e)}`); }
-      if (stopVideo) gate.onRefusal(() => { void stopVideo?.(); });
-      return () => stopBoth(stopAudio, stopVideo);
+      gate.onRefusal(() => { void video?.discard(); });
+      return () => stopBoth(stopAudio, video?.stop);
     } : undefined,
     engine,
     onFault: (stage, e) => {

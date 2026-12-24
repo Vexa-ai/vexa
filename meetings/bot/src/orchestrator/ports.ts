@@ -250,5 +250,6 @@ export type ChatSendFailure =
   | 'page_error'            // the page-side sender threw
   | 'empty_text';
 
-/** The outcome of one chat_send: sent only once the line is in the meeting. */
-export type ChatSendResult = { sent: true; via: string } | { sent: false; reason: ChatSendFailure };
+/** The outcome of one chat_send: sent only once the line is in the meeting. `unseen`: it went out, but the page has no
+ *  list of messages to find it in. */
+export type ChatSendResult = { sent: true; via: string; unseen?: true } | { sent: false; reason: ChatSendFailure };
