@@ -14,7 +14,7 @@ import { DEFAULT_JOIN_POLICY, normalizeJoinPolicy, type JoinPolicy } from "./pol
 
 // ── Config: only the fields the join layer actually reads ──────────────
 export interface BotConfig {
-  platform?: "google_meet" | "teams" | "zoom" | "jitsi" | "nextcloud_talk" | "telemost" | string;
+  platform?: "google_meet" | "teams" | "zoom" | "jitsi" | "nextcloud_talk" | string;
   botName?: string;
   /** Google Meet: the operator accepts, for the bot, that Meet records or transcribes the call. */
   acceptRecordingNotice?: boolean;
@@ -111,8 +111,5 @@ export async function stopJitsiRecording(page?: any, botConfig?: BotConfig): Pro
   await hooks.onStopRecording(page, botConfig as BotConfig);
 }
 export async function stopNextcloudTalkRecording(page?: any, botConfig?: BotConfig): Promise<void> {
-  await hooks.onStopRecording(page, botConfig as BotConfig);
-}
-export async function stopTelemostRecording(page?: any, botConfig?: BotConfig): Promise<void> {
   await hooks.onStopRecording(page, botConfig as BotConfig);
 }

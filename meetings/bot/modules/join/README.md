@@ -2,7 +2,7 @@
 
 **One idea:** drive a browser page into a meeting and report the admission verdict: admitted, turned away, or timed out. Nothing else. The module does not record, transcribe or call any service. The embedder hands in a Playwright `Page`, as a guest or signed in, and watches through hooks; `src/_host.ts` is the only seam.
 
-Platforms: Google Meet, Microsoft Teams, the Zoom web client, Jitsi Meet, Nextcloud Talk, Yandex Telemost. One more backend joins Zoom through a native SDK session the host injects.
+Platforms: Google Meet, Microsoft Teams, the Zoom web client, Jitsi Meet, Nextcloud Talk. One more backend joins Zoom through a native SDK session the host injects.
 
 ## Surface (`src/index.ts`)
 - `joinMeeting(page, opts): Promise<{admitted, state}>` — the main entry; infers platform from the URL or takes `opts.platform`.
@@ -49,7 +49,6 @@ join/
     zoom/                 the Zoom web client, see zoom/README.md
     jitsi/                Jitsi Meet on whatever host the link names, see jitsi/README.md
     nextcloudtalk/        Nextcloud Talk as a signed-in user, see nextcloudtalk/README.md
-    telemost/             Yandex Telemost, see telemost/README.md
     zoom-sdk/session.ts   admission, leave and removal over a native Zoom session the host injects
 ```
 

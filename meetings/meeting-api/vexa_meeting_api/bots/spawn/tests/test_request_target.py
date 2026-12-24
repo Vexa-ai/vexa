@@ -125,3 +125,21 @@ def test_native_meeting_id_with_url_chars_is_422_not_join_failure(monkeypatch):
         "passcode": "TESTTEAMSPASSCODE4",
     })
     assert ok.status_code == 201, f"bare id + separate passcode was refused: {ok.text}"
+
+
+def test_an_unknown_meeting_link_is_422_and_writes_no_row(monkeypatch):
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", "test-admin-token")
+    repo = InMemoryMeetingRepo()
+    link = "https://calls.example.com/j/12345678901234"
+    r = bots_client(repo).post("/bots", headers=HEADERS, json={"meeting_url": link})
+    assert r.status_code == 422, f"{r.status_code} {r.text}"
+    assert r.json()["detail"] == (
+        "'native_meeting_id' is required: it could not be derived from "
+        f"meeting_url '{link}' (unrecognized meeting link)"
+    )
+    named = bots_client(repo).post("/bots", headers=HEADERS, json={
+        "platform": "examplecalls", "native_meeting_id": "12345678901234", "meeting_url": link,
+    })
+    assert named.status_code == 422, f"{named.status_code} {named.text}"
+    assert "platform 'examplecalls' cannot be spawned as a meeting bot" in named.json()["detail"]
+    assert repo._meetings == {}, f"refused spawn wrote a meeting row: {repo._meetings}"

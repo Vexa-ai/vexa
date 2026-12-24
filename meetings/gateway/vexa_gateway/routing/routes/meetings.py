@@ -20,7 +20,7 @@ from vexa_gateway.routing.paths import forwarded_param, forwarded_target_error, 
 #: The platforms a `{platform}` segment may name (api.v1 `Platform`). Any other value is a 422 before the
 #: caller is admitted.
 MeetingPlatform = Literal["google_meet", "zoom", "teams", "jitsi", "browser_session", "voice_note", "vexa_call",
-                          "upload", "discord", "nextcloud_talk", "telemost"]
+                          "upload", "discord", "nextcloud_talk"]
 
 #: A bot account's or sign-in session's id: 32 lowercase hex digits, else a 422.
 _HEX32 = r"^[a-f0-9]{32}$"

@@ -1,5 +1,5 @@
 /**
- * The mixed lane (Jitsi, Telemost): one combined stream, cut into speakers by a segmentation model and named from
+ * The mixed lane (Jitsi): one combined stream, cut into speakers by a segmentation model and named from
  * time-windowed speaker hints.
  */
 import {
@@ -38,7 +38,6 @@ export function createMixedBotPipeline(
   selfName?: string,
   stopBudgetMs: number = STOP_TRANSCRIBE_BUDGET_MS,
   hintCutsTurns = false,
-  turnSource: 'auto' | 'pyannote' = 'auto',
 ): BotPipeline {
   let transcriber: MixedTranscriber | null = null;
   let creating: Promise<MixedTranscriber> | null = null;
@@ -92,11 +91,10 @@ export function createMixedBotPipeline(
         // C1 hop 4: the binder's instantaneous verdict per hint — a hint with no
         // overlapping turn increments `missed` (loudly, on the periodic counter line).
         onHintOutcome: (o) => { if (o.outcome === 'matched') hintCounters.matched++; else hintCounters.missed++; },
-        // THE TRANSPORT SPINE, per platform (mixedTurnSourceFor). 'auto', never 'csrc': pyannote
-        // carries the meeting until the transport speaks, the transport takes over when it does, and
-        // it hands back — mid-meeting, on the same ring — if it goes silent under continuing speech.
-        // A platform that does not mix server-side stays on 'pyannote'.
-        turnSource,
+        // THE TRANSPORT SPINE. 'auto', never 'csrc': pyannote carries the meeting until the transport
+        // speaks, the transport takes over when it does, and it hands back — mid-meeting, on the same
+        // ring — if it goes silent under continuing speech.
+        turnSource: 'auto',
         // The platform's start-hints cut turns where the hint is the server's voice verdict
         // (hintCutsTurnsFor) — the pyannote spine alone leaves a no-pause takeover in the previous
         // speaker's turn.

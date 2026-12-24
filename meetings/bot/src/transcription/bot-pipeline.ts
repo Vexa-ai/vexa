@@ -7,7 +7,7 @@
 import type { SpeakerStreamManagerConfig } from '@vexa/gmeet-pipeline';
 import type { HintKind } from '@vexa/mixed-pipeline';
 import {
-  hintCutsTurnsFor, isMixedLanePlatform, isPerTrackLanePlatform, mixedTurnSourceFor, reconfirmSecFromEnv,
+  hintCutsTurnsFor, isMixedLanePlatform, isPerTrackLanePlatform, reconfirmSecFromEnv,
   type Invocation, type Platform,
 } from '../config/index.js';
 import type { TranscriptSink } from '../orchestrator/ports.js';
@@ -103,13 +103,13 @@ export function createBotPipeline(
       () => pinnedLanguage(languageControl.get()),
     );
   }
-  // Zoom rides the per-channel (gmeet) lane per-track; Jitsi and Telemost remain on the legacy mixed
+  // Zoom rides the per-channel (gmeet) lane per-track; Jitsi remains on the legacy mixed
   // segmenter (Teams returned above via its CSRC/GMeet lane).
   if (isMixedLanePlatform(inv.platform) && !isPerTrackLanePlatform(inv.platform)) {
     return createMixedBotPipeline(
       transcribe, sink, hintKindForPlatform(inv.platform),
       () => pinnedLanguage(languageControl.get()), opts.onError, opts.createMixedTranscriber, opts.onObservation,
-      inv.botName, stopBudgetMs, hintCutsTurnsFor(inv.platform), mixedTurnSourceFor(inv.platform),
+      inv.botName, stopBudgetMs, hintCutsTurnsFor(inv.platform),
     );
   }
   return createGmeetBotPipeline(

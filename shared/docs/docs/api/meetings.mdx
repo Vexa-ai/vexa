@@ -35,7 +35,6 @@ Pass one of these as `platform`:
 | Microsoft Teams | `teams` |
 | Jitsi Meet | `jitsi` * |
 | Nextcloud Talk | `nextcloud_talk` † |
-| Yandex Telemost | `telemost` ‡ |
 | Discord voice channel | `discord` (off until [set up](/how-to/discord)) |
 | Voice note (no meeting) | `voice_note` |
 | Call (a LiveKit room on this deployment) | `vexa_call` |
@@ -67,11 +66,6 @@ with 0 transcript segments. Track [#570](https://github.com/Vexa-ai/vexa/issues/
 
 † **Nextcloud Talk is validated live on one self-hosted Nextcloud (Talk with the high-performance
 backend).** It needs deployment configuration: see [Send a bot](/how-to/send-a-bot).
-
-‡ **Telemost was validated live by its contributor — join, speaker names in the grid and with a screen
-shared, transcripts — and in this release by offline tests.** The bot joins as a guest through the web
-client, so a meeting with the waiting room on (the default for Yandex 360 organisations) needs the
-organiser to admit it. Reading chat, sending chat and speaking are not supported.
 
 For `teams`, a meeting is addressed either by its **numeric meeting ID** (10–17 digits, the one
 Teams prints beside a passcode) or by its full `…/l/meetup-join/19:meeting_…@thread.v2/0?context=…`
@@ -120,11 +114,6 @@ For `nextcloud_talk`, the full `meeting_url` is **required**: `https://<host>/ca
 host listed in `VEXA_NEXTCLOUD_HOSTS`, https only, from a user listed in `NEXTCLOUD_TALK_USERS`. `native_meeting_id` is the room token. The bot
 signs in as the deployment's Nextcloud user, so it joins only rooms that user is a member of, and
 only a call that is already running.
-
-For `telemost`, the `native_meeting_id` is the number in `https://telemost.yandex.ru/j/<id>`. A
-meeting on the `telemost.360.yandex.ru` host of Yandex 360 also needs the full `meeting_url`: the id
-alone is joined on `telemost.yandex.ru`. A meeting that requires a Yandex sign-in, or a link to a meeting that does not exist, ends the
-join as `rejected` rather than being retried.
 
 ## Meeting statuses
 

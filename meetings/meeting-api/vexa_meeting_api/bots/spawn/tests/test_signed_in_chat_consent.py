@@ -192,14 +192,3 @@ async def test_a_respawn_drops_them_only_when_it_joins_signed_in(capsys, account
     assert _dropped(capsys) == ([] if has else ["warning"])
     kept = row["data"][decision.KEY]["spawn"]
     assert {k: kept[k] for k in CHAT} == CHAT, "a later guest attempt still tells the room"
-
-
-# ── a platform the signed-in image does not know ──────────────────────────────────────────────────
-
-async def test_telemost_never_runs_as_the_signed_in_profile(monkeypatch):
-    _deployment_session(monkeypatch)
-    repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
-    await request_bot(repo, runtime, user_id=USER, platform="telemost", native_meeting_id="12345678901234", **KW)
-    profile, invocation = _started(runtime)
-    assert profile == "meeting-bot" and invocation["platform"] == "telemost"
-    assert invocation["authenticated"] is True, "signed in as before; only the image is the current one"

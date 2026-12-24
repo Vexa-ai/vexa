@@ -21,7 +21,7 @@ export { DEFAULT_JOIN_POLICY, normalizeJoinPolicy } from "./policy";
 export type { JoinPolicy, JoinPolicyInput } from "./policy";
 
 // The browser the join expects: launch flags and the English pin.
-export { JOIN_BROWSER_ARGS, getJoinBrowserArgs, getDisplayFillBrowserArgs } from "./browser-args";
+export { JOIN_BROWSER_ARGS, getJoinBrowserArgs } from "./browser-args";
 export {
   PINNED_UI_LOCALE, UI_LOCALE_MISMATCH, UiLocaleMismatchError, classifyUiLanguage, checkUiLocale,
 } from "./shared/ui-locale";
@@ -81,14 +81,6 @@ export { leaveNextcloudTalkMeeting } from "./nextcloudtalk/leave";
 export { startNextcloudTalkRemovalMonitor } from "./nextcloudtalk/removal";
 // The capture bridge names per-track channels from these tiles.
 export { talkTileSelector, talkTileNameSelector } from "./nextcloudtalk/selectors";
-
-export { joinTelemostMeeting, buildTelemostMeetingUrl, isTelemostHost } from "./telemost/join";
-export { waitForTelemostMeetingAdmission, checkForTelemostAdmissionSilent } from "./telemost/admission";
-export { leaveTelemostMeeting } from "./telemost/leave";
-export { startTelemostRemovalMonitor } from "./telemost/removal";
-// The frame Telemost renders the call in (a same-origin iframe inside the messenger shell): an
-// embedder's page-side capture must run there.
-export { callFrame as telemostCallFrame } from "./telemost/admission";
 
 /**
  * The version of this surface. A hot join bundle (bot-hot.v1) is signed with this number and a bot

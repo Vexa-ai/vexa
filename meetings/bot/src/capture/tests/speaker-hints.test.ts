@@ -75,7 +75,6 @@ async function main(): Promise<void> {
   check("hintKindForPlatform('teams') == 'dom-outline'", hintKindForPlatform('teams') === 'dom-outline');
   check("hintKindForPlatform('zoom') == 'dom-active'", hintKindForPlatform('zoom') === 'dom-active');
   check("hintKindForPlatform('jitsi') == 'dom-active' (jitsi lane preserved)", hintKindForPlatform('jitsi') === 'dom-active');
-  check("hintKindForPlatform('telemost') == 'dom-active'", hintKindForPlatform('telemost') === 'dom-active');
   {
     const spy = teamsSpyFactory();
     const pipe = createBotPipeline(inv('teams'), nullSink, {
@@ -95,8 +94,9 @@ async function main(): Promise<void> {
   }
   // Zoom is no longer on the mixed transcriber (it rides the per-track lane; its watcher→resolver
   // path is covered by zoom-speakers.test.ts) — and Teams rides the CSRC/GMeet lane above.
-  // Only jitsi and telemost forward hints to the legacy mixed recordHint.
-  for (const platform of ['jitsi', 'telemost'] as const) {
+  // Only jitsi forwards hints to the legacy mixed recordHint.
+  {
+    const platform = 'jitsi';
     const kind = 'dom-active';
     const spy = mixedSpyFactory();
     const pipe = createBotPipeline(inv(platform), nullSink, { createMixedTranscriber: spy.factory });
@@ -111,14 +111,14 @@ async function main(): Promise<void> {
       JSON.stringify(spy.hints));
   }
 
-  // ── the turn spine per platform: Telemost stays on the segmenter (its stray CSRC must not arm it) ──
-  for (const [platform, expected] of [['telemost', 'pyannote'], ['jitsi', 'auto']] as const) {
+  // ── the turn spine: the segmenter until the transport speaks ──
+  {
     const spy = mixedSpyFactory();
-    const pipe = createBotPipeline(inv(platform), nullSink, { createMixedTranscriber: spy.factory });
+    const pipe = createBotPipeline(inv('jitsi'), nullSink, { createMixedTranscriber: spy.factory });
     await pipe.start();
     const got = (spy.getCb() as any)?.turnSource;
     await pipe.stop();
-    check(`${platform}: mixed-lane turn spine = '${expected}'`, got === expected, String(got));
+    check("jitsi: mixed-lane turn spine = 'auto'", got === 'auto', String(got));
   }
 
 

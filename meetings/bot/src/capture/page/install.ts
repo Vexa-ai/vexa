@@ -16,9 +16,6 @@ export const TEAMS_CODEC_GUARD_INIT =
 const REMOTE_AUDIO_HOOK_INIT =
   `try { window.VexaBrowserUtils && window.VexaBrowserUtils.installRemoteAudioHook && window.VexaBrowserUtils.installRemoteAudioHook({}); } catch (e) {}`;
 
-/** Reads who speaks off the Telemost media engine's signalling socket. */
-const TELEMOST_SIGNAL_TAP_INIT =
-  `try { window.VexaBrowserUtils && window.VexaBrowserUtils.installTelemostSignalTap && window.VexaBrowserUtils.installTelemostSignalTap(); } catch (e) {}`;
 
 /** Logs uncaught page errors and rejections: message and stack, or the type and target of a bare event. */
 const PAGE_FAULT_LOGGER_INIT = `(() => {
@@ -82,12 +79,6 @@ export async function installPageScripts(
   // runs at document-start, after the bundle above has defined window.VexaBrowserUtils. (L4 — Zoom/Teams.)
   if (isMixedLanePlatform(inv.platform)) {
     await context.addInitScript(REMOTE_AUDIO_HOOK_INIT).catch(() => { /* non-fatal */ });
-  }
-  // Telemost's WHO: the media engine's own slot VAD, read off the call frame's signalling socket —
-  // which exists from the first moments of the call, so the tap must be in place at document start,
-  // like the audio hook above. Every frame gets it; only the engine socket is read.
-  if (inv.platform === 'telemost') {
-    await context.addInitScript(TELEMOST_SIGNAL_TAP_INIT).catch(() => { /* non-fatal: the watcher falls back to the tiles */ });
   }
 
   // Observability (L4): route the page-side capture's log(m) → container stdout. gmeet-capture

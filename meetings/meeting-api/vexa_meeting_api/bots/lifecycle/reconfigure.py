@@ -27,7 +27,7 @@ CONFIG_PATH = "/bots/{platform}/{native_meeting_id}/config"
 
 #: Platforms whose bot can change language while it runs.
 RECONFIGURABLE_PLATFORMS = frozenset({"google_meet", "zoom", "teams", "jitsi", "browser_session", "discord",
-                                      "nextcloud_talk", "telemost"})
+                                      "nextcloud_talk"})
 
 #: Rows with a bot that may be listening. A `stopping` bot is leaving; a planned row has no bot.
 RECONFIGURABLE_STATUSES = ("requested", "joining", "awaiting_admission", "active", "needs_human_help")

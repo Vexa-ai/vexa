@@ -23,8 +23,6 @@ import { joinJitsiMeeting } from "./jitsi/join";
 import { waitForJitsiMeetingAdmission } from "./jitsi/admission";
 import { joinNextcloudTalkMeeting } from "./nextcloudtalk/join";
 import { waitForNextcloudTalkMeetingAdmission } from "./nextcloudtalk/admission";
-import { joinTelemostMeeting } from "./telemost/join";
-import { waitForTelemostMeetingAdmission } from "./telemost/admission";
 import { googleKnockConfig, knockUntilGoogleAccepts } from "./googlemeet/refusal";
 import { joinGoogleMeeting } from "./googlemeet/join";
 import { waitForGoogleMeetingAdmission } from "./googlemeet/admission";
@@ -135,11 +133,6 @@ export async function joinMeeting(page: Page, opts: JoinOptions): Promise<JoinRe
       admitted = await waitForNextcloudTalkMeetingAdmission(
         page, botConfig.automaticLeave!.waitingRoomTimeout, botConfig,
       );
-    } else if (platform === "telemost") {
-      await joinTelemostMeeting(page, opts.meetingUrl, botConfig.botName!, botConfig);
-      admitted = await waitForTelemostMeetingAdmission(
-        page, botConfig.automaticLeave!.waitingRoomTimeout, botConfig,
-      );
     } else if (platform === "google_meet") {
       // Meet can refuse a knock outright ("You can't join this video call"); that refusal is
       // flaky, so knock again within the same lobby budget, waiting longer each time and, for an
@@ -154,7 +147,7 @@ export async function joinMeeting(page: Page, opts: JoinOptions): Promise<JoinRe
       // MEET join flow against whatever URL it was handed — the wrong flow on the wrong site, failing
       // minutes later with misattributed selector errors instead of naming the real problem here.
       throw new Error(
-        `Unsupported platform '${platform}' — this join layer drives google_meet, teams, zoom, jitsi, nextcloud_talk, telemost`,
+        `Unsupported platform '${platform}' — this join layer drives google_meet, teams, zoom, jitsi, nextcloud_talk`,
       );
     }
   } catch (e) {

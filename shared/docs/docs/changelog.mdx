@@ -840,16 +840,6 @@ published; what is left of them is listed here.
   over the audio it actually transcribed. Measured on a two-person Jitsi call: named rows 87.7% → 100%
   with no rise in misattribution.
 
-- **Yandex Telemost meetings: send a bot to a `telemost.yandex.ru/j/<id>` link (#1735).** A new `telemost`
-  platform, reached only by sending it a Telemost link (or having one on a calendar event). The bot joins as a
-  guest through the web client, transcribes the call and names speakers from the call's own signalling and its
-  speaking tiles. Links are recognised by the API and MCP `parse_meeting_link`. See [Meetings
-  API](/api/meetings).
-- **Calendar import: a Telemost link names the room, not the auto-attached Meet (#1735).** Google
-  Calendar stamps a Meet conference on every event it creates, so a daily held in Telemost would
-  import as a Google Meet meeting. A Telemost link in LOCATION, URL or DESCRIPTION wins; every other
-  event is read as before. See [Calendar sync](/how-to/calendar-sync).
-
 - **Teams: the lobby is recognised before the meeting starts (#1770).** Teams tells a joiner "Someone
   will let you in shortly" while a meeting runs and "Someone will let you in when the meeting starts"
   before that. The bot read only the first sentence. It now reads both as the lobby, from the text
@@ -991,8 +981,8 @@ published; what is left of them is listed here.
   30 s, and each request's timeout follows its size.
 - A window that fails is kept and retried with backoff while the meeting runs (Google Meet, Zoom, Teams,
   Nextcloud Talk, voice notes and calls); when the bot stops it retries everything still owed before the
-  meeting completes, and logs any range it could not transcribe with its capture times. On Jitsi and Yandex
-  Telemost it is sent up to three more times and then recorded as a gap; on Discord it is not sent again. See
+  meeting completes, and logs any range it could not transcribe with its capture times. On Jitsi it is sent up
+  to three more times and then recorded as a gap; on Discord it is not sent again. See
   [Upgrading to Vexa 1.0](/upgrade-to-1-0).
 - `BOT_TRANSCRIPTION_LATENCY=low` turns on the low-latency profile (end-of-utterance finals,
   single-answer confirm, windows under 10 s, pipelined drafts on per-participant tracks).

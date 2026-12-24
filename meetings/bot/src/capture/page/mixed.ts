@@ -1,5 +1,5 @@
 /**
- * In the page, Teams, Jitsi and Telemost: the remote audio is combined into one stream and sent to Node as mixed
+ * In the page, Teams and Jitsi: the remote audio is combined into one stream and sent to Node as mixed
  * frames; the mixed lane separates the speakers again.
  *
  * Runs in the browser: no imports, no closure. See README.md in this folder.

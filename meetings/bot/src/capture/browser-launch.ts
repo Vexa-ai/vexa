@@ -16,7 +16,7 @@ import {
   type Page,
   type BrowserContext,
 } from '@vexa/remote-browser';
-import { getJoinBrowserArgs, getDisplayFillBrowserArgs, describeZoomSignInCookies } from '@vexa/join';
+import { getJoinBrowserArgs, describeZoomSignInCookies } from '@vexa/join';
 import type { Invocation } from '../config/index.js';
 import { wantsVideoCapture } from '../recording/video-recording.js';
 import { shouldWriteBack, type SignInEvidence } from '../session/sign-in-evidence.js';
@@ -123,11 +123,6 @@ export async function launchBrowser(inv: Invocation, opts: LaunchBrowserOptions 
     ...(authDomains ? withSiteIsolation(baseArgs) : baseArgs), ...pinArgs,
     // The meeting fills the display when the display is what is recorded.
     ...(wantsVideoCapture(inv) ? ['--window-position=0,0', '--window-size=1920,1080', '--start-fullscreen'] : []),
-    // Telemost's call frame lives inside a messenger shell that gives it whatever width the window
-    // leaves: at Chromium's default window on the bare Xvfb that is 549 px, and the share layout
-    // then carries no participant strip — no outline, no slot, no VAD. Witnessed live for Telemost
-    // only; the other platforms were validated at the default window and keep it.
-    ...(inv.platform === 'telemost' ? getDisplayFillBrowserArgs() : []),
   ];
   const { context, page } = await launchPersistentBrowser({ dataDir, args, ownSignals: true });   // signals.ts leaves first
   // What the stored profile gives Chromium, before any navigation (the launch only blanked its page).

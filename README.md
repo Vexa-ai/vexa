@@ -93,7 +93,7 @@ When `make all` finishes it prints your key and URLs:
 Open **`http://localhost:13000`** and sign in with a link from
 `make -C meetings/shared/deploy/compose signin-link EMAIL=you@example.com`. There you can, with no curl:
 
-- **Send a bot** — paste a Meet / Zoom / Teams / Jitsi / Telemost URL; a bot joins as a participant.
+- **Send a bot** — paste a Meet / Zoom / Teams / Jitsi URL; a bot joins as a participant.
 - **Watch the transcript** stream in live, speaker-attributed, draft-then-confirmed.
 - **Play recordings, make API keys, set webhooks and connect a calendar.**
 
@@ -279,7 +279,6 @@ Honest state of **Vexa 1.0** (mirrors the [status page](https://docs.vexa.ai/roa
 |---|---|
 | Bot joins **Meet / Teams / Zoom** | ✅ Production |
 | Bot joins **Jitsi Meet** (meet.jit.si + self-hosted) | 🆕 Built & offline-proven; live validation pending |
-| Bot joins **Yandex Telemost** (telemost.yandex.ru + Yandex 360) | 🆕 Join, speaker names (grid and screen share) and transcripts; validated live by the contributor, this port by offline tests |
 | Real-time transcription (Whisper) + speaker attribution | ✅ Production — attribution is not guaranteed: the binder publishes an empty speaker rather than guessing (~4–7% of rows under heavy crosstalk) |
 | Redis transcript streaming | ✅ Production |
 | Recordings to your own object storage (S3; versitygw in Lite and Compose) | ✅ Available |
@@ -303,7 +302,7 @@ How many abilities each area has. The full list, with settings and guides, is on
 
 | Area | Works | Experimental |
 |---|---|---|
-| Meeting platforms | 13 | 7 |
+| Meeting platforms | 13 | 6 |
 | The meeting bot | 19 | 6 |
 | Recording | 9 | 3 |
 | Transcription | 19 | 0 |

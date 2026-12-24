@@ -27,7 +27,7 @@ const NEVER = ['chat_read', 'screen_show', 'screen_stop', 'avatar_set', 'avatar_
 const REFUSED: Record<Platform | 'backend', string[]> = {
   google_meet: NEVER, jitsi: NEVER,
   zoom: [...NEVER, 'chat_send'], teams: [...NEVER, 'chat_send'],
-  telemost: [...NEVER, 'chat_send'], nextcloud_talk: [...NEVER, 'chat_send'],
+  nextcloud_talk: [...NEVER, 'chat_send'],
   backend: [...NEVER, 'speak', 'speak_audio', 'chat_send'],
   voice_note: [...NEVER, 'speak', 'speak_audio', 'chat_send', 'reconfigure'],
   vexa_call: [...NEVER, 'speak', 'speak_audio', 'chat_send', 'reconfigure'],

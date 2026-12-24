@@ -25,7 +25,6 @@ import { requestMixedCaptureRestart, startMixedCapture } from './page/mixed.js';
 import { startTransportSensor } from './page/transport-sensor.js';
 import { startTeamsSignals } from './page/teams-signals.js';
 import { startJitsiSignals } from './page/jitsi-signals.js';
-import { startTelemostSignals } from './page/telemost-signals.js';
 import { startRosterWatch } from './page/roster-watch.js';
 import { stopPageCapture } from './page/stop.js';
 
@@ -224,7 +223,6 @@ async function startPageCapture(target: Page, inv: Invocation, keepRoster: boole
     await target.evaluate(startTransportSensor, { csrcInactiveMs: CSRC_RESOLVED_INACTIVE_MS });
     if (isTeams) await target.evaluate(startTeamsSignals, { botName });
     if (isJitsi) await target.evaluate(startJitsiSignals, { botName });
-    if (platform === 'telemost') await target.evaluate(startTelemostSignals, { botName });
   }
   if (keepRoster && (isZoom || isJitsi)) await target.evaluate(startRosterWatch, { isZoom, botName });
 }

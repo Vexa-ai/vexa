@@ -128,7 +128,7 @@ VEXA_INSTRUCTIONS = """\
 Start every session with list_meetings: a meeting that is `requested` or `active` is one your \
 person has a bot in now, and an empty list means they have not sent one yet, so offer to send the first.
 
-Vexa puts a transcription bot into a live meeting (Google Meet, Microsoft Teams, Zoom, Jitsi, Nextcloud Talk, Yandex Telemost) and \
+Vexa puts a transcription bot into a live meeting (Google Meet, Microsoft Teams, Zoom, Jitsi, Nextcloud Talk) and \
 gives you the transcript while the meeting is still running.
 
 The canonical flow:

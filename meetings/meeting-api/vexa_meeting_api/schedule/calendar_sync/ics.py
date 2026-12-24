@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from typing import Any, Optional
 
 from vexa_meeting_api.doors.outbound.meeting_url import strip_host_tokens
-from vexa_meeting_api.meeting.record.meeting_link import find_meeting_link, find_meeting_links
+from vexa_meeting_api.meeting.record.meeting_link import find_meeting_link
 from vexa_meeting_api.schedule.calendar_sync.ics_snapshot import component_metadata
 from vexa_meeting_api.schedule.calendar_sync.occurrences import (
     DEFAULT_HORIZON_DAYS, DEFAULT_LOOKBACK_S, as_utc, next_occurrence,
@@ -50,23 +50,11 @@ def _attendees(comp) -> list[dict]:
 # Google Calendar stamps on an event, the organiser's own LOCATION, then the DESCRIPTION text.
 _LINK_SOURCES = ("X-GOOGLE-CONFERENCE", "LOCATION", "DESCRIPTION")
 
-# Google Calendar adds a Meet conference to every event it creates unless the organiser removes it,
-# so on an event that also carries one of these links the Meet conference is not where the meeting
-# is. These links win, and are read from the iCalendar URL property too.
-_OVERRIDING_PLATFORMS = frozenset({"telemost"})
-
-_OVERRIDING_SOURCES = ("LOCATION", "URL", "DESCRIPTION")
-
 
 def _pick_meeting_link(comp) -> Optional[tuple[str, str, str]]:
     """The link that names the room → ``(platform, native_meeting_id, url)`` or ``None``.
 
-    A link the organiser had to type in themselves (``_OVERRIDING_PLATFORMS``) wins over anything
-    else on the event; otherwise it is the first recognizable link of ``_LINK_SOURCES``."""
-    for key in _OVERRIDING_SOURCES:
-        for link in find_meeting_links(_event_text(comp, key)):
-            if link[0] in _OVERRIDING_PLATFORMS:
-                return link
+    It is the first recognizable link of ``_LINK_SOURCES``."""
     for key in _LINK_SOURCES:
         link = find_meeting_link(_event_text(comp, key))
         if link:

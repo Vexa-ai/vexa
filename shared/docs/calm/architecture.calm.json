@@ -399,17 +399,6 @@
    ]
   },
   {
-   "unique-id": "telemost-capture",
-   "node-type": "module",
-   "name": "telemost-capture",
-   "description": "telemost-capture \u2014 atomic module in meetings",
-   "metadata": [
-    {
-     "path": "meetings/bot/modules/telemost-capture"
-    }
-   ]
-  },
-  {
    "unique-id": "whisper",
    "node-type": "module",
    "name": "whisper",
@@ -1774,7 +1763,6 @@
       "recording",
       "remote-browser",
       "teams-capture",
-      "telemost-capture",
       "whisper",
       "zoom-capture",
       "acts.v1",

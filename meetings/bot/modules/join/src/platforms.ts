@@ -1,9 +1,8 @@
 /** The platforms this module joins, and how a meeting URL names its platform. */
-import { isTelemostHost } from "./telemost/join";
 import { isZoomHost } from "./zoom/hosts";
 import { redactMeetingUrl } from "./shared/url-redaction";
 
-export type Platform = "google_meet" | "teams" | "zoom" | "jitsi" | "nextcloud_talk" | "telemost";
+export type Platform = "google_meet" | "teams" | "zoom" | "jitsi" | "nextcloud_talk";
 
 /** Infer the platform from the meeting URL. Throws on an unrecognized host. */
 export function resolvePlatform(meetingUrl: string): Platform {
@@ -18,7 +17,6 @@ export function resolvePlatform(meetingUrl: string): Platform {
     if (host === "teams.microsoft.com" || host.endsWith(".teams.microsoft.com") || host === "teams.live.com") return "teams";
     if (isZoomHost(host)) return "zoom";
     if (host === "meet.jit.si" || host === "8x8.vc" || host.endsWith(".8x8.vc")) return "jitsi";
-    if (isTelemostHost(host)) return "telemost";
   } catch { /* fall through to throw below */ }
   throw new Error(`Cannot infer platform from meeting URL: ${redactMeetingUrl(meetingUrl)}`);
 }

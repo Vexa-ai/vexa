@@ -1,6 +1,6 @@
 ---
 title: "Send a bot and get a transcript"
-description: "Send a bot to a Google Meet, Zoom, Teams, Jitsi, Nextcloud Talk, or Yandex Telemost call and get a real-time transcript — hosted in one API call, or self-hosted under Apache-2.0."
+description: "Send a bot to a Google Meet, Zoom, Teams, Jitsi, or Nextcloud Talk call and get a real-time transcript — hosted in one API call, or self-hosted under Apache-2.0."
 ---
 
 A Vexa bot joins a call like any participant and streams back a **speaker-attributed** transcript. No
@@ -121,18 +121,6 @@ The only thing that changes between platforms is the `platform` value.
     curl -X POST "$API_BASE/bots" \
       -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
       -d '{"platform":"nextcloud_talk","native_meeting_id":"abc123xy","meeting_url":"https://cloud.example.org/call/abc123xy","bot_name":"Vexa"}'
-    ```
-  </Tab>
-  <Tab title="Yandex Telemost">
-    Validated live by its contributor; in this release by offline tests. The bot joins as a guest, so
-    with the waiting room on (the default for Yandex 360 organisations) the organiser admits it.
-
-    ```bash
-    # the numeric id from the /j/<id> link; meeting_url is needed only for a Yandex 360
-    # meeting (telemost.360.yandex.ru), whose host the id does not name
-    curl -X POST "$API_BASE/bots" \
-      -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
-      -d '{"platform":"telemost","native_meeting_id":"12345678901234","meeting_url":"https://telemost.yandex.ru/j/12345678901234","bot_name":"Vexa"}'
     ```
   </Tab>
 </Tabs>

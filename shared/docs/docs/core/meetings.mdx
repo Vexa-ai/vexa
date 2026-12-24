@@ -44,7 +44,7 @@ still planned (the FSM is never fought).
 ### Plan
 
 Create a meeting before it happens with [`POST /meetings`](/api/meetings#plan-a-meeting): a title,
-an optional start time, an optional meeting link (Meet/Zoom/Teams/Jitsi/Nextcloud Talk/Telemost — parsed server-side), and
+an optional start time, an optional meeting link (Meet/Zoom/Teams/Jitsi/Nextcloud Talk — parsed server-side), and
 optional invitees. A plan without a link is fine — attach the link
 later; a plan without a time sits in `idle` until you schedule it.
 
@@ -89,8 +89,7 @@ excepted: it needs a deployment login) — it attends like any
 participant, on [**Google Meet**, **Zoom**, and **Microsoft Teams**](/api/meetings#platforms) in
 production, plus [**Jitsi Meet**](/api/meetings#platforms) — join + capture offline-proven, live
 validation pending ([#883](https://github.com/Vexa-ai/vexa/issues/883)), and
-[**Nextcloud Talk**](/api/meetings#platforms) — validated live on one self-hosted Nextcloud, and
-[**Yandex Telemost**](/api/meetings#platforms) — validated live by its contributor.
+[**Nextcloud Talk**](/api/meetings#platforms) — validated live on one self-hosted Nextcloud.
 Mechanically it is a **browser [container](/concepts#container) spawned by the
 [runtime](/core/runtime)**. The speaker-attributed (diarized)
 transcript streams live over the [API](/api/meetings) and WebSocket.

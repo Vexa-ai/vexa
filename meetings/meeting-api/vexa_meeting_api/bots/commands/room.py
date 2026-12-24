@@ -9,7 +9,7 @@ from vexa_meeting_api.bots.commands.errors import UnsupportedPlatform
 # The sealed api.v1 `Platform` enum, as the path parameter accepts it.
 SUPPORTED_PLATFORMS = frozenset({
     "google_meet", "zoom", "teams", "jitsi", "browser_session", "voice_note", "vexa_call",
-    "discord", "nextcloud_talk", "telemost",
+    "discord", "nextcloud_talk",
 })
 
 

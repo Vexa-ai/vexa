@@ -14,9 +14,7 @@ domain).
   change.
   Every event carries a JSON-safe snapshot of all VEVENT properties, parameters, nested components,
   top-level VCALENDAR properties, and the series master for an override. The joinable link is the first
-  one found in `X-GOOGLE-CONFERENCE`, `LOCATION`, then `DESCRIPTION`. A Telemost link in `LOCATION`,
-  `URL` or `DESCRIPTION` comes before all of them: Google Calendar attaches a Meet conference to
-  every event it creates, and a Telemost link is only there because the organiser typed it in. Link-less
+  one found in `X-GOOGLE-CONFERENCE`, `LOCATION`, then `DESCRIPTION`. Link-less
   events still import honestly; only recognized links arm auto-join.
 - `sync_user(store, user_id, parsed, auto_join_default, …)` → upserts through the SAME planned-meeting
   store primitives `POST /meetings` uses (advisory-locked). Intent rows follow the feed; FSM rows

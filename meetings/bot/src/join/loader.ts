@@ -25,7 +25,6 @@ export const REQUIRED_EXPORTS = [
  *  platform; for this one the image's own module joins. */
 const PLATFORM_EXPORTS: Record<string, readonly (keyof JoinModule)[]> = {
   nextcloud_talk: ['leaveNextcloudTalkMeeting', 'startNextcloudTalkRemovalMonitor'],
-  telemost: ['leaveTelemostMeeting', 'startTelemostRemovalMonitor'],
 };
 
 export function joinModuleFor(platform: string, join: JoinModule): JoinModule {
