@@ -15,7 +15,7 @@ The checks that read the whole tree and need no service: who may import whom, wh
 | `host-demands.mjs` | what an installation asks of the machine is listed in `../settings/host-demands.json` |
 | `lock-files.mjs` | every package a lock file takes from a registry has its hash, and every install takes the lock's versions |
 | `changed-files.mjs` | the changed files parse, and every Python name in them is defined |
-| `docs-links.mjs` | reads the documentation tool's report of broken links |
+| `docs-links.mjs` | reads the documentation tool's report of broken links; a link to a file of this repository on GitHub, at `main` or at a release tag, must name a path that exists |
 | `calm.mjs`, `arch-dsl.mjs`, `arch-report.mjs`, `arch-viz.mjs` | the architecture model, its short form, the report and the picture made from it |
 | `schema_digest.py` | the database the services declare, as one text to compare with the seal |
 

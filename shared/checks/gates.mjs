@@ -32,7 +32,7 @@ import { npmLockInventory } from "./release/npm-locks.mjs";
 import { checkImageSources, describe as describeImageSource } from "./release/image-sources.mjs";
 import { checkVersions } from "./release/version.mjs";
 import { checkProductVersion, ALLOW_PATH as VERSION_ALLOW } from "./release/product-version.mjs";
-import { MINT_VERSION, judgeMintOutput } from "./tree/docs-links.mjs";
+import { MINT_VERSION, judgeMintOutput, judgeRepoLinks } from "./tree/docs-links.mjs";
 import { DEPCRUISE_CONFIG, sourceFiles, suspects, TARGETS } from "./tree/import-graph.mjs";
 import { checkCalmControls, runCalmCli, CALM_CLI_VERSION } from "./tree/calm.mjs";
 
@@ -1934,7 +1934,8 @@ function gateImageSources() {
 // EXITS 0 when it cannot parse a page ("Unable to parse <page> - … Expected a closing tag for <ext>")
 // and then checks nothing, so its exit code alone proved nothing: a page with a bare `<placeholder>`
 // in prose shipped with an empty body. This gate reads the output and fails on a parse error, on a
-// reported broken link, and on any run that does not end in the tool's own success line.
+// reported broken link, and on any run that does not end in the tool's own success line. Links to the
+// repository's files on GitHub are held to this tree, which the tool does not look at.
 function gateDocsLinks() {
   const cwd = join(ROOT, "shared", "docs", "docs");
   if (!existsSync(join(cwd, "docs.json"))) return fail(["gate:docs-links — shared/docs/docs/docs.json not found"]);
@@ -1943,6 +1944,9 @@ function gateDocsLinks() {
   const r = spawnSync("npx", ["-y", `mint@${MINT_VERSION}`, "broken-links"], { cwd, encoding: "utf8", maxBuffer: 64 << 20 });
   const out = `${r.stdout || ""}\n${r.stderr || ""}`.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "");
   const errs = judgeMintOutput(r.status, out);
+  const pages = trackedFiles(ROOT).filter((p) => p === "README.md" || (p.startsWith("shared/docs/") && /\.(mdx?|txt)$/.test(p)))
+    .map((path) => ({ path, text: readFileSync(join(ROOT, path), "utf8") }));
+  errs.push(...judgeRepoLinks(pages, (p) => existsSync(join(ROOT, p)), readFileSync(join(ROOT, "VERSION"), "utf8").trim()));
   if (errs.length) return fail(["gate:docs-links —", ...errs]);
   console.log("  ✓ gate:docs-links — every docs page compiles and no link is broken");
   return true;

@@ -16,7 +16,7 @@ refuse to start.
 - On Vexa Lite the agent workspaces live inside the container that the upgrade removes. [Copy them out](#before-you-start) first.
 - The folders of the repository moved. The API, the settings that are left and the image names did not. Python modules that
   jobs of your own may name did: see [Commands your own jobs may run](#commands-your-own-jobs-may-run). If you keep a fork, the
-  [table of moved files](https://github.com/Vexa-ai/vexa/blob/main/shared/docs/moved-paths.md) gives the new place of each old path.
+  [table of moved files](https://github.com/Vexa-ai/vexa/blob/v1.0.0/shared/docs/moved-paths.md) gives the new place of each old path.
 - The project's Compose name stays `vexa-v012`. Do not change it: under another name Compose makes new, empty volumes.
 
 ## Which way to go
@@ -617,7 +617,7 @@ New, for who may sign in: `ALLOW_REGISTRATIONS` (`false`), `ALLOWED_EMAIL_DOMAIN
 
 `AGENT_API_PORT`, `ANTHROPIC_*`, `OPENAI_API_KEY`, `CODEX_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `HOST_CLAUDE_*`, `HOST_CODEX_*`,
 `SEARXNG_*`, `TERMINAL_*`, `GA_MEASUREMENT_ID`, `VEXA_AGENT_*`, `VEXA_LLM_*`, `VEXA_MODEL_*`, `VEXA_RUNNER`, `VEXA_SEARCH_*`,
-`VEXA_GIT_*`, `VEXA_DISPATCH_SIGNING_KEY`, `VEXA_SECRETS_KEY`, `VEXA_SESSIONS_*`,
+`VEXA_GIT_*`, `VEXA_DISPATCH_SIGNING_KEY`, `VEXA_SESSIONS_*`,
 `VEXA_SIGNALS_MODEL_ALLOW`, `VEXA_SIGNIN_METHODS`, `VEXA_MIDTURN_INJECT`, `MEETINGS_DB_URL`, `FLOWS_API_HOST_PORT`, `CRM_*`, `VEXA_CRM_*`,
 `VEXA_MEETING_API_URL`, `VEXA_MEETING_MODEL`, `VEXA_ADMIN_API_TOKEN`, `VEXA_BEHAVIOR_DIR`, `VEXA_BUILD_SHA`, `VEXA_CODEX_MODEL`,
 `VEXA_GRAPH_*`, `VEXA_MAILPIT_*`, `VEXA_NOTIFY_CHANNEL`, `VEXA_TIMELINE_SCAN_ROWS`, `VEXA_UI_URL`, `VEXA_GLOBAL_SYSTEM_WORKSPACE_*`. On Lite also
@@ -625,6 +625,9 @@ New, for who may sign in: `ALLOW_REGISTRATIONS` (`false`), `ALLOWED_EMAIL_DOMAIN
 `VEXA_MAIL_*` and `VEXA_FLOWS_*` have none either, but for `VEXA_MAIL_SMTP_*` and the three of a
 [flows engine of your own](#keep-a-flows-engine-you-already-run). `VEXA_CONNECTIONS_*` stay, but for
 `VEXA_CONNECTIONS_PUBLIC_ORIGIN`: the credential broker reads them.
+
+`VEXA_SECRETS_KEY` has one use left. If you set it and saved Git connections with an earlier version, the import of those by hand
+(`python -m credential_broker.import_git_legacy`, in the credential broker's image) asks for it. Keep the value until that is done.
 
 **Sign-in with your own OIDC provider left with the terminal.** The dashboard signs people in with an emailed link, Google or Microsoft.
 `VEXA_OIDC_ISSUER`, `VEXA_OIDC_CLIENT_ID` and `VEXA_OIDC_CA_FILE` are now read only for profile photos, the other `VEXA_OIDC_*` not at all.
