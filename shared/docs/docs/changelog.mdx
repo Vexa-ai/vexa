@@ -23,6 +23,12 @@ longer part of it. [Upgrading to Vexa 0.15](/upgrade-to-0-15) has every step for
 This section lists what changed since 0.13.1, the last published 0.13 release. 0.13.2, 0.13.3 and 0.13.4 were never
 published; what is left of them is listed here.
 
+- **Speaking is refused where bots have no voice.** `POST` and `DELETE …/speak` answer `409` and send the bot nothing
+  unless `VEXA_BOT_VOICE` is on for meeting-api. Compose, Lite and Helm turn it on when `TTS_SERVICE_URL` is set; to
+  play your own audio without a speech service, set it to `true`. Where it is off, `voice_agent_enabled: true` on
+  `POST /bots` is accepted and changes nothing. A bot started without `voice_agent_enabled: true` is
+  sent no stop either.
+
 - **Deleting an account also erases its recording files.** `DELETE /admin/users/{id}` has the meetings
   service erase the person's recordings, transcripts and related files first, and deletes nothing until that
   is confirmed (`502`; `409` while one of their bots is in a meeting). admin-api needs `MEETING_API_URL`,

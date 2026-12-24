@@ -97,6 +97,8 @@ default_service_settings() {
   export TTS_SERVICE_URL="${TTS_SERVICE_URL:-}"
   export TTS_API_TOKEN="${TTS_API_TOKEN:-}"
   export TTS_VOICE="${TTS_VOICE:-}"
+  # Bots may speak: on with a speech service, or when set.
+  export VEXA_BOT_VOICE="${VEXA_BOT_VOICE:-${TTS_SERVICE_URL:+true}}"
 
   export TRANSCRIPTION_SERVICE_URL="${TRANSCRIPTION_SERVICE_URL:-}"
   export TRANSCRIPTION_SERVICE_TOKEN="${TRANSCRIPTION_SERVICE_TOKEN:-}"

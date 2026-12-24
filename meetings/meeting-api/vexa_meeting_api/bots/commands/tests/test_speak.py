@@ -5,8 +5,9 @@
     voice-enabled row — or refuses with the documented code, publishing nothing.
   * Only the meeting's OWNER may do either: not an editor of its workspace, not the payer of a room's
     meeting.
-  * ``DELETE`` publishes ``speak_stop`` to every bot it resolves; it needs neither ``active`` nor the
-    voice flag, and is not rate-limited — stopping always works.
+  * ``DELETE`` publishes ``speak_stop`` to every voice-enabled bot it resolves; it does not need
+    ``active`` and is not rate-limited.
+  * Unless ``VEXA_BOT_VOICE`` is on, both answer 409 and publish nothing.
   * The audit lines carry who, which meeting, the request id and the length — never the spoken words.
 """
 from __future__ import annotations
@@ -50,6 +51,11 @@ def _validator(rel: str, defn: str) -> Draft202012Validator:
 
 
 ACT = _validator("meetings/shared/contracts/acts.v1/acts.schema.json", "Act")
+
+
+@pytest.fixture(autouse=True)
+def _bots_have_a_voice(monkeypatch):
+    monkeypatch.setenv("VEXA_BOT_VOICE", "true")
 
 
 class Bus(InMemoryCommandPublisher):
@@ -429,9 +435,9 @@ def test_the_seventh_speak_in_a_minute_is_429_and_not_published_and_chat_is_unaf
 # ── A6 · DELETE stops speech ────────────────────────────────────────────────────────────────────
 
 
-def test_delete_sends_speak_stop_without_needing_active_or_the_flag():
+def test_delete_sends_speak_stop_without_needing_active():
     client, repo, bus = _live()
-    mid = _seed(repo, status="joining", voice=False)
+    mid = _seed(repo, status="joining")
 
     r = client.delete(URL, headers=_h())
 
@@ -456,6 +462,28 @@ def test_delete_reaches_every_owned_bot_and_is_not_rate_limited():
                                                        f"bot_commands:meeting:{b}"])
 
 
+def test_delete_sends_nothing_to_a_bot_started_without_the_voice_flag():
+    client, repo, bus = _live()
+    _seed(repo, voice=False)
+
+    r = client.delete(URL, headers=_h())
+
+    assert r.status_code == 409, r.text
+    assert "voice_agent_enabled" in r.json()["detail"]
+    assert bus.published == []
+
+
+def test_delete_passes_over_the_bot_without_the_voice_flag():
+    client, repo, bus = _live()
+    speaking = _seed(repo)
+    _seed(repo, voice=False)
+
+    r = client.delete(URL, headers=_h())
+
+    assert r.json() == {"status": "stop_sent", "bots": 1}
+    assert [c for c, _ in bus.acts()] == [f"bot_commands:meeting:{speaking}"]
+
+
 def test_delete_by_a_stranger_is_404():
     client, repo, _ = _live()
     _seed(repo)
@@ -468,6 +496,39 @@ def test_delete_with_nothing_listening_is_409_and_bus_down_is_503():
         client, repo, _ = _live(bus=bus)
         _seed(repo)
         assert client.delete(URL, headers=_h()).status_code == code
+
+
+# ── A7 · a deployment whose bots have no voice ──────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("value", [None, "", "false", "0"])
+@pytest.mark.parametrize("verb, body", [
+    ("POST", {"text": "hi"}),
+    ("POST", {"audio_base64": base64.b64encode(b"\0" * 480).decode(), "format": "pcm"}),
+    ("DELETE", None),
+])
+def test_without_a_voice_both_routes_are_409_and_publish_nothing(monkeypatch, value, verb, body):
+    if value is None:
+        monkeypatch.delenv("VEXA_BOT_VOICE")
+    else:
+        monkeypatch.setenv("VEXA_BOT_VOICE", value)
+    client, repo, bus = _live()
+    _seed(repo)
+
+    r = client.request(verb, URL, headers=_h(), json=body)
+
+    assert r.status_code == 409, r.text
+    assert r.json()["detail"].startswith("bots cannot speak on this deployment")
+    assert bus.published == []
+
+
+def test_without_a_voice_a_stranger_still_gets_404(monkeypatch):
+    monkeypatch.delenv("VEXA_BOT_VOICE")
+    client, repo, _ = _live()
+    _seed(repo)
+
+    for verb, body in (("POST", {"text": "hi"}), ("DELETE", None)):
+        assert client.request(verb, URL, headers=_h(STRANGER), json=body).status_code == 404
 
 
 # ── audit: who, which meeting, the request id — never the words ─────────────────────────────────
