@@ -1,7 +1,5 @@
 {
   "contract": "domain-doors.allow.v1",
-  "dated": "2026-09-03",
-  "measured_on": "Vexa-ai/vexa branch minutes-mcp-viewer @ b34bb8fbd",
   "what_this_is": [
     "The cross-domain doors that are OPEN on the line today. Every entry is a violation of the rule",
     "gate:domain-doors enforces (ADR-0037), keyed on (path, door) — the FILE and the ENV-KEY NAME —",

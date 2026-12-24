@@ -1,7 +1,5 @@
 {
   "contract": "parity.v1",
-  "dated": "2026-09-03",
-  "measured_on": "Vexa-ai/vexa branch minutes-mcp-viewer",
   "what_this_is": [
     "Every fact in this repository that is written in more than one place, and what must be true of",
     "the copies. P23 is 'one writer per data carrier'; these are not carriers, they are LITERALS — a",
