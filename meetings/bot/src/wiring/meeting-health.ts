@@ -9,7 +9,8 @@ import type { SecondEntryReport } from '../join/second-entry.js';
 import type { AlonenessSource } from '../orchestrator/ports.js';
 import {
   captureFaultLeaveFault, createDeafLaneMonitor, createRemoteAudioActivityTap, createSilenceAlonenessSource,
-  deafLaneFault, resolveAloneSilenceWindowMs, resolveNeverHeardWindowMs, type DeafLaneMonitor, type RemoteAudioActivityTap,
+  deafLaneFault, resolveAloneSilenceWindowMs, resolveNeverHeardWindowMs, resolvePeopleStillHereWindowMs, type DeafLaneMonitor,
+  type RemoteAudioActivityTap,
 } from '../orchestrator/aloneness/index.js';
 import {
   createRetainedContextCollector, retainsParticipants, type RetainedContextCollector,
@@ -60,16 +61,19 @@ export function wireMeetingHealth(inv: Invocation, env: NodeJS.ProcessEnv): Meet
   const aloneSilenceWindowMs = resolveAloneSilenceWindowMs(inv.automaticLeave?.everyoneLeftTimeout, env);
   const neverHeardWindowMs = resolveNeverHeardWindowMs(
     inv.platform, inv.automaticLeave?.everyoneLeftTimeout, aloneSilenceWindowMs, env, undefined, !!inv.source);
+  const peopleStillHereWindowMs = resolvePeopleStillHereWindowMs(
+    inv.automaticLeave?.everyoneLeftTimeout, aloneSilenceWindowMs, env);
   const aloneness = createSilenceAlonenessSource({
     activity,
     windowMs: aloneSilenceWindowMs,
     neverHeardWindowMs,
+    peopleStillHereWindowMs,
     onCaptureFault: () => restartCapture?.(),
     // The meeting then ends `left_alone`; this fault tells that leave apart from a room that emptied.
     onCaptureFaultLeave: (i) => sttFaults.record(captureFaultLeaveFault(i)),
   });
   console.log(`[bot] aloneness: silence adapter + deaf-capture guard enabled (window_ms=${aloneSilenceWindowMs},`
-    + ` never_heard_window_ms=${neverHeardWindowMs ?? 'none'})`);
+    + ` never_heard_window_ms=${neverHeardWindowMs ?? 'none'}, people_still_here_window_ms=${peopleStillHereWindowMs ?? 'none'})`);
 
   const deafLane = createDeafLaneMonitor({
     activity,

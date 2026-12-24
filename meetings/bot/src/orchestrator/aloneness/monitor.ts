@@ -5,6 +5,7 @@ import type { AlonenessSource } from '../ports.js';
 import type { RemoteAudioActivitySource } from './activity-tap.js';
 import { silenceAlonenessAdapter, speakingSourceAdapter, type AlonenessAdapter } from './verdict.js';
 import { createNeverHeardAdapter } from './never-heard.js';
+import { createPeopleStillHereAdapter } from './people-still-here.js';
 import { deafCaptureGuardAdapter } from './deaf-capture-guard.js';
 import { rosterEmptyForMs } from './roster.js';
 import { CAPTURE_FAULT_LOG_INTERVAL_MS, DEFAULT_ALONENESS_POLL_MS, type TimerScheduler } from './polling.js';
@@ -34,6 +35,8 @@ export function createSilenceAlonenessSource(options: {
   windowMs: number;
   /** How long to wait while nobody was heard yet; without it the silence window decides that too. */
   neverHeardWindowMs?: number;
+  /** How long silence may last while the page names somebody besides the bot; without it that rule is off. */
+  peopleStillHereWindowMs?: number;
   adapters?: readonly AlonenessAdapter[];
   now?: () => number;
   pollMs?: number;
@@ -53,6 +56,7 @@ export function createSilenceAlonenessSource(options: {
   const adapters = options.adapters ?? [
     options.neverHeardWindowMs === undefined ? silenceAlonenessAdapter : createNeverHeardAdapter(options.neverHeardWindowMs),
     deafCaptureGuardAdapter, speakingSourceAdapter,
+    ...(options.peopleStillHereWindowMs === undefined ? [] : [createPeopleStillHereAdapter(options.peopleStillHereWindowMs)]),
   ];
   const setIntervalFn = options.setInterval ?? ((callback, ms) => setInterval(callback, ms));
   const clearIntervalFn = options.clearInterval ?? ((handle) => clearInterval(handle as ReturnType<typeof setInterval>));
@@ -145,6 +149,7 @@ export function createSilenceAlonenessSource(options: {
         log(`aloneness: silence verdict (first_ready_at=${snapshot.firstReadyAt},`
           + ` first_remote_audio_at=${snapshot.firstRemoteAudioAt ?? 'never'}, last_remote_audio_at=${snapshot.lastRemoteAudioAt},`
           + ` window_ms=${options.windowMs}, never_heard_window_ms=${options.neverHeardWindowMs ?? 'none'},`
+          + ` people_still_here_window_ms=${options.peopleStillHereWindowMs ?? 'none'},`
           + ` roster_empty_for_ms=${rosterEmptyForMs(snapshot, at) ?? 'unknown'})`);
         callback();
       };

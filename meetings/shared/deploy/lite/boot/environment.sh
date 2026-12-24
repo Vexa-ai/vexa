@@ -63,6 +63,7 @@ default_service_settings() {
   # profile forwards configured values to every spawned bot process.
   export BOT_ALONE_SILENCE_WINDOW_MS="${BOT_ALONE_SILENCE_WINDOW_MS:-}"
   export BOT_NEVER_HEARD_WINDOW_MS="${BOT_NEVER_HEARD_WINDOW_MS:-}"
+  export BOT_PEOPLE_STILL_HERE_WINDOW_MS="${BOT_PEOPLE_STILL_HERE_WINDOW_MS:-}"
   export BOT_MAX_ACTIVE_MS="${BOT_MAX_ACTIVE_MS:-}"
   export BOT_SPEAKER_MIN_AUDIO_SEC="${BOT_SPEAKER_MIN_AUDIO_SEC:-}"
   export BOT_SPEAKER_SUBMIT_INTERVAL_SEC="${BOT_SPEAKER_SUBMIT_INTERVAL_SEC:-}"

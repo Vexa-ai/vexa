@@ -22,6 +22,7 @@ export async function startPerChannelCapture({ botName }: { botName?: string }):
         log: (m: string) => w.logBot?.('[PerSpeaker] ' + m),
         onParticipant: (name: string) => { void w.__vexaParticipantSeen?.(name); },
         onSpeaking: (name: string, isEnd: boolean) => { void w.__vexaParticipantSpeaking?.(name, isEnd); },
+        onRosterScan: (scan: Record<string, unknown>) => { void w.__vexaRosterScan?.(scan); },
       });
     w.__vexaGmeetCapture = w.VexaBrowserUtils.createGmeetCapture({
       log: (m: string) => w.logBot?.('[PerSpeaker] ' + m),

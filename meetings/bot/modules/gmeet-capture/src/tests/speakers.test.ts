@@ -130,6 +130,31 @@ const tile = (id: string, name: string, opts: { speaking?: boolean; self?: boole
   check('neither names a voice', sp3.litNames().length === 0);
   sp3.destroy();
 }
+{
+  // The head count: tiles other than the bot's own, how many show a name, whether the bot's own was found. No name.
+  const scans: unknown[] = [];
+  const unnamed = e('div', { 'data-participant-id': 'u1' }, []);
+  const guest = e('div', { 'data-participant-id': 'g1' }, [ t('span', 'Google Participant (guest)', { class: 'notranslate' }) ]);
+  setDoc(e('body', {}, [ tile('me', 'Bot', { self: true }), tile('p1', 'Alice'), tile('p2', 'J'), unnamed, guest ]));
+  const sp = createGmeetSpeakers({ pollMs: 10, rosterScanMs: 0, onRosterScan: (scan) => { scans.push(scan); throw new Error('consumer'); } });
+  tick();
+  check('the count leaves the bot out, counts unnamed and junk tiles, and names only shown names',
+    JSON.stringify(scans[0]) === JSON.stringify({ participants: 4, named: 2, selfSeen: true }));
+  check('it carries no name', !JSON.stringify(scans).includes('Alice'));
+  setDoc(e('body', {}, [ tile('me', 'Bot', { self: true }) ]));
+  tick();
+  check('the bot alone counts as nobody', JSON.stringify(scans[1]) === JSON.stringify({ participants: 0, named: 0, selfSeen: true }));
+  setDoc(e('body', {}, [ tile('me', 'Bot'), tile('p1', 'Alice') ]));
+  tick();
+  check('before the bot\'s own tile is marked, no tile counts as named',
+    JSON.stringify(scans[2]) === JSON.stringify({ participants: 2, named: 0, selfSeen: false }));
+  sp.destroy();
+  const every: unknown[] = [];
+  const sp2 = createGmeetSpeakers({ pollMs: 10, onRosterScan: (scan) => every.push(scan) });
+  tick(); tick(); tick();
+  check('by default it is counted once per 5 s, not on every poll', every.length === 1);
+  sp2.destroy();
+}
 
 if (failed) { console.error(`\n❌ gmeet-speakers: ${failed} checks FAILED.`); process.exit(1); }
 console.log(`\n✅ gmeet-speakers: glow→START/END hint edges, self-tile suppression, junk-name filter pass. (DOM scraping is live-validated.)`);

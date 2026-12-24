@@ -694,6 +694,9 @@ runtime:
   # How long a Zoom, Teams or Jitsi bot that has heard nobody yet waits, in milliseconds, as a quoted string. Empty uses the
   # bot's 15-minute default.
   neverHeardWindowMs: ""
+  # How long silence may last, in milliseconds as a quoted string, while the meeting page names somebody besides the bot
+  # (Teams, Google Meet). Empty or "0" keeps it off; when on, from 600000 to 7200000.
+  peopleStillHereWindowMs: ""
   # Longest time a bot stays in one meeting, in milliseconds, as a quoted string. Empty uses the bot's 4-hour default.
   maxActiveMs: ""
   # Google Meet refuses some anonymous knocks at random; the bot knocks again on the same page.

@@ -41,7 +41,7 @@ export interface HotLaunch {
 
 export interface SettingBound {
   env: string; type: 'number' | 'int' | 'enum' | 'string_list'; default: unknown;
-  per_language?: boolean; hot?: boolean; min?: number; max?: number; values?: string[]; max_items?: number; item_min?: number; item_max?: number;
+  per_language?: boolean; hot?: boolean; off?: number; min?: number; max?: number; values?: string[]; max_items?: number; item_min?: number; item_max?: number;
 }
 
 /** dist/ or src/ → the package root */
@@ -56,7 +56,7 @@ export function settingOk(b: SettingBound, v: unknown): boolean {
     case 'number':
     case 'int':
       return typeof v === 'number' && Number.isFinite(v) && (b.type === 'number' || Number.isInteger(v))
-        && v >= (b.min ?? -Infinity) && v <= (b.max ?? Infinity);
+        && (v === b.off || (v >= (b.min ?? -Infinity) && v <= (b.max ?? Infinity)));
     case 'enum':
       return typeof v === 'string' && (b.values ?? []).includes(v);
     case 'string_list':

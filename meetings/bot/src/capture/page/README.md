@@ -9,7 +9,7 @@ and connect it.
 | File | Why it exists |
 |---|---|
 | `install.ts` | What goes into every page before the meeting loads. |
-| `per-channel.ts` | Google Meet: one channel per participant. |
+| `per-channel.ts` | Google Meet: one channel per participant, and the head count of the tiles. |
 | `per-track.ts` | Zoom, Nextcloud Talk: one channel per WebRTC track. |
 | `mixed.ts` | Teams, Jitsi: one combined stream, and its restart. |
 | `transport-sensor.ts` | The RTP contributing-source poll of the mixed lane. |

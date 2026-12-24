@@ -46,6 +46,18 @@ export interface GmeetSpeakersOptions {
   pollMs?: number;
   /** How often a participant who stays is reported again (ms). Default 30000. */
   presenceMs?: number;
+  /** The page's head count, every `rosterScanMs`: tiles other than the local one, how many of them show a name, and
+   *  whether the local tile was found. Until it is found no tile counts as named, since the local tile, whose marker
+   *  can render late, would be one of them. Counts only, never a name. */
+  onRosterScan?: (scan: GmeetRosterScan) => void;
+  /** How often the head count is reported (ms). Default 5000. */
+  rosterScanMs?: number;
+}
+
+export interface GmeetRosterScan {
+  participants: number;
+  named: number;
+  selfSeen: boolean;
 }
 
 export interface GmeetTileInfo {
@@ -113,6 +125,8 @@ export function createGmeetSpeakers(opts: GmeetSpeakersOptions = {}): GmeetSpeak
   const presenceMs = opts.presenceMs ?? 30_000;
   const reportedPresent = new Map<string, number>();   // name → when onParticipant last reported it
   const reportedSelf = new Set<string>();   // self names already reported via onSelf (fire once each)
+  const rosterScanMs = opts.rosterScanMs ?? 5_000;
+  let rosterScannedAt = -Infinity;
 
   // ── DOM reading ─────────────────────────────────────────────────
 
@@ -204,6 +218,18 @@ export function createGmeetSpeakers(opts: GmeetSpeakersOptions = {}): GmeetSpeak
       if (last !== undefined && nowMs - last < presenceMs) continue;
       reportedPresent.set(name, nowMs);
       try { opts.onParticipant?.(name); } catch { /* consumer error */ }
+    }
+
+    if (opts.onRosterScan && nowMs - rosterScannedAt >= rosterScanMs) {
+      rosterScannedAt = nowMs;
+      const others = tiles.filter(t => !t.self);
+      const selfSeen = tiles.some(t => t.self);
+      const scan: GmeetRosterScan = {
+        participants: others.length,
+        named: selfSeen ? others.filter(t => shownName(t.el) !== null).length : 0,
+        selfSeen,
+      };
+      try { opts.onRosterScan(scan); } catch { /* consumer error */ }
     }
 
     // Currently-lit, non-self, named tiles.

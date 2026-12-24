@@ -468,7 +468,7 @@ def test_every_number_has_both_bounds():
         for group, fields in table.items():
             for name, b in fields.items():
                 if b["type"] in ("int", "number"):
-                    assert b["min"] <= b["default"] <= b["max"], (group, name)
+                    assert b["min"] <= b["default"] <= b["max"] or b["default"] == b.get("off"), (group, name)
                     given = [inf, -inf, b["max"] + 1, b["min"] - 1, 10**400]
                 elif b["type"] == "int_list":
                     given = [[inf], [-1], [b["each_max"] + 1], [0] * 21]
@@ -1303,6 +1303,23 @@ def test_a_rollout_may_set_how_long_a_bot_waits_that_never_heard_anybody():
             "capture": {"neverHeardWindowMs": value}}
     for value in (599_999, 14_400_001, 900_000.5, "900000", True):
         run = pick(doc(variants=[variant(settings={"capture": {"neverHeardWindowMs": value}})])).run
+        assert not run.settings and len(run.problems) == 1, value
+
+
+def test_a_rollout_may_set_how_long_silence_lasts_while_people_are_shown():
+    """Billed time, and hot all the same; 0 switches it off, and nothing between 0 and 600000 is taken."""
+    settings = {"capture": {"peopleStillHereWindowMs": 3_600_000}}
+    d = doc(variants=[variant(settings=settings)])
+    usable(d)
+    launch = launch_document(pick(d), lambda k: k)
+    assert launch["settings"] == settings
+    conforms(launch, "Launch")
+    assert not_hot(resolve(d, d["variants"][0])) == []
+    for value in (0, 600_000, 7_200_000):
+        assert pick(doc(variants=[variant(settings={"capture": {"peopleStillHereWindowMs": value}})])).run.settings == {
+            "capture": {"peopleStillHereWindowMs": value}}
+    for value in (-1, 1, 599_999, 7_200_001, 600_000.5, "600000", True):
+        run = pick(doc(variants=[variant(settings={"capture": {"peopleStillHereWindowMs": value}})])).run
         assert not run.settings and len(run.problems) == 1, value
 
 

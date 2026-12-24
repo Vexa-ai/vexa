@@ -77,6 +77,8 @@ spec:
               value: {{ .Values.runtime.aloneSilenceWindowMs | default "" | quote }}
             - name: BOT_NEVER_HEARD_WINDOW_MS
               value: {{ .Values.runtime.neverHeardWindowMs | default "" | quote }}
+            - name: BOT_PEOPLE_STILL_HERE_WINDOW_MS
+              value: {{ .Values.runtime.peopleStillHereWindowMs | default "" | quote }}
             - name: BOT_MAX_ACTIVE_MS
               value: {{ .Values.runtime.maxActiveMs | default "" | quote }}
             - name: BOT_SPEAKER_MIN_AUDIO_SEC
