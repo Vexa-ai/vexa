@@ -51,7 +51,7 @@
               "enum": [
                 "webhook_url", "webhook_events", "webhook_delivery", "webhook_deliveries",
                 "share_grants", "transcript_viewers", "share_viewers", "share_removed",
-                "auth_userdata_path", "transcription_run", "transcript_gaps", "audio_levels", "retained_context",
+                "auth_userdata_path", "transcription_run", "transcript_gaps", "retained_context",
                 "outbound_events"
               ]
             },

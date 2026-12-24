@@ -62,8 +62,7 @@ this shape.
   `share_viewers`, `share_removed`.
 - `auth_userdata_path`, where a signed-in browser profile is stored.
 - `transcription_run`, the state of a transcription of the recording, and `transcript_gaps`, the audio the bot captured
-  and did not transcribe. The gaps are read with `GET /transcripts/…?include_gaps=true`. And `audio_levels`, how loud
-  the call was, in numbers.
+  and did not transcribe. The gaps are read with `GET /transcripts/…?include_gaps=true`.
 - `retained_context`, the names and speaking times of everybody in the meeting. They stay where the owner can erase them.
 - Any other top-level key named like a credential (`…_token`, `…_secret`, `…_password`, `…_api_key`, …), in capital or small
   letters. `metadata` is the caller's and is not searched.
