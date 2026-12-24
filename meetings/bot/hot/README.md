@@ -27,8 +27,8 @@
   - `transcription.sttMinTimeoutMs` may not exceed `transcription.sttTimeoutSec`;
   - `transcription.sttOverloadPauseBaseMs` may not exceed `transcription.sttOverloadPauseMaxMs`;
   - `transcription.quietVoiceRms` may not exceed `transcription.silentSegmentRms`.
-- `mixed.jitsiHintCuts: "off"` stops the speaker hint from cutting a turn on Jitsi. Such turns are then also named by the
-  rules of a platform whose hint is only a tile that lights.
+- `mixed.jitsiHintCuts: "off"` stops the speaker hint from splitting a finished turn between its speakers on Jitsi. Such turns are
+  then named by the rules of a platform whose hint is only a tile that lights.
 - `transcription.languageRecheckSec`: 0 is off, and a value under 10 counts as 10.
 
 The joining retries and timeouts have their own table, beside the code that reads them:
