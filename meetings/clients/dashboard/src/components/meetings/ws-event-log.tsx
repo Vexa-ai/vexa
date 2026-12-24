@@ -52,8 +52,8 @@ function buildEvents(
 
   const currentStep = STATUS_ORDER[status] ?? -1;
 
-  // 1. Connection
-  if (wsConnected || wsConnecting || currentStep >= 0) {
+  // 1. Connection: only while this page's own socket is open or opening
+  if (wsConnected || wsConnecting) {
     events.push({
       direction: "out",
       type: "connect",
@@ -63,7 +63,7 @@ function buildEvents(
   }
 
   // 2. Subscribe
-  if (wsConnected || currentStep >= 0) {
+  if (wsConnected) {
     events.push({
       direction: "out",
       type: "subscribe",
@@ -298,7 +298,7 @@ export function WsEventLog({
           <span className="w-[11px] h-[11px] rounded-full bg-[#28c840]" />
         </div>
         <span className="text-[11px] text-gray-500 font-mono">
-          WebSocket · {API_BASE_URL.replace(/^https?:\/\//, '')}/ws
+          Example events · {API_BASE_URL.replace(/^https?:\/\//, '')}/ws
         </span>
         {isLive && (
           <div className="flex items-center gap-1.5">
