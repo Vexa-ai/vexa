@@ -12,7 +12,7 @@ import pytest
 
 from credential_broker.app import create_app
 from credential_broker.broker import Broker
-from credential_broker.store import OpenBaoStore, StoreUnavailable
+from credential_broker.store import LocalEncryptedStore, OpenBaoStore, StoreUnavailable
 from fastapi.testclient import TestClient
 
 
@@ -63,3 +63,47 @@ def test_ready_fails_loud_on_a_dead_store_token(tmp_path, settings, capsys):
 def test_ready_is_ok_with_a_live_token(tmp_path, settings):
     store, _ = _openbao(tmp_path, 404)
     assert TestClient(create_app(Broker(settings, store))).get("/ready").status_code == 200
+
+
+KEY_A, KEY_B = bytes(range(32)), bytes(range(1, 33))
+
+
+def test_a_local_store_opened_under_another_key_is_not_ready(tmp_path, settings):
+    db = tmp_path / "secrets.sqlite"
+    LocalEncryptedStore(db, KEY_A).put("conn-1", {"value": "one"})
+    store = LocalEncryptedStore(db, KEY_B)
+    with pytest.raises(StoreUnavailable) as e:
+        store.healthy()
+    assert e.value.kind == "integrity"
+    r = TestClient(create_app(Broker(settings, store))).get("/ready")
+    assert r.status_code == 503 and r.json()["kind"] == "integrity"
+
+
+def test_a_local_store_is_ready_when_empty_or_holding_rows_under_its_key(tmp_path):
+    db = tmp_path / "secrets.sqlite"
+    assert LocalEncryptedStore(db, KEY_A).healthy() is True
+    LocalEncryptedStore(db, KEY_A).put("conn-1", {"value": "one"})
+    assert LocalEncryptedStore(db, KEY_A).healthy() is True
+
+
+@pytest.mark.parametrize("mounted", [KEY_A, KEY_B], ids=["first-key", "second-key"])
+def test_rows_of_two_keys_stay_ready_and_say_so_once(tmp_path, capsys, mounted):
+    """Rows written while a wrong key was mounted stay unreadable on their own path; the
+    connections stored under the other key keep working. Either key may be the wrong one, so the
+    store stays ready and logs the mix once."""
+    db = tmp_path / "secrets.sqlite"
+    LocalEncryptedStore(db, KEY_A).put("conn-1", {"value": "one"})
+    LocalEncryptedStore(db, KEY_B).put("conn-2", {"value": "two"})
+    store = LocalEncryptedStore(db, mounted)
+    capsys.readouterr()
+    assert store.healthy() is True and store.healthy() is True
+    faults = [json.loads(line) for line in capsys.readouterr().out.splitlines() if '"event":"broker_fault"' in line]
+    assert [f["fields"] for f in faults] == [{"source": "store", "kind": "integrity_mixed"}]
+
+
+def test_a_store_under_one_key_logs_no_mix(tmp_path, capsys):
+    db = tmp_path / "secrets.sqlite"
+    LocalEncryptedStore(db, KEY_A).put("conn-1", {"value": "one"})
+    capsys.readouterr()
+    assert LocalEncryptedStore(db, KEY_A).healthy() is True
+    assert '"event":"broker_fault"' not in capsys.readouterr().out
