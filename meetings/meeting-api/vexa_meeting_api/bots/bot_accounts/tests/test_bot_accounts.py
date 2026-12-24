@@ -1077,13 +1077,18 @@ import time as _time
 from vexa_meeting_api.bots.bot_accounts import default_account as _default_account
 
 
-async def test_with_sessions_narrowed_a_customer_default_bot_never_asks_the_broker(rig):
+async def test_with_sessions_narrowed_a_customer_default_bot_takes_no_company_account(rig):
     _admins(rig)
     rig.seed("company", platform="zoom")
-    before = len(rig.broker.calls)
     assert await rig.ba.resolve_for_spawn(OWNER, "zoom", None, room=None) is None
-    assert len(rig.broker.calls) == before
     assert (await rig.ba.resolve_for_spawn(PERSON_ADMIN, "zoom", None, room=None)) is not None   # an admin still gets one
+
+
+async def test_with_sessions_narrowed_a_customer_default_bot_still_joins_as_their_own_account(rig):
+    _admins(rig)
+    rig.seed("company", platform="zoom")
+    own = rig.seed(f"user:{OWNER}", platform="zoom")
+    assert (await rig.ba.resolve_for_spawn(OWNER, "zoom", None, room=None))["id"] == own["id"]
 
 
 async def test_a_hung_broker_makes_a_default_bot_a_guest_within_the_bound(rig, monkeypatch):
