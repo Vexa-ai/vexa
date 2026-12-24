@@ -33,5 +33,10 @@ routine refresh sends audio again, within a minute and never the model list, unt
 never comes does not lift the fault. The fault is shown (`redirected`) and is none of `CONFIG_FAULT_KINDS`: a bot's
 start is not refused for it.
 
+**What reads it at runtime:** `capability_state("stt")` gives a capability's state, a bot's start reads
+`cached_probe_verdict("stt")` to refuse a bot whose speech setting is known to be wrong, and `capability_health()`
+feeds the health answer. `missing_capability_keys` names the keys a capability lacks; nothing outside the tests calls
+it.
+
 **Reading a setting:** `integer`, `number`, `boolean` and `text` take the key and its default and read the value as
 the check at the start did.

@@ -257,6 +257,12 @@ def test_a_redirect_to_another_host_is_named_and_gets_no_key(tmp_path, endpoint)
     assert "redirects" in row["probe"]["reason"] and len(endpoint.asked) == 1
 
 
+def test_a_redirect_from_https_to_http_on_the_same_host_names_the_scheme():
+    asked = urllib.request.Request("https://a.example/x", data=b"x", headers={"Authorization": "Bearer k"})
+    with pytest.raises(_Redirected, match="host, port or scheme"):
+        _SameHost().redirect_request(asked, None, 307, "", {}, "http://a.example/x")
+
+
 def former(tmp_path, kind, listed, **more):
     return check(tmp_path, {"service": "example", "keys": [
         {"key": "A", "class": "defaulted", "default": "", "type": kind, "former_values": listed, **more}]})
