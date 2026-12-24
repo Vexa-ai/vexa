@@ -30,9 +30,11 @@ workers. Ships with one worker — scale out by uncommenting `transcription-work
 
 ### Several workers on one GPU
 
-A worker answers `503` to a request beyond its `MAX_ACTIVE_REQUESTS` (20 on a GPU), and a bot that gets a
-`503` holds back its audio for a while, so a busy worker shows up as a late live transcript. When the
-card has memory to spare (watch `nvidia-smi`: each worker loads its own copy of the model), start more
+A worker answers `503` to a request beyond its `MAX_ACTIVE_REQUESTS` (20 on a GPU, 2 on a CPU). A bot that
+gets a `503` keeps the audio and sends it again, so a busy worker shows up as a late live transcript. Text can
+also be missing: a stopping bot waits at most 25 seconds for what is still owed, and what has no answer by then
+is recorded as missing: `GET /transcripts/{platform}/{native_meeting_id}?include_gaps=true` lists it under `gaps`.
+When the card has memory to spare (watch `nvidia-smi`: each worker loads its own copy of the model), start more
 workers on it, then restart the load balancer, which looks its workers up only when it starts:
 
 ```bash
