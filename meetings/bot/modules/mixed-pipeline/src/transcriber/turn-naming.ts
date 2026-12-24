@@ -116,10 +116,10 @@ export class TurnNaming {
   }
 
   private matchHints(turn: Turn, closing: boolean): HintMatch | null {
-    // Where the hint cuts turns, the name is looked up over the audio the turn transcribed: a turn opened and
+    // Where the hint is a verdict, the name is looked up over the audio the turn transcribed: a turn opened and
     // closed in one instant still holds seconds of speech. Elsewhere that audio runs on into the next speaker.
     const { clusterId } = turn;
-    const window = this.cb.hintCutsTurns
+    const window = this.cb.hintIsVerdict
       ? { clusterId, tStartMs: Math.min(turn.t0, turn.coverFromMs), tEndMs: Math.max(turn.t1, turn.lastSubmitEndMs) }
       : { clusterId, tStartMs: turn.t0, tEndMs: turn.t1 };
     // The vote is cast only once the lane's own caution has accepted the name.
@@ -128,7 +128,7 @@ export class TurnNaming {
       return { name: found.speakerName, confidence: found.confidence, fromWindow: found.source === 'window-match' };
     }
     // An open turn has barely begun: the previous speaker's tile may still be the one lit longest over it.
-    if (!closing || !this.cb.hintCutsTurns || window.tEndMs - window.tStartMs > this.settings.fragmentMaxMs) return null;
+    if (!closing || !this.cb.hintIsVerdict || window.tEndMs - window.tStartMs > this.settings.fragmentMaxMs) return null;
     const lit = this.binder.support(window);
     if (!lit[0] || lit[0].supportMs < FRAGMENT_MIN_LIT_MS) return null;
     this.fragmentsNamedBySupport++;
@@ -141,7 +141,7 @@ export class TurnNaming {
    *  flips for a moment is more often an echo. Not where the hint is the server's own verdict. */
   private isShortFlip(turn: Turn, name: string): boolean {
     const last = this.published.lastSpeaker;
-    if (this.cb.hintCutsTurns || !isRealName(name) || !last || last.name === name) return false;
+    if (this.cb.hintIsVerdict || !isRealName(name) || !last || last.name === name) return false;
     const lengthMs = turn.t1 - turn.t0;
     return lengthMs > 0 && lengthMs <= this.settings.shortUiSwitchMaxMs
       && Math.max(0, turn.t0 - last.endMs) <= this.settings.shortUiSwitchGapMs;

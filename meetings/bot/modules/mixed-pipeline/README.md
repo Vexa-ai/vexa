@@ -31,7 +31,6 @@ mixed-pipeline/
       turn.ts                     a turn and what is remembered about it; the queue's items
       heartbeat.ts                once a second: what the open turn needs (tick, roll, nothing)
       missed-edge.ts              audible audio with no turn open: when to open one without a boundary
-      hint-cuts.ts                a platform hint that ends one speaker's turn and starts the next
       spine-switch.ts             which turn source is listened to, and when that changes
       confirm-loop.ts             resubmit the unconfirmed window; stable text confirms, the rest is a draft
       turn-naming.ts              who spoke a turn, and what a late name changes
@@ -80,7 +79,7 @@ Dependencies point one way: `transcriber/` uses `turns/` and `naming/`; `teams-c
 - **A turn source** says "a turn opened at t0" and "it closed at t1". The lane puts these on one queue and applies them strictly in order, one speech-to-text call at a time.
 - **Confirmation.** Each pass resubmits the open turn's unconfirmed window. Leading text that is stable across passes is confirmed and published; the tail is a draft. A closing pass confirms everything left.
 - **The heartbeat** resubmits the open turn every two seconds, rolls a long monologue so it confirms without waiting for a pause, and commits a draft that has gone quiet. A roll continues the same speaker on the same track.
-- **A hint can cut.** Where the platform's hint is the server's own verdict on who speaks (Jitsi's dominant speaker), a host sets `hintCutsTurns`: a hint for a new name ends the open turn just before it arrived. The segmentation model finds no edge when somebody takes over without a pause, and the first words would go out under the previous name. On such a platform a short turn by a new name is a real reply, so it is not held back.
+- **A hint names, and never cuts.** A hint arrives behind the speech it names, and a cut placed by it lands inside a word, which both windows then lose. Where the hint is the server's own verdict on who speaks (Jitsi's dominant speaker), a host sets `hintIsVerdict`: a short turn by a new name is then a real reply, so it is not held back.
 - **Overlap.** Two people audible at once are in the same samples. That span is its own contested turn and is published unattributed, never merged into one speaker.
 - **Failure is loud.** A refused window is retried and then recorded as a missing range with its reason. A suppressed segment is reported. A change of turn source is one observation.
 
@@ -106,7 +105,7 @@ Each folder's tests are in its own `tests/`. All are offline: an injected cut so
 | `confirm-loop.golden.test.ts`, `pending-stability.test.ts`, `never-lose-tail.test.ts`, `ending-context.smoke.test.ts`, `gap-reclaim.test.ts`, `priority.smoke.test.ts`, `concurrency.smoke.test.ts` | `transcriber/tests/` | the confirm loop and the queue |
 | `missing-window.test.ts`, `deaf-lane.test.ts`, `text-only-stt.smoke.test.ts` | `transcriber/tests/` | refused windows and missing ranges |
 | `hallucination-gate.test.ts`, `hallucinations-are-subset.test.ts` | `transcriber/tests/` | the gate and its phrase list |
-| `naming.smoke.test.ts`, `claim.smoke.test.ts`, `claim-contested.smoke.test.ts`, `flicker.smoke.test.ts`, `hint-cut.smoke.test.ts`, `handover-name.smoke.test.ts`, `recency-tie.smoke.test.ts`, `hint-outcome.smoke.test.ts`, `short-ui-switch.smoke.test.ts`, `reattribute.smoke.test.ts` | `transcriber/tests/` | `turn-naming.ts` through the whole lane |
+| `naming.smoke.test.ts`, `claim.smoke.test.ts`, `claim-contested.smoke.test.ts`, `flicker.smoke.test.ts`, `takeover.test.ts`, `handover-name.smoke.test.ts`, `recency-tie.smoke.test.ts`, `hint-outcome.smoke.test.ts`, `short-ui-switch.smoke.test.ts`, `reattribute.smoke.test.ts` | `transcriber/tests/` | `turn-naming.ts` through the whole lane |
 | `turn-source.smoke.test.ts`, `csrc-spine.smoke.test.ts` | `turns/tests/` | the two turn sources and the switch between them |
 | `onnx-threads.test.ts` | `turns/tests/` | the thread cap |
 | `virtual-time-equivalence.test.ts` | `replay/tests/` | a replay on the tape's clock takes the same branches as a live run |

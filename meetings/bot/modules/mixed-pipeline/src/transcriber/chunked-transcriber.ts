@@ -18,7 +18,6 @@ import { AudioRing } from './audio-ring.js';
 import type { ChunkedTranscriberCallbacks, LaneStats, MissingRange } from './callbacks.js';
 import { ConfirmLoop } from './confirm-loop.js';
 import { HEARTBEAT_MS, nextAction } from './heartbeat.js';
-import { HintCuts } from './hint-cuts.js';
 import { MissedEdge } from './missed-edge.js';
 import { readLaneSettings, type LaneSettings } from './settings.js';
 import { SpineSwitch } from './spine-switch.js';
@@ -44,7 +43,6 @@ export class ChunkedTranscriber {
   private readonly retry: SttRetry;
   private readonly confirm: ConfirmLoop;
   private readonly missed: MissedEdge;
-  private readonly hintCuts: HintCuts;
 
   private constructor(private readonly cb: ChunkedTranscriberCallbacks, private readonly settings: LaneSettings) {
     const log = (msg: string): void => this.log(msg);
@@ -52,7 +50,6 @@ export class ChunkedTranscriber {
     this.naming = new TurnNaming(cb, settings, () => this.turn, log);
     this.retry = new SttRetry(cb, now, log);
     this.missed = new MissedEdge(settings);
-    this.hintCuts = new HintCuts(cb, settings);
     this.spine = new SpineSwitch(cb, settings, this.ring, {
       turnOpened: (ev) => { if (!this.disposed) this.openTurn(ev); },
       turnGrown: ({ tMs, trackId }) => {
@@ -107,9 +104,8 @@ export class ChunkedTranscriber {
     this.spine.onTransportEvent(ev);
   }
 
-  /** The platform lit or unlit a participant's tile. It may cut or name the open turn, or name a recent one. */
+  /** The platform lit or unlit a participant's tile. It may name the open turn or a recent one. */
   recordHint(name: string, kind: HintKind, tMs: number, isEnd = false): void {
-    if (name && !isEnd) this.cutForHint(name, tMs);
     this.naming.recordHint(name, kind, tMs, isEnd);
   }
 
@@ -136,7 +132,7 @@ export class ChunkedTranscriber {
       unresolved: this.naming.unresolvedCount, suppressed: this.confirm.suppressed, binder: this.naming.binder.stats(),
       spine: this.spine.current, contested: this.naming.contestedTurns,
       orphans: this.naming.orphanTurns, orphansContained: this.naming.orphansContained,
-      hintCuts: this.hintCuts.cuts, fragmentsNamedBySupport: this.naming.fragmentsNamedBySupport,
+      fragmentsNamedBySupport: this.naming.fragmentsNamedBySupport,
       tracks: this.naming.tracks.stats(),
       sources: this.spine.health(),
     };
@@ -189,15 +185,6 @@ export class ChunkedTranscriber {
     this.missed.sourceSpoke();
     if (trackId) this.naming.tracks.noteHeard(trackId);   // fixes the order of Speaker A, B, C
     this.enqueue({ kind: 'open', t0, segId: this.nextSegId(), trackId, contested });
-  }
-
-  /** The transport's edges are observed, so a hint has nothing to correct there. */
-  private cutForHint(name: string, tMs: number): void {
-    const turn = this.spine.current === 'pyannote' ? this.turn : null;
-    const cut = this.hintCuts.cutFor(name, tMs, turn, (ms) => this.ring.upToLatest(ms));
-    if (!cut) return;
-    this.enqueue({ kind: 'close', t1: cut.at }, { kind: 'open', t0: cut.at, segId: this.nextSegId() });
-    this.log(`hint cut: ${cut.previous} → ${name} at ${cut.at}`);
   }
 
   /** On the transport no open turn means that nobody speaks. */

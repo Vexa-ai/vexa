@@ -44,7 +44,7 @@ export function createMixedBotPipeline(
   onObservation?: (source: string, obs: Record<string, unknown>, tMs?: number) => void,
   selfName?: string,
   stopBudgetMs: number = STOP_TRANSCRIBE_BUDGET_MS,
-  hintCutsTurns = false,
+  hintIsVerdict = false,
 ): BotPipeline {
   let transcriber: MixedTranscriber | null = null;
   let creating: Promise<MixedTranscriber> | null = null;
@@ -102,10 +102,8 @@ export function createMixedBotPipeline(
         // speaks, the transport takes over when it does, and it hands back — mid-meeting, on the same
         // ring — if it goes silent under continuing speech.
         turnSource: 'auto',
-        // The platform's start-hints cut turns where the hint is the server's voice verdict
-        // (hintCutsTurnsFor) — the pyannote spine alone leaves a no-pause takeover in the previous
-        // speaker's turn.
-        hintCutsTurns,
+        // Jitsi's hint is the server's voice verdict, not a tile that may light on noise (hintIsVerdictFor).
+        hintIsVerdict,
         ...STT_RETRY,
         selfName,
         onObservation: (o: TurnSourceObservation) => {

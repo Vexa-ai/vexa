@@ -55,7 +55,7 @@ export const SETTING_TABLE = {
   orphanAdjacentMs: ['VEXA_ORPHAN_ADJACENT_MS', 1500],
   /** How far a hint arrives behind the speech it names. */
   hintCutLagMs: ['VEXA_HINT_CUT_LAG_MS', 250],
-  /** Where the hint cuts turns, a turn this short that is still unnamed when it closes takes the name lit
+  /** Where the hint is the server's verdict, a turn this short that is still unnamed when it closes takes the name lit
    *  longest over it. */
   fragmentMaxMs: ['VEXA_FRAGMENT_MAX_MS', 1500],
   /** The first turn starts at the first audio frame when its boundary comes within this of it: the segmenter
