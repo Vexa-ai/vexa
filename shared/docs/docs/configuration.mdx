@@ -7,6 +7,16 @@ Vexa is configured by environment variables, set in `meetings/shared/deploy/comp
 from `.env.example` on first `make all`). Defaults below are what the stack falls back to when the
 variable is unset — fine for local evaluation, **not** for anything exposed.
 
+<Note>
+Docker Compose hands a service only the variables its `docker-compose.yml` names. These are not among them, so a
+line in `.env` changes nothing: `AUTO_JOIN_SWEEP_INTERVAL_S`, `AUTO_JOIN_LEAD_S`, `AUTO_JOIN_GRACE_S`,
+`AUTO_JOIN_RETRY_BACKOFF_S`, `VEXA_LOBBY_BUDGET_S`, `CALENDAR_SYNC_INTERVAL_S`, `VEXA_CALENDAR_LOCAL_TIME_FROM`,
+`VEXA_CALENDAR_LOCAL_TIME_UNTIL`, `SERVICE_AUTHORITY_SWEEP_INTERVAL_S` (meeting-api); `DB_POOL_SIZE`, `DB_MAX_OVERFLOW`,
+`VEXA_CAPTURE_SIGNAL_DEFAULT` (admin-api and meeting-api); `GATEWAY_RATE_LIMIT_DISABLED`, `GATEWAY_RATE_LIMIT_BURST`,
+`GATEWAY_RATE_LIMIT_RPS`, `GUARD_REDIS_PREFIX` (gateway). To set one, add it under `environment:` of that service in
+`meetings/shared/deploy/compose/docker-compose.yml`, such as `- AUTO_JOIN_LEAD_S=300`, and run `make up`.
+</Note>
+
 <Warning>
 Change every secret (`ADMIN_TOKEN`, `INTERNAL_API_SECRET`, DB and storage credentials,
 `NEXTAUTH_SECRET`) before putting the stack on a network. The defaults

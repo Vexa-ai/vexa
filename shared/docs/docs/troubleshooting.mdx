@@ -7,6 +7,10 @@ This page starts from a symptom you can see. If the run has already ended and yo
 what ended it, every terminal meeting carries a reason —
 [Completion reasons](/troubleshooting/completion-reasons) is the reference for all ten.
 
+<Tip>
+**Hosted, no install:** [connect your agent](https://vexa.ai/connect?utm_source=docs&utm_medium=tip&utm_campaign=troubleshooting) (Claude Code, Codex, Cursor) or [get an API key](https://vexa.ai/start?utm_source=docs&utm_medium=tip&utm_campaign=troubleshooting) (free credit, no card required). Self-hosting: [Deployment](/deployment).
+</Tip>
+
 ## Bot won't join the meeting
 
 A `POST /bots` returns success once the bot is **dispatched**, not once it's in the call — a join can
@@ -97,9 +101,9 @@ meeting's record — auto-join failures are stamped **onto the meeting** as a vi
 `auto_join_error`, never swallowed. The usual causes:
 
 - **No meeting link** — a plan without a Meet/Zoom/Teams link has nothing to join. Attach the link
-  in the meeting's prep view.
+  with [`PATCH /meetings/{id}`](/how-to/plan-a-meeting#2-change-the-plan), or in the calendar event it came from.
 - **Auto-join is off** — the per-meeting toggle, or the source calendar's Auto-join switch
-  (dashboard Calendar page on hosted; `PATCH /user/calendars/{calendar_id}` anywhere).
+  (the dashboard's Calendar page, or `PATCH /user/calendars/{calendar_id}`).
 - **Concurrency cap** — you were already running `max_concurrent_bots` bots at start time. The row
   shows the cap error and retries after a backoff (default 5 min).
 - **The start time is long past** — a meeting more than the grace window (default 10 min) past its
@@ -110,11 +114,10 @@ meeting's record — auto-join failures are stamped **onto the meeting** as a vi
 
 ## Calendar isn't syncing
 
-**Start with the connection's status line** — on hosted Vexa that is the Calendar page of the
-dashboard at [dashboard.vexa.ai](https://dashboard.vexa.ai), which shows each feed's last
-sync outcome, and every failure names itself (`⚠ Last sync failed: …`). **Sync now** re-runs that
-connection. Self-hosted deployments do not ship that dashboard, and the API carries the same two
-facts either way: `GET /user/calendars/{calendar_id}/sync` (last status),
+**Start with the connection's status line** — on the **Calendar** page of the dashboard: at
+[dashboard.vexa.ai](https://dashboard.vexa.ai) on hosted Vexa, at `http://localhost:13000` on Docker
+Compose. It shows each feed's last sync outcome, and a failure names itself. **Sync now** re-runs that
+connection. The API does the same: `GET /user/calendars/{calendar_id}/sync` (last status),
 `POST /user/calendars/{calendar_id}/sync` (run now).
 The full message-by-message reference is in
 [Calendar sync → Reading the sync status](/how-to/calendar-sync#reading-the-sync-status). The
@@ -176,8 +179,8 @@ The bot is capturing audio, but transcription isn't configured — or the bot wa
   [Configuration](/configuration#transcription-stt)). Unset → audio is recorded, no text is produced.
 - Segments arrive draft-first (`completed: false`) then confirmed (`completed: true`) — a short delay is
   normal, not a failure.
-- A stale bot key shows up as `native_resolve:{ok:false,kind:"unauthorized"}` on
-  `GET /api/meeting/relay-health` rather than as silent dead air.
+- Check that the API key you read the transcript with is still valid: `GET /auth/me` answers `401` for one
+  that is not.
 - **If the meeting was recorded**, the transcript is recoverable:
   `POST /meetings/{id}/transcribe` transcribes the master recording after the fact, where the
   deployment switches it on (see [Meetings API](/api/meetings#transcribe-a-recording)).
@@ -385,7 +388,8 @@ workaround is a container restart.
 
 ## The stack won't come up
 
-- `make all` brings the compose stack up health-gated; tail the logs with `make logs` or
+- `make all` brings the compose stack up health-gated; tail the logs with
+  `make -C meetings/shared/deploy/compose logs` or
   `docker compose -p vexa-v012 logs -f` to see which service is wedged.
 - Port already in use → override the host port (e.g. `API_GATEWAY_HOST_PORT`) in `meetings/shared/deploy/compose/.env`.
 - Stop and restart: `make down`, then `make all`. Compose `make down` keeps data volumes.

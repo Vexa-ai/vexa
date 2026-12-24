@@ -6,6 +6,10 @@ description: "Send a bot to a Google Meet, Zoom, Teams, Jitsi, or Nextcloud Talk
 A Vexa bot joins a call like any participant and streams back a **speaker-attributed** transcript. No
 plugin, no host configuration.
 
+<Tip>
+**Hosted, no install:** [connect your agent](https://vexa.ai/connect?utm_source=docs&utm_medium=tip&utm_campaign=how-to-send-a-bot) (Claude Code, Codex, Cursor) or [get an API key](https://vexa.ai/start?utm_source=docs&utm_medium=tip&utm_campaign=how-to-send-a-bot) (free credit, no card required). Self-hosting: [Deployment](/deployment).
+</Tip>
+
 ## Get an API key
 
 There are two ways to run Vexa. Both speak the same API; only the base URL differs.
@@ -24,6 +28,9 @@ curl -X POST "https://api.cloud.vexa.ai/bots" \
 
 `native_meeting_id` is the id inside the join URL — `abc-defg-hij` in
 `https://meet.google.com/abc-defg-hij`.
+
+New accounts get **$2 of free bot credit and no credit card is required** — about 6 hours of bot
+time at $0.30/hr ([pricing](https://vexa.ai/pricing)).
 
 ### Self-hosted
 
@@ -222,8 +229,13 @@ of polling, subscribe over **WebSocket** — see the [Meetings API](/api/meeting
 ## 3. Manage and stop
 
 ```bash
-# stop the bot / leave the call
+# stop the bot / leave the call: the platform and the meeting id you sent it with
+# Google Meet
 curl -X DELETE "$API_BASE/bots/google_meet/abc-defg-hij" -H "X-API-Key: $API_KEY"
+# Zoom
+curl -X DELETE "$API_BASE/bots/zoom/81234567890" -H "X-API-Key: $API_KEY"
+# Microsoft Teams
+curl -X DELETE "$API_BASE/bots/teams/123456789012345" -H "X-API-Key: $API_KEY"
 ```
 
 <Note>

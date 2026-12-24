@@ -18,8 +18,8 @@ per-speaker audio). To record a meeting **without** transcribing it, see
 [Capture now, transcribe later](/how-to/deferred-transcription).
 
 **Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
-account and copy your key from [your account page](https://vexa.ai/account).
-Self-hosted: `make all` prints a key when the stack comes up.
+account and copy your key from [your account page](https://vexa.ai/account) — free credit, no card
+required. Self-hosted: `make all` prints a key when the stack comes up.
 
 ## List recordings
 
@@ -141,10 +141,10 @@ storage container first so no upload is caught half-written:
 
 ```bash
 # Compose (default project name vexa-v012)
-docker compose stop storage
+docker compose -p vexa-v012 stop storage
 docker run --rm -v vexa-v012_storage-data:/src:ro -v "$PWD/vexa-backup":/dst alpine \
   sh -c 'apk add --no-cache rsync >/dev/null && rsync -aX /src/ /dst/storage-data/'
-docker compose start storage
+docker compose -p vexa-v012 start storage
 ```
 
 On Lite, stop `vexa-lite-storage` with `docker stop`, copy volume `vexa-lite-storagedata` the same
