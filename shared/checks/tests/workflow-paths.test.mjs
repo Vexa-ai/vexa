@@ -33,3 +33,10 @@ test("dependabot watches every Python project of meetings, and only folders that
   assert.deepEqual(locks.filter((folder) => !watched.includes(folder)), []);
   assert.deepEqual(watched.filter((folder) => !existsSync(join(REPO, folder, "uv.lock"))), []);
 });
+
+test("the clients job covers every client with a lock file of its own", () => {
+  const job = read(".github/workflows/gates.yml").split(/^ {2}(?=[a-z]+:$)/m).find((part) => part.startsWith("clients:"));
+  const covered = [...job.matchAll(/working-directory: (\S+)/g)].map((m) => m[1]).sort();
+  const locks = execFileSync("git", ["ls-files", "meetings/clients/**/package-lock.json"], { cwd: REPO, encoding: "utf8" }).trim().split("\n").map(dirname);
+  assert.deepEqual(covered, locks.sort());
+});
