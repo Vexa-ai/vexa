@@ -17,6 +17,9 @@ import { finalizeDraft, publishConfirmed, publishDraft, publishSpan, type Publis
 /** The jump in timestamped input that closes a window (ms). */
 const INPUT_GAP_MS = 2000;
 
+/** How a log line names a speaker: by the length of the name, never the name itself. */
+const speakerInLog = (name: string): string => `speaker (${name.length}-character name)`;
+
 export class GmeetCompatibleBuffer {
   /** Called when a speaker's audio should be transcribed. */
   onSegmentReady: ((
@@ -54,7 +57,7 @@ export class GmeetCompatibleBuffer {
     this.windows.set(speakerId, window);
     window.nextManualSubmitAtMs += this.tuningOf(window).submitInterval * 1000;
     this.armTimer(window);
-    this.config.log(`[SpeakerStreams] Added speaker "${speakerName}" (${speakerId})`);
+    this.config.log(`[SpeakerStreams] Added ${speakerInLog(speakerName)}`);
   }
 
   /** Publish what the speaker has as final, stop the timer and drop the window. */
@@ -82,7 +85,7 @@ export class GmeetCompatibleBuffer {
   updateSpeakerName(speakerId: string, newName: string): boolean {
     const window = this.windows.get(speakerId);
     if (!window || window.speakerName === newName) return false;
-    this.config.log(`[SpeakerStreams] Updated speaker name "${window.speakerName}" → "${newName}" (${speakerId})`);
+    this.config.log(`[SpeakerStreams] Updated speaker name: ${window.speakerName.length} → ${newName.length} characters`);
     window.speakerName = newName;
     return true;
   }
@@ -156,7 +159,7 @@ export class GmeetCompatibleBuffer {
     const verdict = judgeAnswer(window, text, answerSegments, this.tuningOf(window).confirmThreshold, isHallucination);
     switch (verdict.is) {
       case 'rejected':
-        if (verdict.invented) this.config.log(`[SpeakerStreams] [FILTERED] Hallucination for "${window.speakerName}": "${text.substring(0, 60)}"`);
+        if (verdict.invented) this.config.log(`[SpeakerStreams] [FILTERED] Hallucination for ${speakerInLog(window.speakerName)}: ${text.length} characters`);
         // The last attempt brought nothing, but the reader has already seen the answer before it.
         if (window.idleSubmitted) this.closeWith(window, window.lastTranscript);
         return false;
@@ -211,11 +214,11 @@ export class GmeetCompatibleBuffer {
     const held = `${this.seconds(window)}s audio`;
     if (window.inFlight) {
       window.pendingFinal = true;
-      this.config.log(`[SpeakerStreams] Close while in-flight for "${window.speakerName}" — finalize deferred to response (${held} held)`);
+      this.config.log(`[SpeakerStreams] Close while in-flight for ${speakerInLog(window.speakerName)} — finalize deferred to response (${held} held)`);
       return;
     }
     window.idleSubmitted = true;
-    this.config.log(`[SpeakerStreams] Flush-submit for "${window.speakerName}" (${held}, no transcript yet)`);
+    this.config.log(`[SpeakerStreams] Flush-submit for ${speakerInLog(window.speakerName)} (${held}, no transcript yet)`);
     await this.submit(window, 'forced');
   }
 
@@ -288,16 +291,16 @@ export class GmeetCompatibleBuffer {
         return;
       case 'submit-final':
         window.idleSubmitted = true;
-        this.config.log(`[SpeakerStreams] Idle submit for "${window.speakerName}" (${idleSec}s idle, final submission)`);
+        this.config.log(`[SpeakerStreams] Idle submit for ${speakerInLog(window.speakerName)} (${idleSec}s idle, final submission)`);
         await this.submit(window, 'interval');
         return;
       case 'close-idle':
-        this.config.log(`[SpeakerStreams] Idle cleanup for "${window.speakerName}" (${idleSec}s idle)`);
+        this.config.log(`[SpeakerStreams] Idle cleanup for ${speakerInLog(window.speakerName)} (${idleSec}s idle)`);
         this.closeWith(window, window.lastTranscript);
         return;
       case 'close-too-long':
         if (window.lastTranscript) {
-          this.config.log(`[SpeakerStreams] Hard cap force-flush for "${window.speakerName}" (${this.seconds(window)}s > ${tuning.maxBufferDuration}s, no confirmation)`);
+          this.config.log(`[SpeakerStreams] Hard cap force-flush for ${speakerInLog(window.speakerName)} (${this.seconds(window)}s > ${tuning.maxBufferDuration}s, no confirmation)`);
         }
         this.closeWith(window, window.lastTranscript);
     }
@@ -309,7 +312,7 @@ export class GmeetCompatibleBuffer {
     const audio = windowAudio(window);
     // The window stays as it is: louder audio added later sends it, or the idle timeout closes it.
     if (rms(audio) < this.config.silenceRmsThreshold) {
-      this.config.log(`[SpeakerStreams] [SILENT-SKIP] "${window.speakerName}" ${this.seconds(window)}s window ` +
+      this.config.log(`[SpeakerStreams] [SILENT-SKIP] ${speakerInLog(window.speakerName)} ${this.seconds(window)}s window ` +
           `below RMS ${this.config.silenceRmsThreshold} — not submitting (no hallucination surface)`);
       return false;
     }
@@ -324,7 +327,7 @@ export class GmeetCompatibleBuffer {
     } catch (err: any) {
       window.inFlight = false;
       this.config.log(`[SpeakerStreams] [STT-FAULT] ${err?.kind ?? 'error'} submitting for ` +
-          `"${window.speakerName}": ${String(err?.message ?? err)}`);
+          `${speakerInLog(window.speakerName)}: ${String(err?.message ?? err)}`);
       return false;
     }
   }
@@ -337,7 +340,7 @@ export class GmeetCompatibleBuffer {
       return;
     }
     window.idleSubmitted = true;
-    this.config.log(`[SpeakerStreams] Final resubmit for "${window.speakerName}" after deferred close (${this.seconds(window)}s audio)`);
+    this.config.log(`[SpeakerStreams] Final resubmit for ${speakerInLog(window.speakerName)} after deferred close (${this.seconds(window)}s audio)`);
     void this.submit(window, 'deferred-final');
   }
 
@@ -364,7 +367,7 @@ export class GmeetCompatibleBuffer {
       const text = segment.text.trim();
       if (!text || !out.confirmed) continue;
       if (this.config.isHallucination(text)) {
-        this.config.log(`[SpeakerStreams] [FILTERED] Hallucination segment for "${window.speakerName}": "${text.substring(0, 60)}"`);
+        this.config.log(`[SpeakerStreams] [FILTERED] Hallucination segment for ${speakerInLog(window.speakerName)}: ${text.length} characters`);
         continue;
       }
       publishSpan(window, text, window.windowStartMs, at(segment.end), out);
@@ -376,16 +379,16 @@ export class GmeetCompatibleBuffer {
 
   private advance(window: SpeakerWindow, segmentEndSec?: number): void {
     dropConfirmedAudio(window, this.config.sampleRate, this.config.now(), segmentEndSec);
-    this.config.log(`[SpeakerStreams] Offset advanced for "${window.speakerName}" (total=${window.totalSamples}, trimmed to ${window.chunks.length} chunks)`);
+    this.config.log(`[SpeakerStreams] Offset advanced for ${speakerInLog(window.speakerName)} (total=${window.totalSamples}, trimmed to ${window.chunks.length} chunks)`);
   }
 
   private trimTail(window: SpeakerWindow, tMs: number): void {
     const startMs = window.windowStartMs;
     const dropped = trimTailAfter(window, tMs, this.config.sampleRate);
     if (dropped === 'boundary-before-window') {
-      this.config.log(`[SpeakerStreams] trimTailAfter skipped for "${window.speakerName}": boundary ${tMs} <= windowStart ${startMs}`);
+      this.config.log(`[SpeakerStreams] trimTailAfter skipped for ${speakerInLog(window.speakerName)}: boundary ${tMs} <= windowStart ${startMs}`);
     } else if (dropped > 0) {
-      this.config.log(`[SpeakerStreams] Boundary trim for "${window.speakerName}": dropped ${dropped.toFixed(2)}s past segmentation boundary`);
+      this.config.log(`[SpeakerStreams] Boundary trim for ${speakerInLog(window.speakerName)}: dropped ${dropped.toFixed(2)}s past segmentation boundary`);
     }
   }
 }

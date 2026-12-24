@@ -3,6 +3,9 @@ import { isHallucination } from '../hallucinations/filter.js';
 import { voicedSeconds } from '@vexa/transcribe-whisper';
 import { longestCommonWordPrefix } from '@vexa/transcribe-buffer';
 
+/** How a log line names a speaker: by the length of the name, never the name itself. */
+const speakerInLog = (name: string): string => `speaker (${name.length}-character name)`;
+
 /**
  * Per-speaker audio buffer with offset-based sliding window.
  *
@@ -578,7 +581,7 @@ export class SpeakerStreamManager {
 
     this.armTimer(fresh);
 
-    log(`[SpeakerStreams] Added speaker "${speakerName}" (${speakerId})`);
+    log(`[SpeakerStreams] Added ${speakerInLog(speakerName)}`);
   }
 
   /**
@@ -621,7 +624,7 @@ export class SpeakerStreamManager {
           : detachedNow >= SpeakerStreamManager.MAX_DETACHED_PER_SPEAKER ? 'extending the window: earlier stretches still finishing'
           : buffer.inFlight ? 'finalizing it after the request in flight'
           : 'submitting it';
-        log(`[SpeakerStreams] Input gap for "${buffer.speakerName}": ${((atMs - prevEndMs) / 1000).toFixed(1)}s — ` +
+        log(`[SpeakerStreams] Input gap for ${speakerInLog(buffer.speakerName)}: ${((atMs - prevEndMs) / 1000).toFixed(1)}s — ` +
             `detaching ${heldSec.toFixed(1)}s of buffered audio (${outcome})`);
         if (covered) {
           this.emitSegment(buffer, buffer.lastTranscript);
@@ -658,7 +661,7 @@ export class SpeakerStreamManager {
       const now = Date.now();
       if (now - this.lastCapLossLogMs > 5000) {
         const range = this.missing[this.missing.length - 1];
-        log(`[SpeakerStreams] [AUDIO-DROPPED] "${buffer.speakerName}": ${(this.capLossSinceLog / this.sampleRate).toFixed(1)}s ` +
+        log(`[SpeakerStreams] [AUDIO-DROPPED] ${speakerInLog(buffer.speakerName)}: ${(this.capLossSinceLog / this.sampleRate).toFixed(1)}s ` +
             `of new audio dropped — ${this.maxHeldAudioSec}s already held behind a request that has not answered ` +
             `(missing ${new Date(range.startMs).toISOString()}–${new Date(range.endMs).toISOString()}; ` +
             `total dropped ${(this.stats.dropped / this.sampleRate).toFixed(1)}s)`, 'error');
@@ -739,7 +742,7 @@ export class SpeakerStreamManager {
         this.fullReset(buffer, 'moved');
         return false;
       }
-      log(`[SpeakerStreams] Final resubmit for "${buffer.speakerName}" after deferred close (${(this.unconfirmedSamples(buffer) / this.sampleRate).toFixed(1)}s audio)`);
+      log(`[SpeakerStreams] Final resubmit for ${speakerInLog(buffer.speakerName)} after deferred close (${(this.unconfirmedSamples(buffer) / this.sampleRate).toFixed(1)}s audio)`);
       void this.finalSubmit(buffer, 'deferred close');
       return false;
     }
@@ -771,7 +774,7 @@ export class SpeakerStreamManager {
 
     // Hallucination filter — drop known junk before it enters the confirmation pipeline
     if (this.junk(buffer, trimmed)) {
-      log(`[SpeakerStreams] [FILTERED] Hallucination for "${buffer.speakerName}": "${trimmed.substring(0, 60)}"`);
+      log(`[SpeakerStreams] [FILTERED] Hallucination for ${speakerInLog(buffer.speakerName)}: ${trimmed.length} characters`);
       if (buffer.idleSubmitted) {
         // The FINAL submit hallucinated, but earlier pending text was clean —
         // finalize the last good text rather than losing the whole turn.
@@ -843,7 +846,7 @@ export class SpeakerStreamManager {
             const segEndMs = timeAtOffset(seg.end);
             if (!seg.text.trim() || !this.onSegmentConfirmed) continue;
             if (this.junk(buffer, seg.text.trim())) {
-              log(`[SpeakerStreams] [FILTERED] Hallucination segment for "${buffer.speakerName}": "${seg.text.trim().substring(0, 60)}"`);
+              log(`[SpeakerStreams] [FILTERED] Hallucination segment for ${speakerInLog(buffer.speakerName)}: ${seg.text.trim().length} characters`);
               continue;
             }
             const segmentId = `${buffer.speakerId}:${buffer.sequenceNumber}`;
@@ -921,7 +924,7 @@ export class SpeakerStreamManager {
   updateSpeakerName(speakerId: string, newName: string): boolean {
     const buffer = this.buffers.get(speakerId);
     if (!buffer || buffer.speakerName === newName) return false;
-    log(`[SpeakerStreams] Updated speaker name "${buffer.speakerName}" → "${newName}" (${speakerId})`);
+    log(`[SpeakerStreams] Updated speaker name: ${buffer.speakerName.length} → ${newName.length} characters`);
     buffer.speakerName = newName;
     return true;
   }
@@ -958,7 +961,7 @@ export class SpeakerStreamManager {
       const held = this.unconfirmedSamples(b);
       if (held > 0) {
         const from = new Date(b.windowStartMs).toISOString(), to = new Date(this.audioEndMs(b)).toISOString();
-        log(`[SpeakerStreams] [AUDIO-UNTRANSCRIBED] "${b.speakerName}" ${from}–${to} (${(held / this.sampleRate).toFixed(1)}s) ` +
+        log(`[SpeakerStreams] [AUDIO-UNTRANSCRIBED] ${speakerInLog(b.speakerName)} ${from}–${to} (${(held / this.sampleRate).toFixed(1)}s) ` +
             `— STT did not answer before the lane closed (${b.finalFailures} failed attempt(s))`, 'error');
         this.account(b, 'dropped', held, 'untranscribed when the lane closed');
       }
@@ -1020,10 +1023,10 @@ export class SpeakerStreamManager {
         // transcript holes). Instead: when the response lands, its text is
         // discarded and the owned audio resubmitted as the final window.
         buffer.pendingFinal = true;
-        log(`[SpeakerStreams] Close while in-flight for "${buffer.speakerName}" — finalize deferred to response (${unconfirmedSec.toFixed(1)}s audio held)`);
+        log(`[SpeakerStreams] Close while in-flight for ${speakerInLog(buffer.speakerName)} — finalize deferred to response (${unconfirmedSec.toFixed(1)}s audio held)`);
         return;
       }
-      log(`[SpeakerStreams] Flush-submit for "${buffer.speakerName}" (${unconfirmedSec.toFixed(1)}s audio, no transcript yet)`);
+      log(`[SpeakerStreams] Flush-submit for ${speakerInLog(buffer.speakerName)} (${unconfirmedSec.toFixed(1)}s audio, no transcript yet)`);
       await this.finalSubmit(buffer, 'turn close');
       return;
     }
@@ -1043,12 +1046,12 @@ export class SpeakerStreamManager {
     // Another request for this window is still owed an answer (a stall resend): it carries the same
     // audio, so this failure costs nothing yet.
     if (buffer.inFlight) {
-      log(`[SpeakerStreams] [STT-FAULT] ${kind} on one of ${buffer.outstanding.size + 1} requests for "${buffer.speakerName}" — another is still owed`);
+      log(`[SpeakerStreams] [STT-FAULT] ${kind} on one of ${buffer.outstanding.size + 1} requests for ${speakerInLog(buffer.speakerName)} — another is still owed`);
       return;
     }
     if (buffer.pendingFinal) {
       buffer.pendingFinal = false;
-      log(`[SpeakerStreams] [STT-FAULT] ${kind} on the draft before a deferred close for "${buffer.speakerName}" — submitting the final window`);
+      log(`[SpeakerStreams] [STT-FAULT] ${kind} on the draft before a deferred close for ${speakerInLog(buffer.speakerName)} — submitting the final window`);
       void this.finalSubmit(buffer, 'deferred close after fault');
       return;
     }
@@ -1063,7 +1066,7 @@ export class SpeakerStreamManager {
       const delay = stretch.refused ? this.finalRetryBaseMs
         : Math.min(this.finalRetryMaxMs, this.finalRetryBaseMs * 2 ** (stretch.finalFailures - 1));
       stretch.retryAtMs = Date.now() + delay;
-      log(`[SpeakerStreams] [STT-RETRY] final window for "${stretch.speakerName}" ` +
+      log(`[SpeakerStreams] [STT-RETRY] final window for ${speakerInLog(stretch.speakerName)} ` +
           `(${(this.unconfirmedSamples(stretch) / this.sampleRate).toFixed(1)}s) failed (${kind}, attempt ${stretch.finalFailures}) ` +
           `— kept, sending again in ${(delay / 1000).toFixed(1)}s`);
       this.ensureSweep();
@@ -1081,7 +1084,7 @@ export class SpeakerStreamManager {
     const held = this.unconfirmedSamples(buffer);
     if (held <= 0) { this.fullReset(buffer, 'moved'); return; }
     if (this.isShortStretch(buffer) && (this.hasText(buffer) || !this.hasVoice(this.windowAudio(buffer, buffer.totalSamples)))) {
-      log(`[SpeakerStreams] [SHORT-SKIP] "${buffer.speakerName}" ${(held / this.sampleRate).toFixed(1)}s final window (${why}) ` +
+      log(`[SpeakerStreams] [SHORT-SKIP] ${speakerInLog(buffer.speakerName)} ${(held / this.sampleRate).toFixed(1)}s final window (${why}) ` +
           `under ${this.tuningOf(buffer).minFinalAudioSec}s — not submitting (${this.hasText(buffer) ? 'it has text already' : 'no voice in it'})`);
       if (buffer.lastTranscript) this.emitSegment(buffer, buffer.lastTranscript);
       this.finalizePendingDraft(buffer);
@@ -1221,7 +1224,7 @@ export class SpeakerStreamManager {
       if (!r.gapReleased && r.detachedAtMs !== undefined && now - r.detachedAtMs > this.orderHoldMs) {
         r.gapReleased = true;
         released = true;
-        log(`[SpeakerStreams] [TRANSCRIPT-GAP] "${r.speakerName}" ${new Date(r.windowStartMs).toISOString()} ` +
+        log(`[SpeakerStreams] [TRANSCRIPT-GAP] ${speakerInLog(r.speakerName)} ${new Date(r.windowStartMs).toISOString()} ` +
             `(${(this.unconfirmedSamples(r) / this.sampleRate).toFixed(1)}s) still transcribing after ${(this.orderHoldMs / 1000).toFixed(0)}s — ` +
             `later speech publishes ahead of it; it fills in when it lands`);
       }
@@ -1246,7 +1249,7 @@ export class SpeakerStreamManager {
       this.stats.dropped += samples;
       const endMs = buffer.totalSamples > 0 ? this.audioEndMs(buffer) : buffer.windowStartMs + (samples / this.sampleRate) * 1000;
       this.markMissing(buffer.speakerName, endMs - (samples / this.sampleRate) * 1000, endMs, reason ?? 'unspecified');
-      log(`[SpeakerStreams] [AUDIO-DROPPED] "${buffer.speakerName}": ${(samples / this.sampleRate).toFixed(1)}s lost — ` +
+      log(`[SpeakerStreams] [AUDIO-DROPPED] ${speakerInLog(buffer.speakerName)}: ${(samples / this.sampleRate).toFixed(1)}s lost — ` +
           `${reason ?? 'unspecified'} (total dropped ${(this.stats.dropped / this.sampleRate).toFixed(1)}s)`, 'error');
     }
   }
@@ -1358,7 +1361,7 @@ export class SpeakerStreamManager {
     if (age < stallMs) return;
     const what = buffer.pendingFinal ? 'its final window' : buffer.idleSubmitted ? 'the final window again'
       : buffer.capCutSample !== undefined ? 'the capped window again' : 'the current window';
-    log(`[SpeakerStreams] [STT-STALLED] request ${newest.seq} for "${buffer.speakerName}" ` +
+    log(`[SpeakerStreams] [STT-STALLED] request ${newest.seq} for ${speakerInLog(buffer.speakerName)} ` +
         `(${newest.audioSec.toFixed(1)}s audio) unanswered after ${(age / 1000).toFixed(1)}s — sending ${what} beside it`);
     // The submit below records its request synchronously, so the mark is consumed by it alone.
     buffer.markNextDuplicate = true;
@@ -1423,7 +1426,7 @@ export class SpeakerStreamManager {
       if (detachedNow >= SpeakerStreamManager.MAX_DETACHED_PER_SPEAKER) break;
       if (buffer.confirmedSamples > 0) this.trimBuffer(buffer);
       const cut = this.quietCutBetween(buffer, Math.max(Math.floor(cap / 2), cap - 4 * this.sampleRate), cap);
-      log(`[SpeakerStreams] [BACKLOG] "${buffer.speakerName}" ${(this.unconfirmedSamples(buffer) / this.sampleRate).toFixed(1)}s waiting — ` +
+      log(`[SpeakerStreams] [BACKLOG] ${speakerInLog(buffer.speakerName)} ${(this.unconfirmedSamples(buffer) / this.sampleRate).toFixed(1)}s waiting — ` +
           `sending the oldest ${(cut / this.sampleRate).toFixed(1)}s as its own window`);
       this.splitFront(buffer, cut);
     }
@@ -1447,7 +1450,7 @@ export class SpeakerStreamManager {
     // Idle timeout
     if (idleMs > tuning.idleTimeoutSec * 1000 && this.unconfirmedSamples(buffer) > 0) {
       if (!buffer.idleSubmitted) {
-        log(`[SpeakerStreams] Idle submit for "${buffer.speakerName}" (${(idleMs/1000).toFixed(1)}s idle, final submission)`);
+        log(`[SpeakerStreams] Idle submit for ${speakerInLog(buffer.speakerName)} (${(idleMs/1000).toFixed(1)}s idle, final submission)`);
         await this.finalSubmit(buffer, 'idle');
         return;
       }
@@ -1455,7 +1458,7 @@ export class SpeakerStreamManager {
         if (buffer.lastTranscript) {
           this.emitSegment(buffer, buffer.lastTranscript);
         }
-        log(`[SpeakerStreams] Idle cleanup for "${buffer.speakerName}" (${(idleMs/1000).toFixed(1)}s idle)`);
+        log(`[SpeakerStreams] Idle cleanup for ${speakerInLog(buffer.speakerName)} (${(idleMs/1000).toFixed(1)}s idle)`);
         this.fullReset(buffer, buffer.lastTranscript ? 'transcribed' : 'no-speech');
         return;
       }
@@ -1479,7 +1482,7 @@ export class SpeakerStreamManager {
         if (this.callbackStampedFrames || stale) {
           const cut = this.quietCutSample(buffer, 4);
           buffer.capCutSample = cut;
-          log(`[SpeakerStreams] Hard cap final-submit for "${buffer.speakerName}" (${totalSec.toFixed(1)}s buffered, ` +
+          log(`[SpeakerStreams] Hard cap final-submit for ${speakerInLog(buffer.speakerName)} (${totalSec.toFixed(1)}s buffered, ` +
               `${(cut / this.sampleRate).toFixed(1)}s finalized at its quietest frame)`);
           if (await this.submitBuffer(buffer, cut)) return;
           buffer.capCutSample = undefined;
@@ -1498,7 +1501,7 @@ export class SpeakerStreamManager {
         // Nothing confirmed — confirmation never triggered. Force-flush whatever
         // transcript we have to prevent monolith segments (e.g. 120s+ buffer).
         if (buffer.lastTranscript) {
-          log(`[SpeakerStreams] Hard cap force-flush for "${buffer.speakerName}" (${totalSec.toFixed(1)}s > ${tuning.maxBufferDuration}s, no confirmation)`);
+          log(`[SpeakerStreams] Hard cap force-flush for ${speakerInLog(buffer.speakerName)} (${totalSec.toFixed(1)}s > ${tuning.maxBufferDuration}s, no confirmation)`);
           this.emitSegment(buffer, buffer.lastTranscript);
         }
         this.fullReset(buffer, buffer.lastTranscript ? 'transcribed' : 'no-speech');
@@ -1566,7 +1569,7 @@ export class SpeakerStreamManager {
     if (quietVoiceOnly && this.quietVoice && !final) return false;
     if (quietVoiceOnly && !quietSent) {
       this.loudestSkippedRms = Math.max(this.loudestSkippedRms, rms(combined));
-      log(`[SpeakerStreams] [SILENT-SKIP] "${buffer.speakerName}" ${(unconfirmed / this.sampleRate).toFixed(1)}s window ` +
+      log(`[SpeakerStreams] [SILENT-SKIP] ${speakerInLog(buffer.speakerName)} ${(unconfirmed / this.sampleRate).toFixed(1)}s window ` +
           `below RMS ${this.silenceRmsThreshold} — not submitting (no hallucination surface)`);
       return false;
     }
@@ -1603,7 +1606,7 @@ export class SpeakerStreamManager {
       this.syncInFlight(buffer);
       // P18: surface the transcription submit failure with its typed kind — do not swallow it.
       log(`[SpeakerStreams] [STT-FAULT] ${err?.kind ?? 'error'} submitting for ` +
-          `"${buffer.speakerName}": ${String(err?.message ?? err)}`);
+          `${speakerInLog(buffer.speakerName)}: ${String(err?.message ?? err)}`);
     }
     return true;
   }
@@ -1626,12 +1629,12 @@ export class SpeakerStreamManager {
   private emitSegment(buffer: SpeakerBuffer, text: string, endSample?: number): void {
     if (!text || !this.onSegmentConfirmed) return;
     if (this.junk(buffer, text)) {
-      log(`[SpeakerStreams] [FILTERED] Hallucination in emit for "${buffer.speakerName}": "${text.substring(0, 60)}"`);
+      log(`[SpeakerStreams] [FILTERED] Hallucination in emit for ${speakerInLog(buffer.speakerName)}: ${text.length} characters`);
       return;
     }
     // Dedup: don't re-emit the same text that was just confirmed (acoustic echo / residual audio)
     if (text === buffer.lastConfirmedText) {
-      log(`[SpeakerStreams] Dedup skip for "${buffer.speakerName}": "${text.substring(0, 50)}" (same as last confirmed)`);
+      log(`[SpeakerStreams] Dedup skip for ${speakerInLog(buffer.speakerName)}: ${text.length} characters (same as last confirmed)`);
       // The text is already confirmed, but a pending draft of it may still be dangling under a
       // DIFFERENT id — clear it so no completed:false lingers (the stale-pending bug's dedup case).
       this.clearStaleDraft(buffer, buffer.windowStartMs);
@@ -1707,7 +1710,7 @@ export class SpeakerStreamManager {
     // the next submission republishes the forming draft under the new id, and turn-close finalizes it.
     buffer.pendingDraftText = '';
 
-    log(`[SpeakerStreams] Offset advanced for "${buffer.speakerName}" (confirmed=${buffer.confirmedSamples}, total=${buffer.totalSamples}, trimmed to ${buffer.chunks.length} chunks)`);
+    log(`[SpeakerStreams] Offset advanced for ${speakerInLog(buffer.speakerName)} (confirmed=${buffer.confirmedSamples}, total=${buffer.totalSamples}, trimmed to ${buffer.chunks.length} chunks)`);
   }
 
   /**
@@ -1727,7 +1730,7 @@ export class SpeakerStreamManager {
       // Boundary predates this window (offset drift or stale commit) — an
       // over-trim would discard real speech; keeping it only risks one
       // duplicated segment. Keep.
-      log(`[SpeakerStreams] trimTailAfter skipped for "${buffer.speakerName}": boundary ${tMs} <= windowStart ${buffer.windowStartMs}`);
+      log(`[SpeakerStreams] trimTailAfter skipped for ${speakerInLog(buffer.speakerName)}: boundary ${tMs} <= windowStart ${buffer.windowStartMs}`);
       return;
     }
     let excess = buffer.totalSamples - keep;
@@ -1751,7 +1754,7 @@ export class SpeakerStreamManager {
     buffer.lastTranscriptEndSample = undefined;
     buffer.confirmCount = 0;
     buffer.lastWords = [];
-    log(`[SpeakerStreams] Boundary trim for "${buffer.speakerName}": dropped ${droppedSec.toFixed(2)}s past segmentation boundary`);
+    log(`[SpeakerStreams] Boundary trim for ${speakerInLog(buffer.speakerName)}: dropped ${droppedSec.toFixed(2)}s past segmentation boundary`);
   }
 
   /**
@@ -1893,7 +1896,7 @@ export class SpeakerStreamManager {
       buffer.lastConfirmedText = text;
       published++;
     }
-    log(`[SpeakerStreams] Quiet voice final for "${buffer.speakerName}": ${published} segment(s) published ` +
+    log(`[SpeakerStreams] Quiet voice final for ${speakerInLog(buffer.speakerName)}: ${published} segment(s) published ` +
         `over ${((end - buffer.confirmedSamples) / this.sampleRate).toFixed(1)}s`);
     buffer.capCutSample = undefined;
     const outcome: Outcome = published ? 'transcribed' : 'no-speech';
@@ -1934,7 +1937,7 @@ export class SpeakerStreamManager {
       // Nothing usable for the capped window: withdraw its draft rather than confirm stale text.
       this.onSegmentPending(buffer.speakerId, buffer.speakerName, '', buffer.pendingDraftStartMs);
     }
-    log(`[SpeakerStreams] Hard cap finalized for "${buffer.speakerName}" (${(cut / this.sampleRate).toFixed(1)}s)`);
+    log(`[SpeakerStreams] Hard cap finalized for ${speakerInLog(buffer.speakerName)} (${(cut / this.sampleRate).toFixed(1)}s)`);
     this.account(buffer, text ? 'transcribed' : 'no-speech', Math.max(0, cut - buffer.confirmedSamples));
     buffer.confirmedSamples = cut;
     const retainedStartMs = this.captureTimeAt(buffer, cut);
