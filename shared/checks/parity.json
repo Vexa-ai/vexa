@@ -50,9 +50,6 @@
           "path": "meetings/shared/contracts/config.v1/preflight.py"
         },
         {
-          "path": "meetings/clients/mcp/vexa_mcp/config_preflight.py"
-        },
-        {
           "path": "meetings/credential-broker/src/credential_broker/config_preflight.py"
         }
       ]

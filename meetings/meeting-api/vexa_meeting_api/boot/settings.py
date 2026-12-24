@@ -13,11 +13,13 @@ from typing import Mapping, Optional
 from urllib.parse import quote
 
 from vexa_meeting_api.bots.hot import at_boot
+from vexa_meeting_api.bots.lifecycle.meet_respawn.policy import DELAYS_ENV, delays_ms
 from vexa_meeting_api.bots.lifecycle.reconcile import default_preactive_grace
 from vexa_meeting_api.bots.spawn.auth_session import auth_session_config
 from vexa_meeting_api.bots.spawn.auto_join.block_list import BLOCK_ENV, deployment_block
 from vexa_meeting_api.bots.spawn.auto_join.sweep import DEFAULT_LEAD_S
 from vexa_meeting_api.bots.spawn.env_flags import InvalidDeploymentFlag, capture_signal_default
+from vexa_meeting_api.bots.spawn.invocation import MAX_ACTIVE_ENV
 from vexa_meeting_api.bots.spawn.meeting_host import MEETING_HOST_ALLOW_ENV, meeting_host_allowance
 from vexa_meeting_api.bots.spawn.ports import AuthSessionNotConfigured
 from vexa_meeting_api.bots.transcription_language import LanguageRefused, deployment_tier
@@ -120,6 +122,8 @@ def read_settings(env: Mapping[str, str] = os.environ) -> Settings:
     """
     require_config(env)
     workload_acl = redis_workload_acl(env)
+    check_max_active(env)
+    check_respawn_delays(env)
     check_auth_session(env)
     check_capture_signal_default(env)
     check_calendar_feed_allow(env)
@@ -158,6 +162,18 @@ def require_config(env: Mapping[str, str] = os.environ) -> None:
     refused with all of them named. The capability rows are logged here and shown on /health; they never
     refuse a start."""
     preflight(env, capability_rows)
+
+
+def check_max_active(env: Mapping[str, str] = os.environ) -> None:
+    """``BOT_MAX_ACTIVE_MS`` written as ``14_400_000`` reads as a number here and as none in the bot, so it
+    refuses the start; the declaration checks the rest."""
+    if "_" in (env.get(MAX_ACTIVE_ENV) or ""):
+        raise ConfigError(f"meeting-api refuses to boot: {MAX_ACTIVE_ENV} must be a number, without underscores")
+
+
+def check_respawn_delays(env: Mapping[str, str] = os.environ) -> None:
+    """``VEXA_MEET_RESPAWN_DELAYS_S``: anything but seconds from 0 to 300, separated by commas, refuses."""
+    _parsed(delays_ms, env.get(DELAYS_ENV))
 
 
 def check_auth_session(env: Mapping[str, str] = os.environ) -> None:

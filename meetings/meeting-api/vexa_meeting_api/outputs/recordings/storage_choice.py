@@ -1,19 +1,16 @@
 """The one place that picks the recordings store, from ``STORAGE_BACKEND``."""
 from __future__ import annotations
 
-import logging
 import os
 
 from vexa_meeting_api.outputs.recordings.storage_azure import AzureBlobStorage
 from vexa_meeting_api.outputs.recordings.storage_gcs import GCSStorage
 from vexa_meeting_api.outputs.recordings.storage_s3 import S3Storage
 
-log = logging.getLogger("meeting_api.recordings")
-
 
 def build_storage_from_env():
     """The recordings store ``STORAGE_BACKEND`` names: ``azure`` is Azure Blob, ``gcs`` is
-    Google Cloud Storage, anything else is the S3-compatible store. The same value is stamped on each
+    Google Cloud Storage, ``minio``, ``s3`` or none is the S3-compatible store; the start admits no other word. The same value is stamped on each
     recording, so the label says where its bytes are. A chosen store without its settings stops the
     boot, naming them; found later, it would lose every recording uploaded until then."""
     backend = _env("STORAGE_BACKEND").lower()
@@ -33,9 +30,6 @@ def build_storage_from_env():
         if not bucket:
             raise RuntimeError("STORAGE_BACKEND=gcs needs GCS_BUCKET")
         return GCSStorage(bucket=bucket)
-    if backend not in ("", "minio", "s3"):
-        log.warning("STORAGE_BACKEND=%s names no store of its own; recordings go to the "
-                    "S3-compatible store", backend)
     return S3Storage(
         bucket=os.getenv("MINIO_BUCKET", os.getenv("RECORDING_BUCKET", "vexa")),
         endpoint_url=os.getenv("S3_ENDPOINT") or _minio_endpoint_url(),

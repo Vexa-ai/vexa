@@ -515,3 +515,35 @@ def test_an_empty_former_value_is_a_bug_since_empty_is_unset(tmp_path, listed):
 def test_a_former_value_that_is_not_text_is_a_bug_that_names_the_setting(tmp_path, listed):
     with pytest.raises(ConfigError, match="'A' .*former value"):
         former(tmp_path, "boolean", listed)
+
+
+def worded(tmp_path, **more):
+    return check(tmp_path, {"service": "example", "keys": [
+        {"key": "MODE", "class": "defaulted", "default": "keep", "description": "x", "type": "word",
+         "words": ["keep", "drop"], **more}]})
+
+
+@pytest.mark.parametrize("value", ["keep", "DROP", " Drop ", ""])
+def test_a_setting_with_a_list_of_words_takes_them_in_any_letter_case(tmp_path, value):
+    worded(tmp_path).preflight({"MODE": value})
+
+
+def test_another_word_stops_the_start_and_the_message_names_the_words_and_not_the_value(tmp_path):
+    with pytest.raises(ConfigError, match="MODE must be one of keep, drop") as refused:
+        worded(tmp_path).preflight({"MODE": "forget"})
+    assert "forget" not in str(refused.value)
+
+
+def test_a_former_word_keeps_its_meaning(tmp_path, caplog):
+    settings = worded(tmp_path, former_values={"discard": "drop"})
+    settings.preflight({"MODE": "discard"})
+    assert "MODE holds a value only earlier releases accepted" in caplog.text
+    assert settings.text("MODE", "keep", {"MODE": "discard"}) == "drop"
+
+
+@pytest.mark.parametrize("entry", [{"type": "word"}, {"type": "word", "words": []}, {"type": "word", "words": ["Keep"]},
+                                   {"words": ["keep"]}, {"type": "integer", "words": ["keep"]}])
+def test_a_word_setting_without_its_words_is_a_bug(tmp_path, entry):
+    with pytest.raises(ConfigError, match="'MODE' .*words"):
+        check(tmp_path, {"service": "example", "keys": [
+            {"key": "MODE", "class": "defaulted", "default": "", "description": "x", **entry}]})

@@ -528,7 +528,7 @@ services:
       - VEXA_SYSTEM_WEBHOOK_TIMEOUT_S=${VEXA_SYSTEM_WEBHOOK_TIMEOUT_S:-10}
       - VEXA_SYSTEM_WEBHOOK_TARGETS=${VEXA_SYSTEM_WEBHOOK_TARGETS:-}
       - VEXA_SYSTEM_WEBHOOK_TARGET_SECRETS=${VEXA_SYSTEM_WEBHOOK_TARGET_SECRETS:-}
-      # The longest time a bot stays in a meeting: a request's max_bot_time is held to it.
+      # The longest time a bot stays in a meeting: a longer time in a request's automatic_leave is refused.
       - BOT_MAX_ACTIVE_MS=${BOT_MAX_ACTIVE_MS:-}
       # Voice notes (/minutes/voice-notes): the longest note in seconds of audio, and the idle wait.
       - VOICE_NOTE_MAX_DURATION_SEC=${VOICE_NOTE_MAX_DURATION_SEC:-1800}
@@ -756,8 +756,8 @@ services:
   # local debugging (bypasses the edge, so it bypasses the edge's auth too).
   mcp:
     build:
-      context: ../../../clients/mcp
-      dockerfile: Dockerfile
+      context: ../../../..
+      dockerfile: meetings/clients/mcp/Dockerfile
     image: vexaai/vexa-mcp:${IMAGE_TAG:-dev}
     ports:
       - "127.0.0.1:${MCP_HOST_PORT:-18010}:8010"

@@ -149,18 +149,24 @@ first: most services name the settings to correct there. Change 5 says which do 
 
 - **To go back:** set `VEXA_DESKTOP_HOST=0.0.0.0`, or start the earlier version. For the debug port, only the earlier version.
 
-### 5. In five services, a setting that cannot be read stops the start
+### 5. In six services, a setting that cannot be read stops the start
 
 - **Who notices:** you, if a setting holds something that cannot be read, such as `BEAM_SIZE=five` or `STOP_RECONCILE_MAX_S=2m`. Until now
   the default was used, with a warning at most. An empty setting still means the default. This holds for the Meeting API, the admin
-  API, the gateway, the runtime and the transcription service. The message names every mistake it finds and quotes no value:
+  API, the gateway, the runtime, the MCP server and the transcription service. The message names every mistake it finds and quotes no value:
   `meeting-api is misconfigured and refuses to boot — DB_POOL_SIZE must be a whole number.`
   A known value that an earlier release replaced by the default, and a name that looks misspelt, only write a warning.
-- **Not yet:** the MCP server and the credential broker stop for a required setting that is missing, and name it, but do not check whether a
-  number is a number. The MCP server with a wrong `PORT` stops without naming it. The dashboard does not check its settings at the start.
-- **Still replaced by the default:** some settings of the bots, also in the five services. `BOT_MAX_ACTIVE_MS` that is not a number means
-  four hours, `VEXA_MEET_RESPAWN_DELAYS_S` that cannot be read means `30,60`, and an unknown word in `VEXA_BOT_ADMISSION_MODE` means `off`,
-  with a warning. Check these yourself.
+- **Not yet:** the credential broker stops for a required setting that is missing, and names it, but does not check how an address is
+  written. The dashboard does not check its settings at the start.
+- **Still replaced by the default:** an unknown word in `VEXA_BOT_ADMISSION_MODE` means `off`, with a warning. Check it yourself.
+- **One of a few words:** the Meeting API also stops for an unknown word in `STORAGE_BACKEND`, `VEXA_MEETING_DELETE_LIVE`,
+  `VEXA_NATIVE_WRITES_AMBIGUOUS`, `VEXA_COMPANY_BOT_USE`, `VEXA_BROWSER_BOTS_WHO` and `TRANSCRIPTION_HEALTH_PROBE`, and the message lists
+  the words. A store that speaks S3 is `STORAGE_BACKEND=s3`, whatever its name.
+- **Speech settings of the bots:** the runtime also stops when `BOT_SPEAKER_*`, `BOT_STT_TIMEOUT_SEC`, `BOT_TRANSCRIPT_RECONFIRM_SEC`,
+  `BOT_LANGUAGE_RECHECK_SEC`, `VEXA_MISSED_OPEN_MS` or `VEXA_CSRC_INACTIVE_MS` is outside the range in which a bot works. The message names
+  the range. Empty means the default.
+- **Read by nothing:** `SCHEDULER_TICK_INTERVAL` and `PROC_PENDING_GRACE_SEC` are gone from the Meeting API's settings. Remove them from your
+  file; a value left there does nothing, as before.
 - **Yes or no:** a word that is neither, such as `WARMUP=enabled` in the transcription service or `RUNTIME_K8S_ADOPT_UNLABELLED=enabled` in
   the runtime, stops the start too. Write `true` or `false`.
 - **Before you upgrade:** look for warnings in the services you run now, and correct what they name:
@@ -314,9 +320,11 @@ first: most services name the settings to correct there. Change 5 says which do 
   `DELETE /admin/tokens/{id}`. 0.14 also ended a person's older sign-ins beyond the last few; 1.0 lets each run its 30 days.
 
 - **`automatic_leave.max_bot_time` works.** It was accepted and ignored; now it sets how long the bot stays in the meeting, up to
-  the deployment's `BOT_MAX_ACTIVE_MS` (4 hours by default) and never less than the bot's other timeouts plus a minute. A longer value is
-  accepted and held to the deployment's; `data.max_bot_time` in the answer is the value that applies. A value that is not a positive whole
-  number of milliseconds is refused with `422`. `no_one_joined_timeout` ends a meeting by itself only on Discord.
+  the deployment's `BOT_MAX_ACTIVE_MS` (4 hours by default) and never less than the bot's other timeouts plus a minute.
+  `data.max_bot_time` in the answer is the value that applies. A value that is not a whole number of milliseconds, or is under `60000`, is
+  refused with `422`.
+- **A time in `automatic_leave` above `BOT_MAX_ACTIVE_MS` is refused** with `422`, and the answer names the limit: `max_bot_time`,
+  `max_wait_for_admission`, `max_time_left_alone` and `no_one_joined_timeout`, in their old names too. `no_one_joined_timeout` ends a meeting by itself only on Discord.
 - **Webhook bodies are narrower.** They no longer carry `share_grants`, `transcript_viewers` or `auth_userdata_path`.
   Your own `metadata`, a recording's `storage_path`, a calendar source with its `uid` and raw calendar event, and the
   meeting's `attendees`, with their email addresses, come as before. The service's own notes on a meeting are left out of answers and

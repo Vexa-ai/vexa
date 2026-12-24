@@ -16,7 +16,7 @@ from vexa_meeting_api import create_app
 from vexa_meeting_api.bots.spawn import request_bot
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
 from vexa_meeting_api.bots.lifecycle import meet_respawn
-from vexa_meeting_api.bots.spawn.respawn_sweep import respawn_due
+from vexa_meeting_api.bots.spawn.respawn_sweep import EveryAccountBusy, respawn_due
 from vexa_meeting_api.bots.lifecycle.stop.router import InMemoryCommandPublisher
 
 SECRET = "test-admin-token"
@@ -95,7 +95,6 @@ def test_policy_defaults_and_bounds(monkeypatch):
     assert (pol.pods, pol.delays_s, pol.window_s) == (3, (30.0, 60.0), 900.0)
     assert [pol.delay_before(n) for n in (2, 3, 4)] == [30.0, 60.0, 60.0]
     monkeypatch.setenv("VEXA_MEET_RESPAWN_PODS", "9")          # out of 1..5 → default
-    monkeypatch.setenv("VEXA_MEET_RESPAWN_DELAYS_S", "10,x")   # unparsable → default
     monkeypatch.setenv("VEXA_MEET_RESPAWN_WINDOW_S", "5")      # out of 60..1800 → default
     pol = meet_respawn.policy()
     assert (pol.pods, pol.delays_s, pol.window_s) == (3, (30.0, 60.0), 900.0)
@@ -203,7 +202,7 @@ def test_a_refused_signed_in_pod_applies_the_refusal_and_no_anonymous_pod_follow
 
 
 async def _pool_busy(_row):
-    return None   # what production answers when every company account is in another meeting
+    raise EveryAccountBusy()
 
 
 def test_a_late_report_from_an_older_bot_changes_nothing(world):

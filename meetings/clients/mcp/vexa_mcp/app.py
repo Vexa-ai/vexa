@@ -194,7 +194,7 @@ def create_app(
     # REFUSE TO BOOT MISCONFIGURED (ADR-0026), the same first move every other adopted service
     # makes. This service shipped with eleven env keys, no declaration and no preflight — the one
     # service whose whole job is to be the product's front door was the one nothing checked.
-    from .config_preflight import preflight
+    from .declared_settings import preflight
     preflight()
 
     base_url = (gateway_url or os.getenv("GATEWAY_URL") or _DEFAULT_GATEWAY_URL).rstrip("/")
@@ -230,7 +230,7 @@ def create_app(
         tri-state is computed from the declaration, so it cannot drift from what the keys mean."""
         body = {"status": "ok", "service": "mcp"}
         try:
-            from .config_preflight import capability_states
+            from .declared_settings import capability_states
             body["capabilities"] = capability_states()
         except Exception:  # noqa: BLE001 — health must answer even if the declaration is unreadable
             pass

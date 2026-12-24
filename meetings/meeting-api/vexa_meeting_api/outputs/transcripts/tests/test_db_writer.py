@@ -418,20 +418,6 @@ async def test_rest_after_completion_with_redis_wiped_serves_the_transcript(redi
     assert_api_conforms("TranscriptionResponse", body)
 
 
-def test_the_grace_period_is_declared_config(monkeypatch):
-    """`PROC_PENDING_GRACE_SEC` is read from the environment, so gate:config-contract requires it in
-    meeting-api's declaration — an undeclared env read is a value an operator can set that reaches
-    nothing (or, here, one they cannot set at all)."""
-    import json
-    import pathlib
-
-    decl = json.loads((SERVICE
-                       / "vexa_meeting_api/machinery/infra/config.v1.json").read_text())
-    entry = next((k for k in decl["keys"] if k["key"] == "PROC_PENDING_GRACE_SEC"), None)
-    assert entry is not None, "PROC_PENDING_GRACE_SEC is read by db_writer.py and declared nowhere"
-    assert entry["class"] == "defaulted" and entry["default"] == "120"
-
-
 @pytest.fixture(autouse=True)
 def _signed_by_this_secret(admin_token):
     """The collector admits only session-signed entries; these tests sign with ``admin_token``."""

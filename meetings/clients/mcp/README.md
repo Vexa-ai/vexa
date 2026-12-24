@@ -59,7 +59,7 @@ mcp/
 │   ├── tool_errors.py        a refusal as a structure: what failed, whose fault, whether to try again
 │   ├── notices.py            what is waiting for the person, on the results of meeting tools
 │   ├── obs.py                one log line per call, under the caller's trace id
-│   └── config_preflight.py   the settings checked against config.v1.json
+│   └── declared_settings.py  the settings checked against config.v1.json
 └── tests/
 ```
 

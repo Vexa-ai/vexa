@@ -39,8 +39,8 @@ The MCP service logic, injectable. Public surface is `__init__.py`: **`create_ap
   tools whose domain manifest says `shared: allow`, and nothing from a domain that has not declared.
   This is always on, cohort included.
 - **`notices.py`** · **`tool_errors.py`** · **`streamable_http.py`** · **`identity.py`** ·
-  **`config_preflight.py`** — standing notices on meeting tools, structured tool refusals, the
-  streaming `/mcp` transport, the meeting-identity vocabulary, and the vendored config preflight.
+  **`declared_settings.py`** — standing notices on meeting tools, structured tool refusals, the
+  streaming `/mcp` transport, the meeting-identity vocabulary, and the declared settings and their check.
 
 Stateless by design — no DB, no redis, no direct meeting-api/admin-api access; the only
 outbound seams are the gateway REST surface, the assembled domains' doors, and the

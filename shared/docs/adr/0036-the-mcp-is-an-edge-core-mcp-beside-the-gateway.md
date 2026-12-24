@@ -150,8 +150,7 @@ that does not pay it ships the docker socket as a product dependency.
 - **`gate:python` and `gate:config-contract` still under-cover the seam, and the gap is now named.**
   Both are green over trees that exclude most of what runs a turn. Three specific holes:
   `gate:config-contract` checks reads → declaration but never declaration → reads, so a key declared
-  and never read passes forever (`PROC_PENDING_GRACE_SEC` was one; `SCHEDULER_TICK_INTERVAL` still
-  is); `core/flows` and `deploy/lite` were invisible to `gate:python` until this line added their
+  and never read passes forever (`PROC_PENDING_GRACE_SEC` and `SCHEDULER_TICK_INTERVAL` were two); `core/flows` and `deploy/lite` were invisible to `gate:python` until this line added their
   `pyproject.toml`s; and `deploy/dogfood/rig` carries five test files and a `conftest.py` that CI
   cannot see, because the tree has no `pyproject.toml` and the discovery rule needs both — the
   sharpest illustration of decision 7, since somebody has already written the tests. A sixth

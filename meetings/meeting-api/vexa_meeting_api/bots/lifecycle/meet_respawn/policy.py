@@ -41,9 +41,26 @@ class Policy:
         return self.delays_s[i]
 
 
+DELAYS_ENV = "VEXA_MEET_RESPAWN_DELAYS_S"
+
+
+def delays_ms(raw: Optional[str]) -> Optional[list[int]]:
+    """``VEXA_MEET_RESPAWN_DELAYS_S`` in milliseconds, None when it is empty. ValueError, which names the setting
+    and not its value, for anything but seconds from 0 to 300, separated by commas."""
+    if not (raw or "").strip():
+        return None
+    try:
+        parsed = [int(round(float(x) * 1000)) for x in raw.split(",")]
+    except (ValueError, OverflowError):      # «inf» is a float
+        parsed = [-1]
+    if not all(0 <= d <= 300_000 for d in parsed):
+        raise ValueError(f"{DELAYS_ENV} must be numbers of seconds from 0 to 300, separated by commas")
+    return parsed
+
+
 def env_policy(env: Optional[Mapping[str, str]] = None) -> dict:
     """The deployment's respawn env (VEXA_MEET_RESPAWN_*), as join_policy ``google_meet`` fields.
-    A value that is not a number inside the bounds is left out."""
+    A count or a window that is not a number inside the bounds is left out; delays that cannot be read raise."""
     env = os.environ if env is None else env
 
     def num(name: str, lo: int, hi: int) -> Optional[int]:
@@ -61,14 +78,9 @@ def env_policy(env: Optional[Mapping[str, str]] = None) -> dict:
     window = num("VEXA_MEET_RESPAWN_WINDOW_S", 60, 1800)
     if window is not None:
         out["respawnWindowMs"] = window * 1000
-    raw = (env.get("VEXA_MEET_RESPAWN_DELAYS_S") or "").strip()
-    if raw:
-        try:
-            parsed = [int(round(float(x) * 1000)) for x in raw.split(",")]
-            if parsed and all(0 <= d <= 300_000 for d in parsed):
-                out["respawnDelaysMs"] = parsed
-        except (ValueError, OverflowError):      # «inf» is a float
-            pass
+    delays = delays_ms(env.get(DELAYS_ENV))
+    if delays is not None:
+        out["respawnDelaysMs"] = delays
     return out
 
 

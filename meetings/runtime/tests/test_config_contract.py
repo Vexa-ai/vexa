@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import json
 import os
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from vexa_shared.settings_check import CONFIGURED, MISCONFIGURED, NOT_CONFIGURED, SettingsCheck
+from vexa_shared.settings_check import ConfigError, CONFIGURED, MISCONFIGURED, NOT_CONFIGURED, SettingsCheck
 
 from vexa_runtime import Runtime
 from vexa_runtime.service import declared_settings as cp
@@ -49,6 +50,47 @@ def test_declaration_loads_and_is_internally_consistent():
     # defaults and capabilities gate features
     assert [k["key"] for k in decl["keys"] if k["class"] == "required-explicit"] == [
         "RUNTIME_API_TOKEN", "RUNTIME_CALLBACK_SECRET"]
+
+
+def _mistakes(env) -> list:
+    """What the start says is wrong with ``env``, a line each."""
+    try:
+        cp.check.preflight(env)
+    except ConfigError as e:
+        return str(e).splitlines()
+    return []
+
+
+# what a deployment may set beyond the table of a launch: reconfirmation off, and the range its setting is documented with
+_WIDER = {"BOT_TRANSCRIPT_RECONFIRM_SEC": (0, 30), "VEXA_CSRC_INACTIVE_MS": (100, 10000)}
+
+
+def test_the_speech_settings_of_a_deployment_have_the_bounds_of_a_launch():
+    table = json.loads((Path(__file__).parents[2] / "bot" / "hot" / "settings.bounds.json").read_text())
+    bounds = {b["env"]: b for group in ("transcription", "mixed") for b in table[group].values()}
+    bounds["VEXA_CSRC_INACTIVE_MS"] = table["capture"]["csrcInactiveMs"]
+    declared = {k["key"]: k for k in cp.declaration["keys"] if k["key"] in bounds}
+    assert {"BOT_SPEAKER_MIN_AUDIO_SEC", "BOT_STT_TIMEOUT_SEC", "VEXA_MISSED_OPEN_MS"} <= declared.keys()
+    for name, key in declared.items():
+        bound = bounds[name]
+        if bound["type"] == "enum":
+            assert key["words"] == bound["values"], name
+            continue
+        assert key["type"] == {"int": "integer", "number": "number"}[bound["type"]], name
+        assert (key["minimum"], key["maximum"]) == _WIDER.get(name, (bound["min"], bound["max"])), name
+
+
+@pytest.mark.parametrize("name, wrong, right", [
+    ("BOT_SPEAKER_MAX_BUFFER_SEC", "300", "30"), ("BOT_STT_TIMEOUT_SEC", "5", "20"), ("VEXA_MISSED_OPEN_MS", "fast", "4000"),
+    ("BOT_SPEAKER_CONFIRM_THRESHOLD", "1.5", "2"), ("BOT_TRANSCRIPT_RECONFIRM_SEC", "-1", "0"),
+    ("BOT_STT_CONFIDENCE_FILTER", "high", "strict"), ("BOT_TRANSCRIPTION_LATENCY", "fast", "low"),
+])
+def test_a_speech_setting_outside_its_bounds_is_named_and_an_empty_one_is_not_set(name, wrong, right):
+    required = {"RUNTIME_API_TOKEN": "caller-token-for-tests-0123456789abcdef",
+                "RUNTIME_CALLBACK_SECRET": "callback-secret-for-tests-0123456789"}
+    assert any(name in m for m in _mistakes({**required, name: wrong}))
+    for value in (right, ""):
+        assert not any(name in m for m in _mistakes({**required, name: value}))
 
 
 def test_capability_tri_states():

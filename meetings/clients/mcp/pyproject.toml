@@ -31,5 +31,5 @@ package = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = [".", "tests"]
+pythonpath = [".", "tests", "../../shared/library"]
 asyncio_mode = "auto"
