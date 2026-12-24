@@ -30,7 +30,7 @@ from vexa_meeting_api.outputs.recordings.codec import InvalidRecordingChunk
 from vexa_meeting_api.outputs.recordings.deletion import RecordingInAnotherStore, delete_owned_recording
 from vexa_meeting_api.outputs.recordings.download import attachment_name, parse_range
 from vexa_meeting_api.outputs.recordings.errors import (
-    InvalidSignalTape, MeetingNotTerminal, RecordingNotStarted, SessionNotFound,
+    InvalidSignalTape, MeetingNotTerminal, RecordingNotStarted, SessionNotFound, StorageUnavailable,
 )
 from vexa_meeting_api.outputs.recordings.finalize import finalize_master, master_is_current
 from vexa_meeting_api.outputs.recordings.hls import HLS_FILE, hls_content_type, upload_hls_file
@@ -76,11 +76,14 @@ def build_router(
         """Every route's single door to ``finalize_master`` — the read paths assemble on read, so a
         chunk the codec cannot parse must surface as unprocessable INPUT (422), never a 500. Only a
         rebuild parses chunks, so an already-assembled master keeps streaming untouched: a good
-        recording's playback can't be turned into a 4xx by this."""
+        recording's playback can't be turned into a 4xx by this. A store that could not say whether the
+        master is there is a 503: asking again may answer."""
         try:
             return await finalize_master(repo, storage, **kwargs)
         except InvalidRecordingChunk as e:
             raise HTTPException(status_code=422, detail=f"Recording chunk cannot be assembled: {e}")
+        except StorageUnavailable as e:
+            raise HTTPException(status_code=503, detail=str(e))
 
     @router.post("/internal/recordings/upload", include_in_schema=False)
     async def internal_upload_recording(
@@ -322,7 +325,11 @@ def build_router(
         if media is None or not HLS_FILE.fullmatch(name):
             raise HTTPException(status_code=404, detail="No such recording file")
         key = f"{media['storage_path'].rsplit('/', 1)[0]}/{name}"
-        if not await storage.exists(key):
+        try:
+            there = await storage.exists(key)
+        except StorageUnavailable as e:
+            raise HTTPException(status_code=503, detail=str(e))
+        if not there:
             raise HTTPException(status_code=404, detail="No such recording file")
         return Response(content=await storage.get(key), media_type=hls_content_type(name),
                         headers={"Cache-Control": "private, no-store"})

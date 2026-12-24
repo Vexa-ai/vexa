@@ -377,3 +377,49 @@ async def test_s3_open_range_closes_the_body_when_the_reader_stops_early():
     await it.aclose()  # the client went away mid-answer
     assert stub.bodies[0].closed
     assert len(stub.bodies[0].reads) == 1
+
+
+async def test_s3_exists_tells_absent_from_a_refusal():
+    import pytest
+    from botocore.exceptions import ClientError
+
+    from vexa_meeting_api.outputs.recordings.errors import StorageUnavailable
+    from vexa_meeting_api.outputs.recordings.storage_s3 import S3Storage
+
+    class _Head:
+        def __init__(self, code, status):
+            self.code, self.status = code, status
+
+        def head_object(self, **kw):
+            raise ClientError({"Error": {"Code": self.code}, "ResponseMetadata": {"HTTPStatusCode": self.status}},
+                              "HeadObject")
+
+    def storage(code, status):
+        head = _Head(code, status)
+
+        class _Stub(S3Storage):
+            def _c(self):
+                return head
+
+        return _Stub(bucket="recordings")
+
+    assert await storage("404", 404).exists("k") is False
+    assert await storage("NoSuchKey", 404).exists("k") is False
+    with pytest.raises(StorageUnavailable):
+        await storage("403", 403).exists("k")
+    with pytest.raises(StorageUnavailable):
+        await storage("SlowDown", 503).exists("k")
+
+
+async def test_a_store_that_cannot_answer_is_a_503_on_the_read_routes():
+    """A throttled or failing store is asked again later; it is not a server error, and not a 404."""
+    from vexa_meeting_api.outputs.recordings.errors import StorageUnavailable
+
+    repo, storage, rid, _ = await _recorded()
+
+    async def cannot_say(key):
+        raise StorageUnavailable("the object store did not answer: SlowDown")
+
+    storage.exists = cannot_say
+    client = _client(repo, storage)
+    assert client.get(f"/recordings/{rid}/master?type=audio", headers=HDRS).status_code == 503

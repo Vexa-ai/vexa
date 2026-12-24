@@ -23,6 +23,11 @@ class ObjectsLeft(Exception):
         self.count = count
 
 
+class StorageUnavailable(Exception):
+    """The object store did not answer whether an object is there (a refusal, throttling or a fault of its
+    own): nothing is known of the object, and asking again later may answer."""
+
+
 class MediaMetadataFault(RuntimeError):
     """A WebM master could not be made seekable.
 

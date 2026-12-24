@@ -26,7 +26,10 @@ class Storage(Protocol):
 
     async def get(self, key: str) -> bytes: ...
 
-    async def exists(self, key: str) -> bool: ...
+    async def exists(self, key: str) -> bool:
+        """False only when the store says the object is not there; raises ``StorageUnavailable`` when it
+        could not say."""
+        ...
 
     async def size(self, key: str) -> int:
         """Object byte size WITHOUT fetching the body — lets the raw media route resolve
