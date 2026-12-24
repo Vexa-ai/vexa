@@ -156,8 +156,11 @@ too and name it in `VEXA_PUBLIC_API_URL`:
 # meetings/shared/deploy/compose/.env
 NEXTAUTH_URL=https://your-host.example.com
 VEXA_PUBLIC_API_URL=https://api.your-host.example.com
-NEXTAUTH_SECRET=<openssl rand -hex 32>   # required; make all mints one
 ```
+
+Leave `NEXTAUTH_SECRET` as `make all` wrote it: it mints one when the line is empty or holds a published default, and keeps a value of your own. If the line
+holds the text `<openssl rand -hex 32>`, empty it and run `make all` again: the
+dashboard refuses that text.
 
 An nginx vhost for the dashboard:
 
