@@ -64,19 +64,21 @@ export function createChatConsent(opts: ChatConsentOptions): ChatConsent {
   const retryDelayMs = opts.retryDelayMs ?? 3000;
   let stoppedBy: string | undefined;
   let announced = false;
+  let seen = false;
 
   return {
     async announce(): Promise<boolean> {
       const notice = opts.notice?.trim();
-      if (!notice || announced) return announced;
+      if (!notice || announced) return seen;
       for (let i = 1; i <= attempts; i++) {
         if (stoppedBy) return false;
         let r: ChatSendResult;
         try { r = await opts.send(notice); } catch (e) { r = { sent: false, reason: 'page_error' }; log(`[bot] chat notice: send threw: ${String(e)}`); }
         if (r.sent) {
           announced = true;
+          seen = !r.unseen;
           log(`[bot] chat notice: posted (try ${i})${r.unseen ? ', not seen in the chat' : ''}`);
-          return !r.unseen;
+          return seen;
         }
         log(`[bot] chat notice: not posted (try ${i}/${attempts}, reason=${r.reason})`);
         if (r.reason === 'unsupported_platform') return false;

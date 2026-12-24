@@ -86,6 +86,13 @@ async function main(): Promise<void> {
     let threw = false; try { c.onChat('Erik', 'stop'); } catch { threw = true; }
     check('stop: a throwing stop is contained', !threw && c.stoppedBy === 'stop');
   }
+  // A notice that went out but was not seen stays not seen, however often it is asked.
+  {
+    let n = 0;
+    const c = createChatConsent({ notice: 'hi', send: async () => { n++; return { sent: true, via: 'fake', unseen: true }; }, stop: () => {}, log: quiet, sleep: noSleep });
+    const first = await c.announce(), second = await c.announce();
+    check('announce: a notice not seen answers false again, and is not sent again', first === false && second === false && n === 1, `${first} ${second} sent ${n}`);
+  }
   check('the reason prefix', CHAT_STOP_REASON_PREFIX === 'chat_stop:');
 
   if (failed) { console.log(`\n${failed} chat-consent check(s) failed`); process.exit(1); }
