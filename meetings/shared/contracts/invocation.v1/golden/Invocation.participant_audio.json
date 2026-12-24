@@ -1,0 +1,10 @@
+{
+  "platform": "google_meet",
+  "meetingUrl": "https://meet.google.com/xxx-xxxx-xxx",
+  "botName": "Vexa",
+  "redisUrl": "redis://redis:6379",
+  "participantAudio": {
+    "url": "wss://sound.example.com/vexa",
+    "secret": "placeholder-secret-placeholder-secret"
+  }
+}

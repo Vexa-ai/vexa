@@ -21,7 +21,7 @@ from vexa_meeting_api.bots.workloads import RuntimeClient
 from vexa_meeting_api.machinery.infra.logs import log_event
 
 # Keys of a start's ``data`` that belong to a launch, not to a request still waiting for one.
-LAUNCH_KEYS = ("service_authority", "bot_hot", "bot_hot_used", "meet_respawn", "leave_times")
+LAUNCH_KEYS = ("service_authority", "bot_hot", "bot_hot_used", "meet_respawn", "leave_times", "outbound_events")
 
 
 @dataclass(frozen=True)

@@ -11,6 +11,7 @@ to check a request before the start begins.
 | `hot_choice.py` | what this launch runs: the join code, capture code and values the signed rollout chose for it |
 | `transcription.py` | where the bot sends audio to be transcribed, and in which language |
 | `sign_in.py` | whether the bot joins signed in, and as whom: a bot account, the deployment's session, or a guest; and whether that bot can use the meeting chat |
+| `participant_audio.py` | where the bot sends each participant's live sound, when the caller asked for it, and why it may not |
 | `bot_account.py` | which bot account a bot joins as, resolved the same way for a fresh request and a queued one |
 | `reuse.py` | continue the meeting already there: reopen its ended row instead of writing a new one |
 | `authority.py` | ask the operator's service authority whether this run may start, and freeze its answer for the row |

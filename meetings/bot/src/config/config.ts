@@ -149,6 +149,8 @@ export interface Invocation {
   chatNoticeFirst?: boolean;
   /** whole chat lines from another participant that make the bot leave (`completed`, reason `chat_stop:<word>`) */
   chatStopWords?: string[];
+  /** where each participant's live sound is sent (participant-audio.v1), and the secret both sides prove; absent ⇒ off */
+  participantAudio?: { url: string; secret: string };
 }
 
 /** Thrown when VEXA_BOT_CONFIG is missing / not JSON / off-contract. The composition root

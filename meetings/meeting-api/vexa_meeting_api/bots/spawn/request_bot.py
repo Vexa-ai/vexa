@@ -19,6 +19,7 @@ from vexa_meeting_api.bots.spawn.ports import MeetingRepo
 from vexa_meeting_api.bots.spawn.steps import (
     SpawnRequest, ask_authority, bot_invocation, bot_redis_url, bot_workload, chat_the_bot_can_use,
     choose_hot_launch, hold_leave_times, launch_workload, meeting_link, meeting_to_continue, meeting_token_seconds,
+    participant_audio,
     refuse_busy_session, refuse_if_stopped,
     resolve_bot_account, run_facts, seat_cap, sign_in, started_response, take_seat, tear_down_if_stopped,
     transcription_backend, transcription_language,
@@ -49,6 +50,7 @@ async def request_bot(repo: MeetingRepo, runtime: RuntimeClient, *, authority: A
     language = await transcription_language(repo, context, asked_language, user_id=ask.user_id)
     signed_in = sign_in(ask)
     ask, chat_unavailable = chat_the_bot_can_use(ask, signed_in)
+    sound = participant_audio(ask, context, signed_in)
     reused = await meeting_to_continue(repo, ask)
     await refuse_busy_session(repo, signed_in, reused, user_id=ask.user_id)
 
@@ -62,7 +64,7 @@ async def request_bot(repo: MeetingRepo, runtime: RuntimeClient, *, authority: A
     # their meeting by the session, whatever becomes of the call to the runtime.
     facts = run_facts(ask, language=language, provider=backend.provider, authority=admitted.record,
                       signed_in=signed_in, hot=hot, bot_context=context, chat_unavailable=chat_unavailable,
-                      leave_times_held=leave_times_held)
+                      leave_times_held=leave_times_held, participant_audio=sound)
     seat = await take_seat(repo, runtime, ask, facts, session_uid=session_uid, stored_url=link.stored, cap=cap,
                            reused=reused, account_full=admitted.account_full, bot_context=context)
     if seat.queued:
@@ -75,7 +77,7 @@ async def request_bot(repo: MeetingRepo, runtime: RuntimeClient, *, authority: A
     redis_url = await bot_redis_url(repo, ask, session_uid=session_uid, meeting_id=meeting_id, token_sec=token_sec)
     invocation = bot_invocation(ask, meeting_id=meeting_id, session_uid=session_uid, redis_url=redis_url,
                                 link=link, backend=backend, language=language, signed_in=signed_in,
-                                bot_context=context, token_sec=token_sec)
+                                bot_context=context, token_sec=token_sec, participant_audio=sound)
     await refuse_if_stopped(repo, meeting_id, row.get("status"), user_id=ask.user_id)
     if ask.respawn_of is not None:      # every other row got its session in its own transaction
         await repo.create_session(meeting_id=meeting_id, session_uid=session_uid)
@@ -141,6 +143,7 @@ async def admit_queued_request(repo: MeetingRepo, runtime: RuntimeClient, row: d
             chat_notice=replay.get("chat_notice"),
             chat_notice_first=replay.get("chat_notice_first"),
             chat_stop_words=replay.get("chat_stop_words"),
+            participant_audio=replay.get("participant_audio"),
             workspace_id=data.get("workspace_id"),
             room_principal=data.get("room_principal"),
             webhook_url=data.get("webhook_url"),

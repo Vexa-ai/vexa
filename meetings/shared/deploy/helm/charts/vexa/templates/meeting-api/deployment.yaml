@@ -309,6 +309,8 @@ spec:
               value: {{ .Values.meetingApi.calls.firstJoinTimeoutSeconds | default "30" | quote }}
             - name: CALL_MAX_PARTICIPANTS
               value: {{ .Values.meetingApi.calls.maxParticipants | default "50" | quote }}
+            - name: VEXA_PARTICIPANT_AUDIO
+              value: {{ .Values.meetingApi.participantAudio | default "false" | quote }}
             - name: CALL_TRANSCRIPTION_SWITCHABLE
               value: {{ .Values.meetingApi.calls.transcriptionSwitchable | default "false" | quote }}
             - name: CALL_TRANSCRIBE_SHARED_SCREEN

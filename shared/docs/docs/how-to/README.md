@@ -8,6 +8,7 @@ index is [`overview.mdx`](overview.mdx); nav order lives in `../docs.json`.
 |---|---|
 | `send-a-bot.mdx` | send a bot to a live call |
 | `stream-transcript.mdx` | consume the live transcript stream |
+| `participant-audio.mdx` | receive each participant's live audio on your server |
 | `recordings.mdx` | retrieve recordings and post-meeting artifacts |
 | `plan-a-meeting.mdx` | plan a meeting ahead and have the bot join at its start |
 | `calendar-sync.mdx` | import meetings from a calendar feed |

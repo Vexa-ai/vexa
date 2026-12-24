@@ -20,6 +20,8 @@ BOT_NAME_MAX_LEN = 100
 CHAT_NOTICE_MAX_CHARS = 2000            # the longest message the chat route sends
 CHAT_STOP_WORDS_MAX = 20
 CHAT_STOP_WORD_MAX_CHARS = 64
+#: Where the bot hears each participant apart.
+PARTICIPANT_AUDIO_PLATFORMS = ("google_meet",)    # not zoom: nobody there can refuse through the bot yet
 
 # The words that keep a bot's meeting private to the caller, whatever workspace their chat works in.
 PRIVATE_WORKSPACE_WORDS = frozenset({"personal", "desk"})
@@ -128,6 +130,27 @@ def resolve_voice_agent_enabled(value: Optional[object]) -> bool:
     if value is None or isinstance(value, bool):
         return bool(value)
     raise HTTPException(status_code=422, detail="voice_agent_enabled must be true or false")
+
+
+def resolve_participant_audio(value: Optional[object], platform: str, *, own_key: bool) -> Optional[bool]:
+    """``participant_audio``: true sends each participant's live sound to the address the account saved;
+    None, which leaves nothing on the row, when it was not asked for. Only a person's own API key may ask
+    (``own_key``): the sound leaves this service, so neither a worker acting for them nor a room decides it.
+    A platform that gives the bot one mixed sound is refused, never served a cut of the mix as one person."""
+    if value is None or value is False:
+        return None
+    if value is not True:
+        raise HTTPException(status_code=422, detail="participant_audio must be true or false")
+    if platform not in PARTICIPANT_AUDIO_PLATFORMS:
+        why = {"teams": "Microsoft Teams gives the bot one mixed sound of the whole meeting, so there is no separate "
+                        "sound of each participant to send",
+               "zoom": "switched off on Zoom, because a participant there cannot refuse through the bot yet",
+               }.get(platform, f"not available on {platform}")
+        raise HTTPException(status_code=422, detail=f"participant_audio: {why}; it works on "
+                                                    f"{', '.join(PARTICIPANT_AUDIO_PLATFORMS)}")
+    if not own_key:
+        raise HTTPException(status_code=403, detail="participant_audio is switched on with a person's own API key only")
+    return True
 
 
 def resolve_automatic_leave(value: Optional[object]) -> dict:

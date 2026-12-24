@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import uuid
+from typing import Optional
 
 from vexa_meeting_api.bots.spawn.bot_context import capture_signal_from_context
 from vexa_meeting_api.bots.spawn.invocation import (
@@ -41,7 +42,7 @@ def _host_wait_ms(platform: str, hot: HotChoice) -> int:
 
 def bot_invocation(ask: SpawnRequest, *, meeting_id: int, session_uid: str, redis_url: str, link: MeetingLink,
                    backend: TranscriptionBackend, language: dict, signed_in: SignIn, bot_context: dict,
-                   token_sec: int) -> dict:
+                   token_sec: int, participant_audio: Optional[dict] = None) -> dict:
     """A field an older bot would refuse is sent only when it is set. The token is the bot's only
     credential: its callbacks and uploads present it, and it is bound to this session."""
     return build_invocation(
@@ -62,6 +63,7 @@ def bot_invocation(ask: SpawnRequest, *, meeting_id: int, session_uid: str, redi
         chat_notice=None if ask.no_browser else ask.chat_notice,
         chat_notice_first=None if ask.no_browser else ask.chat_notice_first,
         chat_stop_words=None if ask.no_browser else ask.chat_stop_words,
+        participant_audio=participant_audio,
         meeting_host_allow=None if ask.no_page else (allowance_entries() or None),
         # no everyoneLeftTimeout unless the caller set one: the bot has its own default for silence
         automatic_leave=None if ask.no_page else leave_times(ask),

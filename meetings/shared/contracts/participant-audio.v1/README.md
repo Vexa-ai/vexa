@@ -1,0 +1,74 @@
+# participant-audio.v1 — the live sound of each participant, sent to the customer
+
+The bot's outbound WebSocket: which messages and sound frames it sends to the address a person saved, and how each
+side proves itself. Off unless a bot is requested with `participant_audio: true`; Google Meet only.
+
+> **SEALED** — `participant-audio.schema.json` is pinned in `meetings/shared/checks/seals/contracts.json`; a change rides
+> the human contract review (`pnpm seal:contracts` re-pins the hash).
+
+## Connecting
+
+The bot opens the saved `wss://` address with these headers. No key is ever in the address.
+
+| Header | Value |
+|---|---|
+| `X-Vexa-Timestamp` | seconds since 1970 |
+| `X-Vexa-Challenge` | 32 random bytes, hex, new for each connection |
+| `X-Vexa-Signature` | `sha256=` + HMAC-SHA256(secret, `<timestamp>.participant-audio.v1.<challenge>`), hex |
+
+The receiver checks the signature and refuses an old timestamp. Its **first message**, within 10 seconds, proves that it
+holds the secret too:
+
+```json
+{"type": "accept", "proof": "sha256=<HMAC-SHA256(secret, \"accept.<challenge>\"), hex>"}
+```
+
+Until the proof is right the bot sends nothing: no sound, no name, no meeting id. After three connections without a right
+proof the bot stops trying for that meeting. Later messages from the receiver are ignored.
+
+## Messages from the bot (text frames)
+
+| `type` | Meaning |
+|---|---|
+| `hello` | first after the proof: the meeting and the sound format |
+| `stream_opened` | a stream begins, or is stated again after a reconnect or a `gap`; the same `stream` number is the same stream. After a reconnect, a stream that is not stated again has ended |
+| `stream_named` | a stream got its name, or a corrected one |
+| `stream_closed` | no more sound comes on this stream: somebody asked not to be sent (`participant_refused`), or the bot lost its permission (`permission_withdrawn`). It says when and which stream, never who. When sound was still on its way, the bot cuts the connection instead of sending this |
+| `gap` | sound that was captured and not delivered |
+| `bye` | the meeting is over for the bot; the connection closes |
+
+`attribution` says what a stream is:
+- `person` — one participant, as well as the platform lets the bot tell.
+- `unattributed` — one track whose speaker is not known at that moment. It has no participant and no name, and may carry
+  different people over time.
+
+`name_source` says where a name comes from:
+- `inferred` — the bot concluded it. Always so where the bot joins as a browser: no web page says whose
+  sound a track is.
+- `platform` — the platform itself says whose sound it is. No source that sends sound today does.
+
+`participant_id` is steady for one bot in one meeting and means nothing outside it. On Google Meet
+tracks change speakers, so it follows the displayed name: two people with one name share it.
+
+## Sound (binary frames)
+
+| Bytes | Field |
+|---|---|
+| 0 | version: 1 |
+| 1 | kind: 1 = sound |
+| 2–3 | stream number, unsigned, big-endian |
+| 4–7 | sequence number within the stream, unsigned, big-endian; a jump means frames were lost |
+| 8–15 | capture time of the first sample, milliseconds since 1970, unsigned, big-endian |
+| 16– | samples: 16-bit signed little-endian, 16 kHz, mono |
+
+Accept any frame length. Silence is not sent: place sound by its time, not by counting frames.
+
+## A slow or lost receiver
+
+The bot keeps at most 5 seconds of sound for the receiver, then drops the oldest and says so in a `gap`. It reconnects after
+1, 2, 4 … 30 seconds until the meeting ends. Neither the meeting nor the transcript waits for the receiver.
+
+## Conformance
+
+Goldens in [`golden/`](golden/) are named `<Shape>.<case>.json`; `validate.mjs` checks each against its `$def` and recomputes
+the signature, the proof and the sound frame of `Vector.connection.json`. The bot's tests are held to the same file.

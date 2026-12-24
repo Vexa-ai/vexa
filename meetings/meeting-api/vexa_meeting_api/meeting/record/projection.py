@@ -124,6 +124,7 @@ OWNER_ONLY_KEYS = frozenset({
     # The owner's operational state; meaningless and none of their business to anyone else.
     "webhook_delivery",
     "webhook_deliveries",
+    # What went out from the meeting: the hosts each participant's live sound was sent to (``bots.spawn``).
     "outbound_events",
     # The reader roster — every user id that can read this meeting. A share recipient enumerating it
     # learns who ELSE the owner shared with, which is other people's material, not theirs.

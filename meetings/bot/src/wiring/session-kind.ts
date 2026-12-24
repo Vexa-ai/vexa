@@ -25,6 +25,9 @@ export async function wireSession(
   if (inv.platform === 'voice_note' && inv.voiceNote) return wireVoiceNote(inv, inv.voiceNote, parts);
   if (inv.platform === 'vexa_call' && inv.call) return wireCall(inv, inv.call, parts);
   const backend = backendFor?.(inv);
-  if (backend) return wireBackendMeeting(inv, env, parts, backend);
+  if (backend) {
+    if (inv.participantAudio) console.error('[bot] participant audio: not sent, this worker joins the meeting without the page');
+    return wireBackendMeeting(inv, env, parts, backend);
+  }
   return wireBrowserMeeting(inv, env, parts);
 }

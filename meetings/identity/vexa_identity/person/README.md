@@ -12,6 +12,8 @@ profile are groups of their own inside this one.
 | `model_doors.py` | the routes over a person's model choices: their own, and the operator's for another user |
 | `model_prefs.py` | a person's model choices: which model and endpoint their workspace turns run on, laid over the platform's defaults field by field |
 | `notification_policy.py` | when and how a person wants to be notified outside the app; the delivery gate reads it |
+| `participant_audio.py` | where a person's bots send each participant's live sound, and the secret both ends prove they hold |
+| `participant_audio_doors.py` | the person's routes over that address |
 | `photo/` | a person's photo: which one shows, how it is cleaned, where its bytes live |
 | `profile/` | a person's public profile and the proof of their company's domain |
 | `settings.py` | the settings identity owns about a person: the clock their times are stated in, which mail they want, and whether colleagues see them as active |

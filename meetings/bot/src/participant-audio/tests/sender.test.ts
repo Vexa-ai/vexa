@@ -1,0 +1,267 @@
+/** The feed against real receivers on this machine: honest, lying, stalled, lost, and an address inside our network. */
+import { createHmac } from 'node:crypto';
+import { createServer } from 'node:net';
+import WebSocket, { WebSocketServer } from 'ws';
+import type { Invocation } from '../../config/index.js';
+import { createRefusalGate, type Frame, type RefusalGate, type Who } from '../../refusal/gate.js';
+import { createParticipantAudio } from '../index.js';
+
+let failed = 0;
+const check = (name: string, ok: boolean, detail: unknown = ''): void => {
+  console.log(`  ${ok ? '✅' : '❌'} ${name}${ok ? '' : ` — ${JSON.stringify(detail)}`}`);
+  if (!ok) failed++;
+};
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+async function until(what: () => boolean, ms = 5000): Promise<boolean> {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(10)) if (what()) return true;
+  return what();
+}
+const hmac = (text: string) => `sha256=${createHmac('sha256', SECRET).update(text).digest('hex')}`;
+const SECRET = 'test-secret-test-secret-test-secret';
+const PCM = new Float32Array(4096).fill(0.25);
+/** Zoom's own behaviour is tested as if it were switched on. */
+const ALL_ON = new Set<string>();
+
+interface Got { texts: any[]; frames: Buffer[]; sockets: WebSocket[]; connections: number }
+
+async function receiver(proof: (challenge: string) => string | undefined, onSocket?: (s: WebSocket) => void) {
+  const got: Got = { texts: [], frames: [], sockets: [], connections: 0 };
+  const server = new WebSocketServer({ port: 0, host: '127.0.0.1' });
+  await new Promise((r) => server.once('listening', r));
+  server.on('connection', (socket, request) => {
+    got.connections++;
+    got.sockets.push(socket);
+    const h = request.headers as Record<string, string>;
+    const signed = h['x-vexa-signature'] === hmac(`${h['x-vexa-timestamp']}.participant-audio.v1.${h['x-vexa-challenge']}`);
+    if (!signed) check('the bot signs each connection', false, h);
+    socket.on('message', (data, binary) => {
+      if (binary) got.frames.push(data as Buffer); else got.texts.push(JSON.parse(data.toString()));
+    });
+    const answer = proof(h['x-vexa-challenge']);
+    if (answer) socket.send(JSON.stringify({ type: 'accept', proof: answer }));
+    onSocket?.(socket);
+  });
+  return { got, server, url: `ws://127.0.0.1:${(server.address() as { port: number }).port}` };
+}
+const honest = (challenge: string) => hmac(`accept.${challenge}`);
+
+/** A gate whose refusals the test decides: the real one can only close for everybody so far. */
+function testGate() {
+  const readers = new Set<(f: Frame) => void>(), listeners = new Set<() => void>();
+  let isOut: RefusalGate['isOut'] = () => false;
+  return {
+    offer(f: Frame) { for (const r of readers) r(f); },
+    onPass(r: (f: Frame) => void) { readers.add(r); return () => { readers.delete(r); }; },
+    onRefusal(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; },
+    isOut: (who: Who) => isOut(who),
+    refuse(out: RefusalGate['isOut']) { isOut = out; for (const l of listeners) l(); },
+    closeAll() { /* not used here */ }, state: 'open' as const, closedFor: undefined,
+  };
+}
+function feedTo(url: string, now?: () => number, platform = 'google_meet') {
+  const inv = { platform, meeting_id: 7, nativeMeetingId: 'abc-defg-hij', connectionId: 'c1',
+    participantAudio: { url, secret: SECRET } } as unknown as Invocation;
+  const gate = testGate();
+  const feed = createParticipantAudio(inv, gate, {
+    dial: async (u, headers) => new WebSocket(u, { headers, perMessageDeflate: false }), retryMs: 20, log: () => { /* quiet */ }, now, off: ALL_ON })!;
+  return {
+    frame: (channel: number, name: string | undefined, pcm: Float32Array, tsMs: number) =>
+      gate.offer({ channel, name, nameSource: 'inferred', pcm, tsMs }),
+    refuse: gate.refuse,
+    close: () => feed.close(),
+  };
+}
+const stop = async (feed: ParticipantAudio, server: WebSocketServer) => {
+  await feed.close();
+  for (const c of server.clients) c.terminate();
+  await new Promise((r) => server.close(r));
+};
+
+async function main(): Promise<void> {
+  check('off: without the launch field there is no feed', createParticipantAudio({ platform: 'zoom' } as Invocation, createRefusalGate()) === undefined);
+  for (const platform of ['teams', 'jitsi'] as const) {
+    const inv = { platform, participantAudio: { url: 'wss://sound.example.com/', secret: SECRET } } as unknown as Invocation;
+    check(`${platform}: a mix is never sent as somebody's sound`, createParticipantAudio(inv, createRefusalGate()) === undefined);
+  }
+
+  {
+    const inv = { platform: 'zoom', participantAudio: { url: 'wss://sound.example.com/', secret: SECRET } } as unknown as Invocation;
+    check('zoom is switched off: a launch that asks for it gets no feed', createParticipantAudio(inv, createRefusalGate()) === undefined);
+  }
+
+  { // The order of things on a good connection.
+    const { got, server, url } = await receiver(honest);
+    const feed = feedTo(url);
+    await until(() => got.texts.length > 0);
+    feed.frame(0, 'Anna', PCM, 1000);
+    feed.frame(1, undefined, PCM, 1000);
+    await until(() => got.frames.length === 2);
+    check('hello comes first', got.texts[0]?.type === 'hello' && got.texts[0].meeting_id === 7, got.texts);
+    check('each stream is opened before its sound', got.texts[1]?.name === 'Anna' && got.texts[2]?.attribution === 'unattributed', got.texts);
+    check('the sound arrives whole', got.frames[0].length === 16 + 8192 && got.frames[0].readUInt16BE(2) === got.texts[1].stream);
+    await feed.close();
+    await until(() => got.texts.at(-1)?.type === 'bye');
+    check('the end is said', got.texts.at(-1)?.type === 'bye', got.texts.at(-1));
+    await stop(feed, server);
+  }
+  for (const [what, proof] of [['a wrong proof', () => `sha256=${'0'.repeat(64)}`], ['another connection\'s proof', () => honest('00')]] as const) {
+    const { got, server, url } = await receiver(proof);
+    const feed = feedTo(url);
+    feed.frame(0, 'Anna', PCM, 1000);
+    await until(() => got.connections === 3);
+    await sleep(300);
+    check(`${what}: nothing is sent, no name, no meeting`, got.texts.length === 0 && got.frames.length === 0, got.texts);
+    check(`${what}: three connections, then no more`, got.connections === 3, got.connections);
+    await stop(feed, server);
+  }
+  { // No answer at all: silence towards the receiver while it waits.
+    const { got, server, url } = await receiver(() => undefined);
+    const feed = feedTo(url);
+    feed.frame(0, 'Anna', PCM, 1000);
+    await until(() => got.connections === 1);
+    await sleep(100);
+    check('a receiver that has not answered gets nothing', got.texts.length === 0 && got.frames.length === 0);
+    await stop(feed, server);
+  }
+  { // The connection is lost in the middle.
+    const { got, server, url } = await receiver(honest);
+    const feed = feedTo(url);
+    await until(() => got.texts.length > 0);
+    feed.frame(0, 'Anna', PCM, 1000);
+    await until(() => got.frames.length === 1);
+    const stream = got.texts[1].stream;
+    got.sockets[0].terminate();
+    await sleep(5);
+    got.texts.length = 0;
+    feed.frame(0, 'Anna', PCM, 1256);
+    await until(() => got.frames.length === 2);
+    check('it connects again and states the open streams', got.texts[0]?.type === 'hello' && got.texts[1]?.stream === stream && got.texts[1].name === 'Anna', got.texts);
+    await stop(feed, server);
+  }
+  { // Sound lost while the receiver was away is said after the greeting.
+    let clock = 0;
+    const { got, server, url } = await receiver(honest);
+    const feed = feedTo(url, () => clock);
+    await until(() => got.texts.length > 0);
+    feed.frame(0, 'Anna', PCM, 1000);
+    await until(() => got.frames.length === 1);
+    got.sockets[0].terminate();
+    await sleep(5);
+    got.texts.length = 0;
+    feed.frame(0, 'Anna', PCM, 1256);
+    clock = 6000;
+    feed.frame(0, 'Anna', PCM, 7000);
+    await until(() => got.frames.length === 2);
+    check('after a loss longer than 5 s the order is hello, streams, gap',
+      got.texts.map((t) => t.type).join() === 'hello,stream_opened,gap', got.texts);
+    check('the gap says what was lost', got.texts[2]?.reason === 'disconnected' && got.texts[2].frames === 1, got.texts[2]);
+    await stop(feed, server);
+  }
+  for (const [platform, time] of [['google_meet', 10_000 - 256], ['zoom', 10_000]] as const) {
+    const { got, server, url } = await receiver(honest);
+    const feed = feedTo(url, undefined, platform);
+    feed.frame(0, 'Anna', PCM, 10_000);
+    await until(() => got.frames.length === 1);
+    check(`${platform}: the header has the time of the first sample`, Number(got.frames[0].readBigUInt64BE(8)) === time, got.frames[0].readBigUInt64BE(8).toString());
+    await stop(feed, server);
+  }
+  { // A receiver that finds our signature wrong just closes, as the guide's example does.
+    const { got, server, url } = await receiver(() => undefined, (socket) => socket.close());
+    const feed = feedTo(url);
+    await until(() => got.connections === 3);
+    await sleep(300);
+    check('closing without an answer: three connections, then no more', got.connections === 3, got.connections);
+    await stop(feed, server);
+  }
+  { // A receiver that stops reading.
+    let clock = 0;
+    const { got, server, url } = await receiver(honest);
+    const feed = feedTo(url, () => clock);
+    await until(() => got.texts.length > 0);
+    (got.sockets[0] as unknown as { _socket: { pause(): void; resume(): void } })._socket.pause();
+    const started = performance.now();
+    const before = process.memoryUsage().rss;
+    for (let i = 0; i < 8000; i++) { clock = i * 256; feed.frame(0, 'Anna', PCM, clock); }
+    const each = (performance.now() - started) / 8000;
+    check('a stalled receiver costs the caller under 1 ms a frame', each < 1, each);
+    // Loopback buffers hold several MB; what the feed itself keeps is 5 s, about 160 KB.
+    check('34 minutes of sound are not kept in memory', process.memoryUsage().rss - before < 80e6, process.memoryUsage().rss - before);
+    await sleep(50);
+    (got.sockets[0] as unknown as { _socket: { resume(): void } })._socket.resume();
+    await until(() => got.texts.some((t) => t.type === 'gap'));
+    const gap = got.texts.find((t) => t.type === 'gap');
+    check('the loss is said', gap?.reason === 'slow_receiver' && gap.frames > 0 && gap.to_ms > gap.from_ms, gap);
+    await stop(feed, server);
+  }
+  { // Somebody refuses while sound is waiting for a stalled receiver.
+    const { got, server, url } = await receiver(honest);
+    const feed = feedTo(url);
+    await until(() => got.texts.length > 0);
+    feed.frame(1, 'Bo', PCM, 0);
+    await until(() => got.frames.length === 1);
+    const socket = (got.sockets[0] as unknown as { _socket: { pause(): void; resume(): void } })._socket;
+    socket.pause();
+    for (let i = 0; i < 4000; i++) feed.frame(0, 'Anna', PCM, i);
+    feed.refuse(({ name }) => name !== 'Bo');
+    await until(() => got.connections === 2);
+    const second = got.sockets[1];
+    const late: any[] = [];
+    second.on('message', (d, binary) => late.push(binary ? (d as Buffer).readUInt16BE(2) : JSON.parse(d.toString())));
+    feed.frame(1, 'Bo', PCM, 9000);
+    await until(() => late.some((l) => typeof l === 'number'));
+    const open = got.texts.filter((t) => t.type === 'stream_opened' && t.name === 'Bo').at(-1);
+    check('after a refusal only the others\' sound goes out', late.filter((l) => typeof l === 'number').every((n) => n === open.stream), late.slice(0, 5));
+    check('the new connection does not name the person', !JSON.stringify(late.filter((l) => typeof l === 'object')).includes('Anna'), late);
+    await stop(feed, server);
+  }
+  { // The real gate closes for everybody.
+    const { got, server, url } = await receiver(honest);
+    const gate = createRefusalGate();
+    const inv = { platform: 'google_meet', participantAudio: { url, secret: SECRET } } as unknown as Invocation;
+    const feed = createParticipantAudio(inv, gate, { dial: async (u, headers) => new WebSocket(u, { headers }), log: () => { /* quiet */ } })!;
+    await until(() => got.texts.length > 0);
+    const offer = (name: string | undefined, channel: number) => gate.offer({ channel, name, nameSource: 'inferred', pcm: PCM, tsMs: 1000 });
+    offer('Anna', 0); offer(undefined, 1);
+    await until(() => got.frames.length === 2);
+    gate.closeAll('participant_refused');
+    offer('Anna', 0); offer('Bo', 1);
+    await until(() => got.texts.filter((t) => t.type === 'stream_closed').length === 2);
+    await sleep(50);
+    const closed = got.texts.filter((t) => t.type === 'stream_closed');
+    check('a closed gate ends every stream and says why, not who',
+      closed.length === 2 && closed.every((c) => c.reason === 'participant_refused' && c.at_ms > 0 && !('name' in c)), closed);
+    check('no sound follows', got.frames.length === 2, got.frames.length);
+    await feed.close();
+    for (const c of server.clients) c.terminate();
+    await new Promise((r) => server.close(r));
+  }
+  { // The real dialler: an address inside our network is never reached.
+    let reached = 0;
+    const trap = createServer((s) => { reached++; s.destroy(); });
+    await new Promise<void>((r) => trap.listen(0, '127.0.0.1', r));
+    const port = (trap.address() as { port: number }).port;
+    for (const url of [`wss://127.0.0.1:${port}/`, `wss://localhost:${port}/`, `wss://[::1]:${port}/`, `wss://2130706433:${port}/`, 'wss://169.254.169.254/', `ws://127.0.0.1:${port}/`]) {
+      const lines: string[] = [];
+      const inv = { platform: 'zoom', participantAudio: { url, secret: SECRET } } as unknown as Invocation;
+      const feed = createParticipantAudio(inv, createRefusalGate(), { off: ALL_ON, log: (l) => lines.push(l), retryMs: 60_000 })!;
+      await until(() => lines.length > 0);
+      check(`refused: ${url.replace(String(port), 'port')}`, lines[0]?.startsWith('not connected'), lines);
+      check('the log names neither address nor secret', !lines.join().includes(SECRET) && !lines.join().includes('127.0.0.1'));
+      await feed.close();
+    }
+    { // A name that is public when checked and inside our network when the socket looks it up.
+      const lines: string[] = [];
+      let asked = 0;
+      const inv = { platform: 'zoom', participantAudio: { url: `wss://turns.example.com:${port}/`, secret: SECRET } } as unknown as Invocation;
+      const feed = createParticipantAudio(inv, createRefusalGate(), {
+        off: ALL_ON, resolver: async () => [asked++ === 0 ? '93.184.215.14' : '127.0.0.1'], log: (l) => lines.push(l), retryMs: 60_000 })!;
+      await until(() => lines.length > 0);
+      check('a name that turns inward after the check is refused by the socket', asked === 2 && lines[0] === 'connection error: EVEXAREFUSED', { asked, lines });
+      await feed.close();
+    }
+    check('the inside server was never reached', reached === 0, reached);
+    await new Promise((r) => trap.close(r));
+  }
+}
+await main();
+process.exit(failed ? 1 : 0);

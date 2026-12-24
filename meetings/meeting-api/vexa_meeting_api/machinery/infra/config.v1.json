@@ -705,6 +705,22 @@
    "description": "the most people one call room admits"
   },
   {
+   "key": "VEXA_PARTICIPANT_AUDIO",
+   "class": "defaulted",
+   "type": "boolean",
+   "former_values": [
+    "y",
+    "n"
+   ],
+   "default": "false",
+   "targets": [
+    "compose",
+    "helm",
+    "lite"
+   ],
+   "description": "whether POST /bots may ask for `participant_audio`, each participant's live sound sent to the address their account saved. Off: such a request is refused with 422, and a queued or restarted bot that asked for it joins without the sound. A bot already in a meeting keeps what it started with"
+  },
+  {
    "key": "CALL_TRANSCRIPTION_SWITCHABLE",
    "class": "defaulted",
    "type": "boolean",

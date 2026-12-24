@@ -590,6 +590,9 @@ meetingApi:
   # before it ends the note (VOICE_NOTE_IDLE_TIMEOUT_SEC).
   voiceNoteMaxDurationSeconds: "1800"
   voiceNoteIdleTimeoutSeconds: "120"
+  # Whether POST /bots may ask for each participant's live sound, sent to the address the account saved
+  # (VEXA_PARTICIPANT_AUDIO; docs: /how-to/participant-audio).
+  participantAudio: "false"
   # Calls (docs: /minutes/calls; only used when livekit.enabled): a call's limits, and whether the
   # person starting a call may start it untranscribed (CALL_TRANSCRIPTION_SWITCHABLE), and whether
   # the sound of a shared screen is transcribed too (CALL_TRANSCRIBE_SHARED_SCREEN).

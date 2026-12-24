@@ -1,0 +1,20 @@
+{
+  "secret": "example-secret-not-a-real-one",
+  "timestamp": "1766570000",
+  "challenge": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+  "signature": "sha256=c1cb7db74d08464125b335269edfdf0ef535fefb401a5294cd42b6c81cc68ab9",
+  "proof": "sha256=d2f78772ed8b6b15668f46eb671070db6c96e272803e5f5bb83dc63e40d090e4",
+  "frame": {
+    "stream": 2,
+    "sequence": 7,
+    "time_ms": 1766570000123,
+    "samples": [
+      0,
+      0.5,
+      -0.5,
+      1,
+      -1
+    ],
+    "hex": "01010002000000070000019b4fc6fefb0000004001c0ff7f0180"
+  }
+}

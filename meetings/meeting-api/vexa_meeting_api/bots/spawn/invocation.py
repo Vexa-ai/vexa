@@ -136,6 +136,7 @@ def build_invocation(
     chat_notice: Optional[str] = None,
     chat_notice_first: Optional[bool] = None,
     chat_stop_words: Optional[list[str]] = None,
+    participant_audio: Optional[dict] = None,
     voice_agent_enabled: Optional[bool] = None,
 ) -> dict:
     """Assemble the bot's ``invocation.v1`` Invocation (the parent's ``BOT_CONFIG``).
@@ -218,6 +219,9 @@ def build_invocation(
         "chatNotice": chat_notice or None,
         "chatNoticeFirst": chat_notice_first or None,
         "chatStopWords": list(chat_stop_words) if chat_stop_words else None,
+        # Where each participant's live sound goes: {url, secret} (participant-audio.v1). Sent only when the
+        # caller asked for it (an older bot refuses the field).
+        "participantAudio": participant_audio,
         # Arms the bot's SpeakController (#1866): it acts on `speak` only when spawned with
         # `voice_agent_enabled: true`. None (absent) is stripped, so an unarmed bot's invocation is
         # byte-identical to one from before the flag was wired.

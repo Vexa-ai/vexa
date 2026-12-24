@@ -80,10 +80,16 @@ importers:
       redis:
         specifier: ^4.7.0
         version: 4.7.1
+      ws:
+        specifier: ^8.23.4
+        version: 8.23.4
     devDependencies:
       '@types/node':
         specifier: ^20.0.0
         version: 20.19.43
+      '@types/ws':
+        specifier: ^8.5.0
+        version: 8.18.1
       esbuild:
         specifier: ^0.28.1
         version: 0.28.1

@@ -39,6 +39,7 @@ class SpawnRequest:
     chat_notice: Optional[str] = None       # posted in the chat when the bot is let in
     chat_notice_first: Optional[bool] = None  # True: keep nothing before the notice is posted
     chat_stop_words: Optional[list] = None  # chat lines that make it leave
+    participant_audio: Optional[bool] = None    # send each participant's live sound to the account's saved address
     speaker_name: Optional[str] = None      # who a voice note's words are attributed to
     call_invocation: Optional[dict] = None  # a call's invocation block and its row data; its room exists already
     call_data: Optional[dict] = None

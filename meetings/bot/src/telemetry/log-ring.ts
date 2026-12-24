@@ -42,7 +42,8 @@ export function launchSecrets(inv: Partial<Invocation>): (string | undefined)[] 
   let redisPassword: string | undefined;
   try { redisPassword = decodeURIComponent(new URL(inv.redisUrl ?? '').password); } catch { /* not a URL */ }
   return [inv.passcode, inv.token, inv.call?.token, inv.transcriptionServiceToken,
-    inv.s3AccessKey, inv.s3SecretKey, inv.redisUrl, redisPassword];
+    inv.s3AccessKey, inv.s3SecretKey, inv.redisUrl, redisPassword,
+    inv.participantAudio?.url, inv.participantAudio?.secret];
 }
 
 /** The ways one secret can stand in a line: as it is, URL-encoded (either hex case, or a form's `+` for a

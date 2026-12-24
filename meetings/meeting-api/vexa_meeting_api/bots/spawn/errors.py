@@ -42,6 +42,18 @@ class ChatConsentRefused(Exception):
             "leave them out, or ask for a guest bot with bot_account \"none\" where the server allows one")
 
 
+class ParticipantAudioRefused(Exception):
+    """``participant_audio`` where the bot cannot send it, or with no saved address — HTTP 422. Raised before
+    anything is written: a caller must not wait for sound that never comes."""
+
+
+class ParticipantAudioUnknown(Exception):
+    """``participant_audio`` while the saved address cannot be read — HTTP 503, retry."""
+
+    def __init__(self) -> None:
+        super().__init__("participant_audio: the saved address could not be read just now; try again")
+
+
 class AuthSessionBusy(Exception):
     """A second concurrent authenticated spawn against the SAME stored session — HTTP 409.
 

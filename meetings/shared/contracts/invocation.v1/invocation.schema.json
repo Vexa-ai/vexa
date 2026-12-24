@@ -99,6 +99,14 @@
         "chatNotice": { "type": "string", "minLength": 1, "maxLength": 2000, "description": "posted once into the meeting chat the moment the bot is admitted (google_meet, jitsi: the platforms with a chat sender), retried while the chat panel is not ready. Sent only when the caller set `chat_notice`; a bot that predates the field refuses an invocation that carries it" },
         "chatNoticeFirst": { "type": "boolean", "description": "true: nothing the meeting says is transcribed, recorded or kept before `chatNotice` is in its chat; a bot that cannot post it leaves, and the meeting completes `stopped` with `reason: chat_notice_not_posted`. Sent only when the caller set `chat_notice_first`; a bot that predates the field refuses an invocation that carries it" },
         "chatStopWords": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 64 }, "minItems": 1, "maxItems": 20, "description": "whole chat lines from another participant (compared lower-cased, punctuation dropped) that make the bot leave at once; the meeting completes `stopped` with `reason: chat_stop:<word>`. Sent only when the caller set `chat_stop_words`; a bot that predates the field refuses an invocation that carries it" },
+        "participantAudio": {
+          "type": "object", "additionalProperties": false, "required": ["url", "secret"],
+          "properties": {
+            "url": { "type": "string", "pattern": "^wss://", "description": "the receiver the account's owner saved" },
+            "secret": { "type": "string", "minLength": 32, "description": "SECRET; both sides prove it on every connection; placeholder in goldens" }
+          },
+          "description": "send each participant's live sound to this receiver (participant-audio.v1). Google Meet only: on Zoom, where nobody can refuse through the bot yet, the bot sends nothing. Sent only when the caller asked with `participant_audio: true`; a bot that predates the field refuses an invocation that carries it"
+        },
         "s3Endpoint": { "type": "string" },
         "s3Bucket": { "type": "string" },
         "s3AccessKey": { "type": "string", "description": "SECRET; placeholder in goldens" },

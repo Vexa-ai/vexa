@@ -30,6 +30,7 @@ system meetings  # capture → transcribe → record; owns the raw transcript
   contract transcription.v1
   contract transcription-language.v1
   contract transcript.v1
+  contract participant-audio.v1
   contract webhook.v1
   service transcription
   data-asset segments-stream [writers: bot]
@@ -151,6 +152,7 @@ edges:
   meeting-api -write-> livekit  # creates a call's room with its transcription notice (Twirp room service)
   meeting-api -read-> transcription  # asks a deployment-owned STT backend which model it serves (GET /health -> model, cached 5 min) to answer GET /transcription/languages; a customer's own endpoint is never asked for its model, and is tested before a spawn only with VEXA_CHECK_SAVED_STT on
   meeting-api -call-> transcription  # an uploaded recording (POST /meetings/upload) -> this deployment's STT backend, in 30 s windows at the deferred tier; a customer's own endpoint is never called (the upload is refused)
+  bot -call-> customer-audio-receiver  # each participant's live sound (participant-audio.v1), Google Meet and Zoom, only for a meeting whose request asked for it
   bot -read-> livekit  # the call listener: joins hidden and subscribe-only, and transcribes every audio track each participant publishes, on that participant's channel
   admin-api -write-> object-store
   meeting-api -req-> runtime  # meeting-api drives the kernel with Authorization: Bearer RUNTIME_API_TOKEN (runtime.v1 CallerCredential): POST /workloads to spawn a bot, GET /workloads/{id} to read it and DELETE /workloads/{id} to tear it down; its RuntimeEvents come back signed on rt-ma

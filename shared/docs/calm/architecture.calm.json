@@ -637,6 +637,18 @@
    ]
   },
   {
+   "unique-id": "participant-audio.v1",
+   "node-type": "contract",
+   "name": "participant-audio.v1",
+   "description": "participant-audio.v1 — each participant's live sound, bot to the address a customer saved (meetings)",
+   "metadata": [
+    {
+     "path": "meetings/shared/contracts/participant-audio.v1",
+     "domain": "meetings"
+    }
+   ]
+  },
+  {
    "unique-id": "webhook.v1",
    "node-type": "contract",
    "name": "webhook.v1",
@@ -1426,6 +1438,18 @@
    ]
   },
   {
+   "unique-id": "customer-audio-receiver",
+   "node-type": "service",
+   "name": "customer audio receiver",
+   "description": "the wss address a customer saved for participant-audio.v1. The bot resolves and checks the host at each connection, pins the connection to the checked address, and sends nothing until the receiver proves it holds the account's secret",
+   "interfaces": [
+    {
+     "unique-id": "customer-audio-receiver-ws",
+     "type": "api"
+    }
+   ]
+  },
+  {
    "unique-id": "customer-webhook",
    "node-type": "service",
    "name": "customer webhook",
@@ -1776,6 +1800,7 @@
       "transcription.v1",
       "transcription-language.v1",
       "transcript.v1",
+      "participant-audio.v1",
       "webhook.v1",
       "transcription",
       "segments-stream",
@@ -2526,6 +2551,45 @@
         "description": "The posture of tenant data on this edge: where it goes and whether leaving the tenant is approved.",
         "dataClass": "audio",
         "destination": "tenant-hosted",
+        "egressApproved": true
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "unique-id": "bot-participant-audio",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "bot"
+     },
+     "destination": {
+      "node": "customer-audio-receiver",
+      "interface": "customer-audio-receiver-ws"
+     }
+    }
+   },
+   "description": "each participant's live sound (participant-audio.v1), Google Meet and Zoom, only for a meeting whose request asked for it",
+   "protocol": "WebSocket",
+   "metadata": [
+    {
+     "access": "call"
+    }
+   ],
+   "controls": {
+    "data-egress": {
+     "description": "meeting sound leaves for an address the customer saved, only when a request asks for it; the outbound URL guard refuses private, loopback, link-local and metadata addresses, and both ends prove the account's secret first",
+     "requirements": [
+      {
+       "requirement-url": "shared/docs/calm/controls/no-egress.requirement.json",
+       "config": {
+        "control-id": "vexa-no-egress",
+        "name": "Tenant data egress",
+        "description": "The posture of tenant data on this edge: where it goes and whether leaving the tenant is approved.",
+        "dataClass": "audio",
+        "destination": "external-saas",
         "egressApproved": true
        }
       }
