@@ -54,10 +54,10 @@ is the map.
 | level | home | command | proves (the delta) |
 |-------|------|---------|--------------------|
 | **contract** | `golden/generate.mjs` | `node meetings/bot/modules/recording/src/contracts/golden/generate.mjs --check` | the committed vectors *are* the spec (tamper-evident) |
-| **module** · master | `meetings/bot/modules/recording/src/golden.test.ts` | `npm test` (in `meetings/bot/modules/recording`) | TS `buildRecordingMaster` ≡ vectors |
+| **module** · master | `meetings/bot/modules/recording/src/tests/golden.test.ts` | `npm test` (in `meetings/bot/modules/recording`) | TS `buildRecordingMaster` ≡ vectors |
 | **module** · wire | `meetings/bot/modules/capture-codec/src/tests/recording-chunk.test.ts` | `npm test` (in `meetings/bot/modules/capture-codec`) | `REC1` frame encode/decode round-trips; null on audio |
 | **service** · master | `meetings/meeting-api/tests/test_recording_golden.py` | `pytest meetings/meeting-api/tests/` | Python `_build_recording_master` ≡ **same** vectors |
-| **service** · record | `meetings/meeting-api/tests/test_recording_jsonb.py` | `pytest meetings/meeting-api/tests/` | `apply_chunk_to_recording`: cumulative bytes, U.7 master-preserve, R2 sticky |
+| **service** · record | `meetings/meeting-api/tests/test_recordings.py` | `pytest meetings/meeting-api/tests/` | `apply_chunk_to_recording`: cumulative bytes, U.7 master-preserve, R2 sticky |
 | **deployment** · desktop | `meetings/desktop/src/tests/recording-e2e.test.ts` | `npm test` (in `meetings/desktop`) | full chain offline: wire → store → assemble → serve + build-on-read |
 
 The TS golden (module) and the Python golden (service) read the *same* `golden/`
