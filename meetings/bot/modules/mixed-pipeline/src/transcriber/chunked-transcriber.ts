@@ -147,8 +147,8 @@ export class ChunkedTranscriber {
 
   // ── how the lane ends ───────────────────────────────────────────────────────
 
-  /** Session end: transcribe and publish what is left of the open turn. Resolves after the last words are out;
-   *  windows still waiting for a retry are recorded as missing. */
+  /** Session end: transcribe and publish what is left of the open turn. Resolves after the last words are out.
+   *  A window waiting for a retry is sent at once, one time, and recorded as missing when that fails. */
   async dispose(): Promise<void> {
     if (this.disposed) return;
     this.disposed = true;
@@ -158,9 +158,9 @@ export class ChunkedTranscriber {
     if (this.pumping) await this.pumpIdle();   // an idle lane sends its last window at once
     await this.pump();
     if (this.pumping) await this.pumpIdle();
-    for (const turn of this.retry.takeAll()) {
-      this.retry.lostAtEnd(turn);
-      this.confirm.closeOut(turn);
+    // One at a time: when the host gives up meanwhile, those not sent yet must still be held to be recorded.
+    for (let turn = this.retry.takeNext(); turn; turn = this.retry.takeNext()) {
+      await this.confirm.pass(turn, true).catch((e: any) => this.log(`retry at stop failed: ${e?.message}`));
     }
     this.spine.reset();
   }

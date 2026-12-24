@@ -136,5 +136,24 @@ const lostTeams = { speakerName: 'CSRC 7', startMs: T0, endMs: T0 + 2_000, reaso
     (engine.missingRanges?.() ?? []).length === 1 && /stop budget/.test(engine.missingRanges!()[0].reason), JSON.stringify(engine.missingRanges?.()));
 }
 
+{
+  // Teams, through the real lane: speech-to-text holds the request past the budget, as after a long Retry-After
+  const inv = {
+    platform: 'teams', meetingUrl: 'x', botName: 'B', connectionId: 'conn-gaps-3', redisUrl: 'redis://unused:6379', nativeMeetingId: 'n',
+  } as Invocation;
+  const engine = createBotPipeline(inv, { async publish() { /* */ } } as unknown as TranscriptSink, {
+    transcribe: () => new Promise(() => { /* held */ }), stopBudgetMs: 200,
+  });
+  await engine.start();
+  engine.recordTransportEvent!({ csrc: 201, active: true, tMs: T0 });
+  for (let i = 0; i < 30; i++) engine.feedMixedAudio(new Float32Array(1600).fill(0.1), T0 + i * 100);
+  await engine.stop();
+  const ranges = engine.missingRanges?.() ?? [];
+  check('Teams: a request still out at the budget is recorded as missing', ranges.length === 1
+    && ranges[0].startMs === T0 && ranges[0].endMs === T0 + 3000 && /stop budget/.test(ranges[0].reason), JSON.stringify(ranges));
+}
+
 if (failed) { console.error(`\n❌ transcript-gaps: ${failed} check(s) FAILED.`); process.exit(1); }
 console.log('\n✅ transcript-gaps: a window the lane never transcribed reaches the meeting record on the terminal event.');
+// The held request keeps its window's timer alive.
+process.exit(0);

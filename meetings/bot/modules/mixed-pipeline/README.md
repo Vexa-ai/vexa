@@ -81,7 +81,7 @@ Dependencies point one way: `transcriber/` uses `turns/` and `naming/`; `teams-c
 - **The heartbeat** resubmits the open turn every two seconds, rolls a long monologue so it confirms without waiting for a pause, and commits a draft that has gone quiet. A roll continues the same speaker on the same track.
 - **A hint names, and never cuts.** A hint arrives behind the speech it names, and a cut placed by it lands inside a word, which both windows then lose. Where the hint is the server's own verdict on who speaks (Jitsi's dominant speaker), a host sets `hintIsVerdict`. The segmentation model finds no edge when somebody takes over without a pause, so a finished segment is then split by its word times where the hint moved (`word-owner.ts`). A stretch of one or two words, and a segment without word times, keep the turn's name. A short turn by a new name is then a real reply, so it is not held back.
 - **Overlap.** Two people audible at once are in the same samples. That span is its own contested turn and is published unattributed, never merged into one speaker.
-- **Failure is loud.** A refused window is retried and then recorded as a missing range with its reason. A suppressed segment is reported. A change of turn source is one observation.
+- **Failure is loud.** A refused window is retried and then recorded as a missing range with its reason. One that waits for its retry when the meeting ends is sent at once, one time. A suppressed segment is reported. A change of turn source is one observation.
 
 ## The segmentation model
 
