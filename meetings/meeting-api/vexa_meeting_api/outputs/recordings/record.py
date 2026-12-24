@@ -14,6 +14,9 @@ _STATUS_COMPLETED = "completed"
 
 _STATUS_IN_PROGRESS = "in_progress"
 
+#: The meeting statuses after which its bot sends no more chunks.
+ENDED_STATUSES = ("completed", "failed")
+
 _SOURCE_BOT = "bot"
 
 
@@ -89,6 +92,23 @@ def mark_gaps(rec: dict, gaps: list[dict]) -> None:
     if gaps and len(gaps) >= len(rec.get("gaps") or []):
         rec["incomplete"] = True
         rec["gaps"] = gaps
+
+
+#: On a recording closed by ``close_unfinished``: its bot's final chunk had not come. That chunk, if it
+#: still comes, takes the mark back.
+CLOSED_WITHOUT_FINAL = "closed_without_final"
+
+
+def close_unfinished(rec: dict) -> bool:
+    """End a recording whose meeting is over but whose bot never sent its final chunk: it is complete as
+    far as it goes, and it says that its end may be missing. True when it was closed now."""
+    if rec.get("status") != _STATUS_IN_PROGRESS:
+        return False
+    rec["status"] = _STATUS_COMPLETED
+    rec["completed_at"] = now_iso()
+    rec["incomplete"] = True
+    rec[CLOSED_WITHOUT_FINAL] = True
+    return True
 
 
 def apply_chunk_to_recording(
@@ -225,9 +245,12 @@ def apply_chunk_to_recording(
     }
 
     if is_final:
+        closed_early = bool(rec_payload.pop(CLOSED_WITHOUT_FINAL, False))
+        if closed_early and not rec_payload.get("gaps"):
+            rec_payload.pop("incomplete", None)
         rec_payload["status"] = _STATUS_COMPLETED
         rec_payload["completed_at"] = now_iso()
-        status_transitioned = not was_completed
+        status_transitioned = not was_completed or closed_early
     elif not was_completed:
         # Terminal state is sticky — never downgrade COMPLETED → IN_PROGRESS on a stray late chunk.
         rec_payload["status"] = _STATUS_IN_PROGRESS

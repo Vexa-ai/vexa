@@ -88,6 +88,10 @@ class RecordingRepo(Protocol):
         """The ``user_id`` that owns ``meeting_id`` — used to scope ``GET /recordings`` listing."""
         ...
 
+    async def meeting_ended(self, meeting_id: int) -> bool:
+        """True when the meeting is ``completed`` or ``failed``: its bot has left and sends no more chunks."""
+        ...
+
     async def prepare_recording_deletion(
         self, user_id: int, recording_id: int
     ) -> Optional[dict]:

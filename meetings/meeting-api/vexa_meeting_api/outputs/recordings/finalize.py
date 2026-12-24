@@ -5,7 +5,7 @@ import asyncio
 from typing import Optional
 
 from vexa_meeting_api.machinery.infra.logs import log_event
-from vexa_meeting_api.outputs.recordings.record import mark_gaps, now_iso
+from vexa_meeting_api.outputs.recordings.record import CLOSED_WITHOUT_FINAL, close_unfinished, mark_gaps, now_iso
 from vexa_meeting_api.outputs.recordings.codec import build_recording_master
 from vexa_meeting_api.outputs.recordings.errors import MeetingErased
 from vexa_meeting_api.outputs.recordings.media import RECORDING_MEDIA_TYPES, content_type_of
@@ -173,12 +173,17 @@ async def finalize_master(
         await storage.upload(master_key, master_bytes, content_type=content_type_of(media_format))
         master_written = True
 
-    if not master_written and _stamp_is_current(
+    # A recording still in progress after its meeting ended lost its final chunk with its bot.
+    close = rec.get("status") == "in_progress" and await repo.meeting_ended(meeting_id)
+
+    if not master_written and not close and _stamp_is_current(
         rec, mf, master_key=master_key, assembled_count=listed_count, media_type=media_type,
     ):
         # Nothing new to record: the media file already names this master, as final, assembled from
         # exactly the chunks listed now. A read stays a read.
         return master_key
+
+    closed: list = []      # the owner, when this stamp closed a recording its bot never finished
 
     # G3 — stamp the media-file finalized ATOMICALLY (read→modify→write under one row lock), so a late
     # concurrent chunk upload can't clobber the finalized master pointer (the master bytes are already
@@ -200,6 +205,10 @@ async def finalize_master(
             r.pop("gaps", None)
             r.pop("incomplete", None)
             mark_gaps(r, sorted(known + unreadable, key=lambda g: g["start_ms"]))
+            if r.get(CLOSED_WITHOUT_FINAL):
+                r["incomplete"] = True
+        if close and close_unfinished(r):
+            closed.append(r.get("user_id"))
         m["storage_path"] = master_key
         m["is_final"] = True
         m["assembled_chunk_count"] = listed_count
@@ -216,10 +225,15 @@ async def finalize_master(
         return others + [r], master_key
 
     try:
-        return await repo.mutate_recordings(meeting_id, _stamp)
+        stamped = await repo.mutate_recordings(meeting_id, _stamp)
     except (MeetingErased, _RecordingDeleted):
         # The meeting's recordings, or this recording, were deleted while this master was being built:
         # nothing is stamped, and a master this call wrote does not outlive the delete.
         if master_written:
             await storage.delete(master_key)
         return None
+    if closed:
+        log_event("recording_completed", audience="user", span="recordings.finalize",
+                  user_id=closed[0], meeting_id=str(meeting_id),
+                  fields={"recording_id": recording_id, "media_type": media_type, "incomplete": True})
+    return stamped

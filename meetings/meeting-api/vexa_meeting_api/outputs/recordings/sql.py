@@ -12,6 +12,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from vexa_meeting_api.bots.spawn.ports import BOT_WROTE_AT
 from vexa_meeting_api.meeting.tables.models import Meeting, MeetingSession
 from vexa_meeting_api.outputs.recordings.errors import MeetingErased, MeetingNotTerminal
+from vexa_meeting_api.outputs.recordings.record import ENDED_STATUSES
 from vexa_meeting_api.outputs.recordings.shared_access import may_read_shared_recording
 from vexa_meeting_api.outputs.transcripts.ports import meeting_is_erased
 
@@ -68,6 +69,11 @@ class SqlAlchemyRecordingRepo:
         async with self._session_factory() as db:
             m = (await db.execute(select(Meeting).where(Meeting.id == meeting_id))).scalars().first()
             return m.user_id if m else None
+
+    async def meeting_ended(self, meeting_id):
+        async with self._session_factory() as db:
+            status = (await db.execute(select(Meeting.status).where(Meeting.id == meeting_id))).scalar()
+            return status in ENDED_STATUSES
 
     async def prepare_recording_deletion(self, user_id, recording_id):
         async with self._session_factory() as db:
