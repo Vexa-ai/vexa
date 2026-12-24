@@ -109,7 +109,7 @@ def build_requested_envelope(
         "api_version": WEBHOOK_API_VERSION,
         "created_at": ts,
         "data": {
-            "meeting": meeting,
+            "meeting": _shown(meeting),
             "status_change": {
                 "old_status": None,
                 "new_status": REQUESTED_STATUS,
@@ -139,7 +139,7 @@ def build_system_status_envelope(
         "api_version": WEBHOOK_API_VERSION,
         "created_at": ts,
         "data": {
-            "meeting": {**meeting, "status": new_status},
+            "meeting": {**_shown(meeting), "status": new_status},
             "status_change": {
                 "old_status": old_status,
                 "new_status": new_status,
@@ -150,6 +150,14 @@ def build_system_status_envelope(
     }
     _conforms(envelope, "Envelope")
     return envelope
+
+
+def _shown(meeting: Dict[str, Any]) -> Dict[str, Any]:
+    """The meeting with its stored data cleaned: no secret, passcode or bookkeeping leaves with a row."""
+    from vexa_meeting_api.events.webhooks import clean_meeting_data  # noqa: PLC0415  webhooks imports this folder
+
+    data = meeting.get("data")
+    return {**meeting, "data": clean_meeting_data(data)} if isinstance(data, dict) else meeting
 
 
 def _minimal_meeting_projection(change: StatusChange) -> Dict[str, Any]:

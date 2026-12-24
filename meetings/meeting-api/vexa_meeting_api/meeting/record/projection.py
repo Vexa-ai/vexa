@@ -99,6 +99,11 @@ SENSITIVE_OMIT_KEYS = frozenset({
     "booking",
     # A queued request's replay (bot_spawn.admission_queue): it carries the meeting passcode.
     "queued_request",
+    # The Google Meet restarts of a bot (bots/lifecycle/meet_respawn): the start's settings, the nodes and
+    # workloads tried, and what comes next. Read by the restarts and the room's memory only.
+    "meet_respawn",
+    # When a failed finalize was made good, and when the owner's account was erased: the sweeps' own marks.
+    "transcript_finalize_retried_at", "account_erased_at",
 })
 
 # ── Response-edge omissions · TIER 2: the OWNER's, and only the owner's ──────────────────────────
