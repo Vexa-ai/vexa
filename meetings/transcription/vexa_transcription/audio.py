@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import logging
+import os
 import subprocess
 import tempfile
 from pathlib import Path
@@ -14,11 +15,15 @@ from fastapi import HTTPException
 logger = logging.getLogger(__name__)
 
 FFMPEG_LIMIT_S = 120
+#: The containers ffmpeg reads, by its own names: `mov` is MP4 and M4A, `matroska` is WebM.
+FORMATS = "wav,mp3,flac,ogg,mov,matroska,aac,caf,aiff,asf,amr"
+#: What ffmpeg gets of the service's environment.
+_ENVIRONMENT = ("PATH", "HOME", "TMPDIR", "LANG")
 
 
 def decode(body: bytes) -> np.ndarray:
     """One channel of 32-bit float samples. Read directly when the format allows (WAV, MP3, FLAC), else
-    through ffmpeg (WebM, Opus); 400 when neither can read it."""
+    through ffmpeg (WebM, M4A and the rest of `FORMATS`); 400 when neither can read it."""
     try:
         samples, rate = sf.read(io.BytesIO(body), dtype=np.float32)
     except Exception as unread:
@@ -37,8 +42,10 @@ def _through_ffmpeg(body: bytes, unread: Exception):
         try:
             source.write_bytes(body)
             done = subprocess.run(
-                ["ffmpeg", "-y", "-i", str(source), "-ar", "16000", "-ac", "1", "-f", "wav", str(target)],
+                ["ffmpeg", "-y", "-protocol_whitelist", "file", "-format_whitelist", FORMATS, "-i", str(source),
+                 "-ar", "16000", "-ac", "1", "-f", "wav", str(target)],
                 capture_output=True, timeout=FFMPEG_LIMIT_S,
+                env={name: os.environ[name] for name in _ENVIRONMENT if name in os.environ},
             )
             if done.returncode != 0:
                 raise RuntimeError(f"ffmpeg failed: {done.stderr.decode()[:500]}")
