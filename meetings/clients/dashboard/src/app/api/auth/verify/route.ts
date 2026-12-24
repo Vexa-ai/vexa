@@ -209,9 +209,12 @@ export async function POST(request: NextRequest) {
       maxAge: 60 * 60 * 24 * 30,
       path: "/",
     });
+    // Drop the browser's mark, in the same store: when a route uses both `cookies()` and the answer's own
+    // cookies, Next writes the answer's lines anew and leaves out a Max-Age of 0.
+    cookieStore.set(BROWSER_COOKIE, "", { ...browserCookieOptions(isSecureRequest()), maxAge: 0 });
 
     // Step 6: Return success with user info
-    const answer = NextResponse.json({
+    return NextResponse.json({
       success: true,
       isNewUser,
       user: {
@@ -223,8 +226,6 @@ export async function POST(request: NextRequest) {
       },
       token: apiToken,
     });
-    answer.cookies.set(BROWSER_COOKIE, "", { ...browserCookieOptions(isSecureRequest()), maxAge: 0 });
-    return answer;
   } catch (error) {
     console.error("Verify error:", error);
     const err = error as Error;

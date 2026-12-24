@@ -1,9 +1,19 @@
 import { channel } from "node:diagnostics_channel";
+import { appendMutableCookies, MutableRequestCookiesAdapter } from "next/dist/server/web/spec-extension/adapters/request-cookies";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const sessionCookies = vi.hoisted(() => ({ set: vi.fn() }));
-vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined, set: sessionCookies.set }) }));
+type CookieStore = ReturnType<typeof MutableRequestCookiesAdapter.wrap>;
+const sessionCookies = vi.hoisted(() => ({ set: vi.fn(), store: undefined as unknown }));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: () => undefined,
+    set: (...cookie: Parameters<CookieStore["set"]>) => {
+      sessionCookies.set(...cookie);
+      (sessionCookies.store as CookieStore).set(...cookie);
+    },
+  }),
+}));
 const mail = vi.hoisted(() => ({ sent: vi.fn() }));
 vi.mock("@/lib/email", () => ({ sendMagicLinkEmail: mail.sent }));
 
@@ -84,6 +94,17 @@ const request = (path: string, body: unknown, headers: Record<string, string>) =
 
 const FROM_US = { origin: SITE };
 
+/** A route's answer as Next sends it: what went into `cookies()` is written into the answer's own Set-Cookie lines,
+ *  and those are read and written anew. */
+async function serve(route: (request: NextRequest) => Promise<Response>, asked: NextRequest): Promise<Response> {
+  const store = MutableRequestCookiesAdapter.wrap(asked.cookies as never);
+  sessionCookies.store = store;
+  const answer = await route(asked);
+  const headers = new Headers(answer.headers);
+  appendMutableCookies(headers, store);
+  return new Response(answer.body, { status: answer.status, headers });
+}
+
 /** What a browser keeps: it sends a cookie only to the paths under the cookie's own. */
 class Browser {
   private kept = new Map<string, { value: string; path: string }>();
@@ -92,7 +113,7 @@ class Browser {
     const cookie = [...this.kept]
       .filter(([, { path: own }]) => path === own || path.startsWith(own.endsWith("/") ? own : `${own}/`))
       .map(([name, { value }]) => `${name}=${value}`).join("; ");
-    const answer = await route(request(path, body, { ...headers, cookie }));
+    const answer = await serve(route, request(path, body, { ...headers, cookie }));
     for (const line of answer.headers.getSetCookie()) {
       const [, name, value] = line.match(/^([^=]+)=([^;]*)/)!;
       if (/max-age=0/i.test(line)) this.kept.delete(name);
@@ -130,8 +151,13 @@ describe("a mailed link", () => {
 
     const answer = await asking.open(token);
     expect(answer.status).toBe(200);
-    expect(sessionCookies.set).toHaveBeenCalledTimes(2);
-    expect(answer.headers.get("set-cookie")).toMatch(/^vexa-signin-bind=;.*Max-Age=0/);
+    const lines = answer.headers.getSetCookie();
+    expect(lines.map((line) => line.split("=")[0]).sort()).toEqual(["vexa-signin-bind", "vexa-token", "vexa-user-info"]);
+    // The browser drops its mark: the same path, and an end that has passed.
+    expect(lines.find((line) => line.startsWith("vexa-signin-bind="))).toMatch(/^vexa-signin-bind=; Path=\/api\/auth;.*Max-Age=0/);
+    for (const line of lines.filter((line) => !line.startsWith("vexa-signin-bind="))) {
+      expect(line).toMatch(/Path=\/;.*Max-Age=2592000/);
+    }
   });
 
   it("does not sign in a second time", async () => {
@@ -204,7 +230,7 @@ describe("a sign-in or sign-out", () => {
   it("without mail is no different", async () => {
     vi.stubEnv("SMTP_HOST", "");
     vi.stubEnv("VEXA_ALLOW_DIRECT_LOGIN", "true");
-    const signIn = (headers: Record<string, string>) => ask(request("/api/auth/send-magic-link", { email: MEMBER }, headers));
+    const signIn = (headers: Record<string, string>) => serve(ask, request("/api/auth/send-magic-link", { email: MEMBER }, headers));
     expect(await code(await signIn({ "sec-fetch-site": "cross-site" }))).toEqual([403, "OTHER_ORIGIN"]);
     expect(sessionCookies.set).not.toHaveBeenCalled();
     expect((await signIn(FROM_US)).status).toBe(200);
