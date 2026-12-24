@@ -129,13 +129,12 @@ the guess was wrong for the four it was applied to.
 ## Built-in tools
 
 Beside these, every tool a deployed domain declares in its manifest joins the same surface:
-meetings' `get_bot_status` and `get_recording`
+meetings' `get_bot_status`, `get_recording`, `wait_for_signal` and `record_voice_note`
 ([`meetings/meeting-api/mcp.tools.v1.json`](../../meeting-api/mcp.tools.v1.json), served by meeting-api); identity's
 `settings`, `settings_set`, `workspace_regime` and `workspace_regime_set`
 ([`vexa_identity/mcp.tools.v1.json`](../../identity/vexa_identity/mcp.tools.v1.json));
 with an
-external flows engine (`FLOWS_API_URL`), the tools its own manifest names (`whats_waiting`,
-`report_friction` and the flow tools).
+external flows engine (`FLOWS_API_URL`), the tools its own manifest names.
 An optional object or list argument (`setup`, `receipts`) is published with its own type.
 
 The eighteen below stay this edge's own because each does work a forward cannot (meetings'
@@ -317,7 +316,7 @@ caller's `X-API-Key`; fail-closed 401; downstream status/detail passthrough).
 
 ## Status
 
-- ✅ delivered — 15 built-in tools + 4 prompts over the public API, streamable-HTTP `/mcp` mount, plus every deployed domain's manifest tools
+- ✅ delivered — 18 built-in tools + 4 prompts over the public API, streamable-HTTP `/mcp` mount, plus every deployed domain's manifest tools
 - ✅ delivered — auth passthrough (Bearer / raw Authorization / X-API-Key → gateway `X-API-Key`)
 - ✅ delivered — compose service (`mcp`, port 8010) + healthcheck
 - 🟢 witnessed locally, undeployed — `report_issue`. Module-tested against a fake sink,
