@@ -13,6 +13,8 @@ const PROOF_WAIT_MS = 10_000;
 const PROOFS_FAILED_MAX = 3;
 const RETRY_MAX_MS = 30_000;
 const CLOSE_WAIT_MS = 2_000;
+/** How often the receiver is pinged. A connection whose last ping has no answer by the next one is taken for lost. */
+const PING_MS = 30_000;
 /** What may wait in the socket itself, where it can no longer be taken back: about a second of one voice. */
 const IN_SOCKET_BYTES = 32 * 1024;
 /** The most sound kept, whatever its age: 5 s of about 13 voices at once. */
@@ -30,6 +32,7 @@ export interface SenderOptions {
   resolver?: Resolver;
   now?: () => number;
   retryMs?: number;
+  pingMs?: number;
 }
 
 type Waiting =
@@ -62,6 +65,7 @@ export class Sender {
   private attempts = 0;
   private proofsFailed = 0;
   private retry: NodeJS.Timeout | undefined;
+  private ping: NodeJS.Timeout | undefined;
   private closed = false;
   private drained: (() => void) | undefined;
 
@@ -144,6 +148,7 @@ export class Sender {
       if (isBinary || !isProof(this.options.secret, challenge, data.toString())) { refuse('wrong proof'); return; }
       judged = true;
       clearTimeout(proofTimer);
+      this.keepAlive(socket);
       this.welcome();
     });
     // The error's own text may name the address, which can hold something private.
@@ -151,6 +156,7 @@ export class Sender {
     socket.on('close', () => {
       clearTimeout(proofTimer);
       if (this.socket !== socket) return;
+      clearInterval(this.ping);
       if (opened && !judged && !this.closed) refuse('closed without an answer');
       this.socket = undefined;
       this.accepted = false;
@@ -158,6 +164,19 @@ export class Sender {
       this.drained?.();
       this.connectLater();
     });
+  }
+
+  /** A network path can die without a word; TCP alone may notice only after many minutes. */
+  private keepAlive(socket: WebSocket): void {
+    let answered = true;
+    socket.on('pong', () => { answered = true; });
+    this.ping = setInterval(() => {
+      if (socket.readyState !== WebSocket.OPEN) return;
+      if (!answered) { this.options.log('connection lost: no answer to a ping'); socket.terminate(); return; }
+      answered = false;
+      socket.ping();
+    }, this.options.pingMs ?? PING_MS);
+    this.ping.unref?.();
   }
 
   private welcome(): void {

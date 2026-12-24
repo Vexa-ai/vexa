@@ -4,7 +4,7 @@ One file per message, `<Shape>.<case>.json`; the prefix names the `$def` it conf
 
 - `Accept.proof.json` — the receiver's first message, with the proof of `Vector.connection.json`.
 - `Hello.google_meet.json`, `Bye.end.json` — the first and the last message of a meeting.
-- `StreamOpened.person.json`, `StreamOpened.zoom-unnamed.json`, `StreamOpened.unattributed.json` — a named participant, a
+- `StreamOpened.person.json`, `StreamOpened.unnamed.json`, `StreamOpened.unattributed.json` — a named participant, a
   participant whose name is not known yet, and a track whose speaker is not known.
 - `StreamOpened.platform-named.json` — a participant whom the platform itself names.
 - `StreamNamed.corrected.json` — a name that replaces an earlier one.

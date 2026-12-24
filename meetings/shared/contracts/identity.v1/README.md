@@ -87,7 +87,7 @@ What the meeting API and the gateway's service door ask identity about a person,
 
 | Shape | Route | Read by | For |
 |---|---|---|---|
-| `BotContext` | `/internal/users/{user_id}/bot-context` | meeting-api | every bot start: the cap and admission limits, the default bot name, the auto-join block list, the speech service and languages, the webhook |
+| `BotContext` | `/internal/users/{user_id}/bot-context` | meeting-api | every bot start: the cap and admission limits, the default bot name, the auto-join block list, the speech service and languages, the webhook, the receiver of each participant's live sound |
 | `CalendarConfigs` | `/internal/calendar-configs` | meeting-api | the calendar sync: every connected calendar, a page at a time |
 | `PersonEmail` | `/internal/users/{user_id}/email` | meeting-api, the service door | naming who a meeting is shared with |
 | `PersonAdmin` | `/internal/users/{user_id}/is-admin` | meeting-api, the service door | who may manage the company's bot accounts |

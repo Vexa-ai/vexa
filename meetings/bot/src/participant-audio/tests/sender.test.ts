@@ -4,7 +4,8 @@ import { createServer } from 'node:net';
 import WebSocket, { WebSocketServer } from 'ws';
 import type { Invocation } from '../../config/index.js';
 import { createRefusalGate, type Frame, type RefusalGate, type Who } from '../../refusal/gate.js';
-import { createParticipantAudio } from '../index.js';
+import { createParticipantAudio, type ParticipantAudio } from '../index.js';
+import { Sender } from '../sender.js';
 
 let failed = 0;
 const check = (name: string, ok: boolean, detail: unknown = ''): void => {
@@ -137,6 +138,29 @@ async function main(): Promise<void> {
     await until(() => got.frames.length === 2);
     check('it connects again and states the open streams', got.texts[0]?.type === 'hello' && got.texts[1]?.stream === stream && got.texts[1].name === 'Anna', got.texts);
     await stop(feed, server);
+  }
+  { // A connection that died without a word: the receiver never answers a ping.
+    const { got, server, url } = await receiver(honest, (socket) => { (socket as unknown as { _autoPong: boolean })._autoPong = false; });
+    const lines: string[] = [];
+    const sender = new Sender({ url, secret: SECRET, greeting: () => [], log: (line) => lines.push(line), retryMs: 20, pingMs: 60,
+      dial: async (u, headers) => new WebSocket(u, { headers }) });
+    await until(() => got.connections === 2);
+    check('a connection without an answer to a ping is given up and made again',
+      got.connections >= 2 && lines.includes('connection lost: no answer to a ping'), lines);
+    await sender.close();
+    for (const c of server.clients) c.terminate();
+    await new Promise((r) => server.close(r));
+  }
+  { // A quiet meeting: nothing to send, and the receiver answers pings.
+    const { got, server, url } = await receiver(honest);
+    const sender = new Sender({ url, secret: SECRET, greeting: () => [], log: () => { /* quiet */ }, retryMs: 20, pingMs: 60,
+      dial: async (u, headers) => new WebSocket(u, { headers }) });
+    await until(() => got.connections === 1);
+    await sleep(400);
+    check('a connection that answers pings stays', got.connections === 1, got.connections);
+    await sender.close();
+    for (const c of server.clients) c.terminate();
+    await new Promise((r) => server.close(r));
   }
   { // Sound lost while the receiver was away is said after the greeting.
     let clock = 0;

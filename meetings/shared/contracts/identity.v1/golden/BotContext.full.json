@@ -21,6 +21,7 @@
   "webhook_url": "https://hooks.example.com/vexa",
   "webhook_secret": "example-webhook-secret",
   "webhook_events": {"meeting.completed": true},
+  "participant_audio": {"url": "wss://sound.example.com/vexa", "secret": "example-participant-audio-secret-0001"},
   "transcription_language": {"language": null, "allowed_languages": ["de", "en"]},
   "transcription": {
     "url": "https://stt.example.com/v1/audio/transcriptions",

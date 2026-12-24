@@ -46,11 +46,13 @@ Where each service applies it:
 | Service (copy) | URL checked | Where |
 |---|---|---|
 | meeting-api (`vexa_shared.outbound_url`) | customer webhook, at send; calendar feed fetch | `events/webhooks/sink.py`, `events/webhooks/http_transport.py` (the pinned transport), `schedule/calendar_sync/adapters.py` |
+| identity (`vexa_shared.outbound_url`) | the saved address for each participant's live sound (`PUT /user/participant-audio`), as written | `person/participant_audio.py` |
 | admin-api (`app/ssrf.py`) | saved webhook (`PUT /user/webhook`), saved transcription endpoint (`PUT /user/transcription`), saved calendar feed | `app/main.py`, `app/calendars.py` |
 | credential broker (`ssrf.py`) | custom-service calls and OAuth exchanges: the host must resolve only to public addresses | `secret_service.py`, `service_oauth.py` |
 | bot (`@vexa/transcribe-whisper` `url-guard.ts`) | the person's own transcription endpoint, on every request (`publicOnly` when the endpoint's owner is the customer) | `transcription-client.ts` |
 | meeting-api (`vexa_shared.outbound_url`) | a bot's `meeting_url`: the host must be the platform's (or, for Jitsi and Zoom front doors, the organisation's own) and resolve only to public or operator-listed addresses | `bots/spawn/meeting_host.py` |
 | bot (`url-guard.ts`) | every navigation and redirect of the bot's browser: resolved and checked before Chromium follows it; any request to an internal literal or deployment-only name refused; an organisation's own meeting host pinned in Chromium's resolver | `meetings/bot/src/join/navigation.ts` |
+| bot (`url-guard.ts`) | the receiver of each participant's live sound: resolved and checked before every connection, and again by the lookup the socket uses; redirects are not followed | `meetings/bot/src/participant-audio/sender.ts` |
 
 The deployment's own endpoints, such as its bundled transcription service, are operator configuration and are not held to this rule.
 

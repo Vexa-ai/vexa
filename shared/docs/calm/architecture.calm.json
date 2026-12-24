@@ -2571,7 +2571,7 @@
      }
     }
    },
-   "description": "each participant's live sound (participant-audio.v1), Google Meet and Zoom, only for a meeting whose request asked for it",
+   "description": "each participant's live sound (participant-audio.v1), Google Meet, only for a meeting whose request asked for it",
    "protocol": "WebSocket",
    "metadata": [
     {

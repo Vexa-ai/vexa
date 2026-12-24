@@ -27,6 +27,7 @@ WEBHOOK = {"webhook_url": "https://hooks.example.com/vexa", "webhook_secret": "e
            "webhook_events": {"meeting.completed": True}}
 MEMBER = {
     **WEBHOOK,
+    "participant_audio": {"url": "wss://sound.example.com/vexa", "secret": "example-participant-audio-secret-0001"},
     "is_admin": True,
     "calendar_bot_name": "Scribe",
     "auto_join_block": ["example.org", "ceo@example.net"],

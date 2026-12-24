@@ -31,7 +31,7 @@ proof the bot stops trying for that meeting. Later messages from the receiver ar
 | `type` | Meaning |
 |---|---|
 | `hello` | first after the proof: the meeting and the sound format |
-| `stream_opened` | a stream begins, or is stated again after a reconnect or a `gap`; the same `stream` number is the same stream. After a reconnect, a stream that is not stated again has ended |
+| `stream_opened` | a stream begins, or is stated again after a reconnect; the same `stream` number is the same stream. After a reconnect, a stream that is not stated again has ended |
 | `stream_named` | a stream got its name, or a corrected one |
 | `stream_closed` | no more sound comes on this stream: somebody asked not to be sent (`participant_refused`), or the bot lost its permission (`permission_withdrawn`). It says when and which stream, never who. When sound was still on its way, the bot cuts the connection instead of sending this |
 | `gap` | sound that was captured and not delivered |
@@ -66,7 +66,8 @@ Accept any frame length. Silence is not sent: place sound by its time, not by co
 ## A slow or lost receiver
 
 The bot keeps at most 5 seconds of sound for the receiver, then drops the oldest and says so in a `gap`. It reconnects after
-1, 2, 4 … 30 seconds until the meeting ends. Neither the meeting nor the transcript waits for the receiver.
+1, 2, 4 … 30 seconds until the meeting ends. Every 30 seconds it sends a WebSocket ping; when the last one has no answer by
+then, it takes the connection for lost and connects again. Neither the meeting nor the transcript waits for the receiver.
 
 ## Conformance
 

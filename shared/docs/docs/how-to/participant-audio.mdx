@@ -43,19 +43,21 @@ is yours to take care of.
    leaves, so stop that bot too when the sound must end at once.
 2. **Run a receiver** that proves it holds the secret ([example below](#a-receiver)).
 3. **Ask for the sound** when you send the bot, with your own API key. The request needs
-   [`chat_stop_words`](/how-to/send-a-bot), so that people in the meeting can refuse; tell them the words, for example with
-   `chat_notice`:
+   [`chat_stop_words`](/how-to/send-a-bot), so that people in the meeting can refuse. Send `chat_notice` with
+   `chat_notice_first` too: people then learn the words, and no sound goes out before the notice is in the chat:
 
    ```bash
    curl -X POST "$API_BASE/bots" \
      -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
      -d '{"platform":"google_meet","native_meeting_id":"abc-defg-hij","participant_audio":true,
           "chat_stop_words":["stop recording"],
-          "chat_notice":"This call is transcribed and its sound is passed on. Write \"stop recording\" to end it."}'
+          "chat_notice":"This call is transcribed and its sound is passed on. Write \"stop recording\" to end it.",
+          "chat_notice_first":true}'
    ```
 
 Any of your account's `bot` or `tx` keys can change the saved address, as with webhooks, so keep them on your server.
-Bots that join from your calendar do not send sound.
+Bots that join from your calendar do not send sound. A bot that waited in the queue or was restarted checks all of this again:
+if something is missing by then, it joins without the sound, and your server gets no connection.
 
 ## What the bot sends
 
@@ -73,12 +75,16 @@ streams; binary messages carry the sound: 16-bit mono at 16 kHz with a 16-byte h
 
 - A participant who writes one of your `chat_stop_words` in the chat ends every stream, not only their own, and the bot
   leaves. A refusal said aloud is not noticed: stop the bot yourself.
+- **The bot must be able to read the chat.** While it cannot open the chat, for example because the host switched it off, a
+  stop word is not seen, and without `chat_notice_first` the sound goes out all the same. With it, a bot that cannot post the
+  notice sends nothing and leaves. A line that was already in the chat when the bot opened it does not count either.
 - If sound was still on its way at that moment, the bot cuts the connection instead of sending `stream_closed`. A new
   connection, if there is one, lists only the streams that go on.
 - Sound you already received cannot be recalled: delete it yourself.
 
 **If your server is slow or away**, the bot keeps the last 5 seconds, drops what is older and tells you how much in a
-`gap`. It reconnects until the meeting ends. The meeting and the transcript never wait for your server.
+`gap`. It reconnects until the meeting ends, also when your server has not answered a WebSocket ping for 30 seconds; WebSocket
+libraries answer pings on their own. The meeting and the transcript never wait for your server.
 
 ## On your own server
 
@@ -137,6 +143,6 @@ asyncio.run(main())
 | Answer | Why |
 |---|---|
 | `422` on `PUT /user/participant-audio` | the address is not `wss://`, carries a key, query or password, or points inside a private network |
-| `422` on `POST /bots` | the platform has no separate sound, no address is saved, or the bot would join signed in on a server that cannot send it |
+| `422` on `POST /bots` | the feature is switched off on this server; the platform is not Google Meet (Teams has no separate sound, and on Zoom nobody can refuse through the bot yet); `chat_stop_words` is missing; no address is saved; or the bot would join signed in on a server that cannot send it |
 | `403` on `POST /bots` | the request came from an agent or a room, not from a person's own API key |
 | `503` on `POST /bots` | the saved address could not be read; try again |
