@@ -465,6 +465,11 @@ make lite
 docker exec vexa-lite vexa-signin-link you@example.com
 ```
 
+`make lite` also makes a copy itself before it removes a container of an earlier version: `workspaces.tar` and `redis.tar`, in a new folder
+`vexa-lite-files-<time>` in your home, or in the folder you name with `KEEP_IN=/an/absolute/path`. If it cannot, it says `STOP` and leaves the old
+container there, stopped. Your own `docker rm` and the `down` of the earlier version make no copy. Delete that folder, too, when you need it no
+more: it holds people's files and keys.
+
 If you start Lite with your own `docker run`, copy `/workspaces` before your `docker rm`, keep the same volumes, and publish port 8056 for the
 API and 3001 for the dashboard.
 
@@ -753,6 +758,10 @@ meetings and transcripts are the same in 0.12.28 and 0.13.1, and what earlier 0.
 Do not run `docker image prune` before the copy is done. It needs the MinIO image on your machine, and that image can no longer be
 downloaded. Never delete the old MinIO volume before the copy ended with `VERIFIED` and old recordings play.
 </Warning>
+
+If you forget one of the two, `make up` stops before anything starts, with `STOP:` and the command to run; `make lite` does so for the
+recordings. To start without the old recordings on purpose: `make up OLD_RECORDINGS=leave`, or `make lite OLD_RECORDINGS=leave`. A plain
+`docker compose up` does not look, so use `make up`. The check speaks only until the new storage has been made once.
 
 ### Docker Compose, from an earlier version
 
