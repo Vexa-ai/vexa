@@ -356,6 +356,26 @@ export interface DetailedStatusInfo {
   description?: string;
 }
 
+/** What to show for a call the service authority stopped, by its reason code. */
+const AUTHORITY_STOPS: Record<string, { label: string; description: string }> = {
+  insufficient_balance: { label: "Stopped: out of credit", description: "The account ran out of credit during the call" },
+  spend_cap_reached: { label: "Stopped: spend cap", description: "The account reached its spend cap during the call" },
+  payment_past_due: { label: "Stopped: payment due", description: "The account has a payment that did not go through" },
+};
+
+/** The same rule as `authority_stop_reason` in meeting-api: a decision that ended this run, or null. */
+function authorityStop(data: MeetingData): { label: string; description: string } | null {
+  const decision = data.service_authority as Record<string, unknown> | null | undefined;
+  if (
+    !decision || decision.allow !== false || decision.enforced !== true
+    || decision.stop_scope !== "billable_service" || decision.teardown_skipped
+  ) return null;
+  const known = typeof decision.reason === "string" && Object.hasOwn(AUTHORITY_STOPS, decision.reason);
+  return known
+    ? AUTHORITY_STOPS[decision.reason as string]
+    : { label: "Stopped", description: "Stopped by the service, not by a person" };
+}
+
 export function getDetailedStatus(status: MeetingStatus, data?: MeetingData): DetailedStatusInfo {
   const baseConfig = MEETING_STATUS_CONFIG[status];
 
@@ -376,6 +396,7 @@ export function getDetailedStatus(status: MeetingStatus, data?: MeetingData): De
           color: "text-gray-600 dark:text-gray-400",
           bgColor: "bg-gray-100 dark:bg-gray-800/50",
           description: "Manually stopped by user",
+          ...authorityStop(data),
         };
       case "meeting_ended":
         return {
