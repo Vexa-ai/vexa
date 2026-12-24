@@ -1,20 +1,21 @@
 # edge/Dockerfile · brain-edge: Caddy 2.11.9 with its standard modules, compiled here, on Alpine.
 #   docker build -f edge/Dockerfile -t brain-edge:<label> edge
-# Compiled from its released source with Go and golang.org/x/net pinned to current versions. When a Caddy release carries
-# these versions, this file goes back to the publisher's image with the file capability taken off its binary.
+# Compiled from its released source with Go, golang.org/x/net and klauspost/compress pinned to current versions. When a Caddy
+# release carries these versions, this file goes back to the publisher's image with the file capability taken off its binary.
 FROM golang:1.27.5-alpine3.25@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS caddy
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-trimpath
 WORKDIR /caddy
 # The publisher's own main.go: Caddy's standard modules, no plugin. As a dependency, Caddy keeps its version in the binary, so
 # `caddy version` and an image scan can read it.
 COPY main.go ./
-# Go checks every module against sum.golang.org; the two hashes below also hold the two versions chosen here to their bytes.
+# Go checks every module against sum.golang.org; the hashes below also hold the versions chosen here to their bytes.
 RUN go mod init brain-edge \
- && go get github.com/caddyserver/caddy/v2@v2.11.9 golang.org/x/net@v0.64.0 \
+ && go get github.com/caddyserver/caddy/v2@v2.11.9 golang.org/x/net@v0.64.0 github.com/klauspost/compress@v1.20.2 \
  && go mod tidy \
  && grep -qxF 'github.com/caddyserver/caddy/v2 v2.11.9 h1:bhZtcRKQOq0fuLvEgCdPYvUxXyGn9kzjG4lh2332DTE=' go.sum \
  && grep -qxF 'golang.org/x/net v0.64.0 h1:53ifrhEzp+ONK30skBCpjs0ucZyn/eIpWUhqQQjrFNM=' go.sum \
- && [ "$(go list -m golang.org/x/net github.com/caddyserver/caddy/v2 | tr '\n' ' ')" = 'golang.org/x/net v0.64.0 github.com/caddyserver/caddy/v2 v2.11.9 ' ] \
+ && grep -qxF 'github.com/klauspost/compress v1.20.2 h1:v5tiZvm1KGLyg5d5oXdXe3lsSPrbEUiKoXGia//I7Qo=' go.sum \
+ && [ "$(go list -m golang.org/x/net github.com/klauspost/compress github.com/caddyserver/caddy/v2 | tr '\n' ' ')" = 'golang.org/x/net v0.64.0 github.com/klauspost/compress v1.20.2 github.com/caddyserver/caddy/v2 v2.11.9 ' ] \
  && go build -mod=readonly -tags nobadger,nomysql,nopgx -ldflags '-s -w' -o /usr/bin/caddy . \
  && caddy version | grep -qF v2.11.9
 
