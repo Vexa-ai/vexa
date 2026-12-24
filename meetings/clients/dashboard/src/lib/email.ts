@@ -1,3 +1,4 @@
+// Sends the sign-in mail through the deployment's relay, and never sends the relay's login unencrypted.
 import nodemailer from "nodemailer";
 import { smtpSettings } from "@/lib/smtp-settings";
 

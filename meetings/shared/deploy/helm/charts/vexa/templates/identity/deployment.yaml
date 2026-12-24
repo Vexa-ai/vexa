@@ -1,4 +1,5 @@
 {{- if .Values.adminApi.enabled }}
+{{- /* The pods of the identity service: image, settings, probes and limits. */}}
 {{- $s3 := include "vexa.s3" . | fromYaml }}
 {{- $ph := include "vexa.adminPhotos" . | fromYaml }}
 {{- $photos := $ph.active }}

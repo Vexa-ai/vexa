@@ -1,3 +1,4 @@
+// Tests that a Zoom SDK session counts as admitted only when the SDK says so.
 import assert from 'assert';
 import { createSdkJoinSession, type NativeJoinEvent } from '../session';
 const config={meetingId:'12345678901',displayName:'Fixture',jwt:'fixture'};

@@ -1,3 +1,4 @@
+# What an image build with this folder as its context leaves out; the Dockerfile here has the repository as context and uses Dockerfile.dockerignore.
 # Dependencies
 node_modules
 .pnp

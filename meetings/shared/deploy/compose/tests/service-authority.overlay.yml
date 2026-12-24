@@ -1,3 +1,4 @@
+# Adds a stand-in for the outside service authority to the Compose stack, for its test.
 services:
   authority-fixture:
     image: vexaai/vexa-meeting-api:${IMAGE_TAG:-dev}

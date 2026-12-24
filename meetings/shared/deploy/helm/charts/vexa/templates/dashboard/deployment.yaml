@@ -2,6 +2,7 @@
 {{- fail "the chart has no terminal: move terminal.publicUrl, mail and extraEnv to dashboard.*, and VEXA_ADMIN_EMAILS to adminApi.adminEmails" }}
 {{- end }}
 {{- if .Values.dashboard.enabled }}
+{{- /* The pods of the dashboard service: image, settings, probes and limits. */}}
 {{- $publicUrl := include "vexa.dashboardPublicUrl" . }}
 {{- if and .Values.dashboard.mail.smtpHost (not $publicUrl) (not (include "vexa.dashboardAddressInExtraEnv" .)) }}
 {{- fail "dashboard.mail.smtpHost needs dashboard.publicUrl: sign-in mail needs the dashboard's public address (e.g. https://vexa.example.com)" }}

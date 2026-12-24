@@ -1,3 +1,4 @@
+// Reads the deployment's addresses when the page runs, since Next.js fixes public settings earlier.
 "use client";
 
 import { useState, useEffect } from "react";

@@ -1,3 +1,4 @@
+// Calls to Vexa's API, with readable errors.
 import { withBasePath } from "@/lib/base-path";
 import type {
   Meeting,

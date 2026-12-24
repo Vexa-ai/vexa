@@ -1,3 +1,4 @@
+// Which tests run, and how the `@/` paths of the code are found in them.
 import { defineConfig } from "vitest/config";
 import path from "path";
 

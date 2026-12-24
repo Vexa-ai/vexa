@@ -1,3 +1,4 @@
+// The list of meetings: search, filter and paging in the browser.
 "use client";
 
 import { useEffect, useState, useRef, useCallback } from "react";

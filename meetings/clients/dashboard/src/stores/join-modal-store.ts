@@ -1,3 +1,4 @@
+// Whether the "send a bot" window is open.
 import { create } from "zustand";
 
 interface JoinModalState {

@@ -1,4 +1,5 @@
 {{- if .Values.redis.enabled }}
+{{- /* The Redis the chart runs when no outside one is given. */}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:

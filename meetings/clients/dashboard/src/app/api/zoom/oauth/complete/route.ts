@@ -1,3 +1,4 @@
+// Finishes connecting a Zoom account for the person who started it.
 import { NextRequest, NextResponse } from "next/server";
 import { createHmac, timingSafeEqual } from "crypto";
 import { getAuthenticatedUserId } from "@/lib/auth-utils";

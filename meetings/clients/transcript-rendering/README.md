@@ -75,6 +75,9 @@ npm test           # Run tests with vitest
 npm run typecheck  # Type-check without emitting
 ```
 
+`dist/` is the library compiled from `src/`. It stays in git because the dashboard's image and the evaluation page take it
+from here. Never edit it.
+
 ### Usage
 
 ```typescript

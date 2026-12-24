@@ -1,3 +1,4 @@
+// Starts connecting a Zoom account, carrying the bot request along encrypted.
 import { NextRequest, NextResponse } from "next/server";
 import { createHmac } from "crypto";
 import { getAuthenticatedUser } from "@/lib/auth-utils";

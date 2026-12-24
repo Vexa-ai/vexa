@@ -1,3 +1,4 @@
+// Sends a test event to the person's webhook.
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { getAuthenticatedUserId } from "@/lib/auth-utils";

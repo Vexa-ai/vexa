@@ -1,3 +1,4 @@
+// Asks Docker Hub, before a release pushes, whether a tag it wants is already taken.
 import { writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 

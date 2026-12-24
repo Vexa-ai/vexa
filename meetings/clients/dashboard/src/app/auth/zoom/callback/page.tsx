@@ -1,3 +1,4 @@
+// Where Zoom sends the person back; then starts the bot that was asked for.
 "use client";
 
 import { Suspense, useEffect, useState } from "react";

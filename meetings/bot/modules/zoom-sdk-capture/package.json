@@ -1,6 +1,7 @@
 {
   "name": "@vexa/zoom-sdk-capture",
   "version": "0.1.0",
+  "description": "The capture of audio through the native Zoom SDK.",
   "type": "module",
   "exports": {
     ".": {

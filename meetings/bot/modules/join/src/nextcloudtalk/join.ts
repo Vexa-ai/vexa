@@ -1,3 +1,4 @@
+// Opens a Nextcloud Talk call, sending the bot's login only to the hosts the deployment allows.
 import { Page, Route } from "playwright";
 import { log, callJoiningCallback } from "../_host";
 import { BotConfig } from "../_host";

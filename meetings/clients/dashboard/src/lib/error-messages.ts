@@ -1,3 +1,4 @@
+// Turns API errors into sentences for a person.
 import { VexaAPIError } from "@/lib/api";
 
 export interface UserFriendlyError {

@@ -1,3 +1,4 @@
+// Tests when a receiver that gives no sound is reported.
 import assert from 'node:assert/strict';
 import { quietReceiverProbe } from '../quiet-receiver.js';
 

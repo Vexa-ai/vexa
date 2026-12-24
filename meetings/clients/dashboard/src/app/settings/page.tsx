@@ -1,3 +1,4 @@
+// The page that shows how this deployment is configured.
 "use client";
 
 import { useState, useEffect } from "react";

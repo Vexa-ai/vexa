@@ -1,3 +1,4 @@
+// Operator's page: the signed-in person's running bots, each with a stop button, and their latest meetings.
 "use client";
 
 import { useEffect, useState, useCallback } from "react";

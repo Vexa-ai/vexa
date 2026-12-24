@@ -1,3 +1,4 @@
+// The frame of the sign-in page: the page and its short messages.
 "use client";
 
 import { Toaster } from "@/components/ui/sonner";

@@ -1,3 +1,4 @@
+// Passes on notices from NOTIFICATIONS_URL; with none set it answers an empty list.
 import { NextResponse } from "next/server";
 
 /**

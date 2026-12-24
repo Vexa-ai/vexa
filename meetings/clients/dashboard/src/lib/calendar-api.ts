@@ -1,3 +1,4 @@
+// Calls for a person's calendars.
 import { withBasePath } from "@/lib/base-path";
 
 export interface CalendarConnection {

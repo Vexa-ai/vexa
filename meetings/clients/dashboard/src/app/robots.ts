@@ -1,3 +1,4 @@
+// Tells search engines which pages to leave out.
 import { MetadataRoute } from "next";
 
 export default function robots(): MetadataRoute.Robots {

@@ -1,3 +1,4 @@
+// The window that sends a bot to a meeting, opened from any page.
 "use client";
 
 import { useState, useEffect, useMemo, useCallback } from "react";

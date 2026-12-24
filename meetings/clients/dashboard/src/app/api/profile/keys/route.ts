@@ -1,3 +1,4 @@
+// Lists the API keys the signed-in person made, and makes new ones.
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUserId } from "@/lib/auth-utils";
 import { isSignInName } from "@/lib/vexa-admin-api";

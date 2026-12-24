@@ -1,3 +1,4 @@
+// The switch between light and dark.
 "use client";
 
 import * as React from "react";

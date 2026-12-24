@@ -1,4 +1,5 @@
 {{- if .Values.gateway.enabled }}
+{{- /* The pods of the gateway service: image, settings, probes and limits. */}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:

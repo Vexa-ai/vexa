@@ -1,3 +1,4 @@
+// The front page: sends a person to the meeting the link names, else to the list.
 import { redirect } from "next/navigation";
 import { homeTarget } from "@/lib/home-target";
 

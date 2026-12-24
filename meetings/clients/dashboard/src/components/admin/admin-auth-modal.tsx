@@ -1,3 +1,4 @@
+// The window that asks for the operator's key.
 "use client";
 
 import { useState, useEffect } from "react";

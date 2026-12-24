@@ -1,3 +1,4 @@
+// Tests how a doubtful word is marked in the live text.
 import assert from 'node:assert/strict';
 import { buildContestPlan, flagContestedText, toTranscriptSegment } from './teams-csrc-live-model.mjs';
 

@@ -1,3 +1,4 @@
+// The live text of a meeting the bot was just sent to.
 "use client";
 
 import { useEffect, useMemo } from "react";

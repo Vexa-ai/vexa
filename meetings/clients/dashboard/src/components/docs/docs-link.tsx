@@ -1,3 +1,4 @@
+// A link to the documentation, named after the page it opens.
 "use client";
 
 import { useEffect, useState } from "react";

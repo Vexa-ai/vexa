@@ -1,3 +1,4 @@
+// The pages' shared button, taken from shadcn/ui, so that all look and behave alike.
 import * as React from "react"
 import { Slot } from "@radix-ui/react-slot"
 import { cva, type VariantProps } from "class-variance-authority"

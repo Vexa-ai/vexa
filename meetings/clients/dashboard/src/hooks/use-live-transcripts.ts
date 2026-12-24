@@ -1,3 +1,4 @@
+// Keeps a meeting's text current: loads it once, then follows the WebSocket.
 "use client";
 
 import { useEffect, useRef, useCallback, useState } from "react";

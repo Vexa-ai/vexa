@@ -1,3 +1,4 @@
+// The sign-in page.
 "use client";
 
 import { useState, useEffect, useMemo } from "react";

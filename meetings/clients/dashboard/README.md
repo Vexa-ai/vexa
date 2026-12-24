@@ -50,10 +50,15 @@ dashboard/
 ├── .env.example              every setting, one line each
 ├── next.config.ts            path prefix, the two rewrites, the redirect of /docs to the documentation site
 ├── Dockerfile, docker-entrypoint.sh, Makefile     the image and how it is made
+├── components.json           settings of shadcn/ui, from which most files in src/components/ui were taken
+├── config.v1.json            the declaration of every setting the dashboard reads
+├── public/icons/             the Vexa logo, vexadark for a light page and the site's icon, vexalight for a dark page;
+│                             the Cursor and VS Code icons of the page that connects an assistant
 ├── scripts/                  write the release label the pages show, and check that the image holds it
 ├── src/
 │   ├── proxy.ts              the session check before every request
 │   ├── app/                  one file per page and per route; its folders are the addresses
+│   │   ├── favicon.ico       the dashboard's icon in a browser tab
 │   │   └── api/              the routes: forward to the Gateway, to Identity; sign-in; webhooks
 │   ├── components/           what pages are drawn from, one folder per area; ui/ holds the plain controls
 │   ├── hooks/                live updates, the runtime settings, a link kept through sign-in

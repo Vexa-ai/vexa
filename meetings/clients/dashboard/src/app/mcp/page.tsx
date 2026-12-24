@@ -1,3 +1,4 @@
+// The page that connects an assistant (Cursor, VS Code, Claude Code) to Vexa's MCP server.
 "use client";
 
 import { useState, useEffect } from "react";

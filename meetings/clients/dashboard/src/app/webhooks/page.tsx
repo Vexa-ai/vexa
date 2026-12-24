@@ -1,3 +1,4 @@
+// The page of a person's webhook, its secret and its deliveries.
 "use client";
 
 import { useEffect, useState } from "react";

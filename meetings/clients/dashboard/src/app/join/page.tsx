@@ -1,3 +1,4 @@
+// The page that sends a bot to a meeting and shows its live text.
 "use client";
 
 import { useState } from "react";

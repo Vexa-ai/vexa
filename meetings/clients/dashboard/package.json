@@ -1,6 +1,7 @@
 {
   "name": "vexa-dashboard",
   "version": "0.1.0",
+  "description": "The dashboard: its commands and what it depends on.",
   "private": true,
   "scripts": {
     "predev": "npm run sync-packages && node scripts/generate-release-version.js",

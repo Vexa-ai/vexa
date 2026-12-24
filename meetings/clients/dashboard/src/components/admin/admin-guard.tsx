@@ -1,3 +1,4 @@
+// Lets only a signed-in operator see what is inside it.
 "use client";
 
 import { useState, useEffect } from "react";

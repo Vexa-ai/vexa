@@ -1,3 +1,4 @@
+# What stays out of git: what a run or a compile leaves here, local settings, and files only an operator has.
 node_modules/
 dist/
 .turbo/

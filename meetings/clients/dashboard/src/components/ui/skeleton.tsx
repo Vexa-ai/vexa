@@ -1,3 +1,4 @@
+// The pages' shared grey shape shown while something loads, taken from shadcn/ui, so that all look and behave alike.
 import { cn } from "@/lib/utils"
 
 function Skeleton({ className, ...props }: React.ComponentProps<"div">) {

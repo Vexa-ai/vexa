@@ -21,6 +21,7 @@ join/
   Makefile                watch a real join live: make debug / debug-cloud / debug-rate / check
   debug/                  the live debug harness, never shipped
     Dockerfile  entrypoint.sh   the environment image plus this module; starts a display and runs one join
+    package-lock.json     the packages of ../package.json locked for npm: this image installs with npm, the workspace with pnpm
     join.ts               one real join against a meeting link, browser kept open to watch
     rate.sh               repeated joins at a fixed gap: where does the platform start refusing this address?
   scripts/check-isolation.js    fails when a file in src/ imports anything but the declared dependencies

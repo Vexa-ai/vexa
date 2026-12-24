@@ -1,3 +1,4 @@
+// The pages' shared boxed notice, taken from shadcn/ui, so that all look and behave alike.
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 

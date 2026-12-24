@@ -1,3 +1,4 @@
+// Turns a mailed sign-in link into a session.
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { registrationRefusal } from "@/lib/registration";

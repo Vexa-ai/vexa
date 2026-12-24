@@ -1,3 +1,4 @@
+// The page of calendars: connect them and see what bots will join.
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";

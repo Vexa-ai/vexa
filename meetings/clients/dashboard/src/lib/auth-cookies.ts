@@ -1,3 +1,4 @@
+// The names of the sign-in cookies.
 export function getAuthCookieName(): string {
   return process.env.VEXA_AUTH_COOKIE_NAME || "vexa-token";
 }

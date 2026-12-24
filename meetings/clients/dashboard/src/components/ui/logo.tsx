@@ -1,3 +1,4 @@
+// The Vexa logo for the current theme.
 "use client";
 
 import { useTheme } from "next-themes";

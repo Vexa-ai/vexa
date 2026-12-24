@@ -1,3 +1,4 @@
+// Lists webhook deliveries: the core's ledger and the test sends.
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getAuthCookieName } from "@/lib/auth-cookies";

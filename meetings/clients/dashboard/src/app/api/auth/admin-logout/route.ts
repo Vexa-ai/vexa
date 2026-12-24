@@ -1,3 +1,4 @@
+// Ends the operator's session.
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { refuseOtherOrigin } from "@/lib/same-origin";

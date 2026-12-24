@@ -1,3 +1,4 @@
+// The pages' shared field for several lines, taken from shadcn/ui, so that all look and behave alike.
 import * as React from "react"
 
 import { cn } from "@/lib/utils"

@@ -1,3 +1,4 @@
+// The page a mailed sign-in link opens.
 "use client";
 
 import { Suspense, useEffect, useRef, useState, useCallback } from "react";

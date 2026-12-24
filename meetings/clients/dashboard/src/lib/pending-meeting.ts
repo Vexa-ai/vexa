@@ -1,3 +1,4 @@
+// Keeps a pasted link while the person signs in.
 const STORAGE_KEY = "vexa-pending-meeting-url";
 
 export function savePendingMeetingUrl(url: string) {

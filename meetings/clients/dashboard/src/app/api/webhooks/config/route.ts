@@ -1,3 +1,4 @@
+// Reads and saves the signed-in person's webhook.
 import { NextRequest, NextResponse } from "next/server";
 import {
   DEFAULT_WEBHOOK_EVENTS,

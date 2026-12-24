@@ -1,3 +1,4 @@
+// The steps a meeting's bot went through, with times.
 "use client";
 
 import { useState } from "react";
