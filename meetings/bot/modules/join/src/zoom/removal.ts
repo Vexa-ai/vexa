@@ -138,7 +138,7 @@ export function startZoomRemovalMonitor(
           log(`[Zoom Web] Suppressing Leave button miss — still in grace/audio-init phase`);
         } else {
           // Navigated off Zoom entirely — immediate exit (no counter needed)
-          if (url && !url.startsWith('about:') && !/zoom\.(us|com|eu|com\.cn|com\.br|com\.au|de|fr|jp|ca|co\.uk)\b/.test(url)) {
+          if (url && !url.startsWith('about:') && !onZoom(url)) {
             await triggerRemoval(`Leave button gone and URL left Zoom domain: ${redactMeetingUrl(url)}`);
             return;
           }
