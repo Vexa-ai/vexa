@@ -1,7 +1,7 @@
 {
  "_README": "the core is closed: sha256 of every file of the core (shared/checks/gates/seal CORE_FILES); pinned in contracts.seal.json",
  "files": {
-  "core/api/README.md": "eb07468c77d59c20a8f9cd48e84fc4bca3df10bd2e3e18d0d971aae2a8702547",
+  "core/api/README.md": "b43459d02b3cc6fa44d34a1152fb5036cbcbb4ba6db3bbb2f467ba523e7bc3a9",
   "core/api/agent/README.md": "5bfe042465d8acc3a4d0c4a769542a15bfcce8df75f66c8d206bfe26b280eb10",
   "core/api/agent/__init__.py": "eb45cc7e609333b54f481b1dec95d020a538b546c1c5d66cf3a89a4a66ae3777",
   "core/api/agent/__main__.py": "77585f831e426d98e5dc5b820d2f6cf2f7c1d036d7d2f4123d95fb51ffd8e82f",

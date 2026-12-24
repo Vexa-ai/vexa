@@ -25,7 +25,7 @@ Global is stored as nodes: a collection `global` shared with "all", and one `Glo
 | F7 | Agents | No: no agent kind |
 | F8 | Limits on the shared machine | No: the gate exists (09-gate.sql), nothing declares these meters |
 | F9 | A gate: which acts, which node answers | Mechanism only: no act is gated yet |
-| F10 | Erasure reaches backups in 30 days | No: `erase` is not built |
+| F10 | Erasure reaches backups in 30 days | No: `erase` is built, but nothing here shows that it reaches backups |
 | Defaults | Joining, reach inside a group, sharing out, leaver, setups by members, collection depth 1, frozen items, loop limits | Reach inside a group: yes, by mechanism. Collection depth: the setting exists (owner-written), left unlimited on this stand. The rest: no |
 
 ## The operator's group and the default setup
