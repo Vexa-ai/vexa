@@ -47,7 +47,7 @@ These are the main things a meeting leaves in **your** database and object stora
 | **Earlier transcript**, when a meeting is transcribed again | Kept when that happens | Nothing to do if you never transcribe again. It is deleted with the meeting |
 | **Last log lines of a failed bot**, which can hold names | Off | Nothing to do; `VEXA_BOT_FAILURE_LOGS=true` turns it on. It is deleted with the meeting |
 | **List of participants**: the name of everybody the bot saw, also of those who never spoke | Off | Nothing to do; `RETAIN_PARTICIPANTS=true` turns it on ([Configuration](/configuration)). It is deleted with the meeting |
-| **Calendar invitation**: title, description, the organiser and the people invited, with their email addresses | On for meetings from a connected calendar | Do not connect a calendar. **Deleting the meeting does not remove it** |
+| **Calendar invitation**: title, description, the organiser and the people invited, with their email addresses | On for meetings from a connected calendar | Do not connect a calendar. It is deleted with the meeting; of the event only its id and time and the calendar's name stay |
 
 <Warning>
 **Switching the recording off does not mean that nothing is kept.** The transcript is a setting of its own,
@@ -56,8 +56,9 @@ If you tell people that a meeting is not recorded, switch off the raw copy as we
 </Warning>
 
 **How long.** Nothing is deleted by age. What the table lists stays until you
-[delete the meeting](/api/meetings). That leaves the meeting's entry, with its title, link and times, and any
-calendar invitation, and it reaches files only in the storage you use now, not in
+[delete the meeting](/api/meetings). That leaves the meeting's entry, with its link, times, settings and how the bot's
+visit went, but no title, no invited people and no text. A meeting deleted before 0.15.2 keeps its title and any calendar
+invitation. Deleting reaches files only in the storage you use now, not in
 [one you used before](/configuration#recordings-in-azure-blob-storage). Raw copies together take up to 50 GiB; past that the
 oldest go first, except those you marked to keep.
 

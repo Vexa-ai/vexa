@@ -6,6 +6,7 @@ from typing import Optional
 from vexa_meeting_api.meeting.record.planned_time import set_time
 from vexa_meeting_api.meeting.record.room_plan import KEYS as ROOM_PLAN_KEYS
 from vexa_meeting_api.meeting.sharing.sql import owned_by
+from vexa_meeting_api.outputs.transcripts.ports import meeting_is_erased
 from vexa_meeting_api.outputs.transcripts.segment_time import iso_utc
 
 
@@ -192,6 +193,8 @@ class SqlPlannedMeetings:
             if meeting is None:
                 return None
             data = dict(meeting.data) if isinstance(meeting.data, dict) else {}
+            if meeting_is_erased(data):      # ended and deleted since the sync read it: no invitation comes back
+                return self._planned_row(meeting)
             if calendar_uid:
                 data["calendar_uid"] = calendar_uid
             if calendar_sources:

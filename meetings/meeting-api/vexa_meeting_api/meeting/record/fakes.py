@@ -11,7 +11,7 @@ from vexa_meeting_api.meeting.record.room_plan import KEYS as ROOM_PLAN_KEYS
 from vexa_meeting_api.meeting.sharing import access_list as share_access
 from vexa_meeting_api.machinery.infra.instants import parse_instant
 from vexa_meeting_api.outputs.transcripts.ports import (
-    ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, ERASED_FIELDS, deletion_stamp,
+    ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, deletion_stamp, meeting_is_erased, without_erased_fields,
 )
 
 
@@ -381,6 +381,8 @@ class InMemoryMeetings:
         if m is None or not share_access.owns(m["user_id"], m.get("data"), user_id):
             return None
         data = m["data"]
+        if meeting_is_erased(data):
+            return self._planned_row(meeting_id)
         if calendar_uid:
             data["calendar_uid"] = calendar_uid
         if calendar_sources:
@@ -607,9 +609,7 @@ class InMemoryMeetings:
         if m["status"] not in ("completed", "failed"):
             return False
         m["segments"] = {}
-        data = dict(m.get("data") or {})
-        for key in ERASED_FIELDS:
-            data.pop(key, None)
+        data = without_erased_fields(m.get("data") or {})
         data[ARTIFACT_DELETION_FIELD] = deletion_stamp(
             "completed", at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"))
         m["data"] = data
