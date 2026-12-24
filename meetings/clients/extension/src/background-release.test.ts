@@ -225,6 +225,37 @@ async function main() {
   check('a hint from the extension\'s own pages (no tab) is sent', sentBy(undefined, hint) === 1);
   await stop();
 
+  console.log('\n=== paused before the first recording chunk ===');
+  const { decodeRecordingChunk, encodeRecordingChunk } = await import('@vexa/capture-codec');
+  const header = [0x1a, 0x45, 0xdf, 0xa3, 0x01, 0x02, 0x03];   // EBML … Tracks
+  const cluster = (b: number) => [0x1f, 0x43, 0xb6, 0x75, b, b, b];   // a Cluster: sound
+  const recs = (sock: Socket) => sock.sent.map((b) => decodeRecordingChunk(b)).filter((r) => r);
+  const b64 = (bytes: number[]) => Buffer.from(bytes).toString('base64');
+  for (const [tab, viaFrame] of [[MEET, false], [ZOOM, true]] as const) {
+    const sock = await start(tab);
+    say({ type: 'PAUSE' });
+    const chunk = (seq: number, bytes: number[]) => viaFrame
+      ? say({ type: 'RECORDING_CHUNK', frame: [...new Uint8Array(encodeRecordingChunk(seq, false, 'webm', Uint8Array.from(bytes)))] })
+      : say({ type: 'recording-chunk', seq, isFinal: false, mimeType: 'audio/webm', base64: b64(bytes) }, tab.id);
+    chunk(0, [...header, ...cluster(1)]);
+    chunk(1, cluster(2));
+    say({ type: 'RESUME' });
+    chunk(2, cluster(3));
+    const got = recs(sock);
+    const lane = viaFrame ? 'offscreen frame' : 'page chunk';
+    check(`${lane}: the first chunk is sent while paused`, got.some((r) => r!.seq === 0), JSON.stringify(got.map((r) => r!.seq)));
+    check(`${lane}: without its sound`, Buffer.compare(Buffer.from(got.find((r) => r!.seq === 0)?.bytes ?? []), Buffer.from(header)) === 0);
+    check(`${lane}: a later chunk is not sent while paused, one after Resume is`, got.map((r) => r!.seq).join() === '0,2', JSON.stringify(got.map((r) => r!.seq)));
+    await stop();
+  }
+  {
+    const sock = await start(MEET);
+    say({ type: 'PAUSE' });
+    say({ type: 'recording-chunk', seq: 0, isFinal: false, mimeType: 'audio/webm', base64: b64([...header, ...cluster(1)]) }, MEET.id);
+    check('a recording paused from its start until Stop sends nothing', recs(sock).length === 0, JSON.stringify(recs(sock).map((r) => r!.seq)));
+    await stop();
+  }
+
   if (failed) throw new Error(`background-release: ${failed} check(s) failed`);
   console.log('\n✅ background-release: every end of a session releases what it opened.');
 }

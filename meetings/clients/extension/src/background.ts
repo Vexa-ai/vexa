@@ -14,7 +14,7 @@
 import { detectMeeting, hasLeftMeeting, isMixedHost, MeetingRef } from './meeting';
 import { resolveEndpoints } from './endpoints';
 import { ingestSocket } from './ingest-socket';
-import { encodeAudioFrame, encodeEvent, encodeRecordingChunk } from '@vexa/capture-codec';
+import { encodeAudioFrame, encodeEvent, encodeRecordingChunk, decodeRecordingChunk } from '@vexa/capture-codec';
 import { type CaptureStatus, isActive, onFrameObserved, noSignalCheck } from './capture-liveness';
 import { MIC_INDEX, MIC_SETTING, hasOptInMic, micAllowed } from './local-mic';
 
@@ -378,29 +378,55 @@ function sendAudio(index: number, pcm: number[], speakerName?: string): void {
   ws.send(encodeAudioFrame(index, Date.now(), Float32Array.from(pcm), speakerName));
 }
 
+/** What of a WebM recording's first chunk holds no sound: everything before its first Cluster
+ *  (EBML header, Segment, Info, Tracks). Every later chunk needs it to play. */
+function webmHeaderOnly(bytes: Uint8Array): Uint8Array {
+  for (let i = 0; i + 4 <= bytes.length; i++) {
+    if (bytes[i] === 0x1f && bytes[i + 1] === 0x43 && bytes[i + 2] === 0xb6 && bytes[i + 3] === 0x75) return bytes.subarray(0, i);
+  }
+  return bytes;
+}
+/** A WebM recording's first chunk taken while paused, cut to its header: held, and sent before the first
+ *  chunk after Resume. A recording paused until it ends sends nothing. */
+let heldHeader: { session: number; frame: ArrayBuffer } | null = null;
+function sendHeldHeader(socket: WebSocket): void {
+  if (heldHeader && heldHeader.session === session) socket.send(heldHeader.frame);
+  heldHeader = null;
+}
+
 // Relay one recording.v1 chunk (offscreen tee) over the ingest WS. The frame is
 // ALREADY a capture-codec REC1 frame (encoded offscreen) — relay it as bytes; the
 // desktop's decodeRecordingChunk discriminates it from an audio frame. Same WS,
-// same paused/open guards as audio.
+// same paused/open guards as audio, but for a WebM recording's first chunk, whose
+// header is kept without its sound while paused.
 function sendRecordingFrame(frame: number[]): void {
-  if (state.paused) return;
   if (!ws || ws.readyState !== WebSocket.OPEN) return;
-  ws.send(Uint8Array.from(frame).buffer);
+  const buf = Uint8Array.from(frame).buffer;
+  if (state.paused) {
+    const r = decodeRecordingChunk(buf);
+    if (r && r.seq === 0 && r.format === 'webm') heldHeader = { session, frame: encodeRecordingChunk(r.seq, r.isFinal, r.format, webmHeaderOnly(r.bytes)) };
+    return;
+  }
+  sendHeldHeader(ws);
+  ws.send(buf);
 }
 
 // Forward one RECORDING chunk (recording.v1) from the GMEET inpage tee over the
 // same WS. The inpage's @vexa/record-chunker emits base64 WebM/WAV (raw, NOT yet
 // a REC1 frame — unlike the offscreen tee, which pre-encodes); we decode + frame
 // it for the desktop's recording.v1 consumer (master.<fmt> on the final chunk).
-// Gated by `paused` like audio. (The mixed-lane offscreen tee uses RECORDING_CHUNK
-// → sendRecordingFrame above, which relays an already-encoded frame verbatim.)
+// Gated by `paused` like audio, but for a WebM recording's first chunk, whose header is kept
+// without its sound. (The mixed-lane offscreen tee uses RECORDING_CHUNK → sendRecordingFrame
+// above, which relays an already-encoded frame verbatim.)
 function sendRecordingChunk(seq: number, isFinal: boolean, mimeType: string, base64: string): void {
-  if (state.paused) return;
   if (!ws || ws.readyState !== WebSocket.OPEN) return;
   const fmt = (mimeType || '').toLowerCase().includes('wav') ? 'wav' : 'webm';
+  if (state.paused && (seq !== 0 || fmt !== 'webm')) return;
   const bin = atob(base64 || '');
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  if (state.paused) { heldHeader = { session, frame: encodeRecordingChunk(seq, isFinal, fmt, webmHeaderOnly(bytes)) }; return; }
+  sendHeldHeader(ws);
   ws.send(encodeRecordingChunk(seq, isFinal, fmt, bytes));
 }
 
