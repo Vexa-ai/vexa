@@ -107,7 +107,9 @@ export type JoinEvidenceBuilder = (
  *  no-op that records start/stop. */
 export interface Pipeline {
   start(): Promise<void>;
-  stop(): Promise<void>;
+  /** With `budgetMs`, the stop takes at most that long: audio the engine has not transcribed by then is recorded
+   *  as missing. Without it, the engine's own budget holds. */
+  stop(budgetMs?: number): Promise<void>;
 }
 
 /** transcript.v1 egress — the engine pushes speaker-attributed segments here; the real

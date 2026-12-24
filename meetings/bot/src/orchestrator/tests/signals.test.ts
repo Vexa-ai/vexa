@@ -9,7 +9,8 @@
  *   • the watchdog does NOT fire when the worker finishes inside the grace (a clean leave keeps
  *     its normal exit code);
  *   • SIGINT is wired identically; release() detaches the listeners;
- *   • the grace resolver honours BOT_SIGTERM_GRACE_MS and stays under 25s by default.
+ *   • the grace resolver honours BOT_SIGTERM_GRACE_MS and stays under the runtime's 30s stop grace by default;
+ *   • the stop is given the watchdog's deadline, so the teardown can fit the leave and the report before it.
  * No browser / redis / signals to the real process. Run: npx tsx src/orchestrator/tests/signals.test.ts
  */
 import '../../../scripts/test-clock.mjs';
@@ -82,6 +83,17 @@ const main = async () => {
       proc.exits.length === 0);
   }
 
+  // ── the stop carries the watchdog's deadline ──
+  {
+    const proc = new FakeProc();
+    const deadlines: number[] = [];
+    installSignalHandlers({ stop: (_r, endBy) => deadlines.push(endBy), graceMs: 5_000, proc, log: () => {} });
+    const before = Date.now();
+    proc.emit('SIGTERM');
+    check('stop is given the force-exit deadline', deadlines.length === 1 && deadlines[0] - before >= 5_000
+      && deadlines[0] - before < 5_100, JSON.stringify({ deadlines, before }));
+  }
+
   // ── SIGINT and SIGHUP wired identically ──
   for (const signal of ['SIGINT', 'SIGHUP']) {
     const proc = new FakeProc();
@@ -92,10 +104,14 @@ const main = async () => {
   }
 
   // ── grace resolver: env override; default bounded under the runtime's 30s stop grace ──
-  check('default grace = 20s (<25s bound)', DEFAULT_SIGTERM_GRACE_MS === 20_000 && DEFAULT_SIGTERM_GRACE_MS < 25_000);
+  check('default grace = 28s (< the 30s stop grace)', DEFAULT_SIGTERM_GRACE_MS === 28_000 && DEFAULT_SIGTERM_GRACE_MS < 30_000);
   check('BOT_SIGTERM_GRACE_MS override', sigtermGraceMs({ BOT_SIGTERM_GRACE_MS: '12000' } as never) === 12_000);
-  check('bad override falls back to default', sigtermGraceMs({ BOT_SIGTERM_GRACE_MS: 'nope' } as never) === 20_000);
-  check('non-positive override falls back to default', sigtermGraceMs({ BOT_SIGTERM_GRACE_MS: '0' } as never) === 20_000);
+  check('bad override falls back to default', sigtermGraceMs({ BOT_SIGTERM_GRACE_MS: 'nope' } as never) === 28_000);
+  check('the runtime\'s stop grace, when given, sets it 2 s under',
+    sigtermGraceMs({ RUNTIME_STOP_GRACE_SEC: '20' } as never) === 18_000
+      && sigtermGraceMs({ RUNTIME_STOP_GRACE_SEC: '1' } as never) === 1_000
+      && sigtermGraceMs({ RUNTIME_STOP_GRACE_SEC: '20', BOT_SIGTERM_GRACE_MS: '9000' } as never) === 9_000);
+  check('non-positive override falls back to default', sigtermGraceMs({ BOT_SIGTERM_GRACE_MS: '0' } as never) === 28_000);
 };
 
 main().then(() => {

@@ -38,9 +38,9 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
 
   // A termination signal ends the active phase gracefully, bounded by the watchdog in orchestrator/signals.ts. It is
   // listened for from before the browser starts: a stop that comes while it does is kept, and ends the run at once.
-  let stopAsked = false;
-  let stopRun = (_reason: 'stopped'): void => { stopAsked = true; };
-  const releaseSignals = installSignalHandlers({ stop: (reason) => stopRun(reason) });
+  let stopAsked: number | undefined;
+  let stopRun = (_reason: 'stopped', endBy: number): void => { stopAsked = endBy; };
+  const releaseSignals = installSignalHandlers({ stop: (reason, endBy) => stopRun(reason, endBy) });
 
   const telemetry = wireTelemetry(inv, env, plane.transcript, logRing);
   const laneConfig = speakerLaneConfig(inv.platform, env, hotLaunch.envByLanguage);
@@ -72,8 +72,8 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
     retainedContext: () => health.retainedContext?.report(),
   });
   session.onReady?.(orchestrator);
-  stopRun = (reason) => orchestrator.stop(reason);
-  if (stopAsked) orchestrator.stop('stopped');
+  stopRun = (_reason, endBy) => orchestrator.stopBy(endBy);
+  if (stopAsked !== undefined) orchestrator.stopBy(stopAsked);
 
   try {
     const { maxActiveMs } = session;

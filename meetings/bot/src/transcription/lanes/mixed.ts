@@ -124,9 +124,10 @@ export function createMixedBotPipeline(
 
   return {
     async start() { await ensure(); },
-    async stop() {
+    async stop(budgetMs?: number) {
       const t = transcriber;
-      if (t) await boundedDispose(() => t.dispose(), stopBudgetMs, (reason) => t.abandon?.(reason));
+      const ms = Math.min(stopBudgetMs, budgetMs ?? stopBudgetMs);
+      if (t) await boundedDispose(() => t.dispose(), ms, (reason) => t.abandon?.(reason));
     },
     feedAudio() { /* not the mixed lane (mixed has no per-channel glow) */ },
     feedMixedAudio: (pcm, tsMs) => { transcriber?.feedAudio(pcm, tsMs); },

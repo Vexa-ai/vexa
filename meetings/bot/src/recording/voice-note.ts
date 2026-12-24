@@ -21,6 +21,7 @@
 import { decodeAudioFrame } from '@vexa/capture-codec';
 import type { Invocation } from '../config/index.js';
 import type { JoinDriver, Pipeline } from '../orchestrator/ports.js';
+import { stopSourceThenEngine } from '../orchestrator/bounded.js';
 
 /** One stream entry: a capture.v1 audio frame, the end of the note, or a keepalive (the person is
  *  still there — a paused note — so the idle timer starts again). */
@@ -161,9 +162,8 @@ export function createVoiceNotePipeline(deps: {
       await deps.engine.start();
       deps.source.start();
     },
-    async stop() {
-      await deps.source.stop().catch(() => { /* best-effort */ });
-      await deps.engine.stop().catch(() => { /* best-effort */ });
+    async stop(budgetMs?: number) {
+      await stopSourceThenEngine(() => deps.source.stop(), deps.engine, budgetMs);
     },
   };
 }

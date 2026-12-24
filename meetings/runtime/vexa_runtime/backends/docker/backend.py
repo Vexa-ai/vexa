@@ -189,7 +189,7 @@ class DockerBackend:
 
     def terminate(self, h: WorkloadHandle) -> None:
         # SIGTERM + a real grace window (RUNTIME_STOP_GRACE_SEC, default 30): a live meeting bot
-        # leaves the meeting / flushes / posts its terminal callback on SIGTERM within <25s. The
+        # leaves the meeting / flushes / posts its terminal callback on SIGTERM within its 28s watchdog. The
         # daemon SIGKILLs after the grace, so termination is still guaranteed.
         grace = stop_grace_sec()
         self.engine.request("POST", f"/containers/{h._impl}/stop?t={grace}", timeout=grace + 30)  # type: ignore[attr-defined]

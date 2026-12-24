@@ -3,6 +3,7 @@
  * transcription engine. Its start() always resolves.
  */
 import type { Pipeline } from '../orchestrator/ports.js';
+import { stopSourceThenEngine } from '../orchestrator/bounded.js';
 
 /** The post-admission subsystem stages createLivePipeline sequences (used in fault labels). */
 export type LiveStage = 'capture-start' | 'recording-start' | 'engine-start';
@@ -97,11 +98,10 @@ export function createLivePipeline(deps: LivePipelineDeps): Pipeline {
       await tryEngineStart(1);
       // NOTHING rethrows ⇒ the orchestrator never sees a pipeline.start() throw ⇒ no self-evict.
     },
-    async stop(): Promise<void> {
+    async stop(budgetMs?: number): Promise<void> {
       stopped = true;
       if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
-      await detach();
-      await engine.stop().catch(() => { /* best-effort; idempotent across double-stop */ });
+      await stopSourceThenEngine(detach, engine, budgetMs);
     },
   };
 }

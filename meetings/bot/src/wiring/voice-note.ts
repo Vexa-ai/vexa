@@ -40,7 +40,7 @@ export function wireVoiceNote(inv: Invocation, note: NonNullable<Invocation['voi
       start: () => pipeline.start(),
       // The stream is read to its end before the lane flushes, and its connection is closed right then, before the
       // terminal report removes this bot's redis user: left open, it would reconnect with a refused login.
-      async stop() { await pipeline.stop(); await client.quit().catch(() => { /* best-effort */ }); },
+      async stop(budgetMs) { await pipeline.stop(budgetMs); await client.quit().catch(() => { /* best-effort */ }); },
     },
     // Its language is set once, at the start.
     acts: teeActs(plane.acts, {
