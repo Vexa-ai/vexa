@@ -6,7 +6,7 @@ import logging
 import math
 import time
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Optional
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
@@ -64,7 +64,8 @@ def create_app(settings: Settings, transcriber: Transcriber, *, slots: Optional[
         body = {
             "status": "healthy" if transcriber.loaded else "unhealthy",
             "worker_id": model.worker_id,
-            "timestamp": datetime.utcnow().isoformat(),
+            # UTC, written without an offset.
+            "timestamp": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
             "model": model.size,
             "device": model.device,
             "gpu_available": model.device == "cuda",
