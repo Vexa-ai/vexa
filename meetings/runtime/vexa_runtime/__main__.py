@@ -101,6 +101,16 @@ def _start_reaper(runtime) -> bool:
     return True
 
 
+def _name_unenforced_sizes(kind: str) -> None:
+    """Only Kubernetes bounds a workload. Elsewhere a size the operator set is named once, at start,
+    so that nobody counts on a limit that is not there."""
+    from vexa_runtime.profiles.sizing import sizes_set
+
+    if names := sizes_set():
+        logger.warning("%s size no workload on the %s backend: bots run without a CPU or memory limit "
+                       "(only the k8s backend enforces them)", ", ".join(names), kind)
+
+
 def _build_backend(network_envs: tuple[str, ...] = ()):
     """Select the spawn backend from ``RUNTIME_BACKEND`` (default ``docker``). compose/desktop run
     ``docker`` (host socket API); a k8s deployment runs ``k8s`` (spawns Pods through the API server under the
@@ -115,6 +125,7 @@ def _build_backend(network_envs: tuple[str, ...] = ()):
         # Namespace: the downward API's POD_NAMESPACE, else the Pod's own (its ServiceAccount's),
         # resolved at boot so a runtime with neither refuses to start instead of guessing.
         return K8sBackend(namespace=os.getenv("POD_NAMESPACE") or namespace())
+    _name_unenforced_sizes(kind)
     if kind == "process":
         from vexa_runtime.backends import ProcessBackend
 

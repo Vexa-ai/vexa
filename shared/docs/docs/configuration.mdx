@@ -547,6 +547,8 @@ Host ports the compose stack publishes on `127.0.0.1` (override any of them in `
 | `DASHBOARD_PORT` | `13000` | dashboard |
 | `STORAGE_HOST_PORT` | `18900` | storage (versitygw) S3 API; no web console |
 
+`RUNTIME_BOT_CPU`, `RUNTIME_BOT_MEMORY_MB` and their per-platform forms limit bots on Kubernetes only: under Docker (Compose) and in Lite no CPU or memory limit is enforced, and the runtime names the ones you set in its log at start.
+
 <Note>
 The gateway (`:18056`) is the one front door; the dashboard is at `:13000`. The other host
 ports above are bound to `127.0.0.1` for local inspection and aren't needed for day-to-day use.

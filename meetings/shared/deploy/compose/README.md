@@ -59,6 +59,10 @@ dropped, `no-new-privileges`, and a seccomp profile that lets the bot's Chromium
 namespaces, for the bot's own container only). The bot image runs as a non-root uid (10002), which
 Chromium's sandbox requires; each bot logs `Chromium runs with its sandbox`, or why it does not.
 
+**No CPU or memory limit.** Docker runs each bot without one. The `RUNTIME_BOT_CPU*`, `RUNTIME_BOT_MEMORY_MB*` and
+`RUNTIME_DISCORD_BOT_*` settings size bots on Kubernetes only; when one is set here, the runtime names it in its log at start and
+bots run as before. Size the host for the bots it runs at once.
+
 ## Usage
 
 ```bash

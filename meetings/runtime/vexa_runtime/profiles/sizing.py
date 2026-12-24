@@ -80,6 +80,13 @@ def _class_key(key: str, resource_class: Optional[str]) -> str:
     return own if os.environ.get(own, "").strip() else key
 
 
+def sizes_set() -> list[str]:
+    """The sizing settings the runtime's env gives a value, by name."""
+    bot = (*_RESOURCE_ENV["meeting-bot"], *_CPU_LIMIT_ENV.values())
+    names = {*bot, *_RESOURCE_ENV["discord-bot"], *(f"{k}_{c.upper()}" for k in bot for c in BOT_RESOURCE_CLASSES)}
+    return sorted(n for n in names if os.environ.get(n, "").strip())
+
+
 def classes_sized(profile: str) -> dict[str, Optional[Resources]]:
     """The sizing of each class the runtime's env names a key of its own for (meeting bot only)."""
     if profile != "meeting-bot":

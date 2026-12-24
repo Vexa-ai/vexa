@@ -96,3 +96,28 @@ def test_the_door_gives_each_backend():
     assert backends.ProcessBackend is process.ProcessBackend
     with pytest.raises(AttributeError):
         backends.NoSuchBackend
+
+
+def _size_warnings(caplog) -> list[str]:
+    return [r.getMessage() for r in caplog.records if "size no workload" in r.getMessage()]
+
+
+@pytest.mark.parametrize("value", ["docker", "process"])
+def test_sizes_that_the_backend_does_not_enforce_are_named_at_start(monkeypatch, caplog, value):
+    monkeypatch.setenv("RUNTIME_BACKEND", value)
+    monkeypatch.setenv("RUNTIME_BOT_MEMORY_MB", "2560")
+    monkeypatch.setenv("RUNTIME_BOT_CPU_LIMIT_TEAMS", "2")
+    monkeypatch.setenv("RUNTIME_BOT_CPU", "")             # Compose hands an unset name on as an empty one
+    _build_backend()
+    [said] = _size_warnings(caplog)
+    assert "RUNTIME_BOT_CPU_LIMIT_TEAMS, RUNTIME_BOT_MEMORY_MB size no workload" in said and value in said
+
+
+def test_no_word_about_sizes_when_none_is_set_or_kubernetes_enforces_them(monkeypatch, caplog):
+    monkeypatch.setenv("RUNTIME_BACKEND", "docker")
+    _build_backend()
+    monkeypatch.setenv("RUNTIME_BACKEND", "k8s")
+    monkeypatch.setenv("POD_NAMESPACE", "vexa")
+    monkeypatch.setenv("RUNTIME_BOT_MEMORY_MB", "2560")
+    _build_backend()
+    assert _size_warnings(caplog) == []
