@@ -98,8 +98,8 @@ reason strings.
 Not committed, ever: the tapes, the normalized namer inputs (they carry real display names), the
 transcripts, and the real-name maps. `--map-out` writes the map to an operator-chosen path.
 
-Production tapes are read-only and are streamed and reduced **inside the cluster**, so audio
-never leaves it — only the derived namer inputs come out.
+Tapes in object storage are read-only and are streamed and reduced **inside the cluster that
+holds them**, so audio never leaves it — only the derived namer inputs come out.
 
 ## Reading the scorecard
 

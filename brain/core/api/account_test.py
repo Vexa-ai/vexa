@@ -1,4 +1,4 @@
-"""account_test.py · the real vexa.ai account/billing page (/account) and /pricing, lifted unchanged, served to a SIGNED-OUT visitor.
+"""account_test.py · the account/billing page (/account) and /pricing, served to a SIGNED-OUT visitor.
   WEBAPP=http://127.0.0.1:18641 BRAIN_API=http://127.0.0.1:18640 BRAIN_SEED=results/seed.json .venv/bin/python core/api/account_test.py
 Signed in (STAND ONLY — dev mock sign-in): on the webapp origin WEBAPP=http://127.0.0.1:18641 (needs BRAIN_SIGNER_KEY to sign
 the test persons in)."""

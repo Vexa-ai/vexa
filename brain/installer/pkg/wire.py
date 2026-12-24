@@ -273,7 +273,7 @@ def http(method, url, body=None, headers=None, form=False, timeout=120, resend=N
             transport_count(tool, http_attempts=1)
             started = time.monotonic()
             end = started + wait                # one deadline for the whole answer, not per read: a body that trickles
-            with urllib.request.urlopen(request, timeout=wait) as response:   # in (16 Dec: a People write hung 20 min) ends
+            with urllib.request.urlopen(request, timeout=wait) as response:   # in (it could hold a write for minutes) ends
                 transport_count(tool, headers_ms=round((time.monotonic() - started) * 1000), responses=1)
                 return response.status, dict(response.headers), unzipped(response.headers, read_by(response, end, url))
         except urllib.error.HTTPError as e:
@@ -331,8 +331,8 @@ UNZIPPED_MAX = 128 << 20  # an answer unzipped: 16 times MAX_BYTES, one answer's
 
 
 def unzipped(headers, body):
-    """the body as sent, gzip undone when the answer says it is gzipped (16 Dec: pkg asked for none, and a get_nodes of 50 records
-    with their facts came uncompressed)"""
+    """the body as sent, gzip undone when the answer says it is gzipped (a get_nodes of 50 records
+    with their facts is large uncompressed)"""
     if (headers.get("Content-Encoding") or "").strip().lower() == "gzip" and body:
         unzip = zlib.decompressobj(16 + zlib.MAX_WBITS)  # bounded: an oversized answer is refused, never held whole (rule 5's guards)
         out = unzip.decompress(body, UNZIPPED_MAX)
@@ -517,11 +517,11 @@ def access_token(origin, renew=False):
 
 CALLS = {}           # tool -> [calls, seconds, the core's own seconds (Server-Timing app), bytes received] since the process
                      # began: read by pkg.hot to say where a plan's time goes, in the core or on the way
-READ_TIMEOUTS = (12, 35, 35)   # a read tool's waits, per try (tuning): a lost read (no answer at all: 18 Dec,
-# a find 41 s for 3.4 s of core time while a node was removed) is sent again after 12 s, not 35; a slow one still gets the full 35 s
-# on its resend. Reads only (is_read): a resend of one changes nothing. A plan's reads answer in 0.1-2.6 s (17-18 Dec installs)
+READ_TIMEOUTS = (12, 35, 35)   # a read tool's waits, per try (tuning): a lost read (no answer at all,
+# as while a node is removed) is sent again after 12 s, not 35; a slow one still gets the full 35 s
+# on its resend. Reads only (is_read): a resend of one changes nothing. A plan's reads answer in 0.1-2.6 s
 RPC_TIMEOUT = 35    # seconds for one /mcp answer: the core ends every transaction at 30 s, so a request with no answer by 35 s was lost
-                    # between the edge and brain-api (1-3 in 40 under load, 16 Dec) and is sent again when repeatable(): reads, and
+                    # between the edge and brain-api (a few in 100 under load) and is sent again when repeatable(): reads, and
                     # writes that carry a request_id (the core answers a resend from its receipt). It was 120 s
 
 
@@ -558,7 +558,7 @@ class Mcp:
         return self.who
 
     def open(self):
-        """initialize only. tools/list is not asked here: under load it took ~125 s for a 316 KB answer (16 Dec), past the 120 s
+        """initialize only. tools/list is not asked here: under load its answer (~300 KB) can take longer than the
         HTTP timeout, and pkg needs only the batch tool's schema from it, which capabilities() keeps per core build"""
         self.rpc("initialize", {"protocolVersion": PROTOCOL, "capabilities": {},
                                 "clientInfo": {"name": "pkg-wire", "version": "1"}})
@@ -730,8 +730,8 @@ READS = {"whoami", "find", "get_node", "get_nodes", "walk"}   # the core's read 
 # declared tool writes"), so it is asked again only with a request_id or as a dry run, as any write is
 SAFE_METHODS = {"initialize", "tools/list", "ping", "resources/list", "prompts/list",
                 "notifications/initialized"}     # the core answers every notification with nothing and keeps nothing of it
-# (core/api/mcp.py: "notifications/initialized and any other notification"), so it is sent again when lost: 18 Dec 2026, two
-# installs of a new package failed on this one message lost in the network (TimeoutError, wire.py open), as did a recheck on 17 Dec
+# (core/api/mcp.py: "notifications/initialized and any other notification"), so it is sent again when lost: else
+# an install fails on this one message lost in the network (TimeoutError, wire.py open)
 NOTIFY_TIMEOUT = 10                  # seconds for a notification's answer: the core answers it at once, with nothing (tuning)
 
 
@@ -766,7 +766,7 @@ def what_call(method, params):
 MAX_BYTES = 8 << 20     # one answer's byte budget (get_node cuts a record to its default otherwise)
 def workers_from_env(env=None):
     """VEXA_PKG_WORKERS: how many records are read at once (1..16); anything else is the default, 8. An install while people use the
-    brain runs at 2: planning is slower, their pages are not (12 Dec: a company page 6.8 s during an 8-worker install, 1.3 s after)"""
+    brain runs at 2: planning is slower, their pages are not (measured: a page took 6.8 s during an 8-worker install, 1.3 s after)"""
     raw = (os.environ if env is None else env).get("VEXA_PKG_WORKERS", "")
     return int(raw) if raw.isdigit() and 1 <= int(raw) <= 16 else 8
 
@@ -1133,7 +1133,7 @@ class LiveBrain:
 
     def release_sees(self, package):
         """[{id, version, grants}] of every PackageRelease of a package, without their bodies (a release holds its package's files,
-        ~90 KB each; Shell's 391 read whole took 13 min, 17 Dec 2026): find names the ids and versions, then each release's grants
+        ~90 KB each; a few hundred read whole take minutes): find names the ids and versions, then each release's grants
         alone, WORKERS at once. Only the release sweep reads this"""
         found = [(r["id"], as_obj(r.get("body")).get("version")) for r in pages(self.client, {
             "kind": "PackageRelease", "where": {"all": [{"path": "record.package", "op": "eq", "value": package}]},
@@ -1167,7 +1167,7 @@ class LiveBrain:
     def narrow_many(self, since, where):
         """every kind's narrow reads at once, before a plan asks for them one kind after another: since {kind: time} and
         where {kind: condition}, each find on its own client, in parallel; then every record they name in one bulk read.
-        of_kind_since and of_kind_where then answer from what this read (16 Dec: People's plan spent 85 of 100 s on them, in turn)"""
+        of_kind_since and of_kind_where then answer from what this read (asked in turn, they are most of a plan's time)"""
         todo = [("since", k, t) for k, t in since.items()] + [("where", k, json.dumps(w, sort_keys=True)) for k, w in where.items()]
         todo = [q for q in todo if json.dumps(q) not in self.log["queries"]]
         if not todo:
@@ -1201,8 +1201,8 @@ class LiveBrain:
             try:
                 node = self.client.call("get_node", {"id": record_id, "include": "facts", "fact_kinds": "package_installed",
                                                      "facts_limit": limit, "max_bytes": MAX_BYTES})
-                # max_bytes: the tool door's default (tool_get_bytes, 40,000 seeded) held two install facts of People, each with its
-                # shapes, so the last whole read fell out of sight and every kind was read whole again (People 1.46.25, 17 Dec)
+                # max_bytes: the tool door's default (tool_get_bytes, 40,000 seeded) holds two install facts of a large package, each with its
+                # shapes, so the last whole read would fall out of sight and every kind be read whole again
                 facts = node.get("facts") or []
             except Refused:
                 facts = []
@@ -1822,7 +1822,7 @@ def unpublish(op):
     """an op that only ends "all"'s see on a record (install.unpublish_superseded, on a superseded PackageRelease). It narrows who
     sees and nothing in the install reads it. Ending a see makes the core take the record's whole body out of the holder's search
     entries (core/sql/12-search.sql, search_grant), and a release's body is its package's files: tens of seconds an op, so a batch
-    holding several ran past the core's bound and write_bounded halved it down to one op a batch (base, 17 Dec 2026: 662 s)"""
+    holding several ran past the core's bound and write_bounded halved it down to one op a batch (minutes for one install)"""
     return op.get("op") == "unlink" and op.get("src") == EVERYONE and op.get("kind") in ("see", 2)
 
 

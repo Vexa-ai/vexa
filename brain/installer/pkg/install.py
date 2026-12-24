@@ -285,8 +285,8 @@ def fit_fields(fields):
 
 def fit_shape_of(content):
     """a Type's fit digest: only what fits.fits and fits.unreconciled read (its name, strict and fields). A Type edit elsewhere
-    (its view, columns, labels) changes no record's fit, so it does not send the plan to read the kind whole (UI/UX's fixed trial,
-    17 Dec 2026: 5.4 MB in 21 reads for a Type whose fields were the same)"""
+    (its view, columns, labels) changes no record's fit, so it does not send the plan to read the kind whole (measured:
+    5.4 MB in 21 reads for a Type whose fields were the same)"""
     body = json.loads(content)
     fit = {"name": body.get("name"), "strict": body.get("strict"), "fields": fit_fields(body.get("fields"))}
     return hashlib.sha256(json.dumps(fit, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
@@ -439,7 +439,7 @@ def unlanded(B, name):
 
 
 UNOWNED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "unowned.json")
-# {package folder: [what is said]}: the references of 15 Dec 2026 that nobody declares (Calendar, Billing, Meetings). They are printed at every
+# {package folder: [what is said]}: the references that nobody declares. They are printed at every
 # plan and let through; any other is refused. tests/refs_test.py holds the list to what the packages still refer to, so it only gets
 # shorter; when it is empty, the file and this exception go
 
@@ -940,9 +940,9 @@ def filed_in(record):
 def missing_grant_ops(part_seed, record, B):
     """what a part's seed names that an existing record lacks: an adopted record (a Group, a Collection kept at the running
     brain's key) gets the grants and filing its package needs, as a created one does. Never ends anything. A change its holder
-    already has through a Group it is a member of (one hop, as the core reads it: holds_change) is held, not missing: Billing's
-    identity changes billing:accounts through billing:group, and a direct grant there could only be written by a member of that
-    group, so the install was refused for a right the identity already had (Billing 1.8.0, 14 Dec 2026)."""
+    already has through a Group it is a member of (one hop, as the core reads it: holds_change) is held, not missing: a direct
+    grant there could only be written by a member of that group, so the install would be refused for a right the identity
+    already has."""
     have = {((g.get("holder") or g.get("src")), g.get("kind")) for g in record.get("grants") or [] if not g.get("until")}
     filed = filed_in(record)
     ops = []
@@ -1564,8 +1564,8 @@ def release_body(manifest, parts, B=None):
     package that uses this one compiles against exactly what is installed. With B, the files are kept against a base: the
     installed release when it holds its files whole, else the one it is kept against. files then holds only what differs
     from the base's (package.py always), same {path: sha256} the rest, read back from the base (installed_files). Whole
-    again when what differs passes half the bytes, so a reader reads at most one base (16 Dec: each Shell release
-    wrote 2.8 MB of files, two of them changed). A base is kept for good: releases are append-only, never rewritten or
+    again when what differs passes half the bytes, so a reader reads at most one base (kept whole, each release
+    of a large package writes megabytes for two changed files). A base is kept for good: releases are append-only, never rewritten or
     deleted, and one another release names as base must stay so. Every reader of a release's files goes through
     installed_files; package.py is always in files, which declared_on_brain reads directly"""
     body = {"kind": "PackageRelease", "package": manifest["package"], "version": manifest["version"],
@@ -1655,8 +1655,7 @@ def unpublish_superseded(B, manifest, keep, rep):
 def check_limits(B, parts):
     """refuses an automation the worker would refuse at load for its size: more steps or on_fail steps than the live Limits record
     (operator:limits) allows, raised by the automation's own needs only up to the record's ceilings (core automations.effective).
-    17 Dec 2026: Calendar 1.1.3 put three automations at 12 steps against 10; the install passed and the worker refused them, so
-    no calendar event made a planned call for 49 min. A brain whose record pkg cannot read is not checked here (the worker still is)"""
+    Unchecked, the install passes and the worker refuses the automation, so nothing it should do happens. A brain whose record pkg cannot read is not checked here (the worker still is)"""
     record = B.read("operator:limits")
     limits = as_dict(record["body"]) if record else {}
     values, ceilings = limits.get("values"), limits.get("ceilings") or {}

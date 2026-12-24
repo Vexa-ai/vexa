@@ -182,7 +182,7 @@ def type_body(packages, cls, package):
         check_key(cls, meta, fields, package)
 
     # no version: a Type is the shape, the version is the release's and the Installed record's. Kept in it, every bump edited every
-    # Type of the package (16 Dec: People 1.46.18 edited 16 Types, and its batch ran past the core's bound)
+    # Type of the package (for a package of many Types, a batch past the core's bound)
     body = {"kind": "Type", "name": cls.name, "package": package.line["name"]}
     if cls.doc:
         body["about"] = " ".join(cls.doc.split())
@@ -897,7 +897,6 @@ def add_behaviour(packages, package, parts, held_out=None):
             filed.append(BROKER_READS)           # broker reads the Connections it runs
         # a Connection with a hook: the broker writes each kept event as a fact on it, and the core adds a fact only for whoever may
         # change the record (08-walls fact_add), so the broker holds change there; with none, every event is refused and goes stuck
-        # (14 Dec 2026: a webhook Connection whose grant was written by hand before this)
         change = ("@seed:operator:group", BROKER) if isinstance(body.get("hook"), dict) else ("@seed:operator:group",)
         add(parts, "connections/%s.json" % body["name"], body, seed(connection_key(body["name"]), 30, see=(), change=change, inside=filed))
         connections[body["name"]] = spec.events
@@ -905,7 +904,7 @@ def add_behaviour(packages, package, parts, held_out=None):
 
     # a request on the broker's own key: the broker reads the automation and the mapping that ask for it, and nothing else here.
     # A keyless ("public") request: the broker reads only the automation that asks for it, to check it is the caller its pin names
-    # (19 Dec 2026: a keyless read was refused, undeclared_connection); see only, never change
+    # (without it a keyless read is refused, undeclared_connection); see only, never change
     service = {c.body.get("name") for c in package.connections.values() if c.body.get("auth") == "service"}
     public = {c.body.get("name") for c in package.connections.values() if c.body.get("auth") == "none"}
     broker_sees = set()
@@ -1688,8 +1687,8 @@ def compile_package(files_of, name, holder=None):
     declared = {d["key"]: d["value"] for d in package.declarations.values()}
     holds = add_groups(package, parts)
     # a Collection keyed in the key space of one of the package's own Groups is held through that Group, which the Setup holds:
-    # listed by itself, a lander who may change the Group but not the Collection (billing:accounts, change only to billing:group)
-    # is refused the whole landing (core b2_land_decls: "holds …, which the lander may not change"; Billing 1.9.0, 14 Dec 2026)
+    # listed by itself, a lander who may change the Group but not the Collection
+    # is refused the whole landing (core b2_land_decls: "holds …, which the lander may not change")
     own_groups = {group_key(package, n) for n in package.groups}
     holds += [collection_ref(packages, package, name) for name, (word, spec) in package.vocab.items()
               if word == "Collection" and collection_space(packages, package, name) not in own_groups]
