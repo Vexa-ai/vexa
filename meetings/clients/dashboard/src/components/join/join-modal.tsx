@@ -27,8 +27,6 @@ import { cn } from "@/lib/utils";
 import { getUserFriendlyError } from "@/lib/error-messages";
 import { getWebappUrl } from "@/lib/docs/webapp-url";
 import { parseMeetingInput } from "@/lib/parse-meeting-input";
-import { useAuthStore } from "@/stores/auth-store";
-import { shouldTriggerZoomOAuth, startZoomOAuth } from "@/lib/zoom-oauth-client";
 
 
 export function JoinModal() {
@@ -37,7 +35,6 @@ export function JoinModal() {
   const { setActiveMeeting } = useLiveStore();
   const { setCurrentMeeting } = useMeetingsStore();
   const { config } = useRuntimeConfig();
-  const user = useAuthStore((state) => state.user);
 
   const [meetingInput, setMeetingInput] = useState("");
   const [platform, setPlatform] = useState<Platform>("google_meet");
@@ -184,35 +181,12 @@ export function JoinModal() {
         return;
       }
 
-      if (
-        shouldTriggerZoomOAuth(error, request.platform) &&
-        request.platform === "zoom" &&
-        user?.email
-      ) {
-        try {
-          toast.info("Zoom authentication required", {
-            description:
-              "Redirecting to Zoom. Sign in with the Zoom account that owns or is allowed to use the Vexa app to avoid \"Application not found\".",
-          });
-          await startZoomOAuth({
-            userEmail: user.email,
-            pendingRequest: request,
-            returnTo: "/meetings",
-          });
-          return;
-        } catch (oauthError) {
-          toast.error("Failed to start Zoom authentication", {
-            description: (oauthError as Error).message,
-          });
-        }
-      }
-
       const { title, description } = getUserFriendlyError(error as Error);
       toast.error(title, { description });
     } finally {
       setIsSubmitting(false);
     }
-  }, [parsedInput, platform, passcode, botName, language, transcribeEnabled, authenticated, config, setActiveMeeting, setCurrentMeeting, closeModal, router, user]);
+  }, [parsedInput, platform, passcode, botName, language, transcribeEnabled, authenticated, config, setActiveMeeting, setCurrentMeeting, closeModal, router]);
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && closeModal()}>

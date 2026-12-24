@@ -35,7 +35,6 @@ The product answers calls and has no page. A person who writes no code needs one
   email in at once, unverified.
 - A token the Gateway accepted is not asked about again for 10 seconds, so a revoked key can work that long.
 - Uptime checks use `/api/health`; `/api/version` needs a session.
-- Connecting Zoom or Google Calendar can be finished only by the person who started it.
 - Each cookie has its own signing secret: `NEXTAUTH_SECRET` for Google and Microsoft sign-in, `JWT_SECRET` for emailed links
   and the admin session, at least 32 bytes long. The key to Identity signs nothing.
 - An emailed link (`src/lib/sign-in-link`) works once, for 15 minutes, in the browser that asked for it. Identity keeps the record of
@@ -157,8 +156,7 @@ set. A wrong one stops it, and its log names every one of them.
 | Session/auth | `NEXTAUTH_URL`, `JWT_SECRET`, `NEXT_PUBLIC_APP_URL` |
 | Cookie names (default `vexa-token`, `vexa-user-info`) | `VEXA_AUTH_COOKIE_NAME`, `VEXA_USER_INFO_COOKIE_NAME` |
 | Magic-link email | `SMTP_HOST` turns it on; `SMTP_USER` with `SMTP_PASS`, or neither for a relay without a login, which then needs `SMTP_FROM`; `SMTP_PORT` (587 with a login, 25 without), `SMTP_SECURE`. Sign-in mail needs the dashboard's public address: `NEXTAUTH_URL` |
-| Google OAuth | `ENABLE_GOOGLE_AUTH`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`; for the calendar `GOOGLE_OAUTH_STATE_SECRET` |
-| Zoom OAuth | `ZOOM_OAUTH_CLIENT_ID`, `ZOOM_OAUTH_CLIENT_SECRET`, `ZOOM_OAUTH_REDIRECT_URI`, `ZOOM_OAUTH_STATE_SECRET` |
+| Google OAuth | `ENABLE_GOOGLE_AUTH`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
 | Features | `VEXA_FEATURES`, the deployment's own value: `browser_bots` shows the page of bot accounts; `recording_transcribe` with `recording_retranscribe` shows "transcribe again" |
 | AI assistant | `AI_MODEL`, `AI_API_KEY`, `AI_BASE_URL` |
 | Registration policy | `ALLOW_REGISTRATIONS`, `ALLOWED_EMAIL_DOMAINS` |
