@@ -7,11 +7,7 @@ The MCP server runs as its own service and is fronted by the gateway at `/mcp` o
 Docker Compose from 0.12.18 onward**, on **Kubernetes**, and on the **hosted service** at
 `https://api.cloud.vexa.ai/mcp`.
 
-Verified against the hosted service on 2026-08-18: `initialize` returns
-`Vexa MCP Service (v0.12)` over protocol `2024-11-05`, `tools/list` returned the nine tools
-of that release, `prompts/list` returns the four prompts, and tool calls carry the caller's own credential through to
-the gateway. That is the end-to-end client proof
-[#888](https://github.com/Vexa-ai/vexa/issues/888) was waiting for.
+Every deployment serves the meeting tools below. Your client's `tools/list` is always the exact list for your key.
 
 ## What it is
 
@@ -28,8 +24,8 @@ never reaches into other services directly.
 An agent starts a session with `list_meetings`: a meeting that is `requested` or `active` has a bot in it now.
 
 The server has 18 tools of its own; the three bot-account tools at the end of the table are listed only
-when `VEXA_FEATURES` turns on `browser_bots`. `get_bot_status`, `get_recording` and `record_voice_note`
-come from the meeting service. There are also four prompts (`vexa.meeting_prep` · `vexa.during_meeting` ·
+when `VEXA_FEATURES` turns on `browser_bots`. `get_bot_status`, `get_recording`, `wait_for_signal`
+and `record_voice_note` come from the meeting service. There are also four prompts (`vexa.meeting_prep` · `vexa.during_meeting` ·
 `vexa.post_meeting` · `vexa.teams_link_help`).
 
 | Tool | Wraps |
@@ -47,6 +43,7 @@ come from the meeting service. There are also four prompts (`vexa.meeting_prep` 
 | `list_recordings` | `GET /recordings` |
 | `get_recording` | `GET /recordings/{recording_id}` |
 | `record_voice_note` | `POST /voice-notes/recorder` — answers `ui_action: open_voice_note`, for a client that can record; records nothing itself |
+| `wait_for_signal` | `GET /transcripts/{platform}/{native}/signal` — waits, in a call you may read, until somebody says "Claude", or with `notes` until something worth noting is said, instead of polling |
 | `search_transcripts` | `GET /transcripts/search` |
 | `annotate_meeting` | `POST /meetings/{platform}/{native}/annotate` (or `/meetings/{meeting_db_id}/annotate`) — sets the title and merges metadata keys |
 | `get_meeting_chat` | `GET /bots/{platform}/{native}/chat` |
