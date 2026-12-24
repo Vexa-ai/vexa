@@ -54,7 +54,7 @@ After it finishes:
   prints a new one
 - **API:** `http://YOUR_IP:8056` (the gateway — auth, routing) · docs at `/docs`
 
-To stop: `make lite-down` (data volumes are kept; `docker volume rm vexa-lite-pgdata
+To stop: `make -C meetings/shared/deploy/lite down` (data volumes are kept; `docker volume rm vexa-lite-pgdata
 vexa-lite-storagedata` to wipe). After a MinIO upgrade, startup uses the new storage and leaves
 `vexa-lite-miniodata` untouched. Old recordings do not play back until copied with the opt-in
 `make -C meetings/shared/deploy/lite migrate-storage` ([upgrade guide](../../../../shared/docs/docs/upgrade-from-minio.mdx)).
@@ -149,6 +149,7 @@ its bots' tokens and passwords stay valid. Two keys may hold the same value.
 - `Makefile` — Running the container: up, test, down
 - `entrypoint.sh` — The order of the start; each step is in `boot/`
 - `probe.sh` — Is it up? One whole journey through the gateway
+- `keep-old-files.sh` — Copies the workspaces and the Redis store out of an older container before `up` or `down` removes it
 - `storage-credentials.sh` — Mints the storage key pair into `.env`
 - `supervisord.conf` — What runs inside: one program per service
 

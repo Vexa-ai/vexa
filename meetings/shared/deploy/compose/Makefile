@@ -14,7 +14,7 @@ COMPOSE  = docker compose -p $(PROJECT) -f docker-compose.yml
 REPO_ROOT := $(abspath ../../../..)
 BOT_IMAGE ?= vexa/vexa-bot:dev
 
-.PHONY: signin-link stack-test stack-test-bot stack-test-mock stack-test-v010 provision-token up dev digest-audit down destroy help build ps logs bot _preflight _bot_check _creds_check _access _storage_note migrate-storage rotate-db-password
+.PHONY: signin-link stack-test stack-test-bot stack-test-mock stack-test-v010 provision-token up dev digest-audit down destroy help build ps logs bot _preflight _bot_check _creds_check _access _storage_note _old_install migrate-storage rotate-db-password
 
 ## provision-token — mint (idempotently) an API token on this deployment.
 ## Needs ADMIN_TOKEN (the stack admin secret). Prints ONLY the token, so it pipes into a command:
@@ -45,9 +45,10 @@ rotate-db-password:
 	 $(COMPOSE) up -d --no-build postgres; \
 	 for i in $$(seq 1 30); do $(COMPOSE) exec -T postgres pg_isready -U "$$user" -q && break; sleep 2; done; \
 	 printf "ALTER USER \"%s\" PASSWORD '%s';\n" "$$user" "$$new" \
-	   | $(COMPOSE) exec -T postgres psql -U "$$user" -d postgres -v ON_ERROR_STOP=1 -q; \
-	 $(COMPOSE) up -d --no-build; \
+	   | $(COMPOSE) exec -T postgres psql -U "$$user" -d postgres -v ON_ERROR_STOP=1 -q || exit 1; \
 	 echo "rotated the database password of $$user; the new value is in .env"
+	@$(MAKE) --no-print-directory _old_install
+	$(COMPOSE) up -d --no-build
 
 ## stack-test — the always-on gate:compose proof (brings the stack up + down itself).
 stack-test:
@@ -99,6 +100,7 @@ stack-test-client-compat:
 up:
 	@$(MAKE) --no-print-directory _preflight
 	@./mint-dev-env.sh .env
+	@$(MAKE) --no-print-directory _old_install
 	$(COMPOSE) pull
 	@_tag=$$(grep -E '^IMAGE_TAG=' .env | head -1 | cut -d= -f2- | tr -d '[:space:]'); _tag=$${_tag:-$$(grep -E '^IMAGE_TAG=' .env.example | head -1 | cut -d= -f2-)}; \
 	 echo "→ pulling the spawn-time bot image"; \
@@ -117,6 +119,7 @@ up:
 dev:
 	@$(MAKE) --no-print-directory _preflight
 	@./mint-dev-env.sh .env
+	@$(MAKE) --no-print-directory _old_install
 	IMAGE_TAG=dev $(COMPOSE) up -d --build || { $(MAKE) --no-print-directory _storage_note; exit 1; }
 	@$(MAKE) --no-print-directory _storage_note
 	@# Every remaining step must RUN and the target must exit non-zero naming EVERY gap. A missing
@@ -131,6 +134,14 @@ dev:
 	   echo "  The stack is up, but spawned bots may fail to start until every item above is resolved."; \
 	   exit 1; \
 	 fi
+
+## _old_install — stop an installation from a release with MinIO before the new storage is made, and one with a
+## published database password before anything starts (../storage/old-install.sh). OLD_RECORDINGS=leave starts
+## without the old recordings.
+OLD_RECORDINGS ?=
+_old_install:
+	@OLD_RECORDINGS="$(OLD_RECORDINGS)" DATABASE_VOLUME=$(PROJECT)_postgres-data $(REPO_ROOT)/meetings/shared/deploy/storage/old-install.sh \
+	  .env $(LEGACY_MINIO_VOLUME) $(PROJECT)_storage-data "make -C meetings/shared/deploy/compose migrate-storage" "make up"
 
 ## _storage_note — surface the latest storage WARNING or STOP without failing if logs are unavailable.
 _storage_note:

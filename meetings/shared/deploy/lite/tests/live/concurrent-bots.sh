@@ -45,7 +45,7 @@ for attempt in $(seq 1 24); do
   for p in 8001 8057; do
     code=$(X curl -s -m 3 -o /dev/null -w "%{http_code}" "http://localhost:$p/admin/users" \
            -H "X-Admin-API-Key: ${ADMIN_TOKEN:-}" 2>/dev/null || true)
-    case "$code" in 2*|4*) ADMIN_PORT=$p; break 2;; esac
+    case "$code" in 2*|401|403) ADMIN_PORT=$p; break 2;; esac
   done
   sleep 5   # admin-api is internal — no front-door probe waits for it, so this one must
 done
@@ -69,14 +69,14 @@ TOKEN=$(X curl -s -X POST "$ADMIN/admin/users/$UID_/tokens?scopes=bot,tx" \
 # ── wait for the bot route to be READY, not just routed — the v0.12.1 maiden release run
 #    failed here with POST /bots → 502: the gateway was up (front-door probes green) but
 #    meeting-api behind it was still booting. Probe the authenticated read path until it
-#    answers non-5xx so the spawns below measure the product, not startup ordering. ──
+#    answers 2xx (a 404 is a route that is not there) so the spawns below measure the product, not startup ordering. ──
 ready=""
 for i in $(seq 1 24); do
   code=$(curl -s -m 5 -o /dev/null -w "%{http_code}" "$GATEWAY/meetings" -H "X-API-Key: $TOKEN" || true)
-  case "$code" in 2*|4*) ready=1; echo "bot route ready (GET /meetings → $code, attempt $i)"; break;; esac
+  case "$code" in 2*) ready=1; echo "bot route ready (GET /meetings → $code, attempt $i)"; break;; esac
   echo "…bot route not ready yet (GET /meetings → ${code:-none}, attempt $i/24)"; sleep 5
 done
-[ -n "$ready" ] || die "meeting-api never became ready behind the gateway (GET /meetings 5xx for 120s)"
+[ -n "$ready" ] || die "meeting-api never became ready behind the gateway (GET /meetings → ${code:-none} for 120s)"
 
 # ── launch N bots concurrently (distinct synthetic meetings; the #478 failure
 #    mode fires at browser LAUNCH, before any navigation, so no admission needed) ──
@@ -87,13 +87,18 @@ done
 # a user hits with the default transcribe_enabled=true is a product issue, #502/#504.)
 X bash -c 'rm -f /var/lib/vexa-runtime/logs/*.log 2>/dev/null; true'
 ids=()
+SPAWNED="$(mktemp -d)"; trap 'rm -rf "$SPAWNED"' EXIT
 for i in $(seq 1 "$N_BOTS"); do
   mid=$(printf 'aaa-smk%02d-bot' "$i")
   curl -s -X POST "$GATEWAY/bots" -H "X-API-Key: $TOKEN" -H "Content-Type: application/json" \
-    -d "{\"platform\":\"google_meet\",\"native_meeting_id\":\"$mid\",\"bot_name\":\"Smoke-$i\",\"transcribe_enabled\":false}" >/dev/null &
+    -d "{\"platform\":\"google_meet\",\"native_meeting_id\":\"$mid\",\"bot_name\":\"Smoke-$i\",\"transcribe_enabled\":false}" -o /dev/null -w '%{http_code}' > "$SPAWNED/$mid" &
   ids+=("$mid")
 done
 wait
+for mid in "${ids[@]}"; do
+  code="$(cat "$SPAWNED/$mid")"
+  case "$code" in 2*) ;; *) die "POST /bots for $mid → ${code:-none}";; esac
+done
 echo "launched $N_BOTS bots; observing ${WINDOW}s"
 sleep "$WINDOW"
 
@@ -124,9 +129,19 @@ docker exec -i "$APP" python3 - < "$(dirname "$0")/bot_displays.py" || die "bots
 #     that starts them) may create user namespaces (tests/live/bot_browsers.py)
 docker exec -i "$APP" python3 - < "$(dirname "$0")/bot_browsers.py" || die "bots' browsers are not sandboxed"
 
-# ── cleanup (best-effort) ──
+# 4) the live view is the owner's: the stream of calls shows the person each running bot. In the one container a
+#    service that looks for another at a wrong address refuses the owner, and only the live view goes blank (#585).
+live=$(curl -s -m 20 -w '\n%{http_code}' "$GATEWAY/link/events?timeout_sec=5" -H "X-API-Key: $TOKEN" || true)
+[ "$(printf '%s' "$live" | tail -1)" = 200 ] || die "GET /link/events → $(printf '%s' "$live" | tail -1)"
 for mid in "${ids[@]}"; do
-  curl -s -X DELETE "$GATEWAY/bots/google_meet/$mid" -H "X-API-Key: $TOKEN" >/dev/null || true
+  printf '%s' "$live" | grep -q "\"$mid\"" || die "the live stream does not show bot $mid to its owner"
+done
+echo "the live stream shows its owner every bot ✓"
+
+# ── stop them: the route a person stops a bot by ──
+for mid in "${ids[@]}"; do
+  code=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE "$GATEWAY/bots/google_meet/$mid" -H "X-API-Key: $TOKEN" || true)
+  case "$code" in 2*) ;; *) die "DELETE /bots for $mid → ${code:-none}";; esac
 done
 
 echo "PASS: $N_BOTS concurrent bots launched on isolated profiles, ${WINDOW}s stable"
