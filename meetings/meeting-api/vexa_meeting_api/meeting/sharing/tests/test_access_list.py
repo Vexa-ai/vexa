@@ -230,10 +230,10 @@ def _capture(monkeypatch, landed=True):
     from vexa_meeting_api.events import bus as events
     sent = []
 
-    async def fake_publish(event_type, source_event_id, refs, *, timeout=None):
+    async def fake_deliver(event_type, source_event_id, refs, *, timeout=None):
         sent.append((event_type, source_event_id, refs))
-        return landed
-    monkeypatch.setattr(events, "publish", fake_publish)
+        return events.LANDED if landed else events.NOT_SENT
+    monkeypatch.setattr(events, "deliver", fake_deliver)
     return sent
 
 
@@ -303,6 +303,40 @@ def test_invite_mail_is_capped_per_owner_per_hour(monkeypatch):
     # without the mail, the owner can still invite and copy the link
     assert client.post(f"/meetings/{mid}/share", headers=_h(OWNER),
                        json={"mode": "restricted", "allowed_emails": ["p9@example.test"]}).status_code == 200
+
+
+def test_mails_that_did_not_land_leave_the_hourly_cap_untouched(monkeypatch):
+    from vexa_meeting_api.meeting.sharing import router as sharing
+    monkeypatch.setattr(sharing, "SHARE_MAILS_PER_OWNER_PER_HOUR", 2)
+    sent = _capture(monkeypatch, landed=False)
+    store, mid, client = _setup()
+    for i in range(3):
+        r = client.post(f"/meetings/{mid}/share", headers=_h(OWNER),
+                        json={"mode": "restricted", "allowed_emails": [f"p{i}@example.test"], "notify": True})
+        assert r.status_code == 200, r.text
+    assert len(sent) == 3
+
+
+def test_a_mail_whose_handover_timed_out_still_counts_toward_the_cap(monkeypatch):
+    """The intake may have taken a fact it did not answer in time, and then the mail goes out."""
+    import httpx
+
+    from vexa_meeting_api.meeting.sharing import router as sharing
+    monkeypatch.setattr(sharing, "SHARE_MAILS_PER_OWNER_PER_HOUR", 2)
+    monkeypatch.setenv("VEXA_FLOWS_API_URL", "http://flows.test")
+    sent = []
+
+    async def post(self, url, *args, **kwargs):
+        sent.append(url)
+        raise httpx.ReadTimeout("no answer in time")
+    monkeypatch.setattr(httpx.AsyncClient, "post", post)
+    store, mid, client = _setup()
+    answers = [client.post(f"/meetings/{mid}/share", headers=_h(OWNER),
+                           json={"mode": "restricted", "allowed_emails": [f"p{i}@example.test"], "notify": True})
+               for i in range(3)]
+    assert [r.status_code for r in answers] == [200, 200, 429]
+    assert answers[0].json()["notified"] == {"p0@example.test": False}
+    assert len(sent) == 2
 
 
 def test_a_mail_that_did_not_land_is_reported_and_the_invite_still_stands(monkeypatch):

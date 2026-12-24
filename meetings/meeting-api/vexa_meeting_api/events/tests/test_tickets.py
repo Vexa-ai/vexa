@@ -25,7 +25,12 @@ def published(monkeypatch):
         sent.append({"event_type": event_type, "source_event_id": source_event_id, "refs": refs})
         return True
 
+    async def fake_deliver(event_type, source_event_id, refs, **kw):
+        await fake(event_type, source_event_id, refs)
+        return events_mod.LANDED
+
     monkeypatch.setattr(events_mod, "publish", fake)
+    monkeypatch.setattr(events_mod, "deliver", fake_deliver)
     monkeypatch.setattr(ticket_mod, "_ticket_signer_cache", {})
     return sent
 
