@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createHmac } from "crypto";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
 import { googleStateSecret } from "@/lib/oauth-state-secret";
+import { returnPath } from "@/lib/return-path";
 import { getUserById } from "@/lib/vexa-admin-api";
 
 type CalendarOAuthStatePayload = {
@@ -70,7 +71,7 @@ export async function POST(req: NextRequest) {
     const payload: CalendarOAuthStatePayload = {
       userId: sessionUser.id,
       email,
-      returnTo: typeof returnTo === "string" && returnTo.startsWith("/") ? returnTo : "/meetings",
+      returnTo: returnPath(returnTo),
       redirectUri,
       iat: now,
       exp: now + 10 * 60,

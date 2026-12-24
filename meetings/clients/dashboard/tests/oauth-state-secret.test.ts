@@ -25,7 +25,7 @@ afterEach(() => {
   }
 });
 
-async function start(provider: "calendar" | "zoom") {
+async function start(provider: "calendar" | "zoom", body: object = {}) {
   const { POST } =
     provider === "zoom"
       ? await import("@/app/api/zoom/oauth/start/route")
@@ -33,7 +33,7 @@ async function start(provider: "calendar" | "zoom") {
   return POST(
     new NextRequest(`https://dash.example.test/api/${provider}/oauth/start`, {
       method: "POST",
-      body: "{}",
+      body: JSON.stringify(body),
     })
   );
 }
@@ -65,4 +65,24 @@ describe("the secret of the provider round trip", () => {
       expect((await start(provider)).status).toBe(500);
     }
   );
+});
+
+describe.each(["calendar", "zoom"] as const)("the way back from %s", (provider) => {
+  const wayBack = async (returnTo: unknown) => {
+    process.env.NEXTAUTH_SECRET = VALUE;
+    const { authUrl } = await (await start(provider, { returnTo })).json();
+    const [data] = new URL(authUrl).searchParams.get("state")!.split(".");
+    return JSON.parse(Buffer.from(data, "base64url").toString()).returnTo;
+  };
+
+  it.each(["/join", "/meetings/7?tab=notes#end"])("may be %s", async (path) => {
+    expect(await wayBack(path)).toBe(path);
+  });
+
+  it.each([
+    "//other.example.net", "/\\other.example.net", "/\t/other.example.net", "/\n\\other.example.net", "/.//other.example.net",
+    "https://other.example.net", "javascript:alert(1)", "", undefined, 7,
+  ])("is never %j", async (elsewhere) => {
+    expect(await wayBack(elsewhere)).toBe("/meetings");
+  });
 });
