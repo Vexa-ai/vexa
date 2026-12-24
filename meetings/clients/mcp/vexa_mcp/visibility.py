@@ -53,7 +53,7 @@ PRINCIPAL_KIND_HEADER = "x-user-principal-kind"
 
 
 def is_shared_caller(headers: Mapping[str, str]) -> bool:
-    """A caller whose answer other people read: a shared delegation, or a workspace principal (D2)."""
+    """A caller whose answer other people read: a shared delegation, or a workspace principal."""
     if str(headers.get(SHARED_HEADER) or "").strip() == "1":
         return True
     return str(headers.get(PRINCIPAL_KIND_HEADER) or "").strip() == "workspace"
@@ -137,13 +137,13 @@ def _caller_headers(server: Any) -> Mapping[str, str]:
 def install(mcp: Any, env: Optional[Mapping[str, str]] = None,
             shared_source: Optional[Callable[[], Iterable[str]]] = None) -> Policy:
     """Filter ``tools/list`` and refuse ``tools/call`` per caller. Always installed: a shared caller
-    (D3) is filtered whatever the settings say; with nothing set, nobody else is.
+    is filtered whatever the settings say; with nothing set, nobody else is.
 
     Install it INNERMOST on the call path (before the other call wrappers), so a refused call takes
     every later step exactly as a call to a tool that does not exist does."""
     policy = Policy.from_env(env, shared_source=shared_source)
     if not policy.active:
-        logger.info("mcp tool visibility: no allow/deny set; shared callers filtered (D3)")
+        logger.info("mcp tool visibility: no allow/deny set; shared callers filtered")
     registered = [t.name for t in mcp.tools]
     unknown = sorted((policy.allow | policy.deny) - set(registered))
     if unknown and policy.active:

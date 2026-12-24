@@ -53,9 +53,6 @@
           "path": "meetings/clients/mcp/vexa_mcp/config_preflight.py"
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/config_preflight.py"
-        },
-        {
           "path": "meetings/credential-broker/src/credential_broker/config_preflight.py"
         }
       ]
@@ -93,7 +90,7 @@
           "path": "meetings/credential-broker/src/credential_broker/assertion.py"
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/bot_accounts/broker_assertion.py"
+          "path": "meetings/meeting-api/vexa_meeting_api/bots/bot_accounts/broker_assertion.py"
         }
       ]
     },
@@ -110,7 +107,7 @@
           "path": "meetings/bot/modules/join/src/shared/meeting-url-redaction-vectors.json"
         },
         {
-          "path": "meetings/meeting-api/tests/fixtures/meeting-url-redaction-vectors.json"
+          "path": "meetings/meeting-api/doubles/fixtures/meeting-url-redaction-vectors.json"
         }
       ]
     },
@@ -128,7 +125,7 @@
           "path": "meetings/shared/contracts/outbound-url.v1/golden/outbound-url-vectors.json"
         },
         {
-          "path": "meetings/meeting-api/tests/fixtures/outbound-url-vectors.json"
+          "path": "meetings/meeting-api/doubles/fixtures/outbound-url-vectors.json"
         },
         {
           "path": "meetings/bot/modules/whisper/src/outbound-url-vectors.json"
@@ -149,27 +146,7 @@
           "path": "meetings/shared/contracts/outbound-url.v1/ssrf.py"
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/webhooks/ssrf.py"
-        },
-        {
           "path": "meetings/credential-broker/src/credential_broker/ssrf.py"
-        }
-      ]
-    },
-    {
-      "id": "meeting-bundle-codec",
-      "fact": "how a meeting-bundle.v1 archive and its parts archive are written and read: the path grammar, the entry and size rules, the manifest and hash checks, and the refusal codes",
-      "kind": "file-bytes",
-      "enforced": true,
-      "canonical": "meetings/shared/contracts/meeting-bundle.v1/bundle_codec.py",
-      "how_to_agree": "edit the canonical copy in the contract directory and copy it VERBATIM over every other site; the meeting-api bundle tests and validate.mjs must stay green",
-      "why": "meeting-api writes and reads the bundle, and the contract's own checks read the same codec. Two readers of one format that disagree about a path or a cap are how a bundle one side accepts lands on the other, so the codec is byte-compared with the canonical copy beside the schema.",
-      "sites": [
-        {
-          "path": "meetings/shared/contracts/meeting-bundle.v1/bundle_codec.py"
-        },
-        {
-          "path": "meetings/meeting-api/src/meeting_api/bundle/codec.py"
         }
       ]
     },
@@ -186,7 +163,7 @@
           "path": "meetings/shared/contracts/meeting-bundle.v1/meeting-bundle.schema.json"
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/bundle/meeting-bundle.schema.json"
+          "path": "meetings/meeting-api/vexa_meeting_api/outputs/bundle/meeting-bundle.schema.json"
         }
       ]
     },
@@ -225,7 +202,7 @@
           "path": "meetings/gateway/vexa_gateway/admission/identity_token.py"
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/identity_token.py"
+          "path": "meetings/meeting-api/vexa_meeting_api/doors/inbound/identity_token.py"
         },
         {
           "path": "meetings/credential-broker/src/credential_broker/identity_token.py"
@@ -248,7 +225,7 @@
           "path": "meetings/gateway/vexa_gateway/service_door/subject_ticket.py"
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/subject_ticket.py"
+          "path": "meetings/meeting-api/vexa_meeting_api/events/subject_ticket.py"
         }
       ]
     },
@@ -257,12 +234,12 @@
       "fact": "how a meeting link names its meeting (platform, native id): meeting-api's parser, read by the service door to hold a bot dispatch to the meeting a ticket names",
       "kind": "file-bytes",
       "enforced": true,
-      "canonical": "meetings/meeting-api/src/meeting_api/collector/meeting_link.py",
+      "canonical": "meetings/meeting-api/vexa_meeting_api/meeting/record/meeting_link.py",
       "how_to_agree": "edit meeting-api's meeting_link.py and copy it VERBATIM to the gateway",
       "why": "meeting-api files a bot under the (platform, native id) this parser answers; the door compares that pair with a mail ticket's `native` before it lets flows dispatch the bot. A door parser that drifted would refuse a legitimate invite's bot, or hold the ticket to a different meeting than the one the bot joins.",
       "sites": [
         {
-          "path": "meetings/meeting-api/src/meeting_api/collector/meeting_link.py"
+          "path": "meetings/meeting-api/vexa_meeting_api/meeting/record/meeting_link.py"
         },
         {
           "path": "meetings/gateway/vexa_gateway/service_door/meeting_link.py"
@@ -392,22 +369,22 @@
           "pattern": "^_CALLBACK_LABEL = b\"([^\"]+)\""
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/runtime_signature.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/doors/inbound/replay_guard.py",
           "pattern": "^_LABEL = b\"([^\"]+)\""
         }
       ]
     },
     {
       "id": "meeting-token-key-label",
-      "fact": "the purpose label the MeetingToken key is derived under: HMAC-SHA256(ADMIN_TOKEN, label)",
+      "fact": "the purpose label the MeetingToken key is derived under: HMAC-SHA256(MEETING_TOKEN_SECRET, label)",
       "kind": "literal",
       "enforced": true,
-      "canonical": "meetings/meeting-api/src/meeting_api/meeting_token.py — KEY_LABEL",
+      "canonical": "meetings/meeting-api/vexa_meeting_api/doors/inbound/meeting_token.py — KEY_LABEL",
       "how_to_agree": "a new label is a new key: change meeting-api's minter and both live-proof copies in one change, and upgrade between meetings",
       "why": "meeting-api is the only service that mints or verifies a MeetingToken, and it no longer signs one with the admin secret itself but with a key derived from it under this label. The compose recording proof and the Helm round trip mint their own tokens to drive the real upload door; a copy whose label differs mints tokens the door refuses, and the proof fails for a reason no log names. meeting-api's tests and the compose copy also pin one derivation vector.",
       "sites": [
         {
-          "path": "meetings/meeting-api/src/meeting_api/meeting_token.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/doors/inbound/meeting_token.py",
           "pattern": "^KEY_LABEL = b\"([^\"]+)\""
         },
         {
@@ -436,7 +413,7 @@
           "pattern": "^SIGNATURE_HEADER = \"([^\"]+)\""
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/runtime_signature.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/doors/inbound/replay_guard.py",
           "pattern": "^HEADER = \"([^\"]+)\""
         }
       ]
@@ -459,7 +436,7 @@
           "pattern": "^VECTOR_SIGNATURE = \"(t=[0-9]+,v2=[0-9a-f]{64})\""
         },
         {
-          "path": "meetings/meeting-api/tests/test_runtime_callback_signature.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/doors/inbound/tests/test_runtime_signature.py",
           "pattern": "^SIGNATURE = \"(t=[0-9]+,v2=[0-9a-f]{64})\""
         }
       ]
@@ -471,13 +448,13 @@
       "enforced": true,
       "canonical": "meetings/shared/contracts/transcript.v1/segment_entry.py",
       "how_to_agree": "edit the contract's segment_entry.py, then copy it VERBATIM over every vendored copy; a change to the wire also changes the StreamEntry schema, the SignedEntryVector golden and the bot's entryAuth, and re-seals",
-      "why": "meeting-api's collector checks and its tools sign the entry; the compose stack test signs the entries it injects. The test's hand copy was a third spelling of the HMAC (architecture pass 4, S43). One file, compared by bytes; the bot's TypeScript twin is held by the vector.",
+      "why": "meeting-api's collector checks and its tools sign the entry; the compose stack test signs the entries it injects. The test's hand copy was a third spelling of the HMAC. One file, compared by bytes; the bot's TypeScript twin is held by the vector.",
       "sites": [
         {
           "path": "meetings/shared/contracts/transcript.v1/segment_entry.py"
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/collector/segment_entry.py"
+          "path": "meetings/meeting-api/vexa_meeting_api/outputs/transcripts/segment_entry.py"
         },
         {
           "path": "meetings/shared/deploy/compose/tests/_segment_entry.py"
@@ -491,7 +468,7 @@
       "enforced": true,
       "canonical": "meetings/shared/contracts/session-profile.v1/session-profile.schema.json",
       "how_to_agree": "edit the contract's schema, re-seal (pnpm seal:contracts), then copy it VERBATIM over every vendored copy; both runtimes' tests read the contract's PathVectors goldens",
-      "why": "An authenticated bot restores only the profile's paths (@vexa/remote-browser, in the bot image) and meeting-api stores only the profile's paths from a write-back (session_profile, in the meeting-api image). Two images and two languages, no shared module, so each reads its own copy of the sealed schema's $defs.SessionProfile, and this fact makes the three files one (architecture pass 6, S62). The two path matchers are held by the contract's PathVectors instead, because a byte comparison across languages means nothing.",
+      "why": "An authenticated bot restores only the profile's paths (@vexa/remote-browser, in the bot image) and meeting-api stores only the profile's paths from a write-back (session_profile, in the meeting-api image). Two images and two languages, no shared module, so each reads its own copy of the sealed schema's $defs.SessionProfile, and this fact makes the three files one. The two path matchers are held by the contract's PathVectors instead, because a byte comparison across languages means nothing.",
       "sites": [
         {
           "path": "meetings/shared/contracts/session-profile.v1/session-profile.schema.json"
@@ -500,7 +477,7 @@
           "path": "meetings/bot/modules/remote-browser/src/session-profile.v1.schema.json"
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/session_profile/session-profile.v1.schema.json"
+          "path": "meetings/meeting-api/vexa_meeting_api/bots/session_profile/session-profile.v1.schema.json"
         }
       ]
     },
@@ -522,7 +499,7 @@
           "pattern": "vector\\.sig === '([0-9a-f]{64})'"
         },
         {
-          "path": "meetings/meeting-api/tests/test_segment_entry_auth.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/outputs/transcripts/tests/test_segment_entry_signed.py",
           "pattern": "assert sig == \"([0-9a-f]{64})\""
         }
       ]
@@ -532,20 +509,20 @@
       "fact": "the key of the per-meeting transcript feed, tc:meeting:{meeting row id} (transcript.v1 FeedEntry)",
       "kind": "literal",
       "enforced": true,
-      "canonical": "meetings/meeting-api/src/meeting_api/collector/ingest.py — _transcript_stream (the collector is the feed's only writer)",
+      "canonical": "meetings/meeting-api/vexa_meeting_api/outputs/transcripts/ingest.py — _transcript_stream (the collector is the feed's only writer)",
       "how_to_agree": "rename the key in every reader and the writer in one change, and in transcript.v1's FeedEntry",
-      "why": "The collector writes the feed and agent-api acts on it: the watcher registers and ends meetings from it, the live view and the admin panel read it, and meeting-api's erase paths delete it. A reader that spells the key differently sees an empty feed and nothing says why (architecture pass 4, S50). The eval replay tools also spell it; they are tools, not product, and are not sites.",
+      "why": "The collector writes the feed and agent-api acts on it: the watcher registers and ends meetings from it, the live view and the admin panel read it, and meeting-api's erase paths delete it. A reader that spells the key differently sees an empty feed and nothing says why. The eval replay tools also spell it; they are tools, not product, and are not sites.",
       "sites": [
         {
-          "path": "meetings/meeting-api/src/meeting_api/collector/ingest.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/outputs/transcripts/ports.py",
           "pattern": "f\"(tc:meeting:)\\{[a-z_]+\\}\""
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/collector/ports.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/outputs/transcripts/ingest.py",
           "pattern": "f\"(tc:meeting:)\\{[a-z_]+\\}\""
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/lifecycle/mount.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/bots/lifecycle/callbacks/announce.py",
           "pattern": "f\"(tc:meeting:)\\{[a-z_]+\\}\"",
           "all": true,
           "note": "the erase paths"
@@ -554,7 +531,7 @@
     },
     {
       "id": "placeholder-secrets",
-      "fact": "the published placeholder values a deployment's internal secret must never still hold (F95)",
+      "fact": "the published placeholder values a deployment's internal secret must never still hold",
       "kind": "set",
       "enforced": true,
       "canonical": "meetings/gateway/vexa_gateway/config.v1.json — INTERNAL_API_SECRET's forbidden_values",
@@ -576,11 +553,11 @@
           "note": "every forbidden_values list on a secret row of this contract must be the same list; the DB_PASSWORD row carries database-password-placeholders instead, and the ADMIN_API_TOKEN row admin-token-placeholders"
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/config.v1.json",
-          "pattern": "\"key\"\\s*:\\s*\"(?!DB_PASSWORD\"|ADMIN_TOKEN\")[A-Z0-9_]+\"[^{}]*?\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]",
+          "path": "meetings/meeting-api/vexa_meeting_api/machinery/infra/config.v1.json",
+          "pattern": "\"key\"\\s*:\\s*\"(?!DB_PASSWORD\"|MEETING_TOKEN_SECRET\"|BOT_REDIS_PASSWORD_SECRET\")[A-Z0-9_]+\"[^{}]*?\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]",
           "flags": "m",
           "all": true,
-          "note": "every forbidden_values list on a secret row of this contract must be the same list; the DB_PASSWORD row carries database-password-placeholders instead, and the ADMIN_TOKEN row admin-token-placeholders"
+          "note": "every forbidden_values list on a secret row of this contract must be the same list; the DB_PASSWORD row carries database-password-placeholders instead, and the MEETING_TOKEN_SECRET and BOT_REDIS_PASSWORD_SECRET rows admin-token-placeholders, since an upgrade gives them the admin key's value"
         },
         {
           "path": "meetings/runtime/vexa_runtime/service/config.v1.json",
@@ -604,15 +581,17 @@
       "enforced": true,
       "canonical": "meetings/identity/vexa_identity/config.v1.json — ADMIN_API_TOKEN (the key's owner; its boot preflight refuses these)",
       "how_to_agree": "one list for one key under three names: a published value found for the admin key joins every site in one change",
-      "why": "The admin key mints an API key for any user, and meeting-api derives the MeetingToken key from it. It shipped as dev-admin-token in compose's .env.example and as CHANGE_ME in the chart's values, and CI, the dashboard harness, the test chart values and the old docs carried more literals; none of them refused anywhere, because the three declarations only carried the internal-secret placeholders. admin-api and meeting-api refuse the declared values at boot (flows does not hold the key), the chart refuses an explicit secrets.adminApiToken on the same list and replaces a release Secret still holding one, and mint-dev-env.sh replaces one found in .env. Four copies of one list drift unless they are held together; a value one of them accepts and another refuses is a stack that boots half-way.",
+      "why": "The admin key mints an API key for any user, and on an upgrade the two keys meeting-api derives bot credentials from hold its value. It shipped as dev-admin-token in compose's .env.example and as CHANGE_ME in the chart's values, and CI, the dashboard harness, the test chart values and the old docs carried more literals; none of them refused anywhere, because the three declarations only carried the internal-secret placeholders. admin-api and meeting-api refuse the declared values at boot (flows does not hold the key), the chart refuses an explicit secrets.adminApiToken on the same list and replaces a release Secret still holding one, and mint-dev-env.sh replaces one found in .env. Four copies of one list drift unless they are held together; a value one of them accepts and another refuses is a stack that boots half-way.",
       "sites": [
         {
           "path": "meetings/identity/vexa_identity/config.v1.json",
           "pattern": "\"key\"\\s*:\\s*\"ADMIN_API_TOKEN\"[^{}]*?\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]"
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/config.v1.json",
-          "pattern": "\"key\"\\s*:\\s*\"ADMIN_TOKEN\"[^{}]*?\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]"
+          "path": "meetings/meeting-api/vexa_meeting_api/machinery/infra/config.v1.json",
+          "pattern": "\"key\"\\s*:\\s*\"(?:MEETING_TOKEN_SECRET|BOT_REDIS_PASSWORD_SECRET)\"[^{}]*?\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]",
+          "flags": "m",
+          "all": true
         },
         {
           "path": "meetings/shared/deploy/helm/charts/vexa/templates/secret.yaml",
@@ -658,7 +637,7 @@
           "flags": "m"
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/config.v1.json",
+          "path": "meetings/meeting-api/vexa_meeting_api/machinery/infra/config.v1.json",
           "pattern": "\"key\"\\s*:\\s*\"DB_PASSWORD\"[^{}]*?\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]",
           "flags": "m"
         },
@@ -728,7 +707,7 @@
       "enforced": true,
       "canonical": "meetings/shared/deploy/compose/docker-compose.yml — the redis service's refusal",
       "how_to_agree": "add a placeholder to placeholder-secrets and every extended list follows; a Redis-only value is added here",
-      "why": "Compose's redis refuses to start on a published password, from a list of its own that had drifted from the base placeholder list (architecture pass 4, S53). One site today; `extends` holds it to the base.",
+      "why": "Compose's redis refuses to start on a published password, from a list of its own that had drifted from the base placeholder list. One site today; `extends` holds it to the base.",
       "sites": [
         {
           "path": "meetings/shared/deploy/compose/docker-compose.yml",
@@ -750,7 +729,7 @@
           "pattern": "\"key\":\\s*\"([A-Za-z_]*FLOWS[A-Za-z_]*URL)\""
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/config.v1.json",
+          "path": "meetings/meeting-api/vexa_meeting_api/machinery/infra/config.v1.json",
           "pattern": "\"key\":\\s*\"([A-Za-z_]*FLOWS[A-Za-z_]*URL)\""
         }
       ]
@@ -771,7 +750,7 @@
           "pattern": "\"key\": \"INTERNAL_API_SECRET\",\\s*\\n\\s*\"class\": \"([a-z-]+)\""
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/config.v1.json",
+          "path": "meetings/meeting-api/vexa_meeting_api/machinery/infra/config.v1.json",
           "pattern": "\"key\": \"INTERNAL_API_SECRET\",\\s*\\n\\s*\"class\": \"([a-z-]+)\""
         }
       ],
@@ -780,7 +759,7 @@
         {
           "value": "defaulted",
           "sites": [
-            "meetings/meeting-api/src/meeting_api/config.v1.json"
+            "meetings/meeting-api/vexa_meeting_api/machinery/infra/config.v1.json"
           ]
         },
         {
@@ -801,13 +780,9 @@
       "why": "Fourteen production declarations of one concept, in five packages and two languages, plus a shell script. Nothing compares them and the survey found six distinct memberships. DELIBERATELY EXCLUDED as different questions, not copies of this one: `reconcile._PRE_ACTIVE_STATUSES` (before-active, not live), `reconcile._LIVENESS_GATED` (which rows the liveness sweep may touch), `collector/app._FSM_OWNED_STATUSES` (includes terminals) and `meeting.tsx` BADGE_STATUSES (rendering). Naming the exclusions here is the point: a manifest that quietly folded them in would be asserting a unification nobody decided.",
       "sites": [
         {
-          "path": "meetings/meeting-api/src/meeting_api/statuses.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/meeting/tables/statuses.py",
           "pattern": "BOT_RUNNING_STATUSES = frozenset\\(\\{([^}]*)\\}",
           "note": "meeting-api's one set: the intent route, the auto-join sweep, reconciliation, the live feed, the bundle export and the transcript import all read it"
-        },
-        {
-          "path": "meetings/meeting-api/src/meeting_api/bot_spawn/service.py",
-          "pattern": "_ACTIVE_STATUSES = \\(([^)]*)\\)"
         },
         {
           "path": "meetings/identity/vexa_identity/schema/models.py",
@@ -816,30 +791,23 @@
           "note": "the SQL index predicate, written twice in this file (two indexes) — both must be the same predicate"
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/sessions/models.py",
-          "pattern": "text\\(\\s*\"\\(status IN \\(([^)]*)\\)",
-          "all": true,
-          "note": "the mirror of the admin-api predicate; sessions/models.py states it must stay verbatim-equal to the query's ORDER BY or the planner will not substitute the index"
+          "path": "meetings/shared/library/vexa_shared/meeting_tables/index_texts.py",
+          "pattern": "LISTED_FIRST_STATUSES = \\(([^)]*)\\)",
+          "note": "the same predicate; the indexes and the list query take its text from here"
         }
       ],
       "answers": [
         {
           "value": "active · awaiting_admission · joining · needs_help · needs_human_help · requested · stopping",
           "sites": [
-            "meetings/meeting-api/src/meeting_api/statuses.py"
+            "meetings/meeting-api/vexa_meeting_api/meeting/tables/statuses.py"
           ]
         },
         {
           "value": "active · awaiting_admission · joining · requested · scheduled · stopping",
           "sites": [
             "meetings/identity/vexa_identity/schema/models.py",
-            "meetings/meeting-api/src/meeting_api/sessions/models.py"
-          ]
-        },
-        {
-          "value": "active · awaiting_admission · joining · requested · stopping",
-          "sites": [
-            "meetings/meeting-api/src/meeting_api/bot_spawn/service.py"
+            "meetings/shared/library/vexa_shared/meeting_tables/index_texts.py"
           ]
         }
       ]
@@ -872,15 +840,11 @@
       "fact": "how many digits a Teams short meeting id (teams.microsoft.com/meet/<id>) may have",
       "kind": "literal",
       "enforced": true,
-      "canonical": "meetings/meeting-api/src/meeting_api/bot_spawn/service.py — _TEAMS_SHORT_ID (the server that spawns the bot decides what a Teams meeting is)",
+      "canonical": "meetings/meeting-api/vexa_meeting_api/bots/spawn/steps/meeting_url.py — _TEAMS_SHORT_ID (the server that spawns the bot decides what a Teams meeting is)",
       "how_to_agree": "change the length in all three parsers in one change",
       "decided": "10 to 16 digits: the browser extension now accepts the lengths meeting-api and the MCP's link parser accept, so a link the server takes is one the extension recognises (coordinator, 2026-10-09). Widened to 10 to 17 on 2026-10-28: prod showed 17-digit ids handed out as /meet/<id> that joined, while every bare 16/17-digit id built onto /l/meetup-join/ ended on the Microsoft sign-in page (reliability concern).",
-      "why": "Three parsers in three packages and two languages decide whether a URL is a Teams meeting; nothing compared them and they already disagree at 16 digits (architecture pass 3, S4).",
+      "why": "Three parsers in three packages and two languages decide whether a URL is a Teams meeting; nothing compared them and they already disagree at 16 digits.",
       "sites": [
-        {
-          "path": "meetings/meeting-api/src/meeting_api/bot_spawn/service.py",
-          "pattern": "_TEAMS_SHORT_ID = re\\.compile\\(r\"\\^\\\\d\\{(\\d+,\\d+)\\}\\$\"\\)"
-        },
         {
           "path": "meetings/clients/mcp/vexa_mcp/link_parser.py",
           "pattern": "/meet/\\(\\\\d\\{(\\d+,\\d+)\\}\\)",
@@ -892,6 +856,10 @@
           "pattern": "\\\\/meet\\\\/\\(\\\\d\\{(\\d+,\\d+)\\}\\)",
           "all": true,
           "note": "the path and the hash forms"
+        },
+        {
+          "path": "meetings/meeting-api/vexa_meeting_api/bots/spawn/steps/meeting_url.py",
+          "pattern": "_TEAMS_SHORT_ID = re\\.compile\\(r\"\\^\\\\d\\{(\\d+,\\d+)\\}\\$\"\\)"
         }
       ]
     },
@@ -900,12 +868,12 @@
       "fact": "the Teams meeting URLs meeting-api's link parser and the browser extension must key alike (platform, native_meeting_id), with each divergence named",
       "kind": "file-bytes",
       "enforced": true,
-      "canonical": "meetings/meeting-api/tests/fixtures/teams-native-id-vectors.json",
+      "canonical": "meetings/meeting-api/doubles/fixtures/teams-native-id-vectors.json",
       "how_to_agree": "edit the meeting-api copy and copy it VERBATIM over the extension's; the meeting-api and extension suites must stay green",
       "why": "The extension keys a Teams tab's session by the id it reads from the URL, and meeting-api keys the same meeting from a pasted link; a URL the two key differently splits one meeting in two. Python and TypeScript share no module, so both suites read one vector table (the meeting-url-redaction-vectors pattern) and this fact keeps the copies one table.",
       "sites": [
         {
-          "path": "meetings/meeting-api/tests/fixtures/teams-native-id-vectors.json"
+          "path": "meetings/meeting-api/doubles/fixtures/teams-native-id-vectors.json"
         },
         {
           "path": "meetings/clients/extension/src/teams-native-id-vectors.json"
@@ -919,7 +887,7 @@
       "enforced": true,
       "canonical": "meetings/shared/contracts/identity.v1/identity.schema.json — Scope",
       "how_to_agree": "a new scope is an identity.v1 change; every list here moves in the same change",
-      "why": "identity mints and validates keys with these scopes, the gateway refuses a route that names another, and the terminal offers and checks them when a person mints a key. Spelled seven times in four places; a scope one list has and another lacks is a key nobody can mint, or a route no key can call, that reads like a decision (architecture pass 4, N50/N51).",
+      "why": "identity mints and validates keys with these scopes, the gateway refuses a route that names another, and the terminal offers and checks them when a person mints a key. Spelled seven times in four places; a scope one list has and another lacks is a key nobody can mint, or a route no key can call, that reads like a decision.",
       "sites": [
         {
           "path": "meetings/shared/contracts/identity.v1/identity.schema.json",
@@ -953,7 +921,7 @@
       "enforced": true,
       "canonical": "meetings/shared/contracts/routes.v1/routes.schema.json — Route.method",
       "how_to_agree": "change the schema and the loader together",
-      "why": "routes.v1 is the sealed statement of what a manifest may say; route_table/manifest.py is what the gateway refuses at boot. A vocabulary the two spell differently is a manifest the gate passes and the edge refuses, or the reverse (architecture pass 4, N50).",
+      "why": "routes.v1 is the sealed statement of what a manifest may say; route_table/manifest.py is what the gateway refuses at boot. A vocabulary the two spell differently is a manifest the gate passes and the edge refuses, or the reverse.",
       "sites": [
         {
           "path": "meetings/shared/contracts/routes.v1/routes.schema.json",
@@ -973,7 +941,7 @@
       "enforced": true,
       "canonical": "meetings/shared/contracts/mcp.tools.v1/mcp.tools.schema.json — Manifest.domain",
       "how_to_agree": "membership is closed: a new domain is an mcp.tools.v1 change and an assembler change, in one change",
-      "why": "mcp.tools.v1 is the sealed statement of what a manifest may say, including a private deployment's mounted one; manifest.py is what the MCP refuses at boot. A vocabulary the two spell differently is a manifest the gate passes and the edge refuses, or the reverse (architecture pass 4, N50).",
+      "why": "mcp.tools.v1 is the sealed statement of what a manifest may say, including a private deployment's mounted one; manifest.py is what the MCP refuses at boot. A vocabulary the two spell differently is a manifest the gate passes and the edge refuses, or the reverse.",
       "sites": [
         {
           "path": "meetings/shared/contracts/mcp.tools.v1/mcp.tools.schema.json",
@@ -1001,7 +969,7 @@
       "enforced": true,
       "canonical": "meetings/shared/contracts/mcp.tools.v1/mcp.tools.schema.json — Tool.identity",
       "how_to_agree": "change the schema and the assembler together",
-      "why": "mcp.tools.v1 is the sealed statement of what a manifest may say, including a private deployment's mounted one; manifest.py is what the MCP refuses at boot. A vocabulary the two spell differently is a manifest the gate passes and the edge refuses, or the reverse (architecture pass 4, N50).",
+      "why": "mcp.tools.v1 is the sealed statement of what a manifest may say, including a private deployment's mounted one; manifest.py is what the MCP refuses at boot. A vocabulary the two spell differently is a manifest the gate passes and the edge refuses, or the reverse.",
       "sites": [
         {
           "path": "meetings/shared/contracts/mcp.tools.v1/mcp.tools.schema.json",
@@ -1021,7 +989,7 @@
       "enforced": true,
       "canonical": "meetings/shared/contracts/mcp.tools.v1/mcp.tools.schema.json — Tool.auth",
       "how_to_agree": "change the schema and the assembler together",
-      "why": "mcp.tools.v1 is the sealed statement of what a manifest may say, including a private deployment's mounted one; manifest.py is what the MCP refuses at boot. A vocabulary the two spell differently is a manifest the gate passes and the edge refuses, or the reverse (architecture pass 4, N50).",
+      "why": "mcp.tools.v1 is the sealed statement of what a manifest may say, including a private deployment's mounted one; manifest.py is what the MCP refuses at boot. A vocabulary the two spell differently is a manifest the gate passes and the edge refuses, or the reverse.",
       "sites": [
         {
           "path": "meetings/shared/contracts/mcp.tools.v1/mcp.tools.schema.json",
@@ -1041,7 +1009,7 @@
       "enforced": true,
       "canonical": "meetings/shared/contracts/mcp.tools.v1/mcp.tools.schema.json — Route.method",
       "how_to_agree": "change the schema and the assembler together",
-      "why": "mcp.tools.v1 is the sealed statement of what a manifest may say, including a private deployment's mounted one; manifest.py is what the MCP refuses at boot. A vocabulary the two spell differently is a manifest the gate passes and the edge refuses, or the reverse (architecture pass 4, N50).",
+      "why": "mcp.tools.v1 is the sealed statement of what a manifest may say, including a private deployment's mounted one; manifest.py is what the MCP refuses at boot. A vocabulary the two spell differently is a manifest the gate passes and the edge refuses, or the reverse.",
       "sites": [
         {
           "path": "meetings/shared/contracts/mcp.tools.v1/mcp.tools.schema.json",
@@ -1061,7 +1029,7 @@
       "enforced": true,
       "canonical": "meetings/shared/contracts/mcp.tools.v1/mcp.tools.schema.json — CredentialArgument",
       "how_to_agree": "change the schema and the assembler together",
-      "why": "mcp.tools.v1 is the sealed statement of what a manifest may say, including a private deployment's mounted one; manifest.py is what the MCP refuses at boot. A vocabulary the two spell differently is a manifest the gate passes and the edge refuses, or the reverse (architecture pass 4, N50). This list is what keeps a credential out of a tool's argument list, and so out of every transcript.",
+      "why": "mcp.tools.v1 is the sealed statement of what a manifest may say, including a private deployment's mounted one; manifest.py is what the MCP refuses at boot. A vocabulary the two spell differently is a manifest the gate passes and the edge refuses, or the reverse. This list is what keeps a credential out of a tool's argument list, and so out of every transcript.",
       "sites": [
         {
           "path": "meetings/shared/contracts/mcp.tools.v1/mcp.tools.schema.json",
@@ -1079,16 +1047,16 @@
       "fact": "the stream a meeting bot appends its transcript to, as the bot writes it, the collector reads it and the bot's Redis user is granted it",
       "kind": "literal",
       "enforced": true,
-      "canonical": "meetings/meeting-api/src/meeting_api/collector/ingest.py — STREAM_NAME",
+      "canonical": "meetings/meeting-api/vexa_meeting_api/outputs/transcripts/stream_worker.py — STREAM_NAME",
       "how_to_agree": "rename it in the bot, the collector and the grant in one change",
-      "why": "The bot's Redis user is granted exactly this key (bot_spawn/workload_redis.py). A rename on one side is a NOPERM at runtime or an empty collector, and each side's tests check only themselves (architecture pass 4, S51).",
+      "why": "The bot's Redis user is granted exactly this key (bot_spawn/workload_redis.py). A rename on one side is a NOPERM at runtime or an empty collector, and each side's tests check only themselves.",
       "sites": [
         {
-          "path": "meetings/meeting-api/src/meeting_api/collector/ingest.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/outputs/transcripts/stream_worker.py",
           "pattern": "^STREAM_NAME = \"([^\"]+)\""
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/bot_spawn/workload_redis.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/bots/spawn/workload_redis.py",
           "pattern": "^TRANSCRIPT_STREAM = \"([^\"]+)\""
         },
         {
@@ -1102,16 +1070,12 @@
       "fact": "the live channel a meeting bot publishes on, tc:meeting:{meeting id}:mutable, as the bot, the collector and the bot's Redis grant spell it",
       "kind": "literal",
       "enforced": true,
-      "canonical": "meetings/meeting-api/src/meeting_api/collector/ingest.py — _mutable_channel",
+      "canonical": "meetings/meeting-api/vexa_meeting_api/outputs/transcripts/ingest.py — _mutable_channel",
       "how_to_agree": "rename it in the bot, the collector, the gateway's /ws fan-in and the grant in one change",
-      "why": "The grant names the channel by literal; the bot and the collector build it from a template. Each pattern requires the ':mutable' suffix and captures the prefix, so a change to either part fails here (architecture pass 4, S51).",
+      "why": "The grant names the channel by literal; the bot and the collector build it from a template. Each pattern requires the ':mutable' suffix and captures the prefix, so a change to either part fails here.",
       "sites": [
         {
-          "path": "meetings/meeting-api/src/meeting_api/collector/ingest.py",
-          "pattern": "f\"(tc:meeting:)\\{[a-z_]+\\}:mutable\""
-        },
-        {
-          "path": "meetings/meeting-api/src/meeting_api/bot_spawn/workload_redis.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/bots/spawn/workload_redis.py",
           "pattern": "f\"&(tc:meeting:)\\{[a-z_]+\\}:mutable\""
         },
         {
@@ -1122,6 +1086,10 @@
           "path": "meetings/gateway/vexa_gateway/forward/multiplex.py",
           "pattern": "f\"(tc:meeting:)\\{[a-z_]+\\}:mutable\"",
           "note": "the /ws fan-in"
+        },
+        {
+          "path": "meetings/meeting-api/vexa_meeting_api/outputs/transcripts/ingest.py",
+          "pattern": "f\"(tc:meeting:)\\{[a-z_]+\\}:mutable\""
         }
       ]
     },
@@ -1130,21 +1098,21 @@
       "fact": "the channel a meeting bot takes acts.v1 commands from, bot_commands:meeting:{meeting id}",
       "kind": "literal",
       "enforced": true,
-      "canonical": "meetings/meeting-api/src/meeting_api/lifecycle/stop.py — the publisher",
+      "canonical": "meetings/meeting-api/vexa_meeting_api/bots/commands/channel.py — the publisher",
       "how_to_agree": "rename it in the publisher, the bot and the grant in one change",
-      "why": "meeting-api publishes on it, the bot subscribes, and the bot's Redis user is granted it by literal (architecture pass 4, S51).",
+      "why": "meeting-api publishes on it, the bot subscribes, and the bot's Redis user is granted it by literal.",
       "sites": [
         {
-          "path": "meetings/meeting-api/src/meeting_api/lifecycle/stop.py",
-          "pattern": "return f\"(bot_commands:meeting:)\\{[a-z_]+\\}\""
-        },
-        {
-          "path": "meetings/meeting-api/src/meeting_api/bot_spawn/workload_redis.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/bots/spawn/workload_redis.py",
           "pattern": "f\"&(bot_commands:meeting:)\\{[a-z_]+\\}\""
         },
         {
           "path": "meetings/bot/src/config/contracts.ts",
           "pattern": "`(bot_commands:meeting:)\\$\\{[a-zA-Z_]+\\}`"
+        },
+        {
+          "path": "meetings/meeting-api/vexa_meeting_api/bots/commands/channel.py",
+          "pattern": "return f\"(bot_commands:meeting:)\\{[a-z_]+\\}\""
         }
       ]
     },
@@ -1153,12 +1121,12 @@
       "fact": "the Redis commands a meeting bot's user is granted",
       "kind": "set",
       "enforced": true,
-      "canonical": "meetings/meeting-api/src/meeting_api/bot_spawn/workload_redis.py — BOT_COMMANDS",
+      "canonical": "meetings/meeting-api/vexa_meeting_api/bots/spawn/workload_redis.py — BOT_COMMANDS",
       "how_to_agree": "change the grant and invocation.v1's statement of it in one change",
-      "why": "invocation.v1 tells an operator exactly what a bot's Redis credential reaches; the grant is the truth, and the contract may not promise less or more (architecture pass 4, S45/S51).",
+      "why": "invocation.v1 tells an operator exactly what a bot's Redis credential reaches; the grant is the truth, and the contract may not promise less or more.",
       "sites": [
         {
-          "path": "meetings/meeting-api/src/meeting_api/bot_spawn/workload_redis.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/bots/spawn/workload_redis.py",
           "pattern": "^BOT_COMMANDS = \\(([^)]*)\\)"
         },
         {
@@ -1174,7 +1142,7 @@
       "enforced": true,
       "canonical": "meetings/runtime/vexa_runtime/backends/k8s/backend.py — MANAGED_LABEL",
       "how_to_agree": "rename it in both backends and every NetworkPolicy in one change",
-      "why": "The runtime stamps it and the chart's policies select on it. A rename on one side leaves spawned Pods outside every workload policy, silently, and only under an enforcing CNI, which CI does not have (architecture pass 4, S54).",
+      "why": "The runtime stamps it and the chart's policies select on it. A rename on one side leaves spawned Pods outside every workload policy, silently, and only under an enforcing CNI, which CI does not have.",
       "sites": [
         {
           "path": "meetings/runtime/vexa_runtime/backends/k8s/pod.py",
@@ -1223,12 +1191,12 @@
       "fact": "the version a service reports: the product release it is built from",
       "kind": "file-bytes",
       "enforced": true,
-      "canonical": "meetings/meeting-api/src/meeting_api/release_version.py",
-      "how_to_agree": "run `node shared/checks/release/version.mjs set <version>`, which writes the number into every copy; edit any other line of meetings/meeting-api/src/meeting_api/release_version.py and copy it VERBATIM over the others",
+      "canonical": "meetings/meeting-api/vexa_meeting_api/release_version.py",
+      "how_to_agree": "run `node shared/checks/release/version.mjs set <version>`, which writes the number into every copy; edit any other line of meetings/meeting-api/vexa_meeting_api/release_version.py and copy it VERBATIM over the others",
       "why": "A service image carries the service's own source and not the repository root, so no service can read VERSION at run time; the module is vendored into each service that reports a version (ADR-0044) and shared/checks/release/version.mjs writes them all.",
       "sites": [
         {
-          "path": "meetings/meeting-api/src/meeting_api/release_version.py"
+          "path": "meetings/meeting-api/vexa_meeting_api/release_version.py"
         },
         {
           "path": "meetings/transcription/vexa_transcription/version.py"

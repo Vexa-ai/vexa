@@ -4,7 +4,7 @@ RED→GREEN on one stack, one user, one native_meeting_id:
 
   RED   (negative control): the stack boots with NO TRANSCRIPTION_SERVICE_URL env. A default
         (transcription-on) POST /bots must be refused 503 with the typed reason — AND must leave
-        NO meeting row behind (the review's finding 1: the gate fires BEFORE the DB write, so a
+        NO meeting row behind (the gate fires BEFORE the DB write, so a
         refused spawn cannot orphan a `requested` row whose retry would 409 on the dedup guard).
 
   GREEN: configure STT through the SAME endpoint the wizard's Settings→Models surface calls —

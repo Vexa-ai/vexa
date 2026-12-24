@@ -195,7 +195,7 @@ def test_an_upload_is_stored_without_its_metadata(as_person):
     assert has_metadata(BYTES[(47, "upload")]) == []
 
 
-# ── no route lets one person touch another's photo (review item 4) ──────────────────────────────
+# ── no route lets one person touch another's photo ──────────────────────────────────────────────
 def test_put_naming_another_user_is_refused_and_their_photo_untouched(as_person):
     SHARED[48] = {"upload": {"content_type": "image/png", "sha256": "c" * 64}}
     BYTES[(48, "upload")] = png()
@@ -265,7 +265,7 @@ def test_a_google_signin_with_a_caller_url_is_refused(client, asked):
 
 
 def test_the_internal_door_takes_no_bytes(client, asked):
-    """Review item 2: holding the internal secret is not a way to put a picture on somebody."""
+    """Holding the internal secret is not a way to put a picture on somebody."""
     r = client.put("/internal/users/47/signin-photo", headers={"X-Internal-Secret": SECRET},
                    json={"provider": "microsoft", "data": "data:image/jpeg;base64," + _b64(jpeg())})
     assert r.status_code == 422

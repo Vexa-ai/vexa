@@ -9,9 +9,9 @@
  *
  * Model-free: a SCRIPTED sequence of Whisper results drives `handleTranscriptionResult` directly
  * (no audio, no timers, no model); we record every `onSegmentPending` emission and assert per-id
- * monotonic growth. Mirrors mixed-pipeline/src/confirm-loop.golden.test.ts for the per-channel lane.
+ * monotonic growth. Mirrors mixed-pipeline/src/transcriber/tests/confirm-loop.golden.test.ts for the per-channel lane.
  *
- *   tsx src/confirm-loop.golden.test.ts
+ *   tsx src/speaker-streams/tests/confirm-loop.golden.test.ts
  */
 import { SpeakerStreamManager } from '../manager.js';
 

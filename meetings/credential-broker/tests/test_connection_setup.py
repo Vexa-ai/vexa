@@ -1,5 +1,5 @@
 """Prepared setups: a caller (often the agent) proposes, only a human save activates — and the first
-save to a host the human has not approved must name that host back (M3)."""
+save to a host the human has not approved must name that host back."""
 import json
 from unittest.mock import MagicMock, patch
 

@@ -1,5 +1,5 @@
 /**
- * Transcript gaps — the last hop of "no audio loss without a record" (prod-cutover R4).
+ * Transcript gaps — the last hop of "no audio loss without a record".
  *
  * Every lane records the stretches of captured audio it will never transcribe (a window the STT
  * refused past its retries, the held-audio bound, a lane closed with audio still owed) as

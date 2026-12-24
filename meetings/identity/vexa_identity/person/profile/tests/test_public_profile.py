@@ -295,7 +295,7 @@ def test_the_internal_email_verified_door_records_it_and_takes_the_secret(monkey
     assert ok[proof.VERIFY_KEY]["method"] == "admin_email"
 
 
-# ── company verification is bound and lapses (review 2026-10-16) ──────────────────────────────
+# ── company verification is bound and lapses ──────────────────────────────────────────────────
 def _verified_by_email(email="a@acme-corp.example", company="Acme", now=10.0):
     data = pp.apply({}, {"name": {"value": "Ann", "public": True}, "company": {"value": company, "public": True}},
                     publish=True)

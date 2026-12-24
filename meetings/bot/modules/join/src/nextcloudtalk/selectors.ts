@@ -1,5 +1,5 @@
 // Nextcloud Talk selectors. Class names only: the UI follows the bot account's language.
-// src/shared/selector-validity.test.ts gates the `*Selectors` arrays.
+// src/shared/tests/selector-validity.test.ts gates the `*Selectors` arrays.
 
 // "Join call" on a running call. The idle-room "Start call" is deliberately absent: the bot never
 // starts a call.

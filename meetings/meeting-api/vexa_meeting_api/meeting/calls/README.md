@@ -1,0 +1,25 @@
+# calls
+
+A call is a meeting on the deployment's own LiveKit server (`platform: "vexa_call"`). This folder
+makes the call's room with its transcription notice, hands `bots.spawn` the listener's invocation
+block, and closes the room when the meeting ends. It has no route of its own: `POST /bots` is the
+door. Participants' room tokens are signed with `livekit_tokens.participant_token`.
+
+| File | Why it exists |
+|---|---|
+| `__init__.py` | the door |
+| `start.py` | `prepare_call`: the room, its notice and the listener's `invocation.v1` `call` block; `record_meeting` |
+| `end.py` | the meeting ended, or never started: mark the room ended, delete it when no person is in it |
+| `notice.py` | the room's metadata, the one place its fields are written |
+| `limits.py` | `CallLimits`: how long, how many, and whether transcription can be switched off (`CALL_*`) |
+| `deployment.py` | `Calls`: this deployment's LiveKit server and its rooms, or None |
+| `livekit_tokens.py` | `LiveKitConfig` and the three access tokens: participant, listener, room service |
+| `ports.py` | `CallRooms`: what the folder asks of a room service |
+| `http_livekit.py` | `RoomService`: `CallRooms` over LiveKit's Twirp room service |
+| `fakes.py` | `InMemoryCallRooms`: the stand-in, so the folder runs with no LiveKit |
+| `errors.py` | `CallsNotDeployed`, `CallsMisconfigured`, `CallRequestRefused` |
+
+Environment: `LIVEKIT_URL`, `LIVEKIT_INTERNAL_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`,
+`CALL_MAX_DURATION_SEC`, `CALL_EMPTY_GRACE_SEC`, `CALL_FIRST_JOIN_TIMEOUT_SEC`,
+`CALL_MAX_PARTICIPANTS`, `CALL_TRANSCRIPTION_SWITCHABLE`, `CALL_TRANSCRIBE_SHARED_SCREEN`.
+Without `LIVEKIT_URL` a `vexa_call` request answers `503 calls_not_deployed`.

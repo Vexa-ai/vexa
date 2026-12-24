@@ -122,7 +122,7 @@ async def test_resolve_server_error_raises_unavailable(code):
 
 @pytest.mark.parametrize("code", [301, 302, 307])
 async def test_resolve_redirect_is_no_verdict_unavailable(code):
-    """A 3xx is NOT a 'key is invalid' verdict — treat it as no-verdict → 503, never 401 (finding 4)."""
+    """A 3xx is NOT a 'key is invalid' verdict — treat it as no-verdict → 503, never 401."""
     auth = _authorizer(lambda req: httpx.Response(code, headers={"location": "/elsewhere"}))
     with pytest.raises(AuthUnavailable):
         await auth.resolve("vxa_bot_ok")
@@ -130,7 +130,7 @@ async def test_resolve_redirect_is_no_verdict_unavailable(code):
 
 async def test_resolve_unparseable_200_body_raises_unavailable():
     """A 200 with a non-JSON body is not a verdict either — no-verdict → 503, not an unhandled 500
-    (finding 3: resp.json() used to run outside the guard)."""
+    (resp.json() used to run outside the guard)."""
     auth = _authorizer(lambda req: httpx.Response(200, text="<html>not json</html>"))
     with pytest.raises(AuthUnavailable):
         await auth.resolve("vxa_bot_ok")

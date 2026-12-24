@@ -71,7 +71,7 @@ def test_an_exact_entry_admits_that_address_only():
 
 
 def test_an_unclaimed_instance_admits_nobody_new_without_the_claim_code():
-    """M7: the first visitor to an exposed instance is a stranger, not its owner."""
+    """The first visitor to an exposed instance is a stranger, not its owner."""
     assert _decide("first@anywhere.net", admin_exists=False) == (False, admission.WHY_NOT_ALLOWED)
 
 

@@ -1,7 +1,7 @@
 """``create_app(gateway_url, ...) -> FastAPI`` — the Vexa MCP service.
 
 Port of 0.10.6 ``services/mcp/main.py`` reduced to the tools whose REST routes EXIST on
-the v0.12 public API (the gateway — ``meetings/gateway/src/gateway/app.py``).
+the v0.12 public API (the gateway — ``meetings/gateway/vexa_gateway/app.py``).
 Every tool is a thin FastAPI route; ``FastApiMCP`` derives the MCP tool surface from them
 and mounts the streamable-HTTP MCP transport at ``/mcp``. The mount uses an ASGI
 passthrough so a sessioned ``GET /mcp`` can start its SSE response immediately
@@ -362,7 +362,7 @@ def create_app(
     # the call path, so a refused call is answered, and then rendered by every wrapper below, exactly
     # as a call to a tool that does not exist. Unset: nothing is filtered.
     from . import visibility as visibility_mod
-    # D3: a shared caller (a room's or a shared chat's delegation) is shown only the tools whose
+    # A shared caller (a room's or a shared chat's delegation) is shown only the tools whose
     # domain manifest says `shared: allow`; read off the live assembly, so a late domain's join too.
     def _shared_tools():
         asm = getattr(app.state, "assembly", None)

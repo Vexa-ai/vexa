@@ -1,4 +1,4 @@
-"""M7 (security review 2026-10-17): `/ws?api_key=…` never leaves the key in a log line."""
+"""`/ws?api_key=…` never leaves the key in a log line."""
 from __future__ import annotations
 
 import logging

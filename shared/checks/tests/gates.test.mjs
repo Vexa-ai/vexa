@@ -338,7 +338,7 @@ test("image-licenses RED: an undeclared Dockerfile FROM pin reds", () => {
   assert.match(r.out, /somevendor\/unaudited:1\.2/);
 });
 
-// ── S75: the pinned list is discovered, not listed ──────────────────────────────────────────────
+// ── The pinned list is discovered, not listed ───────────────────────────────────────────────────
 // pinned-images.mjs read compose's main file, the vexa chart and the Lite Dockerfile only, so the
 // transcription stack, the dogfood rig and every other Dockerfile's base were neither licence-audited
 // nor CVE-scanned. Each plant below was green before.
@@ -598,7 +598,7 @@ test("licenses RED: an AND expression is as restrictive as its worst term (Apach
   assert.match(r.out, /Cat-B Apache-2\.0 AND MPL-2\.0 needs a shared\/docs\/licenses\/license-exceptions\.json categoryB row/);
 });
 
-// ── S71: one LGPL category, FINOS's ─────────────────────────────────────────────────────────────
+// ── One LGPL category, FINOS's ──────────────────────────────────────────────────────────────────
 // FINOS lists LGPL-2.1 and LGPL-3.0 as Category X and CDDL and OFL-1.1 as Category B. The classifier
 // used to put LGPL in B (so a logged row admitted it) and OFL in A; dependency review already used
 // FINOS's list, and nothing held the two together.
@@ -633,9 +633,9 @@ test("licenses RED: dependency review may not allow a licence the classifier cal
   assert.match(r.out, /fast\.yml allows LGPL-3\.0-only, which this classifier puts in Cat X/);
 });
 
-// ── S73: the dashboard's npm lock is in the gate ─────────────────────────────────────────────────
+// ── The dashboard's npm lock is in the gate ──────────────────────────────────────────────────────
 // Its images install with `npm ci` from meetings/clients/dashboard/package-lock.json, which pnpm's index does
-// not read. Before S73 this plant was green.
+// not read. Before this check, this plant was green.
 
 test("licenses RED: a Cat X package in the dashboard's npm lock is forbidden", () => {
   const r = withEdited("meetings/clients/dashboard/package-lock.json",
@@ -667,7 +667,7 @@ test("licenses: an interim npm row admits its own version and its own lock only"
   }
 });
 
-// ── gate:dataflow sees key-value writes, and refuses an op it cannot see (S60, ADR-0042) ───────────
+// ── gate:dataflow sees key-value writes, and refuses an op it cannot see (ADR-0042) ────────────────
 
 // Change the sandbox's chart, re-seal it and regenerate its projection (so only the change is
 // under test, not the seal), run fn, then put the chart back the same way.

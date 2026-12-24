@@ -10,6 +10,8 @@ node_modules/
 **/dist/
 **/__pycache__/
 **/.pytest_cache/
+# The meeting API's tests sit beside the code they prove; the image takes the code only.
+meetings/meeting-api/vexa_meeting_api/**/tests/
 .turbo/
 **/.turbo/
 *.egg-info/

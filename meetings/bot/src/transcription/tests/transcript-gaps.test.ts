@@ -1,5 +1,5 @@
 /**
- * transcript-gaps — a lost window reaches the MEETING RECORD (prod-cutover R4, part 2).
+ * transcript-gaps — a lost window reaches the MEETING RECORD.
  *
  * The per-channel lane has recorded missing ranges since stt-backoff, and the mixed lane now does
  * too — but nothing outside the lane read them, so a gap never left the container. This pins the

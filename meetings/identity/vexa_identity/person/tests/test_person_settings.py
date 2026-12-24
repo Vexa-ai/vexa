@@ -64,7 +64,7 @@ def test_an_unknown_user_is_a_404_not_a_silent_default(client):
     assert client.get("/internal/users/999999/settings", headers=_internal()).status_code == 404
 
 
-# ── A17: the write door, the importer, and the dev-mode bypass ─────────────────────────────────
+# ── The write door, the importer, and the dev-mode bypass ──────────────────────────────────────
 # The read door shipped ALONE: `person_settings.apply` and `plan_import` had no caller anywhere, so
 # identity could only answer DEFAULTS — everybody who had turned their minutes off started
 # receiving them again on upgrade, and everybody outside UTC had their times stated in the wrong

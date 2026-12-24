@@ -6,7 +6,7 @@
 /** How long a stopping bot waits for its transcription lane to finish (ms). The control plane
  *  destroys a stopping bot after STOP_RECONCILE_GRACE_S (45 s by default); a bot still draining a
  *  saturated STT then never sends its terminal event, and the meeting loses the record of what was
- *  not transcribed along with it (prod-cutover R4 re-run). 25 s leaves room for the leave, the
+ *  not transcribed along with it. 25 s leaves room for the leave, the
  *  recording's last chunk and the terminal callback. */
 export const STOP_TRANSCRIBE_BUDGET_MS = 25_000;
 
