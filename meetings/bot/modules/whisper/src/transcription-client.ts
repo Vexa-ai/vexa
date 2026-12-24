@@ -83,7 +83,7 @@ export class TranscriptionClient {
         return dropSilentSegments(result, audioData, this.config.sampleRate, this.config.keepQuietVoice && quietVoiceOnly);
       } catch (err) {
         const fault = toFault(err);
-        if (fault.kind === 'timeout') {
+        if (fault.kind === 'timeout' && fault.status === undefined) {
           log(`[TranscriptionClient] [STT-TIMEOUT] request ${requestId} (${audioSec.toFixed(1)}s audio) `
             + `exceeded ${prepared.timeoutMs}ms on attempt ${attempt}/${attempts}`);
         }
