@@ -31,7 +31,7 @@ def follow(gateway: str, api_key: str, seconds: float, out_file: str) -> None:
                     status, lines = answer.status, answer.read().decode().splitlines()
             except urllib.error.HTTPError as e:
                 status, lines = e.code, []
-            except OSError as e:
+            except Exception as e:  # noqa: BLE001  a dropped or cut answer is recorded, and the stream is followed on
                 status, lines = type(e).__name__, []
             write({"status": status})
             if status != 200:
@@ -40,7 +40,10 @@ def follow(gateway: str, api_key: str, seconds: float, out_file: str) -> None:
                 if line.startswith("cursor "):
                     cursor = line[len("cursor "):]
                 elif line.strip():
-                    write(json.loads(line))
+                    try:
+                        write(json.loads(line))
+                    except ValueError:
+                        write({"unreadable": line[:200]})
 
 
 def read(out_file: str, native_id: str) -> str:
