@@ -10,6 +10,7 @@ import type { MeetingBackend, Participant, SourceSound } from '../sources/port.j
 import { unavailableSource } from '../sources/unavailable.js';
 import { createBackendPipeline, pagelessControllers } from './meeting-backend.js';
 import { createSourceEnding } from './source-ending.js';
+import { NOTICE_NOT_POSTED } from './meeting-chat.js';
 import { engineFor, type SessionParts, type WiredSession } from './session.js';
 
 const SOUNDS: readonly SourceSound[] = ['per_person', 'mix'];
@@ -32,7 +33,8 @@ export function wireBackendMeeting(
     return key;
   };
   const ending = createSourceEnding();
-  // A backend has no chat to tell the meeting in: asked to tell it first, it lets nothing pass.
+  // A backend has no chat to tell the meeting in: asked to tell it first, it lets nothing pass, and once its capture
+  // has started it closes the gate and leaves, as a browser bot does when its notice cannot be posted.
   const gate = createRefusalGate({ waiting: inv.chatNoticeFirst === true });
   const engine = engineFor(inv, parts, {
     gate,
@@ -40,19 +42,31 @@ export function wireBackendMeeting(
     watch: (t) => health.deafLane.watch(t),
     channelKey,
   });
+  let stop: ((why: string) => void) | undefined;
+  let leaveFor: string | undefined;
+  const cannotTell = (): void => {
+    try { gate.closeAll('notice_not_posted'); } finally { leaveFor = NOTICE_NOT_POSTED; stop?.(leaveFor); }
+  };
+  const pipeline = createBackendPipeline({
+    backend, engine, gate, channelKey, activity: health.activity, recordFault: (f) => health.sttFaults.record(f),
+    people, onGap: (gap) => health.recordGap(gap), onEnded: ending.end,
+  });
   console.log(`[bot] meeting backend: ${backend.name}`);
   if (inv.recordingEnabled) console.error(`[bot] ${backend.name}: recording was asked for, and this backend records nothing`);
   return {
     join: ending.watchRemoval(backend.join),
-    pipeline: createBackendPipeline({
-      backend, engine, gate, channelKey, activity: health.activity, recordFault: (f) => health.sttFaults.record(f),
-      people, onGap: (gap) => health.recordGap(gap), onEnded: ending.end,
-    }),
+    pipeline: inv.chatNoticeFirst === true
+      ? { start: async () => { try { await pipeline.start(); } finally { cannotTell(); } }, stop: () => pipeline.stop() }
+      : pipeline,
     acts: teeActs(plane.acts, {
       'in-meeting': createActDispatch(pagelessControllers(backend.name, plane.actAnswers)),
       'transcription-language': language.onAct,
     }),
     aloneness: ending.watchAloneness(health.aloneness),
     maxActiveMs: deriveMaxActiveMs(inv, health.aloneSilenceWindowMs, env),
+    onReady(run) {
+      stop = (why) => run.stop('stopped', why);
+      if (leaveFor) stop(leaveFor);
+    },
   };
 }
