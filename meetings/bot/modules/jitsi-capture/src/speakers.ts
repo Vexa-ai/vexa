@@ -29,8 +29,8 @@ export interface JitsiSpeakersOptions {
    *  tMs = wall-clock at emit. */
   onSpeaking: (name: string, id: string, isEnd: boolean, tMs: number) => void;
   log?: (msg: string) => void;
-  /** Poll interval (ms). Default 200 — the app's dominant speaker moves within ~0.2 s of a new
-   *  voice (measured live, 2026-09-24), and every poll interval is added to the hint's lag. */
+  /** Poll interval (ms). Default 200 — it is added to the time the server itself takes to move its
+   *  dominant speaker to a new voice (0.3 s to more than a second). */
   pollMs?: number;
   /** Re-assert interval for a STILL-dominant speaker (ms). Default 2000 — the
    *  binder's heartbeat contract (must beat its open-turn grace). */

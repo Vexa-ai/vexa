@@ -34,6 +34,7 @@ mixed-pipeline/
       spine-switch.ts             which turn source is listened to, and when that changes
       confirm-loop.ts             resubmit the unconfirmed window; stable text confirms, the rest is a draft
       turn-naming.ts              who spoke a turn, and what a late name changes
+      verdict-start.ts            when the speaker began whom a late verdict of the platform names
       word-owner.ts               who said each word, by the transport or by the platform's verdict on who speaks
       published.ts                what went out under which name, so a late name repaints it
       stt-retry.ts                a refused closing window is retried, then recorded as missing
@@ -79,7 +80,7 @@ Dependencies point one way: `transcriber/` uses `turns/` and `naming/`; `teams-c
 - **A turn source** says "a turn opened at t0" and "it closed at t1". The lane puts these on one queue and applies them strictly in order, one speech-to-text call at a time.
 - **Confirmation.** Each pass resubmits the open turn's unconfirmed window. Leading text that is stable across passes is confirmed and published; the tail is a draft. A closing pass confirms everything left.
 - **The heartbeat** resubmits the open turn every two seconds, rolls a long monologue so it confirms without waiting for a pause, and commits a draft that has gone quiet. A roll continues the same speaker on the same track.
-- **A hint names, and never cuts.** A hint arrives behind the speech it names, and a cut placed by it lands inside a word, which both windows then lose. Where the hint is the server's own verdict on who speaks (Jitsi's dominant speaker), a host sets `hintIsVerdict`. The segmentation model finds no edge when somebody takes over without a pause, so a finished segment is then split by its word times where the hint moved (`word-owner.ts`). A stretch of one or two words, and a segment without word times, keep the turn's name. A short turn by a new name is then a real reply, so it is not held back.
+- **A hint names, and never cuts.** A hint arrives behind the speech it names, and a cut placed by it lands inside a word, which both windows then lose. Where the hint is the server's own verdict on who speaks (Jitsi's dominant speaker), a host sets `hintIsVerdict`. That verdict comes 0.3 to 1.5 s after the voice, by no fixed lag, so the lane looks in the sound for the pause in which the speaker changed; where nobody paused it takes a second before the hint (`verdict-start.ts`). The segmentation model finds no edge when somebody takes over without a pause, so a finished segment is then split by its word times where the speaker changed (`word-owner.ts`). A stretch of one or two words, and a segment without word times, keep the turn's name. A short turn by a new name is then a real reply, so it is not held back.
 - **Overlap.** Two people audible at once are in the same samples. That span is its own contested turn and is published unattributed, never merged into one speaker.
 - **Failure is loud.** A refused window is retried and then recorded as a missing range with its reason. One that waits for its retry when the meeting ends is sent at once, one time. A suppressed segment is reported. A change of turn source is one observation.
 

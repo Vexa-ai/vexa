@@ -75,7 +75,7 @@ export interface Call {
 }
 
 /** Whether the platform's speaking hint is the server's own voice verdict for a named participant (Jitsi's
- *  dominant speaker, which follows a new voice within ~0.2 s), and not a tile that may light on noise: the
+ *  dominant speaker, which follows a new voice by 0.3 to 1.5 s), and not a tile that may light on noise: the
  *  mixed lane then takes a short turn by a new name for a real reply. `VEXA_JITSI_HINT_CUTS=off` treats
  *  Jitsi's hint as such a tile. */
 export function hintIsVerdictFor(p: Platform | string, env: NodeJS.ProcessEnv = process.env): boolean {

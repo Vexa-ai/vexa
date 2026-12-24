@@ -42,6 +42,9 @@ export interface HintEvent {
   kind: HintKind;
   /** Explicit turn end. Ends the name's open turn instead of starting a new one. */
   isEnd?: boolean;
+  /** When the name's speech began, where that is known better than by the lag of its kind. Nobody else is lit from
+   *  then on: a source that can say this shows one speaker at a time. */
+  sinceMs?: number;
 }
 
 /** One stretch during which a name was lit, on the audio clock. */
@@ -88,7 +91,13 @@ export class HintTurns {
       if (ev.name) break;
     }
     if (ev.isEnd) return;
-    log.push({ name: ev.name, tStartMs: t });
+    if (ev.sinceMs !== undefined) {
+      for (const turn of log) {
+        if (turn.tStartMs + OPEN_TURN_GRACE_MS < ev.sinceMs && turn.tEndMs === undefined) continue;
+        if ((turn.tEndMs ?? Infinity) > ev.sinceMs) turn.tEndMs = Math.max(turn.tStartMs, ev.sinceMs);
+      }
+    }
+    log.push({ name: ev.name, tStartMs: ev.sinceMs ?? t });
     if (log.length > this.limit) log.splice(0, log.length - this.limit);
   }
 
@@ -114,14 +123,13 @@ export class HintTurns {
     return lit;
   }
 
-  /** Who was lit at `tMs`: of several, the one lit last; null for nobody. `lagMs` replaces the lag of each kind. A
-   *  short turn counts here: whether it is a flicker is for the caller to say. */
-  nameAt(tMs: number, lagMs: number): string | null {
+  /** Who was lit at `tMs`: of several, the one lit last; null for nobody. A short turn counts here: whether it is a
+   *  flicker is for the caller to say. */
+  nameAt(tMs: number): string | null {
     let latest: HintTurn | null = null;
-    for (const [kind, log] of this.turns) {
-      const at = tMs + lagMs - this.lag[kind];
+    for (const log of this.turns.values()) {
       for (const turn of log) {
-        if (turn.tStartMs > at || at >= (turn.tEndMs ?? turn.tStartMs + OPEN_TURN_GRACE_MS)) continue;
+        if (turn.tStartMs > tMs || tMs >= (turn.tEndMs ?? turn.tStartMs + OPEN_TURN_GRACE_MS)) continue;
         if (!latest || turn.tStartMs >= latest.tStartMs) latest = turn;
       }
     }

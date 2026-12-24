@@ -52,8 +52,8 @@ export const SETTING_TABLE = {
   contestedMinTileEvidence: ['VEXA_CONTESTED_MIN_TILE_EVIDENCE', 3],
   /** An unowned span that starts this soon after a turn may be that turn's track. */
   orphanAdjacentMs: ['VEXA_ORPHAN_ADJACENT_MS', 1500],
-  /** How far a hint arrives behind the speech it names, where it says who said each word. */
-  hintCutLagMs: ['VEXA_HINT_CUT_LAG_MS', 250],
+  /** How far the server's verdict on who speaks comes behind a speaker who took over without a pause. */
+  hintCutLagMs: ['VEXA_HINT_CUT_LAG_MS', 1000],
   /** Where the hint is the server's verdict, a turn this short that is still unnamed when it closes takes the name lit
    *  longest over it. */
   fragmentMaxMs: ['VEXA_FRAGMENT_MAX_MS', 1500],

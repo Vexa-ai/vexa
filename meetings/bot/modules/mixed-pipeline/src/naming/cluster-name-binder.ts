@@ -125,8 +125,8 @@ export class ClusterNameBinder {
     return { name, confidence: Math.min(coverage, confidence) };
   }
 
-  /** The name lit last of those lit at `tMs`, or null, for hints that trail the audio by `lagMs`. */
-  nameAt(tMs: number, lagMs: number): string | null { return this.hints.nameAt(tMs, lagMs); }
+  /** The name lit last of those lit at `tMs`, or null. */
+  nameAt(tMs: number): string | null { return this.hints.nameAt(tMs); }
 
   /** The raw evidence over a turn: lit ms per name and each name's share, strongest first.
    *  Empty when nothing overlaps; it never invents a name. */

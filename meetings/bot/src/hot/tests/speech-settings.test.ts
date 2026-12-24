@@ -30,7 +30,7 @@ const BEFORE: Record<string, Record<string, number | string>> = {
   },
   teams: { sttRetryBaseMs: 5000, sttRetryMaxMs: 60_000 },
   mixed: {
-    sttRetryBaseMs: 30_000, sttRetryMax: 3, jitsiHintCuts: 'on', hintCutLagMs: 250, hintCutMinTurnMs: 300, missedOpenMs: 12_000,
+    sttRetryBaseMs: 30_000, sttRetryMax: 3, jitsiHintCuts: 'on', hintCutLagMs: 1000, hintCutMinTurnMs: 300, missedOpenMs: 12_000,
     firstTurnReachMs: 12_000, promptTailChars: 200, silencePromptResetMs: 3000, minNewAudioMs: 500, repeatReachMs: 4000,
     tailDedupChars: 120, minLanguageProbability: 0.3,
   },

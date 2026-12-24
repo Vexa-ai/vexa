@@ -24,6 +24,7 @@ import { SpineSwitch } from './spine-switch.js';
 import { SttRetry } from './stt-retry.js';
 import { TurnNaming } from './turn-naming.js';
 import type { OpenItem, QueueItem, Turn } from './turn.js';
+import { verdictStart } from './verdict-start.js';
 import { WordOwner } from './word-owner.js';
 
 export class ChunkedTranscriber {
@@ -35,6 +36,10 @@ export class ChunkedTranscriber {
   private commits = 0;
   private turns = 0;
   private segIds = 0;
+  /** Who the platform's verdict names now. */
+  private verdict: string | null = null;
+  /** When it moved last. Whoever it names next began after that. */
+  private verdictMovedMs = -Infinity;
   private stopHeartbeat: () => void = () => {};
 
   private readonly ring = new AudioRing();
@@ -107,7 +112,18 @@ export class ChunkedTranscriber {
 
   /** The platform lit or unlit a participant's tile. It may name the open turn or a recent one. */
   recordHint(name: string, kind: HintKind, tMs: number, isEnd = false): void {
-    this.naming.recordHint(name, kind, tMs, isEnd);
+    this.naming.recordHint(name, kind, tMs, isEnd, this.verdictMoved(name, tMs, isEnd));
+  }
+
+  /** When the speaker began to whom the platform's verdict moves with this hint; undefined when it does not move, or
+   *  is no verdict. */
+  private verdictMoved(name: string, tMs: number, isEnd: boolean): number | undefined {
+    const before = this.verdict;
+    this.verdict = isEnd ? null : name || before;
+    if (!this.cb.hintIsVerdict || !this.verdict || this.verdict === before) return undefined;
+    const notBeforeMs = this.verdictMovedMs;
+    this.verdictMovedMs = tMs;
+    return verdictStart(this.ring, tMs, notBeforeMs, this.settings.dropRms, this.cb.hintCutLagMs ?? this.settings.hintCutLagMs);
   }
 
   /** The platform's own caption named a speaker: a second naming source for transport tracks. */

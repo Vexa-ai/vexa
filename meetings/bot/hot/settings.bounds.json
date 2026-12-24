@@ -52,7 +52,7 @@
     "sttRetryBaseMs": { "env": "VEXA_MIXED_STT_RETRY_BASE_MS", "type": "int", "default": 30000, "min": 2000, "max": 60000 },
     "sttRetryMax": { "env": "VEXA_MIXED_STT_RETRY_MAX", "type": "int", "default": 3, "min": 1, "max": 5 },
     "jitsiHintCuts": { "env": "VEXA_JITSI_HINT_CUTS", "type": "enum", "default": "on", "values": ["on", "off"] },
-    "hintCutLagMs": { "env": "VEXA_HINT_CUT_LAG_MS", "type": "int", "default": 250, "min": 50, "max": 1500 },
+    "hintCutLagMs": { "env": "VEXA_HINT_CUT_LAG_MS", "type": "int", "default": 1000, "min": 50, "max": 1500 },
     "hintCutMinTurnMs": { "env": "VEXA_HINT_CUT_MIN_TURN_MS", "type": "int", "default": 300, "min": 100, "max": 3000 },
     "missedOpenMs": { "env": "VEXA_MISSED_OPEN_MS", "type": "int", "default": 12000, "min": 4000, "max": 20000 },
     "firstTurnReachMs": { "env": "VEXA_FIRST_TURN_REACH_MS", "type": "int", "default": 12000, "min": 2000, "max": 20000 },
