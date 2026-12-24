@@ -11,12 +11,12 @@ description: "Generated map: each modularity rule and the check script that read
 
 | Principle | Rule | Gate(s) | Evidence | Status |
 |---|---|---|---|---|
-| **P2** | Couple only through contracts — no import reaches around a contract into a sibling module's internals (prod AND tests). | `gate:isolation` · `gate:isolation-py` · `gate:test-isolation` | 21 brick(s) checked; every Python sibling import is own-module, declared, or an allowed edge; no Python test imports a sibling module's internals (test lane gated, P2) | ✅ |
+| **P2** | Couple only through contracts — no import reaches around a contract into a sibling module's internals (prod AND tests). | `gate:isolation` · `gate:isolation-py` · `gate:test-isolation` | 20 brick(s) checked; every Python sibling import is own-module, declared, or an allowed edge; no Python test imports a sibling module's internals (test lane gated, P2) | ✅ |
 | **P3** | Dependencies point inward to the kernel; the graph is acyclic (runtime depends on nothing above). | `gate:graph` · `gate:graph-py` | acyclic + allowed-edges; Python cross-package edges acyclic + allow-listed | ✅ |
 | **P4** | Cross a process/network boundary → a sealed, versioned, golden-pinned schema. | `gate:schema` · `gate:contract-version` | 33 contract(s) conform (goldens ≡ schema); 32 sealed contract(s) frozen; 17 unsealed (in development): brain/shared/contracts/agent-jobs.v1, brain/shared/contracts/api.v1, brain/shared/contracts/automation.v1, brain/shared/contracts/brain-edge.v1, brain/shared/contracts/broker.v1, brain/shared/contracts/credential-broker.v1, brain/shared/contracts/guard.v1, brain/shared/contracts/held-connections.v1, brain/shared/contracts/inference.v1, brain/shared/contracts/kind.v1, brain/shared/contracts/limits.v1, brain/shared/contracts/mapping.v1, brain/shared/contracts/predicate.v1, brain/shared/contracts/record.v1, brain/shared/contracts/sql.v1, brain/shared/contracts/toolstep.v1, brain/shared/contracts/worker.v1 | ✅ |
-| **P6** | One public front door per module; internals are private. | `gate:exports` | 17 library package(s) lock their front door | ✅ |
-| **P12** | Every module says why it exists and names its folders (README: concern · surface · deps). | `gate:readme` | 486 dirs: each has a README, or its module's README names it | ✅ |
-| **P23** | One writer per data carrier; a reader never re-derives a producer's data (data-flow ownership, shared/docs/calm/architecture.calm.json). | `gate:dataflow` | 120 nodes · 85 edges · 16 carriers · complete + sealed (P23) | ✅ |
+| **P6** | One public front door per module; internals are private. | `gate:exports` | 16 library package(s) lock their front door | ✅ |
+| **P12** | Every module says why it exists and names its folders (README: concern · surface · deps). | `gate:readme` | 482 dirs: each has a README, or its module's README names it | ✅ |
+| **P23** | One writer per data carrier; a reader never re-derives a producer's data (data-flow ownership, shared/docs/calm/architecture.calm.json). | `gate:dataflow` | 119 nodes · 85 edges · 16 carriers · complete + sealed (P23) | ✅ |
 
 **Modularity verdict: all of these checks are green.**
 
