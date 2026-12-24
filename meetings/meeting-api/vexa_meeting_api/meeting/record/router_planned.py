@@ -197,7 +197,7 @@ def build_router(store: TranscriptStore, redis: RedisBus, deletion: MeetingDelet
         user_id = resolve_user_id(x_user_id)
         receipt = await deletion.delete(user_id, meeting_id)
         if receipt["kind"] == "deferred":
-            return JSONResponse(status_code=202, content=scheduled_body(meeting_id))
+            return JSONResponse(status_code=202, content=scheduled_body(meeting_id, bot=receipt["bot"]))
         return Response(status_code=204)
 
     # --- native-keyed PATCH/DELETE /meetings/{platform}/{native_meeting_id} (#579 C1) — the sealed
@@ -249,7 +249,8 @@ def build_router(store: TranscriptStore, redis: RedisBus, deletion: MeetingDelet
         receipt = await deletion.delete(user_id, meeting_id)
         if receipt["kind"] == "deferred":
             return JSONResponse(status_code=202, content={
-                **scheduled_body(meeting_id), "platform": platform, "native_meeting_id": native_meeting_id})
+                **scheduled_body(meeting_id, bot=receipt["bot"]),
+                "platform": platform, "native_meeting_id": native_meeting_id})
         body = {
             "status": "deleted", "id": meeting_id,
             "platform": platform, "native_meeting_id": native_meeting_id,
