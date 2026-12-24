@@ -10,7 +10,7 @@ import time
 from typing import Any, Dict, List, Literal, Optional, Tuple
 
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
@@ -79,16 +79,18 @@ class UserAdminPatch(BaseModel):
 
 
 async def find_by_email(db: AsyncSession, email: str) -> Optional[User]:
-    """The account an address names: case-folded, the oldest row when several match.
+    """The account an address names: case-folded, trimmed as `create` stores it or as typed (a row
+    stored before addresses were trimmed keeps its spaces), the oldest row when several match.
 
     Folded, because an exact match for `Anna.Smith@acme.com` misses the account `anna.smith@acme.com`, and
     a create would then make a second, empty account that receives the person's meeting report. Ordered,
     because without it a database that already holds case variants returns whichever row the plan reaches
     first, and the answer can change between two calls. The oldest row is the one that has the history."""
-    return (await db.execute(
-        select(User).where(func.lower(User.email) == email.lower())
-        .order_by(User.id)
-    )).scalars().first()
+    trimmed, typed = normalise_email(email), (email or "").lower()
+    match = func.lower(User.email) == trimmed
+    if typed != trimmed:
+        match = or_(match, func.lower(User.email) == typed)
+    return (await db.execute(select(User).where(match).order_by(User.id))).scalars().first()
 
 
 async def create(db: AsyncSession, user_in: UserCreate) -> Tuple[User, bool]:
