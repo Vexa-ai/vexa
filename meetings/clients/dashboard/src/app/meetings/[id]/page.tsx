@@ -1561,9 +1561,9 @@ export default function MeetingDetailPage() {
         </div>
       )}
 
-      {/* Collapsible AI Prompt Section - Mobile Only */}
+      {/* Collapsible AI Prompt Section, opened from the export menu on any screen */}
       {isChatgptPromptExpanded && (
-        <div className="lg:hidden sticky top-0 z-50 bg-card text-card-foreground rounded-lg border shadow-sm overflow-hidden animate-in slide-in-from-top-2 duration-200">
+        <div className="sticky top-0 z-50 bg-card text-card-foreground rounded-lg border shadow-sm overflow-hidden animate-in slide-in-from-top-2 duration-200">
           <div className="p-3 space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium">AI Prompt</span>
