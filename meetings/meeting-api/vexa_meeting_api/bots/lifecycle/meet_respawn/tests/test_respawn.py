@@ -265,6 +265,18 @@ def test_a_next_pod_that_cannot_start_fails_the_meeting(world):
     assert repo._meetings[mid]["status"] == "failed"
 
 
+def test_a_next_pod_refused_for_quota_fails_the_meeting_in_the_respawns_words(world):
+    from vexa_meeting_api.doors.outbound.stored_text import RESPAWN_HEADS
+    repo, runtime, client = world
+    mid, sid = _joining(world)
+    client.post(LIFECYCLE, json=_refused(sid))
+    runtime._quota_exceeded = True
+    assert _due(repo, runtime) == 0
+    row = repo._meetings[mid]
+    assert row["status"] == "failed" and row["data"]["failure_reason"].startswith(RESPAWN_HEADS[0])
+    assert row["data"][meet_respawn.KEY]["state"] == "exhausted"
+
+
 async def _nobody_usable(_row):
     return None
 

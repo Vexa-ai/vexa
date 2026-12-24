@@ -7,6 +7,7 @@ import pytest
 
 from vexa_meeting_api.bots.spawn import DuplicateMeeting, QuotaExceeded, request_bot, SpawnFailed
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
+from vexa_meeting_api.bots.spawn.steps import launch
 from vexa_meeting_api.bots.spawn.tests.bots_client import SECRET, USER
 
 
@@ -92,6 +93,41 @@ async def test_request_bot_quota_propagates(monkeypatch):
                           native_meeting_id="x", redis_url="r", token_secret=SECRET)
 
 
+async def test_a_runtime_quota_refusal_fails_the_row_so_a_retry_is_not_a_duplicate(monkeypatch):
+    monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt.vexa.ai")
+    monkeypatch.setenv("TRANSCRIPTION_SERVICE_TOKEN", "tok-test")
+    repo = InMemoryMeetingRepo()
+    runtime = FakeRuntimeClient(quota_exceeded=True)
+    kw = dict(user_id=USER, platform="google_meet", native_meeting_id="q", redis_url="r", token_secret=SECRET)
+    with pytest.raises(QuotaExceeded):
+        await request_bot(repo, runtime, **kw)
+    assert [m["status"] for m in repo._meetings.values()] == ["failed"]
+    reason = next(iter(repo._meetings.values()))["data"]["failure_reason"]
+    assert reason == launch.QUOTA_REFUSED and "kernel" not in reason
+    assert await repo.count_active_bots(user_id=USER) == 0
+    runtime._quota_exceeded = False
+    again = await request_bot(repo, runtime, **kw)
+    assert again["status"] == "requested"
+
+
+async def test_a_quota_refusal_does_not_write_over_a_stop_that_came_first(monkeypatch):
+    monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt.vexa.ai")
+    monkeypatch.setenv("TRANSCRIPTION_SERVICE_TOKEN", "tok-test")
+    repo = InMemoryMeetingRepo()
+
+    class _StoppedThenRefused(FakeRuntimeClient):
+        async def create_workload(self, spec):
+            row = next(iter(repo._meetings.values()))
+            row["data"]["stop_requested"] = True
+            raise QuotaExceeded("owner quota exceeded")
+
+    with pytest.raises(QuotaExceeded):
+        await request_bot(repo, _StoppedThenRefused(), user_id=USER, platform="google_meet",
+                          native_meeting_id="q", redis_url="r", token_secret=SECRET)
+    row = next(iter(repo._meetings.values()))
+    assert row["status"] == "requested" and row["data"]["stop_requested"] is True
+
+
 # ── #718: a workload DEAD AT START is refused, the row is failed with the reason, no `requested` lingers
 async def test_request_bot_dead_on_arrival_fails_the_row(monkeypatch):
     """C2: the kernel answers 201 but with a workload that never started (state=stopped/start_failed).
@@ -129,3 +165,8 @@ async def test_request_bot_spawnfailed_fails_the_row(monkeypatch):
         await request_bot(repo, runtime, user_id=USER, platform="google_meet",
                           native_meeting_id="boom", redis_url="r", token_secret=SECRET)
     assert list(repo._meetings.values())[0]["status"] == "failed"
+
+
+async def test_continuing_a_meeting_whose_row_is_gone_is_refused_as_taken():
+    with pytest.raises(DuplicateMeeting, match="no longer exists"):
+        await InMemoryMeetingRepo().reopen_meeting(meeting_id=404, user_id=USER)

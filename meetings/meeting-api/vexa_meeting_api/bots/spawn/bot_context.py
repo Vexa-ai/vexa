@@ -67,9 +67,10 @@ def bot_context_fetcher(identity_url: str, internal_secret: str
                     f"{identity_url}/internal/users/{user_id}/bot-context",
                     headers={"X-Internal-Secret": internal_secret},
                 )
-            return r.json() if r.status_code == 200 else None
+            body = r.json() if r.status_code == 200 else None
         except Exception:  # noqa: BLE001 — a preference read never stops a bot joining
             return None
+        return body if isinstance(body, dict) else None
 
     return fetch
 

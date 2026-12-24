@@ -138,7 +138,9 @@ class InMemorySeats:
         session_uid: Optional[str] = None,
     ) -> dict:
         require_free_seat(self._table, user_id, max_concurrent, meeting_id)
-        row = self._table.meetings[meeting_id]
+        row = self._table.meetings.get(meeting_id)
+        if row is None:
+            raise DuplicateMeeting("The meeting to continue no longer exists")
         data = row.get("data") or {}
         if data.get("stop_requested"):
             raise MeetingStopped(stopped_reopen_detail(meeting_id))

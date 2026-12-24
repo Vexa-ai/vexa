@@ -30,12 +30,17 @@ async def bot_redis_url(repo: MeetingRepo, ask: SpawnRequest, *, session_uid: st
         raise failed from e
 
 
+#: The reason a row refused for the runtime's quota is failed with: the owner and the webhooks read it.
+QUOTA_REFUSED = "the runtime has no room for another bot of this account now; ask again shortly"
+
+
 async def launch_workload(repo: MeetingRepo, runtime: RuntimeClient, spec: dict, *,
-                          meeting_id: int, user_id: int) -> tuple[dict, str]:
+                          meeting_id: int, user_id: int, fail_row: bool = True) -> tuple[dict, str]:
     """Create the bot's workload over runtime.v1. Returns the row and the workload's id.
 
     Each outcome leaves the row saying what happened:
-      refused for quota    ``QuotaExceeded``; the row names no workload
+      refused for quota    ``QuotaExceeded``; the row names no workload, and is failed unless
+                           ``fail_row`` is off (a respawn, whose sweep fails the meeting in its own words)
       refused, or dead     ``SpawnFailed``; the row is failed with the reason, the workload deleted
       no answer            the row, its session and the workload id stay: the bot may still come up
       started              the row names the workload the runtime answered with
@@ -45,8 +50,8 @@ async def launch_workload(repo: MeetingRepo, runtime: RuntimeClient, spec: dict,
         result = await runtime.create_workload(spec)
         if result.get("state") in ("stopped", "destroyed"):   # whatever the client made of the answer
             raise SpawnFailed(reference=spec["workloadId"])
-    except QuotaExceeded:
-        await _on_quota_refused(repo, meeting_id=meeting_id, user_id=user_id)
+    except QuotaExceeded as e:
+        await _on_quota_refused(repo, meeting_id=meeting_id, user_id=user_id, fail_row=fail_row)
         raise
     except SpawnFailed as e:
         await _on_refused(repo, runtime, spec["workloadId"], e, meeting_id=meeting_id, user_id=user_id)
@@ -71,7 +76,9 @@ async def _name_workload_on_row(repo: MeetingRepo, workload_id: str, *, meeting_
         raise failed from e
 
 
-async def _on_quota_refused(repo: MeetingRepo, *, meeting_id: int, user_id: int) -> None:
+async def _on_quota_refused(repo: MeetingRepo, *, meeting_id: int, user_id: int, fail_row: bool) -> None:
+    """No workload exists: the row fails now, so the meeting can be asked for again at once. Only a row
+    still ``requested`` and not stopped meanwhile: a stop's own ending is not written over."""
     log_event(
         "bot_spawn_quota_exceeded", audience="user", level="warning",
         span="bots.create", user_id=user_id, meeting_id=str(meeting_id),
@@ -79,6 +86,14 @@ async def _on_quota_refused(repo: MeetingRepo, *, meeting_id: int, user_id: int)
     try:
         await repo.set_bot_container(meeting_id=meeting_id, bot_container_id=None)   # refused: none exists
     except Exception:  # noqa: BLE001 — the sweep asks the runtime about it instead
+        pass
+    if not fail_row:
+        return
+    try:
+        await repo.fail_meeting(
+            meeting_id=meeting_id, reason=QUOTA_REFUSED, failure_stage="requested",
+            only_if=lambda status, data: status == "requested" and not (data or {}).get("stop_requested"))
+    except Exception:  # noqa: BLE001 — failing the row is best-effort; never mask the refusal
         pass
 
 

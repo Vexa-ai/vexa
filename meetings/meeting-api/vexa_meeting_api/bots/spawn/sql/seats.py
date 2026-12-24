@@ -10,7 +10,7 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm.attributes import flag_modified
 
 from vexa_meeting_api.bots.spawn.errors import (
-    DuplicateMeeting, MaxBotsExceeded, MeetingStopped, StartsBusy, stopped_reopen_detail,
+    AuthSessionBusy, DuplicateMeeting, MaxBotsExceeded, MeetingStopped, StartsBusy, stopped_reopen_detail,
 )
 from vexa_meeting_api.bots.spawn.hot_launches import (
     archive_completion, archive_hot_launch, claim_earlier_run, mark_trail, merge_data, newest_used,
@@ -19,6 +19,7 @@ from vexa_meeting_api.bots.spawn.planned_claim import claimed_plan_data
 from vexa_meeting_api.bots.spawn.ports.meeting_rows import ENDED_BY_START, WORKLOAD_LEFT
 from vexa_meeting_api.bots.spawn.ports.seats import SEAT_STATUSES
 from vexa_meeting_api.bots.spawn.sql.meeting_rows import _row_to_dict, _write_failed
+from vexa_meeting_api.bots.spawn.sql.signed_in_profile import holds_sign_in
 from vexa_meeting_api.bots.spawn.stop_timing import STOP_REQUESTED_AT
 from vexa_meeting_api.meeting.tables.stale_requested import stale_requested
 from vexa_meeting_api.meeting.tables.models import Meeting, new_session
@@ -94,6 +95,27 @@ async def end_stale_in_room(db, user_id, platform, native_meeting_id) -> list:
     for m in rows:
         await db.refresh(m)      # updated_at is the database's
     return [_row_to_dict(m) for m in rows]
+
+
+#: The first key of the two-key advisory locks on a stored sign-in, apart from the one-key account locks.
+SIGN_IN_LOCK = 1
+
+
+async def refuse_busy_sign_in(db, data, *, exclude_meeting_id=None) -> None:
+    """The deployment's one stored sign-in runs one bot at a time. Starts of different accounts that name
+    it wait for each other here, in the caller's transaction, and ``AuthSessionBusy`` names the meeting
+    already using it. A bot account's sign-in may be in any number of meetings."""
+    path = (data or {}).get("auth_userdata_path")
+    if not path or (data or {}).get("bot_account_id") is not None:
+        return
+    await db.execute(text("SELECT pg_advisory_xact_lock(:space, hashtext(:path))").bindparams(
+        bindparam("space", SIGN_IN_LOCK), bindparam("path", path)))
+    stmt = select(Meeting.id).where(holds_sign_in(), Meeting.data["auth_userdata_path"].astext == path)
+    if exclude_meeting_id is not None:
+        stmt = stmt.where(Meeting.id != exclude_meeting_id)
+    busy = (await db.execute(stmt.limit(1))).scalars().first()
+    if busy is not None:
+        raise AuthSessionBusy(busy, path)
 
 
 def _taken(platform, native_meeting_id) -> str:
@@ -221,6 +243,7 @@ class SqlSeats:
             ended = await end_stale_in_room(db, user_id, platform, native_meeting_id)
             await _refuse_taken_room(db, user_id, platform, native_meeting_id)
             await require_free_seat(db, user_id, max_concurrent, exclude_meeting_id=exclude_meeting_id)
+            await refuse_busy_sign_in(db, data, exclude_meeting_id=exclude_meeting_id)
             m = await _claim_planned_row(db, user_id, platform, native_meeting_id, data, claimed_at=claimed_at,
                                          preserve_schedule_until=preserve_planned_schedule_until)
             if m is None:
@@ -251,8 +274,11 @@ class SqlSeats:
                     select(Meeting).where(Meeting.id == meeting_id).with_for_update()
                 )
             ).scalars().first()
+            if m is None:
+                raise DuplicateMeeting("The meeting to continue no longer exists")
             data = dict(m.data) if isinstance(m.data, dict) else {}
             _refuse_stopped_or_deleting(m, data)
+            await refuse_busy_sign_in(db, data_patch, exclude_meeting_id=meeting_id)
             ended = await end_stale_in_room(db, user_id, m.platform, m.platform_specific_id)
             archive_hot_launch(data, m.status)
             m.status = "requested"

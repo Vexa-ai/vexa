@@ -19,8 +19,10 @@ from vexa_meeting_api.bots.session_profile.profile import (
 def parse_profile_upload(raw: bytes) -> list[tuple[str, bytes]]:
     """The ``(path, bytes)`` pairs of a body, or InvalidSessionProfile. Every entry is exactly a path
     and its data (no link targets, modes or other fields), every path a profile path named once, every
-    file and the whole within the limits. One bad entry refuses the body, so a write-back replaces the
-    session with valid files or changes nothing."""
+    file and the whole within the limits. One bad entry refuses the body, so an invalid body writes
+    nothing. A valid one goes to a bot account in one put of the whole profile; to the deployment's store
+    it is written file by file, so a store that fails part way leaves the files written before it, and
+    files of the earlier session that this body does not name stay."""
     try:
         body = json.loads(raw)
     except (ValueError, UnicodeDecodeError):

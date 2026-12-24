@@ -12,7 +12,7 @@ from dataclasses import replace
 from typing import Any
 
 from vexa_meeting_api.bots import transcription_language as tlang
-from vexa_meeting_api.bots.authority import AllowAllServiceAuthority
+from vexa_meeting_api.bots.authority import AllowAllServiceAuthority, ServiceAuthorityUnreachable
 from vexa_meeting_api.bots.spawn import admission_queue, admission_recheck, bot_context as identity
 from vexa_meeting_api.bots.spawn.errors import AuthSessionBusy, MaxBotsExceeded, StartsBusy
 from vexa_meeting_api.bots.spawn.ports import MeetingRepo
@@ -88,7 +88,8 @@ async def request_bot(repo: MeetingRepo, runtime: RuntimeClient, *, authority: A
         if ask.respawn_of is not None:      # every other row got its session in its own transaction
             await repo.create_session(meeting_id=meeting_id, session_uid=session_uid)
         workload = bot_workload(ask, row, session_uid=session_uid, invocation=invocation, hot=hot)
-        row, workload_id = await launch_workload(repo, runtime, workload, meeting_id=meeting_id, user_id=ask.user_id)
+        row, workload_id = await launch_workload(repo, runtime, workload, meeting_id=meeting_id, user_id=ask.user_id,
+                                                 fail_row=ask.respawn_of is None)
         await tear_down_if_stopped(repo, runtime, meeting_id, session_uid=session_uid, workload_id=workload_id,
                                    user_id=ask.user_id)
     except Exception:
@@ -108,7 +109,9 @@ async def admit_queued_request(repo: MeetingRepo, runtime: RuntimeClient, row: d
     (``workspace_roles``), the bot account is resolved again from the caller's choice with every rule
     the route applies (``bot_accounts``), and the account's cap and ceiling are read from identity's
     bot-context (in ``request_bot``). A check that fails raises ``admission_queue.Refused``. Raises ``admission_queue.StillQueued`` while its
-    account has no free seat, the runtime has no room or identity cannot answer; any other refusal
+    account has no free seat, the runtime has no room, or identity or the deciding service cannot
+    answer, and ``admission_queue.LeftForAFailedStart`` when such a refusal came after the row left the
+    queue; any other refusal
     is final for that request. ``spawn`` carries the deployment wiring the sweep holds (authority,
     token secret, Redis URL and grant)."""
     from vexa_meeting_api.bots.bot_accounts import BotAccountRefused
@@ -164,10 +167,12 @@ async def admit_queued_request(repo: MeetingRepo, runtime: RuntimeClient, row: d
             admit_queued=row,
             **spawn,
         )
-    except (MaxBotsExceeded, QuotaExceeded, StartsBusy, AuthSessionBusy) as e:
+    except (MaxBotsExceeded, QuotaExceeded, StartsBusy, AuthSessionBusy, ServiceAuthorityUnreachable) as e:
         # Still queued only while the row is: a refusal after the row moved to ``requested`` (the
-        # runtime's own quota) is that start's outcome, handled as for any start.
+        # runtime's own quota) is that start's outcome, handled as for any start. A deciding service
+        # that gives no answer at all decides nothing: the request waits for it, up to its deadline. One
+        # that answers with something not to be trusted refuses the request, as it refuses a new start.
         now_row = await repo.get_meeting(row["id"])
         if now_row is not None and now_row.get("status") == admission_queue.STATUS:
             raise admission_queue.StillQueued(str(e)) from e
-        raise
+        raise admission_queue.LeftForAFailedStart(type(e).__name__) from e
