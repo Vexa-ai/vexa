@@ -87,7 +87,8 @@ interface SpeakerBuffer {
   lastTranscript: string;
   /** The answer being handled now is to a request sent only for a quiet voice (see `quietVoice`)… */
   answerQuiet: boolean;
-  /** …and that request carried this many samples from `confirmedSamples`. */
+  /** …and that request carried this many samples from `confirmedSamples` (all of them when the answer
+   *  belongs to no recorded request). */
   answerSamples: number;
   confirmCount: number;
   /** Word-level prefix confirmation: words from previous Whisper submission */
@@ -811,11 +812,12 @@ export class SpeakerStreamManager {
         if (confirmedSegCount > 0) {
           const baseWindowMs = buffer.windowStartMs;
           const baseSample = buffer.confirmedSamples;
-          // Whisper offsets count submitted samples; a callback-stamped buffer maps them through each
-          // frame's stamp, every other buffer through its gapless window.
+          const sentSec = buffer.answerSamples > 0 ? buffer.answerSamples / this.sampleRate : Infinity;
+          // Whisper offsets count submitted samples, and can run past the last one; a callback-stamped
+          // buffer maps them through each frame's stamp, every other buffer through its gapless window.
           const timeAtOffset = (sec: number): number => this.callbackStampedFrames
-            ? this.captureTimeAt(buffer, baseSample + Math.floor(sec * this.sampleRate))
-            : baseWindowMs + Math.floor(sec * 1000);
+            ? this.captureTimeAt(buffer, baseSample + Math.floor(Math.min(sec, sentSec) * this.sampleRate))
+            : baseWindowMs + Math.floor(Math.min(sec, sentSec) * 1000);
           for (let i = 0; i < confirmedSegCount; i++) {
             const seg = segments[i];
             buffer.windowStartMs = timeAtOffset(seg.start);
@@ -832,8 +834,9 @@ export class SpeakerStreamManager {
             buffer.lastConfirmedText = seg.text.trim();
           }
           const lastConfirmedSeg = segments[confirmedSegCount - 1];
+          const nextWindowMs = timeAtOffset(lastConfirmedSeg.end);
           this.advanceOffset(buffer, lastConfirmedSeg.end);
-          if (!this.callbackStampedFrames) buffer.windowStartMs = baseWindowMs + Math.floor(lastConfirmedSeg.end * 1000);
+          if (!this.callbackStampedFrames) buffer.windowStartMs = nextWindowMs;
           return true;
         }
       }
@@ -849,11 +852,12 @@ export class SpeakerStreamManager {
       buffer.lastTranscript = trimmed;
       buffer.confirmCount = 1;
     }
-    buffer.lastTranscriptEndSample = buffer.submittedEndSample;
+    buffer.lastTranscriptEndSample = buffer.submittedEndSample === undefined ? undefined
+      : buffer.confirmedSamples + buffer.answerSamples;
 
     if (buffer.confirmCount >= this.tuningOf(buffer).confirmThreshold) {
       // CONFIRMED — emit and advance offset to Whisper's segment boundary.
-      this.emitSegment(buffer, trimmed);
+      this.emitSegment(buffer, trimmed, this.answeredEnd(buffer, segmentEndSec));
       this.advanceOffset(buffer, segmentEndSec);
     } else if (this.onSegmentPending) {
       // Still forming — emit the whole draft as pending (no per-segment timing here).
@@ -1284,6 +1288,7 @@ export class SpeakerStreamManager {
       if (requestId !== undefined) return 'stale';   // superseded by a reset, then forgotten
       // Nothing recorded (a caller driving the manager by hand): the generation guard alone.
       buffer.answerQuiet = false;
+      buffer.answerSamples = this.unconfirmedSamples(buffer);
       this.syncInFlight(buffer);
       const submitGen = buffer.submitGeneration;
       return submitGen !== undefined && submitGen < buffer.generation ? 'stale' : 'ok';
@@ -1553,10 +1558,22 @@ export class SpeakerStreamManager {
     return true;
   }
 
+  /** Buffered-sample index up to which the answer being handled confirms audio: its last segment's end,
+   *  or the end of the audio its request carried when it marks none or one past that. Audio fed since the
+   *  request went out was heard by nobody. */
+  private answeredEnd(buffer: SpeakerBuffer, segmentEndSec?: number): number {
+    const sent = segmentEndSec === undefined ? buffer.answerSamples
+      : Math.min(Math.floor(segmentEndSec * this.sampleRate), buffer.answerSamples);
+    return Math.min(buffer.confirmedSamples + sent, buffer.totalSamples);
+  }
+
   /**
    * Emit a confirmed segment. Does NOT reset the buffer — just publishes.
+   *
+   * @param endSample - buffered-sample index the text ends at when the buffer goes on after it. Without
+   *                    it the text closes the buffer and ends where the buffered audio does.
    */
-  private emitSegment(buffer: SpeakerBuffer, text: string): void {
+  private emitSegment(buffer: SpeakerBuffer, text: string, endSample?: number): void {
     if (!text || !this.onSegmentConfirmed) return;
     if (this.junk(buffer, text)) {
       log(`[SpeakerStreams] [FILTERED] Hallucination in emit for "${buffer.speakerName}": "${text.substring(0, 60)}"`);
@@ -1573,7 +1590,11 @@ export class SpeakerStreamManager {
     // Audio-time end via the buffer's gapless timeline — NOT Date.now(),
     // which is submit/commit ARRIVAL time and overstates the span by the
     // whole commit lag (segments then visually overlap their successors).
-    const endMs = buffer.totalSamples > 0 ? this.audioEndMs(buffer) : Date.now();
+    const endMs = buffer.totalSamples <= 0 ? Date.now()
+      : endSample === undefined || endSample >= buffer.totalSamples ? this.audioEndMs(buffer)
+      // Just past the text's last sample: the next one may be stamped a capture gap later.
+      : this.callbackStampedFrames ? this.captureTimeAt(buffer, endSample - 1) + 1000 / this.sampleRate
+      : buffer.windowStartMs + ((endSample - buffer.confirmedSamples) / this.sampleRate) * 1000;
     const segmentId = `${buffer.speakerId}:${buffer.sequenceNumber}`;
     this.publishConfirmed(buffer, text, buffer.windowStartMs, endMs, segmentId);
     buffer.sequenceNumber++;
@@ -1604,26 +1625,15 @@ export class SpeakerStreamManager {
    * The buffer continues — audio after the segment boundary stays for next submission.
    *
    * @param segmentEndSec - Whisper's last segment end time (seconds relative to
-   *                        submitted audio start). If undefined, trims the full
-   *                        unconfirmed window (fallback, loses boundary context).
+   *                        submitted audio start). If undefined, everything that
+   *                        was submitted is confirmed (loses boundary context).
    */
   private advanceOffset(buffer: SpeakerBuffer, segmentEndSec?: number): void {
-    if (segmentEndSec !== undefined) {
-      // Advance to Whisper's segment boundary — preserves audio context
-      // after the boundary for the next submission
-      const samplesToAdvance = Math.floor(segmentEndSec * this.sampleRate);
-      const advanced = Math.min(samplesToAdvance, this.unconfirmedSamples(buffer));
-      this.account(buffer, 'transcribed', advanced);
-      buffer.confirmedSamples += advanced;
-
-      // Keep remaining unconfirmed audio — it may contain real speech that
-      // Whisper transcribed but wasn't confirmed yet. It will accumulate with
-      // new audio until long enough for the next submission.
-    } else {
-      // Fallback: trim everything (old behavior, loses boundary words)
-      this.account(buffer, 'transcribed', this.unconfirmedSamples(buffer));
-      buffer.confirmedSamples = buffer.totalSamples;
-    }
+    // Audio past the boundary stays unconfirmed — it may contain real speech. It will accumulate
+    // with new audio until long enough for the next submission.
+    const end = this.answeredEnd(buffer, segmentEndSec);
+    this.account(buffer, 'transcribed', end - buffer.confirmedSamples);
+    buffer.confirmedSamples = end;
 
     // The retained audio starts exactly after the samples removed, independent
     // of when STT finished. Clamp to actual buffered audio, including on fallback.
