@@ -30,8 +30,11 @@ def exchange(spec, app, *, code=None, verifier=None, redirect=None, refresh=None
         raw=response.read(65537)
         if len(raw)>65536:raise transport.ServiceError('OAuth response too large')
         result=json.loads(raw)
-        if not isinstance(result.get('access_token'),str) or not result['access_token'] or result.get('token_type','').lower()!='bearer':raise ValueError()
-        if result.get('scope') is not None and not set(oauth['scopes']).issubset(set(result['scope'].split())):
+        if not isinstance(result,dict):raise ValueError()
+        token_type,scope=result.get('token_type',''),result.get('scope')
+        if not isinstance(token_type,str) or (scope is not None and not isinstance(scope,str)):raise ValueError()
+        if not isinstance(result.get('access_token'),str) or not result['access_token'] or token_type.lower()!='bearer':raise ValueError()
+        if scope is not None and not set(oauth['scopes']).issubset(set(result['scope'].split())):
             raise transport.ServiceError('Required permissions were not granted; reconnect')
         # Some providers omit scope from the token response. Do not invent grants.
         return {'access_token':result['access_token'],'refresh_token':result.get('refresh_token') or refresh,
