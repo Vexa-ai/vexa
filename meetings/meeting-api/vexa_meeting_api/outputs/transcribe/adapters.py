@@ -84,13 +84,17 @@ def master_audio_resolver(repo, storage):
     """recordings seam → the service's byte-resolver port.
 
     Finalize-on-read over every recording of the meeting (a meeting can carry
-    several); the first media file that finalizes to a master wins. None when
-    nothing finalizes, recording disabled, or nothing captured. A recording its
-    owner is deleting is not read.
+    several); the first media file that finalizes to a master wins, and one whose
+    chunks cannot be put together is passed over. None when nothing finalizes,
+    recording disabled, or nothing captured; ``no_recording`` when every recording
+    that has audio cannot be put together. A recording its owner is deleting is not
+    read.
     """
+    from vexa_meeting_api.outputs.recordings.codec import InvalidRecordingChunk
     from vexa_meeting_api.outputs.recordings.finalize import finalize_master
 
     async def resolve(meeting_id: int) -> Optional[bytes]:
+        broken: Optional[InvalidRecordingChunk] = None
         for rec in await repo.get_recordings(meeting_id):
             if rec.get("deletion_pending"):
                 continue
@@ -101,19 +105,30 @@ def master_audio_resolver(repo, storage):
                 )
                 if key is not None:
                     return await storage.get(key)
+            except InvalidRecordingChunk as e:
+                broken = e
             except Exception as e:  # noqa: BLE001, a storage fault must be typed, not a 500
                 raise TranscribeFault(
                     "unavailable", f"recording storage read failed: {type(e).__name__}",
                 ) from e
+        if broken is not None:
+            raise _unassemblable(meeting_id) from broken
         return None
 
     return resolve
+
+
+def _unassemblable(meeting_id: int) -> TranscribeFault:
+    """A recording whose chunks cannot be put together is no recording to transcribe: asking again
+    gives the same answer, so it is not reported as a service that is away."""
+    return TranscribeFault("no_recording", f"a recording of meeting {meeting_id} cannot be assembled")
 
 
 def every_master_resolver(repo, storage):
     """recordings seam → the ``EveryMaster`` port. A meeting whose bot was sent again has several
     recordings; one that cannot be read fails the run, since its words would be missing from the
     transcript that replaces the old one."""
+    from vexa_meeting_api.outputs.recordings.codec import InvalidRecordingChunk
     from vexa_meeting_api.outputs.recordings.finalize import finalize_master
 
     async def resolve(meeting_id: int):
@@ -130,6 +145,8 @@ def every_master_resolver(repo, storage):
                     repo, storage, meeting_id=meeting_id, recording_id=rec.get("id"), media_type="audio",
                 )
                 master = await storage.get(key) if key is not None else None
+            except InvalidRecordingChunk as e:
+                raise _unassemblable(meeting_id) from e
             except Exception as e:  # noqa: BLE001, a storage fault must be typed, not a 500
                 raise TranscribeFault(
                     "unavailable", f"recording storage read failed: {type(e).__name__}",
