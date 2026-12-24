@@ -17,7 +17,7 @@ are public.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `TRANSCRIPTION_SERVICE_URL` | — | STT service URL, e.g. `http://<gpu-host>:8083`. Give it the **base URL** (canonical), a base that already ends in `/v1`, or the full `…/v1/audio/transcriptions` endpoint — every consumer appends only the part that is missing, so all three behave identically. Point it at the bundled service you deploy separately (`meetings/transcription/deploy`) or any OpenAI-compatible endpoint. Unset + default `transcribe_enabled=true` → `POST /bots` answers **503** naming the missing keys (not a silent empty transcript). |
+| `TRANSCRIPTION_SERVICE_URL` | — | STT service URL, e.g. `http://<gpu-host>:8083`. Give it the **base URL** (canonical), a base that already ends in `/v1`, or the full `…/v1/audio/transcriptions` endpoint — every consumer appends only the part that is missing, so all three behave identically. Point it at the bundled service you deploy separately (`meetings/transcription/deploy`) or any OpenAI-compatible endpoint. Unset + default `transcribe_enabled=true` → `POST /bots` answers **503**, "transcription is not set up on this server", and starts no bot (not a silent empty transcript). The answer names no setting. |
 | `TRANSCRIPTION_SERVICE_TOKEN` | — | STT auth token — must match the `API_TOKEN` of your `meetings/transcription/deploy` unit, or a token from `vexa.ai/account`. |
 | `TRANSCRIPTION_MODEL` | `whisper-1` | STT model id sent on every transcription request (the OpenAI-compatible `model` field). **Set it when the backend validates model ids** — Groq (`whisper-large-v3-turbo`), OpenAI (`whisper-1` / `gpt-4o-transcribe`), vLLM/LiteLLM (the served name) — or every request fails `model_not_found`. Ignored by the bundled `meetings/transcription/deploy` unit, whose model is its own `MODEL_SIZE`. |
 | `DEFAULT_TRANSCRIPTION_LANGUAGE` | — | The language bots transcribe in when neither the request nor the person's Settings say: one code, e.g. `de`. With the list below it must be one of them and is the fallback. Helm: `meetingApi.transcriptionLanguage`. A value meeting-api cannot use stops its boot. See [Transcription language](/how-to/transcription-language). |
@@ -72,7 +72,7 @@ later. The same live check runs at two surfaces, and both name the same cause:
 | Surface | What you see |
 |---|---|
 | Boot log + `GET /health` | The `stt` capability row reads `misconfigured` with a `probe.reason`, instead of `configured`. A failing probe warns loudly but never blocks boot. |
-| `POST /bots` | `503` that says what is wrong (access refused, no credit, wrong address), **before** any meeting row is written — never a bot that joins and silently transcribes nothing. |
+| `POST /bots` | `503`, "transcription is not working on this server", **before** any meeting row is written — never a bot that joins and silently transcribes nothing. What is wrong (access refused, no credit, wrong address) is in meeting-api's log, not in the answer. Only for an endpoint a person saved in Settings does the answer say what is wrong. |
 
 The verdict is cached for 60s and counts for no longer, so after fixing the value wait a minute, or restart
 meeting-api.
@@ -386,8 +386,9 @@ already in a meeting go on as they started, and copies already in the bucket sta
 
 Timing knobs for the two meeting-api background sweeps ([auto-join](/core/meetings#auto-join-—-“scheduled”-means-the-bot-comes)
 and [calendar sync](/how-to/calendar-sync)). Both degrade gracefully: without `ADMIN_API_URL` +
-`INTERNAL_API_SECRET`, calendar sync no-ops and auto-join spawns without per-user context — the
-stack still boots.
+`INTERNAL_API_SECRET`, calendar sync no-ops and auto-join sends no bot, since it cannot read the person's bot limit (it logs
+`auto_join_skipped_uncapped` once on each pass of the sweep), unless `AUTO_JOIN_ALLOW_UNCAPPED=1`: then it sends bots with no limit. The stack
+still boots.
 
 | Variable | Default | Purpose |
 |---|---|---|
