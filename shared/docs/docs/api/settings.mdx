@@ -264,7 +264,7 @@ Creating accounts and minting keys are covered in [Authentication](/authenticati
    `meetings/identity/routes.v1.json` with scopes `bot` + `tx`. The gateway forwards them to admin-api.
 2. **Whose settings.** admin-api looks up the key itself and loads its account. A key with neither
    `bot` nor `tx` is refused.
-3. **Validate.** One rulebook (`validate_config_fields` in admin-api's `platform_settings.py`) checks
+3. **Validate.** One rulebook (`validate_config_fields` in `meetings/identity/vexa_identity/deployment_settings/settings.py`) checks
    every model and transcription field: `mode`, `http(s)` URLs, 2,048 characters. A masked value sent
    back is skipped, so echoing a read changes nothing. Transcription and webhook URLs also pass the
    outbound URL guard.

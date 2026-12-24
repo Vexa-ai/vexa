@@ -10,8 +10,8 @@ set and cleared by the operator.
 ## `GET /status`
 
 Public: no `X-API-Key`. Calls no other service; it reads the record from the deployment's Redis at most
-once every 5 s per gateway process, waiting at most 0.25 s. Where the
-per-IP edge guard is on, it counts toward that limit, as `/health` does. Replies with `Cache-Control: max-age=15`.
+once every 5 s per gateway process, waiting at most 0.25 s. Like `/health`,
+it is outside the per-IP edge guard. Replies with `Cache-Control: max-age=15`.
 
 ```bash
 curl -s "$API/status"
@@ -42,7 +42,7 @@ The body exposes no versions, hosts, counts or internal names.
 
 ## `GET /version`
 
-Public: no `X-API-Key`, no downstream call. It names the release this deployment runs:
+Public: no `X-API-Key`, no downstream call, `Cache-Control: no-store`. It names the release this deployment runs:
 
 ```json
 { "service": "gateway", "version": "0.15.0", "revision": "unknown" }

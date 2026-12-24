@@ -38,7 +38,7 @@ full. See [Calendar sync](/how-to/calendar-sync) for Google Calendar and Outlook
 | `ics_url_masked` | string or null | Host plus a short suffix for recognition; never the credential. |
 | `auto_join` | boolean | Whether meetings imported from this source arm unattended join. |
 | `bot_name` | string | Bot display name for this calendar, 1–100 characters. |
-| `enabled` | boolean | Whether background discovery includes this connection. |
+| `enabled` | boolean | Whether the feed is read. A paused connection (`false`) is synced as an empty feed. |
 
 ## List calendars
 
@@ -115,7 +115,7 @@ Supply any subset of:
 | `ics_url` | Replace its secret feed address. |
 | `auto_join` | Change this source's policy. The next sync recomputes planned-meeting auto-join. |
 | `bot_name` | Change this source's bot display name. The next sync copies it into planned-meeting provenance. |
-| `enabled` | Include/exclude the feed from background discovery without deleting its stored configuration. |
+| `enabled` | `false` pauses the feed and keeps its stored configuration; the next sync treats the feed as empty, so the planned meetings only it supplied are removed. `true` brings them back on the next sync. |
 
 Returns the updated masked connection with **200 OK**. An unknown or deleted ID returns
 **404 Not Found**. A PATCH does not run synchronization automatically; call Sync now after changing
