@@ -1,7 +1,7 @@
 # Text the mixed lane never publishes: subtitle credits and video outros, which nobody says in a meeting.
 #
 # Every exact phrase here is also in the Google Meet lane's lists
-# (gmeet-pipeline/src/hallucinations/*.txt). Those also hold short replies such as "Yeah.", which people
+# (gmeet-pipeline/src/hallucinations/*.txt). Those also hold phrases such as "Thank you.", which people
 # really say: they must not come here, because a phrase dropped on this lane is gone.
 #
 # A line that starts with `re:` is a case-insensitive pattern: credits come in endless variants. JavaScript's

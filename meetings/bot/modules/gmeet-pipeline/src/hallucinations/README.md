@@ -13,3 +13,7 @@ Two kinds of file, both loaded and unioned:
   every transcribed string is a hallucination by construction. Do NOT hand-edit these — re-run the
   harvester (`VEXA_TX_KEY=… npm run harvest:hallucinations`) when the STT model bumps and review the
   diff. This is the durable, comprehensive, per-model source; the hand lists are the verified floor.
+
+A phrase here is dropped even when a voice was heard. So the short replies people give all the time ("Yes.", "Yeah.",
+"Okay.", "No.") are not listed: over silence the short-word rule of `filter.ts` drops them. "Thank you." is listed, because
+the model writes it over noise far more often than people say it alone.
