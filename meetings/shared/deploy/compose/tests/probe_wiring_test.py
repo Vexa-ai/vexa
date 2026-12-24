@@ -9,6 +9,7 @@ per surface) can never silently lose its front door.
 """
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -55,3 +56,25 @@ def test_probe_requires_gateway_and_key():
     )
     assert r.returncode != 0
     assert "GATEWAY_URL" in (r.stderr + r.stdout)
+
+
+def test_the_log_sweep_reads_the_bots_of_this_stack_only(tmp_path):
+    """Two stacks may share one Docker daemon, and a bot's log can hold names: every listing of bots is
+    held to the network the runtime puts this stack's bots on."""
+    compose = tmp_path / "meetings/shared/deploy/compose"
+    journey = tmp_path / "shared/checks/probe/journey.sh"
+    bin_dir = tmp_path / "bin"
+    for folder in (compose, journey.parent, bin_dir):
+        folder.mkdir(parents=True)
+    (compose / "probe.sh").write_text((ROOT / "meetings/shared/deploy/compose/probe.sh").read_text())
+    journey.write_text('#!/usr/bin/env bash\nbash -c "$PROBE_SWEEP_CMD"\n')
+    (bin_dir / "docker").write_text('#!/usr/bin/env bash\necho "$*" >> "$CALLS"\n')
+    for script in (journey, bin_dir / "docker"):
+        script.chmod(0o755)
+    calls = tmp_path / "calls"
+    subprocess.run(["bash", str(compose / "probe.sh")], check=True, env={
+        "PATH": f"{bin_dir}:{os.environ['PATH']}", "CALLS": str(calls), "VEXA_API_KEY": "unused",
+        "PROBE_MODE": "mock", "COMPOSE_PROJECT": "stack-two"})
+    listings = [c for c in calls.read_text().splitlines() if c.startswith("ps ")]
+    assert len(listings) == 2
+    assert all("--filter network=stack-two_bots" in c and "--filter name=vexa-mtg" in c for c in listings), listings

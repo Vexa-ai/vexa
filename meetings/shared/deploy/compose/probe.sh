@@ -36,12 +36,13 @@ if [ -z "${PROBE_MODE:-}" ]; then
 fi
 
 # The one-shot all-component sweep: every service's tail together, plus any bot containers
-# the runtime spawned (vexa-mtg-…) — the parallel failure inventory, gathered ONCE.
+# the runtime spawned (vexa-mtg-…) on this stack's bot network, so another stack on the same daemon stays out — the
+# parallel failure inventory, gathered ONCE.
 PROBE_SWEEP_CMD="
 docker compose -p '$PROJECT' -f '$HERE/docker-compose.yml' logs --tail=40 2>&1;
 echo '--- spawned bot containers (vexa-mtg-*) ---';
-docker ps -a --filter name=vexa-mtg --format '{{.Names}}  {{.Status}}  {{.Image}}' | head -10;
-for c in \$(docker ps -aq --filter name=vexa-mtg | head -3); do
+docker ps -a --filter name=vexa-mtg --filter network='${PROJECT}_bots' --format '{{.Names}}  {{.Status}}  {{.Image}}' | head -10;
+for c in \$(docker ps -aq --filter name=vexa-mtg --filter network='${PROJECT}_bots' | head -3); do
   echo \"--- \$c (tail 30) ---\"; docker logs --tail 30 \"\$c\" 2>&1;
 done"
 
