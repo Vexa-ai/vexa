@@ -18,7 +18,8 @@ if TYPE_CHECKING:
 
 
 def stored_planned_time(value, field: str):
-    """A planned meeting's time as stored: an ISO-8601 instant in UTC, or None for no time.
+    """A planned meeting's time as stored: an ISO-8601 instant in UTC, or None for no time. One sent
+    in UTC is kept as it was written, so a client reads back the text it sent.
 
     The auto-join sweep reads only ISO-8601, so a time it could not read is refused here (422)
     rather than kept on a row whose bot would never come."""
@@ -31,7 +32,8 @@ def stored_planned_time(value, field: str):
     at = parse_instant(value)
     if at is None:
         raise HTTPException(status_code=422, detail=f"'{field}' must be an ISO8601 string")
-    return iso(at)
+    text = value.strip()
+    return text if text.endswith(("Z", "+00:00")) else iso(at)
 
 
 async def patch_planned_row(store: TranscriptStore, redis: RedisBus, log_event: Callable[..., dict], user_id: int, meeting_id: int, payload, headers) -> dict:

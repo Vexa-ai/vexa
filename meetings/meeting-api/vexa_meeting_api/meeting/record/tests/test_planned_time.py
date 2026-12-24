@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+import pytest
 from fastapi.testclient import TestClient
 
 from vexa_meeting_api.bots.spawn.auto_join.sweep import due_rows
@@ -65,6 +66,16 @@ def test_a_time_with_an_offset_is_stored_in_utc_and_the_sweep_finds_it():
     stored = store._meetings[mid]["data"]["scheduled_at"]
     assert stored == (now + timedelta(seconds=30)).isoformat().replace("+00:00", "Z")
     assert due_rows([store._meetings[mid]], now=now) == [store._meetings[mid]]
+
+
+@pytest.mark.parametrize("at", ["2099-07-10T15:00:00Z", "2099-07-10T15:00:00.000Z", "2099-07-10T15:00:00+00:00"])
+def test_a_time_sent_in_utc_is_read_back_as_it_was_written(at):
+    client, store = _client()
+    r = client.post("/meetings", json={"scheduled_at": at, "meeting_url": URL}, headers=H)
+    assert r.status_code == 201, r.text
+    row = store._meetings[r.json()["id"]]
+    assert row["data"]["scheduled_at"] == at
+    assert due_rows([row], now=datetime(2099, 7, 10, 15, tzinfo=timezone.utc)) == [row]
 
 
 def test_an_empty_time_still_means_no_time():
