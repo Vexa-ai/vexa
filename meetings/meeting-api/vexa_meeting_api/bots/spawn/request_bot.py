@@ -23,6 +23,7 @@ from vexa_meeting_api.bots.spawn.steps import (
     resolve_bot_account, run_facts, seat_cap, sign_in, started_response, take_seat, tear_down_if_stopped,
     transcription_backend, transcription_language,
 )
+from vexa_meeting_api.bots.voice import bots_have_a_voice
 from vexa_meeting_api.bots.workloads import QuotaExceeded, RuntimeClient
 
 
@@ -34,6 +35,8 @@ async def request_bot(repo: MeetingRepo, runtime: RuntimeClient, *, authority: A
     status each becomes.
     """
     ask = SpawnRequest(**asked)
+    if not bots_have_a_voice():     # every start comes through here: a request, the queue, a respawn, the calendar
+        ask = replace(ask, voice_agent_enabled=False)
 
     # Read and refuse. Nothing is written until every answer below is in.
     asked_language = tlang.spawn_tier(ask.language, ask.allowed_languages)

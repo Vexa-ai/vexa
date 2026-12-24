@@ -262,6 +262,11 @@ spec:
               value: /etc/vexa/s3/config
             - name: LOG_LEVEL
               value: {{ .Values.meetingApi.logLevel | default "info" | quote }}
+            # Whether bots may speak (values: runtime.tts).
+            - name: VEXA_BOT_VOICE
+              {{- $voice := .Values.runtime.tts.enabled }}
+              {{- if or (kindIs "invalid" $voice) (eq (toString $voice) "") }}{{ $voice = ternary "true" "" (ne (.Values.runtime.tts.serviceUrl | default "") "") }}{{ end }}
+              value: {{ $voice | quote }}
             - name: VEXA_FEATURES
               value: {{ .Values.features | default "" | quote }}
             # Authenticated-bot mode (deployment-scoped) — docs: /authenticated-bots. BOT_S3_* is the

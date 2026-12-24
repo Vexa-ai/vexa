@@ -16,3 +16,4 @@ timings, `bot_accounts/` and `session_profile/` how a workload is made and where
 | `session_profile/` | an authenticated bot's browser session, read at launch and written back at the end |
 | `workloads/` | the runtime, as this service asks it: start, look at and remove one workload (runtime.v1) |
 | `transcription_language.py` | the language a bot transcribes in (transcription-language.v1) |
+| `voice.py` | whether the bots of this deployment have a voice (`VEXA_BOT_VOICE`) |

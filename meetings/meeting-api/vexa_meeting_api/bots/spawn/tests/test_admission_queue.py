@@ -163,7 +163,24 @@ async def test_positions_count_the_accounts_own_queue(monkeypatch):
 
 # ── admit ────────────────────────────────────────────────────────────────────────────────────────
 
+async def test_a_queued_request_is_not_armed_where_bots_have_no_voice(monkeypatch):
+    _context(monkeypatch, _ctx(**ON))
+    monkeypatch.setenv("VEXA_BOT_VOICE", "true")
+    repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
+    m1 = await _spawn(repo, runtime, A, "m-1")
+    queued = await _spawn(repo, runtime, A, "m-2", voice_agent_enabled=True)
+    assert repo._meetings[queued["id"]]["data"]["queued_request"]["voice_agent_enabled"] is True
+
+    monkeypatch.delenv("VEXA_BOT_VOICE")
+    repo.set_status(m1["id"], "completed")
+    counts = await admission_queue.admit_tick(repo, await _admit(repo, runtime))
+
+    assert counts["admitted"] == 1 and len(runtime.specs) == 2
+    assert "voiceAgentEnabled" not in runtime.specs[1]["env"]["BOT_CONFIG"]
+
+
 async def test_the_sweep_admits_in_order_when_a_seat_frees(monkeypatch):
+    monkeypatch.setenv("VEXA_BOT_VOICE", "true")
     _context(monkeypatch, _ctx(**ON))
     repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
     m1 = await _spawn(repo, runtime, A, "m-1")
