@@ -150,6 +150,13 @@ const check = (name: string, cond: boolean, detail?: string) => {
   aside.append(area);
   tick();
   check('open again: read', chat.getState().reading, JSON.stringify(chat.getState()));
+  const lines = [...list.kids];
+  lines.forEach((l) => l.remove());
+  mutate();
+  check('open, with its list not filled yet: not read, though lines were seen before', !chat.getState().reading);
+  lines.forEach((l) => list.append(l));
+  mutate();
+  check('filled again: read', chat.getState().reading);
   list.remove();
   check('a list that left the page is not read, before the next look too', !chat.getState().reading);
   aside.append(list);

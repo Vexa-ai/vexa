@@ -82,6 +82,8 @@ streams; binary messages carry the sound: 16-bit mono at 16 kHz with a 16-byte h
   `chat_unreadable`, and the sound goes on when the chat can be read again. The transcript does not stop.
 - If the notice could not be posted, no sound comes in this meeting (`notice_not_posted`). The bot stays for the transcript,
   unless you set `chat_notice_first`: then it leaves.
+- The notice is posted once, when the bot is let in. Somebody who joins later may not see it: tell them yourself. Vexa does not check
+  that your notice speaks of the sound or names a stop word.
 - A line that was already in the chat when the bot first opened it does not count as a refusal.
 - If sound was still on its way at that moment, the bot cuts the connection instead of sending `stream_closed`. A new
   connection, if there is one, lists only the streams that go on.

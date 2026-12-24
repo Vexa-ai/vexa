@@ -37,8 +37,8 @@ export interface GmeetChat {
     matchedComposer: string | null;
     panelOpen: boolean;
     primed: boolean;
-    /** Whether a line somebody writes now would be read: the panel is open, a line can be written in it, lines were
-     *  found in it before, and the last look was a moment ago. */
+    /** Whether a line somebody writes now would be read: the panel is open, a line can be written in it, at least
+     *  one line stands in it that was read, and the last look was a moment ago. */
     reading: boolean;
     seen: number;
     recent: GmeetChatMessage[];
@@ -59,6 +59,7 @@ export function createGmeetChat(opts: GmeetChatOptions): GmeetChat {
   let primed = false;
   let lastOpenAttempt = -Infinity;
   let lastLook = -Infinity;
+  let linesStanding = 0;
   const pollMs = opts.pollMs ?? 2000;
 
   const textOf = (el: Element | null): string => normalize(el?.textContent || '');
@@ -106,8 +107,10 @@ export function createGmeetChat(opts: GmeetChatOptions): GmeetChat {
 
   const scan = () => {
     const root: ParentNode = container ?? document;
+    linesStanding = 0;
     for (const node of messageNodes(root)) {
       const got = extract(node);
+      if (got) linesStanding++;
       if (!got || seenKeys.has(got.key)) continue;
       seenKeys.add(got.key);
       // What is on screen when the panel first opens predates the reader — recorded, not emitted.
@@ -167,7 +170,7 @@ export function createGmeetChat(opts: GmeetChatOptions): GmeetChat {
         matchedComposer,
         panelOpen,
         primed,
-        reading: panelOpen && primed && matchedComposer !== null && seenKeys.size > 0
+        reading: panelOpen && primed && matchedComposer !== null && linesStanding > 0
           && (container === null || container.isConnected) && Date.now() - lastLook <= 2 * pollMs,
         seen: seenKeys.size,
         recent: recent.slice(-10),

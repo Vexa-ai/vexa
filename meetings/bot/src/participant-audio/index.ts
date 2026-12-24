@@ -15,6 +15,7 @@ import { soundFrame, VERSION } from './wire.js';
 export interface ParticipantAudio {
   /** Whether the notice was seen in the meeting's chat. Until this is called with true, no sound goes out. */
   notice(seen: boolean): void;
+  /** Take no more sound, send what waits, say goodbye. A second call waits for the first. */
   close(): Promise<void>;
 }
 
@@ -53,15 +54,20 @@ export function createParticipantAudio(
     inv.platform === 'google_meet' && nameSource === 'inferred' ? tsMs - pcm.length / SAMPLES_PER_MS : tsMs;
   const streams = new ParticipantStreams(inv.platform === 'google_meet');
   let said: SoundOff | null = 'notice_pending';
+  /** The open streams, with their names: stated only while sound goes out. */
+  const standing = (): Message[] => (said === null ? streams.open() : []);
   const soundState = (): SoundState => ({ type: 'sound_state', on: said === null, reason: said, at_ms: now() });
+  /** When sound was last allowed: what began before that was said to nobody but the meeting. */
+  let allowedAtMs = 0;
   const told = new Told(isChatRead, () => {
     if (gate.closedFor) return;
     said = told.off;
+    if (!said) allowedAtMs = now();
     console.log(`[bot] participant audio: ${said ? `no sound (${said})` : 'sound goes out'}`);
     if (said) sender.forget();
     sender.message(soundState());
-    // What was forgotten may have named a stream.
-    if (said) for (const message of streams.open()) sender.message(message);
+    // Names wait like sound does: they are stated when it goes on.
+    for (const message of standing()) sender.message(message);
   }, overrides.askChatEveryMs);
   const greeting = (): Message[] => [{
     type: 'hello',
@@ -71,7 +77,7 @@ export function createParticipantAudio(
     native_meeting_id: inv.nativeMeetingId ?? null,
     connection_id: inv.connectionId ?? null,
     format: { encoding: 'pcm_s16le', sample_rate: 16000, channels: 1 },
-  }, soundState(), ...streams.open()];
+  }, soundState(), ...standing()];
   const sender = new Sender({
     log: (line) => console.log(`[bot] participant audio: ${line}`),
     ...overrides,
@@ -82,6 +88,7 @@ export function createParticipantAudio(
     if (told.off) return;
     try {
       const beganMs = began(frame);
+      if (beganMs < allowedAtMs) return;
       const { stream, sequence, news } = streams.place(frame);
       for (const message of news) sender.message(message);
       sender.sound(soundFrame(stream, sequence, beganMs, frame.pcm), beganMs);
@@ -92,11 +99,16 @@ export function createParticipantAudio(
   const stopListening = gate.onRefusal(() => {
     sender.forget();
     for (const message of streams.closeOut(gate, now())) sender.message(message);
-    for (const message of streams.open()) sender.message(message);
+    for (const message of standing()) sender.message(message);
     if (gate.closedFor && gate.closedFor !== said) { said = gate.closedFor; sender.message(soundState()); }
   });
+  let closing: Promise<void> | undefined;
   return {
     notice: (seen) => told.notice(seen),
-    close: () => { told.end(); stopReading(); stopListening(); return sender.close(); },
+    close: () => {
+      told.end(); stopReading();
+      closing ??= sender.close().finally(stopListening);     // a refusal still counts while the last sound goes out
+      return closing;
+    },
   };
 }

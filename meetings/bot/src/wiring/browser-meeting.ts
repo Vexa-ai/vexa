@@ -117,7 +117,8 @@ function livePipelineFor(
       try {
         const stop = await startCaptureBridge(page, inv, engine, gate, telemetry.sink, chat.onLine, health.activity, health.retainedContext);
         heard = true;
-        return stop;
+        // The feed ends first, while the page still reads the chat; the session's close waits for its goodbye.
+        return async () => { void feed?.close(); await stop(); };
       } finally { await chat.announce(heard, (seen) => feed?.notice(seen)); }
     },
     startRecording: recording ? async () => {

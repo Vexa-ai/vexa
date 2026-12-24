@@ -32,7 +32,7 @@ proof the bot stops trying for that meeting. Later messages from the receiver ar
 |---|---|
 | `hello` | first after the proof: the meeting and the sound format |
 | `sound_state` | whether sound goes out at all, and if not, why ([below](#when-no-sound-goes-out)): after each `hello`, and whenever it changes |
-| `stream_opened` | a stream begins, or is stated again after a reconnect; the same `stream` number is the same stream. After a reconnect, a stream that is not stated again has ended |
+| `stream_opened` | a stream begins, or is stated again after a reconnect and when sound goes on again; the same `stream` number is the same stream. While sound is off no stream is stated. Once it is on, a stream that was not stated again after a reconnect has ended |
 | `stream_named` | a stream got its name, or a corrected one. Not sent for Google Meet, where a stream with a participant has its name from the start |
 | `stream_closed` | no more sound comes on this stream: somebody asked not to be sent (`participant_refused`), or the bot lost its permission (`permission_withdrawn`). It says when and which stream, never who. When sound was still on its way, the bot cuts the connection instead of sending this |
 | `gap` | sound that was captured and not delivered |
@@ -77,7 +77,8 @@ changes this. `sound_state` says which:
 | `chat_unreadable` | the bot cannot read the chat, for example because the host switched it off. It looks about every two seconds, drops what still waits, and goes on when it can read again, after it has read what was written meanwhile |
 | `participant_refused`, `permission_withdrawn` | the sound ended for everybody |
 
-Sound captured while it is off is never sent later.
+Sound captured while it is off is never sent later, and no `gap` counts it: `sound_state` says from when to when. When sound goes on
+again, the bot states the open streams right after `sound_state`.
 
 ## A slow or lost receiver
 

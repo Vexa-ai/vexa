@@ -69,10 +69,13 @@ async function feedTo(url: string, now?: () => number, platform = 'google_meet')
   const inv = { platform, meeting_id: 7, nativeMeetingId: 'abc-defg-hij', connectionId: 'c1', ...TOLD,
     participantAudio: { url, secret: SECRET } } as unknown as Invocation;
   const gate = testGate();
+  let allowed = false;      // sound was allowed long before anything these tests say
+  const clock = () => (allowed ? (now ?? Date.now)() : -1e6);
   const feed = createParticipantAudio(inv, gate, chatIsRead, {
-    dial: async (u, headers) => new WebSocket(u, { headers, perMessageDeflate: false }), retryMs: 20, log: () => { /* quiet */ }, now, off: ALL_ON })!;
+    dial: async (u, headers) => new WebSocket(u, { headers, perMessageDeflate: false }), retryMs: 20, log: () => { /* quiet */ }, now: clock, off: ALL_ON })!;
   feed.notice(true);
   await sleep(0);
+  allowed = true;
   return {
     frame: (channel: number, name: string | undefined, pcm: Float32Array, tsMs: number) =>
       gate.offer({ channel, name, nameSource: 'inferred', pcm, tsMs }),
@@ -100,9 +103,10 @@ async function toldFirst(): Promise<void> {
     const inv = { platform: 'google_meet', ...TOLD, chatNoticeFirst: false, participantAudio: { url: r.url, secret: SECRET } } as unknown as Invocation;
     const gate = createRefusalGate();
     const feed = createParticipantAudio(inv, gate, async () => read, {
-      dial: async (u, headers) => new WebSocket(u, { headers }), log: () => { /* quiet */ }, askChatEveryMs: 10 })!;
+      dial: async (u, headers) => new WebSocket(u, { headers }), log: () => { /* quiet */ }, askChatEveryMs: 10, retryMs: 20 })!;
     await until(() => r.got.states.length > 0);
-    const say = (name: string) => gate.offer({ channel: 0, name, nameSource: 'inferred', pcm: PCM, tsMs: 1000 });
+    /** `fullInMs`: when the frame's last sample is taken; it is 256 ms long. */
+    const say = (name: string, fullInMs = 1000) => gate.offer({ channel: 0, name, nameSource: 'inferred', pcm: PCM, tsMs: Date.now() + fullInMs });
     return { ...r, feed, say, chat: (is: boolean) => { read = is; } };
   };
   {
@@ -113,19 +117,27 @@ async function toldFirst(): Promise<void> {
       got.frames.length === 0 && got.texts.length === 1 && got.states.length === 1 && got.states[0].reason === 'notice_pending', got.texts);
     feed.notice(true);
     await until(() => got.states.at(-1)?.on === true);
+    say('Anna', 0);
     await sleep(50);
-    check('what was said before the notice is not sent after it', got.frames.length === 0, got.frames.length);
+    check('what was said before the notice is not sent after it, nor a frame that began before',
+      got.frames.length === 0 && got.texts.length === 1, got.texts);
     say('Anna');
     await until(() => got.frames.length === 1);
     check('after the notice the sound goes out', got.frames.length === 1 && got.texts.at(-1)?.name === 'Anna', got.texts);
+    const before = got.texts.length;
     chat(false);
     await until(() => got.states.at(-1)?.on === false);
     say('Anna'); say('Bo');
     await sleep(50);
-    check('the chat cannot be read any more: the sound stops, and why is said',
-      got.frames.length === 1 && got.states.at(-1).reason === 'chat_unreadable' && !JSON.stringify(got.texts).includes('Bo'), got.states);
+    check('the chat cannot be read any more: the sound stops, why is said, and nobody is named',
+      got.frames.length === 1 && got.states.at(-1).reason === 'chat_unreadable' && got.texts.length === before, got.texts);
+    got.sockets[0].terminate();
+    await until(() => got.connections === 2 && got.texts.length > before);
+    await sleep(50);
+    check('nor on a new connection meanwhile', got.texts.slice(before).map((t) => t.type).join() === 'hello', got.texts.slice(before));
     chat(true);
-    await until(() => got.states.at(-1)?.on === true);
+    await until(() => got.texts.at(-1)?.type === 'stream_opened');
+    check('the chat is read again: the open streams are stated', got.states.at(-1).on === true && got.texts.at(-1).name === 'Anna', got.texts);
     say('Anna');
     await until(() => got.frames.length === 2);
     check('the chat is read again: the sound goes on, on the same stream',
@@ -143,6 +155,21 @@ async function toldFirst(): Promise<void> {
     await sleep(50);
     check('a notice that could not be posted: no sound in this meeting, and why is said',
       got.frames.length === 0 && got.texts.length === 1 && got.states.at(-1).reason === 'notice_not_posted', got.states);
+    await stop(feed, server);
+  }
+  { // A normal end: the page stops reading the chat while the feed is still saying goodbye.
+    const { got, server, feed, say, chat } = await open();
+    feed.notice(true);
+    await until(() => got.states.at(-1)?.on === true);
+    say('Anna');
+    const closing = feed.close();
+    chat(false);
+    say('Anna');
+    await sleep(50);
+    await Promise.all([closing, feed.close()]);
+    await until(() => got.texts.at(-1)?.type === 'bye');
+    check('at the end what waited arrives, then the goodbye, and no reason that is not true',
+      got.frames.length === 1 && got.texts.filter((t) => t.type === 'bye').length === 1 && got.states.at(-1).on === true, got.states);
     await stop(feed, server);
   }
   { // The notice stands, but the chat cannot be read from the start.
@@ -325,7 +352,7 @@ async function main(): Promise<void> {
     const feed = createParticipantAudio(inv, gate, chatIsRead, { dial: async (u, headers) => new WebSocket(u, { headers }), log: () => { /* quiet */ } })!;
     feed.notice(true);
     await until(() => got.states.at(-1)?.on === true);
-    const offer = (name: string | undefined, channel: number) => gate.offer({ channel, name, nameSource: 'inferred', pcm: PCM, tsMs: 1000 });
+    const offer = (name: string | undefined, channel: number) => gate.offer({ channel, name, nameSource: 'inferred', pcm: PCM, tsMs: Date.now() + 1000 });
     offer('Anna', 0); offer(undefined, 1);
     await until(() => got.frames.length === 2);
     gate.closeAll('participant_refused');
