@@ -1792,29 +1792,40 @@ function _dbHoldingServices() {
   return svcs;
 }
 
+// One pool setting: a literal (pool_size=1), or the default of the setting that carries it
+// (settings.integer("DB_POOL_SIZE", 5), either quote, the default by position or by name).
+const POOL_SET = /(pool_size|max_overflow) *= *(\d+)|\.integer\( *["']DB_(POOL_SIZE|MAX_OVERFLOW)["'] *, *(?:default *= *)?(\d+)/g;
+const POOL_GREP = `(pool_size|max_overflow) *= *[0-9]+|\\.integer\\( *["']DB_(POOL_SIZE|MAX_OVERFLOW)["'] *, *(default *= *)?[0-9]+`;
+
 function _explicitPool() {
-  // the largest explicit pool_size= / max_overflow= a service's production code sets and where, or {}
-  // when every service relies on the framework default (the "silent default" #529 names). Used to
-  // reject an under-stated budget. `-n -o`, never `-h`: the path has to survive the scan both to be
-  // filtered on and to name the file in the error — a bare number is a verdict nobody can trace back
-  // to a line. `-o` also splits two literals on one source line (pool_size=…, max_overflow=…) into
-  // two records, so neither hides behind the other.
+  // The largest pool_size / max_overflow each service's production code sets, and where, keyed by
+  // _serviceOf; a file that belongs to no one service (the shared library) is keyed "*" and counts for
+  // every service. A setting's default is what a pod without an override runs. Used to reject an
+  // under-stated budget. `-n`, never `-h`: the path has to survive the scan both to be filtered on and
+  // to name the file in the error — a bare number is a verdict nobody can trace back to a line. Every
+  // setting on a line is read, so neither of two hides behind the other; a line that is a comment is not.
   let out = "";
   try {
-    out = execSync(`git grep --untracked -noE '(pool_size|max_overflow) *= *[0-9]+' -- 'core/*.py' 'meetings/*.py' 'brain/*.py' 2>/dev/null || true`, { cwd: ROOT }).toString();
-  } catch { out = ""; }
+    out = execFileSync("git", ["grep", "--untracked", "-nE", POOL_GREP, "--", "core/*.py", "meetings/*.py", "brain/*.py"], { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 16 << 20 });
+  } catch { out = ""; }   // exit 1: nothing matched
+  const SETTING = { POOL_SIZE: "pool_size", MAX_OVERFLOW: "max_overflow" };
   const found = {};
-  for (const line of out.split("\n")) {
-    // anchored to git grep's whole `path:lineno:match` record: -o makes the match the entire final
-    // field, so a path that happens to spell "pool_size=5" can never be parsed as the literal.
-    const m = line.match(/^(.+?):(\d+):(pool_size|max_overflow) *= *(\d+)$/);
-    if (!m) continue;
-    const [, path, lineno, key, val] = m;
-    if (_isTestPath(path)) continue;
-    const value = parseInt(val, 10);
-    if (!found[key] || value > found[key].value) found[key] = { value, where: `${path}:${lineno}` };
+  for (const record of out.split("\n")) {
+    // git grep's `path:lineno:line`: only the line is read for settings, so a path that happens to
+    // spell "pool_size=5" can never be parsed as one.
+    const r = record.match(/^(.+?):(\d+):(.*)$/);
+    if (!r) continue;
+    const [, path, lineno, text] = r;
+    if (_isTestPath(path) || text.trimStart().startsWith("#")) continue;
+    for (const m of text.matchAll(POOL_SET)) {
+      const key = m[1] || SETTING[m[3]];
+      const value = parseInt(m[2] ?? m[4], 10);
+      const svc = _serviceOf(path) || "*";
+      const own = (found[svc] ||= {});
+      if (!own[key] || value > own[key].value) own[key] = { value, where: `${path}:${lineno}` };
+    }
   }
-  return found;  // repo-wide (explicit overrides are rare); a match anywhere raises the floor
+  return found;
 }
 
 function _helmReplicas(key) {
@@ -1845,15 +1856,21 @@ function gateDbBudget() {
   for (const s of declared) if (!actual.has(s)) errs.push(`db-budget lists '${s}' but no non-test source constructs a DB engine there — remove it or fix the name`);
 
   const explicit = _explicitPool();
+  for (const [svc, keys] of Object.entries(explicit)) {
+    if (svc === "*" || declared.has(svc)) continue;
+    for (const { value, where } of Object.values(keys))
+      errs.push(`'${svc}' sets a pool of ${value} (${where}) but is absent from db-budget.json — account for it (replicas × pool)`);
+  }
   let total = Number(budget.reserved || 0);
   const rows = [];
   for (const [svc, cfg] of Object.entries(budget.services || {})) {
     const replicas = _helmReplicas(cfg.helm_key);
     if (replicas === null) { errs.push(`${svc}: could not read replicaCount for helm key '${cfg.helm_key}' in values.yaml`); continue; }
-    if (explicit.pool_size && explicit.pool_size.value > cfg.pool_size)
-      errs.push(`${svc}: code sets pool_size=${explicit.pool_size.value} (${explicit.pool_size.where}) but db-budget declares ${cfg.pool_size} (under-count)`);
-    if (explicit.max_overflow && explicit.max_overflow.value > cfg.max_overflow)
-      errs.push(`${svc}: code sets max_overflow=${explicit.max_overflow.value} (${explicit.max_overflow.where}) but db-budget declares ${cfg.max_overflow} (under-count)`);
+    for (const key of ["pool_size", "max_overflow"]) {
+      const set = [explicit[svc]?.[key], explicit["*"]?.[key]].filter(Boolean).sort((a, b) => b.value - a.value)[0];
+      if (set && set.value > cfg[key])
+        errs.push(`${svc}: code sets ${key}=${set.value} (${set.where}) but db-budget declares ${cfg[key]} (under-count)`);
+    }
     const ceiling = Number(cfg.pool_size || 0) + Number(cfg.max_overflow || 0);
     const conns = replicas * ceiling;
     total += conns;
