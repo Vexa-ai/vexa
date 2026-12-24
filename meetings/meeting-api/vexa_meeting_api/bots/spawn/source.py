@@ -1,14 +1,17 @@
 """Which source a bot uses: a browser, or an official one, where the platform itself hands over the sound.
 
-``source`` in ``POST /bots`` is optional. Absent or ``browser`` is the browser bot. Any other word names an official
-source, and is refused before a row is written when this deployment does not have it or it is not one of the meeting's
-platform. Nothing else is tried in its place.
+``source`` in ``POST /bots`` is optional. Absent or ``browser`` is the browser bot. The name of an official source is
+refused before a row is written when this deployment does not have it or it is not one of the meeting's platform:
+nothing else is tried in its place. Any other value is ignored, as an unknown field of that request always was.
 """
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Optional, Protocol
+
+logger = logging.getLogger(__name__)
 
 BROWSER = "browser"
 
@@ -31,9 +34,10 @@ def read_source(value: Any, platform: str, sources: Optional[Mapping[str, str]] 
     """The official source a request names, or None for the browser bot."""
     if value is None or value == BROWSER:
         return None
+    if not isinstance(value, str) or value not in OFFICIAL_SOURCES:
+        logger.info("source: a value that names no official source is ignored")   # never the value itself
+        return None
     sources = OFFICIAL_SOURCES if sources is None else sources
-    if not isinstance(value, str):
-        raise SourceRefused("source must be a string")
     fitting = sorted(kind for kind, of in sources.items() if of == platform)
     if value not in fitting:
         raise SourceRefused(f"this source is not available for {platform}; available: {', '.join([BROWSER, *fitting])}")
