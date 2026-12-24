@@ -138,6 +138,26 @@ async def test_cross_user_isolation_on_real_postgres(pg_store):
         'a string "4002" viewer entry must not authorize the integer user 4002'
 
 
+@requires_pg
+async def test_a_link_used_for_two_meetings_a_reader_may_see_names_the_newest(pg_store):
+    store, sf = pg_store
+    for data in ({"transcript_viewers": [USER_B]}, {"workspace_id": "ws-1"}):
+        older = await _seed_meeting(sf, user_id=USER_A, native=SHARED_NATIVE, data=data)
+        newer = await _seed_meeting(sf, user_id=USER_A, native=SHARED_NATIVE, data=data)
+        assert older < newer
+        assert await store.authorize_subscribe(USER_B, PLATFORM, SHARED_NATIVE, {"ws-1"}) == newer
+
+
+@requires_pg
+async def test_a_deleted_meeting_on_a_link_gives_way_to_one_the_reader_may_see(pg_store):
+    store, sf = pg_store
+    gone = {"artifact_deletion": {"state": "completed"}}
+    await _seed_meeting(sf, user_id=USER_B, native=SHARED_NATIVE, data=gone)
+    shared = await _seed_meeting(sf, user_id=USER_A, native=SHARED_NATIVE, data={"transcript_viewers": [USER_B]})
+    await _seed_meeting(sf, user_id=USER_A, native=SHARED_NATIVE, data={"transcript_viewers": [USER_B], **gone})
+    assert await store.authorize_subscribe(USER_B, PLATFORM, SHARED_NATIVE) == shared
+
+
 # ── 2 · 404-when-not-owned across the owner-scoped MUTATION surface ─────────────────────────────
 
 @requires_pg

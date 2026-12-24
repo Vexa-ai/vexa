@@ -314,33 +314,38 @@ class SqlAlchemyTranscriptStore(
             caller is a member of. ``member_workspaces`` is the caller's workspace-id set (gateway-injected
             x-user-workspaces). The binding IS the authorization: a member of the bound workspace sees the
             feed. Native-id collisions across tenants are handled by scanning candidates and matching the
-            binding, never by picking a row blindly."""
+            binding, never by picking a row blindly. A link used for several meetings names the newest the
+            caller may read whose transcript is not deleted."""
         from sqlalchemy import select
 
         from vexa_meeting_api.outputs.transcripts.models import Meeting
 
+        newest_first = (Meeting.created_at.desc(), Meeting.id.desc())
         async with self._session_factory() as db:
             owned = (await db.execute(
-                select(Meeting).where(
+                select(Meeting.id, Meeting.data["artifact_deletion"]).where(
                     owned_by(Meeting, user_id),
                     Meeting.platform == platform,
                     Meeting.platform_specific_id == native_meeting_id,
-                ).order_by(Meeting.created_at.desc()).limit(1)
-            )).scalars().first()
-            if owned:
-                return owned.id  # (a) owner
+                ).order_by(*newest_first)
+            )).all()
+            for mid, deletion in owned:
+                if not share_access.deleted({"artifact_deletion": deletion}):
+                    return mid  # (a) owner
             rows = (await db.execute(
-                select(Meeting).where(
+                select(Meeting.id, Meeting.data["workspace_id"], Meeting.data["transcript_viewers"],
+                       Meeting.data["artifact_deletion"]).where(
                     Meeting.platform == platform,
                     Meeting.platform_specific_id == native_meeting_id,
-                )
-            )).scalars().all()
-            for mtg in rows:
-                data = mtg.data if isinstance(mtg.data, dict) else {}
-                if member_workspaces and data.get("workspace_id") in member_workspaces:
-                    return mtg.id  # (b) member of the meeting's bound shared workspace (optional convenience)
-                if user_id in (data.get("transcript_viewers") or []):
-                    return mtg.id  # (c) redeemed an INDEPENDENT transcript-share link for this meeting
+                ).order_by(*newest_first)
+            )).all()
+            for mid, workspace_id, viewers, deletion in rows:
+                if share_access.deleted({"artifact_deletion": deletion}):
+                    continue
+                if member_workspaces and workspace_id in member_workspaces:
+                    return mid  # (b) member of the meeting's bound shared workspace (optional convenience)
+                if isinstance(viewers, list) and user_id in viewers:
+                    return mid  # (c) redeemed an INDEPENDENT transcript-share link for this meeting
             return None
 
     async def append_segment(self, meeting_id, segment) -> None:

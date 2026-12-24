@@ -152,6 +152,29 @@ def test_ws_authorize_subscribe_rejects_unowned():
     assert len(body["errors"]) == 1
 
 
+async def test_a_link_used_for_two_meetings_a_viewer_may_read_names_the_newest():
+    from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
+
+    store = InMemoryTranscriptStore()
+    older, newer = (store.seed_meeting(user_id=7, platform="google_meet", native_meeting_id="abc-defg-hij",
+                                       data={"transcript_viewers": [9]}) for _ in range(2))
+    assert older < newer
+    assert await store.authorize_subscribe(9, "google_meet", "abc-defg-hij") == newer
+
+
+async def test_a_deleted_meeting_on_a_link_gives_way_to_one_the_viewer_may_read():
+    from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
+
+    store = InMemoryTranscriptStore()
+    gone = {"artifact_deletion": {"state": "completed"}}
+    store.seed_meeting(user_id=9, platform="google_meet", native_meeting_id="abc-defg-hij", data=gone)
+    shared = store.seed_meeting(user_id=7, platform="google_meet", native_meeting_id="abc-defg-hij",
+                                data={"transcript_viewers": [9]})
+    store.seed_meeting(user_id=7, platform="google_meet", native_meeting_id="abc-defg-hij",
+                       data={"transcript_viewers": [9], **gone})
+    assert await store.authorize_subscribe(9, "google_meet", "abc-defg-hij") == shared
+
+
 def test_ws_authorize_subscribe_empty_list_is_422():
     store, _ = _seeded()
     client = TestClient(create_app(store, redis=None))

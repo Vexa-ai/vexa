@@ -167,13 +167,15 @@ class InMemoryTranscriptStore(InMemoryShares, InMemoryMeetings):
         return dict(self._retracted.get(int(meeting_id), {}))
 
     async def authorize_subscribe(self, user_id, platform, native_meeting_id, member_workspaces=None) -> Optional[int]:
-        mid = self._find(user_id, platform, native_meeting_id)
-        if mid is not None:
-            return mid  # (a) owner
-        for m_id, m in self._meetings.items():
-            if not (m.get("platform") == platform and m.get("native_meeting_id") == native_meeting_id
-                    and isinstance(m.get("data"), dict)):
-                continue
+        newest_first = sorted(self._meetings.items(), key=lambda kv: (kv[1].get("created_at") or "", kv[0]),
+                              reverse=True)
+        on_link = [(m_id, m) for m_id, m in newest_first
+                   if m.get("platform") == platform and m.get("native_meeting_id") == native_meeting_id
+                   and isinstance(m.get("data"), dict) and not share_access.deleted(m["data"])]
+        for m_id, m in on_link:
+            if share_access.owns(m.get("user_id"), m["data"], user_id):
+                return m_id  # (a) owner
+        for m_id, m in on_link:
             data = m["data"]
             if member_workspaces and data.get("workspace_id") in member_workspaces:
                 return m_id  # (b) member of the bound workspace
