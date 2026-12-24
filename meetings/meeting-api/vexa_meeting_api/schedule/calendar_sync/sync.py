@@ -61,8 +61,8 @@ from vexa_meeting_api.schedule.calendar_sync.past_runs import (
     TERMINAL, attempt_reset, finished_row, follows_a_finished, is_later, is_over, spent_attempt,
 )
 from vexa_meeting_api.schedule.calendar_sync.sources import (
-    attach_live_source, auto_join_user_set, calendar_sources, is_managed, is_other_event, replace_source,
-    source_entry, source_updates, switched_off,
+    at_the_users_time, attach_live_source, auto_join_user_set, calendar_sources, is_managed, is_other_event,
+    outlives_its_event, replace_source, source_entry, source_updates, switched_off,
 )
 
 log = logging.getLogger(__name__)
@@ -114,7 +114,8 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
 
     Rules: a legacy row is matched by ``data.calendar_uid``; plural feeds match the tuple
     ``(calendar connection id, UID)`` carried in ``data.calendar_sources``. An INTENT-status row follows the feed
-    (time/title/link moves, cancellation); a row the bot FSM owns is NEVER touched; a feed event
+    (time/title/link moves, cancellation), but keeps a time the user set on it until the event itself gets
+    another one; a row the bot FSM owns is NEVER touched; a feed event
     colliding with a MANUALLY planned row for the same (platform, native) and time ADOPTS that row
     (stamps the uid) instead of duplicating it.
 
@@ -220,7 +221,7 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
         held = holder.get("data") if isinstance(holder.get("data"), dict) else {}
         held_uid = next((s.get("uid") for s in calendar_sources(held) if s.get("id") == calendar_id),
                         held.get("calendar_uid"))
-        held_when = feed_times.get(held_uid) or held.get("scheduled_at")
+        held_when = (not held.get("calendar_scheduled_at") and feed_times.get(held_uid)) or held.get("scheduled_at")
         managed = is_managed(held)
         if managed:
             yields = _ranks_before(auto_join, ev["scheduled_at"], bool(held.get("auto_join", True)), held_when)
@@ -254,6 +255,9 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
                 if not is_later(row, ev):
                     by_uid[ev["uid"]] = row  # a plan for nothing: retired below, like that of a cancelled event
                 continue
+            if outlives_its_event(data, since):
+                continue
+            ev = at_the_users_time(ev, data)
             updates: dict = {}
             if calendar_id:
                 sources = calendar_sources(data)
@@ -309,6 +313,7 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
             if manual.get("status") in _INTENT:
                 wanted.add(manual["id"])
                 manual_data = manual.get("data") or {}
+                ev = at_the_users_time(ev, manual_data)
                 sources = calendar_sources(manual_data)
                 if calendar_id:
                     source = source_entry(
@@ -324,11 +329,10 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
                     )
                 else:
                     source_patch = {"calendar_uid": ev["uid"]}
-                adopted = await store.update_planned_meeting(user_id, manual["id"], {
-                    **source_patch,
-                    "scheduled_at": ev["scheduled_at"],
-                    **attempt_reset(manual_data, ev["scheduled_at"]),
-                })
+                if manual_data.get("scheduled_at") != ev["scheduled_at"]:
+                    source_patch["scheduled_at"] = ev["scheduled_at"]
+                    source_patch.update(attempt_reset(manual_data, ev["scheduled_at"]))
+                adopted = await store.update_planned_meeting(user_id, manual["id"], source_patch)
                 if isinstance(adopted, dict) and not adopted.get("error"):
                     by_uid_row = dict(adopted)
                     by_native[(ev["platform"], ev["native_meeting_id"])] = by_uid_row
@@ -426,6 +430,8 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
         still_ahead = None not in (at, since) and at >= since
         if uid in unreadable_uids and still_ahead:
             continue    # when the event happens is unknown, so what is planned stays until its time is over
+        if uid not in parsed.get("cancelled_uids", ()) and outlives_its_event(data, since):
+            continue
         if calendar_id:
             sources = calendar_sources(data)
             remaining = [source for source in sources if source.get("id") != calendar_id]

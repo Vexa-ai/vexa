@@ -159,6 +159,7 @@ same link.
 Planned meetings are addressed **by record id** (a plan without a link has no platform/native
 path). Send only the fields you're changing; `null` clears a field (`scheduled_at: null` flips the
 status back to `idle`, `meeting_url: null` detaches the link, `workspace_id: null` unbinds).
+A `scheduled_at` you set on a meeting from a calendar is kept until the event itself moves in that calendar.
 
 ```bash PATCH /meetings/{meeting_id}
 curl -X PATCH "$API_BASE/meetings/12345" \

@@ -26,9 +26,11 @@ domain).
   on the sweep after the holder is over. `data.auto_join_waiting` (`{code: "link_in_use", message}`)
   says so on that row. It is not a failure, and it names nothing of the other event: a row is read by
   people who may not see that one.
-  Two rules the whole-row semantics rest on:
+  Three rules the whole-row semantics rest on:
   `auto_join` is DERIVED from the connected calendars' policy **unless** the user pinned it on that
-  row (`data.auto_join_user_set`, written by `PATCH /meetings/{id}`), and rows imported before plural
+  row (`data.auto_join_user_set`, written by `PATCH /meetings/{id}`). A `scheduled_at` the user set there
+  is kept, with the event's own time beside it (`data.calendar_scheduled_at`), until the event gets another
+  time; an event that is over does not end a later time the user set. Rows imported before plural
   calendars — bare `data.calendar_uid`, no sources — are claimed only by the `legacy=True` connection,
   which is also the one that may retire them. A finished occurrence (the bot was there, or the user
   stopped it or had switched it off) is not planned again, and takes over no other plan, whether of its

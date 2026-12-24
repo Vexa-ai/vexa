@@ -31,6 +31,8 @@ async def patch_planned_row(store: TranscriptStore, redis: RedisBus, log_event: 
         if scheduled_at is not None and not isinstance(scheduled_at, str):
             raise HTTPException(status_code=422, detail="'scheduled_at' must be an ISO8601 string")
         updates["scheduled_at"] = scheduled_at
+        # The person's own time: calendar sync keeps it until the event itself gets another one.
+        updates["scheduled_at_user_set"] = True
     if "meeting_url" in payload:
         meeting_url = payload["meeting_url"]
         if meeting_url is not None and not isinstance(meeting_url, str):

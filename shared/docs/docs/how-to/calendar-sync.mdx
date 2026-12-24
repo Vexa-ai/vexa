@@ -108,6 +108,11 @@ still listed, without a link, and `data.auto_join_waiting` says it is waiting
 first poll after that event is over. An event with auto-join off does not hold the link against one
 with auto-join on.
 
+**A meeting you moved in Vexa.** A `scheduled_at` you set on an imported meeting
+([edit a plan](/api/meetings#edit-a-plan-or-delete-meeting-artifacts)) stays: the bot comes at your time, and
+`data.calendar_scheduled_at` keeps the event's own. When the event itself moves in your calendar, the meeting
+follows the calendar again. Your calendar is never changed.
+
 **A meeting you planned yourself on the same link.** When it is for the same time as the event (within
 five minutes), or has no time, the event joins your plan and there is one meeting. When it is for another
 time, your plan keeps its time and the link, also when the event starts first; the event is listed without
