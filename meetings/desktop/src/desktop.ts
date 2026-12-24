@@ -557,6 +557,8 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
     if (newestRun.get(key) === run) activeSessions.set(key, finalize);
     ws.on('close', finish);
     ws.on('error', finish);
+    // The client may have gone while the transcribers loaded: its close came before this listener.
+    if (ws.readyState === WebSocket.CLOSED) void finish();
   });
 
   log(`[desktop] bind ${host} · ingest ws://${host}:${ingestPort}/ingest · gateway http://${host}:${gatewayPort} · STT ${TX_URL || 'NONE'} · recordings ${recordingsDir}`);

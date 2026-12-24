@@ -204,6 +204,32 @@ async function main(): Promise<void> {
     await desk.close();
   }
 
+  console.log('\n=== the client goes while the transcriber loads ===');
+  {
+    const slow: NonNullable<DesktopOptions['mixedTranscriber']> = async () => {
+      await sleep(200);
+      return { feedAudio() { /* */ }, recordHint() { /* */ }, async dispose() { /* */ } };
+    };
+    const desk = await startDesktop({ ingestPort: 0, gatewayPort: 0, quiet: true, txUrl: 'http://stt.test', noSignalMs: 100, mixedTranscriber: slow });
+    const platform = 'zoom', native = 'gone-early';
+    const live = new WebSocket(`ws://localhost:${desk.gatewayPort}/ws`, ['vexa.v1']);
+    const health: any[] = [];
+    await new Promise<void>((r) => live.on('open', () => r()));
+    live.on('message', (d) => { try { const m = JSON.parse(d.toString()); if (m.type === 'health') health.push(m); } catch { /* */ } });
+    live.send(JSON.stringify({ action: 'subscribe', meetings: [{ platform, native_meeting_id: native }] }));
+    await sleep(50);
+    const ws = new WebSocket(`ws://localhost:${desk.ingestPort}/ingest?platform=${platform}&native_meeting_id=${native}`);
+    await new Promise<void>((r) => ws.on('open', () => r()));
+    await closed(ws);                                  // gone before the transcriber is ready
+    await sleep(800);
+    check('no no-signal fault is reported for a connection that is gone', !health.some((h) => h.kind === 'no-signal'), JSON.stringify(health));
+    const bots = await (await fetch(`http://localhost:${desk.gatewayPort}/bots`)).json() as any;
+    const status = bots.meetings.find((m: any) => m.native_meeting_id === native)?.status;
+    check('the meeting is completed', status === 'completed', String(status));
+    live.close();
+    await desk.close();
+  }
+
   console.log('\n=== a transcriber that cannot start ===');
   {
     const desk = await startDesktop({ ingestPort: 0, gatewayPort: 0, quiet: true, txUrl: 'http://stt.test',
