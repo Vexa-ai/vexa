@@ -1,0 +1,1 @@
+- **Capture logs carry no participant names.** The bot's speaker and caption lines on Zoom, Teams and Jitsi tell people apart by a number or the platform's id, and Teams captions are logged by length.
