@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { register } from "@/instrumentation";
-import { settingProblems } from "@/lib/settings-check";
+import { refuseBadSettings, settingProblems } from "@/lib/settings-check";
 
 const SECRET = "0123456789abcdef".repeat(4);
 /** What Compose, Helm and Lite pass when their operator wrote nothing: a made secret, and empty lines. */
@@ -29,6 +29,15 @@ describe("the settings at the start", () => {
     expect(settingProblems()).toEqual([]);
     set({ SMTP_HOST: "relay.example.com", SMTP_FROM: "vexa@example.com", SMTP_PORT: "2525" });
     expect(settingProblems()).toEqual([]);
+  });
+
+  it("take an API address that ends in a slash, without the slash", () => {
+    set({ VEXA_API_URL: "http://gateway:9999/", VEXA_ADMIN_API_URL: "http://admin-api:9999/api//" });
+    const exit = vi.spyOn(process, "exit").mockImplementation((() => undefined) as never);
+    refuseBadSettings();
+    expect(exit).not.toHaveBeenCalled();
+    expect(process.env.VEXA_API_URL).toBe("http://gateway:9999");
+    expect(process.env.VEXA_ADMIN_API_URL).toBe("http://admin-api:9999/api");
   });
 
   it.each([

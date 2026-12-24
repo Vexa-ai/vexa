@@ -41,8 +41,17 @@ export function settingProblems(env: Record<string, string | undefined> = proces
   return problems;
 }
 
+/** Paths are joined to the API addresses as `${address}/path`: a slash at their end is dropped. */
+export function trimAddressSlashes(env: Record<string, string | undefined> = process.env): void {
+  for (const name of ["VEXA_API_URL", "VEXA_ADMIN_API_URL"]) {
+    const address = env[name];
+    if (address && /\/\s*$/.test(address)) env[name] = address.trim().replace(/\/+$/, "");
+  }
+}
+
 /** Stop the process when a setting is wrong. All of them are named at once. */
 export function refuseBadSettings(): void {
+  trimAddressSlashes();
   const problems = settingProblems();
   if (!problems.length) return;
   console.error(["The dashboard does not start:", ...problems.map((problem) => `  - ${problem}`)].join("\n"));
