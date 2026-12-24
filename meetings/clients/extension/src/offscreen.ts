@@ -16,7 +16,7 @@ import { createRecordingTap, type RecordingTap } from '@vexa/record-chunker';
 import { MIC_INDEX } from './local-mic';
 import { encodeRecordingChunk, type RecordingFormat } from '@vexa/capture-codec';
 
-// The PCM AudioWorklet shipped as a web_accessible_resource (build.mjs emits it
+// The PCM AudioWorklet shipped as a file of the extension (build.mjs emits it
 // from @vexa/gmeet-capture's WORKLET_SRC). Loading the worklet from THIS URL
 // (instead of a blob:) is REQUIRED here: MV3's extension-page CSP forbids blob:
 // in script-src/worker-src, so the offscreen mic worklet was silently blocked
