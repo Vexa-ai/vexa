@@ -124,6 +124,8 @@ export interface TranscriptSink {
    *  the speaker was last heard (null before any speech), and whether the final pass is running.
    *  Lets a viewer tell a quiet room from a transcript that is catching up. Optional. */
   progress?(p: TranscriptionProgressReport): Promise<void>;
+  /** Wait, at most `budgetMs`, until every finished segment has been taken. Never rejects. */
+  settle?(budgetMs: number): Promise<void>;
 }
 
 /** The outcome of one acts.v1 `chat_send` that carried an `id`, as the bot reports it to meeting-api

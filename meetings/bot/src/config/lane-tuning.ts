@@ -76,6 +76,17 @@ export function sttRequestTimingFromEnv(
   return { ...sized, requestTimeoutMs, minRequestTimeoutMs };
 }
 
+/** How the bot holds back from an overloaded speech service that names no wait of its own: the first and the
+ *  longest pause, and how many overload answers in a row leave a single request to try whether it is back. */
+export function sttBackPressureFromEnv(
+  env: NodeJS.ProcessEnv = process.env,
+  warn: (message: string) => void = (message) => console.warn(`[bot] ${message}`),
+): { breakerThreshold: number; overloadBackoffBaseMs: number; overloadBackoffMaxMs: number } {
+  const [overloadBackoffBaseMs, overloadBackoffMaxMs] = orderedPairFromEnv(
+    env, ['BOT_STT_OVERLOAD_PAUSE_BASE_MS', 2000], ['BOT_STT_OVERLOAD_PAUSE_MAX_MS', 30_000], warn);
+  return { breakerThreshold: Math.ceil(positiveFromEnv(env, ['BOT_STT_BREAKER_THRESHOLD', 3])), overloadBackoffBaseMs, overloadBackoffMaxMs };
+}
+
 /** Show fast, then reconfirm: every window is shown at once as a draft, and each speaker's drafts are
  *  replaced by ONE segment transcribed again with context when the speaker pauses or this many
  *  seconds accumulate. BOT_TRANSCRIPT_RECONFIRM_SEC (forwarded by the runtime); unset → 10; 0 → off. */

@@ -11,6 +11,7 @@ import { log, callJoiningCallback, joinPolicy, BotConfig } from "../_host";
 import { checkUiLocale } from "../shared/ui-locale";
 import { redactMeetingUrl } from "../shared/url-redaction";
 import { gotoMeetingPage } from "../shared/navigation";
+import { personCanStepIn } from "../shared/debug-view";
 import {
   zoomNameInputSelector, zoomJoinButtonSelector, zoomPreviewMuteSelector, zoomPreviewVideoSelector,
   zoomPermissionDismissSelector,
@@ -284,14 +285,14 @@ async function enterName(page: Page, botName: string, botConfig: BotConfig): Pro
   }
 }
 
-/** Wait for Zoom to enable Join, long enough for a person to clear a captcha or a sign-in wall. Never throws: the click is tried either way. */
+/** Wait for Zoom to enable Join; where a person can act on the page, long enough for them to clear a captcha or a sign-in wall. Never throws: the click is tried either way. */
 async function waitForJoinEnabled(page: Page): Promise<void> {
   // Wait for Zoom to enable the Join button. The CLASSIC web client gates
   // #joinBtn behind a Google reCAPTCHA ("I'm not a robot" + image challenge)
   // that an automated agent cannot clear — a human must solve it via noVNC.
-  // When a reCAPTCHA frame is present we extend the wait to humanGateTimeoutMs and
-  // poll for the button to enable; the React client (no captcha) enables it
-  // within a second or two of typing.
+  // When a reCAPTCHA frame is present in a debug session, which opens that view, the wait
+  // is humanGateTimeoutMs. Any other bot has nobody to wait for, and admission.ts names the wall.
+  // The React client (no captcha) enables the button within a second or two of typing.
   const captchaPresent = await page.locator('iframe[src*="recaptcha"]').first()
     .isVisible({ timeout: 500 }).catch(() => false);
   // Second human gate: some meetings hard-block anonymous bots with a "Sign in to
@@ -301,9 +302,11 @@ async function waitForJoinEnabled(page: Page): Promise<void> {
     'text=/sign in to join|bots aren.?t allowed|must use Zoom RTMS/i'
   ).first().isVisible({ timeout: 500 }).catch(() => false);
   const humanGate = captchaPresent || signInWall;
-  const joinEnableTimeoutMs = humanGate ? joinPolicy().zoom.humanGateTimeoutMs : joinPolicy().zoom.joinEnableTimeoutMs;
-  if (humanGate) {
-    const which = signInWall ? 'sign-in / bots-not-allowed wall' : 'reCAPTCHA';
+  const waitForPerson = humanGate && personCanStepIn();
+  const joinEnableTimeoutMs = waitForPerson ? joinPolicy().zoom.humanGateTimeoutMs : joinPolicy().zoom.joinEnableTimeoutMs;
+  const which = signInWall ? 'sign-in / bots-not-allowed wall' : 'reCAPTCHA';
+  if (humanGate && !waitForPerson) log(`[Zoom Web] ${which} is gating the Join button and nobody can reach this page to clear it — not waiting for a person`);
+  if (waitForPerson) {
     log(`[Zoom Web] ⚠️ ${which} is gating the Join button — a HUMAN must clear it ` +
         `via noVNC (sign in as a Zoom account / solve the captcha). ` +
         `Holding the browser open up to ${joinEnableTimeoutMs / 60000} min for Join to become enabled...`);

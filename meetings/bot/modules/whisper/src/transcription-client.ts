@@ -82,7 +82,10 @@ export class TranscriptionClient {
             + `exceeded ${prepared.timeoutMs}ms on attempt ${attempt}/${attempts}`);
         }
         if (this.wroteItWrong(fault, prepared.shape)) {   // the next way of writing it is not a retry
-          if (wasProbe) this.gate.onSuccess();            // the service answers; only the form was wrong
+          if (wasProbe) {
+            this.gate.onSuccess();   // the service answers; only the form was wrong
+            log(`[TranscriptionClient] [STT-PROBE] request ${requestId}, the probe, was refused only for its form; sending it in the next one`);
+          }
           continue;
         }
         const delayMs = this.retryDelay(fault, attempt, attempts);
@@ -125,7 +128,8 @@ export class TranscriptionClient {
         granularities === 'array' ? 'sending it as an array' : 'leaving it out'} for this and later requests`);
       return true;
     }
-    if (this.shape.responseFormat === 'verbose_json' && /verbose_json/i.test(detail)) {
+    if (sent.responseFormat === 'verbose_json' && /verbose_json/i.test(detail)) {
+      if (this.shape.responseFormat === 'json') return true;
       log('[TranscriptionClient] backend rejected verbose_json; falling back to json for this and later requests');
       this.shape = { ...this.shape, responseFormat: 'json' };
       return true;

@@ -9,7 +9,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { hintCutsTurnsFor, orderedPairFromEnv, sttRequestTimingFromEnv } from '../../config/index.js';
+import { hintCutsTurnsFor, orderedPairFromEnv, sttBackPressureFromEnv, sttRequestTimingFromEnv } from '../../config/index.js';
 import { silenceLevels } from '../../../modules/whisper/src/answer.js';
 import { readSettingBounds, settingOk } from '../env.js';
 
@@ -26,6 +26,7 @@ const BEFORE: Record<string, Record<string, number | string>> = {
   transcription: {
     sttMinTimeoutMs: 30_000, sttTimeoutPerAudioSec: 3, sttMinUploadBytesPerSec: 16_384, languageRecheckSec: 0,
     quietVoiceRms: 0.0025, quietVoiceSec: 0.25, repeatLoopMin: 3,
+    sttBreakerThreshold: 3, sttOverloadPauseBaseMs: 2000, sttOverloadPauseMaxMs: 30_000,
   },
   teams: { sttRetryBaseMs: 5000, sttRetryMaxMs: 60_000 },
   mixed: {
@@ -48,6 +49,9 @@ globalThis.fetch = async () => new Response(JSON.stringify({ text: '', segments:
 const { createTranscribe } = await import('./src/transcription/stt.ts');
 const { createBotPipeline } = await import('./src/transcription/bot-pipeline.ts');
 const { languageRecheckMsFromEnv } = await import('./src/config/index.ts');
+const { SttGate } = await import('@vexa/transcribe-whisper');
+let gate;
+for (const name of ['acquire']) { const own = SttGate.prototype[name]; SttGate.prototype[name] = function () { gate = [this.threshold, this.baseMs, this.maxMs]; return own.call(this); }; }
 const { CSRC_RESOLVED_INACTIVE_MS } = await import('./src/capture/transport-edges.ts');
 const { readLaneSettings } = await import('./modules/mixed-pipeline/src/transcriber/settings.ts');
 const { hallucinationRule } = await import('./modules/mixed-pipeline/src/transcriber/hallucination-gate.ts');
@@ -83,7 +87,7 @@ console.log('GOT=' + JSON.stringify({
   timeout: timeouts[0], recheckMs: languageRecheckMsFromEnv(), csrcInactiveMs: CSRC_RESOLVED_INACTIVE_MS,
   loop: [hallucinationRule(looped), isHallucination(looped)], quietKept: kept, quietSent: sent > 0,
   mixed: [mixed.hintCutsTurns, mixed.sttRetryBaseMs, mixed.sttRetryMax], teams: [teams.sttRetryBaseMs, teams.sttRetryMaxMs],
-  lane: readLaneSettings(),
+  lane: readLaneSettings(), gate,
 }));
 process.exit(0);
 `;
@@ -105,6 +109,7 @@ const image = start();
     JSON.stringify([image.recheckMs, image.csrcInactiveMs, image.mixed, image.teams, image.loop, image.quietKept, image.quietSent])
       === JSON.stringify([0, 800, [true, 30_000, 3], [5000, 60_000], ['repetition', true], 1, true])
     && LANE.every((n) => image.lane[n] === BEFORE.mixed[n]) && image.lane.fragmentMaxMs === 1500, JSON.stringify(image));
+  check('… and the pauses for an overloaded service', JSON.stringify(image.gate) === '[3,2000,30000]', JSON.stringify(image.gate));
   // 10 s of audio: 30 s, and the time its upload takes at 16 KiB/s
   check('… and a request\'s timeout is 3 s a second of audio and its upload', image.timeout > 30_000 && image.timeout < 60_000, String(image.timeout));
 }
@@ -157,6 +162,12 @@ const image = start();
     && timing({ BOT_STT_MIN_TIMEOUT_MS: '91000' }) === '30000,undefined' && timing({ BOT_STT_MIN_TIMEOUT_MS: '40000', BOT_STT_TIMEOUT_SEC: '40' }) === '40000,40000');
   check('… a longest one set alone stays, as before', timing({ BOT_STT_TIMEOUT_SEC: '20' }) === '30000,20000');
   check('… and from a launch', start({ transcription: { sttMinTimeoutMs: 100_000, sttTimeoutSec: 40 } }).timeout === image.timeout);
+}
+{
+  const got = start({ transcription: { sttBreakerThreshold: 5, sttOverloadPauseBaseMs: 500, sttOverloadPauseMaxMs: 9000 } });
+  check('overload pauses: a launch\'s values reach the gate', JSON.stringify(got.gate) === '[5,500,9000]', JSON.stringify(got.gate));
+  const wrong = sttBackPressureFromEnv({ BOT_STT_OVERLOAD_PAUSE_BASE_MS: '9000', BOT_STT_OVERLOAD_PAUSE_MAX_MS: '5000' }, () => {});
+  check('… a first pause above the longest gives both built-in values', wrong.overloadBackoffBaseMs === 2000 && wrong.overloadBackoffMaxMs === 30_000);
 }
 {
   const levels = (env: NodeJS.ProcessEnv) => Object.values(silenceLevels(env)).join();

@@ -87,7 +87,7 @@ export class RecordingService {
       const delayMs = Math.min(policy.maxDelayMs, policy.baseDelayMs * 2 ** (attempt - 1));
       const transient = isTransientUploadError(err);
       const failure = { elapsed_ms: elapsedMs, transient, http_status: err?.httpStatus, error_message: err?.message };
-      if (attempt < policy.minAttempts || (transient && elapsedMs + delayMs <= policy.budgetMs)) {
+      if (transient && (attempt < policy.minAttempts || elapsedMs + delayMs <= policy.budgetMs)) {
         this.record('warn', 'Chunk upload attempt failed; will retry', {
           ...chunk, attempt, attempts_min: policy.minAttempts, retry_budget_ms: policy.budgetMs,
           retry_delay_ms: delayMs, ...failure,

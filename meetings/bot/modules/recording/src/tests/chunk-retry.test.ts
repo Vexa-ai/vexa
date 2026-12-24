@@ -4,7 +4,7 @@
  * These arms run the real HTTP wire against a local server:
  *   1. the server is DOWN for 2.5 s, then comes up → the chunk lands;
  *   2. 503 four times, then 200 → the chunk lands;
- *   3. a 4xx is permanent → exactly minAttempts requests, then it throws;
+ *   3. a 4xx is permanent → one request, then it throws;
  *   4. the server never comes up → it throws once the time budget is spent (bounded, not forever);
  *   5. the answer breaks off half way → the upload settles and is retried;
  *   6. the classifier: no HTTP answer, 5xx, 408, 429 are transient; other 4xx are not.
@@ -99,13 +99,13 @@ async function main(): Promise<void> {
     await r.close();
   }
 
-  // ── 3) a 4xx is permanent → minAttempts (3) requests, then it throws ─────────────────────────
+  // ── 3) a 4xx is permanent → one request, then it throws ─────────────────────────────────────
   {
     const r = await receiver(() => 404);
     const svc = new RecordingService(7, 'sess-404', 16000, 1, { chunkRetry: FAST });
     const result = await svc.uploadChunk(r.url, 's', chunk, 3, false, 'webm')
       .then(() => 'stored', (e: Error & { httpStatus?: number }) => `lost:${e.httpStatus}`);
-    check('4xx: not retried past minAttempts (3 requests)', r.requests() === 3, String(r.requests()));
+    check('4xx: sent once', r.requests() === 1, String(r.requests()));
     check('4xx: rejects with httpStatus 404', result === 'lost:404', result);
     await r.close();
   }

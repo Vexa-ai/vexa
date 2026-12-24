@@ -10,6 +10,9 @@ import { log } from "../_host";
 
 let vncStarted = false;
 
+/** True once a debug session has opened the live view: only then can a person act on the bot's page. */
+export const personCanStepIn = (): boolean => vncStarted;
+
 /**
  * Lazily start VNC stack on the existing Xvfb :99 display.
  * Meeting bots already render to :99 — this just exposes it.
@@ -42,8 +45,8 @@ export async function startVncStack(): Promise<void> {
     }
   };
 
-  // x11vnc — expose existing Xvfb display
-  safeSpawn('x11vnc', ['-display', display, '-forever', '-nopw', '-shared', '-rfbport', '5900']);
+  // x11vnc — expose existing Xvfb display, to this machine only: there is no password
+  safeSpawn('x11vnc', ['-display', display, '-forever', '-nopw', '-shared', '-localhost', '-rfbport', '5900']);
 
   // websockify — bridge VNC to WebSocket for noVNC
   const novncDir = '/usr/share/novnc';

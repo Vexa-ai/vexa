@@ -11,7 +11,8 @@ import { createServer, type ServerResponse } from 'node:http';
 import { SttGate, TranscriptionClient } from '../index.js';
 import { setLogger } from '../log.js';
 
-setLogger(() => {});
+const lines: string[] = [];
+setLogger((line) => { lines.push(line); });
 let failed = 0;
 const check = (name: string, cond: boolean, detail = '') => {
   console.log(`  ${cond ? '✅' : '❌'} ${name}${cond ? '' : '  — ' + detail}`);
@@ -43,19 +44,24 @@ const once = (how: (res: ServerResponse) => void): End => {
 /** Every request that carries `field` is refused, as by a service that does not know it. */
 const unknown = (field: RegExp, detail: string): End => (form, res) => { if (!field.test(form)) return false; answer(400, detail)(res); return true; };
 
-/** Opens the breaker with one overload answer, then sends four windows; the first of them is the probe. */
-async function probeEnds(name: string, how: End, heard: number, config = {}) {
-  const gate = new SttGate({ breakerThreshold: 1, backoffBaseMs: 20, backoffMaxMs: 20 });
+/** Opens the breaker with three overload answers, then sends four windows; the first of them is the probe. */
+async function probeEnds(name: string, how: End, heard: number, config = {}, refusedForm = false) {
+  const gate = new SttGate({ backoffBaseMs: 20, backoffMaxMs: 20 });
   const client = new TranscriptionClient({ serviceUrl, gate, maxRetries: 0, requestTimeoutMs: 150, minRequestTimeoutMs: 150, ...config });
-  end = once(answer(429, 'busy'));
-  await client.transcribe(pcm).catch(() => {});
+  end = (_form, res) => { answer(429, 'busy')(res); return true; };
+  for (let i = 0; i < 3; i++) await client.transcribe(pcm).catch(() => {});
   const opened = gate.stats().breakerOpen;
 
-  end = how;
+  let sent = 0;
+  lines.length = 0;
+  end = (form, res) => { sent++; return how(form, res); };
   const windows = Promise.all([1, 2, 3, 4].map(() => client.transcribe(pcm).then((r) => r.text, (e) => e.kind as string)));
   const answers = await Promise.race([windows, new Promise<string[]>((r) => setTimeout(() => r([]), 3000))]);
   const { breakerOpen, queued, inFlight } = gate.stats();
-  check(name, opened && answers.filter((a) => a === 'heard').length >= heard && !breakerOpen && !queued && !inFlight,
+  // Every window went out, and a refused form at least once more.
+  const allSent = sent >= (refusedForm ? 5 : 4);
+  const said = lines.some((line) => line.includes('[STT-PROBE]')) === refusedForm;
+  check(name, allSent && said && opened && answers.filter((a) => a === 'heard').length >= heard && !breakerOpen && !queued && !inFlight,
     answers.length ? JSON.stringify({ answers, ...gate.stats() }) : `requests still wait after 3 s: ${JSON.stringify(gate.stats())}`);
 }
 
@@ -64,10 +70,10 @@ const noVerbose = unknown(/verbose_json/, 'verbose_json is not supported');
 const noFlac = unknown(/audio\/flac/, 'cannot decode flac');
 
 console.log('a probe refused for how it is written goes again in the next form:');
-await probeEnds('timestamp_granularities, then its array', noTimes, 4, { wordTimestamps: true });
-await probeEnds('verbose_json', noVerbose, 1);
-await probeEnds('FLAC', noFlac, 4, { audioFormat: 'flac' });
-await probeEnds('all three, one after another', (f, res) => noTimes(f, res) || noVerbose(f, res) || noFlac(f, res), 1, { wordTimestamps: true, audioFormat: 'flac' });
+await probeEnds('timestamp_granularities, then its array', noTimes, 4, { wordTimestamps: true }, true);
+await probeEnds('verbose_json', noVerbose, 4, {}, true);
+await probeEnds('FLAC', noFlac, 4, { audioFormat: 'flac' }, true);
+await probeEnds('all three, one after another', (f, res) => noTimes(f, res) || noVerbose(f, res) || noFlac(f, res), 4, { wordTimestamps: true, audioFormat: 'flac' }, true);
 
 console.log('every other end of a probe frees the requests behind it:');
 await probeEnds('an answer', () => false, 4);

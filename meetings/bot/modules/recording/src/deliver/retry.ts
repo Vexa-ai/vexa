@@ -6,13 +6,13 @@
  */
 
 /**
- * Every failure gets at least `minAttempts` tries. A transient one (see `isTransientUploadError`) is
- * retried until `budgetMs` has passed since the first try. The budget is in time, not in tries: a
+ * A transient failure (see `isTransientUploadError`) gets at least `minAttempts` tries and is retried until
+ * `budgetMs` has passed since the first try. Any other is given up at once. The budget is in time, not in tries: a
  * receiver that restarts takes tens of seconds, and a chunk given up in that window is a silent hole
  * in the recording.
  */
 export interface ChunkRetryPolicy {
-  /** Tries made for any failure before giving up. */
+  /** Tries made for a transient failure before giving up, however long each one took. */
   minAttempts: number;
   /** Keep retrying a transient failure until this many ms after the first try. */
   budgetMs: number;

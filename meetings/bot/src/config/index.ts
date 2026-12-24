@@ -25,7 +25,7 @@ export {
 } from './language-setting.js';
 export {
   sttTimeoutMsFromEnv,
-  sttRequestTimingFromEnv,
+  sttBackPressureFromEnv, sttRequestTimingFromEnv,
   orderedPairFromEnv,
   DEFAULT_RECONFIRM_SEC,
   reconfirmSecFromEnv,

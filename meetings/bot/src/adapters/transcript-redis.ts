@@ -23,6 +23,7 @@ import { createHmac } from 'node:crypto';
 import type { TranscriptSegment } from '../config/index.js';
 import type { ActReport, ChatSendReport, TranscriptionProgressReport, TranscriptSink } from '../orchestrator/ports.js';
 import { openBotRedis, type BotRedisOptions } from './redis-client.js';
+import { TranscriptOutbox, type OutboxOptions } from './transcript-outbox.js';
 
 /** The redis stream the collector consumes (durable transcript.v1 feed). */
 export const TRANSCRIPTION_STREAM = 'transcription_segments';
@@ -62,6 +63,8 @@ export interface RedisTranscriptSinkOptions {
    * rows remain additive. Keep the legacy one-segment envelope as the default for every platform
    * until its migration is proved independently. */
   liveEnvelope?: 'segment' | 'speaker-snapshot';
+  /** How finished segments that Redis did not take are tried again. */
+  outbox?: OutboxOptions;
 }
 
 /** The live sink: the transcript, plus the outcomes of commands that ride the same signed stream. */
@@ -73,11 +76,13 @@ export interface RedisTranscriptSink extends TranscriptSink {
 }
 
 /** Build the live transcript sink. `publish` XADDs the durable feed AND publishes the live
- *  mutable channel for one segment (best-effort fan-out; rejections propagate to the engine,
- *  which decides whether a publish failure is fatal). */
+ *  mutable channel for one segment. A finished segment or a withdrawal the stream did not take is
+ *  held and sent again (`transcript-outbox.ts`); every other rejection propagates to the engine,
+ *  which decides whether a publish failure is fatal. */
 export function createRedisTranscriptSink(opts: RedisTranscriptSinkOptions): RedisTranscriptSink {
   const { client, meetingId, nativeMeetingId, token, liveEnvelope = 'segment' } = opts;
   const channel = mutableChannel(meetingId);
+  const outbox = new TranscriptOutbox(opts.outbox);
   const pendingBySpeakerKey = new Map<string, Map<string, TranscriptSegment>>();
 
   const speakerKeyFor = (segment: TranscriptSegment): string =>
@@ -86,9 +91,7 @@ export function createRedisTranscriptSink(opts: RedisTranscriptSinkOptions): Red
   /** Mutate the local pending snapshot synchronously, before either Redis await, so concurrent
    * pipeline callbacks capture monotonically ordered snapshots rather than racing on I/O. */
   function liveMessageFor(segment: TranscriptSegment): string {
-    if (liveEnvelope === 'segment') {
-      return JSON.stringify({ type: 'transcript', meeting: { id: meetingId }, segment });
-    }
+    if (liveEnvelope === 'segment') return renderLive(segment);
 
     const speakerKey = speakerKeyFor(segment);
     const pending = pendingBySpeakerKey.get(speakerKey) ?? new Map<string, TranscriptSegment>();
@@ -96,7 +99,14 @@ export function createRedisTranscriptSink(opts: RedisTranscriptSinkOptions): Red
     else pending.set(segment.segment_id, segment);
     if (pending.size > 0) pendingBySpeakerKey.set(speakerKey, pending);
     else pendingBySpeakerKey.delete(speakerKey);
+    return renderLive(segment);
+  }
 
+  function renderLive(segment: TranscriptSegment): string {
+    if (liveEnvelope === 'segment') {
+      return JSON.stringify({ type: 'transcript', meeting: { id: meetingId }, segment });
+    }
+    const speakerKey = speakerKeyFor(segment);
     return JSON.stringify({
       type: 'transcript',
       meeting: { id: meetingId },
@@ -104,8 +114,13 @@ export function createRedisTranscriptSink(opts: RedisTranscriptSinkOptions): Red
       // therefore stay isolated even while their human-facing `segment.speaker` is intentionally blank.
       speaker: speakerKey,
       confirmed: segment.completed ? [segment] : [],
-      pending: [...pending.values()],
+      pending: [...(pendingBySpeakerKey.get(speakerKey)?.values() ?? [])],
     });
+  }
+
+  /** The live channel only shows what the stream already holds: a miss there is logged, not sent again. */
+  async function live(message: string): Promise<void> {
+    await client.publish(channel, message).catch((e) => console.error(`[bot] transcript: live update not sent: ${String(e)}`));
   }
 
   async function publish(segment: TranscriptSegment): Promise<void> {
@@ -118,10 +133,14 @@ export function createRedisTranscriptSink(opts: RedisTranscriptSinkOptions): Red
     const payload = JSON.stringify({
       type: 'transcription', meeting_id: meetingId, native_meeting_id: nativeMeetingId, segments: [segment],
     });
-    await client.xAdd(TRANSCRIPTION_STREAM, '*', { payload, ...entryAuth(token, payload) });
-
-    // Leg 2: live mutable channel → gateway → dashboard.
-    await client.publish(channel, liveMessage);
+    let first = true;
+    await outbox.write(segment.completed === false ? 'draft' : 'finished', [segment.segment_id], async () => {
+      const now = first;
+      first = false;
+      await client.xAdd(TRANSCRIPTION_STREAM, '*', { payload, ...entryAuth(token, payload) });
+      // Leg 2: live mutable channel → gateway → dashboard. Sent late, it shows the pending set of this moment.
+      await live(now ? liveMessage : renderLive(segment));
+    });
   }
 
   /** Drop the withdrawn ids from every speaker's pending snapshot and report the keys that changed.
@@ -152,6 +171,10 @@ export function createRedisTranscriptSink(opts: RedisTranscriptSinkOptions): Red
     // capture a pending set that still holds a retracted id.
     const changed = liveEnvelope === 'segment' ? [] : withdrawFromPending(segmentIds);
 
+    await outbox.write('withdrawal', segmentIds, (ids) => sendRetract(ids, changed));
+  }
+
+  async function sendRetract(segmentIds: string[], changed: string[]): Promise<void> {
     const payload = JSON.stringify({
       type: 'transcript_retract', meeting_id: meetingId, native_meeting_id: nativeMeetingId, segment_ids: segmentIds,
     });
@@ -164,7 +187,7 @@ export function createRedisTranscriptSink(opts: RedisTranscriptSinkOptions): Red
     const retractMessage = JSON.stringify({
       type: 'transcript_retract', meeting: { id: meetingId }, segment_ids: segmentIds,
     });
-    await client.publish(channel, retractMessage);
+    await live(retractMessage);
     if (liveEnvelope === 'segment') return;
 
     // The Dashboard consumes full-replace pending snapshots, so every key the withdrawal touched
@@ -173,7 +196,7 @@ export function createRedisTranscriptSink(opts: RedisTranscriptSinkOptions): Red
     // snapshot, and either ordering of the two messages then leaves the same correct pending set.
     for (const speakerKey of changed) {
       const pending = pendingBySpeakerKey.get(speakerKey);
-      await client.publish(channel, JSON.stringify({
+      await live(JSON.stringify({
         type: 'transcript', meeting: { id: meetingId }, speaker: speakerKey,
         confirmed: [], pending: pending ? [...pending.values()] : [],
       }));
@@ -206,7 +229,7 @@ export function createRedisTranscriptSink(opts: RedisTranscriptSinkOptions): Red
     await client.xAdd(TRANSCRIPTION_STREAM, '*', { payload, ...entryAuth(token, payload) });
   }
 
-  return { publish, retract, progress, chatSendResult, actResult };
+  return { publish, retract, progress, chatSendResult, actResult, settle: async (budgetMs) => { await outbox.settle(budgetMs); } };
 }
 
 /** A live transcript client that also exposes connect/quit so the composition root can

@@ -3,7 +3,7 @@
  * setting applied to every call.
  */
 import { TranscriptionClient, confidenceFilterFromEnv, type SttPressure } from '@vexa/transcribe-whisper';
-import { sttBiasFromEnv, sttRequestTimingFromEnv, type Invocation, type Platform } from '../config/index.js';
+import { sttBackPressureFromEnv, sttBiasFromEnv, sttRequestTimingFromEnv, type Invocation, type Platform } from '../config/index.js';
 import type { Transcribe } from './lane.js';
 import { createLanguageControl, languageAwareTranscribe, type LanguageControl, type SttCall } from './language.js';
 
@@ -40,6 +40,7 @@ export function createTranscribe(
     // BOT_STT_TIMEOUT_SEC (forwarded by the runtime like the BOT_SPEAKER_* knobs); unset → 90 s.
     // The floor under it and what the audio and the upload add are hot settings.
     ...sttRequestTimingFromEnv(env),
+    ...sttBackPressureFromEnv(env),
     // BOT_STT_CONFIDENCE_FILTER=strict (forwarded by the runtime); unset → the always-on rule only.
     confidenceFilter: confidenceFilterFromEnv(env.BOT_STT_CONFIDENCE_FILTER),
     // BOT_STT_HOTWORDS / BOT_STT_PROMPT (forwarded by the runtime): sent with every request to the

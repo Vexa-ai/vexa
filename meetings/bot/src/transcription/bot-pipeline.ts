@@ -16,7 +16,7 @@ import { pinnedLanguage, type LanguageControl } from './language.js';
 import { createGmeetBotPipeline } from './lanes/per-channel.js';
 import { createTeamsBotPipeline, type TeamsTranscriberFactory } from './lanes/teams.js';
 import { createMixedBotPipeline, type MixedTranscriberFactory } from './lanes/mixed.js';
-import { STOP_TRANSCRIBE_BUDGET_MS } from './stop-budget.js';
+import { STOP_DELIVER_BUDGET_MS, STOP_TRANSCRIBE_BUDGET_MS } from './stop-budget.js';
 import { createTranscribe, hearsQuietVoice, languageControlFrom } from './stt.js';
 
 /** Each platform's TRUE hint kind — the binder's lag correction is per-kind
@@ -93,6 +93,17 @@ export function createBotPipeline(
      *  by a backend whose channels have one (meeting-backend.ts); absent for page channels. */
     channelKey?: (channel: number) => string;
   } = {},
+): BotPipeline {
+  const lane = createLane(inv, sink, opts);
+  const stopLane = lane.stop.bind(lane);
+  lane.stop = async () => {
+    try { await stopLane(); } finally { await sink.settle?.(STOP_DELIVER_BUDGET_MS); }
+  };
+  return lane;
+}
+
+function createLane(
+  inv: Invocation, sink: TranscriptSink, opts: NonNullable<Parameters<typeof createBotPipeline>[2]>,
 ): BotPipeline {
   const stopBudgetMs = opts.stopBudgetMs ?? STOP_TRANSCRIBE_BUDGET_MS;
   const languageControl = opts.languageControl ?? languageControlFrom(inv);

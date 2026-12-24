@@ -134,7 +134,8 @@ def test_a_value_out_of_bounds_is_dropped_and_named(table, bad):
 
 @pytest.mark.parametrize("group, name", [
     *(("transcription", n) for n in ("sttMinTimeoutMs", "sttTimeoutPerAudioSec", "sttMinUploadBytesPerSec", "languageRecheckSec",
-                                     "quietVoiceRms", "quietVoiceSec", "repeatLoopMin")),
+                                     "quietVoiceRms", "quietVoiceSec", "repeatLoopMin",
+                                     "sttBreakerThreshold", "sttOverloadPauseBaseMs", "sttOverloadPauseMaxMs")),
     *(("teams", n) for n in ("sttRetryBaseMs", "sttRetryMaxMs")),
     *(("mixed", n) for n in ("sttRetryBaseMs", "sttRetryMax", "jitsiHintCuts", "hintCutLagMs", "hintCutMinTurnMs", "missedOpenMs",
                              "firstTurnReachMs", "promptTailChars", "silencePromptResetMs", "minNewAudioMs", "repeatReachMs",

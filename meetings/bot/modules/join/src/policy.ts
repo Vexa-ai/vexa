@@ -102,7 +102,7 @@ export interface ZoomJoinPolicy {
   signedOutAfterMs: number;
   /** How long Join may stay disabled before it is clicked anyway. */
   joinEnableTimeoutMs: number;
-  /** The same while a captcha or a sign-in wall holds Join, for a person to clear it. */
+  /** The same in a debug session while a captcha or a sign-in wall holds Join, for a person to clear it. */
   humanGateTimeoutMs: number;
   /** How often the page is read while the bot waits to be let in. */
   admissionPollMs: number;
