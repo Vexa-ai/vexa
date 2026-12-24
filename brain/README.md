@@ -40,3 +40,16 @@ the diff. A change to `core/sql` is a schema step: a file in `shared/deploy/migr
 - Writes to one record's usage limit go one at a time, and so do membership and filing links, one kind at a time.
 - Putting a whole group inside another costs time that grows with the group.
 - The database must commit durably (`synchronous_commit = on`); the core refuses a write that turns it off.
+- A right to change a record can carry an end time. The right ends then, but what its holder shared or filed under it stays.
+  Taking the right away by hand, before its time, ends that too; after its time, end those shares and filings yourself.
+- Erasing yourself deletes a record only if nobody else can see or change it and it is in no collection that stays. Other records
+  stay, and so do records about you: your sign-in record with your email address, meetings and transcripts, calendar accounts.
+- Whoever you let in to a record that stays keeps that access, and nobody else in the brain can end it, the operator included. So
+  before you erase yourself, end the access you gave, or have someone who stays give it again in their own name. Afterwards only
+  the owner of the database can end it.
+- An erase can be refused, for example when a setup was landed on you or your automation wrote to records that stay. After one,
+  usage counters can be off.
+- Revoke the webhooks you made for a group before you lose your right there: that does not revoke them, and a later erase misses them.
+- An upgrade that drops a usage limit leaves the old one. A right withdrawn from the account declaration stays on the accounts that
+  have it: remove it there.
+- `core/tests` has a test for most of these; `shared/checks/seals/red.json` lists the tests expected to fail.
