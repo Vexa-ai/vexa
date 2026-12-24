@@ -29,8 +29,9 @@ TERMINAL_EVENTS = ("meeting.completed", "bot.failed")
 
 
 async def announce(parts: CallbackParts, change: StatusChange, status_change: dict, row: Optional[dict]) -> None:
-    """Send one real move to every recipient. `row` is None when the move did not reach its meeting row: then
-    only the operator's targets hear of it."""
+    """Send one real move to every recipient. `row` is None when no row has the session or the store refused
+    the write: then only the operator's targets hear of it. A move whose store could not be reached is not sent
+    here: the sender sends it again, and it is sent once it is stored."""
     typed = build_typed_envelope(change, meeting=meeting_projection(row) if row is not None else None)
     if typed is not None:
         parts.recent.typed.append(typed)

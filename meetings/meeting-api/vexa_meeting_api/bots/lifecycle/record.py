@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from vexa_meeting_api.bots.lifecycle.status import (
     FAILURE_STAGE_OF,
@@ -62,6 +62,9 @@ class MeetingRecord:
     # The person asked the bot to leave; read first when the run's end is attributed.
     stop_requested: bool = False
     last_transition_source: Optional[TransitionSource] = None
+    # The record's last move, `(from, to)`, when writing it to the meeting row failed: the sender's repeat
+    # of `to` is that move again, not a repeat.
+    unstored: Optional[Tuple[Optional[BotStatus], BotStatus]] = None
 
     @property
     def is_terminal(self) -> bool:

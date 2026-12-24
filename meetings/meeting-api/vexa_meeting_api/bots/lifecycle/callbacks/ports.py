@@ -28,7 +28,8 @@ class LifecycleMeetings(Protocol):
                                     only_from: Optional[str] = None,
                                     only_over: Optional[Callable[[Optional[str]], bool]] = None) -> Optional[dict]:
         """Write the status and merge `data`; the row, or None when no row has this session or the row's status
-        is not `only_from`, or not one `only_over` takes."""
+        is not `only_from`, or not one `only_over` takes. Raises `ConnectionError` when the store could not be
+        reached, and what the store raises when it refused the write."""
         ...
 
     async def get_meeting_by_session(self, *, session_uid: str) -> Optional[dict]: ...
