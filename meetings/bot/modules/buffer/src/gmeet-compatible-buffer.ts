@@ -12,13 +12,11 @@ import {
 } from './speaker-window.js';
 import { dueOnInterval, dueOnRequest, rms, type GmeetCompatibleSubmissionTrigger } from './submit.js';
 import { judgeAnswer, wordsOf } from './confirm.js';
+import { speakerInLog } from './speaker-in-log.js';
 import { finalizeDraft, publishConfirmed, publishDraft, publishSpan, type Publisher } from './drafts.js';
 
 /** The jump in timestamped input that closes a window (ms). */
 const INPUT_GAP_MS = 2000;
-
-/** How a log line names a speaker: by the length of the name, never the name itself. */
-const speakerInLog = (name: string): string => `speaker (${name.length}-character name)`;
 
 export class GmeetCompatibleBuffer {
   /** Called when a speaker's audio should be transcribed. */

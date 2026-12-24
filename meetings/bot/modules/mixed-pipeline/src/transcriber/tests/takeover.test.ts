@@ -15,6 +15,8 @@ const check = (name: string, ok: boolean, detail: unknown = ''): void => {
   console.log(`  ${ok ? '✅' : '❌'} ${name}${ok ? '' : ` — ${JSON.stringify(detail)}`}`);
   if (!ok) failed++;
 };
+/** Every line the lanes of this file log. */
+const logged: string[] = [];
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const START = 1000;
@@ -81,6 +83,7 @@ async function run({ words, pause = [0, 0], cut = false, skipped = false, mute =
     },
     publish: (name, confirmed) => { for (const { segmentId, text, startMs, endMs } of confirmed) rows.set(segmentId, { name, text, startMs, endMs }); },
     publishPending() {}, clearPending() {},
+    log: (line: string) => logged.push(line),
     rename: (_from, to, segments) => { renames++; for (const s of segments) rows.get(s.segmentId)!.name = to; },
     makeSegmenter: async (onBoundary): Promise<BoundarySource> => { emit = onBoundary; return { appendFrame: async () => {}, reset() {} }; },
   } as any);
@@ -196,5 +199,7 @@ for (const late of [300, 700, 1100]) {
   const { said, renames, stats } = await run({ words: 20, hints: takeover, verdict: false });
   check('where the hint is no verdict a segment stays whole', said.length === 1 && said[0].text === range(0, 20) && stats.hintSplits === 0 && renames === 0, said);
 }
+check('the log holds no name and none of the words', logged.length > 0 && !logged.some((l) => /Anna|Boris|\bw\d+\b/.test(l)),
+  logged.find((l) => /Anna|Boris|\bw\d+\b/.test(l)));
 console.log(failed ? `❌ takeover: ${failed} failed` : '✅ takeover: every word once, under its own speaker');
 process.exit(failed ? 1 : 0);

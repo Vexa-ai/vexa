@@ -85,7 +85,7 @@ export function createCallSource(opts: CallSourceOptions): CallSource {
     if (!s) {
       s = { channel: channels.size, name: label(p.name || p.identity), frames: 0, audioSeconds: 0, silentFrames: 0 };
       channels.set(key, s);
-      log(`[bot] call: ${s.name} on channel ${s.channel}`);
+      log(`[bot] call: ${screen ? 'a shared screen' : 'a participant'} on channel ${s.channel}`);
     } else if (p.name && label(p.name) !== s.name) {
       s.name = label(p.name);
     }

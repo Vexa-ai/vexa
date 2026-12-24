@@ -1,10 +1,7 @@
 import { log } from '../log.js';
 import { isHallucination } from '../hallucinations/filter.js';
 import { voicedSeconds } from '@vexa/transcribe-whisper';
-import { longestCommonWordPrefix } from '@vexa/transcribe-buffer';
-
-/** How a log line names a speaker: by the length of the name, never the name itself. */
-const speakerInLog = (name: string): string => `speaker (${name.length}-character name)`;
+import { longestCommonWordPrefix, speakerInLog } from '@vexa/transcribe-buffer';
 
 /**
  * Per-speaker audio buffer with offset-based sliding window.

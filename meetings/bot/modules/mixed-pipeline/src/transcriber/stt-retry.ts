@@ -3,6 +3,7 @@
  * is refused, its audio is kept and sent again later. What is finally lost is recorded as a missing range.
  */
 
+import { speakerInLog } from '@vexa/transcribe-buffer';
 import type { ChunkedTranscriberCallbacks, MissingRange } from './callbacks.js';
 import { PROVISIONAL_SPEAKER, SAMPLE_RATE } from './settings.js';
 import { speakerOf, type Turn } from './turn.js';
@@ -107,6 +108,6 @@ export class SttRetry {
     if (!(endMs > startMs)) return;
     const speakerName = speakerOf(turn);
     this.missing.push({ speakerName, startMs, endMs, reason });
-    this.log(`[AUDIO-DROPPED] turn ${turn.turnId} "${speakerName}": ${seconds(endMs - startMs)}s lost (${startMs}..${endMs}) — ${reason}`);
+    this.log(`[AUDIO-DROPPED] turn ${turn.turnId} ${speakerInLog(speakerName)}: ${seconds(endMs - startMs)}s lost (${startMs}..${endMs}) — ${reason}`);
   }
 }

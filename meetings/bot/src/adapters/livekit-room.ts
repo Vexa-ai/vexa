@@ -66,7 +66,7 @@ export function createLiveKitRoom(opts: {
   };
   const subscribe = (pub: LkPublication, p: LkParticipant) => {
     if (wanted(pub)) { pub.setSubscribed?.(true); return; }
-    if (pub.source === SCREEN_AUDIO) log(`[bot] call: shared-screen audio of ${p.identity} not subscribed (policy off)`);
+    if (pub.source === SCREEN_AUDIO) log(`[bot] call: a participant's shared-screen audio not subscribed (policy off)`);
   };
 
   const read = async (h: CallRoomHandlers, p: CallParticipant, track: unknown) => {
@@ -75,7 +75,7 @@ export function createLiveKitRoom(opts: {
     try {
       for await (const frame of stream) h.audio(p, frame);
     } catch (e) {
-      log(`[bot] call: audio of ${p.identity} stopped: ${String(e)}`);
+      log(`[bot] call: a participant's audio stopped: ${String(e)}`);
     } finally {
       streams.delete(stream);
     }
@@ -94,7 +94,7 @@ export function createLiveKitRoom(opts: {
         if (track?.kind !== opts.sdk.TrackKind.KIND_AUDIO) return;
         const kind = wanted(pub ?? {});
         if (kind === 'screen') {
-          log(`[bot] call: transcribing the shared-screen audio of ${p.identity}`);
+          log(`[bot] call: transcribing a participant's shared-screen audio`);
           void read(h, { ...who(p), source: 'screen_share_audio' }, track);
         } else if (kind === 'mic') {
           void read(h, who(p), track);

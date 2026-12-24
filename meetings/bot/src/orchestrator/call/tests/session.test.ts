@@ -244,5 +244,17 @@ console.log('\n=== call: through the real lane, one transcript per speaker ===')
   check('the join driver admits at once', (await jd.join()) === 'admitted');
 }
 
+{
+  const said: string[] = [];
+  const r = scriptedRoom([{ identity: 'ada@example.test', name: 'Ada' }]);
+  const src = createCallSource({ room: r.room, feed: () => { /* not here */ }, onEmpty: () => { /* not here */ },
+    emptyGraceMs: 5000, firstJoinTimeoutMs: 60_000, ...manualTimers(), log: (line) => said.push(line) });
+  await src.start();
+  r.h.audio({ identity: 'ada@example.test', name: 'Ada' }, tone(480));
+  r.h.audio({ identity: 'ada@example.test', name: 'Ada', source: 'screen_share_audio' }, tone(480));
+  check('the log says which channel opened, not whose it is',
+    said.some((l) => l.includes('channel 0')) && said.some((l) => l.includes('channel 1')) && !said.some((l) => /ada/i.test(l)), said.join(' | '));
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

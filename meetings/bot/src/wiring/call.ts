@@ -38,7 +38,11 @@ export async function wireCall(inv: Invocation, call: NonNullable<Invocation['ca
     }),
     aloneness,
     maxActiveMs: callMaxActiveMs(inv),
-    // Per speaker: frames and seconds of audio the room delivered.
-    logStats() { console.log(`[bot] call: speakers ${JSON.stringify(source.stats())}`); },
+    // Per channel, with no name: frames and seconds of audio the room delivered.
+    logStats() {
+      const { participants, speakers, ended } = source.stats();
+      const byChannel = Object.values(speakers).map(({ name: _name, ...delivered }) => delivered);
+      console.log(`[bot] call: speakers ${JSON.stringify({ participants, speakers: byChannel, ended })}`);
+    },
   };
 }

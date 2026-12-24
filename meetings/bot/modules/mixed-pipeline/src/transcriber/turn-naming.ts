@@ -10,6 +10,7 @@
  * the host shows as "Speaker".
  */
 
+import { speakerInLog } from '@vexa/transcribe-buffer';
 import { ClusterNameBinder, TrackNamer, type HintKind } from '../naming/index.js';
 import type { ChunkedTranscriberCallbacks } from './callbacks.js';
 import { isRealName, Published } from './published.js';
@@ -106,13 +107,13 @@ export class TurnNaming {
     if (!match) return asBefore;
     if (match.fromWindow && this.isShortFlip(turn, match.name)) {
       (turn.blockedNames ??= new Set()).add(match.name);
-      this.log(`short UI switch held provisional ${turn.clusterId}; speaker=${match.name}`);
+      this.log(`short UI switch held provisional ${turn.clusterId}; ${speakerInLog(match.name)}`);
       return asBefore;
     }
     if (turn.blockedNames?.has(match.name) || match.name === turn.resolvedName) return asBefore;
     if (turn.resolvedName) {
       if (!match.fromWindow || !(match.confidence >= this.settings.reattributeMinConfidence)) return asBefore;
-      this.log(`re-attributed ${turn.clusterId}: "${turn.resolvedName}" → "${match.name}" (conf ${match.confidence.toFixed(2)}) over the grown turn window`);
+      this.log(`re-attributed ${turn.clusterId}: ${speakerInLog(turn.resolvedName ?? '')} → ${speakerInLog(match.name)} (conf ${match.confidence.toFixed(2)}) over the grown turn window`);
     }
     const isChange = !!turn.resolvedName;
     this.binder.recordClusterVote(turn.clusterId, match.name);
@@ -139,7 +140,7 @@ export class TurnNaming {
     if (!lit[0] || lit[0].supportMs < FRAGMENT_MIN_LIT_MS) return null;
     this.fragmentsNamedBySupport++;
     this.log(`fragment ${clusterId} ${window.tStartMs}..${window.tEndMs} named by support: `
-      + lit.map((x) => `${x.name}=${Math.round(x.supportMs)}ms`).join(' '));
+      + lit.map((x) => `${speakerInLog(x.name)}=${Math.round(x.supportMs)}ms`).join(' '));
     return { name: lit[0].name, confidence: lit[0].share, fromWindow: true };
   }
 
@@ -162,7 +163,7 @@ export class TurnNaming {
     turn.resolvedName = label;
     this.rememberTrack(track, turn);
     this.orphansContained++;
-    this.log(`orphan ${turn.clusterId} contained by track ${track} → "${label}"`);
+    this.log(`orphan ${turn.clusterId} contained by track ${track} → ${speakerInLog(label)}`);
     return label;
   }
 
@@ -231,7 +232,7 @@ export class TurnNaming {
   /** The hint namer changed its mind about a turn. */
   private onHintsChangedName(clusterId: string, name: string): void {
     const repainted = this.published.rename(clusterId, name);
-    if (repainted) this.log(`${clusterId} → "${name}" (repainted ${repainted} segment(s))`);
+    if (repainted) this.log(`${clusterId} → ${speakerInLog(name)} (repainted ${repainted} segment(s))`);
     const turn = this.openTurn();
     if (turn?.clusterId === clusterId) this.repaintDraft(turn, name);
   }
@@ -239,7 +240,7 @@ export class TurnNaming {
   private claim(clusterId: string, rawName: string): void {
     const name = this.tracks.canonicalCase(rawName);
     const repainted = this.published.rename(clusterId, name);
-    if (repainted) this.log(`late-box claim ${clusterId} → "${name}" (${repainted} segment(s))`);
+    if (repainted) this.log(`late-box claim ${clusterId} → ${speakerInLog(name)} (${repainted} segment(s))`);
   }
 
   private repaintDraft(turn: Turn, name: string): void {

@@ -5,10 +5,8 @@
  * A reader's screen replaces a row by its start time. So a draft is finalized under the start it was
  * published with, and a text confirmed under another start clears the old draft first.
  */
+import { speakerInLog } from './speaker-in-log.js';
 import { windowEndMs, type SpeakerWindow } from './speaker-window.js';
-
-/** How a log line names a speaker: by the length of the name, never the name itself. */
-const speakerInLog = (name: string): string => `speaker (${name.length}-character name)`;
 
 /** What the buffer publishes through, and the filter for text Whisper is known to invent. */
 export interface Publisher {
