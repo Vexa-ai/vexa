@@ -63,8 +63,6 @@ def main() -> int:
         failures.append("admin-api declares no published admin keys to check against")
     if not key or key in published:
         failures.append("the admin key admin-api runs with is unset or published in the Vexa repository")
-    if environ_of(program_pid("meeting-api")).get("ADMIN_TOKEN") != key:
-        failures.append("meeting-api runs with a different admin key from admin-api")
     # The admission function is whatever /internal/validate awaits on the delegation module.
     validate_src = open(VALIDATE, encoding="utf-8").read()
     called = sorted(set(re.findall(r"await revocation\.([a-z_]+)\(", validate_src)))

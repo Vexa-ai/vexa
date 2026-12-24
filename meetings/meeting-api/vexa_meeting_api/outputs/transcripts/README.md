@@ -1,0 +1,22 @@
+# transcripts
+
+What was said in a meeting: taken from the bot's stream, stored, and read back.
+
+| File | What it holds |
+|---|---|
+| `app.py` | the routes over the transcript store as one router, in the order they are matched; `create_app` serves them alone |
+| `router.py`, `read.py` | the transcript routes; the steps they share |
+| `ingest.py`, `stream_worker.py`, `db_writer.py` | an entry of the stream to the live rows; the loop that reads the stream; the live rows to Postgres |
+| `segment_entry.py` | the signer of a stream entry, a copy of the contract's (`signed_entry` at the door) |
+| `ports.py` | `TranscriptStore`, `RedisBus`, `PubSub` |
+| `sql.py` | the store over the tables, with `sql_segments.py`, `sql_search.py`, `sql_import.py`; a meeting's own parts are in `meeting/record` and `meeting/sharing` |
+| `redis_bus.py` | the Redis side |
+| `fakes.py` | `InMemoryTranscriptStore` and `FakeRedisBus` |
+| `import_.py`, `gaps.py`, `cursor.py`, `open_drafts.py`, `segment_time.py` | a transcript brought in; what is missing; `?since=`; drafts left open; times of a segment |
+| `obs.py` | the log lines and trace id of this part |
+
+## The stream
+Only an entry signed with a token of the meeting it writes for is taken (transcript.v1 `StreamEntry`); any other is
+acknowledged and dropped. When the entry is good and the failure is ours (no signing secret, a store that does not
+answer), it stays unacknowledged and is tried again about once a minute, for at most an hour or 60 deliveries, then
+dropped with the log line `segment_entry_given_up`. A retried entry never replaces words stored or withdrawn after it.

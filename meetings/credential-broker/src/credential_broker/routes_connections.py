@@ -188,7 +188,7 @@ def build(b: Broker) -> APIRouter:
         return {"connection_id": cid, "status": row["status"], "setup": spec}
 
     def require_confirmation(row: dict, hosts: list, confirmed: set) -> None:
-        """M3: the first human save that sends a credential to a host must name that host back —
+        """The first human save that sends a credential to a host must name that host back —
         every such host: for OAuth both the token endpoint and the service endpoint.
 
         A prepared setup can come from the agent, and the agent reads third-party text. The

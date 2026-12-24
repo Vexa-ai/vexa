@@ -68,7 +68,7 @@ def parse_act(raw: Any) -> Optional[dict]:
 
     Deliberately NOT full jsonschema validation against ``acts.v1#/$defs/Act`` (the strict
     per-shape ``oneOf``, each with ``additionalProperties: false``). This mirrors the TS
-    reference adapter's ``parseAct`` (``meetings/clients/bot/src/config/contracts.ts``), which only checks that
+    reference adapter's ``parseAct`` (``meetings/bot/src/config/contracts.ts``), which only checks that
     ``action`` is a known string rather than validating the whole shape.
 
     This leniency is required, not stylistic: the real leave-command producer,

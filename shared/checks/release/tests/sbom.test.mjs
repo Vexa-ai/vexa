@@ -64,7 +64,7 @@ test("a newly declared Lite final-stage apt package is automatically inventoried
   assert(packageNamed(doc, "review-apt-probe"));
 });
 
-// S73: the dashboard's images install from meetings/clients/dashboard/package-lock.json with `npm ci`, which the
+// The dashboard's images install from meetings/clients/dashboard/package-lock.json with `npm ci`, which the
 // pnpm index does not describe. A package only that lock carries must still reach the SBOM.
 test("a package only the dashboard's npm lock carries is inventoried", () => {
   const lockPath = join(ROOT, "meetings", "clients", "dashboard", "package-lock.json");

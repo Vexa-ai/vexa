@@ -1,4 +1,4 @@
-"""N16 · the sign-in lists are validated at boot, and a malformed entry refuses it (P14).
+"""The sign-in lists are validated at boot, and a malformed entry refuses it (P14).
 
 A malformed `VEXA_SIGNIN_ALLOW` or `VEXA_ADMIN_EMAILS` entry matches nothing. Before this check it
 surfaced only on `GET /internal/settings/signin`, i.e. after the person it was written for had been

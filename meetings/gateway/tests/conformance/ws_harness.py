@@ -16,7 +16,7 @@ The fakes:
   VERBATIM to the socket, as the production `fan_in` does (forwards the raw redis payload).
 - `CollectorAuthorizer` — the gateway's `Authorizer` port, whose `authorize_subscribe` hop now
   POSTs the REAL, SHIPPED (folded-in) collector's `/ws/authorize-subscribe`
-  (`meeting_api.collector.create_app`) over an in-process ASGI transport, instead of a hand-rolled
+  (`vexa_meeting_api.outputs.transcripts.create_app`) over an in-process ASGI transport, instead of a hand-rolled
   fake. The collector's production code decides authorization (DB-ownership boundary) and returns
   the `authorized` list (with `meeting_id` so the gateway knows which redis channels to fan in).
   `resolve` stays a stub (the `/ws` loop only needs a non-empty api_key). `FakeAuthorizer` is kept
@@ -33,8 +33,8 @@ from typing import Any, Optional
 import httpx
 from starlette.websockets import WebSocketDisconnect
 
-from meeting_api.collector import create_app as create_collector_app
-from meeting_api.collector.fakes import InMemoryTranscriptStore
+from vexa_meeting_api.outputs.transcripts import create_app as create_collector_app
+from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
 
 from vexa_gateway import run_multiplex
 

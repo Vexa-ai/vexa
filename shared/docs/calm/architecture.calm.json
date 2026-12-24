@@ -1440,7 +1440,7 @@
    "unique-id": "customer-webhook",
    "node-type": "service",
    "name": "customer webhook",
-   "description": "a subscriber URL a customer registers for webhook.v1 deliveries (meeting.*, bot.failed, recording.ready, transcription.ready). Every delivery passes the outbound URL guard (meetings/meeting-api/src/meeting_api/webhooks/ssrf.py): the host is resolved, every address is checked against the refused ranges, and the connection is pinned to the checked address",
+   "description": "a subscriber URL a customer registers for webhook.v1 deliveries (meeting.*, bot.failed, recording.ready, transcription.ready). Every delivery passes the outbound URL guard (vexa_shared.outbound_url): the host is resolved, every address is checked against the refused ranges, and the connection is pinned to the checked address",
    "interfaces": [
     {
      "unique-id": "customer-webhook-endpoint",
@@ -2025,7 +2025,7 @@
      }
     }
    },
-   "description": "reads rollout.json through the source the deployment provides (VEXA_BOT_HOT_SOURCE, bot_hot/port.py), and nothing in it unless its signature is by a key in VEXA_BOT_HOT_KEYS",
+   "description": "reads rollout.json through the source the deployment provides (VEXA_BOT_HOT_SOURCE, bots/hot/ports.py), and nothing in it unless its signature is by a key in VEXA_BOT_HOT_KEYS",
    "protocol": "HTTPS",
    "metadata": [
     {

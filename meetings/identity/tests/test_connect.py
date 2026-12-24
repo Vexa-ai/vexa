@@ -283,7 +283,7 @@ def test_the_admin_key_is_in_no_response_and_no_log_line(client):
     assert all("." not in json.dumps(e["fields"]) for e in audits), "no token in the audit line"
 
 
-# ── fix round (reviews 178030, 177958) ──────────────────────────────────────────────────────────
+# ── Tokens that only look valid ─────────────────────────────────────────────────────────────────
 
 def test_a_token_works_once_and_a_replay_ends_nothing(client, pg_url, counter):
     token = id_token()
@@ -386,7 +386,7 @@ def _rows_exec(pg_url, sql, **params):
 
 
 def test_the_same_token_respelled_is_still_used(client, pg_url):
-    """Re-review 179468: PyJWT tolerates added padding, so `token + '=='` verified and hashed apart."""
+    """PyJWT tolerates added padding, so `token + '=='` verified and hashed apart."""
     token = id_token()
     first = connect(client, token)
     assert first.status_code == 200, first.text

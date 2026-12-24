@@ -51,7 +51,7 @@ def destination_host(spec: dict) -> str:
 
 
 def credential_hosts(spec: dict) -> list[str]:
-    """Every host a prepared setup sends a credential to, each of which a human confirms (M3).
+    """Every host a prepared setup sends a credential to, each of which a human confirms.
 
     For OAuth that is the token endpoint (the client secret and the authorization code) and the
     service endpoint (the person's access token, on every call); otherwise the service endpoint

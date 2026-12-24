@@ -1,5 +1,5 @@
 /**
- * join-driver seam (G1) — a TYPED `AdmissionError` outcome must map to the right `JoinOutcome`, so a
+ * join-driver seam — a TYPED `AdmissionError` outcome must map to the right `JoinOutcome`, so a
  * host DENIAL is recorded as a PERMANENT `rejected` (→ `awaiting_admission_rejected`), not collapsed
  * into a TRANSIENT, RETRIED `join_failure`. Regression for the wasted-respawn-on-denial bug: before the
  * fix the admission wait's throw fell through to the orchestrator's blanket `join_failure` catch, and
@@ -22,7 +22,7 @@ const check = (name: string, cond: boolean) => {
 // 'error'/'blocked' → join_failure.
 const PERMANENT_OUTCOMES = new Set<JoinOutcome>(['rejected', 'auth_missing']);
 
-console.log('\n=== join-driver: AdmissionError outcome → JoinOutcome (G1) ===');
+console.log('\n=== join-driver: AdmissionError outcome → JoinOutcome ===');
 
 // The escalation's WHY rides the join layer's state detail (`callNeedsHumanHelpCallback(cfg, reason)`
 // → onState('needs_human_help', { reason, screenshotPath })) — it must survive into the report.

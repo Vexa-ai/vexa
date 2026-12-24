@@ -213,13 +213,13 @@ services:
       - DB_NAME=${DB_NAME:-vexa}
       - DB_USER=${DB_USER:-postgres}
       - DB_PASSWORD=${DB_PASSWORD:-}
-      # NO `changeme` FALLBACK (A19). This token mints an API key for ANY user; a stack that came
+      # NO `changeme` FALLBACK. This token mints an API key for ANY user; a stack that came
       # up on the published literal handed the whole account plane to anyone who read the repo.
       # Unset now means UNSET — admin-api's config.v1 refuses the placeholder literals by name and
       # the admin surface answers 500 rather than accepting a secret everybody has.
       - ADMIN_API_TOKEN=${ADMIN_TOKEN:-}
       - INTERNAL_API_SECRET=${INTERNAL_API_SECRET}
-      # The second secret of POST /internal/sessions (D13): only its holder may mint the `session`
+      # The second secret of POST /internal/sessions: only its holder may mint the `session`
       # credential. Unset = no sessions.
       - VEXA_TERMINAL_SESSION_SECRET=${VEXA_TERMINAL_SESSION_SECRET:-}
       # Unproven features (VEXA_FEATURES): identity answers `public_profiles` (by name only; `all` does not).
@@ -437,13 +437,8 @@ services:
       - DISCORD_USERS=${DISCORD_USERS:-}
       # Who may send a bot to a Nextcloud Talk call (see .env.example). Empty: Nextcloud Talk is off.
       - NEXTCLOUD_TALK_USERS=${NEXTCLOUD_TALK_USERS:-}
-      # ADMIN_TOKEN is the SAME admin secret admin-api holds (admin-api gets ADMIN_API_TOKEN=${ADMIN_TOKEN}).
-      # meeting-api derives the MeetingToken key from it (HMAC-SHA256 under "vexa/meeting-token/v1") and
-      # signs (mint) AND verifies (callbacks, uploads, stream entries) with that key, never with the
-      # admin secret itself. __main__ passes token_secret=ADMIN_TOKEN.
-      # NO `changeme` FALLBACK (A19) — same credential as admin-api's ADMIN_API_TOKEN above, and
-      # meeting-api declares it required-explicit, so an unset value refuses the boot loudly
-      # instead of signing every MeetingToken with a secret published in this repository.
+      # This meeting-api reads no ADMIN_TOKEN. The earlier image does not start without it, so it stays
+      # here for going back to that image with the same file.
       - ADMIN_TOKEN=${ADMIN_TOKEN:-}
       # Three keys with one use each: the token a bot carries, the bot's own Redis password, and the
       # runtime's events (the runtime holds the same value). Unset, each is the value earlier releases
@@ -507,7 +502,7 @@ services:
       # Voice notes (/minutes/voice-notes): the longest note in seconds of audio, and the idle wait.
       - VOICE_NOTE_MAX_DURATION_SEC=${VOICE_NOTE_MAX_DURATION_SEC:-1800}
       - VOICE_NOTE_IDLE_TIMEOUT_SEC=${VOICE_NOTE_IDLE_TIMEOUT_SEC:-120}
-      # The meetings→flows publish edge (config.v1 publish-edge, meeting_api/events.py) —
+      # The meetings→flows publish edge (config.v1 publish-edge, vexa_meeting_api/events/bus.py) —
       # meeting-api telling flows a bot it dispatched went active / completed, best-effort and
       # swallowed on failure, the same as admin-api's onboarding.completed edge just below it in
       # spirit (this file has no admin-api block above to point at, so: meetings/shared/deploy/compose/
@@ -537,7 +532,7 @@ services:
       # Hot bots (meetings/shared/contracts/bot-hot.v1): off unless a source is named.
       - VEXA_BOT_HOT_SOURCE=${VEXA_BOT_HOT_SOURCE:-}
       - VEXA_BOT_HOT_KEYS=${VEXA_BOT_HOT_KEYS:-}
-      # Read only by the S3 source (VEXA_BOT_HOT_SOURCE=meeting_api.bot_hot.s3_source:S3Source).
+      # Read only by the S3 source (VEXA_BOT_HOT_SOURCE=s3).
       - BOT_HOT_BUCKET=${BOT_HOT_BUCKET:-}
       - BOT_HOT_S3_ACCESS_KEY=${BOT_HOT_S3_ACCESS_KEY:-}
       - BOT_HOT_S3_SECRET_KEY=${BOT_HOT_S3_SECRET_KEY:-}

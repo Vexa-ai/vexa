@@ -23,7 +23,7 @@ export function failureLogsEnabled(env: NodeJS.ProcessEnv): boolean {
 }
 
 /** Bytes of tail carried on a failure terminal. Mirrors meeting-api's `_BOT_LOGS_BYTE_BUDGET`
- *  (`lifecycle/machine.py`) so the wire payload is already inside the budget the sink enforces —
+ *  (`lifecycle/record.py`) so the wire payload is already inside the budget the sink enforces —
  *  the sink stays the enforcer, this just avoids POSTing megabytes for it to throw away. */
 export const BOT_LOG_TAIL_BYTE_BUDGET = 50 * 1024;
 

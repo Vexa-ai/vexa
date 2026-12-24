@@ -14,15 +14,16 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from collector_contracts import assert_api_conforms
-from meeting_api import create_app
-from meeting_api.collector.fakes import InMemoryTranscriptStore
-from meeting_api.lifecycle import MeetingStore
-from meeting_api.lifecycle.receiver import conforms, create_app as create_receiver
-from meeting_api.retained_context import (
+from doubles.public_api_contract import assert_api_conforms
+from vexa_meeting_api import create_app
+from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
+from vexa_meeting_api.bots.lifecycle import MeetingStore
+from vexa_meeting_api.bots.lifecycle.callbacks.alone import create_app as create_receiver
+from vexa_meeting_api.bots.lifecycle.receiver import conforms
+from vexa_meeting_api.meeting.record.retained_context import (
     MAX_BYTES, MAX_PARTICIPANTS, MAX_SPEAKER_EVENTS, sanitize_retained_context,
 )
-from meeting_api.webhooks.delivery import clean_meeting_data
+from vexa_meeting_api.events.webhooks.envelope import clean_meeting_data
 
 GOLDEN = json.loads(next(
     p for p in (parent / "meetings/shared/contracts/lifecycle.v1/golden/LifecycleEvent.completed-retained-context.json"

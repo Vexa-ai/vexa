@@ -10,7 +10,7 @@
 // TEXT-SELECTOR SEMANTICS (Playwright): quoted `text="foo"` is EXACT match
 // (case-sensitive); unquoted `text=foo` is SUBSTRING (case-insensitive).
 // `*Texts` exports are raw strings scanned inside page.evaluate() — not
-// Playwright selectors. src/shared/selector-validity.test.ts gates the
+// Playwright selectors. src/shared/tests/selector-validity.test.ts gates the
 // `*Selectors` / `*Indicators` arrays.
 
 // ---- Pre-join page ----

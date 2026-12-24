@@ -163,8 +163,7 @@ vexaEnv: "development"
 features: ""
 secrets:
   existingSecretName: ""
-  adminApiToken: ""                 # admin-api auth; meeting-api (ADMIN_TOKEN) derives the MeetingToken key
-                                    # from it. Never a published value (the old default CHANGE_ME is
+  adminApiToken: ""                 # admin-api auth. Never a published value (the old default CHANGE_ME is
                                     # refused). Empty → kept from this release's Secret, else generated;
                                     # with existingSecretName, carry ADMIN_API_TOKEN.
   internalApiSecret: ""             # REQUIRED, no default: the internal tier every service

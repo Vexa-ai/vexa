@@ -47,7 +47,7 @@ the internal tier (`X-Internal-Secret` = `INTERNAL_API_SECRET`).
   for a delegation token. A service that acts later on a request asks the internal
   `GET /internal/users/{user_id}/api-keys/{key_id}` (`{"active": boolean}`, read-only, internal secret)
   whether the key is still live.
-- **`credential_class`** (D13, 0.13.4) — always stated, positive evidence: `session` for a
+- **`credential_class`** — always stated, positive evidence: `session` for a
   signed-in browser's key (admin-api `api_tokens.kind = 'session'`, minted only by
   `POST /internal/sessions`, which needs the internal secret AND `X-Terminal-Session-Secret`),
   `key` for every other API key (self-serve, admin-minted, legacy — a `browser` scope on a key proves

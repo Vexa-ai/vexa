@@ -1,6 +1,6 @@
 """lifecycle.v1 egress adapter — HTTP callback to meeting-api.
 
-Mirrors ``meetings/clients/bot/src/adapters/lifecycle-http.ts``: POSTs each lifecycle.v1 event verbatim to
+Mirrors ``meetings/bot/src/adapters/lifecycle-http.ts``: POSTs each lifecycle.v1 event verbatim to
 ``meetingApiCallbackUrl`` (headers: ``content-type: application/json`` + optional
 ``authorization: Bearer <MeetingToken>``), with bounded retry/backoff. ``emit`` never raises — a dropped status report
 must not crash the bot or strand a seated meeting; it is logged and swallowed (P14).

@@ -45,11 +45,11 @@ Where each service applies it:
 
 | Service (copy) | URL checked | Where |
 |---|---|---|
-| meeting-api (`webhooks/ssrf.py`) | customer webhook, at send; calendar feed fetch | `webhooks/delivery.py`, `__main__.py` (pinned transports), `calendar_sync/adapters.py` |
+| meeting-api (`vexa_shared.outbound_url`) | customer webhook, at send; calendar feed fetch | `events/webhooks/sink.py`, `events/webhooks/http_transport.py` (the pinned transport), `schedule/calendar_sync/adapters.py` |
 | admin-api (`app/ssrf.py`) | saved webhook (`PUT /user/webhook`), saved transcription endpoint (`PUT /user/transcription`), saved calendar feed | `app/main.py`, `app/calendars.py` |
 | credential broker (`ssrf.py`) | custom-service calls and OAuth exchanges: the host must resolve only to public addresses | `secret_service.py`, `service_oauth.py` |
 | bot (`@vexa/transcribe-whisper` `url-guard.ts`) | the person's own transcription endpoint, on every request (`publicOnly` when the endpoint's owner is the customer) | `transcription-client.ts` |
-| meeting-api (`webhooks/ssrf.py`) | a bot's `meeting_url`: the host must be the platform's (or, for Jitsi and Zoom front doors, the organisation's own) and resolve only to public or operator-listed addresses | `bot_spawn/meeting_host.py` |
+| meeting-api (`vexa_shared.outbound_url`) | a bot's `meeting_url`: the host must be the platform's (or, for Jitsi and Zoom front doors, the organisation's own) and resolve only to public or operator-listed addresses | `bots/spawn/meeting_host.py` |
 | bot (`url-guard.ts`) | every navigation and redirect of the bot's browser: resolved and checked before Chromium follows it; any request to an internal literal or deployment-only name refused; an organisation's own meeting host pinned in Chromium's resolver | `meetings/bot/src/join/navigation.ts` |
 
 The deployment's own endpoints, such as its bundled transcription service, are operator configuration and are not held to this rule.
@@ -91,9 +91,9 @@ Deny tests:
 
 | Where | Test file | Tests |
 |---|---|---|
-| meeting-api | `meetings/meeting-api/tests/test_webhook_ssrf.py` | `test_blocked_urls`, `test_dns_rebinding_to_private_blocked`, `test_sink_blocks_ssrf_without_touching_transport`, `test_every_form_of_an_internal_address_is_refused`, `test_a_name_resolving_to_any_form_of_an_internal_address_is_refused`, `test_a_connect_time_rebind_to_a_transition_form_never_dials` |
-| meeting-api, the case table | `meetings/meeting-api/tests/test_outbound_url_vectors.py` | `test_address`, `test_hostname`, `test_url` |
+| meeting-api | `meetings/meeting-api/vexa_meeting_api/events/webhooks/tests/test_ssrf.py` | `test_blocked_urls`, `test_dns_rebinding_to_private_blocked`, `test_sink_blocks_ssrf_without_touching_transport`, `test_every_form_of_an_internal_address_is_refused`, `test_a_name_resolving_to_any_form_of_an_internal_address_is_refused`, `test_a_connect_time_rebind_to_a_transition_form_never_dials` |
+| meeting-api, the case table | `meetings/meeting-api/vexa_meeting_api/events/webhooks/tests/test_outbound_url_vectors.py` | `test_address`, `test_hostname`, `test_url` |
 | admin-api | `meetings/identity/vexa_identity/person/tests/test_saved_url_guard.py` | `test_an_internal_feed_is_refused`, `test_a_saved_url_is_checked_without_a_lookup` |
-| meeting-api, the operator allowance | `meetings/meeting-api/tests/test_calendar_feed_allow.py` | `test_everything_else_stays_refused_with_an_allowance`, `test_a_listed_host_that_rebinds_to_metadata_at_connect_is_never_dialled`, `test_the_allowance_never_reaches_customer_webhooks`, `test_an_unsafe_or_malformed_entry_refuses_the_boot` |
+| meeting-api, the operator allowance | `meetings/meeting-api/vexa_meeting_api/schedule/calendar_sync/tests/test_internal_feed_allow.py` | `test_everything_else_stays_refused_with_an_allowance`, `test_a_listed_host_that_rebinds_to_metadata_at_connect_is_never_dialled`, `test_the_allowance_never_reaches_customer_webhooks`, `test_an_unsafe_or_malformed_entry_refuses_the_boot` |
 | admin-api, the operator allowance | `meetings/identity/vexa_identity/person/tests/test_calendar_enterprise.py` | `test_with_an_allowance_everything_else_internal_is_still_refused`, `test_an_unsafe_allowance_entry_is_refused` |
 | bot | `meetings/bot/modules/whisper/src/tests/url-guard.test.ts` | checks `address <addr>`, `url <url>` (every table row), `lookup refuses when any answer is internal`, `customer endpoint refused: …`, `the internal server was never reached` |

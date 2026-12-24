@@ -143,11 +143,11 @@ a `browser`-only key is refused). A worker's delegation token cannot open the so
 
 | Test | Proves |
 |---|---|
-| `meetings/meeting-api/tests/test_voice_note.py` · `test_the_note_is_the_callers_own`, `test_a_frame_that_is_not_capture_audio_is_refused`, `test_the_cap_ends_the_note_and_counts_across_reconnects` | ownership, frames, the cap |
-| `meetings/meeting-api/tests/test_voice_note_limits.py` | pace, keepalive and text-frame budgets, the stream's expiry and deletion |
+| `meetings/meeting-api/vexa_meeting_api/outputs/voice_notes/tests/test_voice_note.py` · `test_the_note_is_the_callers_own`, `test_a_frame_that_is_not_capture_audio_is_refused`, `test_the_cap_ends_the_note_and_counts_across_reconnects` | ownership, frames, the cap |
+| `meetings/meeting-api/vexa_meeting_api/outputs/voice_notes/tests/test_limits.py` | pace, keepalive and text-frame budgets, the stream's expiry and deletion |
 | `meetings/gateway/vexa_gateway/forward/tests/test_voice_relay.py` · `test_a_caller_the_edge_does_not_accept_is_refused_before_any_dial`, `test_a_key_without_the_bot_scope_is_refused`, `test_the_per_user_rate_limit_applies_when_the_socket_opens` | the edge |
-| `meetings/meeting-api/tests/test_voice_note_recorder.py` · `test_a_background_worker_is_refused`; `test_regime.py` (`POST /voice-notes/recorder` in `GATED`) | the recorder request is refused with nobody present |
-| `meetings/meeting-api/tests/test_bot_redis_users.py` · `test_a_bot_may_read_its_own_voice_note_stream_and_nothing_else` | the bot's Redis reach |
+| `meetings/meeting-api/vexa_meeting_api/outputs/voice_notes/tests/test_recorder.py` · `test_a_background_worker_is_refused`; `test_regime.py` (`POST /voice-notes/recorder` in `GATED`) | the recorder request is refused with nobody present |
+| `meetings/meeting-api/vexa_meeting_api/bots/spawn/tests/test_workload_redis.py` · `test_a_bot_may_read_its_own_voice_note_stream_and_nothing_else` | the bot's Redis reach |
 
 ### End to end
 
