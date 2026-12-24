@@ -14,6 +14,7 @@ The environment a backend receives is built by workload_env: the caller's env mi
 the runtime may set, its mount set checked against the runtime's own workspace store."""
 from __future__ import annotations
 
+import logging
 import time
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -32,6 +33,8 @@ from vexa_runtime.workload.errors import QuotaExceeded, StartFailed
 from vexa_runtime.workload.launch_record import launch_annotation, read_launch
 from vexa_runtime.workload.states import exit_reason
 from vexa_runtime.workload.store import InMemoryStore, OwnerResolver, WorkloadRecord, WorkloadStore, default_owner
+
+logger = logging.getLogger("vexa_runtime.workload")
 
 
 class Runtime:
@@ -256,6 +259,26 @@ class Runtime:
         # Workloads another instance spawned since this one booted (a rollout overlap) are listed too.
         self.adopt()
         return [self.get(r.spec.workloadId) for r in self.store.list()]
+
+    def notice_ended(self) -> list[str]:
+        """Look for running workloads that have ended by themselves, so that their event goes out without
+        anyone asking for them; return their ids. One listing of the substrate names the few to look at,
+        and `get` decides about each. A listing that found nothing says nothing: the substrate may not have
+        answered."""
+        running = [r.spec.workloadId for r in self.store.list() if r.status.state is RuntimeState.running]
+        lister = getattr(self.backend, "list_workload_containers", None)
+        if lister is not None and running:
+            listed = lister()
+            alive = {info.get("workload_id") for info in listed if info.get("running")}
+            running = [workload_id for workload_id in running if workload_id not in alive] if listed else []
+        ended = []
+        for workload_id in running:
+            try:
+                if self.get(workload_id).state is not RuntimeState.running:
+                    ended.append(workload_id)
+            except Exception as e:  # noqa: BLE001 — one that cannot be read holds up no other
+                logger.warning("workload %s could not be looked at: %s", workload_id, e)
+        return ended
 
     def stop(self, workload_id: str, reason: StopReason = StopReason.stopped) -> WorkloadStatus:
         record = self._record(workload_id)
