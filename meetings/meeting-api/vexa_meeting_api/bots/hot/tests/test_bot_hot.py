@@ -1232,6 +1232,24 @@ def test_a_value_the_table_keeps_for_the_deployment_refuses_the_rollout_by_name(
         ("capture", "aloneSilenceWindowMs")}
 
 
+def test_a_rollout_may_set_how_long_a_bot_waits_that_never_heard_anybody():
+    """Billed time, and hot all the same: the one exception the bot's table makes."""
+    settings = {"capture": {"neverHeardWindowMs": 1_200_000}}
+    d = doc(variants=[variant(settings=settings)])
+    usable(d)
+    launch = launch_document(pick(d), lambda k: k)
+    assert launch["settings"] == settings
+    conforms(launch, "Launch")
+    assert not_hot(resolve(d, d["variants"][0])) == []
+    assert "settings" not in launch_document(pick(doc(variants=[variant()])), lambda k: k)          # without it: the image's own
+    for value in (600_000, 14_400_000):
+        assert pick(doc(variants=[variant(settings={"capture": {"neverHeardWindowMs": value}})])).run.settings == {
+            "capture": {"neverHeardWindowMs": value}}
+    for value in (599_999, 14_400_001, 900_000.5, "900000", True):
+        run = pick(doc(variants=[variant(settings={"capture": {"neverHeardWindowMs": value}})])).run
+        assert not run.settings and len(run.problems) == 1, value
+
+
 # ── audio after the join ─────────────────────────────────────────────────────────────────────────
 
 def _joined(capture="c2", status="completed", **ran):

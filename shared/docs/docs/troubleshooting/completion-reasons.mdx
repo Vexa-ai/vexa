@@ -75,7 +75,7 @@ A longer `max_bot_time` is accepted and held to the deployment's: `data.max_bot_
 applies. It is never less than the bot's other timeouts plus a minute.
 
 Only the [Discord bot](/how-to/discord) obeys `no_one_joined_timeout`. On the other platforms a meeting nobody joins
-ends by the silence window above.
+ends by the silence window above, on Zoom, Teams and Jitsi after 15 minutes (`BOT_NEVER_HEARD_WINDOW_MS`).
 
 ```bash
 curl -X POST "$API_BASE/bots" \

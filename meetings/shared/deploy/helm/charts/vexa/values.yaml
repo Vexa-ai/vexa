@@ -685,6 +685,9 @@ runtime:
     tokenKey: TTS_API_TOKEN
   # Active-phase remote-audio silence window. Empty uses the bot's 10-minute default.
   aloneSilenceWindowMs: ""
+  # How long a Zoom, Teams or Jitsi bot that has heard nobody yet waits, in milliseconds, as a quoted string. Empty uses the
+  # bot's 15-minute default.
+  neverHeardWindowMs: ""
   # Longest time a bot stays in one meeting, in milliseconds, as a quoted string. Empty uses the bot's 4-hour default.
   maxActiveMs: ""
   # Google Meet refuses some anonymous knocks at random; the bot knocks again on the same page.

@@ -590,7 +590,7 @@ published; what is left of them is listed here.
   to a connection, not to a voice. Deleting a meeting's artifacts deletes it. See
   [Meetings API](/api/meetings#who-was-there-and-who-was-shown-speaking).
 
-- **Empty-room `left_alone` on Zoom/Teams/Jitsi (#866).** Mixed-lane capture now reports remote-audio ready when the mix destination is attached — not when the first gated PCM frame arrives — so a bot alone from the start can leave after the silence window on every platform. See [Send a bot](/how-to/send-a-bot#when-the-bot-leaves-on-its-own).
+- **Empty-room `left_alone` on Zoom/Teams/Jitsi (#866).** Mixed-lane capture now reports remote-audio ready when the mix destination is attached — not when the first gated PCM frame arrives — so a bot alone from the start can leave on every platform. On these three a bot that has heard nobody yet waits 15 minutes (`BOT_NEVER_HEARD_WINDOW_MS`), not the 10 of the silence window; a request's own `max_time_left_alone` wins. See [Send a bot](/how-to/send-a-bot#when-the-bot-leaves-on-its-own).
 
 - **A Zoom bot stays in the meeting it was just let into (#967).** Zoom hides its toolbar seconds after admission, and the bot could then read an in-meeting "Please wait" notice as the waiting room and leave. Meeting controls present in the page now outrank such generic text; the pre-join page and the waiting room are still recognised.
 

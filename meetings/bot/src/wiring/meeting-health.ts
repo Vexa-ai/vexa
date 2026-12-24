@@ -8,7 +8,7 @@ import type { Invocation } from '../config/index.js';
 import type { AlonenessSource } from '../orchestrator/ports.js';
 import {
   captureFaultLeaveFault, createDeafLaneMonitor, createRemoteAudioActivityTap, createSilenceAlonenessSource,
-  deafLaneFault, resolveAloneSilenceWindowMs, type DeafLaneMonitor, type RemoteAudioActivityTap,
+  deafLaneFault, resolveAloneSilenceWindowMs, resolveNeverHeardWindowMs, type DeafLaneMonitor, type RemoteAudioActivityTap,
 } from '../orchestrator/aloneness/index.js';
 import {
   createRetainedContextCollector, retainsParticipants, type RetainedContextCollector,
@@ -47,14 +47,18 @@ export function wireMeetingHealth(inv: Invocation, env: NodeJS.ProcessEnv): Meet
   let restartCapture: (() => void) | undefined;
 
   const aloneSilenceWindowMs = resolveAloneSilenceWindowMs(inv.automaticLeave?.everyoneLeftTimeout, env);
+  const neverHeardWindowMs = resolveNeverHeardWindowMs(
+    inv.platform, inv.automaticLeave?.everyoneLeftTimeout, aloneSilenceWindowMs, env);
   const aloneness = createSilenceAlonenessSource({
     activity,
     windowMs: aloneSilenceWindowMs,
+    neverHeardWindowMs,
     onCaptureFault: () => restartCapture?.(),
     // The meeting then ends `left_alone`; this fault tells that leave apart from a room that emptied.
     onCaptureFaultLeave: (i) => sttFaults.record(captureFaultLeaveFault(i)),
   });
-  console.log(`[bot] aloneness: silence adapter + deaf-capture guard enabled (window_ms=${aloneSilenceWindowMs})`);
+  console.log(`[bot] aloneness: silence adapter + deaf-capture guard enabled (window_ms=${aloneSilenceWindowMs},`
+    + ` never_heard_window_ms=${neverHeardWindowMs ?? 'none'})`);
 
   const deafLane = createDeafLaneMonitor({
     activity,

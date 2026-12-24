@@ -90,7 +90,8 @@ bot-hot rollback --key …          bot-hot off --key …          bot-hot statu
 `bot-hot` writes to a folder only (`--store <dir>`); copying it to where the deployment serves it from is the
 deployment's own step. Before it signs, it checks every value against the bounds tables of the checkout it runs in, and
 refuses one out of bounds or one a table marks `hot: false` (a value that changes what a customer is billed or limited
-to, what is recorded or kept, or what people in a meeting are told). meeting-api refuses such a rollout too, and the bot,
+to, what is recorded or kept, or what people in a meeting are told; `capture.neverHeardWindowMs`, which is billed time and hot, is the one
+[exception](../../../bot/hot/README.md)). meeting-api refuses such a rollout too, and the bot,
 which holds the tables of its own image, is the last check: it drops any such value from a launch.
 
 Without `--key` the same commands take `--propose <dir>`: they write the next rollout unsigned, with any

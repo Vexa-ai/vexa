@@ -4,6 +4,7 @@
 import type { AlonenessSource } from '../ports.js';
 import type { RemoteAudioActivitySource } from './activity-tap.js';
 import { silenceAlonenessAdapter, speakingSourceAdapter, type AlonenessAdapter } from './verdict.js';
+import { createNeverHeardAdapter } from './never-heard.js';
 import { deafCaptureGuardAdapter } from './deaf-capture-guard.js';
 import { rosterEmptyForMs } from './roster.js';
 import { CAPTURE_FAULT_LOG_INTERVAL_MS, DEFAULT_ALONENESS_POLL_MS, type TimerScheduler } from './polling.js';
@@ -31,6 +32,8 @@ export function captureFaultLeaveFault(i: CaptureFaultIncident): { source: 'capt
 export function createSilenceAlonenessSource(options: {
   activity: RemoteAudioActivitySource;
   windowMs: number;
+  /** How long to wait while nobody was heard yet; without it the silence window decides that too. */
+  neverHeardWindowMs?: number;
   adapters?: readonly AlonenessAdapter[];
   now?: () => number;
   pollMs?: number;
@@ -47,7 +50,10 @@ export function createSilenceAlonenessSource(options: {
 }): AlonenessSource {
   const now = options.now ?? Date.now;
   const pollMs = options.pollMs ?? DEFAULT_ALONENESS_POLL_MS;
-  const adapters = options.adapters ?? [silenceAlonenessAdapter, deafCaptureGuardAdapter, speakingSourceAdapter];
+  const adapters = options.adapters ?? [
+    options.neverHeardWindowMs === undefined ? silenceAlonenessAdapter : createNeverHeardAdapter(options.neverHeardWindowMs),
+    deafCaptureGuardAdapter, speakingSourceAdapter,
+  ];
   const setIntervalFn = options.setInterval ?? ((callback, ms) => setInterval(callback, ms));
   const clearIntervalFn = options.clearInterval ?? ((handle) => clearInterval(handle as ReturnType<typeof setInterval>));
   const log = options.log ?? ((message) => console.log(`[bot] ${message}`));
@@ -136,7 +142,9 @@ export function createSilenceAlonenessSource(options: {
         }
         fired = true;
         stop();
-        log(`aloneness: silence verdict (last_remote_audio_at=${snapshot.lastRemoteAudioAt}, window_ms=${options.windowMs},`
+        log(`aloneness: silence verdict (first_ready_at=${snapshot.firstReadyAt},`
+          + ` first_remote_audio_at=${snapshot.firstRemoteAudioAt ?? 'never'}, last_remote_audio_at=${snapshot.lastRemoteAudioAt},`
+          + ` window_ms=${options.windowMs}, never_heard_window_ms=${options.neverHeardWindowMs ?? 'none'},`
           + ` roster_empty_for_ms=${rosterEmptyForMs(snapshot, at) ?? 'unknown'})`);
         callback();
       };

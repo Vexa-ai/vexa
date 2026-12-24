@@ -338,6 +338,8 @@ first: most services name the settings to correct there. Change 5 says which do 
   nothing and every key works; see [What happens to stored data](#what-happens-to-stored-data).
 - **Calendar feeds** up to 10 MB are read (`CALENDAR_MAX_ICS_BYTES`).
 - **Teams** joins a speaker's pauses up to 800 ms. `VEXA_CSRC_INACTIVE_MS=400` brings the earlier value back.
+- **A Zoom, Teams or Jitsi bot that never hears anybody** leaves after 15 minutes as `left_alone`, not after the 10 of the
+  silence window. `BOT_NEVER_HEARD_WINDOW_MS` changes the wait; a request's own `max_time_left_alone` wins.
 - **A Teams bot left alone** leaves after one silent window when the list of participants shows nobody else.
 - **Google Meet notices**: the bot clicks **Join now** on a notice that notes are being taken. On one that only says the call is recorded
   or transcribed it asks for a person, unless you set `VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE=1`.

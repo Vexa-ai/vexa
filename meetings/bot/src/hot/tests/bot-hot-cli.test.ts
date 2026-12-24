@@ -66,6 +66,9 @@ const refused = (...args: string[]): string => { try { run(...args); return ''; 
     ['a join policy out of bounds', 'rollout', '--default', '--join-policy', '{"google_meet":{"maxKnocks":99}}'],
     ['a value only the deployment sets, though in bounds', 'rollout', '--default', '--settings', '{"capture":{"aloneSilenceWindowMs":600000}}'],
     ['… also for one language', 'rollout', '--variant', 'v1', '--settings-by-language', '{"en":{"capture":{"aloneSilenceWindowMs":600000}}}'],
+    ['a never-heard wait below its bounds', 'rollout', '--default', '--settings', '{"capture":{"neverHeardWindowMs":599999}}'],
+    ['a never-heard wait above its bounds', 'rollout', '--default', '--settings', '{"capture":{"neverHeardWindowMs":14400001}}'],
+    ['a never-heard wait for one language', 'rollout', '--default', '--settings-by-language', '{"en":{"capture":{"neverHeardWindowMs":1200000}}}'],
     ['a bundle nobody published', 'rollout', '--default', '--join', 'join-9'],
     ['a bundle of the other kind', 'rollout', '--default', '--capture', 'join-1'],
     ['a variant that matches nobody', 'rollout', '--variant', 'v2', '--percent', '10'],
@@ -78,6 +81,12 @@ const refused = (...args: string[]): string => { try { run(...args); return ''; 
 
   run('rollout', '--default', '--settings-by-language', '{"en":{"teams":{"submitIntervalSec":1}}}', ...signed);
   check('one language gets its own value', JSON.stringify(read().doc.default.settings_by_language) === '{"en":{"teams":{"submitIntervalSec":1}}}');
+
+  run('rollout', '--default', '--settings', '{"capture":{"neverHeardWindowMs":1200000}}', ...signed);
+  const waits = read();
+  check('the never-heard wait is hot: it is signed into the rollout',
+    JSON.stringify(waits.doc.default.settings) === '{"capture":{"neverHeardWindowMs":1200000}}'
+    && verify(null, Buffer.from(`bot-hot-rollout.v1\n${waits.env.payload}`), createPublicKey(k.trusted_key_entry.ed25519_public_pem), Buffer.from(waits.env.signature, 'base64')));
 
   run('off', ...signed);
   check('off keeps everything and turns every bot to the image', read().doc.off === true && read().doc.variants.length === 1);

@@ -677,6 +677,17 @@
       ]
     },
     {
+      "key": "BOT_NEVER_HEARD_WINDOW_MS",
+      "class": "defaulted",
+      "default": "900000",
+      "description": "how long a Zoom, Teams or Jitsi bot that has heard nobody since it began to listen waits before completed(left_alone), 600000 to 14400000; a request's own max_time_left_alone wins; forwarded to spawned bots when set",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
       "key": "BOT_MAX_ACTIVE_MS",
       "class": "defaulted",
       "default": "14400000",

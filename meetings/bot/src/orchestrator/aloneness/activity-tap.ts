@@ -25,6 +25,8 @@ export const REMOTE_AUDIO_ENERGY_FLOOR = 0;
 
 export interface RemoteAudioActivitySnapshot {
   available: boolean;
+  /** When capture first became ready. Kept across capture restarts and failures. */
+  firstReadyAt?: number;
   lastRemoteAudioAt?: number;
   /** The first remote frame with energy this bot ever captured: when audio first flowed. Kept across
    *  capture restarts and failures, as it is a fact about the run. */
@@ -94,7 +96,8 @@ export function createRemoteAudioActivityTap(options: {
     ready(): void {
       // Frame bookkeeping restarts with capture; the page's stream reports do NOT — they are a fact
       // about the ROOM, not about our capture chain, and survive a capture restart.
-      state = { ...state, available: true, lastRemoteAudioAt: now(), lastRemoteFrameAt: undefined, quietReceiverAt: undefined, framesDelivered: 0 };
+      const at = now();
+      state = { ...state, available: true, firstReadyAt: state.firstReadyAt ?? at, lastRemoteAudioAt: at, lastRemoteFrameAt: undefined, quietReceiverAt: undefined, framesDelivered: 0 };
     },
     observeRemoteEnergy(energy: number): void {
       if (!state.available || !Number.isFinite(energy)) return;
@@ -116,6 +119,7 @@ export function createRemoteAudioActivityTap(options: {
       // `available: false` is the fail-closed state, and it short-circuits every adapter.
       state = {
         available: false,
+        firstReadyAt: state.firstReadyAt,
         firstRemoteAudioAt: state.firstRemoteAudioAt,
         lastRemoteSourceAt: state.lastRemoteSourceAt,
         streamsConnected: state.streamsConnected,

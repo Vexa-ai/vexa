@@ -6,4 +6,5 @@ export { createRemoteAudioActivityTap, type RemoteAudioActivitySource, type Remo
 export type { RosterScan } from './roster.js';
 export { captureFaultLeaveFault, createSilenceAlonenessSource, type CaptureFaultIncident } from './monitor.js';
 export { createDeafLaneMonitor, deafLaneFault, type DeafLaneIncident, type DeafLaneMonitor } from './deaf-lane-monitor.js';
+export { NEVER_HEARD_WINDOW_MS, resolveNeverHeardWindowMs } from './never-heard.js';
 export { resolveAloneSilenceWindowMs } from './silence-window.js';

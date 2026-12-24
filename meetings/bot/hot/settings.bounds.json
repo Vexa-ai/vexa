@@ -71,6 +71,7 @@
     "teamsMainAudioEnergyRms": { "env": "VEXA_TEAMS_MAIN_AUDIO_ENERGY_RMS", "type": "number", "default": 0.006, "min": 0.0005, "max": 0.05 },
     "csrcHysteresisMs": { "env": "VEXA_CSRC_HYSTERESIS_MS", "type": "int", "default": 600, "min": 100, "max": 5000 },
     "csrcDeathMs": { "env": "VEXA_CSRC_DEATH_MS", "type": "int", "default": 45000, "min": 5000, "max": 600000 },
-    "aloneSilenceWindowMs": { "env": "BOT_ALONE_SILENCE_WINDOW_MS", "type": "int", "default": 600000, "min": 120000, "max": 3600000, "hot": false }
+    "aloneSilenceWindowMs": { "env": "BOT_ALONE_SILENCE_WINDOW_MS", "type": "int", "default": 600000, "min": 120000, "max": 3600000, "hot": false },
+    "neverHeardWindowMs": { "env": "BOT_NEVER_HEARD_WINDOW_MS", "type": "int", "default": 900000, "min": 600000, "max": 14400000 }
   }
 }
