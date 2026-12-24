@@ -143,7 +143,7 @@ Zoom meeting joins require additional setup in the Vexa backend (Zoom Meeting SD
 |---|---|
 | Session/auth | `NEXTAUTH_URL`, `NEXTAUTH_SECRET`, `JWT_SECRET`, `NEXT_PUBLIC_APP_URL` |
 | Cookie names (default `vexa-token`, `vexa-user-info`) | `VEXA_AUTH_COOKIE_NAME`, `VEXA_USER_INFO_COOKIE_NAME` |
-| Magic-link email | `SMTP_HOST` turns it on; `SMTP_USER` with `SMTP_PASS`, or neither for a relay without a login, which then needs `SMTP_FROM`; `SMTP_PORT` (587 with a login, 25 without), `SMTP_SECURE` |
+| Magic-link email | `SMTP_HOST` turns it on; `SMTP_USER` with `SMTP_PASS`, or neither for a relay without a login, which then needs `SMTP_FROM`; `SMTP_PORT` (587 with a login, 25 without), `SMTP_SECURE`. Sign-in mail needs the dashboard's public address: `NEXTAUTH_URL` |
 | Google OAuth | `ENABLE_GOOGLE_AUTH`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`; for the calendar `GOOGLE_OAUTH_STATE_SECRET` |
 | Zoom OAuth | `ZOOM_OAUTH_CLIENT_ID`, `ZOOM_OAUTH_CLIENT_SECRET`, `ZOOM_OAUTH_REDIRECT_URI`, `ZOOM_OAUTH_STATE_SECRET` |
 | Features | `VEXA_FEATURES`, the deployment's own value: `browser_bots` shows the page of bot accounts; `recording_transcribe` with `recording_retranscribe` shows "transcribe again" |

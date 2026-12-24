@@ -42,6 +42,7 @@ const ENV_KEYS = [
   "SMTP_HOST",
   "SMTP_USER",
   "SMTP_PASS",
+  "NEXTAUTH_URL",
 ];
 const savedEnv: Record<string, string | undefined> = {};
 
@@ -459,6 +460,7 @@ describe("magic-link signing secret", () => {
     process.env.SMTP_HOST = "smtp.example.com";
     process.env.SMTP_USER = "u";
     process.env.SMTP_PASS = "p";
+    process.env.NEXTAUTH_URL = "https://dashboard.example.com";
   }
 
   it.each([undefined, "", "default-secret-change-me"])(

@@ -59,6 +59,7 @@ beforeEach(() => {
   vi.stubEnv("VEXA_ADMIN_API_KEY", "an-admin-key");
   vi.stubEnv("JWT_SECRET", SECRET);
   vi.stubEnv("NEXTAUTH_SECRET", SECRET);
+  vi.stubEnv("NEXTAUTH_URL", "https://dashboard.example.com");
   for (const name of ["SMTP_HOST", "SMTP_USER", "SMTP_PASS"]) vi.stubEnv(name, "x");
   vi.stubEnv("ALLOWED_EMAIL_DOMAINS", "");
   vi.spyOn(console, "error").mockImplementation(() => {});

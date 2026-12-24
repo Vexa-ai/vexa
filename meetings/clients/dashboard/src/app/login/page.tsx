@@ -375,6 +375,12 @@ export default function LoginPage() {
               <p className="text-sm text-muted-foreground mt-1">
                 Some services may be unavailable.
               </p>
+              {/* No other way to sign in is set up, so say what the mailed link lacks. */}
+              {isDirectMode && healthStatus?.checks.smtp.error && (
+                <p className="text-xs text-muted-foreground mt-1">
+                  {healthStatus.checks.smtp.error}
+                </p>
+              )}
             </div>
           </div>
         </div>

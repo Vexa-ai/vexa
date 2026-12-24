@@ -90,7 +90,7 @@ Do you use one of them every day? Stay on your version until you have a replacem
 
 ## What you must do
 
-These ten changes close doors that stood open or make a hidden fault visible. If a service stops at the start, look at its last lines
+These eleven changes close doors that stood open or make a hidden fault visible. If a service stops at the start, look at its last lines
 first: most services name the settings to correct there. Change 5 says which do not yet.
 
 ### 1. Transcription does not start without a key
@@ -276,6 +276,20 @@ first: most services name the settings to correct there. Change 5 says which do 
   On Helm look at `POSTGRES_PASSWORD` in the Secret named by `postgres.credentialsSecretName`. A flows engine that you
   [keep](#keep-a-flows-engine-you-already-run) still needs the encoded one.
 - **To go back:** write it percent-encoded again before you start the earlier images.
+
+### 11. Sign-in mail needs the site address
+
+- **Who notices:** you, if you set a mail relay and never told the dashboard its own public address. 0.14 asked for the address already, so
+  this concerns installations that come from an earlier version, or whose setting got lost on the way. Without it no sign-in mail goes out;
+  the sign-in page, the log and `/api/health` name the setting.
+- **Before you upgrade:** set the address people open in the browser, such as `https://vexa.example.com`:
+
+  | You run | Setting | If you leave it empty |
+  |---|---|---|
+  | Compose | `NEXTAUTH_URL` in `.env` | `http://localhost:13000`, which opens on that machine only |
+  | Lite | `DASHBOARD_PUBLIC_URL` in `.env`, or with `-e` on your own `docker run` | `http://localhost:3001`, which opens on that machine only |
+  | Helm | `dashboard.publicUrl` | `https://` and `ingress.host`, when the chart's ingress serves the dashboard at `/` and `ingress.tls` lists that host. Otherwise the chart stops as long as `dashboard.mail.smtpHost` is set |
+- **To go back:** nothing to undo.
 
 ## Other changes you may notice
 
@@ -538,7 +552,7 @@ mv deploy/transcription/.env meetings/transcription/deploy/.env
 
    ```yaml
    dashboard:
-     publicUrl: https://vexa.example.com
+     publicUrl: https://vexa.example.com        # sign-in mail needs it
      publicApiUrl: https://api.vexa.example.com
      allowRegistrations: false        # only existing accounts may sign in
      mail: {smtpHost: smtp.example.com, smtpPort: "587", from: vexa@example.com, user: vexa}
@@ -657,8 +671,8 @@ What to check before you upgrade:
 | `VEXA_MAIL_REPLY_TO` | No effect |
 
 As before, a login is sent only over TLS, and a relay that offers none is refused. When a setting is missing, the dashboard's log and
-`/api/health` name it as the dashboard calls it: `SMTP_USER`, `SMTP_PASS` (`VEXA_MAIL_SMTP_PASSWORD`) or `SMTP_FROM`. On Helm they are
-`dashboard.mail.user`, `secrets.mailSmtpPassword` and `dashboard.mail.from`.
+`/api/health` name it, with what it is called on Compose, Lite and Helm. The relay is not enough by itself:
+[sign-in mail needs the site address](#11-sign-in-mail-needs-the-site-address).
 
 ### Settings that have no effect any more
 

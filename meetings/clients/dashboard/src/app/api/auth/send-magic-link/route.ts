@@ -251,11 +251,7 @@ export async function POST(request: NextRequest) {
     );
 
     // Build magic link URL
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL ||
-                   (request.headers.get("origin") ||
-                    `${request.headers.get("x-forwarded-proto") || "http"}://${request.headers.get("host")}`);
-
-    const magicLink = `${baseUrl}/auth/verify?token=${encodeURIComponent(token)}`;
+    const magicLink = `${smtp.address}/auth/verify?token=${encodeURIComponent(token)}`;
 
     // Send email
     try {

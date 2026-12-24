@@ -32,6 +32,19 @@ def test_the_stt_port_opens_only_by_its_own_setting(args, port):
     assert [p for p in _published(*args) if p.endswith(":8000")] == [port]
 
 
+@pytest.mark.parametrize("line,args,address", [
+    ("", (), "http://localhost:3001"),
+    ("", ("HOST_DASHBOARD_PORT=3999",), "http://localhost:3999"),
+    ("DASHBOARD_PUBLIC_URL=https://vexa.example.com\n", (), "https://vexa.example.com"),
+    ("", ("DASHBOARD_PUBLIC_URL=https://vexa.example.com",), "https://vexa.example.com")])
+def test_the_dashboards_address_is_the_one_you_set(tmp_path, line, args, address):
+    env_file = tmp_path / ".env"
+    env_file.write_text(line)
+    dry = subprocess.run(["make", "-n", "-C", str(LITE), "up", f"ENV_FILE={env_file}", *args],
+                         capture_output=True, text=True, check=True).stdout
+    assert re.findall(r'-e DASHBOARD_PUBLIC_URL="([^"]*)"', dry) == [address]
+
+
 def test_the_stt_server_serves_no_web_page():
     dry = subprocess.run(["make", "-n", "-C", str(LITE), "up", "LOCAL_STT=1"], capture_output=True, text=True, check=True).stdout
     assert "-e ENABLE_UI=false" in dry

@@ -3,7 +3,14 @@
  * The one place that decides whether mail is set up, and how it is sent.
  */
 
-export type SmtpSetting = "SMTP_USER" | "SMTP_PASS" | "SMTP_FROM";
+/** What each deployment calls the settings that can be missing. */
+const NAMES = {
+  SMTP_USER: "Compose and Lite: VEXA_MAIL_SMTP_USER, Helm: dashboard.mail.user",
+  SMTP_PASS: "Compose and Lite: VEXA_MAIL_SMTP_PASSWORD, Helm: secrets.mailSmtpPassword",
+  SMTP_FROM: "Compose and Lite: VEXA_MAIL_SMTP_FROM, Helm: dashboard.mail.from",
+  NEXTAUTH_URL: "Lite: DASHBOARD_PUBLIC_URL, Helm: dashboard.publicUrl",
+};
+export type SmtpSetting = keyof typeof NAMES;
 
 export type SmtpSettings =
   /** No relay is named: no mail, and nothing is wrong. */
@@ -19,10 +26,12 @@ export type SmtpSettings =
       /** Without one the relay is used without signing in to it. */
       login?: { user: string; pass: string };
       from: string;
+      /** The dashboard's public address, without a slash at its end. The link in the mail starts with it. */
+      address: string;
     };
 
 function faulty(setting: SmtpSetting, why: string): SmtpSettings {
-  return { state: "faulty", setting, reason: `${setting} is not set, ${why}. No mail is sent.` };
+  return { state: "faulty", setting, reason: `${setting} is not set (${NAMES[setting]}), ${why}. No mail is sent.` };
 }
 
 export function smtpSettings(): SmtpSettings {
@@ -39,6 +48,12 @@ export function smtpSettings(): SmtpSettings {
   const from = process.env.SMTP_FROM || user;
   if (!from) return faulty("SMTP_FROM", "and without SMTP_USER there is no other sender address");
 
+  // Read through a variable: a build puts the value it has into every process.env.NEXT_PUBLIC_*
+  // that is written out, and the address belongs to the deployment, not to the image.
+  const env = process.env;
+  const address = (env.NEXT_PUBLIC_APP_URL || env.NEXTAUTH_URL || "").replace(/\/+$/, "");
+  if (!address) return faulty("NEXTAUTH_URL", "and sign-in mail needs the dashboard's public address");
+
   const login = user && pass ? { user, pass } : undefined;
   return {
     state: "on",
@@ -47,5 +62,6 @@ export function smtpSettings(): SmtpSettings {
     secure: ["1", "true"].includes(process.env.SMTP_SECURE || ""),
     login,
     from,
+    address,
   };
 }

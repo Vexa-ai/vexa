@@ -703,7 +703,8 @@ A path entry that omits `service` defaults to the gateway.
 ### Tell the dashboard its public addresses
 
 `dashboard.publicUrl` is empty by default, which suits `port-forward`. Behind a public hostname set it:
-sign-in links and the OAuth callback are made from it. `dashboard.publicApiUrl` is the gateway as the
+sign-in links and the OAuth callback are made from it, and sign-in mail needs it. Left empty it is `https://` and
+`ingress.host`, when this chart's ingress serves the dashboard at `/` and `ingress.tls` lists that host. `dashboard.publicApiUrl` is the gateway as the
 browser reaches it; the live transcript's websocket uses it.
 
 ```yaml

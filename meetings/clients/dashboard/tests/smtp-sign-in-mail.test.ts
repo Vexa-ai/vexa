@@ -15,6 +15,7 @@ import { sendEmail } from "@/lib/email";
 import { smtpSettings } from "@/lib/smtp-settings";
 
 const USER = "mailer@example.com";
+const ADDRESS = "https://vexa.example.com";
 const PASS = "a-password-only-this-test-uses";
 const ENCODED = [PASS, Buffer.from(PASS).toString("base64"), Buffer.from(`\0${USER}\0${PASS}`).toString("base64")];
 
@@ -129,6 +130,8 @@ function expectNoPassword(seen: Relay) {
 beforeEach(() => {
   for (const name of ["HOST", "PORT", "SECURE", "USER", "PASS", "FROM"]) vi.stubEnv(`SMTP_${name}`, "");
   for (const name of ["GOOGLE_CLIENT_ID", "AZURE_AD_CLIENT_ID", "VEXA_ALLOW_DIRECT_LOGIN"]) vi.stubEnv(name, "");
+  vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
+  vi.stubEnv("NEXTAUTH_URL", ADDRESS);
   vi.stubEnv("VEXA_ADMIN_API_URL", "http://admin.test");
   vi.stubEnv("VEXA_API_URL", "http://gateway.test");
   vi.stubEnv("VEXA_ADMIN_API_KEY", "an-admin-key");
@@ -142,9 +145,9 @@ afterEach(async () => {
   await Promise.all(servers.splice(0).map((server) => new Promise((done) => server.close(done))));
 });
 
-const askForLink = () =>
+const askForLink = (headers: Record<string, string> = {}) =>
   sendLink(new NextRequest("http://dashboard.test/api/auth/send-magic-link", {
-    method: "POST", body: JSON.stringify({ email: mail.to }),
+    method: "POST", body: JSON.stringify({ email: mail.to }), headers,
   }));
 
 describe("a relay without a login", () => {
@@ -229,6 +232,7 @@ describe("a missing setting", () => {
     ["SMTP_PASS", { SMTP_USER: USER, SMTP_FROM: "vexa@example.com" }],
     ["SMTP_USER", { SMTP_PASS: PASS, SMTP_FROM: "vexa@example.com" }],
     ["SMTP_FROM", {}],
+    ["NEXTAUTH_URL", { SMTP_FROM: "vexa@example.com", NEXTAUTH_URL: "" }],
   ])("%s is named in health and in the log, and no mail goes out", async (missing, settings) => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const seen = await relay();
@@ -257,6 +261,39 @@ describe("a missing setting", () => {
     const report = await (await health()).json();
     expect(report.checks.smtp.error).toBe("SMTP not configured; direct login disabled");
     expect(report.missingConfig).toEqual([]);
+  });
+});
+
+describe("the address in the link", () => {
+  const OTHER = { origin: "https://other.example.net", host: "other.example.net", "x-forwarded-host": "other.example.net" };
+  const relaySettings = (seen: Relay) => setUp({ SMTP_HOST: "localhost", SMTP_PORT: String(seen.port), SMTP_FROM: "vexa@example.com" });
+
+  it.each([
+    ["NEXTAUTH_URL", { NEXTAUTH_URL: `${ADDRESS}/` }],
+    ["NEXT_PUBLIC_APP_URL", { NEXTAUTH_URL: "", NEXT_PUBLIC_APP_URL: ADDRESS }],
+  ])("is the configured one, from %s", async (_name, settings) => {
+    const seen = await relay();
+    relaySettings(seen);
+    setUp(settings);
+
+    expect((await askForLink(OTHER)).status).toBe(200);
+
+    // A long line of the message is cut with "=" at its end.
+    const message = texts(seen).join("\n").replace(/=\n/g, "");
+    expect(message).toContain(`${ADDRESS}/auth/verify?token=`);
+    expect(message).not.toContain("other.example.net");
+  });
+
+  it("is required: without one no mail goes out", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const seen = await relay();
+    relaySettings(seen);
+    setUp({ NEXTAUTH_URL: "" });
+
+    expect((await askForLink(OTHER)).status).toBe(503);
+
+    expect(seen.connections).toBe(0);
+    expect(log.mock.calls.flat().join(" ")).toContain("NEXTAUTH_URL is not set (Lite: DASHBOARD_PUBLIC_URL, Helm: dashboard.publicUrl)");
   });
 });
 
