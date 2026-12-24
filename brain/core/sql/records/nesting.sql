@@ -3,11 +3,12 @@ SET ROLE core_owner;
 
 -- ---- Who waits for whom
 -- Was this record made by the transaction that asks? Then nobody else can see it, link to it or have anything filed in it.
--- The record's own creation is read first (fact_made) and its transaction compared after: a write of many has very many facts of its own.
+-- Nothing is recorded about a record before the write that makes it, so the first of its facts is enough for one that was there before,
+-- however many it has. Its creation is among the first few of a new one.
 CREATE FUNCTION core_made_here(n uuid) RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
-  RETURN EXISTS (SELECT 1 FROM (SELECT f.tx FROM public.fact f WHERE f.node = n AND f.source = 'core' AND f.body->>'op' = 'node.create' OFFSET 0) m
-                  WHERE m.tx = pg_current_xact_id());
+  IF (SELECT f.tx FROM public.fact f WHERE f.node = n ORDER BY f.id LIMIT 1) IS DISTINCT FROM pg_current_xact_id() THEN RETURN false; END IF;
+  RETURN coalesce((SELECT f.tx FROM public.fact f WHERE f.node = n AND f.source = 'core' AND f.body->>'op' = 'node.create' ORDER BY f.id LIMIT 1) = pg_current_xact_id(), false);
 END$$;
 
 -- The lock of an `in` link, 7005. A write has it alone, unless it asked to share it (core_write_locks, access/guard.sql). Filing a record made

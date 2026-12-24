@@ -108,11 +108,10 @@ CREATE TRIGGER node_search AFTER UPDATE OF body ON node FOR EACH ROW WHEN (OLD.b
 -- A grant is added: its pair is queued. A grant is removed: its entries and its queued pair go, unless another link still keys the pair.
 CREATE FUNCTION search_grant() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE b text; q bigint; s uuid := CASE WHEN TG_OP = 'INSERT' THEN NEW.src ELSE OLD.src END; d uuid := CASE WHEN TG_OP = 'INSERT' THEN NEW.dst ELSE OLD.dst END;
-        made xid8 := (SELECT f.tx FROM public.fact f WHERE f.node = d AND f.source = 'core' AND f.body->>'op' = 'node.create' LIMIT 1);   -- fact_made
+        first xid8 := (SELECT f.tx FROM public.fact f WHERE f.node = d ORDER BY f.id LIMIT 1);   -- the write that made it (core_made_here)
 BEGIN
   -- a node with nothing recorded by another transaction is being made by this one (its maker's grant comes before its `node.create`)
-  IF TG_OP = 'DELETE' OR made <> pg_current_xact_id()
-     OR (made IS NULL AND EXISTS (SELECT 1 FROM public.fact f WHERE f.node = d AND f.tx <> pg_current_xact_id())) THEN
+  IF TG_OP = 'DELETE' OR first <> pg_current_xact_id() THEN
     PERFORM pg_advisory_xact_lock(20261122, (hashtext(s::text || ':' || d::text) & 255));   -- 256 of them: the lock table stays small
   END IF;
   IF TG_OP = 'INSERT' THEN

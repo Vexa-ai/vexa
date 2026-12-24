@@ -1,8 +1,8 @@
 -- What         the database of release 1.0, in one step: its files lie by topic, and what they say anew is here. Every record is
 --              found by its head, or by its body while it has none; new records are filed beside each other; one decision answers every
 --              question of access, with a reason; a release is compared as a whole; work may be claimed in order and a lease renewed
--- Rows         none is written, changed or deleted. Until it commits, link and queue_open can not be read and fact can not be written,
---              for as long as an index on fact takes: with 3,000,000 facts under 2 s. Records written before
+-- Rows         none is written, changed or deleted. Until it commits, link and queue_open can not be read; no table is read
+--              through or rewritten for it. Records written before
 --              heads existed go on without one, and every read finds them by their body (reading/heads.sql, record_head). The fill that gives them
 --              one is no part of this step: whoever runs the database starts it later (core_head_fill_start) and may take it back
 --              (core_head_fill_undo); it only inserts, and names each row it wrote in head_fill_made
@@ -18,7 +18,6 @@
 -- from_sql: 6626424984ccdb86
 -- compat_min: 56
 -- locks_alone: link queue_open
--- locks_shared: fact
 SET ROLE core_owner;
 
 DROP FUNCTION core_order_rows(uuid, bigint, text, jsonb, text, text[]);
@@ -128,8 +127,8 @@ END$$;
 
 CREATE OR REPLACE FUNCTION core_made_here(n uuid) RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
-  RETURN EXISTS (SELECT 1 FROM (SELECT f.tx FROM public.fact f WHERE f.node = n AND f.source = 'core' AND f.body->>'op' = 'node.create' OFFSET 0) m
-                  WHERE m.tx = pg_current_xact_id());
+  IF (SELECT f.tx FROM public.fact f WHERE f.node = n ORDER BY f.id LIMIT 1) IS DISTINCT FROM pg_current_xact_id() THEN RETURN false; END IF;
+  RETURN coalesce((SELECT f.tx FROM public.fact f WHERE f.node = n AND f.source = 'core' AND f.body->>'op' = 'node.create' ORDER BY f.id LIMIT 1) = pg_current_xact_id(), false);
 END$$;
 
 CREATE OR REPLACE FUNCTION core_filing_lock(record uuid, adds boolean) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -2131,11 +2130,10 @@ END$$;
 
 CREATE OR REPLACE FUNCTION search_grant() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE b text; q bigint; s uuid := CASE WHEN TG_OP = 'INSERT' THEN NEW.src ELSE OLD.src END; d uuid := CASE WHEN TG_OP = 'INSERT' THEN NEW.dst ELSE OLD.dst END;
-        made xid8 := (SELECT f.tx FROM public.fact f WHERE f.node = d AND f.source = 'core' AND f.body->>'op' = 'node.create' LIMIT 1);   -- fact_made
+        first xid8 := (SELECT f.tx FROM public.fact f WHERE f.node = d ORDER BY f.id LIMIT 1);   -- the write that made it (core_made_here)
 BEGIN
   -- a node with nothing recorded by another transaction is being made by this one (its maker's grant comes before its `node.create`)
-  IF TG_OP = 'DELETE' OR made <> pg_current_xact_id()
-     OR (made IS NULL AND EXISTS (SELECT 1 FROM public.fact f WHERE f.node = d AND f.tx <> pg_current_xact_id())) THEN
+  IF TG_OP = 'DELETE' OR first <> pg_current_xact_id() THEN
     PERFORM pg_advisory_xact_lock(20261122, (hashtext(s::text || ':' || d::text) & 255));   -- 256 of them: the lock table stays small
   END IF;
   IF TG_OP = 'INSERT' THEN
@@ -4338,7 +4336,6 @@ BEGIN
   name := 'core_ended_grants'; faults := (SELECT count(*) FROM public.core_ended_grants()); RETURN NEXT;
 END$$;
 
-CREATE INDEX fact_made ON fact (node) WHERE source = 'core' AND body->>'op' = 'node.create';
 CREATE TRIGGER link_rec_i__t AFTER INSERT ON link FOR EACH STATEMENT
   WHEN (current_setting('core.timing', true) = 'on') EXECUTE FUNCTION core_timing_probe('trg_link_rec');
 

@@ -66,7 +66,6 @@ CREATE UNIQUE INDEX fact_once ON fact (node, (body->>'kind'), (CASE body->>'kind
 CREATE UNIQUE INDEX fact_key_alias_once ON fact ((coalesce(body->>'space', by::text)), (body->>'key'))
   WHERE source = 'core' AND body->>'op' = 'key.alias';
 CREATE UNIQUE INDEX fact_node_key_once ON fact (node) WHERE source = 'core' AND body->>'op' = 'node.key';
-CREATE INDEX fact_made ON fact (node) WHERE source = 'core' AND body->>'op' = 'node.create';               -- which transaction made it (records/nesting.sql)
 CREATE INDEX fact_queue_done ON public.fact (node) WHERE source = 'queue' AND (body->>'op') = 'done';   -- is this item done (work/queue.sql)
 CREATE INDEX fact_shape_warn ON fact ((body->>'setup'), node, id) WHERE body->>'op' = 'shape.warn';     -- warnings per setup and node
 CREATE INDEX fact_erase ON fact (node) WHERE source = 'erase';                                          -- was this caller erased: read on every signed request
