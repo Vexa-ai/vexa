@@ -16,6 +16,7 @@ import logging
 import os
 import secrets
 import time
+from datetime import datetime
 from typing import Optional
 from urllib.parse import quote
 
@@ -52,6 +53,12 @@ INSTANCE_ENV = "RUNTIME_K8S_INSTANCE"
 
 #: Pod phases after which the workload will not run again.
 TERMINAL_PHASES = ("Succeeded", "Failed")
+
+#: Seconds past its deletion deadline after which a Pod that is still there is taken as ended. Only the
+#: kubelet of the Pod's node confirms an end, so a Pod on a node that stopped answering keeps its last
+#: phase for ever; ``deletionTimestamp`` already holds the Pod's grace period. Whether the container still
+#: runs on that node cannot be known from here.
+OVERDUE_DELETION_S = 60.0
 log = logging.getLogger("vexa_runtime.k8s")
 
 
@@ -59,6 +66,20 @@ def _is_oom(terminated: dict) -> bool:
     """Kubernetes says the memory limit ended this container. The kill may have hit a child process
     while the container itself finished, so a zero exit is not one."""
     return terminated.get("reason") == "OOMKilled" and int(terminated.get("exitCode") or 0) != 0
+
+
+def _deletion_overdue(pod: dict) -> bool:
+    """The Pod was deleted and is still there ``OVERDUE_DELETION_S`` after its deadline: its node has not
+    confirmed the end, and the kernel stops waiting for it. No exit was seen, and the container may still
+    run on a node cut off from the cluster."""
+    stamp = (pod.get("metadata") or {}).get("deletionTimestamp")
+    if not isinstance(stamp, str):
+        return False
+    try:
+        deadline = datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return False
+    return time.time() > deadline + OVERDUE_DELETION_S
 
 
 class K8sBackend:
@@ -312,7 +333,7 @@ class K8sBackend:
                 if not wid:
                     continue
                 phase = pod.get("status", {}).get("phase")
-                running = phase in ("Pending", "Running")
+                running = phase in ("Pending", "Running") and not _deletion_overdue(pod)
                 exit_code: Optional[int] = None
                 oom = False
                 if not running:
@@ -354,7 +375,13 @@ class K8sBackend:
         status = pod.get("status", {})
         phase = status.get("phase")
         if phase not in TERMINAL_PHASES:
-            return None                                  # still scheduling / running
+            if not _deletion_overdue(pod):
+                return None                              # still scheduling / running
+            log.warning("pod %s, deletion deadline %s, is still there at %s; its node has not confirmed "
+                        "the end, and it is taken as ended", name, pod["metadata"]["deletionTimestamp"],
+                        time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+            self._exited[name] = 1
+            return 1
         code = 0
         if phase == "Failed":
             code = 1

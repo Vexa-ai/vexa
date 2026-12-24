@@ -69,9 +69,9 @@ async def reconcile_stale_nonterminal_sweep(
             )
 
         probe_info = None
-        # A bot its user stopped on its way in is meant to be gone: it is removed without a question.
-        stopped_early = stop_requested and status in PRE_ACTIVE_STATUSES
-        if status in LIVENESS_GATED and bot_container_id and not stopped_early:
+        # A bot its user stopped on its way in is meant to be gone, also when it was let in after the stop:
+        # it is removed without a question.
+        if status in LIVENESS_GATED and bot_container_id and not stop_requested:
             probe, probe_info = await probe_bot_workload(runtime, bot_container_id, log=log)
             if probe == "untracked":
                 log_workload_untracked(meeting_id, status, bot_container_id)

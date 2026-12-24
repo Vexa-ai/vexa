@@ -26,7 +26,7 @@ export type ActivePhaseResult =
 
 /**
  * Arm the time cap first, so it bounds the engine start as well as the session. Start the engine raced
- * against the end, so a start that never settles still ends at the cap. Watch for removal and aloneness only
+ * against the end, so a start that never settles still ends at the cap; a session already ended starts none. Watch for removal and aloneness only
  * once the engine runs: both observe the live session.
  *
  * An engine that fails to start does not leave a seated bot behind: the bot leaves the meeting and reports
@@ -44,12 +44,16 @@ export async function runActivePhase(
     : undefined;
   try { opts.onActive?.(); } catch { /* a hook must never change the session's course */ }
 
-  let started: boolean;
+  let started = false;
   try {
-    started = await Promise.race([
-      deps.pipeline.start().then(() => true),
-      end.promise.then(() => false),
-    ]);
+    // A session that ended before it began (a stop heard while the admission was being reported) starts
+    // nothing: no capture, no recording and no chat notice in a meeting its user said no to.
+    if (!end.settled()) {
+      started = await Promise.race([
+        deps.pipeline.start().then(() => true),
+        end.promise.then(() => false),
+      ]);
+    }
   } catch (e) {
     clearTimeout(cap);
     deps.recording?.close(recordingKey);

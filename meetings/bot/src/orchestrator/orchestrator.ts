@@ -35,8 +35,8 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps): Orc
   const reporter = createLifecycleReporter(inv, deps);
   const recordingKey = `${inv.platform}/${inv.nativeMeetingId ?? inv.connectionId ?? 'session'}`;
 
-  // Two ways out, one per phase. Before `active` a stop aborts the join so the request to join is withdrawn;
-  // once `active` it ends the session so the bot leaves and reports `completed`.
+  // Two ways out. Before `active` a stop aborts the join so the request to join is withdrawn; in every phase
+  // it ends the session, so a bot admitted just before the stop leaves and reports `completed`.
   const abort = deferred<CompletionReason>();
   const end = deferred<CompletionReason>();
   let stopText: string | undefined;
@@ -89,8 +89,8 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps): Orc
 
   function stop(reason: CompletionReason = 'stopped', reasonText?: string): void {
     if (reasonText) stopText ??= reasonText;
-    if (reporter.current() === 'active') end.resolve(reason);
-    else abort.resolve(reason);
+    if (reporter.current() !== 'active') abort.resolve(reason);
+    end.resolve(reason);
   }
 
   function crash(text: string): void {
