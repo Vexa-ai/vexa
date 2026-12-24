@@ -13,6 +13,7 @@ import { useMeetingsStore } from "@/stores/meetings-store";
 import { useAuthStore } from "@/stores/auth-store";
 import { vexaAPI } from "@/lib/api";
 import { withBasePath } from "@/lib/base-path";
+import { openLiveSocket } from "@/lib/live-socket";
 
 interface UseLiveTranscriptsOptions {
   platform: Platform;
@@ -184,17 +185,10 @@ export function useLiveTranscripts(
       } catch {}
     }
 
-    // Append auth token as query parameter if available
-    // Vexa uses X-API-Key header for REST, but browsers can't set WS headers
-    // So we pass it as api_key query parameter
-    if (authToken) {
-      const separator = wsUrl.includes("?") ? "&" : "?";
-      wsUrl = `${wsUrl}${separator}api_key=${encodeURIComponent(authToken)}`;
-    }
-    console.log("[LiveTranscripts] Connecting to:", wsUrl.replace(/api_key=([^&]+)/, "api_key=***"));
+    console.log("[LiveTranscripts] Connecting to:", wsUrl);
 
     try {
-      const ws = new WebSocket(wsUrl);
+      const ws = openLiveSocket(wsUrl, authToken);
       wsRef.current = ws;
 
       ws.onopen = () => {
@@ -304,7 +298,7 @@ export function useLiveTranscripts(
         // Only log if we have useful information, otherwise rely on onclose for details
         const errorInfo = {
           readyState: ws.readyState,
-          url: ws.url?.replace(/api_key=[^&]+/, 'api_key=***'),
+          url: ws.url,
           protocol: ws.protocol,
           extensions: ws.extensions,
           eventType: event.type,
