@@ -97,9 +97,9 @@ class StreamingDownstream:
             async for chunk in resp.aiter_bytes():
                 yield chunk
 
-    async def request(self, method, url, *, headers=None, params=None, content=None):
+    async def request(self, method, url, *, headers=None, params=None, content=None, timeout=None):
         call = {"method": method, "url": url, "headers": headers or {},
-                "params": params, "content": content}
+                "params": params, "content": content, "timeout": timeout}
         self.buffered_calls.append(call)
         self.last = call
 
