@@ -60,12 +60,8 @@ export class SttRetry {
     return due.map((d) => d.turn);
   }
 
-  /** The meeting is over: take every turn still held here. Each is then `lostAtEnd`. */
-  takeAll(): Turn[] { return this.deferred.splice(0).map((d) => d.turn); }
-
-  lostAtEnd(turn: Turn): void {
-    this.giveUp(turn, `stt refused the window and the meeting ended before its retry (${turn.closeFailures ?? 1} attempt(s))`);
-  }
+  /** The meeting is over: take the turn held longest, due or not. */
+  takeNext(): Turn | undefined { return this.deferred.shift()?.turn; }
 
   /** The host waits no longer: record every window still owed, and the audio after `confirmedTo` that the queue
    *  never reached (`unqueuedTo`). An answer that still comes is published; a later failure is not recorded again. */

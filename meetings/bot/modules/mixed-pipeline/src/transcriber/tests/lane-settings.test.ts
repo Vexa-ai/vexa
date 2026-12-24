@@ -23,7 +23,7 @@ async function run(env: Record<string, string>, { pauseMs = 1000, probability = 
   let emit!: (ev: BoundaryEvent) => void;
   const log: string[] = [], prompts: (string | undefined)[] = [], published: string[] = [];
   const lane = await ChunkedTranscriber.create({
-    hintCutsTurns: true,
+    hintIsVerdict: true,
     transcribe: async (pcm, prompt) => {
       const end = pcm.length / 16000, said = text(prompts.push(prompt));
       return { text: said, language: 'en', language_probability: probability, duration: end, segments: [{ text: said, start: 0, end }] };
@@ -51,16 +51,9 @@ async function run(env: Record<string, string>, { pauseMs = 1000, probability = 
   emit({ tMs: again + 3000, kind: 'speaker→silence', confidence: 0.9 });
   await settle();
   await lane.dispose();
-  const cut = log.map((l) => /hint cut: .* at (\d+)/.exec(l)?.[1]).find(Boolean);
-  return { cut: Number(cut), extended: log.some((l) => l.includes('back-extended')), prompts, published, last: prompts.at(-1) };
+  return { extended: log.some((l) => l.includes('back-extended')), prompts, published, last: prompts.at(-1) };
 }
 
-{
-  const [today, set] = [await run({}), await run({ VEXA_HINT_CUT_LAG_MS: '1000' })];
-  check('a hint cuts 250 ms before it arrived; 1000 when set so', today.cut === 5000 && set.cut === 4250, `${today.cut} ${set.cut}`);
-  const young = await run({ VEXA_HINT_CUT_MIN_TURN_MS: '9000' });
-  check('a turn younger than the least age is not cut', Number.isNaN(young.cut), String(young.cut));
-}
 {
   const [today, set] = [await run({}, { firstAt: 5000 }), await run({ VEXA_FIRST_TURN_REACH_MS: '2000' }, { firstAt: 5000 })];
   check('the first turn reaches 5 s back to the first audio; not when only 2 s are allowed', today.extended && !set.extended);

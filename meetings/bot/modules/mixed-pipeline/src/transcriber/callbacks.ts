@@ -51,11 +51,11 @@ export interface ChunkedTranscriberCallbacks {
   turnSource?: 'pyannote' | 'csrc' | 'auto';
   /** How long 'auto' waits for a first transport transition. */
   turnSourceGraceMs?: number;
-  /** A hint for a new name cuts the open turn, and a short turn by a new name is a quick reply rather than a
-   *  tile that flipped. For a platform whose hint is the server's own verdict on who speaks (Jitsi's dominant
-   *  speaker); a tile that lights on noise (Teams) would shred turns. Default off. */
-  hintCutsTurns?: boolean;
-  /** How far behind the speech such a hint arrives; the cut lands that much before it. Default 250. */
+  /** The hint is the server's own verdict on who speaks (Jitsi's dominant speaker), not a tile that may light on
+   *  noise (Teams). A segment that crosses a change of speaker is then split where the hint moved, and a short turn
+   *  by a new name is a quick reply rather than a tile that flipped. Default off. */
+  hintIsVerdict?: boolean;
+  /** How far behind the speech such a hint arrives; a segment is split that much before it. Default 250. */
   hintCutLagMs?: number;
   /** The bot's own display name, so the namer never gives it to a person. */
   selfName?: string;
@@ -102,7 +102,8 @@ export interface LaneStats {
   /** Turns without an owner, and those one track could be named for. */
   orphans: number;
   orphansContained: number;
-  hintCuts: number;
+  /** Segments split between speakers where the hint moved. */
+  hintSplits: number;
   fragmentsNamedBySupport: number;
   tracks: ReturnType<TrackNamer['stats']>;
   sources: Record<string, unknown>;

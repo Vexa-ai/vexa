@@ -92,6 +92,8 @@ export class TeamsCsrcGmeetPipeline {
   /** Transcription requests not yet answered, and turns not yet flushed. */
   private readonly inFlight = new Set<Promise<void>>();
   private readonly closing = new Set<Promise<void>>();
+  /** The turn of each request not yet answered. */
+  private readonly unanswered: string[] = [];
 
   constructor(private readonly options: TeamsCsrcGmeetPipelineOptions) {
     this.onsetGapMs = Math.max(0, options.onsetGapMs ?? 1000);
@@ -182,10 +184,10 @@ export class TeamsCsrcGmeetPipeline {
     return requested;
   }
 
-  /** Publish overdue drafts, submit every lane's remaining audio, wait for it all to land. */
+  /** Publish overdue drafts, submit every lane's remaining audio at once, wait for it all to land. */
   async flush(): Promise<void> {
     this.rows.promoteTimedOutDrafts(Infinity);
-    for (const { sourceKey } of this.lanes.values()) await this.flushTurn(sourceKey);
+    await Promise.all([...this.lanes.values()].map(({ sourceKey }) => this.flushTurn(sourceKey)));
     while (this.closing.size || this.inFlight.size) await Promise.all([...this.closing, ...this.inFlight]);
   }
 
@@ -195,6 +197,15 @@ export class TeamsCsrcGmeetPipeline {
     await this.flush();
     this.namer.finish();
     this.window.removeAll();
+  }
+
+  /** The host will wait no longer: every window still without an answer is recorded as missing with `reason`.
+   *  Idempotent. Answers that still arrive are published. */
+  abandon(reason: string): void {
+    this.outage.abandon(reason, [...new Set(this.unanswered)].map((sourceKey) => {
+      const { csrc, audioEndMs = 0 } = this.rows.turn(sourceKey) ?? {};
+      return { speakerName: `CSRC ${csrc ?? sourceKey}`, startMs: this.window.getBufferStartMs(sourceKey), endMs: audioEndMs };
+    }));
   }
 
   /** Sources that have had a lane. */
@@ -246,6 +257,7 @@ export class TeamsCsrcGmeetPipeline {
     sourceKey: string, audio: Float32Array, prompt: string | undefined, bufferTrigger: GmeetCompatibleSubmissionTrigger,
   ): Promise<void> {
     const csrc = this.rows.turn(sourceKey)?.csrc;
+    this.unanswered.push(sourceKey);
     try {
       if (csrc === undefined) throw new Error(`unknown CSRC source ${sourceKey}`);
       const trigger = triggerKind(bufferTrigger);
@@ -258,6 +270,8 @@ export class TeamsCsrcGmeetPipeline {
       const endMs = this.rows.turn(sourceKey)?.audioEndMs ?? Date.now();
       this.outage.recordGivenUp(`CSRC ${csrc ?? sourceKey}`, endMs - msOf(audio), endMs, error);
       this.window.handleTranscriptionResult(sourceKey, '');
+    } finally {
+      this.unanswered.splice(this.unanswered.indexOf(sourceKey), 1);
     }
   }
 

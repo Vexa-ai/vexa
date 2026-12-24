@@ -48,7 +48,7 @@ export function reportAttribution(
   console.log(`  label distribution: ${JSON.stringify(Object.fromEntries(perName))}`);
   console.log(`  renames issued: ${rows.renames}`);
   if (stt) console.log(`  REAL STT: ${stt.calls} call(s), ${stt.failures} failure(s)`);
-  console.log(`  spine at end: ${lane.spine}; contested turns: ${lane.contested}; turns: ${lane.turns}; hint cuts: ${lane.hintCuts}; fragments named by support: ${lane.fragmentsNamedBySupport}`);
+  console.log(`  spine at end: ${lane.spine}; contested turns: ${lane.contested}; turns: ${lane.turns}; segments split by hint: ${lane.hintSplits}; fragments named by support: ${lane.fragmentsNamedBySupport}`);
   console.log(`  turn sources: ${JSON.stringify(lane.sources)}`);
   console.log(`  tracks: ${tracks.named}/${tracks.tracks} named — ${JSON.stringify(tracks.how)}`);
   console.log(`  track evidence: ${JSON.stringify(tracks.evidence)}; roster: ${JSON.stringify(tracks.roster)}`);

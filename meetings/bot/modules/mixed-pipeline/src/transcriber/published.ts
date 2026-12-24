@@ -11,7 +11,11 @@ export class Published {
   private readonly segments = new Map<string, ChunkSegment[]>();
   private readonly names = new Map<string, string>();
 
-  constructor(private readonly cb: ChunkedTranscriberCallbacks) {}
+  constructor(
+    private readonly cb: ChunkedTranscriberCallbacks,
+    /** Is `segment` known to be `name`'s, whatever its turn is called? */
+    private readonly isKnownFor: (segment: ChunkSegment, name: string) => boolean,
+  ) {}
 
   /** `segments` of turn `clusterId` went out under `name`. */
   remember(clusterId: string, name: string, segments: ChunkSegment[]): void {
@@ -26,12 +30,16 @@ export class Published {
     if (isRealName(name)) this.lastSpeaker = { name, endMs };
   }
 
-  /** Give the turn another name. Returns how many published segments were repainted. */
+  /** Give the turn another name. A segment known to be the old name's keeps it for good. Returns how many published
+   *  segments were repainted. */
   rename(clusterId: string, name: string): number {
     const old = this.names.get(clusterId) ?? clusterId;
     this.names.set(clusterId, name);
-    const segments = this.segments.get(clusterId);
-    if (old === name || !segments?.length) return 0;
+    if (old === name) return 0;
+    const segments = this.segments.get(clusterId)?.filter((segment) => !this.isKnownFor(segment, old));
+    if (!segments) return 0;
+    this.segments.set(clusterId, segments);
+    if (!segments.length) return 0;
     this.cb.rename(old, name, segments);
     return segments.length;
   }

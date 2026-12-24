@@ -23,7 +23,7 @@ export type TeamsTranscriber = Pick<
   | 'recordRosterName'
   | 'recordRosterCoverage'
   | 'dispose'
-> & Partial<Pick<TeamsCsrcGmeetPipeline, 'missingRanges'>>;
+> & Partial<Pick<TeamsCsrcGmeetPipeline, 'missingRanges' | 'abandon'>>;
 
 export type TeamsTranscriberFactory = (options: TeamsCsrcGmeetPipelineOptions) => TeamsTranscriber;
 
@@ -96,7 +96,7 @@ export function createTeamsBotPipeline(
 
   return {
     async start() { /* lane is ready synchronously and begins on its first routed frame */ },
-    async stop() { await boundedDispose(() => transcriber.dispose(), stopBudgetMs); },
+    async stop() { await boundedDispose(() => transcriber.dispose(), stopBudgetMs, (reason) => transcriber.abandon?.(reason)); },
     feedAudio() { /* Teams supplies one decoded mixed stream */ },
     feedMixedAudio: (pcm, tsMs) => transcriber.feedMixedAudio(pcm, tsMs),
     recordHint: (name, tMs, isEnd) => {

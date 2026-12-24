@@ -74,12 +74,11 @@ export interface Call {
   screenShareAudio?: boolean;
 }
 
-/** Whether the platform's speaking hint cuts the mixed lane's turns. True where the hint is the
- *  server's own voice verdict for a named participant (Jitsi's dominant speaker, which follows a new
- *  voice within ~0.2 s): a speaker taking over without a pause then gets their own turn instead of
- *  the tail of the previous speaker's. A tile that lights on noise must not cut. `VEXA_JITSI_HINT_CUTS=off`
- *  turns the cuts off. */
-export function hintCutsTurnsFor(p: Platform | string, env: NodeJS.ProcessEnv = process.env): boolean {
+/** Whether the platform's speaking hint is the server's own voice verdict for a named participant (Jitsi's
+ *  dominant speaker, which follows a new voice within ~0.2 s), and not a tile that may light on noise: the
+ *  mixed lane then takes a short turn by a new name for a real reply. `VEXA_JITSI_HINT_CUTS=off` treats
+ *  Jitsi's hint as such a tile. */
+export function hintIsVerdictFor(p: Platform | string, env: NodeJS.ProcessEnv = process.env): boolean {
   return p === 'jitsi' && env.VEXA_JITSI_HINT_CUTS !== 'off';
 }
 

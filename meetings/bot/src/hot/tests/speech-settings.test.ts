@@ -9,7 +9,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { hintCutsTurnsFor, orderedPairFromEnv, sttBackPressureFromEnv, sttRequestTimingFromEnv } from '../../config/index.js';
+import { hintIsVerdictFor, orderedPairFromEnv, sttBackPressureFromEnv, sttRequestTimingFromEnv } from '../../config/index.js';
 import { silenceLevels } from '../../../modules/whisper/src/answer.js';
 import { readSettingBounds, settingOk } from '../env.js';
 
@@ -86,7 +86,7 @@ const looped = 'i love it i love it i love it';
 console.log('GOT=' + JSON.stringify({
   timeout: timeouts[0], recheckMs: languageRecheckMsFromEnv(), csrcInactiveMs: CSRC_RESOLVED_INACTIVE_MS,
   loop: [hallucinationRule(looped), isHallucination(looped)], quietKept: kept, quietSent: sent > 0,
-  mixed: [mixed.hintCutsTurns, mixed.sttRetryBaseMs, mixed.sttRetryMax], teams: [teams.sttRetryBaseMs, teams.sttRetryMaxMs],
+  mixed: [mixed.hintIsVerdict, mixed.sttRetryBaseMs, mixed.sttRetryMax], teams: [teams.sttRetryBaseMs, teams.sttRetryMaxMs],
   lane: readLaneSettings(), gate,
 }));
 process.exit(0);
@@ -125,7 +125,7 @@ const image = start();
     got.timeout === image.timeout + 20_000 && got.recheckMs === 60_000 && got.quietKept === 0 && got.quietSent === false
     && JSON.stringify(got.loop) === '[null,false]', JSON.stringify(got));
   check('teams: … reach the retry of a refused window', JSON.stringify(got.teams) === '[1000,7000]', JSON.stringify(got.teams));
-  check('mixed: … reach the lane; jitsiHintCuts off turns the cuts off',
+  check('mixed: … reach the lane; jitsiHintCuts off takes the hint for a tile',
     JSON.stringify(got.mixed) === '[false,2000,5]' && LANE.every((n) => got.lane[n] === table.mixed[n].max), JSON.stringify([got.mixed, got.lane]));
   check('names: … reach the lane', got.lane.fragmentMaxMs === 900);
   check('capture: … reach what the page is started with', got.csrcInactiveMs === 1200);
@@ -177,7 +177,7 @@ const image = start();
   check('… a silence level set alone stays, as before', levels({ VEXA_SILENT_SEGMENT_RMS: '0.001' }) === '0.001,0.0025');
   check('… and from a launch', start({ transcription: { quietVoiceRms: 0.02 } }).quietKept === 1);
 }
-check('the switch is for Jitsi only', hintCutsTurnsFor('jitsi', {}) && !hintCutsTurnsFor('jitsi', { VEXA_JITSI_HINT_CUTS: 'off' }) && !hintCutsTurnsFor('teams', {}));
+check('the switch is for Jitsi only', hintIsVerdictFor('jitsi', {}) && !hintIsVerdictFor('jitsi', { VEXA_JITSI_HINT_CUTS: 'off' }) && !hintIsVerdictFor('teams', {}));
 
 // ── the signing tool ──
 {

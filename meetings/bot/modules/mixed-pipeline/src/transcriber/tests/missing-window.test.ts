@@ -4,7 +4,7 @@
  *   1. it is kept and sent again later, a bounded number of times;
  *   2. if speech-to-text comes back, the words are published and nothing is missing;
  *   3. if it does not, the window is a missing range with the fault as its reason;
- *   4. one still waiting for its retry at stop is a missing range too.
+ *   4. one still waiting for its retry at stop is sent at once, one time, and is a missing range only if that fails.
  */
 import '../../../../../scripts/test-clock.mjs';
 import { ChunkedTranscriber, type BoundarySource } from '../../index.js';
@@ -87,13 +87,27 @@ async function lane(opts: { healthyAfter?: () => boolean; retries?: number; base
   check('dispose does not record it twice', ((tc as any).missingRanges?.() ?? []).length === 1);
 }
 
-// ── 4: a window still waiting for its retry at stop is missing, not dropped ──
+// ── 4: a window still waiting for its retry at stop is sent once more, at once ──
 {
-  const { tc } = await lane({ retries: 3, baseMs: 60_000 });
+  let healthy = false;
+  const { tc, confirmed, calls } = await lane({ healthyAfter: () => healthy, retries: 3, baseMs: 60_000 });
   await sleep(300);
+  const before = calls();
+  healthy = true;
+  const stopping = Date.now();
   await tc.dispose();
   const ranges = (tc as any).missingRanges?.() ?? [];
-  check('a window pending retry at stop is recorded as missing', ranges.length === 1
+  check('at stop a window waiting for its retry is sent at once', calls() === before + 1 && Date.now() - stopping < 1000, `calls ${before} → ${calls()}, ${Date.now() - stopping} ms`);
+  check('… its words are published and nothing is missing', confirmed.join() === 'the database is the bottleneck' && ranges.length === 0, JSON.stringify([confirmed, ranges]));
+}
+{
+  const { tc, calls } = await lane({ retries: 3, baseMs: 60_000 });
+  await sleep(300);
+  const before = calls();
+  await tc.dispose();
+  check('refused again at stop it is not sent a third time', calls() === before + 1, `calls ${before} → ${calls()}`);
+  const ranges = (tc as any).missingRanges?.() ?? [];
+  check('… and is recorded as missing', ranges.length === 1
     && ranges[0].startMs === T0 && ranges[0].endMs === T0 + 3000, JSON.stringify(ranges));
 }
 
@@ -131,6 +145,32 @@ async function lane(opts: { healthyAfter?: () => boolean; retries?: number; base
   release();
   await disposing.catch(() => {});
   check('a late failure after abandon does not record it twice', ((tc as any).missingRanges?.() ?? []).length === ranges.length);
+}
+
+// ── 6: the budget runs out while several windows wait: the one being sent and those behind it are all recorded ──
+{
+  let emit!: (ev: BoundaryEvent) => void;
+  let hang = false;
+  const tc = await ChunkedTranscriber.create({
+    language: 'en',
+    transcribe: async () => { if (hang) await new Promise(() => {}); throw saturated(); },
+    publish: () => {}, publishPending: () => {}, clearPending: () => {}, rename: () => {},
+    makeSegmenter: (onBoundary) => { emit = onBoundary; return Promise.resolve<BoundarySource>({ appendFrame: async () => {}, reset() {} }); },
+    sttRetryBaseMs: 60_000, sttRetryMax: 3, log: () => {},
+  } as any);
+  const a = new Float32Array(SR * 3).fill(0.1);
+  for (const at of [T0, T0 + 5000]) {
+    emit({ kind: 'silence→speaker', tMs: at, confidence: 0.9 });
+    tc.feedAudio(a, at);
+    emit({ kind: 'speaker→silence', tMs: at + 3000, confidence: 0.9 });
+    await sleep(100);
+  }
+  hang = true;
+  void tc.dispose();
+  await sleep(100);
+  tc.abandon('stop budget');
+  const ranges = tc.missingRanges();
+  check('every window waiting at stop is recorded when the budget runs out', ranges.map((r) => r.startMs).sort().join() === [T0, T0 + 5000].join(), JSON.stringify(ranges));
 }
 
 if (failed) { console.error(`\n❌ missing-window: ${failed} check(s) FAILED.`); process.exit(1); }

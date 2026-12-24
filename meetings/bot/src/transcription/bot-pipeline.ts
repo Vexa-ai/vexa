@@ -7,7 +7,7 @@
 import type { SpeakerStreamManagerConfig } from '@vexa/gmeet-pipeline';
 import type { HintKind } from '@vexa/mixed-pipeline';
 import {
-  hintCutsTurnsFor, isMixedLanePlatform, isPerTrackLanePlatform, reconfirmSecFromEnv,
+  hintIsVerdictFor, isMixedLanePlatform, isPerTrackLanePlatform, reconfirmSecFromEnv,
   type Invocation, type Platform,
 } from '../config/index.js';
 import type { TranscriptSink } from '../orchestrator/ports.js';
@@ -120,7 +120,7 @@ function createLane(
     return createMixedBotPipeline(
       transcribe, sink, hintKindForPlatform(inv.platform),
       () => pinnedLanguage(languageControl.get()), opts.onError, opts.createMixedTranscriber, opts.onObservation,
-      inv.botName, stopBudgetMs, hintCutsTurnsFor(inv.platform),
+      inv.botName, stopBudgetMs, hintIsVerdictFor(inv.platform),
     );
   }
   return createGmeetBotPipeline(

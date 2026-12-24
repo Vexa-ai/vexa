@@ -13,7 +13,7 @@
  *     and teardown all cross the injected CSRC/GMeet transcriber seam.
  * Run: npx tsx src/capture/tests/speaker-hints.test.ts
  */
-import { hintCutsTurnsFor, type Invocation } from '../../config/index.js';
+import { hintIsVerdictFor, type Invocation } from '../../config/index.js';
 import { ChunkedTranscriber, type BoundarySource, type TeamsCsrcGmeetPipelineOptions } from '@vexa/mixed-pipeline';
 import { createBotPipeline, hintKindForPlatform } from '../../transcription/bot-pipeline.js';
 import { type BotPipeline } from '../../transcription/lane.js';
@@ -123,15 +123,15 @@ async function main(): Promise<void> {
 
 
   // ── C1: counters — received per hint; matched/missed via onHintOutcome ──
-  // ── hint cuts: on where the hint is the server's voice verdict (Jitsi), off everywhere else ──
+  // ── the hint is the server's voice verdict on Jitsi, and nowhere else ──
   {
     const spy = mixedSpyFactory();
     const pipe = createBotPipeline(inv('jitsi'), nullSink, { createMixedTranscriber: spy.factory });
     await pipe.start();
-    const got = (spy.getCb() as any)?.hintCutsTurns;
+    const got = (spy.getCb() as any)?.hintIsVerdict;
     await pipe.stop();
-    check("jitsi: mixed-lane hintCutsTurns = true", got === true, String(got));
-    for (const p of ['teams', 'zoom', 'google_meet'] as const) check(`${p}: hintCutsTurnsFor = false`, hintCutsTurnsFor(p) === false);
+    check("jitsi: mixed-lane hintIsVerdict = true", got === true, String(got));
+    for (const p of ['teams', 'zoom', 'google_meet'] as const) check(`${p}: hintIsVerdictFor = false`, hintIsVerdictFor(p) === false);
   }
 
   console.log('C1 — hint-hop counters');

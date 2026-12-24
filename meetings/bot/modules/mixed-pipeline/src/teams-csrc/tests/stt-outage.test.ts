@@ -56,5 +56,50 @@ async function run(outageCalls: number, finalPassMs?: number) {
     r.missing.length >= 1 && r.missing.every((m: any) => m.endMs > m.startMs && /unavailable/.test(m.reason)), JSON.stringify(r.missing));
 }
 
+// ── a retry that sleeps when the meeting ends ──
+async function stopWhileWaiting(speechToText: () => Promise<unknown>, sources = [201]) {
+  const segments: TeamsCsrcTranscriptSegment[] = [];
+  let now = 0, calls = 0;
+  const pipeline = new TeamsCsrcGmeetPipeline({
+    lookbackMs: 0, flickerHoldMs: 0,
+    buffer: { scheduleSubmissions: false, now: () => now, silenceRmsThreshold: 0 },
+    sttRetryBaseMs: 60_000, sttRetryMaxMs: 60_000, finalPassMs: 20_000,
+    onSegment: (s) => segments.push(s), onError: () => {},
+    transcribe: async () => {
+      if (++calls === 1) throw Object.assign(new Error('stt unavailable'), { kind: 'unavailable' });
+      return await speechToText() as never;
+    },
+  });
+  for (const csrc of sources) pipeline.recordTransportEvent({ csrc, active: true, tMs: 0 });
+  for (let i = 0; i < 8; i++) { now = i * 500; pipeline.feedMixedAudio(new Float32Array(8000).fill(0.1), now); }
+  now = 4000;
+  void pipeline.requestTranscription(sources[0], true);
+  await new Promise((r) => setTimeout(r, 100));
+  const stopping = Date.now();
+  const disposed = pipeline.dispose().then(() => Date.now() - stopping);
+  return { pipeline, segments, disposed, calls: () => calls };
+}
+{
+  const { pipeline, segments, disposed } = await stopWhileWaiting(async () =>
+    ({ text: 'the last words', language: 'en', duration: 4, segments: [{ text: 'the last words', start: 0, end: 3.9 }] }));
+  const took = await disposed;
+  check('at stop a request waiting for its retry is sent at once', took < 1000, `${took} ms`);
+  check('… and its words are published', segments.some((s) => s.completed && s.text === 'the last words') && pipeline.missingRanges().length === 0, JSON.stringify(segments));
+}
+{
+  // Speech-to-text answers nobody until long after the host has given up
+  let answer!: (result: unknown) => void;
+  const { pipeline, segments, calls } = await stopWhileWaiting(() => new Promise((r) => { answer = r; }), [201, 202]);
+  await new Promise((r) => setTimeout(r, 25_000));
+  pipeline.abandon('stop budget');
+  const missing = pipeline.missingRanges();
+  check('every source\'s last window is out when the budget runs out', calls() === 3, String(calls()));
+  check('… and each is recorded as missing, once', missing.map((m) => `${m.speakerName} ${m.startMs}-${m.endMs} ${m.reason}`).sort().join()
+    === 'CSRC 201 0-4000 stop budget,CSRC 202 0-4000 stop budget', JSON.stringify(missing));
+  answer(Promise.reject(new Error('late')));
+  await new Promise((r) => setTimeout(r, 1000));
+  check('… a late failure adds nothing', pipeline.missingRanges().length === 2 && segments.every((s) => !s.completed), JSON.stringify(pipeline.missingRanges()));
+}
+
 if (failed) { console.error(`\n❌ teams-stt-outage: ${failed} check(s) failed`); process.exit(1); }
 console.log('✅ teams-stt-outage: failed windows are kept and retried; the final pass is bounded');

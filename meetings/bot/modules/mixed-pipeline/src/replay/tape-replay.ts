@@ -4,7 +4,7 @@
  *   tsx src/replay/tape-replay.ts --tape <jsonl>
  *       [--turns <psv> | --turn-source pyannote|csrc|auto] [--grace-ms <n>]
  *       [--csrc <jsonl>] [--captions <jsonl>] [--no-captions] [--observations <jsonl>] [--roster "A,B"]
- *       [--hint-cuts [--hint-cut-lag-ms <n>]] [--self-name <name>]
+ *       [--hint-verdict [--hint-cut-lag-ms <n>]] [--self-name <name>]
  *       [--language <code>|auto] [--stt-url <url> [--stt-model <name>]] [--virtual-time | --realtime] [--verbose]
  *       [--gt <json>] [--cc-oracle [--cc-lag-ms <n>] [--cc-tol-ms <n>]]
  *       [--out <txt>] [--out-json <json>] [--out-writes <jsonl>]
@@ -42,7 +42,7 @@ type SpineChange = { from: string; to: string; reason: string; tMs: number };
 /** One thing that happened in the meeting, at its own time. */
 interface TapeEvent { t: number; run: () => void }
 
-const USAGE = 'usage: tsx src/replay/tape-replay.ts --tape <jsonl> [--turns <psv> | --turn-source pyannote|csrc|auto] [--csrc <jsonl>] [--captions <jsonl>] [--gt <json>] [--cc-oracle] [--hint-cuts [--hint-cut-lag-ms <n>]]';
+const USAGE = 'usage: tsx src/replay/tape-replay.ts --tape <jsonl> [--turns <psv> | --turn-source pyannote|csrc|auto] [--csrc <jsonl>] [--captions <jsonl>] [--gt <json>] [--cc-oracle] [--hint-verdict [--hint-cut-lag-ms <n>]]';
 
 async function main(): Promise<void> {
   const tapePath = option('tape');
@@ -85,7 +85,7 @@ async function main(): Promise<void> {
     ...(turnSource === 'csrc' || turnSource === 'auto' ? { turnSource } : {}),
     // Counted in audio, and a tape holds only the voiced part of a meeting: the default may be minutes here.
     ...(option('grace-ms') ? { turnSourceGraceMs: Number(option('grace-ms')) } : {}),
-    ...(flag('hint-cuts') ? { hintCutsTurns: true } : {}),
+    ...(flag('hint-verdict') ? { hintIsVerdict: true } : {}),
     ...(option('hint-cut-lag-ms') ? { hintCutLagMs: Number(option('hint-cut-lag-ms')) } : {}),
     // The bot is in the roster too: this is the name it joins under.
     selfName: option('self-name') ?? 'Vexa',

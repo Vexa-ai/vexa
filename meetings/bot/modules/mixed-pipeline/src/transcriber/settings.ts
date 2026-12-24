@@ -31,8 +31,7 @@ export const SETTING_TABLE = {
   missedOpenMs: ['VEXA_MISSED_OPEN_MS', 12_000],
   /** In 'auto', how much audio the transport gets to report something before it is ignored for good. */
   turnSourceGraceMs: ['VEXA_TURN_SOURCE_GRACE_MS', 20_000],
-  /** A hint never cuts a turn younger than this. A longer minimum halves the cuts and doubles the rows left
-   *  under the previous speaker: the segmenter does not reliably cut where the speaker changes. */
+  /** A hint never takes a stretch of a segment shorter than this from the turn's name. */
   hintCutMinTurnMs: ['VEXA_HINT_CUT_MIN_TURN_MS', 300],
   /** A tile lights after speech starts, so a new hint may claim an unnamed turn that ended this recently. Wider
    *  than the hint namer's own tolerance, short enough not to reach an older speaker's turn. */
@@ -53,9 +52,9 @@ export const SETTING_TABLE = {
   contestedMinTileEvidence: ['VEXA_CONTESTED_MIN_TILE_EVIDENCE', 3],
   /** An unowned span that starts this soon after a turn may be that turn's track. */
   orphanAdjacentMs: ['VEXA_ORPHAN_ADJACENT_MS', 1500],
-  /** How far a hint arrives behind the speech it names. */
+  /** How far a hint arrives behind the speech it names, where it says who said each word. */
   hintCutLagMs: ['VEXA_HINT_CUT_LAG_MS', 250],
-  /** Where the hint cuts turns, a turn this short that is still unnamed when it closes takes the name lit
+  /** Where the hint is the server's verdict, a turn this short that is still unnamed when it closes takes the name lit
    *  longest over it. */
   fragmentMaxMs: ['VEXA_FRAGMENT_MAX_MS', 1500],
   /** The first turn starts at the first audio frame when its boundary comes within this of it: the segmenter
