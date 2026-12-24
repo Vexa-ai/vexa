@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import os
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from vexa_meeting_api.bots.authority import ServiceAuthorityUnreachable, run_service_authority_sweep
+from vexa_meeting_api.bots.authority.tests.test_authority import ADMITTED_AT, RecordingAuthority, _decision
 from vexa_meeting_api.bots.lifecycle.status import BotStatus, moves_row_forward
+from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient
 from tests.postgres.test_room_history import _EVENT_TIME
 
 URL = os.getenv("MEETING_API_TEST_DATABASE_URL")
@@ -54,5 +58,53 @@ def test_only_a_status_that_moves_the_row_forward_is_written():
         kept = await repo.get_meeting_by_session(session_uid="s")
         assert (kept["status"], kept["data"]["last"]) == ("active", "active")
         assert (await write(BotStatus.COMPLETED))["status"] == "completed"
+
+    with_repo(scenario)
+
+
+@pytest.mark.parametrize("answer,debt", [
+    (_decision(allow=True, action="continue"), 0),
+    (ServiceAuthorityUnreachable("down"), 2),
+])
+def test_a_billing_check_is_no_sign_of_the_bot(answer, debt):
+    """A dead bot's row is looked at once it has been quiet for its grace, checks each minute or not."""
+    async def scenario(repo, sessions):
+        from vexa_meeting_api.meeting.tables.models import Meeting
+
+        quiet_since = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(minutes=10)
+        async with sessions() as db:
+            row = Meeting(
+                user_id=41, platform="google_meet", platform_specific_id="m", status="active",
+                bot_container_id="bot-1", updated_at=quiet_since,
+                data={"service_authority": {"mode": "enforce", "service_identity": "meeting:1",
+                                            "transcription_provider": "vexa"},
+                      "status_transition": [{"to": "active", "timestamp": ADMITTED_AT.isoformat(),
+                                             "timestamp_source": "producer"}]})
+            db.add(row)
+            await db.commit()
+            meeting = row.id
+        await repo.create_session(meeting_id=meeting, session_uid="s")
+        async with sessions() as db:
+            before = (await db.get(Meeting, meeting)).updated_at
+
+        authority = RecordingAuthority(continuation=answer, continue_when_unavailable=True)
+        await run_service_authority_sweep(repo, FakeRuntimeClient(), authority,
+                                          now=ADMITTED_AT + timedelta(minutes=2, seconds=1))
+
+        async with sessions() as db:
+            row = await db.get(Meeting, meeting)
+            assert row.updated_at == before
+            kept = row.data["service_authority"]
+            assert len(kept.get("debt_boundaries") or []) == debt and (debt or kept["last_boundary_at"])
+        stale = await repo.list_stale_nonterminal(stop_grace=60, active_grace=300)
+        assert [entry[0] for entry in stale] == [meeting]
+
+        # The answer that stops the service is a change of status, and moves the clock.
+        authority.continuation = _decision(allow=False, action="continue", stop_scope="billable_service")
+        await run_service_authority_sweep(repo, FakeRuntimeClient(), authority,
+                                          now=ADMITTED_AT + timedelta(minutes=5, seconds=1))
+        async with sessions() as db:
+            row = await db.get(Meeting, meeting)
+            assert row.status == "stopping" and row.updated_at > before
 
     with_repo(scenario)
