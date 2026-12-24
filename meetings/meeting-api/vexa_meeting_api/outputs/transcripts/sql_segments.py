@@ -121,6 +121,19 @@ async def speech_rows_of(db, meeting_id: int) -> "list[dict]":
              "source": r.source} for r in rows]
 
 
+async def transcribed_since(db, meeting_id: int, moment: float) -> bool:
+    """Whether a transcript made on request from the recording was stored after ``moment`` (epoch seconds). One
+    stored before it belongs to an earlier run of the meeting and cannot hold what was said later."""
+    from sqlalchemy import select
+
+    from vexa_meeting_api.outputs.transcripts.models import Transcription
+
+    after = datetime.fromtimestamp(moment, timezone.utc).replace(tzinfo=None)
+    return (await db.execute(select(Transcription.id).where(
+        Transcription.meeting_id == meeting_id, Transcription.source == "deferred", Transcription.created_at >= after,
+    ).limit(1))).first() is not None
+
+
 async def write_segment_rows(db, rows) -> None:
     """Execute the upsert for every row on an ALREADY-OPEN session, committing nothing. The caller
     owns the transaction — which is how the import writes the segments and completes the row in one."""

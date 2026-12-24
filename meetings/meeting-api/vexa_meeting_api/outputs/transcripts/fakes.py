@@ -429,6 +429,22 @@ class InMemoryTranscriptStore(InMemoryShares, InMemoryMeetings):
         m["data"] = data
         return {"run_id": data["gap_fill"]["run"]["id"], "gaps": data["transcript_gaps"], "fill": data["gap_fill"]}
 
+    async def transcribed_since(self, meeting_id, moment) -> bool:
+        """A row seeded without ``created_at`` counts as stored just now."""
+        from datetime import datetime, timezone
+
+        after = datetime.fromtimestamp(moment, timezone.utc)
+        return any(s.get("source") == "deferred" and (s.get("created_at") or after) >= after
+                   for s in self._meetings[int(meeting_id)]["segments"].values())
+
+    async def store_transcription(self, meeting_id, segments) -> Optional[str]:
+        if await self.transcript_erased(meeting_id):
+            return "not_found"
+        if any(s.get("source") == "recording" for s in self._row_or_placeholder(meeting_id)["segments"].values()):
+            return "already_transcribed"
+        await self.upsert_segments(meeting_id, segments)
+        return None
+
     async def fail_gap_fill(self, meeting_id, run_id) -> None:
         from vexa_meeting_api.outputs.transcripts import gap_fill
 
@@ -442,7 +458,7 @@ class InMemoryTranscriptStore(InMemoryShares, InMemoryMeetings):
 
         m = self._meetings.get(int(meeting_id))
         data = gap_fill.filled(m["status"], dict(m["data"]), run_id, fill, gaps, heard_in) if m else None
-        if data is None:
+        if data is None or rows and await self.transcribed_since(meeting_id, min(r["start"] for r in rows)):
             return False
         m["segments"].update({r["segment_id"]: dict(r) for r in rows})
         m["data"] = data

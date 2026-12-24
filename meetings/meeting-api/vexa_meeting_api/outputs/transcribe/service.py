@@ -297,13 +297,10 @@ async def _transcribe_locked(
         )
 
     segments, lang = _segments_of(await stt.transcribe(audio, language=language), language)
-    if await store.transcript_erased(meeting_id):
-        # Deleted while the backend was working: nothing is written back.
-        raise TranscribeFault("not_found", f"meeting {meeting_id} was deleted")
-    if any(r.get("source") == "recording" for r in (await store.speech_rows(meeting_id))["rows"]):
-        # The step that fills silent parts (gap_words) stored words meanwhile: these would be the same words again.
-        raise TranscribeFault("already_transcribed", f"meeting {meeting_id} got a transcript meanwhile")
-    await store.upsert_segments(meeting_id, segments)
+    refused = await store.store_transcription(meeting_id, segments)
+    if refused:
+        # Deleted while the backend was working, or the step that fills silent parts (gap_words) stored these words.
+        raise TranscribeFault(refused, f"meeting {meeting_id} was deleted or got a transcript meanwhile")
     return {"meeting_id": meeting_id, "segments_stored": len(segments), "language": lang}
 
 

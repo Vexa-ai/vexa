@@ -292,8 +292,16 @@ async def test_a_transcript_made_from_the_recording_gets_no_words_twice():
 
 
 @needs_ffmpeg
+async def test_a_transcript_made_before_the_missing_sound_was_said_stops_nothing():
+    before = {**from_the_recording(), "created_at": datetime.fromtimestamp(START - 60, timezone.utc)}
+    store, mid, one_pass, backend, _ = await world([gap(5, 15)], rows=[before])
+    await one_pass()
+    assert backend.windows == [10.0] and len(rows_of(store, mid)) == 2
+
+
+@needs_ffmpeg
 async def test_a_transcript_made_from_the_recording_meanwhile_gets_no_words_twice():
-    store, mid, one_pass, _, _ = await world([gap(5, 15)])
+    store, mid, one_pass, _, now = await world([gap(5, 15)])
 
     def meanwhile(language):
         async def ask(pcm):
@@ -304,6 +312,9 @@ async def test_a_transcript_made_from_the_recording_meanwhile_gets_no_words_twic
     one_pass.ask_in = meanwhile
     await one_pass()
     assert [r["text"] for r in rows_of(store, mid).values()] == ["all of it"]
+    now["at"] += timedelta(minutes=13)
+    await one_pass()
+    assert data_of(store, mid)["gap_fill"]["done"] is True and len(rows_of(store, mid)) == 1
 
 
 async def test_words_filled_in_while_the_recording_is_transcribed_on_request_do_not_come_twice():

@@ -88,9 +88,9 @@ class GapWords:
         heard_in: set = set()
         if not stretches:
             return rows, heard, heard_in, upto, False
+        if await self.store.transcribed_since(meeting_id, stretches[0][0]):
+            return rows, heard, heard_in, upto, False      # that transcript has the missing words
         kept = await self.store.speech_rows(meeting_id)
-        if _made_from_recording(kept["rows"]):
-            return rows, heard, heard_in, upto, False
         spoken = spoken_spans(kept)
         ask = self.ask_in(_language_of(kept["rows"]))
         with tempfile.TemporaryDirectory(prefix="gap-words-") as folder:
@@ -111,8 +111,6 @@ class GapWords:
                               "text": s["text"].strip(), "language": s["language"], "source": "recording",
                               "speaker": gap_ranges.speaker_in(gaps, s["start"], s["end"])}
                              for s in gap_ranges.new_words(words, (begin, end), spoken)]
-        if _made_from_recording((await self.store.speech_rows(meeting_id))["rows"]):
-            return [], [], set(), upto, False
         return rows, heard, heard_in, upto, left
 
     async def _recordings(self, meeting_id: int, folder: Path):
@@ -128,11 +126,6 @@ class GapWords:
             path = folder / "recording"
             path.write_bytes(await self.storage.get(key))
             yield rec.get("id"), sound["capture_started_at_ms"] / 1000, path
-
-
-def _made_from_recording(rows: list) -> bool:
-    """Whether somebody had the whole recording transcribed on request: that transcript has the missing words."""
-    return any(row.get("source") == "deferred" for row in rows)
 
 
 def _language_of(rows: list) -> Optional[str]:

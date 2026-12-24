@@ -371,7 +371,18 @@ class TranscriptStore(Protocol):
     async def save_gap_fill(self, meeting_id: int, run_id: str, fill: dict, *, rows: list, gaps: list,
                             heard_in) -> bool:
         """End a step: ``rows`` are added, no other row is touched, and ``gaps`` are what is still missing, all in
-        one transaction. False, and nothing written, when the step may no longer write (``gap_fill.filled``)."""
+        one transaction. False, and nothing written, when the step may no longer write (``gap_fill.filled``) or a
+        transcript made on request has the words by now (``transcribed_since``)."""
+        ...
+
+    async def transcribed_since(self, meeting_id: int, moment: float) -> bool:
+        """Whether a transcript made on request from the recording was stored after ``moment`` (epoch seconds)."""
+        ...
+
+    async def store_transcription(self, meeting_id: int, segments: list) -> Optional[str]:
+        """Store a transcription made on request for a meeting that had no words. None when done. Nothing is written
+        and a reason returned when the meeting was deleted (``not_found``) or a step added words from the
+        recording meanwhile (``already_transcribed``): both take the meeting's row, one after the other."""
         ...
 
     async def fail_transcription_run(self, meeting_id: int, run_id: str, reason: str) -> None:
