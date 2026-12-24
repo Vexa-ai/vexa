@@ -124,10 +124,10 @@ if [ -n "$READY" ]; then green "S0 ready"; else red "S0 ready" "gateway/meeting-
 # ── the two live listeners start BEFORE the spawn, so what happens at once is caught ──
 WS_LOG="$WORK/ws.jsonl"; LINK_LOG="$WORK/link.jsonl"
 if [ -n "$READY" ]; then
-  python3 "$HERE/ws_tail.py" "$GATEWAY_URL" "$VEXA_API_KEY" "$PLATFORM" "$NATIVE" \
+  VEXA_API_KEY="$VEXA_API_KEY" python3 "$HERE/ws_tail.py" "$GATEWAY_URL" "$PLATFORM" "$NATIVE" \
     "$(( SETTLE_TIMEOUT + 30 ))" "$WS_LOG" >/dev/null 2>&1 &
   WS_PID=$!
-  python3 "$HERE/link_tail.py" "$GATEWAY_URL" "$VEXA_API_KEY" \
+  VEXA_API_KEY="$VEXA_API_KEY" python3 "$HERE/link_tail.py" "$GATEWAY_URL" \
     "$(( BOOT_TIMEOUT + SETTLE_TIMEOUT + 60 ))" "$LINK_LOG" >/dev/null 2>&1 &
   LINK_PID=$!
 fi

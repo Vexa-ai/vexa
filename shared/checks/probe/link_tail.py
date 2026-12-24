@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """link_tail.py — follow the person's stream of calls (`GET /link/events`) and record it as JSONL.
 
-usage: link_tail.py <gateway_url> <api_key> <seconds> <out_file>     follow it; journey.sh starts this
-                                                                     before the spawn
+usage: VEXA_API_KEY=<key> link_tail.py <gateway_url> <seconds> <out_file>   follow it; journey.sh starts
+                                                                     this before the spawn
        NATIVE=<native_id> link_tail.py --read <out_file>             say whether that meeting was in it:
                                                                      "ok …" or what is missing
 
@@ -62,4 +62,4 @@ if __name__ == "__main__":
     if sys.argv[1] == "--read":
         print(read(sys.argv[2], os.environ["NATIVE"]))
     else:
-        follow(sys.argv[1], sys.argv[2], float(sys.argv[3]), sys.argv[4])
+        follow(sys.argv[1], os.environ["VEXA_API_KEY"], float(sys.argv[2]), sys.argv[3])
