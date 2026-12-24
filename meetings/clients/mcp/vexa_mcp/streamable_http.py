@@ -21,6 +21,8 @@ from fastapi import HTTPException, Request, Response
 from fastapi_mcp.transport.http import FastApiHttpSessionManager
 from starlette.types import Receive, Scope, Send
 
+from .tool_errors import require_library_seam
+
 logger = logging.getLogger(__name__)
 
 
@@ -61,6 +63,11 @@ def install_streaming_http_transport(mcp: Any) -> None:
     http_transport = getattr(mcp, "_http_transport", None)
     if http_transport is None:
         raise RuntimeError("FastApiMCP has no _http_transport — call mount_http() first")
+    # Setting an attribute the library no longer calls would succeed and change nothing: sessioned
+    # GET /mcp would hang again with no error. Refuse to start instead.
+    for seam in ("handle_fastapi_request", "_ensure_session_manager_started", "_session_manager"):
+        require_library_seam(http_transport, seam,
+                             "this service replaces the request handler so a sessioned GET /mcp can stream")
 
     async def _handle(request: Request) -> Response:
         return await handle_fastapi_request_streaming(http_transport, request)
