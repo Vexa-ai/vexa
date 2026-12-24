@@ -489,8 +489,9 @@ async def test_a_bot_stays_while_the_authority_cannot_be_reached(answer) -> None
     lambda _r, _b: httpx.Response(429), lambda _r, _b: httpx.Response(302, headers={"location": "/x"}),
     lambda _r, _b: httpx.Response(200, text="<html>"), lambda _r, _b: httpx.Response(200, json={"allow": True}),
     lambda _r, b: _answer(b, request_id="another"), lambda _r, b: _answer(b, service_identity="another"),
-    lambda _r, b: _answer(b, decided_at=(datetime.now(UTC) - timedelta(minutes=5)).isoformat()),
-], ids=["401", "404", "429", "302", "not json", "incomplete", "other request", "other meeting", "stale"])
+    lambda _r, b: _answer(b, decided_at=(datetime.fromisoformat(b["boundary_at"]) - timedelta(minutes=5)).isoformat()),
+    lambda _r, b: _answer(b, decided_at=(datetime.now(UTC) + timedelta(minutes=5)).isoformat()),
+], ids=["401", "404", "429", "302", "not json", "incomplete", "other request", "other meeting", "before its minute", "in the future"])
 @pytest.mark.asyncio
 async def test_an_answer_that_cannot_be_trusted_stops_the_bot(answer) -> None:
     repo, runtime, authority, (row,), _asked = await _meetings(1, answer)
@@ -536,3 +537,39 @@ async def test_a_full_outage_asks_about_a_few_meetings_and_not_always_the_same()
         seen.update(asked)
     assert seen == {_identity(row) for row in rows}
     assert all(len(row["data"]["service_authority"]["debt_boundaries"]) == 20 for row in rows)
+
+
+@pytest.mark.parametrize("allowed", [True, False], ids=["allowed", "denied"])
+@pytest.mark.asyncio
+async def test_a_slow_authority_is_believed_when_it_repeats_what_it_decided(allowed) -> None:
+    """For three minutes every answer comes after the timeout, but the authority has decided and stored it. Asked
+    again when it is fast, it repeats each decision with its first time. An allowed bot stays, a denied one stops,
+    and no minute is decided twice."""
+    stored: dict[str, dict] = {}
+    slow = True
+
+    def answer(request, body):
+        key = body["request_id"]
+        if key not in stored:
+            decided_at = (datetime.fromisoformat(body["boundary_at"]) + timedelta(seconds=8)).isoformat()
+            verdict = {} if allowed else {"allow": False, "reason": "no_credit", "stop_scope": "billable_service"}
+            stored[key] = {"decided_at": decided_at, **verdict}
+        if slow:
+            raise httpx.ReadTimeout("fixture", request=request)
+        return _answer(body, **stored[key])
+
+    repo, runtime, authority, (row,), _asked = await _meetings(1, answer)
+    for minute in (1, 2, 3):
+        await run_service_authority_sweep(repo, runtime, authority, now=_minute(minute) + timedelta(seconds=10))
+    kept = row["data"]["service_authority"]
+    assert row["status"] == "active" and len(kept["debt_boundaries"]) == 3
+
+    slow = False
+    seen = await run_service_authority_sweep(repo, runtime, authority, now=_minute(4) + timedelta(seconds=10))
+    kept = row["data"]["service_authority"]
+    if allowed:
+        assert row["status"] == "active" and runtime.deleted == []
+        assert (seen.decisions, seen.debt_settled_count, seen.debt_open) == (4, 3, False)
+        assert len(stored) == 4      # one decision for each minute, however often it was asked
+    else:
+        assert row["status"] == "stopping" and kept["reason"] == "no_credit"

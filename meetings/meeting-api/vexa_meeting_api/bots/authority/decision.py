@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import logging
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Mapping, Optional
 
 from vexa_meeting_api.bots.authority.billing_treatment import clean_billing_treatment
@@ -105,7 +105,7 @@ class ServiceAuthorityDecision:
         test only. Raises ValueError when it is incomplete, stale, or bound to another request."""
         fields = _known_fields(value, strict=strict)
         decision = cls(
-            decided_at=_fresh(fields["decided_at"], now, max_age_seconds),
+            decided_at=_in_time(fields["decided_at"], request, now, max_age_seconds),
             authority_version=fields["authority_version"],
             decision_id=fields["decision_id"],
             request_id=fields["request_id"],
@@ -188,10 +188,14 @@ def _known_fields(value: Any, *, strict: bool) -> Mapping:
     return value
 
 
-def _fresh(decided_at: Any, now: datetime, max_age_seconds: float) -> datetime:
-    """``decided_at`` parsed; raises when it is further than ``max_age_seconds`` from ``now``."""
+def _in_time(decided_at: Any, request: ServiceAuthorityRequest, now: datetime, max_age_seconds: float) -> datetime:
+    """``decided_at`` parsed. An admission is decided now. A continuation is decided once per minute, and the
+    authority repeats that decision when it is asked again, so it counts from the start of its minute on. Raises
+    when the time is more than ``max_age_seconds`` before that, or after ``now``."""
     parsed = parse_time(decided_at, "decided_at")
-    if abs((utc(now) - parsed).total_seconds()) > max_age_seconds:
+    allowed = timedelta(seconds=max_age_seconds)
+    since = min(utc(request.boundary_at), utc(now)) if request.boundary_at is not None else utc(now)
+    if not since - allowed <= parsed <= utc(now) + allowed:
         raise ValueError("service-authority response is stale")
     return parsed
 
