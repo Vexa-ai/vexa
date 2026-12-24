@@ -1,4 +1,8 @@
 """GET /health: the process is up, what it can do, and whether the transcript pipeline is moving.
+GET /ready: it can serve a request now.
+
+/health never asks the database: restarting every process does not bring one back. /ready does, so a
+process that cannot serve gets no traffic meanwhile.
 
 The pipeline section exists so a consumer loop that hangs inside an await is seen: the live
 websocket path keeps flowing on its own, so nothing else would show it.
@@ -8,14 +12,14 @@ from __future__ import annotations
 import asyncio
 import time
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import Awaitable, Callable, Optional
 
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
 from vexa_meeting_api.capability_rows import CapabilityRows
 
-#: Each Redis question the probe asks is cut off after this long: a probe that hangs is no probe.
+#: Each question the probes ask is cut off after this long: a probe that hangs is no probe.
 PROBE_TIMEOUT_S = 2.0
 
 UNAVAILABLE = "unavailable"
@@ -39,8 +43,10 @@ class PipelineWatch:
         self.ticks[loop_name] = time.monotonic()
 
 
-def build_router(watch: Optional[PipelineWatch] = None) -> APIRouter:
-    """The one open route every probe reads. No caller identity."""
+def build_router(watch: Optional[PipelineWatch] = None,
+                 database_answers: Optional[Callable[[], Awaitable[None]]] = None) -> APIRouter:
+    """The open routes every probe reads. No caller identity. ``database_answers`` raises when the database
+    does not; an app without one leaves it out."""
     router = APIRouter()
     capability_rows = CapabilityRows()  # reads off the event loop: a row may ask the speech service
 
@@ -57,7 +63,26 @@ def build_router(watch: Optional[PipelineWatch] = None) -> APIRouter:
                 return JSONResponse(body, status_code=503)
         return body
 
+    @router.get("/ready")
+    async def ready():
+        checks = {}
+        if database_answers is not None:
+            checks["database"] = await _answers(database_answers)
+        if watch is not None:
+            checks["pipeline"] = not (await pipeline_health(watch))[1]
+        ok = all(checks.values())
+        return JSONResponse({"status": "ready" if ok else "not_ready", "service": "meeting-api", "checks": checks},
+                            status_code=200 if ok else 503)
+
     return router
+
+
+async def _answers(ask: Callable[[], Awaitable[None]]) -> bool:
+    try:
+        await asyncio.wait_for(ask(), timeout=PROBE_TIMEOUT_S)
+        return True
+    except Exception:  # noqa: BLE001 — any failure is the answer
+        return False
 
 
 async def pipeline_health(watch: PipelineWatch) -> "tuple[dict, bool]":

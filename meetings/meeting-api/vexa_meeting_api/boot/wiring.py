@@ -24,7 +24,7 @@ from vexa_meeting_api.bots.spawn.workload_redis import BOT_REDIS_USER_SLACK_S, B
 from vexa_meeting_api.bots.workloads.http import HttpRuntimeClient, runtime_caller_headers
 from vexa_meeting_api.events import webhooks
 from vexa_meeting_api.health import PipelineWatch
-from vexa_meeting_api.machinery.infra.db import build_engine
+from vexa_meeting_api.machinery.infra.db import build_engine, database_probe
 from vexa_meeting_api.meeting.calls import Calls
 from vexa_meeting_api.outputs.recordings.sql import SqlAlchemyRecordingRepo
 from vexa_meeting_api.outputs.recordings.storage_choice import build_storage_from_env
@@ -101,6 +101,7 @@ def build_production_app(settings: Optional[Settings] = None):
         calls=Calls.from_env(),
         bot_accounts=bot_accounts,
         pipeline_watch=watch,
+        database_answers=database_probe(stores.database_url),
     )
 
     attach_background_loops(BootParts(

@@ -53,3 +53,20 @@ def build_engine(database_url: str):
     engine = create_async_engine(database_url, **engine_pool_kwargs())
     event.listen(engine.sync_engine, "connect", _force_custom_plans)
     return engine
+
+
+def database_probe(database_url: str):
+    """A question the database answers at once: ``await ask()`` raises when it does not.
+
+    On a connection of its own, one for the process: a busy pool is not a database that is gone.
+    """
+    from sqlalchemy import text
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    engine = create_async_engine(database_url, pool_size=1, max_overflow=0)
+
+    async def ask() -> None:
+        async with engine.connect() as connection:
+            await connection.execute(text("SELECT 1"))
+
+    return ask
