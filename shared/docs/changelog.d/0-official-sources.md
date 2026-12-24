@@ -1,0 +1,1 @@
+- **Your own Jitsi server can send a meeting's sound itself, with no bot in the room.** `"source": "jitsi_bridge"` in `POST /bots` uses it. Off until you declare the server in `VEXA_JITSI_SERVERS`. Jitsi shows nobody that the room is transcribed, so tell the people yourself. Not tried with a real server yet. See [the guide](/how-to/official-sources).

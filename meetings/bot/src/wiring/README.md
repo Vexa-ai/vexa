@@ -17,8 +17,10 @@ imports this folder. A file here builds things and connects them. It makes no de
 | `hot-choice.ts` | Which join module and capture script a browser meeting runs: signed ones, or the image's own. |
 | `meeting-chat.ts` | The meeting's chat: lines into the transcript, the consent notice, the line that asks the bot to leave. |
 | `no-browser.ts` | The stand-ins used when the browser cannot start, so the meeting still ends in a clean `failed`. |
-| `backend-meeting.ts` | A meeting taken by a worker entry's own backend. |
-| `meeting-backend.ts` | The seam such a backend implements, and the controllers of a session without a page. |
+| `backend-meeting.ts` | A meeting taken by a backend: an official source, or a worker entry's own. |
+| `source-ending.ts` | How a source's own end (the meeting is over, the permission was withdrawn) ends the bot's meeting. |
+| `meeting-backend.ts` | Connects such a backend (`../sources/port.ts`) to the lane, and the controllers of a session without a page. |
+| `mix-clock.ts` | Keeps a mix whole in time: what a source left out becomes silence, since the mixed lane counts samples. |
 | `voice-note.ts` | A voice note: audio arrives on a redis stream; no page, no admission. |
 | `call.ts` | A call: the bot listens hidden in a LiveKit room. |
 | `teardown.ts` | Closing everything in order after the meeting, each step best-effort. |

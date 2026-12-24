@@ -17,6 +17,7 @@ Read `request_bot.py` first: its body is the flow.
 | `requested_notice.py` | tells the operator's system webhook targets that a bot was requested or queued |
 | `request_bot.py` | the flow, as its ordered steps; and the same flow run again for a queued request |
 | `steps/` | one file per step of the flow (own README) |
+| `source.py` | the official sources a request may name, and the platform each is for |
 | `invocation.py` | the bot's invocation and workload spec (invocation.v1, runtime.v1), validated before they ship |
 | `admission.py` | the concurrent-bot ceiling a start is counted against (bot-limits.v1) |
 | `admission_queue.py` | a request over the ceiling waits: the queued row, its place, the sweep that admits it |

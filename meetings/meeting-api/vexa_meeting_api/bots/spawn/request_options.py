@@ -190,15 +190,18 @@ def resolve_automatic_leave(value: Optional[object]) -> dict:
 
 
 def chat_consent_fields(
-    notice: Optional[object], stop_words: Optional[object], platform: str,
+    notice: Optional[object], stop_words: Optional[object], platform: str, *, source: Optional[str] = None,
 ) -> tuple[Optional[str], Optional[list[str]]]:
     """``chat_notice``: the line the bot posts into the meeting chat when it is let in. ``chat_stop_words``:
     the whole chat lines from another participant that make it leave. Either on a platform whose bot cannot
-    use the chat is a 422 too, as a caller must not believe the room was told."""
+    use the chat, or with an official source, is a 422 too, as a caller must not believe the room was told."""
     if notice is None and stop_words is None:
         return None, None
     from vexa_meeting_api.outputs.chat.send import CHAT_PLATFORMS  # chat imports this package
 
+    if source is not None:
+        raise HTTPException(
+            status_code=422, detail="chat_notice and chat_stop_words are not available with an official source")
     if platform not in CHAT_PLATFORMS:
         raise HTTPException(
             status_code=422,

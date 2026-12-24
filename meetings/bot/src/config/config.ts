@@ -74,6 +74,13 @@ export interface Call {
   screenShareAudio?: boolean;
 }
 
+/** invocation.v1 `Source`: the platform itself hands over the sound; no browser opens. */
+export interface OfficialSource {
+  kind: string;
+  /** SECRET: what this one meeting needs to reach the source. Each source checks its own. Never logged. */
+  grant?: Record<string, unknown>;
+}
+
 /** Whether the platform's speaking hint is the server's own voice verdict for a named participant (Jitsi's
  *  dominant speaker, which follows a new voice by 0.3 to 1.5 s), and not a tile that may light on noise: the
  *  mixed lane then takes a short turn by a new name for a real reply. `VEXA_JITSI_HINT_CUTS=off` treats
@@ -98,6 +105,7 @@ export interface Invocation {
   nativeMeetingId?: string;
   voiceNote?: VoiceNote;
   call?: Call;
+  source?: OfficialSource;
   // ── identity / control plane ──
   token?: string;
   connectionId?: string;

@@ -267,3 +267,16 @@ def test_a_next_pod_that_cannot_start_fails_the_meeting(world):
 
 async def _nobody_usable(_row):
     return None
+
+
+def test_a_failed_official_source_is_never_followed_by_a_browser_bot(world):
+    repo, runtime, client = world
+    meeting = _spawn(repo, runtime, source={"kind": "invented_source"})
+    row = repo._meetings[meeting["id"]]
+    assert "meet_respawn" not in row["data"]
+    session = _session(repo, meeting["id"])
+    for event in (_event(session, "joining"), _refused(session)):
+        assert client.post(LIFECYCLE, json=event).status_code == 200
+    _due(repo, runtime)
+    assert len(runtime.specs) == 1
+    assert repo._meetings[meeting["id"]]["status"] == "failed"

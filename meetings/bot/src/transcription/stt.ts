@@ -8,7 +8,8 @@ import type { Transcribe } from './lane.js';
 import { createLanguageControl, languageAwareTranscribe, type LanguageControl, type SttCall } from './language.js';
 
 /** Google Meet delivers nothing for a speaker's silence, so a quiet microphone there can look like room
- *  noise to the lane's level gates; a voice found by its pitch is sent and its text kept as well. */
+ *  noise to the lane's level gates; a voice found by its pitch is sent and its text kept as well. This is about the
+ *  page's capture: an official source on Google Meet is judged like any other source. */
 export const hearsQuietVoice = (platform: Platform | string): boolean => platform === 'google_meet';
 
 /** The live language setting a lane runs with, seeded from invocation.v1. */
@@ -48,7 +49,7 @@ export function createTranscribe(
     // BOT_STT_HOTWORDS / BOT_STT_PROMPT (forwarded by the runtime): sent with every request to the
     // deployment's own backend.
     ...sttBiasFromEnv(env, inv.transcriptionServiceOwner),
-    keepQuietVoice: hearsQuietVoice(inv.platform),
+    keepQuietVoice: !inv.source && hearsQuietVoice(inv.platform),
   });
   const transcribe: Transcribe & { sttPressure?: SttPressure } =
     languageAwareTranscribe((pcm, language, prompt, opts) => client.transcribe(pcm, language, prompt, opts), control);

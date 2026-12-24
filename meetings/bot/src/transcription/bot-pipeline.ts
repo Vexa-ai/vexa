@@ -11,6 +11,7 @@ import {
   type Invocation, type Platform,
 } from '../config/index.js';
 import type { TranscriptSink } from '../orchestrator/ports.js';
+import type { SourceSound } from '../sources/port.js';
 import type { BotPipeline, Transcribe } from './lane.js';
 import { pinnedLanguage, type LanguageControl } from './language.js';
 import { createGmeetBotPipeline } from './lanes/per-channel.js';
@@ -33,20 +34,24 @@ export function hintKindForPlatform(platform: Platform | string): HintKind {
  *  keeps such a stretch whole. Google Meet keeps the lane default (channels rotate between people). */
 export const PER_TRACK_ONSET_GAP_MS = Number(process.env.VEXA_PER_TRACK_ONSET_GAP_MS || 2000);
 
-/** The per-channel lane's turn-onset gap for one platform; undefined keeps the lane default. */
-export function perChannelOnsetGapMs(platform: Platform | string): number | undefined {
+/** The per-channel lane's turn-onset gap: a source's channel is one person's, so it has the per-track gap; for a page
+ *  the platform decides, and undefined keeps the lane default. */
+export function perChannelOnsetGapMs(platform: Platform | string, sound?: SourceSound): number | undefined {
+  if (sound) return PER_TRACK_ONSET_GAP_MS;
   // A call's channel is one participant's own track too (#1783).
   return isPerTrackLanePlatform(platform) || platform === 'vexa_call' ? PER_TRACK_ONSET_GAP_MS : undefined;
 }
 
 /** The per-channel lane's tuning for one platform. Per-track capture (Zoom) stamps each frame at
  *  capture-callback time (#1774), so on a starved page consecutive frames are spaced wider than the
- *  audio they carry; the lane is told so and measures input gaps frame to frame. Google Meet keeps
- *  the configuration it is given, unchanged. */
+ *  audio they carry; the lane is told so and measures input gaps frame to frame. A source stamps each
+ *  frame with its true start and may leave out silence, so its gaps are read the same way. */
 export function perChannelLaneConfig(
   platform: Platform | string,
   config?: SpeakerStreamManagerConfig,
+  sound?: SourceSound,
 ): SpeakerStreamManagerConfig | undefined {
+  if (sound) return { ...config, callbackStampedFrames: true };
   if (hearsQuietVoice(platform)) return { quietVoice: true, ...config };
   return isPerTrackLanePlatform(platform) ? { ...config, callbackStampedFrames: true } : config;
 }
@@ -92,6 +97,9 @@ export function createBotPipeline(
     /** Per-channel lane: the participant identity behind a channel, carried in `speaker_key`. Given
      *  by a backend whose channels have one (meeting-backend.ts); absent for page channels. */
     channelKey?: (channel: number) => string;
+    /** How the sound comes when no page captures it (sources/port.ts). It alone then picks the lane and its
+     *  timing; the platform's name decides only for page capture. */
+    sound?: SourceSound;
   } = {},
 ): BotPipeline {
   const lane = createLane(inv, sink, opts);
@@ -108,7 +116,7 @@ function createLane(
   const stopBudgetMs = opts.stopBudgetMs ?? STOP_TRANSCRIBE_BUDGET_MS;
   const languageControl = opts.languageControl ?? languageControlFrom(inv);
   const transcribe = opts.transcribe ?? createTranscribe(inv, languageControl);
-  if (inv.platform === 'teams') {
+  if (inv.platform === 'teams' && !opts.sound) {
     return createTeamsBotPipeline(
       transcribe, sink, opts.onError, opts.createTeamsTranscriber, opts.onObservation, inv.botName, stopBudgetMs,
       () => pinnedLanguage(languageControl.get()),
@@ -116,16 +124,18 @@ function createLane(
   }
   // Zoom rides the per-channel (gmeet) lane per-track; Jitsi remains on the legacy mixed
   // segmenter (Teams returned above via its CSRC/GMeet lane).
-  if (isMixedLanePlatform(inv.platform) && !isPerTrackLanePlatform(inv.platform)) {
+  const mix = opts.sound === 'mix';
+  if (mix || (!opts.sound && isMixedLanePlatform(inv.platform) && !isPerTrackLanePlatform(inv.platform))) {
     return createMixedBotPipeline(
-      transcribe, sink, hintKindForPlatform(inv.platform),
+      transcribe, sink, mix ? 'dom-active' : hintKindForPlatform(inv.platform),
       () => pinnedLanguage(languageControl.get()), opts.onError, opts.createMixedTranscriber, opts.onObservation,
-      inv.botName, stopBudgetMs, hintIsVerdictFor(inv.platform),
+      inv.botName, stopBudgetMs, !mix && hintIsVerdictFor(inv.platform),
     );
   }
   return createGmeetBotPipeline(
     transcribe, sink, perChannelLaneConfig(inv.platform, opts.config?.byLanguage
-      ? { ...opts.config, language: () => pinnedLanguage(languageControl.get()) } : opts.config), opts.onError, perChannelOnsetGapMs(inv.platform),
+      ? { ...opts.config, language: () => pinnedLanguage(languageControl.get()) } : opts.config, opts.sound), opts.onError,
+    perChannelOnsetGapMs(inv.platform, opts.sound),
     stopBudgetMs, opts.reconfirmSec ?? reconfirmSecFromEnv(), opts.channelKey,
   );
 }

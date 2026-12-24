@@ -17,6 +17,8 @@ from vexa_meeting_api.machinery.infra.logs import log_event
 
 async def close_meeting(parts: CallbackParts, change: StatusChange, row: dict) -> dict:
     """Run every step; returns the meeting row as they left it."""
+    # First, on the row as this end wrote it: from here the meeting can be continued, and the row is the new run's.
+    row = await _forget_source(parts, change, row)
     row = await _flush_transcript(parts, change, row)
     await _drop_voice_note_stream(parts, row)
     await _end_call_room(parts, row)
@@ -116,6 +118,17 @@ async def _settle_bot_account(parts: CallbackParts, change: StatusChange, row: d
         return _taken(await _write_ended(parts, change, data), {**row, "data": data})
     except Exception as e:  # noqa: BLE001
         _warn("bot_account_terminal_failed", meeting_id=row.get("id"), error=type(e).__name__)
+        return row
+
+
+async def _forget_source(parts: CallbackParts, change: StatusChange, row: dict) -> dict:
+    """An official source hears that this run of its meeting is over. A row without one is left as it is."""
+    if parts.source_ended is None:
+        return row
+    try:
+        return await parts.source_ended(row, change.record.connection_id)
+    except Exception as e:  # noqa: BLE001
+        _warn("source_end_failed", meeting_id=row.get("id"), error=type(e).__name__)
         return row
 
 

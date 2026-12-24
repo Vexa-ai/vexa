@@ -15,7 +15,7 @@ import { uploadJoinFailureScreenshot } from './join/screenshot.js';
 import { runBrowserSession } from './session/browser-session.js';
 import { consoleLifecycleSink, wireControlPlane } from './wiring/control-plane.js';
 import { wireLanguage } from './wiring/language.js';
-import type { MeetingBackendFactory } from './wiring/meeting-backend.js';
+import type { MeetingBackendFactory } from './sources/port.js';
 import { wireMeetingHealth } from './wiring/meeting-health.js';
 import { wireSession } from './wiring/session-kind.js';
 import { closeEverything } from './wiring/teardown.js';

@@ -331,6 +331,26 @@
    ]
   },
   {
+   "key": "VEXA_JITSI_SERVERS",
+   "class": "defaulted",
+   "default": "",
+   "description": "self-hosted Jitsi servers whose videobridge may send a room's sound (source jitsi_bridge): a JSON list of {\"id\", \"owner_id\", \"host\", \"secret_sha256\", \"starts_by_itself\"}. owner_id is the user whose meetings they feed, secret_sha256 the hex SHA-256 of the secret the server presents, never the secret. An entry that cannot be read refuses the boot. Unset: every such call is refused",
+   "targets": [
+    "compose"
+   ]
+  },
+  {
+   "key": "VEXA_JITSI_BRIDGE_MAX_MESSAGES_PER_SEC",
+   "class": "defaulted",
+   "type": "integer",
+   "minimum": 0,
+   "default": "0",
+   "description": "most messages a second one Jitsi socket may send (close 4429 past it); one speaking participant sends about 50. 0: no limit",
+   "targets": [
+    "compose"
+   ]
+  },
+  {
    "key": "VEXA_NEXTCLOUD_HOSTS",
    "class": "defaulted",
    "default": "",

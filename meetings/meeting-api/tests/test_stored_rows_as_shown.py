@@ -209,6 +209,8 @@ NO_ROW = {
     ("GET", "/recordings/{recording_id}/hls/{name}"): "media bytes",
     ("GET", "/voice-notes/{native_meeting_id}/stream"): "426, use the websocket",
     ("WS", "/voice-notes/{native_meeting_id}/stream"): "takes audio in",
+    ("WS", "/jitsi-bridge/{server_id}/stream"): "takes a Jitsi server's sound in",
+    ("WS", "/jitsi-bridge/{server_id}/names"): "takes the names of a Jitsi room in",
     ("POST", "/voice-notes/recorder"): "a fixed instruction to open the recorder",
     ("POST", "/internal/recordings/upload"): _DOOR,
     ("POST", "/internal/users/{user_id}/erase"): "account delete, for identity: a count, no meeting content",

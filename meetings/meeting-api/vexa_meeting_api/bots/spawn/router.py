@@ -57,6 +57,7 @@ from vexa_meeting_api.bots.spawn.request_options import (
 from vexa_meeting_api.bots.spawn.request_target import check_address, read_body, read_target, resolve_target
 from vexa_meeting_api.bots.spawn.requested_notice import RequestedNotice
 from vexa_meeting_api.bots.spawn.shared_login import SharedLoginRefused, platform_is_off
+from vexa_meeting_api.bots.spawn.source import SourceGrantFailed, SourceRefused, offered, read_source
 from vexa_meeting_api.bots.spawn.steps import (
     CALL_PLATFORM, VOICE_NOTE_PLATFORM, construct_meeting_url, resolve_bot_account,
 )
@@ -72,6 +73,7 @@ def build_router(
     calls=None,
     bot_accounts=None,
     system_webhook_sink=None,
+    source_grants=None,
 ) -> APIRouter:
     """The bot-spawn routes over the injected ``MeetingRepo`` + ``RuntimeClient`` + authority ports."""
     router = APIRouter()
@@ -175,9 +177,14 @@ def build_router(
                 ),
             )
 
+        # An official source is used or refused, never replaced by a browser bot.
+        try:
+            source = read_source(body.get("source"), platform, offered(source_grants))
+        except SourceRefused as e:
+            raise HTTPException(status_code=422, detail=str(e))
         transcribe_enabled = resolve_transcribe_enabled(body.get("transcribe_enabled"))
         chat_notice, chat_stop_words = chat_consent_fields(
-            body.get("chat_notice"), body.get("chat_stop_words"), platform)
+            body.get("chat_notice"), body.get("chat_stop_words"), platform, source=source)
         chat_notice_first = chat_notice_first_field(body.get("chat_notice_first"), chat_notice)
         voice_agent_enabled = resolve_voice_agent_enabled(body.get("voice_agent_enabled"))
         participant_audio = resolve_participant_audio(
@@ -256,6 +263,8 @@ def build_router(
                     chat_notice_first=chat_notice_first,
                     chat_stop_words=chat_stop_words,
                     participant_audio=participant_audio,
+                    source={"kind": source} if source else None,
+                    source_grants=source_grants,
                 )
             except Exception:
                 # The room exists before the meeting does; a spawn refused or failed takes it away.
@@ -327,6 +336,8 @@ def build_router(
             raise HTTPException(status_code=503, detail=str(e), headers={"Retry-After": "5"})
         except (MaxBotsExceeded, QuotaExceeded) as e:
             raise HTTPException(status_code=429, detail=str(e) or "Bot concurrency limit reached")
+        except SourceGrantFailed as e:
+            raise HTTPException(status_code=502, detail={"code": e.code, "message": str(e)})
         except SpawnFailed as e:
             raise HTTPException(status_code=502, detail=str(e))
 

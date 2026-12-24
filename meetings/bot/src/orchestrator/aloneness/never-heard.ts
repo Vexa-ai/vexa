@@ -9,12 +9,13 @@ import { silenceAlonenessAdapter, type AlonenessAdapter } from './verdict.js';
 /** `capture.neverHeardWindowMs` in hot/settings.bounds.json: its default and its bounds. */
 export const NEVER_HEARD_WINDOW_MS = { default: 15 * 60 * 1000, min: 10 * 60 * 1000, max: 4 * 60 * 60 * 1000 } as const;
 
-/** Where the page's streams are mixed: the lanes on which a bot alone from the start hears nothing at all. */
+/** Where the page's streams are mixed: the lanes on which a bot alone from the start hears nothing at all. With an
+ *  official source that is so on every platform. */
 const PLATFORMS: readonly string[] = ['zoom', 'teams', 'jitsi'];
 
 /**
  * How long a bot that never heard anybody waits, counted from when it first began to listen. Undefined where the
- * ordinary silence window decides alone: on every other platform, and when the invocation brings its own window.
+ * ordinary silence window decides alone: on every other platform's page, and when the invocation brings its own window.
  *
  * Read when the meeting starts, after a launch's hot settings are in `env`. Never shorter than the ordinary window.
  */
@@ -24,9 +25,10 @@ export function resolveNeverHeardWindowMs(
   silenceWindowMs: number,
   env: NodeJS.ProcessEnv = process.env,
   warn: (message: string) => void = (message) => console.warn(`[bot] ${message}`),
+  officialSource = false,
 ): number | undefined {
   // An invocation's window that is no positive number was not taken, so the two differ.
-  if (!PLATFORMS.includes(platform) || silenceWindowMs === explicitEveryoneLeftTimeout) return undefined;
+  if (!(officialSource || PLATFORMS.includes(platform)) || silenceWindowMs === explicitEveryoneLeftTimeout) return undefined;
   const raw = env.BOT_NEVER_HEARD_WINDOW_MS?.trim();
   let windowMs: number = NEVER_HEARD_WINDOW_MS.default;
   if (raw) {

@@ -94,7 +94,8 @@ name on meet.jit.si (`MyRoom`), and `room@host` on any other deployment
 A password-protected room is joined by passing the optional `passcode` field. To make
 **calendar sync** recognize a self-hosted deployment's links, list its hostnames in the
 `VEXA_JITSI_HOSTS` env (comma-separated). On Jitsi speaker names come from the conference's own
-dominant-speaker signal.
+dominant-speaker signal. A server of your own can also send the sound itself, with no bot in the room:
+`"source": "jitsi_bridge"`, see [Official sources](/how-to/official-sources).
 
 A `meeting_url` must be an `https://` link on its platform's hosts: Google Meet on
 `meet.google.com`; Teams on `teams.microsoft.com`, `teams.live.com`, `teams.microsoft.us` or

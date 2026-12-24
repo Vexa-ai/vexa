@@ -17,12 +17,14 @@ from vexa_meeting_api.bots.spawn.steps.seat import seat_cap, take_seat
 from vexa_meeting_api.bots.spawn.steps.leave_times import hold_leave_times
 from vexa_meeting_api.bots.spawn.steps.bot_invocation import bot_invocation, bot_workload, meeting_token_seconds
 from vexa_meeting_api.bots.spawn.steps.launch import bot_redis_url, launch_workload
+from vexa_meeting_api.bots.spawn.steps.source_grant import forget_source, forget_source_of, grant_source
 from vexa_meeting_api.bots.spawn.steps.stop_fence import refuse_if_stopped, tear_down_if_stopped
 from vexa_meeting_api.bots.spawn.steps.response import started_response
 
 __all__ = [
     "CALL_PLATFORM", "SpawnRequest", "VOICE_NOTE_PLATFORM", "ask_authority", "bot_invocation",
-    "bot_redis_url", "bot_workload", "chat_the_bot_can_use", "choose_hot_launch", "construct_meeting_url", "hold_leave_times",
+    "bot_redis_url", "bot_workload", "chat_the_bot_can_use", "choose_hot_launch", "construct_meeting_url", "forget_source",
+    "forget_source_of", "grant_source", "hold_leave_times",
     "launch_workload", "meeting_link", "meeting_to_continue", "meeting_token_seconds", "participant_audio",
     "refuse_busy_session", "refuse_if_stopped",
     "resolve_bot_account", "resolve_teams_base_host", "run_facts", "seat_cap", "sign_in",

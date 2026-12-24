@@ -9,6 +9,7 @@ export {
   isPerTrackLanePlatform,
   type VoiceNote,
   type Call,
+  type OfficialSource,
   hintIsVerdictFor,
   type AutomaticLeave,
   type Invocation,

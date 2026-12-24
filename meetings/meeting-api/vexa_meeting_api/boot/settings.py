@@ -29,6 +29,8 @@ from vexa_meeting_api.machinery.infra.declared_settings import ConfigError, pref
 from vexa_meeting_api.machinery.infra.logs import log_event
 from vexa_meeting_api.machinery.infra.removed_config import warn_at_boot
 from vexa_meeting_api.outputs.recordings import DEFAULT_BUDGET_BYTES
+from vexa_meeting_api.platforms.jitsi_bridge.limits import RATE_ENV as JITSI_RATE_ENV, read_max_messages
+from vexa_meeting_api.platforms.jitsi_bridge.servers import ENV as JITSI_SERVERS_ENV, read_servers
 from vexa_meeting_api.schedule.calendar_sync.fetch import FEED_ALLOW_ENV, feed_allowance
 from vexa_meeting_api.schedule.calendar_sync.changeover import local_time_changeover
 
@@ -132,6 +134,7 @@ def read_settings(env: Mapping[str, str] = os.environ) -> Settings:
     check_meeting_host_allow(env)
     check_transcription_language(env)
     callback_secret = runtime_callback_secret(env)
+    check_jitsi_bridge(env)
     check_bot_hot_source()
     warn_at_boot()  # a variable this release does not read is named at every start
     return Settings(
@@ -203,6 +206,12 @@ def check_calendar_feed_allow(env: Mapping[str, str] = os.environ):
 def check_meeting_host_allow(env: Mapping[str, str] = os.environ):
     """``VEXA_MEETING_HOST_ALLOW``: the refusals of the calendar feed allowance."""
     return _parsed(meeting_host_allowance, env.get(MEETING_HOST_ALLOW_ENV) or "")
+
+
+def check_jitsi_bridge(env: Mapping[str, str] = os.environ) -> None:
+    """``VEXA_JITSI_SERVERS`` and its message limit: an entry that cannot be read refuses, or its server would be turned away in silence."""
+    _parsed(read_servers, env.get(JITSI_SERVERS_ENV) or "")
+    _parsed(read_max_messages, env.get(JITSI_RATE_ENV) or "")
 
 
 def check_calendar_changeover(env: Mapping[str, str] = os.environ):

@@ -91,6 +91,11 @@ def create_app(
     # A voice note's audio door (voice_notes): appends the frames a person streams to the note's
     # Redis stream. None → the in-memory writer (the in-process harness).
     voice_note_writer: Optional["object"] = None,
+    # The rooms a declared Jitsi server may send sound for, and the start of one by itself
+    # (platforms/jitsi_bridge). None → in this process, and nothing starts by itself.
+    jitsi_rooms: Optional["object"] = None,
+    jitsi_servers: Optional["object"] = None,       # None → read from the environment
+    jitsi_start_room: Optional["object"] = None,
     # A call's LiveKit server (calls.Calls): None → this deployment has no calls, and
     # POST /bots {"platform": "vexa_call"} answers 503 calls_not_deployed.
     calls: Optional["object"] = None,
@@ -99,6 +104,8 @@ def create_app(
     # signed-out hook. None → one with no broker (every bot-account route answers 409) over the
     # runtime below and an in-memory session store.
     bot_accounts: Optional["object"] = None,
+    # The official sources this deployment can prepare for a meeting, by kind (bots/spawn/source.py).
+    source_grants: Optional[dict] = None,
     # the heartbeats and the backlog of the background loops. None → /health leaves the pipeline out.
     pipeline_watch: Optional[health.PipelineWatch] = None,
     # asks the database one short question, raising when it does not answer. None → /ready leaves it out.
@@ -225,6 +232,11 @@ def create_app(
         async def _call_ended(meeting_row):
             await end_call_room(calls, meeting_row)
 
+    from vexa_meeting_api.bots.spawn.steps import forget_source
+
+    async def _source_ended(meeting_row: dict, run: str) -> dict:
+        return await forget_source(meeting_repo, source_grants, meeting_row, run=run)
+
     # --- lifecycle: bot lifecycle callbacks + FSM (lifecycle.v1), PERSISTED to the meeting row ---
     sink = LifecycleSink(store=meeting_store if meeting_store is not None else MeetingStore())
     app.state.lifecycle_sink = sink
@@ -257,6 +269,7 @@ def create_app(
         bot_account_terminal=bot_accounts.on_terminal,
         meeting_ended=_meeting_ended,
         call_ended=_call_ended,
+        source_ended=_source_ended,
         runtime=runtime,
     )
 
@@ -280,6 +293,7 @@ def create_app(
         calls=calls,
         bot_accounts=bot_accounts,
         system_webhook_sink=system_webhook_sink,
+        source_grants=source_grants,
     ))
 
     # --- user-stop: DELETE /bots/{platform}/{native_meeting_id} (bots/lifecycle/stop over redis) ---
@@ -423,6 +437,13 @@ def create_app(
     # --- voice notes: POST /voice-notes/recorder — the MCP tool record_voice_note (#1783) ---
     from vexa_meeting_api.outputs.voice_notes import build_recorder_router as _build_voice_note_recorder_router
     app.include_router(_build_voice_note_recorder_router())
+
+    # --- jitsi bridge: a declared Jitsi server sends a room's sound, and the names in it ---
+    from vexa_meeting_api.platforms import jitsi_bridge as _jitsi
+    from vexa_meeting_api.platforms.jitsi_bridge.door import Door as _JitsiDoor
+    app.include_router(_jitsi.build_router(_JitsiDoor(
+        servers=_jitsi.servers_from_env() if jitsi_servers is None else jitsi_servers, rooms=jitsi_rooms or _jitsi.InMemoryExpectedRooms(),
+        writer=voice_note_writer, start_room=jitsi_start_room)))
 
     # --- upload: POST /meetings/upload — a recording becomes a meeting (#1694) ---
     from functools import partial

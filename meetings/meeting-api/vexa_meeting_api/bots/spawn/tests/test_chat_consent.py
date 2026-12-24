@@ -155,6 +155,14 @@ def test_post_bots_bad_chat_consent_is_422_and_spawns_nothing(monkeypatch):
     assert runtime.specs == []
 
 
+@pytest.mark.parametrize("notice, words", [(NOTICE, None), (None, ["stop"])])
+def test_an_official_source_cannot_tell_the_room_through_the_chat(notice, words):
+    with pytest.raises(HTTPException) as refused:
+        chat_consent_fields(notice, words, "google_meet", source="invented_source")
+    assert refused.value.status_code == 422
+    assert chat_consent_fields(None, None, "google_meet", source="invented_source") == (None, None)
+
+
 async def test_a_continued_run_says_again_whether_the_notice_came_first():
     from vexa_meeting_api.bots.spawn import request_bot
 

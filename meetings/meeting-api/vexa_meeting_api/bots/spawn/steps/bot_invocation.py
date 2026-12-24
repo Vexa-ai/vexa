@@ -79,6 +79,7 @@ def bot_invocation(ask: SpawnRequest, *, meeting_id: int, session_uid: str, redi
         **_sign_in(ask, signed_in, session_uid),
         voice_note=_voice_note(ask, meeting_id) if ask.is_voice_note else None,
         call=ask.call_invocation if ask.is_call else None,
+        source=ask.source,
     )
 
 

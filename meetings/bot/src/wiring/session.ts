@@ -49,7 +49,7 @@ export interface WiredSession {
 export function engineFor(
   inv: Invocation,
   parts: SessionParts,
-  opts: Pick<NonNullable<Parameters<typeof createBotPipeline>[2]>, 'onObservation' | 'channelKey'> & {
+  opts: Pick<NonNullable<Parameters<typeof createBotPipeline>[2]>, 'onObservation' | 'channelKey' | 'sound'> & {
     /** Wraps the speech-to-text call (the deaf-lane watch). */
     watch?: (t: Transcribe) => Transcribe;
     /** When it closes, nothing more is sent to be transcribed. */

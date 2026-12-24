@@ -13,12 +13,14 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from vexa_meeting_api import create_app
 from vexa_meeting_api.boot.background import attach_background_loops
+from vexa_meeting_api.boot.official_sources import official_sources
 from vexa_meeting_api.boot.parts import BootParts
 from vexa_meeting_api.boot.settings import Settings, read_settings
 from vexa_meeting_api.boot.status_frames import entry_publisher
 from vexa_meeting_api.bots.authority import build_service_authority_from_env
 from vexa_meeting_api.bots.bot_accounts import build_bot_accounts_from_env
 from vexa_meeting_api.bots.commands import ActResults
+from vexa_meeting_api.bots.spawn.bot_context import bot_context_fetcher
 from vexa_meeting_api.bots.spawn.sql.meeting_repo import SqlAlchemyMeetingRepo
 from vexa_meeting_api.bots.spawn.workload_redis import BOT_REDIS_USER_SLACK_S, BotRedisUsers
 from vexa_meeting_api.bots.workloads.http import HttpRuntimeClient, runtime_caller_headers
@@ -70,6 +72,13 @@ def build_production_app(settings: Optional[Settings] = None):
         identity_url=creds.identity_url, internal_secret=creds.internal_secret,
         publish=entry_publisher(redis))
 
+    audio_writer = RedisAudioStreamWriter(redis)
+    official = official_sources(
+        redis=redis, repo=meeting_repo, runtime=runtime, audio_writer=audio_writer,
+        bot_context=bot_context_fetcher(creds.identity_url, creds.internal_secret),
+        spawn={"authority": authority, "token_secret": creds.token_secret, "redis_url": stores.redis_url,
+               "redis_grant": bot_redis.grant if bot_redis is not None else None})
+
     watch = PipelineWatch(
         redis=redis, stream=STREAM_NAME, group=CONSUMER_GROUP,
         tick_stale_s=settings.loops.pipeline_tick_stale,
@@ -97,7 +106,11 @@ def build_production_app(settings: Optional[Settings] = None):
         internal_secret=creds.internal_secret,
         bot_redis=bot_redis,
         runtime_callback_token=creds.runtime_callback_secret,
-        voice_note_writer=RedisAudioStreamWriter(redis),
+        voice_note_writer=audio_writer,
+        source_grants=official.grants,
+        jitsi_rooms=official.jitsi_rooms,
+        jitsi_servers=official.jitsi_servers,
+        jitsi_start_room=official.jitsi_start_room,
         calls=Calls.from_env(),
         bot_accounts=bot_accounts,
         pipeline_watch=watch,

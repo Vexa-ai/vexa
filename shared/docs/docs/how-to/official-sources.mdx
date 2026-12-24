@@ -1,0 +1,35 @@
+---
+title: "Use a platform's official way in"
+description: "Take a meeting's sound from the platform itself instead of from a browser guest."
+---
+
+A Vexa bot normally joins as a guest in a browser. A platform may also offer a way of its own. Each is off until its
+settings are made. You ask for one by name; Vexa uses it or refuses the request, and never sends a browser guest instead.
+
+| `source` | Platform | What it is | Who turns it on | Tried with a real server |
+|---|---|---|---|---|
+| `jitsi_bridge` | your own Jitsi | the Jitsi server sends each person's sound; nobody joins | the operator and the Jitsi administrator | not proven |
+
+> **Not proven** means: tested against a stand-in made from the platform's published documentation, and never yet with a
+> real server. Try yours on a test meeting first.
+
+```sh
+curl -X POST "$API/bots" -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
+  -d '{"meeting_url": "https://meet.example.org/weekly", "source": "jitsi_bridge"}'
+```
+
+A source this installation does not offer answers `422`. A source that cannot be prepared for this meeting answers `502`
+with one fixed word, such as `jitsi_server_not_declared`.
+
+## Tell the people in the meeting
+
+No participant appears and Jitsi shows no notice. You are responsible for telling people that their words are
+transcribed, and for having their consent where the law asks for it. The chat notice and the chat stop words need a bot
+in the room, so a request that names them together with this source is refused.
+
+## Your own Jitsi server
+
+Set `VEXA_JITSI_SERVERS`, a list of servers with the user each belongs to and the SHA-256 of its secret. The Jitsi
+administrator points the server at Vexa and installs one small module that sends the names. The steps for both are in
+[the bridge's page](https://github.com/Vexa-ai/vexa/tree/main/meetings/meeting-api/vexa_meeting_api/platforms/jitsi_bridge).
+End-to-end encrypted rooms cannot be transcribed.

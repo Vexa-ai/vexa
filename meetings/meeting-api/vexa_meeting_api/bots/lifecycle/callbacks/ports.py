@@ -86,6 +86,8 @@ VoiceNoteDrop = Callable[[int], Awaitable[Any]]
 CallEnded = Callable[[dict], Awaitable[Any]]
 #: What to merge into a meeting whose bot found its saved account signed out, or None.
 BotAccountTerminal = Callable[[dict, Optional[str]], Awaitable[Optional[dict]]]
+#: Tells an official source that a run (its session id) of its meeting is over; answers the row without the mark.
+SourceEnded = Callable[[dict, str], Awaitable[dict]]
 #: Finishes a delete that waited for the meeting's end: (user id, meeting id).
 MeetingEnded = Callable[[Any, int], Awaitable[Any]]
 
@@ -114,6 +116,7 @@ class CallbackParts:
     bot_account_terminal: Optional[BotAccountTerminal] = None
     meeting_ended: Optional[MeetingEnded] = None
     call_ended: Optional[CallEnded] = None
+    source_ended: Optional[SourceEnded] = None
     runtime: Optional[Workloads] = None
     recent: RecentEnvelopes = field(default_factory=RecentEnvelopes)
     #: Sends nothing waits on, held so that they are not collected before they finish.

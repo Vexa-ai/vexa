@@ -729,7 +729,7 @@ NO_CREDENTIAL = {
     "Invocation.language", "Invocation.task", "Invocation.transcriptionServiceUrl", "Invocation.transcriptionModel",
     "Invocation.recordingUploadUrl", "Invocation.defaultAvatarUrl", "Invocation.userdataS3Path", "Invocation.sessionWritebackUrl",
     "Invocation.sessionRestoreUrl", "Invocation.s3Endpoint", "Invocation.s3Bucket",
-    "Invocation.chatNotice",
+    "Invocation.chatNotice", "Source.kind",
     # a browser session's id opens nothing: each route asks for its owner, its token or a ticket as well
     "BrowserSignin.session_id", "BrowserSignin.save_url", "BrowserVerify.session_id", "BrowserVerify.restore_url",
     "BrowserVerify.result_url", "BrowserVerdict.detail"}

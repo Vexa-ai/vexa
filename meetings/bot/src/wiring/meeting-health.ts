@@ -15,8 +15,12 @@ import {
   createRetainedContextCollector, retainsParticipants, type RetainedContextCollector,
 } from '../orchestrator/retained-context.js';
 import {
-  createSttFaultReporter, describeGaps, mergeDegraded, transcriptGapsReport, type BotPipeline, type SttFaultReporter,
+  createSttFaultReporter, describeGaps, mergeDegraded, transcriptGapsReport, type BotPipeline, type MissingRange,
+  type SttFaultReporter,
 } from '../transcription/index.js';
+
+/** A source that flaps must not grow the list without end; the terminal event carries fewer anyway. */
+const MAX_SOURCE_GAPS = 500;
 
 export interface MeetingHealth {
   activity: RemoteAudioActivityTap;
@@ -32,6 +36,8 @@ export interface MeetingHealth {
   setCaptureRepair(restart: () => void): void;
   /** Where to read whether the bot entered the call a second time, and why. */
   setSecondEntry(read: () => SecondEntryReport | undefined): void;
+  /** Sound the source says it lost before it reached the lane. */
+  recordGap(range: MissingRange): void;
   /** What degraded the meeting, for the terminal event: a recording that holds nothing, the speech-to-text faults, and
    *  every stretch of audio a lane will never transcribe. */
   degraded(recording?: { report(): Record<string, unknown> | undefined }): Record<string, unknown> | undefined;
@@ -47,12 +53,13 @@ export function wireMeetingHealth(inv: Invocation, env: NodeJS.ProcessEnv): Meet
   }) : undefined;
   const activity = createRemoteAudioActivityTap();
   let engine: BotPipeline | undefined;
+  const sourceGaps: MissingRange[] = [];
   let restartCapture: (() => void) | undefined;
   let secondEntry: () => SecondEntryReport | undefined = () => undefined;
 
   const aloneSilenceWindowMs = resolveAloneSilenceWindowMs(inv.automaticLeave?.everyoneLeftTimeout, env);
   const neverHeardWindowMs = resolveNeverHeardWindowMs(
-    inv.platform, inv.automaticLeave?.everyoneLeftTimeout, aloneSilenceWindowMs, env);
+    inv.platform, inv.automaticLeave?.everyoneLeftTimeout, aloneSilenceWindowMs, env, undefined, !!inv.source);
   const aloneness = createSilenceAlonenessSource({
     activity,
     windowMs: aloneSilenceWindowMs,
@@ -77,8 +84,9 @@ export function wireMeetingHealth(inv: Invocation, env: NodeJS.ProcessEnv): Meet
     setEngine(e) { engine = e; },
     setCaptureRepair(restart) { restartCapture = restart; },
     setSecondEntry(read) { secondEntry = read; },
+    recordGap(range) { if (sourceGaps.length < MAX_SOURCE_GAPS) sourceGaps.push(range); },
     degraded(recording) {
-      const ranges = engine?.missingRanges?.() ?? [];
+      const ranges = [...(engine?.missingRanges?.() ?? []), ...sourceGaps];
       const line = describeGaps(ranges);
       if (line) console.error(line);
       const again = secondEntry();

@@ -32,6 +32,16 @@
         "screenShareAudio": { "type": "boolean", "default": true, "description": "policy: also transcribe the audio of a screen a participant shares (a tab or video with sound), as its own channel named \"<participant> (shared screen)\"; false ⇒ that track is never read (CALL_TRANSCRIBE_SHARED_SCREEN)" }
       }
     },
+    "Source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "description": "An official source: the platform itself hands over the meeting's sound, names and events, and no browser opens. Absent: the bot joins as before. A bot whose image has no code for `kind` ends the meeting `failed`; it never joins another way instead",
+      "properties": {
+        "kind": { "type": "string", "pattern": "^[a-z][a-z0-9_]{2,31}$", "description": "which source, for example `jitsi_bridge`" },
+        "grant": { "type": "object", "description": "SECRET — what this one meeting needs to reach the source (an address, a signature, a short-lived token). Its shape belongs to the source's own code. It never holds an app's secret or a refresh token. Placeholder in goldens" }
+      }
+    },
     "AutomaticLeave": {
       "type": "object",
       "additionalProperties": false,
@@ -65,6 +75,7 @@
         "nativeMeetingId": { "type": "string" },
         "voiceNote": { "$ref": "#/$defs/VoiceNote" },
         "call": { "$ref": "#/$defs/Call" },
+        "source": { "$ref": "#/$defs/Source", "description": "sent only for a meeting that uses an official source; a bot that predates the field refuses an invocation that carries it" },
         "token": { "type": "string", "description": "SECRET — the session's MeetingToken and the bot's only credential: an HS256 token meeting-api mints per spawn, bound to this session's connectionId (claim session_uid). It is the transport bearer, `Authorization: Bearer <token>`, at four doors: every lifecycle.v1 event the bot POSTs to meetingApiCallbackUrl, every upload to recordingUploadUrl, an authenticated bot's session-profile.v1 write-back to sessionWritebackUrl, and its restore from sessionRestoreUrl; meeting-api refuses it for any other session, and requires its exp, aud and scope. Required by a meeting-api from v0.13.2: a bot that sends no bearer is refused (401). Placeholder in goldens" },
         "connectionId": { "type": "string" },
         "meeting_id": { "type": "integer" },

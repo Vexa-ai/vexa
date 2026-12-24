@@ -31,10 +31,11 @@ class RunFacts:
 def run_facts(ask: SpawnRequest, *, language: dict, provider: Optional[str], authority: dict, signed_in: SignIn,
               hot: HotChoice, bot_context: dict, chat_unavailable: Optional[list] = None,
               leave_times_held: Optional[dict] = None, participant_audio: Optional[dict] = None) -> RunFacts:
-    """The run's facts, with the Meet respawn budget when this first start may have one."""
+    """The run's facts, with the Meet respawn budget when this first start may have one. A start with an
+    official source never has: the next bot would be a browser nobody asked for."""
     respawn = _respawn()
     block = None
-    if ask.respawn_of is None and not ask.no_page and respawn.qualifies(
+    if ask.respawn_of is None and not ask.no_page and ask.source is None and respawn.qualifies(
             ask.platform, signed_in.authenticated, hot.record):
         block = respawn.initial_block({k: getattr(ask, k) for k in respawn.SPAWN_FIELDS},
                                       rule=(bot_context or {}).get(respawn.POLICY_KEY),
@@ -60,6 +61,8 @@ def new_row(ask: SpawnRequest, facts: RunFacts, constructed_url: Optional[str]) 
         data["voice_note"] = {"max_duration_sec": ask.voice_note_max_sec}
     if not ask.no_page:
         data["leave_times"] = recorded_leave_times(ask)
+    if ask.source is not None:
+        data["source"] = ask.source["kind"]
     if (longest := _longest(ask)) is not None:
         data["max_bot_time"] = longest
     if facts.leave_times_held:
@@ -137,6 +140,7 @@ def continued_row(ask: SpawnRequest, facts: RunFacts, reused: dict) -> dict:
         "voice_agent_enabled": True if ask.voice_agent_enabled else None,
         "leave_times": recorded_leave_times(ask),
         "max_bot_time": _longest(ask),
+        "source": ask.source["kind"] if ask.source is not None else None,
         "leave_times_held": facts.leave_times_held,
         "chat_notice_first": ask.chat_notice_first or None,
         "chat_unavailable": facts.chat_unavailable,

@@ -94,6 +94,9 @@ OPEN_ROUTES: FrozenSet[RouteKey] = frozenset({
     # sockets: the route itself refuses, with the close code its client knows
     ("GET", "/bot-accounts/sessions/{session_id}/vnc"),
     ("GET", "/voice-notes/{native_meeting_id}/stream"),
+    # a declared Jitsi server, which proves itself with its own secret (platforms/jitsi_bridge)
+    ("GET", "/jitsi-bridge/{server_id}/stream"),
+    ("GET", "/jitsi-bridge/{server_id}/names"),
 })
 
 NO_IDENTITY = "This endpoint needs a signed identity"

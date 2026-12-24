@@ -138,6 +138,7 @@ def build_invocation(
     chat_stop_words: Optional[list[str]] = None,
     participant_audio: Optional[dict] = None,
     voice_agent_enabled: Optional[bool] = None,
+    source: Optional[dict] = None,
 ) -> dict:
     """Assemble the bot's ``invocation.v1`` Invocation (the parent's ``BOT_CONFIG``).
 
@@ -226,6 +227,9 @@ def build_invocation(
         # `voice_agent_enabled: true`. None (absent) is stripped, so an unarmed bot's invocation is
         # byte-identical to one from before the flag was wired.
         "voiceAgentEnabled": voice_agent_enabled,
+        # An official source and what this one meeting needs to reach it (source.py). None is stripped, so a
+        # browser bot's invocation is as before.
+        "source": source,
     }
     # `meetingUrl` is required and nullable: a voice note has nothing to join and says so with null,
     # and neither has a discord voice channel (NO_MEETING_URL_PLATFORMS).

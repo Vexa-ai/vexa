@@ -265,10 +265,11 @@ class SqlMeetingRows:
             await db.refresh(m)
             return _row_to_dict(m)
 
-    async def merge_meeting_data(self, meeting_id: int, patch: dict, *, quiet: bool = False) -> None:
+    async def merge_meeting_data(self, meeting_id: int, patch: dict, *, quiet: bool = False,
+                                 only_if: Optional[dict] = None) -> None:
         """Merge ``patch`` into ``meeting.data`` (a ``None`` value REMOVES the key) — the sweep's
         error/backoff stamping primitive. Row-locked; a missing row is a no-op. ``quiet`` leaves
-        ``updated_at`` as it was."""
+        ``updated_at`` as it was. ``only_if``: nothing is written unless ``data`` still holds these values."""
         async with self._session_factory() as db:
             meeting = (await db.execute(
                 select(Meeting).where(Meeting.id == meeting_id).with_for_update()
@@ -276,6 +277,8 @@ class SqlMeetingRows:
             if meeting is None:
                 return
             data = dict(meeting.data) if isinstance(meeting.data, dict) else {}
+            if any(data.get(key) != value for key, value in (only_if or {}).items()):
+                return
             meeting.data = merge_data(data, patch)
             flag_modified(meeting, "data")
             if quiet and meeting.updated_at is not None:
