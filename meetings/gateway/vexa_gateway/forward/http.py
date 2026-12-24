@@ -123,7 +123,7 @@ class Forwarder:
         if isinstance(opened, Response):
             return opened
         if opened.is_event_stream:
-            return StreamingResponse(opened.body(), headers={"Content-Type": "text/event-stream", **UNBUFFERED})
+            return opened.streaming(headers={"Content-Type": "text/event-stream", **UNBUFFERED})
         return await opened.buffered("application/json")
 
     async def _open(self, method: str, url: str, request: Request, headers: dict, *, content=None,
@@ -171,15 +171,37 @@ class _Opened:
     def relayed(self, default_type: str, keep: Tuple[str, ...], extra: Optional[dict] = None) -> Response:
         """The answer under its own status and type, streamed."""
         headers = self._upstream.headers
-        return StreamingResponse(self.body(), status_code=self._upstream.status_code,
-                                 media_type=headers.get("content-type") or default_type,
-                                 headers={**_kept(headers, keep), **(extra or {})})
+        return self.streaming(status_code=self._upstream.status_code,
+                              media_type=headers.get("content-type") or default_type,
+                              headers={**_kept(headers, keep), **(extra or {})})
+
+    def streaming(self, **kwargs) -> StreamingResponse:
+        """The body as a streamed answer that closes the upstream stream however the answer ends."""
+        return _ClosingStream(self._stack, self.body(), **kwargs)
 
     async def buffered(self, default_type: str) -> Response:
         """The answer read to its end."""
         content = b"".join([chunk async for chunk in self.body()])
         return Response(content=content, status_code=self._upstream.status_code,
                         media_type=self._upstream.headers.get("content-type") or default_type)
+
+
+class _ClosingStream(StreamingResponse):
+    """A streamed answer that closes its upstream stream when it ends, sent or not.
+
+    A client that leaves before the first piece is sent ends the answer before ``body`` starts, so ``body``
+    alone would never close the stream.
+    """
+
+    def __init__(self, stack: AsyncExitStack, content, **kwargs) -> None:
+        super().__init__(content, **kwargs)
+        self._stack = stack
+
+    async def __call__(self, scope, receive, send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            await self._stack.aclose()
 
 
 async def _until_connected(send: Callable[[], Awaitable[T]]) -> T:
