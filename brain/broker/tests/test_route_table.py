@@ -151,6 +151,8 @@ SENDERS = re.compile(r"(?i)(smtplib|smtp[-_]credential|sendMessage|api\.telegram
 #: Lines that keep reading data the deleted routes left behind (the sealed metadata schema, the
 #: contract's provider names).
 ALLOWED = {
+    # the module's own words on what it no longer has
+    "app.py": {"calendar events, Git, bot-account and model-key hand-outs) is deleted."},
     # the start-up probe every service shares: the name of the setting that holds a model's name, not a sender's key
     "config_preflight.py": {'key = spec.get("payload_model_key")',
                             "The audio asks for the model the consumer will ask for: ``payload_model_key``'s value when set,",
