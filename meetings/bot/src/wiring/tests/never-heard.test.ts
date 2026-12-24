@@ -4,10 +4,15 @@
  * Run: tsx src/wiring/tests/never-heard.test.ts
  */
 import { mock } from 'node:test';
-import type { Invocation } from '../../config/index.js';
+import type { CompletionReason, Invocation } from '../../config/index.js';
+import type { LifecycleReporter } from '../../orchestrator/lifecycle-reporter.js';
+import type { JoinDriver } from '../../orchestrator/ports.js';
+import type { Deferred } from '../../orchestrator/run.js';
 import { applyHotConfig, readSettingBounds } from '../../hot/env.js';
 import { NEVER_HEARD_WINDOW_MS } from '../../orchestrator/aloneness/index.js';
 import { deriveMaxActiveMs } from '../../orchestrator/index.js';
+import { runActivePhase } from '../../orchestrator/active-phase.js';
+import { noopPipeline } from '../../orchestrator/tests/test-doubles.js';
 import { wireMeetingHealth, type MeetingHealth } from '../meeting-health.js';
 
 let failed = 0;
@@ -135,6 +140,48 @@ const cap = (env: NodeJS.ProcessEnv): number => {
 const caps = [cap({}), cap({ BOT_NEVER_HEARD_WINDOW_MS: '14400000' }),
   cap({ BOT_NEVER_HEARD_WINDOW_MS: '14400000', BOT_MAX_ACTIVE_MS: '3600000' })];
 check('the never-heard wait neither lengthens nor shortens the longest time in a meeting', caps.join() === '240,240,60', caps.join());
+
+/** Why an empty Zoom meeting ended and after how many minutes, with the cap and the never-heard wait both armed. */
+async function ending(capture: unknown): Promise<string> {
+  mock.timers.enable({ apis: ['Date', 'setInterval', 'setTimeout'], now: 1_000_000 });
+  const log = mock.method(console, 'log', () => {});
+  try {
+    const env: NodeJS.ProcessEnv = { VEXA_BOT_HOT_CONFIG: JSON.stringify({ schema: 'bot-hot.v1', settings: { capture } }) };
+    applyHotConfig(env, () => {});
+    const inv = { platform: 'zoom', botName: 'b' } as unknown as Invocation;
+    const health = wireMeetingHealth(inv, env);
+    let resolve!: (reason: CompletionReason) => void;
+    const promise = new Promise<CompletionReason>((r) => { resolve = r; });
+    const start = Date.now();
+    let ended: string | undefined;
+    const phase = runActivePhase(
+      { emit: async () => {} } as unknown as LifecycleReporter,
+      { join: { onRemoval: () => () => {} } as unknown as JoinDriver, pipeline: noopPipeline(), aloneness: health.aloneness },
+      { promise, resolve } as Deferred<CompletionReason>, 'key',
+      { maxActiveMs: deriveMaxActiveMs(inv, health.aloneSilenceWindowMs, env) },
+    ).then((r) => {
+      if (!r.failed) { ended = `${r.reason} at ${Math.round((Date.now() - start) / MINUTE)}`; r.release(); }
+    });
+    health.activity.ready();
+    for (let i = 0; i < 5; i++) await Promise.resolve();                    // the engine started, aloneness is watched
+    while (ended === undefined && Date.now() - start < 300 * MINUTE) {
+      health.activity.observeStreamPresence?.(0);
+      mock.timers.tick(STEP);
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    }
+    if (ended !== undefined) await phase;
+    health.stop();
+    return ended ?? 'never';
+  } finally { log.mock.restore(); mock.timers.reset(); }
+}
+const HOUR = 60 * MINUTE;
+for (const [name, capture, want] of [
+  ['a cap shorter than the never-heard wait ends the meeting first', { maxActiveMs: HOUR, neverHeardWindowMs: 2 * HOUR }, 'max_bot_time_exceeded at 60'],
+  ['a cap longer than it does not', { maxActiveMs: 3 * HOUR, neverHeardWindowMs: 2 * HOUR }, 'left_alone at 120'],
+] as const) {
+  const got = await ending(capture);
+  check(name, got === want, got);
+}
 
 const row = readSettingBounds().capture.neverHeardWindowMs;
 check('the table and the code hold the same default and bounds, and the setting is hot',
