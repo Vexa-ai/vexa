@@ -237,14 +237,14 @@ def test_a_screen_recording_kept_only_as_a_playlist_is_refused_with_what_to_do(a
 
 
 def test_a_playlist_beside_the_same_picture_in_one_file_is_left_out(a):
-    key = f"recordings/{OWNER}/555000111222/sess-1/video/master.webm"
-    a.storage.blobs[key] = b"\x1a\x45\xdf\xa3" + b"\x00" * 64
-    _add_media(a, PLAYLIST, {"id": 3, "type": "video", "format": "webm", "storage_path": key,
+    key = f"recordings/{OWNER}/555000111222/sess-1/video/master.mp4"
+    a.storage.blobs[key] = b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 64
+    _add_media(a, PLAYLIST, {"id": 3, "type": "video", "format": "mp4", "storage_path": key,
                              "duration_seconds": 450.0, "chunk_count": 0, "is_final": True})
     r = _export(a, a.mid)
     assert r.status_code == 200, r.text
     assert sorted(n for n in _parts(r.content) if n.startswith("media/")) == [
-        "media/recording-1-audio.wav", "media/recording-2-video.webm"]
+        "media/recording-1-audio.wav", "media/recording-2-video.mp4"]
 
 
 def test_an_import_grants_access_to_nobody_but_the_importer(a, b):
