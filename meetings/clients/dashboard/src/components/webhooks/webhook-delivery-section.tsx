@@ -48,7 +48,11 @@ export function WebhookDeliverySection({ meetingId }: WebhookDeliverySectionProp
                   <span
                     className={cn(
                       "w-2 h-2 rounded-full",
-                      attempt.success ? "bg-emerald-400" : "bg-red-400"
+                      attempt.success
+                        ? "bg-emerald-400"
+                        : attempt.response_status !== null
+                          ? "bg-red-400"
+                          : "bg-muted-foreground/50"
                     )}
                   />
                   <div>
@@ -76,18 +80,20 @@ export function WebhookDeliverySection({ meetingId }: WebhookDeliverySectionProp
                       "inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium",
                       attempt.success
                         ? "bg-emerald-900/30 text-emerald-300"
-                        : "bg-red-900/30 text-red-300"
+                        : attempt.response_status !== null
+                          ? "bg-red-900/30 text-red-300"
+                          : "bg-muted text-muted-foreground"
                     )}
                   >
-                    {attempt.response_status ?? "timeout"}
+                    {attempt.response_status ?? attempt.outcome ?? "no answer"}
                   </span>
-                  <p className="text-[11px] text-muted-foreground mt-0.5">
-                    {attempt.response_time_ms
-                      ? attempt.response_time_ms >= 1000
+                  {typeof attempt.response_time_ms === "number" && (
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      {attempt.response_time_ms >= 1000
                         ? `${(attempt.response_time_ms / 1000).toFixed(1)}s`
-                        : `${attempt.response_time_ms}ms`
-                      : "30s"}
-                  </p>
+                        : `${attempt.response_time_ms}ms`}
+                    </p>
+                  )}
                 </div>
               </div>
             ))}

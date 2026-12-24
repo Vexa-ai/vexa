@@ -48,7 +48,8 @@ function StatusDot({ status }: { status: WebhookDeliveryStatus }) {
 }
 
 function StatusBadge({ code }: { code: number | null }) {
-  if (code === null) return <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-red-900/30 text-red-300">timeout</span>;
+  // No HTTP answer is recorded; the row's outcome says what happened to the send.
+  if (code === null) return <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-muted text-muted-foreground">no answer</span>;
   const isSuccess = code >= 200 && code < 300;
   return (
     <span
@@ -63,7 +64,7 @@ function StatusBadge({ code }: { code: number | null }) {
 }
 
 function formatResponseTime(ms: number | null): string {
-  if (ms === null) return "30s";
+  if (ms === null) return "";
   if (ms >= 1000) return `${(ms / 1000).toFixed(1)}s`;
   return `${ms}ms`;
 }

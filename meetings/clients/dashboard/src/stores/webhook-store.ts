@@ -34,6 +34,8 @@ export interface WebhookDeliveryAttempt {
   response_status: number | null;
   response_time_ms: number | null;
   success: boolean;
+  /** The ledger's named outcome, such as delivered, blocked or queued. */
+  outcome?: string;
 }
 
 export interface WebhookStats {
