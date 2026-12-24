@@ -1,7 +1,8 @@
 """The gateway's own rows. They forward nothing.
 
 ``/health`` is the load balancer's probe, ``/status`` the public word on maintenance, ``/version`` the running
-release; none of them takes a key. ``/auth/me`` tells a key what it is.
+release; none of them takes a key. ``/auth/me`` tells a key what it is. ``/internal/mcp/taint`` answers the
+MCP server of the version before.
 """
 from __future__ import annotations
 
@@ -62,3 +63,15 @@ def register(app: FastAPI, admission: Admission, maintenance: MaintenanceCache) 
             "is_admin": reported_admin(user, delegated=delegated),
             "admin_account": reported_admin_account(user, delegated=delegated),
         }
+
+    # Kept for an MCP server of the version before, during an upgrade or a way back; it goes with 0.16.
+    # That server withholds a tool's answer until this row says that a person's own key has nothing to mark.
+    @app.post("/internal/mcp/taint", include_in_schema=False)
+    async def mcp_taint(request: Request):
+        api_key = request.headers.get("x-api-key")
+        user, refusal = await admission.resolve(api_key)
+        if refusal is not None:
+            return refusal
+        if is_delegated(api_key, user):   # nothing is marked here, so a worker is never told that it was
+            return delegated_route_response()
+        return {"marked": False, "state": "none"}

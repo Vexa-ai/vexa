@@ -58,7 +58,7 @@ meetings/gateway/
 │   ├── app.py                create_app: puts the parts together; refuses to start with a route that has no row
 │   ├── ports.py              what the Gateway needs from outside, as interfaces: Identity, the services behind it, the bus
 │   ├── adapters.py           the real clients behind the ports, and the production app wired from the environment
-│   ├── routes.v1.json        the Gateway's own rows: /health, /status, /version, /auth/me
+│   ├── routes.v1.json        the Gateway's own rows: /health, /status, /version, /auth/me, /internal/mcp/taint
 │   ├── config.v1.json        the declaration of every setting the Gateway reads
 │   ├── declared_settings.py  that declaration and the shared check on it
 │   ├── route_table/          which calls exist, and what a key needs for each?
@@ -119,7 +119,8 @@ The contracts are kept in `meetings/shared/contracts/`.
 - It does not decide who owns a meeting. The service behind the row checks ownership.
 - It keeps no accounts and no keys. Identity answers whose key a call carries.
 - It does not declare other services' routes. Each service declares its own rows; the Gateway's own rows are only
-  the ones it answers itself: `/health`, `/status`, `/version` and `/auth/me`.
+  the ones it answers itself: `/health`, `/status`, `/version`, `/auth/me`, and `/internal/mcp/taint`, which is
+  kept for an MCP server of the version before and goes with 0.16.
 - It does not change an answer. Status and body go back as the service sent them.
 - It does not start or stop bots and knows nothing of the Runtime, the Bot or Transcription.
 - It does not send webhooks. The Meeting API calls the client's webhook itself.

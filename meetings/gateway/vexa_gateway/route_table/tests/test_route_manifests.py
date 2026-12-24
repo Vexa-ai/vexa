@@ -24,7 +24,8 @@ from conftest import VALID_KEY, FakeAuthorizer, FakeDownstream, FakeRedis
 from test_scope_matrix import CASES
 
 #: The routes that need no key's scope, by name. The others are the scope matrix's own list, `CASES`.
-OPEN = {("GET", "/health"), ("GET", "/status"), ("GET", "/version"), ("GET", "/auth/me"), ("POST", "/connect")}
+OPEN = {("GET", "/health"), ("GET", "/status"), ("GET", "/version"), ("GET", "/auth/me"), ("POST", "/connect"),
+        ("POST", "/internal/mcp/taint")}
 REVIEWED = {(method, template) for method, _, template in CASES}
 CORE = {"gateway", "meetings", "identity", "mcp"}
 
@@ -55,10 +56,11 @@ def test_the_assembled_table_matches_the_app_exactly():
 
 def test_every_domain_declares_its_own_and_only_its_own():
     a = routes_manifest.load(CORE | {"account"})
-    assert a.domains == {"account": 9, "gateway": 4, "identity": 29, "mcp": 12, "meetings": 68}
-    # The EDGE declares four routes and they are its own: they forward nothing.
+    assert a.domains == {"account": 9, "gateway": 5, "identity": 29, "mcp": 12, "meetings": 68}
+    # The EDGE declares five routes and they are its own: they forward nothing.
     assert {k for k, d in a.owner_of.items() if d == "gateway"} == {
-        ("GET", "/health"), ("GET", "/status"), ("GET", "/version"), ("GET", "/auth/me")}
+        ("GET", "/health"), ("GET", "/status"), ("GET", "/version"), ("GET", "/auth/me"),
+        ("POST", "/internal/mcp/taint")}
 
 
 # ── 2 · without an optional domain the table lacks exactly its rows ─────────────────────────────

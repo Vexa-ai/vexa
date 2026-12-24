@@ -3,7 +3,7 @@
   "domain": "gateway",
   "owner": "meetings/gateway",
   "edge": "gateway",
-  "note": "The edge's OWN four routes, and the only ones it may declare: /health is the LB probe, /status is the public maintenance read (#1964), /version is the release this deployment runs (#1136), and /auth/me is 'who is this key'. All four are identity-only and forward nothing downstream, which is why they carry no scope \u2014 an empty `scopes` is a DECLARATION of that, never an omission. /auth/me carries `mcp_reentry`: the MCP asks it, with a worker's token on its re-entry, before it spends the deployment's operator key on an `auth: admin` tool.",
+  "note": "The edge's OWN five routes, and the only ones it may declare: /health is the LB probe, /status is the public maintenance read (#1964), /version is the release this deployment runs (#1136), /auth/me is 'who is this key', and /internal/mcp/taint answers the MCP server of the version before during an upgrade or a way back (it goes with 0.16). All five are identity-only and forward nothing downstream, which is why they carry no scope \u2014 an empty `scopes` is a DECLARATION of that, never an omission. /auth/me carries `mcp_reentry`: the MCP asks it, with a worker's token on its re-entry, before it spends the deployment's operator key on an `auth: admin` tool.",
   "routes": [
     {
       "method": "GET",
@@ -17,6 +17,12 @@
       "path": "/health",
       "scopes": [],
       "shared": "allow"
+    },
+    {
+      "method": "POST",
+      "path": "/internal/mcp/taint",
+      "scopes": [],
+      "shared": "refuse"
     },
     {
       "method": "GET",
