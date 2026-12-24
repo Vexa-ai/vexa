@@ -34,6 +34,7 @@ teams-csrc/
   ownership.ts        when each source was audible, and why a row's time does not fit inside it
   stt-outage.ts       a failed transcription request is kept and sent again; what is given up is recorded
   transcript-rows.ts  the public rows: stable ids, draft → confirmed, timeout promotion, repaint
+  rows-by-time.ts     the rows around a moment, found without reading the whole meeting
   doubled-words.ts    whose a word is when two lanes heard it, and which words had no sound under them (pure)
   loudness.ts         how loud the mix was, for the last two minutes
   contested-words.ts  detect one phrase transcribed on two lanes (pure)
@@ -78,6 +79,9 @@ or when its row holds more than anyone says in the sound it had.
 
 The decision is made again when a neighbouring row or a mark changes, so a row can shrink, be withdrawn,
 and come back, always under its own id. A name changes no word: rows are only sent again with it.
+
+Two rows are compared once and the result is kept with them, and only rows around the change are looked
+at, so the cost does not grow with the length of the call.
 
 What stays doubled is a sentence the two lanes heard differently. When two people talk at once, one lane's answer may hold words of both, or the words of the wrong one.
 The marks cannot tell that apart; it needs the voices.

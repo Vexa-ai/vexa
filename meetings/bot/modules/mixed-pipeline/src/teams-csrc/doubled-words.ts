@@ -45,7 +45,7 @@ const HEARD_THE_START = 2;
 const MIN_PHRASE_WORDS = 2;
 const MIN_PHRASE_CHARACTERS = 10;
 /** Rows further apart than this share no sound. */
-const NEIGHBOUR_MS = 2000;
+export const NEIGHBOUR_MS = 2000;
 /** Below this rms the mix is near silence: the level the transcription client uses for a whole segment. */
 const NEAR_SILENCE_RMS = 0.004;
 /** A row over less sound than `SCRAP_MS` with more letters than anyone says in that time was not heard:
@@ -134,10 +134,13 @@ function sentencesOf(text: string, tokens: Token[]): Sentence[] {
 export const areNeighbours = (a: Stretch, b: Stretch): boolean =>
   a.startMs <= b.endMs + NEIGHBOUR_MS && b.startMs <= a.endMs + NEIGHBOUR_MS;
 
+/** The words one row holds too, and has the better claim to. See `copiesBy`. */
+export type CopiesIn = (other: HeardRow, heard: HeardRow) => Copy[];
+
 /** A row's text without the words that are not its own. Unchanged when all of them are. `rows` are the
- *  meeting's rows around it, their neighbours included. */
-export function ownText(heard: HeardRow, rows: HeardRow[], sounding: Sounding): string {
-  const leftOut = new Set([...heard.unheard, ...wordsKeptElsewhere(heard, rows, sounding)]);
+ *  meeting's rows around it, their neighbours included. Rows decided together share one `copiesIn`. */
+export function ownText(heard: HeardRow, rows: HeardRow[], sounding: Sounding, copiesIn: CopiesIn = copiesBy(sounding)): string {
+  const leftOut = new Set([...heard.unheard, ...wordsKeptElsewhere(heard, rows, copiesIn)]);
   if (leftOut.size === 0) return heard.row.text;
   const { text } = heard.row;
   const tokens = tokenize(text);
@@ -149,14 +152,14 @@ export function ownText(heard: HeardRow, rows: HeardRow[], sounding: Sounding): 
  * up to nobody, so asking that of the other row is enough: no word can leave both. One word stands for
  * one word of a lane, the nearest: someone who says "yes" twice is not heard once.
  */
-function wordsKeptElsewhere(heard: HeardRow, rows: HeardRow[], sounding: Sounding): number[] {
+function wordsKeptElsewhere(heard: HeardRow, rows: HeardRow[], copiesIn: CopiesIn): number[] {
   const rivals = (of: HeardRow): HeardRow[] => rows.filter(({ row }) => row.csrc !== of.row.csrc && areNeighbours(row, of.row));
   return rivals(heard).flatMap((other) => {
-    const copies = copiesIn(other, heard, sounding);
+    const copies = copiesIn(other, heard);
     if (copies.length === 0) return [];
-    const givenUp = new Set(rivals(other).flatMap((third) => copiesIn(third, other, sounding).map(({ mine }) => mine)));
+    const givenUp = new Set(rivals(other).flatMap((third) => copiesIn(third, other).map(({ mine }) => mine)));
     const claims = rivals(other).filter(({ row }) => row.csrc === heard.row.csrc && row.segmentId !== heard.row.segmentId)
-      .flatMap((sibling) => copiesIn(other, sibling, sounding));
+      .flatMap((sibling) => copiesIn(other, sibling));
     const isNearest = (copy: Copy): boolean =>
       ![...copies, ...claims].some((claim) => claim !== copy && claim.theirs === copy.theirs && claim.apartMs <= copy.apartMs);
     return copies.filter((copy) => !givenUp.has(copy.theirs) && isNearest(copy)).map(({ mine }) => mine);
@@ -164,16 +167,24 @@ function wordsKeptElsewhere(heard: HeardRow, rows: HeardRow[], sounding: Soundin
 }
 
 /** A word of a row, by position, that another row holds too and has the better claim to. */
-interface Copy { mine: number; theirs: number; apartMs: number }
+export interface Copy { mine: number; theirs: number; apartMs: number }
 
-/** The words of `heard` that `other` holds too, and that the marks give to `other`'s source. */
-function copiesIn(other: HeardRow, heard: HeardRow, sounding: Sounding): Copy[] {
+/** Finds the words of `heard` that `other` holds too, and that the marks give to `other`'s source. While
+ *  the marks stay as they are, one pair of rows is asked about many times and compared once. */
+export function copiesBy(sounding: Sounding): CopiesIn {
+  const known = new Map<HeardRow, Map<HeardRow, Copy[]>>();
+  return (other, heard) => remembered(remembered(known, heard, () => new Map()), other, () => findCopies(other, heard, sounding));
+}
+
+function findCopies(other: HeardRow, heard: HeardRow, sounding: Sounding): Copy[] {
+  const shared = sharedPhrases(heard, other);
+  if (shared.length === 0) return [];
   const { row, words } = heard;
   const [own, theirs] = [sounding(row.csrc), sounding(other.row.csrc)];
   const ownMs = own.reduce((ms, s) => ms + Math.max(0, Math.min(s.endMs, row.endMs) - Math.max(s.startMs, row.startMs)), 0);
   const isOwn = (word: TimedWord): boolean => ownMs >= MIN_OWN_MS && soundingAt(own, middle(word), MARK_SLACK_MS);
-  return heard.sentences.flatMap((mine) => other.sentences.flatMap((copy) => {
-    const pairs = samePhrase(heard, mine, other, copy)
+  return shared.flatMap(({ mine, copy, words: phrase }) => {
+    const pairs = phrase
       .filter(({ theirs: at }) => !other.unheard.has(at) && soundingAt(theirs, middle(other.words[at]!), MARK_SLACK_MS));
     const contested = pairs.filter((pair) => isOwn(words[pair.mine]!));
     const isPhrase = contested.length >= MIN_PHRASE_WORDS
@@ -188,7 +199,26 @@ function copiesIn(other: HeardRow, heard: HeardRow, sounding: Sounding): Copy[] 
       const sentence = { startMs: Math.min(here.startMs, there.startMs), endMs: Math.max(here.endMs, there.endMs) };
       return isWhose(sentence, own, theirs) ?? row.csrc < other.row.csrc;
     }
-  }));
+  });
+}
+
+/** Two sentences of two rows and the phrase they share. */
+interface SharedPhrase { mine: Sentence; copy: Sentence; words: Copy[] }
+
+/** Kept as long as both rows are: it depends on nothing but their words, which never change. */
+const phrases = new WeakMap<HeardRow, WeakMap<HeardRow, SharedPhrase[]>>();
+
+function sharedPhrases(heard: HeardRow, other: HeardRow): SharedPhrase[] {
+  return remembered(remembered(phrases, heard, () => new WeakMap()), other, () =>
+    heard.sentences.flatMap((mine) => other.sentences.map((copy) => ({ mine, copy, words: samePhrase(heard, mine, other, copy) })))
+      .filter(({ words }) => words.length > 0));
+}
+
+/** The value kept under `key`, found and kept the first time. */
+function remembered<K extends object, V>(kept: { get(key: K): V | undefined; set(key: K, value: V): unknown }, key: K, find: () => V): V {
+  const found = kept.get(key) ?? find();
+  kept.set(key, found);
+  return found;
 }
 
 /** The words two sentences share, when they are one phrase: a run of the same words at the same times.
@@ -200,9 +230,9 @@ function samePhrase(heard: HeardRow, mine: Sentence, other: HeardRow, copy: Sent
     const run: Copy[] = [];
     for (let k = 0; i + k <= mine.last && j + k <= copy.last; k++) {
       const [word, twin] = [heard.words[i + k], other.words[j + k]];
-      if (!word || !twin || !isCopyOf(word.normalized, twin.normalized)) break;
+      if (!word || !twin) break;
       const apartMs = Math.abs(middle(word) - middle(twin));
-      if (apartMs > SAME_WORD_MS) break;
+      if (apartMs > SAME_WORD_MS || !isCopyOf(word.normalized, twin.normalized)) break;
       run.push({ mine: i + k, theirs: j + k, apartMs });
     }
     if (run.length > longest.length) longest = run;

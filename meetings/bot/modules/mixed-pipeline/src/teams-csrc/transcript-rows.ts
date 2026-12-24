@@ -8,7 +8,9 @@
  */
 import { ownershipMisfit, type CsrcOwnershipInterval, type OwnershipLog, type OwnershipMisfit } from './ownership.js';
 import type { ContestLedger } from './contest-ledger.js';
-import { areNeighbours, heardRow, ownText, type HeardRow, type MixLoudness, type Sounding, type Stretch, type TimedWord } from './doubled-words.js';
+import { areNeighbours, copiesBy, heardRow, ownText, type HeardRow, type MixLoudness, type Sounding, type Stretch, type TimedWord } from './doubled-words.js';
+
+import { RowsByTime } from './rows-by-time.js';
 
 export interface TeamsCsrcTranscriptSegment {
   csrc: number;
@@ -65,7 +67,7 @@ export class TranscriptRows {
   /** The forming text of each turn. */
   private readonly drafts = new Map<string, Draft>();
   /** Every row by id, as it should read; and as it was last sent. */
-  private readonly rows = new Map<string, TeamsCsrcTranscriptSegment>();
+  private readonly rows = new RowsByTime<TeamsCsrcTranscriptSegment>();
   /** Completed rows with the time of each word, by id. */
   private readonly heard = new Map<string, HeardRow>();
   private readonly sent = new Map<string, TeamsCsrcTranscriptSegment>();
@@ -139,7 +141,11 @@ export class TranscriptRows {
 
   /** A turn's word times arrived: look again for phrases its rows share with others. */
   refreshContests(sourceKey: string): void {
-    for (const row of this.rows.values()) if (row.sourceKey === sourceKey) this.opts.contests.refreshRow(row, this.rows.values());
+    const turn = this.turns.get(sourceKey);
+    if (!turn) return;
+    for (const row of this.rows.around({ startMs: turn.audioStartMs, endMs: turn.audioEndMs })) {
+      if (row.sourceKey === sourceKey) this.opts.contests.refreshRow(row, this.rows.around(row));
+    }
   }
 
   /** A transcription result for a turn: its words, on the meeting's clock. */
@@ -158,7 +164,7 @@ export class TranscriptRows {
   repaintSource(csrc: number, speaker: string): void {
     for (const row of this.rows.values()) {
       if (row.csrc !== csrc) continue;
-      this.rows.set(row.segmentId, { ...row, speaker });
+      this.rows.set({ ...row, speaker });
       const last = this.sent.get(row.segmentId);
       if (last && last.speaker !== speaker) this.send({ ...last, speaker });
     }
@@ -221,13 +227,17 @@ export class TranscriptRows {
       if (last?.completed) this.reconcile(last.startMs, last.endMs);
       return;
     }
-    this.rows.set(segmentId, segment);
+    // A row may change its time: what stood by its old end is decided again with it.
+    const before = this.rows.get(segmentId) ?? segment;
+    this.rows.set(segment);
+    this.opts.contests.refreshRow(segment, this.rows.around(segment));
+    // A draft is shown as it is, and no other row gives a word up to it.
+    if (!segment.completed && !this.heard.has(segmentId)) return this.sendIfChanged(segment);
     if (!segment.completed) this.heard.delete(segmentId);
     else if (!isSameSpeech(this.heard.get(segmentId)?.row, segment)) {
       this.heard.set(segmentId, heardRow(segment, this.turns.get(segment.sourceKey)?.answers ?? [], this.opts.mix));
     }
-    this.opts.contests.refreshRow(segment, this.rows.values());
-    this.reconcile(segment.startMs, segment.endMs);
+    this.reconcile(Math.min(before.startMs, segment.startMs), Math.max(before.endMs, segment.endMs));
   }
 
   /** Something changed in [fromMs, toMs]. Send every row around it that now reads differently from what
@@ -235,45 +245,46 @@ export class TranscriptRows {
    *  in its place; one with nothing of its own left is withdrawn, and comes back if that changes. */
   private reconcile(fromMs: number, toMs: number): void {
     // A row depends on its neighbours, and on which of their words they give up to neighbours of their own.
-    const affected = widen(widen({ startMs: fromMs, endMs: toMs }, this.rows.values()), this.rows.values());
-    const asked = widen(widen(affected, this.rows.values()), this.rows.values());
-    const around = [...this.heard.values()].filter(({ row }) => areNeighbours(row, asked));
+    const affected = this.widen(this.widen({ startMs: fromMs, endMs: toMs }));
+    const asked = this.widen(this.widen(affected));
+    const around = this.rows.around(asked).flatMap(({ segmentId }) => this.heard.get(segmentId) ?? []);
     const stretches = new Map<number, Stretch[]>();
     const sounding: Sounding = (csrc) => {
       const known = stretches.get(csrc) ?? this.opts.sounding(csrc).filter((stretch) => areNeighbours(stretch, asked));
       stretches.set(csrc, known);
       return known;
     };
-    for (const whole of this.rows.values()) {
-      if (!areNeighbours(whole, affected)) continue;
+    const copiesIn = copiesBy(sounding);
+    for (const whole of this.rows.around(affected)) {
       const heard = this.heard.get(whole.segmentId);
-      const row = heard ? { ...whole, text: ownText(heard, around, sounding) } : whole;
-      const last = this.sent.get(row.segmentId);
-      if (!row.text) {
-        this.sent.delete(row.segmentId);
-        if (last) this.opts.onSegment({ ...last, text: '', completed: false });
-      } else if (!last || last.text !== row.text || last.speaker !== row.speaker || last.completed !== row.completed
-          || last.startMs !== row.startMs || last.endMs !== row.endMs || last.language !== row.language) {
-        this.send(row);
-      }
+      const row = heard ? { ...whole, text: ownText(heard, around, sounding, copiesIn) } : whole;
+      if (row.text) this.sendIfChanged(row);
+      else this.withdraw(row.segmentId);
     }
+  }
+
+  /** The stretch from the first to the last row that touches `around`. */
+  private widen(around: Stretch): Stretch {
+    const rows = this.rows.around(around);
+    return { startMs: Math.min(around.startMs, ...rows.map((row) => row.startMs)), endMs: Math.max(around.endMs, ...rows.map((row) => row.endMs)) };
+  }
+
+  private withdraw(segmentId: string): void {
+    const last = this.sent.get(segmentId);
+    this.sent.delete(segmentId);
+    if (last) this.opts.onSegment({ ...last, text: '', completed: false });
+  }
+
+  private sendIfChanged(row: TeamsCsrcTranscriptSegment): void {
+    const last = this.sent.get(row.segmentId);
+    if (!last || last.text !== row.text || last.speaker !== row.speaker || last.completed !== row.completed
+      || last.startMs !== row.startMs || last.endMs !== row.endMs || last.language !== row.language) this.send(row);
   }
 
   private send(row: TeamsCsrcTranscriptSegment): void {
     this.sent.set(row.segmentId, row);
     this.opts.onSegment(row);
   }
-}
-
-/** The stretch from the first to the last row that touches `around`. */
-function widen(around: Stretch, rows: Iterable<TeamsCsrcTranscriptSegment>): Stretch {
-  let { startMs, endMs } = around;
-  for (const row of rows) {
-    if (!areNeighbours(row, around)) continue;
-    startMs = Math.min(startMs, row.startMs);
-    endMs = Math.max(endMs, row.endMs);
-  }
-  return { startMs, endMs };
 }
 
 const isSameSpeech = (a: Pick<TeamsCsrcTranscriptSegment, 'text' | 'startMs' | 'endMs'> | undefined, b: TeamsCsrcTranscriptSegment): boolean =>
