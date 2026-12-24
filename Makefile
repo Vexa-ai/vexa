@@ -1,7 +1,7 @@
 # =============================================================================
 # Vexa open-core — top-level deploy entrypoint (Docker Compose)
 # =============================================================================
-.PHONY: all up dev down bot lite probe bank-profile login check help
+.PHONY: all up dev down destroy bot lite probe bank-profile login check help
 
 SURFACE ?= compose
 
@@ -14,7 +14,8 @@ help:
 	@echo "  make probe full-journey smoke probe of a RUNNING install (SURFACE=compose|lite|helm)"
 	@echo "  make bank-profile the restricted reference environment, a release gate (IMAGE_TAG=<tag>; needs a large Docker host)"
 	@echo "  make login provision an authenticated-bot session (sign in once; uploads to userdata storage)"
-	@echo "  make down  stop the compose stack"
+	@echo "  make down  stop the compose stack; its data stays"
+	@echo "  make destroy DESTROY=yes  remove the compose stack with its database, recordings and Redis data"
 	@echo "  make check whether the tree is sound: a few seconds, nothing is started"
 
 check:               ## every fast check of the tree — see shared/checks
@@ -43,3 +44,6 @@ login:               ## provision an authenticated-bot session — sign in once,
 
 down:                ## stop the compose stack
 	@$(MAKE) --no-print-directory -C meetings/shared/deploy/compose down
+
+destroy:             ## remove the compose stack and its data volumes; refuses without DESTROY=yes
+	@$(MAKE) --no-print-directory -C meetings/shared/deploy/compose destroy

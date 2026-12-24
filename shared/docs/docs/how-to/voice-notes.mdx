@@ -29,6 +29,19 @@ status, transcript, sharing, export and deletion all work like any other.
 **Pausing** is not sending audio while you keep sending `ping`. A client that disappears without a stop ends
 the note after two minutes of silence (`VOICE_NOTE_IDLE_TIMEOUT_SEC`); what was sent is kept.
 
+### Try it without a call
+
+From a checkout of the repository, with [uv](https://docs.astral.sh/uv/) and `ffmpeg` installed, any speech recording gives a transcript:
+
+```bash
+ffmpeg -i my-recording.m4a -ar 16000 -ac 1 -sample_fmt s16 speech.wav
+E2E_API_KEY="$API_KEY" uv run --no-project --with httpx --with websockets \
+  python meetings/shared/checks/eval/voice-note-e2e/client.py --gateway "$API_BASE" --wav speech.wav
+```
+
+It plays the file into a voice note at the speed of speech, stops, waits for the end and prints the text. The transcription
+service must be set, as for a call.
+
 ### Limits
 
 A note can last up to 30 minutes of audio (`VOICE_NOTE_MAX_DURATION_SEC`). At the limit the note is

@@ -13,9 +13,9 @@
  *     and non-recipe `*_IMAGE` variable assignments in those Makefiles.
  * Forms read: scalar `image: ref` (`${VAR:-default}` → default); structured Helm
  * `image: { repository, tag }` blocks; `FROM ref` with `ARG NAME=default` substituted; the image
- * operand of `docker run`. A tree under a directory carrying `.gateignore` is skipped, as every per-dir
- * gate skips it (the retiring dashboard, which this line does not build). Our own vexaai/* and vexa/*
- * images are built here, not third-party inputs, and are skipped.
+ * operand of `docker run`. A `.gateignore`, which takes a folder out of the per-directory gates, hides no
+ * image: the dashboard is built and shipped from such a folder. Our own vexaai/* and vexa/* images are built
+ * here, not third-party inputs, and are skipped.
  *
  * Usage: node shared/checks/release/pinned-images.mjs --json   → ["ref", …] (every distinct ref, sorted)
  */
@@ -80,7 +80,7 @@ function dockerRunImage(command) {
 //   (ref/source = first sighting; refs = every one; sources = where each ref was first seen)
 export function collectPinnedImages(root = DEFAULT_ROOT) {
   const rel = (p) => p.slice(root.length + 1);
-  const files = trackedFiles(root);
+  const files = trackedFiles(root, { all: true });
   const deployDir = (f) => /^(deploy|meetings\/shared\/deploy|meetings\/transcription\/deploy)\//.test(f);
   const chartFiles = files.filter((f) => /^meetings\/shared\/deploy\/helm\/charts\/[^/]+\//.test(f));
   const helmValueFiles = chartFiles.filter((f) => /^meetings\/shared\/deploy\/helm\/charts\/[^/]+\/values[^/]*\.ya?ml$/.test(f))

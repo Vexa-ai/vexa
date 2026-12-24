@@ -17,6 +17,9 @@ The speech is synthetic (`speech.txt` through `espeak-ng`), so the expected word
 Prerequisites on the host: `uv`, Node 22 + `pnpm install --filter @vexa/bot...` and a build of the
 bot's workspace dependencies in this checkout, `espeak-ng`, `ffmpeg`, Docker for Valkey.
 
+`client.py` alone needs none of these: against any running Vexa it reads the transcript through the API, as
+[Voice notes](../../../../../shared/docs/docs/how-to/voice-notes.mdx) shows.
+
 ## Through a real browser — `browser.mjs`
 
 `client.py` drives the socket itself, so it never exercises the microphone, the AudioWorklet, the
