@@ -4,6 +4,7 @@
  */
 import { TeamsCsrcGmeetPipeline, type TeamsCsrcGmeetPipelineOptions } from '@vexa/mixed-pipeline';
 import { hotLaunch } from '../../hot/env.js';
+import { orderedPairFromEnv } from '../../config/index.js';
 import type { TranscriptSink } from '../../orchestrator/ports.js';
 import type { BotPipeline, HintCounters, Transcribe } from '../lane.js';
 import { teamsToBotSegment } from '../segments.js';
@@ -26,6 +27,10 @@ export type TeamsTranscriber = Pick<
 
 export type TeamsTranscriberFactory = (options: TeamsCsrcGmeetPipelineOptions) => TeamsTranscriber;
 
+/** The first and the longest wait before a refused window is sent again. */
+const [STT_RETRY_BASE_MS, STT_RETRY_MAX_MS] = orderedPairFromEnv(process.env,
+  ['BOT_TEAMS_STT_RETRY_BASE_MS', 5000], ['BOT_TEAMS_STT_RETRY_MAX_MS', 60_000]);
+
 /** The Teams lane's window. It is not the Meet/Zoom lane and does not read BOT_SPEAKER_*: these are its own
  *  variables (hot settings group `teams`), and the defaults are what its window has always run with. */
 const TEAMS_TUNING = {
@@ -38,6 +43,8 @@ const TEAMS_TUNING = {
   },
   persistTimeoutMs: Number(process.env.BOT_TEAMS_PERSIST_TIMEOUT_MS || 4000),
   onsetGapMs: Number(process.env.BOT_TEAMS_ONSET_GAP_MS || 1000),
+  sttRetryBaseMs: STT_RETRY_BASE_MS,
+  sttRetryMaxMs: STT_RETRY_MAX_MS,
 };
 
 const TEAMS_WINDOW_ENV = {

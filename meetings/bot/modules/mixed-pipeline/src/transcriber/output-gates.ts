@@ -17,19 +17,15 @@ export interface TimedText {
   words?: TranscriptionWord[];
 }
 
-/** Below this probability of its own language guess, a result is not trusted. */
-const MIN_LANGUAGE_PROBABILITY = 0.3;
-/** Confirmed text remembered to recognise a repeat (characters). */
-export const TAIL_DEDUP_CHARS = 120;
 /** Shortest repeat that counts. Two tokens is something a person really says twice. */
 const TAIL_DEDUP_MIN_TOKENS = 3;
 
 /** The result's segments, or none when it is empty or looks like noise. Phrases are not filtered here: people
  *  really say "Yes." and "Thank you.". A result without segments counts as one over the whole window. */
-export function acceptedSegments(result: TranscriptionResult, languageIsSet: boolean): TranscriptionSegment[] {
+export function acceptedSegments(result: TranscriptionResult, languageIsSet: boolean, minLanguageProbability: number): TranscriptionSegment[] {
   if (!result.text?.trim()) return [];
   const probability = result.language_probability ?? 0;
-  if (!languageIsSet && probability > 0 && probability < MIN_LANGUAGE_PROBABILITY) return [];
+  if (!languageIsSet && probability > 0 && probability < minLanguageProbability) return [];
   const first = result.segments?.[0];
   if (!first) return [{ text: result.text, start: 0, end: 0 }];
   const { no_speech_prob: noSpeech = 0, avg_logprob: logProb = 0, compression_ratio: compression = 1 } = withoutNulls(first);

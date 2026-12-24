@@ -14,6 +14,9 @@ import { log } from '../log.js';
 const here = dirname(fileURLToPath(import.meta.url));
 let phrases: Set<string> | null = null;
 
+/** Times a phrase must be said to count as a loop. Env: VEXA_REPEAT_LOOP_MIN, which the mixed lane reads too. */
+const MIN_REPEATS = Number((typeof process !== 'undefined' && process.env?.VEXA_REPEAT_LOOP_MIN) || 3);
+
 /** VEXA_HALLUCINATION_EXTRA: a JSON list of further exact phrases to drop (a hot setting, droppedPhrases). */
 function extraPhrases(): string[] {
   try {
@@ -95,7 +98,7 @@ export function isHallucination(text: string, opts: { voiced?: boolean } = {}): 
   const words = trimmed.split(/\s+/);
   if (!opts.voiced && words.length <= 1 && trimmed.length < 10) return true;
 
-  // Repetition loop: same 3-6 word phrase repeated 3+ times
+  // Repetition loop: same 3-6 word phrase repeated MIN_REPEATS times or more
   if (words.length >= 9) {
     for (let len = 3; len <= 6; len++) {
       const phrase = words.slice(0, len).join(' ').toLowerCase();
@@ -103,7 +106,7 @@ export function isHallucination(text: string, opts: { voiced?: boolean } = {}): 
       for (let i = 0; i <= words.length - len; i += len) {
         if (words.slice(i, i + len).join(' ').toLowerCase() === phrase) count++;
       }
-      if (count >= 3) return true;
+      if (count >= MIN_REPEATS) return true;
     }
   }
 

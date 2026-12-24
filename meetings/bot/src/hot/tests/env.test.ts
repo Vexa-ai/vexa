@@ -10,6 +10,7 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import { applyHotConfig, readSettingBounds, settingOk } from '../env.js';
 import {
   speakerLaneConfig, withLatencyProfile, speakerStreamConfigFromEnv, DEFAULT_RECONFIRM_SEC,
+  hintCutsTurnsFor, languageRecheckMsFromEnv,
 } from '../../config/index.js';
 import { NEVER_HEARD_WINDOW_MS } from '../../orchestrator/aloneness/index.js';
 
@@ -81,6 +82,8 @@ const code = [join(HERE, '..', '..'), ...['mixed-pipeline', 'gmeet-pipeline', 'w
     BOT_STT_TIMEOUT_SEC: Number(/DEFAULT_STT_REQUEST_TIMEOUT_MS = ([\d_]+)/.exec(code)?.[1].replaceAll('_', '')) / 1000,
     BOT_ALONE_SILENCE_WINDOW_MS: 10 * 60 * 1000, BOT_NEVER_HEARD_WINDOW_MS: NEVER_HEARD_WINDOW_MS.default,
     BOT_STT_CONFIDENCE_FILTER: 'off',
+    BOT_LANGUAGE_RECHECK_SEC: languageRecheckMsFromEnv({}) / 1000, VEXA_JITSI_HINT_CUTS: hintCutsTurnsFor('jitsi', {}) ? 'on' : 'off',
+    VEXA_CSRC_INACTIVE_MS: Number(/CSRC_DEFAULT_INACTIVE_MS = (\d+)/.exec(code)?.[1]),
   };
   const wrong: string[] = [];
   for (const { g, n, b } of all) {

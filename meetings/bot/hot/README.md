@@ -15,6 +15,17 @@
 - `capture-api.json` — the version of the surface between the bot and the page capture script. Raise it
   when the bot starts to need something an older script does not have.
 
+- Most variables of the table are not passed on by Compose, Helm or Lite: a launch sets them. Those a deployment sets for
+  its bots are in the documentation's configuration page.
+- Two values that must keep an order are checked together where they are read, with a warning in the bot's log. In the
+  wrong order both take the image's own values:
+  - `teams.sttRetryBaseMs` may not exceed `teams.sttRetryMaxMs`;
+  - `transcription.sttMinTimeoutMs` may not exceed `transcription.sttTimeoutSec`;
+  - `transcription.quietVoiceRms` may not exceed `transcription.silentSegmentRms`.
+- `mixed.jitsiHintCuts: "off"` stops the speaker hint from cutting a turn on Jitsi. Such turns are then also named by the
+  rules of a platform whose hint is only a tile that lights.
+- `transcription.languageRecheckSec`: 0 is off, and a value under 10 counts as 10.
+
 The joining retries and timeouts have their own table, beside the code that reads them:
 `meetings/bot/modules/join/src/join-policy.bounds.json`.
 

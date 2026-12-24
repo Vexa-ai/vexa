@@ -8,9 +8,6 @@ import type { ChunkedTranscriberCallbacks } from './callbacks.js';
 import type { LaneSettings } from './settings.js';
 import type { Turn } from './turn.js';
 
-/** How far a hint arrives behind the speech it names. */
-const HINT_LAG_MS = 250;
-
 export class HintCuts {
   cuts = 0;
   private lastName: string | null = null;
@@ -22,7 +19,7 @@ export class HintCuts {
     const previous = this.lastName;
     this.lastName = name;
     if (!this.cb.hintCutsTurns || !turn || !previous || previous === name) return null;
-    const at = upToLatest(tMs - (this.cb.hintCutLagMs ?? HINT_LAG_MS));
+    const at = upToLatest(tMs - (this.cb.hintCutLagMs ?? this.settings.hintCutLagMs));
     if (at < turn.t0 + this.settings.hintCutMinTurnMs) return null;
     this.cuts++;
     return { at, previous };

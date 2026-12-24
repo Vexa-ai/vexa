@@ -290,7 +290,7 @@ export interface CoverageStats {
 type Outcome = 'transcribed' | 'no-speech' | 'short' | 'dropped' | 'moved';
 
 /** The least voice a quiet window must hold to be sent (see `quietVoice`). */
-const QUIET_VOICE_SEC = 0.25;
+const QUIET_VOICE_SEC = Number((typeof process !== 'undefined' && process.env?.VEXA_QUIET_VOICE_SEC) || 0.25);
 
 /** Root-mean-square energy of a PCM window in [-1,1]; the near-silent oracle (#617). */
 export function rms(samples: Float32Array): number {

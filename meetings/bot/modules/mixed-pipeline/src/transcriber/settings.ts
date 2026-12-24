@@ -53,6 +53,26 @@ export const SETTING_TABLE = {
   contestedMinTileEvidence: ['VEXA_CONTESTED_MIN_TILE_EVIDENCE', 3],
   /** An unowned span that starts this soon after a turn may be that turn's track. */
   orphanAdjacentMs: ['VEXA_ORPHAN_ADJACENT_MS', 1500],
+  /** How far a hint arrives behind the speech it names. */
+  hintCutLagMs: ['VEXA_HINT_CUT_LAG_MS', 250],
+  /** Where the hint cuts turns, a turn this short that is still unnamed when it closes takes the name lit
+   *  longest over it. */
+  fragmentMaxMs: ['VEXA_FRAGMENT_MAX_MS', 1500],
+  /** The first turn starts at the first audio frame when its boundary comes within this of it: the segmenter
+   *  needs seconds to lock on, and the speech before that is already in the ring. */
+  firstTurnReachMs: ['VEXA_FIRST_TURN_REACH_MS', 12_000],
+  /** Confirmed text sent along as the next call's prompt (characters). */
+  promptTailChars: ['VEXA_PROMPT_TAIL_CHARS', 200],
+  /** A silence this long clears the prompt, so invented text cannot feed itself. */
+  silencePromptResetMs: ['VEXA_SILENCE_PROMPT_RESET_MS', 3000],
+  /** New audio an open turn needs since its last pass: the same window returns the same text. */
+  minNewAudioMs: ['VEXA_MIN_NEW_AUDIO_MS', 500],
+  /** Only a window that starts this soon after the confirmed audio can repeat it. */
+  repeatReachMs: ['VEXA_REPEAT_REACH_MS', 4000],
+  /** Confirmed text remembered to recognise a repeat (characters). */
+  tailDedupChars: ['VEXA_TAIL_DEDUP_CHARS', 120],
+  /** Below this probability of its own language guess, a result is not trusted. */
+  minLanguageProbability: ['VEXA_MIN_LANGUAGE_PROBABILITY', 0.3],
 } as const;
 
 export type LaneSettings = { readonly [K in keyof typeof SETTING_TABLE]: number } & {
@@ -73,13 +93,6 @@ export function readLaneSettings(env: Record<string, string | undefined> = proce
 export const SAMPLE_RATE = 16000;
 /** Audio kept: a full unconfirmed window plus the segmenter's lag. */
 export const RING_MS = 120_000;
-/** The first turn starts at the first audio frame when its boundary comes within this of it: the segmenter
- *  needs seconds to lock on, and the speech before that is already in the ring. */
-export const FIRST_TURN_REACH_MS = 12_000;
-/** Confirmed text sent along as the next call's prompt (characters). */
-export const PROMPT_TAIL_CHARS = 200;
-/** A silence this long clears the prompt, so invented text cannot feed itself. */
-export const SILENCE_PROMPT_RESET_MS = 3000;
 /** Closed turns without a name that are kept for a later hint. */
 export const MAX_UNRESOLVED = 100;
 /** The name of text nobody can be named for. */

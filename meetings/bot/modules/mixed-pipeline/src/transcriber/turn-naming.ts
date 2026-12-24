@@ -16,9 +16,7 @@ import { isRealName, Published } from './published.js';
 import { MAX_UNRESOLVED, type LaneSettings } from './settings.js';
 import type { Turn } from './turn.js';
 
-/** Where the hint cuts turns, a turn this short that is still unnamed when it closes takes the name lit
- *  longest over it, if that name was lit for at least this long. */
-const FRAGMENT_MAX_MS = 1500;
+/** A short turn (`fragmentMaxMs`) takes the name lit longest over it only if it was lit for at least this long. */
 const FRAGMENT_MIN_LIT_MS = 200;
 
 /** A closed turn still published under its own id. */
@@ -130,7 +128,7 @@ export class TurnNaming {
       return { name: found.speakerName, confidence: found.confidence, fromWindow: found.source === 'window-match' };
     }
     // An open turn has barely begun: the previous speaker's tile may still be the one lit longest over it.
-    if (!closing || !this.cb.hintCutsTurns || window.tEndMs - window.tStartMs > FRAGMENT_MAX_MS) return null;
+    if (!closing || !this.cb.hintCutsTurns || window.tEndMs - window.tStartMs > this.settings.fragmentMaxMs) return null;
     const lit = this.binder.support(window);
     if (!lit[0] || lit[0].supportMs < FRAGMENT_MIN_LIT_MS) return null;
     this.fragmentsNamedBySupport++;

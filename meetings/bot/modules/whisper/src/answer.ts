@@ -10,10 +10,19 @@ import { log } from './log.js';
 import type { TranscriptionResult, TranscriptionSegment } from './stt-v1.js';
 import { voicedSeconds } from './voice.js';
 
-/** Text over audio quieter than this (RMS) is treated as invented. */
-const SILENT_SEGMENT_RMS = Number((typeof process !== 'undefined' && process.env?.VEXA_SILENT_SEGMENT_RMS) || 0.004);
-/** The quietest step that can count as a voice (`keepQuietVoice`). */
-const QUIET_VOICE_RMS = 0.0025;
+/**
+ * `silentSegmentRms`: text over audio quieter than this is treated as invented.
+ * `quietVoiceRms`: the quietest step that can count as a voice there (`keepQuietVoice`). It lies under the first; a
+ * value set above it would keep no quiet voice at all, so then both take their defaults.
+ */
+export function silenceLevels(env: Record<string, string | undefined>): { silentSegmentRms: number; quietVoiceRms: number } {
+  const silentSegmentRms = Number(env.VEXA_SILENT_SEGMENT_RMS || 0.004);
+  const quietVoiceRms = Number(env.VEXA_QUIET_VOICE_RMS || 0.0025);
+  if (!env.VEXA_QUIET_VOICE_RMS || quietVoiceRms <= silentSegmentRms) return { silentSegmentRms, quietVoiceRms };
+  log(`[STT] VEXA_QUIET_VOICE_RMS=${quietVoiceRms} is above VEXA_SILENT_SEGMENT_RMS=${silentSegmentRms}: using the built-in values of both`);
+  return silenceLevels({});
+}
+const { silentSegmentRms: SILENT_SEGMENT_RMS, quietVoiceRms: QUIET_VOICE_RMS } = silenceLevels((typeof process !== 'undefined' && process.env) || {});
 
 /** Read the answer to a request of `audioSec` seconds, drop low-confidence segments and rebuild the text. */
 export function readAnswer(

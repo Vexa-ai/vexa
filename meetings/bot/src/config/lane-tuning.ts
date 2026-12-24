@@ -37,6 +37,45 @@ export function sttTimeoutMsFromEnv(
   return Math.round(value * 1000);
 }
 
+type NumberSetting = [variable: string, fallback: number];
+
+/** A positive number from the environment; blank, broken or not positive → the fallback. */
+function positiveFromEnv(env: NodeJS.ProcessEnv, [variable, fallback]: NumberSetting): number {
+  const value = Number((env[variable] ?? '').trim());
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
+/** Two values of which the first may not exceed the second. In the wrong order both are the fallbacks. */
+export function orderedPairFromEnv(
+  env: NodeJS.ProcessEnv, low: NumberSetting, high: NumberSetting,
+  warn: (message: string) => void = (message) => console.warn(`[bot] ${message}`),
+): [number, number] {
+  const pair: [number, number] = [positiveFromEnv(env, low), positiveFromEnv(env, high)];
+  if (pair[0] <= pair[1]) return pair;
+  warn(`${low[0]}=${pair[0]} is above ${high[0]}=${pair[1]}; using the built-in ${low[1]} and ${high[1]}`);
+  return [low[1], high[1]];
+}
+
+/** How one speech request's timeout is sized: its floor and ceiling, and what its audio and its upload add.
+ *  A ceiling set alone stays the ceiling, also under the built-in floor. A floor set above the ceiling is the
+ *  wrong order: both are then the built-in ones. */
+export function sttRequestTimingFromEnv(
+  env: NodeJS.ProcessEnv = process.env,
+  warn: (message: string) => void = (message) => console.warn(`[bot] ${message}`),
+): { requestTimeoutMs?: number; minRequestTimeoutMs: number; timeoutPerAudioSec: number; minUploadBytesPerSec: number } {
+  const sized = {
+    timeoutPerAudioSec: positiveFromEnv(env, ['BOT_STT_TIMEOUT_PER_AUDIO_SEC', 3]),
+    minUploadBytesPerSec: positiveFromEnv(env, ['BOT_STT_MIN_UPLOAD_BYTES_PER_SEC', 16_384]),
+  };
+  const requestTimeoutMs = sttTimeoutMsFromEnv(env, warn);
+  const minRequestTimeoutMs = positiveFromEnv(env, ['BOT_STT_MIN_TIMEOUT_MS', 30_000]);
+  if (env.BOT_STT_MIN_TIMEOUT_MS && minRequestTimeoutMs > (requestTimeoutMs ?? 90_000)) {
+    warn(`BOT_STT_MIN_TIMEOUT_MS=${minRequestTimeoutMs} is above the request timeout ${requestTimeoutMs ?? 90_000} ms; using the built-in 30000 and 90000`);
+    return { ...sized, minRequestTimeoutMs: 30_000 };
+  }
+  return { ...sized, requestTimeoutMs, minRequestTimeoutMs };
+}
+
 /** Show fast, then reconfirm: every window is shown at once as a draft, and each speaker's drafts are
  *  replaced by ONE segment transcribed again with context when the speaker pauses or this many
  *  seconds accumulate. BOT_TRANSCRIPT_RECONFIRM_SEC (forwarded by the runtime); unset → 10; 0 → off. */

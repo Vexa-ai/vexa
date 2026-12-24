@@ -23,6 +23,13 @@ export type MixedTranscriber =
 
 export type MixedTranscriberFactory = (cb: ChunkedTranscriberCallbacks) => Promise<MixedTranscriber>;
 
+/** A closing window that speech-to-text refused is sent again after this long, twice as long each further time,
+ *  at most this many times. */
+const STT_RETRY = {
+  sttRetryBaseMs: Number(process.env.VEXA_MIXED_STT_RETRY_BASE_MS || 30_000),
+  sttRetryMax: Number(process.env.VEXA_MIXED_STT_RETRY_MAX || 3),
+};
+
 /** Build the legacy mixed (Zoom/Jitsi) BotPipeline over @vexa/mixed-pipeline's ChunkedTranscriber.
  *  ChunkedTranscriber.create is async (it constructs the pyannote segmenter), so the transcriber
  *  is built on the first start()/feed; we lazily await it and queue nothing before it's ready
@@ -99,6 +106,7 @@ export function createMixedBotPipeline(
         // (hintCutsTurnsFor) — the pyannote spine alone leaves a no-pause takeover in the previous
         // speaker's turn.
         hintCutsTurns,
+        ...STT_RETRY,
         selfName,
         onObservation: (o: TurnSourceObservation) => {
           // A transcript cannot say which spine produced it, so the switch is DATA beside the

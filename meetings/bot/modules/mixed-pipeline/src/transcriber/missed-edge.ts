@@ -4,7 +4,7 @@
  */
 
 import { rms } from './audio-ring.js';
-import { SAMPLE_RATE, SILENCE_PROMPT_RESET_MS, type LaneSettings } from './settings.js';
+import { SAMPLE_RATE, type LaneSettings } from './settings.js';
 
 export class MissedEdge {
   private fromMs: number | null = null;
@@ -18,7 +18,7 @@ export class MissedEdge {
   /** One frame heard with no turn open. A real pause starts the count over: scattered noise never adds up. */
   hear(pcm: Float32Array, tsMs: number): void {
     if (rms(pcm) < this.settings.dropRms) return;
-    if (this.fromMs === null || tsMs - this.toMs >= SILENCE_PROMPT_RESET_MS) { this.fromMs = tsMs; this.audibleMs = 0; }
+    if (this.fromMs === null || tsMs - this.toMs >= this.settings.silencePromptResetMs) { this.fromMs = tsMs; this.audibleMs = 0; }
     this.toMs = tsMs + (pcm.length / SAMPLE_RATE) * 1000;
     this.audibleMs += this.toMs - tsMs;
   }

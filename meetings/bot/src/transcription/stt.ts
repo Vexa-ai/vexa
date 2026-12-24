@@ -3,7 +3,7 @@
  * setting applied to every call.
  */
 import { TranscriptionClient, confidenceFilterFromEnv, type SttPressure } from '@vexa/transcribe-whisper';
-import { sttBiasFromEnv, sttTimeoutMsFromEnv, type Invocation, type Platform } from '../config/index.js';
+import { sttBiasFromEnv, sttRequestTimingFromEnv, type Invocation, type Platform } from '../config/index.js';
 import type { Transcribe } from './lane.js';
 import { createLanguageControl, languageAwareTranscribe, type LanguageControl, type SttCall } from './language.js';
 
@@ -20,7 +20,7 @@ export function languageControlFrom(inv: Invocation): LanguageControl {
  *  the control (auto / forced / restricted), so the lane never knows about config.
  *  transcribeEnabled=false ⇒ a no-op transcribe (the engine still runs turn gating but emits empty
  *  text; recording-only meetings need no STT). `stt` replaces the TranscriptionClient call (tests);
- *  `env` supplies BOT_STT_TIMEOUT_SEC. */
+ *  `env` supplies the BOT_STT_* settings. */
 export function createTranscribe(
   inv: Invocation,
   control: LanguageControl = languageControlFrom(inv),
@@ -38,7 +38,8 @@ export function createTranscribe(
     // the person's own Settings endpoint: every request held to the outbound URL guard
     publicOnly: inv.transcriptionServiceOwner === 'customer',
     // BOT_STT_TIMEOUT_SEC (forwarded by the runtime like the BOT_SPEAKER_* knobs); unset → 90 s.
-    requestTimeoutMs: sttTimeoutMsFromEnv(env),
+    // The floor under it and what the audio and the upload add are hot settings.
+    ...sttRequestTimingFromEnv(env),
     // BOT_STT_CONFIDENCE_FILTER=strict (forwarded by the runtime); unset → the always-on rule only.
     confidenceFilter: confidenceFilterFromEnv(env.BOT_STT_CONFIDENCE_FILTER),
     // BOT_STT_HOTWORDS / BOT_STT_PROMPT (forwarded by the runtime): sent with every request to the

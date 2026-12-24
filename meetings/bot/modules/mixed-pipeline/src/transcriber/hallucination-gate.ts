@@ -28,7 +28,8 @@ export interface SuppressedSegment {
 }
 
 const UNIT_LENGTHS = [3, 4, 5, 6];
-const MIN_REPEATS = 3;
+/** Times a unit must be said to count as a loop. Env: VEXA_REPEAT_LOOP_MIN, which the per-channel lane reads too. */
+const MIN_REPEATS = Number((typeof process !== 'undefined' && process.env?.VEXA_REPEAT_LOOP_MIN) || 3);
 
 let lists: Set<string> | null = null;
 let patterns: RegExp[] = [];
@@ -96,7 +97,7 @@ function extraPhrases(): string[] {
   }
 }
 
-/** Does the text open with a unit of 3 to 6 words that it says three times or more? */
+/** Does the text open with a unit of 3 to 6 words that it says MIN_REPEATS times or more? */
 function repetitionLoop(text: string): boolean {
   const words = text.split(/\s+/);
   return UNIT_LENGTHS.some((unit) => {

@@ -8,13 +8,20 @@
     "minFinalAudioSec": { "env": "BOT_SPEAKER_MIN_FINAL_AUDIO_SEC", "type": "number", "default": 1, "min": 0.1, "max": 5, "per_language": true },
     "pauseFinalMs": { "env": "BOT_SPEAKER_PAUSE_FINAL_MS", "type": "int", "default": 500, "min": 200, "max": 5000, "per_language": true },
     "reconfirmSec": { "env": "BOT_TRANSCRIPT_RECONFIRM_SEC", "type": "number", "default": 10, "min": 2, "max": 30 },
+    "languageRecheckSec": { "env": "BOT_LANGUAGE_RECHECK_SEC", "type": "number", "default": 0, "min": 0, "max": 3600 },
     "sttTimeoutSec": { "env": "BOT_STT_TIMEOUT_SEC", "type": "number", "default": 90, "min": 20, "max": 300 },
+    "sttMinTimeoutMs": { "env": "BOT_STT_MIN_TIMEOUT_MS", "type": "int", "default": 30000, "min": 20000, "max": 120000 },
+    "sttTimeoutPerAudioSec": { "env": "BOT_STT_TIMEOUT_PER_AUDIO_SEC", "type": "number", "default": 3, "min": 1, "max": 10 },
+    "sttMinUploadBytesPerSec": { "env": "BOT_STT_MIN_UPLOAD_BYTES_PER_SEC", "type": "int", "default": 16384, "min": 2048, "max": 262144 },
     "perTrackOnsetGapMs": { "env": "VEXA_PER_TRACK_ONSET_GAP_MS", "type": "int", "default": 2000, "min": 200, "max": 10000 },
     "confidenceFilter": { "env": "BOT_STT_CONFIDENCE_FILTER", "type": "enum", "default": "off", "values": ["off", "strict"] },
     "strictMinAudioSec": { "env": "VEXA_STRICT_MIN_AUDIO_SEC", "type": "number", "default": 8, "min": 1, "max": 30 },
     "strictMinAvgLogprob": { "env": "VEXA_STRICT_MIN_AVG_LOGPROB", "type": "number", "default": -1, "min": -3, "max": -0.1 },
     "silentSegmentRms": { "env": "VEXA_SILENT_SEGMENT_RMS", "type": "number", "default": 0.004, "min": 0.0001, "max": 0.05 },
     "voicedRms": { "env": "VEXA_VOICED_RMS", "type": "number", "default": 0.01, "min": 0.001, "max": 0.1 },
+    "quietVoiceRms": { "env": "VEXA_QUIET_VOICE_RMS", "type": "number", "default": 0.0025, "min": 0.001, "max": 0.02 },
+    "quietVoiceSec": { "env": "VEXA_QUIET_VOICE_SEC", "type": "number", "default": 0.25, "min": 0.1, "max": 2 },
+    "repeatLoopMin": { "env": "VEXA_REPEAT_LOOP_MIN", "type": "int", "default": 3, "min": 3, "max": 10 },
     "droppedPhrases": { "env": "VEXA_HALLUCINATION_EXTRA", "type": "string_list", "default": [], "max_items": 200, "item_min": 4, "item_max": 200 }
   },
   "teams": {
@@ -24,7 +31,9 @@
     "maxBufferSec": { "env": "BOT_TEAMS_MAX_BUFFER_SEC", "type": "number", "default": 30, "min": 5, "max": 30, "per_language": true },
     "idleTimeoutSec": { "env": "BOT_TEAMS_IDLE_TIMEOUT_SEC", "type": "number", "default": 15, "min": 0.5, "max": 30, "per_language": true },
     "persistTimeoutMs": { "env": "BOT_TEAMS_PERSIST_TIMEOUT_MS", "type": "int", "default": 4000, "min": 500, "max": 30000 },
-    "onsetGapMs": { "env": "BOT_TEAMS_ONSET_GAP_MS", "type": "int", "default": 1000, "min": 200, "max": 10000 }
+    "onsetGapMs": { "env": "BOT_TEAMS_ONSET_GAP_MS", "type": "int", "default": 1000, "min": 200, "max": 10000 },
+    "sttRetryBaseMs": { "env": "BOT_TEAMS_STT_RETRY_BASE_MS", "type": "int", "default": 5000, "min": 1000, "max": 60000 },
+    "sttRetryMaxMs": { "env": "BOT_TEAMS_STT_RETRY_MAX_MS", "type": "int", "default": 60000, "min": 5000, "max": 120000 }
   },
   "mixed": {
     "dropRms": { "env": "VEXA_DROP_RMS", "type": "number", "default": 0.006, "min": 0.0005, "max": 0.05 },
@@ -35,7 +44,20 @@
     "submitTickMs": { "env": "VEXA_SUBMIT_TICK_MS", "type": "int", "default": 2000, "min": 500, "max": 10000 },
     "silenceCloseContextMs": { "env": "VEXA_SILENCE_CLOSE_CONTEXT_MS", "type": "int", "default": 350, "min": 50, "max": 2000 },
     "gapReclaimMinMs": { "env": "VEXA_GAP_RECLAIM_MIN_MS", "type": "int", "default": 400, "min": 100, "max": 1000 },
-    "gapReclaimMaxMs": { "env": "VEXA_GAP_RECLAIM_MAX_MS", "type": "int", "default": 10000, "min": 1000, "max": 30000 }
+    "gapReclaimMaxMs": { "env": "VEXA_GAP_RECLAIM_MAX_MS", "type": "int", "default": 10000, "min": 1000, "max": 30000 },
+    "sttRetryBaseMs": { "env": "VEXA_MIXED_STT_RETRY_BASE_MS", "type": "int", "default": 30000, "min": 2000, "max": 60000 },
+    "sttRetryMax": { "env": "VEXA_MIXED_STT_RETRY_MAX", "type": "int", "default": 3, "min": 1, "max": 5 },
+    "jitsiHintCuts": { "env": "VEXA_JITSI_HINT_CUTS", "type": "enum", "default": "on", "values": ["on", "off"] },
+    "hintCutLagMs": { "env": "VEXA_HINT_CUT_LAG_MS", "type": "int", "default": 250, "min": 50, "max": 1500 },
+    "hintCutMinTurnMs": { "env": "VEXA_HINT_CUT_MIN_TURN_MS", "type": "int", "default": 300, "min": 100, "max": 3000 },
+    "missedOpenMs": { "env": "VEXA_MISSED_OPEN_MS", "type": "int", "default": 12000, "min": 4000, "max": 20000 },
+    "firstTurnReachMs": { "env": "VEXA_FIRST_TURN_REACH_MS", "type": "int", "default": 12000, "min": 2000, "max": 20000 },
+    "promptTailChars": { "env": "VEXA_PROMPT_TAIL_CHARS", "type": "int", "default": 200, "min": 40, "max": 600 },
+    "silencePromptResetMs": { "env": "VEXA_SILENCE_PROMPT_RESET_MS", "type": "int", "default": 3000, "min": 2000, "max": 10000 },
+    "minNewAudioMs": { "env": "VEXA_MIN_NEW_AUDIO_MS", "type": "int", "default": 500, "min": 100, "max": 2000 },
+    "repeatReachMs": { "env": "VEXA_REPEAT_REACH_MS", "type": "int", "default": 4000, "min": 500, "max": 15000 },
+    "tailDedupChars": { "env": "VEXA_TAIL_DEDUP_CHARS", "type": "int", "default": 120, "min": 40, "max": 400 },
+    "minLanguageProbability": { "env": "VEXA_MIN_LANGUAGE_PROBABILITY", "type": "number", "default": 0.3, "min": 0.05, "max": 0.5 }
   },
   "names": {
     "claimWindowMs": { "env": "VEXA_CLAIM_WINDOW_MS", "type": "int", "default": 8000, "min": 1000, "max": 30000 },
@@ -47,6 +69,7 @@
     "contestedHintToleranceMs": { "env": "VEXA_CONTESTED_HINT_TOLERANCE_MS", "type": "int", "default": 1000, "min": 100, "max": 5000 },
     "contestedMinTileEvidence": { "env": "VEXA_CONTESTED_MIN_TILE_EVIDENCE", "type": "int", "default": 3, "min": 1, "max": 20 },
     "orphanAdjacentMs": { "env": "VEXA_ORPHAN_ADJACENT_MS", "type": "int", "default": 1500, "min": 100, "max": 10000 },
+    "fragmentMaxMs": { "env": "VEXA_FRAGMENT_MAX_MS", "type": "int", "default": 1500, "min": 200, "max": 5000 },
     "hintMinCoverage": { "env": "VEXA_HINT_MIN_COVERAGE", "type": "number", "default": 0.35, "min": 0.05, "max": 1 },
     "hintMinSupportMs": { "env": "VEXA_HINT_MIN_SUPPORT_MS", "type": "int", "default": 450, "min": 50, "max": 5000 },
     "hintMinConfidence": { "env": "VEXA_HINT_MIN_CONFIDENCE", "type": "number", "default": 0.6, "min": 0.3, "max": 1 },
@@ -71,6 +94,7 @@
     "teamsMainAudioEnergyRms": { "env": "VEXA_TEAMS_MAIN_AUDIO_ENERGY_RMS", "type": "number", "default": 0.006, "min": 0.0005, "max": 0.05 },
     "csrcHysteresisMs": { "env": "VEXA_CSRC_HYSTERESIS_MS", "type": "int", "default": 600, "min": 100, "max": 5000 },
     "csrcDeathMs": { "env": "VEXA_CSRC_DEATH_MS", "type": "int", "default": 45000, "min": 5000, "max": 600000 },
+    "csrcInactiveMs": { "env": "VEXA_CSRC_INACTIVE_MS", "type": "int", "default": 800, "min": 200, "max": 3000 },
     "aloneSilenceWindowMs": { "env": "BOT_ALONE_SILENCE_WINDOW_MS", "type": "int", "default": 600000, "min": 120000, "max": 3600000, "hot": false },
     "neverHeardWindowMs": { "env": "BOT_NEVER_HEARD_WINDOW_MS", "type": "int", "default": 900000, "min": 600000, "max": 14400000 }
   }

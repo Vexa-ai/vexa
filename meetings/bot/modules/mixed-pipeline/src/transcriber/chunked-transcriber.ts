@@ -20,7 +20,7 @@ import { ConfirmLoop } from './confirm-loop.js';
 import { HEARTBEAT_MS, nextAction } from './heartbeat.js';
 import { HintCuts } from './hint-cuts.js';
 import { MissedEdge } from './missed-edge.js';
-import { FIRST_TURN_REACH_MS, readLaneSettings, type LaneSettings } from './settings.js';
+import { readLaneSettings, type LaneSettings } from './settings.js';
 import { SpineSwitch } from './spine-switch.js';
 import { SttRetry } from './stt-retry.js';
 import { TurnNaming } from './turn-naming.js';
@@ -181,7 +181,7 @@ export class ChunkedTranscriber {
 
   private openTurn({ t0, trackId, contested }: TurnOpenedEvent): void {
     const { firstAudioMs } = this.ring;
-    if (!this.firstTurnSeen && firstAudioMs !== null && t0 > firstAudioMs && t0 - firstAudioMs <= FIRST_TURN_REACH_MS) {
+    if (!this.firstTurnSeen && firstAudioMs !== null && t0 > firstAudioMs && t0 - firstAudioMs <= this.settings.firstTurnReachMs) {
       this.log(`first turn back-extended ${t0 - firstAudioMs}ms to session start`);
       t0 = firstAudioMs;
     }

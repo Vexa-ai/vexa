@@ -11,8 +11,8 @@ import type { TranscriptionResult } from '@vexa/transcribe-whisper';
 import { rms, type AudioRing } from './audio-ring.js';
 import type { ChunkedTranscriberCallbacks, ChunkSegment } from './callbacks.js';
 import { hallucinationRule } from './hallucination-gate.js';
-import { acceptedSegments, inAudioTime, repeatedTokens, TAIL_DEDUP_CHARS, type TimedText } from './output-gates.js';
-import { PROMPT_TAIL_CHARS, RING_MS, SAMPLE_RATE, SILENCE_PROMPT_RESET_MS, type LaneSettings } from './settings.js';
+import { acceptedSegments, inAudioTime, repeatedTokens, type TimedText } from './output-gates.js';
+import { RING_MS, SAMPLE_RATE, type LaneSettings } from './settings.js';
 import type { SttRetry } from './stt-retry.js';
 import type { TurnNaming } from './turn-naming.js';
 import type { CloseItem, OpenItem, Turn } from './turn.js';
@@ -22,10 +22,6 @@ import type { OwnedText } from './word-owner.js';
 const MIN_CLOSING_MS = 250;
 /** Shortest audio worth a call at all, in seconds. */
 const MIN_AUDIO_SEC = 0.2;
-/** New audio an open turn needs since its last pass: the same window returns the same text. */
-const MIN_NEW_AUDIO_MS = 500;
-/** Only a window that starts this soon after the confirmed audio can repeat it. */
-const REPEAT_REACH_MS = 4000;
 
 /** What a pass sends: `[startMs, endMs)`. Published times stop at `publishEndMs`. */
 interface Window { startMs: number; publishEndMs: number; endMs: number }
@@ -60,7 +56,7 @@ export class ConfirmLoop {
     const t0 = Math.max(item.t0, this.confirmedToMs);
     this.trace(`open turn=${turnId} at=${item.t0}${t0 !== item.t0 ? ` clamped→${t0} (highwater, ${t0 - item.t0}ms skipped)` : ''}`);
     const coverFromMs = this.reclaimedStart(item, t0, turnId);
-    if (this.lastEndMs > 0 && t0 - this.lastEndMs >= SILENCE_PROMPT_RESET_MS) this.promptText = '';
+    if (this.lastEndMs > 0 && t0 - this.lastEndMs >= this.settings.silencePromptResetMs) this.promptText = '';
     return {
       clusterId: item.segId, turnId, t0, t1: t0,
       confirmedUpToMs: coverFromMs, coverFromMs,
@@ -156,7 +152,7 @@ export class ConfirmLoop {
       this.trace(`skip-short ${what} (${endMs - startMs}ms) closing=${closing}`);
       return null;
     }
-    if (!closing && endMs - turn.lastSubmitEndMs < MIN_NEW_AUDIO_MS) return null;
+    if (!closing && endMs - turn.lastSubmitEndMs < this.settings.minNewAudioMs) return null;
     turn.lastSubmitEndMs = endMs;
     const pcm = (closing && turn.heldPcm) || this.ring.cut(startMs, endMs);
     const level = rms(pcm);
@@ -170,7 +166,7 @@ export class ConfirmLoop {
 
   private async transcribe(turn: Turn, pcm: Float32Array, closing: boolean):
   Promise<{ result: TranscriptionResult; prompt?: string } | 'kept for retry' | null> {
-    const prompt = this.promptText ? this.promptText.slice(-PROMPT_TAIL_CHARS) : undefined;
+    const prompt = this.promptText ? this.promptText.slice(-this.settings.promptTailChars) : undefined;
     if (closing) this.retry.closingInFlight.add(turn);
     try {
       const result = await this.cb.transcribe(pcm, prompt);
@@ -191,7 +187,7 @@ export class ConfirmLoop {
   /** What speech-to-text heard, in audio time, without what must not be published. */
   private publishable(result: TranscriptionResult, prompt: string | undefined, window: Window, closing: boolean): TimedText[] {
     const language = this.cb.language || result?.language || 'en';
-    return acceptedSegments(result, !!this.cb.language)
+    return acceptedSegments(result, !!this.cb.language, this.settings.minLanguageProbability)
       .map((segment) => inAudioTime(segment, window.startMs, window.publishEndMs, language))
       .filter((s) => {
         if (!s.text || s.endMs <= s.startMs) return false;
@@ -209,7 +205,7 @@ export class ConfirmLoop {
   /** A window that starts in the middle of a phrase can come back with the phrase's confirmed part in front.
    *  Cut it from the first segment. */
   private dropRepeat(heard: TimedText[], windowStart: number): void {
-    if (!this.confirmedTail || windowStart > this.confirmedToMs + REPEAT_REACH_MS) return;
+    if (!this.confirmedTail || windowStart > this.confirmedToMs + this.settings.repeatReachMs) return;
     const first = heard[0];
     const repeated = repeatedTokens(first.text, this.confirmedTail);
     if (repeated === 0) return;
@@ -263,8 +259,8 @@ export class ConfirmLoop {
     turn.confirmedUpToMs = windowStart + Math.max(relEnd, words?.at(-1)?.end ?? 0) * 1000;
     this.confirmTo(turn.confirmedUpToMs);
     const text = confirmed.map((s) => s.text).join(' ');
-    this.confirmedTail = text.slice(-TAIL_DEDUP_CHARS);
-    this.promptText = `${this.promptText} ${text}`.slice(-PROMPT_TAIL_CHARS * 2);
+    this.confirmedTail = text.slice(-this.settings.tailDedupChars);
+    this.promptText = `${this.promptText} ${text}`.slice(-this.settings.promptTailChars * 2);
   }
 
   private confirmTo(ms: number): void { this.confirmedToMs = Math.max(this.confirmedToMs, ms); }

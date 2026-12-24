@@ -120,6 +120,26 @@ def test_a_value_out_of_bounds_is_dropped_and_named(table, bad):
     assert len(problems) == 1 and "reknockBackoffMs" not in json.dumps(kept)
 
 
+@pytest.mark.parametrize("group, name", [
+    *(("transcription", n) for n in ("sttMinTimeoutMs", "sttTimeoutPerAudioSec", "sttMinUploadBytesPerSec", "languageRecheckSec",
+                                     "quietVoiceRms", "quietVoiceSec", "repeatLoopMin")),
+    *(("teams", n) for n in ("sttRetryBaseMs", "sttRetryMaxMs")),
+    *(("mixed", n) for n in ("sttRetryBaseMs", "sttRetryMax", "jitsiHintCuts", "hintCutLagMs", "hintCutMinTurnMs", "missedOpenMs",
+                             "firstTurnReachMs", "promptTailChars", "silencePromptResetMs", "minNewAudioMs", "repeatReachMs",
+                             "tailDedupChars", "minLanguageProbability")),
+    ("names", "fragmentMaxMs"), ("capture", "csrcInactiveMs"),
+])
+def test_a_rollout_may_carry_the_speech_and_capture_settings(group, name):
+    b = SETTING_BOUNDS[group][name]
+    good, bad = (b["values"], ["maybe"]) if b["type"] == "enum" else ([b["min"], b["max"]], [b["min"] - 1, b["max"] + 1, "1", True])
+    for value in good:
+        d = doc(default={"join": "image", "capture": "image", "settings": {group: {name: value}}})
+        usable(d)
+        assert resolve(d, None).settings == {group: {name: value}} and not not_hot(resolve(d, None))
+    for value in bad:
+        assert normalize({group: {name: value}}, SETTING_BOUNDS, "x")[0] == {}
+
+
 # ── choice ────────────────────────────────────────────────────────────────────────────────────
 
 def test_the_default_is_the_image_with_nothing_changed():
