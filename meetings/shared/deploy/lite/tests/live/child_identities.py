@@ -9,7 +9,8 @@ start two bots through the runtime the way meeting-api does, and check what each
   every uid at once, each of those paths is root's with no group or other read or write bit;
 * there is no shared X display (each bot starts its own: tests/live/bot_displays.py checks those, with two
   bots running) and nothing answers on the VNC or noVNC port;
-* no process in the container carries a service secret on its command line.
+* no process in the container carries a service secret on its command line, and none that the runtime starts
+  carries what a bot is told (its meeting, its tokens): any process can read any other's command line.
 
 Stdlib only; runs as root; never prints a value. Exits 1 naming what failed.
 """
@@ -35,6 +36,8 @@ ROOT_ONLY = ["/run/vexa", "/run/vexa/supervisord.conf", "/run/vexa/valkey.conf",
 NOT_WRITABLE = ["/ms-playwright", "/app", "/usr/local/bin"]
 SECRET_NAME = re.compile(r"SECRET|TOKEN|PASSWORD|_KEY$")
 WATCH_SECONDS = 20
+#: Stands for what a bot is told; made for each run, so that nothing else can hold it.
+TOLD = "told-" + os.urandom(16).hex()
 
 
 def environ_of(pid: int) -> dict:
@@ -118,6 +121,7 @@ class Watch(threading.Thread):
         super().__init__(daemon=True)
         self.root, self.seen, self.stop = root, {}, threading.Event()
         self.own = cmdline(root)
+        self.lines: dict = {}
 
     def run(self) -> None:
         while not self.stop.is_set():
@@ -127,6 +131,7 @@ class Watch(threading.Thread):
                         if cmdline(pid) == self.own:
                             continue
                         self.seen[pid] = status(pid)
+                        self.lines[pid] = cmdline(pid)
                     except OSError:
                         pass
             time.sleep(0.005)
@@ -235,7 +240,7 @@ def main() -> int:
     bots_asked = ("r4check-bot-1", "r4check-bot-2")
     for wid in bots_asked:
         code = call("POST", "/workloads", token,
-                    {"workloadId": wid, "profile": "meeting-bot", "env": {"VEXA_BOT_CONFIG": "{}"}})
+                    {"workloadId": wid, "profile": "meeting-bot", "env": {"VEXA_BOT_CONFIG": json.dumps({"token": TOLD})}})
         if code != 201:
             failures.append(f"{wid}: the runtime answered {code}")
     time.sleep(WATCH_SECONDS)
@@ -247,6 +252,9 @@ def main() -> int:
             failures.append(f"pid {pid} ({st['name']}) holds root")
         if st["nnp"] != "1":
             failures.append(f"pid {pid} ({st['name']}) can gain privileges (NoNewPrivs {st['nnp']})")
+    for pid, line in watch.lines.items():
+        if TOLD.encode() in line:
+            failures.append(f"pid {pid} ({seen[pid]['name']}) carries what its bot was told on its command line")
     uids = {st["uids"][0] for st in seen.values()}
     if any(u < WORKLOAD_UID_BASE for u in uids):
         failures.append("a process ran outside the workload uids")
@@ -278,7 +286,7 @@ def main() -> int:
         return 1
     print(f"  ✓ child identities: {len(seen)} spawned processes, {len(identities)} identities — none root, "
           "none can read another process's environment or root's state, none holds a group; no shared "
-          "display, no VNC; no secret on any command line")
+          "display, no VNC; no secret and nothing a bot was told on any command line")
     return 0
 
 
