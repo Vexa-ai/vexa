@@ -119,3 +119,25 @@ def test_request_and_answer_are_the_sealed_shapes(client):
     r = client.post("/internal/signin-links/redeem", headers={"X-Internal-Secret": SECRET}, json=req)
     assert set(r.json()) == set(resp_shape["required"])
     assert r.json()["first"] is resp_shape["properties"]["first"]["const"]
+
+
+def _redeem_as_admin(c, key="admin-key-for-links", jti=JTI):
+    return c.post("/admin/signin-links/redeem", headers={"X-Admin-API-Key": key} if key else {},
+                  json={"jti": jti, "expires_at": int(time.time()) + 600})
+
+
+def test_a_client_with_the_admin_key_spends_the_same_record(client, link_ledger, monkeypatch):
+    monkeypatch.setenv("ADMIN_API_TOKEN", "admin-key-for-links")
+    first = _redeem_as_admin(client)
+    assert first.status_code == 200 and first.json() == {"first": True}
+    assert _redeem_as_admin(client).status_code == 409
+    assert _redeem(client).status_code == 409
+    link_ledger.down = True
+    assert _redeem_as_admin(client, jti="another").status_code == 503
+
+
+@pytest.mark.parametrize("key", [None, "wrong"])
+def test_the_admin_door_needs_the_admin_key(client, link_ledger, monkeypatch, key):
+    monkeypatch.setenv("ADMIN_API_TOKEN", "admin-key-for-links")
+    assert _redeem_as_admin(client, key=key).status_code == 403
+    assert link_ledger.keys == {}

@@ -12,6 +12,8 @@ vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined, s
 import { GET as health } from "@/app/api/health/route";
 import { POST as sendLink } from "@/app/api/auth/send-magic-link/route";
 import { sendEmail } from "@/lib/email";
+import { _deliveriesDone } from "@/lib/sign-in-link/delivery";
+import { _forgetCounts } from "@/lib/sign-in-link/rate-limit";
 import { smtpSettings } from "@/lib/smtp-settings";
 
 const USER = "mailer@example.com";
@@ -139,16 +141,21 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ id: "1", email: mail.to }))));
 });
 afterEach(async () => {
+  _forgetCounts();
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   await Promise.all(servers.splice(0).map((server) => new Promise((done) => server.close(done))));
 });
 
-const askForLink = (headers: Record<string, string> = {}) =>
-  sendLink(new NextRequest("http://dashboard.test/api/auth/send-magic-link", {
+/** Ask for a link, and wait for the mail, which goes out after the answer. */
+async function askForLink(headers: Record<string, string> = {}) {
+  const answer = await sendLink(new NextRequest("http://dashboard.test/api/auth/send-magic-link", {
     method: "POST", body: JSON.stringify({ email: mail.to }), headers,
   }));
+  await _deliveriesDone();
+  return answer;
+}
 
 describe("a relay without a login", () => {
   it("takes the sign-in link with a host and a sender alone", async () => {
@@ -205,11 +212,12 @@ describe("a relay with a login", () => {
   });
 
   it("is refused when it offers no TLS, and sees nothing of the password", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const seen = await relay({ login: true });
     setUp({ ...login, SMTP_PORT: String(seen.port) });
 
-    expect((await askForLink()).status).toBe(500);
+    expect((await askForLink()).status).toBe(200);
+    expect(log.mock.calls.flat().join(" ")).toContain("Sign-in link not sent");
 
     expect(seen.connections).toBe(1);
     expectNoPassword(seen);
@@ -283,6 +291,17 @@ describe("the address in the link", () => {
     expect(message).toContain(`${ADDRESS}/auth/verify?token=`);
     expect(message).not.toContain("other.example.net");
   });
+
+  it.each(["dashboard.example.com", "ftp://vexa.example.com", "https://user:word@vexa.example.com"])(
+    "is a web address, not %s",
+    (address) => {
+      setUp({ SMTP_HOST: "relay.example.com", SMTP_FROM: "vexa@example.com", NEXTAUTH_URL: address });
+      const settings = smtpSettings();
+      expect(settings).toMatchObject({ state: "faulty", setting: "NEXTAUTH_URL" });
+      expect(JSON.stringify(settings)).toContain("is not a web address");
+      expect(JSON.stringify(settings)).not.toContain(address);
+    },
+  );
 
   it("is required: without one no mail goes out", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});

@@ -30,8 +30,19 @@ export type SmtpSettings =
       address: string;
     };
 
-function faulty(setting: SmtpSetting, why: string): SmtpSettings {
-  return { state: "faulty", setting, reason: `${setting} is not set (${NAMES[setting]}), ${why}. No mail is sent.` };
+function faulty(setting: SmtpSetting, why: string, what = "is not set"): SmtpSettings {
+  return { state: "faulty", setting, reason: `${setting} ${what} (${NAMES[setting]}), ${why}. No mail is sent.` };
+}
+
+/** An absolute http(s) address without a login in it, and without a slash at its end; else null. */
+function publicAddress(value: string): string | null {
+  try {
+    const url = new URL(value);
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return null;
+    return `${url.origin}${url.pathname}`.replace(/\/+$/, "");
+  } catch {
+    return null;
+  }
 }
 
 export function smtpSettings(): SmtpSettings {
@@ -51,8 +62,10 @@ export function smtpSettings(): SmtpSettings {
   // Read through a variable: a build puts the value it has into every process.env.NEXT_PUBLIC_*
   // that is written out, and the address belongs to the deployment, not to the image.
   const env = process.env;
-  const address = (env.NEXT_PUBLIC_APP_URL || env.NEXTAUTH_URL || "").replace(/\/+$/, "");
-  if (!address) return faulty("NEXTAUTH_URL", "and sign-in mail needs the dashboard's public address");
+  const configured = (env.NEXT_PUBLIC_APP_URL || env.NEXTAUTH_URL || "").trim();
+  if (!configured) return faulty("NEXTAUTH_URL", "and sign-in mail needs the dashboard's public address");
+  const address = publicAddress(configured);
+  if (!address) return faulty("NEXTAUTH_URL", "but sign-in mail needs an address like https://vexa.example.com", "is not a web address");
 
   const login = user && pass ? { user, pass } : undefined;
   return {

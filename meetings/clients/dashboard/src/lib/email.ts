@@ -65,7 +65,7 @@ export async function sendMagicLinkEmail(email: string, magicLink: string): Prom
                 <tr>
                   <td style="padding-bottom: 24px;">
                     <p style="margin: 0; font-size: 14px; line-height: 24px; color: #000;">
-                      Click the button below to sign in to your ${appName} account. This link will expire in 15 minutes.
+                      Click the button below to sign in to your ${appName} account. The link works once, for 15 minutes, in the browser you asked for it from.
                     </p>
                   </td>
                 </tr>
@@ -107,7 +107,7 @@ export async function sendMagicLinkEmail(email: string, magicLink: string): Prom
 
   const text = `Sign in to ${appName}
 
-Click the link below to sign in to your account. This link will expire in 15 minutes.
+Click the link below to sign in to your account. It works once, for 15 minutes, in the browser you asked for it from.
 
 ${magicLink}
 

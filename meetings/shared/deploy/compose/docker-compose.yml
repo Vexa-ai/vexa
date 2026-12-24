@@ -873,6 +873,8 @@ services:
       - SMTP_USER=${VEXA_MAIL_SMTP_USER:-}
       - SMTP_PASS=${VEXA_MAIL_SMTP_PASSWORD:-}
       - SMTP_SECURE=${VEXA_MAIL_SMTP_SECURE:-}
+      # Sign-in links are limited per client. Behind a proxy of yours, name it, or all clients count as one.
+      - DASHBOARD_TRUSTED_PROXIES=${DASHBOARD_TRUSTED_PROXIES:-}
       # OAuth: set both the id and the secret of a provider to show its button. Redirect URIs:
       #   Google    → ${NEXTAUTH_URL}/api/auth/callback/google
       #   Microsoft → ${NEXTAUTH_URL}/api/auth/callback/azure-ad

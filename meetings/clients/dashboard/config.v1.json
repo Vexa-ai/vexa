@@ -101,6 +101,17 @@
       ]
     },
     {
+      "key": "DASHBOARD_TRUSTED_PROXIES",
+      "class": "defaulted",
+      "default": "(unset — every request counts as its connection's; Helm: the private ranges while the Service is ClusterIP)",
+      "description": "The proxies whose X-Forwarded-For names the client, for the limit on sign-in links: addresses or CIDR ranges, comma-separated.",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
       "key": "ALLOW_REGISTRATIONS",
       "class": "defaulted",
       "default": "false",

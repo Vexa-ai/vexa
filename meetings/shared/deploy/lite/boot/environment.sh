@@ -132,6 +132,7 @@ default_service_settings() {
   # fresh one.
   export VEXA_PUBLIC_API_URL="${VEXA_PUBLIC_API_URL:-http://localhost:8056}"
   export DASHBOARD_PUBLIC_URL="${DASHBOARD_PUBLIC_URL:-http://localhost:3001}"
+  export DASHBOARD_TRUSTED_PROXIES="${DASHBOARD_TRUSTED_PROXIES:-}"
 }
 
 # Root's directories and the bots' display sockets, with their modes, at every start.

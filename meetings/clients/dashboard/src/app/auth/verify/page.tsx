@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState, useCallback } from "react";
+import { Suspense, useEffect, useRef, useState, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2, CheckCircle, XCircle, RefreshCw, AlertTriangle, Clock, WifiOff, ShieldX } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,6 +21,8 @@ interface VerifyError {
 // Map error codes to icons and colors
 const errorConfig: Record<string, { icon: React.ElementType; color: string; title: string }> = {
   TOKEN_EXPIRED: { icon: Clock, color: "text-yellow-500", title: "Link Expired" },
+  LINK_USED: { icon: Clock, color: "text-yellow-500", title: "Link Already Used" },
+  OTHER_BROWSER: { icon: ShieldX, color: "text-yellow-500", title: "Another Browser" },
   INVALID_TOKEN: { icon: ShieldX, color: "text-destructive", title: "Invalid Link" },
   NOT_CONFIGURED: { icon: AlertTriangle, color: "text-yellow-500", title: "Configuration Error" },
   TIMEOUT: { icon: WifiOff, color: "text-orange-500", title: "Connection Timeout" },
@@ -100,9 +102,13 @@ function VerifyContent() {
     }
   }, [token, router, setAuth]);
 
+  // A link works once, and React runs an effect twice in development: ask once per link.
+  const asked = useRef<string | null>(null);
   useEffect(() => {
+    if (token && asked.current === token) return;
+    asked.current = token;
     verifyToken();
-  }, [verifyToken]);
+  }, [token, verifyToken]);
 
   const handleRetry = () => {
     verifyToken(true);
@@ -223,7 +229,7 @@ function VerifyContent() {
                   onClick={() => router.push("/login")}
                   className="w-full"
                 >
-                  {error.code === "TOKEN_EXPIRED" ? "Request New Link" : "Back to Login"}
+                  {["TOKEN_EXPIRED", "LINK_USED", "OTHER_BROWSER"].includes(error.code ?? "") ? "Request New Link" : "Back to Login"}
                 </Button>
               </div>
             </div>

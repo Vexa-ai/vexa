@@ -142,7 +142,7 @@ export default function LoginPage() {
           return; // Keep submitting state during redirect
         } else {
           setState("sent");
-          toast.success("Magic link sent! Check your email.");
+          toast.success("Check your email for the sign-in link.");
         }
       } else {
         toast.error(result.error || "Failed to send magic link");
@@ -158,7 +158,7 @@ export default function LoginPage() {
       const result = await sendMagicLink(email);
 
       if (result.success) {
-        toast.success("Magic link sent again! Check your email.");
+        toast.success("Asked again. Check your email.");
       } else {
         toast.error(result.error || "Failed to resend magic link");
       }
@@ -515,12 +515,12 @@ export default function LoginPage() {
             Check your email
           </h2>
           <p className="text-sm text-muted-foreground text-center mb-8">
-            We sent a magic link to <span className="font-medium text-foreground">{email}</span>
+            If <span className="font-medium text-foreground">{email}</span> may sign in here, a sign-in link is on its way to it.
           </p>
 
           <div className="bg-muted/50 rounded-lg p-4 text-sm text-muted-foreground mb-4">
-            <p className="mb-2">Click the link in the email to sign in.</p>
-            <p>The link will expire in 15 minutes.</p>
+            <p className="mb-2">Open the link in this browser to sign in.</p>
+            <p>It works once, for 15 minutes.</p>
           </div>
 
           <div className="flex flex-col gap-2">

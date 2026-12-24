@@ -275,6 +275,7 @@ COPY --from=dashboard-builder /workspace/meetings/clients/dashboard/.next/standa
 COPY --from=dashboard-builder /workspace/meetings/clients/dashboard/.next/static /app/dashboard/.next/static
 COPY --from=dashboard-builder /workspace/meetings/clients/dashboard/public /app/dashboard/public
 COPY --from=dashboard-builder /workspace/meetings/clients/dashboard/scripts/signin-link.mjs /app/dashboard/scripts/signin-link.mjs
+COPY --from=dashboard-builder /workspace/meetings/clients/dashboard/src/lib/sign-in-link/mint.mjs /app/dashboard/src/lib/sign-in-link/mint.mjs
 
 # ── Launchers, supervisor config, entrypoint ──────────────────────────────────────────────────────
 COPY meetings/shared/deploy/lite/bin/vexa-bot-launch meetings/shared/deploy/lite/bin/vexa-runtime meetings/shared/deploy/lite/bin/bot-display meetings/shared/deploy/lite/bin/no-user-namespaces meetings/shared/deploy/lite/bin/provision-key.sh meetings/shared/deploy/lite/bin/render-supervisord meetings/shared/deploy/lite/bin/vexa-signin-link meetings/shared/deploy/lite/bin/persisted-secret /usr/local/bin/

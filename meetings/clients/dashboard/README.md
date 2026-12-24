@@ -37,7 +37,9 @@ The product answers calls and has no page. A person who writes no code needs one
 - Uptime checks use `/api/health`; `/api/version` needs a session.
 - Connecting Zoom or Google Calendar can be finished only by the person who started it.
 - Each cookie has its own signing secret: `NEXTAUTH_SECRET` for Google and Microsoft sign-in, `JWT_SECRET` for emailed links
-  and the admin session. The key to Identity signs nothing.
+  and the admin session, at least 32 bytes long. The key to Identity signs nothing.
+- An emailed link (`src/lib/sign-in-link`) works once, for 15 minutes, in the browser that asked for it. Identity keeps the record of
+  used links and counts the requests, so several replicas act as one.
 
 ## The tree
 

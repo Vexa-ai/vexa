@@ -1,6 +1,6 @@
-import jwt from "jsonwebtoken";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mintLinkToken } from "@/lib/sign-in-link/mint.mjs";
 
 const jar = new Map<string, string>();
 vi.mock("next/headers", () => ({
@@ -21,11 +21,12 @@ vi.mock("@/lib/vexa-admin-api", () => ({
   findUserByEmail: async () => ({ success: true, data: USER }),
   createUser: async () => ({ success: false }),
   createUserToken: async () => ({ success: true, data: { token: "user-token" } }),
+  redeemSigninLink: async () => ({ success: true, data: { first: true } }),
 }));
 
 beforeEach(() => {
   vi.stubEnv("VEXA_ADMIN_API_KEY", "admin-key");
-  vi.stubEnv("JWT_SECRET", "test-jwt-secret");
+  vi.stubEnv("JWT_SECRET", "a-secret-only-these-tests-use-0123456789");
   vi.stubEnv("VEXA_API_URL", "http://gateway.test");
   vi.stubEnv("VEXA_AUTH_COOKIE_NAME", "custom-token");
   vi.stubEnv("VEXA_USER_INFO_COOKIE_NAME", "custom-user-info");
@@ -40,10 +41,11 @@ afterEach(() => {
 describe("configured auth cookie names", () => {
   it("a magic link signs in under the names the readers use", async () => {
     const { POST } = await import("@/app/api/auth/verify/route");
-    const link = jwt.sign({ email: USER.email, type: "magic-link" }, "test-jwt-secret");
+    const link = mintLinkToken(USER.email, "operator", process.env);
     const response = await POST(
       new NextRequest("http://dashboard.test/api/auth/verify", {
         method: "POST",
+        headers: { "sec-fetch-site": "same-origin" },
         body: JSON.stringify({ token: link }),
       }),
     );

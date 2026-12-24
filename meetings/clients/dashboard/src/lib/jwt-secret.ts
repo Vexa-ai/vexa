@@ -1,18 +1,16 @@
 /**
- * Secret for signing and verifying magic-link tokens.
+ * The secret that signs the admin session, and from which the key of the sign-in links is made.
  *
- * There is no fallback: when `JWT_SECRET` is unset (or still a placeholder),
- * magic-link sign-in is refused rather than signed with a guessable key.
+ * There is no fallback: without a JWT_SECRET of at least 32 bytes both are refused rather than
+ * signed with a guessable key.
  */
-const PLACEHOLDER_SECRETS = new Set(["default-secret-change-me", "change-me", "changeme"]);
+import { MIN_SECRET_BYTES, signingSecret } from "@/lib/sign-in-link/mint.mjs";
 
 export const JWT_SECRET_NOT_CONFIGURED = {
-  error: "Email sign-in is not configured on this dashboard (JWT_SECRET is not set).",
+  error: `Email sign-in is not configured on this dashboard (JWT_SECRET is not set, or shorter than ${MIN_SECRET_BYTES} bytes).`,
   code: "JWT_SECRET_NOT_CONFIGURED",
 } as const;
 
 export function getJwtSecret(): string | null {
-  const secret = process.env.JWT_SECRET?.trim();
-  if (!secret || PLACEHOLDER_SECRETS.has(secret.toLowerCase())) return null;
-  return secret;
+  return signingSecret(process.env);
 }

@@ -889,6 +889,10 @@ dashboard:
   # sign-in mail or pass the OAuth provider create one; ALLOWED_EMAIL_DOMAINS in extraEnv narrows it.
   # A sign-in list (adminApi.signinAllow, or the one an admin stored) decides instead of both.
   allowRegistrations: false
+  # The proxies whose X-Forwarded-For names the client, addresses or CIDR ranges, comma-separated: a
+  # client may ask for 20 sign-in links in 15 minutes. Empty = the private ranges while the Service is
+  # ClusterIP, where only the ingress reaches the pod, and none otherwise.
+  trustedProxies: ""
   # The mail relay the sign-in link goes through. Sign-in mail needs the dashboard's public address
   # (publicUrl): without one the chart refuses smtpHost. smtpHost turns it on. user and
   # secrets.mailSmtpPassword go together, or neither is set for a relay without a login, which then

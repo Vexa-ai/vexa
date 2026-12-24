@@ -36,7 +36,6 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "date-fns": "^4.1.0",
-    "jsonwebtoken": "^9.0.3",
     "lucide-react": "^0.556.0",
     "next": "16.4.5",
     "next-auth": "^4.24.15",
@@ -57,7 +56,6 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
-    "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "20.19.37",
     "@types/nodemailer": "7.0.4",
     "@types/react": "19.2.14",

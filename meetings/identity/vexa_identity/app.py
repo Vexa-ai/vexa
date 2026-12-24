@@ -54,7 +54,7 @@ def create_app() -> FastAPI:
 
     # --- other services of the deployment ---
     app.include_router(validation_doors.router)       # /internal/validate
-    app.include_router(links.router)                  # /internal/signin-links/redeem, /internal/rate/take
+    app.include_router(links.router)                  # /internal/ and /admin/: signin-links/redeem, rate/take
     app.include_router(principals.build_router())     # /internal/principals…
     app.include_router(sessions.build_router())       # /internal/sessions
     app.include_router(signin_doors.router)           # /internal/instance, admission, the administrator claim

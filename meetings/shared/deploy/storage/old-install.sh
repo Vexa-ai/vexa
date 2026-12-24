@@ -94,6 +94,7 @@ if [ -n "$compose" ]; then
   renamed DASHBOARD_PUBLIC_API_URL VEXA_PUBLIC_API_URL "until you set it, the web page calls the API and the live transcript at localhost."
   renamed DASHBOARD_PUBLIC_WS_URL VEXA_PUBLIC_API_URL "the live transcript's address is made from it."
   renamed DASHBOARD_ALLOW_REGISTRATIONS ALLOW_REGISTRATIONS "until you set ALLOW_REGISTRATIONS=true, nobody new can sign up."
+  renamed TERMINAL_TRUSTED_PROXIES DASHBOARD_TRUSTED_PROXIES "until you set it, everybody behind your proxy counts as one client that asks for sign-in links."
   renamed TERMINAL_BOT_NAME DEFAULT_BOT_NAME "until you set it, bots are called Vexa."
 fi
 agent='AGENT|ANTHROPIC|CLAUDE_CODE|CODEX|OPENAI|OPENROUTER|HOST_CLAUDE|HOST_CODEX|LLM_SHIM|SEARXNG'

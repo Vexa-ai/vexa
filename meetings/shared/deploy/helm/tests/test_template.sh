@@ -241,6 +241,13 @@ if grep -A1 'name: SMTP_HOST$' <<< "$RENDER_DASH" | has 'value: "relay.corp.exam
    && grep -A1 'name: ALLOW_REGISTRATIONS$' <<< "$RENDER_DASH" | has 'value: "false"'; then
   echo "  OK: the dashboard gets the mail relay and its public URL, and registrations are closed by default"
 else echo "  FAIL: dashboard mail, public URL or registration wiring"; fail=1; fi
+dash_proxies() { helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "$@" \
+  --show-only templates/dashboard/deployment.yaml | grep -A1 'name: DASHBOARD_TRUSTED_PROXIES$' | sed -n 's/.*value: //p'; }
+if [ "$(dash_proxies)" = '"10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10,fc00::/7"' ] \
+   && [ "$(dash_proxies --set dashboard.service.type=LoadBalancer)" = '""' ] \
+   && [ "$(dash_proxies --set dashboard.trustedProxies=203.0.113.7)" = '"203.0.113.7"' ]; then
+  echo "  OK: the dashboard believes the ingress about the client behind a ClusterIP Service, else only the proxies you name"
+else echo "  FAIL: dashboard trusted proxies"; fail=1; fi
 
 # #1783 — calls: the LiveKit server is OPT-IN (absent by default, so the counts above never grow by
 # it); enabled, it renders its Deployment + Service, meeting-api gets the LIVEKIT_* env, and the

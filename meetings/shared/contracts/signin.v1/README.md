@@ -2,7 +2,7 @@
 
 The internal wire between a client's sign-in server and admin-api, which holds every
 input and decides (`signin/admission.py` and `signin/claim_code.py` in `meetings/identity/vexa_identity/`). The client asks and obeys; it holds
-no list of its own. Internal tier only (`X-Internal-Secret`), except `POST /admin/signin-admission`, which takes the admin key, and
+no list of its own. Internal tier only (`X-Internal-Secret`), except the `/admin/` routes, which take the admin key, and
 `POST /connect`, which takes a raw ID token and no secret.
 
 | Route | Request | Response |
@@ -13,6 +13,8 @@ no list of its own. Internal tier only (`X-Internal-Secret`), except `POST /admi
 | `POST /internal/admin-claim/check` | `ClaimCodeCheckRequest` | `ClaimCodeCheckResponse` |
 | `GET /internal/instance` | — | `InstanceState` |
 | `POST /internal/signin-links/redeem` | `SigninLinkRedeemRequest` | `SigninLinkRedeemResponse` (200, the first time); `409` already redeemed or expired; `503` the record could not be written |
+| `POST /admin/signin-links/redeem` (admin key) | `SigninLinkRedeemRequest` | the same answers from the same record |
+| `POST /internal/rate/take`, `POST /admin/rate/take` (admin key) | `RateTakeRequest` | `RateTakeResponse`: one count for both; `503` the store cannot answer, and the caller goes by its own count |
 | `PUT /internal/users/{id}/provider-subject` | `ProviderSubjectBindRequest` | `ProviderSubjectBindResponse` (200); `409` the account is bound to another identity of that provider; `404` unknown account |
 | `POST /connect` | `ConnectRequest` | `ConnectResponse` (200); `401` the token did not verify or its email is not verified; `429` too many connects for one sign-in; `403` not admitted; `409` the account is bound to another identity of that provider |
 

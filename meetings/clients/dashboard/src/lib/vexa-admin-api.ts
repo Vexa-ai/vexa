@@ -271,6 +271,26 @@ export async function askSigninAdmission(
   return adminRequest("/admin/signin-admission", { method: "POST", body: JSON.stringify({ email }) });
 }
 
+/** Record that a sign-in link is used. `first` the first time; every later time the error is CONFLICT. */
+export async function redeemSigninLink(id: string, expiresAt: number): Promise<ApiResult<{ first: boolean }>> {
+  return adminRequest("/admin/signin-links/redeem", {
+    method: "POST",
+    body: JSON.stringify({ jti: id, expires_at: expiresAt }),
+  });
+}
+
+/** Count one request for `key` and say whether it is within `limit` for this window. */
+export async function takeRate(
+  key: string,
+  limit: number,
+  windowSeconds: number
+): Promise<ApiResult<{ allowed: boolean; count: number }>> {
+  return adminRequest("/admin/rate/take", {
+    method: "POST",
+    body: JSON.stringify({ key, limit, window_sec: windowSeconds }),
+  });
+}
+
 /** The name of the key a sign-in puts in the browser's cookie. */
 export const LOGIN_KEY_NAME = "dashboard-login";
 

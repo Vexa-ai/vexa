@@ -99,6 +99,8 @@ spec:
             - name: NEXT_PUBLIC_VEXA_WS_URL
               value: {{ .Values.dashboard.publicWsUrl | default (printf "%s/ws" (.Values.dashboard.publicApiUrl | replace "https://" "wss://" | replace "http://" "ws://")) | quote }}
             {{- end }}
+            - name: DASHBOARD_TRUSTED_PROXIES
+              value: {{ .Values.dashboard.trustedProxies | default (ternary "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10,fc00::/7" "" (eq .Values.dashboard.service.type "ClusterIP")) | quote }}
             # The mail relay the sign-in link goes through. User and password: both, or neither.
             - name: SMTP_HOST
               value: {{ .Values.dashboard.mail.smtpHost | default "" | toString | quote }}

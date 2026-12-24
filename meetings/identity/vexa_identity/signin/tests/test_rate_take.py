@@ -48,3 +48,18 @@ def test_the_door_needs_the_internal_secret(client, secret):
 @pytest.mark.parametrize("key", ["", "nobucket", "UP:x", "link-ip:" + "a" * 300, "link ip:x"])
 def test_a_malformed_key_is_refused(client, key):
     assert _take(client, key=key).status_code == 422
+
+
+def test_a_client_with_the_admin_key_shares_the_count(client, link_ledger, monkeypatch):
+    monkeypatch.setenv("ADMIN_API_TOKEN", "admin-key-for-rates")
+
+    def take(key):
+        return client.post("/admin/rate/take", headers={"X-Admin-API-Key": key},
+                           json={"key": "link-ip:203.0.113.4", "limit": 2, "window_sec": 900})
+
+    assert take("wrong").status_code == 403
+    assert _take(client, limit=2).json() == {"allowed": True, "count": 1}
+    assert take("admin-key-for-rates").json() == {"allowed": True, "count": 2}
+    assert take("admin-key-for-rates").json() == {"allowed": False, "count": 2}
+    link_ledger.down = True
+    assert take("admin-key-for-rates").status_code == 503
