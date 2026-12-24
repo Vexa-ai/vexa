@@ -1074,6 +1074,23 @@ The chart no longer runs an object store. It stops before it changes anything wh
 
    The chart then makes the other keys itself and gives the bundled database a new password. Flux runs `helm upgrade`, so this holds for it too. If you render with `helm template` or Argo CD, it cannot make them:
    [supply them](/deployment#one-time-steps-after-upgrading).
+
+   With `helm template` or Argo CD, while the bundled database still has the password `postgres`, the chart cannot move the database
+   to a new one either. It writes a new password into the database's Secret, which the database never takes, and the admin API, the
+   Meeting API and the database step then cannot sign in. Set `database.password` to a value of your own (`openssl rand -hex 32`), and
+   give the database that value yourself, right before the sync. Paste the value at the prompt; it stays off the command line and out of
+   your shell's history:
+
+   ```bash
+   read -rs PW
+   printf "ALTER ROLE postgres PASSWORD '%s';\n" "$(printf '%s' "$PW" | sed "s/'/''/g")" |
+     kubectl -n vexa exec -i statefulset/<release>-vexa-postgres -- psql -U postgres -d postgres -v ON_ERROR_STOP=1 -q && echo set
+   unset PW
+   ```
+
+   From then on the old services can open no new connection until the sync replaces them, so sync at once. If you set
+   `migrations.enabled`, turn it off for this sync: its Job runs before the sync (Argo CD's PreSync), still with the Secret's
+   old password, so it fails and stops the sync. The admin API converges the schema at its start either way.
 3. Go on with the steps under [Helm](#helm), all five. The old MinIO volume stays; delete it only when old recordings play.
 
 ### Check the earlier version's recordings
