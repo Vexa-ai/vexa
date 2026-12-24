@@ -1,6 +1,6 @@
 """Who was in the meeting, and when the platform showed them speaking (Vexa-ai/vexa#861).
 
-The bot reports this once, on its terminal ``lifecycle.v1`` event, as ``retained_context``. The
+Each run's bot reports this once, on its terminal ``lifecycle.v1`` event, as ``retained_context``. The
 receiver persists it at ``meeting.data.retained_context`` — the only copy — and it leaves with the
 meeting's other artifacts when the owner deletes them.
 
@@ -133,6 +133,44 @@ def sanitize_retained_context(raw: Any) -> Optional[Dict[str, Any]]:
     context["truncated"] = bool(
         raw.get("truncated") is True or context["participants_dropped"] or context["speaker_events_dropped"])
     return context
+
+
+def join_contexts(earlier: Any, later: Any) -> Any:
+    """Who was there over two runs of one meeting: ``later`` with the people and events of ``earlier``.
+
+    A person of the same display name is one participant, as within one run, under the key the later run
+    gave. Keys are random per run, so a shared key says that ``earlier`` already holds ``later``: writing a
+    run twice joins it once."""
+    before, after = sanitize_retained_context(earlier), sanitize_retained_context(later)
+    if before is None or after is None:
+        return later if before is None else earlier
+    if {p["participant_key"] for p in before["participants"]} & {p["participant_key"] for p in after["participants"]}:
+        return earlier
+
+    people = {p["participant_key"]: dict(p) for p in after["participants"]}
+    by_name = {p["display_name"]: p for p in people.values() if p["identity_quality"] == "ephemeral"}
+    key_now: Dict[str, str] = {}
+    for person in before["participants"]:
+        same = by_name.get(person["display_name"]) if person["identity_quality"] == "ephemeral" else None
+        if same is None:
+            people[person["participant_key"]] = person
+        else:
+            key_now[person["participant_key"]] = same["participant_key"]
+            same["first_seen_at"] = min(same["first_seen_at"], person["first_seen_at"])
+    events = [{**e, "participant_key": key_now.get(e["participant_key"], e["participant_key"])}
+              for e in before["speaker_events"]]
+    last_seq = events[-1]["seq"] if events else 0
+    events += [{**e, "seq": e["seq"] + last_seq} for e in after["speaker_events"]]
+
+    # The later run's people come first, so that the cap never drops them all.
+    joined = sanitize_retained_context({
+        **after, "participants": list(people.values()), "speaker_events": events,
+        "truncated": before["truncated"] or after["truncated"],
+        "participants_dropped": before["participants_dropped"] + after["participants_dropped"],
+        "speaker_events_dropped": before["speaker_events_dropped"] + after["speaker_events_dropped"],
+    })
+    joined["participants"].sort(key=lambda p: p["first_seen_at"])
+    return joined
 
 
 def with_sanitized_context(event: Any) -> Any:

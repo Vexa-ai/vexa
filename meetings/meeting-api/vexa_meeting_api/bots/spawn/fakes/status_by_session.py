@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Optional
 
 from vexa_meeting_api.bots.spawn.fakes.meeting_rows import MeetingTable
+from vexa_meeting_api.bots.spawn.run_facts import with_run_facts
 
 
 class InMemoryStatusBySession:
@@ -53,6 +54,5 @@ class InMemoryStatusBySession:
             row["data"]["completion_reason"] = completion_reason
         if failure_stage is not None:
             row["data"]["failure_stage"] = failure_stage
-        for k, v in (data or {}).items():
-            row["data"][k] = v
+        row["data"] = with_run_facts(row["data"], data)
         return dict(row)

@@ -7,6 +7,7 @@ from typing import Optional
 from sqlalchemy import func, select
 from sqlalchemy.orm.attributes import flag_modified
 
+from vexa_meeting_api.bots.spawn.run_facts import with_run_facts
 from vexa_meeting_api.bots.spawn.sql.meeting_rows import _row_to_dict
 from vexa_meeting_api.meeting.tables.models import Meeting, MeetingSession, Transcription
 
@@ -75,8 +76,7 @@ class SqlStatusBySession:
                 merged["completion_reason"] = completion_reason
             if failure_stage is not None:
                 merged["failure_stage"] = failure_stage
-            for k, v in (data or {}).items():
-                merged[k] = v
+            merged = with_run_facts(merged, data)
             if status in ("completed", "failed"):
                 # Delivery marker (#807): `completed` alone means "the bot exited cleanly" — it says
                 # nothing about whether a transcript exists. Persisting the segment count at the

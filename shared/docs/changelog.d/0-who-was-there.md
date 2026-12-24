@@ -1,0 +1,2 @@
+- **A continued meeting keeps the people of its earlier runs.** The last bot's list used to replace them.
+- **A deleted meeting stays empty.** What a bot still reports while its meeting is being deleted no longer puts the names, the recordings' entries or the notes back. Deleting a meeting now also deletes the kept log of a failed bot, which can name people.
