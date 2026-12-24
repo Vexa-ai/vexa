@@ -116,8 +116,10 @@ deployment that does not set `RETAIN_PARTICIPANTS`.
 - **A participant is a connection, not a person.** A speaker event says the platform lit that tile.
   Several people behind one room microphone are one participant; a consumer that separates voices
   must treat the name as a hint about the connection.
-- **Roster.** Silent participants are reported too. Zoom shows the bot only the tiles on screen, and a
-  Jitsi deployment that hides its participant list reports whoever was shown speaking.
+- **Roster.** Everybody the page drew while the bot was in: silent, late, or gone early. The bot itself is
+  not reported. Zoom and Google Meet draw only the tiles on screen, Teams labels that do not look like a
+  name are left out, and a Jitsi deployment that hides its participant list reports whoever was shown
+  speaking.
 - **Identity.** `participant_key` is random per meeting (`ephemeral`): the scanners hand over a
   display name without an id that holds for the whole meeting, so two people of one name share a
   key. No platform id, email, avatar, role, URL or text is carried.
@@ -130,7 +132,8 @@ deployment that does not set `RETAIN_PARTICIPANTS`.
 The producer is `meetings/bot/src/orchestrator/retained-context.ts`; it listens to the observations the attribution
 lanes use and feeds nothing back. meeting-api sanitizes the block before it validates the event, so a
 defect in it is dropped and never refuses the terminal, and persists it at
-`meeting.data.retained_context`.
+`meeting.data.retained_context`. A continued meeting has one such block per run: they are joined by display
+name. Deleting the meeting deletes it, and a terminal that arrives later does not bring it back.
 
 ## Transport and the bot's credential
 The bot POSTs each event to the invocation's `meetingApiCallbackUrl` (meeting-api

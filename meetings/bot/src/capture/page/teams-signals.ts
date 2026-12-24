@@ -41,6 +41,7 @@ export function startTeamsSignals({ botName }: { botName?: string }): void {
         w.logBot?.('[TeamsSpeakers] observation ' + JSON.stringify(o));
         w.__vexaObservation?.('teams-speakers', o, Date.now());
       },
+      onParticipant: (name: string) => { void w.__vexaParticipantSeen?.(name); },
       onRosterScan: (scan: Record<string, unknown>) => { w.__vexaRosterScan?.(scan); },
     });
     // Coverage + liveness of the WHO signal, alongside the hint counters.

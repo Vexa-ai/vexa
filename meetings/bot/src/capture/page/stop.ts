@@ -19,6 +19,7 @@ export function stopPageCapture(): void {
   // reason: the tail survives here or nowhere.
   try { w.__vexaCsrcPoll?.destroy?.(); w.__vexaCsrcPoll = null; } catch { /* best-effort */ }
   try { w.__vexaCodecWatch?.stop?.(); w.__vexaCodecWatch = null; } catch { /* best-effort */ }
+  try { if (w.__vexaRosterTimer) { (globalThis as any).clearInterval(w.__vexaRosterTimer); w.__vexaRosterTimer = null; } } catch { /* */ }
   try { w.__vexaJitsiSpeakers?.destroy?.(); w.__vexaJitsiSpeakers = null; } catch { /* best-effort */ }
   try { w.__vexaJitsiChat?.destroy?.(); w.__vexaJitsiChat = null; } catch { /* best-effort */ }
   try { w.__vexaZoomSpeakers?.destroy?.(); w.__vexaZoomSpeakers = null; } catch { /* best-effort */ }

@@ -83,6 +83,10 @@ check('off unless the deployment asks', !retainsParticipants({}) && !retainsPart
 // ── names ──
 {
   check('NFC and trim', normalizeDisplayName(' Zoe\u0308 ') === 'Zo\u00eb');
+  const c = createRetainedContextCollector({ selfName: 'Vexa  Notes', source: 'dom-active' });
+  for (const name of ['Rowan  Blake', 'Rowan\n Blake', 'Rowan Blake', 'vexa notes', 'Vexa\u00a0Notes']) c.seen(name, T0);
+  check('whitespace a page draws as one space makes no second person, and the bot is known in any case',
+    context(c).participants.map((p) => p.display_name).join() === 'Rowan Blake', JSON.stringify(context(c).participants));
   check('128 code points, never half a surrogate pair', [...normalizeDisplayName('😀'.repeat(200))!].length === 128
     && !/[\ud800-\udbff]$/.test(normalizeDisplayName('😀'.repeat(200))!));
   check('blank and non-string are nobody', normalizeDisplayName('  ') === undefined && normalizeDisplayName(7) === undefined);

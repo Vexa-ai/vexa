@@ -859,7 +859,8 @@ silently merges two people — so the API hands you both layers, labelled, and l
 
 On a deployment that sets `RETAIN_PARTICIPANTS=true`, `GET /meetings/{meeting_id}` returns what the bot
 saw of the meeting's participants once the meeting has ended. It is off by default, because it keeps the
-names of everybody in the room:
+names of everybody in the room, also of those who never spoke, joined late or left early. The bot itself is
+not in the list.
 
 ```json
 {
@@ -886,10 +887,21 @@ names of everybody in the room:
   highlighted that participant. A meeting room with one microphone is one participant and several
   people, so check a name against the audio before you put it on a speaker.
 - **Not recorded means the two fields are absent.** It never means that nobody attended.
+- **What is stored:** the name as the platform shows it, when the bot first and last saw it, and when the
+  platform showed that person speaking. Nothing else about people: no platform id, email or avatar. It is
+  kept with the meeting, in your database.
+- **When it is erased:** with the meeting's artifacts (`DELETE /meetings/{meeting_id}`) and with the account.
+  There is no other time limit. A bundle you exported is your own copy and is not erased.
+- **Who can be missing:** the bot reads the names the meeting page draws. Google Meet and Zoom draw only the
+  tiles on screen, so in a large meeting a silent person may never be drawn. Jitsi lists everybody unless the
+  deployment hides its participants. On Microsoft Teams a label that does not look like a name, such as one
+  lowercase word, is left out. Whoever left before the bot came in is not in the list.
+- **`last_seen_at` is approximate:** the bot looks at the page every few seconds, on Google Meet about every
+  half minute.
+- **A meeting continued by a later bot** (`continue_meeting`) keeps the people of all its runs.
 - **Placing events on the recording:** subtract the audio file's `capture_started_at_ms` (under
   `data.recordings[].media_files[]`, and on `GET /recordings`) from `at`.
-- `participant_key` holds inside this one meeting only. Platform ids, emails and avatars are not
-  stored. With `"identity_quality": "ephemeral"` two people of one display name share a key.
+- `participant_key` holds inside this one meeting only. With `"identity_quality": "ephemeral"` two people of one display name share a key.
 - Pauses of up to a second do not end a turn (up to four seconds in a very lively meeting). A turn
   without `stopped_speaking` ended no later than the participant's `last_seen_at`.
 - At most 256 participants, 1,024 events and 128 KiB are kept. Beyond that events are dropped from the

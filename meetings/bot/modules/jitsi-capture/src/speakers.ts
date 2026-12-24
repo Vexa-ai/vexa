@@ -83,6 +83,7 @@ function rosterFromRedux(self: string): string[] {
     if (typeof remote?.values !== "function") return [];
     const names = new Set<string>();
     for (const participant of remote.values()) {
+      if (participant?.fakeParticipant) continue;   // a shared video, whiteboard or screen, not a person
       const name = String(participant?.name || "").trim();
       if (name && name.toLowerCase() !== self) names.add(name);
     }

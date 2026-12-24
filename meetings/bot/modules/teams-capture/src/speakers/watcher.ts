@@ -9,7 +9,8 @@
 import { createDiagnostics } from './diagnostics.js';
 import { createIndicatorDetector } from './indicators.js';
 import type { TeamsNameUnresolvedObservation, TeamsProducerObservation, TeamsRosterScan, TeamsSpeakerHealth } from './observations.js';
-import { createParticipants } from './participants.js';
+import { isSelfDisplayName } from './name-guard.js';
+import { createParticipants, readMissingName } from './participants.js';
 import { createScanner, participantSurfacesIn } from './scan.js';
 import { teamsMeetingContainerSelectors, voiceOutlineOf } from './selectors.js';
 import { createTurns } from './turns.js';
@@ -23,6 +24,9 @@ export interface TeamsSpeakersOptions {
   onNameUnresolved?: (observation: TeamsNameUnresolvedObservation) => void;
   /** Every diagnostic, name-unresolved included. Never turn one into a hint. */
   onObservation?: (observation: TeamsProducerObservation) => void;
+  /** A participant other than the bot is in the room, speaking or not: said on every scan while they stay, and
+   *  once more when their tile leaves. A record of who was there, never evidence for a voice. */
+  onParticipant?: (name: string) => void;
   /** Head count of every scan (about 5 s apart), changed or not. */
   onRosterScan?: (scan: TeamsRosterScan) => void;
   log?: (msg: string) => void;
@@ -91,6 +95,11 @@ export function createTeamsSpeakers(opts: TeamsSpeakersOptions): TeamsSpeakers {
     released(surface) {
       const participant = participants.known(surface);
       if (!participant) return;
+      // Somebody who came and went between two scans is known from their tile alone.
+      readMissingName(participant);
+      if (participant.name && !isSelfDisplayName(participant.name, opts.selfName)) {
+        try { opts.onParticipant?.(participant.name); } catch { log('[TeamsSpeakers] participant-delivery-failed'); }
+      }
       turns.forget(participant);
       participants.forget(surface);
       detector.forget(surface);
@@ -104,6 +113,7 @@ export function createTeamsSpeakers(opts: TeamsSpeakersOptions): TeamsSpeakers {
     detector,
     diagnostics,
     observe: tiles.observe,
+    onParticipant: opts.onParticipant,
     onRosterScan: opts.onRosterScan,
     log,
     now,

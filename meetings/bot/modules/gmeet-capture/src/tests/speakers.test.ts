@@ -120,6 +120,15 @@ const tile = (id: string, name: string, opts: { speaking?: boolean; self?: boole
   tick(); tick();
   check('a participant who stays is reported again after the presence window', again.filter((n) => n === 'Bob').length === 2);
   sp2.destroy();
+  // The record takes a name of any length; a voice is named only within 2 to 50 characters.
+  const long = 'Maximiliane von und zu Hohenstein-Waldenburg (Example Consulting GmbH)';
+  const present: string[] = [];
+  setDoc(e('body', {}, [ tile('p1', 'J', { speaking: true }), tile('p2', long, { speaking: true }) ]));
+  const sp3 = createGmeetSpeakers({ pollMs: 10, onParticipant: (name) => present.push(name) });
+  tick();
+  check('a one-letter name and a very long one are on the record', present.join('|') === `J|${long}`);
+  check('neither names a voice', sp3.litNames().length === 0);
+  sp3.destroy();
 }
 
 if (failed) { console.error(`\n❌ gmeet-speakers: ${failed} checks FAILED.`); process.exit(1); }

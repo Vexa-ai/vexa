@@ -109,10 +109,7 @@ export async function startCaptureBridge(
   // Node-side ones (the caption-enable outcome) call this sink directly.
   const { sink: onObservation, crossed: obsBridgeCrossed } = makeObservationSink(
     lane, telemetry, undefined,
-    mixed || participants ? (name, tMs) => {
-      if (mixed) pipeline.recordRosterName?.(name, tMs);
-      participants?.seen(name, tMs);
-    } : undefined,
+    mixed ? (name, tMs) => pipeline.recordRosterName?.(name, tMs) : undefined,
     mixed ? (named, participants, tMs) => pipeline.recordRosterCoverage?.(named, participants, tMs) : undefined,
   );
   // C1: the four hint hops on one periodic, cumulative counter line —
@@ -131,8 +128,8 @@ export async function startCaptureBridge(
   });
   await page.exposeFunction('__vexaNamedAudioData', onNamedAudio).catch(() => { /* optional */ });
   await page.exposeFunction('__vexaSpeakerHint', onSpeakerHint).catch(() => { /* optional */ });
-  // gmeet: the tile glow as a meeting-record observation. It never reaches the pipeline — this lane
-  // names a channel from the glow stamped on its audio, not from hints.
+  // The meeting record's observations: who the page shows in the room (every platform), and gmeet's tile
+  // glow. Neither reaches the pipeline, so what is recorded never changes how a voice is named.
   await page.exposeFunction('__vexaParticipantSeen', (name: string): void => {
     participants?.seen(name, Date.now());
   }).catch(() => { /* optional */ });
@@ -224,7 +221,7 @@ async function startPageCapture(target: Page, inv: Invocation, keepRoster: boole
     if (isTeams) await target.evaluate(startTeamsSignals, { botName });
     if (isJitsi) await target.evaluate(startJitsiSignals, { botName });
   }
-  if (keepRoster && (isZoom || isJitsi)) await target.evaluate(startRosterWatch, { isZoom, botName });
+  if (keepRoster && (isZoom || isJitsi)) await target.evaluate(startRosterWatch, { isZoom });
 }
 
 /**

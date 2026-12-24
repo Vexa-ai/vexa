@@ -1,6 +1,6 @@
 /** Roster names and how complete the roster is: duplicates, unnamed rows, the bot itself. */
 import { check, FakeEl, finish } from '../../tests/fake-dom.js';
-import { settle, makeTile, start, ofType } from './page.js';
+import { frame, g, settle, makeTile, start, ofType } from './page.js';
 
 // ── ROSTER COMPLETENESS — a false 1/1 is forbidden ─────────
 {
@@ -139,6 +139,29 @@ import { settle, makeTile, start, ofType } from './page.js';
     rosterNames.some((o) => o.name === 'kai'), JSON.stringify(rosterNames));
   check('roster corroboration: a bare label seen only on a tile is still refused',
     rosterNames.every((o) => o.name !== 'datenanalyse'), JSON.stringify(rosterNames));
+  h.watcher.destroy();
+}
+{
+  // Who is in the room is told for as long as they stay, while the roster-name observation, which the
+  // naming of voices reads, stays at its first few scans.
+  const scans: Array<() => void> = [];
+  const realSetInterval = g.setInterval;
+  g.setInterval = (cb: () => void) => { scans.push(cb); return 0; };
+  const present: string[] = [];
+  const silent = makeTile('p1', 'Silent Sam', { outline: true }).tile;
+  const brief = makeTile('p2', 'Brief Bo', { outline: true }).tile;
+  const self = makeTile('p3', 'Vexa (Unverified)', { outline: true }).tile;
+  const h = start([silent, brief, self], { selfName: 'Vexa', onParticipant: (name: string) => { present.push(name); throw new Error('consumer'); } });
+  g.setInterval = realSetInterval;
+  for (let i = 0; i < 9; i++) scans[0]!();
+  check('participants: a silent person is told on every scan',
+    present.filter((n) => n === 'Silent Sam').length === 10, JSON.stringify(present));
+  check('participants: the roster-name observation keeps its bound',
+    ofType(h.observations, 'roster-name').filter((o: any) => o.name === 'Silent Sam').length === 3);
+  present.length = 0;
+  brief.isConnected = false; self.isConnected = false;
+  frame();
+  check('participants: a tile that leaves tells its name once more, the bot\'s does not', present.join() === 'Brief Bo', JSON.stringify(present));
   h.watcher.destroy();
 }
 

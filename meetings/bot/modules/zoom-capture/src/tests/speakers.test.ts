@@ -111,5 +111,15 @@ const speakerTile = (name: string) =>
   sp.destroy();
 }
 
+{
+  // The roster is every tile, however many, lit or not; the bot's own tile is not on it.
+  const footer = (name: string) => e('div', { class: 'video-avatar__avatar-footer' }, [ t('span', name) ]);
+  const crowd = Array.from({ length: 40 }, (_, i) => `Person ${i}`);
+  setDoc(e('body', {}, [ speakerTile('Person  0'), footer('vexa  notes'), ...crowd.map(footer), footer('') ]));
+  const sp = createZoomSpeakers({ pollMs: 10, selfName: 'Vexa Notes' });
+  check('roster: every tile once, silent people too, never the bot', sp.getRoster().join() === crowd.join());
+  sp.destroy();
+}
+
 if (failed) { console.error(`\n❌ zoom-capture: ${failed} checks FAILED.`); process.exit(1); }
 console.log(`\n✅ zoom-capture: chat sender/body extraction + active-speaker flicker confirmation pass. (DOM capture is live-validated.)`);

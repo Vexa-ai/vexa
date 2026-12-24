@@ -37,6 +37,9 @@ export interface ZoomSpeakers {
   /** Multi-channel mode: report that WebRTC track `index` just had audio. The
    *  module correlates this with the active speaker to vote/lock track→name. */
   reportTrackAudio(index: number): void;
+  /** Everybody else on the page's tiles, silent people included. Zoom draws only the tiles that fit, so in a
+   *  large meeting somebody who never spoke may not be among them. */
+  getRoster(): string[];
   /** Locked name for a track, if any. */
   getTrackName(index: number): string | null;
   /** Live forensics — call window.__vexaZoomSpeakers.getState() on a real call
@@ -130,9 +133,15 @@ export function createZoomSpeakers(opts: ZoomSpeakersOptions = {}): ZoomSpeakers
   }
 
   function nameFromContainer(container: Element | null): string | null {
-    if (!container) return null;
-    const footer = container.querySelector(NAME_FOOTER_SELECTOR);
-    if (!footer) return null;
+    const footer = container?.querySelector(NAME_FOOTER_SELECTOR);
+    return footer ? nameFromFooter(footer) : null;
+  }
+
+  function isSelf(name: string): boolean {
+    return !!opts.selfName && name.toLowerCase() === opts.selfName.replace(/\s+/g, ' ').trim().toLowerCase();
+  }
+
+  function nameFromFooter(footer: Element): string | null {
     const span = footer.querySelector('span');
     const raw = (span?.textContent?.trim() || (footer as HTMLElement).innerText?.trim()) || '';
     // Collapse internal whitespace ("Rowan  Blake" → "Rowan Blake") — the binder keys
@@ -146,7 +155,7 @@ export function createZoomSpeakers(opts: ZoomSpeakersOptions = {}): ZoomSpeakers
     for (const sel of ACTIVE_CONTAINER_SELECTORS) {
       const name = nameFromContainer(document.querySelector(sel));
       if (name) {
-        if (opts.selfName && name.toLowerCase() === opts.selfName.toLowerCase()) return null;
+        if (isSelf(name)) return null;
         return name;
       }
     }
@@ -262,6 +271,14 @@ export function createZoomSpeakers(opts: ZoomSpeakersOptions = {}): ZoomSpeakers
     getActiveSpeaker(): string | null { return active; },
     reportTrackAudio(index: number): void { lastTrackAudio.set(index, now()); },
     getTrackName(index: number): string | null { return lockedTrack.get(index) ?? null; },
+    getRoster(): string[] {
+      const names = new Set<string>();
+      document.querySelectorAll(NAME_FOOTER_SELECTOR).forEach((footer) => {
+        const name = nameFromFooter(footer);
+        if (name && !isSelf(name)) names.add(name);
+      });
+      return [...names];
+    },
     getState,
     destroy(): void { clearInterval(timer); },
   };
