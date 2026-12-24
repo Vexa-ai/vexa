@@ -54,7 +54,7 @@ are public.
 | `DISCORD_BOT_IMAGE`, `DISCORD_TOKEN`, `DISCORD_USERS` | (unset) | The [Discord bot](/how-to/discord): its image, the bot token of your Discord application, and who may send it (user ids, comma-separated, or `*`). With `DISCORD_USERS` unset Discord is off. |
 | `VEXA_NEXTCLOUD_HOSTS`, `NEXTCLOUD_BOT_USER`, `NEXTCLOUD_BOT_PASSWORD`, `NEXTCLOUD_TALK_USERS` | (unset) | [Nextcloud Talk](/how-to/send-a-bot): the hosts, the Nextcloud user every Talk bot signs in as (an app password), and who may send it (user ids, comma-separated, or `*`). With `NEXTCLOUD_TALK_USERS` unset Nextcloud Talk is off. |
 
-Some settings that are off by default are described where they are used: `TRANSCRIPTION_HEALTH_PROBE` and
+Some settings are described where they are used: `TRANSCRIPTION_HEALTH_PROBE` (default `audio`) and
 `VEXA_CHECK_SAVED_STT` in [Use a custom STT endpoint](/how-to/custom-stt), `VEXA_LIVE_FULL_DRAFTS` in
 [Stream a transcript](/how-to/stream-transcript), `VEXA_BOT_FAILURE_LOGS` and `VEXA_RETRY_UNASKED_STOP` in
 [Completion reasons](/troubleshooting/completion-reasons#see-more-of-a-failed-run). The transcription service itself
@@ -536,7 +536,7 @@ switch. Nothing it stored is deleted while it is off.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `VEXA_FEATURES` | (empty: all of the above off) | The install's answer: `all`, a comma list (`calls,notifications`), or `all,-calls`. Read by identity, the MCP service and meeting-api. |
+| `VEXA_FEATURES` | (empty: all of the above off) | The install's answer: `all`, a comma list (`calls,notifications`), or `all,-calls`. Read by identity, the MCP service, meeting-api and the dashboard. |
 
 **How it works.** Each service reads `VEXA_FEATURES` with the same rules. When a feature is off:
 - its routes answer `403` with `{"status": "refused", "reason": "feature_disabled", "feature": "<name>"}`;

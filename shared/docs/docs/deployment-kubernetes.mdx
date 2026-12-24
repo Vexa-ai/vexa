@@ -350,10 +350,10 @@ under `signal/` in your bucket, or with the meeting (the delete control erases a
    for the owner's spawn context: `GET /internal/users/{id}/bot-context` on admin-api.
 3. admin-api answers `capture_signal` as a real boolean, always: the account's
    `diagnostics.capture_signal`, else the platform setting `diagnostics.capture_signal`, else
-   `VEXA_CAPTURE_SIGNAL_DEFAULT` (`_resolve_capture_signal`).
+   `VEXA_CAPTURE_SIGNAL_DEFAULT` (`resolve_capture_signal`).
 4. meeting-api takes that boolean as final. If it got no boolean (identity unreachable, or an older
    admin-api), it falls back to its own `VEXA_CAPTURE_SIGNAL_DEFAULT`, so on this chart a blip
-   cannot switch taping on (`_capture_signal_from_context`).
+   cannot switch taping on (`capture_signal_from_context`).
 5. The decision travels to the bot as `captureSignalEnabled` in its invocation. With `false`, the bot
    records no tape and uploads nothing under `signal/`.
 
@@ -513,10 +513,10 @@ on a large node with a small limit transcripts could stall.
 
 ### Namespace LimitRange defaults
 
-A spawned bot Pod carries **no resource requests or limits of its own** — the chart does not
-stamp any onto it. On a plain namespace that is fine (the Pod is unbounded and the scheduler places it
-on capacity). In a **quota-controlled namespace**, however, a `LimitRange` supplies the defaults, and
-whatever it says is what the bot gets.
+A spawned bot Pod carries the size in `runtime.workloadResources.meetingBot`: by default 1 CPU and
+2048 MiB, each as request and limit. Set its `cpu` and `memoryMb` to `""` and the Pod declares none;
+in a **quota-controlled namespace** a `LimitRange` then supplies the defaults, and whatever it says is
+what the bot gets.
 
 The bot runs a real browser. Either run Vexa's spawn namespace with **no `LimitRange` at all**, or
 give that namespace the defaults Vexa's own production runs:
@@ -982,7 +982,7 @@ are the chart's own `values.yaml`; "opt-in" means off until you set it.
 
 | ID | Requirement | Who needs it | Why | Strictly needed? | How to avoid it |
 |---|---|---|---|---|---|
-| K1 | A namespaced Role: `pods` create, delete, get, list, watch; `pods/log` get; `secrets` create | the runtime (`runtime.backend: k8s`, the default) | One Pod per meeting bot; each Pod's credential env rides a Secret the runtime creates and never reads | Yes | — |
+| K1 | A namespaced Role: `pods` create, delete, get, list, watch; `pods/log` get; `secrets` create; with `runtime.botKeysConfigMap` set, `configmaps` get on that one ConfigMap | the runtime (`runtime.backend: k8s`, the default) | One Pod per meeting bot; each Pod's credential env rides a Secret the runtime creates and never reads | Yes | — |
 | K2 | A short-lived hook Role (one Secret, the Postgres Pod's `exec`, named Deployments) | the post-upgrade password-rotation Job, only when the in-chart Postgres still has a published password | Moves an install off a published password | Only then | `database.existingSecret`, or an external Postgres. |
 | K3 | Nothing cluster-scoped: no ClusterRole, no CRD, no namespace | — | — | — | — |
 | K4 | Jobs and Helm hooks: the migration Job (pre-upgrade, opt-in); the password-rotation Job (K2). No CronJob. | the components named | Schema setup before the services start | Yes, for the features on | — |
@@ -1026,7 +1026,7 @@ Kubernetes lets you create a Role only with rights you hold yourself (or with th
 `bind` verbs). So the deployer also needs every right the chart's Roles grant:
 
 - **The runtime's Role** (`<release>-runtime`, bound to its own ServiceAccount): `pods` create,
-  delete, get, list and watch; `pods/log` get; `secrets` create. The runtime spawns one bare Pod per
+  delete, get, list and watch; `pods/log` get; `secrets` create; with `runtime.botKeysConfigMap` set, `configmaps` get on that one ConfigMap. The runtime spawns one bare Pod per
   bot, and each Pod's credential env rides its own Secret, which the runtime
   creates and never reads, lists or deletes.
 - **The password-rotation hook Role**, only on an upgrade that replaces a published or pending
