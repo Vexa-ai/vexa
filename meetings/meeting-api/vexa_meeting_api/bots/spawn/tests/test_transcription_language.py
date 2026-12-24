@@ -412,6 +412,31 @@ def test_a_bot_that_is_not_listening_is_a_409_and_nothing_is_stored():
     assert repo._meetings[mid]["data"]["transcription_language"]["source"] == "auto"
 
 
+@pytest.mark.parametrize("status", ["needs_help", "needs_human_help"])
+def test_a_bot_that_waits_for_help_is_told_the_change(status):
+    client, repo, bus = _live()
+    mid = _seed(repo, status=status)
+    r = _put(client, {"language": "de"})
+    assert r.status_code == 202, r.text
+    assert bus.published[0][0] == f"bot_commands:meeting:{mid}"
+
+
+def test_a_stopping_bot_is_not_told_the_change():
+    client, repo, bus = _live()
+    _seed(repo, status="stopping")
+    assert _put(client, {"language": "de"}).status_code == 404
+    assert bus.published == []
+
+
+def test_a_bot_that_waits_for_help_and_was_asked_to_leave_is_not_told_the_change():
+    client, repo, bus = _live()
+    mid = _seed(repo, status="needs_help")
+    repo._meetings[mid]["data"]["stop_requested"] = True
+    assert _put(client, {"language": "de"}).status_code == 404
+    assert bus.published == []
+    assert repo._meetings[mid]["data"]["transcription_language"]["source"] == "auto"
+
+
 def test_no_running_bot_is_a_404():
     client, repo, bus = _live()
     _seed(repo, status="completed")
