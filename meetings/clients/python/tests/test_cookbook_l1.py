@@ -68,7 +68,7 @@ async def test_bot_on_meeting_wire(wire, slim):
     await cb.bot_on_meeting(slim, "abc", meet_url="https://meet/x")
     assert wire.lines() == ["POST /bots"]
     body = json.loads(wire.seen[0].content)
-    assert (body["native_meeting_id"], body["url"]) == ("abc", "https://meet/x")
+    assert (body["native_meeting_id"], body["meeting_url"]) == ("abc", "https://meet/x")
     assert wire.seen[0].headers["X-API-Key"] == "test-key"
 
 
