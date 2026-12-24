@@ -153,7 +153,10 @@ redirect this operator callback. Leave all of these unset for the stock OSS beha
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `ADMIN_TOKEN` | none — you must set it | Admin API key (`X-Admin-API-Key`) — mints users and tokens (meeting-api reads it as `ADMIN_TOKEN`, admin-api as `ADMIN_API_TOKEN`). meeting-api derives the key that signs every per-spawn MeetingToken from it and never signs with it directly. Never a value published in this repository: the services refuse to boot on one. |
+| `ADMIN_TOKEN` | none — you must set it | Admin API key (`X-Admin-API-Key`) — mints users and tokens (admin-api reads it as `ADMIN_API_TOKEN`). It signs nothing. Never a value published in this repository: the services refuse to boot on one. Leaked? See [Replacing a leaked key](#replacing-a-leaked-key). |
+| `MEETING_TOKEN_SECRET` | none — generated at install; the old `ADMIN_TOKEN` on an upgrade | **meeting-api.** The key that signs the token of each bot is derived from it. With that token a bot reports its status and uploads its recording, and its transcript is accepted. Helm: `secrets.meetingTokenSecret`. |
+| `BOT_REDIS_PASSWORD_SECRET` | none — generated at install; the old `ADMIN_TOKEN` on an upgrade | **meeting-api.** The Redis password of each bot is derived from it. Helm: `secrets.botRedisPasswordSecret`. |
+| `RUNTIME_CALLBACK_SECRET` | none — generated at install; the old `RUNTIME_API_TOKEN` on an upgrade | **runtime, meeting-api.** Signs the events the runtime sends to meeting-api. Both must hold the same value. Helm: `secrets.runtimeCallbackSecret`. |
 | `INTERNAL_API_SECRET` | none — you must set it | Shared secret for service-to-service calls. |
 | `REDIS_PASSWORD` | none — you must set it (compose) | The bundled Redis's default-user password; the services connect with it inside their Redis URL, and no bot sees it. Compose's `redis` refuses to start without one (`make all` mints it; keep it URL-safe — `openssl rand -hex 32`); Helm generates one (`secrets.redisPassword`, or a `REDIS_PASSWORD` key in `secrets.existingSecretName`); Lite mints one per boot. |
 | `REDIS_WORKLOAD_ACL` | `per-workload` | **meeting-api.** What a spawned meeting bot connects to Redis as. `per-workload`: a Redis user of its own, limited to its own meeting's two channels and the transcript stream it appends to — defined at spawn and removed when it ends. `shared`: the service connection, only for a Redis that cannot define users (some managed services); every worker and bot can then read and write every other's keys, so set it only where every person on the instance trusts every other. With your own Redis, the services' user needs `ACL SETUSER` / `ACL DELUSER` / `ACL GETUSER`, and the server needs read-only key permissions (Redis 7+ or Valkey 7.2+, which every Vexa surface ships): on an older server no agent worker user is defined and its turn is refused, because a read-write user could rewrite the privacy marks and mount audience its own commit hold reads. Any other value refuses the boot of both services. |
@@ -176,7 +179,30 @@ Neither has a default any more. Both services **refuse to boot** on a placeholde
 `ADMIN_TOKEN` every value this repository ever shipped for it, such as `dev-admin-token` and
 `CHANGE_ME`): a value published in this repository is not a secret, and a stack running on one comes up green while
 anyone who read the repo can mint an API key for any account. Generate each with
-`openssl rand -hex 32` and set the same `ADMIN_TOKEN` on every service that shares the tier.
+`openssl rand -hex 32`.
+
+### Replacing a leaked key
+
+An installation that was upgraded to 1.0 keeps old values in the new keys, so that bots in a meeting are not cut off. Whoever has the old
+`ADMIN_TOKEN` can then also make a bot's token and its Redis password. Replace them together:
+
+| Leaked | Replace |
+|---|---|
+| `ADMIN_TOKEN` | `ADMIN_TOKEN`, `MEETING_TOKEN_SECRET` and `BOT_REDIS_PASSWORD_SECRET` |
+| `RUNTIME_API_TOKEN` | `RUNTIME_API_TOKEN` and `RUNTIME_CALLBACK_SECRET` |
+
+An installation that began with 1.0 has a value of its own in each, and needs only the leaked one replaced.
+
+**What it does to bots that are in a meeting.** With a new `MEETING_TOKEN_SECRET` their status reports and recording uploads are refused, and
+what they transcribe is dropped, until you send them again. With a new `BOT_REDIS_PASSWORD_SECRET` they can lose their connection to Redis. A new
+`RUNTIME_CALLBACK_SECRET` does not touch them, as long as the runtime and meeting-api get it together. So wait until `GET /bots/status` lists no
+bot, or stop them first. If the key is in the wrong hands now, do not wait: replace it and send the bots again. API keys of people keep working.
+
+- **Compose:** give each line in `meetings/shared/deploy/compose/.env` a new value from `openssl rand -hex 32`, then `make up`.
+- **Lite:** the same in `.env`, then `make lite`. The names are those of the tables. One of the new keys without a line there takes the value of the old
+  one, so add its line.
+- **Helm:** set the values above, or the keys in your own Secret, and run `helm upgrade`. In your own Secret `secrets.existingSecretKeys` says which key
+  each is read from: on an upgrade two of them may still point at `ADMIN_API_TOKEN` and one at `RUNTIME_API_TOKEN`, and then change with it.
 
 | Variable | Default | Purpose |
 |---|---|---|

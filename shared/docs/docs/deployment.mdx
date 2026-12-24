@@ -80,7 +80,9 @@ absent).
   Upgrading a stack that ran MinIO: old recordings stay in the old volume and do not play back
   from the new storage until copied with `make -C meetings/shared/deploy/compose migrate-storage`. Update the old
   `.env` endpoint as described in [Where your recordings live now](/upgrade-from-minio).
-- **Secrets** — `ADMIN_TOKEN`, `INTERNAL_API_SECRET`, `RUNTIME_API_TOKEN`, DB credentials. Set real values before exposing.
+- **Secrets** — `ADMIN_TOKEN`, `INTERNAL_API_SECRET`, `RUNTIME_API_TOKEN`, `MEETING_TOKEN_SECRET`,
+  `BOT_REDIS_PASSWORD_SECRET`, `RUNTIME_CALLBACK_SECRET`, DB credentials. Set real values before exposing. After a leak see
+  [which ones to replace together](/configuration#replacing-a-leaked-key).
 
 ## Transcription (the separate GPU unit)
 
@@ -295,7 +297,7 @@ procurement review can hold us to is self-hosted with no egress, not a certified
 ## One-time steps after upgrading
 
 Run these once on an existing install when you move to this release. They are safe to repeat.
-Coming from 0.12, start with [Upgrading from 0.12 to 0.13](/upgrade-from-0-12).
+Coming from any earlier version, start with [Upgrading to Vexa 1.0](/upgrade-to-1-0).
 
 **Upgrade every component to this release together.** Several connections between Vexa's own
 components now carry a signature or credential that an older peer does not send, and the newer side
@@ -311,10 +313,10 @@ Where you pin an image apart from the stack's tag, move the pin in the same upgr
 **Upgrade between meetings.** A bot now signs every transcript entry it writes, and meeting-api drops
 entries that are not signed. A bot from the previous release still in a call when you upgrade writes
 unsigned entries, so its meeting's live transcript stops until you send the bot again. Its MeetingToken is refused too: meeting-api now signs and checks
-MeetingTokens with a key derived from `ADMIN_TOKEN` rather than with `ADMIN_TOKEN` itself, and does
+MeetingTokens with a key derived from `MEETING_TOKEN_SECRET` rather than with `ADMIN_TOKEN` itself, and does
 not accept a token signed the old way for its remaining life, so that bot's lifecycle callbacks and
-recording uploads are refused (401) until it is sent again. The same happens when `ADMIN_TOKEN` itself
-changes (below). Upgrade when no bot is in a meeting, or send those bots again afterwards.
+recording uploads are refused (401) until it is sent again. The same happens when `MEETING_TOKEN_SECRET`
+changes; an upgraded installation takes its first value from `ADMIN_TOKEN`. Upgrade when no bot is in a meeting, or send those bots again afterwards.
 
 **The admin key needs a value of its own.** admin-api and meeting-api refuse to boot on an
 `ADMIN_TOKEN` (`ADMIN_API_TOKEN`, Helm `secrets.adminApiToken`) holding any value this repository ever

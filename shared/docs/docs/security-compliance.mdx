@@ -70,10 +70,11 @@ the runtime reporting a workload's state to meeting-api.
 
 **The MeetingToken (bot → meeting-api).**
 
-1. meeting-api derives the MeetingToken key from the deployment's admin secret:
-   `HMAC-SHA256(ADMIN_TOKEN, "vexa/meeting-token/v1")`. The admin secret itself never signs a
-   token, and no new secret is distributed. meeting-api is the only service that mints or
-   verifies one.
+1. meeting-api derives the MeetingToken key from a secret that only it holds:
+   `HMAC-SHA256(MEETING_TOKEN_SECRET, "vexa/meeting-token/v1")`. The secret itself never signs a
+   token. meeting-api is the only service that mints or verifies one. An installation upgraded to
+   1.0 keeps the value of its `ADMIN_TOKEN` in this secret until the operator
+   [replaces it](/configuration#replacing-a-leaked-key).
 2. At each spawn, `bot_spawn` mints one HS256 token for that bot session. It carries
    `session_uid` (the spawn's connection id), `meeting_id`, `user_id`, `aud`
    (`transcription-collector`), `scope` (`transcribe:write`), `iat`, `exp` and a `jti`. Its
@@ -94,17 +95,18 @@ the runtime reporting a workload's state to meeting-api.
 **Runtime callbacks (runtime → meeting-api).**
 
 1. The runtime and meeting-api share the runtime caller credential, `RUNTIME_API_TOKEN`.
-   meeting-api presents it as a bearer token to call the runtime.
-2. The runtime does not send that token to a callback URL. It signs each delivery:
-   `X-Runtime-Signature: t=<unix seconds>,v2=<hex>`, an HMAC keyed from the token over the signing
+   meeting-api presents it as a bearer token to call the runtime. They also share
+   `RUNTIME_CALLBACK_SECRET`, for signatures only.
+2. The runtime sends neither to a callback URL. It signs each delivery:
+   `X-Runtime-Signature: t=<unix seconds>,v2=<hex>`, an HMAC keyed from `RUNTIME_CALLBACK_SECRET` over the signing
    time, the URL it delivers to and the event (canonical JSON). A retry is signed again when sent.
 3. `POST /runtime/callback` accepts a callback only when the signature is valid for the URL it was
    received on, its time is within 300 s of meeting-api's clock, and the same signature has not
    been accepted before (a replay guard in Redis, shared by every meeting-api replica, else in
    process). Anything else is a 401 and a `runtime_callback_rejected` log line.
 
-**Without a key, every callback is refused.** When meeting-api starts without `ADMIN_TOKEN`
-(the MeetingToken key) the lifecycle callback refuses every caller, and without `RUNTIME_API_TOKEN`
+**Without a key, every callback is refused.** When meeting-api starts without `MEETING_TOKEN_SECRET`
+the lifecycle callback refuses every caller, and without `RUNTIME_CALLBACK_SECRET`
 the runtime callback refuses every caller. Neither door falls back to open.
 
 <Note>
@@ -116,14 +118,14 @@ uploads should run with bots of the same release.
 runtime signs callbacks; meeting-api verifies them. Code:
 `meetings/meeting-api/vexa_meeting_api/doors/inbound/meeting_token.py`,
 `meetings/meeting-api/vexa_meeting_api/doors/inbound/replay_guard.py` and the runtime's
-`vexa_runtime/service/caller_auth.py`. Configuration: `ADMIN_TOKEN`, `RUNTIME_API_TOKEN` and
-`MEETING_TOKEN_TTL_SECONDS` in meeting-api's `config.v1.json`.
+`vexa_runtime/service/caller_auth.py`. Configuration: `MEETING_TOKEN_SECRET`,
+`RUNTIME_CALLBACK_SECRET`, `RUNTIME_API_TOKEN` and `MEETING_TOKEN_TTL_SECONDS` in meeting-api's `config.v1.json`.
 
 ### Why it complies
 
 | Rule | How this design meets it | Gate |
 |---|---|---|
-| P14: config validated at boot | meeting-api refuses to boot without `ADMIN_TOKEN` or with a value published in this repository; the runtime refuses to boot without a usable `RUNTIME_API_TOKEN` | `gate:config-contract`, `gate:python` |
+| P14: config validated at boot | meeting-api refuses to boot without `MEETING_TOKEN_SECRET` or `RUNTIME_CALLBACK_SECRET`, or with a value published in this repository; the runtime refuses to boot without a usable `RUNTIME_API_TOKEN` | `gate:config-contract`, `gate:python` |
 | P23 and ADR-0044: no duplicated fact drifts | The key label is one fact across meeting-api and the two recording proofs that mint tokens; the callback signer and verifier are pinned to one shared vector | `gate:fact-parity` (fact `meeting-token-key-label`), `gate:python` |
 | P20: every access is checked, default deny | Every bot door admits one session per token; a callback door with no key configured refuses every caller | `gate:python` |
 | P18: fail loud | A refused callback is a 401 with a logged reason, never a silent accept | ungated: reviewed |

@@ -1,107 +1,23 @@
 ---
-title: "Upgrading from 0.12 to 0.13"
-description: "What an operator on 0.12.x must change before and after moving to 0.13.3, on Docker Compose, Vexa Lite and Helm."
+title: "What changed between 0.12 and 0.13"
+description: "What an operator who comes from 0.12, 0.13.0 or 0.13.1 must know and change: what each change hits, what you see if you skip it, and what to do."
 ---
 
-This page takes an install on 0.12.x to 0.13.3. Read it to the end before you start: several steps
-must happen before the new images boot, or a service refuses to start.
+This page lists what changed after 0.12, for everyone who comes from 0.12.x, 0.13.0 or 0.13.1. It holds no steps: those are in
+[Upgrading to Vexa 1.0](/upgrade-to-1-0#from-an-earlier-version), which goes there directly. Read this page before you start: some
+changes must be made before the new images start, or a service refuses to.
 
-The paths on this page are those of the v0.13.3 checkout. To go on to 1.0 afterwards, follow
-[Upgrading to Vexa 1.0](/upgrade-to-1-0).
+0.13.2, 0.13.3 and 0.13.4 were never published as releases, so there is nothing to install in between. Where this page names v0.13.3,
+the change is in 1.0. Three things to keep in mind:
+
+- The paths are those of that time. In 1.0 `deploy/compose` is `meetings/shared/deploy/compose`, `deploy/lite` is `meetings/shared/deploy/lite`, and the
+  chart is in `meetings/shared/deploy/helm/charts/vexa`.
+- The agent service, the terminal, chats, routines and flows are not in 1.0. Leave out what concerns only them.
+- `agent-api`, `flows-*` and the agent worker in a list of services are gone too.
 
 ## Before you start
 
-**Check the version you run.**
-
-| Surface | Command | 0.12 shows |
-|---|---|---|
-| Docker Compose | `grep '^IMAGE_TAG=' deploy/compose/.env` | `v012` or a `v0.12.x` tag |
-| Vexa Lite | `docker inspect vexa-lite --format '{{.Config.Image}}'` | `vexaai/vexa-lite:v012` or a `v0.12.x` tag |
-| Helm | `helm list -n vexa` | `APP VERSION` `0.12.x` |
-
-On 0.10, use [Upgrading from 0.10](/upgrade-from-0-10): it goes straight to this release.
-
-**Back up.** 0.13 adds tables to the database and changes one primary key (see
-[Database schema](#database-schema)), and the upgrade rotates passwords and keys. A rollback needs
-the old ones.
-
-```bash
-# Docker Compose (from the repo root)
-cp deploy/compose/.env deploy/compose/.env.pre-0.13
-docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml exec -T postgres \
-  pg_dump -U postgres vexa > vexa-0.12.sql
-docker run --rm -v vexa-v012_storage-data:/data -v "$PWD":/out alpine \
-  tar czf /out/storage-data.tgz -C /data .
-docker run --rm -v vexa-v012_agent-workspaces:/data -v "$PWD":/out alpine \
-  tar czf /out/agent-workspaces.tgz -C /data .
-
-# Vexa Lite
-cp .env .env.pre-0.13
-docker exec vexa-lite-postgres pg_dump -U postgres vexa > vexa-0.12.sql
-docker run --rm -v vexa-lite-storagedata:/data -v "$PWD":/out alpine \
-  tar czf /out/storage-data.tgz -C /data .
-
-# Helm
-helm get values vexa -n vexa > values-0.12.yaml
-kubectl -n vexa get secret -o yaml > secrets-0.12.yaml        # keep this file private
-kubectl -n vexa exec statefulset/<release>-vexa-postgres -- pg_dump -U postgres vexa > vexa-0.12.sql
-kubectl -n vexa exec deploy/<release>-vexa-agent-api -- tar czf - -C /workspaces . > agent-workspaces.tgz
-```
-
-The workspace archive also holds every `routines/*.md` file, which the upgrade converts and removes
-(see [Routines become flows, once](#routines-become-flows-once)).
-
-On Helm, recordings live in your own bucket; back it up with your provider's tools. A managed
-database: take a snapshot.
-
-**Pick a window with no meeting.** Upgrade when no bot is in a call. A bot started by 0.12 cannot
-talk to 0.13 services (see [Upgrade every component together](#upgrade-every-component-together)).
-
-## Upgrade steps
-
-<Tabs>
-<Tab title="Docker Compose">
-```bash
-git fetch --tags && git checkout v0.13.3
-# pin the release
-sed -i.bak 's/^IMAGE_TAG=.*/IMAGE_TAG=v0.13.3/' deploy/compose/.env
-# mint every secret 0.13 requires; replaces the old published defaults
-(cd deploy/compose && ./mint-dev-env.sh .env)
-# only if deploy/compose/.env still says DB_PASSWORD=postgres
-make -C deploy/compose rotate-db-password
-make up
-```
-
-Then read [Required changes](#required-changes) for anything you set by hand.
-</Tab>
-<Tab title="Vexa Lite">
-```bash
-git fetch --tags && git checkout v0.13.3
-sed -i.bak 's/^IMAGE_TAG=.*/IMAGE_TAG=v0.13.3/' .env
-make lite
-```
-
-`make lite` mints the database password and the storage root pair into `.env`, sets them on the
-bundled postgres and storage over the same volumes, and mints the sign-in and signing secrets
-into the `vexa-lite-state` volume. If you run the Lite image with your own `docker run`, read
-[Vexa Lite run by hand](#vexa-lite-run-by-hand).
-</Tab>
-<Tab title="Helm">
-1. Edit your values file as described under [Required changes](#required-changes), at least:
-   remove `database.password: postgres` and `secrets.adminApiToken: CHANGE_ME`, add
-   `networkPolicy.workloads.*.extraEgress` for private endpoints, and check
-   `global.tolerations`.
-2. Upgrade without `--reuse-values` (it carries the old published defaults, and the render
-   refuses them):
-
-```bash
-git fetch --tags && git checkout v0.13.3
-helm upgrade vexa deploy/helm/charts/vexa -n vexa -f my-values.yaml
-```
-
-If you must keep `--reuse-values`, add `--set secrets.adminApiToken= --set database.password=`.
-</Tab>
-</Tabs>
+Make the [backups](/upgrade-to-1-0#before-you-start), and pick a time with no meeting.
 
 ## Required changes
 
@@ -118,7 +34,7 @@ not send. The newer side refuses what it does not find.
   entries are dropped; an old runtime's callbacks get `401`; an old agent-api's messages to a new
   agent worker are dropped silently; an old gateway gets `401` on every agent worker's tool call.
 - **Do:** move the bot image, runtime, agent-api, agent worker image, meeting-api, gateway,
-  admin-api, MCP, flows-api, flows-worker, flows-mailbox, credential-broker and terminal to v0.13.3
+  admin-api, MCP, flows-api, flows-worker, flows-mailbox, credential-broker and terminal to the new release
   in one step. `make up`, `make lite` and
   `helm upgrade` do this.
 
@@ -142,17 +58,17 @@ after the last 0.12 bot has left, or in a window with no meeting in flight.
 ### Image names
 
 The service images are now `vexaai/vexa-<service>`; they were `vexaai/v012-<service>`. The bot
-(`vexaai/vexa-bot`) and Lite (`vexaai/vexa-lite`) keep their names. v0.13.3 is published under both
-names with the same digests; later releases only under the new ones.
+(`vexaai/vexa-bot`) and Lite (`vexaai/vexa-lite`) keep their names. 0.12, 0.13.0 and 0.13.1 are published under the
+old names, 1.0 only under the new ones.
 
 - **Hits:** Compose `.env` that sets `AGENT_IMAGE` or `AGENT_WORKER_IMAGE`; Helm values that
   override a component's `image.repository`, `runtime.agentImage` or `runtime.agentWorkerImage`;
   registry mirrors, pull-through caches and admission or scanning policies that list images by name;
   builds from source that name the MCP service's directory.
-- **If you skip it:** v0.13.3 still pulls under the old names, and the next release does not.
-- **Do:** change those names to `vexaai/vexa-*` and add the ten new repositories to a mirror's
+- **If you skip it:** the images of 1.0 are not found.
+- **Do:** change those names to `vexaai/vexa-*` and add the new repositories to a mirror's
   allow-list. The MCP service's source moved from `core/meetings/services/mcp` to
-  `core/gateway/services/mcp`. The full table is in [Image names from v0.13.3](/upgrade-image-names).
+  `core/gateway/services/mcp`. The full table is in [Image names](/upgrade-image-names).
 
 ### Database schema
 
@@ -685,5 +601,3 @@ If the database itself is damaged, restore the dump you took before the upgrade.
 | One mechanism per concern ([ADR-0046](https://github.com/Vexa-ai/vexa/blob/main/shared/docs/adr/0046-flows-absorb-routines-flows-own-time-flows-are-scoped.md)) | routine files are converted once, retired with a copy outside every mount, and never read again |
 | Unproven features are not on by default | the release default of `VEXA_FEATURES` is empty: every switch off, data kept |
 | No published defaults, no hidden store | the chart refuses to render without your own S3 bucket and refuses a leftover `minio.enabled` |
-
-The tests that hold these rules are in the v0.13.3 tag.
