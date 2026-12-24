@@ -14,7 +14,9 @@ request adapter is replaced.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
+import time
 from typing import Any
 
 from fastapi import HTTPException, Request, Response
@@ -22,6 +24,9 @@ from fastapi_mcp.transport.http import FastApiHttpSessionManager
 from starlette.types import Receive, Scope, Send
 
 logger = logging.getLogger(__name__)
+
+#: How long a request waits for the session manager to run before it is told to try again.
+MANAGER_START_S = 10.0
 
 
 class _ASGIPassthroughResponse(Response):
@@ -39,13 +44,26 @@ class _ASGIPassthroughResponse(Response):
         await self._asgi_call(self._scope, self._receive, send)
 
 
+async def _manager_running(transport: FastApiHttpSessionManager) -> bool:
+    """Start the session manager and wait until it takes requests. The library starts it on the first
+    request, marks it started before it runs and waits a fixed 0.1 s, so on its own the first requests of a
+    busy process, or two that arrive together, are answered 500 ("Task group is not initialized")."""
+    await transport._ensure_session_manager_started()
+    deadline = time.monotonic() + MANAGER_START_S
+    while getattr(transport._session_manager, "_task_group", None) is None:
+        if transport._manager_task is None or transport._manager_task.done() or time.monotonic() > deadline:
+            return False
+        await asyncio.sleep(0.01)
+    return True
+
+
 async def handle_fastapi_request_streaming(
     transport: FastApiHttpSessionManager, request: Request
 ) -> Response:
     """Drop-in replacement for ``FastApiHttpSessionManager.handle_fastapi_request``."""
-    await transport._ensure_session_manager_started()
-    if not transport._session_manager:
-        raise HTTPException(status_code=500, detail="Session manager not initialized")
+    if not await _manager_running(transport):
+        raise HTTPException(status_code=503, detail="The MCP service is starting; try again",
+                            headers={"Retry-After": "2"})
 
     logger.debug("Handling MCP streamable-HTTP (ASGI passthrough): %s %s",
                  request.method, request.url.path)

@@ -42,3 +42,8 @@ def test_boot_reads_db_pool_size_env(monkeypatch):
     engine = app_db.get_engine()
     assert engine.pool.size() == 7
     assert engine.pool._max_overflow == 3
+
+
+def test_a_connection_is_checked_before_it_is_used():
+    app_db.configure(FAKE_URL)
+    assert app_db.get_engine().pool._pre_ping is True

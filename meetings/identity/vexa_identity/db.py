@@ -26,11 +26,12 @@ def configure(
     outage required; the ceiling ``meetings/shared/deploy/db-budget.json`` audits). ``None`` for either → omit the
     kwarg and fall back to SQLAlchemy's framework default (pool_size 5 + max_overflow 10 = 15),
     exactly the pre-#635 behavior. The ``connect_args`` (asyncpg/pgbouncer statement-cache compat)
-    is preserved unconditionally.
+    is preserved unconditionally, and so is ``pool_pre_ping``: a connection the database closed (a
+    restart, an idle cut) is replaced before a request uses it.
     """
     global _engine, _session_factory
     # hide_parameters: a failed statement's error, and so the log, never quotes a key or its hash.
-    kwargs = {"connect_args": {"statement_cache_size": 0}, "hide_parameters": True}
+    kwargs = {"connect_args": {"statement_cache_size": 0}, "hide_parameters": True, "pool_pre_ping": True}
     if pool_size is not None:
         kwargs["pool_size"] = pool_size
     if max_overflow is not None:
