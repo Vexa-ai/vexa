@@ -26,6 +26,7 @@ import { toast } from "sonner";
 import { useAuthStore } from "@/stores/auth-store";
 import { cn } from "@/lib/utils";
 import { withBasePath } from "@/lib/base-path";
+import { revokeApiKey } from "@/lib/api-keys";
 
 // ==========================================
 // Types
@@ -191,11 +192,10 @@ export default function ProfilePage() {
     }
   };
 
-  const handleRevokeKey = async (keyId: string) => {
+  const handleRevokeKey = async (key: APIKeyDisplay) => {
     try {
-      const response = await fetch(withBasePath(`/api/profile/keys/${keyId}`), { method: "DELETE" });
-      if (!response.ok) throw new Error("Failed to revoke key");
-      setApiKeys((prev) => prev.filter((k) => k.id !== keyId));
+      if ((await revokeApiKey(key)) === "kept") return;
+      setApiKeys((prev) => prev.filter((k) => k.id !== key.id));
       toast.success("API key revoked");
     } catch (error) {
       toast.error("Failed to revoke key", { description: (error as Error).message });
@@ -326,7 +326,7 @@ export default function ProfilePage() {
                         </button>
                       )}
                       <button
-                        onClick={() => handleRevokeKey(key.id)}
+                        onClick={() => handleRevokeKey(key)}
                         className="text-red-400 hover:text-red-300 transition-colors"
                       >
                         Revoke
