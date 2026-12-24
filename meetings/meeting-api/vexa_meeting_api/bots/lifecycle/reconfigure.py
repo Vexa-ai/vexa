@@ -2,7 +2,8 @@
 
 The body replaces the running setting (transcription-language.v1 `ConfigUpdate`, answered with `ConfigAccepted`).
 The stored setting is what the bot runs with, never what somebody asked for: it is written only for the bots that
-received the command.
+received the command. A bot that received it runs it even when its row could not be written: that row keeps the
+setting before, and the change is logged with the rows not written.
 """
 from __future__ import annotations
 
@@ -73,12 +74,12 @@ def build_reconfigure_router(repo: ReconfigureRows, publisher: CommandPublisher,
             raise HTTPException(status_code=404, detail="No active bot for this meeting")
         delivered = await _tell_bots(publisher, rows, tlang.reconfigure_act(setting, task))  # 503, 409
         effective = {**setting.as_dict(), "source": "meeting"}
-        for row in delivered:
-            await repo.merge_meeting_data(row["id"], {"transcription_language": effective})
+        not_stored = [row["id"] for row in delivered
+                      if not await _store_language(repo, row["id"], effective, user_id)]
         log_event("bot_language_changed", audience="user", span="bots.config",
                   user_id=user_id, meeting_id=str(delivered[0]["id"]),
                   fields={"language": setting.language, "allowed_languages": list(setting.allowed_languages),
-                          "bots": len(delivered)})
+                          "bots": len(delivered), "not_stored": len(not_stored)})
         return {
             "meeting_id": delivered[0]["id"],
             "platform": platform,
@@ -139,6 +140,18 @@ async def _editable_member_rows(repo: ReconfigureRows, roles: WorkspaceRoles, us
             "only the meeting's owner or an owner or contributor of its workspace can change the "
             f"transcription language (your role: {refused_role})"))
     return editable
+
+
+async def _store_language(repo: ReconfigureRows, meeting_id: int, effective: dict, user_id: int) -> bool:
+    """Write the setting a bot now runs with to its row; whether it was written. The bot already has it, so a
+    failed write is logged and the other rows are still written."""
+    try:
+        await repo.merge_meeting_data(meeting_id, {"transcription_language": effective})
+    except Exception as e:  # noqa: BLE001
+        log_event("bot_language_store_failed", audience="system", level="warning", span="bots.config",
+                  user_id=user_id, meeting_id=str(meeting_id), fields={"error_type": type(e).__name__})
+        return False
+    return True
 
 
 async def _tell_bots(publisher: CommandPublisher, rows: list[dict], act: dict) -> list[dict]:

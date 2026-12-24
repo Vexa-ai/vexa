@@ -437,6 +437,34 @@ def test_a_bot_that_waits_for_help_and_was_asked_to_leave_is_not_told_the_change
     assert repo._meetings[mid]["data"]["transcription_language"]["source"] == "auto"
 
 
+def test_a_failed_store_after_the_bots_changed_is_logged_and_the_other_rows_are_written(capsys):
+    client, repo, bus = _live()
+    first, second = _seed(repo), _seed(repo)
+    merge = repo.merge_meeting_data
+    tried: list[int] = []
+
+    async def failing_once(meeting_id, patch, **kw):
+        tried.append(meeting_id)
+        if len(tried) == 1:
+            raise ConnectionError("database gone")
+        return await merge(meeting_id, patch, **kw)
+
+    repo.merge_meeting_data = failing_once
+    capsys.readouterr()
+    r = _put(client, {"language": "de"})
+    assert r.status_code == 202, r.text
+    assert len(bus.published) == 2
+    assert sorted(tried) == sorted([first, second])
+    written = [mid for mid in (first, second)
+               if repo._meetings[mid]["data"]["transcription_language"]["language"] == "de"]
+    assert written == [tried[1]]
+    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
+    failed = [line for line in lines if line.get("event") == "bot_language_store_failed"]
+    assert len(failed) == 1 and failed[0]["meeting_id"] == str(tried[0])
+    changed = [line for line in lines if line.get("event") == "bot_language_changed"]
+    assert len(changed) == 1 and changed[0]["fields"]["bots"] == 2 and changed[0]["fields"]["not_stored"] == 1
+
+
 def test_no_running_bot_is_a_404():
     client, repo, bus = _live()
     _seed(repo, status="completed")
