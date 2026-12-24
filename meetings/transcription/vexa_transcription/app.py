@@ -1,6 +1,7 @@
 """The routes, and the steps of one request in order."""
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from contextlib import asynccontextmanager
@@ -97,7 +98,8 @@ def create_app(settings: Settings, transcriber: Transcriber, *, slots: Optional[
             logger.info(f"Received transcription request - tier={tier}, filename: {file.filename}, "
                         f"content_type: {file.content_type}")
             try:
-                audio = decode(await file.read())
+                # ffmpeg may take minutes over a long file; meanwhile the loop serves the other requests.
+                audio = await asyncio.to_thread(decode, await file.read())
                 answer = await best_attempt(
                     transcriber, audio, settings.decoding, time_limit_s=settings.load.time_limit_s,
                     temperature=temperature, language=language, prompt=prompt, hotwords=hotwords, task=task,
