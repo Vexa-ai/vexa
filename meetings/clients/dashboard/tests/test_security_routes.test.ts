@@ -1,24 +1,17 @@
-import { createHmac } from "crypto";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const findUserByEmail = vi.fn();
-const getUserById = vi.fn();
-const updateUser = vi.fn();
 const redeemSigninLink = vi.fn();
 const getAuthenticatedUserId = vi.fn();
-const getAuthenticatedUser = vi.fn();
 const cookieValues = new Map<string, string>();
 
 vi.mock("@/lib/vexa-admin-api", () => ({
   findUserByEmail: (...args: unknown[]) => findUserByEmail(...args),
-  getUserById: (...args: unknown[]) => getUserById(...args),
-  updateUser: (...args: unknown[]) => updateUser(...args),
   redeemSigninLink: (...args: unknown[]) => redeemSigninLink(...args),
 }));
 vi.mock("@/lib/auth-utils", () => ({
   getAuthenticatedUserId: () => getAuthenticatedUserId(),
-  getAuthenticatedUser: () => getAuthenticatedUser(),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({
@@ -29,13 +22,6 @@ vi.mock("next/headers", () => ({
 }));
 
 const ENV_KEYS = [
-  "ZOOM_OAUTH_CLIENT_ID",
-  "ZOOM_OAUTH_CLIENT_SECRET",
-  "ZOOM_OAUTH_STATE_SECRET",
-  "ZOOM_OAUTH_REDIRECT_URI",
-  "GOOGLE_CLIENT_ID",
-  "GOOGLE_OAUTH_STATE_SECRET",
-  "GOOGLE_CALENDAR_REDIRECT_URI",
   "VEXA_API_URL",
   "VEXA_ADMIN_API_URL",
   "VEXA_ADMIN_API_KEY",
@@ -50,17 +36,9 @@ const savedEnv: Record<string, string | undefined> = {};
 
 beforeEach(() => {
   for (const key of ENV_KEYS) savedEnv[key] = process.env[key];
-  process.env.ZOOM_OAUTH_CLIENT_ID = "zoom-client";
-  process.env.ZOOM_OAUTH_CLIENT_SECRET = "zoom-client-secret";
-  process.env.ZOOM_OAUTH_STATE_SECRET = "zoom-state-secret";
-  delete process.env.ZOOM_OAUTH_REDIRECT_URI;
-  process.env.GOOGLE_CLIENT_ID = "google-client";
-  process.env.GOOGLE_OAUTH_STATE_SECRET = "google-state-secret";
-  delete process.env.GOOGLE_CALENDAR_REDIRECT_URI;
   process.env.VEXA_API_URL = "http://gateway.test";
   process.env.VEXA_ADMIN_API_URL = "http://admin.test";
   process.env.VEXA_ADMIN_API_KEY = "admin-key";
-  getAuthenticatedUser.mockResolvedValue({ id: "42", email: "user@example.com" });
   getAuthenticatedUserId.mockResolvedValue("42");
 });
 
@@ -84,156 +62,6 @@ function jsonRequest(url: string, body: unknown, init: { cookie?: string } = {})
     body: JSON.stringify(body),
   });
 }
-
-// The encoding the start routes used before: base64, then +/ -> -_ and padding stripped.
-function legacyBase64Url(value: string): string {
-  return Buffer.from(value, "utf8")
-    .toString("base64")
-    .split("+")
-    .join("-")
-    .split("/")
-    .join("_")
-    .split("=")
-    .join("");
-}
-
-function stateParts(authUrl: string) {
-  const state = new URL(authUrl).searchParams.get("state")!;
-  const [data, signature] = state.split(".");
-  return { data, signature, payload: JSON.parse(Buffer.from(data, "base64url").toString("utf8")) };
-}
-
-describe.each([
-  ["zoom", "@/app/api/zoom/oauth/start/route", "zoom-state-secret", "/auth/zoom/callback"],
-  [
-    "calendar",
-    "@/app/api/calendar/oauth/start/route",
-    "google-state-secret",
-    "/auth/google-calendar/callback",
-  ],
-])("%s OAuth start state", (_name, modulePath, secret, callbackPath) => {
-  it("is unpadded base64url, byte-identical to the previous encoding, and HMAC-signed", async () => {
-    const { POST } = await import(modulePath);
-    const res = await POST(
-      jsonRequest("https://dashboard.example.com/api/x", {
-        userEmail: "user@example.com",
-        returnTo: "/meetings/7",
-      })
-    );
-    expect(res.status).toBe(200);
-    const { authUrl } = await res.json();
-    const { data, signature, payload } = stateParts(authUrl);
-
-    expect(data).not.toMatch(/[+/=]/);
-    expect(data).toBe(legacyBase64Url(JSON.stringify(payload)));
-    expect(signature).toBe(createHmac("sha256", secret).update(data).digest("base64url"));
-    expect(payload).toMatchObject({
-      userId: "42",
-      email: "user@example.com",
-      returnTo: "/meetings/7",
-      redirectUri: `https://dashboard.example.com${callbackPath}`,
-    });
-  });
-});
-
-describe("Zoom OAuth pending bot request", () => {
-  const pendingRequest = {
-    platform: "zoom",
-    native_meeting_id: "89000000037",
-    passcode: "123456",
-    meeting_url: "https://us05web.zoom.us/j/89000000037?pwd=abc",
-  };
-
-  it("is carried encrypted in an httpOnly cookie and returned on completion", async () => {
-    const start = await import("@/app/api/zoom/oauth/start/route");
-    const startRes = await start.POST(
-      jsonRequest("https://dashboard.example.com/api/zoom/oauth/start", {
-        userEmail: "user@example.com",
-        pendingRequest,
-      })
-    );
-    expect(startRes.status).toBe(200);
-    const setCookie = startRes.headers.get("set-cookie") ?? "";
-    expect(setCookie).toContain("vexa_zoom_pending_bot=");
-    expect(setCookie.toLowerCase()).toContain("httponly");
-    expect(setCookie.toLowerCase()).toContain("samesite=lax");
-    expect(setCookie).not.toContain("123456");
-    const sealed = startRes.cookies.get("vexa_zoom_pending_bot")!.value;
-    const { authUrl } = await startRes.json();
-    const state = new URL(authUrl).searchParams.get("state")!;
-
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ access_token: "at", refresh_token: "rt", expires_in: 3600 }))
-      )
-    );
-    getUserById.mockResolvedValue({ success: true, data: { id: 42, data: {} } });
-    updateUser.mockResolvedValue({ success: true });
-
-    const complete = await import("@/app/api/zoom/oauth/complete/route");
-    const completeRes = await complete.POST(
-      jsonRequest(
-        "https://dashboard.example.com/api/zoom/oauth/complete",
-        { code: "c", state },
-        { cookie: `vexa_zoom_pending_bot=${sealed}` }
-      )
-    );
-    expect(completeRes.status).toBe(200);
-    const body = await completeRes.json();
-    expect(body).toMatchObject({ success: true, pendingRequest });
-    expect(completeRes.cookies.get("vexa_zoom_pending_bot")?.value).toBe("");
-  });
-
-  it("completes without a pending request when none was carried", async () => {
-    const start = await import("@/app/api/zoom/oauth/start/route");
-    const startRes = await start.POST(
-      jsonRequest("https://dashboard.example.com/api/zoom/oauth/start", {
-        userEmail: "user@example.com",
-      })
-    );
-    const { authUrl } = await startRes.json();
-    const state = new URL(authUrl).searchParams.get("state")!;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ access_token: "at", refresh_token: "rt" }))
-      )
-    );
-    getUserById.mockResolvedValue({ success: true, data: { id: 42, data: {} } });
-    updateUser.mockResolvedValue({ success: true });
-
-    const complete = await import("@/app/api/zoom/oauth/complete/route");
-    const body = await (
-      await complete.POST(
-        jsonRequest("https://dashboard.example.com/api/zoom/oauth/complete", { code: "c", state })
-      )
-    ).json();
-    expect(body.success).toBe(true);
-    expect(body.pendingRequest).toBeUndefined();
-  });
-
-  it("rejects a state with a wrong signature", async () => {
-    const start = await import("@/app/api/zoom/oauth/start/route");
-    const { authUrl } = await (
-      await start.POST(
-        jsonRequest("https://dashboard.example.com/api/zoom/oauth/start", {
-          userEmail: "user@example.com",
-        })
-      )
-    ).json();
-    const [data] = new URL(authUrl).searchParams.get("state")!.split(".");
-    const complete = await import("@/app/api/zoom/oauth/complete/route");
-    const res = await complete.POST(
-      jsonRequest("https://dashboard.example.com/api/zoom/oauth/complete", {
-        code: "c",
-        state: `${data}.AAAA`,
-      })
-    );
-    expect(res.status).toBe(500);
-    expect((await res.json()).error).toContain("Invalid state signature");
-  });
-});
 
 describe("POST /api/webhooks/test", () => {
   it.each([
@@ -305,56 +133,6 @@ describe("GET /api/webhooks/deliveries", () => {
     ]);
     const [, init] = fetchSpy.mock.calls[0];
     expect((init?.headers as Record<string, string>)["X-API-Key"]).toBe("user-token");
-  });
-});
-
-describe.each([
-  ["zoom", "@/app/api/zoom/oauth/start/route"],
-  ["calendar", "@/app/api/calendar/oauth/start/route"],
-])("%s OAuth start is bound to the signed-in user", (_name, modulePath) => {
-  it("refuses a request without a session, whatever email the body names", async () => {
-    getAuthenticatedUser.mockResolvedValue(null);
-    const { POST } = await import(modulePath);
-    const res = await POST(
-      jsonRequest("https://dashboard.example.com/api/x", { userEmail: "victim@example.com" })
-    );
-    expect(res.status).toBe(401);
-    expect(await res.json()).toEqual({ error: "Not authenticated" });
-    expect(findUserByEmail).not.toHaveBeenCalled();
-  });
-
-  it("signs state for the session user and ignores a different body email", async () => {
-    const { POST } = await import(modulePath);
-    const res = await POST(
-      jsonRequest("https://dashboard.example.com/api/x", { userEmail: "victim@example.com" })
-    );
-    expect(res.status).toBe(200);
-    const { payload } = stateParts((await res.json()).authUrl);
-    expect(payload).toMatchObject({ userId: "42", email: "user@example.com" });
-    expect(findUserByEmail).not.toHaveBeenCalled();
-  });
-
-  it("does not reveal whether an email is registered", async () => {
-    getAuthenticatedUser.mockResolvedValue(null);
-    const { POST } = await import(modulePath);
-    const known = await POST(
-      jsonRequest("https://dashboard.example.com/api/x", { userEmail: "user@example.com" })
-    );
-    const unknown = await POST(
-      jsonRequest("https://dashboard.example.com/api/x", { userEmail: "nobody@example.com" })
-    );
-    expect(known.status).toBe(unknown.status);
-    expect(await known.json()).toEqual(await unknown.json());
-  });
-
-  it("looks up the email by the session user id when the session carries none", async () => {
-    getAuthenticatedUser.mockResolvedValue({ id: "42", email: "" });
-    getUserById.mockResolvedValue({ success: true, data: { id: 42, email: "user@example.com" } });
-    const { POST } = await import(modulePath);
-    const res = await POST(jsonRequest("https://dashboard.example.com/api/x", {}));
-    expect(res.status).toBe(200);
-    expect(getUserById).toHaveBeenCalledWith("42");
-    expect(stateParts((await res.json()).authUrl).payload.email).toBe("user@example.com");
   });
 });
 

@@ -7,7 +7,7 @@ import { savePendingMeetingUrl } from "@/lib/pending-meeting";
 import { Loader2 } from "lucide-react";
 
 // Routes that don't require authentication
-const publicRoutes = ["/login", "/auth/verify", "/auth/zoom/callback"];
+const publicRoutes = ["/login", "/auth/verify"];
 
 interface AuthProviderProps {
   children: React.ReactNode;
@@ -35,7 +35,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   // Check if current route is public
   const isPublicRoute = publicRoutes.some((route) => pathname?.startsWith(route));
 
-  // Only verify session on protected routes to avoid 401 in console on /login, /auth/zoom/callback
+  // Only verify session on protected routes to avoid 401 in console on /login and /auth/verify
   useEffect(() => {
     if (pathname == null) {
       checkAuth(); // path not yet known

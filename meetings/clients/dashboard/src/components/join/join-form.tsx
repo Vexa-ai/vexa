@@ -18,7 +18,6 @@ import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { DocsLink } from "@/components/docs/docs-link";
 import { useAuthStore } from "@/stores/auth-store";
-import { shouldTriggerZoomOAuth, startZoomOAuth } from "@/lib/zoom-oauth-client";
 
 interface JoinFormProps {
   onSuccess?: (meetingId: string, platform: Platform, nativeId: string) => void;
@@ -136,29 +135,6 @@ export function JoinForm({ onSuccess }: JoinFormProps) {
 
     } catch (error) {
       console.error("Failed to create bot:", error);
-
-      if (
-        shouldTriggerZoomOAuth(error, request.platform) &&
-        request.platform === "zoom" &&
-        user?.email
-      ) {
-        try {
-          toast.info("Zoom authentication required", {
-            description:
-              "Redirecting to Zoom. Sign in with the Zoom account that owns or is allowed to use the Vexa app to avoid \"Application not found\".",
-          });
-          await startZoomOAuth({
-            userEmail: user.email,
-            pendingRequest: request,
-            returnTo: "/join",
-          });
-          return;
-        } catch (oauthError) {
-          toast.error("Failed to start Zoom authentication", {
-            description: (oauthError as Error).message,
-          });
-        }
-      }
 
       toast.error("Failed to join meeting", {
         description: (error as Error).message,

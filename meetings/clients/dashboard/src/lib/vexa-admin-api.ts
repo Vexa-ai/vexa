@@ -326,31 +326,6 @@ export async function createUserToken(userId: string): Promise<ApiResult<{ token
   });
 }
 
-/**
- * Get user by ID (includes data and possibly API tokens depending on backend config)
- */
-export async function getUserById(userId: string): Promise<ApiResult<VexaUserData>> {
-  return adminRequest<VexaUserData>(`/admin/users/${encodeURIComponent(userId)}`);
-}
-
-/**
- * Update user fields (used for writing zoom oauth data into user.data)
- */
-export async function updateUser(
-  userId: string,
-  payload: {
-    name?: string;
-    image_url?: string;
-    max_concurrent_bots?: number;
-    data?: Record<string, unknown>;
-  }
-): Promise<ApiResult<VexaUserData>> {
-  return adminRequest<VexaUserData>(`/admin/users/${encodeURIComponent(userId)}`, {
-    method: "PATCH",
-    body: JSON.stringify(payload),
-  });
-}
-
 // ============================================================================
 // Health Check
 // ============================================================================

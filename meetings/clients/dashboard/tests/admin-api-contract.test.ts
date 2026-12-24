@@ -16,7 +16,7 @@ vi.mock("@/lib/auth-utils", () => ({ getAuthenticatedUserId: async () => String(
 
 import { DELETE as revokeKey } from "@/app/api/profile/keys/[id]/route";
 import { GET as listKeys } from "@/app/api/profile/keys/route";
-import { createUser, createUserToken, findUserByEmail, getUserById } from "@/lib/vexa-admin-api";
+import { createUser, createUserToken, findUserByEmail } from "@/lib/vexa-admin-api";
 
 const at = (shape: string, ids: Record<string, string> = {}) =>
   Object.entries({ user_id: String(ACCOUNT.id), ...ids }).reduce(
@@ -27,7 +27,6 @@ let asked: Asked[] = [];
 
 /** admin-api: the contract's routes, each with its golden answer, and 404 for anything else. */
 const ANSWERS: Record<string, () => Response> = {
-  [`GET ${at("AdminAccount")}`]: () => Response.json(ACCOUNT),
   [`GET ${at("AdminAccountByEmail", { email: ACCOUNT.email })}`]: () => Response.json(ACCOUNT),
   [`POST ${at("AdminAccountCreate")}`]: () => Response.json(ACCOUNT, { status: 201 }),
   [`GET ${at("AdminKeys")}`]: () => Response.json(KEYS),
@@ -57,9 +56,8 @@ afterEach(() => {
 });
 
 describe("a sign-in", () => {
-  it("finds the account by its address and by its id", async () => {
+  it("finds the account by its address", async () => {
     expect((await findUserByEmail(ACCOUNT.email)).data).toEqual(ACCOUNT);
-    expect((await getUserById(String(ACCOUNT.id))).data).toEqual(ACCOUNT);
     expect(asked.every((a) => a.key === "admin-key")).toBe(true);
   });
 

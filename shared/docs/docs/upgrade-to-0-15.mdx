@@ -198,7 +198,7 @@ first: most services name the settings to correct there. Change 5 says which do 
   |---|---|---|
   | `RUNTIME_API_TOKEN` | lets the Meeting API start bots; signs the runtime's events | `RUNTIME_CALLBACK_SECRET` signs the events. The runtime, the Meeting API and any receiver of yours hold the same value. At least 32 bytes is advice, not a condition: with a shorter one the runtime starts and logs a warning |
   | `ADMIN_TOKEN` | the administrator's key; the root of each bot's meeting token and Redis password | `MEETING_TOKEN_SECRET` and `BOT_REDIS_PASSWORD_SECRET`, both for the Meeting API, which no longer reads `ADMIN_TOKEN` |
-  | `VEXA_ADMIN_API_KEY` in the dashboard | calls the admin API; signs sign-in cookies and the calendar and Zoom sign-in when their own secret is empty | `NEXTAUTH_SECRET` is required and signs all three. `GOOGLE_OAUTH_STATE_SECRET` and `ZOOM_OAUTH_STATE_SECRET` are optional |
+  | `VEXA_ADMIN_API_KEY` in the dashboard | calls the admin API; signs sign-in cookies | `NEXTAUTH_SECRET` is required and signs them |
 
 - **Before you upgrade:** nothing, if you set none of the three: they take the values in use today; see
   [Upgrading while bots run](#upgrading-while-bots-run). People signed in to the terminal stay
