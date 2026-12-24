@@ -40,7 +40,7 @@ grep -hE '^DB_PASSWORD=(postgres)?[[:space:]]*$' deploy/compose/.env && echo "ol
 | You run | Do this |
 |---|---|
 | 0.15.1 | Only [From 0.15.1 to 0.15.2](#from-0-15-1-to-0-15-2). |
-| 0.15.0 | [From 0.15.0 to 0.15.1](#from-0-15-0-to-0-15-1), with `v0.15.2` as the release. |
+| 0.15.0 | [From 0.15.0 to 0.15.1](#from-0-15-0-to-0-15-1), with `v0.15.2` as the release. Read [From 0.15.1 to 0.15.2](#from-0-15-1-to-0-15-2) too: going back takes more steps. |
 | 0.13.0 or 0.13.1, the published 0.13 releases | Follow this page, with the steps of [From 0.13.1 or earlier](#from-an-earlier-version) in place of those under [Upgrade](#upgrade). |
 | 0.12.x | The same. There is no version to install in between. |
 | Any version, if one of the two commands above printed a line | The same, unless you have copied the recordings out of MinIO already and set a password of your own. |
@@ -51,12 +51,27 @@ grep -hE '^DB_PASSWORD=(postgres)?[[:space:]]*$' deploy/compose/.env && echo "ol
 ## From 0.15.1 to 0.15.2
 
 The database, the volumes and the image names stay as they are, and no setting has to change. The new features are off until a
-request or a setting asks for them. One thing changes by itself: a [stop word](/how-to/send-a-bot#let-the-room-know-and-let-it-say-stop)
-in the chat ends the capture at once.
+request or a setting asks for them. Three things change by themselves:
+
+- A [stop word](/how-to/send-a-bot#let-the-room-know-and-let-it-say-stop) in the chat ends the capture at once.
+- On Jitsi, a chat line counts as `posted` only when it shows in the chat. The bot waits up to 8 seconds; then the line's status is
+  `failed`, with `not_landed`.
+- `POST /bots` used to ignore a field named `source`. It now refuses it with `422`, unless this installation offers
+  [that source](/how-to/official-sources).
 
 Take a [copy](#before-you-start) first, as before any upgrade. Then check out `v0.15.2`, set `IMAGE_TAG` or `global.imageTag` to it, and
-run what you ran for 0.15.1. To go back, stop asking for `participant_audio`, `chat_notice_first` and `source` first, set
-`VEXA_PARTICIPANT_AUDIO` to `false`, and let the meetings that use them end. Then do the same with `v0.15.1`.
+run what you ran for 0.15.1.
+
+To go back to 0.15.1, do this first, while 0.15.2 still runs:
+
+1. Stop asking for `participant_audio`, `chat_notice_first` and `source`.
+2. Set `VEXA_PARTICIPANT_AUDIO` to `false` and empty `VEXA_JITSI_SERVERS`, and apply both. A Jitsi server declared with
+   `starts_by_itself` starts meetings that nobody asks for, until it is taken out.
+3. Let the meetings that use these features end, or stop them.
+
+Then do the same as above with `v0.15.1`. To go back to 0.15.0 or older, also delete every saved address for
+[participants' live audio](/how-to/participant-audio) before you leave 0.15.2, each with its owner's key:
+`DELETE /user/participant-audio`. Those versions show the address's secret when an administrator reads an account.
 
 ## From 0.15.0 to 0.15.1
 
@@ -75,7 +90,8 @@ look at five things, since a service that finds a wrong setting now stops at its
 
 Then check out `v0.15.1`, set `IMAGE_TAG` or `global.imageTag` to it, and run what you ran for 0.15.0: `make up`, `make lite` or `helm upgrade`.
 For bots that are in a meeting then, see
-[Upgrading while bots run](#upgrading-while-bots-run). To go back, do the same with `v0.15.0`; nothing has to be restored. An account whose deletion is still
+[Upgrading while bots run](#upgrading-while-bots-run). To go back, do the same with `v0.15.0`; nothing has to be restored. From 0.15.2, first do
+what [its section](#from-0-15-1-to-0-15-2) says about going back. An account whose deletion is still
 pending then opens again, so finish or [withdraw](/authentication#delete-an-account) it first.
 
 ## What is new
