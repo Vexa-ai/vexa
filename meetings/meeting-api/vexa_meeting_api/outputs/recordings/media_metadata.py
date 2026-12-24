@@ -12,6 +12,7 @@ import tempfile
 from pathlib import Path
 
 from vexa_meeting_api.machinery.infra.logs import log_event
+from vexa_meeting_api.machinery.infra.media_tools import media_tool_env
 from vexa_meeting_api.outputs.recordings.errors import MediaMetadataFault
 
 #: How long a remux or a join, and a probe, may run.
@@ -34,7 +35,8 @@ def _fault(source: str, kind: str) -> MediaMetadataFault:
 
 def _run(source: str, argv: list, *, timeout: int, stdout) -> subprocess.CompletedProcess:
     try:
-        return subprocess.run(argv, check=True, stdout=stdout, stderr=subprocess.PIPE, timeout=timeout)
+        return subprocess.run(argv, check=True, stdout=stdout, stderr=subprocess.PIPE, timeout=timeout,
+                              env=media_tool_env())
     except subprocess.TimeoutExpired:
         raise _fault(source, "timeout") from None
     except subprocess.CalledProcessError:
