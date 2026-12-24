@@ -1,4 +1,5 @@
 {{- if .Values.pgbouncer.enabled }}
+{{- /* The address at which the services reach PgBouncer. */}}
 apiVersion: v1
 kind: Service
 metadata:

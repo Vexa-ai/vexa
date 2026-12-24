@@ -1,4 +1,5 @@
 {{- if .Values.meetingApi.enabled }}
+{{- /* The pods of the meeting-api service: image, settings, probes and limits. */}}
 {{- $s3 := include "vexa.s3" . | fromYaml }}
 {{- $backend := include "vexa.storage.backend" . }}
 apiVersion: apps/v1

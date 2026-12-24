@@ -23,6 +23,7 @@ resolves against in planning, before execution (ADR-0020).
 **Owns:** [`meetings/shared/contracts/execution-targets.v1`](../contracts/execution-targets.v1/) — the
 host/user-specific execution-target & resource registry (sealed in
 [`meetings/shared/checks/seals/contracts.json`](../checks/seals/contracts.json); a leaf contract, depends on nothing).
+`execution-targets.example.json` is an example of the private list of machines to try a change on.
 **Consumes:** none — the compose files *reference* the sealed service/invocation/lifecycle/
 runtime/schedule schemas indirectly (each service vendors and validates its own by path); deploy
 itself reads no `*.v1`.
