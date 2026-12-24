@@ -370,3 +370,18 @@ def test_the_stored_stop_time_is_not_in_a_customers_webhook():
     from vexa_meeting_api.events.webhooks.envelope import clean_meeting_data
 
     assert clean_meeting_data({"stop_requested": True, "stop_requested_at": "x"}) == {"stop_requested": True}
+
+
+def test_the_answer_names_the_live_meeting_when_a_newer_plan_is_cancelled():
+    repo, pub = InMemoryMeetingRepo(), InMemoryCommandPublisher()
+    app = create_app(meeting_repo=repo, command_publisher=pub)
+    live = _seed(repo, user_id=7, platform="google_meet", native="mpl", status="active")
+    plan = asyncio.run(repo.create_meeting(user_id=7, platform="google_meet", native_meeting_id="mpl",
+                                           data={"scheduled_at": "2026-08-18T02:52:00+00:00"}))
+    repo.set_status(plan["id"], "scheduled")
+
+    r = TestClient(app).delete("/bots/google_meet/mpl", headers={"x-user-id": "7"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["cancelled"] == [plan["id"]]
+    assert body["meeting_id"] == live["id"] and body["also_stopped"] == []
