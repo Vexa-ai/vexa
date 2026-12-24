@@ -185,8 +185,8 @@ The login page offers a provider only when both its id and its secret are set (`
 `GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID` + `MICROSOFT_CLIENT_SECRET`), and the emailed link only
 when a mail relay is set up (`VEXA_MAIL_SMTP_*`): its host, a sender, and the user and password together if it asks
 for a login. The link starts with the dashboard's public address (Compose `NEXTAUTH_URL`, Lite
-`DASHBOARD_PUBLIC_URL`, Helm `dashboard.publicUrl`). With half a login, no sender or no address no link is mailed, and the
-sign-in page, the dashboard's log and `/api/health` name the missing setting. Register the redirect URIs
+`DASHBOARD_PUBLIC_URL`, Helm `dashboard.publicUrl`). With half a login, no sender or no address the
+dashboard does not start, and its log names the missing setting. Register the redirect URIs
 `<public URL>/api/auth/callback/google` and `<public URL>/api/auth/callback/azure-ad`.
 
 An emailed link:

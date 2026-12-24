@@ -1354,13 +1354,13 @@ const CONFIG_ADOPTED = [
   {
     // THE DASHBOARD, ADOPTED BY FAMILY. It is TypeScript, so there is no vendored Python preflight to
     // compare and its reads are scanned as `process.env.KEY`. Checks 4 and 5 hold the key families
-    // named in `families`: the sign-in mail, the Microsoft provider and who may register. Widening the
+    // named in `families`: what the start needs, the sign-in mail, the Microsoft provider and who may register. Widening the
     // adoption is adding a family here and its keys to the declaration.
     service: "dashboard",
     decl: "meetings/clients/dashboard/config.v1.json",
     preflight: null,
     scan: [], scanTs: ["meetings/clients/dashboard/src"],
-    families: ["SMTP_", "AZURE_AD_", "ALLOW_REGISTRATIONS"],
+    families: ["VEXA_API_URL", "VEXA_ADMIN_API_", "NEXTAUTH_SECRET", "JWT_SECRET", "SMTP_", "AZURE_AD_", "ALLOW_REGISTRATIONS"],
     compose: "dashboard", helm: ["dashboard/deployment.yaml"], lite: "dashboard",
   },
 ];
@@ -1508,7 +1508,6 @@ const liteEntrypointExports = () => {
 const CONFIG_LITE_UNADOPTED = {
   VEXA_PUBLIC_API_URL: "meetings/clients/dashboard — the browser-visible API base; not in the dashboard's adopted families",
   DASHBOARD_PUBLIC_URL: "meetings/clients/dashboard — its own public origin (NEXTAUTH_URL); same",
-  NEXTAUTH_SECRET: "meetings/clients/dashboard — the signing secret of sessions and sign-in links; same",
   VEXA_API_KEY: "the lite bootstrap's own key for the smoke calls it makes at start-up; belongs to no service's declaration",
   REDIS_PASSWORD: "the internal valkey's default-user password ([program:redis] --requirepass); the services receive it inside REDIS_URL, and no adopted service reads it by this name",
   VEXA_LITE_STATE_DIR: "the Lite entrypoint's own state directory (the persisted NEXTAUTH_SECRET and the gateway-identity.v1 keypair); supervisord interpolates it into the gateway's signing-key path and the verifiers' public-key path, and no service reads it",

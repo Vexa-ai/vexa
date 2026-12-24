@@ -93,7 +93,8 @@ npm test
 ```bash
 docker run --rm -p 3000:3000 \
   -e VEXA_API_URL=http://your-vexa-host:8056 \
-  -e VEXA_ADMIN_API_KEY=your_admin_api_key \
+  -e VEXA_ADMIN_API_URL=http://your-admin-api-host:8001 \
+  -e VEXA_ADMIN_API_KEY="$ADMIN_API_TOKEN" \
   -e NEXTAUTH_SECRET="$(openssl rand -hex 32)" \
   -e JWT_SECRET="$(openssl rand -hex 32)" \
   vexaai/dashboard:latest
@@ -138,13 +139,17 @@ Zoom meeting joins require additional setup in the Vexa backend (Zoom Meeting SD
 |---|---|---|
 | `VEXA_API_URL` | Yes | Vexa API base URL (usually `http://localhost:8056` for local Vexa) |
 | `VEXA_ADMIN_API_KEY` | Yes | Admin API key used for auth/user management |
-| `VEXA_ADMIN_API_URL` | No | Optional override; defaults to `VEXA_API_URL` |
+| `VEXA_ADMIN_API_URL` | Yes | Identity's address (admin-api), as the dashboard's server reaches it |
+| `NEXTAUTH_SECRET` | Yes | At least 32 bytes: `openssl rand -hex 32` |
+
+The dashboard checks these at its start (`src/lib/settings-check.ts`), with `JWT_SECRET`, `SMTP_PORT` and the mail login when they are
+set. A wrong one stops it, and its log names every one of them.
 
 ## Common Optional Configuration
 
 | Area | Variables |
 |---|---|
-| Session/auth | `NEXTAUTH_URL`, `NEXTAUTH_SECRET`, `JWT_SECRET`, `NEXT_PUBLIC_APP_URL` |
+| Session/auth | `NEXTAUTH_URL`, `JWT_SECRET`, `NEXT_PUBLIC_APP_URL` |
 | Cookie names (default `vexa-token`, `vexa-user-info`) | `VEXA_AUTH_COOKIE_NAME`, `VEXA_USER_INFO_COOKIE_NAME` |
 | Magic-link email | `SMTP_HOST` turns it on; `SMTP_USER` with `SMTP_PASS`, or neither for a relay without a login, which then needs `SMTP_FROM`; `SMTP_PORT` (587 with a login, 25 without), `SMTP_SECURE`. Sign-in mail needs the dashboard's public address: `NEXTAUTH_URL` |
 | Google OAuth | `ENABLE_GOOGLE_AUTH`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`; for the calendar `GOOGLE_OAUTH_STATE_SECRET` |
