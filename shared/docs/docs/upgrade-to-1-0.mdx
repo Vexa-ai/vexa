@@ -12,7 +12,8 @@ refuse to start.
   browser extension and the desktop app.
 - The agent service, the terminal, transcript signals, the old flows engine and the CRM are no longer in the repository.
 - Your meetings, transcripts, recordings, users and API keys stay where they are. No step of the upgrade drops a table.
-- The folders of the repository moved. The API, the settings that are left and the image names did not.
+- The folders of the repository moved. The API, the settings that are left and the image names did not. Python modules that
+  jobs of your own may name did: see [Commands your own jobs may run](#commands-your-own-jobs-may-run).
 - The project's Compose name stays `vexa-v012`. Do not change it: under another name Compose makes new, empty volumes.
 
 ## Which way to go
@@ -46,6 +47,8 @@ helm list -n vexa                                                    # Helm
   (`RETAIN_PARTICIPANTS`), off until you set it.
 - **Recordings in [Azure Blob Storage](/configuration#recordings-in-azure-blob-storage) or
   [Google Cloud Storage](/configuration#recordings-in-google-cloud-storage)** (`STORAGE_BACKEND`).
+- **Following a live call over HTTP**: `GET /transcripts/{platform}/{native_meeting_id}/signal` (the MCP tool `wait_for_signal`) and
+  `GET /link/events` answer for the calls you may read.
 - **Reading only what changed**: `since` and `updated_after` when you list meetings and transcripts.
 - **Zoom, Jitsi and Teams** join in more cases, and a failed join says why (such as `meeting_not_found`).
 - **Hot words and translation** for transcription.
@@ -74,19 +77,22 @@ Do you use one of them every day? Stay on your version until you have a replacem
 
 ## What you must do
 
-These nine changes close doors that stood open or make a hidden fault visible. A service that is not set up right stops at the start, and its last lines name every setting to correct.
+These ten changes close doors that stood open or make a hidden fault visible. A service that is not set up right stops at the start, and its last lines name every setting to correct.
 
 ### 1. Transcription does not start without a key
 
 - **Who notices:** you, if you run the bundled transcription service with an empty `API_TOKEN`. Until now it answered anyone.
 - **Before you upgrade:** set a key, in [Before you start](#before-you-start). There is no switch to run the service open. Without the key
-  it stops and names `API_TOKEN`.
+  it stops and names `API_TOKEN`. The placeholders `changeme`, `change-me`, `CHANGE-ME`, `default` and `secret` are refused too.
 - **To go back:** start the earlier image. It takes the key too, so leave the key set.
 
 ### 2. The Meeting API refuses a request that names no user
 
-- **Who notices:** anyone who calls the Meeting API directly and not through the gateway. They get `401`.
-  Callers of the gateway notice nothing.
+- **Who notices:** anyone who calls the Meeting API directly and not through the gateway. They get `401` with
+  `This endpoint needs a signed identity`. Callers of the gateway notice nothing.
+- **Still open without a user:** `/health`, `/metrics`, `/.well-known/mcp-tools.json`, the API's own description (`/docs`, `/redoc`,
+  `/openapi.json`), and the routes that bots, the runtime and `admin-api` call, each of which checks a key of its own. The internal
+  secret alone is not enough elsewhere: send `X-User-Id` with it.
 - **Before you upgrade:** send your own scripts through the gateway with an API key.
 
   ```bash
@@ -99,6 +105,7 @@ These nine changes close doors that stood open or make a hidden fault visible. A
 
 - **Who notices:** you, if you set `DEV_MODE=true` on `admin-api` and left `INTERNAL_API_SECRET` empty.
   `DEV_MODE` is gone: remove it. `INTERNAL_API_SECRET` is still required, and the service does not start without it.
+  On the dashboard, `VEXA_ALLOW_DIRECT_LOGIN=true` signs anyone in as any address: never set it where others can reach the page.
 - **Before you upgrade:** give the services a secret, and sign in with a link instead.
 
   ```bash
@@ -113,7 +120,7 @@ These nine changes close doors that stood open or make a hidden fault visible. A
 ### 4. The desktop app answers on this machine only
 
 - **Who notices:** you, if another machine reads the desktop app at port 8056 or 9099. Both listen on
-  `127.0.0.1` now. An empty `VEXA_DESKTOP_HOST` means the same.
+  `127.0.0.1` now. An empty `VEXA_DESKTOP_HOST` means the same. A web page of another site cannot read it either.
 - **Before you upgrade:** to open the desktop app to your network on purpose:
 
   ```bash
@@ -122,19 +129,30 @@ These nine changes close doors that stood open or make a hidden fault visible. A
 
 - **To go back:** set `VEXA_DESKTOP_HOST=0.0.0.0`, or start the earlier version.
 
-### 5. A mistake in a setting of the transcription service stops its start
+### 5. A mistake in a setting stops the start, and the message names it
 
-- **Who notices:** you, if you run the bundled transcription service and a setting holds something that cannot be read, such as
-  `BEAM_SIZE=five`. Until now the default was used. An empty setting still means the default. The message names all of them at once,
-  such as `BEAM_SIZE must be a whole number, not 'five'`.
-- **Before you upgrade:** look through the settings in `deploy/transcription/.env`. If the service stops after the upgrade, its last lines
-  name the setting:
+- **Who notices:** you, if a setting holds something that cannot be read, such as `BEAM_SIZE=five` or `STOP_RECONCILE_MAX_S=2m`. Until now
+  the default was used, with a warning at most. An empty setting still means the default. This holds for the Meeting API, the admin
+  API, the gateway, the runtime and the transcription service. The message names all mistakes at once and quotes no value:
+  `meeting-api is misconfigured and refuses to boot — DB_POOL_SIZE must be a whole number.`
+  A known value that an earlier release replaced by the default, and a name that looks misspelt, only write a warning.
+- **Yes or no:** a word that is neither, such as `WARMUP=enabled` in the transcription service or `RUNTIME_K8S_ADOPT_UNLABELLED=enabled` in
+  the runtime, stops the start too. Write `true` or `false`.
+- **Before you upgrade:** look for warnings in the services you run now, and correct what they name:
 
   ```bash
+  docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml logs | grep -iE 'invalid|not a (number|valid)'
+  ```
+
+  The bundled transcription service has a Compose file of its own: look in its log too. If a service stops after the upgrade, its last
+  lines name the setting:
+
+  ```bash
+  docker compose -p vexa-v012 -f meetings/shared/deploy/compose/docker-compose.yml logs --tail 20 meeting-api
   (cd meetings/transcription/deploy && docker compose logs --tail 20)
   ```
 
-- **To go back:** correct or empty the setting. The earlier image accepts the corrected value too.
+- **To go back:** correct or empty the setting. The earlier images accept the corrected value too.
 
 ### 6. One key for each purpose
 
@@ -142,7 +160,7 @@ These nine changes close doors that stood open or make a hidden fault visible. A
 
   | Key today | Its two jobs | In 1.0 |
   |---|---|---|
-  | `RUNTIME_API_TOKEN` | lets the Meeting API start bots; signs the runtime's events | `RUNTIME_CALLBACK_SECRET` signs the events. The runtime, the Meeting API and any receiver of yours hold the same value. Use at least 32 bytes: with a shorter one the runtime starts and logs a warning |
+  | `RUNTIME_API_TOKEN` | lets the Meeting API start bots; signs the runtime's events | `RUNTIME_CALLBACK_SECRET` signs the events. The runtime, the Meeting API and any receiver of yours hold the same value. At least 32 bytes is advice, not a condition: with a shorter one the runtime starts and logs a warning |
   | `ADMIN_TOKEN` | the administrator's key; the root of each bot's meeting token and Redis password | `MEETING_TOKEN_SECRET` and `BOT_REDIS_PASSWORD_SECRET`, both for the Meeting API, which no longer reads `ADMIN_TOKEN` |
   | `VEXA_ADMIN_API_KEY` in the dashboard | calls the admin API; signs sign-in cookies and the calendar and Zoom sign-in when their own secret is empty | `NEXTAUTH_SECRET` is required and signs all three. `GOOGLE_OAUTH_STATE_SECRET` and `ZOOM_OAUTH_STATE_SECRET` are optional |
 
@@ -156,7 +174,11 @@ These nine changes close doors that stood open or make a hidden fault visible. A
   ```
 
   On Helm with a Secret of your own (`secrets.existingSecretName`), the chart reads the three from the keys that are already in it.
-- **To go back:** keep the old keys in place, and the earlier version runs as before. It ignores the new ones.
+- **If the runtime and the Meeting API do not change at the same moment:** keep `RUNTIME_CALLBACK_SECRET` equal to `RUNTIME_API_TOKEN` on both
+  until both run 1.0. The earlier version signs and checks the runtime's events with the second, 1.0 with the first. With two different
+  values the Meeting API answers `401` to every event, and a bot that ended is noticed late.
+- **To go back:** keep the old keys in place, and make `RUNTIME_CALLBACK_SECRET` equal to `RUNTIME_API_TOKEN` again if you changed it. The
+  earlier version runs as before and ignores the new ones.
 
 ### 7. The runtime repeats events and keeps its time limits
 
@@ -173,12 +195,22 @@ These nine changes close doors that stood open or make a hidden fault visible. A
 
 - **To go back:** start the earlier images, or remove the two fields from your request.
 
-### 8. A command the bot cannot do answers "not supported"
+### 8. A piece of a transcript that could not be stored is tried again
+
+- **Who notices:** nobody has to act. A piece that the server could not store because of its own error used to be dropped. It now waits
+  and is tried again about once a minute, for up to an hour or 60 tries, so text may arrive late instead of never. After that it is dropped
+  and the log says `segment_entry_given_up`. A piece with a bad signature or form is still refused.
+- **Before you upgrade:** nothing to set. Give Redis some spare memory if it runs near its limit.
+- **To go back:** start the earlier images. Pieces still waiting may then be dropped.
+
+### 9. A command the bot cannot do answers "not supported"
 
 - **Who notices:** you, if you send a bot, through its command channel, `chat_read`, `screen_show`, `screen_stop`, `avatar_set` or
   `avatar_reset`. They were accepted and nothing happened. Now the bot answers on its own
-  transcript stream with an `act_result` that holds the name (`action`) and `"outcome": "not_supported"`. The Meeting API keeps it for
-  an hour. No public route sends these commands.
+  transcript stream with an `act_result` that holds the name (`action`) and `"outcome": "not_supported"`. It answers the same to `speak`
+  and `speak_audio` where it has no voice, to `speak_audio` with only a link, and to a `chat_send` without an `id` where it cannot
+  write to the chat. The Meeting API keeps the newest answer to each command for an hour, in Redis under
+  `acts:result:<meeting id>:<action>`. No public route sends the five commands above or reads the answer.
 - **Before you upgrade:** find these commands in your code and treat the answer as final; do not send them again.
 
   ```bash
@@ -187,7 +219,7 @@ These nine changes close doors that stood open or make a hidden fault visible. A
 
 - **To go back:** start the earlier images. The commands are ignored again, without a word.
 
-### 9. The database password is taken as you wrote it
+### 10. The database password is taken as you wrote it
 
 - **Who notices:** you, if the password or the user name of your database has a special character and you wrote it percent-encoded,
   such as `p%40ss` for `p@ss`, because the services did not connect otherwise. The admin API and the Meeting API now encode it themselves,
@@ -205,19 +237,27 @@ These nine changes close doors that stood open or make a hidden fault visible. A
 
 ## Other changes you may notice
 
-- **`automatic_leave.max_bot_time` works.** It was accepted and ignored; now it sets how long the bot stays in the meeting, in place of
-  the deployment's `BOT_MAX_ACTIVE_MS`, and never less than the bot's other timeouts plus a minute. A value that is not a positive whole
+- **`automatic_leave.max_bot_time` works.** It was accepted and ignored; now it sets how long the bot stays in the meeting, up to
+  the deployment's `BOT_MAX_ACTIVE_MS` (4 hours by default) and never less than the bot's other timeouts plus a minute. A longer value is
+  accepted and held to the deployment's; `data.max_bot_time` in the answer is the value that applies. A value that is not a positive whole
   number of milliseconds is refused with `422`. `no_one_joined_timeout` ends a meeting by itself only on Discord.
 - **Webhook bodies are narrower.** They no longer carry `share_grants`, `transcript_viewers`, `auth_userdata_path` or the raw
-  calendar event. Your own `metadata` and a recording's `storage_path` come as before.
+  calendar event. Your own `metadata`, a recording's `storage_path`, a calendar source's `uid` and the
+  meeting's `attendees`, with their email addresses, come as before.
 - **Status `needs_help` can follow `joining` directly**, and there is a new end reason, `meeting_not_found`. Accept both in your client.
 - **A bot whose page crashes ends its meeting at once**, as `completed`, and `reason` names the crash.
+- **A meeting that recorded nothing** although recording was on says so in `data.recording_fault`: a `kind` (`start_failed` or `nothing_recorded`)
+  and, where the cause is known, a `detail`.
+- **A bot killed over its memory limit** ends with the runtime's reason `oom` instead of a plain failure.
+- **Better end reasons**: a Google Meet address without a meeting ends as `meeting_not_found`, and a signed-in bot that finds itself signed
+  out as `auth_session_missing`.
 - **Expired API keys** are no longer listed.
 - **Calendar feeds** up to 10 MB are read (`CALENDAR_MAX_ICS_BYTES`).
 - **Teams** joins a speaker's pauses up to 800 ms. `VEXA_CSRC_INACTIVE_MS=400` brings the earlier value back.
 - **A Teams bot left alone** leaves after one silent window when the list of participants shows nobody else.
 - **Google Meet notices**: the bot clicks **Join now** on a notice that notes are being taken. On one that only says the call is recorded
   or transcribed it asks for a person, unless you set `VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE=1`.
+- **On Teams** the bot presses **Join now** once more when the first press did nothing.
 - **`GET /bots/status`** also lists a bot that waits for a person's help (`needs_help`).
 - **Repeating calendar events** keep the hour of their own time zone when the clocks change. They were stepped in UTC, so a planned call can
   move by an hour. To move over at a time you choose, set `VEXA_CALENDAR_LOCAL_TIME_FROM` ([Configuration](/configuration#auto-join--calendar-sync)).
@@ -225,7 +265,19 @@ These nine changes close doors that stood open or make a hidden fault visible. A
   `RUNTIME_K8S_BOT_SHM_SIZE` on the runtime sets another size, and `0` mounts none.
 - **The dashboard** cannot be shown inside a frame of another site.
 - **Signing in to the dashboard** follows the sign-in list of the admin API (`VEXA_SIGNIN_ALLOW`, and what an administrator added to it):
-  an address on the list gets an account, any other new address is refused. Existing accounts sign in as before. Without a list nothing changes.
+  an address on the list gets an account even with `ALLOW_REGISTRATIONS=false`, any other new address is refused even with `true`. Existing
+  accounts sign in as before. Without a list `ALLOW_REGISTRATIONS` and `ALLOWED_EMAIL_DOMAINS` decide as before, but a dashboard you
+  start yourself without `ALLOW_REGISTRATIONS`, or with a mistyped value, now makes no accounts.
+- **A speech address that redirects** to a place where no speech service answers shows as `misconfigured` on `/health`, with the reason. Bots
+  start as before. A redirect that carries the audio along (307 or 308 on the same host, or from http to https where no key is needed)
+  is fine.
+- **`GET /mcp`**: an address the gateway cannot read is answered with `400` and `invalid path parameter`; it was a `500`.
+- **The gateway's service door** answers `403 subject_unknown` for a person it cannot find; it was a `500`.
+- **`/ws`**: a subscribe that names `streams: ["signals"]` is refused with `invalid_subscribe_payload`, and nothing is subscribed. Leave
+  `streams` out, or send `["transcript"]`.
+- **A meter of your own** (service authority) with `continuation_on_unavailable: "continue"`: minutes that pass while it is down are asked
+  about once it answers, so they can be charged later. Set `"stop"` if you do not want that.
+- **Signed join bundles** of your own must be made for join version 3. An older one is refused, and the bot uses the code of its image.
 - **Deleting an account** with `MEETING_API_URL` set answers `409` or `502` when its recordings could not be removed, and keeps the account.
 
 ## Upgrading while bots run
@@ -401,6 +453,9 @@ curl -H "X-API-Key: $VEXA_API_KEY" http://localhost:18056/meetings            # 
 
 Send a bot to a test meeting, read its transcript, and play a recording made before the upgrade.
 
+The bundled database is now PostgreSQL 17.12. Vexa's own indexes need no rebuild; ones you added may:
+[the check](/deployment#postgresql-17-12) only reads.
+
 ## What happens to stored data
 
 | Data | After the upgrade |
@@ -427,11 +482,16 @@ docker volume rm vexa-v012_agent-workspaces      # cannot be undone
 | Before | In 1.0 |
 |---|---|
 | `TERMINAL_PORT` (Compose) | `DASHBOARD_PORT`, 13000 unless you set it |
-| `HOST_TERMINAL_PORT` (Lite) | `HOST_DASHBOARD_PORT`, 3001 unless you set it. Give it to the command, it is not read from `.env`: `make lite HOST_DASHBOARD_PORT=3999` |
+| `HOST_TERMINAL_PORT` (Lite) | `HOST_DASHBOARD_PORT`, 3001 unless you set it. Give it to the command, it is not read from `.env`: `make lite HOST_DASHBOARD_PORT=3999`. While the old one is still set, the start prints a warning |
 | `terminal.*` in the Helm values | `dashboard.*` |
 | `VEXA_MAIL_SMTP_*`, `GOOGLE_*`, `MICROSOFT_*` | Same names in `.env`; Compose hands them to the dashboard |
 | — | New: `MEETING_TOKEN_SECRET`, `BOT_REDIS_PASSWORD_SECRET`, `RUNTIME_CALLBACK_SECRET` ([their values](#upgrading-while-bots-run)) |
 | `DEV_MODE` | Gone |
+
+New, on Helm only: `runtime.botKeysConfigMap`, empty by default. A meeting bot runs a signed bundle only when it trusts the key that signed
+it, and the published image trusts none. To trust keys of your own, put a list in the form of `meetings/bot/hot/keys.json` as the only file in
+a ConfigMap in the release's namespace, and give its name here. The chart lets the runtime read that one ConfigMap. If it is missing or
+cannot be read, bots start with the list in their image, and the runtime's log says why.
 
 New, for who may sign in: `ALLOW_REGISTRATIONS` (`false`), `ALLOWED_EMAIL_DOMAINS`, `VEXA_PUBLIC_API_URL`.
 
@@ -439,9 +499,10 @@ New, for who may sign in: `ALLOW_REGISTRATIONS` (`false`), `ALLOWED_EMAIL_DOMAIN
 
 `AGENT_API_PORT`, `ANTHROPIC_*`, `OPENAI_API_KEY`, `CODEX_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `HOST_CLAUDE_*`, `HOST_CODEX_*`,
 `SEARXNG_*`, `TERMINAL_*`, `GA_MEASUREMENT_ID`, `VEXA_AGENT_*`, `VEXA_LLM_*`, `VEXA_MODEL_*`, `VEXA_RUNNER`, `VEXA_SEARCH_*`,
-`VEXA_GIT_*`, `VEXA_DISPATCH_SIGNING_KEY`, `VEXA_MCP_DELEGATION_SECRET`, `VEXA_SECRETS_KEY`, `VEXA_SESSIONS_*`,
+`VEXA_GIT_*`, `VEXA_DISPATCH_SIGNING_KEY`, `VEXA_SECRETS_KEY`, `VEXA_SESSIONS_*`,
 `VEXA_SIGNALS_MODEL_ALLOW`, `VEXA_SIGNIN_METHODS`, `VEXA_MIDTURN_INJECT`.
-`VEXA_CONNECTIONS_*` stay: the credential broker reads them.
+`VEXA_MAIL_*` and `VEXA_FLOWS_*` have none either, but for `VEXA_MAIL_SMTP_*` and the three of a
+[flows engine of your own](#keep-a-flows-engine-you-already-run). `VEXA_CONNECTIONS_*` stay: the credential broker reads them.
 
 **Sign-in with your own OIDC provider left with the terminal.** The dashboard signs people in with an emailed link, Google or Microsoft.
 `VEXA_OIDC_ISSUER` and `VEXA_OIDC_CLIENT_ID` are now read only for profile photos.
@@ -480,6 +541,27 @@ If containers of the old services are still there:
 docker compose -p vexa-v012 -f meetings/shared/deploy/compose/docker-compose.yml up -d --remove-orphans
 ```
 
+### Commands your own jobs may run
+
+A cron job, a Helm hook or a script of yours may name a Python module.
+
+| Module | In 1.0 |
+|---|---|
+| `admin_api.migrate`, `admin_api.prune_expired_keys`, `admin_api.erase_key_values`, `admin_api.upgrade_from_0_10` | Same names |
+| `meeting_api.collector.erased_feed_sweep` | `vexa_meeting_api.maintenance.erased_feed_sweep` |
+| `runtime_kernel.pg_password_rotate` | `vexa_runtime.ops.pg_password_rotate` |
+| `credential_broker.*` | Same names, in the image of the credential broker (`vexaai/vexa-credential-broker`). The brain's own broker is another image: there it is `vexa_broker` |
+| `control_plane.*`, `agent_api.*`, `workspaces.*`, `meeting_signals.*`, `flows_*`, `crm.*` | Gone with their services |
+
+Run a job once by hand after the upgrade:
+
+```bash
+docker compose -p vexa-v012 -f meetings/shared/deploy/compose/docker-compose.yml exec meeting-api \
+  python -m vexa_meeting_api.maintenance.erased_feed_sweep --dry-run
+```
+
+A script that names a file of the repository needs its new path. Git finds it: `git log --follow --name-status -- <new path>`.
+
 ## Keep a flows engine you already run
 
 1.0 has no flows engine but can still talk to one. It is off unless you give an address.
@@ -509,6 +591,20 @@ turns saved bot accounts off.
   python3 brain/installer/pkg/__main__.py --help
   ```
 
+- An existing brain database moves forward by itself: the chart runs the image's `migrate` before the new version starts. There is no step
+  back, so take a dump of it first.
+- If you run the brain from scripts or a chart of your own, these names changed, and nothing keeps the old ones:
+
+  | What | In the pre-release | In 1.0 |
+  |---|---|---|
+  | The brain's Helm chart | `core/brain/deploy/chart` | `brain/shared/deploy/helm/charts/brain` |
+  | Commands in the core's image | `/app/deploy/bin/entry`, `migrate`, `verify` | `/app/shared/deploy/run/entry`, `migrate`, `verify` |
+  | What starts the broker's image | `uvicorn credential_broker.main:app` | `uvicorn vexa_broker.main:app`, on port 8100 as before |
+  | Packages the installer takes when `PKG_PACKAGES` is not set | `core/packages`, which was not shipped | `brain/packages`: small examples |
+
+  If you keep packages of your own, set `PKG_PACKAGES` to the absolute path of their folder before you install.
+- If your brain calls [services of your own](#services-of-your-own-that-the-brain-calls), its broker needs your list of them.
+
 - If you built images from the branch, use the released ones instead:
 
   ```bash
@@ -520,6 +616,29 @@ turns saved bot accounts off.
   ```bash
   git -c merge.renameLimit=0 rebase --onto "$TAG" <old base> <your branch>
   ```
+
+### Services of your own that the brain calls
+
+The brain's broker calls an outside service only when its list of allowed calls names that connection. The list in the image of 1.0 holds only
+what the product itself uses: Gmail, Google Calendar, the browser profile and Vexa's own meetings. If your brain has a connection of your own,
+give the broker your list **before** you upgrade. Your list replaces the one in the image, so it must hold the product's entries too.
+
+1. Save the list you run now:
+
+   ```bash
+   kubectl exec deploy/<your broker> -- cat /app/src/credential_broker/connection_pins.v1.json > connection_pins.v1.json
+   ```
+
+2. Compare its product entries with `brain/broker/vexa_broker/connection_pins.v1.json` of 1.0, and take those of 1.0 where they differ.
+3. Give the list to the chart. Without the chart, mount the file and name it in `VEXA_CONNECTIONS_PINS_FILE`.
+
+   ```bash
+   helm upgrade <release> brain/shared/deploy/helm/charts/brain -f <your values> \
+     --set-file broker.connectionPinsJson=connection_pins.v1.json
+   ```
+
+If you forget, nothing stops at the start. The broker's log has a warning `connection_not_run` with the connection's name, and a call to it is
+refused as `undeclared_connection` before anything is sent.
 
 ## From 0.12
 
@@ -540,6 +659,7 @@ You can go back to the version you came from. Do it with no meeting running.
 | What | On the way back |
 |---|---|
 | Database | The earlier version runs on it. 1.0 only adds to it: `api_tokens.token_hash` and its index. After you run `python -m admin_api.erase_key_values --apply`, which is your choice, there is no way back. |
+| PostgreSQL in Compose | 1.0 runs 17.12, the versions before it 17.11 or older. They run on the same data. Restore only the dump you made before the upgrade: one made after going back may hold a line (`pg_attver`) that 17.11 refuses. To make new dumps, keep the 17.12 image. |
 | Meetings and recordings made on 1.0 | Stay in the same tables and storage. Reading them with the earlier version has not been tried. |
 | Workspaces, chats, flows, CRM | As you left them, if you kept their volumes and tables. |
 | Passwords and keys | Keep the present ones. Do not put old published defaults back. |
