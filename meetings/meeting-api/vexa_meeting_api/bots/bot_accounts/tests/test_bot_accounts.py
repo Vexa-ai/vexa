@@ -740,6 +740,40 @@ def test_a_bot_that_found_its_account_signed_out_flips_it_and_the_meeting_says_s
     assert rig.broker.accounts[acct["id"]]["state"] == "signed_out"
 
 
+def test_a_bot_from_an_older_sign_in_that_ends_signed_out_leaves_the_new_sign_in(rig):
+    """The account was signed in again while the bot ran: the bot's ending speaks of its own, older sign-in."""
+    acct, mid, inv = _spawned(rig)
+    _sign_in_again(rig, acct)
+    cb = "/bots/internal/callback/lifecycle"
+    auth = {"Authorization": f"Bearer {inv['token']}"}
+    assert rig.client.post(cb, headers=auth, json={"connection_id": inv["connectionId"], "status": "joining"}).status_code == 200
+    r = rig.client.post(cb, headers=auth, json={"connection_id": inv["connectionId"], "status": "failed", "exit_code": 1,
+                                                "failure_stage": "joining", "completion_reason": "auth_session_missing"})
+    assert r.status_code == 200, r.text
+    assert rig.broker.accounts[acct["id"]]["state"] == "ok"
+    assert ("state", "meeting-api") not in rig.broker.calls
+    assert "bot_account" not in rig.repo._meetings[mid]["data"]
+
+
+def test_a_check_that_finds_the_account_signed_in_is_no_new_sign_in(rig):
+    """A check between the bot's start and its signed-out ending keeps the sign-in: the ending still signs out."""
+    acct, mid, inv = _spawned(rig)
+    cid = rig.client.post(f"/bot-accounts/{acct['id']}/verify", headers=rig.as_(OWNER)).json()["check_id"]
+    check = {"Authorization": f"Bearer {rig.last_env()['token']}"}
+    r = rig.client.post(f"/internal/bot-accounts/checks/{cid}", headers=check, json={"logged_in": True, "detail": ""})
+    assert r.json() == {"account_id": acct["id"], "state": "ok"}
+    assert rig.broker.accounts[acct["id"]]["verified_at"] == acct["verified_at"]
+    cb = "/bots/internal/callback/lifecycle"
+    auth = {"Authorization": f"Bearer {inv['token']}"}
+    assert rig.client.post(cb, headers=auth, json={"connection_id": inv["connectionId"], "status": "joining"}).status_code == 200
+    before = len(rig.broker.calls)
+    rig.client.post(cb, headers=auth, json={"connection_id": inv["connectionId"], "status": "failed", "exit_code": 1,
+                                            "failure_stage": "joining", "completion_reason": "auth_session_missing"})
+    assert rig.broker.accounts[acct["id"]]["state"] == "signed_out"
+    assert rig.repo._meetings[mid]["data"]["bot_account"]["state"] == "signed_out"
+    assert [action for action, _actor in rig.broker.calls[before:]] == ["list", "state"]   # no profile files read
+
+
 def test_a_guest_bot_that_ends_signed_out_touches_no_account(rig):
     acct = rig.seed(f"user:{OWNER}")
     _spawn(rig, bot_account="none")
