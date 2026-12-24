@@ -744,6 +744,38 @@ async def test_a_key_answer_that_is_not_json_keeps_the_request_queued(monkeypatc
     assert repo._meetings[q["id"]]["status"] == "queued"
 
 
+async def test_an_expired_request_that_already_left_the_queue_is_not_counted(monkeypatch):
+    _context(monkeypatch, _ctx(**ON))
+    monkeypatch.setenv("VEXA_BOT_ADMISSION_QUEUE_MAX_WAIT_S", "60")
+    repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
+    await _spawn(repo, runtime, A, "m-1")
+    q = await _spawn(repo, runtime, A, "m-2")
+    read = repo.list_expired_queued
+
+    async def read_then_admitted_elsewhere(**kw):
+        rows = await read(**kw)
+        for row in rows:
+            repo.set_status(row["id"], "requested")
+        return rows
+    monkeypatch.setattr(repo, "list_expired_queued", read_then_admitted_elsewhere)
+    later = datetime.now(timezone.utc) + timedelta(seconds=61)
+    counts = await admission_queue.admit_tick(repo, await _admit(repo, runtime), now=later)
+    assert counts["expired"] == 0
+    assert repo._meetings[q["id"]]["status"] == "requested"
+
+
+async def test_a_queued_start_refused_by_the_runtime_after_admit_is_counted_as_failed(monkeypatch):
+    _context(monkeypatch, _ctx(**ON))
+    repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
+    m1 = await _spawn(repo, runtime, A, "m-1")
+    q = await _spawn(repo, runtime, A, "m-2")
+    repo.set_status(m1["id"], "completed")
+    runtime._quota_exceeded = True
+    counts = await admission_queue.admit_tick(repo, await _admit(repo, runtime))
+    assert counts["failed"] == 1 and counts["admitted"] == 0
+    assert repo._meetings[q["id"]]["status"] == "failed"
+
+
 def test_the_queued_reason_is_the_one_the_contract_declares():
     import json
     golden = (MEETINGS / "shared" / "contracts" / "service-authority.v1" / "golden"

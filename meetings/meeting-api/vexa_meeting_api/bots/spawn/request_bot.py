@@ -110,7 +110,8 @@ async def admit_queued_request(repo: MeetingRepo, runtime: RuntimeClient, row: d
     the route applies (``bot_accounts``), and the account's cap and ceiling are read from identity's
     bot-context (in ``request_bot``). A check that fails raises ``admission_queue.Refused``. Raises ``admission_queue.StillQueued`` while its
     account has no free seat, the runtime has no room, or identity or the deciding service cannot
-    answer; any other refusal
+    answer, and ``admission_queue.LeftForAFailedStart`` when such a refusal came after the row left the
+    queue; any other refusal
     is final for that request. ``spawn`` carries the deployment wiring the sweep holds (authority,
     token secret, Redis URL and grant)."""
     from vexa_meeting_api.bots.bot_accounts import BotAccountRefused
@@ -174,4 +175,4 @@ async def admit_queued_request(repo: MeetingRepo, runtime: RuntimeClient, row: d
         now_row = await repo.get_meeting(row["id"])
         if now_row is not None and now_row.get("status") == admission_queue.STATUS:
             raise admission_queue.StillQueued(str(e)) from e
-        raise
+        raise admission_queue.LeftForAFailedStart(type(e).__name__) from e

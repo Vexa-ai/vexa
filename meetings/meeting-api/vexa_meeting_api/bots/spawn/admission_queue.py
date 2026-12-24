@@ -201,19 +201,21 @@ async def describe(repo: Any, row: dict, now: Optional[datetime] = None) -> dict
 
 # ── the sweep ────────────────────────────────────────────────────────────────────────────────────
 
-async def _leave(repo: Any, row: dict, *, reason: str, outcome: str, now: datetime) -> None:
-    """Fail a request that leaves the queue without a bot, and drop its replay."""
+async def _leave(repo: Any, row: dict, *, reason: str, outcome: str, now: datetime) -> bool:
+    """Fail a request that leaves the queue without a bot, and drop its replay. False when the row had
+    already left the queue."""
     info = {**(_data(row).get(INFO_KEY) or {}), f"{outcome}_at": _iso(now)}
     ended = await repo.fail_meeting(
         meeting_id=row["id"], reason=reason, failure_stage=None, completion_reason="start_failed",
         data={INFO_KEY: info, REQUEST_KEY: None}, only_if=lambda status, data: status == STATUS)
     if ended is None:
-        return
+        return False
     from vexa_meeting_api.machinery.infra import metrics
     metrics.queue_left(outcome, waited_s(row, now))
     log_event("bot_admission_queue_left", audience="user", level="warning", span="bots.admit",
               user_id=row.get("user_id"), meeting_id=str(row["id"]),
               fields={"outcome": outcome, "reason": reason, "waited_s": waited_s(row, now)})
+    return True
 
 
 async def admit_tick(repo: Any, admit: Callable[[dict], Awaitable[Any]], *,
@@ -233,9 +235,9 @@ async def admit_tick(repo: Any, admit: Callable[[dict], Awaitable[Any]], *,
     now = now or _now()
     counts = {"admitted": 0, "expired": 0, "failed": 0, "waiting": 0}
     for row in await repo.list_expired_queued(before=_iso(now), limit=SWEEP_ROW_LIMIT):
-        await _leave(repo, row, outcome="expired", now=now,
-                     reason=f"waited {max_wait_s()} s in the admission queue without a free bot slot")
-        counts["expired"] += 1
+        if await _leave(repo, row, outcome="expired", now=now,
+                        reason=f"waited {max_wait_s()} s in the admission queue without a free bot slot"):
+            counts["expired"] += 1
     blocked: set = set()
     progress = True
     while progress and counts["admitted"] < MAX_ADMITS_PER_TICK:
@@ -250,14 +252,23 @@ async def admit_tick(repo: Any, admit: Callable[[dict], Awaitable[Any]], *,
             except StillQueued:
                 blocked.add(row.get("user_id"))     # no room for this account this sweep
                 continue
+            except LeftForAFailedStart:
+                metrics.queue_left("failed", waited_s(row, now))
+                log_event("bot_admission_queue_left", audience="user", level="warning", span="bots.admit",
+                          user_id=row.get("user_id"), meeting_id=str(row["id"]),
+                          fields={"outcome": "failed", "reason": FAILURE_REASONS["start_refused"],
+                                  "waited_s": waited_s(row, now)})
+                counts["failed"] += 1
+                progress = True
+                continue
             except Exception as e:  # noqa: BLE001 — a start refused for good fails that request only
                 code = e.code if isinstance(e, Refused) else "start_refused"
                 if not isinstance(e, Refused):
                     log_event("bot_admission_queue_start_refused", audience="operator", level="warning",
                               span="bots.admit", user_id=row.get("user_id"), meeting_id=str(row["id"]),
                               fields={"error": type(e).__name__})
-                await _leave(repo, row, outcome="failed", now=now, reason=FAILURE_REASONS[code])
-                counts["failed"] += 1
+                if await _leave(repo, row, outcome="failed", now=now, reason=FAILURE_REASONS[code]):
+                    counts["failed"] += 1
                 progress = True
                 continue
             metrics.queue_left("admitted", waited_s(row, now))
@@ -296,6 +307,10 @@ class Refused(Exception):
         assert code in FAILURE_REASONS
         super().__init__(code)
         self.code = code
+
+
+class LeftForAFailedStart(Exception):
+    """The request left the queue for a start that was then refused; that start ended the row."""
 
 
 class StillQueued(Exception):
