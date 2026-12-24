@@ -31,7 +31,7 @@ def _decode_claimed(resp) -> "list[tuple[str, dict]]":
 
 class RedisStreamBus:
     """``RedisBus`` over a ``redis.asyncio`` client — XREADGROUP the segments stream, XACK,
-    PUBLISH ``tc:meeting:{id}:mutable``. Carve of ``collector/consumer.py`` + ``processors.py``."""
+    PUBLISH ``tc:meeting:{id}:mutable``."""
 
     def __init__(self, client):
         self._client = client

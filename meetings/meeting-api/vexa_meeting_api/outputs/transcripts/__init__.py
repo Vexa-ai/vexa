@@ -1,11 +1,8 @@
-"""collector — the transcript backend folded into meeting-api (was the standalone
-``transcription-collector`` service; P2 unification).
+"""transcripts: what was said in a meeting, taken from the bot's stream, stored and read back.
 
 The transcript read-side + segment-ingestion the gateway proxies ``/transcripts`` +
-``/meetings`` + ``/ws/authorize-subscribe`` to. Relocated VERBATIM from the standalone
-``transcription_collector`` package into ``vexa_meeting_api.outputs.transcripts`` — the same shipped code,
-now a front-doored sub-package of the one meeting-api modular monolith (mounted by
-``vexa_meeting_api.app.create_app`` alongside lifecycle / bot_spawn / recordings). Collaborators are
+``/meetings`` + ``/ws/authorize-subscribe`` to. Mounted by
+``vexa_meeting_api.app.create_app``. Collaborators are
 injected as PORTS so the SAME app/worker runs with real adapters in prod and in-process fakes in
 tests — the O-API-1 conformance assertions therefore drive THIS shipped code.
 

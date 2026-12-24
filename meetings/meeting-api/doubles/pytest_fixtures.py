@@ -31,7 +31,7 @@ def _stt_configured(monkeypatch):
 @pytest.fixture(autouse=True)
 def _meeting_hosts_resolve_publicly(monkeypatch):
     """No network: every meeting host resolves to one public address, so a spawn's meeting-host
-    rule (bot_spawn.meeting_host) decides on the host name alone. A test of the DNS half sets its
+    rule (bots.spawn.meeting_host) decides on the host name alone. A test of the DNS half sets its
     own resolver (``monkeypatch.setattr(meeting_host, "resolver", ...)``)."""
     from vexa_meeting_api.bots.spawn import meeting_host
 

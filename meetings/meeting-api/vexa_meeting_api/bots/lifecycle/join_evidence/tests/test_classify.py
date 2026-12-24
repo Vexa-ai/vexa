@@ -54,7 +54,7 @@ from vexa_meeting_api.bots.lifecycle.sink import LifecycleSink
 
 ENDPOINT = "/bots/internal/callback/lifecycle"
 
-#: The lobby budget the control plane issues in production (``bot_spawn.service.LOBBY_BUDGET_MS``).
+#: The lobby budget the control plane issues in production (``bots.spawn.request_options.LOBBY_BUDGET_MS``).
 BUDGET_MS = 600_000
 
 

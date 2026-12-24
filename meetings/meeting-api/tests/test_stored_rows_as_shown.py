@@ -477,5 +477,5 @@ def test_whatever_text_a_bot_reports_lands_under_a_masked_key():
     assert r.status_code == 200, r.text
     held = {k for k, v in repo._meetings[LIVE]["data"].items() if "planted" in json.dumps(v)}
     assert {"failure_reason", "bot_logs"} <= held | {"failure_reason"}, held
-    new = held - set(st.TEXT_KEYS) - set(AS_REPORTED) - {"transcript_gaps"}      # masked where it is read: collector/gaps.py
+    new = held - set(st.TEXT_KEYS) - set(AS_REPORTED) - {"transcript_gaps"}      # masked where it is read: transcripts/gaps.py
     assert not new, f"mask each new free-text key (TEXT_KEYS), or say in AS_REPORTED why it is shown as it is: {sorted(new)}"

@@ -1,7 +1,7 @@
 """db-writer eval — the RESTORED redis→durable flush loop (the 0.12 release-blocking data-loss fix).
 
 The 0.12 carve ported the segment consumer, the read merge, and the store — but never the parent's
-background db-writer (0.10 ``collector/db_writer.py`` ``process_redis_to_postgres``). Segments
+background db-writer (``outputs/transcripts/db_writer.py``). Segments
 lived ONLY in the redis hash ``meeting:{id}:segments``; the ``transcriptions`` table stayed empty;
 a redis eviction was unrecoverable transcript loss (verified live: 6 meetings, zero rows, 3 hashes
 already gone). These evals drive the restored writer deterministically (explicit ticks, fakeredis,

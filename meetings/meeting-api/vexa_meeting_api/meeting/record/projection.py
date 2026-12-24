@@ -35,7 +35,7 @@ access union and stamps ``shared``, ``get_transcript_by_id`` evaluates an explic
 ``viewer_is_owner``. It defaults to ``False``, so a caller that forgets to thread it gets the STRICT
 view; the failure direction is a missing field, never a disclosure.
 
-This module holds what the real store (``adapters.py``), the router (``app.py``) and the in-memory
+This module holds what the real store (``sql_list.py``), the router (``app.py``) and the in-memory
 fake (``fakes.py``) must share so they can never diverge: the heavy keys dropped from a list row, the
 two tiers of response omissions, and the default page size that bounds an otherwise-unbounded list.
 """
@@ -94,10 +94,10 @@ SENSITIVE_OMIT_KEYS = frozenset({
     "bot_hot_ran",
     "bot_hot_used",
     "bot_hot_before",
-    # The booking stamp the auto-join sweep writes for the capacity reserve (bot_spawn.booking): the
+    # The booking stamp the auto-join sweep writes for the capacity reserve (bots.spawn.booking): the
     # operator's capacity bookkeeping, not the meeting's content.
     "booking",
-    # A queued request's replay (bot_spawn.admission_queue): it carries the meeting passcode.
+    # A queued request's replay (bots.spawn.admission_queue): it carries the meeting passcode.
     "queued_request",
     # The Google Meet restarts of a bot (bots/lifecycle/meet_respawn): the start's settings, the nodes and
     # workloads tried, and what comes next. Read by the restarts and the room's memory only.
@@ -146,11 +146,11 @@ OPT_IN_KEYS = frozenset({
     # Captured audio the bot never transcribed: the lifecycle receiver persists the
     # bot's report here; the transcript routes render it on request (``outputs.transcripts.gaps``).
     "transcript_gaps",
-    # When a stop was asked for and when the stopping bot last wrote: read by the sweeps (``bot_spawn.ports``).
+    # When a stop was asked for and when the stopping bot last wrote: read by the sweeps (``bots.spawn.ports``).
     "stop_requested_at", "bot_wrote_at",
-    # A runtime workload still to be deleted (``bot_spawn.ports``).
+    # A runtime workload still to be deleted (``bots.spawn.ports``).
     "workload_left",
-    # What a start heard of its workload (``bot_spawn.ports``).
+    # What a start heard of its workload (``bots.spawn.ports``).
     "start_heard",
     # The roster and speaker timeline (#861): a typed top-level field of the single-meeting response,
     # counts only on a list row (``retained_context``).
@@ -191,7 +191,7 @@ DEFAULT_LIST_LIMIT = 50
 # is created at IMPORT time — possibly days before the meeting — so `created_at DESC` buried a
 # meeting that was live RIGHT NOW under every row created since the import (seen in production:
 # a person in the meeting could not find it in the list). Two-part sort key, shared
-# verbatim by the real store's SQL (`meeting_event_time()` + the status pin, adapters.py) and the
+# verbatim by the real store's SQL (`meeting_event_time()` + the status pin, sql_list.py) and the
 # in-memory fake so they can never diverge:
 #   1. non-terminal rows pin ABOVE terminal ones — the meeting happening (or about to happen) always
 #      leads the list;
@@ -319,7 +319,7 @@ def visible_recordings(data: Optional[Dict[str, Any]], *, viewer_is_owner: bool)
 
     The OWNER always. Anybody else (a transcript-share reader, a member of the bound workspace)
     only when the owner allowed people they share with the recording (``share_settings``): the
-    bytes are gated on the same switch in ``recordings/shared_access``, and metadata about a
+    bytes are gated on the same switch in ``outputs/recordings/shared_access.py``, and metadata about a
     recording you may not play is not yours to read either."""
     from vexa_meeting_api.meeting.sharing.access_list import recording_shared
 

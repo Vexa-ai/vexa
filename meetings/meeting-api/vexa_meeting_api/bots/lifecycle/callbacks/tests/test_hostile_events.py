@@ -17,7 +17,7 @@ exhaustive adversarial sweep over the lifecycle seam:
   * The ``meeting.status_change`` webhook fires exactly once per REAL advance (and the discrepancy
     on a no-op replay).
 
-Everything runs over the unified ``meeting_api.create_app`` via FastAPI ``TestClient`` (the shipped
+Everything runs over the unified ``create_app`` via FastAPI ``TestClient`` (the shipped
 handler) with in-process fakes — no DB, no redis, no bot.
 """
 from __future__ import annotations
@@ -1159,7 +1159,7 @@ def test_runtime_destroyed_unknown_workload_is_noop():
 # bot never emitted `session_end` (SIGKILLed, or stopped in the waiting room — Bug 2), the worker sat
 # idle for the full 4h. The lifecycle fix: on a terminal FSM advance, meeting-api emits the session_end
 # marker onto the ROW-keyed feed tc:meeting:{meeting_row_id} — the SAME carrier the collector
-# (collector/ingest.py _transcript_stream) writes and the worker tails (VEXA_TRANSCRIPT_STREAM), post P0
+# (outputs/transcripts/ingest.py _transcript_stream) writes and the worker tails (VEXA_TRANSCRIPT_STREAM), post P0
 # row-scoping (fix/transcript-cross-tenant-leak). Native is never a data key. This reaps the copilot
 # immediately regardless of how the bot died.
 
@@ -1388,7 +1388,7 @@ def test_status_change_envelope_log_is_bounded_under_sustained_callbacks():
 # ╔══════════════════════════════════════════════════════════════════════════════════════════════╗
 # ║ #862 — a bot LEGITIMATELY WAITING IN THE LOBBY must outlive the control plane's sweep           ║
 # ╚══════════════════════════════════════════════════════════════════════════════════════════════╝
-# The control plane hands every gmeet bot a 600s lobby budget (`bot_spawn/service.py`
+# The control plane hands every gmeet bot a 600s lobby budget (`bots/spawn/request_options.py`
 # `waitingRoomTimeout`), and a lobby bot emits `awaiting_admission` ONCE then polls silently — there
 # is no heartbeat, so `updated_at` stops moving for the whole wait. The sweep reaped at 300s. Because
 # the liveness gate covered only `active`/`needs_help`, a pre-active row skipped the probe entirely

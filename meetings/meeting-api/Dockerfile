@@ -1,12 +1,11 @@
 # syntax=docker/dockerfile:1.27@sha256:4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e
-# Meeting-api (v0.12 P4) — the unified modular-monolith control plane (lifecycle · bot_spawn ·
-# collector · recordings). The entrypoint ALSO starts the background loops (segment consumer ·
-# webhook retry-drain · scheduler tick / join-retry) alongside the HTTP app via the lifespan.
+# meeting-api: the service that owns a meeting. The process serves the HTTP app and runs the background
+# loops (transcript intake, webhook retries, calendar sync, sweeps) beside it.
 #
 # Build context: the v0.12 carve root (compose `context: ../..`). Wider than the other three
 # services because the service validates AT THE SEAM (P8): it loads the sealed invocation.v1 /
 # lifecycle.v1 / webhook.v1 / runtime.v1 / schedule.v1 schemas BY PATH at import (walking up from
-# the module to find `meetings/shared/contracts/...` and `meetings/shared/contracts/...`), so those frozen
+# the module to find `meetings/shared/contracts/...`), so those frozen
 # contract files must be vendored into the image alongside the package.
 # uv is a build tool only: it resolves the venv in this stage (uv via PyPI, ghcr.io is unreachable in this
 # build env; 0.13.4, past GHSA-hq85-5cpj-mr62) and never enters the final image.

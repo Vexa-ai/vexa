@@ -1,6 +1,6 @@
 """The unified meeting-api app — ``create_app`` composes the front-doored modules onto ONE app.
 
-Proves the modular-monolith assembly (P2): the single ``create_app`` mounts lifecycle + bot_spawn +
+Proves the modular-monolith assembly (P2): the single ``create_app`` mounts lifecycle + spawn +
 collector + recordings onto one FastAPI app, answers the shared ``/health``, and each module's core
 route is reachable on that one app (driven over the default in-memory stack — no DB / redis / MinIO /
 runtime kernel).
@@ -32,9 +32,9 @@ def test_unified_app_mounts_every_module_route():
     client = TestClient(create_app(transcript_store=store))
 
     # Each module's core route is MOUNTED (resolves to a handler — never 404). One app, one router
-    # table: lifecycle + bot_spawn + collector + recordings.
+    # table: lifecycle + spawn + transcripts + recordings.
     mounted = [
-        ("POST", "/bots", {}),                                 # bot_spawn
+        ("POST", "/bots", {}),                                 # bots/spawn
         ("POST", "/bots/internal/callback/lifecycle", {"foo": "bar"}),  # lifecycle
         ("GET", "/transcripts/google_meet/abc-defg-hij", None),  # collector
         ("GET", "/meetings", None),                            # collector

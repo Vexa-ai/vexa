@@ -1,4 +1,4 @@
-"""The two reads behind hot bots over the REAL SQL (bot_spawn/adapters.py): the launches the automatic stop
+"""The two reads behind hot bots over the REAL SQL (bots/spawn/sql): the launches the automatic stop
 judges, and the newest rollout a bot was launched on. Opt-in: MEETING_API_TEST_DATABASE_URL."""
 from __future__ import annotations
 
