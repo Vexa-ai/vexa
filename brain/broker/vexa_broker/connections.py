@@ -9,7 +9,7 @@ or when its whole body is the one its image pin holds by sha256 (`body_pinned`),
 and its body fits broker.v1 (`fits`). One that fails either is not run, and its name (or id) is in a log line; the others run.
 Two Connections with one name: neither runs. The core never sends a Connection in a request.
 
-Pinned hosts (security HIGH 1 of): a Connection runs only when its name is in the
+Pinned hosts: a Connection runs only when its name is in the
 deployment's connection_pins.v1.json (VEXA_CONNECTIONS_PINS_FILE, else the image's own) and its host and key_header equal that pin (`pinned`). The brain says what a Connection may
 call; where a Person's key goes is the broker's reviewed config, so an edit of the Connection node cannot move it. `get` checks
 the pin again on every use.
@@ -51,7 +51,7 @@ _NOCOOKIE = re.compile(r"(?i)cookie|session")
 _NOTIFY = re.compile(r"(?i)send(updates|notifications)")
 _HEADER = re.compile(r"[A-Za-z][A-Za-z0-9-]{0,63}")
 _BADHEADER = re.compile(r"(?i)host|content-.*")
-#: a fixed header beside the key: only a version, such as example-api-version (UI/UX review, 11 Dec). One shape for a person's own
+#: a fixed header beside the key: only a version, such as example-api-version. One shape for a person's own
 #: KeyConnection and a declared service Connection: the same check, not a second key path
 _VERSION_NAME = re.compile(r"(?i)[a-z][a-z0-9-]{0,56}version")
 _VERSION_VALUE = re.compile(r"[A-Za-z0-9._-]{1,40}")
@@ -68,7 +68,7 @@ OAUTH2_POINTS = ("authorize", "token")   # broker.v1 `oauth2`: its two https end
 OAUTH2_KEYS = {"client", "scopes", "params", "account", *OAUTH2_POINTS}   # params alone may be left out
 #: where each endpoint sits in a client's allow-list (oauth_clients.v1 names the exchange endpoint `exchange`)
 PIN_POINT = dict(zip(OAUTH2_POINTS, ("authorize", "exchange"), strict=False))
-#: broker.v1's own allow-list per client (G45; the same as broker.schema.json#/$defs/oauth2's allOf): the endpoints a Connection
+#: broker.v1's own allow-list per client (the same as broker.schema.json#/$defs/oauth2's allOf): the endpoints a Connection
 #: may name for that client and the scopes it may ask for, enumerated (an allow-list, never a deny-list: a scope not named here is
 #: refused, so gmail.modify, gmail.settings.*, gmail.insert, chat.*, MailboxSettings.*, Chat.* and *.Shared never run). A
 #: deployment's oauth_clients.v1 file narrows this further (its endpoints and scopes are subsets of these); it can never widen it.

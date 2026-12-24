@@ -1,19 +1,18 @@
 """Ports (Protocols) — the seams that let the SAME ``create_app`` / ``ingest`` run with real
 adapters in production and injected fakes in tests.
 
-The deployed transcription-collector (``services/meeting-api/meeting_api/collector/``) talks to
-two collaborators:
+The transcripts talk to two collaborators:
 
   * **Postgres / Redis** as the transcript store — the meeting record (``meeting.data`` JSONB +
     transcript segments) is read for ``GET /transcripts`` / ``GET /meetings`` and authorized for
-    ``POST /ws/authorize-subscribe`` (``collector/endpoints.py``); the segment-ingestion worker
-    appends new segments (``collector/processors.py``).
+    ``POST /ws/authorize-subscribe`` (``router.py``); the segment-ingestion worker
+    appends new segments (``ingest.py``).
   * **Redis** as the bus — the worker XREADGROUPs the ``transcription_segments`` stream
-    (``collector/consumer.py``) and PUBLISHes change-only updates to
+    (``stream_worker.py``) and PUBLISHes change-only updates to
     ``tc:meeting:{id}:mutable`` (``services/redis.md`` — the pubsub the gateway ``/ws`` fans in).
 
 Each collaborator is a ``typing.Protocol`` so the app depends on BEHAVIOR, not a concrete client.
-``adapters.py`` supplies the production implementations (SQLAlchemy/redis-asyncio); the eval +
+``sql.py`` and ``redis_bus.py`` supply the production implementations (SQLAlchemy/redis-asyncio); the eval +
 conformance harness supply in-process fakes (an in-memory store + fakeredis). Both satisfy these
 Protocols structurally — no inheritance required.
 """
@@ -94,7 +93,7 @@ from vexa_meeting_api.meeting.tables.statuses import BOT_RUNNING_STATUSES  # noq
 @runtime_checkable
 class TranscriptStore(Protocol):
     """Read a meeting's transcript; list a user's meetings; append a segment; authorize a
-    subscribe. Mirrors the SQL the deployed ``collector/endpoints.py`` runs against the
+    subscribe. ``sql.py`` reads the
     ``meetings`` / ``transcriptions`` tables (``meeting.data`` JSONB is the recordings/notes
     home — there is NO separate recordings table)."""
 

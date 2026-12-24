@@ -151,7 +151,7 @@ try:
     C.add("derivation: tp is test_id(operator, Ann, n) and no other owner's", tf and signin.test_id(op, pa, tf[0]["body"]["n"]) == tp
           and signin.test_id(op, pb, tf[0]["body"]["n"]) != tp)
 
-    # review fixes: sign-out inside a test account ends the owner's stash too; a test session ends with its owner's session; at most 5
+    # sign-out inside a test account ends the owner's stash too; a test session ends with its owner's session; at most 5
     st, j, hs = post("/api/auth/test/switch?person=" + tp, AK); ckin = jar(hs)
     INK = "brain-session=%s; brain-owner=%s" % (ckin.get("brain-session", ""), ckin.get("brain-owner", ""))
     st, j, hs = post("/api/auth/signout", INK); out = jar(hs)
@@ -256,7 +256,7 @@ try:
     C.add("v1 new: the token lives at most the owner's session and at most 1 h", isinstance(j.get("expires"), int)
           and j["expires"] <= int(time.time()) + 3600 + 5, j.get("expires"))
     pay = base64.urlsafe_b64decode(tt[4:].split(".")[0] + "===").decode(errors="replace")
-    C.add("review LOW-1: the token shows no owner address, hd or Google subject: o holds ids only", "pam." not in pay and "g-pam-" not in pay
+    C.add("the token shows no owner address, hd or Google subject: o holds ids only", "pam." not in pay and "g-pam-" not in pay
           and "@" not in pay and set(json.loads(pay).get("o", {})) <= {"k", "p", "s", "g", "m", "x"}, pay[:200])
     C.add("v1 new: the same id rule as the cookie door", tp5 == signin.test_id(op, pp, (signin_fact := [f["body"] for f in req("GET", "/v1/node/" + tp5,
           {"Cookie": PK})[1].get("facts", []) if isinstance(f.get("body"), dict) and f["body"].get("kind") == "test-account"])[0]["n"]), signin_fact)
@@ -327,7 +327,7 @@ try:
     C.add("erase: no longer listed", v1("GET", "/v1/test-accounts", PK)[1].get("accounts") == [])
     C.add("cap shared: Zed (5 by the cookie door) gets none from /v1 -> 429", v1("POST", "/v1/test-account", ZK)[0] == 429)
 
-    # review MED-1: a release (a new BRAIN_SESSION_EPOCH) ends every session, and every test token made from one, even one whose
+    # a release (a new BRAIN_SESSION_EPOCH) ends every session, and every test token made from one, even one whose
     # sign-out this process never saw (REVOKED starts empty); the MCP generation is unchanged, so only the owner's g refuses it
     st, j, _ = v1("POST", "/v1/test-account", AK)
     tt9 = j.get("token") if isinstance(j, dict) else None

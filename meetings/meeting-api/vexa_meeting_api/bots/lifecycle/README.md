@@ -41,7 +41,6 @@ The table is in `status.py`. The meeting row has two more statuses, which the bo
 | `join_evidence/` | why a bot did not get in |
 | `reconfigure.py` | `PUT /bots/.../config`: change the language of a running bot |
 | `occurrence.py` | whether a calendar occurrence may be sent a bot again |
-| `retry.py` | which failed joins are worth another try. No start uses it yet |
 | `status_webhook.py` | the `meeting.status_change` envelope and the typed events beside it |
 | `system_status.py` | status writes outside the machine, told to the operator |
 | `provenance.py` | which services a run used, as facts that name no person |

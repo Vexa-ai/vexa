@@ -11,8 +11,6 @@
     "brain/shared/deploy/pyproject.toml": "Lists the packages of the brain image and is never installed or published itself.",
     "brain/shared/deploy/helm/charts/brain/Chart.yaml": "The brain's own chart, released by its own number.",
     "meetings/shared/deploy/compose/Makefile": "Names the one release candidate the client-compat check is known to fail on.",
-    "deploy/dogfood/env.dogfood.example": "The published release a dogfood stack is pinned to, moved by hand on purpose.",
-    "deploy/dogfood/README.md": "A record of what a server answered on the day it was checked.",
     "shared/docs/docs/vexa-mcp.mdx": "A record of what the hosted server answered on the day it was checked.",
     "shared/docs/docs/changelog.mdx": "Changelog entries name the versions they are about; the two lines that state the current one are release surfaces.",
     "shared/docs/changelog.d/": "Changelog entries name the versions they are about.",

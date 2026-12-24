@@ -25,9 +25,9 @@ Metrics:
 * ``vexa_bot_hot_autostop_events_total{event}`` — automatic stop events: variant_stopped,
   account_stopped, failing.
 * ``vexa_bot_bookings_warm`` — gauge, booked bots that start within the warm-up window
-  (``bot_spawn/booking.py``); absent while warming is off. The capacity reserve reads it.
+  (``bots/spawn/booking.py``); absent while warming is off. The capacity reserve reads it.
 * ``vexa_bot_admission_queue_depth`` — gauge, bot requests waiting in the admission queue
-  (``bot_spawn/admission_queue.py``); absent until the admit sweep first finds the queue on.
+  (``bots/spawn/admission_queue.py``); absent until the admit sweep first finds the queue on.
 * ``vexa_bot_admission_queue_wait_seconds{outcome}`` — histogram, how long a queued request waited
   before it was admitted, expired or failed.
 """

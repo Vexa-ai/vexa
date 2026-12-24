@@ -31,7 +31,7 @@ def env_flag(name: str, default: bool = True, raw: Optional[str] = None) -> bool
     """Resolve ``name`` as a boolean, treating unset and set-but-empty alike.
 
     ``raw`` is an injection seam for tests; production passes ``None`` and reads the environment.
-    Vocabulary is the spawn request's own (``bot_spawn/env_flags.py``) so ``TRANSCRIBE_ENABLED=1`` and
+    Vocabulary is the spawn request's own (``bots/spawn/env_flags.py``) so ``TRANSCRIBE_ENABLED=1`` and
     ``transcribe_enabled: "1"`` cannot disagree.
     """
     value = os.getenv(name) if raw is None else raw

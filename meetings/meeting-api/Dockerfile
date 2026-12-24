@@ -1,12 +1,11 @@
 # syntax=docker/dockerfile:1.27@sha256:4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e
-# Meeting-api (v0.12 P4) — the unified modular-monolith control plane (lifecycle · bot_spawn ·
-# collector · recordings). The entrypoint ALSO starts the background loops (segment consumer ·
-# webhook retry-drain · scheduler tick / join-retry) alongside the HTTP app via the lifespan.
+# meeting-api: the service that owns a meeting. The process serves the HTTP app and runs the background
+# loops (transcript intake, webhook retries, calendar sync, sweeps) beside it.
 #
 # Build context: the v0.12 carve root (compose `context: ../..`). Wider than the other three
 # services because the service validates AT THE SEAM (P8): it loads the sealed invocation.v1 /
-# lifecycle.v1 / webhook.v1 / runtime.v1 / schedule.v1 schemas BY PATH at import (walking up from
-# the module to find `meetings/shared/contracts/...` and `meetings/shared/contracts/...`), so those frozen
+# lifecycle.v1 / webhook.v1 / runtime.v1 schemas BY PATH at import (walking up from
+# the module to find `meetings/shared/contracts/...`), so those frozen
 # contract files must be vendored into the image alongside the package.
 # uv is a build tool only: it resolves the venv in this stage (uv via PyPI, ghcr.io is unreachable in this
 # build env; 0.13.4, past GHSA-hq85-5cpj-mr62) and never enters the final image.
@@ -50,7 +49,6 @@ COPY meetings/shared/contracts/lifecycle.v1/lifecycle.schema.json     ./meetings
 COPY meetings/shared/contracts/webhook.v1/webhook.schema.json         ./meetings/shared/contracts/webhook.v1/webhook.schema.json
 COPY meetings/shared/contracts/transcription-language.v1/catalog.json ./meetings/shared/contracts/transcription-language.v1/catalog.json
 COPY meetings/shared/contracts/runtime.v1/runtime.schema.json          ./meetings/shared/contracts/runtime.v1/runtime.schema.json
-COPY meetings/shared/contracts/schedule.v1/schedule.schema.json        ./meetings/shared/contracts/schedule.v1/schedule.schema.json
 # The meetings domain's route manifest: route_scopes.py reads, per route, the key scopes of the
 # edge rows that reach it, from the same walk-up.
 COPY meetings/meeting-api/routes.v1.json                                   ./meetings/meeting-api/routes.v1.json

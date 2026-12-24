@@ -93,13 +93,13 @@ broker:
   identity: ""
   corePublicKey: {configMap: "", key: core.pub}
   # chart 0.2.27 · Connections that run on their own key (broker service_key.py): "" (default) = no env line, no mount, every such call
-  # refused. Set: a Secret with one entry per Connection, named by it (vexa-accounts): the broker's alone, and it may be made after the roll.
+  # refused. Set: a Secret with one entry per Connection, named by it: the broker's alone, and it may be made after the roll.
   serviceKeysSecretName: ""
   # connectionPinsJson: the deployment's own connection_pins.v1 document as ONE JSON string: which Connections the broker runs, each with
   # its one host and key header, and the sha256 of every call. Rendered into a ConfigMap of this release and mounted at /connection-pins
   # (VEXA_CONNECTIONS_PINS_FILE). "" (default) = no env line, no mount: the list the image ships.
   connectionPinsJson: ""
-  # chart 0.2.23 · the OAuth engine (G45, OAuth as data): a person's grant is made only from a Connection's credential.oauth2, held to
+  # chart 0.2.23 · the OAuth engine (OAuth as data): a person's grant is made only from a Connection's credential.oauth2, held to
   # its client's allow-list. oauthClientsJson: the oauth_clients.v1 document (deploy/oauth-clients.v1.json) as ONE JSON
   # string (a values layer carries it this way: the document holds URLs a secret scan would read as key material), rendered
   # into a ConfigMap of this release and mounted at /oauth-allow (VEXA_OAUTH_CLIENTS_FILE). "" (default) = no env line, no mount; with

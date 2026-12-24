@@ -57,8 +57,8 @@ recording that has any audio carries no such field: what is missing from it trav
 
 An **additive** field on a terminal `failed` event, riding this contract's liberal ingestion
 (`additionalProperties: true`) exactly as `infra_fault` and `stt_fault` do — **no schema change, no
-seal bump**. The sealed `CompletionReason` enum is deliberately untouched: it is the retry
-classifier's input (`lifecycle/retry.py`), and this is a diagnostic axis, not a retry input.
+seal bump**. The sealed `CompletionReason` enum is deliberately untouched: this
+is a diagnostic axis beside it, not another reason a meeting ended.
 
 It exists because `completion_reason` alone could not answer either question an operator asks of a
 failed join. In hosted production, every one of 83 consecutive `join_failure` meetings carried

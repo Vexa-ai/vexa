@@ -21,7 +21,7 @@
 | `obs.py` | `logevent.v1` lines — names and kinds, never values |
 | `config.v1.json`, `config_preflight.py` | the config contract; the preflight is VENDORED from `meetings/shared/contracts/config.v1/preflight.py` |
 
-Deleted on R21 (delete, not switch off; every send or hand-out route nothing owns): the SMTP credential (`routes_mail.py`, `mail_secret.py`), custom-service setup and calls incl. Telegram (`secret_service.py`, `service_oauth.py`, `connection_setup.py`, `setup_schema.py`, `ssrf.py`), account reads, Gmail draft and draft-update, calendar events that mail guests (`calendar_changes.py`, `action_policy.py`), the preferences they read, and the Git, bot-account and model-key hand-outs (`routes_git.py`, `import_git_legacy.py`, `routes_bots.py`, `routes_signals.py`, `signals_key.py`). Git history keeps them.
+Deleted, not switched off (every send or hand-out route nothing owns): the SMTP credential (`routes_mail.py`, `mail_secret.py`), custom-service setup and calls incl. Telegram (`secret_service.py`, `service_oauth.py`, `connection_setup.py`, `setup_schema.py`, `ssrf.py`), account reads, Gmail draft and draft-update, calendar events that mail guests (`calendar_changes.py`, `action_policy.py`), the preferences they read, and the Git, bot-account and model-key hand-outs (`routes_git.py`, `import_git_legacy.py`, `routes_bots.py`, `routes_signals.py`, `signals_key.py`). Git history keeps them.
 
 May depend on: the standard library, fastapi, httpx, pydantic, cryptography. Nothing else in the
 repository is imported.

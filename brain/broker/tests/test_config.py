@@ -47,7 +47,7 @@ def test_every_key_settings_reads_is_declared():
     ({"VEXA_CONNECTIONS_STORE_KEY_FILE": "/nonexistent/store.key"}, "64 hex characters"),
     ({"VEXA_CONNECTIONS_PRODUCT_REDIRECT": "http://app.example.test/api/auth/callback/google"}, "PRODUCT_REDIRECT"),
     ({"VEXA_OAUTH_CLIENT_ACME_ID": "acme-id"}, "are set together, for ACME"),
-    # G45 review 1: an image rolled ahead of its env and ConfigMap stops, never runs with OAuth off
+    # an image rolled ahead of its env and ConfigMap stops, never runs with OAuth off
     ({"VEXA_OAUTH_PINS_FILE": "/run/vexa-oauth/oauth-pins.v1.json"}, "VEXA_OAUTH_PINS_FILE (oauth_pins.v1) is retired"),
     ({"VEXA_OAUTH_CLIENT_GOOGLE_ID": "google-id", "VEXA_OAUTH_CLIENT_GOOGLE_SECRET_FILE": "/run/google"},
      "an OAuth client pair is set (GOOGLE) and VEXA_OAUTH_CLIENTS_FILE is not"),
@@ -55,7 +55,7 @@ def test_every_key_settings_reads_is_declared():
     ({"VEXA_OAUTH_CLIENTS_FILE": "/nonexistent/oauth-clients.v1.json"}, "VEXA_OAUTH_CLIENTS_FILE must name an oauth_clients.v1 file"),
     ({"VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE": None}, "VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE"),
     ({"VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE": "/nonexistent/identity.pem"}, "VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE"),
-    # R21: the route list is required; no default mounts anything (the old default was every route)
+    # the route list is required; no default mounts anything (the old default was every route)
     ({"VEXA_CONNECTIONS_ROUTES": None}, "VEXA_CONNECTIONS_ROUTES"),
     ({"VEXA_CONNECTIONS_ROUTES": "all"}, "VEXA_CONNECTIONS_ROUTES"),
     # the screen's policy file: missing, or not fastapi-guard's config
@@ -74,7 +74,7 @@ def test_configured_environment_serves_with_the_encrypted_store(tmp_path, capsys
     client = TestClient(main.build_app(env))
     assert client.get("/health").json() == {"status": "ok", "service": "credential-broker", "store": "local"}
     human = Path(keys["human"]).read_bytes().strip()
-    # a secret the person stores (a hook's signing secret; the custom-secret route was deleted on R21)
+    # a secret the person stores (a hook's signing secret; the custom-secret route is gone)
     body = json.dumps({"label": "Canary", **VEXA, "secret": "STORE-CANARY-SECRET"}).encode()
     h = {"Content-Type": "application/json",
          assertion.HEADER: assertion.sign(human, role="human", actor="9", session="s", method="POST", path="/api/hooks", body=body)}

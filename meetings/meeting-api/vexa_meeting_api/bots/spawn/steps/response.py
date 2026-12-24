@@ -33,7 +33,7 @@ def meeting_response(row: dict, *, sessions: Optional[list] = None) -> dict:
     SEALED ``MeetingResponse`` schema is honoured without an edit; a public typed ``sessions``
     field would need a ``vN+1`` (flagged).
 
-    ``data`` goes through ``collector.projection.project_response_data`` — the ONE response-edge
+    ``data`` goes through ``meeting.record.projection.project_response_data`` — the ONE response-edge
     projection every other meeting-serving route already uses (``GET /meetings``,
     ``GET /meetings/{id}``, the transcript reads, the PATCH echo). This route was the one that did
     not, and the spawn it answers is the very request that WRITES the webhook signing secret onto

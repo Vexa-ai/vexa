@@ -1,4 +1,4 @@
-"""Pinned hosts (security HIGH 1 of).
+"""Pinned hosts.
 
 Where a Person's key goes is the broker's own reviewed config (connection_pins.v1.json in the image), not the Connection node:
 a Connection edited in the brain to another host, or to another key header, is not run, and a door request for it is refused

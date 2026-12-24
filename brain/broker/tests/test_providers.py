@@ -130,7 +130,7 @@ def test_disconnect_blocks_use(signed, connection, ready):
 
 @pytest.mark.parametrize("provider", ["custom_secret", "google_email", "nobody_runs_this"])
 def test_only_a_running_connections_store_name_can_be_set_up(signed, provider):
-    """R21: custom services and the terminal's readonly+compose Gmail are deleted; the brain's Gmail
+    """Custom services and the terminal's readonly+compose Gmail are deleted; the brain's Gmail
     is a Grant's own exact-scope consent (brain_gmail.py). A store name no running Connection carries
     is refused."""
     r = signed("human", "POST", "/api/setup", {"provider": provider, "label": "x"})

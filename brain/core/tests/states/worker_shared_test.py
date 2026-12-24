@@ -12,7 +12,7 @@ import json as _json, limits as LM   # the Limits record a fresh install writes:
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared", "stand"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/stand/)
 W.LIMS, W.CEILS, _ = LM.check(limits_record())
 
-OP = "4f889674-9e85-4813-800b-e1ee54a3aa36"; OTHER = "5f889674-9e85-4813-800b-e1ee54a3aa37"
+OP = "99999999-9999-4999-8999-999999999999"; OTHER = "88888888-8888-4888-8888-888888888888"
 def u(i): return "%08x-0000-4000-8000-%012x" % (i, i)
 FIRST, SECOND, THIRD = u(0xA1), u(0xA2), u(0xA3)
 ME = seedkeys.key_id(OP, "automation-identity:%s" % FIRST)

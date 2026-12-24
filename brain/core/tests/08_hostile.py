@@ -146,7 +146,7 @@ C.add("core_may_see_any: the outsider given the victim's private nodes and a pub
       got_o == {PUB} and got_v == set(VP) | {PUB}, (len(got_o), len(got_v), len(VP)))
 C.add("core_may_see_any returns only ids it was given (never a node it was not asked about)", {x[0] for x in w.run(V, ANY_, ([X],))} == {X})
 
-# ---------- landed setups behind the walls (schema step 9, core/sql/21-b2-rules.sql): fixes 1-3 of the B2 review
+# ---------- landed setups behind the walls (schema step 9, core/sql/21-b2-rules.sql): the three ways a landing could reach too far
 import uuid as _u
 def J(d): return json.dumps(d)
 LA, LX, LG, LW, LS, LK, LGX, LSX, LKX = (str(_u.uuid4()) for _ in range(9))
@@ -267,7 +267,7 @@ for who, nm in ((PAL, "a co-member"), (ADM, "the admin")):
 C.add("Pip's node unchanged by any of it: body not «pwned», one change link, Pip in no other group",
       one("SELECT count(*) FROM node WHERE id = %s", (PIP,)) == 1 and one("SELECT body FROM node WHERE id = %s", (PIP,)) != "pwned" and one("SELECT count(*) FROM link WHERE dst = %s AND kind = 3", (PIP,)) == 1
       and one("SELECT count(*) FROM link WHERE src = %s AND dst = %s AND kind = 1", (PIP, GK)) == 0)
-# ---------- step 15: reserved facts (D1/R4), owners (D4/R6), containers, the search_idx per-pair lock ----------
+# ---------- step 15: reserved facts, owners, containers, the search_idx per-pair lock ----------
 import threading as _th, time as _tm
 OWN, WRK, OTH, PER, BYS = (str(_u.uuid4()) for _ in range(5))
 for x in (OWN, WRK, OTH, PER, BYS): w.run(x, "SELECT core_node_self(%s)", (J({"kind": "Person"}),))
@@ -359,7 +359,7 @@ w.run(OTH, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 2)", (OWN, STP))
 C.add("R9 an editor who is not the scope's creator cannot land a setup on it", own(OTH, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 110)", (SC, STP)).startswith("refused"))
 BIG = w.run(OWN, "SELECT core_node_new(%s)::text", (J({"kind": "Setup", "name": "x16b", "version": 2147483647}),))[0][0]
 C.add("R9 a setup version beyond 1,000,000 cannot be landed", own(OWN, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 110)", (SC, BIG)).startswith("refused"))
-# ---------- the range review's items: B1, B2, S4, S6, S7, F2, S3 ----------
+# ---------- creators, rules, versions and reads at their edges ----------
 B1N = w.run(OWN, "SELECT core_node_new(%s)::text", (J({"kind": "Note"}),))[0][0]; w.run(OWN, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 2)", (OTH, B1N))
 C.add("B1 the creator is the one the create record names (not link order)", one("SELECT holder::text FROM core_creator WHERE node = %s", (B1N,)) == OWN
       and one("SELECT by::text FROM fact WHERE node = %s AND source = 'core' AND body->>'op' = 'node.create'", (B1N,)) == OWN)
@@ -467,11 +467,11 @@ C.add("18 core_verify runs its one report: every check named, synchronous_commit
 C.add("18 core_verify connects at most once (CONNECTION LIMIT 1) and holds no other role", one("SELECT rolconnlimit FROM pg_roles WHERE rolname = 'core_verify'") == 1
       and one("SELECT count(*) FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.member WHERE r.rolname = 'core_verify'") == 0)
 # ---------- step 21 (31-run-visible.sql, 24 Nov 2026): an automation's run record is read by
-# whoever may see the automation; nothing else the worker or the core writes is. The three cases from the security review:
+# whoever may see the automation; nothing else the worker or the core writes is. Three cases:
 #  (a) a see-only holder of an Automation reads its kind:run fact, directly and through core_stream;
 #  (b) the same holder does not read the item's run-detail, nor any other worker or reserved fact (nor the change record);
 #  (c) a run fact on a node the caller cannot see stays hidden, directly and through core_stream.
-# The facts are written the way core/api/worker.py writes them: core_worker_record as the worker's identity (last_run, record; W3).
+# The facts are written the way core/api/worker.py writes them: core_worker_record as the worker's identity (last_run, record).
 SEER, NOB = str(_u.uuid4()), str(_u.uuid4())
 for x in (SEER, NOB): w.run(x, "SELECT core_node_self(%s)", (J({"kind": "Person"}),))
 h0, t0 = w.run(OPR, "SELECT h, t FROM core_stream_mark()")[0]

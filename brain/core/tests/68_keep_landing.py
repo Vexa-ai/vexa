@@ -1,4 +1,4 @@
-"""68_keep_landing.py · security review (2) (schema step 48, core/sql/59-keep-landing.sql core_restricted). Only a kind-7 link (keeps), which
+"""68_keep_landing.py · (schema step 48, core/sql/59-keep-landing.sql core_restricted). Only a kind-7 link (keeps), which
 needs change on its target, keeps a node from its end. Hostile: a reader who lands a setup on a scope of its own (110, never taken back)
 no longer makes that setup impossible for its creator to end."""
 import json
@@ -21,4 +21,4 @@ C.add("2 HOSTILE: Ana, its creator, still ends her setup (no 23514 from Ben's la
 T = mk(A, {"kind": "Note"}); K = mk(A, {"kind": "Note"}); w.link(A, K, T, 7)
 e = act(A, "SELECT core_end(%s, 'person')", (T,))
 C.add("3 a kind-7 link still keeps its target: the end is refused (23514)", e.startswith("23514"), e)
-finish("68_keep_landing", C, "review (2): only kind 7 keeps; a landing does not; %s" % ("all hold" if C.ok else "SOME DO NOT HOLD"))
+finish("68_keep_landing", C, "only kind 7 keeps; a landing does not; %s" % ("all hold" if C.ok else "SOME DO NOT HOLD"))

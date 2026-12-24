@@ -29,7 +29,7 @@ from vexa_broker.store import Record, StoreUnavailable
 CONTRACT = Path(__file__).resolve().parents[2] / "shared" / "contracts" / "credential-broker.v1"
 GOOGLE = {"client_id": "fixture-client.apps.googleusercontent.com", "client_secret": "fixture-client-secret"}
 REDIRECT = "https://app.example.test/api/auth/callback/google"
-#: A made-up service whose grants the broker makes from data alone (calendar as data, R2): its Connection declares
+#: A made-up service whose grants the broker makes from data alone: its Connection declares
 #: `credential.oauth2`, the deployment pins it, and the client "acme" is the deployment's pair.
 ACME_PROVIDER = "acme_cal"
 ACME_CLIENT = {"client_id": "fixture-acme-client", "client_secret": "fixture-acme-secret"}
@@ -235,7 +235,7 @@ def signed(client, keys):
              key_role=None, at=None, nonce=None, headers=None, identity="signed"):
         raw = json.dumps(body, separators=(",", ":")).encode() if body is not None else b""
         kr = key_role or role
-        # a role whose key this broker no longer holds (git, bots, signals: deleted on R21) signs
+        # a role whose key this broker no longer holds (git, bots, signals: deleted) signs
         # with a key of its own the broker never loaded
         key = Path(keys[kr]).read_bytes().strip() if kr in keys else ("unloaded-" + kr + "-key-" + "0" * 40).encode()
         header = assertion.sign(key, role=role, actor=actor, session=session, method=method, path=path,

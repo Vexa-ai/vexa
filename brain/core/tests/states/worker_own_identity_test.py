@@ -11,7 +11,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 sys.path.insert(0, os.path.join(ROOT, "core", "api"))
 import seedkeys
 
-OP = "4f889674-9e85-4813-800b-e1ee54a3aa36"; WID = seedkeys.key_id(OP, "core:worker")
+OP = "99999999-9999-4999-8999-999999999999"; WID = seedkeys.key_id(OP, "core:worker")
 SINCE = "2026-12-01T00:00:00+00:00"; BEFORE, AFTER = "2026-11-30T00:00:00+00:00", "2026-12-02T00:00:00+00:00"
 OK = [0]; BAD = []
 def check(name, c, got=None):

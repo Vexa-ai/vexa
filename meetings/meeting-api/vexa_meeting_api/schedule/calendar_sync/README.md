@@ -85,4 +85,5 @@ calendar leaves no meeting armed. Unset `ADMIN_API_URL`/`INTERNAL_API_SECRET` â†
 
 ## Dependencies
 `icalendar` + `python-dateutil` (both FINOS Category A), imported lazily. Depends on
-`collector` (meeting_link + the planned-meeting store port) and `vexa_shared.outbound_url` only.
+`meeting/record` (meeting_link + the planned-meeting store port), `bots/lifecycle` (whether an occurrence may get another
+bot), `doors` (the caller, and text that may be stored) and `vexa_shared.outbound_url`.

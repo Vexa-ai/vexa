@@ -6,7 +6,7 @@ unusable, is an `UpstreamFault` with a `kind`: `unreachable` and `rate_limited` 
 A true refusal — authorization rejected, a permission not granted, bad arguments — stays a 409 and
 is logged as a refusal, never as a fault. No response body, token or secret reaches either line.
 
-The account-read, draft and custom-service fault tests went with those routes (deleted on R21); the
+The account-read, draft and custom-service fault tests went with those routes (deleted); the
 calendar sensor's faults are tests/test_sensor_calendar.py.
 """
 import json

@@ -94,7 +94,7 @@ if N:
     check("no stale filing for the task right after it makes a node", look("SELECT count(*) FROM core_filing_stale() WHERE writer = %s", (P,))[0][0] == 0)
     check("B1 the task shortens its own link on what it made: allowed", okay(run(P, "UPDATE link SET until = %s WHERE src = %s AND dst = %s AND kind = 3", (ts(minutes=50), P, N), B)))
     check("B1 it lands a setup (kind 110) on what it made: refused", refused(run(P, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 110)", (N, CARD), B)))
-    # review 1's exploit: someone else also holds a lasting change; the task drops its own link; the operator must keep its own
+    # an exploit once possible: someone else also holds a lasting change; the task drops its own link; the operator must keep its own
     ALICE = str(uuid.uuid4()); run(ALICE, "SELECT core_node_self('{\"kind\":\"Person\",\"name\":\"alice\"}')")
     check("the operator grants Alice a lasting change on what the task made", okay(run(OP, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 3)", (ALICE, N))))
     N2 = str(run(P, "SELECT core_node_new('{\"kind\":\"Note\",\"name\":\"second\"}')", (), B)[1][0][0])

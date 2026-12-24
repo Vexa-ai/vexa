@@ -2,7 +2,7 @@
 
 ``POST /internal/users/{user_id}/erase`` (``X-Internal-Secret``) → ``200 {"status": "erased", "meetings": n}``
 only when all of it is gone. Each meeting goes through the erase ``DELETE /meetings/{id}`` runs
-(``collector.build_router``): its files first, then its rows, so a failure leaves the rest addressable.
+(``outputs/transcripts/app.py``): its files first, then its rows, so a failure leaves the rest addressable.
 A meeting done with is marked (``mark_account_erased``) and a repeated call skips it, so every call moves on
 however many meetings there are. Then whatever is still under the account's own object prefixes.
 

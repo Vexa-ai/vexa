@@ -1,4 +1,4 @@
-"""room_history over the REAL SQL (bot_spawn/adapters.py): one room's rows of every person, the
+"""room_history over the REAL SQL (bots/spawn/sql): one room's rows of every person, the
 window, newest first, and only the fields the verdict reads. Opt-in: MEETING_API_TEST_DATABASE_URL."""
 from __future__ import annotations
 

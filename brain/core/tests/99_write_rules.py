@@ -1,4 +1,4 @@
-"""write-rule-seat (core/sql/76-write-rules.sql, 15 Dec 2026): the seat for declared write rules is a shadow. Nothing changes.
+"""core/sql/76-write-rules.sql: the declared write rules are a shadow. Nothing changes.
   1 link_rights is the one of 63-operator-group.sql but for the marked shadow block, and the table ships empty;
   2 the matrix: every class x link kind x add / end x source (own, another's, a group's) as a person, a stranger and the root, each
     run four ways: no class, the class with no rule, rules that contradict the answer, a broken rule. Each way ends the same: done,
@@ -160,4 +160,4 @@ num = {"links": N, "us_per_link_no_class": round(runs[None][2], 1), "us_per_link
 rules(("open", 100, "add", "any")); num["us_per_link_open_one_rule"] = round(sorted(cost("open") for _ in range(5))[2], 1); rules()
 C.add("7 the cost was measured", all(v > 0 for v in num.values()), num)
 print(num)
-finish("99_write_rules", C, "write-rule-seat: the declared rules are a shadow, nothing changes; %(us_per_link_no_class)s -> %(us_per_link_open_no_rule)s us a link with no rule" % num, num)
+finish("99_write_rules", C, "the declared rules are a shadow, nothing changes; %(us_per_link_no_class)s -> %(us_per_link_open_no_rule)s us a link with no rule" % num, num)

@@ -147,7 +147,7 @@ check("a lapsed token is refreshed; Google's invalid_grant ends the Grant expire
       and facts(NAMES["owner_drafter"])[0]["body"].get("state") == "expired" and len(facts(NAMES["owner_drafter"])) == n0 + 1,
       a.get("reason"))
 
-# 3. R21: every deleted send or hand-out route is missing from the broker itself, signed as every role
+# 3. every deleted send or hand-out route is missing from the broker itself, signed as every role
 #    it holds (404, the framework's own), in every method and with a trailing slash; unsigned, and as
 #    a role whose key it no longer reads, 401. Owned routes still answer.
 import hashlib, hmac  # noqa: E402
@@ -198,7 +198,7 @@ for method, path in DELETED:
         st, _ = as_role(role, method, p, {} if method == "POST" else None)
         if st != 401:
             wrong.append((role, method, p, st))
-check("R21: all %d deleted routes answer 404 to agent, human and sensors (GET and POST, 2 spellings); 401 "
+check("all %d deleted routes answer 404 to agent, human and sensors (GET and POST, 2 spellings); 401 "
       "unsigned in 7 methods and to the git, bots and signals roles" % len(DELETED), not wrong, wrong[:5])
 
 st, b = as_role("human", "GET", "/api/connections")
@@ -263,7 +263,7 @@ check("every drafts POST used a compose token, every mail read a readonly token"
       all((r.get("code") or "").endswith("drafter") for r in rows if r["path"].endswith("/drafts"))
       and all((r.get("code") or "").endswith("reader") for r in rows if "/messages" in r["path"] or "/history" in r["path"]))
 
-# 6. R21: the boot refuses without the route list, and a broker whose list leaves a send route unowned
+# 6. the boot refuses without the route list, and a broker whose list leaves a send route unowned
 #    never starts (the same code as the image, run here with the stand's env)
 import shutil, subprocess  # noqa: E402
 env = {k: v for k, v in os.environ.items() if k != "VEXA_CONNECTIONS_ROUTES"}

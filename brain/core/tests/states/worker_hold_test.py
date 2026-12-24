@@ -15,7 +15,7 @@ import limits as LM
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared", "stand"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/stand/)
 W.LIMS, W.CEILS, _ = LM.check(limits_record())
 
-OP = "4f889674-9e85-4813-800b-e1ee54a3aa36"; BROKER = "d2d3bb66-2259-4313-94ca-6986b1800c60"
+OP = "99999999-9999-4999-8999-999999999999"; BROKER = "77777777-7777-4777-8777-777777777777"
 OK = [0]; BAD = []
 def check(name, c, got=None):
     if c: OK[0] += 1

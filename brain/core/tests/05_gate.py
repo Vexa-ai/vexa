@@ -106,7 +106,7 @@ if __name__ == "__main__":
     C.refused("usage with no limit declared is refused", lambda: use(P, NOLIM, 1), "no limit declared")
     C.add("a caller with no rights on the account writes nothing through the gated statement", use(NOBODY, A1, -1) == [] and w.run(NOBODY, LIMIT, dict(n=A1, l=10**9)) == [])
     C.refused("...and is refused (gate, R4 or the wall) with a statement that forgets its condition (usage)", lambda: w.run(NOBODY, "INSERT INTO fact (node, body, source) VALUES (%s, '{\"meter\":\"bot\",\"use\":1}', 'x')", (A1,)), "")
-    C.refused("...and a limit or a release from anyone but the operator is refused before the wall (step 15, R4)", lambda: w.run(NOBODY, "INSERT INTO fact (node, body, source) VALUES (%s, '{\"meter\":\"bot\",\"limit\":999999}', 'x')", (A1,)), "operator group only")
+    C.refused("...and a limit or a release from anyone but the operator is refused before the wall (step 15)", lambda: w.run(NOBODY, "INSERT INTO fact (node, body, source) VALUES (%s, '{\"meter\":\"bot\",\"limit\":999999}', 'x')", (A1,)), "operator group only")
     C.add("...the counter did not move", meter(A1) == (20000, 20000), meter(A1))
     C.add("the counter is read by whoever may see the account, and by nobody else", w.run(P, "SELECT used, lim FROM meter WHERE node = %s", (A1,)) == [(20000, 20000)] and w.run(NOBODY, "SELECT used, lim FROM meter") == [])
     setlim(A1, 20001)

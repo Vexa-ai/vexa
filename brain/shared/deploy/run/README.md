@@ -1,3 +1,3 @@
 # Deploy tools
 
-The commands an image or a host runs: `migrate`, `verify`, `seal`, `sqlguard` and the checks beside them.
+The commands the core's image runs: `entry` (its start; the role is the first argument), `migrate` and `verify`. `number-step` is for a developer: it gives a new schema step its number.

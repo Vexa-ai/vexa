@@ -131,7 +131,7 @@ def test_unguarded_clients_refused():
 
 
 def test_the_engine_never_folds_grants_and_no_provider_catalog_is_left():
-    # R21: the terminal's readonly+compose Gmail provider and its extra grants were deleted; the only
+    # the terminal's readonly+compose Gmail provider and its extra grants were deleted; the only
     # Gmail consent is a Grant's exact-scope one (exchange_consent above). R2: no catalog at all; a
     # Connection's `credential.oauth2` asks for exactly its scopes.
     assert not hasattr(providers, "CATALOG")

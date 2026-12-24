@@ -30,7 +30,7 @@ def test_every_reconnect_sentence_is_listed():
             if text[0].isupper() and ";" in text:
                 raised.add(text)
     assert raised and raised <= reasons.RECONNECT, raised - reasons.RECONNECT
-    # and nothing listed that no code raises any more (the custom-service sentences went on R21)
+    # and nothing listed that no code raises any more (the custom-service sentences are gone)
     assert reasons.RECONNECT <= raised, reasons.RECONNECT - raised
 
 
@@ -47,7 +47,7 @@ def _who():
 
 
 def test_an_expired_authorization_is_reconnect_required(connection, ready, store, broker):
-    # the account-read route these once went through was deleted on R21; the refresh is the
+    # the account-read route these once went through is gone; the refresh is the
     # broker's own (`Broker.refreshed`, the calendar sensor's path)
     cid = _calendar(connection, ready, store)
     row = broker.sql("SELECT * FROM connections WHERE id=?", (cid,), one=True)

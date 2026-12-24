@@ -162,7 +162,7 @@ def value_multiplied(v, ctx):     # whole numbers >= 0 multiplied, times 10^k, f
 
 
 def value_now(v, ctx):             # the run's one clock (automations.clock_of), never the caller's
-    t = automations.now_time(v, automations.clock_of(ctx))        # review nit: the same bounds as the check
+    t = automations.now_time(v, automations.clock_of(ctx))        # the same bounds as the check
     return (t is not None, t)
 
 

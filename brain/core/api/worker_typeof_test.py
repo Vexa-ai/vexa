@@ -12,7 +12,7 @@ ok = [True]
 def check(name, cond, got=None):
     ok[0] = ok[0] and bool(cond); print(("PASS " if cond else "FAIL ") + name + ("" if cond else " :: %r" % (got,)))
 
-OP = "4f889674-0000-4000-8000-000000000001"        # core_operator()
+OP = "99999999-0000-4000-8000-000000000001"        # core_operator()
 MEMBER = "77348d32-0000-4000-8000-000000000002"    # a live member of the operator's group
 HELD = "5e1f0000-0000-4000-8000-000000000003"      # a sealed automation's self-held identity
 TERMS = {"derived": {"broken": {"links": {"has": 5}}}}

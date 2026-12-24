@@ -101,7 +101,7 @@ class World:
         w.must(caller, "INSERT INTO link (src, dst, kind, until) VALUES (%s, %s, %s, %s)", (s, d, k, until))
     def unlink(w, caller, s, d, k): w.must(caller, "DELETE FROM link WHERE src = %s AND dst = %s AND kind = %s", (s, d, k))
     def join(w, owner, person, group):
-        """TEST-DATA STAND-IN, not the design (A16 finding 1): a member link needs change on both ends, and nobody holds both on a
+        """TEST-DATA STAND-IN, not the design: a member link needs change on both ends, and nobody holds both on a
         person and a group. The two-press join is built later. Here the group's owner lends the person `change` on the group,
         the person adds the link, the owner takes the loan back."""
         w.must(owner, "INSERT INTO link (src, dst, kind, until) VALUES (%s, %s, 3, now() + interval '1 hour')", (person, group))

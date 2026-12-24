@@ -275,13 +275,9 @@ def test_pre_active_attribution_is_retry_neutral():
     """RETRY PARITY (the "no behavior change" guard): both pre-active teardown reasons are TRANSIENT,
     so status-accurate attribution never flips a destroy-path bot's retry class."""
     from vexa_meeting_api.bots.lifecycle.status import CompletionReason
-    from vexa_meeting_api.bots.lifecycle.retry import RetryClass, classify_retry
+    from vexa_meeting_api.bots.lifecycle.occurrence import TRANSIENT_REASONS
 
-    assert (
-        classify_retry(CompletionReason.AWAITING_ADMISSION_TIMEOUT)
-        is classify_retry(CompletionReason.JOIN_FAILURE)
-        is RetryClass.TRANSIENT
-    )
+    assert {CompletionReason.AWAITING_ADMISSION_TIMEOUT, CompletionReason.JOIN_FAILURE} <= TRANSIENT_REASONS
 
 
 def test_runtime_destroy_noop_on_already_terminal_e2e():

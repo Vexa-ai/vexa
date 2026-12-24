@@ -1,8 +1,8 @@
 """The person's OWN settings door — `settings`, `settings_set`, `workspace_regime` and
 `workspace_regime_set` on the one MCP (Vexa-ai/vexa#1783).
 
-The dogfood control rig served these by calling `/internal/users/{id}/settings` with the internal
-secret on the caller's behalf, and kept the workspace regime in a rig-local store. Both are facts
+An earlier control server served these by calling `/internal/users/{id}/settings` with the internal
+secret on the caller's behalf, and kept the workspace regime in a store of its own. Both are facts
 about a PERSON, so identity owns them (`person/settings.py`), and the MCP reaches them through a
 USER-scoped door: the caller's own credential names the person, never a path parameter.
 

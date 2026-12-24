@@ -11,7 +11,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 sys.path.insert(0, os.path.join(ROOT, "core", "api"))
 import seedkeys
 
-OP = "4f889674-9e85-4813-800b-e1ee54a3aa36"; ME = "11111111-1111-4111-8111-111111111111"; ANA = "22222222-2222-4222-8222-222222222222"
+OP = "99999999-9999-4999-8999-999999999999"; ME = "11111111-1111-4111-8111-111111111111"; ANA = "22222222-2222-4222-8222-222222222222"
 OK = [0]; BAD = []
 def check(name, c, got=None):
     if c: OK[0] += 1
@@ -133,7 +133,7 @@ for k in range(5):
 check("a counter (a new value each time) along one chain stops at chain_revisits: the 4th return is refused", r and r[0] == 3 and "chain_revisits" in r[1], r)
 c = dict(ctx(), lim=lim3); w.step(0, dict(SET, value="m0"), c, AB, AID, ITEM, CAUSE); w.step(0, dict(SET, field="other", value="m1"), c, AB, AID, ITEM, CAUSE)
 check("one step writing twice in one item counts one return", c["seen"].count(W.fingerprint(AID, "", ["return", 0])) == 1)
-# review 2 (HIGH): a step that moves to a new node every hop (a create into the node that fired it, at a fresh key) is still a cycle
+# a step that moves to a new node every hop (a create into the node that fired it, at a fresh key) is still a cycle
 W.LIMS = lim3; seen, r = [], None
 for k in range(5):
     st.add(u(300 + k), {"kind": "K"})
@@ -292,7 +292,7 @@ w.stop_chain({"id": "event:7", "by": ANA, "seen": []}, LFID, u(712), OF, "loop: 
 check("a second stop of one chain and reason within a minute writes no second stop fact",
       len([f for f in st.n[seedkeys.key_id(WID, "chain:event:7")]["facts"] if f["body"].get("kind") == "stop"]) == n0)
 
-# 12. review: an on_fail {when, step} carries only write_fact, set_field or link, so no static policy check is bypassed
+# 12. an on_fail {when, step} carries only write_fact, set_field or link, so no static policy check is bypassed
 W_ = {"all": [{"path": "failure.status", "op": "exists"}]}
 for name, inner in (("a create filed in an account", {"action": "create", "in": {"account": "things", "of": {"copy": "record.owner"}, "grant": "base"}, "key": {"copy": "record.n"}, "body": {"kind": "Y"}}),
                     ("a grant", {"action": "grant", "to": {"account_group": {"copy": "record.owner"}}, "on": "record", "kind": "see"}),

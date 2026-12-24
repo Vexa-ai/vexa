@@ -1,4 +1,4 @@
-"""broker.v1 `credential.oauth2` (calendar as data, slice R1): a Connection may declare how a person's OAuth grant is made, next to
+"""broker.v1 `credential.oauth2`: a Connection may declare how a person's OAuth grant is made, next to
 `credential.provider`. `connections.fits` and the sealed broker.v1 schema shape-check the block strictly; nothing else reads it yet.
 A made-up service, "acme-cal", with its own made-up endpoints."""
 from __future__ import annotations

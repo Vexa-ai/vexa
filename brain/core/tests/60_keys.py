@@ -1,5 +1,5 @@
 """60_keys.py · keys across spaces (schema step 39; core/sql/07-record.sql node_rec and core_key_rec, 23-own-ids.sql,
-37-space-keys.sql, 51-key-records.sql; slice C4). A keyed create keeps its key (and its space) on the create record, only when the
+37-space-keys.sql, 51-key-records.sql). A keyed create keeps its key (and its space) on the create record, only when the
 key derives exactly the new id; an alias and a key found again are core records, one per (space, key) and one per node; one
 function, core_key_find, says which node a key names for a caller; core_key_check (verify) counts the records that break this."""
 import ast, json, os, sys

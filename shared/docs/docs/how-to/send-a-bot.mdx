@@ -1,6 +1,6 @@
 ---
 title: "Send a bot and get a transcript"
-description: "Send a bot to a Google Meet, Zoom, Teams, Jitsi, or Nextcloud Talk call and get a real-time transcript — hosted in one API call, or self-hosted under Apache-2.0."
+description: "Send a bot to a Google Meet, Zoom, Teams, Jitsi, Nextcloud Talk, or Yandex Telemost call and get a real-time transcript — hosted in one API call, or self-hosted under Apache-2.0."
 ---
 
 A Vexa bot joins a call like any participant and streams back a **speaker-attributed** transcript. No
@@ -66,7 +66,7 @@ The only thing that changes between platforms is the `platform` value.
       -d '{"platform":"zoom","native_meeting_id":"81234567890","bot_name":"Vexa"}'
     ```
 
-    Zoom joins via the **web client** in 0.12.x; the native SDK / OBF-token path is not
+    Zoom joins via the **web client**; the native SDK / OBF-token path is not
     carried and returns with the Zoom track — see [Roadmap → Status](/roadmap/status).
   </Tab>
   <Tab title="Microsoft Teams">
@@ -137,6 +137,8 @@ The only thing that changes between platforms is the `platform` value.
   </Tab>
 </Tabs>
 
+A Discord voice channel needs some setup first: see [Discord voice channels](/how-to/discord).
+
 `native_meeting_id` is the id **inside** the join URL (e.g. `abc-defg-hij` for Meet, the room name for
 Jitsi, the room token for Nextcloud Talk), not the whole URL.
 
@@ -185,11 +187,19 @@ curl -X POST "$API_BASE/bots" \
 
 Or set `TRANSCRIBE_ENABLED=false` in the deployment env so every spawn defaults to capture-only.
 Recording is separate: pass `recording_enabled` / `RECORDING_ENABLED` if you also need persisted
-audio — audio only; there is no video recording path. See [Configuration](/configuration#transcription-stt).
+audio. A deployment can [record the screen](/how-to/recordings#screen-recording) as well. See [Configuration](/configuration#transcription-stt).
 
 On Meet and Teams the bot may wait in the lobby until a host admits it; a Jitsi room with the
 lobby enabled behaves the same way, and so does a Nextcloud Talk room whose lobby is closed to
 non-moderators.
+
+Google Meet can put a notice over the call before it lets the bot in, with **Leave** and **Join now**:
+
+- A notice that Gemini is taking notes, or that the notes will be shared with somebody: the bot always clicks
+  **Join now**.
+- A notice that only says the call is being recorded or transcribed: the bot clicks it when the deployment sets
+  [`VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE=1`](/configuration). Otherwise it asks for a person, and the join fails if
+  nobody answers.
 
 <Note>
 You often don't need this call at all: a [**planned** meeting](/how-to/plan-a-meeting) with a time
@@ -228,10 +238,8 @@ curl -X DELETE "$API_BASE/bots/google_meet/abc-defg-hij" -H "X-API-Key: $API_KEY
 ```
 
 <Note>
-Mid-call reconfiguration (`PUT …/config`, change language/task while the bot is in the call) rides
-the live bot-control plane and is **not yet wired in the v0.12 open-core stack** — it currently
-returns `404`. Set `language` and `task` on the `POST /bots` spawn. See the
-[Meetings API](/api/meetings#manage-the-bot).
+`PUT /bots/{platform}/{native_meeting_id}/config` changes the transcription language while the bot is in the
+call. See [Transcription language](/how-to/transcription-language).
 </Note>
 
 The audio **recording** lands in your object storage — retrieve it via `GET /recordings`
@@ -301,7 +309,7 @@ An explicit stop still leaves immediately. Removal by the meeting host finishes 
 four-hour active-phase cap remains a backstop. A participant who stays but says nothing for the entire
 silence window will also be left; increase the window when silent attendance is expected. Self-hosters can
 change the deployment fallback with `BOT_ALONE_SILENCE_WINDOW_MS`; an explicit per-meeting value wins. They can
-change the four-hour cap with `BOT_MAX_ACTIVE_MS`.
+change the four-hour cap with `BOT_MAX_ACTIVE_MS`; `automatic_leave.max_bot_time` shortens it for one meeting.
 
 ## Next
 

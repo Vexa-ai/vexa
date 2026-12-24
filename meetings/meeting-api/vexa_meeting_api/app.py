@@ -1,29 +1,9 @@
-"""``create_app(...) -> FastAPI`` — the ONE uvicorn-able meeting-api modular monolith (P2).
+"""``create_app(...) -> FastAPI``: the whole meeting-api as one app.
 
-This is the unified meeting-api: ONE FastAPI app composed of front-doored modules, each a
-sub-package of ``meeting_api`` mounted here (the v0.12 analog of the parent ``main.py``'s flat
-``app.include_router(...)`` list, but each module is an isolated brick behind a port-seam):
-
-  * **lifecycle** — the bot lifecycle callback receiver + meeting-state FSM (lifecycle.v1):
-    POST ``/bots/internal/callback/lifecycle`` and POST ``/runtime/callback``, mounted by
-    ``bots.lifecycle.callbacks.router.mount_lifecycle``.
-  * **bot_spawn** — POST ``/bots``: build the invocation.v1 invocation + mint the MeetingToken +
-    spawn the meeting-bot over runtime.v1, eager-creating the MeetingSession on spawn.
-  * **collector** — the folded-in transcript backend (collector domain):
-    GET ``/transcripts/{platform}/{native_meeting_id}``, GET ``/meetings``,
-    POST ``/ws/authorize-subscribe`` (+ the ``transcription_segments`` → ``tc:…:mutable`` consumer).
-  * **recordings** — POST ``/internal/recordings/upload``, GET ``/recordings``,
-    GET ``/recordings/{id}/master`` (chunks + master → ``meeting.data`` JSONB).
-  * **obs** — ``TraceMiddleware`` (logevent.v1 trace_id threading) + the shared ``GET /health``.
-
-webhooks + scheduling are library bricks (no HTTP surface of their own in the core path — they are
-driven by the lifecycle/bot_spawn flows); they are re-exported from the package front door and wired
-by the production composition root in P3. continue_meeting / max-bots / join-retry / the segment
-consumer loop are P3 seams.
-
-``create_app`` takes every collaborator as an injected port (or builds a default in-memory stack for
-the app factory / tests), so the SAME app runs with real adapters in prod and in-process fakes in
-the conformance harness — the conformance assertions therefore drive THIS shipped app.
+Every collaborator is a port. One left out falls back to an in-memory stand-in, so the same app runs with
+real adapters in production (``boot/wiring.py``) and in one process in the tests and the gateway's
+conformance suite. This file says which parts are mounted and what each is given; what a part does is in
+its own folder.
 """
 from __future__ import annotations
 
@@ -33,7 +13,7 @@ from fastapi import FastAPI, HTTPException
 
 from vexa_meeting_api import health
 from vexa_meeting_api.events import webhooks
-from vexa_meeting_api.bots import spawn as _bot_spawn
+from vexa_meeting_api.bots import spawn as _spawn
 from vexa_meeting_api.doors.inbound import identity_token
 from vexa_meeting_api.outputs import recordings as _recordings
 from vexa_meeting_api.doors.inbound import route_scopes
@@ -48,12 +28,12 @@ from vexa_meeting_api.release_version import VERSION
 
 def create_app(
     *,
-    # collector ports
+    # transcript ports
     transcript_store: Optional[TranscriptStore] = None,
     redis: Optional[RedisBus] = None,
-    # bot_spawn ports
-    meeting_repo: Optional["_bot_spawn.MeetingRepo"] = None,
-    runtime: Optional["_bot_spawn.RuntimeClient"] = None,
+    # bots.spawn ports
+    meeting_repo: Optional["_spawn.MeetingRepo"] = None,
+    runtime: Optional["_spawn.RuntimeClient"] = None,
     service_authority: Optional["object"] = None,
     # recordings ports
     recording_repo: Optional["_recordings.RecordingRepo"] = None,
@@ -72,7 +52,7 @@ def create_app(
     # INTERNAL_API_SECRET, or, without them, a reader that confirms no member's role.
     workspace_roles: Optional["object"] = None,
     # what a transcription backend says its model is, for GET /transcription/languages
-    # (bot_spawn.language_catalog.ModelProbe). None → ask the backend's /health.
+    # (bots.spawn.language_catalog.ModelProbe). None → ask the backend's /health.
     language_probe: Optional["object"] = None,
     # per-user webhook delivery sink (WebhookSink) — delivers meeting.status_change on each FSM advance
     webhook_sink: Optional["object"] = None,
@@ -83,7 +63,7 @@ def create_app(
     # reflects real deliveries, not just the Test button. None → in-memory fake (app-factory/tests).
     delivery_ledger: Optional["object"] = None,
     # completion finalizer — awaited with the NUMERIC meeting id when the FSM lands on a TERMINAL
-    # status (completed/failed). Production wires collector/db_writer.finalize_meeting: flush the
+    # status (completed/failed). Production wires outputs/transcripts/db_writer.finalize_meeting: flush the
     # meeting's remaining redis segments to Postgres + persist the processed doc into meeting.data,
     # so a finished meeting's transcript is durable IMMEDIATELY. Best-effort — never fails the callback.
     transcript_finalizer: Optional["object"] = None,
@@ -96,12 +76,12 @@ def create_app(
     # (the boot refuses without it); None is the in-process harness, which drives the routes directly.
     identity_key=None,
     internal_secret: Optional[str] = None,
-    # Defines each bot's own Redis user (bot_spawn.workload_redis.BotRedisUsers): spawns hand the bot
+    # Defines each bot's own Redis user (bots.spawn.workload_redis.BotRedisUsers): spawns hand the bot
     # that user's URL and a terminal session removes it. None hands bots the service Redis URL — the
     # in-process harness, and a deployment's explicit REDIS_WORKLOAD_ACL=shared.
     bot_redis: Optional["object"] = None,
     # The runtime caller credential: a /runtime/callback must carry the runtime's signature over its
-    # event, keyed from it (runtime_signature). The production entrypoint always passes it.
+    # event, keyed from it (doors/inbound/replay_guard.py). The production entrypoint always passes it.
     runtime_callback_token: Optional[str] = None,
     # The in-process harness's explicit opt-in to drive the bot and runtime callbacks with no key
     # wired. Without it, a callback door whose key (token_secret / runtime_callback_token) is unset
@@ -125,8 +105,7 @@ def create_app(
 
     Any port left ``None`` falls back to its in-memory fake so the app factory stands up a fully
     in-process meeting-api (no DB, no redis, no MinIO, no runtime kernel) — the shape the unified
-    health + conformance harnesses drive. Production wires the real adapters via each module's
-    ``adapters.build_production_*`` (composition is P3; the seams are here).
+    health + conformance harnesses drive. Production wires the real adapters in ``boot/wiring.py``.
     """
     # THE EDGE'S SCOPES, CHECKED AGAIN ON THE ROUTE A REQUEST MATCHED (route_scopes). A request
     # carrying the gateway's signed identity is refused when its key holds none of the scopes of the
@@ -190,14 +169,14 @@ def create_app(
                 return _json.loads(candidate.read_text(encoding="utf-8"))
         raise HTTPException(status_code=503, detail="this build carries no tool manifest")
 
-    # --- bot_spawn ports (resolved FIRST: the meeting_repo is also the lifecycle-persistence target) ---
+    # --- bots.spawn ports (resolved FIRST: the meeting_repo is also the lifecycle-persistence target) ---
     if meeting_repo is None:
-        meeting_repo = _bot_spawn_fakes().InMemoryMeetingRepo()
+        meeting_repo = _spawn_fakes().InMemoryMeetingRepo()
     # fail_meeting's six paths (no FSM) also tell the operator's system targets: failed
     from vexa_meeting_api.bots.lifecycle.system_status import announce_failures
     meeting_repo = announce_failures(meeting_repo, system_webhook_sink)
     if runtime is None:
-        runtime = _bot_spawn_fakes().FakeRuntimeClient()
+        runtime = _spawn_fakes().FakeRuntimeClient()
     if service_authority is None:
         from vexa_meeting_api.bots.authority import AllowAllServiceAuthority
 
@@ -219,8 +198,8 @@ def create_app(
         bot_accounts = BotAccounts(broker=None, runtime=runtime)
     app.state.bot_accounts = bot_accounts
 
-    # A delete made while the bot was still running completes when the lifecycle ends; the collector
-    # (mounted below) owns that deletion, so the hook reaches it through this late binding.
+    # A delete made while the bot was still running completes when the lifecycle ends; the transcripts
+    # router (mounted below) owns that deletion, so the hook reaches it through this late binding.
     _deferred_delete: list = []
 
     async def _meeting_ended(user_id, meeting_id):
@@ -271,9 +250,9 @@ def create_app(
         runtime=runtime,
     )
 
-    # --- bot_spawn: POST /bots (invocation.v1 + runtime.v1) ---
+    # --- bots.spawn: POST /bots (invocation.v1 + runtime.v1) ---
     # A fresh meeting must start on an EMPTY transcript stream. Wire a redis-backed purge (None offline)
-    # so bot_spawn can clear tc:meeting:{new_row_id} on a FRESH insert — a reused row id (e.g. after a DB
+    # so the spawn can clear tc:meeting:{new_row_id} on a FRESH insert — a reused row id (e.g. after a DB
     # id-sequence reset without a redis flush) would otherwise carry a prior generation's stale
     # session_end and the terminal would show "Meeting ended" before the first word. continue_meeting is
     # untouched (it keeps the reused row's stream). See bots/spawn/request_bot.py.
@@ -282,7 +261,7 @@ def create_app(
     # spawn context it already fetches for the transcription backend and the capture-signal
     # decision. Injecting a second fetcher made POST /bots ask identity for the same body twice.
     _stream_purge = None
-    app.include_router(_bot_spawn.build_router(
+    app.include_router(_spawn.build_router(
         meeting_repo,
         runtime,
         service_authority,
@@ -293,7 +272,7 @@ def create_app(
         system_webhook_sink=system_webhook_sink,
     ))
 
-    # --- user-stop: DELETE /bots/{platform}/{native_meeting_id} (lifecycle/stop.py over redis) ---
+    # --- user-stop: DELETE /bots/{platform}/{native_meeting_id} (bots/lifecycle/stop over redis) ---
     from vexa_meeting_api.bots.lifecycle.stop.router import InMemoryCommandPublisher, build_stop_router
 
     if command_publisher is None:
@@ -340,7 +319,7 @@ def create_app(
 
     app.include_router(build_speak_router(meeting_repo, command_publisher))
 
-    # Resolve the shared recording storage before mounting the collector: completed-meeting erasure
+    # Resolve the shared recording storage before mounting the transcripts: completed-meeting erasure
     # uses this same port to delete objects before its transcript/JSONB finalization.
     if storage is None:
         storage = _recordings_fakes().InMemoryStorage()
@@ -377,7 +356,7 @@ def create_app(
     def _announce_deleted(row, *, user_id, meeting_id):
         _announce_deleted_to(system_webhook_sink, row, user_id=user_id, meeting_id=meeting_id)
 
-    # --- collector: transcripts + meetings + ws-authorize (api.v1) ---
+    # --- transcripts: transcripts + meetings + ws-authorize (api.v1) ---
     if transcript_store is None:
         transcript_store = _collector_fakes().InMemoryTranscriptStore()
     collector_router = _build_collector_router(transcript_store, redis,
@@ -471,7 +450,7 @@ def create_app(
 # ── lazy fake imports (keep the default in-memory stack off the prod import path) ────────────────
 
 
-def _bot_spawn_fakes():
+def _spawn_fakes():
     from vexa_meeting_api.bots.spawn import fakes
 
     return fakes
