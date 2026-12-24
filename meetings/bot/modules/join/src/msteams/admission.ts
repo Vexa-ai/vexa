@@ -7,7 +7,7 @@
  * treats as a failed join.
  */
 import { Page } from "playwright";
-import { type BotConfig, log, callAwaitingAdmissionCallback } from "../_host";
+import { type BotConfig, log, joinPolicy, callAwaitingAdmissionCallback } from "../_host";
 import { AdmissionError } from "../shared/admission";
 import { getEscalationExtensionMs, checkEscalation, triggerEscalation } from "../shared/escalation";
 import { throwIfTeamsAnonymousRefused } from "./anonymous-refusal";
@@ -17,9 +17,7 @@ import {
 } from "./admission-signals";
 
 /** How often the page is read while waiting. */
-const ADMISSION_POLL_MS = 2000;
-/** How long the page may show neither meeting, lobby nor denial before the join counts as failed. */
-const TRANSITION_POLL_MS = 30000;
+const admissionPollMs = () => joinPolicy().teams.admissionPollMs;
 /** Pause before "awaiting admission" is reported, so the host has processed "joining" first. */
 const AWAITING_ADMISSION_DELAY_MS = 1000;
 
@@ -127,7 +125,7 @@ async function waitInLobby(page: Page, timeout: number, botConfig: BotConfig): P
 
     if (!stillWaiting) {
       log("Teams waiting room indicator disappeared - checking if bot was admitted or rejected...");
-      unknownStateDuration += ADMISSION_POLL_MS;
+      unknownStateDuration += admissionPollMs();
 
       // CRITICAL: Check for rejection first since that's a definitive outcome
       const isRejected = await checkForTeamsRejection(page);
@@ -158,7 +156,7 @@ async function waitInLobby(page: Page, timeout: number, botConfig: BotConfig): P
     }
 
     // Wait before next check
-    await page.waitForTimeout(ADMISSION_POLL_MS);
+    await page.waitForTimeout(admissionPollMs());
     log(`Still in Teams waiting room... ${Math.round((Date.now() - startTime) / 1000)}s elapsed`);
   }
 
@@ -169,18 +167,19 @@ async function waitInLobby(page: Page, timeout: number, botConfig: BotConfig): P
 }
 
 /**
- * The page shows neither meeting nor lobby yet. Read it every ADMISSION_POLL_MS for up to
- * TRANSITION_POLL_MS: a denial throws, a Leave button means in, the lobby text starts a lobby wait
+ * The page shows neither meeting nor lobby yet. Read it every join_policy admissionPollMs for up to
+ * transitionTimeoutMs: a denial throws, a Leave button means in, the lobby text starts a lobby wait
  * of `timeout`. Nothing by the end is a failed join.
  */
 async function pollForTransition(page: Page, timeout: number, botConfig: BotConfig): Promise<boolean> {
   // The bot may still be transitioning. Poll for admission indicators
-  // for up to 30 seconds before concluding failure.
-  log("No Teams meeting indicators found yet — polling for up to 30s...");
+  // before concluding failure.
+  const { transitionTimeoutMs } = joinPolicy().teams;
+  log(`No Teams meeting indicators found yet — polling for up to ${Math.round(transitionTimeoutMs / 1000)}s...`);
   const pollStart = Date.now();
 
-  while (Date.now() - pollStart < TRANSITION_POLL_MS) {
-    await page.waitForTimeout(ADMISSION_POLL_MS);
+  while (Date.now() - pollStart < transitionTimeoutMs) {
+    await page.waitForTimeout(admissionPollMs());
     throwIfTeamsAnonymousRefused(page);
 
     // Check for rejection first
@@ -241,7 +240,7 @@ async function waitInLateLobby(page: Page, timeout: number): Promise<boolean> {
         throw new AdmissionError("denial", "Bot admission was rejected by meeting admin");
       }
     }
-    await page.waitForTimeout(ADMISSION_POLL_MS);
+    await page.waitForTimeout(admissionPollMs());
     log(`Still in Teams waiting room... ${Math.round((Date.now() - lobbyStart) / 1000)}s elapsed`);
   }
   throw new AdmissionError("lobby_timeout", "Bot is still in the Teams waiting room after timeout");

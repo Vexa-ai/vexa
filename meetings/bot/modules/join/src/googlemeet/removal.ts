@@ -1,5 +1,5 @@
 import { Page } from "playwright";
-import { log } from "../_host";
+import { log, joinPolicy } from "../_host";
 import { googleCallControlsSelector, googleCallOverScreenTexts, googleRemovalIndicators } from "./selectors";
 
 const ACTIVE_CALL_LEAVE_SELECTOR =
@@ -56,6 +56,7 @@ export function startGoogleRemovalMonitor(page: Page, onRemoval?: () => void | P
   log("Starting periodic Google Meet removal monitoring...");
   let removalDetected = false;
   let consecutiveHits = 0;
+  const { removalReads } = joinPolicy().google_meet;
   let pollInFlight = false;
   /** The origin the meeting page was on when monitoring began. A page on another origin
    *  (about:blank, a redirect away) is no longer the call, so it reads as removal. */
@@ -119,8 +120,8 @@ export function startGoogleRemovalMonitor(page: Page, onRemoval?: () => void | P
         return;
       }
       consecutiveHits += 1;
-      if (consecutiveHits < 2) {
-        log(`Google Meet removal indicator seen once (${consecutiveHits}/2); confirming on next poll...`);
+      if (consecutiveHits < removalReads) {
+        log(`Google Meet removal indicator seen (${consecutiveHits}/${removalReads}); confirming on next poll...`);
         return;
       }
       await fireRemoval();

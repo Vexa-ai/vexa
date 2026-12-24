@@ -185,7 +185,7 @@ export async function waitForJitsiMeetingAdmission(
 
   // Poll loop
   const startTime = Date.now();
-  const pollInterval = 2000;
+  const pollInterval = joinPolicy().jitsi.admissionPollMs;
   let unknownStateDuration = 0;
   const effectiveTimeout = () => timeoutMs + getEscalationExtensionMs();
 

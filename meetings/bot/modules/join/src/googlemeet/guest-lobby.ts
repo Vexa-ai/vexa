@@ -64,9 +64,6 @@ export async function ensureGuestName(
   throw new Error(`${GOOGLE_NAME_NOT_SET}: the name field held ${got ? `"${got.slice(0, 40)}"` : "nothing"} after two fills; the bot did not knock as Anonymous`);
 }
 
-/** How long the join button may take to appear after the name is in. */
-const JOIN_BUTTON_TIMEOUT_MS = 60000;
-
 /**
  * Pass the guest lobby and press the join button. `refused(stage)` is the guard each wait runs
  * before every poll; it throws when Meet has refused the join.
@@ -112,7 +109,7 @@ export async function passGuestLobby(
   const { handle: joinHandle, selector: joinSelector } = await waitForLobbyCta(
     page,
     googleJoinButtonSelectors,
-    JOIN_BUTTON_TIMEOUT_MS,
+    joinPolicy().google_meet.joinButtonTimeoutMs,
     "join button",
     refused("lobby, join button")
   );

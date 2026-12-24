@@ -5,7 +5,7 @@
  */
 import { Page } from "playwright";
 import { AdmissionError } from "../shared/admission";
-import { log } from "../_host";
+import { log, joinPolicy } from "../_host";
 import { checkpoint } from "../shared/checkpoint";
 import {
   googleSignedOutLobbyProbeSelectors, googleContinueAsGuestSelectors, googleAuthJoinCtaSelectors,
@@ -52,11 +52,6 @@ async function throwIfSignedOut(page: Page): Promise<void> {
   );
 }
 
-/** The signed-in lobby needs time to finish rendering after the page loads. */
-const LOBBY_SETTLE_MS = 5000;
-/** How long «Join now», «Switch here» or «Ask to join» may take to appear. */
-const JOIN_BUTTON_TIMEOUT_MS = 30000;
-
 /**
  * Pass the signed-in lobby and press its button. `refused(stage)` is the guard the wait runs before
  * every poll.
@@ -72,7 +67,7 @@ export async function passSignedInLobby(
 
   // Wait for the lobby to fully load (SPA needs time after domcontentloaded)
   log("Waiting for lobby to load...");
-  await page.waitForTimeout(LOBBY_SETTLE_MS);
+  await page.waitForTimeout(joinPolicy().google_meet.signedInLobbySettleMs);
 
   // Diagnostic screenshot to see what the lobby shows
   await checkpoint(page, "auth-lobby");
@@ -94,7 +89,7 @@ export async function passSignedInLobby(
   const { handle: ctaHandle, selector: ctaSelector } = await waitForLobbyCta(
     page,
     googleAuthJoinCtaSelectors,
-    JOIN_BUTTON_TIMEOUT_MS,
+    joinPolicy().google_meet.signedInJoinButtonTimeoutMs,
     "authenticated join CTA",
     async () => {
       await refusedAtCta();

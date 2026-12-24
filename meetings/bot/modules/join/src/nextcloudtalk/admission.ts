@@ -1,5 +1,5 @@
 import { Page } from "playwright";
-import { log, callAwaitingAdmissionCallback } from "../_host";
+import { log, joinPolicy, callAwaitingAdmissionCallback } from "../_host";
 import { BotConfig } from "../_host";
 import { checkEscalation, triggerEscalation, getEscalationExtensionMs } from "../shared/escalation";
 import { AdmissionError } from "../shared/admission";
@@ -67,7 +67,7 @@ export async function waitForNextcloudTalkMeetingAdmission(
   if (!page) throw new Error("[NextcloudTalk] Page required for admission check");
 
   const startTime = Date.now();
-  const pollInterval = 2000;
+  const pollInterval = joinPolicy().nextcloud_talk.admissionPollMs;
   let unknownStateDuration = 0;
   let reportedLobby = false;
   let polls = 0;

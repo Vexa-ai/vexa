@@ -3,15 +3,16 @@
  *
  * A normal waiting screen ("Return to home screen") is no denial. Explicit denial text wins over any
  * captcha, since Meet loads an invisible scoring frame on every join; only a visible, challenge-sized
- * widget counts as a captcha, and the wait for someone to solve it ends (CAPTCHA_SOLVE_GRACE_MS).
+ * widget counts as a captcha, and the wait for someone to solve it ends (join_policy captchaSolveMs).
  * Generic error buttons ("Try again") are still reported as a denial.
  */
-import { CAPTCHA_SOLVE_GRACE_MS, checkForGoogleRejection } from "../rejection";
+import { checkForGoogleRejection } from "../rejection";
+import { DEFAULT_JOIN_POLICY } from "../../policy";
 import { checkForWaitingRoomIndicators } from "../admission-signals";
 import { resetEscalation } from "../../shared/escalation";
 import { waitForGoogleMeetingAdmission } from "../admission";
 import { check, mockPage, outcomeOf, finish } from "./admission-page";
-const GRACE_MS: number = CAPTCHA_SOLVE_GRACE_MS;
+const GRACE_MS: number = DEFAULT_JOIN_POLICY.google_meet.captchaSolveMs;
 
 (async () => {
   console.log('\n=== Google Meet rejection detector — #471 fix + remaining #444 conflation ===');

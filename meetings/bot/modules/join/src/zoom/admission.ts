@@ -197,7 +197,7 @@ export async function waitForZoomMeetingAdmission(
 
   // Poll loop
   const startTime = Date.now();
-  const pollInterval = 2000;
+  const pollInterval = joinPolicy().zoom.admissionPollMs;
   let unknownStateDuration = 0;
   const effectiveTimeout = () => timeoutMs + getEscalationExtensionMs();
 

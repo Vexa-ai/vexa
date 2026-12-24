@@ -239,12 +239,6 @@ export class GoogleKnockExpiredError extends AdmissionError {
   }
 }
 
-/** A new request is made only with at least this much of the lobby budget left. */
-const REQUEST_MIN_BUDGET_MS = 60_000;
-/** … and only after Meet kept the ended request open this long: one it ends sooner is not its
- *  10-minute expiry, and asking again on it could loop. */
-const REQUEST_MIN_OPEN_MS = 120_000;
-
 /**
  * Run one knock (`knock` = join click + admission wait) and knock again while Meet refuses it, up to
  * join_policy maxKnocks, waiting reknockBackoffMs before each re-knock and, for an
@@ -277,7 +271,8 @@ export async function knockUntilGoogleAccepts(
         requests++;
         const maxRequests = opts.maxRequests ?? googleKnockConfig().maxRequests;
         const left = deadline - now();
-        if (requests >= maxRequests || left < REQUEST_MIN_BUDGET_MS || now() - knockedAt < REQUEST_MIN_OPEN_MS) throw e;
+        const { requestMinBudgetMs, requestMinOpenMs } = joinPolicy().google_meet;
+        if (requests >= maxRequests || left < requestMinBudgetMs || now() - knockedAt < requestMinOpenMs) throw e;
         log(`🔁 Google Meet ended join request ${requests} of ${maxRequests} unanswered; asking again with ${Math.round(left / 1000)} s of the lobby budget left`);
         continue;
       }

@@ -80,7 +80,9 @@ The module reads its knobs from ONE object and nothing else — no module consta
 `joinPolicy()`. Missing fields are the defaults; a field outside its bounds keeps the default and is
 named in the run's log. Fields, defaults and bounds live in one table,
 [`src/join-policy.bounds.json`](src/join-policy.bounds.json) (read by
-meeting-api too, which checks a rollout against it):
+meeting-api too, which checks a rollout against it). A row's `under` names the field it must stay
+below: a pair out of order gives the defaults of both. A meeting-api that does not know a row refuses a
+rollout that names it, so update meeting-api before publishing one:
 
 | platform | field | default | what it bounds |
 |---|---|---|---|
@@ -91,11 +93,48 @@ meeting-api too, which checks a rollout against it):
 | | `selectorPollMs` | 300 | pre-join selector poll (`googlemeet/lobby-wait.ts`) |
 | | `ctaScanGraceMs` | 8000 | grace for the join CTA scan |
 | | `nameInputTimeoutMs` | 120000 | wait for the guest name input |
+| | `joinButtonTimeoutMs` | 60000 | wait for a guest's join button (`googlemeet/guest-lobby.ts`) |
+| | `signedInLobbySettleMs` | 5000 | pause for the signed-in lobby to load before it is checked (`googlemeet/signed-in-lobby.ts`) |
+| | `signedInJoinButtonTimeoutMs` | 30000 | wait for a signed-in bot's join button |
+| | `ctaScanEveryPolls` | 5 | polls between two scans for the join button (`googlemeet/lobby-wait.ts`) |
+| | `admissionPollMs` | 2000 | time between two reads of the page while waiting to be let in (`googlemeet/admission.ts`) |
+| | `requestMinBudgetMs` | 60000 | least lobby time that must be left to ask a host again (`googlemeet/refusal.ts`) |
+| | `requestMinOpenMs` | 120000 | least time a request must have been open to ask again after it |
+| | `captchaSolveMs` | 120000 | time for a person to solve a captcha before the refusal is final (`googlemeet/rejection.ts`) |
+| | `removalReads` | 2 | reads in a row that must show the bot removed (`googlemeet/removal.ts`) |
 | `teams` | `avModalTries` | 6 | audio/video modal dismiss attempts (`msteams/join-now.ts`) |
+| | `continueButtonTimeoutMs` | 10000 | wait for "Continue on this browser" (`msteams/prejoin-ready.ts`) |
+| | `prejoinReadyTimeoutMs` | 45000 | wait for the pre-join page to be ready |
+| | `nameInputTimeoutMs` | 5000 | wait for the name field (`msteams/prejoin-setup.ts`) |
+| | `joinNowEnableTimeoutMs` | 10000 | wait for "Join now" to become usable (`msteams/join-now.ts`) |
+| | `joinNowRetryTimeoutMs` | 10000 | time limit of the second press of "Join now" |
+| | `admissionPollMs` | 2000 | time between two reads of the page while in the lobby (`msteams/admission.ts`) |
+| | `transitionTimeoutMs` | 30000 | wait for the lobby or the meeting to show after "Join now" |
 | `zoom` | `permissionDialogTries` | 3 | permission dialog attempts (`zoom/join.ts`) |
 | | `admissionCheckTries` | 3 | admission checks (`zoom/admission.ts`) |
 | | `hostNotStartedMaxWaitMs` | 600000 | wait for a host who has not started |
+| | `hostNotStartedRetryMs` | 15000 | time between two tries to open such a meeting; must stay under `hostNotStartedMaxWaitMs` |
+| | `prejoinPollMs` | 500 | time between two reads of the pre-join page |
+| | `nameInputTimeoutMs` | 30000 | wait for the name field |
+| | `portalNameInputTimeoutMs` | 300000 | the same on an organisation's own portal, where a person may have to sign in |
+| | `appOnlySettleMs` | 8000 | how long the page must offer only the desktop app before the join gives up |
+| | `signedOutAfterMs` | 8000 | how long the sign-in page must stand before the saved session counts as ended |
+| | `joinEnableTimeoutMs` | 8000 | wait for "Join" to become usable |
+| | `humanGateTimeoutMs` | 900000 | the same while a captcha or passcode waits for a person |
+| | `admissionPollMs` | 2000 | time between two reads of the page while waiting to be let in (`zoom/admission.ts`) |
+| | `removalMisses` | 3 | reads in a row without the meeting that count as removed (`zoom/removal.ts`) |
+| | `removalGraceMs` | 20000 | time after the start of the watch in which nothing counts as removed |
 | `jitsi` | `admissionCheckTries` | 3 | admission checks (`jitsi/admission.ts`) |
+| | `guestEntryTimeoutMs` | 6000 | wait for a guest-entry page (`jitsi/join.ts`) |
+| | `prejoinTimeoutMs` | 15000 | wait for the pre-join screen or the meeting |
+| | `passwordPromptTimeoutMs` | 5000 | wait for a password prompt |
+| | `admissionPollMs` | 2000 | time between two reads of the page while waiting to be let in (`jitsi/admission.ts`) |
+| | `removalMisses` | 3 | reads in a row without the meeting that count as removed (`jitsi/removal.ts`) |
+| | `notJoinedReads` | 2 | the same when Jitsi itself says it is not joined |
+| | `removalGraceMs` | 20000 | time after the start of the watch in which nothing counts as removed |
+| `nextcloud_talk` | `admissionPollMs` | 2000 | time between two reads of the room while waiting to be let in (`nextcloudtalk/admission.ts`) |
+| | `removalReads` | 2 | reads in a row that must show the call gone (`nextcloudtalk/removal.ts`) |
+| | `removalGraceMs` | 10000 | time after the start of the watch in which nothing counts as removed |
 | `google_meet` | `respawnPods` | 3 | **meeting-api**: bot pods per meeting after a Meet refusal, the first included; 1 = off (`bots/lifecycle/meet_respawn`, was env `VEXA_MEET_RESPAWN_PODS`) |
 | | `respawnDelaysMs` | `[30000, 60000]` | **meeting-api**: wait before pod 2, 3, … (was `VEXA_MEET_RESPAWN_DELAYS_S`) |
 | | `respawnWindowMs` | 900000 | **meeting-api**: no pod starts later than this after the first (was `VEXA_MEET_RESPAWN_WINDOW_S`) |

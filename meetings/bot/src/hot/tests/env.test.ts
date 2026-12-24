@@ -184,5 +184,14 @@ const code = [join(HERE, '..', '..'), ...['mixed-pipeline', 'gmeet-pipeline', 'w
     JSON.stringify(ok.joinPolicy?.google_meet?.reknockBackoffMs) === '[100000,120000]'
     && over.joinPolicy?.google_meet?.reknockBackoffMs === undefined && over.joinPolicy?.google_meet?.maxKnocks === 7);
 }
+{
+  const zoom = (values: object) => apply({ schema: 'bot-hot.v1', joinPolicy: { zoom: values } }).r;
+  const bad = zoom({ hostNotStartedRetryMs: 60000, hostNotStartedMaxWaitMs: 60000, admissionCheckTries: 5 });
+  check('a retry interval that is not under its longest wait is dropped together with it, and named',
+    JSON.stringify(bad.joinPolicy) === '{"zoom":{"admissionCheckTries":5}}' && bad.problems.length === 1, JSON.stringify([bad.joinPolicy, bad.problems]));
+  check('... also when the wait is the usual one, or the only other value', zoom({ hostNotStartedRetryMs: 60000 }).joinPolicy?.zoom?.hostNotStartedRetryMs === 60000
+    && zoom({ hostNotStartedRetryMs: 60000, hostNotStartedMaxWaitMs: 1000 }).joinPolicy === undefined);
+  check('... and a longest wait given alone is kept', zoom({ hostNotStartedMaxWaitMs: 0 }).joinPolicy?.zoom?.hostNotStartedMaxWaitMs === 0);
+}
 console.log(`=== summary: ${passed} passed, ${failed} failed ===`);
 if (failed) process.exit(1);

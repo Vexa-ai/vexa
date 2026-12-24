@@ -11,9 +11,6 @@ import { checkpoint } from "../shared/checkpoint";
 import { redactMeetingUrl } from "../shared/url-redaction";
 import { scanLobbyPrimaryCta } from "./lobby-cta-scan";
 
-/** The structural CTA scan runs every Nth poll — it is a full-document walk. */
-const CTA_SCAN_EVERY_POLLS = 5;
-
 /**
  * First VISIBLE selector in list order, or null. Order is authoritative: the
  * whole list is re-checked top-down on every poll, so the locale-agnostic entry
@@ -131,7 +128,7 @@ export async function waitForLobbyCta(
       log(`Located ${label} via selector: ${hit.selector}`);
       return hit;
     }
-    if (Date.now() - started >= graceMs && polls % CTA_SCAN_EVERY_POLLS === 0) {
+    if (Date.now() - started >= graceMs && polls % joinPolicy().google_meet.ctaScanEveryPolls === 0) {
       const scan = await scanLobbyPrimaryCta(page);
       lastLabels = scan.labels;
       // Diagnostic-only: the scan is NOT allowed to resolve the CTA. If it would

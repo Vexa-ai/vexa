@@ -11,7 +11,7 @@ import { isObject, type HotValues } from './types.js';
 
 export interface JoinPolicyBound {
   type: 'int' | 'bool' | 'int_list'; default: unknown; hot?: boolean; reader?: string;
-  min?: number; max?: number; each_max?: number; total_max?: number;
+  min?: number; max?: number; each_max?: number; total_max?: number; under?: string;
 }
 
 /** The baked @vexa/join's bounds table (platform → field → bound), read as a file beside its entry point. */
@@ -42,8 +42,9 @@ function joinFieldOk(b: JoinPolicyBound, v: unknown, knocks: number): boolean {
 
 /**
  * Hold a launch's `joinPolicy` (platform → field → value) to the join bounds table: each accepted field is
- * kept, every other is named in `problems` and dropped (the join module then runs its default). Undefined
- * when nothing was given or nothing is kept. No table to read: the whole policy is dropped. Never throws.
+ * kept, every other is named in `problems` and dropped (the join module then runs its default). A field that
+ * must stay under another and does not is dropped together with it. Undefined when nothing was given or
+ * nothing is kept. No table to read: the whole policy is dropped. Never throws.
  */
 export function readJoinPolicy(
   given: unknown, where: string, problems: string[],
@@ -74,6 +75,16 @@ export function readJoinPolicy(
       }
       (out[platform] ??= {})[name] = Array.isArray(value) ? [...value] : value;
     }
+    const kept = out[platform] ?? {};
+    for (const [name, value] of Object.entries(kept)) {
+      const { under, default: usual } = fields[name];
+      if (!under || value === usual) continue;
+      const limit = kept[under] ?? fields[under].default;
+      if ((value as number) < (limit as number)) continue;
+      problems.push(`${where}.${platform}.${name}=${value}: not under ${under}=${limit}, both dropped`);
+      delete kept[name]; delete kept[under];
+    }
+    if (!Object.keys(kept).length) delete out[platform];
   }
   return Object.keys(out).length ? out : undefined;
 }

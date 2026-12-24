@@ -14,10 +14,6 @@ import {
 import { TeamsPreJoinBlockedError } from "./prejoin-blocked";
 import { teamsJoinButtonSelectors, teamsLobbyTextSelector } from "./selectors";
 
-/** How long a visible "Join now" may stay disabled after the name is filled before the join stops.
- *  Teams enables it within a frame of a valid name; the budget only absorbs a slow render. */
-const JOIN_NOW_ENABLE_BUDGET_MS = 10000;
-
 /** In-page read of Teams' own pre-join validation text (plain string: runs in the browser). */
 const READ_TEAMS_PREJOIN_VALIDATION = `(() => {
   const text = (document.body && document.body.innerText) || "";
@@ -44,12 +40,13 @@ async function isLocatorEnabled(locator: any): Promise<boolean> {
  *
  * The AV-confirm modal (#467) can also hold the button disabled; it is dismissed here before the
  * verdict, so only a button that is still disabled with nothing left to dismiss stops the join.
+ * Teams enables the button within a frame of a valid name; joinNowEnableTimeoutMs only absorbs a slow render.
  */
 export async function assertTeamsJoinNowEnabled(page: Page, joinNowButton: any, botName: string): Promise<void> {
   const start = Date.now();
   while (true) {
     if (await isLocatorEnabled(joinNowButton)) return;
-    if (Date.now() - start >= JOIN_NOW_ENABLE_BUDGET_MS) break;
+    if (Date.now() - start >= joinPolicy().teams.joinNowEnableTimeoutMs) break;
     await dismissTeamsAvConfirmModal(page);
     await page.waitForTimeout(500);
   }
@@ -62,9 +59,6 @@ export async function assertTeamsJoinNowEnabled(page: Page, joinNowButton: any, 
   log(`❌ ${err.message}`);
   throw err;
 }
-
-/** How long the second press of "Join now" may take. */
-const JOIN_NOW_RETRY_MS = 10000;
 
 /** Click "Join now", or the generic join button when "Join now" is not shown. A visible button that stays disabled throws
  *  TeamsPreJoinBlockedError; one that is not found is logged and left to the admission check. Returns why a visible
@@ -109,7 +103,7 @@ export async function assertLeftPreJoin(page: Page, botName: string): Promise<vo
   const onPreJoin = () => joinNow.isVisible().catch(() => false);
   if (!(await onPreJoin())) return;
   try {
-    await joinNow.click({ timeout: JOIN_NOW_RETRY_MS });
+    await joinNow.click({ timeout: joinPolicy().teams.joinNowRetryTimeoutMs });
     log("✅ Clicked 'Join now' button on the second try");
     return;
   } catch (error: any) {

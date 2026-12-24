@@ -1,5 +1,5 @@
 import { Page } from "playwright";
-import { log } from "../_host";
+import { log, joinPolicy } from "../_host";
 import { getAppJoinedState, isHangupVisible } from "./admission";
 import {
   jitsiRemovalTexts,
@@ -35,10 +35,9 @@ export function startJitsiRemovalMonitor(
   let consecutiveNotJoined = 0;
   let embed: Page | null = null;     // the <iframe> the app was last seen in
   let consecutiveFrameMisses = 0;
-  const HANGUP_MISS_THRESHOLD = 3;   // 3 misses × 3s poll = 9s
-  const NOT_JOINED_THRESHOLD = 2;    // isJoined() false twice in a row (6s) — ride out reconnects
+  // One read every 3 s: removalMisses 3 = 9 s; notJoinedReads 2 = 6 s of isJoined() false, to ride out reconnects.
+  const { removalMisses, notJoinedReads, removalGraceMs } = joinPolicy().jitsi;
   const joinedAtMs = Date.now();
-  const GRACE_PERIOD_MS = 20_000;
 
   const origin = (() => {
     try { return new URL(page.url()).origin; } catch { return null; }
@@ -58,7 +57,7 @@ export function startJitsiRemovalMonitor(
     if (stopped || frame !== page.mainFrame()) return;
     const url: string = frame.url();
     if (!url || url.startsWith("about:")) return;
-    if (Date.now() - joinedAtMs < GRACE_PERIOD_MS) return;
+    if (Date.now() - joinedAtMs < removalGraceMs) return;
     try {
       if (origin && new URL(url).origin !== origin) {
         triggerRemoval(`Navigation away from the Jitsi deployment: ${redactMeetingUrl(url)}`);
@@ -76,8 +75,8 @@ export function startJitsiRemovalMonitor(
       if (app) {
         embed = app === page ? null : app;
         consecutiveFrameMisses = 0;
-      } else if (embed && !isSilent(page, embed) && Date.now() - joinedAtMs >= GRACE_PERIOD_MS
-        && ++consecutiveFrameMisses >= HANGUP_MISS_THRESHOLD) {
+      } else if (embed && !isSilent(page, embed) && Date.now() - joinedAtMs >= removalGraceMs
+        && ++consecutiveFrameMisses >= removalMisses) {
         await triggerRemoval(`The embedded conference is gone from the page (${consecutiveFrameMisses}x)`);
         return;
       }
@@ -86,9 +85,9 @@ export function startJitsiRemovalMonitor(
       //    jitsi briefly reports false during an ICE restart / visitor-mode move.
       const joinedState = await getAppJoinedState(page);
 
-      if (joinedState === "not-joined" && Date.now() - joinedAtMs >= GRACE_PERIOD_MS) {
+      if (joinedState === "not-joined" && Date.now() - joinedAtMs >= removalGraceMs) {
         consecutiveNotJoined++;
-        if (consecutiveNotJoined >= NOT_JOINED_THRESHOLD) {
+        if (consecutiveNotJoined >= notJoinedReads) {
           await triggerRemoval(`APP.conference.isJoined() false ${consecutiveNotJoined}x`);
           return;
         }
@@ -98,7 +97,7 @@ export function startJitsiRemovalMonitor(
 
       // 2. Removal / termination dialog text — grace-gated like every other signal
       //    (the conference UI can flash transitional overlays while media initializes).
-      if (Date.now() - joinedAtMs >= GRACE_PERIOD_MS) {
+      if (Date.now() - joinedAtMs >= removalGraceMs) {
         const detected = await frame.evaluate((texts: string[]) => {
           const bodyText = (document.body?.innerText || "").toLowerCase();
           return texts.find((t) => bodyText.includes(t.toLowerCase())) || null;
@@ -113,9 +112,9 @@ export function startJitsiRemovalMonitor(
       //      N consecutive polls, confirmed by a post-meeting indicator.
       if (joinedState === "no-api") {
         const hangupVisible = await isHangupVisible(page);
-        if (!hangupVisible && Date.now() - joinedAtMs >= GRACE_PERIOD_MS) {
+        if (!hangupVisible && Date.now() - joinedAtMs >= removalGraceMs) {
           consecutiveHangupMisses++;
-          if (consecutiveHangupMisses >= HANGUP_MISS_THRESHOLD) {
+          if (consecutiveHangupMisses >= removalMisses) {
             for (const sel of jitsiPostMeetingIndicators) {
               const post = await frame.locator(sel).first().isVisible({ timeout: 300 }).catch(() => false);
               if (post) {

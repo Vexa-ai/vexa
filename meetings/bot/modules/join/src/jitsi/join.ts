@@ -5,7 +5,7 @@
  * A deployment may show no pre-join screen at all; then the bot is already in, or admission waits.
  */
 import { Page } from "playwright";
-import { log, callJoiningCallback } from "../_host";
+import { log, joinPolicy, callJoiningCallback } from "../_host";
 import { BotConfig } from "../_host";
 import { isAdmitted, attachMembersOnlyWatch } from "./admission";
 import { fillPasswordPromptIfPresent } from "./password";
@@ -28,7 +28,7 @@ import { buildJitsiMeetingUrl } from "./url";
  * silently. Returns true if a guest entry was clicked.
  */
 async function enterAsGuestIfGated(page: Page): Promise<boolean> {
-  const deadline = Date.now() + 6000;
+  const deadline = Date.now() + joinPolicy().jitsi.guestEntryTimeoutMs;
   while (Date.now() < deadline) {
     const frame = await jitsiFrame(page);
     const clicked = await frame.evaluate((phrases: string[]) => {
@@ -67,12 +67,12 @@ async function enterAsGuestIfGated(page: Page): Promise<boolean> {
  *
  * This is only the EARLY check: the prompt may land even later, during the
  * admission wait — the admission poll loop calls the same (idempotent) fill on
- * every iteration, so a late prompt is still answered. The 5s window here is
+ * every iteration, so a late prompt is still answered. The short window here is
  * therefore best-effort, and it is raced against the admitted check so a
- * password-less join no longer pays an unconditional 5s wait.
+ * password-less join no longer pays the whole window.
  */
 async function handlePasswordPrompt(page: Page, botConfig: BotConfig): Promise<void> {
-  const deadline = Date.now() + 5000;
+  const deadline = Date.now() + joinPolicy().jitsi.passwordPromptTimeoutMs;
   while (Date.now() < deadline) {
     const result = await fillPasswordPromptIfPresent(page, botConfig);
     if (result !== "absent") {
@@ -133,7 +133,7 @@ export async function joinJitsiMeeting(
   // option) — clear it before waiting on any jitsi UI.
   await enterAsGuestIfGated(page);
 
-  const frame = await waitForPrejoin(page, 15000);
+  const frame = await waitForPrejoin(page, joinPolicy().jitsi.prejoinTimeoutMs);
   if (frame) {
     const nameField = frame.locator(jitsiNameInputSelector).first();
     // Fill the display name with REAL keyboard events — jitsi's prejoin is a React

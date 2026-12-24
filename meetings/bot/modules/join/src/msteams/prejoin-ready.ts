@@ -7,7 +7,7 @@
  * the wait watches the address as well as the screen.
  */
 import { Page } from "playwright";
-import { log } from "../_host";
+import { log, joinPolicy } from "../_host";
 import {
   teamsContinueButtonSelectors, teamsContinueWithoutMediaSelectors,
   teamsVideoOptionsButtonSelectors, teamsNameInputSelectors, teamsComputerAudioRadioSelectors,
@@ -155,7 +155,7 @@ export async function clickContinueOnThisBrowser(page: Page): Promise<void> {
   log("Step 2: Looking for 'Continue on this browser' button...");
   try {
     const continueButton = page.locator(teamsContinueButtonSelectors[0]).first();
-    await continueButton.waitFor({ timeout: 10000 });
+    await continueButton.waitFor({ timeout: joinPolicy().teams.continueButtonTimeoutMs });
     await continueButton.click();
     log("✅ Clicked 'Continue on this browser' button");
     // Brief wait before pre-join readiness loop takes over

@@ -7,7 +7,7 @@
  * its page scripts before calling this.
  */
 import { Page } from "playwright";
-import { log, callJoiningCallback, BotConfig } from "../_host";
+import { log, joinPolicy, callJoiningCallback, BotConfig } from "../_host";
 import { checkUiLocale } from "../shared/ui-locale";
 import { gotoMeetingPage } from "../shared/navigation";
 import { authRedirectError, isMicrosoftLoginUrl, meetingOriginHost, redactUrl } from "./auth-redirect";
@@ -15,9 +15,6 @@ import { watchTeamsAnonymousRefusal } from "./anonymous-refusal";
 import { pressJoinNow, clearAvConfirmAfterJoinNow, assertLeftPreJoin, muteMicrophone } from "./join-now";
 import { waitForTeamsPreJoinReadiness, clickContinueOnThisBrowser } from "./prejoin-ready";
 import { turnCameraOff, setDisplayName, selectComputerAudio } from "./prejoin-setup";
-
-/** How long the anonymous pre-join screen may take to appear. */
-const PREJOIN_READY_TIMEOUT_MS = 45000;
 
 /**
  * Join the meeting at `meetingUrl` under the name `botName`. Throws TeamsJoinRedirectError when the
@@ -52,7 +49,7 @@ export async function joinMicrosoftTeams(
 
   await clickContinueOnThisBrowser(page);
   log("Step 2.5: Waiting for Teams pre-join controls...");
-  await waitForTeamsPreJoinReadiness(page, PREJOIN_READY_TIMEOUT_MS, requestedHost);
+  await waitForTeamsPreJoinReadiness(page, joinPolicy().teams.prejoinReadyTimeoutMs, requestedHost);
 
   // The pre-join screen is set up before "Join now": camera, name, audio.
   await turnCameraOff(page);

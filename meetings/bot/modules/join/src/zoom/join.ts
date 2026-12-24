@@ -20,15 +20,6 @@ import {
 } from "./prejoin-state";
 import { buildZoomWebClientUrl } from "./url";
 
-const HOST_NOT_STARTED_RETRY_INTERVAL_MS = 15000;
-const ZOOM_PREJOIN_POLL_MS = 500;
-
-/** How long the app-only page must stay before it is the verdict and not a step of the page's load. */
-const ZOOM_APP_ONLY_SETTLE_MS = 8000;
-
-/** How long a saved account may sit on Zoom's sign-in page before it counts as signed out. */
-const ZOOM_SIGNED_OUT_AFTER_MS = 8000;
-
 /** Reason codes that lead a typed pre-join failure's message (they ride into the run's last_error). */
 export const ZOOM_PREJOIN_HELD = 'zoom_prejoin_held';
 export const ZOOM_NAME_INPUT_MISSING = 'name_input_missing';
@@ -83,12 +74,12 @@ async function openPreJoin(page: Page, meetingUrl: string, botConfig: BotConfig)
   // White-label / enterprise URLs (LFX, AWS Chime, Bloomberg-style portals) often render an extra
   // page in front of Zoom's pre-join: T&C consent, guest-name confirm, captcha, magic-link auth. The
   // bot can't automate those, but a human can VNC in and click through, so a non-canonical URL
-  // (buildZoomWebClientUrl returned it as-is) gets 5 min to reach the name field. Canonical zoom.us
-  // URLs keep 30 s — there is no portal layer to navigate.
+  // (buildZoomWebClientUrl returned it as-is) gets portalNameInputTimeoutMs to reach the name field. Canonical zoom.us
+  // URLs keep nameInputTimeoutMs — there is no portal layer to navigate.
   const isWhiteLabel = meetingUrl === webClientUrl && !meetingUrl.includes('/wc/');
-  const nameInputTimeoutMs = isWhiteLabel ? 5 * 60 * 1000 : 30_000;
+  const nameInputTimeoutMs = isWhiteLabel ? joinPolicy().zoom.portalNameInputTimeoutMs : joinPolicy().zoom.nameInputTimeoutMs;
   if (!authenticated && isWhiteLabel) {
-    log(`[Zoom Web] White-label URL — waiting up to 5 min for pre-join name input ` +
+    log(`[Zoom Web] White-label URL — waiting up to ${nameInputTimeoutMs / 60000} min for pre-join name input ` +
         `(human can VNC in to click through any portal page).`);
   }
 
@@ -102,7 +93,7 @@ async function openPreJoin(page: Page, meetingUrl: string, botConfig: BotConfig)
   let lastHeadline: string | null = null;
   let appOnlySince: number | null = null;
   while (true) {
-    await page.waitForTimeout(ZOOM_PREJOIN_POLL_MS);
+    await page.waitForTimeout(joinPolicy().zoom.prejoinPollMs);
     const snapshot = await readZoomPreJoinSnapshot(page);
     const state = classifyZoomPreJoin(snapshot);
 
@@ -112,7 +103,7 @@ async function openPreJoin(page: Page, meetingUrl: string, botConfig: BotConfig)
     // person can click through and not a verdict.
     if (state.kind === 'app_only' && !isWhiteLabel) {
       appOnlySince ??= Date.now();
-      if (Date.now() - appOnlySince >= ZOOM_APP_ONLY_SETTLE_MS) {
+      if (Date.now() - appOnlySince >= joinPolicy().zoom.appOnlySettleMs) {
         // PERMANENT: no web client may enter, so a re-spawn meets the same page.
         throw new AdmissionError('denial', `[Zoom Web] ${ZOOM_APP_ONLY}: Zoom lets only its own app into this meeting, which is what end-to-end encryption does; turn end-to-end encryption off for the meeting and send the bot again; ${describeZoomPreJoin(snapshot)}`);
       }
@@ -136,8 +127,8 @@ async function openPreJoin(page: Page, meetingUrl: string, botConfig: BotConfig)
       if (Date.now() - startTime >= joinPolicy().zoom.hostNotStartedMaxWaitMs) {
         throw new Error('[Zoom Web] Host did not start the meeting within the wait timeout');
       }
-      log(`[Zoom Web] Host not started yet (title="${snapshot?.title}"). Retrying in ${HOST_NOT_STARTED_RETRY_INTERVAL_MS / 1000}s...`);
-      await page.waitForTimeout(HOST_NOT_STARTED_RETRY_INTERVAL_MS);
+      log(`[Zoom Web] Host not started yet (title="${snapshot?.title}"). Retrying in ${joinPolicy().zoom.hostNotStartedRetryMs / 1000}s...`);
+      await page.waitForTimeout(joinPolicy().zoom.hostNotStartedRetryMs);
       await gotoMeetingPage(page, webClientUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
       navigatedAt = Date.now();
       nameDeadline = navigatedAt + nameInputTimeoutMs;
@@ -163,7 +154,7 @@ async function openPreJoin(page: Page, meetingUrl: string, botConfig: BotConfig)
     if (authenticated && Date.now() - navigatedAt >= 2000 && isZoomSignInPage(snapshot)) {
       // The saved account is signed out. PERMANENT: the next bot restores the same session. A few
       // seconds are left for a sign-in that is only passing through.
-      if (Date.now() - navigatedAt < ZOOM_SIGNED_OUT_AFTER_MS) continue;
+      if (Date.now() - navigatedAt < joinPolicy().zoom.signedOutAfterMs) continue;
       throw new AdmissionError('auth_session_missing', `[Zoom Web] signed_out: Zoom sent the bot's saved account to its sign-in page; sign the account in again; ${describeZoomPreJoin(snapshot)}`);
     }
     if (authenticated && Date.now() - navigatedAt >= 2000) break; // signed-in pre-join may have no name field
@@ -298,7 +289,7 @@ async function waitForJoinEnabled(page: Page): Promise<void> {
   // Wait for Zoom to enable the Join button. The CLASSIC web client gates
   // #joinBtn behind a Google reCAPTCHA ("I'm not a robot" + image challenge)
   // that an automated agent cannot clear — a human must solve it via noVNC.
-  // When a reCAPTCHA frame is present we extend the wait to 15 minutes and
+  // When a reCAPTCHA frame is present we extend the wait to humanGateTimeoutMs and
   // poll for the button to enable; the React client (no captcha) enables it
   // within a second or two of typing.
   const captchaPresent = await page.locator('iframe[src*="recaptcha"]').first()
@@ -310,12 +301,12 @@ async function waitForJoinEnabled(page: Page): Promise<void> {
     'text=/sign in to join|bots aren.?t allowed|must use Zoom RTMS/i'
   ).first().isVisible({ timeout: 500 }).catch(() => false);
   const humanGate = captchaPresent || signInWall;
-  const joinEnableTimeoutMs = humanGate ? 15 * 60 * 1000 : 8000;
+  const joinEnableTimeoutMs = humanGate ? joinPolicy().zoom.humanGateTimeoutMs : joinPolicy().zoom.joinEnableTimeoutMs;
   if (humanGate) {
     const which = signInWall ? 'sign-in / bots-not-allowed wall' : 'reCAPTCHA';
     log(`[Zoom Web] ⚠️ ${which} is gating the Join button — a HUMAN must clear it ` +
         `via noVNC (sign in as a Zoom account / solve the captcha). ` +
-        `Holding the browser open up to 15 min for Join to become enabled...`);
+        `Holding the browser open up to ${joinEnableTimeoutMs / 60000} min for Join to become enabled...`);
   }
   await page.waitForFunction(
     (sel: string) => {

@@ -100,6 +100,18 @@ def test_bounds_are_read_from_the_code_that_uses_them():
                 assert _value_ok(b, b["default"]), f"{group}.{name}: its default is out of its own bounds"
 
 
+@pytest.mark.parametrize("group", sorted(BOUNDS))
+def test_every_join_number_is_accepted_up_to_its_bounds_and_refused_past_them(group):
+    for name, b in BOUNDS[group].items():
+        if b["type"] != "int":
+            continue
+        for value in (b["min"], b["default"], b["max"]):
+            assert normalize({group: {name: value}}, BOUNDS, "x") == ({group: {name: value}}, []), name
+        for value in (b["min"] - 1, b["max"] + 1):
+            kept, problems = normalize({group: {name: value}}, BOUNDS, "x")
+            assert kept == {} and len(problems) == 1 and name in problems[0]
+
+
 @pytest.mark.parametrize("table, bad", [
     (BOUNDS, {"google_meet": {"maxKnocks": 0}}),
     (BOUNDS, {"google_meet": {"maxKnocks": True}}),

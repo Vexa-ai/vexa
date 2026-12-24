@@ -1,5 +1,5 @@
 import { Page } from "playwright";
-import { log } from "../_host";
+import { log, joinPolicy } from "../_host";
 import { zoomLeaveButtonSelector, zoomMeetingEndedModalSelector, zoomRemovalTexts } from "./selectors";
 import { dismissZoomPopups } from "./leave";
 import { onZoom } from "./hosts";
@@ -33,9 +33,9 @@ export function startZoomRemovalMonitor(
 
   let stopped = false;
   let consecutiveLeaveButtonMisses = 0;
-  const LEAVE_BUTTON_MISS_THRESHOLD = 3; // Require 3 consecutive misses (9s) before acting
+  // removalMisses: consecutive misses before acting (3 = 9 s). removalGraceMs: Zoom audio init can take 10-15 s with slow networks.
+  const { removalMisses, removalGraceMs } = joinPolicy().zoom;
   const joinedAtMs = Date.now();
-  const GRACE_PERIOD_MS = 20_000; // 20s grace — Zoom audio init can take 10-15s with slow networks
 
   const triggerRemoval = async (reason: string) => {
     if (stopped) return;
@@ -58,7 +58,7 @@ export function startZoomRemovalMonitor(
 
     // Grace period: Zoom performs internal redirects during audio init handshake
     // right after join. Ignore navigations during this window to avoid false ejection.
-    if (Date.now() - joinedAtMs < GRACE_PERIOD_MS) {
+    if (Date.now() - joinedAtMs < removalGraceMs) {
       log(`[Zoom Web] Ignoring navigation during grace period (${elapsed}s after join): ${redactMeetingUrl(url)}`);
       return;
     }
@@ -134,7 +134,7 @@ export function startZoomRemovalMonitor(
 
         // During grace period or on audio-init URLs, don't act on Leave button absence.
         // Zoom's UI hasn't fully loaded yet — Leave button simply doesn't exist.
-        if (Date.now() - joinedAtMs < GRACE_PERIOD_MS || isZoomAudioInitUrl(url)) {
+        if (Date.now() - joinedAtMs < removalGraceMs || isZoomAudioInitUrl(url)) {
           log(`[Zoom Web] Suppressing Leave button miss — still in grace/audio-init phase`);
         } else {
           // Navigated off Zoom entirely — immediate exit (no counter needed)
@@ -148,7 +148,7 @@ export function startZoomRemovalMonitor(
             return;
           }
           // For other conditions, only act after consecutive misses
-          if (consecutiveLeaveButtonMisses >= LEAVE_BUTTON_MISS_THRESHOLD) {
+          if (consecutiveLeaveButtonMisses >= removalMisses) {
             // Redirected away from meeting page within Zoom
             if (url.includes('/wc/') && !url.includes('/meeting')) {
               await triggerRemoval(`Leave button gone ${consecutiveLeaveButtonMisses}x and URL is non-meeting: ${redactMeetingUrl(url)}`);

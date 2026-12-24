@@ -6,7 +6,7 @@
  * that can stop a join, a "Join now" button that stays disabled, is join-now.ts.
  */
 import { Page } from "playwright";
-import { log } from "../_host";
+import { log, joinPolicy } from "../_host";
 import {
   teamsCameraButtonSelectors, teamsNameInputSelectors, teamsComputerAudioRadioSelectors,
   teamsDontUseAudioRadioSelectors, teamsSpeakerEnableSelectors, teamsSpeakerDisableSelectors,
@@ -32,7 +32,7 @@ export async function setDisplayName(page: Page, botName: string): Promise<void>
   log("Step 4: Trying to set display name...");
   try {
     const nameInput = page.locator(teamsNameInputSelectors.join(', ')).first();
-    await nameInput.waitFor({ timeout: 5000 });
+    await nameInput.waitFor({ timeout: joinPolicy().teams.nameInputTimeoutMs });
     await nameInput.fill(botName);
     log(`✅ Display name set to "${botName}"`);
     const disallowed = teamsDisplayNameDisallowedChars(botName);

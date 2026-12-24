@@ -64,6 +64,7 @@ const refused = (...args: string[]): string => { try { run(...args); return ''; 
     ['a language value out of bounds', 'rollout', '--default', '--settings-by-language', '{"en":{"teams":{"minAudioSec":99}}}'],
     ['a language that is not a code', 'rollout', '--default', '--settings-by-language', '{"English":{"teams":{"minAudioSec":1}}}'],
     ['a join policy out of bounds', 'rollout', '--default', '--join-policy', '{"google_meet":{"maxKnocks":99}}'],
+    ['a retry interval over its longest wait', 'rollout', '--default', '--join-policy', '{"zoom":{"hostNotStartedRetryMs":60000,"hostNotStartedMaxWaitMs":30000}}'],
     ['a value only the deployment sets, though in bounds', 'rollout', '--default', '--settings', '{"capture":{"aloneSilenceWindowMs":600000}}'],
     ['… also for one language', 'rollout', '--variant', 'v1', '--settings-by-language', '{"en":{"capture":{"aloneSilenceWindowMs":600000}}}'],
     ['a never-heard wait below its bounds', 'rollout', '--default', '--settings', '{"capture":{"neverHeardWindowMs":599999}}'],
@@ -87,6 +88,13 @@ const refused = (...args: string[]): string => { try { run(...args); return ''; 
   check('the never-heard wait is hot: it is signed into the rollout',
     JSON.stringify(waits.doc.default.settings) === '{"capture":{"neverHeardWindowMs":1200000}}'
     && verify(null, Buffer.from(`bot-hot-rollout.v1\n${waits.env.payload}`), createPublicKey(k.trusted_key_entry.ed25519_public_pem), Buffer.from(waits.env.signature, 'base64')));
+
+  // every number of the join policy, moved off its default inside its bounds
+  const bounds = JSON.parse(readFileSync(join(BOT, 'modules', 'join', 'src', 'join-policy.bounds.json'), 'utf8')) as Record<string, Record<string, { type: string; default: number; max: number }>>;
+  const moved = Object.fromEntries(Object.entries(bounds).map(([platform, fields]) => [platform, Object.fromEntries(Object.entries(fields)
+    .filter(([, b]) => b.type === 'int').map(([name, b]) => [name, b.default < b.max ? b.default + 1 : b.default - 1]))]));
+  run('rollout', '--default', '--join-policy', JSON.stringify(moved), ...signed);
+  check('every number of the join policy can be signed', JSON.stringify(read().doc.default.join_policy) === JSON.stringify(moved));
 
   run('off', ...signed);
   check('off keeps everything and turns every bot to the image', read().doc.off === true && read().doc.variants.length === 1);

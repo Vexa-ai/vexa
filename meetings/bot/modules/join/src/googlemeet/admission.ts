@@ -5,7 +5,7 @@
  * changes: a refused page still shows a waiting-room button, and a denied one still shows lobby text.
  */
 import { Page } from "playwright";
-import { log, callAwaitingAdmissionCallback, BotConfig } from "../_host";
+import { log, joinPolicy, callAwaitingAdmissionCallback, BotConfig } from "../_host";
 import {
   checkEscalation, triggerEscalation, getEscalationExtensionMs, settleEscalationAtLobby,
 } from "../shared/escalation";
@@ -47,7 +47,7 @@ async function reportWaitingRoom(page: Page, botConfig: BotConfig): Promise<void
 }
 
 /** How often the page is read while waiting. */
-const POLL_MS = 2000;
+const pollMs = () => joinPolicy().google_meet.admissionPollMs;
 
 /**
  * Wait up to `timeout` ms (plus any extension a call for human help granted) for the bot to be let
@@ -166,7 +166,7 @@ async function waitInWaitingRoom(
 
     if (!stillWaiting) {
       log("Google Meet waiting room indicator disappeared - checking if bot was admitted or rejected...");
-      unknownStateDuration += POLL_MS;
+      unknownStateDuration += pollMs();
 
       // Check for admission indicators since waiting room disappeared and no rejection found
       const admissionFound = await checkForGoogleAdmissionIndicators(page, botConfig.acceptRecordingNotice);
@@ -191,7 +191,7 @@ async function waitInWaitingRoom(
     }
 
     // Wait before next check
-    await page.waitForTimeout(POLL_MS);
+    await page.waitForTimeout(pollMs());
     log(`Still in Google Meet waiting room... ${Math.round((Date.now() - startTime) / 1000)}s elapsed`);
   }
 
@@ -250,14 +250,14 @@ async function pollForAdmissionOrWaitingRoom(
     await answerMeetPrompt(page, botConfig);
 
     // Track unknown state for escalation
-    unknownStateDuration += POLL_MS;
+    unknownStateDuration += pollMs();
     const elapsedMs = Date.now() - startTime;
     const escalation = checkEscalation(elapsedMs, timeout, unknownStateDuration);
     if (escalation) {
       await triggerEscalation(botConfig, escalation.reason);
     }
 
-    await page.waitForTimeout(POLL_MS);
+    await page.waitForTimeout(pollMs());
     log(`Polling for Google Meet admission... ${Math.round((Date.now() - startTime) / 1000)}s elapsed`);
   }
   return "neither";
@@ -284,7 +284,7 @@ async function waitInLateWaitingRoom(
     await answerMeetPrompt(page, botConfig);
     const escalation = checkEscalation(Date.now() - startedAt, timeout, 0);
     if (escalation) await triggerEscalation(botConfig, escalation.reason);
-    await page.waitForTimeout(POLL_MS);
+    await page.waitForTimeout(pollMs());
   }
   return false;
 }

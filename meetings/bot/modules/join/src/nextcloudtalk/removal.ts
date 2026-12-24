@@ -1,5 +1,5 @@
 import { Page } from "playwright";
-import { log } from "../_host";
+import { log, joinPolicy } from "../_host";
 import { redactMeetingUrl } from "../shared/url-redaction";
 import { getTalkRoom, TalkRoomState } from "./api";
 
@@ -26,8 +26,8 @@ export function startNextcloudTalkRemovalMonitor(
 
   let stopped = false;
   let strikes = 0;
-  const STRIKE_THRESHOLD = 2;      // 2 × 4s: Talk drops the in-call flags while signaling reconnects
-  const GRACE_PERIOD_MS = 10_000;
+  // removalReads 2 × 4 s: Talk drops the in-call flags while signaling reconnects.
+  const { removalReads, removalGraceMs } = joinPolicy().nextcloud_talk;
   const joinedAtMs = Date.now();
 
   const triggerRemoval = async (reason: string) => {
@@ -49,10 +49,10 @@ export function startNextcloudTalkRemovalMonitor(
 
   const poll = async () => {
     if (stopped || page.isClosed()) return;
-    if (Date.now() - joinedAtMs >= GRACE_PERIOD_MS) {
+    if (Date.now() - joinedAtMs >= removalGraceMs) {
       const reason = talkRemovalReason(await getTalkRoom(page).catch(() => ({ status: 0 })));
       strikes = reason ? strikes + 1 : 0;
-      if (reason && strikes >= STRIKE_THRESHOLD) { await triggerRemoval(reason); return; }
+      if (reason && strikes >= removalReads) { await triggerRemoval(reason); return; }
     }
     if (!stopped) setTimeout(poll, 4000);
   };

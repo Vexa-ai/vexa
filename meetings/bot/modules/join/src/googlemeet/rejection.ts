@@ -6,7 +6,7 @@
  * stands whatever else is on the page.
  */
 import { Page } from "playwright";
-import { log } from "../_host";
+import { log, joinPolicy } from "../_host";
 import { googleRejectionIndicators } from "./selectors";
 
 // A LIVE reCAPTCHA challenge is a VISIBLE, challenge-sized `iframe[src*="recaptcha"]` —
@@ -65,7 +65,7 @@ export function isExplicitDenialIndicator(selector: string): boolean {
 // Bound on the stay-for-solve path. Suppressing a rejection indicator because a captcha
 // is on screen is a WAGER that a human/agent will solve it; the wager must expire, or the
 // bot polls until the admission timeout and the meeting never reaches a terminal state.
-export const CAPTCHA_SOLVE_GRACE_MS = 120_000;
+const captchaSolveMs = () => joinPolicy().google_meet.captchaSolveMs;
 
 // First moment we suppressed a rejection indicator for this page. Per-page (WeakMap) so a
 // bot's pages never share the clock and nothing leaks after the page is gone.
@@ -84,7 +84,7 @@ export type GoogleRejectionVerdict = {
  *  1. EXPLICIT host-denial copy visible → REJECTED (`host_denial`), whatever else is on
  *     the page. A reCAPTCHA element cannot overturn a host's "no" (#840).
  *  2. Ambiguous error affordance + LIVE captcha challenge → not rejected, stay for solve,
- *     but only within CAPTCHA_SOLVE_GRACE_MS of the first suppression.
+ *     but only within join_policy captchaSolveMs of the first suppression.
  *  3. Grace expired → REJECTED (`captcha_unsolved`): terminal beats hanging.
  *  4. Ambiguous error affordance, no live challenge → REJECTED (`error_page`) — the
  *     pre-existing #444 conflation, unchanged by this fix.
@@ -122,12 +122,12 @@ export async function classifyGoogleRejection(
           const since = captchaSuppressionSince.get(page as unknown as object) ?? now;
           captchaSuppressionSince.set(page as unknown as object, since);
           const waited = now - since;
-          if (waited < CAPTCHA_SOLVE_GRACE_MS) {
-            log(`🤖 Live reCAPTCHA challenge alongside ambiguous indicator "${selector}" — treating as bot-detection, NOT admin rejection. Staying for manual/agent solve (${Math.round(waited / 1000)}s/${Math.round(CAPTCHA_SOLVE_GRACE_MS / 1000)}s).`);
+          if (waited < captchaSolveMs()) {
+            log(`🤖 Live reCAPTCHA challenge alongside ambiguous indicator "${selector}" — treating as bot-detection, NOT admin rejection. Staying for manual/agent solve (${Math.round(waited / 1000)}s/${Math.round(captchaSolveMs() / 1000)}s).`);
             return { rejected: false, reason: null, selector };
           }
           captchaSuppressionSince.delete(page as unknown as object);
-          log(`⏱️ reCAPTCHA stay-for-solve bound exceeded (${Math.round(waited / 1000)}s > ${Math.round(CAPTCHA_SOLVE_GRACE_MS / 1000)}s) with "${selector}" still on screen — concluding terminal instead of polling forever.`);
+          log(`⏱️ reCAPTCHA stay-for-solve bound exceeded (${Math.round(waited / 1000)}s > ${Math.round(captchaSolveMs() / 1000)}s) with "${selector}" still on screen — concluding terminal instead of polling forever.`);
           return { rejected: true, reason: "captcha_unsolved", selector };
         }
 
@@ -158,5 +158,5 @@ export async function checkForGoogleRejection(page: Page, now: number = Date.now
 export const REJECTION_MESSAGE: Record<GoogleRejectionReason, string> = {
   host_denial: "Bot admission was rejected by meeting admin",
   error_page: "Bot admission was rejected by meeting admin",
-  captcha_unsolved: `Bot faced a reCAPTCHA challenge that went unsolved for ${Math.round(CAPTCHA_SOLVE_GRACE_MS / 1000)}s alongside a rejection screen`,
+  get captcha_unsolved() { return `Bot faced a reCAPTCHA challenge that went unsolved for ${Math.round(captchaSolveMs() / 1000)}s alongside a rejection screen`; },
 };
