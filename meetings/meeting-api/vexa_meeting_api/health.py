@@ -18,6 +18,7 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
 from vexa_meeting_api.capability_rows import CapabilityRows
+from vexa_meeting_api.machinery.infra.logs import log_event
 
 #: Each question the probes ask is cut off after this long: a probe that hangs is no probe.
 PROBE_TIMEOUT_S = 2.0
@@ -37,6 +38,7 @@ class PipelineWatch:
     lag_alarm: int = 500            # PIPELINE_LAG_ALARM
     pending_alarm: int = 100        # PIPELINE_PENDING_ALARM
     ticks: dict[str, float] = field(default_factory=dict)
+    over_alarm: set[str] = field(default_factory=set)   # the figures past their alarm at the last look
 
     def beat(self, loop_name: str) -> None:
         """A loop finished one pass, failed or not."""
@@ -86,11 +88,15 @@ async def _answers(ask: Callable[[], Awaitable[None]]) -> bool:
 
 
 async def pipeline_health(watch: PipelineWatch) -> "tuple[dict, bool]":
-    """``({loops, redis_reachable, consumer_lag, pending_depth}, degraded)``.
+    """``({loops, redis_reachable, consumer_lag, pending_depth, over_alarm}, degraded)``.
 
-    Degraded when a loop's heartbeat is older than ``tick_stale_s``, the group's lag is over
-    ``lag_alarm``, or its delivered-but-unacknowledged depth is over ``pending_alarm``. An unreachable
-    Redis is reported and never degrades: reads served from Postgres keep working without it.
+    Degraded only when a loop of this process has a heartbeat older than ``tick_stale_s``: that is the
+    one fault a restart of this process mends. The group's lag and its delivered-but-unacknowledged depth
+    belong to the stream every replica shares, so they are reported, and ``over_alarm`` names those past
+    ``lag_alarm`` or ``pending_alarm``, but they never take a replica out of service. A figure that passes
+    its alarm is logged as a warning (``pipeline_over_alarm``), once, and once more when it is back under
+    (``pipeline_alarm_cleared``). An unreachable Redis is reported and never degrades: reads served from
+    Postgres keep working without it.
     """
     now = time.monotonic()
     loops = {name: round(now - beat, 1) for name, beat in watch.ticks.items()}
@@ -100,13 +106,29 @@ async def pipeline_health(watch: PipelineWatch) -> "tuple[dict, bool]":
     else:
         lag = await _consumer_lag(watch)
         pending = await _pending_depth(watch)
-    degraded = (
-        any(age > watch.tick_stale_s for age in loops.values())
-        or (isinstance(lag, int) and lag > watch.lag_alarm)
-        or (isinstance(pending, int) and pending > watch.pending_alarm)
-    )
-    return {"loops": loops, "redis_reachable": reachable,
-            "consumer_lag": lag, "pending_depth": pending}, degraded
+    degraded = any(age > watch.tick_stale_s for age in loops.values())
+    over_alarm = ([name for name, value, alarm in (("consumer_lag", lag, watch.lag_alarm),
+                                                    ("pending_depth", pending, watch.pending_alarm))
+                   if isinstance(value, int) and value > alarm])
+    _log_alarm_changes(watch, {"consumer_lag": lag, "pending_depth": pending}, over_alarm)
+    return {"loops": loops, "redis_reachable": reachable, "consumer_lag": lag, "pending_depth": pending,
+            "over_alarm": over_alarm}, degraded
+
+
+def _log_alarm_changes(watch: PipelineWatch, figures: dict, over_alarm: list) -> None:
+    """Log each figure that passed its alarm since the last look, and each one back under it. A figure that
+    could not be read changes nothing."""
+    alarms = {"consumer_lag": watch.lag_alarm, "pending_depth": watch.pending_alarm}
+    for name in sorted(set(over_alarm) - watch.over_alarm):
+        log_event("pipeline_over_alarm", audience="system", level="warning", span="health.pipeline",
+                  fields={"figure": name, "value": figures[name], "alarm": alarms[name]})
+    for name in sorted(watch.over_alarm - set(over_alarm)):
+        if not isinstance(figures[name], int):
+            continue
+        log_event("pipeline_alarm_cleared", audience="system", span="health.pipeline",
+                  fields={"figure": name, "value": figures[name], "alarm": alarms[name]})
+        watch.over_alarm.discard(name)
+    watch.over_alarm |= set(over_alarm)
 
 
 async def _redis_reachable(watch: PipelineWatch) -> Optional[bool]:
@@ -138,8 +160,8 @@ async def _consumer_lag(watch: PipelineWatch) -> "int | str | None":
 
 async def _pending_depth(watch: PipelineWatch) -> "int | str":
     """Entries handed to a consumer and never acknowledged, or ``"unavailable"``. A replica that died
-    mid-batch shows here and nowhere else: its batch is neither lag nor a stale heartbeat on the
-    survivor."""
+    mid-batch shows here and in the warning past ``pending_alarm``: its batch is neither lag nor a stale
+    heartbeat on the survivor."""
     try:
         summary = await asyncio.wait_for(
             watch.redis.xpending(watch.stream, watch.group), timeout=PROBE_TIMEOUT_S)
