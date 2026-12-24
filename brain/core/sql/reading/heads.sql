@@ -113,8 +113,8 @@ CREATE FUNCTION core_head_fill_state() RETURNS TABLE (running boolean, filled bo
   SELECT EXISTS (SELECT 1 FROM public.core_setting s WHERE s.key = 'node_head_fill'), public.core_heads_filled(), (SELECT count(*) FROM public.head_fill_made m WHERE m.head),
          (SELECT count(*) FROM public.node n WHERE NOT EXISTS (SELECT 1 FROM public.node_head h WHERE h.node = n.id)) $$;
 
--- 500 at a time, fewer when their bodies are large, for about ms milliseconds. A record that is being written is left for the next call. The share lock keeps a record from being
--- deleted between its reading and its head. A call that finds none left writes the setting node_head_filled, and gives each kind whose Type
+-- 500 at a time, fewer when their bodies are large, for about ms milliseconds. A record that is being written is left for the next call. The
+-- share lock keeps a record from being deleted between its reading and its head. A call that finds none left writes the setting node_head_filled, and gives each kind whose Type
 -- lists fields to sort by its place in sort_kind (reading/index-fields.sql). Returns the heads it wrote.
 CREATE FUNCTION core_head_fill_more(ms numeric) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE t0 timestamptz := clock_timestamp(); c bigint := 0; i bigint; last uuid; none_left boolean := false;

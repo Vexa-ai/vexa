@@ -15,7 +15,7 @@
 --              neither retired nor ended.
 --              core_release_fit and core_release_marks answer what they answered
 -- Way back     a new step with core_erase_set, core_erase_self, core_apply_diff, core_release_fit and core_release_marks of step 119, and core_report.verify_report of step 119
--- from_sql: b37f45b3ec7a91c5
+-- from_sql: 9f420a5bf638aeaf
 -- compat_min: 56
 SET ROLE core_owner;
 

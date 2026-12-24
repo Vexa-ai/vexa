@@ -3,7 +3,7 @@ SET ROLE core_owner;
 
 -- ---- Who waits for whom
 -- Was this record made by the transaction that asks? Then nobody else can see it, link to it or have anything filed in it.
--- Nothing is recorded about a record before the write that makes it, so the first of its facts is enough for one that was there before,
+-- Nothing is recorded about a record before the write that creates it, so the first of its facts is enough for one that was there before,
 -- however many it has. Its creation is among the first few of a new one.
 CREATE FUNCTION core_made_here(n uuid) RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN

@@ -9,6 +9,7 @@ What a record remembers. The rules are in [`core/sql/records`](../../sql/records
 - `erase_kept.py`: what a package keeps for its books stays, with no link to the person who deleted themselves
 - `erase_sign_in.py`: a person's own delete takes their sign-in record and their budget
 - `erase_own_service.py`: erasing a person takes the records a service kept for them
+- `first_fact.py`: whether a record was made by the write that asks is read from its first fact, and is what its creation says
 - `filing.py`: writes that file only new records of their own go side by side; one that moves an older record goes alone
 - `group_keys.py`: a record in a group's names is made by a member only, and the group may change it
 - `history.py`: every change leaves who and when, written by the database; it is not skipped, changed or forged
