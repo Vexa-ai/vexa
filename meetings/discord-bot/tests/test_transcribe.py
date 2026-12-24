@@ -1,5 +1,9 @@
 """The transcription client over a real httpx client with a canned transport."""
 
+import json
+import re
+from pathlib import Path
+
 import httpx
 import pytest
 
@@ -84,3 +88,27 @@ async def test_a_customers_public_endpoint_is_called_at_the_checked_address():
     assert seen[0].url.host == "93.184.216.34"
     assert seen[0].headers["host"] == "stt.example"
     assert seen[0].extensions["sni_hostname"] == "stt.example"
+
+
+CONTRACT = Path(__file__).resolve().parents[2] / "shared" / "contracts" / "transcription.v1"
+
+
+@pytest.mark.parametrize("name", ["segments", "text-only", "empty"])
+async def test_it_sends_the_contracts_form_and_reads_its_answers(name):
+    answer = json.loads((CONTRACT / "golden" / f"Answer.{name}.json").read_text())
+    known = json.loads((CONTRACT / "transcription.schema.json").read_text())["$defs"]["Request"]["properties"]["fields"]
+    seen = []
+
+    def handler(req):
+        seen.append(req)
+        return httpx.Response(200, json=answer)
+
+    assert await transcribe(b"RIFF", url="http://stt", client=_client(handler), language="en") == answer["text"]
+    parts = {n.decode() for n in re.findall(rb'form-data; name="(\w+)"', seen[0].content)}
+    assert parts == {"file", "model", "language"} and parts - {"file"} <= set(known["properties"])
+
+
+async def test_a_busy_service_costs_the_utterance_and_not_the_bot():
+    busy = json.loads((CONTRACT / "golden" / "Error.busy.json").read_text())
+    client = _client(lambda _req: httpx.Response(busy["status"], json=busy["body"]))
+    assert await transcribe(b"RIFF", url="http://stt", client=client, log=lambda m: None) is None
