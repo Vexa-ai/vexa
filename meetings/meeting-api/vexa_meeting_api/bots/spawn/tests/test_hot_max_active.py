@@ -18,7 +18,6 @@ from vexa_meeting_api.bots.hot.fakes import FakeHotSource
 from vexa_meeting_api.bots.hot.hot_bots import HotBots
 from vexa_meeting_api.bots.lifecycle import meet_respawn
 from vexa_meeting_api.bots.spawn import admission_queue, request_bot
-from vexa_meeting_api.bots.spawn.errors import LeaveTimeRefused
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
 from vexa_meeting_api.bots.spawn.invocation import DEFAULT_MAX_ACTIVE_MS, PROCESS_DEADLINE_MARGIN_MS
 from vexa_meeting_api.bots.spawn.request_options import resolve_automatic_leave
@@ -123,12 +122,13 @@ async def test_the_smaller_of_the_caller_s_and_the_hot_one_applies(monkeypatch, 
     (None, 2 * HOUR, 3 * HOUR),                    # inside the deployment's 4 h, past the hot value
     (12 * HOUR, 6 * HOUR, 10 * HOUR),
 ])
-async def test_a_caller_s_time_over_the_hot_value_is_refused_and_names_it(monkeypatch, deployment_ms, hot, asked):
+async def test_a_caller_s_time_over_the_hot_value_is_held_to_it(monkeypatch, deployment_ms, hot, asked):
     if deployment_ms:
         monkeypatch.setenv("BOT_MAX_ACTIVE_MS", str(deployment_ms))
     _rollout(monkeypatch, capture={"maxActiveMs": hot})
-    with pytest.raises(LeaveTimeRefused, match=f"max_bot_time must be {hot} ms or less"):
-        await _start({"max_bot_time": asked})
+    env, meeting = await _start({"max_bot_time": asked, "max_time_left_alone": asked})
+    assert _cap(env) == meeting["data"]["max_bot_time"] == hot
+    assert meeting["data"]["leave_times_held"] == {"max_bot_time": hot, "max_time_left_alone": hot}
 
 
 async def _no_peak(repo, user_id, days):

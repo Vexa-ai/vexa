@@ -18,9 +18,8 @@ from vexa_meeting_api.bots.spawn.errors import AuthSessionBusy, MaxBotsExceeded,
 from vexa_meeting_api.bots.spawn.ports import MeetingRepo
 from vexa_meeting_api.bots.spawn.steps import (
     SpawnRequest, ask_authority, bot_invocation, bot_redis_url, bot_workload, chat_the_bot_can_use,
-    choose_hot_launch,
-    launch_workload, meeting_link, meeting_to_continue, meeting_token_seconds, refuse_busy_session, refuse_if_stopped,
-    refuse_longer_times,
+    choose_hot_launch, hold_leave_times, launch_workload, meeting_link, meeting_to_continue, meeting_token_seconds,
+    refuse_busy_session, refuse_if_stopped,
     resolve_bot_account, run_facts, seat_cap, sign_in, started_response, take_seat, tear_down_if_stopped,
     transcription_backend, transcription_language,
 )
@@ -41,7 +40,7 @@ async def request_bot(repo: MeetingRepo, runtime: RuntimeClient, *, authority: A
     ask = ask.checked()
     link = await meeting_link(ask)
     hot = await choose_hot_launch(repo, ask)
-    refuse_longer_times(ask, hot)
+    ask, leave_times_held = hold_leave_times(ask, hot)
     context = await identity.fetch_bot_context(ask.user_id)
     cap = await seat_cap(repo, ask, context)
     backend = await transcription_backend(identity.transcription_from_context(context),
@@ -62,7 +61,8 @@ async def request_bot(repo: MeetingRepo, runtime: RuntimeClient, *, authority: A
     # Write. The row and its session are there before the workload: the bot's callbacks and uploads find
     # their meeting by the session, whatever becomes of the call to the runtime.
     facts = run_facts(ask, language=language, provider=backend.provider, authority=admitted.record,
-                      signed_in=signed_in, hot=hot, bot_context=context, chat_unavailable=chat_unavailable)
+                      signed_in=signed_in, hot=hot, bot_context=context, chat_unavailable=chat_unavailable,
+                      leave_times_held=leave_times_held)
     seat = await take_seat(repo, runtime, ask, facts, session_uid=session_uid, stored_url=link.stored, cap=cap,
                            reused=reused, account_full=admitted.account_full, bot_context=context)
     if seat.queued:

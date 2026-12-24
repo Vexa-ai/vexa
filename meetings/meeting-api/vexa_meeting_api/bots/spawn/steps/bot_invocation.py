@@ -9,8 +9,8 @@ from vexa_meeting_api.bots.spawn.invocation import (
     build_invocation, build_workload_spec, max_active_env, mint_meeting_token, token_seconds,
 )
 from vexa_meeting_api.bots.spawn.meeting_host import allowance_entries
-from vexa_meeting_api.bots.spawn.request_options import lobby_budget_ms
 from vexa_meeting_api.bots.spawn.steps.hot_choice import HotChoice
+from vexa_meeting_api.bots.spawn.steps.leave_times import leave_times
 from vexa_meeting_api.bots.spawn.steps.meeting_url import MeetingLink
 from vexa_meeting_api.bots.spawn.steps.sign_in import SignIn
 from vexa_meeting_api.bots.spawn.steps.spawn_request import SpawnRequest
@@ -26,8 +26,7 @@ def meeting_token_seconds(ask: SpawnRequest, hot: HotChoice) -> int:
     configured = int(os.getenv("MEETING_TOKEN_TTL_SECONDS") or DEFAULT_MEETING_TOKEN_TTL_SECONDS)
     if ask.no_page:         # a call and a voice note end by limits of their own
         return configured
-    leave = ask.automatic_leave or {"waitingRoomTimeout": lobby_budget_ms()}
-    return token_seconds(leave, hot.max_active_ms, configured, _host_wait_ms(ask.platform, hot))
+    return token_seconds(leave_times(ask), hot.max_active_ms, configured, _host_wait_ms(ask.platform, hot))
 
 
 def _host_wait_ms(platform: str, hot: HotChoice) -> int:
@@ -64,8 +63,7 @@ def bot_invocation(ask: SpawnRequest, *, meeting_id: int, session_uid: str, redi
         chat_stop_words=None if ask.no_browser else ask.chat_stop_words,
         meeting_host_allow=None if ask.no_page else (allowance_entries() or None),
         # no everyoneLeftTimeout unless the caller set one: the bot has its own default for silence
-        automatic_leave=None if ask.no_page else (
-            ask.automatic_leave or {"waitingRoomTimeout": lobby_budget_ms()}),
+        automatic_leave=None if ask.no_page else leave_times(ask),
         transcribe_enabled=ask.transcribe_enabled,
         transcription_tier=ask.transcription_tier,
         language=language["language"],
@@ -90,7 +88,7 @@ def bot_workload(ask: SpawnRequest, row: dict, *, session_uid: str, invocation: 
         invocation=invocation,
         callback_url=f"{_meeting_api(ask)}/runtime/callback",
         # beside the invocation, never inside it: an older bot ignores a variable it does not know
-        extra_env={**hot.env, **({} if ask.no_page else max_active_env(ask.automatic_leave, hot.max_active_ms))},
+        extra_env={**hot.env, **({} if ask.no_page else max_active_env(ask.automatic_leave))},
         avoid_nodes=ask.avoid_nodes,
         user_id=None if room_bot else ask.user_id,
     )

@@ -4,8 +4,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Optional
 
-from vexa_meeting_api.bots.spawn.invocation import max_bot_time_ms
+from vexa_meeting_api.bots.spawn.invocation import MAX_BOT_TIME
 from vexa_meeting_api.bots.spawn.steps.hot_choice import HotChoice
+from vexa_meeting_api.bots.spawn.steps.leave_times import recorded_leave_times
 from vexa_meeting_api.bots.spawn.steps.sign_in import BOT_ACCOUNT_PREFIX, SignIn
 from vexa_meeting_api.bots.spawn.steps.spawn_request import SpawnRequest
 
@@ -21,12 +22,13 @@ class RunFacts:
     respawn_block: Optional[dict] = None    # the Meet respawn budget a qualifying first start begins with
     hot_record: Optional[dict] = None       # which hot variant this launch is
     hot_used: Optional[dict] = None         # what the row remembers of that variant
-    hot_max_active_ms: Optional[int] = None  # the longest time in the meeting it gives this launch
     chat_unavailable: Optional[list] = None  # what the request asked for in the chat and this bot cannot do
+    leave_times_held: Optional[dict] = None  # the leave times that were shortened, with the value that applies
 
 
 def run_facts(ask: SpawnRequest, *, language: dict, provider: Optional[str], authority: dict, signed_in: SignIn,
-              hot: HotChoice, bot_context: dict, chat_unavailable: Optional[list] = None) -> RunFacts:
+              hot: HotChoice, bot_context: dict, chat_unavailable: Optional[list] = None,
+              leave_times_held: Optional[dict] = None) -> RunFacts:
     """The run's facts, with the Meet respawn budget when this first start may have one."""
     respawn = _respawn()
     block = None
@@ -37,7 +39,7 @@ def run_facts(ask: SpawnRequest, *, language: dict, provider: Optional[str], aut
                                       account_choice=ask.bot_account_choice)
     return RunFacts(language=language, provider=provider, authority=authority, signed_in=signed_in,
                     respawn_block=block, hot_record=hot.record, hot_used=hot.used,
-                    hot_max_active_ms=hot.max_active_ms, chat_unavailable=chat_unavailable or None)
+                    chat_unavailable=chat_unavailable or None, leave_times_held=leave_times_held or None)
 
 
 def new_row(ask: SpawnRequest, facts: RunFacts, constructed_url: Optional[str]) -> dict:
@@ -53,8 +55,12 @@ def new_row(ask: SpawnRequest, facts: RunFacts, constructed_url: Optional[str]) 
         data["call"] = dict(ask.call_data)
     if ask.is_voice_note:
         data["voice_note"] = {"max_duration_sec": ask.voice_note_max_sec}
-    if (longest := _longest(ask, facts)) is not None:
+    if not ask.no_page:
+        data["leave_times"] = recorded_leave_times(ask)
+    if (longest := _longest(ask)) is not None:
         data["max_bot_time"] = longest
+    if facts.leave_times_held:
+        data["leave_times_held"] = facts.leave_times_held
     if facts.provider is not None:
         data["transcription_provider"] = facts.provider
     data["service_authority"] = facts.authority
@@ -81,9 +87,9 @@ def new_row(ask: SpawnRequest, facts: RunFacts, constructed_url: Optional[str]) 
     return data
 
 
-def _longest(ask: SpawnRequest, facts: RunFacts) -> Optional[int]:
+def _longest(ask: SpawnRequest) -> Optional[int]:
     """The longest time in the meeting that applies to a caller who set one (ms), told back on the row."""
-    return None if ask.no_page else max_bot_time_ms(ask.automatic_leave, facts.hot_max_active_ms)
+    return None if ask.no_page else (ask.automatic_leave or {}).get(MAX_BOT_TIME)
 
 
 def _webhook(ask: SpawnRequest) -> dict:
@@ -110,7 +116,9 @@ def continued_row(ask: SpawnRequest, facts: RunFacts, reused: dict) -> dict:
         "bot_account_id": facts.signed_in.bot_account_id,
         "bot_account_verified_at": facts.signed_in.bot_account_verified_at,
         "voice_agent_enabled": True if ask.voice_agent_enabled else None,
-        "max_bot_time": _longest(ask, facts),
+        "leave_times": recorded_leave_times(ask),
+        "max_bot_time": _longest(ask),
+        "leave_times_held": facts.leave_times_held,
         "chat_unavailable": facts.chat_unavailable,
         "bot_hot": facts.hot_record,
         "bot_hot_ran": None,
@@ -133,9 +141,11 @@ def continued_row(ask: SpawnRequest, facts: RunFacts, reused: dict) -> dict:
 
 def respawned_row(ask: SpawnRequest, facts: RunFacts, respawn_of: dict) -> dict:
     """The change to a row whose bot is started again: this run's admission, account and hot choice."""
-    patch: dict[str, Any] = {"service_authority": facts.authority}
-    if (longest := _longest(ask, facts)) is not None:
+    patch: dict[str, Any] = {"service_authority": facts.authority, "leave_times": recorded_leave_times(ask)}
+    if (longest := _longest(ask)) is not None:
         patch["max_bot_time"] = longest
+    if facts.leave_times_held:
+        patch["leave_times_held"] = facts.leave_times_held
     if facts.chat_unavailable or "chat_unavailable" in (respawn_of.get("data") or {}):
         patch["chat_unavailable"] = facts.chat_unavailable
     if facts.signed_in.bot_account_id:

@@ -42,16 +42,6 @@ class ChatConsentRefused(Exception):
             "leave them out, or ask for a guest bot with bot_account \"none\" where the server allows one")
 
 
-class LeaveTimeRefused(Exception):
-    """A time in ``automatic_leave`` longer than this server allows — HTTP 422, naming the field and the limit.
-
-    A caller must not believe the bot stays longer than it will. Raised before anything is written."""
-
-    def __init__(self, field: str, limit_ms: int) -> None:
-        super().__init__(f"automatic_leave.{field} must be {limit_ms} ms or less: the longest time this server "
-                         f"allows")
-
-
 class AuthSessionBusy(Exception):
     """A second concurrent authenticated spawn against the SAME stored session — HTTP 409.
 

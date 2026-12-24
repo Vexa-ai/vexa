@@ -280,8 +280,6 @@ MAX_ACTIVE_ENV = "BOT_MAX_ACTIVE_MS"
 DEFAULT_MAX_ACTIVE_MS = 4 * 60 * 60 * 1000
 #: How long after its longest active time a bot still running is ended by its own process deadline.
 PROCESS_DEADLINE_MARGIN_MS = 30 * 60 * 1000
-#: The bot's timers hold 2^31-1 ms, the process deadline's too; a longer one would fire at once.
-MAX_BOT_TIME_CEILING_MS = 2**31 - 1 - PROCESS_DEADLINE_MARGIN_MS
 #: Room for a pod to be placed and started, and for the bot to reach the waiting room.
 START_ROOM_MS = 15 * 60 * 1000
 #: The longest a caller's own leave timer may be. Each of them lengthens the life of the bot's credentials.
@@ -293,27 +291,21 @@ def deployment_max_active_ms() -> int:
     return int(settings.number(MAX_ACTIVE_ENV, DEFAULT_MAX_ACTIVE_MS))
 
 
-def max_bot_time_ms(automatic_leave: Optional[dict], hot_ms: Optional[int] = None) -> Optional[int]:
-    """The ``max_bot_time`` that applies: the caller's, held to ``hot_ms`` (the hot value of this launch) when
-    there is one, else to the deployment's. None when the caller set none. Asked at every start, so a queued or
-    repeated one follows the values of that moment."""
-    asked = (automatic_leave or {}).get(MAX_BOT_TIME)
-    return min(asked, hot_ms or deployment_max_active_ms(), MAX_BOT_TIME_CEILING_MS) if asked else None
-
-
-def max_active_env(automatic_leave: Optional[dict], hot_ms: Optional[int] = None) -> dict[str, str]:
+def max_active_env(automatic_leave: Optional[dict]) -> dict[str, str]:
     """``max_bot_time`` as the bot reads it, for its workload's environment. Empty when the caller set none:
     the runtime gives every bot the deployment's own value, and the hot value travels in the launch document."""
-    applies = max_bot_time_ms(automatic_leave, hot_ms)
+    applies = (automatic_leave or {}).get(MAX_BOT_TIME)
     return {MAX_ACTIVE_ENV: str(applies)} if applies else {}
 
 
 def token_seconds(automatic_leave: Optional[dict], hot_ms: Optional[int], configured: int, host_wait_ms: int = 0) -> int:
     """How long the MeetingToken of a launch lives: ``configured``, the deployment's, and no less than the bot can
-    run: its start, the wait for a host (``host_wait_ms``), the waiting room, the time in the meeting (raised as the bot raises it, a minute past its
-    longest leave timer) and its process deadline. ``hot_ms`` is the launch's hot longest active time."""
+    run: its start, the wait for a host (``host_wait_ms``), the waiting room, the time in
+    the meeting (raised as the bot raises it, a minute past its longest leave timer) and its process deadline.
+    ``hot_ms`` is the launch's hot longest active time. The times are already held to the limit
+    (``steps.leave_times``)."""
     leave = {k: v for k, v in (automatic_leave or {}).items() if k != MAX_BOT_TIME}
-    active = max(max_bot_time_ms(automatic_leave, hot_ms) or hot_ms or deployment_max_active_ms(),
+    active = max((automatic_leave or {}).get(MAX_BOT_TIME) or hot_ms or deployment_max_active_ms(),
                  max(leave.values(), default=0) + 60_000)
     run_ms = START_ROOM_MS + host_wait_ms + leave.get("waitingRoomTimeout", 0) + active + PROCESS_DEADLINE_MARGIN_MS
     return max(configured, math.ceil(run_ms / 1000))
