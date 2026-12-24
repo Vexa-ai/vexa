@@ -1,1 +1,0 @@
-- **A busy API no longer signs you out of the dashboard.** Only a refused key ends the sign-in; an overloaded or failing API keeps it.

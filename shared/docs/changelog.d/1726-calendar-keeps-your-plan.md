@@ -1,1 +1,0 @@
-- **A calendar event no longer moves a meeting you planned by hand for another day (#1726).** When both use one meeting link, your plan keeps its time and its bot, and the event is listed as waiting for the link until your plan is over. A plan for the event's own time is still joined with it. See [Calendar sync](/how-to/calendar-sync).

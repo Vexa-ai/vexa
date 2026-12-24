@@ -1,1 +1,0 @@
-- **A new time you set on a meeting from your calendar is kept (#1726).** Calendar sync no longer puts the old time back, also for a time later than the event's. When the event itself moves in the calendar, the meeting follows it again. See [Calendar sync](/how-to/calendar-sync).

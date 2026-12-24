@@ -2,4 +2,4 @@
 
 `node shared/checks/release/version.mjs set <version>` writes it from the repository's VERSION file. Not edited by hand.
 """
-VERSION = "0.15.2"
+VERSION = "0.15.3"

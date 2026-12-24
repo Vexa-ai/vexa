@@ -1,1 +1,0 @@
-- **A Teams bot reads its microphone button before it mutes.** The mute shortcut is a toggle; it is no longer pressed on a microphone that is already off.

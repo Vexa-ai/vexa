@@ -1,1 +1,0 @@
-- **Health shows a failing speech service.** `/health` reports transcription as misconfigured when the speech service answers a test recording with an HTTP 5xx. Bots are still accepted. See [Custom STT](/how-to/custom-stt).

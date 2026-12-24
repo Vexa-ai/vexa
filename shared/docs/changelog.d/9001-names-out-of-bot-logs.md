@@ -1,1 +1,0 @@
-- **Capture and chat log lines carry no names and no words.** What the bot logs while it reads speakers, captions and chat says how many characters or which numbered person, never the name or the text. The transcription step, and a bot in a call held in a LiveKit room, still name speakers in their own log lines.
