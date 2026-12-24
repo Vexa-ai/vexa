@@ -243,7 +243,7 @@ What that means in practice:
 
 Full review page: [Security & compliance](https://docs.vexa.ai/security-compliance) in the docs.
 
-> Regulated banks and Fortune-500s run Vexa with no egress on their own OpenShift and local LLMs today.
+> Vexa can run on your own infrastructure, with self-hosted speech-to-text and your own LLM.
 
 ---
 

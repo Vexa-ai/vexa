@@ -218,7 +218,7 @@ r3 = wait(lambda: runs(a3), 60)
 C.add("W3 refused: run_as may not change the target", r3 and r3[0]["body"]["state"] == "refused", r3)
 C.add("W3 and nothing was written on it", not facts(locked, lambda f: f["body"].get("kind") == "x"))
 
-# ---- a chain has no length limit (2 Dec 2026; it stopped at depth 3 before): six automations in a row all run ------------
+# ---- a chain has no length limit: six automations in a row all run ------------
 ids = []
 for i in range(6):
     a, idn = automation("chain%d" % i, {"trigger": {"on": "create", "kind": "K%d" % i},

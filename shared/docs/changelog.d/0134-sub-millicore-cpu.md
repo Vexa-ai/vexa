@@ -1,0 +1,1 @@
+- **A sub-millicore CPU size is refused at boot.** `RUNTIME_BOT_CPU` between 0 and 0.001 would have declared a `0m` Pod; the runtime now does not start with it.

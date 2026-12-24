@@ -1,8 +1,7 @@
 /**
  * Google Meet refusing the knock itself — "You can't join this video call".
  *
- * Reproduced on the join harness (29 Oct 2026), seen in production and in a self-hosted
- * log: Meet answers one of two calls with HTTP 403 (gRPC PERMISSION_DENIED,
+ * Meet answers one of two calls with HTTP 403 (gRPC PERMISSION_DENIED,
  * "The caller does not have permission"):
  *   - `MeetingSpaceService/ResolveMeetingSpace`, ~3.5 s after the lobby loads, before any click;
  *   - `MeetingDeviceService/CreateMeetingDevice`, right after "Ask to join" / "Join now".
@@ -14,10 +13,8 @@
  * Before this module the bot read that screen's button as the waiting room (#471), reported
  * `awaiting_admission`, and polled a page with nothing behind it for its whole lobby budget.
  *
- * The 403 is FLAKY on Google's side, not deterministic: on the harness (our own Meet rooms,
- * 29 Oct 16:18-16:52Z) 9 of 22 knocks that reached the click were refused, and every refused bot got
- * through on its second or third knock (same room, same browser). In prod (31 Oct-1 Nov) refusals came
- * in runs: three knocks seconds apart were all refused, while a fresh bot a minute later got in. So the
+ * The 403 is FLAKY on Google's side, not deterministic: a refused bot can get through on a later knock
+ * in the same room and browser, and refusals can come in runs of a few knocks seconds apart. So the
  * bot re-knocks a bounded number of times with growing waits and a fresh guest state, and when Meet
  * keeps refusing it fails with a typed `denial` whose message names the refusal — never a lobby wait,
  * never "nobody admitted the bot".
@@ -43,11 +40,10 @@ export interface GoogleKnockConfig {
 
 /**
  * This launch's knock settings: join_policy `google_meet.maxKnocks`, `reknockBackoffMs`,
- * `reknockWipe` (policy.ts holds their defaults and bounds). Meet's refusal is independent per knock
- * (join matrix, 2 Nov 2026: ~48% of knocks refused on the test host, ~64% in prod, no difference by node,
- * egress IP, image or fresh browser), so the knock count is the lever: at 64%, 3 knocks fail 26% and
- * 10 knocks fail ~1%. The default adds no wait between knocks: the re-knock itself (navigate, fill,
- * click) takes ~11 s, and longer waits plus the wipe did worse in that matrix (13 of 20 in vs 15 of 20).
+ * `reknockWipe` (policy.ts holds their defaults and bounds). Meet's refusal is independent per knock and
+ * does not depend on the address, the image or a fresh browser, so the knock count is the lever: each
+ * further knock lowers the chance that all are refused. The default adds no wait between knocks: the
+ * re-knock itself (navigate, fill, click) takes ~11 s, and longer waits plus the wipe did not help.
  */
 export function googleKnockConfig(policy: GoogleMeetJoinPolicy = joinPolicy().google_meet): GoogleKnockConfig {
   return { maxKnocks: policy.maxKnocks, backoffMs: policy.reknockBackoffMs, wipe: policy.reknockWipe, maxRequests: policy.maxRequests };

@@ -1,9 +1,8 @@
 """#809 — a Redis outage must not become a full core-API outage.
 
-Incident (hosted prod, 2026-07-19 ~03:00-03:45 UTC): an LKE node recycle wedged the Redis RWO
-volume for ~40 min. The prepared direction: meeting-api starts WITHOUT Redis, the shared /health
+The case: a Redis outage of 40 minutes. meeting-api starts WITHOUT Redis, the shared /health
 probe stays 200 (readiness true) so the DB-backed reads keep serving, /health reports Redis
-HONESTLY as an unreachable component (the incident's /health read "ok" the whole time), and a
+HONESTLY as an unreachable component (a /health that reads "ok" hides the outage), and a
 genuinely Redis-dependent write (DELETE /bots) fails NARROWLY (503) rather than as an opaque 500.
 
 No live meeting, no server: a ``_DeadRedis`` raises ``ConnectionError`` on every command, exactly

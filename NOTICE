@@ -7,8 +7,8 @@ Third-party notices
 -------------------
 
 Each dependency below is used unmodified and installed from its public
-registry; none of its source is vendored into this repository (the one
-vendored third-party file is described next). The licence
+registry; none of its source is vendored into this repository (the
+third-party code that is in the tree is described next). The licence
 of every npm and Python dependency is checked by gate:licenses, with the
 weak-copyleft exceptions recorded in license-exceptions.json. On the npm
 side that is the pnpm workspace and every project that installs from its
@@ -24,6 +24,14 @@ contributors, licensed under the Apache License, Version 2.0. Vexa added one
 rule (allowing user namespaces for meeting bots' browser sandbox); the file
 says so. Its licence text is shared/docs/licenses/moby-profiles.LICENSE.txt, and travels
 beside it as seccomp-userns.LICENSE.txt.
+
+The Discord voice receive code in
+meetings/discord-bot/src/discord_bot/dave_voice/ is ported from
+https://github.com/rennf93/discord-vexa-bridge (dave_voice/) by
+Renzo Franceschini, under a written Apache-2.0 license grant from its
+author for in-tree contribution to Vexa (vexa-ai/vexa#875). The upstream
+repository itself remains AGPL-3.0-or-later; the grant covers only the
+in-tree copy. Each file there names its origin.
 
 python-dateutil (flows, meeting-api, runtime) is licensed under the Apache
 License 2.0 for contributions made after 2017-12-01 and under the
