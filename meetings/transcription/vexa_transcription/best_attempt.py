@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from typing import Any, Optional
 
 from fastapi import HTTPException
@@ -22,7 +23,8 @@ async def best_attempt(transcriber: Transcriber, audio: Any, decoding: DecodingS
                        min_silence_ms: Optional[str]) -> dict:
     """The answer's body, from the first attempt that is silence or is believed. When none is, the last one
     is returned as it is, so the caller still has text to judge. `time_limit_s` covers all attempts
-    together; past it the answer is 504 and the slot is free."""
+    together; past it the answer is 504, the slot is free, and the model stops once the piece it is decoding is done."""
+    deadline = time.monotonic() + time_limit_s
     asked = float(temperature) if temperature else 0.0
     options = {
         "language": language,
@@ -36,7 +38,7 @@ async def best_attempt(transcriber: Transcriber, audio: Any, decoding: DecodingS
 
     async def first_believed() -> dict:
         for t in TEMPERATURES if decoding.temperature_fallback else (asked,):
-            attempt = await transcriber.attempt(audio, decoding, temperature=t, **options)
+            attempt = await transcriber.attempt(audio, decoding, temperature=t, deadline=deadline, **options)
             if is_silence(attempt, decoding):
                 logger.info(f"Detected silence (temp={t})")
                 return _answer(attempt, [])
