@@ -34,7 +34,7 @@ export async function wireBrowserMeeting(inv: Invocation, env: NodeJS.ProcessEnv
   const { plane, telemetry, health, language } = parts;
   const upload = inv.recordingEnabled ? createBotRecordingSink({ inv, log: (m) => console.log(`[bot] ${m}`) }) : undefined;
   let recorded = false;
-  const recording = upload && { ...upload, chunk: ((...c) => { recorded = true; upload.chunk(...c); }) as typeof upload.chunk };
+  const recording = upload && { ...upload, chunk: ((...c) => { if (seat?.moving()) return; recorded = true; upload.chunk(...c); }) as typeof upload.chunk };
   const codecs: Array<CodecSeen | undefined> = [];
   let seat: TeamsSeat | undefined;
   let session: BrowserSession | null = null;
@@ -133,21 +133,21 @@ function livePipelineFor(
   codecs: Array<CodecSeen | undefined>,
   seat?: TeamsSeat,
 ): Pipeline {
-  const attachCapture = (): Promise<() => Promise<void>> => {
+  const attachCapture = (on: BrowserSession['page']): Promise<() => Promise<void>> => {
     const nth = codecs.push(undefined) - 1;
-    return startCaptureBridge(page, inv, engine, telemetry.sink, chat.onLine, health.activity, health.retainedContext,
+    return startCaptureBridge(on, inv, engine, telemetry.sink, chat.onLine, health.activity, health.retainedContext,
       (source, obs) => { codecs[nth] = codecSeen(source, obs) ?? codecs[nth]; });
   };
   return createLivePipeline({
     // The chat notice goes out once capture, and so the chat reader, is up.
     startCapture: async () => {
-      const stop = await (seat ? seat.startCapture(attachCapture) : attachCapture());
+      const stop = await (seat ? seat.startCapture(attachCapture) : attachCapture(page));
       chat.announce();
       return stop;
     },
     startRecording: recording ? async () => {
-      const attach = () => startRecording(page, inv, recording);
-      const stopAudio = await (seat ? seat.startRecording(attach) : attach());
+      const attach = (on: BrowserSession['page']) => startRecording(on, inv, recording);
+      const stopAudio = await (seat ? seat.startRecording(attach) : attach(page));
       if (!wantsVideoCapture(inv)) return stopAudio;
       let stopVideo: (() => Promise<void>) | undefined;
       try { stopVideo = startVideoRecording(inv, { log: (m) => console.log(`[bot] ${m}`) }); }

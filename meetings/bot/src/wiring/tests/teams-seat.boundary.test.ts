@@ -112,11 +112,11 @@ async function main(): Promise<void> {
     const codecOn = () => seat.page.evaluate('window.__codecOn') as Promise<boolean>;
     await sleep(500);
     check('the first page reads its config with the codec off', await codecOn() === false);
-    const stopCapture = await seat.startCapture(() => {
+    const stopCapture = await seat.startCapture((on) => {
       const nth = codecs.push(undefined) - 1;
-      return startCaptureBridge(seat.page, inv, lane, undefined, undefined, heard, undefined, (s, o) => { codecs[nth] = codecSeen(s, o) ?? codecs[nth]; });
+      return startCaptureBridge(on, inv, lane, undefined, undefined, heard, undefined, (s, o) => { codecs[nth] = codecSeen(s, o) ?? codecs[nth]; });
     });
-    const stopRecording = await seat.startRecording(() => startRecording(seat.page, inv, sink));
+    const stopRecording = await seat.startRecording((on) => startRecording(on, inv, sink));
     check('the first page: no stream, no sound, nothing recorded', frames === 0 && chunks.length === 0 && activity.snapshot().firstTrackAt === undefined);
     check('it enters again and is let in', await until(20_000, () => seat.secondEntry()?.outcome === 'let_in'), seat.secondEntry());
     check('sound comes from the second page', await until(15_000, () => frames > 0 && activity.snapshot().firstRemoteAudioAt !== undefined), frames);

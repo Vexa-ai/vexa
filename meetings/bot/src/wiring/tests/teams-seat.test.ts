@@ -41,7 +41,12 @@ function setup() {
     waitMs: 45_000, first: page('one'), driver: driver('one'), openPage: async () => page('two'), driverFor: () => driver('two'),
     snapshot: () => activity.snapshot(), recorded: () => false, log: (m) => statuses.push(m) });
   const on = () => (seat.page as unknown as { whoami(): string }).whoami();
-  const part = (name: string) => async () => { const id = on(); events.push(`${id}: ${name} on`); return async () => { events.push(`${id}: ${name} off`); }; };
+  // The page is asked who it is again at the stop: a part that was given the page in use would stop on the second.
+  const part = (name: string) => async (given: Page) => {
+    const who = () => (given as unknown as { whoami(): string }).whoami();
+    events.push(`${who()}: ${name} on`);
+    return async () => { events.push(`${who()}: ${name} off${seat.moving() ? ' (moving)' : ''}`); };
+  };
   const seconds = async (n: number) => {
     for (let i = 0; i < n; i++) {
       activity.observeStreamPresence?.(0, false, 0); activity.observeRosterScan?.({ participants: 2, named: 2, selfSeen: true }); activity.observeOtherSpeaking?.();
@@ -67,7 +72,8 @@ const main = async () => {
     check('a crash of the waiting page does not end the meeting', crashes === 0);
     await s.answer('admitted');
     check('let in: the first page is unwatched, stops and leaves before the second listens', s.events.slice(4).join()
-      === 'one: unwatched,two: watched,one: recorder off,one: capture off,one: gone,two: capture on,two: recorder on', s.events.slice(4));
+      === 'one: unwatched,two: watched,one: recorder off (moving),one: capture off (moving),one: gone,two: capture on,two: recorder on', s.events.slice(4));
+    check('the move is over once the second page records', !s.seat.moving());
     check('… what kept the page now works on the second', s.on() === 'two');
     s.removed.one(); s.crash.one();
     check('the first page’s own end is neither a removal nor a crash', ended === 0 && crashes === 0);
@@ -103,6 +109,18 @@ const main = async () => {
     check('the bot is stopped while the second request waits: no page is left behind', s.on() === 'one'
       && s.events.includes('two: gone') && s.events.at(-1) === 'one: leaves' && !s.events.includes('two: capture on')
       && s.seat.secondEntry()?.outcome === 'meeting_ended', s.events);
+    mock.timers.reset();
+  }
+  {
+    const s = setup();
+    s.activity.ready();
+    await s.seat.startCapture(async (page) => { await s.part('capture')(page); return () => new Promise<void>(() => {}); });
+    s.seat.join.onRemoval(() => {});
+    await s.seconds(50);
+    await s.answer('admitted');
+    check('a first page that no longer answers is waited for', !s.events.includes('one: gone') && s.seat.moving(), s.events);
+    mock.timers.tick(3000); await settle();
+    check('… but not for long', s.events.slice(-2).join() === 'one: gone,two: capture on' && !s.seat.moving(), s.events);
     mock.timers.reset();
   }
 

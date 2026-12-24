@@ -13,6 +13,11 @@ import type { RemoteAudioActivitySnapshot } from '../orchestrator/aloneness/acti
 import type { JoinDriver, JoinOutcome } from '../orchestrator/ports.js';
 
 type Stop = () => Promise<void>;
+/** Starts a part on the page given, and returns what stops it there. */
+type Attach = (page: Page) => Promise<Stop>;
+
+/** The longest wait for a part to stop on the page the bot leaves: that page closes anyway. */
+const HALT_LIMIT_MS = 3000;
 
 export interface TeamsSeat {
   /** Stands for the page in use, for whatever keeps a page for the whole meeting. */
@@ -20,9 +25,12 @@ export interface TeamsSeat {
   /** The driver of the page in use. */
   join: JoinDriver;
   /** Start capture now, and again on the second page. The watch for a missing stream starts with it. */
-  startCapture(attach: () => Promise<Stop>): Promise<Stop>;
+  startCapture(attach: Attach): Promise<Stop>;
   /** The same for the recorder. */
-  startRecording(attach: () => Promise<Stop>): Promise<Stop>;
+  startRecording(attach: Attach): Promise<Stop>;
+  /** True while the bot leaves its first page. What that page's recorder still sends belongs to no recording: the
+   *  second page's recorder starts one from its first chunk. */
+  moving(): boolean;
   /** The page in use crashed. A crash of a page the bot has left, or was not let in on yet, is not one. */
   onCrash(cb: () => void): void;
   secondEntry(): SecondEntryReport | undefined;
@@ -46,11 +54,21 @@ export function createTeamsSeat(options: {
   let driver = options.driver;
   let crashed: (() => void) | undefined;
   let removal: { cb: () => void; stop: () => void } | undefined;
-  const capture: { attach?: () => Promise<Stop>; stop?: Stop } = {};
-  const recorder: { attach?: () => Promise<Stop>; stop?: Stop } = {};
+  let moving = false;
+  const capture: { attach?: Attach; stop?: Stop } = {};
+  const recorder: { attach?: Attach; stop?: Stop } = {};
 
-  const start = async (part: typeof capture): Promise<void> => { if (part.attach) part.stop = await part.attach(); };
+  const start = async (part: typeof capture): Promise<void> => { if (part.attach) part.stop = await part.attach(inUse.current()); };
   const halt = async (part: typeof capture): Promise<void> => { const stop = part.stop; part.stop = undefined; await stop?.(); };
+  /** Stop a part on the page being left, which may be gone or no longer answer. */
+  const haltLeft = async (part: typeof capture): Promise<void> => {
+    let limit: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      halt(part).catch(() => { /* the page is gone */ }),
+      new Promise<void>((resolve) => { limit = setTimeout(resolve, HALT_LIMIT_MS); }),
+    ]);
+    clearTimeout(limit);
+  };
   const watchCrash = (page: Page): void => { page.on('crash', () => { if (inUse.current() === page) crashed?.(); }); };
   const watchRemoval = (cb: () => void): void => {
     // A check under way when the watch is stopped may still answer: the first page's own leave is not a removal.
@@ -60,18 +78,20 @@ export function createTeamsSeat(options: {
   };
 
   const moveTo = async (page: Page, next: JoinDriver): Promise<void> => {
+    moving = true;
     const left = driver;
     const watched = removal?.cb;
     removal?.stop();
     inUse.use(page);
     driver = next;
     if (watched) watchRemoval(watched);
-    // Both evaluate on the first page, by the handles they were started with.
-    await halt(recorder).catch(() => { /* the first page may be gone */ });
-    await halt(capture).catch(() => { /* the first page may be gone */ });
+    // Each was started with the first page itself, not with the page in use, and so stops there.
+    await haltLeft(recorder);
+    await haltLeft(capture);
     const gone = left.withdraw('second_entry').catch(() => { /* best-effort: withdraw closes the page */ });
     try { await start(capture); } catch (e) { log(`capture did not start on the second page: ${String(e)}`); }
     await gone;
+    moving = false;
     try { await start(recorder); } catch (e) { log(`the recorder did not start on the second page: ${String(e)}`); }
   };
 
@@ -124,6 +144,7 @@ export function createTeamsSeat(options: {
       await start(recorder);
       return () => halt(recorder);
     },
+    moving: () => moving,
     onCrash(cb) { crashed = cb; },
     secondEntry: () => entry.report(),
   };
