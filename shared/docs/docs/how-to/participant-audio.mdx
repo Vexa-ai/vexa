@@ -63,7 +63,7 @@ if something is missing by then, it joins without the sound, and your server get
 
 The bot connects, both sides prove they hold the secret, and only then does it send anything. Text messages describe the
 streams; binary messages carry the sound: 16-bit mono at 16 kHz with a 16-byte header. Each message and byte is in the
-[`participant-audio.v1` contract](https://github.com/Vexa-ai/vexa/tree/main/meetings/shared/contracts/participant-audio.v1).
+[`participant-audio.v1` contract](https://github.com/Vexa-ai/vexa/tree/v0.15.1/meetings/shared/contracts/participant-audio.v1).
 
 - A stream keeps its number and its `participant_id` for the whole meeting. The id means nothing in another meeting.
 - `attribution: "person"` is one participant. `attribution: "unattributed"` is a track whose speaker is not known at
@@ -93,7 +93,8 @@ service and the bot image are of a version that has it.
 
 Switch it off again before you go back to an earlier version. New requests are then refused with `422`, and a bot that was
 queued or is restarted joins without the sound. A bot already in a meeting goes on sending until it leaves; stop it to end
-the sound at once.
+the sound at once. Before you go back to 0.15.0 or older, delete the saved addresses too: those versions show the secret when
+an administrator reads an account.
 
 ## A receiver
 

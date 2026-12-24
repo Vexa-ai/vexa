@@ -32,7 +32,7 @@ proof the bot stops trying for that meeting. Later messages from the receiver ar
 |---|---|
 | `hello` | first after the proof: the meeting and the sound format |
 | `stream_opened` | a stream begins, or is stated again after a reconnect; the same `stream` number is the same stream. After a reconnect, a stream that is not stated again has ended |
-| `stream_named` | a stream got its name, or a corrected one |
+| `stream_named` | a stream got its name, or a corrected one. Not sent for Google Meet, where a stream with a participant has its name from the start |
 | `stream_closed` | no more sound comes on this stream: somebody asked not to be sent (`participant_refused`), or the bot lost its permission (`permission_withdrawn`). It says when and which stream, never who. When sound was still on its way, the bot cuts the connection instead of sending this |
 | `gap` | sound that was captured and not delivered |
 | `bye` | the meeting is over for the bot; the connection closes |

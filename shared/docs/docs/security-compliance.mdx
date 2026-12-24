@@ -92,7 +92,7 @@ This page describes the software and is no legal advice: have your lawyer check 
 ## Outbound URLs
 
 A person can give the deployment a URL it will call: a webhook, a calendar feed, their own
-transcription endpoint. Every server-side fetch of such a URL goes through one guard, which refuses loopback, private, link-local (cloud
+transcription endpoint, a receiver of each participant's live sound. Every server-side fetch of such a URL goes through one guard, which refuses loopback, private, link-local (cloud
 metadata) and other internal ranges in every address notation, and pins the connection to the
 address it checked. An address is judged by where a connection to it lands, whichever notation it
 is written in, and the connection is made to the address that was checked, on every request and
@@ -103,10 +103,11 @@ The same check covers every caller:
 - webhook deliveries, and the webhook URL when it is saved;
 - calendar feeds, when the feed is saved and when it is fetched;
 - custom-service connections and their OAuth exchanges, in the credential broker;
-- a person's own transcription endpoint, when it is saved and on every request the bot makes.
+- a person's own transcription endpoint, when it is saved and on every request the bot makes;
+- the receiver of each participant's live sound, when it is saved and on every connection the bot makes.
 
 A URL that is stored before it is used is checked as written when it is saved. A calendar feed,
-webhook or transcription endpoint that names an internal destination is refused with `422` at save
+webhook, transcription endpoint or sound receiver that names an internal destination is refused with `422` at save
 time, not at the first fetch. The rule, where it is enforced and its tests are in the
 [`outbound-url.v1` contract](https://github.com/Vexa-ai/vexa/blob/v0.15.1/meetings/shared/contracts/outbound-url.v1/README.md).
 The deployment's own endpoints, such as its bundled transcription service, are configuration, not
