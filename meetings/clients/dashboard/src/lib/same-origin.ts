@@ -1,4 +1,5 @@
 /** Which pages a request may come from: those of this dashboard. */
+import { NextResponse } from "next/server";
 
 export function originOf(url: string | null | undefined): string | null {
   try {
@@ -31,4 +32,13 @@ export function fromOwnPage(headers: Headers): boolean {
   if (site) return site === "same-origin";
   const origin = headers.get("origin");
   return !!origin && originOf(origin) === origin && ownOrigins(headers).includes(origin);
+}
+
+/** The answer to a sign-in or sign-out that no page of this dashboard sent, or null when one did. */
+export function refuseOtherOrigin(headers: Headers): NextResponse | null {
+  if (fromOwnPage(headers)) return null;
+  return NextResponse.json(
+    { error: "This request did not come from a page of this dashboard. Open the dashboard at its own address.", code: "OTHER_ORIGIN" },
+    { status: 403 }
+  );
 }

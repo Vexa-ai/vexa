@@ -114,7 +114,7 @@ describe("/api/auth/admin-verify", () => {
   function verifyRequest(token: unknown) {
     return new NextRequest("https://dashboard.example.com/api/auth/admin-verify", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "sec-fetch-site": "same-origin" },
       body: JSON.stringify({ token }),
     });
   }

@@ -169,7 +169,8 @@ kubectl exec deploy/<release>-vexa-dashboard -- node scripts/signin-link.mjs you
 | A sentence saying registration is closed | no account for this address, and `ALLOW_REGISTRATIONS` is not `true` |
 | "Verification Link Expired" or "Invalid Verification Link" on the link page | the link is older than 15 minutes, or was altered |
 | "Link Already Used" | a link signs in once; ask for a new one |
-| "Another Browser" | the link was asked for in another browser, or at another address of this dashboard; open it there, or ask for a new one here |
+| "Another Browser" | the link was asked for in another browser, or at another address of this dashboard, or that browser has signed in since; ask for a new one here |
+| "This request did not come from a page of this dashboard" | the dashboard is open at an address it does not know: a proxy changed `Host` and sends no `X-Forwarded-Host`, and the configured public address is another one |
 | "Too many sign-in requests" | this client asked for more than 20 links in 15 minutes |
 
 The login page offers a provider only when both its id and its secret are set (`GOOGLE_CLIENT_ID` +
@@ -182,10 +183,13 @@ sign-in page, the dashboard's log and `/api/health` name the missing setting. Re
 
 An emailed link:
 
-- works once, for 15 minutes, and only in the browser that asked for it;
+- works once, for 15 minutes, and only in the browser that asked for it. Several may wait there; the first one that signs in ends the others;
 - goes to at most 5 requests per email address and 20 per client in 15 minutes. All replicas of the dashboard share the count. Behind
   a proxy name it in `DASHBOARD_TRUSTED_PROXIES` ([Configuration](/configuration)), or everybody behind it counts as one client;
 - is announced with the same words for every address. If no mail arrives, the dashboard's log says why.
+
+Sign-in and sign-out are taken only from the dashboard's own pages. A script that posts to `/api/auth/send-magic-link` gets `403`; to
+sign in from a script, mint a key ([above](#getting-a-key)) or print a link.
 
 Sessions, link signatures and the OAuth cookie are signed with `NEXTAUTH_SECRET` (at least 32 bytes; no
 default). The rule for a proven address is `src/lib/oauth-email.ts` of the dashboard, tested in

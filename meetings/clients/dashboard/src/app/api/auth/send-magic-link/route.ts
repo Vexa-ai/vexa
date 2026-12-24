@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import { getAuthCookieName, getUserInfoCookieName } from "@/lib/auth-cookies";
 import { isValidEmailFormat } from "@/lib/email-format";
 import { JWT_SECRET_NOT_CONFIGURED } from "@/lib/jwt-secret";
+import { refuseOtherOrigin } from "@/lib/same-origin";
 import { clientAddressOf } from "@/lib/sign-in-link/client-address";
 import { startDelivery } from "@/lib/sign-in-link/delivery";
 import { takeLinkRequest } from "@/lib/sign-in-link/rate-limit";
@@ -119,6 +120,9 @@ async function handleDirectLogin(email: string): Promise<NextResponse> {
  * OR directly authenticates if SMTP is not configured
  */
 export async function POST(request: NextRequest) {
+  const refused = refuseOtherOrigin(request.headers);
+  if (refused) return refused;
+
   // Check Admin API configuration first
   const adminApiKey = process.env.VEXA_ADMIN_API_KEY;
 

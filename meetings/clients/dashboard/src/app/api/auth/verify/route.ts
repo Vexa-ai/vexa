@@ -4,7 +4,7 @@ import { registrationRefusal } from "@/lib/registration";
 import { findUserByEmail, createUser, createUserToken, type ApiError } from "@/lib/vexa-admin-api";
 import { getAuthCookieName, getUserInfoCookieName } from "@/lib/auth-cookies";
 import { JWT_SECRET_NOT_CONFIGURED } from "@/lib/jwt-secret";
-import { fromOwnPage } from "@/lib/same-origin";
+import { refuseOtherOrigin } from "@/lib/same-origin";
 import { BROWSER_COOKIE, browserCookieOptions, spendLink, type LinkRefusal } from "@/lib/sign-in-link/token";
 
 function isSecureRequest(): boolean {
@@ -47,7 +47,7 @@ function linkRefused(reason: LinkRefusal): NextResponse {
       return errorResponse("This link was already used. A link works once. Please request a new one.", 401, "LINK_USED");
     case "other-browser":
       return errorResponse(
-        "This link works only in the browser you asked for it from. Open it there, or request a new link in this browser.",
+        "This link works only in the browser you asked for it from, and only until you sign in there. Please request a new one in this browser.",
         403,
         "OTHER_BROWSER"
       );
@@ -110,9 +110,8 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (!fromOwnPage(request.headers)) {
-    return errorResponse("Open the sign-in link itself to sign in.", 403, "OTHER_ORIGIN");
-  }
+  const refused = refuseOtherOrigin(request.headers);
+  if (refused) return refused;
 
   try {
     const body = await request.json();

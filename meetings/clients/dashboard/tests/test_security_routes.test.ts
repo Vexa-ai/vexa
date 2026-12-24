@@ -474,11 +474,9 @@ describe("magic-link signing secret", () => {
       const fetchSpy = vi.fn();
       vi.stubGlobal("fetch", fetchSpy);
       const { POST } = await import("@/app/api/auth/send-magic-link/route");
-      const res = await POST(
-        jsonRequest("https://dashboard.example.com/api/auth/send-magic-link", {
-          email: "user@example.com",
-        })
-      );
+      const request = jsonRequest("https://dashboard.example.com/api/auth/send-magic-link", { email: "user@example.com" });
+      request.headers.set("sec-fetch-site", "same-origin");
+      const res = await POST(request);
       expect(res.status).toBe(503);
       expect((await res.json()).code).toBe("JWT_SECRET_NOT_CONFIGURED");
       expect(fetchSpy).not.toHaveBeenCalled();

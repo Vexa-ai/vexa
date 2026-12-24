@@ -1,11 +1,15 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getAuthCookieName, getUserInfoCookieName } from "@/lib/auth-cookies";
+import { refuseOtherOrigin } from "@/lib/same-origin";
 
 /** What NextAuth keeps in the browser: its session and the leftovers of a round trip to a provider. */
 const NEXTAUTH_COOKIE = /^(__Secure-|__Host-)?next-auth\./;
 
-export async function POST() {
+export async function POST(request: NextRequest) {
+  const refused = refuseOtherOrigin(request.headers);
+  if (refused) return refused;
+
   const cookieStore = await cookies();
   // The configured names, and the default ones, which an install that set its own names can still hold.
   for (const name of [getAuthCookieName(), getUserInfoCookieName(), "vexa-token", "vexa-user-info"]) {

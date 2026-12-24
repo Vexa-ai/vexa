@@ -7,7 +7,8 @@ import { withBasePath } from "@/lib/base-path";
 import { redeemSigninLink } from "@/lib/vexa-admin-api";
 import { LINK_SECONDS, linkKey, mintLinkToken, sign } from "./mint.mjs";
 
-/** The cookie that ties a link to the browser that asked for it. Only the verify route reads it. */
+/** The cookie that ties a link to the browser that asked for it. The verify route checks it, and the route that
+ *  mails a link reads it, so that a browser keeps one value for all its links. */
 export const BROWSER_COOKIE = "vexa-signin-bind";
 const BROWSER_VALUE = /^[A-Za-z0-9_-]{43}$/;
 
@@ -16,7 +17,7 @@ export function browserCookieOptions(secure: boolean) {
     httpOnly: true,
     secure,
     sameSite: "lax" as const,
-    path: withBasePath("/api/auth/verify"),
+    path: withBasePath("/api/auth"),
     // Longer than a link, so that an old link is called expired and not another browser's.
     maxAge: 60 * 60,
   };

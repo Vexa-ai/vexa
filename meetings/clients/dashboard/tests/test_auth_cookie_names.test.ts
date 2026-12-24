@@ -68,7 +68,9 @@ describe("configured auth cookie names", () => {
     for (const name of ["custom-token", "custom-user-info", "vexa-token", "vexa-user-info"]) jar.set(name, "x");
     jar.set("theme", "dark");
     const { POST } = await import("@/app/api/auth/logout/route");
-    await POST();
+    await POST(new NextRequest("http://dashboard.test/api/auth/logout", {
+      method: "POST", headers: { "sec-fetch-site": "same-origin" },
+    }));
     expect([...jar.keys()]).toEqual(["theme"]);
   });
 
@@ -78,7 +80,9 @@ describe("configured auth cookie names", () => {
       "__Secure-next-auth.pkce.code_verifier", "__Host-next-auth.csrf-token", "theme",
     ]) jar.set(name, "x");
     const { POST } = await import("@/app/api/auth/logout/route");
-    await POST();
+    await POST(new NextRequest("http://dashboard.test/api/auth/logout", {
+      method: "POST", headers: { "sec-fetch-site": "same-origin" },
+    }));
     expect([...jar.keys()]).toEqual(["theme"]);
   });
 });

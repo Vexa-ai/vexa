@@ -151,7 +151,7 @@ afterEach(async () => {
 /** Ask for a link, and wait for the mail, which goes out after the answer. */
 async function askForLink(headers: Record<string, string> = {}) {
   const answer = await sendLink(new NextRequest("http://dashboard.test/api/auth/send-magic-link", {
-    method: "POST", body: JSON.stringify({ email: mail.to }), headers,
+    method: "POST", body: JSON.stringify({ email: mail.to }), headers: { "sec-fetch-site": "same-origin", ...headers },
   }));
   await _deliveriesDone();
   return answer;

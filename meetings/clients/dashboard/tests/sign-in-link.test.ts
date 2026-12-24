@@ -7,6 +7,9 @@ vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined, s
 const mail = vi.hoisted(() => ({ sent: vi.fn() }));
 vi.mock("@/lib/email", () => ({ sendMagicLinkEmail: mail.sent }));
 
+import { POST as adminSignOut } from "@/app/api/auth/admin-logout/route";
+import { POST as adminSignIn } from "@/app/api/auth/admin-verify/route";
+import { POST as signOut } from "@/app/api/auth/logout/route";
 import { POST as ask } from "@/app/api/auth/send-magic-link/route";
 import { POST as verify } from "@/app/api/auth/verify/route";
 import { fromOwnPage } from "@/lib/same-origin";
@@ -79,71 +82,132 @@ afterEach(() => {
 const request = (path: string, body: unknown, headers: Record<string, string>) =>
   new NextRequest(`${SITE}${path}`, { method: "POST", body: JSON.stringify(body), headers });
 
-/** Ask for a link as a browser with this cookie, and wait for the mail. */
-async function askFor(email: string, cookie = "") {
-  mail.sent.mockClear();
-  const answer = await ask(request("/api/auth/send-magic-link", { email }, { cookie }));
-  await _deliveriesDone();
-  const link: string | undefined = mail.sent.mock.calls[0]?.[1];
-  return {
-    answer,
-    cookie: (answer.headers.get("set-cookie") ?? "").split(";")[0],
-    token: link ? new URL(link).searchParams.get("token")! : "",
-  };
+const FROM_US = { origin: SITE };
+
+/** What a browser keeps: it sends a cookie only to the paths under the cookie's own. */
+class Browser {
+  private kept = new Map<string, { value: string; path: string }>();
+
+  async post(route: (request: NextRequest) => Promise<Response>, path: string, body: unknown, headers: Record<string, string> = FROM_US) {
+    const cookie = [...this.kept]
+      .filter(([, { path: own }]) => path === own || path.startsWith(own.endsWith("/") ? own : `${own}/`))
+      .map(([name, { value }]) => `${name}=${value}`).join("; ");
+    const answer = await route(request(path, body, { ...headers, cookie }));
+    for (const line of answer.headers.getSetCookie()) {
+      const [, name, value] = line.match(/^([^=]+)=([^;]*)/)!;
+      if (/max-age=0/i.test(line)) this.kept.delete(name);
+      else this.kept.set(name, { value, path: line.match(/path=([^;]*)/i)![1] });
+    }
+    return answer;
+  }
+
+  /** Ask for a link, and wait for the mail. */
+  async askFor(email: string) {
+    mail.sent.mockClear();
+    const answer = await this.post(ask, "/api/auth/send-magic-link", { email });
+    await _deliveriesDone();
+    const link: string | undefined = mail.sent.mock.calls[0]?.[1];
+    return { answer, token: link ? new URL(link).searchParams.get("token")! : "" };
+  }
+
+  open(token: string, headers?: Record<string, string>) {
+    return this.post(verify, "/api/auth/verify", { token }, headers);
+  }
 }
-const open = (token: string, cookie = "", headers: Record<string, string> = { origin: SITE }) =>
-  verify(request("/api/auth/verify", { token }, { cookie, ...headers }));
+const askFor = (email: string) => new Browser().askFor(email);
 const code = async (answer: Response) => [answer.status, (await answer.json()).code];
 
 describe("a mailed link", () => {
   it("signs in once, in the browser that asked for it", async () => {
-    const { token, cookie } = await askFor(MEMBER);
+    const [asking, other, empty] = [new Browser(), new Browser(), new Browser()];
+    const { token } = await asking.askFor(MEMBER);
+    await other.askFor("else@example.com");
 
     // Another browser is turned away before the link is used up.
-    expect(await code(await open(token))).toEqual([403, "OTHER_BROWSER"]);
-    expect(await code(await open(token, `vexa-signin-bind=${browserValue(undefined)}`))).toEqual([403, "OTHER_BROWSER"]);
+    expect(await code(await empty.open(token))).toEqual([403, "OTHER_BROWSER"]);
+    expect(await code(await other.open(token))).toEqual([403, "OTHER_BROWSER"]);
     expect(used.size).toBe(0);
 
-    const answer = await open(token, cookie);
+    const answer = await asking.open(token);
     expect(answer.status).toBe(200);
     expect(sessionCookies.set).toHaveBeenCalledTimes(2);
     expect(answer.headers.get("set-cookie")).toMatch(/^vexa-signin-bind=;.*Max-Age=0/);
+  });
 
-    expect(await code(await open(token, cookie))).toEqual([401, "LINK_USED"]);
-    expect(sessionCookies.set).toHaveBeenCalledTimes(2);
+  it("does not sign in a second time", async () => {
+    const browser = new Browser();
+    const { token } = await browser.askFor(MEMBER);
+    expect((await browser.open(token)).status).toBe(200);
+    // The sign-in took the browser's mark away, and with it every other link that was asked for before.
+    expect(await code(await browser.open(token))).toEqual([403, "OTHER_BROWSER"]);
+
+    // Two tabs with the same link: both still send the mark, and one signs in.
+    const next = (await browser.askFor(MEMBER)).token;
+    const both = await Promise.all([browser.open(next), browser.open(next)]);
+    expect((await Promise.all(both.map(code))).sort()).toEqual([[200, undefined], [401, "LINK_USED"]]);
   });
 
   it("stays unused, and signs nobody in, while the record of used links cannot answer", async () => {
-    const { token, cookie } = await askFor(MEMBER);
+    const browser = new Browser();
+    const { token } = await browser.askFor(MEMBER);
     down = true;
-    expect(await code(await open(token, cookie))).toEqual([503, "SERVICE_UNAVAILABLE"]);
+    expect(await code(await browser.open(token))).toEqual([503, "SERVICE_UNAVAILABLE"]);
     expect(sessionCookies.set).not.toHaveBeenCalled();
     down = false;
-    expect((await open(token, cookie)).status).toBe(200);
+    expect((await browser.open(token)).status).toBe(200);
   });
 
-  it("works beside others that the same browser asked for", async () => {
-    const first = await askFor(MEMBER);
-    const second = await askFor(MEMBER, first.cookie);
-    expect(second.cookie).toBe(first.cookie);
-    expect((await open(first.token, first.cookie)).status).toBe(200);
-    expect((await open(second.token, first.cookie)).status).toBe(200);
+  it("still works after the person asked for another", async () => {
+    const browser = new Browser();
+    const first = await browser.askFor(MEMBER);
+    await browser.askFor(MEMBER);
+    expect((await browser.open(first.token)).status).toBe(200);
   });
 
-  it("is opened only by a page of this dashboard", async () => {
-    const { token, cookie } = await askFor(MEMBER);
-    for (const headers of [{}, { origin: "https://other.example.net" }, { "sec-fetch-site": "cross-site", origin: SITE }]) {
-      expect(await code(await open(token, cookie, headers as Record<string, string>))).toEqual([403, "OTHER_ORIGIN"]);
+  it.each([0, 1, 2, 3, 4])("still works after a sixth request that mails nothing: link %i of five", async (index) => {
+    const browser = new Browser();
+    const tokens: string[] = [];
+    for (let i = 0; i < 5; i++) tokens.push((await browser.askFor(MEMBER)).token);
+    expect((await browser.askFor(MEMBER)).token).toBe("");
+    expect((await browser.open(tokens[index])).status).toBe(200);
+  });
+
+  it("leaves its browser's mark where only the sign-in routes get it", async () => {
+    const mark = (await askFor(MEMBER)).answer.headers.get("set-cookie")!;
+    for (const part of ["Path=/api/auth;", "HttpOnly", "Secure", "SameSite=lax"]) {
+      expect(`${mark};`.toLowerCase()).toContain(part.toLowerCase());
     }
-    expect(used.size).toBe(0);
+  });
+});
+
+describe("a sign-in or sign-out", () => {
+  const ROUTES = {
+    "send-magic-link": ask, verify, logout: signOut, "admin-verify": adminSignIn, "admin-logout": adminSignOut,
+  };
+
+  it.each(Object.entries(ROUTES))("%s is taken only from a page of this dashboard", async (name, route) => {
+    const elsewhere: Record<string, string>[] = [
+      {},
+      { origin: "https://other.example.net" },
+      { origin: "https://other.example.net", "sec-fetch-site": "cross-site", "content-type": "text/plain" },
+      { origin: "null", "sec-fetch-site": "cross-site" },
+    ];
+    for (const headers of elsewhere) {
+      const answer = await route(request(`/api/auth/${name}`, { email: MEMBER, token: "an-admin-key" }, headers));
+      expect(await code(answer)).toEqual([403, "OTHER_ORIGIN"]);
+      expect(answer.headers.get("set-cookie")).toBeNull();
+    }
+    expect(fetch).not.toHaveBeenCalled();
+    expect(sessionCookies.set).not.toHaveBeenCalled();
   });
 
-  it("leaves its browser's mark where only the verify route gets it", async () => {
-    const { answer } = await askFor(MEMBER);
-    const mark = answer.headers.get("set-cookie")!;
-    for (const part of ["Path=/api/auth/verify", "HttpOnly", "Secure", "SameSite=lax"]) {
-      expect(mark.toLowerCase()).toContain(part.toLowerCase());
-    }
+  it("without mail is no different", async () => {
+    vi.stubEnv("SMTP_HOST", "");
+    vi.stubEnv("VEXA_ALLOW_DIRECT_LOGIN", "true");
+    const signIn = (headers: Record<string, string>) => ask(request("/api/auth/send-magic-link", { email: MEMBER }, headers));
+    expect(await code(await signIn({ "sec-fetch-site": "cross-site" }))).toEqual([403, "OTHER_ORIGIN"]);
+    expect(sessionCookies.set).not.toHaveBeenCalled();
+    expect((await signIn(FROM_US)).status).toBe(200);
   });
 });
 
@@ -178,7 +242,7 @@ describe("the answer to a request for a link", () => {
   it("does not wait for the mail", async () => {
     let send = () => {};
     mail.sent.mockReturnValue(new Promise<void>((resolve) => (send = resolve)));
-    expect((await ask(request("/api/auth/send-magic-link", { email: MEMBER }, {}))).status).toBe(200);
+    expect((await ask(request("/api/auth/send-magic-link", { email: MEMBER }, FROM_US))).status).toBe(200);
     await vi.waitFor(() => expect(mail.sent).toHaveBeenCalled());
     send();
     await _deliveriesDone();
@@ -315,8 +379,8 @@ describe("the link an operator prints", () => {
     expect(link.startsWith(`${SITE}/auth/verify?token=`)).toBe(true);
     expect(fetch.mock.calls[0][0]).toBe("http://admin.test/admin/users");
     const token = new URL(link).searchParams.get("token")!;
-    expect((await open(token)).status).toBe(200);
-    expect(await code(await open(token))).toEqual([401, "LINK_USED"]);
+    expect((await new Browser().open(token)).status).toBe(200);
+    expect(await code(await new Browser().open(token))).toEqual([401, "LINK_USED"]);
   });
 
   it("is not printed when admin-api refuses or the secret is weak", async () => {
