@@ -32,7 +32,7 @@ permissions:
 
 jobs:
   target:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
@@ -49,7 +49,7 @@ jobs:
   guard:
     needs: target
     if: needs.target.outputs.stable == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write                 # take the release back to draft
@@ -86,7 +86,7 @@ jobs:
   attest:
     needs: [target, guard]
     if: ${{ !cancelled() && needs.target.outputs.tag != '' && (needs.guard.result == 'success' || needs.guard.result == 'skipped') }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write                 # attach the archive to the release
@@ -111,7 +111,7 @@ jobs:
 
   latest:
     if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.tag) }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { fetch-depth: 0 }

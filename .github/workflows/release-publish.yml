@@ -59,7 +59,7 @@ jobs:
   # The gate scripts and the witness are read from main, so a dispatch from another branch cannot bring
   # its own.
   checks:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -98,7 +98,7 @@ jobs:
           node shared/checks/release/release-checks-gate.mjs --sha "$SHA" --tag "$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"
 
   witness:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -133,7 +133,7 @@ jobs:
     # The owner approves in the Actions page, after the witness. A file in the tree cannot stand in for it.
     # A job names one environment, so this one holds the Docker Hub login beside `release`.
     environment: release-promote
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       VERSION: ${{ inputs.version }}
@@ -230,7 +230,7 @@ jobs:
     name: publish the GitHub release
     needs: [checks, publish]
     if: ${{ !cancelled() && needs.publish.result == 'success' && needs.checks.outputs.released_before == 'false' && inputs.promote_repository == 'all' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: write                 # publish the release

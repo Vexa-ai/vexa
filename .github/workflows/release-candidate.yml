@@ -118,7 +118,7 @@ jobs:
   #              cannot exist yet. The deferral is rendered in the guarantee block.
   resolve:
     environment: { name: release, deployment: false }
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -409,7 +409,7 @@ jobs:
     needs: resolve
     if: ${{ inputs.validation_leg == 'all' || inputs.validation_leg == 'scan' }}
     environment: { name: release, deployment: false }
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -453,7 +453,7 @@ jobs:
     needs: resolve
     if: ${{ inputs.validation_leg == 'all' }}
     environment: { name: release, deployment: false }
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       VERSION: ${{ needs.resolve.outputs.version }}
@@ -568,7 +568,7 @@ jobs:
     needs: resolve
     if: ${{ inputs.validation_leg == 'all' || inputs.validation_leg == 'compose' }}
     environment: { name: release, deployment: false }
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       VERSION: ${{ needs.resolve.outputs.version }}
@@ -709,7 +709,7 @@ jobs:
     needs: resolve
     if: ${{ inputs.validation_leg == 'all' }}
     environment: { name: release, deployment: false }
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       VERSION: ${{ needs.resolve.outputs.version }}
@@ -786,7 +786,7 @@ jobs:
     needs: resolve
     if: ${{ inputs.validation_leg == 'all' }}
     environment: { name: release, deployment: false }
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       VERSION: ${{ needs.resolve.outputs.version }}
@@ -859,7 +859,7 @@ jobs:
     needs: resolve
     if: ${{ inputs.validation_leg == 'all' }}
     environment: { name: release, deployment: false }
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
       VERSION: ${{ needs.resolve.outputs.version }}
@@ -932,7 +932,7 @@ jobs:
     needs: resolve
     if: ${{ inputs.validation_leg == 'all' }}
     environment: { name: release, deployment: false }
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       VERSION: ${{ needs.resolve.outputs.version }}
@@ -1117,7 +1117,7 @@ jobs:
     needs: resolve
     if: ${{ inputs.validation_leg == 'all' }}
     environment: { name: release, deployment: false }
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       VERSION: ${{ needs.resolve.outputs.version }}
@@ -1242,7 +1242,7 @@ jobs:
       - validate-arm64
       - validate-helm-k3s
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:
       VERSION: ${{ needs.resolve.outputs.version }}
