@@ -2048,7 +2048,7 @@ CREATE OR REPLACE FUNCTION core_head_fill_state() RETURNS TABLE (running boolean
          (SELECT count(*) FROM public.node n WHERE NOT EXISTS (SELECT 1 FROM public.node_head h WHERE h.node = n.id)) $$;
 
 CREATE OR REPLACE FUNCTION core_head_fill_more(ms numeric) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE t0 timestamptz := clock_timestamp(); c bigint := 0; i bigint; last uuid;
+DECLARE t0 timestamptz := clock_timestamp(); c bigint := 0; i bigint; last uuid; none_left boolean := false;
 BEGIN
   IF public.core_heads_filled() THEN RETURN 0; END IF;
   PERFORM 1 FROM public.core_setting s WHERE s.key = 'node_head_fill' FOR SHARE;     -- who switches it off waits for this call, and then it is off
@@ -2059,17 +2059,23 @@ BEGIN
     WITH made AS (
       INSERT INTO public.node_head (node, kind, bytes, at, seq)
         SELECT n.id, public.b2_json(n.body) ->> 'kind', octet_length(n.body), n.at, n.seq
-          FROM (SELECT x.id, x.body, x.at, x.seq FROM public.node x WHERE NOT EXISTS (SELECT 1 FROM public.node_head h WHERE h.node = x.id)
-                   AND (last IS NULL OR x.id > last) ORDER BY x.id LIMIT 500 FOR SHARE OF x SKIP LOCKED) n
+          FROM (SELECT y.*, sum(pg_column_size(y.body)) OVER (ORDER BY y.id) - pg_column_size(y.body) AS before
+                  FROM (SELECT x.id, x.body, x.at, x.seq FROM public.node x WHERE NOT EXISTS (SELECT 1 FROM public.node_head h WHERE h.node = x.id)
+                           AND (last IS NULL OR x.id > last) ORDER BY x.id LIMIT 500 FOR SHARE OF x SKIP LOCKED) y) n
+         WHERE n.before < 4000000
         ON CONFLICT (node) DO NOTHING RETURNING node_head.node),
     named AS (INSERT INTO public.head_fill_made (node, head) SELECT m.node, true FROM made m ON CONFLICT (node) DO UPDATE SET head = true RETURNING node)
     SELECT count(*), coalesce((SELECT n.node FROM named n ORDER BY n.node DESC LIMIT 1), last) INTO i, last FROM named;
     c := c + i;
-    EXIT WHEN i = 0 AND last IS NULL;
-    IF i = 0 THEN last := NULL; END IF;
-    IF extract(epoch FROM clock_timestamp() - t0) * 1000 >= ms THEN RETURN c; END IF;
+    IF i > 0 THEN
+      IF extract(epoch FROM clock_timestamp() - t0) * 1000 >= ms THEN RETURN c; END IF;
+    ELSE   -- the end is looked at whatever the time: a call that has none left must reach it too
+      none_left := NOT EXISTS (SELECT 1 FROM public.node n WHERE NOT EXISTS (SELECT 1 FROM public.node_head h WHERE h.node = n.id));
+      EXIT WHEN none_left OR last IS NULL;
+      last := NULL;
+    END IF;
   END LOOP;
-  IF NOT EXISTS (SELECT 1 FROM public.node n WHERE NOT EXISTS (SELECT 1 FROM public.node_head h WHERE h.node = n.id)) THEN
+  IF none_left THEN
     WITH t AS (SELECT n.id, public.core_order_type(n.id, b.r) AS kind, public.core_order_list(b.r) AS fields
                  FROM (SELECT x.id, x.body FROM public.node_head h JOIN public.node x ON x.id = h.node WHERE h.kind = 'Type'
                         ORDER BY x.id FOR SHARE OF x) n, LATERAL (SELECT public.b2_json(n.body) AS r) b),
