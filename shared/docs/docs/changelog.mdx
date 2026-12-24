@@ -169,9 +169,8 @@ published; what is left of them is listed here.
   startup packet, which PgBouncer refuses (`unsupported startup parameter`), so with the chart's
   `pgbouncer.enabled` it could not reach the database. It now sets it once the connection is open.
 
-- **Voice notes, calls and bot accounts are API only.** The dashboard has no screen for them. Their pages
-  moved: [Voice notes](/how-to/voice-notes), [Calls](/how-to/calls) and
-  [Bot accounts](/how-to/bot-accounts).
+- **Voice notes and calls are API only.** The dashboard has no screen for them. Their pages moved:
+  [Voice notes](/how-to/voice-notes) and [Calls](/how-to/calls).
 - **The agent service and its workspaces are removed.** The routes under `/agent/*` and `/api/*`, chats,
   workspace files and templates, shared workspaces, and the agent worker images are gone, together with
   the settings that served only them. No table or column is dropped: rows an earlier version wrote stay
@@ -308,11 +307,10 @@ published; what is left of them is listed here.
   operator runs `python -m vexa_meeting_api.maintenance.scrub_host_tokens` (dry run by default; `--apply`
   rewrites; stored join links keep their passcode so auto-join still works).
 
-- **Bank-ready now has a definition: the bank profile.** A release is called bank-ready only when
-  the restricted reference environment in `deploy/bank-profile` is green on its exact commit: a
-  non-superuser Postgres on both role paths, non-root Pods under `restricted-v2` rules, no egress but
-  declared endpoints, a corporate CA, sign-in without `email_verified` and no Anthropic endpoint,
-  installed by a namespace-scoped deployer and used from sign-in to a meeting bot. See
+- **Bank-ready now has a definition: the bank profile.** A release is called bank-ready only when the
+  restricted reference environment in `meetings/shared/deploy/helm/tests/hardened-cluster` is green on its
+  exact commit: a non-superuser Postgres, non-root Pods under `restricted-v2` rules, no egress but declared
+  endpoints and a corporate CA, installed by a namespace-scoped deployer and used by a meeting bot. See
   [What we test against](/deployment-kubernetes#what-we-test-against).
 - **The deployer's documented rights include reading ReplicaSets**, which `helm install --wait` and
   `helm upgrade --wait` need. See [Required permissions](/deployment-kubernetes#required-permissions).
@@ -339,8 +337,10 @@ published; what is left of them is listed here.
 
 - **Calls run LiveKit v1.14.1; storage runs versitygw v1.12.0.** Compose, Helm and the call test move from
   LiveKit v1.13.11, whose `pion/dtls` had two critical and one high advisory; the configuration is unchanged.
-  The storage sidecar of Lite and Compose moves from v1.10.0, for the fixes in its Alpine and Go; an existing
-  volume is read as it is. The opt-in `llm-shim` moves to LiteLLM v1.103.11. All are pinned by digest.
+  The storage sidecar of Lite and Compose moves from v1.8.0, for the fixes in its Alpine and Go and in path
+  checks of multipart upload IDs and `DeleteObjects` keys. An existing volume is read as it is: `make up` or
+  `docker compose up -d` replaces the container and keeps every recording. Lite's `STORAGE_IMAGE` overrides it
+  as before. Both are pinned by digest.
 - **The brain's pooler and edge images take Alpine's security updates when they are built**, OpenSSL 3.5.10
   among them, and the transcription images take Debian's and Ubuntu's. What stays open in the third-party
   images is listed in `security/known-advisories.md`.
@@ -401,8 +401,6 @@ published; what is left of them is listed here.
   error, with examples. Nothing changes in what bots send or accept. See
   [Use a custom STT endpoint](/how-to/custom-stt).
 
-
-
 - **Recording uploads accept ordinary WAV files, and unparsable ones fail as 422 not 500.** The WAV
   master codec now walks the RIFF chunk list to find `data` instead of demanding it at offset 36, so
   a file `ffmpeg` writes by default (it adds a `LIST`/`INFO` chunk) uploads and plays back end to
@@ -431,9 +429,8 @@ published; what is left of them is listed here.
   store on its port, an external database and Redis on theirs, the Kubernetes API server (the
   runtime and the postgres-password hook only), and each entry of
   `networkPolicy.controlPlane.egress` (`{cidr, ports}`). **Before upgrading, list every external
-  endpoint you configured**: model providers, speech-to-text, SMTP, git remotes, the OIDC issuer,
-  Microsoft Graph, Google and Telegram, webhook targets, and `openrouter.ai` for the daily model
-  prices (or `VEXA_MODEL_PRICES_URL=off`). Anything unlisted is blocked once the upgrade lands.
+  endpoint you configured**: speech-to-text, SMTP, the OIDC issuer, Microsoft Graph, Google, calendar
+  feeds and webhook targets. Anything unlisted is blocked once the upgrade lands.
   `networkPolicy.controlPlane.anyAddress: true` keeps the old rule while you collect them. See
   [Control-plane egress](/deployment-kubernetes#control-plane-egress).
 
@@ -570,13 +567,6 @@ published; what is left of them is listed here.
   codes the bots you send can transcribe, with names, for the model your transcription backend runs,
   plus the deployment's default language setting. Clients no longer need their own list. See
   [Transcription language](/how-to/transcription-language#which-languages-you-can-choose).
-
-- **Storage runs versitygw v1.9.0.** Lite and Compose's `storage` sidecar moves from v1.8.0 to v1.9.0,
-  pinned by digest. It clears six of the seven HIGH findings Trivy reported in v1.8.0 (Alpine
-  OpenSSL, `golang.org/x/net`, Go's standard library), and upstream fixes path traversal through
-  multipart upload IDs and `DeleteObjects` keys. An existing volume is read as it is: `make up` or
-  `docker compose up -d` replaces the container and keeps every recording. Lite's `STORAGE_IMAGE`
-  overrides it as before.
 
 - **Transcribe a recording after the fact (#525).** `POST /meetings/{meeting_id}/transcribe` is
   served again, off unless `VEXA_FEATURES` switches on `recording_transcribe`: a completed, recorded meeting gains a transcript on demand, on the STT service's
@@ -893,33 +883,12 @@ published; what is left of them is listed here.
   large node it used up the bot's whole CPU allowance and transcripts could stop appearing. It now
   sizes itself to the Pod's CPU allowance (at most 4 threads); set `BOT_ONNX_THREADS` to override.
 
-- **Custom services can name their authentication word, and unfinished setups stop piling up (#1783).** A
-  custom connection's setup takes `scheme: prefix` with a `prefix` such as `Bot` or `Token`, sending
-  `Authorization: <prefix> <key>`; Discord bots need `prefix: Bot`, which no earlier scheme could produce.
-  `bearer`, `raw` and `telegram` are unchanged. Asking again for a service whose setup is unfinished reuses
-  it, a new setup for the same service replaces the unfinished ones, and an unfinished setup left for 24 hours
-  is no longer listed in Connections; saved connections are never touched. A connection set up with the wrong
-  scheme is fixed by setting it up again and saving the key again. See
-  [Connections](/connections#custom-services).
-
-- **Calls: background blur.** A Blur button on your own video tile (and in the call bar's "…" and before
-  joining) cycles off / light / strong; the choice is kept and applied whenever your camera starts. It
-  runs in the browser (`@livekit/track-processors` 0.8.1, MediaPipe) with the runtime and model served
-  by the deployment at `/mediapipe/` — no CDN. An unsupported browser or a device that cannot keep up
-  turns it off with a notice; the camera never freezes.
-
-- **A meeting's notes are filled when it ends (#1783).** The post-meeting report now also fills the
-  note's empty Decisions, Commitments and Open questions, and a note still called "Google Meet
-  meeting" takes the meeting's real name.
 - **Transcription stays in the languages you speak (#1783).** With no language set, a bot now
   restricts detection to the languages your recent meetings were spoken in (for example Russian and
   English), so short windows are no longer transcribed as Portuguese or Czech.
 - **Subtitle credits no longer appear in Google Meet transcripts (#1783).** Lines such as
   "Редактор субтитров …" or "Subtitles by …" are dropped, and outros such as "Thanks for watching"
   are dropped when no speech was heard; the Zoom/Teams pipeline already did this.
-- **Meeting notes are written from the whole meeting (#1783).** The transcript tool answers in pages
-  of 200 lines and says when there is more; Update notes and the post-meeting report read every page,
-  and never write "not discussed" about something they did not read.
 - **A meeting bundle says what the meeting was, and carries no tokens (#1783).** Bundles (format 1.1) carry
   the duration, the meeting link without its query, the calendar event, the transcription language and the
   bot's timeline; invite links and passcodes in pages, notes and annotations are replaced with `[removed]`. A
@@ -933,11 +902,6 @@ published; what is left of them is listed here.
   gets one, any other new address is refused. Without a list `ALLOW_REGISTRATIONS` and
   `ALLOWED_EMAIL_DOMAINS` decide as before, and existing accounts always sign in. See
   [Who may sign in](/authentication#who-may-sign-in-to-the-dashboard).
-
-- **Sending while dictating clears the box (#1783).** Pressing Enter while the microphone is
-  listening sends the message and empties the composer; listening continues and only words spoken
-  after the send appear. Text typed into the box during dictation is kept, and dictation continues
-  after it instead of writing over it.
 
 - **Service images are named `vexaai/vexa-<service>` (#1783).** The ten service images were
   `vexaai/v012-<service>`. v0.13.3 is published under both names with the same digest; from v0.13.4
@@ -962,9 +926,7 @@ published; what is left of them is listed here.
   from everyone, and `VEXA_MCP_TOOLS_COHORT` names the people shown every tool. A hidden tool called by
   name is answered as an unknown tool. Unset, nothing changes. Helm: `mcp.tools.{allow,deny,cohort}`.
 
-- **Meeting tools answer what is true (#1783).** `transcript_terms` now finds people and companies a
-  meeting names by one word ("ask Maria", "Northwind wants the pilot"), in any cased script; before,
-  a meeting that used first names came back with no terms. `stop_bot` on a meeting that has already
+- **Meeting tools answer what is true (#1783).** `stop_bot` on a meeting that has already
   stopped answers success with `already_stopped` (or `already_stopping` while the bot is leaving)
   and the meeting's status, instead of 404; a meeting you never had is still a 404. Reading the
   transcript of a meeting whose owner deleted it answers 410 `transcript_deleted` to anyone who can
@@ -998,13 +960,9 @@ published; what is left of them is listed here.
   meetings (default off). See [Upgrading from 0.12](/upgrade-from-0-12).
 
 - **Public profiles and the directory (behind the `public_profiles` switch, off by default and not included in `all`).**
-  - A person publishes their own profile field by field (name, photo, role, company, links, bio) and can withdraw it. They see how many organisations link a contact to it, never which.
-  - An organisation's contact can link to a published profile. It then shows the public fields live, next to the organisation's own private notes, and nothing is copied. After a withdrawal, only the organisation's own data shows.
+  - A person publishes their own profile field by field (name, photo, role, company, links, bio) and can withdraw it.
   - The directory finds published profiles from a query of at least 3 letters, with at most 10 answers. Profiles are reached by opaque handles only, and reads are rate-limited.
   - A company domain can be verified by a DNS TXT record, or by the person's own verified email on that domain. This is recorded only; there is no payment.
-
-- **Feature switches fail closed in the app.** The app shows a switched feature only when the server answers it on; a switch the server does not name stays hidden. Every switch the app reads is registered server-side, checked by a test.
-- **Model calls are priced at market.** A call whose provider reports no cost is counted at its model's price from OpenRouter's public price table (read daily, cached), or from a snapshot bundled with the release; the flat $15/$75 per million tokens is gone. `llm_price_*` now prices only a model no table names. `VEXA_MODEL_PRICES_URL=off` keeps an air-gapped install off the network.
 
 - **Unknown addresses can no longer create accounts (#1783).** Every sign-in (emailed link, Google, Microsoft)
   is now admitted only for an existing user, an admin, or an address on the new sign-in allow-list:
@@ -1018,10 +976,7 @@ published; what is left of them is listed here.
   now read by admin-api (compose `.env` unchanged; Helm `adminApi.adminEmails`) and names the admins instead,
   with no code. A configured admin list or allow-list closes the unclaimed door entirely.
 
-- **Three fixes from live use (#1783).** An entity chip whose name has accented letters
-  (`[[mühlemann+popp AG]]`) opens the entity's page instead of a page that does not exist. A Gmail
-  reply draft may leave the subject out; it takes "Re: <original subject>". Deleting a meeting whose
-  bot is still in it or finishing no longer fails: the bot is asked to leave, the answer says the
+- **A meeting can be deleted while its bot is in it (#1783).** Deleting a meeting whose bot is still in it or finishing no longer fails: the bot is asked to leave, the answer says the
   deletion is scheduled, and the transcript and recordings are deleted when the meeting ends.
 
 - **Stopping a bot answers at once (#1783).** `DELETE /bots/{platform}/{native_meeting_id}` (and the
@@ -1037,8 +992,6 @@ published; what is left of them is listed here.
 - A window that fails is kept and retried with backoff while the meeting runs (Meet, Zoom, voice
   notes, calls and Teams); when the bot stops it retries everything still owed before the meeting
   completes, and logs any range it could not transcribe with its capture times.
-- The meeting page says "Transcription delayed — catching up (Ns behind)" or "Finishing transcript…"
-  instead of "no words" when speech is queued.
 - `BOT_TRANSCRIPTION_LATENCY=low` turns on the low-latency profile (end-of-utterance finals,
   single-answer confirm, windows under 10 s, pipelined drafts on per-participant tracks).
 
@@ -1064,10 +1017,6 @@ report carries only seconds, never audio or words.
   language. The bar never rises above 0.02 RMS, so steady, loud speech is always sent. A silent
   window cut at the size cap no longer drops the speech that follows it. In Auto, a speaker's
   language is pinned once two answers agree on it.
-- **Dictation drops phrases Whisper invents on silence.** The composer removes lines such as
-  "Продолжение следует…", subtitle credits, "Thank you." and "Thanks for watching" (the same lists
-  the meeting bot uses), collapses a word looped three or more times, and sends only windows that
-  carry speech above the room's noise floor.
 - **Optional confidence filter for meeting transcripts:** `BOT_STT_CONFIDENCE_FILTER=strict` also
   drops segments that Whisper decoded with an average log-probability under −1.0. It is off by
   default. Each drop is logged as `[STT-CONFIDENCE]` with its scores.
@@ -1237,24 +1186,13 @@ report carries only seconds, never audio or words.
   meeting-api also checks the key's scopes against the route a request reached, so a `browser`-only key is
   refused there as well as at the gateway.
 
-- **A live meeting's transcript opens with its whole history (#1784).** Opening it loads the full
-  history before following new speech, instead of only the last 80 stream events. A reconnect
-  continues from the last event received, and the replay keeps retractions and resumed sessions.
-
-- **Recording playback follows the transcript (#1784).** The passage being played is highlighted;
-  click a passage, or focus it and press Enter, to play from its timestamp. Selecting text and opening
-  entity links work as before. New recordings carry their capture start for alignment; older ones use
-  the meeting's start, marked as approximate. Highlighting is per passage, not per word.
-
-- **The model endpoint allow-list ships hosted gateways only (#1784).** Unset,
-  `VEXA_MODEL_BASE_URL_ALLOW` admits the deployment's own gateway plus `api.anthropic.com` and
-  `openrouter.ai`. A private inference server must be named in it explicitly.
+- **Recording playback follows the transcript (#1784).** The passage being played is highlighted; click a
+  passage to play from its timestamp.
 
 - **Service images run as a non-root user (#1784).** The gateway, admin-api, meeting-api and MCP images run as
   uid 10001. On Compose the `identity-keys` one-shot hands the gateway's signing key to that uid on every
   start, including a key an older stack wrote. On Kubernetes those pods set `runAsNonRoot`, uid and gid 10001
-  and `fsGroup` 10001; values in `global.podSecurityContext` still win. The runtime keeps running as root, and
-  Lite is unchanged. See [Kubernetes](/deployment-kubernetes).
+  and `fsGroup` 10001; values in `global.podSecurityContext` still win. Lite is unchanged. See [Kubernetes](/deployment-kubernetes).
 
 - **A Google or Microsoft account signs in to one account only (#1784).** The first sign-in through
   a provider binds the account to that identity's stable id (Google's `sub`, Microsoft's tenant and
@@ -1268,8 +1206,7 @@ report carries only seconds, never audio or words.
   the ID token in the app registration), or it is refused with a message on the sign-in card. The emailed
   sign-in link is unaffected. See [Kubernetes → sign-in providers](/deployment-kubernetes).
 
-- **One outbound URL guard (#1784).** Webhook deliveries, calendar feeds and custom-service connections now
-  share one check: an address is judged by where a connection to it lands, whichever notation it is written
+- **One outbound URL guard (#1784).** Webhook deliveries and calendar feeds now share one check: an address is judged by where a connection to it lands, whichever notation it is written
   in, and the connection is made to the address that was checked. A calendar feed naming an internal
   destination is refused with `422` when it is saved.
 
@@ -1285,8 +1222,8 @@ report carries only seconds, never audio or words.
 
 - **The route and MCP tool manifests are sealed contracts (#1784).** A private deployment that mounts
   its own `*.mcp.tools.v1.json` now has a published schema to write it against:
-  `core/gateway/contracts/mcp.tools.v1`. Each domain's `routes.v1.json` has one too, in
-  `core/gateway/contracts/routes.v1`. The MCP's and the gateway's boot checks are unchanged; the
+  `meetings/shared/contracts/mcp.tools.v1`. Each domain's `routes.v1.json` has one too, in
+  `meetings/shared/contracts/routes.v1`. The MCP's and the gateway's boot checks are unchanged; the
   schemas also refuse a key they do not name, and the repository's own manifests are held to them.
 
 - **The runtime answers only the control plane (#1784).** Every runtime route except `/health` now requires a
@@ -1319,8 +1256,7 @@ report carries only seconds, never audio or words.
   the `identity-signing-key` volume, mounted only by the gateway), the Helm chart (an `identity-signing-key`
   Secret and an `identity-public-key` ConfigMap; set `identity.signingKey` when you render with `helm
   template`), and Lite (in its state directory). The gateway needs `VEXA_GATEWAY_IDENTITY_SIGNING_KEY_FILE`;
-  meeting-api and the credential broker need `VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE`. Connections are reached
-  through the gateway only. `VEXA_REQUIRE_GATEWAY_IDENTITY` is gone. See [Identity](/core/identity).
+  meeting-api and the credential broker need `VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE`. `VEXA_REQUIRE_GATEWAY_IDENTITY` is gone. See [Identity](/core/identity).
 
 - **A dev or demo instance can open sign-in to everyone, explicitly (#1784).** `VEXA_SIGNIN_ALLOW=*`
   (the entry `*` alone) admits any address. Nothing sets it by default, so an instance stays closed
@@ -1367,11 +1303,10 @@ report carries only seconds, never audio or words.
   name is checked, and the bot gets the full invitation URL and passcode; look-alike hosts and embedded URLs
   are refused.
 
-- **Refusals say what to do; outages say retry (#1784).** An outage at Google or at a custom service now
-  reaches the caller as `502`/`503` with a sentence that says reconnecting will not help, instead of a `409`
-  that asked the person to reconnect; a true refusal (permission not granted, authorization rejected) stays
-  `409`. The credential broker gains a readiness probe, `GET /ready`, that answers `503` while its credential
-  store is down. A recording that cannot be made seekable is logged with its cause.
+- **The credential broker says when it is not ready (#1784, #1803).** Its new `GET /ready` checks that the
+  store answers the broker's own credential, so a store that is down or an expired or revoked OpenBao token
+  makes it unready (`503`, `reason: store_unavailable`). Keeping an OpenBao token alive stays the operator's
+  job. A recording that cannot be made seekable is logged with its cause.
 
 - **A bot's upload token works only for its own session (#1784).** meeting-api now refuses a recording
   chunk or signal tape whose MeetingToken is bound to another session or to none, as the lifecycle
@@ -1427,14 +1362,6 @@ report carries only seconds, never audio or words.
   to the deployment it left; the imported meeting is yours alone. The format, `meeting-bundle.v1`, is a sealed
   contract documented for third parties. See [Move a meeting between deployments](/how-to/move-a-meeting).
 
-- **Connections tell an outage from a lost authorization (#1803).** The credential broker's `/ready` now
-  checks that its store answers the broker's own credential, so an expired or revoked OpenBao token makes it
-  unready (`503`, `reason: store_unavailable`) instead of passing while every Gmail and Calendar call fails.
-  Every failed account call carries a `reason` (`reconnect_required`, `store_unavailable`,
-  `broker_unreachable` or `provider_error`) and what to do. Only `reconnect_required` asks the person to
-  connect again. Keeping an OpenBao token alive stays the operator's job. See
-  [Connections](/connections#when-something-fails).
-
 - **An admin-api restart no longer fails requests with 503 (#1807).** When the gateway cannot connect
   to admin-api to check an API key, it now tries again after 0.5 s and then 1.5 s before answering
   `503 Authentication temporarily unavailable, retry`, so a short restart costs a request about two
@@ -1476,14 +1403,6 @@ report carries only seconds, never audio or words.
   still packs bots on the request. The bot Pod becomes Burstable instead of Guaranteed. Unset, the
   limit equals the request and the Pod is unchanged. A limit below the request, or without one,
   stops the runtime at boot.
-
-- **Storage runs versitygw v1.10.0; the search sidecar pins SearXNG 2026.10.24.** Lite and Compose's
-  `storage` sidecar (and the Helm test S3 fixture) move from v1.9.0 to v1.10.0, pinned by digest:
-  it is built with Go 1.27.3, which fixes CVE-2026-111943 (crypto/x509), the one HIGH finding left
-  in v1.9.0. An existing volume is read as it is. Compose's opt-in `searxng` sidecar moves to
-  `2026.10.24-ef0ec03da`, which carries the fixed `certifi` (GHSA-6q48-6c7w-9gw2). Both scan with
-  no fixed CRITICAL or HIGH finding (Trivy 0.74.0). `STORAGE_IMAGE` and `SEARXNG_IMAGE` override
-  them as before.
 
 - **A bot can speak in the meeting (#1866).** `POST /bots/{platform}/{native_meeting_id}/speak` with
   `{"text": "…"}` makes a bot started with `"voice_agent_enabled": true` say the line aloud on Google
@@ -1614,8 +1533,6 @@ report carries only seconds, never audio or words.
   playing a finished recording no longer rewrites the meeting's row on every seek. Audio that arrives after
   the first playback still appears on the next one.
 
-- **A bot whose first page load hits a network error tries again.** A failed name lookup or a refused or
-  reset connection ended the join at once. The bot now loads the page again up to three times over
 - **A bot whose first page load hits a network error tries again.** A failed name lookup, a refused or
   reset connection, or a socket that lost its connection (#1739) ended the join at once. The bot now loads the page again up to three times over
   about 17 seconds, on Google Meet, Teams, Zoom and Jitsi. If every try fails, the reason names the
