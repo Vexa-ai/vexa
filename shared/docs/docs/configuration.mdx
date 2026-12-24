@@ -233,7 +233,7 @@ one on every boot and needs nothing set.
 
 `DEFAULT_BOT_NAME` on meeting-api names the bot, and compose, Lite and helm ship it as `Vexa`. To
 rename the bot, set it in `.env` (compose/Lite) or `meetingApi.defaultBotName` (helm) and restart
-meeting-api and the dashboard, which fills it into its join form. Blank the variable and meeting-api falls back to `VexaBot-{random}`.
+meeting-api and the dashboard. On Compose the dashboard fills it into its join form only when `.env` sets it. Blank the variable and meeting-api falls back to `VexaBot-{random}`.
 
 An explicit `bot_name` in a `POST /bots` request takes precedence, which is also how a calendar
 connection applies its own per-calendar bot name. Direct `joinMeeting` callers read
@@ -392,7 +392,7 @@ still boots.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `DEFAULT_BOT_NAME` | `Vexa` | The bot's display name in the meeting. The dashboard's join form starts from it; an explicit `bot_name` still wins. Blank it and meeting-api falls back to `VexaBot-{random}`. |
+| `DEFAULT_BOT_NAME` | `Vexa` | The bot's display name in the meeting. The dashboard's join form starts from it when `.env` sets it; an explicit `bot_name` still wins. Blank it and meeting-api falls back to `VexaBot-{random}`. |
 | `AUTO_JOIN_SWEEP_INTERVAL_S` | `30` | How often scheduled meetings are checked for a due start. |
 | `AUTO_JOIN_LEAD_S` | `120` | The bot is sent this many seconds *before* the scheduled time, so it is already standing in the lobby when the meeting starts. |
 | `VEXA_LOBBY_BUDGET_S` | `900` | How long a spawned bot waits for admission before giving up (`automatic_leave.waitingRoomTimeout`). The reconciler's pre-active grace derives from this, so raising it never leaves a waiting bot reaped early. |
@@ -434,7 +434,7 @@ link is off until its address is set.
 | Variable | Read by | Purpose |
 |---|---|---|
 | `VEXA_FLOWS_API_URL` | admin-api, meeting-api | Where they publish events (`meeting.started`, `meeting.completed`, `meeting.shared`, `onboarding.completed`). Empty: they publish nothing. Best-effort: an engine that is down never stops a meeting. |
-| `FLOWS_API_URL` | MCP, gateway | The engine's address. The MCP adds the tools its manifest names; the gateway's service door forwards `/to-flows/*` to it. |
+| `FLOWS_API_URL` | MCP, gateway | The engine's address. The MCP adds the tools its manifest names; the gateway's service door forwards `/to-flows/*` to it. On Compose set `VEXA_FLOWS_API_URL`: both services' `FLOWS_API_URL` is filled from it. |
 | `VEXA_FLOWS_API_KEY` | admin-api, meeting-api, MCP | The engine's operator key, sent as `X-Flows-Operator-Key`. |
 | `VEXA_FLOWS_SERVICE_KEY` | gateway | The engine's one credential into Vexa. Set, the gateway opens its **service door** on port 8002, which is never published and forwards a fixed list of calls ([Security](/security-compliance#the-flows-engine’s-credential)). |
 | `VEXA_SUBJECT_TICKET_KEY_FILE` | meeting-api | Signs who a meeting event is about. |
@@ -446,7 +446,7 @@ On Helm set `flows.apiUrl` and the key ([External flows engine](/deployment-kube
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `IMAGE_TAG` | the release, e.g. `v0.15.3` | Tag of the service images (`vexaai/vexa-<service>`). `make dev` builds `dev`. See [Image names](/upgrade-image-names). |
+| `IMAGE_TAG` | the release, e.g. `v0.15.3`, which `make all` seeds into `.env` from `.env.example`; `dev` when `.env` has none | Tag of the service images (`vexaai/vexa-<service>`). `make dev` builds `dev`. See [Image names](/upgrade-image-names). |
 | `BROWSER_IMAGE` | `vexaai/vexa-bot:${IMAGE_TAG}` | Browser/bot container the runtime spawns per meeting. `make up` / `make all` pull it at `IMAGE_TAG` (release-validated); `make bot` builds it from source as `vexa/vexa-bot:dev` for development. The published `vexaai/vexa-bot:dev` is the old 0.10 line and is incompatible. |
 | `DOCKER_GID` | `0` | The Docker socket's group: the runtime runs as uid 10001 and reaches the socket through it. `mint-dev-env.sh` sets it on Linux; `0` is the socket's group on Docker Desktop. |
 | `LOG_LEVEL` | `info` | Log verbosity. |
@@ -461,14 +461,15 @@ On Helm set `flows.apiUrl` and the key ([External flows engine](/deployment-kube
 | `VEXA_TICKET_SINK_LABELS` | — | Labels applied to filed tickets. |
 | `VEXA_MCP_MANIFEST_DIR` | — | A directory a deployment mounts its own tool manifests into; they are assembled like the built-in ones and may not take a built-in tool's name. |
 
-All five are read by the MCP service and set from `.env` on Compose.
+All five are read by the MCP service and set from `.env` on Compose. `VEXA_MCP_MANIFEST_DIR` is a folder inside the
+`mcp` container: Compose mounts none there, so the folder must be mounted too.
 
 ## Tool providers that are late
 
 Identity must answer when the MCP service starts, or it refuses to start. Every tool provider —
 meetings and an external flows engine — that does not answer at start (or, for meetings, answers without its
 tool list because an older pod is still rolling) is logged, and the service starts with the tools that
-did answer. It asks each missing provider again every `VEXA_MCP_REFRESH_SECONDS` (default 30) until it
+did answer. It asks each missing provider again every `VEXA_MCP_REFRESH_SECONDS` (default 30; Compose does not pass it from `.env`) until it
 answers; its tools then join `tools/list`, under the same visibility settings as every other tool.
 Readiness does not wait for a late provider: the tool list heals within one refresh interval.
 
@@ -513,7 +514,7 @@ Behind the `public_profiles` switch, which is switched on only by name (`all,pub
   - It answers a query of at least 3 letters with at most 10 published profiles, matched on public name, role and company.
   - It never reports how many matched.
   - It reaches a profile only by an opaque handle, and an unpublished handle answers as if it never existed.
-  - Each person gets `VEXA_DIRECTORY_READS_PER_MINUTE` reads a minute (30 by default).
+  - Each person gets `VEXA_DIRECTORY_READS_PER_MINUTE` reads a minute (30 by default; Compose does not pass it from `.env`).
 - **Company verification.** A company domain is verified by a DNS TXT record identity gives, or by the person's own verified email on that domain. It is recorded on the profile, with no payment involved.
 
 **Why it complies.**

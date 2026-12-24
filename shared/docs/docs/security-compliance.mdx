@@ -19,7 +19,7 @@ transit a vendor's infrastructure. This page collects what a security review ask
   or `gateway.guard.enabled=false` to opt out). See [Configuration → Gateway edge protection](/configuration#gateway-edge-protection).
 - **Self-hosted STT, no egress.** Pair the stack with the
   [self-hosted transcription unit](/deployment#transcription-the-separate-gpu-unit) — bundled
-  GPU or CPU — and the audio path never calls out: ✅ **Docker
+  GPU or CPU — and, while `VEXA_PARTICIPANT_AUDIO` is off (the default), the audio path never calls out: ✅ **Docker
   Compose · Lite**, 🟡 **Kubernetes**, where the chart does not yet expose
   `TRANSCRIPTION_MODEL` as a value and you set it on the meeting-api Deployment
   via `extraEnv`, which the chart's own
