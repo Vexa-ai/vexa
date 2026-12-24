@@ -35,8 +35,8 @@ export function createGmeetBotPipeline(
     languageRecheckMs: languageRecheckMsFromEnv(),
     // Under overload a reconfirmation waits; it must still end inside the stop budget.
     reconfirmHoldMs: Math.min(15_000, Math.max(1_000, stopBudgetMs - 10_000)),
-    // The final pass ends inside the stop budget, so the terminal report goes out with what is left.
-    finalPassMs: Math.max(0, stopBudgetMs - 5_000),
+    // A refused window is sent again until the stop budget is spent; `abandon` then records what is left.
+    finalPassMs: stopBudgetMs,
     onProgress: sink.progress ? (p) => report(p) : undefined,
   });
   return {

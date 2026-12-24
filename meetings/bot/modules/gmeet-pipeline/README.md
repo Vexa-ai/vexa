@@ -7,6 +7,9 @@ capture time). Out: `transcript.v1` segments and live drafts, to a sink the host
 Captured audio is never lost quietly: it ends up transcribed, judged silent, too short to send, or marked as a
 missing range with its capture time and the reason.
 
+While an overloaded service keeps a finished window waiting, no draft and no second recognition is sent: the service's
+free slots go to the windows that are owed.
+
 ## Files
 
 ```
