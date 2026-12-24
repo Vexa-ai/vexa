@@ -7,7 +7,7 @@
 **Open-source meeting bots and real-time transcription — cloud or fully self-hosted.**
 
 A bot joins your Google Meet, Microsoft Teams, and Zoom calls and streams speaker-attributed
-transcripts in real time — through our API or one *you* host. Apache-2.0, ready to run with no egress. (Jitsi: transcripts
+transcripts in real time — through our API or one *you* host. Apache-2.0. (Jitsi: transcripts
 seen with synthetic speakers, not yet with real participants — [#883](https://github.com/Vexa-ai/vexa/issues/883).)
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
@@ -27,9 +27,10 @@ seen with synthetic speakers, not yet with real participants — [#883](https://
 
 ## Why Vexa
 
-Every meeting-AI tool you can buy sends your conversations to *their* cloud and rents you
-access back. Vexa inverts that: run the stack yourself, point it at your own transcription
-service, own what your meetings produce.
+Run the stack yourself, point it at your own transcription service, and own what your meetings
+produce. Run the speech service yourself and your sound goes to no one but the meeting platform. The
+quick start uses our hosted speech service until you change its address
+(`TRANSCRIPTION_SERVICE_URL`).
 
 1. **Vexa is *in* the meeting.** A real bot joins Meet, Teams and Zoom — Jitsi tried live with
    synthetic speakers only — and streams speaker-attributed transcripts live. That bot fleet is the
@@ -65,8 +66,9 @@ Linux (Ubuntu 24.04) is the production target; a Mac with Docker Desktop works f
 evaluation — everything runs in containers either way.
 
 **Prerequisites** — `make`, **Docker engine ≥ v26** (`make all` checks), and transcription: a free token at
-[vexa.ai/account](https://vexa.ai/account), or self-host the (GPU) transcription unit for a setup
-with no egress. By default `POST /bots` **requires** STT and answers **503** when it is missing
+[vexa.ai/account](https://vexa.ai/account), or your own transcription unit
+(`meetings/transcription/deploy`, on a GPU or a CPU). With our token the meeting's sound goes to our speech service; with your own unit it
+does not. By default `POST /bots` **requires** STT and answers **503** when it is missing
 (`make all` warns when the credentials block in `.env` is empty). Capture-only is an explicit opt-out:
 `{"transcribe_enabled": false}` on the spawn (or set `TRANSCRIBE_ENABLED=false` for the deployment).
 
@@ -87,6 +89,11 @@ When `make all` finishes it prints your key and URLs:
   API gateway : http://localhost:18056     # the API
   API key     : vxa_…
 ```
+
+**Before a real meeting, know what is kept.** Next to transcripts and recordings, bots keep a raw copy of the
+sound, captions and speaker events, so that a problem can be replayed. It is on by default here and in Lite, **also when recording is
+off**. To stop it, set `VEXA_CAPTURE_SIGNAL_DEFAULT=false` in `meetings/shared/deploy/compose/.env` and run `make all` again: new bots keep none, and
+copies already made stay until you delete the meeting. [What is stored](https://docs.vexa.ai/security-compliance#what-is-stored-and-by-what-default).
 
 ### Explore in the dashboard (the fast path)
 
@@ -119,7 +126,8 @@ curl -H "X-API-Key: $API_KEY" "$API_BASE/transcripts/google_meet/abc-defg-hij"
 
 One **gateway** is the front door: it checks your key and routes each request. **meeting-api** owns
 bots, transcripts, recordings and planned meetings. The **runtime** starts every bot in its own
-isolated, short-lived container and reaps it when the call ends. Every arrow stays inside your network.
+isolated, short-lived container and reaps it when the call ends. The parts talk to each other inside your network; the bot reaches the meeting platform and
+the speech service you set.
 
 The same `runtime.v1` lifecycle runs on any of three backends:
 
@@ -206,8 +214,8 @@ honestly, trade-offs and all, in [How Vexa compares](https://docs.vexa.ai/compar
 ## 🏦 For regulated enterprises
 
 For banks, healthcare, government, and anyone in a regulated industry, the meeting-AI question
-isn't "which cloud" — it's "how do we get this **without** a cloud." Vexa is **no-egress meeting
-intelligence** — the sovereign alternative to Microsoft Copilot — built for exactly that buyer.
+isn't "which cloud" — it's "how do we get this **without** a cloud." Vexa runs on
+your own servers, with your own speech service: an open alternative to Microsoft Copilot. The call itself still runs at Google, Microsoft or Zoom.
 
 You don't compete with a notes app here — you replace **Microsoft 365 Copilot** and **Zoom AI
 Companion** on the axes they structurally can't move:
@@ -333,7 +341,7 @@ database who may see each one. What it is and how to install it: [`brain/README.
 - **Issues & PRs** — welcome. See [`.github/SECURITY.md`](.github/SECURITY.md) to report vulnerabilities.
 - **Obsidian**: [obsidian-vexa-bridge](https://github.com/rennf93/obsidian-vexa-bridge) turns completed meetings into Obsidian notes or a knowledge graph, a third-party adapter; see [the docs](https://docs.vexa.ai/obsidian).
 
-Vexa is built in the open. If you self-host it, extend it, or run it with no egress somewhere interesting,
+Vexa is built in the open. If you self-host it, extend it, or run it somewhere interesting,
 we'd love to hear about it.
 
 ---

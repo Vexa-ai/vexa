@@ -27,7 +27,8 @@ curl -X POST "https://api.cloud.vexa.ai/bots" \
 
 ### Self-hosted
 
-Vexa is Apache-2.0 and runs entirely inside your own perimeter. `make all` pulls the published
+Vexa is Apache-2.0 and runs on your own servers. The meeting's sound goes to the speech service you set: with a token from
+vexa.ai that is ours, with your [own unit](/deployment#transcription-the-separate-gpu-unit) it is not. `make all` pulls the published
 images and prints an API key when the stack is up:
 
 ```bash
