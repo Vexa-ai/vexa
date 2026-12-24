@@ -347,6 +347,8 @@ published; what is left of them is listed here.
 
 - **`automatic_leave.max_bot_time` works, up to the deployment's limit.** It shortens how long a bot stays. A value longer than `BOT_MAX_ACTIVE_MS` (4 hours unless the operator sets it) is accepted and held to that limit; `data.max_bot_time` in the answer is the value that applies.
 
+- **The longest time a bot stays in a meeting can change without a new image.** A deployment that runs hot bots can set `capture.maxActiveMs`, from 1 to 8 hours, in a rollout; without it the limit is `BOT_MAX_ACTIVE_MS` or 4 hours, as before. A request's `max_bot_time` still only shortens it. The bot's token and its Redis user last as long as such a bot can run. The value changes how long a bot is billed at most.
+
 - **Google Meet calls with Gemini notes or another notetaker.** Meet shows every joiner a notice,
   "Gemini is taking notes" or "Your call audio and video will be shared with …", with Leave and Join
   now. The bot used to wait at that notice until its lobby budget ran out and fail with "no meeting

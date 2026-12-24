@@ -4,7 +4,7 @@ from vexa_meeting_api.bots.hot import autostop
 from vexa_meeting_api.bots.hot.bounds import BOUNDS
 from vexa_meeting_api.bots.hot.choice import newer_used
 from vexa_meeting_api.bots.hot.deployment import at_boot, default_hot_bots
-from vexa_meeting_api.bots.hot.launch_config import ENV_VAR
+from vexa_meeting_api.bots.hot.launch_config import ENV_VAR, without_setting
 from vexa_meeting_api.bots.hot.report import sanitize_report
 
 __all__ = [
@@ -15,4 +15,5 @@ __all__ = [
     "default_hot_bots",
     "newer_used",
     "sanitize_report",
+    "without_setting",
 ]

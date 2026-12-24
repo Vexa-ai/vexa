@@ -691,7 +691,7 @@
       "key": "BOT_MAX_ACTIVE_MS",
       "class": "defaulted",
       "default": "14400000",
-      "description": "longest time a bot stays active in one meeting before completed(max_bot_time_exceeded), never shorter than the bot's own silence, lobby and nobody-joined timeouts plus a minute; forwarded to spawned bots when set",
+      "description": "longest time a bot stays active in one meeting before completed(max_bot_time_exceeded), never shorter than the bot's own silence, lobby and nobody-joined timeouts plus a minute; forwarded to spawned bots when set. A launch's hot value (capture.maxActiveMs) replaces it",
       "targets": [
         "compose",
         "helm",

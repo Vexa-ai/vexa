@@ -66,7 +66,7 @@ def build_router(
     authority=None,
     *,
     transcript_stream_purge: "Optional[Callable[[int], Awaitable[None]]]" = None,
-    redis_grant: "Optional[Callable[[str, int], Awaitable[str]]]" = None,
+    redis_grant: "Optional[Callable[[str, int, int], Awaitable[str]]]" = None,
     calls=None,
     bot_accounts=None,
     system_webhook_sink=None,

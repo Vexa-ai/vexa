@@ -12,6 +12,7 @@ import {
   speakerLaneConfig, withLatencyProfile, speakerStreamConfigFromEnv, DEFAULT_RECONFIRM_SEC,
   hintCutsTurnsFor, languageRecheckMsFromEnv,
 } from '../../config/index.js';
+import { DEFAULT_MAX_ACTIVE_MS } from '../../orchestrator/active-cap.js';
 import { NEVER_HEARD_WINDOW_MS } from '../../orchestrator/aloneness/index.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -81,7 +82,7 @@ const code = [join(HERE, '..', '..'), ...['mixed-pipeline', 'gmeet-pipeline', 'w
     BOT_TRANSCRIPT_RECONFIRM_SEC: DEFAULT_RECONFIRM_SEC,
     BOT_STT_TIMEOUT_SEC: Number(/DEFAULT_STT_REQUEST_TIMEOUT_MS = ([\d_]+)/.exec(code)?.[1].replaceAll('_', '')) / 1000,
     BOT_ALONE_SILENCE_WINDOW_MS: 10 * 60 * 1000, BOT_NEVER_HEARD_WINDOW_MS: NEVER_HEARD_WINDOW_MS.default,
-    BOT_STT_CONFIDENCE_FILTER: 'off',
+    BOT_MAX_ACTIVE_MS: DEFAULT_MAX_ACTIVE_MS, BOT_STT_CONFIDENCE_FILTER: 'off',
     BOT_LANGUAGE_RECHECK_SEC: languageRecheckMsFromEnv({}) / 1000, VEXA_JITSI_HINT_CUTS: hintCutsTurnsFor('jitsi', {}) ? 'on' : 'off',
     VEXA_CSRC_INACTIVE_MS: Number(/CSRC_DEFAULT_INACTIVE_MS = (\d+)/.exec(code)?.[1]),
   };

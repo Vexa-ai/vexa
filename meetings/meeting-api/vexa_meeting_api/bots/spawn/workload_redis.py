@@ -24,8 +24,11 @@ import time
 from typing import Callable, Optional
 from urllib.parse import quote, urlsplit, urlunsplit
 
+#: A bot's Redis user outlives its MeetingToken by this long, then goes on the next spawn.
+BOT_REDIS_USER_SLACK_S = 3600
 USER_PREFIX = "vexa-bot-"
-#: Hash of the users this service defined: user name → "<connection id>|<meeting id>|<epoch seconds>".
+#: Hash of the users this service defined: user name → "<connection id>|<meeting id>|<epoch seconds>",
+#: and "|<seconds it is kept>" when that is longer than for the others.
 INDEX_KEY = "vexa:acl:bots"
 _LABEL = b"vexa-bot-redis.v1"
 MODE_PER_WORKLOAD = "per-workload"
@@ -91,15 +94,18 @@ class BotRedisUsers:
         self._max_age = max_age_sec
         self._now = now or time.time
 
-    async def grant(self, connection_id: str, meeting_id: int) -> str:
+    async def grant(self, connection_id: str, meeting_id: int, token_sec: float = 0) -> str:
         """Define the session's bot user and return the URL its bot connects with. Users older than
-        ``max_age_sec`` are removed on the way. Raises :class:`BotRedisError`."""
+        ``max_age_sec`` are removed on the way; one whose MeetingToken lives longer (``token_sec``) is kept
+        until ``BOT_REDIS_USER_SLACK_S`` after it. Raises :class:`BotRedisError`."""
         user = user_for(connection_id)
+        keep = token_sec + BOT_REDIS_USER_SLACK_S if token_sec else 0
+        longer = f"|{int(keep)}" if keep > self._max_age else ""
         try:
             password = password_for(self._secret, connection_id)
             await self._expire_stale()
             await self._r.execute_command("ACL", "SETUSER", user, *acl_rules(meeting_id, password))
-            await self._r.hset(INDEX_KEY, user, f"{connection_id}|{int(meeting_id)}|{int(self._now())}")
+            await self._r.hset(INDEX_KEY, user, f"{connection_id}|{int(meeting_id)}|{int(self._now())}{longer}")
         except Exception as e:  # noqa: BLE001 — any failure leaves the bot without a credential
             raise BotRedisError(f"the bot's Redis user could not be defined: {type(e).__name__}") from e
         return bot_url(self._url, user, password)
@@ -114,7 +120,7 @@ class BotRedisUsers:
         """Define again every indexed user Redis no longer has (it keeps none across a restart).
         Returns how many were restored."""
         restored = 0
-        for user, (connection_id, meeting_id, _granted) in (await self._index()).items():
+        for user, (connection_id, meeting_id, _granted, _keep) in (await self._index()).items():
             if await self._r.execute_command("ACL", "GETUSER", user):
                 continue
             await self._r.execute_command(
@@ -134,21 +140,21 @@ class BotRedisUsers:
         self._run_id = run_id
         return restored
 
-    async def _index(self) -> dict[str, tuple[str, int, float]]:
-        out: dict[str, tuple[str, int, float]] = {}
+    async def _index(self) -> dict[str, tuple[str, int, float, float]]:
+        out: dict[str, tuple[str, int, float, float]] = {}
         for user, value in (await self._r.hgetall(INDEX_KEY) or {}).items():
             user = user.decode() if isinstance(user, bytes) else user
             value = value.decode() if isinstance(value, bytes) else str(value)
             parts = value.split("|")
             try:
-                out[user] = (parts[0], int(parts[1]), float(parts[2]))
+                out[user] = (parts[0], int(parts[1]), float(parts[2]), float(parts[3]) if len(parts) > 3 else 0.0)
             except (IndexError, ValueError):
-                out[user] = (parts[0], 0, 0.0)
+                out[user] = (parts[0], 0, 0.0, 0.0)
         return out
 
     async def _expire_stale(self) -> None:
         current = self._now()
-        for user, (_conn, _mid, granted) in (await self._index()).items():
-            if current - granted > self._max_age:
+        for user, (_conn, _mid, granted, keep) in (await self._index()).items():
+            if current - granted > max(self._max_age, keep):
                 await self._r.execute_command("ACL", "DELUSER", user)
                 await self._r.hdel(INDEX_KEY, user)

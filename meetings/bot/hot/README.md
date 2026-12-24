@@ -6,10 +6,14 @@
   value that changes what a customer is billed or limited to, what is recorded or kept, or what people in the
   meeting are told (today `capture.aloneSilenceWindowMs`: how long a bot stays alone is billed time). The bot
   drops such a value from a launch, meeting-api refuses a rollout that names one, and `bot-hot` refuses to
-  sign one. `capture.neverHeardWindowMs` is the one exception: how long a bot that never heard anybody waits is
-  billed time too, and it is hot, so that it can be changed without a release. Give customers' bots a new value
-  only when the operator of the deployment has decided so. The bot (`src/hot/env.ts`) and meeting-api (`bot_hot`)
-  both read this file. Add a setting here, and read its variable at the place it is used.
+  sign one. The bot (`src/hot/env.ts`) and meeting-api (`bot_hot`) both read this file. Add a setting here, and read
+  its variable at the place it is used.
+  Values that change billed time and are hot all the same. A rollout gives customers a new one only on the
+  operator's own decision:
+  - `capture.maxActiveMs`: the longest a bot stays in a meeting. A caller's `automatic_leave.max_bot_time` can
+    only shorten it: meeting-api sends such a launch the smaller of the two in place of this value.
+  - `capture.neverHeardWindowMs`: how long a bot that has heard nobody yet waits on Zoom, Teams and Jitsi. A caller's
+    `automatic_leave.max_time_left_alone` wins over it. When `capture.maxActiveMs` is shorter, that ends the meeting first.
 - `keys.json` — the public keys a hot bundle must be signed by, and where bundles may be fetched from.
   Empty in the repository: a stock image runs only its own code.
 - `capture-api.json` — the version of the surface between the bot and the page capture script. Raise it

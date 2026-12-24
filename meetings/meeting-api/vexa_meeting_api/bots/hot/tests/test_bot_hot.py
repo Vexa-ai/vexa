@@ -1253,7 +1253,7 @@ def test_a_value_the_table_keeps_for_the_deployment_refuses_the_rollout_by_name(
 
 
 def test_a_rollout_may_set_how_long_a_bot_waits_that_never_heard_anybody():
-    """Billed time, and hot all the same: the one exception the bot's table makes."""
+    """Billed time, and hot all the same: one of the two exceptions the bot's table makes."""
     settings = {"capture": {"neverHeardWindowMs": 1_200_000}}
     d = doc(variants=[variant(settings=settings)])
     usable(d)

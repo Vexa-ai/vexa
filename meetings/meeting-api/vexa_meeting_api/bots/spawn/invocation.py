@@ -277,9 +277,12 @@ MAX_BOT_TIME = "maxBotTime"
 MAX_ACTIVE_ENV = "BOT_MAX_ACTIVE_MS"
 #: The bot's own longest active time, when the deployment sets none.
 DEFAULT_MAX_ACTIVE_MS = 4 * 60 * 60 * 1000
-#: The bot's timers hold 2^31-1 ms, and its process deadline is 30 min past this time; a longer one
-#: would fire at once.
-MAX_BOT_TIME_CEILING_MS = 2**31 - 1 - 30 * 60 * 1000
+#: How long after its longest active time a bot still running is ended by its own process deadline.
+PROCESS_DEADLINE_MARGIN_MS = 30 * 60 * 1000
+#: The bot's timers hold 2^31-1 ms, the process deadline's too; a longer one would fire at once.
+MAX_BOT_TIME_CEILING_MS = 2**31 - 1 - PROCESS_DEADLINE_MARGIN_MS
+#: Room for a pod to be placed and started before the bot runs.
+START_ROOM_MS = 15 * 60 * 1000
 
 
 def deployment_max_active_ms() -> int:
@@ -293,18 +296,31 @@ def deployment_max_active_ms() -> int:
     return max(1, int(asked)) if math.isfinite(asked) and asked > 0 else DEFAULT_MAX_ACTIVE_MS
 
 
-def max_bot_time_ms(automatic_leave: Optional[dict]) -> Optional[int]:
-    """The ``max_bot_time`` that applies: the caller's, held to the deployment's. None when the caller set
-    none. Asked at every start, so a queued or repeated one follows the deployment's value of that moment."""
+def max_bot_time_ms(automatic_leave: Optional[dict], hot_ms: Optional[int] = None) -> Optional[int]:
+    """The ``max_bot_time`` that applies: the caller's, held to ``hot_ms`` (the hot value of this launch) when
+    there is one, else to the deployment's. None when the caller set none. Asked at every start, so a queued or
+    repeated one follows the values of that moment."""
     asked = (automatic_leave or {}).get(MAX_BOT_TIME)
-    return min(asked, deployment_max_active_ms(), MAX_BOT_TIME_CEILING_MS) if asked else None
+    return min(asked, hot_ms or deployment_max_active_ms(), MAX_BOT_TIME_CEILING_MS) if asked else None
 
 
-def max_active_env(automatic_leave: Optional[dict]) -> dict[str, str]:
+def max_active_env(automatic_leave: Optional[dict], hot_ms: Optional[int] = None) -> dict[str, str]:
     """``max_bot_time`` as the bot reads it, for its workload's environment. Empty when the caller set none:
-    the runtime gives every bot the deployment's own value."""
-    applies = max_bot_time_ms(automatic_leave)
+    the runtime gives every bot the deployment's own value, and the hot value travels in the launch document."""
+    applies = max_bot_time_ms(automatic_leave, hot_ms)
     return {MAX_ACTIVE_ENV: str(applies)} if applies else {}
+
+
+def token_seconds(automatic_leave: Optional[dict], hot_ms: Optional[int], configured: int) -> int:
+    """How long the MeetingToken of a launch lives. ``configured`` is the deployment's; with a hot longest
+    active time, no less than the bot can run: its start, the waiting room, the time in the meeting (raised as
+    the bot raises it, a minute past its longest leave timer) and its process deadline."""
+    if hot_ms is None:
+        return configured
+    leave = {k: v for k, v in (automatic_leave or {}).items() if k != MAX_BOT_TIME}
+    active = max(max_bot_time_ms(automatic_leave, hot_ms) or hot_ms, max(leave.values(), default=0) + 60_000)
+    run_ms = START_ROOM_MS + leave.get("waitingRoomTimeout", 0) + active + PROCESS_DEADLINE_MARGIN_MS
+    return max(configured, math.ceil(run_ms / 1000))
 
 
 def build_workload_spec(

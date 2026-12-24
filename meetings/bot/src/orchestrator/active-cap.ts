@@ -6,7 +6,8 @@
  */
 import type { Invocation } from '../config/index.js';
 
-/** The default cap: 4 hours. `BOT_MAX_ACTIVE_MS` (ms) overrides it. */
+/** The default cap: 4 hours. `BOT_MAX_ACTIVE_MS` (ms) overrides it: the deployment's, a request's own shorter one,
+ *  or the launch's hot value (`capture.maxActiveMs`). */
 export const DEFAULT_MAX_ACTIVE_MS = 4 * 60 * 60 * 1000;
 
 /** Room after the cap for the engine start and the teardown before the process is ended. */

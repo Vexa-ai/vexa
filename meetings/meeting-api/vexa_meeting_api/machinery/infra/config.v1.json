@@ -561,14 +561,14 @@
    "type": "integer",
    "minimum": 1,
    "default": "18000",
-   "description": "MeetingToken lifetime — must outlive the bot's max active time (default 4h) or transcription dies mid-meeting",
+   "description": "MeetingToken lifetime — must outlive the bot's max active time (default 4h) or transcription dies mid-meeting. A launch with a hot longest active time (capture.maxActiveMs) gets a longer one by itself when it needs it",
    "targets": []
   },
   {
    "key": "BOT_MAX_ACTIVE_MS",
    "class": "defaulted",
    "default": "14400000",
-   "description": "longest time a bot stays active in one meeting (ms), the same value the runtime gives every bot. A request's automatic_leave.max_bot_time is held to it: a longer one is accepted and shortened",
+   "description": "longest time a bot stays active in one meeting (ms), the same value the runtime gives every bot. A request's automatic_leave.max_bot_time is held to it: a longer one is accepted and shortened. A hot longest active time (capture.maxActiveMs, 1 to 8 h) takes its place for the launches it names",
    "targets": [
     "compose",
     "helm",

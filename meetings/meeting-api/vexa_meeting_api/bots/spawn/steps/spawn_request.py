@@ -67,7 +67,7 @@ class SpawnRequest:
     redis_url: Optional[str] = None
     meeting_api_url: Optional[str] = None
     token_secret: Optional[str] = None
-    redis_grant: Optional[Callable[[str, int], Awaitable[str]]] = None    # defines the bot's own Redis user
+    redis_grant: Optional[Callable[[str, int, int], Awaitable[str]]] = None    # defines the bot's own Redis user
     transcript_stream_purge: Optional[Callable[[int], Awaitable[None]]] = None
 
     voice_note_max_sec: Optional[int] = None     # set by ``checked``

@@ -14,14 +14,15 @@ from vexa_meeting_api.doors.outbound import runtime_fault
 from vexa_meeting_api.machinery.infra.logs import log_event
 
 
-async def bot_redis_url(repo: MeetingRepo, ask: SpawnRequest, *, session_uid: str, meeting_id: int) -> str:
+async def bot_redis_url(repo: MeetingRepo, ask: SpawnRequest, *, session_uid: str, meeting_id: int,
+                        token_sec: int) -> str:
     """The Redis URL the bot connects with: of a user defined for this session alone, where the deployment
     grants one. When that user cannot be defined the row fails and ``SpawnFailed`` is raised: the only
     other URL is the service's own."""
     if ask.redis_grant is None:
         return ask.redis_url or os.getenv("REDIS_URL", "redis://redis:6379/0")
     try:
-        return await ask.redis_grant(session_uid, meeting_id)
+        return await ask.redis_grant(session_uid, meeting_id, token_sec)
     except Exception as e:  # noqa: BLE001
         failed = SpawnFailed(kind=runtime_fault.CREDENTIAL, reference=f"mtg-{meeting_id}-{session_uid[:8]}")
         await _fail_row(repo, meeting_id, str(failed))

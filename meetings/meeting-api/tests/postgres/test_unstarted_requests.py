@@ -524,7 +524,7 @@ class _RedisUsers:
     def __init__(self):
         self.users, self.parts = set(), lambda sf: {"bot_redis": self, "open_callbacks": True}
 
-    async def grant(self, connection_id, meeting_id):
+    async def grant(self, connection_id, meeting_id, token_sec=0):
         self.users.add(connection_id)
         return "redis://u:p@redis:6379/0"
 

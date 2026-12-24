@@ -6,7 +6,7 @@ import uuid
 
 from vexa_meeting_api.bots.spawn.bot_context import capture_signal_from_context
 from vexa_meeting_api.bots.spawn.invocation import (
-    build_invocation, build_workload_spec, max_active_env, mint_meeting_token,
+    build_invocation, build_workload_spec, max_active_env, mint_meeting_token, token_seconds,
 )
 from vexa_meeting_api.bots.spawn.meeting_host import allowance_entries
 from vexa_meeting_api.bots.spawn.request_options import lobby_budget_ms
@@ -21,8 +21,16 @@ from vexa_meeting_api.bots.spawn.workload_redis import voice_note_stream
 DEFAULT_MEETING_TOKEN_TTL_SECONDS = 18000
 
 
+def meeting_token_seconds(ask: SpawnRequest, hot: HotChoice) -> int:
+    """How long this launch's MeetingToken lives. Its Redis user is kept an hour longer."""
+    configured = int(os.getenv("MEETING_TOKEN_TTL_SECONDS") or DEFAULT_MEETING_TOKEN_TTL_SECONDS)
+    leave = ask.automatic_leave or {"waitingRoomTimeout": lobby_budget_ms()}
+    return token_seconds(leave, hot.max_active_ms, configured)
+
+
 def bot_invocation(ask: SpawnRequest, *, meeting_id: int, session_uid: str, redis_url: str, link: MeetingLink,
-                   backend: TranscriptionBackend, language: dict, signed_in: SignIn, bot_context: dict) -> dict:
+                   backend: TranscriptionBackend, language: dict, signed_in: SignIn, bot_context: dict,
+                   token_sec: int) -> dict:
     """A field an older bot would refuse is sent only when it is set. The token is the bot's only
     credential: its callbacks and uploads present it, and it is bound to this session."""
     return build_invocation(
@@ -34,8 +42,7 @@ def bot_invocation(ask: SpawnRequest, *, meeting_id: int, session_uid: str, redi
         connection_id=session_uid,
         token=mint_meeting_token(
             meeting_id, ask.user_id, ask.platform, ask.native_meeting_id, secret=ask.token_secret,
-            ttl_seconds=int(os.getenv("MEETING_TOKEN_TTL_SECONDS") or DEFAULT_MEETING_TOKEN_TTL_SECONDS),
-            session_uid=session_uid),
+            ttl_seconds=token_sec, session_uid=session_uid),
         redis_url=redis_url,
         meeting_api_callback_url=f"{_meeting_api(ask)}/bots/internal/callback/lifecycle",
         bot_name=ask.bot_name or os.getenv("DEFAULT_BOT_NAME") or f"VexaBot-{uuid.uuid4().hex[:6]}",
@@ -71,7 +78,7 @@ def bot_workload(ask: SpawnRequest, row: dict, *, session_uid: str, invocation: 
         invocation=invocation,
         callback_url=f"{_meeting_api(ask)}/runtime/callback",
         # beside the invocation, never inside it: an older bot ignores a variable it does not know
-        extra_env={**hot.env, **({} if ask.no_page else max_active_env(ask.automatic_leave))},
+        extra_env={**hot.env, **({} if ask.no_page else max_active_env(ask.automatic_leave, hot.max_active_ms))},
         avoid_nodes=ask.avoid_nodes,
         user_id=None if room_bot else ask.user_id,
     )

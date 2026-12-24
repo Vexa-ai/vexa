@@ -19,7 +19,7 @@ from vexa_meeting_api.bots.spawn.ports import MeetingRepo
 from vexa_meeting_api.bots.spawn.steps import (
     SpawnRequest, ask_authority, bot_invocation, bot_redis_url, bot_workload, chat_the_bot_can_use,
     choose_hot_launch,
-    launch_workload, meeting_link, meeting_to_continue, refuse_busy_session, refuse_if_stopped,
+    launch_workload, meeting_link, meeting_to_continue, meeting_token_seconds, refuse_busy_session, refuse_if_stopped,
     resolve_bot_account, run_facts, seat_cap, sign_in, started_response, take_seat, tear_down_if_stopped,
     transcription_backend, transcription_language,
 )
@@ -69,10 +69,11 @@ async def request_bot(repo: MeetingRepo, runtime: RuntimeClient, *, authority: A
     row, meeting_id = seat.row, seat.row["id"]
 
     # Launch. From here a failure ends the row with its reason.
-    redis_url = await bot_redis_url(repo, ask, session_uid=session_uid, meeting_id=meeting_id)
+    token_sec = meeting_token_seconds(ask, hot)
+    redis_url = await bot_redis_url(repo, ask, session_uid=session_uid, meeting_id=meeting_id, token_sec=token_sec)
     invocation = bot_invocation(ask, meeting_id=meeting_id, session_uid=session_uid, redis_url=redis_url,
                                 link=link, backend=backend, language=language, signed_in=signed_in,
-                                bot_context=context)
+                                bot_context=context, token_sec=token_sec)
     await refuse_if_stopped(repo, meeting_id, row.get("status"), user_id=ask.user_id)
     if ask.respawn_of is not None:      # every other row got its session in its own transaction
         await repo.create_session(meeting_id=meeting_id, session_uid=session_uid)

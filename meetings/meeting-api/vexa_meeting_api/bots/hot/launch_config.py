@@ -38,6 +38,14 @@ def encode(choice: Choice, link: Callable[[str], str]) -> str:
     return json.dumps(launch_document(choice, link), ensure_ascii=False, separators=(",", ":"))
 
 
+def without_setting(config: str, group: str, name: str) -> str:
+    """An encoded launch document without one of its settings: the bot then keeps what its environment says."""
+    doc = json.loads(config)
+    given = doc.get("settings", {}).get(group, {})
+    given.pop(name, None)
+    return json.dumps(doc, ensure_ascii=False, separators=(",", ":"))
+
+
 def fits(config: str) -> bool:
     """Whether an encoded launch document is small enough to start a process with."""
     return len(config.encode()) <= MAX_CONFIG_BYTES

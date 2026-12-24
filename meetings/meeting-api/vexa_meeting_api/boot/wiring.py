@@ -20,7 +20,7 @@ from vexa_meeting_api.bots.authority import build_service_authority_from_env
 from vexa_meeting_api.bots.bot_accounts import build_bot_accounts_from_env
 from vexa_meeting_api.bots.commands import ActResults
 from vexa_meeting_api.bots.spawn.sql.meeting_repo import SqlAlchemyMeetingRepo
-from vexa_meeting_api.bots.spawn.workload_redis import BotRedisUsers
+from vexa_meeting_api.bots.spawn.workload_redis import BOT_REDIS_USER_SLACK_S, BotRedisUsers
 from vexa_meeting_api.bots.workloads.http import HttpRuntimeClient, runtime_caller_headers
 from vexa_meeting_api.events import webhooks
 from vexa_meeting_api.health import PipelineWatch
@@ -36,9 +36,6 @@ from vexa_meeting_api.outputs.voice_notes import RedisAudioStreamWriter
 from vexa_meeting_api.schedule.calendar_sync import build_user_sync
 
 log = logging.getLogger("meeting_api.entrypoint")
-
-#: A bot's Redis user outlives its MeetingToken by this long, then goes on the next spawn.
-BOT_REDIS_USER_SLACK_S = 3600
 
 
 def build_production_app(settings: Optional[Settings] = None):
