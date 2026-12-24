@@ -1,0 +1,9 @@
+{
+  "id": 41,
+  "email": "ada@example.com",
+  "name": "ada",
+  "max_concurrent_bots": 3,
+  "data": {
+    "calendar_bot_name": "Scribe"
+  }
+}

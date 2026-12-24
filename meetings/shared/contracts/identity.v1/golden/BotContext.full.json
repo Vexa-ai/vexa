@@ -1,0 +1,31 @@
+{
+  "max_concurrent": 3,
+  "bot_name": "Scribe",
+  "auto_join_block": ["example.org", "ceo@example.net"],
+  "guest_prelobby_failure": "fail",
+  "capture_signal": false,
+  "bot_limits": {
+    "version": 1,
+    "max_concurrent_bots": 3,
+    "admission": {
+      "mode": "on",
+      "queue": "on",
+      "floor": 5,
+      "peak_factor": 1.5,
+      "peak_window_days": 14,
+      "booking_min_lead_s": 600,
+      "max_booked_per_slot": 20,
+      "bookings_per_hour": 60
+    }
+  },
+  "webhook_url": "https://hooks.example.com/vexa",
+  "webhook_secret": "example-webhook-secret",
+  "webhook_events": {"meeting.completed": true},
+  "transcription_language": {"language": null, "allowed_languages": ["de", "en"]},
+  "transcription": {
+    "url": "https://stt.example.com/v1/audio/transcriptions",
+    "token": "example-stt-token",
+    "model": "large-v3-turbo",
+    "provider": "customer"
+  }
+}

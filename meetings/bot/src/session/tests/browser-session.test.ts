@@ -45,6 +45,10 @@ const TOKEN = 'session-token-SECRET-123';
 const PW = 'vnc-pw-SECRET-456';
 const COOKIE = 'cookie-bytes-SECRET-789';
 
+/** What meeting-api starts the workload with; its own tests hold it to the same invocation.v1 goldens. */
+const INVOCATION_GOLDEN = join(HERE, '..', '..', '..', '..', 'shared', 'contracts', 'invocation.v1', 'golden');
+const golden = (name: string): any => JSON.parse(readFileSync(join(INVOCATION_GOLDEN, `${name}.json`), 'utf8'));
+
 const signinCfg = (over: Record<string, unknown> = {}) => ({
   mode: 'signin', session_id: SID, platform: 'microsoft', token: TOKEN, vnc_password: PW,
   save_url: 'http://meeting-api:8080/internal/bot-accounts/sessions/' + SID + '/profile', timeout_ms: 60_000, ...over,
@@ -232,6 +236,27 @@ async function main(): Promise<void> {
     const h = harness({ restoreStatus: 404 });
     const code = await runBrowserSession({ VEXA_BROWSER_SESSION: JSON.stringify(verifyCfg()) }, h.deps);
     check('a failed restore ⇒ exit 1, and no result is posted', code === 1 && h.requests.every((q) => q.method === 'GET'), String(code));
+  }
+
+  // ── what meeting-api sends, and what it reads back ──
+  for (const name of ['BrowserSession.signin', 'BrowserSession.signin-extra-hosts', 'BrowserSession.verify']) {
+    const sent = golden(name);
+    const parsed = parseBrowserSession(JSON.stringify(sent));
+    check(`${name}: every field is read`, Object.keys(sent).every((k) => JSON.stringify((parsed as any)[k]) === JSON.stringify(sent[k])),
+      JSON.stringify(parsed));
+    const verdict = golden('BrowserVerdict.signed-out');
+    const h = harness();
+    h.deps.validateLoggedIn = async () => ({ loggedIn: verdict.logged_in, detail: verdict.detail });
+    const code = await runBrowserSession({ VEXA_BROWSER_SESSION: JSON.stringify(sent), DISPLAY: ':99' }, h.deps);
+    check(`${name}: exit 0`, code === 0, h.logs.join(' | '));
+    const calls = h.requests.map((r) => `${r.method} ${r.url} ${r.auth}`);
+    const bearer = `Bearer ${sent.token}`;
+    const expected = sent.mode === 'signin' ? [`PUT ${sent.save_url} ${bearer}`]
+      : [`GET ${sent.restore_url} ${bearer}`, `POST ${sent.result_url} ${bearer}`];
+    check(`${name}: the calls back go where it says, as its token`, calls.join() === expected.join(), calls.join());
+    if (sent.mode === 'verify') {
+      check(`${name}: the verdict is the golden`, h.requests[1]?.body === JSON.stringify(verdict), h.requests[1]?.body);
+    }
   }
 
   // ── main() dispatches the mode before any invocation.v1 is read ──

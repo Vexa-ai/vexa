@@ -17,7 +17,9 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import {
   DEFAULT_UPLOAD_TIMEOUT_MS,
   uploadSignalTapes,
@@ -499,6 +501,29 @@ async function withServer(
       Number(received.headers['content-length']) === Buffer.byteLength(received.body),
       `${received.headers['content-length']} vs ${Buffer.byteLength(received.body)}`);
   });
+}
+{
+  // What meeting-api's own tests post to its route: the recording.v1 upload goldens.
+  const uploads = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'modules', 'recording', 'src', 'contracts', 'golden', 'uploads');
+  for (const part of ['captured-signal', 'botlog'] as TapePart[]) {
+    const golden = JSON.parse(readFileSync(join(uploads, `tape-${part}.json`), 'utf8'));
+    const { metadata, file } = golden;
+    const path = join(tmp(), file.filename);
+    writeFileSync(path, file.body);
+    await withServer(() => 200, async (url, received) => {
+      const session = inv({ connectionId: metadata.session_uid, meeting_id: metadata.meeting_id });
+      await streamingTapeUploader(session, url, DEFAULT_UPLOAD_TIMEOUT_MS)(part, path, metadata.file_size_bytes);
+      const form = await new Response(received.body, { headers: { 'content-type': String(received.headers['content-type']) } }).formData();
+      const sent = form.get('file') as File;
+      const asSent = {
+        fields: Object.fromEntries([...form].filter(([name]) => name !== 'metadata' && name !== 'file')),
+        metadata: JSON.parse(String(form.get('metadata'))),
+        file: { filename: sent.name, content_type: sent.type, body: await sent.text() },
+      };
+      const { path: _route, ...expected } = golden;
+      check(`${part}: posted as the golden`, isDeepStrictEqual(asSent, expected), JSON.stringify(asSent));
+    });
+  }
 }
 {
   const dir = tmp();

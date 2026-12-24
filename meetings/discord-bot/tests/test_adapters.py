@@ -289,38 +289,20 @@ async def test_acts_source_dispatches_a_leave_command():
     assert received == [{"action": "leave"}]
 
 
-def _stop_commands_source() -> str:
-    """meeting-api's real leave-command producer, read BY PATH (not import: gate:isolation-py
-    forbids discord_bot importing vexa_meeting_api). Used as a canary below so this test tracks the
-    producer's actual shape instead of a hand-typed guess that could silently go stale."""
-    rel = Path("meeting-api") / "vexa_meeting_api" / "bots" / "lifecycle" / "stop" / "commands.py"
-    for parent in Path(__file__).resolve().parents:
-        candidate = parent / rel
-        if candidate.is_file():
-            return candidate.read_text()
-    raise FileNotFoundError(f"meeting-api's stop commands not found by path: {rel}")
+def _act_golden(name: str) -> dict:
+    """An acts.v1 golden. meeting-api's tests hold what it publishes to the same file."""
+    rel = Path("shared") / "contracts" / "acts.v1" / "golden" / f"{name}.json"
+    return json.loads(next(p / rel for p in Path(__file__).resolve().parents if (p / rel).is_file()).read_text())
 
 
-async def test_acts_source_dispatches_the_real_producer_leave_shape():
-    """Regression test for the acts.v1 schema/producer mismatch (see contracts.py's parse_act
-    docstring): the real leave-command producer, meeting-api's bots/lifecycle/stop/commands.py
-    leave_command_payload, sends {"action": "leave", "meeting_id": id}, not the bare
-    {"action": "leave"} the golden above uses. A strict-schema parse_act silently drops this
-    shape (the sealed Leave def forbids meeting_id), so every DELETE /bots/discord/{id} would be
-    ignored and the bot could never be gracefully stopped."""
-    src = _stop_commands_source()
-    assert '{"action": "leave", "meeting_id": meeting_id}' in src, (
-        "the leave payload's shape changed, update this golden to match"
-    )
-
+async def test_acts_source_dispatches_the_leave_meeting_api_sends():
+    leave = _act_golden("Act.leave-meeting")
     client = FakeActsClient()
-    source = ActsSource(client, meeting_id=42)
+    source = ActsSource(client, meeting_id=leave["meeting_id"])
     received = []
     await source.subscribe(received.append)
-
-    real_producer_payload = {"action": "leave", "meeting_id": 42}  # mirrors leave_command_payload(42)
-    await client.deliver(json.dumps(real_producer_payload))
-    assert received == [real_producer_payload]
+    await client.deliver(json.dumps(leave))
+    assert received == [leave]
 
 
 async def test_acts_source_ignores_unknown_action():

@@ -5,6 +5,7 @@ command, discriminated by `action`; **unknown actions are ignored** (forward-com
 
 ## Commands
 - **Core control** (always honored): `leave` · `reconfigure` (language/task/allowedLanguages).
+  meeting-api's `leave` carries the `meeting_id` its channel already names; a bot leaves with or without it.
 - **Voice agent** (optional, gated by `voiceAgentEnabled` in the invocation): `speak` · `speak_audio` ·
   `speak_stop` · `chat_read` · `screen_show` · `screen_stop` · `avatar_set` · `avatar_reset`.
   The optional `id` of `speak` and `speak_audio` names the utterance: `POST /bots/{platform}/{native_meeting_id}/speak` sets it

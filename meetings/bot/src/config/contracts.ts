@@ -124,7 +124,7 @@ export function canTransition(from: BotStatus, to: BotStatus): boolean {
 
 /** A control-plane → bot command. Discriminated by `action` (acts.v1 `#/$defs/Act`). */
 export type Act =
-  | { action: 'leave' }
+  | { action: 'leave'; meeting_id?: number }
   | { action: 'reconfigure'; language?: string | null; task?: string | null; allowedLanguages?: string[] }
   | { action: 'speak'; text: string; voice?: string; id?: string }
   | { action: 'speak_audio'; url?: string; audioBase64?: string; id?: string }

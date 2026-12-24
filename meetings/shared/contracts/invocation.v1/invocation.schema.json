@@ -103,6 +103,46 @@
         "s3AccessKey": { "type": "string", "description": "SECRET; placeholder in goldens" },
         "s3SecretKey": { "type": "string", "description": "SECRET; placeholder in goldens" }
       }
+    },
+    "BrowserSession": {
+      "description": "What a browser workload with no meeting is asked to do, delivered as one JSON env var VEXA_BROWSER_SESSION: sign a bot account in, or check a saved one.",
+      "oneOf": [{ "$ref": "#/$defs/BrowserSignin" }, { "$ref": "#/$defs/BrowserVerify" }]
+    },
+    "BrowserSignin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "session_id", "platform", "token", "timeout_ms", "vnc_password", "save_url"],
+      "properties": {
+        "mode": { "const": "signin" },
+        "session_id": { "type": "string", "pattern": "^[a-f0-9]{32}$" },
+        "platform": { "enum": ["google", "microsoft", "zoom"] },
+        "token": { "type": "string", "pattern": "^[^\\u0000-\\u001f\\u007f]+$", "description": "SECRET; the Bearer token of every call back to meeting-api; placeholder in goldens" },
+        "timeout_ms": { "type": "integer", "minimum": 1, "maximum": 7200000 },
+        "vnc_password": { "type": "string", "minLength": 6, "maxLength": 128, "description": "SECRET; the live view's password; placeholder in goldens" },
+        "save_url": { "type": "string", "pattern": "^https?://", "description": "where the signed-in profile is PUT, as a session-profile.v1 `WritebackBody`" },
+        "extra_hosts": { "type": "array", "maxItems": 32, "items": { "type": "string", "minLength": 1, "maxLength": 253 }, "description": "the operator's extra sign-in hosts, such as a company identity provider; absent when there are none" }
+      }
+    },
+    "BrowserVerify": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "session_id", "platform", "token", "timeout_ms", "restore_url", "result_url"],
+      "properties": {
+        "mode": { "const": "verify" },
+        "session_id": { "type": "string", "pattern": "^[a-f0-9]{32}$" },
+        "platform": { "enum": ["google", "microsoft", "zoom"] },
+        "token": { "type": "string", "pattern": "^[^\\u0000-\\u001f\\u007f]+$", "description": "SECRET; the Bearer token of every call back to meeting-api; placeholder in goldens" },
+        "timeout_ms": { "type": "integer", "minimum": 1, "maximum": 7200000 },
+        "restore_url": { "type": "string", "pattern": "^https?://", "description": "where the saved profile is fetched from; the answer is a session-profile.v1 `WritebackBody`" },
+        "result_url": { "type": "string", "pattern": "^https?://", "description": "where the `BrowserVerdict` is POSTed" }
+      }
+    },
+    "BrowserVerdict": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["logged_in", "detail"],
+      "description": "What a check found, POSTed to `result_url`. A check that could not run posts nothing.",
+      "properties": { "logged_in": { "type": "boolean" }, "detail": { "type": "string" } }
     }
   }
 }

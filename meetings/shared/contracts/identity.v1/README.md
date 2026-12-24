@@ -45,8 +45,7 @@ the internal tier (`X-Internal-Secret` = `INTERNAL_API_SECRET`).
   alone asks for `true`.
 - **`key_id`** — the API key's row id (never the key), stated for an API key or a session and absent
   for a delegation token. A service that acts later on a request asks the internal
-  `GET /internal/users/{user_id}/api-keys/{key_id}` (`{"active": boolean}`, read-only, internal secret)
-  whether the key is still live.
+  `GET /internal/users/{user_id}/api-keys/{key_id}` (`PersonApiKey`, below) whether the key is still live.
 - **`credential_class`** — always stated, positive evidence: `session` for a
   signed-in browser's key (admin-api `api_tokens.kind = 'session'`, minted only by
   `POST /internal/sessions`, which needs the internal secret AND `X-Terminal-Session-Secret`),
@@ -81,6 +80,35 @@ send it, so a v0.13.2 identity refuses it every delegation token: delegated tool
 until the gateway is upgraded — closed, never open. Upgrade the gateway, the MCP, admin-api
 and flows-api together.
 
+## The internal GET routes (`#/$defs/InternalPaths`)
+
+What the meeting API and the gateway's service door ask identity about a person, each with
+`X-Internal-Secret` and read-only. `InternalPaths` names each route by the shape it answers:
+
+| Shape | Route | Read by | For |
+|---|---|---|---|
+| `BotContext` | `/internal/users/{user_id}/bot-context` | meeting-api | every bot start: the cap and admission limits, the default bot name, the auto-join block list, the speech service and languages, the webhook |
+| `CalendarConfigs` | `/internal/calendar-configs` | meeting-api | the calendar sync: every connected calendar, a page at a time |
+| `PersonEmail` | `/internal/users/{user_id}/email` | meeting-api, the service door | naming who a meeting is shared with |
+| `PersonAdmin` | `/internal/users/{user_id}/is-admin` | meeting-api, the service door | who may manage the company's bot accounts |
+| `PersonApiKey` | `/internal/users/{user_id}/api-keys/{key_id}` | meeting-api | a queued start: is the key that asked still live |
+| `PersonMemberships` | `/internal/users/{user_id}/memberships` | meeting-api | a person's role in a workspace |
+| `PersonIdentity` | `/internal/users/{user_id}/identity` | the service door | signing a call it makes for a person |
+
+`BotContext` states its required fields always. A reader that finds one missing has not read this answer.
+
+Both sides are held to the goldens: identity's routes answer them field for field
+(`meetings/identity/tests/test_internal_answers_contract.py`), and the readers act on them
+(`test_identity_answers_contract.py` in `meetings/meeting-api/tests/` and `meetings/gateway/tests/`).
+
+## The operator's routes a sign-in client calls (`#/$defs/AdminPaths`)
+
+The dashboard finds or makes the account of a person who signs in, mints the key its cookie carries, and
+lists and revokes the person's keys, with `X-Admin-API-Key`. `AdminAccount`, `AdminAccountCreate`,
+`AdminKeyMint`, `AdminKeyMinted` and `AdminKeys` are what goes each way. Held by
+`meetings/identity/tests/test_admin_answers_contract.py` and
+`meetings/clients/dashboard/tests/admin-api-contract.test.ts`.
+
 ## Goldens (`golden/`)
 `<Shape>.<case>.json` — the prefix is the `$def` it must conform to.
 - `ScopedToken.valid.json` — in-scope, far-future expiry.
@@ -93,6 +121,8 @@ and flows-api together.
   admin: `is_admin` false, `person_is_admin` true), and `ValidateResponse.admin-account.json` (the admin
   account's own key: `admin_account` true, `max_concurrent` 0), and `ValidateResponse.session.json`
   (a signed-in browser's key: `credential_class` `session`).
+- `InternalPaths.all.json`, and for each shape it names the answer about one stored account.
+- `AdminPaths.all.json`, and what a sign-in sends and reads for one account.
 
 ## Validate
 `node validate.mjs [--check]` — ajv2020 + ajv-formats, every golden against its `$def` (gate:schema).
