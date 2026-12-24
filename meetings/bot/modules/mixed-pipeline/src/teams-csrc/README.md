@@ -28,7 +28,7 @@ teams-csrc/
   index.ts            the door
   pipeline.ts         the path itself: inputs, wiring, lifecycle
   channelizer.ts      mixed frames onto the lanes of the sources audible at that moment
-  ownership.ts        when each source was audible, and whether a row's time fits inside it
+  ownership.ts        when each source was audible, and why a row's time does not fit inside it
   stt-outage.ts       a failed transcription request is kept and sent again; what is given up is recorded
   transcript-rows.ts  the public rows: stable ids, draft → confirmed, timeout promotion, repaint
   contested-words.ts  detect one phrase transcribed on two lanes (pure)
@@ -45,6 +45,7 @@ teams-csrc/
 
 ## Limits worth knowing before reading
 
+- One rule decides which pauses a turn spans: the gap between routed frames, in `pipeline.ts`. Lookback fills part of a pause, so a turn outlives a silence of up to `onsetGapMs` + `lookbackMs`. The ownership check takes the turn as it is and sets no limit of its own.
 - During overlap every audible lane receives the same mixed frame. The audio cannot be separated, so two lanes may transcribe the same words. That is detected and counted; both rows stay verbatim and no owner is chosen.
 - Source events and audio frames arrive on independent callbacks. An "on" event can arrive after its audio; a bounded ring recovers that onset once.
 - A new source that appears inside an established one is held for a short time before it gets a lane; if it disappears first, it was transport flicker and receives no audio.

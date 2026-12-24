@@ -1,0 +1,1 @@
+- **Teams: a sentence after a short pause is no longer left out.** A person who paused for one to one and a half seconds was transcribed, but the text was then refused because its time seemed not to fit when they spoke. The check now takes the turn as it was heard, and text that follows a confirmed sentence keeps the time it was spoken.
