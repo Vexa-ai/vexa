@@ -43,9 +43,8 @@ post_status() { # state description
 ADMIN_PORT=""
 for attempt in $(seq 1 24); do
   for p in 8001 8057; do
-    code=$(X curl -s -m 3 -o /dev/null -w "%{http_code}" "http://localhost:$p/admin/users" \
-           -H "X-Admin-API-Key: ${ADMIN_TOKEN:-}" 2>/dev/null || true)
-    case "$code" in 2*|401|403) ADMIN_PORT=$p; break 2;; esac
+    code=$(X curl -s -m 3 -o /dev/null -w "%{http_code}" "http://localhost:$p/health" 2>/dev/null || true)
+    case "$code" in 2*) ADMIN_PORT=$p; break 2;; esac
   done
   sleep 5   # admin-api is internal — no front-door probe waits for it, so this one must
 done
