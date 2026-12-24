@@ -1103,7 +1103,7 @@
         "writers": [
          "meeting-api"
         ],
-        "match": "va:meeting:.*:chat",
+        "match": "va:meeting:.*:chat|publish\\(chat_channel\\(",
         "op": "publish"
        }
       }
