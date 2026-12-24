@@ -1639,6 +1639,16 @@
    "description": "the runtime profile a bot signed in as a bot account, and a browser session, run as (bots/spawn/invocation.py bot_profile): set to the runtime's meeting-bot-signed-in so only those bots get the signed-in image (the runtime's SIGNED_IN_BROWSER_IMAGE) and every other bot keeps BROWSER_IMAGE. That image may be older than this service, so with this set a request for a signed-in bot that names chat_notice or chat_stop_words is a 422. Unset: every bot is meeting-bot, as before."
   },
   {
+   "key": "VEXA_BOT_VOICE",
+   "class": "defaulted",
+   "type": "boolean",
+   "default": "false",
+   "targets": [
+    "compose"
+   ],
+   "description": "the bots of this deployment have a voice (bots/voice.py). true: a bot started with voice_agent_enabled may speak, and POST and DELETE /bots/{platform}/{native_meeting_id}/speak reach it. false and unset: a start with voice_agent_enabled is accepted but the bot is not armed, and both routes answer 409. Compose, Lite and Helm turn it on when TTS_SERVICE_URL is set; set it yourself to play your own audio without a speech service."
+  },
+  {
    "key": "DISCORD_USERS",
    "class": "defaulted",
    "default": "(unset: Discord is off, POST /bots answers 422)",

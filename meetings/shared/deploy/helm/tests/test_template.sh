@@ -1674,6 +1674,8 @@ done
 printf '%s\n' "$(ck --set runtime.tts.serviceUrl=http://tts:8880 --set runtime.tts.voice=af_bella --set runtime.tts.existingSecret=my-tts)" > "$ckf/TTS.yaml"
 tb "no runtime.tts → an empty TTS_SERVICE_URL and no TTS_API_TOKEN" \
   '[ "$(envval TTS_SERVICE_URL "$CK_A")" = "\"\"" ] && ! grep -q "name: TTS_API_TOKEN" "$ckf/A.yaml"'
+tb "bots may speak only with runtime.tts.serviceUrl" \
+  '[ "$(envval VEXA_BOT_VOICE "$CK_A")" = "\"\"" ] && [ "$(envval VEXA_BOT_VOICE "$(cat "$ckf/TTS.yaml")")" = "\"true\"" ]'
 tb "runtime.tts reaches the runtime, the token by Secret reference" \
   '[ "$(envval TTS_SERVICE_URL "$(cat "$ckf/TTS.yaml")")" = "\"http://tts:8880\"" ] && grep -A4 "name: TTS_API_TOKEN" "$ckf/TTS.yaml" | grep -q "name: \"my-tts\""'
 # The operator's list of trusted bundle keys: one named ConfigMap, and nothing at all when none is named.

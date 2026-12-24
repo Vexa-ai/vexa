@@ -10,7 +10,7 @@ Commands to a running bot (acts.v1), and what became of them.
 | `errors.py` | why no bot can be addressed: the platform is not one we join, or the caller has no bot in the room |
 | `fakes.py` | a command bus in memory, so a command can be sent with no Redis |
 | `room.py` | the room a `/bots/{platform}/{native_meeting_id}` route names: on which platform, and which of the caller's bots are still running in it |
-| `speak.py` | `POST` and `DELETE /bots/{platform}/{native_meeting_id}/speak`: say a text in the meeting, stop saying it |
+| `speak.py` | `POST` and `DELETE /bots/{platform}/{native_meeting_id}/speak`: say a text in the meeting, stop saying it; both refused unless `VEXA_BOT_VOICE` is on |
 | `speak_body.py` | what a speak request says: its size, its text or audio, and the act they become |
 
 ## A command the bot cannot do

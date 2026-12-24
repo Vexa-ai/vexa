@@ -5,8 +5,11 @@ account that only pays for a room's meeting are answered 404, like a meeting tha
 been started with `voice_agent_enabled: true`; a row that does not say so is refused, never assumed on.
 
 `queued` means that a listening bot received the command, not that the audio has played. The `request_id` is the
-command's `id`, and every log line of the bot about it carries it. A stop needs neither an admitted bot nor the voice
-flag and is never rate-limited: stopping must always work.
+command's `id`, and every log line of the bot about it carries it. A stop needs no admitted bot and is never
+rate-limited: stopping must always work. It goes only to bots started with the voice flag.
+
+`VEXA_BOT_VOICE` says that the bots of this deployment have a voice. Without it both routes answer 409 and publish
+nothing, so no bot is told to open or close its microphone.
 """
 from __future__ import annotations
 
@@ -19,6 +22,7 @@ from fastapi import APIRouter, Depends, Header, Request
 from vexa_meeting_api.bots.commands.channel import CommandPublisher, bot_command_channel
 from vexa_meeting_api.bots.commands.room import ActiveRows, active_rows
 from vexa_meeting_api.bots.commands.speak_body import SpeakRefused, read_act
+from vexa_meeting_api.bots.voice import bots_have_a_voice
 from vexa_meeting_api.doors.inbound.caller import resolve_user_id
 from vexa_meeting_api.doors.inbound.regime import live_bot_guard
 from vexa_meeting_api.machinery.infra.logs import log_event
@@ -57,6 +61,7 @@ def build_speak_router(repo: ActiveRows, publisher: CommandPublisher,
             _require_speak_platform(platform)                                       # 422
             act, size = read_act(await request.body(), request_id)                  # 413, 422
             rows = await _own_rows(repo, user_id, platform, native_meeting_id)      # 404
+            _require_deployment_voice("nothing was said")                           # 409
             meeting = _row_in_the_meeting(rows)                                     # 409
             meeting_id = meeting["id"]
             _require_voice(meeting)                                                 # 409
@@ -86,7 +91,8 @@ def build_speak_router(repo: ActiveRows, publisher: CommandPublisher,
         try:
             _require_speak_platform(platform)
             rows = await _own_rows(repo, user_id, platform, native_meeting_id)
-            received = await _tell_bots_to_stop(publisher, rows)
+            _require_deployment_voice("there is nothing to stop")
+            received = await _tell_bots_to_stop(publisher, _rows_with_voice(rows))
         except SpeakRefused as refused:
             _log("bot_speak_refused", user_id, None,
                  {"reason": refused.reason, "status": refused.status_code, "stop": True})
@@ -124,11 +130,31 @@ def _row_in_the_meeting(rows: list[dict]) -> dict:
                        "it can speak once it has been admitted")
 
 
+def _require_deployment_voice(outcome: str) -> None:
+    if not bots_have_a_voice():
+        raise SpeakRefused(409, "voice_not_configured",
+                           f"bots cannot speak on this deployment: no voice is set up for them; {outcome}")
+
+
+def _has_voice(meeting: dict) -> bool:
+    return (meeting.get("data") or {}).get("voice_agent_enabled") is True
+
+
 def _require_voice(meeting: dict) -> None:
-    if (meeting.get("data") or {}).get("voice_agent_enabled") is not True:
+    if not _has_voice(meeting):
         raise SpeakRefused(409, "voice_not_enabled",
                            "this bot was started without voice_agent_enabled: true, so it cannot speak — "
                            "start a bot with that flag")
+
+
+def _rows_with_voice(rows: list[dict]) -> list[dict]:
+    """The rows whose bots can be speaking."""
+    speaking = [row for row in rows if _has_voice(row)]
+    if not speaking:
+        raise SpeakRefused(409, "voice_not_enabled",
+                           "no bot of yours in this meeting was started with voice_agent_enabled: true; "
+                           "there is nothing to stop")
+    return speaking
 
 
 async def _take_a_turn(limit: ChatRateLimit, meeting_id: int) -> None:
@@ -157,7 +183,7 @@ async def _tell_bot(publisher: CommandPublisher, meeting_id: int, act: dict) -> 
 
 
 async def _tell_bots_to_stop(publisher: CommandPublisher, rows: list[dict]) -> int:
-    """Send `speak_stop` to every bot of the caller's in the room; how many received it."""
+    """Send `speak_stop` to each of these bots; how many received it."""
     act = json.dumps({"action": "speak_stop"})
     received = 0
     try:

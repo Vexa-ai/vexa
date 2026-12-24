@@ -635,7 +635,8 @@ curl -X POST "$API_BASE/bots/google_meet/abc-defg-hij/speak" \
 The bot says `text` aloud in the call, as its own participant tile under its bot name. It speaks only
 if it was **started with `"voice_agent_enabled": true`** on `POST /bots`, and only while it is in the
 meeting. The deployment needs a TTS endpoint (`TTS_SERVICE_URL`, see
-[Configuration](/configuration#bot-speech-tts)); without one the bot stays silent.
+[Configuration](/configuration#bot-speech-tts)); without one this route answers `409`, unless
+`VEXA_BOT_VOICE=true` allows bots to play audio of your own.
 
 | Field | Rule |
 |---|---|
@@ -666,7 +667,7 @@ at most three more; a fourth is dropped, never played late.
 | `413` | Body over the size above. |
 | `422` | A platform with no call to speak into (only `google_meet`, `teams`, `zoom`, `jitsi`), or a body that breaks the rules above. |
 | `404` | No running bot of yours in this meeting: there is none, or the meeting is not yours. |
-| `409` | The bot is not in the meeting yet (or is leaving), it was started without `voice_agent_enabled: true`, or no bot was listening. Nothing was said. |
+| `409` | The bot is not in the meeting yet (or is leaving), it was started without `voice_agent_enabled: true`, no bot was listening, or bots have no voice on this deployment (`VEXA_BOT_VOICE`). Nothing was said. |
 | `429` | The meeting already took 6 speak requests in the last 60 seconds. `Retry-After` says when to try again. Nothing was said. |
 | `503` | The command bus could not be reached. Nothing was said — retry. |
 
@@ -680,7 +681,8 @@ curl -X DELETE "$API_BASE/bots/google_meet/abc-defg-hij/speak" -H "X-API-Key: $A
 
 Stop cuts the line playing, drops the ones waiting, and turns the bot's mic off. It works in any bot
 state and is never rate-limited: `200` with `{"status": "stop_sent", "bots": 1}`, `409` when no bot was
-listening, and the same `401`/`404`/`503` as above.
+listening, when none of your bots there was started with `voice_agent_enabled: true` or when bots have no voice on this
+deployment, and the same `401`/`404`/`503` as above.
 
 ```bash List meetings — GET /meetings
 curl -H "X-API-Key: $API_KEY" "$API_BASE/meetings"
