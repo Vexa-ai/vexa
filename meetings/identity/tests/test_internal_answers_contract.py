@@ -62,7 +62,7 @@ class _Session:
         asked = stmt.compile().params
         numbers = [v for v in asked.values() if isinstance(v, int)]
         if "api_tokens" in str(stmt):
-            key = next((SimpleNamespace(id=n, expires_at=self.keys[n]) for n in numbers if n in self.keys), None)
+            key = next((SimpleNamespace(id=n, expires_at=self.keys[n], data={}) for n in numbers if n in self.keys), None)
             return SimpleNamespace(first=lambda: key)
         if stmt._limit_clause is not None:      # a page of calendars: the accounts after the cursor's
             after, limit = asked.get("id_1", 0), stmt._limit_clause.value
