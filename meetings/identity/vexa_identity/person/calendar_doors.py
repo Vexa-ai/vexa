@@ -166,7 +166,15 @@ async def set_user_calendar(calendar_update: CalendarUpdate,
                                          bot_name=data.get("calendar_bot_name") or "Vexa")
                 connections.append(current)
             else:
-                current["ics_url"] = validate_ics_url(url)
+                url = validate_ics_url(url)
+                # This door knows no pause: a NEW address saved onto the person's only connected
+                # calendar connects it. The same address, or another calendar already active, keeps
+                # the pause as it is.
+                others_active = any(c is not current and not c.get("deleted") and c.get("enabled", True)
+                                    for c in connections)
+                if url != current.get("ics_url") and not others_active:
+                    current["enabled"] = True
+                current["ics_url"] = url
         else:
             if current is not None:
                 current.pop("ics_url", None)
