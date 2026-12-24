@@ -1367,6 +1367,63 @@ The `0.14` branch before 1.0, at commit `c277d139f`. A file that is not here is 
 | `shared/docs/CONTROL-PLANE.md` | left: a page about the agent, the terminal or the signals, which left |
 | `shared/docs/WORKSPACES.md` | left: a page about the agent, the terminal or the signals, which left |
 | `shared/docs/assets/architecture.svg` | left: a drawing of an earlier architecture; `shared/docs/ARCHITECTURE.md` has the present one |
+| `shared/docs/changelog.d/0134-car16-push-taint.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car20-room-principal.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car23-review-fixes.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car24-review-fixes.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car24b-chat-rate-limit.md` | `shared/docs/changelog.d/0134-chat-rate-limit.md` |
+| `shared/docs/changelog.d/0134-car26-safe-defaults.md` | `shared/docs/changelog.d/0134-import-and-sign-in-bounds.md` |
+| `shared/docs/changelog.d/0134-car27-jitsi-deaf-lane.md` | `shared/docs/changelog.d/0134-jitsi-continuous-speech.md` |
+| `shared/docs/changelog.d/0134-car29-guard-log-redaction.md` | `shared/docs/changelog.d/0134-guard-log-redaction.md` |
+| `shared/docs/changelog.d/0134-car32-fts-guard-scopes.md` | `shared/docs/changelog.d/0134-search-index-and-empty-scopes.md` |
+| `shared/docs/changelog.d/0134-car34-push-readers-claim.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car35-merge-account.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car36-privacy-sentence.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car37-model-proxy.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car38-terminal-hardening.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car39-safe-defaults.md` | `shared/docs/changelog.d/0134-lite-sign-in-and-rollback-order.md` |
+| `shared/docs/changelog.d/0134-car40-egress-pins.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car41-m5-retention.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car41-s03-2-sentence.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car41-sensor-grants.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car42-crm-identity.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car43-workspace-hardening.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car44-chat-delivery.md` | `shared/docs/changelog.d/0134-chat-delivery.md` |
+| `shared/docs/changelog.d/0134-car44-fact-seal-keys.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car45-flows-scoped-tokens.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car46-bank-fixes.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car46-enterprise-install.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car48-meeting-url-egress.md` | `shared/docs/changelog.d/0134-meeting-url-egress.md` |
+| `shared/docs/changelog.d/0134-car49-post-freeze-features.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car51-gate-fixes.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car52-photos-storage-account.md` | `shared/docs/changelog.d/0134-photos-storage-key.md` |
+| `shared/docs/changelog.d/0134-car53-turn-spend.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car54-canvas-origin.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car55-card-requester-generic-create.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car55-draft-press-binds-draft.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car55-flows-egress.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car55-flows-helm-config.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car55-h10-calls.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car55-h10-folder-import.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car55-h10-icon.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car55-h10-meeting-notes.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car55-h10-pins.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car55-h10-templates.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car55-h10-turn-commits.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car55-mail-inapp-dkim.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car55-mail-name-dotted-names.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car55-mail-reply-refs-bound.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car55-removed-member-unit-ends.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car55-secret-mount-content.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car55-third-party-image-pins.md` | `shared/docs/changelog.d/0134-third-party-image-pins.md` |
+| `shared/docs/changelog.d/0134-car55-versitygw-1-9.md` | `shared/docs/changelog.d/0134-versitygw-1-9.md` |
+| `shared/docs/changelog.d/0134-car56-style-attributes.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car57-subject-tickets.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car59-room-follows-workspace.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car61a-claude-code-traffic.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/0134-car61a-platform-requirements.md` | `shared/docs/changelog.d/0134-platform-requirements.md` |
+| `shared/docs/changelog.d/0134-car61a-runtime-non-root.md` | `shared/docs/changelog.d/0134-runtime-non-root.md` |
+| `shared/docs/changelog.d/0134-cards-refs.md` | left: a changelog entry that went into the changelog of its release |
 | `shared/docs/changelog.d/1783-credits.md` | left: a changelog entry that went into the changelog of its release |
 | `shared/docs/changelog.d/1783-router-v0.md` | left: a changelog entry that went into the changelog of its release |
 | `shared/docs/changelog.d/qb5-fast-intent-router.md` | left: a changelog entry that went into the changelog of its release |

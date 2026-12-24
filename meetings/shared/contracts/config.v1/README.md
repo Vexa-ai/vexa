@@ -128,7 +128,7 @@ For every adopted service (meeting-api, runtime and the others that ship a `conf
 1. the declaration conforms to `config.schema.json` (this dir's `validate.mjs --file`);
 2. the vendored `config_preflight.py` is byte-identical to the canonical `preflight.py`;
 3. **declaration → surfaces:** every key appears in each deploy surface its `targets` names
-   (compose: the service's `environment:` block or `.env.example` when `env_file`-fed; helm: a
+   (compose: the service's `environment:` block; helm: a
    `- name: KEY` in the service's deployment template; lite: the service's supervisord
    `environment=` line or an `entrypoint.sh` export);
 4. **surfaces → declaration:** every key a surface sets on the service is declared (or listed in

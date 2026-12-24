@@ -1,4 +1,4 @@
-"""workload_env.py — the split between what a caller may say about a workload and what only the
+"""The split between what a caller may say about a workload and what only the
 runtime decides.
 
 A spec's ``env`` is the caller's: a bot's constructor, a dispatch's identity and topics, and the

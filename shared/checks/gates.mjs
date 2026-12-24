@@ -1218,7 +1218,7 @@ function gateDataflow() {
 //   2. its vendored config_preflight.py is byte-identical to the canonical contract copy, or its
 //      declared_settings.py uses the shared library's check, which says the same (library_copies.py);
 //   3. declaration → surfaces: every declared key appears in each deploy surface its `targets` names
-//      (compose: the service's `environment:` block, or .env.example when the service is env_file-fed;
+//      (compose: the service's `environment:` block;
 //      helm: what the service's templates set, see helmTextKeys; lite: the supervisord program's
 //      environment= line or an entrypoint.sh export);
 //   4. surfaces → declaration: every key a surface sets on the service is declared (or carried in the
@@ -1235,6 +1235,8 @@ function gateDataflow() {
 //      a publish target as one of them would assert the publisher depends on the consumer, which
 //      is the one thing it must not do. The census makes `publishes_events` load-bearing rather
 //      than a comment: one producing domain per carrier, checkable.
+//   7. .env.example: every name in it is read by the compose file or by a Makefile or script of the deployment,
+//      so an operator is never offered a setting that reaches nothing.
 const CONFIG_CONTRACT_DIR = join(ROOT, "meetings", "shared", "contracts", "config.v1");
 // process-plumbing vars a surface may set without a declaration entry (kept TIGHT + documented):
 // interpreter/runtime wiring only, never product config.
@@ -1387,7 +1389,8 @@ function scanTsEnvReads(paths) {
 }
 
 // docker-compose.yml is parsed line-wise (no YAML dep): a service block runs from `  name:` to the
-// next 2-space key; its `environment:` list items are `- KEY=…`; `env_file:` marks .env-fed services.
+// next 2-space key; its `environment:` list items are `- KEY=…`, or `- KEY` alone, which passes the .env's value on when there
+// is one.
 function composeServiceEnv(service) {
   const text = readFileSync(join(ROOT, "meetings", "shared", "deploy", "compose", "docker-compose.yml"), "utf8");
   const lines = text.split("\n");
@@ -1401,16 +1404,29 @@ function composeServiceEnv(service) {
   const keys = new Set();
   // `- KEY=` with nothing after it keeps a key of the .env away from the service: it is `withheld`, not set.
   const withheld = new Set();
+  let inEnvironment = false;                       // `- KEY` alone is a capability in cap_add
   for (const l of block) {
+    if (/^    [a-z_]+:/.test(l)) inEnvironment = l.trim() === "environment:";
     const m = l.match(/^\s*-\s*([A-Z][A-Z0-9_]*)=(.*)$/);
     if (m) { keys.add(m[1]); if (!m[2].trim()) withheld.add(m[1]); }
+    const passed = inEnvironment && l.match(/^\s*-\s*([A-Z][A-Z0-9_]*)\s*$/);
+    if (passed) keys.add(passed[1]);
   }
-  const envFile = block.some((l) => l.trim() === "env_file:");
-  return { keys, withheld, envFile };
+  return { keys, withheld };
 }
-const dotEnvExampleKeys = () => new Set(
-  readFileSync(join(ROOT, "meetings", "shared", "deploy", "compose", ".env.example"), "utf8").split("\n")
-    .map((l) => (l.match(/^([A-Z][A-Z0-9_]*)=/) || [])[1]).filter(Boolean));
+// The names .env.example offers, commented examples included, that nothing in the deployment reads.
+function dotEnvExampleUnread() {
+  const deploy = join(ROOT, "meetings", "shared", "deploy");
+  const example = readFileSync(join(deploy, "compose", ".env.example"), "utf8");
+  const offered = new Set([...example.matchAll(/^#?([A-Z][A-Z0-9_]*)=/gm)].map((m) => m[1]));
+  const code = (f) => readFileSync(join(deploy, f), "utf8").replace(/^\s*#.*$/gm, "");
+  const compose = code(join("compose", "docker-compose.yml"));
+  const read = new Set([...compose.matchAll(/\$\{([A-Z][A-Z0-9_]*)|^\s*-\s*([A-Z][A-Z0-9_]*)\s*$/gm)].map((m) => m[1] || m[2]));
+  for (const f of readdirSync(deploy, { recursive: true }))
+    if (/(^|\/)Makefile$|\.sh$/.test(f) && !/(^|\/)(tests|node_modules)\//.test(f))
+      for (const m of code(f).matchAll(/\b[A-Z][A-Z0-9_]*\b/g)) read.add(m[0]);
+  return [...offered].filter((k) => !read.has(k));
+}
 // A Helm template sets a key on its containers in four spellings, and the reader takes all four:
 //   `- name: KEY`              an env entry;
 //   `  KEY: …`                 a key of a rendered Secret's/ConfigMap's stringData/data (envFrom);
@@ -1552,9 +1568,8 @@ function libraryPartsOf(dirs) {
 function gateConfigContract() {
   if (!existsSync(CONFIG_CONTRACT_DIR)) { console.log("  ✓ gate:config-contract — no config.v1 contract yet (green-on-empty)"); return true; }
   const canonical = readFileSync(join(CONFIG_CONTRACT_DIR, "preflight.py"), "utf8");
-  const envExample = dotEnvExampleKeys();
   const entrypointExports = liteEntrypointExports();
-  const errs = [];
+  const errs = dotEnvExampleUnread().map((k) => `.env.example offers ${k}, which neither compose nor a Makefile or script reads — drop it, or wire it`);
   if (existsSync(join(ROOT, "meetings", "shared", "library"))) {
     const copies = spawnSync("python3", [join(HERE, "tree", "library_copies.py"), ROOT], { encoding: "utf8" });
     if (copies.status !== 0) errs.push(...(copies.stdout || copies.stderr || String(copies.error)).trim().split("\n"));
@@ -1585,7 +1600,6 @@ function gateConfigContract() {
     if (missingLane) { errs.push(`${svc.service}: compose service '${missingLane[0]}' not found`); continue; }
     const compose = {
       keys: new Set(laneEnvs.flatMap(([, env]) => [...env.keys])),
-      envFile: laneEnvs.some(([, env]) => env.envFile),
     };
     const helm = helmEnvKeys(svc.helm);
     // A service that is not on a surface yet declares no keys for it (`targets: []`); an
@@ -1594,14 +1608,14 @@ function gateConfigContract() {
     // 3. declaration → surfaces (per the key's declared targets; default = all three)
     for (const k of decl.keys || []) {
       const targets = k.targets ?? ["compose", "helm", "lite"];
-      if (targets.includes("compose") && !compose.keys.has(k.key) && !(compose.envFile && envExample.has(k.key)))
-        errs.push(`${svc.service}: ${k.key} declared for compose but absent from the '${lanes.join("'/'")}' environment block${compose.envFile ? " and .env.example" : ""}`);
+      if (targets.includes("compose") && !compose.keys.has(k.key))
+        errs.push(`${svc.service}: ${k.key} declared for compose but absent from the '${lanes.join("'/'")}' environment block`);
       if (targets.includes("helm") && !helm.has(k.key))
         errs.push(`${svc.service}: ${k.key} declared for helm but absent from ${svc.helm.join("/")}`);
       if (targets.includes("lite") && !lite.has(k.key) && !entrypointExports.has(k.key))
         errs.push(`${svc.service}: ${k.key} declared for lite but absent from [program:${svc.lite}] env and entrypoint.sh exports`);
     }
-    // 4. surfaces → declaration (explicit entries only; env_file feeds the whole .env by design).
+    // 4. surfaces → declaration (explicit entries only).
     //    A service adopted by family is held to its families only.
     const inScope = (key) => !svc.families || svc.families.some((f) => key.startsWith(f));
     const given = new Set(laneEnvs.flatMap(([, env]) => [...env.keys].filter((k) => !env.withheld.has(k))));

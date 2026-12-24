@@ -6,7 +6,7 @@ names, and fires the HTTP requests a caller schedules. Those are control-plane v
 route except ``/health`` requires the runtime caller credential: ``RUNTIME_API_TOKEN``, presented as
 ``Authorization: Bearer <token>``. meeting-api holds it; no spawned workload does (the
 docker and k8s backends forward an explicit allow-list into workloads, and the process backend
-builds each child's environment from scratch — see ``process_backend.child_environment``).
+builds each child's environment from scratch — see ``spec.env.child_environment``).
 
 The token is required at boot. A runtime without one refuses to start rather than serving the
 workload API open, and a value shorter than :data:`MIN_TOKEN_BYTES` or published in this repository

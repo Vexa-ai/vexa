@@ -306,11 +306,8 @@ services:
       - "${DOCKER_GID:-0}"
     ports:
       - "127.0.0.1:${RUNTIME_API_PORT:-18090}:8090"
-    # .env may carry optional bot settings the block below does not name.
-    env_file:
-      # required:false — a fresh checkout (CI, gate worktree) has no .env.
-      - path: .env
-        required: false
+    # Only the settings the runtime declares (vexa_runtime/service/config.v1.json), never the whole .env: it holds the
+    # Docker socket, and the .env holds the database's password, the admin key and, from older releases, model keys.
     environment:
       - BROWSER_IMAGE=${BROWSER_IMAGE:-vexaai/vexa-bot:${IMAGE_TAG:-dev}}
       # Optional low-latency tuning for the Google Meet speaker-stream pipeline. Empty values keep
@@ -364,11 +361,42 @@ services:
       # Signs the events the runtime sends to meeting-api, which holds the same value. Unset, it is
       # RUNTIME_API_TOKEN, which earlier releases signed with.
       - RUNTIME_CALLBACK_SECRET=${RUNTIME_CALLBACK_SECRET:-${RUNTIME_API_TOKEN:-}}
-      # The env_file above carries the whole .env, so the credentials the runtime has no use for are
-      # blanked here.
-      - LIVEKIT_API_SECRET=
-      - MEETING_TOKEN_SECRET=
-      - BOT_REDIS_PASSWORD_SECRET=
+      # Without a `=`: set in .env the runtime gets it, unset it is left out and the runtime's own default holds.
+      - SCHED_TICK_SEC
+      - DOCKER_SHM_SIZE
+      - VEXA_WORKSPACE_MOUNT_SOURCE
+      - VEXA_WORKSPACE_MOUNT_TARGET
+      - RUNTIME_WORKSPACE_CACHE_SIZE
+      - RUNTIME_EXTRA_MOUNT_SOURCES
+      - RUNTIME_STOP_GRACE_SEC
+      - RUNTIME_RECLAIM_CONFIRM_SEC
+      - RUNTIME_REAP_SEC
+      - RUNTIME_BOT_CPU
+      - RUNTIME_BOT_CPU_LIMIT
+      - RUNTIME_BOT_MEMORY_MB
+      - RUNTIME_BOT_CPU_GOOGLE_MEET
+      - RUNTIME_BOT_CPU_LIMIT_GOOGLE_MEET
+      - RUNTIME_BOT_MEMORY_MB_GOOGLE_MEET
+      - RUNTIME_BOT_CPU_TEAMS
+      - RUNTIME_BOT_CPU_LIMIT_TEAMS
+      - RUNTIME_BOT_MEMORY_MB_TEAMS
+      - RUNTIME_BOT_CPU_ZOOM
+      - RUNTIME_BOT_CPU_LIMIT_ZOOM
+      - RUNTIME_BOT_MEMORY_MB_ZOOM
+      - RUNTIME_BOT_CPU_TEST_ROOM_GOOGLE_MEET
+      - RUNTIME_BOT_CPU_LIMIT_TEST_ROOM_GOOGLE_MEET
+      - RUNTIME_BOT_MEMORY_MB_TEST_ROOM_GOOGLE_MEET
+      - RUNTIME_BOT_CPU_TEST_ROOM_TEAMS
+      - RUNTIME_BOT_CPU_LIMIT_TEST_ROOM_TEAMS
+      - RUNTIME_BOT_MEMORY_MB_TEST_ROOM_TEAMS
+      - RUNTIME_BOT_CPU_TEST_ROOM_ZOOM
+      - RUNTIME_BOT_CPU_LIMIT_TEST_ROOM_ZOOM
+      - RUNTIME_BOT_MEMORY_MB_TEST_ROOM_ZOOM
+      - RUNTIME_DISCORD_BOT_CPU
+      - RUNTIME_DISCORD_BOT_MEMORY_MB
+      - SIGNED_IN_BROWSER_IMAGE
+      - RUNTIME_BOT_SECRET_FILE
+      - VEXA_BOT_FAILURE_LOGS
       - LOG_LEVEL=${LOG_LEVEL:-info}
       # Spawned workloads never join the control-plane network. A meeting bot joins `bots`
       # (meeting-api for its callbacks and uploads, redis, storage) and does not reach the runtime,
