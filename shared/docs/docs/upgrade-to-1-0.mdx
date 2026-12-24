@@ -595,10 +595,16 @@ docker volume rm vexa-v012_agent-workspaces      # cannot be undone
 | `VEXA_MAIL_SMTP_HOST`, `_PORT`, `_FROM`, `_USER`, `_PASSWORD`, `_SECURE`, `GOOGLE_*`, `MICROSOFT_*` | Same names in `.env`; Compose hands them to the dashboard. `VEXA_MAIL_SMTP_TLS`, `_TLS_INSECURE` and `_CA_FILE` have no effect any more |
 | `MINIO_HOST_PORT`, `MINIO_CONSOLE_HOST_PORT` (Compose) | `STORAGE_HOST_PORT`, 18900 unless you set it. There is no console |
 | `DASHBOARD_PORT` of the earlier, optional dashboard | Same name, now the port of the 1.0 dashboard. A line `DASHBOARD_PORT=13001` moves it to 13001 |
-| `DASHBOARD_ALLOW_REGISTRATIONS` | `ALLOW_REGISTRATIONS` |
-| `DASHBOARD_IMAGE`, `DASHBOARD_URL`, `DASHBOARD_PUBLIC_*` | Gone. The dashboard's address is `NEXTAUTH_URL` |
+| `DASHBOARD_ALLOW_REGISTRATIONS` | `ALLOW_REGISTRATIONS`, `false` unless you set it. The earlier dashboard let anyone register unless you said otherwise, so if you never set this, nobody new can sign up now: set `ALLOW_REGISTRATIONS=true` to keep it open |
+| `DASHBOARD_URL` | `NEXTAUTH_URL`. Until you set it, sign-in links and the return from Google or Microsoft lead to `localhost` |
+| `DASHBOARD_PUBLIC_API_URL`, `DASHBOARD_PUBLIC_WS_URL` | `VEXA_PUBLIC_API_URL` alone; the address of the live transcript is made from it. Until you set it, the browser calls `localhost` |
+| `DASHBOARD_IMAGE` | Gone. The dashboard follows `IMAGE_TAG` |
+| `TERMINAL_BOT_NAME` | `DEFAULT_BOT_NAME`, `Vexa` unless you set it |
 | — | New: `MEETING_TOKEN_SECRET`, `BOT_REDIS_PASSWORD_SECRET`, `RUNTIME_CALLBACK_SECRET` ([their values](#upgrading-while-bots-run)) |
 | `DEV_MODE` | Gone |
+
+`make up` names the lines of this kind that it finds in your `.env`, and `make up` and `make lite` name those that left with the agent. These are
+notes, never values, and the start goes on.
 
 New, on Helm only: `runtime.botKeysConfigMap`, empty by default. A meeting bot runs a signed bundle only when it trusts the key that signed
 it, and the published image trusts none. To trust keys of your own, put a list in the form of `meetings/bot/hot/keys.json` as the only file in
