@@ -4,7 +4,9 @@ do. Offline: the whole Pod manifest is asserted, no cluster."""
 from __future__ import annotations
 
 import json
+import re
 import subprocess
+from pathlib import Path
 
 from k8s_fake import FakeApi
 
@@ -186,3 +188,9 @@ class _Seen:
     def __getitem__(self, key):
         assert key == "pod"
         return self._api.submitted[-1]
+
+
+def test_the_chart_writes_the_names_the_runtime_reads():
+    helpers = Path(__file__).resolve().parents[2] / "shared/deploy/helm/charts/vexa/templates/_helpers.tpl"
+    written = re.search(r'define "vexa\.extraCA\.runtimeJson".*?dict (.*?)\| toJson', helpers.read_text(), re.S)[1]
+    assert set(re.findall(r'"([A-Za-z]+)" (?:\$|\()', written)) == set(extra_ca({EXTRA_CA_ENV: CM}))
