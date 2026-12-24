@@ -1,7 +1,7 @@
 /**
- * A speaker takes over without a pause, on a platform whose hint is the server's own verdict on who speaks. The
- * segmenter finds no edge there, so both voices are in one turn. No word is lost or said twice, and each is under
- * the name of the person who said it.
+ * A speaker takes over, on a platform whose hint is the server's own verdict on who speaks. Where the segmenter finds
+ * no edge, both voices are in one turn. No word is lost or said twice, and each is under the name of the person who
+ * said it, however late the hint comes.
  *
  * The stub hears only words that lie whole inside the window it is sent, as speech-to-text loses a word cut in half.
  * The audio carries its own time in its samples, so the stub knows which words those are.
@@ -21,8 +21,11 @@ const START = 1000;
 const WORD_MS = 400;
 /** The words said, one every 400 ms from 1.0 s on. */
 const script = (count: number) => Array.from({ length: count }, (_, i) => `w${i}`);
-const frameAt = (tMs: number) => Float32Array.from({ length: 1600 }, (_, i) => 0.05 + (tMs + i / 16) * 1e-6);
-const timeOf = (sample: number) => (sample - 0.05) / 1e-6;
+/** In a pause the same samples, a hundred times quieter. */
+const QUIET = 0.01;
+const frameAt = (tMs: number, quiet: boolean) =>
+  Float32Array.from({ length: 1600 }, (_, i) => (0.05 + (tMs + i / 16) * 1e-6) * (quiet ? QUIET : 1));
+const timeOf = (sample: number) => (sample / (sample < 0.01 ? QUIET : 1) - 0.05) / 1e-6;
 
 interface Call {
   /** How many words are said. */
@@ -30,6 +33,10 @@ interface Call {
   hints: { name: string; tMs: number; isEnd?: boolean }[];
   verdict?: boolean;
   wordTimes?: boolean;
+  /** Of those, the ones nobody says: from this one up to that one there is a pause. */
+  pause?: [number, number];
+  /** Where the segmenter cuts: it hears the pause and closes the turn in it. */
+  cut?: boolean;
   /** Words to a segment. */
   perSegment?: number;
   /** The words as the service writes them in the text, where that is not how it writes them one by one. */
@@ -39,7 +46,7 @@ interface Call {
   env?: Record<string, string>;
 }
 
-async function run({ words, hints, verdict = true, wordTimes = true, perSegment = words, written = (w) => w, live = false, env = {} }: Call) {
+async function run({ words, pause = [0, 0], cut = false, hints, verdict = true, wordTimes = true, perSegment = words, written = (w) => w, live = false, env = {} }: Call) {
   Object.assign(process.env, env);
   let emit!: (ev: BoundaryEvent) => void;
   const rows = new Map<string, { name: string; text: string; startMs: number; endMs: number }>();
@@ -51,7 +58,7 @@ async function run({ words, hints, verdict = true, wordTimes = true, perSegment 
       const from = timeOf(pcm[0]);
       const to = from + pcm.length / 16;
       const heard = script(words).map((word, i) => ({ word, i, start: START + i * WORD_MS, end: START + (i + 1) * WORD_MS }))
-        .filter((w) => w.start >= from - 2 && w.end <= to + 2);
+        .filter((w) => (w.i < pause[0] || w.i >= pause[1]) && w.start >= from - 2 && w.end <= to + 2);
       const segments = [];
       for (let i = 0; i < heard.length;) {
         const until = heard.findIndex((w) => Math.floor(w.i / perSegment) > Math.floor(heard[i].i / perSegment));
@@ -73,9 +80,12 @@ async function run({ words, hints, verdict = true, wordTimes = true, perSegment 
   const end = START + words * WORD_MS;
   const due = [...hints];
   emit({ tMs: START, kind: 'silence→speaker', confidence: 0.9 });
+  const [quietFrom, quietTo] = pause.map((word) => START + word * WORD_MS);
   for (let t = START; t < end; t += 100) {
+    if (cut && t === quietFrom) emit({ tMs: t, kind: 'speaker→silence', confidence: 0.9 });
+    if (cut && t === quietTo) emit({ tMs: t, kind: 'silence→speaker', confidence: 0.9 });
     while (due.length && due[0].tMs <= t) { const h = due.shift()!; lane.recordHint(h.name, 'dom-active', h.tMs, h.isEnd); }
-    lane.feedAudio(frameAt(t), t);
+    lane.feedAudio(frameAt(t, t >= quietFrom && t < quietTo), t);
     if (live) await sleep(100);
   }
   emit({ tMs: end, kind: 'speaker→silence', confidence: 0.9 });
@@ -87,10 +97,10 @@ async function run({ words, hints, verdict = true, wordTimes = true, perSegment 
   return { said, of, all: said.map((r) => r.text).join(' '), renames, stats: lane.stats() };
 }
 
-/** `name` speaks from `from` to `to`: lit 250 ms late, asserted again every 2 s, dark 250 ms late. */
-const lit = (name: string, from: number, to: number) => [
-  ...Array.from({ length: Math.ceil((to - from) / 2000) }, (_, i) => ({ name, tMs: from + 250 + i * 2000 })),
-  { name, tMs: to + 250, isEnd: true },
+/** `name` speaks from `from` to `to`: lit `late` ms after that, asserted again every 2 s, dark a second after the end. */
+const lit = (name: string, from: number, to: number, late = 1000) => [
+  ...Array.from({ length: Math.ceil((to + 1000 - from - late) / 2000) }, (_, i) => ({ name, tMs: from + late + i * 2000 })),
+  { name, tMs: to + 1000, isEnd: true },
 ];
 const range = (from: number, to: number) => script(to).slice(from).join(' ');
 
@@ -113,7 +123,7 @@ const takeover = [...lit('Anna', 1000, 5150), ...lit('Boris', 5150, 9000)];
   check('two words at the edge keep the turn\'s name', of('Anna') === range(0, 20), said);
 }
 {
-  const { said, of } = await run({ words: 20, hints: takeover, env: { VEXA_HINT_CUT_LAG_MS: '1100' } });
+  const { said, of } = await run({ words: 20, hints: takeover, env: { VEXA_HINT_CUT_LAG_MS: '1850' } });
   check('a longer lag of the hint moves the split earlier', of('Anna') === range(0, 8) && of('Boris') === range(8, 20), said);
   const least = await run({ words: 20, hints: [...lit('Anna', 1000, 7000), ...lit('Boris', 7000, 9000)], env: { VEXA_HINT_CUT_MIN_TURN_MS: '3000' } });
   check('a stretch shorter than the least length keeps the turn\'s name', least.of('Anna') === range(0, 20), least.said);
@@ -134,6 +144,30 @@ const takeover = [...lit('Anna', 1000, 5150), ...lit('Boris', 5150, 9000)];
   check('a turn that gets another name as it grows: every word once', all === range(0, 50), said);
   check('… and words known to be the first speaker\'s stay theirs', of('Anna') === range(0, 10) && of('Boris') === range(10, 50), said);
   check('… in one turn', stats.turns === 1, stats.turns);
+}
+for (const late of [300, 700, 1100]) {
+  // Anna says w0-w9, nobody speaks for 0.8 s, Boris says w12-w19. The end of Anna's light is Boris's hint
+  const hints = [{ name: 'Anna', tMs: 2000 }, { name: 'Anna', tMs: 4000 }, { name: 'Anna', tMs: 5800 + late, isEnd: true }, { name: 'Boris', tMs: 5800 + late }];
+  const missed = await run({ words: 20, pause: [10, 12], hints });
+  check(`a hint ${late} ms late after a pause: each word is under who said it`,
+    missed.of('Anna') === range(0, 10) && missed.of('Boris') === range(12, 20), missed.said);
+  const cut = await run({ words: 15, pause: [10, 12], cut: true, hints });
+  check(`… and so is a reply of three words in a turn of its own`,
+    cut.of('Anna') === range(0, 10) && cut.of('Boris') === range(12, 15), cut.said);
+}
+{
+  // Anna to w9, a pause, Boris w12-w14, and Clara takes over from him without one, 0.9 s after his hint
+  const { said, of } = await run({ words: 24, pause: [10, 12], hints: [
+    { name: 'Anna', tMs: 2000 }, { name: 'Anna', tMs: 4000 }, { name: 'Anna', tMs: 6500, isEnd: true }, { name: 'Boris', tMs: 6500 },
+    { name: 'Boris', tMs: 7400, isEnd: true }, { name: 'Clara', tMs: 7400 }, { name: 'Clara', tMs: 9400 },
+  ] });
+  check('a pause answers one hint only: the speaker between two hints keeps the words up to the second',
+    of('Anna') === range(0, 10) && of('Clara').endsWith('w23') && !of('Clara').includes('w12') && !of('Clara').includes('w13'), said);
+}
+{
+  const { of, all, said } = await run({ words: 20, pause: [10, 12], hints: lit('Anna', 1000, 9000) });
+  check('a hint that never comes leaves the words under the name that is lit, and loses none',
+    of('Anna') === all && all === `${range(0, 10)} ${range(12, 20)}`, said);
 }
 {
   // Nobody is lit until the turn is over; then Boris is
