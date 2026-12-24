@@ -16,8 +16,9 @@
 import type { BotStatus, FailureStage, LifecycleEvent, Act, ActAction, TranscriptSegment } from '../config/index.js';
 
 /** The outcome of the join+admission attempt (an Anti-Corruption verdict, P5 — the
- *  platform's many failure modes translated into the bot's vocabulary). */
-export type JoinOutcome = 'admitted' | 'rejected' | 'timeout' | 'blocked' | 'auth_missing' | 'not_found' | 'error';
+ *  platform's many failure modes translated into the bot's vocabulary). `invalid`: the launch lacks a setting the
+ *  meeting needs, so no attempt can pass until the launch changes. */
+export type JoinOutcome = 'admitted' | 'rejected' | 'timeout' | 'blocked' | 'auth_missing' | 'not_found' | 'invalid' | 'error';
 
 /** A join verdict that CARRIES its human reason text. A non-admitted platform failure is born with
  *  a message (the @vexa/join AdmissionError text: "auth_required: …", "host did not start …") — but

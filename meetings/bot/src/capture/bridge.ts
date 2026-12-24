@@ -7,6 +7,7 @@
  */
 import type { Page } from '@vexa/remote-browser';
 import { askFrame, framesOf, talkTileNameSelector, talkTileSelector } from '@vexa/join';
+import { normalizeNameForIdentity } from '@vexa/mixed-pipeline';
 import { isMixedLanePlatform, isPerTrackLanePlatform, type Invocation } from '../config/index.js';
 import type { BotPipeline } from '../transcription/index.js';
 import type { ParticipantObserver } from '../orchestrator/retained-context.js';
@@ -74,8 +75,9 @@ export async function startCaptureBridge(
     pipeline, undefined, telemetry,
     (name, tMs, isEnd) => {
       if (gate.state === 'open') participants?.speaking(name, tMs, isEnd);
-      // Teams adds to a guest's name ("Name (Unverified)"), so whatever begins with the bot's name counts as the bot.
-      const own = name.trim().toLowerCase().startsWith((inv.botName ?? '').trim().toLowerCase());
+      // Teams adds to a guest's name ("Name (Unverified)", "Name 2"): the bot is its own name, so decorated.
+      const bot = normalizeNameForIdentity(inv.botName ?? '');
+      const own = bot !== '' && normalizeNameForIdentity(name) === bot;
       if (inv.platform === 'teams' && !isEnd && !own) activity?.observeOtherSpeaking?.();
     },
   );

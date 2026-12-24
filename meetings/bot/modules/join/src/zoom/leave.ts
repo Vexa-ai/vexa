@@ -1,13 +1,30 @@
 import { Page } from "playwright";
 import { log, logJSON, callLeaveCallback, stopZoomRecording } from "../_host";
 import { BotConfig } from "../_host";
-import { zoomLeaveConfirmSelector } from "./selectors";
+import { zoomLeaveConfirmSelector, zoomMeetingEndedModalSelector, zoomRemovalTexts } from "./selectors";
+
+/** The longest a popup's button may take to take a click. */
+const POPUP_CLICK_TIMEOUT_MS = 1000;
+
+/**
+ * The title of the end-of-meeting modal: null when none shows, '' when one shows and its text does not come
+ * within 300 ms. Zoom gives other notices the same title class.
+ */
+export async function readZoomEndModal(page: Page): Promise<string | null> {
+  const modal = page.locator(zoomMeetingEndedModalSelector).first();
+  if (!(await modal.isVisible({ timeout: 300 }).catch(() => false))) return null;
+  return ((await modal.textContent({ timeout: 300 }).catch(() => '')) ?? '').trim();
+}
 
 /**
  * Dismiss known Zoom Web popups/modals that overlay meeting content.
  * Safe to call repeatedly — each check is short-circuited if the popup isn't visible.
  */
 export async function dismissZoomPopups(page: Page): Promise<void> {
+  // The end modal's OK button matches the generic modal targets below; clicking it would hide the bot's removal.
+  const endModal = await readZoomEndModal(page);
+  if (endModal !== null && (endModal === '' || zoomRemovalTexts.some((t) => endModal.includes(t)))) return;
+
   // All checks use timeout:0 — instant visibility check, no waiting.
   // This function may be polled so there's no need to wait for elements to appear.
   const dismissTargets = [
@@ -40,7 +57,7 @@ export async function dismissZoomPopups(page: Page): Promise<void> {
     try {
       const btn = page.locator(selector).first();
       if (await btn.isVisible({ timeout: 0 })) {
-        await btn.click();
+        await btn.click({ timeout: POPUP_CLICK_TIMEOUT_MS });
         log(`[Zoom Web] Dismissed "${label}" popup`);
       }
     } catch { /* not present or already gone */ }

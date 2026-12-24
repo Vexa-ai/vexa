@@ -1,7 +1,7 @@
 import { Page } from "playwright";
 import { log, joinPolicy } from "../_host";
-import { zoomLeaveButtonSelector, zoomMeetingEndedModalSelector, zoomRemovalTexts } from "./selectors";
-import { dismissZoomPopups } from "./leave";
+import { zoomLeaveButtonSelector, zoomRemovalTexts } from "./selectors";
+import { dismissZoomPopups, readZoomEndModal } from "./leave";
 import { onZoom } from "./hosts";
 import { redactMeetingUrl } from '../shared/url-redaction';
 
@@ -89,18 +89,9 @@ export function startZoomRemovalMonitor(
     if (stopped || !page || page.isClosed()) return;
 
     try {
-      // Sweep benign Zoom popups off the meeting on every poll — the "mic is muted" advisory, the AI
-      // Companion notice, feature tips — so they don't linger over the call or the server-side recording.
-      // dismissZoomPopups is text/selector-anchored + instant (timeout:0), no-ops when absent, and never
-      // touches the removal/end modal (that's detected below). Was previously only run on leave.
-      await dismissZoomPopups(page).catch(() => {});
-
-      // Check for end-of-meeting modal (zm-modal-body-title)
-      const modalEl = page.locator(zoomMeetingEndedModalSelector).first();
-      const modalVisible = await modalEl.isVisible({ timeout: 300 }).catch(() => false);
-      if (modalVisible) {
-        const modalText = await modalEl.textContent() ?? '';
-        const trimmed = modalText.trim();
+      // Check for end-of-meeting modal (zm-modal-body-title) before the popup sweep, which must not hide it
+      const trimmed = await readZoomEndModal(page);
+      if (trimmed !== null) {
         const isRemoval = zoomRemovalTexts.some(t => trimmed.includes(t));
         if (isRemoval) {
           await triggerRemoval(`Removal/end modal detected: "${trimmed}"`);
@@ -109,6 +100,11 @@ export function startZoomRemovalMonitor(
           log(`[Zoom Web] Ignoring non-removal modal: "${trimmed}"`);
         }
       }
+
+      // Sweep benign Zoom popups off the meeting on every poll — the "mic is muted" advisory, the AI
+      // Companion notice, feature tips — so they don't linger over the call or the server-side recording.
+      // dismissZoomPopups is text/selector-anchored, no-ops when absent, and leaves an end modal alone.
+      await dismissZoomPopups(page).catch(() => {});
 
       // Check via body text for removal phrases
       const detected = await page.evaluate((texts: string[]) => {
@@ -138,7 +134,7 @@ export function startZoomRemovalMonitor(
           log(`[Zoom Web] Suppressing Leave button miss — still in grace/audio-init phase`);
         } else {
           // Navigated off Zoom entirely — immediate exit (no counter needed)
-          if (url && !url.startsWith('about:') && !/zoom\.(us|com|eu|com\.cn|com\.br|com\.au|de|fr|jp|ca|co\.uk)\b/.test(url)) {
+          if (url && !url.startsWith('about:') && !onZoom(url)) {
             await triggerRemoval(`Leave button gone and URL left Zoom domain: ${redactMeetingUrl(url)}`);
             return;
           }

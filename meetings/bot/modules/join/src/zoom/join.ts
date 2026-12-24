@@ -226,7 +226,10 @@ async function grantAudioPermission(page: Page): Promise<void> {
   }
 }
 
-/** Fill the passcode field when the page shows one. Throws passcode_required when none was given. */
+/**
+ * Fill the passcode field when the page shows one. Without a passcode the meeting can never be entered, so it ends
+ * the join for good: a denial whose message leads with passcode_required.
+ */
 async function fillPasscodeIfAsked(page: Page, botConfig: BotConfig): Promise<void> {
   // Some meetings show a passcode-entry pre-join page that includes a
   // passcode input ABOVE the name input. If a passcode field is visible
@@ -234,6 +237,8 @@ async function fillPasscodeIfAsked(page: Page, botConfig: BotConfig): Promise<vo
   // visible but we have NO passcode, fail fast with a structured reason —
   // the join button stays disabled forever and the bot would otherwise
   // sit on the pre-join page indefinitely.
+  // A saved account that Zoom sent to its sign-in page sees that page's password field, which asks for no passcode.
+  if (botConfig.authenticated && isZoomSignInPage(await readZoomPreJoinSnapshot(page))) return;
   const passcodeInputSelector = 'input[placeholder*="passcode" i], input[placeholder*="password" i], input[type="password"]';
   const hasPasscodeField = await page.locator(passcodeInputSelector).first().isVisible({ timeout: 1000 }).catch(() => false);
   if (hasPasscodeField) {
@@ -242,7 +247,7 @@ async function fillPasscodeIfAsked(page: Page, botConfig: BotConfig): Promise<vo
       await page.locator(passcodeInputSelector).first().fill(passcode);
       log(`[Zoom Web] Filled passcode field`);
     } else {
-      throw new Error('[Zoom Web] passcode_required: meeting requires a passcode but botConfig.passcode is empty; pass passcode to the embedder or include ?pwd=... in the meeting URL');
+      throw new AdmissionError('denial', '[Zoom Web] passcode_required: meeting requires a passcode but botConfig.passcode is empty; pass passcode to the embedder or include ?pwd=... in the meeting URL');
     }
   }
 }
