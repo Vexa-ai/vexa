@@ -300,6 +300,9 @@ async def _transcribe_locked(
     if await store.transcript_erased(meeting_id):
         # Deleted while the backend was working: nothing is written back.
         raise TranscribeFault("not_found", f"meeting {meeting_id} was deleted")
+    if any(r.get("source") == "recording" for r in (await store.speech_rows(meeting_id))["rows"]):
+        # The step that fills silent parts (gap_words) stored words meanwhile: these would be the same words again.
+        raise TranscribeFault("already_transcribed", f"meeting {meeting_id} got a transcript meanwhile")
     await store.upsert_segments(meeting_id, segments)
     return {"meeting_id": meeting_id, "segments_stored": len(segments), "language": lang}
 

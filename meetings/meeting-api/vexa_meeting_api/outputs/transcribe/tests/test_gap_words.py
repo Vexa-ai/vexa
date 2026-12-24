@@ -13,6 +13,7 @@ import pytest
 from vexa_meeting_api.outputs.recordings.fakes import InMemoryRecordingRepo, InMemoryStorage
 from vexa_meeting_api.outputs.transcribe import gap_ranges, gap_words
 from vexa_meeting_api.outputs.transcribe.gap_words import GapWords
+from vexa_meeting_api.outputs.transcribe.service import TranscribeFault, transcribe_meeting
 from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
 from vexa_meeting_api.outputs.upload.audio import UploadFault
 
@@ -276,6 +277,50 @@ async def test_a_recording_deleted_meanwhile_gives_no_words():
     one_pass.ask_in = delete_and_answer
     await one_pass()
     assert rows_of(store, mid) == {}
+
+
+def from_the_recording():
+    return {"segment_id": "deferred:0:5.000", "start": 5.0, "end": 15.0, "text": "all of it", "speaker": None,
+            "language": "de", "source": "deferred"}
+
+
+async def test_a_transcript_made_from_the_recording_gets_no_words_twice():
+    store, mid, one_pass, backend, now = await world([gap(5, 15)], rows=[from_the_recording()])
+    await one_pass()
+    assert backend.windows == [] and [r["text"] for r in rows_of(store, mid).values()] == ["all of it"]
+    assert data_of(store, mid)["gap_fill"]["done"] is True
+
+
+@needs_ffmpeg
+async def test_a_transcript_made_from_the_recording_meanwhile_gets_no_words_twice():
+    store, mid, one_pass, _, _ = await world([gap(5, 15)])
+
+    def meanwhile(language):
+        async def ask(pcm):
+            await store.upsert_segments(mid, [from_the_recording()])
+            return [{"start": 0.0, "end": 10.0, "text": "again", "language": "de"}]
+        return ask
+
+    one_pass.ask_in = meanwhile
+    await one_pass()
+    assert [r["text"] for r in rows_of(store, mid).values()] == ["all of it"]
+
+
+async def test_words_filled_in_while_the_recording_is_transcribed_on_request_do_not_come_twice():
+    store, mid, _, _, _ = await world([gap(5, 15)])
+
+    class Stt:
+        async def transcribe(self, audio, language=None):
+            await store.upsert_segments(mid, [{**said(5, 15), "source": "recording"}])
+            return {"segments": [{"start": 5.0, "end": 15.0, "text": "again"}], "language": "de"}
+
+    async def master(meeting_id):
+        return b"sound"
+
+    with pytest.raises(TranscribeFault) as refused:
+        await transcribe_meeting(store=store, stt=Stt(), resolve_master=master, user_id=7, meeting_id=mid)
+    assert refused.value.kind == "already_transcribed"
+    assert [r["text"] for r in rows_of(store, mid).values()] == ["live words"]
 
 
 async def test_two_passes_do_not_take_the_same_meeting():
