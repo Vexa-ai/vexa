@@ -70,6 +70,8 @@ async def apply_lifecycle_event(
         await announce(parts, change, status_change, row)
 
     log_advanced(change)
+    if change.record.is_terminal:
+        parts.sink.store.forget(change.record.connection_id)
     return 200, accepted(change)
 
 

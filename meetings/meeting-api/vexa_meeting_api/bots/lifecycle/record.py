@@ -17,9 +17,15 @@ from vexa_meeting_api.bots.lifecycle.status import (
     TransitionSource,
     bot_status_from_persisted,
 )
+from vexa_meeting_api.machinery.infra.logs import log_event
 
 # A bot's log tail is capped so a runaway buffer cannot bloat the meeting row.
 BOT_LOGS_BYTE_BUDGET = 50 * 1024
+
+# Records one process keeps. An end that another replica handled never reaches this one, so the least
+# recently used record is dropped past this many; it is made again from the meeting row when its session
+# reports next.
+MAX_RECORDS = 10_000
 
 
 @dataclass
@@ -112,25 +118,39 @@ class MeetingRecord:
 
 
 class MeetingStore:
-    """Records in memory, keyed by `connection_id`. It holds no database handle.
+    """Records in memory, keyed by `connection_id`, least recently used first. It holds no database handle.
 
-    A record lost on restart is made again from the meeting row (`rehydrate`), not from here.
+    A record lost on restart, forgotten at its end or dropped past `max_records` is made again from the
+    meeting row (`rehydrate`), not from here.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, max_records: int = MAX_RECORDS) -> None:
         self._records: Dict[str, MeetingRecord] = {}
+        self._max_records = max_records
 
     def get(self, connection_id: str) -> Optional[MeetingRecord]:
         """The record of this session, or None."""
-        return self._records.get(connection_id)
+        rec = self._records.pop(connection_id, None)
+        if rec is not None:
+            self._records[connection_id] = rec
+        return rec
 
     def get_or_create(self, connection_id: str) -> MeetingRecord:
         """The record of this session, made empty when there is none."""
-        rec = self._records.get(connection_id)
+        rec = self.get(connection_id)
         if rec is None:
             rec = MeetingRecord(connection_id=connection_id)
             self._records[connection_id] = rec
+            while len(self._records) > self._max_records:
+                dropped = self._records.pop(next(iter(self._records)))
+                log_event("lifecycle_record_dropped", audience="system", level="warning", span="lifecycle.store",
+                          fields={"status": dropped.status.value if dropped.status else None,
+                                  "records": self._max_records})
         return rec
+
+    def forget(self, connection_id: str) -> None:
+        """Drop the record of a session that ended."""
+        self._records.pop(connection_id, None)
 
     def rehydrate(
         self,
