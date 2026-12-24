@@ -289,7 +289,7 @@ RUN chmod +x /usr/local/bin/vexa-bot-launch /usr/local/bin/vexa-runtime \
 ENV LOG_LEVEL=info \
     RUNTIME_BACKEND=process \
     BOT_COMMAND=/usr/local/bin/vexa-bot-launch \
-    DB_HOST=localhost DB_PORT=5432 DB_NAME=vexa DB_USER=postgres \
+    DB_HOST= DB_PORT=5432 DB_NAME=vexa DB_USER=postgres \
     REDIS_HOST=localhost REDIS_PORT=6379 \
     ADMIN_API_TOKEN= INTERNAL_API_SECRET= \
     TRANSCRIPTION_SERVICE_URL= TRANSCRIPTION_SERVICE_TOKEN= \
