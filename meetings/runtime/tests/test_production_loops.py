@@ -1,15 +1,19 @@
 """What the production service runs beside its routes: undelivered events are sent again and limits are
 kept, each in a loop of its own. The tests move the clock and run the rounds by hand."""
 import json
+import os
+import signal
 import threading
 
 import fakeredis
 import pytest
 
 from _caller import CALLBACK_SECRET, TOKEN, caller_client
-from vexa_runtime import FakeClock
+from vexa_runtime import FakeClock, Runtime
 from vexa_runtime import __main__ as production
+from vexa_runtime.backends.port import WorkloadHandle
 from vexa_runtime.profiles.deployment import default_registry
+from vexa_runtime.spec.shapes import WorkloadSpec
 from vexa_runtime.workload import events
 from vexa_runtime.workload.events import KEEP_SEC, CallbackQueue
 
@@ -71,8 +75,9 @@ def service(monkeypatch):
         running.client.delete(f"/workloads/{workload['workloadId']}")
 
 
-def test_both_loops_run_every_five_seconds(service):
-    assert {name: every for name, (_, every) in service.loops.items()} == {"event retries": 5.0, "limits": 5.0}
+def test_the_loops_and_how_often_each_runs(service):
+    assert {name: every for name, (_, every) in service.loops.items()} == {
+        "event retries": 5.0, "limits": 5.0, "ended workloads": 10.0}
 
 
 # ── events ───────────────────────────────────────────────────────────────────────────────────────
@@ -136,6 +141,74 @@ def test_a_store_that_does_not_answer_never_stops_an_event_or_its_workload():
         queue = CallbackQueue(poster=lambda url, body, headers: sent.append(body) or answer, store=Down())
         queue.enqueue(URL, {"state": "running"})
         assert sent == [{"state": "running"}]
+
+
+# ── workloads that end by themselves ──────────────────────────────────────────────────────────────
+
+
+def test_a_bot_that_dies_is_reported_though_nobody_asks_for_it(service):
+    service.create("w-dies")
+    service.create("w-lives")
+    assert service.round("ended workloads") == []
+    handle = service.app.state.runtime._handles["w-dies"]
+    os.killpg(os.getpgid(handle._impl.pid), signal.SIGKILL)
+    handle._impl.wait(10)
+    service.received.clear()
+    assert service.round("ended workloads") == ["w-dies"]
+    assert [(e["workloadId"], e["state"]) for e in service.received] == [("w-dies", "stopped")]
+    assert service.received[0]["exitCode"] not in (0, None)
+    assert service.round("ended workloads") == [] and len(service.received) == 1
+
+
+class Substrate:
+    """A backend that can list its workloads and counts what it is asked for one by one."""
+    name = "k8s"
+
+    def __init__(self) -> None:
+        self.exits: dict = {}
+        self.asked: list[str] = []
+        self.answers = True
+
+    def start(self, workload_id, runnable, env, resources=None, **_):
+        self.exits[workload_id] = None
+        return WorkloadHandle(id=workload_id, impl=workload_id)
+
+    def list_workload_containers(self, workload_id=None):
+        if not self.answers:
+            return []
+        return [{"workload_id": w, "name": w, "running": code is None, "exit_code": code}
+                for w, code in self.exits.items() if code != "gone"]
+
+    def exit_code(self, handle):
+        self.asked.append(handle.id)
+        code = self.exits[handle.id]
+        return 0 if code == "gone" else code
+
+
+@pytest.fixture
+def substrate():
+    seen, backend = [], Substrate()
+    runtime = Runtime(backend=backend, profiles={"bot": ["true"]}, on_event=seen.append)
+    for workload_id in ("a", "b", "c"):
+        runtime.create(WorkloadSpec(workloadId=workload_id, profile="bot", env={}))
+    seen.clear()
+    backend.asked.clear()
+    return runtime, backend, seen
+
+
+@pytest.mark.parametrize("end,code", [(137, 137), ("gone", 0)])
+def test_only_the_one_the_listing_does_not_show_running_is_looked_at(substrate, end, code):
+    runtime, backend, seen = substrate
+    backend.exits["b"] = end
+    assert runtime.notice_ended() == ["b"]
+    assert backend.asked == ["b"]
+    assert [(e.workloadId, e.exitCode) for e in seen] == [("b", code)]
+
+
+def test_a_substrate_that_lists_nothing_ends_nothing(substrate):
+    runtime, backend, seen = substrate
+    backend.answers = False
+    assert runtime.notice_ended() == [] and backend.asked == [] and seen == []
 
 
 # ── limits ───────────────────────────────────────────────────────────────────────────────────────

@@ -24,6 +24,7 @@ logger = logging.getLogger("vexa_runtime.dispatch")
 
 
 SWEEP_SEC = 5.0   # how often undelivered events are retried and limits are checked
+ENDED_SEC = 10.0  # how often workloads that ended by themselves are looked for
 
 
 def _redis():
@@ -201,6 +202,7 @@ def build_production_app(clock: Optional[Clock] = None):
                      callback_secret=callback_secret)     # from here on every event is signed
     repeat("event retries", events.sweep, every_sec=SWEEP_SEC)
     repeat("limits", Enforcer(runtime).sweep, every_sec=SWEEP_SEC)
+    repeat("ended workloads", runtime.notice_ended, every_sec=ENDED_SEC)
     _start_reaper(runtime)
     return app
 

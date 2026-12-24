@@ -28,7 +28,8 @@ Beside that it keeps scheduled jobs: an HTTP call that waits until it is due and
    may set, the mounts and a safe name.
 5. Every change of state becomes an event. `workload/events.py` delivers it to the workload's `callbackUrl`, signed at
    each attempt (`X-Runtime-Signature`) with a secret of its own (`RUNTIME_CALLBACK_SECRET`). One the receiver does not
-   accept is tried again every five seconds, for an hour. With Redis, waiting events outlive a restart.
+   accept is tried again every five seconds, for an hour. A workload that ends by itself is noticed within about ten
+   seconds, with no one asking for it. With Redis, waiting events outlive a restart.
 6. `stop` goes `running` → `stopping` → `stopped`: terminate, wait `RUNTIME_STOP_GRACE_SEC`, then kill. `destroy`
    removes the backend's resources. `workload/limits.py` stops a workload that has been idle or alive longer than its
    spec or its profile allows, checked every five seconds. No route reports activity yet, so an idle limit counts from
@@ -41,7 +42,7 @@ Beside that it keeps scheduled jobs: an HTTP call that waits until it is due and
    request, retries with backoff, and arms a cron job again. It needs Redis; without it the schedule routes answer 503.
 
 `__main__.py` chooses the backend and the stores and starts what happens on its own, each in a thread of its own: due
-jobs, undelivered events, limits, and the removal of finished bots.
+jobs, undelivered events, limits, workloads that ended by themselves, and the removal of finished bots.
 
 ## The tree
 
