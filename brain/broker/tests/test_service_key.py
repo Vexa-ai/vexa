@@ -7,6 +7,7 @@ import copy
 import json
 import logging
 import uuid
+from pathlib import Path
 from datetime import datetime, timezone
 
 import httpx
@@ -14,8 +15,8 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 
-from credential_broker import brain_gmail as g, connections as cx, declared_call, grants as gr, routes_bytes, routes_request as rr, routes_stream, service_key as sk
-from credential_broker.app import create_app
+from vexa_broker import brain_gmail as g, connections as cx, declared_call, grants as gr, routes_bytes, routes_request as rr, routes_stream, service_key as sk
+from vexa_broker.app import create_app
 
 RUN_AS = "11111111-1111-4111-8111-111111111111"
 AUTO = "22222222-2222-4222-8222-222222222222"
@@ -214,10 +215,10 @@ def test_the_key_is_read_each_time_and_none_means_no_call(world):
                                   {"callers": {AUTO: {"sha256": "a" * 64, "mapping": AUTO, "mapping_sha256": "a" * 64, "run_as": "x"}}},
                                   {"callers": {AUTO: {"sha256": "a" * 64, "mapping": AUTO, "mapping_sha256": "a" * 64, "other": GRANT}}}])
 def test_a_bad_service_pin_stops_the_boot(tmp_path, edit):
-    good = cx.PINS["vexa-accounts"]
+    good = cx.load_pins(Path(__file__).with_name("connection_pins.example.json"))["example-accounts"]
     p = tmp_path / "pins.json"
     for pin in (dict(good, service=dict(good["service"], **edit)), dict(good, hand_out_to=["browser-host"])):
-        p.write_text(json.dumps({"contract": "connection_pins.v1", "connections": {"vexa-accounts": pin}}))
+        p.write_text(json.dumps({"contract": "connection_pins.v1", "connections": {"example-accounts": pin}}))
         with pytest.raises(ValueError):
             cx.load_pins(p)
 
@@ -325,7 +326,7 @@ def test_the_declaration_read_from_the_brain_is_what_runs(world, clock):
 
 
 def test_a_pinned_call_its_pinned_automation_does_not_request_runs_for_nobody(world):
-    """a call pinned before any caller of it (stripe-payments' invoices.list at first): no pinned automation names it, so none runs it"""
+    """a call pinned before any caller of it: no pinned automation names it, so none runs it"""
     send, sent = world
     extra = {"method": "GET", "path": "/users/extra", "money": False, "keep": ["id"]}
     cx.PINS["example-accounts"]["service"]["calls"]["users.extra"] = sk.digest(extra)

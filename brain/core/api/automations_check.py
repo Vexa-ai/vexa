@@ -62,10 +62,10 @@ def aut_needs(n):                                           # what this automati
 
 
 def aut_items(b, k, st):
-    at = next(i for i, x in enumerate(b.get(k) or []) if x is st or (isinstance(x, dict) and x.get("step") is st))   # review 3 #4: this step, by identity
+    at = next(i for i, x in enumerate(b.get(k) or []) if x is st or (isinstance(x, dict) and x.get("step") is st))   # this step, by identity
     if k == "on_fail": raise automations.Bad("each_linked items is for steps, never on_fail")
     if automations._copies(st, "answer"): raise automations.Bad("a step with each_linked items copies no answer (its next items run without the request)")
-    before = (b.get("steps") or [])[:at]                       # review 2 #4: the require steps a next item runs again
+    before = (b.get("steps") or [])[:at]                       # the require steps a next item runs again
     if any(isinstance(x, dict) and x.get("action") == "require" and automations._copies(x, "answer") for x in before):
         raise automations.Bad("a require step before a step with each_linked items copies no answer (its next items run it again without the request)")
 

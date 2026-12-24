@@ -1058,6 +1058,14 @@
   },
   "surface_only": [
     {
+      "key": "MEETING_TOKEN_SECRET",
+      "reason": "compose blanks it here, because the env_file hands every service the whole .env; it is meeting-api's key and this service reads none"
+    },
+    {
+      "key": "BOT_REDIS_PASSWORD_SECRET",
+      "reason": "compose blanks it here, because the env_file hands every service the whole .env; it is meeting-api's key and this service reads none"
+    },
+    {
       "key": "LIVEKIT_API_SECRET",
       "reason": "compose blanks it on the runtime (LIVEKIT_API_SECRET= in its environment block) so the whole-.env env_file does not hand the runtime the LiveKit API secret; the runtime reads no LiveKit key"
     }

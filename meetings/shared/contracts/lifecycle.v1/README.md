@@ -127,7 +127,7 @@ deployment that does not set `RETAIN_PARTICIPANTS`.
 - **Caps.** 256 participants, 1,024 events, 128 KiB serialized. Events are dropped from the middle;
   the jump in `seq` marks the place.
 
-The producer is `meetings/clients/bot/src/orchestrator/retained-context.ts`; it listens to the observations the attribution
+The producer is `meetings/bot/src/orchestrator/retained-context.ts`; it listens to the observations the attribution
 lanes use and feeds nothing back. meeting-api sanitizes the block before it validates the event, so a
 defect in it is dropped and never refuses the terminal, and persists it at
 `meeting.data.retained_context`.

@@ -1,4 +1,4 @@
-"""python3 pkg/tests/plan_reads_thin_test.py · a plan reads records thin: body, links, grants and substrate facts only.
+"""python3 installer/pkg/tests/plan_reads_thin_test.py · a plan reads records thin: body, links, grants and substrate facts only.
 
 A shell:file: record keeps one core fact per revision holding the whole file (hundreds of KB each), so reading every fact of
 every key a Shell install names took past 20 minutes on 12 Dec and wrote nothing. LiveBrain's reads ask for fact_kinds=substrate;

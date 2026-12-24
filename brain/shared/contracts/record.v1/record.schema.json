@@ -1,5 +1,5 @@
 {
- "$comment": "One shape per fact a function of core/sql writes: its source and body, the function (x-writer) and its file (x-sql). A fact written inside an automation, or in a tool session with a lease, also carries cause, which fact_cause adds. shared/deploy/bin/contractcode checks the writers against core/sql.",
+ "$comment": "One shape per fact a function of core/sql writes: its source and body, the function (x-writer) and its file (x-sql). A fact written inside an automation, or in a tool session with a lease, also carries cause, which fact_cause adds. shared/checks/gates/contractcode checks the writers against core/sql.",
  "$defs": {
   "cap_limit": {
    "additionalProperties": false,

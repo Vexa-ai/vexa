@@ -1,8 +1,8 @@
 """C16 (core/tests/65_ended.py): an ended identity holds nothing; an ended node is not served publicly.
 The slice's tests 1-17 (slice-C16 § Tests; test 2 and the undo checks of tests 16 and 17 are carried by C10, which lands
-after C16: slice-C10), on a fresh database with every slice up to C16 installed. A caller acts as core_app with
+after slice-C10), on a fresh database with every slice up to C16 installed. A caller acts as core_app with
 core.caller set, as brain-api does; the stand's superuser only sets up and reads the owner-only checks. Statements that server.py
-and mcp.py serve are read from those files (ast), not copied. The operator and the worker are made as lc.world() makes them (W3).
+and mcp.py serve are read from those files (ast), not copied. The operator and the worker are made as lc.world() makes them.
 core_end(n, reason) is C6's; test 4 (core_end_cascade) is C7's. fresh_db brings no "all" (BOOTSTRAP_FIXTURE=1), so the setup makes it,
 as 15_public.py does; a grant from "all" is the operator's to give (32-public.sql), so the operator publishes."""
 import ast, json, os
@@ -24,7 +24,7 @@ J = json.dumps
 su, app = fresh_db("core_ended"); w = World("core_ended", su, app); C = Checks()
 w.mk(ALL, "INSERT INTO node (id, body) VALUES (%s, %s)", (ALL, "all"))                  # "all", as 15_public.py makes it
 OP = w.person(9801, "operator"); su.execute("INSERT INTO core_operator_id (id) VALUES (%s) ON CONFLICT DO NOTHING", (OP,))
-WK = w.run(OP, "SELECT core_key_id('core:worker')::text")[0][0]                      # W3: the worker's identity at the operator's seed key
+WK = w.run(OP, "SELECT core_key_id('core:worker')::text")[0][0]                      # the worker's identity at the operator's seed key
 w.run(WK, "SELECT core_node_self(%s)", (J({"kind": "Identity", "name": "Worker"}),)); w.run_owner(OP, "SELECT core_worker_repair()")
 P, Q, R, R2 = (w.person(9802 + i, "person %d" % i) for i in range(4))
 
@@ -62,7 +62,7 @@ C.add("1 ended: core_may_see_any, core_access and core_declared answer nothing",
       one(X, "SELECT cardinality(core_may_see_any(ARRAY[%s, %s, %s]::uuid[]))", (T1, T2, T3)) == 0 and ACC() == 0 and DECL() == 0, (ACC(), DECL()))
 C.add("1 ended: a node insert as it is refused 42501 (node_owner)", code(X, "SELECT core_node_new('{\"kind\":\"Card\"}')") == "42501")
 
-# 2. undo (C10): every right back, no link written
+# 2. undo: every right back, no link written
 U2 = unend(X)
 C.add("2 undone: every right is back and no link was written by the end or the undo",
       U2 and see(X, T1) and chg(X, T2) and see(X, T3) and links() == n_links, (links(), n_links))
@@ -81,7 +81,7 @@ C.add("4 the cascade ended the sealed identity, and it reads nothing", w.one("SE
       and not see(S4, T5) and one(S4, "SELECT cardinality(core_groups())") == 0)
 
 # 5. the operator and the worker are never ended (fact_end_kept)
-REC = "SELECT core_end_rec(%s, 'node.end', '{\"reason\": \"person\", \"because\": null}'::jsonb)"   # erase's path writes the same record (C11)
+REC = "SELECT core_end_rec(%s, 'node.end', '{\"reason\": \"person\", \"because\": null}'::jsonb)"   # erase's path writes the same record
 for who, nm in ((OP, "operator"), (WK, "worker")):
     C.add("5 core_end on the %s is refused 42501" % nm, code(OP, "SELECT core_end(%s, 'person')", (who,)) == "42501")
     try: w.run_owner(OP, REC, (who,)); r5 = "ok"
@@ -143,8 +143,8 @@ for x in (X11, X12):
 lst = [tuple(map(str, r)) for r in w.rows("SELECT gave, holder, target FROM core_ended_grants()")]
 vr = dict(w.rows("SELECT name, faults FROM core_report.verify_report()"))
 C.add("12 P still sees T6, which X6 gave before its end; core_ended_grants lists it", see(P, T6) and (X6, P, T6) in lst, lst)
-C.add("12 verify_report lists core_ended_grants with that count, and shared/deploy/bin/verify prints it without counting a fault",
-      vr.get("core_ended_grants") == len(lst) and "core_ended_grants" in open(os.path.join(REPO, "shared", "deploy", "bin", "verify")).read(), vr)
+C.add("12 verify_report lists core_ended_grants with that count, and shared/deploy/run/verify prints it without counting a fault",
+      vr.get("core_ended_grants") == len(lst) and "core_ended_grants" in open(os.path.join(REPO, "shared", "deploy", "run", "verify")).read(), vr)
 
 # 13. O6: an ended caller's DECLARED and SETUPS reads return no landed tool
 X13 = ident(13); S13, T13 = mk(OP, {"kind": "Setup", "name": "s13", "version": 1, "shape": "Setup/1"}), mk(OP, {"kind": "Tool", "name": "t13", "shape": "Tool/1"})
@@ -197,4 +197,4 @@ C.add("17 get_node's grants piece carries holder_ended (NODE_REST as served)", "
 unend(X17)
 C.add("17 after C10's undo the mark says false again", mark(OP).get((X17, 2)) is False)
 
-finish("65_ended", C, "an ended identity holds nothing; an ended node is not served publicly (C16)")
+finish("65_ended", C, "an ended identity holds nothing; an ended node is not served publicly")

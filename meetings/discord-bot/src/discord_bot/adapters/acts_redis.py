@@ -1,6 +1,6 @@
 """acts.v1 ingress adapter — redis pub/sub subscriber.
 
-Mirrors ``meetings/clients/bot/src/adapters/acts-redis.ts``: subscribes to the meeting's command bus
+Mirrors ``meetings/bot/src/adapters/acts-redis.ts``: subscribes to the meeting's command bus
 ``bot_commands:meeting:{meeting_id}``, JSON-parses each message, validates it against acts.v1
 (``discord_bot.contracts.parse_act`` — off-contract/unrecognized messages are IGNORED, never
 raised, per the acts.v1 README), and calls ``handler(act)`` for every recognized command.

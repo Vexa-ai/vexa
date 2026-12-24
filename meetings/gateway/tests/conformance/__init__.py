@@ -8,7 +8,7 @@ Public surface:
   ``/meetings`` are served by the REAL, SHIPPED, UNIFIED meeting-api (``meeting_api.create_app``'s
   folded-in collector module, seeded to the api.v1 goldens) so those conformance assertions drive
   shipped meeting-api code; ``/bots*`` stay a golden port-fake (the conformance asserts the frozen
-  api.v1 MeetingResponse goldens — the carved ``meeting_api.bot_spawn`` flow has its own tests).
+  api.v1 MeetingResponse goldens — the carved ``vexa_meeting_api.bots.spawn`` flow has its own tests).
 - ``gateway_app`` — `build_gateway()`: constructs the PRODUCTION `vexa_gateway.create_app`
   (the shipped app) injected with the split downstream + fake admin-api authorizer, so the
   REST conformance assertions drive shipped code.

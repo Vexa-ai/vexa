@@ -109,7 +109,7 @@ many = [f.result() for f in [EX.submit(writer, b, k, 8) for (_, b), k in zip(W, 
 C.add("7 · § 6 D, 16 writers filing for 8 s: no 503 deadlock (per second: one writer %.1f, 16 writers %.1f)" % (one[0] / 8, sum(x[0] for x in many) / 8),
       not [w for x in many + [one] for w in x[1] if w[1] == "deadlock"], [x[1][:3] for x in many if x[1]][:3])
 
-# 8 · § 8 C2: a 200-node import batch, and 4 single filers 150 ms later
+# 8 · § 8: a 200-node import batch, and 4 single filers 150 ms later
 fi = EX.submit(batch, ta, [o for i in range(200) for o in filed(K, "$i%d" % i)]); time.sleep(0.15)
 fs = [EX.submit(batch, b, filed(k)) for (_, b), k in zip(W[:4], WK[:4], strict=False)]
 got = [fi.result()] + [f.result() for f in fs]

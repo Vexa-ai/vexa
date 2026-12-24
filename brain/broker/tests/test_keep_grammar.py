@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from credential_broker import connections as cx
-from credential_broker.declared_call import keep
+from vexa_broker import connections as cx
+from vexa_broker.declared_call import keep
 
 SCHEMA = Path(__file__).resolve().parents[2] / "shared" / "contracts" / "broker.v1" / "broker.schema.json"
 

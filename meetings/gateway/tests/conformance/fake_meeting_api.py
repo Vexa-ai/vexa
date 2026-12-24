@@ -12,7 +12,7 @@ transport (no sockets), built in two halves:
     seeded to the api.v1 goldens. Those conformance assertions therefore drive shipped meeting-api
     code, one hop downstream of the gateway carve. meeting-api imports nothing from here.
   * **`/bots*`** stay FAKED (golden replay): meeting-api's `/bots` flow IS carved into v0.12
-    (`meeting_api.bot_spawn`), but the conformance asserts the FROZEN api.v1 `MeetingResponse`
+    (`vexa_meeting_api.bots.spawn`), but the conformance asserts the FROZEN api.v1 `MeetingResponse`
     goldens (and needs no ADMIN_TOKEN / runtime kernel), so `/bots*` remains a golden port-fake —
     explicitly noted, not an oversight. The `bot_spawn` flow is covered by meeting-api's own tests.
   * **`/internal/validate`** (the admin-api token endpoint the gateway calls) and **`/recordings`**
@@ -30,8 +30,8 @@ from typing import Any
 import httpx
 from fastapi import FastAPI, HTTPException, Request, Response
 
-from meeting_api import create_app as create_meeting_api_app
-from meeting_api.collector.fakes import InMemoryTranscriptStore
+from vexa_meeting_api import create_app as create_meeting_api_app
+from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
 
 from .contracts import CONTRACTS_DIR
 from .downstream_obs import TraceMiddleware as DownstreamTraceMiddleware

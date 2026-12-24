@@ -19,8 +19,8 @@ from unittest.mock import patch
 import pytest
 
 from conftest import GATEWAY_KEY, OWNER
-from credential_broker import identity_token, providers, sensor_grants
-from credential_broker.broker import Broker
+from vexa_broker import identity_token, providers, sensor_grants
+from vexa_broker.broker import Broker
 
 PATH = "/api/internal/sensor/calendar-changes"
 GRANTS = "/api/sensor-grants"

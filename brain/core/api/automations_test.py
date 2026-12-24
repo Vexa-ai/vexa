@@ -1,6 +1,6 @@
 """automations_test.py · the code agrees with the sealed contracts: every golden of automation.v1, mapping.v1 and broker.v1 gets
-the same verdict from automations.check as it names (and as shared/deploy/bin/contractgoldens gets from the schema). Plus the evaluators:
-when, copies, converters, mapping; the Limits record. Run: python3 core/api/automations_test.py <the seeded Limits record> (shared/checks runs it)."""
+the same verdict from automations.check as it names (and as shared/checks/gates/contractgoldens gets from the schema). Plus the evaluators:
+when, copies, converters, mapping; the Limits record. Run: python3 core/api/automations_test.py <the seeded Limits record> (shared/checks/check runs it)."""
 import glob, json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import automations as A
@@ -311,7 +311,7 @@ r = A.apply_mapping(MW, {"users": [{"id": "1", "weeks": [2, 1, 0]}, {"id": "2", 
 if r != [("1", {"item_id": "1", "weeks": [2, 1, 0]}, []), ("2", {"item_id": "2"}, ["weeks"])]: bad += 1; print("  RED apply int_list: %r" % (r,))
 # ---- the Limits record (2 Dec 2026): the numbers live in the operator's record, never here --------------------------------------------
 import limits as LM
-SEEDED = json.load(open(sys.argv[1]))   # the seeded Limits record: shared/checks passes its path, so core code names no product path
+SEEDED = json.load(open(sys.argv[1]))   # the seeded Limits record: shared/checks/check passes its path, so core code names no product path
 LIM, CEIL, why = LM.check(SEEDED)
 n += 1
 if why: bad += 1; print("  RED the seeded Limits record does not fit limits.check: %s" % why)
@@ -351,7 +351,7 @@ for c, want, what in ((dict(CAUSE, depth=50), True, "depth 50: no top"), (dict(C
     n += 1
     if (A.check("automation.schema.json#/$defs/cause", c) is None) != want: bad += 1; print("  RED cause %s: %s" % (what, A.check("automation.schema.json#/$defs/cause", c)))
 # R23 (12 Dec 2026): a for_each {kind: Person, grant: C} schedule files in the slot's own Person's collection only under that same C. The
-# schema cannot say two fields are equal, so this refusal is the checker's alone (README, R23), beside goldens accept-95 and refuse-95..97
+# schema cannot say two fields are equal, so this refusal is the checker's alone (README), beside goldens accept-95 and refuse-95..97
 own = json.load(open(glob.glob(ROOT + "/automation.v1/golden/accept-95-*.json")[0]))["value"]
 for g, want in (("svc-x", True), ("svc-y", False)):
     b = json.loads(json.dumps(own)); b["steps"][0]["in"]["grant"] = g; n += 1

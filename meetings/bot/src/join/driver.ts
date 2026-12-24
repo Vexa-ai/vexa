@@ -15,7 +15,7 @@ import type { BotStatus, Invocation } from '../config/index.js';
 import type { JoinDriver, JoinOutcome, JoinResult, JoinSignals } from '../orchestrator/ports.js';
 
 /**
- * Map @vexa/join's typed AdmissionError `outcome` → a JoinOutcome (G1).
+ * Map @vexa/join's typed AdmissionError `outcome` → a JoinOutcome.
  *
  * The admission wait THROWS an `AdmissionError` carrying a precise `outcome`; without this the
  * orchestrator's catch blanket-maps every throw to a transient `join_failure` → the retry classifier
@@ -177,7 +177,7 @@ export function createBrowserJoinDriver(
         });
       } catch (e) {
         // A TYPED admission verdict (denial/lobby_timeout/join_failure) → map its outcome so the
-        // control plane records the truth, not a generic retried `join_failure` (G1). CARRY the
+        // control plane records the truth, not a generic retried `join_failure`. CARRY the
         // AdmissionError's own message as the reason text (#926) — that's the real Zoom cause
         // ("auth_required: …", "host did not start …") the terminal lifecycle row would otherwise
         // lose, leaving meeting-api to synthesize "reason: None". A genuinely unexpected throw

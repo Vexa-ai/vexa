@@ -1,6 +1,6 @@
 """Declared graph members lower to existing steps and are never body fields."""
 import unittest
-from where import PACKAGES
+from where import FULL as PACKAGES
 from pkg.compiler import Packages, type_body
 from pkg.disk import from_disk
 from pkg.load import Refused

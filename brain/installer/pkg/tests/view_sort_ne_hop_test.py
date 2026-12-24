@@ -2,7 +2,7 @@
 != ($ne) and `and` ($all), and a second hop (each(links(at, ...), ...) inside an each over links(it, ...)), compiled to the JSON the
 Shell reads and answered by the reference reader (pkg/viewread.py). The Shell's reader (host.js) answers the same cases:
 packages/1_shell/tests/view_sort_ne_hop_test.js. Neutral fixtures only: a Box with Parts, each Part held by other Boxes.
-Run from brain/: python3 pkg/tests/view_sort_ne_hop_test.py"""
+Run from brain/: python3 installer/pkg/tests/view_sort_ne_hop_test.py"""
 import ast, os, sys
 BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 sys.path[:0] = [os.path.join(BRAIN, "installer"), os.path.join(BRAIN, "core", "api")]

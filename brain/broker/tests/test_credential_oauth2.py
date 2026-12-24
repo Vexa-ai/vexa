@@ -11,7 +11,7 @@ import pytest
 from jsonschema import Draft202012Validator
 
 from conftest import with_acme
-from credential_broker import connections as cx
+from vexa_broker import connections as cx
 
 SCHEMA = Path(__file__).resolve().parents[2] / "shared" / "contracts" / "broker.v1" / "broker.schema.json"
 

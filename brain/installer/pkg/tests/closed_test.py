@@ -1,4 +1,4 @@
-"""A closed Collection: the install is refused while anyone it does not name could read it. python3 pkg/tests/closed_test.py"""
+"""A closed Collection: the install is refused while anyone it does not name could read it. python3 installer/pkg/tests/closed_test.py"""
 import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from pkg.install import check_closed

@@ -2,7 +2,7 @@
 automations.py and worker.py against in-memory stand-ins (get_node, walk, write): the for_each schedule (what it picks, once per slot,
 the FOR_EACH_MAX bound), {new: uuid} (stable on a retry), answer.* after a request step, {copy: node}, the epoch_ms and url converters,
 a per_person mapping with carry (the key holds the person; the person, the node and the carried arguments are the worker's own),
-rule 23's mapped Person (the load check and the run check), and the require step. The database's own walls are proven on the image (shared/deploy/test/worker_test.py).
+rule 23's mapped Person (the load check and the run check), and the require step. The database's own walls are proven on the image (shared/deploy/proofs/test/worker_test.py).
 
   python3 core/tests/states/worker_calendar_test.py"""
 import copy, json, os, sys, types
@@ -47,7 +47,7 @@ S = types.SimpleNamespace(get_node=st.get_node, write=st.write, Fail=Fail, seedk
 import automations as A
 import worker as W
 import json as _json, limits as LM   # the Limits record a fresh install writes: the values the core had in code
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/)
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared", "stand"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/stand/)
 W.LIMS, W.CEILS, _ = LM.check(limits_record())
 W.S = S
 T = [1_800_000_000.0]
@@ -219,13 +219,13 @@ check("for_each space: the walk is the Group's change links out, one hop, read a
       and SP.walks[-1][1]["kind"] == ["change"] and SP.walks[-1][1]["dir"] == ["out"] and SP.walks[-1][1]["depth"] == ["1"], SP.walks[-1])
 SP.walk_fail = True; check("for_each space: a walk that fails runs nothing", wk.for_each_nodes(SP.n[AID], {"kind": "Thing", "space": GRP}) == []); SP.walk_fail = False
 n0 = len(SP.walks)
-MEMBER_OF[:] = []; check("for_each space (review M2): run_as not a member of the Group: nothing runs, and the Group is never walked",
+MEMBER_OF[:] = []; check("for_each space: run_as not a member of the Group: nothing runs, and the Group is never walked",
                          wk.for_each_nodes(SP.n[AID], {"kind": "Thing", "space": GRP}) == [] and len(SP.walks) == n0); MEMBER_OF[:] = [GRP]
 check("for_each space (14 Dec 2026): membership is core_groups() read as run_as, never a walk from run_as's own node (404 live)",
       GROUPS_READ and GROUPS_READ[-1][0] == ME and "core_groups()" in GROUPS_READ[-1][1] and not any(q["node"] == [c] for c, q in SP.walks), SP.walks[-2:])
 for i in range(W.LIMS["for_each_nodes"] + 50): SP.add(u(7000 + i), {"kind": "Thing", "person": PERSON})
 s0 = wk.for_each_nodes(SP.n[AID], {"kind": "Thing", "space": GRP}, 0); s1 = wk.for_each_nodes(SP.n[AID], {"kind": "Thing", "space": GRP}, 1)
-check("for_each space (review M4; 12 Dec 2026: a share, then the rest of the part): every match is visited over the slots, none twice",
+check("for_each space: every match is visited over the slots, none twice",
       len(s0) == W.LIMS["for_each_nodes"] and len(s1) == 51 and not set(s0) & set(s1)
       and set(s0) | set(s1) == {VA} | {u(7000 + i) for i in range(W.LIMS["for_each_nodes"] + 50)}, (len(s0), len(s1)))
 S.reads.walk = st.walk; S.get_node = st.get_node
@@ -341,7 +341,7 @@ wk.check_grant = lambda *a: "u72"   # the Grant read again before each send is w
 def piece(mapping, person=PERSON, args=None, cause=None):
     WR.clear(); BROKER.clear()
     stp = {"action": "request", "connection": "google-calendar", "call": "calendar.events"}
-    return wk.piece(stp, {"run_as": ME}, "a1", ME, u(70), mapping, MID, u(71), args or {"resource": "primary", "maxResults": 5}, person, (u(72) if person else None), cause or {"automation": u(73), "rev": 1, "item": u(74), "depth": 1}, u(74))   # W3: the item the answer goes on
+    return wk.piece(stp, {"run_as": ME}, "a1", ME, u(70), mapping, MID, u(71), args or {"resource": "primary", "maxResults": 5}, person, (u(72) if person else None), cause or {"automation": u(73), "rev": 1, "item": u(74), "depth": 1}, u(74))   # the item the answer goes on
 def rows():   # (node key, body, fact body, fact source) per mapped row
     out = []
     for caller, ops in WR:
@@ -436,7 +436,7 @@ check("503: past RETRY_503 the mapping stops as before, naming the 503", r is no
 keep = W.LIMS["busy_retries_piece"]; W.LIMS["busy_retries_piece"] = 1; S.write = flaky(2); r = None
 try: piece(MP)
 except W.Failed as e: r = str(e)
-check("503: at most RETRY_503_PIECE retries in one piece (review L: a piece stays inside its lease)", r is not None and "the core answered 503" in r, r)
+check("503: at most RETRY_503_PIECE retries in one piece", r is not None and "the core answered 503" in r, r)
 W.LIMS["busy_retries_piece"] = keep
 S.write = flaky(1, status=403); r = None
 try: piece(MP)
@@ -470,7 +470,7 @@ def broker_bad(req):
 W.broker_call = broker_bad
 piece(MP); rs = rows()
 check("a 400 on one item: the items after it are written", [r[1]["event_id"] for r in rs] == ["e1", "e3"] and all(r[2] for r in rs), rs)
-ansf = [ops[0]["body"] for c, ops in WR if ops and ops[0].get("op") == "fact" and ops[0]["body"].get("kind") == "answer" and ops[0]["node"] == u(74)]   # W3: on the item piece() passes
+ansf = [ops[0]["body"] for c, ops in WR if ops and ops[0].get("op") == "fact" and ops[0]["body"].get("kind") == "answer" and ops[0]["node"] == u(74)]   # on the item piece() passes
 check("...and the answer fact names it in its reason, within its sealed keys (status ok, written 2)",
       ansf and ansf[-1]["status"] == "ok" and ansf[-1]["written"] == 2 and "refused 1 of 3 items (400)" in ansf[-1].get("reason", "") and "bad: a field the type refuses" in ansf[-1].get("reason", "")
       and A.check_fact(ansf[-1]) is None if hasattr(A, "check_fact") else True, ansf[-1:] )

@@ -8,7 +8,7 @@ slim image from `<service>/Dockerfile`:
 |--------------|----------------------------------------|-----------|------------------------------------|
 | admin-api    | `meetings/identity`     | 18057     | `python -m vexa_identity`          |
 | runtime      | `meetings/runtime`                         | 18090     | `python -m vexa_runtime`         |
-| meeting-api  | `meetings/meeting-api`   | 18080     | `python -m meeting_api`            |
+| meeting-api  | `meetings/meeting-api`   | 18080     | `python -m vexa_meeting_api`       |
 | gateway      | `meetings/gateway`        | 18056     | `python -m vexa_gateway`                |
 | dashboard    | repo root, `meetings/clients/dashboard/Dockerfile` | 13000 | the web interface (Next.js) |
 | mcp          | `meetings/clients/mcp`           | 18010     | the MCP transport                  |

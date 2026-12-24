@@ -230,8 +230,8 @@ RUN cd /app/gateway && PYTHONPATH=/app/gateway:/app/shared /opt/venvs/gateway/bi
 # mcp        (PYTHONPATH=/app/mcp) — imports at build time, like the gateway above.
 COPY meetings/clients/mcp/vexa_mcp /app/mcp/vexa_mcp
 RUN cd /app/mcp && PYTHONPATH=/app/mcp /opt/venvs/mcp/bin/python -c "import vexa_mcp.app"
-# meeting-api (PYTHONPATH=/app/meeting-api/src:/app/shared; repo_root walk-up == /app/meeting-api)
-COPY meetings/meeting-api/src /app/meeting-api/src
+# meeting-api (PYTHONPATH=/app/meeting-api:/app/shared; repo_root walk-up == /app/meeting-api)
+COPY meetings/meeting-api/vexa_meeting_api /app/meeting-api/vexa_meeting_api
 COPY meetings/shared/contracts/invocation.v1/invocation.schema.json /app/meeting-api/meetings/shared/contracts/invocation.v1/invocation.schema.json
 COPY meetings/bot/modules/join/src/join-policy.bounds.json /app/meeting-api/meetings/bot/modules/join/src/join-policy.bounds.json
 COPY meetings/bot/hot/settings.bounds.json /app/meeting-api/meetings/bot/hot/settings.bounds.json
@@ -252,6 +252,8 @@ COPY --from=bot-builder /build/meetings          /app/meetings
 COPY --from=bot-builder /build/node_modules      /app/node_modules
 COPY --from=bot-builder /build/package.json /build/pnpm-workspace.yaml /build/pnpm-lock.yaml /build/tsconfig.base.json /build/turbo.json /app/
 COPY --from=bot-builder /build/meetings/bot/dist/browser-utils.global.js /app/browser-utils.global.js
+# The browser policy of the bot's own image: no warning bar about --no-sandbox over the meeting page.
+COPY meetings/bot/browser-policy.json /etc/chromium/policies/managed/vexa.json
 # The join module writes checkpoint screenshots to /app/storage/screenshots. Every bot runs as its own
 # uid, so that path is a link to the directory its launcher opens as fd 9 (bin/vexa-bot-launch): each
 # bot writes into its own private HOME and no bot reads another's.

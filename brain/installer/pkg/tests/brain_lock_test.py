@@ -1,4 +1,4 @@
-"""python3 pkg/tests/brain_lock_test.py · the install lock shared beside other installs, alone as before.
+"""python3 installer/pkg/tests/brain_lock_test.py · the install lock shared beside other installs, alone as before.
 
 The caller runs installs whose packages do not meet side by side (its own per-package locks). pkg's lock on the
 brain is then taken shared (VEXA_INSTALL_BRAIN_LOCK=shared): shared holders run together, one taken alone waits for them and keeps

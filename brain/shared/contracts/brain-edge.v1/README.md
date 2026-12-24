@@ -1,8 +1,8 @@
 # brain-edge.v1 · the brain's own front door · UNSEALED (22 Nov 2026) · changed 9 Dec 2026: every path not refused is forwarded
 
-One public hostname, `brain.vexa.ai`, served by the brain's OWN small Caddy behind its OWN cloud load balancer. It forwards ONLY the doors on its
-allow list to the core's one door (`brain-api.vexa-production.svc.cluster.local:8080`, step 18, trusting the one key it already
-has). The customers' front door (the shared Caddy) is not touched. The source of truth is `edge.json`; `brain-edge.schema.json` fixes its
+One public hostname (`host` in `edge.json`: each deployment's own, `brain.example.com` here), served by the brain's OWN small Caddy behind its OWN cloud load balancer. It forwards ONLY the doors on its
+allow list to the core's one door (`upstream`: the core's service in the deployment's own namespace, port 8080, trusting the one key it already
+has). No other front door is touched. The source of truth is `edge.json`; `brain-edge.schema.json` fixes its
 shape; `golden/` holds 42 request cases, each a raw request line and who must answer it.
 
 | What | The contract |
@@ -28,6 +28,6 @@ the edge is one replica; anonymous requests share brain-api's 3-connection pool 
 the edge's 80/443 egress (for ACME) has no destination limit and two shared namespace egress rules still select it.
 
 **Rule:** if the load balancer is ever removed, remove the DNS record **first** (otherwise the next holder of its address could obtain a
-certificate for `brain.vexa.ai`).
+certificate for your host).
 
-**Seal:** `SEAL` pins the sha256 of every file here. Any change is a new version or his explicit approval.
+**Seal:** `SEAL` pins the sha256 of every file here. Any change is a new version or a reviewed reseal.

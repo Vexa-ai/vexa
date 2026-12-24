@@ -12,8 +12,8 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 
-from credential_broker import brain_gmail as g, gmail_connect as gc, routes_request as rr
-from credential_broker.app import create_app
+from vexa_broker import brain_gmail as g, gmail_connect as gc, routes_request as rr
+from vexa_broker.app import create_app
 
 PERSON = "11111111-1111-4111-8111-111111111111"
 OTHER = "66666666-6666-4666-8666-666666666666"

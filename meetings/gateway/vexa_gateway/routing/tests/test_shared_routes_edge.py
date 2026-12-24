@@ -1,8 +1,8 @@
-"""D3 at the EDGE (0.13.4, review round 2 BL-3): a shared delegation reaches only rows declared
+"""At the edge (0.13.4): a shared delegation reaches only rows declared
 `"shared": "allow"`, in every domain's routes.v1, before any forward.
 
-A room's or a shared chat's worker can read its own bearer and call this gateway directly
-(security review H5), so the MCP manifest filter is a narrowing, not a control: this is the boundary.
+A room's or a shared chat's worker can read its own bearer and call this gateway directly,
+so the MCP manifest filter is a narrowing, not a control: this is the boundary.
 The cases are GENERATED from the assembled table: every mcp_reentry row declared `refuse` is called
 as a valid MCP re-entry of a shared delegation (so nothing but this check stands in the way) and
 must be refused with nothing forwarded; every `allow` re-entry row is forwarded.

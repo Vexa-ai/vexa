@@ -1,6 +1,6 @@
 """worker_fanout_test.py · automation.v1 each_linked (a step's target fanned out over one link kind), run for real in worker.py against
 an in-memory stand-in of brain-api's get_node (ends, link_kind, ends_kinds, links_after paging, per-caller visibility) and write
-(per-caller change, a refusal per node). The database's own check is proven on the image by shared/deploy/test/worker_test.py (F1-F6).
+(per-caller change, a refusal per node). The database's own check is proven on the image by shared/deploy/proofs/test/worker_test.py (F1-F6).
 
   python3 core/tests/states/worker_fanout_test.py"""
 import copy, itertools, json, os, sys, types
@@ -57,7 +57,7 @@ st = Store()
 S = types.SimpleNamespace(get_node=st.get_node, write=st.write, Fail=Fail, seedkeys=seedkeys, op_writer=lambda by: by == OP, AGENT=types.SimpleNamespace(v=None))
 import worker as W
 import json as _json, limits as LM   # the Limits record a fresh install writes: the values the core had in code
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/)
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared", "stand"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/stand/)
 W.LIMS, W.CEILS, _ = LM.check(limits_record())
 W.S = S
 w = W.Worker(OP)
@@ -189,7 +189,7 @@ w.step(1, NSTEP, c2, NAB, AID, ITEM, CAUSE)
 second = [a for a in pn if notices(a)]
 check("item 2 writes the next 50, none twice", second == sorted(pn)[:100] and all(len(notices(a)) == 1 for a in second), len(second))
 check("items 2 of 2: no third item, the cap noted as before", len(queued) == 1)
-# a depth-2 item never goes on (review 1202 #1): the cap holds down a chain
+# a depth-2 item never goes on: the cap holds down a chain
 queued.clear(); NX2 = u(96); st.add(NX2, {"kind": "Card"})
 for i in range(60): x = u(40000 + i); st.add(x, {"kind": "Person", "agent": True}); st.link(NX2, x, 114)
 S2 = {"action": "write_fact", "on": {"each_linked": dict(EL, to=NX2, items=2)}, "body": {"kind": "notice", "text": "d2"}}
@@ -197,7 +197,7 @@ w.autos[AID] = {"id": AID, "rev": 1, "body": json.dumps({"run_as": ME, "steps": 
 w.step(0, S2, {"node": NX2, "record": {}, "fact": {}, "item_body": dict(IB, depth=2)}, {"run_as": ME, "steps": [S2]}, AID, ITEM, CAUSE)
 check("depth 2: 50 written, no next item, the refusal recorded", queued == [] and sum(1 for i in range(60) if notices(u(40000 + i))) == 50
       and any(x.get("op") == "fanout-next-refused" for x in [f["body"] for f in st.n[ITEM]["facts"]]), queued)
-# no budget left (an earlier fan-out step took all 50): the step goes on from the first link (review #2)
+# no budget left (an earlier fan-out step took all 50): the step goes on from the first link
 queued.clear(); NX3 = u(97); st.add(NX3, {"kind": "Card"})
 for i in range(5): x = u(41000 + i); st.add(x, {"kind": "Person", "agent": True}); st.link(NX3, x, 114)
 S3 = {"action": "write_fact", "on": {"each_linked": dict(EL, to=NX3, items=2)}, "body": {"kind": "notice", "text": "b0"}}

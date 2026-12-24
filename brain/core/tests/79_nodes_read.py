@@ -53,7 +53,7 @@ w.link(A, ns[3], COL, IN); w.link(A, far[1], COL, IN)
 w.must(A, "UPDATE link SET until = now() + interval '1 second' WHERE src = %s AND dst = %s AND kind = 2", (D, ns[2]))
 w.run(A, "SELECT core_end(%s, 'test')", (far[3],)); w.run(A, "SELECT core_end(%s, 'test')", (ns[7],))
 G3 = mk(A, {"kind": "Group"}); w.join(A, Z, G3); w.link(A, G3, ns[5], SEE); w.link(A, G3, ns[6], CHANGE)
-w.run(A, "SELECT core_end(%s, 'test')", (G3,))                                  # an ended holder: its grants stay, marked holder_ended (C16)
+w.run(A, "SELECT core_end(%s, 'test')", (G3,))                                  # an ended holder: its grants stay, marked holder_ended
 time.sleep(1.2); su.execute("ANALYZE")
 CALLERS = (A, B, X, D, E, G, Z, None)
 IDS = ns + [far[0], far[3], COL, G, xs[0], "00000000-0000-0000-0000-0000000000ee"]

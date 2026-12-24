@@ -65,7 +65,7 @@ st = Store()
 S = types.SimpleNamespace(get_node=st.get_node, get_nodes=st.get_nodes, write=st.write, Fail=Fail, seedkeys=seedkeys, op_writer=lambda by: by == OP, AGENT=types.SimpleNamespace(v=None))
 import worker as W
 import limits as LM
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/)
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared", "stand"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/stand/)
 W.LIMS, W.CEILS, _ = LM.check(limits_record())
 W.S = S
 w = W.Worker(OP)

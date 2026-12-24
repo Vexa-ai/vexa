@@ -4,10 +4,10 @@
 # webhook retry-drain · scheduler tick / join-retry) alongside the HTTP app via the lifespan.
 #
 # Build context: the v0.12 carve root (compose `context: ../..`). Wider than the other three
-# services because meeting_api validates AT THE SEAM (P8): it loads the sealed invocation.v1 /
+# services because the service validates AT THE SEAM (P8): it loads the sealed invocation.v1 /
 # lifecycle.v1 / webhook.v1 / runtime.v1 / schedule.v1 schemas BY PATH at import (walking up from
 # the module to find `meetings/shared/contracts/...` and `meetings/shared/contracts/...`), so those frozen
-# contract files must be vendored into the image alongside src/.
+# contract files must be vendored into the image alongside the package.
 # uv is a build tool only: it resolves the venv in this stage (uv via PyPI, ghcr.io is unreachable in this
 # build env; 0.13.4, past GHSA-hq85-5cpj-mr62) and never enters the final image.
 FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS build
@@ -27,7 +27,7 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends \
  && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 
 ENV PYTHONUNBUFFERED=1 \
-    PYTHONPATH=/app/src \
+    PYTHONPATH=/app \
     PATH=/opt/venv/bin:$PATH
 
 WORKDIR /app
@@ -35,13 +35,12 @@ WORKDIR /app
 COPY --from=build /opt/venv /opt/venv
 COPY meetings/meeting-api/pyproject.toml meetings/meeting-api/uv.lock ./
 
-# The shipped source (src/ on PYTHONPATH).
-COPY meetings/meeting-api/src ./src
+# The package (/app on PYTHONPATH). Its tests stay out: the root .dockerignore names them.
+COPY meetings/meeting-api/vexa_meeting_api ./vexa_meeting_api
+COPY meetings/shared/library/vexa_shared ./vexa_shared
 
-# The sealed contracts loaded BY PATH at import. Sources moved under core/ (the domains now live in
-# core/); the in-image layout is UNCHANGED — placed under /app/ so the module walk-up
-# (Path(__file__).resolve().parents → .../src/meeting_api/... → /app) still resolves
-# `meetings/shared/contracts/...` and `meetings/shared/contracts/...`.
+# The sealed contracts, loaded by path at import: placed under /app/ so the module walk-up
+# (Path(__file__).resolve().parents → .../vexa_meeting_api/... → /app) resolves `meetings/shared/contracts/...`.
 COPY meetings/shared/contracts/invocation.v1/invocation.schema.json   ./meetings/shared/contracts/invocation.v1/invocation.schema.json
 # The bounds of what a hot rollout may change (bot_hot), read from the code that uses the values.
 COPY meetings/bot/modules/join/src/join-policy.bounds.json         ./meetings/bot/modules/join/src/join-policy.bounds.json
@@ -65,5 +64,5 @@ RUN groupadd --system --gid 10001 vexa \
 USER 10001:10001
 
 EXPOSE 8080
-# python -m meeting_api → create_app(real adapters) + the lifespan-driven background loops.
-CMD ["python", "-m", "meeting_api"]
+# python -m vexa_meeting_api → create_app(real adapters) + the lifespan-driven background loops.
+CMD ["python", "-m", "vexa_meeting_api"]

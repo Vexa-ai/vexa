@@ -1,5 +1,5 @@
 {
-  "src/credential_broker/metadata.py": {
+  "vexa_broker/metadata.py": {
     "assertion_nonces": {
       "expires": "REAL",
       "nonce": "TEXT PRIMARY KEY"

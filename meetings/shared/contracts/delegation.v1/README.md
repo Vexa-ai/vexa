@@ -46,7 +46,7 @@ a person-wide read — the person's mail, calendar and other connections (creden
 the minting service), their meetings, transcripts and recordings (meeting-api) — with one body,
 `reason: shared_conversation`. Absent on a private turn, whose token is byte-identical to before.
 
-**Workspace principal** (D2, 0.13.4; security review 2026-10-17 C1). A room's turn runs as its
+**Workspace principal**. A room's turn runs as its
 workspace's agent, not as any person.
 - identity keeps one numeric principal of kind `workspace` per workspace (admin-api `principals`,
   MIGRATION-0009). Its id is a dedicated account row that owns nothing of a person's, and the row
@@ -66,7 +66,7 @@ workspace's agent, not as any person.
 - The change is additive, so delegation.v1 is re-sealed in a contract review rather than
   opening a v2.
 
-**Grants** (`scope.grants` with `scope.flow`, flows phase 0) are a routine's delegated authority.
+**Grants** (`scope.grants` with `scope.flow`) are a routine's delegated authority.
 A routine runs unwatched, so every verb that needs a person refuses it (`human_session_required`); a
 person who makes a routine in their chat to do one such thing — "send a bot to this meeting at 12:13" —
 grants it that verb by name when they create it (flow version `params.grants`, shown to them as "this

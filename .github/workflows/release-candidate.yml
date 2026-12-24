@@ -481,7 +481,7 @@ jobs:
             case "$img" in
               vexaai/vexa-admin-api)    probe "$ref" python -c "import vexa_identity, admin_api" ;;
               vexaai/vexa-runtime)      probe "$ref" python -c "import vexa_runtime" ;;
-              vexaai/vexa-meeting-api)  probe "$ref" python -c "import meeting_api" ;;
+              vexaai/vexa-meeting-api)  probe "$ref" python -c "import vexa_meeting_api" ;;
               vexaai/vexa-gateway)      probe "$ref" python -c "import vexa_gateway" ;;
               vexaai/vexa-mcp)          probe "$ref" python -c "import vexa_mcp" ;;
               vexaai/vexa-dashboard)
@@ -1061,7 +1061,7 @@ jobs:
             case "$img" in
               vexaai/vexa-admin-api)    probe "$ref" python -c "import vexa_identity, admin_api" ;;
               vexaai/vexa-runtime)      probe "$ref" python -c "import vexa_runtime" ;;
-              vexaai/vexa-meeting-api)  probe "$ref" python -c "import meeting_api" ;;
+              vexaai/vexa-meeting-api)  probe "$ref" python -c "import vexa_meeting_api" ;;
               vexaai/vexa-gateway)      probe "$ref" python -c "import vexa_gateway" ;;
               vexaai/vexa-mcp)          probe "$ref" python -c "import vexa_mcp" ;;
               vexaai/vexa-dashboard)
@@ -1194,8 +1194,9 @@ jobs:
       - name: Recording round trip into the fixture bucket
         run: |
           set -euo pipefail
+          ADMIN_TOKEN="$(kubectl -n vexa get secret vexa-vexa-secrets -o jsonpath='{.data.ADMIN_API_TOKEN}' | base64 -d)"
           kubectl -n vexa exec -i deploy/vexa-vexa-meeting-api -c meeting-api -- \
-            env GATEWAY_URL=http://vexa-vexa-gateway:8000 python3 - all \
+            env GATEWAY_URL=http://vexa-vexa-gateway:8000 ADMIN_TOKEN="$ADMIN_TOKEN" python3 - all \
             < meetings/shared/deploy/helm/tests/recording_roundtrip.py
           echo "✓ upload → finalize → playback → delete through the API, objects in the fixture bucket"
       - name: Cluster state on failure

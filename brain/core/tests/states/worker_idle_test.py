@@ -10,17 +10,17 @@ import os, sys, threading, time, types, uuid
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "api")); sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import worker as W, listen_standin
 import json as _json, limits as LM   # the Limits record a fresh install writes
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/)
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared", "stand"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/stand/)
 W.LIMS, W.CEILS, _ = LM.check(limits_record())
 
 OP = str(uuid.UUID(int=1)); COLL = str(uuid.UUID(int=2)); QUEUE = str(uuid.UUID(int=3)); AUTO = str(uuid.UUID(int=4)); N1 = str(uuid.UUID(int=5))
 CALLS = {"walk": 0, "stream": 0, "claim": 0, "read": 0, "conf": 0}
-RUN_AS = str(uuid.UUID(int=7)); CALLERS = set(); WID = str(uuid.UUID(int=8))   # W3: the worker's identity
+RUN_AS = str(uuid.UUID(int=7)); CALLERS = set(); WID = str(uuid.UUID(int=8))   # the worker's identity
 AUTO_BODY = {"kind": "Automation", "name": "a note on a card", "run_as": RUN_AS, "scope": str(uuid.UUID(int=6)),
              "trigger": {"on": "fact", "kind": "Card", "fact_kind": "moved"}, "steps": [{"action": "write_fact", "on": "record", "body": {"kind": "seen"}}]}
 STREAM = {"cursor": 0, "events": []}
 VALS = {"worker_on": True}
-WROTE = []                                                        # W2: the worker's writes (its stream place)
+WROTE = []                                                        # the worker's writes (its stream place)
 LK = threading.Lock()
 
 
@@ -46,13 +46,13 @@ def get_node(caller, nid, q=None):
 def mark(op): return str(STREAM["cursor"]), "t"                # the window's top: the newest seq written
 
 
-def top(op, lo, lim):                                             # W2: a window's top with about lim facts above lo, never past now
+def top(op, lo, lim):                                             # a window's top with about lim facts above lo, never past now
     with LK: seqs = sorted(e["seq"] for e in STREAM["events"] if e["seq"] > int(lo))
     if len(seqs) <= lim: return str(STREAM["cursor"]), "t", False
     return str(seqs[lim - 1]), "t", True                          # more: it stopped before now
 
 
-def write(caller, ops, pre=None):                                 # W2: keep_place makes worker:place and records the place
+def write(caller, ops, pre=None):                                 # keep_place makes worker:place and records the place
     with LK: WROTE.append((caller, ops))
     return {"results": []}
 
@@ -85,7 +85,7 @@ class Tx:
     def execute(s, sql, *a):
         if "core_lapse_due" in sql: return types.SimpleNamespace(fetchone=lambda: (0, None))   # C6's clock: nothing lapsed, no end ahead
         if "core_end_cascade" in sql: return types.SimpleNamespace(fetchone=lambda: (0,) if "to_regprocedure" not in sql else (True,))   # C7's cascade: nothing due
-        return types.SimpleNamespace(fetchone=lambda: (OP, WID))   # on(): the operator and the worker's identity (W3)
+        return types.SimpleNamespace(fetchone=lambda: (OP, WID))   # on(): the operator and the worker's identity
 
 
 W.setups = lambda op: {}; W.live_ids = lambda op: frozenset(); W.listed = lambda n: True   # every automation here is installed (a live Setup holds its identity)
@@ -127,7 +127,7 @@ L.tick([N1]); time.sleep(0.2); n_off = CALLS["stream"]
 VALS["worker_on"] = True; time.sleep(0.3)
 check("a pause keeps the window: the event written while off is read when turned on", 103 in STREAM.get("seen", []) and CALLS["stream"] == n_off + 1, STREAM.get("seen"))
 
-# coredurable.2 and W2: a burst of 2*LIM+200 after one named change is read window by window (flow.top: about LIM facts a window,
+# coredurable.2: a burst of 2*LIM+200 after one named change is read window by window (flow.top: about LIM facts a window,
 # the next window on the next tick) with no further change: LIM, LIM and 200 facts, a full read and an empty one for each full window
 W.READS_PER_TICK = 2; n0 = CALLS["stream"]; burst = [2000 + i for i in range(4, 4 + 2 * W.LIM + 200)]
 for i in burst: STREAM["events"].append({"id": i, "seq": i - 2000, "node": N1, "source": "plain", "body": {"kind": "note"}, "by": OP})
@@ -157,10 +157,10 @@ check("leader again: it reads everything once (the listener said «any»)", CALL
 L.up = False; c7 = dict(CALLS); time.sleep(0.5)
 check("listener down, the lock got on its session: it reads every tick", CALLS["stream"] - c7["stream"] >= 5, (c7, CALLS))
 L.held = False; c8 = dict(CALLS); time.sleep(0.4)
-check("listener down, the lock held by another process (W3): it stands by, no read", CALLS["stream"] == c8["stream"] and W.C.get("standby") == 1, (c8, CALLS))
+check("listener down, the lock held by another process: it stands by, no read", CALLS["stream"] == c8["stream"] and W.C.get("standby") == 1, (c8, CALLS))
 w.stop = True
 place = [ops[0]["body"] for c, ops in WROTE if ops and ops[0].get("op") == "fact" and ops[0]["body"].get("kind") == "stream_place"]
-check("W2: the stream place is kept once a window with events closes, as the worker (W3), and not again within place_save_s",
+check("W2: the stream place is kept once a window with events closes, as the worker, and not again within place_save_s",
       len(place) == 1 and place[0]["lo"].isdigit() and all(c == WID for c, _ in WROTE), WROTE)
 check("worker identities: every trigger read was as the automation's identity, never as the operator", CALLERS == {RUN_AS}, CALLERS)
 print("worker idle: %d checked, %d wrong" % (len(rows), bad)); sys.exit(1 if bad else 0)

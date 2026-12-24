@@ -1,4 +1,4 @@
-"""A tiny HTTP client for brain-api, shared by smoke.py, flow_test.py and shared/fixtures/dev-stand/seed.py. Not core code."""
+"""A tiny HTTP client for brain-api, shared by smoke.py, flow_test.py and shared/stand/fixtures/dev-stand/seed.py. Not core code."""
 import hashlib, json, os, sys, urllib.request, urllib.error
 
 sys.path.insert(0, os.path.dirname(__file__))

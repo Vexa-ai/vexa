@@ -1,9 +1,9 @@
-"""D2 (0.13.4): the workspace principal — a room's turn as the workspace's agent, never a person.
+"""The workspace principal — a room's turn as the workspace's agent, never a person.
 
 identity keeps one numeric principal of kind `workspace` per workspace (`principals`, its id a
 dedicated account row). A delegation token naming it is answered as that account — which owns
 nothing of a person's — with `principal_kind`, `principal_workspace`, `on_behalf_of` and `bills_to`
-on `delegation`; the claims must agree with the table. BL-3: a shared or workspace token reaches no
+on `delegation`; the claims must agree with the table. A shared or workspace token reaches no
 person settings door. No database: a fake session that knows users and principals.
 """
 import pytest

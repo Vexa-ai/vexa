@@ -19,7 +19,7 @@ G = w.node(B, 9700, J({"kind": "Group", "name": "g one"}))
 G2 = w.node(B, 9701, J({"kind": "Group", "name": "g two"}))
 w.join(B, M1, G); w.join(B, M2, G); w.join(B, M3, G); w.join(B, M2, G2)
 OP = w.one("SELECT core_operator()::text")
-if OP is None:                                            # shared/checks's fresh database names no operator (a stand's fixture does): name one,
+if OP is None:                                            # shared/checks/check's fresh database names no operator (a stand's fixture does): name one,
     OP = w.person(9607, J({"kind": "Person", "name": "operator"}))   # as 33_bounded does, an identity recorded in core_operator_id
     with su.transaction(): su.execute("INSERT INTO core_operator_id (id) VALUES (%s) ON CONFLICT DO NOTHING", (OP,))
 

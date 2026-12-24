@@ -26,8 +26,7 @@ ROOT = Path(__file__).resolve().parents[3]
 # Each service's file is the first of its paths that the tree has.
 MODEL_FILES = [
     ["meetings/identity/vexa_identity/schema/models.py"],
-    ["meetings/meeting-api/src/meeting_api/sessions/models.py",
-     "meetings/meeting-api/vexa_meeting_api/meeting/tables/models.py"],
+    ["meetings/meeting-api/vexa_meeting_api/meeting/tables/models.py"],
 ]
 # The tables both services may take from the shared library instead of declaring them.
 SHARED_MODELS = "meetings/shared/library/vexa_shared/meeting_tables/models.py"

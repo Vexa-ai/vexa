@@ -39,7 +39,7 @@ def truth():
     return links, nodes, side, cols, see, chg, direct, reach
 links, nodes, side, cols, see, chg, direct, reach = truth()
 factnodes = {r[0] for r in su.execute("SELECT DISTINCT node::text FROM fact").fetchall()}
-# step 16 (R7): `see` reads facts written as content; the change record, reserved sources and consent need change
+# step 16: `see` reads facts written as content; the change record, reserved sources and consent need change
 content_nodes = {r[0] for r in su.execute("SELECT DISTINCT node::text FROM fact WHERE source <> 'core' AND left(source, 5) <> 'core:' AND source <> 'consent'"
                                            " AND source <> 'confirm' AND source NOT IN (SELECT source FROM core_reserved_source)").fetchall()}
 bad = {k: [] for k in ("may_see", "may_see_any", "may_change", "naive node", "gated read", "naive fact", "naive closure", "naive link", "list", "list by pages")}
@@ -134,7 +134,7 @@ expect("...and change on a group is admin of it: the holder makes itself a membe
        (link("outsider", "outsider", "dept_eng", MEMBER), read("outsider", "dept_page_0_0")), ("done", "seen"))
 w.must(cast["outsider"], UNLINK, (cast["outsider"], cast["dept_eng"], MEMBER)); w.must(cast["root"], UNLINK, (cast["outsider"], cast["dept_eng"], CHANGE))
 expect("...after both are ended the outsider reads nothing again", (read("outsider", "dept_page_0_0"), read("outsider", "dept_eng")), ("nothing", "nothing"))
-# step 15 (R5): a person's identity node or a group is never filed in a collection, so a collection's grants never reach them
+# step 15: a person's identity node or a group is never filed in a collection, so a collection's grants never reach them
 w.mk(cast["member_10"], "INSERT INTO node (id, body) VALUES (%s, 'a collection member 10 owns')", (I(9001),))
 expect("R5 a person cannot file their own identity node in a collection", w.act(cast["member_10"], LINK, (cast["member_10"], I(9001), IN)).startswith("refused"), True)
 w.mk(cast["root"], "INSERT INTO node (id, body) VALUES (%s, 'root''s collection')", (I(9002),))

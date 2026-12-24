@@ -7,30 +7,30 @@ They are expected to FAIL on today's code: each failing check is the finding rep
 did not reproduce, and its detail says why. Not core code: no rule and no schema lives here.
 
 Where each finding is tested, and how to run it (the build host, from the repository root):
-  F1 F2 F3 F4 F5 F8 F9 F11(a)     core/tests/40-47_lc_*.py      CHECK_ONLY="40 41 42 43 44 45 46 47" core/check/root/stand/stand.sh run check
+  F1 F2 F3 F4 F5 F8 F9 F11(a)     core/tests/40-47_lc_*.py      CHECK_ONLY="40 41 42 43 44 45 46 47" core/tests/runner/root/stand/stand.sh run check
   F2 (test-delete) F3 F6 F7       core/api/lifecycle_test.py     on an own API stand: STAND_NAME=… PGPORT=… API_PORT=… WEBAPP_PORT=…
                                                                  core/api/stand-up.sh db, api, seed; then BRAIN_DSN, BRAIN_SU_DSN,
                                                                  BRAIN_SIGNER_KEY, BRAIN_PUBKEY set, .venv/bin/python core/api/lifecycle_test.py
-  F12 F13 F14 F15 F17 F18         core/tests/48-53_lc_*.py      CHECK_ONLY="48 49 50 51 52 53" core/check/root/stand/stand.sh run check
+  F12 F13 F14 F15 F17 F18         core/tests/48-53_lc_*.py      CHECK_ONLY="48 49 50 51 52 53" core/tests/runner/root/stand/stand.sh run check
   F16                             core/api/lifecycle_automations_test.py    python3 core/api/lifecycle_automations_test.py
-Until the spec's delete verb (scope O2) and uninstall (Q8) are built, shared/checks fails on these on purpose: they are their acceptance
+Until the spec's delete verb (scope O2) and uninstall (Q8) are built, shared/checks/check fails on these on purpose: they are their acceptance
 tests (F12-F18 included: evidence page revision 4)."""
 import json, os
 import psycopg
 from lib import *
-import sys; sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "shared"))); from fixtures.limits import limits_text   # noqa: E402 (brain/shared/)
+import sys; sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "shared", "stand"))); from fixtures.limits import limits_text   # noqa: E402 (brain/shared/stand/)
 
 J = json.dumps
 
 
 def world(db):
     """a fresh brain with only an operator: the operator's person node, "all" (its creator the operator), core_operator_id and the
-    worker's identity (W3: the operator's node at key core:worker, its own creator, in core_worker_id), as core/bootstrap.sql makes them (the owner writes "all"'s one row, the caller still the operator)."""
+    worker's identity (the operator's node at key core:worker, its own creator, in core_worker_id), as core/bootstrap.sql makes them (the owner writes "all"'s one row, the caller still the operator)."""
     w = World(db)
     op = w.person(1, J({"kind": "Person", "name": "operator"}))
     w.mk(op, "INSERT INTO node (id, body) VALUES (%s, 'all')", (ALL,))
     w.su.execute("INSERT INTO core_operator_id (id) VALUES (%s) ON CONFLICT DO NOTHING", (op,))
-    wk = w.run(op, "SELECT core_key_id('core:worker')::text")[0][0]     # W3: the worker's identity at the operator's seed key
+    wk = w.run(op, "SELECT core_key_id('core:worker')::text")[0][0]     # the worker's identity at the operator's seed key
     w.run(wk, "SELECT core_node_self(%s)", (J({"kind": "Identity", "name": "Worker"}),))
     w.run_owner(op, "SELECT core_worker_repair()")
     lim = w.run(op, "SELECT core_key_id('operator:limits')::text")[0][0]          # the id from the core, as the operator

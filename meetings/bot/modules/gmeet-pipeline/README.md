@@ -1,7 +1,7 @@
 # @vexa/gmeet-pipeline
 
 One idea: every speaker arrives on a channel of their own, so each channel is transcribed on its own and the
-name the capture bound to it is carried, never guessed. In: frames of [`gmeet-capture.v1`](../../../shared/contracts/gmeet-capture.v1/README.md) (channel, name, audio,
+name the capture bound to it is carried, never guessed. In: frames of [`gmeet-capture.v1`](../gmeet-capture/src/gmeet-capture-v1.ts) (channel, name, audio,
 capture time). Out: `transcript.v1` segments and live drafts, to a sink the host supplies.
 
 Captured audio is never lost quietly: it ends up transcribed, judged silent, too short to send, or marked as a

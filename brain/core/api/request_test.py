@@ -90,7 +90,7 @@ def edit(t, n, **kw): return call("PUT", "/v1/node/" + n, kw, tok=t)
 
 
 def metered(t, lim):
-    """an Item with the meter calls: the owner lets the operator change it, the operator declares the limit (R4)"""
+    """an Item with the meter calls: the owner lets the operator change it, the operator declares the limit"""
     n = own(t, "metered")
     assert call("POST", "/v1/link", {"src": OP, "dst": n, "kind": "change"}, tok=t)[0] == 201
     assert call("POST", "/v1/fact", {"node": n, "body": {"meter": "calls", "limit": lim}, "source": "meter"}, tok=top)[0] == 201

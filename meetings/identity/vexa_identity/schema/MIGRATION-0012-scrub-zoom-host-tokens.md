@@ -19,7 +19,7 @@ it reports it. Rows written before that still hold both. This step removes them.
 
 ## The change
 
-`python -m meeting_api.scrub_host_tokens` (`meeting_api/scrub_host_tokens.py`), run inside a
+`python -m vexa_meeting_api.maintenance.scrub_host_tokens` (`meeting_api/scrub_host_tokens.py`), run inside a
 meeting-api pod of this release (it reads the same database settings the service does):
 
 - selects `meetings` rows where an http(s) URL in `data` carries `zak=`, or an http(s) URL in one of
@@ -38,7 +38,7 @@ meeting-api pod of this release (it reads the same database settings the service
   finds no rows.
 
 Output is counts and key names only, never a token, a passcode or a URL. Proven on Postgres by
-`meetings/meeting-api/tests/test_scrub_host_tokens_postgres.py`.
+`meetings/meeting-api/tests/postgres/test_scrub_host_tokens.py`.
 
 ## Rollout
 
@@ -65,8 +65,8 @@ SQL
 ```bash
 POD=$(kubectl -n "$NAMESPACE" get pod -l app.kubernetes.io/component=meeting-api \
       -o jsonpath='{.items[0].metadata.name}')
-kubectl -n "$NAMESPACE" exec "$POD" -- python -m meeting_api.scrub_host_tokens          # counts only
-kubectl -n "$NAMESPACE" exec "$POD" -- python -m meeting_api.scrub_host_tokens --apply  # rewrites
+kubectl -n "$NAMESPACE" exec "$POD" -- python -m vexa_meeting_api.maintenance.scrub_host_tokens          # counts only
+kubectl -n "$NAMESPACE" exec "$POD" -- python -m vexa_meeting_api.maintenance.scrub_host_tokens --apply  # rewrites
 ```
 
 `--apply` prints `{"after": {"rows": 0, ...}, "changed_rows": N, ...}` and exits 0. Re-run step 1:

@@ -1,0 +1,65 @@
+"""Ending a call's room: when its meeting ended, and when its meeting never started.
+
+A room that outlives its meeting reads as a live call, and people would join it with nobody
+transcribing.
+"""
+from __future__ import annotations
+
+from vexa_meeting_api.meeting.calls.deployment import Calls
+from vexa_meeting_api.meeting.calls.notice import PLATFORM, ended_notice
+from vexa_meeting_api.meeting.calls.start import PreparedCall
+
+
+async def end_call_room(calls: Calls, meeting_row: dict) -> None:
+    """The call's meeting has ended. Mark the room ended first, then delete it if no person is in
+    it; a person still in the room keeps their connection. Never raises: a step that
+    fails is passed over in silence, and the room's own timeouts end it."""
+    if not isinstance(meeting_row, dict) or meeting_row.get("platform") != PLATFORM:
+        return
+    room = _room_of(meeting_row)
+    if not room:
+        return
+    await _mark_ended(calls, room, ended_notice(meeting_row))
+    if await _nobody_left(calls, room):
+        await _delete(calls, room)
+
+
+async def discard_call(calls: Calls, prepared: PreparedCall) -> None:
+    """Remove the room of a call whose meeting never started. Never raises: the room's first-join
+    timeout ends it anyway."""
+    await _delete(calls, prepared.native_meeting_id)
+
+
+def _room_of(meeting_row: dict) -> str:
+    """The room's name: the meeting's native id."""
+    return str(meeting_row.get("native_meeting_id") or meeting_row.get("platform_specific_id") or "")
+
+
+async def _mark_ended(calls: Calls, room: str, notice: dict) -> None:
+    """Write `ended` into the room's metadata."""
+    try:
+        await calls.rooms.update_metadata(room, notice)
+    except Exception:
+        pass
+
+
+async def _nobody_left(calls: Calls, room: str) -> bool:
+    """True only when the room was read and holds no person (the listener is hidden and is not
+    one). A failed read is False: nobody is disconnected on a guess."""
+    try:
+        people = [p for p in await calls.rooms.list_participants(room) if isinstance(p, dict) and not _hidden(p)]
+    except Exception:
+        return False
+    return not people
+
+
+async def _delete(calls: Calls, room: str) -> None:
+    """Delete the room."""
+    try:
+        await calls.rooms.delete_room(room)
+    except Exception:
+        pass
+
+
+def _hidden(p: dict) -> bool:
+    return bool((p.get("permission") or {}).get("hidden"))

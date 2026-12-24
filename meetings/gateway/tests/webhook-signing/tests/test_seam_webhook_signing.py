@@ -105,7 +105,7 @@ def stack(pg_url):
     mp.setenv("ADMIN_API_TOKEN", ADMIN_TOKEN)
     mp.setenv("INTERNAL_API_SECRET", INTERNAL_SECRET)
     mp.setenv("DEV_MODE", "false")
-    mp.setenv("ADMIN_TOKEN", "seam-meeting-token-secret")  # meeting-api mints the MeetingToken with it
+    mp.setenv("MEETING_TOKEN_SECRET", "seam-meeting-token-secret")  # meeting-api mints the MeetingToken with it
     mp.setenv("TRANSCRIPTION_SERVICE_URL", "http://stt.test/transcribe")
     mp.setenv("TRANSCRIPTION_SERVICE_TOKEN", "seam-stt-token")
 
@@ -123,10 +123,10 @@ def stack(pg_url):
     admin_url, admin_srv = _serve(create_admin_app())
 
     # meeting-api with the production WebhookSink (SSRF guard + pinned transport + signing)
-    from meeting_api import create_app as create_meeting_app
-    from meeting_api.bot_spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
-    from meeting_api.webhooks import WebhookSink
-    from meeting_api.webhooks.ssrf import build_pinned_transport
+    from vexa_meeting_api import create_app as create_meeting_app
+    from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
+    from vexa_meeting_api.events.webhooks import WebhookSink
+    from vexa_shared.outbound_url import build_pinned_transport
 
     resolver = lambda host: [HOOK_PUBLIC_IP] if host == HOOK_HOST else []  # noqa: E731
 
@@ -141,7 +141,7 @@ def stack(pg_url):
     runtime = FakeRuntimeClient()
     meeting_app = create_meeting_app(
         meeting_repo=repo, runtime=runtime,
-        token_secret="seam-meeting-token-secret",  # the production entrypoint passes ADMIN_TOKEN here
+        token_secret="seam-meeting-token-secret",  # the production entrypoint passes MEETING_TOKEN_SECRET here
         webhook_sink=WebhookSink(transport, resolver=resolver),
     )
     meeting_url, meeting_srv = _serve(meeting_app)

@@ -92,8 +92,8 @@ GENERIC = {
               "links and grants added, the Setup landed. A key another manager owns (filed or listed), one two managers own, or a "
               "record no manager owns refuses the whole apply (409 apply_conflict, by key and holder), but a record in no Setup that the "
               "operator wrote in every revision, whose body names the manager as its package (or, with no package field, that the "
-              "operator filed only in an older Setup named the manager) and whose kind is the desired kind, which is taken into the "
-              "manager in the same apply (facts.adopted, with by: package or by: setup). dry_run: answers {plan_sha256, base, ops, facts}, keeps "
+              "operator filed only in an older Setup named the manager, or an automation's own Identity the manager's Automation runs as) and whose kind is the desired kind, which is taken into the "
+              "manager in the same apply (facts.adopted, with by: package, by: setup or by: automation). dry_run: answers {plan_sha256, base, ops, facts}, keeps "
               "nothing; expect: that hash writes that diff, else 409 apply_stale. Facts are reported, not decided: ops per kind, "
               "misfits, dropped fields still filled, frozen kinds, declarations, retired records others touched, access (grants, members, "
               "filings, links outside the set, unknown, setup_changed_by). commit_if_only: [key names] writes in this one call only when "
@@ -228,7 +228,7 @@ ALSO_WRITE = ("edit_fields", "report_friction", "apply")   # tools that write wi
 # shared = the Tool's current revision is not the operator's while its parent's is (no collection named by a key): anyone who
 # may change it edits a tool the operator's parent offers, so it may not hold grant operations.
 # R2 (rights plan): a tool is offered only from a parent the caller has taken on: a Setup or Collection landed (kind 110) on the caller
-# or on a group the caller is in, or on "all" (only the operator lands there, R9). (7.4): a parent the operator
+# or on a group the caller is in, or on "all" (only the operator lands there). (7.4): a parent the operator
 # wrote is no longer offered by that alone; only a landing offers. Visibility alone offers nothing. Name clashes: a vouched tool first, then the earliest landing (core seq), never id.
 DECLARED = """SELECT t.id, t.body, t.rev, s.id,
     (s.id = %(sh)s::uuid OR EXISTS (SELECT 1 FROM link x WHERE x.src = s.id AND x.kind = 5 AND x.dst = %(sh)s::uuid)) AS shared,
@@ -682,7 +682,7 @@ def input_key_read(me, key, args):
     return read
 
 
-NO_TOOL_KINDS = {1, 2, 3, 110}       # member, see, change, landing: never from a tool step (R2)
+NO_TOOL_KINDS = {1, 2, 3, 110}       # member, see, change, landing: never from a tool step
 
 
 def _strings(x):
@@ -704,7 +704,7 @@ def author_values(sch):
 
 
 def step_limits(me, ops, args, vouched, tool_id="", sch=None, calls=None, open_ids=(), own=(), owned=()):
-    """R2: a declared tool's step touches only what the same call creates and the ids the caller sent; never a grant, membership or
+    """a declared tool's step touches only what the same call creates and the ids the caller sent; never a grant, membership or
     landing link, a consent fact, the caller's own identity node (but a link to or from it of a kind >= 100, not landing) or an
     operator-vouched node; a fixed id the author wrote only when
     the tool itself is vouched by the operator at its current revision. own: the ids own_keyed filled, not counted
@@ -761,7 +761,7 @@ SETUPS = """SELECT t.body FROM (
   WHERE s.body LIKE '%"Setup"%' AND s.body::jsonb ->> 'kind' = 'Setup' AND core_ended_at(s.id) IS NULL AND core_may_see(s.id)
     AND EXISTS (SELECT 1 FROM link g WHERE g.dst = s.id AND g.kind = 110 AND g.src = ANY (core_groups()))
   ORDER BY s.body::jsonb ->> 'name', s.by, s.seq DESC) t
-  ORDER BY t.seq LIMIT 40"""     # run with NO parameters, so a single % is sent as written and node_setup's predicate matches it; R9/D3: only setups the caller has taken on (landed on its scope) or the operator's. R2: one per (name, writer), the newest that has not ended (another writer's Setup of the same name shows beside it and does not hide it) (every version used to count, and the oldest 20 won, so later Setups of a name did not reach the instructions); then by core seq, 40 at most
+  ORDER BY t.seq LIMIT 40"""     # run with NO parameters, so a single % is sent as written and node_setup's predicate matches it; R9/D3: only setups the caller has taken on (landed on its scope) or the operator's. one per (name, writer), the newest that has not ended (another writer's Setup of the same name shows beside it and does not hide it) (every version used to count, and the oldest 20 won, so later Setups of a name did not reach the instructions); then by core seq, 40 at most
 
 
 def _q(x, n=200):

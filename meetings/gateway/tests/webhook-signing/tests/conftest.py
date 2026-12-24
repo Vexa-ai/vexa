@@ -1,4 +1,4 @@
-"""L3 SEAM wiring: the three services' `src` trees on sys.path so one venv imports the REAL admin-api,
+"""L3 SEAM wiring: the three services' packages on sys.path so one venv imports the REAL admin-api,
 gateway and meeting-api. Import direction is preserved: the seam imports each service; no service
 imports the seam.
 
@@ -30,7 +30,7 @@ for p in (
     _ROOT / "meetings" / "identity",
     _ROOT / "meetings" / "gateway",
     _ROOT / "meetings" / "shared" / "library",
-    _ROOT / "meetings" / "meeting-api" / "src",
+    _ROOT / "meetings" / "meeting-api",
 ):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))

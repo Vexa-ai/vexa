@@ -20,7 +20,7 @@ async def run(a) -> dict:
     import httpx
     import redis.asyncio as aioredis
 
-    from meeting_api.calls import LiveKitConfig, participant_token
+    from vexa_meeting_api.meeting.calls import LiveKitConfig, participant_token
 
     key = os.environ["E2E_API_KEY"]
     async with httpx.AsyncClient(base_url=a.gateway, headers={"x-api-key": key}, timeout=30) as http:

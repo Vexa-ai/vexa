@@ -4,4 +4,4 @@
   person's private data can no longer get it into a workspace other people read by committing it
   itself. The push is refused with `409 private_sources_to_shared`, and the held paths and their
   confirmation codes are named. Pushed paths under `.claude/` are now refused too, and every
-  reserved push path is compared in any letter case (M3). See [Workspaces](/core/workspaces).
+  reserved push path is compared in any letter case. See [Workspaces](/core/workspaces).

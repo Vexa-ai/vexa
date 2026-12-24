@@ -1,4 +1,4 @@
-- **A room's turn runs as its workspace's own principal, by default (D2).** `VEXA_ROOM_WS_PRINCIPAL`
+- **A room's turn runs as its workspace's own principal, by default.** `VEXA_ROOM_WS_PRINCIPAL`
   is now on. A room's token names the workspace's numeric principal, an account that owns nothing of
   a person's, with the speaker as `on_behalf_of` and the owner as payer. It reads and writes its
   workspace, shows pages on its own room's call, and proposes to the owner's book; it reaches no

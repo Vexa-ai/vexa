@@ -24,8 +24,8 @@ signin.S = confirm.S = FakeServer
 if not hasattr(FakeServer, "erased"): FakeServer.erased = staticmethod(lambda p: False)   # no tombstone offline
 TMP = tempfile.mkdtemp(prefix="confirm-test-")
 SECRET = os.path.join(TMP, "client_secret"); open(SECRET, "w").write("s3cret-for-test\n")
-BASE = {"BRAIN_GOOGLE_CLIENT_ID": "cid.apps.googleusercontent.com", "BRAIN_GOOGLE_SECRET_FILE": SECRET, "BRAIN_GOOGLE_ALLOW": "operator@vexa.ai,ana@vexa.ai",
-        "BRAIN_GOOGLE_HD": "vexa.ai", "BRAIN_GOOGLE_OPERATOR": "operator@vexa.ai", "BRAIN_OPERATOR": op, "PANEL_ORIGIN": "https://brain.vexa.ai"}
+BASE = {"BRAIN_GOOGLE_CLIENT_ID": "cid.apps.googleusercontent.com", "BRAIN_GOOGLE_SECRET_FILE": SECRET, "BRAIN_GOOGLE_ALLOW": "operator@example.com,ana@example.com",
+        "BRAIN_GOOGLE_HD": "example.com", "BRAIN_GOOGLE_OPERATOR": "operator@example.com", "BRAIN_OPERATOR": op, "PANEL_ORIGIN": "https://brain.example.com"}
 SC = signin.configure(BASE)
 
 
@@ -34,7 +34,7 @@ SKF = os.path.join(TMP, "session.key"); open(SKF, "wb").write(open(CKF, "rb").re
 
 
 def conf(**kw):
-    e = {"CONFIRM_ORIGIN": "https://confirm.brain.vexa.ai", "CONFIRM_PORT": "18650", "CONFIRM_SESSION_KEY_FILE": CKF}; e.update({k: v for k, v in kw.items() if v is not None})
+    e = {"CONFIRM_ORIGIN": "https://confirm.brain.example.com", "CONFIRM_PORT": "18650", "CONFIRM_SESSION_KEY_FILE": CKF}; e.update({k: v for k, v in kw.items() if v is not None})
     for k in [k for k, v in kw.items() if v is None]: e.pop(k, None)
     try: return confirm.configure(kw.pop("_scfg", SC), e)
     except SystemExit as x: return "refused: " + str(x)
@@ -44,10 +44,10 @@ def conf(**kw):
 C.add("off: no CONFIRM_ORIGIN -> None", confirm.configure(SC, {}) is None)
 C.add("production shape starts, its own cookie and keys", isinstance(conf(), dict) and conf()["session_cookie"] == "__Host-brain-confirm"
       and conf()["k_session"] != SC["k_session"] and conf()["gen"] != SC["gen"])
-C.add("refused without Google sign-in", isinstance(confirm.configure(None, {"CONFIRM_ORIGIN": "https://confirm.brain.vexa.ai", "CONFIRM_PORT": "1"}) if False else conf(_scfg=None), str))
-for name, kw in [("port without origin", {"CONFIRM_ORIGIN": None}), ("same origin as the main one", {"CONFIRM_ORIGIN": "https://brain.vexa.ai"}),
-                 ("same host, another port", {"CONFIRM_ORIGIN": "https://brain.vexa.ai:8443"}), ("http outside loopback", {"CONFIRM_ORIGIN": "http://confirm.brain.vexa.ai"}),
-                 ("a path", {"CONFIRM_ORIGIN": "https://confirm.brain.vexa.ai/x"}), ("userinfo", {"CONFIRM_ORIGIN": "https://a@confirm.brain.vexa.ai"}),
+C.add("refused without Google sign-in", isinstance(confirm.configure(None, {"CONFIRM_ORIGIN": "https://confirm.brain.example.com", "CONFIRM_PORT": "1"}) if False else conf(_scfg=None), str))
+for name, kw in [("port without origin", {"CONFIRM_ORIGIN": None}), ("same origin as the main one", {"CONFIRM_ORIGIN": "https://brain.example.com"}),
+                 ("same host, another port", {"CONFIRM_ORIGIN": "https://brain.example.com:8443"}), ("http outside loopback", {"CONFIRM_ORIGIN": "http://confirm.brain.example.com"}),
+                 ("a path", {"CONFIRM_ORIGIN": "https://confirm.brain.example.com/x"}), ("userinfo", {"CONFIRM_ORIGIN": "https://a@confirm.brain.example.com"}),
                  ("no own key file outside loopback", {"CONFIRM_SESSION_KEY_FILE": None}),
                  ("own key file is the main session key", {"BRAIN_SESSION_KEY_FILE": SKF}),
                  ("no port", {"CONFIRM_PORT": None}), ("the API's port", {"CONFIRM_PORT": "18640"}), ("not a number", {"CONFIRM_PORT": "x"})]:
@@ -88,7 +88,7 @@ class Google(http.server.BaseHTTPRequestHandler):
 
 threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", GPORT), Google).serve_forever, daemon=True).start()
 env = dict(os.environ, API_PORT=str(APORT), BRAIN_OPERATOR=op, BRAIN_GOOGLE_CLIENT_ID=CID, BRAIN_GOOGLE_SECRET_FILE=SECRET,
-           BRAIN_GOOGLE_ALLOW="operator@vexa.ai,ana@vexa.ai", BRAIN_GOOGLE_HD="vexa.ai", BRAIN_GOOGLE_OPERATOR="operator@vexa.ai",
+           BRAIN_GOOGLE_ALLOW="operator@example.com,ana@example.com", BRAIN_GOOGLE_HD="example.com", BRAIN_GOOGLE_OPERATOR="operator@example.com",
            PANEL_ORIGIN=ORIGIN, BRAIN_GOOGLE_TEST="1", BRAIN_GOOGLE_TOKEN_URL="http://127.0.0.1:%d/token" % GPORT, WEBAPP_PORT="0",
            CONFIRM_ORIGIN=CORIGIN, CONFIRM_PORT=str(CPORT))
 env.pop("DEV_MOCK_SIGNIN", None)
@@ -116,7 +116,7 @@ jar = lambda hs: {v.split("=", 1)[0]: v.split("=", 1)[1].split(";")[0] for v in 
 
 
 def claims(nonce, **kw):
-    c = {"iss": "https://accounts.google.com", "aud": CID, "sub": "g-operator", "email": "operator@vexa.ai", "email_verified": True, "hd": "vexa.ai",
+    c = {"iss": "https://accounts.google.com", "aud": CID, "sub": "g-operator", "email": "operator@example.com", "email_verified": True, "hd": "example.com",
          "nonce": nonce, "exp": int(time.time()) + 600}
     c.update(kw); return {k: v for k, v in c.items() if v is not None}
 
@@ -250,7 +250,7 @@ try:
     r4, _ = request("design OK")
     C.add("an approval that names nothing to approve: the view refuses", K("GET", "/r/" + r4, {"Cookie": CK})[0] == 409)
     # another admitted person who may not change it
-    _, _, _, _, ack = sign_in(CPORT, "/r/" + rid, "brain-confirm-signin", "brain-confirm", email="ana@vexa.ai", sub="g-ana")
+    _, _, _, _, ack = sign_in(CPORT, "/r/" + rid, "brain-confirm-signin", "brain-confirm", email="ana@example.com", sub="g-ana")
     r5, _ = request(); rv5 = node(r5)["rev"]
     st, j, _ = K("POST", "/v1/confirm", FH("brain-confirm=" + (ack or "")), form(request=r5, rev=rv5, choice="Yes"))
     C.add("another person who cannot see it: refused, nothing written", st in (403, 404) and records(r5) == [], (st, str(j)[:120]))

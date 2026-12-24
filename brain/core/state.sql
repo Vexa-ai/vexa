@@ -1442,6 +1442,11 @@ CREATE POLICY landed_kind_see ON landed_kind FOR SELECT
 
 CREATE FUNCTION b2_json(t text) RETURNS jsonb LANGUAGE sql IMMUTABLE AS
 $$ SELECT CASE WHEN left(ltrim(t), 1) = '{' THEN CASE WHEN pg_input_is_valid(t, 'jsonb') THEN t::jsonb END END $$;   -- cheap test first: a plain-text body is never parsed
+-- step 116: the nodes of a kind, by the kind their body names (b2_land_kinds and core_apply_diff read the nodes with no head through
+-- it), in built-ins only: the index runs as the writing role, and the gate admits no index calling a function of the core. A body
+-- that is a JSON object is in it under its kind (a superset of b2_json's: every reader checks b2_json again); one holding a u0000
+-- or surrogate escape (backslash-u), which json->> may not read, is under '' instead, and every lookup reads '' too
+CREATE INDEX node_b2_kind ON node ((CASE WHEN body IS JSON OBJECT AND body !~* '[[.backslash.]]u(0000|d[89a-f])' THEN body::json->>'kind' WHEN body IS JSON OBJECT THEN '' END)) WHERE (CASE WHEN body IS JSON OBJECT AND body !~* '[[.backslash.]]u(0000|d[89a-f])' THEN body::json->>'kind' WHEN body IS JSON OBJECT THEN '' END) IS NOT NULL;
 
 -- the versioned shapes the evaluator understands; anything else in a setup is refused at landing
 CREATE FUNCTION b2_shape_known(s text) RETURNS boolean LANGUAGE sql IMMUTABLE AS
@@ -1600,7 +1605,7 @@ END$$;
 -- scope where every node of the kind passes; its refusal counts and names only what the caller may see (step 48)
 CREATE FUNCTION b2_land_kinds(sc uuid, st uuid, was uuid, nm text) RETURNS void LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
-DECLARE d record; bad text; prev jsonb; todo text[]; headless boolean;
+DECLARE d record; bad text; prev jsonb; todo text[];
 BEGIN
   FOR d IN SELECT public.b2_json(n.body) AS b FROM public.link l, public.node n
            WHERE n.id = l.src AND l.dst = st AND l.kind = 5 LOOP
@@ -1652,22 +1657,17 @@ BEGIN
                  ORDER BY lk.kname);
   IF cardinality(todo) = 0 THEN RETURN; END IF;
   -- step 105: the records of those kinds in two arms: nodes whose head (node_head, step 103) names one of them, through
-  -- node_head_kind_at; and, while any node has no head (written before step 103 and not yet filled), those nodes by step 85's
-  -- filter, as before. One check per call; a NULL here (not checked) reads both arms.
-  headless := EXISTS (SELECT 1 FROM public.node n WHERE NOT EXISTS (SELECT 1 FROM public.node_head h WHERE h.node = n.id));
-  -- one read of the records, whatever the number of refuse-mode kinds (step 61): each body is parsed once (OFFSET 0 keeps the parse
-  -- inside the read) and met with the kinds by name; the first kind by name with a miss is the one refused. A body that does not
-  -- carry one of those names in quotes cannot be of that kind, and is not parsed (step 85)
+  -- node_head_kind_at; and the nodes with no head (written before step 103) whose kind is one of them, through node_b2_kind
+  -- (step 116: an index lookup, not a read of every such body). One read of the records, whatever the number of refuse-mode kinds
+  -- (step 61): each body is parsed once (OFFSET 0 keeps the parse inside the read) and met with the kinds by name; the first kind
+  -- by name with a miss is the one refused.
   SELECT lk.kname, count(*) FILTER (WHERE public.core_may_see(x.id)) AS vis,
          (array_agg(x.id ORDER BY x.id) FILTER (WHERE public.core_may_see(x.id)))[1:5] AS ids INTO d
     FROM (SELECT n.id, public.b2_json(n.body) AS b FROM public.node n WHERE n.id IN (SELECT h.node FROM public.node_head h WHERE h.kind = ANY (todo))
           UNION ALL SELECT n.id, public.b2_json(n.body) FROM public.node n
-           WHERE headless IS NOT FALSE AND NOT EXISTS (SELECT 1 FROM public.node_head h WHERE h.node = n.id)
-             AND ((cardinality(todo) > 4   -- step 115: past a few names, parsing each such body costs less than searching it for every name;
-                    AND NOT EXISTS (SELECT 1 FROM unnest(todo) t WHERE pg_input_is_valid(t, 'jsonb')))   -- not for a name a bare value spells (5, true)
-              OR NOT (todo <@ ARRAY(SELECT t FROM unnest(todo) t WHERE t ~ '^[A-Za-z0-9_]+$'))   -- a name JSON may escape: read all
-              OR strpos(n.body, chr(92) || 'u') > 0                                        -- a name it may spell escaped: read it
-              OR EXISTS (SELECT 1 FROM unnest(todo) t WHERE strpos(n.body, '"' || t || '"') > 0)) OFFSET 0) x
+           WHERE (CASE WHEN n.body IS JSON OBJECT AND n.body !~* '[[.backslash.]]u(0000|d[89a-f])' THEN n.body::json->>'kind' WHEN n.body IS JSON OBJECT THEN '' END) = ANY (todo || ''::text)   -- step 116: node_b2_kind, then b2_json
+             AND public.b2_json(n.body)->>'kind' = ANY (todo)
+             AND NOT EXISTS (SELECT 1 FROM public.node_head h WHERE h.node = n.id) OFFSET 0) x
     JOIN public.landed_kind lk ON lk.kname = x.b->>'kind'
    WHERE lk.scope = sc AND lk.setup = st AND lk.mode = 'refuse' AND lk.spec IS NOT NULL AND lk.kname = ANY (todo)
      AND (sc = '00000000-0000-0000-0000-000000000001'
@@ -9890,7 +9890,7 @@ END$$;
 --     same apply, not a conflict, when core_apply_adoptable says so (its body names the manager as its package, or with no package
 --     field the old installer filed it in a Setup named the manager and nowhere else; its kind is the
 --     desired kind, and the operator wrote every revision of it); the normal diff then applies over it, and facts.adopted lists it
---     (key, space, id, kind, rev, linked_by_others, facts_by_others, filed_under, and by: package, or by: setup with that Setup's id), so a dry run shows each one and the caller logs it for review after.
+--     (key, space, id, kind, rev, linked_by_others, facts_by_others, filed_under, and by: package, by: setup with that Setup's id, or by: automation with that Automation's id), so a dry run shows each one and the caller logs it for review after.
 --     Step 108 (a fix of 106): filed_under counts every record under it through collections
 --     (closure), as {operator, others}; grants lists the live see and change grants on it, whoever wrote them (holder, kind, by;
 --     grants_capped when 1000 or more); a count the limit of 1000 cut reads ">=1000"; a record filed in a Setup or Collection landed
@@ -9967,7 +9967,7 @@ CREATE FUNCTION core_apply_capped(c bigint) RETURNS jsonb LANGUAGE sql IMMUTABLE
 $$;
 
 -- step 106: whether apply may take x into manager mgr as k, a record written before apply existed, and on what: NULL for no, else
--- {by: package} or {by: setup, setup: <id>}. Every one of these, else no:
+-- {by: package}, {by: setup, setup: <id>} or {by: automation, automation: <id>}. Every one of these, else no:
 --   its body's kind is k, the desired record's kind;
 --   the caller may see it;
 --   the operator wrote it and each of its revisions (core_apply_op_written);
@@ -9981,13 +9981,17 @@ $$;
 --     (core_apply_op_written); and no "in" from x, live or removed, to a Setup of another name, or (step 108) to a landable
 --     Collection (a name and a numeric version, 77) of another name, nor one the record cannot name
 --     ({by: setup, setup: that Setup's id}). The key and its prefix count for nothing.
+--   an Identity (step 117): only an automation identity, by its own place and use: it sits at the operator's key
+--     automation-identity:<its automation field>, and an Automation filed by the operator in the manager's landed Setup (on "all",
+--     named mgr) runs as it ({by: automation, automation: that Automation's id}); its package field, if any, names mgr. Written
+--     before apply, such an identity was never filed in its Setup, so the filing rule above cannot find it.
 -- Being in no landed Setup and at one of the manager's desired keys is core_apply_diff's to check, before it calls this.
 CREATE FUNCTION core_apply_adoptable(x uuid, mgr text, k text) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
 DECLARE b jsonb; s uuid;
 BEGIN
   IF x IS NULL OR mgr IS NULL OR k IS NULL
-     OR k IN ('Setup', 'Person', 'PersonIdentity', 'Identity', 'Credential', 'Invites', 'SigninPairs', 'Group', 'Grant', 'Connection') THEN
+     OR k IN ('Setup', 'Person', 'PersonIdentity', 'Credential', 'Invites', 'SigninPairs', 'Group', 'Grant', 'Connection') THEN
     RETURN NULL;
   END IF;
   SELECT public.b2_json(n.body) INTO b FROM public.node n WHERE n.id = x;
@@ -9997,6 +10001,22 @@ BEGIN
                  WHERE ld.setup IN (SELECT l.dst FROM public.link l WHERE l.src = x AND l.kind = 5   -- directly or through
                                     UNION SELECT c.anc FROM public.closure c WHERE c.node = x AND c.kind = 5)) THEN   -- collections
     RETURN NULL;
+  END IF;
+  IF k = 'Identity' THEN                                         -- step 117: an automation identity, by its place and its use
+    IF jsonb_typeof(b->'automation') IS DISTINCT FROM 'string' OR (b ? 'package' AND b->>'package' IS DISTINCT FROM mgr)
+       OR NOT pg_input_is_valid(b->>'automation', 'uuid')
+       OR public.core_key_id_of(public.core_operator(), 'automation-identity:' || (b->>'automation')) IS DISTINCT FROM x THEN
+      RETURN NULL;
+    END IF;
+    SELECT a.id INTO s FROM public.landed ld JOIN public.link l ON l.dst = ld.setup AND l.kind = 5 AND l.by = public.core_operator()
+      JOIN public.node a ON a.id = l.src
+     WHERE ld.scope = '00000000-0000-0000-0000-000000000001' AND ld.name = mgr
+       AND public.b2_json(a.body)->>'kind' = 'Automation' AND public.b2_json(a.body)->>'run_as' = x::text
+       AND public.core_apply_op_written(a.id) AND public.core_apply_op_written(ld.setup)
+       AND NOT EXISTS (SELECT 1 FROM public.core_apply_in_events(a.id) e WHERE e.dst = ld.setup
+                        AND (e.op = 'link.remove' OR e.writer IS DISTINCT FROM public.core_operator() OR e.caused))
+     ORDER BY a.id LIMIT 1;
+    RETURN CASE WHEN s IS NOT NULL THEN jsonb_build_object('by', 'automation', 'automation', s) END;
   END IF;
   IF b ? 'package' THEN
     RETURN CASE WHEN b->>'package' = mgr THEN jsonb_build_object('by', 'package') END;
@@ -10035,7 +10055,6 @@ DECLARE me uuid := public.core_caller(); everyone CONSTANT uuid := '00000000-000
         towns text[]; unread jsonb; mwhy text;
         adopted jsonb := '[]';                        -- step 106: records taken into the manager in this apply (core_apply_adoptable)
         adopt jsonb;                                  -- step 106: core_apply_adoptable's answer for one record
-        headless jsonb;                               -- step 115: kind -> ids of the nodes with no head (read once per call, below)
 BEGIN
   IF me IS NULL OR NOT public.core_is_operator(public.core_caller()) THEN
     RAISE EXCEPTION 'apply is the operator''s: a member of the operator''s group, acting for itself' USING ERRCODE = '42501';
@@ -10243,19 +10262,12 @@ BEGIN
       CONTINUE WHEN FOUND AND EXISTS (SELECT 1 FROM public.landed_kind lk WHERE lk.scope = everyone AND lk.kname = k.name AND NOT lk.frozen
                                         AND lk.fields IS NOT DISTINCT FROM flds AND lk.spec IS NOT DISTINCT FROM kspec
                                         AND lk.mode = CASE WHEN k.shape = 'Kind/2' THEN coalesce(k.b->>'mode', 'warn') ELSE 'refuse' END);
-      IF headless IS NULL THEN
-        headless := coalesce((SELECT jsonb_object_agg(x.kind, x.ids)
-                                FROM (SELECT y.kind, jsonb_agg(y.id) AS ids
-                                        FROM (SELECT n.id, public.b2_json(n.body)->>'kind' AS kind FROM public.node n
-                                               WHERE NOT EXISTS (SELECT 1 FROM public.node_head h WHERE h.node = n.id) OFFSET 0) y
-                                       WHERE y.kind IS NOT NULL GROUP BY y.kind) x), '{}');
-      END IF;
       -- b2_land_kinds' check, record by record (OFFSET 0 keeps the parse inside the read)
       SELECT count(*), count(*) FILTER (WHERE public.core_may_see(x.id)), (array_agg(x.id ORDER BY x.id) FILTER (WHERE public.core_may_see(x.id)))[1:5]
         INTO cnt, vis, few
         FROM (SELECT n.id, public.b2_json(n.body) AS b FROM public.node n WHERE n.id IN (SELECT h.node FROM public.node_head h WHERE h.kind = k.name)
-               UNION ALL SELECT n.id, public.b2_json(n.body) FROM public.node n WHERE strpos(n.body, k.name) > 0
-                 AND n.id IN (SELECT i::uuid FROM jsonb_array_elements_text(headless->k.name) i) OFFSET 0) x
+               UNION ALL SELECT n.id, public.b2_json(n.body) FROM public.node n WHERE (CASE WHEN n.body IS JSON OBJECT AND n.body !~* '[[.backslash.]]u(0000|d[89a-f])' THEN n.body::json->>'kind' WHEN n.body IS JSON OBJECT THEN '' END) IN (k.name, '')   -- step 116: node_b2_kind
+                 AND NOT EXISTS (SELECT 1 FROM public.node_head h WHERE h.node = n.id) OFFSET 0) x
        WHERE x.b->>'kind' = k.name
          AND (CASE WHEN kspec IS NOT NULL THEN cardinality(public.b2_shape(x.b, kspec, x.b)) > 0 ELSE false END
               OR EXISTS (SELECT 1 FROM jsonb_object_keys(x.b) f WHERE f NOT IN ('kind', 'shape') AND f <> ALL (flds)));
@@ -10268,8 +10280,8 @@ BEGIN
         SELECT coalesce(jsonb_object_agg(g.f, g.c), '{}') INTO held FROM (
           SELECT u AS f, count(*) FILTER (WHERE coalesce(jsonb_typeof(x.b->u), 'null') <> 'null') AS c
             FROM unnest(gone) u CROSS JOIN (SELECT n.id, public.b2_json(n.body) AS b FROM public.node n WHERE n.id IN (SELECT h.node FROM public.node_head h WHERE h.kind = k.name)
-               UNION ALL SELECT n.id, public.b2_json(n.body) FROM public.node n WHERE strpos(n.body, k.name) > 0
-                 AND n.id IN (SELECT i::uuid FROM jsonb_array_elements_text(headless->k.name) i) OFFSET 0) x
+               UNION ALL SELECT n.id, public.b2_json(n.body) FROM public.node n WHERE (CASE WHEN n.body IS JSON OBJECT AND n.body !~* '[[.backslash.]]u(0000|d[89a-f])' THEN n.body::json->>'kind' WHEN n.body IS JSON OBJECT THEN '' END) IN (k.name, '')   -- step 116: node_b2_kind
+                 AND NOT EXISTS (SELECT 1 FROM public.node_head h WHERE h.node = n.id) OFFSET 0) x
            WHERE x.b->>'kind' = k.name GROUP BY u) g WHERE g.c > 0;
         IF held <> '{}' THEN removed := removed || jsonb_build_object('kind', k.name, 'fields', held); END IF;
       END IF;
@@ -10278,16 +10290,9 @@ BEGIN
     FOR k IN SELECT lk.kname AS name FROM public.landed_kind lk
               WHERE cur IS NOT NULL AND lk.scope = everyone AND lk.setup = cur AND lk.fields IS NOT NULL AND lk.kname <> ALL (carried)
               ORDER BY 1 LOOP
-      IF headless IS NULL THEN
-        headless := coalesce((SELECT jsonb_object_agg(x.kind, x.ids)
-                                FROM (SELECT y.kind, jsonb_agg(y.id) AS ids
-                                        FROM (SELECT n.id, public.b2_json(n.body)->>'kind' AS kind FROM public.node n
-                                               WHERE NOT EXISTS (SELECT 1 FROM public.node_head h WHERE h.node = n.id) OFFSET 0) y
-                                       WHERE y.kind IS NOT NULL GROUP BY y.kind) x), '{}');
-      END IF;
       SELECT count(*) INTO cnt FROM (SELECT public.b2_json(n.body) AS b FROM public.node n WHERE n.id IN (SELECT h.node FROM public.node_head h WHERE h.kind = k.name)
-               UNION ALL SELECT public.b2_json(n.body) FROM public.node n WHERE strpos(n.body, k.name) > 0
-                 AND n.id IN (SELECT i::uuid FROM jsonb_array_elements_text(headless->k.name) i) OFFSET 0) x
+               UNION ALL SELECT public.b2_json(n.body) FROM public.node n WHERE (CASE WHEN n.body IS JSON OBJECT AND n.body !~* '[[.backslash.]]u(0000|d[89a-f])' THEN n.body::json->>'kind' WHEN n.body IS JSON OBJECT THEN '' END) IN (k.name, '')   -- step 116: node_b2_kind
+                 AND NOT EXISTS (SELECT 1 FROM public.node_head h WHERE h.node = n.id) OFFSET 0) x
        WHERE x.b->>'kind' = k.name;
       frozen := frozen || jsonb_build_object('kind', k.name, 'nodes', cnt);
     END LOOP;

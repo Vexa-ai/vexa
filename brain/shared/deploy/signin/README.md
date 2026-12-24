@@ -1,6 +1,7 @@
 # Sign-in providers
 
-`google.json` declares the provider this build signs people in with: its doors, issuers and the prefix of its settings. It is one file.
+One `.json` file per provider. The one here declares the provider this build signs people in with: its doors, its issuers and the
+prefix of its settings.
 
 ## Adding providers
 
@@ -42,5 +43,5 @@ Add only a provider you trust to say who its people are: it decides which verifi
 
 ## Open sign-in and the lists
 
-The allow-list and the domains (`BRAIN_GOOGLE_ALLOW`, `BRAIN_GOOGLE_HD`) may both be empty only when `BRAIN_OPEN_SIGNIN` is `1`
+The allow-list and the domains (the provider's settings that end in `_ALLOW` and `_HD`) may both be empty only when `BRAIN_OPEN_SIGNIN` is `1`
 (everyone) or `invited` (the invite list). With it off, an empty list refuses the start.

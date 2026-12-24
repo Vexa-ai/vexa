@@ -85,7 +85,7 @@ def test_a_photo_over_the_size_cap_is_refused():
         cleaning.sniff(png() + b"\x00" * cleaning.MAX_BYTES)
 
 
-# ── no metadata survives (the review's blocker) ──────────────────────────────────────────────────
+# ── no metadata survives ──────────────────────────────────────────────────
 def test_a_jpeg_with_gps_exif_comes_back_without_any_exif_xmp_or_comment():
     dirty = jpeg(gps=True)
     assert "exif" in has_metadata(dirty) and "PhoneMaker" in has_metadata(dirty)

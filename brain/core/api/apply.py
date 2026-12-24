@@ -9,8 +9,9 @@ edit, bring back or retire, which links and grants are missing, and facts about 
 caller judges them. A record another manager owns, or one in no manager's Setup (a person's own, or hidden from the caller), is a
 conflict, and so is a record two managers own (apply picks neither); the whole apply is refused, listed by key and holder.
 One in no manager's Setup is taken into the manager instead, in the same apply, when core_apply_adoptable says so (step 106: its body names the manager as its package, or with no package field the operator filed it only in
-an older Setup named the manager; its kind is the desired kind, and the operator wrote it and every revision of it); facts.adopted
-lists each one with the evidence it passed on (by: package, or by: setup and that Setup's id) and what others linked, wrote and
+an older Setup named the manager, or it is an automation's own Identity at that automation's key, which the manager's Automation runs
+as (step 117); its kind is the desired kind, and the operator wrote it and every revision of it); facts.adopted
+lists each one with the evidence it passed on (by: package, by: setup and that Setup's id, or by: automation and that Automation's id) and what others linked, wrote and
 filed under it, hashed with the rest, so a dry run shows it. An adopted record is always an edit at the rev the diff read, even of
 the same body, so a change to it since is refused as it is written.
 

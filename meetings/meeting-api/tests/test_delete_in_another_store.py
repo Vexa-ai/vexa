@@ -11,19 +11,21 @@ import copy
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from test_completed_artifact_deletion import MEETING_ID as DELETED_MEETING
-from test_completed_artifact_deletion import OWNER, _fixture
-from test_delete_while_finishing import NATIVE, _world
-from test_recordings import MEETING_ID, SECRET, SESSION_UID, USER, _seeded, _wav
+from vexa_meeting_api.meeting.record.tests.test_delete_completed import MEETING_ID as DELETED_MEETING
+from vexa_meeting_api.meeting.record.tests.test_delete_completed import OWNER, _fixture
+from vexa_meeting_api.meeting.record.tests.test_delete_while_finishing import NATIVE, _world
+from vexa_meeting_api.outputs.recordings.tests.test_upload_finalize import MEETING_ID, SECRET, SESSION_UID, USER, _seeded, _wav
 
-from test_room_history_postgres import _EVENT_TIME, pytestmark as needs_postgres
-from test_room_history_postgres import URL as POSTGRES
+from tests.postgres.test_room_history import _EVENT_TIME, pytestmark as needs_postgres
+from tests.postgres.test_room_history import URL as POSTGRES
 
-from meeting_api.recordings import build_router, upload_chunk
-from meeting_api.recordings.adapters import AzureBlobStorage, GCSStorage, S3Storage
-from meeting_api.recordings.deletion import RecordingInAnotherStore, delete_recording_objects
-from meeting_api.recordings.fakes import InMemoryStorage
-from meeting_api.recordings.jsonb import store_of
+from vexa_meeting_api.outputs.recordings import build_router, upload_chunk
+from vexa_meeting_api.outputs.recordings.storage_azure import AzureBlobStorage
+from vexa_meeting_api.outputs.recordings.storage_gcs import GCSStorage
+from vexa_meeting_api.outputs.recordings.storage_s3 import S3Storage
+from vexa_meeting_api.outputs.recordings.deletion import RecordingInAnotherStore, delete_recording_objects
+from vexa_meeting_api.outputs.recordings.fakes import InMemoryStorage
+from vexa_meeting_api.outputs.recordings.storage_keys import store_of
 
 HEADERS = {"x-user-id": str(USER)}
 
@@ -146,9 +148,9 @@ def test_the_real_store_keeps_the_row_and_the_documented_step_lets_the_deletion_
         from sqlalchemy import text
         from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-        from meeting_api.collector.adapters import SqlAlchemyTranscriptStore
-        from meeting_api.recordings.deletion import refuse_other_store
-        from meeting_api.sessions.models import Base, Meeting
+        from vexa_meeting_api.outputs.transcripts.sql import SqlAlchemyTranscriptStore
+        from vexa_meeting_api.outputs.recordings.deletion import refuse_other_store
+        from vexa_meeting_api.meeting.tables.models import Base, Meeting
 
         engine = create_async_engine(POSTGRES)
         async with engine.begin() as c:

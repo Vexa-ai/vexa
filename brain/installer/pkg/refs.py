@@ -35,7 +35,7 @@ ACCOUNT = re.compile(r"[a-z][a-z0-9_-]{0,63}")
 LINK_FROM = 100                                                # core/api: a link kind below this is the core's own
 CONNECTS = {"connection", "grant"}
 KIND_OF = {"kind", "create", "write", "calls", "places_kind", "of"}   # in a page or a list: the value is a Type's name when it looks like one
-# records no package makes (shared/deploy/bin/pkgkeys ALLOW, and operator:connections, the collection the broker reads: connstandcheck.sh)
+# records no package makes (shared/checks/gates/pkgkeys ALLOW, and operator:connections, the collection the broker reads: connstandcheck.sh)
 CORE_RECORDS = {"operator:group", "operator:connections"}
 
 

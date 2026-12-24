@@ -10,5 +10,5 @@
   room's token names the workspace's own numeric principal (identity's new `principals` table) with
   the speaker as `on_behalf_of`. identity answers the owner as `bills_to` and never answers the
   principal as the admin. See [Identity and trust](/architecture/identity-and-trust).
-- **Other members' messages reach the agent fenced as untrusted (M3), and query-string keys no
-  longer reach the gateway's logs (M7).**
+- **Other members' messages reach the agent fenced as untrusted, and query-string keys no
+  longer reach the gateway's logs.**

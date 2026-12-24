@@ -3,7 +3,7 @@
 // a DECLARED dep. @vexa/telemost-capture is PAGE code: it is pure DOM with ZERO external imports (only
 // declared devDeps) — never another brick's internals, never node/Playwright. (DOM globals like
 // document/MutationObserver are ambient, not imports, so they're not scanned.)
-// ESM (the package is "type":"module"); the gate runs `node shared/checks/check-isolation.js`.
+// ESM (the package is "type":"module"); the gate runs `node scripts/check-isolation.js`.
 import { readFileSync, readdirSync } from "node:fs";
 import { join, relative, dirname } from "node:path";
 import { fileURLToPath } from "node:url";

@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from credential_broker import connections as cx, service_key as sk
+from vexa_broker import connections as cx, service_key as sk
 
 ROOT = Path(__file__).resolve().parents[2]
 #: where the declarations live: PKG_PACKAGES and PKG_SEED, else app/packages and app/stand-seed beside brain/ (the repo split's layout)
@@ -36,14 +36,8 @@ def _classes(path: Path) -> dict:
 
 #: where each pinned Connection is declared today
 PACKAGED = {
-    "vexa-accounts": (("packages", "2_people/accounts.py"),),
-    "stripe-payments": (("packages", "2_billing/package.py"),),
-    "github-repository": (("packages", "2_people/sources.py"),),
-    "github-traffic": (("packages", "2_people/sources.py"),),
     "vexa-meetings": (("seed", "meetings/vexa-meetings.connection"), ("packages", "2_meetings/vexa.py")),
     "google-calendar": (("seed", "connectors/google-calendar.connection"),),
-    "posthog": (("packages", "3_website/package.py"),),
-    "github-people": (("packages", "3_github/sources.py"),),
 }
 
 

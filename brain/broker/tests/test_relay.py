@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import copy
 
-from credential_broker import connections as cx, routes_bytes, routes_stream
+from vexa_broker import connections as cx, routes_bytes, routes_stream
 from test_declared_connection import FEED, GRANT, PERSON, RELAY, _pinned, world  # noqa: F401 — the shared world and its pins
 
 

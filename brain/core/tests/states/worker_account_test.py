@@ -1,7 +1,7 @@
 """worker_account_test.py · automation.v1 rule 19's `by` and rule 23 (create's `in` an account), run for real in worker.py against
 stand-ins: get_node for the hop, and a cursor that answers rule 23's reads from a table of who sees, changes, created and wrote
 what (as the walls would, per core.caller). The database's own walls and the row lock are proven on the image by
-shared/deploy/test/account_worker_test.py (R1-R16).
+shared/deploy/proofs/test/account_worker_test.py (R1-R16).
 
   python3 core/tests/states/worker_account_test.py"""
 import datetime, json, os, sys, types
@@ -37,7 +37,7 @@ S = types.SimpleNamespace(get_node=get_node, Fail=Fail, seedkeys=seedkeys, op_wr
 import automations as A
 import worker as W
 import json as _json, limits as LM   # the Limits record a fresh install writes: the values the core had in code
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/)
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared", "stand"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/stand/)
 W.LIMS, W.CEILS, _ = LM.check(limits_record())
 W.S = S
 
@@ -106,7 +106,7 @@ class Cur:
         elif "FROM link WHERE src = %s AND kind = 5" in sql: s.r = [(sum(1 for x in w["filed"] if x[0] == p[0]) if w["creator"].get(p[0]) == s.me else 0,)]
         elif "FROM link WHERE dst = %s AND kind IN (2, 3)" in sql: s.r = [(a, k, b) for a, k, b in w["grants"]] if (s.me, p[0]) in w["change"] else []
         elif "core_may_change(id) UNION ALL" in sql: s.r = [(1,)] if (s.me, p[0]) in w["change"] or s.me in w["members"].get(p[0], []) else []
-        elif "SELECT body, by::text, at, core_ended_at(id) FROM node" in sql:   # core_ended_at: the Grant node's end (C6), NULL when none
+        elif "SELECT body, by::text, at, core_ended_at(id) FROM node" in sql:   # core_ended_at: the Grant node's end, NULL when none
             g = w["grant"]; s.r = [(g["body"], g["by"], g["at"], g.get("ended"))] if g and (s.me, p[0]) in w["see"] else []
         elif "FROM fact WHERE node" in sql: s.r = [(f["body"], f["by"]) for f in w["gfacts"]] if (s.me, p[0]) in w["see"] else []
         else: raise AssertionError("unexpected statement: " + sql)

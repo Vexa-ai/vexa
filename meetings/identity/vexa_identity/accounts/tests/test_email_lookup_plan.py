@@ -1,4 +1,4 @@
-"""A20 — the case-folded email lookups get an ORDER BY, an index, and a folded write.
+"""The case-folded email lookups get an ORDER BY, an index, and a folded write.
 
 The fold that made `Anna.Smith@acme.test` and `anna.smith@acme.test` one account (R-B08) shipped
 with three things missing, and each is a different kind of wrong:

@@ -15,7 +15,7 @@ from .corepath import OPEN
 from .load import Refused
 
 TREE = os.path.basename(OPEN)          # this tree's folder under the top: it holds installer/pkg/, core/ and shared/
-LINKS = {TREE + "/core/check/root/" + name for name in (".venv", "fixtures", "results", "stand")}
+LINKS = {TREE + "/core/tests/runner/root/" + name for name in (".venv", "fixtures", "results", "stand")}
 ROOTS = (TREE + "/installer/pkg", TREE + "/core", TREE + "/shared/contracts")
 REQUIRED = {"--hot", "--all", "--no-tests", "--dry-run", "--brain"}
 ALLOWED = REQUIRED | {"--bump", "--skip", "--wait"}

@@ -3,7 +3,7 @@
 A core feature is named by its marker: a text in one core file (def is_account_scope( in core/api/automations.py, say). The
 commit that brought it is the first in this repository's history where that file holds the marker (git log -S). The live brain
 runs it when its build (/healthz "build", the commit its image was made from) contains that commit. A schema step cannot say
-this: a core change with no step of its own (G1, G3) leaves shared/deploy/SCHEMA_SEQ, and readyz's code_step, where they were.
+this: a core change with no step of its own leaves shared/deploy/SCHEMA_SEQ, and readyz's code_step, where they were.
 
     use(origin)          the brain the install writes to; read once, its /healthz build
     runs(path, marker)   the pinned core holds the marker, and (when a brain is in use) its build contains the marker's commit

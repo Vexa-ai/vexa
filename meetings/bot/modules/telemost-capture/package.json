@@ -12,7 +12,7 @@
   "scripts": {
     "build": "tsc",
     "test": "node ../../scripts/run-tests.mjs src",
-    "check:isolation": "node shared/checks/check-isolation.js"
+    "check:isolation": "node scripts/check-isolation.js"
   },
   "dependencies": {},
   "devDependencies": {

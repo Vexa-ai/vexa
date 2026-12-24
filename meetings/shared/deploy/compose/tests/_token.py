@@ -1,4 +1,4 @@
-"""MeetingToken minter — a faithful copy of meeting_api.bot_spawn.invocation.mint_meeting_token.
+"""MeetingToken minter — a faithful copy of vexa_meeting_api.bots.spawn.invocation.mint_meeting_token.
 
 The recordings upload (`POST /internal/recordings/upload`) authenticates with a MeetingToken: an
 HS256 JWS signed with the MeetingToken key meeting-api derives from its `token_secret` (== ADMIN_TOKEN
@@ -17,7 +17,7 @@ import time
 import uuid
 
 
-#: meeting_api.meeting_token.KEY_LABEL — the purpose the MeetingToken key is derived for.
+#: vexa_meeting_api.doors.inbound.meeting_token.KEY_LABEL — the purpose the MeetingToken key is derived for.
 KEY_LABEL = b"vexa/meeting-token/v1"
 
 

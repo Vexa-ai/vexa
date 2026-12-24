@@ -4,7 +4,7 @@
     [BRAIN_RESTART_CMD="<restarts brain-api on BRAIN_API>"] [BRAIN_API_REPLICA=http://127.0.0.1:18650] \\
     .venv/bin/python core/tests/mcp/mcp_open_test.py
 
-Needs a seeded stand (core/api/stand-up.sh seed). Each run writes the fixture shared/fixtures/dev-stand/tools-open.json as the operator and shows
+Needs a seeded stand (core/api/stand-up.sh seed). Each run writes the fixture shared/stand/fixtures/dev-stand/tools-open.json as the operator and shows
 it only to two fresh people: Ana, who makes the nodes and may change them, and Cy, who may only see them. One block per
 acceptance item of the dynamic tool list (phase 1). Block 8 runs only with BRAIN_RESTART_CMD or BRAIN_API_REPLICA; without
 them it says so and does not count as a pass of that item.
@@ -16,7 +16,7 @@ from client import API, call, token, Checks
 
 C = Checks()
 SEED = json.load(open(os.environ.get("BRAIN_SEED", "results/seed.json")))
-FIXTURE = json.load(open(os.path.join(ROOT, "shared", "fixtures", "dev-stand", "tools-open.json")))
+FIXTURE = json.load(open(os.path.join(ROOT, "shared", "stand", "fixtures", "dev-stand", "tools-open.json")))
 FIXTURE_TOOLS = {tool["name"] for tool in FIXTURE["tools"]}
 SEES = {step: set(names) for step, names in FIXTURE["sees"].items()}
 

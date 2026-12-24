@@ -18,7 +18,7 @@ Nothing else is, and the limits are part of it: 8 MiB a file, 32 MiB and 128 fil
 
 **Both runtimes read this schema file verbatim.** Each carries a byte-identical copy
 (`meetings/bot/modules/remote-browser/src/session-profile.v1.schema.json`,
-`meetings/meeting-api/src/meeting_api/session_profile/session-profile.v1.schema.json`)
+`meetings/meeting-api/vexa_meeting_api/bots/session_profile/session-profile.v1.schema.json`)
 and reads `$defs.SessionProfile.const` from it; `gate:fact-parity` fact `session-profile-contract`
 fails when either copy differs from this file. To change the profile: edit it here, re-seal
 (`pnpm seal:contracts`, a contract change), and copy this file over both.

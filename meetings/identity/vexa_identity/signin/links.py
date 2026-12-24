@@ -88,7 +88,7 @@ async def redeem_signin_link(payload: SigninLinkRedeemRequest, request: Request)
 
 # ── SHARED RATE LIMITS ─────────────────────────────────────────────────────────
 #
-# A review finding: "rate limits and locks are process-local" — each terminal replica counted
+# "rate limits and locks are process-local" — each terminal replica counted
 # requests for an emailed link on its own, and the invite preview and join had no limit at all. The
 # terminal now counts here, in the service Redis, so N replicas give one limit, not N:
 #

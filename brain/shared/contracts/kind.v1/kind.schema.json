@@ -1,6 +1,6 @@
 {
  "$id": "urn:brain:contract:kind.v1",
- "$comment": "a Kind declaration a setup carries (README); Kind/1 names fields, Kind/2 also says what each may carry; shared/deploy/bin/contractgoldens reads it as 2020-12",
+ "$comment": "a Kind declaration a setup carries (README); Kind/1 names fields, Kind/2 also says what each may carry; shared/checks/gates/contractgoldens reads it as 2020-12",
  "oneOf": [{"$ref": "#/$defs/kind1"}, {"$ref": "#/$defs/kind2"}],
  "$defs": {
   "name": {"type": "string", "minLength": 1, "maxLength": 200},

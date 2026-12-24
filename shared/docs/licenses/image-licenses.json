@@ -90,13 +90,13 @@
       "name": "golang",
       "license": "BSD-3-Clause",
       "disposition": "base-image",
-      "note": "Compiles brain-edge's Caddy (brain/shared/deploy/edge/Dockerfile), pinned by tag and digest; the final image takes the binary only. Go is BSD-3-Clause and Caddy Apache-2.0, both Category A."
+      "note": "Compiles brain-edge's Caddy (brain/edge/Dockerfile), pinned by tag and digest; the final image takes the binary only. Go is BSD-3-Clause and Caddy Apache-2.0, both Category A."
     },
     {
       "name": "alpine",
       "license": "MIT",
       "disposition": "base-image",
-      "note": "Base of brain-pooler (brain/shared/deploy/pooler/Dockerfile) and brain-edge (brain/shared/deploy/edge/Dockerfile), pinned by tag and digest. Alpine's build scripts and package recipes are MIT; its packages are aggregated, not linked by Vexa, and are inventoried by the image scan, as for the other base images."
+      "note": "Base of brain-pooler (brain/shared/deploy/pooler/Dockerfile) and brain-edge (brain/edge/Dockerfile), pinned by tag and digest. Alpine's build scripts and package recipes are MIT; its packages are aggregated, not linked by Vexa, and are inventoried by the image scan, as for the other base images."
     }
   ],
   "bundled": [

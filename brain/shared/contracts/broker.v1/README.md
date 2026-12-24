@@ -146,7 +146,7 @@ There is no cookie or session field anywhere: no `auth` kind for one, no argumen
 every object but `args` is closed (`additionalProperties: false`), and `args` take only the names the call declares (the broker refuses any other). The seal gate
 holds this file; a broker or core build that stores a session fails its review.
 
-A published `.vN` is frozen. Back-compatible change: `shared/deploy/bin/seal seal` in a reviewed pull request. Breaking: `broker.v2`.
+A published `.vN` is frozen. Back-compatible change: `shared/checks/gates/seal seal` in a reviewed pull request. Breaking: `broker.v2`.
 
 `credential.oauth2`: the receiving side's own check (fits) is stricter than this schema in two places a JSON schema cannot say: an extra authorize
 parameter may not be a cookie or session name, and the call named next to `at` must be one of the same body's GET calls, with no

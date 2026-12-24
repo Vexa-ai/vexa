@@ -66,7 +66,7 @@ ref("1 a node's id cannot change (the column is not granted)", A, "UPDATE node S
 
 # ---------- rule 2: cycles, per kind
 for i in list(range(20, 32)) + list(range(920, 932)): w.mk(A, NODE, (I(i), "g"))
-for k, nm, o in ((MEMBER, "member", 0), (IN, "in", 900)):   # separate nodes per kind: a group is never filed in a collection (R5)
+for k, nm, o in ((MEMBER, "member", 0), (IN, "in", 900)):   # separate nodes per kind: a group is never filed in a collection
     I_ = I; I = (lambda n, o=o, I_=I_: I_(n + o if 20 <= n <= 31 else n))
     ref("2 %s cycle: self" % nm, A, LINK, nm + " cycle", (I(20), I(20), k))
     yes("2 positive: a %s link is accepted" % nm, A, LINK, (I(20), I(21), k))
@@ -118,7 +118,7 @@ for i in range(30):
 C.add("3 30 races removing (or lapsing) the last two: exactly one wins each time", wins == 30 and bad == 0, "winners %d of 60, other outcomes %d" % (wins, bad))
 
 # ---------- rule 4: no end time on a member or in link
-for k, nm, o in ((MEMBER, "member", 0), (IN, "in", 900)):   # the nodes of rule 2's pass for that kind (R5)
+for k, nm, o in ((MEMBER, "member", 0), (IN, "in", 900)):   # the nodes of rule 2's pass for that kind
     ref("4 insert a %s link with an end time" % nm, A, "INSERT INTO link (src, dst, kind, until) VALUES (%s, %s, %s, now() + interval '1 day')", None, (I(31 + o), I(30 + o), k))
     no("4 give an existing %s link an end time" % nm, A, "UPDATE link SET until = now() WHERE src = %s AND dst = %s AND kind = %s", (I(20 + o), I(21 + o), k))
     C.add("4 ...the %s link has no end time" % nm, one("SELECT until IS NULL FROM link WHERE src = %s AND dst = %s AND kind = %s", (I(20 + o), I(21 + o), k)))

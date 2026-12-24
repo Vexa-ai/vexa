@@ -34,7 +34,7 @@ F = type("F", (), {k: staticmethod(ns[k]) if callable(ns[k]) else ns[k] for k in
 
 su, app = fresh_db("core_get_pieces"); w = World("core_get_pieces", su, app); C = Checks(); r = random.Random(1205)
 import psycopg
-ns.update(tx=lambda caller: As(app, caller), psycopg=psycopg, db_fail=lambda e, caller: e)   # C4: key_ids reads core_key_find as the caller; lib.As is the tests' caller-set transaction
+ns.update(tx=lambda caller: As(app, caller), psycopg=psycopg, db_fail=lambda e, caller: e)   # key_ids reads core_key_find as the caller; lib.As is the tests' caller-set transaction
 P = w.person(9901, "owner"); G = w.run(P, "SELECT core_node_new(%s)::text", (json.dumps({"kind": "Group"}),))[0][0]
 mk = lambda body: w.run(P, "SELECT core_node_new(%s)::text", (body,))[0][0]
 SIZES = {"tiny": ("x", 0, 0), "small": (json.dumps({"kind": "Item", "t": "a" * 900, "n": 1}), 5, 20),

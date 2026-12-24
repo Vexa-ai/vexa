@@ -81,12 +81,12 @@ what re-entry IS; which routes accept it is the owning domain's declaration, not
 | `limits` | `x-user-limits` |
 | `workspaces` | `x-user-workspaces` (comma-joined) |
 | `webhook_url` · `webhook_secret` · `webhook_events` | `x-user-webhook-*` |
-| `credential_class` | `x-user-credential-class` — `session` · `key` · `delegation` (D13, 0.13.4) |
+| `credential_class` | `x-user-credential-class` — `session` · `key` · `delegation` |
 | `key_id` | `x-user-key-id` — the API key's row id (never the key); absent for a delegation |
 | `delegation.regime` · `.workspaces` · `.target` · `.unit` | `x-user-regime` · `x-user-delegation-workspaces` · `x-user-delegation-target` · `x-user-delegation-unit` (the unit the token was minted for; correlation only — logevent.v1 `session`, the broker's `audit.session`) |
 | `typ` · `iat` · `exp` | — |
 
-`credential_class` is identity.v1's answer for the bearer (D13, 0.13.4): `session` for a
+`credential_class` is identity.v1's answer for the bearer: `session` for a
 signed-in browser's key, `key` for every other API key, `delegation` for a delegation token; the gateway carries it
 only when it is one of the three words, and a client-sent `x-user-credential-class` is dropped like
 every other `x-user-*` header. A service reads it with `credential_class_of(headers)`, which answers
@@ -115,7 +115,7 @@ additive; a reader that knows only the first three keys reads the body as before
 - `identity_token.py` — key loading, the signer, the verifier, the ASGI guard and the install-time
   generator (`python identity_token.py keygen SIGNING PUBLIC`). Standard library plus
   `cryptography`, and **vendored byte for byte** into `meetings/gateway/vexa_gateway/admission/`,
-  `meetings/meeting-api/src/meeting_api/` and
+  `meetings/meeting-api/vexa_meeting_api/doors/inbound/` and
   `meetings/credential-broker/src/credential_broker/`; `gate:fact-parity` compares the
   copies. Edit this one and copy it out.
 - `identity.schema.json` — the claims, the re-entry header and match vector, the signing-vector shape

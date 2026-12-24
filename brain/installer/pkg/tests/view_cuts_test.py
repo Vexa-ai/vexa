@@ -1,10 +1,10 @@
-"""view_cuts_test.py · an Entry's view.cuts (Shell 1.78, Support's Let down): a tab beside the stage tabs that lists the records with
+"""view_cuts_test.py · an Entry's view.cuts (Shell 1.78, a list's own tab): a tab beside the stage tabs that lists the records with
 one field set, whatever their stage. {name: {label, exists: field}}, at most 4; the field must be the Type's own; a name is never
-"all". Run from brain/: python3 pkg/tests/view_cuts_test.py"""
+"all". Run from brain/: python3 installer/pkg/tests/view_cuts_test.py"""
 import json, os, sys
 BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-sys.path[:0] = [os.path.join(BRAIN, "installer"), os.path.join(BRAIN, "core", "api")]
-from pkg.corepath import packages_root  # noqa: E402
+sys.path[:0] = [os.path.join(BRAIN, "installer"), os.path.join(BRAIN, "core", "api"), os.path.dirname(os.path.abspath(__file__))]
+from where import FULL  # noqa: E402
 from pkg import disk
 from pkg.compiler import compile_package
 
@@ -17,18 +17,18 @@ def check(what, ok, why=""):
     print("ok  " if ok else "FAIL", what, "" if ok else why)
 
 
-files_of = disk.from_disk(packages_root())
-own = files_of("support"); key = [k for k in own if k.endswith("package.py") and "/" not in k.strip("/")][0]
+files_of = disk.from_disk(FULL)
+own = files_of("mail"); key = [k for k in own if k.endswith("package.py") and "/" not in k.strip("/")][0]
 text = own[key].decode("utf-8") if isinstance(own[key], bytes) else own[key]
 anchor = '"blanks": {"reply": "needs_you"},'
-assert text.count(anchor) == 1, "Support's TicketsEntry view moved: update the anchor"
+assert text.count(anchor) == 1, "the Inbound entry's view moved: update the anchor"
 
 
 def with_cuts(cuts):
     mine = dict(own); t = text.replace(anchor, anchor + ' "cuts": ' + repr(cuts) + ',')
     mine[key] = t.encode("utf-8") if isinstance(own[key], bytes) else t
     try:
-        return json.loads(compile_package(lambda n: mine if n == "support" else files_of(n), "support")["types/Ticket.json"])["list_view"].get("cuts"), None
+        return json.loads(compile_package(lambda n: mine if n == "mail" else files_of(n), "mail")["types/Inbound.json"])["list_view"].get("cuts"), None
     except Exception as e:
         return None, str(e)
 

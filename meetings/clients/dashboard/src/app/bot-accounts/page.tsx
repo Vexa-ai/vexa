@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { AccountList } from "@/components/bot-accounts/account-list";
+import { OwnerChoice } from "@/components/bot-accounts/owner-choice";
 import { SignInWindow } from "@/components/bot-accounts/sign-in-window";
 import {
   AlertDialog,
@@ -20,11 +21,13 @@ import { useRuntimeConfig } from "@/hooks/use-runtime-config";
 import {
   deleteBotAccount,
   listBotAccounts,
+  newAccountOwner,
   PLATFORM_NAMES,
   startSignIn,
   type BotAccount,
   type BotAccountList,
   type BotPlatform,
+  type Owner,
   type SignInSession,
 } from "@/lib/bot-accounts";
 
@@ -32,6 +35,7 @@ function BotAccounts() {
   // undefined while it is read; null when the deployment does not answer for bot accounts.
   const [list, setList] = useState<BotAccountList | null | undefined>(undefined);
   const [platform, setPlatform] = useState<BotPlatform>("google");
+  const [chosenOwner, setChosenOwner] = useState<Owner>();
   const [session, setSession] = useState<SignInSession | null>(null);
   const [deleting, setDeleting] = useState<BotAccount | null>(null);
   const [busy, setBusy] = useState(false);
@@ -47,6 +51,7 @@ function BotAccounts() {
     return <p className="text-sm text-muted-foreground">Bot accounts are not available on this deployment.</p>;
   }
 
+  const owner = newAccountOwner(list, chosenOwner);
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
     setError("");
@@ -59,7 +64,7 @@ function BotAccounts() {
     }
   };
   const signIn = (on: BotPlatform, again?: BotAccount) =>
-    run(async () => setSession(await startSignIn(on, list.managesCompany, again)));
+    run(async () => setSession(await startSignIn(on, owner, again)));
 
   return (
     <>
@@ -73,8 +78,8 @@ function BotAccounts() {
             ))}
           </SelectContent>
         </Select>
+        <OwnerChoice list={list} chosen={chosenOwner} onChoose={setChosenOwner} />
         <Button disabled={busy} onClick={() => void signIn(platform)}>Sign in a bot account</Button>
-        {list.managesCompany && <span className="text-sm text-muted-foreground">Saved for the company.</span>}
       </div>
       <div className="space-y-3">
         <AccountList

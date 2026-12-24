@@ -3,7 +3,7 @@
 Throwaway test stand for the state core (node, link, fact; closure derived). This repository is the source; it runs on a build host, from a copy of this repository. It needs Docker and Python 3. It touches nothing else.
 
 ## One command
-    stand/stand.sh run a2    # brings up a limited Postgres 16 container for this spike, runs it, removes the container
+    stand/stand.sh run a2    # brings up a limited Postgres 17 container for this spike, runs it, removes the container
     stand/stand.sh all      # every spike
     stand/stand.sh ls       # last result of each
     stand/stand.sh clean      # remove anything the stand left
@@ -22,7 +22,7 @@ PGHOST PGPORT PGUSER=spike PGPASSWORD=spike (superuser, TCP on 127.0.0.1) · `$P
 `$PSQL -d mydb < schema.sql`, variables with `-v N=1000`) · `$PY` (venv python with psycopg 3 and psycopg_pool) ·
 `PYTHONPATH=$LIB` so `from harness import connect, load, time_calls, pct, result, Checks, psql` works · `$RESULTS` · `$SPIKE`.
 
-## harness (stand/lib/harness.py)
+## harness (harness.py)
 - `connect(db, user, password)` autocommit psycopg connection. `Checks()` with `.add(name, ok, detail)` and `.refused(name, fn, expect)`.
 - `load(make, arg, conc, seconds, db, user, procs=16)` conc callers over up to 16 client processes; `make(arg, rnd) -> (sql, params)` top-level.
 - `time_calls(fn, n)` one caller. `result(passed, headline, numbers, conditions, checks)`: passed True/False/None (None = a number, no pass line).

@@ -9,8 +9,8 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-from meeting_api import create_app
-from meeting_api.collector.fakes import InMemoryTranscriptStore
+from vexa_meeting_api import create_app
+from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
 
 USER = 7
 HEADERS = {"x-user-id": str(USER)}
@@ -54,7 +54,7 @@ def test_unified_app_mounts_every_module_route():
 
 
 def test_post_bots_on_unified_app(monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", "test-admin-token")
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", "test-admin-token")
     client = TestClient(create_app())
     r = client.post("/bots", headers=HEADERS,
                     json={"platform": "google_meet", "native_meeting_id": "abc-defg-hij"})
@@ -81,27 +81,30 @@ def test_lifecycle_callback_on_unified_app():
     assert r.status_code in (200, 409), r.text  # accepted, or a legal-transition rejection
 
 
-async def test_boot_loop_set_excludes_dead_scheduler_tick(caplog):
+async def test_boot_loop_set_excludes_dead_scheduler_tick(caplog, monkeypatch):
     """#637 A2 (offline): the boot loop-name set does NOT contain the dead ``scheduler-tick`` loop.
 
-    Drive the real ``_attach_background_loops`` lifespan (over fakes) and read the boot line
-    (``meeting-api background loops started: [...]``, ``__main__``) — the started set must list the six
+    Drive the real ``attach_background_loops`` lifespan (over fakes) and read the boot line
+    (``meeting-api background loops started: [...]``) — the started set must list the six
     live loops and no longer name ``scheduler-tick`` (V2: the dead loop is gone).
     """
     import logging
 
     import fakeredis.aioredis
 
-    from meeting_api.__main__ import _attach_background_loops
-    from meeting_api.collector.adapters import RedisStreamBus
-    from meeting_api.collector.fakes import InMemoryTranscriptStore
+    from doubles.attached_loops import attach_loops
+    from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
+    from vexa_meeting_api.outputs.transcripts.redis_bus import RedisStreamBus
+    from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
 
     app = create_app()
     store = InMemoryTranscriptStore()
     redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
     bus = RedisStreamBus(redis)
-    # meeting_repo/runtime/session_factory left None → guarded loops degrade cleanly (Lite shape).
-    _attach_background_loops(app, store, bus, redis, meeting_repo=None, runtime=None)
+    # A loop with nothing to do here is not started, so each of the live ones is given its part.
+    monkeypatch.setenv("ADMIN_API_URL", "http://identity.test")
+    monkeypatch.setenv("INTERNAL_API_SECRET", "internal-tier-secret-for-tests")
+    attach_loops(app, store, bus, redis, InMemoryMeetingRepo(), FakeRuntimeClient())
 
     with caplog.at_level(logging.INFO, logger="meeting_api.entrypoint"):
         async with app.router.lifespan_context(app):

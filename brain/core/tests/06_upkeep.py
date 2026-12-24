@@ -9,7 +9,7 @@ from lib import *
 su, app = fresh_db("core_upkeep"); fixture("core-company", "core_upkeep"); w = World("core_upkeep", su, app); C = Checks(); I = fid
 cast = dict(su.execute("SELECT name, id::text FROM fx.cast").fetchall()); ROOT = cast["root"]
 # on top of the company: a diamond per kind, so that some path counts are 2 (a -> b -> d and a -> c -> d), and a chain under it
-NK = {MEMBER: {k: I(7000 + i) for i, k in enumerate("abcdefgh")}, IN: {k: I(7100 + i) for i, k in enumerate("abcdefgh")}}   # one set per kind (R5)
+NK = {MEMBER: {k: I(7000 + i) for i, k in enumerate("abcdefgh")}, IN: {k: I(7100 + i) for i, k in enumerate("abcdefgh")}}   # one set per kind
 N = NK[MEMBER]
 w.mk(ROOT, "INSERT INTO node (id, body) SELECT x, 'upkeep' FROM unnest(%s::uuid[]) x", (list(NK[MEMBER].values()) + list(NK[IN].values()),))
 for k in (MEMBER, IN):

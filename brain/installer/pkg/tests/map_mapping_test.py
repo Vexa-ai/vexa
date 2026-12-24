@@ -2,7 +2,7 @@
 do.map(mapping=<a Mapping>, from_=copy(fact.body)) compiles to {"action": "map", "mapping": "@seed:mapping:...", "from": {...}};
 a Mapping may say write = "fields" and rules = {...}, a node key {space, prefix}, and an account node "in" whose hop names
 own_identity() (the identity the package's automations run as). Each body is checked by the core's own checker at build.
-python3 pkg/tests/map_mapping_test.py"""
+python3 installer/pkg/tests/map_mapping_test.py"""
 import os, sys
 from ast import parse
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [os.path.dirname(os.path.dirname(HERE)), HERE]

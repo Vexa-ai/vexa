@@ -105,7 +105,7 @@ C.add("a 48 kB read with Accept-Encoding gzip: gzip, Vary, the same JSON", e1 ==
 C.add("without Accept-Encoding: plain", e2 is None)
 C.add("gzip;q=0: plain", raw("/v1/node/" + big, "gzip;q=0")[0] is None)
 C.add("a small answer stays plain", raw("/v1/node/" + A, "gzip")[0] is None)
-# the ends of one answer carry at most 8 MiB of bodies together; past that an end is node_too_large, never cut (review #1)
+# the ends of one answer carry at most 8 MiB of bodies together; past that an end is node_too_large, never cut
 H = node(ta, {"kind": "Company", "name": "heavy"})
 fat = [node(ta, {"kind": "Document", "name": "fat%d" % i, "text": "x" * (3 << 20)}) for i in range(4)]
 batch(ta, [{"op": "link", "src": H, "dst": f, "kind": 104} for f in fat])

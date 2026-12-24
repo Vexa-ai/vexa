@@ -6,7 +6,7 @@
 #   with the operator its creator and first member, and records the address as the core setting operator_email; nothing else.
 #   Refuses without it. Prints the operator's id.
 # STAND/TESTS ONLY: BOOTSTRAP_FIXTURE=1 instead: no first operator; the caller loads a fixture that brings "all" and its admin
-#   (shared/fixtures/core-company: its `root`). Never in production.
+#   (shared/stand/fixtures/core-company: its `root`). Never in production.
 set -euo pipefail
 db=${1:?usage: FIRST_OPERATOR_EMAIL=<address> core/install.sh <db>}
 D=$(cd "$(dirname "$0")" && pwd)

@@ -7,7 +7,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from credential_broker import link_hosts
+from vexa_broker import link_hosts
 
 SRC = Path(link_hosts.__file__).parent
 OPERATOR = "22222222-2222-4222-8222-222222222222"

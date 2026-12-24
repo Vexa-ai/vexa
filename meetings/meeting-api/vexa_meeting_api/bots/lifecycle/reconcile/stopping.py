@@ -1,0 +1,38 @@
+"""A meeting left in ``stopping`` past its grace: remove the bot's workload, then complete it.
+
+A stop only asks the bot to leave. A bot that missed the message would stay in the room for ever, so this
+sweep makes sure it is gone. The end is driven through the bot's own lifecycle callback, so it is persisted,
+published and notified exactly as an end the bot reported itself.
+"""
+from __future__ import annotations
+
+from typing import Any, Awaitable, Callable, Optional
+
+from vexa_meeting_api.bots.lifecycle.reconcile.workload_probe import teardown_verdict
+
+
+async def reconcile_stale_stopping_sweep(
+    repo: Any,
+    runtime: Optional[Any],
+    post_lifecycle: Callable[[dict], Awaitable[Any]],
+    *,
+    stop_grace: float,
+    log: Any,
+) -> int:
+    """Run one sweep. Returns how many stale ``stopping`` meetings were completed."""
+    reconciled = 0
+    for meeting_id, session_uid, bot_container_id in await repo.list_stale_stopping(older_than_seconds=stop_grace):
+        # Without the runtime's word the bot may still be in the room: the row stays `stopping` and the
+        # next sweep asks again. The bounded wait for an unknown workload is nonterminal.py's.
+        if await teardown_verdict(runtime, bot_container_id, meeting_id=meeting_id, log=log) != "confirmed":
+            continue
+        try:
+            status = await post_lifecycle(
+                {"connection_id": session_uid, "status": "completed", "completion_reason": "stopped"}
+            )
+            reconciled += 1
+            log.info("stop-reconcile completed stuck meeting %s (session %s) → %s",
+                     meeting_id, session_uid, status)
+        except Exception:  # noqa: BLE001
+            log.exception("stop-reconcile completion failed for meeting %s", meeting_id)
+    return reconciled

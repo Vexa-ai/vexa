@@ -74,8 +74,8 @@ class RequestMeetingBot(BaseModel):
         None,
         pattern=r"^([a-f0-9]{32}|default|none)$",
         description=(
-            "Join as a signed-in bot account instead of an anonymous guest: an `id` from "
-            "bot_accounts_list whose `usable` is true, 'default' to let Vexa pick a usable account "
+            "Join as a signed-in bot account instead of an anonymous guest: the `id` of a saved "
+            "account that is `usable`, 'default' to let Vexa pick a usable account "
             "for this meeting's platform, or 'none' to join anonymously. Use one when the meeting "
             "only admits signed-in users. Omitted, Vexa decides."
         ),
