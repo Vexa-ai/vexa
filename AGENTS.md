@@ -28,6 +28,8 @@ same key, the same gateway — and you get Vexa's meeting tools and prompts with
 The key lives in `VEXA_API_KEY`. Any key holding `bot` or `tx` reaches every tool, limited to
 the meetings its user owns or can see; only a `browser`-only key gets `403 Insufficient scope`. The
 key's prefix is a hint, not the truth — call `GET /auth/me` for the scopes you actually hold.
+REST calls, `GET /auth/me` included, take the key in the `X-API-Key` header; `Authorization: Bearer`
+is for `/mcp`.
 Full page: https://docs.vexa.ai/vexa-mcp
 
 ## Working in a checkout
