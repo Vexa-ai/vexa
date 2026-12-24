@@ -1,9 +1,14 @@
 """The headless voice-note client (#1783): what Minutes does, from a WAV file. Starts a voice note
 through the gateway (`POST /bots {"platform":"voice_note"}`), streams the file's audio over
 `WS /voice-notes/{id}/stream` as capture.v1 frames at real-time pace, says Stop, then waits for the
-bot to end the note and reads the transcript the bot wrote. Prints one JSON report.
+bot to end the note and reads its transcript. Prints one JSON report.
 
-    python client.py --gateway http://127.0.0.1:G --wav speech.wav --bot-log-dir DIR
+Against any running Vexa, with the API alone (the key in E2E_API_KEY):
+
+    python client.py --gateway http://localhost:18056 --wav speech.wav
+
+`run.sh` also gives `--bot-log-dir` and E2E_REDIS_URL; then the end and the text are read where the bot wrote them, its log
+and the `transcription_segments` stream.
 """
 from __future__ import annotations
 
@@ -30,9 +35,51 @@ def frame(ts_ms: float, pcm: list[float]) -> bytes:
     return struct.pack("<id", 0, ts_ms) + struct.pack(f"<{len(pcm)}f", *pcm)
 
 
+async def from_the_api(a, key: str, native: str) -> tuple[str | None, list[dict]]:
+    """The note's last status and segments, as `GET /transcripts/voice_note/{id}` gives them."""
+    import httpx
+
+    body: dict = {}
+    async with httpx.AsyncClient(base_url=a.gateway, headers={"x-api-key": key}, timeout=30) as http:
+        for _ in range(int(a.wait)):
+            r = await http.get(f"/transcripts/voice_note/{native}")
+            r.raise_for_status()
+            body = r.json()
+            if body["status"] in ("completed", "failed"):
+                break
+            await asyncio.sleep(1)
+    return body.get("status"), [s for s in body.get("segments") or [] if s.get("text")]
+
+
+async def from_the_bot(a, mid: int) -> tuple[str | None, list[dict]]:
+    """The bot's terminal line in its log, and the segments it wrote to Redis."""
+    import redis.asyncio as aioredis
+
+    # The bot drains the stream, flushes the lane and reports its terminal state; its log says which.
+    status = None
+    for _ in range(int(a.wait)):
+        for name in os.listdir(a.bot_log_dir):
+            with open(os.path.join(a.bot_log_dir, name), errors="replace") as f:
+                for line in f:
+                    if f"mtg-{mid}-" in name and "orchestrator: emitting completed" in line:
+                        status = line.split("emitting ", 1)[1].strip()
+        if status:
+            break
+        await asyncio.sleep(1)
+    r = aioredis.from_url(os.environ["E2E_REDIS_URL"], decode_responses=True)
+    segs = {}
+    for _id, fields in await r.xrange("transcription_segments", "-", "+"):
+        p = json.loads(fields.get("payload", "{}"))
+        if str(p.get("meeting_id")) != str(mid):
+            continue
+        for s in p.get("segments") or [p]:
+            if s.get("text"):
+                segs[s.get("segment_id") or _id] = s
+    return status, list(segs.values())
+
+
 async def run(a) -> dict:
     import httpx
-    import redis.asyncio as aioredis
     from websockets.asyncio.client import connect
 
     key = os.environ["E2E_API_KEY"]
@@ -61,33 +108,15 @@ async def run(a) -> dict:
                 acked = msg["received_sec"]
                 break
     stopped_at = time.time()
-    # The bot drains the stream, flushes the lane and reports its terminal state; its log says which.
-    status = None
-    for _ in range(int(a.wait)):
-        for name in os.listdir(a.bot_log_dir):
-            with open(os.path.join(a.bot_log_dir, name), errors="replace") as f:
-                for line in f:
-                    if f"mtg-{mid}-" in name and "orchestrator: emitting completed" in line:
-                        status = line.split("emitting ", 1)[1].strip()
-        if status:
-            break
-        await asyncio.sleep(1)
-    r = aioredis.from_url(os.environ["E2E_REDIS_URL"], decode_responses=True)
-    segs = {}
-    for _id, fields in await r.xrange("transcription_segments", "-", "+"):
-        p = json.loads(fields.get("payload", "{}"))
-        if str(p.get("meeting_id")) != str(mid):
-            continue
-        for s in p.get("segments") or [p]:
-            if s.get("text"):
-                segs[s.get("segment_id") or _id] = s
-    finals = sorted((s for s in segs.values() if s.get("completed", True)), key=lambda s: s.get("start", 0))
+    status, segs = await from_the_bot(a, mid) if a.bot_log_dir else await from_the_api(a, key, native)
+    ended_after = time.time() - stopped_at
+    finals = sorted((s for s in segs if s.get("completed", True)), key=lambda s: s.get("start", 0))
     text = " ".join(s["text"].strip() for s in finals)
     covered = sum(max(0.0, float(s.get("end", 0)) - float(s.get("start", 0))) for s in finals)
     return {
         "meeting_id": mid, "native_meeting_id": native, "frames": frames,
         "seconds_sent": round(sent_sec, 2), "seconds_acknowledged": acked,
-        "bot_terminal": status, "seconds_to_completed": round(time.time() - stopped_at, 1),
+        "bot_terminal": status, "seconds_to_completed": round(ended_after, 1),
         "segments": len(finals), "seconds_transcribed": round(covered, 2),
         "speakers": sorted({s.get("speaker") for s in finals if s.get("speaker")}),
         "text": text,
@@ -100,7 +129,7 @@ def main() -> int:
     ap.add_argument("--wav", required=True)
     ap.add_argument("--speed", type=float, default=1.0)
     ap.add_argument("--wait", type=float, default=180)
-    ap.add_argument("--bot-log-dir", required=True)
+    ap.add_argument("--bot-log-dir")
     print(json.dumps(asyncio.run(run(ap.parse_args())), indent=2))
     return 0
 

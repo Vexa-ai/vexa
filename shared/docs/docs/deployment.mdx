@@ -43,6 +43,11 @@ dashboard at `http://localhost:13000`.
 account and copy your key from [your account page](https://vexa.ai/account).
 Self-hosted: `make all` prints a key when the stack comes up.
 
+**Nothing to record yet?** [Try a transcript without a call](/how-to/voice-notes#try-it-without-a-call).
+
+**Removing it:** `make down` stops the stack and keeps its data. `make destroy DESTROY=yes` also deletes the database, the
+recordings and the Redis data, for good. The settings stay in `meetings/shared/deploy/compose/.env`, and the images stay with Docker.
+
 ## The stack
 
 | Service | Role |
