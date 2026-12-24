@@ -53,3 +53,24 @@ def test_health_503_when_store_unreachable():
     r = client.get("/health")
     assert r.status_code == 503
     assert r.json()["checks"]["store"] is False
+
+
+def test_health_503_when_the_backend_does_not_answer():
+    class Substrate:
+        name = "docker"
+        answers = True
+
+        def list_workload_containers(self, workload_id=None, running_only=False, timeout_s=None):
+            self.waited = timeout_s
+            return [] if self.answers else None
+
+    backend = Substrate()
+    client = caller_client(create_app(Runtime(backend=backend, profiles={"test": ["sleep", "30"]}), **KEYS))
+    assert client.get("/health").json()["checks"]["backend"] is True
+    assert backend.waited == 3.0                     # under the probes' 5 s
+    backend.answers = False
+    r = client.get("/health")
+    assert r.status_code == 503
+    assert r.json()["checks"]["backend"] is False
+    live = client.get("/live")                       # liveness: a restart does not cure the backend
+    assert live.status_code == 200 and "backend" not in live.json()["checks"]

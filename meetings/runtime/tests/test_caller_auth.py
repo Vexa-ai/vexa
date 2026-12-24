@@ -65,6 +65,7 @@ def test_the_credential_opens_the_surface():
 
 def test_health_stays_open_for_probes():
     assert TestClient(_app()).get("/health").status_code == 200
+    assert TestClient(_app()).get("/live").status_code == 200
 
 
 def test_an_app_without_a_credential_cannot_be_built():

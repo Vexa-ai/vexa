@@ -152,6 +152,19 @@ def test_docker_running_listing_tells_no_answer_from_none_running():
     assert be.list_workload_containers() == []                    # the boot's listing stays as it was
 
 
+def test_docker_running_listing_with_a_timeout_bounds_each_call():
+    be, fake = _backend({})
+    waits, ask = [], fake.request
+
+    def request(method, url, **kw):
+        waits.append(kw.get("timeout"))
+        return ask(method, url, **kw)
+
+    fake.request = request
+    be.list_workload_containers(running_only=True, timeout_s=3.0)
+    assert waits == [3.0, 3.0]
+
+
 # ── DockerBackend discovery ──────────────────────────────────────────────────────────────────────
 def test_docker_discovers_labelled_running_container():
     be, _ = _backend({"vexa-mtg-2-d93eee39": {"labels": dict(LABELS), "running": True}})

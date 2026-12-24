@@ -173,7 +173,7 @@ class Substrate:
         self.exits[workload_id] = None
         return WorkloadHandle(id=workload_id, impl=workload_id)
 
-    def list_workload_containers(self, workload_id=None, running_only=False):
+    def list_workload_containers(self, workload_id=None, running_only=False, timeout_s=None):
         if not self.answers:
             return None if running_only else []
         return [{"workload_id": w, "name": w, "running": code is None, "exit_code": code}

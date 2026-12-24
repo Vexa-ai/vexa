@@ -16,8 +16,8 @@ Beside that it keeps scheduled jobs: an HTTP call that waits until it is due and
 
 ## How it works
 
-1. A caller sends `POST /workloads` with a spec: a profile name, env and resources. Every route but `/health` and
-   `/metrics` requires the caller credential, a bearer token (`RUNTIME_API_TOKEN`). The Runtime does not start
+1. A caller sends `POST /workloads` with a spec: a profile name, env and resources. Every route but `/health`, `/live`
+   and `/metrics` requires the caller credential, a bearer token (`RUNTIME_API_TOKEN`). The Runtime does not start
    without one.
 2. **Service** checks the credential and hands the spec to `Runtime.create`. `app.py` is the route table, on one
    screen; `service/` holds the handlers.
@@ -56,7 +56,7 @@ library.
 |---|---|---|
 | in | Meeting API | `runtime.v1`: `POST /workloads`, `GET /workloads`, `GET /workloads/{id}`, `POST /workloads/{id}/stop`, `DELETE /workloads/{id}`; bearer token required |
 | in | a caller with the same token | `schedule.v1`: `POST /schedule`, `GET /schedule`, `DELETE /schedule/{job_id}` |
-| in | anyone | `GET /health`, `GET /metrics`; no token |
+| in | anyone | `GET /health`, `GET /live`, `GET /metrics`; no token |
 | out | the workload's `callbackUrl` | `runtime.v1` `RuntimeEvent`, signed with `X-Runtime-Signature` |
 | out | the target of a scheduled job | the HTTP request the `schedule.v1` job carries |
 | out | Docker, Kubernetes, or a child process | the Backend port (`vexa_runtime/backends/port.py`) |

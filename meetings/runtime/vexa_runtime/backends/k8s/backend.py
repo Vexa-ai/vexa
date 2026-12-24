@@ -271,8 +271,8 @@ class K8sBackend:
             return None
         return WorkloadHandle(id=workload_id, impl=name)
 
-    def list_workload_containers(self, workload_id: Optional[str] = None,
-                                 running_only: bool = False) -> Optional[list[dict]]:
+    def list_workload_containers(self, workload_id: Optional[str] = None, running_only: bool = False,
+                                 timeout_s: Optional[float] = None) -> Optional[list[dict]]:
         """Discover the workload Pods THIS backend spawned — for boot re-adoption. Label-selected
         only (``runtime.managed=true`` and this runtime's ``runtime.instance``): a name-prefix
         fallback is unsafe in a shared namespace (the chart's own service Pods can share the prefix),
@@ -294,7 +294,7 @@ class K8sBackend:
         out: list[dict] = []
         seen: set[str] = set()
         for selector in selectors:
-            listed = self._list_by_selector(selector)
+            listed = self._list_by_selector(selector, timeout_s)
             if listed is None:
                 if running_only:
                     return None
@@ -305,10 +305,11 @@ class K8sBackend:
                     out.append(item)
         return out
 
-    def _list_by_selector(self, selector: str) -> Optional[list[dict]]:
+    def _list_by_selector(self, selector: str, timeout_s: Optional[float] = None) -> Optional[list[dict]]:
         """The Pods the selector names; None when the API server did not answer."""
+        wait = {"timeout": timeout_s} if timeout_s else {}
         try:
-            status, listed = api_server.call("GET", self._path("pods"), params={"labelSelector": selector})
+            status, listed = api_server.call("GET", self._path("pods"), params={"labelSelector": selector}, **wait)
             if status != 200:
                 return None
             out = []

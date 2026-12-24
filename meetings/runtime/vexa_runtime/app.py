@@ -1,5 +1,5 @@
 """The Runtime on one screen: every route it serves, and what each is handed. Every route but
-`/health` and `/metrics` requires the caller credential: these routes start processes and fire
+`/health`, `/live` and `/metrics` requires the caller credential: these routes start processes and fire
 requests on a caller's word.
 """
 from __future__ import annotations
@@ -47,6 +47,7 @@ def create_app(
     app.add_middleware(TraceMiddleware)               # the caller's trace id carries into this hop's logs
 
     app.get("/health")(health.route(runtime, scheduler, health_checks))
+    app.get("/live")(health.route(runtime, scheduler, health_checks, backend=False))
     app.get("/metrics", include_in_schema=False)(metrics.route())
 
     guarded = APIRouter(dependencies=[Depends(guard)])

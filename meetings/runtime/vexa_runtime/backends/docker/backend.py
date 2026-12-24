@@ -115,8 +115,8 @@ class DockerBackend:
             return None  # exists, but it is ANOTHER stack's container — not ours to touch
         return WorkloadHandle(id=workload_id, impl=name)
 
-    def list_workload_containers(self, workload_id: Optional[str] = None,
-                                 running_only: bool = False) -> Optional[list[dict]]:
+    def list_workload_containers(self, workload_id: Optional[str] = None, running_only: bool = False,
+                                 timeout_s: Optional[float] = None) -> Optional[list[dict]]:
         """Discover the workload containers THIS backend spawned — running or exited — for boot
         re-adoption (the orphaned-live-bot fix): every ``start()`` stamps ``runtime.managed=true`` +
         ``runtime.workload_id``, so a label filter recovers them after the runtime process was
@@ -135,6 +135,7 @@ class DockerBackend:
         found: dict[str, dict] = {}
         networks = stack_networks(self._network_envs)
         every = "" if running_only else "all=1&"
+        wait = {"timeout": timeout_s} if timeout_s else {}
         try:
             def _filters(spec: dict) -> str:
                 if networks:
@@ -143,7 +144,7 @@ class DockerBackend:
                     spec = {**spec, "status": ["running"]}
                 return quote(json.dumps(spec), safe="")
 
-            r = self.engine.request("GET", f"/containers/json?{every}filters={_filters({'label': [f'{MANAGED_LABEL}=true']})}")
+            r = self.engine.request("GET", f"/containers/json?{every}filters={_filters({'label': [f'{MANAGED_LABEL}=true']})}", **wait)
             if r.status_code == 200:
                 for c in r.json():
                     wid = (c.get("Labels") or {}).get(WORKLOAD_ID_LABEL)
@@ -154,7 +155,7 @@ class DockerBackend:
             # Fallback: prefix-named containers WITHOUT the labels (spawned before the labels
             # existed). Compose-owned services can share the prefix — exclude anything compose owns.
             fallback_qs = f"?{every}filters={_filters({})}" if networks or running_only else "?all=1"
-            r = self.engine.request("GET", f"/containers/json{fallback_qs}")
+            r = self.engine.request("GET", f"/containers/json{fallback_qs}", **wait)
             if r.status_code != 200 and running_only:
                 return None
             if r.status_code == 200:
