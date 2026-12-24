@@ -31,8 +31,8 @@ PRESS = re.compile(r"/api/connections/(%s)/connect" % names.NAME)
 
 def presses():
     """the declared presses: each connect:<name> {do: setup|hook, title, text, ...} landed on "all"; anything malformed is left out
-    (its link 404s)."""
-    v = {k[len("connect:"):]: x for k, x in calls.declared().items() if k.startswith("connect:")}
+    (its link 404s). Declarations that could not be read now raise (503), and are not "no such path"."""
+    v = {k[len("connect:"):]: x for k, x in calls.declared_now().items() if k.startswith("connect:")}
     out = {}
     for n, d in (v.items() if isinstance(v, dict) else ()):
         if server_press.press_ok(n, d): out[n] = d

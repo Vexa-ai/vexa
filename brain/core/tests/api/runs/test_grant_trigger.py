@@ -43,7 +43,7 @@ def world(grants, nodes, ins, visible=None):
     S.get_node = get_node
     S.reads = types.SimpleNamespace(walk=lambda me, q: {"results": [{"id": c} for c in ins.get(q["node"][0], [])
                                                                     if visible is None or me != RUN_AS or c in visible]})
-    S.connections = types.SimpleNamespace(new_account=lambda: [{"key": k} for k in KEYS])
+    S.connections = types.SimpleNamespace(new_account=lambda **_k: [{"key": k} for k in KEYS])
     stand_in(S)
     loading.LIMS = {"list_nodes": 100, "scope_hops": 5, "scope_nodes": 100}
     broker.account_group_of = lambda p: "group:" + p

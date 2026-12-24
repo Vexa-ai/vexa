@@ -26,6 +26,7 @@ def resume_kind(node, mid):   # the kind of the cursor fact kept per for_each no
 REDUCE_BATCH = 50   # ids in one read of linked nodes: records/nodes.py NODES_MAX
 ONE_CALL = {"request": "request", "map": "map_hook", "reduce": "reduce_step", "agent": "agent"}   # actions run by one method of the Worker
 OUTSIDE = ("request", "fetch_url", "keep_file_from", "agent")   # steps that reach outside the brain: never run again after a 409
+BUSY = "the core refused it for now (%d)"   # a run ended by reads refused for now past the last pause: reason word "core refused"
 STALE = "conflict: the target's revision changed between the step's read and its write, twice"   # reason word "conflict"
 
 

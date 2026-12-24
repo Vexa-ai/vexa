@@ -270,6 +270,12 @@ def declared():
     return d if isinstance(d, dict) else {}
 
 
+def declared_now():
+    """as declared(), but declarations that cannot be read now raise: for a caller that would lose something by taking them for none"""
+    d = settings.declared()
+    return d if isinstance(d, dict) else {}
+
+
 def broker_identity():
     """the broker's identity: the core's own setting broker_identity (core_setting; never the operator's), or None"""
     try: b = settings.core_setting("broker_identity")

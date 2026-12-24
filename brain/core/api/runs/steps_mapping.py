@@ -98,7 +98,9 @@ class MappingSteps:
         about_kind = None
         if any("about" in e for e, _, _ in extras):
             try: about_kind = records_kinds.kind_named("about")
-            except errors.Fail: about_kind = None   # no such link kind: every about link is skipped and counted
+            except errors.Fail as f:
+                errors.raise_busy(f)
+                about_kind = None   # no such link kind: every about link is skipped and counted
         xbad, xabout = [0], [0]   # extra nodes the core refused (400); about links skipped
         def place(key, body):   # where the item lands: a keyed create, or <connection>:<match>[:<person>]:<key>
             if space: return {"op": "node", "key": "%s:%s" % (n["key"]["prefix"], key), "space": space, "body": body, "as": "n"}
@@ -157,7 +159,7 @@ class MappingSteps:
                     if fields_mode:
                         if not r[0].get("existing"): written += 1; continue
                         for k in (0, 1):   # one edit at the revision read; a 409 is read and tried once more
-                            got = records_nodes.node_or_none(me, nid)
+                            got = runs_steps.patient(lambda nid=nid: records_nodes.node_or_none(me, nid))
                             if not got: raise outcomes.Refused("run_as may not see the node at the item's key")
                             if not got.get("can_change"): raise outcomes.Refused("run_as may not change the node at the item's key")
                             b0 = records_nodes.body_of(got)
@@ -172,7 +174,7 @@ class MappingSteps:
                             written += 1; older += old; break
                         continue
                     if r[0].get("existing"):   # a node this request already mapped holds its fact
-                        got = records_nodes.node_or_none(me, nid, ["mapped"])
+                        got = runs_steps.patient(lambda nid=nid: records_nodes.node_or_none(me, nid, ["mapped"]))
                         if any(isinstance(f.get("body"), dict) and f["body"].get("request_id") == rid for f in (got or {}).get("facts", [])):
                             written += 1; continue
                     mf = {"kind": "mapped", "mapping": mid, "request_id": rid, "fields": fields}
@@ -218,7 +220,7 @@ class MappingSteps:
             xid = r[0]["id"]
             if r[0].get("existing") and fields:
                 for k in (0, 1):   # one edit at the revision read; a 409 is read and tried once more
-                    got = records_nodes.node_or_none(me, xid)
+                    got = runs_steps.patient(lambda xid=xid: records_nodes.node_or_none(me, xid))
                     if not got: raise outcomes.Refused("run_as may not see an extra node at the item's key")
                     if not got.get("can_change"): raise outcomes.Refused("run_as may not change an extra node at the item's key")
                     b0 = records_nodes.body_of(got)
@@ -236,9 +238,9 @@ class MappingSteps:
             if "about" not in e: continue
             tid = None
             if about_kind is not None:
-                try: tid = runs_steps.resolve(e["about"], dict(ctx, answer=x["item"], run_as=me), s.op)
+                try: tid = runs_steps.patient(lambda e=e, x=x: runs_steps.resolve(e["about"], dict(ctx, answer=x["item"], run_as=me), s.op))
                 except outcomes.Refused: tid = None
-            if tid is None or not records_nodes.node_or_none(me, tid): xabout[0] += 1; continue
+            if tid is None or not runs_steps.patient(lambda tid=tid: records_nodes.node_or_none(me, tid)): xabout[0] += 1; continue
             try: runs_steps.act(me, [{"op": "link", "src": xid, "dst": tid, "kind": about_kind}], cause)
             except errors.Fail as f:
                 if f.status == 409 and s.linked(me, xid, tid, about_kind): continue   # linked before: the same link writes nothing again
@@ -249,7 +251,9 @@ class MappingSteps:
         """next.resume: the cursor fact the worker kept on the automation for this for_each node and mapping, in one read. Its kind names
         both (resume_kind), so the newest fact of that kind is the one, however many other nodes' slots came between."""
         try: n = records_nodes.get_node(s.op, str(aid), {"facts_limit": ["1"], "fact_kinds": [outcomes.resume_kind(node, mid)]}) or {}
-        except errors.Fail: return None
+        except errors.Fail as x:
+            errors.raise_busy(x)   # not read now is not "none kept", which would start from the first piece again
+            return None
         for f in n.get("facts") or []:
             b = f.get("body")
             if isinstance(b, dict) and f.get("source") == "worker" and b.get("mapping") == mid and b.get("node") == node: return f

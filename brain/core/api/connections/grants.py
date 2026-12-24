@@ -15,6 +15,7 @@ from core.api.records import batch
 from core.api.records import erase
 from core.api.records import keys as records_keys
 from core.api.records import nodes
+from core.api.request import errors
 from core.api.request import transaction
 from core.api.signin import config
 from core.api.signin import new_account as signin_new_account
@@ -27,7 +28,7 @@ ID_ONLY = {"openid", "email", "profile"}     # a Google sign-in that asks for wh
 SIGNIN_BROKER_S = 5                          # sign-in waits on the broker at most this long, then lands on the panel
 
 
-def new_account():
+def new_account(now=False):
     """what a new account gets, from the declarations landed on "all": each account.new:<key> {body, rights} or
     {body, rights, in}, plus each account.right:<key>:<group> {kind} another setup granted on that key (one whose key is not declared
     writes nothing) -> the well-formed entries sorted by key, each {key, body, rights: [{group: <a Group's id>, kind: see|change}],
@@ -36,8 +37,8 @@ def new_account():
     a kind and node ids, nothing private. A malformed entry is left out; there is no cap on how many: only the
     operator lands a Setup on "all", and only the operator ends one landed there or brings it back (the trigger b2_decl_end),
     so only the operator has declarations copied here. This file names no package, Group or key;
-    sign-in (new_account.account_nodes) writes them."""
-    d = calls.declared()
+    sign-in (new_account.account_nodes) writes them. now: declarations that cannot be read now raise, and are not none."""
+    d = calls.declared_now() if now else calls.declared()
     ks = sorted(k for k in d if k.startswith("account.new:"))
     out = []
     for dk in ks:
@@ -308,8 +309,9 @@ def first_grant():
 
 def account_grant(provider):
     """the Grant a person's account of `provider` needs (the declaration account.grant:<provider>: {connection, automation, days})
-    and the broker's identity -> {connection, automation, days, broker}, or None: that provider feeds no automation"""
-    d, b = calls.declared().get("account.grant:%s" % provider) if isinstance(provider, str) else None, calls.broker_identity()
+    and the broker's identity -> {connection, automation, days, broker}, or None: that provider feeds no automation. Declarations not read
+    now raise."""
+    d, b = calls.declared_now().get("account.grant:%s" % provider) if isinstance(provider, str) else None, calls.broker_identity()
     if not isinstance(d, dict): return None
     c, a, n = d.get("connection"), d.get("automation"), d.get("days")
     if not (isinstance(c, str) and re.fullmatch(names.CONNECTION, c) and isinstance(a, str) and re.fullmatch(names.UUID, a)
@@ -321,7 +323,8 @@ def account_grant_write(cfg, person, session, provider, cid):
     """after the consent of one of the person's accounts: their Grant on the Connection that provider's accounts key (written once, as the
     Person, at their own key grant:<connection>:<automation>; `change` for the broker, which writes `active`, `see` for the operator),
     then the broker makes it active for this account. -> True when active (or the provider feeds nothing), False on any fault."""
-    d = account_grant(provider)
+    try: d = account_grant(provider)
+    except errors.Fail: return False   # the declarations not read now: a fault, not "nothing fed"
     if not d: return True
     try:
         op = calls._operator()

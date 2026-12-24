@@ -47,10 +47,10 @@ class Worker(loading.Loading, triggers.Triggers, schedules.Schedules, fan_out.Fa
         s.coll = records_keys.key_id(operator, "worker:automations"); s.queue = records_keys.key_id(operator, "worker:queue")
         # What the change listener named since a loop's last turn (core/api/records/listener.py). Each starts true: the first turn reads
         # all.
-        s.changed = s.dirty = s.queue_named = True; s.enq = False; s.next_claim = 0.0; s.slots = {}; s.sched_why = {}; s.retry_at = {}; s.run_failed = {}; s.run_last = {}; s.retried = {}; s.restored = set(); s.fe_left = {}; s.fe_pos = {}; s.lk = threading.Lock()
+        s.changed = s.dirty = s.queue_named = True; s.enq = False; s.next_claim = 0.0; s.slots = {}; s.sched_why = {}; s.retry_at = {}; s.run_failed = {}; s.run_last = {}; s.retried = {}; s.unread = {}; s.restored = set(); s.fe_left = {}; s.fe_pos = {}; s.lk = threading.Lock()
         # more: the last read of the stream stopped before now, so the next turn reads on. next_read: when the stream is read with nothing
         # named.
-        s.more = False; s.next_read = 0.0
+        s.more = False; s.next_read = 0.0; s.again_due = False
         # where the operator kept the stream place, read while the worker has kept none of its own
         s.place_op = records_keys.key_id(operator, "worker:place")
         s.place = records_keys.key_id(records_keys.key_id(operator, "core:worker"), "worker:place"); s.place_made = False; s.next_save = 0.0
@@ -74,6 +74,7 @@ class Worker(loading.Loading, triggers.Triggers, schedules.Schedules, fan_out.Fa
         s.waits = False   # event items wait at the queue's head: the schedules wait for them too
         s.ends_named = True   # a change was named since the upkeep last looked for what ended with it
         s.wakes = {"triggers": s.wake, "schedules": threading.Event(), "queue": threading.Event(), "upkeep": threading.Event()}
+        s.begun = set()   # the items whose runs have begun their steps
         s.asked = {}   # when a slot's run may next be looked up, for one that another process ran
         s.lead_lk = threading.Lock(); s.lead_till = 0.0; s.first = False   # first: this process leads
 

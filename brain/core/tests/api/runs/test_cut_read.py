@@ -1,6 +1,12 @@
-"""A read of the worker that the database cuts off loses no event and stops nothing: a window whose beginning failed (its automations, or
-the operator's own part of the stream) is begun again on the next turn, from the same place, with the automations read again, and each
-event fires exactly once. Run for real in the worker (triggers.tick) against a stand-in core, the faults of a case one after the other.
+"""A read of the worker that the database cuts off, or refuses for now (503), loses no event and stops nothing: the next turn reads again
+and each event fires exactly once. Run for real in the worker (triggers.tick) against a stand-in core, one fault a case:
+
+  begin   a window whose beginning failed (its automations, or the operator's own part of the stream) is begun again
+  place   the kept place not read now is not "no place": the worker does not start from now
+  list    automations not read now are not "none": the window waits for them
+  fire    a node, a scope, an account's declarations or a Grant not read now is not "does not match"
+
+What a queued run does with the same refusal: test_busy_run.py.
 
   python3 core/tests/api/runs/test_cut_read.py"""
 
@@ -15,10 +21,14 @@ import io
 import json
 import types
 
+from core.api.connections import broker
+from core.api.connections import calls
+from core.api.connections import grants
 from core.api.records import keys
 from core.api.records import limits
 from core.api.runs import figures
 from core.api.runs import loading
+from core.api.runs import steps
 from core.api.runs import triggers
 from core.api.runs import worker
 from core.tests.api.stand_in import stand_in
@@ -35,8 +45,10 @@ COLL, PLACE = keys.key_id(OP, "worker:automations"), keys.key_id(WID, "worker:pl
 def u(i): return "%08x-0000-4000-8000-%012x" % (i, i)
 
 
-AUTO, SCOPE, CARD = u(0xA1), u(0x51), u(0xC1)
+AUTO, SCOPE, CARD, GROUP = u(0xA1), u(0x51), u(0xC1), u(0x61)
 ME = keys.key_id(OP, "automation-identity:%s" % AUTO)
+ACCOUNT = keys.space_key_id(broker.account_group_of(PERSON), "items")
+GRANT = grants.grant_of(PERSON, "svc-x", ME)
 
 
 class Fail(Exception):
@@ -47,15 +59,18 @@ class Cut(Exception):
     """what the driver raises for a statement cancelled at its bound: no Fail"""
 
 
+def busy(): return Fail(503, "busy, retry", reason="busy")
+
+
 class Core:
     """One automation, and two cards made at places 150 and 160. The place kept is 100 and the stream is at 200. faults: {what is read: [what the
     next reads of it raise, or None]}"""
-    def __init__(s, **faults):
+    def __init__(s, where=SCOPE, trigger=None, **faults):
         s.faults, s.items, s.at = faults, [], 200
-        auto = {"kind": "Automation", "name": "on each card", "run_as": ME, "scope": SCOPE, "trigger": {"on": "create", "kind": "Card"},
+        auto = {"kind": "Automation", "name": "on each card", "run_as": ME, "scope": where, "trigger": trigger or {"on": "create", "kind": "Card"},
                 "steps": [{"action": "write_fact", "on": "record", "body": {"kind": "seen"}}]}
-        s.nodes = {AUTO: (auto, OP), CARD: ({"kind": "Card"}, PERSON), SCOPE: ({"kind": "Collection"}, OP),
-                   PLACE: ({"kind": "StreamPlace"}, WID)}
+        s.nodes = {AUTO: (auto, OP), CARD: ({"kind": "Card"}, PERSON), SCOPE: ({"kind": "Collection"}, OP), ACCOUNT: ({"kind": "Collection"}, PERSON),
+                   PLACE: ({"kind": "StreamPlace"}, WID), GRANT: ({"kind": "Grant"}, PERSON)}
         s.places = ["100"]
         s.events = [{"id": i, "place": p, "node": CARD, "body": {"op": "node.create"}, "source": "core", "by": PERSON, "at": "t"} for i, p in ((7, 150), (8, 160))]
 
@@ -65,15 +80,17 @@ class Core:
         if e: raise e
 
     def get_node(s, caller, nid, q=None):
+        s.fault({PLACE: "place", AUTO: "automation", CARD: "card", ACCOUNT: "collection", GRANT: "grant"}.get(nid))
         if nid not in s.nodes: raise Fail(404)
         body, by = s.nodes[nid]
         facts = [{"body": {"kind": "stream_place", "lo": lo}, "source": "worker", "by": WID} for lo in reversed(s.places)] if nid == PLACE else []
         return {"id": nid, "rev": 1, "by": by, "body": json.dumps(body), "facts": facts}
 
     def walk(s, caller, q):
-        node = q["node"][0]
+        node, kind = q["node"][0], q["kind"][0]
         if node == COLL: s.fault("list"); return {"results": [{"id": AUTO}]}
-        if node == CARD: return {"results": [{"id": SCOPE}]}
+        if node == CARD: s.fault("scope"); return {"results": [{"id": ACCOUNT}, {"id": SCOPE}]}
+        if node == ACCOUNT and kind == "see": s.fault("holders"); return {"results": [{"id": GROUP}]}
         return {"results": []}
 
     def window(s, caller, lo, hi, t, after, nodes, lim):
@@ -86,12 +103,21 @@ class Core:
         if o["op"] == "fact" and o["body"].get("kind") == "stream_place": s.places.append(o["body"]["lo"])
         return [{}]
 
+    def declared(s):
+        s.fault("declarations")
+        return {"account.new:items": {"body": {"kind": "Collection"}, "rights": []}, "account.right:items:%s" % GROUP: {"kind": "see"}}
+
+    def setups(s, op): s.fault("setups"); return {}
+
 
 def started(core):
     stand_in(types.SimpleNamespace(get_node=core.get_node, write=core.write, Fail=Fail, seedkeys=keys, op_writer=lambda by: by == OP,
-                                   AGENT=types.SimpleNamespace(v=None), reads=types.SimpleNamespace(walk=core.walk),
+                                   AGENT=types.SimpleNamespace(v=None), reads=types.SimpleNamespace(walk=core.walk), declared=core.declared,
                                    flow=types.SimpleNamespace(mark=lambda op: (str(core.at), "t"), top=lambda op, lo, lim: (str(core.at), "t", False), window=core.window)))
-    loading.setups, loading.live_ids, loading.listed = lambda op: {}, lambda op: frozenset(), lambda n: True
+    loading.setups, loading.live_ids, loading.listed = core.setups, lambda op: frozenset(), lambda n: True
+    grants.grant_problem = lambda g, facts, *a, **k: None if g else "no grant"
+    grants.new_account = lambda now=False: [{"key": "items"}] if (calls.declared_now if now else calls.declared)() else []   # as the real one
+    steps.own_groups = lambda me: {me, GROUP}
     w = worker.Worker(OP); w.wid, w.since, w.held = WID, "2026-12-01T00:00:00+00:00", False
     w.L = types.SimpleNamespace(up=False)   # no listener: each turn reads the stream
     return w
@@ -128,6 +154,7 @@ def later(w, core):
     turns(w, 1); core.events, core.faults, core.at = events, hold, 200
 
 
+ACCOUNTS, PERSONAL = {"account": "items"}, {"on": "create", "kind": "Card", "grant": "svc-x"}
 once("nothing refused", Core(), 0)
 once("an identity's stream is cut twice", Core(stream=[Cut(), Cut()]), 2)
 
@@ -136,6 +163,38 @@ once("begin: the operator's own stream is cut", Core(**{"own stream": [Cut()]}),
 once("begin: the operator's own stream is cut while an automation's revision is asked", Core(**{"own stream": [None, Cut()]}), 1, later)
 once("begin: the list is cut, then an identity's stream", Core(list=[Cut()], stream=[Cut()]), 2)
 once("begin: the operator's own stream is cut, then the list, then an identity's stream", Core(list=[Cut()], stream=[Cut()], **{"own stream": [Cut()]}), 3, later)
+
+once("place: refused for now, twice", Core(place=[busy(), busy()]), 2)
+none = Core(); none.places = []; w = started(none); n = turns(w)
+check("place: none was ever kept: the worker starts from now", none.items == [] and n == 0 and w.win["lo"] == "200", (none.items, n, w.win))
+
+once("list: the live Setups are refused for now", Core(setups=[busy()]), 1)
+once("list: the list is refused for now", Core(list=[busy()]), 1)
+once("list: one automation is refused for now", Core(automation=[busy()]), 1)
+once("list: a refusal that is no wait keeps the last list and goes on", Core(list=[None, Fail(403)]), 0, lambda w, core: w.load())
+
+once("fire: the node is refused for now", Core(card=[busy()]), 1)
+once("fire: the scope is refused for now", Core(scope=[busy()]), 1)
+once("an account scope, nothing refused", Core(ACCOUNTS), 0)
+for what in ("scope", "collection", "holders", "declarations"):
+    once("fire: an account scope, its %s refused for now" % what, Core(ACCOUNTS, **{what: [busy()]}), 1)
+once("a grant trigger, nothing refused", Core(SCOPE, PERSONAL), 0)
+for what in ("scope", "collection", "grant", "declarations"):
+    once("fire: a grant trigger, its %s refused for now" % what, Core(SCOPE, PERSONAL, **{what: [busy()]}), 1)
+gone = Core(card=[Fail(404), Fail(404)]); w = started(gone); n = turns(w)
+check("fire: a node that run_as may not see fires nothing, and the worker goes on", gone.items == [] and n == 0 and w.win["lo"] == "200", (gone.items, n))
+
+run = Core(SCOPE, PERSONAL, grant=[busy()]); w = started(run); card = {"id": CARD, "by": PERSON, "body": {"kind": "Card"}}
+try: got = w.grant_owner(ME, CARD, card, "svc-x")
+except Fail as f: got = f.status
+check("grant_owner: a Grant refused for now raises, and is not nobody", got == 503 and w.grant_owner(ME, CARD, card, "svc-x") == PERSON, got)
+# the declarations are read once for one owner: a second read could answer otherwise than the first
+run = Core(SCOPE, PERSONAL); w = started(run); reads = [0]; real = run.declared
+def counted(): reads[0] += 1; return real()
+run.declared = counted
+stand = calls.settings.declared; calls.settings.declared = counted
+got = w.grant_owner(ME, CARD, card, "svc-x"); calls.settings.declared = stand
+check("grant_owner: one read of the declarations", got == PERSON and reads[0] == 1, (got, reads))
 
 print("worker cut read: %d bad" % len(BAD))
 sys.exit(1 if BAD else 0)

@@ -485,7 +485,10 @@ def text_of(n):
 
 
 def node_or_none(caller, nid, kinds=None):
-    """a node as caller (None when it may not see it); kinds: only facts whose body.kind is one of them, newest 200"""
+    """a node as caller (None when it may not see it); kinds: only facts whose body.kind is one of them, newest 200. A read refused for now
+    (errors.for_now) raises: it does not say that the node is not there."""
     q = {"facts_limit": ["200"], "fact_kinds": [",".join(kinds)]} if kinds else None
     try: return get_node(caller, str(nid), q)
-    except errors.Fail: return None
+    except errors.Fail as f:
+        errors.raise_busy(f)
+        return None

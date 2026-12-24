@@ -16,6 +16,7 @@ from core.api.runs import chain as runs_chain
 from core.api.runs import claim
 from core.api.runs import figures
 from core.api.runs import loading
+from core.api.runs import outcomes
 from core.api.runs import state as runs_state
 from core.api.runs import steps as runs_steps
 from core.api.runs import triggers
@@ -37,6 +38,10 @@ def lease(queue):
 
 
 NOT_OURS = ("23514", "42501")     # core_renew's refusals: done, or another's lease; not to be seen any more
+
+
+class NotBegun(Exception):
+    """the core was busy before the run's first step: nothing of it is written or sent, so it may be tried again"""
 
 
 class Kept:
@@ -119,7 +124,9 @@ class Queue:
         with s.claim_lk:
             if s.waiting >= runs_state.HELD_MAX: return None   # bounded, so few leases are held unrun
             try: c = claim.claim(s.wid, lease(s.queue))
-            except errors.Fail as f: raise RuntimeError("claim: %s %s" % (f.status, f)) from f
+            except errors.Fail as f:
+                if getattr(f, "claimed", None): s.give_back([f.claimed])   # claimed, and its item not read now
+                raise RuntimeError("claim: %s %s" % (f.status, f)) from f
             if not c: return None
             with runs_state.CL: runs_state.C["claims"] += 1; runs_state.SEEN["claim_at"] = clock.now_text()
             b = records_nodes.body_of(c); inp = b.get("input") if isinstance(b.get("input"), dict) else {}
@@ -150,6 +157,7 @@ class Queue:
         while c is not None:
             try:
                 with Kept(s.wid, c): s.run_one(c)
+            except NotBegun: s.give_back([c])   # the process is stopping: another one runs it
             except Exception:
                 with runs_state.CL: figures.PHASES["work"] += 1; runs_state.C["errors"] += 1
                 print("worker: an item's run or done failed (counted); its lease runs out and it is claimed again", flush=True); traceback.print_exc()
@@ -165,22 +173,37 @@ class Queue:
             if c is not None: s.kick()   # room under HELD_MAX again: a runner claims on
 
     def run_one(s, c):
-        """One claimed item: guard, run, done. An unexpected error ends the item as failed, so no item is claimed and failed for ever."""
+        """One claimed item. While the core is busy and no step of the run has begun, it is tried again after each pause of BUSY_WAITS, by
+        the runner that has its key, so the items of one key keep their order; after the last pause it is filed as failed. Once the lease
+        is lost it is left to the run that has the item now, which files what happened."""
+        for wait in runs_state.BUSY_WAITS:
+            try: return s.run_once(c)
+            except NotBegun:
+                runs_state.bump("retried")
+                if not s.pause(wait): raise
+                if runs_steps.lease_lost(): return
+        s.run_once(c, last=True)
+
+    def pause(s, wait):
+        """Sleeps wait seconds, unless the process stops -> False when it stops."""
+        till = time.monotonic() + wait
+        while time.monotonic() < till and not s.stop: time.sleep(0.1)
+        return not s.stop
+
+    def run_once(s, c, last=False):
+        """One claimed item: guard, run, done. An unexpected error ends the item as failed, so no item is claimed and failed for ever. The
+        core busy before the first step: NotBegun, unless this is the last try."""
         context.AGENT.v = "worker"
         item, lease = c["item"], c["lease"]
         # for the run fact (last_run)
         context.LOCAL.started, context.LOCAL.writes, context.LOCAL.applied, context.LOCAL.run_as, context.LOCAL.item, context.LOCAL.auto = clock.now_text(), 0, 0, None, item, None
         context.LOCAL.eff = context.LOCAL.hands = None; context.LOCAL.fact_source = ""   # a run's own state, per thread, fresh for each item
+        cause_of = lambda b: runs_chain.item_cause(b.get("automation") or item, b.get("automation_rev"), item, b.get("depth"), chain=b.get("chain"))
+        ib = records_nodes.body_of(c) if c.get("body") else {}; cause = cause_of(ib)   # as claimed, until it is read
         try:
-            it = records_nodes.node_or_none(s.op, item); ib = records_nodes.body_of(it) if it else {}
-            if it and item in s.open_ev:
-                try: t = datetime.datetime.fromisoformat(str(it.get("at")).replace("Z", "+00:00")).timestamp()
-                except (TypeError, ValueError): t = None
-                if t:
-                    with runs_state.CL:
-                        if item in s.open_ev: s.open_ev[item] = t
-            cause = runs_chain.item_cause(ib.get("automation") or item, ib.get("automation_rev"), item, ib.get("depth"), chain=ib.get("chain"))
             try:
+                it = records_nodes.node_or_none(s.op, item); ib = records_nodes.body_of(it) if it else {}; cause = cause_of(ib)
+                if it: s.aged(item, it.get("at"))
                 why = s.guard(it, ib)
                 if why:
                     runs_state.bump("refused"); res = {"refused": why}
@@ -191,12 +214,32 @@ class Queue:
                 else:
                     res = s.run(item, ib)
             except Exception as e:
-                runs_state.bump("errors"); runs_state.bump("failed"); traceback.print_exc(); res = {"failed": "internal error (%s)" % type(e).__name__}
+                busy = isinstance(e, errors.Fail) and errors.for_now(e)
+                if busy and not (last or item in s.begun): raise NotBegun from e
+                runs_state.bump("errors"); runs_state.bump("failed"); traceback.print_exc()
+                res = {"failed": outcomes.BUSY % e.status if busy else "internal error (%s)" % type(e).__name__}
                 # with the lease lost, the run that holds the item now files what happened
                 if str(ib.get("automation")) in s.autos and not runs_steps.lease_lost():
                     s.last_run(str(ib["automation"]), ib, item, "failed", res["failed"], None, cause)
-            claim.done(s.wid, {"item": item, "lease": lease, "result": res})
-        finally: context.LOCAL.auto = context.LOCAL.eff = context.LOCAL.hands = None
+            s.done(item, lease, res)
+        finally: context.LOCAL.auto = context.LOCAL.eff = context.LOCAL.hands = None; s.begun.discard(item)
+
+    def done(s, item, lease, res):
+        """The item's end. Refused for now, it is tried again after each pause of BUSY_WAITS while the lease is this run's: an item left
+        open is claimed again and its whole run made again."""
+        a = {"item": item, "lease": lease, "result": res}
+        for wait in runs_state.BUSY_WAITS:
+            try: return claim.done(s.wid, a)
+            except errors.Fail as f:
+                if not errors.for_now(f) or runs_steps.lease_lost() or not s.pause(wait): raise
+        return claim.done(s.wid, a)
+
+    def aged(s, item, at):
+        """An open event item's age counts from when its node was made (/readyz)."""
+        try: t = datetime.datetime.fromisoformat(str(at).replace("Z", "+00:00")).timestamp()
+        except (TypeError, ValueError): return
+        with runs_state.CL:
+            if item in s.open_ev: s.open_ev[item] = t
 
     def give_back(s, items, until=None):
         """Each claimed item not started goes back to the queue (core_release: its lease ends at once), so another worker claims it without
@@ -250,9 +293,8 @@ class Queue:
                 with s.claim_lk: c = claim.claim(s.wid, dict(lease(s.queue), seconds=1), dry=True)
                 h = None
                 if c and not language_triggers.is_slot(records_nodes.body_of(c).get("trigger")):
-                    it = records_nodes.node_or_none(s.op, c["item"]) or {}
-                    try: h = datetime.datetime.fromisoformat(str(it.get("at")).replace("Z", "+00:00")).timestamp()
-                    except (TypeError, ValueError): h = time.time()
+                    try: h = datetime.datetime.fromisoformat(str((records_nodes.node_or_none(s.op, c["item"]) or {}).get("at")).replace("Z", "+00:00")).timestamp()
+                    except (TypeError, ValueError, errors.Fail): h = time.time()   # it waits, whenever it was made
                 s.head = h
             except Exception as e:
                 runs_state.bump("errors"); print("worker: the queue's head was not read (%s)" % type(e).__name__, flush=True); s.head = None
@@ -264,7 +306,7 @@ class Queue:
         """Called when declared rights were added: each item an automation refused for that reason word (RIGHTS_WORD) is queued once more
         under a new key, its trigger plus /again-<generation>, with its own input and depth. The run checks everything again, as any run
         does. The items are found by each automation's newest run facts. -> how many"""
-        runs_state.AGAIN[0] += 1; n = 0
+        gen, n = runs_state.AGAIN[0] + 1, 0   # the count goes on once every item is queued: a pass done again uses the same keys
         for aid, a in list(s.autos.items()):
             last = {}   # per trigger node: the run of its newest event, whose input is still current
             for f in (records_nodes.node_or_none(s.op, aid, ["run"]) or {}).get("facts", []):
@@ -287,6 +329,7 @@ class Queue:
                 # never this one.
                 if any(isinstance(f.get("id"), int) and f["id"] > ev for f in fs): continue
                 ch = ib.get("chain") if runs_chain.valid_chain(ib.get("chain")) else s.fresh("again:%s" % it, s.op)
-                s.enqueue(a, "%s/again-%d-%d" % (ib["trigger"], runs_state.AGAIN[1], runs_state.AGAIN[0]), ib.get("input") or {}, ib.get("depth") or 1, ch); n += 1
+                s.enqueue(a, "%s/again-%d-%d" % (ib["trigger"], runs_state.AGAIN[1], gen), ib.get("input") or {}, ib.get("depth") or 1, ch); n += 1
+        runs_state.AGAIN[0] = gen
         if n: print("again: %d refused items queued once more (%s)" % (n, word), flush=True)
         return n

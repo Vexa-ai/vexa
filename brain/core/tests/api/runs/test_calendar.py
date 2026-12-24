@@ -57,7 +57,7 @@ class Store:
         return copy.deepcopy(s.n[nid])
     def walk(s, caller, q):
         s.walks.append((caller, q))
-        if s.walk_fail: raise Fail(503)
+        if s.walk_fail: raise Fail(403)
         return {"results": [{"id": i, "depth": 1} for i in s.scope if not (caller == ME and i in s.hidden)]}
     def write(s, caller, ops, pre=None, post=None):
         s.writes.append((caller, ops))
@@ -217,7 +217,7 @@ GRP = u(60); SP = Store(); S.get_node = SP.get_node
 MEMBER_OF = [GRP]
 def sp_walk(caller, q):
     SP.walks.append((caller, q))
-    if SP.walk_fail: raise Fail(503)
+    if SP.walk_fail: raise Fail(403)
     if q["node"] == [caller]: raise Fail(404)   # as live: an Identity's own node is the operator's alone, so a walk from it is 404
     return {"results": [{"id": i, "depth": 1} for i in SP.scope if not (caller == ME and i in SP.hidden)]}
 S.reads.walk = sp_walk
@@ -543,7 +543,7 @@ check("again: another reason word queues only its own", wa.again("hop refused") 
 # declared_pass (connections.py): a pass with a refused identity is not marked applied, so the next tick runs it again
 _na, _ra = grants.new_account, grants.rights_all
 try:
-    grants.DECLARED[0] = None; grants.new_account = lambda: ({"key": "items", "body": {"kind": "Collection"}, "rights": [{"group": "g", "kind": "change"}]},)
+    grants.DECLARED[0] = None; grants.new_account = lambda **_k: ({"key": "items", "body": {"kind": "Collection"}, "rights": [{"group": "g", "kind": "change"}]},)
     R_ = [{"people": 2, "added": 1, "failed": 1}, {"people": 2, "added": 1, "failed": 0}]; calls = []
     grants.rights_all = lambda es: calls.append(1) or R_[len(calls) - 1]
     grants.declared_pass(); grants.declared_pass(); r3 = grants.declared_pass()

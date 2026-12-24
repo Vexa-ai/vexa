@@ -48,6 +48,7 @@ class World:
         s.answers, s.sent, s.ran, s.facts = list(answers), [], [], []
         s.seen = seen or {BOT: {NOTE, HIDDEN}, ANA: {NOTE}}
         s.granted, s.audience, s.on, s.context = granted, audience, on, context or {}
+        s.away = 0   # how many reads as the person are refused for now, once a tool ran
 
     def open(s, request, timeout):
         s.sent.append(json.loads(request.data)); a = s.answers.pop(0)
@@ -64,6 +65,7 @@ class World:
 
     def node(s, who, x, *_):
         if x == ITEM: return {"id": ITEM, "at": "2030-01-01T00:00:00+00:00"}
+        if s.ran and who == ANA and s.away: s.away -= 1; raise errors.Fail(503, "busy, retry")
         return {"id": x} if x in s.seen.get(who, ()) else None
 
     def check_grant(s, person, connection, call, me):
@@ -144,6 +146,8 @@ C.add("nothing of the check stays on the thread", not hasattr(agent_step.context
 
 w = World([said(call=use("set_summary", id=HIDDEN)), said("Done.")]); w.run()
 C.add("what a write answers is told only when the person may see it", w.told() == {"done": True}, w.told())
+w = World([said(call=use("read_note", id=NOTE)), said("Done.")]); w.away = 1; got = w.run()
+C.add("what the person is not known to see now is not told, and the run goes on", got == "Done." and "may not see" in w.told().get("error", ""), (got, w.told()))
 w = World([said(call=use("read_note", id="refused")), said("Done.")]); w.run()
 C.add("a tool's refusal is told without its words", w.told() == {"error": "the tool refused", "status": 409}, w.told())
 

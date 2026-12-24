@@ -11,6 +11,7 @@ from core.api.connections import calls
 from core.api.connections import grants
 from core.api.connections import names
 from core.api.connections import reader
+from core.api.request import errors
 from core.api.request import time_bound
 
 # ---- the owner's relay doors: a caller's own words from a Connection, passed through and never stored --
@@ -56,10 +57,11 @@ def own_limits(v):
 
 
 def own_settings():
-    """first_grant plus its own_calls and own_limits, or None (the doors answer "no such path")"""
+    """first_grant plus its own_calls and own_limits, or None (the doors answer "no such path"). Declarations that could not be read now
+    raise (503): read first, so first_grant reads the same ones."""
+    v = calls.declared_now().get("account.first_grant") or {}
     d = grants.first_grant()
     if not d: return None
-    v = calls.declared().get("account.first_grant") or {}
     return dict(d, own_calls=own_calls(v.get("own_calls")), own_limits=own_limits(v.get("own_limits")))
 
 
@@ -158,7 +160,9 @@ def own_stream(h, me, d, call, args, lim):
             h.wfile.write(ev.encode()); h.wfile.flush()
             if time.monotonic() - checked >= OWN_RECHECK_S:
                 checked = time.monotonic()
-                if broker.door_grant(me, d["connection"], d["automation"], d["broker"], call)[1]: break   # the Grant ended: so does the stream
+                try: ended = broker.door_grant(me, d["connection"], d["automation"], d["broker"], call)[1]
+                except errors.Fail: ended = True   # not read now: taken as gone, inside the open answer
+                if ended: break   # the Grant ended: so does the stream
     except (OSError, ValueError): pass
     finally:
         try: r.close()

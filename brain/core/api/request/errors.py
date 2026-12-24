@@ -9,6 +9,16 @@ class Fail(Exception):
     def __init__(s, status, msg, **extra): s.status, s.msg, s.extra = status, msg, extra
 
 
+def for_now(f):
+    """a refusal that says nothing about the record itself: the database was busy, or the read was cut off at its bound"""
+    return getattr(f, "status", None) == 503
+
+
+def raise_busy(f):
+    """in an except: raises f again when it is a refusal for now, which the lines after it would take for an answer about the record"""
+    if for_now(f): raise f
+
+
 HEXISH = re.compile(r"[0-9A-Fa-f-]+")
 
 

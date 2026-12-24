@@ -42,6 +42,7 @@ def act(caller, ops, cause=None, pre=None):
     hands = getattr(context.LOCAL, "hands", None) if own else None
     if hands: context.AGENT.validate_effects = hands.later   # a model spoke in this run (agent_step.py)
     try: r = batch.write(caller, ops, pre=pre or (_same_tx if cause else None))
+    except errors.Fail as f: f.of_write = True; raise
     finally:
         context.LOCAL.cause = None
         if hands: del context.AGENT.validate_effects
@@ -60,6 +61,31 @@ LOST = "the item's lease ran out or another worker holds it"
 def lease_lost():
     """this run no longer holds its item (queue.py, Kept): another run of the item may be going on, so this one writes nothing more"""
     return bool(getattr(getattr(context.LOCAL, "kept", None), "lost", False))
+
+
+def patient(read):
+    """read(), tried again after a pause while the core refuses it for now"""
+    for wait in runs_state.BUSY_WAITS[:runs_state.BUSY_STEP]:
+        try: return read()
+        except errors.Fail as f:
+            if not errors.for_now(f) or lease_lost(): raise
+        time.sleep(wait)
+    return read()
+
+
+def read_again(f, waits, kept, back):
+    """Whether a step that f stopped is run again now, after the next pause of waits: a read of it was refused for now, and nothing of it is
+    kept or sent (kept, and a copy of its ctx, back)"""
+    if not kept or back is None or not errors.for_now(f) or getattr(f, "of_write", False) or lease_lost(): return False
+    wait = next(waits, None)
+    if wait is None: return False
+    time.sleep(wait); return True
+
+
+def refused_how(f):
+    """the reason of a step the core refused: a read refused for now is not called a refused write"""
+    busy = errors.for_now(f) and not getattr(f, "of_write", False)
+    return (outcomes.BUSY if busy else "the core refused the write (%d)") % f.status
 
 
 def applied(ops, r):
@@ -235,6 +261,7 @@ class Steps:
                 if inp.get("next") is not None: loading.record(s.wid, item, {"op": "fanout-next-stopped", "why": "when"}, cause)
                 return {"ok": True, "when": False}
         except (outcomes.Refused, errors.Fail) as e:
+            errors.raise_busy(e)
             runs_state.bump("refused"); s.last_run(aid, ib, item, "refused", e, None, cause); return {"refused": str(e)}
         state, reason, at = "done", None, None
         steps = list(enumerate(ab["steps"]))
@@ -245,32 +272,36 @@ class Steps:
                 runs_state.bump("refused"); s.last_run(aid, ib, item, "refused", why, None, cause); return {"refused": why}
             ctx["next"], ctx["next_after"] = pg, pg["after"]
             steps = [x for x in steps[:pg["step"]] if x[1].get("action") == "require"] + [steps[pg["step"]]]   # with its guards again
+        s.begun.add(item)   # from here on the run does not start over (queue.py, run_one)
         for i, st in steps:
             if lease_lost(): break
-            retried = False
+            retried = False; waits = iter(runs_state.BUSY_WAITS[:runs_state.BUSY_STEP])
             while True:
                 # A step whose edit is refused 409 stale_revision (another write to its target landed between the step's read and its write)
                 # is run again once. That is safe because nothing of it took effect: one act() is one transaction, so the refused batch
                 # rolled back whole, and the step is run again only when no write at all committed during this try (LOCAL.commits unchanged)
                 # and the step sends nothing outside. It starts from a deep copy of ctx taken before the first try, the chain's fingerprints
                 # included, so it reads as the first try did and the same write is not mistaken for a loop. A second 409 refuses the run,
-                # with the reason word "conflict".
-                if not retried:   # a ctx that cannot be copied: the step is not run again, and a 409 is a "conflict"
-                    try: back = deepcopy(ctx) if st.get("action") not in outcomes.OUTSIDE else None
-                    except Exception: back = None
+                # with the reason word "conflict". A step whose read was refused for now is run again in the same way, after a pause each
+                # time; a write refused for now is not. A ctx that cannot be copied: the step is not run again, and a 409 is a "conflict".
+                try: back = deepcopy(ctx) if st.get("action") not in outcomes.OUTSIDE else None
+                except Exception: back = None
                 commits = getattr(context.LOCAL, "commits", 0)
                 try: s.step(i, st, ctx, ab, aid, item, cause)
                 except outcomes.NothingDone as e: state, reason, at = "done", str(e), i   # a condition not met: the run stops here, ok
                 except outcomes.Refused as e: state, reason, at = "refused", str(e), i
                 except outcomes.Failed as e: state, reason, at = "failed", str(e), i
                 except errors.Fail as f:
-                    if outcomes.stale(f) and getattr(context.LOCAL, "commits", 0) == commits and st.get("action") not in outcomes.OUTSIDE:
+                    kept = getattr(context.LOCAL, "commits", 0) == commits and st.get("action") not in outcomes.OUTSIDE
+                    if read_again(f, waits, kept, back):
+                        ctx.clear(); ctx.update(back); runs_state.bump("retried"); continue
+                    if kept and outcomes.stale(f):
                         if not retried and back is not None:
                             retried = True; ctx.clear(); ctx.update(back); runs_state.bump("retried"); continue
                         state, reason, at = "refused", outcomes.STALE, i
                     else:
                         ctx["_core_status"] = f.status
-                        state, reason, at = ("failed" if f.status in (503,) or f.status >= 500 else "refused"), "the core refused the write (%d)" % f.status, i
+                        state, reason, at = ("failed" if f.status in (503,) or f.status >= 500 else "refused"), refused_how(f), i
                 break
             if reason is not None: break
         if lease_lost():   # the run that holds the item now files what happened
@@ -294,11 +325,13 @@ class Steps:
 
     def trigger_fact(s, me, node, event, hook=False):
         """(the body of fact `event` on `node`, who wrote it), read as run_as (me); (None, None) when it may not see the fact or the fact is
-        not there. hook: the fact must be a hook fact by the hook writer's identity, under its source prefix. fire() checks that, and so
-        does every run, so an item written by hand never stands in for one."""
+        not there; a read refused for now raises. hook: the fact must be a hook fact by the hook writer's identity, under its source prefix.
+        fire() checks that, and so does every run, so an item written by hand never stands in for one."""
         if not forms.is_int(event) or event < 1: return None, None
         try: n = records_nodes.get_node(me, str(node), {"facts_before": [str(event + 1)], "facts_limit": ["1"]})
-        except errors.Fail: return None, None
+        except errors.Fail as x:
+            errors.raise_busy(x)
+            return None, None
         f = (n.get("facts") or [None])[0]
         if not (isinstance(f, dict) and f.get("id") == event and isinstance(f.get("body"), dict)): return None, None
         if hook and not (s.from_hook(f.get("source"), f.get("by")) and f["body"].get("kind") == "hook"): return None, None

@@ -35,7 +35,7 @@ NAMES = {
         "records/writers": "op_writer vouches holds joined_into op_member",
         "server/routes": "V1",
     },
-    "connections": {"connections/grants": "new_account", "connections/calls": "declared"},
+    "connections": {"connections/grants": "new_account", "connections/calls": "declared declared=declared_now"},
     "flow": {"records/changes": "mark top window stream", "runs/claim": "claim done release"},
     "limits": {"records/limits": "KEY read"},
     "listen": {"records/listener": "dsn ensure L Listener Waiter"},

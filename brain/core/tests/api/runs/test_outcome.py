@@ -5,7 +5,7 @@ that moved on is 409 stale_revision):
                   error and no on_fail: Shell's lastRead counts it ok; an every under an hour still files it only on an ok flip or the
                   first run of the hour.
   one retry       a step whose edit is refused 409 stale_revision is read and run again once: once -> done; twice -> refused, reason
-                  word "conflict"; any other refusal (a 503, a 409 that is not stale_revision) is never retried.
+                  word "conflict"; any other refused write (a 503, a 409 that is not stale_revision) is never retried.
 
   python3 core/tests/api/runs/test_outcome.py"""
 

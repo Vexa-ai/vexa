@@ -28,10 +28,11 @@ def door_settings():
     nodes are filed in. service: the service name binding.field reads (<service>_user); writers: the id of the Group whose
     members write the nodes a reader reads (of the kind `kind`); reader_calls: the calls a reader who is not the owner may make (at most 16),
     each {call: {arg: field}} with 1 to 8 bindings: the call's args, all of them, are the node's own body fields (reader_args). A list of
-    names, or a call that binds nothing, is not a door setting."""
+    names, or a call that binds nothing, is not a door setting. Declarations that could not be read now raise (503): read first, so
+    first_grant reads the same ones."""
+    v = calls.declared_now().get("account.first_grant") or {}
     d = grants.first_grant()
     if not d: return None
-    v = calls.declared().get("account.first_grant") or {}
     svc, wr, rc, kd, ck = v.get("service"), v.get("writers"), v.get("reader_calls"), v.get("kind"), v.get("collection")
     if not (isinstance(ck, str) and re.fullmatch(grants.ENTRY_KEY, ck) and isinstance(kd, str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", kd) and isinstance(svc, str) and signin_binding.SERVICE.fullmatch(svc) and isinstance(wr, str) and re.fullmatch(names.UUID, wr)
             and reader_calls_ok(rc)): return None

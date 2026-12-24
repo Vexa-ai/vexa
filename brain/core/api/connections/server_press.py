@@ -56,8 +56,9 @@ TARGETS = """SELECT l.src::text, l.by::text, n.by::text, n.body FROM link l JOIN
 
 def server_presses():
     """the declared server presses (the declaration press.server), or None (off): {role, group, link, kind, request,
-    key, target, hosts, window?, presses: {name: {call, title, text, label, fixed?, number?}}}; a malformed press is left out (404)"""
-    v = calls.declared().get("press.server")
+    key, target, hosts, window?, presses: {name: {call, title, text, label, fixed?, number?}}}; a malformed press is left out (404).
+    Declarations that could not be read now raise (503), and are not "off"."""
+    v = calls.declared_now().get("press.server")
     if not isinstance(v, dict): return None
     role, grp, link, kind, req, key, tf, hosts = (v.get(k) for k in ("role", "group", "link", "kind", "request", "key", "target", "hosts"))
     window = v.get("window", 600)

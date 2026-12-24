@@ -29,7 +29,10 @@ def claim(caller, a, rid=None, dry=False):
     try: r = requests.once(caller, took, rid, dry, a)
     except psycopg.Error as e: raise errors.db_fail(e, caller, [qn]) from e
     if not r: return None
-    item = records_nodes.get_node(caller, r["item"])
+    try: item = records_nodes.get_node(caller, r["item"])
+    except errors.Fail as f:
+        if errors.for_now(f) and not dry: f.claimed = r   # not read now: the caller gives it back at once, not left unrun for its lease
+        raise
     return dict(r, body=item["body"], rev=item["rev"])
 
 
