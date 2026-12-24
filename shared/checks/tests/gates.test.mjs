@@ -364,6 +364,13 @@ test("image-licenses RED: an undeclared base in a service Dockerfile reds, ARG d
   assert.match(r.out, /undeclared pinned image "somevendor\/unaudited:1\.2" in meetings\/identity\/Dockerfile/);
 });
 
+test("image-licenses RED: an undeclared base in the dashboard's Dockerfile reds, though its folder is gate-ignored", () => {
+  const f = "meetings/clients/dashboard/Dockerfile";
+  const r = withEdited(f, /^FROM node:\S+ AS runner$/m, "FROM somevendor/unaudited:1.2 AS runner", () => runGate("image-licenses"));
+  assert.equal(r.green, false, "the dashboard's base was not read");
+  assert.match(r.out, /undeclared pinned image "somevendor\/unaudited:1\.2" in meetings\/clients\/dashboard\/Dockerfile/);
+});
+
 test("image-licenses RED: an undeclared image a deploy script runs reds", () => {
   const f = "meetings/shared/deploy/storage/migrate-from-minio.sh";
   const r = withEdited(f, 'docker rm -f "$tmp" >/dev/null 2>&1',
@@ -378,7 +385,6 @@ test("pinned images: the list carries every surface, and an image built here is 
   for (const ref of ["nginx:alpine", "python:3.12-slim", "versity/versitygw", "valkey/valkey"])
     assert(refs.some((r) => r.startsWith(ref)), `${ref} is missing from the pinned list`);
   assert(!refs.some((r) => r.startsWith("mock-bot")), "mock-bot:dev is built by this repository, not pulled");
-  assert(!refs.some((r) => r.startsWith("node:20-alpine")), "the gate-ignored dashboard's base was read");
 });
 
 // ── D-3 · D-4 · D-5: how every Dockerfile gets its bytes ───────────────────────────────────────
