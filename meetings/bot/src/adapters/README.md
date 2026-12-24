@@ -10,6 +10,8 @@ orchestrator (`../orchestrator/ports.ts`). `../wiring/` builds them.
 | `acts-redis.ts` | Commands from the user: subscribes to the meeting's channel and passes on those the contract knows. |
 | `voice-note-redis.ts` | The audio of a voice note, read from its stream. |
 | `livekit-room.ts` | The room of a call that has no meeting page. |
+| `livekit-guarded.ts` | The way to a user's own LiveKit server: checked addresses only, no redirects. |
+| `livekit-signal-filter.ts` | Takes the addresses such a server may not name out of its messages. |
 | `redis-client.ts` | The one way to open a long-lived Redis connection. |
 | `redis-lazy-connect.ts` | Connects on first use, once, however many callers ask at the same time. |
 | `redis-session-end.ts` | When a Redis client stops reconnecting: a finished bot's Redis user no longer exists. |

@@ -1,6 +1,6 @@
 # orchestrator/call
 
-A Vexa call: the bot is a hidden listener in a LiveKit room, with no page and no admission, and every
+A Vexa call: the bot only listens in a LiveKit room, with no page and no admission, and every
 participant's audio track is its own transcript channel.
 
 | File | Why it exists |

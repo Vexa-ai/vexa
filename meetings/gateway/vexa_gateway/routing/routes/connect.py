@@ -1,4 +1,4 @@
-"""``POST /connect``: the one route forwarded with no key.
+"""``POST /connect``, and the door for a route forwarded with no key (a call's guests use it too, ``calls.py``).
 
 A sign-in verified elsewhere is exchanged for its Vexa user and that user's key. The ID token in the body is
 the only credential, and Identity verifies it. So there is no caller to admit: the gateway caps the body and
@@ -26,7 +26,7 @@ CONNECT_BURST = 10                      # calls an address may make at once
 CONNECT_REFILL_PER_SEC = 10 / 60        # and how fast they come back
 CONNECT_MAX_ADDRESSES = 10000           # addresses remembered; rotating addresses cannot grow memory
 
-#: This route takes no key, so one a client sends anyway goes no further.
+#: Such a route takes no key, so one a client sends anyway goes no further.
 _NOT_FORWARDED = CONNECTION_HEADERS | {"x-api-key", "authorization", "cookie"}
 
 
@@ -65,16 +65,28 @@ class AddressCap:
 def register(app: FastAPI, downstream: DownstreamClient, identity_url: str,
              limiter: Optional[AddressCap] = None) -> None:
     """Register ``POST /connect``. ``limiter`` is anything with ``allow(address)``."""
-    limiter = limiter if limiter is not None else AddressCap()
-    address_of = _AddressReader()
-    url = f"{identity_url}/connect"
+    door = KeylessDoor(downstream, limiter if limiter is not None else AddressCap())
 
     @app.post("/connect")
     async def connect(request: Request):
+        return await door.forward(request, f"{identity_url}/connect")
+
+
+class KeylessDoor:
+    """Forwards a POST whose body is its only credential, and which its service verifies. `limiter` is anything
+    with ``allow(address)``."""
+
+    def __init__(self, downstream: DownstreamClient, limiter) -> None:
+        self._downstream = downstream
+        self._limiter = limiter
+        self._address_of = _AddressReader()
+
+    async def forward(self, request: Request, url: str, *, counted_for: Optional[str] = None) -> Response:
+        """``counted_for``: whom the call is counted for, when not for the address it comes from."""
         declared = request.headers.get("content-length")
         if declared is not None and declared.isdigit() and int(declared) > CONNECT_MAX_BODY_BYTES:
             return _too_large()
-        if not limiter.allow(address_of(request)):
+        if not self._limiter.allow(counted_for or self._address_of(request)):
             return _refused(429, "Rate limit exceeded", {"Retry-After": "6"})
         content = await _capped_body(request)
         if content is None:
@@ -86,7 +98,7 @@ def register(app: FastAPI, downstream: DownstreamClient, identity_url: str,
                    if name.lower() not in _NOT_FORWARDED and not is_authority_header(name)}
         headers[TRACE_HEADER] = get_trace_id() or ""
         try:
-            answer = await downstream.request("POST", url, headers=headers, content=content)
+            answer = await self._downstream.request("POST", url, headers=headers, content=content)
         except (httpx.InvalidURL, httpx.RequestError) as error:
             return fault_response(url, error)
         log_event("downstream_forwarded", audience="system", level="debug", span="proxy",

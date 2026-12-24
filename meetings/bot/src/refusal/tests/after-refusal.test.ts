@@ -7,7 +7,7 @@ import { createGmeetBotPipeline } from '../../transcription/lanes/per-channel.js
 import type { Invocation } from '../../config/index.js';
 import type { Transcribe } from '../../transcription/index.js';
 import type { TranscriptSink } from '../../orchestrator/ports.js';
-import { recordingUntilRefused, transcribeUntilRefused } from '../after-refusal.js';
+import { feedUntilRefused, recordingUntilRefused, transcribeUntilRefused } from '../after-refusal.js';
 import { createRefusalGate } from '../gate.js';
 
 let failed = 0;
@@ -47,6 +47,54 @@ const answer = (text: string): Awaited<ReturnType<Transcribe>> => ({ text, langu
   await lane.stop();
   check('the lane held speech when the gate closed', before === 0, `sent ${before}`);
   check('the final pass sends and publishes none of it', sent.length === 0 && published.length === 0, JSON.stringify({ sent, published }));
+}
+{
+  // One of two people is left out in the middle of a sentence; the other goes on.
+  const gate = createRefusalGate();
+  const sent: string[] = [], shown = new Map<string, string>(), published: string[] = [];
+  /** Tells whose sound was sent by how loud it is. */
+  const whose = (pcm: Float32Array) => (pcm.some((v) => Math.abs(v) > 0.4) ? 'ada' : 'lin');
+  let waiting: (() => void)[] = [];
+  let slow = true;
+  const transcribe = transcribeUntilRefused(async (pcm, _prompt, hint) => {
+    if (slow) await new Promise<void>((r) => waiting.push(r));
+    if (hint?.wanted?.() === false) return answer('');
+    sent.push(whose(pcm));
+    return { ...answer(`${whose(pcm)} words`), segments: [{ start: 0, end: pcm.length / 16000, text: `${whose(pcm)} words` }] } as never;
+  }, gate);
+  const sink = {
+    publish: async (s: { segment_id: string; text: string; completed?: boolean }) => { published.push(s.text); shown.set(s.segment_id, s.text); },
+    retract: async (s: { segment_id: string }) => { shown.delete(s.segment_id); },
+  } as unknown as TranscriptSink;
+  const lane = createGmeetBotPipeline(transcribe, sink);
+  feedUntilRefused(gate, lane);
+  await lane.start();
+  let t = Date.now();
+  const say = (key: string, seconds: number) => {
+    const [channel, loud] = key === 'ada' ? [0, 0.6] : [1, 0.2];
+    for (let i = 0; i < seconds * 10; i++) {
+      gate.offer({ channel, name: key, key, nameSource: 'platform', tsMs: t + i * 100,
+        pcm: Float32Array.from({ length: 1600 }, (_, n) => loud * Math.sin(n / 5)) } as never);
+    }
+  };
+  const settle = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  say('ada', 8); say('lin', 8);
+  await settle(2500);
+  check('both have a request under way', waiting.length >= 2, String(waiting.length));
+  gate.leaveOut('ada');
+  slow = false;
+  for (const go of waiting.splice(0)) go();
+  t += 8000;
+  say('ada', 4); say('lin', 4);
+  await settle(2500);
+  check('nothing of the person left out is sent or published', !sent.includes('ada') && !published.some((x) => x.includes('ada')), JSON.stringify({ sent, published }));
+  gate.letBackIn('ada');
+  t += 4000;
+  say('ada', 6);
+  await settle(2500);
+  await lane.stop();
+  check('the other person is transcribed all along', sent.includes('lin') && published.some((x) => x.includes('lin')), JSON.stringify({ sent, published }));
+  check('back in, they are transcribed again', sent.includes('ada') && published.some((x) => x.includes('ada')), JSON.stringify({ sent, published }));
 }
 {
   const uploads: [number, boolean, number][] = [];

@@ -8,7 +8,7 @@ So each domain declares its own routes beside its service, in a `routes.v1.json`
 as the `mcp.tools.v1` manifests and for the same reason: the domain that owns the door behind a
 route is the only one that can say what the route is and what it costs.
 
-    meetings/meeting-api/routes.v1.json                   46 rows
+    meetings/meeting-api/routes.v1.json                   76 rows
     meetings/identity/routes.v1.json                   12
     meetings/clients/mcp/vexa_mcp/routes.v1.json      12
     meetings/gateway/account/routes.v1.json   the hosted account door   ← present only where its URL is set

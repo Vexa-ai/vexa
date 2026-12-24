@@ -60,5 +60,24 @@ const frame = (tsMs: number): Frame => ({ channel: 1, name: 'Ada', nameSource: '
   check('who asks to be told after the gate closed is told at once', late === 1);
   check('a closed gate does not open again', got.join() === '2' && gate.state === 'closed');
 }
+{
+  const gate = createRefusalGate();
+  const got: string[] = [];
+  let told = 0;
+  gate.onPass((f) => got.push(f.key ?? '?'));
+  gate.onRefusal(() => { told++; });
+  const from = (key?: string) => gate.offer({ channel: 1, key, pcm: new Float32Array(1), tsMs: 1, nameSource: 'platform' as const });
+  from('ada'); from('lin'); from();
+  gate.leaveOut('ada'); gate.leaveOut('ada');
+  from('ada'); from('lin'); from();
+  check('one person left out: the others pass, and sound that does not say whose it is no longer does', got.join() === 'ada,lin,?,lin', got.join());
+  check('it is told once, and names who has to go', told === 1 && gate.isOut({ key: 'ada' }) && !gate.isOut({ key: 'lin' }) && gate.isOut({ channel: 1 }) && gate.state === 'open');
+  gate.letBackIn('ada');
+  from('ada'); from();
+  check('back in, they pass again', got.join() === 'ada,lin,?,lin,ada,?', got.join());
+  gate.closeAll('participant_refused');
+  gate.letBackIn('ada'); from('ada');
+  check('nobody comes back through a closed gate', got.length === 6 && gate.isOut({ key: 'lin' }));
+}
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
 console.log('\nrefusal gate: all passed');

@@ -755,6 +755,17 @@
    "description": "whether the person starting a call may turn its transcription off (POST /bots `transcribe: false`); off ⇒ every call is transcribed and says so"
   },
   {
+   "key": "CALL_OWN_SERVERS",
+   "class": "defaulted",
+   "type": "boolean",
+   "default": "false",
+   "targets": [
+    "compose",
+    "helm"
+   ],
+   "description": "whether a person may save a LiveKit server of their own (PUT /calls/server) and have a room of it transcribed (POST /bots `livekit_room`); off ⇒ both answer 503 own_server_unavailable, and a server saved before can still be read and deleted. Needs the credential broker"
+  },
+  {
    "key": "CALL_TRANSCRIBE_SHARED_SCREEN",
    "class": "defaulted",
    "type": "boolean",

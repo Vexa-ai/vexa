@@ -174,8 +174,9 @@ export function detectedCode(language: unknown): string {
 /** The STT round-trip as the transcription client exposes it. */
 export type SttCall = (pcm: Float32Array, language?: string, prompt?: string, opts?: TranscribeOptions) => Promise<TranscriptionResult>;
 
-/** What the lane says about one request: the speaker's language once settled, and how its answer is judged. */
-export interface LaneHint extends Pick<TranscribeOptions, 'quietVoiceOnly'> { language?: string }
+/** What the lane says about one request: the speaker's language once settled, how its answer is judged, and whether it is
+ *  still wanted. */
+export interface LaneHint extends Pick<TranscribeOptions, 'quietVoiceOnly' | 'wanted'> { language?: string }
 
 export interface LanguageAwareTranscribe {
   (pcm: Float32Array, prompt?: string, hint?: LaneHint): Promise<TranscriptionResult>;
@@ -197,7 +198,7 @@ export function languageAwareTranscribe(
     // Whichever language a request goes out with, a quiet voice's answer is judged as one.
     const task = control.task();
     const stt = (audio: Float32Array, language?: string, context?: string) =>
-      call(audio, language, context, hint?.quietVoiceOnly ? { task, quietVoiceOnly: true } : { task });
+      call(audio, language, context, { task, ...(hint?.quietVoiceOnly ? { quietVoiceOnly: true } : {}), ...(hint?.wanted ? { wanted: hint.wanted } : {}) });
     const setting = control.get();
     const pinned = pinnedLanguage(setting);
     // Auto: the lane's per-speaker pin (detected with agreement) replaces per-window re-detection.

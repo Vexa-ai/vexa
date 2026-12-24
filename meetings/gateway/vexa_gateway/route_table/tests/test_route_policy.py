@@ -255,6 +255,8 @@ def _concrete(path: str) -> str:
     # A `{platform}` segment must name a meeting platform: the edge refuses any other value (422).
     # A bot-account or sign-in session id must be 32 hex (422 otherwise).
     path = path.replace("{session_id}", "0" * 32).replace("{account_id}", "f" * 32)
+    # A call's room is `call-` and 12 hex (422 otherwise).
+    path = path.replace("{room}", "call-0123456789ab")
     return path.replace("{path:path}", "x").replace("{platform}", "google_meet").replace(
         "{", "").replace("}", "").replace(
         "meeting_id", "1").replace("recording_id", "1").replace("media_file_id", "1").replace(

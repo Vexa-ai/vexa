@@ -59,7 +59,7 @@ and the assertion's session is recorded as sent.
 | `human` | a web client's server, for a signed-in person | everything `agent` may, plus store a credential, save an OAuth application, start and complete consent, disconnect, delete |
 | `git` | a Git credential store, for the person in the forwarded `X-Vexa-Identity` | read and write that person's Git credentials (`pat/<person>`, `deploy/user-<person>.*`) and the deploy keys of the shared workspaces among the memberships signed with them (`deploy/ws-<id>.*`), nothing else |
 | `sensors` | flows' sensor pool, for the person whose sensor it is (no `X-Vexa-Identity`; actor `<uid>`) | `POST /api/internal/sensor/calendar-changes` under a live sensor grant that person issued; `POST /api/internal/mail/smtp-credential` (actor `flows-mail`). It cannot issue a grant |
-| `bots` | meeting-api, for a bot (no `X-Vexa-Identity`; actor `user:<id>`, `company` or `meeting-api`) | `POST /api/internal/bot-account`: list, read, save, re-state and delete saved signed-in browser profiles (bot accounts); `POST /api/internal/default-credential` (below) |
+| `bots` | meeting-api, for a bot (no `X-Vexa-Identity`; actor `user:<id>`, `company` or `meeting-api`) | `POST /api/internal/bot-account`: list, read, save, re-state and delete saved signed-in browser profiles (bot accounts); `POST /api/internal/default-credential` and `POST /api/internal/livekit-server` (below) |
 
 ## Default credential (service roles)
 
@@ -68,6 +68,14 @@ role (`git`, `bots`, `sensors`, `signals`; never `agent` or `human`) keeps, per 
 owner's default: **set**, **clear** (with `if_id`: only while it is that id) and **read**. Each role has its own map and sees only
 its own. The broker does not check the id or what a default is for: the calling service owns that meaning and treats a default
 that names nothing usable as none. Every action is audited as `default.<action>`.
+
+## A person's own LiveKit server (role `bots`)
+
+`POST /api/internal/livekit-server` takes a `LiveKitServerRequest` and answers a `LiveKitServerResponse`. One server per person:
+**save** replaces it, **read** shows it without the secret, **delete** destroys every stored version. The secret opens every room
+of that server, so no action answers it: **listen** signs a token here for one room, which hears and publishes nothing and is
+seen among the participants. The caller checks where the address leads before it saves or uses it. Audited as
+`livekit.server.<action>`.
 
 ## Bot accounts (role `bots`)
 

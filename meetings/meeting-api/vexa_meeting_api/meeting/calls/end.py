@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from vexa_meeting_api.meeting.calls.deployment import Calls
 from vexa_meeting_api.meeting.calls.notice import PLATFORM, ended_notice
+from vexa_meeting_api.meeting.calls.seat import account_identity
 from vexa_meeting_api.meeting.calls.start import PreparedCall
 
 
@@ -17,9 +18,10 @@ async def end_call_room(calls: Calls, meeting_row: dict) -> None:
     if not isinstance(meeting_row, dict) or meeting_row.get("platform") != PLATFORM:
         return
     room = _room_of(meeting_row)
-    if not room:
+    if not room.startswith("call-"):      # a room on somebody's own LiveKit server is theirs to end
         return
-    await _mark_ended(calls, room, ended_notice(meeting_row))
+    owner = account_identity(calls.config, room, meeting_row.get("user_id") or 0)
+    await _mark_ended(calls, room, ended_notice(meeting_row, owner=owner))
     if await _nobody_left(calls, room):
         await _delete(calls, room)
 
@@ -27,7 +29,8 @@ async def end_call_room(calls: Calls, meeting_row: dict) -> None:
 async def discard_call(calls: Calls, prepared: PreparedCall) -> None:
     """Remove the room of a call whose meeting never started. Never raises: the room's first-join
     timeout ends it anyway."""
-    await _delete(calls, prepared.native_meeting_id)
+    if prepared.notice is not None:
+        await _delete(calls, prepared.native_meeting_id)
 
 
 def _room_of(meeting_row: dict) -> str:

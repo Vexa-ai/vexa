@@ -180,6 +180,7 @@ CASES = {
 
 #: The routes that show nothing of a meeting row, and what they answer instead.
 _ACCOUNT, _DOOR = "a saved browser account or its session", "a bot or the runtime calls it; an acknowledgement"
+_CALL = "a call's room on the LiveKit server, or the caller's own server at the broker: no meeting row"
 NO_ROW = {
     ("GET", "/health"): "the service's own state",
     ("GET", "/ready"): "whether the database answers",
@@ -220,6 +221,17 @@ NO_ROW = {
     ("POST", "/bots/internal/callback/lifecycle"): _DOOR,
     ("POST", "/bots/internal/hot/launch"): "a bot asks what code to run: the operator's rollout and links, no meeting content",
     ("POST", "/runtime/callback"): _DOOR,
+    ("GET", "/calls"): _CALL,
+    ("GET", "/calls/server"): _CALL,
+    ("PUT", "/calls/server"): _CALL,
+    ("DELETE", "/calls/server"): _CALL,
+    ("POST", "/calls/{room}/link"): _CALL,
+    ("POST", "/calls/{room}/join"): _CALL,
+    ("POST", "/calls/{room}/look"): _CALL,
+    ("POST", "/calls/{room}/guest"): _CALL,
+    ("POST", "/calls/{room}/choice"): _CALL,
+    ("DELETE", "/calls/{room}/participants/{identity}"): _CALL,
+    ("DELETE", "/calls/{room}"): _CALL,
     ("GET", "/bot-accounts"): _ACCOUNT,
     ("POST", "/bot-accounts/sessions"): _ACCOUNT,
     ("GET", "/bot-accounts/sessions/{session_id}"): _ACCOUNT,

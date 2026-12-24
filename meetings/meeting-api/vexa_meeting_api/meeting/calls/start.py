@@ -15,6 +15,7 @@ from vexa_meeting_api.meeting.calls.errors import CallRequestRefused, CallsNotDe
 from vexa_meeting_api.meeting.calls.limits import CallLimits
 from vexa_meeting_api.meeting.calls.livekit_tokens import listener_token
 from vexa_meeting_api.meeting.calls.notice import room_notice
+from vexa_meeting_api.meeting.calls.seat import account_identity
 
 SESSION_ID_RE = re.compile(r"^s-[0-9a-f]{8,64}$")
 #: The listener's token outlives the call's longest duration by this much (joining late, reconnecting).
@@ -29,8 +30,8 @@ class PreparedCall:
     invocation: dict
     #: `meeting.data.call`: what a reader of the meeting may see.
     data: dict
-    #: The room's metadata: the notice, its owner and session.
-    notice: dict
+    #: The room's metadata: the notice, its owner and session. None for a room that is not ours.
+    notice: Optional[dict]
 
 
 async def prepare_call(calls: Optional[Calls], *, user_id: int, session_id: Optional[str],
@@ -43,7 +44,7 @@ async def prepare_call(calls: Optional[Calls], *, user_id: int, session_id: Opti
     _check_session_id(session_id)
     transcribed = _transcribed(transcribe, limits)
     room = new_room_name()
-    notice = room_notice(owner=user_id, session_id=session_id, transcribed=transcribed, limits=limits)
+    notice = room_notice(owner=account_identity(calls.config, room, user_id), session_id=session_id, transcribed=transcribed, limits=limits)
     await calls.rooms.create_room(
         room, metadata=notice,
         empty_timeout_sec=limits.first_join_timeout_sec,
@@ -53,7 +54,10 @@ async def prepare_call(calls: Optional[Calls], *, user_id: int, session_id: Opti
     return PreparedCall(
         native_meeting_id=room,
         transcribed=transcribed,
-        invocation=_listener_block(calls, room, limits),
+        invocation=listener_block(
+            calls.config.internal_url, room,
+            listener_token(calls.config, room=room, ttl_sec=limits.max_duration_sec + LISTENER_TOKEN_MARGIN_SEC),
+            limits),
         data=_meeting_data(calls, room, session_id, transcribed, limits),
         notice=notice,
     )
@@ -62,6 +66,8 @@ async def prepare_call(calls: Optional[Calls], *, user_id: int, session_id: Opti
 async def record_meeting(calls: Calls, prepared: PreparedCall, meeting_id: int) -> None:
     """Name the meeting row in the room's metadata once it exists: agent-api binds a call to its
     session only when the row it is told matches this one."""
+    if prepared.notice is None:
+        return
     await calls.rooms.update_metadata(prepared.native_meeting_id,
                                       {**prepared.notice, "meeting_id": int(meeting_id)})
 
@@ -89,14 +95,14 @@ def _transcribed(transcribe: Optional[bool], limits: CallLimits) -> bool:
     return transcribe
 
 
-def _listener_block(calls: Calls, room: str, limits: CallLimits) -> dict:
-    """invocation.v1 `call`: where the listener connects, its hidden subscribe-only token, and how
-    long it stays."""
+def listener_block(url: str, room: str, token: str, limits: CallLimits, *, own_server: bool = False) -> dict:
+    """invocation.v1 `call`: where the listener connects, its subscribe-only token, and how long it stays.
+    `own_server`: the server is a person's, so the listener checks every address it names."""
     return {
-        "url": calls.config.internal_url,
+        "url": url,
+        **({"ownServer": True} if own_server else {}),
         "room": room,
-        "token": listener_token(calls.config, room=room,
-                                ttl_sec=limits.max_duration_sec + LISTENER_TOKEN_MARGIN_SEC),
+        "token": token,
         "maxDurationSec": limits.max_duration_sec,
         "emptyGraceSec": limits.empty_grace_sec,
         "firstJoinTimeoutSec": limits.first_join_timeout_sec,

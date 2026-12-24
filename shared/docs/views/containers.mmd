@@ -55,6 +55,7 @@ flowchart LR
   meeting_api -->|"HTTP"| livekit
   meeting_api -->|"HTTPS"| transcription
   meeting_api -->|"HTTPS"| transcription
+  dashboard -->|"WebSocket"| livekit
   bot -->|"WebSocket"| customer_audio_receiver
   bot -->|"WebSocket"| livekit
   admin_api -->|"HTTPS"| object_store

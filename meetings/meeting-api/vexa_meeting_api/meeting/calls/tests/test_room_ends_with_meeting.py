@@ -77,11 +77,12 @@ def test_a_person_still_in_the_room_keeps_it_but_it_reads_ended(world):
     _drive(client, uid, "joining", "active")
     rooms.rooms[room]["participants"] = [{"identity": "7", "permission": {}},
                                          {"identity": "listener", "permission": {"hidden": True}}]
+    owner = rooms.rooms[room]["metadata"]["owner"]
     _drive(client, uid, "completed", reason="stopped")
     assert room not in rooms.deleted
     meta = rooms.rooms[room]["metadata"]
     assert meta["ended"] is True
-    assert meta["owner"] == "7" and meta["session_id"] == SID and meta["meeting_id"] == first["id"]
+    assert meta["owner"] == owner and meta["session_id"] == SID and meta["meeting_id"] == first["id"]
 
 
 def test_starting_again_in_the_same_chat_makes_a_fresh_meeting_and_room(world):

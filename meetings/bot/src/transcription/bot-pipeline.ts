@@ -38,8 +38,9 @@ export const PER_TRACK_ONSET_GAP_MS = Number(process.env.VEXA_PER_TRACK_ONSET_GA
  *  the platform decides, and undefined keeps the lane default. */
 export function perChannelOnsetGapMs(platform: Platform | string, sound?: SourceSound): number | undefined {
   if (sound) return PER_TRACK_ONSET_GAP_MS;
-  // A call's channel is one participant's own track too (#1783).
-  return isPerTrackLanePlatform(platform) || platform === 'vexa_call' ? PER_TRACK_ONSET_GAP_MS : undefined;
+  // A call's track reaches the listener with no page between, so a second of silence is a pause between
+  // sentences: joined into one stretch, a quiet sentence is lost beside a loud one.
+  return isPerTrackLanePlatform(platform) ? PER_TRACK_ONSET_GAP_MS : undefined;
 }
 
 /** The per-channel lane's tuning for one platform. Per-track capture (Zoom) stamps each frame at

@@ -19,6 +19,7 @@ export const PUBLIC_ROUTES: Readonly<Record<string, string>> = {
   "/api/auth/admin-verify": "admin sign-in: checks the admin token",
   "/api/auth/admin-logout": "admin sign-in: clears the admin session",
   "/api/config": "read by the sign-in page; calls no service",
+  "/api/call": "a guest of a call: the service checks the link or the seat in the body",
   "/api/health": "health check, also read by the sign-in page; takes no input",
 };
 
