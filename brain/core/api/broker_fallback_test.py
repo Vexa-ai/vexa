@@ -2,7 +2,7 @@
 BRAIN_BROKER_IDENTITY when it is unset; connections.first_grant still refuses an identity core_broker_ok refuses. One line; exit 1 on any failure."""
 import importlib.abc, importlib.machinery, os, sys, types
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-BROKER, OTHER, OP = "d2d3bb66-2259-4313-94ca-6986b1800c60", "11111111-1111-4111-8111-111111111111", "0e000000-0000-4000-8000-000000000001"
+BROKER, OTHER, OP = "b0000000-0000-4000-8000-000000000001", "11111111-1111-4111-8111-111111111111", "0e000000-0000-4000-8000-000000000001"
 os.environ["BRAIN_BROKER_IDENTITY"] = BROKER
 
 

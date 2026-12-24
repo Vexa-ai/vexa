@@ -1881,14 +1881,20 @@ def grant_ops(part_seed, record_id, B):
     return ops
 
 
-BROKER = "d2d3bb66-2259-4313-94ca-6986b1800c60"        # the running broker's identity: it sees what asks for a request on its own key
+def broker_of(B):
+    """the id of this brain's broker, which sees what asks for a request on its own key: the one the brain itself names"""
+    broker = B.broker()
+    if broker is None:
+        raise Refused("this package gives the broker sight, and this brain names no broker: set broker.identity in the chart, or the "
+                      "core setting broker_identity, to the broker's id, then install again. A core older than 1.0 answers only the setting")
+    return broker
 
 
 def holder_of(holder, B):
     if holder == "all":
         return EVERYONE
     if holder == "@broker":
-        return BROKER
+        return broker_of(B)
     if holder.startswith("@identity:"):
         return resolve(holder, B)
     if holder.startswith("@seed:"):

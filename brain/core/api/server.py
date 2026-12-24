@@ -2581,6 +2581,7 @@ class H(BaseHTTPRequestHandler):
         try:
             with tx(me) as c:
                 out = c.execute("SELECT core_setting_get(%s)", (k,)).fetchone()[0]
+                if k == "broker_identity" and out.get("value") is None: out = dict(out, value=BROKER_IDENTITY_ENV)   # unset: the deploy's, the one in effect (core_setting)
                 if k == "write_rules_enforce":     # write-brake: a lift that went after the set shows here
                     out = dict(out, missing=c.execute("SELECT core_write_missing_lifts(%s::jsonb, %s::text[])",
                                                       (json.dumps(out.get("value")), list(own_keys.KINDS))).fetchone()[0])

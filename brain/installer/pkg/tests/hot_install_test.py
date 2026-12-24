@@ -22,7 +22,7 @@ from where import INSTALLER, FULL as PACKAGES, SAMPLES
 
 from pkg import hot, wire
 from pkg.disk import folders, from_disk
-from pkg.install import BROKER, plan, release_state, unlanded
+from pkg.install import plan, release_state, unlanded
 from fake import FakeBrain
 
 SOURCES, WHERE = from_disk(PACKAGES, SAMPLES), folders(PACKAGES, SAMPLES)
@@ -313,6 +313,9 @@ real_healthz = livecore.healthz
 livecore.healthz = lambda origin: {} if origin.endswith(".core.test") else real_healthz(origin)
 
 
+BROKER = "b0000000-0000-4000-8000-000000000001"         # an invented one
+
+
 class Core:
     """an MCP client over a core kept in memory (as wire_test's): whoami, get_node, walk, find and batch, all or none. Whatever names a
     record it does not have is its 404, as the real one answers, but for by_hand: what every brain has and no package makes"""
@@ -327,6 +330,9 @@ class Core:
 
     def fork(self):
         return self
+
+    def broker(self):
+        return BROKER
 
     def one_setup_a_key(self, setup_id, links, records):
         """core/sql/64-declarations.sql: a key that the newest landed Setup of another name holds refuses the landing"""

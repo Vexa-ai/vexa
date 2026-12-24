@@ -534,6 +534,7 @@ class Mcp:
         self.last_app, self.last_bytes = 0.0, 0         # the last answer's Server-Timing app seconds and its size (CALLS)
         self.caps = None                                 # (batch_takes, batch_ops): read once per core build, see capabilities()
         self.who = None                                  # the caller's id, read once per client (caller())
+        self.broker_id = None                            # the broker's id, read once per client (broker())
 
     def token(self, renew=False):
         return self.fixed_token or access_token(self.origin, renew)
@@ -541,7 +542,7 @@ class Mcp:
     def fork(self):
         """another client on the same session and token, for a worker thread"""
         other = Mcp(self.origin, self.token())
-        other.session_id, other.caps, other.who = self.session_id, self.caps, self.who
+        other.session_id, other.caps, other.who, other.broker_id = self.session_id, self.caps, self.who, self.broker_id
         return other
 
     def caller(self):
@@ -556,6 +557,21 @@ class Mcp:
             who = None
         self.who = who if isinstance(who, str) and who else self.call("whoami", {})["caller"]
         return self.who
+
+    def broker(self):
+        """the id of the broker this brain runs with (GET /v1/setting: the core setting broker_identity, or the deploy's), or None when it names none"""
+        if self.broker_id: return self.broker_id
+        status, _, body = http("GET", self.origin + "/v1/setting?key=broker_identity",
+                               headers={"Authorization": "Bearer " + self.token(), "Accept": "application/json"}, timeout=30)
+        try: answer = json.loads(body)
+        except ValueError: answer = None
+        if status != 200 or not isinstance(answer, dict):
+            raise Refused("the brain did not say which broker it runs with: %s %s" % (status, answer.get("error", "") if isinstance(answer, dict) else ""))
+        value = answer.get("value")
+        if value is not None and not (isinstance(value, str) and re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", value)):
+            raise Refused("the brain names a broker that is not an id")
+        self.broker_id = value
+        return value
 
     def open(self):
         """initialize only. tools/list is not asked here: under load it took ~125 s for a 316 KB answer (16 Dec), past the 120 s
@@ -909,6 +925,13 @@ class LiveBrain:
 
     def sid(self, key):
         return key_id(self.caller, key)
+
+    def broker(self):
+        """the id of this brain's broker, or None: read once, and logged as a query, so a replay asks it again"""
+        key = json.dumps(["broker"])
+        if key not in self.log["queries"]:
+            self.log["queries"][key] = self.client.broker()
+        return self.log["queries"][key]
 
     def read(self, key):
         if key not in self.keys:
@@ -1619,6 +1642,8 @@ def replay(client, log, caller=None):
             probe.installed_facts_at(q[1], q[2])
         elif q[0] == "kinds_of":
             probe.kinds_of(q[1])
+        elif q[0] == "broker":
+            probe.broker()
     for query, then in log["queries"].items():
         same("query " + query, then, probe.log["queries"].get(query))
     for kind, then in log["kinds"].items():
