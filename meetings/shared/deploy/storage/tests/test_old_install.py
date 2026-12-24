@@ -1,4 +1,4 @@
-"""An installation from a release with MinIO stops before the new, empty storage is made (old-install.sh)."""
+"""An installation from an older release stops while something old would stay alive under this one (old-install.sh)."""
 from __future__ import annotations
 
 import re
@@ -52,10 +52,60 @@ def test_the_others_start(start, env, volumes):
     assert (r.returncode, r.stdout) == (0, "")
 
 
+RELEASE = re.search(r"^IMAGE_TAG=(.+)$", (DEPLOY / "compose" / ".env.example").read_text(), flags=re.M).group(1)
+BOT = "BROWSER_IMAGE=vexaai/vexa-bot:"
+
+
+@pytest.mark.parametrize("line, fix", [
+    ("IMAGE_TAG=v012", f"IMAGE_TAG={RELEASE}"),
+    ("IMAGE_TAG=v0.12.28", f"IMAGE_TAG={RELEASE}"),
+    ("IMAGE_TAG=0.13.1  # pinned", f"IMAGE_TAG={RELEASE}"),
+    (BOT + "v012", BOT + "${IMAGE_TAG}"),
+    (BOT + "v0.12.5@sha256:0a1b", BOT + "${IMAGE_TAG}"),
+    (BOT + "dev", BOT + "${IMAGE_TAG}"),
+    ("BROWSER_IMAGE=docker.io/vexaai/vexa-bot", BOT + "${IMAGE_TAG}"),
+])
+def test_an_image_from_before_0_14_stops_with_the_line_to_set(start, line, fix):
+    r = start(line + "\n")
+    assert r.returncode == 1 and f"set: {fix}\n" in r.stdout and line.split("  #")[0] in r.stdout
+
+
+@pytest.mark.parametrize("line", [
+    f"IMAGE_TAG={RELEASE}", "IMAGE_TAG=dev", "IMAGE_TAG=v0.14.0", "IMAGE_TAG=v1.0.0", "IMAGE_TAG=v0.130.0",
+    BOT + "${IMAGE_TAG}", BOT + "v1.0.0", BOT + RELEASE, "BROWSER_IMAGE=vexa/vexa-bot:dev",
+    "BROWSER_IMAGE=registry.example.com/vexa-bot:v0.12.5",
+])
+def test_this_release_and_an_image_of_your_own_start(start, line):
+    r = start(line + "\n")
+    assert (r.returncode, r.stdout) == (0, "")
+
+
+def test_the_shell_wins_over_the_file_as_it_does_for_compose(start):
+    assert start("IMAGE_TAG=v012\n", IMAGE_TAG="dev").returncode == 0
+    assert start("IMAGE_TAG=v1.0.0\n", IMAGE_TAG="v012").returncode == 1
+
+
+def test_lite_reads_the_file_alone_and_starts_no_bot_image(start):
+    assert start(BOT + "v012\n", DATABASE_VOLUME="", IMAGE_TAG="v012").returncode == 0
+    assert start("IMAGE_TAG=v012\n", DATABASE_VOLUME="").returncode == 1
+
+
+@pytest.mark.parametrize("line", ["INTERNAL_API_SECRET=vexa-internal-secret", "NEXTAUTH_SECRET=dev-nextauth-secret"])
+def test_a_published_secret_stops(start, line):
+    r = start(line + "\n")
+    assert r.returncode == 1 and f"Empty the line ({line.split('=')[0]}=)" in r.stdout
+    assert start(line.split("=")[0] + "=\n").returncode == 0
+
+
+def test_a_new_lite_installs_this_release():
+    lite = (DEPLOY / "lite" / "Makefile").read_text()
+    assert "IMAGE_TAG=$(RELEASE_TAG)" in lite and "IMAGE_TAG:-v012" not in lite
+
+
 def test_both_makefiles_ask_before_anything_starts():
     lite = (DEPLOY / "lite" / "Makefile").read_text()
     needs = re.search(r"^up: (.*)$", lite, flags=re.M).group(1).split()
-    assert needs.index("old-recordings") < needs.index("storage-up")
+    assert needs.index("old-install") < needs.index("storage-up")
     compose = (DEPLOY / "compose" / "Makefile").read_text()
     for target, first in (("up", "$(COMPOSE) pull"), ("dev", "$(COMPOSE) up -d --build")):
         recipe = re.search(rf"^{target}:\n((?:\t.*\n)+)", compose, flags=re.M).group(1)
