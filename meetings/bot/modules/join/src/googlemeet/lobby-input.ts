@@ -21,9 +21,14 @@ export function resolveUiInteractionMode(botConfig: BotConfig): "humanized" | "s
   return botConfig.platform === "google_meet" ? "humanized" : "synthetic";
 }
 
-/** The two things the join flow does to a lobby control. `label` names the control in the log. */
+/** How long the browser's own click on a toggle may wait for the toggle to be uncovered. */
+const TOGGLE_CLICK_MS = 1000;
+
+/** What the join flow does to a lobby control. `label` names the control in the log. */
 export interface LobbyInput {
   click(handle: ElementHandle<Element>, label: string): Promise<void>;
+  /** One short press on a control the join can do without. The caller reads what it did. */
+  toggle(handle: ElementHandle<Element>, label: string): Promise<void>;
   fill(handle: ElementHandle<Element>, selector: string, text: string, label: string): Promise<void>;
 }
 
@@ -64,6 +69,18 @@ export async function openLobbyInput(page: Page, botConfig: BotConfig): Promise<
     await handle.click();
   };
 
+  // One humanized try, or one short browser click. Either refuses a toggle that a Meet notice covers;
+  // the click event is then sent to the element itself, which needs no free point on the screen.
+  const toggle = async (handle: ElementHandle<Element>, label: string): Promise<void> => {
+    try {
+      if (humanizer) await humanizer.navigateAndClick(page, handle, true);
+      else await handle.click({ timeout: TOGGLE_CLICK_MS });
+    } catch (e) {
+      log(`Click failed for '${label}' (${e}); sending the click event to the element.`);
+      await handle.dispatchEvent("click");
+    }
+  };
+
   // Fill a text field via humanized click+paste, falling back to page.fill.
   const fill = async (
     handle: ElementHandle<Element>,
@@ -82,5 +99,5 @@ export async function openLobbyInput(page: Page, botConfig: BotConfig): Promise<
     await page.fill(selector, text);
   };
 
-  return { click, fill };
+  return { click, toggle, fill };
 }

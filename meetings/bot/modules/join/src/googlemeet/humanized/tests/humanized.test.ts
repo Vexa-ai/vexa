@@ -145,6 +145,21 @@ console.log("\nTest 4: X11Input command emission (dryRun)");
     assert(!gx11.log.some((a) => a.join(" ") === "xdotool mousedown 1"), "no button-down is emitted on a verification failure");
   }
 
+  // ── 6a. One try: a covered control the join can do without is given up at the first miss ──
+  console.log("\nTest 6a: one try gives up at the first miss");
+  for (const [oneTry, looks] of [[true, 1], [false, 5]] as const) {
+    let shots = 0;
+    const covered = makeFakePage({ left: 800, top: 420, width: 120, height: 44, dpr: 1, screenX: 0, screenY: 0, forceOccluded: true });
+    let looked = 0;
+    const evaluate = covered.evaluate;
+    covered.evaluate = async (fn: any, arg?: any) => { if (String(fn).includes("elementFromPoint")) looked++; return evaluate(fn, arg); };
+    const it = new HumanizedInteractor(MOCAP_LIBRARY, { dryRun: true, onMissScreenshot: async () => { shots++; } });
+    covered.watch(it);
+    const refused = await it.navigateAndClick(covered as any, {} as any, oneTry).then(() => false, () => true);
+    assert(refused && covered.clicks.length === 0, `${oneTry ? "one try" : "the default"}: a covered control is not clicked`);
+    assert(looked === looks && shots === (oneTry ? 0 : 1), `${oneTry ? "one try" : "the default"}: ${looks} look(s), ${oneTry ? "no" : "one"} screenshot (got ${looked}, ${shots})`);
+  }
+
   // ── 6b. The click lands on the button wherever the page sits on the screen ──
   console.log("\nTest 6b: the click lands where the page says the pointer is");
   {
