@@ -2164,6 +2164,10 @@ if (which === "fast") {
 }
 const run = which === "all" ? Object.keys(GATES) : which.split(",");
 if (run.some((g) => !GATES[g])) { console.error(`unknown gate: ${which}`); process.exit(2); }
+// Every gate reads the tree under the folder it is run from, and one that finds nothing there to read is
+// green, so a run from outside a checkout says so.
+if (!existsSync(join(ROOT, "shared", "checks", "gates.mjs")))
+  console.error(`⚠ gates: ${ROOT} holds no shared/checks/gates.mjs — it is not the root of a checkout, and a gate that finds nothing to read there is green. Run from the root of the checkout.`);
 console.log(`\n▶ gates: ${run.join(", ")}`);
 const ok = run.map((g) => { const green = GATES[g](); if (!green) console.error(`✗ gate:${g} FAILED`); return green; }).every(Boolean);
 console.log(ok ? "\n✅ gates green\n" : "\n❌ gates failed\n");
