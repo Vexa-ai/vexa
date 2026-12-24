@@ -35,8 +35,9 @@ not send. The newer side refuses what it does not find.
   agent worker are dropped silently; an old gateway gets `401` on every agent worker's tool call.
 - **Do:** move the bot image, runtime, agent-api, agent worker image, meeting-api, gateway,
   admin-api, MCP, flows-api, flows-worker, flows-mailbox, credential-broker and terminal to the new release
-  in one step. `make up`, `make lite` and
-  `helm upgrade` do this.
+  in one step. `make up`, `make lite` and `helm upgrade` move the services, but not an image you pinned. The Compose `.env` of 0.12.0 to
+  0.12.6 pins the bot: it has the line `BROWSER_IMAGE=vexaai/vexa-bot:v012`. Set it to `BROWSER_IMAGE=vexaai/vexa-bot:${IMAGE_TAG}`; the
+  [steps](/upgrade-to-1-0#from-an-earlier-version) do so.
 
 **Upgrade with no meeting in flight.** A deploy does not restart bots, so a 0.12 bot can still be in
 its meeting when the services around it are 0.13. meeting-api stores a transcript entry only when it
@@ -46,7 +47,7 @@ upgrade between meetings. For a bot that is still in a call:
 
 - **Status.** The 0.12 bot's lifecycle callbacks carry `x-internal-secret`, which 0.13 accepts. Keep
   `INTERNAL_API_SECRET` unchanged across the upgrade, and keep meeting-api's Service name, which is in
-  the callback URL the bot was given.
+  the callback URL the bot was given. The published value `vexa-internal-secret` cannot be kept: 1.0 refuses it.
 - **Tracking.** A 0.13 runtime re-adopts bot Pods a 0.12 runtime spawned (they carry no
   `runtime.instance` label; `RUNTIME_K8S_ADOPT_UNLABELLED`, default `true`), so meeting-api does not
   fail a live meeting as untracked.
@@ -117,7 +118,7 @@ It copies each chat's pointer, turn records and harness transcript into the stor
 prints counts (`people`, `threads`, `copied`, `skipped`, `verified`, `mismatched`, `empty`). It skips
 a chat the store already holds, so it is safe to run again, and exits `1` if any read-back differs.
 `--clean` also deletes the old files of every chat whose read-back matched; leave it until you no
-longer need [Rollback](#rollback). `--clean --retire` deletes nothing: it moves every old chat file,
+longer need to [go back](/upgrade-to-1-0#go-back). `--clean --retire` deletes nothing: it moves every old chat file,
 including a copy that differs from the store's, to `<workspaces>/.sessions-retired/<run>/`, and
 `--restore` moves them back. Neither runs on its own; deploys and the Helm chart never run them.
 
@@ -134,6 +135,7 @@ default. The services' message is:
 | Key | Old default | Refused by | What to do |
 |---|---|---|---|
 | `ADMIN_TOKEN` (admin-api `ADMIN_API_TOKEN`, Helm `secrets.adminApiToken`) | `dev-admin-token`, Helm `CHANGE_ME` | admin-api, meeting-api; Helm render | Compose and Lite mint one. Helm: leave it empty or set your own. Scripts that call the admin API need the new value; API keys already minted keep working. |
+| `INTERNAL_API_SECRET` (Helm `secrets.internalApiSecret`) | `vexa-internal-secret`, up to 0.12.26 | admin-api, meeting-api, gateway; Helm render when empty | Compose and Lite: empty the line, and the next start makes a new one. Helm: set a value of your own (`openssl rand -hex 32`). |
 | `DB_PASSWORD` (Helm `database.password`) | `postgres` | postgres container, admin-api, meeting-api, Lite entrypoint; Helm render | See [Database password](#database-password). |
 | `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` | `vexa-access-key` / `vexa-secret-key` | Compose `storage`, Lite | Compose and Lite mint a pair and restart storage on the same volume. Recordings stay readable. |
 | `NEXTAUTH_SECRET` (Helm `secrets.nextauthSecret`) | `dev-nextauth-secret` | terminal | Minted on every surface. At least 32 bytes. Everyone is signed out of the web UI once. |
@@ -524,74 +526,11 @@ on for the fleet or one account. Compose and Lite are unchanged. A value other t
 
 ## Verify
 
-1. **Services up.** `docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml ps` (or
-   `kubectl -n vexa get pods`) shows every service running, none restarting.
-   `curl http://localhost:18056/health` answers from the gateway (Lite: port `8056`).
-2. **Sign-in.** An existing user signs in to the terminal. A new person on the allow-list signs in.
-3. **Send a bot.** `POST /bots` with a meeting URL; the bot joins and reaches `active`.
-4. **Transcript.** `GET /transcripts/{platform}/{native_meeting_id}` returns segments while the
-   meeting runs, and the live view in the terminal follows them.
-5. **Webhooks.** `GET /user/webhook` shows your URL, and the bot's status changes reach it.
-6. **The full journey in one command.** `make probe SURFACE=compose` (or `lite`, `helm`) spawns a
-   bot, follows it and stops it, then sweeps the logs.
-7. **Routines.** `/workspaces/.routines/migration.v1.json` exists on agent-api, and the Routines board
-   lists your routines (see [Routines become flows, once](#routines-become-flows-once)).
-8. **Feature switches.** Signed in to the terminal, `GET /api/features` (what the app reads to show
-   or hide each entry point) lists every switch as you set it.
+See [Check that it works](/upgrade-to-1-0#check-that-it-works) on the page for 1.0, and play a recording made before the upgrade.
 
 ## Rollback
 
-| What | Reversible? |
-|---|---|
-| Database schema | Yes, with two limits. 0.12.28 runs on the 0.13 database: it ignores the `agent_session*` and `friction_occurrence` tables and the new `flow_version` columns, and a flow it writes takes the `instance` scope. It does not know scopes, so it runs every active flow as an instance flow: before rolling back, list `SELECT scope, name, version FROM flow_version WHERE scope <> 'instance' AND status = 'active'` and set those rows to `status = 'draft'`. |
-| Chats | Partly. 0.12 reads chats only from workspaces, so a chat shows the turns it had before the upgrade; turns taken on 0.13 stay in the session store. After `session_migrate --clean` the old files are gone; after `--clean --retire`, run `session_migrate --restore` before starting 0.12. |
-| Data written by 0.13 (sign-in settings, provider bindings, connections) | Stays where it is; 0.12 does not use it. Connections are unavailable on 0.12. |
-| Rotated passwords and keys | Keep the new values. 0.12 reads the same keys from `.env` on Compose and from the Helm Secrets. Do not restore the old published defaults, except on Lite, where 0.12 knows no others. |
-| Routines | Partly. 0.12 runs `routines/<name>.md` files, and the conversion removed them from the workspaces. There is no restore command: copy the files you want back from `/workspaces/.routines/retired/<subject>/` on agent-api into each workspace’s `routines/` folder (each copy carries a time stamp in its name; drop it), or restore them from the workspace archive you took before the upgrade. Set the converted person flows to `draft` as above. |
-| Meetings in progress | No. A bot started by one version is refused by the other; roll back between meetings. |
-
-To roll back Compose or Lite, follow [Go back](/upgrade-to-1-0#go-back) on the page for 1.0. Do not only check out the old tag and
-start: Lite of 0.12 connects with the old database password and storage keys, whatever `.env` says, so
-[both must be put back first](/upgrade-to-1-0#back-to-an-earlier-version), and `make lite` removes what is inside the present container.
-
-To roll back Helm, do not use `helm rollback` alone: it restores the 0.12 Secrets, including the
-database password `postgres` and the admin key `CHANGE_ME`, while the database now has a new
-password. Read the current values first, then run `helm upgrade` with the 0.12 chart and pass them:
-
-```bash
-kubectl -n vexa get secret postgres-credentials -o jsonpath='{.data.POSTGRES_PASSWORD}' | base64 -d
-kubectl -n vexa get secret <release>-vexa-secrets -o jsonpath='{.data.ADMIN_API_TOKEN}' | base64 -d
-# then, from the 0.12 checkout:
-helm upgrade vexa deploy/helm/charts/vexa -n vexa -f values-0.12.yaml \
-  --set database.password=<value> --set secrets.adminApiToken=<value>
-```
-
-**Roll back the services behind the gateway first.** A 0.12 gateway sends the caller's identity
-unsigned, and a 0.13 meeting-api or agent-api refuses that with `401`; a 0.13 gateway in front of
-0.12 services works. When every Deployment rolls at once, requests that reach a new 0.12 gateway
-pod while a 0.13 meeting-api pod still serves get `401` until the last 0.13 pod is gone (about
-20 s in our hosted rehearsal). Hold the gateway on 0.13 until the rest is back:
-
-```bash
-kubectl -n vexa rollout pause deploy/<release>-vexa-gateway
-helm upgrade vexa deploy/helm/charts/vexa -n vexa -f values-0.12.yaml \
-  --set database.password=<value> --set secrets.adminApiToken=<value>    # no --wait
-kubectl -n vexa rollout status deploy/<release>-vexa-meeting-api
-kubectl -n vexa rollout status deploy/<release>-vexa-admin-api
-kubectl -n vexa rollout status deploy/<release>-vexa-agent-api          # if agent-api is enabled
-kubectl -n vexa rollout resume deploy/<release>-vexa-gateway
-kubectl -n vexa rollout status deploy/<release>-vexa-gateway
-```
-
-Under Argo CD, put the gateway in a later sync wave than the services
-(`gateway.deploymentAnnotations: {argocd.argoproj.io/sync-wave: "1"}`): Argo waits for each wave to
-be healthy before it starts the next.
-
-With the in-chart postgres and redis, a version change restarts both, and for about 30 s
-authenticated requests get `503` (`auth_unavailable`) in either direction, whatever the order. Use
-an external database and Redis where that window matters.
-
-If the database itself is damaged, restore the dump you took before the upgrade.
+The way back is described in one place, for Compose, Lite and Helm: [Go back](/upgrade-to-1-0#go-back) on the page for 1.0.
 
 ## Why it complies
 
