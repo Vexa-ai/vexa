@@ -110,7 +110,8 @@ export SRC_ENDPOINT="http://${src_host}:9000" SRC_ACCESS_KEY="$LEGACY_ACCESS_KEY
 export DST_ENDPOINT="$TARGET_ENDPOINT" DST_ACCESS_KEY="$TARGET_ACCESS_KEY" DST_SECRET_KEY="$TARGET_SECRET_KEY" DST_BUCKET="$TARGET_BUCKET"
 export STATE_DIR=/srv/vexa-storage/migration-from-minio
 docker rm -f "${NAME_PREFIX}-storage-copy" >/dev/null 2>&1
-docker run --rm --name "${NAME_PREFIX}-storage-copy" --network "$NETWORK" \
+# The storage volume belongs to root; the meeting-api image runs as another user and could not write the manifest there.
+docker run --rm --user 0:0 --name "${NAME_PREFIX}-storage-copy" --network "$NETWORK" \
   -e SRC_ENDPOINT -e SRC_ACCESS_KEY -e SRC_SECRET_KEY -e SRC_BUCKET \
   -e DST_ENDPOINT -e DST_ACCESS_KEY -e DST_SECRET_KEY -e DST_BUCKET -e STATE_DIR \
   -v "$TOOLS_DIR:/vexa-storage-tools:ro" -v "$STORAGE_VOLUME:/srv/vexa-storage" \
