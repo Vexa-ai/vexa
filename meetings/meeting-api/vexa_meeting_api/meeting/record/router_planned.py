@@ -13,7 +13,7 @@ from vexa_meeting_api.doors.outbound.meeting_url import strip_host_tokens
 from vexa_meeting_api.meeting.record import room_plan as _room_plan
 from vexa_meeting_api.meeting.record.delete import MeetingDeletion, scheduled_body
 from vexa_meeting_api.meeting.record.meeting_link import parse_meeting_url
-from vexa_meeting_api.meeting.record.planned import patch_planned_row
+from vexa_meeting_api.meeting.record.planned import patch_planned_row, stored_planned_time
 from vexa_meeting_api.meeting.record.projection import own_row
 from vexa_meeting_api.meeting.record.row_selection import resolve_owned_native, selected_row
 from vexa_meeting_api.meeting.record.status_publish import publish_user_meeting_status
@@ -61,9 +61,7 @@ def build_router(store: TranscriptStore, redis: RedisBus, deletion: MeetingDelet
             raise HTTPException(status_code=422, detail="'title' must be a string")
         title = (title or "").strip()[:512] or None
 
-        scheduled_at = payload.get("scheduled_at")
-        if scheduled_at is not None and not isinstance(scheduled_at, str):
-            raise HTTPException(status_code=422, detail="'scheduled_at' must be an ISO8601 string")
+        scheduled_at = stored_planned_time(payload.get("scheduled_at"), "scheduled_at")
 
         meeting_url = payload.get("meeting_url")
         if meeting_url is not None and not isinstance(meeting_url, str):
@@ -297,9 +295,8 @@ def build_router(store: TranscriptStore, redis: RedisBus, deletion: MeetingDelet
                 status_code=422,
                 detail="'intent' must be one of: idle, scheduled",
             )
-        scheduled_at = payload.get("at")
-        if scheduled_at is not None and not isinstance(scheduled_at, str):
-            raise HTTPException(status_code=422, detail="'at' must be an ISO8601 string")
+        # `at` is read only for `scheduled`: going idle clears the time whatever `at` says.
+        scheduled_at = stored_planned_time(payload.get("at"), "at") if intent == "scheduled" else None
         if intent == "scheduled" and not scheduled_at:
             raise HTTPException(status_code=422, detail="'at' is required when intent is 'scheduled'")
 
