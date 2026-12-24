@@ -28,9 +28,6 @@ from vexa_meeting_api.outputs.upload.audio import Ask, UploadFault
 
 #: Seconds of sound taken from one meeting before its words are stored; the rest follows in the next step.
 STEP_SEC = 600
-#: Failed or broken-off steps in a row after which a meeting is left as it is.
-MAX_TRIES = 4
-TRY_AGAIN = timedelta(minutes=10)
 #: Meetings that ended longer ago are not taken.
 OLDEST = timedelta(hours=24)
 #: A pass starts no step later than this many seconds after it began.
@@ -57,49 +54,45 @@ class GapWords:
             await self._step(meeting["user_id"], meeting["id"])
 
     async def _step(self, user_id: int, meeting_id: int) -> None:
-        run = await self.store.start_transcription_run(user_id, meeting_id, lease_sec=RUN_LEASE_SEC, counted=False)
-        if "run_id" not in run:
+        run = await self.store.start_gap_fill(meeting_id, self.now(), lease_sec=RUN_LEASE_SEC)
+        if run is None:
             return            # still being stored, or somebody transcribes it: the next pass sees it again
-        run_id = run["run_id"]
-        found = await self.store.gaps_of(meeting_id)
-        gaps, fill = found["gaps"], found["fill"]
-        tries = fill.get("tries", 0) + 1
-        fill = {**fill, "tries": tries, "next_at": _iso(self.now() + TRY_AGAIN), "done": tries >= MAX_TRIES}
-        # Counted before the work: a step that takes its process down must not come back for ever.
-        if not await self.store.save_gap_fill(meeting_id, run_id, fill):
-            return
+        run_id, gaps, fill = run["run_id"], run["gaps"], run["fill"]
         try:
             async with asyncio.timeout(TOTAL_SEC):
-                rows, heard, done_to, left = await self._transcribe(meeting_id, gaps, fill.get("done_to", 0.0))
-        except Exception as e:  # noqa: BLE001: whatever failed, the run is given back and the meeting waits
+                rows, heard, heard_in, done_to, left = await self._transcribe(
+                    meeting_id, gaps, fill.get("done_to", 0.0))
+        except Exception as e:  # noqa: BLE001: whatever failed, the meeting is given back and waits
             why = e.kind if isinstance(e, UploadFault) else "timeout" if isinstance(e, TimeoutError) else type(e).__name__
-            await self.store.fail_transcription_run(meeting_id, run_id, why)
+            await self.store.fail_gap_fill(meeting_id, run_id)
             log_event("transcript_gap_words_failed", audience="system", level="warning", span="transcribe",
-                      user_id=user_id, meeting_id=str(meeting_id), fields={"reason": why, "tries": tries})
+                      user_id=user_id, meeting_id=str(meeting_id), fields={"reason": why, "tries": fill["tries"]})
             return
         seconds = round(sum(b - a for a, b in heard), 1)
         fill = {"done": not left, "done_to": done_to, "at": _iso(self.now()),
                 "seconds": round(fill.get("seconds", 0) + seconds, 1),
                 "segments": fill.get("segments", 0) + len(rows)}
         stored = await self.store.save_gap_fill(
-            meeting_id, run_id, fill, rows=rows, gaps=gap_ranges.without(gaps, heard))
+            meeting_id, run_id, fill, rows=rows, gaps=gap_ranges.without(gaps, heard), heard_in=heard_in)
         log_event("transcript_gap_words_added" if stored else "transcript_gap_words_not_kept",
                   audience="system", span="transcribe", user_id=user_id, meeting_id=str(meeting_id),
                   fields={"segments": len(rows), "seconds": seconds, "finished": not left})
 
     async def _transcribe(self, meeting_id: int, gaps: list, done_to: float) -> tuple:
-        """The new rows, the stretches the recording held, how far the gaps are done, and whether any follow."""
+        """The new rows, the stretches that were heard, the ids of the recordings that held them, how far the gaps
+        are done, and whether any follow."""
         stretches, upto = gap_ranges.next_stretches(gaps, done_to, STEP_SEC)
         left = bool(gap_ranges.next_stretches(gaps, upto, STEP_SEC)[0])
         rows: list = []
         heard: list = []
+        heard_in: set = set()
         if not stretches:
-            return rows, heard, upto, False
+            return rows, heard, heard_in, upto, False
         kept = await self.store.speech_rows(meeting_id)
         spoken = spoken_spans(kept)
         ask = self.ask_in(_language_of(kept["rows"]))
         with tempfile.TemporaryDirectory(prefix="gap-words-") as folder:
-            async for started, recording in self._recordings(meeting_id, Path(folder)):
+            async for recording_id, started, recording in self._recordings(meeting_id, Path(folder)):
                 for start, end in stretches:
                     if end <= started:
                         continue
@@ -111,14 +104,15 @@ class GapWords:
                     words = [{**s, "start": begin + s["start"], "end": begin + s["end"]}
                              for s in await audio.transcribe(pcm, ask)]
                     heard.append((begin, end))
+                    heard_in.add(recording_id)
                     rows += [{"segment_id": f"gap:{round(s['start'] * 1000)}", "start": s["start"], "end": s["end"],
                               "text": s["text"].strip(), "language": s["language"], "source": "recording",
                               "speaker": gap_ranges.speaker_in(gaps, s["start"], s["end"])}
                              for s in gap_ranges.new_words(words, (begin, end), spoken)]
-        return rows, heard, upto, left
+        return rows, heard, heard_in, upto, left
 
     async def _recordings(self, meeting_id: int, folder: Path):
-        """Each recording of the meeting whose start is known by the bot's clock, as (that moment, a file)."""
+        """Each recording of the meeting whose start is known by the bot's clock, as (its id, that moment, a file)."""
         for rec in await self.repo.get_recordings(meeting_id):
             sound = next((m for m in rec.get("media_files") or [] if m.get("type") == "audio"), None)
             if sound is None or not sound.get("capture_started_at_ms") or rec.get("deletion_pending"):
@@ -129,7 +123,7 @@ class GapWords:
                 continue
             path = folder / "recording"
             path.write_bytes(await self.storage.get(key))
-            yield sound["capture_started_at_ms"] / 1000, path
+            yield rec.get("id"), sound["capture_started_at_ms"] / 1000, path
 
 
 def _language_of(rows: list) -> Optional[str]:

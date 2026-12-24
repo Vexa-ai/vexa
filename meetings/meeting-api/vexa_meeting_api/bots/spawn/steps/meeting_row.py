@@ -122,6 +122,9 @@ def continued_row(ask: SpawnRequest, facts: RunFacts, reused: dict) -> dict:
         "chat_unavailable": facts.chat_unavailable,
         "bot_hot": facts.hot_record,
         "bot_hot_ran": None,
+        # Sound the previous run lost, and how far it was filled in: this run reports its own.
+        "transcript_gaps": None,
+        "gap_fill": None,
         **(facts.hot_used or {}),
     }
     if facts.signed_in.userdata_path:

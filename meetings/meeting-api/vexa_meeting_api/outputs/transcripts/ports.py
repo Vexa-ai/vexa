@@ -45,7 +45,7 @@ DELETE_WHEN_ENDED_FIELD = "delete_when_ended"
 #: The ``meeting.data`` keys that go with a deleted meeting: what was recorded, said and derived, who may read
 #: it, and who was there. ``bot_logs`` and ``speaker_events`` name the people in the room too.
 ERASED_FIELDS = ("recordings", "processed", "notes", "share_grants", "transcript_viewers", "transcription_run",
-                 "retained_context", "participants", "bot_logs", "speaker_events")
+                 "retained_context", "participants", "bot_logs", "speaker_events", "transcript_gaps", "gap_fill")
 
 
 def deletion_stamp(state: str, *, at: str, prior: "Optional[dict]" = None) -> dict:
@@ -293,15 +293,19 @@ class TranscriptStore(Protocol):
         transcribed (``gap_fill.wanted``) and whose next step is due, the longest ended first."""
         ...
 
-    async def gaps_of(self, meeting_id: int) -> dict:
-        """``{"gaps", "fill"}``: the sound still missing, and how far filling it has come (``gap_fill``)."""
+    async def start_gap_fill(self, meeting_id: int, now, *, lease_sec: int) -> Optional[dict]:
+        """Begin a step and count it (``gap_fill.begun``): ``{"run_id", "gaps", "fill"}``, or None when none is due,
+        somebody transcribes the meeting, or its live rows are not stored yet."""
         ...
 
-    async def save_gap_fill(self, meeting_id: int, run_id: str, fill: dict, *, rows: Optional[list] = None,
-                            gaps: Optional[list] = None) -> bool:
-        """Write ``fill``. With ``rows`` the run is over: they are added, no other row is touched, and ``gaps``
-        are what is still missing, all in one transaction. False, and nothing written, when the run no longer
-        holds the meeting."""
+    async def fail_gap_fill(self, meeting_id: int, run_id: str) -> None:
+        """Give the meeting back with nothing added (``gap_fill.failed``)."""
+        ...
+
+    async def save_gap_fill(self, meeting_id: int, run_id: str, fill: dict, *, rows: list, gaps: list,
+                            heard_in) -> bool:
+        """End a step: ``rows`` are added, no other row is touched, and ``gaps`` are what is still missing, all in
+        one transaction. False, and nothing written, when the step may no longer write (``gap_fill.filled``)."""
         ...
 
     async def fail_transcription_run(self, meeting_id: int, run_id: str, reason: str) -> None:

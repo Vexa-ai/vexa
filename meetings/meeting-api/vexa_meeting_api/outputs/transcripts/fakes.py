@@ -413,26 +413,38 @@ class InMemoryTranscriptStore(InMemoryShares, InMemoryMeetings):
     async def meetings_with_gaps(self, ended_after, now, *, most=20) -> list:
         from vexa_meeting_api.outputs.transcripts import gap_fill
 
-        stamp = now.isoformat().replace("+00:00", "Z")
         return [{"id": mid, "user_id": m["user_id"]} for mid, m in self._meetings.items()
-                if gap_fill.wanted(m["status"], m.get("data") or {}, stamp)][:most]
+                if gap_fill.wanted(m["status"], m.get("data") or {}, now)][:most]
 
-    async def gaps_of(self, meeting_id) -> dict:
+    async def start_gap_fill(self, meeting_id, now, *, lease_sec) -> Optional[dict]:
         from vexa_meeting_api.outputs.transcripts import gap_fill
+        from vexa_meeting_api.outputs.transcripts.db_writer import segments_hash_key
 
-        return gap_fill.read(self._meetings[int(meeting_id)]["data"])
+        if self._redis is not None and await self._redis.hlen(segments_hash_key(meeting_id)):
+            return None
+        m = self._meetings.get(int(meeting_id))
+        data = gap_fill.begun(m["status"], dict(m["data"]), now, lease_sec) if m else None
+        if data is None:
+            return None
+        m["data"] = data
+        return {"run_id": data["gap_fill"]["run"]["id"], "gaps": data["transcript_gaps"], "fill": data["gap_fill"]}
 
-    async def save_gap_fill(self, meeting_id, run_id, fill, *, rows=None, gaps=None) -> bool:
-        from datetime import datetime, timezone
-
+    async def fail_gap_fill(self, meeting_id, run_id) -> None:
         from vexa_meeting_api.outputs.transcripts import gap_fill
 
         m = self._meetings.get(int(meeting_id))
-        data = gap_fill.saved(m["status"], dict(m["data"]), run_id, datetime.now(timezone.utc), fill, rows, gaps
-                              ) if m else None
+        data = gap_fill.failed(m["status"], dict(m["data"]), run_id) if m else None
+        if data is not None:
+            m["data"] = data
+
+    async def save_gap_fill(self, meeting_id, run_id, fill, *, rows, gaps, heard_in) -> bool:
+        from vexa_meeting_api.outputs.transcripts import gap_fill
+
+        m = self._meetings.get(int(meeting_id))
+        data = gap_fill.filled(m["status"], dict(m["data"]), run_id, fill, gaps, heard_in) if m else None
         if data is None:
             return False
-        m["segments"].update({r["segment_id"]: dict(r) for r in rows or []})
+        m["segments"].update({r["segment_id"]: dict(r) for r in rows})
         m["data"] = data
         return True
 

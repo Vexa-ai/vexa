@@ -50,7 +50,8 @@ def build_engine(database_url: str):
     from sqlalchemy import event
     from sqlalchemy.ext.asyncio import create_async_engine
 
-    engine = create_async_engine(database_url, **engine_pool_kwargs())
+    # An error of a statement is logged without its values: they can be what somebody said.
+    engine = create_async_engine(database_url, hide_parameters=True, **engine_pool_kwargs())
     event.listen(engine.sync_engine, "connect", _force_custom_plans)
     return engine
 

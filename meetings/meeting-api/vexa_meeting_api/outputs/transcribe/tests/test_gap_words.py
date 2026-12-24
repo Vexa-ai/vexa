@@ -224,3 +224,62 @@ async def test_somebody_elses_run_is_left_alone():
     await store.start_transcription_run(7, mid, lease_sec=600)
     await one_pass()
     assert backend.windows == [] and "gap_fill" not in data_of(store, mid)
+
+
+@needs_ffmpeg
+async def test_a_step_shows_on_no_answer_and_leaves_no_run_behind():
+    store, mid, one_pass, _, _ = await world([gap(5, 15)], transcription_run={"id": "asked", "state": "done",
+                                                                              "started_at": "2027-01-15T09:00:00Z"})
+    seen = []
+
+    def look(language):
+        async def ask(pcm):
+            seen.append(dict(data_of(store, mid)["transcription_run"]))
+            return [{"start": 0.0, "end": 10.0, "text": "words", "language": "de"}]
+        return ask
+
+    one_pass.ask_in, asked = look, dict(data_of(store, mid)["transcription_run"])
+    # The invented run lies in the past of the step, as a person's earlier one does.
+    data_of(store, mid)["transcription_run"]["started_at"] = asked["started_at"] = "2020-01-01T00:00:00Z"
+    await one_pass()
+    assert seen == [asked] and data_of(store, mid)["transcription_run"] == asked
+    assert len(rows_of(store, mid)) == 1 and "run" not in data_of(store, mid)["gap_fill"]
+
+
+@needs_ffmpeg
+async def test_a_person_who_asks_meanwhile_is_not_refused_and_the_step_gives_way():
+    store, mid, one_pass, _, now = await world([gap(5, 15)])
+    started = []
+
+    def ask_too(language):
+        async def ask(pcm):
+            started.append(await store.start_transcription_run(7, mid, lease_sec=600))
+            return [{"start": 0.0, "end": 10.0, "text": "words", "language": "de"}]
+        return ask
+
+    one_pass.ask_in = ask_too
+    await one_pass()
+    assert "run_id" in started[0] and rows_of(store, mid) == {}
+    assert data_of(store, mid)["transcription_run"]["id"] == started[0]["run_id"]
+
+
+@needs_ffmpeg
+async def test_a_recording_deleted_meanwhile_gives_no_words():
+    store, mid, one_pass, _, _ = await world([gap(5, 15)])
+
+    def delete_and_answer(language):
+        async def ask(pcm):
+            data_of(store, mid)["recordings"] = []
+            return [{"start": 0.0, "end": 10.0, "text": "gone", "language": "de"}]
+        return ask
+
+    one_pass.ask_in = delete_and_answer
+    await one_pass()
+    assert rows_of(store, mid) == {}
+
+
+async def test_two_passes_do_not_take_the_same_meeting():
+    store, mid, _, _, now = await world([gap(5, 15)])
+    assert await store.start_gap_fill(mid, now["at"], lease_sec=720)
+    assert await store.start_gap_fill(mid, now["at"] + timedelta(minutes=11), lease_sec=720) is None
+    assert await store.start_gap_fill(mid, now["at"] + timedelta(minutes=13), lease_sec=720)

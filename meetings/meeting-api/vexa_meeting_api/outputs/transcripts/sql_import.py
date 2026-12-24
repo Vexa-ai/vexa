@@ -213,37 +213,48 @@ class SqlTranscriptImport:
                 "most": most})).all()
         return [{"id": r.id, "user_id": r.user_id} for r in rows]
 
-    async def gaps_of(self, meeting_id) -> dict:
-        from sqlalchemy import select
-
-        from vexa_meeting_api.outputs.transcripts import gap_fill
-        from vexa_meeting_api.outputs.transcripts.models import Meeting
-
-        async with self._session_factory() as db:
-            data = (await db.execute(select(Meeting.data).where(Meeting.id == int(meeting_id)))).scalar()
-        return gap_fill.read(data or {})
-
-    async def save_gap_fill(self, meeting_id, run_id, fill, *, rows=None, gaps=None) -> bool:
+    async def _change_gap_fill(self, meeting_id, change, rows=()) -> "Optional[dict]":
+        """Write what ``change(status, data)`` returns, and ``rows``, under the row's lock; None writes nothing."""
         from sqlalchemy import select
         from sqlalchemy.orm.attributes import flag_modified
 
-        from vexa_meeting_api.outputs.transcripts import gap_fill
         from vexa_meeting_api.outputs.transcripts.models import Meeting
 
         async with self._session_factory() as db:
             meeting = (await db.execute(
                 select(Meeting).where(Meeting.id == int(meeting_id)).with_for_update()
             )).scalars().first()
-            data = gap_fill.saved(meeting.status, dict(meeting.data or {}), run_id, utc_now(), fill, rows, gaps
-                                  ) if meeting else None
+            data = change(meeting.status, dict(meeting.data or {})) if meeting else None
             if data is None:
-                return False
+                return None
             if rows:
                 await write_segment_rows(db, segment_upsert_rows(meeting.id, rows))
             meeting.data = data
             flag_modified(meeting, "data")
             await db.commit()
-            return True
+            return data
+
+    async def start_gap_fill(self, meeting_id, now, *, lease_sec) -> "Optional[dict]":
+        from vexa_meeting_api.outputs.transcripts import gap_fill
+        from vexa_meeting_api.outputs.transcripts.db_writer import segments_hash_key
+
+        if self._redis is not None and await self._redis.hlen(segments_hash_key(meeting_id)):
+            return None
+        data = await self._change_gap_fill(
+            meeting_id, lambda status, data: gap_fill.begun(status, data, now, lease_sec))
+        return data and {"run_id": data[gap_fill.FIELD]["run"]["id"], "gaps": data[gap_fill.GAPS],
+                         "fill": data[gap_fill.FIELD]}
+
+    async def fail_gap_fill(self, meeting_id, run_id) -> None:
+        from vexa_meeting_api.outputs.transcripts import gap_fill
+
+        await self._change_gap_fill(meeting_id, lambda status, data: gap_fill.failed(status, data, run_id))
+
+    async def save_gap_fill(self, meeting_id, run_id, fill, *, rows, gaps, heard_in) -> bool:
+        from vexa_meeting_api.outputs.transcripts import gap_fill
+
+        return await self._change_gap_fill(
+            meeting_id, lambda status, data: gap_fill.filled(status, data, run_id, fill, gaps, heard_in), rows) is not None
 
     async def fail_upload(self, meeting_id, fault) -> "Optional[dict]":
         from sqlalchemy import select
