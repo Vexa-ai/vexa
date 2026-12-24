@@ -287,3 +287,15 @@ def test_every_service_but_the_runtime_is_refused_user_namespaces():
 def test_the_bots_browser_checks_run_with_the_concurrent_bots():
     smoke = (LITE / "tests" / "live" / "concurrent-bots.sh").read_text()
     assert 'python3 - < "$(dirname "$0")/bot_browsers.py" || die' in smoke
+
+
+def test_the_concurrent_bots_go_to_a_stand_in_that_every_workflow_allows():
+    """A made-up code on a real platform ends its bot at once, so the bots go to a silent host on Lite's own
+    network. Lite refuses an inside host it was not told of, so a run that starts Lite without the name fails."""
+    host = re.search(r'^MEETING_HOST="([^"]+)"', (LITE / "tests" / "live" / "concurrent-bots.sh").read_text(), re.M).group(1)
+    assert host.endswith(".test")
+    runs = [w for w in (ROOT / ".github" / "workflows").glob("*.yml") if "concurrent-bots.sh\n" in w.read_text()]
+    assert len(runs) == 3
+    for workflow in runs:
+        seed = workflow.read_text().rsplit("concurrent-bots.sh\n", 1)[0].rsplit("ADMIN_TOKEN=%s", 1)[-1]
+        assert f"VEXA_MEETING_HOST_ALLOW={host}" in seed, workflow.name
