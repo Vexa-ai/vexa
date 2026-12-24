@@ -688,6 +688,17 @@
       ]
     },
     {
+      "key": "BOT_PEOPLE_STILL_HERE_WINDOW_MS",
+      "class": "defaulted",
+      "default": "0",
+      "description": "how long silence may last before completed(left_alone) while the meeting page names somebody besides the bot (Teams); 0 is off, otherwise 600000 to 7200000; a request's own max_time_left_alone wins; forwarded to spawned bots when set",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
       "key": "BOT_MAX_ACTIVE_MS",
       "type": "number",
       "minimum": 1,
