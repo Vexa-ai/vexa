@@ -49,11 +49,22 @@ def test_the_guests_calls_are_capped_and_a_signed_in_persons_rows_still_need_the
     assert down.last is None
 
 
-def test_refusing_to_be_transcribed_is_counted_for_each_call_apart(monkeypatch):
+def test_refusing_to_be_transcribed_is_counted_for_each_seat_apart(monkeypatch):
     monkeypatch.setattr(calls, "GUEST_BURST", 2)
     monkeypatch.setattr(calls, "GUEST_REFILL_PER_SEC", 0)
     client, _ = _client()
-    choose = lambda room: client.post(f"/calls/{room}/choice", json={"seat": "s", "transcribe": False}).status_code
+    choose = lambda room, seat="s": client.post(f"/calls/{room}/choice", json={"seat": seat, "transcribe": False}).status_code
     assert [client.post(f"/calls/{ROOM}/guest", json={"invite": "s"}).status_code for _ in range(3)] == [200, 200, 429]
     assert [choose(ROOM) for _ in range(3)] == [200, 200, 429]
     assert choose("call-ba9876543210") == 200
+    assert choose(ROOM, "another person's") == 200
+
+
+@pytest.mark.parametrize("body", (b"[]", b"no json", b"{}", b'{"seat": 5}', b'{"seat": ["s"]}', b"[" * 30000))
+def test_choices_that_name_no_seat_are_counted_together(monkeypatch, body):
+    monkeypatch.setattr(calls, "GUEST_BURST", 1)
+    monkeypatch.setattr(calls, "GUEST_REFILL_PER_SEC", 0)
+    client, _ = _client()
+    assert client.post(f"/calls/{ROOM}/choice", content=body).status_code == 200
+    assert client.post(f"/calls/{ROOM}/choice", json={}).status_code == 429
+    assert client.post(f"/calls/{ROOM}/choice", content=b'{"seat": "\\ud800"}').status_code == 200
