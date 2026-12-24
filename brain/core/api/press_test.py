@@ -89,9 +89,12 @@ def conf(**kw):
 
 
 # ---- 1. the role and the key ----------------------------------------------------------------------------------------------------
-C.add("the vendored signer knows role billing (credential-broker.v1 money.v1)", "billing" in BA.ROLES)
-C.add("the vendored signer is the broker's, byte for byte (sha256 869839f1…)",
-      hashlib.sha256(open(BA.__file__, "rb").read()).hexdigest().startswith("869839f11fe260c7"))
+C.add("the core's signer knows role billing, for an installation whose press is verified by a billing service of its own", "billing" in BA.ROLES)
+code_of = lambda path: open(path).read().split("from __future__", 1)[1]              # all but the opening text, which says how the two differ
+CONTRACT = os.path.join(os.path.dirname(os.path.abspath(BA.__file__)), "..", "..", "shared", "contracts", "credential-broker.v1", "assertion.py")
+C.add("the core's signer is the contract's code, with that role and its fixture key added and nothing else",
+      code_of(BA.__file__).replace(', "billing")', ")", 1).replace('    b"fixture-billing-key-not-a-deployment-secret-01",\n', "", 1) == code_of(CONTRACT)
+      and code_of(BA.__file__) != code_of(CONTRACT))
 C.add("billing's published fixture key is refused", b"fixture-billing-key-not-a-deployment-secret-01" in BA.PUBLISHED_KEYS)
 cfg = conf()
 C.add("on: the press key read (stripped), the token key derived", isinstance(cfg, dict) and cfg["keys"]["press"] == open(KP).read().strip().encode()

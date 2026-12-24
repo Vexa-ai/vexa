@@ -61,7 +61,7 @@ What it adds to the core, and nothing else:
 Every assertion's actor is the caller's identity id and its session the sign-in session id (sensors: "core"). Keys: the broker's
 human and sensors role keys (BRAIN_BROKER_HUMAN_KEY_FILE, BRAIN_BROKER_SENSORS_KEY_FILE), and the server presses' key
 (BRAIN_BROKER_PRESS_KEY_FILE, optional: the role the operator's declaration names; see "server presses" below), read once at start; the signer is the
-broker's own, vendored byte for byte (broker_assertion.py = credential-broker assertion.py, sha256 869839f1…). Off (BRAIN_BROKER
+contract's code with one role more (broker_assertion.py says which and why). Off (BRAIN_BROKER
 unset): the paths answer exactly as before this change (the declared-route door). Nothing here logs a code, state, token or body.
 """
 import contextlib, hashlib, hmac, html, json, re, secrets, threading, time, urllib.error, urllib.parse, urllib.request

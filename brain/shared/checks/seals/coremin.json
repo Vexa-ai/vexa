@@ -34,7 +34,7 @@
   {"path": "shared/contracts/broker.v1/", "why": "the credential broker's frozen published contract (broker/ is out of scope; words.json clean.outside)"},
   {"path": "core/api/agent/", "why": "the cloud agent: it works on a package's jobs beside the API, so it names their records and tools; the core never imports it (shared/checks/gates/codegate)"},
   {"path": "shared/contracts/agent-jobs.v1/", "why": "the contract of the cloud agent's jobs: a job is a package's record, taken and ended by a package's tools, so it names both (words.json clean.outside)"},
-  {"path": "core/api/broker_assertion.py", "why": "vendored byte for byte from the credential broker, sha256 pinned (words.json clean.outside)"},
+  {"path": "core/api/broker_assertion.py", "why": "the credential-broker.v1 contract's code with one role more (press_test.py compares the two) (words.json clean.outside)"},
   {"path": "shared/deploy/signin/*.json", "why": "the sign-in provider declared as data (F1-google-signin): it names its provider by design; sealed in core.seal.json (shared/checks/gates/seal CORE_FILES) so an edit is a seal diff, never core code"},
   {"path": "shared/checks/seals/quality.json", "why": "the quality ratchet's baseline (shared/checks/gates/quality): file paths and function names as the tools report them, broker/vexa_broker included (broker/ is out of scope); sealed, so an edit is a seal diff, never core code"}
  ],

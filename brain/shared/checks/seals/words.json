@@ -7401,7 +7401,7 @@
   ],
   "outside_why": {
    "core/api/agent/": "the cloud agent: it works on a package's jobs beside the API, so it names their records and tools; the core never imports it (shared/checks/gates/codegate); it reads one environment name, LIVE_AGENT_PEOPLE",
-   "core/api/broker_assertion.py": "vendored byte for byte from the credential broker (sha256 pinned)",
+   "core/api/broker_assertion.py": "the credential-broker.v1 contract's code with one role more (press_test.py compares the two)",
    "shared/contracts/agent-jobs.v1/": "the contract of the cloud agent's jobs: a job is a package's record, taken and ended by a package's tools, so it names both",
    "shared/contracts/broker.v1/": "a frozen published contract whose safety fields are named money and mail; a v2 renames them"
   },

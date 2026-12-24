@@ -6,12 +6,16 @@ import uuid
 class FakeBrain:
     """The core, as the install sees it: records by id, links as (src, dst, kind), facts per record, ends by id."""
     caller = "op"
+    broker_id = "b0000000-0000-4000-8000-000000000001"          # an invented one; None: a brain that names no broker
 
     def __init__(self):
         self.records, self.links, self.facts, self.ended = {}, set(), {}, {}
 
     def sid(self, key):
         return str(uuid.uuid5(uuid.NAMESPACE_URL, "op/" + key))
+
+    def broker(self):
+        return self.broker_id
 
     def read(self, key):
         record = self.records.get(self.sid(key))

@@ -1,10 +1,11 @@
 """credential-broker.v1 assertion — the ONE Python signer and verifier.
 
-This file is the canonical copy. Every Python package that signs or verifies a broker assertion
-vendors it VERBATIM, and gate:fact-parity (scripts/parity.json, fact
-`credential-broker-assertion`) fails the build on a single differing byte. The TypeScript twin is
-clients/terminal/src/app/api/connections/assertion.ts; both reproduce the golden vectors in
-`golden/SignedAssertionVector.*.json`, which is how the two languages are held to one wire.
+This is the core's copy of shared/contracts/credential-broker.v1/assertion.py, with one role more:
+`billing`, and that role's published fixture key. A server press is signed as the role the operator's
+declaration names (press.server), and an installation with a billing service of its own names this
+one; that service verifies it. The credential broker in this repository has no route for the role and
+refuses it, so its copy does not list it. Everything else is the same code: press_test.py compares
+the two files, and any other difference fails.
 
 Wire: one request header,
 
