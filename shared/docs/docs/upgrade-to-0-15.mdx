@@ -63,7 +63,8 @@ look at five things, since a service that finds a wrong setting now stops at its
 - **A proxy of your own** must pass `Sec-WebSocket-Protocol` on, as proxies do by default, and should leave it out of its log.
 
 Then check out `v0.15.1`, set `IMAGE_TAG` or `global.imageTag` to it, and run what you ran for 0.15.0: `make up`, `make lite` or `helm upgrade`.
-Bots in a meeting stay there. To go back, do the same with `v0.15.0`; nothing has to be restored. An account whose deletion is still
+For bots that are in a meeting then, see
+[Upgrading while bots run](#upgrading-while-bots-run). To go back, do the same with `v0.15.0`; nothing has to be restored. An account whose deletion is still
 pending then opens again, so finish or [withdraw](/authentication#delete-an-account) it first.
 
 ## What is new
