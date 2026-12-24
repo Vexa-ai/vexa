@@ -85,12 +85,15 @@ def master_audio_resolver(repo, storage):
 
     Finalize-on-read over every recording of the meeting (a meeting can carry
     several); the first media file that finalizes to a master wins. None when
-    nothing finalizes, recording disabled, or nothing captured.
+    nothing finalizes, recording disabled, or nothing captured. A recording its
+    owner is deleting is not read.
     """
     from vexa_meeting_api.outputs.recordings.finalize import finalize_master
 
     async def resolve(meeting_id: int) -> Optional[bytes]:
         for rec in await repo.get_recordings(meeting_id):
+            if rec.get("deletion_pending"):
+                continue
             try:
                 key = await finalize_master(
                     repo, storage, meeting_id=meeting_id, recording_id=rec.get("id"),
