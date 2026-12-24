@@ -419,7 +419,7 @@ for f in "$B"/*.t*; do echo "$f: $(tar -tf "$f" | wc -l) entries"; done      # o
 
 The recordings must have at least as many entries as you have recordings, and the workspaces their files. If not, stop here and repeat the copy.
 
-Once you are sure you will not go back, and on Lite that nobody needs the workspaces, delete the folder: `rm -rf "$HOME/vexa-before-1.0"`.
+Keep the folder until 1.0 runs well. Never repeat these commands into it once 1.0 has started: they would write over the good copies.
 
 ## Upgrade
 
@@ -532,6 +532,8 @@ curl -H "X-API-Key: $VEXA_API_KEY" http://localhost:18056/meetings            # 
 
 Send a bot to a test meeting, read its transcript, and play a recording made before the upgrade.
 
+Once you are sure you will not go back, and on Lite that nobody needs the workspaces, delete the backups: `rm -rf "$HOME/vexa-before-1.0"`.
+
 The bundled database is now PostgreSQL 17.12. Vexa's own indexes need no rebuild; ones you added may:
 [the check](/deployment#postgresql-17-12) only reads.
 
@@ -615,7 +617,7 @@ grep -E '^(AGENT_|ANTHROPIC_|OPENAI_|CODEX_|CLAUDE_|HOST_C|SEARXNG_|TERMINAL_|VE
 | `vexaai/vexa-dashboard` | New |
 | `vexaai/vexa-terminal`, `-agent-api`, `-agent-worker`, `-signals`, `-flows`, `-crm` | No 1.0 image. Earlier tags stay. |
 
-Names with `v012-` ended with 0.13.4. If a mirror still copies them, see [Image names](/upgrade-image-names).
+0.13.1 and earlier have names with `v012-`; 1.0 has not. If a mirror still copies those, see [Image names](/upgrade-image-names).
 
 ```bash
 for i in admin-api gateway meeting-api runtime mcp bot dashboard credential-broker; do docker pull vexaai/vexa-$i:$TAG; done
