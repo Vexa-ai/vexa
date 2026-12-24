@@ -139,6 +139,12 @@ const wire = (url: string, body: string, status = 200, headers: Record<string, s
   const stats = teamsCodecGuardStats(win);
   check('guard stats count configs seen and rewritten',
     stats.configsSeen === 5 && stats.configsRewritten === 2 && stats.disabled.length === 6, JSON.stringify(stats));
+
+  win.__vexaTeamsKeepCodecs = true;
+  const kept = await (await win.fetch(CFG)).json();
+  check('a page that keeps its codecs reads the config as sent, and it is counted',
+    kept.SkypeWebMedia.mediaAgent.useInsertableStreams.audioWasmCodec.enable === true
+      && stats.configsSeen === 6 && stats.configsRewritten === 2, JSON.stringify(stats));
 }
 
 // ── 4) A rewrite that fails mid-way hands back the original ──────────────────────────────────────

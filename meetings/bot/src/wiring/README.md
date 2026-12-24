@@ -13,6 +13,7 @@ imports this folder. A file here builds things and connects them. It makes no de
 | `session.ts` | What every kind of session is given and what it hands to the orchestrator. |
 | `session-kind.ts` | The choice between the kinds of session. |
 | `browser-meeting.ts` | A meeting joined through a browser page. |
+| `teams-seat.ts` | The bot’s seat in a Teams call, and its move to a second page. |
 | `hot-choice.ts` | Which join module and capture script a browser meeting runs: signed ones, or the image's own. |
 | `meeting-chat.ts` | The meeting's chat: lines into the transcript, the consent notice, the line that asks the bot to leave. |
 | `no-browser.ts` | The stand-ins used when the browser cannot start, so the meeting still ends in a clean `failed`. |

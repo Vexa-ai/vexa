@@ -50,6 +50,14 @@ export interface RemoteAudioActivitySnapshot {
    *  remote track legitimately flaps `muted` between talk spurts (DTX): a bot must not conclude the
    *  room emptied because it sampled the gap. */
   streamsPresentAt?: number;
+  /** Remote audio tracks the page holds, muted ones included; `undefined` where the page does not say. */
+  tracksHeld?: number;
+  /** When the page first held a remote audio track, muted or not. */
+  firstTrackAt?: number;
+  /** Since when every scan has named somebody other than the bot; `undefined` while none is shown. */
+  othersSince?: number;
+  /** The most people other than the bot that one scan counted. */
+  mostOthers?: number;
   /** When the last roster scan arrived. `undefined` means the lane has no roster: unknown, not empty. */
   rosterObservedAt?: number;
   /** Since when every scan has shown nobody but the bot; `undefined` while anybody else may be there. */
@@ -74,7 +82,7 @@ export interface RemoteAudioActivityTap extends RemoteAudioActivitySource {
    *  data (#1192). OPTIONAL by design, on both sides: the gmeet lane never calls it (presence stays
    *  unknown), and a tap that does not implement it — a test double, an embedder's own — keeps
    *  compiling and keeps today's behaviour. */
-  observeStreamPresence?(count: number, quiet?: boolean): void;
+  observeStreamPresence?(count: number, quiet?: boolean, held?: number): void;
   /** Page-side report: the head count of one roster scan. Optional for the same reasons. */
   observeRosterScan?(scan: RosterScan): void;
 }
@@ -127,9 +135,13 @@ export function createRemoteAudioActivityTap(options: {
         streamsPresentAt: state.streamsPresentAt,
         rosterObservedAt: state.rosterObservedAt,
         rosterEmptySince: state.rosterEmptySince,
+        tracksHeld: state.tracksHeld,
+        firstTrackAt: state.firstTrackAt,
+        othersSince: state.othersSince,
+        mostOthers: state.mostOthers,
       };
     },
-    observeStreamPresence(count: number, quiet = false): void {
+    observeStreamPresence(count: number, quiet = false, held?: number): void {
       if (!Number.isFinite(count) || count < 0) return;
       const at = now();
       state = {
@@ -138,6 +150,8 @@ export function createRemoteAudioActivityTap(options: {
         streamsConnected: count,
         streamsObservedAt: at,
         streamsPresentAt: count > 0 ? at : state.streamsPresentAt,
+        tracksHeld: held,
+        firstTrackAt: state.firstTrackAt ?? (count > 0 || (held ?? 0) > 0 ? at : undefined),
       };
     },
     observeRosterScan(scan: RosterScan): void {
@@ -150,6 +164,8 @@ export function createRemoteAudioActivityTap(options: {
       state = {
         ...state,
         rosterObservedAt: at,
+        othersSince: scan.named > 0 ? (continuous ? state.othersSince ?? at : at) : undefined,
+        mostOthers: Math.max(state.mostOthers ?? 0, scan.participants),
         rosterEmptySince: !empty ? undefined : (continuous ? state.rosterEmptySince ?? at : at),
       };
     },

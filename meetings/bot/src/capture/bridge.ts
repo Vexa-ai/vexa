@@ -44,6 +44,8 @@ export async function startCaptureBridge(
   activity?: RemoteAudioActivityTap,
   /** Who is in the room and who the platform shows speaking, for the meeting record. */
   participants?: ParticipantObserver,
+  /** Hears every typed observation of the page, beside the tape. */
+  onPageObservation?: (source: string, observation: unknown) => void,
 ): Promise<() => Promise<void>> {
   const mixed = isMixedLanePlatform(inv.platform);
   const useMix = mixed && !isPerTrackLanePlatform(inv.platform);   // Zoom and Nextcloud Talk: per-track, through the per-channel lane
@@ -138,7 +140,10 @@ export async function startCaptureBridge(
   }).catch(() => { /* optional */ });
   await page.exposeFunction('__vexaTeamsCaption', onTeamsCaption).catch(() => { /* optional */ });
   await page.exposeFunction('__vexaCsrc', onCsrc).catch(() => { /* optional */ });
-  await page.exposeFunction('__vexaObservation', onObservation).catch(() => { /* optional */ });
+  await page.exposeFunction('__vexaObservation', (source: string, observation: unknown, tMs?: number): void => {
+    onObservation(source, observation, tMs);
+    try { onPageObservation?.(source, observation); } catch { /* never breaks capture */ }
+  }).catch(() => { /* optional */ });
   await page.exposeFunction('__vexaRemoteAudioReady', (): void => activity?.ready()).catch((e: Error) => {
     if (!String(e.message).includes('already registered')) throw e;
   });
@@ -146,8 +151,8 @@ export async function startCaptureBridge(
   // arrival alone cannot separate an emptied room and a dead capture chain; this is the bit that
   // separates them, and it exists only on the page. Optional by design — the gmeet lane never
   // calls it, so its aloneness behaviour is unchanged.
-  await page.exposeFunction('__vexaStreamPresence', (count: number, quiet = false): void => {
-    activity?.observeStreamPresence?.(count, inv.platform === 'teams' && quiet === true);
+  await page.exposeFunction('__vexaStreamPresence', (count: number, quiet = false, held?: number): void => {
+    activity?.observeStreamPresence?.(count, inv.platform === 'teams' && quiet === true, held);
   }).catch((e: Error) => {
     if (!String(e.message).includes('already registered')) throw e;
   });

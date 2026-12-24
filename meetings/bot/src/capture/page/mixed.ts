@@ -38,8 +38,12 @@ export function startMixedCapture({ isTeams, mainAudioGraceMs, mainAudioSilenceM
   // without a stream, so "nothing connected yet" must not read as "nobody here".
   const reportStreamPresence = (): void => {
     let live = 0;
+    let held = 0;   // tracks that exist, muted or not: a call in which nobody speaks still has one
     const connected = (w.__vexaMixStreamRefs || []) as Array<any>;
     const known = connected.length ? connected : (w.__vexaCapturedRemoteAudioStreams || []) as Array<any>;
+    for (const s of (w.__vexaCapturedRemoteAudioStreams || []) as Array<any>) {
+      try { if (s.getAudioTracks().some((t: any) => t?.readyState === 'live')) held++; } catch { /* torn down mid-walk */ }
+    }
     for (const s of known) {
       try {
         const tracks = s?.getAudioTracks ? s.getAudioTracks() : [];
@@ -50,7 +54,7 @@ export function startMixedCapture({ isTeams, mainAudioGraceMs, mainAudioSilenceM
     }
     const quiet = w.__vexaQuietAt != null && performance.now() - w.__vexaQuietAt < 3000;
     w.__vexaQuietAt = null;
-    try { w.__vexaStreamPresence?.(live, quiet); } catch { /* presence must never break capture */ }
+    try { w.__vexaStreamPresence?.(live, quiet, held); } catch { /* presence must never break capture */ }
   };
   // Keep the chain itself alive. The contexts can fail to start, or be suspended for good when the
   // audio device fails, and the page's elements stop playing with it: nothing throws, no frame
