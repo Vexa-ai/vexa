@@ -10,32 +10,46 @@ import os
 from typing import Awaitable, Callable, Optional
 
 from vexa_meeting_api.bots.spawn.env_flags import capture_signal_default
+from vexa_meeting_api.machinery.infra.logs import log_event
+
+#: How often one start asks identity before it goes on without an answer.
+ATTEMPTS = 2
 
 
 async def fetch_bot_context(user_id: int) -> dict:
     """The whole per-user spawn context from admin-api (``/internal/users/{id}/bot-context``).
 
-    Best-effort BY CONTRACT — identity unreachable / non-200 / unset ADMIN_API_URL returns ``{}``
-    and every caller below degrades to its own default. A lookup failure must NEVER block a spawn;
-    that property is why this is one call whose result is read by two resolvers rather than two
-    calls that can each fail differently.
+    A fault of the network or of identity is asked about once more. After that the answer is ``{}`` and
+    every caller below takes its own default, so the person's own speech service, language, bot name and
+    capture choice do not reach this bot: ``bot_context_unavailable`` in the log says so. A failed lookup
+    never blocks a start.
     """
     admin_api_url = (os.getenv("ADMIN_API_URL") or "").rstrip("/")
     internal_secret = os.getenv("INTERNAL_API_SECRET") or ""
     if not (admin_api_url and internal_secret):
         return {}
-    try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            r = await client.get(
-                f"{admin_api_url}/internal/users/{user_id}/bot-context",
-                headers={"X-Internal-Secret": internal_secret},
-            )
-        if r.status_code != 200:
-            return {}
-        body = r.json()
-        return body if isinstance(body, dict) else {}
-    except Exception:  # noqa: BLE001
-        return {}
+    reason = ""
+    for _ in range(ATTEMPTS):
+        try:
+            async with httpx.AsyncClient(timeout=5.0) as client:
+                r = await client.get(
+                    f"{admin_api_url}/internal/users/{user_id}/bot-context",
+                    headers={"X-Internal-Secret": internal_secret},
+                )
+            if r.status_code == 200:
+                body = r.json()
+                if isinstance(body, dict):
+                    return body
+                reason = "not an object"
+                break
+            reason = f"status {r.status_code}"
+            if r.status_code < 500:
+                break
+        except Exception as e:  # noqa: BLE001
+            reason = type(e).__name__
+    log_event("bot_context_unavailable", audience="system", level="error", span="bots.create", user_id=user_id,
+              fields={"reason": reason})
+    return {}
 
 
 def bot_context_fetcher(identity_url: str, internal_secret: str
