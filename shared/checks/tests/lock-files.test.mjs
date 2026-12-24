@@ -3,6 +3,9 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { aptRedirects, check, lockOf, looseInstalls, npmLock, pnpmLock, uvLock } from "../tree/lock-files.mjs";
+import { guardTree } from "./test-tree.mjs";
+
+guardTree();
 
 test("every lock file of the tree names its packages by hash, and every install takes it", () => {
   const { locks, wrong } = check(join(dirname(fileURLToPath(import.meta.url)), "..", "..", ".."));

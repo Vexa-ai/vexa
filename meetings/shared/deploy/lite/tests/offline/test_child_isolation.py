@@ -226,7 +226,7 @@ def test_there_is_no_vnc_view():
     has no x11vnc at all, so the join module's escalation view never starts in Lite."""
     for name in ("x11vnc", "websockify", "VEXA_LITE_VNC"):
         assert name not in SUPERVISORD, name
-    packages = DOCKERFILE.split(" install -y --no-install-recommends", 1)[1].split("apt-get clean", 1)[0]
+    packages = DOCKERFILE.split("apt-get install", 1)[1].split("apt-get clean", 1)[0]
     for name in ("x11vnc", "novnc", "websockify"):
         assert name not in packages, name
     assert "VEXA_LITE_VNC" not in ENTRYPOINT and "/run/vexa/vnc" not in ENTRYPOINT

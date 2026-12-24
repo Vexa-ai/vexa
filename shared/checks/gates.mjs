@@ -242,6 +242,7 @@ function gateExports() {
 // gate:isolation (P2) — run every brick's own check-isolation. A package without one is a brick nobody
 // checks, and nothing would say so, so every package carries one, bar the reasoned exemptions below.
 const ISOLATION_EXEMPT = {
+  "meetings/bot/mock/install": "the list and lock of what the mock bot image installs: it holds no source",
   "meetings/shared/checks/eval": "the L4 eval harness: run by hand against a live deployment, outside the pnpm workspace, and it declares no dependencies, so there is no declared boundary for a check to hold",
 };
 function gateIsolation() {
@@ -775,7 +776,7 @@ function gateImageLicenses() {
   // (7) How every tracked Dockerfile gets its bytes (D-3, D-4, D-5). A base or `COPY --from` image from
   //     outside the repository is pinned by digest, so a build runs reviewed bytes; nothing is piped
   //     from the network into a shell; nothing is pip-installed beside the lock (only uv itself, the
-  //     tool that installs the lock); and uv is at least the release that fixed its advisories.
+  //     tool that installs the lock, and what --require-hashes holds to its bytes as a lock does); and uv is at least the release that fixed its advisories.
   bad.push(...dockerfileSupplyChain(ROOT));
 
   if (bad.length) return fail(bad);
@@ -814,7 +815,7 @@ export function dockerfileSupplyChain(root) {
       for (const m of line.matchAll(/\b(?:uv\s+pip|pip3?)\s+install\b([^&;|]*)/g)) {
         const pkgs = m[1].split(/\s+/).filter((t) => t && !t.startsWith("-") && !t.startsWith("/"));
         const others = pkgs.filter((t) => !/^["']?uv==/.test(t));
-        if (others.length) errs.push(`${f}: installs ${others.join(" ")} beside the lock — put it in the project's uv.lock (a dependency group) and \`uv sync\` it`);
+        if (others.length && !/\s--require-hashes\b/.test(m[1])) errs.push(`${f}: installs ${others.join(" ")} beside the lock — put it in the project's uv.lock (a dependency group) and \`uv sync\` it`);
         for (const t of pkgs) {
           const uv = t.match(/^["']?uv==([\d.]+)/);
           if (uv && !versionAtLeast(uv[1], UV_FLOOR)) errs.push(`${f}: uv==${uv[1]} is older than ${UV_FLOOR.join(".")}, which fixed its advisories`);

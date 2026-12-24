@@ -1018,6 +1018,13 @@ vulnerabilities:
     expired_at: 2027-01-22
   - id: CVE-2026-124747
     purls:
+      - "pkg:apk/alpine/busybox-binsh@1.38.0-r9?arch=x86_64&distro=3.25.1"
+      - "pkg:apk/alpine/busybox@1.38.0-r9?arch=x86_64&distro=3.25.1"
+      - "pkg:apk/alpine/ssl_client@1.38.0-r9?arch=x86_64&distro=3.25.1"
+    statement: "golang:1.27.5-alpine3.25 (compiles one program for the brain's images; only the program is taken from it). wget over FTP, which nothing here uses. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
+  - id: CVE-2026-124747
+    purls:
       - "pkg:apk/alpine/busybox-binsh@1.37.0-r32?arch=x86_64&distro=3.24.4"
       - "pkg:apk/alpine/busybox@1.37.0-r32?arch=x86_64&distro=3.24.4"
       - "pkg:apk/alpine/ssl_client@1.37.0-r32?arch=x86_64&distro=3.24.4"
