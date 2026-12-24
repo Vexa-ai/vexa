@@ -103,17 +103,18 @@ export function createSpeakQueue(o: SpeakQueueOptions): SpeakController {
   const readMic = (): Promise<MicState> => o.mic.read().catch((): MicState => 'unknown');
   const shown = (state: MicState): string => (state === 'unknown' ? 'unreadable' : state);
 
-  const ensureMic = async (want: 'on' | 'off'): Promise<boolean> => {
-    let state = await readMic();
-    if (state === want) return true;
-    if (state === 'unknown') return false;
+  /** What was read at first, and at the end: one click at most, and only on a control read as the other state. */
+  const ensureMic = async (want: 'on' | 'off'): Promise<{ first: MicState; state: MicState }> => {
+    const first = await readMic();
+    let state = first;
+    if (state === want || state === 'unknown') return { first, state };
     await o.mic.toggle().catch(() => { /* the reads below decide */ });
     // Meet sometimes relabels the toggle well after the click: re-read (never re-click) for ~2 s.
     for (let i = 0; i < 5 && state !== want; i++) {
       await settle();
       state = await readMic();
     }
-    return state === want;
+    return { first, state };
   };
 
   /** Open the source and give the page up to ~4 s to show its mic control again. */
@@ -125,19 +126,21 @@ export function createSpeakQueue(o: SpeakQueueOptions): SpeakController {
 
   const micOff = async (id: string): Promise<void> => {
     if (leaveUiMic) return;
-    log((await ensureMic('off')) ? `[bot] speak id=${id} mic=off` : `[bot] speak id=${id} mic_off_unverified`);
+    log((await ensureMic('off')).state === 'off' ? `[bot] speak id=${id} mic=off` : `[bot] speak id=${id} mic_off_unverified`);
   };
 
   const run = async (u: Utterance): Promise<void> => {
     const gen = generation;
     log(`[bot] speak id=${u.id} started ${u.size}`);
     await openSource();
-    const micOn = await ensureMic('on');
-    const before = micOn ? 'on' : await readMic();
-    if (!micOn && !(leaveUiMic && before === 'unknown')) {
-      log(`[bot] speak id=${u.id} failed reason=mic_unverified`);
+    const { first, state: before } = await ensureMic('on');
+    const plays = before === 'on' || (leaveUiMic && before === 'unknown');
+    if (!plays) log(`[bot] speak id=${u.id} failed reason=mic_unverified`);
+    if (before !== 'on') {
       const labels = await o.mic.describe?.().catch(() => [] as string[]);
       if (labels) log(`[bot] speak id=${u.id} mic_controls=${JSON.stringify(labels)}`);
+    }
+    if (!plays) {
       await micOff(u.id);
       return;
     }
@@ -151,7 +154,7 @@ export function createSpeakQueue(o: SpeakQueueOptions): SpeakController {
     else if (outcome.ok) {
       const after = leaveUiMic ? await readMic() : 'on';
       if (before === 'on' && after === 'on') log(`[bot] speak id=${u.id} done ms=${outcome.ms}`);
-      else log(`[bot] speak id=${u.id} played ms=${outcome.ms} mic_before=${shown(before)} mic_after=${shown(after)}`);
+      else log(`[bot] speak id=${u.id} played ms=${outcome.ms} mic_before=${first === 'off' && before === 'unknown' ? 'off_then_unreadable' : shown(before)} mic_after=${shown(after)}`);
     }
     else log(`[bot] speak id=${u.id} failed reason=${outcome.reason}`);
     await micOff(u.id);

@@ -72,8 +72,9 @@ export function createSpeakController(page: Page, inv: Invocation): SpeakControl
       }, { sels: selectors, index, hidden }).catch(() => { /* the next read decides */ });
     },
     // Every visible button that mentions the mic, audio or mute — wider than the selectors, so a
-    // relabelled toggle still shows up in the log.
-    describe: async () => (await meetingFrame(page, inv)).evaluate(() => {
+    // relabelled toggle still shows up in the log. On Zoom only the bot's own button, hidden or not: the
+    // participants panel's buttons can carry people's names.
+    describe: async () => hidden ? (await controls()).map((c) => c.label.slice(0, 80)) : (await meetingFrame(page, inv)).evaluate(() => {
       const doc = (globalThis as any).document;
       return (Array.from(doc?.querySelectorAll('button,[role="button"]') ?? []) as any[])
         .filter((el) => { const r = el.getBoundingClientRect?.(); return !r || (r.width > 0 && r.height > 0); })

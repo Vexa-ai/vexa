@@ -217,6 +217,26 @@ function setup(o: { platform?: string; mic?: ReturnType<typeof fakeMic>; enabled
   check('on Zoom a mic that went off during the line is named', lines.includes('[bot] speak id=z5 played ms=1200 mic_before=on mic_after=off'), lines.join(' | '));
 }
 
+{
+  // The first read finds no button, the next one would: the line plays on what was read.
+  const mic = fakeMic('unknown');
+  const { speak, tts, lines } = setup({ platform: 'zoom', mic });
+  const p = speak.speak('hi', undefined, 'z6');
+  await tick(); await tick(); mic.state = 'on'; tts.finish(); await p;
+  check('on Zoom a button that appears during the line is named, and the line is not done', tts.plays.length === 1
+    && lines.includes('[bot] speak id=z6 played ms=1200 mic_before=unreadable mic_after=on'), lines.join(' | '));
+}
+{
+  const mic = fakeMic('off');
+  mic.toggle = async () => { mic.clicks++; mic.state = 'unknown'; };
+  const { speak, tts, lines } = setup({ platform: 'zoom', mic });
+  const p = speak.speak('hi', undefined, 'z7');
+  for (let i = 0; i < 12; i++) await tick();
+  tts.finish(); await p;
+  check('on Zoom a button read as off and then gone after the click is named so', tts.plays.length === 1 && mic.clicks === 1
+    && lines.includes('[bot] speak id=z7 played ms=1200 mic_before=off_then_unreadable mic_after=unreadable'), lines.join(' | '));
+}
+
 // ── the PulseAudio source: muted at rest, open before the mic control is looked for ──
 {
   // Meet hides the control of a muted source and brings it back a few reads after the source opens.
