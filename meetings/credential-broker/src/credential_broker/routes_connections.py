@@ -421,7 +421,7 @@ def build(b: Broker) -> APIRouter:
         a first attempt whose outcome is unknown."""
         content = body.model_dump(exclude={"policy"})
         if content.get("replace_person_draft") is False:
-            # Added 2026-10: an update fingerprinted before the flag existed still matches its retry.
+            # The flag at its default is left out, so a fingerprint taken without it still matches.
             content.pop("replace_person_draft")
         fingerprint = hmac.new(b.hmac_key, (kind + ":" + json.dumps(content, sort_keys=True)).encode(),
                                hashlib.sha256).hexdigest()

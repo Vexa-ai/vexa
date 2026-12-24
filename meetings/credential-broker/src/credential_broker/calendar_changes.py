@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
+from urllib.parse import quote
 
 import httpx
 
@@ -75,8 +76,6 @@ def _cal_request(http, method, url, value, *, params=None, payload=None, unknown
 
 def calendar_event(value, calendar_id: str, event_id: str, *, http) -> dict:
     """The event as the person's calendar holds it, or ProviderError when the id does not resolve."""
-    from urllib.parse import quote
-
     if not re.fullmatch(r"[a-v0-9_]{5,1024}", event_id or ""):
         raise ProviderError("Use an event id from a calendar read")
     response = _cal_request(http, "GET", _CAL + quote(calendar_id, safe="@.") + "/events/" + event_id, value,
@@ -119,8 +118,6 @@ def write_calendar_event(value, action: str, calendar_id: str, *, event_id="", f
     With ``notify``, the addresses Google mails about the change are added to ``recipients`` (a set)
     once it succeeds: the event's attendees before the change (update, cancel) and in Google's answer
     after it (create, update), each once, without the person and rooms."""
-    from urllib.parse import quote
-
     if CALENDAR_WRITE_SCOPE not in value.get("scope", "").split():
         raise ProviderError("Calendar change permission required")
     if http is None:

@@ -3,8 +3,8 @@
 `Broker` owns the metadata database and the credential store port, verifies the caller (the role
 assertion's replay memory, the gateway's signed identity), writes the audit trail before the action
 it records, logs faults as typed lines, and holds the OAuth helpers the consent routes use. The
-routes (`routes_connections.py`, `routes_git.py`) and the app factory (`app.py`) call into it; it
-knows nothing about HTTP routing.
+routes (the `routes_*.py` modules) and the app factory (`app.py`) call into it; it knows nothing
+about HTTP routing.
 """
 from __future__ import annotations
 
