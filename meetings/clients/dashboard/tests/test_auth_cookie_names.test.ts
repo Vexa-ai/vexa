@@ -7,7 +7,12 @@ vi.mock("next/headers", () => ({
   cookies: async () => ({
     get: (name: string) => (jar.has(name) ? { name, value: jar.get(name)! } : undefined),
     set: (name: string, value: string) => void jar.set(name, value),
-    delete: (name: string) => void jar.delete(name),
+    getAll: () => [...jar.keys()].map((name) => ({ name })),
+    delete: (cookie: string | { name: string; secure?: boolean }) => {
+      const { name, secure } = typeof cookie === "string" ? { name: cookie, secure: false } : cookie;
+      // As a browser does: a prefixed name goes only with Secure.
+      if (secure || !name.startsWith("__")) jar.delete(name);
+    },
   }),
 }));
 
@@ -60,6 +65,16 @@ describe("configured auth cookie names", () => {
   it("logout clears the configured and the default names", async () => {
     for (const name of ["custom-token", "custom-user-info", "vexa-token", "vexa-user-info"]) jar.set(name, "x");
     jar.set("theme", "dark");
+    const { POST } = await import("@/app/api/auth/logout/route");
+    await POST();
+    expect([...jar.keys()]).toEqual(["theme"]);
+  });
+
+  it("logout clears everything a sign-in with a provider left", async () => {
+    for (const name of [
+      "next-auth.session-token", "next-auth.state", "__Secure-next-auth.session-token.0",
+      "__Secure-next-auth.pkce.code_verifier", "__Host-next-auth.csrf-token", "theme",
+    ]) jar.set(name, "x");
     const { POST } = await import("@/app/api/auth/logout/route");
     await POST();
     expect([...jar.keys()]).toEqual(["theme"]);

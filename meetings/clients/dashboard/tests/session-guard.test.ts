@@ -28,7 +28,7 @@ let proxy: (typeof import("@/proxy"))["proxy"];
 
 beforeEach(async () => {
   process.env.VEXA_API_URL = "http://gateway.test";
-  process.env.JWT_SECRET = "test-secret";
+  process.env.JWT_SECRET = "a-secret-only-these-tests-use-0123456789";
   delete process.env.VEXA_AUTH_COOKIE_NAME;
   fetchMock.mockImplementation(async (_url: string, init: { headers: Record<string, string> }) =>
     init.headers["X-API-Key"] === "good"
@@ -122,6 +122,10 @@ describe("public paths", () => {
   ])("%s needs no session", async (pathname) => {
     expect(passed(await call(pathname))).toBe(true);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("lets no cache keep what a sign-in route answers", async () => {
+    expect((await call("/api/auth/me")).headers.get("cache-control")).toBe("no-store");
   });
 
   it.each([

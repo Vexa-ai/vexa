@@ -76,6 +76,9 @@ const buildAppPath = (suffix: string): string => {
   return `${basePath}${suffix}`;
 };
 
+/** The provider stays signed in after our sign-out. Asking every time lets the person pick another account. */
+const CHOOSE_ACCOUNT = { params: { prompt: "select_account" } };
+
 export const authOptions: NextAuthOptions = {
   providers: [
     ...(isGoogleAuthEnabled()
@@ -83,6 +86,7 @@ export const authOptions: NextAuthOptions = {
           GoogleProvider({
             clientId: process.env.GOOGLE_CLIENT_ID!,
             clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
+            authorization: CHOOSE_ACCOUNT,
           }),
         ]
       : []),
@@ -92,6 +96,7 @@ export const authOptions: NextAuthOptions = {
             clientId: process.env.AZURE_AD_CLIENT_ID!,
             clientSecret: process.env.AZURE_AD_CLIENT_SECRET!,
             tenantId: process.env.AZURE_AD_TENANT_ID!,
+            authorization: CHOOSE_ACCOUNT,
           }),
         ]
       : []),
@@ -199,9 +204,12 @@ export const authOptions: NextAuthOptions = {
       return session;
     },
     async redirect({ url, baseUrl }) {
-      // Redirect to dashboard after successful sign-in
-      if (url.startsWith(baseUrl)) {
-        return url;
+      // Only to an address of this dashboard, compared as an origin and not by how it begins.
+      try {
+        const target = new URL(url, baseUrl);
+        if (target.origin === new URL(baseUrl).origin) return target.href;
+      } catch {
+        // not an address
       }
       return `${baseUrl}/`;
     },

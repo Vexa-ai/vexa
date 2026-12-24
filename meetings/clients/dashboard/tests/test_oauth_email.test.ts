@@ -60,6 +60,16 @@ describe("the OAuth sign-in", () => {
     expect(await signIn("google", { email_verified: true })).toBe(true);
     expect(await signIn("azure-ad", { xms_edov: true })).toBe(true);
   });
+
+  it.each([
+    ["/meetings/7", "https://vexa.example.com/meetings/7"],
+    ["https://vexa.example.com/meetings", "https://vexa.example.com/meetings"],
+    ["https://vexa.example.com.example.net/", "https://vexa.example.com/"],
+    ["//other.example.net/", "https://vexa.example.com/"],
+    ["http://[", "https://vexa.example.com/"],
+  ])("leads from %s to %s", async (url, target) => {
+    expect(await authOptions.callbacks!.redirect!({ url, baseUrl: "https://vexa.example.com" })).toBe(target);
+  });
 });
 
 describe("the login page's message", () => {

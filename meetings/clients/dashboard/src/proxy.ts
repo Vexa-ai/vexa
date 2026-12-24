@@ -74,7 +74,12 @@ function liveView(request: NextRequest, token: string): NextResponse {
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const access = requiredAccess(request.nextUrl.pathname);
-  if (access === "public") return NextResponse.next();
+  if (access === "public") {
+    const response = NextResponse.next();
+    // The sign-in routes answer about one person: no cache may keep that for another.
+    if (request.nextUrl.pathname.startsWith("/api/auth/")) response.headers.set("Cache-Control", "no-store");
+    return response;
+  }
 
   if (access === "admin") {
     if (checkAdminSessionValue(request.cookies.get(ADMIN_COOKIE_NAME)?.value).valid) {
