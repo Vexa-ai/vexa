@@ -123,7 +123,8 @@ def create_app(broker: Broker) -> FastAPI:
         """Readiness: the credential store answers THIS broker (`Store.healthy`, an authenticated
         check). 503 while it does not, so no traffic is sent to a broker that would refuse every
         credential operation; the answer and the fault line name the kind (`config` for a store
-        that refuses the broker's credential, `transport` for one that does not answer)."""
+        that refuses the broker's credential, `transport` for one that does not answer,
+        `integrity` for a local store opened with another key)."""
         body = {"service": "credential-broker", "store": b.store.name}
         kind = "unhealthy"
         try:

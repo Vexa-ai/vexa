@@ -6,7 +6,6 @@ from typing import Any, Dict
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import attributes
@@ -55,11 +54,9 @@ class EmailVerifiedRequest(BaseModel):
 async def internal_user_id_by_email(email: str, request: Request,
                                     db: AsyncSession = Depends(get_db)):
     check_internal(request)
-    # Case-folded — the mount path reads this one, so an exact match here silently
-    # drops a mixed-case signup out of every meeting room they are actually in.
-    user = (await db.execute(
-        select(User).where(func.lower(User.email) == email.lower())
-    )).scalars().first()
+    # The one lookup by address (case-folded, oldest row first), so this door names the same
+    # account as every other door that takes an address.
+    user = await users.find_by_email(db, email)
     if not user:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="User not found")
     return {"id": user.id}
