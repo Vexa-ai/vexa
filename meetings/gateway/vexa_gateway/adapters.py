@@ -211,6 +211,10 @@ def load_signing_key(path: str):
 #: broker's call to a connected service 12 s.
 FORWARD_TIMEOUT_S = 30.0
 
+#: Seconds an unused connection to a service is kept. The services close one after 5 s (uvicorn's default). Kept as long
+#: here, a request could go out on a connection that was just being closed, and its caller got a 502.
+IDLE_CONNECTION_S = 2.0
+
 def build_auth_and_downstream(admin_api_url: str, meeting_api_url: str, *, identity_key=None):
     """#495: build the authorizer + downstream over TWO httpx clients with SEPARATE connection
     pools, and return ``(authorizer, downstream)``. This is the load-bearing decision the whole fix
@@ -227,20 +231,22 @@ def build_auth_and_downstream(admin_api_url: str, meeting_api_url: str, *, ident
       • stream_client  — the SSE relay leg (#795); connect/write/pool stay bounded, ``read=None``
         because a silent stream is a healthy stream. Its own pool, so streams held open for hours
         never consume a buffered-forward slot.
+
+    An idle connection is dropped after ``IDLE_CONNECTION_S``, before the service behind it closes it.
     """
     import httpx
 
     forward_client = httpx.AsyncClient(
         timeout=FORWARD_TIMEOUT_S,
-        limits=httpx.Limits(max_connections=100, max_keepalive_connections=20),
+        limits=httpx.Limits(max_connections=100, max_keepalive_connections=20, keepalive_expiry=IDLE_CONNECTION_S),
     )
     auth_client = httpx.AsyncClient(
         timeout=5.0,
-        limits=httpx.Limits(max_connections=50, max_keepalive_connections=20),
+        limits=httpx.Limits(max_connections=50, max_keepalive_connections=20, keepalive_expiry=IDLE_CONNECTION_S),
     )
     stream_client = httpx.AsyncClient(
         timeout=httpx.Timeout(connect=10.0, read=None, write=10.0, pool=10.0),
-        limits=httpx.Limits(max_connections=100, max_keepalive_connections=20),
+        limits=httpx.Limits(max_connections=100, max_keepalive_connections=20, keepalive_expiry=IDLE_CONNECTION_S),
     )
     authorizer = AdminApiAuthorizer(auth_client, admin_api_url, meeting_api_url, identity_key=identity_key)
     downstream = HttpxDownstreamClient(forward_client, stream_client=stream_client)

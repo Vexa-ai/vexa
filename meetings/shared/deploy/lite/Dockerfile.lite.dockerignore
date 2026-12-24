@@ -1,7 +1,7 @@
 # BuildKit uses THIS file (next to the Dockerfile) instead of the root .dockerignore for
 # `docker build -f meetings/shared/deploy/lite/Dockerfile.lite .`. The root one is tuned for the meeting-api build
 # and excludes clients/ + **/dist/ — but the lite image builds the dashboard (meetings/clients/dashboard +
-# meetings/clients/transcript-rendering/dist) and the bot workspace (core/, brain/, meetings/), so we KEEP those while still
+# meetings/clients/transcript-rendering/dist) and the bot workspace (meetings/), so we KEEP those while still
 # dropping the heavy/irrelevant trees (node_modules, venvs, caches).
 **/node_modules
 **/.next

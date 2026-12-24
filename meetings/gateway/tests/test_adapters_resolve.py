@@ -34,6 +34,15 @@ def test_build_wires_separate_pools():
     assert authorizer._client.timeout != downstream._client.timeout
 
 
+def test_idle_connections_are_dropped_before_the_services_close_them():
+    import uvicorn
+
+    authorizer, downstream = build_auth_and_downstream(ADMIN, "http://meeting-api:8080")
+    closes_after = uvicorn.Config(app=None).timeout_keep_alive
+    for client in (authorizer._client, downstream._client, downstream._stream_client):
+        assert client._transport._pool._keepalive_expiry < closes_after - 1
+
+
 def test_build_wires_a_dedicated_unbounded_read_stream_client():
     """#795 — the SSE relay leg gets its OWN client, with ``read=None``.
 

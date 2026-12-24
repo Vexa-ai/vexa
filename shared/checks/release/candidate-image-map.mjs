@@ -148,7 +148,6 @@ export const RUNTIME_INPUTS_BY_IMAGE = {
   "vexaai/vexa-bot": [
     ".dockerignore",
     "core",
-    "brain",
     "meetings/bot",
     "meetings/clients/mcp",
     "meetings/desktop",
@@ -171,7 +170,6 @@ export const RUNTIME_INPUTS_BY_IMAGE = {
     "meetings/shared/deploy/lite",
     "meetings/shared/deploy/aws-cli",
     "core",
-    "brain",
     "meetings/bot",
     "meetings/clients/mcp",
     "meetings/desktop",
