@@ -36,6 +36,9 @@ export interface WebhookDeliveryAttempt {
   success: boolean;
   /** The ledger's named outcome, such as delivered, blocked or queued. */
   outcome?: string;
+  /** The event sent, such as meeting.completed, and the ledger's id of it. */
+  event?: string;
+  event_id?: string | null;
 }
 
 export interface WebhookStats {
@@ -75,6 +78,8 @@ interface WebhookState {
   // Meeting-specific deliveries
   meetingDeliveries: WebhookDeliveryAttempt[];
   isLoadingMeetingDeliveries: boolean;
+  /** True when the core ledger could not be read, so the meeting's deliveries are not known. */
+  meetingDeliveriesUnavailable: boolean;
 
   // Webhook config
   config: WebhookConfig | null;
@@ -117,6 +122,7 @@ export const useWebhookStore = create<WebhookState>((set, get) => ({
   ledgerUnavailable: false,
   meetingDeliveries: [],
   isLoadingMeetingDeliveries: false,
+  meetingDeliveriesUnavailable: false,
   config: null,
   revealedSecret: null,
   isLoadingConfig: false,
@@ -158,7 +164,7 @@ export const useWebhookStore = create<WebhookState>((set, get) => ({
   },
 
   fetchMeetingDeliveries: async (meetingId: string) => {
-    set({ isLoadingMeetingDeliveries: true });
+    set({ isLoadingMeetingDeliveries: true, meetingDeliveriesUnavailable: false });
     try {
       const response = await fetch(withBasePath(`/api/webhooks/deliveries/${meetingId}`));
       if (!response.ok) {
@@ -169,9 +175,14 @@ export const useWebhookStore = create<WebhookState>((set, get) => ({
         throw new Error("Failed to fetch meeting webhook deliveries");
       }
       const data = await response.json();
-      set({ meetingDeliveries: data.attempts || [], isLoadingMeetingDeliveries: false });
+      set({
+        meetingDeliveries: data.attempts || [],
+        meetingDeliveriesUnavailable: data.ledger_unavailable === true,
+        isLoadingMeetingDeliveries: false,
+      });
     } catch {
-      set({ meetingDeliveries: [], isLoadingMeetingDeliveries: false });
+      // The dashboard's own route failed: the deliveries are not known, which is not the same as none.
+      set({ meetingDeliveries: [], meetingDeliveriesUnavailable: true, isLoadingMeetingDeliveries: false });
     }
   },
 
