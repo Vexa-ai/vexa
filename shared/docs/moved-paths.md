@@ -562,6 +562,7 @@ The 0.14 line on its way to 1.0, at commit `c277d139f`: its files had their firs
 | `meetings/clients/dashboard/src/components/workspace/` | left: the agent service, which left with its workspaces; an agent reads meetings through the API or MCP |
 | `meetings/clients/dashboard/src/lib/docs/code-generator.ts` | left: pages about the API inside the dashboard; the documentation site has them |
 | `meetings/clients/dashboard/src/stores/agent-store.ts` | left: the agent service, which left with its workspaces; an agent reads meetings through the API or MCP |
+| `meetings/clients/mcp/.dockerignore` | `meetings/clients/mcp/Dockerfile.dockerignore` |
 | `meetings/clients/mcp/routes.v1.json` | `meetings/clients/mcp/vexa_mcp/routes.v1.json` |
 | `meetings/clients/mcp/src/README.md` | left: a page of a folder that is gone; the README of the folder above it says what is there now |
 | `meetings/clients/mcp/src/vexa_mcp/README.md` | `meetings/clients/mcp/vexa_mcp/README.md` |
@@ -571,7 +572,7 @@ The 0.14 line on its way to 1.0, at commit `c277d139f`: its files had their firs
 | `meetings/clients/mcp/src/vexa_mcp/arguments.py` | `meetings/clients/mcp/vexa_mcp/arguments.py` |
 | `meetings/clients/mcp/src/vexa_mcp/bind.py` | `meetings/clients/mcp/vexa_mcp/bind.py` |
 | `meetings/clients/mcp/src/vexa_mcp/config.v1.json` | `meetings/clients/mcp/vexa_mcp/config.v1.json` |
-| `meetings/clients/mcp/src/vexa_mcp/config_preflight.py` | `meetings/clients/mcp/vexa_mcp/config_preflight.py` |
+| `meetings/clients/mcp/src/vexa_mcp/config_preflight.py` | `meetings/shared/library/vexa_shared/settings_check/` |
 | `meetings/clients/mcp/src/vexa_mcp/discover.py` | `meetings/clients/mcp/vexa_mcp/discover.py` |
 | `meetings/clients/mcp/src/vexa_mcp/features.py` | `meetings/clients/mcp/vexa_mcp/features.py` |
 | `meetings/clients/mcp/src/vexa_mcp/identity.py` | `meetings/clients/mcp/vexa_mcp/identity.py` |
@@ -2454,13 +2455,28 @@ The last release before 1.0. A file that is not here is where it was.
 | `core/meetings/services/desktop/src/recording-sink.ts` | `meetings/desktop/src/recording-sink.ts` |
 | `core/meetings/services/desktop/src/transcript-store.test.ts` | `meetings/desktop/src/tests/transcript-store.test.ts` |
 | `core/meetings/services/desktop/tsconfig.json` | `meetings/desktop/tsconfig.json` |
-| `core/meetings/services/mcp/.dockerignore` | `meetings/clients/mcp/.dockerignore` |
+| `core/meetings/services/mcp/.dockerignore` | `meetings/clients/mcp/Dockerfile.dockerignore` |
 | `core/meetings/services/mcp/Dockerfile` | `meetings/clients/mcp/Dockerfile` |
 | `core/meetings/services/mcp/README.md` | `meetings/clients/mcp/README.md` |
 | `core/meetings/services/mcp/pyproject.toml` | `meetings/clients/mcp/pyproject.toml` |
 | `core/meetings/services/mcp/routes.v1.json` | `meetings/clients/mcp/vexa_mcp/routes.v1.json` |
 | `core/meetings/services/mcp/src/README.md` | left: a page of a folder that is gone; the README of the folder above it says what is there now |
-| `core/meetings/services/mcp/src/vexa_mcp/` | `meetings/clients/mcp/vexa_mcp/` |
+| `core/meetings/services/mcp/src/vexa_mcp/README.md` | `meetings/clients/mcp/vexa_mcp/README.md` |
+| `core/meetings/services/mcp/src/vexa_mcp/__init__.py` | `meetings/clients/mcp/vexa_mcp/__init__.py` |
+| `core/meetings/services/mcp/src/vexa_mcp/__main__.py` | `meetings/clients/mcp/vexa_mcp/__main__.py` |
+| `core/meetings/services/mcp/src/vexa_mcp/app.py` | `meetings/clients/mcp/vexa_mcp/app.py` |
+| `core/meetings/services/mcp/src/vexa_mcp/bind.py` | `meetings/clients/mcp/vexa_mcp/bind.py` |
+| `core/meetings/services/mcp/src/vexa_mcp/config.v1.json` | `meetings/clients/mcp/vexa_mcp/config.v1.json` |
+| `core/meetings/services/mcp/src/vexa_mcp/config_preflight.py` | `meetings/shared/library/vexa_shared/settings_check/` |
+| `core/meetings/services/mcp/src/vexa_mcp/discover.py` | `meetings/clients/mcp/vexa_mcp/discover.py` |
+| `core/meetings/services/mcp/src/vexa_mcp/identity.py` | `meetings/clients/mcp/vexa_mcp/identity.py` |
+| `core/meetings/services/mcp/src/vexa_mcp/link_parser.py` | `meetings/clients/mcp/vexa_mcp/link_parser.py` |
+| `core/meetings/services/mcp/src/vexa_mcp/manifest.py` | `meetings/clients/mcp/vexa_mcp/manifest.py` |
+| `core/meetings/services/mcp/src/vexa_mcp/notices.py` | `meetings/clients/mcp/vexa_mcp/notices.py` |
+| `core/meetings/services/mcp/src/vexa_mcp/prompts.py` | `meetings/clients/mcp/vexa_mcp/prompts.py` |
+| `core/meetings/services/mcp/src/vexa_mcp/register.py` | `meetings/clients/mcp/vexa_mcp/register.py` |
+| `core/meetings/services/mcp/src/vexa_mcp/streamable_http.py` | `meetings/clients/mcp/vexa_mcp/streamable_http.py` |
+| `core/meetings/services/mcp/src/vexa_mcp/tool_errors.py` | `meetings/clients/mcp/vexa_mcp/tool_errors.py` |
 | `core/meetings/services/mcp/tests/README.md` | `meetings/clients/mcp/tests/README.md` |
 | `core/meetings/services/mcp/tests/conftest.py` | left: test helpers; the tests now have their own |
 | `core/meetings/services/mcp/tests/test_app.py` | `meetings/clients/mcp/tests/test_app.py` |
