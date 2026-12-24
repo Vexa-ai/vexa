@@ -335,6 +335,13 @@ class InMemoryMeetings:
                                      room_plan=None, upload=None, participants=None):
         if self._dup_non_terminal(user_id, platform, native_meeting_id):
             return {"error": "duplicate"}
+        if calendar_uid and calendar_source and any(
+            m["user_id"] == user_id and m["status"] not in ("completed", "failed")
+            and str((m.get("data") or {}).get("calendar_uid")) == str(calendar_uid)
+            and str((m.get("data") or {}).get("calendar_connection_id")) == str(calendar_source["id"])
+            for m in self._meetings.values()
+        ):
+            return {"error": "duplicate"}
         data: dict = {"auto_join": bool(auto_join)}
         if title:
             data["title"] = title

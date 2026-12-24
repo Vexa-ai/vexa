@@ -93,6 +93,8 @@ class SqlPlannedMeetings:
         """Insert a PLANNED row (intent status, no bot). Takes the SAME per-user advisory lock as
         ``bots.spawn``'s ``create_meeting_guarded`` so planned-create serializes with concurrent spawns
         and calendar sync; the unique partial index remains the DB-level backstop (→ duplicate).
+        A calendar's event is planned once: a second non-terminal row of the same calendar and
+        ``calendar_uid`` is refused as a duplicate under that lock, link or no link.
 
         ``auto_join_last_attempt``/``auto_join_error`` seed the row with a backoff already earned
         elsewhere — calendar sync passes them when this row replaces a terminal one the auto-join
@@ -154,6 +156,17 @@ class SqlPlannedMeetings:
                     )
                 )).scalars().first()
                 if dup is not None:
+                    return {"error": "duplicate"}
+            if calendar_uid and calendar_source:
+                same_event = (await db.execute(
+                    select(Meeting.id).where(
+                        Meeting.user_id == user_id,
+                        Meeting.status.notin_(("completed", "failed")),
+                        Meeting.data["calendar_uid"].astext == str(calendar_uid),
+                        Meeting.data["calendar_connection_id"].astext == str(calendar_source["id"]),
+                    )
+                )).scalars().first()
+                if same_event is not None:
                     return {"error": "duplicate"}
             m = Meeting(
                 user_id=user_id, platform=platform, platform_specific_id=native_meeting_id,
