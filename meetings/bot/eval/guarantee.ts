@@ -240,6 +240,45 @@ const wordShares = (of: (u: typeof utt[number]) => boolean) => {
     right_words_right_name_pct: percent(said.filter((w) => w.got === w.spk).length),
   };
 };
+/**
+ * The same words judged person by person. One order for the whole meeting cannot hold two people who
+ * talk at once: their words interleave, and a word published twice then fits more easily than one
+ * published once. Here each person's words are aligned only with what was published under their
+ * name, within `NEAR_MS` of when it was said. What is left over is, in this order: a word another
+ * person said and nobody was credited with; a word somebody is already credited with, again; a word
+ * nobody said there.
+ */
+const NEAR_MS = 3000;
+const byPerson = () => {
+  const words = finals.flatMap((s) => norm(s.text).map((w) => ({ w, spk: s.speaker ?? '', a: segMs(s).a - T0, b: segMs(s).b - T0, used: false })));
+  const said = ref.map((r) => ({ ...r, end: utt[r.i].endMs, credited: false }));
+  type Heard = typeof words[number];
+  type Said = typeof said[number];
+  const near = (r: Said, h: Heard) => r.w === h.w && h.a - NEAR_MS <= r.end && r.t <= h.b + NEAR_MS;
+  for (const person of new Set(said.map((r) => r.spk))) {
+    const rs = said.filter((r) => r.spk === person), hs = words.filter((h) => h.spk === person);
+    const best = Array.from({ length: rs.length + 1 }, () => new Uint32Array(hs.length + 1));
+    for (let i = 1; i <= rs.length; i++) for (let j = 1; j <= hs.length; j++) {
+      best[i][j] = Math.max(best[i - 1][j], best[i][j - 1], near(rs[i - 1], hs[j - 1]) ? best[i - 1][j - 1] + 1 : 0);
+    }
+    for (let i = rs.length, j = hs.length; i > 0 && j > 0;) {
+      if (best[i][j] === best[i - 1][j]) i--;
+      else if (best[i][j] === best[i][j - 1]) j--;
+      else { rs[--i].credited = true; hs[--j].used = true; }
+    }
+  }
+  const rightName = said.filter((r) => r.credited).length;
+  let otherName = 0, noName = 0, again = 0, neverSaid = 0;
+  for (const h of words.filter((x) => !x.used)) {
+    const free = said.find((r) => !r.credited && near(r, h));
+    if (free) { free.credited = true; if (said.some((r) => r.spk === h.spk)) otherName++; else noName++; }
+    else if (said.some((r) => near(r, h))) again++;
+    else neverSaid++;
+  }
+  const percent = (n: number) => +((100 * n) / said.length).toFixed(1);
+  return { right_words_pct: percent(rightName + otherName + noName), right_words_right_name_pct: percent(rightName),
+    right_words_other_name: otherName, right_words_no_name: noName, extra_said_again: again, extra_never_said: neverSaid };
+};
 const overAnother = (u: typeof utt[number]) =>
   utt.some((v) => v.speaker !== u.speaker && v.startMs < u.endMs && u.startMs < v.endMs);
 const pct = (arr: number[], p: number) => { const v = [...arr].sort((x, y) => x - y); return v.length ? +v[Math.min(v.length - 1, Math.ceil(p * v.length) - 1)].toFixed(1) : null; };
@@ -257,7 +296,7 @@ console.log(JSON.stringify({
     max_request_audio_s: +maxAudioSec.toFixed(1), peak_in_flight: peakInFlight,
     requests_per_min: +(reqNo / (fx.durationMs / 60_000)).toFixed(1),
     reprocess_factor: +(sentAudioSec / audioSec).toFixed(2), stt_rtf: sentAudioSec ? +(sttSec / sentAudioSec).toFixed(2) : null },
-  words: { ...wordShares(() => true), alone: wordShares((u) => !overAnother(u)), over_another: wordShares(overAnother) },
+  words: { ...wordShares(() => true), alone: wordShares((u) => !overAnother(u)), over_another: wordShares(overAnother), by_person: byPerson() },
   completeness: { in_order_coverage: +(matchedN / R).toFixed(3), ref_words: R, per_10min: bucket((r) => String(Math.floor(r.t / 600_000))),
     per_speaker_count: Object.keys(bucket((r) => r.spk)).length, per_speaker: Object.values(bucket((r) => r.spk)), stop_to_complete_s: +(stopMs / 1000).toFixed(1) },
   extra_words: { published: H, inserted: H - matchedN, ...(process.env.SHOW_TEXT === 'synthetic' ? { text: finals.map((s) => s.text).join(' | ') } : {}) },
