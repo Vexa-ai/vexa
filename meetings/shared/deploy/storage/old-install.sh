@@ -12,6 +12,9 @@
 #   recordings   in MinIO's volume (0.12, 0.13.0, 0.13.1), and the new storage not made yet. Recordings in an S3 of
 #                your own stop nothing. OLD_RECORDINGS=leave starts without the copy.
 #
+# It also names, and goes on, the lines that do nothing any more: a setting with a new name (Compose; not when the new
+# one is set) and the settings of the agent, its models and its mail.
+#
 # Compose sets DATABASE_VOLUME. With that volume there a published DB_PASSWORD stops too: Postgres refuses it anyway,
 # but only after other services have started. Compose also takes a setting from the shell before the one in .env.
 set -uo pipefail
@@ -82,4 +85,19 @@ if [ "${OLD_RECORDINGS:-}" != leave ] && there "$old" && ! there "$new" && ! own
   echo "  To start without them: $start OLD_RECORDINGS=leave"
   echo "  Guide: https://docs.vexa.ai/upgrade-from-minio"
 fi
+renamed() {  # renamed <old> <new> <what holds until the new one is set>
+  if [ -n "$(value "$1")" ] && [ -z "$(value "$2")" ]; then echo "NOTE: $1 is now $2: $3"; fi
+}
+if [ -n "$compose" ]; then
+  renamed TERMINAL_PORT DASHBOARD_PORT "until you set it, the web page is on port 13000."
+  renamed DASHBOARD_URL NEXTAUTH_URL "until you set it, sign-in links and the return from Google or Microsoft lead to localhost."
+  renamed DASHBOARD_PUBLIC_API_URL VEXA_PUBLIC_API_URL "until you set it, the web page calls the API and the live transcript at localhost."
+  renamed DASHBOARD_PUBLIC_WS_URL VEXA_PUBLIC_API_URL "the live transcript's address is made from it."
+  renamed DASHBOARD_ALLOW_REGISTRATIONS ALLOW_REGISTRATIONS "until you set ALLOW_REGISTRATIONS=true, nobody new can sign up."
+  renamed TERMINAL_BOT_NAME DEFAULT_BOT_NAME "until you set it, bots are called Vexa."
+fi
+agent='AGENT|ANTHROPIC|CLAUDE_CODE|CODEX|OPENAI|OPENROUTER|HOST_CLAUDE|HOST_CODEX|LLM_SHIM|SEARXNG'
+agent="$agent|VEXA_(AGENT|LLM|MODEL|CODEX|SEARCH|GRAPH|MAILPIT|MAIL_ADDR|MAIL_APP|MAIL_INBOX|MAIL_IMAP|FLOWS_MAIL|DISPATCH)"
+left="$(sed -nE "s/^(($agent)_[A-Z0-9_]+|VEXA_RUNNER|VEXA_MAIL_ADDR|VEXA_MAIL_INBOX)=[^[:space:]#].*/\1/p" "$env_file" 2>/dev/null | sort -u | paste -sd, - | sed 's/,/, /g')"
+[ -z "$left" ] || echo "NOTE: these left with the agent and do nothing now: $left"
 exit "$stopped"

@@ -97,6 +97,38 @@ def test_a_published_secret_stops(start, line):
     assert start(line.split("=")[0] + "=\n").returncode == 0
 
 
+COMPOSE = (DEPLOY / "compose" / "docker-compose.yml").read_text()
+
+
+@pytest.mark.parametrize("old, new, says", [
+    ("TERMINAL_PORT", "DASHBOARD_PORT", "port 13000"),
+    ("DASHBOARD_URL", "NEXTAUTH_URL", "sign-in links"),
+    ("DASHBOARD_PUBLIC_API_URL", "VEXA_PUBLIC_API_URL", "at localhost"),
+    ("DASHBOARD_PUBLIC_WS_URL", "VEXA_PUBLIC_API_URL", "live transcript"),
+    ("DASHBOARD_ALLOW_REGISTRATIONS", "ALLOW_REGISTRATIONS", "nobody new can sign up"),
+    ("TERMINAL_BOT_NAME", "DEFAULT_BOT_NAME", "called Vexa"),
+])
+def test_a_setting_with_a_new_name_is_named_and_the_start_goes_on(start, old, new, says):
+    r = start(f"{old}=x\n")
+    assert r.returncode == 0 and r.stdout.startswith(f"NOTE: {old} is now {new}: ") and says in r.stdout
+    assert start(f"{old}=x\n{new}=y\n").stdout == start(f"{old}=\n").stdout == ""
+    assert start(f"{old}=x\n", DATABASE_VOLUME="").stdout == "", "Lite never read these"
+    assert "${" + new in COMPOSE and "${" + old not in COMPOSE
+
+
+def test_the_agents_settings_are_one_line_with_no_value(start):
+    r = start("ANTHROPIC_API_KEY=a-key\nVEXA_LLM_MODEL=\nVEXA_MAIL_ADDR=a@example.com\nVEXA_MAIL_SMTP_HOST=mail\n"
+              "VEXA_FLOWS_MAIL_BODY_MAX=9\n#OPENAI_API_KEY=b\nVEXA_RUNNER=codex\n")
+    assert (r.returncode, r.stdout) == (0, "NOTE: these left with the agent and do nothing now: "
+                                        "ANTHROPIC_API_KEY, VEXA_FLOWS_MAIL_BODY_MAX, VEXA_MAIL_ADDR, VEXA_RUNNER\n")
+
+
+def test_no_setting_this_release_reads_is_called_the_agents(start):
+    read = sorted(set(re.findall(r"\$\{([A-Z][A-Z0-9_]*)", COMPOSE)) - {"IMAGE_TAG", "BROWSER_IMAGE"})
+    assert "VEXA_MAIL_SMTP_HOST" in read
+    assert start("".join(f"{key}=x\n" for key in read)).stdout == ""
+
+
 def test_a_new_lite_installs_this_release():
     lite = (DEPLOY / "lite" / "Makefile").read_text()
     assert "IMAGE_TAG=$(RELEASE_TAG)" in lite and "IMAGE_TAG:-v012" not in lite
