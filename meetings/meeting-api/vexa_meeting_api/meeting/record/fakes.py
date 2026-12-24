@@ -11,7 +11,8 @@ from vexa_meeting_api.meeting.record.room_plan import KEYS as ROOM_PLAN_KEYS
 from vexa_meeting_api.meeting.sharing import access_list as share_access
 from vexa_meeting_api.machinery.infra.instants import parse_instant
 from vexa_meeting_api.outputs.transcripts.ports import (
-    ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, deletion_stamp, meeting_is_erased, without_erased_fields,
+    ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, deletion_stamp, meeting_is_erased, report_unlisted_fields,
+    without_erased_fields,
 )
 
 
@@ -609,6 +610,7 @@ class InMemoryMeetings:
         if m["status"] not in ("completed", "failed"):
             return False
         m["segments"] = {}
+        report_unlisted_fields(m.get("data") or {})
         data = without_erased_fields(m.get("data") or {})
         data[ARTIFACT_DELETION_FIELD] = deletion_stamp(
             "completed", at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"))

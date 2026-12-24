@@ -16,6 +16,8 @@ from vexa_meeting_api.events.webhooks.envelope import INTERNAL_DATA_KEYS, clean_
 from vexa_meeting_api.meeting.record.projection import (
     OPT_IN_KEYS, OWNER_ONLY_KEYS, RESPONSE_OMIT_KEYS, SENSITIVE_OMIT_KEYS, project_list_data, project_response_data,
 )
+from vexa_meeting_api.meeting.record.room_plan import KEYS as ROOM_PLAN_KEYS
+from vexa_meeting_api.outputs.transcripts.ports import GONE_FIELDS, KEPT_FIELDS
 
 PACKAGE = Path(vexa_meeting_api.__file__).parent
 
@@ -166,6 +168,15 @@ def test_every_written_key_is_named_as_shown_or_left_out(written):
     assert not new, (
         "these keys are written on a meeting's data and would go out in answers and webhooks. Bookkeeping of the "
         f"service belongs in SENSITIVE_OMIT_KEYS (meeting/record/projection.py); a key for readers, in SHOWN here: {new}")
+
+
+def test_every_written_key_is_named_as_kept_or_gone_when_the_meeting_is_deleted(written):
+    """The reading sees a key that is written by its name; a planned room's keys are written in a loop over their list."""
+    written = {**written, **dict.fromkeys(ROOM_PLAN_KEYS, "meeting/record/room_plan.py")}
+    new = {k: where for k, where in written.items() if k not in KEPT_FIELDS | GONE_FIELDS | (NOT_ON_A_MEETING - {"room"})}
+    assert not new, (
+        "these keys are written on a meeting's data and a deletion takes them out with nobody having said so. List each in "
+        f"outputs/transcripts/ports.py: KEPT_FIELDS when it must outlive the meeting, else GONE_FIELDS: {new}")
 
 
 def test_the_lists_name_only_what_is_written_and_no_key_twice(written):

@@ -1924,9 +1924,11 @@ Changes after 0.15.0. The release collector adds the pending fragments from `sha
 - **Health shows a failing speech service.** `/health` reports transcription as misconfigured when the speech service answers a test recording with an HTTP 5xx. Bots are still accepted. See [Custom STT](/how-to/custom-stt).
 
 - **Deleting a meeting also removes its title and the people in it.** The meeting's entry stays with its link, times,
-  settings and how the bot's visit went. The title, the calendar invitation with the invited people, `metadata`,
+  settings, how the bot's visit went and the hosts that were sent participants' sound. The title, the calendar invitation with the invited people, `metadata`,
   connected documents, chat messages and the people it was shared with are now deleted with it. Meetings deleted
-  earlier are not changed. See [what is stored](/security-compliance#what-is-stored-and-by-what-default).
+  earlier are not changed. A field of the entry that Vexa has no rule for goes too, and the Meeting API's log names it once
+  (`meeting_erase_unlisted_fields`), without what it held. See
+  [what is stored](/security-compliance#what-is-stored-and-by-what-default).
 
 - **Exporting a meeting with a screen recording answers what to do, not `500`.** A bundle cannot carry a screen
   recording that is kept only as a playlist: the export now answers `409` and says to use `media=false`. When the same

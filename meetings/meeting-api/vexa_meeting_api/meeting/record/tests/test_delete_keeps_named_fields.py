@@ -4,16 +4,19 @@ from __future__ import annotations
 import asyncio
 import json
 
+import pytest
 from fastapi.testclient import TestClient
 
 from vexa_meeting_api import create_app
 from vexa_meeting_api.bots.lifecycle.occurrence import may_dispatch_again
+from vexa_meeting_api.bots.lifecycle.provenance import transcription_outcome_of
 from vexa_meeting_api.bots.spawn.run_facts import with_run_facts
 from vexa_meeting_api.doors.outbound.stored_text import TEXT_KEYS
 from vexa_meeting_api.events.webhooks.system.events import DEFAULT_TARGET_EVENTS
 from vexa_meeting_api.outputs.recordings.fakes import InMemoryStorage
 from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
-from vexa_meeting_api.outputs.transcripts.ports import KEPT_FIELDS, KEPT_WITHIN, without_erased_fields
+from vexa_meeting_api.outputs.transcripts import ports
+from vexa_meeting_api.outputs.transcripts.ports import GONE_FIELDS, KEPT_FIELDS, KEPT_WITHIN, without_erased_fields
 from vexa_meeting_api.schedule.calendar_sync.past_runs import finished_row
 from vexa_meeting_api.schedule.calendar_sync.sources import attach_live_source, calendar_sources
 
@@ -85,6 +88,50 @@ def test_no_name_address_or_text_stays_and_what_others_read_does():
 def test_a_second_erase_changes_nothing():
     once = without_erased_fields(_data())
     assert without_erased_fields(once) == once
+
+
+def test_a_field_nobody_listed_is_named_in_the_log_once_and_without_its_value(capsys, monkeypatch):
+    monkeypatch.setattr(ports, "_reported", set())
+    for _ in range(2):
+        store, client = _world()
+        store._meetings[MID]["data"][f"Asked by {ALICE}"] = 1
+        assert client.delete(f"/meetings/{MID}", headers=H).status_code == 204
+    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines() if "meeting_erase_unlisted_fields" in line]
+    assert [line["fields"] for line in lines] == [{"names": ["a_field_nobody_listed"], "others": 1}]
+    assert ALICE not in json.dumps(lines)
+
+
+def test_the_hosts_that_were_sent_sound_stay_and_nothing_else_of_what_was_sent():
+    sent = {"participant_audio_hosts": ["sound.example.com"], "other": ALICE}
+    after = without_erased_fields({"outbound_events": sent})
+    assert after == {"outbound_events": {"participant_audio_hosts": ["sound.example.com"]}} == without_erased_fields(after)
+
+
+def test_no_field_is_listed_both_to_stay_and_to_go():
+    assert not KEPT_FIELDS & GONE_FIELDS
+
+
+@pytest.mark.parametrize("fault", [{"total": 1}, {"nobody_knows": ALICE}, {"kinds": [ALICE]}, [ALICE], ALICE])
+def test_a_transcription_that_failed_is_not_taken_for_a_served_one_after_the_erase(fault):
+    before = {"stt_fault": fault, "segments_captured": 3}
+    after = without_erased_fields(before)
+    assert transcription_outcome_of("vexa", after) == transcription_outcome_of("vexa", before) == "failed"
+    assert ALICE not in json.dumps(after) and without_erased_fields(after) == after
+
+
+@pytest.mark.parametrize("gaps", [[{"start": 1.0, "end": 2.0}], [{"nobody_knows": ALICE}], [ALICE]])
+def test_missing_sound_still_shows_as_missing_after_the_erase(gaps, monkeypatch):
+    monkeypatch.setenv("VEXA_TRANSCRIPTION_OUTCOME_PARTIAL", "true")
+    before = {"transcript_gaps": gaps, "segments_captured": 3}
+    after = without_erased_fields(before)
+    assert transcription_outcome_of("vexa", after) == transcription_outcome_of("vexa", before) == "partial"
+    assert ALICE not in json.dumps(after) and without_erased_fields(after) == after
+
+
+def test_no_fault_is_made_up_by_the_erase():
+    for empty in ({}, {"stt_fault": None, "transcript_gaps": None}, {"stt_fault": {}, "transcript_gaps": []}):
+        after = without_erased_fields(empty)
+        assert not after.get("stt_fault") and not after.get("transcript_gaps")
 
 
 def test_every_kept_field_that_holds_free_text_names_what_stays_in_it():
