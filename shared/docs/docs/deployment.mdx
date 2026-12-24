@@ -41,7 +41,7 @@ dashboard at `http://localhost:13000`.
 
 **Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
 account and copy your key from [your account page](https://vexa.ai/account) — free credit, no card
-required. Self-hosted: `make all` prints a key when the stack comes up.
+required. Self-hosted: with Docker Compose, `make all` prints a key when the stack comes up; on Lite or Kubernetes, make one under **API Keys** on the dashboard's Profile page (the menu item **Profile & API Key**).
 
 <Warning>
 **Before a real meeting, two things to know.** With a token from vexa.ai the meeting's sound goes to
@@ -156,8 +156,11 @@ too and name it in `VEXA_PUBLIC_API_URL`:
 # meetings/shared/deploy/compose/.env
 NEXTAUTH_URL=https://your-host.example.com
 VEXA_PUBLIC_API_URL=https://api.your-host.example.com
-NEXTAUTH_SECRET=<openssl rand -hex 32>   # required; make all mints one
 ```
+
+Leave `NEXTAUTH_SECRET` as `make all` wrote it: it mints one when the line is empty or holds a published default, and keeps a value of your own. If the line
+holds the text `<openssl rand -hex 32>`, empty it and run `make all` again: the
+dashboard refuses that text.
 
 An nginx vhost for the dashboard:
 
@@ -229,7 +232,7 @@ the host and the gateway in Docker, the address is the Docker bridge's, such as 
 `127.0.0.1`:
 
 ```bash
-docker network inspect <project>_default --format '{{(index .IPAM.Config 0).Gateway}}'
+docker network inspect vexa-v012_vexa --format '{{(index .IPAM.Config 0).Gateway}}'   # the gateway's network: <project>_vexa
 ```
 
 See [Configuration → Gateway edge protection](/configuration#gateway-edge-protection). For the

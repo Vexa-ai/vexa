@@ -49,7 +49,7 @@ docker exec vexa-lite vexa-signin-link                    # self-host@vexa.ai
 docker exec vexa-lite vexa-signin-link you@example.com    # any address; the account is made if missing
 ```
 
-Make API keys on the dashboard's **API Keys** page. With a mail relay (`VEXA_MAIL_SMTP_*`) or a Google or
+Make API keys under **API Keys** on the dashboard's Profile page. With a mail relay (`VEXA_MAIL_SMTP_*`) or a Google or
 Microsoft client set, the login page offers those too, for existing accounts only unless
 `ALLOW_REGISTRATIONS=true`: see [Authentication](/authentication#who-may-sign-in-to-the-dashboard).
 
@@ -57,7 +57,7 @@ Pass `-e VEXA_ADMIN_EMAILS=you@example.com` to name the instance's administrator
 
 **Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
 account and copy your key from [your account page](https://vexa.ai/account) — free credit, no card
-required. Self-hosted: `make all` prints a key when the stack comes up.
+required. Self-hosted: with Docker Compose, `make all` prints a key when the stack comes up; on Lite or Kubernetes, make one under **API Keys** on the dashboard's Profile page (the menu item **Profile & API Key**).
 
 Transcription needs a backend: point `TRANSCRIPTION_SERVICE_URL` / `TRANSCRIPTION_SERVICE_TOKEN`
 at a [transcription unit](/deployment#transcription-the-separate-gpu-unit), or run the bundled
@@ -75,9 +75,8 @@ The sidecar runs `fedirz/faster-whisper-server:latest-cpu`, pinned by digest in 
 which the first start uses to give it a current list of certificate authorities (from pypi.org). `WHISPER_IMAGE=<image>` runs another. That project no longer publishes images, so the pin is its last CPU build; its
 known findings are listed in [`shared/docs/security/known-advisories.md`](https://github.com/Vexa-ai/vexa/blob/v0.15.3/shared/docs/security/known-advisories.md).
 
-Without a transcription backend, bots join and capture but produce no text — a default
-`POST /bots` answers `503` unless the spawn opts out
-([capture-only](/how-to/send-a-bot#capture-only-no-stt)).
+Without a transcription backend, a default `POST /bots` answers `503` and no bot joins. A spawn that
+opts out ([capture-only](/how-to/send-a-bot#capture-only-no-stt)) joins and records, and writes no text.
 
 ## What's in the container
 
