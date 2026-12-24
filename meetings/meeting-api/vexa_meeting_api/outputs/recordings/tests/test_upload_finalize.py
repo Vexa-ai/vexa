@@ -647,3 +647,34 @@ def test_a_persisted_path_outside_the_owners_namespace_is_never_deleted():
 
     assert mine in keys
     assert theirs not in keys, "a foreign-owner path must never enter the delete set"
+
+
+async def test_a_retried_chunk_is_counted_once():
+    """A chunk sent again under the same sequence number overwrites its object, so the counts stay those
+    of the objects stored, and a master made after it is current."""
+    from vexa_meeting_api.outputs.recordings.finalize import master_is_current
+
+    repo, storage = _seeded()
+    for seq, size in ((0, 4), (0, 6), (1, 8)):
+        receipt = await upload_chunk(repo, storage, token_meeting_id=MEETING_ID, session_uid=SESSION_UID,
+                                     data=_wav(size), media_format="wav", chunk_seq=seq, is_final=False)
+    mf = (await repo.get_recordings(MEETING_ID))[0]["media_files"][0]
+    assert mf["chunk_count"] == 2
+    assert mf["file_size_bytes"] == len(_wav(6)) + len(_wav(8))
+
+    await finalize_master(repo, storage, meeting_id=MEETING_ID, recording_id=receipt["recording_id"])
+    mf = (await repo.get_recordings(MEETING_ID))[0]["media_files"][0]
+    assert master_is_current(mf)
+
+
+async def test_an_earlier_try_that_lands_late_is_not_counted_again():
+    """The first try of chunk 0 is folded only after its retry and chunk 1: it changes no count and does not
+    take the last number back."""
+    repo, storage = _seeded()
+    for seq, size in ((0, 4), (1, 8), (0, 4)):
+        await upload_chunk(repo, storage, token_meeting_id=MEETING_ID, session_uid=SESSION_UID,
+                           data=_wav(size), media_format="wav", chunk_seq=seq, is_final=False)
+    mf = (await repo.get_recordings(MEETING_ID))[0]["media_files"][0]
+    assert mf["chunk_count"] == 2
+    assert mf["file_size_bytes"] == len(_wav(4)) + len(_wav(8))
+    assert mf["chunk_seq"] == 1 and mf["last_chunk_size_bytes"] == len(_wav(8))
