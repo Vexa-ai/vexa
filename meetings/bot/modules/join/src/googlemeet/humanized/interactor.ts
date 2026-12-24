@@ -263,8 +263,11 @@ export class HumanizedInteractor {
     }
   }
 
-  /** Move the pointer to the element along a human trajectory and click it. */
-  async navigateAndClick(page: Page, handle: ElementHandle<Element>): Promise<void> {
+  /**
+   * Move the pointer to the element along a human trajectory and click it. `oneTry` gives up at the
+   * first miss, with no recalibration and no screenshot: for a control not worth waiting for.
+   */
+  async navigateAndClick(page: Page, handle: ElementHandle<Element>, oneTry = false): Promise<void> {
     await this.calibrate(page);
     await this.replayTowards(page, handle);
 
@@ -275,7 +278,7 @@ export class HumanizedInteractor {
     // the live rect center via an absolute move, and re-verify. A click is only
     // emitted once the pointer is confirmed inside the target — a miss is caught,
     // not silently lost.
-    const MAX_CORRECTIONS = 4;
+    const MAX_CORRECTIONS = oneTry ? 0 : 4;
     let hit = await this.pointerHitsTarget(page, handle);
     for (let i = 0; !hit.ok && i < MAX_CORRECTIONS; i++) {
       this.log(
@@ -299,7 +302,7 @@ export class HumanizedInteractor {
         `rect=[${hit.m.left.toFixed(0)},${hit.m.top.toFixed(0)} ${hit.m.width.toFixed(0)}x${hit.m.height.toFixed(0)}] ` +
         `(offset=(${this.offsetX.toFixed(0)},${this.offsetY.toFixed(0)}) dpr=${this.dpr}). Refusing to click off-target.`;
       this.log(reason);
-      if (this.onMissScreenshot) {
+      if (this.onMissScreenshot && !oneTry) {
         try { await this.onMissScreenshot(page, reason); } catch { /* screenshot best-effort */ }
       }
       throw new Error(reason);

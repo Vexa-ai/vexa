@@ -19,10 +19,10 @@
 # Nothing here moves a public tag: :v012 and :latest are release-publish.yml's, and no workflow moves
 # vexaai/vexa-bot:latest or any :dev tag.
 #
-# The Docker Hub login is two secrets of the GitHub environment `release`: DOCKERHUB_USERNAME, the account `vexaai`,
-# and DOCKERHUB_TOKEN, its Read & Write token. The environment admits `main`, the release branch and tags `v*`, so a
-# run from any other branch cannot read them. It has no reviewer: the owner's approval is release-publish.yml's,
-# whose environment `release-promote` holds the same two secrets.
+# The Docker Hub login is two secrets: DOCKERHUB_USERNAME, the account `vexaai`, and DOCKERHUB_TOKEN, its Read & Write
+# token. Every job that reads them names the GitHub environment `release`, so they can be kept there, under that
+# environment's rules for branches and tags. It has no reviewer: the owner's approval is release-publish.yml's, in the
+# environment `release-promote`.
 # Image names come from shared/checks/release/image-names.mjs. A Docker Hub repository must exist and be public
 # before its first push: the validation jobs and users pull without signing in.
 name: release-images
@@ -89,6 +89,7 @@ jobs:
       build_matrix: ${{ steps.build_plan.outputs.build_matrix }}
       build_bot: ${{ steps.build_plan.outputs.build_bot }}
       base_candidate_tag: ${{ steps.build_plan.outputs.base_candidate_tag }}
+      # Without the account's name: a secret (DOCKERHUB_USERNAME) has the same value, and GitHub empties an output that holds a secret.
       base_service_images: ${{ steps.build_plan.outputs.base_service_images }}
     steps:
       - name: Docker Hub credentials present?
@@ -97,7 +98,7 @@ jobs:
           DH_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
           if [ -z "$DH_USER" ] || [ -z "$DH_TOKEN" ]; then
-            echo "::error title=Docker Hub secrets missing::release-images cannot publish. Add the secrets DOCKERHUB_USERNAME (an account with push rights to the vexaai org) and DOCKERHUB_TOKEN (a Read & Write access token) under Settings → Environments → release, then re-run. Failing fast before any build starts."
+            echo "::error title=Docker Hub secrets missing::release-images cannot publish. Add the secrets DOCKERHUB_USERNAME (an account with push rights to the vexaai org) and DOCKERHUB_TOKEN (a Read & Write access token) under Settings → Secrets and variables → Actions, or in the environment release, then re-run. Failing fast before any build starts."
             exit 1
           fi
           echo "✓ Docker Hub credentials configured"
@@ -192,7 +193,7 @@ jobs:
             echo "build_matrix=$(jq -c '.build_matrix' <<<"$PLAN")"
             echo "build_bot=$(jq -r '.build_bot' <<<"$PLAN")"
             echo "base_candidate_tag=$(jq -r '.base_candidate_tag // ""' <<<"$PLAN")"
-            echo "base_service_images=$(jq -r '(.base_service_images // []) | join(" ")' <<<"$PLAN")"
+            echo "base_service_images=$(jq -r '(.base_service_images // []) | map(ltrimstr("vexaai/")) | join(" ")' <<<"$PLAN")"
           } >> "$GITHUB_OUTPUT"
           echo "✓ build plan: $PLAN"
 
@@ -683,7 +684,7 @@ jobs:
     env:
       VERSION: ${{ needs.preflight.outputs.version }}
       BASE_VERSION: ${{ needs.preflight.outputs.base_candidate_tag }}
-      # The base candidate's own image names (schema 1-3 froze vexaai/v012-<service>).
+      # The base candidate's own image names, without the account (schema 1-3 froze vexaai/v012-<service>).
       BASE_SERVICE_IMAGES: ${{ needs.preflight.outputs.base_service_images }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -742,7 +743,8 @@ jobs:
           }
           # Pull each under the name the base candidate was published with, then tag it with the
           # name compose runs (vexaai/vexa-<service>) so `compose up --no-build` finds it resident.
-          for img in $BASE_SERVICE_IMAGES; do
+          for name in $BASE_SERVICE_IMAGES; do
+            img="vexaai/$name"
             mirror_pull "$img:$BASE_VERSION"
             case "$img" in
               vexaai/v012-*) current="vexaai/vexa-${img#vexaai/v012-}" ;;

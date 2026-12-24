@@ -11,7 +11,7 @@
 #
 # Called by release-images.yml after a build and by release-publish.yml before anything public moves.
 # It can also be dispatched against a published version, so a fault in these jobs is fixed without building an
-# image: from `main` or a version tag, the refs that the environment `release` gives its Docker Hub login to.
+# image: from a ref that the environment `release` admits.
 # It never writes to the registry.
 name: release-candidate
 
@@ -127,6 +127,7 @@ jobs:
       # deferred it (see the identity step). The guarantee block renders the difference — a
       # deferral that does not reach the notes is the silent skip this gate exists to prevent.
       identity_verified: ${{ steps.identity.outputs.enforce }}
+      # Without the account's name: a secret (DOCKERHUB_USERNAME) has the same value, and GitHub empties an output that holds a secret.
       images: ${{ steps.version.outputs.images }}
     steps:
       - name: Resolve the version under validation
@@ -140,7 +141,7 @@ jobs:
             || { echo "::error ::'$VERSION' is not a release version (want vX.Y.Z[-suffix])"; exit 1; }
           BARE="${VERSION#v}"; BASE="${BARE%%-*}"
           if [ "$BARE" != "$BASE" ]; then PRE=true; else PRE=false; fi
-          { echo "version=$VERSION"; echo "prerelease=$PRE"; echo "images=$(jq -cn --arg i "$ALL_IMAGES" '$i | split(" ") | map(select(. != ""))')"; } >> "$GITHUB_OUTPUT"
+          { echo "version=$VERSION"; echo "prerelease=$PRE"; echo "images=$(jq -cn --arg i "$ALL_IMAGES" '$i | split(" ") | map(select(. != "") | ltrimstr("vexaai/"))')"; } >> "$GITHUB_OUTPUT"
           echo "✓ validating published set $VERSION (prerelease=$PRE)"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Registry validator controls
@@ -428,7 +429,7 @@ jobs:
         with:
           version: v0.74.0
           cache: false
-          image-ref: ${{ matrix.image }}:${{ needs.resolve.outputs.version }}
+          image-ref: vexaai/${{ matrix.image }}:${{ needs.resolve.outputs.version }}
           scanners: vuln
           severity: CRITICAL,HIGH
           ignore-unfixed: true
@@ -439,7 +440,7 @@ jobs:
       - name: Summary
         if: always()
         env:
-          IMAGE: ${{ matrix.image }}
+          IMAGE: vexaai/${{ matrix.image }}
         run: |
           { echo "### $IMAGE"; echo '```'; sed -n '1,400p' trivy.txt 2>/dev/null || echo "no report"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
