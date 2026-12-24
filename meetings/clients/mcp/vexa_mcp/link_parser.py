@@ -55,6 +55,7 @@ def _is_teams_enterprise_host(host: str) -> bool:
         host in _TEAMS_ENTERPRISE_HOSTS
         or _host_is(host, "teams.microsoft.us")
         or _host_is(host, "teams.microsoft.com")
+        or _host_is(host, "teams.cloud.microsoft")
     )
 
 
@@ -112,7 +113,8 @@ def parse_meeting_url(meeting_url: str) -> ParseMeetingLinkResponse:
             warnings=warnings,
         )
 
-    # Teams enterprise: teams.microsoft.com, gov.teams.microsoft.us, dod.teams.microsoft.us, etc.
+    # Teams enterprise: teams.microsoft.com, gov.teams.microsoft.us, dod.teams.microsoft.us,
+    # the new web app teams.cloud.microsoft, etc.
     if _is_teams_enterprise_host(host):
         # Deep link format: /v2/?meetingjoin=true#/meet/<id>?p=<passcode>
         # The meeting info lives in the fragment, not the path/query

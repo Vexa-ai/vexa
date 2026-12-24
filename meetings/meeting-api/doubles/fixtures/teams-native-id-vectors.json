@@ -15,7 +15,7 @@
     {"url": "https://teams.microsoft.com.evil.example/meet/2345678901234", "server": null, "extension": null},
     {"url": "https://evilteams.microsoft.com/meet/2345678901234", "server": null, "extension": null},
     {"url": "https://teams.microsoft.com/v2/?meetingjoin=true#/meet/2345678901234?p=abc", "server": null, "extension": ["teams", "2345678901234"], "gap": "the enterprise deep link keeps the id in the URL fragment; meeting-api's parse_meeting_url reads only the path (the MCP's parse_meeting_link does read the fragment)"},
-    {"url": "https://teams.cloud.microsoft/meet/2345678901234?p=abc", "server": null, "extension": ["teams", "2345678901234"], "gap": "teams.cloud.microsoft (the new Teams web app) is not a host meeting-api's parse_meeting_url or the MCP's parse_meeting_link claims"},
+    {"url": "https://teams.cloud.microsoft/meet/2345678901234?p=abc", "server": null, "extension": ["teams", "2345678901234"], "gap": "teams.cloud.microsoft (the new Teams web app) is not a host meeting-api's parse_meeting_url claims (the MCP's parse_meeting_link does, and passes it on as teams_base_host)"},
     {"url": "https://teams.microsoft.com/meet/123456789", "server": ["teams", "123456789"], "extension": null, "gap": "parse_meeting_url takes any /meet/<segment>; the bot spawn's _TEAMS_SHORT_ID, the MCP and the extension take 10-17 digits (parity fact teams-meeting-id-length)"}
   ]
 }
