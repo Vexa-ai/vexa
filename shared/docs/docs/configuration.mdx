@@ -532,6 +532,7 @@ switch. Nothing it stored is deleted while it is off.
 | `recording_retranscribe` | transcribing a recording again and replacing the transcript the meeting has ([`"replace": true`](/api/meetings#transcribe-again)); needs `recording_transcribe` |
 | `meeting_upload` | uploading a recording as a meeting ([`POST /meetings/upload`](/api/meetings#upload-a-recording)) |
 | `public_profiles` | public profiles: a person publishes their own profile field by field (name, photo, role, company, links, bio) and can withdraw it; the directory finds published profiles; company domain verification. Not included in `all`: switched on only by name |
+| `rooms` | the calendar file of a planned meeting ([`GET /meetings/{meeting_id}/ics`](/api/meetings)). Not included in `all`: switched on only by name |
 
 | Variable | Default | Purpose |
 |---|---|---|
