@@ -433,6 +433,7 @@ def test_db_store_keeps_a_key_not_bytes_and_user_delete_takes_the_objects(pg_url
     app_db.configure(pg_async_url)   # a fresh pool: the one above is bound to asyncio.run's closed loop
     assert len(objects.data) == 1
     monkeypatch.setenv("ADMIN_API_TOKEN", "admin-token-for-the-photo-doors")
+    monkeypatch.setenv("VEXA_WITHOUT_MEETINGS", "true")
     with TestClient(main_mod.create_app()) as c:
         assert c.delete("/admin/users/5", headers={"X-Admin-API-Key": "admin-token-for-the-photo-doors"}).status_code == 204
     assert objects.data == {}

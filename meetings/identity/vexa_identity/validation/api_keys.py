@@ -5,7 +5,7 @@ writes: the last-used stamp is written at most once a minute, skips a row anothe
 wait for the commit to reach disk, and never fails the answer. The reads are bounded too, so a stuck database
 fails in seconds and the gateway answers its 503 at once.
 
-Refusals, all 401: `Invalid token` (no such key; the account is a workspace principal; a key made by
+Refusals, all 401: `Invalid token` (no such key; the account is a workspace principal; its deletion is pending; a key made by
 `POST /connect` whose person is an admin) and `Token expired`.
 """
 from __future__ import annotations
@@ -20,6 +20,7 @@ from sqlalchemy.future import select
 
 from vexa_identity import logs as obs
 from vexa_identity.membership import principals
+from vexa_identity.people import pending_deletion
 from vexa_identity.people.credential_class import credential_class_of
 from vexa_identity.people.key_hash import token_hash
 from vexa_identity.schema.models import APIToken, User
@@ -43,7 +44,7 @@ async def judge(token: str, db: AsyncSession) -> Dict[str, Any]:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail=INVALID_TOKEN)
     api_token, user = row
     # Nothing mints a key for a workspace principal; a row that carries one is refused, not answered as a person.
-    if principals.is_principal_account(user):
+    if principals.is_principal_account(user) or pending_deletion.is_pending(user.data):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail=INVALID_TOKEN)
     if api_token.expires_at is not None and api_token.expires_at < datetime.utcnow():
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="Token expired")

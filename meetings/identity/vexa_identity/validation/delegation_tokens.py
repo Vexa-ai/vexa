@@ -29,6 +29,7 @@ from vexa_identity import logs as obs
 from vexa_identity.bot_limits.limits import bot_cap
 from vexa_identity.delegation import is_delegation_token
 from vexa_identity.membership import principals
+from vexa_identity.people import pending_deletion
 from vexa_identity.schema.models import User
 from vexa_identity.signin import admin_claim
 from vexa_identity.validation import delegation_revocation as revocation
@@ -58,7 +59,7 @@ async def judge(token: str, db: AsyncSession) -> Dict[str, Any]:
     ceiling = ceiling_of(claims.get("scope"))
     room = await workspace_principal(db, uid, claims, ceiling)
     user = (await db.execute(select(User).where(User.id == uid))).scalar_one_or_none()
-    if user is None:
+    if user is None or pending_deletion.is_pending(user.data):
         raise refused("no such user")
     resp = identity_of(user, scopes=list(DELEGATED_SCOPES), is_admin=False)
     narrow_to_ceiling(resp, ceiling, subject=str(uid))
@@ -188,6 +189,7 @@ def principal_workspaces(resp: Dict[str, Any], listed: list) -> None:
 
 
 async def payer_bot_cap(db: AsyncSession, bills_to: int) -> int | None:
-    """A room's bots are its payer's: the payer's cap, or 0 (no bots) when the payer's row is gone."""
+    """A room's bots are its payer's: the payer's cap, or 0 (no bots) when the payer's row is gone or going."""
     payer = (await db.execute(select(User).where(User.id == bills_to))).scalar_one_or_none()
-    return bot_cap(int(payer.max_concurrent_bots), data=payer.data) if payer is not None else 0
+    return bot_cap(int(payer.max_concurrent_bots), data=payer.data) \
+        if payer is not None and not pending_deletion.is_pending(payer.data) else 0

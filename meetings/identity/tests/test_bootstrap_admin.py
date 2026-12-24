@@ -34,6 +34,7 @@ def client(pg_url, pg_async_url, monkeypatch):
     sync_engine.dispose()
     monkeypatch.setenv("ADMIN_API_TOKEN", ADMIN_TOKEN)
     monkeypatch.setenv("INTERNAL_API_SECRET", INTERNAL_SECRET)
+    monkeypatch.setenv("VEXA_WITHOUT_MEETINGS", "true")
     monkeypatch.delenv("VEXA_ADMIN_EMAILS", raising=False)
     monkeypatch.delenv("VEXA_SIGNIN_ALLOW", raising=False)
     app_db.configure(pg_async_url)
@@ -59,7 +60,7 @@ def _claim_code(client):
     answers a fresh code. At boot the same code is written to the admin-api log."""
     uid = _mk_user(client, f"code-{next(_throwaway)}-test@vexa.ai")
     code = client.post("/internal/release-admin", headers=_internal(), json={"user_id": uid}).json()["claim_code"]
-    client.delete(f"/admin/users/{uid}", headers=_admin())
+    assert client.delete(f"/admin/users/{uid}", headers=_admin()).status_code == 204
     return code
 
 

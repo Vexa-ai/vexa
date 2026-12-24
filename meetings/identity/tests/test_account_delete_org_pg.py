@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
 from vexa_identity import db as app_db
+from vexa_identity.accounts import erasure
 from vexa_identity.app import create_app
 from vexa_identity.schema.models import Base, DEFAULT_ORG_ID
 from vexa_identity.schema.sync import ensure_schema_sync
@@ -25,6 +26,12 @@ def client(pg_url, pg_async_url, monkeypatch):
     monkeypatch.setenv("ADMIN_API_TOKEN", ADMIN_TOKEN)
     monkeypatch.setenv("INTERNAL_API_SECRET", INTERNAL_SECRET)
     monkeypatch.setenv("DEV_MODE", "false")
+    monkeypatch.setenv("MEETING_API_URL", "http://meeting-api:8080")
+
+    async def erased(_user_id):
+        return None
+
+    monkeypatch.setattr(erasure, "erase_meetings", erased)
     app_db.configure(pg_async_url)
     with TestClient(create_app()) as c:
         yield c

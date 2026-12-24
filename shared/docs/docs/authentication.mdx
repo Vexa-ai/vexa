@@ -115,30 +115,45 @@ credentials of sign-ins, so you cannot delete one there by mistake.
 curl -X DELETE "$ADMIN/admin/users/1" -H "X-Admin-API-Key: $ADMIN_TOKEN"
 ```
 
-`204` means the account is gone, with its meetings, transcripts, recordings and keys. If the answer carries the header
-`X-Vexa-Recording-Files: kept`, the recording files are still in your object store (see below). The meetings service
-erases the recording files first and confirms; only then are the rows deleted. It cannot be undone, and
-copies in your own backups expire by your backup policy.
+`204` means the account is gone, with its meetings, transcripts, participant lists, recordings and keys. The Meeting
+API erases the recording files first and lists the object store again to see that they are gone; only then are the
+rows deleted. It cannot be undone. Copies in your own backups, and old versions in a bucket that keeps versions, expire
+by your own policy.
 
 | Answer | What it means |
 |---|---|
-| `409` | A bot of this person is in a meeting. Nothing was deleted: stop the bot and call again. With `VEXA_MEETING_DELETE_LIVE=stop` on meeting-api the bot is asked to leave, and you call again once it has. |
-| `409` | Something was added to the account while it was being erased. The account stays; call again. |
-| `502` | The meetings service did not confirm. The account stays. Meetings and recordings may already be erased; calling again finishes the rest. |
+| `409` | A bot of this person is in a meeting, or something was added to the account while it was being erased. The deletion is pending. With `VEXA_MEETING_DELETE_LIVE=stop` on the Meeting API the bot is asked to leave; otherwise the deletion goes on when the meeting ends. To end it sooner, stop the bot before you delete the account. |
+| `502` | The Meeting API did not confirm, or files are still in the object store. Some meetings may already be erased. The deletion is pending. |
+| `503` | admin-api has no `MEETING_API_URL`, so the recordings cannot be erased. Nothing was changed: set the address and call again. |
 
-admin-api finds the meetings service at `MEETING_API_URL`, which compose, Helm and Lite set. If you run
+**A pending deletion is tried again** about every 5 minutes until it succeeds, also after a restart. You can call the
+delete again to try at once. Meanwhile the account is closed: its keys and dashboard sessions are refused, it cannot sign
+in, and its calendars start no bots. `GET /admin/users/1` shows the request under `data.deletion`: `requested_at`,
+`attempts`, `last_attempt_at` and `last_error`. To see failures without asking, alert on the admin-api log event
+`account_delete_failed`; the Meeting API logs `account_erase_failed` and `stored_files_left`.
+
+To withdraw a pending deletion and open the account again:
+
+```bash
+curl -X DELETE "$ADMIN/admin/users/1/deletion" -H "X-Admin-API-Key: $ADMIN_TOKEN"
+```
+
+It answers with the account, or `404` when no deletion is pending. Meetings that were already erased do not come back.
+
+admin-api finds the Meeting API at `MEETING_API_URL`, which compose, Helm and Lite set. If you run
 admin-api yourself, give it the address at which it reaches the Meeting API, such as
 `MEETING_API_URL=http://meeting-api:8080`, and the same `INTERNAL_API_SECRET` as the Meeting API. Without the
-address the rows are deleted but the recording files stay in your object store: the answer says so with
-`X-Vexa-Recording-Files: kept`, and so does a warning in the log. Those files are under `recordings/<id>/` and
-`signal/<id>/`, where `<id>` is the account's number. Signed-in bot accounts are kept by the secret store: remove them first
+address no account is deleted. If your install has no Meeting API at all, say so with `VEXA_WITHOUT_MEETINGS=true` on
+admin-api: accounts are then deleted without asking one. An account that has meetings is still refused, because a Meeting
+API has recorded for it. Signed-in bot accounts are kept by the secret store: remove them first
 with `DELETE /bot-accounts/{id}`.
 
 <Warning>
 Give every install a recordings bucket of its own, and empty the bucket when you reset the database. The
-delete removes everything stored under the account's number (`recordings/<id>/` and `signal/<id>/`). If two
-installs share a bucket, or a new database starts counting accounts again over an old bucket, the same
-number is another person there, and that person's files are deleted too.
+delete goes by the numbers of the account and its meetings (`recordings/<id>/`, `signal/<id>/`, `previous-transcripts/<id>/`
+and `join-evidence/<meeting id>/`). If two installs share a bucket, the same number is another person there, and that
+person's files are deleted too. If a new database starts counting again over an old bucket, files older than the
+account's first meeting stay, but files of an earlier meeting with the same number are deleted.
 </Warning>
 
 ## Who may sign in to the dashboard

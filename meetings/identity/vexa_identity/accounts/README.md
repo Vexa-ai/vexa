@@ -4,8 +4,9 @@ Accounts: users, their keys and their browser sessions, and what goes when an ac
 
 | File | Why it exists |
 |---|---|
+| `deletion.py` | deleting an account: asked for once, tried again until it is done, or withdrawn |
 | `emails.py` | one spelling of an address: trimmed and lower-cased, for a row being created now |
-| `erasure.py` | deleting an account: the Meeting API erases what it stores for the person first, then the account goes |
+| `erasure.py` | asking the Meeting API to erase the meetings of an account that is being deleted |
 | `internal_doors.py` | what other services ask about a user: id by address, address, identity, is-admin, key state |
 | `key_doors.py` | the operator's routes over keys: mint one for a user, list a user's, revoke one |
 | `keys.py` | mint a key: the one place an `api_tokens` row of kind `key` is made |
