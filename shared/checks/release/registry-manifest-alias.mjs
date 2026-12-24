@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// Gives an image already in the registry its release tag, only when its map checks out.
 
 import { readFile } from "node:fs/promises";
 

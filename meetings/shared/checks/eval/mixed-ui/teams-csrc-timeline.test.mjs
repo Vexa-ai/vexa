@@ -1,3 +1,4 @@
+// Tests the timeline of who spoke when.
 import assert from 'node:assert/strict';
 import {
   buildTimelineModel,

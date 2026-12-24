@@ -1,3 +1,4 @@
+// Tests that the evaluation page opens only web addresses, with no script in them and no login.
 import assert from 'node:assert/strict';
 import { safeResourceUrl } from './safe-resource-url.mjs';
 

@@ -1,3 +1,4 @@
+// Tests that the evaluation page's server serves its files, also in parts, and nothing outside its folder.
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

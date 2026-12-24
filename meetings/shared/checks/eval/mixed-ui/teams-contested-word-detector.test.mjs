@@ -1,3 +1,4 @@
+// Tests that words given to two speakers are found.
 import assert from 'node:assert/strict';
 import { detectContestedWords } from './teams-contested-word-detector.mjs';
 

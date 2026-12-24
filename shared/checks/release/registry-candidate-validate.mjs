@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// Checks that the images of a candidate are, by digest, those its map names.
 
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
