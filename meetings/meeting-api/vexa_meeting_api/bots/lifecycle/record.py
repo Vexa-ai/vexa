@@ -166,6 +166,13 @@ class MeetingStore:
                     ]
         return rec
 
+    def restart_from_row(
+        self, connection_id: str, persisted_status: Optional[str], persisted_data: Optional[Dict[str, Any]]
+    ) -> MeetingRecord:
+        """Drop the record and seed a new one from the meeting row: the row refused the record's last move."""
+        self._records.pop(connection_id, None)
+        return self.rehydrate(connection_id, persisted_status, persisted_data)
+
     def __len__(self) -> int:
         return len(self._records)
 

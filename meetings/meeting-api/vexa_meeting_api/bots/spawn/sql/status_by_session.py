@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Callable, Optional
 
 from sqlalchemy import func, select
 from sqlalchemy.orm.attributes import flag_modified
@@ -55,6 +55,7 @@ class SqlStatusBySession:
         failure_stage: Optional[str] = None,
         data: Optional[dict] = None,
         only_from: Optional[str] = None,
+        only_over: Optional[Callable[[Optional[str]], bool]] = None,
     ) -> Optional[dict]:
         async with self._session_factory() as db:
             sess = (
@@ -68,6 +69,8 @@ class SqlStatusBySession:
                 # JSONB; without it a concurrent db-writer merge commit is clobbered (#53 review).
             ).scalars().first()
             if m is None or (only_from is not None and m.status != only_from):
+                return
+            if only_over is not None and not only_over(m.status):
                 return
             m.status = status
             merged = dict(m.data) if isinstance(m.data, dict) else {}
