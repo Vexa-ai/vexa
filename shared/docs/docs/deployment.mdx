@@ -159,8 +159,8 @@ server {
     location / {
         proxy_pass http://127.0.0.1:13000;       # DASHBOARD_PORT
         proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-Host $host;  # set it here: never pass on a caller's own
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Host $http_host;  # set it here: never pass on a caller's own
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header Upgrade $http_upgrade;   # /ws → gateway
@@ -189,7 +189,7 @@ server {
     location / {
         proxy_pass http://127.0.0.1:18056;
         proxy_http_version 1.1;
-        proxy_set_header Host $host;
+        proxy_set_header Host $http_host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_buffering off;                      # MCP streams over SSE
@@ -199,7 +199,7 @@ server {
     location /ws {
         proxy_pass http://127.0.0.1:18056;
         proxy_http_version 1.1;
-        proxy_set_header Host $host;
+        proxy_set_header Host $http_host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header Upgrade $http_upgrade;
