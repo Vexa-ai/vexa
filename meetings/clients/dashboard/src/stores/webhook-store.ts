@@ -64,6 +64,8 @@ interface WebhookState {
 
   // Webhook config
   config: WebhookConfig | null;
+  /** The secret a rotation just made, in the clear: the one time it can be read. */
+  revealedSecret: string | null;
   isLoadingConfig: boolean;
   isSavingConfig: boolean;
 
@@ -82,6 +84,7 @@ interface WebhookState {
   saveConfig: (config: Partial<WebhookConfig>) => Promise<void>;
   testWebhook: (url: string) => Promise<{ success: boolean; status?: number; time_ms?: number; error?: string }>;
   rotateSecret: () => Promise<string>;
+  clearRevealedSecret: () => void;
   setStatusFilter: (filter: WebhookDeliveryStatus | "all") => void;
   setTimeRange: (range: "24h" | "7d" | "30d") => void;
 }
@@ -101,6 +104,7 @@ export const useWebhookStore = create<WebhookState>((set, get) => ({
   meetingDeliveries: [],
   isLoadingMeetingDeliveries: false,
   config: null,
+  revealedSecret: null,
   isLoadingConfig: false,
   isSavingConfig: false,
   userId: null,
@@ -214,13 +218,15 @@ export const useWebhookStore = create<WebhookState>((set, get) => ({
     });
     if (!response.ok) throw new Error("Failed to rotate secret");
     const data = await response.json();
-    // Update config with new secret
     const { config } = get();
-    if (config) {
-      set({ config: { ...config, signing_secret_masked: maskSecret(data.signing_secret) } });
-    }
+    set({
+      revealedSecret: data.signing_secret,
+      ...(config ? { config: { ...config, signing_secret_masked: maskSecret(data.signing_secret) } } : {}),
+    });
     return data.signing_secret;
   },
+
+  clearRevealedSecret: () => set({ revealedSecret: null }),
 
   setStatusFilter: (filter) => {
     set({ statusFilter: filter });

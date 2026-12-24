@@ -8,6 +8,7 @@ import {
   Eye,
   EyeOff,
   RotateCw,
+  Copy,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -94,6 +95,8 @@ export default function WebhooksPage() {
     saveConfig: saveWebhookConfig,
     testWebhook,
     rotateSecret,
+    revealedSecret,
+    clearRevealedSecret,
   } = useWebhookStore();
 
   const [webhookUrl, setWebhookUrl] = useState("");
@@ -115,6 +118,13 @@ export default function WebhooksPage() {
       fetchWebhookConfig();
     }
   }, [user?.id, fetchDeliveries, fetchWebhookConfig]);
+
+  // A rotated secret is readable only on the visit that rotated it: cleared when the page opens, so an
+  // answer that came after the person left is not shown later, and when it closes.
+  useEffect(() => {
+    clearRevealedSecret();
+    return clearRevealedSecret;
+  }, [clearRevealedSecret]);
 
   // Sync webhook config to local state
   useEffect(() => {
@@ -152,8 +162,6 @@ export default function WebhooksPage() {
       toast.success("Signing secret rotated", {
         description: "The new secret is active immediately.",
       });
-      setShowSecret(true);
-      setTimeout(() => setShowSecret(false), 10000);
     } catch (error) {
       toast.error("Failed to rotate secret", { description: (error as Error).message });
     } finally {
@@ -261,6 +269,28 @@ export default function WebhooksPage() {
                 )}
               </Button>
             </div>
+            {revealedSecret && (
+              <div className="rounded-lg bg-emerald-950/30 border border-emerald-800/30 p-3 space-y-2">
+                <p className="text-xs text-muted-foreground">
+                  New signing secret. Copy it now: it is not shown again.
+                </p>
+                <div className="flex items-center gap-2">
+                  <code className="flex-1 bg-muted rounded px-3 py-2 text-xs font-mono break-all">
+                    {revealedSecret}
+                  </code>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      navigator.clipboard.writeText(revealedSecret);
+                      toast.success("Copied to clipboard");
+                    }}
+                  >
+                    <Copy className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            )}
             <p className="text-[11px] text-muted-foreground">
               Use this secret to verify webhook signatures.
             </p>
