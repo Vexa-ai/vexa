@@ -5,7 +5,7 @@ import re
 import subprocess
 
 from admin_token_wiring_test import EXAMPLE, MINT
-from workspace_store_wiring_test import COMPOSE, _env, _service
+from compose_file import COMPOSE, _env, _service
 
 #: key -> (the services that hold it, the setting whose value earlier releases used for it)
 KEYS = {
