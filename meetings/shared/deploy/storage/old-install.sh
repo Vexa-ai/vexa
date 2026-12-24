@@ -46,9 +46,16 @@ case "${bot#docker.io/}" in
   *'$'*) ;;                                      # it follows IMAGE_TAG
   vexaai/*)
     bot_tag="${bot%@*}"; bot_tag="${bot_tag##*:}"
-    # vexa-bot's :dev and :latest on Docker Hub, and an image with no tag, are the 0.10 bot.
-    case "$bot_tag" in dev|latest|*/*) bot_tag=v012;; esac
-    if old_tag "$bot_tag"; then image_stop BROWSER_IMAGE "$bot" 'vexaai/vexa-bot:${IMAGE_TAG}'; fi;;
+    # vexa-bot's :dev and :latest on Docker Hub, and an image with no tag, are the 0.10 bot. One named by its
+    # digest alone does not say its release, so the start asks for the tag in front of the digest.
+    case "$bot_tag" in dev|latest) bot_tag=v012;; */*) [[ "$bot" == *@* ]] && bot_tag=digest || bot_tag=v012;; esac
+    if [ "$bot_tag" = digest ]; then
+      stopped=1
+      echo "STOP: BROWSER_IMAGE=$bot names a Vexa image by its digest alone, which does not say its release, and an"
+      echo "  image from before 0.14 would run with this release's settings: an old bot joins and none of its words are kept."
+      pinned="${bot#docker.io/}"
+      echo "  In $env_file set: BROWSER_IMAGE=${pinned%%@*}:<its tag>@${pinned#*@}"
+    elif old_tag "$bot_tag"; then image_stop BROWSER_IMAGE "$bot" 'vexaai/vexa-bot:${IMAGE_TAG}'; fi;;
 esac
 
 for key in INTERNAL_API_SECRET NEXTAUTH_SECRET; do

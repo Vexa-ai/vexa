@@ -70,10 +70,19 @@ def test_an_image_from_before_0_14_stops_with_the_line_to_set(start, line, fix):
     assert r.returncode == 1 and f"set: {fix}\n" in r.stdout and line.split("  #")[0] in r.stdout
 
 
+@pytest.mark.parametrize("line", ["BROWSER_IMAGE=vexaai/vexa-bot@sha256:0a1b",
+                                  "BROWSER_IMAGE=docker.io/vexaai/vexa-bot@sha256:0a1b"])
+def test_our_bot_pinned_by_its_digest_alone_stops_and_asks_for_its_tag(start, line):
+    """A digest does not say the release: the start asks for the tag in front of it, and does not call the image old."""
+    r = start(line + "\n")
+    assert r.returncode == 1 and "digest alone" in r.stdout and "names a Vexa image from before 0.14" not in r.stdout
+    assert "set: BROWSER_IMAGE=vexaai/vexa-bot:<its tag>@sha256:0a1b\n" in r.stdout
+
+
 @pytest.mark.parametrize("line", [
     f"IMAGE_TAG={RELEASE}", "IMAGE_TAG=dev", "IMAGE_TAG=v0.14.0", "IMAGE_TAG=v0.15.0", "IMAGE_TAG=v0.130.0",
     BOT + "${IMAGE_TAG}", BOT + "v0.15.0", BOT + RELEASE, "BROWSER_IMAGE=vexa/vexa-bot:dev",
-    "BROWSER_IMAGE=registry.example.com/vexa-bot:v0.12.5",
+    "BROWSER_IMAGE=registry.example.com/vexa-bot:v0.12.5", "BROWSER_IMAGE=registry.example.com/vexa-bot@sha256:0a1b",
 ])
 def test_this_release_and_an_image_of_your_own_start(start, line):
     r = start(line + "\n")
