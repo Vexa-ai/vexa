@@ -404,7 +404,7 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
     const key = keyOf(platform, native);
     const run = ++ingestRuns;
     newestRun.set(key, run);
-    resolve(platform, native);
+    resolve(platform, native).status = 'active';   // a meeting started again is live again
     const lang = language && language !== 'auto' ? language : undefined;
     const transcribe = async (pcm: Float32Array, prompt?: string) => { if (!txClient) throw new Error('no STT (set TRANSCRIPTION_SERVICE_URL)'); return txClient.transcribe(pcm, lang, prompt); };
     const isMixed = MIXED_PLATFORMS.has(platform);

@@ -188,6 +188,22 @@ async function main(): Promise<void> {
     await desk.close();
   }
 
+  console.log('\n=== a meeting stopped and started again ===');
+  {
+    const desk = await startDesktop({ ingestPort: 0, gatewayPort: 0, quiet: true });
+    const platform = 'google_meet', native = 'again';
+    const status = async () => (await (await fetch(`http://localhost:${desk.gatewayPort}/bots`)).json() as any)
+      .meetings.find((m: any) => m.native_meeting_id === native)?.status;
+    await closed(await connect(desk.ingestPort, platform, native));
+    check('a stopped meeting is completed', (await status()) === 'completed', String(await status()));
+    const again = await connect(desk.ingestPort, platform, native);
+    check('started again, it is active', (await status()) === 'active', String(await status()));
+    const health = await (await fetch(`http://localhost:${desk.gatewayPort}/health`)).json() as any;
+    check('and counted as a live session', health.live_sessions === 1, JSON.stringify(health.live_sessions));
+    await closed(again);
+    await desk.close();
+  }
+
   console.log('\n=== a transcriber that cannot start ===');
   {
     const desk = await startDesktop({ ingestPort: 0, gatewayPort: 0, quiet: true, txUrl: 'http://stt.test',
