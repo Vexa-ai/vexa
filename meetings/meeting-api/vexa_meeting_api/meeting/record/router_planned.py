@@ -132,7 +132,8 @@ def build_router(store: TranscriptStore, redis: RedisBus, deletion: MeetingDelet
         if not isinstance(body, dict) or not isinstance(body.get("event_id"), str) or body.get("status") not in ("updated", "cancelled"):
             raise HTTPException(status_code=422, detail="event_id and status (updated|cancelled) are required")
         synced, changes = [], []
-        for row in await store.list_meetings(user_id):
+        # Only a planned row takes an update (update_planned_meeting refuses any other status).
+        for row in await store.list_meetings(user_id, status=tuple(sorted(_INTENT_STATUSES))):
             updates = _room_plan.sync_updates(row, event_id=body["event_id"], status=body["status"],
                                               start=body.get("start"), end=body.get("end"))
             if not updates:
@@ -158,7 +159,7 @@ def build_router(store: TranscriptStore, redis: RedisBus, deletion: MeetingDelet
         user_id = resolve_user_id(x_user_id)
         if not _room_plan.switched_on(headers=request.headers):
             raise HTTPException(status_code=403, detail=_room_plan.refusal())
-        row = next((m for m in await store.list_meetings(user_id)
+        row = next((m for m in await store.list_meetings(user_id, meeting_id=meeting_id)
                     if m.get("id") == meeting_id and not m.get("shared")), None)
         if row is None:
             raise HTTPException(status_code=404, detail="Meeting not found")
