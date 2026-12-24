@@ -92,8 +92,14 @@ def trunc(d, u):
     return d.replace(day=1)
 def nxt(d, u): return (d.replace(year=d.year + d.month // 12, month=d.month % 12 + 1) if u == "month" else d + STEP[u])
 def parse(s): return datetime.datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ")
+def at_one_hour(ask):
+    """(the answer, the database's time it was asked at): asked again when the hour turned meanwhile, so the window's ends are known"""
+    while True:
+        before = su.execute("SELECT clock_timestamp()").fetchone()[0]; a = ask(); after = su.execute("SELECT clock_timestamp()").fetchone()[0]
+        if trunc(before, "hour") == trunc(after, "hour"): return a, before
+T3 = ago(days=3); T3_NEAR = T3 + datetime.timedelta(hours=1 if T3.hour == 0 else -1)   # two times an hour apart on one UTC day, at any time of day
 times = {"hour": [ago(minutes=10), ago(hours=2), ago(hours=2, minutes=20), ago(hours=7)],
-         "day": [ago(hours=1), ago(days=3), ago(days=3, hours=1), ago(days=9)],
+         "day": [ago(hours=1), T3, T3_NEAR, ago(days=9)],
          "week": [ago(days=1), ago(days=15), ago(days=16), ago(days=40)],
          "month": [ago(days=2), ago(days=70), ago(days=71), ago(days=200)]}
 within = {"hour": 10, "day": 24 * 12, "week": 24 * 7 * 8, "month": 24 * 260}
@@ -102,15 +108,15 @@ for u, ts in times.items():
     for d in ts: mk(P, {"kind": kind, "t": iso(d)})
     mk(P, {"kind": kind, "t": iso(NOW + datetime.timedelta(hours=3))})        # a time ahead of now: outside the window
     mk(P, {"kind": kind, "t": "not a time"}); mk(P, {"kind": kind})               # no time: never in a bucket
-    a = tally(P, kind=kind, time="record.t", bucket=u, within=str(within[u]))
+    a, asked = at_one_hour(lambda: tally(P, kind=kind, time="record.t", bucket=u, within=str(within[u])))
     at = [parse(b["at"]) for b in a["buckets"]]
     want = {}
     for d in ts: want[trunc(d, u)] = want.get(trunc(d, u), 0) + 1
     got = {parse(b["at"]): b["n"] for b in a["buckets"] if b["n"]}
     C.add("2. %s: every row in the bucket of its own time (UTC), a future time and a non-time in none" % u, got == want, (got, want))
     C.add("...%s: every bucket of the window one %s apart, empty ones with n 0, the first holding now - within and the last now" % (u, u),
-          all(nxt(at[i], u) == at[i + 1] for i in range(len(at) - 1)) and at[0] == trunc(NOW - datetime.timedelta(hours=within[u]), u)
-          and at[-1] == trunc(NOW, u) and sum(1 for b in a["buckets"] if b["n"] == 0) > 0, [b["at"] for b in a["buckets"]][:4])
+          all(nxt(at[i], u) == at[i + 1] for i in range(len(at) - 1)) and at[0] == trunc(asked - datetime.timedelta(hours=within[u]), u)
+          and at[-1] == trunc(asked, u) and sum(1 for b in a["buckets"] if b["n"] == 0) > 0, [b["at"] for b in a["buckets"]][:4])
     if u == "week": C.add("...a week starts Monday", all(d.weekday() == 0 for d in at), [d.weekday() for d in at])
     if u == "month": C.add("...a month starts on its 1st", all(d.day == 1 and d.hour == 0 for d in at))
 b = tally(P, kind="BDay", time="record.t", bucket="day", within="40", before="24")
