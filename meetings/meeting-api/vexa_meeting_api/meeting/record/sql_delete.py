@@ -5,7 +5,7 @@ from typing import Optional
 
 from vexa_meeting_api.meeting.sharing.sql import deletable, owned_by
 from vexa_meeting_api.outputs.transcripts.ports import (
-    ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, ERASED_FIELDS, deletion_stamp,
+    ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, deletion_stamp, without_erased_fields,
 )
 
 
@@ -167,9 +167,7 @@ class SqlMeetingDeletion:
             if meeting.status not in ("completed", "failed"):
                 return False
             await db.execute(delete(Transcription).where(Transcription.meeting_id == meeting_id))
-            data = dict(meeting.data) if isinstance(meeting.data, dict) else {}
-            for key in ERASED_FIELDS:
-                data.pop(key, None)
+            data = without_erased_fields(meeting.data if isinstance(meeting.data, dict) else {})
             data[ARTIFACT_DELETION_FIELD] = deletion_stamp(
                 "completed", at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"))
             meeting.data = data

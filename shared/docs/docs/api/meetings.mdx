@@ -178,7 +178,8 @@ curl -X DELETE "$API_BASE/meetings/12345" -H "X-API-Key: $API_KEY"
   storage, recording metadata, the kept log of a failed bot, which can name people, and from the same storage the raw
   copies, the screenshot of a failed join and earlier transcripts. The files are read back: while one is still there the
   answer is `502`, the entry stays, and the same call can be made again. The terminal meeting row remains as lifecycle
-  evidence, with its title, link, times and any calendar invitation, but transcript reads return `404`. What else can
+  evidence, with its link, times, settings and how the bot's visit went. Its title, the calendar invitation with the people
+  invited, `metadata`, connected documents, chat and the people it was shared with go too. Transcript reads return `404`. What else can
   remain: [what is stored](/security-compliance#what-is-stored-and-by-what-default).
 
 Both answer an owner-indistinguishable `404` for an unknown or unowned record.

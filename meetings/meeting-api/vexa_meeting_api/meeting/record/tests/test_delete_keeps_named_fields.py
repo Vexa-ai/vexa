@@ -1,0 +1,133 @@
+"""A deleted meeting keeps the named fields only: nobody's name, address or words stay on its row."""
+from __future__ import annotations
+
+import asyncio
+import json
+
+from fastapi.testclient import TestClient
+
+from vexa_meeting_api import create_app
+from vexa_meeting_api.bots.lifecycle.occurrence import may_dispatch_again
+from vexa_meeting_api.bots.spawn.run_facts import with_run_facts
+from vexa_meeting_api.doors.outbound.stored_text import TEXT_KEYS
+from vexa_meeting_api.events.webhooks.system.events import DEFAULT_TARGET_EVENTS
+from vexa_meeting_api.outputs.recordings.fakes import InMemoryStorage
+from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
+from vexa_meeting_api.outputs.transcripts.ports import KEPT_FIELDS, KEPT_WITHIN, without_erased_fields
+from vexa_meeting_api.schedule.calendar_sync.past_runs import finished_row
+from vexa_meeting_api.schedule.calendar_sync.sources import attach_live_source, calendar_sources
+
+OWNER, MID = 7, 41
+ALICE, MAIL = "Alice Example", "alice@example.test"
+H = {"x-user-id": str(OWNER)}
+EVENT = {"component": {"properties": {"SUMMARY": [{"value": f"1:1 with {ALICE}"}],
+                                      "ORGANIZER": [{"value": f"mailto:{MAIL}"}]}}}
+KEPT = {
+    "scheduled_at": "2026-10-01T10:00:00Z", "constructed_meeting_url": "https://meet.google.com/abc-defg-hij",
+    "workspace_id": "ws-1", "calendar_uid": "uid-1", "calendar_managed": True, "auto_join": True,
+    "completion_reason": "stopped", "segments_captured": 3, "transcribe_enabled": True,
+}
+
+
+def _data() -> dict:
+    return {
+        **KEPT,
+        "title": f"1:1 with {ALICE}", "name": f"1:1 with {ALICE}", "agenda": f"ask {ALICE}", "notes": ALICE,
+        "attendees": [{"name": ALICE, "email": MAIL}], "participants": [{"name": ALICE}],
+        "share_viewers": [{"user_id": 8, "email": MAIL}], "share_removed": [{"user_id": 9, "at": "2026-10-01"}],
+        "share_grants": [{"id": "g", "emails": [MAIL]}], "transcript_viewers": [8],
+        "share_settings": {"recording": True, "note": MAIL},
+        "chat_messages": [{"sender": ALICE, "text": "hello"}], "metadata": {"client": ALICE},
+        "docs": [{"path": "a.md", "title": ALICE}], "failure_reason": f"page said {ALICE}",
+        "last_error": {"message": ALICE}, "a_field_nobody_listed": ALICE,
+        "calendar_sources": [{"id": "cal-1", "name": "Work", "uid": "uid-1", "auto_join": True,
+                              "bot_name": "Vexa", "event": EVENT}],
+        "status_transition": [{"from": "active", "to": "completed", "timestamp": "2026-10-01T10:30:00Z",
+                               "source": "bot", "reason": f"{ALICE} removed the bot"}],
+        "join_evidence": {"reason": "denied", "page_text": ALICE,
+                          "platform_response": {"status": 403, "codes": ["E1"], "body": ALICE}},
+        "stt_fault": {"total": 1, "kinds": [{"kind": "http", "count": 1, "detail": ALICE}]},
+    }
+
+
+def _world():
+    store = InMemoryTranscriptStore()
+    store.seed_meeting(meeting_id=MID, user_id=OWNER, platform="google_meet", native_meeting_id="abc-defg-hij",
+                       status="completed", data=_data(),
+                       segments=[{"segment_id": "s1", "start": 0, "end": 1, "text": "said", "language": "en"}])
+    client = TestClient(create_app(transcript_store=store, storage=InMemoryStorage()), raise_server_exceptions=False)
+    return store, client
+
+
+def _deleted():
+    store, client = _world()
+    assert client.delete(f"/meetings/{MID}", headers=H).status_code == 204
+    return store, client
+
+
+def test_no_name_address_or_text_stays_and_what_others_read_does():
+    store, _ = _deleted()
+    data = store._meetings[MID]["data"]
+    left = json.dumps(data)
+    assert ALICE not in left and MAIL not in left
+    assert set(data) <= KEPT_FIELDS
+    assert {k: data.get(k) for k in KEPT} == KEPT
+    assert data["share_settings"] == {"recording": True}
+    assert data["calendar_sources"] == [
+        {"id": "cal-1", "name": "Work", "uid": "uid-1", "auto_join": True, "bot_name": "Vexa"}]
+    assert data["status_transition"][0]["to"] == "completed"
+    assert data["join_evidence"] == {"reason": "denied", "platform_response": {"status": 403, "codes": ["E1"]}}
+
+
+def test_a_second_erase_changes_nothing():
+    once = without_erased_fields(_data())
+    assert without_erased_fields(once) == once
+
+
+def test_every_kept_field_that_holds_free_text_names_what_stays_in_it():
+    assert {k for k in TEXT_KEYS if k in KEPT_FIELDS} <= set(KEPT_WITHIN)
+
+
+def test_the_deletion_shows_in_the_meeting_and_in_the_owners_list_without_a_title():
+    _, client = _deleted()
+    one = client.get(f"/meetings/{MID}", headers=H)
+    assert one.status_code == 200
+    listed = client.get("/meetings", headers=H)
+    assert listed.status_code == 200
+    row = next(m for m in listed.json()["meetings"] if m["id"] == MID)
+    for data in (one.json()["data"], row["data"]):
+        assert data["artifact_deletion"]["state"] == "completed"
+        assert not data.get("title")
+
+
+def test_the_calendar_still_knows_the_occurrence_is_over():
+    store, _ = _deleted()
+    row = store._planned_row(MID)
+    assert not may_dispatch_again(row)
+    assert finished_row([row], {"uid": "uid-1", "scheduled_at": KEPT["scheduled_at"]}) is row
+
+
+def test_a_calendar_sync_that_read_the_meeting_before_does_not_bring_the_invitation_back():
+    store, client = _world()
+    read_before = json.loads(json.dumps(store._planned_row(MID)))
+    assert client.delete(f"/meetings/{MID}", headers=H).status_code == 204
+    after = json.dumps(store._meetings[MID]["data"], sort_keys=True)
+    event = {"uid": "uid-2", "scheduled_at": KEPT["scheduled_at"], "metadata": EVENT}
+    asyncio.run(attach_live_source(store, OWNER, read_before, event, calendar_id="cal-2", calendar_name=MAIL,
+                                   bot_name="Vexa", auto_join_default=True))
+    assert json.dumps(store._meetings[MID]["data"], sort_keys=True) == after
+    assert len(calendar_sources(store._meetings[MID]["data"])) == 1
+
+
+def test_a_late_step_of_the_run_brings_nothing_back():
+    store, _ = _deleted()
+    stored = store._meetings[MID]["data"]
+    merged = with_run_facts(stored, {**_data(), "segments_captured": 5, "artifact_deletion": None})
+    assert ALICE not in json.dumps(merged) and MAIL not in json.dumps(merged)
+    assert merged["segments_captured"] == 5
+    assert merged["artifact_deletion"] == stored["artifact_deletion"]
+
+
+def test_the_default_operator_target_is_not_told_of_a_deletion():
+    """It gets a meeting's whole ``data``; the targets that do hear of it get an allow-list."""
+    assert "meeting.status_change" not in DEFAULT_TARGET_EVENTS

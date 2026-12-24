@@ -42,12 +42,6 @@ _DELETION_BACKUP_RESIDUALS = "expire_under_deployment_retention_policy"
 DELETE_WHEN_ENDED_FIELD = "delete_when_ended"
 
 
-#: The ``meeting.data`` keys that go with a deleted meeting: what was recorded, said and derived, who may read
-#: it, and who was there. ``bot_logs`` and ``speaker_events`` name the people in the room too.
-ERASED_FIELDS = ("recordings", "processed", "notes", "share_grants", "transcript_viewers", "transcription_run",
-                 "retained_context", "participants", "bot_logs", "speaker_events")
-
-
 def deletion_stamp(state: str, *, at: str, prior: "Optional[dict]" = None) -> dict:
     """The ``ArtifactDeletion`` value for ``state`` (``pending`` while the delete runs, ``completed``
     once it is done), at time ``at`` (ISO-8601, Z). A pending stamp keeps the first request time."""
@@ -74,6 +68,78 @@ def meeting_is_erased(data: Any) -> bool:
         log_event("artifact_deletion_unreadable", audience="operator", level="warning",
                   span="meetings.deletion", fields={"type": type(stamp).__name__})
     return True
+
+
+#: What a finished meeting's row keeps in ``data`` when the meeting is erased. Everything else goes, also a field that is
+#: not known here: one that names somebody or quotes what was said cannot be left by forgetting it. A new field that has
+#: to outlive the meeting, because billing or the calendar sync reads it, is added here; one with people in it is not, nor
+#: the title: it often names somebody.
+KEPT_FIELDS = frozenset({
+    # the meeting, and where it belongs
+    "scheduled_at", "end_at", "cancelled_at", "constructed_meeting_url", "meeting_url", "workspace_id",
+    "workspace_source", "workspace_unbound", "room", "room_principal", "share_settings",
+    # the calendar event it came from, by which the calendar sync knows that this event is over
+    "calendar_uid", "calendar_managed", "calendar_connection_id", "calendar_name", "calendar_event_ref",
+    "calendar_sources", "auto_join", "auto_join_user_set", "auto_join_waiting", "auto_join_last_attempt",
+    "auto_join_next_retry", "booking",
+    # what the bot was asked to do
+    "transcribe_enabled", "recording_enabled", "transcription_language", "transcription_provider",
+    "voice_agent_enabled", "max_bot_time", "bot_account_id", "bot_account_verified_at", "auth_userdata_path", "call",
+    "voice_note", "webhook_url", "webhook_secret", "webhook_events", "bot_hot", "bot_hot_used", "bot_hot_before",
+    # how its runs went, and what they count for
+    "status_transition", "completion_reason", "completion_history", "failure_stage",
+    "join_evidence", "bot_hot_ran", "bot_resources", "stop_requested", "stop_requested_at", "bot_wrote_at",
+    "start_heard", "workload_left", "meet_respawn", "admission_queue", "stt_fault", "recording_fault",
+    "transcript_gaps", "transcript_finalize_failed", "segments_captured", "service_authority", "service_provenance",
+    "billing_treatment", "transcript_import", "upload",
+    # the deletion
+    ARTIFACT_DELETION_FIELD, DELETE_WHEN_ENDED_FIELD, ACCOUNT_ERASED_FIELD,
+})
+_HOT_RAN = {"join", "capture", "joined", "confirm", "audio_ms", "no_audio_ms", "audio_signal", "source", "version", "sha256",
+            "key_id", "fallback", "load_ms", "requested"}
+#: The kept fields in which texts, names or the calendar's copy of an event may lie, and the keys that stay in them at any
+#: depth: ids, codes, times and counts. Every other key goes, as above: a text that explains a failure may quote a page, an
+#: address or a name. ``doors/outbound/stored_text.py`` lists the fields with free text (``TEXT_KEYS``).
+KEPT_WITHIN = {
+    "share_settings": {"recording"},
+    "calendar_sources": {"id", "name", "uid", "auto_join", "bot_name"},
+    "status_transition": {"from", "to", "timestamp", "timestamp_source", "source", "completion_reason", "failure_stage"},
+    "completion_history": {"completion_reason", "failure_stage", "reopened_at"},
+    "join_evidence": {"reason", "attribution", "source", "stage", "lobby_budget_ms", "node",
+                      "timings", "time_to_lobby_ms", "time_in_lobby_ms", "total_ms",
+                      "platform_response", "call", "status", "codes", "refused_at", "cta"},
+    "stt_fault": {"kinds", "kind", "count", "status", "first_at", "total"},
+    "recording_fault": {"kind"},
+    "transcript_gaps": {"start", "end", "absolute_start_time", "absolute_end_time"},
+    "bot_hot_ran": _HOT_RAN,
+    "bot_hot_before": _HOT_RAN | {"bot_hot", "bot_hot_ran", "variant", "reason", "rollout_rev", "fingerprint", "launched",
+                                  "status", "completion_reason", "stopped"},
+    "meet_respawn": {"attempts", "at", "refused", "signed_in"},        # how the room admits a bot (room_memory.py)
+}
+
+
+#: Texts beside settings and codes, in two more kept fields.
+LOST_WITHIN = {"bot_hot": "problems", "service_authority": "message"}
+
+
+def _only(keys: set, value: Any) -> Any:
+    """The named keys of an object, or of each object of a list. In a list, what is no object goes. Kept whole: ``codes``,
+    the known codes of a platform's answer, and ``stopped``, the rollout's variants a launch was not given."""
+    if isinstance(value, dict):
+        return {k: v if k in ("codes", "stopped") else _only(keys, v) for k, v in value.items() if k in keys}
+    return [_only(keys, v) for v in value if isinstance(v, dict)] if isinstance(value, list) else value
+
+
+def without_erased_fields(data: dict) -> dict:
+    """``data`` after the erase. Doing it again changes nothing, which is how a row is known to be erased."""
+    kept = {key: value for key, value in data.items() if key in KEPT_FIELDS}
+    for field, keys in KEPT_WITHIN.items():
+        if field in kept:
+            kept[field] = _only(keys, kept[field]) if isinstance(kept[field], (dict, list)) else None
+    for field, key in LOST_WITHIN.items():
+        if isinstance(kept.get(field), dict):
+            kept[field] = {k: v for k, v in kept[field].items() if k != key}
+    return kept
 
 
 def erased_meeting_cache_keys(meeting_id) -> tuple[str, ...]:
