@@ -1,0 +1,1 @@
+- **The dashboard mails through a relay whose certificate comes from an authority of your own.** On Compose, `VEXA_MAIL_SMTP_CA_FILE` is the path, on the host, of that authority's PEM file; Helm takes it as `global.extraCA`, Lite as `NODE_EXTRA_CA_CERTS`. The certificate is still always checked.

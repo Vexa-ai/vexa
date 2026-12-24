@@ -874,6 +874,8 @@ services:
       - SMTP_USER=${VEXA_MAIL_SMTP_USER:-}
       - SMTP_PASS=${VEXA_MAIL_SMTP_PASSWORD:-}
       - SMTP_SECURE=${VEXA_MAIL_SMTP_SECURE:-}
+      # The authority that signed the relay's certificate, when it is one of your own (mounted below).
+      - NODE_EXTRA_CA_CERTS=${VEXA_MAIL_SMTP_CA_FILE:+/etc/vexa/mail-ca.pem}
       # Sign-in links are limited per client. Behind a proxy of yours, name it, or all clients count as one.
       - DASHBOARD_TRUSTED_PROXIES=${DASHBOARD_TRUSTED_PROXIES:-}
       # OAuth: set both the id and the secret of a provider to show its button. Redirect URIs:
@@ -887,6 +889,9 @@ services:
       - DEFAULT_BOT_NAME=${DEFAULT_BOT_NAME:-}
       # Unproven features (VEXA_FEATURES): the dashboard shows the pages of those that are on.
       - VEXA_FEATURES=${VEXA_FEATURES:-}
+    volumes:
+      # A PEM file on the host. Read only when VEXA_MAIL_SMTP_CA_FILE is set; unset, /dev/null stands in.
+      - ${VEXA_MAIL_SMTP_CA_FILE:-/dev/null}:/etc/vexa/mail-ca.pem:ro
     healthcheck:
       test: ["CMD", "node", "-e", "require('http').get('http://localhost:3000/',r=>process.exit(r.statusCode<500?0:1)).on('error',()=>process.exit(1))"]
       interval: 10s
