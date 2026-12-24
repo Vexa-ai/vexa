@@ -57,9 +57,9 @@ async def flush_meeting_segments(
     """Flush one meeting's settled segments to ``sink`` (``upsert_segments``). Returns the count
     stored. A threshold of 0 holds nothing back: no more updates are coming.
 
-    Hash fields are removed only after the write is confirmed; a failed write leaves the hash as it
-    was, re-arms its expiry and raises. A meeting whose transcript was deleted is dropped from Redis
-    instead of stored."""
+    Hash fields are removed only after the write is confirmed, and only those that still hold what was
+    stored; a failed write leaves the hash as it was, re-arms its expiry and raises. A meeting whose
+    transcript was deleted is dropped from Redis instead of stored."""
     threshold = SETTINGS.immutability_s if immutability_threshold is None else immutability_threshold
     hash_key = segments_hash_key(meeting_id)
     raw = await redis_c.hgetall(hash_key)
@@ -76,7 +76,7 @@ async def flush_meeting_segments(
             return 0
         await _store_or_rearm(redis_c, sink, meeting_id, batch)
     if done_fields:
-        await redis_c.hdel(hash_key, *done_fields)
+        await _remove_unchanged(redis_c, hash_key, raw, done_fields)
     if not await redis_c.hlen(hash_key):
         await _leave_active_set(redis_c, meeting_id)
         if batch:
@@ -161,6 +161,30 @@ async def _store_or_rearm(redis_c, sink, meeting_id: int, batch: list[dict]) -> 
         except Exception:  # noqa: BLE001 — the store's error matters more
             pass
         raise
+
+
+#: Tries to remove the stored fields while other writes reach the hash; the fields left are flushed again.
+_REMOVE_TRIES = 5
+
+
+async def _remove_unchanged(redis_c, hash_key: str, read: dict, fields: list) -> None:
+    """Remove the ``fields`` whose value is still the one in ``read``. A segment rewritten since the read
+    stays in the hash, and the next tick stores the new text."""
+    from redis.exceptions import WatchError
+
+    async with redis_c.pipeline(transaction=True) as pipe:
+        for _ in range(_REMOVE_TRIES):
+            try:
+                await pipe.watch(hash_key)
+                now = await pipe.hmget(hash_key, fields)
+                unchanged = [f for f, value in zip(fields, now) if value == read[f]]
+                pipe.multi()
+                if unchanged:
+                    pipe.hdel(hash_key, *unchanged)
+                await pipe.execute()
+                return
+            except WatchError:
+                continue
 
 
 async def _settle_finalize_retry(sink, meeting_id: int) -> None:

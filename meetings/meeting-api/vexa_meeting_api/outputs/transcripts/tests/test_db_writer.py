@@ -274,6 +274,32 @@ async def test_legacy_mixed_lane_confirmed_segment_keeps_the_hold(store, bus, re
     assert await redis_c.hlen(segments_hash_key(1)) == 1
 
 
+async def test_a_segment_rewritten_while_it_is_stored_is_stored_in_its_new_text(store, bus, redis_c):
+    await signed_xadd(bus, json.loads(_message(1, [_seg("s1", 1.0, "draft")])["payload"]))
+    await consume_segments(store, bus)
+    key = segments_hash_key(1)
+
+    class RewrittenMeanwhile:
+        """The store, and a new text of the segment that reaches the hash while the old one is written."""
+
+        def __getattr__(self, name):
+            return getattr(store, name)
+
+        async def upsert_segments(self, meeting_id, segments):
+            await store.upsert_segments(meeting_id, segments)
+            seg = json.loads(await redis_c.hget(key, "s1"))
+            await redis_c.hset(key, "s1", json.dumps({**seg, "text": "final"}))
+
+    assert await flush_meeting_segments(redis_c, RewrittenMeanwhile(), 1, now=later()) == 1
+    assert _durable_texts(store) == ["draft"]
+    kept = await redis_c.hget(key, "s1")
+    assert kept is not None and json.loads(kept)["text"] == "final"
+
+    assert await flush_meeting_segments(redis_c, store, 1, now=later()) == 1
+    assert _durable_texts(store) == ["final"]
+    assert await redis_c.hlen(key) == 0
+
+
 async def test_finalize_still_flushes_everything_including_other_lanes(store, bus, redis_c):
     """threshold_for never RAISES a caller's threshold — finalize (threshold 0) still takes the
     whole tail, mixed pendings and gmeet rows included."""
