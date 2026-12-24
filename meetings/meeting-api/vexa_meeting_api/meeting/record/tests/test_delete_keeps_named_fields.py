@@ -110,6 +110,15 @@ def test_the_calendar_still_knows_the_occurrence_is_over():
     assert finished_row([row], {"uid": "uid-1", "scheduled_at": KEPT["scheduled_at"]}) is row
 
 
+def test_the_calendar_knows_it_too_when_the_user_had_given_the_meeting_another_time():
+    store, client = _world()
+    event_at = "2026-10-01T15:00:00Z"
+    store._meetings[MID]["data"]["calendar_scheduled_at"] = event_at
+    assert client.delete(f"/meetings/{MID}", headers=H).status_code == 204
+    row = store._planned_row(MID)
+    assert finished_row([row], {"uid": "uid-1", "scheduled_at": event_at}) is row
+
+
 def test_a_calendar_sync_that_read_the_meeting_before_does_not_bring_the_invitation_back():
     store, client = _world()
     read_before = json.loads(json.dumps(store._planned_row(MID)))

@@ -117,7 +117,7 @@ export function createGmeetChat(opts: GmeetChatOptions): GmeetChat {
       if (!primed) continue;
       const justSent = claimSent(got.msg.text, got.unlabelled);
       if (isOwn(got.msg) || justSent) {
-        if (justSent) log(`chat: own line skipped (${got.unlabelled ? 'unlabelled' : `under "${got.msg.sender}"`})`);
+        if (justSent) log(`chat: own line skipped (${got.unlabelled ? 'unlabelled' : 'labelled'})`);
         continue;
       }
       recent.push(got.msg);

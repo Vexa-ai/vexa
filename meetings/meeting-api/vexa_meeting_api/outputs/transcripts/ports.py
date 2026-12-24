@@ -76,7 +76,7 @@ def meeting_is_erased(data: Any) -> bool:
 #: the title: it often names somebody.
 KEPT_FIELDS = frozenset({
     # the meeting, and where it belongs
-    "scheduled_at", "end_at", "cancelled_at", "constructed_meeting_url", "meeting_url", "workspace_id",
+    "scheduled_at", "calendar_scheduled_at", "end_at", "cancelled_at", "constructed_meeting_url", "meeting_url", "workspace_id",
     "workspace_source", "workspace_unbound", "room", "room_principal", "share_settings",
     # the calendar event it came from, by which the calendar sync knows that this event is over
     "calendar_uid", "calendar_managed", "calendar_connection_id", "calendar_name", "calendar_event_ref",

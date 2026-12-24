@@ -313,7 +313,7 @@ How many abilities each area has. The full list, with settings and guides, is on
 |---|---|---|
 | Meeting platforms | 13 | 7 |
 | The meeting bot | 19 | 6 |
-| Recording | 9 | 4 |
+| Recording | 9 | 5 |
 | Transcription | 19 | 0 |
 | Speakers | 4 | 2 |
 | Calendar | 7 | 0 |

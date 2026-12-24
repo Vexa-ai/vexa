@@ -115,6 +115,10 @@ transcript rows is refused with a `409`, unless the deployment also switches on 
 you send `{"replace": true}` to [transcribe it again](/api/meetings#transcribe-again); full request/response detail in
 [Meetings API: Transcribe a recording](/api/meetings#transcribe-a-recording).
 
+Speech-to-text was down or refused some sound for only a part of the meeting? Set `TRANSCRIPT_GAP_WORDS_INTERVAL_S` on
+the meeting API to a number of seconds, such as `300`. It then looks that often at the meetings of the last day, has only
+the missed stretches transcribed from the recording, and adds their words. Off by default; experimental.
+
 ## Where it's stored
 
 meeting-api writes recordings over S3 to the bucket configured by `MINIO_*`
