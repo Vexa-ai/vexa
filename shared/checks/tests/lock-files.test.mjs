@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { check, lockOf, looseInstalls, npmLock, pnpmLock, uvLock } from "../tree/lock-files.mjs";
+import { aptRedirects, check, lockOf, looseInstalls, npmLock, pnpmLock, uvLock } from "../tree/lock-files.mjs";
 
 test("every lock file of the tree names its packages by hash, and every install takes it", () => {
   const { locks, wrong } = check(join(dirname(fileURLToPath(import.meta.url)), "..", "..", ".."));
@@ -36,4 +36,11 @@ test("a lock kept apart from its package.json is held to it", () => {
   const lock = JSON.stringify({ packages: { "": { dependencies: { a: "^1" } } } });
   assert.deepEqual(lockOf(JSON.stringify({ dependencies: { a: "^1" } }), lock), []);
   assert.equal(lockOf(JSON.stringify({ dependencies: { a: "^2" } }), lock).length, 1);
+});
+
+test("an apt call that would follow a redirect is named", () => {
+  const no = "-o Acquire::http::AllowRedirect=false";
+  assert.deepEqual(aptRedirects(`RUN apt-get update ${no} && apt-get install ${no} -y curl && apt-get clean && rm -rf /var/lib/apt/lists/*\n# apt-get update`), []);
+  for (const line of ["RUN apt-get update", `RUN apt-get update ${no} && apt-get install -y curl`, "RUN apt install curl"])
+    assert.equal(aptRedirects(line).length, 1, line);
 });

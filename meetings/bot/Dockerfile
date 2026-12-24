@@ -139,9 +139,9 @@ FROM vexa/meet-join-env:dev AS runtime
 ADD https://security.ubuntu.com/ubuntu/dists/noble-security/InRelease /var/lib/apt/noble-security.InRelease
 RUN --mount=type=bind,source=meetings/shared/deploy/aws-cli,target=/mnt/aws-cli \
     export DEBIAN_FRONTEND=noninteractive \
-    && apt-get update \
-    && apt-get upgrade -y --no-install-recommends \
-    && apt-get install -y --no-install-recommends \
+    && apt-get update -o Acquire::http::AllowRedirect=false \
+    && apt-get upgrade -o Acquire::http::AllowRedirect=false -y --no-install-recommends \
+    && apt-get install -o Acquire::http::AllowRedirect=false -y --no-install-recommends \
        pulseaudio \
        ffmpeg \
        fluxbox \
@@ -157,8 +157,8 @@ RUN --mount=type=bind,source=meetings/shared/deploy/aws-cli,target=/mnt/aws-cli 
 # certutil, for corporate TLS inspection: entrypoint.sh imports VEXA_EXTRA_CA_FILE into Chromium's
 # NSS store (Chromium on Linux reads no CA bundle file). Its own layer, so the one above is unchanged.
 RUN export DEBIAN_FRONTEND=noninteractive \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends libnss3-tools \
+    && apt-get update -o Acquire::http::AllowRedirect=false \
+    && apt-get install -o Acquire::http::AllowRedirect=false -y --no-install-recommends libnss3-tools \
     && rm -rf /var/lib/apt/lists/* \
     && certutil -H >/dev/null 2>&1; command -v certutil
 

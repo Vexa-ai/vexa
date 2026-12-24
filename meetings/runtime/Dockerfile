@@ -26,8 +26,8 @@ FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0
 # does. Debian keeps only the newest build of a package in its archive: when one of these is superseded
 # the build fails at this line, and the fix is to bump that pin here.
 RUN set -eux; \
-    apt-get update; \
-    apt-get install -y --no-install-recommends --only-upgrade \
+    apt-get update -o Acquire::http::AllowRedirect=false; \
+    apt-get install -o Acquire::http::AllowRedirect=false -y --no-install-recommends --only-upgrade \
       apt=3.0.4 libapt-pkg7.0=3.0.4 \
       ca-certificates=20250419+deb13u1 \
       liblzma5=5.8.1-1+deb13u2 \

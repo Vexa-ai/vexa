@@ -12,7 +12,7 @@ ENV UV_LINK_MODE=copy \
     DEVICE=cpu
 
 # `apt-get upgrade` takes Debian's security updates since the base image was made.
-RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get install -y --no-install-recommends \
+RUN apt-get update -o Acquire::http::AllowRedirect=false && apt-get upgrade -o Acquire::http::AllowRedirect=false -y --no-install-recommends && apt-get install -o Acquire::http::AllowRedirect=false -y --no-install-recommends \
         curl libsndfile1 ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 RUN pip install --no-cache-dir uv==0.13.4

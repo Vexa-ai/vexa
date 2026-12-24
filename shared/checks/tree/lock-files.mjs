@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // What an install downloads is held to the bytes a lock file names: every package a lock takes from a registry
-// carries its hash, and no image or workflow resolves versions of its own.
+// carries its hash, no image or workflow resolves versions of its own, and an image's apt follows no redirect.
 //
 //   node shared/checks/tree/lock-files.mjs [<folder of the tree>]
 //
@@ -42,6 +42,13 @@ export function looseInstalls(text) {
     .map(([line, n]) => `line ${n}: ${line.trim()}: use \`npm ci\` or \`pnpm install --frozen-lockfile\``);
 }
 
+/** The apt calls that would follow a redirect: the apt of an older base installs what a redirect hands it (CVE-2026-109518). */
+export function aptRedirects(text) {
+  return text.split("\n").map((line, i) => [line.replace(/^\s*#.*/, ""), i + 1])
+    .filter(([line]) => (line.match(/\bapt(-get)? /g) ?? []).length !== (line.match(/\bapt-get ((update|upgrade|install) -o Acquire::http::AllowRedirect=false\b|clean\b)/g) ?? []).length)
+    .map(([line, n]) => `line ${n}: ${line.trim()}: use \`apt-get <what> -o Acquire::http::AllowRedirect=false …\``);
+}
+
 /** A lock kept beside another folder's package.json must still name what that package.json asks for. */
 export function lockOf(manifest, lock) {
   const [want, have] = [JSON.parse(manifest), JSON.parse(lock).packages?.[""] ?? {}];
@@ -64,6 +71,7 @@ export function check(root) {
     if (read !== looseInstalls) locks++;
     const text = readFileSync(join(root, f), "utf8");
     wrong.push(...read(text).map((w) => `${f}: ${w}`));
+    if (name.startsWith("Dockerfile")) wrong.push(...aptRedirects(text).map((w) => `${f}: ${w}`));
     if (APART[f]) wrong.push(...lockOf(readFileSync(join(root, APART[f]), "utf8"), text).map((w) => `${f}: ${w}`));
   }
   return { locks, wrong };
