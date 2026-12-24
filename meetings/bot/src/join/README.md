@@ -7,6 +7,7 @@ into typed evidence and one picture.
 | File | Why it exists |
 |---|---|
 | `driver.ts` | The `JoinDriver` port over `@vexa/join`: join, wait for admission, watch for removal, leave. |
+| `free-memory.ts` | How much memory the container may still take: a second page is not opened without room for it. |
 | `second-entry.ts` | A Teams call without a sound stream: when the bot asks to enter again, and when it takes that back. |
 | `loader.ts` | Which `@vexa/join` this launch runs: the signed bundle its hot configuration names, or the module in the image. |
 | `policy.ts` | The deployment's knock settings as a join policy, with the launch's hot policy on top. |

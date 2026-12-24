@@ -17,6 +17,10 @@ export const SECOND_ENTRY_SEC = { min: 20, max: 600 } as const;
 export const SECOND_LOBBY_WAIT_MS = 120_000;
 /** The longest the second request may take in all, its page load included. */
 export const SECOND_ENTRY_LIMIT_MS = 210_000;
+/** A second Teams page is opened only with this much memory free: a bot over its limit is killed, and the meeting with it. */
+export const MEMORY_TO_ASK = 900 * 1024 ** 2;
+/** A request under way is taken back below this. */
+export const MEMORY_TO_WAIT = 200 * 1024 ** 2;
 const POLL_MS = 1_500;
 /** A page report older than this says nothing about now. */
 const FRESH_MS = 30_000;
@@ -68,6 +72,8 @@ export type SecondEntryOutcome =
   /** The second request was refused; the bot kept its first seat. */
   | 'second_lobby_rejected'
   | 'second_join_failed'
+  /** Not asked, or taken back: the container had too little memory left for a second page. */
+  | 'not_enough_memory'
   /** Withdrawn: a sound stream came to the first page meanwhile. */
   | 'sound_arrived'
   /** Withdrawn: the page no longer shows anybody else. */
@@ -77,7 +83,7 @@ export type SecondEntryOutcome =
 /** What the meeting's record says about the second entry. */
 export interface SecondEntryReport {
   why: 'no_sound_stream';
-  /** Since the bot began to listen. */
+  /** Since the bot began to listen, when it asked or would have. */
   asked_after_ms: number;
   outcome: SecondEntryOutcome;
   /** From the request to its outcome. */
@@ -106,6 +112,8 @@ export function createSecondEntry(options: {
   snapshot(): RemoteAudioActivitySnapshot;
   /** Sound of the page is already being recorded: then it is not without a stream. */
   recorded(): boolean;
+  /** Bytes the container may still take; undefined where it has no limit. */
+  freeMemory?(): number | undefined;
   ask(): Promise<SecondSeat>;
   now?: () => number;
   log?: (message: string) => void;
@@ -117,6 +125,8 @@ export function createSecondEntry(options: {
   let running: Promise<void> | undefined;
   let report: SecondEntryReport | undefined;
   let giveUp: ((outcome: SecondEntryOutcome) => void) | undefined;
+
+  const short = (needed: number): boolean => (options.freeMemory?.() ?? Infinity) < needed;
 
   /** Why a request under way is no longer wanted. */
   const unwanted = (): SecondEntryOutcome | undefined => {
@@ -159,12 +169,17 @@ export function createSecondEntry(options: {
 
   const tick = (): void => {
     if (running) {
-      const outcome = unwanted();
+      const outcome = unwanted() ?? (short(MEMORY_TO_WAIT) ? 'not_enough_memory' : undefined);
       if (outcome) giveUp?.(outcome);
       return;
     }
     const s = options.snapshot(), at = now();
     if (stopped || options.recorded() || !secondEntryDue(s, at, options.waitMs)) return;
+    if (short(MEMORY_TO_ASK)) {
+      if (!report) log('no sound stream, but too little memory for a second page; the bot stays on its first page');
+      report ??= { why: 'no_sound_stream', asked_after_ms: at - s.firstReadyAt!, outcome: 'not_enough_memory', took_ms: 0 };
+      return;                                               // looked at again: memory may come free
+    }
     log(`no sound stream for ${Math.round(options.waitMs / 1000)}s with other people in the call; asking to enter on a second page`);
     running = enterAgain(at, at - s.firstReadyAt!).finally(() => { clearInterval(timer); timer = undefined; });
   };

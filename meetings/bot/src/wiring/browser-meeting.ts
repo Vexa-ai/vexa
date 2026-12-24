@@ -17,6 +17,7 @@ import {
   type BrowserSession,
 } from '../capture/index.js';
 import { codecSeen, hearingLine, type CodecSeen } from '../capture/teams-hearing.js';
+import { freeMemory } from '../join/free-memory.js';
 import { SECOND_LOBBY_WAIT_MS, secondEntryWaitMs } from '../join/second-entry.js';
 import { imageVersion } from '../telemetry/headers.js';
 import { createLivePipeline, serr, type BotPipeline } from '../transcription/index.js';
@@ -59,6 +60,7 @@ export async function wireBrowserMeeting(inv: Invocation, env: NodeJS.ProcessEnv
       driverFor: (page) => driverFor(page, withLobbyWait(inv, SECOND_LOBBY_WAIT_MS)),
       snapshot: () => health.activity.snapshot(),
       recorded: () => recorded,
+      freeMemory: () => freeMemory(),
     });
     health.setSecondEntry(() => seat?.secondEntry());
     const page = seat?.page ?? session.page;

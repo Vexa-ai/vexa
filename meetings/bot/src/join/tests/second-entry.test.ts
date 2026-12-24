@@ -6,6 +6,7 @@
 import { mock } from 'node:test';
 import { createRemoteAudioActivityTap, type RemoteAudioActivityTap } from '../../orchestrator/aloneness/activity-tap.js';
 import type { JoinOutcome } from '../../orchestrator/ports.js';
+import { freeMemory } from '../free-memory.js';
 import { createSecondEntry, SECOND_ENTRY_LIMIT_MS, secondEntryWaitMs, type SecondEntryReport } from '../second-entry.js';
 
 let failed = 0;
@@ -22,7 +23,7 @@ const room = (named: number, held = 0, live = 0): Room => (_s, a) => {
 const noStream = room(2);
 
 interface Run { asks: number[]; withdrawn: number; tookOver: number; report?: SecondEntryReport }
-interface Plan { answer?: JoinOutcome | 'throws' | 'never'; answerAfter?: number; untilSec?: number; stopAt?: number; openFails?: boolean; recorded?: (s: number) => boolean }
+interface Plan { answer?: JoinOutcome | 'throws' | 'never'; answerAfter?: number; untilSec?: number; stopAt?: number; openFails?: boolean; recorded?: (s: number) => boolean; freeMb?: (s: number) => number | undefined }
 
 /** Plays a call second by second. The page reports every 2 s, as the real one does. */
 async function call(play: Room, plan: Plan = {}): Promise<Run> {
@@ -33,7 +34,8 @@ async function call(play: Room, plan: Plan = {}): Promise<Run> {
     const run: Run = { asks: [], withdrawn: 0, tookOver: 0 };
     let second = 0;
     const entry = createSecondEntry({
-      waitMs: 45_000, snapshot: () => activity.snapshot(), recorded: () => plan.recorded?.(second) ?? false, log: () => {},
+      waitMs: 45_000, snapshot: () => activity.snapshot(), recorded: () => plan.recorded?.(second) ?? false,
+      freeMemory: () => { const mb = plan.freeMb?.(second); return mb === undefined ? undefined : mb * 1024 ** 2; }, log: () => {},
       async ask() {
         run.asks.push(second);
         if (plan.openFails) throw new Error('no page');
@@ -109,6 +111,16 @@ const main = async () => {
   check('the meeting ended meanwhile: taken back', r.report?.outcome === 'meeting_ended' && r.withdrawn === 1 && r.tookOver === 0, r);
   r = await call(noStream, { stopAt: 30 });
   check('the meeting ended before 45 s: never asks', r.asks.length === 0, r);
+
+  r = await call(noStream, { freeMb: () => 600 });
+  check('too little memory for a second page: never asks, and says so', r.asks.length === 0 && r.report?.outcome === 'not_enough_memory', r);
+  r = await call(noStream, { freeMb: (s) => (s < 100 ? 600 : 1200) });
+  check('… asks when memory comes free', r.asks.length === 1 && r.asks[0] >= 99 && r.report?.outcome === 'let_in', r);
+  r = await call(noStream, { answer: 'never', freeMb: (s) => (s < 60 ? 1200 : 150) });
+  check('memory runs out while it waits: taken back, the first seat kept', r.report?.outcome === 'not_enough_memory' && r.withdrawn === 1 && r.asks.length === 1, r);
+  const cgroup = (max: string) => (file: string) => ({ 'memory.max': max, 'memory.current': '700', 'memory.stat': 'anon 5\ninactive_file 100\nactive_file 9\n' }[file]!);
+  check('free memory: the limit less what is used, droppable cache given back', freeMemory(cgroup('1000\n')) === 400);
+  check('… unknown without a limit or a cgroup', freeMemory(cgroup('max\n')) === undefined && freeMemory(() => { throw new Error('none'); }) === undefined);
 
   const warned: string[] = [];
   const wait = (env: NodeJS.ProcessEnv, inv = { platform: 'teams' } as { platform: string; authenticated?: boolean }) =>

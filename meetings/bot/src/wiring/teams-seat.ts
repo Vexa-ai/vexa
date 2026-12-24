@@ -37,6 +37,7 @@ export function createTeamsSeat(options: {
   driverFor(page: Page): JoinDriver;
   snapshot(): RemoteAudioActivitySnapshot;
   recorded(): boolean;
+  freeMemory?(): number | undefined;
   now?: () => number;
   log?: (message: string) => void;
 }): TeamsSeat {
@@ -92,7 +93,7 @@ export function createTeamsSeat(options: {
   };
 
   const entry = createSecondEntry({
-    waitMs: options.waitMs, snapshot: options.snapshot, recorded: options.recorded, ask, now: options.now, log });
+    waitMs: options.waitMs, snapshot: options.snapshot, recorded: options.recorded, freeMemory: options.freeMemory, ask, now: options.now, log });
   watchCrash(options.first);
 
   return {
