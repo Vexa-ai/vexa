@@ -2,6 +2,7 @@ import { context } from 'esbuild';
 import { cpSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
+import { devVersion } from './scripts/dev-version.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const WATCH = process.argv.includes('--watch');
@@ -60,7 +61,7 @@ const postBuild = {
       const stampHuman = `${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
       writeFileSync(`${outdir}/build-stamp.txt`, JSON.stringify({ ts: Date.now(), human: stampHuman }));
       const manifest = JSON.parse(readFileSync('manifest.json', 'utf8'));
-      manifest.version = `0.${now.getMonth() + 1}${pad(now.getDate())}.${now.getHours()}${pad(now.getMinutes())}.${now.getSeconds()}`;
+      manifest.version = devVersion(now);
       manifest.version_name = `dev ${stampHuman}`;
       writeFileSync(`${outdir}/manifest.json`, JSON.stringify(manifest, null, 2));
       console.log(`Built vexa-extension → dist/  (manifest ${manifest.version}${WATCH ? ', watching…' : ''})`);
