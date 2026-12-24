@@ -1,3 +1,4 @@
+# How the wrapper of the Zoom SDK is compiled for Node.
 {
   "variables": {
     "zoom_sdk_dir%": ""

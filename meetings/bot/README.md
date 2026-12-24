@@ -51,6 +51,10 @@ join** and terminate fast with a typed, attributed outcome instead of an opaque 
 | `1` | join / runtime failure (`join_failure`, `validation_error`, admission rejected/timeout) |
 | `3` | **control plane unreachable** — both the meeting-api callback and redis were unreachable at boot; the bot refused to join (`failed`, `failure_stage: requested`, `infra_fault: control_plane_unreachable`). Distinguishes a **broken node** from a **broken join** in one `kubectl describe`. |
 
+## The image's browser policy
+
+`browser-policy.json` is the Chromium policy in the bot's image: no warning bar about command-line flags.
+
 ## Contracts
 
 **Owns:** none — the bot is a worker that implements published meetings contracts.

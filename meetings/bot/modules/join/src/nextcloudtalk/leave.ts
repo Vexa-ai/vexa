@@ -1,3 +1,4 @@
+// Leaves a Nextcloud Talk call through its API, so that no moderator's button is touched.
 import { Page } from "playwright";
 import { log, logJSON, callLeaveCallback, stopNextcloudTalkRecording } from "../_host";
 import { BotConfig } from "../_host";

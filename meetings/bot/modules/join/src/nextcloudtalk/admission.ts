@@ -1,3 +1,4 @@
+// Waits until a Nextcloud Talk call admits the bot: answers the device dialog and reports the lobby.
 import { Page } from "playwright";
 import { log, joinPolicy, callAwaitingAdmissionCallback } from "../_host";
 import { BotConfig } from "../_host";
