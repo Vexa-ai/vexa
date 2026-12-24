@@ -479,3 +479,31 @@ async def test_an_unexpected_failure_on_one_meeting_does_not_stop_the_sweep(monk
     assert row["status"] == "scheduled"
     assert row["data"]["auto_join_error"] == auto_join.START_FAILED
     assert row["data"]["auto_join_next_retry"] == (NOW + timedelta(seconds=300)).isoformat()
+
+
+# ---- one row's fault stays with that row --------------------------------------------
+
+async def test_a_fault_of_one_row_still_lets_the_next_row_spawn_in_the_same_tick():
+    repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
+    _seed(repo, mid=1, native="aaa-aaaa-aaa", user_id=7)
+    second = _seed(repo, mid=2, native="bbb-bbbb-bbb", user_id=8)
+
+    async def ctx(uid):
+        return ["not", "an", "object"] if uid == 7 else {"max_concurrent": 4}
+
+    counters = await _tick(repo, runtime, fetch_bot_context=ctx)
+    assert counters["spawned"] == 1 and counters["errors"] == 1
+    assert repo._meetings[second]["status"] == "requested"
+
+
+async def test_a_bot_context_answer_that_is_not_an_object_reads_as_no_answer(monkeypatch):
+    import httpx
+    from vexa_meeting_api.bots.spawn import bot_context
+
+    real = httpx.AsyncClient
+
+    def client(**kw):
+        return real(transport=httpx.MockTransport(lambda request: httpx.Response(200, json=[1, 2])), **kw)
+    monkeypatch.setattr(bot_context.httpx, "AsyncClient", client)
+    fetch = bot_context.bot_context_fetcher("http://identity.test", "s")
+    assert await fetch(7) is None
