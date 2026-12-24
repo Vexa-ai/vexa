@@ -22,7 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { useWebhookStore, type WebhookDeliveryStatus } from "@/stores/webhook-store";
+import { useWebhookStore, webhookSettings, type WebhookDeliveryStatus } from "@/stores/webhook-store";
 import { useAuthStore } from "@/stores/auth-store";
 import { cn } from "@/lib/utils";
 
@@ -130,7 +130,6 @@ export default function WebhooksPage() {
   useEffect(() => {
     if (webhookConfig) {
       setWebhookUrl(webhookConfig.endpoint_url || "");
-      setWebhookSecret(webhookConfig.signing_secret_masked || "");
       setWebhookEvents(webhookConfig.events || {});
     }
   }, [webhookConfig]);
@@ -171,10 +170,8 @@ export default function WebhooksPage() {
 
   const handleSaveWebhookConfig = async () => {
     try {
-      await saveWebhookConfig({
-        endpoint_url: webhookUrl,
-        events: webhookEvents,
-      });
+      await saveWebhookConfig(webhookSettings(webhookUrl, webhookEvents, webhookSecret));
+      setWebhookSecret("");
       toast.success("Webhook settings saved");
     } catch (error) {
       toast.error("Failed to save settings", { description: (error as Error).message });
@@ -242,7 +239,7 @@ export default function WebhooksPage() {
                 type={showSecret ? "text" : "password"}
                 value={webhookSecret}
                 onChange={(e) => setWebhookSecret(e.target.value)}
-                placeholder="whsec_... or enter your own secret"
+                placeholder={webhookConfig?.signing_secret_masked || "whsec_... or enter your own secret"}
                 className="flex-1 font-mono text-sm"
               />
               <Button
@@ -292,7 +289,8 @@ export default function WebhooksPage() {
               </div>
             )}
             <p className="text-[11px] text-muted-foreground">
-              Use this secret to verify webhook signatures.
+              Use this secret to verify webhook signatures. Leave the field empty to keep the stored secret. An
+              endpoint saved with no secret gets one made for it, which is not shown: rotate it to read a new one.
             </p>
           </div>
 

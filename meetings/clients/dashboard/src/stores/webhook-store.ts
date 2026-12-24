@@ -49,6 +49,18 @@ export interface WebhookConfig {
   events: Record<string, boolean>;
 }
 
+/** What the page saves. A secret goes only when the person typed one; otherwise the stored one stays. */
+export interface WebhookSettings {
+  endpoint_url: string;
+  events: Record<string, boolean>;
+  signing_secret?: string;
+}
+
+export function webhookSettings(endpointUrl: string, events: Record<string, boolean>, typedSecret: string): WebhookSettings {
+  const secret = typedSecret.trim();
+  return { endpoint_url: endpointUrl, events, ...(secret ? { signing_secret: secret } : {}) };
+}
+
 interface WebhookState {
   // Deliveries list
   deliveries: WebhookDelivery[];
@@ -81,7 +93,7 @@ interface WebhookState {
   fetchDeliveries: () => Promise<void>;
   fetchMeetingDeliveries: (meetingId: string) => Promise<void>;
   fetchConfig: () => Promise<void>;
-  saveConfig: (config: Partial<WebhookConfig>) => Promise<void>;
+  saveConfig: (config: WebhookSettings) => Promise<void>;
   testWebhook: (url: string) => Promise<{ success: boolean; status?: number; time_ms?: number; error?: string }>;
   rotateSecret: () => Promise<string>;
   clearRevealedSecret: () => void;
@@ -192,7 +204,8 @@ export const useWebhookStore = create<WebhookState>((set, get) => ({
       });
       if (!response.ok) throw new Error("Failed to save webhook config");
       const data = await response.json();
-      set({ config: data, isSavingConfig: false });
+      // A typed secret replaces a rotated one, which then may no longer be shown.
+      set({ config: data, isSavingConfig: false, ...(configUpdate.signing_secret ? { revealedSecret: null } : {}) });
     } catch (error) {
       set({ isSavingConfig: false });
       throw error;
