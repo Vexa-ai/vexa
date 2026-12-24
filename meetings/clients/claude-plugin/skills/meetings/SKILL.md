@@ -5,7 +5,7 @@ description: Work with the user's meetings through the Vexa MCP tools — send a
 
 # Vexa meetings
 
-The `vexa` MCP server is connected. Start with `whats_waiting` — it says what the user's Vexa needs right now.
+The `vexa` MCP server is connected. Start with `list_meetings` — a meeting that is `requested` or `active` is one the user has a bot in now, and an empty list means they have not sent one yet.
 
 ## Send a bot to a call
 
@@ -20,8 +20,8 @@ Every tool returns `platform` + `native_meeting_id`; feed one tool's output stra
 
 When asked to sync, log, or file a meeting:
 
-- `list_meetings` (filters: status, platform, metadata) to find it; `get_meeting_transcript` for the segments; `get_meeting_participants` is not a tool — participants come from the segments' speaker names.
-- Write one note per meeting, dated, in the user's existing format if there is one (look at a recent note first). Include: title, date, participants (from speaker labels), a short summary, decisions, action items with owners, and the transcript or a link to it. Keep speaker labels as they are — do not guess names the transcript does not carry.
+- `list_meetings` (filters: status, platform, metadata) to find it; `get_meeting_transcript` for the segments; `get_meeting_participants` for who was there.
+- Write one note per meeting, dated, in the user's existing format if there is one (look at a recent note first). Include: title, date, participants, a short summary, decisions, action items with owners, and the transcript or a link to it. Keep speaker labels as they are — do not guess names the transcript does not carry.
 - Ask before writing outside the folder the user named.
 
 ## Search across meetings
@@ -35,4 +35,4 @@ When asked to sync, log, or file a meeting:
 ## Do not
 
 - Do not call `speak_in_meeting` unless the user asked for that exact thing to be said. It is audible to everyone present and irreversible.
-- Do not read a meeting's `meetings_failed`-style counters as reliability; a meeting ends in many states that are not errors.
+- Do not read a count of failed meetings as reliability; a meeting ends in many states that are not errors.
