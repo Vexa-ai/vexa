@@ -37,7 +37,7 @@ SHARED_MODELS = "meetings/shared/library/vexa_shared/meeting_tables/models.py"
 # are read with `ast.literal_eval` (never imported) and built in an in-memory SQLite, so what is
 # sealed is what SQLite makes of the DDL: each column's declared type, NOT NULL, default and key.
 SQLITE_DDL_FILES = [
-    {"path": "meetings/credential-broker/src/credential_broker/metadata.py",
+    {"path": "broker/vexa_broker/store/metadata.py",
      "script": "_SCHEMA", "columns": "_COLUMNS", "columns_table": "connections",
      "other_columns": "_OTHER_COLUMNS"},
 ]

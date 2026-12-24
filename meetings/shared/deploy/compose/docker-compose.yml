@@ -664,8 +664,8 @@ services:
       - VEXA_FLOWS_SERVICE_KEY=${VEXA_FLOWS_SERVICE_KEY:-}
       - FLOWS_API_URL=${VEXA_FLOWS_API_URL:-}
       # gateway-identity.v1: the Ed25519 PRIVATE key the gateway signs the identity it resolved with,
-      # onto every forward. This is the only service that mounts it; meeting-api and the
-      # credential broker get the public half and can verify but never sign. Written once by the
+      # onto every forward. This is the only service that mounts it; meeting-api
+      # gets the public half and can verify but never sign. Written once by the
       # `identity-keys` one-shot below.
       - VEXA_GATEWAY_IDENTITY_SIGNING_KEY_FILE=/run/vexa-identity/signing/key.pem
       # subject-ticket.v1: the ticket producers' PUBLIC keys (`meetings.pem`,
@@ -733,10 +733,10 @@ services:
   # One-shot: generates an Ed25519 keypair the first time the stack starts and leaves it alone
   # afterwards — an existing signing key is kept and its public half rewritten from it, so a lost
   # public volume heals. The PRIVATE key goes to `identity-signing-key`, which only the gateway
-  # mounts; the PUBLIC key to `identity-public-key`, which meeting-api and the credential
-  # broker mount read-only. No other service mounts either. Same image as the gateway: the
+  # mounts; the PUBLIC key to `identity-public-key`, which meeting-api mounts
+  # read-only. No other service mounts either. Same image as the gateway: the
   # generator is the gateway's own vendored gateway-identity.v1 module. To rotate, remove
-  # `identity-signing-key` and restart the stack (the three services then reload the new pair).
+  # `identity-signing-key` and restart the stack (the two services then reload the new pair).
   # The gateway runs as uid 10001 (its Dockerfile USER), so the signing key is handed to that uid —
   # still 0600, still mounted by the gateway alone; re-applied on every start, so a key an older
   # stack wrote as root is handed over too.
@@ -933,16 +933,15 @@ services:
     networks: [vexa]
     restart: unless-stopped
   # ─── Connections: the credential broker (credential-broker.v1, ADR-0040) ────────────────────────
-  # One-shot: generates the role keys and the store key, each into its own volume, the first
-  # time the stack starts, and leaves them alone afterwards. Each consumer mounts only its own:
-  # meeting-api the bots key, the broker all of them. To rotate a key, remove its volume and
-  # restart the stack (rotating the store key also makes every stored credential unreadable —
-  # reconnect them).
+  # One-shot: generates the bots role key and the store key, each into its own volume, the first
+  # time the stack starts, and leaves them alone afterwards. meeting-api mounts the bots key only,
+  # the broker both. To rotate a key, remove its volume and restart the stack (rotating the store
+  # key also makes every saved sign-in unreadable: sign the bot accounts in again).
   connections-keys:
     # Same image as credential-broker (its Python is all this needs); the build is repeated so a
     # fresh `up --build` resolves it locally whichever of the two compose creates first.
     build:
-      context: ../../../../meetings/credential-broker
+      context: ../../../../broker
       dockerfile: Dockerfile
     image: vexaai/vexa-credential-broker:${IMAGE_TAG:-dev}
     user: "0:0"
@@ -951,38 +950,35 @@ services:
       - -c
       - |
         import pathlib, secrets
-        for role in ("agent", "human", "git", "bots", "sensors", "signals", "store"):
+        for role in ("bots", "store"):
             key = pathlib.Path("/keys", role, "key")
             if not key.exists():
                 key.write_text(secrets.token_hex(32) + "\n")
             key.chmod(0o444)
     volumes:
-      - connections-agent-key:/keys/agent
-      - connections-human-key:/keys/human
-      - connections-git-key:/keys/git
       - connections-bots-key:/keys/bots
-      - connections-sensors-key:/keys/sensors
-      - connections-signals-key:/keys/signals
       - connections-store-key:/keys/store
     network_mode: none
     restart: "no"
   credential-broker:
     build:
-      context: ../../../../meetings/credential-broker
+      context: ../../../../broker
       dockerfile: Dockerfile
     image: vexaai/vexa-credential-broker:${IMAGE_TAG:-dev}
     environment:
       - PYTHONUNBUFFERED=1
-      - VEXA_CONNECTIONS_AGENT_KEY_FILE=/run/vexa-connections/agent/key
-      - VEXA_CONNECTIONS_HUMAN_KEY_FILE=/run/vexa-connections/human/key
-      - VEXA_CONNECTIONS_GIT_KEY_FILE=/run/vexa-connections/git/key
-      # meeting-api's bot accounts (ADR-0049); meeting-api mounts the same key.
+      # `bots` (default): bot accounts (ADR-0049) and nothing else, for the holder of the bots key. `own`: a service of yours signs
+      # the calls about connections, Git and mail too; name its key files here and mount them (broker/vexa_broker/own_caller/README.md).
+      - VEXA_CONNECTIONS_ROUTES=${VEXA_CONNECTIONS_ROUTES:-bots}
       - VEXA_CONNECTIONS_BOTS_KEY_FILE=/run/vexa-connections/bots/key
-      # flows' sensor pool (ADR-0050): read-only calendar changes; a flows engine mounts the same key.
-      - VEXA_CONNECTIONS_SENSORS_KEY_FILE=/run/vexa-connections/sensors/key
-      # transcript signals: the role that reads the signal model's company key (service/signals/<name>). No service of this
-      # stack holds the key.
-      - VEXA_CONNECTIONS_SIGNALS_KEY_FILE=/run/vexa-connections/signals/key
+      - VEXA_CONNECTIONS_AGENT_KEY_FILE=${VEXA_CONNECTIONS_AGENT_KEY_FILE:-}
+      - VEXA_CONNECTIONS_HUMAN_KEY_FILE=${VEXA_CONNECTIONS_HUMAN_KEY_FILE:-}
+      - VEXA_CONNECTIONS_GIT_KEY_FILE=${VEXA_CONNECTIONS_GIT_KEY_FILE:-}
+      - VEXA_CONNECTIONS_SENSORS_KEY_FILE=${VEXA_CONNECTIONS_SENSORS_KEY_FILE:-}
+      - VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE=${VEXA_CONNECTIONS_IDENTITY_PUBLIC_KEY_FILE:-}
+      - VEXA_CONNECTIONS_GOOGLE_CLIENT_ID=${VEXA_CONNECTIONS_GOOGLE_CLIENT_ID:-}
+      - VEXA_CONNECTIONS_GOOGLE_CLIENT_SECRET=${VEXA_CONNECTIONS_GOOGLE_CLIENT_SECRET:-}
+      - VEXA_CONNECTIONS_PRODUCT_REDIRECT=${VEXA_CONNECTIONS_PRODUCT_REDIRECT:-}
       - VEXA_CONNECTIONS_STATE_DIR=/state
       # `local` (default): AES-256-GCM in the state volume, keyed from its own volume. `openbao`:
       # an OpenBao or Vault KV v2 mount you run — set the three OPENBAO values and mount the token.
@@ -991,23 +987,10 @@ services:
       - VEXA_CONNECTIONS_OPENBAO_ADDR=${VEXA_CONNECTIONS_OPENBAO_ADDR:-}
       - VEXA_CONNECTIONS_OPENBAO_TOKEN_FILE=${VEXA_CONNECTIONS_OPENBAO_TOKEN_FILE:-}
       - VEXA_CONNECTIONS_OPENBAO_MOUNT=${VEXA_CONNECTIONS_OPENBAO_MOUNT:-connections}
-      # Gmail and Google Calendar consent. Register PRODUCT_REDIRECT on the client. Unset, those two
-      # providers answer "not configured" and custom-secret connections still work.
-      - VEXA_CONNECTIONS_GOOGLE_CLIENT_ID=${VEXA_CONNECTIONS_GOOGLE_CLIENT_ID:-}
-      - VEXA_CONNECTIONS_GOOGLE_CLIENT_SECRET=${VEXA_CONNECTIONS_GOOGLE_CLIENT_SECRET:-}
-      - VEXA_CONNECTIONS_PRODUCT_REDIRECT=${VEXA_CONNECTIONS_PRODUCT_REDIRECT:-}
-      # gateway-identity.v1: a call for a person must carry the gateway's signature over them; the broker verifies it with this public key and cannot sign.
-      - VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE=/run/vexa-identity/public/key.pem
     volumes:
       - connections-state:/state
-      - connections-agent-key:/run/vexa-connections/agent:ro
-      - connections-human-key:/run/vexa-connections/human:ro
-      - connections-git-key:/run/vexa-connections/git:ro
       - connections-bots-key:/run/vexa-connections/bots:ro
-      - connections-sensors-key:/run/vexa-connections/sensors:ro
-      - connections-signals-key:/run/vexa-connections/signals:ro
       - connections-store-key:/run/vexa-connections/store:ro
-      - identity-public-key:/run/vexa-identity/public:ro
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
@@ -1022,11 +1005,9 @@ services:
     depends_on:
       connections-keys:
         condition: service_completed_successfully
-      identity-keys:
-        condition: service_completed_successfully
     # `connections` is internal: only meeting-api joins it, so a spawned bot
     # cannot open a socket to the broker. `connections-egress` is the broker's own way out to
-    # Google and to the HTTPS services a person approved.
+    # an OpenBao you run and, with VEXA_CONNECTIONS_ROUTES=own, to Google and the custom services people connect.
     networks: [connections, connections-egress]
     restart: unless-stopped
   # ── calls (#1783, ADR-0048 decision 6) — the self-hosted LiveKit media server (Apache-2.0) ──────
@@ -1094,12 +1075,7 @@ volumes:
   storage-data:
   # Connections: the broker's state, and one volume per key so each service mounts only its own.
   connections-state:
-  connections-agent-key:
-  connections-human-key:
-  connections-git-key:
   connections-bots-key:
-  connections-sensors-key:
-  connections-signals-key:
   connections-store-key:
   # gateway-identity.v1: the gateway's signing key (the gateway only) and its public half.
   identity-signing-key:

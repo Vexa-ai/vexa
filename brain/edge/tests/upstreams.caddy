@@ -1,0 +1,49 @@
+# The Core and the Broker as Edge sees them: each reads the whole request and answers its own name, the path it got
+# and the client address it was told. They answer to any name, as the Core does, and only on this machine. Run by run.sh beside the real Edge.
+{
+	admin off
+	auto_https off
+	skip_install_trust
+}
+
+(answers_as) {
+	# reads the body to its end, so a limit of Edge is met here and not skipped
+	vars read {http.request.body}
+	header {
+		X-Answered-By {args[0]}
+		X-Got-Client {header.X-Forwarded-For}
+		X-Got-Attempts-Key {header.CF-Connecting-IP}
+		X-Got-Claims "{header.X-Real-IP}{header.True-Client-IP}{header.Forwarded}"
+		Server stand-in
+		Via stand-in
+	}
+	# as a sign-in would answer: a cookie, which must not be in the log of Edge
+	header Set-Cookie "session=invented-key-in-answer"
+	respond {uri} 200
+}
+
+http://:18080 {
+	bind 127.0.0.1
+	import answers_as core
+}
+
+http://:18081 {
+	bind 127.0.0.1
+	# one published host; every other name is unknown
+	@unknown {
+		path /.well-known/vexa-host
+		not query domain=notes.example.test
+	}
+	respond @unknown 404
+	import answers_as web
+}
+
+http://:18082 {
+	bind 127.0.0.1
+	import answers_as confirm
+}
+
+http://:18100 {
+	bind 127.0.0.1
+	import answers_as broker
+}

@@ -1,0 +1,23 @@
+{
+  "title": "write fields at a keyed node in a person's account: status only when newer, language once",
+  "schema": "mapping.schema.json",
+  "verdict": "accept",
+  "value": {
+    "kind": "Mapping",
+    "key": "data.item.id",
+    "node": {
+      "in": {"account": "items", "of": {"copy": "fact.body.person"}, "grant": "items-hook"},
+      "kind": "Item",
+      "match": "outside_id",
+      "key": {"space": "@seed:items:group", "prefix": "item"}
+    },
+    "write": "fields",
+    "fields": {
+      "status": "data.item.status",
+      "opened_at": "data.item.opened_at",
+      "language": "data.item.language"
+    },
+    "as": {"opened_at": "time"},
+    "rules": {"status": {"newer": "status_at", "at": "created_at"}, "language": {"once": true}}
+  }
+}

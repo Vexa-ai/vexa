@@ -1,5 +1,5 @@
 {{- if .Values.worker.enabled }}
-# brain-worker (core/api/worker.py): watches the stream and the schedule, queues one work item per trigger, claims it under a
+# brain-worker (core/api/runs/worker.py): watches the stream and the schedule, queues one work item per trigger, claims it under a
 # lease and runs the script (a node) in the script host (core/api/scripthost.py), as the operator, operator's scripts only.
 # The pod may reach brain-api and DNS only (NetworkPolicy below): that is the scripts' "no network except brain-api".
 apiVersion: apps/v1

@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "urn:brain:contract:worker.v1",
  "title": "worker.v1 · the stream, as the worker reads it in process",
- "$comment": "Three Python calls of core/api/flow.py: the arguments of each by name (<name>_call) and its answer as JSON (<name>_answer; a tuple is a list). shared/checks/gates/contractgoldens checks both against flow.py.",
+ "$comment": "Three Python calls of core/api/records/changes.py: the arguments of each by name (<name>_call) and its answer as JSON (<name>_answer; a tuple is a list). shared/checks/gates/contractgoldens checks both against it.",
  "$defs": {
   "id": {
    "type": "string",

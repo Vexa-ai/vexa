@@ -1,19 +1,19 @@
-"""whoami's space and count's other ends (core/api/server.py SPACE and count, 27 Nov): the statements as served against the ones they
-replace (core_may_see on every granted node, whole bodies grouped before LIMIT; core_may_see once per counted link), for
+"""whoami's space and count's other ends (core/api/server.py SPACE and count): the statements as served against plain ones that say
+the same (core_may_see on every granted node, whole bodies grouped before LIMIT; core_may_see once per counted link), for
 callers holding grants directly, through a nested group, through a collection, an ended grant, none; then a caller holding 10,000
-grants: the space within a time bound and under a fifth of the old statement's time. Read as core_app, as brain-api reads.
-The old statement orders as the space does from step 36: held directly first, then the newest grant first (the grant link's seq), not by id."""
+grants: the space within a time bound and under a fifth of the plain statement's time. Read as core_app, as brain-api reads.
+The plain statement orders as the space does: held directly first, then the newest grant first (the grant link's seq), not by id."""
 import ast, json, os, time
 from lib import *
+from api_text import api_text
 
-SRV = os.path.join(REPO, "core", "api", "server.py")
-K = {n.targets[0].id: n.value.value for n in ast.parse(open(SRV).read()).body if isinstance(n, ast.Assign) and len(n.targets) == 1
+K = {n.targets[0].id: n.value.value for n in ast.parse(api_text("request", "records")).body if isinstance(n, ast.Assign) and len(n.targets) == 1
      and isinstance(n.targets[0], ast.Name) and isinstance(n.value, ast.Constant) and isinstance(n.value.value, str)}
 NEW = K["SPACE"]
 OLD = ("SELECT z.id, z.b, z.mine FROM (SELECT n.id, left(n.body, 200) AS b, min(CASE WHEN l.src = %(me)s::uuid THEN 0 ELSE 1 END) AS mine,"
        " max(l.seq) AS s FROM node n JOIN link l ON l.dst = n.id AND l.kind IN (2, 3) AND l.src = ANY(%(h)s::uuid[])"
        " WHERE core_may_see(n.id) GROUP BY n.id, n.body ORDER BY mine, s DESC LIMIT 100) z ORDER BY z.mine, z.s DESC")
-src = open(SRV).read()
+src = api_text("request", "records")
 C = Checks()
 C.add("count reads the other ends with one core_may_see_any, never core_may_see per link", "AND core_may_see(src)" not in src and "AND core_may_see(dst)" not in src and "core_may_see_any(ARRAY(" in src)
 def count_new(d):
@@ -51,7 +51,7 @@ bad = rows = 0
 for who in (A, B, X, D):
     o, n = space(OLD, who), space(NEW, who); rows += len(o); bad += o != n
     if o != n: print("DIFF space", who, o[:2], n[:2], flush=True)
-C.add("whoami space: the same 100 nodes, bodies and order as the old statement for every caller", bad == 0, "%d callers, %d rows" % (4, rows))
+C.add("whoami space: the same 100 nodes, bodies and order as the plain statement for every caller", bad == 0, "%d callers, %d rows" % (4, rows))
 L = [len(space(OLD, x)) for x in (A, B, X)]
 C.add("...and the callers saw different spaces (owner > member > outsider)", L[0] > L[1] > L[2], "owner %d, member %d, outsider %d" % tuple(L))
 cb = cases = 0
@@ -62,7 +62,7 @@ for who in (A, B, X, D):
                 with As(app, who) as c:
                     o = c.execute(COUNT_OLD[d], {"n": nd, "k": k}).fetchone()[0]; m = c.execute(count_new(d), {"n": nd, "k": k, "gone": False}).fetchone()[0]
                 cases += 1; cb += o != m
-C.add("count: the same number as the old statement, every caller, node, kind and direction", cb == 0, "%d cases" % cases)
+C.add("count: the same number as the plain statement, every caller, node, kind and direction", cb == 0, "%d cases" % cases)
 
 # a caller holding 10,000 grants directly
 w.run(A, "SELECT count(*) FROM (SELECT core_node_new('{\"kind\":\"Note\"}') FROM generate_series(1, 10000)) s")
@@ -74,8 +74,8 @@ def timed(sql, jit):
         a = h(c, A); t = time.perf_counter(); r = c.execute(sql, a).fetchall(); return (time.perf_counter() - t) * 1000, r
 (to, ro), (tn, rn) = timed(OLD, True), min(timed(NEW, False) for _ in range(3))
 C.add("10,000-grant caller: the same space", [tuple(map(str, x)) for x in ro] == [tuple(map(str, x[:3])) for x in rn], "%d grants held" % held)
-C.add("10,000-grant caller: the space in under 500 ms and under a fifth of the old statement", tn < 500 and tn * 5 < to, "old %.0f ms, new %.0f ms" % (to, tn))
+C.add("10,000-grant caller: the space in under 500 ms and under a fifth of the plain statement", tn < 500 and tn * 5 < to, "plain %.0f ms, served %.0f ms" % (to, tn))
 su.close(); app.close()
-finish("18_whoami_space", C, "whoami space and count: the same answers as the old statements; a 10,000-grant caller's space %.0f -> %.0f ms" % (to, tn),
+finish("18_whoami_space", C, "whoami space and count: the same answers as the plain statements; a 10,000-grant caller's space %.0f -> %.0f ms" % (to, tn),
        {"rows": rows, "count_cases": cases, "grants": held, "old_ms": round(to), "new_ms": round(tn)},
-       "core/sql at step 28; four callers (owner, nested-group member, outsider, holder of ended grants); core_app through the walls; old with the server's default jit, new with jit off as served")
+       "four callers (owner, nested-group member, outsider, holder of ended grants); core_app through the walls; the plain statement with the server's default jit, the served one with jit off as served")

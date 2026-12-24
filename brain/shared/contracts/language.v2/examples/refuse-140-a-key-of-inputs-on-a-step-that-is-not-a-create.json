@@ -1,0 +1,6 @@
+{
+  "title": "a key of inputs on a step that is not a create",
+  "schema": "tool.schema.json#/$defs/step",
+  "verdict": "refuse",
+  "value": {"op": "link", "src": "c", "dst": {"$in": "to"}, "kind": "in", "key": {"args": ["a"]}}
+}

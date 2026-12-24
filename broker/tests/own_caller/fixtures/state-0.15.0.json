@@ -1,0 +1,357 @@
+{
+ "about": "State the broker of release 0.15.0 wrote, with invented accounts and values only, and what that release answers from it. Role and store keys are sha256 of 'invented <name>'.",
+ "at": 1798110366,
+ "metadata": [
+  "CREATE TABLE assertion_nonces (nonce TEXT PRIMARY KEY, expires REAL);",
+  "CREATE TABLE audit (seq INTEGER PRIMARY KEY AUTOINCREMENT, at REAL, actor TEXT, session TEXT, operation_id TEXT, connection TEXT, action TEXT, outcome TEXT, vault_request_id TEXT, version INTEGER, receipt TEXT);",
+  "INSERT INTO \"audit\" VALUES(1,1.798110355747190953e+09,'user-a','s','','0398616bc87a4f1a8ab5063ec3c8af06','setup.request','requested','',0,'');",
+  "INSERT INTO \"audit\" VALUES(2,1.798110355756369353e+09,'user-a','s','','0398616bc87a4f1a8ab5063ec3c8af06','oauth.authorize','requested','',0,'');",
+  "INSERT INTO \"audit\" VALUES(3,1.798110355764991521e+09,'user-a','s','','0398616bc87a4f1a8ab5063ec3c8af06','oauth.authorize','stored','f55dade4227e4708b414e2e67ab658d7',1,'');",
+  "INSERT INTO \"audit\" VALUES(4,1.79811035577086544e+09,'user-a','s','','6f00f65f09974b6f9976ca0a0cf59909','setup.request','requested','',0,'');",
+  "INSERT INTO \"audit\" VALUES(5,1.798110355776370525e+09,'user-a','s','','6f00f65f09974b6f9976ca0a0cf59909','oauth.authorize','requested','',0,'');",
+  "INSERT INTO \"audit\" VALUES(6,1.798110355783022165e+09,'user-a','s','','6f00f65f09974b6f9976ca0a0cf59909','oauth.authorize','stored','d2057c5543724bee9081f366e59d3139',1,'');",
+  "INSERT INTO \"audit\" VALUES(7,1.798110355789094209e+09,'user-a','s','','b378febb3717467c80a96dda48759d7f','setup.request','requested','',0,'');",
+  "INSERT INTO \"audit\" VALUES(8,1.798110355796277761e+09,'user-a','s','','b378febb3717467c80a96dda48759d7f','credential.store','requested','',0,'');",
+  "INSERT INTO \"audit\" VALUES(9,1.798110355796889782e+09,'user-a','s','','b378febb3717467c80a96dda48759d7f','credential.store','stored','050310b732bc4c5ea077c19cea2dab8b',1,'');",
+  "INSERT INTO \"audit\" VALUES(10,1.798110355803987264e+09,'user-a','s','','753a3aa9d49a464cbe06e01615fc9a2d','setup.request','requested','',0,'');",
+  "INSERT INTO \"audit\" VALUES(11,1.798110355812518359e+09,'user-a','s','','753a3aa9d49a464cbe06e01615fc9a2d','setup.prepare','proposed','',0,'');",
+  "INSERT INTO \"audit\" VALUES(12,1.798110355826187849e+09,'user-a','s','','753a3aa9d49a464cbe06e01615fc9a2d','oauth.application','requested','',0,'');",
+  "INSERT INTO \"audit\" VALUES(13,1.798110355826771497e+09,'user-a','s','','753a3aa9d49a464cbe06e01615fc9a2d','oauth.application','stored','319b9749c4584e36afb68116dd00caad',1,'');",
+  "INSERT INTO \"audit\" VALUES(14,1.79811035583281374e+09,'user-a','s','','753a3aa9d49a464cbe06e01615fc9a2d','oauth.authorize','requested','',0,'');",
+  "INSERT INTO \"audit\" VALUES(15,1.798110355838409424e+09,'user-a','s','','753a3aa9d49a464cbe06e01615fc9a2d','oauth.authorize','stored','8ac9b96ffb184b6ca1d03efa0d05ba2e',1,'');",
+  "INSERT INTO \"audit\" VALUES(16,1.79811035584701085e+09,'user-a','s','','6f00f65f09974b6f9976ca0a0cf59909','sensor_grant.issue','requested','',0,'');",
+  "INSERT INTO \"audit\" VALUES(17,1.798110355847972154e+09,'user-a','s','','6f00f65f09974b6f9976ca0a0cf59909','sensor_grant.issue','stored','',0,'72f1206797a34807a3e55be28758bedc');",
+  "INSERT INTO \"audit\" VALUES(18,1.798110355853959322e+09,'user-a','s','','','preferences.write','requested','',0,'');",
+  "INSERT INTO \"audit\" VALUES(19,1.798110355854702949e+09,'user-a','s','','','preferences.write','stored','',0,'');",
+  "INSERT INTO \"audit\" VALUES(20,1.7981103558606596e+09,'user-a','s','4fcf6cfdfcc646af93037a7ab648cbb9','pat/user-a','git.credential.put','requested','',0,'');",
+  "INSERT INTO \"audit\" VALUES(21,1.798110355861464739e+09,'user-a','s','4fcf6cfdfcc646af93037a7ab648cbb9','pat/user-a','git.credential.put','success','89361221f6394a60a505410179c65ec1',1,'');",
+  "INSERT INTO \"audit\" VALUES(22,1.798110355866794347e+09,'user-a','s','ed0cabdc3ef640019c4b3e2b949d2477','default/git','default.set','requested','',0,'');",
+  "INSERT INTO \"audit\" VALUES(23,1.798110355867903948e+09,'user-a','s','ed0cabdc3ef640019c4b3e2b949d2477','default/git','default.set','success','',0,'');",
+  "INSERT INTO \"audit\" VALUES(24,1.798110355874105691e+09,'meetings','s','b21a34d7b9424b97ba18c8c5aab7ebbb','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa','bot.account.put','requested','',0,'');",
+  "INSERT INTO \"audit\" VALUES(25,1.798110355875487804e+09,'meetings','s','b21a34d7b9424b97ba18c8c5aab7ebbb','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa','bot.account.put','success','',1,'');",
+  "INSERT INTO \"audit\" VALUES(26,1.798110355883047581e+09,'user-a','s','request-one-00000000','0398616bc87a4f1a8ab5063ec3c8af06','gmail.draft','requested','',0,'');",
+  "INSERT INTO \"audit\" VALUES(27,1.798110355883716106e+09,'user-a','s','request-one-00000000','0398616bc87a4f1a8ab5063ec3c8af06','credential.read','retrieved','',1,'');",
+  "INSERT INTO \"audit\" VALUES(28,1.798110355884942771e+09,'user-a','s','request-one-00000000','0398616bc87a4f1a8ab5063ec3c8af06','gmail.draft','success','',1,'');",
+  "INSERT INTO \"audit\" VALUES(29,1.798110355896249295e+09,'user-a','s','da39c963047a4feead84e2e11117af99','753a3aa9d49a464cbe06e01615fc9a2d','service.call','requested','',1,'');",
+  "INSERT INTO \"audit\" VALUES(30,1.79811035589684534e+09,'user-a','s','da39c963047a4feead84e2e11117af99','753a3aa9d49a464cbe06e01615fc9a2d','credential.read','retrieved','',1,'');",
+  "INSERT INTO \"audit\" VALUES(31,1.798110355897573471e+09,'user-a','s','da39c963047a4feead84e2e11117af99','753a3aa9d49a464cbe06e01615fc9a2d','service.call','complete','',0,'');",
+  "INSERT INTO \"audit\" VALUES(32,1.798110355904272557e+09,'user-a','s','1115ab27d5e140d99bc27c40c4b58313','b378febb3717467c80a96dda48759d7f','service.call','requested','',1,'');",
+  "INSERT INTO \"audit\" VALUES(33,1.798110355904834509e+09,'user-a','s','1115ab27d5e140d99bc27c40c4b58313','b378febb3717467c80a96dda48759d7f','credential.read','retrieved','',1,'');",
+  "INSERT INTO \"audit\" VALUES(34,1.798110355905144215e+09,'user-a','s','1115ab27d5e140d99bc27c40c4b58313','b378febb3717467c80a96dda48759d7f','service.call','complete','',0,'');",
+  "INSERT INTO \"audit\" VALUES(35,1.79811035591135788e+09,'user-a','s','11f161e74cd3446bb5969f4ad3a7843a','6f00f65f09974b6f9976ca0a0cf59909','calendar.events','requested','',1,'');",
+  "INSERT INTO \"audit\" VALUES(36,1.798110355911808491e+09,'user-a','s','11f161e74cd3446bb5969f4ad3a7843a','6f00f65f09974b6f9976ca0a0cf59909','credential.read','retrieved','',1,'');",
+  "INSERT INTO \"audit\" VALUES(37,1.798110355912142516e+09,'user-a','s','11f161e74cd3446bb5969f4ad3a7843a','6f00f65f09974b6f9976ca0a0cf59909','calendar.events','success','',1,'');",
+  "INSERT INTO \"audit\" VALUES(38,1.798110355919425726e+09,'user-a','s','612f01293690433a8e052886c8417f8d','6f00f65f09974b6f9976ca0a0cf59909','calendar.changes','requested','',1,'');",
+  "INSERT INTO \"audit\" VALUES(39,1.798110355920139074e+09,'user-a','s','612f01293690433a8e052886c8417f8d','6f00f65f09974b6f9976ca0a0cf59909','calendar.changes','success','',1,'');",
+  "INSERT INTO \"audit\" VALUES(40,1.798110355926242113e+09,'user-a','s','6454b6b201944a1c8d0027def43c52c4','0398616bc87a4f1a8ab5063ec3c8af06','gmail.search','requested','',1,'');",
+  "INSERT INTO \"audit\" VALUES(41,1.798110355926821231e+09,'user-a','s','6454b6b201944a1c8d0027def43c52c4','0398616bc87a4f1a8ab5063ec3c8af06','credential.read','retrieved','',1,'');",
+  "INSERT INTO \"audit\" VALUES(42,1.798110355927175998e+09,'user-a','s','6454b6b201944a1c8d0027def43c52c4','0398616bc87a4f1a8ab5063ec3c8af06','gmail.search','success','',1,'');",
+  "INSERT INTO \"audit\" VALUES(43,1.798110355938852072e+09,'user-a','s','4ea7e25140144e7fa9c924f0cf03b85f','pat/user-a','git.credential.get','requested','',0,'');",
+  "INSERT INTO \"audit\" VALUES(44,1.798110355939725637e+09,'user-a','s','4ea7e25140144e7fa9c924f0cf03b85f','pat/user-a','git.credential.get','success','859cc2acd26c4eddba93fa1b49f763af',1,'');",
+  "INSERT INTO \"audit\" VALUES(45,1.798110355944949151e+09,'user-a','s','f6399a126ba242208eb869b59b02bd4c','default/git','default.read','requested','',0,'');",
+  "INSERT INTO \"audit\" VALUES(46,1.798110355945831775e+09,'user-a','s','f6399a126ba242208eb869b59b02bd4c','default/git','default.read','success','',0,'');",
+  "INSERT INTO \"audit\" VALUES(47,1.798110355969541073e+09,'user-b','s','4b63629386304012a652559021cb66d6','pat/user-b','git.credential.get','requested','',0,'');",
+  "INSERT INTO \"audit\" VALUES(48,1.798110355970088243e+09,'user-b','s','4b63629386304012a652559021cb66d6','pat/user-b','git.credential.get','success','',0,'');",
+  "INSERT INTO \"audit\" VALUES(49,1.798110355976524114e+09,'user-b','s','f7a06824779747a8890b6144a815f7fe','default/git','default.read','requested','',0,'');",
+  "INSERT INTO \"audit\" VALUES(50,1.798110355977404833e+09,'user-b','s','f7a06824779747a8890b6144a815f7fe','default/git','default.read','success','',0,'');",
+  "INSERT INTO \"audit\" VALUES(51,1.798110355992426396e+09,'mailer','s','3508a4bca6774bd887f7caa47902791a','smtp-one','mail.smtp_credential','requested','',0,'');",
+  "INSERT INTO \"audit\" VALUES(52,1.798110355993253707e+09,'mailer','s','3508a4bca6774bd887f7caa47902791a','smtp-one','mail.smtp_credential','success','',1,'');",
+  "INSERT INTO \"audit\" VALUES(53,1.7981103559982512e+09,'mailer','s','0d08a15967e34a8eafcd8f411c63e38f','smtp-two','mail.smtp_credential','requested','',0,'');",
+  "INSERT INTO \"audit\" VALUES(54,1.798110355998997689e+09,'mailer','s','0d08a15967e34a8eafcd8f411c63e38f','smtp-two','mail.smtp_credential','missing','',0,'');",
+  "INSERT INTO \"audit\" VALUES(55,1.798110356003734111e+09,'meetings','s','28f16374f52245e7aa7bda530e61a06f','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa','bot.account.get','requested','',0,'');",
+  "INSERT INTO \"audit\" VALUES(56,1.798110356004569769e+09,'meetings','s','28f16374f52245e7aa7bda530e61a06f','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa','bot.account.get','success','',1,'');",
+  "INSERT INTO \"audit\" VALUES(57,1.798110356010092736e+09,'meetings','s','83baea75c4494438a676c9bc0578e095','bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb','bot.account.get','requested','',0,'');",
+  "CREATE TABLE broker_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);",
+  "INSERT INTO \"broker_meta\" VALUES('owners_sealed','1798110355.5652487');",
+  "INSERT INTO \"broker_meta\" VALUES('sensor_grants_adopted','1798110355.565563');",
+  "CREATE TABLE connections (id TEXT PRIMARY KEY, actor TEXT, session TEXT, label TEXT, status TEXT, version INTEGER DEFAULT 0, created REAL, provider TEXT NOT NULL DEFAULT 'custom_secret', setup_request TEXT NOT NULL DEFAULT '', account TEXT NOT NULL DEFAULT '', setup_spec TEXT NOT NULL DEFAULT '', oauth_app_version INTEGER NOT NULL DEFAULT 0, approved_host TEXT NOT NULL DEFAULT '', grants TEXT NOT NULL DEFAULT '', touched REAL NOT NULL DEFAULT 0);",
+  "INSERT INTO \"connections\" VALUES('0398616bc87a4f1a8ab5063ec3c8af06','user-a','s','Mail one','ready',1,1.798110355747575522e+09,'google_email','3c53843cc5014eb48725c5c7ef7f5b46','mail-one@example.test','',0,'','drafts',1.798110355747575522e+09);",
+  "INSERT INTO \"connections\" VALUES('6f00f65f09974b6f9976ca0a0cf59909','user-a','s','Calendar one','ready',1,1.798110355771155119e+09,'google_calendar','5cfd20ae472b420fae91cee9e5c166fb','cal-one@example.test','',0,'','',1.798110355771155119e+09);",
+  "INSERT INTO \"connections\" VALUES('b378febb3717467c80a96dda48759d7f','user-a','s','Service one','ready',1,1.798110355789447308e+09,'custom_secret','77caf17e476a409a9202b49fc02eca08','','',0,'api.example.test','',1.798110355789447308e+09);",
+  "INSERT INTO \"connections\" VALUES('753a3aa9d49a464cbe06e01615fc9a2d','user-a','s','OAuth one','ready',1,1.798110355804299116e+09,'custom_secret','fa42122127af446d931b809d50676421','oauth-one@example.test','{\"oauth\": {\"authorization_url\": \"https://login.example.test/a\", \"token_url\": \"https://login.example.test/t\", \"scopes\": [\"read\"], \"token_auth\": \"client_secret_post\"}, \"documentation_url\": \"\", \"endpoint\": \"https://api.one.example.test/v1\", \"header\": \"Authorization\", \"scheme\": \"bearer\", \"prefix\": \"\", \"method\": \"GET\", \"secret_label\": \"API token\", \"fields\": []}',1,'login.example.test api.one.example.test','',1.798110355812864542e+09);",
+  "CREATE TABLE draft_requests (id TEXT PRIMARY KEY, actor TEXT, connection TEXT, fingerprint TEXT, result TEXT);",
+  "INSERT INTO \"draft_requests\" VALUES('request-one-00000000','user-a','0398616bc87a4f1a8ab5063ec3c8af06','df40b2ad80943b283c96d84c8aa2962d1f43ba49ed1c7ad481f1fc8c58b22e7f','{\"status\": \"draft_created\", \"draft_id\": \"draft-one\", \"message_id\": \"msg-one\", \"thread_id\": \"\"}');",
+  "CREATE TABLE drafts (draft_id TEXT PRIMARY KEY, actor TEXT NOT NULL, connection TEXT NOT NULL, created REAL NOT NULL);",
+  "INSERT INTO \"drafts\" VALUES('draft-one','user-a','0398616bc87a4f1a8ab5063ec3c8af06',1.798110355884723664e+09);",
+  "CREATE TABLE oauth_states (state_hash TEXT PRIMARY KEY, actor TEXT, session TEXT, connection TEXT, expires REAL, grant_name TEXT NOT NULL DEFAULT '');",
+  "CREATE TABLE preferences (actor TEXT PRIMARY KEY, value TEXT NOT NULL, updated REAL NOT NULL);",
+  "INSERT INTO \"preferences\" VALUES('user-a','{\"connection_actions\": [\"gmail.search\"]}',1.79811035585434413e+09);",
+  "CREATE TABLE sensor_grants (id TEXT PRIMARY KEY, actor TEXT NOT NULL, connection TEXT NOT NULL, scope TEXT NOT NULL, created REAL NOT NULL, expires REAL NOT NULL, revoked REAL NOT NULL DEFAULT 0, issued_via TEXT NOT NULL DEFAULT '');",
+  "INSERT INTO \"sensor_grants\" VALUES('72f1206797a34807a3e55be28758bedc','user-a','6f00f65f09974b6f9976ca0a0cf59909','calendar.read',1.798110355847282172e+09,1.805886355847282172e+09,0.0,'person');",
+  "CREATE INDEX sensor_grants_by_person ON sensor_grants(actor, connection);",
+  "DELETE FROM \"sqlite_sequence\";",
+  "INSERT INTO \"sqlite_sequence\" VALUES('audit',57);"
+ ],
+ "secrets": [
+  "CREATE TABLE secret_versions (path TEXT NOT NULL, version INTEGER NOT NULL, nonce BLOB NOT NULL, ciphertext BLOB NOT NULL, key_id TEXT NOT NULL, created REAL NOT NULL, PRIMARY KEY (path, version));",
+  "INSERT INTO \"secret_versions\" VALUES('0398616bc87a4f1a8ab5063ec3c8af06',1,X'6700C3A55E7400E5284C8F41',X'AAA5132296A1F97FF2FD290DBEC64F0B74D52C10C39F4F1459BC31B70207B850CCBD3EF42817FFCBC4E03A9AA4B9D772C03D62BFBA87AB624504084ACD951EF0383F2797B2138463E7CDF8910E912A7447C16D7407A96D9B9757FC40F9DFBE332B58BC22C4D6AF8250055E03204CF986521E72D59C57A495D98BBEBF4859814BD1AA9A2C2282C8ACD8408DA54983D0EB9B254D29678BD34FBBADBFEA64C259C77693EF03539F1D7019C0883B59DDDA0490D4DBB8446948E509221C19B231CE4ED521B4708946ED489D86E2D4467CD4DE62B61BD721F84436AF0D300322E0DDF417B75452D8D8E68B86B135B88E866D','04fa657efb30a5b6',1.798110355764823437e+09);",
+  "INSERT INTO \"secret_versions\" VALUES('6f00f65f09974b6f9976ca0a0cf59909',1,X'E5F4FDFC54E25BB3D061701F',X'FAE74185BA256D5EBF42FD5A40EEF7B0E94A1A1CCA8B6C1089997482142717AB478C732019D815690687FB81CB539A7BD82115A1858C7BFABC4BE5D51526D2AD3F62BC35EDA1AC7BC02B81349146B7E9B63DD21CB573B5661DF5507AF64E8CA3D5CF2B0C1F07648E8D356B1D235531DAB021BB14848A2CAEBD1AC05E3F83553188B55971F54771BCD634603F44287D575E9AF9F479E3F576A7E048F97A7BEBC79133CEBD7231113C734B636B110D28BF7E393A9E884B4D52B2F11D5773D3110B550C285FD162E70D16','04fa657efb30a5b6',1.798110355782879829e+09);",
+  "INSERT INTO \"secret_versions\" VALUES('b378febb3717467c80a96dda48759d7f',1,X'D7572E029F1E5C3AA7880E4B',X'51937566173EC23D35B035514AD5A5A38EA46E380AB55456EDE77C95B3059FD53D6079354605152485DA2B24A7C10C4B33A12BF4CEB1B57ECB72302819A8629377C821B660BDFB3921C9A4010F60EBF828A2C043EB539809A6B14FC0CBA5E3435FB46630C65D72FC95C015F2CFC4323E92C276FBE687BADCB158DCE1DFFA8CC37103335210879AB7CCE6D5967C09CBF4A2EA4E504A779DEA0B12F2DD07A7F137D28E3B0C95','04fa657efb30a5b6',1.798110355796763658e+09);",
+  "INSERT INTO \"secret_versions\" VALUES('oauth-app-753a3aa9d49a464cbe06e01615fc9a2d',1,X'EB8284368B0E019FE7A681CC',X'45CEF467B23759B2298BE7C6F0AC59325A26F7314DE744B6BEE12FA62D5635FBC2B38C3486D6DB7D32083AAA4E44020B96101174A19677F1451EB7CEF65CEB075D84EA91F2BD7F3F24B0535F4D6ACB0A36F8188C0D4B688A15AED6049036A988F014ED9D276B2C1DF7C866F359A1A732727DB7CF954526386D383A5AC89A4CD1E3F03376A5FCA20CFFBA9902E59B6FC2DB29D18904CBB22C3F06736CE7CDD3629A6EB50BACC26D52F8D5CA17BC3D2E3931519159013AB5C4E58978A8F55094C35983C5E74753BA6D26856C8031CDD4597BBE40326F6BFEF192CE6D6466C9ECDE7A1ECEDE8BE2D3F0C2263F91D9E4D31E355F8BF575133869D300C3867BF1BE3BF0B6BBA2815E4C3381E57DEFA36FE18847B2EBEB15A61FF1769742A0F82808B439425AF4F28BA31E03161C8E16365E96052D785F2D5E369F183EA4B0CB8283751FAE5EB80807079D06919E86457BBD85CCC5D0B9CE341B474118458959A78BE7AE2F1234A7A6BA0E05E37F2FA85E0CD24CF445F39A099E5CBF686E29310CF258E47AE53873E9ED1A24A1A913A365CA3E5745E40A231E542E517E2D10AA63DF19AFCFF3D9F500D44A0641769D570FBED584AC261AA3A8C2B874','04fa657efb30a5b6',1798110355.82665);",
+  "INSERT INTO \"secret_versions\" VALUES('753a3aa9d49a464cbe06e01615fc9a2d',1,X'9974460ABBDBBA1F975C5BBB',X'2BD4C676A07BDF280192FFED1AE2B47D84B5BFAC61FEE01F8C4B8609A869F523AE9353C22E3A9891698677B45E09A4E1F82124B054C8B8040D8827A566C7C3E3574428544458D14A0B0AAEA8FFB090B916BD5298CB769331B0C7161AB9BCF7F1BB8B5BED04A030D922986A559703F759BE34BC287AD3943DEAAD034D0A3AC458FA0734639BCB07BE3D3336A8B2F370894DB0D7F104DAF7189387B050A96CB314AB0C72B2171C290F525FE1806DD6CFCAAFA8D50FF7DC6888FDEFAF7744A34F7557E61D151C370E836DEADA379E726B1BB261BFC7D78F92FC0E9B5617C127FA0ABDA6549D80F80875EEBD0DF8A8210B9E07E48E906301810AE051860A746447AD5DCB264BAB7DFBB505BB6901903C553D1DAF22B6D28C400E591BFE3E0E2B8FFC69D0A8AEA1A9C7F9B129E7F0205D1EF59D587674753A5ED572CC99F42C3F11AF431CCA94618BBA1F6CC1FAE1B15597B5A29F36D1FDEE255A0F9046A424439BE582872CBA1EAE41075AFDD5F3ADDCB06C27DD451A2D14C69DA5274961DB480BFDB2AEA255327E92DE98073B10E26150EA6822FF9EB18A49A6EF9F2F3407AFC065A4CA1BC6663AAAE5A44BB276FB073D795F7F878808BAC6C624DE0495995A9F350B8E5EF6555CF4C5C5D4A1DF2E2056B647C27F69E7EF9BFD0D6447872B2A8FD208C91769285C364E8D1C13D513B59546405661F2825EC276839CED6244B9B8E2E7619449C436E1438C9D95D34E4AE80B2961827D88F9A226735B21D875787ADB5C240EAFFBE4DCFCA4E4D56608109AB62287A455BEC12385E28DAC9A','04fa657efb30a5b6',1.798110355838270665e+09);",
+  "INSERT INTO \"secret_versions\" VALUES('git/pat/user-a',1,X'A52C38608493863F692723D8',X'9A1F0579C27AD016D18B6367EFAAF768294374DD8B6C8C462FADF6F0FC942F15794D8CC5D57FC4D42A','04fa657efb30a5b6',1.798110355861207247e+09);",
+  "INSERT INTO \"secret_versions\" VALUES('default/git',1,X'C78C61562A4437CBE37C9FC8',X'B9A4997968D705928ECCA9EFA130F374B33641F060F24E3DFF931A4A9610E0AA3758391A3799597B2B212324DE0E12E38512010BF29E41DDF5E4F6D5','04fa657efb30a5b6',1.798110355867779494e+09);",
+  "INSERT INTO \"secret_versions\" VALUES('bot/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',1,X'366D737CAB6AE307E654FC54',X'0BF210A9F6978D8004ACD5E6BCC7EE85CAB971B89E5C630E787669C0C69119D9419912F9AC717DE43652C45B05317F57EB74E045F73A9DB86A433B66EFEC0C1555BF118BD626F581825404E888EDFAF1AC454190B4F0A2612D6D49161B151D3B7F5082D31AF9CA76BA3B9E3009187147613BE7E172DEBCA6E7DAE7E318D779F9CB8CC965C6E9474F3525E359C757B94CDD0351BB22D4A9D6C308F1438519AB125AB83A1583DC4E8062A6DCF4C35D6A6803F5FF23FE9136AE0D827BA1D6995DF09316BADD3F9DDE7581D9E4BD9291EC60C88DB854A2CC671901AB26C7B308FD0CEBA576EF01B85E9E7255F29E5B4083699C47570E02967C96A450B6EF608704A77EB1AC5442691AF5B102CFD02AB63BDB04889ED860DA66E885AF3231C061ECAEF0F4D754BCDB6B7877DCF585795B0BCCF68022A8BCF5C1DAEE577EFC336D63B6BB1C00F5C91A3C24194376E2E339918721B404','04fa657efb30a5b6',1.798110355875024081e+09);",
+  "INSERT INTO \"secret_versions\" VALUES('bot-index',1,X'EEFA6DE8D85D65BBE5BF2197',X'F15310A4E0E0F4F4ACBCD1F7C3B51CD99C6C9403009670E66DEA64E4F7187F85C7A1DFEA231EE1E0DF062FCF59AD948AB4D0D7CB7AA57DD8F136F1539587E655E3BB9E77159E83F8338A5D074EB305CD689D47367A382AC6EA17286215E0F62BBF17D0FF9EC7F7A27EC84821E65C3063056E2A13FF5B200A4215B26C5AEBC97363364372AC32004BBA0B9B0BABC7CA2C3E7E8B7662A2D2D8E0D1B7046354499AE61804325FA92730EC97AACDF501AD7765FE6D277F28F8EA44766F2EF4464A98C64081D2F5621EC90BDBDCAB2655BCD4AB01E1A50EB620E358A2557851396F4BFD4ADA0661730119226374C937076608CB93E7E75CE13B4D8C1DF7784CF26256E406B2AA9A3623F645F5DDDB2CB78FEF9DFADFC9529382492F86291871D34C87CCAA173D8A536FB7D487304C8B0F587BB8CDF34FBA4DBD68B7','04fa657efb30a5b6',1.798110355875343085e+09);",
+  "INSERT INTO \"secret_versions\" VALUES('service/mail/smtp-one',1,X'E6A1C5F6603802D10B7A007F',X'1360F4D2F0A2D1B604B4124209E2EFD8FD6CBA24393B2E25C8630A176954E963046EE3C2063BD2C60ABA01956719E7CCC8C121127A7D2A5989DC8B91','04fa657efb30a5b6',1.798110355878152609e+09);"
+ ],
+ "seen": {
+  "bots": [
+   [
+    200,
+    {
+     "accounts": [
+      {
+       "created_at": "2026-12-24T11:05:55Z",
+       "created_by": "user:1",
+       "display_name": "Bot one",
+       "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "owner": "user:1",
+       "platform": "google",
+       "state": "ok",
+       "updated_at": "2026-12-24T11:05:55Z",
+       "verified_at": "2026-12-24T11:05:55Z"
+      }
+     ],
+     "files": [
+      {
+       "data": "e30=",
+       "path": "Local State"
+      }
+     ]
+    }
+   ],
+   [
+    404,
+    {
+     "detail": "Bot account not found"
+    }
+   ]
+  ],
+  "mail-one": [
+   200,
+   {
+    "name": "smtp-one",
+    "value": "mail-password-one"
+   }
+  ],
+  "mail-two": [
+   404,
+   {
+    "detail": "No mail credential is stored under this name"
+   }
+  ],
+  "ready": {
+   "service": "credential-broker",
+   "status": "ok",
+   "store": "local"
+  },
+  "user-a": {
+   "0398616bc87a4f1a8ab5063ec3c8af06": [
+    200,
+    {
+     "account": "mail-one@example.test",
+     "draft": [
+      200,
+      {
+       "draft_id": "draft-one",
+       "message_id": "msg-one",
+       "status": "draft_created",
+       "thread_id": ""
+      }
+     ],
+     "used": {
+      "access_token": "access-mail-one",
+      "expires_at": 4102444800,
+      "refresh_token": "refresh-mail-one",
+      "scope": "https://www.googleapis.com/auth/gmail.compose https://www.googleapis.com/auth/gmail.readonly"
+     }
+    }
+   ],
+   "6f00f65f09974b6f9976ca0a0cf59909": [
+    200,
+    {
+     "account": "cal-one@example.test",
+     "sensor": {
+      "access_token": "access-cal-one",
+      "expires_at": 4102444800,
+      "refresh_token": "refresh-cal-one",
+      "scope": "https://www.googleapis.com/auth/calendar.events.readonly"
+     },
+     "sensor_status": 200,
+     "used": {
+      "access_token": "access-cal-one",
+      "expires_at": 4102444800,
+      "refresh_token": "refresh-cal-one",
+      "scope": "https://www.googleapis.com/auth/calendar.events.readonly"
+     }
+    }
+   ],
+   "753a3aa9d49a464cbe06e01615fc9a2d": [
+    200,
+    {
+     "used": {
+      "endpoint": "https://api.one.example.test/v1",
+      "header": "Authorization",
+      "method": "GET",
+      "scheme": "bearer",
+      "value": "access-oauth-one"
+     }
+    }
+   ],
+   "b378febb3717467c80a96dda48759d7f": [
+    200,
+    {
+     "used": {
+      "endpoint": "https://api.example.test/one",
+      "header": "Authorization",
+      "method": "GET",
+      "scheme": "bearer",
+      "value": "secret-one"
+     }
+    }
+   ],
+   "connections": [
+    {
+     "account": "oauth-one@example.test",
+     "application_configured": true,
+     "approved_host": "login.example.test api.one.example.test",
+     "created": 1798110355.804299,
+     "id": "753a3aa9d49a464cbe06e01615fc9a2d",
+     "label": "OAuth one",
+     "permissions": [],
+     "provider": "custom_secret",
+     "setup": {
+      "documentation_url": "",
+      "endpoint": "https://api.one.example.test/v1",
+      "fields": [],
+      "header": "Authorization",
+      "method": "GET",
+      "oauth": {
+       "authorization_url": "https://login.example.test/a",
+       "scopes": [
+        "read"
+       ],
+       "token_auth": "client_secret_post",
+       "token_url": "https://login.example.test/t"
+      },
+      "prefix": "",
+      "scheme": "bearer",
+      "secret_label": "API token"
+     },
+     "setup_request": "fa42122127af446d931b809d50676421",
+     "status": "ready"
+    },
+    {
+     "account": "",
+     "application_configured": false,
+     "approved_host": "api.example.test",
+     "created": 1798110355.7894473,
+     "id": "b378febb3717467c80a96dda48759d7f",
+     "label": "Service one",
+     "permissions": [],
+     "provider": "custom_secret",
+     "setup": {},
+     "setup_request": "77caf17e476a409a9202b49fc02eca08",
+     "status": "ready"
+    },
+    {
+     "account": "cal-one@example.test",
+     "application_configured": false,
+     "approved_host": "",
+     "created": 1798110355.771155,
+     "id": "6f00f65f09974b6f9976ca0a0cf59909",
+     "label": "Calendar one",
+     "permissions": [],
+     "provider": "google_calendar",
+     "setup": {},
+     "setup_request": "5cfd20ae472b420fae91cee9e5c166fb",
+     "status": "ready"
+    },
+    {
+     "account": "mail-one@example.test",
+     "application_configured": false,
+     "approved_host": "",
+     "created": 1798110355.7475755,
+     "id": "0398616bc87a4f1a8ab5063ec3c8af06",
+     "label": "Mail one",
+     "permissions": [
+      "drafts"
+     ],
+     "provider": "google_email",
+     "setup": {},
+     "setup_request": "3c53843cc5014eb48725c5c7ef7f5b46",
+     "status": "ready"
+    }
+   ],
+   "default": [
+    200,
+    {
+     "defaults": {
+      "github": "pat-one"
+     },
+     "owner": "user-a"
+    }
+   ],
+   "git": [
+    200,
+    {
+     "found": true,
+     "value": "git-token-one"
+    }
+   ],
+   "grants": [
+    200,
+    {
+     "grants": [
+      {
+       "connection_id": "6f00f65f09974b6f9976ca0a0cf59909",
+       "created": 1798110355.8472822,
+       "expires": 1805886355.8472822,
+       "grant_id": "72f1206797a34807a3e55be28758bedc",
+       "issued_via": "person",
+       "scope": "calendar.read",
+       "status": "active"
+      }
+     ]
+    }
+   ],
+   "prefs": [
+    200,
+    {
+     "connection_actions": [
+      "gmail.search"
+     ]
+    }
+   ]
+  },
+  "user-b": {
+   "connections": [],
+   "default": [
+    200,
+    {
+     "defaults": {},
+     "owner": "user-b"
+    }
+   ],
+   "git": [
+    200,
+    {
+     "found": false,
+     "value": null
+    }
+   ],
+   "grants": [
+    200,
+    {
+     "grants": []
+    }
+   ],
+   "prefs": [
+    200,
+    {}
+   ]
+  }
+ },
+ "state_key": "4b5e1c5f0ebacee579bd4b8a7fd0f12a7a210d0c652848c95ff1b8865f589692"
+}

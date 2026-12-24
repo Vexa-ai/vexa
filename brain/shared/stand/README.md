@@ -1,42 +1,47 @@
 # The stand
 
-Throwaway test stand for the state core (node, link, fact; closure derived). This repository is the source; it runs on a build host, from a copy of this repository. It needs Docker and Python 3. It touches nothing else.
+A throwaway PostgreSQL for a test: one command starts it with fixed limits, runs the test, records the result and removes it. It needs
+Docker and Python 3, holds only made data and touches nothing else.
 
-## One command
-    stand/stand.sh run a2    # brings up a limited Postgres 17 container for this spike, runs it, removes the container
-    stand/stand.sh all      # every spike
-    stand/stand.sh ls       # last result of each
-    stand/stand.sh clean      # remove anything the stand left
-    stand/go.sh a3 a4      # same as run, detached (survives a dropped ssh); output in results/run-<spike>.out
+The core's tests run on it. From `brain/`:
 
-## A spike = spikes/<id>-<name>/
-- `RESULT.md` the question, the pass line, pass or fail, and the numbers with their conditions (written after the run).
-- `PASS.md`   the question and the pass line, written BEFORE the first run. Never edited to fit a result; a changed line is a finding.
-- `run.sh`    the test. Creates its own database(s), loads its own schema and data, runs, writes `$RESULTS/<ID>.json` (copied into the spike folder as `result.json`).
-- `stand.env` optional: CPUS MEM SHM SB (shared_buffers) PGARGS MAXLIFE SYNC. Defaults: 6 CPUs, 14g, 4GB, synchronous_commit off.
-- Each spike stands alone: its own schema file and data. It may copy text from another spike; it may not import or depend on it.
-- At most a 30-minute slice. Bigger: cut it into <name>a, <name>b.
+```
+shared/checks/core_suite.sh                              every test, and the verdict
+core/tests/runner/root/stand/stand.sh run check          the same run, without the verdict
+core/tests/runner/root/stand/stand.sh ls                 the last result
+core/tests/runner/root/stand/stand.sh clean              remove every container of the stand on this host, other people's runs too
+core/tests/runner/root/stand/go.sh check                 detached, so it outlives a dropped connection; output in results/run-check.out
+```
 
-## What run.sh gets
-PGHOST PGPORT PGUSER=spike PGPASSWORD=spike (superuser, TCP on 127.0.0.1) · `$PSQL` (psql inside the container; pipe SQL files to it:
-`$PSQL -d mydb < schema.sql`, variables with `-v N=1000`) · `$PY` (venv python with psycopg 3 and psycopg_pool) ·
-`PYTHONPATH=$LIB` so `from harness import connect, load, time_calls, pct, result, Checks, psql` works · `$RESULTS` · `$SPIKE`.
+It is called through [`core/tests/runner/root`](../../core/tests/runner/root/README.md) because it reads the tests (`spikes/`) and keeps
+`results/` and `.venv/` in the folder above the path it was called by.
 
-## harness (harness.py)
-- `connect(db, user, password)` autocommit psycopg connection. `Checks()` with `.add(name, ok, detail)` and `.refused(name, fn, expect)`.
-- `load(make, arg, conc, seconds, db, user, procs=16)` conc callers over up to 16 client processes; `make(arg, rnd) -> (sql, params)` top-level.
-- `time_calls(fn, n)` one caller. `result(passed, headline, numbers, conditions, checks)`: passed True/False/None (None = a number, no pass line).
+## What is here
 
-## The clean layout (copy from spikes/a1-three-tables/schema.sql)
-node(id, body, rev, by, at) · link(src, dst, kind, until, by, at) PK (src, kind, dst), index (dst, kind, src) ·
-fact(node, id, body jsonb, source, by, at) append-only · closure(node, kind, anc, paths) written only by the trigger on link.
-Kinds: 1 member · 2 see · 3 change · 4 same-as · 5 in · 100+ plain. "all" is node 1, never stored in closure. A person is a node.
-Access: a caller may see a node when a live `see` or `change` link goes from the caller, or any group the caller is a member of (closure kind 1), or "all",
-to the node or any collection the node is `in` (closure kind 5). `change` includes `see`. Queries: spikes/a16-member-vs-in/queries.py (two kinds); spikes/a1-three-tables/queries.py (one kind).
+- `stand.sh`: starts the database, runs a test on it, removes it. `KEEP=1` leaves the container up to look inside; it still removes itself
+  after `MAXLIFE` seconds.
+- `go.sh`: the same, detached.
+- `fixture.sh`: loads a named data set and compares its checksum, so that two runs start from the same data.
+- `harness.py`: what a test in Python imports: connect, load with many callers, time one, record checks and the result.
+- [`fixtures/`](fixtures/README.md): the data sets.
 
-## Rules
-- Every number carries its source and conditions (result() records them). No number without them.
-- Disk on the build host is 98% full: keep a spike's data under 8 GB; the container and its data are removed when the run ends.
-- Never `pkill -f` with a pattern that could match another process on the build host (or your own ssh command). Kill by pid, or `./stand.sh clean`.
-- the build host's disk cannot show durable-write speed: synchronous_commit is off by default and results say so.
-- No model call on the build host. No machine is rented.
+## A test for the stand
+
+A folder `core/tests/runner/root/spikes/<id>-<name>/` with:
+
+- `PASS.md`: the question and the line it must pass, written before the first run.
+- `run.sh`: the test. It writes `$RESULTS/<ID>.json`, which is copied beside it as `result.json`.
+- `stand.env`, if the limits differ: `CPUS` (6), `MEM` (14g), `SHM` (2g), `SB` for shared_buffers (4GB), `PGARGS`, `MAXLIFE` (7200), `SYNC` for
+  synchronous_commit (off), `PGIMG` (`postgres:17.12`, the version the schema seal is recorded on).
+
+`run.sh` gets the address in `PGHOST`, `PGPORT`, `PGUSER` and `PGPASSWORD`, and:
+
+| Name | What it is |
+|---|---|
+| `PSQL` | psql inside the container; pipe a file to it: `$PSQL -d mydb < schema.sql` |
+| `PY` | the Python with the packages of `core/api/requirements.txt` |
+| `FIXTURE` | `fixture.sh`: `$FIXTURE load <name> <database> N=1000` |
+| `LIB` | this folder, on `PYTHONPATH`, so `import harness` works |
+| `RESULTS`, `SPIKE` | where results go; the id in upper case |
+
+Commits do not wait for the disk (`SYNC=off`), so nothing timed here says how fast a durable write is.

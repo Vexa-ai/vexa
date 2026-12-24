@@ -12,29 +12,33 @@ This contract gives each its source and body, and the function that writes it.
 
 | Shape | Source | Body | Writer (core/sql) |
 |---|---|---|---|
-| node_create | `core` | `{op:"node.create", rev, key?, space?}` | node_rec (07) |
-| node_edit | `core` | `{op:"node.edit", rev, prev}` | node_rec (07) |
-| link_add, link_until | `core` | `{op, lid, kind, until?, side}`, one on each end; a link.add whose end is already past carries `lapsed: true` | link_rec (07) |
-| link_lapse | `core` | `{op:"link.until", lid, kind, until, lapsed:true, side}`: a grant past its end; no src half on "all"'s node | core_lapse_rec (55); link_rec (07) for an end already past when written |
-| lapse_mark | `clock` | `{op:"lapse.mark", until, tx}` on `core:lapse`: how far the clock has written | core_lapse_due (55) |
-| node_end | `core` | `{op:"node.end", reason?, because?}` | core_end_rec (55) |
-| link_remove | `core` | `{op:"link.remove", lid, kind, side}` | link_rec (07) |
-| node_key, key_alias | `core` | `{op:"node.key"}` or `{op:"key.alias"}`, with `key` and `space?` | core_key_rec (07) |
-| consent_used | `consent-used` | `{consent_used, group}` | link_rights (33) |
-| erase | `erase` | `{op:"erase", hash, nodes, links, facts, acts_by_others}` | core_erase_self (58) |
-| lease | `queue` | `{op:"lease", lease, until}` | core_claim (26) |
-| done | `queue` | `{op:"done", lease, result}` | core_done (16) |
-| landed | `landed:<setup> v<n>` | `{meter, limit}` | b2_land (21) |
-| signed_act | `sign` | `{op:"signed-act", hash, act, ops, result:"done", relayed_by}` | core_sign_record (25) |
-| worker | `worker` | the worker's own object | core_worker_record (54) |
-| cap_limit, cap_use | `brain-api:loop-cap` | `{meter, limit}`, `{meter, use:1}` | the loop cap's writer (25) |
-| confirm | `confirm` | `{op:"confirm", choice, request_rev, three keys of what it confirms, type_node, type_rev, via}` | core_confirm_record (34) |
-| receipt | `core` | `{kind:"receipt", request, ops, answer}`, on the caller's own node | core_receipt (49) |
-| owner_lost | `core` | `{op:"owner.lost", owner}`, on the dependent whose owner link went with its ended owner | core_lost_rec (57) |
+| node_create | `core` | `{op:"node.create", rev, key?, space?}` | node_rec (records/history.sql) |
+| node_edit | `core` | `{op:"node.edit", rev, prev}` | node_rec (records/history.sql) |
+| link_add, link_until | `core` | `{op, lid, kind, until?, side}`, one on each end; a link.add whose end is already past carries `lapsed: true` | link_rec (records/history.sql) |
+| link_lapse | `core` | `{op:"link.until", lid, kind, until, lapsed:true, side}`: a grant past its end; no src half on "all"'s node | core_lapse_rec (records/ends.sql); link_rec (records/history.sql) for an end already past when written |
+| lapse_mark | `clock` | `{op:"lapse.mark", until, tx}` on `core:lapse`: how far the clock has written | core_lapse_due (records/ends.sql) |
+| node_end | `core` | `{op:"node.end", reason?, because?}` | core_end_rec (records/ends.sql) |
+| link_remove | `core` | `{op:"link.remove", lid, kind, side}` | link_rec (records/history.sql) |
+| node_key, key_alias | `core` | `{op:"node.key"}` or `{op:"key.alias"}`, with `key` and `space?` | core_key_rec (records/keys.sql) |
+| consent_used | `consent-used` | `{consent_used, group}` | link_rights (access/guard.sql) |
+| erase | `erase` | `{op:"erase", hash, nodes, links, facts, acts_by_others}` | core_erase_self (records/erase.sql) |
+| lease | `queue` | `{op:"lease", lease, until}` | core_claim_next (work/queue.sql) |
+| done | `queue` | `{op:"done", lease, result}` | core_done (work/queue.sql) |
+| landed | `landed:<setup> v<n>` | `{meter, limit}` | b2_land (packages/kinds.sql) |
+| release_changed | `install: <package>@<version>` | `{kind:"changed", what, why, where, version?}`, on a record people edit whose package field a release moved | core_release_say (packages/release.sql), called by core_release_do |
+| release_retired | `install:<package>@<version>` | `{kind:"retired", release, says}`, on an Automation or a Contribution that a release ends | core_release_say (packages/release.sql), called by core_release_do |
+| release_marked | `install: ...` | `{kind:"substrate", stage, why}`, on a record of somebody else that a release moves one stage on | core_release_say (packages/release.sql), called by core_release_do |
+| release_installed | `git:<commit>`, 12 characters of it, or `git:nogit` | `{kind:"package_installed", package, version, digest?}` and what the request says of its files (`commit`, `patch_sha256`, `files_sha256`) | core_release_say (packages/release.sql), called by core_release_do |
+| signed_act | `sign` | `{op:"signed-act", hash, act, ops, result:"done", relayed_by}` | core_sign_record (records/history.sql) |
+| worker | `worker` | the worker's own object | core_worker_record (work/worker.sql) |
+| cap_limit, cap_use | `brain-api:loop-cap` | `{meter, limit}`, `{meter, use:1}` | the loop cap's writer |
+| confirm | `confirm` | `{op:"confirm", choice, request_rev, three keys of what it confirms, type_node, type_rev, via}` | core_confirm_record (records/history.sql) |
+| receipt | `core` | `{kind:"receipt", request, ops, answer}`, on the caller's own node | core_receipt (records/history.sql) |
+| owner_lost | `core` | `{op:"owner.lost", owner}`, on the dependent whose owner link went with its ended owner | core_lost_rec (records/owners.sql) |
 
-`cause` `{automation, rev, item, depth ≥ 1, chain?}` is added to any of them written inside an automation (fact_cause, 30); `chain`
+`cause` `{automation, rev, item, depth ≥ 1, chain?}` is added to any of them written inside an automation (fact_cause, records/history.sql); `chain`
 is `{id, by, seen}`. Outside an automation, one written in a tool session with a lease carries the lease form `{job, rev ≥ 1, session}`
-instead (fact_cause, 66). Source `core` is written by the role `core_rec` only (fact_source_guard, 07).
+instead (fact_cause). Source `core` is written by the role `core_rec` only (fact_source_guard, records/history.sql).
 
 ## How it is checked
 

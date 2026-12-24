@@ -11,17 +11,16 @@ and core/sql). Run values.worker_on false on the copy's side: nothing else attac
   python3 shared/deploy/proofs/test/worker_identity_copy_test.py"""
 import os, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, "..", "..", "..", ".."))
-sys.path.insert(0, os.path.join(ROOT, "core", "api"))
+sys.path.insert(0, ROOT)
 DSN, TREE = os.environ.get("WORKER_COPY_DSN"), os.environ.get("WORKER_TREE")
 if not DSN or not TREE: sys.exit("set WORKER_COPY_DSN (a restored copy on your own Postgres) and WORKER_TREE (no default)")
 if "copy" not in DSN: sys.exit("WORKER_COPY_DSN must name a copy (its dbname carries «copy»); never production")
 import psycopg
-from client import Checks
+from core.tests.client import Checks
 C = Checks()
 
-# migrate as in the image, with SQL_SHA computed the way shared/deploy/Dockerfile L33 computes it (the tree is mounted read-only)
-mig = open(os.path.join(TREE, "shared", "deploy", "run", "migrate")).read().replace(
-    "$(cat shared/deploy/SQL_SHA)", "$(sha256sum core/sql/[0-9]*.sql | sha256sum | cut -c1-16)")
+# migrate as in the image (the tree is mounted read-only)
+mig = open(os.path.join(TREE, "shared", "deploy", "run", "migrate")).read()
 r = subprocess.run(["docker", "run", "--rm", "--network", "host", "-v", os.path.abspath(TREE) + ":/app:ro", "-w", "/app",
                     "-e", "MIGRATE_DSN=" + DSN, "postgres:16", "bash", "-c", mig], capture_output=True, text=True)
 C.add("8 migrate's upgrade path reaches W3's step on the copy", r.returncode == 0, (r.stdout + r.stderr)[-600:])

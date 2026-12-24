@@ -1,6 +1,6 @@
 [project]
 name = "vexa-runtime"
-version = "0.15.1"
+version = "1.0.0"
 description = "The runtime kernel — spawns/executes workloads (implements runtime.v1)."
 requires-python = ">=3.11"
 dependencies = [

@@ -1,8 +1,8 @@
 # predicate.v1 · find's condition on node fields
 
 The condition read by `GET /v1/find?where=`. One language, two evaluators kept equal by the cases in `golden/cases.json`: core_when in
-SQL (core/sql/48-predicate.sql), which find calls, and the worker's evaluator in Python (core/api/automations.py), which it calls
-per event. 56_predicate.py, in the core's checks, runs every case through both.
+SQL (core/sql/reading/conditions.sql), which find calls, and the worker's evaluator in Python (core/api/language/when.py), which it calls
+per event. core/tests/reading/conditions.py runs every case through both.
 
 ## What is in it
 
@@ -35,7 +35,7 @@ At any depth inside a list or an object:
 ## Beside automation.v1
 
 automation.v1 keeps its own op, leaf, path pattern and `when1` to `list3`, and does not refer to this contract. The two share the
-operator list: automation.v1 names 13 (automations.py `OPS`), and find adds past_within and future_within (`FIND_OPS`). A change to
+operator list: automation.v1 names 13 (core/api/language/forms.py `OPS`), and find adds past_within and future_within (`FIND_OPS`). A change to
 the shared 13 is made to both contracts and to `OPS` together.
 
 ## Changing it

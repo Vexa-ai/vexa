@@ -1,8 +1,5 @@
-"""python3 installer/pkg/tests/install_test.py · the install of brain/app's packages, end to end, with no brain.
-
-A fake brain stands in for the core: it answers the install's reads and applies its ops the way write() would. Base, Shell and
-Sample are installed onto it, then everything the compiler and the install must refuse is tried, then the data policy
-is run over records that do and do not fit.
+"""python3 installer/pkg/tests/install_test.py · Base, Shell and Sample, from their folders to what a brain then holds, on the stand-in
+brain (doubles/releases.py); then everything the compiler must refuse.
 """
 import ast
 import json
@@ -14,11 +11,9 @@ from where import FULL as PACKAGES, SAMPLES, used_range
 
 from pkg.compiler import compile_package
 from pkg.disk import folders, from_disk, layers
-from pkg.fits import _shaped, fits
-from pkg.install import plan
 from pkg.load import Refused, load
 from pkg.tools import read_tool, refused_calls
-from fake import FakeBrain
+from in_memory import brain_with, changed, look, put
 
 SOURCES = from_disk(PACKAGES, SAMPLES)
 SHELL_RANGE = used_range("sample", "Shell", PACKAGES)   # the range Sample's package.py declares, never typed here
@@ -42,12 +37,6 @@ def refusal(run):
         return str(e)
 
 
-def install(brain, name, sources=SOURCES, **options):
-    result = plan(name, sources(name), brain, deps=sources, **options)
-    brain.apply(result["ops"])
-    return result
-
-
 def edited(name, *changes):
     """the package sources with one package's package.py changed: each (old, new) replaced once, in order"""
     def sources(folder):
@@ -62,49 +51,39 @@ def edited(name, *changes):
     return sources
 
 
-EVERYONE_ID = "00000000-0000-0000-0000-000000000001"
-
-
 def body_of(brain, key):
-    return json.loads(brain.read(key)["body"])
+    return brain.read(key)
 
 
 # ── Installing Base, Shell and Sample ──────────────────────────────────────────────────────────────────────────────────
 
 BASE_VERSION = load("base", SOURCES("base")).line["version"]
 BASE_NUMBER = (lambda major, minor, patch: major * 10000 + minor * 100 + patch)(*map(int, BASE_VERSION.split(".")))
-brain = FakeBrain()
-base = install(brain, "base")
-check("Base: its Type, Kind, Setup and collection are created, then its release and Installed record",
-      {"type:Installed", "kind:Installed", "setup:base/" + BASE_VERSION, "collection:packages"} <= set(base["report"]["created"])
-      and base["report"]["created"][-2:] == ["release:Base@" + BASE_VERSION, "installed:base"], base["report"]["created"])
-# Which of Base's tools are held is read from the core's source (pkg/tools.py held: mcp.py GENERIC and MCP_OFFER, toolsession.py
-# fill_open and READ_OPS). The core has since learned $open and the reads, and offers only MCP_OFFER of its generic
-# tools, so count, open_by_key, read_many, read_revision, rebuild, search and watch are written; four are still held.
+brain = brain_with()
+base = changed(put(brain, SOURCES, "base"))
+base_release = json.loads(compile_package(SOURCES, "base")["release.json"])
+check("Base: its Type, Kind, Setup and collection are new, then its release and Installed record",
+      {"type:Installed", "kind:Installed", "setup:base/" + BASE_VERSION, "collection:packages"} <= set(base)
+      and list(base)[-2:] == ["release:Base@" + BASE_VERSION, "installed:base"], base)
+# The core offers its own find, walk and whoami in place of a package's, and takes no like_open, which merge needs: those four ride in
+# the release and are not offered.
 BASE_WRITTEN = ["count", "learned_about", "open", "open_by_key", "read_many", "read_revision", "rebuild", "search", "watch"]
-check("Base: the tools the core can run are written; the rest are held: the core could not run them as declared (G20)",
-      [h["tool"] for h in base["report"]["held"]] == ["find", "merge", "walk", "whoami"]
-      and sorted(k for k in base["report"]["created"] if k.startswith("tool:")) == ["tool:base/" + t for t in BASE_WRITTEN],
-      base["report"].get("held"))
-check("Landing: the last op lands the release's Setup on «all»", base["ops"][-1] == {
-    "op": "link", "src": "00000000-0000-0000-0000-000000000001", "dst": brain.sid("setup:base/" + BASE_VERSION), "kind": 110}
-      and base["report"]["landed"] == "setup:base/" + BASE_VERSION)
-check("Landing: the Setup has a name and a numeric version, rising with the release",
-      {k: v for k, v in json.loads(brain.read("setup:base/" + BASE_VERSION)["body"]).items() if k != "owns"} == {"kind": "Setup", "name": "Base", "version": BASE_NUMBER, "kinds": ["Installed", "ViewWords"], "tools": BASE_WRITTEN,
+check("Base: the tools the core can run are written; the rest are held",
+      [h["name"] for h in base_release["held"]] == ["find", "merge", "walk", "whoami"]
+      and sorted(k for k in base if k.startswith("tool:")) == ["tool:base/" + t for t in BASE_WRITTEN], base_release["held"])
+check("Setup: it has a name and a numeric version, rising with the release",
+      {k: v for k, v in body_of(brain, "setup:base/" + BASE_VERSION).items() if k != "owns"} == {"kind": "Setup", "name": "Base", "version": BASE_NUMBER, "kinds": ["Installed", "ViewWords"], "tools": BASE_WRITTEN,
                                                               "holds": [brain.sid("collection:packages")]}
-      and isinstance(json.loads(brain.read("setup:base/" + BASE_VERSION)["body"])["owns"], list))
-check("Sample before Shell is refused", "Sample uses Shell %s, this brain has none" % SHELL_RANGE in (refusal(lambda: plan("sample", SOURCES("sample"),
-                                                                                       brain, deps=SOURCES)) or ""))
-install(brain, "shell")
-sample = install(brain, "sample")
-check("Sample: Story and its tool are created", {"type:Story", "tool:sample/propose_story"} <= set(sample["report"]["created"]))
-check("a second install writes nothing", all(not plan(n, SOURCES(n), brain, deps=SOURCES)["ops"] for n in ("base", "shell", "sample")))
+      and isinstance(body_of(brain, "setup:base/" + BASE_VERSION)["owns"], list), body_of(brain, "setup:base/" + BASE_VERSION))
+check("Sample before Shell is refused", refusal(lambda: look(brain, SOURCES, "sample")) == "Sample uses Shell %s, this brain has none" % SHELL_RANGE)
+put(brain, SOURCES, "shell")
+sample = changed(put(brain, SOURCES, "sample"))
+check("Sample: Story and its tool are new", {"type:Story", "tool:sample/propose_story"} <= set(sample))
+check("a second install changes nothing", not changed(look(brain, SOURCES, "base", "shell", "sample")[1]))
 
 installed = body_of(brain, "installed:base")
-installed_type = body_of(brain, "type:Installed")
 check("Installed: Base itself is Installed, at its release", installed["kind"] == "Installed" and installed["release"] == "Base@" + BASE_VERSION)
-check("Base declares no collection depth: it is a core setting (rule 4)", brain.read("declaration:base/%s/core.depth" % BASE_VERSION) is None)
-check("Installed: the record the install writes fits Base's Installed Type", not fits(installed, installed_type), fits(installed, installed_type))
+check("Base declares no collection depth: it is a core setting", brain.read("declaration:base/%s/core.depth" % BASE_VERSION) is None)
 check("Installed: each package is filed in Packages",
       all((brain.sid("installed:" + n), brain.sid("collection:packages"), "in") in brain.links for n in ("base", "shell", "sample")))
 check("Installed: Sample lists Stories, the Type it draws",
@@ -288,7 +267,7 @@ def hiding(count):
                   b'    label = "Stories"\n    kind = Story\n    view = {"hide": {"field": "state", "among": [' + among + b']}}\n\n\npackage = Package('))
 
 
-check("refused: a view.hide of 17 values, one more than the core takes (core/api/automations.py:198)",
+check("refused: a view.hide of 17 values, one more than the core takes (core/api/language/when.py)",
       refusal(lambda: compile_package(hiding(17), "sample")) == "Sample.StoriesEntry: view.hide has 17 values; the core takes at most 16 conditions",
       refusal(lambda: compile_package(hiding(17), "sample")) or "compiled")
 check("a view.hide of 16 values builds", refusal(lambda: compile_package(hiding(16), "sample")) is None,
@@ -302,140 +281,20 @@ check("refused: a read_from that is no source name", "read_from is a source" in 
 stray = lambda folder: dict(SOURCES(folder), **({"tools/evil.py": b"x"} if folder == "sample" else {}))
 check("refused: a file the package does not name", "does not name" in (refusal(lambda: compile_package(stray, "sample")) or ""))
 other = edited("sample", (b"max=1200", b"max=1100"))
-stamp = plan("sample", other("sample"), brain, deps=other)
-check("stamped at install: the same version line with other contents installs one patch on",
-      stamp["report"]["version"] == "1.0.1" and stamp["ops"], stamp["report"]["version"])
+
+
+def version_of(sources):
+    """(the version Sample would come into force as, whether anything would change)"""
+    (change,), answer = look(brain, sources, "sample")
+    return change.version, bool(answer.changes)
+
+
+check("stamped at install: the same version line with other contents installs one patch on", version_of(other) == ("1.0.1", True), version_of(other))
 older = edited("sample", (b'"Sample", "1.0.0"', b'"Sample", "0.9.0"'))
-again_older = plan("sample", older("sample"), brain, deps=older)
-check("stamped at install: a version line below the installed one, same contents, is the installed release; nothing written",
-      again_older["report"]["version"] == "1.0.0" and not again_older["ops"], (again_older["report"]["version"], len(again_older["ops"])))
+check("stamped at install: a version line below the installed one, same contents, is the installed release; nothing changes",
+      version_of(older) == ("1.0.0", False), version_of(older))
 above = edited("sample", (b'"Sample", "1.0.0"', b'"Sample", "1.2.0"'), (b"max=1200", b"max=1100"))
-check("stamped at install: a declared version above the installed one is kept",
-      plan("sample", above("sample"), brain, deps=above)["report"]["version"] == "1.2.0")
-
-
-# ── The data policy: misfits ────────────────────────────────────────────────────────────────────────────────────────
-
-FITS = {"kind": "Story", "number": "P1", "name": "n", "state": "ruled", "words": [{"text": "t", "on": "2026-12-07"}], "rules": ["r"]}
-OLD = {"kind": "Story", "name": "old", "rule": "r"}
-
-
-def brain_with_stories(*bodies):
-    fake = FakeBrain()
-    install(fake, "base")
-    install(fake, "shell")
-    ids = [fake.add("story:%d" % i, body, changed_by="someone") for i, body in enumerate(bodies)]
-    return fake, ids
-
-
-fake, (good, bad, _) = brain_with_stories(FITS, OLD, dict(FITS, number="P2"))
-message = refusal(lambda: install(fake, "sample")) or ""
-check("1 of 3 records not fitting is past the gate, so the install is refused", "1 of 3" in message, message)
-
-fake.facts[bad] = [{"body": {"kind": "substrate", "stage": "marked for deletion"}, "source": "t", "by": fake.caller}]
-counted = install(fake, "sample")["report"]["compatibility"]["Story"]
-check("a record marked for deletion no longer counts", counted["nodes"] == 2 and counted["misfit"] == 0, counted)
-
-fake, (good, bad) = brain_with_stories(FITS, OLD)
-fake.facts[bad] = [{"body": {"kind": "substrate", "stage": "marked for deletion"}, "source": "an agent", "by": "agent-x"}]
-check("a substrate fact not written by the install counts for nothing",
-      "1 of 2" in (refusal(lambda: install(fake, "sample")) or ""))
-
-fake, (good, bad) = brain_with_stories(FITS, OLD)
-result = install(fake, "sample", accept_misfits=("Story",))
-facts = [op for op in result["ops"] if op["op"] == "fact" and op["node"] == bad]
-check("on approval the misfit gets a substrate fact, with why",
-      len(facts) == 1 and facts[0]["body"]["stage"] == "substrate" and facts[0]["body"]["why"], facts)
-check("and its change grant is taken away", ("someone", bad, "change") not in fake.links)
-check("the fitting record is left alone", ("someone", good, "change") in fake.links and good not in fake.facts)
-check("the report names it", result["report"].get("made_substrate") == [{"node": bad, "kind": "Story"}])
-again = plan("sample", SOURCES("sample"), fake, deps=SOURCES, accept_misfits=("Story",))
-check("a second install marks nothing again", not again["report"].get("made_substrate") and not again["ops"], again["ops"][:2])
-
-substrate_shape = json.loads(base_parts["facts.json"])["substrate"]["shape"]
-written = [f["body"] for f in fake.facts[bad] if f.get("by") == fake.caller]
-not_fitting = [w for body in written for w in _shaped("substrate", {k: v for k, v in body.items() if k != "kind"},
-                                                      {k: v for k, v in substrate_shape.items() if k != "kind"})]
-check("the substrate fact the install writes fits Base's Substrate", written and not not_fitting, not_fitting)
-
-
-# ── The data policy: records no Type owns ───────────────────────────────────────────────────────────────────────────
-
-unowned = FakeBrain()
-orphans = [unowned.add("orphan:%d" % i, {"kind": "Orphan", "name": "o"}) for i in range(3)]
-unowned.links.add(("someone", orphans[0], "change"))
-unowned.add("person:1", {"kind": "Person", "name": "p"})
-unowned.add("story:1", FITS)
-result = install(unowned, "base")
-check("Unowned: no brain-wide count runs; nothing is counted until a kind is accepted", "unowned" not in result["report"], result["report"].get("unowned"))
-check("Unowned: the core's own kinds are never unowned", "Person" not in result["report"].get("unowned", {}))
-check("Unowned: nothing is made substrate without approval", not any(unowned.facts.get(i) for i in orphans))
-install(unowned, "shell")
-result = install(unowned, "sample")
-check("Unowned: a kind a newly installed Type declares is owned", "Story" not in result["report"].get("unowned", {}))
-install(unowned, "base", accept_misfits=("Orphan",))
-check("Unowned: on approval every record of the kind is made substrate, with why", all(
-    unowned.facts.get(i) and unowned.facts[i][-1]["body"] == {"kind": "substrate", "stage": "substrate",
-                                                               "why": ["no installed Type declares Orphan"]} for i in orphans))
-check("Unowned: and its change grants are taken away", ("someone", orphans[0], "change") not in unowned.links)
-again = plan("base", SOURCES("base"), unowned, deps=SOURCES, accept_misfits=("Orphan",))
-check("Unowned: a record already substrate is not marked again", not any(op["op"] == "fact" for op in again["ops"]))
-
-
-# ── The data policy: substrate moves along, one stage per install ─────────────────────────────────────────────────
-
-SUPERSEDES, ABOUT = 113, 103          # Base's link kinds
-
-
-def stages(brain, record_id):
-    return [f["body"]["stage"] for f in brain.facts.get(record_id, []) if f["body"].get("kind") == "substrate"]
-
-
-fake, (good, old) = brain_with_stories(FITS, OLD)
-install(fake, "sample", accept_misfits=("Story",))
-check("Advance: a misfit nobody rebuilt stays substrate", stages(fake, old) == ["substrate"]
-      and not plan("sample", SOURCES("sample"), fake, deps=SOURCES)["ops"])
-check("Advance: a record already substrate no longer counts toward the gate",
-      plan("sample", SOURCES("sample"), fake, deps=SOURCES)["report"]["compatibility"]["Story"]["nodes"] == 1)
-
-forged = fake.add("policy:forged", OLD)
-fake.facts[forged] = [{"body": {"kind": "substrate", "stage": "substrate"}, "source": "t", "by": fake.caller}]
-fake.links.add((forged, old, SUPERSEDES))
-install(fake, "sample")
-check("Advance: a successor that is itself substrate does not count", stages(fake, old) == ["substrate"])
-
-rebuilt = fake.add("policy:rebuilt", dict(FITS, number="P3"))          # what Base's Rebuild tool writes: a new record ...
-fake.links.add((rebuilt, old, SUPERSEDES))                              # ... that supersedes the old one
-fake.links.add((good, old, ABOUT))                                      # and a record that still points at the old one
-result = install(fake, "sample")
-check("Advance: a live record supersedes it, so it is elaborated", stages(fake, old) == ["substrate", "elaborated"]
-      and result["report"].get("elaborated") == [old], stages(fake, old))
-check("Advance: and says by what", fake.facts[old][-1]["body"]["why"] == ["superseded by " + rebuilt])
-check("Advance: one stage per install: not marked in the same install", "marked for deletion" not in stages(fake, old))
-
-result = install(fake, "sample")
-check("Advance: still linked to by another record, so not marked", stages(fake, old) == ["substrate", "elaborated"]
-      and result["report"].get("still_read") == [{"node": old, "by": [good]}], result["report"].get("still_read"))
-
-fake.links.discard((good, old, ABOUT))
-result = install(fake, "sample")
-check("Advance: nothing but its successors links to it, so it is marked for deletion",
-      stages(fake, old) == ["substrate", "elaborated", "marked for deletion"] and result["report"].get("marked_for_deletion") == [old])
-check("Advance: the record itself is never edited or erased", fake.records[old]["rev"] == 1 and old in fake.records)
-check("Advance: once marked, nothing more is written", not plan("sample", SOURCES("sample"), fake, deps=SOURCES)["ops"])
-
-written = [f["body"] for f in fake.facts[old]]
-not_fitting = [w for body in written for w in _shaped("substrate", {k: v for k, v in body.items() if k != "kind"},
-                                                      {k: v for k, v in substrate_shape.items() if k != "kind"})]
-check("Advance: every stage's fact fits Base's Substrate", not not_fitting, not_fitting)
-
-orphan_brain = FakeBrain()
-orphan = orphan_brain.add("orphan:1", {"kind": "Orphan", "name": "o"})
-install(orphan_brain, "base", accept_misfits=("Orphan",))
-successor = orphan_brain.add("rebuilt:1", {"kind": "Installed", "package": "x", "release": "x@1", "version": "1", "digest": "d"})
-orphan_brain.links.add((successor, orphan, SUPERSEDES))
-install(orphan_brain, "base", accept_misfits=("Orphan",))
-check("Advance: an approved unowned record moves along the same way", stages(orphan_brain, orphan) == ["substrate", "elaborated"])
+check("stamped at install: a declared version above the installed one is kept", version_of(above) == ("1.2.0", True), version_of(above))
 
 
 # ── Navigation: each folder's number is its layer ────────────────────────────────────────────────────────────────────────
@@ -445,7 +304,7 @@ check("Layers: every folder's number is its layer: one more than the highest it 
 ON_DISK = sorted(d for root in (PACKAGES, SAMPLES) for d in os.listdir(root) if os.path.isfile(os.path.join(root, d, "package.py")))
 check("Layers: every package folder on disk is read, Base 0 and Shell and Feed 1 among them",
       sorted(os.path.basename(f) for f in folders(PACKAGES, SAMPLES).values()) == ON_DISK
-      and {"0_base", "1_feed", "1_shell", "2_sample"} <= set(ON_DISK), ON_DISK)
+      and {"0_base", "feed", "1_shell", "sample"} <= set(ON_DISK), ON_DISK)
 
 
 # ── a package of the folder uses only packages of the folder ─────────────────────────────────────────────────────────
@@ -456,11 +315,7 @@ outside = {name: [u for u in load(name, SOURCES(name)).line.get("uses") or {} if
 check("a package of the folder uses only packages of the folder", not any(outside.values()), outside)
 
 
-from pkg import census
-check("a record with no kind is never unowned", census.unowned_counts({None: 3, "Card": 2}, set()) == {"Card": 2})
-
-
-# ──: what a read tool may not say, refused when the package is read ─────────────────────────────────────────────
+# ── What a read tool may not say, refused when the package is read ─────────────────────────────────────────────
 from pkg.load import Refused
 from pkg.tools import read_tool
 
@@ -483,54 +338,7 @@ for label, steps, says in [
     ("find in a tool that writes", "[do.find(kind=arg.x), do.fact(on=arg.x, body={})]", "reads or writes"),
 ]:
     why = tool_refused('class T(Tool):\n    """t"""\n    x = Field(max=10, required=True)\n    steps = %s\n' % steps)
-    check("refused when read (O1/O2): " + label, why is not None and says in why, why)
+    check("refused when read: " + label, why is not None and says in why, why)
 
-
-# ── Automations: filed in their release's Setup, moved on upgrade (S4: the worker runs what a live Setup holds) ───────────────
-
-feed_brain = FakeBrain()
-for n in ("base", "shell"):
-    install(feed_brain, n)
-FEED_VERSION = load("feed", SOURCES("feed")).line["version"]
-feed_setup = feed_brain.sid("setup:feed/" + FEED_VERSION)
-feed_automations = sorted(k for k in plan("feed", SOURCES("feed"), feed_brain, deps=SOURCES)["report"]["created"]
-                          if k.startswith("automation:"))
-feed = install(feed_brain, "feed")
-node_order = [op["key"] for op in feed["ops"] if op["op"] == "node"]
-check("Automations: a first install files each in its release's Setup, written after the Setup", len(feed_automations) == 2 and all(
-    {"op": "link", "src": feed_brain.sid(k), "dst": feed_setup, "kind": "in"} in feed["ops"]
-    and node_order.index("setup:feed/" + FEED_VERSION) < node_order.index(k) for k in feed_automations), feed_automations)
-check("Automations: the Setup lands after they are filed in it",
-      feed["ops"][-1] == {"op": "link", "src": EVERYONE_ID, "dst": feed_setup, "kind": 110})
-
-for k in feed_automations:                     # as installed before this change: in no Setup
-    feed_brain.links.discard((feed_brain.sid(k), feed_setup, "in"))
-again = plan("feed", SOURCES("feed"), feed_brain, deps=SOURCES)
-check("Automations: a reinstall files the ones already there, and writes nothing else",
-      sorted(again["ops"], key=json.dumps) == sorted(({"op": "link", "src": feed_brain.sid(k), "dst": feed_setup, "kind": "in"}
-                                                      for k in feed_automations), key=json.dumps), again["ops"])
-feed_brain.apply(again["ops"])
-
-NEXT_VERSION = FEED_VERSION.rsplit(".", 1)[0] + "." + str(int(FEED_VERSION.rsplit(".", 1)[1]) + 1)
-def bumped(folder):
-    """Feed one patch on: the same package, a newer release"""
-    files = SOURCES(folder)
-    if folder != "feed":
-        return files
-    source = files["package.py"]
-    text = source.decode() if isinstance(source, bytes) else source
-    old = '"Feed", "%s"' % FEED_VERSION
-    assert old in text, old
-    return dict(files, **{"package.py": text.replace(old, '"Feed", "%s"' % NEXT_VERSION, 1).encode()})
-
-
-
-upgrade = install(feed_brain, "feed", bumped)
-next_setup = feed_brain.sid("setup:feed/" + NEXT_VERSION)
-check("Automations: an upgrade moves each to the new Setup: filed there, taken out of the old",
-      all((feed_brain.sid(k), next_setup, "in") in feed_brain.links and (feed_brain.sid(k), feed_setup, "in") not in feed_brain.links
-          for k in feed_automations) and sorted(upgrade["report"].get("moved_automations", [])) == feed_automations,
-      upgrade["report"].get("moved_automations"))
-check("Automations: after the upgrade, a second install writes nothing", not plan("feed", bumped("feed"), feed_brain, deps=bumped)["ops"])
 
 sys.exit(1 if failures else 0)

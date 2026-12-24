@@ -1,0 +1,26 @@
+{
+  "title": "a window tallied from a count of minutes on a variant",
+  "schema": "automation.schema.json",
+  "verdict": "accept",
+  "value": {
+    "kind": "Automation",
+    "name": "tally a window",
+    "run_as": "11111111-1111-4111-8111-111111111111",
+    "scope": "33333333-3333-4333-8333-333333333333",
+    "trigger": {"on": "fact", "kind": "Connection", "fact_kind": "hook"},
+    "steps": [
+      {
+        "action": "tally",
+        "on": {
+          "key": {"copy": "fact.body.run.id"},
+          "space": "11111111-1111-4111-8111-111111111111",
+          "prefix": "entry"
+        },
+        "table": "22222222-2222-4222-8222-222222222222",
+        "minutes": {"copy": "fact.body.minutes"},
+        "variant": "window",
+        "inputs": {"who": {"copy": "fact.body.who"}}
+      }
+    ]
+  }
+}

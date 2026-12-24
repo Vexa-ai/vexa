@@ -48,7 +48,7 @@ auto-join block list), `meetingApi.transcriptionLanguage` / `meetingApi.transcri
 - **Generated at install.** The gateway's identity keypair (`templates/keys/gateway-signing.yaml`): the Ed25519
   private key in the `identity-signing-key` Secret, mounted by the gateway alone, and the public key in
   the `identity-public-key` ConfigMap, derived from it on every render and mounted by
-  meeting-api and the credential broker, which verify and cannot sign. The Secret is read back on every
+  meeting-api, which verifies and cannot sign. The Secret is read back on every
   upgrade and kept through an uninstall; set `identity.signingKey` to supply your own (required when
   rendering with `helm template`). `VEXA_MCP_DELEGATION_SECRET` (the key admin-api verifies
   delegation tokens with) is generated into the chart Secret; set `secrets.mcpDelegationSecret` to supply

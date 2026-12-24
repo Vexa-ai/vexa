@@ -9,11 +9,13 @@
 set -uo pipefail
 cd "$(dirname "$0")/../../.."
 PREV=46c4192d8372     # the core at schema step 18
+# the schema step of a tree: the last line of its ledger, or the file an older tree keeps it in
+seq_of() { if [ -f "$1/core/sql/steps/ledger" ]; then tail -1 "$1/core/sql/steps/ledger" | cut -d" " -f1; else cat "$1/deploy/SCHEMA_SEQ"; fi; }
 # repo split: this tree is brain/ of the repository; a commit from before the split holds it at its top
 arch() { T=$(git rev-parse --show-toplevel); if git -C "$T" cat-file -e "$1:open" 2>/dev/null; then r="$1:open"; else r="$1^{tree}"; fi; shift; git -C "$T" archive "$r" "$@"; }
-if [ "${1:-}" = snap ]; then D=${2:?dir}; rm -rf "$D"; mkdir -p "$D"; arch $PREV | tar -x -C "$D"; echo "snap: step $(cat "$D/deploy/SCHEMA_SEQ") = $PREV"; exit 0; fi
+if [ "${1:-}" = snap ]; then D=${2:?dir}; rm -rf "$D"; mkdir -p "$D"; arch $PREV | tar -x -C "$D"; echo "snap: step $(seq_of "$D") = $PREV"; exit 0; fi
 [ "${1:-}" = run ] || { sed -n 2,8p "$0"; exit 2; }
-OLD=$(cd "${2:?dir}" && pwd); SEQ=$(cat shared/deploy/SCHEMA_SEQ); OUT=results/deploy; mkdir -p $OUT; LOG=$OUT/nsucheck.log; : > $LOG
+OLD=$(cd "${2:?dir}" && pwd); SEQ=$(tail -1 core/sql/steps/ledger | cut -d' ' -f1); OUT=results/deploy; mkdir -p $OUT; LOG=$OUT/nsucheck.log; : > $LOG
 N=nsu-$(date -u +%H%M%S)-$$; TTL=${NSUCHECK_TTL:-1800}; bad=0
 P=$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n'); AP=$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n'); VP=$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')
 say() { echo "nsucheck: $*" | tee -a $LOG; }
@@ -21,9 +23,9 @@ ok() { if [ "$1" = 0 ]; then say "ok   $2"; else say "FAIL $2"; bad=1; fi; }
 cleanup() { docker rm -f $N-pg $N-api >/dev/null 2>&1; docker rmi $N:old $N:new >/dev/null 2>&1; }
 trap cleanup EXIT
 nohup sh -c "sleep $TTL; docker rm -f $N-pg $N-api; docker rmi $N:old $N:new" >/dev/null 2>&1 &
-[ "$(cat $OLD/deploy/SCHEMA_SEQ)" = $((SEQ - 1)) ] || { say "FAIL the snapshot is step $(cat $OLD/deploy/SCHEMA_SEQ), this tree $SEQ"; exit 1; }
+[ "$(seq_of "$OLD")" = $((SEQ - 1)) ] || { say "FAIL the snapshot is step $(seq_of "$OLD"), this tree $SEQ"; exit 1; }
 docker build -q --memory 2g -f $OLD/deploy/Dockerfile --build-arg BRAIN_BUILD=$N-old -t $N:old $OLD >/dev/null || { say "FAIL image of step $((SEQ-1))"; exit 1; }
-docker build -q --memory 2g -f shared/deploy/Dockerfile --build-arg BRAIN_BUILD=$N-new -t $N:new . >/dev/null || { say "FAIL image of step $SEQ"; exit 1; }
+docker build -q --memory 2g -f core/Dockerfile --build-arg BRAIN_BUILD=$N-new -t $N:new . >/dev/null || { say "FAIL image of step $SEQ"; exit 1; }
 docker run -d --name $N-pg --cpus 1 --memory 1g --memory-swap 1g -e POSTGRES_PASSWORD=$P ${PGIMAGE:-postgres:17.12} >/dev/null
 for i in $(seq 60); do docker exec $N-pg pg_isready -U postgres -q 2>/dev/null && break; sleep 1; done; sleep 2
 for i in $(seq 30); do docker exec $N-pg psql -U postgres -Atqc "select 1" >/dev/null 2>&1 && break; sleep 1; done
@@ -50,7 +52,7 @@ o=$(docker run --rm --cpus 0.5 --memory 256m -e VERIFY_DSN="host=$IP dbname=stat
 s=$(AQ -c "SELECT rolsuper FROM pg_roles WHERE rolname='akm'"); ok $([ "$s" = f ] && echo 0 || echo 1) "the admin is not a superuser ($s)"
 m=$(AQ -c "SELECT count(*) FROM pg_auth_members m JOIN pg_roles u ON u.oid=m.member WHERE u.rolname IN ('core_app','core_verify')"); ok $([ "$m" = 0 ] && echo 0 || echo 1) "core_app and core_verify hold no role ($m)"
 c=$(AQ -c "SELECT string_agg(r.rolname, ',') FROM pg_roles r WHERE r.rolcanlogin AND has_database_privilege(r.oid, 'state', 'CREATE') AND NOT r.rolsuper"); ok $([ -z "$c" ] && echo 0 || echo 1) "no non-superuser login may CREATE in the database (${c:-none})"
-TMP=$(mktemp -d); chmod 777 $TMP; docker run --rm --cpus 0.5 --memory 256m -v $TMP:/k --entrypoint python $N:new core/api/testsigner.py keygen /k >/dev/null
+TMP=$(mktemp -d); chmod 777 $TMP; docker run --rm --cpus 0.5 --memory 256m -v $TMP:/k --entrypoint python $N:new -m core.api.request.caller_tokens keygen /k >/dev/null
 docker run -d --name $N-api --cpus 1 --memory 512m -v $TMP/signer.pub:/keys/signer.pub:ro -e BRAIN_PUBKEY=/keys/signer.pub \
   -e BRAIN_DSN="host=$IP dbname=state user=core_app password=$AP" $N:new api >/dev/null
 AIP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' $N-api); rz=""

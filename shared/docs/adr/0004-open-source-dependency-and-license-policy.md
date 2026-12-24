@@ -38,7 +38,7 @@ operator-supplied rule, the same rule that admits the proprietary SDK: Vexa neve
 **One interim exception (2026-12-23).** The brain state core moved into this repository unchanged, and its
 image installs `psycopg`, `psycopg-binary` and `psycopg-pool`, all `LGPL-3.0-only`. An
 `interimCategoryX` row in `license-exceptions.json` admits each at one exact version, in
-`core/brain/deploy/Dockerfile` only, until a permissively licensed driver replaces them and the rows go.
+`brain/core/Dockerfile` only, until a permissively licensed driver replaces them and the rows go.
 No other package, version or image is admitted: for everything else Category X stays forbidden.
 
 **Enforcement — `gate:licenses`:** scan the full resolved tree against the allowlist. The npm side uses

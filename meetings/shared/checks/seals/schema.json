@@ -1,5 +1,5 @@
 {
-  "meetings/credential-broker/src/credential_broker/metadata.py": {
+  "broker/vexa_broker/store/metadata.py": {
     "assertion_nonces": {
       "expires": "REAL",
       "nonce": "TEXT PRIMARY KEY"
@@ -50,6 +50,32 @@
       "connection": "TEXT NOT NULL",
       "created": "REAL NOT NULL",
       "draft_id": "TEXT PRIMARY KEY"
+    },
+    "hook_events": {
+      "body": "TEXT",
+      "event_id": "TEXT",
+      "hook": "TEXT",
+      "received": "REAL",
+      "seq": "INTEGER PRIMARY KEY",
+      "size": "INTEGER NOT NULL DEFAULT 0"
+    },
+    "hook_facts": {
+      "attempts": "INTEGER NOT NULL DEFAULT 0",
+      "event_id": "TEXT NOT NULL PRIMARY KEY",
+      "hook": "TEXT NOT NULL PRIMARY KEY",
+      "next_try": "REAL NOT NULL DEFAULT 0",
+      "queued": "REAL NOT NULL",
+      "state": "TEXT NOT NULL DEFAULT 'pending'"
+    },
+    "hooks": {
+      "actor": "TEXT",
+      "connection": "TEXT NOT NULL DEFAULT ''",
+      "created": "REAL",
+      "id": "TEXT PRIMARY KEY",
+      "label": "TEXT",
+      "pruned_max_seq": "INTEGER NOT NULL DEFAULT 0",
+      "revoked": "REAL DEFAULT 0",
+      "scheme": "TEXT"
     },
     "oauth_states": {
       "actor": "TEXT",

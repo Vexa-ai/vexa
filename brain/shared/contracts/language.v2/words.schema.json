@@ -1,0 +1,383 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.test/contracts/language.v2/words.schema.json",
+  "title": "words · the shared words of the language",
+  "description": "Every word more than one part of the language uses, defined once. The other files of this folder point here.",
+  "$defs": {
+    "uuid": {
+      "description": "The id of a record.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "seed": {
+      "description": "A record a package ships, by its seed name; the Installer puts the id in its place.",
+      "type": "string",
+      "pattern": "^@seed:[a-z0-9][a-z0-9:_.-]{0,127}$"
+    },
+    "name": {
+      "description": "The name of a connection, a call, a model role or a tool.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$"
+    },
+    "fieldname": {
+      "description": "A field of a record's body, or a kind of fact.",
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"
+    },
+    "kindname": {"description": "The kind of a record.", "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$"},
+    "accountkey": {
+      "description": "One of the collections every person has, by its short name.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+    },
+    "argname": {
+      "description": "The name of an argument sent to a service; a cookie or a browser session is never one.",
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_.-]{0,63}$",
+      "not": {"pattern": "[Cc][Oo][Oo][Kk][Ii][Ee]|[Ss][Ee][Ss][Ss][Ii][Oo][Nn]"}
+    },
+    "path": {
+      "description": "A field of what a run can see: the record, its body before the change, the fact that fired it, the last answer, the failure, who fired it, what a repeated step is on, or the result an earlier step saved.",
+      "type": "string",
+      "pattern": "^(record|prev|fact|answer|failure|trigger|each|steps)(\\.[A-Za-z_][A-Za-z0-9_]{0,63}){1,6}$"
+    },
+    "bodypath": {
+      "description": "A field inside one record's body.",
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}(\\.[A-Za-z_][A-Za-z0-9_]{0,63}){0,5}$"
+    },
+    "itempath": {
+      "description": "A field inside one item of an outside answer.",
+      "type": "string",
+      "pattern": "^[A-Za-z_$][A-Za-z0-9_$-]{0,63}(\\.[A-Za-z_$][A-Za-z0-9_$-]{0,63}){0,7}$"
+    },
+    "zone": {
+      "description": "A zone of the zone database, by its name.",
+      "type": "string",
+      "pattern": "^[A-Z][A-Za-z0-9_+-]{0,31}(/[A-Z][A-Za-z0-9_+-]{0,31}){0,2}$"
+    },
+    "clocktime": {"description": "A local time of day.", "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"},
+    "scalar": {"description": "One plain value.", "type": ["string", "number", "boolean", "null"]},
+    "short_scalar": {
+      "description": "One plain value, a text of at most 120 characters.",
+      "anyOf": [{"type": "string", "maxLength": 120}, {"type": ["number", "boolean", "null"]}]
+    },
+    "op_call": {
+      "description": "One operation and how many arguments it takes. This is the whole list; who uses it says what the arguments may be.",
+      "type": "object",
+      "required": ["op", "args"],
+      "additionalProperties": false,
+      "properties": {"op": {"type": "string"}, "args": {"type": "array"}},
+      "anyOf": [
+        {
+          "properties": {
+            "op": {
+              "enum": [
+                "abs",
+                "avg",
+                "compact",
+                "count",
+                "count_distinct",
+                "dec",
+                "dec_int",
+                "email_domain",
+                "epoch",
+                "first",
+                "flatten",
+                "is_null",
+                "keys",
+                "last",
+                "len",
+                "lower",
+                "max_of",
+                "min_of",
+                "not",
+                "now_plus",
+                "reverse",
+                "sort",
+                "sum",
+                "time_of",
+                "to_bool",
+                "to_int",
+                "to_text",
+                "trim",
+                "type_of",
+                "unique",
+                "upper",
+                "url_host",
+                "var"
+              ]
+            },
+            "args": {"minItems": 1, "maxItems": 1}
+          }
+        },
+        {
+          "properties": {"op": {"enum": ["coalesce", "concat", "list"]}, "args": {"minItems": 1, "maxItems": 63}}
+        },
+        {
+          "properties": {
+            "op": {
+              "enum": [
+                "at",
+                "contains",
+                "count_by",
+                "dec_cmp",
+                "dec_round",
+                "dec_sub",
+                "div",
+                "ends_with",
+                "eq",
+                "ge",
+                "group_count",
+                "gt",
+                "has",
+                "in",
+                "index_of",
+                "join",
+                "latest_by",
+                "le",
+                "local_clock",
+                "local_day",
+                "lt",
+                "max_by",
+                "min_by",
+                "mod",
+                "ne",
+                "null_if",
+                "pluck",
+                "split",
+                "starts_with",
+                "sub",
+                "sum_by",
+                "time_add",
+                "time_add_months",
+                "time_diff",
+                "time_part",
+                "time_trunc"
+              ]
+            },
+            "args": {"minItems": 2, "maxItems": 2}
+          }
+        },
+        {
+          "properties": {"op": {"enum": ["slice"]}, "args": {"minItems": 2, "maxItems": 3}}
+        },
+        {
+          "properties": {
+            "op": {"enum": ["add", "and", "dec_add", "dec_mul", "max", "merge", "min", "mul", "or"]},
+            "args": {"minItems": 2, "maxItems": 63}
+          }
+        },
+        {
+          "properties": {
+            "op": {
+              "enum": ["all", "any", "clamp", "dec_div", "filter", "if", "let", "local_time", "map", "pad_left", "replace", "sort_by"]
+            },
+            "args": {"minItems": 3, "maxItems": 3}
+          }
+        },
+        {
+          "properties": {"op": {"enum": ["case"]}, "args": {"minItems": 3, "maxItems": 63}}
+        },
+        {
+          "properties": {
+            "op": {"const": "field"},
+            "args": {
+              "minItems": 2,
+              "maxItems": 2,
+              "prefixItems": [
+                true,
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_$][A-Za-z0-9_$-]{0,63}(\\.[A-Za-z_$][A-Za-z0-9_$-]{0,63}){0,7}$"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "properties": {"op": {"const": "get"}, "args": {"minItems": 1, "maxItems": 1}}
+        }
+      ]
+    },
+    "op_tree": {
+      "description": "An operation over values of a run.",
+      "allOf": [{"$ref": "#/$defs/op_call"}],
+      "properties": {"args": {"items": {"$ref": "#/$defs/value"}}},
+      "if": {"properties": {"op": {"const": "get"}}},
+      "then": {
+        "properties": {"args": {"items": {"$ref": "#/$defs/path"}}}
+      }
+    },
+    "literal": {
+      "description": "A value as it stands: neither a copy nor an operation.",
+      "not": {"anyOf": [{"type": "object", "required": ["copy"]}, {"type": "object", "required": ["op", "args"], "maxProperties": 2}]}
+    },
+    "copy": {
+      "description": "A value read from a run, whole or read one fixed way.",
+      "anyOf": [
+        {"type": "object", "required": ["copy"], "additionalProperties": false, "properties": {"copy": {"$ref": "#/$defs/path"}}},
+        {"type": "object", "required": ["copy"], "additionalProperties": false, "properties": {"copy": {"const": "node"}}},
+        {
+          "type": "object",
+          "required": ["copy", "as"],
+          "additionalProperties": false,
+          "properties": {"copy": {"$ref": "#/$defs/path"}, "as": {"enum": ["epoch_ms", "at_host"]}}
+        },
+        {
+          "type": "object",
+          "required": ["copy", "as", "hosts"],
+          "additionalProperties": false,
+          "properties": {
+            "copy": {"$ref": "#/$defs/path"},
+            "as": {"const": "link"},
+            "hosts": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 8,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?){1,8}$"
+              }
+            },
+            "path_prefix": {"type": "string", "pattern": "^/[A-Za-z0-9._~/-]{0,99}$"}
+          }
+        }
+      ]
+    },
+    "times": {
+      "description": "A number multiplied by a power of ten.",
+      "type": "object",
+      "required": ["copy", "times"],
+      "additionalProperties": false,
+      "properties": {
+        "copy": {"$ref": "#/$defs/path"},
+        "times": {"enum": [10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000, 1000000000]}
+      }
+    },
+    "multiplied": {
+      "description": "A number multiplied by up to three others, or divided by a whole number.",
+      "type": "object",
+      "required": ["copy"],
+      "additionalProperties": false,
+      "anyOf": [{"required": ["by"]}, {"required": ["per"]}],
+      "properties": {
+        "copy": {"$ref": "#/$defs/path"},
+        "by": {"type": "array", "maxItems": 3, "items": {"$ref": "#/$defs/path"}},
+        "times": {"enum": [10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000, 1000000000]},
+        "per": {"type": "integer", "minimum": 1, "maximum": 1000000}
+      }
+    },
+    "new": {
+      "description": "A new id, the same for every use of one name in a run.",
+      "type": "object",
+      "required": ["new"],
+      "additionalProperties": false,
+      "properties": {"new": {"const": "uuid"}, "name": {"$ref": "#/$defs/fieldname"}}
+    },
+    "now": {
+      "description": "The time of the run, or that time some days or minutes ahead.",
+      "type": "object",
+      "required": ["now"],
+      "additionalProperties": false,
+      "properties": {
+        "now": {"const": "time"},
+        "plus_days": {"type": "integer", "minimum": 1},
+        "plus_minutes": {"type": "integer", "minimum": 1}
+      },
+      "not": {"required": ["plus_days", "plus_minutes"]}
+    },
+    "period": {
+      "description": "The start of the schedule's slot, as a key.",
+      "type": "object",
+      "required": ["period"],
+      "additionalProperties": false,
+      "properties": {
+        "period": {"const": true},
+        "prefix": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"}
+      }
+    },
+    "period_like": {
+      "description": "Anything written as a period, so that it is refused where a period has no meaning.",
+      "type": "object",
+      "required": ["period"],
+      "properties": {"period": {"const": true}},
+      "propertyNames": {"enum": ["period", "prefix"]}
+    },
+    "value": {
+      "description": "Any value a step may write.",
+      "not": {"$ref": "#/$defs/period_like"},
+      "anyOf": [
+        {"$ref": "#/$defs/copy"},
+        {"$ref": "#/$defs/times"},
+        {"$ref": "#/$defs/multiplied"},
+        {"$ref": "#/$defs/new"},
+        {"$ref": "#/$defs/now"},
+        {"$ref": "#/$defs/op_tree"},
+        {"$ref": "#/$defs/literal"}
+      ]
+    },
+    "fields": {
+      "description": "The fields a step writes.",
+      "type": "object",
+      "maxProperties": 32,
+      "propertyNames": {"$ref": "#/$defs/fieldname"},
+      "additionalProperties": {"$ref": "#/$defs/value"}
+    },
+    "keyed": {
+      "description": "A record found by its key in a collection, and through one link of it when `via` is given.",
+      "type": "object",
+      "required": ["key", "space", "prefix"],
+      "additionalProperties": false,
+      "properties": {
+        "key": {"$ref": "#/$defs/value"},
+        "prefix": {"$ref": "#/$defs/fieldname"},
+        "via": {"$ref": "#/$defs/fieldname"},
+        "by": {"$ref": "#/$defs/uuid"},
+        "space": {
+          "anyOf": [
+            {"const": "record"},
+            {"$ref": "#/$defs/copy"},
+            {"$ref": "#/$defs/seed"},
+            {"$ref": "#/$defs/uuid"}
+          ]
+        }
+      },
+      "dependentRequired": {"by": ["via"]}
+    },
+    "target": {
+      "description": "The record a step works on.",
+      "anyOf": [
+        {"const": "record"},
+        {"$ref": "#/$defs/copy"},
+        {"$ref": "#/$defs/seed"},
+        {"$ref": "#/$defs/uuid"},
+        {"$ref": "#/$defs/keyed"}
+      ]
+    },
+    "source_copy": {
+      "description": "A copy that names a person, a connection or a call: never from a repeated step's member or an earlier step's result.",
+      "allOf": [
+        {"$ref": "#/$defs/copy"},
+        {"properties": {"copy": {"not": {"pattern": "^(each|steps)\\."}}}}
+      ]
+    },
+    "account": {
+      "description": "A person's own collection, open while their Grant on that connection is good.",
+      "type": "object",
+      "required": ["account", "of", "grant"],
+      "additionalProperties": false,
+      "properties": {
+        "account": {"$ref": "#/$defs/accountkey"},
+        "of": {
+          "anyOf": [
+            {"$ref": "#/$defs/source_copy"},
+            {"allOf": [{"$ref": "#/$defs/keyed"}, {"required": ["via", "by"]}]}
+          ]
+        },
+        "grant": {"$ref": "#/$defs/name"}
+      }
+    }
+  }
+}

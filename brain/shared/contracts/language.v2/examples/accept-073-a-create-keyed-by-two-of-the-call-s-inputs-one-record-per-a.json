@@ -1,0 +1,6 @@
+{
+  "title": "a create keyed by two of the call's inputs: one record per (a, b)",
+  "schema": "tool.schema.json#/$defs/step",
+  "verdict": "accept",
+  "value": {"op": "node", "as": "c", "key": {"args": ["a", "b"]}, "body": {"kind": "Thing", "says": {"$in": "says"}}}
+}

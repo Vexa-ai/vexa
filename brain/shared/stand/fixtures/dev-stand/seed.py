@@ -12,16 +12,17 @@ Order on a fresh stand: $PKG_SEED/load.py --out results/seed.json, then this.
 Then the packages that declare what brain-api serves, installed as a deployment installs them (schema step 54): since core 7.6
 the server reads /panel from the declarations landed on "all" (web.shell, core_declarations()) alone, so
 a stand seeded by the loader alone answers 404 on every /panel path (the loader no longer seeds the old shell:paths copy). Base and the
-Shell ($PKG_PACKAGES/0_base, 1_shell) go in through pkg.hot.everything (pkg install --all), the same compile, plan, batch and landing as `python3 -m pkg
-install`, as the operator; the Shell's install lands web.shell. A second run plans nothing and writes nothing.
+Shell ($PKG_PACKAGES/base, shell) and the stand's own package go in with one request, the one `python3 -m pkg install` sends, as the
+operator; the Shell's release declares web.shell. A second run changes nothing and writes nothing.
 """
-import json, os, sys, uuid
+import json, os, sys, urllib.parse, uuid
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
-sys.path.insert(0, os.path.join(ROOT, "core", "api"))
+sys.path.insert(0, ROOT)                                                             # core
 sys.path.insert(0, os.path.join(ROOT, "installer"))                                   # pkg (corepath, and the installer below)
+from pkg import install, read, send
 from pkg.corepath import packages_root, seed_root
 sys.path.insert(0, seed_root())                            # the stand seed's loader (PKG_SEED)
-from client import call, token, API
+from core.tests.client import call, token, API
 import load as seeds
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from people import STAND_BROKER, dev_people
@@ -31,24 +32,27 @@ INSTALL = ("base", "shell")   # the Shell declares web.shell (the /panel files);
 STAND = os.path.join(os.path.dirname(os.path.abspath(__file__)), "packages")   # STAND ONLY packages (packages/1_stand): never on a real deployment
 
 
+def is_stand(origin):
+    """a stand is on this machine (localhost, 127.0.0.1, ::1, *.localhost, *.test) or is exactly the origin its launcher exported as
+    VEXA_STAND_ORIGIN. Never vexa.ai or a host under it, whatever is exported: those are real brains."""
+    host, named = (urllib.parse.urlsplit(origin).hostname or "").lower().rstrip("."), os.environ.get("VEXA_STAND_ORIGIN", "").strip()
+    if host == "vexa.ai" or host.endswith(".vexa.ai"): return False
+    return host in ("localhost", "127.0.0.1", "::1") or host.endswith((".localhost", ".test")) or bool(named) and send.same_origin(origin, named)
+
+
 def install_packages():
-    """Base and the Shell from $PKG_PACKAGES through the real install (pkg.hot.everything, pkg install --all: plan, one batch, the landing on "all",
-    plan again), as the operator. Refused or not landed -> the seed fails: a stand with no web.shell serves no /panel."""
-    sys.path.insert(0, os.path.join(ROOT, "installer"))
-    from pkg import wire
-    from pkg.hot import everything
-    from pkg.__main__ import install
-    # everything() refuses an API that is not a stand (loopback, *.localhost, *.test) unless the stand's launcher exported
-    # VEXA_STAND_ORIGIN for it: never set here, or pointing this script at a real brain would mark that brain a stand
-    done = everything(wire.origin_of(API), packages_root(), token(seeds.OP), only=INSTALL, stand=True)
-    bad = [d for d in done if not d.get("ok")]
-    if len(done) != len(INSTALL) or bad: raise SystemExit("seed: package install failed: %s" % json.dumps(bad or done))
-    print("packages installed as production installs them:", ", ".join("%s %s" % (d["package"], d["version"]) for d in done))
-    # the stand's own: the fixed answers a real deployment's broker gives (GET /api/connections), Base read from $PKG_PACKAGES
-    client = wire.Mcp(wire.origin_of(API), token(seeds.OP)).open()
-    stand = install(client, [STAND, packages_root()], "stand", land=True)
-    if not stand.get("ok"): raise SystemExit("seed: stand package install failed: %s" % json.dumps(stand))
-    print("stand package installed:", stand["package"], stand["version"])
+    """Base and the Shell from $PKG_PACKAGES and the stand's own package (the fixed answers a real deployment's broker gives, GET
+    /api/connections), in one request as the operator. Refused -> the seed fails: a stand with no web.shell serves no /panel.
+    An API that is no stand is refused before any call: the stand's own package would give a real brain false answers."""
+    if not is_stand(API): raise SystemExit("seed: %s is not a stand (its launcher names one in VEXA_STAND_ORIGIN)" % API)
+    brain = send.HttpBrain(API, token=token(seeds.OP))
+    try:
+        changes = install.changes_for("install", [*INSTALL, "stand"], brain, [packages_root(), STAND])
+        looked = send.look(brain, changes)
+        if looked.in_the_way: raise SystemExit("seed: package install failed: %s" % json.dumps(looked.in_the_way))
+        if looked.changes or looked.access: send.write(brain, changes, looked.digest)
+    except (read.Refused, send.Refused, send.NoAnswer) as e: raise SystemExit("seed: package install failed: %s" % e)
+    print("packages installed as production installs them:", ", ".join("%s %s" % (one.package, one.version) for one in changes))
 
 
 def broker_identity():

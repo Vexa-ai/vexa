@@ -1,0 +1,9 @@
+{
+  "title": "the time the tool runs, and that time 15 minutes ahead",
+  "schema": "tool.schema.json#/$defs/step",
+  "verdict": "accept",
+  "value": {
+    "op": "node",
+    "body": {"kind": "Item", "at": {"now": "time"}, "until": {"now": "time", "plus_minutes": 15}}
+  }
+}

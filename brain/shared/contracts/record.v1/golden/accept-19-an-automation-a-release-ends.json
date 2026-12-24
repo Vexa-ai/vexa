@@ -1,0 +1,13 @@
+{
+ "title": "an automation a release ends",
+ "schema": "record.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "source": "install:Notes@1.5.0",
+  "body": {
+   "kind": "retired",
+   "release": "release:Notes@1.5.0",
+   "says": "retired by release:Notes@1.5.0"
+  }
+ }
+}

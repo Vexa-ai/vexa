@@ -1,0 +1,16 @@
+# What a step leaves behind on purpose, so that a brain can go back to the step before it: nothing reads or writes it any more, and a new
+# brain does not have it. A trigger left behind
+# never fires. One a line: the step that left it, table, trigger, function or setting, its name. A later step drops it, once no brain goes back.
+119 table order_idx
+119 table order_fill
+119 trigger link.link_public
+119 trigger link.link_public__t
+119 trigger link.link_no_group_in
+119 trigger link.link_no_group_in__t
+119 trigger link.link_rights_life
+119 trigger link.link_rights_life__t
+119 trigger link.link_rec
+119 trigger link.link_rec__t
+119 function link_public()
+119 function link_no_group_in()
+119 function link_life_add()

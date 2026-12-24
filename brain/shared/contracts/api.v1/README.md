@@ -6,7 +6,7 @@ What a caller may ask the core to do, frozen. Sealed at the production API of sc
 
 | File | What it holds |
 |---|---|
-| `routes.schema.json` | the HTTP doors, OpenAPI 3.1: 28 rows under `/v1` (30 requests), plus `/healthz`, `/readyz`, `/mcp`, the four Google sign-in paths (`/api/auth/providers`, `/api/auth/signin/google`, `/api/auth/callback/google`, `/api/auth/signout`; core/api/signin.py, branch core-google-signin), the same two paths of each provider the operator adds (`/api/auth/signin/<id>`, `/api/auth/callback/<id>`; none by default: the declared-route door answers there) and the declared-route door `/api/*`. `x-rows` is the exact served table row for each |
+| `routes.schema.json` | the HTTP doors, OpenAPI 3.1: 28 rows under `/v1` (30 requests), plus `/healthz`, `/readyz`, `/mcp`, the four Google sign-in paths (`/api/auth/providers`, `/api/auth/signin/google`, `/api/auth/callback/google`, `/api/auth/signout`; core/api/signin/), the same two paths of each provider the operator adds (`/api/auth/signin/<id>`, `/api/auth/callback/<id>`; none by default: the declared-route door answers there) and the declared-route door `/api/*`. `x-rows` is the exact served table row for each |
 | `mcp.schema.json` | the MCP tools and their inputs: one entry per tool under `tools` (31 at this step) |
 | `writes.schema.json` | the 8 write ops (node, edit, link, unlink, fact, alias, end, unend) with their fields, the 3 signed acts (batch, erase, join), the 4 ways a caller comes in (bearer token, no token = "all", the core's own Google sign-in session cookie, a person's press), and the pins: the sha256 of the code every request passes before a row runs (the dispatchers, the token check, the listeners in `main`, the MCP switch) |
 | `NOT-IN-CONTRACT.json` | what main serves that is NOT the core's contract: the panel shell paths, the path landing, `/dev/*`, the second origin, `/ops/counters`, `tool_counts`, `report_friction`. Each says why and where it must go. It cannot grow: a new entry changes its sealed hash. Also: behaviours of the declared-route door to remove (the fixed `/api/` prefix, CORS `*`, the preflight, the Next 204) and known gaps |
@@ -16,17 +16,17 @@ Events in: the declared-route door (`* /api/*`: a fixed answer or a setting; sin
 
 Errors every door can answer, in `{"error": "..."}`: 400 malformed, 401 no or bad token, 403 the core refused, 404 missing or not visible (the same), 409 stale revision or conflict, or the worker's checker refuses an automation filed in worker:automations, or a mapping, 410 an earlier revision whose text the records no longer keep (get-revision, `reason: not_kept` with its `sha256`), 413 over the bytes cap, 429 a meter's limit, 501 not built, 503 not ready, or retry with its `reason`: busy (no database slot came free within the bound), deadlock (a conflicting write ran at the same time), lock_wait (waited for another write's lock until the bound) or bound (the request ran past the core's 30 s bound, counted from its arrival). Not sealed per door yet (a known gap).
 
-`/readyz` answers from the change listener and the schema step. Its body also shows `pool` (`size`, `free`, `max`) and `busy_s`, the seconds since this process last answered busy. A full pool alone never turns it to 503. It also shows `leader` (this process holds the worker lock), `pooled` (why the listener's session was found pooled, so this process never leads; else null) and `worker_phase_errors` (failures each phase of the worker's tick caught, by phase: triggers, schedules, work, connections). And `worker`, from this process's memory (no query; shown, never judged): `on`, `standby`, `leader`, `ticks`, `errors`, `claims`, `runs`, `done`, `failed`, `refused`, `queued` (counted since start), `behind` (the last stream read stopped short of now), `last_tick_ms` (ms per phase of the last finished tick: clock, lifetime, triggers, schedules, connections; the queue is no tick phase: its runners claim and run it on their own threads), `last_tick_total_ms`, `last_tick_at`, `last_claim_at`, `last_run_at`, `tick_now` (the tick under way: `s`, `phase`, `phase_s`, `ms`; null between ticks) and `oldest_unprocessed_event_age_s` (the age of the worker's current stream window's lower edge: every event below it is fired; null before the first window) and `sight` (the last pass of the grant-sight net: `at`, `found`, `dropped`, `failed`, `skipped`, `left`, `ms`; null before one), `loads` (the worker read its automations again, counted since start), `last_load_ms`, `last_load_reason` (automation, setup, identity or other: what moved; the worker's own run facts are never one) `loads_skipped` (windows where only the worker's own writes named an automation, so nothing was read again), `runners` (`n`, `busy`, `idle`: the runner threads claiming or running an item now) and `queue` (from the tick's last look, never read on the probe: `event_items_open`, `oldest_open_event_age_s`, `checked_s_ago`; null before one). It also shows `write_rules` (write rules; info, never judged, from this process's memory): where the declared write rules (core/sql/76-write-rules.sql) would answer otherwise than the core did, a list of `{class, kind, op, rules, actual, by, n}` with no id in it (`by` is `link_rights`, `open_guard`, `open_lift` or `rules`). `write_rules_coverage` (lifts-rows; the same kind of info): beside the open fence, how often the rules were asked and what each side said, agreeing too, a list of `{class, kind, rules, actual, n}`; the lifts' rows (core/sql/78-write-rule-lifts.sql) are enforced only once each is covered on both sides. `rules` and `actual` are `allow` or `refuse`, or `rules` is `error:<SQLSTATE>` for a rule that failed; `by` is who gave the actual answer, `link_rights` or `open_guard`, or `rules` for a rule that failed in the database. The list is empty while there is no rule; a rule never changes an answer.
+`/readyz` answers from the change listener and the schema step. Its body also shows `pool` (`size`, `free`, `max`) and `busy_s`, the seconds since this process last answered busy. A full pool alone never turns it to 503. It also shows `leader` (this process holds the worker lock), `pooled` (why the listener's session was found pooled, so this process never leads; else null) and `worker_phase_errors` (failures each phase of the worker's tick caught, by phase: triggers, schedules, work, connections). And `worker`, from this process's memory (no query; shown, never judged): `on`, `standby`, `leader`, `ticks`, `errors`, `claims`, `runs`, `done`, `failed`, `refused`, `queued` (counted since start), `behind` (the last stream read stopped short of now), `last_tick_ms` (ms per phase of the last finished tick: clock, lifetime, triggers, schedules, connections; the queue is no tick phase: its runners claim and run it on their own threads), `last_tick_total_ms`, `last_tick_at`, `last_claim_at`, `last_run_at`, `tick_now` (the tick under way: `s`, `phase`, `phase_s`, `ms`; null between ticks) and `oldest_unprocessed_event_age_s` (the age of the worker's current stream window's lower edge: every event below it is fired; null before the first window) and `sight` (the last pass of the grant-sight net: `at`, `found`, `dropped`, `failed`, `skipped`, `left`, `ms`; null before one), `loads` (the worker read its automations again, counted since start), `last_load_ms`, `last_load_reason` (automation, setup, identity or other: what moved; the worker's own run facts are never one) `loads_skipped` (windows where only the worker's own writes named an automation, so nothing was read again), `runners` (`n`, `busy`, `idle`: the runner threads claiming or running an item now) and `queue` (from the tick's last look, never read on the probe: `event_items_open`, `oldest_open_event_age_s`, `checked_s_ago`; null before one). It also shows `write_rules` (write rules; info, never judged, from this process's memory): where the declared write rules (core/sql/access/rules.sql) would answer otherwise than the core did, a list of `{class, kind, op, rules, actual, by, n}` with no id in it (`by` is `link_rights`, `open_guard`, `open_lift` or `rules`). `write_rules_coverage` (lifts-rows; the same kind of info): beside the open fence, how often the rules were asked and what each side said, agreeing too, a list of `{class, kind, rules, actual, n}`; the lifts' rows (core/sql/access/rules.sql) are enforced only once each is covered on both sides. `rules` and `actual` are `allow` or `refuse`, or `rules` is `error:<SQLSTATE>` for a rule that failed; `by` is who gave the actual answer, `link_rights` or `open_guard`, or `rules` for a rule that failed in the database. The list is empty while there is no rule; a rule never changes an answer.
 
 ## How it is held
 
-- **One table per origin** (`core/api/server.py`: `ROUTES`, `V1`, `ROOT`; `WROUTES`, `WROOT` for the stand-only second origin). The server dispatches from these rows and from nothing else.
+- **One table per origin** (`core/api/server/routes.py`: `ROUTES`, `V1`, `ROOT`; `WROUTES`, `WROOT` for the stand-only second origin). The server dispatches from these rows and from nothing else.
 - **The core is closed.** `core.seal.json` holds the sha256 of every file of the core: every non-test file of `core/api`, all of
-  `core/sql`, `core/bootstrap.sql`, `core/install.sh`, `core/build-schema.sh`, this contract directory (goldens and READMEs too),
-  `shared/deploy/migrations`, `shared/deploy/sql`, `shared/deploy/SCHEMA_*`, `shared/deploy/run` (the gate scripts), `shared/deploy/Dockerfile`, `shared/deploy/proofs/imagecheck.sh`,
+  `core/sql` with its steps, `core/install.sh`, this contract directory (goldens and READMEs too),
+  `shared/deploy/sql`, `shared/deploy/run` (the gate scripts), `core/Dockerfile`, `shared/deploy/proofs/imagecheck.sh`,
   `shared/checks/seals`, `shared/checks/check` and `schema.seal.json`. `contracts.seal.json` pins `core.seal.json`. ANY changed, added or removed byte in
   that set is red, naming the file, before every other gate.
-- **`shared/checks/gates/seal check`** runs FIRST in `shared/checks/check`, in `shared/deploy/proofs/imagecheck.sh` and in the image build (`shared/deploy/Dockerfile`: the image
+- **`shared/checks/gates/seal check`** runs FIRST in `shared/checks/check`, in `shared/deploy/proofs/imagecheck.sh` and in the image build (`core/Dockerfile`: the image
   does not build otherwise). It runs these gates; the later ones say in plain words WHAT changed:
   - **core-bytes**: every file of the core equals `core.seal.json`.
   - **contract-version**: `contracts.seal.json` pins this directory by the contract rule (sha256 over the sorted `*.schema.json` and
@@ -35,15 +35,15 @@ Errors every door can answer, in `{"error": "..."}`: 400 malformed, 401 no or ba
     and every contract entry is served. Pins: the source of each /v1 door's handler, each ledger row's handlers, and the 17 dispatch
     functions (listeners in `main`, the token check, the MCP switch). The contract files must be exactly what their rows make. Goldens
     must fit the declared answer fields.
-  - **words**: the product words listed in `shared/checks/seals/words.json` in `core/sql`, `core/api` and `shared/deploy/migrations`, counted per file,
+  - **words**: the product words listed in `shared/checks/seals/words.json` in `core/sql` with its steps and `core/api`, counted per file,
     must equal `shared/checks/seals/words.json`; and the clean gate: the words in its `clean` list appear nowhere in the core's code or
     contracts (zero, never a baseline), and the core reads only the environment names listed there. **What it does not catch:** a
     synonym of a listed word, and words in other directories (packages, fixtures, the chart). The core-bytes seal is what catches any change at all.
 - **The schema seal**: `shared/deploy/proofs/imagecheck.sh` installs a fresh database the real way (`migrate` with a first admin) and digests it
-  (`shared/checks/gates/schemadigest`, pg_catalog only): tables, columns and their grants, owners, row-level security on and forced, every
+  (`shared/checks/gates/schema.py`, pg_catalog only): tables, columns and their grants, owners, row-level security on and forced, every
   function's signature, settings, SECURITY DEFINER, volatility, owner, grants and the sha256 of its BODY, every trigger, policy
   (USING, WITH CHECK, roles), constraint, index, sequence, type, schema, role and default privilege. The digest must equal
-  `schema.seal.json`. It digests the fresh-install path, not the upgrade path; sqlguard and the upgrade proof hold the steps to each other.
+  `schema.seal.json`. It digests the fresh-install path, not the upgrade path; `schema_steps.sh` and the upgrade proof hold the steps to each other.
 
 **What is not sealed yet:** the error bodies per door (a new field inside a 429 passes contract-conformance but not core-bytes), the
 goldens are checked against the declared fields, not replayed against the server, and the declared query and body fields are written
@@ -56,6 +56,30 @@ A back-compatible change: `shared/checks/gates/seal write`, then `shared/checks/
 ## Tripwire or lock
 
 Today this is a **loud tripwire**: any change to any byte of the core fails `shared/checks/check` and the image build, naming the file, until someone re-seals. A re-seal is a visible change to `core.seal.json` and `contracts.seal.json`. It is **not a lock** by itself: anyone able to push can re-seal. It becomes a lock when the repository requires a code owner's review of the two seal files, with no bypass, so that only a code owner's approval merges a seal change.
+
+## Releases of packages in one call
+
+`POST /v1/apply` puts one or several releases of packages in force, in one transaction. A release is a package as it should be, all of its
+records: `{package, scope?, version, records: [{key, space?, body, links, grants, ...}], uses?, source?}`. What the last release had and this
+one does not name goes. With no records, and the version in force, the package ends.
+
+A request says exactly one of three things:
+
+| Field | What happens |
+|---|---|
+| `dry_run: true` | the answer, and nothing is written |
+| `digest` | written, if the answer is still the one that was looked at; else 409 `changed_since` |
+| `only: ["new", "changed"]` | written in one call, if no other kind of change would happen; else 409 `not_only_these` |
+
+`only` takes `new`, `changed`, `gone`, `gains`, `loses` and `misfits`. `request_id` makes a write safe to send again.
+
+The answer is `changes` (`new`, `changed`, `gone`), `access` (who gains or loses what), `fit` (the records people have, against the new kinds),
+`marked`, `in_the_way` (with anything here a write is 409 `in_the_way`) and `digest`, of all of these. A 409 of the three reasons carries it
+under `answer`; one refused before the brain was looked at has only the reason. In a body `@seed:<key>` and `@space{<group key>|<key>}` stand for the id of the record at that key.
+
+The caller is a member of the operator's group, acting for themselves: a step of an automation, a task, an open account and a session held to
+its own account are 403. What is written passes the checks of a batch before it is kept, in a look too: a tool that could never run is 400,
+a shared tool that gives access 403, a mapping or an automation the worker's checker refuses 409. The whole request is at most 8 MiB.
 
 ## A note on the members doors
 
@@ -75,7 +99,7 @@ For a few hours on 22 Nov, main served `GET /v1/members/{group}` and `POST /v1/m
 
 ## Links and grants: what you are shown
 
-`GET /v1/node/<id>` and `GET /v1/nodes` list a node's links and the grants on it by the walls' own sight of a link (core/sql/08-walls.sql, `link_see`), through core_link_list and core_grant_list (core/sql/46-links.sql, schema step 35). The tool door's get_node reads the same inputs.
+`GET /v1/node/<id>` and `GET /v1/nodes` list a node's links and the grants on it by the walls' own sight of a link (core/sql/access/walls.sql, `link_see`), through core_link_list and core_grant_list (core/sql/reading/links.sql, schema step 35). The tool door's get_node reads the same inputs.
 
 - **Which links you see.** A link is shown to you when (a) it is a live see or change grant held by you, a group you are in, or "all"; (b) it is a member, see, change or in link whose holder is you; (c) you may see both of its sides; or (d) it is a member, see, change or in link into a node you may change. Read from a node you may see, (c) means its other side is seen.
 - **Kinds.** `link_kind` names any kind: member, see, change, same-as, in, owned_by (6, also as `6` or `"6"`), 7 by number, or a number ≥ 100. With none, kinds ≥ 100 come, in the same order as before. Kind 6 is added and ended as a plain link is: change on its source, and sight of its target to add it. Kind 7 is listed and counted; writing it answers 400 for now.

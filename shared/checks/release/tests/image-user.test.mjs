@@ -45,7 +45,7 @@ const HELM_COMPONENTS = {
   "meetings/meeting-api/Dockerfile": ["meeting-api", "migrations"],
   "meetings/clients/mcp/Dockerfile": ["mcp"],
   "meetings/clients/dashboard/Dockerfile": ["dashboard"],
-  "meetings/credential-broker/Dockerfile": ["credential-broker"],
+  "broker/Dockerfile": ["credential-broker"],
   // values-test.yaml runs the k8s backend; the docker backend's pod asks for uid 0 (test_template.sh).
   "meetings/runtime/Dockerfile": ["runtime"],
 };

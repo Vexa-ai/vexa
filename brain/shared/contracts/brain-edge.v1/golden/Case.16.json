@@ -1,1 +1,0 @@
-{"method": "GET", "target": "/brain-shim.js", "expect": "brain", "why": "a root file: forwarded since 9 Dec 2026 (the Shell may serve it at the root)"}

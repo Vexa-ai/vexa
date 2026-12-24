@@ -11,15 +11,21 @@ operator alone; seedkeys.sid is the operator's key_id, the formula of core_key_i
 4. Sight: a Type hidden from the caller owns nothing for it (null), so the mark shows no more than the caller may read; granted, its
    id shows.
 5. Cost: one Type read per call for the distinct kinds of the answer, never one per result; an empty answer reads none."""
+
+import os
+import sys
+
+BRAIN = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+sys.path.insert(0, BRAIN)
+
+from core.api.records import find as records_find
+from core.api.records import keys
+from core.api.records import search as records_search
+from core.api.records import writers
+from core.tests.api.stand_in import stand_in
 import importlib.util, json, os, sys, types
 from lib import *
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "api"))   # automations.py imports its neighbours
 
-AUTO = os.path.join(REPO, "core", "api", "automations.py")
-spec = importlib.util.spec_from_file_location("automations", AUTO); A = importlib.util.module_from_spec(spec); spec.loader.exec_module(A)
-sys.path.insert(0, os.path.join(REPO, "core", "api"))
-spec = importlib.util.spec_from_file_location("seedkeys", os.path.join(REPO, "core", "api", "seedkeys.py")); K = importlib.util.module_from_spec(spec); spec.loader.exec_module(K)
-spec = importlib.util.spec_from_file_location("reads", os.path.join(REPO, "core", "api", "reads.py")); R = importlib.util.module_from_spec(spec); spec.loader.exec_module(R)
 
 su, app = fresh_db("core_owned_by"); w = World("core_owned_by", su, app); C = Checks()
 
@@ -42,26 +48,27 @@ class Counted:
 
 _ex = app.execute
 def _counted(sql, *a, **k):
-    if sql is R.TYPE_HEADS: Counted.n += 1
+    if sql is records_search.TYPE_HEADS: Counted.n += 1
     return _ex(sql, *a, **k)
 app.execute = _counted
 
 
-R.S = types.SimpleNamespace(Fail=Fail, U=lambda x, what="id": str(x), SEE="SELECT core_may_see(%s)", tx=lambda caller: As(app, caller),
-                            limit=LIM.__getitem__, automations=A, _int=_int, kind_of=int, KIND_NAMES={},
+stand_in(types.SimpleNamespace(Fail=Fail, U=lambda x, what="id": str(x), SEE="SELECT core_may_see(%s)", tx=lambda caller: As(app, caller),
+                            limit=LIM.__getitem__, _int=_int, kind_of=int, KIND_NAMES={},
                             fit_items=lambda p, v, nxt, room, after, nkey=None: (v, nxt, 0, None), entry_bytes=lambda k, v: 0,
                             _flag=lambda q, k: (q.get(k) or [None])[0] == "1",
-                            seedkeys=types.SimpleNamespace(sid=lambda key: K.key_id(OP, key)), vouches=lambda by: str(by) == OP, op_wrote=lambda by: str(by) == OP)
-R.list_orders = lambda name: []
-def find(caller, **q): return R.find(caller, {k: [v] for k, v in q.items()})
-def search(caller, **q): return R.search(caller, {k: [v] for k, v in q.items()})
+                            seedkeys=types.SimpleNamespace(sid=lambda key: keys.key_id(OP, key)), vouches=lambda by: str(by) == OP, op_wrote=lambda by: str(by) == OP))
+records_search.list_orders = lambda name: []
+keys.OPERATOR = OP; writers.op_wrote = lambda by: str(by) == OP
+def find(caller, **q): return records_find.find(caller, {k: [v] for k, v in q.items()})
+def search(caller, **q): return records_search.search(caller, {k: [v] for k, v in q.items()})
 def marks(ans): return {r["id"]: r.get("owned_by", "absent") for r in ans["results"]}
 mk = lambda who, body: w.run(who, "SELECT core_node_new(%s)::text", (body if isinstance(body, str) else json.dumps(body),))[0][0]
 keyed = lambda who, key, body: str(w.run(who, "SELECT id FROM core_node_key(%s, %s)", (key, json.dumps(body)))[0][0])
 share = lambda n: w.link(OP, P, n, SEE)                                   # the reader sees it; the outsider does not
 
 ti = keyed(OP, "type:Issue", {"kind": "Type", "name": "Issue"}); share(ti)
-C.add("0. the operator's Type at type:Issue sits at the id the server derives (seedkeys.key_id = core_key_id)", ti == K.key_id(OP, "type:Issue"), ti)
+C.add("0. the operator's Type at type:Issue sits at the id the server derives (seedkeys.key_id = core_key_id)", ti == keys.key_id(OP, "type:Issue"), ti)
 to = keyed(P, "type:Draft", {"kind": "Type", "name": "Draft"})
 tv = keyed(OP, "type:Job", {"kind": "Type", "name": "Job"}); share(tv); w.link(OP, P, tv, CHANGE)
 rv = w.one("SELECT rev FROM node WHERE id = %s", (tv,))

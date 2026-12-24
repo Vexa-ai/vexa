@@ -1,0 +1,202 @@
+-- The write rules, in the database. The application cannot break one with plain SQL.
+--
+--   1  a stale edit is refused: the writer states the revision it read (SET rev = <read> + 1)
+--   2  a cycle is refused, per kind (records/nesting.sql)
+--   3  a node always keeps one change link with no end time, held by someone who can act; its creator gets one, written by the database
+--   4  only a grant may have an end time (the CHECK on link)
+--   5  facts are append-only
+--   6  by, at and rev are never supplied by the writer; any write with no caller is refused
+--   7  a member or in link needs the right to change both ends; who may add and end each kind of link: link_rights, below
+--
+-- These run with the owner's rights: behind the walls the caller cannot see every row a rule must look at, for example another
+-- holder's change link on the same node.
+SET ROLE core_owner;
+
+-- ---- Editing a node
+-- An edit needs the right to change the node and states the revision it expects; the database stamps who and when. `SET rev = rev + 1` is a
+-- blind bump the database cannot tell from a stated revision: the API must always send the number it read.
+CREATE FUNCTION node_edit() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  IF NEW.id <> OLD.id THEN RAISE EXCEPTION 'a node''s id cannot change' USING ERRCODE = '23514'; END IF;
+  IF NOT public.core_may_change(OLD.id) THEN
+    RAISE EXCEPTION 'caller % may not change node %', public.core_caller(), OLD.id USING ERRCODE = '42501';
+  END IF;
+  IF NEW.rev <> OLD.rev + 1 THEN     -- also catches an edit that states no revision (NEW.rev = OLD.rev)
+    RAISE EXCEPTION 'stale edit: it expects revision %, the current one is % (an edit must SET rev = expected + 1)', NEW.rev - 1, OLD.rev
+      USING ERRCODE = '23514', CONSTRAINT = 'node_rev';         -- the API answers it as stale_revision (C3a)
+  END IF;
+  NEW.by := public.core_caller(); NEW.at := now();
+  RETURN NEW;
+END$$;
+CREATE TRIGGER node_edit BEFORE UPDATE ON node FOR EACH ROW EXECUTE FUNCTION node_edit();
+
+-- ---- Creating a node
+-- A bounded caller acts for a limited time on what it was granted: the API sets core.bounded to an end time, as it sets core.caller.
+-- Unset, nothing below changes. A bounded caller passes no right on, ends only its own links, and owns nothing it makes.
+-- the bounded end time of this transaction's caller, or NULL (not bounded). An unreadable, past or more-than-3-hours-away value is
+-- refused rather than ignored: a request meant to be bounded never runs unbounded.
+CREATE FUNCTION core_bounded_until() RETURNS timestamptz LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE v text := nullif(current_setting('core.bounded', true), ''); t timestamptz;
+BEGIN
+  IF v IS NULL THEN RETURN NULL; END IF;
+  IF NOT pg_input_is_valid(v, 'timestamptz') THEN RAISE EXCEPTION 'core.bounded is not a time' USING ERRCODE = '42501'; END IF;
+  t := v::timestamptz;
+  IF t <= now() OR t > now() + interval '3 hours' THEN RAISE EXCEPTION 'core.bounded is past or over 3 hours away' USING ERRCODE = '42501'; END IF;
+  RETURN t;
+END$$;
+
+-- The database adds the change link from the creator, in the same statement. A group never holds change on itself: its creator does.
+-- A node made by a bounded caller is the operator's; the maker gets change until the bounded time. Its own person node is its own.
+CREATE FUNCTION node_owner() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE me uuid := public.core_caller(); b timestamptz := public.core_bounded_until(); bt text := current_setting('core.bounded', true); op uuid;
+BEGIN
+  IF public.core_caller_ended() THEN RAISE EXCEPTION 'caller % has ended: no new node', me USING ERRCODE = '42501'; END IF;
+  IF b IS NULL OR NEW.id = me THEN
+    INSERT INTO public.link (src, dst, kind) VALUES (me, NEW.id, 3);
+    INSERT INTO public.core_creator (node, holder) VALUES (NEW.id, me);
+    RETURN NULL;
+  END IF;
+  op := public.core_operator();
+  IF op IS NULL OR op = me THEN RAISE EXCEPTION 'a bounded caller needs an operator other than itself' USING ERRCODE = '42501'; END IF;
+  -- the two links are the operator's acts, stamped by = operator (as core_join acts as each side): the sweep never counts
+  -- them as the maker's, and the laws protect them as the creator's. The caller and the mark are put back before anything else runs.
+  PERFORM set_config('core.caller', op::text, true); PERFORM set_config('core.bounded', '', true);
+  INSERT INTO public.link (src, dst, kind) VALUES (op, NEW.id, 3);               -- the node's first change link: the operator's, lasting
+  INSERT INTO public.core_creator (node, holder) VALUES (NEW.id, op);
+  INSERT INTO public.link (src, dst, kind, until) VALUES (me, NEW.id, 3, b);     -- the maker's change, ending at the bounded time
+  PERFORM set_config('core.caller', me::text, true); PERFORM set_config('core.bounded', bt, true);
+  RETURN NULL;
+END$$;
+CREATE TRIGGER node_owner AFTER INSERT ON node FOR EACH ROW EXECUTE FUNCTION node_owner();
+
+-- Links with an end time are free and never count. Someone who can act is an identity that has not ended, "all", or a group with at
+-- least one member (an ended group still grants).
+CREATE FUNCTION link_last_change() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  IF OLD.kind = 3 AND OLD.until IS NULL AND (TG_OP = 'DELETE' OR NEW.until IS NOT NULL) THEN
+    PERFORM 1 FROM public.node WHERE id = OLD.dst FOR NO KEY UPDATE;
+    IF EXISTS (SELECT 1 FROM public.node WHERE id = OLD.dst) AND NOT EXISTS (
+         SELECT 1 FROM public.link l WHERE l.dst = OLD.dst AND l.kind = 3 AND l.until IS NULL
+            AND (l.src = '00000000-0000-0000-0000-000000000001'
+                 OR EXISTS (SELECT 1 FROM public.core_identity i WHERE i.id = l.src AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = i.id))
+                 OR EXISTS (SELECT 1 FROM public.link m WHERE m.dst = l.src AND m.kind = 1))) THEN
+      RAISE EXCEPTION 'node % would be left with no change link held by anyone who can act', OLD.dst USING ERRCODE = '23514';
+    END IF;
+  END IF;
+  RETURN NULL;
+END$$;
+CREATE TRIGGER link_last_change AFTER UPDATE OR DELETE ON link FOR EACH ROW EXECUTE FUNCTION link_last_change();
+
+-- ---- Adding and ending a link
+-- Every link write needs a caller, and a read committed transaction: the rules take a lock and then look again, and under a frozen snapshot
+-- the second look would be stale.
+CREATE FUNCTION link_guard() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  PERFORM public.core_caller();
+  IF current_setting('transaction_isolation') <> 'read committed' THEN
+    RAISE EXCEPTION 'link writes run at read committed only' USING ERRCODE = '25001';
+  END IF;
+  RETURN NULL;
+END$$;
+CREATE TRIGGER link_guard BEFORE INSERT OR UPDATE OR DELETE ON link FOR EACH STATEMENT EXECUTE FUNCTION link_guard();
+
+-- A link is added, made to last longer or shorter, or ended when the decision says so (access/decision.sql). The rules of the caller's class
+-- speak only for a link a statement wrote (depth 1): the links the core's own triggers write are not a session's.
+CREATE FUNCTION link_rights() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE r public.link; me uuid := public.core_caller(); op text := 'add'; a public.core_answer; c bigint;
+BEGIN
+  IF TG_OP = 'INSERT' THEN r := NEW;
+  ELSIF TG_OP = 'DELETE' THEN r := OLD; op := 'end';
+  ELSE
+    IF NEW.until IS NOT DISTINCT FROM OLD.until THEN RETURN NEW; END IF;
+    r := OLD; op := CASE WHEN NEW.until IS NOT NULL AND (OLD.until IS NULL OR NEW.until < OLD.until) THEN 'end' ELSE 'renew' END;
+  END IF;
+  -- Under the core's own mark (a sweep, or an account's record filed by its declaration in access/joining.sql) the caller's rights are not
+  -- asked: what ends, ends. What is added still keeps the laws that hold whoever asks: nothing is made public, and no group is filed.
+  IF current_setting('core.sweep', true) = '1' AND (pg_trigger_depth() > 1 OR EXISTS (SELECT 1 FROM public.core_sweeping p WHERE p.xid = pg_current_xact_id())) THEN
+    IF op = 'end' THEN RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END; END IF;
+    a := public.core_laws(op, r);
+    IF NOT a.told THEN RETURN NEW; END IF;
+  ELSE
+    a := public.core_decide(op, r, pg_trigger_depth() = 1, true);
+  END IF;
+  IF NOT a.allowed THEN
+    IF a.told THEN RAISE EXCEPTION '%', a.reason USING ERRCODE = '42501'; END IF;
+    RAISE EXCEPTION 'caller % may not % this link (% -%-> %)', me, CASE WHEN op = 'end' THEN 'end' ELSE 'add' END, r.src, r.kind, r.dst
+      USING ERRCODE = '42501', DETAIL = CASE WHEN public.core_may_see(r.src) AND public.core_may_see(r.dst) THEN a.reason ELSE 'not there, or not yours to do' END;
+  END IF;
+  -- a consent lets one membership in: it is used up by the link it allowed
+  IF TG_OP = 'INSERT' AND r.kind = 1 AND (NOT public.core_may_change(r.src) OR (r.src <> me AND EXISTS (SELECT 1 FROM public.core_identity i WHERE i.id = r.src))) THEN
+    c := public.core_consent(r.src, r.dst);
+    IF c IS NOT NULL THEN
+      INSERT INTO public.fact (node, body, source) VALUES (r.src, jsonb_build_object('consent_used', c::text, 'group', r.dst), 'consent-used');
+    END IF;
+  END IF;
+  RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+END$$;
+CREATE TRIGGER link_rights BEFORE INSERT OR UPDATE OR DELETE ON link FOR EACH ROW EXECUTE FUNCTION link_rights();
+
+-- The locks a write will need, all at its start and always in one order, so that no two writes wait for each other in a circle: member links
+-- (7001), `in` links (7005), landings (7110), the rows of the nodes it grants on or files in, by id, and the search index's locks, by number.
+--   links   the links it will add or end: [{"kind", "src", "dst", "ends": true}]. A record the write makes itself has no id yet: leave it out.
+--           What a write leaves out is only locked later, in the order it comes
+--   alone   7005 is shared when every filing is of a record without an id, and nothing is ended that could end filings. Should the write turn
+--           out to move, unfile or file a record that was there before, it is refused with 40001: start again with alone = true
+-- 40001 may also come when another write got in between: the same answer, start again
+CREATE FUNCTION core_write_locks(links jsonb, alone boolean) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE l record; seen uuid[]; files boolean; moves boolean; onto boolean := false;
+BEGIN
+  SELECT coalesce(bool_or(x.kind = 5), false), coalesce(bool_or((x.kind = 5 AND (x.src IS NOT NULL OR x.ends)) OR (x.kind IN (1, 3) AND x.ends)), false),
+         public.core_may_see_any(array_agg(DISTINCT x.dst) FILTER (WHERE x.kind IN (2, 3, 5) AND x.dst IS NOT NULL))
+    INTO files, moves, seen FROM jsonb_to_recordset(links) x(src uuid, dst uuid, kind smallint, ends boolean);
+  IF EXISTS (SELECT 1 FROM jsonb_to_recordset(links) x(kind smallint) WHERE x.kind = 1) THEN PERFORM pg_advisory_xact_lock(7001); END IF;
+  IF moves OR (files AND alone) THEN PERFORM pg_advisory_xact_lock(7005);
+  ELSIF files THEN PERFORM set_config('core.filing', 'shared', true); PERFORM pg_advisory_xact_lock_shared(7005);
+  ELSE
+    onto := EXISTS (SELECT 1 FROM jsonb_to_recordset(links) x(dst uuid, kind smallint)   -- cgrant_keep's check, read the same way (a range: the index answers it)
+                     WHERE x.kind IN (2, 3) AND EXISTS (SELECT 1 FROM public.link m WHERE m.dst BETWEEN x.dst AND x.dst AND m.kind = 5));
+    IF onto THEN PERFORM pg_advisory_xact_lock_shared(7005); END IF;
+  END IF;
+  IF EXISTS (SELECT 1 FROM jsonb_to_recordset(links) x(kind smallint) WHERE x.kind = 110) THEN PERFORM pg_advisory_xact_lock(7110); END IF;
+  -- each row as strongly as the triggers will lock it, so that none is made stronger later
+  FOR l IN SELECT x.dst, bool_or(x.kind = 5 OR x.ends) AS strong, bool_and(x.kind = 5 AND x.ends IS NOT TRUE) AS filed
+             FROM jsonb_to_recordset(links) x(dst uuid, kind smallint, ends boolean)
+            WHERE x.kind IN (2, 3, 5) AND x.dst = ANY (seen) GROUP BY 1 ORDER BY 1 LOOP
+    IF l.filed AND EXISTS (SELECT 1 FROM public.closure c WHERE c.anc = l.dst AND c.kind = 5) THEN CONTINUE;
+    ELSIF l.strong THEN PERFORM 1 FROM public.node WHERE id = l.dst FOR NO KEY UPDATE;
+    ELSE PERFORM 1 FROM public.node WHERE id = l.dst FOR SHARE; END IF;
+    -- it got its first content while this write waited for its row: 7005 is needed after all, and may not be taken after a row
+    IF NOT (files OR moves OR onto) AND EXISTS (SELECT 1 FROM public.closure c WHERE c.anc = l.dst AND c.kind = 5) THEN
+      RAISE EXCEPTION 'a record this write grants on became a collection meanwhile: start again' USING ERRCODE = '40001';
+    END IF;
+  END LOOP;
+  PERFORM pg_advisory_xact_lock(20261122, b)
+     FROM (SELECT DISTINCT (hashtext(x.src::text || ':' || x.dst::text) & 255) AS b FROM jsonb_to_recordset(links) x(src uuid, dst uuid, kind smallint)
+            WHERE x.kind IN (2, 3) AND x.src IS NOT NULL AND x.dst = ANY (seen) ORDER BY 1) y;
+END$$;
+
+-- The brain-wide ones only, for a write that names no more than its kinds of link and the nodes it grants on: 7005 alone.
+CREATE FUNCTION core_kind_locks(kinds smallint[], grants uuid[]) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE g uuid;
+BEGIN
+  IF 1 = ANY (kinds) THEN PERFORM pg_advisory_xact_lock(7001); END IF;
+  IF 5 = ANY (kinds) THEN PERFORM pg_advisory_xact_lock(7005);
+  ELSE
+    FOREACH g IN ARRAY coalesce(grants, '{}') LOOP
+      IF EXISTS (SELECT 1 FROM public.link m WHERE m.dst BETWEEN g AND g AND m.kind = 5) THEN
+        PERFORM pg_advisory_xact_lock_shared(7005); EXIT;
+      END IF;
+    END LOOP;
+  END IF;
+  IF 110 = ANY (kinds) THEN PERFORM pg_advisory_xact_lock(7110); END IF;
+END$$;
+
+-- ---- Facts are append-only
+-- For every role, the owner included; the application has no privilege for it either.
+CREATE FUNCTION fact_append_only() RETURNS trigger LANGUAGE plpgsql AS
+$$BEGIN RAISE EXCEPTION 'facts are append-only' USING ERRCODE = '23514'; END$$;
+CREATE TRIGGER fact_no_change BEFORE UPDATE OR DELETE ON fact FOR EACH ROW EXECUTE FUNCTION fact_append_only();
+CREATE TRIGGER fact_no_truncate BEFORE TRUNCATE ON fact FOR EACH STATEMENT EXECUTE FUNCTION fact_append_only();
+
+-- ---- Who may call these
+GRANT EXECUTE ON FUNCTION core_kind_locks(smallint[], uuid[]), core_write_locks(jsonb, boolean) TO core_app;

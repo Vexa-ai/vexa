@@ -7,9 +7,12 @@ The **credential broker** is a small service that keeps saved sign-ins and third
 encrypted, and uses them without handing them out. In this release one service calls it: meeting-api
 keeps the signed-in browser profiles of [bot accounts](/how-to/bot-accounts) there.
 
-Its contract also covers a person's Gmail, Google Calendar, custom HTTPS services and Git tokens. No
-service or page in this release calls those routes. They stay for a deployment that brings its own
-assistant and panel and signs with the broker's role keys.
+It is the same code as the brain's broker, in the folder `broker`, started with `VEXA_CONNECTIONS_ROUTES=bots`: it then serves
+the two routes of bot accounts and no other.
+
+A service of your own that signs its calls to the broker about connections, Git or mail needs `VEXA_CONNECTIONS_ROUTES=own` and a
+key for each role (Helm: `credentialBroker.routes: own`); its README, `broker/vexa_broker/own_caller/README.md`, says who may call
+and how to switch it on. The signals key of release 0.15 is no longer read.
 
 ## What runs
 
@@ -18,7 +21,7 @@ assistant and panel and signs with the broker's role keys.
 | The broker | `credential-broker` | `<release>-vexa-credential-broker` Deployment (one replica) |
 | Its state | the `connections-state` volume | the `<release>-vexa-credential-broker-state` PVC |
 | Keys | generated once by `connections-keys` | the `<release>-vexa-credential-broker-keys` Secret, generated once |
-| Who can reach it | meeting-api, on the internal `connections` network | meeting-api and the peers in `networkPolicy.flows.peers`, by NetworkPolicy |
+| Who can reach it | meeting-api, on the internal `connections` network | meeting-api, by NetworkPolicy |
 
 [Vexa Lite](/deployment-lite) does not include the broker.
 
@@ -38,15 +41,12 @@ keys on every render. Create the Secret yourself instead:
 
 ```bash
 kubectl create secret generic vexa-connections-keys \
-  --from-literal=agent.key="$(openssl rand -hex 32)" \
-  --from-literal=human.key="$(openssl rand -hex 32)" \
-  --from-literal=git.key="$(openssl rand -hex 32)" \
   --from-literal=bots.key="$(openssl rand -hex 32)" \
   --from-literal=store.key="$(openssl rand -hex 32)"
 ```
 
 and set `credentialBroker.existingSecret: vexa-connections-keys`. Back up `store.key`: losing it makes
-every stored credential unreadable. The NetworkPolicy needs a network plugin that enforces policies.
+every saved sign-in unreadable. A Secret that an earlier release used works as it is: its other keys are not read. The NetworkPolicy needs a network plugin that enforces policies.
 
 ## Using your own OpenBao
 
@@ -74,7 +74,7 @@ by the `read` grant above; no extra policy is needed.
 
 1. meeting-api signs each call with its own role key: an assertion that expires, is bound to the method,
    the path and the body, and is accepted once.
-2. The broker checks the role. The `bots` role reaches the bot-account route and nothing else.
+2. The broker checks the role. The `bots` role reaches the two bot-account routes and nothing else, and here no other role is served.
 3. It writes an audit row, then acts. If the row cannot be written, the action does not run.
 4. A credential is stored encrypted, with its owner inside the encrypted value. A write keeps the new
    version and the one before it; a delete destroys every version.
@@ -85,13 +85,13 @@ Every failure is one typed `broker_fault` log line (`source`, `kind`) with no va
 
 | Data | Only writer | Where |
 |---|---|---|
-| Connection metadata, audit trail, consent state, used assertion nonces | the broker | `metadata.sqlite` on the state volume |
+| Audit trail, used assertion nonces | the broker | `metadata.sqlite` on the state volume |
 | Credential versions | the broker, through its `Store` port | `secrets.sqlite` beside it (`local`), or the operator's OpenBao (`openbao`) |
 | The role keys and the store key | generated once by the deployment (`connections-keys`, or the chart's Secret) | mounted files, apart from the state volume |
 
 ### The two stores
 
-Both are implemented (`src/credential_broker/store.py`); `VEXA_CONNECTIONS_STORE` picks one at boot.
+Both are implemented (`broker/vexa_broker/store/`); `VEXA_CONNECTIONS_STORE` picks one at boot.
 
 | | `local` (default) | `openbao` |
 |---|---|---|
@@ -104,13 +104,12 @@ Either way a write keeps the new version and the one before it; delete destroys 
 
 ### Contract and configuration
 
-- **Contract:** [`credential-broker.v1`](https://github.com/Vexa-ai/vexa/blob/v0.15.1/meetings/shared/contracts/credential-broker.v1)
-  (the assertion and every route body). The broker also consumes `gateway-identity.v1`.
+- **Contract:** [`credential-broker.v1`](https://github.com/Vexa-ai/vexa/blob/v0.15.1/broker/contracts/credential-broker.v1)
+  (the assertion and every route body).
 - **Configuration:** the broker's settings are declared in
-  `meetings/credential-broker/src/credential_broker/config.v1.json` and set from compose `.env` or the
-  chart's `credentialBroker` values. The broker checks them at boot and refuses to start when a role key
-  is a published test key, the gateway key is missing or is not a public key, the store key is
-  unreadable, or the store settings do not fit the backend.
+  `broker/vexa_broker/config.v1.json` and set from compose `.env` or the
+  chart's `credentialBroker` values. The broker checks them at boot and refuses to start when no bots
+  key is named or it is a published test key, the store key is unreadable, or the store settings do not fit the backend.
 
 ## Why it complies
 
@@ -128,26 +127,49 @@ Either way a write keeps the new version and the one before it; delete destroys 
 
 - **Who can reach it.** Only its callers, on the internal `connections` network (compose) or by
   NetworkPolicy (Helm). Bots hold no key.
-- **The agent and git roles act only for a person the gateway signed.** The broker verifies the forwarded
-  gateway signature and requires it to name the actor. It holds only the gateway's public key.
-- **Owner only.** Every lookup is filtered by the signed person. If the metadata names someone else than
-  the encrypted value does, the credential is not used (`owner_mismatch`).
-- **Outbound calls** go only to public addresses, with DNS pinned and no redirects, and the key is
-  redacted from responses.
+- **Who may use an account is meeting-api's decision.** The bots key can read every saved sign-in, so meeting-api alone holds
+  it. An account's owner is sealed inside the encrypted value, and a write that names another owner is refused.
 
-Deny tests, all in `meetings/credential-broker/tests/`:
+Deny tests, all in `broker/tests/`:
 
 | Protection | Tests |
 |---|---|
-| Assertion forged, expired, replayed, wrong role, wrong body | `test_identity.py`: `test_forged_signature_refused`, `test_agent_key_cannot_sign_human_role`, `test_expired_or_future_assertion_refused`, `test_tampering_and_replay_refused`, `test_body_and_path_binding`, `test_git_role_is_separate_from_agent_and_human` · `test_assertion.py`: `test_replay_refused`, `test_every_golden_key_is_published_and_never_loads_as_a_deployment_key` |
-| Forwarded identity required and verified | `test_forwarded_identity.py`: `test_an_agent_call_without_a_valid_gateway_signature_is_refused`, `test_a_signature_by_any_key_but_the_gateways_is_refused`, `test_an_expired_signature_is_refused`, `test_a_signature_for_another_person_is_refused`, `test_every_agent_route_needs_the_signature`, `test_the_broker_holds_a_key_that_cannot_sign` |
-| Agent cannot consent or reach another person's connection | `test_identity.py`: `test_agent_requests_but_cannot_consent_or_read_other_users`, `test_callback_bound_to_session_and_single_use` · `test_secret_service.py`: `test_only_human_stores_agent_uses_own_reference` |
-| No person in the loop | `test_unwatched_regime.py`: `test_a_worker_without_a_person_is_refused`, `test_a_worker_without_a_person_may_list`, `test_a_worker_is_served_a_read_only_when_the_forwarded_policy_allows_it`, `test_a_worker_reads_the_persons_setting_but_cannot_change_it` · `test_a_worker_without_a_person_never_writes_a_draft_whatever_policy_it_forwards` · `test_calendar_changes.py`: `test_a_background_routine_is_refused_whatever_policy_it_forwards` |
-| Calendar changes | `test_calendar_changes.py`: `test_without_the_write_permission_nothing_is_written`, `test_an_idempotent_retry_returns_the_first_result`, `test_an_unknown_outcome_is_not_retried`, `test_each_policy_key_refuses_by_name`, `test_update_and_cancel_of_an_event_that_does_not_resolve_are_refused`, `test_an_event_the_person_does_not_organize_cannot_be_changed`, `test_consent_that_did_not_grant_the_write_scope_is_refused` |
-| Drafts | `test_drafts.py`: `test_permission_required_then_idempotent_creation`, `test_a_reply_draft_lands_in_the_thread_with_correct_headers`, `test_only_drafts_this_broker_created_can_be_updated`, `test_draft_policy_keys_refuse_by_name` |
-| Owner sealed in the credential | `test_owner_sealed.py`: `test_a_connection_reassigned_in_the_metadata_does_not_hand_over_its_credential`, `test_a_reassigned_oauth_application_does_not_start_a_consent`, `test_a_record_without_an_owner_is_refused_once_owners_are_sealed` |
-| Host confirmation | `test_endpoint_host_confirmation.py`: `test_an_oauth_save_needs_the_service_endpoint_host_confirmed_too`, `test_a_new_service_endpoint_host_is_confirmed_again` |
-| Provider links built by the broker | `test_web_url.py`: `test_gmail_web_url_names_the_connected_account_not_an_index`, `test_gmail_web_url_percent_encodes_the_account_address`, `test_gmail_web_url_is_omitted_without_a_recorded_account`, `test_gmail_web_url_refuses_an_id_that_is_not_a_gmail_id`, `test_calendar_html_link_with_a_non_google_host_is_dropped`, `test_route_builds_web_url_from_the_brokers_recorded_account`, `test_caller_cannot_name_the_account_for_web_url`|
-| Outbound destinations | `test_secret_service.py`: `test_private_mixed_multicast_and_linklocal_refused`, `test_endpoint_and_header_injection_refused`, `test_fixed_endpoint_pinned_ip_redirect_and_secret_redaction` |
-| Git credentials by signed person and membership | `test_git_identity.py`: `test_another_persons_credentials_are_refused`, `test_a_shared_workspace_key_needs_the_signed_membership`, `test_naming_the_owner_as_the_actor_is_no_longer_enough`, `test_a_call_without_the_gateway_signature_is_refused` |
-| Failures typed, outages never answered as a reconnect | `test_error_reasons.py`: `test_every_reconnect_sentence_is_listed`, `test_an_expired_authorization_is_reconnect_required`, `test_a_store_that_does_not_answer_is_store_unavailable`, `test_a_provider_outage_is_provider_error` · `test_store_readiness.py`: `test_an_expired_or_revoked_token_is_unhealthy`, `test_ready_fails_loud_on_a_dead_store_token`|
+| Assertion forged, expired, replayed, wrong role, wrong body | `test_identity.py`, `test_assertion.py` |
+| The bots key reaches its two routes and nothing else; no other key reaches them; without the key they are off | `test_bots_door.py` |
+| Each action on an account: the owner and platform stay, a delete destroys every version | `test_bot_accounts.py`, `test_default_credential.py` |
+| Store outages answered as such | `test_store_readiness.py` |
+
+## Two brokers become one, or one becomes two
+
+A broker that keeps its state directory and store key reads its accounts as they are, and nobody signs in again. When the
+accounts move to a broker with another state and store key, stop both and carry them, in the broker's image with both states
+and both store keys mounted:
+
+```bash
+python -m vexa_broker.bots.carry --from-state /old --from-key /old-key/key --to-state /state --to-key /run/vexa-connections/store/key
+```
+
+It copies every account, reads each back and prints only how many. It refuses a source without accounts, a target whose store
+was written with another key, and a target that already holds accounts; `--replace` makes the target hold exactly the source's,
+which is also how you go back with what changed meanwhile. The source is only read, so it still holds every sign-in: delete its
+state and its store key when you no longer need the way back.
+
+With Helm, one broker for the meetings and a brain is two settings. In the brain's chart, `broker.botAccounts` names the Secret
+with the bots key and meeting-api's Pods. In this chart, `credentialBroker.externalUrl` is the address of that broker,
+`credentialBroker.existingSecret` a Secret with the same bots key, and `networkPolicy.controlPlane.extraEgress` the way there. Over
+`http://` a saved sign-in crosses the cluster's network unencrypted: use it only inside a cluster whose network you trust, or
+whose network encrypts.
+With Compose, set `VEXA_BOT_ACCOUNTS_BROKER_URL` and give meeting-api the same key.
+
+## Giving the brain's broker another identity
+
+The brain grants its broker sight of the connections by the broker's id (`broker.identity` in the brain's chart). Naming another id
+does not take those grants from the old one. After the change, install your packages again, so that the new id is granted, and end the
+old identity, as someone who may change it:
+
+```bash
+curl -X POST "$BRAIN/v1/batch" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"ops": [{"op": "end", "id": "<the old broker's id>"}]}'
+```
+
+An ended identity has no rights: every call with its key is answered `403 caller_ended`. The op `unend` takes it back.

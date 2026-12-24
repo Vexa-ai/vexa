@@ -1,0 +1,22 @@
+{
+ "title": "a key beside a refusal",
+ "schema": "e2e-runner.schema.json#/$defs/answer",
+ "verdict": "refuse",
+ "value": {
+  "apiVersion": "v1",
+  "kind": "Secret",
+  "metadata": {
+   "name": "e2e-key-0123456789abcdef0123456789abcdef",
+   "labels": {
+    "vexa.ai/e2e-answer": "v1",
+    "vexa.ai/e2e-person": "22222222-2222-4222-8222-222222222222"
+   }
+  },
+  "data": {
+   "key": "ZXhhbXBsZS1rZXktb2YtYW4taW52ZW50ZWQtYWNjb3VudA==",
+   "user_id": "NDI0Mg==",
+   "refused": "bm8="
+  }
+ },
+ "why": "one or the other"
+}

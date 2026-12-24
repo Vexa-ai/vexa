@@ -1,0 +1,105 @@
+# The front door of the brain. Everything that decides is in this file and in hosts/, and both are in the image.
+# A deployment gives only names and addresses, as variables; README.md lists them. A wrong switch stops the start.
+
+# What each switch means: `on` and `off` for the two optional hosts, `public` and `local` for certificates.
+import hosts/confirm.caddy
+import hosts/published.caddy
+
+(certificates_public) {
+}
+(certificates_local) {
+	# our own issuer, for a stand and for tests: nothing is asked of the internet
+	local_certs
+	# and the machine it runs on is not asked to trust it
+	skip_install_trust
+}
+
+# What a log line may hold: no header, of the request or of the answer, and no query. A key, a cookie or a sign-in code can stand
+# in any of them.
+(line_without_headers_and_query) {
+	format filter {
+		wrap json
+		fields {
+			request>headers delete
+			# nor the name and password or the fragment of an address written out in full
+			request>uri regexp "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#]*|[?#].*" ""
+			resp_headers delete
+			headers delete
+		}
+	}
+}
+
+{
+	# Edge's own lines, those about a failed request among them. The access log below is the other one.
+	log default {
+		import line_without_headers_and_query
+	}
+	admin off
+	http_port 8080
+	https_port 8443
+	# plain http is answered by the sites below, so nothing answers for a host that is not ours
+	auto_https disable_redirects
+	import certificates_{$EDGE_CERTIFICATES:public}
+	import ask_before_certificate_{$EDGE_PUBLISHED:off}
+
+	servers {
+		protocols h1 h2
+		# the Host must be the name the TLS handshake asked for, else 421
+		strict_sni_host on
+		timeouts {
+			read_header 10s
+			read_body 30s
+			idle 5m
+		}
+	}
+}
+
+# One JSON line for each request.
+(access_log) {
+	log {
+		output stdout
+		import line_without_headers_and_query
+	}
+}
+
+# Plain http carries nothing: the same address, over https.
+(to_https) {
+	import access_log
+	header -Server
+	redir https://{host}{uri} 308
+}
+
+# What every host does first, whoever answers after it.
+(every_host) {
+	import access_log
+	header {
+		-Server
+		-Via
+		Strict-Transport-Security "max-age=31536000"
+	}
+	# Edge itself says where a request came from: what the client claims is dropped here, and the proxy then writes
+	# X-Forwarded-For anew from the connection. CF-Connecting-IP goes on: the Core counts sign-in attempts by it.
+	request_header -Forwarded
+	request_header -X-Forwarded-For
+	request_header -X-Real-IP
+	request_header -True-Client-IP
+
+	# an answer of Edge itself, such as 413, names no program either
+	handle_errors {
+		header {
+			-Server
+			Strict-Transport-Security "max-age=31536000"
+		}
+		respond "" {err.status_code}
+	}
+}
+
+# A target that is no path (`x:y/ops`) would slip past every rule on paths.
+(only_paths) {
+	@no_path not path /*
+	respond @no_path 400
+}
+
+import hosts/brain.caddy
+import confirm_{$EDGE_CONFIRM:off}
+import published_{$EDGE_PUBLISHED:off}

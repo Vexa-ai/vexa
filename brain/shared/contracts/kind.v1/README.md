@@ -1,6 +1,6 @@
 # kind.v1 · what a landed Kind declaration does to every write
 
-A setup carries Kind nodes (`in` the setup). Landing the setup on a scope (the link scope -110-> setup; core/sql/21) keeps a copy
+A setup carries Kind nodes (`in` the setup). Landing the setup on a scope (the link scope -110-> setup; core/sql/packages/kinds.sql) keeps a copy
 of each declaration for that scope, and every write of a node of that kind that sits in the scope ("all": every node) is checked
 against the copy. Editing a declaration alters nothing until a newer setup of the same name is landed. A kind the newer setup no
 longer carries is closed there: its nodes stay readable and can't be written. Functions: shared/contracts/sql.v1.

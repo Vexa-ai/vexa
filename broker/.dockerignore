@@ -1,0 +1,5 @@
+# What the broker's image does not need: a local environment, caches and the tests.
+.venv
+__pycache__
+.pytest_cache
+tests

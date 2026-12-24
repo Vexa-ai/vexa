@@ -2,7 +2,7 @@
 
 Every limit the core applies to the work it runs is read from one node, never from code.
 
-**Where.** The node at the operator's key `operator:limits` (core/api/seedkeys.py `sid`). The core trusts it only when the operator wrote its current revision (server.operator_wrote), and reads it as "all" through server.pub_node, which the change listener keeps true: an edit is seen on the next read. A fresh install writes one with the default values (core/bootstrap.sql); the operator edits it like any record of its own.
+**Where.** The node at the operator's key `operator:limits` (core/api/records/keys.py `sid`). The core trusts it only when the operator wrote its current revision (records/writers.py `op_writer`), and reads it as "all" through records/bytes.py `pub_node`, which the change listener keeps true: an edit is seen on the next read. A fresh install writes one with the default values (core/sql/first-operator.sql); the operator edits it like any record of its own.
 
 **Shape** (limits.schema.json):
 
@@ -55,9 +55,9 @@ Every limit the core applies to the work it runs is read from one node, never fr
 | life_batch | 1 | no | nodes or grants the cascade and the collector take in one transaction (500 seeded) |
 | life_batches | 1 | no | transactions of life_batch each of them runs in one tick, at most (10 seeded) |
 
-A name is added in one change with the code that reads it: its line in this table, its entry in core/api/limits.py `NAMES` (and `RAISABLE`), and its value in the seeded record.
+A name is added in one change with the code that reads it: its line in this table, its entry in core/api/records/limits.py `NAMES` (and `RAISABLE`), and its value in the seeded record.
 
-**What the schema cannot say,** and core/api/limits.py `check()` does: every name in the table is present and at or above its floor; a ceiling is on a raisable name and at or above its value. `mapping_items_default` is at most `mapping_items`, and `schedule_min_seconds` at most `schedule_max_seconds`.
+**What the schema cannot say,** and core/api/records/limits.py `check()` does: every name in the table is present and at or above its floor; a ceiling is on a raisable name and at or above its value. `mapping_items_default` is at most `mapping_items`, and `schedule_min_seconds` at most `schedule_max_seconds`.
 
 **Goldens.**
 - `golden/accept-*.json`, `golden/refuse-*.json`: shared/checks/gates/contractgoldens checks each against the schema, and the offline check of limits.py in shared/checks/check runs each through `check()`.

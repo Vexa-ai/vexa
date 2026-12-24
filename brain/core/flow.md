@@ -1,6 +1,6 @@
 # The first real flow (slice d of the working version, 20 Nov 2026)
 
-A mocked person signs in, takes the default setup by one press, creates a node and shares it with a second person; the second sees it, a third does not. Automated over HTTP by `core/api/flow_test.py` (same calls the panel makes).
+A mocked person signs in, takes the default setup by one press, creates a node and shares it with a second person; the second sees it, a third does not. Automated over HTTP by `core/tests/api/records/test_flow.py` (same calls the panel makes).
 
 ## Reach the stand from the Mac
 

@@ -9,7 +9,7 @@ Authenticated calls go through the broker; browser work runs in the bot browsers
 | File | What it holds |
 |---|---|
 | `broker.schema.json` | `$defs`: `request` (core → broker), `answer` (broker → core), `stream` (core → broker, a feed held open), `event` (a webhook, as the fact the broker writes), `grant` and `grant_state` (who may act for whom), `connection` (the body of a Connection node) |
-| `golden/accept-*.json`, `golden/refuse-*.json` | must-validate and must-refuse examples, checked by `tools/contract_goldens.py` |
+| `golden/accept-*.json`, `golden/refuse-*.json` | must-validate and must-refuse examples, checked by `shared/checks/gates/contractgoldens` |
 
 ## Request and answer
 
@@ -103,7 +103,12 @@ is live, their own group may see that one record, and nothing else (sight that f
 - A call: arguments fill the path first; the rest are query values on GET and DELETE and a JSON body otherwise, a dotted name making a
   nested field. `fixed` values always go with it. `cap` is at most `n` calls per `second|minute|hour` for each person. `keep` names the
   only fields of the answer that leave the broker. `stream` with its one opening message `open` is a stream call. `form` reads an
-  answer as, or puts the arguments together as, a standard message (RFC 5322).
+  answer as, or puts the arguments together as, a standard message (RFC 5322). `read` is for a GET: the answer is the headers by name,
+  the text and labels, and `auth` (`pass`, `fail` or `none`: what the receiving server said of the sender; only Google's servers
+  are read so far, so it is `none` for mail held elsewhere). `compose` is for a POST with
+  the arguments `to` and `body`, and at will `cc`, `subject`, `thread`, `in_reply_to` and `references`, no others; it goes as
+  `{"message": {"raw", "threadId"}}`. A composed draft is made at most once for a `request_id`, and at most 20 an hour for a Grant.
+  When the service may have made it and did not say so, the answer is refused `check_drafts` and the same request sends nothing more.
 - `hook`: `signature` says how an event's signature is checked; `keep` names the only fields of the event written into the fact.
 
 - `host` is one public DNS name, https only, no IP literal, port or path. The broker resolves it per call and refuses loopback,

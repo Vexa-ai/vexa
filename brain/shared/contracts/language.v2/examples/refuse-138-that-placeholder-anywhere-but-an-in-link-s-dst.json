@@ -1,0 +1,6 @@
+{
+  "title": "that placeholder anywhere but an in link's dst",
+  "schema": "tool.schema.json#/$defs/step",
+  "verdict": "refuse",
+  "value": {"op": "fact", "node": {"$account": "items"}, "body": {"x": 1}, "source": "t"}
+}

@@ -1,0 +1,54 @@
+# The order an empty database is loaded in, one file a line. A file is loaded after everything it needs.
+# create-database.sh stops when a file of sql/ is missing here, or a line names no file.
+# Not in it: first-operator.sql, which makes the first records and is loaded after all of these, and steps/, which move a database
+# that already runs.
+
+logins.sql
+access/caller.sql
+records/ids.sql
+records/tables.sql
+records/nesting.sql
+access/who-sees.sql
+records/ends.sql
+records/owners.sql
+access/operator.sql
+access/walls.sql
+access/decision.sql
+access/guard.sql
+records/history.sql
+records/keys.sql
+access/joining.sql
+work/worker.sql
+access/lost-rights.sql
+records/erase.sql
+access/saved.sql
+packages/kinds.sql
+packages/declarations.sql
+operating/settings.sql
+packages/apply.sql
+packages/whose-access.sql
+access/rules.sql
+reading/heads.sql
+reading/index-collections.sql
+reading/index-words.sql
+reading/conditions.sql
+reading/index-fields.sql
+reading/find.sql
+reading/count.sql
+reading/links.sql
+reading/rights-on.sql
+reading/prepared.sql
+reading/one-record.sql
+reading/neighbours.sql
+reading/changes.sql
+work/queue.sql
+packages/tools.sql
+packages/release-read.sql
+packages/release-checks.sql
+packages/release.sql
+work/agent-sessions.sql
+work/limits.sql
+records/writers.sql
+operating/timing.sql
+operating/statistics.sql
+operating/report.sql

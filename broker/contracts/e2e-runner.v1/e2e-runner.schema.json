@@ -1,0 +1,164 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:brain:contract:e2e-runner.v1",
+ "title": "e2e-runner.v1 · an ask for an end-to-end test account, and its answer",
+ "description": "Two objects of the Kubernetes API in one namespace: the broker makes the request, the runner leaves the answer.",
+ "$defs": {
+  "id": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{32}$",
+   "description": "one ask; the same ask again has the same id"
+  },
+  "person": {
+   "type": "string",
+   "pattern": "^[0-9a-f][0-9a-f-]{6,61}[0-9a-f]$",
+   "description": "the test person's id, nothing of the owner's"
+  },
+  "base64": {
+   "type": "string",
+   "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+  },
+  "request": {
+   "type": "object",
+   "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "data"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "apiVersion": {
+     "const": "v1"
+    },
+    "kind": {
+     "const": "ConfigMap"
+    },
+    "metadata": {
+     "type": "object",
+     "required": [
+      "name",
+      "labels"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "name": {
+       "type": "string",
+       "pattern": "^e2e-req-[0-9a-f]{32}$",
+       "description": "ends in the ask's id"
+      },
+      "labels": {
+       "type": "object",
+       "required": [
+        "vexa.ai/e2e-request"
+       ],
+       "additionalProperties": false,
+       "properties": {
+        "vexa.ai/e2e-request": {
+         "const": "v1"
+        }
+       }
+      }
+     }
+    },
+    "data": {
+     "type": "object",
+     "required": [
+      "id",
+      "op",
+      "test_person_ref"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "id": {
+       "$ref": "#/$defs/id"
+      },
+      "op": {
+       "enum": [
+        "create",
+        "delete"
+       ]
+      },
+      "test_person_ref": {
+       "$ref": "#/$defs/person"
+      }
+     }
+    }
+   }
+  },
+  "answer": {
+   "type": "object",
+   "required": [
+    "kind",
+    "metadata",
+    "data"
+   ],
+   "description": "as the API gives it: its other fields are the cluster's own",
+   "properties": {
+    "kind": {
+     "const": "Secret"
+    },
+    "metadata": {
+     "type": "object",
+     "required": [
+      "name",
+      "labels"
+     ],
+     "properties": {
+      "name": {
+       "type": "string",
+       "pattern": "^e2e-key-[0-9a-f]{32}$"
+      },
+      "labels": {
+       "type": "object",
+       "required": [
+        "vexa.ai/e2e-answer",
+        "vexa.ai/e2e-person"
+       ],
+       "properties": {
+        "vexa.ai/e2e-answer": {
+         "const": "v1"
+        },
+        "vexa.ai/e2e-person": {
+         "$ref": "#/$defs/person"
+        }
+       }
+      }
+     }
+    },
+    "data": {
+     "oneOf": [
+      {
+       "type": "object",
+       "required": [
+        "key",
+        "user_id"
+       ],
+       "additionalProperties": false,
+       "properties": {
+        "key": {
+         "$ref": "#/$defs/base64"
+        },
+        "user_id": {
+         "$ref": "#/$defs/base64"
+        }
+       }
+      },
+      {
+       "type": "object",
+       "required": [
+        "refused"
+       ],
+       "additionalProperties": false,
+       "properties": {
+        "refused": {
+         "$ref": "#/$defs/base64"
+        }
+       }
+      }
+     ]
+    }
+   }
+  }
+ }
+}

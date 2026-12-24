@@ -12,7 +12,7 @@ a later press closes it, a re-press brings it back.
 | `toolstep.schema.json` | one step: `$defs/step`. Its op is a fixed name; the four placeholders; `existing`; a create's key of inputs |
 | `golden/accept-*.json`, `golden/refuse-*.json` | must-validate and must-refuse steps, checked by `shared/checks/gates/contractgoldens` |
 
-core/api/toolsession.py `tool_step_problems` checks exactly this schema, in code: a Tool whose steps do not all fit is refused when
+core/api/tools/problems.py `tool_step_problems` checks exactly this schema, in code: a Tool whose steps do not all fit is refused when
 it is written (400). `shared/checks/gates/contractgoldens` runs both on every golden and on every
 step of every Tool JSON file in the tree, and fails on any step they judge apart.
 
@@ -44,7 +44,7 @@ clock. Above the record's top, or past 366 days, when it runs: 400, nothing writ
 ## The caller's own node: `{"$own": "<key>"}`
 
 - A tool's keyed create writes only keys that start with `tool:<this Tool's id>:` (R2, step_limits), and with no `space` it
-  writes in the caller's own key space: `core_node_key`, id `core_key_id(key)` as the caller (core/sql/23-own-ids.sql).
+  writes in the caller's own key space: `core_node_key`, id `core_key_id(key)` as the caller (core/sql/records/ids.sql).
 - `{"$own": "<key>"}` names that node: key `tool:<this Tool's id>:<key>` in the caller's own key space, id
   `core_key_id('tool:<this Tool's id>:<key>')` as the caller. It is worked out from the caller and the tool alone. Another
   person's node, or a node another Tool keyed, has another id.
@@ -119,7 +119,7 @@ Checked offline in `shared/checks/check` (own fill) and on a fresh database (91_
 
 ## An edit's computed values: op trees, `$field` and `check` (19 Dec 2026, back-compatible)
 
-An `edit` step may compute what it writes and what it checks from the record it edits (core/api/toolfield.py):
+An `edit` step may compute what it writes and what it checks from the record it edits (core/api/language/computed_fields.py):
 
 ```json
 {"op": "edit", "id": {"$in": "section"}, "rev": {"$in": "rev"},
@@ -131,12 +131,12 @@ An `edit` step may compute what it writes and what it checks from the record it 
 - **Where.** A value of the edit's `set`, and a patch entry's `set` or `is`, may be a computed value; a patch entry
   `{"check": <computed>, "say": "<1 to 200 characters>"}` (say optional) is a guard. Nowhere else: an op-shaped value in any
   other place (a create's body, a fact, a nested object of a set value) is plain data, as before.
-- **A computed value** is an op tree `{"op", "args"}` of automation.v1's op set (core/api/automations_ops.py: the same ops, the
+- **A computed value** is an op tree `{"op", "args"}` of automation.v1's op set (core/api/language/ops: the same ops, the
   same arities, the same guard of 64 nodes and 8 ops deep, the same cost limit as it runs; no new op), less `get`, or a field leaf
   `{"$field": "<name>"}`. Its args are op trees, field leaves, and any value a step may carry: `$in`, `$open`, `{"now": "time"}`,
   literals. A value the caller sends is data in the tree, not ops.
 - **`$field`** reads one top-level field of the EDIT TARGET's own body: the record this step edits, at the revision the edit
-  names, read in the edit's own transaction before any entry of it applies (core/api/server.py read_at; the database's revision
+  names, read in the edit's own transaction before any entry of it applies (core/api/records/operations.py read_at; the database's revision
   check refuses the UPDATE if the record moves after that read). A field the body lacks reads null. `<name>` is
   `[A-Za-z_][A-Za-z0-9_]{0,63}`: no dotted path, no link, no other record. The edit's own check (the caller may change the record)
   stands as before. `$field` anywhere else is refused when the Tool is written.

@@ -51,6 +51,5 @@ why = refused('every(3600)', '[do.create(in_=Calls, key=keyed("a", "b"), body={"
 check("9 keyed without period stays a Tool's", why is not None and "Tool" in why, why)
 why = refused('every(3600)', '[do.create(in_=Calls, key="merge", body={"kind": "MergeRun"})]')
 check("10 a schedule with no for_each and a create not keyed by its slot is still refused", why is not None and "missed slot" in why, why)
-check("11 the core in this tree runs period: nothing waits", A.held(compiled(WEEK, STEP)) == [], A.held(compiled(WEEK, STEP)))
 
 sys.exit(1 if failed else 0)

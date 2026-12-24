@@ -465,7 +465,7 @@ manage:
 
 - `secrets.existingSecretName`, carrying `RUNTIME_API_TOKEN`, `REDIS_PASSWORD` and `NEXTAUTH_SECRET`
   beside the keys it already carried;
-- `credentialBroker.existingSecret` (losing `store.key` makes every stored credential unreadable);
+- `credentialBroker.existingSecret` (losing `store.key` makes every saved sign-in unreadable);
 - `identity.existingSecret` with `identity.publicKey` (or `identity.signingKey`);
 - `database.existingSecret` (keys `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`; the chart
   renders no credentials Secret and never rotates this one), or `database.password`.

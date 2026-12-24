@@ -410,7 +410,7 @@ the sweeps; the configuration lives in the Helm `calendar:` block and in the two
 
 | Rule | How | Gate |
 |---|---|---|
-| P23: no duplicated fact | The allowance is part of the one outbound URL guard, vendored byte-for-byte into every image; no service grows its own exception | `gate:fact-parity` (`outbound-url-guard`) |
+| P23: no duplicated fact | The allowance is part of the one outbound URL guard, which the services take from their shared library; no service grows its own exception | `gate:config-contract` |
 | P14: config validated at boot | Both settings are env keys declared in `config.v1.json`; a bad entry refuses the boot | `gate:config-contract` |
 | P2: couple through contracts | meeting-api reads the person's list from identity's existing bot-context door; no import crosses services | `gate:isolation-py`, `gate:domain-doors` |
 | P23: one writer per carrier | Identity writes the list, meeting-api only reads it and writes its own meeting row | `gate:dataflow` |

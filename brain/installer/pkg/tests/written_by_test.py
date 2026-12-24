@@ -1,4 +1,4 @@
-"""A Type's Meta written_by = ["<Tool>", ...] (pkg/compiler.py written_by_guard): only those tools of its own package write its
+"""A Type's Meta written_by = ["<Tool>", ...] (words/written_by.py): only those tools of its own package write its
 records. Every other tool, and every automation and mapping of any package, that makes, edits, ends or unends one is refused at
 compile, so no release that does it builds. A person's own consent (Meetings' AgentReadsMyCalls) is the first such Type.
 
@@ -93,7 +93,7 @@ check("4 a writer that is another package's Tool (Shell's Pin) is refused too", 
 why = refusal(tree(written_by='written_by = []'), "consents")
 check("5 an empty written_by is refused", why and "written_by" in why, why)
 why = refusal(tree(written_by='written_by = "install"'), "consents")
-check("6 written_by = \"install\" stays Base's and the Shell's only (the Shell's Contribution: pkg/contributions.py)", why and "Base's and the Shell's only" in why, why)
+check("6 written_by = \"install\" stays Base's and the Shell's only (the Shell's Contribution: words/extension.py)", why and "Base's and the Shell's only" in why, why)
 
 # ── another tool of the same package ─────────────────────────────────────────────────────────────────────────────────────
 why = refusal(tree('''

@@ -1,4 +1,4 @@
-"""A tool's create keyed by its inputs (pkg/tools.py: keyed, keyed_by): what it compiles to, and what the compiler refuses: an
+"""A tool's create keyed by its inputs (words/tool.py: keyed, keyed_by): what it compiles to, and what the compiler refuses: an
 input the Tool does not declare, keyed_by on a Field, keyed() in an Automation, a key mixed with own_key.
 
     python3 installer/pkg/tests/tool_keyed_test.py
@@ -9,7 +9,7 @@ from where import PACKAGES                                   # noqa: E402
 from pkg.compiler import compile_package                     # noqa: E402
 from pkg.disk import from_disk                               # noqa: E402
 from pkg.load import Refused                                 # noqa: E402
-from pkg.tools import read_tool, tool_node, held             # noqa: E402
+from pkg.tools import read_tool, tool_node                   # noqa: E402
 
 failed = 0
 def check(name, ok, *why):
@@ -43,14 +43,14 @@ check("3 a keyed create's record is linked like any other as_", body["calls"][1]
       body["calls"])
 why = refusal('do.create(as_="r", key=keyed(arg.person), body={"kind": "X"}), do.edit(on="r", set={"a": 1})')
 check("4 an edit of a keyed create's record by its as_ is refused (it may be there already, past rev 1)", why and "keyed" in why, why)
-# ── keyed_by: its path rule is the pinned core's (toolstep.v1's key.field.path pattern, pkg.tools.key_path) ─────────────────
+# ── keyed_by: its path rule is the pinned core's (language.v2's key.field.path pattern, pkg.tools.key_path) ─────────────────
 from pkg.tools import key_path                              # noqa: E402
 import json as _json                                        # noqa: E402
 from pkg.corepath import contract_path                          # noqa: E402
-_schema = contract_path("toolstep.v1", "toolstep.schema.json")
+_schema = contract_path("language.v2", "tool.schema.json")
 _rule = _json.load(open(_schema))["$defs"]["create"].get("then", {}).get("properties", {}).get("key", {}).get("properties", {}) \
     .get("field", {}).get("properties", {}).get("path", {}).get("pattern")
-check("16e keyed_by's path rule is read from the pinned core's toolstep.schema.json, not a copy",
+check("16e keyed_by's path rule is read from the pinned core's tool.schema.json, not a copy",
       (key_path() is None and _rule is None) or (key_path() is not None and key_path().pattern == _rule), _rule)
 if key_path() is None:                                      # the pinned core predates core/keyed-create: keyed_by waits for it
     for _src in ('keyed_by(arg.meeting, "vexa_id")', 'keyed_by(arg.nope, "vexa_id")', 'keyed_by(arg.step, "vexa_id")', 'keyed_by(arg.meeting, "Bad Path")', 'keyed(arg.step, keyed_by(arg.meeting, "vexa_id"))'):
@@ -68,16 +68,12 @@ else:
     why = refusal('do.create(as_="r", key=keyed_by(arg.meeting, "Bad Path"), body={"kind": "X"})')
     check("16 keyed_by()'s path is a field name", why and "keyed_by(" in why, why)
     body = compiled('do.create(as_="r", key=keyed(arg.step, keyed_by(arg.meeting, "vexa_id")), body={"kind": "X"})')
-    check("16b keyed(arg.a, keyed_by(arg.ref, \"f\")) compiles to a key with both parts (toolstep.v1 accept-09)",
+    check("16b keyed(arg.a, keyed_by(arg.ref, \"f\")) compiles to a key with both parts (language.v2 accept-09)",
           body["calls"][0]["key"] == {"args": ["step"], "field": {"arg": "meeting", "path": "vexa_id"}}, body["calls"])
     why = refusal('do.create(as_="r", key=keyed(arg.step, keyed_by(arg.step, "vexa_id")), body={"kind": "X"})')
     check("16c a keyed_by inside keyed() still reads a Ref only", why and "is a Field" in why, why)
     why = refusal('do.create(as_="r", key=keyed(keyed_by(arg.meeting, "a"), keyed_by(arg.person, "b")), body={"kind": "X"})')
     check("16d at most one keyed_by in a key", why and "at most one" in why, why)
-from pkg.tools import core_keys_by_inputs                   # noqa: E402
-why = held(compiled('do.create(as_="r", key=keyed(arg.step), body={"kind": "X"})'))
-check("5 held for a keyed create exactly while the pinned core runs none (toolstep.v1 input_key)",
-      ("the core takes no keyed create yet (core/keyed-create)" in why) != core_keys_by_inputs(), why)
 
 # ── refusals ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 why = refusal('do.create(as_="r", key=keyed(arg.campaign, arg.nope), body={"kind": "X"})')

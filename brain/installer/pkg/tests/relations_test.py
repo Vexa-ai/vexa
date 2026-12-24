@@ -79,17 +79,6 @@ class Relations(unittest.TestCase):
 
 
 class Structure(unittest.TestCase):
-    def test_installed_module_wins_over_local_edits(self):
-        from unittest.mock import patch, Mock
-        from pkg import install
-        installed = {"package.py": b"installed", "src/tools/links.py": b"old"}
-        local = {"package.py": b"local", "tools/links.py": b"new"}
-        brain = Mock()
-        brain.read.return_value = {"body": '{"version":"1.0.0"}'}
-        with patch.object(install, "installed_files", return_value=installed):
-            self.assertIs(install.used_package(brain, "sample", lambda _: local,
-                {"name":"Child", "uses":{"Sample":"^1.0.0"}}), installed)
-
     def test_module_is_not_an_asset(self):
         from types import SimpleNamespace
         from pkg.compiler import add_files

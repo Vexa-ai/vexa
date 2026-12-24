@@ -6,7 +6,7 @@
  *                                contract-version|config-contract|python|stack|node|health|access|
  *                                tracing|replay|telemetry|eval|licenses|compose|execution-env|
  *                                lite-makefile|product-version|domain-doors|image-sources|fact-parity|vendor-payload|host-demands|brain-meetings|capabilities|calm|
- *                                bank-profile|brain-packages|brain-install|fast|all]
+ *                                bank-profile|brain-packages|brain-install|brain-sealed|fast|all]
  */
 import { readdirSync, existsSync, lstatSync, readFileSync, writeFileSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -1137,7 +1137,7 @@ function gateDataflow() {
   }
   for (const m of lsdirs("meetings/bot/modules")) required.add(`meetings/bot/modules/${m}`);
   if (lsdirs("meetings/gateway/tests").includes("conformance")) required.add("meetings/gateway/tests/conformance");
-  for (const base of ["meetings/shared/contracts", "brain/shared/contracts"])
+  for (const base of ["broker/contracts", "meetings/shared/contracts", "brain/shared/contracts"])
     for (const c of lsdirs(base)) if (/\.v\d+$/.test(c)) required.add(`${base}/${c}`);
   // a client that is composed-of (a "mapped" client) must register every src/* concern
   // module too, so its internal modularity can't drift either; unmapped clients stay opaque webclients.
@@ -1359,12 +1359,12 @@ const CONFIG_ADOPTED = [
     compose: "gateway", helm: ["gateway/deployment.yaml"], lite: "gateway",
   },
   {
-    // The credential broker (ADR-0040): the store of bot accounts. lite is null on purpose: Lite runs
+    // The credential broker (ADR-0040), here as the store of bot accounts; the brain's own surfaces are checked in brain/. lite is null on purpose: Lite runs
     // everything as root in one container, so no process boundary could keep the human key from a bot.
     service: "credential-broker",
-    decl: "meetings/credential-broker/src/credential_broker/config.v1.json",
-    preflight: "meetings/credential-broker/src/credential_broker/config_preflight.py",
-    scan: ["meetings/credential-broker/src"],
+    decl: "broker/vexa_broker/config.v1.json",
+    preflight: "broker/vexa_broker/config_preflight.py",
+    scan: ["broker/vexa_broker"],
     compose: "credential-broker", helm: ["deployment-credential-broker.yaml"], lite: null,
   },
   {
@@ -1955,7 +1955,7 @@ function gateBankProfile() {
   console.log("  ✓ gate:bank-profile — bank profile green: install, posture and meeting");
   return true;
 }
-const GATES = { readme: gateReadme, "lite-makefile": gateLiteMakefile, "docs-version": gateDocsVersion, "product-version": gateProductVersion, "docs-links": gateDocsLinks, dataflow: gateDataflow, calm: gateCalm, isolation: gateIsolation, "isolation-py": gateIsolationPy, exports: gateExports, graph: gateGraph, "graph-py": gateGraphPy, schema: gateSchema, "contract-version": gateContractVersion, "config-contract": gateConfigContract, "db-schema": gateDbSchema, "db-budget": gateDbBudget, python: gatePython, stack: gateStack, node: gateNode, health: gateHealth, access: gateAccess, tracing: gateTracing, replay: gateReplay, telemetry: gateTelemetry, eval: gateEval, licenses: gateLicenses, "image-licenses": gateImageLicenses, "runtime-parity": gateRuntimeParity, compose: gateCompose, "execution-env": gateExecutionEnv, "test-isolation": gateTestIsolation, "arch-report": gateArchReport, capabilities: gateCapabilities, "compose-stress": gateComposeStress, "compose-chaos": gateComposeChaos, "bank-profile": gateBankProfile, "eval-baseline": gateEvalBaseline, "contract-conformance": gateContractConformance, "domain-doors": gateDomainDoors, "image-sources": gateImageSources, "fact-parity": gateFactParity, "vendor-payload": gateVendorPayload, "host-demands": gateHostDemands, "brain-meetings": gateBrainMeetings, "brain-packages": gateBrainPackages, "brain-install": gateBrainInstall };
+const GATES = { readme: gateReadme, "lite-makefile": gateLiteMakefile, "docs-version": gateDocsVersion, "product-version": gateProductVersion, "docs-links": gateDocsLinks, dataflow: gateDataflow, calm: gateCalm, isolation: gateIsolation, "isolation-py": gateIsolationPy, exports: gateExports, graph: gateGraph, "graph-py": gateGraphPy, schema: gateSchema, "contract-version": gateContractVersion, "config-contract": gateConfigContract, "db-schema": gateDbSchema, "db-budget": gateDbBudget, python: gatePython, stack: gateStack, node: gateNode, health: gateHealth, access: gateAccess, tracing: gateTracing, replay: gateReplay, telemetry: gateTelemetry, eval: gateEval, licenses: gateLicenses, "image-licenses": gateImageLicenses, "runtime-parity": gateRuntimeParity, compose: gateCompose, "execution-env": gateExecutionEnv, "test-isolation": gateTestIsolation, "arch-report": gateArchReport, capabilities: gateCapabilities, "compose-stress": gateComposeStress, "compose-chaos": gateComposeChaos, "bank-profile": gateBankProfile, "eval-baseline": gateEvalBaseline, "contract-conformance": gateContractConformance, "domain-doors": gateDomainDoors, "image-sources": gateImageSources, "fact-parity": gateFactParity, "vendor-payload": gateVendorPayload, "host-demands": gateHostDemands, "brain-meetings": gateBrainMeetings, "brain-packages": gateBrainPackages, "brain-install": gateBrainInstall, "brain-sealed": gateBrainSealed };
 // gate:image-sources — every path a Dockerfile copies from its context exists (release/image-sources.mjs).
 // Reads files, runs no docker: a COPY of a removed folder otherwise fails only when the image is made.
 function gateImageSources() {
@@ -2042,11 +2042,17 @@ function gateHostDemands() {
   return true;
 }
 
-// gate:brain-packages — the example packages compile, install in order into the installer's stand-in and draw
-// only what the page can draw, and the page reads records as the installer's reference reader does. No brain, no service.
+// gate:brain-packages — every test of the installer and of the open packages but the one on a real brain; the example
+// packages compile, install in order into the installer's stand-in and draw only what the page can draw, and the page
+// reads records as the installer's reference reader does. Asks no service; one test starts a database of its own, where
+// PostgreSQL's programs are on the PATH, and says it is skipped elsewhere.
 const BRAIN_PYTHON = ["uv", "run", "--no-project", "--with-requirements", "brain/core/api/requirements.txt", "python"];
 function gateBrainPackages() {
-  for (const [cmd, ...args] of [[...BRAIN_PYTHON, "brain/packages/tests/test_packages.py"], ["node", "--test", "brain/packages/1_shell/tests/read_test.mjs"]]) {
+  for (const [cmd, ...args] of [
+    [...BRAIN_PYTHON, "brain/installer/run_tests.py"],
+    [...BRAIN_PYTHON, "brain/installer/alone.py", "base", "shell", "starter"],
+    ["node", "--test", "brain/packages/shell/tests/read_test.mjs"],
+  ]) {
     const r = spawnSync(cmd, args, { cwd: ROOT, encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
     if (r.status !== 0) return fail([`gate:brain-packages — ${args.at(-1)}:\n${`${r.stdout || ""}${r.stderr || r.error || ""}`.slice(-2000)}`]);
   }
@@ -2061,10 +2067,27 @@ function gateBrainPackages() {
 function gateBrainInstall() {
   const found = [process.env.PG_BIN, ...(process.env.PATH || "").split(":")].some((d) => d && existsSync(join(d, "initdb")));
   if (!found) { console.log("  ⚠ gate:brain-install — SKIPPED: no PostgreSQL server programs (PATH or PG_BIN)"); return true; }
-  const r = spawnSync(BRAIN_PYTHON[0], [...BRAIN_PYTHON.slice(1), "brain/packages/tests/fresh_brain_test.py"],
+  const r = spawnSync(BRAIN_PYTHON[0], [...BRAIN_PYTHON.slice(1), "brain/packages/tests/test_on_a_real_brain.py"],
     { cwd: ROOT, encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
-  if (r.status !== 0) return fail([`gate:brain-install — brain/packages/tests/fresh_brain_test.py:\n${`${r.stdout || ""}${r.stderr || r.error || ""}`.slice(-3000)}`]);
+  if (r.status !== 0) return fail([`gate:brain-install — brain/packages/tests/test_on_a_real_brain.py:\n${`${r.stdout || ""}${r.stderr || r.error || ""}`.slice(-3000)}`]);
   console.log("  ✓ gate:brain-install — the documented install and every tool of the packages work on a new brain");
+  return true;
+}
+
+// gate:brain-sealed — what the brain's parts promise each other changes only on purpose: the served API and the
+// contracts equal their seals, and the SQL has a schema step for each change, so the migration and brain-api
+// expect the same version. Runs each fast line of brain/shared/checks/parts that needs no tool. brain-install shows
+// the same on a real brain: its API answers ready only on that version.
+function gateBrainSealed() {
+  const lines = readFileSync(join(ROOT, "brain", "shared", "checks", "parts"), "utf8").split("\n").filter((l) => /^[^#\s]/.test(l));
+  const parts = lines.map((l) => l.split("|").map((x) => x.trim())).filter(([, when, needs]) => when === "fast" && needs === "-");
+  const missing = ["seal", "schema steps"].filter((n) => !parts.some(([name]) => name === n));
+  if (missing.length) return fail([`gate:brain-sealed — brain/shared/checks/parts has no line for: ${missing.join(", ")}`]);
+  for (const [name, , , ...command] of parts) {
+    const r = spawnSync("bash", ["-c", command.join("|")], { cwd: join(ROOT, "brain"), encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
+    if (r.status !== 0) return fail([`gate:brain-sealed — ${name} (brain/shared/checks/parts):\n${`${r.stdout || ""}${r.stderr || r.error || ""}`.slice(-2000)}`]);
+  }
+  console.log(`  ✓ gate:brain-sealed — ${parts.map(([name]) => name).join(", ")}`);
   return true;
 }
 

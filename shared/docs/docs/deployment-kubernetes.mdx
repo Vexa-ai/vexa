@@ -39,8 +39,8 @@ it: a bot is one live meeting, which a new pod cannot resume.
 
 The chart generates the gateway's identity keypair on first install and keeps it across upgrades: the
 Ed25519 private key in the `<release>-identity-signing-key` Secret, mounted by the gateway alone, and
-the public key in the `<release>-identity-public-key` ConfigMap, mounted by meeting-api and
-the credential broker. The gateway signs every request it forwards; the others can verify that
+the public key in the `<release>-identity-public-key` ConfigMap, mounted by meeting-api.
+The gateway signs every request it forwards; meeting-api can verify that
 signature and cannot make one. If you render with `helm template` (GitOps), set `identity.signingKey`
 to a key from `openssl genpkey -algorithm ed25519`, or every render mints a new pair. The chart Secret
 also generates `VEXA_MCP_DELEGATION_SECRET`; with
@@ -64,7 +64,7 @@ What the chart allows its own Pods:
 | admin-api | the gateway, dashboard, MCP, meeting-api | same as above |
 | mcp, pgbouncer | the chart's Pods | same as above |
 | meeting-api, runtime | their named callers (see the table above) | same as above |
-| credential-broker | meeting-api and the peers in `networkPolicy.flows.peers`; the chart's Pods when `credentialBroker.networkPolicy.enabled` is `false`. Spawned Pods never | same as above |
+| credential-broker | meeting-api; the chart's Pods when `credentialBroker.networkPolicy.enabled` is `false`. Spawned Pods never | same as above |
 | postgres | admin-api, meeting-api, pgbouncer, the migrations Job, `networkPolicy.postgres.extraFrom` | nothing |
 | redis | the chart's Pods and the Pods the runtime spawns | nothing |
 | spawned bots | nothing | their own policies (see the table above) |

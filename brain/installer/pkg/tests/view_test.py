@@ -20,7 +20,7 @@ check("the page names only components the Shell declares", T["composition"]["pag
 check("the page watches the record and its read", set(T["composition"]["reads"]) == {"it", "pv"})
 check("the read is one projection, named after the View", list(T["projections"]) == ["story_view"])
 
-SRC = open(os.path.join(SAMPLES, "2_sample", "package.py")).read()
+SRC = open(os.path.join(SAMPLES, "sample", "package.py")).read()
 def refused(old, new):
     files = tree("brain")
     def f(d):

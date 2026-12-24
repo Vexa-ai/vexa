@@ -1,4 +1,4 @@
-"""The view catalog's generic reader (pkg/catalog.py): no view words of its own. The catalog is the providing package's file;
+"""The view catalog's generic reader (words/catalog.py): no view words of its own. The catalog is the providing package's file;
 here a small one of the same keywords. Refusals are a JSON pointer and a sentence; the guards hold (size, depth, pattern cost,
 steps); an integer is never a bool; a $ref is to the part's own #/$defs only."""
 

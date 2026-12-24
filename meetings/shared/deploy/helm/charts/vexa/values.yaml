@@ -834,13 +834,29 @@ credentialBroker:
   service:
     type: ClusterIP
     port: 8100
-  # The five keys — agent.key, human.key, git.key, bots.key (role keys) and store.key (64 hex characters,
-  # the local store's AES-256 key). Empty existingSecret: the chart generates them on first
+  # Two keys: bots.key (the role key meeting-api signs with) and store.key (64 hex characters, the
+  # local store's AES-256 key). Empty existingSecret: the chart generates them on first
   # install and keeps them across upgrades (lookup + resource-policy keep). With `helm template`
   # pipelines (GitOps) lookup sees nothing and would mint new keys every render — create the
-  # Secret yourself and name it here instead. Losing store.key makes every stored credential
-  # unreadable; losing a role key only breaks requests until both sides hold the new one.
+  # Secret yourself and name it here instead. Losing store.key makes every saved sign-in
+  # unreadable; losing bots.key only breaks requests until both sides hold the new one.
+  # routes=own adds agent.key, human.key and one key for each of own.handOuts.
   existingSecret: ""
+  # What the broker serves (VEXA_CONNECTIONS_ROUTES). `bots`: bot accounts, for meeting-api. `own`: those, and a person's connections,
+  # Git credentials and the outbound-mail password, for a service of your own that signs the calls with the keys of this Secret
+  # (broker/vexa_broker/own_caller/README.md). It needs botAccounts.
+  routes: bots
+  own:                          # routes=own only
+    # The roles that may be handed a secret, each with its key: git (Git tokens and deploy keys), sensors (calendar changes and the
+    # outbound-mail password). A role left out is off.
+    handOuts: [git, sensors]
+    # Who may open a connection beside meeting-api: NetworkPolicy peers, e.g. - podSelector: {matchLabels: {app: my-service}}
+    # Taken as written: an empty podSelector admits every Pod of the namespace, and the keys alone then guard the routes.
+    callers: []
+  google:                       # routes=own only: Gmail and Google Calendar consent; needs productRedirect
+    clientId: ""
+    clientSecret: ""            # stored in the keys Secret as google-client-secret
+  productRedirect: ""           # routes=own only: https://<your site>/api/auth/callback/google
   store:
     backend: local              # local | openbao
     # The broker's state: connection metadata, audit, and (backend=local) the encrypted store.
@@ -851,16 +867,14 @@ credentialBroker:
     address: ""                 # https://openbao.example:8200 (https across hosts)
     mount: connections
     tokenSecret: ""             # a Secret with key `token`, policy create/update/read on <mount>/data/*
-  # Gmail + Google Calendar consent. Needs productRedirect, the redirect URL registered
-  # on the client. Unset, those providers answer "not configured"; custom secrets still work.
-  google:
-    clientId: ""
-    clientSecret: ""            # stored in the keys Secret as google-client-secret
-  productRedirect: ""
   # Bot accounts (ADR-0049): meeting-api keeps saved signed-in browser profiles here, signing as the
-  # `bots` role with bots.key (generated with the others). With existingSecret, add a `bots.key`
-  # (`openssl rand -hex 32`) to that Secret, or set this false.
+  # `bots` role with bots.key. False runs no broker; its volume and keys stay.
   botAccounts: true
+  # A broker that runs elsewhere, a brain's own for example: its http(s) address. This chart then runs none, meeting-api calls that
+  # one, and existingSecret must name a Secret with the bots.key that broker was given. Its volume and generated keys stay here, for
+  # carrying the accounts over and back. meeting-api needs a way to it: networkPolicy.controlPlane.extraEgress, e.g.
+  #   - {to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: brain}}}], ports: [{port: 8100, protocol: TCP}]}
+  externalUrl: ""
   # Hosts the bot-account sign-in browser may reach beside the platform's own (meeting-api
   # VEXA_BOT_SIGNIN_EXTRA_HOSTS): a company identity provider, e.g. "adfs.bank.example" or
   # "adfs.bank.example,login.bank.okta.com". Comma-separated exact hosts, https only; a wildcard, an IP
@@ -868,7 +882,7 @@ credentialBroker:
   # internal address is left out.
   botSigninExtraHosts: ""
   networkPolicy:
-    enabled: true               # ingress from the broker's callers only
+    enabled: true               # ingress from meeting-api, and from own.callers with routes=own
   resources:
     requests: { cpu: 50m, memory: 128Mi }
     limits:   { cpu: 500m, memory: 512Mi }

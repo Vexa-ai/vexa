@@ -60,4 +60,4 @@ A reason is one word of a fixed list. No answer holds the key, the service's own
 ## Its tests
 
 Each side is held to the examples without the other: `core/api/agent/tests/inference_contract_test.py` and
-`broker/tests/test_inference_contract.py`.
+`../broker/tests/test_inference_contract.py`.

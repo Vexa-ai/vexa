@@ -14,8 +14,7 @@ OPEN = os.path.dirname(INSTALLER)
 SAMPLES = os.path.join(TESTS, "packages")
 FULL = os.path.join(TESTS, "full")
 
-# pkg keeps what it read under ~/.cache/vexa-pkg, by record id; an in-memory brain gives the same ids on every run, so a test that
-# read the caller's own folder would find an earlier run's release there. Each run of a test has a home of its own.
+# The sign-ins and the install log stand in the home folder: each run of a test has a home of its own.
 if not os.environ.get("PKG_TESTS_HOME"):
     os.environ["PKG_TESTS_HOME"] = os.environ["HOME"] = tempfile.mkdtemp(prefix="pkg-tests-home-")
     atexit.register(shutil.rmtree, os.environ["HOME"], ignore_errors=True)

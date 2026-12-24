@@ -483,6 +483,19 @@
     "act": "alert"
    }
   },
+  "v1:apply": {
+   "scan": "off",
+   "body_max": 8388608,
+   "types": [
+    "application/json",
+    ""
+   ],
+   "use": {
+    "hits": 600,
+    "per_s": 60,
+    "act": "alert"
+   }
+  },
   "v1:batch": {
    "scan": "off",
    "body_max": 8388608,

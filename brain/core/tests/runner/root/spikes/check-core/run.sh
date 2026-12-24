@@ -1,14 +1,13 @@
 #!/bin/bash
-# Run by shared/stand/stand.sh (through shared/checks/check). Runs every core/tests/NN_*.py in order, one line per test, then the summary.
-# CHECK_ONLY="01 04" runs only those tests (the result is then marked partial and never a PASS).
+# Run by shared/stand/stand.sh (through shared/checks/check). Runs every test core/tests/runner/tests lists, one line per test, then the summary.
+# CHECK_ONLY="access records/keys 55" runs only those folders and tests (the result is then marked partial and never a PASS).
 set -u
 REPO=$(cd -P "$(dirname "$0")/../../../../../.." && pwd -P)
 export PYTHONPATH="$REPO/core/tests:$PYTHONPATH" CORE_APP_PASSWORD=spike
 rm -f "$RESULTS"/check-*.json
 t0=$(date +%s)
-for t in "$REPO"/core/tests/[0-9][0-9]_*.py; do
-  name=$(basename "$t" .py)
-  if [ -n "${CHECK_ONLY:-}" ]; then case " $CHECK_ONLY " in *" ${name%%_*} "*) ;; *) continue;; esac; fi
+for path in $("$REPO"/core/tests/runner/tests); do
+  t="$REPO/core/tests/$path.py"; name=$(basename "$path")
   s=$(date +%s)
   echo "=== $name"
   ( cd "$REPO/core/tests" && $PY "$t" ) > "$RESULTS/check-$name.out" 2>&1; rc=$?

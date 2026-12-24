@@ -1,15 +1,15 @@
-"""python3 installer/pkg/tests/contributions_test.py · the extension points Columns and PagePart (pkg/contributions.py): a package
+"""python3 installer/pkg/tests/contributions_test.py · the extension points Columns and PagePart (words/extension.py): a package
 (Custom) adds joined columns to another package's (App's) list and sections to its record page, compiled to records of ONE Type the Shell declares (Contribution, a slot
 field), and the target never names the contributor (S3).
 
-Fixture: tests/contrib (Shelf, the target; Extra, the contributor). The Shell declares Contribution from Shell 2.1.0 (C-4); until
+Fixture: tests/contrib (Shelf, the target; Extra, the contributor). The Shell declares Contribution from Shell 2.1.0; until
 the tree's Shell does, this test adds the same class to the Shell's package.py (SHELL_CONTRIBUTION), so it proves the compiler
 against the Type as the Shell will declare it.
 
 Proven: the record's shape (slot, on, part, package, layer, release), its key and its filing in the contributor's Setup; the
 merged limits (the target's own and every contribution: at most 6 joined columns, each key once; each section title once),
 at compile and at install against another package's live ones; every refusal by name; an upgrade that drops a contribution
-ends it; pkg uninstall ends the release's contributions; a reinstall writes nothing; the target compiles the same with or
+ends it; ending the package ends the rest; a second install changes nothing; the target compiles the same with or
 without a contributor; written_by = "install" stays Base's and the Shell's.
 """
 import json
@@ -19,24 +19,21 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from where import FULL as PACKAGES, SAMPLES, TESTS
 
-import pkg.__main__ as pkg_main
+from pkg import install, send
 from pkg.compiler import compile_package
 from pkg.disk import from_disk
-from pkg.fits import fits
-from pkg.hot import needs_words
-from pkg.install import plan
 from pkg.load import Refused
-from fake import FakeBrain
+from in_memory import brain_with, changed, look, put
 
 CONTRIB = os.path.join(TESTS, "contrib")
 DISK = from_disk(PACKAGES, SAMPLES, CONTRIB)
 
-# The Shell's Type, as brain/packages/1_shell/package.py declares it from Shell 2.1.0 (the C-4 patch carries the same text)
+# The Shell's Type, as brain/packages/shell/ declares it from Shell 2.1.0
 SHELL_CONTRIBUTION = '''
 
 class Contribution(Node):
     """What a package adds at an extension point of another package's list or record page (pkg's Columns and
-    PagePart, pkg/contributions.py): Custom extends App, and App never names Custom (S3; each layer names only layers below it).
+    PagePart, words/extension.py): Custom extends App, and App never names Custom (S3; each layer names only layers below it).
     One kind, a slot field: columns, joined columns on a list (part {joined}); section, titled sections on a record page (part
     {sections, read?}); planned: fields. The install alone writes it, at contribution:<folder>/<name>, filed in the
     contributor's Setup, with package, layer and release stamped. The Shell takes one the operator wrote (vouched), only while
@@ -195,28 +192,16 @@ cases.append(("written_by = \"install\" outside Base and the Shell", refused(edi
 for name, why, want in cases:
     check("refused: " + name, want in why, why or "(compiled)")
 
-# ── Installed on the fake brain ────────────────────────────────────────────────────────────────────────────────────────
+# ── In force on the stand-in brain ────────────────────────────────────────────────────────────────────────────────────────
 
-def install(brain, name, sources):
-    result = plan(name, sources(name), brain, deps=sources)
-    brain.apply(result["ops"])
-    return result
+brain = brain_with("base", "shell", "shelf", sources=SOURCES)
+put(brain, SOURCES, "extra")
+check("each contribution is written at its key, filed in the contributor's Setup", all(
+    (brain.sid("contribution:extra/" + name), brain.sid("setup:extra/1.0.0"), "in") in brain.links for name in ("book-reviews", "book-review-section")))
+check("the release record lists them", brain.read("release:Extra@1.0.0").get("contributions") == manifest["contributions"])
+check("a second install changes nothing", not changed(look(brain, SOURCES, "extra")[1]))
 
-
-brain = FakeBrain()
-for name in ("base", "shell", "shelf"):
-    install(brain, name, SOURCES)
-result = install(brain, "extra", SOURCES)
-rec = brain.read("contribution:extra/book-reviews")
-setup = brain.read("setup:extra/1.0.0")
-check("the install writes each contribution at its key", rec is not None and brain.read("contribution:extra/book-review-section") is not None,
-      result["report"]["created"])
-check("filed in the contributor's Setup", setup is not None and (rec["id"], setup["id"], "in") in brain.links)
-check("the record fits the Shell's Contribution Type", fits(json.loads(rec["body"]), json.loads(brain.read("type:Contribution")["body"])) == [])
-check("the release record lists them", json.loads(brain.read("release:Extra@1.0.0")["body"]).get("contributions") == manifest["contributions"])
-check("a reinstall writes nothing", not plan("extra", SOURCES("extra"), brain, deps=SOURCES)["ops"])
-
-# another package adding the same key, or past the merged cap, is refused at install
+# another package adding the same key, or past the merged cap, is refused
 OTHER = '''"""Other · a second contributor to Shelf's Books list."""
 from pkg import Field, Columns, Package
 from base import Named
@@ -248,7 +233,7 @@ def other(columns):
 
 def install_refused(name, sources):
     try:
-        plan(name, sources(name), brain, deps=sources)
+        look(brain, sources, name)
         return ""
     except Refused as e:
         return str(e)
@@ -262,7 +247,7 @@ check("refused at install: the merged list past 6 (own 1, others' 2, this 4)", "
 why = install_refused("other", other('{"key": "rate_one", "label": "Rate", "field": "stars"}'))
 check("another package within the limits installs", why == "", why)
 
-# an upgrade that drops a contribution ends it, never deletes it
+# a release that drops a contribution ends it; ending the package ends what is left
 # drop BookReviews: the class cut whole, and what only it imported
 text = SOURCES("extra")["package.py"].decode()
 start = text.index("\n\nclass BookReviews(Columns):")
@@ -276,35 +261,15 @@ def v101(name):
     return {"package.py": cut.encode()} if name == "extra" else SOURCES(name)
 v101.names = SOURCES.names
 
-result = install(brain, "extra", v101)
-gone = brain.read("contribution:extra/book-reviews")
-check("an upgrade that drops a contribution ends it, with a «retired by» fact", gone["id"] in brain.ended
-      and any(f["body"].get("kind") == "retired" for f in brain.facts.get(gone["id"], [])), result["report"].get("retired_contributions"))
-check("it is listed as retired_contributions", [r["key"] for r in result["report"].get("retired_contributions") or []] == ["contribution:extra/book-reviews"])
-check("the one still declared stays live", brain.read("contribution:extra/book-review-section")["id"] not in brain.ended)
-stops = needs_words(result, brain)
-check("the real-data stop names it (retires, ends)", ("retires " + gone["id"]) in stops and ("ends " + gone["id"]) in stops, stops)
-
-# pkg uninstall ends the release's contributions with the Installed record and the Setup
-
-
-class Client:
-    def call(self, tool, arguments):
-        assert tool == "batch" and arguments["ops"][0] == {"op": "install"}
-        brain.apply(arguments["ops"][1:])
-        return {"ok": True}
-
-
-real = pkg_main.wire.LiveBrain
-pkg_main.wire.LiveBrain = lambda client: brain
-try:
-    done = pkg_main.uninstall(Client(), "extra")
-finally:
-    pkg_main.wire.LiveBrain = real
-left = brain.read("contribution:extra/book-review-section")
-check("pkg uninstall ends every contribution the installed release wrote", done.get("uninstalled") and left["id"] in brain.ended, done)
-check("and the Installed record", brain.read("installed:extra")["id"] in brain.ended)
-check("nothing of the target is touched", brain.read("installed:shelf")["id"] not in brain.ended and brain.read("type:Book")["id"] not in brain.ended)
+gone = changed(put(brain, v101, "extra"))
+check("a release that drops a contribution ends it, and only it", gone["contribution:extra/book-reviews"] == "gone"
+      and "contribution:extra/book-review-section" not in {key for key, how in gone.items() if how == "gone"}
+      and brain.read("contribution:extra/book-reviews") is None and brain.read("contribution:extra/book-review-section") is not None, gone)
+ending = install.changes_for("end", ["extra"], brain)
+send.write(brain, ending, send.look(brain, ending).digest)
+check("ending the package ends the rest, its Installed record too", brain.read("contribution:extra/book-review-section") is None
+      and brain.read("installed:extra") is None)
+check("nothing of the target is touched", brain.read("installed:shelf") is not None and brain.read("type:Book") is not None)
 
 print("%d failed" % failures if failures else "all passed")
 sys.exit(1 if failures else 0)

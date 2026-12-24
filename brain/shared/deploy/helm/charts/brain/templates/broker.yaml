@@ -1,7 +1,7 @@
 {{- if .Values.broker.enabled }}
 {{- /* brain-broker (chart 0.2.8): Vexa's credential broker (credential-broker.v1) as the brain's own, beside brain-api. It keeps every
        third-party credential a person connects (his Google Calendar first); brain-api stands in for the signed-in person (core/api/
-       connections.py) and is its only caller. Port 8100 as the image's CMD; no command, no args.
+       connections/) and is its only caller. Port 8100 as the image's CMD; no command, no args.
        Its state (connection metadata, the encrypted credential store) is a volume of its own, so a restart keeps his consent. Keys
        come from two Secrets: broker.keysSecretName (agent.key, human.key, sensors.key, gateway.pub) and broker.storeSecretName (store.key alone, so a
        later change to a role key never touches the key the stored consents are encrypted with). The broker requires an agent
@@ -62,6 +62,11 @@
 {{- $pins := dict }}
 {{- with .Values.broker.connectionPinsJson }}{{ $pins = fromJson . }}
 {{- if or (hasKey $pins "Error") (ne (toString $pins.contract) "connection_pins.v1") (not (kindIs "map" $pins.connections)) }}{{ fail "broker.connectionPinsJson: the connection_pins.v1 document (contract: connection_pins.v1, connections: {...})" }}{{ end }}{{ end }}
+{{- $outside := toString (.Values.broker.outsideList | default "") }}
+{{- $outsideKey := toString (.Values.broker.outsideListKeyConfigMap | default "") }}
+{{- if and $outside $pins }}{{ fail "broker.outsideList holds the connection pins: unset broker.connectionPinsJson" }}{{ end }}
+{{- if and $outside (not (hasPrefix "https://" $outside)) }}{{ fail "broker.outsideList: the https address of the signed list" }}{{ end }}
+{{- if and $outsideKey (not $outside) }}{{ fail "broker.outsideListKeyConfigMap is the key of broker.outsideList: set both" }}{{ end }}
 {{- $op := dict }}
 {{- with .Values.broker.oauthClientsJson }}{{ $op = fromJson . }}{{ if hasKey $op "Error" }}{{ fail "broker.oauthClientsJson: not a JSON object" }}{{ end }}{{ end }}
 {{- if $op }}
@@ -164,6 +169,10 @@ spec:
         - {name: VEXA_CONNECTIONS_HUMAN_KEY_FILE, value: /keys/human.key}
         - {name: VEXA_CONNECTIONS_SENSORS_KEY_FILE, value: /keys/sensors.key}
         - {name: VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE, value: /keys/gateway.pub}
+        {{- if .Values.broker.botAccounts.keySecret.name }}
+        # bot accounts, called by meeting-api: a door of its own, with a key of its own
+        - {name: VEXA_CONNECTIONS_BOTS_KEY_FILE, value: /bots-key/bots.key}
+        {{- end }}
         - {name: VEXA_CONNECTIONS_GOOGLE_CLIENT_ID, value: {{ required "googleSignin.clientId" .Values.googleSignin.clientId | quote }}}
         - name: VEXA_CONNECTIONS_GOOGLE_CLIENT_SECRET
           valueFrom: {secretKeyRef: {name: {{ required "googleSignin.clientSecret.name" .Values.googleSignin.clientSecret.name }}, key: {{ .Values.googleSignin.clientSecret.key }}}}
@@ -188,7 +197,7 @@ spec:
         - {name: VEXA_CONNECTIONS_PRODUCT_REDIRECT, value: {{ printf "%s/api/auth/callback/google" $origin | quote }}}
         {{- with .Values.broker.connectionsCollection }}
         {{- if not (regexMatch "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" (toString .)) }}{{ fail "broker.connectionsCollection: the Collection's node id (a lower-case uuid)" }}{{ end }}
-        - {name: VEXA_CONNECTIONS_COLLECTION, value: {{ . | toString | quote }}}   # broker settings.connections_collection (connections.py)
+        - {name: VEXA_CONNECTIONS_COLLECTION, value: {{ . | toString | quote }}}   # broker settings.connections_collection (core/api/connections/calls.py)
         {{- end }}
         {{- if $hf }}
         # hook facts (chart 0.2.14): the declaration
@@ -199,6 +208,13 @@ spec:
         # write, so a renewed Secret is picked up without a restart)
         - {name: VEXA_BROKER_CORE_URL, value: "http://{{ include "brain.fullname" . }}-api:{{ .Values.api.port }}"}
         - {name: VEXA_BROKER_CORE_TOKEN_FILE, value: /core-token/{{ .Values.secrets.brokerToken.key | default "token" }}}
+        {{- end }}
+        {{- if $outside }}
+        # the signed list of the outside, read again while the broker runs
+        - {name: VEXA_CONNECTIONS_OUTSIDE_LIST, value: {{ $outside | quote }}}
+        {{- if $outsideKey }}
+        - {name: VEXA_CONNECTIONS_OUTSIDE_LIST_KEY_FILE, value: /outside-list-key/key.pem}
+        {{- end }}
         {{- end }}
         {{- if $pins }}
         # the deployment's own list of Connections and where each key goes, instead of the image's
@@ -219,7 +235,7 @@ spec:
         - {name: VEXA_BROKER_CORE_PUBLIC_KEY_FILE, value: /core-key/{{ $ckKey }}}
         {{- end }}
         {{- with .Values.broker.serviceKeysSecretName }}
-        # chart 0.2.27 · Connections that run on their own key (broker service_key.py): one file per Connection, named by it, read on every call
+        # chart 0.2.27 · Connections that run on their own key (broker calls/service.py): one file per Connection, named by it, read on every call
         - {name: VEXA_BROKER_SERVICE_KEYS_DIR, value: /service-keys}
         {{- end }}
         {{- if $e2eNs }}
@@ -240,11 +256,17 @@ spec:
         - {name: keys, mountPath: /keys, readOnly: true}
         - {name: store-key, mountPath: /store-key, readOnly: true}
         - {name: state, mountPath: /state}
+        {{- if .Values.broker.botAccounts.keySecret.name }}
+        - {name: bots-key, mountPath: /bots-key, readOnly: true}
+        {{- end }}
         {{- if $core }}
         - {name: core-token, mountPath: /core-token, readOnly: true}
         {{- end }}
         {{- if $door }}
         - {name: core-key, mountPath: /core-key, readOnly: true}
+        {{- end }}
+        {{- if $outsideKey }}
+        - {name: outside-list-key, mountPath: /outside-list-key, readOnly: true}
         {{- end }}
         {{- if $pins }}
         - {name: connection-pins, mountPath: /connection-pins, readOnly: true}
@@ -266,11 +288,17 @@ spec:
       - {name: keys, secret: {secretName: {{ $keys | quote }}}}
       - {name: store-key, secret: {secretName: {{ $store | quote }}}}
       - {name: state, persistentVolumeClaim: {claimName: {{ include "brain.fullname" . }}-broker-state}}
+      {{- with .Values.broker.botAccounts.keySecret }}{{- if .name }}
+      - {name: bots-key, secret: {secretName: {{ .name | quote }}, items: [{key: {{ .key | default "bots.key" | quote }}, path: bots.key}]}}
+      {{- end }}{{- end }}
       {{- if $core }}
       - {name: core-token, secret: {secretName: {{ $coreTok | quote }}}}
       {{- end }}
       {{- if $door }}
       - {name: core-key, configMap: {name: {{ $ckMap | quote }}, items: [{key: {{ $ckKey | quote }}, path: {{ $ckKey | quote }}}]}}
+      {{- end }}
+      {{- with $outsideKey }}
+      - {name: outside-list-key, configMap: {name: {{ . | quote }}}}
       {{- end }}
       {{- if $pins }}
       - {name: connection-pins, configMap: {name: {{ include "brain.fullname" . }}-broker-connection-pins}}
@@ -332,7 +360,7 @@ spec:
   - {name: http, port: 8100, targetPort: http}
 {{- if .Values.networkPolicy.enabled }}
 ---
-# brain-broker: ingress only from this release's brain-api on 8100; egress only to Google (TCP 443, public addresses only: the
+# brain-broker: ingress only from this release's brain-api on 8100, and from broker.botAccounts.from when it keeps bot accounts; egress only to Google (TCP 443, public addresses only: the
 # broker calls Google's token and Calendar doors, fixed in its providers.py) and DNS
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -348,6 +376,10 @@ spec:
     - podSelector: {matchLabels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}api}}
     {{- if .Values.edge.enabled }}
     - podSelector: {matchLabels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}edge}}   # /hooks/*
+    {{- end }}
+    {{- if .Values.broker.botAccounts.keySecret.name }}
+    {{- if not .Values.broker.botAccounts.from }}{{ fail "broker.botAccounts.from: name meeting-api's Pods, or nothing can call the bot accounts kept here" }}{{ end }}
+    {{- toYaml .Values.broker.botAccounts.from | nindent 4 }}
     {{- end }}
     ports: [{port: 8100, protocol: TCP}]
   egress:

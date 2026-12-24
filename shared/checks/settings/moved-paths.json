@@ -65,6 +65,10 @@
   ],
   "rules": [
     {
+      "from": "^brain/core/tests/(40_lc_f1_stranded|41_lc_f2_landing|42_lc_f3_records|43_lc_f4_creator|44_lc_f5_meter|47_lc_f11a_upgrade|48_lc_f12b_expired|49_lc_f13_by_key|50_lc_f14_tombstone|51_lc_f15_account_rights|53_lc_f18_stream_gap)\\.py$",
+      "left": "tests this release does not carry"
+    },
+    {
       "from": "^clients/terminal/no-image-backend/package\\.json$",
       "to": "meetings/clients/dashboard/no-image-backend/package.json"
     },
@@ -74,11 +78,11 @@
     },
     {
       "from": "credential_broker/identity_token\\.py$",
-      "to": "meetings/credential-broker/src/credential_broker/identity_token.py"
+      "to": "broker/vexa_broker/door/identity_token.py"
     },
     {
       "from": "credential_broker/ssrf\\.py$",
-      "to": "meetings/credential-broker/src/credential_broker/ssrf.py"
+      "to": "broker/vexa_broker/outside/address.py"
     },
     {
       "from": "valkey-8\\.1\\.9",
@@ -313,6 +317,22 @@
       "left": "an unused licence check, and tests of packages this repository does not hold"
     },
     {
+      "from": "^brain/core/(sql/[0-9]{2}-|state[.]sql$)",
+      "to": "brain/core/sql/"
+    },
+    {
+      "from": "^brain/core/build-schema[.]sh$",
+      "to": "brain/core/sql/create-database.sh"
+    },
+    {
+      "from": "^brain/shared/deploy/SCHEMA_SEQ$",
+      "to": "brain/core/sql/steps/ledger"
+    },
+    {
+      "from": "^brain/shared/deploy/(bin|run)/number-step$",
+      "to": "brain/core/sql/steps/new-step"
+    },
+    {
       "from": "^brain/",
       "left": "a leftover of the Brain's earlier layout"
     },
@@ -375,6 +395,66 @@
     {
       "from": "README\\.md$",
       "left": "a page of a folder that is gone; the README of the folder above it says what is there now"
+    },
+    {
+      "from": "credential_broker/reasons\\.py$",
+      "to": "broker/vexa_broker/door/refusals.py"
+    },
+    {
+      "from": "credential_broker/routes_connections\\.py$",
+      "to": "broker/vexa_broker/connect/accounts.py"
+    },
+    {
+      "from": "credential_broker/store\\.py$",
+      "to": "broker/vexa_broker/store/encrypted_file.py"
+    },
+    {
+      "from": "credential_broker/((?:__init__|app|broker|config_preflight|main|models|obs|settings)\\.py|config\\.v1\\.json)$",
+      "to": "broker/vexa_broker/$1"
+    },
+    {
+      "from": "credential_broker/((?:assertion)\\.py)$",
+      "to": "broker/vexa_broker/door/$1"
+    },
+    {
+      "from": "credential_broker/((?:calendar_sync|provider_base|providers|routes_sensors)\\.py)$",
+      "to": "broker/vexa_broker/google/$1"
+    },
+    {
+      "from": "credential_broker/((?:faults)\\.py)$",
+      "to": "broker/vexa_broker/outside/$1"
+    },
+    {
+      "from": "credential_broker/((?:metadata)\\.py)$",
+      "to": "broker/vexa_broker/store/$1"
+    },
+    {
+      "from": "credential_broker/((?:sensor_grants)\\.py)$",
+      "to": "broker/vexa_broker/connections/$1"
+    },
+    {
+      "from": "credential_broker/routes_bots\\.py$",
+      "to": "broker/vexa_broker/bots/accounts.py"
+    },
+    {
+      "from": "credential_broker/routes_defaults\\.py$",
+      "to": "broker/vexa_broker/bots/defaults.py"
+    },
+    {
+      "from": "credential-broker/tests/((?:README|conftest|test_assertion|test_bot_accounts|test_config|test_connection_reliability|test_contract_conformance|test_default_credential|test_error_reasons|test_forwarded_identity|test_health|test_identity|test_meeting_url|test_metadata_schema_sealed|test_owner_sealed|test_providers|test_retention|test_sensor_calendar|test_sensor_grants|test_session_audit|test_store|test_store_readiness|test_unwatched_regime|test_upstream_faults)\\.py)$",
+      "to": "broker/tests/$1"
+    },
+    {
+      "from": "credential-broker/(Dockerfile|pyproject\\.toml|uv\\.lock|README\\.md)$",
+      "to": "broker/$1"
+    },
+    {
+      "from": "credential-broker\\.v1/(.+)$",
+      "to": "broker/contracts/credential-broker.v1/$1"
+    },
+    {
+      "from": "^meetings/credential-broker/",
+      "left": "what nothing in 1.0 calls: Gmail drafts, calendar changes, Git, mail and signal keys kept for services that left"
     }
   ]
 }

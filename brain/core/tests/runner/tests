@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Prints the tests of the core that need a database, one path a line, without .py: every folder that is named as a folder of core/sql, loading/,
+# speed/, then the numbered ones of the API. Those that only measure, and loading/files, which needs no database, are left out. CHECK_ONLY names the folders or tests to keep.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+only() { [ -n "${CHECK_ONLY:-}" ] || { cat; return; }; while read -r t; do for o in $CHECK_ONLY; do case "$t" in "$o"|"$o"/*|"$o"_*) echo "$t"; break ;; esac; done; done; }
+ls loading/*.py access/*.py records/*.py reading/*.py packages/*.py work/*.py speed/*.py [0-9][0-9]_*.py | sed 's/[.]py$//' |
+    grep -vxE 'speed/(reads|filings|releases|members|bulk_links)|loading/files' | only

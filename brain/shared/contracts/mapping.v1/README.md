@@ -10,7 +10,7 @@ facts; with write "fields" it edits the node's own body.
 | File | What it holds |
 |---|---|
 | `mapping.schema.json` | the Mapping node body (`#`), the `mapped` fact one item writes, and the `cursor` fact |
-| `golden/accept-*.json`, `golden/refuse-*.json` | must-validate and must-refuse examples, checked by `tools/contract_goldens.py` |
+| `golden/accept-*.json`, `golden/refuse-*.json` | must-validate and must-refuse examples, checked by `shared/checks/gates/contractgoldens` |
 
 ## The shape
 

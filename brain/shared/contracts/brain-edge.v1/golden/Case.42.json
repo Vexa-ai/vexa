@@ -1,1 +1,0 @@
-{"method": "GET", "target": "/healthz?code=0123456789abcdef", "expect": "brain", "why": "a query is forwarded unchanged (only the log drops it)"}

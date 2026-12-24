@@ -1,5 +1,5 @@
-"""A tool's keyed create in the caller's own space (pkg/tools.py): what it compiles to, what the compiler refuses, and, on the
-fake brain, that a second call makes no second node.
+"""A tool's keyed create in the caller's own space (words/tool.py): what it compiles to, what the compiler refuses, and, on the
+stand-in brain, that a second call makes no second node.
 
     python3 installer/pkg/tests/tool_own_keyed_test.py
 """
@@ -7,7 +7,7 @@ import ast, json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import where                                                 # noqa: E402,F401  (makes `import pkg` work)
 from fake import FakeBrain, ToolRefused                      # noqa: E402
-from pkg.install import resolve                              # noqa: E402
+from pkg.release.ids import with_ids                         # noqa: E402
 from pkg.load import Refused                                 # noqa: E402
 from pkg.tools import read_tool, tool_node                    # noqa: E402
 
@@ -22,7 +22,7 @@ LINKS = {"Filed": ["in"], "About": 103}
 
 
 def compiled(steps, extra=""):
-    """one Tool class with these steps -> its Tool node body, as compiler.py makes it (seed key tool:meetings/allow_agent)"""
+    """one Tool class with these steps -> its Tool node body, as the release holds it (seed key tool:meetings/allow_agent)"""
     src = 'class AllowAgent(Tool):\n    """Let the agent read my calls."""\n%s    steps = [%s]\n' % (extra, steps)
     tool = read_tool(ast.parse(src).body[0], "meetings.AllowAgent")
     return tool_node(tool, "meetings.AllowAgent", lambda n: n, LINKS.get, seed_key=SEED)
@@ -46,13 +46,13 @@ check("1 an own_key create compiles to a keyed node op with no space, its key th
 check("2 a create without own_key is as before: {op: node, as, body}",
       compiled('do.create(as_="n", body={"kind": "X"})')["calls"] == [{"op": "node", "as": "n", "body": {"kind": "X"}}])
 
-# the install fills the Tool's id: the key then has the core's tool:<this Tool's id>: prefix (core/api/mcp.py step_limits R2/S8)
+# the install fills the Tool's id: the key then has the core's tool:<this Tool's id>: prefix (core/api/tools/call.py step_limits R2/S8)
 B = FakeBrain()
-calls = json.loads(resolve(json.dumps(compiled(CREATE)["calls"]), B))
+calls = json.loads(with_ids(json.dumps(compiled(CREATE)["calls"]), B.sid))
 check("3 installed, the key is tool:<the Tool's id>:agent-reads-my-calls, the only key the core lets this tool make",
       calls[0]["key"] == "tool:%s:agent-reads-my-calls" % B.sid(SEED) and calls[0]["key"].startswith("tool:%s:" % B.sid(SEED)),
       calls[0]["key"])
-check("4 @seed: as before is untouched by @seed{...}", resolve("@seed:x/y", B) == B.sid("x/y") and resolve("a@seed{x/y}:b", B) == "a%s:b" % B.sid("x/y"))
+check("4 @seed: as before is untouched by @seed{...}", with_ids("@seed:x/y", B.sid) == B.sid("x/y") and with_ids("a@seed{x/y}:b", B.sid) == "a%s:b" % B.sid("x/y"))
 
 # ── refusals ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 why = refusal('do.create(as_="c", key="agent", body={"kind": "X"})')
@@ -65,7 +65,7 @@ why = refusal('do.create(as_="c", own_key="Bad Key!", body={"kind": "X"})')
 check("8 an own_key that is no short word is refused", why and "literal" in why, why)
 
 # ── on the fake brain: the core's own key semantics ──────────────────────────────────────────────────────────────────────
-press = json.loads(resolve(json.dumps(compiled(CREATE)["calls"]), B))
+press = json.loads(with_ids(json.dumps(compiled(CREATE)["calls"]), B.sid))
 first = B.call_tool(press, caller="ann")
 second = B.call_tool(press, caller="ann")
 check("9 the same person pressing twice: one node; the second call applies nothing and answers it, existing",
@@ -74,19 +74,19 @@ other = B.call_tool(press, caller="bob")
 check("10 another person's press makes that person's own node (the key is per caller)",
       len(B.records) == 2 and other[0]["id"] != first[0]["id"] and "existing" not in other[0], other)
 
-# ── the core's own R2 check (core/api/mcp.py step_limits) on the installed calls, when its module loads here ──────────────────
+# ── the core's own R2 check (core/api/tools/call.py step_limits) on the installed calls, when its module loads here ──────────────────
 try:
-    from pkg.corepath import core_path
-    sys.path.insert(0, os.path.dirname(core_path("api", "mcp.py")))
-    import mcp                                               # noqa: E402
+    from pkg.corepath import OPEN
+    sys.path.append(OPEN)
+    from core.api.tools import call as tool_call             # noqa: E402
 except Exception as e:                                       # no psycopg or the like on this machine: said, not failed
     print("skip 11-12 the core's step_limits does not load here: %s" % e)
 else:
     tool_id = B.sid(SEED)
-    calls = json.loads(resolve(json.dumps(compiled(CREATE)["calls"]), B))
-    bad = mcp.step_limits("ann-id", calls, {}, False, tool_id, {}, calls)
+    calls = json.loads(with_ids(json.dumps(compiled(CREATE)["calls"]), B.sid))
+    bad = tool_call.step_limits("ann-id", calls, {}, False, tool_id, {}, calls)
     check("11 the core's R2 lets the installed calls run: the key in the tool's own prefix", bad == [], bad)
-    bad = mcp.step_limits("ann-id", calls, {}, False, B.sid("tool:meetings/other_tool"), {}, calls)
+    bad = tool_call.step_limits("ann-id", calls, {}, False, B.sid("tool:meetings/other_tool"), {}, calls)
     check("12 and refuses the same key in another tool's prefix", bad and "own prefix" in bad[0], bad)
 
 # ── a record the person can take back and give again: existing="unend", {"$account": key}, do.end(on=it) ─────────────────────
@@ -130,19 +130,19 @@ for n, (bad, name) in enumerate((('do.end(on=arg.x, reason="r")', "another recor
 from pkg.tools import held                                   # noqa: E402
 try:
     from pkg.corepath import core_path
-    sys.path.insert(0, os.path.dirname(core_path("api", "toolsession.py")))
-    import toolsession                                       # noqa: E402
+    sys.path.append(OPEN)
+    from core.api.tools import problems                      # noqa: E402
 except Exception as e:                                       # said, not failed
-    print("skip 21b the core's toolsession does not load here: %s" % e)
+    print("skip 21b the core's tool problems do not load here: %s" % e)
 else:
-    allow_calls = json.loads(resolve(json.dumps(compiled(REPRESS)["calls"]), FakeBrain()))
-    probs = toolsession.tool_step_problems(allow_calls) + toolsession.tool_step_problems(body["calls"])
-    check("21b the core's own toolstep.v1 check (tool_step_problems) takes Allow's and Stop's steps as compiled", probs == [], probs)
+    allow_calls = json.loads(with_ids(json.dumps(compiled(REPRESS)["calls"]), FakeBrain().sid))
+    probs = problems.tool_step_problems(allow_calls) + problems.tool_step_problems(body["calls"])
+    check("21b the core's own language.v2 check (tool_step_problems) takes Allow's and Stop's steps as compiled", probs == [], probs)
 check("21 an end is an op of the core's write: the tool is not held for it", "no op" not in " ".join(held(body)), held(body))
 
-# ── on the fake brain: press, revoke, re-press, revoke, each a call of its own (toolstep.v1) ────────────────
+# ── on the fake brain: press, revoke, re-press, revoke, each a call of its own (language.v2) ────────────────
 B2 = FakeBrain()
-allow = json.loads(resolve(json.dumps(compiled(REPRESS)["calls"]), B2))
+allow = json.loads(with_ids(json.dumps(compiled(REPRESS)["calls"]), B2.sid))
 revoke = stop('do.end(on=it, reason="revoked")')["calls"]
 ACC = {("ann", "meetings"): "acct:ann/meetings", ("bob", "meetings"): "acct:bob/meetings"}
 first = B2.call_tool(allow, "ann", accounts=ACC); mine = first[0]["id"]

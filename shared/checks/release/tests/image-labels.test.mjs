@@ -58,11 +58,42 @@ test("no job of the workflow checks out another commit than the one the labels n
   assert.match(jobs.preflight, /\[ "\$head" = "\$GITHUB_SHA" \] \|\|/);
 });
 
-test("no other workflow pushes an image", () => {
-  for (const f of readdirSync(WF).filter((n) => /\.ya?ml$/.test(n) && n !== "release-images.yml")) {
+test("no other workflow pushes an image, but the Brain's image of one commit", () => {
+  for (const f of readdirSync(WF).filter((n) => /\.ya?ml$/.test(n) && !["release-images.yml", "brain-image.yml"].includes(n))) {
     const code = readFileSync(join(WF, f), "utf8").split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
     assert.doesNotMatch(code, /docker push |\bpush: true|--push\b/, f);
   }
+});
+
+test("the Brain's image of one commit is checked, made, scanned, pushed and read back in that order", () => {
+  const steps = readFileSync(join(WF, "brain-image.yml"), "utf8").split(/\n      - /).slice(1);
+  const at = (what) => {
+    const found = steps.flatMap((s, i) => (s.includes(what) ? [i] : []));
+    assert.equal(found.length, 1, what);
+    return found[0];
+  };
+  const order = ["refs/heads/[0-9]+", '[ "$head" = "$GITHUB_SHA" ]', "release-checks-gate.mjs", "version-tag.mjs", "docker build ",
+    "uses: aquasecurity/trivy-action@", "uses: docker/login-action@", "docker push ", "image-labels.mjs", ".is_private == false"].map(at);
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+  assert.doesNotMatch(steps[at("uses: actions/checkout@")], /\bref:/);
+  assert.match(steps[order[2]], /--only fast\.yml,security\.yml,sign-off\.yml /);
+  assert.match(steps[order[5]], /exit-code: "1"/);
+  for (const i of order.slice(4, 8)) assert.match(steps[i], /if: steps\.tag\.outputs\.state == 'absent'/);
+  const make = steps[order[4]].replaceAll("\\\n", " ");
+  assert.match(make, /--platform linux\/amd64 --provenance=false --sbom=false /);
+  for (const [key, value] of Object.entries({ ...EXPRESSIONS.shell, version: "$GITHUB_SHA" })) {
+    assert.ok(make.includes(`--label "${LABELS[key]}=${value}"`), key);
+  }
+});
+
+test("a push only makes the Brain image's workflow known: every job of it waits for a start by hand", () => {
+  const text = readFileSync(join(WF, "brain-image.yml"), "utf8");
+  const jobs = text.slice(text.indexOf("\njobs:\n") + 7).split(/\n(?=  [A-Za-z0-9_-]+:\n)/).filter((job) => job.trim());
+  assert.ok(jobs.length > 0, "no job was read");
+  // On the job itself, so that a push starts no runner: nothing is made, no secret is read, nothing is pushed.
+  for (const job of jobs) assert.match(job, /^\n?  [\w-]+:\n    if: github\.event_name == 'workflow_dispatch'\n/);
+  assert.match(text, /\non:\n  workflow_dispatch:\n  push:\n    branches: \["\[0-9\]\+\.\[0-9\]\+"\]\n    paths: \[\.github\/workflows\/brain-image\.yml\]\n\n/);
+  assert.doesNotMatch(text.slice(0, text.indexOf("\njobs:\n")), /\$\{\{ *secrets\./);
 });
 
 test("nothing is validated as a candidate or released before the labels are read back", () => {
@@ -85,11 +116,11 @@ const WANT = { revision: "a".repeat(40), source: "https://github.com/Vexa-ai/vex
 const labels = (over = {}) => Object.fromEntries(Object.entries({ ...WANT, ...over }).filter(([, v]) => v).map(([k, v]) => [LABELS[k], v]));
 
 /** A registry with one image of two platforms; `arm` and `amd` are their labels. */
-function registry({ amd = labels(), arm = labels(), single = false } = {}) {
+function registry({ amd = labels(), arm = labels(), single = false, env = [] } = {}) {
   const answers = {
     [`/manifests/${single ? WANT.version : hex("2")}`]: { digest: hex("2"), body: { config: { digest: hex("4") } } },
     [`/manifests/${hex("3")}`]: { digest: hex("3"), body: { config: { digest: hex("5") } } },
-    [`/blobs/${hex("4")}`]: { body: { os: "linux", architecture: "amd64", config: { Labels: amd } } },
+    [`/blobs/${hex("4")}`]: { body: { os: "linux", architecture: "amd64", config: { Labels: amd, Env: env } } },
     [`/blobs/${hex("5")}`]: { body: { os: "linux", architecture: "arm64", config: { Labels: arm } } },
   };
   if (!single) {
@@ -133,6 +164,21 @@ test("an image whose platforms both carry the labels passes, and its row is that
 test("the bot is one amd64 image", async () => {
   assert.deepEqual((await read({ single: true }, "vexaai/vexa-bot")).faults, []);
   assert.match((await read({ single: true })).faults.join(), /is linux\/amd64, expected linux\/arm64/);
+});
+
+test("with --single the tag is one platform's image, and an index is refused", async () => {
+  const one = (options, image) => readImage({ image, reference: WANT.version, want: { ...WANT, single: "linux/amd64" }, registry: registry(options) });
+  const { row, faults } = await one({ single: true }, "vexaai/vexa-gateway");
+  assert.deepEqual(faults, []);
+  assert.deepEqual([row.digest, row.platforms, row.attestations], [hex("2"), ["linux/amd64"], false]);
+  assert.match((await one({}, "vexaai/vexa-gateway")).faults.join(), /is an index, expected one linux\/amd64 image/);
+});
+
+test("the Brain's image names its commit in BRAIN_BUILD too", async () => {
+  const brain = (env) => readImage({ image: "vexaai/vexa-brain", reference: WANT.version, want: { ...WANT, single: "linux/amd64" }, registry: registry({ single: true, env }) });
+  assert.deepEqual((await brain(["A=1", `BRAIN_BUILD=${WANT.revision}`])).faults, []);
+  assert.match((await brain(["BRAIN_BUILD=dev"])).faults.join(), /BRAIN_BUILD is dev, expected a{40}/);
+  assert.match((await brain([])).faults.join(), /BRAIN_BUILD is not set/);
 });
 
 test("a label that is absent, or a base image's, on either platform is a fault", async () => {

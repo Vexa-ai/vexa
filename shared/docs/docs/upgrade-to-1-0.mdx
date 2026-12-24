@@ -1,0 +1,39 @@
+---
+title: "Upgrading to Vexa 1.0"
+description: "What a person who runs Vexa 0.15 must do to move to 1.0."
+---
+
+## One credential broker
+
+The meetings and the brain run the same broker now, from `broker/`. Each side can still run its own, with its own store and keys,
+as in 0.15. [Connections](/connections#two-brokers-become-one-or-one-becomes-two) says how one broker serves both.
+
+| What | What happens |
+|---|---|
+| Saved bot accounts | Read with the same volume and store key: nobody signs in again. |
+| Connections people made in the terminal (Gmail, Calendar, Git, custom services) | Nothing in 1.0 uses them. They stay encrypted on the broker's volume until you delete it. If a service of your own calls the meetings' broker for connections, calendar changes, Git tokens or mail credentials, set `VEXA_CONNECTIONS_ROUTES=own` with its key files (Helm: `credentialBroker.routes: own`, and your service in `credentialBroker.own.callers`), or the broker refuses its calls and names that setting ([how](/connections)). With Helm set it in the same upgrade: a first upgrade without it drops that service's keys from the generated Secret, and a later one makes new keys, which your service then needs. Model keys are gone: the signals key is no longer read. |
+| Its settings | The store's stay (`VEXA_CONNECTIONS_STORE` and `VEXA_CONNECTIONS_OPENBAO_*`). The Google and redirect settings are read only with `credentialBroker.routes: own`: otherwise remove `credentialBroker.google` and `credentialBroker.productRedirect` from your chart values. |
+| `VEXA_SECRETS_KEY` | Has no use left: it opened Git connections saved with an earlier version. |
+| A script that names the Python module `credential_broker` | It is `vexa_broker`, in the same image (`vexaai/vexa-credential-broker`). `mail_secret` and `import_git_legacy` are in `vexa_broker.own_caller`. |
+| The brain's own list of allowed calls | The image's list is `/app/vexa_broker/outside/connection_pins.v1.json`. If you give the broker your own list, compare its product entries with that file. |
+
+**To go back,** start the 0.15 images. The earlier broker reads the accounts under the same store key, those saved on 1.0 too. With Helm
+use `helm rollback`: it brings back the caller keys of 0.15 as well, while an upgrade to the 0.15 chart makes new ones. The store key is
+the same either way.
+
+## The brain's database
+
+| What | What to do |
+|---|---|
+| The schema | Take a backup, then let the chart run `migrate`: it moves the database from step 118 to 120. Neither step changes a record. While step 119 runs, reads and writes wait. |
+| The code | The API of 1.0 is ready only on a database at step 120. |
+| Your own packages | Two steps of an automation are gone: `check_states` and `project`. Look for them before you upgrade: a package that names one is refused when you install it. |
+| Scripts that install packages | `python3 -m pkg` has the commands `build`, `try`, `install`, `back`, `end` and `signin`. A call with an older option, such as `--hot`, is refused. |
+
+`migrate` only moves forward. [The Brain's deployment page](https://github.com/Vexa-ai/vexa/blob/main/brain/shared/deploy/README.md)
+says when earlier code may run on a newer database.
+
+## The brain's front door
+
+The edge's image now carries its rules, and the chart lays the same rules over them with your names filled in. Take the image and the
+chart of 1.0 together. If you copy the chart into a repository of your own, follow its links (`cp -RL`, or `helm package`).

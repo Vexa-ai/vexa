@@ -1,7 +1,7 @@
 {{- if .Values.pooler.enabled }}
 {{- /* brain-pooler: PgBouncer in TRANSACTION mode between brain-api and the state database.
    The database sees at most (pooler.replicas + 1 surge) x pooler.poolSize connections of core_app, however many API pods run and
-   however large their own pools are. Every API pod's pool and its change listener (core/api/listen.py, which only asks
+   however large their own pools are. Every API pod's pool and its change listener (core/api/records/listener.py, which only asks
    core_stream_changes 4 times a second, autocommit: no LISTEN, no session state) connect here.
    Transaction mode is safe for the core: the caller is set per transaction (set_config(..., true)), locks are pg_advisory_xact_*,
    the temp tables (closure, queue_open, search) are ON COMMIT DROP, and the API's protocol-level prepared statements are tracked (max_prepared_statements).

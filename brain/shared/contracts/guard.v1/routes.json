@@ -43,6 +43,7 @@
  "h:shell:/panel",
  "root",
  "v1:add-fact",
+ "v1:apply",
  "v1:batch",
  "v1:claim",
  "v1:count",

@@ -1,0 +1,124 @@
+-- Which declared tools a caller is offered, and whether an operator wrote them.
+-- A tool is offered while its setup is landed on the caller's side (the caller, its groups, "all") as the current version under its name,
+-- and neither the tool nor its setup has ended. A setup an operator wrote is offered without a landing, until a landing of the same name at
+-- the same or a newer version supersedes it. A tool counts as the operator's when a member of the operator's group wrote its current
+-- revision, never under an automation's cause.
+SET ROLE core_owner;
+
+-- Each tool the caller may see, with its setup, both ends judged in one core_access call. It starts from the setups, those landed on the
+-- caller's side and the operator's own, and goes to their tools: what else a brain holds costs nothing here.
+CREATE FUNCTION core_declared(sh uuid)
+RETURNS TABLE (tid uuid, body text, rev int, sid uuid, shared boolean, tv boolean, landed_seq bigint, sv boolean)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET jit = off SET plan_cache_mode = force_generic_plan AS $$
+#variable_conflict use_column
+DECLARE me uuid := nullif(current_setting('core.caller', true), '')::uuid;
+        g uuid[]; ops uuid[] := CASE WHEN public.core_is_operator_scope(me) THEN   -- under an automation's cause no writer is the operator (core_is_operator)
+                             ARRAY(SELECT public.core_operator_walk(NULL)   -- live member links only, as core_operator_member: an ended group on the path counts for no one
+                             UNION SELECT public.core_operator() WHERE NOT public.core_operator_remains(NULL))   -- no person in the group (or no group): the operator alone (core_operator_member)
+                             ELSE '{}'::uuid[] END;
+BEGIN
+  IF me IS NULL OR public.core_caller_ended() THEN RETURN; END IF;
+  g := ARRAY(SELECT me UNION ALL SELECT c.anc FROM public.closure c WHERE c.node = me AND c.kind = 1
+             UNION ALL SELECT '00000000-0000-0000-0000-000000000001'::uuid);
+  RETURN QUERY
+    WITH lg AS MATERIALIZED (                                                                  -- landed on the caller's side: the current version only
+      SELECT x.src, x.dst, x.seq FROM unnest(g) AS m(id) JOIN public.link x ON x.src = m.id AND x.kind = 110
+       WHERE EXISTS (SELECT 1 FROM public.landed d WHERE d.scope = x.src AND d.setup = x.dst)),
+    s AS MATERIALIZED (
+      SELECT h.node AS sid FROM public.record_head h WHERE h.node IN (SELECT lg.dst FROM lg) AND h.kind IN ('Setup', 'Collection')
+      UNION
+      SELECT o.id FROM (SELECT n.id, public.b2_json(n.body) AS j FROM public.record_head h JOIN public.node n ON n.id = h.node   -- an operator's, unless superseded on the caller's side
+                         WHERE h.kind IN ('Setup', 'Collection') AND n.by = ANY (ops)
+                           AND EXISTS (SELECT 1 FROM public.link l JOIN public.record_head t ON t.node = l.src AND t.kind = 'Tool' WHERE l.dst = n.id AND l.kind = 5) OFFSET 0) o
+       WHERE NOT EXISTS (
+                SELECT 1 FROM public.landed d
+                 WHERE d.scope = ANY (g) AND d.setup <> o.id AND d.name = o.j->>'name'
+                   AND d.version >= CASE WHEN jsonb_typeof(o.j->'version') = 'number' THEN (o.j->>'version')::numeric ELSE 0 END
+                   AND (d.by = ANY (ops)                                                       -- only the operator's own landing,
+                        OR EXISTS (SELECT 1 FROM public.node s2 WHERE s2.id = d.setup AND s2.by = ANY (ops))))),   -- or a Setup the operator wrote
+    k AS MATERIALIZED (
+      SELECT t.id AS tid, t.by AS tby, sn.id AS sid, sn.by AS sby
+        FROM s JOIN public.node sn ON sn.id = s.sid JOIN public.link l ON l.dst = s.sid AND l.kind = 5
+             JOIN public.record_head h ON h.node = l.src AND h.kind = 'Tool' JOIN public.node t ON t.id = h.node
+       WHERE NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = t.id)                  -- ended: the Tool
+         AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = sn.id)),               -- ended: its Setup or Collection
+    a AS MATERIALIZED (
+      SELECT v.id, v.chg FROM public.core_access(ARRAY(SELECT k.tid FROM k UNION SELECT k.sid FROM k UNION SELECT lg.src FROM lg
+                                                       UNION SELECT sh WHERE sh IS NOT NULL)) v)
+    SELECT k.tid, t.body, t.rev, k.sid,
+           (k.sid = sh OR EXISTS (SELECT 1 FROM public.link x WHERE x.src = k.sid AND x.kind = 5 AND x.dst = sh
+                                    AND (sh IN (SELECT a.id FROM a)
+                                         OR EXISTS (SELECT 1 FROM public.core_creator cr WHERE cr.node = k.sid AND cr.holder = me)))),
+           (k.tby = ANY (ops)),
+           (SELECT lg.seq FROM lg WHERE lg.dst = k.sid AND lg.src IN (SELECT a.id FROM a) ORDER BY lg.seq LIMIT 1),
+           (k.sby = ANY (ops))
+      FROM k JOIN public.node t ON t.id = k.tid
+     WHERE k.tid IN (SELECT a.id FROM a) AND k.sid IN (SELECT a.id FROM a);
+END$$;
+
+-- The tools of setups landed on the caller, a group it is in, or "all", whether or not the caller may read the setup itself.
+CREATE FUNCTION core_landed_tools() RETURNS TABLE (tid uuid, body text, rev int, sid uuid, landed_seq bigint, tv boolean)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  WITH ops AS MATERIALIZED (   -- core_declared's own: the operator's group's live members, or the operator alone while it has no person
+    SELECT x.id FROM (SELECT public.core_operator_walk(NULL) AS id
+                      UNION SELECT public.core_operator() WHERE NOT public.core_operator_remains(NULL)) x
+     WHERE x.id IS NOT NULL AND public.core_is_operator_scope(nullif(current_setting('core.caller', true), '')::uuid))
+  SELECT t.id, t.body, t.rev, s.id, min(g.seq), coalesce(t.by IN (SELECT ops.id FROM ops), false)
+    FROM public.link g JOIN public.landed d ON d.scope = g.src AND d.setup = g.dst   -- the current version on that scope only
+    JOIN public.node s ON s.id = g.dst JOIN public.link l ON l.dst = s.id AND l.kind = 5 JOIN public.record_head h ON h.node = l.src AND h.kind = 'Tool' JOIN public.node t ON t.id = h.node
+   WHERE g.kind = 110 AND g.src = ANY (public.core_groups())   -- the caller, its groups and "all"; none once it has ended
+     AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = t.id)
+     AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = s.id)
+   GROUP BY t.id, t.body, t.rev, s.id, t.by
+$$;
+
+-- Could the window [lo, hi) of the change stream have changed anyone's list? The change listener asks once a tick, with no caller, and only
+-- then are the lists made again. What can: a Tool, Setup or Collection edited, ended or brought back, a membership, a landing, and a filing
+-- or a grant on a Tool or Setup or on something that holds one. Clocks that write no fact are the API's to watch.
+CREATE FUNCTION core_tools_moved(lo numeric, hi numeric) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET jit = off AS $$
+  WITH f AS MATERIALIZED (
+    SELECT f.node, f.body->>'op' AS op, f.body->>'kind' AS k, f.body->>'side' AS side,
+           CASE WHEN f.body->>'op' = 'node.edit' THEN f.body->>'prev' END AS prev
+      FROM public.fact f
+     WHERE lo IS NOT NULL AND hi IS NOT NULL AND f.tx >= lo::text::xid8 AND f.tx < hi::text::xid8 AND f.source = 'core')
+  SELECT EXISTS (
+    SELECT 1 FROM f LEFT JOIN public.node n ON n.id = f.node
+     WHERE f.k IN ('1', '110')
+        OR (f.op = 'node.edit'
+            AND (n.body LIKE '%"Tool"%' OR n.body LIKE '%"Setup"%' OR n.body LIKE '%"Collection"%'
+                 OR f.prev LIKE '%"Tool"%' OR f.prev LIKE '%"Setup"%' OR f.prev LIKE '%"Collection"%'))
+        OR (f.op IN ('node.end', 'node.unend')
+            AND (n.body LIKE '%"Tool"%' OR n.body LIKE '%"Setup"%' OR n.body LIKE '%"Collection"%'))
+        OR (((f.k = '5' AND f.side = 'src') OR (f.k IN ('2', '3') AND f.side = 'dst'))
+            AND (n.body LIKE '%"Tool"%' OR n.body LIKE '%"Setup"%'
+                 OR EXISTS (SELECT 1 FROM (SELECT h.node AS id FROM public.record_head h WHERE h.kind IN ('Tool', 'Setup') OFFSET 0) t
+                             WHERE EXISTS (SELECT 1 FROM public.closure c WHERE c.node = t.id AND c.kind = 5 AND c.anc = f.node)))))
+$$;
+
+-- ---- Vouching: a mark an operator makes on purpose for one revision; any later save clears it
+CREATE TABLE core_vouched (node uuid PRIMARY KEY REFERENCES node ON DELETE CASCADE, rev int NOT NULL);
+-- The vouch names the revision the operator read. The API refuses it to any agent's token, so code running for the operator cannot vouch.
+CREATE FUNCTION core_vouch(n uuid, r int) RETURNS int LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN   -- the vouch names the revision the operator saw; a node already at another revision is refused
+  IF NOT public.core_is_operator(public.core_caller()) THEN RAISE EXCEPTION 'only a member of the operator''s group vouches' USING ERRCODE = '42501'; END IF;
+  IF NOT public.core_may_change(n) THEN RAISE EXCEPTION 'no such node' USING ERRCODE = '42501'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.node WHERE id = n AND rev = r) THEN
+    RAISE EXCEPTION 'the node is not at revision % (vouch the revision you read)', r USING ERRCODE = '23514';
+  END IF;
+  INSERT INTO public.core_vouched (node, rev) VALUES (n, r) ON CONFLICT (node) DO UPDATE SET rev = EXCLUDED.rev;
+  RETURN r;
+END$$;
+
+CREATE FUNCTION core_vouched_now(n uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT EXISTS (SELECT 1 FROM public.core_vouched v JOIN public.node x ON x.id = v.node AND x.rev = v.rev WHERE v.node = n)
+$$;
+
+CREATE FUNCTION vouch_clear() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN DELETE FROM public.core_vouched WHERE node = NEW.id; RETURN NULL; END$$;
+CREATE TRIGGER node_vouch_clear AFTER UPDATE OF body ON node FOR EACH ROW EXECUTE FUNCTION vouch_clear();
+
+-- ---- Who may call these
+GRANT EXECUTE ON FUNCTION
+  core_declared(uuid), core_landed_tools(), core_tools_moved(numeric, numeric), core_vouch(uuid, int), core_vouched_now(uuid)
+ TO core_app;

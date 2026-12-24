@@ -6,6 +6,6 @@
   "returns": "boolean",
   "caller": "any",
   "writes": [],
-  "sql": 12
+  "sql": "work/queue.sql"
  }
 }

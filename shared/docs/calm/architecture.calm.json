@@ -1186,10 +1186,10 @@
    "unique-id": "credentials-broker",
    "node-type": "service",
    "name": "credential-broker",
-   "description": "Credential broker (credential-broker.v1, ADR-0040): the store of bot accounts. It verifies the signed role of each caller, owns the accounts' metadata, audit and OAuth state, and uses stored credentials without returning them to a person or an agent. Deployed by compose and helm; not in Lite",
+   "description": "The credential broker as meetings runs it (credential-broker.v1, ADR-0040): the same code as brain-broker, with a state and keys of its own. It serves the bot-account routes to meeting-api; with VEXA_CONNECTIONS_ROUTES=own it also serves a service of the operator's own, which reads and uses a person's connections and is handed Git and outbound-mail credentials (broker/vexa_broker/own_caller). It verifies the signed role of each caller. Deployed by compose and helm; not in Lite",
    "metadata": [
     {
-     "path": "meetings/credential-broker"
+     "path": "broker"
     }
    ],
    "interfaces": [
@@ -1209,11 +1209,11 @@
    "unique-id": "credential-broker.v1",
    "node-type": "contract",
    "name": "credential-broker.v1",
-   "description": "credential-broker.v1 \u2014 sealed/published contract (meetings): the signed role assertion and every broker route body",
+   "description": "credential-broker.v1 \u2014 sealed contract of the one broker: the signed role assertion and every route body, pinned by brain/shared/checks/seals/broker.seal.json",
    "metadata": [
     {
-     "path": "meetings/shared/contracts/credential-broker.v1",
-     "domain": "meetings"
+     "path": "broker/contracts/credential-broker.v1",
+     "domain": "brain"
     }
    ]
   },
@@ -1438,6 +1438,24 @@
    ]
   },
   {
+   "unique-id": "own-caller",
+   "node-type": "service",
+   "name": "a service of the operator's own",
+   "description": "outside Vexa: a self-hoster's service that signs credential-broker.v1 calls with the role keys of its deployment (agent, human, git, sensors). There only when the broker runs with VEXA_CONNECTIONS_ROUTES=own"
+  },
+  {
+   "unique-id": "connected-service",
+   "node-type": "service",
+   "name": "connected service",
+   "description": "outside Vexa: Google (Gmail, Calendar and their consent) and the custom services a person connected at the hosts they confirmed. Called only by a broker with VEXA_CONNECTIONS_ROUTES=own",
+   "interfaces": [
+    {
+     "unique-id": "connected-service-endpoint",
+     "type": "api"
+    }
+   ]
+  },
+  {
    "unique-id": "brain",
    "node-type": "system",
    "name": "brain",
@@ -1472,7 +1490,7 @@
    "description": "the brain's credential broker (credential-broker.v1): holds Connections' credentials and uses them for the caller without returning them; calls only pinned outside hosts",
    "metadata": [
     {
-     "path": "brain/broker"
+     "path": "broker"
     }
    ],
    "interfaces": [
@@ -1498,18 +1516,6 @@
    "node-type": "data-asset",
    "name": "brain records",
    "description": "the state core's tables (node, link, fact and what derives from them), in its own PostgreSQL database; written only through the functions of brain/core/sql, called by brain-api's database role"
-  },
-  {
-   "unique-id": "brain-edge.v1",
-   "node-type": "contract",
-   "name": "brain-edge.v1",
-   "description": "brain-edge.v1 \u2014 the brain's own front door: which paths the edge refuses and which it forwards. Unsealed",
-   "metadata": [
-    {
-     "path": "brain/shared/contracts/brain-edge.v1",
-     "domain": "brain"
-    }
-   ]
   },
   {
    "unique-id": "guard.v1",
@@ -1567,6 +1573,18 @@
    "metadata": [
     {
      "path": "brain/shared/contracts/kind.v1",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-language.v2",
+   "node-type": "contract",
+   "name": "language.v2",
+   "description": "language.v2 \u2014 what a package may say to be run: conditions, automations, mappings and tools",
+   "metadata": [
+    {
+     "path": "brain/shared/contracts/language.v2",
      "domain": "brain"
     }
    ]
@@ -1656,13 +1674,13 @@
    ]
   },
   {
-   "unique-id": "brain-credential-broker.v1",
+   "unique-id": "brain-e2e-runner.v1",
    "node-type": "contract",
-   "name": "credential-broker.v1",
-   "description": "credential-broker.v1 \u2014 the brain broker's copy of credential-broker.v1 (a later revision of the same wire; the contract's README says why two copies exist), pinned by brain/shared/checks/seals/broker.seal.json",
+   "name": "e2e-runner.v1",
+   "description": "e2e-runner.v1 \u2014 the ask for an end-to-end test account and its answer, between the broker and a runner in its cluster",
    "metadata": [
     {
-     "path": "brain/shared/contracts/credential-broker.v1",
+     "path": "broker/contracts/e2e-runner.v1",
      "domain": "brain"
     }
    ]
@@ -1674,7 +1692,7 @@
    "description": "held-connections.v1 \u2014 list, secret and state over a Connection the broker holds for an owner",
    "metadata": [
     {
-     "path": "brain/shared/contracts/held-connections.v1",
+     "path": "broker/contracts/held-connections.v1",
      "domain": "brain"
     }
    ]
@@ -1794,7 +1812,6 @@
       "acl-bots-index",
       "meeting-bundle-file",
       "credentials-broker",
-      "credential-broker.v1",
       "credentials-store",
       "va-chat",
       "redis-acl-users"
@@ -3295,12 +3312,12 @@
       "brain-broker",
       "brain-pkg",
       "brain-records",
-      "brain-edge.v1",
       "guard.v1",
       "brain-api.v1",
       "brain-automation.v1",
       "brain-broker.v1",
       "brain-kind.v1",
+      "brain-language.v2",
       "brain-limits.v1",
       "brain-mapping.v1",
       "brain-predicate.v1",
@@ -3308,7 +3325,8 @@
       "brain-sql.v1",
       "brain-toolstep.v1",
       "brain-worker.v1",
-      "brain-credential-broker.v1",
+      "credential-broker.v1",
+      "brain-e2e-runner.v1",
       "brain-held-connections.v1",
       "brain-agent-jobs.v1",
       "brain-inference.v1"
@@ -3382,6 +3400,49 @@
      }
     }
    }
+  },
+  {
+   "unique-id": "own-caller-broker",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "own-caller"
+     },
+     "destination": {
+      "node": "credentials-broker",
+      "interface": "credential-broker-rest"
+     }
+    }
+   },
+   "protocol": "HTTP",
+   "metadata": [
+    {
+     "access": "req",
+     "contract": "credential-broker.v1"
+    }
+   ],
+   "description": "the operator's own service to the credential broker, signed role assertions with the gateway's signature over the person (credential-broker.v1): it lists, makes and uses a person's connections, and is handed Git and outbound-mail credentials when their role keys are given. Only with VEXA_CONNECTIONS_ROUTES=own"
+  },
+  {
+   "unique-id": "broker-connected-service",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "credentials-broker"
+     },
+     "destination": {
+      "node": "connected-service",
+      "interface": "connected-service-endpoint"
+     }
+    }
+   },
+   "protocol": "HTTPS",
+   "metadata": [
+    {
+     "access": "call"
+    }
+   ],
+   "description": "the broker uses a person's credential at Google's fixed hosts, or at a custom service's host the person confirmed, resolved to public addresses and pinned to the checked one; redirects are refused. Only with VEXA_CONNECTIONS_ROUTES=own"
   },
   {
    "unique-id": "ma-broker",

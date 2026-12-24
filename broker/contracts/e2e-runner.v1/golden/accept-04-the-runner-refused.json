@@ -1,0 +1,19 @@
+{
+ "title": "the runner refused",
+ "schema": "e2e-runner.schema.json#/$defs/answer",
+ "verdict": "accept",
+ "value": {
+  "apiVersion": "v1",
+  "kind": "Secret",
+  "metadata": {
+   "name": "e2e-key-0123456789abcdef0123456789abcdef",
+   "labels": {
+    "vexa.ai/e2e-answer": "v1",
+    "vexa.ai/e2e-person": "22222222-2222-4222-8222-222222222222"
+   }
+  },
+  "data": {
+   "refused": "YSBsaXZlIGFjY291bnQgYWxyZWFkeSBleGlzdHM="
+  }
+ }
+}

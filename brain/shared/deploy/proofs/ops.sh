@@ -1,10 +1,10 @@
 #!/bin/bash
-# shared/deploy/proofs/ops.sh · operations on the deployed core in the proof cluster (run shared/deploy/proofs/prove.sh first). Re-runnable, one command each:
-#   shared/deploy/proofs/ops.sh images       build ops-a (step 4) and ops-b (step 5 = shared/deploy/proofs/test/migrations/5.sql, PROOF ONLY), load, move to ops-a
+# shared/deploy/proofs/ops.sh · operations on the deployed core in the proof cluster (run shared/deploy/proofs/chart.sh first). Re-runnable, one command each:
+#   shared/deploy/proofs/ops.sh images       build ops-a (this tree) and ops-b (one step more, shared/deploy/proofs/test/step.sql, PROOF ONLY), load, move to ops-a
 #   shared/deploy/proofs/ops.sh backup       pg_dump -Fc of `state` -> restore into a FRESH Postgres (brain-pgr) -> equal: row counts per table,
 #                              every core_*_check = 0 on the copy, seed loader reports 0 changed against an API on the copy
-#   shared/deploy/proofs/ops.sh upgrade      helm upgrade ops-a -> ops-b (migrate applies step 5) under a read+write load: failed requests, lost writes
-#   shared/deploy/proofs/ops.sh rollback     helm rollback to ops-a under load; the database stays at step 5 (forward-only, compat_min 1)
+#   shared/deploy/proofs/ops.sh upgrade      helm upgrade ops-a -> ops-b (migrate applies the step) under a read+write load: failed requests, lost writes
+#   shared/deploy/proofs/ops.sh rollback     helm rollback to ops-a under load; the database stays at ops-b's step (forward-only, compat_min 1)
 #   shared/deploy/proofs/ops.sh restart      force-kill one brain-api pod mid-load: nothing confirmed lost, nothing done twice
 #   shared/deploy/proofs/ops.sh fault        plant one wrong row in closure, cgrant, search_idx as the owner; verify job fails naming them; repair; verify passes
 #   shared/deploy/proofs/ops.sh all          all of the above in order
@@ -13,7 +13,7 @@ set -uo pipefail
 cd "$(dirname "$0")/../../.."
 export KUBECONFIG=${KUBECONFIG:-$HOME/.kube/config}
 CL=core-state-1120-k8s; K="kubectl --context kind-$CL"; H="helm --kube-context kind-$CL"; IMG=brain-core-state-1120
-OUT=results/deploy; PY=.venv/bin/python; KEYS=$OUT/keys
+OUT=results/deploy; PY=.venv/bin/python; KEYS=$OUT/keys; SEQ=$(tail -1 core/sql/steps/ledger | cut -d' ' -f1)
 rec() { echo "{\"at\":\"$(date -u +%FT%TZ)\",\"step\":\"$1\",\"ok\":$2,\"note\":$(printf '%s' "$3" | $PY -c 'import json,sys;print(json.dumps(sys.stdin.read()))')}" >>$OUT/ops.json
         echo "   -> $1: $([ $2 = true ] && echo OK || echo FAIL) $3"; }
 PGP() { $K get pod -l app=${1:-brain-pg} -o name | head -1; }
@@ -45,12 +45,12 @@ PYX
 
 do_images() {
   for v in ops-a ops-b; do
-    arg=; [ $v = ops-b ] && arg="--build-arg TEST_STEP=5"
-    docker build -q --memory 2g -f shared/deploy/Dockerfile --build-arg BRAIN_BUILD=$v $arg -t $IMG:$v . >$OUT/ops-build-$v.log 2>&1 || { cat $OUT/ops-build-$v.log; exit 1; }
+    arg=; [ $v = ops-b ] && arg="--build-arg TEST_STEP=1"
+    docker build -q --memory 2g -f core/Dockerfile --build-arg BRAIN_BUILD=$v $arg -t $IMG:$v . >$OUT/ops-build-$v.log 2>&1 || { cat $OUT/ops-build-$v.log; exit 1; }
     kind load docker-image $IMG:$v --name $CL >/dev/null
   done
   $H upgrade brain shared/deploy/helm/charts/brain $VALS --set image.tag=ops-a --wait --timeout 5m >$OUT/ops-to-a.log 2>&1; rc=$?
-  rec images $([ $rc = 0 ] && echo true || echo false) "ops-a at step 4 serving: $($K logs job/brain-migrate 2>&1 | tail -1)"
+  rec images $([ $rc = 0 ] && echo true || echo false) "ops-a at step $SEQ serving: $($K logs job/brain-migrate 2>&1 | tail -1)"
 }
 
 do_backup() {
@@ -91,7 +91,7 @@ do_upgrade() {
   $H upgrade brain shared/deploy/helm/charts/brain $VALS --set image.tag=ops-b --wait --timeout 5m >$OUT/ops-upgrade.log 2>&1; rc=$?
   M=$($K logs job/brain-migrate 2>&1 | tail -2 | tr '\n' ' ')
   L=$(loader_end upgrade); R=$($K exec deploy/brain-api -- python -c "import urllib.request;print(urllib.request.urlopen('http://127.0.0.1:8080/readyz').read().decode())")
-  ok=false; [ $rc = 0 ] && echo "$L" | grep -q "lost=0 not-exactly-once=0" && echo "$R" | grep -q '"schema": 5' && ok=true
+  ok=false; [ $rc = 0 ] && echo "$L" | grep -q "lost=0 not-exactly-once=0" && echo "$R" | grep -q "\"schema\": $((SEQ+1))[,}]" && ok=true
   rec upgrade $ok "migrate: $M | $L | readyz: $R"
 }
 
@@ -105,7 +105,7 @@ for x in reversed(json.load(sys.stdin)[:-1]):
   $H rollback brain $REV --wait --timeout 5m >$OUT/ops-rollback.log 2>&1; rc=$?
   L=$(loader_end rollback); R=$($K exec deploy/brain-api -- python -c "import urllib.request;print(urllib.request.urlopen('http://127.0.0.1:8080/healthz').read().decode(), urllib.request.urlopen('http://127.0.0.1:8080/readyz').read().decode())")
   ok=false; [ $rc = 0 ] && echo "$L" | grep -q "lost=0 not-exactly-once=0" && echo "$R" | grep -q '"ops-a"' && ok=true
-  rec rollback $ok "to revision $REV (ops-a, code step 4) on a database at step 5 | $L | $R"
+  rec rollback $ok "to revision $REV (ops-a, code step $SEQ) on a database at step $((SEQ+1)) | $L | $R"
 }
 
 do_restart() {

@@ -1,4 +1,4 @@
-# contrib · the fixture of pkg/contributions.py (Columns, PagePart)
+# contrib · the fixture of words/extension.py (Columns, PagePart)
 
 Two packages, never installed into a brain, read only by `brain/installer/pkg/tests/contributions_test.py` (kept apart from
 `tests/packages`, so no other test compiles them):

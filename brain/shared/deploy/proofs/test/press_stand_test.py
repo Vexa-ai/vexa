@@ -1,5 +1,5 @@
-"""shared/deploy/proofs/test/press_stand_test.py · the server presses (core/api/connections.py "server presses", GET/POST /press/<name>) against
-the REAL database, on two brain-api replicas. core/api/press_test.py drives every refusal against a stand-in data
+"""shared/deploy/proofs/test/press_stand_test.py · the server presses (core/api/connections/calls.py "server presses", GET/POST /press/<name>) against
+the REAL database, on two brain-api replicas. core/tests/api/connections/test_press.py drives every refusal against a stand-in data
 layer; here the two things that stand-in only imitates are the database's own answers:
   * whose target a press reaches: connections.TARGETS (the link table and core_may_see as the presser) and server.holds (change on
     the declared group, or membership, read from the real closure);
@@ -11,12 +11,15 @@ Needs the stand shared/deploy/proofs/presscheck.sh builds: BRAIN_API and API2 (t
 BRAIN_SIGNER_KEY (stand tokens, for setup only: a press itself never takes a token), and the replicas' own sign-in settings in the
 environment (the session cookie is sealed here with the key derived from the same file, as a sign-in would have set it)."""
 import http.client, json, os, re, sys, threading, time, urllib.parse, urllib.request, uuid
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "core", "api"))
-import client
-from client import Checks, call, token, fid
-import seedkeys as _sk; _sk.OPERATOR = os.environ.get("BRAIN_OPERATOR") or _sk.OPERATOR   # the operator this client acts for (brain-api reads it from the database)
-from seedkeys import key_id
-import signin
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
+from core.tests import client
+from core.tests.client import Checks, call, token, fid
+from core.api.records import keys as _sk; _sk.OPERATOR = os.environ.get("BRAIN_OPERATOR") or _sk.OPERATOR   # the operator this client acts for (brain-api reads it from the database)
+from core.api.records.keys import key_id
+from core.api.signin import config, sealed_values
+from core.api.server import wiring
+
+wiring.wire()
 
 C = Checks()
 _add = C.add
@@ -31,7 +34,7 @@ API2 = os.environ["API2"].rstrip("/")
 BROKER = os.environ["BROKER"].rstrip("/")
 ROLE = os.environ["PRESS_ROLE"]
 NONCE = uuid.uuid4().hex[:8]
-SC = signin.configure(os.environ)          # the replicas' own settings: the same session key file, so the same derived keys
+SC = config.configure(os.environ)          # the replicas' own settings: the same session key file, so the same derived keys
 ORIGIN = SC["origin"]
 HOSTED = "checkout.example.com"
 LINK, WINDOW = 121, 600
@@ -68,8 +71,8 @@ def new_person(name):
 
 
 def cookie(person, mail, sid):
-    """the session cookie a sign-in sets for this person (signin.callback): sealed with the replicas' session key"""
-    v = signin.seal(SC["k_session"], {"g": SC["gen"], "p": person, "e": mail, "hd": "stand.example", "x": int(time.time()) + 3600, "s": sid, "m": "a"})
+    """the session cookie a sign-in sets for this person (signin/round_trip.py callback): sealed with the replicas' session key"""
+    v = sealed_values.seal(SC["k_session"], {"g": SC["gen"], "p": person, "e": mail, "hd": "stand.example", "x": int(time.time()) + 3600, "s": sid, "m": "a"})
     return "%s=%s" % (SC["session_cookie"], v)
 
 

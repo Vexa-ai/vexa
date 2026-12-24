@@ -4,6 +4,10 @@
 {{- /* migrate.hook=false: the first install is a Job of the release itself, so it can wait for a database the same release makes, and is
        tried again until that answers; every upgrade is a pre-upgrade hook under its own name, as with hook=true */}}
 {{- $plain := and (not .Values.migrate.hook) .Release.IsInstall }}
+{{- /* a new database needs somebody to run it: said here, before anything is made, rather than by a Job that fails */}}
+{{- if and .Release.IsInstall (not (include "brain.operator" .)) (not .Values.migrate.firstOperatorEmail) (not .Values.migrate.bootstrapFixture) }}
+{{- fail "migrate.firstOperatorEmail: a new brain needs its first operator's address (an existing one: api.operator, the operator's id)" }}
+{{- end }}
 apiVersion: batch/v1
 kind: Job
 metadata:

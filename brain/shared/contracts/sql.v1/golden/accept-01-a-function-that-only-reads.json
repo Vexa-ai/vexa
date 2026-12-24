@@ -7,6 +7,6 @@
   "caller": "any",
   "refuses": [],
   "writes": [],
-  "sql": 12
+  "sql": "work/queue.sql"
  }
 }

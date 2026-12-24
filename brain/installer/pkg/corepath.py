@@ -8,7 +8,6 @@ import os
 
 INSTALLER = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # brain/installer: pkg/, and where `python3 -m pkg` runs
 OPEN = os.path.dirname(INSTALLER)                                      # brain/: core/, installer/, shared/
-BRAIN = OPEN                                                           # the old name: the core's parent
 TOP = os.path.dirname(OPEN)
 
 

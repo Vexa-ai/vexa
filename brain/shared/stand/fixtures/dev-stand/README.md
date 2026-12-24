@@ -8,7 +8,7 @@
 
 ## Who the operator is: a stand-in
 
-The operator is the fixture core-company's `root`, who created "all" when the fixture loaded. Nothing in the API can create the first admin or "all": that is the install's job (the open question in `core/sql/03-tables.sql`). **Bootstrap here = load core-company.** Once that is answered, the install creates "all" and the admin, and `seed.py` runs unchanged as that admin.
+The operator is the fixture core-company's `root`, who created "all" when the fixture loaded. Nothing in the API can create the first admin or "all": that is the install's job (the open question in `core/sql/records/tables.sql`). **Bootstrap here = load core-company.** Once that is answered, the install creates "all" and the admin, and `seed.py` runs unchanged as that admin.
 
 ## What global is here: data, no evaluator
 
@@ -23,7 +23,7 @@ Global is stored as nodes: a collection `global` shared with "all", and one `Glo
 | F5 | One global holder; a group's admin lands setups, by press | Partly: only `change` holders may edit these nodes. No landing, no press |
 | F6 | Acts that need a person's press | No: `sign` is not built |
 | F7 | Agents | No: no agent kind |
-| F8 | Limits on the shared machine | No: the gate exists (09-gate.sql), nothing declares these meters |
+| F8 | Limits on the shared machine | No: the gate exists (core/sql/work/limits.sql), nothing declares these meters |
 | F9 | A gate: which acts, which node answers | Mechanism only: no act is gated yet |
 | F10 | Erasure reaches backups in 30 days | No: `erase` is built, but nothing here shows that it reaches backups |
 | Defaults | Joining, reach inside a group, sharing out, leaver, setups by members, collection depth 1, frozen items, loop limits | Reach inside a group: yes, by mechanism. Collection depth: the setting exists (owner-written), left unlimited on this stand. The rest: no |

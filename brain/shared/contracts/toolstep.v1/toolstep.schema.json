@@ -506,7 +506,7 @@
    }
   },
   "value": {
-   "$comment": "a value an edit writes, compares or checks (core/api/toolfield.py): a field leaf {$field: <one top-level field of the record the edit is on>}, an op tree {op, args} of the automations' op set but get (its args are such values), or a plain value that is not op-shaped. The code also checks the op names, their arities, the node count and depth (64, 8) and the literal args; this shape checks only the count of args of an op (63 at most)",
+   "$comment": "a value an edit writes, compares or checks (core/api/language/computed_fields.py): a field leaf {$field: <one top-level field of the record the edit is on>}, an op tree {op, args} of the automations' op set but get (its args are such values), or a plain value that is not op-shaped. The code also checks the op names, their arities, the node count and depth (64, 8) and the literal args; this shape checks only the count of args of an op (63 at most)",
    "anyOf": [
     {
      "type": "object",

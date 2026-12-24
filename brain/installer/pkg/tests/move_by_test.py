@@ -1,4 +1,4 @@
-"""Move(frm=..., to=..., by="<Tool>") (pkg/flows.py, pkg/compiler.py add_types): a move only that declared Tool of the same package
+"""Move(frm=..., to=..., by="<Tool>") (words/flow.py, words/type.py add_types): a move only that declared Tool of the same package
 makes. Its generic move tool is not compiled, `by` rides on the flow data (Kind base), and the stage contract keeps the move, so
 records already past it stay valid. A `by` that names no Tool of the package is refused at compile.
 

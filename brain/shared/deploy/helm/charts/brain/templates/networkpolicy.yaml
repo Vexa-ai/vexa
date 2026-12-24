@@ -60,7 +60,7 @@ spec:
     ports: [{port: 443, protocol: TCP}]
   {{- end }}
   {{- if .Values.broker.enabled }}
-  # the credential broker (core/api/connections.py): this release's brain-broker on 8100 only
+  # the credential broker (core/api/connections/calls.py): this release's brain-broker on 8100 only
   - to: [{podSelector: {matchLabels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}broker}}}]
     ports: [{port: 8100, protocol: TCP}]
   {{- end }}

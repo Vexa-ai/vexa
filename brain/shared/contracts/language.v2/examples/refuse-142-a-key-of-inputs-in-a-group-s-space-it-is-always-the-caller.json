@@ -1,0 +1,11 @@
+{
+  "title": "a key of inputs in a group's space: it is always the caller's own key space",
+  "schema": "tool.schema.json#/$defs/step",
+  "verdict": "refuse",
+  "value": {
+    "op": "node",
+    "key": {"args": ["a"]},
+    "space": {"$in": "space"},
+    "body": {"kind": "Thing", "says": {"$in": "says"}}
+  }
+}

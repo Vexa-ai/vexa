@@ -47,6 +47,7 @@ on:
           - vexaai/vexa-credential-broker
           - vexaai/vexa-bot
           - vexaai/vexa-lite
+          - vexaai/vexa-brain
 
 permissions:
   contents: read

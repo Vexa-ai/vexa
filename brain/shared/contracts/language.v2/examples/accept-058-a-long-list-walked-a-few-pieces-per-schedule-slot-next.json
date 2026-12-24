@@ -1,0 +1,14 @@
+{
+  "title": "a long list walked a few pieces per schedule slot: next.resume keeps the offset per for_each node",
+  "schema": "mapping.schema.json",
+  "verdict": "accept",
+  "value": {
+    "kind": "Mapping",
+    "each": "entries[*]",
+    "key": "id",
+    "next": {"more": "has_more", "offset": "offset", "limit": 4, "resume": true},
+    "node": {"in": "44444444-4444-4444-8444-444444444444", "kind": "Entry", "match": "outside_id"},
+    "fields": {"status": "status"},
+    "max_items": 100
+  }
+}

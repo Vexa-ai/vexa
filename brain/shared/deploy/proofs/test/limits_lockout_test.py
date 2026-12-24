@@ -3,9 +3,9 @@ valid, a read of the record itself still answers (without the record's bounds: n
 a valid record back through the API, and reads come back; every other read that needs a limit refuses with 503 naming the record.
   BRAIN_API=.. BRAIN_SIGNER_KEY=.. [BRAIN_OPERATOR=..] .venv/bin/python shared/deploy/proofs/test/limits_lockout_test.py"""
 import json, os, sys, time, uuid
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "core", "api"))
-from client import call, token, Checks
-import seedkeys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
+from core.tests.client import call, token, Checks
+from core.api.records import keys as seedkeys
 
 C = Checks(); T = token(seedkeys.OPERATOR)
 LIM = seedkeys.sid("operator:limits")

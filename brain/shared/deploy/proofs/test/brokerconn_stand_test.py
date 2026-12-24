@@ -16,12 +16,12 @@ import base64, contextlib, io, json, os, sys, uuid
 from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "..", "core", "api"))
-sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "..", "broker"))
-import client                                                              # noqa: E402
-from client import Checks, call, token, fid                               # noqa: E402
-import seedkeys as _sk; _sk.OPERATOR = os.environ.get("BRAIN_OPERATOR") or _sk.OPERATOR   # the operator this client acts for (brain-api reads it from the database)
-from seedkeys import key_id                                               # noqa: E402
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", ".."))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "..", "..", "broker"))
+from core.tests import client                                                              # noqa: E402
+from core.tests.client import Checks, call, token, fid                               # noqa: E402
+from core.api.records import keys as _sk; _sk.OPERATOR = os.environ.get("BRAIN_OPERATOR") or _sk.OPERATOR   # the operator this client acts for (brain-api reads it from the database)
+from core.api.records.keys import key_id                                               # noqa: E402
 from cryptography.hazmat.primitives import serialization                  # noqa: E402
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey  # noqa: E402
 from fastapi.testclient import TestClient                                 # noqa: E402

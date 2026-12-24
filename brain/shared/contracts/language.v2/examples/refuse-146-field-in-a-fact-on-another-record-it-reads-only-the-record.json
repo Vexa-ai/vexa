@@ -1,0 +1,6 @@
+{
+  "title": "$field in a fact on another record: it reads only the record an edit is on, in that edit's set or guard",
+  "schema": "tool.schema.json#/$defs/step",
+  "verdict": "refuse",
+  "value": {"op": "fact", "node": {"$in": "other"}, "body": {"kind": "Memo", "text": {"$field": "text"}}}
+}

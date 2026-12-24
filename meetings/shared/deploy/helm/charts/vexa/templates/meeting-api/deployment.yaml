@@ -418,7 +418,7 @@ spec:
               - { key: signing-key.pem, path: key.pem }
         {{- end }}
         {{- if include "vexa.botAccountsEnabled" . }}
-        # The bots role key only — never the agent, human or git key.
+        # The bots role key only, never the store key.
         - name: connections-keys
           secret:
             secretName: {{ include "vexa.credentialBrokerKeys" . }}

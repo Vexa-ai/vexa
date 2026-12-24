@@ -13,12 +13,22 @@ in-process through mcp.run_declared with the caller's own identity (as tools/cal
   6. a tool cannot reach another tool's node by key: its $own is its own key, and a create at another tool's key is refused;
   7. $own as an edit's id; refused as an `in` destination, with a bad key, and existing with any value but "unend".
 """
+
+import os
+import sys
+
+BRAIN = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+sys.path.insert(0, BRAIN)
+
+from core.api.records import keys
+from core.api.request import context
+from core.api.request import errors
+from core.api.request import postgres
+from core.api.tools import call
+from core.tests.api import stand_in   # noqa: F401  hands each folder what it asks of the ones above
 import json, os, sys, uuid
 from psycopg_pool import ConnectionPool
 from lib import *
-sys.path.insert(0, os.path.join(REPO, "core", "api"))
-import server as S
-import mcp, seedkeys
 J = json.dumps
 
 DB = "core_tool_own"
@@ -26,9 +36,9 @@ su, app = fresh_db(DB); w = World(DB, su, app); C = Checks()
 w.mk(ALL, "INSERT INTO node (id, body) VALUES (%s, %s)", (ALL, "all"))
 OP = w.person(9701, "operator"); su.execute("INSERT INTO core_operator_id (id) VALUES (%s) ON CONFLICT DO NOTHING", (OP,))
 P, Q = w.person(9702, J({"kind": "Person", "name": "pat"})), w.person(9703, J({"kind": "Person", "name": "quinn"}))
-S.pool = ConnectionPool(dsn(DB, "core_app", APP_PW), min_size=1, max_size=4, open=True, kwargs={"prepare_threshold": 0})
-S.seedkeys.OPERATOR = OP
-S.AGENT.rid, S.AGENT.dry = None, False
+postgres.pool = ConnectionPool(dsn(DB, "core_app", APP_PW), min_size=1, max_size=4, open=True, kwargs={"prepare_threshold": 0})
+keys.OPERATOR = OP
+context.AGENT.rid, context.AGENT.dry = None, False
 
 T1, T2 = str(uuid.uuid4()), str(uuid.uuid4())       # two tools' ids: each keys only under its own prefix
 NONE = {"type": "object", "properties": {}, "required": [], "additionalProperties": False}
@@ -41,9 +51,9 @@ def press(tid, existing=None, says="yes"):
     return tool(tid, [step])
 def revoke(tid, key="choice"): return tool(tid, [{"op": "end", "id": {"$own": key}, "reason": "revoked"}])
 def run(me, t, args=None):
-    try: return mcp.run_declared(me, "t", t, False, args or {}, None), None
-    except S.Fail as f: return None, f
-def mine(p, tid=T1): return seedkeys.key_id(p, "tool:%s:choice" % tid)
+    try: return call.run_declared(me, "t", t, False, args or {}, None), None
+    except errors.Fail as f: return None, f
+def mine(p, tid=T1): return keys.key_id(p, "tool:%s:choice" % tid)
 def ended(n): return w.one("SELECT core_ended_at(%s) IS NOT NULL", (n,))
 def body(n): return json.loads(w.one("SELECT body FROM node WHERE id = %s", (n,)))
 def notes(p): return w.one("SELECT count(*) FROM node WHERE by = %s AND body::jsonb ->> 'kind' = 'Note'", (p,))
@@ -115,6 +125,6 @@ for why, calls in (
     C.add("refused: $own/existing %s (403, nothing written)" % why, f is not None and f.status == 403 and notes(P) == before,
           f and (f.status, f.extra))
 
-S.pool.close(); su.close(); app.close()
+postgres.pool.close(); su.close(); app.close()
 finish("91_tool_own", C, "a declared tool ends, unends and edits only the caller's own node it keyed, and re-presses a keyed create",
        {}, "core/sql as installed, no schema change; tool calls run in-process as core_app with the caller set")

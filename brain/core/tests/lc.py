@@ -1,20 +1,9 @@
-"""lc.py · shared by the lifecycle repro tests (core/tests/4N_lc_*.py): the lifecycle findings,
-read from the code as built, turned into failing tests.
+"""lc.py · shared by the tests of a record's and a person's life in a brain, up to the erase (in records/, access/, work/ and
+73_read_path.py). A removal must leave no leftovers, make no duplicates and lose nothing that should stay.
 
-Each test sets up the smallest state, performs the removal, and asserts what the lifecycle invariants require:
-  I1 no leftovers · I2 no duplicates · I3 no losses.
-They are expected to FAIL on today's code: each failing check is the finding reproduced. A check that passes is a finding that
-did not reproduce, and its detail says why. Not core code: no rule and no schema lives here.
-
-Where each finding is tested, and how to run it (the build host, from the repository root):
-  F1 F2 F3 F4 F5 F8 F9 F11(a)     core/tests/40-47_lc_*.py      CHECK_ONLY="40 41 42 43 44 45 46 47" core/tests/runner/root/stand/stand.sh run check
-  F2 (test-delete) F3 F6 F7       core/api/lifecycle_test.py     on an own API stand: STAND_NAME=… PGPORT=… API_PORT=… WEBAPP_PORT=…
-                                                                 core/api/stand-up.sh db, api, seed; then BRAIN_DSN, BRAIN_SU_DSN,
-                                                                 BRAIN_SIGNER_KEY, BRAIN_PUBKEY set, .venv/bin/python core/api/lifecycle_test.py
-  F12 F13 F14 F15 F17 F18         core/tests/48-53_lc_*.py      CHECK_ONLY="48 49 50 51 52 53" core/tests/runner/root/stand/stand.sh run check
-  F16                             core/api/lifecycle_automations_test.py    python3 core/api/lifecycle_automations_test.py
-Until the spec's delete verb (scope O2) and uninstall (Q8) are built, shared/checks/check fails on these on purpose: they are their acceptance
-tests (F12-F18 included: evidence page revision 4)."""
+It gives them a fresh brain with an operator, people, records and groups, the erase as the API runs it, and the checks used after a
+removal: who may still change what, which nodes are left with nobody to change them, and the faults the core's own verify reports.
+Not core code: no rule and no schema lives here."""
 import json, os
 import psycopg
 from lib import *
@@ -25,7 +14,7 @@ J = json.dumps
 
 def world(db):
     """a fresh brain with only an operator: the operator's person node, "all" (its creator the operator), core_operator_id and the
-    worker's identity (the operator's node at key core:worker, its own creator, in core_worker_id), as core/bootstrap.sql makes them (the owner writes "all"'s one row, the caller still the operator)."""
+    worker's identity (the operator's node at key core:worker, its own creator, in core_worker_id), as core/sql/first-operator.sql makes them (the owner writes "all"'s one row, the caller still the operator)."""
     w = World(db)
     op = w.person(1, J({"kind": "Person", "name": "operator"}))
     w.mk(op, "INSERT INTO node (id, body) VALUES (%s, 'all')", (ALL,))
@@ -36,7 +25,7 @@ def world(db):
     lim = w.run(op, "SELECT core_key_id('operator:limits')::text")[0][0]          # the id from the core, as the operator
     w.mk(op, "INSERT INTO node (id, body) VALUES (%s, %s)", (lim, limits_text()))   # the Limits record a fresh install writes, as the operator
     og = w.run(op, "SELECT id::text FROM core_node_key('operator:group', %s)", (J({"kind": "Group", "name": "Operator"}),))[0][0]
-    w.link(op, op, og, MEMBER)                                                    # the operator's rights are its group's (bootstrap.sql)
+    w.link(op, op, og, MEMBER)                                                    # the operator's rights are its group's (first-operator.sql)
     return w, op
 
 
@@ -70,8 +59,8 @@ def erased(w, who):
     return w.one("SELECT count(*) FROM fact WHERE node = %s AND source = 'erase' AND body->>'op' = 'erase'", (who,)) > 0
 
 
-# a holder someone can act as (rule 3 as it runs today, 25-authority.sql:42-55), minus erased people: "all", a live identity,
-# or a node with at least one member
+# a holder someone can act as (core/sql/access/guard.sql: a node always keeps a lasting change link from such a holder), erased
+# people left out: "all", a live identity, or a node with at least one member
 ACTOR = """(h = '00000000-0000-0000-0000-000000000001'::uuid
    OR (EXISTS (SELECT 1 FROM core_identity i WHERE i.id = h)
        AND NOT EXISTS (SELECT 1 FROM fact e WHERE e.node = h AND e.source = 'erase' AND e.body->>'op' = 'erase'))

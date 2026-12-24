@@ -1,0 +1,22 @@
+# reading
+
+Finding, sorting and counting, and the tables that make them fast. The rules are in [`core/sql/reading`](../../sql/reading/README.md).
+
+- `conditions.py`: a condition gets the same answer from the database and from the API
+- `ended_left_out.py`: lists leave out what has ended
+- `find_facts.py`: a search by a record's newest fact reads that one, and keeps sight
+- `find_one_of.py`: a search for one of several values reads the index only, and finds the same
+- `find_sorted.py`: a sorted search has the same records, order, ties and pages
+- `find_where.py`: a filtered search has the same records, order and pages
+- `indexes.py`: the tables for words and collections equal their rebuild after thousands of random writes
+- `kind_probe.py`: naming the kinds of facts reads only those
+- `last_facts.py`: the newest fact at the other end of a link is the right one
+- `links.py`: links and rights are listed as the walls show them
+- `links_of_a_record.py`: the links on a record's page are the newest the caller sees
+- `many_records.py`: many records in one read get what each gets alone
+- `order_index.py`: the index a sorted search reads fills itself, and equals what the records say
+- `page.py`: a record's page and what stands around it are read as before, in fewer reads
+- `prepared.py`: each table made from the truth is what the truth says, says so when it is not, and can be put right
+- `search.py`: words find exactly what a plain read finds, and nothing hidden
+- `sorted_ways.py`: a sorted list read from its front and one sorted whole (`sorted_whole.sql`) are the same, for every caller
+- `sums.py`: a sum counts only what the group's own ledger holds and the caller sees

@@ -1,0 +1,15 @@
+{
+  "title": "next.resume is true or absent: false is not a value",
+  "schema": "mapping.schema.json",
+  "verdict": "refuse",
+  "why": "next resume is true or absent",
+  "value": {
+    "kind": "Mapping",
+    "each": "entries[*]",
+    "key": "id",
+    "next": {"more": "has_more", "offset": "offset", "limit": 4, "resume": false},
+    "node": {"in": "44444444-4444-4444-8444-444444444444", "kind": "Entry", "match": "outside_id"},
+    "fields": {"status": "status"},
+    "max_items": 100
+  }
+}

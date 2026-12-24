@@ -48,7 +48,6 @@ system meetings  # capture → transcribe → record; owns the raw transcript
   data-asset acl-bots-index [writers: meeting-api]
   data-asset meeting-bundle-file [writers: meeting-api]
   service credentials-broker
-  contract credential-broker.v1
   data-asset credentials-store [writers: credentials-broker]
   data-asset va-chat [writers: meeting-api]
   data-asset redis-acl-users [writers: meeting-api]
@@ -101,12 +100,12 @@ system brain  # the state core: every record is a node with links and facts in P
   service brain-broker
   service brain-pkg
   data-asset brain-records
-  contract brain-edge.v1
   contract guard.v1
   contract brain-api.v1
   contract brain-automation.v1
   contract brain-broker.v1
   contract brain-kind.v1
+  contract brain-language.v2
   contract brain-limits.v1
   contract brain-mapping.v1
   contract brain-predicate.v1
@@ -114,7 +113,8 @@ system brain  # the state core: every record is a node with links and facts in P
   contract brain-sql.v1
   contract brain-toolstep.v1
   contract brain-worker.v1
-  contract brain-credential-broker.v1
+  contract credential-broker.v1
+  contract brain-e2e-runner.v1
   contract brain-held-connections.v1
   contract brain-agent-jobs.v1
   contract brain-inference.v1
@@ -193,6 +193,8 @@ edges:
   brain-pkg -req-> brain-api  # an install is one batch of writes through the API, as the installing identity
   dashboard -req-> admin-api  # the dashboard's server, with the admin key: finds or makes the account of a person signing in, mints their API key, and the admin pages
   flows-api -req-> gateway  # every call the external flows engine makes into another domain goes through the gateway's SERVICE DOOR (meetings/gateway/vexa_gateway/service_door/app.py, port 8002, never published) with the flows tier's one credential VEXA_FLOWS_SERVICE_KEY. The door forwards only its fixed allow-list (FLOWS_OUTBOUND): admin-api over the internal tier with the named subject, meeting-api with the subject's identity signed by the gateway (scopes bot+tx); anything else is a 403 at the door. A call made for a person (transcript.read, bot.dispatch, room.bills_to) also carries the subject tickets of the fact or routine that caused it (X-Vexa-Subject-Ticket, subject-ticket.v1), signed by that fact's producer; the door verifies them under the producers' public keys and refuses the call (403 subject_ticket_required / subject_ticket_refused) unless one names that subject, class and meeting. flows holds no INTERNAL_API_SECRET and no admin key, and a domain never knows flows exists
+  own-caller -req-> credentials-broker  # the operator's own service to the credential broker, signed role assertions with the gateway's signature over the person (credential-broker.v1): it lists, makes and uses a person's connections, and is handed Git and outbound-mail credentials when their role keys are given. Only with VEXA_CONNECTIONS_ROUTES=own
+  credentials-broker -call-> connected-service  # the broker uses a person's credential at Google's fixed hosts, or at a custom service's host the person confirmed, resolved to public addresses and pinned to the checked one; redirects are refused. Only with VEXA_CONNECTIONS_ROUTES=own
   meeting-api -req-> credentials-broker  # meeting-api to the credential broker, signed role assertions (credential-broker.v1): it stores, lists and removes a person's bot accounts and leases one account to one bot session
   bot, discord-bot deployed-in runtime
   gateway, meeting-api, admin-api, runtime, redis, postgres, object-store, transcription deployed-in deploy

@@ -1,0 +1,234 @@
+"""What one task may read and write: every write is checked in its own transaction and read back after commit."""
+from core.api.runs.agent_answers import record_ids
+from core.api.runs.agent.core_door import body, first
+from core.api.runs.agent.model_door import ListenerRefused
+
+
+class Assignment:
+    """One signed run. Resolve writes in the caller's transaction and verify after commit via MCP."""
+    def __init__(self, agent, job, about, policy, beat):
+        self.agent, self.core, self.me = agent, agent.core, agent.person
+        self.job, self.about, self.policy, self.beat = job, about, policy, beat
+        self.sources = set()
+        self.read = set()
+        self.saved = self.received = self.failed = False
+        self.summary = self.subject = None
+        self.practice = self.core.seedkeys.sid(policy["practice"])
+        self.instruction = self.core.seedkeys.sid(policy["instruction"])
+        self.version = None
+        self.private = False
+
+    def remember(self, key):
+        self.sources.add(key)
+
+    def verify_unchanged(self):
+        node = self.agent.get(self.about)
+        if (node.get("ended") or node.get("body_next") or node.get("left_out")
+                or (node["id"], node["rev"], body(node)) != self.subject):
+            raise ListenerRefused("changed")
+
+    def ready(self):
+        return self.version and {self.job, self.about, self.instruction} <= self.read
+
+    def validate(self, cursor, caller, ops, refs, results, filings=frozenset()):
+        """Called by the core inside the write's transaction: refuse, and nothing is committed."""
+        if str(caller) != self.me or not self.ready() or len(results) != len(ops):
+            raise ListenerRefused("incomplete")
+        targets = self.effect_targets(ops, refs, results, filings)
+        if not self.receipt:
+            created = {str(item["id"]) for op, item in zip(ops, results, strict=True)
+                       if op["op"] == "node" and not item.get("existing")}
+            if not targets <= self.sources | created:
+                raise ListenerRefused("incomplete")
+        if self.job in targets and not self.receipt:
+            raise ListenerRefused("changed")
+        if self.receipt:
+            if (len(ops) != 2 or ops[0]["op"] != "edit" or str(results[0]["id"]) != self.job
+                    or "stage" in ops[0].get("set", {}) or ops[1]["op"] != "link"
+                    or str(results[1]["src"]) != self.job or str(results[1]["dst"]) != self.practice):
+                raise ListenerRefused("changed")
+            targets = {self.job}
+        if not self.core.audience_allows(cursor, self.sources, targets, self.private):
+            raise ListenerRefused("visibility")
+
+    def effect_targets(self, ops, refs, results, filings):
+        """Keep each operation with its result in `effects`; the ids of the records they change."""
+        targets = set()
+        for index, (op, result) in enumerate(zip(ops, results, strict=True)):
+            kind = op["op"]
+            item = dict(result)
+            if kind in ("link", "unlink"):
+                item.update(src=str(self.core.R(refs, op["src"])), dst=str(self.core.R(refs, op["dst"])),
+                            kind=self.core.KIND_NAMES.get(op["kind"], op["kind"]))
+                targets.add(item["src"])
+                # The new record already inherits this collection's readers.
+                if index not in filings:
+                    targets.add(item["dst"])
+            else:
+                key = str(item.get("node") or item["id"])
+                targets.add(key)
+            self.effects.append((kind, item, op))
+        return targets
+
+    def verify(self):
+        """After the commit, read every change back as the person sees it."""
+        latest = {}
+        for kind, item, op in self.effects:
+            if kind in ("edit", "node"):
+                latest[str(item["id"])] = item["rev"]
+            else:
+                self.verify_effect(kind, item, op)
+        for key, rev in latest.items():
+            node = self.agent.get(key)
+            if node["id"] != key or node["rev"] != rev or not node.get("body") or node.get("body_next") or node.get("left_out"):
+                raise ListenerRefused("incomplete")
+        if not self.receipt and any(not item.get("existing") and not item.get("replayed") and
+               (kind not in ("end","unend") or item.get(kind)) for kind,item,_ in self.effects):
+            self.saved = True
+
+    def verify_effect(self, kind, item, op):
+        if kind == "fact":
+            page = self.agent.call("get_node", id=str(item["node"]), include="facts",
+                                   facts_before=item["id"]+1, facts_limit=1)
+            fact, = page["facts"]
+            if (page["id"] != str(item["node"]) or fact["id"] != item["id"]
+                    or fact["source"] != op["source"] or body(fact) != op["body"]):
+                raise ListenerRefused("incomplete")
+        elif kind in ("link", "unlink"):
+            page = self.agent.call("get_node", id=item["src"], include="links", link_kind=item["kind"])
+            found = any(x["dir"] == "out" and x["id"] == item["dst"] for x in page["links"])
+            if (page.get("left_out") or page["id"] != item["src"] or found != (kind == "link")
+                    or (not found and page.get("links_next"))):
+                raise ListenerRefused("incomplete")
+        elif kind in ("end", "unend"):
+            if bool(self.agent.get(str(item["id"])).get("ended")) != (kind == "end"):
+                raise ListenerRefused("incomplete")
+        elif kind == "alias":
+            if self.agent.call("get_node", key=item["alias"], include="body")["id"] != str(item["node"]):
+                raise ListenerRefused("incomplete")
+        else:
+            raise ListenerRefused("incomplete")
+
+    def rpc(self, name=None, args=None):
+        """One MCP request of the model as the person: tools/list with no name, else one tool call."""
+        session = self.core.AGENT.session
+        message = {"jsonrpc":"2.0", "id":1, "method":"tools/list"}
+        if name is None:
+            return self.core.mcp.handle(self.me, message, session=session)["result"]["tools"]
+        held = self.held_back(name, args)
+        if held:
+            return held
+        self.receipt = name == self.policy["receipt"]
+        summary = self.receipt_summary(args) if self.receipt else None
+        if self.receipt and not self.core.mcp.declared(self.me)[name][0].get("vouched"):
+            raise ListenerRefused("changed")
+        self.effects = []
+        message.update(method="tools/call", params={"name":name, "arguments":args})
+        self.core.AGENT.validate_effects = self.validate
+        try:
+            reply = self.core.mcp.handle(self.me, message, session=session)["result"]
+        finally:
+            del self.core.AGENT.validate_effects
+        if reply["isError"] or args.get("dry_run"):
+            self.failed = True
+            self.received = False
+            return {"error":"No committed result. Check the arguments and try again."}
+        value = reply["structuredContent"]
+        if self.effects:
+            return self.settle(args, value, summary)
+        if name == "get_node" and not set(args) - {"id","of","key","include"}:
+            shown = self.read_node(value)
+            if shown:
+                return shown
+        if name == self.policy["rules"] and args.get("practice") == self.practice:
+            return self.read_rules(value)
+        ids = set(record_ids(value))
+        if not ids and name != "get_node":
+            self.private = True
+        for key in ids:
+            if key not in self.sources:
+                self.remember(key)
+        return value
+
+    def held_back(self, name, args):
+        """What the model is told instead of a call that this run does not make now; None lets the call go on."""
+        if self.job not in self.read and (name != "get_node" or args.get("id") != self.job):
+            return {"error":"Read the assigned job first with get_node, include body."}
+        if self.received:
+            return {"status":"Receipt saved. End this turn. The host will finish the job."}
+        if name in {self.policy[k] for k in ("claim","report","finish","fail")}:
+            return {"error":"The host manages this run."}
+        return None
+
+    def receipt_summary(self, args):
+        """The receipt's one line, once the run has read what it must and saved something or says why not."""
+        summary = " ".join(str(args.get("summary", "")).split())
+        no_change = summary.startswith("No change: ") and bool(summary[11:].strip())
+        if (not self.ready() or not summary or len(summary) > 400
+                or args.get("job") != self.job or args.get("practice") != self.practice
+                or args.get("version") != self.version or self.saved == no_change
+                or (no_change and self.failed)):
+            raise ListenerRefused("incomplete")
+        if no_change:
+            self.verify_unchanged()
+        return summary
+
+    def settle(self, args, value, summary):
+        """A committed write: read it back and, for the receipt, check that the job holds it."""
+        self.received = False
+        if self.receipt:
+            self.beat("", first(value)["rev"])
+        try:
+            self.verify()
+        except self.core.Fail as error:
+            raise ListenerRefused("incomplete") from error
+        if self.receipt:
+            job = self.agent.get(self.job)
+            if (job["rev"] != first(value)["rev"] or body(job).get("summary") != args["summary"]
+                    or body(job).get("receipt") != args["receipt"]):
+                raise ListenerRefused("incomplete")
+            if not self.saved:
+                self.verify_unchanged()
+            self.summary = summary
+            self.received = True
+        return value
+
+    def read_node(self, value):
+        """Note a record read whole. The job itself is shown as its task, without its signed envelope."""
+        node = first(value)
+        key = node["id"]
+        if node.get("body") and not node.get("body_next") and not node.get("left_out") and not node.get("ended"):
+            if key == self.job:
+                self.remember(key)
+                self.read.add(key)
+                return dict(id=key, body={k:body(node)[k] for k in ("title","about","how","stage")},
+                            practice=self.practice, instruction=self.instruction, rules_tool=self.policy["rules"])
+            if key == self.about and self.subject is None:
+                self.subject = (key, node["rev"], body(node))
+            if key == self.instruction and not node.get("vouched"):
+                raise ListenerRefused("changed")
+            self.read.add(key)
+            self.remember(key)
+        return None
+
+    def read_rules(self, value):
+        """The practice and its rules in use, only when they were read whole."""
+        practice, walk = value["results"]
+        if (practice["id"] != self.practice or not practice.get("vouched") or practice.get("body_next")
+                or practice.get("left_out") or walk.get("cursor") or walk.get("left_out")
+                or walk["node"] != self.practice):
+            raise ListenerRefused("changed")
+        self.remember(self.practice)
+        rules = []
+        for hit in walk["results"]:
+            if hit["id"] == self.job:
+                continue
+            node = self.agent.get(hit["id"])
+            if node.get("left_out") or node.get("body_next"):
+                raise ListenerRefused("incomplete")
+            rule = body(node)
+            if rule.get("kind") == self.policy["rule_kind"] and rule.get("state") == "in_use":
+                self.remember(hit["id"])
+                rules.append(rule["text"])
+        self.version = body(practice)["version"]
+        return dict(version=self.version, base=body(practice)["base"], rules=rules, practice=self.practice)

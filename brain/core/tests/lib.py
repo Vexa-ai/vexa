@@ -6,7 +6,7 @@ from harness import connect, Checks, pct, dsn
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 ALL = "00000000-0000-0000-0000-000000000001"
-APP_PW = "spike"                       # the stand's password for core_app (set by install.sh from CORE_APP_PASSWORD)
+APP_PW = "spike"                       # the stand's password for core_app (set by fresh_db)
 MEMBER, SEE, CHANGE, IN = 1, 2, 3, 5
 
 def fid(n):
@@ -17,20 +17,21 @@ def fid(n):
     return "%s-%s-%s-%s-%s" % (x[:8], x[8:12], x[12:16], x[16:20], x[20:])      # the form Postgres prints
 
 def fresh_db(name):
-    """drop, create, install core/sql. Returns (owner connection, application connection)."""
+    """drop, create, load the tables and functions, no first records. Returns (owner connection, application connection)."""
     adm = connect("spike"); adm.execute("DROP DATABASE IF EXISTS %s WITH (FORCE)" % name); adm.execute("CREATE DATABASE %s" % name); adm.close()
-    r = subprocess.run([os.path.join(REPO, "core", "install.sh"), name], capture_output=True, text=True, env=dict(os.environ, CORE_APP_PASSWORD=APP_PW, BOOTSTRAP_FIXTURE="1"))   # tests: fixtures bring "all" and its admin
+    r = subprocess.run([os.path.join(REPO, "core", "sql", "create-database.sh"), "--tables", name], capture_output=True, text=True)   # fixtures bring "all" and its admin
     if r.returncode: raise RuntimeError("install failed: " + r.stdout + r.stderr)
-    return connect(name), app_conn(name)
+    su = connect(name); su.execute("ALTER ROLE core_app PASSWORD '%s'" % APP_PW)
+    return su, app_conn(name)
 
 def app_conn(db): return connect(db, "core_app", APP_PW)
 
 
 def bootstrap(db, email):
-    """core/bootstrap.sql on a fresh install, naming the first operator by its address. -> the operator id it made"""
+    """core/sql/first-operator.sql on a fresh install, naming the first operator by its address. -> the operator id it made"""
     from harness import psql
     import re
-    out = psql(file=os.path.join(REPO, "core", "bootstrap.sql"), db=db, vars={"email": email})
+    out = psql("BEGIN;\n" + open(os.path.join(REPO, "core", "sql", "first-operator.sql")).read() + "\nCOMMIT;", db=db, vars={"email": email})
     return re.search(r"^operator ([0-9a-f-]{36})$", out, re.M).group(1)
 
 def fixture(name, db, *kv):
@@ -40,12 +41,12 @@ def fixture(name, db, *kv):
     if r.returncode: raise RuntimeError("fixture %s failed: %s %s" % (name, r.stdout, r.stderr))
     return r.stdout.strip().split("\n")[-1]
 
-ELEVATE = False   # step 72: True in a test that acts as members stepped up (brain-api's core.elevated for a fresh sign-in session)
+ELEVATE = False   # True in a test that acts as members stepped up (brain-api's core.elevated for a fresh sign-in session)
 
 
 class As:
     """one transaction with the caller set the way the API sets it (transaction-local); with lib.ELEVATE, also core.elevated naming
-    the caller, the way brain-api marks a session that stepped up (core/api/server.py tx; step 72)"""
+    the caller, the way brain-api marks a session that stepped up (core/api/server.py tx)"""
     def __init__(s, c, caller, iso=None): s.c, s.caller, s.iso = c, caller, iso
     def __enter__(s):
         s.t = s.c.transaction(); s.t.__enter__()
@@ -67,7 +68,7 @@ class World:
             cur = x.execute(sql, params)
             return cur.fetchall() if cur.description else cur.rowcount
     def run_owner(w, caller, sql, params=None):
-        """SETUP ONLY: a statement as core_owner with the caller set (the core's own role: what S4 lets write the core's state)"""
+        """SETUP ONLY: a statement as core_owner with the caller set (the core's own role, which may write the core's own state)"""
         with As(w.su, caller) as x:
             x.execute("SET LOCAL ROLE core_owner"); cur = x.execute(sql, params)
             return cur.fetchall() if cur.description else cur.rowcount
@@ -86,14 +87,18 @@ class World:
     def session(w, caller):
         """a new application connection with the caller set for the whole session (for long runs of single statements)"""
         c = app_conn(w.db); c.execute("SELECT set_config('core.caller', %s, false)", (str(caller),)); return c
+    def may(w, caller, node, kind=SEE):
+        """may the caller see (or change) the record now"""
+        return w.run(caller, "SELECT %s(%%s)" % ("core_may_change" if kind == CHANGE else "core_may_see"), (node,))[0][0]
     def one(w, sql, p=None): return w.su.execute(sql, p).fetchone()[0]
     def rows(w, sql, p=None): return w.su.execute(sql, p).fetchall()
     def person(w, n, body=None):
-        """a person creates their own node, at their own id: the one id core_app may name (step 12, core_node_self)"""
+        """a person creates their own node, at their own id: the one id core_app may name (core_node_self)"""
         w.run(fid(n), "SELECT core_node_self(%s)", (body or "person %d" % n,)); return fid(n)
     def mk(w, caller, sql, params=None):
         """SETUP ONLY: a node insert at a test-chosen id, as the owner with the caller set (the caller still becomes the creator:
-        rule 3 reads core.caller). core_app may not name ids since step 12; 08_hostile proves that refusal as core_app."""
+        the database reads core.caller to give a new node its creator). core_app may not name ids; access/hostile.py proves that
+        refusal as core_app."""
         with As(w.su, caller) as x: x.execute(sql, params)
     def node(w, caller, n, body="n"):
         w.mk(caller, "INSERT INTO node (id, body) VALUES (%s, %s)", (fid(n), body)); return fid(n)
@@ -101,8 +106,8 @@ class World:
         w.must(caller, "INSERT INTO link (src, dst, kind, until) VALUES (%s, %s, %s, %s)", (s, d, k, until))
     def unlink(w, caller, s, d, k): w.must(caller, "DELETE FROM link WHERE src = %s AND dst = %s AND kind = %s", (s, d, k))
     def join(w, owner, person, group):
-        """TEST-DATA STAND-IN, not the design: a member link needs change on both ends, and nobody holds both on a
-        person and a group. The two-press join is built later. Here the group's owner lends the person `change` on the group,
+        """TEST-DATA STAND-IN, not how a person joins a group (that is core/sql/access/joining.sql): a member link needs change on
+        both ends, and nobody holds both on a person and a group. Here the group's owner lends the person `change` on the group,
         the person adds the link, the owner takes the loan back."""
         w.must(owner, "INSERT INTO link (src, dst, kind, until) VALUES (%s, %s, 3, now() + interval '1 hour')", (person, group))
         w.link(person, person, group, MEMBER)
@@ -160,7 +165,7 @@ def closure_stored(su):
     return {(k, n, a): p for k, n, a, p in su.execute("SELECT kind, node::text, anc::text, paths FROM closure").fetchall()}
 
 def unruly(su):
-    """nodes with no lasting change link (rule 3). Must be 0."""
+    """nodes with no lasting change link; every node must keep one, so this must be 0"""
     return su.execute("SELECT count(*) FROM node n WHERE NOT EXISTS (SELECT 1 FROM link l WHERE l.dst = n.id AND l.kind = 3 AND l.until IS NULL)").fetchone()[0]
 
 def proves(C, tag, su):

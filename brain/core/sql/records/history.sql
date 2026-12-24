@@ -1,0 +1,283 @@
+-- The change record: every node create and edit, and every link added, removed or given another end time, leaves a fact with source
+-- `core`: who and when, written by the database, never by the application. With it, the other facts only the core may write.
+SET ROLE core_owner;
+
+CREATE SEQUENCE link_rec_seq;      -- the pair number that joins the two halves of a link record
+
+-- ---- The record itself
+-- A node: one fact for its create, one for each edit. A create at a key also keeps the key, and its space for a group's key space.
+-- core_node_key and core_node_space_key say the key in core.key for this transaction; any role can set a setting, so the key is kept only
+-- when it derives exactly this id.
+CREATE FUNCTION node_rec() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE kk jsonb := nullif(current_setting('core.key', true), '')::jsonb;
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF kk IS NOT NULL AND NEW.id IS DISTINCT FROM (CASE WHEN kk ? 'space' THEN public.core_space_key_id((kk->>'space')::uuid, kk->>'key')
+                                                       ELSE public.core_key_id_of(public.core_caller(), kk->>'key') END) THEN
+      kk := NULL;
+    END IF;
+    INSERT INTO public.fact (node, body, source) VALUES (NEW.id, jsonb_build_object('op', 'node.create', 'rev', NEW.rev)
+      || CASE WHEN kk IS NULL THEN '{}'::jsonb ELSE jsonb_strip_nulls(jsonb_build_object('key', kk->>'key', 'space', kk->>'space')) END, 'core');
+  ELSE
+    INSERT INTO public.fact (node, body, source) VALUES (NEW.id, jsonb_build_object('op', 'node.edit', 'rev', NEW.rev, 'prev', OLD.body), 'core');
+  END IF;
+  RETURN NULL;
+END$$;
+CREATE TRIGGER node_rec AFTER INSERT OR UPDATE ON node FOR EACH ROW EXECUTE FUNCTION node_rec();
+
+-- A link: two half-facts, one on each end. Each carries the action, the kind, which side it is, and a pair number; never the
+-- other end. Whoever may see both ends can join the halves. (When the actor is the hidden end, `by` names it: that is the record's job.)
+-- Written once per statement, for all its links: a write of many links is one write of facts. A right written with an end already past is
+-- on the record as lapsed at once, and the clock writes no second one.
+CREATE FUNCTION link_rec() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    INSERT INTO public.fact (node, body, source)
+      SELECT x.node, jsonb_build_object('op', 'link.remove', 'lid', l.lid, 'kind', l.kind, 'side', x.side), 'core'
+        FROM (SELECT g.src, g.dst, g.kind, nextval('public.link_rec_seq') AS lid FROM gone g OFFSET 0) l,
+             LATERAL (VALUES (l.src, 'src'), (l.dst, 'dst')) x(node, side);
+    RETURN NULL;
+  ELSIF TG_OP = 'INSERT' THEN
+    INSERT INTO public.fact (node, body, source)
+      SELECT x.node, jsonb_build_object('op', 'link.add', 'lid', l.lid, 'kind', l.kind, 'side', x.side)
+             || CASE WHEN l.until IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('until', l.until) END
+             || CASE WHEN l.kind IN (2, 3) AND l.until <= now() THEN '{"lapsed": true}'::jsonb ELSE '{}'::jsonb END, 'core'
+        FROM (SELECT a.src, a.dst, a.kind, a.until, nextval('public.link_rec_seq') AS lid FROM added a OFFSET 0) l,
+             LATERAL (VALUES (l.src, 'src'), (l.dst, 'dst')) x(node, side);
+    RETURN NULL;
+  END IF;
+  INSERT INTO public.fact (node, body, source)
+    SELECT x.node, jsonb_build_object('op', 'link.until', 'lid', l.lid, 'kind', l.kind, 'side', x.side)
+           || CASE WHEN l.until IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('until', l.until) END
+           || CASE WHEN l.kind IN (2, 3) AND l.until <= now() THEN '{"lapsed": true}'::jsonb ELSE '{}'::jsonb END, 'core'
+      FROM (SELECT a.src, a.dst, a.kind, a.until, nextval('public.link_rec_seq') AS lid FROM added a JOIN gone g USING (src, dst, kind)
+             WHERE a.until IS DISTINCT FROM g.until OFFSET 0) l,
+           LATERAL (VALUES (l.src, 'src'), (l.dst, 'dst')) x(node, side);
+  RETURN NULL;
+END$$;
+CREATE TRIGGER link_rec_i AFTER INSERT ON link REFERENCING NEW TABLE AS added FOR EACH STATEMENT EXECUTE FUNCTION link_rec();
+CREATE TRIGGER link_rec_d AFTER DELETE ON link REFERENCING OLD TABLE AS gone FOR EACH STATEMENT EXECUTE FUNCTION link_rec();
+CREATE TRIGGER link_rec_u AFTER UPDATE ON link REFERENCING OLD TABLE AS gone NEW TABLE AS added FOR EACH STATEMENT EXECUTE FUNCTION link_rec();
+
+-- ---- Who may write which source
+-- The source `core` is written only by core_rec: by the functions in records/writers.sql.
+CREATE FUNCTION fact_source_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF (NEW.source = 'core' OR left(NEW.source, 5) = 'core:') AND current_user <> 'core_rec' THEN
+    RAISE EXCEPTION 'source "core" is written by the database only' USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END$$;
+CREATE TRIGGER fact_source_guard BEFORE INSERT ON fact FOR EACH ROW EXECUTE FUNCTION fact_source_guard();
+
+-- What a caller's own statement may not write: a reserved source or a look-alike of one; a meter limit, a release or a loop cap,
+-- unless the caller is an operator; a consent on somebody else's node.
+CREATE FUNCTION fact_reserved() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  IF current_user IN ('core_owner', 'core_rec') THEN RETURN NEW; END IF;   -- fails closed; only the core's own roles pass
+  -- look-alikes too (case, spaces, - and _): a source is compared after folding
+  IF EXISTS (SELECT 1 FROM public.core_reserved_source r WHERE public.core_fold(r.source) = public.core_fold(NEW.source))
+     OR public.core_fold(NEW.source) = public.core_fold('confirm')
+     OR public.core_fold(NEW.source) = 'core' OR left(public.core_fold(NEW.source), 5) = 'core:' THEN
+    RAISE EXCEPTION 'source "%" is written by the core only', NEW.source USING ERRCODE = '42501';
+  END IF;
+  IF NEW.body ? 'meter' AND (NEW.body ? 'limit' OR NOT (jsonb_typeof(NEW.body->'use') = 'number' AND (NEW.body->>'use')::numeric > 0))
+     AND (NEW.body ? 'limit' OR NEW.body ? 'use') AND NOT public.core_is_operator(public.core_caller()) THEN
+    RAISE EXCEPTION 'a meter limit or a release is written by a member of the operator group only' USING ERRCODE = '42501';
+  END IF;
+  IF NEW.body->>'kind' = 'loop-cap' AND NOT public.core_is_operator(public.core_caller()) THEN
+    RAISE EXCEPTION 'a loop cap is written by a member of the operator group only' USING ERRCODE = '42501';
+  END IF;
+  -- a consent on a person's node is written by that person only
+  IF public.core_fold(NEW.source) = 'consent' AND NEW.node IS DISTINCT FROM public.core_caller() THEN
+    RAISE EXCEPTION 'a consent is written by the person on their own node' USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END$$;
+CREATE TRIGGER fact_a_reserved BEFORE INSERT ON fact FOR EACH ROW EXECUTE FUNCTION fact_reserved();
+
+-- ---- Why a write happened
+-- The worker runs an automation's step in a transaction that sets core.cause; every fact written in it carries that as body.cause.
+-- A write in a tool session that holds a lease carries the lease (work/agent-sessions.sql). Nobody else may name a cause: outside a step,
+-- the source automation:<id> and a body with its own `cause` are refused. depth counts the hops of a chain.
+CREATE FUNCTION fact_cause() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+DECLARE c text := current_setting('core.cause', true); j jsonb; s text := current_setting('core.session', true); l jsonb;
+BEGIN
+  IF c IS NULL OR c = '' THEN                         -- not in an automation: nobody claims to be one
+    IF left(NEW.source, 11) = 'automation:' THEN
+      RAISE EXCEPTION 'source "automation:..." is written by the worker only' USING ERRCODE = '42501';
+    END IF;
+    IF NEW.body ? 'cause' THEN                            -- a cause is the core's, not a caller's own key: refused, not dropped
+      RAISE EXCEPTION 'a fact body may not carry its own cause: the core writes it' USING ERRCODE = '22023';
+    END IF;
+    IF s IS NOT NULL AND s ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN   -- the session's lease
+      l := public.core_tool_session_lease(s::uuid);
+      IF l IS NOT NULL AND l ? 'job' AND l ? 'rev' THEN       -- record.v1 cause, the lease form: {job, rev, session}
+        NEW.body := NEW.body || jsonb_build_object('cause', jsonb_build_object('job', l->'job', 'rev', l->'rev', 'session', s));
+      END IF;
+    END IF;
+    RETURN NEW;
+  END IF;
+  BEGIN j := c::jsonb; EXCEPTION WHEN others THEN j := NULL; END;
+  IF j IS NULL OR jsonb_typeof(j) <> 'object' OR jsonb_typeof(j->'depth') <> 'number' OR (j->>'depth')::numeric < 1
+     OR (j->>'depth')::numeric <> trunc((j->>'depth')::numeric) OR NOT (j ? 'automation' AND j ? 'rev' AND j ? 'item') THEN
+    RAISE EXCEPTION 'a write in an automation carries a valid cause (depth a whole number, at least 1)' USING ERRCODE = '42501';
+  END IF;
+  NEW.body := NEW.body || jsonb_build_object('cause', j);
+  RETURN NEW;
+END$$;
+CREATE TRIGGER fact_b_cause BEFORE INSERT ON fact FOR EACH ROW EXECUTE FUNCTION fact_cause();
+
+-- ---- Records the core writes for a caller
+-- the core's own writers of those sources
+CREATE FUNCTION core_sign_record(act_hash text, act text, n_ops int, relayed_by uuid) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp AS $$
+DECLARE r bigint;
+BEGIN   -- the record's body is built here from typed values only; no caller-chosen body reaches a core writer
+  INSERT INTO public.fact (node, body, source) VALUES (public.core_caller(),
+    jsonb_build_object('op', 'signed-act', 'hash', act_hash, 'act', act, 'ops', n_ops, 'result', 'done', 'relayed_by', relayed_by), 'sign')
+  RETURNING id INTO r;
+  RETURN r;
+END$$;
+
+CREATE FUNCTION core_confirm_record(node uuid, choice text, request_rev int, approves_node uuid, approves_rev int, approves_sha256 text,
+  type_node uuid, type_rev int) RETURNS bigint
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE r bigint; via text := current_setting('core.via', true); me uuid := public.core_caller();
+BEGIN
+  IF via IS DISTINCT FROM 'confirm' THEN
+    RAISE EXCEPTION 'a confirm comes only from the confirm door' USING ERRCODE = '42501';
+  END IF;
+  IF me IS NULL OR node IS NULL OR NOT public.core_may_change(node) THEN
+    RAISE EXCEPTION 'may not confirm on this node' USING ERRCODE = '42501';
+  END IF;
+  IF choice IS NULL OR length(choice) NOT BETWEEN 1 AND 40 OR choice ~ '[[:cntrl:]]' OR request_rev IS NULL OR request_rev < 1
+     OR (approves_sha256 IS NOT NULL AND approves_sha256 !~ '^[0-9a-f]{64}$')
+     OR ((approves_node IS NULL) <> (approves_rev IS NULL) OR (approves_node IS NULL) <> (approves_sha256 IS NULL))
+     OR (approves_rev IS NOT NULL AND approves_rev < 1) OR type_node IS NULL OR type_rev IS NULL OR type_rev < 1 THEN
+    RAISE EXCEPTION 'a confirm names a choice, the revision read and, if any, what it approves' USING ERRCODE = '22023';
+  END IF;
+  -- the closing edit: this node is now at request_rev + 1, and that edit was made in this transaction by this caller
+  IF NOT EXISTS (SELECT 1 FROM public.node n WHERE n.id = core_confirm_record.node AND n.rev = request_rev + 1)
+     OR NOT EXISTS (SELECT 1 FROM public.fact f WHERE f.node = core_confirm_record.node AND f.source = 'core'
+                     AND f.body->>'op' = 'node.edit' AND f.body->>'rev' = (request_rev + 1)::text
+                     AND f.tx = pg_current_xact_id() AND f.by = me) THEN
+    RAISE EXCEPTION 'a confirm goes with its own edit of the node, in the same act' USING ERRCODE = '42501';
+  END IF;
+  -- what it approves and the Type that said what an answer is: exactly as they stand now, in this act (review findings 1 and 6)
+  IF approves_node IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.node n WHERE n.id = approves_node AND n.rev = approves_rev
+       AND public.core_may_see(n.id) AND encode(sha256(convert_to(n.body, 'UTF8')), 'hex') = approves_sha256) THEN
+    RAISE EXCEPTION 'what it approves is not at the revision and bytes that were confirmed' USING ERRCODE = '42501';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.node n WHERE n.id = type_node AND n.rev = type_rev AND public.core_may_see(n.id)) THEN
+    RAISE EXCEPTION 'the answer''s definition is not at the revision that was read' USING ERRCODE = '42501';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.fact f WHERE f.node = core_confirm_record.node AND f.source = 'confirm' AND f.tx = pg_current_xact_id()) THEN
+    RAISE EXCEPTION 'one confirm per act' USING ERRCODE = '42501';
+  END IF;
+  INSERT INTO public.fact (node, body, source) VALUES (core_confirm_record.node,
+    jsonb_build_object('op', 'confirm', 'choice', choice, 'request_rev', request_rev, 'approves_node', approves_node,
+                       'approves_rev', approves_rev, 'approves_sha256', approves_sha256, 'type_node', type_node, 'type_rev', type_rev,
+                       'via', via), 'confirm')
+  RETURNING id INTO r;
+  RETURN r;
+END$$;
+
+-- ---- Receipts: one write applies once
+-- The receipt is a core record on the caller's node, {kind: receipt, request, ops: sha256 of what was sent, answer}. The unique index
+-- fact_once keeps one per request id.
+-- the caller's own receipt for this request id, {ops, answer}, or NULL; the probe is fact_once's own expression
+CREATE FUNCTION core_receipt_of(rid text) RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT f.body - 'kind' - 'request' FROM public.fact f
+   WHERE f.node = public.core_caller() AND f.by = public.core_caller() AND f.source = 'core' AND f.body->>'kind' = 'receipt'
+     AND (CASE f.body->>'kind' WHEN 'hook' THEN f.body->>'event_id' ELSE f.body->>'request' END) = rid
+$$;
+
+-- Written last, in the write's own transaction. A twin that committed first has the index entry: 23505 on fact_once rolls this whole write
+-- back, and the API answers the twin's receipt.
+CREATE FUNCTION core_receipt(rid text, ops text, answer jsonb) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  IF rid IS NULL OR rid !~ '^[A-Za-z0-9._:-]{8,128}$' OR ops IS NULL OR ops !~ '^[0-9a-f]{64}$' OR jsonb_typeof(answer) IS DISTINCT FROM 'array' THEN
+    RAISE EXCEPTION 'a receipt names a request id, the hash of what was sent and the answer' USING ERRCODE = '22023';
+  END IF;
+  INSERT INTO public.fact (node, body, source)
+    VALUES (public.core_caller(), jsonb_build_object('kind', 'receipt', 'request', rid, 'ops', ops, 'answer', answer), 'core');
+END$$;
+
+-- ---- An earlier body, read on purpose
+-- An edit record keeps the one stretch of old text the new text replaced and the old body's hash. The body at a revision is made again
+-- from the current one, newest record first; a wrong text is never answered: the hash decides. Positions count characters.
+-- the longest common head and tail of two texts, by halving (left() and right() compare bytes): old is what lies between them in o
+CREATE FUNCTION core_span(o text, n text, OUT at int, OUT cut int, OUT old text) LANGUAGE plpgsql IMMUTABLE
+SET search_path = pg_catalog, pg_temp AS $$
+DECLARE lo int := 0; hi int := least(length(o), length(n)); m int; t int := 0; th int;
+BEGIN
+  WHILE lo < hi LOOP m := (lo + hi + 1) / 2; IF left(o, m) = left(n, m) THEN lo := m; ELSE hi := m - 1; END IF; END LOOP;
+  th := least(length(o), length(n)) - lo;                                -- the tail never overlaps the head
+  WHILE t < th LOOP m := (t + th + 1) / 2; IF right(o, m) = right(n, m) THEN t := m; ELSE th := m - 1; END IF; END LOOP;
+  at := lo; cut := length(n) - lo - t; old := substr(o, lo + 1, length(o) - lo - t);
+END$$;
+
+-- One edit record undone: the body before it, from the body after it. An old record keeps that body whole (prev); a newer one keeps the
+-- replaced stretch. A record with neither answers NULL.
+CREATE FUNCTION core_undo(t text, e jsonb) RETURNS text LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT CASE WHEN e ? 'prev' THEN e->>'prev'
+              WHEN e ? 'span' THEN overlay(t PLACING e->'span'->>'old' FROM (e->'span'->>'at')::int + 1 FOR (e->'span'->>'cut')::int) END
+$$;
+
+-- The body at revision r and its sha256, for a caller who may change the node: the audience of the edit records themselves. No answer: no
+-- such node, no such revision, or no change on it. b NULL: the records keep no text for r; h then names r when its hash is kept.
+CREATE FUNCTION core_body_at(x uuid, r int) RETURNS TABLE (b text, h text) LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp AS $$
+DECLARE cur int; t text; e jsonb; k int; want int; ok boolean := true; hk text;
+BEGIN
+  SELECT n.body, n.rev INTO t, cur FROM public.node n WHERE n.id = x;
+  IF NOT FOUND OR r IS NULL OR r < 1 OR r > cur OR NOT public.core_may_change(x) THEN RETURN; END IF;
+  want := cur;                                                           -- the revision the next record must leave
+  FOR e IN SELECT f.body FROM public.fact f WHERE f.node = x AND f.source = 'core' AND f.body->>'op' = 'node.edit'
+             AND (f.body->>'rev')::int > r ORDER BY f.id DESC LOOP
+    k := (e->>'rev')::int;
+    IF k = r + 1 AND e ? 'prev' THEN
+      b := e->>'prev'; h := encode(sha256(convert_to(b, 'UTF8')), 'hex'); RETURN NEXT; RETURN;
+    END IF;
+    IF ok THEN
+      IF k <> want THEN ok := false;                                     -- a record gone: no undo past it
+      ELSE
+        t := public.core_undo(t, e); want := want - 1;
+        IF t IS NULL OR (e ? 'hash' AND encode(sha256(convert_to(t, 'UTF8')), 'hex') IS DISTINCT FROM e->>'hash') THEN ok := false; END IF;
+      END IF;
+    END IF;
+    IF k = r + 1 THEN hk := e->>'hash'; EXIT; END IF;
+  END LOOP;
+  IF ok AND want = r THEN b := t; h := encode(sha256(convert_to(t, 'UTF8')), 'hex'); ELSE b := NULL; h := hk; END IF;
+  RETURN NEXT;
+END$$;
+
+-- ---- The links as the facts alone tell them: an audit tool for the owner
+-- One pass over the half-records, grouped by pair number. (uuid has no max(), so the ends are picked with array_agg.)
+CREATE VIEW link_events AS      -- one pass over the half-records, grouped by pair number
+  SELECT (body->>'lid')::bigint AS lid, max(body->>'op') AS op, max((body->>'kind')::smallint) AS kind,
+         (array_agg(node) FILTER (WHERE body->>'side' = 'src'))[1] AS src, (array_agg(node) FILTER (WHERE body->>'side' = 'dst'))[1] AS dst,
+         max((body->>'until')::timestamptz) AS until, (array_agg("by"))[1] AS "by", max(at) AS at
+  FROM fact WHERE source = 'core' AND body ? 'lid' GROUP BY 1;
+CREATE VIEW link_replayed AS    -- per link: its latest event says whether it exists and its end time; its latest add says who added it and when
+  SELECT src, dst, kind, until, "by", at FROM (
+    SELECT src, dst, kind,
+           (array_agg(until ORDER BY lid DESC))[1] AS until, (array_agg(op ORDER BY lid DESC))[1] AS last_op,
+           (array_agg("by" ORDER BY lid DESC) FILTER (WHERE op = 'link.add'))[1] AS "by",
+           (array_agg(at ORDER BY lid DESC) FILTER (WHERE op = 'link.add'))[1] AS at
+    FROM link_events GROUP BY src, kind, dst) e
+  WHERE last_op <> 'link.remove';
+CREATE VIEW link_replay_diff AS
+  (SELECT 'in link, not in replay' AS what, * FROM (SELECT src, dst, kind, until, by, at FROM link EXCEPT SELECT * FROM link_replayed) a)
+  UNION ALL
+  (SELECT 'in replay, not in link', * FROM (SELECT * FROM link_replayed EXCEPT SELECT src, dst, kind, until, by, at FROM link) b);
+
+GRANT INSERT ON fact TO core_rec;
+GRANT USAGE ON SEQUENCE link_rec_seq TO core_rec;
+-- ---- Who may call these
+GRANT EXECUTE ON FUNCTION
+  core_sign_record(text, text, int, uuid), core_confirm_record(uuid, text, int, uuid, int, text, uuid, int), core_receipt_of(text),
+  core_body_at(uuid, int)
+ TO core_app;
+GRANT EXECUTE ON FUNCTION core_span(text, text) TO core_rec;

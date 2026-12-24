@@ -1,13 +1,14 @@
 """core/tests/runner/collect.py <repo> <seconds>: merge every test's result into the one result the stand expects ($RESULTS/CHECK.json)."""
-import glob, json, os, sys
+import json, os, subprocess, sys
 from harness import result
 repo, secs = sys.argv[1], int(sys.argv[2]); R = os.environ["RESULTS"]
 times = {l.split()[0]: (int(l.split()[1]), int(l.split()[2])) for l in open(os.path.join(R, "check-times.txt"))} if os.path.exists(os.path.join(R, "check-times.txt")) else {}
-tests = sorted(os.path.basename(p)[:-3] for p in glob.glob(os.path.join(repo, "core", "tests", "[0-9][0-9]_*.py")))
-only = os.environ.get("CHECK_ONLY", "").split()
+def listed(only): return subprocess.run([os.path.join(repo, "core", "tests", "runner", "tests")], env={**os.environ, "CHECK_ONLY": only}, capture_output=True, text=True, check=True).stdout.split()
+only = os.environ.get("CHECK_ONLY", "").split(); tests, kept = listed(""), listed(" ".join(only))
 rows = []; ok = True
-for t in tests:
-    if only and t.split("_")[0] not in only:
+for path in tests:
+    t = os.path.basename(path)
+    if path not in kept:
         rows.append(dict(test=t, result="NOT RUN")); continue
     f = os.path.join(R, "check-%s.json" % t)
     if not os.path.exists(f):
@@ -17,7 +18,7 @@ for t in tests:
                      headline=r["headline"], failing=[c["check"] for c in r["checks"] if not c["ok"]], numbers=r.get("numbers", {}), conditions=r.get("conditions", "")))
 print()
 for r in rows:
-    print("%-7s %-14s %-9s %4ss  %s" % (r["result"], r["test"], r.get("checks", ""), r.get("seconds", ""), r.get("headline", r.get("detail", ""))))
+    print("%-7s %-20s %-9s %4ss  %s" % (r["result"], r["test"], r.get("checks", ""), r.get("seconds", ""), r.get("headline", r.get("detail", ""))))
     for f in r.get("failing", []): print("          failing: " + f)
 partial = bool(only)
 passed = None if partial else ok

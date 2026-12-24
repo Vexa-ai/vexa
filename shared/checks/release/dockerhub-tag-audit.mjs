@@ -12,6 +12,7 @@ export const RELEASE_REPOSITORIES = [
   ...FROZEN_SERVICES.map(legacyRepositoryFor),
   "vexa-bot",
   "vexa-lite",
+  "vexa-brain",
 ];
 export const DELTA_REPOSITORIES = ["vexa-bot", "vexa-lite"];
 

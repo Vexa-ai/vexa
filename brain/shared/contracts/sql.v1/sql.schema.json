@@ -21,8 +21,8 @@
      "type": "string"
     },
     "sql": {
-     "minimum": 1,
-     "type": "integer"
+     "pattern": "^([a-z][a-z-]*/)?[a-z][a-z-]*[.]sql$",
+     "type": "string"
     },
     "writes": {
      "items": {
@@ -122,7 +122,7 @@
     "42501"
    ],
    "returns": "text",
-   "sql": 71,
+   "sql": "access/joining.sql",
    "writes": [
     "link insert"
    ]
@@ -133,7 +133,7 @@
     "42501"
    ],
    "returns": "text",
-   "sql": 71,
+   "sql": "access/joining.sql",
    "writes": []
   },
   "core_account_rights(uuid, jsonb)": {
@@ -143,10 +143,38 @@
     "42501"
    ],
    "returns": "integer",
-   "sql": 64,
+   "sql": "access/joining.sql",
    "writes": [
     "link insert"
    ]
+  },
+  "core_act(jsonb)": {
+   "caller": "any",
+   "refuses": [
+    "22023",
+    "42501"
+   ],
+   "returns": "void",
+   "sql": "access/caller.sql",
+   "writes": []
+  },
+  "core_apply(json, text, boolean, text[])": {
+   "caller": "any",
+   "refuses": [
+    "22023",
+    "23514",
+    "42501"
+   ],
+   "returns": "jsonb",
+   "sql": "packages/release.sql",
+   "writes": []
+  },
+  "core_apply_access(text, jsonb)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "jsonb",
+   "sql": "packages/whose-access.sql",
+   "writes": []
   },
   "core_apply_diff(text, jsonb)": {
    "caller": "operator",
@@ -155,21 +183,28 @@
     "42501"
    ],
    "returns": "jsonb",
-   "sql": 84,
+   "sql": "packages/apply.sql",
    "writes": []
   },
   "core_audience_allows(uuid[], uuid[], boolean)": {
    "caller": "any",
    "refuses": [],
    "returns": "boolean",
-   "sql": 96,
+   "sql": "access/who-sees.sql",
    "writes": []
   },
   "core_body_at(uuid, integer)": {
    "caller": "any",
    "refuses": [],
    "returns": "TABLE(b text, h text)",
-   "sql": 53,
+   "sql": "records/history.sql",
+   "writes": []
+  },
+  "core_broker_ok(uuid)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "boolean",
+   "sql": "operating/settings.sql",
    "writes": []
   },
   "core_caller()": {
@@ -178,14 +213,14 @@
     "42501"
    ],
    "returns": "uuid",
-   "sql": 2,
+   "sql": "access/caller.sql",
    "writes": []
   },
   "core_caller_ended()": {
    "caller": "any",
    "refuses": [],
    "returns": "boolean",
-   "sql": 56,
+   "sql": "access/who-sees.sql",
    "writes": []
   },
   "core_cap_charge(uuid, text)": {
@@ -195,21 +230,24 @@
     "VX002"
    ],
    "returns": "void",
-   "sql": 63,
+   "sql": "work/limits.sql",
    "writes": [
     "fact insert"
    ]
   },
   "core_claim(uuid, integer)": {
    "caller": "any",
-   "refuses": [
-    "42501"
-   ],
+   "refuses": [],
    "returns": "TABLE(item uuid, lease uuid, until timestamp with time zone)",
-   "sql": 73,
-   "writes": [
-    "fact insert"
-   ]
+   "sql": "work/queue.sql",
+   "writes": []
+  },
+  "core_claim_in_order(uuid, integer)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(item uuid, lease uuid, until timestamp with time zone)",
+   "sql": "work/queue.sql",
+   "writes": []
   },
   "core_confirm_record(uuid, text, integer, uuid, integer, text, uuid, integer)": {
    "caller": "any",
@@ -218,40 +256,39 @@
     "42501"
    ],
    "returns": "bigint",
-   "sql": 34,
+   "sql": "records/history.sql",
    "writes": [
     "fact insert"
    ]
   },
-  "core_broker_ok(uuid)": {
-   "returns": "boolean",
+  "core_context()": {
    "caller": "any",
-   "refuses": [],
-   "writes": [],
-   "sql": 64
+   "refuses": [
+    "42501"
+   ],
+   "returns": "core_acting",
+   "sql": "access/caller.sql",
+   "writes": []
   },
   "core_declarations()": {
-   "returns": "TABLE(key text, setup uuid, name text, value jsonb)",
    "caller": "any",
    "refuses": [],
-   "writes": [],
-   "sql": 64
+   "returns": "TABLE(key text, setup uuid, name text, value jsonb)",
+   "sql": "packages/declarations.sql",
+   "writes": []
   },
   "core_declared(uuid)": {
    "caller": "any",
    "refuses": [],
    "returns": "TABLE(tid uuid, body text, rev integer, sid uuid, shared boolean, tv boolean, landed_seq bigint, sv boolean)",
-   "sql": 64,
+   "sql": "packages/tools.sql",
    "writes": []
   },
   "core_done(uuid, uuid, jsonb)": {
    "caller": "any",
-   "refuses": [
-    "23514",
-    "42501"
-   ],
+   "refuses": [],
    "returns": "void",
-   "sql": 16,
+   "sql": "work/queue.sql",
    "writes": [
     "fact insert"
    ]
@@ -263,7 +300,7 @@
     "42501"
    ],
    "returns": "bigint",
-   "sql": 55,
+   "sql": "records/ends.sql",
    "writes": []
   },
   "core_end_cascade(integer)": {
@@ -272,25 +309,31 @@
     "42501"
    ],
    "returns": "integer",
-   "sql": 75,
+   "sql": "records/owners.sql",
    "writes": []
   },
   "core_ended_at(uuid)": {
    "caller": "any",
    "refuses": [],
    "returns": "timestamp with time zone",
-   "sql": 55,
+   "sql": "records/ends.sql",
+   "writes": []
+  },
+  "core_erase_hooks()": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(node uuid, hook text)",
+   "sql": "records/erase.sql",
    "writes": []
   },
   "core_erase_self(text)": {
    "caller": "any",
    "refuses": [
     "23514",
-    "42501",
-    "54000"
+    "42501"
    ],
    "returns": "jsonb",
-   "sql": 60,
+   "sql": "records/erase.sql",
    "writes": [
     "node update",
     "node delete",
@@ -303,7 +346,7 @@
    "caller": "any",
    "refuses": [],
    "returns": "TABLE(id uuid, seq bigint)",
-   "sql": 55,
+   "sql": "reading/find.sql",
    "writes": []
   },
   "core_find_sorted(text, text, jsonb, uuid, uuid, smallint, boolean, text, boolean, numeric, text, bigint, boolean, integer, integer)": {
@@ -312,42 +355,42 @@
     "54000"
    ],
    "returns": "TABLE(id uuid, seq bigint, h boolean, e numeric, v text)",
-   "sql": 55,
+   "sql": "reading/find.sql",
    "writes": []
   },
   "core_fold(text)": {
    "caller": "any",
    "refuses": [],
    "returns": "text",
-   "sql": 27,
+   "sql": "records/ids.sql",
    "writes": []
   },
   "core_grant_ended(uuid)": {
    "caller": "any",
    "refuses": [],
    "returns": "timestamp with time zone",
-   "sql": 49,
+   "sql": "access/who-sees.sql",
    "writes": []
   },
   "core_grant_hidden(uuid, boolean, boolean)": {
    "caller": "any",
    "refuses": [],
    "returns": "TABLE(kind smallint, holder_kind text, n bigint)",
-   "sql": 46,
+   "sql": "reading/rights-on.sql",
    "writes": []
   },
   "core_grant_list(uuid, boolean, boolean, uuid, uuid, smallint, integer)": {
    "caller": "any",
    "refuses": [],
    "returns": "TABLE(dst uuid, holder uuid, kind smallint, until timestamp with time zone, by uuid, at timestamp with time zone, readable boolean, holder_ended boolean)",
-   "sql": 46,
+   "sql": "reading/rights-on.sql",
    "writes": []
   },
   "core_groups()": {
    "caller": "any",
    "refuses": [],
    "returns": "uuid[]",
-   "sql": 5,
+   "sql": "access/who-sees.sql",
    "writes": []
   },
   "core_identities()": {
@@ -356,14 +399,14 @@
     "42501"
    ],
    "returns": "SETOF uuid",
-   "sql": 63,
+   "sql": "access/operator.sql",
    "writes": []
   },
   "core_is_operator(uuid)": {
    "caller": "any",
    "refuses": [],
    "returns": "boolean",
-   "sql": 63,
+   "sql": "access/operator.sql",
    "writes": []
   },
   "core_join(uuid, uuid, uuid, uuid)": {
@@ -372,7 +415,7 @@
     "42501"
    ],
    "returns": "void",
-   "sql": 25,
+   "sql": "access/joining.sql",
    "writes": [
     "link insert",
     "link delete"
@@ -385,7 +428,7 @@
     "42501"
    ],
    "returns": "void",
-   "sql": 51,
+   "sql": "records/keys.sql",
    "writes": []
   },
   "core_key_find(text, uuid)": {
@@ -395,42 +438,42 @@
     "VX005"
    ],
    "returns": "uuid",
-   "sql": 59,
+   "sql": "records/keys.sql",
    "writes": []
   },
   "core_key_find(text, uuid, boolean)": {
    "caller": "any",
    "refuses": [],
    "returns": "uuid",
-   "sql": 51,
+   "sql": "records/keys.sql",
    "writes": []
   },
   "core_key_id(text)": {
    "caller": "any",
    "refuses": [],
    "returns": "uuid",
-   "sql": 23,
+   "sql": "records/ids.sql",
    "writes": []
   },
   "core_key_learn(text, uuid)": {
    "caller": "any",
    "refuses": [],
    "returns": "boolean",
-   "sql": 51,
+   "sql": "records/keys.sql",
    "writes": []
   },
   "core_kind_locks(smallint[], uuid[])": {
    "caller": "any",
    "refuses": [],
    "returns": "void",
-   "sql": 50,
+   "sql": "access/guard.sql",
    "writes": []
   },
   "core_landed_tools()": {
    "caller": "any",
    "refuses": [],
    "returns": "TABLE(tid uuid, body text, rev integer, sid uuid, landed_seq bigint, tv boolean)",
-   "sql": 68,
+   "sql": "packages/tools.sql",
    "writes": []
   },
   "core_lapse_due(integer)": {
@@ -439,7 +482,7 @@
     "42501"
    ],
    "returns": "TABLE(lapsed integer, next_due timestamp with time zone)",
-   "sql": 55,
+   "sql": "records/ends.sql",
    "writes": [
     "fact insert"
    ]
@@ -448,70 +491,79 @@
    "caller": "any",
    "refuses": [],
    "returns": "TABLE(node uuid, id bigint, body jsonb, source text, by uuid, at timestamp with time zone)",
-   "sql": 43,
+   "sql": "reading/one-record.sql",
    "writes": []
   },
   "core_lease_guarded(text)": {
    "caller": "any",
    "refuses": [],
    "returns": "text",
-   "sql": 67,
+   "sql": "work/agent-sessions.sql",
    "writes": []
   },
   "core_lease_guarded_id(uuid)": {
    "caller": "any",
    "refuses": [],
    "returns": "text",
-   "sql": 67,
+   "sql": "work/agent-sessions.sql",
    "writes": []
   },
   "core_link_list(uuid, integer, text[], text, smallint, uuid, integer, boolean)": {
    "caller": "any",
    "refuses": [],
    "returns": "TABLE(id uuid, kind smallint, dir text, until timestamp with time zone, by uuid, at timestamp with time zone, readable boolean)",
-   "sql": 82,
+   "sql": "reading/links.sql",
    "writes": []
   },
   "core_link_names()": {
-   "returns": "TABLE(code integer, name text)",
    "caller": "any",
    "refuses": [],
-   "writes": [],
-   "sql": 64
+   "returns": "TABLE(code integer, name text)",
+   "sql": "packages/declarations.sql",
+   "writes": []
   },
   "core_list(uuid, integer)": {
    "caller": "any",
    "refuses": [],
    "returns": "SETOF uuid",
-   "sql": 5,
+   "sql": "access/who-sees.sql",
+   "writes": []
+  },
+  "core_may(text, uuid, uuid, integer, timestamp with time zone)": {
+   "caller": "any",
+   "refuses": [
+    "22023"
+   ],
+   "returns": "core_answer",
+   "sql": "access/decision.sql",
    "writes": []
   },
   "core_may_change(uuid)": {
    "caller": "any",
    "refuses": [],
    "returns": "boolean",
-   "sql": 5,
+   "sql": "access/who-sees.sql",
    "writes": []
   },
   "core_may_see(uuid)": {
    "caller": "any",
    "refuses": [],
    "returns": "boolean",
-   "sql": 5,
+   "sql": "access/who-sees.sql",
    "writes": []
   },
   "core_may_see_any(uuid[])": {
    "caller": "any",
    "refuses": [],
    "returns": "uuid[]",
-   "sql": 35,
+   "sql": "access/who-sees.sql",
    "writes": []
   },
   "core_member_add(uuid, uuid)": {
    "caller": "any",
    "refuses": [],
    "returns": "void",
-   "sql": 24,
+   "sql": "access/joining.sql",
    "writes": [
     "link insert"
    ]
@@ -520,28 +572,28 @@
    "caller": "any",
    "refuses": [],
    "returns": "uuid",
-   "sql": 2,
+   "sql": "records/ids.sql",
    "writes": []
   },
   "core_node_ends(uuid[], bigint, text[], integer)": {
    "caller": "any",
    "refuses": [],
    "returns": "TABLE(id uuid, body text, rev integer, by uuid, at timestamp with time zone, last_fact json, last_size integer)",
-   "sql": 43,
+   "sql": "reading/one-record.sql",
    "writes": []
   },
   "core_node_heads(uuid[])": {
    "caller": "any",
    "refuses": [],
    "returns": "TABLE(node uuid, kind text, bytes integer)",
-   "sql": 94,
+   "sql": "reading/heads.sql",
    "writes": []
   },
   "core_node_key(text, text)": {
    "caller": "any",
    "refuses": [],
    "returns": "TABLE(id uuid, created boolean)",
-   "sql": 23,
+   "sql": "records/keys.sql",
    "writes": [
     "node insert"
    ]
@@ -550,14 +602,14 @@
    "caller": "any",
    "refuses": [],
    "returns": "TABLE(id uuid, kind smallint, dir text)",
-   "sql": 39,
+   "sql": "reading/links.sql",
    "writes": []
   },
   "core_node_new(text)": {
    "caller": "any",
    "refuses": [],
    "returns": "uuid",
-   "sql": 23,
+   "sql": "records/keys.sql",
    "writes": [
     "node insert"
    ]
@@ -566,14 +618,14 @@
    "caller": "any",
    "refuses": [],
    "returns": "TABLE(id uuid, body text, rev integer, by uuid, at timestamp with time zone, can_change boolean, facts json)",
-   "sql": 43,
+   "sql": "reading/one-record.sql",
    "writes": []
   },
   "core_node_self(text)": {
    "caller": "any",
    "refuses": [],
    "returns": "uuid",
-   "sql": 25,
+   "sql": "records/keys.sql",
    "writes": [
     "node insert"
    ]
@@ -584,7 +636,7 @@
     "42501"
    ],
    "returns": "TABLE(id uuid, created boolean)",
-   "sql": 37,
+   "sql": "records/keys.sql",
    "writes": [
     "node insert",
     "link insert",
@@ -595,49 +647,49 @@
    "caller": "any",
    "refuses": [],
    "returns": "TABLE(node uuid, id uuid, body text, rev integer, by uuid, at timestamp with time zone, last_fact json, last_size integer)",
-   "sql": 65,
+   "sql": "reading/one-record.sql",
    "writes": []
   },
   "core_nodes_read(uuid[], bigint, text[], integer, integer, text[], text, smallint, uuid, integer, boolean, boolean, boolean, uuid, uuid, smallint, integer)": {
    "caller": "any",
    "refuses": [],
    "returns": "TABLE(id uuid, body text, rev integer, by uuid, at timestamp with time zone, can_change boolean, facts json, links json, grants json, grants_hidden json, ended timestamp with time zone)",
-   "sql": 65,
+   "sql": "reading/one-record.sql",
    "writes": []
   },
   "core_operator()": {
    "caller": "any",
    "refuses": [],
    "returns": "uuid",
-   "sql": 25,
+   "sql": "access/operator.sql",
    "writes": []
   },
   "core_operator_lands(uuid)": {
    "caller": "any",
    "refuses": [],
    "returns": "boolean",
-   "sql": 63,
+   "sql": "access/operator.sql",
    "writes": []
   },
   "core_operator_manages(uuid)": {
    "caller": "any",
    "refuses": [],
    "returns": "boolean",
-   "sql": 63,
+   "sql": "access/operator.sql",
    "writes": []
   },
   "core_operator_member(uuid)": {
    "caller": "any",
    "refuses": [],
    "returns": "boolean",
-   "sql": 63,
+   "sql": "access/operator.sql",
    "writes": []
   },
   "core_own_linked(uuid, smallint)": {
    "caller": "any",
    "refuses": [],
    "returns": "TABLE(id uuid, body text, mine boolean)",
-   "sql": 38,
+   "sql": "reading/count.sql",
    "writes": []
   },
   "core_receipt(text, text, jsonb)": {
@@ -646,7 +698,7 @@
     "22023"
    ],
    "returns": "void",
-   "sql": 49,
+   "sql": "records/history.sql",
    "writes": [
     "fact insert"
    ]
@@ -655,7 +707,7 @@
    "caller": "any",
    "refuses": [],
    "returns": "jsonb",
-   "sql": 49,
+   "sql": "records/history.sql",
    "writes": []
   },
   "core_release(uuid, uuid)": {
@@ -664,96 +716,92 @@
     "42501"
    ],
    "returns": "boolean",
-   "sql": 74,
+   "sql": "work/queue.sql",
    "writes": [
     "fact insert"
    ]
+  },
+  "core_renew(uuid, uuid, integer)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "timestamp with time zone",
+   "sql": "work/queue.sql",
+   "writes": []
   },
   "core_search(text, integer)": {
    "caller": "any",
    "refuses": [],
    "returns": "SETOF uuid",
-   "sql": 47,
-   "writes": []
-  },
-  "core_search_fill(integer)": {
-   "caller": "any",
-   "refuses": [],
-   "returns": "bigint",
-   "sql": 47,
+   "sql": "reading/find.sql",
    "writes": []
   },
   "core_search_drain(integer, integer)": {
    "caller": "any",
    "refuses": [],
    "returns": "TABLE(nodes uuid[], queued bigint, oldest_s numeric)",
-   "sql": 88,
+   "sql": "reading/index-words.sql",
+   "writes": []
+  },
+  "core_search_fill(integer)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "bigint",
+   "sql": "reading/index-words.sql",
    "writes": []
   },
   "core_session_leased()": {
    "caller": "any",
    "refuses": [],
    "returns": "boolean",
-   "sql": 67,
+   "sql": "work/agent-sessions.sql",
    "writes": []
   },
-  "core_setting_set(text, jsonb)": {
-   "returns": "void",
+  "core_setting_defaults()": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(key text, fallback jsonb)",
+   "sql": "operating/settings.sql",
+   "writes": []
+  },
+  "core_setting_get(text)": {
    "caller": "operator",
    "refuses": [
     "22023",
     "42501"
    ],
-   "writes": [
-    "fact insert"
+   "returns": "jsonb",
+   "sql": "operating/settings.sql",
+   "writes": []
+  },
+  "core_setting_set(text, jsonb)": {
+   "caller": "operator",
+   "refuses": [
+    "22023",
+    "42501"
    ],
-   "sql": 85
+   "returns": "void",
+   "sql": "operating/settings.sql",
+   "writes": []
+  },
+  "core_settings()": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(key text, value jsonb, fallback jsonb)",
+   "sql": "operating/settings.sql",
+   "writes": []
   },
   "core_sight_gone(uuid, uuid, text)": {
    "caller": "any",
    "refuses": [],
    "returns": "uuid",
-   "sql": 93,
+   "sql": "reading/rights-on.sql",
    "writes": []
-  },
-  "core_write_missing_lifts(jsonb, text[])": {
-   "returns": "text[]",
-   "caller": "operator",
-   "refuses": [
-    "42501"
-   ],
-   "writes": [],
-   "sql": 85
-  },
-  "core_setting_get(text)": {
-   "returns": "jsonb",
-   "caller": "operator",
-   "refuses": [
-    "22023",
-    "42501"
-   ],
-   "writes": [],
-   "sql": 85
-  },
-  "core_setting_defaults()": {
-   "returns": "TABLE(key text, fallback jsonb)",
-   "caller": "any",
-   "refuses": [],
-   "writes": [],
-   "sql": 80
-  },
-  "core_settings()": {
-   "returns": "TABLE(key text, value jsonb, fallback jsonb)",
-   "caller": "any",
-   "refuses": [],
-   "writes": [],
-   "sql": 64
   },
   "core_sign_record(text, text, integer, uuid)": {
    "caller": "any",
    "refuses": [],
    "returns": "bigint",
-   "sql": 25,
+   "sql": "records/history.sql",
    "writes": [
     "fact insert"
    ]
@@ -764,42 +812,42 @@
     "22023"
    ],
    "returns": "uuid",
-   "sql": 37,
+   "sql": "records/ids.sql",
    "writes": []
   },
   "core_stream(numeric, numeric, timestamp with time zone, bigint, uuid[], integer)": {
    "caller": "any",
    "refuses": [],
    "returns": "TABLE(id bigint, node uuid, body jsonb, source text, by uuid, at timestamp with time zone)",
-   "sql": 55,
+   "sql": "reading/changes.sql",
    "writes": []
   },
   "core_stream_changes(numeric, integer)": {
    "caller": "any",
    "refuses": [],
    "returns": "TABLE(hi numeric, nodes uuid[], whole boolean)",
-   "sql": 35,
+   "sql": "reading/changes.sql",
    "writes": []
   },
   "core_stream_mark()": {
    "caller": "any",
    "refuses": [],
    "returns": "TABLE(h numeric, t timestamp with time zone)",
-   "sql": 19,
+   "sql": "reading/changes.sql",
    "writes": []
   },
   "core_stream_top(numeric, integer)": {
    "caller": "any",
    "refuses": [],
    "returns": "TABLE(h numeric, t timestamp with time zone, more boolean)",
-   "sql": 45,
+   "sql": "reading/changes.sql",
    "writes": []
   },
   "core_sum(uuid, smallint, boolean, text, uuid, text)": {
    "caller": "any",
    "refuses": [],
    "returns": "TABLE(total numeric, counted bigint, skipped bigint)",
-   "sql": 36,
+   "sql": "reading/count.sql",
    "writes": []
   },
   "core_tally(text, jsonb, text[], text, integer, integer, jsonb, integer, integer, integer, text[], text, text[], integer, integer, text[])": {
@@ -808,37 +856,21 @@
     "54000"
    ],
    "returns": "jsonb",
-   "sql": 72,
+   "sql": "reading/count.sql",
    "writes": []
   },
   "core_timing_add(text, numeric)": {
    "caller": "any",
    "refuses": [],
    "returns": "void",
-   "sql": 86,
-   "writes": []
-  },
-  "core_tool_session_new()": {
-   "caller": "any",
-   "refuses": [
-    "42501"
-   ],
-   "returns": "uuid",
-   "sql": 60,
-   "writes": []
-  },
-  "core_tool_session_of(uuid)": {
-   "caller": "any",
-   "refuses": [],
-   "returns": "TABLE(open_node uuid)",
-   "sql": 60,
+   "sql": "operating/timing.sql",
    "writes": []
   },
   "core_tool_session_lease(uuid)": {
    "caller": "any",
    "refuses": [],
    "returns": "jsonb",
-   "sql": 66,
+   "sql": "work/agent-sessions.sql",
    "writes": []
   },
   "core_tool_session_lease_set(uuid, uuid, integer)": {
@@ -848,7 +880,23 @@
     "42501"
    ],
    "returns": "boolean",
-   "sql": 67,
+   "sql": "work/agent-sessions.sql",
+   "writes": []
+  },
+  "core_tool_session_new()": {
+   "caller": "any",
+   "refuses": [
+    "42501"
+   ],
+   "returns": "uuid",
+   "sql": "work/agent-sessions.sql",
+   "writes": []
+  },
+  "core_tool_session_of(uuid)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(open_node uuid)",
+   "sql": "work/agent-sessions.sql",
    "writes": []
   },
   "core_tool_session_open(uuid, uuid)": {
@@ -857,14 +905,14 @@
     "42501"
    ],
    "returns": "boolean",
-   "sql": 60,
+   "sql": "work/agent-sessions.sql",
    "writes": []
   },
   "core_tools_moved(numeric, numeric)": {
    "caller": "any",
    "refuses": [],
    "returns": "boolean",
-   "sql": 61,
+   "sql": "packages/tools.sql",
    "writes": []
   },
   "core_unend(uuid, text)": {
@@ -874,7 +922,7 @@
     "42501"
    ],
    "returns": "bigint",
-   "sql": 55,
+   "sql": "records/ends.sql",
    "writes": []
   },
   "core_vouch(uuid, integer)": {
@@ -884,35 +932,35 @@
     "42501"
    ],
    "returns": "integer",
-   "sql": 63,
+   "sql": "packages/tools.sql",
    "writes": []
   },
   "core_vouched_now(uuid)": {
    "caller": "any",
    "refuses": [],
    "returns": "boolean",
-   "sql": 26,
+   "sql": "packages/tools.sql",
    "writes": []
   },
   "core_walk_step(uuid, smallint, boolean, uuid, integer, integer)": {
    "caller": "any",
    "refuses": [],
    "returns": "TABLE(node uuid, seen boolean, more boolean)",
-   "sql": 15,
+   "sql": "reading/neighbours.sql",
    "writes": []
   },
   "core_worker()": {
    "caller": "any",
    "refuses": [],
    "returns": "uuid",
-   "sql": 54,
+   "sql": "work/worker.sql",
    "writes": []
   },
   "core_worker_ensure()": {
    "caller": "any",
    "refuses": [],
    "returns": "boolean",
-   "sql": 54,
+   "sql": "work/worker.sql",
    "writes": [
     "link insert"
    ]
@@ -923,16 +971,18 @@
     "42501"
    ],
    "returns": "bigint",
-   "sql": 54,
+   "sql": "work/worker.sql",
    "writes": [
     "fact insert"
    ]
   },
-  "core_write_rule_says(integer, uuid, boolean)": {
-   "caller": "any",
-   "refuses": [],
-   "returns": "boolean",
-   "sql": 78,
+  "core_write_decisions()": {
+   "caller": "operator",
+   "refuses": [
+    "42501"
+   ],
+   "returns": "TABLE(class text, kind smallint, op text, rules text, core text, n bigint, first_at timestamp with time zone, last_at timestamp with time zone)",
+   "sql": "access/rules.sql",
    "writes": []
   },
   "core_write_enforce_off(text[], text)": {
@@ -942,46 +992,60 @@
     "42501"
    ],
    "returns": "jsonb",
-   "sql": 85,
-   "writes": [
-    "fact insert"
-   ]
-  },
-  "core_write_rule_lift(integer, uuid, uuid)": {
-   "caller": "any",
-   "refuses": [],
-   "returns": "boolean",
-   "sql": 83,
-   "writes": []
-  },
-  "core_write_rule_says(integer, uuid, uuid, boolean)": {
-   "caller": "any",
-   "refuses": [],
-   "returns": "boolean",
-   "sql": 83,
-   "writes": []
-  },
-  "core_writer_kept(uuid)": {
-   "caller": "any",
-   "refuses": [],
-   "returns": "boolean",
-   "sql": 56,
-   "writes": []
-  },
-  "core_write_decisions()": {
-   "caller": "operator",
-   "refuses": [
-    "42501"
-   ],
-   "returns": "TABLE(class text, kind smallint, op text, rules text, core text, n bigint, first_at timestamp with time zone, last_at timestamp with time zone)",
-   "sql": 80,
+   "sql": "access/rules.sql",
    "writes": []
   },
   "core_write_enforced(text)": {
    "caller": "any",
    "refuses": [],
    "returns": "boolean",
-   "sql": 80,
+   "sql": "access/rules.sql",
+   "writes": []
+  },
+  "core_write_locks(jsonb, boolean)": {
+   "caller": "any",
+   "refuses": [
+    "40001"
+   ],
+   "returns": "void",
+   "sql": "access/guard.sql",
+   "writes": []
+  },
+  "core_write_missing_lifts(jsonb, text[])": {
+   "caller": "operator",
+   "refuses": [
+    "42501"
+   ],
+   "returns": "text[]",
+   "sql": "access/rules.sql",
+   "writes": []
+  },
+  "core_write_rule_lift(integer, uuid, uuid)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "boolean",
+   "sql": "access/rules.sql",
+   "writes": []
+  },
+  "core_write_rule_says(integer, uuid, boolean)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "boolean",
+   "sql": "access/rules.sql",
+   "writes": []
+  },
+  "core_write_rule_says(integer, uuid, uuid, boolean)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "boolean",
+   "sql": "access/rules.sql",
+   "writes": []
+  },
+  "core_writer_kept(uuid)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "boolean",
+   "sql": "access/who-sees.sql",
    "writes": []
   }
  },
@@ -1065,6 +1129,7 @@
      "22023",
      "23514",
      "25001",
+     "40001",
      "42501",
      "VX099"
     ],
@@ -1072,12 +1137,14 @@
      "22023",
      "23514",
      "25001",
+     "40001",
      "42501"
     ],
     "update": [
      "22023",
      "23514",
      "25001",
+     "40001",
      "42501",
      "VX099"
     ]

@@ -1,7 +1,7 @@
 """find's result bodies (REST /v1/find and the tool door's find, one function): core/api/reads.py's find loaded by path (as 55_find.py
 does) and run against core_find as core_app, with the server's helpers stood in by S below (_int and _list as the server's: a number
 out of range is 400, a list is repeated or comma-separated).
-1. With no body_bytes a long body is cut to its first FIND_BODY characters (find's old cut) and its result carries left_out [{name:
+1. With no body_bytes a long body is cut to its first FIND_BODY characters and its result carries left_out [{name:
    body, bytes}], bytes the body's stored size; a body that fits comes whole and carries no left_out, and a 150-character Cyrillic
    body (over 200 bytes) is whole too. With body_bytes, a body of many-byte characters is cut on a character edge.
 2. fields: only those top-level fields of a JSON object body, whole when they fit (no left_out); a picked field past the room is cut
@@ -9,13 +9,20 @@ out of range is 400, a list is repeated or comma-separated).
    the stored bytes.
 3. body_bytes raises the room: the same long body comes whole at body_bytes = its size, and at the cap (get_bytes); above the cap and
    below 1, 400."""
+
+import os
+import sys
+
+BRAIN = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+sys.path.insert(0, BRAIN)
+
+from core.api.records import answer_size
+from core.api.records import find as records_find
+from core.api.records import search
+from core.tests.api.stand_in import stand_in
 import importlib.util, json, os, sys, types
 from lib import *
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "api"))   # automations.py imports its neighbours
 
-AUTO = os.path.join(REPO, "core", "api", "automations.py")
-spec = importlib.util.spec_from_file_location("automations", AUTO); A = importlib.util.module_from_spec(spec); spec.loader.exec_module(A)
-spec = importlib.util.spec_from_file_location("reads", os.path.join(REPO, "core", "api", "reads.py")); R = importlib.util.module_from_spec(spec); spec.loader.exec_module(R)
 
 su, app = fresh_db("core_find_body"); w = World("core_find_body", su, app); C = Checks()
 
@@ -33,13 +40,14 @@ def _int(q, k, lo, hi, default):
     return v
 def _list(q, k):
     return list(dict.fromkeys(x for s in q.get(k, []) for x in str(s).split(",") if x))
-R.S = types.SimpleNamespace(Fail=Fail, U=lambda x, what="id": str(x), SEE="SELECT core_may_see(%s)", tx=lambda caller: As(app, caller),
-                            limit=LIM.__getitem__, automations=A, _int=_int, _list=_list, kind_of=int, KIND_NAMES={},
+stand_in(types.SimpleNamespace(Fail=Fail, U=lambda x, what="id": str(x), SEE="SELECT core_may_see(%s)", tx=lambda caller: As(app, caller),
+                            limit=LIM.__getitem__, _int=_int, _list=_list, kind_of=int, KIND_NAMES={},
                             fit_items=lambda p, v, nxt, room, after, nkey=None: (v, nxt, 0, None), entry_bytes=lambda k, v: 0,
                             _flag=lambda q, k: (q.get(k) or [None])[0] == "1",
-                            seedkeys=types.SimpleNamespace(sid=lambda key: "00000000-0000-0000-0000-000000000000"), vouches=lambda by: False, op_wrote=lambda by: False)
-R.list_orders = lambda name: []
-def find(caller, **q): return R.find(caller, {k: v if isinstance(v, list) else [v] for k, v in q.items()})
+                            seedkeys=types.SimpleNamespace(sid=lambda key: "00000000-0000-0000-0000-000000000000"), vouches=lambda by: False, op_wrote=lambda by: False))
+search.list_orders = lambda name: []
+answer_size.fit_items = lambda p, v, nxt, room, after, nkey=None: (v, nxt, 0, None)   # the answer's own room is reading/page's matter
+def find(caller, **q): return records_find.find(caller, {k: v if isinstance(v, list) else [v] for k, v in q.items()})
 def one(caller, nid, **q):
     got = [r for r in find(caller, kind="Item", lim="500", **q)["results"] if r["id"] == nid]
     return got[0] if got else None
@@ -61,15 +69,15 @@ plain_id = mk(P, "not json " * 100)
 # 1. the default room
 r = one(P, long_id)
 C.add("1. a long body is cut to FIND_BODY characters by default and marked left_out [{name: body, bytes: its stored size}]",
-      r and r["body"] == LONG[:R.FIND_BODY] and r.get("left_out") == [{"name": "body", "bytes": size(LONG)}], r and (len(r["body"]), r.get("left_out")))
+      r and r["body"] == LONG[:records_find.FIND_BODY] and r.get("left_out") == [{"name": "body", "bytes": size(LONG)}], r and (len(r["body"]), r.get("left_out")))
 r = one(P, short_id)
 C.add("1. a short body comes whole, with no left_out", r and r["body"] == SHORT and "left_out" not in r, r)
 r = one(P, cyr_id)
 C.add("1. a 150-character Cyrillic body (%d bytes) is whole by default, with no left_out" % size(CYR),
-      len(CYR) == 150 and size(CYR) > R.FIND_BODY and r and r["body"] == CYR and "left_out" not in r, r and (len(r["body"]), r.get("left_out")))
+      len(CYR) == 150 and size(CYR) > records_find.FIND_BODY and r and r["body"] == CYR and "left_out" not in r, r and (len(r["body"]), r.get("left_out")))
 r = one(P, wide_id)
 C.add("1. a body of two-byte characters past FIND_BODY characters is cut to them by default and marked",
-      r and r["body"] == WIDE[:R.FIND_BODY] and r.get("left_out") == [{"name": "body", "bytes": size(WIDE)}], r and (len(r["body"]), r.get("left_out")))
+      r and r["body"] == WIDE[:records_find.FIND_BODY] and r.get("left_out") == [{"name": "body", "bytes": size(WIDE)}], r and (len(r["body"]), r.get("left_out")))
 r = one(P, wide_id, body_bytes="201")
 C.add("1. body_bytes 201 on two-byte characters: cut on a character edge, within the room, and marked",
       r and size(r["body"]) <= 201 and WIDE.startswith(r["body"]) and size(r["body"]) >= 200
@@ -83,7 +91,7 @@ r = one(P, long_id, fields=["name", "kind"])
 C.add("2. fields repeated reads as comma-separated", r and json.loads(r["body"]) == {"kind": "Item", "name": "long"}, r)
 r = one(P, long_id, fields="text")
 C.add("2. a picked field past the room is cut and marked with the picked object's bytes",
-      r and len(r["body"]) == R.FIND_BODY and r["body"].startswith('{"text": "xxx') and r.get("left_out", [{}])[0].get("name") == "body"
+      r and len(r["body"]) == records_find.FIND_BODY and r["body"].startswith('{"text": "xxx') and r.get("left_out", [{}])[0].get("name") == "body"
       and r["left_out"][0]["bytes"] > 3000, r and (len(r["body"]), r.get("left_out")))
 r = one(P, long_id, fields="nothere")
 C.add("2. fields naming no field of the body answers {} and no left_out", r and json.loads(r["body"]) == {} and "left_out" not in r, r)

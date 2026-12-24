@@ -1226,6 +1226,63 @@
     "x-match": "exact"
    }
   },
+  "/v1/apply": {
+   "post": {
+    "operationId": "POST /v1/apply",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "digest": {},
+         "dry_run": {},
+         "only": {},
+         "releases": {},
+         "request_id": {}
+        },
+        "required": [
+         "releases"
+        ],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "access": {},
+          "changes": {},
+          "digest": {},
+          "dry_run": {},
+          "fit": {},
+          "in_the_way": {},
+          "marked": {},
+          "replayed": {}
+         },
+         "required": [
+          "changes",
+          "access",
+          "fit",
+          "marked",
+          "in_the_way",
+          "digest"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "required"
+   }
+  },
   "/v1/batch": {
    "post": {
     "operationId": "POST /v1/batch",
@@ -3663,7 +3720,7 @@
    ],
    "pins": {
     "C.c_none": "5a43ea425e9d7eac",
-    "confirm.at_none": "d22b5f53a075194e"
+    "signin.confirm.at_none": "d22b5f53a075194e"
    }
   },
   "http confirm exact /api/auth/signin/google /api/auth/callback/google /api/auth/signout": {
@@ -3683,12 +3740,12 @@
    ],
    "pins": {
     "C.c_auth": "4b72cb0c31105d9d",
-    "confirm.at_auth": "f22d3d2a7da48e6e",
-    "confirm.same_origin_post": "88431dae6a9410df",
-    "signin.callback": "0428a5b0419963f8",
-    "signin.exchange": "2a89ad2fbf5d990b",
-    "signin.google_person": "98687502360054ff",
-    "signin.start": "6d4c37b0307844d2"
+    "signin.confirm.at_auth": "a4677b9b360835c5",
+    "signin.confirm.same_origin_post": "88431dae6a9410df",
+    "signin.new_account.provider_person": "c0a8d284fc7175df",
+    "signin.round_trip.callback": "2fc7fb316808f581",
+    "signin.round_trip.exchange": "e9e830557a842907",
+    "signin.round_trip.start": "41f0809a4dd48947"
    }
   },
   "http confirm exact /v1/confirm": {
@@ -3703,15 +3760,15 @@
    ],
    "pins": {
     "C.c_confirm": "c985e8ed7c41913e",
-    "confirm.answer_of": "1b67d569257f0565",
-    "confirm.at_confirm": "e0087bbbd0de521a",
-    "confirm.bound": "0b10a7f83916a305",
-    "confirm.form_of": "fd8eef5bc98a007d",
-    "confirm.label_of": "1b85e370596d0d21",
-    "confirm.press": "b87d57a2e4a8b4b3",
-    "confirm.read": "89e2ce0a094cd085",
-    "confirm.same_origin_post": "88431dae6a9410df",
-    "confirm.session_caller": "d348a62d44e82d76"
+    "signin.confirm.answer_of": "984ae6c1d8225627",
+    "signin.confirm.at_confirm": "36201c9d958e1dff",
+    "signin.confirm.bound": "0b10a7f83916a305",
+    "signin.confirm.form_of": "f34e4cc3a984a925",
+    "signin.confirm.label_of": "1b85e370596d0d21",
+    "signin.confirm.press": "b81c45f16604ffaa",
+    "signin.confirm.read": "718eb738f378fe8d",
+    "signin.confirm.same_origin_post": "88431dae6a9410df",
+    "signin.confirm.session_caller": "41e129a63a22187d"
    }
   },
   "http confirm prefix /r/": {
@@ -3726,13 +3783,13 @@
    ],
    "pins": {
     "C.c_view": "5815e1d612b62d0d",
-    "confirm.answer_of": "1b67d569257f0565",
-    "confirm.at_view": "1344244d510e4dce",
-    "confirm.bound": "0b10a7f83916a305",
-    "confirm.label_of": "1b85e370596d0d21",
-    "confirm.read": "89e2ce0a094cd085",
-    "confirm.session_caller": "d348a62d44e82d76",
-    "confirm.view": "dcca2e06fe749cc5"
+    "signin.confirm.answer_of": "984ae6c1d8225627",
+    "signin.confirm.at_view": "a15b58f3b258b44b",
+    "signin.confirm.bound": "0b10a7f83916a305",
+    "signin.confirm.label_of": "1b85e370596d0d21",
+    "signin.confirm.read": "718eb738f378fe8d",
+    "signin.confirm.session_caller": "41e129a63a22187d",
+    "signin.confirm.view": "dcca2e06fe749cc5"
    }
   },
   "http main exact /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/mcp /.well-known/oauth-authorization-server /.well-known/oauth-authorization-server/api/oauth /.well-known/openid-configuration/api/oauth": {
@@ -3750,11 +3807,11 @@
     "/.well-known/openid-configuration/api/oauth"
    ],
    "pins": {
-    "H.at_root": "56fc9c6ad0168bb0",
-    "H.oauth_root": "801ef332b210bb94",
-    "mcpauth.asm": "3a01a89c9ebded5d",
-    "mcpauth.prm": "a1aea8d652c00664",
-    "mcpauth.well_known": "fd96d26a794a2024"
+    "H.at_root": "48e5baa68423a618",
+    "H.oauth_root": "fbcff9f3935b818a",
+    "mcp.auth.asm": "7efe4b70369e80ef",
+    "mcp.auth.prm": "ffd0f3ae9c6aa197",
+    "mcp.auth.well_known": "1ca053a2af92a3c0"
    }
   },
   "http main exact /api/auth/providers /api/auth/signin/google /api/auth/callback/google /api/auth/callback/own /api/auth/signout /api/auth/test/new /api/auth/test/switch /api/auth/test/back /api/auth/test/enter /api/auth/test/delete /api/auth/delete /api/auth/delete/cancel": {
@@ -3782,30 +3839,30 @@
     "/api/auth/delete/cancel"
    ],
    "pins": {
-    "H.at_api": "30ada94842613179",
-    "H.auth": "82d77d876e247fc1",
-    "connections.callback": "62f715d5caca1e35",
-    "connections.is_connect": "da64dccd2f4d82ca",
-    "mcpauth.callback": "c5faa42839a40785",
-    "mcpauth.is_mine": "eb9eb2d35eeeb258",
-    "own_keys.callback": "f3a82b84b7e26e87",
-    "signin.admitted": "8a49ea79bbf34374",
-    "signin.answer": "64e1e35506fead69",
-    "signin.attach_back": "23c4f77f17b079dc",
-    "signin.callback": "0428a5b0419963f8",
-    "signin.cookie": "dc874338eeecc853",
-    "signin.credential_of": "f895906b00b9ac89",
-    "signin.exchange": "2a89ad2fbf5d990b",
-    "signin.google_person": "98687502360054ff",
-    "signin.own_delete_door": "83f46a882c7fb749",
-    "signin.person_of": "d3faafce086e713a",
-    "signin.safe_callback": "57ce30c800316085",
-    "signin.start": "6d4c37b0307844d2",
-    "signin.strict": "e5d23882299bd3c6",
-    "signin.test_delete": "689c6e89666df856",
-    "signin.test_door": "890ed124493abda6",
-    "signin.test_redeem": "e618b5f650515ef3",
-    "signin.unused": "7d0b5ecda71ceaf0"
+    "H.at_api": "5a0283820388c558",
+    "H.auth": "f94d52f6f82c8e68",
+    "connections.calls.is_connect": "7e3179589cd7d841",
+    "connections.own_apps.callback": "a7c7b89ceb1447e0",
+    "connections.press.callback": "edf2b0fe7b00448a",
+    "mcp.auth.callback": "f285f7d4d6a05b90",
+    "mcp.auth.is_mine": "df3ed36fe1f83dd3",
+    "signin.accounts_for_tests.test_delete": "2c1a6a5b42e83a54",
+    "signin.accounts_for_tests.test_door": "dcbd40015da9912d",
+    "signin.accounts_for_tests.test_redeem": "361654716bbba55f",
+    "signin.admit.admitted": "8a49ea79bbf34374",
+    "signin.admit.person_of": "27a52600c4a4dfd0",
+    "signin.attach.attach_back": "ad1f7034377807b3",
+    "signin.credentials.credential_of": "90df35af5c085e52",
+    "signin.credentials.unused": "b0a83c8733a746f8",
+    "signin.new_account.provider_person": "c0a8d284fc7175df",
+    "signin.round_trip.callback": "2fc7fb316808f581",
+    "signin.round_trip.cookie": "dc874338eeecc853",
+    "signin.round_trip.exchange": "e9e830557a842907",
+    "signin.round_trip.own_delete_door": "76cee51f00fa4504",
+    "signin.round_trip.start": "41f0809a4dd48947",
+    "signin.sealed_values.safe_callback": "57ce30c800316085",
+    "signin.session.answer": "74f1533ea81cd5d2",
+    "signin.session.strict": "e5d23882299bd3c6"
    }
   },
   "http main exact /api/connections": {
@@ -3822,11 +3879,11 @@
     "/api/connections"
    ],
    "pins": {
-    "H.at_api": "30ada94842613179",
-    "H.connect": "feb7f389645ae915",
-    "connections.answer": "5624feb39ec7c61f",
-    "connections.call": "9e4a81eced16bae5",
-    "connections.door_of": "dd2563f7fd632ac4"
+    "H.at_api": "5a0283820388c558",
+    "H.connect": "38518acb78b8d681",
+    "connections.calls.call": "b709c387146adbc7",
+    "connections.calls.door_of": "dd2563f7fd632ac4",
+    "connections.press.answer": "63fb3fcffd1aa804"
    }
   },
   "http main exact /healthz": {
@@ -3843,7 +3900,7 @@
     "/healthz"
    ],
    "pins": {
-    "H.at_healthz": "e95c3692ae262987"
+    "H.at_healthz": "993d87b575268da7"
    }
   },
   "http main exact /mcp": {
@@ -3860,7 +3917,7 @@
     "/mcp"
    ],
    "pins": {
-    "H.mcp": "57ea144be6f817b3"
+    "H.mcp": "c07ab78d20ea715a"
    }
   },
   "http main exact /panel/approve /api/auth/instance /api/auth/pair/start /api/auth/pair/wait /api/auth/pair/look /api/auth/pair/approve": {
@@ -3882,22 +3939,22 @@
     "/api/auth/pair/approve"
    ],
    "pins": {
-    "H.at_api": "30ada94842613179",
-    "H.pair": "dada32f9061eb25f",
-    "H.shell": "4028de80a06f6b0b",
-    "signin._pair_route": "204008052a7249ab",
-    "signin.attach_bind": "21361aadaec505e3",
-    "signin.attach_proof": "812c3e1f9a015ac0",
-    "signin.attach_seen": "731de6534a84b16c",
-    "signin.attach_start": "13d304279eb0ebf9",
-    "signin.credential_of": "f895906b00b9ac89",
-    "signin.pair_answer": "7a723b32f212a738",
-    "signin.pair_approve": "5e01789f0f836739",
-    "signin.pair_approver": "ea4520a7365b6dbb",
-    "signin.pair_html": "d7683f95d6b7df15",
-    "signin.pair_look": "c3d227b28e7b92aa",
-    "signin.pair_start": "c75586271fc2a5d7",
-    "signin.pair_wait": "cb3179ecb1455937"
+    "H.at_api": "5a0283820388c558",
+    "H.pair": "820ba360b20cf708",
+    "H.shell": "8930c8be60aa0c28",
+    "signin.attach.attach_bind": "bcacaf995249ff00",
+    "signin.attach.attach_proof": "fbe74a0f2f5e3b33",
+    "signin.attach.attach_seen": "eefd98d3804c6472",
+    "signin.attach.attach_start": "ab3f59d4b5e04566",
+    "signin.credentials.credential_of": "90df35af5c085e52",
+    "signin.pair._pair_route": "da4478dfd4207f79",
+    "signin.pair.pair_approve": "02b6dc914578514e",
+    "signin.pair.pair_approver": "fcebe9bec78a8032",
+    "signin.pair.pair_look": "72b8587a0bd1155f",
+    "signin.pair.pair_start": "ac2cc2b0f89de308",
+    "signin.pair.pair_wait": "54c35dea3b6a3e52",
+    "signin.pair_pages.pair_answer": "4384f87a32b4e971",
+    "signin.pair_pages.pair_html": "131fb5c9a3fcf28f"
    }
   },
   "http main exact /readyz": {
@@ -3914,8 +3971,8 @@
     "/readyz"
    ],
    "pins": {
-    "H.at_readyz": "7f478c72b2b360f9",
-    "readyz": "af7d9031129c6b59"
+    "H.at_readyz": "58b8466a69bd2e45",
+    "server.ready.readyz": "a46f1170610e201a"
    }
   },
   "http main prefix /api/": {
@@ -3932,8 +3989,8 @@
     "/api/"
    ],
    "pins": {
-    "H.at_api": "30ada94842613179",
-    "web_route": "9a4338e62ffc8a43"
+    "H.at_api": "5a0283820388c558",
+    "server.web_paths.web_route": "491ce728a40136fc"
    }
   },
   "http main prefix /api/auth/callback/": {
@@ -3950,17 +4007,17 @@
     "/api/auth/callback/"
    ],
    "pins": {
-    "H.at_api": "30ada94842613179",
-    "H.auth_added": "2ca9168eb12e3222",
-    "signin.added_path": "61aea4f0242a5bfc",
-    "signin.answer": "64e1e35506fead69",
-    "signin.callback": "0428a5b0419963f8",
-    "signin.doors": "359cbbfbc18d53f3",
-    "signin.every": "984fc5e066a8678f",
-    "signin.exchange": "2a89ad2fbf5d990b",
-    "signin.issuer_of": "2897507f2423c3f6",
-    "signin.open_id": "6e4394a80cd6ee84",
-    "signin.through": "70ec92edb2d58052"
+    "H.at_api": "5a0283820388c558",
+    "H.auth_added": "7cadb8b8bd9caa85",
+    "signin.admit.open_id": "a8b80a686f0c2e31",
+    "signin.config.added_path": "36ed446c662f5a8d",
+    "signin.config.doors": "359cbbfbc18d53f3",
+    "signin.config.every": "984fc5e066a8678f",
+    "signin.config.issuer_of": "2897507f2423c3f6",
+    "signin.config.through": "70ec92edb2d58052",
+    "signin.round_trip.callback": "2fc7fb316808f581",
+    "signin.round_trip.exchange": "e9e830557a842907",
+    "signin.session.answer": "74f1533ea81cd5d2"
    }
   },
   "http main prefix /api/auth/signin/": {
@@ -3977,15 +4034,15 @@
     "/api/auth/signin/"
    ],
    "pins": {
-    "H.at_api": "30ada94842613179",
-    "H.auth_added": "2ca9168eb12e3222",
-    "provider._entry": "d3ba2aa057fdb8b5",
-    "provider.added": "3084c054ca156d98",
-    "signin.added_path": "61aea4f0242a5bfc",
-    "signin.answer": "64e1e35506fead69",
-    "signin.doors": "359cbbfbc18d53f3",
-    "signin.every": "984fc5e066a8678f",
-    "signin.start": "6d4c37b0307844d2"
+    "H.at_api": "5a0283820388c558",
+    "H.auth_added": "7cadb8b8bd9caa85",
+    "signin.config.added_path": "36ed446c662f5a8d",
+    "signin.config.doors": "359cbbfbc18d53f3",
+    "signin.config.every": "984fc5e066a8678f",
+    "signin.provider._entry": "d3ba2aa057fdb8b5",
+    "signin.provider.added": "3084c054ca156d98",
+    "signin.round_trip.start": "41f0809a4dd48947",
+    "signin.session.answer": "74f1533ea81cd5d2"
    }
   },
   "http main prefix /api/connections/": {
@@ -4002,34 +4059,34 @@
     "/api/connections/"
    ],
    "pins": {
-    "H.at_api": "30ada94842613179",
-    "H.connect": "feb7f389645ae915",
-    "connections._answer_doors": "422deedc061b51d9",
-    "connections._session_press": "1156d15d38ca1e18",
-    "connections.answer": "5624feb39ec7c61f",
-    "connections.call": "9e4a81eced16bae5",
-    "connections.confirm": "ecdd3660033566b9",
-    "connections.connect": "af592a3efdd4c1b3",
-    "connections.consent": "65f2d69837f62d69",
-    "connections.door": "87f1243b1ff78ad7",
-    "connections.door_body": "e8d6da340c3d67e9",
-    "connections.door_of": "dd2563f7fd632ac4",
-    "connections.door_session": "826e524dc7aebb81",
-    "connections.door_settings": "76ff76c1cf03a154",
-    "connections.feed_join": "617d43df3c9811f7",
-    "connections.gate": "3cb5c2e101ce8ffa",
-    "connections.group_hook": "87b92bc1fb18843e",
-    "connections.hook": "231d11e8ea075359",
-    "connections.may_own": "548652d538549d7b",
-    "connections.member_of": "952e02c30c869f39",
-    "connections.node_owner": "69d05cfa4748422a",
-    "connections.own_bytes": "1ebc89cec50e1ff9",
-    "connections.own_door": "550aadd9087a9ead",
-    "connections.own_settings": "e81e9771cf976d90",
-    "connections.own_stream": "0f533c57d5d4d9e3",
-    "connections.presses": "581d82d648969ba5",
-    "connections.state_of": "bace84eeb5afe9cf",
-    "connections.the_session": "3a7e73fc0cd2c0c8"
+    "H.at_api": "5a0283820388c558",
+    "H.connect": "38518acb78b8d681",
+    "connections.calls.call": "b709c387146adbc7",
+    "connections.calls.door_of": "dd2563f7fd632ac4",
+    "connections.calls.door_session": "35797f2572c97184",
+    "connections.calls.state_of": "56ac699e342abbcc",
+    "connections.calls.the_session": "44335adc4172e02d",
+    "connections.feed.feed_join": "2105027bd1d32daf",
+    "connections.hooks.group_hook": "412cf172fcca3b8b",
+    "connections.hooks.hook": "3e6408c0ed8e8d81",
+    "connections.hooks.member_of": "1078c7416a4737ad",
+    "connections.own_services.own_bytes": "b8df860e69583da4",
+    "connections.own_services.own_door": "ae4b8af4743fc8e8",
+    "connections.own_services.own_settings": "82929b8533fb2744",
+    "connections.own_services.own_stream": "61babd9a69f8ceb0",
+    "connections.press._answer_doors": "8bb400876db29f23",
+    "connections.press._session_press": "965be9d31f57ea25",
+    "connections.press.answer": "63fb3fcffd1aa804",
+    "connections.press.confirm": "410c2fdf1d2c76a8",
+    "connections.press.connect": "cb9425e0f9e012c5",
+    "connections.press.consent": "f3d9d014e2cd2527",
+    "connections.press.gate": "dd3acc6986dd1cac",
+    "connections.press.may_own": "bceb6f7afd2020cc",
+    "connections.press.presses": "0e5a0a97fadde506",
+    "connections.reader.door": "9877197ac29ddce7",
+    "connections.reader.door_body": "9d988c183427bae6",
+    "connections.reader.door_settings": "f9766e6b4c1c9878",
+    "connections.reader.node_owner": "9f9d173bca50cea0"
    }
   },
   "http main prefix /api/oauth/": {
@@ -4046,24 +4103,24 @@
     "/api/oauth/"
    ],
    "pins": {
-    "H.at_api": "30ada94842613179",
-    "H.oauth": "09295c78fb8efc5c",
-    "mcpauth.answer": "a1b19c966da2632c",
-    "mcpauth.authorize": "87f02387e9dbee53",
-    "mcpauth.cimd": "9977beef30f7437a",
-    "mcpauth.client_of": "cf1b5046118d773d",
-    "mcpauth.is_cimd": "969b6019a50de5ac",
-    "mcpauth.person_ok": "f8ee9526e0531113",
-    "mcpauth.pinned_get": "7a9de91d13dcb3cf",
-    "mcpauth.pkce_ok": "e4b86d3763dab435",
-    "mcpauth.public": "5bbdffbfa8ad8c28",
-    "mcpauth.redirect_ok": "8941878fd0145244",
-    "mcpauth.register": "9ad904a4b330c2a9",
-    "mcpauth.registered": "cf5f0efe6b13b3a2",
-    "mcpauth.revoke": "2791c7174014743d",
-    "mcpauth.token": "52ee885a74530c11",
-    "mcpauth.tokens": "95710a64bdaf49c1",
-    "mcpauth.unseal": "2128366ad42f3360"
+    "H.at_api": "5a0283820388c558",
+    "H.oauth": "49eecbb682366f35",
+    "mcp.auth.answer": "b9d2a35383b1a09c",
+    "mcp.auth.authorize": "31eaab0f966ca687",
+    "mcp.auth.register": "8a11ca98960d2327",
+    "mcp.auth.revoke": "1d52f8ff04865c2d",
+    "mcp.auth.token": "1b561ea9c5047fef",
+    "mcp.auth.tokens": "0bfbac58f80fbf1c",
+    "mcp.auth_clients.cimd": "13d18f6f32977f98",
+    "mcp.auth_clients.client_of": "cff61d3fb41d4628",
+    "mcp.auth_clients.is_cimd": "969b6019a50de5ac",
+    "mcp.auth_clients.pinned_get": "80aff3a07f4a320a",
+    "mcp.auth_clients.public": "67dd0c0b99cedd8a",
+    "mcp.auth_clients.redirect_ok": "8941878fd0145244",
+    "mcp.auth_clients.registered": "cf5f0efe6b13b3a2",
+    "mcp.auth_tokens.person_ok": "9b0af6a45c1456e5",
+    "mcp.auth_tokens.pkce_ok": "32edc1ad068011f8",
+    "mcp.auth_tokens.unseal": "c01b378648b39e94"
    }
   },
   "http main prefix /panel/connect/": {
@@ -4080,22 +4137,22 @@
     "/panel/connect/"
    ],
    "pins": {
-    "H.own_page": "95c7c590318240b7",
-    "H.shell": "4028de80a06f6b0b",
-    "connections.call": "9e4a81eced16bae5",
-    "connections.door_session": "826e524dc7aebb81",
-    "own_keys._door_key": "4f9e2daf8cdb0cc6",
-    "own_keys._door_save": "d42ead0fc78841af",
-    "own_keys._door_session": "25a19d485875eb7d",
-    "own_keys._door_sign_in": "89a0ca142b299ee7",
-    "own_keys._scope": "4a8957fd8c60d1de",
-    "own_keys._scope_result": "378b104881082a6e",
-    "own_keys.broker_sees": "d9a9118610a20cad",
-    "own_keys.doc": "195b0edfb7258bf7",
-    "own_keys.form": "a6ca0244f55e2014",
-    "own_keys.page": "b4352795cdf84495",
-    "own_keys.record": "f2f756af7388d4f0",
-    "own_keys.teams": "0eb5a7299f43fd10"
+    "H.own_page": "3faffbc63795f7e2",
+    "H.shell": "8930c8be60aa0c28",
+    "connections.calls.call": "b709c387146adbc7",
+    "connections.calls.door_session": "35797f2572c97184",
+    "connections.own_keys._door_key": "9ff300f12de0d836",
+    "connections.own_keys._door_save": "594470cc1263ba00",
+    "connections.own_keys._door_session": "86ce7614a632bf06",
+    "connections.own_keys._door_sign_in": "89a0ca142b299ee7",
+    "connections.own_keys._scope": "51de72aff3a0c1d3",
+    "connections.own_keys._scope_result": "378b104881082a6e",
+    "connections.own_keys.broker_sees": "fa30ed7f939c14fa",
+    "connections.own_keys.doc": "43c85c9ad35e6523",
+    "connections.own_keys.form": "8dca3a8fed1c5ace",
+    "connections.own_keys.page": "13522d989c98d9c2",
+    "connections.own_keys.record": "6ebcc71081b2c60d",
+    "connections.own_keys.teams": "48a808d60db912ef"
    }
   },
   "http main prefix /press/": {
@@ -4112,20 +4169,20 @@
     "/press/"
    ],
    "pins": {
-    "H.at_root": "56fc9c6ad0168bb0",
-    "H.server_press": "a9e95c2090291307",
-    "connections.answered": "85e21b9a0a38a3ec",
-    "connections.call": "9e4a81eced16bae5",
-    "connections.form_csp": "cc8d3747d187d971",
-    "connections.press": "29f1a9358f6af9f3",
-    "connections.press_form": "9970506cbeb9b7aa",
-    "connections.press_token": "63c7e17535eb4199",
-    "connections.pressed": "e895cba5b6c3e103",
-    "connections.presser": "4f5755797a51da53",
-    "connections.request_of": "6f5c19bfd3f4d9ef",
-    "connections.server_presses": "c8a29dcdcadb9b93",
-    "connections.shown": "17b9ff0ea4acf8be",
-    "connections.target_of": "1b7d31b82db77c1e"
+    "H.at_root": "48e5baa68423a618",
+    "H.server_press": "c5d5d1ec86743612",
+    "connections.calls.call": "b709c387146adbc7",
+    "connections.server_press.answered": "85011a4cb3181d21",
+    "connections.server_press.form_csp": "8eb0a877f40a774a",
+    "connections.server_press.press": "8cd2d3951d5c0687",
+    "connections.server_press.press_form": "13101b55a5761d64",
+    "connections.server_press.press_token": "63c7e17535eb4199",
+    "connections.server_press.pressed": "e895cba5b6c3e103",
+    "connections.server_press.presser": "3558363715a21f02",
+    "connections.server_press.request_of": "d4069783d54b6f66",
+    "connections.server_press.server_presses": "46dabe3d582a7c0a",
+    "connections.server_press.shown": "904f1ada2b371bd0",
+    "connections.server_press.target_of": "b105d442144736f7"
    }
   },
   "http second exact /.well-known/vexa-host": {
@@ -4142,9 +4199,9 @@
     "/.well-known/vexa-host"
    ],
    "pins": {
-    "W.host_ask": "e5c28ddd8d1de874",
-    "declared": "5402ac51ea2d2bbb",
-    "web_host": "c13b4b9be6620a36"
+    "W.host_ask": "824fe795340d6523",
+    "records.settings.declared": "ccde51f2ad54ba41",
+    "server.web_paths.web_host": "2f0b3871a960f20b"
    }
   },
   "http v1 DELETE /v1/link": {
@@ -4172,7 +4229,7 @@
     "dry_run?"
    ],
    "pins": {
-    "H.v_unlink": "0750884567e11f4d"
+    "H.v_unlink": "517f5f6f825776b0"
    },
    "query": [],
    "status": [
@@ -4198,7 +4255,7 @@
     "<bytes>"
    ],
    "pins": {
-    "H.v_get_bytes": "1bd6714dce828988"
+    "H.v_get_bytes": "4dd8124e2d86b7a1"
    },
    "query": [],
    "status": [
@@ -4225,7 +4282,7 @@
     "count"
    ],
    "pins": {
-    "H.v_count": "6c8df298a5e9acde"
+    "H.v_count": "41fa42b1a1d24527"
    },
    "query": [
     "node",
@@ -4256,7 +4313,7 @@
     "left_out?"
    ],
    "pins": {
-    "H.v_find": "eead0a12a92389dd"
+    "H.v_find": "1cdc8fd5ae835e19"
    },
    "query": [
     "kind?",
@@ -4300,7 +4357,7 @@
     "operator"
    ],
    "pins": {
-    "H.v_health": "b3aa0bbcd4be8b71"
+    "H.v_health": "6fb7b66696f51021"
    },
    "query": [],
    "status": [
@@ -4345,7 +4402,7 @@
     "ended?"
    ],
    "pins": {
-    "H.v_get_node": "7e5fde1049aa534c"
+    "H.v_get_node": "46a342e7d604f6b3"
    },
    "query": [
     "facts_limit?",
@@ -4394,7 +4451,7 @@
     "sha256"
    ],
    "pins": {
-    "H.v_get_revision": "862ccccd791da565"
+    "H.v_get_revision": "fc56dc2eff4a9af8"
    },
    "query": [],
    "status": [
@@ -4423,7 +4480,7 @@
     "ended?"
    ],
    "pins": {
-    "H.v_get_nodes": "9733ac33b8bf1a61"
+    "H.v_get_nodes": "060477e1ac7501bd"
    },
    "query": [
     "ids?",
@@ -4473,7 +4530,7 @@
     "left_out?"
    ],
    "pins": {
-    "H.v_search": "a7b78aa1c786db20"
+    "H.v_search": "ad4b8ff2978a814a"
    },
    "query": [
     "q",
@@ -4506,7 +4563,7 @@
     "missing?"
    ],
    "pins": {
-    "H.v_setting_get": "7d8732df9dd93133"
+    "H.v_setting_get": "34d09f5864a866aa"
    },
    "query": [
     "key"
@@ -4533,7 +4590,7 @@
     "cursor"
    ],
    "pins": {
-    "H.v_stream": "d85d382bf0707cf3"
+    "H.v_stream": "59d31eeb3c675572"
    },
    "query": [
     "cursor?",
@@ -4570,7 +4627,7 @@
     "skipped"
    ],
    "pins": {
-    "H.v_sum": "722dc216ef2070e8"
+    "H.v_sum": "249bea4528dd12b8"
    },
    "query": [
     "node",
@@ -4604,7 +4661,7 @@
     "skipped?"
    ],
    "pins": {
-    "H.v_tally": "ea3ddf85bd395c73"
+    "H.v_tally": "248c9f9e939bdc27"
    },
    "query": [
     "kind?",
@@ -4643,7 +4700,7 @@
     "accounts"
    ],
    "pins": {
-    "H.v_test_list": "def9d87cc4f91727"
+    "H.v_test_list": "5cb5e1a227ac9610"
    },
    "query": [],
    "status": [
@@ -4673,7 +4730,7 @@
     "cursor?"
    ],
    "pins": {
-    "H.v_walk": "2031e226bcb53836"
+    "H.v_walk": "cf2058d49b6e31f2"
    },
    "query": [
     "node",
@@ -4710,7 +4767,7 @@
     "email_verified_matches"
    ],
    "pins": {
-    "H.v_who": "a1f8e7e4a1a934f8"
+    "H.v_who": "28e1e39250fc1629"
    },
    "query": [
     "person",
@@ -4738,7 +4795,7 @@
     "exp"
    ],
    "pins": {
-    "H.v_who_attest": "91b52116bd8a089e"
+    "H.v_who_attest": "246873d6f5eba030"
    },
    "query": [
     "email",
@@ -4773,12 +4830,51 @@
     "session_tools"
    ],
    "pins": {
-    "H.v_whoami": "ac75009efeebe833"
+    "H.v_whoami": "0a9bc39a4bf949d5"
    },
    "query": [
     "ended?",
     "space?"
    ],
+   "status": [
+    200
+   ]
+  },
+  "http v1 POST /v1/apply": {
+   "arity": [
+    1
+   ],
+   "auth": "required",
+   "body": [
+    "releases",
+    "dry_run?",
+    "digest?",
+    "only?",
+    "request_id?"
+   ],
+   "call": "apply",
+   "doors": [
+    "POST /v1/apply"
+   ],
+   "face": "http",
+   "methods": [
+    "POST"
+   ],
+   "origin": "main",
+   "out": [
+    "changes",
+    "access",
+    "fit",
+    "marked",
+    "in_the_way",
+    "digest",
+    "replayed?",
+    "dry_run?"
+   ],
+   "pins": {
+    "H.v_apply": "6af06cbcfba4092f"
+   },
+   "query": [],
    "status": [
     200
    ]
@@ -4804,7 +4900,7 @@
     "results"
    ],
    "pins": {
-    "H.v_batch": "9671a599a0d9d47c"
+    "H.v_batch": "578349193c0a373c"
    },
    "query": [],
    "status": [
@@ -4840,7 +4936,7 @@
     "dry_run?"
    ],
    "pins": {
-    "H.v_put_bytes": "e159e333cbe00c3f"
+    "H.v_put_bytes": "8fa7061b5e691619"
    },
    "query": [],
    "status": [
@@ -4876,7 +4972,7 @@
     "dry_run?"
    ],
    "pins": {
-    "H.v_claim": "74b1f9c2a8db83ea"
+    "H.v_claim": "bc4c8d8e58dd9472"
    },
    "query": [],
    "status": [
@@ -4910,7 +5006,7 @@
     "dry_run?"
    ],
    "pins": {
-    "H.v_done": "718cbfad328f9243"
+    "H.v_done": "fc2e5710875f3813"
    },
    "query": [],
    "status": [
@@ -4945,7 +5041,7 @@
     "dry_run?"
    ],
    "pins": {
-    "H.v_erase": "7a7036be985776d2"
+    "H.v_erase": "6c64baa4d8ba748d"
    },
    "query": [],
    "status": [
@@ -4978,7 +5074,7 @@
     "dry_run?"
    ],
    "pins": {
-    "H.v_fact": "99b4a0d588df95ea"
+    "H.v_fact": "c165e034dc50d81d"
    },
    "query": [],
    "status": [
@@ -5014,7 +5110,7 @@
     "dry_run?"
    ],
    "pins": {
-    "H.v_link": "58b635f3b280a35e"
+    "H.v_link": "968a43576a8d71b1"
    },
    "query": [],
    "status": [
@@ -5052,7 +5148,7 @@
     "dry_run?"
    ],
    "pins": {
-    "H.v_put_node": "37b54540864995ed"
+    "H.v_put_node": "e39f79d8c6832723"
    },
    "query": [],
    "status": [
@@ -5089,7 +5185,7 @@
     "dry_run?"
    ],
    "pins": {
-    "H.v_setting": "6db9cb94ccd4c03f"
+    "H.v_setting": "672aa3dae74f94e8"
    },
    "query": [],
    "status": [
@@ -5133,7 +5229,7 @@
     "dry_run?"
    ],
    "pins": {
-    "H.v_sign": "7c719d3dba58652f"
+    "H.v_sign": "993082c5164ffb07"
    },
    "query": [],
    "status": [
@@ -5165,7 +5261,7 @@
     "replayed?"
    ],
    "pins": {
-    "H.v_test_new": "c30bfe1930442d0b"
+    "H.v_test_new": "e5d9a7f0c7d42c9f"
    },
    "query": [],
    "status": [
@@ -5195,7 +5291,7 @@
     "expires"
    ],
    "pins": {
-    "H.v_test_enter": "bcc54ee2e7605e76"
+    "H.v_test_enter": "a412f7aebcb34b21"
    },
    "query": [],
    "status": [
@@ -5227,7 +5323,7 @@
     "isError"
    ],
    "pins": {
-    "H.v_tool": "bcf01179b52c97f3"
+    "H.v_tool": "bc533c474fc42b8b"
    },
    "query": [],
    "status": [
@@ -5260,7 +5356,7 @@
     "dry_run?"
    ],
    "pins": {
-    "H.v_vouch": "7551b14af8380177"
+    "H.v_vouch": "a6a0adaefb915d2e"
    },
    "query": [],
    "status": [
@@ -5290,7 +5386,7 @@
     "ctx?"
    ],
    "pins": {
-    "H.v_who_verify": "064aab7c95406fb2"
+    "H.v_who_verify": "f13c65a672ae9573"
    },
    "query": [],
    "status": [
@@ -5329,7 +5425,7 @@
     "dry_run?"
    ],
    "pins": {
-    "H.v_put_bytes": "e159e333cbe00c3f"
+    "H.v_put_bytes": "8fa7061b5e691619"
    },
    "query": [],
    "status": [
@@ -5366,7 +5462,7 @@
     "dry_run?"
    ],
    "pins": {
-    "H.v_edit_node": "421f846f4fce113d"
+    "H.v_edit_node": "a92f5bd19e143f32"
    },
    "query": [],
    "status": [

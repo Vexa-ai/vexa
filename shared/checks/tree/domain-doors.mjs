@@ -89,6 +89,7 @@ export const UNITS = [
   { unit: "flows", kind: "domain", root: null },
   { unit: "gateway", kind: "edge", root: "meetings/gateway" },
   { unit: "brain", kind: "system", root: "brain" },
+  { unit: "brain", kind: "system", root: "broker" },
   { unit: "runtime", kind: "primitive", root: "meetings/runtime" },
   { unit: "extension", kind: "client", root: "meetings/clients/extension" },
   { unit: "slim", kind: "client", root: "meetings/clients/python" },
@@ -109,8 +110,8 @@ export const DOOR_TOKENS = [
   [/(^|_)ADMIN_API(_|$)|(^|_)IDENTITY_API(_|$)/, "identity"],
   [/(^|_)MEETING_API(_|$)|(^|_)MEETINGS_API(_|$)|(^|_)TRANSCRIPTION_SERVICE(_|$)/, "meetings"],
   [/(^|_)AGENT_API(_|$)|(^|_)AGENTS_API(_|$)/, "agent"],
-  // The credential broker (meetings/credential-broker, ADR-0040) is a meetings service whose door keys
-  // carry no service token of their own.
+  // The credential broker (broker/, ADR-0040) as meeting-api calls it: its door keys carry no service
+  // token of their own, and in an install of the meetings it is one of the meetings' services.
   [/(^|_)CONNECTIONS_BROKER(_|$)|(^|_)GIT_STORE_BROKER(_|$)|(^|_)CREDENTIAL_BROKER(_|$)/, "meetings"],
   [/(^|_)FLOWS_API(_|$)/, "flows"],
   [/(^|_)RUNTIME_API(_|$)/, "runtime"],

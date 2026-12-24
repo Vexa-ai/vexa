@@ -46,7 +46,7 @@ What they share:
 | `errors.py` | `BotAccountRefused` and the broker's faults |
 | `ports.py` | `BrokerClient`, `SessionStore`, `AdminOracle`, `VncUpstream`, and `Ports` |
 | `broker_http.py`, `redis_sessions.py`, `admin_http.py`, `vnc_http.py` | the production side of each port |
-| `broker_assertion.py` | the signed header each broker call carries. A verbatim copy of `meetings/shared/contracts/credential-broker.v1/assertion.py`, held to it by a check: never edit it here |
+| `broker_assertion.py` | the signed header each broker call carries. A verbatim copy of `broker/contracts/credential-broker.v1/assertion.py`, held to it by a check: never edit it here |
 | `fakes.py` | the stand-in side of each port; the default of an app that keeps no accounts |
 
 ## Routes

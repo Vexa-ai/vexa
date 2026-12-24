@@ -1,7 +1,7 @@
 {
  "$id": "urn:brain:contract:limits.v1",
  "title": "limits.v1 · the operator's Limits record",
- "$comment": "JSON Schema 2020-12, as shared/checks/gates/contractgoldens reads every contract. One node at the operator's key operator:limits, trusted only when the operator wrote its current revision. Which names the core reads, their floors and which may be raised: README.md and core/api/limits.py NAMES. A name the core does not read is kept and not read.",
+ "$comment": "JSON Schema 2020-12, as shared/checks/gates/contractgoldens reads every contract. One node at the operator's key operator:limits, trusted only when the operator wrote its current revision. Which names the core reads, their floors and which may be raised: README.md and core/api/records/limits.py NAMES. A name the core does not read is kept and not read.",
  "type": "object",
  "required": ["kind", "values"],
  "properties": {

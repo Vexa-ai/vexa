@@ -1,6 +1,6 @@
-"""A tool's expect={field: value} compiles to the core's exact-equality patch entry {path, is} and then a set (pkg/tools.py
+"""A tool's expect={field: value} compiles to the core's exact-equality patch entry {path, is} and then a set (words/tool.py
 checked_set), never to {path, old, new}: that only found old once somewhere in the text, so 4 rows of a 9-row section, "v1" in "v12"
-or a stage name inside another passed, and the set then wrote over the whole field. The fake core (fake.py) refuses as the core does.
+or a stage name inside another passed, and the set then wrote over the whole field. The stand-in brain (fake.py) refuses as the core does.
 
     python3 installer/pkg/tests/expect_is_test.py
 """
@@ -87,7 +87,7 @@ rid = b.add("thing:1", {"kind": "Thing", "name": "t", "text": table, "stage": "o
 
 def edit(args, op=edit_text):
     try:
-        b.apply([fill(dict(op, id=rid, rev=b.records[rid]["rev"]), dict(args, thing=rid))]); return "ok"
+        b.write([fill(dict(op, id=rid, rev=b.records[rid]["rev"]), dict(args, thing=rid))]); return "ok"
     except Refused409:
         return 409
 

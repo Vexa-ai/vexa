@@ -48,7 +48,7 @@
           "path": "meetings/shared/contracts/config.v1/preflight.py"
         },
         {
-          "path": "meetings/credential-broker/src/credential_broker/config_preflight.py"
+          "path": "broker/vexa_broker/config_preflight.py"
         }
       ]
     },
@@ -74,15 +74,15 @@
       "fact": "the credential-broker.v1 assertion signer and verifier (Python)",
       "kind": "file-bytes",
       "enforced": true,
-      "canonical": "meetings/shared/contracts/credential-broker.v1/assertion.py",
+      "canonical": "broker/contracts/credential-broker.v1/assertion.py",
       "how_to_agree": "edit the contract's assertion.py, re-seal nothing (it is not a schema), then copy it VERBATIM over every vendored copy",
       "why": "Every caller of the broker signs this HMAC envelope and the broker verifies it, in separately-built images that may not import each other (P2). The Python side is one file vendored into each; a byte that drifts refuses every call.",
       "sites": [
         {
-          "path": "meetings/shared/contracts/credential-broker.v1/assertion.py"
+          "path": "broker/contracts/credential-broker.v1/assertion.py"
         },
         {
-          "path": "meetings/credential-broker/src/credential_broker/assertion.py"
+          "path": "broker/vexa_broker/door/assertion.py"
         },
         {
           "path": "meetings/meeting-api/vexa_meeting_api/bots/bot_accounts/broker_assertion.py"
@@ -135,13 +135,10 @@
       "library": "vexa_shared.outbound_url",
       "canonical": "meetings/shared/contracts/outbound-url.v1/ssrf.py",
       "how_to_agree": "edit the canonical copy in the contract directory and copy it VERBATIM over every other site",
-      "why": "Several services fetch user- or admin-supplied URLs (meeting-api's webhook guard, identity's checks and the credential broker), in separately-built images that may not import each other (P2). Copies that read a different subset of address notations let one of them reach a private address, so the module is vendored and byte-compared (ADR-0044); its canonical copy lives with the rule, in outbound-url.v1.",
+      "why": "Several services fetch user- or admin-supplied URLs (meeting-api's webhook guard, identity's checks and the credential broker). Copies that read a different subset of address notations let one of them reach a private address, so the module lives once, with the rule, in outbound-url.v1, and the meetings services take it from their shared library. The broker keeps its own check, held to the contract's table of cases by its tests.",
       "sites": [
         {
           "path": "meetings/shared/contracts/outbound-url.v1/ssrf.py"
-        },
-        {
-          "path": "meetings/credential-broker/src/credential_broker/ssrf.py"
         }
       ]
     },
@@ -167,16 +164,16 @@
       "fact": "the claims a credential-broker.v1 assertion binds, in the Python signer and the contract's validator",
       "kind": "set",
       "enforced": true,
-      "canonical": "meetings/shared/contracts/credential-broker.v1/assertion.py — _FIELDS",
+      "canonical": "broker/contracts/credential-broker.v1/assertion.py — _FIELDS",
       "how_to_agree": "a new claim is a contract change: assertion.py (then its vendored copies), validate.mjs and the SignedAssertionVector goldens in one change",
       "why": "The byte comparison holds the three Python copies; the contract's Node validator retypes the claim list. Membership is held here; the ORDER, which the encoding depends on, is held by the signed vectors both re-derive.",
       "sites": [
         {
-          "path": "meetings/shared/contracts/credential-broker.v1/assertion.py",
+          "path": "broker/contracts/credential-broker.v1/assertion.py",
           "pattern": "^_FIELDS = \\(([^)]*)\\)"
         },
         {
-          "path": "meetings/shared/contracts/credential-broker.v1/validate.mjs",
+          "path": "broker/contracts/credential-broker.v1/validate.mjs",
           "pattern": "^const ORDER = \\[([^\\]]*)\\]"
         }
       ]
@@ -198,9 +195,6 @@
         },
         {
           "path": "meetings/meeting-api/vexa_meeting_api/doors/inbound/identity_token.py"
-        },
-        {
-          "path": "meetings/credential-broker/src/credential_broker/identity_token.py"
         }
       ]
     },

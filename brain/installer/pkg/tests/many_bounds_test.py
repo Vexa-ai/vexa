@@ -1,5 +1,5 @@
 """A tool input Field(many=True) is a bounded list: max_items compiles to the array's maxItems, and max and pattern bound each
-item (items.maxLength, items.pattern), as they bound a single string. A plain string takes pattern too. In pkg/tools.py input_schema.
+item (items.maxLength, items.pattern), as they bound a single string. A plain string takes pattern too. In words/tool.py input_schema.
 
     python3 installer/pkg/tests/many_bounds_test.py
 """

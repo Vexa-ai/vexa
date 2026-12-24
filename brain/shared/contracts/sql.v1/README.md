@@ -18,7 +18,10 @@ deploy tool's bookkeeping and is left out. Nothing else in schema public is the 
 - `refuses`: the SQLSTATEs the function's own `RAISE EXCEPTION` lines name (`P0001` when a line names none). A refusal from a
   trigger the function sets off is on the table it writes, under `x-tables`.
 - `writes`: the node, link and fact statements in its body.
-- `sql`: the number of the core/sql file with its live body (the last `CREATE FUNCTION` of that name and argument types).
+- `sql`: the file under core/sql with its live body (the last `CREATE FUNCTION` of that name and argument types).
+
+These lines are read in a function's own body, by a program. What a caller meets can be more: a function it calls refuses, a trigger writes.
+`core/sql/api_may.json` says that, with an example of every call, and `core/tests/loading/api_may.py` checks that it never says less than this.
 
 ## One table
 

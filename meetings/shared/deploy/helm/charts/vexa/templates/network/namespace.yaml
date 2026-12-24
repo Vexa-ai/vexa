@@ -13,7 +13,7 @@ network/workloads.yaml and networkpolicy-credential-broker.yaml add to these):
     gateway, dashboard               from anywhere, on their own port — they are the front doors
     admin-api, mcp, pgbouncer        from the chart's Pods
     meeting-api, runtime             their own policies (named callers only)
-    credential-broker                its own policy (meeting-api, the external flows engine)
+    credential-broker                its own policy (meeting-api)
     the gateway's service door       networkPolicy.flows.peers, with flows.apiUrl set
     postgres                         from the services that hold its credentials: admin-api,
                                      meeting-api, pgbouncer, the migrations Job
@@ -308,7 +308,7 @@ spec:
               runtime.managed: "true"
 ---
 {{- end }}
-{{- if and (include "vexa.credentialBrokerEnabled" .) (not .Values.credentialBroker.networkPolicy.enabled) }}
+{{- if and (include "vexa.credentialBrokerHere" .) (not .Values.credentialBroker.networkPolicy.enabled) }}
 {{- /* the broker's own policy is off: it still answers the chart's Pods */}}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

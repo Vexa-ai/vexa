@@ -114,10 +114,9 @@ additive; a reader that knows only the first three keys reads the body as before
 
 - `identity_token.py` — key loading, the signer, the verifier, the ASGI guard and the install-time
   generator (`python identity_token.py keygen SIGNING PUBLIC`). Standard library plus
-  `cryptography`, and **vendored byte for byte** into `meetings/gateway/vexa_gateway/admission/`,
-  `meetings/meeting-api/vexa_meeting_api/doors/inbound/` and
-  `meetings/credential-broker/src/credential_broker/`; `gate:fact-parity` compares the
-  copies. Edit this one and copy it out.
+  `cryptography`, and **vendored byte for byte** into `meetings/gateway/vexa_gateway/admission/` and
+  `meetings/meeting-api/vexa_meeting_api/doors/inbound/`; `gate:fact-parity` compares the
+  copies. The broker's verifier (`broker/vexa_broker/door/identity_token.py`) reads this form and a second one. Edit this one and copy it out.
 - `identity.schema.json` — the claims, the re-entry header and match vector, the signing-vector shape
   and the refusal-vector shape.
 - `golden/` — two payloads, two signing vectors, the refusal vectors and the re-entry match vectors,

@@ -2,7 +2,7 @@
 # shared/checks/nightly · the nightly review: every done-line that has a check runs, and one scoreboard says,
 # per line, PASS / OPEN (known debt, listed) / NOT BUILT / NO CHECK YET / FAIL. Exit 1 only on a FAIL (a regression), so a red night
 # means something got worse; the OPEN and NOT BUILT rows are the remaining work.
-# Runs on main (or any tree). Stand tests need shared/checks/check's stand (docker); worker_test needs shared/deploy/proofs/workercheck.sh (docker).
+# Runs on main (or any tree). Stand tests need the stand (shared/checks/core_suite.sh, docker); worker_test needs shared/deploy/proofs/workercheck.sh (docker).
 #   shared/checks/nightly            everything
 #   NIGHTLY_SKIP_DOCKER=1 shared/checks/nightly    static and offline lines only (no stand, no image)
 # Writes results/nightly.json (one row per done-line) and results/nightly.txt (the scoreboard).
@@ -20,12 +20,12 @@ o25=$(echo "$s" | grep -c "done 25" ); f25=$(echo "$s" | grep "^FAIL" | grep -c 
 [ $f25 -gt 0 ] && put 25 FAIL "$f25 core module(s) grew or newly passed 600 lines" || { [ $o25 -gt 0 ] && put 25 OPEN "$o25 core module(s) still over 600 lines" || put 25 PASS "no core module over 600 lines"; }
 
 # 5 (offline part): the worker's gate against the stand-in core
-ok=1; for t in worker_identity worker_chain worker_idle worker_own_identity; do python3 core/tests/states/${t}_test.py >/dev/null 2>&1 || ok=0; done
-[ $ok = 1 ] && put 5 PASS "offline: the worker's stand-in tests pass" || put 5 FAIL "offline: a worker stand-in test failed"
+python3 core/tests/api/run.py runs/ >/dev/null 2>&1 && put 5 PASS "offline: the worker's stand-in tests pass" || put 5 FAIL "offline: a worker stand-in test failed"
 
 if [ -z "${NIGHTLY_SKIP_DOCKER:-}" ]; then
   # 7 (78), 5 / 20 / 21 / 1 (79): the stand, fresh databases
-  CHECK_ONLY="78 79" shared/checks/check > results/nightly-stand.out 2>&1
+  rm -f results/check-78_install_landing.json results/check-79_setup_conformance.json   # last night's answer is not this one's
+  { shared/checks/gates/seal check && CHECK_ONLY="78 79" shared/checks/core_suite.sh; } > results/nightly-stand.out 2>&1
   j() { python3 -c "import json,sys;d=json.load(open('results/check-$1.json'));print(d['pass'])" 2>/dev/null; }
   [ "$(j 78_install_landing)" = True ] && put 7 PASS "78_install_landing" || put 7 FAIL "78_install_landing did not pass (results/nightly-stand.out)"
   r79=$(j 79_setup_conformance)

@@ -1,4 +1,4 @@
-"""installer/pkg/release.py: a released copy of the installer, with no git history, installs the packages released with it or packages that
+"""installer/pkg/released_copy.py: a released copy of the installer, with no git history, installs the packages released with it or packages that
 stand outside it, and only while its own files are the released ones. Run: python3 installer/pkg/tests/release_test.py"""
 import json
 import os
@@ -11,19 +11,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 INSTALLER = os.path.join(HERE, "..", "..")
 failed = 0
 
-# runs inside the copy: the boundary's verdict on a package folder, what the plan's cache key reads, and whether a brain runs a feature
+# runs inside the copy: whether it may write, and what it says a release was made from
 ASK = """
 import json, sys
-from pkg import __main__ as pkg, hot, livecore, plancache, source
-try: source.packages_only([sys.argv[1], hot.HERE]); said = ""
-except source.NotMain as e: said = str(e)
-class Brain:
-    def read(self, key): return None
-    def sid(self, key): return key
-fact = pkg.install_fact(None, Brain(), [sys.argv[1].rpartition("/")[0]], "one", {"package": "One", "version": "1.0.0", "digest": "d"})
-livecore.LIVE.update(origin="https://brain.example.com", build=sys.argv[2])
-print(json.dumps({"said": said, "tree": hot.tree_state(sys.argv[1], fetch=False), "head": plancache.head_of(sys.argv[1]), "fact": fact.get("op", fact),
-                  "runs": livecore.runs("api/feature.py", "def feature(")}))
+from pkg.install import boundary
+from pkg.install.source import INSTALLER, source_of
+try: boundary.packages_only([sys.argv[1], INSTALLER]); out = {"said": "", "source": source_of(sys.argv[1])}
+except boundary.NotMain as e: out = {"said": str(e)}
+print(json.dumps(out))
 """
 
 
@@ -45,7 +40,7 @@ with tempfile.TemporaryDirectory() as d:
     for folder in (packages, shipped, other):
         os.makedirs(os.path.join(folder, "1_one"))
         with open(os.path.join(folder, "1_one", "package.py"), "w") as f:
-            f.write("x = 1\n")
+            f.write('package = Package("One", "1.0.0")\n')
     bare = os.path.join(d, "bin")                          # a PATH with no git on it
     os.makedirs(bare)
 
@@ -56,24 +51,20 @@ with tempfile.TemporaryDirectory() as d:
             env["PATH"] = path
         return subprocess.run([sys.executable, *args], cwd=os.path.join(brain, "installer"), env=env, capture_output=True, text=True)
 
-    def ask(folder=one, build="v1", **kw):
-        done = run("-c", ASK, folder, build, **kw)
-        return json.loads(done.stdout) if done.returncode == 0 else {"said": done.stderr, "runs": None}
+    def ask(folder=one, **kw):
+        done = run("-c", ASK, folder, **kw)
+        return json.loads(done.stdout) if done.returncode == 0 else {"said": done.stderr}
 
     got = ask()
     check("no git and no list: refused", "no release.json" in got["said"], got)
-    done = run("-m", "pkg.release", "v1")
+    done = run("-m", "pkg.released_copy", "v1")
     check("the list is written", done.returncode == 0 and os.path.exists(os.path.join(brain, "release.json")), done.stderr)
     for words, path in (("outside a work tree", None), ("git not installed", bare)):
         got = ask(path=path)
-        check(words + ": installs, with no commit to name", got["said"] == "" and got["tree"] == {"git": False} and got["head"] == "", got)
-        check(words + ": the install's fact is written, its commit left empty", got["fact"].get("op") == "fact" and got["fact"]["body"]["commit"] == ""
-              and got["fact"]["body"]["version"] == "1.0.0" and got["fact"]["source"].startswith("git:nogit:"), got.get("fact"))
-        check(words + ": the brain of this very build runs what this core holds", got["runs"] is True, got)
-        check(words + ": a brain of another build, or of none, is not said to", ask(build="v2", path=path)["runs"] is False
-              and ask(build="", path=path)["runs"] is False)
+        check(words + ": installs, with no commit to name, under the build it was released as", got["said"] == ""
+              and (got["source"]["commit"], got["source"]["patch_sha256"], got["source"]["installer"]) == (None, None, "v1"), got)
     with open(os.path.join(one, "package.py"), "a") as f:
-        f.write("y = 2\n")
+        f.write("# changed\n")
     check("a package changed: installs", ask()["said"] == "")
     check("a folder outside the packages folder: refused", "outside the packages folder" in ask(folder=d)["said"])
     inside = os.path.join(brain, "core")
@@ -86,18 +77,18 @@ with tempfile.TemporaryDirectory() as d:
     for words, path in (("outside a work tree", None), ("git not installed", bare)):
         check(words + ": the tree's own packages folder installs", ask(path=path, **mine)["said"] == "")
     with open(os.path.join(shipped, "1_one", "package.py"), "a") as f:
-        f.write("y = 2\n")
+        f.write("# changed\n")
     check("a package of the tree changed: refused by name", "packages/1_one/package.py" in ask(**mine)["said"])
     os.rename(shipped, os.path.join(d, "kept"))
     os.symlink(os.path.join("shared", "packages"), shipped)
     check("the tree's own packages folder made a link: refused", "differ from the release" in ask(**mine)["said"])
-    done = run("-m", "pkg.release", "v1")
+    done = run("-m", "pkg.released_copy", "v1")
     check("and released as a link to another folder inside: refused", done.returncode == 0 and "outside the released tree" in ask(**mine)["said"])
     os.remove(shipped)
     os.rename(os.path.join(d, "kept"), shipped)
     with open(os.path.join(shipped, "1_one", "package.py"), "w") as f:
-        f.write("x = 1\n")
-    check("and put back: installs", run("-m", "pkg.release", "v1").returncode == 0 and ask(**mine)["said"] == "")
+        f.write('package = Package("One", "1.0.0")\n')
+    check("and put back: installs", run("-m", "pkg.released_copy", "v1").returncode == 0 and ask(**mine)["said"] == "")
     check("a packages folder that holds the tree: refused", "PKG_PACKAGES" in ask(packages=d)["said"])
 
     feature = os.path.join(brain, "core", "api", "feature.py")
@@ -124,7 +115,7 @@ with tempfile.TemporaryDirectory() as d:
 
     g = lambda *a: subprocess.run(["git", "-C", brain, "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True, capture_output=True)
     g("init", "-q", "-b", "main")
-    done = run("-m", "pkg.release", "v1")
+    done = run("-m", "pkg.released_copy", "v1")
     check("in a git work tree no list is written", done.returncode != 0 and "git work tree" in done.stderr, done.stderr)
     check("and a list there does not stand in for its history", ask()["said"].startswith("git "), ask())
 

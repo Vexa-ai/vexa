@@ -1,12 +1,12 @@
-"""view_older_any_test.py · a View's read-time compares, older(...) and any(...) (pkg/view.py), compiled to $older and $any and
-answered by the reference reader (pkg/viewread.py) at a fixed now. The cases below are the contract of pkg/README.md ("A View's
+"""view_older_any_test.py · a View's read-time compares, older(...) and any(...) (words/view.py), compiled to $older and $any and
+answered by the reference reader (doubles/page_reader.py) at a fixed now. The cases below are the contract of pkg/README.md ("A View's
 read"): the Shell's own reader answers each of them the same. Neutral fixtures only: a Box with Parts linked to it.
 Run from brain/: python3 installer/pkg/tests/view_older_any_test.py"""
 import ast, os, sys
 BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 sys.path[:0] = [os.path.join(BRAIN, "installer"), os.path.join(BRAIN, "core", "api")]
 from pkg.view import projection
-from pkg.viewread import read, seconds
+from doubles.page_reader import read, seconds
 from pkg.load import Refused
 
 failed = 0

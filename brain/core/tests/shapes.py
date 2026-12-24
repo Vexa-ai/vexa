@@ -1,7 +1,6 @@
-"""The statements the application sends for a gated read and a gated list. The access check is never in the statement's own
-text: it is one call to an owner-rights function (core/sql/05-access.sql), and the caller comes from the transaction setting.
-These are A9b's way (a) statements, on uuid ids. Stage B (the API) owns them; they live here so the tests and the speed guard
-use the same text."""
+"""Statements shaped like a gated read and a gated list. The access check is never in a statement's own text: it is a call to an
+owner-rights function (core/sql/access/who-sees.sql), and the caller comes from the transaction setting. Tests in access/ and speed/
+take them from here, so the access tests and the speed tests measure the same text."""
 # read one node with its 50 newest facts, its plain links to nodes the caller may see, and whether the caller may change it
 READ = """
 SELECT v.id, v.body, v.rev, v.by,

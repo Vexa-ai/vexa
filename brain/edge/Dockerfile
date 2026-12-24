@@ -1,7 +1,8 @@
 # edge/Dockerfile · brain-edge: Caddy 2.11.9 with its standard modules, compiled here, on Alpine.
 #   docker build -f edge/Dockerfile -t brain-edge:<label> edge
-# Compiled from its released source with Go, golang.org/x/net and klauspost/compress pinned to current versions. When a Caddy
-# release carries these versions, this file goes back to the publisher's image with the file capability taken off its binary.
+# Compiled from its released source with Go, golang.org/x/net and klauspost/compress pinned to current versions, and with our
+# configuration in it: one digest names both the program and its rules. When a Caddy release carries
+# these versions, this file goes back to the publisher's image with the file capability taken off its binary.
 FROM golang:1.27.5-alpine3.25@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS caddy
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-trimpath
 WORKDIR /caddy
@@ -27,9 +28,19 @@ RUN apk upgrade --no-cache \
  && mkdir -p /config/caddy /data/caddy /etc/caddy /srv && chmod 1777 /config/caddy /data/caddy
 # No file capability on the binary: the chart runs it with no privileges, and a binary that asks for one would not start.
 COPY --from=caddy /usr/bin/caddy /usr/bin/caddy
-ENV XDG_CONFIG_HOME=/config XDG_DATA_HOME=/data
+COPY Caddyfile /etc/caddy/Caddyfile
+COPY hosts/*.caddy /etc/caddy/hosts/
+# The eight forms the three switches give are checked here, so an image with a wrong rule is never made.
+RUN export EDGE_HOST=brain.example.test EDGE_CORE=core:8080 EDGE_BROKER=broker:8100 XDG_DATA_HOME=/tmp/check XDG_CONFIG_HOME=/tmp/check; \
+    for confirm in on off; do for published in on off; do for connections in on off; do \
+      EDGE_CONFIRM=$confirm EDGE_PUBLISHED=$published EDGE_CONNECTIONS=$connections \
+        caddy validate --adapter caddyfile --config /etc/caddy/Caddyfile || exit 1; \
+    done; done; done; rm -rf /tmp/check
+# Certificates are state: the deployment mounts a volume at /data. Nothing else is written.
+ENV XDG_DATA_HOME=/data XDG_CONFIG_HOME=/tmp/config
 WORKDIR /srv
-EXPOSE 80 443
-# The user the chart runs it as; the chart's ports are above 1024, so it needs no privilege.
+EXPOSE 8080 8443
+# The user the chart runs it as; both ports are above 1024, so it needs no privilege.
 USER 10001:10001
-CMD ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
+# --watch: a deployment may lay the same files over /etc/caddy; a change there is taken without a restart, and open requests go on.
+CMD ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile", "--watch"]

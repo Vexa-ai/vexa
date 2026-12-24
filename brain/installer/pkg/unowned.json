@@ -4,9 +4,7 @@
   "kind Charge",
   "kind Credit",
   "kind Invoice",
-  "kind WelcomeTaken",
-  "record billing:table/bot-run",
-  "record ledger:readers"
+  "kind WelcomeTaken"
  ],
  "calendar": [
   "connection google-calendar",
@@ -15,8 +13,7 @@
   "kind PlannedJoin",
   "kind Watch",
   "kind WatchChannel",
-  "link code 120",
-  "record connectors:mapping/events"
+  "link code 120"
  ],
  "meetings": [
   "kind PlannedJoin"

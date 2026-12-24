@@ -65,6 +65,7 @@ env:
     vexaai/vexa-credential-broker
     vexaai/vexa-bot
     vexaai/vexa-lite
+    vexaai/vexa-brain
   # ── where the legs that RUN our images pull them from (#715) ────────────────────────────────
   # A full validate is ~150 Docker Hub reads against a measured 200/hour account ceiling
   # (docker-ratelimit-source: vexaai, ratelimit-limit: 200;w=3600), and the run-the-images legs
@@ -493,9 +494,10 @@ jobs:
               vexaai/vexa-dashboard)
                 probe "$ref" node -e "['server.js','scripts/signin-link.mjs'].forEach(f=>require('fs').accessSync('/app/'+f))" ;;
               # The broker and its vendored contract signer import, and the image runs unprivileged.
-              vexaai/vexa-credential-broker) probe "$ref" python -c "import os, credential_broker.app, credential_broker.store, credential_broker.assertion; assert os.getuid() != 0" ;;
+              vexaai/vexa-credential-broker) probe "$ref" python -c "import os, vexa_broker.app, vexa_broker.store, vexa_broker.door.assertion; assert os.getuid() != 0" ;;
               vexaai/vexa-bot)          probe "$ref" bash -c 'test -x /app/entrypoint.sh && test -f /app/browser-utils.global.js' ;;
               vexaai/vexa-lite)         probe "$ref" bash -c 'test -f /etc/supervisor/conf.d/vexa.conf && test -x /entrypoint.sh' ;;
+              vexaai/vexa-brain)        probe "$ref" python -B -c "import os, core.api.server.app; assert os.getuid() != 0" ;;
               *)
                 echo "::error title=image-identity::no identity assertion for $img — every image in ALL_IMAGES must state what proves its contents match its name"
                 exit 1
@@ -1088,8 +1090,9 @@ jobs:
               vexaai/vexa-dashboard)
                 probe "$ref" node -e "['server.js','scripts/signin-link.mjs'].forEach(f=>require('fs').accessSync('/app/'+f))" ;;
               # The broker and its vendored contract signer import, and the image runs unprivileged.
-              vexaai/vexa-credential-broker) probe "$ref" python -c "import os, credential_broker.app, credential_broker.store, credential_broker.assertion; assert os.getuid() != 0" ;;
+              vexaai/vexa-credential-broker) probe "$ref" python -c "import os, vexa_broker.app, vexa_broker.store, vexa_broker.door.assertion; assert os.getuid() != 0" ;;
               vexaai/vexa-lite)         probe "$ref" bash -c 'test -f /etc/supervisor/conf.d/vexa.conf && test -x /entrypoint.sh' ;;
+              vexaai/vexa-brain)        probe "$ref" python -B -c "import os, core.api.server.app; assert os.getuid() != 0" ;;
               *)
                 echo "::error title=validate-arm64::no identity assertion for $img — every matrix image must state what proves its contents match its name"
                 exit 1

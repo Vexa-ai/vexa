@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """shared/checks/gates/coremin · the core is minimal: the core names no package, no package's record kind
-and no product. No database, no docker; runs from the repository root, next to codegate and sqlguard in shared/checks/check.
+and no product. No database, no docker; runs from the repository root, next to codegate and schema_steps.sh in shared/checks/check.
 
 The denylist is derived, never typed, except the product words (PRODUCT below, a typed list):
   * every package's name: Package('<Name>', ...) in packages/*/package.py and $PKG_PACKAGES/*/package.py (the live ones) and "name" in packages/*/package.json, matched as
@@ -12,10 +12,10 @@ The denylist is derived, never typed, except the product words (PRODUCT below, a
 A word matches as a whole identifier, or a whole word inside a string literal. Comments (and docstrings, README text) count
 too and are reported apart from code.
 
-Scope: core/api/*.py (not *_test.py), core/sql, shared/deploy/migrations, and every file of the core seal set (core.seal.json) except
-tests, goldens are kept; the gate's own word lists (this file, shared/checks/seals/coremin.json, shared/checks/seals/words.json) are not read.
+Scope: core/api (every folder of it), core/sql with its steps, and every file of the core seal set (core.seal.json) except
+tests, goldens are kept; the gate's own word lists (this file, shared/checks/settings/coremin.json, shared/checks/seals/words.json) are not read.
 
-shared/checks/seals/coremin.json:
+shared/checks/settings/coremin.json:
   allow   [{word, why[, files][, comments_only]}]: a word that is the core's own (its own schema needs it) and only collides
           with a package's; one reason per entry; files (prefixes) narrows it; comments_only: only where it is prose (an English
           verb or noun at a sentence's start, not the kind); shape: a regular expression the line must match (the HTTP header
@@ -31,7 +31,7 @@ shared/checks/seals/coremin.json:
 import ast, fnmatch, glob, io, json, os, re, sys, tempfile, tokenize
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
-CONFIG = "shared/checks/seals/coremin.json"
+CONFIG = "shared/checks/settings/coremin.json"
 SELF = ("shared/checks/gates/coremin", CONFIG, "shared/checks/seals/words.json")
 BRANDS = ["Vexa", "Gmail", "Google", "Stripe", "PostHog", "Slack", "Zoom"]            # any case, also a snake/kebab part
 NOUNS = ["Meet", "Teams", "Calendar", "Transcript", "Meeting", "Deal", "Company", "Person"]   # capitalized, as a kind
@@ -114,15 +114,14 @@ def canon(words, hit):
 # ---- the scope --------------------------------------------------------------------------------------------------------------------
 def is_test(rel):
     b = os.path.basename(rel)
-    return b.endswith("_test.py") or b.startswith("test_") or "/tests/" in "/" + rel
+    return b.endswith("_test.py") or "/tests/" in "/" + rel or b.startswith("test_") and not rel.startswith("core/api/")
 
 
 def scope(root, cfg=None):
     files = set()
-    files |= {os.path.relpath(f, root) for f in glob.glob(os.path.join(root, "core", "api", "*.py"))}
-    for d in ("core/sql", "shared/deploy/migrations"):
-        for dp, dn, fn in os.walk(os.path.join(root, d)):
-            files |= {os.path.relpath(os.path.join(dp, f), root) for f in fn}
+    files |= {os.path.relpath(f, root) for f in glob.glob(os.path.join(root, "core", "api", "**", "*.py"), recursive=True)}
+    for dp, dn, fn in os.walk(os.path.join(root, "core", "sql")):
+        files |= {os.path.relpath(os.path.join(dp, f), root) for f in fn}
     try: files |= set(json.load(open(os.path.join(root, "shared", "checks", "seals", "core.seal.json"))).get("files", {}))
     except (OSError, ValueError): pass
     out = [o["path"] for o in (cfg or {}).get("outside", [])]
@@ -267,16 +266,16 @@ def self_test():
             os.makedirs(os.path.dirname(os.path.join(d, rel)), exist_ok=True); open(os.path.join(d, rel), "w").write(text)
         w("live/acme/package.py", "from brainapp import Node, Package\nclass Widget(Node):\n    pass\npackage = Package('Acme', '0.1.0')\n")
         w("core/api/plain.py", "def f(node):\n    return node.get('kind')\n")
-        w("core/sql/01-x.sql", "CREATE TABLE t (id int); -- a plain table\n")
+        w("core/sql/records/x.sql", "CREATE TABLE t (id int); -- a plain table\n")
         if judge(d, {})[2]: fails.append("a clean fixture core is red")
         w("core/api/leak.py", "def f(node):\n    # the Acme case\n    return node.get('kind') == 'Widget'\n")
         red = judge(d, {})[2]
         got = {(h[0], h[1], h[2], h[3]) for h, _ in red}
         if ("core/api/leak.py", 3, "Widget", False) not in got: fails.append("a planted kind in code is not red")
         if ("core/api/leak.py", 2, "Acme", True) not in got: fails.append("a planted package name in a comment is not red")
-        w("core/sql/02-y.sql", "SELECT 'Stripe' AS s; -- the vexa account\n")
+        w("core/sql/records/y.sql", "SELECT 'Stripe' AS s; -- the vexa account\n")
         got = {(h[0], h[2], h[3]) for h, _ in judge(d, {})[2]}
-        if ("core/sql/02-y.sql", "Stripe", False) not in got or ("core/sql/02-y.sql", "Vexa", True) not in got:
+        if ("core/sql/records/y.sql", "Stripe", False) not in got or ("core/sql/records/y.sql", "Vexa", True) not in got:
             fails.append("a product word in SQL (code and comment) is not red")
         w("live/2_gizmos/package.py", "from pkg import Node, Package\nfrom base import Named\nclass Gizmo(Named):\n    pass\npackage = Package('Gizmos', '0.1.0')\n")
         w("live/0_base/package.py", "from pkg import Node\nclass Named(Node):\n    pass\n")
@@ -285,9 +284,9 @@ def self_test():
         if ("core/api/live.py", "Gizmo", False) not in got or ("core/api/live.py", "Gizmos", True) not in got:
             fails.append("a live package's (PKG_PACKAGES) kind, through an imported base, or its name is not red")
         os.remove(os.path.join(d, "core/api/live.py"))
-        if judge(d, {"leaks": {"core/api/leak.py": {"Widget": 1, "Acme": 1}, "core/sql/02-y.sql": {"Stripe": 1, "Vexa": 1}}})[2]:
+        if judge(d, {"leaks": {"core/api/leak.py": {"Widget": 1, "Acme": 1}, "core/sql/records/y.sql": {"Stripe": 1, "Vexa": 1}}})[2]:
             fails.append("frozen leaks at their counts are red")
-        if not judge(d, {"leaks": {"core/api/leak.py": {"Widget": 2, "Acme": 1}, "core/sql/02-y.sql": {"Stripe": 1, "Vexa": 1}}})[2]:
+        if not judge(d, {"leaks": {"core/api/leak.py": {"Widget": 2, "Acme": 1}, "core/sql/records/y.sql": {"Stripe": 1, "Vexa": 1}}})[2]:
             fails.append("a frozen count above the leaks is not red (it must be lowered)")
     try: real = json.load(open(P(CONFIG)))
     except OSError: real = {}

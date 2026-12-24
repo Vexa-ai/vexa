@@ -1,0 +1,62 @@
+# What `check` runs, in this order.   name | when | needs | command, run from brain/
+#   when:   fast needs no database and no Docker; full needs a throwaway database; release starts the image too
+#   needs:  tools this machine must have, or the line is "not run": `core` is the Python packages of core/api/requirements.txt, `python:x`
+#           a module of the python3 that runs
+# The indented line below each says what it means when it is red; `check` prints it under FAIL.
+
+seal | fast | - | shared/checks/gates/seal check
+    a byte of the closed core, the served API, its sealed contract or the product-word baseline differs from the seal
+
+# the contracts, against their examples and the code
+contract goldens | fast | core | shared/checks/gates/contractgoldens
+    a golden of a data contract (shared/contracts) does not get the verdict it names, or a checker, a tool step, a stream call or a link name disagrees with its schema
+guard contract | fast | core | python3 shared/contracts/guard.v1/validate.py --tables
+    a door id of shared/contracts/guard.v1 is not one brain-api serves, or default.json or a golden does not get its verdict (shared/contracts/guard.v1/validate.py --tables)
+contract code | fast | - | shared/checks/gates/contractcode
+    sql.v1 or record.v1 differs from core/sql and schema.seal.json (shared/checks/gates/contractcode)
+
+# the core's process, with stand-ins for the database and the broker
+op tree | fast | core | python3 core/tests/api/language/test_value_op_tree.py
+    an op, the nesting, the always-on guard (64 nodes, 8 deep) or an existing value form written as ops disagrees (core/api/language/ops)
+when op tree | fast | core | python3 core/tests/api/language/test_when_op_tree.py
+    an op-tree condition disagrees with the comparison it stands for, the guard, or a path reader (core/api/language/when.py)
+one clock | fast | core | python3 core/tests/api/language/test_one_clock.py
+    epoch(x) is not the language's epoch as a whole number, or one run writes two times
+api tests | fast | core | python3 core/tests/api/run.py
+    a test of core/api that needs no database failed: each is named with its last lines (core/tests/api/run.py <part of its path> runs it alone)
+
+# the installer, the chart and the Edge
+release | fast | core | python3 installer/pkg/tests/release_test.py
+    a released copy did not install without git, or one changed since it was released did (installer/pkg/tests/release_test.py)
+installer | full | core | python3 installer/run_tests.py
+    a test of the installer or of an open package failed: each is named with its last lines (installer/run_tests.py <part of its name> runs it alone)
+chart | fast | helm | python3 shared/deploy/proofs/rendered_chart.py
+    the chart renders something other than shared/deploy/proofs/rendered_chart.py names
+edge | fast | caddy | edge/tests/run.sh
+    a request is not answered by whom edge/tests/cases.json says
+
+# the gates
+codegate self-test | fast | core | python3 core/tests/unit_codegate_test.py
+    the one allowed signal use is red, or another use passes (core/tests/unit_codegate_test.py)
+codegate | fast | - | shared/checks/gates/codegate
+    core/api runs or loads code it did not ship
+quality self-test | fast | - | shared/checks/gates/quality self-test
+    the ratchet's judge is broken (shared/checks/gates/quality self-test)
+quality | fast | python:ruff python:mypy python:bandit python:radon | shared/checks/gates/quality check
+    a change adds a lint, type, security or complexity finding or a suppression comment (shared/checks/gates/quality check; freeze only lowers)
+coremin self-test | fast | - | shared/checks/gates/coremin --self-test
+    a planted package name or kind was not red (shared/checks/gates/coremin --self-test)
+coremin | fast | - | shared/checks/gates/coremin
+    the core names a package, a package's kind or a product word (file:line above; shared/checks/settings/coremin.json)
+schema steps | fast | - | shared/checks/gates/schema_steps.sh
+    core/sql changed without a step, or the ledger of steps has a hole (core/sql/steps/README.md)
+pkgkeys | fast | - | shared/checks/gates/pkgkeys
+    the core reads a fixed key a package may write
+
+# a throwaway PostgreSQL 17
+core suite | full | core docker | shared/checks/core_suite.sh
+    a test of core/tests that needs a database (core/tests/runner/tests names them) failed on a fresh one, or one listed in shared/checks/settings/red.json passed
+
+# the image
+image starts | release | docker | shared/deploy/proofs/imagecheck.sh
+    the image does not install an empty database, its schema differs from schema.seal.json, or the API is not ready on it

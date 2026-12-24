@@ -320,8 +320,8 @@ How many abilities each area has. The full list, with settings and guides, is on
 | API and integrations | 20 | 0 |
 | Users and access | 11 | 1 |
 | Dashboard, extension and desktop | 12 | 0 |
-| Brain | 0 | 26 |
-| Installing and running | 17 | 0 |
+| Brain | 0 | 30 |
+| Installing and running | 17 | 1 |
 
 <!-- capabilities:end -->
 

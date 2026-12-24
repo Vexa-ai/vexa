@@ -49,9 +49,13 @@ spec:
         {{- $pool := ternary .Values.pooler.apiPool .Values.api.pool (eq (include "brain.viaPooler" .) "true") }}
         - {name: BRAIN_POOL_MIN, value: "{{ $pool.min }}"}
         - {name: BRAIN_POOL_MAX, value: "{{ $pool.max }}"}
+        {{- if ne (toString .Values.api.streamReaders) "" }}
+        {{- if not (regexMatch "^[0-9]{1,4}$" (toString .Values.api.streamReaders)) }}{{ fail "api.streamReaders: a whole number, 0-9999" }}{{ end }}
+        - {name: BRAIN_STREAM_READERS, value: {{ .Values.api.streamReaders | toString | quote }}}
+        {{- end }}
         - {name: BRAIN_PUBKEY, value: /keys/pub/{{ .Values.secrets.signerPub.key }}}
         {{- if $pk }}
-        - {name: BRAIN_PERSON_KEYS, value: /keys/persons}   # the person-key registry (core/api/doors.py): <person id>.pub files, public halves only
+        - {name: BRAIN_PERSON_KEYS, value: /keys/persons}   # the person-key registry (core/api/records/signed.py): <person id>.pub files, public halves only
         {{- end }}
         {{- if not .Values.migrate.enabled }}{{ $_ := required "api.operator: with migrate off the operator exists already, name its id" (include "brain.operator" .) }}{{ end }}
         {{- with (include "brain.operator" .) }}
@@ -68,7 +72,7 @@ spec:
           valueFrom: {secretKeyRef: {name: {{ required "secrets.appDsn.name" .Values.secrets.appDsn.name }}, key: {{ .Values.secrets.appDsn.key }}}}
           {{- end }}
         {{- if include "brain.listenDirect" . }}
-        - name: BRAIN_LISTEN_DSN   # pool-leader B: the change listener and the worker's session lock on a direct connection (core/api/listen.py)
+        - name: BRAIN_LISTEN_DSN   # pool-leader B: the change listener and the worker's session lock on a direct connection (core/api/records/listener.py)
           valueFrom: {secretKeyRef: {name: {{ required "secrets.appDsn.name" .Values.secrets.appDsn.name }}, key: {{ .Values.secrets.appDsn.key }}}}
         - {name: BRAIN_LISTEN_SSLROOTCERT, value: /keys/dbca/{{ .Values.secrets.dbCa.key }}}
         {{- end }}
@@ -82,11 +86,11 @@ spec:
         {{- end }}
         {{- with .Values.api.mcpSsePollS }}
         {{- if not (regexMatch "^[1-9][0-9]{0,3}$" (toString .)) }}{{ fail "api.mcpSsePollS: whole seconds, 1-9999" }}{{ end }}
-        - {name: MCP_SSE_POLL_S, value: {{ . | toString | quote }}}   # seconds between tool-list rebuilds per open GET /mcp stream (core/api/mcp.py sse)
+        - {name: MCP_SSE_POLL_S, value: {{ . | toString | quote }}}   # seconds between tool-list rebuilds per open GET /mcp stream (core/api/mcp/live_sessions.py sse)
         {{- end }}
         {{- with .Values.api.panelConnectSrc }}
         {{- if not (regexMatch "^wss://[a-z0-9.-]+(:[0-9]{1,5})?( wss://[a-z0-9.-]+(:[0-9]{1,5})?)*$" (toString .)) }}{{ fail "api.panelConnectSrc: space-separated wss://<host>[:port] origins, nothing else" }}{{ end }}
-        - {name: BRAIN_PANEL_CONNECT_SRC, value: {{ . | quote }}}   # chart 0.2.20: extra connect-src origins of the panel page (core/api/server.py PANEL_CONNECT_SRC)
+        - {name: BRAIN_PANEL_CONNECT_SRC, value: {{ . | quote }}}   # chart 0.2.20: extra connect-src origins of the panel page (core/api/server/web_paths.py PANEL_CONNECT_SRC)
         {{- end }}
         {{- with .Values.api.deleteDelaySeconds }}
         {{- $d := ternary (toString (int64 .)) (toString .) (kindIs "float64" .) }}   {{- /* an unquoted YAML number arrives as a float; 1000000 and up would print as 1e+06 */}}
@@ -121,7 +125,7 @@ spec:
         - {name: BRAIN_SESSION_SECONDS, value: {{ $g.sessionSeconds | quote }}}
         {{- with $g.open }}
         {{- if not (has (toString .) (list "0" "invited" "1")) }}{{ fail "googleSignin.open: \"0\", \"invited\" or \"1\"" }}{{ end }}
-        - {name: BRAIN_OPEN_SIGNIN, value: {{ . | toString | quote }}}   # core/api/signin.py configure: open sign-in mode (off by default)
+        - {name: BRAIN_OPEN_SIGNIN, value: {{ . | toString | quote }}}   # core/api/signin/config.py configure: open sign-in mode (off by default)
         {{- end }}
         {{- with $g.providers }}
         {{- $ps := list }}
@@ -134,15 +138,15 @@ spec:
         {{- with .scope }}{{ $_ := set $p "scope" . }}{{ end }}
         {{- $ps = append $ps $p }}
         {{- end }}
-        - {name: BRAIN_SIGNIN_PROVIDERS, value: {{ $ps | toJson | quote }}}   # core/api/provider.py added: it checks every field and refuses the start
+        - {name: BRAIN_SIGNIN_PROVIDERS, value: {{ $ps | toJson | quote }}}   # core/api/signin/provider.py added: it checks every field and refuses the start
         {{- end }}
         {{- end }}
         {{- if .Values.broker.enabled }}
-        # the core stands in for the signed-in person at the broker (core/api/connections.py): its human and sensors keys only
+        # the core stands in for the signed-in person at the broker (core/api/connections/calls.py): its human and sensors keys only
         - {name: BRAIN_BROKER, value: "http://{{ include "brain.fullname" . }}-broker:8100"}
         - {name: BRAIN_BROKER_HUMAN_KEY_FILE, value: /keys/broker/human.key}
         - {name: BRAIN_BROKER_SENSORS_KEY_FILE, value: /keys/broker/sensors.key}
-        # the core's own broker.v1 requests (core/api/worker.py signed: POST <BRAIN_BROKER_URL>/request, signed with the key file in
+        # the core's own broker.v1 requests (core/api/connections/broker.py signed: POST <BRAIN_BROKER_URL>/request, signed with the key file in
         # BRAIN_BROKER_SIGNING_KEY; without it the core answers "no broker signing key")
         - {name: BRAIN_BROKER_URL, value: "http://{{ include "brain.fullname" . }}-broker:8100"}
         {{- end }}

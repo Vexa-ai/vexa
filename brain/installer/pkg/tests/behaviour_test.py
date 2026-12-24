@@ -1,6 +1,6 @@
 """python3 installer/pkg/tests/behaviour_test.py · Flows, keys, Connections and Automations, end to end, with no brain.
 
-Feed (installer/pkg/tests/packages/1_feed) is installed on Base in a fake brain: a Type on a Flow, made from outside with its key; a
+Feed (installer/pkg/tests/packages/feed) is put in force on Base in the stand-in brain: a Type on a Flow, made from outside with its key; a
 Connection; a Mapping; and the automations that map its events. Each compiled part is checked against its sealed contract, then
 everything the compiler must refuse is tried.
 """
@@ -17,14 +17,13 @@ import jsonschema
 from pkg.compiler import compile_package
 from pkg.connections import DEFAULT_TIER
 from pkg.disk import from_disk
-from pkg.install import plan
 from pkg.load import Refused
-from fake import FakeBrain
+from in_memory import brain_with, changed, look, put, records
 
 SOURCES = from_disk(PACKAGES, SAMPLES)
 CONTRACTS = os.path.join(OPEN, "shared", "contracts")
-sys.path.insert(0, os.path.join(OPEN, "core", "api"))
-import automations as core                                                     # the core's own checker
+sys.path.append(OPEN)
+from core.api.language import check as core                                                     # the core's own checker
 
 failures = 0
 
@@ -301,201 +300,31 @@ check("Tool: an edit that replaces a whole body is refused; set, unset or patch 
       and not refused_calls([{"op": "edit", "id": {"$open": "id"}, "rev": {"$open": "rev"}, "unset": ["x"]}], set()))
 
 
-# ── Install: a dry-run plan against the fake brain ────────────────────────────────────────────────────────────────────────
+# ── In force: the release on the stand-in brain ──────────────────────────────────────────────────────────────────────────
 
-EVERYONE = "00000000-0000-0000-0000-000000000001"
-brain = FakeBrain()
-for name in ("base", "shell"):
-    brain.apply(plan(name, SOURCES(name), brain, deps=SOURCES)["ops"])
-dry = plan("feed", SOURCES("feed"), brain, deps=SOURCES)
-created = dry["report"]["created"]
-check("Plan: Feed creates its Type, Kind, Setup, Collection, Connection, Mapping, automations and identity, and no held tool",
+IDENTITY = "automation-identity:@seed:automations:feed"
+brain = brain_with("base", "shell")
+new = changed(put(brain, SOURCES, "feed"))
+check("In force: Feed brings its Type, Kind, Setup, Collection, Connection, Mapping, automations, identity and tools, all new",
       {"type:Item", "kind:Item", "setup:feed/1.0.0", "collection:feed/inbox", "connection:example-feed", "mapping:feed/feed-items",
-       "automation:feed/item-arrives", "automation:feed/reconcile", "release:Feed@1.0.0", "installed:feed"} <= set(created)
-      and any(k.startswith("automation-identity:") for k in created) and "tool:feed/add_part" in created and "tool:feed/pull_review" in created
-      and not dry["report"].get("held"), created)
-by_key = {op["key"]: op for op in dry["ops"] if op["op"] == "node"}
-identity_id = brain.sid("automation-identity:" + brain.sid("automations:feed"))
-arrives_op = json.loads(by_key["automation:feed/item-arrives"]["body"])
-check("Plan: run_as is the package's identity, written at its key", arrives_op["run_as"] == identity_id
-      and "automation-identity:" + brain.sid("automations:feed") in by_key
-      and json.loads(by_key["automation-identity:" + brain.sid("automations:feed")]["body"])["automation"] == brain.sid("automations:feed"))
-check("Plan: every automation, as written, passes the core's checker", all(
-    core.check_automation(json.loads(by_key[k]["body"])) is None for k in by_key if k.startswith("automation:")))
-order = [op["key"] for op in dry["ops"] if op["op"] == "node"]
-check("Plan: the identity, then its Collection, then the Connection filed there",
-      order.index("automation-identity:" + brain.sid("automations:feed")) < order.index("collection:feed/inbox")
-      < order.index("connection:example-feed"))
-check("Plan: the identity may change its Collection, and the Connection is filed in it",
-      {"op": "link", "src": identity_id, "dst": brain.sid("collection:feed/inbox"), "kind": "change"} in dry["ops"]
-      and {"op": "link", "src": brain.sid("connection:example-feed"), "dst": brain.sid("collection:feed/inbox"), "kind": "in"} in dry["ops"])
-check("Plan: the setup is written before the Kind filed in it", order.index("setup:feed/1.0.0") < order.index("kind:Item"))
-check("Plan: the Kind is filed in the setup", {"op": "link", "src": brain.sid("kind:Item"), "dst": brain.sid("setup:feed/1.0.0"),
-                                               "kind": "in"} in dry["ops"])
-check("Plan: the last op lands the setup on «all», at its numeric version", dry["ops"][-1] == {
-    "op": "link", "src": EVERYONE, "dst": brain.sid("setup:feed/1.0.0"), "kind": 110}
-      and json.loads(by_key["setup:feed/1.0.0"]["body"])["version"] == 10000)
-check("Plan: no edit replaces a whole body", not any(op["op"] == "edit" and "body" in op for op in dry["ops"]))
-brain.apply(dry["ops"])
-installed = json.loads(brain.read("installed:feed")["body"])
-check("Installed: the record carries the expected intervals", installed["expects"] == manifest["expects"])
-check("Installed: it fits Base's Installed Type, expects included", not __import__("pkg.fits", fromlist=["fits"]).fits(
-    installed, json.loads(brain.read("type:Installed")["body"])))
-check("Plan: a second install writes nothing, the landing included", not plan("feed", SOURCES("feed"), brain, deps=SOURCES)["ops"])
-
-# an upgrade: a newer release lands a Setup of its own, and the tools the older one offered but this one does not write leave it
-upgraded = FakeBrain()
-for name in ("base", "shell"):
-    upgraded.apply(plan(name, SOURCES(name), upgraded, deps=SOURCES)["ops"])
-old_setup = upgraded.add("setup:feed", {"kind": "Setup", "name": "Feed", "tools": ["review_all"]})
-old_tool = upgraded.add("tool:feed/review_all", {"kind": "Tool", "name": "review_all"})
-upgraded.links.add((old_tool, old_setup, "in"))
-upgraded.add("installed:feed", {"kind": "Installed", "package": "Feed", "release": "Feed@0.9.0", "version": "0.9.0", "digest": "d"})
-moved = plan("feed", SOURCES("feed"), upgraded, deps=SOURCES)
-check("Upgrade: a tool the older release offered and this one does not write leaves the older Setup",
-      {"op": "unlink", "src": old_tool, "dst": old_setup, "kind": "in"} in moved["ops"]
-      and moved["report"].get("retired_tools") == ["review_all"], moved["report"].get("retired_tools"))
-check("Upgrade: the newer release lands its own Setup", moved["ops"][-1]["dst"] == upgraded.sid("setup:feed/1.0.0"))
-
-
-# ── Install refusals: an automation that could never fire ────────────────────────────────────────────────────────────────
-
-def refused_plan(*changes):
-    sources = edited("feed", *changes)
-    fresh = FakeBrain()
-    for name in ("base", "shell"):
-        fresh.apply(plan(name, SOURCES(name), fresh, deps=SOURCES)["ops"])
-    return refusal(lambda: plan("feed", sources("feed"), fresh, deps=sources)) or ""
-
-
-EXTRA = b"""
-
-class Listens(Automation):
-    \"\"\"a second listener\"\"\"
-    scope = Inbox
-    trigger = fact_on(kind="Connection", fact_kind="hook")
-    when = WHEN
-    steps = [do.request(connection=Feed, call="items.list", as_="self")]
-    interval = 3600
-
-
-# \xe2\x94\x80\xe2\x94\x80 Tools"""
-TOOLS = b"\n\n# \xe2\x94\x80\xe2\x94\x80 Tools"
-message = refused_plan((b"    scope = Inbox\n    trigger = every", b"    scope = Packages\n    trigger = every"),
-                       (b"from base import Named,", b"from base import Packages, Named,"))
-check("refused: an automation whose identity may not change its scope", "may not change its scope" in message, message)
-message = refused_plan((TOOLS, EXTRA.replace(b"WHEN", b'[fact.connection == "other-feed"]')))
-check("refused: a Connection that sets it off filed in nothing in its scope", "other-feed is filed in nothing" in message, message)
-message = refused_plan((TOOLS, EXTRA.replace(b"WHEN", b'[isin(fact.body.event_type, ["item.created"])]')))
-check("refused: an automation set off by a Connection it does not name", "names none" in message, message)
-
-
-# ── Install refusals: a name another installed package declares ──────────────────────────────────────────────────────────
-
-TWIN = b'''"""Twin: a second package that declares what Feed does."""
-from pkg import Field, Flow, Stage, Move, Tool, do, arg, Package
-from base import Named, About
-
-
-class Item(Named):
-    """Another item."""
-    uid = Field(max=64)
-
-
-package = Package("Twin", "1.0.0", uses={"Base": "^1.0"})
-'''
-
-
-def twin(*changes):
-    source = TWIN
-    for old, new in changes:
-        assert old in source, old
-        source = source.replace(old, new, 1)
-    sources = lambda folder: {"package.py": source} if folder == "twin" else SOURCES(folder)
-    return refusal(lambda: plan("twin", sources("twin"), brain, deps=sources)) or ""
-
-
-check("refused: a Type (and so its Kind) another installed package declares", "Kind Item is already Feed's" in twin(), twin())
-OTHER = (b"class Item(Named):", b"class Thing(Named):")
-REVIEW = b'''class Review(Flow):
-    """A second review."""
-    open = Stage("active", start=True)
-    shut = Stage("final")
-    close = Move(frm="open", to="shut")
-
-
-class Thing(Named):'''
-check("refused: a Flow another installed package declares", "Flow Review is already Feed's" in twin(OTHER, (b"class Thing(Named):", REVIEW)),
-      twin(OTHER, (b"class Thing(Named):", REVIEW)))
-PULL = b'''
-
-class PullReview(Tool):
-    """Pull a record."""
-    x = Field(max=9, required=True)
-    steps = [do.create(as_="n", body={"kind": "Thing", "name": arg.x, "uid": arg.x})]
-
-
-package'''
-check("refused: a tool another installed package declares, held ones too", "tool pull_review is already Feed's" in twin(OTHER, (b"\n\npackage", PULL)),
-      twin(OTHER, (b"\n\npackage", PULL)))
-check("a release whose names are its own installs", twin(OTHER) == "", twin(OTHER))
-
-
-# ── Install refusals: a Kind or tool a Setup the brain serves declares, in the shapes the live Setups hold ───────────────────
-
-def served(setup, *changes):
-    """twin planned on a brain that also serves one more Setup, of no installed package"""
-    key = "setup:served/%d" % len(brain.records)
-    brain.add(key, setup)
-    try:
-        return twin(OTHER, *changes)
-    finally:
-        del brain.records[brain.sid(key)]
-
-
-SETUP_1 = {"kind": "Setup", "name": "Meetings out", "shape": "Setup/1",
-           "declares": {"kinds": {"Thing": {"fields": {"name": "its name"}}}, "tools": ["new_thing"]}}
-check("refused: a Kind a Setup/1 declares under declares.kinds {name: spec}", "Kind Thing is already declared by the Setup"
-      in served(SETUP_1), served(SETUP_1))
-STARTER = {"kind": "Setup", "name": "Starter", "version": 1, "declares": {"kinds": ["Document", "Thing"]}}
-check("refused: a Kind a Setup declares as a list of names", "Kind Thing" in served(STARTER), served(STARTER))
-SETUP_2 = {"kind": "Setup", "name": "Software", "shape": "Setup/2", "status": "draft",
-           "declares": {"kinds": [{"kind": "Thing", "fields": ["objective"]}]}}
-check("refused: a Kind a Setup/2 declares as a list of {kind, ...}", "Kind Thing" in served(SETUP_2), served(SETUP_2))
-TOOLS = {"kind": "Setup", "name": "MCP tools", "version": 1, "shape": "Setup/1", "declares": {"tools": ["pull_review"]}}
-PULLED = (b"\n\npackage", PULL.replace(b"PullReview", b"PullThing"))
-check("refused: a tool a Setup declares under declares.tools, held ones too",
-      "tool pull_thing is already declared" in served(dict(TOOLS, declares={"tools": ["pull_thing"]}), PULLED),
-      served(dict(TOOLS, declares={"tools": ["pull_thing"]}), PULLED))
-check("refused: a tool a Setup declares at its top level", "tool pull_thing" in served(
-    {"kind": "Setup", "name": "Old", "version": 3, "tools": ["pull_thing"], "kinds": ["Other"]}, PULLED))
-check("a Setup that declares other names leaves the install be", served(TOOLS) == "" and served(SETUP_1, (OTHER[1], b"class Widget(Named):")) == "",
-      [served(TOOLS)])
-check("the package's own older Setup is never a clash", served({"kind": "Setup", "name": "Twin", "version": 1, "kinds": ["Thing"]}) == "")
-
-
-# ── Refuse mode: what the core's check refuses counts toward, and the Kind waits in warn ─────────────────────────────
-
-misfit = FakeBrain()
-odd = misfit.add("installed:old", {"kind": "Installed", "package": "x", "release": "x@1", "version": "1", "digest": "d", "extra": 1})
-message = refusal(lambda: plan("base", SOURCES("base"), misfit, deps=SOURCES)) or ""
-check("Misfit: an Installed node with a field Base does not declare holds the plan", "Installed: 1 of 1" in message, message)
-typed = FakeBrain()
-typed.add("installed:old", {"kind": "Installed", "package": "x", "release": "x@1", "version": 1, "digest": "d"})
-message = refusal(lambda: plan("base", SOURCES("base"), typed, deps=SOURCES)) or ""
-check("Misfit: a value of the wrong type, which only the core's check catches, counts toward the gate", "Installed: 1 of 1" in message, message)
-accepted = plan("base", SOURCES("base"), misfit, deps=SOURCES, accept_misfits=("Installed",))
-check("Misfit: on a yes it is made substrate", accepted["report"].get("made_substrate") == [{"node": odd, "kind": "Installed"}])
-check("Misfit: and the report says the refuse-mode Kind waits for it",
-      accepted["report"].get("refuse_waits") == {"Installed": {"nodes": 1, "first": [odd]}}, accepted["report"].get("refuse_waits"))
-written = [json.loads(op["body"]) for op in accepted["ops"] if op["op"] == "node" and op["key"] == "kind:Installed"]
-check("Misfit: so the Kind is written in warn until none waits, and the report says so",
-      written and "mode" not in written[0] and accepted["report"].get("written_warn") == ["Installed"], written)
-misfit.apply(accepted["ops"])
-check("Misfit: once landed, a second plan writes nothing", not plan("base", SOURCES("base"), misfit, deps=SOURCES,
-                                                                       accept_misfits=("Installed",))["ops"])
-clean = [json.loads(op["body"]) for op in plan("base", SOURCES("base"), FakeBrain(), deps=SOURCES)["ops"]
-         if op["op"] == "node" and op["key"] == "kind:Installed"]
-check("Refuse: with nothing waiting, Base's Kind is written and lands in refuse", clean and clean[0]["mode"] == "refuse")
+       "automation:feed/item-arrives", "automation:feed/reconcile", "release:Feed@1.0.0", "installed:feed", IDENTITY, "tool:feed/add_part",
+       "tool:feed/pull_review"} <= set(new) and set(new.values()) == {"new"} and manifest["held"] == [], new)
+identity_id = brain.id_of("@identity:automations:feed")
+check("In force: run_as is the package's identity, written at its key",
+      brain.read("automation:feed/item-arrives")["run_as"] == identity_id
+      and json.loads(brain.records[identity_id]["body"])["automation"] == brain.sid("automations:feed"))
+check("In force: every automation, as written, passes the core's checker", all(
+    core.check_automation(brain.read(key)) is None for key in new if key.startswith("automation:")))
+order = list(records(SOURCES, "feed"))
+check("Order: the identity, then its Collection, then the Connection filed there; the setup before the Kind filed in it",
+      order.index(IDENTITY) < order.index("collection:feed/inbox") < order.index("connection:example-feed")
+      and order.index("setup:feed/1.0.0") < order.index("kind:Item"), order)
+check("In force: the identity may change its Collection; the Connection is filed in it; the Kind and the automations in the setup",
+      {(identity_id, brain.sid("collection:feed/inbox"), "change"), (brain.sid("connection:example-feed"), brain.sid("collection:feed/inbox"), "in")}
+      | {(brain.sid(key), brain.sid("setup:feed/1.0.0"), "in") for key in ("kind:Item", "automation:feed/item-arrives", "automation:feed/reconcile")}
+      <= brain.links)
+check("In force: the setup has its numeric version", brain.read("setup:feed/1.0.0")["version"] == 10000, brain.read("setup:feed/1.0.0"))
+check("In force: the Installed record carries the expected intervals", brain.read("installed:feed")["expects"] == manifest["expects"])
+check("In force: a second install changes nothing", not changed(look(brain, SOURCES, "feed")[1]))
 
 sys.exit(1 if failures else 0)

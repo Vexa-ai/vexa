@@ -5,21 +5,22 @@
   sql.v1 (shared/contracts/sql.v1/sql.schema.json):
     * functions: exactly those whose grants in schema.seal.json give core_app EXECUTE, each by name and argument types, with the
       result schema.seal.json records; its live body (the last CREATE [OR REPLACE] FUNCTION of that name and those argument types
-      in core/sql, in file order: an overload is matched by its own argument types, never by name alone) hashes to the body
+      in core/sql, in the order of core/sql/order: an overload is matched by its own argument types, never by name alone) hashes to the body
       schema.seal.json records; `refuses` = the SQLSTATEs its own RAISE EXCEPTION statements name (none named: P0001; a statement
       ends at its first ; outside a string literal);
       `writes` = the node, link and fact statements in it; `caller` = worker when it refuses a caller who is not the worker; operator when it refuses a caller who is not the operator (not a member of the operator's group);
-      `sql` = the number of the file with the live body. A body made by a DO block from a template is matched by the template, not hashed.
+      `sql` = the file of core/sql with the live body. A body made by a DO block from a template is matched by the template, not hashed.
     * tables: exactly the tables and views of schema public on which schema.seal.json gives core_app a privilege: read, the insert
       and update columns, delete, row-level security; for node, link and fact, `refuses` per statement = the SQLSTATEs of the triggers
       that fire on it and of the functions those call.
     * sequences: exactly those core_app may use.
   record.v1 (shared/contracts/record.v1/record.schema.json):
     * every function with a live body that inserts into fact is the `x-writer` of a shape, and every `x-writer` is such a function;
-      a writer's body names the shape's source, its op and every key the shape requires; every key a writer's jsonb_build_object
+      `x-sql` is the file with its live body; a writer's body names the shape's source, its op and every key the shape requires (a
+      writer that is handed the body of the fact: `x-called-by`, its caller, names the rest in the call); every key a writer's jsonb_build_object
       names is a property of one of its shapes; `cause` is the object fact_cause adds (each of its forms), and fact_cause checks each key any form requires.
 Exit 1 names every difference."""
-import glob, hashlib, json, os, re, sys
+import hashlib, json, os, re, sys
 
 ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..")
 SQLV1 = "shared/contracts/sql.v1/sql.schema.json"
@@ -45,17 +46,18 @@ def sig(name, args):
 
 
 def bodies(root):
-    """{"name(argument types)": (file number, body, template)}: the live body of each function in core/sql, by name and argument
+    """{"name(argument types)": (file, body, template)}: the live body of each function in core/sql, by name and argument
     types, comments kept (the seal hashes them)"""
     out = {}
-    for f in sorted(glob.glob(os.path.join(root, "core", "sql", "*.sql"))):
-        src, num = open(f, encoding="utf-8").read(), int(os.path.basename(f).split("-")[0])
+    sql = os.path.join(root, "core", "sql")
+    for f in (line for line in open(os.path.join(sql, "order"), encoding="utf-8").read().split("\n") if line.strip() and not line.startswith("#")):
+        src = open(os.path.join(sql, f), encoding="utf-8").read()
         for m in HDR.finditer(src):
             i, depth = m.end(), 1
             while depth: depth += {"(": 1, ")": -1}.get(src[i], 0); i += 1
             t = re.compile(r"AS\s+(\$[a-z]*\$)").search(src, i)
             body = src[t.end():src.find(t.group(1), t.end())]
-            out[sig(m.group(1), src[m.end():i - 1])] = (num, body, "%" in m.group(1))
+            out[sig(m.group(1), src[m.end():i - 1])] = (f, body, "%" in m.group(1))
     return out
 
 
@@ -184,9 +186,15 @@ def check(root):
     if cause.get("x-added-by") != "fact_cause" or not fc: bad.append("record.v1: the cause is not the one fact_cause adds")
     else: bad += ["record.v1 cause: fact_cause never checks the key %s" % k for k in cause.get("required", []) + [k for f in cause.get("anyOf", [])
                                                                                                           for k in f.get("required", [])] if "'%s'" % k not in fc]
+    def written(d):   # every body of the writer's name, and the call of its caller where the caller hands it the fact
+        b, by = "\n".join(nocomment(v[1]) for v in named(fns, d["x-writer"])), d.get("x-called-by")
+        call = [m for v in named(fns, by) for m in re.findall(r"\b%s\([^;]*;" % d["x-writer"], nocomment(v[1]))] if by else []
+        if by and not call: bad.append("record.v1: %s never calls %s" % (by, d["x-writer"]))
+        return b + "\n" + "\n".join(call) if b else ""
     for n, d in sorted(shapes.items()):
-        b = "\n".join(nocomment(v[1]) for v in named(fns, d["x-writer"]))   # every body of the writer's name
+        b = written(d)
         if not b: continue
+        if d.get("x-sql") not in {v[0] for v in named(fns, d["x-writer"])}: bad.append("record.v1 %s: %s is not in the file %s" % (n, d["x-writer"], d.get("x-sql")))
         src, body = d["properties"].get("source", {}), d["properties"].get("body", d)
         lit = src.get("const") or (re.match(r"\^([a-z:-]+)", src.get("pattern", "")) or [None, None])[1]
         if lit and "'%s" % lit not in b: bad.append("record.v1 %s: %s never names its source %s" % (n, d["x-writer"], lit))
@@ -198,7 +206,7 @@ def check(root):
     for w in sorted(writers):
         if not named(fns, w): continue
         known = set().union(*[props(d, set()) for d in shapes.values() if d["x-writer"] == w])
-        built = set().union(*[keys_built(v[1]) for v in named(fns, w)])
+        built = set().union(*[keys_built(written(d)) for d in shapes.values() if d["x-writer"] == w])
         bad += ["record.v1: %s writes the key %s, which none of its shapes has" % (w, k) for k in sorted(built - known)]
     return len(code["functions"]), len(code["tables"]), len(shapes), bad
 

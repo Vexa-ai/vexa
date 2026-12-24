@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // A commit is released only when its own checks are green: gates.yml, security.yml and sign-off.yml.
 //
-//   node shared/checks/release/release-checks-gate.mjs --sha <commit> [--tag vX.Y.Z] [--wait <minutes>]
+//   node shared/checks/release/release-checks-gate.mjs --sha <commit> [--tag vX.Y.Z] [--wait <minutes>] [--only a.yml,b.yml]
 //
 // Those workflows do not hold a pull request, so this is where they bind. For each, the newest run on
 // the commit counts; with --tag, only runs started for that tag, because sign-off reads a tag's whole
-// range and gates.yml leaves nothing out there. Pull request runs and cancelled runs count for nothing.
+// range and gates.yml leaves nothing out there. With --only, the workflows named there count instead of the three. Pull request runs and cancelled runs count for nothing.
 //
 // Exit 0  every workflow is green
 //      1  a workflow failed on this commit
@@ -41,6 +41,7 @@ function parse(argv) {
     if (argv[i] === "--sha" && /^[0-9a-f]{40}$/.test(value)) out.sha = value;
     else if (argv[i] === "--tag" && /^v[0-9A-Za-z.-]+$/.test(value)) out.tag = value;
     else if (argv[i] === "--wait" && /^\d+$/.test(value)) out.wait = Number(value);
+    else if (argv[i] === "--only" && /^[a-z-]+\.yml(,[a-z-]+\.yml)*$/.test(value)) out.only = value.split(",");
     else return null;
   }
   return out.sha ? out : null;
@@ -56,12 +57,12 @@ function read(workflow, args) {
 async function main() {
   const args = parse(process.argv.slice(2));
   if (!args || !process.env.GITHUB_REPOSITORY) {
-    console.error("usage: release-checks-gate.mjs --sha <40 hex> [--tag <tag>] [--wait <minutes>]   (GITHUB_REPOSITORY set)");
+    console.error("usage: release-checks-gate.mjs --sha <40 hex> [--tag <tag>] [--wait <minutes>] [--only <workflow files>]   (GITHUB_REPOSITORY set)");
     return 2;
   }
   const until = Date.now() + args.wait * 60_000;
   for (;;) {
-    const results = REQUIRED.map((workflow) => {
+    const results = (args.only ?? REQUIRED).map((workflow) => {
       try { return { workflow, ...read(workflow, args) }; }
       catch (e) { return { workflow, state: "unreadable", why: String(e.stderr || e.message).trim().split("\n")[0] }; }
     });

@@ -60,8 +60,9 @@ review. Until it is done, the candidate has no reviewed identity — which is ex
 `release-publish` and the stable-tag gate refuse to move on.
 
 1. **Bind the packet.** Write `shared/docs/releases/v<BASE>/candidate-images.json` from the *exact published*
-   registry identities of the release's images — twelve under schema 4 (v0.13.3+): 12 top
-   descriptors, 23 platform identities, the bot being amd64-only (eleven / 21 under schema 2) — then
+   registry identities of the release's images — ten under schema 6 (v1.0.0+): 10 top
+   descriptors, 19 platform identities, the bot being amd64-only (nine / 17 under schema 5, twelve / 23 under
+   schema 4, eleven / 21 under schema 2) — then
    pin its hash in **each** place that asserts it:
    - the reviewed-identity table in the `resolve` job of
      [`.github/workflows/release-candidate.yml`](../../../.github/workflows/release-candidate.yml)

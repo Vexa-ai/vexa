@@ -1,5 +1,5 @@
 """get's pieces and bytes (core/api/server.py: fit, fit_items, fit_body, text_from, key_ids), loaded from server.py by ast as
-17_node_links.py and 18_whoami_space.py load its statements, run over node answers read as core_app from a fresh database: bodies, facts
+reading/links_of_a_record.py and 18_whoami_space.py load its statements, run over node answers read as core_app from a fresh database: bodies, facts
 and links of every size class.
 1. Bound: for every room from 1 byte to 16 MiB, answer_bytes(the answer without left_out) <= max_bytes whenever the head fits; when it
    does not, the answer is the head plus left_out.
@@ -10,25 +10,34 @@ and links of every size class.
    above 35,000 bytes.
 4. No cut: with every piece and a room above the answer, the answer equals the input field for field and in order.
 5. Keys: key_ids equals core_key_id and core_space_key_id as the database computes them, for of=me, operator, an identity's id, space."""
-import ast, json, os, random, sys
-from lib import *
 
-SRV = os.path.join(REPO, "core", "api", "server.py")
-sys.path.insert(0, os.path.join(REPO, "core", "api"))
-import seedkeys
+import os
+import sys
+
+BRAIN = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+sys.path.insert(0, BRAIN)
+
+from core.api.records import keys as records_keys
+from core.api.records import kinds
+from core.api.records import nodes
+from core.api.request import errors
+from core.tests.api import stand_in   # noqa: F401  hands each folder what it asks of the ones above
+import ast, json, os, random, sys, types
+from lib import *
+from api_text import api_text
+
 WANT_F = ("answer_bytes", "entry_bytes", "fit", "fit_items", "fit_body", "text_from", "key_ids")
 WANT_C = ("KINDS", "HEAD", "PIECES", "NEXT")
-tree = ast.parse(open(SRV).read())
+tree = ast.parse(api_text("request", "records"))
 mod = ast.Module(body=[n for n in tree.body if (isinstance(n, ast.FunctionDef) and n.name in WANT_F) or
                        (isinstance(n, ast.Assign) and len(n.targets) == 1 and getattr(n.targets[0], "id", None) in WANT_C)], type_ignores=[])
 
 
-class Fail(Exception):
-    def __init__(s, status, msg, **extra): s.status, s.msg, s.extra = status, msg, extra
+Fail = errors.Fail
 
 
-ns = {"json": json, "Fail": Fail, "seedkeys": seedkeys, "U": lambda x, what="id": str(x)}
-exec(compile(mod, SRV, "exec"), ns)
+ns = {"json": json, "Fail": Fail, "errors": errors, "nodes": nodes, "kinds": kinds, "key_id": records_keys.key_id, "space_key_id": records_keys.space_key_id, "OPERATOR": records_keys.OPERATOR, "transaction": types.SimpleNamespace(tx=lambda caller: As(app, caller), U=lambda x, what="id": str(x)), "records_keys": records_keys, "U": lambda x, what="id": str(x)}
+exec(compile(mod, "core/api", "exec"), ns)
 assert all(f in ns for f in WANT_F + WANT_C), [f for f in WANT_F + WANT_C if f not in ns]
 F = type("F", (), {k: staticmethod(ns[k]) if callable(ns[k]) else ns[k] for k in WANT_F + WANT_C})
 
@@ -133,7 +142,7 @@ def db_key(who, k):
 def db_space(g, k):
     with As(app, P) as c: return str(c.execute("SELECT core_space_key_id(%s, %s)", (g, k)).fetchone()[0])
 ok5 = (F.key_ids(P, keys) == [db_key(P, k) for k in keys] and F.key_ids(P, keys, of="me") == [db_key(P, k) for k in keys]
-       and F.key_ids(P, keys, of="operator") == [db_key(seedkeys.OPERATOR, k) for k in keys]
+       and F.key_ids(P, keys, of="operator") == [db_key(records_keys.OPERATOR, k) for k in keys]
        and F.key_ids(P, keys, of=G) == [db_key(G, k) for k in keys] and F.key_ids(P, keys, space=G) == [db_space(G, k) for k in keys])
 try: F.key_ids(P, keys, of="me", space=G); both = None
 except Fail as e: both = e.status
@@ -141,4 +150,4 @@ C.add("5. keys: key_ids equals core_key_id and core_space_key_id for of=me, oper
 su.close(); app.close()
 finish("57_get_pieces", C, "get's pieces: %d rooms x %d answers within max_bytes, every list read on whole, body slices join, no cut changes nothing, keys equal the core's" % (len(rooms), len(answers)),
        {"rooms": len(rooms), "answers": len(answers), "cut_answers": cut, "reads_on": pages, "slices": ncalls, "copy_fields": copied},
-       "core/sql at step 41 with C2b's server.py functions loaded by ast; node answers built from core_app reads (facts, core_link_list); grants empty, meter empty; COPY_DSN unset unless named")
+       "server.py functions loaded by ast; node answers built from core_app reads (facts, core_link_list); grants empty, meter empty; COPY_DSN unset unless named")

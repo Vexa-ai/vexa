@@ -1,0 +1,44 @@
+# send
+
+One request to the brain, and its answer in words.
+
+## Why it exists
+
+An install must do what was looked at. So it is asked twice with the same content: first what it would do, then to do exactly
+that.
+
+```
+look          {"releases": [...], "dry_run": true}                                  ->  what would change     digest 41c0...
+write         {"releases": [...], "digest": "41c0...", "request_id": "..."}         ->  written, or refused: changed_since
+write_only    {"releases": [...], "only": ["new", "changed"], "request_id": "..."}  ->  written in one call, or refused: not_only_these
+```
+
+`releases` holds packages as they should be, in the order they come into force, all in one transaction. The answer says what changes,
+who starts or stops seeing or changing something, which records people already have that a new kind does not fit, and what is in the
+way. With anything in the way, nothing can be written.
+
+An answer that never came says nothing about what happened. Then the same write is sent once more under the same `request_id`: the brain
+does it once for one id, and answers again what it did. When that brings no answer, or a refusal, the look is repeated: nothing left to do
+means it was written, and records that still have a stage to move prove neither.
+
+Everything one run asks is asked by one person: the token is read once, and renewed only while the same sign-in is kept. It goes to the
+brain's own address alone, so no redirect is followed. Whatever is shown passes `plain.py`, since a name or a sentence may come from
+anybody.
+
+## The tree
+
+```
+send/
+  request.py     look, then write by digest; or write at once if only the named kinds of change happen
+  say.py         the answer in words, each refusal with its next step; the install log
+  names.py       the people, groups and records an answer speaks of, by name: it holds their ids
+  warn.py        what follows from a release that a line with a key does not show
+  plain.py       what is printed, in characters that print
+  ports.py       what is needed from outside: a brain, a browser
+  http.py        the brain over HTTP: its answers, its refusals, and when to ask again
+  sign_in.py     a new sign-in through the browser, and the renewal of the kept one
+  stored.py      the kept sign-ins, one file for each brain, and which brain is meant
+  address.py     which addresses a token may go to: that brain's own, over https or on this machine
+  transport.py   one HTTP request, bounded in time and in size
+  fakes.py       a stand-in browser (the stand-in brain is shared: ../../doubles/)
+```

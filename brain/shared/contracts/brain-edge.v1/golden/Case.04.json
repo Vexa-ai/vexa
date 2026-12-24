@@ -1,1 +1,0 @@
-{"method": "GET", "target": "/v1/whoami", "expect": "brain", "why": "door 4; the core answers 401 without a token"}

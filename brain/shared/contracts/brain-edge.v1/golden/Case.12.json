@@ -1,1 +1,0 @@
-{"method": "GET", "target": "/_next/static/x.js", "expect": "brain", "why": "root /_next/*: forwarded since 9 Dec 2026; the core answers"}

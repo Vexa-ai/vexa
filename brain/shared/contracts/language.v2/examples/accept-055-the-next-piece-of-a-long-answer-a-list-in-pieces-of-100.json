@@ -1,0 +1,14 @@
+{
+  "title": "the next piece of a long answer: a list in pieces of 100, counted by offset",
+  "schema": "mapping.schema.json",
+  "verdict": "accept",
+  "value": {
+    "kind": "Mapping",
+    "each": "rows[*]",
+    "key": "id",
+    "next": {"more": "has_more", "offset": "offset", "limit": 50},
+    "node": {"in": "44444444-4444-4444-8444-444444444444", "kind": "Row", "match": "outside_id"},
+    "fields": {"status": "status"},
+    "max_items": 100
+  }
+}

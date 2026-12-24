@@ -1,0 +1,95 @@
+"""One object standing in for the API's own parts in a test: its functions answer in place of the real ones.
+
+    stand_in(fake)      fake.write, fake.get_node, ... answer wherever the API calls records/batch.write, records/nodes.get_node, ...
+    stand_in(None)      the real ones again
+
+A function the object lacks stays the real one. A function put on the object later is used from then on; a value (AGENT, Fail) is read
+when stand_in is called. Importing this file also hands each folder what it asks of the folders above it, as server/app.py does at start.
+"""
+import importlib
+import sys
+import types
+
+from core.api.server import wiring
+
+wiring.wire()   # hands the folders what they ask of the ones above
+
+# part of the object -> file -> the names it may answer for
+NAMES = {
+    "": {
+        "request/errors": "Fail",
+        "request/context": "AGENT take_thread_state thread_state",
+        "request/transaction": "tx ALL may_see U",
+        "request/time_bound": "long_lived unheld",
+        "request/postgres": "pool",
+        "records/batch": "write",
+        "records/budget": "limit NODE_BUDGET",
+        "records/bytes": "pub_node",
+        "records/erase": "erased ERASED",
+        "records/keys": "key_ids",
+        "records/kinds": "kind_of kind_named KIND_NAMES KINDS",
+        "records/nodes": "get_node body_text get_nodes get_revision",
+        "records/operations": "Existing op_begin! OPS",
+        "records/requests": "once",
+        "records/settings": "declared core_setting settings=core_settings",
+        "records/writers": "op_writer vouches holds joined_into op_member",
+        "server/routes": "V1",
+    },
+    "connections": {"connections/grants": "new_account", "connections/calls": "declared"},
+    "flow": {"records/changes": "mark top window stream", "runs/claim": "claim done release"},
+    "limits": {"records/limits": "KEY read"},
+    "listen": {"records/listener": "dsn ensure L Listener Waiter"},
+    "reads": {"records/search": "walk search", "records/find": "find"},
+    "seedkeys": {"records/keys": "key_id OPERATOR sid space_key_id"},
+}
+_live_ones: set = set()
+_real: dict = {}      # (module, name) -> what was there before
+
+
+def _put(module, name, value):
+    _real.setdefault((module, name), getattr(module, name))
+    setattr(module, name, value)
+
+
+def _live(fake, part, name, real):
+    """a function that asks the object at each call, and the real one when the object has none"""
+    def answer(*args, **kwargs):
+        there = getattr(fake, part, None) if part else fake
+        given = getattr(there, name, None)
+        if given is None or given in _live_ones: given = real      # an object made of the API's own functions
+        return given(*args, **kwargs)
+    _live_ones.add(answer)
+    return answer
+
+
+def stand_in(fake):
+    for (module, name), value in _real.items():
+        setattr(module, name, value)
+    if fake is None:
+        return
+    for part, files in NAMES.items():
+        there = getattr(fake, part, None) if part else fake
+        if there is None or isinstance(there, types.ModuleType):
+            continue
+        for file, names in files.items():
+            module = importlib.import_module("core.api." + file.replace("/", "."))
+            for pair in names.split():
+                fixed = pair.endswith("!")      # taken as it is, so another table may name the same function
+                given, _, own = pair.rstrip("!").partition("=")
+                name = own or given
+                real = getattr(module, name)
+                if isinstance(real, types.FunctionType) and not fixed:
+                    _put(module, name, _live(fake, part, given, real))
+                elif hasattr(there, given):
+                    _put(module, name, getattr(there, given))
+    if hasattr(fake, "psycopg"):      # the driver's errors, as the test's own
+        for name, module in list(sys.modules.items()):
+            if name.startswith("core.api.") and hasattr(module, "psycopg"):
+                _put(module, "psycopg", fake.psycopg)
+
+
+def library(folder, name, value):
+    """a library's name (time, datetime, deepcopy) as this value in every file of one of the API's folders"""
+    for file, module in list(sys.modules.items()):
+        if file.startswith("core.api.%s." % folder) and hasattr(module, name) and not getattr(getattr(module, name), "__name__", "").startswith("core."):
+            setattr(module, name, value)

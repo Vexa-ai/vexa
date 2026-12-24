@@ -1,0 +1,20 @@
+{
+ "title": "ask that an account goes",
+ "schema": "e2e-runner.schema.json#/$defs/request",
+ "verdict": "accept",
+ "value": {
+  "apiVersion": "v1",
+  "kind": "ConfigMap",
+  "metadata": {
+   "name": "e2e-req-0123456789abcdef0123456789abcdef",
+   "labels": {
+    "vexa.ai/e2e-request": "v1"
+   }
+  },
+  "data": {
+   "id": "0123456789abcdef0123456789abcdef",
+   "op": "delete",
+   "test_person_ref": "22222222-2222-4222-8222-222222222222"
+  }
+ }
+}

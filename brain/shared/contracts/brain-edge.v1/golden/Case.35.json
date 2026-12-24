@@ -1,1 +1,0 @@
-{"method": "GET", "target": "http:x://y/ops/counters?q=1", "expect": "edge-400", "why": "opaque target with a query"}

@@ -344,7 +344,9 @@ jobs:
           tags: |
             vexaai/${{ matrix.repository }}:${{ needs.preflight.outputs.version }}
             ${{ matrix.legacy_repository && format('vexaai/{0}:{1}', matrix.legacy_repository, needs.preflight.outputs.version) || '' }}
-          build-args: ${{ matrix.build_args }}
+          build-args: |
+            ${{ matrix.build_args }}
+            ${{ matrix.revision_arg && format('{0}={1}', matrix.revision_arg, github.sha) || '' }}
           # On both platforms' images, over whatever a base image brought. The labels job reads them back.
           labels: |
             org.opencontainers.image.revision=${{ github.sha }}

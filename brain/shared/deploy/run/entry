@@ -1,13 +1,13 @@
 #!/bin/sh
-# entry <role>   api | migrate | verify   (the worker is a thread inside api: core/api/worker.py; no code runs from the brain)
+# entry <role>   api | migrate | verify   (the worker is a thread inside api: core/api/runs/worker.py; no code runs from the brain)
 set -e
 cd /app
 case "${1:-api}" in
   api)
-    : "${BRAIN_SCHEMA_SEQ:=$(cat shared/deploy/SCHEMA_SEQ)}"; export BRAIN_SCHEMA_SEQ
-    # with people named in LIVE_AGENT_PEOPLE the cloud agent runs beside the API, in the same process (core/api/agent); empty = the API alone
-    if [ -n "${LIVE_AGENT_PEOPLE:-}" ]; then export PYTHONPATH=/app/core/api; exec python -m agent; fi
-    exec python core/api/server.py;;
+    : "${BRAIN_SCHEMA_SEQ:=$(tail -1 core/sql/steps/ledger | cut -d' ' -f1)}"; export BRAIN_SCHEMA_SEQ
+    # with people named in LIVE_AGENT_PEOPLE the cloud agent runs beside the API, in the same process (core/api/runs/agent); empty = the API alone
+    if [ -n "${LIVE_AGENT_PEOPLE:-}" ]; then exec python -m core.api.runs.agent; fi
+    exec python -m core.api.server.app;;
   migrate)     exec shared/deploy/run/migrate;;
   verify)      exec shared/deploy/run/verify;;
   *) echo "entry: unknown role $1 (api|migrate|verify)" >&2; exit 2;;

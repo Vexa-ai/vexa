@@ -60,8 +60,8 @@ client ────(API key, from your login)──▶  GATEWAY  ──(X-User-I
                                             │ sign the identity (Ed25519, 60 s) — gateway-identity.v1
 ```
 
-The gateway signs with an **Ed25519 private key that only it holds**. meeting-api and the credential
-broker hold the public key: they can check the signature and cannot make one. meeting-api believes
+The gateway signs with an **Ed25519 private key that only it holds**. meeting-api
+holds the public key: it can check the signature and cannot make one. It believes
 `X-User-Id` (and the email, limits and webhook beside it) only when the gateway's signature verifies,
 and rebuilds those headers from the signed claims. The one other way to name a person to it is the
 **internal tier**: a service holding `INTERNAL_API_SECRET` presents `X-Internal-Secret` and names the
@@ -153,7 +153,7 @@ These are tracked in the [roadmap status](/roadmap/status).
    no declaration is refused (`403`), not forwarded.
 4. **Sign.** The gateway signs the resolved identity with its Ed25519 private key: 60 s by default,
    300 s at most (`identity_token.py`), sent as `X-Vexa-Identity`.
-5. **Verify.** meeting-api and the credential broker hold only the public key. A valid
+5. **Verify.** meeting-api holds only the public key. A valid
    signature (±30 s skew) rebuilds the `x-user-*` headers; an identity header without one is `401`.
 
 ## Why it complies
@@ -162,7 +162,7 @@ These are tracked in the [roadmap status](/roadmap/status).
 |---|---|---|
 | P20 — default-deny | The library's `OwnerOnlyPolicy` denies all but the owner; undeclared gateway routes are refused. | `gate:access` (`meetings/identity/identity-core/tests/test_access.py`); `test_scope_matrix.py`: `test_every_registered_route_declares_its_scopes`, `test_an_undeclared_route_is_denied_at_request_time` |
 | P4 — sealed contracts | `identity.v1` and `gateway-identity.v1` are sealed; the signed token's golden and refusal vectors are pinned. | `gate:schema`, `gate:contract-version`; `test_identity_token.py`: `test_the_golden_vectors_reproduce`, `test_the_refusal_vectors_are_refused_for_their_reason` |
-| No duplication | `identity_token.py` is vendored byte for byte into the gateway, meeting-api and the broker. | `gate:fact-parity` (`identity-token`) |
+| No duplication | `identity_token.py` is vendored byte for byte into the gateway and meeting-api. | `gate:fact-parity` (`identity-token`) |
 | Decision record | The edge signs the identity it resolved. | [ADR 0041](https://github.com/Vexa-ai/vexa/blob/v0.15.1/shared/docs/adr/0041-the-edge-signs-the-identity-it-resolved.md) |
 
 Deny tests: `test_proxy.py` `test_identity_headers_injected_and_spoof_stripped`,

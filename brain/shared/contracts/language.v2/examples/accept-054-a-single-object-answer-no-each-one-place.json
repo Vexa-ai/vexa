@@ -1,0 +1,12 @@
+{
+  "title": "a single-object answer (no each): one Place",
+  "schema": "mapping.schema.json",
+  "verdict": "accept",
+  "value": {
+    "kind": "Mapping",
+    "key": "timezone",
+    "node": {"in": "@seed:feeds", "kind": "Place", "match": "tz"},
+    "fields": {"temperature": "current.temperature_2m", "at": "current.time"},
+    "as": {"at": "time"}
+  }
+}

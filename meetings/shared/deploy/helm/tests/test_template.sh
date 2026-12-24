@@ -499,7 +499,7 @@ fi
 need 1 'key: VEXA_MCP_DELEGATION_SECRET'   "delegation key on admin-api"
 exact 0 'VEXA_GATEWAY_IDENTITY_SECRET' "no shared identity secret anywhere (the HMAC key is gone)"
 exact 1 'name: VEXA_GATEWAY_IDENTITY_SIGNING_KEY_FILE$' "the signing-key path is set on one workload"
-exact 2 'name: VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE$' "the public-key path on meeting-api, credential broker"
+exact 1 'name: VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE$' "the public-key path on meeting-api"
 # Each Deployment, one document at a time: which mounts the signing Secret, which the public ConfigMap.
 identity_mounts() {  # identity_mounts <render> → "<deployment> <signing|public>" per mount
   awk '/^---/{name=""} /^kind: Deployment/{d=1} /^kind: /&&!/Deployment/{d=0}
@@ -507,11 +507,10 @@ identity_mounts() {  # identity_mounts <render> → "<deployment> <signing|publi
        d&&/secretName: vexa-vexa-identity-signing-key$/{print name" signing"}
        d&&/name: vexa-vexa-identity-public-key$/{print name" public"}' <<< "$1" | sort
 }
-WANT_MOUNTS="vexa-vexa-credential-broker public
-vexa-vexa-gateway signing
+WANT_MOUNTS="vexa-vexa-gateway signing
 vexa-vexa-meeting-api public"
 if [ "$(identity_mounts "$RENDER")" = "$WANT_MOUNTS" ]; then
-  echo "  OK: the signing key is mounted by the gateway alone; the public key by the two verifiers"
+  echo "  OK: the signing key is mounted by the gateway alone; the public key by its one verifier"
 else
   echo "  FAIL: identity key mounts — got: $(identity_mounts "$RENDER" | tr '\n' ';')"; fail=1
 fi
@@ -819,16 +818,14 @@ check_admins "adminApi.adminEmails reaches admin-api" "a@example.com" --set admi
 check_admins "unset is empty" ""
 
 # ── Connections: the credential broker (credential-broker.v1, ADR-0040) ──────────────────────────
-# The broker admits only its callers (meeting-api, bot accounts on), and each caller mounts only its own
-# role key: meeting-api only
-# the bots key.
+# The broker serves bot accounts alone: it admits meeting-api, which mounts the bots key and not the store's.
 echo "=== credential broker ==="
 need 1 'name: vexa-vexa-credential-broker$'        "broker Deployment/Service name"
 need 1 '^kind: NetworkPolicy'                      "broker NetworkPolicy"
 need 1 'name: vexa-vexa-credential-broker-state'   "broker state PVC"
 need 1 'helm.sh/resource-policy: keep'             "broker keys Secret kept across uninstall"
-need 1 'name: VEXA_CONNECTIONS_AGENT_KEY_FILE'     "agent role key path"
-need 1 'name: VEXA_CONNECTIONS_HUMAN_KEY_FILE'     "human role key path"
+need 1 'value: bots$'                              "the broker serves the bot-account routes"
+exact 0 'VEXA_CONNECTIONS_(AGENT|HUMAN|GIT|SENSORS|SIGNALS)_KEY_FILE' "no other role's key"
 # 3 component labels: the policy's own two (metadata + podSelector) and the one admitted source.
 NP="$(awk '/Source: vexa\/templates\/networkpolicy-credential-broker.yaml/,/^---/' <<< "$RENDER")"
 if grep -q 'component: meeting-api' <<< "$NP" \
@@ -841,10 +838,25 @@ if grep -q 'key: bots.key, path: bots/key' <<< "$MAPI" && ! grep -qE 'key: (agen
   echo "  OK: meeting-api mounts the bots key only, and the broker reads it"
 else echo "  FAIL: bot-account key wiring"; fail=1; fi
 NOBOTS="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set credentialBroker.botAccounts=false)"
-NOBOTS_NP="$(awk '/Source: vexa\/templates\/networkpolicy-credential-broker.yaml/,/^---/' <<< "$NOBOTS")"
-if ! grep -qE 'VEXA_BOT_ACCOUNTS_|VEXA_CONNECTIONS_BOTS_KEY_FILE|bots.key, path' <<< "$NOBOTS" \
-   && ! grep -q 'component: meeting-api' <<< "$NOBOTS_NP"; then echo "  OK: botAccounts=false renders no bots role"
-else echo "  FAIL: botAccounts=false still wires the bots role"; fail=1; fi
+if ! grep -qE 'VEXA_BOT_ACCOUNTS_|VEXA_CONNECTIONS_BOTS_KEY_FILE|bots.key, path|name: vexa-vexa-credential-broker$' <<< "$NOBOTS" \
+   && [ "$(grep -cE 'name: vexa-vexa-credential-broker-(state|keys)$' <<< "$NOBOTS")" -eq 2 ]; then
+  echo "  OK: botAccounts=false runs no broker and keeps its volume and keys"
+else echo "  FAIL: botAccounts=false still runs the broker, or drops its volume or keys"; fail=1; fi
+# routes=own: a service of the operator's own signs the calls. Each role has its key, a role left out has none, and the one more
+# source the broker admits is the one named.
+OWN="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set credentialBroker.routes=own --set 'credentialBroker.own.handOuts={git}' \
+  --set 'credentialBroker.own.callers[0].podSelector.matchLabels.app=my-service')"
+if grep -q 'value: own$' <<< "$OWN" && [ "$(grep -cE 'name: VEXA_CONNECTIONS_(AGENT|HUMAN|GIT)_KEY_FILE' <<< "$OWN")" -eq 3 ] \
+   && [ "$(grep -cE 'key: (agent|human|git)\.key, path' <<< "$OWN")" -eq 3 ] && [ "$(grep -cE '^  (agent|human|git)\.key: ' <<< "$OWN")" -eq 3 ] \
+   && ! grep -qE 'VEXA_CONNECTIONS_SENSORS_KEY_FILE|sensors\.key' <<< "$OWN" \
+   && grep -q 'app: my-service' <<< "$(awk '/Source: vexa\/templates\/networkpolicy-credential-broker.yaml/,/^---/' <<< "$OWN")"; then
+  echo "  OK: routes=own gives each named role its key and admits the named caller"
+else echo "  FAIL: credentialBroker.routes=own wiring"; fail=1; fi
+refuse "a broker of unknown routes" 'credentialBroker\.routes: bots or own' -f "$CHART/values-test.yaml" --set credentialBroker.routes=brain
+refuse "routes=own where the chart runs no broker" 'credentialBroker\.routes: own needs this chart' \
+  -f "$CHART/values-test.yaml" --set credentialBroker.routes=own --set credentialBroker.botAccounts=false
+refuse "a hand-out of an unknown role" 'credentialBroker\.own\.handOuts: git and sensors only' \
+  -f "$CHART/values-test.yaml" --set credentialBroker.routes=own --set 'credentialBroker.own.handOuts={bots}'
 # A NetworkPolicy rule whose `from` or `to` is empty or absent admits every address. Every rule the
 # chart renders names its peers, but the front doors' own ports, for each way a peer list can end up
 # empty: bot accounts off, no external flows engine, an engine with no peers named.
@@ -865,7 +877,7 @@ for d in yaml.safe_load_all(sys.stdin):
         if not rule.get("to"): bad.append((name, "egress", rule.get("ports")))
 who = sorted({(p["podSelector"]["matchLabels"].get("app.kubernetes.io/component") or p["podSelector"]["matchLabels"].get("app"))
               for r in (broker or {}).get("ingress") or [] for p in r.get("from") or []})
-ok = not bad and seen and broker is not None and broker.get("policyTypes") == ["Ingress"] and ",".join(who) == want
+ok = not bad and seen and (broker is not None) == bool(want) and (broker or {}).get("policyTypes", ["Ingress"]) == ["Ingress"] and ",".join(who) == want
 if not ok: print(seen, bad, who)
 sys.exit(0 if ok else 1)
 ' "$1"; }
@@ -882,16 +894,11 @@ for bots in true false; do
   np_case "botAccounts=$bots, no flows engine" "$M" "${B[@]}"
   np_case "botAccounts=$bots, peers named without flows.apiUrl" "$M" "${B[@]}" "${NP_PEERS[@]}"
   np_case "botAccounts=$bots, flows.apiUrl without peers" "$M" "${B[@]}" "${NP_URL[@]}"
-  np_case "botAccounts=$bots, flows.apiUrl and its peers" "flows${M:+,$M}" "${B[@]}" "${NP_URL[@]}" "${NP_PEERS[@]}"
+  np_case "botAccounts=$bots, flows.apiUrl and its peers" "$M" "${B[@]}" "${NP_URL[@]}" "${NP_PEERS[@]}"
 done
 if printf 'kind: NetworkPolicy\nmetadata: {name: vexa-vexa-credential-broker}\nspec: {policyTypes: [Ingress], ingress: [{from: null, ports: [{port: http}]}]}\n' | peers_check "" >/dev/null; then
   echo "  FAIL: (control) an empty from must be caught"; fail=1
 else echo "  OK: (control) an empty from is caught"; fi
-OAUTH="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set credentialBroker.productRedirect=https://app.example.test/api/auth/callback/google \
-  --set credentialBroker.google.clientId=x.apps.googleusercontent.com --set credentialBroker.google.clientSecret=s)"
-if grep -q 'value: "https://app.example.test/api/auth/callback/google"' <<< "$OAUTH" \
-   && grep -q 'key: google-client-secret' <<< "$OAUTH"; then echo "  OK: Google consent uses the callback credentialBroker.productRedirect names"
-else echo "  FAIL: Google consent wiring"; fail=1; fi
 refuse "a mail relay without the dashboard's address" 'dashboard.mail.smtpHost needs dashboard.publicUrl' \
   -f "$CHART/values-test.yaml" --set dashboard.mail.smtpHost=relay.corp.example
 refuse "a mail relay behind an ingress without TLS" 'dashboard.mail.smtpHost needs dashboard.publicUrl' \
@@ -914,6 +921,18 @@ EXT="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set cr
 if ! grep -q 'name: vexa-vexa-credential-broker-keys' <<< "$EXT" && [ "$(grep -c 'secretName: my-keys' <<< "$EXT")" -eq 2 ]; then
   echo "  OK: existingSecret replaces the generated keys on both consumers"
 else echo "  FAIL: existingSecret wiring"; fail=1; fi
+OUTSIDE="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set credentialBroker.existingSecret=my-keys \
+  --set credentialBroker.externalUrl=http://brain-broker.brain.svc.cluster.local:8100)"
+if ! grep -qE 'vexaai/vexa-credential-broker|name: vexa-vexa-credential-broker(-ingress)?$' <<< "$OUTSIDE" \
+   && grep -q 'value: "http://brain-broker.brain.svc.cluster.local:8100"' <<< "$OUTSIDE" \
+   && [ "$(grep -c 'secretName: my-keys' <<< "$OUTSIDE")" -eq 1 ] \
+   && grep -q 'name: vexa-vexa-credential-broker-state$' <<< "$OUTSIDE"; then
+  echo "  OK: with externalUrl this chart runs no broker, meeting-api calls the named one, and the volume stays"
+else echo "  FAIL: credentialBroker.externalUrl wiring"; fail=1; fi
+refuse "a broker elsewhere without the bots key it was given" 'credentialBroker\.existingSecret: name the Secret' \
+  -f "$CHART/values-test.yaml" --set credentialBroker.externalUrl=http://brain-broker:8100
+refuse "a broker elsewhere with a path in its address" 'credentialBroker\.externalUrl: http' \
+  -f "$CHART/values-test.yaml" --set credentialBroker.existingSecret=my-keys --set credentialBroker.externalUrl=http://brain-broker:8100/x
 
 # The bundled database's password: no published default; an explicit value must be 32+ bytes and not
 # published; empty generates one (an existing Secret's value is kept by lookup, live-tested on a cluster).
@@ -1324,7 +1343,7 @@ elif mode == "service":
 elif mode == "peers":
     assert froms("vexa-vexa-gateway-door-ingress") == [PEER], froms("vexa-vexa-gateway-door-ingress")
     assert [p["port"] for i in np["spec"]["ingress"] for p in i.get("ports", [])] == [8002], np["spec"]["ingress"]
-    assert PEER in froms("vexa-vexa-credential-broker"), froms("vexa-vexa-credential-broker")
+    assert PEER not in froms("vexa-vexa-credential-broker"), froms("vexa-vexa-credential-broker")
     assert PEER in tos("vexa-vexa-control-plane-egress"), tos("vexa-vexa-control-plane-egress")
 elif mode == "admin":
     comps = [v for f in froms("vexa-vexa-admin-api-ingress") for v in f["podSelector"]["matchExpressions"][0]["values"]]

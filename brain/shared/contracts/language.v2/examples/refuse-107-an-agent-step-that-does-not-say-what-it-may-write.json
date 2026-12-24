@@ -1,0 +1,23 @@
+{
+  "title": "an agent step that does not say what it may write",
+  "schema": "automation.schema.json",
+  "verdict": "refuse",
+  "why": "an empty list says: nothing",
+  "value": {
+    "kind": "Automation",
+    "name": "summarise a new note",
+    "run_as": "11111111-1111-4111-8111-111111111111",
+    "scope": "33333333-3333-4333-8333-333333333333",
+    "trigger": {"on": "create", "kind": "Note"},
+    "steps": [
+      {
+        "action": "agent",
+        "prompt": "Write a summary of this note in three sentences.",
+        "tools": ["read_note", "set_summary"],
+        "model": "fast",
+        "as": {"copy": "record.author"},
+        "budget": {"turns": 8, "cents": 5}
+      }
+    ]
+  }
+}

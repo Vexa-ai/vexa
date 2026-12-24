@@ -58,5 +58,5 @@ screening step does not stop brain-api from serving: the opposite of `limits.rea
 ## Checks
 
     python3 validate.py              # schema, default.json, door ids known
-    python3 validate.py --tables     # and routes.json equals brain-api's tables (imports core/api/server.py)
+    python3 validate.py --tables     # and routes.json equals brain-api's tables (imports core/api/server/routes.py)
     python3 validate.py --write      # regenerate routes.json after an entry or door is added or renamed

@@ -1,14 +1,28 @@
 {
  "names": {
-  "core/api/brain_tools.py \\bCard\\b": 2,
-  "core/api/connections.py account\\.new": 5,
-  "core/api/connections.py first_grant": 22,
-  "core/api/docs_examples.py \\bTicket\\b": 5,
-  "core/api/server.py worker:automations": 4,
-  "core/api/signin.py account\\.new": 1,
-  "core/api/signin.py first_grant": 6,
-  "core/api/states.py \\bCard\\b": 2,
-  "core/api/worker.py worker:automations": 8,
+  "core/api/connections/bytes.py first_grant": 2,
+  "core/api/connections/calls.py first_grant": 3,
+  "core/api/connections/grants.py account\\.new": 8,
+  "core/api/connections/grants.py first_grant": 5,
+  "core/api/connections/names.py first_grant": 1,
+  "core/api/connections/own_services.py first_grant": 7,
+  "core/api/connections/reader.py first_grant": 5,
+  "core/api/records/operations.py worker:automations": 2,
+  "core/api/records/writers.py worker:automations": 2,
+  "core/api/runs/agent/live_notes.py \\bMeeting\\b": 1,
+  "core/api/runs/claim.py worker:automations": 1,
+  "core/api/runs/figures.py worker:automations": 1,
+  "core/api/runs/loading.py worker:automations": 1,
+  "core/api/runs/state.py worker:automations": 1,
+  "core/api/runs/triggers.py account\\.new": 3,
+  "core/api/runs/triggers.py worker:automations": 2,
+  "core/api/runs/worker.py worker:automations": 1,
+  "core/api/signin/above.py first_grant": 1,
+  "core/api/signin/end_to_end_person.py first_grant": 4,
+  "core/api/signin/new_account.py account\\.new": 2,
+  "core/api/signin/new_account.py first_grant": 6,
+  "core/api/signin/round_trip.py account\\.new": 1,
+  "core/api/tools/brain_tools.py \\bCard\\b": 2,
   "core/sql/03-tables.sql \\bin_depth\\b": 1,
   "core/sql/04-closure.sql \\bin_depth\\b": 1,
   "core/sql/21-b2-rules.sql \\bin_depth\\b": 2,
@@ -17,13 +31,5 @@
   "core/sql/64-declarations.sql account\\.new": 6,
   "core/sql/64-declarations.sql first_grant": 4
  },
- "oversize": {
-  "core/api/automations.py": 1124,
-  "core/api/connections.py": 1474,
-  "core/api/mcp.py": 1185,
-  "core/api/server.py": 2428,
-  "core/api/signin.py": 1398,
-  "core/api/states.py": 1108,
-  "core/api/worker.py": 2231
- }
+ "oversize": {}
 }

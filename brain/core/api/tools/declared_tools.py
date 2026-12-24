@@ -1,0 +1,216 @@
+"""The tools packages declare: found, checked when written, and offered to who may use them."""
+
+import json
+import os
+import psycopg
+import re
+
+from core.api.records import kinds
+from core.api.request import errors
+from core.api.request import transaction
+from core.api.tools import generic_tools
+from core.api.tools import offer
+from core.api.tools import problems as tools_problems
+from core.api.tools import tool_list
+
+# A Tool is offered from a parent it is `in`: a Setup node or a Collection node.
+# shared = the Tool's current revision is not the operator's while its parent's is (no collection named by a key): anyone who
+# may change it edits a tool the operator's parent offers, so it may not hold grant operations.
+# A tool is offered only from a parent the caller has taken on: a Setup or Collection landed (kind 110) on the caller
+# or on a group the caller is in, or on "all" (only the operator lands there). Who wrote the parent offers nothing by itself, and
+# neither does seeing it. Name clashes: a vouched tool first, then the earliest landing (core seq), never id.
+DECLARED = """SELECT t.id, t.body, t.rev, s.id,
+    (s.id = %(sh)s::uuid OR EXISTS (SELECT 1 FROM link x WHERE x.src = s.id AND x.kind = 5 AND x.dst = %(sh)s::uuid)) AS shared,
+    core_operator_member(t.by) AS tv,
+    (SELECT min(g.seq) FROM link g WHERE g.dst = s.id AND g.kind = 110
+       AND g.src = ANY (core_groups())) AS landed_seq,
+    core_operator_member(s.by) AS sv
+  FROM node t JOIN link l ON l.src = t.id AND l.kind = 5 JOIN node s ON s.id = l.dst
+  WHERE t.body LIKE '%%"Tool"%%' AND (s.body LIKE '%%"Setup"%%' OR s.body LIKE '%%"Collection"%%')
+    AND core_may_see(t.id) AND core_may_see(s.id)"""
+# The same rows from core_declared, which reads no row policy and judges only the tools whose parent is landed on the caller's side or the
+# operator's, in one access call; DECLARED's own plan repeats the policies of node and link for each join, and planning that alone is slow.
+# DECLARED serves a database without the function.
+DECLARED_CALL = "SELECT tid, body, rev, sid, shared, tv, landed_seq, sv FROM core_declared(%(sh)s::uuid)"
+DECLARED_FN = None
+NO_SHARED = "00000000-0000-0000-0000-000000000000"   # core_declared(sh)'s own `shared` names no collection; see shared()
+
+
+def shared(tv, sv):
+    """a tool someone other than the operator wrote last, offered from a parent the operator wrote: it may not hold grant operations"""
+    return bool(sv) and not tv
+
+
+def parent_kind(body):
+    try: return json.loads(body).get("kind")
+    except (ValueError, AttributeError): return None
+
+
+LANDED_ERR: set = set()
+
+
+def landed_tools_failed(e):
+    """core_landed_tools() failed: every tool landed on "all" drops out of tools/list. Said once per error class and SQLSTATE on stderr
+    (the pod log), the error's own words cut to 300 characters: names of functions and columns, never a body, a key or a caller."""
+    k = (type(e).__name__, getattr(e, "sqlstate", None))
+    if k in LANDED_ERR: return
+    LANDED_ERR.add(k)
+    import sys
+    print("mcp: core_landed_tools failed (%s, sqlstate %s): %s" % (k[0], k[1], str(e).splitlines()[0][:300] if str(e) else ""),
+          file=sys.stderr, flush=True)
+
+
+def declared(me, coll=None):
+    """name -> (tool node, parent id, shared) for every Tool node the caller may see that is `in` a Setup or Collection node landed on the
+    caller's side. coll: a set of parent ids; when given, only tools in those parents are offered (the client's choice of collections)."""
+    global DECLARED_FN
+    out = {}
+    with transaction.tx(me) as c:
+        if DECLARED_FN is None:
+            DECLARED_FN = c.execute("SELECT to_regprocedure('core_declared(uuid)') IS NOT NULL").fetchone()[0]
+        rows = c.execute(DECLARED_CALL if DECLARED_FN else DECLARED, {"sh": NO_SHARED}).fetchall()
+    rows = [r for r in rows if r[6] is not None]   # landed on the caller's side only
+    try:   # a setup landed on a group the caller is in, by the group's
+        with transaction.tx(me) as c:                                          # creator, offers its tools even when the setup node is not shared
+            seen = {str(r[0]) for r in rows}
+            for tid, body, rev, sid, lseq, tv in c.execute("SELECT tid, body, rev, sid, landed_seq, tv FROM core_landed_tools()").fetchall():
+                if str(tid) not in seen: rows.append((tid, body, rev, sid, False, tv, lseq, False))
+    except psycopg.Error as e:   # a database without the function; any other error is said once (not data)
+        landed_tools_failed(e)
+    rows.sort(key=lambda r: (0 if r[5] else 1, r[6] if r[6] is not None else 0, str(r[0])))
+    for tid, body, rev, sid, _sh, tv, _lseq, sv in rows:
+        if coll and str(sid) not in coll: continue
+        try: t = json.loads(body)
+        except ValueError: continue
+        if not isinstance(t, dict) or t.get("kind") != "Tool" or not isinstance(t.get("name"), str): continue
+        if t["name"] in generic_tools.GENERIC or t["name"] in out: continue   # a generic call's name is never shadowed; the first in the order above wins
+        out[t["name"]] = (dict(t, id=str(tid), rev=rev, vouched=bool(tv)), str(sid), shared(tv, sv))
+    return out
+
+
+def gone_state(t, now=None):
+    """None for a live tool; "gone" while a gone tool still answers 410 (until `until`); "past" after it (not offered at all)"""
+    if t.get("status") != "gone": return None
+    import datetime
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    try: until = datetime.datetime.fromisoformat(str(t.get("until")).replace("Z", "+00:00"))
+    except ValueError: return "past"                                 # a gone tool with no readable until is simply not offered
+    if until.tzinfo is None: until = until.replace(tzinfo=datetime.timezone.utc)
+    return "gone" if now < until else "past"
+
+
+GRANT_KINDS = {1, 2, 3, 5}           # member, see, change, in
+
+
+def grant_ops(calls):
+    """the steps of a tool's calls that could grant or take rights: a link/unlink of kind member/see/change/in, a sign or an erase,
+    or a step whose op or kind is a placeholder (it could become any of those). [] when there is none."""
+    bad = []
+    if not isinstance(calls, list): return ["calls is not a list"]
+    for i, a in enumerate(calls):
+        if not isinstance(a, dict): bad.append("step %d is not an object" % i); continue
+        op = a.get("op")
+        if not isinstance(op, str): bad.append("step %d: op is not fixed" % i); continue
+        if op in ("sign", "erase"): bad.append("step %d: %s" % (i, op)); continue
+        if op in ("link", "unlink"):
+            k = a.get("kind")
+            if isinstance(k, (dict, list)): bad.append("step %d: link kind is not fixed" % i); continue
+            try: kn = kinds.kind_of(k)                                   # a name stands only for 100..32767: never a grant kind
+            except errors.Fail: continue                                  # an unknown kind fails in the core anyway
+            if kn in GRANT_KINDS: bad.append("step %d: %s link" % (i, kinds.KIND_NAMES.get(kn, kn)))
+    return bad
+
+
+# ---- security: no grant operations in a shared tool ------------------------------------------------------------------------
+def before_write(c, me, ops, refs):
+    """in the write's own transaction, before its ops: a place for a check. It does nothing."""
+    return
+
+TOOL_FIELDS = {"name", "calls", "on", "when", "needs_change", "opens", "like_open", "lease", "input_schema"}
+
+
+def refuse_tools_that_cannot_run(c, ops, refs, out):
+    """Every Tool node this batch writes must be one that could run (problems.problems_in_tool): its calls all read
+    or all write, a reading one never grants, signs or erases, its offer fields are readable, and, in a tool with `on`,
+    its edits are only of the open node at the revision offered. Else the whole batch is refused (400) before it
+    commits, so a broken tool is refused when it is written, not when it is called."""
+    for number, step in enumerate(ops):
+        answer = out[number] if number < len(out) else None
+        body = written_tool_body(c, step, refs, answer)
+        if body is None:
+            continue
+        problems = tools_problems.problems_in_tool(body)
+        if body.get("name") in generic_tools.GENERIC:              # never offered: declared() skips it, so a generic call is never shadowed
+            problems.append("the name %s is a generic call's" % body["name"])
+        if problems:
+            raise errors.Fail(400, "this tool could never run as written", steps=problems, reason="refused")
+        if offer.declares_offer(body) and not offers_served_everywhere():
+            raise errors.Fail(400, "on, when, needs_change and opens wait until every replica runs step-49 code",
+                         reason="refused")
+        if body.get("like_open") and not offers_served_everywhere(offer.LIKE_OPEN_STEP):   # an empty list names nothing
+            raise errors.Fail(400, "like_open waits until every replica runs step-51 code", reason="refused")
+        if offer.declares_lease(body) and not offers_served_everywhere(offer.LEASE_STEP):
+            raise errors.Fail(400, "lease and opens: \"<field>\" wait until every replica runs step-56 code", reason="refused")
+
+
+def offers_served_everywhere(need=None):
+    """offer.every_replica_reads_offers, for this process: its deploy step, and the schema record the listener
+    read last (the same record readiness judges). need: the code step every serving replica must have reached
+    (OFFERS_STEP by default; LIKE_OPEN_STEP for like_open, which older code would ignore and so run unchecked)."""
+    deployed_step = os.environ.get("BRAIN_SCHEMA_SEQ") or None
+    return offer.every_replica_reads_offers(deployed_step, tool_list._listener().schema, need or offer.OFFERS_STEP)
+
+
+def written_tool_body(c, step, refs, answer):
+    """The Tool body a node or edit step leaves behind, or None when the step leaves no Tool. An edit that sets or
+    unsets only some fields is read back from the node, and only when it touches a field a tool's checks read."""
+    if step.get("op") not in ("node", "edit"):
+        return None
+    touched = set(step.get("set") or {}) | set(step.get("unset") or [])
+    if "body" in step:
+        body = step["body"]
+        if isinstance(body, str):
+            try:
+                body = json.loads(body)
+            except ValueError:
+                return None
+    elif TOOL_FIELDS & touched and isinstance(answer, dict) and answer.get("id"):
+        text = c.execute("SELECT body FROM node WHERE id = %s", (answer["id"],)).fetchone()
+        try:
+            body = json.loads(text[0]) if text else None
+        except ValueError:
+            return None
+    else:
+        return None
+    if isinstance(body, dict) and body.get("kind") == "Tool":
+        return body
+    return None
+
+
+SHARED_TOOLS = """WITH ids AS (SELECT DISTINCT unnest(%(ids)s::uuid[]) AS id),
+  cand AS (SELECT id FROM ids UNION SELECT l.src FROM link l JOIN ids ON l.dst = ids.id AND l.kind = 5)
+SELECT n.id, n.body FROM node n JOIN cand ON cand.id = n.id WHERE n.body LIKE '%%"Tool"%%' AND n.by <> core_operator()
+  AND EXISTS (SELECT 1 FROM link a JOIN node p ON p.id = a.dst WHERE a.src = n.id AND a.kind = 5 AND p.by = core_operator()
+              AND (p.body LIKE '%%"Setup"%%' OR p.body LIKE '%%"Collection"%%'))"""
+
+
+def after_write(c, me, ops, refs, out):
+    """in the write's own transaction, after its ops: every Tool the batch made, edited or linked that is now shared (written last by
+    someone other than the operator, `in` a Setup or Collection the operator wrote) must hold no grant operation; else the whole batch is
+    refused (403) and rolls back. Other tools are not re-checked here (one bad tool must not block every change); the run-time check covers them."""
+    refuse_tools_that_cannot_run(c, ops, refs, out)
+    ids = set()
+    for a in ops:
+        for k in ("id", "src", "dst", "as"):
+            v = a.get(k)
+            if isinstance(v, str): ids.add(transaction.as_id(refs, v))
+    for r in out:
+        if isinstance(r, dict) and isinstance(r.get("id"), str): ids.add(r["id"])
+    ids = [i for i in ids if re.fullmatch(r"[0-9a-f-]{36}", str(i))]
+    if not ids: return
+    for tid, body in c.execute(SHARED_TOOLS, {"ids": ids}).fetchall():
+        try: t = json.loads(body)
+        except ValueError: continue
+        if not isinstance(t, dict) or t.get("kind") != "Tool": continue
+        bad = grant_ops(t.get("calls")) if t.get("status") != "gone" else []
+        if bad: raise errors.Fail(403, "a shared tool may not hold grant operations", tool=str(tid), steps=bad, reason="not_allowed")

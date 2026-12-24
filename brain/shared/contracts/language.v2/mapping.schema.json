@@ -1,0 +1,367 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.test/contracts/language.v2/mapping.schema.json",
+  "title": "mapping · an outside answer into records",
+  "description": "The body of a Mapping record. A request step or a map step names it; the Worker reads the answer by it.",
+  "$ref": "#/$defs/mapping",
+  "$defs": {
+    "each": {
+      "description": "Where the list is in the answer; `[*]` alone when the answer is the list.",
+      "type": "string",
+      "pattern": "^(([A-Za-z_$][A-Za-z0-9_$-]{0,63}\\.){0,7}[A-Za-z_$][A-Za-z0-9_$-]{0,63})?\\[\\*\\]$"
+    },
+    "converter": {
+      "description": "How a value is read before it is written.",
+      "enum": [
+        "string", "int", "time", "bool", "url", "self_status", "link", "link_word",
+        "int_list"
+      ]
+    },
+    "mapping": {
+      "description": "One mapping: where the items are, which record each one is, and which field gets what.",
+      "type": "object",
+      "required": ["kind", "key", "node", "fields"],
+      "additionalProperties": false,
+      "dependentRequired": {"next": ["each"]},
+      "dependentSchemas": {
+        "next": {"not": {"required": ["cursor"]}},
+        "rules": {
+          "required": ["write"],
+          "properties": {"write": {"const": "fields"}}
+        },
+        "nodes": {"properties": {"node": {"required": ["key"]}}}
+      },
+      "properties": {
+        "kind": {"const": "Mapping"},
+        "name": {"type": "string", "maxLength": 120},
+        "each": {"$ref": "#/$defs/each"},
+        "key": {"$ref": "words.schema.json#/$defs/itempath"},
+        "cursor": {"$ref": "words.schema.json#/$defs/itempath"},
+        "node": {
+          "type": "object",
+          "required": ["in", "kind", "match"],
+          "additionalProperties": false,
+          "properties": {
+            "in": {
+              "anyOf": [
+                {
+                  "$ref": "words.schema.json#/$defs/uuid"
+                },
+                {
+                  "$ref": "words.schema.json#/$defs/seed"
+                },
+                {
+                  "$ref": "words.schema.json#/$defs/account"
+                }
+              ]
+            },
+            "key": {
+              "type": "object",
+              "required": ["space", "prefix"],
+              "additionalProperties": false,
+              "properties": {
+                "space": {
+                  "anyOf": [
+                    {
+                      "$ref": "words.schema.json#/$defs/uuid"
+                    },
+                    {
+                      "$ref": "words.schema.json#/$defs/seed"
+                    }
+                  ]
+                },
+                "prefix": {
+                  "$ref": "words.schema.json#/$defs/fieldname"
+                }
+              }
+            },
+            "kind": {
+              "$ref": "words.schema.json#/$defs/kindname"
+            },
+            "match": {
+              "$ref": "words.schema.json#/$defs/fieldname"
+            }
+          }
+        },
+        "fields": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 32,
+          "propertyNames": {
+            "allOf": [
+              {
+                "$ref": "words.schema.json#/$defs/fieldname"
+              },
+              {
+                "not": {
+                  "enum": [
+                    "kind",
+                    "source",
+                    "request_id",
+                    "mapping",
+                    "skipped"
+                  ]
+                }
+              }
+            ]
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "words.schema.json#/$defs/itempath"
+              },
+              {"$ref": "#/$defs/op_tree"},
+              {
+                "type": "object",
+                "required": ["value"],
+                "additionalProperties": false,
+                "properties": {
+                  "value": {
+                    "$ref": "words.schema.json#/$defs/short_scalar"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "links": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "required": ["host", "path", "word"],
+            "additionalProperties": false,
+            "properties": {
+              "host": {
+                "type": "string",
+                "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?){1,8}$"
+              },
+              "path": {
+                "type": "string",
+                "pattern": "^/[A-Za-z0-9._~/-]{0,99}$"
+              },
+              "word": {
+                "$ref": "words.schema.json#/$defs/fieldname"
+              },
+              "sub": {"type": "boolean"}
+            }
+          }
+        },
+        "as": {
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": {"$ref": "words.schema.json#/$defs/fieldname"},
+          "additionalProperties": {"$ref": "#/$defs/converter"}
+        },
+        "per_person": {"const": true},
+        "carry": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {"$ref": "words.schema.json#/$defs/fieldname"}
+        },
+        "write": {"enum": ["facts", "fields"]},
+        "rules": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 32,
+          "propertyNames": {"$ref": "words.schema.json#/$defs/fieldname"},
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": ["once"],
+                "additionalProperties": false,
+                "properties": {
+                  "once": {
+                    "const": true
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "newer",
+                  "at"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "newer": {
+                    "allOf": [
+                      {
+                        "$ref": "words.schema.json#/$defs/fieldname"
+                      },
+                      {
+                        "not": {
+                          "const": "kind"
+                        }
+                      }
+                    ]
+                  },
+                  "at": {
+                    "$ref": "words.schema.json#/$defs/itempath"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "nodes": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+            "type": "object",
+            "required": ["key", "target", "kind", "fields"],
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "type": "object",
+                "required": ["prefix"],
+                "additionalProperties": false,
+                "properties": {
+                  "prefix": {
+                    "$ref": "words.schema.json#/$defs/fieldname"
+                  }
+                }
+              },
+              "target": {
+                "$ref": "words.schema.json#/$defs/target"
+              },
+              "kind": {
+                "$ref": "words.schema.json#/$defs/kindname"
+              },
+              "fields": {
+                "type": "object",
+                "minProperties": 1,
+                "maxProperties": 32
+              },
+              "about": {
+                "type": "object",
+                "required": [
+                  "key",
+                  "space",
+                  "prefix"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "key": {
+                    "$ref": "words.schema.json#/$defs/value"
+                  },
+                  "space": {
+                    "$ref": "words.schema.json#/$defs/target"
+                  },
+                  "prefix": {
+                    "$ref": "words.schema.json#/$defs/fieldname"
+                  }
+                }
+              }
+            }
+          },
+          "minItems": 1
+        },
+        "max_items": {"type": "integer", "minimum": 1},
+        "next": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["more", "offset"],
+              "additionalProperties": false,
+              "properties": {
+                "more": {
+                  "$ref": "words.schema.json#/$defs/itempath"
+                },
+                "offset": {
+                  "$ref": "words.schema.json#/$defs/argname"
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "resume": {"const": true}
+              }
+            },
+            {
+              "type": "object",
+              "required": ["token", "arg"],
+              "additionalProperties": false,
+              "properties": {
+                "token": {
+                  "$ref": "words.schema.json#/$defs/itempath"
+                },
+                "arg": {
+                  "$ref": "words.schema.json#/$defs/argname"
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "resume": {"const": true}
+              }
+            },
+            {
+              "type": "object",
+              "required": ["last", "arg"],
+              "additionalProperties": false,
+              "properties": {
+                "last": {
+                  "$ref": "words.schema.json#/$defs/itempath"
+                },
+                "arg": {
+                  "$ref": "words.schema.json#/$defs/argname"
+                },
+                "more": {
+                  "$ref": "words.schema.json#/$defs/itempath"
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "resume": {"const": true}
+              }
+            },
+            {
+              "type": "object",
+              "required": ["cursor", "arg"],
+              "additionalProperties": false,
+              "dependentRequired": {"keep": ["resume"]},
+              "properties": {
+                "cursor": {"$ref": "#/$defs/op_tree"},
+                "arg": {
+                  "$ref": "words.schema.json#/$defs/argname"
+                },
+                "as": {"const": "int"},
+                "keep": {"$ref": "#/$defs/op_tree"},
+                "limit": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "resume": {"const": true}
+              }
+            }
+          ]
+        }
+      }
+    },
+    "op_tree": {
+      "description": "An operation over one item.",
+      "allOf": [{"$ref": "words.schema.json#/$defs/op_call"}],
+      "if": {"properties": {"op": {"const": "get"}}},
+      "then": {"properties": {"args": {"items": {"$ref": "words.schema.json#/$defs/itempath"}}}},
+      "else": {"properties": {"args": {"items": {"$ref": "#/$defs/oparg"}}}}
+    },
+    "oparg": {
+      "description": "What such an operation takes.",
+      "anyOf": [
+        {"$ref": "#/$defs/op_tree"},
+        {"$ref": "words.schema.json#/$defs/short_scalar"},
+        {
+          "type": "array",
+          "maxItems": 64,
+          "items": {"$ref": "words.schema.json#/$defs/short_scalar"}
+        }
+      ]
+    }
+  }
+}

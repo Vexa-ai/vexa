@@ -1,4 +1,4 @@
-"""A Type's Meta title = ["<field>", ...] (pkg/compiler.py title_fields): what a record of it is called, the first of those fields
+"""A Type's Meta title = ["<field>", ...] (words/type.py title_fields): what a record of it is called, the first of those fields
 it holds, compiled into the Type body as title_fields. Lists and boxes read it before the record's kind, so a record is never
 called by its kind.
 

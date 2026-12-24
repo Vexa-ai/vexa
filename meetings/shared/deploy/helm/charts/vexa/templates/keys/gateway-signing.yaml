@@ -3,7 +3,7 @@ gateway-identity.v1 — the gateway's Ed25519 signing keypair.
 
 The PRIVATE key lives in the Secret below and is mounted by the gateway alone; it signs the identity
 the gateway resolved onto every forward. The PUBLIC key is the ConfigMap below, mounted by
-meeting-api and the credential broker, which verify that signature and cannot make one.
+meeting-api, which verifies that signature and cannot make one.
 
 Generated once, then reused: an explicit identity.signingKey wins, then the key the release's Secret
 already holds (lookup, so an upgrade keeps it), and only a brand-new install mints one. The Secret is

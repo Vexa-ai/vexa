@@ -1,7 +1,7 @@
 """The broker client against credential-broker.v1: what it sends, and what it makes of the answers.
 
 The broker's own tests accept the same request goldens and answer in the same response shapes
-(`meetings/credential-broker/tests/test_contract_conformance.py`), so a field renamed on either side fails
+(`broker/tests/test_contract_conformance.py`), so a field renamed on either side fails
 one of the two.
 """
 from __future__ import annotations
@@ -15,8 +15,8 @@ import httpx
 from vexa_meeting_api.bots.bot_accounts import HttpBrokerClient, broker_assertion
 
 KEY = b"a-key-for-these-tests-0123456789abcdef"
-GOLDEN = next(p for p in Path(__file__).resolve().parents if (p / "shared" / "contracts").is_dir()
-              ) / "shared" / "contracts" / "credential-broker.v1" / "golden"
+GOLDEN = next(p / "broker" / "contracts" for p in Path(__file__).resolve().parents if (p / "broker" / "contracts").is_dir()
+              ) / "credential-broker.v1" / "golden"
 
 
 def _golden(name):

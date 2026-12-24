@@ -1,4 +1,4 @@
 {
- "about": "the Person ids invited to step up, beside the invite list record signin:invited (core/api/signin.py named_stepup). Empty here: a deployment supplies its own ids, in its settings or in its own copy of this file.",
+ "about": "the Person ids invited to step up, beside the invite list record signin:invited (core/api/signin/step_up.py named_stepup). Empty here: a deployment supplies its own ids, in its settings or in its own copy of this file.",
  "persons": []
 }

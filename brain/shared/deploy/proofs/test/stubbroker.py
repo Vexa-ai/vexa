@@ -16,8 +16,8 @@ Declared (all fixed data):
 """
 import base64, datetime, json, os, sys, threading
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "core", "api"))
-import automations as A
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
+from core.api.language import check as A
 from cryptography.hazmat.primitives import serialization
 
 PUB = serialization.load_pem_public_key(open(os.environ["BROKER_CORE_PUB"], "rb").read())

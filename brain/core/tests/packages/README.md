@@ -1,0 +1,24 @@
+# packages
+
+What a release brings, and when it is in force. The rules are in [`core/sql/packages`](../../sql/packages/README.md).
+
+- `adopt.py`: a record written outside apply is taken into a release only when its package, its kind and every writer say so
+- `declarations.py`: what a setup declares is served while it is in force; one setup for a key
+- `install_landing.py`: a setup is put in force for everyone only inside an operator's install
+- `kinds.py`: a kind in force shapes every write of its records
+- `land_one_read.py`: several kinds put in force together read the records once
+- `land_scan.py`: putting a refusing kind in force names only misses the caller may see
+- `operator_tools.py`: a tool counts as the operators' when one of them wrote its present version
+- `release_checks.py`: a release goes in when nothing stands in its way, and says everything that does
+- `release_whole.py`: a release compared as a whole gets the answer it got record by record (`release_one_by_one.sql`)
+- `release_written.py`: a release written in one call leaves what the API's record by record write leaves
+- `setup_conformance.py`: only what a live setup holds runs; a refused install writes nothing
+- `setup_end.py`: a setup in force for everyone is ended and brought back by an operator only
+- `setup_land.py`: an ended setup does not come into force; ending one and putting it in force wait for each other
+- `tool_offer.py`: the tools a caller is offered are the ones a search of every text finds (`tools_by_text.sql`), and that search is not made
+- `tool_removal.py`: an ended or replaced tool leaves the list
+- `tools_moved.py`: the database knows when the list of tools may have changed
+- `whose_access.py`: whose access an install moves is what every person finds before and after it
+
+Known defect. This test counts it, and fails while it is there:
+

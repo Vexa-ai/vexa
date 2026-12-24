@@ -1,5 +1,5 @@
-"""find (core/sql/47-find.sql, schema step 36) through the door's own code: core/api/reads.py's find and walk, loaded by path (as
-56_predicate.py loads automations.py) and run against core_find, core_find_sorted and core_walk_step as core_app, with the server's
+"""find (core/sql/reading/find.sql) through the door's own code: core/api/reads.py's find and walk, loaded by path (as
+reading/conditions.py loads automations.py) and run against core_find, core_find_sorted and core_walk_step as core_app, with the server's
 few helpers stood in by S below (tx is lib's As; limit answers the test's own numbers; list_orders answers a declared Type's fields).
 1. Newest first is by seq: a keyed (v8) node made after a v7 node comes first, and keyed nodes made before it come after it though
    their ids sort above it; whoami's space (server.py SPACE) opens with the newest grant.
@@ -9,27 +9,33 @@ few helpers stood in by S below (tx is lib's As; limit answers the test's own nu
 4. Sight: an expired grant's node never appears; `in` on an unseen collection answers 404; held_by by a non-member answers nothing; a
    member gets only live grants of held's kind.
 5. order=at; order=record.published_at on a Type that lists it (Z, +01:00 and whole seconds in time order); an unlisted field is 400;
-   above find_sort_nodes, 400 sort_ceiling.
-6. After the step, core_search_check() = 0, and the index holds exactly core_search_rebuilt().
+   above find_sort_nodes, 400 sort_ceiling where no index holds the order.
+6. Then core_search_check() = 0, and the index holds exactly core_search_rebuilt().
 7. Every writer under its race, two at a time on one pair: grant add and remove, `in` add and drop, a body edit; the index stays its rebuild.
-8. walk (access coverage G10): a caller that sees a node with links to nodes it may not see gets no `examined` and no other field that
+8. walk: a caller that sees a node with links to nodes it may not see gets no `examined` and no other field that
    moves with the hidden links; the cursor still reads every visible result once.
-9. A query with no searchable terms answers nothing, as main's core_search: search's door with q !!! or ... answers an empty list, and
-   with spaces only or the empty string 400 "q is required", main's door rule; find with each answers nothing, by seq and sorted; and
+9. A query with no searchable terms answers nothing: search's door with q !!! or ... answers an empty list, and
+   with spaces only or the empty string 400 "q is required"; find with each answers nothing, by seq and sorted; and
    core_find, core_find_sorted and core_search with each of the four answer no id.
-10. An upgrade's gap (migration 36 writes no entry; the fill runs after it): the index as step 35 left it (word entries without seq,
-   no derived terms, no done mark). find (each order and scope above, read to the end), search and core_search answer as the filled
+10. An upgrade's gap (the upgrade writes no index entry; core_search_fill runs after it): the index as an older schema kept it (word
+   entries without seq, no derived terms, no done mark). find (each order and scope above, read to the end), search and core_search answer as the filled
    index does, with nothing filled, half filled, and after writes in the gap (a body edit, grants and `in` added and dropped, a new
    node); core_search_fill as core_app then ends at the rebuild: check 0, done written, and one more call answers NULL."""
+
+import os
+import sys
+
+BRAIN = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+sys.path.insert(0, BRAIN)
+
+from core.api.records import find as records_find
+from core.api.records import search
+from core.tests.api.stand_in import stand_in
 import ast, importlib.util, json, os, sys, time, types, uuid
 from lib import *
+from api_text import api_text
 
-AUTO = os.path.join(REPO, "core", "api", "automations.py")
-sys.path.insert(0, os.path.dirname(AUTO))                         # it imports its own parts
-spec = importlib.util.spec_from_file_location("automations", AUTO); A = importlib.util.module_from_spec(spec); spec.loader.exec_module(A)
-spec = importlib.util.spec_from_file_location("reads", os.path.join(REPO, "core", "api", "reads.py")); R = importlib.util.module_from_spec(spec); spec.loader.exec_module(R)
-SRV = os.path.join(REPO, "core", "api", "server.py")
-SPACE = next(n.value.value for n in ast.parse(open(SRV).read()).body if isinstance(n, ast.Assign) and len(n.targets) == 1
+SPACE = next(n.value.value for n in ast.parse(api_text("request", "records")).body if isinstance(n, ast.Assign) and len(n.targets) == 1
              and getattr(n.targets[0], "id", None) == "SPACE")
 
 su, app = fresh_db("core_find"); w = World("core_find", su, app); C = Checks()
@@ -44,12 +50,12 @@ ORDERS = {"Post": ["published_at"]}
 def _int(q, k, lo, hi, default):
     v = (q.get(k) or [None])[0]
     return default if v in (None, "") else int(v)
-R.S = types.SimpleNamespace(Fail=Fail, U=lambda x, what="id": str(x), SEE="SELECT core_may_see(%s)", tx=lambda caller: As(app, caller),
-                            limit=LIM.__getitem__, automations=A, _int=_int, kind_of=int, KIND_NAMES={},
+stand_in(types.SimpleNamespace(Fail=Fail, U=lambda x, what="id": str(x), SEE="SELECT core_may_see(%s)", tx=lambda caller: As(app, caller),
+                            limit=LIM.__getitem__, _int=_int, kind_of=int, KIND_NAMES={},
                             fit_items=lambda p, v, nxt, room, after, nkey=None: (v, nxt, 0, None), entry_bytes=lambda k, v: 0, _flag=lambda q, k: (q.get(k) or [None])[0] == "1",
-                            seedkeys=types.SimpleNamespace(sid=lambda key: str(uuid.uuid5(uuid.NAMESPACE_URL, key))), vouches=lambda by: False, op_wrote=lambda by: False)  # owned_by: 73_owned_by
-R.list_orders = lambda name: ORDERS.get(name, [])
-def find(caller, **q): return R.find(caller, {k: [v] for k, v in q.items()})
+                            seedkeys=types.SimpleNamespace(sid=lambda key: str(uuid.uuid5(uuid.NAMESPACE_URL, key))), vouches=lambda by: False, op_wrote=lambda by: False))  # owned_by: 73_owned_by
+search.list_orders = lambda name: ORDERS.get(name, [])
+def find(caller, **q): return records_find.find(caller, {k: [v] for k, v in q.items()})
 def ids(caller, **q): return [r["id"] for r in find(caller, **q)["results"]]
 def refused(fn):
     try: fn(); return None
@@ -151,8 +157,8 @@ C.add("...an unlisted field is 400", refused(lambda: find(P, kind="Post", order=
       and refused(lambda: find(P, kind="Note", order="record.published_at")) == (400, None))
 for i in range(LIM["find_sort_nodes"]): mk(P, json.dumps({"kind": "Post", "i": i}))
 C.add("...above find_sort_nodes (%d) candidates: 400 sort_ceiling, never a cut list" % LIM["find_sort_nodes"],
-      refused(lambda: find(P, kind="Post", order="record.published_at")) == (400, "sort_ceiling") and refused(lambda: find(P, kind="Post", order="at")) == (400, "sort_ceiling")
-      and len(ids(P, kind="Post", lim="5")) == 5)
+      refused(lambda: find(P, kind="Post", order="record.published_at")) == (400, "sort_ceiling") and len(ids(P, kind="Post", lim="5")) == 5)
+C.add("...by time the kind is read in its order, and no ceiling is met: the newest five", ids(P, kind="Post", order="at", lim="5") == ids(P, kind="Post", lim="5"))
 
 # 6. the index equals its rebuild
 C.add("6. core_search_check() = 0 and the index holds exactly core_search_rebuilt()",
@@ -180,7 +186,7 @@ for i in range(10):
 def walk_all(caller):
     pages, got, cur = [], [], None
     while True:
-        a = R.walk(caller, {"node": [H], "kind": ["100"], "lim": ["2"], **({"cursor": [cur]} if cur else {})})
+        a = search.walk(caller, {"node": [H], "kind": ["100"], "lim": ["2"], **({"cursor": [cur]} if cur else {})})
         pages.append({k: v for k, v in a.items() if k != "cursor"}); got += [r["id"] for r in a["results"]]; cur = a.get("cursor")
         if not cur: return pages, got
 p1, g1 = walk_all(B)
@@ -191,8 +197,8 @@ C.add("...no answer has examined; the answers are the same with 5 or 45 hidden l
       "%d pages, then %d" % (len(p1), len(p2)))
 # 9. a query with no searchable terms answers nothing
 NOWORD = ["!!!", "...", "   ", ""]
-door = {t: refused(lambda t=t: R.search(P, {"q": [t]})) or R.search(P, {"q": [t]})["results"] for t in NOWORD}
-C.add("9. search with q !!! or ... answers an empty list; spaces only or the empty string is 400 q is required, main's door rule",
+door = {t: refused(lambda t=t: search.search(P, {"q": [t]})) or search.search(P, {"q": [t]})["results"] for t in NOWORD}
+C.add("9. search with q !!! or ... answers an empty list; spaces only or the empty string is 400 q is required",
       door["!!!"] == [] and door["..."] == [] and door["   "] == (400, None) and door[""] == (400, None), door)
 C.add("...find with q !!!, ... or spaces only answers nothing, by seq and sorted",
       all(ids(P, q=t) == [] and ids(P, q=t, kind="Note", order="at") == [] for t in NOWORD[:3]))
@@ -200,7 +206,7 @@ FIND_ROWS = "SELECT count(*) FROM core_find(NULL, %s, NULL, NULL, NULL, NULL, fa
 SORT_ROWS = "SELECT count(*) FROM core_find_sorted(NULL, %s, NULL, NULL, NULL, NULL, false, NULL, NULL, NULL, NULL, NULL, false, 50, 40)"
 counts = {t: [w.run(P, q, (t,))[0][0] for q in (FIND_ROWS, SORT_ROWS, "SELECT count(*) FROM core_search(%s, 20)")] for t in NOWORD}
 C.add("...core_find, core_find_sorted and core_search with each of the four answer no id", all(v == [0, 0, 0] for v in counts.values()), counts)
-# 10. an upgrade's gap: the index as step 35 left it; reads answer as the filled index; the fill ends at the rebuild
+# 10. an upgrade's gap: the index as an older schema kept it; reads answer as the filled index; the fill ends at the rebuild
 def every(caller, **q):
     out, cur = [], None
     for _ in range(500):
@@ -218,13 +224,13 @@ def answers():
         for i, q in enumerate(READS): out[(c, i)] = every(c, **q)
         for t in ("zebra", "gamma", "alpha"):
             out[(c, "s", t)] = [str(r[0]) for r in w.run(c, "SELECT core_search(%s, 50)", (t,))]
-            out[(c, "door", t)] = [r["id"] for r in R.search(c, {"q": [t]})["results"]]
+            out[(c, "door", t)] = [r["id"] for r in search.search(c, {"q": [t]})["results"]]
     return out
 filled = answers()
 w.su.execute("DELETE FROM search_idx WHERE left(term, 1) = %s", ("#",)); w.su.execute("UPDATE search_idx SET seq = NULL"); w.su.execute("DELETE FROM core_search_fill")
 left = w.one("SELECT core_search_check()")
 gap = answers()
-C.add("10. the index as step 35 left it (%d entries off their rebuild): every read answers as the filled index (%d reads, 3 callers)" % (left, len(filled)),
+C.add("10. the index as an older schema kept it (%d entries off their rebuild): every read answers as the filled index (%d reads, 3 callers)" % (left, len(filled)),
       left > 0 and gap == filled, [k for k in filled if gap.get(k) != filled[k]][:5])
 nodes = w.one("SELECT count(*) FROM node"); FILL = "SELECT core_search_fill(%s)"
 half = [w.run(P, FILL, (nodes // 4,))[0][0] for _ in range(2)]
@@ -249,4 +255,4 @@ C.add("...the fill ends at the rebuild: check 0, every entry has its seq, done w
 su.close(); app.close()
 finish("55_find", C, "find: newest by seq, kind exact, cursor reads every match once, sight kept, orders and ceilings answered, the index its rebuild under races; walk hides the hidden",
        {"scan": scan, "matches_read": len(seen), "calls": calls, "races": len(outs) // 2},
-       "core/sql with 47-find.sql; reads.find and reads.walk loaded by path with server helpers stood in; find_scan 50 and find_sort_nodes 40 (test numbers, the seeded values are 1000 and 5000); core_app through the walls")
+       "core/sql with reading/find.sql; reads.find and reads.walk loaded by path with server helpers stood in; find_scan 50 and find_sort_nodes 40 (test numbers, the seeded values are 1000 and 5000); core_app through the walls")

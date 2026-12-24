@@ -51,13 +51,18 @@ export const REQUIRED_IMAGES_V3 = [...REQUIRED_IMAGES_V2, CREDENTIAL_BROKER_IMAG
 const RENAME = new Map(FROZEN_SERVICES.map((s) => [legacyImageFor(s), imageFor(s)]));
 export const REQUIRED_IMAGES_V4 = REQUIRED_IMAGES_V3.map((i) => RENAME.get(i) || i);
 
-// schema_version 5 (v0.15.0+): exactly the images this tree makes, as image-names.mjs lists them.
-export const REQUIRED_IMAGES_V5 = [...SERVICE_IMAGES, ...UNPREFIXED_IMAGES];
-export const CURRENT_SCHEMA_VERSION = 5;
-export const CURRENT_REQUIRED_IMAGES = REQUIRED_IMAGES_V5;
+// schema_version 5 (v0.15.0+): the services this tree makes, the bot and Lite.
+export const REQUIRED_IMAGES_V5 = [...SERVICE_IMAGES, "vexaai/vexa-bot", "vexaai/vexa-lite"];
+
+// schema_version 6 (v1.0.0+): the Brain's core image joins them. Exactly the images this tree makes, as image-names.mjs
+// lists them.
+export const REQUIRED_IMAGES_V6 = [...SERVICE_IMAGES, ...UNPREFIXED_IMAGES];
+export const CURRENT_SCHEMA_VERSION = 6;
+export const CURRENT_REQUIRED_IMAGES = REQUIRED_IMAGES_V6;
 
 export function requiredImagesFor(doc) {
   if (!doc) return CURRENT_REQUIRED_IMAGES;
+  if (doc.schema_version === 6) return REQUIRED_IMAGES_V6;
   if (doc.schema_version === 5) return REQUIRED_IMAGES_V5;
   if (doc.schema_version === 4) return REQUIRED_IMAGES_V4;
   if (doc.schema_version === 3) return REQUIRED_IMAGES_V3;
@@ -135,7 +140,7 @@ const RUNTIME_INPUTS_BY_SERVICE = {
     "behavior",
   ],
   "credential-broker": [
-    "meetings/credential-broker",
+    "broker",
   ],
 };
 
@@ -191,6 +196,10 @@ export const RUNTIME_INPUTS_BY_IMAGE = {
     "turbo.json",
     "shared/docs/licenses",
   ],
+  "vexaai/vexa-brain": [
+    "brain/core",
+    "brain/shared",
+  ],
 };
 
 // A service that takes the shared library into its image is made from the repository root; its
@@ -228,11 +237,11 @@ const BUILD_BY_SERVICE = {
     // default. The chart gives the browser the gateway's public address instead (dashboard.publicApiUrl).
     build_args: "VEXA_API_URL=http://gateway:8000",
   },
-  // Narrow context: the broker's signer is vendored into its own src/, so nothing outside its
+  // Narrow context: the broker's signer is vendored into its own package, so nothing outside its
   // directory enters the image.
   "credential-broker": {
-    context: "meetings/credential-broker",
-    dockerfile: "meetings/credential-broker/Dockerfile",
+    context: "broker",
+    dockerfile: "broker/Dockerfile",
   },
 };
 
@@ -255,6 +264,15 @@ export const BUILD_MATRIX_BY_IMAGE = {
     dockerfile: "meetings/shared/deploy/lite/Dockerfile.lite",
     free_disk: true,
   },
+  // `revision_arg` is the build argument that takes the full commit; the image keeps it in its environment under the same
+  // name, and image-labels.mjs reads it back.
+  "vexaai/vexa-brain": {
+    name: "brain",
+    repository: "vexa-brain",
+    context: "brain",
+    dockerfile: "brain/core/Dockerfile",
+    revision_arg: "BRAIN_BUILD",
+  },
 };
 
 export const RUNTIME_INPUT_PATHS = [
@@ -271,7 +289,7 @@ const fail = (message) => {
 
 export function validateCandidateMap(doc, expectedVersion) {
   if (!doc || typeof doc !== "object" || Array.isArray(doc)) fail("map must be an object");
-  if (![1, 2, 3, 4, 5].includes(doc.schema_version)) fail("schema_version must be 1, 2, 3, 4 or 5");
+  if (![1, 2, 3, 4, 5, 6].includes(doc.schema_version)) fail("schema_version must be 1, 2, 3, 4, 5 or 6");
   if (!VERSION.test(doc.release)) fail(`invalid stable release: ${doc.release}`);
   if (expectedVersion && doc.release !== expectedVersion) {
     fail(`map release ${doc.release} does not match requested ${expectedVersion}`);
@@ -489,7 +507,8 @@ function usage() {
   console.error(
     "usage: candidate-image-map.mjs " +
     "<check|emit-tsv|emit-platform-tsv|check-source-inputs|emit-build-plan> " +
-    "<map.json> [expected-version|head]",
+    "<map.json> [expected-version|head]\n" +
+    "       candidate-image-map.mjs emit-build-row <image>",
   );
   process.exit(2);
 }
@@ -497,6 +516,11 @@ function usage() {
 function main(argv) {
   const [command, path, arg] = argv;
   if (!command || !path) usage();
+  if (command === "emit-build-row") {
+    if (!BUILD_MATRIX_BY_IMAGE[path]) fail(`no build row for ${path}`);
+    console.log(JSON.stringify(BUILD_MATRIX_BY_IMAGE[path]));
+    return;
+  }
   const doc = path === "-"
     ? null
     : validateCandidateMap(loadMap(path), command === "check" ? arg : undefined);

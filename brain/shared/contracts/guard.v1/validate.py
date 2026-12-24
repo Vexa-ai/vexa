@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """guard.v1 checks.
   python3 validate.py              schema: default.json is a Guard record; every golden gets its verdict; every door it names is in routes.json; enforce names only known doors
-  python3 validate.py --tables     and routes.json equals the ids derived from brain-api's own tables (imports core/api/server.py)
+  python3 validate.py --tables     and routes.json equals the ids derived from brain-api's own tables (imports core/api/server/routes.py)
   python3 validate.py --write      rewrite routes.json from the tables"""
 import glob, json, os, sys
 from jsonschema import Draft202012Validator
@@ -12,17 +12,17 @@ def out(ok, what):
     global bad; print(("  ok  " if ok else "  BAD ") + what); bad += (not ok)
 
 def ids_from_tables():
-    sys.path.insert(0, os.path.join(H, "..", "..", "..", "core", "api"))
-    import server
+    sys.path.insert(0, os.path.join(H, "..", "..", ".."))
+    from core.api.server import routes
     ids = []
-    for pre, table in (("h", server.ROUTES), ("w", server.WROUTES), ("c", server.CROUTES)):
+    for pre, table in (("h", routes.ROUTES), ("w", routes.WROUTES), ("c", routes.CROUTES)):
         for e in table:
             if e.match == "exact" and len(e.paths) > 1:
                 ids += ["%s:%s:%s" % (pre, e.run, p) for p in e.paths]
             else:
                 ids.append("%s:%s" % (pre, e.run))
     ids.append("root")
-    ids += ["v1:" + d.name for d in server.V1]
+    ids += ["v1:" + d.name for d in routes.V1]
     return sorted(set(ids))
 
 a = sys.argv[1:]

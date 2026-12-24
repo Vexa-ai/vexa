@@ -201,6 +201,8 @@ Those marked *community-contributed* were written by a contributor and are off u
 | Declare your own tools and record types (*experimental*) |  | Always |  |
 | Attach small files to records (*experimental*) |  | Always |  |
 | Run automations on events and schedules (*experimental*) |  | When you set it up |  |
+| Let an automation hand a step to an AI model (*experimental*) |  | Off; turn on with `BRAIN_AGENT_STEP` |  |
+| Install or update packages in one call (*experimental*) |  | Always |  |
 | Ask a person to confirm an action by a press (*experimental*) |  | Off; turn on with `CONFIRM_ORIGIN` |  |
 | Delete yourself and what only you hold (*experimental*, *no test*) |  | Always |  |
 | Sign in with one OpenID Connect provider (*experimental*) |  | When you set it up |  |
@@ -213,6 +215,8 @@ Those marked *community-contributed* were written by a contributor and are off u
 | Sign in with Microsoft, Okta and others (*experimental*) |  | Off; turn on with `BRAIN_SIGNIN_PROVIDERS` |  |
 | Start from example packages and a simple page (*experimental*) |  | When you set it up |  |
 | Connect the brain to Vexa in the same cluster (*experimental*) |  | Off; turn on with `VEXA_CONNECTIONS_INTERNAL_GATEWAY` |  |
+| Add services that may be connected with a signed list, no new image (*experimental*) |  | Off; turn on with `VEXA_CONNECTIONS_OUTSIDE_LIST` |  |
+| Read mail and make drafts through a connection's own record (*experimental*) |  | When you set it up |  |
 | Have an agent write notes during a call (*experimental*) |  | Off; turn on with `LIVE_AGENT_PEOPLE` |  |
 | Chat with an agent about your records (*experimental*) |  | Off; turn on with `LIVE_AGENT_PEOPLE` |  |
 | Have an agent update records from the web (*experimental*) |  | Off; turn on with `LIVE_AGENT_PEOPLE` |  |
@@ -221,6 +225,7 @@ Those marked *community-contributed* were written by a contributor and are off u
 
 | What | Where | On? | Guide |
 |---|---|---|---|
+| Call the credential broker from a service of your own (*experimental*) |  | Off; turn on with `VEXA_CONNECTIONS_ROUTES` | [Guide](/connections) |
 | Run Vexa on one server with Docker Compose |  | When you set it up | [Guide](/deployment) |
 | Run all of Vexa in one container |  | When you set it up | [Guide](/deployment-lite) |
 | Install Vexa on Kubernetes with Helm |  | When you set it up | [Guide](/deployment-kubernetes) |

@@ -79,7 +79,7 @@ reserve_pool_size = 0
 max_db_connections = {{ $p.poolSize }}
 max_user_connections = {{ $p.poolSize }}
 max_client_conn = {{ $p.maxClientConn }}
-; the API prepares every statement (core/api/server.py prepare_threshold 0): tracked per server connection
+; the API prepares every statement (core/api/server/app.py prepare_threshold 0): tracked per server connection
 max_prepared_statements = {{ $p.maxPreparedStatements }}
 ; a client waits for a server connection at most this long, like the API pool's own timeout (30 s), then gets an error
 query_wait_timeout = {{ $p.queryWaitTimeout }}
@@ -157,7 +157,7 @@ client_tls_cert_file = /etc/pgbouncer/auth/{{ $p.authSecret.tlsCertKey }}
 {{ include "brain.fullname" . }}-yield-{{ .Release.Namespace }}
 {{- end -}}
 
-{{- /* pool-leader B: brain-api through the pooler with its change listener (and so the worker's session lock, core/api/listen.py)
+{{- /* pool-leader B: brain-api through the pooler with its change listener (and so the worker's session lock, core/api/records/listener.py)
        on a direct core_app connection of its own: pooler.listenDirect and brain.viaPooler ("true"/""). It needs the database's CA
        (secrets.dbCa) and the direct egress, so never with apiVia pooler-only. */ -}}
 {{- define "brain.listenDirect" -}}
@@ -167,3 +167,20 @@ client_tls_cert_file = /etc/pgbouncer/auth/{{ $p.authSecret.tlsCertKey }}
 true
 {{- end -}}
 {{- end -}}
+
+{{- /* what brain/edge asks of a deployment (its README), from the values */ -}}
+{{- define "brain.edgeSettings" -}}
+{{- $core := printf "%s-api.%s.svc.cluster.local" (include "brain.fullname" .) .Release.Namespace -}}
+EDGE_HOST: {{ .Values.edge.host | quote }}
+EDGE_CORE: "{{ $core }}:{{ .Values.api.port }}"
+EDGE_CONNECTIONS: {{ ternary "on" "off" .Values.broker.enabled | quote }}
+EDGE_BROKER: "{{ include "brain.fullname" . }}-broker.{{ .Release.Namespace }}.svc.cluster.local:8100"
+EDGE_CONFIRM: {{ ternary "on" "off" .Values.confirm.enabled | quote }}
+EDGE_CONFIRM_HOST: {{ .Values.confirm.host | default "confirm.example.test" | quote }}
+EDGE_CORE_CONFIRM: "{{ $core }}:{{ .Values.confirm.port }}"
+EDGE_PUBLISHED: {{ ternary "on" "off" .Values.webapp.enabled | quote }}
+EDGE_CORE_WEB: "{{ $core }}:{{ .Values.webapp.port }}"
+EDGE_CERTIFICATES: {{ ternary "local" "public" .Values.edge.localCerts | quote }}
+EDGE_MAX_BODY: {{ .Values.edge.maxBody | quote }}
+EDGE_HEADER_TIMEOUT: {{ .Values.edge.headerTimeout | quote }}
+{{- end }}

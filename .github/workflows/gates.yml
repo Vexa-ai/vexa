@@ -133,6 +133,7 @@ jobs:
         env:
           MEETING_API_TEST_DATABASE_URL: postgresql+asyncpg://postgres@127.0.0.1:55432/meetings_a
           MEETING_API_TEST_DATABASE_URL_B: postgresql+asyncpg://postgres@127.0.0.1:55432/meetings_b
+      - run: node shared/checks/gates.mjs brain-sealed
       - run: node shared/checks/gates.mjs brain-packages
       # the runner image holds PostgreSQL's server programs off the PATH; without them the gate would skip
       - run: PG_BIN=$(ls -d /usr/lib/postgresql/*/bin | tail -1) node shared/checks/gates.mjs brain-install
@@ -196,7 +197,7 @@ jobs:
             merge_group) git fetch --quiet --no-tags --depth=1 origin "$QUEUE_BASE" && since="$QUEUE_BASE" ;;
           esac
           if [ -n "$since" ] && files="$(git diff --name-only "$since" HEAD)"; then
-            printf '%s\n' "$files" | grep -E '^(core|meetings|brain)/|^(package\.json|pnpm-lock\.yaml)$' \
+            printf '%s\n' "$files" | grep -E '^(broker|core|meetings|brain)/|^(package\.json|pnpm-lock\.yaml)$' \
               | grep -qvE '^meetings/(clients/(dashboard|transcript-rendering|extension|python)|transcription/deploy|shared/deploy/(helm|storage|bin))/' \
               || stack=false
             printf '%s\n' "$files" | grep -qE '^(brain/|meetings/(shared/deploy/lite|bot|clients/mcp|desktop|gateway|identity|meeting-api|runtime|shared/checks/eval|shared/contracts|shared/deploy/storage|shared/library|transcription)/|(package\.json|pnpm-lock\.yaml)$)' \

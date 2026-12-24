@@ -1,0 +1,138 @@
+-- A filing never outlives the right it was made with. When a writer loses the last route to change a node, the links it wrote on that
+-- node (an `in` link out of it, a grant on it) end in the same transaction.
+--   at once    the writer's change link or membership ends, a change grant of its group ends, a change grant on a container ends
+--   later      a grant that expires by the clock, a node taken out of a shared container, a membership broken more than one group up:
+--              core_filing_check counts these and core_filing_repair ends them
+SET ROLE core_owner;
+
+CREATE TABLE core_sweeping (xid xid8 PRIMARY KEY);      -- the mark of a sweep that no trigger started, for one transaction (owner only)
+-- Ends the links X wrote on node n, unless X may change n without them, or n would lose a change link it needs: then nothing. It is tried in a
+-- subtransaction. The caller has set core.sweep.
+CREATE FUNCTION core_sweep_node(x uuid, n uuid) RETURNS int LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE me text := current_setting('core.caller', true); k int;
+        actor text := coalesce(nullif(current_setting('core.caller', true), ''), public.core_operator()::text, x::text);   -- no caller: the owner's repair, recorded as the operator
+BEGIN
+  PERFORM set_config('core.caller', actor, true);
+  DELETE FROM public.link l WHERE l.by = x AND ((l.kind = 5 AND l.src = n) OR (l.kind IN (2, 3) AND l.dst = n));
+  GET DIAGNOSTICS k = ROW_COUNT;
+  PERFORM set_config('core.caller', x::text, true);
+  IF public.core_may_change_kept(n) THEN RAISE EXCEPTION 'keep' USING ERRCODE = 'VX099'; END IF;   -- X still reaches n, its end aside: undo
+  PERFORM set_config('core.caller', coalesce(me, ''), true);
+  RETURN k;
+EXCEPTION WHEN OTHERS THEN PERFORM set_config('core.caller', coalesce(me, ''), true); RETURN 0;    -- kept: still reached, or the last change right of n
+END$$;
+
+-- Ends the links X wrote on nodes X can no longer change, never those on X's own creations.
+CREATE FUNCTION core_sweep(x uuid) RETURNS int LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE n uuid; ended int := 0;
+BEGIN
+  IF x IS NULL THEN RETURN 0; END IF;
+  PERFORM set_config('core.sweep', '1', true);
+  FOR n IN SELECT DISTINCT CASE WHEN l.kind = 5 THEN l.src ELSE l.dst END FROM public.link l
+            WHERE l.by = x AND l.kind IN (2, 3, 5) AND NOT (l.kind IN (2, 3) AND l.src = l.dst)
+              AND NOT EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = CASE WHEN l.kind = 5 THEN l.src ELSE l.dst END AND c.holder = x) LOOP
+    ended := ended + public.core_sweep_node(x, n);
+  END LOOP;
+  PERFORM set_config('core.sweep', '', true);
+  RETURN ended;
+END$$;
+
+CREATE FUNCTION link_sweep() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE m uuid;
+BEGIN
+  IF current_setting('core.sweep', true) = '1' THEN RETURN NULL; END IF;     -- the sweep's own deletions start no sweep
+  IF TG_OP = 'UPDATE' AND NOT (NEW.until IS NOT NULL AND NEW.until <= now()) THEN RETURN NULL; END IF;
+  -- core_node_space_key drops the maker's own change on the node it just made (core.key_made names the node): no sweep, as nothing is
+  -- lost but the route to that node, whose links the maker wrote as its creator (the sweep leaves those). core.key_made is only a
+  -- hint; what is checked here makes the skip right whoever set it: the one losing change made the node, nothing is in it, and
+  -- nobody else wrote a grant on it or a filing of it. Then this delete ends no route that a link anyone wrote stands on
+  IF TG_OP = 'DELETE' AND OLD.kind = 3 AND current_setting('core.key_made', true) = OLD.dst::text
+     AND EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = OLD.dst AND c.holder = OLD.src)
+     AND NOT EXISTS (SELECT 1 FROM public.link l WHERE l.dst = OLD.dst AND l.kind = 5)
+     AND NOT EXISTS (SELECT 1 FROM public.link l WHERE l.dst = OLD.dst AND l.kind IN (2, 3) AND l.by <> OLD.src)
+     AND NOT EXISTS (SELECT 1 FROM public.link l WHERE l.src = OLD.dst AND l.kind = 5 AND l.by <> OLD.src) THEN RETURN NULL; END IF;
+  PERFORM public.core_sweep(OLD.src);
+  -- of its members only those with something to sweep, by core_sweep's own question: a group may have very many who wrote nothing
+  FOR m IN SELECT c.node FROM public.closure c WHERE c.kind = 1 AND c.anc = OLD.src
+              AND EXISTS (SELECT 1 FROM public.link l
+                           WHERE l.by = c.node AND l.kind IN (2, 3, 5) AND NOT (l.kind IN (2, 3) AND l.src = l.dst)
+                             AND NOT EXISTS (SELECT 1 FROM public.core_creator k WHERE k.node = CASE WHEN l.kind = 5 THEN l.src ELSE l.dst END AND k.holder = c.node))
+  LOOP PERFORM public.core_sweep(m); END LOOP;
+  RETURN NULL;
+END$$;
+CREATE TRIGGER link_sweep_d AFTER DELETE ON link FOR EACH ROW WHEN (OLD.kind IN (1, 3)) EXECUTE FUNCTION link_sweep();
+CREATE TRIGGER link_sweep_u AFTER UPDATE OF until ON link FOR EACH ROW WHEN (OLD.kind = 3) EXECUTE FUNCTION link_sweep();
+
+-- ---- What the moment cannot decide
+-- core_may_change for a named person. It only reads; it never sets the caller.
+CREATE FUNCTION core_changes_as(w uuid, x uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT EXISTS (SELECT 1 FROM public.link a
+    WHERE a.dst = ANY (ARRAY[x] || ARRAY(SELECT c.anc FROM public.closure c WHERE c.node = x AND c.kind = 5))
+      AND a.kind = 3
+      AND COALESCE(a.src, a.src) = ANY (ARRAY(SELECT w UNION ALL SELECT c.anc FROM public.closure c WHERE c.node = w AND c.kind = 1
+                                              UNION ALL SELECT '00000000-0000-0000-0000-000000000001'::uuid))
+      AND (a.until IS NULL OR a.until > now()))
+$$;
+
+-- (writer, node): the writer wrote a filing or a grant on a node it did not create and, those links set aside, cannot change: no live change
+-- grant there written by someone else, and no filing by someone else into a container it may change. The sweep's own answer, without writing.
+CREATE FUNCTION core_filing_stale() RETURNS TABLE (writer uuid, node uuid) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT q.w, q.n FROM (SELECT DISTINCT l.by AS w, CASE WHEN l.kind = 5 THEN l.src ELSE l.dst END AS n FROM public.link l
+            WHERE l.kind IN (2, 3, 5) AND NOT (l.kind IN (2, 3) AND l.src = l.dst)
+              AND NOT EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = CASE WHEN l.kind = 5 THEN l.src ELSE l.dst END AND c.holder = l.by)) q
+   WHERE NOT EXISTS (SELECT 1 FROM public.link a WHERE a.dst = q.n AND a.kind = 3 AND a.by <> q.w AND (a.until IS NULL OR a.until > now())
+                        AND COALESCE(a.src, a.src) = ANY (ARRAY(SELECT q.w UNION ALL SELECT c.anc FROM public.closure c WHERE c.node = q.w AND c.kind = 1
+                                                                UNION ALL SELECT '00000000-0000-0000-0000-000000000001'::uuid)))
+     AND NOT EXISTS (SELECT 1 FROM public.link i WHERE i.src = q.n AND i.kind = 5 AND i.by <> q.w AND (i.until IS NULL OR i.until > now())
+                        AND public.core_changes_as(q.w, i.dst))
+$$;
+
+-- Groups filed in a collection by older code; no write makes one now (core_laws).
+CREATE FUNCTION core_filed_groups() RETURNS TABLE (src uuid, dst uuid, wrote uuid) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT l.src, l.dst, l.by FROM public.link l JOIN public.node n ON n.id = l.src
+   WHERE l.kind = 5 AND n.body LIKE '%"Group"%' AND CASE WHEN pg_input_is_valid(n.body, 'jsonb') THEN n.body::jsonb->>'kind' END = 'Group'
+$$;
+
+CREATE FUNCTION core_filing_check() RETURNS bigint LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $$
+  SELECT (SELECT count(*) FROM public.core_filing_stale()) + (SELECT count(*) FROM public.core_filed_groups()) $$;
+
+-- Ends what the check counts. Each pass can uncover the next level (a container swept frees the filings of what it held), so it runs until a
+-- pass ends nothing. A change link a node needs stays, and stays counted.
+CREATE FUNCTION core_filing_repair() RETURNS int LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+DECLARE w uuid; r record; t int := 0; k int; me text := current_setting('core.caller', true);
+BEGIN
+  INSERT INTO public.core_sweeping VALUES (pg_current_xact_id()) ON CONFLICT DO NOTHING;
+  LOOP
+    k := 0;
+    FOR w IN SELECT DISTINCT writer FROM public.core_filing_stale() LOOP k := k + public.core_sweep(w); END LOOP;
+    t := t + k; EXIT WHEN k = 0;
+  END LOOP;
+  PERFORM set_config('core.sweep', '1', true);
+  FOR r IN SELECT * FROM public.core_filed_groups() LOOP
+    PERFORM set_config('core.caller', coalesce(nullif(me, ''), public.core_operator()::text, r.wrote::text), true);
+    DELETE FROM public.link l WHERE l.src = r.src AND l.dst = r.dst AND l.kind = 5; t := t + 1;
+  END LOOP;
+  PERFORM set_config('core.sweep', '', true); PERFORM set_config('core.caller', coalesce(me, ''), true);
+  DELETE FROM public.core_sweeping WHERE xid = pg_current_xact_id();
+  RETURN t;
+END$$;
+
+-- ---- Containers
+-- `in` links that break the container rule: a person or a group filed in a collection.
+CREATE FUNCTION core_containment_check() RETURNS bigint LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT count(*) FROM public.link l WHERE l.kind = 5
+     AND (EXISTS (SELECT 1 FROM public.core_identity i WHERE i.id = l.src) OR EXISTS (SELECT 1 FROM public.link m WHERE m.dst = l.src AND m.kind = 1))
+$$;
+
+-- Ends them: they would hand the container's editors rights over people. Returns how many.
+CREATE FUNCTION core_containment_repair() RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE n bigint;
+BEGIN
+  PERFORM set_config('core.caller', coalesce(public.core_operator(), '00000000-0000-0000-0000-000000000001')::text, true);   -- the act is the operator's
+  ALTER TABLE public.link DISABLE TRIGGER link_rights;
+  DELETE FROM public.link l WHERE l.kind = 5
+     AND (EXISTS (SELECT 1 FROM public.core_identity i WHERE i.id = l.src) OR EXISTS (SELECT 1 FROM public.link m WHERE m.dst = l.src AND m.kind = 1));
+  GET DIAGNOSTICS n = ROW_COUNT;
+  ALTER TABLE public.link ENABLE TRIGGER link_rights;
+  RETURN n;
+END$$;

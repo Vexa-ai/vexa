@@ -2,7 +2,7 @@
 """shared/checks/gates/seal · the sealed contract of the brain core's API (shared/contracts/api.v1), in the form the contract gates seal contracts.
 
   seal check              the gates, no database: contract-version, contract-conformance (both ways), words. Exit 1 on any red.
-  seal check-schema F     schema seal: the digest F (shared/checks/gates/schemadigest on a fresh install) equals schema.seal.json. Refused when
+  seal check-schema F     schema seal: the digest F (shared/checks/gates/schema.py on a fresh install) equals schema.seal.json. Refused when
                           F or schema.seal.json is not of PostgreSQL PG_MAJOR (grants and catalogs differ between majors).
   seal pg-major NUM       exit 1 with the refusal when a server's `SHOW server_version_num` is not of PostgreSQL PG_MAJOR.
   seal write [--in KEY].. [--out DIR]
@@ -12,7 +12,7 @@
   seal seal               rewrite contracts.seal.json from the files as they are now (the act a human reviews: its diff).
   seal words              rewrite the frozen word counts in shared/checks/seals/words.json (the same: the diff is the review).
   seal diff REF           the contract's change since git REF, in plain words (what the reviewer reads).
-  seal self-test         the word counter on a throwaway tree (a new migration's compat_min header is structure, not prose).
+  seal self-test         the word counter on a throwaway tree (a new step's compat_min header is structure, not prose).
 
 The seal (contracts.seal.json) pins, by sha256:
   * each contract directory shared/contracts/<name>.vN, by the contract-hash rule (shared/checks/gates.mjs schemaHash): over its name-sorted top-level
@@ -26,30 +26,28 @@ import hashlib, importlib.abc, importlib.machinery, inspect, json, os, re, subpr
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 CONTRACTS = "shared/contracts"
-EDGE_CONTRACTS = ("shared/contracts/brain-edge.v1", "shared/contracts/guard.v1")   # beside the core's in one folder, not the core's
-BROKER_CONTRACTS = ("shared/contracts/credential-broker.v1", "shared/contracts/held-connections.v1")   # the broker's: in its seal
-NOT_CORE = EDGE_CONTRACTS + BROKER_CONTRACTS   # every other contract of the folder is the core's, a new one included
+NOT_CORE = ("shared/contracts/guard.v1",)   # beside the core's in one folder, not the core's; every other contract of the folder is the core's, a new one included
 API = "shared/contracts/api.v1"
 SEALS = "shared/checks/seals/"
 SEAL = SEALS + "contracts.seal.json"
 SCHEMA_SEAL = SEALS + "schema.seal.json"
 PG_MAJOR = 17                 # the one PostgreSQL major the schema seal is recorded and checked on: production's, and the default
-PG_KEY = "postgres_major"     # image of shared/deploy/proofs/imagecheck.sh. schemadigest writes the server's major under PG_KEY; the seal file keeps it
+PG_KEY = "postgres_major"     # image of shared/deploy/proofs/imagecheck.sh. schema.py writes the server's major under PG_KEY; the seal file keeps it
 WORDS = "shared/checks/seals/words.json"
 LEDGER = API + "/NOT-IN-CONTRACT.json"
 CORE_SEAL = SEALS + "core.seal.json"
 BROKER_SEAL = SEALS + "broker.seal.json"
 PINNED_FILES = (CORE_SEAL, BROKER_SEAL)   # the core's files are in the core seal's manifest (CORE_FILES); the broker's in the broker's
-BROKER = "broker"             # every file of the broker (and BROKER_CONTRACTS): sha256 per file in broker.seal.json
+BROKER = "../broker"          # every file of the broker, its contracts included: sha256 per file in broker.seal.json
 # The core is CLOSED: every byte of these files is pinned in core.seal.json (sha256 per file), and core.seal.json is pinned in
 # contracts.seal.json. A changed, added or removed file in this set is red, by name, before any other gate runs.
 # (directory, which files: "all", or "code" = all but *_test.py; a path that is a file is taken whole)
-CORE_FILES = (("core/api", "code"), ("core/sql", "all"), ("core/bootstrap.sql", "all"), ("core/install.sh", "all"),
-              ("core/build-schema.sh", "all"), ("shared/contracts", "all"), ("shared/deploy/migrations", "all"), ("shared/deploy/sql", "all"),
-              ("shared/deploy/SCHEMA_SEQ", "all"), ("shared/deploy/SCHEMA_SQL", "all"), ("shared/deploy/signin", "all"), ("shared/deploy/stepup", "all"), ("shared/deploy/run", "all"), ("shared/deploy/Dockerfile", "all"), ("shared/deploy/pyproject.toml", "all"), ("shared/deploy/uv.lock", "all"),
-              ("shared/deploy/proofs/imagecheck.sh", "all"), ("shared/deploy/proofs/loadloop.py", "all"), ("shared/checks/check", "all"),
-              ("shared/checks/nightly", "all"), ("shared/checks/gates", "all")) + tuple(
-              (SEALS + f, "all") for f in ("README.md", "coremin.json", "quality.json", "red.json", "words.json", "schema.seal.json"))   # the two manifests beside them hold the hashes, not themselves
+CORE_FILES = (("core/api", "code"), ("core/sql", "all"), ("core/install.sh", "all"),
+              ("shared/contracts", "all"), ("shared/deploy/sql", "all"),
+              ("shared/deploy/signin", "all"), ("shared/deploy/stepup", "all"), ("shared/deploy/run", "all"), ("core/Dockerfile", "all"), ("shared/deploy/pyproject.toml", "all"), ("shared/deploy/uv.lock", "all"),
+              ("shared/deploy/proofs/imagecheck.sh", "all"), ("shared/deploy/proofs/loadloop.py", "all"), ("shared/checks/check", "all"), ("shared/checks/parts", "all"), ("shared/checks/core_suite.sh", "all"),
+              ("shared/checks/nightly", "all"), ("shared/checks/gates", "all"), ("shared/checks/settings", "all")) + tuple(
+              (SEALS + f, "all") for f in ("README.md", "words.json", "schema.seal.json"))   # the two manifests beside them hold the hashes, not themselves
 FILES = ("routes.schema.json", "mcp.schema.json", "writes.schema.json")
 
 
@@ -82,35 +80,35 @@ class _Stub(importlib.abc.MetaPathFinder, importlib.abc.Loader):
 
 def tables():
     sys.meta_path.append(_Stub())
-    sys.path.insert(0, P("core", "api"))
+    sys.path.insert(0, ROOT)
     os.environ.setdefault("BRAIN_OPERATOR", "00000000-0000-0000-0000-000000000000")
-    import server, mcp, doors, testsigner, obs, signin, mcpauth, connections, confirm, own_keys
-    import signin_config, signin_session, signin_callback, signin_redeem, signin_pair, connections_doors, connections_hooks, connections_press, connections_setup, provider   # the modules split out of signin and connections hold pinned helpers
-    return server, {"server": server, "mcp": mcp, "doors": doors, "testsigner": testsigner, "obs": obs, "signin": signin, "mcpauth": mcpauth, "connections": connections, "confirm": confirm, "own_keys": own_keys,
-            "signin_config": signin_config, "signin_session": signin_session, "signin_callback": signin_callback, "signin_redeem": signin_redeem, "signin_pair": signin_pair, "connections_doors": connections_doors, "connections_hooks": connections_hooks, "connections_press": connections_press, "connections_setup": connections_setup, "provider": provider}
+    import core.api.server.app   # every folder of the API comes with it
+    from core.api.records import operations, signed
+    from core.api.server import confirm_site, handler, routes, web_site
+    from core.api.tools import generic_tools
+    return types.SimpleNamespace(routes=routes, operations=operations, signed=signed, generic=generic_tools, H=handler.H, W=web_site.W, C=confirm_site.C)
 
 
-def pin(server, mods, name):
-    if "." in name:
-        a, b = name.split(".", 1)
-        o = getattr(getattr(server, a), b) if a in ("H", "W", "C") else getattr(mods[a], b)
-    else: o = getattr(server, name)
+def pin(S, name):
+    """a method of an origin's handler (H., W., C.), or <folder>.<module>.<name> of core/api"""
+    a, b = name.rsplit(".", 1)
+    o = getattr(getattr(S, a), b) if a in ("H", "W", "C") else getattr(sys.modules["core.api." + a], b)
     src = inspect.getsource(o) if callable(o) else repr(o)
     return sha(src)[:16]
 
 
 def served():
     """every door the code serves, keyed: {key: item}"""
-    S, mods = tables(); out = {}
-    for origin, rows, last in (("main", S.ROUTES, S.ROOT), ("second", S.WROUTES, S.WROOT), ("confirm", S.CROUTES, S.CROOT)):
+    S = tables(); R = S.routes; out = {}
+    for origin, rows, last in (("main", R.ROUTES, R.ROOT), ("second", R.WROUTES, R.WROOT), ("confirm", R.CROUTES, R.CROOT)):
         for r in tuple(rows) + (last,):
             cls = {"main": "H", "second": "W", "confirm": "C"}[origin]
             key = "http %s %s %s" % (origin, r.match, " ".join(r.paths))
             item = {"face": "http", "origin": origin, "match": r.match, "methods": sorted(r.methods), "paths": list(r.paths),
-                    "pins": {n: pin(S, mods, n) for n in ((cls + "." + r.run,) + tuple(r.code))}}
+                    "pins": {n: pin(S, n) for n in ((cls + "." + r.run,) + tuple(r.code))}}
             if key in out: raise SystemExit("seal: two rows share the key %s" % key)
             out[key] = item
-    for d in S.V1:
+    for d in R.V1:
         key = "http v1 " + ", ".join(d.doors)
         for x in d.doors:
             meth, path = x.split(" ", 1); n = len([y for y in path.split("/") if y]) - 1
@@ -118,14 +116,14 @@ def served():
                 raise SystemExit("seal: row %s lists %s, which its methods/arity do not serve" % (d.name, x))
         out[key] = {"face": "http", "origin": "main", "call": d.call, "methods": sorted(d.methods), "arity": list(d.arity) if d.arity else None,
                     "auth": d.auth, "doors": list(d.doors), "query": list(d.query), "body": list(d.body), "out": list(d.out),
-                    "status": list(d.status), "pins": {n: pin(S, mods, n) for n in ("H." + d.run,)}}
-    for name, t in mods["mcp"].GENERIC.items():   # as tools/list lists it (C3a): its own inputs plus the request_id and dry_run
-        out["mcp " + name] = {"face": "mcp", "name": name, "input": dict(t[1], **mods["mcp"].write_args(name)),   # write_args gives it
+                    "status": list(d.status), "pins": {n: pin(S, n) for n in ("H." + d.run,)}}
+    for name, t in S.generic.GENERIC.items():   # as tools/list lists it (C3a): its own inputs plus the request_id and dry_run
+        out["mcp " + name] = {"face": "mcp", "name": name, "input": dict(t[1], **S.generic.write_args(name)),   # write_args gives it
                               "required": sorted(t[2])}
-    for name in S.OPS: out["op " + name] = {"face": "op", "name": name, "fields": list(S.OP_FIELDS[name])}
-    for name in mods["doors"].ACTS: out["act " + name] = {"face": "act", "name": name, "fields": list(mods["doors"].ACT_FIELDS[name])}
-    for name, text in S.AUTH: out["auth " + name] = {"face": "auth", "name": name, "form": text}
-    out["pins dispatch"] = {"face": "pins", "pins": {n: pin(S, mods, n) for n in S.SEAL_PINS}}
+    for name in S.operations.OPS: out["op " + name] = {"face": "op", "name": name, "fields": list(S.operations.OP_FIELDS[name])}
+    for name in S.signed.ACTS: out["act " + name] = {"face": "act", "name": name, "fields": list(S.signed.ACT_FIELDS[name])}
+    for name, text in R.AUTH: out["auth " + name] = {"face": "auth", "name": name, "form": text}
+    out["pins dispatch"] = {"face": "pins", "pins": {n: pin(S, n) for n in R.SEAL_PINS}}
     return out
 
 
@@ -264,24 +262,23 @@ def gate_core_bytes(image=False):
     return bad
 
 
-IMAGE_ABSENT = ()   # the image carries every file of the core seal (shared/deploy/Dockerfile copies them)
+IMAGE_ABSENT = ()   # the image carries every file of the core seal (core/Dockerfile copies them)
 
 
 def broker_manifest():
-    """{path: sha256} of every file of the broker's folder and of its contracts (sorted); caches and compiled files are not files of the broker"""
+    """{path: sha256} of every file of the broker's folder (sorted); caches and compiled files are not files of the broker"""
     out = {}
-    for top in (BROKER,) + BROKER_CONTRACTS:
-        for dp, dn, fn in os.walk(P(top)):
-            dn[:] = sorted(d for d in dn if d not in ("__pycache__", ".pytest_cache", ".venv"))
-            for f in sorted(fn):
-                if f.endswith(".pyc"): continue
-                r = os.path.relpath(os.path.join(dp, f), ROOT); out[r] = sha(rd(r))
+    for dp, dn, fn in os.walk(P(BROKER)):
+        dn[:] = sorted(d for d in dn if d not in ("__pycache__", ".pytest_cache", ".venv"))
+        for f in sorted(fn):
+            if f.endswith(".pyc"): continue
+            r = os.path.relpath(os.path.join(dp, f), ROOT); out[r] = sha(rd(r))
     return dict(sorted(out.items()))
 
 
 def gate_broker_bytes():
     """every byte of the broker equals broker.seal.json. The brain-api image carries the seal file but not the broker's folder
-    (shared/deploy/Dockerfile runs the check with SEAL_IN_IMAGE=1): there, and only there, this gate is skipped by name"""
+    (core/Dockerfile runs the check with SEAL_IN_IMAGE=1): there, and only there, this gate is skipped by name"""
     if os.environ.get("SEAL_IN_IMAGE") and not os.path.isdir(P(BROKER)):
         print("  ok broker-bytes: skipped in the brain-api image (no broker folder; broker.seal.json itself is pinned)"); return []
     if not os.path.exists(P(BROKER_SEAL)): return ["broker.seal.json is missing"]
@@ -394,16 +391,16 @@ def all_words(cfg):
 
 
 COMPAT_MIN = re.compile(r"^--\s*compat_min:\s*\d+\s*$", re.M)
-HEADER_FROZEN_UPTO = 70       # shared/deploy/migrations/1..70.sql were frozen in words.json with their compat_min header's "min" counted;
-                              # they stay counted as before. Only a migration numbered above this has its header exempt.
+HEADER_FROZEN_UPTO = 70       # core/sql/steps/1..70.sql were frozen in words.json with their compat_min header's "min" counted;
+                              # they stay counted as before. Only a step numbered above this has its header exempt.
 
 
 def without_header(rel, text):
-    """the path of the folder this file lies in is an address, not prose: naming it adds no "gate". The `-- compat_min: <n>` header of a migration numbered above HEADER_FROZEN_UPTO is structure, not prose: its "min" is not
-    counted. Only a line that is exactly that header, only in shared/deploy/migrations/<N>.sql with N > HEADER_FROZEN_UPTO; files up to it
+    """the path of the folder this file lies in is an address, not prose: naming it adds no "gate". The `-- compat_min: <n>` header of a step numbered above HEADER_FROZEN_UPTO is structure, not prose: its "min" is not
+    counted. Only a line that is exactly that header, only in core/sql/steps/<N>.sql with N > HEADER_FROZEN_UPTO; files up to it
     (frozen with the header counted) and every other line are counted exactly as before"""
     text = text.replace("shared/checks/gates/", "shared/checks/")
-    m = re.fullmatch(r"shared/deploy/migrations/(\d+)\.sql", rel)
+    m = re.fullmatch(r"core/sql/steps/(\d+)\.sql", rel)
     if m and int(m.group(1)) > HEADER_FROZEN_UPTO: return COMPAT_MIN.sub("", text)
     return text
 
@@ -440,22 +437,22 @@ def word_counts(cfg):
 
 
 def self_test():
-    """word_counts on a throwaway tree: the compat_min header of a migration above HEADER_FROZEN_UPTO adds no "min"; "min" on any
-    other line of it still counts (and fails against no baseline); a migration up to it counts its header as before"""
+    """word_counts on a throwaway tree: the compat_min header of a step above HEADER_FROZEN_UPTO adds no "min"; "min" on any
+    other line of it still counts (and fails against no baseline); a step up to it counts its header as before"""
     import tempfile
     global ROOT
-    old_root, cfg = ROOT, {"words": ["min"], "forms": {}, "scope": ["shared/deploy/migrations"], "baseline": {}}
+    old_root, cfg = ROOT, {"words": ["min"], "forms": {}, "scope": ["core/sql/steps"], "baseline": {}}
     with tempfile.TemporaryDirectory() as t:
-        os.makedirs(os.path.join(t, "shared", "deploy", "migrations"))
+        os.makedirs(os.path.join(t, "core", "sql", "steps"))
         n, m = HEADER_FROZEN_UPTO, HEADER_FROZEN_UPTO + 1
         for f, body in (("%d.sql" % n, "-- compat_min: 1\nSELECT 1;\n"), ("%d.sql" % m, "-- compat_min: 3\nSELECT 1;\n"),
                         ("%d.sql" % (m + 1), "--  compat_min:  7 \n-- the min of the rows\nSELECT 1;\n"),
                         ("%d.sql" % (m + 2), "-- compat_min: 3 (was 2)\n")):
-            open(os.path.join(t, "shared", "deploy", "migrations", f), "w").write(body)
+            open(os.path.join(t, "core", "sql", "steps", f), "w").write(body)
         ROOT = t
         try: c = word_counts(cfg)
         finally: ROOT = old_root
-    at = lambda k: c.get("shared/deploy/migrations/%d.sql" % k)
+    at = lambda k: c.get("core/sql/steps/%d.sql" % k)
     cases = [("%d.sql (frozen with it) counts its header as before" % n, at(n) == {"min": 1}),
              ("%d.sql with only the header counts nothing (passes)" % m, at(m) is None),
              ("«min» elsewhere in %d.sql still counts (fails against 0)" % (m + 1), at(m + 1) == {"min": 1}),
@@ -469,7 +466,7 @@ def gate_words():
     absent = [sc for sc in cfg["scope"] if not os.path.exists(P(sc))]
     if absent and not os.environ.get("SEAL_IN_IMAGE"):
         bad.append("words: scope path(s) missing outside the image: %s" % ", ".join(absent))
-    elif absent:                                 # the image carries core only (shared/deploy/Dockerfile): those scopes are checked where they exist
+    elif absent:                                 # the image carries core only (core/Dockerfile): those scopes are checked where they exist
         base = {f: v for f, v in base.items() if not any(f == sc or f.startswith(sc.rstrip("/") + "/") for sc in absent)}
     lacks = sorted(set(derived_words(cfg)) - set(all_words(cfg)) - set(cfg.get("not_product") or []))
     if lacks: bad.append("the packages declare word(s) the frozen list lacks: %s (seal words + seal seal, reviewed)" % ", ".join(lacks[:20]))
@@ -485,7 +482,7 @@ def gate_words():
 
 def gate_clean():
     """the clean core: in the core's code (core/api without tests, core/sql) and its
-    contracts (without goldens), ZERO occurrences of the product words in words.json clean.words, frozen at none, never a baseline;
+    contracts (without goldens and examples), ZERO occurrences of the product words in words.json clean.words, frozen at none, never a baseline;
     a string an outside service's interface fixes is allowed only exactly, as clean.interfaces names it with its reason, and a file
     clean.outside names (vendored byte for byte, or a frozen published contract) is not the core's words. And every environment name
     the core's code reads is on clean.env (start-up wiring: where the database, keys and ports are); behaviour lives in data."""
@@ -496,9 +493,9 @@ def gate_clean():
     rx = re.compile(r"(?i)(%s)" % "|".join(re.escape(w) for w in words))
     bad, files = [], []
     for scope, keep in (("core/api", lambda f: f.endswith(".py") and not f.endswith("_test.py") or f.endswith(".sh")),
-                        ("core/sql", lambda f: f.endswith(".sql")), ("shared/contracts", lambda f: "golden" not in f)):
+                        ("core/sql", lambda f: f.endswith(".sql")), ("shared/contracts", lambda f: True)):
         for dp, dn, fn in os.walk(P(scope)):
-            dn[:] = [d for d in core_dirs(dp, dn) if d != "golden"]
+            dn[:] = [d for d in core_dirs(dp, dn) if d not in ("golden", "examples")]
             files += [os.path.relpath(os.path.join(dp, f), ROOT) for f in sorted(fn) if keep(f)]
     envs = set()
     for rel in files:
@@ -525,7 +522,7 @@ def pg_refusal(major, what):
     return ("refused: %s %s. The schema seal is recorded and checked on PostgreSQL %d only (PG_MAJOR in shared/checks/gates/seal), because "
             "grants and catalogs differ between majors. Run it on postgres:%d; a move to another major changes PG_MAJOR and re-records "
             "schema.seal.json in a reviewed pull request"
-            % (what, "names no PostgreSQL major (made by an older schemadigest)" if major is None else "is of PostgreSQL %s" % major,
+            % (what, "names no PostgreSQL major (made by an older schema.py)" if major is None else "is of PostgreSQL %s" % major,
                PG_MAJOR, PG_MAJOR))
 
 

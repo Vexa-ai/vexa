@@ -1,4 +1,4 @@
-"""tally (core/sql/72-tally.sql, schema step 68) through the door's own code: core/api/reads.py's tally and find, loaded by path (as
+"""tally (core/sql/reading/count.sql) through the door's own code: core/api/reads.py's tally and find, loaded by path (as
 55_find.py loads them) and run against core_tally and core_find as core_app, with the server's few helpers stood in by S below.
 1. Sight: tally counts exactly the rows find answers, for each caller: a row the caller may not see, one whose grant expired and an
    ended row are never counted; the same where, every row read to the end by find, gives the same count.
@@ -9,21 +9,29 @@
    the answer is partial: true with scanned the rows read, never a silent cut; below it partial is false and every row counted.
 5. A bad where is refused as find refuses it (the same status and words); a bad part names its place.
 6. No app words: shared/checks/gates/coremin passes on the tree (the core names no package, kind or product).
-7. v2 (step 70): of + agg (count, sum, least, most, latest) answer v beside n and split_v beside split, exact (a whole sum an int, any
+7. of + agg (count, sum, least, most, latest) answer v beside n and split_v beside split, exact (a whole sum an int, any
    other a string), a missing, null or non-number value skipped and counted in skipped; latest by the newest time (ties: greater id),
    with no time newest in find's order; by groups per bucket, the 50 largest kept (ties by value) and the rest folded into other;
-   a hidden node is neither counted nor valued nor grouped; the old answer is byte for byte the same with none of of, agg and by
-   (and the ten-argument SQL call answers it too); refusals: agg without of, a bad agg, a bad of or by path, more than the cell ceiling.
-8. group_by (step 73): 1 or 2 fields a landed Kind declares, groups {values, n, hits?} by n; count_where hits per group in where's
+   a hidden node is neither counted nor valued nor grouped; with none of of, agg and by the answer is byte for byte the same as
+   the plain tally's (and the ten-argument SQL call answers it too); refusals: agg without of, a bad agg, a bad of or by path, more than the cell ceiling.
+8. group_by: 1 or 2 fields a landed Kind declares, groups {values, n, hits?} by n; count_where hits per group in where's
    grammar; where filters first; a hidden node is not counted; past TALLY_GROUP_BY groups 400 group_ceiling; an undeclared field,
-   a hidden declaration, three fields, a path, or group_by beside time, by, split or of refused; the old SQL calls answer as before."""
+   a hidden declaration, three fields, a path, or group_by beside time, by, split or of refused; the SQL calls with fewer arguments
+   answer the same."""
+
+import os
+import sys
+
+BRAIN = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+sys.path.insert(0, BRAIN)
+
+from core.api.records import find
+from core.api.records import search
+from core.api.records import tally as records_tally
+from core.tests.api.stand_in import stand_in
 import datetime, importlib.util, json, os, subprocess, sys, time, types, uuid
 from lib import *
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "api"))   # automations.py imports its neighbours
 
-AUTO = os.path.join(REPO, "core", "api", "automations.py")
-spec = importlib.util.spec_from_file_location("automations", AUTO); A = importlib.util.module_from_spec(spec); spec.loader.exec_module(A)
-spec = importlib.util.spec_from_file_location("reads", os.path.join(REPO, "core", "api", "reads.py")); R = importlib.util.module_from_spec(spec); spec.loader.exec_module(R)
 
 su, app = fresh_db("core_tally"); w = World("core_tally", su, app); C = Checks()
 
@@ -36,17 +44,17 @@ LIM = {"list_nodes": 1000, "find_scan": 50, "find_sort_nodes": 5000, "get_bytes"
 def _int(q, k, lo, hi, default):
     v = (q.get(k) or [None])[0]
     return default if v in (None, "") else int(v)
-R.S = types.SimpleNamespace(Fail=Fail, U=lambda x, what="id": str(x), SEE="SELECT core_may_see(%s)", tx=lambda caller: As(app, caller),
-                            limit=LIM.__getitem__, automations=A, _int=_int, kind_of=int, KIND_NAMES={},
+stand_in(types.SimpleNamespace(Fail=Fail, U=lambda x, what="id": str(x), SEE="SELECT core_may_see(%s)", tx=lambda caller: As(app, caller),
+                            limit=LIM.__getitem__, _int=_int, kind_of=int, KIND_NAMES={},
                             fit_items=lambda p, v, nxt, room, after, nkey=None: (v, nxt, 0, None), entry_bytes=lambda k, v: 0, _flag=lambda q, k: (q.get(k) or [None])[0] == "1",
-                            seedkeys=types.SimpleNamespace(sid=lambda key: str(uuid.uuid5(uuid.NAMESPACE_URL, key))), vouches=lambda by: False, op_wrote=lambda by: False)
-R.list_orders = lambda name: []
+                            seedkeys=types.SimpleNamespace(sid=lambda key: str(uuid.uuid5(uuid.NAMESPACE_URL, key))), vouches=lambda by: False, op_wrote=lambda by: False))
+search.list_orders = lambda name: []
 def q_(**q): return {k: [v if isinstance(v, str) else json.dumps(v)] for k, v in q.items()}
-def tally(caller, **q): return R.tally(caller, q_(**q))
+def tally(caller, **q): return records_tally.tally(caller, q_(**q))
 def find_all(caller, **q):
     out, cur = [], None
     while True:
-        a = R.find(caller, q_(lim="500", **q, **({"cursor": cur} if cur else {}))); out += [r["id"] for r in a["results"]]; cur = a.get("cursor")
+        a = find.find(caller, q_(lim="500", **q, **({"cursor": cur} if cur else {}))); out += [r["id"] for r in a["results"]]; cur = a.get("cursor")
         if not cur: return out
 def refused(fn):
     try: fn(); return None
@@ -168,13 +176,13 @@ LIM["find_scan"] = 50
 # ---- 5. a bad where ------------------------------------------------------------------------------------------------------------
 BAD = ['{"all": [{"path": "body.x", "op": "eq", "value": 1}]}', '{"all": [{"path": "record.x", "op": "near", "value": 1}]}', 'not json',
        '{"all": [{"path": "record.x", "op": "eq", "value": NaN}]}', '{"all": [{"path": "record.x", "op": "past_within", "value": 0}]}']
-same = [(refused(lambda: R.find(P, {"kind": ["Pt"], "where": [x]})), refused(lambda: R.tally(P, {"kind": ["Pt"], "where": [x]}))) for x in BAD]
+same = [(refused(lambda: find.find(P, {"kind": ["Pt"], "where": [x]})), refused(lambda: records_tally.tally(P, {"kind": ["Pt"], "where": [x]}))) for x in BAD]
 C.add("5. a bad where is refused by tally as by find: the same status, words and reason, for each of %d" % len(BAD),
       all(f is not None and f == t for f, t in same), same)
-r = refused(lambda: R.tally(P, {"kind": ["Pt"], "split": ['[{"all": [{"path": "record.x", "op": "exists"}]}, {"all": [{"path": "body.x", "op": "exists"}]}]']}))
+r = refused(lambda: records_tally.tally(P, {"kind": ["Pt"], "split": ['[{"all": [{"path": "record.x", "op": "exists"}]}, {"all": [{"path": "body.x", "op": "exists"}]}]']}))
 C.add("...a bad part is refused, naming its place", r and r[0] == 400 and r[1].startswith("split[1]:"), r)
 
-# ---- 7. v2: of, agg, by --------------------------------------------------------------------------------------------------------
+# ---- 7. of, agg, by ------------------------------------------------------------------------------------------------------------
 VALS = [3, 4.25, "7", None, 10, -2, 0.75]                                         # "7" and null are skipped by sum/least/most; null by count
 vrows = []
 for i, x in enumerate(VALS):
@@ -240,16 +248,16 @@ C.add("...past 50 groups the big ones are kept though named late: zz1..zz3 (5 ea
       len(gs) == 50 and [x["value"] for x in gs[:3]] == ["zz1", "zz2", "zz3"] and all(x["n"] == 5 for x in gs[:3])
       and [x["value"] for x in gs[3:]] == ["g%02d" % i for i in range(47)] and ot == {"groups": 8, "n": 8, "v": 8}
       and a["buckets"][0]["n"] == 70, ([x["value"] for x in gs[:5]], ot))
-R.TALLY_CELLS = 30
+records_tally.TALLY_CELLS = 30
 r = refused(lambda: tally(P, kind="Grp", by="record.g"))
 C.add("...more cells than the ceiling (51 > 30): 400 cell_ceiling", r and r[0] == 400 and r[2] == "cell_ceiling", r)
-R.TALLY_CELLS = 2000
-# the old answer, unchanged: the same call through the ten-argument SQL call (step-69 code) and through the new door
+records_tally.TALLY_CELLS = 2000
+# the answer with no of, agg, by: the same call with ten arguments and with all fifteen named as NULL
 old = w.run(B, "SELECT core_tally('Row', NULL, ARRAY['t'], 'hour', 30, 0, %s::jsonb, 50, 5000, 400)::text", (json.dumps(pa),))[0][0]
 new = w.run(B, "SELECT core_tally('Row', NULL, ARRAY['t'], 'hour', 30, 0, %s::jsonb, 50, 5000, 400, NULL, NULL, NULL, NULL, NULL)::text", (json.dumps(pa),))[0][0]
-C.add("...the ten-argument call (step-69 code) answers, the same text as the new call with no of, agg, by", old == new and '"split"' in old, (old[:200], new[:200]))
-# the step-68 function itself (shared/deploy/migrations/68.sql, renamed) beside the new one: the same text for the same calls, each caller
-s68 = open(os.path.join(REPO, "shared", "deploy", "migrations", "68.sql")).read().replace("core_tally(", "core_tally_s68(")
+C.add("...the ten-argument call answers, the same text as the fifteen-argument call with no of, agg, by", old == new and '"split"' in old, (old[:200], new[:200]))
+# the function as upgrade step 68 makes it (core/sql/steps/68.sql, renamed) beside the installed one: the same text for the same calls, each caller
+s68 = open(os.path.join(REPO, "core", "sql", "steps", "68.sql")).read().replace("core_tally(", "core_tally_s68(")
 w.su.execute(s68); w.su.execute("RESET ROLE")
 CALLS = [("Row", None, None, None, None, None, None), ("Row", json.dumps(wh), "{t}", "hour", 30, 0, json.dumps(pa)),
          ("BDay", None, "{t}", "day", 100, 0, None), ("BWeek", None, "{t}", "week", 24 * 7 * 8, 24, json.dumps(pa[:1])),
@@ -260,9 +268,9 @@ for who in (P, B, X):
         q = "(%s, %s::jsonb, %s::text[], %s, %s, %s, %s::jsonb, 50, 5000, 400)::text"
         o, n = (w.run(who, "SELECT " + f + q, cl)[0][0] for f in ("core_tally_s68", "core_tally"))
         if o != n: diff.append((cl, o[:120], n[:120]))
-C.add("...the step-68 function and the new one answer the same text for %d calls by three callers" % (3 * len(CALLS)), not diff, diff[:2])
+C.add("...the function of upgrade step 68 and the installed one answer the same text for %d calls by three callers" % (3 * len(CALLS)), not diff, diff[:2])
 a = tally(B, kind="Row", time="record.t", bucket="hour", within="30", split=pa)
-C.add("...and the door's answer with none of of, agg, by has the step-68 keys only", set(a) == {"buckets", "scanned", "partial"}
+C.add("...and the door's answer with none of of, agg, by has only buckets, scanned, partial (each bucket at, n, split)", set(a) == {"buckets", "scanned", "partial"}
       and all(set(b) == {"at", "n", "split"} for b in a["buckets"]), a["buckets"][0])
 for q, why in ((dict(agg="sum"), "agg without of"), (dict(agg="avg", of="record.x"), "a bad agg"), (dict(of="x"), "of not record.<field>"),
                (dict(of="record." + ".".join("a" * 7)), "of past 6 names"), (dict(by="record.a-b"), "by not a field name"), (dict(by="t"), "by not record.<field>")):
@@ -273,7 +281,7 @@ C.add("...and in SQL: a bad agg answers NULL (refused)", r is True)
 r = w.run(P, "SELECT core_tally('Val', NULL, NULL, NULL, NULL, NULL, NULL, 50, 5000, 400, NULL, NULL, ARRAY['c'], NULL, NULL) IS NULL")[0][0]
 C.add("...by without its group and cell bounds answers NULL", r is True)
 
-# ---- 8. group_by and count_where (step 73) --------------------------------------------------------------------------------------
+# ---- 8. group_by and count_where ----------------------------------------------------------------------------------------------
 def land(scope, kname, fields):
     w.su.execute("INSERT INTO landed_kind (scope, kname, fields, frozen, setup, spec, mode) VALUES (%s, %s, %s, false, %s, NULL, 'refuse')",
                  (scope, kname, fields, str(uuid.uuid4())))
@@ -309,13 +317,13 @@ C.add("...sight: the reader's groups hold only the 4 nodes granted to it (no gro
             "scanned": 4, "partial": False}, a)
 C.add("...an outsider: n 0, no groups", gb(X, group_by="record.state", count_where=big)
       == {"buckets": [{"at": None, "n": 0, "hits": 0, "groups": []}], "scanned": 0, "partial": False})
-R.TALLY_GROUP_BY = 4
+records_tally.TALLY_GROUP_BY = 4
 C.add("...exactly the group cap (4 groups, cap 4) answers", len(gb(P, group_by="record.state,record.owner")["buckets"][0]["groups"]) == 4)
-R.TALLY_GROUP_BY = 3
+records_tally.TALLY_GROUP_BY = 3
 r = refused(lambda: gb(P, group_by="record.state,record.owner"))
 C.add("...more groups than the cap (4 > 3): 400 group_ceiling, nothing folded", r and r[0] == 400 and r[2] == "group_ceiling", r)
-R.TALLY_GROUP_BY = 200
-C.add("...the cap is a named constant of 200 groups and 2 fields", (R.TALLY_GROUP_BY, R.TALLY_GROUP_FIELDS) == (200, 2))
+records_tally.TALLY_GROUP_BY = 200
+C.add("...the cap is a named constant of 200 groups and 2 fields", (records_tally.TALLY_GROUP_BY, records_tally.TALLY_GROUP_FIELDS) == (200, 2))
 for q, why, reason in ((dict(group_by="record.nope"), "a field the kind does not declare", "unknown_field"),
                        (dict(group_by="record.state,record.nope"), "the second field undeclared", "unknown_field"),
                        (dict(group_by="record.state,record.owner,record.size"), "three fields", "invalid"),
@@ -346,7 +354,7 @@ r = refused(lambda: tally(X, kind="Note", group_by="record.topic"))
 C.add("...one landed on a scope the caller may not see declares nothing to it: unknown_field", r and r[2] == "unknown_field", r)
 o15 = w.run(P, "SELECT core_tally('Item', NULL, NULL, NULL, NULL, NULL, NULL, 50, 5000, 400, NULL, NULL, ARRAY['state'], 50, 2000)::text")[0][0]
 o16 = w.run(P, "SELECT core_tally('Item', NULL, NULL, NULL, NULL, NULL, NULL, 50, 5000, 400, NULL, NULL, ARRAY['state'], 50, 2000, NULL)::text")[0][0]
-C.add("...the fifteen-argument call (step-72 code) answers the same text as the new call with no byp2, value only", o15 == o16 and "value2" not in o15, o15[:160])
+C.add("...the fifteen-argument call answers the same text as the sixteen-argument call with no byp2, value only", o15 == o16 and "value2" not in o15, o15[:160])
 r = w.run(P, "SELECT core_tally('Item', NULL, NULL, NULL, NULL, NULL, NULL, 50, 5000, 400, NULL, NULL, NULL, 50, 2000, ARRAY['owner']) IS NULL")[0][0]
 C.add("...and in SQL: byp2 without byp answers NULL (refused)", r is True)
 
@@ -356,4 +364,4 @@ C.add("6. no app words: shared/checks/gates/coremin passes", cm.returncode == 0,
 
 finish("90_tally", C, "tally: counts only what find answers, buckets hour/day/week/month with every empty bucket, split conditions each on its own, bounded and partial",
        {"rows_owner": one(P), "rows_reader": one(B)},
-       "core/sql with 72-tally.sql; reads.tally and reads.find loaded by path with server helpers stood in; find_scan 50 (7 once) and find_sort_nodes 5000 (120 once); core_app through the walls")
+       "core/sql with reading/count.sql; reads.tally and reads.find loaded by path with server helpers stood in; find_scan 50 (7 once) and find_sort_nodes 5000 (120 once); core_app through the walls")

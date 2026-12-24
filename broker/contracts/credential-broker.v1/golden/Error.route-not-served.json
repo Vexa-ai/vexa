@@ -1,0 +1,4 @@
+{
+  "detail": "This broker does not serve this route. A service of your own that calls it needs VEXA_CONNECTIONS_ROUTES=own",
+  "reason": "route_not_served"
+}

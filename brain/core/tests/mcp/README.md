@@ -1,7 +1,7 @@
 # core/tests/mcp · the dynamic tool list (phase 1)
 
 Tests for the tools a session is offered by the node it has open (`on`, `when`, `needs_change`, `opens`):
-`core/api/toolsession.py`, its use in `core/api/mcp.py`, and the session table in `core/sql/60-tool-session.sql`.
+`core/api/tools/session.py`, its use in `core/api/mcp/endpoint.py`, and the session table in `core/sql/work/agent-sessions.sql`.
 
 They live here, not in `core/api/`. What that changes: they are outside the words gate's scope (`core/api`, tests
 included), so product words in them are not counted. Not `core/api/tests/` either: `shared/checks/gates/codegate` refuses any
@@ -12,7 +12,7 @@ Python file in a subdirectory of `core/api`, a `*_test.py` included (its subdire
 | `toolsession_test.py` | nothing (no database, no server) | `python3 core/tests/mcp/toolsession_test.py` (also in `shared/checks/check`) |
 | `tool_door_test.py` | nothing (no database, no server) | `python3 core/tests/mcp/tool_door_test.py` (also in `shared/checks/check`): POST /v1/tool, offline |
 | `mcp_open_test.py` | a seeded stand | see below |
-| `../71_tool_session.py` | the stand's Postgres | like every numbered test in `core/tests` |
+| `../work/agent_session.py` | the stand's Postgres | like the other tests in `core/tests/work` |
 
 `mcp_open_test.py`, on a stand made by `core/api/stand-up.sh seed`:
 

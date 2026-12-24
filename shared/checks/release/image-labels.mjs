@@ -9,11 +9,15 @@
  * carry the three labels below with these values. FILE gets the digests read, in the shape of the `images` of a
  * candidate map (shared/docs/releases/README.md), so that the map is copied from what was checked. The second form
  * reads the digests a candidate map names, each against that image's own build commit and candidate tag.
+ * An image that is given its commit as a build argument (`revision_arg` in candidate-image-map.mjs) must name the same
+ * commit in its environment. With --single linux/amd64 the reference must be that platform's image itself: an index is
+ * refused, also one that holds nothing beside the image but an attestation.
  *
  * Docker Hub credentials come from DOCKERHUB_USERNAME and DOCKERHUB_TOKEN. Nothing is written to the registry.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { BUILD_MATRIX_BY_IMAGE } from "./candidate-image-map.mjs";
 import { bearerToken, isAttestation, platformKey, registryBlob, registryManifest, RegistryValidationError } from "./registry-candidate-validate.mjs";
 
 export const LABELS = {
@@ -31,6 +35,13 @@ export function labelFaults(name, labels, want) {
     .map(([key, label]) => `${name}: ${label} is ${(labels ?? {})[label] ?? "not set"}, expected ${want[key]}`);
 }
 
+/** The same for the commit the image keeps in its environment, when it was given one. */
+export function revisionFaults(name, image, env, revision) {
+  const arg = BUILD_MATRIX_BY_IMAGE[image]?.revision_arg;
+  const found = arg && (env ?? []).filter((e) => e.startsWith(`${arg}=`)).at(-1)?.slice(arg.length + 1);
+  return !arg || found === revision ? [] : [`${name}: ${arg} is ${found ?? "not set"}, expected ${revision}`];
+}
+
 /** Read one image: { row, faults }. `reference` is a tag or a digest. */
 export async function readImage({ image, reference, want, registry }) {
   const repository = image.replace(/^docker\.io\//, "");
@@ -41,7 +52,8 @@ export async function readImage({ image, reference, want, registry }) {
     throw new RegistryValidationError("identity", `${image}:${reference}: the registry gave no digest`);
   }
   const index = Array.isArray(top.body.manifests) ? top.body.manifests : null;
-  const row = { digest: top.digest, platforms: platformsOf(image), attestations: Boolean(index?.some(isAttestation)), platform_manifests: {} };
+  const row = { digest: top.digest, platforms: want.single ? [want.single] : platformsOf(image), attestations: Boolean(index?.some(isAttestation)), platform_manifests: {} };
+  if (want.single && index) return { row, faults: [`${image}@${top.digest}: is an index, expected one ${want.single} image`] };
   const faults = [];
   for (const platform of row.platforms) {
     const digest = index ? index.find((m) => !isAttestation(m) && platformKey(m.platform) === platform)?.digest : top.digest;
@@ -50,7 +62,8 @@ export async function readImage({ image, reference, want, registry }) {
     const config = await registryBlob({ ...registry, repository, digest: manifest.config?.digest, token });
     if (platformKey(config) !== platform) { faults.push(`${image}@${digest}: is ${platformKey(config)}, expected ${platform}`); continue; }
     row.platform_manifests[platform] = { manifest_digest: digest, config_digest: manifest.config.digest };
-    faults.push(...labelFaults(`${image}@${digest} (${platform})`, config.config?.Labels, want));
+    const name = `${image}@${digest} (${platform})`;
+    faults.push(...labelFaults(name, config.config?.Labels, want), ...revisionFaults(name, image, config.config?.Env, want.revision));
   }
   return { row, faults };
 }
@@ -81,7 +94,7 @@ function parse(argv) {
   const options = {};
   const images = [];
   for (let i = 0; i < argv.length; i += 1) {
-    const flag = /^--(version|revision|source|out|candidate-map)$/.exec(argv[i]);
+    const flag = /^--(version|revision|source|single|out|candidate-map)$/.exec(argv[i]);
     if (flag) options[flag[1]] = argv[(i += 1)];
     else if (argv[i].startsWith("--")) throw new Error(`unknown option ${argv[i]}`);
     else images.push(argv[i]);
@@ -90,7 +103,7 @@ function parse(argv) {
   if (options["candidate-map"]) return { plan: fromCandidateMap(JSON.parse(readFileSync(options["candidate-map"], "utf8")), options.source), out: options.out };
   if (!options.version || !/^[0-9a-f]{40}$/.test(options.revision ?? "")) throw new Error("--version and --revision, a full commit id, are required");
   if (!images.length) throw new Error("no image named");
-  const want = { revision: options.revision, version: options.version, source: options.source };
+  const want = { revision: options.revision, version: options.version, source: options.source, single: options.single };
   return { plan: images.map((image) => ({ image, reference: options.version, want })), out: options.out };
 }
 

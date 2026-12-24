@@ -39,8 +39,9 @@ export const FROZEN_SERVICES = [
   "credential-broker",
 ];
 
-/** Released images whose name never carried the `v012-` prefix; they are not renamed. */
-export const UNPREFIXED_IMAGES = ["vexaai/vexa-bot", "vexaai/vexa-lite"];
+/** Released images whose name never carried the `v012-` prefix; they are not renamed. The Brain's core image has its own
+ *  chart, so compose, the Vexa chart and Lite do not name it. */
+export const UNPREFIXED_IMAGES = ["vexaai/vexa-bot", "vexaai/vexa-lite", "vexaai/vexa-brain"];
 
 export const LEGACY_REPOSITORY_PREFIX = "v012-";
 /** The last release that also publishes the `v012-` names. Its successor publishes `vexa-` only. */

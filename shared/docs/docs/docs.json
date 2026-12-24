@@ -92,6 +92,7 @@
           "configuration",
           "connections",
           "upgrade-from-minio",
+          "upgrade-to-1-0",
           "upgrade-to-0-15",
           "upgrade-from-0-12",
           "upgrade-from-0-10",

@@ -24,7 +24,7 @@ IMAGES = {
     "vexa-gateway": ("meetings/gateway/Dockerfile", "."),
     "vexa-mcp": ("meetings/clients/mcp/Dockerfile", "."),
     "vexa-dashboard": ("meetings/clients/dashboard/Dockerfile", "."),
-    "vexa-credential-broker": ("meetings/credential-broker/Dockerfile", "meetings/credential-broker"),
+    "vexa-credential-broker": ("broker/Dockerfile", "broker"),
 }
 MODULE = re.compile(r"\bpython3?\s+-m\s+([A-Za-z_][\w.]*)")
 PATH = re.compile(r"(?<![\w./-])/app/[\w./-]*[\w]")

@@ -8,24 +8,25 @@ image:
   pullPolicy: IfNotPresent
   pullSecrets: []    # names of image pull Secrets (production pulls with a named secret)
 api:
-  liveAgentPeople: ""  # LIVE_AGENT_PEOPLE: the one Person id (a lower-case uuid, never the operator) the cloud agent works for (core/api/agent);
+  liveAgentPeople: ""  # LIVE_AGENT_PEOPLE: the one Person id (a lower-case uuid, never the operator) the cloud agent works for (core/api/runs/agent);
                        # "" (default) = the agent is off. On: needs api.operator (or migrate.firstAdmin), broker.enabled and brokerSigningKeyRef below, and the
                        # person's own model connection with their consent
   replicas: 2
   port: 8080
   operator: ""       # BRAIN_OPERATOR: the operator's id, printed by migrate at a fresh install; empty (a first install) = brain-api runs without its worker
   pool: {min: 2, max: 16}   # database connections per API pod (BRAIN_POOL_MIN / BRAIN_POOL_MAX). On a shared server: shared/deploy/README.md § Connections
+  streamReaders: ""  # BRAIN_STREAM_READERS: how many threads read for everyone who waits on a stream; 0 = one for each who waits; "" = the code's default (8)
   panelOrigin: ""    # public origin of the panel (PANEL_ORIGIN); empty = the API's own
   panelConnectSrc: ""   # chart 0.2.20 · BRAIN_PANEL_CONNECT_SRC: space-separated wss:// origins the panel page may also open sockets to (Connect -> Bots live view); "" = no env line, connect-src stays self
   mcpSsePollS: ""    # MCP_SSE_POLL_S: seconds between listChanged tool-list rebuilds per open GET /mcp stream; empty = the code's default (2)
   deleteDelaySeconds: ""   # chart 0.2.34 · BRAIN_DELETE_DELAY_SECONDS: how long after its confirm a person's own Delete runs, 86400-7776000; "" = the code's default (7 days)
   fastDeleteMarker: ""     # chart 0.2.34 · BRAIN_FAST_DELETE_MARKER: the one Person id whose own fast-delete record marks persons deleted within seconds; "" = no one is marked
   resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {cpu: 500m, memory: 256Mi}}
-  # chart 0.2.17 · the core's broker.v1 signing key (core/api/worker.py signed). "" (default) = off: no env line,
+  # chart 0.2.17 · the core's broker.v1 signing key (core/api/connections/broker.py signed). "" (default) = off: no env line,
   # no mount, the core answers "no broker signing key". Set: an EXISTING Secret with the core's Ed25519 private key PEM under key,
   # mounted read-only into brain-api ONLY at /keys/broker-signing (BRAIN_BROKER_SIGNING_KEY). Needs broker.enabled and broker.identity.
   brokerSigningKeyRef: {secret: "", key: broker-signing.pem}
-  # chart 0.2.18 · the person-key registry (core/api/doors.py verify_press: a signed act is checked against <signer id>.pub there).
+  # chart 0.2.18 · the person-key registry (core/api/records/signed.py verify_press: a signed act is checked against <signer id>.pub there).
   # "" (default) = off: no env line, no mount (the core then looks next to the signer key, where there is none: every signed act 403).
   # Set: an EXISTING Secret whose every key is one person's PUBLIC key, <person id>.pub (Ed25519 SPKI PEM), mounted read-only into
   # brain-api ONLY at /keys/persons (BRAIN_PERSON_KEYS). The core reads the file on each press: a key added or removed in the Secret
@@ -37,7 +38,7 @@ priority:
   enabled: false
   value: -10              # -2 .. -10 (below -10 the autoscaler treats a pending pod as expendable). A class's value is immutable:
                            # changing it later means deleting the class first
-# Google sign-in inside brain-api (core/api/signin.py). Off by default. On: api.panelOrigin (https) is required, brain-api gains ONE
+# Google sign-in inside brain-api (core/api/signin/round_trip.py). Off by default. On: api.panelOrigin (https) is required, brain-api gains ONE
 # egress rule (TCP 443 to public addresses only:, SEAL-CHANGE-GOOGLE-SIGNIN.md), the two Secrets are mounted
 # as files, and every release revision ends every session (BRAIN_SESSION_EPOCH).
 googleSignin:
@@ -57,7 +58,7 @@ googleSignin:
   # may also hold domainClaim and scope. Redirect URI at the provider: <api.panelOrigin>/api/auth/callback/<id>. domains left out: open must be "1" or "invited".
   providers: []
 # brain-broker (chart 0.2.8): Vexa's credential broker, the brain's own; brain-api stands in for the signed-in person (core/api/
-# connections.py). Off by default; on, it needs googleSignin and adds Deployment, Service, PVC and
+# connections/). Off by default; on, it needs googleSignin and adds Deployment, Service, PVC and
 # NetworkPolicy <fullname>-broker, brain-api's BRAIN_BROKER env and two key files, and one brain-api egress rule (the broker on 8100).
 broker:
   enabled: false
@@ -90,15 +91,28 @@ broker:
   # broker's own node id (a lower-case uuid; VEXA_BROKER_IDENTITY), and then corePublicKey is required: an EXISTING ConfigMap holding
   # the core's Ed25519 public key PEM (a public key, not a Secret), mounted at /core-key (VEXA_BROKER_CORE_PUBLIC_KEY_FILE). The core's
   # address and token (VEXA_BROKER_CORE_URL, VEXA_BROKER_CORE_TOKEN_FILE from secrets.brokerToken) are the lines hook facts render.
+  # Another id here takes nothing from the one before it: end the old identity too (shared/docs/docs/connections.mdx).
   identity: ""
   corePublicKey: {configMap: "", key: core.pub}
-  # chart 0.2.27 · Connections that run on their own key (broker service_key.py): "" (default) = no env line, no mount, every such call
+  # chart 0.2.27 · Connections that run on their own key (broker calls/service.py): "" (default) = no env line, no mount, every such call
   # refused. Set: a Secret with one entry per Connection, named by it: the broker's alone, and it may be made after the roll.
   serviceKeysSecretName: ""
+  # botAccounts: the saved sign-ins of meeting bots kept in this broker too, so that one broker serves the brain and the meetings. keySecret
+  # name "" (default) = no env line, no mount: the two bot-account routes do not exist. Set: an EXISTING Secret with the bots key (64 hex)
+  # that meeting-api signs with, never one of the keys in keysSecretName. The key opens those two routes and nothing else. from: who may
+  # connect to them, NetworkPolicy peers: meeting-api's Pods alone. With networkPolicy.enabled it is required.
+  botAccounts: {keySecret: {name: "", key: bots.key}, from: []}
   # connectionPinsJson: the deployment's own connection_pins.v1 document as ONE JSON string: which Connections the broker runs, each with
   # its one host and key header, and the sha256 of every call. Rendered into a ConfigMap of this release and mounted at /connection-pins
   # (VEXA_CONNECTIONS_PINS_FILE). "" (default) = no env line, no mount: the list the image ships.
   connectionPinsJson: ""
+  # outsideList: the https address of a signed list of the outside, which the broker reads again while it runs and which only adds to the
+  # lists the image ships (VEXA_CONNECTIONS_OUTSIDE_LIST). "" (default) = no env line: the lists the image ships. It holds the
+  # connection pins too, so it is never set together with connectionPinsJson.
+  outsideList: ""
+  # outsideListKeyConfigMap: an EXISTING ConfigMap with key.pem, the public key of that list. "" (default) = the key in the image, when it
+  # holds one. Whoever may change this ConfigMap, or holds the private key, decides where keys may be sent.
+  outsideListKeyConfigMap: ""
   # chart 0.2.23 · the OAuth engine (OAuth as data): a person's grant is made only from a Connection's credential.oauth2, held to
   # its client's allow-list. oauthClientsJson: the oauth_clients.v1 document (deploy/oauth-clients.v1.json) as ONE JSON
   # string (a values layer carries it this way: the document holds URLs a secret scan would read as key material), rendered
@@ -112,7 +126,7 @@ broker:
   # Secret's idField, and its secretField mounted as a FILE at /oauth-clients/<name>/secret (VEXA_OAUTH_CLIENT_<NAME>_SECRET_FILE).
   # <name> is the Connection's credential.oauth2.client. An EXISTING Secret; a grant is refreshed only by the client that made it.
   oauthClients: {}
-  # chart 0.2.33 · the end-to-end account's runner (broker e2e_runner.py, core test_e2e.py). The broker always runs as its own
+  # chart 0.2.33 · the end-to-end account's runner (broker e2e/runner.py, core test_e2e.py). The broker always runs as its own
   # ServiceAccount <release>-broker, which this chart grants nothing (the runner's release may bind it to read its answers in its own
   # namespace); its token is never automounted. namespace "" (default) = no token, no egress, no env line: off. Set: the runner's
   # namespace (VEXA_BROKER_E2E_NAMESPACE), a projected token of that ServiceAccount (expirySeconds, 600-3600) and the cluster's CA,
@@ -120,7 +134,7 @@ broker:
   # each a /32) on 443 and 6443. owner (a lower-case uuid) and connection (a Connection's name) go together and need namespace and
   # connectionsCollection: VEXA_BROKER_E2E_OWNER and VEXA_BROKER_E2E_CONNECTION on the broker, BRAIN_TEST_E2E_PERSON on brain-api.
   e2e: {namespace: "", apiServer: [], expirySeconds: 3600, owner: "", connection: ""}
-worker:                     # core/api/worker.py: scripts as data, run on triggers (operator's scripts only, until the run pass)
+worker:                     # core/api/runs/worker.py: scripts as data, run on triggers (operator's scripts only, until the run pass)
   enabled: false            # needs operator + secrets.workerToken
   replicas: 1
   operator: ""              # the operator's identity id; empty = api.operator; the worker refuses to start as anyone else
@@ -148,14 +162,14 @@ verify:
 # apiVia (one step per install): direct = the pooler runs, brain-api still direct; pooler = brain-api uses authSecret's dsn (host
 # <fullname>-pooler, the same core_app login) and apiPool, verifies the pooler (verify-full, authSecret's CA), its direct egress kept
 # for the old pods; pooler-only = that egress closed. The pooler verifies the database with secrets.dbCa. Through the pooler the
-# database sees at most (replicas + 1 surge) x poolSize core_app connections, whatever api.replicas is (shared/deploy/proofs/capcheck.py).
+# database sees at most (replicas + 1 surge) x poolSize core_app connections, whatever api.replicas is (shared/deploy/proofs/capacity.py).
 # Rollback: the same steps backwards, then enabled false.
 pooler:
   enabled: false
   apiVia: direct            # direct | pooler | pooler-only
   apiPool: {min: 2, max: 8} # brain-api's pool while it goes through the pooler (costs the database nothing; api.pool otherwise)
   listenDirect: false       # pool-leader B: with apiVia pooler, the change listener (worker lock, readiness) connects direct (secrets.appDsn,
-                            # secrets.dbCa): one core_app connection per pod outside the pooler, counted by shared/deploy/proofs/capcheck.py
+                            # secrets.dbCa): one core_app connection per pod outside the pooler, counted by shared/deploy/proofs/capacity.py
   replicas: 2
   port: 6432
   poolSize: 5               # server connections per pooler pod (default_pool_size = max_db_connections)
@@ -200,7 +214,7 @@ networkPolicy:            # off by default; on in production (values-production-
   dbCidr: ""              # the database host as a CIDR (x.x.x.x/32)
   dbEgressPortOnly: false # true AND no dbCidr: database egress = TCP dbPort to any address; a given dbCidr always wins (and must be one /32)
   dbPort: 5432
-edge:                     # brain-edge.v1 (chart 0.2.5): the brain's OWN front door. Off by default; on, it adds Deployment, Service (type
+edge:                     # the brain's OWN front door (brain/edge). Off by default; on, it adds Deployment, Service (type
   enabled: false          # LoadBalancer: a cloud load balancer = money), ConfigMap, PVC and NetworkPolicy <fullname>-edge, and lets them reach brain-api
   host: ""                # REQUIRED when on: the one hostname (TLS from Let's Encrypt on first handshake once DNS points at the load balancer)
   image: {repository: "", digest: ""}   # REQUIRED when on: the Caddy image by digest (production: our registry's copy, pulled with image.pullSecrets)

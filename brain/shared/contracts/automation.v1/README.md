@@ -8,7 +8,7 @@ a thread inside brain-api, reads it and runs only the fixed actions below, each 
 | File | What it holds |
 |---|---|
 | `automation.schema.json` | the Automation node body (`#`), and the facts the worker writes: `cause` on every record fact a step's write makes, `run` (the last run), `answer` (every request's answer) |
-| `golden/accept-*.json`, `golden/refuse-*.json` | examples that must validate and examples that must be refused, each naming the rule it hits (`tools/contract_goldens.py`) |
+| `golden/accept-*.json`, `golden/refuse-*.json` | examples that must validate and examples that must be refused, each naming the rule it hits (`shared/checks/gates/contractgoldens`) |
 
 ## The shape
 
@@ -27,7 +27,6 @@ Automation { kind:"Automation", name, run_as:<its own identity>, scope:<collecti
                                 grant      {on, to: {account_group: {copy: fact.*}}, kind: see}   under a hook trigger only (rule 24)
                                 request    {connection, call, args?, as?, mapping?, on?}
                                 map        {mapping, from: {copy: fact.*}}     under a hook trigger only (rule 27)
-                                check_states | project {type, from, queue}
                                 snapshot {list, kind, index_kind, key, in, carry?, report?}
                                 put_copies {list, report?}     verify {list, report}
                                 reduce     {on, link >= 100, dir: out|in, agg: any|all|count|<op tree>, take?, where: {path, op: eq|ne|lt|gt|in, value} | {age_over: {time, span}},
@@ -73,17 +72,6 @@ Automation { kind:"Automation", name, run_as:<its own identity>, scope:<collecti
   Goldens accept-29, limits/refuse-06.
 - **A webhook** is a `fact` trigger on the broker's hook fact (`fact_kind: hook`, broker.v1 `event`).
 - **`as`** in a request: `"self"` (sent to the broker as `null`: the connection's own credential, or none for a public one) or a person.
-
-- **check_states and project** (added 25 Nov 2026, back-compatible: two more fixed actions, nothing earlier changes) run fixed code
-  in core/api/states.py, a rule interpreter over the Types' own data: `type` names the Type (written by the operator) whose
-  derived.broken.terms give the kinds, the groups and the link codes the walk follows; each item is judged by its own Type's
-  derived.broken rules, each rule naming one of the interpreter's tests (states.TESTS) and its parameters. No rule id, kind, stage
-  or link code is in the code: a rule whose test is unknown, or a Type with no terms, is "not read", never broken.
-  `check_states`: a finding fact once per break, one claimable item in `queue`, the move the rule names (moves_to, in
-  terms.move_order), a resolved fact when it clears, the rule over findings (applies.on findings) on a schedule. `project`: the ETA
-  of each group whose Type declares derived.eta (eta, eta_slip, incident on an execution slip, pace, pace_alarm, and the group's
-  eta / eta_slip / pace fields). `from` is `record` (the trigger node and its neighbours) or a group node. The rules are never the
-  automation's: a step carries only type, from and queue (golden refuse-18).
 
 - **snapshot, put_copies, verify** (added 25 Nov 2026, back-compatible). Generic: they copy node bodies
   and put them back; what the copies mean is the data of whoever runs them. A `list` is one
@@ -214,7 +202,7 @@ Automation { kind:"Automation", name, run_as:<its own identity>, scope:<collecti
     nothing, any other is refused); `outcome` is written with it, `result` names the reason or `tallied`; an answer that needs
     reconciliation keeps the open total. Specimens: the goldens accept-15 to accept-20 and refuse-31 to refuse-40.
 19. **Keyed targets** (added 25 Nov 2026): `{key, space, prefix}` names the node at core_space_key_id(space, prefix:key)
-    (core/sql/37-space-keys.sql, schema step 26). `via` follows one hop: the node id that node carries in that field, read as
+    (core/sql/records/ids.sql, schema step 26). `via` follows one hop: the node id that node carries in that field, read as
     run_as; no such node or no id there refuses the step. As create's key it writes the node there; the core refuses a run_as that
     is not in the group (a member at any depth, or a grantee of change on it); the group has change on what is written; the same
     key again writes nothing.
@@ -293,7 +281,7 @@ Automation { kind:"Automation", name, run_as:<its own identity>, scope:<collecti
     request ran, nothing pages, no person). The Mapping may write the node's own fields at a keyed node, filed in a Person's own
     account Collection (mapping.v1). 13 Dec 2026: any Mapping, whichever step applies it: a request step's answer is written
     by the same path, with the same checks (a copied Person in `node.in` only on the hook fact, as for create). Every write carries the run's cause: the automation and the hook fact id (`event`). Goldens
-    accept-91, refuse-91, refuse-92; worker cases in core/api/map_step_test.py.
+    accept-91, refuse-91, refuse-92; worker cases in core/tests/api/runs/test_map_step.py.
 28. **A key for the slot: `period`** (added 19 Dec 2026, back-compatible: a new key form). Create's `key` may be `{period: true}`
     or `{period: true, prefix: <text>}` (prefix `[A-Za-z0-9][A-Za-z0-9_.-]{0,63}`, no colon). Its value is the start of the slot the
     run belongs to, in UTC to the minute, `YYYY-MM-DDTHH:MMZ` (e.g. `2026-12-21T00:00Z`), after the prefix and a colon when given
@@ -306,7 +294,7 @@ Automation { kind:"Automation", name, run_as:<its own identity>, scope:<collecti
     is to the minute; with every >= 60 no two slots share a minute); refused under any other trigger and as a value anywhere
     else (a body, an argument, a keyed target's key), by the checker and the schema alike. It alters no grant and no read:
     the create writes as `run_as` as any create does. Goldens accept-123, accept-124, refuse-123..126; worker cases in
-    core/api/period_key_test.py.
+    core/tests/api/language/test_period_key.py.
 
 ## Choices made in this contract (for the seal)
 

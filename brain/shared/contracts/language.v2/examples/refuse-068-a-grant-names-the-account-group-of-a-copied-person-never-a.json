@@ -1,0 +1,35 @@
+{
+  "title": "a grant names the account group of a copied Person, never a group id",
+  "schema": "automation.schema.json",
+  "verdict": "refuse",
+  "why": "to is a copy",
+  "value": {
+    "kind": "Automation",
+    "name": "opener",
+    "run_as": "11111111-1111-4111-8111-111111111111",
+    "scope": "33333333-3333-4333-8333-333333333333",
+    "trigger": {"on": "fact", "kind": "Connection", "fact_kind": "hook"},
+    "steps": [
+      {
+        "action": "create",
+        "in": "33333333-3333-4333-8333-333333333333",
+        "key": {
+          "key": {"copy": "fact.body.account"},
+          "space": "44444444-4444-4444-8444-444444444444",
+          "prefix": "account"
+        },
+        "body": {"kind": "Entry", "outside_user": {"copy": "fact.body.account"}}
+      },
+      {
+        "action": "grant",
+        "on": {
+          "key": {"copy": "fact.body.account"},
+          "space": "44444444-4444-4444-8444-444444444444",
+          "prefix": "account"
+        },
+        "to": {"account_group": "55555555-5555-4555-8555-555555555555"},
+        "kind": "see"
+      }
+    ]
+  }
+}

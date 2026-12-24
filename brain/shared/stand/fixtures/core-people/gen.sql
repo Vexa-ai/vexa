@@ -77,11 +77,10 @@ BEGIN
   COMMIT;
   -- every person, on their own pages: 1% made public; 2% given 3 to 5 extra see grants (people, teams, companies);
   -- 60 plain links, 70% to an own page and 30% to any page.
-  -- The 1% public pages are LEGACY DATA: grants from "all" made by their owners, legal before the publish step (core/sql/32-public.sql),
-  -- which refuses new ones from anyone outside the operator group and leaves existing ones in place. Test data, not the design: the
-  -- loader turns off that one refusing trigger for this loop only, so the rows, the record and the checksum stay those of version 1.
-  -- Every other trigger stays on. core/tests/15_public.py proves the refusal itself.
-  ALTER TABLE public.link DISABLE TRIGGER link_public;
+  -- The 1% public pages stand for old data: only the operators' group may make a page public (core/sql/access/decision.sql). The loader turns
+  -- the trigger that asks for the right (link_rights) off for this loop only, so that the rows and the checksum stay those of version 1;
+  -- the loop's other links are ones their writers may add. Every other trigger stays on. core/tests/access/public.py proves the refusal.
+  ALTER TABLE public.link DISABLE TRIGGER link_rights;
   FOR p IN 1..n LOOP
     PERFORM fx.as_(fx.id(1 + p));
     INSERT INTO link (src, dst, kind) SELECT al, fx.id(p0 + (p - 1) * 50 + k), 2 FROM generate_series(0, 49) k WHERE random() < 0.01;
@@ -100,7 +99,7 @@ BEGIN
       ON CONFLICT DO NOTHING;
     IF p % 500 = 0 THEN COMMIT; END IF;
   END LOOP;
-  ALTER TABLE public.link ENABLE TRIGGER link_public;
+  ALTER TABLE public.link ENABLE TRIGGER link_rights;
 END$$;
 RESET ROLE;
 DROP FUNCTION fx.words(int, bigint); DROP TABLE fx.pool30, fx.pool8, fx.vocab;

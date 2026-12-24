@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """shared/checks/gates/goldens.py API_MD MCP_MD OUT_DIR · turns the generated docs/api-examples.md and docs/mcp-examples.md (real requests and
-answers from a stand, written by core/api/docs_examples.py and mcp_examples.py) into one golden file per example. Each HTTP golden names
+answers from a stand, written by core/tests/api/docs_examples.py and mcp_examples.py) into one golden file per example. Each HTTP golden names
 the contract door it is a request of ("METHOD /v1/..." as the V1 table spells it), so shared/checks/gates/seal can check its answer's fields."""
 import json, os, re, sys
 

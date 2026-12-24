@@ -1,1 +1,0 @@
-{"method": "GET", "target": "/healthz", "expect": "edge-421", "why": "Host is not the TLS name", "host": "other.example"}

@@ -1,0 +1,12 @@
+{
+ "title": "a file that is not one of core sql",
+ "schema": "sql.schema.json#/$defs/function",
+ "verdict": "refuse",
+ "value": {
+  "returns": "boolean",
+  "caller": "any",
+  "refuses": [],
+  "writes": [],
+  "sql": "../install.sh"
+ }
+}

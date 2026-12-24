@@ -1,13 +1,13 @@
-"""view_sort_ne_hop_test.py · a View's each(...) arranged (pkg/view.py): order_by/desc/lim (sort, newest first, the first n), where
+"""view_sort_ne_hop_test.py · a View's each(...) arranged (words/view.py): order_by/desc/lim (sort, newest first, the first n), where
 != ($ne) and `and` ($all), and a second hop (each(links(at, ...), ...) inside an each over links(it, ...)), compiled to the JSON the
-Shell reads and answered by the reference reader (pkg/viewread.py). The Shell's reader (host.js) answers the same cases:
+Shell reads and answered by the reference reader (doubles/page_reader.py). The Shell's reader (host.js) answers the same cases:
 packages/1_shell/tests/view_sort_ne_hop_test.js. Neutral fixtures only: a Box with Parts, each Part held by other Boxes.
 Run from brain/: python3 installer/pkg/tests/view_sort_ne_hop_test.py"""
 import ast, os, sys
 BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 sys.path[:0] = [os.path.join(BRAIN, "installer"), os.path.join(BRAIN, "core", "api")]
 from pkg.view import projection
-from pkg.viewread import read
+from doubles.page_reader import read
 from pkg.load import Refused
 
 failed = 0

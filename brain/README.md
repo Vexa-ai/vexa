@@ -11,7 +11,7 @@ installer writes through the brain's own API.
 | Folder | What it is |
 |---|---|
 | [`core/`](core/) | The SQL core (`sql/`) and brain-api over it (`api/`): the HTTP calls under `/v1/`, the MCP tools at `/mcp`, and the worker that runs automations |
-| [`broker/`](broker/) | The credential broker: it holds the keys a person or the deployment connects and answers with results, never with a key |
+| [`../broker/`](../broker/) | The credential broker: it holds the keys a person or the deployment connects and answers with results, never with a key |
 | [`installer/`](installer/) | `pkg`: reads a package, checks it, plans what it changes and writes that in one batch |
 | [`packages/`](packages/) | Three example packages that turn an empty brain into one a person can use |
 | [`edge/`](edge/) | The web server in front, as an image; its configuration is in the chart |
@@ -19,15 +19,15 @@ installer writes through the brain's own API.
 
 ## Install it
 
-The image is `shared/deploy/Dockerfile` and the chart `shared/deploy/helm/charts/brain`. [`shared/deploy/README.md`](shared/deploy/README.md)
+The image is `core/Dockerfile` and the chart `shared/deploy/helm/charts/brain`. [`shared/deploy/README.md`](shared/deploy/README.md)
 says what an install provides: a Postgres server, its two logins, the public key that callers' tokens are checked with, and the
 panel's address. Then install the example packages as [`packages/README.md`](packages/README.md) shows.
 
 No image of the brain is published yet. Build the two you need here, in `brain/`, and push them to a registry your cluster can
 pull from; the chart takes the broker's by the digest it has there (`broker.image.digest`):
 
-    docker build -f shared/deploy/Dockerfile --build-arg BRAIN_BUILD=<label> -t brain:<label> .
-    docker build -t brain-broker:<label> broker
+    docker build -f core/Dockerfile --build-arg BRAIN_BUILD=<label> -t brain:<label> .
+    docker build -t brain-broker:<label> ../broker
 
 Sign-in is off by default. To turn it on (`googleSignin.enabled`), the chart needs an https address (`api.panelOrigin`) and a Google
 OAuth client with the redirect address `<api.panelOrigin>/api/auth/callback/google`, also when you add other
@@ -35,15 +35,14 @@ OAuth client with the redirect address `<api.panelOrigin>/api/auth/callback/goog
 
 ## Check a change
 
-    shared/checks/check
+    shared/checks/check            the seals, the contracts, the code and the unit tests; needs no Docker
+    shared/checks/check release    and every test of `core/tests` on a throwaway Postgres 17, and the image starts
 
-Run it here, in `brain/`, on a host with Docker. It checks the seals first, then the contracts, the code and the unit tests, and
-prints a `FAIL` line for each that is red. If none is, it starts a throwaway Postgres 17, installs `core/sql`, loads the
-fixtures, runs every test of `core/tests` and starts the image. `CHECK_ONLY="02 04" shared/checks/check` runs only those tests and
-never counts as a pass. The installer's tests need no brain: [`installer/pkg/tests/README.md`](installer/pkg/tests/README.md).
+Run it here, in `brain/`. It prints one line for each part, `FAIL` for one that is red, and a change lands on the pass of
+`check release`, on a host with Docker. [`shared/checks/README.md`](shared/checks/README.md) says how to run one part or one test. The installer's tests need no brain: [`installer/pkg/tests/README.md`](installer/pkg/tests/README.md).
 
-Three things are sealed: `core/`, `broker/` and `shared/contracts/`. A change to one of them also changes its seal, so it shows in
-the diff. A change to `core/sql` is a schema step: a file in `shared/deploy/migrations` and the next number in `shared/deploy/SCHEMA_SEQ`.
+Three things are sealed: `core/`, `../broker/` and `shared/contracts/`. A change to one of them also changes its seal, so it shows in
+the diff. A change to `core/sql` is a schema step: a file in `core/sql/steps` and a line in its ledger, written by `core/sql/steps/new-step`.
 
 ## Known limits
 
@@ -61,7 +60,7 @@ the diff. A change to `core/sql` is a schema step: a file in `shared/deploy/migr
   owner of the database can end what you left.
 - An erase can be refused, for example when a setup was landed on you or your automation wrote to records that stay. After one,
   usage counters can be off.
-- Revoke the webhooks you made for a group before you lose your right there: that does not revoke them, and a later erase misses them.
+- Losing your right in a group does not revoke the webhooks you made for it. Revoke them then, or they go when you erase yourself.
 - An upgrade that drops a usage limit leaves the old one. A right withdrawn from the account declaration stays on the accounts that
   have it: remove it there.
-- `core/tests` has a test for most of these; `shared/checks/seals/red.json` lists the tests expected to fail.
+- `core/tests` has a test for most of these; `shared/checks/settings/red.json` lists the tests expected to fail.

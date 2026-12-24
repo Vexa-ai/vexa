@@ -15,7 +15,7 @@
  * GREEN-ON-EMPTY: no Python packages → green (mirrors the other gates).
  *
  * A package is a folder with a pyproject.toml, its code in src/ or in the folder itself, and may hold
- * MORE THAN ONE top-level module — every one of them is a sibling name. The Brain outside its broker has
+ * MORE THAN ONE top-level module — every one of them is a sibling name. The Brain has
  * no project file: PLAIN names its folder, and the modules its programs import by bare name.
  *
  * Why a curated allowed-edges table instead of reading pyproject `dependencies`: the only legit
@@ -34,7 +34,7 @@ const SKIP = new Set(["node_modules", "dist", ".turbo", "__pycache__", ".venv"])
 const skippable = (n) => n.startsWith(".") || SKIP.has(n);
 
 // The trees that may hold Python packages (not services/).
-const ROOTS = ["meetings", "brain"];
+const ROOTS = ["meetings", "brain", "broker"];
 
 // ── allowed cross-package edges ───────────────────────────────────────────────────────────────
 // importer-module → set of sibling modules it MAY import (src→src). Each edge carries a reason so

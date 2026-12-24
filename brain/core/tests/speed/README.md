@@ -1,0 +1,17 @@
+# speed
+
+It stays fast when it is large. These pass or fail:
+
+- `dense_kind.py`: the newest facts of a kind with 20,000 of them are a short read
+- `group_key.py`: making a record in a group's names does not check again all its maker ever wrote
+- `one_large_box.py`: one collection that holds nearly everything does not slow a new right
+- `people.py`: the reads of the start page at 10,000 people
+- `plan_budget.py`: no read goes through all records to find the few a caller sees
+
+These measure, on a made-up brain that is the same on every version of the core. Run one on two versions and compare:
+
+- `reads.py`: sorted lists, a list bounded by a time, and the tool offer.
+- `filings.py`: writes that file new records, by the number of writers.
+- `releases.py`: comparing a release with what is in force: first install, sent again, next version.
+- `members.py`: many members joining a group at once, and a large group joining and leaving another.
+- `bulk_links.py`: one statement that files, or lets into a group, many at once, and where its time goes.

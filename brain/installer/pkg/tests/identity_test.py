@@ -17,7 +17,7 @@ def check(name, ok, detail=""):
 def compiled(identity):
     d = tempfile.mkdtemp()
     shutil.copytree(os.path.join(HERE, "packages"), os.path.join(d, "packages"))
-    p = os.path.join(d, "packages", "1_feed", "package.py"); t = open(p).read()
+    p = os.path.join(d, "packages", "feed", "package.py"); t = open(p).read()
     if identity is not None:
         t = re.sub(r"package = Package\(([^\n]*)\)", lambda m: "package = Package(%s, identity=%r)" % (m.group(1), identity), t, count=1)
         open(p, "w").write(t)

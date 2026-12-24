@@ -27,6 +27,12 @@ export function byHand(rules, names) {
   return rules.find((r) => names.some((name) => new RegExp(r.from).test(name)));
 }
 
+/** The place a rule names for a file: `$1` in it is what the rule's first group matched in one of the file's names. */
+export function placed(rule, names) {
+  const hit = names.map((name) => new RegExp(rule.from).exec(name)).find(Boolean);
+  return rule.to.replace("$1", hit?.[1] ?? "$1");
+}
+
 /** The product that `path` left with, or undefined. */
 export function gone(folders, path) {
   return folders.find((g) => path.startsWith(g.folder) && !(g.keep ?? []).some((k) => path.startsWith(k)));
@@ -117,7 +123,7 @@ function write() {
       const rule = product || to ? undefined : byHand(rules, names);
       if (rule) used.add(rule);
       if (!product && !to && !rule) { silent.push(`${ref}: ${names.join(" -> ")}`); continue; }
-      answers.set(path, product ? { left: product.left } : to ? { to } : rule.to ? { to: rule.to } : { left: rule.left });
+      answers.set(path, product ? { left: product.left } : to ? { to } : rule.to ? { to: placed(rule, names) } : { left: rule.left });
     }
     const rows = fold(answers, all).map(([path, a]) => `| \`${path}\` | ${a.to ? `\`${a.to}\`` : `left: ${a.left}`} |`);
     parts.push(`## ${heading}\n\n${says} A file that is not here is where it was.\n\n| Old path | New path |\n|---|---|\n${rows.join("\n")}\n`);

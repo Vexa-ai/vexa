@@ -4,7 +4,6 @@ Sample uses Shell in the range its package.py declares. The brain's installed Sh
 and Sample compiles against the installed release (what the brain runs), not those newer sources. A Shell outside the range, or
 none, is refused by name.
 """
-import copy
 import json
 import os
 import sys
@@ -12,11 +11,10 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from where import PACKAGES, SAMPLES, used_range
 
-import pkg.install
 from pkg.disk import from_disk
-from pkg.install import plan, satisfies, with_version
+from pkg.install.versions import satisfies, with_version
 from pkg.load import Refused, load
-from fake import FakeBrain
+from in_memory import brain_with, look, put
 
 SOURCES = from_disk(PACKAGES, SAMPLES)
 RANGE = used_range("sample", "Shell")   # the range Sample's package.py declares, never typed here
@@ -35,12 +33,6 @@ def refusal(run):
         return None
     except Refused as e:
         return str(e)
-
-
-def install(brain, name, sources=SOURCES):
-    result = plan(name, sources(name), brain, deps=sources)
-    brain.apply(result["ops"])
-    return result
 
 
 def with_uses(name, old, new):
@@ -65,15 +57,13 @@ check("a range of another form is refused", "a range is" in (refusal(lambda: sat
 
 # ── not installed ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-brain = FakeBrain()
-install(brain, "base")
-check("Sample with no Shell installed is refused by name",
-      refusal(lambda: plan("sample", SOURCES("sample"), brain, deps=SOURCES)) == "Sample uses Shell %s, this brain has none" % RANGE)
+brain = brain_with("base")
+check("Sample with no Shell installed is refused by name", refusal(lambda: look(brain, SOURCES, "sample")) == "Sample uses Shell %s, this brain has none" % RANGE)
 
 # ── in range, with newer sources ───────────────────────────────────────────────────────────────────────────────────────────
 
-install(brain, "shell")
-have = json.loads(brain.read("installed:shell")["body"])["version"]
+put(brain, SOURCES, "shell")
+have = brain.read("installed:shell")["version"]
 major, minor, patch = map(int, have.split("."))
 newer = "%d.%d.0" % (major, minor + 1)
 
@@ -81,69 +71,96 @@ newer = "%d.%d.0" % (major, minor + 1)
 def ahead(folder):
     """the author's disk, with a Shell one minor ahead of the installed one"""
     files = SOURCES(folder)
-    return with_version(files, newer) if folder == "shell" else files
+    if folder != "shell":
+        return files
+    return dict(with_version(files, newer), **{"ui/shell.css": files["ui/shell.css"] + b"/* newer */"})
+
+
+def digest(brain, sources):
+    """of the release of Sample that would come into force"""
+    (change,), _ = look(brain, sources, "sample")
+    return next(one["body"]["digest"] for one in change.records if one["body"]["kind"] == "PackageRelease")
 
 
 check("the disk's Shell is ahead of the brain's", load("shell", ahead("shell")).line["version"] == newer != have)
-result = refusal(lambda: plan("sample", SOURCES("sample"), brain, deps=ahead))
-check("Sample installs while the disk's Shell is newer but the brain's is inside " + RANGE, result is None, result)
-against_installed = plan("sample", SOURCES("sample"), brain)               # no deps: the installed releases only
-check("Sample compiles to what it would against the installed Shell release",
-      plan("sample", SOURCES("sample"), brain, deps=ahead)["report"]["digest"] == against_installed["report"]["digest"])
+check("Sample installs while the disk's Shell is newer but the brain's is inside " + RANGE + ", and compiles to what it would against the installed release",
+      digest(brain, ahead) == digest(brain, SOURCES))
 
 # ── out of range ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 check("Sample's range admits the brain's Shell", satisfies(have, RANGE), (RANGE, have))
 beyond = with_uses("sample", '"Shell": "%s"' % RANGE, '"Shell": "^%d.0"' % (major + 1))
 check("Sample asking for a Shell above the brain's is refused by name",
-      refusal(lambda: plan("sample", beyond("sample"), brain, deps=beyond))
-      == "Sample uses Shell ^%d.0, this brain has %s" % (major + 1, have))
+      refusal(lambda: look(brain, beyond, "sample")) == "Sample uses Shell ^%d.0, this brain has %s" % (major + 1, have))
 
 check("a version that is not numbers is refused, not a crash", "a version is" in (refusal(lambda: satisfies("1.x", "^1.0")) or ""))
 check("a bare range pads like a caret one: 1.2 admits 1.2.0", satisfies("1.2.0", "1.2") and satisfies("1.2", "1.2.0"))
 
-# ── a release that cannot be read back whole: the sources stand in only when they compile to its digest ──────────────────
+
+# ── a release kept without its modules: the folder stands in only when it makes that very release ──────────────────────────
+MODULES = {"package.py": b"""\"\"\"Notes.\"\"\"
+from pkg import Package
+from .models import note
+package = Package("Notes", "1.0.0", uses={"Base": "^1.0"})
+""", "models/note.py": b"""from pkg import Field, Node, Access
+from base import TheGroup
+
+
+class Note(Node):
+    \"\"\"a note\"\"\"
+    text = Field(max=40)
+    access = Access(see=TheGroup, change=TheGroup)
+"""}
+USER = {"package.py": b"""\"\"\"User of Notes.\"\"\"
+from pkg import Ref, Node, Access, Package
+from base import TheGroup
+from notes import Note
+
+
+class Remark(Node):
+    \"\"\"a remark\"\"\"
+    note = Ref(Note)
+    access = Access(see=TheGroup, change=TheGroup)
+
+
+package = Package("Remarks", "1.0.0", uses={"Base": "^1.0", "Notes": "^1.0"})
+"""}
+
+
+def two(notes=MODULES):
+    def sources(folder):
+        return {"notes": notes, "remarks": USER}.get(folder) or SOURCES(folder)
+    sources.names = lambda: ["notes", "remarks"]
+    return sources
+
 
 def rewrite(brain, key, change):
-    """a stored record's body changed in place, as if the brain held it so"""
+    """a kept record's body changed in place, as if the brain held it so"""
     record = brain.records[brain.sid(key)]
-    body = json.loads(record["body"]) if isinstance(record["body"], str) else record["body"]
+    body = json.loads(record["body"])
     change(body)
     record["body"] = json.dumps(body)
 
 
-release_key = "release:" + json.loads(brain.read("installed:shell")["body"])["release"]
-dropped = sorted(path for path in json.loads(brain.read(release_key)["body"])["files"]
-                 if path != "package.py" and path in SOURCES("shell"))[0]          # a source file, not a generated part
-short = copy.deepcopy(brain)                     # the Shell release carries one file less than its sources: no read-back whole
-rewrite(short, release_key, lambda body: body["files"].pop(dropped))
+def lacking():
+    """a brain whose release of Notes is kept without its module"""
+    brain = brain_with("base")
+    put(brain, two(), "notes")
+    kept = [path for path in brain.read("release:Notes@1.0.0")["files"] if path.endswith("models/note.py")]
+    assert kept
+    rewrite(brain, "release:Notes@1.0.0", lambda body: body["files"].pop(kept[0]))
+    return brain
 
 
-def shell_edited(folder):
-    """the disk with a Shell whose sources are not the installed release"""
-    files = SOURCES(folder)
-    return dict(files, **{"package.py": files["package.py"] + b"\n# not that release\n"}) if folder == "shell" else files
-
-
-result = refusal(lambda: plan("sample", SOURCES("sample"), copy.deepcopy(short), deps=SOURCES))
-check("stand-in: sources that compile to the installed digest stand in", result is None, result)
-result = refusal(lambda: plan("sample", SOURCES("sample"), copy.deepcopy(short), deps=shell_edited)) or ""
-check("stand-in: sources that compile to another digest are refused by name",
-      result.startswith("Sample uses Shell %s, this brain has %s, whose release lacks %s" % (RANGE, have, dropped)), result)
-nodigest = copy.deepcopy(short)
-rewrite(nodigest, "installed:shell", lambda body: body.pop("digest"))
-result = refusal(lambda: plan("sample", SOURCES("sample"), nodigest, deps=SOURCES)) or ""
-check("stand-in: an Installed record with no digest is refused", "is not the release installed:shell names" in result, result)
-
-unchecked = pkg.install.installed_files                # past the read-back check: the stand-in's own guard must hold too
-pkg.install.installed_files = lambda B, name: {p: t.encode() for p, t in json.loads(
-    B.read("release:" + json.loads(B.read("installed:" + name)["body"])["release"])["body"])["files"].items()}
-try:
-    broken = lambda folder: dict(SOURCES(folder), **{"stray.txt": b"x"}) if folder == "shell" else SOURCES(folder)
-    result = refusal(lambda: plan("sample", SOURCES("sample"), copy.deepcopy(nodigest), deps=broken)) or ""
-    check("stand-in: a refused compile against an Installed record with no digest is refused, never let through",
-          "are not that release" in result, result)
-finally:
-    pkg.install.installed_files = unchecked
+result = refusal(lambda: look(lacking(), two(), "remarks"))
+check("stand-in: a folder that makes the installed release stands in", result is None, result)
+edited = dict(MODULES, **{"models/note.py": MODULES["models/note.py"].replace(b"max=40", b"max=41")})
+result = refusal(lambda: look(lacking(), two(edited), "remarks")) or ""
+check("stand-in: a folder that makes another release is refused by name",
+      result.startswith("this brain has Notes 1.0.0, whose release lacks models/note.py"), result)
+nodigest = lacking()
+rewrite(nodigest, "installed:notes", lambda body: body.pop("digest"))
+result = refusal(lambda: look(nodigest, two(), "remarks")) or ""
+check("an Installed record with no digest is refused", "is not the release that is in force" in result, result)
 
 sys.exit(1 if failures else 0)

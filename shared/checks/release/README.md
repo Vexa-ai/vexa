@@ -26,7 +26,11 @@ file it leaves (`published-images-<version>`) holds the digests in the shape of 
 `version-tag.mjs` keeps a published version tag on the image it names: `release-images.yml` asks it before every push of a
 version tag, and another image under that tag stops the run.
 
-`candidate-image-map.mjs` validates a frozen candidate map (twelve images under schema 4 with the
+`brain-image.yml` publishes the Brain's core image of one commit, `vexaai/vexa-brain:<commit>`, without a release. The
+tag is one linux/amd64 image, not an index, and names its commit in its label and in `BRAIN_BUILD`; both are read back with
+`image-labels.mjs --single linux/amd64`. A release publishes the same image under its version, for both platforms.
+
+`candidate-image-map.mjs` validates a frozen candidate map (ten images under schema 6, nine under schema 5, twelve images under schema 4 with the
 `vexa-` names, twelve under schema 3, eleven under schema 2, ten under schema 1, the last three with the
 `v012-` names they were frozen with) and proves
 that the source paths copied by each release Dockerfile are tree-identical to

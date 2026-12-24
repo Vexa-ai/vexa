@@ -61,6 +61,11 @@ test("the command reads the runs through gh and exits by the verdict", (t) => {
   const red = go("--sha", sha);
   assert.equal(red.status, 1);
   assert.match(red.stdout, /❌ security\.yml: failed run\/1/);
+  const only = go("--sha", sha, "--only", "fast.yml,sign-off.yml");
+  assert.equal(only.status, 0);
+  assert.match(only.stdout, /✅ fast\.yml: green[\s\S]*✅ sign-off\.yml: green/);
+  assert.doesNotMatch(only.stdout, /gates\.yml|security\.yml/);
+  assert.equal(go("--sha", sha, "--only", "").status, 2);
   gh("echo 'HTTP 502' >&2; exit 1");
   assert.equal(go("--sha", sha).status, 3);
   assert.equal(go("--sha", "main").status, 2);

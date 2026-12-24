@@ -1,5 +1,5 @@
 {
- "$comment": "One shape per fact a function of core/sql writes: its source and body, the function (x-writer) and its file (x-sql). A fact written inside an automation, or in a tool session with a lease, also carries cause, which fact_cause adds. shared/checks/gates/contractcode checks the writers against core/sql.",
+ "$comment": "One shape per fact a function of core/sql writes: its source and body, the function (x-writer), its file (x-sql) and, where its caller hands it the body, that caller (x-called-by). A fact written inside an automation, or in a tool session with a lease, also carries cause, which fact_cause adds. shared/checks/gates/contractcode checks the writers against core/sql.",
  "$defs": {
   "cap_limit": {
    "additionalProperties": false,
@@ -32,7 +32,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": 25,
+   "x-sql": "work/limits.sql",
    "x-writer": "core_cap_charge"
   },
   "cap_use": {
@@ -66,7 +66,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": 25,
+   "x-sql": "work/limits.sql",
    "x-writer": "core_cap_charge"
   },
   "cause": {
@@ -139,7 +139,7 @@
    ],
    "type": "object",
    "x-added-by": "fact_cause",
-   "x-sql": 30
+   "x-sql": "records/history.sql"
   },
   "confirm": {
    "additionalProperties": false,
@@ -227,7 +227,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": 34,
+   "x-sql": "records/history.sql",
    "x-writer": "core_confirm_record"
   },
   "consent_used": {
@@ -261,7 +261,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": 33,
+   "x-sql": "access/guard.sql",
    "x-writer": "link_rights"
   },
   "done": {
@@ -299,7 +299,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": 16,
+   "x-sql": "work/queue.sql",
    "x-writer": "core_done"
   },
   "erase": {
@@ -374,7 +374,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": 58,
+   "x-sql": "records/erase.sql",
    "x-writer": "core_erase_self"
   },
   "key_alias": {
@@ -413,7 +413,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": 7,
+   "x-sql": "records/keys.sql",
    "x-writer": "core_key_rec"
   },
   "landed": {
@@ -448,7 +448,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": 21,
+   "x-sql": "packages/kinds.sql",
    "x-writer": "b2_land"
   },
   "lapse_mark": {
@@ -484,7 +484,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": 55,
+   "x-sql": "records/ends.sql",
    "x-writer": "core_lapse_due"
   },
   "lease": {
@@ -522,8 +522,8 @@
     "body"
    ],
    "type": "object",
-   "x-sql": 26,
-   "x-writer": "core_claim"
+   "x-sql": "work/queue.sql",
+   "x-writer": "core_claim_next"
   },
   "lease_released": {
    "additionalProperties": false,
@@ -564,7 +564,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": 74,
+   "x-sql": "work/queue.sql",
    "x-writer": "core_release"
   },
   "link_add": {
@@ -616,7 +616,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": 7,
+   "x-sql": "records/history.sql",
    "x-writer": "link_rec"
   },
   "link_lapse": {
@@ -667,7 +667,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": 55,
+   "x-sql": "records/ends.sql",
    "x-writer": "core_lapse_rec"
   },
   "link_remove": {
@@ -713,7 +713,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": 7,
+   "x-sql": "records/history.sql",
    "x-writer": "link_rec"
   },
   "link_until": {
@@ -762,7 +762,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": 7,
+   "x-sql": "records/history.sql",
    "x-writer": "link_rec"
   },
   "node_create": {
@@ -805,7 +805,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": 7,
+   "x-sql": "records/history.sql",
    "x-writer": "node_rec"
   },
   "node_edit": {
@@ -844,7 +844,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": 7,
+   "x-sql": "records/history.sql",
    "x-writer": "node_rec"
   },
   "node_end": {
@@ -883,7 +883,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": 55,
+   "x-sql": "records/ends.sql",
    "x-writer": "core_end_rec"
   },
   "node_key": {
@@ -922,7 +922,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": 7,
+   "x-sql": "records/keys.sql",
    "x-writer": "core_key_rec"
   },
   "node_unend": {
@@ -967,7 +967,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": 55,
+   "x-sql": "records/ends.sql",
    "x-writer": "core_end_rec"
   },
   "owner_lost": {
@@ -1001,7 +1001,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": 57,
+   "x-sql": "records/owners.sql",
    "x-writer": "core_lost_rec"
   },
   "receipt": {
@@ -1045,8 +1045,187 @@
     "body"
    ],
    "type": "object",
-   "x-sql": 49,
+   "x-sql": "records/history.sql",
    "x-writer": "core_receipt"
+  },
+  "release_changed": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "cause": {
+       "$ref": "#/$defs/cause"
+      },
+      "kind": {
+       "const": "changed"
+      },
+      "version": {
+       "pattern": "^v[0-9]+$",
+       "type": "string"
+      },
+      "what": {
+       "const": "The package updated the default"
+      },
+      "where": {
+       "type": "string"
+      },
+      "why": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "kind",
+      "what",
+      "why",
+      "where"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "pattern": "^install: .+@.+$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-called-by": "core_release_do",
+   "x-sql": "packages/release.sql",
+   "x-writer": "core_release_say"
+  },
+  "release_installed": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "properties": {
+      "cause": {
+       "$ref": "#/$defs/cause"
+      },
+      "digest": {
+       "type": "string"
+      },
+      "kind": {
+       "const": "package_installed"
+      },
+      "package": {
+       "type": "string"
+      },
+      "version": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "kind",
+      "package",
+      "version"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "pattern": "^git:.{0,12}$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-called-by": "core_release_do",
+   "x-sql": "packages/release.sql",
+   "x-writer": "core_release_say"
+  },
+  "release_marked": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "cause": {
+       "$ref": "#/$defs/cause"
+      },
+      "kind": {
+       "const": "substrate"
+      },
+      "stage": {
+       "enum": [
+        "substrate",
+        "elaborated",
+        "marked for deletion"
+       ]
+      },
+      "why": {
+       "items": {
+        "type": "string"
+       },
+       "minItems": 1,
+       "type": "array"
+      }
+     },
+     "required": [
+      "kind",
+      "stage",
+      "why"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "pattern": "^install: .+$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-called-by": "core_release_do",
+   "x-sql": "packages/release.sql",
+   "x-writer": "core_release_say"
+  },
+  "release_retired": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "cause": {
+       "$ref": "#/$defs/cause"
+      },
+      "kind": {
+       "const": "retired"
+      },
+      "release": {
+       "pattern": "^release:.+@.+$",
+       "type": "string"
+      },
+      "says": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "kind",
+      "release",
+      "says"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "pattern": "^install:[^ ].*@.+$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-called-by": "core_release_do",
+   "x-sql": "packages/release.sql",
+   "x-writer": "core_release_say"
   },
   "shape_warn": {
    "additionalProperties": false,
@@ -1094,7 +1273,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": 52,
+   "x-sql": "packages/kinds.sql",
    "x-writer": "core_shape_warn"
   },
   "signed_act": {
@@ -1151,7 +1330,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": 25,
+   "x-sql": "records/history.sql",
    "x-writer": "core_sign_record"
   },
   "uuid": {
@@ -1173,108 +1352,8 @@
     "body"
    ],
    "type": "object",
-   "x-sql": 54,
+   "x-sql": "work/worker.sql",
    "x-writer": "core_worker_record"
-  },
-  "write_rules_off": {
-   "additionalProperties": false,
-   "properties": {
-    "body": {
-     "additionalProperties": false,
-     "properties": {
-      "after": {
-       "items": {
-        "type": "string"
-       },
-       "type": "array"
-      },
-      "before": {
-       "items": {
-        "type": "string"
-       },
-       "type": "array"
-      },
-      "cause": {
-       "$ref": "#/$defs/cause"
-      },
-      "kind": {
-       "const": "WriteRulesEnforce"
-      },
-      "op": {
-       "const": "off"
-      },
-      "reason": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "kind",
-      "op",
-      "before",
-      "after",
-      "reason"
-     ],
-     "type": "object"
-    },
-    "source": {
-     "const": "core:write-rules"
-    }
-   },
-   "required": [
-    "source",
-    "body"
-   ],
-   "type": "object",
-   "x-sql": 84,
-   "x-writer": "core_write_enforce_off"
-  },
-  "write_rules_set": {
-   "additionalProperties": false,
-   "properties": {
-    "body": {
-     "additionalProperties": false,
-     "properties": {
-      "after": {
-       "items": {
-        "type": "string"
-       },
-       "type": "array"
-      },
-      "before": {
-       "items": {
-        "type": "string"
-       },
-       "type": "array"
-      },
-      "cause": {
-       "$ref": "#/$defs/cause"
-      },
-      "kind": {
-       "const": "WriteRulesEnforce"
-      },
-      "op": {
-       "const": "set"
-      }
-     },
-     "required": [
-      "kind",
-      "op",
-      "before",
-      "after"
-     ],
-     "type": "object"
-    },
-    "source": {
-     "const": "core:write-rules"
-    }
-   },
-   "required": [
-    "source",
-    "body"
-   ],
-   "type": "object",
-   "x-sql": 84,
-   "x-writer": "core_setting_set"
   }
  },
  "$id": "urn:brain:contract:record.v1",
@@ -1298,12 +1377,6 @@
    "$ref": "#/$defs/consent_used"
   },
   {
-   "$ref": "#/$defs/write_rules_off"
-  },
-  {
-   "$ref": "#/$defs/write_rules_set"
-  },
-  {
    "$ref": "#/$defs/erase"
   },
   {
@@ -1317,6 +1390,18 @@
   },
   {
    "$ref": "#/$defs/landed"
+  },
+  {
+   "$ref": "#/$defs/release_changed"
+  },
+  {
+   "$ref": "#/$defs/release_retired"
+  },
+  {
+   "$ref": "#/$defs/release_marked"
+  },
+  {
+   "$ref": "#/$defs/release_installed"
   },
   {
    "$ref": "#/$defs/signed_act"

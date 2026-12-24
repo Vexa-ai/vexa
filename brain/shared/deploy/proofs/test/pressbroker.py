@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""shared/deploy/proofs/test/pressbroker.py · STAND ONLY: the broker side of a server press (core/api/connections.py "server presses"). It
+"""shared/deploy/proofs/test/pressbroker.py · STAND ONLY: the broker side of a server press (core/api/connections/calls.py "server presses"). It
 VERIFIES every call with the vendored credential-broker.v1 verifier (core/api/broker_assertion.verify) and the one role key it
 holds, keeps ONE answer per request id (the id is the call's idempotency key: a repeat gets the first answer and makes nothing
 new), and counts both: how often each request id was delivered, and how often something was made for it. Calls nothing outside.
@@ -9,8 +9,8 @@ new), and counts both: how often each request id was delivered, and how often so
 """
 import json, os, sys, threading
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "core", "api"))
-import broker_assertion as BA
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
+from core.api.connections import assertion as BA
 
 ROLE = os.environ["PRESS_ROLE"]
 KEY = BA.load_key(os.environ["PRESS_KEY_FILE"])

@@ -138,7 +138,7 @@ required. Self-hosted: `make all` prints a key when the stack comes up.
 | Rule | How this design meets it | Enforced by |
 |---|---|---|
 | P4: a cross-process contract is sealed | The envelope and headers are `webhook.v1`, sealed in `meetings/shared/checks/seals/contracts.json` | `gate:schema`, `gate:contract-version` |
-| P23 and ADR-0044: no duplicated fact drifts | admin-api's save check and meeting-api's delivery guard are byte-identical copies of `outbound-url.v1`'s `ssrf.py` | `gate:fact-parity` (fact `outbound-url-guard`) |
+| P23 and ADR-0044: no duplicated fact drifts | admin-api's save check and meeting-api's delivery guard are one module of the shared library, compared with `outbound-url.v1`'s `ssrf.py` | `gate:config-contract` |
 | P18: fail loud | A blocked, suppressed or failed delivery is logged as a warning with its outcome | ungated: reviewed; `test_silent_non_delivery_outcomes_are_logged_as_warnings` |
 
 **Security.** `/user/webhook` needs a `bot` or `tx` key and reads and writes only the key owner's

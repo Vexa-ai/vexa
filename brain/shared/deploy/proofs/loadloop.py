@@ -4,9 +4,9 @@ Reads: /readyz, /v1/health, GET the operator's node. Writes: one batch {node wit
 fails or times out is retried with the SAME id: the batch is all-or-none and the id is the primary key, so a retry after a write
 that did land answers 409 and is then confirmed by a GET (never written twice). Prints one JSON line: counts and confirmed ids."""
 import json, sys, time, uuid
-sys.path.insert(0, "/app/core/api")
-from client import call, token, fid
-from seedkeys import key_id
+sys.path.insert(0, "/app")
+from core.api.records.keys import fid, key_id
+from core.tests.client import call, token
 secs, tag = float(sys.argv[1]), sys.argv[2]
 T = token(fid(1), 7200); OP = fid(1)
 def _step():   # the API's code step (from /readyz): 12 and on take keys, older ones take ids

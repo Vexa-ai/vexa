@@ -1,0 +1,1163 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.test/contracts/language.v2/automation.schema.json",
+  "title": "automation · what runs by itself",
+  "description": "The body of an Automation record. It is data: there is no field for code. The Worker runs only the steps listed here.",
+  "$ref": "#/$defs/automation",
+  "$defs": {
+    "create_period": {
+      "description": "A create keyed by the schedule's slot.",
+      "type": "object",
+      "required": ["action", "key"],
+      "properties": {"action": {"const": "create"}, "key": {"$ref": "words.schema.json#/$defs/period_like"}}
+    },
+    "each_linked": {
+      "description": "Every record linked to one, one work item each.",
+      "type": "object",
+      "required": ["each_linked"],
+      "additionalProperties": false,
+      "properties": {
+        "each_linked": {
+          "type": "object",
+          "required": ["to", "link", "direction", "kind"],
+          "additionalProperties": false,
+          "properties": {
+            "to": {"$ref": "words.schema.json#/$defs/target"},
+            "link": {"type": "integer", "minimum": 100, "maximum": 32767},
+            "direction": {"enum": ["out", "in"]},
+            "kind": {"$ref": "words.schema.json#/$defs/kindname"},
+            "where": {
+              "type": "object",
+              "minProperties": 1,
+              "maxProperties": 8,
+              "propertyNames": {"$ref": "words.schema.json#/$defs/fieldname"},
+              "additionalProperties": {"$ref": "words.schema.json#/$defs/literal"}
+            },
+            "items": {"type": "integer", "minimum": 1}
+          }
+        }
+      }
+    },
+    "targets": {
+      "description": "One record, or every record linked to one.",
+      "anyOf": [{"$ref": "words.schema.json#/$defs/target"}, {"$ref": "#/$defs/each_linked"}]
+    },
+    "automation": {
+      "description": "One automation: what fires it, when it holds, its steps, and what to do when one fails.",
+      "type": "object",
+      "required": ["kind", "name", "run_as", "scope", "trigger", "steps"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"const": "Automation"},
+        "name": {"type": "string", "minLength": 1, "maxLength": 120},
+        "run_as": {"$ref": "words.schema.json#/$defs/uuid"},
+        "scope": {
+          "anyOf": [
+            {"$ref": "words.schema.json#/$defs/uuid"},
+            {"$ref": "words.schema.json#/$defs/seed"},
+            {
+              "type": "object",
+              "required": ["account"],
+              "additionalProperties": false,
+              "properties": {"account": {"$ref": "words.schema.json#/$defs/fieldname"}}
+            }
+          ]
+        },
+        "trigger": {"$ref": "#/$defs/triggers"},
+        "when": {"$ref": "condition.schema.json#/$defs/when"},
+        "steps": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/step"}},
+        "on_fail": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "anyOf": [
+              {"$ref": "#/$defs/step"},
+              {
+                "type": "object",
+                "required": ["when", "step"],
+                "additionalProperties": false,
+                "properties": {
+                  "when": {"$ref": "condition.schema.json#/$defs/when"},
+                  "step": {
+                    "oneOf": [
+                      {"$ref": "#/$defs/write_fact"},
+                      {"$ref": "#/$defs/set_field"},
+                      {"$ref": "#/$defs/link"},
+                      {"$ref": "#/$defs/end"}
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "needs": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {"type": "integer", "minimum": 1},
+          "propertyNames": {"$ref": "words.schema.json#/$defs/fieldname"}
+        }
+      },
+      "if": {
+        "anyOf": [
+          {
+            "required": ["steps"],
+            "properties": {
+              "steps": {
+                "contains": {"type": "object", "required": ["action"], "properties": {"action": {"enum": ["snapshot", "put_copies"]}}}
+              }
+            }
+          },
+          {
+            "required": ["on_fail"],
+            "properties": {
+              "on_fail": {
+                "contains": {"type": "object", "required": ["action"], "properties": {"action": {"enum": ["snapshot", "put_copies"]}}}
+              }
+            }
+          }
+        ]
+      },
+      "then": {
+        "properties": {
+          "steps": {"items": {"$ref": "#/$defs/sealed_step"}},
+          "on_fail": {"items": {"$ref": "#/$defs/sealed_step"}}
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "anyOf": [
+              {
+                "required": ["steps"],
+                "properties": {"steps": {"contains": {"$ref": "#/$defs/create_period"}}}
+              },
+              {
+                "required": ["on_fail"],
+                "properties": {"on_fail": {"contains": {"$ref": "#/$defs/create_period"}}}
+              }
+            ]
+          },
+          "then": {
+            "required": ["trigger"],
+            "properties": {
+              "trigger": {
+                "if": {"type": "array"},
+                "then": {
+                  "items": {"required": ["every"], "properties": {"every": {"type": "integer", "multipleOf": 60}}}
+                },
+                "else": {"required": ["every"], "properties": {"every": {"type": "integer", "multipleOf": 60}}}
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "anyOf": [
+              {
+                "required": ["steps"],
+                "properties": {"steps": {"contains": {"$ref": "#/$defs/create_copied_of"}}}
+              },
+              {
+                "required": ["on_fail"],
+                "properties": {"on_fail": {"contains": {"$ref": "#/$defs/create_copied_of"}}}
+              }
+            ]
+          },
+          "then": {
+            "properties": {
+              "trigger": {
+                "if": {"type": "array"},
+                "then": {
+                  "items": {
+                    "anyOf": [
+                      {
+                        "required": ["on", "fact_kind"],
+                        "properties": {"on": {"const": "fact"}, "fact_kind": {"enum": ["hook", "mapped"]}}
+                      },
+                      {
+                        "required": ["for_each"],
+                        "properties": {
+                          "for_each": {"required": ["kind", "grant"], "properties": {"kind": {"const": "Person"}}}
+                        }
+                      }
+                    ]
+                  }
+                },
+                "else": {
+                  "anyOf": [
+                    {
+                      "required": ["on", "fact_kind"],
+                      "properties": {"on": {"const": "fact"}, "fact_kind": {"enum": ["hook", "mapped"]}}
+                    },
+                    {
+                      "required": ["for_each"],
+                      "properties": {
+                        "for_each": {"required": ["kind", "grant"], "properties": {"kind": {"const": "Person"}}}
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["trigger"],
+            "properties": {
+              "trigger": {
+                "anyOf": [{"$ref": "#/$defs/schedule"}, {"type": "array", "contains": {"$ref": "#/$defs/schedule"}}]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "steps": {
+                "items": {
+                  "if": {
+                    "type": "object",
+                    "required": ["action", "in"],
+                    "properties": {
+                      "action": {"const": "create"},
+                      "in": {"type": "object", "required": ["of"], "properties": {"of": {"type": "object", "required": ["copy"]}}}
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "in": {
+                        "properties": {"of": {"const": {"copy": "node"}}}
+                      }
+                    }
+                  }
+                }
+              },
+              "on_fail": {
+                "items": {
+                  "if": {
+                    "type": "object",
+                    "required": ["action", "in"],
+                    "properties": {
+                      "action": {"const": "create"},
+                      "in": {"type": "object", "required": ["of"], "properties": {"of": {"type": "object", "required": ["copy"]}}}
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "in": {
+                        "properties": {"of": {"const": {"copy": "node"}}}
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["trigger"],
+            "properties": {
+              "trigger": {
+                "anyOf": [
+                  {"type": "object", "required": ["fact_kind"], "properties": {"fact_kind": {"const": "mapped"}}},
+                  {
+                    "type": "array",
+                    "contains": {"type": "object", "required": ["fact_kind"], "properties": {"fact_kind": {"const": "mapped"}}}
+                  }
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "steps": {
+                "items": {
+                  "if": {"$ref": "#/$defs/create_copied_of"},
+                  "then": {
+                    "properties": {
+                      "in": {
+                        "properties": {"of": {"const": {"copy": "fact.fields.person"}}}
+                      }
+                    }
+                  }
+                }
+              },
+              "on_fail": {
+                "items": {
+                  "if": {"$ref": "#/$defs/create_copied_of"},
+                  "then": {
+                    "properties": {
+                      "in": {
+                        "properties": {"of": {"const": {"copy": "fact.fields.person"}}}
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["trigger"],
+            "properties": {
+              "trigger": {
+                "anyOf": [
+                  {"type": "object", "required": ["fact_kind"], "properties": {"fact_kind": {"const": "mapped"}}},
+                  {
+                    "type": "array",
+                    "contains": {"type": "object", "required": ["fact_kind"], "properties": {"fact_kind": {"const": "mapped"}}}
+                  }
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "steps": {
+                "items": {
+                  "if": {"type": "object", "required": ["action"], "properties": {"action": {"const": "grant"}}},
+                  "then": {
+                    "properties": {
+                      "to": {
+                        "patternProperties": {
+                          ".": {"properties": {"copy": {"const": "fact.fields.person"}}}
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "on_fail": {
+                "items": {
+                  "if": {"type": "object", "required": ["action"], "properties": {"action": {"const": "grant"}}},
+                  "then": {
+                    "properties": {
+                      "to": {
+                        "patternProperties": {
+                          ".": {"properties": {"copy": {"const": "fact.fields.person"}}}
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "anyOf": [
+              {
+                "required": ["steps"],
+                "properties": {
+                  "steps": {
+                    "contains": {"type": "object", "required": ["action"], "properties": {"action": {"const": "map"}}}
+                  }
+                }
+              },
+              {
+                "required": ["on_fail"],
+                "properties": {
+                  "on_fail": {
+                    "contains": {"type": "object", "required": ["action"], "properties": {"action": {"const": "map"}}}
+                  }
+                }
+              }
+            ]
+          },
+          "then": {
+            "properties": {
+              "trigger": {
+                "if": {"type": "array"},
+                "then": {
+                  "items": {
+                    "required": ["on", "fact_kind"],
+                    "properties": {"on": {"const": "fact"}, "fact_kind": {"const": "hook"}}
+                  }
+                },
+                "else": {
+                  "required": ["on", "fact_kind"],
+                  "properties": {"on": {"const": "fact"}, "fact_kind": {"const": "hook"}}
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "anyOf": [
+              {
+                "required": ["steps"],
+                "properties": {
+                  "steps": {
+                    "contains": {"type": "object", "required": ["action"], "properties": {"action": {"const": "grant"}}}
+                  }
+                }
+              },
+              {
+                "required": ["on_fail"],
+                "properties": {
+                  "on_fail": {
+                    "contains": {"type": "object", "required": ["action"], "properties": {"action": {"const": "grant"}}}
+                  }
+                }
+              }
+            ]
+          },
+          "then": {
+            "properties": {
+              "trigger": {
+                "if": {"type": "array"},
+                "then": {
+                  "items": {
+                    "required": ["on", "fact_kind"],
+                    "properties": {"on": {"const": "fact"}, "fact_kind": {"enum": ["hook", "mapped"]}}
+                  }
+                },
+                "else": {
+                  "required": ["on", "fact_kind"],
+                  "properties": {"on": {"const": "fact"}, "fact_kind": {"enum": ["hook", "mapped"]}}
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "create_copied_of": {
+      "description": "A create in the collection of a person a copy names.",
+      "type": "object",
+      "required": ["action", "in"],
+      "properties": {
+        "action": {"const": "create"},
+        "in": {"type": "object", "required": ["account", "of"], "properties": {"of": {"type": "object", "required": ["copy"]}}}
+      }
+    },
+    "trigger": {
+      "description": "What fires it: a record made, changed, ended or unlinked, a fact, or a schedule: every so many seconds, or at a time of day in a named zone.",
+      "if": {"required": ["fact_kind"], "properties": {"fact_kind": {"const": "hook"}}},
+      "then": {"not": {"required": ["grant"]}},
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["on", "kind"],
+          "additionalProperties": false,
+          "properties": {
+            "on": {"const": "create"},
+            "kind": {"$ref": "words.schema.json#/$defs/kindname"},
+            "grant": {"$ref": "words.schema.json#/$defs/name"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["on", "kind"],
+          "additionalProperties": false,
+          "properties": {
+            "on": {"const": "change"},
+            "kind": {"$ref": "words.schema.json#/$defs/kindname"},
+            "field": {"$ref": "words.schema.json#/$defs/fieldname"},
+            "grant": {"$ref": "words.schema.json#/$defs/name"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["on", "kind", "fact_kind"],
+          "additionalProperties": false,
+          "properties": {
+            "on": {"const": "fact"},
+            "kind": {"$ref": "words.schema.json#/$defs/kindname"},
+            "fact_kind": {"$ref": "words.schema.json#/$defs/fieldname"},
+            "grant": {"$ref": "words.schema.json#/$defs/name"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["on", "kind"],
+          "additionalProperties": false,
+          "properties": {
+            "on": {"const": "end"},
+            "kind": {"$ref": "words.schema.json#/$defs/kindname"},
+            "grant": {"$ref": "words.schema.json#/$defs/name"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["on", "kind"],
+          "additionalProperties": false,
+          "properties": {
+            "on": {"const": "unlink"},
+            "kind": {"$ref": "words.schema.json#/$defs/kindname"},
+            "link": {"type": "integer", "minimum": 1, "maximum": 32767},
+            "grant": {"$ref": "words.schema.json#/$defs/name"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["every"],
+          "additionalProperties": false,
+          "properties": {
+            "every": {"type": "integer", "minimum": 1},
+            "retry": {"type": "integer", "minimum": 60},
+            "for_each": {"$ref": "#/$defs/for_each"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["daily", "zone"],
+          "additionalProperties": false,
+          "properties": {
+            "daily": {"$ref": "words.schema.json#/$defs/clocktime"},
+            "zone": {"$ref": "words.schema.json#/$defs/zone"},
+            "days": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 7,
+              "uniqueItems": true,
+              "items": {"type": "integer", "minimum": 1, "maximum": 7}
+            },
+            "retry": {"type": "integer", "minimum": 60},
+            "for_each": {"$ref": "#/$defs/for_each"}
+          }
+        }
+      ]
+    },
+    "step": {
+      "description": "One step. This is the whole list.",
+      "oneOf": [
+        {"$ref": "#/$defs/write_fact"},
+        {"$ref": "#/$defs/set_field"},
+        {"$ref": "#/$defs/create"},
+        {"$ref": "#/$defs/link"},
+        {"$ref": "#/$defs/request"},
+        {"$ref": "#/$defs/snapshot"},
+        {"$ref": "#/$defs/put_copies"},
+        {"$ref": "#/$defs/verify"},
+        {"$ref": "#/$defs/tally"},
+        {"$ref": "#/$defs/grant"},
+        {"$ref": "#/$defs/require"},
+        {"$ref": "#/$defs/end"},
+        {"$ref": "#/$defs/fetch_url"},
+        {"$ref": "#/$defs/keep_file_from"},
+        {"$ref": "#/$defs/map"},
+        {"$ref": "#/$defs/reduce"},
+        {"$ref": "#/$defs/agent"}
+      ]
+    },
+    "agg_tree": {
+      "description": "An operation over what a reduce has read.",
+      "allOf": [
+        {"$ref": "words.schema.json#/$defs/op_call"},
+        {
+          "not": {"properties": {"op": {"const": "now_plus"}}}
+        }
+      ],
+      "if": {"properties": {"op": {"const": "get"}}},
+      "then": {
+        "properties": {"args": {"items": {"enum": ["matched", "read", "values"]}}}
+      },
+      "else": {
+        "properties": {
+          "args": {
+            "items": {"anyOf": [{"$ref": "#/$defs/agg_tree"}, {"$ref": "#/$defs/plain"}]}
+          }
+        }
+      }
+    },
+    "reduce": {
+      "description": "Write one field worked out from the linked records.",
+      "type": "object",
+      "required": ["action", "on", "link", "dir", "agg", "where", "write", "default"],
+      "additionalProperties": false,
+      "dependentRequired": {"detail": ["write_detail"], "write_detail": ["detail"]},
+      "properties": {
+        "action": {"const": "reduce"},
+        "on": {
+          "anyOf": [
+            {"$ref": "words.schema.json#/$defs/target"},
+            {
+              "allOf": [
+                {"$ref": "#/$defs/each_linked"},
+                {
+                  "properties": {"each_linked": {"not": {"required": ["items"]}}}
+                }
+              ]
+            }
+          ]
+        },
+        "link": {"type": "integer", "minimum": 100, "maximum": 32767},
+        "dir": {"enum": ["out", "in"]},
+        "agg": {"anyOf": [{"enum": ["any", "all", "count"]}, {"$ref": "#/$defs/agg_tree"}]},
+        "take": {"$ref": "words.schema.json#/$defs/bodypath"},
+        "where": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["path", "op", "value"],
+              "additionalProperties": false,
+              "properties": {
+                "path": {"$ref": "words.schema.json#/$defs/bodypath"},
+                "op": {"enum": ["eq", "ne", "lt", "gt", "in"]},
+                "value": {"$ref": "#/$defs/plain"}
+              },
+              "if": {"properties": {"op": {"const": "in"}}},
+              "then": {"properties": {"value": {"type": "array"}}},
+              "else": {
+                "properties": {"value": {"not": {"type": "array"}}}
+              }
+            },
+            {
+              "type": "object",
+              "required": ["age_over"],
+              "additionalProperties": false,
+              "properties": {
+                "age_over": {
+                  "type": "object",
+                  "required": ["time", "span"],
+                  "additionalProperties": false,
+                  "properties": {"time": {"$ref": "words.schema.json#/$defs/bodypath"}, "span": {"$ref": "words.schema.json#/$defs/bodypath"}}
+                }
+              }
+            }
+          ]
+        },
+        "write": {
+          "allOf": [{"$ref": "words.schema.json#/$defs/fieldname"}, {"not": {"const": "kind"}}]
+        },
+        "default": {"type": ["string", "boolean", "number", "null"]},
+        "detail": {"$ref": "words.schema.json#/$defs/bodypath"},
+        "write_detail": {
+          "allOf": [{"$ref": "words.schema.json#/$defs/fieldname"}, {"not": {"const": "kind"}}]
+        },
+        "unreadable": {"enum": ["match", "skip"]},
+        "each": {"$ref": "#/$defs/each"}
+      },
+      "if": {
+        "properties": {
+          "agg": {"anyOf": [{"const": "count"}, {"type": "object"}]}
+        }
+      },
+      "then": {"required": ["unreadable"], "properties": {"unreadable": {"const": "skip"}}},
+      "dependentSchemas": {
+        "take": {"properties": {"agg": {"type": "object"}}},
+        "each": {
+          "properties": {"on": {"not": {"type": "object", "required": ["each_linked"]}}}
+        }
+      }
+    },
+    "map": {
+      "description": "Turn the event that fired the run into records, through a Mapping.",
+      "type": "object",
+      "required": ["action", "mapping", "from"],
+      "additionalProperties": false,
+      "properties": {
+        "action": {"const": "map"},
+        "mapping": {"anyOf": [{"$ref": "words.schema.json#/$defs/uuid"}, {"$ref": "words.schema.json#/$defs/seed"}]},
+        "from": {
+          "type": "object",
+          "required": ["copy"],
+          "additionalProperties": false,
+          "properties": {
+            "copy": {"allOf": [{"$ref": "words.schema.json#/$defs/path"}, {"pattern": "^fact\\."}]}
+          }
+        }
+      }
+    },
+    "https_loc": {
+      "description": "A public https address, or a copy of one.",
+      "anyOf": [{"type": "string", "pattern": "^https://[^\\s]{1,1992}$"}, {"$ref": "words.schema.json#/$defs/copy"}]
+    },
+    "fetch_url": {
+      "description": "Read a public page.",
+      "type": "object",
+      "required": ["action", "url"],
+      "additionalProperties": false,
+      "properties": {
+        "action": {"const": "fetch_url"},
+        "url": {"$ref": "#/$defs/https_loc"},
+        "each": {"$ref": "#/$defs/each"},
+        "save_as": {"$ref": "#/$defs/save_as"}
+      }
+    },
+    "keep_file_from": {
+      "description": "Keep a file from a public address as a record.",
+      "type": "object",
+      "required": ["action", "url", "in", "key", "body"],
+      "additionalProperties": false,
+      "properties": {
+        "action": {"const": "keep_file_from"},
+        "url": {"$ref": "#/$defs/https_loc"},
+        "in": {"$ref": "words.schema.json#/$defs/target"},
+        "also_in": {"$ref": "words.schema.json#/$defs/target"},
+        "key": {
+          "anyOf": [
+            {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9:_.-]{0,127}$"},
+            {"$ref": "words.schema.json#/$defs/copy"},
+            {
+              "allOf": [{"$ref": "words.schema.json#/$defs/keyed"}, {"not": {"required": ["via"]}}]
+            }
+          ]
+        },
+        "body": {
+          "allOf": [
+            {"$ref": "words.schema.json#/$defs/fields"},
+            {"required": ["kind"], "properties": {"kind": {"$ref": "words.schema.json#/$defs/kindname"}}},
+            {
+              "not": {
+                "anyOf": [{"required": ["content"]}, {"required": ["encoding"]}, {"required": ["content_type"]}]
+              }
+            }
+          ]
+        },
+        "types": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 7,
+          "uniqueItems": true,
+          "items": {"enum": ["image/png", "image/jpeg", "image/webp", "image/gif", "image/x-icon", "application/pdf", "text/plain"]}
+        },
+        "max_px": {"type": "integer", "minimum": 16, "maximum": 4096},
+        "each": {"$ref": "#/$defs/each"},
+        "save_as": {"$ref": "#/$defs/save_as"}
+      }
+    },
+    "require": {
+      "description": "Go on only when a field or a fact says so.",
+      "type": "object",
+      "required": ["action", "on", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "action": {"const": "require"},
+        "on": {"$ref": "words.schema.json#/$defs/target"},
+        "field": {"$ref": "words.schema.json#/$defs/fieldname"},
+        "fact": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$"},
+        "value": {"$ref": "words.schema.json#/$defs/literal"}
+      },
+      "oneOf": [
+        {"required": ["field"], "not": {"required": ["fact"]}},
+        {
+          "required": ["fact"],
+          "not": {"required": ["field"]},
+          "properties": {"value": {"enum": [null, "exists"]}}
+        }
+      ]
+    },
+    "sealed_step": {
+      "description": "The steps that may stand beside a snapshot or put_copies.",
+      "oneOf": [{"$ref": "#/$defs/snapshot"}, {"$ref": "#/$defs/put_copies"}, {"$ref": "#/$defs/verify"}]
+    },
+    "list": {
+      "description": "The list a sealed step reads: one field of one record.",
+      "type": "object",
+      "required": ["of", "field"],
+      "additionalProperties": false,
+      "properties": {"of": {"$ref": "words.schema.json#/$defs/target"}, "field": {"$ref": "words.schema.json#/$defs/fieldname"}}
+    },
+    "snapshot": {
+      "description": "Copy the records a list names into one sealed copy each.",
+      "type": "object",
+      "required": ["action", "list", "kind", "index_kind", "key", "in"],
+      "additionalProperties": false,
+      "properties": {
+        "action": {"const": "snapshot"},
+        "list": {"$ref": "#/$defs/list"},
+        "kind": {"$ref": "words.schema.json#/$defs/kindname"},
+        "index_kind": {"$ref": "words.schema.json#/$defs/kindname"},
+        "key": {
+          "anyOf": [{"$ref": "words.schema.json#/$defs/copy"}, {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9:_.-]{0,127}$"}]
+        },
+        "in": {"$ref": "words.schema.json#/$defs/target"},
+        "carry": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "allOf": [{"$ref": "words.schema.json#/$defs/fieldname"}, {"not": {"enum": ["kind", "from", "items", "hash"]}}]
+          }
+        },
+        "report": {"$ref": "words.schema.json#/$defs/target"}
+      }
+    },
+    "put_copies": {
+      "description": "Put sealed copies back onto their records in one write.",
+      "type": "object",
+      "required": ["action", "list"],
+      "additionalProperties": false,
+      "properties": {
+        "action": {"const": "put_copies"},
+        "list": {"$ref": "#/$defs/list"},
+        "report": {"$ref": "words.schema.json#/$defs/target"}
+      }
+    },
+    "verify": {
+      "description": "Compare records with their sealed copies and report.",
+      "type": "object",
+      "required": ["action", "list", "report"],
+      "additionalProperties": false,
+      "properties": {
+        "action": {"const": "verify"},
+        "list": {"$ref": "#/$defs/list"},
+        "report": {"$ref": "words.schema.json#/$defs/target"}
+      }
+    },
+    "write_fact": {
+      "description": "Write a fact on a record.",
+      "type": "object",
+      "required": ["action", "on", "body"],
+      "additionalProperties": false,
+      "properties": {
+        "action": {"const": "write_fact"},
+        "on": {"$ref": "#/$defs/targets"},
+        "body": {"$ref": "words.schema.json#/$defs/fields"},
+        "source": {
+          "type": "object",
+          "required": ["copy"],
+          "additionalProperties": false,
+          "properties": {"copy": {"type": "string", "pattern": "^(record|fact)\\.[A-Za-z_][A-Za-z0-9_]{0,63}$"}}
+        },
+        "each": {"$ref": "#/$defs/each"}
+      },
+      "dependentSchemas": {
+        "each": {
+          "properties": {"on": {"not": {"type": "object", "required": ["each_linked"]}}}
+        }
+      }
+    },
+    "set_field": {
+      "description": "Set one field, only from a value it had, or only when the event is newer.",
+      "type": "object",
+      "required": ["action", "on", "field", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "action": {"const": "set_field"},
+        "on": {"$ref": "#/$defs/targets"},
+        "field": {
+          "allOf": [{"$ref": "words.schema.json#/$defs/fieldname"}, {"not": {"const": "kind"}}]
+        },
+        "value": {"$ref": "words.schema.json#/$defs/value"},
+        "from": {"$ref": "words.schema.json#/$defs/literal"},
+        "newer": {
+          "type": "object",
+          "required": ["field", "value"],
+          "additionalProperties": false,
+          "properties": {
+            "field": {
+              "allOf": [{"$ref": "words.schema.json#/$defs/fieldname"}, {"not": {"const": "kind"}}]
+            },
+            "value": {"$ref": "words.schema.json#/$defs/value"}
+          }
+        },
+        "each": {"$ref": "#/$defs/each"}
+      },
+      "dependentSchemas": {
+        "each": {
+          "properties": {"on": {"not": {"type": "object", "required": ["each_linked"]}}}
+        }
+      }
+    },
+    "create": {
+      "description": "Make a record at a key; the same key again makes nothing.",
+      "type": "object",
+      "required": ["action", "in", "key", "body"],
+      "additionalProperties": false,
+      "properties": {
+        "action": {"const": "create"},
+        "in": {"anyOf": [{"$ref": "words.schema.json#/$defs/target"}, {"$ref": "words.schema.json#/$defs/account"}]},
+        "also_in": {"$ref": "words.schema.json#/$defs/target"},
+        "key": {
+          "anyOf": [
+            {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9:_.-]{0,127}$"},
+            {"$ref": "words.schema.json#/$defs/copy"},
+            {"$ref": "words.schema.json#/$defs/period"},
+            {
+              "allOf": [{"$ref": "words.schema.json#/$defs/keyed"}, {"not": {"required": ["via"]}}]
+            }
+          ]
+        },
+        "body": {
+          "allOf": [
+            {"$ref": "words.schema.json#/$defs/fields"},
+            {"required": ["kind"], "properties": {"kind": {"$ref": "words.schema.json#/$defs/kindname"}}}
+          ]
+        },
+        "each": {"$ref": "#/$defs/each"},
+        "save_as": {"$ref": "#/$defs/save_as"}
+      }
+    },
+    "link": {
+      "description": "Make or end a link.",
+      "type": "object",
+      "required": ["action", "src", "dst", "kind"],
+      "additionalProperties": false,
+      "properties": {
+        "action": {"enum": ["link", "unlink"]},
+        "src": {"$ref": "words.schema.json#/$defs/target"},
+        "dst": {"$ref": "words.schema.json#/$defs/target"},
+        "kind": {"anyOf": [{"type": "integer", "minimum": 100, "maximum": 32767}, {"const": "see"}]},
+        "each": {"$ref": "#/$defs/each"}
+      },
+      "if": {"required": ["kind"], "properties": {"kind": {"const": "see"}}},
+      "then": {"properties": {"action": {"const": "unlink"}}}
+    },
+    "end": {
+      "description": "End a record, or bring it back.",
+      "type": "object",
+      "required": ["action", "on", "reason"],
+      "additionalProperties": false,
+      "properties": {
+        "action": {"enum": ["end", "unend"]},
+        "on": {"$ref": "words.schema.json#/$defs/target"},
+        "reason": {"type": "string", "pattern": "^[a-z][a-z_]{0,31}$"},
+        "each": {"$ref": "#/$defs/each"}
+      }
+    },
+    "grant": {
+      "description": "Give a connected person sight of a record; nothing more than sight.",
+      "type": "object",
+      "required": ["action", "on", "to", "kind"],
+      "additionalProperties": false,
+      "properties": {
+        "action": {"const": "grant"},
+        "on": {"$ref": "words.schema.json#/$defs/target"},
+        "to": {
+          "type": "object",
+          "required": ["account_group"],
+          "additionalProperties": false,
+          "properties": {
+            "account_group": {
+              "allOf": [
+                {"$ref": "words.schema.json#/$defs/copy"},
+                {"properties": {"copy": {"pattern": "^fact\\."}}}
+              ]
+            }
+          }
+        },
+        "kind": {"const": "see"}
+      }
+    },
+    "agent": {
+      "description": "Let a model work on a record with a few tools, inside a budget.",
+      "type": "object",
+      "required": ["action", "prompt", "tools", "model", "as", "budget", "writes"],
+      "additionalProperties": false,
+      "properties": {
+        "action": {"const": "agent"},
+        "on": {
+          "description": "The record the step is about; left out, the record that fired the automation.",
+          "$ref": "words.schema.json#/$defs/target"
+        },
+        "prompt": {
+          "description": "What to do, in words, or a copy of a field that holds them.",
+          "anyOf": [{"type": "string", "minLength": 1, "maxLength": 4000}, {"$ref": "words.schema.json#/$defs/copy"}]
+        },
+        "tools": {
+          "description": "The tools it may call, and no other: declared ones, and get_node or get_nodes.",
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {"$ref": "words.schema.json#/$defs/name"}
+        },
+        "model": {
+          "description": "A model by its role. Which service answers is the outside list's matter.",
+          "$ref": "words.schema.json#/$defs/name"
+        },
+        "as": {
+          "description": "Whose model it is: the automation's own identity, or a person who gave it a Grant for that.",
+          "anyOf": [{"const": "self"}, {"$ref": "words.schema.json#/$defs/source_copy"}, {"$ref": "words.schema.json#/$defs/uuid"}]
+        },
+        "budget": {
+          "description": "When either is used up, the step ends as refused.",
+          "type": "object",
+          "required": ["turns", "cents"],
+          "additionalProperties": false,
+          "properties": {
+            "turns": {"type": "integer", "minimum": 1, "maximum": 64},
+            "cents": {"type": "integer", "minimum": 1, "maximum": 10000}
+          }
+        },
+        "writes": {
+          "description": "The kinds of record its tools may write; an empty list lets it only read.",
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {"$ref": "words.schema.json#/$defs/kindname"}
+        },
+        "save_as": {"$ref": "#/$defs/save_as"}
+      }
+    },
+    "request": {
+      "description": "One call to an outside service, through the Broker.",
+      "type": "object",
+      "required": ["action", "connection", "call"],
+      "additionalProperties": false,
+      "properties": {
+        "action": {"const": "request"},
+        "connection": {"anyOf": [{"$ref": "words.schema.json#/$defs/name"}, {"$ref": "words.schema.json#/$defs/source_copy"}]},
+        "call": {
+          "anyOf": [{"type": "string", "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$"}, {"$ref": "words.schema.json#/$defs/source_copy"}]
+        },
+        "args": {
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": {"$ref": "words.schema.json#/$defs/argname"},
+          "additionalProperties": {"anyOf": [{"$ref": "words.schema.json#/$defs/value"}, {"$ref": "#/$defs/cursor"}]}
+        },
+        "as": {
+          "anyOf": [{"const": "self"}, {"$ref": "words.schema.json#/$defs/source_copy"}, {"$ref": "words.schema.json#/$defs/uuid"}]
+        },
+        "mapping": {"anyOf": [{"$ref": "words.schema.json#/$defs/uuid"}, {"$ref": "words.schema.json#/$defs/seed"}]},
+        "on": {"$ref": "words.schema.json#/$defs/target"},
+        "each": {"$ref": "#/$defs/each"},
+        "save_as": {"$ref": "#/$defs/save_as"}
+      }
+    },
+    "tally": {
+      "description": "Count minutes against a table that is data.",
+      "type": "object",
+      "required": ["action", "on", "table", "inputs"],
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": ["start", "end"],
+          "not": {"anyOf": [{"required": ["minutes"]}, {"required": ["microminutes"]}]}
+        },
+        {
+          "required": ["minutes"],
+          "not": {
+            "anyOf": [{"required": ["start"]}, {"required": ["end"]}, {"required": ["microminutes"]}]
+          }
+        },
+        {
+          "required": ["microminutes"],
+          "not": {
+            "anyOf": [{"required": ["start"]}, {"required": ["end"]}, {"required": ["minutes"]}]
+          }
+        }
+      ],
+      "dependentRequired": {"outcome": ["close"]},
+      "properties": {
+        "action": {"const": "tally"},
+        "on": {"$ref": "words.schema.json#/$defs/target"},
+        "table": {"$ref": "words.schema.json#/$defs/target"},
+        "start": {"$ref": "words.schema.json#/$defs/value"},
+        "end": {"$ref": "words.schema.json#/$defs/value"},
+        "minutes": {"$ref": "words.schema.json#/$defs/value"},
+        "microminutes": {"$ref": "words.schema.json#/$defs/value"},
+        "variant": {"$ref": "words.schema.json#/$defs/fieldname"},
+        "close": {"const": true},
+        "outcome": {"$ref": "words.schema.json#/$defs/fieldname"},
+        "inputs": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 8,
+          "propertyNames": {"$ref": "words.schema.json#/$defs/fieldname"},
+          "additionalProperties": {"$ref": "words.schema.json#/$defs/value"}
+        },
+        "only": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1, "maxLength": 64}
+        },
+        "each": {"$ref": "#/$defs/each"}
+      }
+    },
+    "cursor": {
+      "description": "Where the last answer of this connection ended.",
+      "type": "object",
+      "required": ["copy"],
+      "additionalProperties": false,
+      "properties": {"copy": {"const": "cursor"}}
+    },
+    "plain": {
+      "description": "One plain value, or a list of up to 32.",
+      "anyOf": [
+        {"$ref": "words.schema.json#/$defs/scalar"},
+        {"type": "array", "maxItems": 32, "items": {"$ref": "words.schema.json#/$defs/scalar"}}
+      ]
+    },
+    "for_each": {
+      "description": "The schedule's steps, once for each record that matches.",
+      "type": "object",
+      "required": ["kind"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"$ref": "words.schema.json#/$defs/kindname"},
+        "when": {"$ref": "condition.schema.json#/$defs/when"},
+        "space": {"anyOf": [{"$ref": "words.schema.json#/$defs/uuid"}, {"$ref": "words.schema.json#/$defs/seed"}]},
+        "grant": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$"},
+        "due": {
+          "type": "object",
+          "required": ["field", "lead"],
+          "additionalProperties": false,
+          "properties": {
+            "field": {"$ref": "words.schema.json#/$defs/fieldname"},
+            "lead": {
+              "anyOf": [
+                {"type": "integer", "minimum": 0},
+                {
+                  "type": "object",
+                  "required": ["on", "field", "default"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "on": {"$ref": "words.schema.json#/$defs/target"},
+                    "field": {"$ref": "words.schema.json#/$defs/fieldname"},
+                    "default": {"type": "integer", "minimum": 0}
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "not": {"required": ["space", "grant"]}
+    },
+    "schedule": {
+      "description": "A trigger that is a schedule.",
+      "type": "object",
+      "anyOf": [{"required": ["every"]}, {"required": ["daily"]}]
+    },
+    "triggers": {
+      "description": "One trigger, or a list of them, of which at most one is a schedule. Every rule about a trigger holds for each of the list.",
+      "anyOf": [
+        {"$ref": "#/$defs/trigger"},
+        {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/trigger"},
+          "contains": {"$ref": "#/$defs/schedule"},
+          "minContains": 0,
+          "maxContains": 1
+        }
+      ]
+    },
+    "each": {
+      "description": "Do the step once for each linked record, read as each.id and each.record.*, or for each member of a list, read as each.item.",
+      "anyOf": [
+        {
+          "allOf": [
+            {"$ref": "#/$defs/each_linked"},
+            {
+              "properties": {"each_linked": {"not": {"required": ["items"]}}}
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "required": ["list"],
+          "additionalProperties": false,
+          "properties": {"list": {"$ref": "words.schema.json#/$defs/value"}}
+        }
+      ]
+    },
+    "save_as": {
+      "description": "The name later steps read this step's result by, at steps.<name>.",
+      "$ref": "words.schema.json#/$defs/fieldname"
+    }
+  }
+}

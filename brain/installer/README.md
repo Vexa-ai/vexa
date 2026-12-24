@@ -1,3 +1,8 @@
 # brain/installer — how a package reaches the brain
 
-- [`pkg/`](pkg/): plans an install, applies it in one write and refuses what breaks an installed package.
+- [`pkg/`](pkg/): reads packages, makes their releases and sends them to the brain in one request.
+- [`doubles/`](doubles/): stand-ins for the brain and the page reader, for the tests.
+- [`run_tests.py`](run_tests.py): every test of the installer and of the open packages; a part of `shared/checks/check full`.
+
+It needs Python 3.10 or newer. For a package with a Connection it also needs jsonschema, at the version in
+[`core/api/requirements.txt`](../core/api/requirements.txt): `python3 -m pip install jsonschema==4.26.0`.

@@ -42,8 +42,8 @@
      "/app"
     ],
     "pins": {
-     "H.shell": "4028de80a06f6b0b",
-     "declared": "5402ac51ea2d2bbb"
+     "H.shell": "8930c8be60aa0c28",
+     "records.settings.declared": "ccde51f2ad54ba41"
     }
    },
    "key": "http main exact /panel /app",
@@ -66,8 +66,8 @@
      "/panel/"
     ],
     "pins": {
-     "H.shell": "4028de80a06f6b0b",
-     "declared": "5402ac51ea2d2bbb"
+     "H.shell": "8930c8be60aa0c28",
+     "records.settings.declared": "ccde51f2ad54ba41"
     }
    },
    "key": "http main prefix /panel/",
@@ -90,13 +90,13 @@
      "/"
     ],
     "pins": {
-     "H.at_root": "56fc9c6ad0168bb0",
-     "H.by_path": "2a65d2984e0b63e9",
+     "H.at_root": "48e5baa68423a618",
+     "H.by_path": "daab1229b4713524",
      "H.root_answer": "152b2d60e76ddb50",
-     "H.shell_map": "9deb862ed3cb6f39",
-     "declared": "5402ac51ea2d2bbb",
-     "one_segment": "6cce7f11d2f62b0a",
-     "web_target": "40d683cfbbbbe211"
+     "H.shell_map": "3dc237866cf9cd9b",
+     "records.settings.declared": "ccde51f2ad54ba41",
+     "server.web_paths.one_segment": "6cce7f11d2f62b0a",
+     "server.web_paths.web_target": "155f02f204fb950a"
     }
    },
    "key": "http main else /",
@@ -119,8 +119,8 @@
      "/dev/"
     ],
     "pins": {
-     "DEV_SIGNIN": "6ebe46593d669b9b",
-     "H.dev": "1df571f3a96099df"
+     "H.dev": "a8132502a9e810b0",
+     "server.dev_signin.DEV_SIGNIN": "6ebe46593d669b9b"
     }
    },
    "key": "http main prefix /dev/",
@@ -140,12 +140,12 @@
      "/ops/counters"
     ],
     "pins": {
-     "H.at_ops": "bb4791c040194aad",
-     "obs.serve": "7176d78fed3d4e26"
+     "H.at_ops": "ac250f78534191a3",
+     "server.counters.serve": "6cce4690a10c6773"
     }
    },
    "key": "http main exact /ops/counters",
-   "why": "per-call counters, gate checks, memory; operator only, else 404 (obs.py)"
+   "why": "per-call counters, gate checks, memory; operator only, else 404 (server/counters.py)"
   },
   {
    "class": "STAND-ONLY",
@@ -166,7 +166,7 @@
      "/mcp"
     ],
     "pins": {
-     "W.to_main": "d08e8785a3b5f17f"
+     "W.to_main": "7d6cd29ef963d994"
     }
    },
    "key": "http second exact /panel /app /mcp",
@@ -189,7 +189,7 @@
      "^/v\\d+(/|$)"
     ],
     "pins": {
-     "W.to_main": "d08e8785a3b5f17f"
+     "W.to_main": "7d6cd29ef963d994"
     }
    },
    "key": "http second version ^/v\\d+(/|$)",
@@ -212,10 +212,10 @@
      "/dev/"
     ],
     "pins": {
-     "W.host": "c2b0ae9f93e9d1cb",
-     "W.webdev": "afe553dc23068603",
-     "declared": "5402ac51ea2d2bbb",
-     "web_host": "c13b4b9be6620a36"
+     "W.host": "ae82fb3942865124",
+     "W.webdev": "19b4527559c370b5",
+     "records.settings.declared": "ccde51f2ad54ba41",
+     "server.web_paths.web_host": "2f0b3871a960f20b"
     }
    },
    "key": "http second prefix /dev/",
@@ -238,13 +238,13 @@
      "/api/"
     ],
     "pins": {
-     "W.host": "c2b0ae9f93e9d1cb",
-     "W.web_api": "905f2cb1bcd62682",
-     "W.web_caller": "46b37c31269b4fdd",
-     "W.web_token": "907bfad6a15cac8d",
-     "declared": "5402ac51ea2d2bbb",
-     "web_host": "c13b4b9be6620a36",
-     "web_route": "9a4338e62ffc8a43"
+     "W.host": "ae82fb3942865124",
+     "W.web_api": "9cbd47f8fe72eb04",
+     "W.web_caller": "81628e95089b2239",
+     "W.web_token": "715efdeb99b67346",
+     "records.settings.declared": "ccde51f2ad54ba41",
+     "server.web_paths.web_host": "2f0b3871a960f20b",
+     "server.web_paths.web_route": "491ce728a40136fc"
     }
    },
    "key": "http second prefix /api/",
@@ -267,14 +267,14 @@
      "/"
     ],
     "pins": {
-     "W.host": "c2b0ae9f93e9d1cb",
-     "W.web_get": "443428c15ab01553",
-     "W.web_path": "b385586dca2ccd64",
-     "declared": "5402ac51ea2d2bbb",
-     "host_bytes": "d90341fea3d4935c",
-     "host_target": "5f1d40b50b488549",
-     "web_host": "c13b4b9be6620a36",
-     "web_target": "40d683cfbbbbe211"
+     "W.host": "ae82fb3942865124",
+     "W.web_get": "dc8172ed14f39a01",
+     "W.web_path": "293bac58f715ff8a",
+     "records.settings.declared": "ccde51f2ad54ba41",
+     "server.web_paths.host_bytes": "a4bf1db3d2ecfcd0",
+     "server.web_paths.host_target": "acf861a8cbc4c628",
+     "server.web_paths.web_host": "2f0b3871a960f20b",
+     "server.web_paths.web_target": "155f02f204fb950a"
     }
    },
    "key": "http second else /",

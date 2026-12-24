@@ -5,6 +5,8 @@
  *   version-tag.mjs --version v0.15.0-rc.1 --revision <commit> --source <repository address> <image...>
  *   version-tag.mjs --version v0.15.0 --digest sha256:<digest> <image>
  *
+ * --single linux/amd64 beside --revision: the tag holds that platform's image itself, as image-labels.mjs reads it.
+ *
  * Prints `absent` when none of the images has the tag: it may be pushed. Prints `present` when every one of them has it
  * and it is already what this run would publish: by the first form an image whose labels name this version, commit and
  * repository on every platform, by the second form this digest. It is then left as it is, so a run that stopped can be
@@ -55,19 +57,19 @@ export function parse(argv) {
   const options = {};
   const images = [];
   for (let i = 0; i < argv.length; i += 1) {
-    const flag = /^--(version|revision|source|digest)$/.exec(argv[i]);
+    const flag = /^--(version|revision|source|digest|single)$/.exec(argv[i]);
     if (flag) options[flag[1]] = argv[(i += 1)];
     else if (argv[i].startsWith("--")) throw new Error(`unknown option ${argv[i]}`);
     else images.push(argv[i]);
   }
-  const { version, revision, source, digest } = options;
+  const { version, revision, source, digest, single } = options;
   if (!version || !images.length) throw new Error("--version and an image are required");
   if (digest !== undefined) {
     if (!/^sha256:[0-9a-f]{64}$/.test(digest)) throw new Error("--digest is not a sha256 digest");
     return { images, version, want: { digest } };
   }
   if (!/^[0-9a-f]{40}$/.test(revision ?? "") || !source) throw new Error("--revision, a full commit id, and --source, or --digest, are required");
-  return { images, version, want: { revision, source } };
+  return { images, version, want: { revision, source, ...(single ? { single } : {}) } };
 }
 
 async function main() {

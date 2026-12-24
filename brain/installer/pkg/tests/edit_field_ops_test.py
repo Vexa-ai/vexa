@@ -1,7 +1,6 @@
-"""A Tool's do.edit computes from the record it edits (core/api/toolfield.py): field("<f>") is {"$field": "<f>"}, an op tree is
+"""A Tool's do.edit computes from the record it edits (core/api/language/computed_fields.py): field("<f>") is {"$field": "<f>"}, an op tree is
 written as a dict literal over field(...) and arg.x and passes through set and expect as it is, and check=<an op tree>, say="<words>"
-compiles to the edit's first patch entry {check, say}. The compiled step is one the core accepts (toolsession.tool_step_problems),
-and the tool is held until the live core runs computed values (tools.held, COMPUTED).
+compiles to the edit's first patch entry {check, say}. The compiled step is one the core accepts (problems.tool_step_problems).
 
     PKG_PACKAGES=<packages> python3 installer/pkg/tests/edit_field_ops_test.py
 """
@@ -10,9 +9,8 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from where import PACKAGES, OPEN                              # noqa: E402
 from pkg.compiler import compile_package                     # noqa: E402
 from pkg.disk import from_disk                               # noqa: E402
-from pkg import tools                                        # noqa: E402
-sys.path.insert(0, os.path.join(OPEN, "core", "api"))
-import toolsession                                           # noqa: E402
+sys.path.append(OPEN)
+from core.api.tools import problems                          # noqa: E402
 
 failed = 0
 def check(name, ok, *why):
@@ -57,12 +55,7 @@ check("1 the check is the first patch entry, with its words",
                              "say": "old_text must occur exactly once in the section"}], step)
 check("1 the set is the op tree over field() and the inputs", step.get("set") == {"text": {"op": "replace", "args": [F, {"$in": "old_text"}, {"$in": "new_text"}]}}, step)
 check("1 the edit names the record and the revision the agent read", step["id"] == {"$in": "section"} and step["rev"] == {"$in": "rev"}, step)
-check("1 the core accepts the compiled step", toolsession.tool_step_problems([step]) == [], toolsession.tool_step_problems([step]))
-check("1 it is a computed edit", tools.computed(tool["calls"]) == [step])
-_runs = tools.livecore.runs
-tools.livecore.runs = lambda path, marker: False if (path, marker) == tools.COMPUTED else _runs(path, marker)
-check("1 held while the live core runs no computed values", any("computes an edit" in w for w in tools.held(tool)), tools.held(tool))
-tools.livecore.runs = _runs
+check("1 the core accepts the compiled step", problems.tool_step_problems([step]) == [], problems.tool_step_problems([step]))
 
 
 def refused(src):

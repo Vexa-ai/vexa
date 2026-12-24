@@ -1,4 +1,4 @@
-"""The broker's pin file against the packages (pkg/pins.py): python3 installer/pkg/tests/pins_test.py, or python3 -m pkg.tests.pins_test
+"""The broker's pin file against the packages (pkg/outside_list.py): python3 installer/pkg/tests/pins_test.py, or python3 -m pkg.tests.pins_test
 from open/. Small fixtures first: what --write may refresh (hashes), and what it names and leaves to a reviewer (a call or caller no
 package declares, another host, key header or identity, a call nobody pinned asks for). Then the list the broker's image ships."""
 import copy
@@ -7,7 +7,7 @@ import os
 import sys
 import tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-from pkg import pins
+from pkg import outside_list as pins
 
 bad = []
 
@@ -80,7 +80,8 @@ try:
 except ValueError:
     check("one pinned value for two records is refused", True)
 
-with tempfile.TemporaryDirectory() as repo:
+with tempfile.TemporaryDirectory() as top:
+    repo = os.path.join(top, "brain")
     os.makedirs(os.path.join(repo, os.path.dirname(pins.PINS)))
     both = {"installer": ME, "connections": {"example": PIN, "gone": dict(PIN, host="api.gone.test")}}
     with open(os.path.join(repo, pins.PINS), "w") as f:

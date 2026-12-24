@@ -1,0 +1,25 @@
+# install
+
+From the names a person typed to the list of changes the brain is asked for.
+
+## Why it exists
+
+Someone types `starter base shell`. Base has to come first, and the brain should know which lines the records came from. That, and
+what can only be judged beside the version in force, is what this folder adds; the rest is the brain's to say.
+
+`install` sends the folder's own release. `back` makes the files of an earlier release again, under a version above the one in force.
+`end` sends the version in force and no records.
+
+## The tree
+
+```
+install/
+  install.py     the changes for install, back and end; a package after those it uses
+  versions.py    versions and ranges, and the one line of package.py that says them
+  boundary.py    whether this installer is the reviewed one: only packages may differ from the base; an edited installer writes nothing
+  source.py      the commit, what differed from it, and which installer made the release
+  kept.py        what the brain keeps of a package: the version in force, the files of a release, and what a released type may not drop
+  checks.py      a release beside what is in force: the limits of an automation, and what several packages add to one page
+  declared.py    every name a release refers to is declared by somebody; unowned.json lists the known exceptions
+  beside.py      what several packages add to one list or one page: how many, and each once
+```

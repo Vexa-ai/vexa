@@ -1,1 +1,0 @@
-{"method": "GET", "target": "a:b://c/api/internal/x", "expect": "edge-400", "why": "opaque target"}

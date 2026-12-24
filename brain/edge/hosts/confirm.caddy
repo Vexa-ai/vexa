@@ -1,0 +1,28 @@
+# The host where a person confirms a request: a separate origin, so a page of the brain can never press the button.
+# Here the rule is an allow list. `EDGE_CONFIRM` is `on` or `off`.
+
+(confirm_off) {
+}
+
+(confirm_on) {
+	http://{$EDGE_CONFIRM_HOST:confirm.example.test} {
+		import to_https
+	}
+
+	https://{$EDGE_CONFIRM_HOST:confirm.example.test} {
+		import every_host
+		request_body {
+			max_size 8KB
+		}
+		route {
+			import only_paths
+			@allowed path /r/* /v1/confirm /api/auth/signin/google /api/auth/callback/google /api/auth/signout
+			reverse_proxy @allowed {$EDGE_CORE_CONFIRM:core:8082} {
+				transport http {
+					response_header_timeout {$EDGE_HEADER_TIMEOUT:60s}
+				}
+			}
+			respond 404
+		}
+	}
+}

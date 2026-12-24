@@ -1,4 +1,4 @@
-"""POST /v1/tool (draft, operator's call) on a fresh database: the signed-in page runs a declared tool as the signed-in person, through
+"""POST /v1/tool on a fresh database: the signed-in page runs a declared tool as the signed-in person, through
 the same mcp.call_tool /mcp tools/call runs. Two people in the same place, pat through the door (server.H.route, in-process, its
 sign-in cookie read by a stand-in of signin.session: the cookie's seal is signin_test's), quinn through mcp.handle tools/call:
   1. a press (a keyed create with existing "unend") answers the same for both, each on their own node at the tool's key;
@@ -7,12 +7,26 @@ sign-in cookie read by a stand-in of signin.session: the cookie's seal is signin
   4. $own with nothing there: 404 not_found both ways, nothing written;
   5. a tool landed on quinn only is not offered to pat: 404 at the door; a core call (batch) is 403; a request with an
      Authorization header, or from another site, is 403 and writes nothing; no cookie is 401."""
+
+import os
+import sys
+
+BRAIN = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+sys.path.insert(0, BRAIN)
+
+from core.api.mcp import endpoint
+from core.api.records import batch
+from core.api.records import keys
+from core.api.request import context
+from core.api.request import postgres
+from core.api.server import handler
+from core.api.signin import config
+from core.api.signin import sealed_values
+from core.api.signin import session
+from core.tests.api import stand_in   # noqa: F401  hands each folder what it asks of the ones above
 import http.client, io, json, os, re, sys
 from psycopg_pool import ConnectionPool
 from lib import *
-sys.path.insert(0, os.path.join(REPO, "core", "api"))
-import server as S
-import mcp, seedkeys, signin
 J = json.dumps
 
 DB = "core_tool_door"
@@ -20,14 +34,14 @@ su, app = fresh_db(DB); w = World(DB, su, app); C = Checks()
 w.mk(ALL, "INSERT INTO node (id, body) VALUES (%s, %s)", (ALL, "all"))
 OP = w.person(9901, "operator"); su.execute("INSERT INTO core_operator_id (id) VALUES (%s) ON CONFLICT DO NOTHING", (OP,))
 P, Q = w.person(9902, J({"kind": "Person", "name": "pat"})), w.person(9903, J({"kind": "Person", "name": "quinn"}))
-S.pool = ConnectionPool(dsn(DB, "core_app", APP_PW), min_size=1, max_size=4, open=True, kwargs={"prepare_threshold": 0})
-S.seedkeys.OPERATOR = OP
-S.AGENT.rid, S.AGENT.dry, S.AGENT.repress = None, False, frozenset()
+postgres.pool = ConnectionPool(dsn(DB, "core_app", APP_PW), min_size=1, max_size=4, open=True, kwargs={"prepare_threshold": 0})
+keys.OPERATOR = OP
+context.AGENT.rid, context.AGENT.dry, context.AGENT.repress = None, False, frozenset()
 
 SITE = "https://brain.example.org"
-signin.CFG = {"session_cookie": "brain-session", "origin": SITE, "k_session": b"k"}
-signin.session = lambda cfg, h: P if signin.cookies(h).get("brain-session") == "pat" else None
-signin.unseal = lambda k, v: {"p": P}
+config.CFG = {"session_cookie": "brain-session", "origin": SITE, "k_session": b"k"}
+session.session = lambda cfg, h: P if session.cookies(h).get("brain-session") == "pat" else None
+sealed_values.unseal = lambda k, v: {"p": P}
 
 
 def mk(who, body): return str(w.run(who, "SELECT core_node_new(%s)::text", (J(body),))[0][0])
@@ -64,7 +78,7 @@ QA, QB = tools_of(Q)
 LIVE = {"Cookie": "brain-session=pat", "Origin": SITE, "Sec-Fetch-Site": "same-origin", "Content-Type": "application/json"}
 
 
-class Req(S.H):
+class Req(handler.H):
     def __init__(s, body, headers):
         raw = J(body).encode()
         s.path, s.command, s.rfile, s.close_connection = "/v1/tool", "POST", io.BytesIO(raw), False
@@ -80,10 +94,10 @@ def door(name, args=None, **hd):
     r = Req({"name": name, "args": args or {}}, dict(LIVE, **hd)); r.route("POST")
     return r.status, r.out
 def via_mcp(me, name, args=None):
-    S.AGENT.v, S.AGENT.session = "connector", None
-    try: return mcp.handle(me, {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args or {}}})["result"]
-    finally: S.AGENT.v = None
-def mine(p, tid): return seedkeys.key_id(p, "tool:%s:choice" % tid)
+    context.AGENT.v, context.AGENT.session = "connector", None
+    try: return endpoint.handle(me, {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args or {}}})["result"]
+    finally: context.AGENT.v = None
+def mine(p, tid): return keys.key_id(p, "tool:%s:choice" % tid)
 def norm(x, p, tid):
     """an answer with the person's own ids, times and record numbers named, so pat's and quinn's compare"""
     t = J(x, sort_keys=True, default=str).replace(mine(p, tid), "<own>").replace(tid, "<tool>")
@@ -111,7 +125,7 @@ same("press again: the same node answered, nothing new", "allow_reading", {"says
 C.add("...still one node each", notes(P) == 1 and notes(Q) == 1)
 # 2. $own: stop_reading ends the caller's own node at ITS key (tool:<stop_reading>:choice), made here as each person
 for who, tid in ((P, PB), (Q, QB)):
-    S.AGENT.v = None; S.write(who, [{"op": "node", "key": "tool:%s:choice" % tid, "body": {"kind": "Mark"}}])
+    context.AGENT.v = None; batch.write(who, [{"op": "node", "key": "tool:%s:choice" % tid, "body": {"kind": "Mark"}}])
 st, out = door("stop_reading")
 m = via_mcp(Q, "stop_reading")
 C.add("revoke through $own: 200 at the door, the same result object as /mcp tools/call",
@@ -119,7 +133,7 @@ C.add("revoke through $own: 200 at the door, the same result object as /mcp tool
 C.add("...each one's own node ended, never the other's", ended(mine(P, PB)) and ended(mine(Q, QB)) and not ended(mine(P, PA)))
 # 3. a re-press with existing "unend" after the node was ended
 for who, tid in ((P, PA), (Q, QA)):
-    S.AGENT.v = None; S.write(who, [{"op": "end", "id": mine(who, tid), "reason": "stopped"}])
+    context.AGENT.v = None; batch.write(who, [{"op": "end", "id": mine(who, tid), "reason": "stopped"}])
 C.add("(both presses' nodes ended)", ended(mine(P, PA)) and ended(mine(Q, QA)))
 same("re-press with existing unend", "allow_reading", {"says": "again"})
 C.add("...the same node back for each, no second node", not ended(mine(P, PA)) and not ended(mine(Q, QA)) and notes(P) == 1 and notes(Q) == 1)
@@ -137,6 +151,6 @@ for why, hd in (("an Authorization header", {"Authorization": "Bearer x.y"}), ("
 st, out = door("allow_reading", {"says": "x"}, Cookie=None)
 C.add("no cookie: 401", st == 401 and notes(P) == before, (st, out))
 
-S.pool.close(); su.close(); app.close()
+postgres.pool.close(); su.close(); app.close()
 finish("93_tool_door", C, "POST /v1/tool runs a declared tool as the signed-in person, the same answer as /mcp tools/call, and refuses everything else",
        {}, "core/sql as installed, no schema change; requests run in-process through server.H.route as core_app with the caller set")

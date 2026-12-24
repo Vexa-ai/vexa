@@ -42,11 +42,11 @@ case "${1:-}" in
     ( cd "$ROOT/shared/stand/fixtures/core-company" && ./load.sh brain )
     echo "db up: 127.0.0.1:$PGPORT/brain (dies by itself after ${MAXLIFE}s)";;
   api)
-    mkdir -p "$KEYDIR"; [ -f "$KEYDIR/signer.key" ] || "$PY" "$ROOT/core/api/testsigner.py" keygen "$KEYDIR"
+    mkdir -p "$KEYDIR"; [ -f "$KEYDIR/signer.key" ] || PYTHONPATH="$ROOT" "$PY" -m core.api.request.caller_tokens keygen "$KEYDIR"
     [ -f "$ROOT/results/api.pid" ] && kill "$(cat "$ROOT/results/api.pid")" 2>/dev/null || true
-    BRAIN_DSN="host=127.0.0.1 port=$PGPORT dbname=brain user=core_app password=spike" BRAIN_PUBKEY=$KEYDIR/signer.pub \
+    PYTHONPATH="$ROOT" BRAIN_DSN="host=127.0.0.1 port=$PGPORT dbname=brain user=core_app password=spike" BRAIN_PUBKEY=$KEYDIR/signer.pub \
     BRAIN_SIGNER_KEY=$KEYDIR/signer.key DEV_MOCK_SIGNIN=1 API_PORT=$API_PORT WEBAPP_PORT=${WEBAPP_PORT:-18641} \
-      setsid nohup "$PY" "$ROOT/core/api/server.py" > "$ROOT/results/api.log" 2>&1 < /dev/null &
+      setsid nohup "$PY" -m core.api.server.app > "$ROOT/results/api.log" 2>&1 < /dev/null &
     echo $! > "$ROOT/results/api.pid"; sleep 1; curl -s "http://127.0.0.1:$API_PORT/v1/health"; echo;;
   seed)
     BRAIN_API=http://127.0.0.1:$API_PORT BRAIN_SIGNER_KEY=$KEYDIR/signer.key "$PY" "${PKG_SEED:?set PKG_SEED}/load.py" --out "$ROOT/results/seed.json"

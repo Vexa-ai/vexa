@@ -9,6 +9,6 @@
   "writes": [
    "closure insert"
   ],
-  "sql": 12
+  "sql": "work/queue.sql"
  }
 }

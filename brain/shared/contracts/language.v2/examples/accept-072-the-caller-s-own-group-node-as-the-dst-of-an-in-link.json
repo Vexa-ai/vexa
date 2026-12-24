@@ -1,0 +1,6 @@
+{
+  "title": "the caller's own group node as the dst of an in link",
+  "schema": "tool.schema.json#/$defs/step",
+  "verdict": "accept",
+  "value": {"op": "link", "src": "n", "dst": {"$account": "items"}, "kind": "in"}
+}

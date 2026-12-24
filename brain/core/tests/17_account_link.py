@@ -1,10 +1,10 @@
-"""The account link (core/api/binding.py; shared layer/keys rev 5, rules 3 and 8): a signed-in person reaches
+"""The account link (core/api/signin/binding.py): a signed-in person reaches
 the one account record that is `about` them, found by the link and read as the person. One record -> reached; none -> none;
 two -> refused; a record the person may not see, or one whose record or link an untrusted writer wrote, is never counted."""
 import json, os, sys
 from lib import *
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "api"))
-import binding as AL
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+from core.api.signin import binding as AL
 SV = "vexa"     # the service the deployment names (BRAIN_BROKER_SERVICE); the record's field is <service>_user
 
 su, app = fresh_db("core_account_link"); w = World("core_account_link", su, app); C = Checks()

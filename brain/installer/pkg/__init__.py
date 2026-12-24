@@ -5,3 +5,4 @@ as a syntax tree and never runs it, so a package sent from outside is compiled w
 allowed inside the declarations.
 """
 from .sdk import *  # noqa
+from . import old_names  # noqa

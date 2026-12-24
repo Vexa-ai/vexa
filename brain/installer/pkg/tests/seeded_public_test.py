@@ -1,6 +1,5 @@
 """python3 installer/pkg/tests/seeded_public_test.py · Seeded public = True: that one seeded record is seen by "all" (see ["all"]), never
-its Collection. Refused with once; a Collection has no public, and its readers never name "all". The access plan says it per
-record ("public: <key>"); a later install that drops the word, or the record, ends "all"'s see, and so does uninstall."""
+its Collection. Refused with once; a Collection has no public, and its readers never name "all"."""
 import json
 import os
 import sys
@@ -10,9 +9,9 @@ from where import PACKAGES, SAMPLES
 
 from pkg.compiler import compile_package
 from pkg.disk import from_disk
-from pkg.install import plan, EVERYONE
 from pkg.load import Refused
-from fake import FakeBrain
+from pkg.release import EVERYONE
+from in_memory import brain_with, changed, look, put, records
 
 SOURCES = from_disk(PACKAGES, SAMPLES)
 KEY = "record:feed/welcome-page"
@@ -52,17 +51,6 @@ def feed(extra="", version="1.0.0", collection="class Inbox(Collection): pass"):
     return sources
 
 
-def fresh():
-    brain = FakeBrain()
-    for name in ("base", "shell"):
-        brain.apply(plan(name, SOURCES(name), brain, deps=SOURCES)["ops"])
-    return brain
-
-
-def sees_all(brain, key):
-    return (EVERYONE, brain.sid(key), "see") in brain.links
-
-
 # ── compile ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 pub = feed(seeded(["public = True"]))
 parts = compile_package(pub, "feed")
@@ -84,65 +72,19 @@ check("3b public = True or absent", why is not None and "public = True or absent
 why = refusal(lambda: compile_package(feed(collection='class Inbox(Collection):\n    public = True'), "feed"))
 check("4 a Collection has no public", why is not None and "a Collection holds only" in why, why)
 why = refusal(lambda: compile_package(feed(collection='class Inbox(Collection):\n    readers = ["all"]'), "feed"))
-check("4b a Collection's readers still refuse «all»", why is not None and "readers =" in why, why)
+check("4b a Collection's readers still refuse all", why is not None and "readers =" in why, why)
 
-# ── the access plan ────────────────────────────────────────────────────────────────────────────────────────────────────────
-brain = fresh()
-first = plan("feed", pub("feed"), brain, deps=pub)
-check("5 the access plan says it per record: public: <key>", "public: " + KEY in first["report"]["access"], first["report"]["access"])
-check("5b ...beside the plain line of a new record, which names «all» too",
-      KEY + ': new, seen by ["all"], changed by ["@seed:operator:group"]' in first["report"]["access"], first["report"]["access"])
-links = [op for op in first["ops"] if op.get("op") == "link" and op.get("src") == EVERYONE and op.get("kind") == "see"
-         and op.get("dst") == brain.sid(KEY)]
-check("6 the install writes «all»'s see on the record", len(links) == 1, links)
-brain.apply(first["ops"])
-check("6b written", sees_all(brain, KEY))
-check("6c the Collection is still not seen by «all»", not sees_all(brain, "collection:feed/inbox"))
-again = plan("feed", pub("feed"), brain, deps=pub)
-check("7 a second install writes nothing", again["ops"] == [] and not again["report"].get("public_ended"), again["ops"][:3])
-
-# ── removed on reinstall ───────────────────────────────────────────────────────────────────────────────────────────────────
-for label, src in (("the word", feed(seeded([]), version="1.0.1")), ("the record", feed("", version="1.0.1"))):
-    b = fresh()
-    b.apply(plan("feed", pub("feed"), b, deps=pub)["ops"])
-    later = plan("feed", src("feed"), b, deps=src)
-    gone = [op for op in later["ops"] if op.get("op") == "unlink" and op.get("src") == EVERYONE and op.get("dst") == b.sid(KEY)]
-    check("8 %s dropped: the next install ends «all»'s see" % label,
-          gone == [{"op": "unlink", "src": EVERYONE, "dst": b.sid(KEY), "kind": "see"}], gone)
-    check("8b %s dropped: said (public_ended, and the access plan)" % label,
-          later["report"].get("public_ended") == [{"record": KEY, "why": "no longer public"}]
-          and any(a.startswith("public no longer: " + KEY) for a in later["report"]["access"]),
-          (later["report"].get("public_ended"), later["report"]["access"]))
-    b.apply(later["ops"])
-    check("8c %s dropped: written, «all» sees it no more" % label, not sees_all(b, KEY))
-    after = plan("feed", src("feed"), b, deps=src)
-    check("8d %s dropped: once gone, nothing more is planned" % label,
-          not [op for op in after["ops"] if op.get("src") == EVERYONE and op.get("dst") == b.sid(KEY)])
-
-# the apply path (the core's apply adds grants only): the unlink still goes in the ops written after it
-b = fresh()
-b.apply(plan("feed", pub("feed"), b, deps=pub)["ops"])
-src = feed(seeded([]), version="1.0.1")
-applied = plan("feed", src("feed"), b, deps=src, apply=True)
-check("9 apply: the unlink is in the ops written beside apply",
-      {"op": "unlink", "src": EVERYONE, "dst": b.sid(KEY), "kind": "see"} in applied["ops"], applied["ops"][:5])
-
-# ── uninstall ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
-from pkg import __main__ as cli
-from pkg import wire
-class Client:
-    pass
-b = fresh()
-b.apply(plan("feed", pub("feed"), b, deps=pub)["ops"])
-real_live = wire.LiveBrain
-wire.LiveBrain = lambda client: b
-try:
-    out = cli.uninstall(Client(), "feed", dry_run=True)
-finally:
-    wire.LiveBrain = real_live
-check("10 uninstall ends «all»'s see on the public record, in its one batch",
-      {"op": "unlink", "src": EVERYONE, "dst": b.sid(KEY), "kind": "see"} in out.get("ops", [])
-      and out.get("public_ended") == [{"record": KEY, "why": "uninstalled"}], out)
+# ── in force ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+sees_all = {"kind": "see", "holder": EVERYONE}
+sent = records(pub, "feed")
+check("5 the record is sent with a see grant to everyone, and its Collection without one",
+      sees_all in sent[KEY].get("grants", ()) and sees_all not in sent["collection:feed/inbox"].get("grants", ()), sent[KEY])
+check("5b without the word it is sent without one", sees_all not in records(feed(seeded([])), "feed")[KEY].get("grants", ()))
+check("5c the release says which records are public", sent["release:Feed@1.0.0"]["body"].get("public") == [KEY])
+brain = brain_with("base", "shell")
+put(brain, pub, "feed")
+check("6 written", (EVERYONE, brain.sid(KEY), "see") in brain.links)
+check("7 a second install changes nothing", not changed(look(brain, pub, "feed")[1]))
 
 print("seeded_public: %d failed" % failures)
 sys.exit(1 if failures else 0)

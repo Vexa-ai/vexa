@@ -1,4 +1,4 @@
-"""kind_node.py · shared by 91_kind_probe.py and 91_kind_dense.py: one node of 40,000 facts, 30 of a rare kind first and then half of one
+"""kind_node.py · shared by reading/kind_probe.py and speed/dense_kind.py: one node of 40,000 facts, 30 of a rare kind first and then half of one
 dense kind, and the buffers a read of the node by one kind touches."""
 import json, re
 from lib import *

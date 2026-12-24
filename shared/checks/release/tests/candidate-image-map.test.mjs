@@ -152,7 +152,7 @@ test("schema 2 names the flows image as the eleventh; schema 1 stays ten", () =>
 });
 
 test("schema 3 names the credential broker as the twelfth; schema 2 stays eleven", () => {
-  assert.equal(CURRENT_SCHEMA_VERSION, 5);
+  assert.equal(CURRENT_SCHEMA_VERSION, 6);
   const eleven = validMap();
   eleven.schema_version = 2;
   eleven.images[FLOWS_IMAGE] = { ...eleven.images["vexaai/v012-mcp"], digest: "sha256:" + "f".repeat(64) };
@@ -165,17 +165,17 @@ test("schema 3 names the credential broker as the twelfth; schema 2 stays eleven
   assert.equal(map.images[CREDENTIAL_BROKER_IMAGE].class, "oss_only");
   assert.throws(() => validateCandidateMap({ ...twelve, schema_version: 2 }), /image set mismatch/);
   assert.throws(() => validateCandidateMap({ ...twelve, schema_version: 4 }), /image set mismatch/);
-  assert.throws(() => validateCandidateMap({ ...twelve, schema_version: 6 }), /schema_version must be 1, 2, 3, 4 or 5/);
+  assert.throws(() => validateCandidateMap({ ...twelve, schema_version: 7 }), /schema_version must be 1, 2, 3, 4, 5 or 6/);
   const plan = candidateBuildPlan(null);
-  assert.equal(plan.changed_images.length, 9);
+  assert.equal(plan.changed_images.length, 10);
   assert.deepEqual(plan.build_matrix.find((row) => row.name === "credential-broker"), {
     name: "credential-broker",
     repository: "vexa-credential-broker",
     legacy_repository: "v012-credential-broker",
-    context: "meetings/credential-broker",
-    dockerfile: "meetings/credential-broker/Dockerfile",
+    context: "broker",
+    dockerfile: "broker/Dockerfile",
   });
-  assert.deepEqual(RUNTIME_INPUTS_BY_IMAGE[CREDENTIAL_BROKER_IMAGE], ["meetings/credential-broker"]);
+  assert.deepEqual(RUNTIME_INPUTS_BY_IMAGE[CREDENTIAL_BROKER_IMAGE], ["broker"]);
 });
 
 test("schema 4 renames the same twelve to vexaai/vexa-<service>; schema 3 keeps the v012- names", () => {
@@ -194,6 +194,22 @@ test("schema 4 renames the same twelve to vexaai/vexa-<service>; schema 3 keeps 
   const map = validateCandidateMap(twelve, twelve.release);
   assert.equal(map.images["vexaai/vexa-gateway"].class, "prod_deployed");
   assert.deepEqual(RUNTIME_INPUTS_BY_IMAGE["vexaai/vexa-mcp"], RUNTIME_INPUTS_BY_IMAGE["vexaai/v012-mcp"]);
+});
+
+test("schema 6 adds the Brain's core image, made from brain/ and given its commit; schema 5 stays without it", () => {
+  const five = requiredImagesFor({ schema_version: 5 });
+  assert.equal(five.includes("vexaai/vexa-brain"), false);
+  assert.deepEqual(requiredImagesFor({ schema_version: 6 }), [...five, "vexaai/vexa-brain"]);
+  assert.deepEqual(candidateBuildPlan(null).build_matrix.find((row) => row.name === "brain"), {
+    name: "brain", repository: "vexa-brain", context: "brain", dockerfile: "brain/core/Dockerfile", revision_arg: "BRAIN_BUILD",
+  });
+  const dockerfile = readFileSync(new URL("../../../../brain/core/Dockerfile", import.meta.url), "utf8");
+  assert.match(dockerfile, /^ARG BRAIN_BUILD=/m);
+  assert.match(dockerfile, /^ENV (.* )?BRAIN_BUILD=\$BRAIN_BUILD( |$)/m, "the image keeps the commit where image-labels.mjs reads it");
+  const inputs = RUNTIME_INPUTS_BY_IMAGE["vexaai/vexa-brain"];
+  const copied = [...dockerfile.matchAll(/^COPY (?!--from)(.+)$/gm)].flatMap((m) => m[1].split(/\s+/).slice(0, -1));
+  assert.ok(copied.length > 20, "the Dockerfile was not read");
+  assert.deepEqual(copied.filter((path) => !inputs.some((input) => `brain/${path}`.startsWith(`${input}/`))), []);
 });
 
 test("refuses a missing image", () => {

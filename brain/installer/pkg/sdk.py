@@ -1,7 +1,7 @@
 """pkg.sdk · the words a package.py imports from pkg.
 
-A package.py is never run: load.py reads it as a syntax tree. These names exist so an editor, and Python itself, can check the
-file. Each word's docstring says what it means; load.py's READERS say what reads it.
+A package.py is never run: read/package.py reads it as a syntax tree. These names exist so an editor, and Python itself, can check the
+file. Each word's docstring says what it means; READERS in words/readers.py say what reads it.
 
     from pkg import Node, Field, List, Access, Package
     from base import Named, TheGroup, ThePerson
@@ -30,7 +30,8 @@ class Node:
 
 class Field:
     """One field: Field(max=80, required=True, values=[...], many=True, note="..."). A field whose name is a Python word
-    gets its name as the first argument: Field("from", max=200)."""
+    gets its name as the first argument: Field("from", max=200). text= says why a text field is text: "source" (someone's exact
+    words), "written" (the text is the thing itself) or "why" (a reason nobody can compute, at most 300 characters)."""
     def __init__(self, name=None, **spec): pass
 
 
@@ -79,8 +80,8 @@ class Group:
     the running brain's record in place (else group:<folder>/<name>). Persons join by their own consent or the operator's
     press, never by the package. `members = ["@automation"]`, the one token, puts THIS package's own automation identity in
     it (an automation that lists over the Group's key space must be its member): never another package's Group or a core
-    access group, never with no automation identity; a record the package owns, ended when the token is dropped and at
-    uninstall. Read by pkg/load.py."""
+    access group, never with no automation identity; a record the package owns, ended when the token is dropped and
+    when the package ends. Read by pkg/words/group.py."""
 
 
 # ── Access: who sees and changes ───────────────────────────────────────────────────────────────────────────────────────────
@@ -96,15 +97,22 @@ class Access:
     def __init__(self, see=None, change=None): pass
 
 
+class Grant:
+    """Who holds which right on a record the package brings: `grants = [Grant("everyone", "see")]` on a Seeded,
+    `[Grant("own automation", "member")]` on a Group, `[Grant("automations:<folder>", "see")]` on a Collection. The object is the class
+    it stands in. The words public, members and readers say the same; a class uses one or the other."""
+    def __init__(self, holder, right): pass
+
+
 class Act:
     """A kind of act with consequences outside the brain, and the least it needs: `class Erase(Act): needs = "owner"`.
     Base only."""
 
 
-# ── Shape: stages, outside services (pkg/flows.py, pkg/connections.py) ──────────────────────────────────────────────────────
+# ── Shape: stages, outside services (pkg/words/flow.py, pkg/words/connection.py) ──────────────────────────────────────────────────────
 
 class Flow:
-    """The stages a record moves through, and who moves it (pkg/flows.py). A Type is put on a Flow with `flow = <the Flow>`.
+    """The stages a record moves through, and who moves it (pkg/words/flow.py). A Type is put on a Flow with `flow = <the Flow>`.
 
         class Review(Flow):
             '''A thing reviewed before it goes out.'''
@@ -128,12 +136,12 @@ class Move:
 
 
 class Connection:
-    """An outside service a package declares, reached only through the broker (pkg/connections.py): its host, how it signs
+    """An outside service a package declares, reached only through the broker (pkg/words/connection.py): its host, how it signs
     in, its calls and its webhooks, as broker.v1 reads them; `interval` (seconds) is how often it is expected to answer, and
     `events` the event kinds it keeps, each turned into records by an Automation of the package."""
 
 
-# ── Behaviour: automations run by the core's worker (pkg/automations.py) ────────────────────────────────────────────────────
+# ── Behaviour: automations run by the core's worker (pkg/words/automation.py) ────────────────────────────────────────────────────
 
 class Automation:
     """A trigger and steps, compiled to automation.v1 and checked by the core's own checker at build. `interval` (seconds) is
@@ -159,39 +167,39 @@ class Key:
 
     NAME(value) is read as {"key": value, "space": seed("<group key>"), "prefix": "<prefix>"}, with "via" and "by" after them
     when given (on Key or on the call, never on both; by may be own_identity()). Only `NAME = Key("<group key>", "<prefix>", via=?, by=?)` at the top
-    level, with literal text; load.py expands each call before anything else reads the file, so the compiled release is the
+    level, with literal text; read/templates.py expands each call before anything else reads the file, so the compiled release is the
     one the written-out dict makes."""
     def __init__(self, space, prefix, via=None, by=None): pass
 
     def __call__(self, value, via=None, by=None): pass
 
 
-# ── Behaviour: tools for agents (pkg/tools.py) ─────────────────────────────────────────────────────────────────────────────
+# ── Behaviour: tools for agents (pkg/words/tool.py) ─────────────────────────────────────────────────────────────────────────────
 
 class Tool:
-    """A tool for agents, offered while it fits what the agent has open. How it is written: pkg/tools.py."""
+    """A tool for agents, offered while it fits what the agent has open. How it is written: pkg/words/tool.py."""
 
 
 def now(days=None, minutes=None):
     """The time a step runs, by the server's own clock: now() is {"now": "time"}; now(days=N) and now(minutes=N) are that far
     ahead ({"now": "time", "plus_days": N} | {..., "plus_minutes": N}), N a whole number, at least 1, one unit only. In an
-    Automation's values and a Tool's step values (a Tool's: now() and now(minutes=N)). Read by pkg/load.py now_value."""
+    Automation's values and a Tool's step values (a Tool's: now() and now(minutes=N)). Read by pkg/read/values.py now_value."""
 
 
 def field(name):
     """A field of the record a Tool's do.edit changes, read at the revision the edit writes over: field("text") is
     {"$field": "text"}, null when the record has none. Only inside that edit's set, expect or check, alone or as an arg of an op tree
-    ({"op": "replace", "args": [field("text"), arg.old, arg.new]}: the automations' ops, core/api/automations_ops.py). One
-    top-level name: no path, no link, no other record. Read by pkg/tools.py."""
+    ({"op": "replace", "args": [field("text"), arg.old, arg.new]}: the automations' ops, core/api/language/ops). One
+    top-level name: no path, no link, no other record. Read by pkg/words/tool.py."""
 
 
 def keyed(*inputs):
     """A Tool's create keyed by its inputs: do.create(as_="r", key=keyed(arg.campaign, arg.step, arg.person), body=...) makes one
     record per distinct values of those inputs; a second call with the same ones finds it. Each input is declared on the Tool and
-    required. Never with own_key. Read by pkg/tools.py.
-    In an Automation (19 Dec 2026) only keyed(period) or keyed("<text>", period), under an every() trigger of whole minutes:
+    required. Never with own_key. Read by pkg/words/tool.py.
+    In an Automation only keyed(period) or keyed("<text>", period), under an every() trigger of whole minutes:
     do.create(in_=Jobs, key=keyed("merge-duplicates", period), body=...) makes one record per schedule slot, keyed
-    "merge-duplicates:2026-12-17T00:00Z" (automation.v1 rule 28). Read by pkg/automations.py."""
+    "merge-duplicates:2026-12-17T00:00Z" (automation.v1 rule 28). Read by pkg/words/automation.py."""
 
 
 period = None
@@ -202,7 +210,7 @@ key=keyed("<text>", period); anywhere else it is refused (automation.v1 rule 28)
 
 def keyed_by(input, path):
     """A Tool's create keyed by a field of the record an input names: key=keyed_by(arg.meeting, "vexa_id") makes one record per
-    meeting's vexa_id. The input is a Ref, declared and required. Read by pkg/tools.py."""
+    meeting's vexa_id. The input is a Ref, declared and required. Read by pkg/words/tool.py."""
 
 
 class _Anything:
@@ -228,7 +236,7 @@ class StepTemplate:
             handle = Param(default="job")
             steps = [do.create(as_=handle, body={"kind": "AgentJob", "title": title, "how": f"Follow the {title} practice."})]
 
-    Read by pkg/templates.py."""
+    Read by pkg/read/templates.py."""
 
 
 class Param:
@@ -240,7 +248,7 @@ class Param:
     def __init__(self, default=None, tool=False): pass
 
 
-# ── View: how records are seen (pkg/view.py, pkg/components.py) ────────────────────────────────────────────────────────────
+# ── View: how records are seen (pkg/words/view.py, pkg/words/screen.py) ────────────────────────────────────────────────────────────
 
 class View:
     """A Type's view: one read, and the page people see it on. Agents get the same read."""
@@ -248,11 +256,11 @@ class View:
 
 def each(items, **pick): pass
 def connection(name, call, **how): pass
-def total(record, link_kind, dir="in", field=None, of=None): pass   # a View read of the core's sum: field summed over the records linked to this one (pkg/view.py)
-def own(**fields): pass   # a View read of the signed-in viewer's own record, one row (pkg/view.py)
-def mine(account, kind, **fields): pass   # a View read of the viewer's own account collection, one row per record (pkg/view.py)   # a View read through a Connection call, bound to one record (pkg/view.py)
+def total(record, link_kind, dir="in", field=None, of=None): pass   # a View read of the core's sum: field summed over the records linked to this one (pkg/words/view.py)
+def own(**fields): pass   # a View read of the signed-in viewer's own record, one row (pkg/words/view.py)
+def mine(account, kind, **fields): pass   # a View read of the viewer's own account collection, one row per record (pkg/words/view.py)   # a View read through a Connection call, bound to one record (pkg/words/view.py)
 def links(record, link_kind, dir=None, kind=None): pass
-def older(time, span, default=False): pass   # a View read: true when the time is more than span seconds before now (pkg/view.py)
+def older(time, span, default=False): pass   # a View read: true when the time is more than span seconds before now (pkg/words/view.py)
 def facts(record, *kinds): pass
 
 
@@ -260,7 +268,7 @@ at = view = ui = _Anything()
 
 
 class Component:
-    """A component a page may name. The Shell declares them: pkg/components.py."""
+    """A component a page may name. The Shell declares them: pkg/words/screen.py."""
 
 
 class Entry:
@@ -268,16 +276,16 @@ class Entry:
     "settings"; optional fixed = True (shown wherever the package is available), last = True (at the end), hide_empty = True,
     icon = <one of the Shell's icons> (else the Type's Meta icon, else "default"), under = <the id of one of the
     app's top places, as the Shell names them> (else under Settings).
-    A Type with a page and no Entry is listed under a made-up plural. Read by pkg/load.py."""
+    A Type with a page and no Entry is listed under a made-up plural. Read by pkg/words/screen.py."""
 
 
 class Columns:
     """An extension point: joined columns a package adds to another package's list (Custom extends App; App never names Custom,
     S3; each layer names only layers below it): entry = <an Entry of a package this one uses, imported>; joined = {kind, by, match, columns}, written as an
     Entry's view.joined (kind: a Type of this package or one it uses). Compiled to one Contribution record (the Shell's Type,
-    slot "columns", on the Entry's type:<kind>), filed in this package's Setup: uninstalling it ends the record. The merged
-    list, the target's own joined columns and every contribution, holds at most 6, each key once. Read by pkg/load.py,
-    compiled by pkg/contributions.py."""
+    slot "columns", on the Entry's type:<kind>), filed in this package's Setup: ending the package ends the record. The merged
+    list, the target's own joined columns and every contribution, holds at most 6, each key once. Read and compiled by
+    pkg/words/extension.py."""
 
 
 class PagePart:
@@ -285,9 +293,9 @@ class PagePart:
     Custom, S3): on = <a Type of a package this one uses, imported,
     that has a View>; its read fields as a View's (each(...), links(...), facts(...), it.<field>, ...); kids = [ui.section(
     title="...", ...), ...]: titled sections only, view.<field> naming this part's own read. Compiled to one Contribution
-    record (slot "section", on type:<Type>), filed in this package's Setup: uninstalling it ends the record. A section's title
-    is unique on the merged page, the target's own sections and every contribution. Read by pkg/load.py, compiled by
-    pkg/contributions.py."""
+    record (slot "section", on type:<Type>), filed in this package's Setup: ending the package ends the record. A section's title
+    is unique on the merged page, the target's own sections and every contribution. Read and compiled by
+    pkg/words/extension.py."""
 
 
 class Seeded:
@@ -299,7 +307,7 @@ class Seeded:
     person teaches the job with rules (JobRule records About it), never by editing base.
     Granted to no one: who may see the Collection sees it. public = True (never with once): that one record is seen by everyone
     (see ["all"]), such as a page web.host serves to anyone; a later install that drops the word or the record ends that see.
-    Read by pkg/load.py, checked and written by pkg/compiler.py."""
+    Read, checked and written by pkg/words/record.py."""
 
 
 def text_file(path):
@@ -309,7 +317,7 @@ def text_file(path):
 class Words:
     """The words a package itself puts on screen, one class per package: each label a short string of one or two words, plus the
     marks missing (str), times (str), arrows (up, down) and dates (locale, day, dayThisYear, time, join). Compiled to
-    contracts/words.json. Read by pkg/load.py."""
+    contracts/words.json. Read by pkg/words/screen.py."""
 
 
 class Colors:
@@ -336,7 +344,7 @@ class Type:
 class Declaration:
     """One key the package declares to the core, read from its Setup once landed on "all":
     `class Depth(Declaration): key = "core.depth"; value = 1`. A key belongs to one package; the core refuses a landing that
-    declares a key another landed Setup holds. Read by pkg/load.py."""
+    declares a key another landed Setup holds. Read by pkg/words/record.py."""
 
 
 # ── Change: how a package comes in ─────────────────────────────────────────────────────────────────────────────────────────

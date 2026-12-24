@@ -1,0 +1,27 @@
+{
+  "title": "a request for each member of a list, its results read after",
+  "schema": "automation.schema.json",
+  "verdict": "accept",
+  "value": {
+    "kind": "Automation",
+    "name": "look up each host",
+    "run_as": "11111111-1111-4111-8111-111111111111",
+    "scope": "@seed:calls",
+    "trigger": {"on": "create", "kind": "Batch"},
+    "steps": [
+      {
+        "action": "request",
+        "each": {"list": {"copy": "record.hosts"}},
+        "connection": "lookup",
+        "call": "host.get",
+        "args": {"host": {"copy": "each.item"}},
+        "save_as": "hosts"
+      },
+      {
+        "action": "write_fact",
+        "on": "record",
+        "body": {"kind": "looked_up", "found": {"op": "len", "args": [{"op": "get", "args": ["steps.hosts.all"]}]}}
+      }
+    ]
+  }
+}

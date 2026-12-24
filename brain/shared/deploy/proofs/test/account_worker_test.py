@@ -5,10 +5,10 @@ shared/deploy/proofs/workercheck.sh makes (two replicas, the stub broker; TEST_D
 Each case is named R<n> and the section-I test it measures (I1..I12). Steps A.1 (sign-in's writes) are done here by hand, as the
 Person, in the same shape signin.account_nodes writes them; the broker's connect fact (B.3) is written as the broker's identity."""
 import json, os, sys, threading, time, urllib.request, urllib.error, uuid
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "core", "api"))
-from client import Checks, call, token, fid
-import seedkeys as _sk; _sk.OPERATOR = os.environ.get("BRAIN_OPERATOR") or _sk.OPERATOR   # the operator this client acts for (brain-api reads it from the database)
-from seedkeys import key_id, space_key_id
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
+from core.tests.client import Checks, call, token, fid
+from core.api.records import keys as _sk; _sk.OPERATOR = os.environ.get("BRAIN_OPERATOR") or _sk.OPERATOR   # the operator this client acts for (brain-api reads it from the database)
+from core.api.records.keys import key_id, space_key_id
 
 C = Checks()
 _add = C.add
@@ -315,9 +315,9 @@ Q = person_with_account("cy")
 nb = len(runs(A_BASE)); connect(Q, U1)
 r, d = next_run(A_BASE, nb)
 rec2 = node(REC(U1), P["tk"])
-# The no-takeover half is a hard check: the second connect writes nothing (core/api/server.py op_node: a keyed create that finds
+# The no-takeover half is a hard check: the second connect writes nothing (core/api/records/operations.py op_node: a keyed create that finds
 # the node raises Existing and the whole batch, its "in" link to Q's accounts included, applies nothing; the link step's same link
-# again writes nothing, core/api/worker.py step()). One record, still the first Person's, rev 1, not filed in Q's accounts,
+# again writes nothing, core/api/runs/worker.py step()). One record, still the first Person's, rev 1, not filed in Q's accounts,
 # not linked to Q, and Q reads nothing.
 C.add("R9 I8 a second Person's connect for the same user takes nothing over: one record, still the first Person's, rev 1; not filed in or linked to the second Person's, who reads nothing",
       rec2 is not None and body(rec2)["person"] == P["id"] and rec2["rev"] == 1 and node(REC(U1), Q["tk"]) is None

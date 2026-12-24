@@ -1,0 +1,15 @@
+{
+ "title": "a record a release marks",
+ "schema": "record.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "source": "install: Note does not fit Notes@1.5.0",
+  "body": {
+   "kind": "substrate",
+   "stage": "substrate",
+   "why": [
+    "the field text is missing"
+   ]
+  }
+ }
+}

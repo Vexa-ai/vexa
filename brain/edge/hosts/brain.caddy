@@ -1,0 +1,67 @@
+# The brain's own host: people, agents and services that send events.
+# The rule is a refuse list. What is on it is answered here; the rest goes on, and the Core answers 404 to what it
+# does not know.
+
+# With no Broker nothing is sent to it: this path then goes to the Core like any other. `EDGE_CONNECTIONS` is `on` or `off`.
+(to_broker_off) {
+}
+(to_broker_on) {
+	reverse_proxy @to_broker {$EDGE_BROKER} {
+		transport http {
+			response_header_timeout 30s
+		}
+	}
+}
+
+http://{$EDGE_HOST} {
+	import to_https
+}
+
+https://{$EDGE_HOST} {
+	import every_host
+
+	# How large a request may be. The three never overlap: of two limits on one request the smaller would win.
+	# An agent's call and an install of packages, which is one request for all of them, may be as large as the API takes them.
+	@large {
+		method POST
+		path /mcp /v1/apply
+	}
+	request_body @large {
+		max_size 8MiB
+	}
+	@to_broker path /hooks/*
+	request_body @to_broker {
+		max_size 256KB
+	}
+	@the_rest {
+		not {
+			method POST
+			path /mcp /v1/apply
+		}
+		not path /hooks/*
+	}
+	request_body @the_rest {
+		max_size {$EDGE_MAX_BODY:4MB}
+	}
+
+	# First match wins. A path is decoded, cleaned and compared without case before it is matched.
+	route {
+		import only_paths
+
+		# for the operator inside the cluster, for a stand, and for the parts among themselves
+		@refused path /ops /ops/* /dev /dev/* /api/internal /api/internal/*
+		respond @refused 404
+
+		# what other services send does not pass the Core
+		import to_broker_{$EDGE_CONNECTIONS:on}
+
+		reverse_proxy {$EDGE_CORE} {
+			# a restart of Edge's configuration does not cut an open stream at once
+			stream_close_delay 5m
+			transport http {
+				# longer than the longest wait of a stream before its first byte
+				response_header_timeout {$EDGE_HEADER_TIMEOUT:60s}
+			}
+		}
+	}
+}

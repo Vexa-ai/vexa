@@ -587,28 +587,44 @@ securityContext:
 {{- end -}}
 {{- end -}}
 
-{{/* The credential broker (ADR-0040). */}}
-{{- define "vexa.credentialBrokerEnabled" -}}
-{{- if .Values.credentialBroker.enabled -}}true{{- end -}}
-{{- end -}}
-
-{{/* Bot accounts (ADR-0049): meeting-api keeps saved signed-in browser profiles in the broker. */}}
+{{/* The credential broker (ADR-0040) runs for bot accounts (ADR-0049): meeting-api keeps saved signed-in browser profiles in it. */}}
 {{- define "vexa.botAccountsEnabled" -}}
-{{- if and (include "vexa.credentialBrokerEnabled" .) .Values.credentialBroker.botAccounts -}}true{{- end -}}
+{{- if and .Values.credentialBroker.enabled .Values.credentialBroker.botAccounts -}}true{{- end -}}
 {{- end -}}
 
-{{/* The Secret holding agent.key, human.key, git.key, bots.key, store.key (and google-client-secret). */}}
+{{/* This release runs the broker itself: bot accounts are on and no other broker is named for them. */}}
+{{- define "vexa.credentialBrokerHere" -}}
+{{- if and (include "vexa.botAccountsEnabled" .) (not .Values.credentialBroker.externalUrl) -}}true
+{{- else if eq (toString .Values.credentialBroker.routes) "own" -}}
+{{- fail "credentialBroker.routes: own needs this chart's own broker: set credentialBroker.enabled and credentialBroker.botAccounts to true and leave credentialBroker.externalUrl empty" -}}
+{{- end -}}
+{{- end -}}
+
+{{/* "true" when a service of the operator's own calls the broker (credentialBroker.routes: own). */}}
+{{- define "vexa.credentialBrokerOwn" -}}
+{{- if not (has .Values.credentialBroker.routes (list "bots" "own")) }}{{ fail "credentialBroker.routes: bots or own" }}{{ end -}}
+{{- if eq .Values.credentialBroker.routes "own" -}}true{{- end -}}
+{{- end -}}
+
+{{/* The role keys a broker of routes=own holds beside bots.key, as a JSON list. */}}
+{{- define "vexa.credentialBrokerOwnRoles" -}}
+{{- range .Values.credentialBroker.own.handOuts }}{{- if not (has . (list "git" "sensors")) }}{{ fail "credentialBroker.own.handOuts: git and sensors only" }}{{ end }}{{- end -}}
+{{- concat (list "agent" "human") (.Values.credentialBroker.own.handOuts | default list) | uniq | toJson -}}
+{{- end -}}
+
+{{/* The Secret holding the broker's keys. */}}
 {{- define "vexa.credentialBrokerKeys" -}}
+{{- if .Values.credentialBroker.externalUrl }}{{- $_ := required "credentialBroker.existingSecret: name the Secret with the bots.key of the broker at credentialBroker.externalUrl" .Values.credentialBroker.existingSecret }}{{- end -}}
 {{- .Values.credentialBroker.existingSecret | default (include "vexa.componentName" (list . "credential-broker-keys")) -}}
 {{- end -}}
 
 {{- define "vexa.credentialBrokerUrl" -}}
+{{- with .Values.credentialBroker.externalUrl -}}
+{{- if not (regexMatch "^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?$" .) }}{{ fail "credentialBroker.externalUrl: http(s)://host[:port], nothing after it" }}{{ end -}}
+{{- . -}}
+{{- else -}}
 {{- printf "http://%s:%v" (include "vexa.componentName" (list . "credential-broker")) .Values.credentialBroker.service.port -}}
 {{- end -}}
-
-{{/* The OAuth callback the broker sends Google (credentialBroker.productRedirect). */}}
-{{- define "vexa.credentialBrokerRedirect" -}}
-{{- .Values.credentialBroker.productRedirect | default "" -}}
 {{- end -}}
 
 {{- /*

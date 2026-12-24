@@ -35,11 +35,213 @@ The 0.14 line on its way to 0.15, at commit `c277d139f`: its files had their fir
 | `.github/workflows/terminal-layout.yml` | left: the terminal client, which left; the dashboard is the web client |
 | `behavior/` | left: the agent's prompts and workspaces, which left with it |
 | `brain/broker.seal.json` | `brain/shared/checks/seals/broker.seal.json` |
+| `brain/broker/.dockerignore` | `broker/.dockerignore` |
+| `brain/broker/Dockerfile` | `broker/Dockerfile` |
+| `brain/broker/README.md` | `broker/README.md` |
 | `brain/broker/contracts/README.md` | left: a leftover of the Brain's earlier layout |
+| `brain/broker/guard.v1.json` | `broker/guard.v1.json` |
+| `brain/broker/pyproject.toml` | `broker/pyproject.toml` |
+| `brain/broker/schema.seal.json` | left: a leftover of the Brain's earlier layout |
 | `brain/broker/src/README.md` | left: a leftover of the Brain's earlier layout |
-| `brain/broker/src/credential_broker/` | `brain/broker/vexa_broker/` |
+| `brain/broker/src/credential_broker/README.md` | `broker/vexa_broker/README.md` |
+| `brain/broker/src/credential_broker/__init__.py` | `broker/vexa_broker/__init__.py` |
+| `brain/broker/src/credential_broker/app.py` | `broker/vexa_broker/app.py` |
+| `brain/broker/src/credential_broker/assertion.py` | `broker/contracts/credential-broker.v1/assertion.py` |
+| `brain/broker/src/credential_broker/brain_gmail.py` | `broker/vexa_broker/google/brain_gmail.py` |
+| `brain/broker/src/credential_broker/broker-routes.v1.json` | `broker/vexa_broker/broker-routes.v1.json` |
+| `brain/broker/src/credential_broker/broker.py` | `broker/vexa_broker/broker.py` |
+| `brain/broker/src/credential_broker/calendar_sync.py` | `broker/vexa_broker/google/calendar_sync.py` |
+| `brain/broker/src/credential_broker/config.v1.json` | `broker/vexa_broker/config.v1.json` |
+| `brain/broker/src/credential_broker/config_preflight.py` | `broker/vexa_broker/config_preflight.py` |
+| `brain/broker/src/credential_broker/connection_hooks.py` | `broker/vexa_broker/hooks/connection_hooks.py` |
+| `brain/broker/src/credential_broker/connection_pins.v1.json` | `broker/vexa_broker/outside/connection_pins.v1.json` |
+| `brain/broker/src/credential_broker/connections.py` | `broker/vexa_broker/connections/catalog.py` |
+| `brain/broker/src/credential_broker/declared_call.py` | `broker/vexa_broker/calls/declared_call.py` |
+| `brain/broker/src/credential_broker/e2e_account.py` | `broker/vexa_broker/e2e/account.py` |
+| `brain/broker/src/credential_broker/e2e_runner.py` | `broker/vexa_broker/e2e/runner.py` |
+| `brain/broker/src/credential_broker/faults.py` | `broker/vexa_broker/outside/faults.py` |
+| `brain/broker/src/credential_broker/feed.py` | `broker/vexa_broker/calls/feed.py` |
+| `brain/broker/src/credential_broker/gmail_connect.py` | `broker/vexa_broker/google/gmail_connect.py` |
+| `brain/broker/src/credential_broker/grants.py` | `broker/vexa_broker/connections/grants.py` |
+| `brain/broker/src/credential_broker/hook_facts.py` | `broker/vexa_broker/hooks/facts.py` |
+| `brain/broker/src/credential_broker/hook_specs.py` | `broker/vexa_broker/connections/hook_specs.py` |
+| `brain/broker/src/credential_broker/identity_token.py` | `broker/vexa_broker/door/identity_token.py` |
+| `brain/broker/src/credential_broker/inference.py` | `broker/vexa_broker/calls/model.py` |
+| `brain/broker/src/credential_broker/link_hosts.py` | `broker/vexa_broker/google/link_hosts.py` |
+| `brain/broker/src/credential_broker/main.py` | `broker/vexa_broker/main.py` |
+| `brain/broker/src/credential_broker/metadata.py` | `broker/vexa_broker/store/metadata.py` |
+| `brain/broker/src/credential_broker/models.py` | `broker/vexa_broker/models.py` |
+| `brain/broker/src/credential_broker/obs.py` | `broker/vexa_broker/obs.py` |
+| `brain/broker/src/credential_broker/own_keys.json` | `broker/vexa_broker/outside/own_keys.json` |
+| `brain/broker/src/credential_broker/own_keys.py` | `broker/vexa_broker/connect/own_key.py` |
+| `brain/broker/src/credential_broker/own_oauth.py` | `broker/vexa_broker/connect/own_app.py` |
+| `brain/broker/src/credential_broker/own_oauth_providers.v1.json` | `broker/vexa_broker/outside/own_oauth_providers.v1.json` |
+| `brain/broker/src/credential_broker/pq_sig.py` | `broker/vexa_broker/door/pq_sig.py` |
+| `brain/broker/src/credential_broker/provider_base.py` | `broker/vexa_broker/google/provider_base.py` |
+| `brain/broker/src/credential_broker/providers.py` | `broker/vexa_broker/google/providers.py` |
+| `brain/broker/src/credential_broker/public_call.py` | `broker/vexa_broker/calls/public.py` |
+| `brain/broker/src/credential_broker/reasons.py` | `broker/vexa_broker/door/refusals.py` |
+| `brain/broker/src/credential_broker/route_table.py` | `broker/vexa_broker/routes.py` |
+| `brain/broker/src/credential_broker/routes_bytes.py` | `broker/vexa_broker/calls/file.py` |
+| `brain/broker/src/credential_broker/routes_connections.py` | `broker/vexa_broker/connect/accounts.py` |
+| `brain/broker/src/credential_broker/routes_held.py` | `broker/vexa_broker/held/door.py` |
+| `brain/broker/src/credential_broker/routes_hooks.py` | `broker/vexa_broker/hooks/receive.py` |
+| `brain/broker/src/credential_broker/routes_request.py` | `broker/vexa_broker/calls/request.py` |
+| `brain/broker/src/credential_broker/routes_sensors.py` | `broker/vexa_broker/google/routes_sensors.py` |
+| `brain/broker/src/credential_broker/routes_stream.py` | `broker/vexa_broker/calls/lines.py` |
+| `brain/broker/src/credential_broker/screen.py` | `broker/vexa_broker/hooks/screen.py` |
+| `brain/broker/src/credential_broker/sensor_grants.py` | `broker/vexa_broker/connections/sensor_grants.py` |
+| `brain/broker/src/credential_broker/service_key.py` | `broker/vexa_broker/calls/service.py` |
+| `brain/broker/src/credential_broker/settings.py` | `broker/vexa_broker/settings.py` |
+| `brain/broker/src/credential_broker/sign_in.py` | `broker/vexa_broker/connect/sign_in.py` |
+| `brain/broker/src/credential_broker/ssrf.py` | `broker/vexa_broker/outside/address.py` |
+| `brain/broker/src/credential_broker/store.py` | left: a leftover of the Brain's earlier layout |
+| `brain/broker/tests/` | `broker/tests/` |
+| `brain/broker/uv.lock` | `broker/uv.lock` |
 | `brain/contracts.seal.json` | `brain/shared/checks/seals/contracts.seal.json` |
 | `brain/core.seal.json` | `brain/shared/checks/seals/core.seal.json` |
+| `brain/core/api/account_scope_test.py` | `brain/core/tests/api/language/test_account_scope.py` |
+| `brain/core/api/account_test.py` | `brain/core/tests/api/server/test_account.py` |
+| `brain/core/api/apply.py` | `brain/core/api/records/apply.py` |
+| `brain/core/api/apply_test.py` | `brain/core/tests/api/records/test_apply.py` |
+| `brain/core/api/automations.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/automations_check.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/automations_mapping.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/automations_ops.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/automations_ops_more.py` | `brain/core/api/language/ops/functions.py` |
+| `brain/core/api/automations_ops_time.py` | `brain/core/api/language/ops/time.py` |
+| `brain/core/api/automations_reduce.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/automations_steps.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/automations_tally.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/automations_test.py` | `brain/core/tests/api/language/test_check.py` |
+| `brain/core/api/binding.py` | `brain/core/api/signin/binding.py` |
+| `brain/core/api/brain_tools.py` | `brain/core/api/tools/brain_tools.py` |
+| `brain/core/api/broker_assertion.py` | `brain/core/api/connections/assertion.py` |
+| `brain/core/api/broker_fallback_test.py` | `brain/core/tests/api/connections/test_broker_fallback.py` |
+| `brain/core/api/client.py` | `brain/core/tests/client.py` |
+| `brain/core/api/confirm.py` | `brain/core/api/signin/confirm.py` |
+| `brain/core/api/confirm_test.py` | `brain/core/tests/api/signin/test_confirm.py` |
+| `brain/core/api/connections.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/connections_bytes.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/connections_bytes_test.py` | `brain/core/tests/api/connections/test_connections_bytes.py` |
+| `brain/core/api/connections_doors.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/connections_hooks.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/connections_own_test.py` | `brain/core/tests/api/connections/test_connections_own.py` |
+| `brain/core/api/connections_press.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/connections_reader_test.py` | `brain/core/tests/api/connections/test_connections_reader.py` |
+| `brain/core/api/connections_setup.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/connections_test.py` | `brain/core/tests/api/connections/test_connections.py` |
+| `brain/core/api/connector_fence_test.py` | `brain/core/tests/api/server/test_connector_fence.py` |
+| `brain/core/api/create_in_offline_test.py` | `brain/core/tests/api/records/test_create_in_offline.py` |
+| `brain/core/api/create_in_test.py` | `brain/core/tests/api/records/test_create_in.py` |
+| `brain/core/api/declared_call.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/declared_r2_test.py` | `brain/core/tests/api/tools/test_own_identity_steps.py` |
+| `brain/core/api/docs_examples.py` | `brain/core/tests/api/docs_examples.py` |
+| `brain/core/api/doors.py` | `brain/core/api/records/signed.py` |
+| `brain/core/api/doors_press_test.py` | `brain/core/tests/api/records/test_doors_press.py` |
+| `brain/core/api/doors_test.py` | `brain/core/tests/api/records/test_doors.py` |
+| `brain/core/api/ends_test.py` | `brain/core/tests/api/records/test_ends.py` |
+| `brain/core/api/fetch.py` | `brain/core/api/runs/open_web.py` |
+| `brain/core/api/fetch_test.py` | `brain/core/tests/api/runs/test_fetch.py` |
+| `brain/core/api/findings_test.py` | `brain/core/tests/api/request/test_findings.py` |
+| `brain/core/api/flow.py` | `brain/core/api/records/changes.py` |
+| `brain/core/api/flow_test.py` | `brain/core/tests/api/records/test_flow.py` |
+| `brain/core/api/g10_test.py` | `brain/core/tests/api/server/test_settings_node.py` |
+| `brain/core/api/g6_test.py` | `brain/core/tests/api/records/test_get_node_pages.py` |
+| `brain/core/api/gatebatch.py` | `brain/core/api/records/grouped_writes.py` |
+| `brain/core/api/gatebatch_test.py` | `brain/core/tests/api/records/test_grouped_writes.py` |
+| `brain/core/api/grant_sight_test.py` | `brain/core/tests/api/connections/test_grant_sight.py` |
+| `brain/core/api/grant_trigger_test.py` | `brain/core/tests/api/runs/test_grant_trigger.py` |
+| `brain/core/api/group_tools_test.py` | `brain/core/tests/api/mcp/test_group_tools.py` |
+| `brain/core/api/history_test.py` | `brain/core/tests/api/records/test_history.py` |
+| `brain/core/api/host_test.py` | `brain/core/tests/api/server/test_host.py` |
+| `brain/core/api/inbox.py` | `brain/core/api/tools/inbox.py` |
+| `brain/core/api/landing_test.py` | `brain/core/tests/api/server/test_landing.py` |
+| `brain/core/api/leak_test.py` | `brain/core/tests/api/request/test_leak.py` |
+| `brain/core/api/leave_test.py` | `brain/core/tests/api/server/test_leave.py` |
+| `brain/core/api/lifecycle_automations_test.py` | `brain/core/tests/api/runs/test_lifecycle_automations.py` |
+| `brain/core/api/lifecycle_test.py` | `brain/core/tests/api/runs/test_lifecycle.py` |
+| `brain/core/api/limits.py` | `brain/core/api/records/limits.py` |
+| `brain/core/api/limits_test.py` | `brain/core/tests/api/records/test_limits.py` |
+| `brain/core/api/listen.py` | `brain/core/api/records/listener.py` |
+| `brain/core/api/listen_dsn_test.py` | `brain/core/tests/api/records/test_listen_dsn.py` |
+| `brain/core/api/listen_test.py` | `brain/core/tests/api/records/test_listen.py` |
+| `brain/core/api/locks_test.py` | `brain/core/tests/api/records/test_locks.py` |
+| `brain/core/api/map_nodes_test.py` | `brain/core/tests/api/runs/test_map_nodes.py` |
+| `brain/core/api/map_step_test.py` | `brain/core/tests/api/runs/test_map_step.py` |
+| `brain/core/api/mcp.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/mcp_examples.py` | `brain/core/tests/api/mcp_examples.py` |
+| `brain/core/api/mcp_loop_test.py` | `brain/core/tests/api/mcp/test_mcp_loop.py` |
+| `brain/core/api/mcp_sse_test.py` | `brain/core/tests/api/mcp/test_mcp_sse.py` |
+| `brain/core/api/mcp_test.py` | `brain/core/tests/api/mcp/test_endpoint.py` |
+| `brain/core/api/mcpauth.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/mcpauth_test.py` | `brain/core/tests/api/mcp/test_auth.py` |
+| `brain/core/api/merge_test.py` | `brain/core/tests/api/records/test_merge.py` |
+| `brain/core/api/nodes_test.py` | `brain/core/tests/api/records/test_nodes.py` |
+| `brain/core/api/obs.py` | `brain/core/api/server/counters.py` |
+| `brain/core/api/obs_test.py` | `brain/core/tests/api/server/test_counters.py` |
+| `brain/core/api/open_elevate_test.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/own_delete.py` | `brain/core/api/signin/own_delete.py` |
+| `brain/core/api/own_keys.py` | `brain/core/api/connections/own_keys.py` |
+| `brain/core/api/own_keys_test.py` | `brain/core/tests/api/connections/test_own_keys.py` |
+| `brain/core/api/pair_signin_test.py` | `brain/core/tests/api/signin/test_pair_signin.py` |
+| `brain/core/api/period_key_test.py` | `brain/core/tests/api/language/test_period_key.py` |
+| `brain/core/api/plant_test.py` | `brain/core/tests/api/records/test_old_data.py` |
+| `brain/core/api/press_test.py` | `brain/core/tests/api/connections/test_press.py` |
+| `brain/core/api/provider.py` | `brain/core/api/signin/provider.py` |
+| `brain/core/api/provider_test.py` | `brain/core/tests/api/signin/test_provider.py` |
+| `brain/core/api/pub_cache_test.py` | `brain/core/tests/api/records/test_pub_cache.py` |
+| `brain/core/api/reads.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/reads_test.py` | `brain/core/tests/api/records/test_reads.py` |
+| `brain/core/api/render_test.py` | `brain/core/tests/api/server/test_render.py` |
+| `brain/core/api/request_test.py` | `brain/core/tests/api/request/test_request.py` |
+| `brain/core/api/require_fact_test.py` | `brain/core/tests/api/runs/test_require_fact.py` |
+| `brain/core/api/rights_test.py` | `brain/core/tests/api/records/test_rights.py` |
+| `brain/core/api/root_segment_test.py` | `brain/core/tests/api/server/test_root_segment.py` |
+| `brain/core/api/run_facts_test.py` | `brain/core/tests/api/runs/test_run_facts.py` |
+| `brain/core/api/s9_test.py` | `brain/core/tests/api/records/test_search_locks.py` |
+| `brain/core/api/seedkeys.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/server.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/shapes_test.py` | `brain/core/tests/api/records/test_shapes.py` |
+| `brain/core/api/signin.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/signin_callback.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/signin_config.py` | `brain/core/api/signin/config.py` |
+| `brain/core/api/signin_pair.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/signin_proof_test.py` | `brain/core/tests/api/signin/test_signin_proof.py` |
+| `brain/core/api/signin_redeem.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/signin_session.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/signin_stepup_test.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/signin_test.py` | `brain/core/tests/api/signin/test_signin.py` |
+| `brain/core/api/smoke.py` | `brain/core/tests/api/smoke.py` |
+| `brain/core/api/states.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/states_broken.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/states_items.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/states_path.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/states_readings.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/states_unstick.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/step12_test.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/step14_test.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/stream_test.py` | `brain/core/tests/api/records/test_stream.py` |
+| `brain/core/api/task_bound_test.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/task_slice1_test.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/test_accounts_test.py` | `brain/core/tests/api/signin/test_accounts_for_tests.py` |
+| `brain/core/api/test_e2e.py` | `brain/core/api/signin/end_to_end_person.py` |
+| `brain/core/api/test_e2e_test.py` | `brain/core/tests/api/signin/test_end_to_end_person.py` |
+| `brain/core/api/testsigner.py` | `brain/core/api/request/caller_tokens.py` |
+| `brain/core/api/testsigner_test.py` | `brain/core/tests/api/request/test_caller_tokens.py` |
+| `brain/core/api/toolfield.py` | `brain/core/api/language/computed_fields.py` |
+| `brain/core/api/toolsession.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/toolsession_problems.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/toolsession_reads.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/txbound_test.py` | `brain/core/tests/api/request/test_open_transaction.py` |
+| `brain/core/api/walk_test.py` | `brain/core/tests/api/records/test_walk.py` |
+| `brain/core/api/whoami_space_test.py` | `brain/core/tests/api/records/test_whoami_space.py` |
+| `brain/core/api/worker.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/worker_foreach_test.py` | `brain/core/tests/api/runs/test_foreach_shares.py` |
+| `brain/core/api/worker_typeof_test.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/api/writerules.py` | `brain/core/api/records/write_rules.py` |
+| `brain/core/api/writerules_test.py` | `brain/core/tests/api/records/test_writerules.py` |
+| `brain/core/build-schema.sh` | `brain/core/sql/create-database.sh` |
 | `brain/core/check/README.md` | `brain/core/tests/runner/README.md` |
 | `brain/core/check/collect.py` | `brain/core/tests/runner/collect.py` |
 | `brain/core/check/root/README.md` | `brain/core/tests/runner/root/README.md` |
@@ -47,29 +249,334 @@ The 0.14 line on its way to 0.15, at commit `c277d139f`: its files had their fir
 | `brain/core/check/root/results` | left: a leftover of the Brain's earlier layout |
 | `brain/core/check/root/spikes/` | `brain/core/tests/runner/root/spikes/` |
 | `brain/core/check/root/stand` | `brain/core/tests/runner/root/stand` |
+| `brain/core/sql/01-roles.sql` | `brain/core/sql/` |
+| `brain/core/sql/02-ids.sql` | `brain/core/sql/` |
+| `brain/core/sql/03-tables.sql` | `brain/core/sql/` |
+| `brain/core/sql/04-closure.sql` | `brain/core/sql/` |
+| `brain/core/sql/05-access.sql` | `brain/core/sql/` |
+| `brain/core/sql/06-rules.sql` | `brain/core/sql/` |
+| `brain/core/sql/07-record.sql` | `brain/core/sql/` |
+| `brain/core/sql/08-walls.sql` | `brain/core/sql/` |
+| `brain/core/sql/09-gate.sql` | `brain/core/sql/work/limits.sql` |
+| `brain/core/sql/10-upkeep.sql` | `brain/core/sql/` |
+| `brain/core/sql/11-cgrant.sql` | `brain/core/sql/reading/index-collections.sql` |
+| `brain/core/sql/12-search.sql` | `brain/core/sql/` |
+| `brain/core/sql/13-erase.sql` | `brain/core/sql/` |
+| `brain/core/sql/14-join.sql` | `brain/core/sql/` |
+| `brain/core/sql/15-walk.sql` | `brain/core/sql/reading/neighbours.sql` |
+| `brain/core/sql/16-queue.sql` | `brain/core/sql/` |
+| `brain/core/sql/17-stream.sql` | `brain/core/sql/` |
+| `brain/core/sql/18-durable.sql` | `brain/core/sql/` |
+| `brain/core/sql/19-fact-tx.sql` | `brain/core/sql/` |
+| `brain/core/sql/20-tx-bounds.sql` | `brain/core/sql/` |
+| `brain/core/sql/21-b2-rules.sql` | `brain/core/sql/packages/kinds.sql` |
+| `brain/core/sql/22-queue-open.sql` | `brain/core/sql/` |
+| `brain/core/sql/23-own-ids.sql` | `brain/core/sql/` |
+| `brain/core/sql/24-consent-join.sql` | `brain/core/sql/` |
+| `brain/core/sql/25-authority.sql` | `brain/core/sql/` |
+| `brain/core/sql/26-provenance.sql` | `brain/core/sql/` |
+| `brain/core/sql/27-filing.sql` | `brain/core/sql/` |
+| `brain/core/sql/28-verify.sql` | `brain/core/sql/operating/report.sql` |
+| `brain/core/sql/29-changes.sql` | `brain/core/sql/` |
+| `brain/core/sql/30-cause.sql` | `brain/core/sql/` |
+| `brain/core/sql/31-run-visible.sql` | `brain/core/sql/` |
+| `brain/core/sql/32-public.sql` | `brain/core/sql/` |
+| `brain/core/sql/33-bounded.sql` | `brain/core/sql/` |
+| `brain/core/sql/34-confirm.sql` | `brain/core/sql/` |
+| `brain/core/sql/35-db-cpu.sql` | `brain/core/sql/` |
+| `brain/core/sql/36-sum.sql` | `brain/core/sql/` |
+| `brain/core/sql/37-space-keys.sql` | `brain/core/sql/` |
+| `brain/core/sql/38-own-linked.sql` | `brain/core/sql/` |
+| `brain/core/sql/39-node-links.sql` | `brain/core/sql/` |
+| `brain/core/sql/40-last-facts.sql` | `brain/core/sql/` |
+| `brain/core/sql/41-tool-changes.sql` | `brain/core/sql/` |
+| `brain/core/sql/42-tool-index.sql` | `brain/core/sql/` |
+| `brain/core/sql/43-page-path.sql` | `brain/core/sql/` |
+| `brain/core/sql/44-account-rights.sql` | `brain/core/sql/` |
+| `brain/core/sql/45-stream-top.sql` | `brain/core/sql/` |
+| `brain/core/sql/46-links.sql` | `brain/core/sql/` |
+| `brain/core/sql/47-find.sql` | `brain/core/sql/` |
+| `brain/core/sql/48-predicate.sql` | `brain/core/sql/` |
+| `brain/core/sql/49-request.sql` | `brain/core/sql/` |
+| `brain/core/sql/50-locks.sql` | `brain/core/sql/` |
+| `brain/core/sql/51-key-records.sql` | `brain/core/sql/` |
+| `brain/core/sql/52-shape-warn.sql` | `brain/core/sql/` |
+| `brain/core/sql/53-history.sql` | `brain/core/sql/` |
+| `brain/core/sql/54-worker-id.sql` | `brain/core/sql/work/worker.sql` |
+| `brain/core/sql/55-end.sql` | `brain/core/sql/reading/find.sql` |
+| `brain/core/sql/56-ended-holders.sql` | `brain/core/sql/` |
+| `brain/core/sql/57-link-life.sql` | `brain/core/sql/records/owners.sql` |
+| `brain/core/sql/58-restrict.sql` | `brain/core/sql/` |
+| `brain/core/sql/59-keep-landing.sql` | `brain/core/sql/` |
+| `brain/core/sql/60-tool-session.sql` | `brain/core/sql/records/erase.sql` |
+| `brain/core/sql/61-tool-removal.sql` | `brain/core/sql/` |
+| `brain/core/sql/62-erase-receipt.sql` | `brain/core/sql/` |
+| `brain/core/sql/63-operator-group.sql` | `brain/core/sql/` |
+| `brain/core/sql/64-declarations.sql` | `brain/core/sql/` |
+| `brain/core/sql/65-nodes-read.sql` | `brain/core/sql/` |
+| `brain/core/sql/66-job-lease.sql` | `brain/core/sql/` |
+| `brain/core/sql/67-lease-guard.sql` | `brain/core/sql/` |
+| `brain/core/sql/68-group-tools.sql` | `brain/core/sql/` |
+| `brain/core/sql/69-find-facts.sql` | `brain/core/sql/` |
+| `brain/core/sql/70-order-index.sql` | `brain/core/sql/reading/index-fields.sql` |
+| `brain/core/sql/71-account-in.sql` | `brain/core/sql/` |
+| `brain/core/sql/72-tally.sql` | `brain/core/sql/reading/count.sql` |
+| `brain/core/sql/73-claim-class.sql` | `brain/core/sql/` |
+| `brain/core/sql/74-release.sql` | `brain/core/sql/` |
+| `brain/core/sql/75-setup-end.sql` | `brain/core/sql/` |
+| `brain/core/sql/76-write-rules.sql` | `brain/core/sql/` |
+| `brain/core/sql/77-setup-land.sql` | `brain/core/sql/` |
+| `brain/core/sql/78-write-rule-lifts.sql` | `brain/core/sql/` |
+| `brain/core/sql/79-write-rule-declared.sql` | `brain/core/sql/packages/declarations.sql` |
+| `brain/core/sql/80-write-rules-enforce.sql` | `brain/core/sql/` |
+| `brain/core/sql/81-write-rule-yes.sql` | `brain/core/sql/` |
+| `brain/core/sql/82-landing-listed.sql` | `brain/core/sql/reading/links.sql` |
+| `brain/core/sql/83-write-rule-roles.sql` | `brain/core/sql/` |
+| `brain/core/sql/84-apply.sql` | `brain/core/sql/packages/apply.sql` |
+| `brain/core/sql/85-write-enforce-brake.sql` | `brain/core/sql/` |
+| `brain/core/sql/86-timing.sql` | `brain/core/sql/` |
+| `brain/core/sql/87-node-timing.sql` | `brain/core/sql/operating/timing.sql` |
+| `brain/core/sql/88-search-queue.sql` | `brain/core/sql/` |
+| `brain/core/sql/89-rule-broker.sql` | `brain/core/sql/` |
+| `brain/core/sql/90-search-drop.sql` | `brain/core/sql/` |
+| `brain/core/sql/93-sight-gone.sql` | `brain/core/sql/` |
+| `brain/core/sql/94-node-head.sql` | `brain/core/sql/` |
+| `brain/core/sql/95-head-walk.sql` | `brain/core/sql/` |
+| `brain/core/sql/96-audience.sql` | `brain/core/sql/` |
+| `brain/core/sql/97-reserved.sql` | `brain/core/sql/` |
+| `brain/core/sql/98-search-delta.sql` | `brain/core/sql/` |
+| `brain/core/state.sql` | `brain/core/sql/` |
+| `brain/core/tests/00_fixtures.py` | `brain/core/tests/loading/company.py` |
+| `brain/core/tests/01_closure.py` | `brain/core/tests/records/nesting.py` |
+| `brain/core/tests/02_rules.py` | `brain/core/tests/access/laws.py` |
+| `brain/core/tests/03_record.py` | `brain/core/tests/records/history.py` |
+| `brain/core/tests/04_access.py` | `brain/core/tests/access/who_sees.py` |
+| `brain/core/tests/05_gate.py` | `brain/core/tests/work/meters.py` |
+| `brain/core/tests/06_upkeep.py` | `brain/core/tests/records/nesting_repair.py` |
+| `brain/core/tests/07_speed.py` | `brain/core/tests/speed/people.py` |
+| `brain/core/tests/08_hostile.py` | `brain/core/tests/access/hostile.py` |
+| `brain/core/tests/10_derived.py` | `brain/core/tests/reading/indexes.py` |
+| `brain/core/tests/11_search.py` | `brain/core/tests/reading/search.py` |
+| `brain/core/tests/12_durable.py` | `brain/core/tests/access/saved.py` |
+| `brain/core/tests/13_queue.py` | `brain/core/tests/work/claims.py` |
+| `brain/core/tests/14_plan_skew.py` | `brain/core/tests/speed/one_large_box.py` |
+| `brain/core/tests/15_confirm.py` | `brain/core/tests/records/confirmed.py` |
+| `brain/core/tests/15_public.py` | `brain/core/tests/access/public.py` |
+| `brain/core/tests/15_sum.py` | `brain/core/tests/reading/sums.py` |
+| `brain/core/tests/16_space_keys.py` | `brain/core/tests/records/group_keys.py` |
+| `brain/core/tests/17_node_links.py` | `brain/core/tests/reading/links_of_a_record.py` |
+| `brain/core/tests/18_last_facts.py` | `brain/core/tests/reading/last_facts.py` |
+| `brain/core/tests/19_tool_changes.py` | `brain/core/tests/packages/tools_moved.py` |
+| `brain/core/tests/20_plan_budget.py` | `brain/core/tests/speed/plan_budget.py` |
+| `brain/core/tests/21_page_path.py` | `brain/core/tests/reading/page.py` |
+| `brain/core/tests/33_bounded.py` | `brain/core/tests/access/bounded.py` |
+| `brain/core/tests/35_account_rights.py` | `brain/core/tests/access/account_rights.py` |
+| `brain/core/tests/40_lc_f1_stranded.py` | left: tests this release does not carry |
+| `brain/core/tests/41_lc_f2_landing.py` | left: tests this release does not carry |
+| `brain/core/tests/42_lc_f3_records.py` | left: tests this release does not carry |
+| `brain/core/tests/43_lc_f4_creator.py` | left: tests this release does not carry |
+| `brain/core/tests/44_lc_f5_meter.py` | left: tests this release does not carry |
+| `brain/core/tests/45_lc_f8_operator.py` | `brain/core/tests/access/operator_erase.py` |
+| `brain/core/tests/46_lc_f9_hooks.py` | `brain/core/tests/records/erase_hooks.py` |
+| `brain/core/tests/47_lc_f11a_upgrade.py` | left: tests this release does not carry |
 | `brain/core/tests/47_lc_f11b_upgrade.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/tests/48_lc_f12a_expired.py` | `brain/core/tests/access/expired_grants.py` |
+| `brain/core/tests/48_lc_f12b_expired.py` | left: tests this release does not carry |
+| `brain/core/tests/49_lc_f13_by_key.py` | left: tests this release does not carry |
+| `brain/core/tests/50_lc_f14_tombstone.py` | left: tests this release does not carry |
+| `brain/core/tests/51_lc_f15_account_rights.py` | left: tests this release does not carry |
+| `brain/core/tests/52_lc_f17_lapse.py` | `brain/core/tests/access/lapse.py` |
+| `brain/core/tests/53_lc_f18_stream_gap.py` | left: tests this release does not carry |
+| `brain/core/tests/54_links.py` | `brain/core/tests/reading/links.py` |
+| `brain/core/tests/56_predicate.py` | `brain/core/tests/reading/conditions.py` |
+| `brain/core/tests/58_request.py` | `brain/core/tests/records/request_once.py` |
+| `brain/core/tests/59_locks.py` | `brain/core/tests/records/locks.py` |
+| `brain/core/tests/60_keys.py` | `brain/core/tests/records/keys.py` |
+| `brain/core/tests/61_shapes.py` | `brain/core/tests/packages/kinds.py` |
+| `brain/core/tests/62_history.py` | `brain/core/tests/records/earlier_body.py` |
+| `brain/core/tests/63_worker_id.py` | `brain/core/tests/work/worker.py` |
+| `brain/core/tests/64_end_lists.py` | `brain/core/tests/reading/ended_left_out.py` |
+| `brain/core/tests/65_ended.py` | `brain/core/tests/access/ended.py` |
+| `brain/core/tests/66_land_scan.py` | `brain/core/tests/packages/land_scan.py` |
+| `brain/core/tests/67_key_last.py` | `brain/core/tests/records/key_last.py` |
+| `brain/core/tests/68_keep_landing.py` | `brain/core/tests/records/keep_landing.py` |
+| `brain/core/tests/69_keep_refusal.py` | `brain/core/tests/records/keep_refusal.py` |
+| `brain/core/tests/70_owner_sight.py` | `brain/core/tests/records/owner_sight.py` |
+| `brain/core/tests/71_tool_session.py` | `brain/core/tests/work/agent_session.py` |
+| `brain/core/tests/72_tool_removal.py` | `brain/core/tests/packages/tool_removal.py` |
+| `brain/core/tests/74_operator_group.py` | `brain/core/tests/access/operator_group.py` |
+| `brain/core/tests/75_declarations.py` | `brain/core/tests/packages/declarations.py` |
 | `brain/core/tests/76_declaration_diff.py` | left: a leftover of the Brain's earlier layout |
+| `brain/core/tests/78_install_landing.py` | `brain/core/tests/packages/install_landing.py` |
+| `brain/core/tests/79_job_lease.py` | `brain/core/tests/work/job_lease.py` |
+| `brain/core/tests/79_nodes_read.py` | `brain/core/tests/reading/many_records.py` |
+| `brain/core/tests/79_setup_conformance.py` | `brain/core/tests/packages/setup_conformance.py` |
+| `brain/core/tests/80_find_sorted.py` | `brain/core/tests/reading/find_sorted.py` |
+| `brain/core/tests/80_lease_guard.py` | `brain/core/tests/work/lease_guard.py` |
+| `brain/core/tests/81_group_tools.py` | `brain/core/tests/packages/operator_tools.py` |
+| `brain/core/tests/82_find_where.py` | `brain/core/tests/reading/find_where.py` |
+| `brain/core/tests/83_key_sweep.py` | `brain/core/tests/speed/group_key.py` |
+| `brain/core/tests/84_land_one_read.py` | `brain/core/tests/packages/land_one_read.py` |
+| `brain/core/tests/85_own_record_erase.py` | `brain/core/tests/records/erase_own_service.py` |
+| `brain/core/tests/86_find_facts.py` | `brain/core/tests/reading/find_facts.py` |
+| `brain/core/tests/87_order_index.py` | `brain/core/tests/reading/order_index.py` |
+| `brain/core/tests/88_find_eq.py` | `brain/core/tests/reading/find_one_of.py` |
+| `brain/core/tests/89_account_in.py` | `brain/core/tests/access/account_in.py` |
+| `brain/core/tests/89_isolation.py` | `brain/core/tests/access/isolation.py` |
+| `brain/core/tests/91_kind_probe.py` | `brain/core/tests/reading/kind_probe.py` |
+| `brain/core/tests/95_setup_runs.py` | `brain/core/tests/work/setup_runs.py` |
+| `brain/core/tests/96_operator_role.py` | `brain/core/tests/access/operator_role.py` |
+| `brain/core/tests/97_claim_order.py` | `brain/core/tests/work/claim_order.py` |
+| `brain/core/tests/98_release.py` | `brain/core/tests/work/release.py` |
+| `brain/core/tests/99_apply_adopt.py` | `brain/core/tests/packages/adopt.py` |
+| `brain/core/tests/99_setup_end.py` | `brain/core/tests/packages/setup_end.py` |
+| `brain/core/tests/99_setup_land.py` | `brain/core/tests/packages/setup_land.py` |
+| `brain/core/tests/99_write_rule_declared.py` | `brain/core/tests/access/rules_declared.py` |
+| `brain/core/tests/99_write_rule_lifts.py` | `brain/core/tests/access/rules_lifts.py` |
+| `brain/core/tests/99_write_rules.py` | `brain/core/tests/access/rules_shadow.py` |
+| `brain/core/tests/listen_standin.py` | `brain/core/tests/api/listen_standin.py` |
+| `brain/core/tests/mcp/account_fill_test.py` | `brain/core/tests/api/tools/test_account_fill.py` |
+| `brain/core/tests/mcp/input_max_test.py` | `brain/core/tests/api/tools/test_input_max.py` |
+| `brain/core/tests/mcp/keyed_create_test.py` | `brain/core/tests/api/tools/test_keyed_create.py` |
+| `brain/core/tests/mcp/lease_inbox_test.py` | `brain/core/tests/api/tools/test_lease_inbox.py` |
+| `brain/core/tests/mcp/mcp_open_test.py` | `brain/core/tests/api/mcp/test_mcp_open.py` |
+| `brain/core/tests/mcp/own_fill_test.py` | `brain/core/tests/api/tools/test_own_fill.py` |
+| `brain/core/tests/mcp/tool_door_test.py` | `brain/core/tests/api/tools/test_tool_door.py` |
+| `brain/core/tests/mcp/tool_field_test.py` | `brain/core/tests/api/tools/test_tool_field.py` |
+| `brain/core/tests/mcp/tool_ops_test.py` | `brain/core/tests/api/tools/test_tool_ops.py` |
+| `brain/core/tests/mcp/toolsession_test.py` | `brain/core/tests/api/tools/test_session.py` |
+| `brain/core/tests/states/load_key_test.py` | `brain/core/tests/api/runs/test_load_key.py` |
+| `brain/core/tests/states/prefilter_fire_test.py` | `brain/core/tests/api/runs/test_prefilter_fire.py` |
+| `brain/core/tests/states/release_claims_test.py` | `brain/core/tests/api/runs/test_release_claims.py` |
+| `brain/core/tests/states/runner_share_test.py` | `brain/core/tests/api/runs/test_runner_share.py` |
+| `brain/core/tests/states/sight_bound_test.py` | `brain/core/tests/api/runs/test_sight_bound.py` |
+| `brain/core/tests/states/worker_account_slot_test.py` | `brain/core/tests/api/runs/test_account_slot.py` |
+| `brain/core/tests/states/worker_account_test.py` | `brain/core/tests/api/runs/test_account.py` |
+| `brain/core/tests/states/worker_calendar_test.py` | `brain/core/tests/api/runs/test_calendar.py` |
+| `brain/core/tests/states/worker_chain_test.py` | `brain/core/tests/api/runs/test_chain.py` |
+| `brain/core/tests/states/worker_empty_tick_test.py` | `brain/core/tests/api/runs/test_empty_tick.py` |
+| `brain/core/tests/states/worker_fanout_test.py` | `brain/core/tests/api/runs/test_fanout.py` |
+| `brain/core/tests/states/worker_foreach_grant_test.py` | `brain/core/tests/api/runs/test_foreach_grant.py` |
+| `brain/core/tests/states/worker_grant_test.py` | `brain/core/tests/api/runs/test_grant.py` |
+| `brain/core/tests/states/worker_hold_test.py` | `brain/core/tests/api/runs/test_hold.py` |
+| `brain/core/tests/states/worker_identity_test.py` | `brain/core/tests/api/runs/test_identity.py` |
+| `brain/core/tests/states/worker_idle_test.py` | `brain/core/tests/api/runs/test_idle.py` |
+| `brain/core/tests/states/worker_outcome_test.py` | `brain/core/tests/api/runs/test_outcome.py` |
+| `brain/core/tests/states/worker_own_identity_test.py` | `brain/core/tests/api/runs/test_own_identity.py` |
+| `brain/core/tests/states/worker_priority_test.py` | `brain/core/tests/api/runs/test_priority.py` |
+| `brain/core/tests/states/worker_reduce_test.py` | `brain/core/tests/api/runs/test_reduce.py` |
+| `brain/core/tests/states/worker_restart_test.py` | `brain/core/tests/api/runs/test_restart.py` |
+| `brain/core/tests/states/worker_resume_test.py` | `brain/core/tests/api/runs/test_resume.py` |
+| `brain/core/tests/states/worker_runners_test.py` | `brain/core/tests/api/runs/test_runners.py` |
+| `brain/core/tests/states/worker_schedule_test.py` | `brain/core/tests/api/runs/test_schedule.py` |
+| `brain/core/tests/states/worker_sealed_test.py` | `brain/core/tests/api/runs/test_sealed.py` |
+| `brain/core/tests/states/worker_seen_test.py` | `brain/core/tests/api/runs/test_seen.py` |
+| `brain/core/tests/states/worker_shared_test.py` | `brain/core/tests/api/runs/test_shared.py` |
+| `brain/core/tests/states/worker_source_test.py` | `brain/core/tests/api/runs/test_source.py` |
+| `brain/core/tests/states/worker_wrote_test.py` | `brain/core/tests/api/runs/test_wrote.py` |
+| `brain/core/tests/unit_one_clock_test.py` | `brain/core/tests/api/language/test_one_clock.py` |
+| `brain/core/tests/unit_ops_seam_a_test.py` | `brain/core/tests/api/language/test_ops_seam_a.py` |
+| `brain/core/tests/unit_ops_time_test.py` | `brain/core/tests/api/language/test_ops_time.py` |
+| `brain/core/tests/unit_value_multiplied_test.py` | `brain/core/tests/api/language/test_value_multiplied.py` |
+| `brain/core/tests/unit_value_op_tree_test.py` | `brain/core/tests/api/language/test_value_op_tree.py` |
+| `brain/core/tests/unit_when_op_tree_test.py` | `brain/core/tests/api/language/test_when_op_tree.py` |
+| `brain/core/tests/unit_worker_wake_test.py` | `brain/core/tests/api/runs/test_worker_wake.py` |
+| `brain/installer/pkg/access_plan.py` | left: a leftover of the Brain's earlier layout |
+| `brain/installer/pkg/automations.py` | `brain/installer/pkg/words/automation.py` |
+| `brain/installer/pkg/catalog.py` | `brain/installer/pkg/words/catalog.py` |
+| `brain/installer/pkg/census.py` | left: a leftover of the Brain's earlier layout |
+| `brain/installer/pkg/compare.py` | left: a leftover of the Brain's earlier layout |
+| `brain/installer/pkg/compiler.py` | `brain/installer/pkg/release/release.py` |
+| `brain/installer/pkg/components.py` | `brain/installer/pkg/words/screen.py` |
+| `brain/installer/pkg/connections.py` | `brain/installer/pkg/words/connection.py` |
+| `brain/installer/pkg/contributions.py` | `brain/installer/pkg/words/extension.py` |
+| `brain/installer/pkg/declarations.py` | `brain/installer/pkg/read/modules.py` |
+| `brain/installer/pkg/disk.py` | `brain/installer/pkg/read/folders.py` |
+| `brain/installer/pkg/fits.py` | left: a leftover of the Brain's earlier layout |
+| `brain/installer/pkg/flows.py` | `brain/installer/pkg/words/flow.py` |
+| `brain/installer/pkg/hot.py` | left: a leftover of the Brain's earlier layout |
+| `brain/installer/pkg/identity_access.py` | left: a leftover of the Brain's earlier layout |
+| `brain/installer/pkg/install.py` | left: a leftover of the Brain's earlier layout |
 | `brain/installer/pkg/licence.py` | left: an unused licence check, and tests of packages this repository does not hold |
+| `brain/installer/pkg/livecore.py` | left: a leftover of the Brain's earlier layout |
+| `brain/installer/pkg/load.py` | `brain/installer/pkg/read/package.py` |
+| `brain/installer/pkg/people_match.py` | left: a leftover of the Brain's earlier layout |
+| `brain/installer/pkg/pins.py` | `brain/installer/pkg/outside_list.py` |
+| `brain/installer/pkg/plancache.py` | left: a leftover of the Brain's earlier layout |
+| `brain/installer/pkg/prepare_fd.py` | left: a leftover of the Brain's earlier layout |
+| `brain/installer/pkg/refs.py` | `brain/installer/pkg/release/refs.py` |
+| `brain/installer/pkg/seededread.py` | `brain/installer/pkg/read/values.py` |
+| `brain/installer/pkg/templates.py` | `brain/installer/pkg/read/templates.py` |
 | `brain/installer/pkg/tests/account_company_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
+| `brain/installer/pkg/tests/account_new_cap_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
 | `brain/installer/pkg/tests/account_page_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
 | `brain/installer/pkg/tests/account_weeks_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
 | `brain/installer/pkg/tests/action_owner_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
+| `brain/installer/pkg/tests/apply_adopt_words_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
+| `brain/installer/pkg/tests/automations_holder_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
+| `brain/installer/pkg/tests/batch_transport_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
+| `brain/installer/pkg/tests/brain_lock_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
 | `brain/installer/pkg/tests/brief_private_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
 | `brain/installer/pkg/tests/calendar_bot_join_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
 | `brain/installer/pkg/tests/calendar_port_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
 | `brain/installer/pkg/tests/call_names_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
 | `brain/installer/pkg/tests/call_participants_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
+| `brain/installer/pkg/tests/chunk_fallback_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
+| `brain/installer/pkg/tests/closed_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
+| `brain/installer/pkg/tests/compare_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
+| `brain/installer/pkg/tests/fastplan_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
+| `brain/installer/pkg/tests/fits_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
+| `brain/installer/pkg/tests/held_kinds_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
+| `brain/installer/pkg/tests/holds_change_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
+| `brain/installer/pkg/tests/hot_install_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
+| `brain/installer/pkg/tests/identity_access_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
+| `brain/installer/pkg/tests/install_after_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
+| `brain/installer/pkg/tests/install_retires_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
 | `brain/installer/pkg/tests/licence_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
+| `brain/installer/pkg/tests/livecore_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
+| `brain/installer/pkg/tests/packages/1_feed/` | `brain/installer/pkg/tests/packages/feed/` |
+| `brain/installer/pkg/tests/packages/2_sample/` | `brain/installer/pkg/tests/packages/sample/` |
+| `brain/installer/pkg/tests/patch_capture_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
 | `brain/installer/pkg/tests/people_linked_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
+| `brain/installer/pkg/tests/plan_reads_thin_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
 | `brain/installer/pkg/tests/practice_stale_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
+| `brain/installer/pkg/tests/prepare_fd_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
 | `brain/installer/pkg/tests/private_actions_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
+| `brain/installer/pkg/tests/read_counts_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
+| `brain/installer/pkg/tests/release_delta_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
+| `brain/installer/pkg/tests/steps_limit_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
 | `brain/installer/pkg/tests/support_list_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
 | `brain/installer/pkg/tests/support_question_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
 | `brain/installer/pkg/tests/sweep_bots_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
+| `brain/installer/pkg/tests/unreconciled_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
 | `brain/installer/pkg/tests/user_jobs_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
+| `brain/installer/pkg/tests/whole_prefetch_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
+| `brain/installer/pkg/tests/wire_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
+| `brain/installer/pkg/tests/workers_env_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
+| `brain/installer/pkg/tests/write_rule_widens_test.py` | left: an unused licence check, and tests of packages this repository does not hold |
+| `brain/installer/pkg/tools.py` | `brain/installer/pkg/words/tool.py` |
+| `brain/installer/pkg/view.py` | `brain/installer/pkg/words/view.py` |
+| `brain/installer/pkg/viewread.py` | `brain/installer/doubles/page_reader.py` |
+| `brain/installer/pkg/wire.py` | left: a leftover of the Brain's earlier layout |
 | `brain/schema.seal.json` | `brain/shared/checks/seals/schema.seal.json` |
 | `brain/shared/checks` | `brain/shared/checks/check` |
+| `brain/shared/contracts/automation.v1/golden/accept-08-the-state-sweep-on-each-card-change.json` | left: a leftover of the Brain's earlier layout |
+| `brain/shared/contracts/automation.v1/golden/accept-09-the-eta-recorder-every-15-minutes-over-a-sprint.json` | left: a leftover of the Brain's earlier layout |
+| `brain/shared/contracts/automation.v1/golden/refuse-17-a-sweep-with-no-queue.json` | left: a leftover of the Brain's earlier layout |
+| `brain/shared/contracts/automation.v1/golden/refuse-18-a-sweep-with-a-rule-of-its-own.json` | left: a leftover of the Brain's earlier layout |
+| `brain/shared/contracts/automation.v1/golden/refuse-19-a-sweep-that-names-no-type.json` | left: a leftover of the Brain's earlier layout |
+| `brain/shared/contracts/brain-edge.v1/` | left: a leftover of the Brain's earlier layout |
+| `brain/shared/contracts/credential-broker.v1/README.md` | `broker/contracts/credential-broker.v1/README.md` |
+| `brain/shared/contracts/credential-broker.v1/assertion.py` | `broker/vexa_broker/door/assertion.py` |
+| `brain/shared/contracts/credential-broker.v1/credential-broker.schema.json` | `broker/contracts/credential-broker.v1/credential-broker.schema.json` |
+| `brain/shared/contracts/credential-broker.v1/golden/` | `broker/contracts/credential-broker.v1/golden/` |
+| `brain/shared/contracts/credential-broker.v1/validate.mjs` | `broker/contracts/credential-broker.v1/validate.mjs` |
+| `brain/shared/contracts/held-connections.v1/` | `broker/contracts/held-connections.v1/` |
+| `brain/shared/contracts/sql.v1/golden/refuse-05-a-file-number-below-one.json` | `brain/shared/contracts/sql.v1/golden/refuse-05-a-file-that-is-not-one-of-core-sql.json` |
+| `brain/shared/deploy/Dockerfile` | `brain/core/Dockerfile` |
 | `brain/shared/deploy/SCHEMA_PENDING` | left: a leftover of the Brain's earlier layout |
+| `brain/shared/deploy/SCHEMA_SEQ` | `brain/core/sql/steps/ledger` |
+| `brain/shared/deploy/SCHEMA_SQL` | `brain/core/sql/steps/ledger` |
 | `brain/shared/deploy/bin/README.md` | `brain/shared/deploy/run/README.md` |
 | `brain/shared/deploy/bin/codegate` | `brain/shared/checks/gates/codegate` |
 | `brain/shared/deploy/bin/contractcode` | `brain/shared/checks/gates/contractcode` |
@@ -80,36 +587,166 @@ The 0.14 line on its way to 0.15, at commit `c277d139f`: its files had their fir
 | `brain/shared/deploy/bin/loadloop.py` | `brain/shared/deploy/proofs/loadloop.py` |
 | `brain/shared/deploy/bin/migrate` | `brain/shared/deploy/run/migrate` |
 | `brain/shared/deploy/bin/nightly` | `brain/shared/checks/nightly` |
-| `brain/shared/deploy/bin/number-step` | `brain/shared/deploy/run/number-step` |
+| `brain/shared/deploy/bin/number-step` | `brain/core/sql/steps/new-step` |
 | `brain/shared/deploy/bin/pkgkeys` | `brain/shared/checks/gates/pkgkeys` |
 | `brain/shared/deploy/bin/quality` | `brain/shared/checks/gates/quality` |
 | `brain/shared/deploy/bin/redrule` | `brain/shared/checks/gates/redrule` |
-| `brain/shared/deploy/bin/schemadigest` | `brain/shared/checks/gates/schemadigest` |
+| `brain/shared/deploy/bin/schemadigest` | `brain/shared/checks/gates/schema.py` |
 | `brain/shared/deploy/bin/seal` | `brain/shared/checks/gates/seal` |
-| `brain/shared/deploy/bin/sqlguard` | `brain/shared/checks/gates/sqlguard` |
+| `brain/shared/deploy/bin/sqlguard` | `brain/shared/checks/gates/schema_steps.sh` |
 | `brain/shared/deploy/bin/verify` | `brain/shared/deploy/run/verify` |
-| `brain/shared/deploy/capcheck.py` | `brain/shared/deploy/proofs/capcheck.py` |
+| `brain/shared/deploy/capcheck.py` | `brain/shared/deploy/proofs/capacity.py` |
 | `brain/shared/deploy/chart/` | `brain/shared/deploy/helm/charts/brain/` |
 | `brain/shared/deploy/connstandcheck.sh` | `brain/shared/deploy/proofs/connstandcheck.sh` |
 | `brain/shared/deploy/edge/` | `brain/edge/` |
 | `brain/shared/deploy/imagecheck.sh` | `brain/shared/deploy/proofs/imagecheck.sh` |
+| `brain/shared/deploy/migrations/.keep` | `brain/core/sql/steps/.keep` |
+| `brain/shared/deploy/migrations/10.sql` | `brain/core/sql/steps/10.sql` |
+| `brain/shared/deploy/migrations/100.sql` | `brain/core/sql/steps/100.sql` |
+| `brain/shared/deploy/migrations/101.sql` | `brain/core/sql/steps/101.sql` |
+| `brain/shared/deploy/migrations/102.sql` | `brain/core/sql/steps/102.sql` |
+| `brain/shared/deploy/migrations/103.sql` | `brain/core/sql/steps/103.sql` |
+| `brain/shared/deploy/migrations/104.sql` | `brain/core/sql/steps/104.sql` |
+| `brain/shared/deploy/migrations/105.sql` | `brain/core/sql/steps/105.sql` |
+| `brain/shared/deploy/migrations/106.sql` | `brain/core/sql/steps/106.sql` |
+| `brain/shared/deploy/migrations/107.sql` | `brain/core/sql/steps/107.sql` |
+| `brain/shared/deploy/migrations/108.sql` | `brain/core/sql/steps/108.sql` |
+| `brain/shared/deploy/migrations/109.sql` | `brain/core/sql/steps/109.sql` |
+| `brain/shared/deploy/migrations/11.sql` | `brain/core/sql/steps/11.sql` |
+| `brain/shared/deploy/migrations/110.sql` | `brain/core/sql/steps/110.sql` |
+| `brain/shared/deploy/migrations/111.sql` | `brain/core/sql/steps/111.sql` |
+| `brain/shared/deploy/migrations/112.sql` | `brain/core/sql/steps/112.sql` |
+| `brain/shared/deploy/migrations/113.sql` | `brain/core/sql/steps/113.sql` |
+| `brain/shared/deploy/migrations/114.sql` | `brain/core/sql/steps/114.sql` |
+| `brain/shared/deploy/migrations/115.sql` | `brain/core/sql/steps/115.sql` |
+| `brain/shared/deploy/migrations/12.sql` | `brain/core/sql/steps/12.sql` |
+| `brain/shared/deploy/migrations/13.sql` | `brain/core/sql/steps/13.sql` |
+| `brain/shared/deploy/migrations/14.sql` | `brain/core/sql/steps/14.sql` |
+| `brain/shared/deploy/migrations/15.sql` | `brain/core/sql/steps/15.sql` |
+| `brain/shared/deploy/migrations/16.sql` | `brain/core/sql/steps/16.sql` |
+| `brain/shared/deploy/migrations/17.sql` | `brain/core/sql/steps/17.sql` |
+| `brain/shared/deploy/migrations/18.sql` | `brain/core/sql/steps/18.sql` |
+| `brain/shared/deploy/migrations/19.sql` | `brain/core/sql/steps/19.sql` |
+| `brain/shared/deploy/migrations/2.sql` | `brain/core/sql/steps/2.sql` |
+| `brain/shared/deploy/migrations/20.sql` | `brain/core/sql/steps/20.sql` |
+| `brain/shared/deploy/migrations/21.sql` | `brain/core/sql/steps/21.sql` |
+| `brain/shared/deploy/migrations/22.sql` | `brain/core/sql/steps/22.sql` |
+| `brain/shared/deploy/migrations/23.sql` | `brain/core/sql/steps/23.sql` |
+| `brain/shared/deploy/migrations/24.sql` | `brain/core/sql/steps/24.sql` |
+| `brain/shared/deploy/migrations/25.sql` | `brain/core/sql/steps/25.sql` |
+| `brain/shared/deploy/migrations/26.sql` | `brain/core/sql/steps/26.sql` |
+| `brain/shared/deploy/migrations/27.sql` | `brain/core/sql/steps/27.sql` |
+| `brain/shared/deploy/migrations/28.sql` | `brain/core/sql/steps/28.sql` |
+| `brain/shared/deploy/migrations/29.sql` | `brain/core/sql/steps/29.sql` |
+| `brain/shared/deploy/migrations/3.sql` | `brain/core/sql/steps/3.sql` |
+| `brain/shared/deploy/migrations/30.sql` | `brain/core/sql/steps/30.sql` |
+| `brain/shared/deploy/migrations/31.sql` | `brain/core/sql/steps/31.sql` |
+| `brain/shared/deploy/migrations/32.sql` | `brain/core/sql/steps/32.sql` |
+| `brain/shared/deploy/migrations/33.sql` | `brain/core/sql/steps/33.sql` |
+| `brain/shared/deploy/migrations/34.sql` | `brain/core/sql/steps/34.sql` |
+| `brain/shared/deploy/migrations/35.sql` | `brain/core/sql/steps/35.sql` |
+| `brain/shared/deploy/migrations/36.sql` | `brain/core/sql/steps/36.sql` |
+| `brain/shared/deploy/migrations/37.sql` | `brain/core/sql/steps/37.sql` |
+| `brain/shared/deploy/migrations/38.sql` | `brain/core/sql/steps/38.sql` |
+| `brain/shared/deploy/migrations/39.sql` | `brain/core/sql/steps/39.sql` |
+| `brain/shared/deploy/migrations/4.sql` | `brain/core/sql/steps/4.sql` |
+| `brain/shared/deploy/migrations/40.sql` | `brain/core/sql/steps/40.sql` |
+| `brain/shared/deploy/migrations/41.sql` | `brain/core/sql/steps/41.sql` |
+| `brain/shared/deploy/migrations/42.sql` | `brain/core/sql/steps/42.sql` |
+| `brain/shared/deploy/migrations/43.sql` | `brain/core/sql/steps/43.sql` |
+| `brain/shared/deploy/migrations/44.sql` | `brain/core/sql/steps/44.sql` |
+| `brain/shared/deploy/migrations/45.sql` | `brain/core/sql/steps/45.sql` |
+| `brain/shared/deploy/migrations/46.sql` | `brain/core/sql/steps/46.sql` |
+| `brain/shared/deploy/migrations/47.sql` | `brain/core/sql/steps/47.sql` |
+| `brain/shared/deploy/migrations/48.sql` | `brain/core/sql/steps/48.sql` |
+| `brain/shared/deploy/migrations/49.sql` | `brain/core/sql/steps/49.sql` |
+| `brain/shared/deploy/migrations/5.sql` | `brain/core/sql/steps/5.sql` |
+| `brain/shared/deploy/migrations/50.sql` | `brain/core/sql/steps/50.sql` |
+| `brain/shared/deploy/migrations/51.sql` | `brain/core/sql/steps/51.sql` |
+| `brain/shared/deploy/migrations/52.sql` | `brain/core/sql/steps/52.sql` |
+| `brain/shared/deploy/migrations/53.sql` | `brain/core/sql/steps/53.sql` |
+| `brain/shared/deploy/migrations/54.sql` | `brain/core/sql/steps/54.sql` |
+| `brain/shared/deploy/migrations/55.sql` | `brain/core/sql/steps/55.sql` |
+| `brain/shared/deploy/migrations/56.sql` | `brain/core/sql/steps/56.sql` |
+| `brain/shared/deploy/migrations/57.sql` | `brain/core/sql/steps/57.sql` |
+| `brain/shared/deploy/migrations/58.sql` | `brain/core/sql/steps/58.sql` |
+| `brain/shared/deploy/migrations/59.sql` | `brain/core/sql/steps/59.sql` |
+| `brain/shared/deploy/migrations/6.sql` | `brain/core/sql/steps/6.sql` |
+| `brain/shared/deploy/migrations/60.sql` | `brain/core/sql/steps/60.sql` |
+| `brain/shared/deploy/migrations/61.sql` | `brain/core/sql/steps/61.sql` |
+| `brain/shared/deploy/migrations/62.sql` | `brain/core/sql/steps/62.sql` |
+| `brain/shared/deploy/migrations/63.sql` | `brain/core/sql/steps/63.sql` |
+| `brain/shared/deploy/migrations/64.sql` | `brain/core/sql/steps/64.sql` |
+| `brain/shared/deploy/migrations/65.sql` | `brain/core/sql/steps/65.sql` |
+| `brain/shared/deploy/migrations/66.sql` | `brain/core/sql/steps/66.sql` |
+| `brain/shared/deploy/migrations/67.sql` | `brain/core/sql/steps/67.sql` |
+| `brain/shared/deploy/migrations/68.sql` | `brain/core/sql/steps/68.sql` |
+| `brain/shared/deploy/migrations/69.sql` | `brain/core/sql/steps/69.sql` |
+| `brain/shared/deploy/migrations/7.sql` | `brain/core/sql/steps/7.sql` |
+| `brain/shared/deploy/migrations/70.sql` | `brain/core/sql/steps/70.sql` |
+| `brain/shared/deploy/migrations/71.sql` | `brain/core/sql/steps/71.sql` |
+| `brain/shared/deploy/migrations/71.undo.sql` | `brain/core/sql/steps/71.undo.sql` |
+| `brain/shared/deploy/migrations/72.sql` | `brain/core/sql/steps/72.sql` |
+| `brain/shared/deploy/migrations/73.sql` | `brain/core/sql/steps/73.sql` |
+| `brain/shared/deploy/migrations/74.sql` | `brain/core/sql/steps/74.sql` |
+| `brain/shared/deploy/migrations/75.sql` | `brain/core/sql/steps/75.sql` |
+| `brain/shared/deploy/migrations/76.sql` | `brain/core/sql/steps/76.sql` |
+| `brain/shared/deploy/migrations/77.sql` | `brain/core/sql/steps/77.sql` |
+| `brain/shared/deploy/migrations/78.sql` | `brain/core/sql/steps/78.sql` |
+| `brain/shared/deploy/migrations/79.sql` | `brain/core/sql/steps/79.sql` |
+| `brain/shared/deploy/migrations/8.sql` | `brain/core/sql/steps/8.sql` |
+| `brain/shared/deploy/migrations/80.sql` | `brain/core/sql/steps/80.sql` |
+| `brain/shared/deploy/migrations/81.sql` | `brain/core/sql/steps/81.sql` |
+| `brain/shared/deploy/migrations/82.sql` | `brain/core/sql/steps/82.sql` |
+| `brain/shared/deploy/migrations/83.sql` | `brain/core/sql/steps/83.sql` |
+| `brain/shared/deploy/migrations/84.sql` | `brain/core/sql/steps/84.sql` |
+| `brain/shared/deploy/migrations/85.sql` | `brain/core/sql/steps/85.sql` |
+| `brain/shared/deploy/migrations/86.sql` | `brain/core/sql/steps/86.sql` |
+| `brain/shared/deploy/migrations/87.sql` | `brain/core/sql/steps/87.sql` |
+| `brain/shared/deploy/migrations/88.sql` | `brain/core/sql/steps/88.sql` |
+| `brain/shared/deploy/migrations/89.sql` | `brain/core/sql/steps/89.sql` |
+| `brain/shared/deploy/migrations/9.sql` | `brain/core/sql/steps/9.sql` |
+| `brain/shared/deploy/migrations/90.sql` | `brain/core/sql/steps/90.sql` |
+| `brain/shared/deploy/migrations/91.sql` | `brain/core/sql/steps/91.sql` |
+| `brain/shared/deploy/migrations/92.sql` | `brain/core/sql/steps/92.sql` |
+| `brain/shared/deploy/migrations/93.sql` | `brain/core/sql/steps/93.sql` |
+| `brain/shared/deploy/migrations/94.sql` | `brain/core/sql/steps/94.sql` |
+| `brain/shared/deploy/migrations/95.sql` | `brain/core/sql/steps/95.sql` |
+| `brain/shared/deploy/migrations/96.sql` | `brain/core/sql/steps/96.sql` |
+| `brain/shared/deploy/migrations/97.sql` | `brain/core/sql/steps/97.sql` |
+| `brain/shared/deploy/migrations/98.sql` | `brain/core/sql/steps/98.sql` |
+| `brain/shared/deploy/migrations/99.sql` | `brain/core/sql/steps/99.sql` |
+| `brain/shared/deploy/migrations/README.md` | left: a leftover of the Brain's earlier layout |
+| `brain/shared/deploy/migrations/parked/README.md` | `brain/core/sql/steps/parked/README.md` |
+| `brain/shared/deploy/migrations/parked/order-index-fill.sql` | left: a leftover of the Brain's earlier layout |
 | `brain/shared/deploy/nsucheck.sh` | `brain/shared/deploy/proofs/nsucheck.sh` |
 | `brain/shared/deploy/ops.sh` | `brain/shared/deploy/proofs/ops.sh` |
-| `brain/shared/deploy/pending-step.sql` | `brain/shared/deploy/migrations/118.sql` |
-| `brain/shared/deploy/pitrproof.sh` | `brain/shared/deploy/proofs/pitrproof.sh` |
+| `brain/shared/deploy/pending-step.sql` | `brain/core/sql/steps/118.sql` |
+| `brain/shared/deploy/pitrproof.sh` | `brain/shared/deploy/proofs/recovery.sh` |
 | `brain/shared/deploy/plantproof.sh` | `brain/shared/deploy/proofs/plantproof.sh` |
 | `brain/shared/deploy/postgres-local.yaml` | `brain/shared/deploy/proofs/postgres-local.yaml` |
 | `brain/shared/deploy/presscheck.sh` | `brain/shared/deploy/proofs/presscheck.sh` |
-| `brain/shared/deploy/prove.sh` | `brain/shared/deploy/proofs/prove.sh` |
-| `brain/shared/deploy/quality.txt` | `brain/shared/checks/quality.txt` |
+| `brain/shared/deploy/prove.sh` | `brain/shared/deploy/proofs/chart.sh` |
+| `brain/shared/deploy/quality.txt` | `brain/shared/checks/settings/quality.txt` |
 | `brain/shared/deploy/seal/README.md` | `brain/shared/checks/seals/README.md` |
-| `brain/shared/deploy/seal/coremin.json` | `brain/shared/checks/seals/coremin.json` |
+| `brain/shared/deploy/seal/coremin.json` | `brain/shared/checks/settings/coremin.json` |
 | `brain/shared/deploy/seal/goldens.py` | `brain/shared/checks/gates/goldens.py` |
-| `brain/shared/deploy/seal/quality.json` | `brain/shared/checks/seals/quality.json` |
-| `brain/shared/deploy/seal/red.json` | `brain/shared/checks/seals/red.json` |
+| `brain/shared/deploy/seal/quality.json` | `brain/shared/checks/settings/quality.json` |
+| `brain/shared/deploy/seal/red.json` | `brain/shared/checks/settings/red.json` |
 | `brain/shared/deploy/seal/words.json` | `brain/shared/checks/seals/words.json` |
-| `brain/shared/deploy/test/` | `brain/shared/deploy/proofs/test/` |
-| `brain/shared/deploy/upgradeproof.sh` | `brain/shared/deploy/proofs/upgradeproof.sh` |
+| `brain/shared/deploy/test/README.md` | `brain/shared/deploy/proofs/test/README.md` |
+| `brain/shared/deploy/test/account_worker_test.py` | `brain/shared/deploy/proofs/test/account_worker_test.py` |
+| `brain/shared/deploy/test/brokerconn_stand_test.py` | `brain/shared/deploy/proofs/test/brokerconn_stand_test.py` |
+| `brain/shared/deploy/test/limits_lockout_test.py` | `brain/shared/deploy/proofs/test/limits_lockout_test.py` |
+| `brain/shared/deploy/test/migrations/` | left: a leftover of the Brain's earlier layout |
+| `brain/shared/deploy/test/pending_step_test.sh` | left: a leftover of the Brain's earlier layout |
+| `brain/shared/deploy/test/press_stand_test.py` | `brain/shared/deploy/proofs/test/press_stand_test.py` |
+| `brain/shared/deploy/test/pressbroker.py` | `brain/shared/deploy/proofs/test/pressbroker.py` |
+| `brain/shared/deploy/test/stubbroker.py` | `brain/shared/deploy/proofs/test/stubbroker.py` |
+| `brain/shared/deploy/test/worker_identity_copy_test.py` | `brain/shared/deploy/proofs/test/worker_identity_copy_test.py` |
+| `brain/shared/deploy/test/worker_identity_stand_test.py` | `brain/shared/deploy/proofs/test/worker_identity_stand_test.py` |
+| `brain/shared/deploy/test/worker_test.py` | `brain/shared/deploy/proofs/test/worker_test.py` |
+| `brain/shared/deploy/upgradeproof.sh` | `brain/shared/deploy/proofs/upgrade.sh` |
 | `brain/shared/deploy/workercheck.sh` | `brain/shared/deploy/proofs/workercheck.sh` |
 | `brain/shared/fixtures/` | `brain/shared/stand/fixtures/` |
 | `brain/shared/stand/lib/README.md` | left: a leftover of the Brain's earlier layout |
@@ -143,11 +780,78 @@ The 0.14 line on its way to 0.15, at commit `c277d139f`: its files had their fir
 | `core/agent/contracts/README.md` | left: the agent service, which left with its workspaces; an agent reads meetings through the API or MCP |
 | `core/agent/contracts/__init__.py` | left: the agent service, which left with its workspaces; an agent reads meetings through the API or MCP |
 | `core/agent/contracts/blocks.v1/` | left: the agent service, which left with its workspaces; an agent reads meetings through the API or MCP |
-| `core/agent/contracts/credential-broker.v1/README.md` | `meetings/shared/contracts/credential-broker.v1/README.md` |
-| `core/agent/contracts/credential-broker.v1/assertion.py` | `meetings/credential-broker/src/credential_broker/assertion.py` |
-| `core/agent/contracts/credential-broker.v1/credential-broker.schema.json` | `meetings/shared/contracts/credential-broker.v1/credential-broker.schema.json` |
-| `core/agent/contracts/credential-broker.v1/golden/` | `meetings/shared/contracts/credential-broker.v1/golden/` |
-| `core/agent/contracts/credential-broker.v1/validate.mjs` | `meetings/shared/contracts/credential-broker.v1/validate.mjs` |
+| `core/agent/contracts/credential-broker.v1/README.md` | left: a page of a folder that is gone; the README of the folder above it says what is there now |
+| `core/agent/contracts/credential-broker.v1/assertion.py` | `broker/vexa_broker/door/assertion.py` |
+| `core/agent/contracts/credential-broker.v1/credential-broker.schema.json` | `broker/contracts/credential-broker.v1/credential-broker.schema.json` |
+| `core/agent/contracts/credential-broker.v1/golden/AccountReadRequest.calendar.json` | `broker/contracts/credential-broker.v1/golden/AccountReadRequest.calendar.json` |
+| `core/agent/contracts/credential-broker.v1/golden/AccountReadRequest.gmail-search.json` | `broker/contracts/credential-broker.v1/golden/AccountReadRequest.gmail-search.json` |
+| `core/agent/contracts/credential-broker.v1/golden/AccountReadResponse.calendar-events.json` | `broker/contracts/credential-broker.v1/golden/AccountReadResponse.calendar-events.json` |
+| `core/agent/contracts/credential-broker.v1/golden/AccountReadResponse.gmail-search.json` | `broker/contracts/credential-broker.v1/golden/AccountReadResponse.gmail-search.json` |
+| `core/agent/contracts/credential-broker.v1/golden/AccountReadResponse.gmail-thread-draft.json` | `broker/contracts/credential-broker.v1/golden/AccountReadResponse.gmail-thread-draft.json` |
+| `core/agent/contracts/credential-broker.v1/golden/ActionPreferences.narrowed.json` | `broker/contracts/credential-broker.v1/golden/ActionPreferences.narrowed.json` |
+| `core/agent/contracts/credential-broker.v1/golden/Assertion.agent.json` | `broker/contracts/credential-broker.v1/golden/Assertion.agent.json` |
+| `core/agent/contracts/credential-broker.v1/golden/Assertion.human.json` | `broker/contracts/credential-broker.v1/golden/Assertion.human.json` |
+| `core/agent/contracts/credential-broker.v1/golden/AuthorizeRequest.calendar-write.json` | `broker/contracts/credential-broker.v1/golden/AuthorizeRequest.calendar-write.json` |
+| `core/agent/contracts/credential-broker.v1/golden/AuthorizeResponse.google.json` | `broker/contracts/credential-broker.v1/golden/AuthorizeResponse.google.json` |
+| `core/agent/contracts/credential-broker.v1/golden/BotAccountRequest.list.json` | `broker/contracts/credential-broker.v1/golden/BotAccountRequest.list.json` |
+| `core/agent/contracts/credential-broker.v1/golden/BotAccountRequest.put.json` | `broker/contracts/credential-broker.v1/golden/BotAccountRequest.put.json` |
+| `core/agent/contracts/credential-broker.v1/golden/BotAccountRequest.writeback.json` | `broker/contracts/credential-broker.v1/golden/BotAccountRequest.writeback.json` |
+| `core/agent/contracts/credential-broker.v1/golden/BotAccountResponse.get.json` | `broker/contracts/credential-broker.v1/golden/BotAccountResponse.get.json` |
+| `core/agent/contracts/credential-broker.v1/golden/BotAccountResponse.list.json` | `broker/contracts/credential-broker.v1/golden/BotAccountResponse.list.json` |
+| `core/agent/contracts/credential-broker.v1/golden/CalendarChangesRequest.first.json` | `broker/contracts/credential-broker.v1/golden/CalendarChangesRequest.first.json` |
+| `core/agent/contracts/credential-broker.v1/golden/CalendarChangesResponse.first.json` | `broker/contracts/credential-broker.v1/golden/CalendarChangesResponse.first.json` |
+| `core/agent/contracts/credential-broker.v1/golden/CalendarEventRequest.cancel.json` | `broker/contracts/credential-broker.v1/golden/CalendarEventRequest.cancel.json` |
+| `core/agent/contracts/credential-broker.v1/golden/CalendarEventRequest.create.json` | `broker/contracts/credential-broker.v1/golden/CalendarEventRequest.create.json` |
+| `core/agent/contracts/credential-broker.v1/golden/CalendarEventResponse.created.json` | `broker/contracts/credential-broker.v1/golden/CalendarEventResponse.created.json` |
+| `core/agent/contracts/credential-broker.v1/golden/CalendarEventResponse.permission-required.json` | `broker/contracts/credential-broker.v1/golden/CalendarEventResponse.permission-required.json` |
+| `core/agent/contracts/credential-broker.v1/golden/CallbackResponse.connected.json` | `broker/contracts/credential-broker.v1/golden/CallbackResponse.connected.json` |
+| `core/agent/contracts/credential-broker.v1/golden/ConnectionList.mixed.json` | `broker/contracts/credential-broker.v1/golden/ConnectionList.mixed.json` |
+| `core/agent/contracts/credential-broker.v1/golden/ConnectionState.awaiting-user.json` | `broker/contracts/credential-broker.v1/golden/ConnectionState.awaiting-user.json` |
+| `core/agent/contracts/credential-broker.v1/golden/CustomCallRequest.send.json` | `broker/contracts/credential-broker.v1/golden/CustomCallRequest.send.json` |
+| `core/agent/contracts/credential-broker.v1/golden/CustomCallResponse.ok.json` | `broker/contracts/credential-broker.v1/golden/CustomCallResponse.ok.json` |
+| `core/agent/contracts/credential-broker.v1/golden/CustomSecretRequest.human-endpoint.json` | `broker/contracts/credential-broker.v1/golden/CustomSecretRequest.human-endpoint.json` |
+| `core/agent/contracts/credential-broker.v1/golden/CustomSecretRequest.prepared-first-save.json` | `broker/contracts/credential-broker.v1/golden/CustomSecretRequest.prepared-first-save.json` |
+| `core/agent/contracts/credential-broker.v1/golden/DefaultCredentialRequest.set.json` | `broker/contracts/credential-broker.v1/golden/DefaultCredentialRequest.set.json` |
+| `core/agent/contracts/credential-broker.v1/golden/Error.reconnect-required.json` | `broker/contracts/credential-broker.v1/golden/Error.reconnect-required.json` |
+| `core/agent/contracts/credential-broker.v1/golden/Error.refused.json` | `broker/contracts/credential-broker.v1/golden/Error.refused.json` |
+| `core/agent/contracts/credential-broker.v1/golden/Error.sensor-grant-required.json` | `broker/contracts/credential-broker.v1/golden/Error.sensor-grant-required.json` |
+| `core/agent/contracts/credential-broker.v1/golden/Error.store-unavailable.json` | `broker/contracts/credential-broker.v1/golden/Error.store-unavailable.json` |
+| `core/agent/contracts/credential-broker.v1/golden/GitSecretRequest.get.json` | `broker/contracts/credential-broker.v1/golden/GitSecretRequest.get.json` |
+| `core/agent/contracts/credential-broker.v1/golden/GitSecretRequest.migrate.json` | `broker/contracts/credential-broker.v1/golden/GitSecretRequest.migrate.json` |
+| `core/agent/contracts/credential-broker.v1/golden/GitSecretRequest.put.json` | `broker/contracts/credential-broker.v1/golden/GitSecretRequest.put.json` |
+| `core/agent/contracts/credential-broker.v1/golden/GitSecretResponse.found.json` | `broker/contracts/credential-broker.v1/golden/GitSecretResponse.found.json` |
+| `core/agent/contracts/credential-broker.v1/golden/GitSecretResponse.tombstone.json` | `broker/contracts/credential-broker.v1/golden/GitSecretResponse.tombstone.json` |
+| `core/agent/contracts/credential-broker.v1/golden/GmailDraftRequest.reply.json` | `broker/contracts/credential-broker.v1/golden/GmailDraftRequest.reply.json` |
+| `core/agent/contracts/credential-broker.v1/golden/GmailDraftRequest.thread-reply.json` | `broker/contracts/credential-broker.v1/golden/GmailDraftRequest.thread-reply.json` |
+| `core/agent/contracts/credential-broker.v1/golden/GmailDraftResponse.created.json` | `broker/contracts/credential-broker.v1/golden/GmailDraftResponse.created.json` |
+| `core/agent/contracts/credential-broker.v1/golden/GmailDraftResponse.permission-required.json` | `broker/contracts/credential-broker.v1/golden/GmailDraftResponse.permission-required.json` |
+| `core/agent/contracts/credential-broker.v1/golden/GmailDraftResponse.updated.json` | `broker/contracts/credential-broker.v1/golden/GmailDraftResponse.updated.json` |
+| `core/agent/contracts/credential-broker.v1/golden/GmailDraftUpdateRequest.person-draft.json` | `broker/contracts/credential-broker.v1/golden/GmailDraftUpdateRequest.person-draft.json` |
+| `core/agent/contracts/credential-broker.v1/golden/GmailDraftUpdateRequest.update.json` | `broker/contracts/credential-broker.v1/golden/GmailDraftUpdateRequest.update.json` |
+| `core/agent/contracts/credential-broker.v1/golden/Health.local.json` | `broker/contracts/credential-broker.v1/golden/Health.local.json` |
+| `core/agent/contracts/credential-broker.v1/golden/MailCredentialRequest.smtp.json` | `broker/contracts/credential-broker.v1/golden/MailCredentialRequest.smtp.json` |
+| `core/agent/contracts/credential-broker.v1/golden/MailCredentialResponse.found.json` | `broker/contracts/credential-broker.v1/golden/MailCredentialResponse.found.json` |
+| `core/agent/contracts/credential-broker.v1/golden/OAuthApplicationRequest.endpoint-host.json` | `broker/contracts/credential-broker.v1/golden/OAuthApplicationRequest.endpoint-host.json` |
+| `core/agent/contracts/credential-broker.v1/golden/OAuthApplicationRequest.first-save.json` | `broker/contracts/credential-broker.v1/golden/OAuthApplicationRequest.first-save.json` |
+| `core/agent/contracts/credential-broker.v1/golden/PrepareRequest.oauth.json` | `broker/contracts/credential-broker.v1/golden/PrepareRequest.oauth.json` |
+| `core/agent/contracts/credential-broker.v1/golden/PrepareRequest.telegram.json` | `broker/contracts/credential-broker.v1/golden/PrepareRequest.telegram.json` |
+| `core/agent/contracts/credential-broker.v1/golden/PrepareResponse.oauth.json` | `broker/contracts/credential-broker.v1/golden/PrepareResponse.oauth.json` |
+| `core/agent/contracts/credential-broker.v1/golden/README.md` | left: a page of a folder that is gone; the README of the folder above it says what is there now |
+| `core/agent/contracts/credential-broker.v1/golden/Readiness.unavailable.json` | `broker/contracts/credential-broker.v1/golden/Readiness.unavailable.json` |
+| `core/agent/contracts/credential-broker.v1/golden/SensorGrant.active.json` | `broker/contracts/credential-broker.v1/golden/SensorGrant.active.json` |
+| `core/agent/contracts/credential-broker.v1/golden/SensorGrantList.upgrade-and-revoked.json` | `broker/contracts/credential-broker.v1/golden/SensorGrantList.upgrade-and-revoked.json` |
+| `core/agent/contracts/credential-broker.v1/golden/SensorGrantRequest.default.json` | `broker/contracts/credential-broker.v1/golden/SensorGrantRequest.default.json` |
+| `core/agent/contracts/credential-broker.v1/golden/SetupRequest.custom-secret.json` | `broker/contracts/credential-broker.v1/golden/SetupRequest.custom-secret.json` |
+| `core/agent/contracts/credential-broker.v1/golden/SetupRequest.gmail.json` | `broker/contracts/credential-broker.v1/golden/SetupRequest.gmail.json` |
+| `core/agent/contracts/credential-broker.v1/golden/SignalsModelKeyRequest.openrouter.json` | `broker/contracts/credential-broker.v1/golden/SignalsModelKeyRequest.openrouter.json` |
+| `core/agent/contracts/credential-broker.v1/golden/SignalsModelKeyResponse.found.json` | `broker/contracts/credential-broker.v1/golden/SignalsModelKeyResponse.found.json` |
+| `core/agent/contracts/credential-broker.v1/golden/SignedAssertionVector.agent-list.json` | `broker/contracts/credential-broker.v1/golden/SignedAssertionVector.agent-list.json` |
+| `core/agent/contracts/credential-broker.v1/golden/SignedAssertionVector.bots-list.json` | `broker/contracts/credential-broker.v1/golden/SignedAssertionVector.bots-list.json` |
+| `core/agent/contracts/credential-broker.v1/golden/SignedAssertionVector.git-put.json` | `broker/contracts/credential-broker.v1/golden/SignedAssertionVector.git-put.json` |
+| `core/agent/contracts/credential-broker.v1/golden/SignedAssertionVector.human-setup.json` | `broker/contracts/credential-broker.v1/golden/SignedAssertionVector.human-setup.json` |
+| `core/agent/contracts/credential-broker.v1/golden/SignedAssertionVector.sensors-calendar.json` | `broker/contracts/credential-broker.v1/golden/SignedAssertionVector.sensors-calendar.json` |
+| `core/agent/contracts/credential-broker.v1/golden/SignedAssertionVector.signals-model-key.json` | `broker/contracts/credential-broker.v1/golden/SignedAssertionVector.signals-model-key.json` |
+| `core/agent/contracts/credential-broker.v1/validate.mjs` | `broker/contracts/credential-broker.v1/validate.mjs` |
 | `core/agent/contracts/desktop.v1/` | left: the agent service, which left with its workspaces; an agent reads meetings through the API or MCP |
 | `core/agent/contracts/event.v1/` | left: the agent service, which left with its workspaces; an agent reads meetings through the API or MCP |
 | `core/agent/contracts/home-card.v1/` | left: the agent service, which left with its workspaces; an agent reads meetings through the API or MCP |
@@ -169,50 +873,91 @@ The 0.14 line on its way to 0.15, at commit `c277d139f`: its files had their fir
 | `core/agent/routes.v1.json` | left: the agent service, which left with its workspaces; an agent reads meetings through the API or MCP |
 | `core/agent/services/README.md` | left: the agent service, which left with its workspaces; an agent reads meetings through the API or MCP |
 | `core/agent/services/agent-api/` | left: the agent service, which left with its workspaces; an agent reads meetings through the API or MCP |
-| `core/agent/services/credential-broker/.dockerignore` | `meetings/credential-broker/.dockerignore` |
-| `core/agent/services/credential-broker/Dockerfile` | `meetings/credential-broker/Dockerfile` |
-| `core/agent/services/credential-broker/README.md` | `meetings/credential-broker/README.md` |
-| `core/agent/services/credential-broker/pyproject.toml` | `meetings/credential-broker/pyproject.toml` |
-| `core/agent/services/credential-broker/src/README.md` | `meetings/credential-broker/src/README.md` |
-| `core/agent/services/credential-broker/src/credential_broker/README.md` | `meetings/credential-broker/src/credential_broker/README.md` |
-| `core/agent/services/credential-broker/src/credential_broker/__init__.py` | `meetings/credential-broker/src/credential_broker/__init__.py` |
-| `core/agent/services/credential-broker/src/credential_broker/action_policy.py` | `meetings/credential-broker/src/credential_broker/action_policy.py` |
-| `core/agent/services/credential-broker/src/credential_broker/app.py` | `meetings/credential-broker/src/credential_broker/app.py` |
-| `core/agent/services/credential-broker/src/credential_broker/assertion.py` | `meetings/shared/contracts/credential-broker.v1/assertion.py` |
-| `core/agent/services/credential-broker/src/credential_broker/broker.py` | `meetings/credential-broker/src/credential_broker/broker.py` |
-| `core/agent/services/credential-broker/src/credential_broker/calendar_changes.py` | `meetings/credential-broker/src/credential_broker/calendar_changes.py` |
-| `core/agent/services/credential-broker/src/credential_broker/calendar_sync.py` | `meetings/credential-broker/src/credential_broker/calendar_sync.py` |
-| `core/agent/services/credential-broker/src/credential_broker/config.v1.json` | `meetings/credential-broker/src/credential_broker/config.v1.json` |
+| `core/agent/services/credential-broker/.dockerignore` | left: what nothing in 1.0 calls: Gmail drafts, calendar changes, Git, mail and signal keys kept for services that left |
+| `core/agent/services/credential-broker/Dockerfile` | `broker/Dockerfile` |
+| `core/agent/services/credential-broker/README.md` | left: a page of a folder that is gone; the README of the folder above it says what is there now |
+| `core/agent/services/credential-broker/pyproject.toml` | `broker/pyproject.toml` |
+| `core/agent/services/credential-broker/src/README.md` | left: a page of a folder that is gone; the README of the folder above it says what is there now |
+| `core/agent/services/credential-broker/src/credential_broker/README.md` | left: a page of a folder that is gone; the README of the folder above it says what is there now |
+| `core/agent/services/credential-broker/src/credential_broker/__init__.py` | `broker/vexa_broker/__init__.py` |
+| `core/agent/services/credential-broker/src/credential_broker/action_policy.py` | left: what nothing in 1.0 calls: Gmail drafts, calendar changes, Git, mail and signal keys kept for services that left |
+| `core/agent/services/credential-broker/src/credential_broker/app.py` | `broker/vexa_broker/app.py` |
+| `core/agent/services/credential-broker/src/credential_broker/assertion.py` | `broker/vexa_broker/door/assertion.py` |
+| `core/agent/services/credential-broker/src/credential_broker/broker.py` | `broker/vexa_broker/broker.py` |
+| `core/agent/services/credential-broker/src/credential_broker/calendar_changes.py` | left: what nothing in 1.0 calls: Gmail drafts, calendar changes, Git, mail and signal keys kept for services that left |
+| `core/agent/services/credential-broker/src/credential_broker/calendar_sync.py` | `broker/vexa_broker/google/calendar_sync.py` |
+| `core/agent/services/credential-broker/src/credential_broker/config.v1.json` | `broker/vexa_broker/config.v1.json` |
 | `core/agent/services/credential-broker/src/credential_broker/config_preflight.py` | `meetings/shared/library/vexa_shared/settings_check/` |
-| `core/agent/services/credential-broker/src/credential_broker/connection_setup.py` | `meetings/credential-broker/src/credential_broker/connection_setup.py` |
-| `core/agent/services/credential-broker/src/credential_broker/faults.py` | `meetings/credential-broker/src/credential_broker/faults.py` |
-| `core/agent/services/credential-broker/src/credential_broker/identity_token.py` | `meetings/credential-broker/src/credential_broker/identity_token.py` |
-| `core/agent/services/credential-broker/src/credential_broker/import_git_legacy.py` | `meetings/credential-broker/src/credential_broker/import_git_legacy.py` |
-| `core/agent/services/credential-broker/src/credential_broker/mail_secret.py` | `meetings/credential-broker/src/credential_broker/mail_secret.py` |
-| `core/agent/services/credential-broker/src/credential_broker/main.py` | `meetings/credential-broker/src/credential_broker/main.py` |
-| `core/agent/services/credential-broker/src/credential_broker/metadata.py` | `meetings/credential-broker/src/credential_broker/metadata.py` |
-| `core/agent/services/credential-broker/src/credential_broker/models.py` | `meetings/credential-broker/src/credential_broker/models.py` |
-| `core/agent/services/credential-broker/src/credential_broker/obs.py` | `meetings/credential-broker/src/credential_broker/obs.py` |
-| `core/agent/services/credential-broker/src/credential_broker/provider_base.py` | `meetings/credential-broker/src/credential_broker/provider_base.py` |
-| `core/agent/services/credential-broker/src/credential_broker/providers.py` | `meetings/credential-broker/src/credential_broker/providers.py` |
-| `core/agent/services/credential-broker/src/credential_broker/reasons.py` | `meetings/credential-broker/src/credential_broker/reasons.py` |
-| `core/agent/services/credential-broker/src/credential_broker/routes_bots.py` | `meetings/credential-broker/src/credential_broker/routes_bots.py` |
-| `core/agent/services/credential-broker/src/credential_broker/routes_connections.py` | `meetings/credential-broker/src/credential_broker/routes_connections.py` |
-| `core/agent/services/credential-broker/src/credential_broker/routes_defaults.py` | `meetings/credential-broker/src/credential_broker/routes_defaults.py` |
-| `core/agent/services/credential-broker/src/credential_broker/routes_git.py` | `meetings/credential-broker/src/credential_broker/routes_git.py` |
-| `core/agent/services/credential-broker/src/credential_broker/routes_mail.py` | `meetings/credential-broker/src/credential_broker/routes_mail.py` |
-| `core/agent/services/credential-broker/src/credential_broker/routes_sensors.py` | `meetings/credential-broker/src/credential_broker/routes_sensors.py` |
-| `core/agent/services/credential-broker/src/credential_broker/routes_signals.py` | `meetings/credential-broker/src/credential_broker/routes_signals.py` |
-| `core/agent/services/credential-broker/src/credential_broker/secret_service.py` | `meetings/credential-broker/src/credential_broker/secret_service.py` |
-| `core/agent/services/credential-broker/src/credential_broker/sensor_grants.py` | `meetings/credential-broker/src/credential_broker/sensor_grants.py` |
-| `core/agent/services/credential-broker/src/credential_broker/service_oauth.py` | `meetings/credential-broker/src/credential_broker/service_oauth.py` |
-| `core/agent/services/credential-broker/src/credential_broker/settings.py` | `meetings/credential-broker/src/credential_broker/settings.py` |
-| `core/agent/services/credential-broker/src/credential_broker/setup_schema.py` | `meetings/credential-broker/src/credential_broker/setup_schema.py` |
-| `core/agent/services/credential-broker/src/credential_broker/signals_key.py` | `meetings/credential-broker/src/credential_broker/signals_key.py` |
-| `core/agent/services/credential-broker/src/credential_broker/ssrf.py` | `meetings/credential-broker/src/credential_broker/ssrf.py` |
-| `core/agent/services/credential-broker/src/credential_broker/store.py` | `meetings/credential-broker/src/credential_broker/store.py` |
-| `core/agent/services/credential-broker/tests/` | `meetings/credential-broker/tests/` |
-| `core/agent/services/credential-broker/uv.lock` | `meetings/credential-broker/uv.lock` |
+| `core/agent/services/credential-broker/src/credential_broker/connection_setup.py` | left: what nothing in 1.0 calls: Gmail drafts, calendar changes, Git, mail and signal keys kept for services that left |
+| `core/agent/services/credential-broker/src/credential_broker/faults.py` | `broker/vexa_broker/outside/faults.py` |
+| `core/agent/services/credential-broker/src/credential_broker/identity_token.py` | `broker/vexa_broker/door/identity_token.py` |
+| `core/agent/services/credential-broker/src/credential_broker/import_git_legacy.py` | left: what nothing in 1.0 calls: Gmail drafts, calendar changes, Git, mail and signal keys kept for services that left |
+| `core/agent/services/credential-broker/src/credential_broker/mail_secret.py` | left: what nothing in 1.0 calls: Gmail drafts, calendar changes, Git, mail and signal keys kept for services that left |
+| `core/agent/services/credential-broker/src/credential_broker/main.py` | `broker/vexa_broker/main.py` |
+| `core/agent/services/credential-broker/src/credential_broker/metadata.py` | `broker/vexa_broker/store/metadata.py` |
+| `core/agent/services/credential-broker/src/credential_broker/models.py` | `broker/vexa_broker/models.py` |
+| `core/agent/services/credential-broker/src/credential_broker/obs.py` | `broker/vexa_broker/obs.py` |
+| `core/agent/services/credential-broker/src/credential_broker/provider_base.py` | `broker/vexa_broker/google/provider_base.py` |
+| `core/agent/services/credential-broker/src/credential_broker/providers.py` | `broker/vexa_broker/google/providers.py` |
+| `core/agent/services/credential-broker/src/credential_broker/reasons.py` | `broker/vexa_broker/door/refusals.py` |
+| `core/agent/services/credential-broker/src/credential_broker/routes_bots.py` | `broker/vexa_broker/bots/accounts.py` |
+| `core/agent/services/credential-broker/src/credential_broker/routes_connections.py` | `broker/vexa_broker/connect/accounts.py` |
+| `core/agent/services/credential-broker/src/credential_broker/routes_defaults.py` | `broker/vexa_broker/bots/defaults.py` |
+| `core/agent/services/credential-broker/src/credential_broker/routes_git.py` | left: what nothing in 1.0 calls: Gmail drafts, calendar changes, Git, mail and signal keys kept for services that left |
+| `core/agent/services/credential-broker/src/credential_broker/routes_mail.py` | left: what nothing in 1.0 calls: Gmail drafts, calendar changes, Git, mail and signal keys kept for services that left |
+| `core/agent/services/credential-broker/src/credential_broker/routes_sensors.py` | `broker/vexa_broker/google/routes_sensors.py` |
+| `core/agent/services/credential-broker/src/credential_broker/routes_signals.py` | left: what nothing in 1.0 calls: Gmail drafts, calendar changes, Git, mail and signal keys kept for services that left |
+| `core/agent/services/credential-broker/src/credential_broker/secret_service.py` | left: what nothing in 1.0 calls: Gmail drafts, calendar changes, Git, mail and signal keys kept for services that left |
+| `core/agent/services/credential-broker/src/credential_broker/sensor_grants.py` | `broker/vexa_broker/connections/sensor_grants.py` |
+| `core/agent/services/credential-broker/src/credential_broker/service_oauth.py` | left: what nothing in 1.0 calls: Gmail drafts, calendar changes, Git, mail and signal keys kept for services that left |
+| `core/agent/services/credential-broker/src/credential_broker/settings.py` | `broker/vexa_broker/settings.py` |
+| `core/agent/services/credential-broker/src/credential_broker/setup_schema.py` | left: what nothing in 1.0 calls: Gmail drafts, calendar changes, Git, mail and signal keys kept for services that left |
+| `core/agent/services/credential-broker/src/credential_broker/signals_key.py` | left: what nothing in 1.0 calls: Gmail drafts, calendar changes, Git, mail and signal keys kept for services that left |
+| `core/agent/services/credential-broker/src/credential_broker/ssrf.py` | `broker/vexa_broker/outside/address.py` |
+| `core/agent/services/credential-broker/src/credential_broker/store.py` | `broker/vexa_broker/store/encrypted_file.py` |
+| `core/agent/services/credential-broker/tests/README.md` | left: a page of a folder that is gone; the README of the folder above it says what is there now |
+| `core/agent/services/credential-broker/tests/conftest.py` | `broker/tests/conftest.py` |
+| `core/agent/services/credential-broker/tests/test_access_git_legacy_import.py` | left: what nothing in 1.0 calls: Gmail drafts, calendar changes, Git, mail and signal keys kept for services that left |
+| `core/agent/services/credential-broker/tests/test_account_reads.py` | left: what nothing in 1.0 calls: Gmail drafts, calendar changes, Git, mail and signal keys kept for services that left |
+| `core/agent/services/credential-broker/tests/test_assertion.py` | `broker/tests/test_assertion.py` |
+| `core/agent/services/credential-broker/tests/test_bot_accounts.py` | `broker/tests/test_bot_accounts.py` |
+| `core/agent/services/credential-broker/tests/test_calendar_changes.py` | left: what nothing in 1.0 calls: Gmail drafts, calendar changes, Git, mail and signal keys kept for services that left |
+| `core/agent/services/credential-broker/tests/test_config.py` | `broker/tests/test_config.py` |
+| `core/agent/services/credential-broker/tests/test_connection_reliability.py` | `broker/tests/test_connection_reliability.py` |
+| `core/agent/services/credential-broker/tests/test_connection_setup.py` | left: what nothing in 1.0 calls: Gmail drafts, calendar changes, Git, mail and signal keys kept for services that left |
+| `core/agent/services/credential-broker/tests/test_contract_conformance.py` | `broker/tests/test_contract_conformance.py` |
+| `core/agent/services/credential-broker/tests/test_default_credential.py` | `broker/tests/test_default_credential.py` |
+| `core/agent/services/credential-broker/tests/test_draft_visibility.py` | left: what nothing in 1.0 calls: Gmail drafts, calendar changes, Git, mail and signal keys kept for services that left |
+| `core/agent/services/credential-broker/tests/test_drafts.py` | left: what nothing in 1.0 calls: Gmail drafts, calendar changes, Git, mail and signal keys kept for services that left |
+| `core/agent/services/credential-broker/tests/test_endpoint_host_confirmation.py` | left: what nothing in 1.0 calls: Gmail drafts, calendar changes, Git, mail and signal keys kept for services that left |
+| `core/agent/services/credential-broker/tests/test_error_reasons.py` | `broker/tests/test_error_reasons.py` |
+| `core/agent/services/credential-broker/tests/test_forwarded_identity.py` | `broker/tests/test_forwarded_identity.py` |
+| `core/agent/services/credential-broker/tests/test_git_identity.py` | left: what nothing in 1.0 calls: Gmail drafts, calendar changes, Git, mail and signal keys kept for services that left |
+| `core/agent/services/credential-broker/tests/test_git_legacy_import.py` | left: what nothing in 1.0 calls: Gmail drafts, calendar changes, Git, mail and signal keys kept for services that left |
+| `core/agent/services/credential-broker/tests/test_git_storage.py` | left: what nothing in 1.0 calls: Gmail drafts, calendar changes, Git, mail and signal keys kept for services that left |
+| `core/agent/services/credential-broker/tests/test_health.py` | `broker/tests/test_health.py` |
+| `core/agent/services/credential-broker/tests/test_identity.py` | `broker/tests/test_identity.py` |
+| `core/agent/services/credential-broker/tests/test_mail_credential.py` | left: what nothing in 1.0 calls: Gmail drafts, calendar changes, Git, mail and signal keys kept for services that left |
+| `core/agent/services/credential-broker/tests/test_meeting_url.py` | `broker/tests/test_meeting_url.py` |
+| `core/agent/services/credential-broker/tests/test_metadata_schema_sealed.py` | `broker/tests/test_metadata_schema_sealed.py` |
+| `core/agent/services/credential-broker/tests/test_owner_sealed.py` | `broker/tests/test_owner_sealed.py` |
+| `core/agent/services/credential-broker/tests/test_pending_setups.py` | left: what nothing in 1.0 calls: Gmail drafts, calendar changes, Git, mail and signal keys kept for services that left |
+| `core/agent/services/credential-broker/tests/test_prefix_scheme.py` | left: what nothing in 1.0 calls: Gmail drafts, calendar changes, Git, mail and signal keys kept for services that left |
+| `core/agent/services/credential-broker/tests/test_providers.py` | `broker/tests/test_providers.py` |
+| `core/agent/services/credential-broker/tests/test_retention.py` | `broker/tests/test_retention.py` |
+| `core/agent/services/credential-broker/tests/test_secret_service.py` | left: what nothing in 1.0 calls: Gmail drafts, calendar changes, Git, mail and signal keys kept for services that left |
+| `core/agent/services/credential-broker/tests/test_sensor_calendar.py` | `broker/tests/test_sensor_calendar.py` |
+| `core/agent/services/credential-broker/tests/test_sensor_grants.py` | `broker/tests/test_sensor_grants.py` |
+| `core/agent/services/credential-broker/tests/test_service_oauth.py` | left: what nothing in 1.0 calls: Gmail drafts, calendar changes, Git, mail and signal keys kept for services that left |
+| `core/agent/services/credential-broker/tests/test_session_audit.py` | `broker/tests/test_session_audit.py` |
+| `core/agent/services/credential-broker/tests/test_setup_schema_contract.py` | left: what nothing in 1.0 calls: Gmail drafts, calendar changes, Git, mail and signal keys kept for services that left |
+| `core/agent/services/credential-broker/tests/test_signals_model_key.py` | left: what nothing in 1.0 calls: Gmail drafts, calendar changes, Git, mail and signal keys kept for services that left |
+| `core/agent/services/credential-broker/tests/test_store.py` | `broker/tests/test_store.py` |
+| `core/agent/services/credential-broker/tests/test_store_readiness.py` | `broker/tests/test_store_readiness.py` |
+| `core/agent/services/credential-broker/tests/test_unwatched_regime.py` | `broker/tests/test_unwatched_regime.py` |
+| `core/agent/services/credential-broker/tests/test_upstream_faults.py` | `broker/tests/test_upstream_faults.py` |
+| `core/agent/services/credential-broker/tests/test_web_url.py` | left: what nothing in 1.0 calls: Gmail drafts, calendar changes, Git, mail and signal keys kept for services that left |
+| `core/agent/services/credential-broker/uv.lock` | `broker/uv.lock` |
 | `core/agent/shared/` | left: the agent service, which left with its workspaces; an agent reads meetings through the API or MCP |
 | `core/agent/tests/` | left: the agent service, which left with its workspaces; an agent reads meetings through the API or MCP |
 | `core/agent/tools-seed/README.md` | left: the agent service, which left with its workspaces; an agent reads meetings through the API or MCP |

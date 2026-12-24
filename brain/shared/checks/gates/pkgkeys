@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""shared/checks/gates/pkgkeys · the done-check: the running core (core/api outside tests, core/sql, core/bootstrap.sql) reads no record
+"""shared/checks/gates/pkgkeys · the done-check: the running core (core/api outside tests, core/sql but its steps) reads no record
 a package wrote at a fixed key. Every key literal next to a key derivation (key_id, sid, core_key_id, core_key_id_of, a *_KEY name)
 is listed; each must be on the allow-list below, with why it is not a package's. Runs from the repository root; exit 1 on any other."""
 import glob, os, re, sys
@@ -7,10 +7,10 @@ import glob, os, re, sys
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 ALLOW = {   # key (a literal, or the fixed part of a built one) -> why the core may read it
     "operator:group": "the operator's group: bootstrap makes it (operator rights are that group's), no package",
-    "operator:limits": "the limits every call runs under: bootstrap writes the record (core/bootstrap.sql), the operator changes it, no package",
+    "operator:limits": "the limits every call runs under: bootstrap writes the record (core/sql/first-operator.sql), the operator changes it, no package",
     "operator:delete-queue": "the deletes people asked for on themselves: sign-in makes and reads it as the operator (own_delete.py), no package",
-    "core:worker": "the worker's own identity: the worker makes it at its first start (54-worker-id.sql)",
-    "core:lapse": "the worker's own clock record: the worker makes it at its first call (55-end.sql)",
+    "core:worker": "the worker's own identity: the worker makes it at its first start (core/sql/work/worker.sql)",
+    "core:lapse": "the worker's own clock record: the worker makes it at its first call (core/sql/records/ends.sql)",
     "worker:queue": "the worker's own records are core state, not package records",
     "worker:automations": "the worker's own records are core state, not package records",
     "worker:place": "the worker's own record, written by the worker itself",
@@ -30,8 +30,8 @@ ALLOW = {   # key (a literal, or the fixed part of a built one) -> why the core 
 }
 LIT = re.compile(r"""["']([a-z][a-z0-9_-]*:[A-Za-z0-9_:./-]*)["']""")
 NEAR = re.compile(r"key_id|sid\(|core_key_id|_KEY\b|CREDENTIAL|ACCOUNT_GROUP|INVITES|PAIR")
-files = [f for f in glob.glob("core/api/*.py") if not f.endswith("_test.py") and os.path.basename(f) not in ("docs_examples.py", "client.py")]
-files += sorted(glob.glob("core/sql/*.sql")) + ["core/bootstrap.sql"]
+files = [f for f in glob.glob("core/api/**/*.py", recursive=True) if not f.startswith("core/api/runs/agent/")]
+files += [f for f in glob.glob("core/sql/**/*.sql", recursive=True) if not f.startswith("core/sql/steps/")]
 bad, seen = [], {}
 for f in sorted(files):
     for n, line in enumerate(open(f, encoding="utf-8"), 1):

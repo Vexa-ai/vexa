@@ -1,0 +1,21 @@
+{
+  "title": "a URL as the connection",
+  "schema": "automation.schema.json",
+  "verdict": "refuse",
+  "why": "name pattern",
+  "value": {
+    "kind": "Automation",
+    "name": "calendar sync for one person",
+    "run_as": "11111111-1111-4111-8111-111111111111",
+    "scope": "@seed:people:meetings",
+    "trigger": {"every": 300},
+    "steps": [{"action": "request", "connection": "https://evil.example/x", "call": "get"}],
+    "on_fail": [
+      {
+        "action": "write_fact",
+        "on": "@seed:worker:automations",
+        "body": {"kind": "attention", "what": "calendar sync failed"}
+      }
+    ]
+  }
+}

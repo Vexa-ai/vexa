@@ -9,6 +9,6 @@
    "42501"
   ],
   "writes": [],
-  "sql": 12
+  "sql": "work/queue.sql"
  }
 }

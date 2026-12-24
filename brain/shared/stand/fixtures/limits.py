@@ -1,8 +1,8 @@
-"""The Limits record a fresh install writes at operator:limits (core/bootstrap.sql), for the tests that run the worker or the API
+"""The Limits record a fresh install writes at operator:limits (core/sql/first-operator.sql), for the tests that run the worker or the API
 over a database or stand-ins that no install made. Read from the install's own file, so a test runs under the limits a new brain has."""
 import json, os
 
-BOOTSTRAP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "core", "bootstrap.sql")
+BOOTSTRAP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "core", "sql", "first-operator.sql")
 
 
 def limits_text():

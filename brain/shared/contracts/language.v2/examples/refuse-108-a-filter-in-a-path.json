@@ -1,0 +1,16 @@
+{
+  "title": "a filter in a path",
+  "schema": "mapping.schema.json",
+  "verdict": "refuse",
+  "why": "path pattern",
+  "value": {
+    "kind": "Mapping",
+    "name": "Feed events to items",
+    "each": "items[*]",
+    "key": "id",
+    "cursor": "nextSyncToken",
+    "node": {"in": "@seed:people:meetings", "kind": "Item", "match": "external_id"},
+    "fields": {"from": "payload.headers[name=From].value"},
+    "as": {"start": "time", "title": "string", "status": "string", "link": "string"}
+  }
+}

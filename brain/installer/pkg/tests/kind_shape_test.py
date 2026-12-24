@@ -70,7 +70,7 @@ for label, kind, rec in cases:
 # ── the core's own checker ──────────────────────────────────────────────────────────────────────────────────────────────
 def core_sql():
     for root in (os.path.join(OPEN, "core", "sql"),):
-        p = os.path.join(root, "21-b2-rules.sql")
+        p = os.path.join(root, "packages", "kinds.sql")
         if os.path.isfile(p):
             src = open(p, encoding="utf-8").read()
             fns = [re.search(r"CREATE FUNCTION %s\(.*?\$\$;" % n, src, re.S) for n in ("b2_kind_bad", "b2_shape")]
@@ -81,7 +81,7 @@ def core_sql():
 where, functions = core_sql()
 tools = [shutil.which(t) for t in ("initdb", "pg_ctl", "psql")]
 if not functions or not all(tools):
-    print("skip the core's checker:", "no 21-b2-rules.sql with b2_kind_bad and b2_shape" if not functions else "no initdb/pg_ctl/psql")
+    print("skip the core's checker:", "no core/sql/packages/kinds.sql with b2_kind_bad and b2_shape" if not functions else "no initdb/pg_ctl/psql")
 else:
     tmp = tempfile.mkdtemp(prefix="ks")
     env = dict(os.environ, LC_ALL="C", LANG="C")                     # the postmaster refuses an unset or invalid locale

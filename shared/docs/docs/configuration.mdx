@@ -167,7 +167,7 @@ redirect this operator callback. Leave all of these unset for the stock OSS beha
 | `VEXA_GATEWAY_IDENTITY_SIGNING_KEY_FILE` | none — generated at install | **Gateway only.** A file holding the gateway's Ed25519 private key (PKCS#8 PEM). The gateway signs the identity it resolved onto every request it forwards (`X-Vexa-Identity`). No other service mounts it. |
 | `VEXA_SUBJECT_TICKET_KEY_FILE` | none — generated at install (Helm: with `flows.apiUrl`) | **meeting-api.** A file holding its Ed25519 private key for subject tickets (subject-ticket.v1): it signs who a meeting fact is about. The gateway's service door verifies them. Unset, facts reach the external engine without a ticket and the door refuses the person-bound calls they cause. |
 | `VEXA_SUBJECT_TICKET_KEYS_DIR` | none — generated at install (Helm: with `flows.apiUrl`) | **Gateway only.** The producers' public keys, `meetings.pem` and `mail.pem`. The service door forwards a flows call made for a person only with a ticket one of them verifies. Public keys only. |
-| `VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE` | none — generated at install | **meeting-api, credential broker.** A file holding the matching public key. They verify the gateway's signature and cannot make one: meeting-api refuses a user header that is not signed, and the broker refuses a call for a person without the gateway's signature for that person. A private key here refuses the boot. |
+| `VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE` | none — generated at install | **meeting-api.** A file holding the matching public key. It verifies the gateway's signature and cannot make one: a user header that is not signed is refused. A private key here refuses the boot. |
 
 The identity keypair is generated for you: compose's `identity-keys` service on first start (two
 volumes, the private one mounted by the gateway alone), the Helm chart (a Secret and a ConfigMap),
@@ -445,7 +445,7 @@ On Helm set `flows.apiUrl` and the key ([External flows engine](/deployment-kube
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `IMAGE_TAG` | the release, e.g. `v0.15.1` | Tag of the service images (`vexaai/vexa-<service>`). `make dev` builds `dev`. See [Image names](/upgrade-image-names). |
+| `IMAGE_TAG` | the release, e.g. `v1.0.0` | Tag of the service images (`vexaai/vexa-<service>`). `make dev` builds `dev`. See [Image names](/upgrade-image-names). |
 | `BROWSER_IMAGE` | `vexaai/vexa-bot:${IMAGE_TAG}` | Browser/bot container the runtime spawns per meeting. `make up` / `make all` pull it at `IMAGE_TAG` (release-validated); `make bot` builds it from source as `vexa/vexa-bot:dev` for development. The published `vexaai/vexa-bot:dev` is the old 0.10 line and is incompatible. |
 | `DOCKER_GID` | `0` | The Docker socket's group: the runtime runs as uid 10001 and reaches the socket through it. `mint-dev-env.sh` sets it on Linux; `0` is the socket's group on Docker Desktop. |
 | `LOG_LEVEL` | `info` | Log verbosity. |

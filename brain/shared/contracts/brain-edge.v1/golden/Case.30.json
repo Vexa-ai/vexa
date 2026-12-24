@@ -1,1 +1,0 @@
-{"method": "GET", "target": "/index.html", "expect": "brain", "why": "a root file: forwarded since 9 Dec 2026"}

@@ -1,0 +1,175 @@
+-- Joining a group, and what a new account starts with.
+-- A member link needs change on both ends. When two people hold the two ends there are two ways, and neither gives the group a right
+-- over the person:
+--   consent   the person writes a fact on their own node, source `consent`: {consent: member, group, until}, at most 7 days ahead; a
+--             holder of change on the group then adds the member link, once
+--   passes    both sign the same content; the API checks the signatures and calls core_join, which adds the link as both
+SET ROLE core_owner;
+
+-- The walls admit a member link only with change on both ends, so a consent join goes through here: exactly one member link, inserted as the
+-- owner. link_rights still decides, with the caller the API set.
+CREATE FUNCTION core_member_add(person uuid, grp uuid) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  PERFORM public.core_caller();
+  INSERT INTO public.link (src, dst, kind) VALUES (person, grp, 1);
+END$$;
+
+CREATE TABLE core_pass (xid xid8 NOT NULL, person uuid NOT NULL);   -- core_join's signed pass, for one transaction: the person who signed, and the group
+-- Inside one transaction the end's holder a gives b change on a's end, b adds the member link under the ordinary rules, and b gives the
+-- grant up. Nobody else ever sees that grant; the record keeps all three acts. The database trusts the API for the signatures.
+CREATE FUNCTION core_join(person uuid, grp uuid, a uuid, b uuid) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE me uuid := public.core_caller(); x uuid; y uuid; ok_ab boolean; ok_ba boolean;
+BEGIN
+  IF me IS DISTINCT FROM a AND me IS DISTINCT FROM b THEN RAISE EXCEPTION 'the caller is neither signer' USING ERRCODE = '42501'; END IF;
+  PERFORM set_config('core.caller', a::text, true); ok_ab := public.core_may_change(person); ok_ba := public.core_may_change(grp);
+  PERFORM set_config('core.caller', b::text, true); ok_ab := ok_ab AND public.core_may_change(grp); ok_ba := ok_ba AND public.core_may_change(person);
+  IF ok_ab THEN x := a; y := b;
+  ELSIF ok_ba THEN x := b; y := a;
+  ELSE PERFORM set_config('core.caller', me::text, true);
+       RAISE EXCEPTION 'the two presses do not hold change on both ends' USING ERRCODE = '42501';
+  END IF;
+  IF x = person THEN INSERT INTO public.core_pass VALUES (pg_current_xact_id(), person); END IF;
+  INSERT INTO public.core_pass VALUES (pg_current_xact_id(), grp);   -- both have signed: an open person's session may add these links (core_rules)
+  IF x = y THEN
+    PERFORM set_config('core.caller', x::text, true);
+    INSERT INTO public.link (src, dst, kind) VALUES (person, grp, 1);
+  ELSIF EXISTS (SELECT 1 FROM public.link WHERE src = y AND dst = person AND kind = 3) THEN
+    PERFORM set_config('core.caller', y::text, true);
+    INSERT INTO public.link (src, dst, kind) VALUES (person, grp, 1);
+  ELSE
+    PERFORM set_config('core.caller', x::text, true);
+    INSERT INTO public.link (src, dst, kind) VALUES (y, person, 3);
+    PERFORM set_config('core.caller', y::text, true);
+    INSERT INTO public.link (src, dst, kind) VALUES (person, grp, 1);
+    PERFORM set_config('core.caller', x::text, true);
+    DELETE FROM public.link WHERE src = y AND dst = person AND kind = 3;
+  END IF;
+  DELETE FROM public.core_pass WHERE xid = pg_current_xact_id();
+  PERFORM set_config('core.caller', me::text, true);
+END$$;
+
+-- ---- A new account's nodes and rights
+-- For one person, each declared right that is missing on a node of theirs is added, as that person; none is taken away. A right names
+-- its group by the operator's key or by id.
+CREATE FUNCTION core_account_rights(person uuid, entries jsonb) RETURNS integer LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp AS $$
+DECLARE op uuid := public.core_operator(); was text := current_setting('core.caller', true); g uuid; n uuid; e jsonb; r jsonb;
+        holder uuid; k smallint; added integer := 0;
+BEGIN
+  IF op IS NULL OR NOT public.core_is_operator(public.core_caller()) THEN
+    RAISE EXCEPTION 'only the operator applies the settings to an account' USING ERRCODE = '42501';
+  END IF;
+  IF jsonb_typeof(entries) IS DISTINCT FROM 'array' OR jsonb_array_length(entries) > 8 THEN
+    RAISE EXCEPTION 'entries are a list of at most 8' USING ERRCODE = '22023';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.core_identity i WHERE i.id = person) THEN RETURN 0; END IF;
+  FOR e IN SELECT x FROM jsonb_array_elements(entries) x LOOP
+    CONTINUE WHEN jsonb_typeof(e->'key') IS DISTINCT FROM 'string' OR jsonb_typeof(e->'rights') IS DISTINCT FROM 'array';
+    PERFORM set_config('core.caller', person::text, true);
+    g := public.core_key_id('account-group:' || person::text);
+    n := public.core_space_key_id(g, e->>'key');
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM public.node WHERE id = n);
+    FOR r IN SELECT x FROM jsonb_array_elements(e->'rights') x LOOP
+      k := CASE r->>'kind' WHEN 'see' THEN 2 WHEN 'change' THEN 3 END;
+      CONTINUE WHEN k IS NULL OR jsonb_typeof(r->'group') IS DISTINCT FROM 'string';
+      IF r->>'group' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+        holder := (r->>'group')::uuid;                            -- the Group's id, as a landed declaration names it
+      ELSE
+        PERFORM set_config('core.caller', op::text, true);
+        holder := public.core_key_id(r->>'group');                -- in an older brain: the operator's node at that key
+        PERFORM set_config('core.caller', person::text, true);
+      END IF;
+      CONTINUE WHEN EXISTS (SELECT 1 FROM public.link l WHERE l.src = holder AND l.dst = n AND l.kind = k AND (l.until IS NULL OR l.until > now()));
+      BEGIN
+        INSERT INTO public.link (src, dst, kind) VALUES (holder, n, k);   -- as the Person: the rules judge it as at sign-in
+        added := added + 1;
+      EXCEPTION WHEN OTHERS THEN NULL;                             -- refused (the rules, a Group not seeded): left as it is
+      END;
+    END LOOP;
+  END LOOP;
+  PERFORM set_config('core.caller', coalesce(was, ''), true);
+  RETURN added;
+END$$;
+
+-- A new account's node is filed in a collection its declaration names, which the person may not change. It is allowed only when the
+-- filing gives nobody a right they did not already get from the same declaration.
+CREATE FUNCTION core_account_in_why(person uuid, k text, target uuid) RETURNS text LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp AS $$
+DECLARE d jsonb; tb jsonb; see uuid[]; chg uuid[]; ts uuid[]; was text := current_setting('core.caller', true); g uuid; n uuid; me uuid := public.core_caller();
+BEGIN
+  IF k IS NULL OR k !~ '^[a-z][a-z0-9_-]{0,63}$' OR target IS NULL THEN RETURN 'not declared'; END IF;
+  SELECT x.value INTO d FROM public.core_declarations() x WHERE x.key = 'account.new:' || k;
+  IF d IS NULL OR jsonb_typeof(d->'in') IS DISTINCT FROM 'array' OR jsonb_array_length(d->'in') > 4
+     OR NOT (d->'in') @> to_jsonb(ARRAY[target::text]) THEN RETURN 'not declared'; END IF;
+  -- the entry's rights groups: its own rights, then each account.right:<key>:<group> another setup declared (connections.new_account)
+  SELECT coalesce(array_agg((r->>'group')::uuid) FILTER (WHERE r->>'kind' IN ('see', 'change')), '{}'),
+         coalesce(array_agg((r->>'group')::uuid) FILTER (WHERE r->>'kind' = 'change'), '{}')
+    INTO see, chg
+    FROM (SELECT r FROM jsonb_array_elements(CASE WHEN jsonb_typeof(d->'rights') = 'array' THEN d->'rights' ELSE '[]' END) r
+           WHERE jsonb_typeof(r) = 'object' AND r->>'group' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+          UNION ALL
+          SELECT jsonb_build_object('group', split_part(x.key, ':', 3), 'kind', x.value->>'kind') FROM public.core_declarations() x
+           WHERE x.key LIKE 'account.right:' || k || ':%' AND split_part(x.key, ':', 3) ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') q;
+  SELECT public.b2_json(t.body) INTO tb FROM public.node t WHERE t.id = target;
+  IF tb IS NULL OR tb->>'kind' IS DISTINCT FROM 'Collection' THEN RETURN 'not a collection'; END IF;
+  IF EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = target) THEN RETURN 'ended'; END IF;
+  IF EXISTS (SELECT 1 FROM public.core_identity i WHERE i.id = target) OR EXISTS (SELECT 1 FROM public.link l WHERE l.dst = target AND l.kind = 1) THEN
+    RETURN 'not a collection';
+  END IF;
+  ts := ARRAY[target] || ARRAY(SELECT c.anc FROM public.closure c WHERE c.node = target AND c.kind = 5);
+  IF EXISTS (SELECT 1 FROM public.link l WHERE l.dst = ANY (ts) AND l.kind IN (2, 3) AND (l.until IS NULL OR l.until > now())
+              AND NOT (l.src = ANY (CASE WHEN l.kind = 3 THEN chg ELSE see END))) THEN
+    RETURN 'a holder outside the declared rights';
+  END IF;
+  IF person IS NULL THEN RETURN NULL; END IF;
+  IF me IS DISTINCT FROM person AND NOT public.core_is_operator(me) THEN
+    RAISE EXCEPTION 'only the Person, or the operator for a Person, reads why' USING ERRCODE = '42501';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.core_identity i WHERE i.id = person) OR EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = person) THEN
+    RETURN 'not a person';
+  END IF;
+  g := public.core_key_id_of(person, 'account-group:' || person::text);
+  n := public.core_space_key_id(g, k);
+  IF NOT EXISTS (SELECT 1 FROM public.node x WHERE x.id = n) THEN RETURN 'no node'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = n AND c.holder = person)
+     OR EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = n)
+     OR EXISTS (SELECT 1 FROM public.link l WHERE l.dst = n AND l.kind = 1) THEN RETURN 'not the account''s node'; END IF;
+  PERFORM set_config('core.caller', person::text, true);
+  IF NOT public.core_may_change(n) THEN PERFORM set_config('core.caller', coalesce(was, ''), true); RETURN 'not the account''s node'; END IF;
+  PERFORM set_config('core.caller', coalesce(was, ''), true);
+  RETURN NULL;
+END$$;
+
+CREATE FUNCTION core_account_in(person uuid, k text, target uuid) RETURNS text LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp AS $$
+DECLARE me uuid := public.core_caller(); was text := current_setting('core.caller', true); why text; n uuid;
+BEGIN
+  IF me IS NULL OR public.core_caller_ended() OR public.core_bounded_until() IS NOT NULL
+     OR NOT (me = person OR public.core_is_operator(me)) THEN
+    RAISE EXCEPTION 'only the Person, or the operator for a Person, files its account node' USING ERRCODE = '42501';
+  END IF;
+  why := public.core_account_in_why(person, k, target);
+  IF why IS NOT NULL THEN RETURN why; END IF;
+  n := public.core_space_key_id(public.core_key_id_of(person, 'account-group:' || person::text), k);
+  IF EXISTS (SELECT 1 FROM public.link l WHERE l.src = n AND l.dst = target AND l.kind = 5 AND (l.until IS NULL OR l.until > now())) THEN
+    RETURN 'there';
+  END IF;
+  BEGIN
+    INSERT INTO public.core_sweeping VALUES (pg_current_xact_id()) ON CONFLICT DO NOTHING;
+    PERFORM set_config('core.caller', person::text, true);         -- the Person's link (link.by), as at sign-in
+    PERFORM set_config('core.sweep', '1', true);                   -- link_rights: the check above stands for "change on the collection"
+    INSERT INTO public.link (src, dst, kind) VALUES (n, target, 5);
+    PERFORM set_config('core.sweep', '', true);
+    PERFORM set_config('core.caller', coalesce(was, ''), true);
+    DELETE FROM public.core_sweeping WHERE xid = pg_current_xact_id();
+  EXCEPTION WHEN OTHERS THEN                                       -- the depth trigger, a check of its kind, ...: nothing written, the mark undone with it
+    RETURN 'refused: ' || left(SQLERRM, 200);
+  END;
+  RETURN 'filed';
+END$$;
+
+-- ---- Who may call these
+GRANT EXECUTE ON FUNCTION
+  core_member_add(uuid, uuid), core_join(uuid, uuid, uuid, uuid), core_account_rights(uuid, jsonb),
+  core_account_in_why(uuid, text, uuid), core_account_in(uuid, text, uuid)
+ TO core_app;

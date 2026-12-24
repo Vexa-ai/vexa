@@ -1,4 +1,4 @@
-"""A fresh brain on this machine: a new Postgres, core/install.sh, brain-api, and a sign-in provider that says yes. For tests only.
+"""A fresh brain on this machine: a new Postgres, core/sql/create-database.sh, brain-api, and a sign-in provider that says yes. For tests only.
 
 Needs PostgreSQL 16 or later (initdb on the PATH, or its folder in PG_BIN) and brain/core/api/requirements.txt.
 Everything is under one temporary folder and on loopback ports the system gave; close() stops what was started and removes the folder.
@@ -20,7 +20,8 @@ import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
-CORE = os.path.join(REPO, "brain", "core")
+BRAIN = os.path.join(REPO, "brain")
+CORE = os.path.join(BRAIN, "core")
 CLIENT = "example.apps.googleusercontent.com"
 OPERATOR = "operator@example.com"
 
@@ -130,18 +131,18 @@ class FreshBrain:
                 break
             time.sleep(0.1)
         self.run(*psql.split(), "-d", "postgres", "-c", "CREATE DATABASE brain", env=env)
-        said = self.run("bash", os.path.join(CORE, "install.sh"), "brain", env=dict(env, PSQL=psql, FIRST_OPERATOR_EMAIL=OPERATOR))
-        self.operator = said.split("first operator ")[1].split()[0]
+        self.run("bash", os.path.join(CORE, "sql", "create-database.sh"), "brain", env=dict(env, PSQL=psql, FIRST_OPERATOR_EMAIL=OPERATOR))
+        self.operator = self.run(*psql.split(), "-d", "brain", "-A", "-t", "-c", "SELECT core_operator()", env=env).strip()
         os.mkdir(self.path("keys"))
-        self.run(sys.executable, os.path.join(CORE, "api", "testsigner.py"), "keygen", self.path("keys"), env=env)
+        self.run(sys.executable, "-m", "core.api.request.caller_tokens", "keygen", self.path("keys"), env=dict(env, PYTHONPATH=BRAIN))
         for name, held in (("client_secret", "secret\n"), ("state.key", os.urandom(16).hex())):
             with open(self.path(name), "w") as f:
                 f.write(held)
         self.origin = "http://127.0.0.1:%d" % api
-        server = self.background("api.log", sys.executable, os.path.join(CORE, "api", "server.py"), env=dict(
-            env, BRAIN_DSN="host=127.0.0.1 port=%d dbname=brain user=core_app" % db, API_PORT=str(api), WEBAPP_PORT="0", PANEL_ORIGIN=self.origin,
+        server = self.background("api.log", sys.executable, "-m", "core.api.server.app", env=dict(
+            env, PYTHONPATH=BRAIN, BRAIN_DSN="host=127.0.0.1 port=%d dbname=brain user=core_app" % db, API_PORT=str(api), WEBAPP_PORT="0", PANEL_ORIGIN=self.origin,
             BRAIN_PUBKEY=self.path("keys", "signer.pub"), BRAIN_BUILD="fresh", BRAIN_GOOGLE_TEST="1", BRAIN_GOOGLE_CLIENT_ID=CLIENT,
-            BRAIN_GOOGLE_SECRET_FILE=self.path("client_secret"), BRAIN_GOOGLE_ALLOW=OPERATOR + ",ann@example.com", BRAIN_GOOGLE_HD="example.com",
+            BRAIN_GOOGLE_SECRET_FILE=self.path("client_secret"), BRAIN_GOOGLE_ALLOW=OPERATOR + ",ann@example.com,bo@example.com", BRAIN_GOOGLE_HD="example.com",
             BRAIN_GOOGLE_OPERATOR=OPERATOR, BRAIN_GOOGLE_TOKEN_URL="http://127.0.0.1:%d/token" % self.door.server_port,
             BRAIN_SESSION_KEY_FILE=self.path("state.key"), BRAIN_SESSION_EPOCH="1"))
         self.wait(api, server, "api.log")

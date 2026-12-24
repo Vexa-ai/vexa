@@ -1,7 +1,7 @@
 """shared/deploy/proofs/test/worker_identity_stand_test.py · W3 (the worker's own identity) on a stand of your own, never the shared one:
   3   the operator's source-worker fact is refused 403 through the API; a signed statement naming the worker is refused 401 at caller()
   7   a stand from migrate's stand branch (BOOTSTRAP_FIXTURE=1) gets the worker's identity: core_worker() set, core_worker_check() 0
-      (the load.sh path and the fixture's CHECKSUM are core/tests/63_worker_id.py's)
+      (the load.sh path and the fixture's CHECKSUM are core/tests/work/worker.py's)
   11  one worker at a time, one session per process: two processes with their listeners down, alone() in each
 Settings, each required (no default): BRAIN_API, BRAIN_OPERATOR, BRAIN_SIGNER_KEY (a running brain-api with W3's code); WORKER_EMPTY_DSN
 (an empty database on your own Postgres, as its superuser: migrate installs there); WORKER_LOCK_APP_DSN (core_app on a database with
@@ -11,11 +11,11 @@ and pg_terminate_backend).
   python3 shared/deploy/proofs/test/worker_identity_stand_test.py"""
 import json, os, subprocess, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, "..", "..", "..", ".."))
-sys.path.insert(0, os.path.join(ROOT, "core", "api"))
+sys.path.insert(0, ROOT)
 
 if len(sys.argv) > 1 and sys.argv[1] == "--child":                # one process: a listener kept down, alone() on command
-    import listen
-    L = listen.Listener(sys.argv[2]); L.up = False
+    from core.api.records import listener
+    L = listener.Listener(sys.argv[2]); L.up = False
     def say(**k): print(json.dumps(k), flush=True)
     for line in sys.stdin:
         cmd = line.strip()
@@ -28,9 +28,9 @@ need = {k: os.environ.get(k) for k in ("BRAIN_API", "BRAIN_OPERATOR", "BRAIN_SIG
 missing = [k for k, v in need.items() if not v]
 if missing: sys.exit("set %s to your own stand (no default)" % ", ".join(missing))
 import psycopg
-from client import Checks, call, token
-import seedkeys as _sk; _sk.OPERATOR = os.environ.get("BRAIN_OPERATOR") or _sk.OPERATOR   # the operator this client acts for (brain-api reads it from the database)
-from seedkeys import key_id
+from core.tests.client import Checks, call, token
+from core.api.records import keys as _sk; _sk.OPERATOR = os.environ.get("BRAIN_OPERATOR") or _sk.OPERATOR   # the operator this client acts for (brain-api reads it from the database)
+from core.api.records.keys import key_id
 C = Checks(); OP = need["BRAIN_OPERATOR"]; WK = key_id(OP, "core:worker")
 
 # ---- 3: the API refuses the operator a worker record, and caller() refuses a statement naming the worker ------------------------
@@ -42,7 +42,7 @@ ws, wb = call("GET", "/v1/whoami", tok=token(WK))
 C.add("3 a signed statement naming the worker's id is refused 401 at caller(), as a sealed identity's is", ws == 401, (ws, wb))
 
 # ---- 7: migrate's stand branch makes the worker's identity ------------------------------------------------------------------------
-mig = open(os.path.join(ROOT, "shared", "deploy", "run", "migrate")).read().replace("$(cat shared/deploy/SQL_SHA)", "test")   # as stand-seed/test_bootstrap.py does
+mig = open(os.path.join(ROOT, "shared", "deploy", "run", "migrate")).read()
 r = subprocess.run(["docker", "run", "--rm", "--network", "host", "-v", ROOT + ":/app:ro", "-e", "MIGRATE_DSN=" + need["WORKER_EMPTY_DSN"],
                     "-e", "BOOTSTRAP_FIXTURE=1", "postgres:16", "bash", "-c", mig], capture_output=True, text=True)
 C.add("7 migrate's stand branch installs and loads the fixture", r.returncode == 0, (r.stdout + r.stderr)[-600:])

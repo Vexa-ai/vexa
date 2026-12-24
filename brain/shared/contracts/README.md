@@ -4,4 +4,4 @@ The versioned contracts of the core: JSON Schema per contract, with golden examp
 
 ## At the edge
 
-The contracts that belong to no single service here: `brain-edge.v1`, what the public host forwards, and `guard.v1`.
+`guard.v1` belongs to no single service here. What the public host forwards is in `brain/edge`, with a case for each request.

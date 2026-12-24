@@ -1,5 +1,5 @@
 {
- "_README": "Fixture for core/tests/mcp/mcp_open_test.py: a Setup whose tools are offered by what a session has open (on, when, needs_change, opens). The test writes it as the operator each run and shows it to that run's fresh people only, so earlier runs never meet it. `nodes` are the bodies the test makes each run; `sees` says, for each step of the test, which of the setup's tools a session lists.",
+ "_README": "Fixture for core/tests/api/mcp/test_mcp_open.py: a Setup whose tools are offered by what a session has open (on, when, needs_change, opens). The test writes it as the operator each run and shows it to that run's fresh people only, so earlier runs never meet it. `nodes` are the bodies the test makes each run; `sees` says, for each step of the test, which of the setup's tools a session lists.",
  "setup": {"kind": "Setup", "name": "Tools for what is open"},
  "tools": [
   {"kind": "Tool", "name": "jot", "description": "Write a short document. Offered whatever is open.",

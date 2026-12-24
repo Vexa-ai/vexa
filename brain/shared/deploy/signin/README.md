@@ -45,3 +45,5 @@ Add only a provider you trust to say who its people are: it decides which verifi
 
 The allow-list and the domains (the provider's settings that end in `_ALLOW` and `_HD`) may both be empty only when `BRAIN_OPEN_SIGNIN` is `1`
 (everyone) or `invited` (the invite list). With it off, an empty list refuses the start.
+
+The JSON file here is the provider the Brain can be started with.
