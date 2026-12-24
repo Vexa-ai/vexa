@@ -21,6 +21,8 @@ let notes = 0;
 let deletes: number[] = [];
 const deleted: string[] = [];
 let status = { status: "active", data: {} as object };
+/** The text of a note that ended with a Stop reaches to that Stop. */
+let segments: object[] = [];
 const stored = new Map<string, string>();
 let room: typeof import("@/lib/room/recorder");
 let auth: (typeof import("@/stores/auth-store"))["useAuthStore"];
@@ -41,7 +43,11 @@ class FakeSocket implements SocketLike {
       return;
     }
     const type = JSON.parse(data).type === "stop" ? "stopped" : "pong";
-    if (type === "stopped" && status.status === "active") status = { status: "completed", data: { completion_reason: "stopped" } };
+    if (type === "stopped" && status.status === "active") {
+      status = { status: "completed", data: { completion_reason: "stopped" } };
+      const at = new Date().toISOString();
+      segments = [{ start: 0, end: 1, text: "said", speaker: "Room", language: "en", absolute_start_time: at, absolute_end_time: at }];
+    }
     setTimeout(() => this.say({ type, received_sec: this.got / 10 }), 10);
   }
 }
@@ -53,6 +59,7 @@ beforeEach(async () => {
   deletes = [];
   me = 7; notes = 0; sockets = []; deleted.length = 0; stored.clear();
   status = { status: "active", data: {} };
+  segments = [];
   page = newPage();
   vi.stubGlobal("document", page);
   vi.stubGlobal("window", new EventTarget());
@@ -68,7 +75,7 @@ beforeEach(async () => {
       return Response.json({}, { status: answer });
     }
     if (init?.method === "POST") notes++;
-    return Response.json({ id: notes, platform: "voice_note", native_meeting_id: `vn-${notes}`, created_at: "2026-01-01T10:00:00Z", ...status });
+    return Response.json({ id: notes, platform: "voice_note", native_meeting_id: `vn-${notes}`, created_at: "2026-01-01T10:00:00Z", segments, ...status });
   });
   vi.resetModules();
   room = await import("@/lib/room/recorder");
