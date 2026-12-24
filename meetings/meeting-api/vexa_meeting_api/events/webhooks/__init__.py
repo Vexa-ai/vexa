@@ -7,7 +7,7 @@ from vexa_meeting_api.events.webhooks.envelope import clean_meeting_data, WEBHOO
 from vexa_meeting_api.events.webhooks.http_transport import pinned_transport
 from vexa_meeting_api.events.webhooks.ledger import RedisDeliveryLedger, build_delivery_record
 from vexa_meeting_api.events.webhooks.retry_queue import RetryQueue
-from vexa_meeting_api.events.webhooks.retry_worker import drain_retry_queue
+from vexa_meeting_api.events.webhooks.retry_worker import drain_retry_queue, ledger_writer
 from vexa_meeting_api.events.webhooks.router import build_router
 from vexa_meeting_api.events.webhooks.sink import WebhookSink
 from vexa_meeting_api.events.webhooks.system import (
@@ -34,6 +34,7 @@ __all__ = [
     "drain_retry_queue",
     "drain_system_sends",
     "fakes",
+    "ledger_writer",
     "pinned_transport",
     "run_system_drain_loop",
     "system_target_sinks",

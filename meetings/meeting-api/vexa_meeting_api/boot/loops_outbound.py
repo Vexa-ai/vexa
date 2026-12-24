@@ -20,10 +20,19 @@ log = logging.getLogger("meeting_api.entrypoint")
 
 
 def webhook_drain(parts: BootParts) -> Optional[Pass]:
-    """Retry customers' failed deliveries that are due."""
+    """Retry customers' failed deliveries that are due, and write each finished one to its owner's delivery
+    history."""
+    ledger = getattr(parts.app.state, "delivery_ledger", None)
+    on_outcome = None
+    if ledger is not None and parts.meeting_repo is not None:
+        async def owner_of(meeting_id: int):
+            row = await parts.meeting_repo.get_meeting(meeting_id)
+            return row.get("user_id") if isinstance(row, dict) else None
+
+        on_outcome = webhooks.ledger_writer(ledger, owner_of)
 
     async def one_pass() -> None:
-        await webhooks.drain_retry_queue(parts.redis, webhooks.pinned_transport)
+        await webhooks.drain_retry_queue(parts.redis, webhooks.pinned_transport, on_outcome=on_outcome)
 
     return one_pass
 

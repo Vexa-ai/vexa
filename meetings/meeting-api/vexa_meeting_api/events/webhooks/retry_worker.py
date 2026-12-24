@@ -9,11 +9,12 @@ from __future__ import annotations
 import json
 import time
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Awaitable, Callable, Dict, Optional
 from urllib.parse import urlsplit
 from uuid import uuid4
 
 from vexa_meeting_api.events.webhooks.attempt import Attempt, Outcome, post_signed
+from vexa_meeting_api.events.webhooks.ledger import build_delivery_record
 from vexa_meeting_api.events.webhooks.ports import Transport
 from vexa_meeting_api.events.webhooks.retry_queue import (
     BACKOFF_SCHEDULE,
@@ -38,6 +39,10 @@ _CLAIM_AT = "_claimed_at"
 _CLAIM_TOKEN = "_claim"
 
 
+#: Why an entry older than `MAX_AGE_SECONDS` is given up, unsent.
+AGED_OUT = "max_age_exceeded"
+
+
 async def drain_retry_queue(
     redis: Any,
     transport: Transport,
@@ -48,11 +53,15 @@ async def drain_retry_queue(
     processing_key: str = PROCESSING_KEY,
     dead_letter_key: str = DEAD_LETTER_KEY,
     payload_filter: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]] = None,
+    on_outcome: Optional[Callable[[dict, str, Attempt], Awaitable[None]]] = None,
 ) -> int:
     """Process every entry in the queue once; returns how many were sent or dropped.
 
     `payload_filter` rewrites each stored payload before any use of it, so what is sent, put
     back or dead-lettered is always the filtered one. `now` drives the clock in a test.
+    `on_outcome(entry, "delivered" | "failed", attempt)` is told each entry a send finished, and each entry
+    given up for its age, with an attempt that sent nothing (`error` is `AGED_OUT`); what it raises is logged
+    and changes nothing of the queue.
 
     A receiver (host and path) that did not answer (a timeout, a refused connection) is not tried again in
     the same pass: its other entries go back unsent, as they were, so one silent receiver does not hold up
@@ -73,8 +82,9 @@ async def drain_retry_queue(
             continue
         if _expired(claim.entry, clock):
             processed += 1
-            await _dead_letter(redis, lists, claim.entry, reason="max_age_exceeded", now=clock)
+            await _dead_letter(redis, lists, claim.entry, reason=AGED_OUT, now=clock)
             await _release(redis, lists, claim)
+            await _tell(on_outcome, claim.entry, "failed", Attempt(outcome=Outcome.RETRYABLE, error=AGED_OUT))
             continue
         if not _due(claim.entry, clock) or _receiver(claim.entry.get("url")) in silent:
             await _put_back(redis, lists, claim, claim.waiting)
@@ -86,15 +96,49 @@ async def drain_retry_queue(
             silent.add(_receiver(claim.entry.get("url")))
         if attempt.outcome is Outcome.DELIVERED:
             await _release(redis, lists, claim)
+            await _tell(on_outcome, claim.entry, "delivered", attempt)
         elif attempt.outcome is Outcome.REFUSED:  # the next try would get the same answer
             await _dead_letter(redis, lists, claim.entry, reason="non_retryable_status", now=clock, last=attempt)
             await _release(redis, lists, claim)
+            await _tell(on_outcome, claim.entry, "failed", attempt)
         elif _schedule_exhausted(claim.entry):
             await _dead_letter(redis, lists, claim.entry, reason="schedule_exhausted", now=clock, last=attempt)
             await _release(redis, lists, claim)
+            await _tell(on_outcome, claim.entry, "failed", attempt)
         else:
             await _put_back(redis, lists, claim, json.dumps(_rescheduled(claim.entry, clock)))
     return processed
+
+
+async def _tell(on_outcome, entry: dict, outcome: str, attempt: Attempt) -> None:
+    if on_outcome is None:
+        return
+    try:
+        await on_outcome(entry, outcome, attempt)
+    except Exception as e:  # noqa: BLE001 — the delivery is settled whether or not it is told
+        log_event("webhook_retry_outcome_unrecorded", audience="system", level="warning",
+                  span="webhook.retry_drain", fields={"error": type(e).__name__})
+
+
+def ledger_writer(ledger: Any, owner_of: Callable[[int], Awaitable[Any]]):
+    """An `on_outcome` that writes a retried delivery's outcome to its meeting owner's delivery history, the
+    rows the first send wrote. The owner is read from the meeting the entry's label names; an entry of no
+    meeting, or of a meeting that is gone, is written nowhere."""
+
+    async def write(entry: dict, outcome: str, attempt: Attempt) -> None:
+        kind, _, meeting = str(entry.get("label") or "").partition(":")
+        if kind != "meeting" or not meeting.isascii() or not meeting.isdigit():
+            return
+        user_id = await owner_of(int(meeting))
+        if user_id is None:
+            return
+        payload = entry.get("payload") if isinstance(entry.get("payload"), dict) else {}
+        await ledger.record(user_id, build_delivery_record(
+            event_type=payload.get("event_type"), event_id=payload.get("event_id"),
+            target_host=_host(entry.get("url")), outcome=outcome, status_code=attempt.status_code,
+            attempt=entry.get("attempt", 0) + (0 if attempt.error == AGED_OUT else 1), meeting_id=int(meeting)))
+
+    return write
 
 
 @dataclass(frozen=True)
