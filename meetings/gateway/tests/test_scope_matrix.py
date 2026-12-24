@@ -377,6 +377,7 @@ def test_route_scope_declarations_only_use_real_scopes():
 # --- one key does everything its owner may do (#1922) ---------------------------------------------
 # Every DELETE row in every manifest, crossed with each single scope and with no scope at all:
 # `bot` and `tx` pass the scope gate (ownership decides downstream); `browser` and none get 403.
+# One row takes `bot` alone: the address of participants' live sound.
 
 DELETE_CASES = [c for c in CASES if c[0] == "DELETE"]
 
@@ -393,7 +394,7 @@ def test_the_delete_matrix_covers_every_delete_row():
 ])
 def test_delete_rows_take_bot_or_tx_and_refuse_browser_and_none(method, url, template, scopes):
     r = _request(_client(scopes), method, url)
-    if set(scopes) & {"bot", "tx"}:
+    if set(scopes) & ({"bot"} if template == "/user/participant-audio" else {"bot", "tx"}):
         assert r.status_code != 403, f"{method} {url} with {scopes} must pass the scope gate"
     else:
         assert r.status_code == 403, f"{method} {url} with {scopes} → {r.status_code}, expected 403"
