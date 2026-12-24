@@ -5,6 +5,7 @@
  * surface, live-validated in a real Telemost call).
  * Run: npm test  or  npx tsx src/telemost-capture.test.ts
  */
+import "../../../../scripts/test-clock.mjs";
 import {
   createTelemostSpeakers,
   telemostTileSelectors,

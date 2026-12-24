@@ -7,6 +7,7 @@
  * only while audio plays; `stop()` kills the player at once; one player at a time.
  * Run: npx tsx src/recording/tests/tts-playback.test.ts
  */
+import '../../../scripts/test-clock.mjs';
 import { PassThrough, Writable } from 'node:stream';
 import { EventEmitter } from 'node:events';
 import { createTtsPlayback, pactlMuteCommand, type TtsHttp, type TtsPlayer } from '../tts-playback.js';

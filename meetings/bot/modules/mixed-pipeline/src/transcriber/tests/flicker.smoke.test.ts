@@ -5,6 +5,7 @@
  * locked. (The bug: the open turn re-resolved on every hint, so a momentary flash
  * stole the live speaker, then flipped back.)
  */
+import '../../../../../scripts/test-clock.mjs';
 import { ChunkedTranscriber, type BoundarySource } from '../../index.js';
 import type { BoundaryEvent } from '../../turns/index.js';
 

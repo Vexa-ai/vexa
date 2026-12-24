@@ -5,6 +5,7 @@
  *
  * Run: tsx src/adapters/tests/livekit-room.test.ts
  */
+import '../../../scripts/test-clock.mjs';
 import { createLiveKitRoom, type LiveKitSdk, type LkParticipant, type LkPublication } from '../livekit-room.js';
 import type { CallAudioFrame } from '../../orchestrator/call/index.js';
 

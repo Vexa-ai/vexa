@@ -9,6 +9,7 @@
  *   • the mixed lane's segment stamp follows a live change (real ChunkedTranscriber, fake cutter).
  * Run: npx tsx src/transcription/tests/language.test.ts
  */
+import '../../../scripts/test-clock.mjs';
 import { ChunkedTranscriber, type BoundarySource, type ChunkedTranscriberCallbacks, type TeamsCsrcGmeetPipelineOptions } from '@vexa/mixed-pipeline';
 import type { TranscriptionResult } from '@vexa/transcribe-whisper';
 import { parseInvocation, InvocationError, type Invocation, type Act, type TranscriptSegment } from '../../config/index.js';

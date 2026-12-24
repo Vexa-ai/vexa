@@ -2,6 +2,7 @@
  * The confirm loop, pinned: what is confirmed, what stays a draft, the prompt sent and the segment ids. A
  * scripted stub stands in for speech-to-text, and an injected segmenter opens and closes the turns.
  */
+import '../../../../../scripts/test-clock.mjs';
 import { ChunkedTranscriber, type BoundarySource } from '../../index.js';
 import type { BoundaryEvent } from '../../turns/index.js';
 import type { TranscriptionResult } from '@vexa/transcribe-whisper';

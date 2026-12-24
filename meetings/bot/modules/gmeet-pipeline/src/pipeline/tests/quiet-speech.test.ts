@@ -8,6 +8,7 @@
  * with a quiet microphone ended with little or no text and no fault.
  *   npx tsx src/pipeline/tests/quiet-speech.test.ts
  */
+import '../../../../../scripts/test-clock.mjs';
 import { createGmeetPipeline } from '../../index.js';
 import { setLogger } from '../../log.js';
 

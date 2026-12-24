@@ -6,6 +6,7 @@
  *
  * Run: tsx src/recording/tests/voice-note.test.ts
  */
+import '../../../scripts/test-clock.mjs';
 import { encodeAudioFrame } from '@vexa/capture-codec';
 import {
   createVoiceNoteSource,

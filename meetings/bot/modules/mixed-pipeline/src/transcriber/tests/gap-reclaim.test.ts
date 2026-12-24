@@ -3,6 +3,7 @@
  * turn is sent with it when it carries energy; real silence never is. The turn's own span, which naming reads,
  * does not change.
  */
+import '../../../../../scripts/test-clock.mjs';
 import { ChunkedTranscriber, type BoundarySource } from '../../index.js';
 import type { BoundaryEvent } from '../../turns/index.js';
 import type { TranscriptionResult } from '@vexa/transcribe-whisper';

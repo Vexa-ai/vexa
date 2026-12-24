@@ -221,6 +221,7 @@ jobs:
             echo "INTERNAL_API_SECRET=$(openssl rand -hex 32)"
             echo "TRANSCRIPTION_SERVICE_URL="
             echo "TRANSCRIPTION_SERVICE_TOKEN="
+            echo "VEXA_MEETING_HOST_ALLOW=silent-meeting.test"   # concurrent-bots.sh's stand-in
           } > .env
       - name: Bring Lite up from that image
         run: make -C meetings/shared/deploy/lite up init-db

@@ -1,4 +1,5 @@
 /** Screen recording: when it runs, and how its files reach the server. No ffmpeg, no browser. */
+import '../../../scripts/test-clock.mjs';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';

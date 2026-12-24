@@ -20,6 +20,7 @@
  *
  * Run: npx tsx src/capture/page/tests/teams-codec-guard.boundary.test.ts
  */
+import '../../../../scripts/test-clock.mjs';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';

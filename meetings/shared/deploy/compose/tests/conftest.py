@@ -21,7 +21,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
@@ -276,6 +276,8 @@ class Stack:
     meeting_api: str = MEETING_API_URL
     runtime: str = RUNTIME_URL
     admin_token: str = ADMIN_TOKEN
+    # What meeting-api signs and checks a meeting's token with: a key of its own, as `make up` mints it.
+    meeting_token_secret: str = field(default_factory=lambda: _minted_secrets()["MEETING_TOKEN_SECRET"], repr=False)
     internal_secret: str = INTERNAL_API_SECRET
     bucket: str = MINIO_BUCKET
 
@@ -326,7 +328,7 @@ class Stack:
         from _segment_entry import signed_entry
         from _token import mint_meeting_token
 
-        token = mint_meeting_token(int(meeting_id), 0, "google_meet", "", secret=self.admin_token,
+        token = mint_meeting_token(int(meeting_id), 0, "google_meet", "", secret=self.meeting_token_secret,
                                    session_uid=f"segment-writer-{meeting_id}")
         fields = signed_entry(token, payload)
         return self.redis_cli("XADD", "transcription_segments", "*",

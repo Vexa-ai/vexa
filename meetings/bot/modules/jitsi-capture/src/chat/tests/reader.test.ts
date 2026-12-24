@@ -2,6 +2,7 @@
  * The chat against a fake app state: earlier messages are not emitted, a new one is emitted once even when the
  * app replaces its list, the bot's own never; and a message sent goes through the conference's own call.
  */
+import "../../../../../scripts/test-clock.mjs";
 import {
   createJitsiChat, sendJitsiChatMessage,
   jitsiChatContainerSelectors, jitsiChatMessageSelectors,

@@ -5,6 +5,7 @@
  *
  * Run: tsx src/orchestrator/call/tests/session.test.ts
  */
+import '../../../../scripts/test-clock.mjs';
 import {
   LEAVE_GRACE_MS,
   createCallSource,

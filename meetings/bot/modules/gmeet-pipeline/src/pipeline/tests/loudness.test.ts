@@ -3,6 +3,7 @@
  * as holding no speech. A quiet microphone and a lane that skips speech can then be told apart afterwards.
  *   npx tsx src/pipeline/tests/loudness.test.ts
  */
+import '../../../../../scripts/test-clock.mjs';
 import { createGmeetPipeline, formatCoverage } from '../../index.js';
 import { setLogger } from '../../log.js';
 

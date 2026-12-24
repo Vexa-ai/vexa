@@ -4,6 +4,7 @@
  * turn reports 'missed' (and is still recorded for later window matches).
  * Injected segmenter + stub Whisper. No network, no model.
  */
+import '../../../../../scripts/test-clock.mjs';
 import { ChunkedTranscriber, type BoundarySource } from '../../index.js';
 import type { BoundaryEvent } from '../../turns/index.js';
 

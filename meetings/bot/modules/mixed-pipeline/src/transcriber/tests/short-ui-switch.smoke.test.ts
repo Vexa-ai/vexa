@@ -3,6 +3,7 @@
  * a different published speaker should not stamp a confident wrong name when
  * there is no acoustic embedding to confirm it.
  */
+import '../../../../../scripts/test-clock.mjs';
 import { ChunkedTranscriber, type BoundarySource } from '../../index.js';
 import type { BoundaryEvent } from '../../turns/index.js';
 

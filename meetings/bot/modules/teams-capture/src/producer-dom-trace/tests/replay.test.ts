@@ -4,6 +4,7 @@
  * The fixture is authored (not captured) and drives the real
  * createTeamsSpeakers state machine through a minimal deterministic DOM/clock.
  */
+import '../../../../../scripts/test-clock.mjs';
 import { createTeamsSpeakers } from '../../speakers/watcher.js';
 import { type TeamsNameUnresolvedObservation } from '../../speakers/observations.js';
 import {

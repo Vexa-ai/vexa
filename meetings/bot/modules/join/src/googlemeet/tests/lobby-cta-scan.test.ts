@@ -43,6 +43,7 @@
  * Run: npx tsx src/googlemeet/tests/lobby-cta-scan.test.ts
  */
 
+import '../../../../../scripts/test-clock.mjs';
 import { JSDOM } from 'jsdom';
 import {
   googleJoinButtonSelectors,

@@ -12,3 +12,7 @@ never another domain.
 The orchestrator core (`config.ts · ports.ts · orchestrator.ts · contracts.ts`) imports only
 its own files + node builtins + ajv; the `@vexa/*` front doors are touched solely at the
 composition root (`index.ts`). Run by the gate as `node scripts/check-isolation.js`.
+
+[`test-clock.mjs`](test-clock.mjs) — the clock of a test that waits. Imported first, it makes one turn of the
+event loop one millisecond, so the result does not depend on how busy the machine is. A test that waits for a
+child process or the disk keeps real time.

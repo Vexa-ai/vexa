@@ -7,6 +7,7 @@
  * `awaiting_admission`: the bot is simply waiting for the host.
  * Run: npx tsx src/orchestrator/tests/late-lobby.test.ts
  */
+import '../../../scripts/test-clock.mjs';
 import * as bakedJoin from '@vexa/join';
 import { createBrowserJoinDriver } from '../../join/driver.js';
 import { createOrchestrator } from '../index.js';

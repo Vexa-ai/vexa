@@ -4,6 +4,7 @@
  * binder's window-match reach but within CLAIM_WINDOW_MS), the provisional turn is
  * claimed for that speaker and its segments repaint (rename seg_N → name).
  */
+import '../../../../../scripts/test-clock.mjs';
 import { ChunkedTranscriber, type BoundarySource } from '../../index.js';
 import type { BoundaryEvent } from '../../turns/index.js';
 

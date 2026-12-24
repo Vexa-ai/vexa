@@ -12,6 +12,7 @@
  *   • the grace resolver honours BOT_SIGTERM_GRACE_MS and stays under 25s by default.
  * No browser / redis / signals to the real process. Run: npx tsx src/orchestrator/tests/signals.test.ts
  */
+import '../../../scripts/test-clock.mjs';
 import { DEFAULT_SIGTERM_GRACE_MS, installSignalHandlers, sigtermGraceMs } from '../signals.js';
 
 let failed = 0;

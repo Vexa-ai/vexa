@@ -9,6 +9,7 @@
  * This is the instrument's self-proof, runnable with no docker/redis/browser (on any host).
  * Run: npx tsx mock/tests/mock.test.ts
  */
+import '../../scripts/test-clock.mjs';
 import Ajv2020, { type ValidateFunction } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { readFileSync } from 'node:fs';

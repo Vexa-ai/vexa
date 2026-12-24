@@ -30,6 +30,7 @@
  * same green-or-skip shape as capture/tests/bridge.boundary.test.ts and gate:stack.
  * Run: npx tsx src/capture/page/tests/teams-signals.boundary.test.ts
  */
+import '../../../../scripts/test-clock.mjs';
 import { execSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';

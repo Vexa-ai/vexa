@@ -2,6 +2,7 @@
  * A draft only grows. Two different drafts under one segment id would make a reader that replaces by id show the
  * text, lose it and show it again.
  */
+import '../../../../../scripts/test-clock.mjs';
 import { ChunkedTranscriber, type BoundarySource } from '../../index.js';
 import type { BoundaryEvent } from '../../turns/index.js';
 import type { TranscriptionResult } from '@vexa/transcribe-whisper';

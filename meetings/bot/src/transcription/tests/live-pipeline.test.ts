@@ -8,6 +8,7 @@
  * RED on the pre-#593 inline pipeline (the first thrown await rejects start()); GREEN after.
  * Run: npx tsx src/transcription/tests/live-pipeline.test.ts
  */
+import '../../../scripts/test-clock.mjs';
 import { createLivePipeline, serr, type LiveStage } from '../live-pipeline.js';
 import type { Pipeline } from '../../orchestrator/ports.js';
 

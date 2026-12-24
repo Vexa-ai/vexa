@@ -24,7 +24,7 @@ sys.path.insert(0, seed_root())                            # the stand seed's lo
 from client import call, token, API
 import load as seeds
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from people import dev_people
+from people import STAND_BROKER, dev_people
 
 
 INSTALL = ("base", "shell")   # the Shell declares web.shell (the /panel files); it uses Base
@@ -52,15 +52,20 @@ def install_packages():
 
 
 def broker_identity():
-    """the broker's own identity node, at the id pkg grants `see` to for a seed holder "@broker" (BROKER, installer/pkg/install.py). On a
+    """the broker's own identity node, at the id the brain names as its broker (GET /v1/setting?key=broker_identity), the one pkg
+    grants `see` to for a seed holder "@broker"; a stand whose start names none is given people.py's, by the operator. On a
     deployment the running broker made it itself; a stand runs no broker, so without it every install that grants @broker is refused
     404 (the holder of the see link does not exist). Made here as itself, holding nothing, as shared/deploy/proofs/test/brokerconn_stand_test.py
     makes its own. STAND ONLY: shared/stand/fixtures/dev-stand never runs on a real deployment. A second run answers 409 and changes nothing."""
-    sys.path.insert(0, os.path.join(ROOT, "installer"))
-    from pkg.install import BROKER
-    st, b = call("POST", "/v1/node", {"id": BROKER, "body": {"kind": "Person", "name": "stand broker"}}, tok=token(BROKER))
+    st, b = call("GET", "/v1/setting?key=broker_identity", tok=token(seeds.OP))
+    if st != 200: raise SystemExit("seed: the brain does not say which broker it runs with: %s %s" % (st, b))
+    named = b["value"]; broker = named or STAND_BROKER
+    st, b = call("POST", "/v1/node", {"id": broker, "body": {"kind": "Person", "name": "stand broker"}}, tok=token(broker))
     if st not in (201, 409): raise SystemExit("seed: broker identity failed: %s %s" % (st, b))
-    return BROKER
+    if named is None:
+        st, b = call("POST", "/v1/setting", {"key": "broker_identity", "value": broker}, tok=token(seeds.OP))
+        if st != 200: raise SystemExit("seed: naming the stand's broker failed: %s %s" % (st, b))
+    return broker
 
 
 def main(out):

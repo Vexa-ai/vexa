@@ -6,6 +6,7 @@
  * cannot happen the drafts are confirmed as they are (never lost).
  *   npx tsx src/reconfirm.test.ts
  */
+import '../../../../../scripts/test-clock.mjs';
 import { createGmeetPipeline } from '../gmeet-pipeline.js';
 import { setLogger } from '../../log.js';
 import type { TranscriptSegment } from '../../contracts/transcript-v1.js';

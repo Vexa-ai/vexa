@@ -2,6 +2,7 @@
  * What the mixed lane suppresses and, more important, what it must never touch: short replies such as "Yeah."
  * and "I don't know.", which the Google Meet lane's lists do hold. This lane hears each word once.
  */
+import '../../../../../scripts/test-clock.mjs';
 import { hallucinationRule, teamsWindowHallucinationRule } from '../hallucination-gate.js';
 import { ChunkedTranscriber, type BoundarySource } from '../../index.js';
 import type { BoundaryEvent } from '../../turns/index.js';

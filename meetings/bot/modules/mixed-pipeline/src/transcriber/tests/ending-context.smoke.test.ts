@@ -3,6 +3,7 @@
  * context pad to STT, but published segment timestamps stay clipped to the
  * committed speech boundary.
  */
+import '../../../../../scripts/test-clock.mjs';
 import { ChunkedTranscriber, type BoundarySource } from '../../index.js';
 import type { BoundaryEvent } from '../../turns/index.js';
 

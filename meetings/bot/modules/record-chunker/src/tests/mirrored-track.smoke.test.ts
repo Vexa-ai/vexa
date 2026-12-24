@@ -41,6 +41,7 @@ Object.assign(globalThis as any, {
   document: { querySelectorAll: () => elements },
 });
 
+import '../../../../scripts/test-clock.mjs';
 import { createRecordingTap } from '../index';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

@@ -8,6 +8,7 @@
  *
  * Run: npx tsx src/adapters/tests/redis-lazy-connect.test.ts
  */
+import '../../../scripts/test-clock.mjs';
 import { makeLazyConnect, type LazyConnectable } from '../redis-lazy-connect.js';
 
 let failed = 0;

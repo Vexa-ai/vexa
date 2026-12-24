@@ -8,6 +8,7 @@
  * A local HTTP server stands in for the STT; delays are scaled down so the test runs in ~1 s.
  *   npx tsx src/timeout.test.ts
  */
+import '../../../../scripts/test-clock.mjs';
 import { createServer } from 'node:http';
 import { TranscriptionClient, TranscriptionError, DEFAULT_STT_REQUEST_TIMEOUT_MS } from '../index.js';
 import { setLogger } from '../log.js';
@@ -71,6 +72,7 @@ async function run() {
   }
   await new Promise((r) => setTimeout(r, 700));   // let the abandoned first answer drain
   server.close();
+  server.closeAllConnections();
 
   if (failed) { console.log(`\n❌ ${failed} timeout check(s) failed`); process.exit(1); }
   console.log('✅ timeout: realtime-sized default, configured timeout respected, retry yields one result');

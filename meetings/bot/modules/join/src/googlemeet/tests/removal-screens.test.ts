@@ -3,6 +3,7 @@
  * Run: npx tsx src/googlemeet/tests/removal-screens.test.ts
  */
 
+import '../../../../../scripts/test-clock.mjs';
 import { checkForGoogleRemoval, startGoogleRemovalMonitor } from '../removal';
 import { googleCallControlsSelector, googleCallOverScreenTexts } from '../selectors';
 

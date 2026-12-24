@@ -41,6 +41,7 @@ class FakeMediaRecorder {
 (globalThis as any).MediaRecorder = FakeMediaRecorder;
 (globalThis as any).window.MediaRecorder = FakeMediaRecorder;
 
+import '../../../../scripts/test-clock.mjs';
 import { MediaRecorderChunker, type RecordingChunk } from '../index';
 
 const EBML = [0x1a, 0x45, 0xdf, 0xa3];
