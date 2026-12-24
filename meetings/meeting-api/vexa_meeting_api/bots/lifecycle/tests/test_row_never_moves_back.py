@@ -109,5 +109,32 @@ def test_a_report_whose_write_failed_does_not_hold_back_the_next_one():
     assert one.row["status"] == "active"
 
 
+@pytest.mark.parametrize("finalizer_fails", [False, True])
+def test_a_meeting_continued_while_its_end_is_settled_belongs_to_the_next_run(finalizer_fails):
+    one = _Replicas(1)
+    taken = []
+
+    async def continued_meanwhile(meeting_id):
+        # What POST /bots with continue_meeting does to the row, while the transcript is still being written.
+        assert one.row["status"] == "completed"
+        await one.repo.create_session(meeting_id=meeting_id, session_uid="next")
+        one.row.update(status="requested", data={"next_run": True})
+        taken.append(meeting_id)
+        if finalizer_fails:
+            raise ConnectionError("the database is away")
+        return 3
+
+    app = create_app(open_callbacks=True, meeting_repo=one.repo, transcript_finalizer=continued_meanwhile)
+    one.doors = [TestClient(app)]
+    one.report(0, "joining")
+    one.report(0, "active")
+    assert one.report(0, "completed", completion_reason="left_alone").status_code == 200
+
+    assert taken == [one.meeting]
+    assert one.row["status"] == "requested" and one.row["data"] == {"next_run": True}
+    answer = one.doors[0].post(ENDPOINT, json={"connection_id": "next", "status": "joining"})
+    assert answer.status_code == 200 and one.row["status"] == "joining"
+
+
 async def _down(**_):
     raise ConnectionError("the database is away")

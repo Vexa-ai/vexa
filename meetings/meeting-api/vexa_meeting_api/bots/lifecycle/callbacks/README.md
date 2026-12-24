@@ -31,6 +31,9 @@ finds the row further on than the record of the replica it reached. That replica
 again, which makes the report a repeat (200) or an illegal move (409). Every other failure is logged, so a bot's
 callback never fails on a side effect.
 
+The steps after a meeting's end write only while the row still has that end: the owner may have continued the
+meeting meanwhile, and the row is then the next run's.
+
 The order matters in four places:
 
 - The bot's `meeting.status_change` envelope is made before the meeting is closed, so it holds the record as the event left it.

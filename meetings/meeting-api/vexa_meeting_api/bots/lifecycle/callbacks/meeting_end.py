@@ -42,13 +42,13 @@ async def _flush_transcript(parts: CallbackParts, change: StatusChange, row: dic
         if _data_of(row).get("transcript_finalize_failed") and partial_outcome_enabled():
             # A continued meeting's earlier run failed here. The store merges, so the flag is written false.
             data["transcript_finalize_failed"] = False
-        return _taken(await write_record(parts, change, data), row)
+        return _taken(await _write_ended(parts, change, data), row)
     except Exception as e:  # noqa: BLE001
         meeting_id = row["id"]
         data = change.record.data
         data["transcript_finalize_failed"] = True
         try:
-            row = _taken(await write_record(parts, change, data), row)
+            row = _taken(await _write_ended(parts, change, data), row)
         except Exception:  # noqa: BLE001  the failure logged below is the one that matters
             pass
         _warn("transcript_finalize_failed", meeting_id=meeting_id, error=str(e))
@@ -96,7 +96,7 @@ async def _stamp_service_provenance(parts: CallbackParts, change: StatusChange, 
     data["service_provenance"] = provenance
     stamped = {**row, "data": data}
     try:
-        return _taken(await write_record(parts, change, data), stamped)
+        return _taken(await _write_ended(parts, change, data), stamped)
     except Exception as e:  # noqa: BLE001
         _warn("service_provenance_persist_failed", meeting_id=stamped.get("id"), error=str(e))
         return stamped
@@ -113,7 +113,7 @@ async def _settle_bot_account(parts: CallbackParts, change: StatusChange, row: d
         if not patch:
             return row
         data = {**(row.get("data") or {}), **patch}
-        return _taken(await write_record(parts, change, data), {**row, "data": data})
+        return _taken(await _write_ended(parts, change, data), {**row, "data": data})
     except Exception as e:  # noqa: BLE001
         _warn("bot_account_terminal_failed", meeting_id=row.get("id"), error=type(e).__name__)
         return row
@@ -128,6 +128,13 @@ async def _delete_if_asked(parts: CallbackParts, row: dict) -> None:
         await parts.meeting_ended(row.get("user_id"), row["id"])
     except Exception as e:  # noqa: BLE001
         _warn("meeting_delete_on_end_failed", meeting_id=row.get("id"), error=type(e).__name__)
+
+
+async def _write_ended(parts: CallbackParts, change: StatusChange, data: dict) -> Any:
+    """Merge `data` into the row while it still has the end this run gave it. The owner may continue the meeting
+    during these steps: the row is then the next run's, and a write would end that run."""
+    ended = change.record.status.value
+    return await write_record(parts, change, data, only_over=lambda status: status == ended)
 
 
 def _data_of(row: dict) -> dict:
