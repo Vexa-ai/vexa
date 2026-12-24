@@ -140,6 +140,32 @@ async def test_the_missing_sound_and_nothing_else_is_transcribed_and_added():
 
 
 @needs_ffmpeg
+async def test_a_recording_is_never_held_in_memory_whole():
+    store, mid, one_pass, backend, _ = await world([gap(5, 15)])
+    whole = one_pass.storage.get
+
+    async def get(key):
+        assert not key.endswith("/master.wav"), "the playable file is read in pieces"
+        return await whole(key)
+
+    one_pass.storage.get = get
+    await one_pass()
+    assert backend.windows == [10.0] and data_of(store, mid)["gap_fill"]["done"]
+
+
+@needs_ffmpeg
+async def test_an_empty_recording_is_left_alone():
+    store, mid, one_pass, backend, _ = await world([gap(5, 15)])
+
+    async def size(key):
+        return 0
+
+    one_pass.storage.size = size
+    await one_pass()
+    assert backend.windows == [] and data_of(store, mid)["transcript_gaps"]
+
+
+@needs_ffmpeg
 async def test_a_filled_meeting_is_never_sent_again():
     store, mid, one_pass, backend, now = await world([gap(5, 15)])
     await one_pass()

@@ -11,6 +11,7 @@ and nothing that a meeting is billed by is written. A person's own backend is ne
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import tempfile
 import time
 from collections import Counter
@@ -124,7 +125,13 @@ class GapWords:
             if key is None:
                 continue
             path = folder / "recording"
-            path.write_bytes(await self.storage.get(key))
+            if not (size := await self.storage.size(key)):
+                continue
+            # Piece by piece: a recording can be larger than the memory this service has left.
+            async with contextlib.aclosing(await self.storage.open_range(key, 0, size - 1)) as pieces:
+                with path.open("wb") as file:
+                    async for piece in pieces:
+                        file.write(piece)
             yield rec.get("id"), sound["capture_started_at_ms"] / 1000, path
 
 
