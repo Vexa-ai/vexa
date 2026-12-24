@@ -26,13 +26,13 @@ if TYPE_CHECKING:
 # is checked at the door instead of being trusted downstream.
 SHARE_MODES = frozenset({"open", "restricted"})
 
-# A workspace invite token handed through for the share mail (agent-api's `secrets.token_urlsafe`).
+# One plain email address: no display name, list separator, comment or control character.
 _ONE_ADDRESS = re.compile(r"[^@\s,;<>()\[\]\\\"\x00-\x1f\x7f]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9.-]{0,253}[A-Za-z0-9])?\.[A-Za-z]{2,63}")
 
 #: Invite emails one owner may have flows send in an hour, across all their meetings.
 SHARE_MAILS_PER_OWNER_PER_HOUR = 30
 
-SHARE_DEFAULT_TTL_SEC = 86_400                  # 24h — unchanged default
+SHARE_DEFAULT_TTL_SEC = 86_400                  # 24h
 
 SHARE_MIN_TTL_SEC = 60                          # a link nobody can redeem in time is not a share
 
