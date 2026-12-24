@@ -7,6 +7,7 @@ single-writer ownership, flows, egress boundary). This directory holds what gove
 ## Layout
 | Path | Role |
 |---|---|
+| `architecture.seal.json` | the digest of the architecture model; a change of the model shows here |
 | `controls/single-writer.requirement.json` | P23: each data carrier declares exactly one producer |
 | `controls/render-only.requirement.json` | consumers (the dashboard) render, never re-derive |
 | `controls/no-egress.requirement.json` | any edge carrying tenant data to another system declares its egress posture |

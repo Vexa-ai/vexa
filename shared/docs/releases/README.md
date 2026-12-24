@@ -4,6 +4,9 @@ Each stable release carries **one witness receipt** at `shared/docs/releases/<ve
 auditable evidence that a person used the assembled release. No signature, no release. The receipt is the *record*; the *hard gate* is the `release-promote` Environment's
 required-reviewer approval — a committed file cannot forge a human approval, so both exist.
 
+Beside it, `candidate-images.json` names the images the release was made of, by digest, so that what was tested is what was
+tagged. `v0.12.23/candidate-images.bootstrap.json` is that release's map as first recorded, before its validation.
+
 ## The two-phase release flow (enforced)
 
 Building and publishing are **separate acts**: neither the public tag `:v012` moves nor the GitHub release
