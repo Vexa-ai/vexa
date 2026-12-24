@@ -150,6 +150,28 @@ def test_a_meetings_call_needs_a_real_subject(door):
     assert up.forwarded() == []
 
 
+@pytest.mark.parametrize("identity_fault", ["unreachable", "5xx"])
+def test_a_meetings_call_while_identity_is_down_is_503_not_an_unknown_subject(identity_fault):
+    """Identity not reached, or answering 5xx, says nothing of the person: the call may be tried again."""
+    forwarded: list[httpx.Request] = []
+
+    def upstream(request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith("/internal/users/"):
+            if identity_fault == "unreachable":
+                raise httpx.ConnectError("identity is restarting", request=request)
+            return httpx.Response(503, json={"detail": "starting"})
+        forwarded.append(request)
+        return httpx.Response(200, json={"ok": True})
+
+    app = create_door_app(flows_key=FLOWS_KEY, internal_secret=INTERNAL, upstreams=UPSTREAMS,
+                          client=httpx.AsyncClient(transport=httpx.MockTransport(upstream)),
+                          identity_key=SIGNING_KEY)
+    with TestClient(app) as c:
+        r = c.get("/meetings/meetings", headers=_flows(**{"X-User-Id": "7"}))
+    assert r.status_code == 503 and r.json()["reason"] == "identity_unavailable"
+    assert forwarded == []
+
+
 def test_only_the_subject_crosses_never_a_scope_a_class_or_a_delegation(door):
     """Before, the internal tier believed every `x-user-*` a secret holder sent — scopes, the
     credential class (`session` satisfies session-only rules), workspaces, a delegation."""
