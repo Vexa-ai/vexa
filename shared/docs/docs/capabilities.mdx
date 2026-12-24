@@ -52,7 +52,7 @@ Those marked *community-contributed* were written by a contributor and are off u
 | Tell the meeting chat that a bot is there (*experimental*) | Google Meet, Jitsi | Off; turn on with `chat_notice` | [Guide](/how-to/send-a-bot) |
 | Let anyone in the meeting stop the bot by chat (*experimental*) | Google Meet, Jitsi | Off; turn on with `chat_stop_words` | [Guide](/how-to/send-a-bot) |
 | Limit how many bots a person can run at once | Google Meet, Microsoft Teams, Zoom, Jitsi | Always, `max_concurrent_bots` | [Guide](/api/settings) |
-| Queue bots over the limit instead of refusing | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `VEXA_BOT_ADMISSION_QUEUE` | [Guide](/api/meetings) |
+| Queue bots over the limit instead of refusing (with VEXA_BOT_ADMISSION_MODE=on) | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `VEXA_BOT_ADMISSION_QUEUE` | [Guide](/api/meetings) |
 | Update bots without a release, on some or all | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `VEXA_BOT_HOT_SOURCE` | [Guide](/configuration) |
 | Learn at once that a Meet link is dead | Google Meet | Always | [Guide](/troubleshooting/completion-reasons) |
 | Ask a person for help when the join is blocked | Google Meet, Microsoft Teams, Zoom, Jitsi | Always |  |
@@ -178,7 +178,7 @@ Those marked *community-contributed* were written by a contributor and are off u
 |---|---|---|---|
 | Send a bot from a web page | Google Meet, Microsoft Teams, Zoom | Always |  |
 | Watch the live transcript in the browser (*no test*) | Google Meet, Microsoft Teams, Zoom, Jitsi | Always |  |
-| Export a transcript as text, JSON or subtitles (*no test*) |  | Always |  |
+| Export a transcript as text or JSON (*no test*) |  | Always |  |
 | Ask an AI about a transcript (*no test*) |  | Off; turn on with `AI_MODEL` |  |
 | Copy a transcript and open ChatGPT or Perplexity to ask about it |  | Always | [Guide](/chatgpt-transcript-share-links) |
 | Listen to a recording along with its text |  | Always |  |

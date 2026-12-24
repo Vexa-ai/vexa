@@ -54,14 +54,15 @@ is active.
   `VEXA_MEETING_DELETE_LIVE=stop`, asks the bot to leave and returns `202` (`deletion_scheduled`), and
   the deletion completes when the meeting ends.
 - `POST /bots` → `409` when a bot is already active on that link (a *planned* record on the link is
-  fine — the spawn claims it); `429` past your concurrency limit.
+  fine — the spawn claims it); `429` past your concurrency limit, or `202` with `status: "queued"` where the deployment queues such
+  requests; `403` where a service authority decides (below).
 - `DELETE /bots/{platform}/{native_meeting_id}` → `200` with a body
   (`{"status":"stopping","meeting_id":…}`), not `204`.
 - A bot that fails to join surfaces in `GET /bots/status` rather than as an HTTP error on `POST /bots`
   — see [Troubleshooting](/troubleshooting#bot-won’t-join-the-meeting).
 
 <Warning>
-**The concurrency refusal does not match this contract today.** Past your concurrency limit
+**Where a service authority decides (`VEXA_SERVICE_AUTHORITY_CONFIG` on meeting-api), the concurrency refusal does not match this contract.** Past your concurrency limit
 `POST /bots` answers `403` with an object `detail`
 (`{"code":"service_not_allowed","reason":"concurrency_limit_reached","decision_id":…}`), not the
 documented `429` with a string. A client that treats `403` as an auth failure will stop instead of

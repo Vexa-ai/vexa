@@ -54,7 +54,7 @@ is a meeting's. See [Voice notes](/how-to/voice-notes#how-it-works) for the sock
 A **`vexa_call`** is a room meeting-api creates on the deployment's LiveKit server:
 `POST /bots {"platform": "vexa_call", "session_id": "s-…"}`. Send no `meeting_url`, `passcode`,
 `teams_base_host` or `native_meeting_id`: the room name (`call-…`) is minted and becomes the
-`native_meeting_id`. `session_id` (optional) is a label of your own, kept in the room's metadata. `transcribe`
+`native_meeting_id`. `session_id` (optional) must be a session id of the form `s-…` (anything else is a `422`); it is kept in the room's metadata. `transcribe`
 (optional boolean, default `true`) may be `false` only when the deployment sets
 `CALL_TRANSCRIPTION_SWITCHABLE=true`; otherwise `false` answers `422`. A deployment without a LiveKit
 server answers `503` with `{"error": "calls_not_deployed"}`. See [Calls](/how-to/calls#how-it-works).
@@ -127,12 +127,12 @@ A meeting is **one record from plan to transcript**:
 | Phase | `status` values | Who owns it |
 |---|---|---|
 | Planned (intent) | `idle` (no time) · `scheduled` (time set) | you — freely editable |
-| Live (bot FSM) | `requested` · `joining` · `awaiting_admission` · `needs_help` · `active` · `stopping` | the bot lifecycle |
+| Live (bot FSM) | `queued` (over your concurrency limit where the deployment queues requests; `POST /bots` answers `202`) · `requested` · `joining` · `awaiting_admission` · `needs_help` · `active` · `stopping` | the bot lifecycle |
 | Terminal | `completed` · `failed` | — |
 
 Sending a bot to a planned meeting (yours or auto-join's) **upgrades the same record in place** —
-its title, workspace binding, and transcript stay together. `PATCH`/`DELETE` work only while the
-record is still planned; once the bot lifecycle owns it they answer `409`.
+its title, workspace binding, and transcript stay together. `PATCH` works only while the
+record is still planned; once the bot lifecycle owns it, it answers `409`. What `DELETE` does at each stage is below.
 
 ## Plan a meeting
 
@@ -221,7 +221,7 @@ curl -X DELETE "$API_BASE/meetings/12345" -H "X-API-Key: $API_KEY"
   copies, the screenshot of a failed join and earlier transcripts. The files are read back: while one is still there the
   answer is `502`, the entry stays, and the same call can be made again. The terminal meeting row remains as lifecycle
   evidence, with its link, times, settings and how the bot's visit went. Its title, the calendar invitation with the people
-  invited, `metadata`, connected documents, chat and the people it was shared with go too. Transcript reads return `404`. What else can
+  invited, `metadata`, connected documents, chat and the people it was shared with go too. Transcript reads return `410` with `detail.error` `transcript_deleted` to whoever can still see the meeting, and `404` to anyone else. What else can
   remain: [what is stored](/security-compliance#what-is-stored-and-by-what-default).
 
 Both answer an owner-indistinguishable `404` for an unknown or unowned record.
@@ -251,8 +251,8 @@ other backups; those residuals expire under the operator's deployment retention 
 ### Several meetings on one link
 
 A recurring link gives you several meetings with the same `(platform, native_meeting_id)`. A write to
-`/meetings/{platform}/{native_meeting_id}` (`PATCH`, `DELETE`, and `POST`/`PUT`/`DELETE` on `annotate`, `workspace`,
-`share`, `docs` and `intent`) changes the newest. Add `?meeting_id=<id>` to change another one; an id
+`/meetings/{platform}/{native_meeting_id}` (`PATCH`, `DELETE`, `POST` on `annotate`, `workspace` and
+`share`, and `PUT` on `intent`) changes the newest. Add `?meeting_id=<id>` to change another one; an id
 that is not yours, or not on that link, is `404`.
 
 With `VEXA_NATIVE_WRITES_AMBIGUOUS=refuse` on meeting-api, such a write without `meeting_id` answers
@@ -351,8 +351,8 @@ every `(path, method)` `api.v1` declares, the shipped gateway + meeting-api must
 the route must be recorded in the audited `meetings/shared/contracts/api.v1/KNOWN_GAPS.json` ledger (with
 a reason + issue link), which the gate prints loudly on every run. A sealed endpoint renamed or dropped
 without a ledger entry fails CI. The frozen golden examples are also driven against the real responses,
-so a renamed response field (e.g. `running_bots` → `running`) fails too. The **Not implemented**
-row above and the share **response-shape** divergence are the current recorded gaps — a client can rely
+so a renamed response field (e.g. `running_bots` → `running`) fails too. The recorded gaps are
+`PUT`/`DELETE /bots/{platform}/{native_meeting_id}/avatar`, `POST`/`DELETE /bots/{platform}/{native_meeting_id}/screen` and `GET /bots/id/{meeting_id}` (not served), and the share **response-shape** divergence — a client can rely
 on the seal meaning "served, or explicitly listed as a gap", not merely "the schema file didn't change".
 </Note>
 
@@ -496,7 +496,7 @@ request/response schemas, compatibility endpoints, error statuses, and metadata 
 
 ## Send a bot to a meeting
 
-<ParamField body="platform" type="string" required>`google_meet` · `zoom` · `teams` · `jitsi` · `voice_note` · `vexa_call` (see [Platforms](#platforms)).</ParamField>
+<ParamField body="platform" type="string">`google_meet` · `zoom` · `teams` · `jitsi` · `voice_note` · `vexa_call` (see [Platforms](#platforms)). Required unless `meeting_url` is sent: the platform, id and passcode are then read off the link.</ParamField>
 <ParamField body="native_meeting_id" type="string">The meeting id from the join URL (e.g. `abc-defg-hij`). Required for `google_meet` and `teams` unless `meeting_url` is sent. Optional for `voice_note`: omitted, a `vn-…` id is minted and returned. Refused with `422` for `vexa_call`, whose id is always minted.</ParamField>
 <ParamField body="meeting_url" type="string">The full join link. Required for `zoom` and `jitsi`. Refused with `422` for `voice_note` and `vexa_call`.</ParamField>
 <ParamField body="bot_name" type="string">Display name the bot uses in the call, at most 100 characters (longer is a `422`). Defaults to `Vexa`.</ParamField>
@@ -538,8 +538,8 @@ curl -X POST "$API_BASE/bots" \
 
 If a **planned** meeting exists for the same link, the spawn **claims it**: the same record moves
 to `requested`, keeping its title, `scheduled_at`, and workspace binding. `409` when a bot is
-already active on that link; `429` past your concurrency limit — see the
-[concurrency-refusal divergence](/api/errors#by-surface), which answers `403` today.
+already active on that link; `429` past your concurrency limit, `202` with `status: "queued"` where the deployment queues such requests, and `403` (`service_not_allowed`, `reason: concurrency_limit_reached`) where a service authority decides — see
+[the concurrency refusal](/api/errors#by-surface).
 
 With transcription requested (the default) and STT unconfigured, the spawn is **refused loud** —
 `503` naming `TRANSCRIPTION_SERVICE_URL` / `TRANSCRIPTION_SERVICE_TOKEN`. Two ways out: set the
@@ -651,7 +651,7 @@ transcript was delivered, but some of the audio could not be transcribed; `faile
 transcript exists. Treat `partial` like `served`.
 `bot_admitted_at` and `bot_departed_at` are the bot-observed lifecycle transitions, not meeting
 wall-clock time or delayed webhook receipt time. A bot that never reached `active` reports
-`bot_outcome: "never_admitted"` with both timestamps absent. The block never contains an endpoint
+`bot_outcome: "never_admitted"` with both timestamps absent. `bot_outcome` is one of `served`, `failed` and `never_admitted`. The block never contains an endpoint
 URL, hostname, token, credential, meeting title, or transcript.
 
 If a legacy or mixed-version run lacks provider ownership or producer timestamps, the block is
@@ -676,9 +676,7 @@ curl -H "X-API-Key: $API_KEY" \
       "absolute_start_time": "2026-06-18T10:00:12.400Z",
       "absolute_end_time": "2026-06-18T10:00:15.100Z",
       "language": "en",
-      "completed": true,
-      "confidence": 0.93,
-      "words": [{ "word": "Let's", "start": 1781776812.4, "end": 1781776812.6, "probability": 0.98 }]
+      "completed": true
     }
   ]
 }
@@ -823,15 +821,15 @@ curl -X PUT "$API_BASE/bots/google_meet/abc-defg-hij/config" \
 
 The body (`language`, `allowed_languages`) replaces the running setting: an omitted field is cleared, so
 both `null` is auto. `202` with `{meeting_id, platform, native_meeting_id, transcription_language}` once
-the bot received it; `409` when the bot is not listening yet (nothing changed); `403` unless you own the
-meeting or are an owner or contributor of its workspace. Details:
+the bot received it; `409` when the bot is not listening yet (nothing changed); `404` when no bot of yours, or of a workspace
+you may edit, runs there; `403` when you are a member of its workspace but not an owner or contributor. Details:
 [Transcription language](/how-to/transcription-language#change-it-during-the-meeting).
 
 ```bash Stop / leave — DELETE /bots/{platform}/{native_meeting_id}
 curl -X DELETE "$API_BASE/bots/google_meet/abc-defg-hij" -H "X-API-Key: $API_KEY"
 ```
 
-Stop answers `200` with `{"status":"stopping","meeting_id":…,"also_stopped":[],"cancelled":[]}`.
+Stop answers `200` with `{"status":"stopping","meeting_id":…,"native_meeting_id":…,"also_stopped":[],"cancelled":[]}`; a stop with nothing left to stop answers `200` with `status` `already_stopped` or `already_stopping` and the meeting's `meeting_status`.
 The answer comes as soon as the stop is recorded and the leave command is published. Tearing down a
 bot that is still starting happens after the answer, so a slow teardown never turns a working stop
 into a timeout.
@@ -913,8 +911,8 @@ its light metadata (id, status, times, `title`, connected docs) but **omits the 
 keys**: `speaker_events`, `bot_logs`, `recordings`, `status_transition`, `chat_messages`,
 `error_details`, `last_error`, and the complete `calendar_sources` event snapshots. Compact calendar
 identity such as `calendar_connection_id`, `calendar_uid`, and `scheduled_at` remains available in a
-list row. Fetch a meeting's full `data` from `GET /meetings/{meeting_id}` — the detail endpoint is
-unaffected and still returns every key.
+list row. Fetch a meeting's full `data` from `GET /meetings/{meeting_id}` — the detail endpoint
+returns these keys, but cuts each `calendar_sources` entry to `id`, `name`, `auto_join` and `bot_name` there too.
 
 The list is also **paged**: with no `limit`, a default page size of `50` applies (pass `limit`/`offset`
 to page explicitly). `GET /bots` returns `has_more: true` when more rows remain past the current page.
@@ -988,7 +986,7 @@ the cloud; through [MCP](/vexa-mcp) the tool is `annotate_meeting`.
 
 ## Speaker-attributed transcripts
 
-Each segment carries **word-level timestamps** (`words[]`) and a `confidence`, and most segments are
+Each segment carries its start and end time, and most segments are
 **diarized** — attributed to a bound speaker display name. **Attribution is not guaranteed:** when the
 binder cannot resolve a turn it publishes the segment with an **empty speaker** rather than guessing, so
 your client must handle unattributed segments. Under heavy crosstalk roughly **4–7% of rows publish
@@ -1278,10 +1276,10 @@ path with the same key. See [Screen recording](/how-to/recordings#screen-recordi
 - **P6 one front door.** `gate:domain-doors` fails when a client or the gateway reaches the meetings
   domain other than through a route declared in `routes.v1.json`.
 - **P20 authorize every access.** Deny tests under `gate:python`, in
-  `meetings/meeting-api/tests/`: `test_identity_guard.py`
+  `meetings/meeting-api/vexa_meeting_api/`: `doors/inbound/tests/test_identity_guard.py`
   (`test_an_unsigned_identity_is_refused`, `test_a_forged_signature_is_refused`),
-  `test_route_scopes.py` (`test_a_key_without_the_route_s_scope_is_refused`), `test_collector_api.py`
-  (`test_get_transcript_other_user_is_404`), `test_completed_artifact_deletion.py`
+  `doors/inbound/tests/test_route_scopes.py` (`test_a_key_without_the_route_s_scope_is_refused`), `outputs/transcripts/tests/test_read_routes.py`
+  (`test_get_transcript_other_user_is_404`), `meeting/record/tests/test_delete_completed.py`
   (`test_non_owner_gets_indistinguishable_404_and_cannot_delete_any_artifact`). `gate:access` proves
   the default-deny rule itself.
 
