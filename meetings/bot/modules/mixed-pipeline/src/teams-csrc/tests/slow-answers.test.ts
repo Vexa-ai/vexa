@@ -51,6 +51,19 @@ function open() {
   check('nothing is recorded as missing', pipeline.missingRanges().length === 0, JSON.stringify(pipeline.missingRanges()));
 }
 {
+  const { pipeline, speak, answer, waiting } = open();
+  for (const [i, csrc] of [201, 202, 203].entries()) {
+    pipeline.recordTransportEvent({ csrc, active: true, tMs: i * 3000 });
+    speak(i * 3000, (i + 1) * 3000);
+    pipeline.recordTransportEvent({ csrc, active: false, tMs: (i + 1) * 3000 });
+  }
+  const ended = pipeline.dispose();
+  await new Promise((r) => setTimeout(r, 5));
+  check('at the end every open turn is asked for at once', waiting.length === 3, String(waiting.length));
+  while (waiting.length) await answer();
+  await ended;
+}
+{
   const { pipeline, speak } = open();
   pipeline.recordTransportEvent({ csrc: 201, active: true, tMs: 0 });
   speak(0, 4000);

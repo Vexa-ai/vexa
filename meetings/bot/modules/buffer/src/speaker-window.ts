@@ -51,7 +51,7 @@ export interface SpeakerWindow {
 
   // Requests
   inFlight: boolean;
-  /** Position up to which the last request carries the audio. */
+  /** Position up to which the last request carries the audio held; 0 when it was not sent since the last cut. */
   sentTo: number;
   /** The last attempt of this turn has been sent; its answer is published as it is. */
   idleSubmitted: boolean;
@@ -136,6 +136,7 @@ function forgetAnswers(window: SpeakerWindow): void {
   window.lastTranscript = '';
   window.confirmCount = 0;
   window.lastWords = [];
+  window.sentTo = 0;
 }
 
 /**

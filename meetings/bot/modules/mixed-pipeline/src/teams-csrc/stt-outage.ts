@@ -99,7 +99,10 @@ export class SttOutagePolicy {
     const reason = bound
       ? `held-audio bound (${bound.maxMs / 1000}s) passed while stt refused the window (${fault})`
       : `stt refused the window past the final-pass deadline (${fault})`;
-    this.missing.push({ speakerName: label, startMs, endMs, reason });
+    // A turn's last request carries the audio of the one before: both given up are one gap.
+    const before = this.missing.find((gap) => gap.speakerName === label && gap.startMs < endMs && startMs < gap.endMs);
+    if (before) Object.assign(before, { startMs: Math.min(before.startMs, startMs), endMs: Math.max(before.endMs, endMs), reason });
+    else this.missing.push({ speakerName: label, startMs, endMs, reason });
   }
 
   /** Every window given up so far. */

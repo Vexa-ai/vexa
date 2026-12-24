@@ -195,8 +195,8 @@ export class GmeetCompatibleBuffer {
 
   /**
    * Close a speaker's turn. The last answer is published as final when it heard all the audio held. Otherwise
-   * all of it is submitted one last time, once a request in flight has answered. When Whisper is slow, the end
-   * of a turn is in no answer yet at the moment the turn closes.
+   * all of it is submitted one last time, once a request in flight that carries less has answered. When Whisper
+   * is slow, the end of a turn is in no answer yet at the moment the turn closes.
    *
    * @param force    kept for callers; a turn is flushed whatever its length
    * @param trimAtMs end of the turn; the audio after it belongs to the next window and is dropped here
@@ -216,6 +216,10 @@ export class GmeetCompatibleBuffer {
       return;
     }
     const held = `${this.seconds(window)}s audio`;
+    if (window.inFlight && window.lastTranscript && window.sentTo === window.fedSamples) {
+      window.idleSubmitted = true;   // the request in flight carries the whole turn: its answer is final
+      return;
+    }
     if (window.inFlight) {
       window.pendingFinal = true;
       this.config.log(`[SpeakerStreams] Close while in-flight for ${speakerInLog(window.speakerName)} — finalize deferred to response (${held} held)`);
@@ -317,7 +321,7 @@ export class GmeetCompatibleBuffer {
         if (window.lastTranscript) {
           this.config.log(`[SpeakerStreams] Hard cap force-flush for ${speakerInLog(window.speakerName)} (${this.seconds(window)}s > ${tuning.maxBufferDuration}s, no confirmation)`);
         }
-        this.closeHeardPart(window);
+        await this.closeTooLong(window);
     }
   }
 
@@ -383,14 +387,16 @@ export class GmeetCompatibleBuffer {
     fullReset(window, this.config.now());
   }
 
-  /** The window is too long: publish the last answer for the audio Whisper has had, and go on with the audio
-   *  that came while it was answering. */
-  private closeHeardPart(window: SpeakerWindow): void {
-    const heardSec = (window.totalSamples - (window.fedSamples - window.sentTo)) / this.config.sampleRate;
-    if (window.sentTo === 0 || heardSec <= 0) {
-      this.closeWith(window, window.lastTranscript);
+  /** The window is too long. What Whisper has had is closed with its last answer and the audio after it stays.
+   *  Audio it never had, because the answer before took so long, is sent first. */
+  private async closeTooLong(window: SpeakerWindow): Promise<void> {
+    const heldFrom = window.fedSamples - window.totalSamples;
+    if (!window.lastTranscript && window.sentTo === 0) {
+      if (!await this.submit(window, 'interval')) this.closeWith(window, '');
       return;
     }
+    const heardTo = window.lastTranscript ? window.heardTo : window.sentTo;
+    const heardSec = (heardTo - heldFrom) / this.config.sampleRate;
     publishConfirmed(window, window.lastTranscript, this.publisher(), window.windowStartMs + heardSec * 1000);
     this.advance(window, heardSec);
   }

@@ -19,8 +19,15 @@ function open(maxBufferDuration = 30) {
   buffer.onSegmentConfirmed = (_id, _name, text, startMs, endMs) => said.push({ text, startMs, endMs });
   buffer.addSpeaker('a', 'A');
   let fed = 0;
-  const feed = (audio: Float32Array) => { buffer.feedAudio('a', audio, START + fed); fed += audio.length; now = fed; };
-  const answer = (text: string) => buffer.handleTranscriptionResult('a', text);
+  const feed = (audio: Float32Array) => {
+    for (let i = 0; i < audio.length; i += 500) {
+      const piece = audio.subarray(i, i + 500);
+      buffer.feedAudio('a', piece, START + fed);
+      now = fed += piece.length;
+    }
+  };
+  const answer = (text: string, segments?: { text: string; start: number; end: number }[]) =>
+    buffer.handleTranscriptionResult('a', text, segments?.at(-1)?.end, segments);
   const texts = () => said.map((s) => s.text);
   return { buffer, sent, said, texts, feed, answer };
 }
@@ -46,10 +53,9 @@ function open(maxBufferDuration = 30) {
   await buffer.requestTranscription('a', true);
   await buffer.flushSpeaker('a', true);
   assert.deepEqual(texts(), [], 'a turn that closes during a request waits for its answer');
-  answer('I can do that but only after');
-  assert.deepEqual(sent, [3000, 5000, 5000], 'then the whole turn is sent one last time');
   answer('I can do that but only after lunch');
-  assert.deepEqual(texts(), ['I can do that but only after lunch']);
+  assert.deepEqual(texts(), ['I can do that but only after lunch'], 'the answer to a request for the whole turn is final');
+  assert.deepEqual(sent, [3000, 5000], 'and nothing is sent twice');
 }
 {
   const { buffer, sent, texts, feed, answer } = open();
@@ -93,6 +99,50 @@ function open(maxBufferDuration = 30) {
   assert.deepEqual(said, [{ text: 'first part', startMs: START, endMs: START + 3000 }], 'a window at its longest closes only as far as it was heard');
   await tick();
   assert.deepEqual(sent, [3000, 2000], 'the rest is sent next');
+}
+{
+  const { buffer, sent, said, feed, answer } = open(30);
+  const tick = () => (buffer as unknown as { trySubmit(id: string): Promise<void> }).trySubmit('a');
+  feed(speech(3000));
+  await buffer.requestTranscription('a', true);
+  feed(speech(37_000));
+  answer('first words');
+  await tick();
+  feed(speech(2000));
+  await tick();
+  assert.deepEqual(sent, [3000, 39_000], 'audio past the longest length that was never sent is sent, not dropped');
+  answer('all the rest');
+  await tick();
+  assert.deepEqual(said.map((s) => [s.text, s.startMs - START, s.endMs - START]), [['first words', 0, 3000], ['all the rest', 3000, 42_000]]);
+}
+{
+  const { buffer, sent, texts, feed, answer } = open(4);
+  const tick = () => (buffer as unknown as { trySubmit(id: string): Promise<void> }).trySubmit('a');
+  feed(speech(3000));
+  await buffer.requestTranscription('a', true);
+  answer('one. two', [{ text: 'one.', start: 0, end: 1 }, { text: 'two', start: 1, end: 3 }]);
+  feed(speech(1000));
+  await buffer.requestTranscription('a', true);
+  feed(speech(3000));
+  answer('one. two three', [{ text: 'one.', start: 0, end: 1 }, { text: 'two three', start: 1, end: 4 }]);
+  assert.deepEqual(texts(), ['one.']);
+  await tick();
+  assert.deepEqual(sent, [3000, 4000, 6000], 'what stays after a confirmed beginning is sent, not dropped at the longest length');
+}
+{
+  const { buffer, sent, said, feed, answer } = open(10);
+  const tick = () => (buffer as unknown as { trySubmit(id: string): Promise<void> }).trySubmit('a');
+  feed(speech(3000));
+  await buffer.requestTranscription('a', true);
+  answer('one');
+  feed(speech(6000));
+  await buffer.requestTranscription('a', true);
+  answer('');
+  feed(speech(2000));
+  await tick();
+  await tick();
+  assert.deepEqual(said.map((s) => s.endMs - START), [3000], 'an answer stands only for the audio it heard');
+  assert.deepEqual(sent, [3000, 9000, 8000], 'audio behind an empty answer is sent again');
 }
 {
   const { buffer, feed, answer } = open();

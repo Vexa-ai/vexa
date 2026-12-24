@@ -213,7 +213,8 @@ export class TeamsCsrcGmeetPipeline {
     return requested;
   }
 
-  /** Publish overdue drafts, submit every lane's remaining audio at once, wait for it all to land. */
+  /** Publish overdue drafts, submit every lane's remaining audio at once, wait for it all to land: the time a
+   *  stopping bot has does not hold one slow answer after another. */
   async flush(): Promise<void> {
     this.rows.promoteTimedOutDrafts(Infinity);
     await Promise.all([...this.lanes.values()].map(({ sourceKey }) => this.flushTurn(sourceKey)));
@@ -294,34 +295,35 @@ export class TeamsCsrcGmeetPipeline {
     sourceKey: string, audio: Float32Array, prompt: string | undefined, bufferTrigger: GmeetCompatibleSubmissionTrigger,
   ): Promise<void> {
     const csrc = this.rows.turn(sourceKey)?.csrc;
+    const startMs = this.window.getBufferStartMs(sourceKey);
+    const endMs = this.rows.turn(sourceKey)?.audioEndMs ?? Date.now();
     try {
       if (csrc === undefined) throw new Error(`unknown CSRC source ${sourceKey}`);
       const trigger = triggerKind(bufferTrigger);
       const context = { csrc, sourceKey, forced: trigger === 'forced', trigger, bufferTrigger };
       const { text, segments, language, overSilence } = await this.outage.run(() => this.options.transcribe(audio, prompt, context), audio.length);
-      const endMs = this.rows.turn(sourceKey)?.audioEndMs ?? 0;
       this.lastAnswer.set(sourceKey, {
-        audio, startMs: endMs - msOf(audio), endMs, text: (text ?? '').trim(), overSilence: overSilence ?? [], publishedAfter: false,
+        audio, startMs, endMs, text: (text ?? '').trim(), overSilence: overSilence ?? [], publishedAfter: false,
       });
       this.contests.recordSubmission({ sourceKey, segments: segments ?? [], observedAtMs: this.rows.turn(sourceKey)?.audioEndMs });
       this.window.handleTranscriptionResult(sourceKey, (text ?? '').trim(), segments?.at(-1)?.end, segments, language);
       this.rows.refreshContests(sourceKey);
     } catch (error) {
-      const endMs = this.rows.turn(sourceKey)?.audioEndMs ?? Date.now();
       this.lastAnswer.delete(sourceKey);
       if (error instanceof HeldAudioBound && this.window.hasSpeaker(sourceKey)) {
-        this.giveUpWindow(sourceKey, csrc, endMs, error);
+        this.giveUpWindow(sourceKey, csrc, error);
         return;
       }
-      this.outage.recordGivenUp(`CSRC ${csrc ?? sourceKey}`, endMs - msOf(audio), endMs, error);
+      this.outage.recordGivenUp(`CSRC ${csrc ?? sourceKey}`, startMs, endMs, error);
       this.window.handleTranscriptionResult(sourceKey, '');
     }
   }
 
   /** The held-audio bound gave a window up: everything the window holds is recorded as missing and leaves it, so it
    *  is not sent again and no later text covers the gap. An open turn goes on in an empty window. */
-  private giveUpWindow(sourceKey: string, csrc: number | undefined, endMs: number, error: HeldAudioBound): void {
+  private giveUpWindow(sourceKey: string, csrc: number | undefined, error: HeldAudioBound): void {
     const startMs = this.window.getBufferStartMs(sourceKey);
+    const endMs = this.rows.turn(sourceKey)?.audioEndMs ?? Date.now();
     this.outage.recordGivenUp(`CSRC ${csrc ?? sourceKey}`, Math.min(startMs, endMs), endMs, error);
     this.window.removeSpeaker(sourceKey);
     if (csrc !== undefined && this.lanes.get(csrc)?.sourceKey === sourceKey) this.window.addSpeaker(sourceKey, `CSRC ${csrc}`);
