@@ -52,6 +52,7 @@ started after it, and a bot already in a meeting delivers with the configuration
 | `meeting.started` | the bot reaches `active` |
 | `meeting.completed` | the meeting completes — carries the post-meeting envelope, including [service provenance](/api/meetings#completion-service-provenance) |
 | `bot.failed` | the bot reaches terminal failure |
+| `bot.waiting_for_admission` | the bot waits in the meeting's waiting room for someone to let it in; `data.waiting` says since when, and until when it waits at most (`null` when the meeting sets no limit). Sent once per wait, only when you turn it on |
 
 The typed events are additive: `meeting.status_change` still fires for the same transition.
 

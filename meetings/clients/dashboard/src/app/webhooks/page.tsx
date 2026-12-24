@@ -29,6 +29,7 @@ const WEBHOOK_EVENTS = [
   { key: "meeting.completed", label: "meeting.completed", defaultEnabled: true },
   { key: "meeting.started", label: "meeting.started", defaultEnabled: false },
   { key: "bot.failed", label: "bot.failed", defaultEnabled: false },
+  { key: "bot.waiting_for_admission", label: "bot.waiting_for_admission", defaultEnabled: false },
   { key: "meeting.status_change", label: "meeting.status_change", defaultEnabled: false },
 ];
 
