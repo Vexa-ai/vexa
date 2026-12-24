@@ -713,6 +713,7 @@ class H:
     def send(s, status, obj=None, ctype="application/json", raw=None, headers=()):
         s.got = (status, obj if raw is None else raw.decode(errors="replace"), list(headers))
     def at_root(s, m, p, q): s.send(404, {"error": "no such path"})
+    at_api = at_root
 
 
 def browse(m, path, raw, body=b""):
@@ -804,6 +805,71 @@ C.add("3 who: B learns two booleans about A and no address, may not test an addr
       and all(wh[k] == ("ok", (200, {"genuine": False})) for k in ("verify A's statement on A's card", "verify A's statement on B's card")) and state() == b4, wh)
 a_who = ask_verify(A, A.card)
 C.add("3 allowed: A's own statement on A's card is genuine to A", a_who[0] == "ok" and a_who[1][1].get("genuine") is True and a_who[1][1].get("person") == A.id, a_who)
+# the sign-in paths of providers the operator added: two of them, whose accounts carry A's own address and A's own subject. The list is
+# read as at start (signin_config.cfg_added); only the call to the provider's token door is a stand-in, answering what that account would
+import base64, signin_config, tempfile
+def b64(d): return base64.urlsafe_b64encode(J(d).encode()).decode().rstrip("=")
+with tempfile.NamedTemporaryFile("w", suffix=".secret") as sf_:
+    LIST = [{"id": i_, "name": i_, "issuer": "https://%s.example" % i_, "auth_url": "https://%s.example/auth" % i_, "token_url": "https://%s.example/token" % i_,
+             "client_id": "client-" + i_, "secret_file": sf_.name, "domains": ["isolation.example"]} for i_ in ("one", "two")]
+    base_ = dict(CFG_SI, open=False, invited_only=False, k_state=SEC.token_bytes(32), state_cookie="brain-signin", seconds=3600, rate_address=100, rate_minute=1000)
+    SI.CFG = dict(base_, added=signin_config.cfg_added({"BRAIN_SIGNIN_PROVIDERS": J(LIST)}.get, base_))
+saved_exchange, CLAIMS = SI.exchange, {}
+SI.exchange = lambda cfg, code, verifier: {"id_token": ".".join(("", b64(CLAIMS), ""))}
+
+
+def at_added(path, cookies_):
+    """one browser request to a path of an added provider, through server.H.auth_added"""
+    h = H("GET", path, ""); h.headers.replace_header("Cookie", cookies_); u = UP.urlsplit(path)
+    S.AGENT.v = S.AGENT.cred = S.AGENT.limited = None             # each request starts with none, as server.H.route clears them
+    S.H.auth_added(h, "GET", u.path, UP.parse_qs(u.query))
+    return h.got
+
+
+def cookie_of(got, name):
+    return next((v.split(";")[0].split("=", 1)[1] for k, v in got[2] if k == "Set-Cookie" and v.startswith(name + "=")), "")
+
+
+def begin(pid):
+    """-> (the state cookie, the state, the nonce) of a sign-in begun at the provider"""
+    got_ = at_added("/api/auth/signin/" + pid, ""); to = UP.parse_qs(UP.urlsplit(dict(got_[2])["Location"]).query)
+    return cookie_of(got_, "brain-signin"), to["state"][0], to["nonce"][0]
+
+
+def finish_at(pid, begun, sub_, addr, back=None, iss=None):
+    """the provider sends the browser back for the account sub_ with the address addr -> (the answer, the person signed in or None)"""
+    st_c, state_, nonce_ = begun
+    CLAIMS.clear(); CLAIMS.update(iss="https://%s.example" % (iss or pid), aud="client-" + pid, sub=sub_, nonce=nonce_, exp=int(time.time()) + 600, email=addr, email_verified=True)
+    got_ = at_added("/api/auth/callback/%s?state=%s&code=c" % (back or pid, state_), "brain-signin=" + st_c)
+    raw_ = cookie_of(got_, "brain-session")
+    return got_, SI.session(SI.CFG, H("GET", "/", raw_)) if raw_ else None
+
+
+b4, OF_A = state(), {A.id, SI.person_of(SI.CFG, ANA_MAIL, "ana", OP), SI.open_id(OP, "ana")}      # A, and who A's address and subject are at the declared provider
+ga, ONE_ANA = finish_at("one", begin("one"), "ana", ANA_MAIL)
+gb, ONE_BO = finish_at("one", begin("one"), "bo", "bo@isolation.example")
+gt, TWO_ANA = finish_at("two", begin("two"), "ana", ANA_MAIL)
+again_ = finish_at("one", begin("one"), "ana", ANA_MAIL)[1]
+new_ = [ONE_ANA, ONE_BO, TWO_ANA]
+C.add("3 added sign-in: an account at an added provider with A's own address and A's own subject is a person of that provider alone, never A; "
+      "another provider's same subject is another person again, and the same account comes back as the same person",
+      all(new_) and len(set(new_)) == 3 and not set(new_) & OF_A and again_ == ONE_ANA, ([str(g[:2])[-200:] for g in (ga, gb, gt)], new_, sorted(OF_A)))
+held = must(ONE_ANA, [{"op": "node", "body": {"kind": "Card", "title": "secret of the added provider's first person"}, "as": "c"}])
+own_card = next(x["id"] for x in held if isinstance(x, dict) and x.get("id"))
+C.add("3 added sign-in: none of the three sees or may change a record of A's; the first one's own card is seen by itself and by neither other",
+      not any(sees(p_, t) for p_ in new_ for t in A.records.values()) and sees(ONE_ANA, own_card) and not sees(ONE_BO, own_card) and not sees(TWO_ANA, own_card)
+      and all(wr(p_, [{"op": "fact", "node": A.card, "body": {"kind": "note", "text": "x"}, "source": "person"}])[0] == "refused" for p_ in new_), new_)
+begun = begin("one"); other = begin("one")
+no_ = {"A's begun sign-in finished with B's state cookie": finish_at("one", (other[0],) + begun[1:], "ana", ANA_MAIL),
+       "begun at one provider, finished at the other's callback": finish_at("one", begun, "ana", ANA_MAIL, back="two"),
+       "a token of the other provider's issuer": finish_at("one", begin("one"), "ana", ANA_MAIL, iss="two")}
+add_ = at_added("/api/auth/signin/one?attach=1", "%s=%s" % (CFG_SI["session_cookie"], B_RAW))
+C.add("3 added sign-in: a sign-in finished in another browser or at another provider's callback or with another issuer's token signs nobody in (403), and one may not be added to a person",
+      all(g[0] == 403 and p_ is None and not cookie_of(g, "brain-session") for g, p_ in no_.values()) and add_[0] == 403 and not cookie_of(add_, "brain-signin"),
+      {k: str(v)[:120] for k, v in no_.items()})
+C.add("3 added sign-in: a path of no added provider is the declared-route door's; nothing of A's moved",
+      at_added("/api/auth/signin/three", "")[0] == at_added("/api/auth/callback/three", "")[0] == 404 and state()[:2] == b4[:2])
+SI.exchange = saved_exchange
 SI.CFG, CN.CFG, S.mcpauth.CFG = SAVED_CFG
 # /dev/: the mocked sign-in answers 404 unless the stand turns DEV and SIGNER on
 dv = {p_: call(S.H.dev, None, m_, p_) for m_, p_ in (("GET", "/dev/signin"), ("GET", "/dev/people"), ("POST", "/dev/token"))}
@@ -869,7 +935,7 @@ ROUTES_ALL = S.ROUTES + S.WROUTES + S.CROUTES + (S.ROOT, S.WROOT, S.CROOT)
 DISPATCH = {
     "connect": [CN.answer, CN.door_of, CN._answer_doors, CN._session_press], "oauth": [MA.answer], "server_press": [CN.press],
     "own_page": [OK.page, OK._door_sign_in, OK._door_session, OK._door_save],
-    "auth": [SI.answer, SI.test_door, OK.callback], "pair": [SI.pair_answer, SI._pair_route], "dev": [S.H.dev], "oauth_root": [MA.asm],
+    "auth": [SI.answer, SI.test_door, OK.callback], "auth_added": [SI.answer], "pair": [SI.pair_answer, SI._pair_route], "dev": [S.H.dev], "oauth_root": [MA.asm],
     "c_view": "the confirm origin's one record page /r/<id> (confirm.at_view): a confirm record bound to the signed-in person (confirm_test.py)",
     "c_auth": "the confirm origin's sign-in: the same signin.start/exchange as /api/auth (signin_test.py)",
     "c_none": "the confirm origin serves nothing else", "at_root": "root files and the path map, read as «all»",
@@ -939,6 +1005,10 @@ COVERED = {
     "sub:signin.answer /api/auth/test/delete": "3 auth test doors", "sub:signin.test_door /api/auth/test/delete": "3 auth test doors",
     "sub:signin.answer /api/auth/test/enter": "3 test-account-enter", "sub:signin.test_door /api/auth/test/enter": "3 test-account-enter",
     "v1:test-account-enter": "3 test-account-enter", "call:test_account_enter": "3 test-account-enter",
+    "route:auth_added /api/auth/signin/": "3 added sign-in", "route:auth_added /api/auth/callback/": "3 added sign-in", "route-fn:auth_added": "3 added sign-in",
+    "route-fn:signin.added_path": "3 added sign-in", "route-fn:signin.doors": "3 added sign-in", "route-fn:signin.every": "3 added sign-in",
+    "route-fn:signin.through": "3 added sign-in", "route-fn:signin.issuer_of": "3 added sign-in", "route-fn:signin.open_id": "3 added sign-in",
+    "route-fn:provider.added": "3 added sign-in", "route-fn:provider._entry": "3 added sign-in",
     "route:server_press /press/": "3 /press/", "route-fn:server_press": "3 /press/", "sub:connections %s" % CN.SERVER_PRESS.pattern: "3 /press/",
     "route-fn:connections.press": "3 /press/", "route-fn:connections.presser": "3 /press/", "route-fn:connections.press_token": "3 /press/",
     "route-fn:connections.target_of": "3 /press/", "route-fn:connections.request_of": "3 /press/", "route-fn:connections.pressed": "3 /press/",
