@@ -28,9 +28,9 @@ seen with synthetic speakers, not yet with real participants — [#883](https://
 ## Why Vexa
 
 Run the stack yourself, point it at your own transcription service, and own what your meetings
-produce. Run the speech service yourself and your sound goes to no one but the meeting platform. The
-quick start uses our hosted speech service until you change its address
-(`TRANSCRIPTION_SERVICE_URL`).
+produce. Run the speech service yourself and your sound goes to no one but the meeting platform. With
+a token from vexa.ai, the quicker way to try it, the sound goes to our hosted speech service.
+`TRANSCRIPTION_SERVICE_URL` decides which; it is empty until you set it.
 
 1. **Vexa is *in* the meeting.** A real bot joins Meet, Teams and Zoom — Jitsi tried live with
    synthetic speakers only — and streams speaker-attributed transcripts live. That bot fleet is the
