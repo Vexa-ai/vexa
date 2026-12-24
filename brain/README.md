@@ -43,10 +43,12 @@ the diff. A change to `core/sql` is a schema step: a file in `shared/deploy/migr
 - A right to change a record can carry an end time. The right ends then, but what its holder shared or filed under it stays.
   Taking the right away by hand, before its time, ends that too; after its time, end those shares and filings yourself.
 - Erasing yourself deletes a record only if nobody else can see or change it and it is in no collection that stays. Other records
-  stay, and so do records about you: your sign-in record with your email address, meetings and transcripts, calendar accounts.
+  stay, and so do those that the brain or an automation keeps about you: your sign-in record with your email address, meetings and
+  transcripts, calendar accounts.
 - Whoever you let in to a record that stays keeps that access, and nobody else in the brain can end it, the operator included. So
-  before you erase yourself, end the access you gave, or have someone who stays give it again in their own name. Afterwards only
-  the owner of the database can end it.
+  before you erase yourself, end the access you gave. Whoever should keep it is then let in again by someone who stays and may
+  change the record: only once yours has ended, for while it stands giving it again changes nothing. After the erase only the
+  owner of the database can end what you left.
 - An erase can be refused, for example when a setup was landed on you or your automation wrote to records that stay. After one,
   usage counters can be off.
 - Revoke the webhooks you made for a group before you lose your right there: that does not revoke them, and a later erase misses them.
