@@ -25,7 +25,7 @@ caused by the file being wired up halfway.
     somebody or states a time. The PERSON facts; `bot_name` is not among them.
   * ``PUT  /internal/users/{id}/settings`` → `apply` — the write half, partial and validated
     all-or-nothing. Body: any subset of ``timezone``, ``mail_minutes``, ``mail_join``,
-    ``mail_rsvp``, ``mail_prep``, ``presence``. `bot_name` is REFUSED there (422): it is a fact about the bot,
+    ``mail_rsvp``, ``mail_prep``, ``guest_prelobby_failure``, ``presence``. `bot_name` is REFUSED there (422): it is a fact about the bot,
     meetings owns it, and it already has a door.
   * ``GET  /internal/presence?ids=1,2`` → `presence_choice` — agent-api's batch read of the
     `presence` choice for the members of one desktop; ``null`` is "never chosen".
@@ -78,7 +78,9 @@ BOT_NAME_KEY = "bot_name"
 BOT_NAME_STORE = "calendar_bot_name"
 BOT_NAME_MEANING = "the name the notetaker shows up as in the room"
 
-MEANINGS = {**{k: v[2] for k, v in VOCAB.items()}, BOT_NAME_KEY: BOT_NAME_MEANING}
+#: The settings a person-settings door accepts, with what each means: every refusal lists these.
+PERSON_MEANINGS = {k: v[2] for k, v in VOCAB.items()}
+MEANINGS = {**PERSON_MEANINGS, BOT_NAME_KEY: BOT_NAME_MEANING}
 DEFAULTS = {k: v[0] for k, v in VOCAB.items()}
 
 #: The values a "choice" setting takes ("" = unset: the next tier decides).
@@ -148,7 +150,7 @@ def coerce(key: str, value: Any) -> Any:  # noqa: C901
     if key not in VOCAB:
         raise Refused({
             "refused": f"there is no setting called {key!r}",
-            "the_settings_that_exist": MEANINGS,
+            "the_settings_that_exist": PERSON_MEANINGS,
             "do": ("pick one of these, or report it as a rough edge if the thing they want is "
                    "missing — do NOT edit a flow to work around it."),
         })
@@ -181,7 +183,7 @@ def apply(data: dict | None, update: dict) -> dict:
     half-applied settings change is a person who thinks they turned two things off and turned one."""
     if not isinstance(update, dict) or not update:
         raise Refused({"refused": "give at least one setting to change",
-                       "the_settings_that_exist": MEANINGS})
+                       "the_settings_that_exist": PERSON_MEANINGS})
     cleaned = {k: coerce(k, v) for k, v in update.items()}
     out = dict(data or {})
     # THE BOT FACT GOES TO THE BOT'S STORE. Same key meetings already reads, so a person who sets a
@@ -235,6 +237,6 @@ def plan_import(existing: dict | None, legacy: dict | None) -> tuple:
             imported[key] = coerce(key, value)
         except Refused:
             dropped.append(key)
-    stored.update(imported)
+    stored.update({k: v for k, v in imported.items() if k in VOCAB})
     out[DATA_KEY] = stored
     return out, imported, sorted(kept), sorted(dropped)
