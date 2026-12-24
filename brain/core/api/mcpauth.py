@@ -256,7 +256,7 @@ def claims(token):
     return unseal(CFG, "at", token[4:]) if CFG and isinstance(token, str) and token.startswith("vxa.") else None
 
 
-TEST_TOKEN_SECONDS = 3600        # review MED-2: sign-out and revoke are per process (2 replicas), so no test token outlives 1 h
+TEST_TOKEN_SECONDS = 3600        # sign-out and revoke are per process (2 replicas), so no test token outlives 1 h
 
 
 def test_caller(d):

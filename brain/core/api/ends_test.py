@@ -150,7 +150,7 @@ st, d = call("GET", "/v1/node/%s?ends=1&last_fact_kinds=%s" % (LF, LK), tok=tb)
 C.add("Bo sees the sprint but not its cards: no ends, no facts of them", st == 200 and d["links"] == [] and "Witness" not in json.dumps(d), d.get("links"))
 C.add("a stranger with last_fact_kinds: 404", call("GET", "/v1/node/%s?ends=1&last_fact_kinds=%s" % (LF, LK), tok=tx_)[0] == 404)
 
-# last_fact counts toward the 8 MiB of the answer's ends (found in review); a match older than the 200 newest facts is not found (#3)
+# last_fact counts toward the 8 MiB of the answer's ends; a match older than the 200 newest facts is not found
 LB = node(ta, {"kind": "Sprint", "name": "last moved, heavy"})
 lb = [node(ta, {"kind": "Card", "title": "lb%d" % i, "text": "y" * (3 << 20)}) for i in range(2)]
 batch(ta, [{"op": "link", "src": c, "dst": LB, "kind": 109} for c in lb])

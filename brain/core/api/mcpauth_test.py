@@ -136,7 +136,7 @@ C.add("77 allow-list token naming the install root (a token of <OPERATOR>'s addr
 P77 = str(_uuid.uuid4()); _cl = signin.credential_live
 signin.credential_live = lambda k, p: (k, p) == ("k-team", P77)
 seat = {"p": P77, "e": "operator@example.com", "hd": "example.com", "k": "k-team"}
-C.add("77 an MCP seat signed in with the team address attached (C17) to an open Person acts as that Person, allow-list (no open budget)",
+C.add("77 an MCP seat signed in with the team address attached to an open Person acts as that Person, allow-list (no open budget)",
       ok_as(OPENC, seat) == (P77, None))
 C.add("77 ... and stops once that attach record ends", (setattr(signin, "credential_live", lambda k, p: False), ok_as(OPENC, seat))[1] == (None, None))
 signin.credential_live = _cl
@@ -472,7 +472,7 @@ try:
     C.add("Ana's token makes a test person and a test token", not e and isinstance(tp1, str) and isinstance(tt1, str) and tt1.startswith("vxa."), raw)
     C.add("the test token lives at most Ana's token (1 h)", isinstance((t1 or {}).get("expires"), int) and t1["expires"] <= time.time() + mcpauth.ACCESS_SECONDS + 5, t1)
     pay = base64.urlsafe_b64decode(tt1[4:].split(".")[0] + "===").decode(errors="replace")
-    C.add("review LOW-1: the test token shows no address, hd or subject: o holds ids only", "ana@" not in pay and "example.com" not in pay
+    C.add("the test token shows no address, hd or subject: o holds ids only", "ana@" not in pay and "example.com" not in pay
           and "g-ana" not in pay and "@" not in pay and set(json.loads(pay).get("o", {})) <= {"k", "p", "gi", "x"}, pay[:200])
     e, w, raw = tool(tt1, "whoami", {})
     C.add("on /mcp the test token is the test person", not e and w.get("caller") == tp1 and tp1 != op, raw)
@@ -526,7 +526,7 @@ finally:
     proc.terminate(); proc.wait(5)
 
 # open sign-in through the connector, over HTTP (8 Dec 2026): an outside Google person adds the connector; claim and done refuse it
-# (review, MEDIUM: the MCP tools claim and done wrote outside write()'s budget for an open person, as REST's doors do not)
+# (the MCP tools claim and done wrote outside write()'s budget for an open person, as REST's doors do not)
 proc = start(BRAIN_OPEN_SIGNIN="1")
 try:
     RUN = secrets.token_hex(4)

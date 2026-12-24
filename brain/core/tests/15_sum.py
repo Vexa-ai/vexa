@@ -69,7 +69,7 @@ C.add("REFUSED: summing with another group named (the outsider's own) counts onl
 # what the caller may see
 hid = rec(M, "Grant", 9, see=()); part_of(M, hid)
 C.add("a group Grant the outsider may not see is not in the outsider's sum", S(X, "Grant") == (7000, 2, 1), S(X, "Grant"))
-# review core-fg #1: a member who may not see the group is answered nothing, so no member can probe who else is in it
+# a member who may not see the group is answered nothing, so no member can probe who else is in it
 C.add("REFUSED: a member who may not see the group gets no row (membership alone never answers)", S(M, "Grant") is None, S(M, "Grant"))
 w.link(B, M, G, SEE)                              # the automation identity is shown its group (its package grants that)
 C.add("...and is in the sum of a member who sees the group and the Grant (its creator; the admin's Grant is not granted to it)",

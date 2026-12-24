@@ -1,4 +1,4 @@
-"""The OAuth engine from data (calendar as data, R2): a person's grant is made, refreshed and named only from a running
+"""The OAuth engine from data: a person's grant is made, refreshed and named only from a running
 Connection's `credential.oauth2`, held to its client's allow-list (oauth_clients.v1); no catalog, no product in code. A made-up service, "acme-cal",
 with its own made-up endpoints; every upstream is a MockTransport or a patch."""
 from __future__ import annotations
@@ -371,7 +371,7 @@ def test_held_names_what_is_outside_the_clients_allow_list():
 
 
 def test_each_connection_name_is_held_to_its_own_scopes_and_paths():
-    """G45 review 4: the ceiling is per Connection name as well as per client, so an edit of one Connection on a shared client cannot
+    """the ceiling is per Connection name as well as per client, so an edit of one Connection on a shared client cannot
     ask for another's scopes or call another's API"""
     two = {**ACME_ALLOW, "connections": {"acme-cal": {"scopes": ACME_OAUTH2["scopes"], "paths": ["/v1/"]},
                                          "acme-mail": {"scopes": ["https://acme-cal.test/scope/items.write"], "paths": ["/mail/"]}}}

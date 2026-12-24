@@ -889,7 +889,7 @@ try:
     C.add("open person A writes its own note", st == 201 and a_note, (st, j))
     st, j, _ = req("POST", "/v1/link", AW, json.dumps({"src": gid, "dst": a_note, "kind": "see"}))
     C.add("open person A shares its note with its own group", st == 201, (st, j))
-    # Security HIGH 27 Nov: an open person shares, joins and files only within its own (itself and its own group)
+    # an open person shares, joins and files only within its own (itself and its own group)
     ALL_ = "00000000-0000-0000-0000-000000000001"; OG = SK.key_id(op, "operator:group")
     OW = {"Cookie": "brain-session=%s" % op_c, "Content-Type": "application/json", "Origin": ORIGIN}
     def grants_on(n, who=None):   # live see/change links on n, read as A (it may change n, so every grant on it is readable)

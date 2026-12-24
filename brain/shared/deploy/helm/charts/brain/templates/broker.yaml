@@ -54,10 +54,10 @@
 {{- end }}
 {{- $ckKey := toString ($ck.key | default "core.pub") }}
 {{- if not (regexMatch "^[A-Za-z0-9._-]{1,253}$" $ckKey) }}{{ fail "broker.corePublicKey.key: a ConfigMap key" }}{{ end }}
-{{- /* chart 0.2.20 · the OAuth engine (broker R2): the pins document and the client pairs, checked here as the broker checks them
+{{- /* chart 0.2.20 · the OAuth engine: the pins document and the client pairs, checked here as the broker checks them
        at boot (a bad pin file or half a pair refuses the boot), so a bad value stops the render instead */ -}}
-{{- /* chart 0.2.23 · G45: oauth_pins.v1 is retired. The broker reads oauth_clients.v1 (per client its endpoints, scope ceiling, params,
-       and per Connection name its scopes and paths); an image of G45 refuses to boot with the pins env and no clients file */ -}}
+{{- /* chart 0.2.23 · oauth_pins.v1 is retired. The broker reads oauth_clients.v1 (per client its endpoints, scope ceiling, params,
+       and per Connection name its scopes and paths); an image from then on refuses to boot with the pins env and no clients file */ -}}
 {{- if or .Values.broker.oauthPins .Values.broker.oauthPinsJson }}{{ fail "broker.oauthPins / broker.oauthPinsJson: retired in chart 0.2.23 (G45); set broker.oauthClientsJson, the oauth_clients.v1 document" }}{{ end }}
 {{- $pins := dict }}
 {{- with .Values.broker.connectionPinsJson }}{{ $pins = fromJson . }}

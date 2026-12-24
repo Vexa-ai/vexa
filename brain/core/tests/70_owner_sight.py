@@ -1,4 +1,4 @@
-"""70_owner_sight.py · security review (4) (schema step 48, core/sql/59-keep-landing.sql link_life_add). A kind-6 link (owned_by) needs the
+"""70_owner_sight.py · (schema step 48, core/sql/59-keep-landing.sql link_life_add). A kind-6 link (owned_by) needs the
 caller to see its target. Hostile: granting the hidden target see on one's own node no longer lets the tie through."""
 import json
 from lib import *
@@ -19,4 +19,4 @@ C.add("1 HOSTILE: a tie to a target Ana may not see is refused (42501), though t
 C.add("2 a tie to a target Ana may see lands", tie(A, pg, own) == "done")
 w.link(B, A, other, SEE)
 C.add("3 once Ben lets Ana see his company, the tie lands", tie(A, pg, other) == "done")
-finish("70_owner_sight", C, "review (4): a kind-6 tie needs sight of its target; %s" % ("all hold" if C.ok else "SOME DO NOT HOLD"))
+finish("70_owner_sight", C, "a kind-6 tie needs sight of its target; %s" % ("all hold" if C.ok else "SOME DO NOT HOLD"))

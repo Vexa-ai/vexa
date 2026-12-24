@@ -78,7 +78,7 @@ for got, want, what in (
     (M(start=None, end=None, result="absent"), nothing("result absent"), "none: nothing, 0"),
     (M(start=None, end=None, minutes=120, variant="window"), ok_(120, 2000, 240000), "a variant: 120 min x 2000"),
     (M(start=None, end=None, minutes=0, variant="window"), nothing("zero minutes"), "a variant: 0 min"),
-    (M(start=None, end=None, minutes=2 ** 50, variant="window"), recon("the total is over 2^53"), "review core-fg #3: a total over 2^53 -> needs reconciliation"),
+    (M(start=None, end=None, minutes=2 ** 50, variant="window"), recon("the total is over 2^53"), "a total over 2^53 -> needs reconciliation"),
     (M(minutes=5, variant="window"), recon("minutes and times both given"), "minutes and times"),
     (M(start=None, end=None, minutes=2.5, variant="window"), recon("minutes is not a whole number"), "fractional minutes"),
     (M(variant="nope"), recon("the table has no choose"), "an unknown variant"),

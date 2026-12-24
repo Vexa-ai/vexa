@@ -2,7 +2,7 @@
 """shared/checks/gates/quality · the code-quality ratchet: today's findings are frozen, a change may not add one.
 
   shared/checks/gates/quality check     every tool, per file, against shared/checks/seals/quality.json: exit 1 on a count above the baseline (a new
-                               finding); a count below it passes (the rule of installer/pkg/copies.py), and says freeze may lower it
+                               finding); a count below it passes, and says freeze may lower it
   shared/checks/gates/quality freeze    lower shared/checks/seals/quality.json to the tree as it is now; it only lowers: refused (exit 1, nothing
                                written) when any count would go up, so a new finding is never frozen in by one command
   shared/checks/gates/quality self-test the judge on fixed counts: equal and one fewer pass; one more, a new complex function, a new

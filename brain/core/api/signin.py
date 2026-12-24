@@ -323,7 +323,7 @@ TOKEN_NAME = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+\Z")
 
 def strict(h):
     """-> None, or (status, error) and the connection is to close: the request target is a path (origin-form), every
-    header name is a token (review2 N1), exactly one Content-Length of digits or none (L2), no Transfer-Encoding at all (L2)"""
+    header name is a token, exactly one Content-Length of digits or none, no Transfer-Encoding at all"""
     if not h.path.startswith("/") or h.path.startswith("//"): return 400, "the request target must be a path"
     if any(not TOKEN_NAME.match(k) for k in h.headers.keys()): return 400, "a header name that is not a token"
     cls = h.headers.get_all("Content-Length") or []
@@ -763,8 +763,8 @@ def owner_cred():
 
 
 def owner_bound(o):
-    """the owner credential a test token is sealed with, still live, from its ids alone (review LOW-1: no address, hd or subject in a
-    token): a session not signed out (on any replica, pair_revoked) and of this release's generation (MED-1), an open person's only while open
+    """the owner credential a test token is sealed with, still live, from its ids alone (no address, hd or subject in a
+    token): a session not signed out (on any replica, pair_revoked) and of this release's generation, an open person's only while open
     sign-in is on; a connector token's grant not revoked. The owner not erased, the credential not expired. An owner taken off the
     allow-list or the invite list is not seen here: its test tokens end at their expiry, 1 h at most (mcpauth.TEST_TOKEN_SECONDS)"""
     if not isinstance(o, dict) or not isinstance(o.get("x"), int) or o["x"] < time.time() or not isinstance(o.get("p"), str) or S.erased(o["p"]): return False
@@ -773,7 +773,7 @@ def owner_bound(o):
             if o.get("s") in REVOKED: return False
         if not isinstance(o.get("s"), str) or pair_revoked(o["s"]): return False
         cfg = CFG
-        if not cfg or o.get("g") != cfg["gen"]: return False           # review MED-1: a release ends it with every session
+        if not cfg or o.get("g") != cfg["gen"]: return False           # a release ends it with every session
         return o.get("m") == "a" or (o.get("m") == "c" and (through(cfg, o.get("i")) or {}).get("open") and o["p"] != S.seedkeys.OPERATOR)
     if o.get("k") == "c":
         m = S.mcpauth

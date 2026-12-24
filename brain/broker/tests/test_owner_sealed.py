@@ -22,7 +22,7 @@ OTHER = "someone-else"
 
 def _saved_calendar(signed, connection):
     """A calendar connection whose credential the Google callback stored (the custom-secret route
-    that these tests once used was deleted on R21)."""
+    that these tests once used is gone)."""
     cid = connection("acme_cal", "Calendar")
     url = signed("human", "POST", f"/api/connections/{cid}/authorize").json()["authorize_url"]
     state = parse_qs(urlsplit(url).query)["state"][0]

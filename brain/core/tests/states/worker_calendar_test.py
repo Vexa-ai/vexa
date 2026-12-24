@@ -11,7 +11,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 sys.path.insert(0, os.path.join(ROOT, "core", "api"))
 import seedkeys
 
-OP = "4f889674-9e85-4813-800b-e1ee54a3aa36"; ME = "11111111-1111-4111-8111-111111111111"; PERSON = "66666666-6666-4666-8666-666666666666"
+OP = "99999999-0000-4000-8000-00000000000a"; ME = "11111111-1111-4111-8111-111111111111"; PERSON = "66666666-6666-4666-8666-666666666666"
 OTHER = "77777777-7777-4777-8777-777777777777"; SCOPE = "44444444-4444-4444-8444-444444444444"; MID = "99999999-9999-4999-8999-999999999999"
 OK = [0]; BAD = []
 def check(name, c, got=None):
@@ -150,10 +150,10 @@ for name, ld in [("a lead object without default", {"on": "record", "field": "le
     check("due lead refused: " + name, CHK(auto({"every": 60, "for_each": {"kind": "W", "due": {"field": "at", "lead": ld}}}, [STEP])) is not None)
 LIM2 = dict(W.LIMS, due_lead_seconds=600); CEIL2 = dict(W.CEILS, due_lead_seconds=1200)
 NB = lambda lead, needs=None: dict(auto({"every": 60, "for_each": {"kind": "W", "due": {"field": "at", "lead": lead}}}, [STEP]), **({"needs": needs} if needs else {}))
-check("review 2: within() checks a lead against the automation's own due_lead_seconds (needs applied), the top the worker caps a read lead at",
+check("within() checks a lead against the automation's own due_lead_seconds (needs applied), the top the worker caps a read lead at",
       A.within(NB(900, {"due_lead_seconds": 900}), LIM2, CEIL2) is None and A.within(NB({"on": "record", "field": "lead", "default": 900}, {"due_lead_seconds": 900}), LIM2, CEIL2) is None
       and A.within(NB(900), LIM2, CEIL2) is not None and A.within(NB(1000, {"due_lead_seconds": 900}), LIM2, CEIL2) is not None)
-check("review 2: an id with a trailing newline is no id", A.UUID.match(ME + "\n") is None and A.UUID.match(ME) is not None)
+check("an id with a trailing newline is no id", A.UUID.match(ME + "\n") is None and A.UUID.match(ME) is not None)
 dl = {"due": {"field": "at", "lead": {"on": "record", "field": "lead", "default": 120}}}
 check("A.due: a {on, field, default} lead with nothing read uses the default", A.due(dl, {"at": 1_800_000_120}, clock) is True and A.due(dl, {"at": 1_800_000_121}, clock) is False)
 check("A.due: the lead read is used", A.due(dl, {"at": 1_800_000_300}, clock, lead=300) is True and A.due(dl, {"at": 1_800_000_301}, clock, lead=300) is False)
@@ -181,7 +181,7 @@ try:
     LK = LF({"key": {"copy": "record.acc"}, "space": {"copy": "record.sp"}, "prefix": "account"})
     try: got = wl.for_each_nodes(lw.n[AL], LK); ok7 = J7 in got
     except Exception as x: ok7 = False; got = repr(x)
-    check("review 1 H1: a keyed lead whose copied space is an id with a trailing newline never raises out of the slot (default 120 s)", ok7, got)
+    check("a keyed lead whose copied space is an id with a trailing newline never raises out of the slot (default 120 s)", ok7, got)
     got = wl.for_each_nodes(lw.n[AL], LF("record"))
     check("for_each_nodes: a lead read from the record itself (on: record)", J6 in got and J1 not in got, got)
 finally:

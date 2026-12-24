@@ -202,7 +202,7 @@ def test_accept_mode_with_a_key_listed_needs_the_pq_header_on_the_bytes_route(fi
 
 @pytest.mark.parametrize("auth", ["none", "service"])
 def test_a_bind_call_an_install_adds_is_refused_whatever_auth_says_and_nothing_is_sent(files, auth):
-    """security review: the image pin decides, not the body's auth: a bind to an unpinned call sends no key"""
+    """the image pin decides, not the body's auth: a bind to an unpinned call sends no key"""
     post, seen, up_type, bd, send = files
     conn = files_conn(bind={"file_id": {"call": "wipe", "at": "x"}})
     conn["calls"]["wipe"] = {"method": "DELETE", "path": "/rooms/{room}", "args": ["room"], "money": False, "keep": ["x"]}

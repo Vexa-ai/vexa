@@ -79,7 +79,7 @@ def state_key(path: Path) -> bytes:
 
     It derives PKCE verifiers and the draft idempotency fingerprint. It is deliberately NOT the
     store key and not a store token, so rotating either never invalidates a pending consent, and
-    deleting this file costs only the consents in flight (L5)."""
+    deleting this file costs only the consents in flight."""
     try:
         key = path.read_bytes()
         if len(key) >= 32:

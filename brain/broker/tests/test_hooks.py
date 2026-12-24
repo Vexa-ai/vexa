@@ -129,7 +129,7 @@ def test_an_unwatched_worker_may_revoke(signed, hook, store):
 
 
 @pytest.mark.parametrize("role,status", [("sensors", 403),
-                                         # roles whose routes and keys were deleted on R21: no key, 401
+                                         # roles whose routes and keys are gone: no key, 401
                                          ("bots", 401), ("git", 401), ("signals", 401)])
 def test_other_roles_cannot_create(signed, role, status):
     r = signed(role, "POST", "/api/hooks", {"label": "x", **VEXA})

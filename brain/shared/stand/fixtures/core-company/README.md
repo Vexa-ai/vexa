@@ -24,4 +24,4 @@ A small company on the promoted schema (`core/sql`): two link kinds, uuid ids, t
 
 ## The stand-in for joining
 
-A `member` link needs the right to change both ends, and nobody holds that on both a person and a group. The two-press join is not built yet. `fx.join` stands in for it: the group's maker lends the person `change` on the group for an hour, the person adds the link, the maker takes the loan back. All three writes go through the rules, and the record keeps them. **This is test data, not the design** (spike A16, finding 1).
+A `member` link needs the right to change both ends, and nobody holds that on both a person and a group. The two-press join is not built yet. `fx.join` stands in for it: the group's maker lends the person `change` on the group for an hour, the person adds the link, the maker takes the loan back. All three writes go through the rules, and the record keeps them. **This is test data, not the design**.

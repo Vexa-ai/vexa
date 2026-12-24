@@ -118,15 +118,15 @@ expect("in, one side only: may change the folder, not the page", link("member_10
 expect("in, one side only: may change the page, not the folder", link("member_11", "page_11_0", "folder_0", IN), no_)
 expect("both sides: accepted (the folder's owner files an own page; then takes it out)", (link("member_10", "page_10_2", "folder_0", IN), read("member_11", "page_10_2"), unlink("member_10", "page_10_2", "folder_0", IN), read("member_11", "page_10_2")),
        ("done", "seen", "done", "nothing"))
-# A9 finding 1: an outsider puts someone's page in a collection of their own
+# an outsider puts someone's page in a collection of their own
 w.mk(cast["outsider"], "INSERT INTO node (id, body) VALUES (%s, 'the outsider''s collection')", (I(9000),))
-expect("A9 finding 1: the outsider cannot put a member's page in their own collection (as `in` or as `member`), then reads and changes nothing",
+expect("the outsider cannot put a member's page in their own collection (as `in` or as `member`), then reads and changes nothing",
        (link("outsider", "page_10_0", I(9000), IN), link("outsider", "page_10_0", I(9000), MEMBER), read("outsider", "page_10_0"), naive("outsider", "page_10_0"), change("outsider", "page_10_0")),
        lambda r: no_(r[0]) and no_(r[1]) and r[2] == r[3] == "nothing" and no_(r[4]))
 expect("...nor make a department a member of the outsider's group, nor join it", (link("outsider", "dept_eng", I(9000), MEMBER), link("outsider", "outsider", "dept_eng", MEMBER), read("outsider", "dept_page_0_0")), lambda r: no_(r[0]) and no_(r[1]) and r[2] == "nothing")
-# A9 finding 2: a grant on a group does not reach its members' own nodes
+# a grant on a group does not reach its members' own nodes
 w.must(cast["root"], LINK, (cast["outsider"], cast["dept_eng"], CHANGE))
-expect("A9 finding 2: change ON a department reaches the department node only: not a member's person node, not a member's page, not the department's pages",
+expect("change ON a department reaches the department node only: not a member's person node, not a member's page, not the department's pages",
        (change("outsider", "dept_eng"), read("outsider", "member_10"), change("outsider", "member_10"), read("outsider", "page_10_0"), read("outsider", "dept_page_0_0")),
        lambda r: r[0] == "done" and r[1] == "nothing" and no_(r[2]) and r[3] == r[4] == "nothing")
 expect("...and it shows the member list, by choice (seeing a group shows who is in it)", w.run(cast["outsider"], "SELECT count(*) FROM closure WHERE anc = %s AND kind = 1", (cast["dept_eng"],))[0][0], 4)
@@ -144,7 +144,7 @@ expect("R5 a group (engineering) cannot be filed in a collection; reads still an
 expect("a member leaves alone; then no longer reads the department's pages; their own grant to the department stays until they end it",
        (unlink("member_12", "member_12", "dept_eng", MEMBER), read("member_12", "dept_page_0_0"), read("member_10", "member_12"), unlink("member_12", "dept_eng", "member_12", SEE), read("member_10", "member_12")),
        ("done", "nothing", "seen", "done", "nothing"))
-expect("an admin removes a member; cannot end the removed member's own see grant to the department (A16 finding 4, as the rule stands)",
+expect("an admin removes a member; cannot end the removed member's own see grant to the department (as the rule stands)",
        (unlink("admin_b", "member_15", "dept_sales", MEMBER), read("member_15", "dept_page_1_0"), unlink("admin_b", "dept_sales", "member_15", SEE)), lambda r: r[0] == "done" and r[1] == "nothing" and no_(r[2]))
 # the walls alone: a statement that forgets its condition
 for who, sql, p in [("outsider", "UPDATE node SET body = 'pwned', rev = rev + 1 WHERE id = %s", ("page_10_0",)),

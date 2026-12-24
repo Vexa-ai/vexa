@@ -9,7 +9,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 sys.path.insert(0, os.path.join(ROOT, "core", "api"))
 import seedkeys
 
-OP = "4f889674-9e85-4813-800b-e1ee54a3aa36"; ME = "11111111-1111-4111-8111-111111111111"; OUT = "88888888-8888-4888-8888-888888888888"
+OP = "99999999-0000-4000-8000-00000000000a"; ME = "11111111-1111-4111-8111-111111111111"; OUT = "88888888-8888-4888-8888-888888888888"
 PERSON = "66666666-6666-4666-8666-666666666666"; OTHER = "99999999-9999-4999-8999-999999999999"
 SPACE = "44444444-4444-4444-8444-444444444444"; ALL = "00000000-0000-0000-0000-000000000001"
 OK = [0]; BAD = []
@@ -39,7 +39,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(
 W.LIMS, W.CEILS, _ = LM.check(limits_record())
 W.S = S
 WRITES = []
-TX = {}                        # the target as the write's own transaction sees it (security review 28 Nov, MED): id -> {body, by, changers}
+TX = {}                        # the target as the write's own transaction sees it: id -> {body, by, changers}
 PRES = []
 class Cur:
     """the write's transaction: set_config, then the target row FOR UPDATE under core_may_change"""
@@ -92,7 +92,7 @@ check("another holder's see does not count as the group's", r == "done" and len(
 
 check("ok: the target's checks ran in the write's own transaction, as run_as", run() == "done" and PRES == [ME], PRES)
 
-# security review 28 Nov (MED): the target's kind, and the checks in the write's own transaction
+# the target's kind, and the checks in the write's own transaction
 def refused(name, r, word):
     check(name, isinstance(r, str) and r.startswith("refused: grant:") and word in r and WRITES == [], (r, WRITES))
 f = copy.deepcopy(FACT); del f["body"]["person"]
@@ -106,10 +106,10 @@ refused("wrong Person: the account group is missing", run(group=False), "no acco
 
 # wrong target
 for k in ("Collection", "Group"):
-    refused("MED the target is a %s run_as wrote: refused" % k, run(target={"body": json.dumps({"kind": k})}), "Collection or a Group")
-refused("MED a revision by another writer between the read and the write: refused in the write's transaction", run(tx={"by": OUT}), "another than run_as")
-refused("MED the target became a Collection before the write: refused in the write's transaction", run(tx={"body": json.dumps({"kind": "Collection"})}), "Collection or a Group")
-refused("MED run_as lost change before the write: refused in the write's transaction", run(tx={"changers": set()}), "may not change")
+    refused("the target is a %s run_as wrote: refused" % k, run(target={"body": json.dumps({"kind": k})}), "Collection or a Group")
+refused("a revision by another writer between the read and the write: refused in the write's transaction", run(tx={"by": OUT}), "another than run_as")
+refused("the target became a Collection before the write: refused in the write's transaction", run(tx={"body": json.dumps({"kind": "Collection"})}), "Collection or a Group")
+refused("run_as lost change before the write: refused in the write's transaction", run(tx={"changers": set()}), "may not change")
 refused("wrong target: run_as may not see it", run(target={"seen_by": {OP}}), "may not see")
 refused("wrong target: run_as sees it but may not change it", run(target={"changers": set()}), "may not change")
 NODES.clear()

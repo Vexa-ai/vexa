@@ -189,8 +189,8 @@ class Listener:
         return s._own(pid, tag, "the lock try") and bool(got)
 
     def _own(s, pid, tag, what):
-        """F: True when a statement ran on this process's own session: the pinned backend AND this process's tag. Found in a security review
-        (14 Dec 2026): through a pooler another process can land on the same backend, pin its own tag there and take the
+        """F: True when a statement ran on this process's own session: the pinned backend AND this process's tag. The tag is needed:
+        through a pooler another process can land on the same backend, pin its own tag there and take the
         (re-entrant) lock too; the pid alone matches for both, so every tick, lock try and alone() reads the tag as well (it also
         covers a backend pid used again). Anything else: pooled, for the life of the process."""
         if pid == s.pid and tag == s.tag: return True

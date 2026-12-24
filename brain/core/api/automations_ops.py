@@ -52,7 +52,7 @@ class No(Exception):
 
 
 class BudgetSpent(Exception):
-    """the evaluation's work or cost budget ran out (seam A, security C2): never caught by an op, only by run(), so the whole tree is
+    """the evaluation's work or cost budget ran out: never caught by an op, only by run(), so the whole tree is
     absent and no case, is_null, filter, coalesce or and/or can turn a spent budget into an answer"""
 
 

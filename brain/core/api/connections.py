@@ -23,9 +23,9 @@ What it adds to the core, and nothing else:
       before it is forwarded; without it every door answers exactly as before.
         make: only an OPERATOR'S Group (kind Group, its current revision written by core_operator(): a group a person made or
           re-kinded themselves never qualifies, so nobody multiplies the per-person cap or makes a hook from a token through a
-          group of their own; review group-hooks-1125 #1), by the operator or a holder of live change on it. From the sign-in
+          group of their own), by the operator or a holder of live change on it. From the sign-in
           session only (this site's Origin; its declared agent claim, signin.AGENT), as a person's own hook: never a bearer token,
-          with an agent claim or without one (review #2, and its re-review 25 Nov: the broker's human role is a person's hand in
+          with an agent claim or without one (the broker's human role is a person's hand in
           the browser, not code with nobody in the loop). Each hook made is recorded on the group as a fact by its maker (source
           "connections", {"kind": "group-hook", "hook_id"}); a hook that cannot be recorded is revoked at once and the make refused.
         revoke: the operator or a holder of live change on that node, whatever its kind is now (a re-kinded group's hooks are
@@ -93,8 +93,8 @@ DOORS = (
     ("GET", r"/api/connections/grants", "/api/sensor-grants", "human"),
     ("POST", r"/api/connections/grants", "/api/sensor-grants", "human"),
     ("POST", r"/api/connections/grants/(%s)/revoke" % GID, "/api/sensor-grants/{0}/revoke", "human"),
-    # incoming webhooks (broker routes_hooks, credential-broker.v1): made and revoked by the signed-in person only (review
-    # broker-hooks-1123 #2: a token alone, a worker's included, never makes one); read by the caller, its own only
+    # incoming webhooks (broker routes_hooks, credential-broker.v1): made and revoked by the signed-in person only
+    # (a token alone, a worker's included, never makes one); read by the caller, its own only
     ("POST", r"/api/connections/hooks", "/api/hooks", "human"),
     ("POST", r"/api/connections/hooks/(%s)/revoke" % HID, "/api/hooks/{0}/revoke", "human"),
     # a Grant's sign-in, started by the person's press: the broker answers the sign-in page's address for exactly
@@ -492,7 +492,7 @@ def sight_net(dry=False):
     if dry: out["dropped"] = len(rows); return out
     for k in [k for k, u in SIGHT_FAILED.items() if u <= t0]: del SIGHT_FAILED[k]
     todo = [r for r in rows if (r[1], r[0]) not in SIGHT_FAILED]
-    done, t1 = 0, time.monotonic()          # the budget runs from here: a slow find never stops the first row (security review, 15 Dec)
+    done, t1 = 0, time.monotonic()          # the budget runs from here: a slow find never stops the first row
     for t, g, gid in todo:
         if done >= SIGHT_BATCH or (done and time.monotonic() - t1 >= SIGHT_BUDGET_S): break
         done += 1
@@ -783,8 +783,8 @@ def reader_args(body, bind, sent):
 
 
 def node_owner(reader, tid, d, want_body=False):
-    """step 4 -> (owner, the node's user id), or (None, why) with why "none" (not found) or "many" (more than one match). The
-    review's three conditions (27 Nov): (a) the account group is the Group whose own key space the Collection sits in (the
+    """step 4 -> (owner, the node's user id), or (None, why) with why "none" (not found) or "many" (more than one match). Three
+    conditions: (a) the account group is the Group whose own key space the Collection sits in (the
     Person's own key account-group:<person>; worker.account_group_of / in_key_space), never just any holder of change, so the
     writers' group and any other group given change never resolve; (b) the record counts only from the identity first_grant names,
     for its revision and its link (bound_user), and it must name that same Person; (c) exactly one match: two filings by the
@@ -855,7 +855,7 @@ def door(h, m, p, conn, stream):
 def reader_read(me, tid, call, pick=None, after=None, lim=None, args=None):
     """a declared read tool's `connection` step: the door's reader path for one node, with the caller's
     own identity in place of a browser session. The node must be one the caller may see, of the settings' kind, owned as node_owner
-    finds it (the review's three conditions); the call must be one of the settings' reader_calls, whoever the caller is (not an
+    finds it (its three conditions); the call must be one of the settings' reader_calls, whoever the caller is (not an
     owner's call that binds nothing: no list over all an owner has, and no write); its args are the node's own body fields by the
     settings' binding (reader_args, the caller sends none); a refusal is recorded (record_refusal) and answers "not found"; the
     request is worker.door_request's, under the owner's Grant, by the caller. pick: a JSON pointer to a list in the answer, then
@@ -1157,7 +1157,7 @@ def gate(h, path, d):
     if H("Sec-Fetch-Site") != "same-origin" or H("Sec-Fetch-User") != "?1":
         # from anywhere else (a chat, an email, a native app, typed, a sandboxed brain page: opaque origin): nothing is set up; this
         # origin's own page asks for his one press, a same-origin user navigation to this link (a
-        # page's link was refused; review connect-confirm-1123 #4: typed or native-app links get the press too). Never framed.
+        # page's link was refused; typed or native-app links get the press too). Never framed.
         confirm(h, path, d); return False
     return True
 

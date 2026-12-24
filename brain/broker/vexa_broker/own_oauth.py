@@ -415,7 +415,7 @@ class OwnOAuth:
         t = d.get("tokens") or {}
         toks = [x for x in (t.get("refresh_token"), t.get("access_token")) if x]
         if p is not None and toks:
-            # never under the caller's lock (found in review): _drop runs inside OwnKeys._lock, and a provider that does not answer
+            # never under the caller's lock: _drop runs inside OwnKeys._lock, and a provider that does not answer
             # would stall every own-key yes, end and follower pass; the record is deleted at once, the revoke follows
             client = self._client(d) if d.get("client") else None
             if self.revoke_inline: self._revoke(p, toks, why, client)

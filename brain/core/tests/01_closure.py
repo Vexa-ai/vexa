@@ -76,7 +76,7 @@ C.add("two kinds: 0 differences at every 1,000 operations (10 comparisons)", sum
 C.add("two kinds: closure equals the independent walk, each kind from its own links only", truth == closure_stored(su), "%d rows" % len(truth))
 C.add("two kinds: cycle attempts were exercised for each kind", cyc[1] > 0 and cyc[5] > 0, cyc)
 mixed = sum(1 for (k, n, a) in truth if k == 1 and (5, a, n) in truth)
-C.add("two kinds: no loop mixes the kinds since step 15 (a group is never filed in a collection, R5)", mixed == 0, "%d such pairs" % mixed)
+C.add("two kinds: no loop mixes the kinds since step 15 (a group is never filed in a collection)", mixed == 0, "%d such pairs" % mixed)
 app.execute("DELETE FROM link WHERE kind IN (1, 5)")
 C.add("both kinds removed: closure empty", w.one("SELECT count(*) FROM closure") == 0)
 
@@ -128,7 +128,7 @@ for k, nm in ((MEMBER, "member"), (IN, "in")):
     C.refused("a %s link into «all» is refused" % nm, lambda k=k: app.execute(ADD, (a, ALL, k)), "implicit")
     C.refused("a %s link to itself is refused" % nm, lambda k=k: app.execute(ADD, (a, a, k)), nm + " cycle")
 C.refused("a 3-step member cycle is refused", lambda: app.execute(ADD, (c3, a, MEMBER)), "member cycle")
-C.refused("the same three nodes closed with an `in` link: refused since step 15 (a group is never filed in a collection, R5)", lambda: app.execute(ADD, (c3, a, IN)), "may not add")
+C.refused("the same three nodes closed with an `in` link: refused since step 15 (a group is never filed in a collection)", lambda: app.execute(ADD, (c3, a, IN)), "may not add")
 C.add("multi-row INSERT kept closure right", diff() == 0)
 app.execute("INSERT INTO link (src, dst, kind) VALUES (%s, %s, 2)", (a, c3))
 C.add("a link that is neither member nor in does not touch closure", diff() == 0 and w.one("SELECT count(*) FROM closure") == 3)

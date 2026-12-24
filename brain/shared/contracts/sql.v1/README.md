@@ -14,7 +14,7 @@ deploy tool's bookkeeping and is left out. Nothing else in schema public is the 
 `"<name>(<argument types>)": {returns, caller, refuses, writes, sql}`
 
 - `returns`: the result type, as schema.seal.json records it.
-- `caller`: `worker` when the body refuses a caller who is not the worker (W3); `operator` when the body refuses a caller who is not the operator; else `any`.
+- `caller`: `worker` when the body refuses a caller who is not the worker; `operator` when the body refuses a caller who is not the operator; else `any`.
 - `refuses`: the SQLSTATEs the function's own `RAISE EXCEPTION` lines name (`P0001` when a line names none). A refusal from a
   trigger the function sets off is on the table it writes, under `x-tables`.
 - `writes`: the node, link and fact statements in its body.

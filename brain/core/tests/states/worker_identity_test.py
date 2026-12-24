@@ -16,7 +16,7 @@ import json as _json, limits as LM   # the Limits record a fresh install writes:
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared", "stand"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/stand/)
 W.LIMS, W.CEILS, _ = LM.check(limits_record())
 
-OP = "4f889674-9e85-4813-800b-e1ee54a3aa36"
+OP = "99999999-9999-4999-8999-999999999999"
 OK = [0]; BAD = []
 def check(name, c, got=None):
     if c: OK[0] += 1
@@ -112,7 +112,7 @@ check("every trigger window is read as an automation identity; the operator read
 check("the operator reads no trigger node and walks no scope", not [x for x in LOG["get"] if x[0] == OP and x[1] in (BA, MT, HID, OPONLY)]
       and not [x for x in LOG["walk"] if x[0] == OP and x[1] != COLL], (LOG["get"], LOG["walk"]))
 def place_write(o): return bool(o) and (o[0].get("key") == "worker:place" or (o[0].get("op") == "fact" and (o[0].get("body") or {}).get("kind") == "stream_place"))
-check("the work items are the worker's bookkeeping (written as the worker's identity, in worker:queue; W3); W2: every other write is the stream place",
+check("the work items are the worker's bookkeeping (written as the worker's identity, in worker:queue); W2: every other write is the stream place",
       LOG["writes"] and all(c == WID for c, o in LOG["writes"])
       and all(any(x.get("op") == "link" and x.get("dst") == QUEUE for x in o) for c, o in LOG["writes"] if not place_write(o))
       and len([o for c, o in LOG["writes"] if not place_write(o)]) == 2, [(c, o[0].get("op"), o[0].get("key")) for c, o in LOG["writes"]])

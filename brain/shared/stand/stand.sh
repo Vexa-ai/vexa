@@ -27,9 +27,9 @@ run_one() {
   D=$(ls -d "$ROOT"/spikes/"$id"-*/ 2>/dev/null | head -1); D=${D%/}
   [ -n "$D" ] && [ -x "$D/run.sh" ] || { echo "no spike $1"; return 2; }
   local S=$(echo "$id" | tr 'a-z' 'A-Z')
-  local CPUS=6 MEM=14g SHM=2g SB=4GB PGARGS="" MAXLIFE=7200 PGIMG=postgres:17.12 SYNC=off  # SYNC=off: the build host's disk cannot show durable-write speed (Stage C step 4)
+  local CPUS=6 MEM=14g SHM=2g SB=4GB PGARGS="" MAXLIFE=7200 PGIMG=postgres:17.12 SYNC=off  # SYNC=off: the build host's disk cannot show durable-write speed
   [ -f "$D/stand.env" ] && . "$D/stand.env"
-  # the major the schema seal is recorded on (deploy/bin/seal PG_MAJOR); PGIMAGE picks another server image, PGARGS_EXTRA adds server settings after
+  # the major the schema seal is recorded on (shared/checks/gates/seal PG_MAJOR); PGIMAGE picks another server image, PGARGS_EXTRA adds server settings after
   # the stand's own (later -c wins), e.g. production's: PGARGS_EXTRA="-c plan_cache_mode=auto -c jit=on
   # -c random_page_cost=1 -c work_mem=4MB" (synchronous_commit off as the server default is the stand's SYNC=off already)
   [ -n "${PGIMAGE:-}" ] && PGIMG=$PGIMAGE; PGARGS="$PGARGS ${PGARGS_EXTRA:-}"

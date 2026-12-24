@@ -9,7 +9,7 @@ or when its whole body is the one its image pin holds by sha256 (`body_pinned`),
 and its body fits broker.v1 (`fits`). One that fails either is not run, and its name (or id) is in a log line; the others run.
 Two Connections with one name: neither runs. The core never sends a Connection in a request.
 
-Pinned hosts (security HIGH 1 of): a Connection runs only when its name is in the
+Pinned hosts: a Connection runs only when its name is in the
 deployment's connection_pins.v1.json (VEXA_CONNECTIONS_PINS_FILE, else the image's own) and its host and key_header equal that pin (`pinned`). The brain says what a Connection may
 call; where a Person's key goes is the broker's reviewed config, so an edit of the Connection node cannot move it. `get` checks
 the pin again on every use.
@@ -51,7 +51,7 @@ _NOCOOKIE = re.compile(r"(?i)cookie|session")
 _NOTIFY = re.compile(r"(?i)send(updates|notifications)")
 _HEADER = re.compile(r"[A-Za-z][A-Za-z0-9-]{0,63}")
 _BADHEADER = re.compile(r"(?i)host|content-.*")
-#: a fixed header beside the key: only a version, such as example-api-version (UI/UX review, 11 Dec). One shape for a person's own
+#: a fixed header beside the key: only a version, such as example-api-version. One shape for a person's own
 #: KeyConnection and a declared service Connection: the same check, not a second key path
 _VERSION_NAME = re.compile(r"(?i)[a-z][a-z0-9-]{0,56}version")
 _VERSION_VALUE = re.compile(r"[A-Za-z0-9._-]{1,40}")

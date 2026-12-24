@@ -81,7 +81,7 @@ W.S = types.SimpleNamespace(connections=N, AGENT=threading.local())
 s = W.seen()["sight"]
 check("4 the pass in worker.seen()['sight']: found, dropped, failed, skipped, left, ms", s and s["found"] == 5 and s["dropped"] == 5
       and s["left"] == 0 and s["failed"] == 0 and isinstance(s["ms"], int) and s["at"], s)
-# 5 · a slow find (over the budget) still drops rows every pass (security review 15 Dec: never 0 forever)
+# 5 · a slow find (over the budget) still drops rows every pass
 DB.update(rows=list(ROWS[:3]), writes=[], slow=0.0, find=N.SIGHT_BUDGET_S + 0.05); due()
 r5 = N.sight_net(); due(); r6 = N.sight_net()
 check("5 slow find: rows still dropped", r5["dropped"] >= 1 and r5["dropped"] + r6["dropped"] >= 2, (r5, r6))

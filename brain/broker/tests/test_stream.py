@@ -209,7 +209,7 @@ def test_accept_mode_with_a_key_listed_needs_the_pq_header_on_the_stream_route(s
 
 @pytest.mark.parametrize("auth", ["none", "service"])
 def test_a_stream_call_changed_by_an_install_opens_no_socket_whatever_auth_says(streams, auth):
-    """security review: the image pin decides, not the body's auth"""
+    """the image pin decides, not the body's auth"""
     sd, opened, body, post, core = streams
     conn = copy.deepcopy(sd.door.connections.by["example-feed"])
     conn["auth"] = auth

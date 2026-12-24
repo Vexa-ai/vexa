@@ -1,5 +1,5 @@
 """61_shapes.py · what a landed Kind declaration does to every write (schema step 40; core/sql/21-b2-rules.sql, 52-shape-warn.sql;
-shared/contracts/kind.v1; slice C14). Kind/1 as before; Kind/2 in warn writes one shape.warn and goes on, in refuse is 23514 with the
+shared/contracts/kind.v1). Kind/1 as before; Kind/2 in warn writes one shape.warn and goes on, in refuse is 23514 with the
 codes; moves, links, landing, the natural key (with C4), the warn writer's walls, and the four web kinds."""
 import json, os
 from lib import *

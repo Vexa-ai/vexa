@@ -1,4 +1,4 @@
-"""write-rule-seat, offline (no database): the session's class and the shadow's counters.
+"""the declared write rules, offline (no database): the session's class and the shadow's counters.
   1 session_class: each class from what brain-api established, and the order when two hold;
   2 tx() sets core.class to "<class>:<caller>" in the statement that sets the caller; as nobody it is empty;
   3 nothing a caller, a tool or a package sends sets it: ops, a tool's name, its arguments and the session header leave it as it was;

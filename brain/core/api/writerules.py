@@ -1,4 +1,4 @@
-"""writerules.py · the declared write rules beside today's answers (core/sql/76-write-rules.sql, write-rule-seat, 15 Dec 2026).
+"""writerules.py · the declared write rules beside today's answers (core/sql/76-write-rules.sql).
 
 A shadow: nothing here allows or refuses anything. Where the rules table would answer otherwise than the core does, that is counted
 by (class, kind, op, the rules' answer, the actual answer, who gave it) and shown in /readyz ("write_rules"), with one line on stderr
