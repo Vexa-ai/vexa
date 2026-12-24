@@ -6,7 +6,8 @@
 //
 // Each rule is a provider's own token shape, long and distinctive enough that ordinary text does not
 // match it. A finding names the rule and the place and never prints the value. A string that only
-// looks like a credential goes into secret-scan.allow.json with the reason, by file and fingerprint.
+// looks like a credential goes into secret-scan.allow.json with the reason, by file and fingerprint, and by
+// commit when only the history holds it.
 // Exit 0 clean, 1 on a finding or an allow entry that matches nothing, 2 when the text cannot be read.
 
 import { execFileSync } from "node:child_process";
@@ -98,7 +99,9 @@ export function addedText(log) {
     const at = /^(@@+) .*\+(\d+)(?:,(\d+))? @@+/.exec(line);
     if (at && file !== null) {
       close();
-      hunk = { start: Number(at[2]), line: Number(at[2]), left: at[3] === undefined ? 1 : Number(at[3]), parents: at[1].length - 1, lines: [] };
+      // Of a hunk that only takes lines out, a combined diff can give the count as -1, written unsigned.
+      const count = at[3] === undefined ? 1 : Number(at[3]);
+      hunk = { start: Number(at[2]), line: Number(at[2]), left: Number.isSafeInteger(count) ? count : 0, parents: at[1].length - 1, lines: [] };
     } else if (/^commit [0-9a-f]{40,64}$/.test(line)) {
       close();
       commit = line.slice(7);
@@ -130,14 +133,17 @@ export function treeText(cwd) {
   });
 }
 
-/** Findings the allow list does not cover, and entries for a scanned file that cover nothing in it. */
+/**
+ * Findings the allow list does not cover, and entries for a scanned file that cover nothing in it. An entry with a
+ * commit covers what that commit added and nothing else, so it says nothing about the file as it is now.
+ */
 export function judge(found, allow, files = []) {
   const key = (x) => `${x.file} ${x.fingerprint}`;
-  const allowed = new Set(allow.map(key));
+  const allowed = (f) => allow.some((a) => key(a) === key(f) && (!a.commit || a.commit === f.commit));
   const seen = new Set(found.map(key));
   return {
-    open: found.filter((f) => !allowed.has(key(f))),
-    stale: allow.filter((a) => !a.why || (files.includes(a.file) && !seen.has(key(a)))),
+    open: found.filter((f) => !allowed(f)),
+    stale: allow.filter((a) => !a.why || (!a.commit && files.includes(a.file) && !seen.has(key(a)))),
   };
 }
 

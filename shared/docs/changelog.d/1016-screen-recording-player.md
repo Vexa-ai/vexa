@@ -1,2 +1,3 @@
-- **Screen recording in the meeting page (#1016).** A meeting that has a screen recording shows it under
-  the audio player: natively in Safari and iOS, through hls.js elsewhere.
+- **A screen recording is read through the API (#1016).** `playback_url.hls` on the recording is the address of
+  its HLS playlist. The dashboard does not show it: it plays the audio. See
+  [Recordings](/how-to/recordings#screen-recording).

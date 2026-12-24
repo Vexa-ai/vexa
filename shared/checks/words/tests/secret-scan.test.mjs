@@ -91,6 +91,12 @@ test("a credential that a later commit removes is found, and so is one that only
   assert.deepEqual(found(removed), [["a.txt", 3, "npm token", merge]]);
 });
 
+test("a merge hunk whose count git wrote as -1 does not take the files after it for its own text", () => {
+  const log = [`commit ${"1".repeat(40)}`, "diff --cc a.md", "--- a/a.md", "+++ b/a.md", "@@@ -9,0 -9,0 +9,18446744073709551615 @@@", "--gone",
+    "diff --cc x.py", "--- a/x.py", "+++ b/x.py", "@@@ -3,0 -3,0 +4,1 @@@", `++${SAMPLES["GitHub token"]}`].join("\n");
+  assert.deepEqual(scan(addedText(log)).map((f) => [f.file, f.line]), [["x.py", 4]]);
+});
+
 test("the allow list covers one value in one file, and must stay true", () => {
   const secret = SAMPLES["Stripe live key"];
   const found = scan(asFile(secret));
@@ -100,4 +106,8 @@ test("the allow list covers one value in one file, and must stay true", () => {
   assert.equal(judge([], [entry], ["a.txt"]).stale.length, 1);
   assert.equal(judge([], [entry], ["other.txt"]).stale.length, 0);
   assert.equal(judge(found, [{ ...entry, why: "" }], ["a.txt"]).stale.length, 1);
+  const past = { ...entry, commit: "1".repeat(40) };
+  assert.deepEqual(judge(found.map((f) => ({ ...f, commit: past.commit })), [past], ["a.txt"]), { open: [], stale: [] });
+  assert.equal(judge(found.map((f) => ({ ...f, commit: "2".repeat(40) })), [past]).open.length, 1);
+  assert.equal(judge(found, [past]).open.length, 1, "in the tree it covers nothing");
 });

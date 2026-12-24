@@ -25,6 +25,8 @@ never reaches into other services directly.
 
 ## Tools
 
+An agent starts a session with `list_meetings`: a meeting that is `requested` or `active` has a bot in it now.
+
 The server has 18 tools of its own; the three bot-account tools at the end of the table are listed only
 when `VEXA_FEATURES` turns on `browser_bots`. `get_bot_status`, `get_recording` and `record_voice_note`
 come from the meeting service. There are also four prompts (`vexa.meeting_prep` · `vexa.during_meeting` ·
@@ -65,7 +67,7 @@ one: `record_voice_note` asks the client to open its own recorder.
 A meeting that admits only signed-in users needs a **bot account**: a saved, signed-in browser
 profile for Google, Microsoft or Zoom. `browser_session_open` answers with
 `ui_action: "open_browser_session"` and the session's fields; your client opens the live view from
-them ([Bot accounts](/how-to/bot-accounts)) and the person signs in there themselves — no tool takes or types a password. Once saved, the
+them, or the person uses the dashboard's page ([Bot accounts](/how-to/bot-accounts)), and the person signs in there themselves — no tool takes or types a password. Once saved, the
 account appears in `bot_accounts_list`, and its `id` goes to `request_meeting_bot` as `bot_account`.
 
 ### Tools the deployed domains add

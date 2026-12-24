@@ -34,8 +34,8 @@ curl -H "X-API-Key: $API_KEY" "$API_BASE/bots/status"
 - **Google Meet refuses the join (`google_meet_join_refused`)**: Meet sometimes refuses a guest
   join by itself. You'll see "You can't join this video call", or HTTP 403 from
   `ResolveMeetingSpace` or `CreateMeetingDevice`. No host was asked, so admitting the bot can't
-  fix it. The bot re-knocks up to 3 times by itself. If Meet refuses every knock, the run ends
-  `awaiting_admission_rejected`, its reason text (`data.reason`) starts with
+  fix it. The bot knocks up to 10 times by itself, and up to 3 bots are tried. If Meet refuses them all, the
+  run ends `platform_join_refused`, its reason text (`data.reason`) contains
   `google_meet_join_refused`, and the failure is attributed to the platform, not to your host.
   Send the bot again later. When Meet answers that the meeting does not admit guests joining from a
   browser, the bot stops at once and its reason text says so. Details:

@@ -30,7 +30,8 @@ curl -X POST "$API_BASE/bots/google_meet/abc-defg-hij/speak" \
 - A text has at most 500 characters. A meeting takes at most 6 requests a minute; then the answer is `429`.
 - `200` with `status: "queued"` means the bot received the text, not that it has been played.
 - Instead of `text` you may send audio of your own, at most 60 seconds, as `audio_base64`: a WAV, or mono 16-bit
-  PCM with `format: "pcm"`. It needs no text-to-speech service. Not yet heard in a live meeting. `audio_url`
+  PCM with `format: "pcm"` and its `sample_rate` (24000 unless you give one). It needs no text-to-speech service. The whole request may be at most
+  1 MiB (about 16 seconds of 24 kHz mono); a larger one answers `413`. Not yet heard in a live meeting. `audio_url`
   answers `422`.
 
 ## Chat
