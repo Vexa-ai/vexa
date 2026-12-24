@@ -19,8 +19,9 @@ domain).
 - `sync_user(store, user_id, parsed, auto_join_default, …)` → upserts through the SAME planned-meeting
   store primitives `POST /meetings` uses (advisory-locked). Intent rows follow the feed; FSM rows
   are never touched; a manual plan on the same link and at the same time (within five minutes), or
-  with no time, is ADOPTED (uid stamped), not duplicated; one for another time keeps its time and its link
-  until it is over, and the event waits for the link;
+  with no time, is ADOPTED (uid stamped), not duplicated; one for another time keeps its time and
+  takes its place among the events on that link: an armed event before it gets the link, and the plan gets it
+  back when that event is over (`data.auto_join_waiting.link` remembers it);
   vanished/cancelled UIDs retire their still-planned rows. When two different events carry one link,
   the armed one that starts first holds it; the other keeps a link-less row and takes the link
   on the sweep after the holder is over. `data.auto_join_waiting` (`{code: "link_in_use", message}`)

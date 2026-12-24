@@ -1909,7 +1909,7 @@ Changes after 0.15.0. The release collector adds the pending fragments from `sha
   line's status then says `failed` with `not_landed`. Before, a line handed to Jitsi was called `posted` at once. Where the
   bot cannot read the chat, a line handed over still counts as posted.
 
-- **A calendar event no longer moves a meeting you planned by hand for another day (#1726).** When both use one meeting link, your plan keeps its time and its bot, and the event is listed as waiting for the link until your plan is over. A plan for the event's own time is still joined with it. See [Calendar sync](/how-to/calendar-sync).
+- **A calendar event no longer moves a meeting you planned by hand for another day (#1726).** When both use one meeting link, your plan keeps its time, and the bot goes to each in turn: the one that starts later is listed as waiting for the link until the other is over. A plan for the event's own time is still joined with it. See [Calendar sync](/how-to/calendar-sync).
 
 - **A new time you set on a meeting from your calendar is kept (#1726).** Calendar sync no longer puts the old time back, also for a time later than the event's. When the event itself moves in the calendar, the meeting follows it again. See [Calendar sync](/how-to/calendar-sync).
 

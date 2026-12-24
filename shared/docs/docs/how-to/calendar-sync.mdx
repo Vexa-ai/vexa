@@ -115,8 +115,9 @@ follows the calendar again. Your calendar is never changed.
 
 **A meeting you planned yourself on the same link.** When it is for the same time as the event (within
 five minutes), or has no time, the event joins your plan and there is one meeting. When it is for another
-time, your plan keeps its time and the link, also when the event starts first; the event is listed without
-a link, as above, until the time of your plan is over.
+time, both are listed and the link goes to whichever starts first. If that is an event with auto-join on, your
+plan keeps its time and waits, as above, with its own link in `data.auto_join_waiting.link`, and gets the link
+back on the first poll after the event is over. A link you set or take off meanwhile stays as you left it.
 
 The calendar provider controls when an edit appears in its published ICS feed, so the practical
 delay is provider publication time plus up to one Vexa polling interval. Sync now cannot make an

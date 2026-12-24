@@ -49,6 +49,7 @@ NOT_ON_A_MEETING = frozenset({
     "listener_state", "listener_ts", "listener_mode", "listener_noted_index", "listener_noted_ts",  # `metadata`
     "segments", "segment_ids",                                          # a transcript message
     "last_sync", "counts", "calendar_id",                               # a calendar's sync state
+    "link",                                                             # a part of `auto_join_waiting`
 })
 
 #: What a function calls the ``data`` it writes to. The two short names are such a dict in one file only.

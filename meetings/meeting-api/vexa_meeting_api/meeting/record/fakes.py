@@ -483,8 +483,8 @@ class InMemoryMeetings:
                     data[key] = updates[key]
                 else:
                     data.pop(key, None)
-        # A row that is given a link no longer waits for one.
-        if "auto_join_waiting" in updates or updates.get("native_meeting_id"):
+        # A row whose link is set or taken off no longer waits for one, unless the same patch says so.
+        if "auto_join_waiting" in updates or "native_meeting_id" in updates:
             if updates.get("auto_join_waiting"):
                 data["auto_join_waiting"] = updates["auto_join_waiting"]
             else:
