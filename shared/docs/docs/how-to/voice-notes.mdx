@@ -114,7 +114,8 @@ On Compose, set the key in `meetings/shared/deploy/compose/.env` and apply it wi
 (a `restart` does not re-read `.env`). On Helm, set the value and run `helm upgrade`. meeting-api reads
 both keys at each note's start and hands the bot its cap and idle timeout in the invocation.
 
-No recording file is kept for a voice note; the transcript is the record.
+No recording file is kept for a voice note; the transcript is the record. Where the [raw copy](/security-compliance#what-is-stored-and-by-what-default)
+is on, the bot's log and the answers of the speech-to-text service are kept too, without the sound.
 
 ### Retention
 

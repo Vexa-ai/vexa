@@ -128,8 +128,9 @@ Honest status.
 
 ## Data at rest (encryption)
 
-Three stores hold sensitive data at rest (data **in transit** is encrypted with TLS — the standard that
-secures HTTPS connections). State and plan:
+These stores hold sensitive data at rest, and so does the object storage with recordings
+([what is stored](/security-compliance#what-is-stored-and-by-what-default)). Traffic between the services of one install is not encrypted by
+default: see [Encryption](/security-compliance#encryption). State and plan:
 
 | Store | What is in it | Today | Plan |
 |---|---|---|---|

@@ -263,8 +263,8 @@ to every spawned bot.
   contract and forwarded the same way as the existing `BOT_SPEAKER_*` keys. A timeout under 20 s is
   refused with a warning, and the default stays in force. Gates: `gate:config-contract` and the bot
   `config` test.
-- **Data ownership.** Audio never leaves the bot except in the STT request it was already sent in.
-  Nothing new is stored or transmitted. The coverage line carries durations and two loudness
+- **Data ownership.** This check sends and stores no audio of its own. What a meeting does leave is listed in
+  [What is stored](/security-compliance#what-is-stored-and-by-what-default). The coverage line carries durations and two loudness
   levels, never text or audio.
 - **Security model.** Unchanged. A customer-owned STT endpoint still goes through the outbound URL
   guard on every request, retries included (`url-guard` tests). The bot's STT token is read from

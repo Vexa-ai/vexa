@@ -912,7 +912,7 @@ export default function MeetingDetailPage() {
       </div>
     ) : noAudioRecordingForMeeting ? (
       <div className="flex items-center gap-2 px-4 py-2 bg-muted/50 rounded-lg border text-sm text-muted-foreground">
-        No audio recording for this meeting.
+        This meeting has no recording to play.
       </div>
     ) : missingRequestedRecording ? (
       <div className="flex items-center gap-2 px-4 py-2 bg-muted/50 rounded-lg border text-sm text-muted-foreground">
@@ -2000,7 +2000,7 @@ export default function MeetingDetailPage() {
                     <AlertDialogHeader>
                       <AlertDialogTitle>Delete meeting?</AlertDialogTitle>
                       <AlertDialogDescription>
-                        This removes transcript data and anonymizes meeting data. Type <strong>delete</strong> to confirm.
+                        This erases the transcript with its chat, the recording, and who was seen or heard in the meeting. The entry itself remains in your list of past meetings, with its title, link and times and, if it came from a calendar, the invitation and the people invited. If the bot failed, its last log lines may stay too. Copies in backups, and with Docker Compose in the containers of finished bots, stay until those are removed. Type <strong>delete</strong> to confirm.
                       </AlertDialogDescription>
                     </AlertDialogHeader>
                     <div className="py-2">

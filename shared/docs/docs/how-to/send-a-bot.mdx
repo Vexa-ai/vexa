@@ -175,8 +175,8 @@ curl -X POST "$API_BASE/bots" \
 ```
 
 Or set `TRANSCRIBE_ENABLED=false` in the deployment env so every spawn defaults to capture-only.
-Recording is separate: pass `recording_enabled` / `RECORDING_ENABLED` if you also need persisted
-audio. A deployment can [record the screen](/how-to/recordings#screen-recording) as well. See [Configuration](/configuration#transcription-stt).
+Recording is separate and on by default: `recording_enabled` / `RECORDING_ENABLED` turns it off. With Docker Compose
+and Lite a [raw copy of the sound](/security-compliance#what-is-stored-and-by-what-default) is kept even then. A deployment can [record the screen](/how-to/recordings#screen-recording) as well. See [Configuration](/configuration#transcription-stt).
 
 On Meet and Teams the bot may wait in the lobby until a host admits it; a Jitsi room with the
 lobby enabled behaves the same way, and so does a Nextcloud Talk room whose lobby is closed to

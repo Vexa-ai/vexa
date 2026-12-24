@@ -11,7 +11,8 @@ transit a vendor's infrastructure. This page collects what a security review ask
 
 - **Self-hosted, single perimeter.** Every service — capture bots, transcription, storage,
   the dashboard — runs on infrastructure you control ([Deployment](/deployment),
-  [Kubernetes](/deployment-kubernetes)). Services bind to loopback; the gateway is the one
+  [Kubernetes](/deployment-kubernetes)). On Compose the ports bind to loopback; Lite publishes its
+  two ports on every interface unless you set `HOST_BIND=127.0.0.1`. The gateway is the one
   front door, with an optional pre-auth edge layer — per-IP rate throttle, auto-ban of repeat
   offenders, and static IP allow/deny — behind a `GUARD_ENABLED` kill switch, **on by default on
   every self-hosted path** (compose and Helm both ship it enabled; set `GUARD_ENABLED=false`
@@ -29,6 +30,55 @@ transit a vendor's infrastructure. This page collects what a security review ask
   ([Configuration](/configuration)).
 - **Own, don't rent.** Apache-2.0. Transcripts are rows in your own Postgres and recordings are
   files in your own object storage: leaving the product does not orphan the data.
+
+## What is stored, and by what default
+
+These are the main things a meeting leaves in **your** database and object storage when you run Vexa yourself.
+
+| What | Default | How to switch it off |
+|---|---|---|
+| **Transcript**, with each speaker's name | On | `transcribe_enabled: false` on the bot, or `TRANSCRIBE_ENABLED=false` |
+| **Recording** of the meeting's sound | On | `recording_enabled: false` on the bot, or `RECORDING_ENABLED=false` |
+| **Screen recording** | Off | Nothing to do; `RECORD_VIDEO=true` turns it on |
+| **Raw copy** for replaying a problem: the sound as the bot heard it, captions, who spoke when, the bot's log, the answers of the speech-to-text service and the final transcript | **On with Docker Compose and Lite. Off on Kubernetes.** | `VEXA_CAPTURE_SIGNAL_DEFAULT=false`. A `diagnostics.capture_signal` setting of an account or of the platform wins over it ([Configuration](/configuration#captured-signal-tapes)) |
+| **People**: who was shown in the meeting and when they were shown speaking | On | No setting turns it off. It is deleted with the meeting |
+| **Meeting chat** with each sender's name, on Google Meet and Jitsi | On, also when transcription is off | No setting turns it off. It is deleted with the meeting |
+| **Screenshot of a failed join**: the meeting page as the bot saw it | On | No setting of its own. It is deleted with the meeting. On Google Meet more pictures stay on the Docker host, see below |
+| **Earlier transcript**, when a meeting is transcribed again | Kept when that happens | Nothing to do if you never transcribe again. It is deleted with the meeting |
+| **Last log lines of a failed bot**, which can hold names | Off | Nothing to do; `VEXA_BOT_FAILURE_LOGS=true` turns it on. **Deleting the meeting does not remove them** |
+| **Calendar invitation**: title, description, the organiser and the people invited, with their email addresses | On for meetings from a connected calendar | Do not connect a calendar. **Deleting the meeting does not remove it** |
+
+<Warning>
+**Switching the recording off does not mean that nothing is kept.** The transcript is a setting of its own,
+and with Docker Compose and Lite the raw copy keeps the sound of the meetings a bot joins, recorded or not.
+If you tell people that a meeting is not recorded, switch off the raw copy as well.
+</Warning>
+
+**How long.** Nothing is deleted by age. What the table lists stays until you
+[delete the meeting](/api/meetings). That leaves the meeting's entry, with its title, link and times, any
+calendar invitation and a failed bot's log lines, and it reaches files only in the storage you use now, not in
+[one you used before](/configuration#recordings-in-azure-blob-storage). Raw copies together take up to 50 GiB; past that the
+oldest go first, except those you marked to keep.
+
+**On the Docker host.** A bot first writes its raw copy inside its own container. On Google Meet it also saves pictures
+of the page there while it joins, on a successful join too, and with the raw copy switched off. With Docker Compose a
+finished bot's container stays, and the copy and the pictures with it: neither deleting the meeting nor the 50 GiB limit
+reaches them. Set
+`RUNTIME_STOPPED_RETENTION_SEC` to a number of seconds, and each finished container is removed with what is in it after
+that time; `0`, the default, keeps them. In Lite the copy goes when the bot ends. Backups of your database and storage are yours to expire.
+
+**What people in the meeting are told.** On Google Meet and Jitsi a bot can post a notice in the meeting's chat,
+and leave when somebody writes a stop word you chose. Both are off until you ask for them when you
+[send the bot](/how-to/send-a-bot#let-the-room-know-and-let-it-say-stop). On Zoom and Microsoft Teams the bot cannot write in the chat; people see its name in the
+list of participants. Telling people, and asking them where your law requires it, is the task of whoever sends the bot.
+This page describes the software and is no legal advice: have your lawyer check what applies to you.
+
+## Encryption
+
+- **On the way in:** put TLS in front of the gateway and the dashboard ([Deployment](/deployment)).
+- **Between the services** of one install, and to its database, Redis and object storage, traffic is **not encrypted**
+  by default. It stays on the private network of the install.
+- **At rest:** see [Known gaps](#known-gaps-honest).
 
 ## Trust model
 

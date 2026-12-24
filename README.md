@@ -167,7 +167,7 @@ container, bound to loopback:
 - **Transcription is a separate GPU unit** — `make all` runs **GPU-free**; stand up the STT service
   (faster-whisper, OpenAI-compatible) from `meetings/transcription/deploy` on any GPU box and point `.env` at it.
   Or use a free hosted token at [vexa.ai/account](https://vexa.ai/account) while testing.
-- **No egress** — everything in-VPC — the posture the regulated verticals require.
+- **Meeting data stays in your network** when the transcription service runs there too.
 - **Targets** — `make all` (pulls) · `make dev` (builds from this checkout) · `make lite` ·
   `make probe` (full-journey smoke) · `make down` · `make help`. Expose the dashboard via a TLS reverse proxy for
   production; full guide in the [docs](https://docs.vexa.ai).
@@ -214,17 +214,18 @@ Companion** on the axes they structurally can't move:
 
 | | **Microsoft 365 Copilot / Zoom AI Companion** | **Vexa** |
 |---|---|---|
-| Deployment | Vendor cloud only | Your cloud, your VPC, or **no egress at all** |
+| Deployment | Vendor cloud only | Your cloud, your VPC, or your own servers |
 | Speech-to-text | Vendor-hosted, fixed | **Bring your own** — the bundled GPU or CPU unit, or any compatible service |
 | Commercial model | Rented, per-seat subscription | **Owned** — Apache-2.0, no per-seat tax |
 | Adaptable | Generic; no custom vocabulary; vendor roadmap queue | **Your engineers extend it directly** — domain vocabulary, underserved languages, custom workflows |
 | Meeting platforms | Teams-only / Zoom-only | **Meet + Teams + Zoom** (+ Jitsi, tried with synthetic speakers only) |
-| Data control | Transits the vendor's cloud | **Never leaves your perimeter** |
+| Data control | Transits the vendor's cloud | **Stays inside your perimeter** with your own speech-to-text |
 | Extensibility | Closed black box | Open source, API-first |
 
 What that means in practice:
 
-- **No egress** — your infrastructure, your transcription service. Nothing phones home.
+- **No meeting data goes to us** — your infrastructure, your transcription service. Small calls still go out, such as these two: the dashboard asks blog.vexa.ai for news, and sign-in looks up
+  a photo at Gravatar (`VEXA_PERSON_GRAVATAR=false` stops it).
 - **Adaptive** — your engineers implement requirements directly: domain vocabulary, underserved
   languages, custom workflows. No vendor feature queue.
 - **Owned, not rented** — deploy once, extend without asking permission. No per-seat tax.

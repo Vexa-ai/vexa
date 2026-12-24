@@ -17,7 +17,10 @@ To keep the live transcript and only change the engine behind it, see
 ## Set two flags, not one
 
 `transcribe_enabled: false` turns transcription off. It does not turn recording on: that is
-`recording_enabled`, and a bot with both off leaves nothing to retrieve.
+`recording_enabled`, and a bot with both off leaves no words spoken and no sound that you can retrieve through the API. The meeting's chat and
+who was there are still kept. With Docker Compose
+and Lite the bot still keeps a [raw copy](/security-compliance#what-is-stored-and-by-what-default) of the sound
+in your storage, until you switch that off too.
 
 ```bash POST /bots
 curl -X POST "$API_BASE/bots" \

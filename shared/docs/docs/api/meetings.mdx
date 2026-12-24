@@ -171,8 +171,9 @@ curl -X DELETE "$API_BASE/meetings/12345" -H "X-API-Key: $API_KEY"
 - For an `idle`/`scheduled` plan, it deletes the plan row.
 - For a `completed`/`failed` meeting, it deletes durable transcript rows, transcript-derived
   notes/shares, the retained participants and speaker events, recording objects from primary object
-  storage, and recording metadata. The terminal
-  meeting row remains as lifecycle evidence, but transcript reads return `404`.
+  storage, and recording metadata, and from the same storage the raw copies, the screenshot of a failed join and
+  earlier transcripts. The terminal meeting row remains as lifecycle evidence, with its title, link, times and any
+  calendar invitation, but transcript reads return `404`. What else can remain: [what is stored](/security-compliance#what-is-stored-and-by-what-default).
 
 Both answer an owner-indistinguishable `404` for an unknown or unowned record.
 
@@ -476,7 +477,7 @@ reported its model), `configured` (the configured model id) or `assumed` (no mod
 code). Scope `bot` or `tx`. Details:
 [Transcription language](/how-to/transcription-language#which-languages-you-can-choose).
 <ParamField body="transcribe_enabled" type="boolean">Whether this spawn should request transcription. **Resolution:** an explicit value wins; else the deployment env `TRANSCRIBE_ENABLED`; else `true`. Non-boolean values (other than the common string forms `true`/`false`/`1`/`0`/`yes`/`no`/`on`/`off`) are refused with `422` (`transcribe_enabled must be a boolean`). When the resolved value is `true` and no STT backend is configured, `POST /bots` answers **503** and says so (`The bot was not started: transcription is not set up on this server. …`). Set one for the deployment, or for yourself with [`PUT /user/transcription`](/api/settings#transcription-backend); that save is checked against the endpoint itself and answers `422` (`transcription_endpoint_rejected`) when it rejects the token, can't pay or has a wrong path, so a bot is never sent to an endpoint that was broken when it was saved. Set `false` for **capture-only** (bot may still join; no STT client is constructed).</ParamField>
-<ParamField body="recording_enabled" type="boolean">Whether this spawn should persist an **audio** recording (see [Recordings](/how-to/recordings)). Where the deployment sets `RECORD_VIDEO`, such a meeting also gets a [screen recording](/how-to/recordings#screen-recording). Same resolution pattern as `transcribe_enabled` against env `RECORDING_ENABLED` (default `true` at the env resolver; the service default when callers omit it follows the request/env chain). Capture-only (`transcribe_enabled=false`) is **not** the same as recorded — recording is gated separately; see [Capture now, transcribe later](/how-to/deferred-transcription).</ParamField>
+<ParamField body="recording_enabled" type="boolean">Whether this spawn should persist an **audio** recording (see [Recordings](/how-to/recordings)). Where the deployment sets `RECORD_VIDEO`, such a meeting also gets a [screen recording](/how-to/recordings#screen-recording). Same resolution pattern as `transcribe_enabled` against env `RECORDING_ENABLED` (default `true` at the env resolver; the service default when callers omit it follows the request/env chain). Capture-only (`transcribe_enabled=false`) is **not** the same as recorded — recording is gated separately. With recording off, a [raw copy of the sound](/security-compliance#what-is-stored-and-by-what-default) may still be kept; see [Capture now, transcribe later](/how-to/deferred-transcription).</ParamField>
 
 ```bash POST /bots
 curl -X POST "$API_BASE/bots" \

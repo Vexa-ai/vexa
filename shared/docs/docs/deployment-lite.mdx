@@ -137,7 +137,7 @@ State lives in the sidecars' named volumes and survives app-container replacemen
 | Data | Where |
 |---|---|
 | Users, meetings, transcripts (Postgres) | volume `vexa-lite-pgdata` |
-| Recordings (the `vexa-lite-storage` sidecar, versitygw) | volume `vexa-lite-storagedata` — one plain file per object under `data/vexa/` |
+| Recordings, raw copies of meetings, screenshots of failed joins (the `vexa-lite-storage` sidecar, versitygw) | volume `vexa-lite-storagedata` — one plain file per object under `data/vexa/` |
 | The dashboard's signing secret (`NEXTAUTH_SECRET`, when `.env` sets none) | volume `vexa-lite-state` at `/var/lib/vexa/state` |
 | Valkey state | **in-container, ephemeral** — mount `/var/lib/redis` yourself if you need it kept |
 

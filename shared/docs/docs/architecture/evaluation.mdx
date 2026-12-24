@@ -42,8 +42,9 @@ This is usually the first question, so here is the whole path with nothing elide
 | Recordings | bot chunks → meeting-api stitches → S3 (versitygw in Lite and Compose) |
 
 **At rest:** Postgres holds users, tokens, meetings, transcripts. The S3 store (versitygw in Lite and
-Compose; your own S3 under Helm) holds recordings and authenticated-bot browser
-profiles. Redis holds the streams and the bot command bus.
+Compose; your own S3 under Helm) holds recordings, the raw copy of a
+meeting's sound (on by default in Lite and Compose, also when recording is off), screenshots of failed joins, earlier
+transcripts and authenticated-bot browser profiles: see [what is stored](/security-compliance#what-is-stored-and-by-what-default). Redis holds the streams and the bot command bus.
 
 ### The egress answer, precisely
 

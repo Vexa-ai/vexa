@@ -21,6 +21,12 @@ per-speaker audio). To record a meeting **without** transcribing it, see
 account and copy your key from [your account page](https://vexa.ai/account).
 Self-hosted: `make all` prints a key when the stack comes up.
 
+<Warning>
+A meeting without a recording can still have its sound stored. With Docker Compose and Lite, bots also keep a raw
+copy of what they hear, whether the meeting is recorded or not. See
+[What is stored](/security-compliance#what-is-stored-and-by-what-default) for the setting that stops it.
+</Warning>
+
 ## List recordings
 
 ```bash
