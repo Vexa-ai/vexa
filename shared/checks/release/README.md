@@ -12,6 +12,10 @@ single transition release that also pushes each service image under its old `v01
 name in the same push (one digest); `LEGACY_DUAL_PUSH_ENDS_AFTER` stops it from v0.13.4.
 `image-names.test.mjs` fails any surface that still writes an old name outside the frozen records.
 
+`moved-paths.mjs` makes `shared/docs/moved-paths.md`, the table of old and new paths for someone who keeps a fork, from the
+renames in the history and the hand list `shared/checks/settings/moved-paths.json`. Without `write` it only checks that every
+new path exists.
+
 `stable-needs-map.mjs` stops a stable version that has no candidate map once a pre-release of it is on Docker Hub, before
 anything is made or pushed.
 

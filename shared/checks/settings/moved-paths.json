@@ -1,0 +1,368 @@
+{
+  "note": "What git's renames do not show, for shared/checks/release/moved-paths.mjs. `gone` is looked at first: folders of products that left, but for what `keep` names. `rules` answer for the files git knows no new place of, the first match wins; `from` is a regular expression on the last path git knows.",
+  "gone": [
+    {
+      "folder": "clients/terminal/",
+      "left": "the terminal client, which left; the dashboard is the web client",
+      "keep": [
+        "clients/terminal/no-image-backend/"
+      ]
+    },
+    {
+      "folder": "core/agent/",
+      "left": "the agent service, which left with its workspaces; an agent reads meetings through the API or MCP",
+      "keep": [
+        "core/agent/contracts/credential-broker.v1/",
+        "core/agent/services/credential-broker/"
+      ]
+    },
+    {
+      "folder": "behavior/",
+      "left": "the agent's prompts and workspaces, which left with it"
+    },
+    {
+      "folder": "core/workspaces/",
+      "left": "the agent service, which left with its workspaces; an agent reads meetings through the API or MCP"
+    },
+    {
+      "folder": "core/crm/",
+      "left": "the CRM, which left the repository"
+    },
+    {
+      "folder": "core/signals/",
+      "left": "the transcript signals service, which left"
+    },
+    {
+      "folder": "core/flows/",
+      "left": "the flows engine, which left; Vexa sends its events to an engine of your own (`flows.v1`)",
+      "keep": [
+        "core/flows/contracts/flows.v1/"
+      ]
+    },
+    {
+      "folder": "deploy/dogfood/",
+      "left": "a private test installation, not part of the product"
+    },
+    {
+      "folder": "deploy/production/",
+      "left": "a recipe of an earlier flows image"
+    },
+    {
+      "folder": "shared/docs/docs/minutes/",
+      "left": "pages of the agent's product, which left",
+      "keep": [
+        "shared/docs/docs/minutes/voice-notes.mdx"
+      ]
+    },
+    {
+      "folder": "shared/docs/docs/flows/",
+      "left": "the flows engine, which left; Vexa sends its events to an engine of your own (`flows.v1`)"
+    },
+    {
+      "folder": "docs/docs/flows/",
+      "left": "the flows engine, which left; Vexa sends its events to an engine of your own (`flows.v1`)"
+    }
+  ],
+  "rules": [
+    {
+      "from": "^clients/terminal/no-image-backend/package\\.json$",
+      "to": "meetings/clients/dashboard/no-image-backend/package.json"
+    },
+    {
+      "from": "credential_broker/identity_token\\.py$",
+      "to": "meetings/credential-broker/src/credential_broker/identity_token.py"
+    },
+    {
+      "from": "credential_broker/ssrf\\.py$",
+      "to": "meetings/credential-broker/src/credential_broker/ssrf.py"
+    },
+    {
+      "from": "valkey-8\\.1\\.9",
+      "to": "shared/docs/licenses/valkey-8.1.13.COPYING.txt"
+    },
+    {
+      "from": "^clients/extension/src/transcript-rendering/.*ts$",
+      "to": "meetings/clients/transcript-rendering/src/"
+    },
+    {
+      "from": "^meetings/meeting-api/src/meeting_api/__init__\\.py$",
+      "to": "meetings/meeting-api/vexa_meeting_api/__init__.py"
+    },
+    {
+      "from": "^meetings/meeting-api/src/meeting_api/bot_accounts/",
+      "to": "meetings/meeting-api/vexa_meeting_api/bots/bot_accounts/"
+    },
+    {
+      "from": "^meetings/meeting-api/src/meeting_api/bot_hot/autostop",
+      "to": "meetings/meeting-api/vexa_meeting_api/bots/hot/autostop/"
+    },
+    {
+      "from": "^meetings/meeting-api/src/meeting_api/bot_hot/port\\.py$",
+      "to": "meetings/meeting-api/vexa_meeting_api/bots/hot/ports.py"
+    },
+    {
+      "from": "^meetings/meeting-api/src/meeting_api/bot_hot/",
+      "to": "meetings/meeting-api/vexa_meeting_api/bots/hot/"
+    },
+    {
+      "from": "^meetings/meeting-api/src/meeting_api/bot_spawn/",
+      "to": "meetings/meeting-api/vexa_meeting_api/bots/spawn/"
+    },
+    {
+      "from": "^meetings/meeting-api/src/meeting_api/bundle/",
+      "to": "meetings/meeting-api/vexa_meeting_api/outputs/bundle/"
+    },
+    {
+      "from": "^meetings/meeting-api/src/meeting_api/calendar_sync/",
+      "to": "meetings/meeting-api/vexa_meeting_api/schedule/calendar_sync/"
+    },
+    {
+      "from": "^meetings/meeting-api/src/meeting_api/calls/",
+      "to": "meetings/meeting-api/vexa_meeting_api/meeting/calls/"
+    },
+    {
+      "from": "^meetings/meeting-api/src/meeting_api/collector/",
+      "to": "meetings/meeting-api/vexa_meeting_api/outputs/transcripts/"
+    },
+    {
+      "from": "^meetings/meeting-api/src/meeting_api/lifecycle/reconcile",
+      "to": "meetings/meeting-api/vexa_meeting_api/bots/lifecycle/reconcile/"
+    },
+    {
+      "from": "^meetings/meeting-api/src/meeting_api/lifecycle/machine",
+      "to": "meetings/meeting-api/vexa_meeting_api/bots/lifecycle/"
+    },
+    {
+      "from": "^meetings/meeting-api/src/meeting_api/recordings/",
+      "to": "meetings/meeting-api/vexa_meeting_api/outputs/recordings/"
+    },
+    {
+      "from": "^meetings/meeting-api/src/meeting_api/service_authority/",
+      "to": "meetings/meeting-api/vexa_meeting_api/bots/authority/"
+    },
+    {
+      "from": "^meetings/meeting-api/src/meeting_api/webhooks/(delivery|retry)",
+      "to": "meetings/meeting-api/vexa_meeting_api/events/webhooks/"
+    },
+    {
+      "from": "/config_preflight\\.py$",
+      "to": "meetings/shared/library/vexa_shared/settings_check/"
+    },
+    {
+      "from": "^meetings/(meeting-api|identity)/.*/ssrf\\.py$",
+      "to": "meetings/shared/library/vexa_shared/outbound_url/"
+    },
+    {
+      "from": "^meetings/meeting-api/(src/meeting_api/(scheduling/|lifecycle/retry)|tests/test_(join_retry|scheduling))",
+      "left": "an unused job schedule and an unused retry of joins"
+    },
+    {
+      "from": "^meetings/identity/src/admin_api/(app/)?__init__\\.py$",
+      "to": "meetings/identity/vexa_identity/__init__.py"
+    },
+    {
+      "from": "^meetings/identity/\\.dockerignore$",
+      "to": "meetings/identity/Dockerfile.dockerignore"
+    },
+    {
+      "from": "^meetings/runtime/\\.dockerignore$",
+      "to": ".dockerignore"
+    },
+    {
+      "from": "^meetings/identity/tests/test_orgs_isolation",
+      "left": "a test of doors that only the CRM asked"
+    },
+    {
+      "from": "test_global_setup_admin",
+      "left": "a test of the agent's first setup"
+    },
+    {
+      "from": "adoption.panel|/dashboards/|^receipt/",
+      "left": "the adoption panel for Grafana, which read tables of products that left"
+    },
+    {
+      "from": "^meetings/bot/modules/join/src/googlemeet/selectors\\.ts$",
+      "to": "meetings/bot/modules/join/src/googlemeet/selectors/"
+    },
+    {
+      "from": "^meetings/bot/modules/recording/src/(audio-pipeline|video-recording)",
+      "to": "meetings/bot/modules/recording/src/acquire/"
+    },
+    {
+      "from": "^meetings/bot/modules/jitsi-capture/src/.*test\\.ts$",
+      "to": "meetings/bot/modules/jitsi-capture/src/tests/"
+    },
+    {
+      "from": "^meetings/bot/modules/teams-capture/src/.*test\\.ts$",
+      "to": "meetings/bot/modules/teams-capture/src/tests/"
+    },
+    {
+      "from": "^meetings/clients/dashboard/src/(app/docs|components/docs|lib/docs)/",
+      "left": "pages about the API inside the dashboard; the documentation site has them"
+    },
+    {
+      "from": "^meetings/clients/dashboard/src/.*(agent|workspace)",
+      "left": "the agent service, which left with its workspaces; an agent reads meetings through the API or MCP"
+    },
+    {
+      "from": "^meetings/clients/dashboard/src/.*browser-session-view",
+      "left": "a view of a bot's browser at an address nothing serves"
+    },
+    {
+      "from": "^meetings/clients/dashboard/(RETIRING|osv)",
+      "left": "a note on a retired dashboard; it is the web client again"
+    },
+    {
+      "from": "^(meetings/clients/python|clients/slim)/",
+      "left": "the part of the Python client that spoke to the agent"
+    },
+    {
+      "from": "mcp/.*(taint|privacy_report)|gateway/.*(taint|privacy_mark)",
+      "left": "the privacy label of the agent's tools"
+    },
+    {
+      "from": "(mcp|gateway)/.*crm",
+      "left": "the CRM, which left the repository"
+    },
+    {
+      "from": "(mcp|gateway)/.*agent",
+      "left": "the agent service, which left with its workspaces; an agent reads meetings through the API or MCP"
+    },
+    {
+      "from": "gateway/tests/test_multiplex_signals",
+      "left": "the transcript signals service, which left"
+    },
+    {
+      "from": "^core/meetings/services/mcp/tests/conftest",
+      "left": "test helpers; the tests now have their own"
+    },
+    {
+      "from": "^meetings/runtime/tests/test_worker",
+      "left": "the agent service, which left with its workspaces; an agent reads meetings through the API or MCP"
+    },
+    {
+      "from": "ws\\.v1/golden/",
+      "left": "messages of the terminal's home page and of transcript signals, which left"
+    },
+    {
+      "from": "claude-creds-sync",
+      "left": "a copy of an agent's sign-in, which left with the agent"
+    },
+    {
+      "from": "llm-shim",
+      "left": "the model proxy of the agent"
+    },
+    {
+      "from": "searxng",
+      "left": "the web search of the agent"
+    },
+    {
+      "from": "compose/tests/(dispatch|git_key|session_store|workspace_store)",
+      "left": "the agent service, which left with its workspaces; an agent reads meetings through the API or MCP"
+    },
+    {
+      "from": "compose/tests/flows_wiring",
+      "left": "the flows engine, which left; Vexa sends its events to an engine of your own (`flows.v1`)"
+    },
+    {
+      "from": "^meetings/shared/deploy/(helm|lite|storage)/.*(terminal|zero.login)",
+      "left": "the terminal client, which left; the dashboard is the web client"
+    },
+    {
+      "from": "^meetings/shared/deploy/helm/.*crm",
+      "left": "the CRM, which left the repository"
+    },
+    {
+      "from": "^meetings/shared/deploy/helm/.*signals",
+      "left": "the transcript signals service, which left"
+    },
+    {
+      "from": "^meetings/shared/deploy/helm/.*(flows|fact-seal)",
+      "left": "the flows engine, which left; Vexa sends its events to an engine of your own (`flows.v1`)"
+    },
+    {
+      "from": "minio",
+      "left": "MinIO, replaced by versitygw; Helm uses your own S3"
+    },
+    {
+      "from": "^meetings/shared/deploy/(helm|lite|storage)/.*(agent|workspace|model|dispatch|session|contract_schemas)",
+      "left": "the agent service, which left with its workspaces; an agent reads meetings through the API or MCP"
+    },
+    {
+      "from": "^deploy/helm/charts/vexa/values-staging",
+      "left": "values of a private installation"
+    },
+    {
+      "from": "^deploy/compose/(docker-compose\\.(dev|hot)|bin/dashboard|tests/dashboard)|^deploy/bin/redeploy-bot",
+      "left": "an earlier way to run a stack for development"
+    },
+    {
+      "from": "^deploy/lite/bin/setup-pulseaudio",
+      "left": "a script nothing started"
+    },
+    {
+      "from": "^(meetings/shared/checks/eval|core/meetings/(eval|services/bot/eval|modules/.*(eval|probe|TEAMS_CSRC)))",
+      "left": "notes and one-off measurements that nothing reads"
+    },
+    {
+      "from": "^brain/installer/pkg/(licence|tests/)",
+      "left": "an unused licence check, and tests of packages this repository does not hold"
+    },
+    {
+      "from": "^brain/",
+      "left": "a leftover of the Brain's earlier layout"
+    },
+    {
+      "from": "^(CLA/|CONTRIBUTOR_RIGHTS)|\\.github/(CLA/|CONTRIBUTOR_RIGHTS)|contribution-rights|contributor-rights",
+      "left": "the rights questionnaire; the sign-off of each commit stays (`.github/dco.yml`)"
+    },
+    {
+      "from": "^\\.github/ISSUE_TEMPLATE/",
+      "to": ".github/ISSUE_TEMPLATE/"
+    },
+    {
+      "from": "^\\.github/workflows/(codeql|cve-scanning|dependency-review|image-cve-scan)",
+      "to": ".github/workflows/security.yml"
+    },
+    {
+      "from": "^\\.github/workflows/release-(attest|published-guard)",
+      "to": ".github/workflows/release-publish.yml"
+    },
+    {
+      "from": "^\\.github/workflows/terminal",
+      "left": "the terminal client, which left; the dashboard is the web client"
+    },
+    {
+      "from": "^\\.github/workflows/|^(scripts|shared/checks)/.*(docs-current|merge-card|release-value|preset-superseded|compose-terminal|check-isolation)",
+      "left": "checks of an earlier way of working"
+    },
+    {
+      "from": "panel20|webrtc-hook|transcript-rendering/\\.gateignore|^MARVIN|^OBSERVATION",
+      "left": "a file nothing read"
+    },
+    {
+      "from": "(assets/)?architecture\\.svg$",
+      "left": "a drawing of an earlier architecture; `shared/docs/ARCHITECTURE.md` has the present one"
+    },
+    {
+      "from": "mediapipe",
+      "left": "the licence of a part of the terminal client"
+    },
+    {
+      "from": "^docs/changelog\\.d/",
+      "left": "a changelog entry that went into the changelog of its release"
+    },
+    {
+      "from": "^releases/",
+      "left": "notes of one past release"
+    },
+    {
+      "from": "(docs|shared/docs)/(CONTROL-PLANE|WORKSPACES|test-scenarios/terminal|docs/(agent|api/agent|core/|deployment-helm-agent|how-to/|architecture/|roadmap/|governance/|model|meeting-canvas|sign-in-oidc|transcript-signals|workspace))",
+      "left": "a page about the agent, the terminal or the signals, which left"
+    },
+    {
+      "from": "README\\.md$",
+      "left": "a page of a folder that is gone; the README of the folder above it says what is there now"
+    }
+  ]
+}
