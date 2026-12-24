@@ -474,6 +474,8 @@ services:
       - VEXA_MEETING_HOST_ALLOW=${VEXA_MEETING_HOST_ALLOW:-}
       # Who may send a bot to a Discord voice channel (see .env.example). Empty: Discord is off.
       - DISCORD_USERS=${DISCORD_USERS:-}
+      # The bots have a voice: on with a speech service, or when you say so (see .env.example).
+      - VEXA_BOT_VOICE=${VEXA_BOT_VOICE:-${TTS_SERVICE_URL:+true}}
       # Who may send a bot to a Nextcloud Talk call (see .env.example). Empty: Nextcloud Talk is off.
       - NEXTCLOUD_TALK_USERS=${NEXTCLOUD_TALK_USERS:-}
       # This meeting-api reads no ADMIN_TOKEN. The earlier image does not start without it, so it stays
