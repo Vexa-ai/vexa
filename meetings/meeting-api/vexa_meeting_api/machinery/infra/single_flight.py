@@ -67,6 +67,8 @@ class PgAdvisoryLock:
         self._held: dict[int, object] = {}  # key -> open AsyncConnection holding the lock
 
     async def try_lock(self, key: int) -> bool:
+        """Whether the lock was taken. When the ask fails, the connection is invalidated, not given back to
+        the pool: the server may have taken the lock before the answer was lost."""
         from sqlalchemy import bindparam, text
 
         conn = await self._engine.connect()
@@ -80,6 +82,7 @@ class PgAdvisoryLock:
                 )
             ).scalar()
         except BaseException:
+            await conn.invalidate()
             await conn.close()
             raise
         if not got:
@@ -89,7 +92,8 @@ class PgAdvisoryLock:
         return True
 
     async def unlock(self, key: int) -> None:
-        """Release and close. Best effort: the lock goes with the connection anyway."""
+        """Release and close. When the release fails the connection is invalidated, not given back to the
+        pool: it still holds the lock, and a pooled connection keeps it for as long as it lives."""
         conn = self._held.pop(key, None)
         if conn is None:
             return
@@ -101,8 +105,11 @@ class PgAdvisoryLock:
                     bindparam("key", key)
                 )
             )
-        except Exception:
-            log.debug("advisory unlock best-effort failed for key %s", key, exc_info=True)
+        except BaseException as e:
+            await conn.invalidate()
+            if not isinstance(e, Exception):
+                raise
+            log.warning("advisory unlock failed for key %s; its connection is dropped", key, exc_info=True)
         finally:
             await conn.close()
 

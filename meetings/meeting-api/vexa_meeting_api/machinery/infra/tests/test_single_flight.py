@@ -234,3 +234,78 @@ async def test_pg_advisory_lock_runs_on_real_postgres():
         await contender.unlock(key)
     finally:
         await engine.dispose()
+
+
+@pytest.mark.parametrize("fault", [ConnectionError("gone"), asyncio.CancelledError()])
+async def test_a_failed_release_drops_the_connection_that_holds_the_lock(fault):
+    """The release failed, so the session still holds the lock. Back in the pool, the connection would keep
+    it, and every replica would skip the loop for as long as that connection lives."""
+    pytest.importorskip("sqlalchemy")
+    from vexa_meeting_api.machinery.infra.single_flight import PgAdvisoryLock
+
+    done: list[str] = []
+
+    class _Result:
+        def scalar(self):
+            return True
+
+    class _Conn:
+        async def execution_options(self, **kw):
+            return self
+
+        async def execute(self, stmt, *a, **k):
+            if "unlock" in str(stmt):
+                raise fault
+            return _Result()
+
+        async def invalidate(self):
+            done.append("invalidate")
+
+        async def close(self):
+            done.append("close")
+
+    class _Engine:
+        async def connect(self):
+            return _Conn()
+
+    lock = PgAdvisoryLock(types.SimpleNamespace(kw={"bind": _Engine()}))
+    key = sweep_lock_key("webhook-drain")
+    assert await lock.try_lock(key) is True
+    if isinstance(fault, Exception):
+        await lock.unlock(key)
+    else:
+        with pytest.raises(asyncio.CancelledError):
+            await lock.unlock(key)
+    assert done == ["invalidate", "close"]
+
+
+@pytest.mark.parametrize("fault", [ConnectionError("gone"), asyncio.CancelledError()])
+async def test_a_lock_whose_answer_was_lost_drops_its_connection(fault):
+    """The server may have taken the lock before its answer was lost; back in the pool, the connection would
+    keep it."""
+    pytest.importorskip("sqlalchemy")
+    from vexa_meeting_api.machinery.infra.single_flight import PgAdvisoryLock
+
+    done: list[str] = []
+
+    class _Conn:
+        async def execution_options(self, **kw):
+            return self
+
+        async def execute(self, stmt, *a, **k):
+            raise fault
+
+        async def invalidate(self):
+            done.append("invalidate")
+
+        async def close(self):
+            done.append("close")
+
+    class _Engine:
+        async def connect(self):
+            return _Conn()
+
+    lock = PgAdvisoryLock(types.SimpleNamespace(kw={"bind": _Engine()}))
+    with pytest.raises(type(fault)):
+        await lock.try_lock(sweep_lock_key("webhook-drain"))
+    assert done == ["invalidate", "close"]
