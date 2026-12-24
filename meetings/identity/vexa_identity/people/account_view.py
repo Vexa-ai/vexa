@@ -16,11 +16,13 @@ class UserResponse(BaseModel):
     @field_serializer("data")
     def omit_stored_secrets(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """The account's data with no stored credential in it — this is every `/admin/users*` read.
-        The webhook secret is left out; the model key and the transcription token become
-        ``<field>_set`` plus the masked tail ``/user/webhook`` shows; a calendar feed URL becomes
+        The webhook secret is left out; the model key, the transcription token and the secret of
+        ``participant_audio`` (a later release may have stored one) become ``<field>_set`` plus the masked tail
+        ``/user/webhook`` shows; a calendar feed URL becomes
         ``ics_url_set`` plus its masked form. The internal-tier routes are where services read them."""
         out = {key: value for key, value in data.items() if key != "webhook_secret"}
-        for key, field in (("model_prefs", "api_key"), ("transcription_prefs", "token")):
+        for key, field in (("model_prefs", "api_key"), ("transcription_prefs", "token"),
+                           ("participant_audio", "secret")):
             prefs = out.get(key)
             if isinstance(prefs, dict) and field in prefs:
                 prefs = dict(prefs)
