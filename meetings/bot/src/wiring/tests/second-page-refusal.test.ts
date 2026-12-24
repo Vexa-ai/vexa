@@ -1,6 +1,7 @@
 /**
  * A bot that moved to a second page keeps the answer it got on the first: one gate stands before the capture and the
- * recording of both pages, and the chat of the page in use is the one that is read.
+ * recording of both pages, and the chat of the page in use is the one that is read. A first page that no longer answers
+ * does not make the second be heard twice.
  * Run: tsx src/wiring/tests/second-page-refusal.test.ts
  */
 import { mock } from 'node:test';
@@ -25,13 +26,14 @@ const settle = async () => { for (let i = 0; i < 100; i++) await Promise.resolve
 type Call = (...args: unknown[]) => void;
 
 /** The words are given to the bot directly here: a request for a Teams bot may not carry them. */
-async function meeting(refuseOn: 'nowhere' | 'first' | 'second') {
+async function meeting(refuseOn: 'nowhere' | 'first' | 'second', firstPageAnswers = true) {
   mock.timers.enable({ apis: ['Date', 'setInterval', 'setTimeout'], now: 1_000_000 });
   const inv = { platform: 'teams', botName: 'Bot', nativeMeetingId: 'x', chatStopWords: ['stop'] } as unknown as Invocation;
   const heard: string[] = [], kept: string[] = [], left: string[] = [], speaking: string[] = [];
+  let frozen = false;
   const page = (id: string) => {
     const calls = new Map<string, Call>();
-    return { id, calls, exposeFunction: async (name: string, fn: Call) => { calls.set(name, fn); }, evaluate: async () => undefined, on() {}, async close() {}, async bringToFront() {} };
+    return { id, calls, exposeFunction: async (name: string, fn: Call) => { calls.set(name, fn); }, evaluate: async () => { if (frozen && id === 'one') await new Promise(() => {}); }, on() {}, async close() {}, async bringToFront() {} };
   };
   const one = page('one'), two = page('two');
   const driver = { join: async () => 'admitted', onRemoval: () => () => {}, async leave() {}, async withdraw() {} } as unknown as JoinDriver;
@@ -62,6 +64,7 @@ async function meeting(refuseOn: 'nowhere' | 'first' | 'second') {
 
   if (refuseOn === 'first') say(one);
   const closedAt = gate.state;
+  frozen = !firstPageAnswers;
   // The second entry needs a call in which no sound came: the marks of the page are given here.
   activity.ready();
   for (let i = 0; i < 60; i++) {
@@ -78,6 +81,9 @@ async function meeting(refuseOn: 'nowhere' | 'first' | 'second') {
 const nobody = await meeting('nowhere');
 check('nobody refused: the second page is heard, recorded, and its speakers noted', nobody.moved && nobody.state === 'open'
   && JSON.stringify(nobody.after) === '{"heard":1,"kept":1,"speaking":1}', nobody);
+const stuck = await meeting('nowhere', false);
+check('the first page no longer answers: the second is still heard once', stuck.moved
+  && JSON.stringify(stuck.after) === '{"heard":1,"kept":1,"speaking":1}', stuck);
 const first = await meeting('first');
 check('refused on the first page: still refused on the second', first.moved && first.closedAt === 'closed' && first.state === 'closed'
   && JSON.stringify(first.after) === '{"heard":0,"kept":0,"speaking":0}', first);

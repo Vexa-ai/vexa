@@ -30,7 +30,8 @@ export type CloseReason = 'participant_refused' | 'permission_withdrawn' | 'noti
 
 export interface RefusalGate {
   offer(frame: Frame): void;
-  /** Read the sound that may go on. Consumers are called in the order they subscribed. Returns the unsubscribe. */
+  /** Read the sound that may go on, as the very frame that was offered. Consumers are called in the order they
+   *  subscribed. Returns the unsubscribe. */
   onPass(consumer: (frame: Frame) => void): () => void;
   /** Called when sound that passed so far may no longer be kept in memory or sent: drop what `isOut` names. On a
    *  closed gate the listener is called at once. */

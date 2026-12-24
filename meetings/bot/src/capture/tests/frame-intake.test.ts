@@ -7,8 +7,8 @@ const check = (name: string, cond: boolean, detail = ''): void => {
   console.log(`  ${cond ? '✅' : '❌'} ${name}${cond ? '' : `  — ${detail}`}`); if (!cond) failed++;
 };
 
-function harness(useMix: boolean) {
-  const seen: unknown[] = [], gate = createRefusalGate();
+function harness(useMix: boolean, gate = createRefusalGate()) {
+  const seen: unknown[] = [];
   const intake = createFrameIntake({
     gate, useMix,
     observe: (pcm) => { seen.push(['loudness', pcm.length]); },
@@ -39,6 +39,17 @@ for (const useMix of [false, true]) {
   h.intake.onPerSpeakerAudio(0, [0.5], 100);
   h.intake.onNamedAudio(1, 'Ada', [0.5], 100);
   check(`closed (${useMix ? 'mix' : 'channels'}): only the loudness is read; no tape, no lane`, h.seen.every((s) => (s as unknown[])[0] === 'loudness'), JSON.stringify(h.seen));
+}
+for (const useMix of [false, true]) {
+  const first = harness(useMix), second = harness(useMix, first.gate);
+  second.intake.onPerSpeakerAudio(0, [0.5], 100);
+  const lanes = () => [first, second].map((h) => h.seen.filter((s) => (s as unknown[])[0] !== 'loudness').length).join();
+  check(`two captures on one gate (${useMix ? 'mix' : 'channels'}): a frame goes on once, from the one it came from`, lanes() === '0,2', lanes());
+  first.intake.onPerSpeakerAudio(0, [0.5], 101);
+  check('… and the first still hands on its own until it is stopped', lanes() === '2,2', lanes());
+  first.intake.stop();
+  first.intake.onPerSpeakerAudio(0, [0.5], 102); second.intake.onPerSpeakerAudio(0, [0.5], 102);
+  check('… but not after', lanes() === '2,4', lanes());
 }
 {
   const h = harness(false), before = Date.now();
