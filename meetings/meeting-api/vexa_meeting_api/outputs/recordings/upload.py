@@ -48,7 +48,7 @@ async def upload_chunk(
 
     Raises ``InvalidRecordingChunk`` (422) for bytes the codec cannot parse — BEFORE the session
     lookup, because bad bytes are bad whatever the session state, and because on a 422 the bot gives up
-    after its three attempts instead of retrying for two minutes, as it does for a 5xx. Rejecting here is the point of introduction:
+    at once instead of retrying for two minutes, as it does for a 5xx. Rejecting here is the point of introduction:
     an unassemblable chunk never enters ``meeting.data`` and never poisons a later master read. The
     caller's bytes are never rewritten — an ffmpeg WAV with a ``LIST`` chunk is stored verbatim and
     parsed on assembly.
