@@ -5,6 +5,7 @@
  *
  * `claim.smoke.test.ts` covers the turn no tile was lit over.
  */
+import '../../../../../scripts/test-clock.mjs';
 import { ChunkedTranscriber, type BoundarySource } from '../../index.js';
 import type { BoundaryEvent } from '../../turns/index.js';
 

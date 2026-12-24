@@ -11,6 +11,7 @@
  *
  * No assert lib — same shape as the other *.test.ts here (tsx + exit code).
  */
+import '../../../../scripts/test-clock.mjs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { RecordingService } from '../deliver/recording-service';

@@ -6,6 +6,7 @@
  *
  *   npx tsx src/tests/probe.test.ts
  */
+import '../../../../scripts/test-clock.mjs';
 import { createServer, type ServerResponse } from 'node:http';
 import { SttGate, TranscriptionClient } from '../index.js';
 import { setLogger } from '../log.js';

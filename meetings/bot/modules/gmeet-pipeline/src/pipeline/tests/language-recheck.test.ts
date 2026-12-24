@@ -3,6 +3,7 @@
  * put when it does not. The STT here behaves like Whisper: asked in a language it answers in it,
  * asked freely it reports the language spoken.
  */
+import '../../../../../scripts/test-clock.mjs';
 import { createGmeetPipeline } from '../../index.js';
 import type { TranscriptSegment } from '../../contracts/transcript-v1.js';
 

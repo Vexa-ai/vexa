@@ -4,6 +4,7 @@
  * tail of the previous speaker's (a Jitsi call: the takeover's first words closed a turn named for
  * the speaker who had just stopped). Off by default; same tape, no cut → one turn.
  */
+import '../../../../../scripts/test-clock.mjs';
 import { ChunkedTranscriber, type BoundarySource } from '../../index.js';
 import type { BoundaryEvent } from '../../turns/index.js';
 

@@ -17,6 +17,7 @@
  * The fixtures are constructed, not live captures (see src/fixtures/README.md).
  * Run: npx tsx src/chat/tests/locales.test.ts   (the package's `npm test` chains it)
  */
+import '../../../../../scripts/test-clock.mjs';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';

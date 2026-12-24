@@ -7,6 +7,7 @@
  *
  * Run: npx tsx src/shared/tests/url-redaction.test.ts
  */
+import "../../../../../scripts/test-clock.mjs";
 import vectors from "../meeting-url-redaction-vectors.json";
 import { redactMeetingUrl, redactUrlsIn, rethrowRedacted } from "../url-redaction";
 import { log } from "../../_host";

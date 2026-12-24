@@ -2,6 +2,7 @@
  * The dominant-speaker watcher against a fake app state: one start and one end per turn, a heartbeat while the
  * turn lasts, and never the bot itself. Reading the page instead of the state is checked live.
  */
+import "../../../../scripts/test-clock.mjs";
 import { createJitsiSpeakers, jitsiDominantTileSelectors, jitsiTileNameSelectors } from "../speakers.js";
 import { fakeState, sleep } from "./fake-app.js";
 

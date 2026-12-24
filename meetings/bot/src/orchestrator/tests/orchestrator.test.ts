@@ -11,6 +11,7 @@
  * This is the payoff of ports/adapters: the whole control flow proves in milliseconds.
  * Run: npx tsx src/orchestrator/tests/orchestrator.test.ts
  */
+import '../../../scripts/test-clock.mjs';
 import Ajv2020, { type ValidateFunction } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { readFileSync } from 'node:fs';

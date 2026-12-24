@@ -17,6 +17,7 @@
  * SKIPS LOUDLY with exit 0 — the same green-or-skip shape as gate:stack.
  * Run: npx tsx src/capture/tests/bridge.boundary.test.ts
  */
+import '../../../scripts/test-clock.mjs';
 import { execSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';

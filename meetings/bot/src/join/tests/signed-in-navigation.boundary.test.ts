@@ -14,6 +14,7 @@
  * Where headless Chromium cannot launch the test SKIPS LOUDLY with exit 0, like the other boundary
  * tests. Run: npx tsx src/join/tests/signed-in-navigation.boundary.test.ts
  */
+import '../../../scripts/test-clock.mjs';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';

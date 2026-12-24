@@ -3,6 +3,7 @@
  * The mixed lane assigns that text to the submitted speech window so the
  * minimum custom-STT response remains publishable without provider timestamps.
  */
+import '../../../../../scripts/test-clock.mjs';
 import { ChunkedTranscriber, type BoundarySource } from '../../index.js';
 import type { BoundaryEvent } from '../../turns/index.js';
 

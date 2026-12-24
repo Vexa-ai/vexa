@@ -14,6 +14,7 @@
  *
  *   tsx src/slow-stt.test.ts
  */
+import '../../../../../scripts/test-clock.mjs';
 import { createGmeetPipeline, type TranscriptSegment, type TranscriptSink } from '../../index.js';
 import { SpeakerStreamManager } from '../../speaker-streams/manager.js';
 import { setLogger } from '../../log.js';

@@ -1,4 +1,5 @@
 /** An animated outline is one start and one end, whichever indicator sees it, also at the pace of a real page. */
+import '../../../../../scripts/test-clock.mjs';
 import { check, finish } from '../../tests/fake-dom.js';
 import type { TeamsProducerObservation } from '../observations.js';
 import { createTeamsSpeakers } from '../watcher.js';

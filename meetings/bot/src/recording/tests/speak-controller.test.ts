@@ -7,6 +7,7 @@
  * and every line names the utterance's id — never its text.
  * Run: npx tsx src/recording/tests/speak-controller.test.ts
  */
+import '../../../scripts/test-clock.mjs';
 import { createSpeakQueue, micStateFromControl, MAX_PENDING, type MicState, type TtsOutcome } from '../speak-controller.js';
 
 let failed = 0;

@@ -7,6 +7,7 @@
  * exit.
  * Run: npx tsx src/telemetry/tests/log-ring.test.ts
  */
+import '../../../scripts/test-clock.mjs';
 import { startBotLogRing, failureLogsEnabled, launchSecrets, BOT_LOG_TAIL_BYTE_BUDGET } from '../log-ring.js';
 import { createOrchestrator, CONTROL_PLANE_UNREACHABLE_EXIT } from '../../orchestrator/index.js';
 import { buildJoinEvidence } from '../../join/evidence.js';

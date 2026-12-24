@@ -12,6 +12,7 @@
  * The page is a stand-in (no browser, no Google): it models only visibility by selector and a click.
  * Run: npx tsx src/googlemeet/tests/guest-lobby.test.ts
  */
+import '../../../../../scripts/test-clock.mjs';
 import { googleContinueAsGuestSelectors, googleNameInputSelectors } from '../selectors';
 import { waitForAnySelector } from '../lobby-wait';
 import { pressContinueAsGuestIfPresent } from '../guest-lobby';

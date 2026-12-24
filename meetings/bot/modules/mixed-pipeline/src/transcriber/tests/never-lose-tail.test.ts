@@ -2,6 +2,7 @@
  * A turn that has confirmed text and closes with a draft, on a last pass that returns nothing, confirms the
  * draft. Clearing it instead would delete the turn's last words from the live view and from the store.
  */
+import '../../../../../scripts/test-clock.mjs';
 import { ChunkedTranscriber, type BoundarySource } from '../../index.js';
 import type { BoundaryEvent } from '../../turns/index.js';
 import type { TranscriptionResult } from '@vexa/transcribe-whisper';

@@ -6,6 +6,7 @@
  * are published as before.
  *   npx tsx src/transcription/tests/quiet-voice-answers.test.ts
  */
+import '../../../scripts/test-clock.mjs';
 import { createBotPipeline } from '../bot-pipeline.js';
 import type { Invocation } from '../../config/index.js';
 

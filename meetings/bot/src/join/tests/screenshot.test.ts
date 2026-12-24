@@ -7,6 +7,7 @@
  * and a failed upload must never change how the attempt ended.
  * Run: npx tsx src/join/tests/screenshot.test.ts
  */
+import '../../../scripts/test-clock.mjs';
 import http from 'node:http';
 import { mkdtempSync, writeFileSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';

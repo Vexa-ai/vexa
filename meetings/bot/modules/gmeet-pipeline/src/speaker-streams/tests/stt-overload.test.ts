@@ -8,6 +8,7 @@
  * A local HTTP server stands in for the service (WAV upload; each number is a run of one amplitude that it
  * decodes back). It is overloaded for a stretch, then answers slowly. Delays are scaled down.
  */
+import '../../../../../scripts/test-clock.mjs';
 import { createServer, type ServerResponse } from 'node:http';
 import { createGmeetPipeline, SpeakerStreamManager, type TranscriptSegment, type TranscriptSink } from '../../index.js';
 import { setLogger } from '../../log.js';

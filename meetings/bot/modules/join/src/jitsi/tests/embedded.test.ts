@@ -5,6 +5,7 @@
  *
  * Run: npx tsx src/jitsi/tests/embedded.test.ts
  */
+import "../../../../../scripts/test-clock.mjs";
 import { getAppJoinedState, isAdmitted, waitForJitsiMeetingAdmission } from "../admission";
 import { fillPasswordPromptIfPresent } from "../password";
 import { startJitsiRemovalMonitor } from "../removal";

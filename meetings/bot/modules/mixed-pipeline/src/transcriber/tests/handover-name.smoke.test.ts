@@ -3,6 +3,7 @@
  * hints do not cut turns (Zoom, Teams). The STT window of the first turn runs on into the second
  * speaker's audio; the first speaker's words must never appear under the second one's name.
  */
+import '../../../../../scripts/test-clock.mjs';
 import { ChunkedTranscriber, type BoundarySource } from '../../index.js';
 import type { BoundaryEvent } from '../../turns/index.js';
 

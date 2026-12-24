@@ -7,6 +7,7 @@
  * the second pass's own matter and is not checked here.)
  *   npx tsx src/pipeline/tests/quiet-final.test.ts
  */
+import '../../../../../scripts/test-clock.mjs';
 import { createGmeetPipeline } from '../../index.js';
 import { setLogger } from '../../log.js';
 

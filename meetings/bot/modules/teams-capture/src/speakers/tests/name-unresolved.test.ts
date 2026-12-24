@@ -3,6 +3,7 @@
  * remains unknown and emits one typed producer observation instead of
  * disappearing silently.
  */
+import '../../../../../scripts/test-clock.mjs';
 import { createTeamsSpeakers, type TeamsSpeakersOptions } from '../watcher.js';
 import { type TeamsNameUnresolvedObservation } from '../observations.js';
 

@@ -50,6 +50,7 @@ const elements: any[] = [];
 (globalThis as any).window = { logBot: (m: string) => { logs.push(m); }, MediaRecorder: FakeMediaRecorder };
 (globalThis as any).document = { querySelectorAll: (_sel: string) => elements };
 
+import '../../../../scripts/test-clock.mjs';
 import { createRecordingTap } from '../index';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

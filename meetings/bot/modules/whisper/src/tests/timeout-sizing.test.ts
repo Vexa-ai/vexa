@@ -9,6 +9,7 @@
  * A local HTTP server stands in for the STT; delays are scaled down so the test runs in ~2 s.
  *   npx tsx src/timeout-sizing.test.ts
  */
+import '../../../../scripts/test-clock.mjs';
 import { createServer } from 'node:http';
 import { TranscriptionClient, TranscriptionError, sttRequestTimeoutMs } from '../index.js';
 import { setLogger } from '../log.js';
@@ -74,6 +75,7 @@ async function run() {
   }
   await new Promise((r) => setTimeout(r, 900));
   server.close();
+  server.closeAllConnections();
 
   if (failed) { console.log(`\n❌ ${failed} timeout-sizing check(s) failed`); process.exit(1); }
   console.log('✅ timeout-sizing: per-request timeout follows the window; one attributable line per timeout');

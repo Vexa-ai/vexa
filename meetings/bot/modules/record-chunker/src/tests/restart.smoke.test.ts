@@ -84,6 +84,7 @@ const element = {
 };
 (globalThis as any).document = { querySelectorAll: () => [element] };
 
+import '../../../../scripts/test-clock.mjs';
 import { createRecordingTap, type RecordingChunk } from '../index';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

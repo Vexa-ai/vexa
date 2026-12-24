@@ -10,6 +10,7 @@
  *
  * Run: tsx src/adapters/tests/redis-session-end.test.ts
  */
+import '../../../scripts/test-clock.mjs';
 import net from 'node:net';
 import { botReconnectStrategy, createSessionEnd, isRedisAuthError } from '../redis-session-end.js';
 import { redisStreamClientFrom } from '../voice-note-redis.js';

@@ -6,6 +6,7 @@
  *   3. if it does not, the window is a missing range with the fault as its reason;
  *   4. one still waiting for its retry at stop is a missing range too.
  */
+import '../../../../../scripts/test-clock.mjs';
 import { ChunkedTranscriber, type BoundarySource } from '../../index.js';
 import type { BoundaryEvent } from '../../turns/index.js';
 import type { TranscriptionResult } from '@vexa/transcribe-whisper';

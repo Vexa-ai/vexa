@@ -19,6 +19,7 @@
  *     every later upload, and an unbroken recording reports nothing.
  * Run: npx tsx src/recording/tests/chunk-sink.test.ts
  */
+import '../../../scripts/test-clock.mjs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createBotRecordingSink, type ChunkUploader } from '../chunk-sink.js';

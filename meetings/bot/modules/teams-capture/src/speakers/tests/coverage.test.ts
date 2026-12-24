@@ -1,4 +1,5 @@
 /** What the watcher cannot see is counted and reported: tiles without an outline, a detector that never fires. */
+import '../../../../../scripts/test-clock.mjs';
 import { check, finish } from '../../tests/fake-dom.js';
 import { frame, settle, makeTile, start, ofType } from './page.js';
 

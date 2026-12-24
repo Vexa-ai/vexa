@@ -5,6 +5,7 @@
  * on every window.
  *   tsx src/noise-gate.test.ts
  */
+import '../../../../../scripts/test-clock.mjs';
 import { createGmeetPipeline, type TranscriptSegment, type TranscriptSink } from '../../index.js';
 import { setLogger } from '../../log.js';
 import type { TranscriptionResult } from '@vexa/transcribe-whisper';

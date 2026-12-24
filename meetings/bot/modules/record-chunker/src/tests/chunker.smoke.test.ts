@@ -48,6 +48,7 @@ class FakeMediaRecorder {
 (globalThis as any).window.MediaRecorder = FakeMediaRecorder; // brick reads window.MediaRecorder.isTypeSupported
 
 // import AFTER globals exist (the module reads window/MediaRecorder lazily at runtime)
+import '../../../../scripts/test-clock.mjs';
 import { MediaRecorderChunker, type RecordingChunk } from '../index';
 
 const decode = (b64: string): Uint8Array => new Uint8Array(Buffer.from(b64, 'base64'));

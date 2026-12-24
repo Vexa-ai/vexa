@@ -5,6 +5,7 @@
  * dispose retries until its final-pass deadline.
  *   tsx src/teams-stt-outage.test.ts
  */
+import '../../../../../scripts/test-clock.mjs';
 import { TeamsCsrcGmeetPipeline, type TeamsCsrcTranscriptSegment } from '../pipeline.js';
 
 let failed = 0;
