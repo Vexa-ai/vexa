@@ -298,10 +298,11 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
   const givenTo = new Map<string, number>();
   const overlaps = (list: Span[] | undefined, a: number, b: number) => (list ?? []).some((x) => x.startMs < b && x.endMs > a);
   const remember = (m: Map<string, Span[]>, key: string, x: Span) => { const l = m.get(key) ?? []; l.push(x); if (l.length > 64) l.shift(); m.set(key, l); };
+  /** A draft goes out only to a sink that takes drafts: elsewhere the fragment waits for its group's one
+   *  confirmed segment (reconfirmed, or confirmed as it is), so nothing is published twice. */
   const publishFrag = (key: string, f: Frag, completed: boolean) =>
     completed ? opts.sink.segment(segOf(f.name, key, f.text, f.startMs, f.endMs, true, f.lang))
-      : opts.sink.draft ? opts.sink.draft({ ...segOf(f.name, key, f.text, f.startMs, f.endMs, false, f.lang), confidence: 0 })
-        : opts.sink.segment(segOf(f.name, key, f.text, f.startMs, f.endMs, true, f.lang));
+      : opts.sink.draft?.({ ...segOf(f.name, key, f.text, f.startMs, f.endMs, false, f.lang), confidence: 0 });
   /** Confirm a group's drafts as they are (back-pressure past the hold, a failed or empty answer, one that
    *  leaves out words they hold). */
   const promote = (g: Group, why: string) => {
