@@ -48,6 +48,19 @@ async def test_every_page_is_read(answers):
     assert all(r.headers["X-Internal-Secret"] == SECRET for r in seen)
 
 
+async def test_one_persons_sync_asks_for_that_person_only(answers):
+    from vexa_meeting_api.schedule.calendar_sync.sync_now import UserSync
+    seen = answers({"configs": [], "next_cursor": None})
+    assert await UserSync(None, None, ADMIN, SECRET).now(7) is None
+    assert [r.url.params.get("user_id") for r in seen] == ["7"]
+
+
+async def test_the_sweep_asks_for_everybody(answers):
+    seen = answers({"configs": [], "next_cursor": None})
+    await fetch_configs(ADMIN, SECRET)
+    assert [r.url.params.get("user_id") for r in seen] == [None]
+
+
 async def test_an_admin_api_that_does_not_page_is_read_whole(answers):
     answers({"configs": [{"user_id": 1}]})
     assert await fetch_configs(ADMIN, SECRET) == [{"user_id": 1}]

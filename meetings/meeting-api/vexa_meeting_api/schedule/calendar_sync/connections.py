@@ -22,17 +22,19 @@ class CalendarConfigsUnavailable(RuntimeError):
 
 
 async def fetch_configs(admin_api_url: str, internal_secret: str,
-                        *, timeout_s: float = 10.0) -> list[dict]:
+                        *, user_id: Optional[int] = None, timeout_s: float = 10.0) -> list[dict]:
     """``[{user_id, ics_url, auto_join}]`` from admin-api's internal calendar-configs edge, every
     page of it. ``[]`` means no user has a feed; anything short of the whole answer raises
     ``CalendarConfigsUnavailable``. An admin-api that does not page answers everything at once, with
-    no ``next_cursor``."""
+    no ``next_cursor``. ``user_id`` asks for that one person's; an admin-api that does not know the filter
+    answers everybody's, which the caller still selects from."""
     import httpx
 
     if not (admin_api_url and internal_secret):
         raise CalendarConfigsUnavailable("not_configured")
     url = f"{admin_api_url.rstrip('/')}/internal/calendar-configs"
-    params: dict = {"limit": CONFIGS_PAGE_USERS}
+    one = {} if user_id is None else {"user_id": user_id}
+    params: dict = {"limit": CONFIGS_PAGE_USERS, **one}
     configs: list[dict] = []
     seen: set[str] = set()
     try:
@@ -55,7 +57,7 @@ async def fetch_configs(admin_api_url: str, internal_secret: str,
                 if not isinstance(cursor, str) or not cursor or cursor in seen:
                     raise CalendarConfigsUnavailable("response_shape")
                 seen.add(cursor)
-                params = {"limit": CONFIGS_PAGE_USERS, "cursor": cursor}
+                params = {"limit": CONFIGS_PAGE_USERS, "cursor": cursor, **one}
     except CalendarConfigsUnavailable:
         raise
     except ValueError:  # the body is not JSON

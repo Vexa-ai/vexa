@@ -25,7 +25,7 @@ class UserSync:
         None when the person has no such connection of their own; the route answers 404. A deleted
         connection is the periodic run's to retire, never one a person can sync.
         """
-        configs = await fetch_configs(self.identity_url, self.internal_secret)
+        configs = await fetch_configs(self.identity_url, self.internal_secret, user_id=user_id)
         selected = active_configs(configs, user_id, calendar_id)
         if not selected:
             return None
