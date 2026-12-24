@@ -1228,11 +1228,33 @@ meetingApi:
 ### Restore a damaged database or recordings
 
 If the database itself is damaged, restore the copy you made before the upgrade into an empty database. What was written since is then lost, so
-make a dump of the damaged one first if it still answers:
+the first line below keeps a dump of the damaged one, if it still answers, in `$B/vexa-damaged.sql`.
 
-```bash
-docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml exec -T postgres psql -U postgres vexa < "$B/vexa.sql"
-```
+A restore into the database as it stands does not repair it: the copy's tables already exist there, so every table is refused, the old rows
+stay, and `psql` still ends without an error. So delete the database and make it again, empty, then restore with `ON_ERROR_STOP=1` and `-1`:
+at the first error nothing is written and `psql` ends with exit code 3.
+
+1. Stop everything that uses the database, and leave the database itself running: on Compose every service but `postgres`, on Lite the
+   container `vexa-lite`, on Helm every workload but the database, scaled to 0. With Argo CD or Flux, suspend its sync first and resume it after
+   step 3, or it starts the services again and they make an empty schema before the restore. While anything is still
+   connected, the `DROP` below refuses with `database "vexa" is being accessed by other users` and changes nothing.
+2. Define `pg` with the one line for the way you run Vexa, then restore:
+
+   | Way | The line |
+   |---|---|
+   | Compose, in the earlier version's checkout | `pg() { docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml exec -T postgres "$@"; }` |
+   | Lite | `pg() { docker exec -i vexa-lite-postgres "$@"; }` |
+   | Helm | `pg() { kubectl -n vexa exec -i statefulset/<release>-vexa-postgres -- "$@"; }` |
+
+   ```bash
+   pg pg_dump -U postgres vexa > "$B/vexa-damaged.sql"; grep -c 'PostgreSQL database dump complete' "$B/vexa-damaged.sql"
+   pg psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c 'DROP DATABASE vexa' -c 'CREATE DATABASE vexa'
+   pg psql -U postgres -d vexa -v ON_ERROR_STOP=1 -1 -q < "$B/vexa.sql" >/dev/null && echo restored
+   ```
+
+   The first line prints `1` when the dump of the damaged database is whole. If it prints `0` and you need what was written since
+   the upgrade, stop here: the second line deletes it.
+3. Start the services again.
 
 If the recordings are damaged, stop the storage container, put the copy into its empty volume, and start it again. The copy and the volume belong
 together:
