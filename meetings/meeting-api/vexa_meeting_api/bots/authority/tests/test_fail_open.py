@@ -1,4 +1,4 @@
-"""With ``continuation_on_unavailable: continue`` an authority outage never cuts an admitted bot (#1923).
+"""With ``continuation_on_unavailable: continue`` (the default) an authority outage never cuts an admitted bot (#1923).
 
 Only an authority that cannot be reached counts as an outage; an answer that cannot be trusted stops
 the bot. Debt minutes are booked without moving the boundary, an outage costs a few calls per tick,
@@ -389,8 +389,8 @@ async def test_debt_already_booked_is_settled_after_the_setting_is_off_again() -
     assert (up.decisions, up.debt_settled_count, up.debt_open) == (1, 1, False)
 
 
-@pytest.mark.parametrize("setting,stays", [(None, False), ("stop", False), ("continue", True)])
-def test_the_setting_is_off_unless_named(setting, stays) -> None:
+@pytest.mark.parametrize("setting,stays", [(None, True), ("stop", False), ("continue", True)])
+def test_a_bot_stays_unless_the_setting_says_stop(setting, stays) -> None:
     config = {"url": "http://billing/authority"}
     if setting:
         config["continuation_on_unavailable"] = setting
@@ -399,6 +399,22 @@ def test_the_setting_is_off_unless_named(setting, stays) -> None:
         "VEXA_SERVICE_AUTHORITY_SECRET": "fixture-secret",
     })
     assert authority.continue_when_unavailable is stays
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("setting,debt_open,stopped", [({}, True, 0), ({"continuation_on_unavailable": "stop"}, False, 1)])
+async def test_an_outage_keeps_the_bot_by_default_and_ends_it_with_stop(setting, debt_open, stopped) -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(await request.aread())
+        return _answer(body) if body["action"] == "admit" else _raise(httpx.ConnectError)(request, body)
+
+    authority = HttpServiceAuthority(ServiceAuthorityConfig(
+        url="http://billing/authority", secret="fixture-secret", timeout_seconds=2,
+        response_max_age_seconds=30, mode="enforce", **setting,
+    ), client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    repo, runtime, row = await _active(authority)
+    result = await run_service_authority_sweep(repo, runtime, authority, now=_minute(1) + timedelta(seconds=1))
+    assert (result.debt_open, result.teardowns_confirmed) == (debt_open, stopped)
 
 
 def test_any_other_value_refuses_to_start() -> None:

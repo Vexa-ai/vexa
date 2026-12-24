@@ -9,6 +9,7 @@ from urllib.parse import urlparse
 from vexa_meeting_api.bots.authority.contract import (
     AUTHORITY_VERSION,
     CONTINUATIONS_ON_UNAVAILABLE,
+    DEFAULT_CONTINUATION_ON_UNAVAILABLE,
     FAILURE_POLICY,
     MODES,
 )
@@ -29,7 +30,7 @@ class ServiceAuthorityConfig:
     failure_policy: str = FAILURE_POLICY
     #: What happens to a bot already in its meeting when the authority cannot be reached: "stop" it,
     #: or "continue" and ask about those minutes once the authority answers again.
-    continuation_on_unavailable: str = "stop"
+    continuation_on_unavailable: str = DEFAULT_CONTINUATION_ON_UNAVAILABLE
 
     def __post_init__(self) -> None:
         """Raises ServiceAuthorityConfigInvalid for an unsafe URL, a missing secret, another contract

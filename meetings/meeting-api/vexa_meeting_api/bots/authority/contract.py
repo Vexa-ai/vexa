@@ -24,4 +24,5 @@ FAILURE_POLICY = "closed"               # the only one: an authority that cannot
 MODES = ("enforce", "observe")          # observe records decisions and stops nothing
 # a bot already in its meeting while the authority cannot be reached: stopped, or kept and asked about later
 CONTINUATIONS_ON_UNAVAILABLE = ("stop", "continue")
+DEFAULT_CONTINUATION_ON_UNAVAILABLE = "continue"
 BOUNDARY = timedelta(minutes=1)         # how often a running session is asked again

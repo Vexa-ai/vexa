@@ -1464,11 +1464,11 @@ report carries only seconds, never audio or words.
   decides. A `bot`-only key reads its transcripts and streams them over `/ws`; a `tx`-only key sends bots and
   deletes its own meetings. No key loses access.
 
-- **Optional: a billing outage no longer ends a running meeting (#1923).** With a service authority
-  configured, set `continuation_on_unavailable: "continue"` to keep bots in their meetings while it
-  cannot be reached (no connection, a timeout or a 5xx). Each minute is remembered and asked about once it answers, so it may be charged
-  afterwards. The default stays `"stop"`, and new bots are still refused during an outage. See
-  [Configuration](/configuration).
+- **A billing outage no longer ends a running meeting (#1923).** With a service authority configured, bots
+  now stay in their meetings while it cannot be reached (no connection, a timeout or a 5xx). Each minute is
+  remembered and asked about once it answers, so it may be charged afterwards. Set
+  `continuation_on_unavailable: "stop"` to end them as before. New bots are still refused during an outage.
+  See [Configuration](/configuration).
 
 - **A personal transcription endpoint is checked: when it is saved, and again when a bot is sent (#1924).**
   `PUT /user/transcription` sends one short audio request to the endpoint you'd end up with, through

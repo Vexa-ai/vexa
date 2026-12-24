@@ -997,7 +997,7 @@
    "key": "VEXA_SERVICE_AUTHORITY_CONFIG",
    "class": "defaulted",
    "default": "(unset — explicit allow-all OSS behavior)",
-   "description": "JSON service-authority.v1 adapter config: credential-free endpoint URL, contract_version, timeout_ms, response_max_age_seconds, failure_policy=closed, mode=enforce|observe, and continuation_on_unavailable=stop|continue. When set, unavailable or malformed authority decisions fail closed; continuation_on_unavailable=continue keeps a bot already in its meeting when the authority cannot be reached and asks about those minutes once it answers.",
+   "description": "JSON service-authority.v1 adapter config: credential-free endpoint URL, contract_version, timeout_ms, response_max_age_seconds, failure_policy=closed, mode=enforce|observe, and continuation_on_unavailable=stop|continue. When set, unavailable or malformed authority decisions fail closed, except that a bot already in its meeting stays when the authority cannot be reached and those minutes are asked about once it answers (continuation_on_unavailable=continue, the default); continuation_on_unavailable=stop ends it.",
    "targets": [
     "compose",
     "helm",

@@ -7,7 +7,11 @@ from typing import Mapping, Optional
 
 from vexa_meeting_api.bots.authority.allow_all import AllowAllServiceAuthority
 from vexa_meeting_api.bots.authority.config import ServiceAuthorityConfig
-from vexa_meeting_api.bots.authority.contract import AUTHORITY_VERSION, FAILURE_POLICY
+from vexa_meeting_api.bots.authority.contract import (
+    AUTHORITY_VERSION,
+    DEFAULT_CONTINUATION_ON_UNAVAILABLE,
+    FAILURE_POLICY,
+)
 from vexa_meeting_api.bots.authority.errors import ServiceAuthorityConfigInvalid
 from vexa_meeting_api.bots.authority.http_authority import HttpServiceAuthority
 
@@ -20,7 +24,6 @@ CONFIG_KEYS = frozenset({
 DEFAULT_TIMEOUT_MS = 2_000
 DEFAULT_RESPONSE_MAX_AGE_SECONDS = 30
 DEFAULT_MODE = "enforce"
-DEFAULT_CONTINUATION_ON_UNAVAILABLE = "stop"
 
 
 def build_service_authority_from_env(
