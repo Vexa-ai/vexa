@@ -84,11 +84,11 @@ export function verifyCandidateMapHash(raw, expectedHash) {
   return actualHash;
 }
 
-function platformKey(platform) {
+export function platformKey(platform) {
   return `${platform?.os ?? ""}/${platform?.architecture ?? ""}`;
 }
 
-function isAttestation(descriptor) {
+export function isAttestation(descriptor) {
   return descriptor.annotations?.["vnd.docker.reference.type"] === "attestation-manifest";
 }
 
@@ -195,7 +195,7 @@ export function validateManifestIdentity({ repository, expected, topDigest, mani
   return { platforms: platformDescriptors.size, attestations: attestations.length };
 }
 
-async function bearerToken({
+export async function bearerToken({
   fetchImpl,
   authBase,
   service,
@@ -220,7 +220,7 @@ async function bearerToken({
   return body.token ?? body.access_token;
 }
 
-async function registryManifest({ fetchImpl, registryBase, repository, reference, token }) {
+export async function registryManifest({ fetchImpl, registryBase, repository, reference, token }) {
   const url = new URL(`/v2/${repository}/manifests/${reference}`, registryBase);
   const response = await request(
     fetchImpl,
@@ -232,6 +232,13 @@ async function registryManifest({ fetchImpl, registryBase, repository, reference
     digest: response.headers.get("docker-content-digest"),
     body: await jsonResponse(response, `${repository}@${reference}: manifest read`),
   };
+}
+
+/** A JSON blob, such as an image's config. */
+export async function registryBlob({ fetchImpl, registryBase, repository, digest, token }) {
+  const url = new URL(`/v2/${repository}/blobs/${digest}`, registryBase);
+  const context = `${repository}@${digest}: blob read`;
+  return jsonResponse(await request(fetchImpl, url, { headers: { authorization: `Bearer ${token}` } }, context), context);
 }
 
 async function rawRegistryManifest({ fetchImpl, registryBase, repository, reference, token, allowMissing = false }) {
