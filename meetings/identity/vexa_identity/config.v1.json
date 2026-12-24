@@ -233,8 +233,16 @@
    "type": "address",
    "class": "capability",
    "capability": "meeting_data_erase",
-   "description": "meeting-api's base URL. When set, DELETE /admin/users/{id} first asks meeting-api to erase that person's meetings with their recordings and transcripts (POST /internal/users/<id>/erase, internal secret), and deletes nothing unless meeting-api confirms (502; 409 while one of their bots is in a meeting), so a retry is safe. Unset: the rows are deleted and the recording files stay in the object store, which the answer (X-Vexa-Recording-Files: kept) and the log say at each delete. compose, helm and lite set it.",
+   "description": "meeting-api's base URL. DELETE /admin/users/{id} first asks meeting-api to erase that person's meetings with their recordings and transcripts (POST /internal/users/<id>/erase, internal secret), and removes the account only once meeting-api confirms (502; 409 while one of their bots is in a meeting). A deletion that failed stays pending and is tried again. Unset: no account is deleted (503), unless VEXA_WITHOUT_MEETINGS is on. compose, helm and lite set it.",
    "targets": ["compose", "helm", "lite"]
+  },
+  {
+   "key": "VEXA_WITHOUT_MEETINGS",
+   "type": "boolean",
+   "class": "defaulted",
+   "default": "false",
+   "description": "true = this deployment has no Meeting API, so DELETE /admin/users/{id} asks none to erase recordings. Without MEETING_API_URL and without this, no account is deleted (503). An account that has meetings is refused with it too (503): a Meeting API has recorded for it. Without effect where MEETING_API_URL is set.",
+   "targets": []
   },
   {
    "key": "VEXA_FLOWS_API_URL",

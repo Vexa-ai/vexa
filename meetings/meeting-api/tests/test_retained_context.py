@@ -21,7 +21,7 @@ from vexa_meeting_api.bots.lifecycle import MeetingStore
 from vexa_meeting_api.bots.lifecycle.callbacks.alone import create_app as create_receiver
 from vexa_meeting_api.bots.lifecycle.receiver import conforms
 from vexa_meeting_api.meeting.record.retained_context import (
-    MAX_BYTES, MAX_PARTICIPANTS, MAX_SPEAKER_EVENTS, sanitize_retained_context,
+    MAX_BYTES, MAX_PARTICIPANTS, MAX_SPEAKER_EVENTS, join_contexts, sanitize_retained_context,
 )
 from vexa_meeting_api.events.webhooks.envelope import clean_meeting_data
 
@@ -125,6 +125,36 @@ def test_the_caps_hold_whatever_the_producer_sends():
     kept = [e["seq"] for e in small["speaker_events"]]
     assert kept[0] == 1 and kept[-1] == 3000
     assert sum(b != a + 1 for a, b in zip(kept, kept[1:])) == 1, "one hole, in the middle"
+
+
+# ── a continued meeting: one meeting, several runs ───────────────────────────────────────────────────
+
+def _run(keys, names, at, *events):
+    return {**CONTEXT, "speaker_events": list(events), "participants": [
+        {**_person(k, n), "first_seen_at": f"{at}:00.000Z", "last_seen_at": f"{at}:30.000Z"} for k, n in zip(keys, names)]}
+
+
+def test_a_later_run_joins_the_earlier_ones_people_and_turns():
+    first = _run([1, 2], ["Alice", "Left Early"], "2026-07-28T10:00",
+                 _event(1, participant_key=_key(1)), _event(2, participant_key=_key(2)))
+    second = _run([8, 9], ["Alice", "Joined Late"], "2026-07-28T11:00", _event(1, participant_key=_key(8)))
+    joined = join_contexts(first, second)
+    assert [(p["display_name"], p["participant_key"]) for p in joined["participants"]] == [
+        ("Alice", _key(8)), ("Left Early", _key(2)), ("Joined Late", _key(9))]
+    assert joined["participants"][0]["first_seen_at"] == "2026-07-28T10:00:00.000Z"
+    assert joined["participants"][0]["last_seen_at"] == "2026-07-28T11:00:30.000Z"
+    assert [(e["seq"], e["participant_key"]) for e in joined["speaker_events"]] == [(1, _key(8)), (2, _key(2)), (3, _key(8))]
+    conforms({**GOLDEN, "retained_context": joined}, "LifecycleEvent")
+    assert join_contexts(joined, second) == joined, "the same run written again changes nothing"
+    assert join_contexts(None, second) == second and join_contexts(first, None) == first
+
+
+def test_joined_runs_stay_under_the_caps_and_are_joined_once():
+    first = _run(range(256), [f"A{i}" for i in range(256)], "2026-07-28T10:00")
+    second = _run(range(900, 910), [f"B{i}" for i in range(10)], "2026-07-28T11:00")
+    joined = join_contexts(first, second)
+    assert len(joined["participants"]) == MAX_PARTICIPANTS and joined["participants_dropped"] == 10 and joined["truncated"]
+    assert join_contexts(joined, second) == joined
 
 
 # ── the read edges ───────────────────────────────────────────────────────────────────────────────

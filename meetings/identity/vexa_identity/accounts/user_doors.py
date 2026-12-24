@@ -1,24 +1,20 @@
 """The operator's routes over users: create, find, read, change, delete. `X-Admin-API-Key` on every one.
 The rules of finding and creating are in `users`.
 """
-import logging
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
-from sqlalchemy import delete, func
+from sqlalchemy import func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
-from vexa_identity.accounts import erasure as account_erase_mod, users
+from vexa_identity.accounts import deletion, users
 from vexa_identity.accounts.users import UserAdminPatch, UserCreate
 from vexa_identity.callers.admin_key import verify_admin_token
 from vexa_identity.db import get_db
-from vexa_identity.membership import orgs as orgs_mod
 from vexa_identity.people.account_view import UserResponse
-from vexa_identity.person.photo import storage as photo_storage_mod
-from vexa_identity.schema.models import APIToken, Meeting, MeetingSession, PersonPhoto, Transcription, User
+from vexa_identity.schema.models import User
 
-logger = logging.getLogger("admin_api")
 router = APIRouter()
 
 
@@ -88,71 +84,18 @@ async def patch_user_by_id(user_id: int, patch: UserAdminPatch,
 
 @router.delete("/admin/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT,
             dependencies=[Depends(verify_admin_token)])
-async def delete_user_by_id(user_id: int, response: Response, db: AsyncSession = Depends(get_db)):
-    """DELETE one person and everything keyed to them. Irreversible.
+async def delete_user_by_id(user_id: int, db: AsyncSession = Depends(get_db)):
+    """Delete one person and everything stored for them, recordings included. It cannot be undone.
 
-    WHY IT HAS TO EXIST. There was no per-user delete anywhere in the product, so the only way
-    to remove somebody was `blank-instance.sh`, which deletes EVERY person on the stack — the
-    instrument for "reset one test subject" was a wipe of the whole instance. The rule
-    (`subject_reset`) is the caller that needs it: a state re-entered in seconds, the instance
-    never blanked.
+    204 once all of it is gone. Any other answer than 404 or 503 leaves the account closed and its deletion
+    pending: it is tried again until it succeeds (`deletion`). It does not touch what other services own:
+    the workspace volume, redis, the flows lanes."""
+    await deletion.delete_now(db, user_id)
 
-    IT DELETES EXPLICITLY, IN FK ORDER, because the cascade does not exist: `meetings.user_id`
-    is a plain Integer with no ForeignKey to `users`, so removing the row alone would leave
-    that person's meetings, sessions and transcripts behind, owned by an id that no longer
-    names anybody — the ghost-identity failure the rig hit on 2026-09-02, one layer down. The
-    order is the one `blank-instance.sh` documents: transcriptions → meeting_sessions →
-    meetings → api_tokens → the user.
 
-    It does NOT touch the workspace volume, redis, or the flows lanes: those stores belong to
-    other services, and a route that reached into them would be this service writing three
-    surfaces it does not own. `subject_reset` clears them through their own owners. One
-    exception, asked through its owner's own door before anything is deleted here: the meetings
-    with their recordings (`account_erase.erase_meetings`, meeting-api). Where meeting-api's address is
-    unknown the recording files stay, and the answer says so (`X-Vexa-Recording-Files: kept`). An
-    individual account's org of one is identity's own and goes too.
-
-    meeting-api is waited for with NO transaction open: an erase may take minutes, and a database
-    that ends idle transactions (60 s on Compose and Helm) would fail the delete after it.
-    """
-    user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
-    if not user:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="User not found")
-    meetings_of = select(Meeting.id).where(Meeting.user_id == user_id)
-    known = {row[0] for row in (await db.execute(meetings_of)).all()}
-    await db.rollback()   # ends the read's transaction; nothing was written
-    # FIRST: the meeting rows are all that names the recording files.
-    if not await account_erase_mod.erase_meetings(user_id):
-        response.headers.update(account_erase_mod.FILES_KEPT)
-
-    user = (await db.execute(
-        select(User).where(User.id == user_id).with_for_update()
-        .execution_options(populate_existing=True)
-    )).scalar_one_or_none()
-    if not user:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="User not found")
-    meeting_ids = [row[0] for row in (await db.execute(meetings_of)).all()]
-    if set(meeting_ids) - known:
-        # Added while meeting-api was erasing: deleting these rows would leave their files behind.
-        raise HTTPException(status.HTTP_409_CONFLICT,
-                            detail="something was added to this account while it was being erased; the "
-                            "account was not deleted. Call again")
-    if meeting_ids:
-        await db.execute(delete(Transcription).where(
-            Transcription.meeting_id.in_(meeting_ids)))
-        await db.execute(delete(MeetingSession).where(
-            MeetingSession.meeting_id.in_(meeting_ids)))
-        await db.execute(delete(Meeting).where(Meeting.id.in_(meeting_ids)))
-    await orgs_mod.remove_personal(db, user)
-    await db.execute(delete(APIToken).where(APIToken.user_id == user_id))
-    await db.execute(delete(PersonPhoto).where(PersonPhoto.user_id == user_id))
-    await db.delete(user)
-    await db.commit()
-    # Their photos' bytes live in the object store (`person/photo/storage.py`): removed with them.
-    photos = photo_storage_mod.from_env()
-    if photos is not None:
-        try:
-            photos.delete_person(user_id)
-        except Exception:  # noqa: BLE001 — the row is gone; say so loudly, the objects need a sweep
-            logger.error("user %s deleted but their photo objects were not (person-photos/%s/)", user_id, user_id)
-    return None
+@router.delete("/admin/users/{user_id}/deletion", response_model=UserResponse,
+            dependencies=[Depends(verify_admin_token)])
+async def withdraw_deletion(user_id: int, db: AsyncSession = Depends(get_db)):
+    """Withdraw a deletion that is still pending: the account is open again. Meetings it has already erased
+    do not come back. 404 when none is pending."""
+    return UserResponse.model_validate(await deletion.withdraw(db, user_id))

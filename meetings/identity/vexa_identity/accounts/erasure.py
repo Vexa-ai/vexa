@@ -5,23 +5,43 @@ only place that names those files. So meeting-api is asked first, through its ow
 (``POST /internal/users/{id}/erase``), and nothing here is deleted until it has confirmed."""
 from __future__ import annotations
 
-import logging
 import os
 
 from fastapi import HTTPException, status
 
 from vexa_identity.callers.internal_secret import internal_secret
-
-logger = logging.getLogger("admin_api")
+from vexa_identity.declared_settings import settings
 
 #: meeting-api's address (config.v1 capability ``meeting_data_erase``).
 MEETING_API_URL_ENV = "MEETING_API_URL"
-#: The header field an account delete answers with when the recording files stay. A 204 has no body to say it in.
-FILES_KEPT = {"X-Vexa-Recording-Files": "kept"}
 #: An account with many recordings takes a while; meetings already erased are skipped, so a retry goes on.
 ERASE_TIMEOUT_S = 120.0
 
+#: The operator's word that this deployment has no Meeting API (config.v1), off unless set.
+WITHOUT_MEETINGS_ENV = "VEXA_WITHOUT_MEETINGS"
+ADDRESS_MISSING = (f"{MEETING_API_URL_ENV} is not set, so the recordings of this account cannot be erased; the account was "
+                   "not deleted. Set it to the address of the Meeting API and ask again. Only a deployment that has no "
+                   f"Meeting API sets {WITHOUT_MEETINGS_ENV}=true instead")
+HAS_MEETINGS = (f"{WITHOUT_MEETINGS_ENV} is on, but this account has meetings, so a Meeting API has recorded for it; the "
+                f"account was not deleted. Set {MEETING_API_URL_ENV} to its address and ask again")
 NOT_CONFIRMED = "the meetings service could not erase this person's meetings; the account was not deleted"
+
+
+def meeting_api_url() -> str:
+    return (os.environ.get(MEETING_API_URL_ENV) or "").strip().rstrip("/")
+
+
+def meeting_api_to_ask(*, has_meetings: bool) -> bool:
+    """Whether a Meeting API must confirm this deletion. 503 when nothing says how to reach one: the files of
+    an account are never left behind in silence. False only where the operator states that the deployment has
+    none and the account agrees, having no meetings."""
+    if meeting_api_url():
+        return True
+    if not settings.boolean(WITHOUT_MEETINGS_ENV, False):
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=ADDRESS_MISSING)
+    if has_meetings:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=HAS_MEETINGS)
+    return False
 
 
 def _why(answer) -> str:
@@ -30,30 +50,24 @@ def _why(answer) -> str:
         detail = answer.json().get("detail")
     except (ValueError, AttributeError):
         detail = None
-    return detail if isinstance(detail, str) and detail else "meeting-api refused; try again"
+    return detail if isinstance(detail, str) and detail else "meeting-api refused"
 
 
-async def erase_meetings(user_id: int, *, transport=None) -> bool:
-    """True once meeting-api has confirmed the erasure; otherwise raise, and the caller deletes nothing.
+async def erase_meetings(user_id: int, *, transport=None) -> None:
+    """Returns once meeting-api has confirmed the erasure; otherwise raises, and the caller deletes nothing.
     It can take minutes, so the caller holds no open transaction.
 
-    409 with meeting-api's reason (a bot still in a meeting, or a meeting added meanwhile), 502 for every other failure. Without
-    ``MEETING_API_URL`` nothing is asked and the answer is False: the files stay in the object store."""
-    base = (os.environ.get(MEETING_API_URL_ENV) or "").strip().rstrip("/")
-    if not base:
-        logger.warning("account delete: %s is not set, so the recording files of user %s stay in the "
-                       "object store", MEETING_API_URL_ENV, user_id)
-        return False
+    409 with meeting-api's reason (a bot still in a meeting, or a meeting added meanwhile), 502 for every
+    other failure, with meeting-api's reason when it gave one."""
     import httpx  # noqa: PLC0415
 
     try:
         async with httpx.AsyncClient(transport=transport, timeout=ERASE_TIMEOUT_S) as client:
-            r = await client.post(f"{base}/internal/users/{user_id}/erase",
+            r = await client.post(f"{meeting_api_url()}/internal/users/{user_id}/erase",
                                   headers={"X-Internal-Secret": internal_secret()})
     except httpx.HTTPError as exc:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail=NOT_CONFIRMED) from exc
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail=f"{NOT_CONFIRMED}: it did not answer") from exc
     if r.status_code == status.HTTP_409_CONFLICT:
         raise HTTPException(status.HTTP_409_CONFLICT, detail=f"the account was not deleted: {_why(r)}")
     if r.status_code != status.HTTP_200_OK:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail=NOT_CONFIRMED)
-    return True
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail=f"{NOT_CONFIRMED}: {_why(r)}")

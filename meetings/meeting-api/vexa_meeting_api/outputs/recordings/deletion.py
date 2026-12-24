@@ -2,18 +2,45 @@
 
 Object storage is erased before JSONB metadata is removed.  That ordering is deliberate: if an
 S3/MinIO delete fails, the persisted paths remain addressable and the same request can be retried.
+Every delete is read back: ``erase_objects`` lists again, and whatever is still there fails the request.
 """
 from __future__ import annotations
 
-from typing import Optional
+from typing import Iterable, Optional
 
-from vexa_meeting_api.outputs.recordings.errors import MeetingErased
+from vexa_meeting_api.machinery.infra.logs import log_event
+from vexa_meeting_api.outputs.recordings.errors import MeetingErased, ObjectsLeft
 from vexa_meeting_api.outputs.recordings.signal_tapes import signal_meeting_prefix
 from vexa_meeting_api.outputs.recordings.storage_keys import recording_stores
 from vexa_meeting_api.outputs.recordings.ports import RecordingRepo, Storage
 
 #: What a delete answers for. Backups expire under the deployment's own retention.
 DELETION_SCOPE = "primary_object_storage"
+
+
+async def erase_objects(storage: Storage, keys: Iterable[str], *, prefix: Optional[str] = None,
+                        named: Iterable[str] = (), keep: Iterable[str] = ()) -> list[str]:
+    """Delete ``keys``, then list again: ``ObjectsLeft`` when anything but ``keep`` is still under
+    ``prefix``, or anything at one of the ``named`` keys. Returns the keys deleted. Existence is asked with ``list``, which raises on a
+    store fault; ``exists`` answers False for one."""
+    keys = list(keys)
+    for key in keys:
+        await storage.delete(key)
+    left = {key for key in await storage.list(prefix) if key.startswith(prefix)} - set(keep) if prefix else set()
+    for key in {*keys, *named}:
+        if not (prefix and key.startswith(prefix)) and key in await storage.list(key):
+            left.add(key)
+    if left:
+        log_event("stored_files_left", audience="system", level="error", span="storage.delete",
+                  fields={"left": len(left), "asked": len(keys)})
+        raise ObjectsLeft(len(left))
+    return keys
+
+
+async def erase_prefix(storage: Storage, prefix: str) -> list[str]:
+    """Delete every object under ``prefix``, read back."""
+    return await erase_objects(
+        storage, [key for key in await storage.list(prefix) if key.startswith(prefix)], prefix=prefix)
 
 
 class RecordingInAnotherStore(Exception):
@@ -73,12 +100,14 @@ async def recording_object_keys(storage: Storage, recording: dict) -> list[str]:
 
 async def delete_recording_objects(storage: Storage, recording: dict) -> list[str]:
     """Delete all discoverable objects idempotently and return the keys attempted.
-    ``RecordingInAnotherStore`` before the first one when they are not all in this store."""
+    ``RecordingInAnotherStore`` before the first one when they are not all in this store. ``ObjectsLeft``
+    when a file is still there, one the recording names outside its owner's namespace included: that one
+    is never deleted, and never reported as gone."""
     refuse_other_store(storage, recording)
     keys = await recording_object_keys(storage, recording)
-    for key in keys:
-        await storage.delete(key)
-    return keys
+    named = [f["storage_path"] for f in recording.get("media_files") or []
+             if isinstance(f, dict) and f.get("storage_path")]
+    return await erase_objects(storage, keys, prefix=_recording_prefix(recording), named=named)
 
 
 async def delete_owned_recording(
@@ -121,8 +150,4 @@ async def delete_owned_recording(
 
 async def delete_meeting_fixtures(storage: Storage, *, user_id: int, meeting_id: int) -> list[str]:
     """Erase all session tapes and promotion markers belonging to this owned meeting."""
-    prefix = signal_meeting_prefix(user_id=int(user_id), meeting_id=int(meeting_id))
-    keys = [key for key in await storage.list(prefix) if key.startswith(prefix)]
-    for key in keys:
-        await storage.delete(key)
-    return keys
+    return await erase_prefix(storage, signal_meeting_prefix(user_id=int(user_id), meeting_id=int(meeting_id)))

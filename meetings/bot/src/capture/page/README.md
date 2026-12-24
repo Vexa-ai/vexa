@@ -15,7 +15,7 @@ and connect it.
 | `transport-sensor.ts` | The RTP contributing-source poll of the mixed lane. |
 | `teams-signals.ts` | Teams: the speaking outline, the captions reader, the codec watch. |
 | `jitsi-signals.ts` | Jitsi: the dominant speaker and the chat. |
-| `roster-watch.ts` | Zoom, Jitsi: who is in the room, for a deployment that keeps it. |
+| `roster-watch.ts` | Zoom, Jitsi: who is in the room, every two seconds, for a deployment that keeps it. |
 | `stop.ts` | Stops whatever was started. |
 
 A test name ending in `.boundary.test.ts` drives a real Chromium.

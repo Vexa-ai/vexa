@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 
 from vexa_meeting_api.machinery.infra.logs import log_event
+from vexa_meeting_api.outputs.recordings.deletion import erase_prefix
 from vexa_meeting_api.outputs.recordings.ports import Storage
 from vexa_meeting_api.outputs.transcribe.service import TranscribeFault
 
@@ -54,7 +55,4 @@ class PreviousTranscripts:
 async def delete_previous_transcripts(storage: Storage, *, user_id: int, meeting_id: int) -> "list[str]":
     """Erase every kept version of this meeting (called when the meeting is erased). A fault is raised, so
     the erasure stops before the database part and can be asked for again."""
-    keys = await storage.list(_prefix(user_id, meeting_id))
-    for key in keys:
-        await storage.delete(key)
-    return keys
+    return await erase_prefix(storage, _prefix(user_id, meeting_id))

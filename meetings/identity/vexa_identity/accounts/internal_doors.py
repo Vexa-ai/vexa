@@ -16,6 +16,7 @@ from vexa_identity.accounts.users import UserCreate
 from vexa_identity.callers.internal_secret import check_internal
 from vexa_identity.db import get_db
 from vexa_identity.membership import principals as principals_mod
+from vexa_identity.people import pending_deletion
 from vexa_identity.people.load import load_user
 from vexa_identity.person.profile import company_verification
 from vexa_identity.schema.models import APIToken, User
@@ -139,10 +140,11 @@ async def internal_api_key_state(user_id: int, key_id: int, request: Request,
                                  db: AsyncSession = Depends(get_db)):
     check_internal(request)
     row = (await db.execute(
-        select(APIToken.id, APIToken.expires_at)
+        select(APIToken.id, APIToken.expires_at, User.data).join(User, APIToken.user_id == User.id)
         .where(APIToken.id == key_id, APIToken.user_id == user_id)
     )).first()
-    active = row is not None and (row.expires_at is None or row.expires_at >= datetime.utcnow())
+    active = (row is not None and (row.expires_at is None or row.expires_at >= datetime.utcnow())
+              and not pending_deletion.is_pending(row.data))
     return {"active": active}
 
 

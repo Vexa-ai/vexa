@@ -11,4 +11,5 @@ This folder imports the tables and nothing else of the service, so every other g
 | `key_hash.py` | how a key or a browser session is stored: as a hash of its value, never as the value |
 | `load.py` | find the account an id names |
 | `masking.py` | how a stored credential is shown: never its value, only that it is set and a masked tail |
+| `pending_deletion.py` | the stamp of an account whose deletion was asked for and is not finished |
 | `tests/` | the tests of this folder |

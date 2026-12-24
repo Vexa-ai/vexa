@@ -389,8 +389,9 @@ first: most services name the settings to correct there. Change 5 says which do 
   it used to be stopped. The minutes that pass meanwhile are asked about once the meter answers, so they can be charged later. In
   0.15.0 a bot may still be stopped when the meter recovers, if it answered later than `timeout_ms` for more than about
   `response_max_age_seconds` (30 by default) or its answer was lost; from 0.15.1 it stays. To keep the old behaviour, add `"continuation_on_unavailable": "stop"` to `VEXA_SERVICE_AUTHORITY_CONFIG`. New bots are refused while it is down, as before.
-- **Deleting an account** with `MEETING_API_URL` set answers `409` or `502` when its recordings could not be removed, and keeps the account.
-  Without `MEETING_API_URL` the recording files stay, and the `204` carries `X-Vexa-Recording-Files: kept`.
+- **Deleting an account** answers `409` or `502` when its recordings could not be removed. The account is then closed and its deletion is
+  tried again until it succeeds; `DELETE /admin/users/{id}/deletion` withdraws it. Without `MEETING_API_URL` on admin-api the
+  answer is `503` and no account is deleted; an install that has no Meeting API sets `VEXA_WITHOUT_MEETINGS=true`. See [Delete an account](/authentication#delete-an-account).
 
 ## Upgrading while bots run
 

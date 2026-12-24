@@ -47,6 +47,10 @@ async function main() {
 
   check("speakers mode = redux", speakers.getState().mode === "redux", speakers.getState().mode ?? "null");
   check("the roster is everybody but the bot, silent people too", speakers.getRoster().sort().join() === "Alice,Bob", speakers.getRoster().join());
+  const { remote } = fakeState["features/base/participants"];
+  remote.set("p3", { id: "p3", name: "Late Lee" });
+  remote.set("v", { id: "v", name: "A shared video", fakeParticipant: "SharedVideo" });
+  check("a late joiner is on the roster, a shared video is not", speakers.getRoster().sort().join() === "Alice,Bob,Late Lee", speakers.getRoster().join());
   speakers.destroy();
 
   // ── the page-reading fallback has selectors ──

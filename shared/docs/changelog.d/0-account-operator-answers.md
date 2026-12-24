@@ -1,4 +1,3 @@
-- **An account delete says when recording files stay.** Where admin-api has no `MEETING_API_URL`, `DELETE /admin/users/{id}` still answers `204` and now carries `X-Vexa-Recording-Files: kept`.
 - **Ending a raised bot cap keeps who and why.** `DELETE /admin/users/{id}/bot-limits/raise` takes an optional body with `set_by` and `reason`. Both are logged and kept with the ended raise on the account.
 - **`VEXA_BOT_LIMITS` is read in any letter case.** `OFF` switches the bot limit off as `off` does. It used to leave the limit on.
 - **An unknown `VEXA_BOT_ADMISSION_MODE` stops the admin API at its start** and names the three words it takes. It used to mean `off`.

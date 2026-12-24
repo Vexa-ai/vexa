@@ -13,6 +13,7 @@ from sqlalchemy.orm import attributes
 from vexa_identity.callers.internal_secret import check_internal
 from vexa_identity.callers.person_key import get_current_user, get_current_user_for_update
 from vexa_identity.db import get_db
+from vexa_identity.people import pending_deletion
 from vexa_identity.person.calendars import (MAX_CALENDAR_CONNECTIONS, connections_from_data, decode_configs_cursor,
                                             encode_configs_cursor, internal_connections, masked_connection, new_connection,
                                             store_connections, validate_auto_join_block, validate_bot_name, validate_ics_url)
@@ -222,7 +223,7 @@ async def list_calendar_configs(
     query = select(User).where(or_(
         User.data["calendar_ics_url"].astext.isnot(None),
         User.data["calendar_connections"].astext.isnot(None),
-    )).order_by(User.id)
+    ), User.data[pending_deletion.KEY].astext.is_(None)).order_by(User.id)
     if cursor is not None:
         query = query.where(User.id > decode_configs_cursor(cursor))
     if limit is not None:

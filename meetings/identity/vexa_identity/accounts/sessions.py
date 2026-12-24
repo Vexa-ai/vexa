@@ -37,6 +37,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from vexa_identity.people import pending_deletion
 from vexa_identity.schema.models import APIToken, User
 from vexa_identity.schema.data_steps import LOGIN_LIFETIME_SECONDS
 from vexa_identity.people.credential_class import KIND_SESSION, credential_class_of
@@ -110,6 +111,8 @@ def build_router() -> APIRouter:
             # A workspace principal never signs in: nobody is at its keyboard.
             raise HTTPException(status.HTTP_403_FORBIDDEN,
                                 detail="a workspace principal holds no session")
+        if pending_deletion.is_pending(user.data):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, detail="this account is being deleted")
         lifetime = min(body.expires_in, SESSION_LIFETIME_SECONDS) if body.expires_in else SESSION_LIFETIME_SECONDS
         expires_at = datetime.utcnow() + timedelta(seconds=lifetime)
         value = generate_prefixed_token(SESSION_PREFIX_SCOPE)

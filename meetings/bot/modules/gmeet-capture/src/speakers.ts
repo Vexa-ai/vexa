@@ -116,18 +116,25 @@ export function createGmeetSpeakers(opts: GmeetSpeakersOptions = {}): GmeetSpeak
 
   // ── DOM reading ─────────────────────────────────────────────────
 
-  function tileName(el: HTMLElement): string | null {
+  /** The name a tile shows, whatever its length. */
+  function shownName(el: HTMLElement): string | null {
     const nt = el.querySelector('span.notranslate') as HTMLElement | null;
     let t = nt?.textContent?.trim() || '';
     if (!t) {
       const labeled = el.querySelector('[data-self-name]') as HTMLElement | null;
       t = labeled?.getAttribute('data-self-name')?.trim() || '';
     }
-    if (!t || t.length < 2 || t.length > 50) return null;
+    if (!t) return null;
     if (JUNK_NAME.test(t)) return null;
     const lower = t.toLowerCase();
     if (JUNK_PHRASES.some(p => lower.includes(p))) return null;
     return t;
+  }
+
+  /** The name a voice may be given: a shown name of 2 to 50 characters. */
+  function tileName(el: HTMLElement): string | null {
+    const name = shownName(el);
+    return name && name.length >= 2 && name.length <= 50 ? name : null;
   }
 
   // The local participant's tile, located via Meet's OWN structural marker
@@ -158,8 +165,8 @@ export function createGmeetSpeakers(opts: GmeetSpeakersOptions = {}): GmeetSpeak
     return false;
   }
 
-  function scanTiles(): GmeetTileInfo[] {
-    const out: GmeetTileInfo[] = [];
+  function scanTiles(): Array<GmeetTileInfo & { el: HTMLElement }> {
+    const out: Array<GmeetTileInfo & { el: HTMLElement }> = [];
     const seen = new Set<string>();
     const selfId = selfParticipantId();
     for (const sel of PARTICIPANT_SELECTORS) {
@@ -169,7 +176,7 @@ export function createGmeetSpeakers(opts: GmeetSpeakersOptions = {}): GmeetSpeak
         if (!id || seen.has(id)) return;
         seen.add(id);
         const name = tileName(el);
-        out.push({ id, name, self: isSelf(el, id, selfId), speaking: tileSpeaking(el) });
+        out.push({ el, id, name, self: isSelf(el, id, selfId), speaking: tileSpeaking(el) });
       });
     }
     return out;
@@ -191,11 +198,12 @@ export function createGmeetSpeakers(opts: GmeetSpeakersOptions = {}): GmeetSpeak
 
     const nowMs = Date.now();
     for (const t of tiles) {
-      if (t.self || !t.name) continue;
-      const last = reportedPresent.get(t.name);
+      const name = t.self ? null : shownName(t.el);
+      if (!name) continue;
+      const last = reportedPresent.get(name);
       if (last !== undefined && nowMs - last < presenceMs) continue;
-      reportedPresent.set(t.name, nowMs);
-      try { opts.onParticipant?.(t.name); } catch { /* consumer error */ }
+      reportedPresent.set(name, nowMs);
+      try { opts.onParticipant?.(name); } catch { /* consumer error */ }
     }
 
     // Currently-lit, non-self, named tiles.
@@ -221,7 +229,7 @@ export function createGmeetSpeakers(opts: GmeetSpeakersOptions = {}): GmeetSpeak
 
   return {
     getState(): GmeetSpeakersState {
-      const tiles = scanTiles();
+      const tiles = scanTiles().map(({ el: _el, ...tile }) => tile);
       return {
         tiles,
         speakingNow: tiles.filter(t => !t.self && t.speaking && t.name).map(t => t.name as string),

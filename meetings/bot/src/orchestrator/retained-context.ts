@@ -77,10 +77,11 @@ export interface RetainedContextCollector extends ParticipantObserver {
 interface Person { key: string; name: string; firstMs: number; lastMs: number; lit: boolean }
 interface Transition { person: Person; start: boolean; t: number }
 
-/** NFC, trimmed, at most 128 code points; undefined for a name that is nothing. */
+/** As a page shows it: NFC, runs of whitespace as one space, trimmed, at most 128 code points. Undefined for a
+ *  name that is nothing. */
 export function normalizeDisplayName(raw: unknown): string | undefined {
   if (typeof raw !== 'string') return undefined;
-  const name = [...raw.normalize('NFC').trim()].slice(0, NAME_MAX_CODE_POINTS).join('').trim();
+  const name = [...raw.normalize('NFC').replace(/\s+/g, ' ').trim()].slice(0, NAME_MAX_CODE_POINTS).join('').trim();
   return name || undefined;
 }
 
@@ -105,7 +106,7 @@ export function createRetainedContextCollector(opts: {
    *  turn that begins ends every other. */
   oneAtATime?: boolean;
 }): RetainedContextCollector {
-  const self = normalizeDisplayName(opts.selfName);
+  const self = normalizeDisplayName(opts.selfName)?.toLowerCase();
   const people = new Map<string, Person>();
   const turnedAway = new Set<string>();
   let raw: Transition[] = [];
@@ -113,7 +114,7 @@ export function createRetainedContextCollector(opts: {
 
   function person(rawName: string, tMs: number): Person | undefined {
     const name = normalizeDisplayName(rawName);
-    if (!name || name === self || !Number.isFinite(tMs)) return undefined;
+    if (!name || name.toLowerCase() === self || !Number.isFinite(tMs)) return undefined;
     let p = people.get(name);
     if (!p) {
       if (people.size >= RETAINED_MAX_PARTICIPANTS) {

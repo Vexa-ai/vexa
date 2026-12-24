@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
 from vexa_identity.db import get_db
+from vexa_identity.people import pending_deletion
 from vexa_identity.schema.models import APIToken, User
 from vexa_identity.token_scope import VALID_SCOPES
 from vexa_identity.validation import api_keys, delegation_tokens
@@ -40,7 +41,7 @@ async def get_current_user(api_key: str = Security(USER_KEY_HEADER),
     if not token_scopes & VALID_SCOPES:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Token scope not authorized for this endpoint")
     user = (await db.execute(select(User).where(User.id == row.user_id))).scalars().first()
-    if not user:
+    if not user or pending_deletion.is_pending(user.data):
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Invalid API Key")
     return user
 

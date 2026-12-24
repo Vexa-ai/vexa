@@ -35,7 +35,8 @@ def _world():
                               "status": "completed",
                               "media_files": [{"id": 1, "type": "audio", "format": "wav",
                                                "storage_path": f"{PREFIX}master.wav"}]}],
-              "notes": "derived summary"},
+              "notes": "derived summary",
+              "retained_context": {"participants": [{"display_name": "Alice Example"}], "speaker_events": []}},
         segments=[{"segment_id": "s1", "start": 0, "end": 1, "text": "confidential", "language": "en"}],
     )
     storage = InMemoryStorage()
@@ -94,6 +95,7 @@ def test_the_scheduled_deletion_completes_when_the_meeting_ends():
     data = store._meetings[mid]["data"]
     assert data["artifact_deletion"]["state"] == "completed"
     assert "recordings" not in data and "notes" not in data
+    assert "retained_context" not in data
     assert not storage.blobs
 
 

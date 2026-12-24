@@ -35,6 +35,7 @@ Read `request_bot.py` first: its body is the flow.
 | `shared_login.py` | the platforms joined with one login of the deployment, and who may use it |
 | `env_flags.py` | a request's flag over the deployment's, and the capture-signal default |
 | `hot_launches.py` | the record of what each launch ran, on the meeting row |
+| `run_facts.py` | what a run's report adds to its meeting row: nothing of a deleted meeting comes back, and a continued one keeps who was there before |
 | `stop_timing.py` | how long a quiet row is left alone before a sweep looks at it, and how long a stopping bot is given |
 | `debt.py` | the minutes a bot ran while the service authority could not be reached |
 | `errors.py` | the typed failures; those of the runtime are in `bots/workloads` |

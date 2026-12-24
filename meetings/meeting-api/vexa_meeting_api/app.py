@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Awaitable, Callable, Optional
 
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import JSONResponse
 
 from vexa_meeting_api import health
 from vexa_meeting_api.events import webhooks
@@ -123,6 +124,13 @@ def create_app(
                   dependencies=[route_scopes.SCOPE_GATE, _Depends(_refuse_shared)])
     # The edge: read/mint X-Trace-Id and bind it for the request (logevent.v1 trace_id).
     app.add_middleware(TraceMiddleware)
+    # A delete whose files are still in the store is a failure, whichever route asked for it.
+    from vexa_meeting_api.outputs.recordings.errors import ObjectsLeft as _ObjectsLeft
+
+    @app.exception_handler(_ObjectsLeft)
+    async def _files_left(_request, exc):
+        return JSONResponse(status_code=502, content={"detail": str(exc)})
+
     # Every answer says whether it carries the person's meeting data (`privacy_label.py`).
     from vexa_meeting_api.doors.inbound.privacy_label import PrivacyLabel
     app.add_middleware(PrivacyLabel)

@@ -33,11 +33,17 @@ def client(pg_url, pg_async_url, monkeypatch):
     sync_engine.dispose()
     monkeypatch.setenv("ADMIN_API_TOKEN", ADMIN_TOKEN)
     monkeypatch.setenv("INTERNAL_API_SECRET", INTERNAL_SECRET)
+    monkeypatch.setenv("MEETING_API_URL", "http://meeting-api:8080")
+    _erasing(monkeypatch, _nothing)
     app_db.configure(pg_async_url)
     with TestClient(create_app()) as c:
         c.pg_url = pg_url
         yield c
     _dispose_async_engine()
+
+
+async def _nothing(_uid):
+    return None
 
 
 def _internal():
@@ -174,7 +180,6 @@ def test_it_needs_the_admin_token_and_404s_on_an_unknown_user(client):
 def _erasing(monkeypatch, during):
     async def erase(user_id, **_):
         await during(user_id)
-        return True
 
     monkeypatch.setattr(account_erase, "erase_meetings", erase)
 
@@ -211,14 +216,11 @@ def test_a_meeting_added_during_the_erase_keeps_the_account(client, monkeypatch)
     async def adds(_uid):
         await asyncio.to_thread(add)
 
-    async def nothing(_uid):
-        return None
-
     add()
     _erasing(monkeypatch, adds)
     r = client.delete(f"/admin/users/{uid}", headers=_admin())
     assert r.status_code == 409 and "was not deleted" in r.json()["detail"]
     assert _sql(client, "SELECT count(*) FROM meetings WHERE user_id = :u", u=uid) == [(2,)]
 
-    _erasing(monkeypatch, nothing)
+    _erasing(monkeypatch, _nothing)
     assert client.delete(f"/admin/users/{uid}", headers=_admin()).status_code == 204

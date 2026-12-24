@@ -1,10 +1,9 @@
-"""Account delete asks meeting-api to erase the person's meetings and files first (``account_erase``).
+"""Account delete asks meeting-api to erase the person's meetings and files first (``accounts/erasure.py``).
 
 No database needed: the client is driven over a mock transport, the route over a scripted session."""
 from __future__ import annotations
 
 import asyncio
-import logging
 from types import SimpleNamespace
 
 import httpx
@@ -26,22 +25,21 @@ def env(monkeypatch):
     monkeypatch.setenv("MEETING_API_URL", "http://meeting-api:8080/")
 
 
-def _erase(answer):
+def _erase(answer, body=None):
     seen = []
 
     def handler(request):
         seen.append(request)
         if isinstance(answer, Exception):
             raise answer
-        return httpx.Response(answer, json={})
+        return httpx.Response(answer, json=body or {})
 
     seen.append(asyncio.run(account_erase.erase_meetings(7, transport=httpx.MockTransport(handler))))
     return seen
 
 
 def test_the_person_is_named_to_meeting_api_with_the_internal_secret():
-    request, erased = _erase(200)
-    assert erased is True
+    request, _ = _erase(200)
     assert (request.method, str(request.url)) == ("POST", "http://meeting-api:8080/internal/users/7/erase")
     assert request.headers["X-Internal-Secret"] == SECRET
 
@@ -56,26 +54,25 @@ def test_anything_but_a_confirmation_refuses(answer, refusal):
     assert "not deleted" in e.value.detail
 
 
-def test_without_meeting_api_nothing_is_asked_and_the_log_says_the_files_stay(monkeypatch, caplog):
-    monkeypatch.delenv("MEETING_API_URL")
-    with caplog.at_level(logging.WARNING, logger="admin_api"):
-        assert _erase(RuntimeError("must not be called")) == [False]
-    assert "recording files of user 7 stay" in caplog.text
+def test_meeting_apis_own_reason_reaches_the_caller():
+    with pytest.raises(HTTPException) as e:
+        _erase(503, {"detail": "it is kept in gcs storage"})
+    assert e.value.status_code == 502 and "it is kept in gcs storage" in e.value.detail
 
 
 class _Session:
-    """Answers the user lookup, then records what the route does."""
+    """One account with one meeting; records what the route does."""
 
-    def __init__(self, log):
-        self.log = log
+    def __init__(self, log, meetings=(41,)):
+        self.log, self.meetings = log, meetings
+        self.user = SimpleNamespace(id=7, data={}, org_id=None, email="p@example.com")
 
     async def execute(self, statement):
         sql = str(statement).split()
         self.log.append(sql[0] + (" " + sql[2] if sql[0] == "DELETE" else ""))
-        user = SimpleNamespace(id=7, data={}, org_id=None, email="p@example.com")
         return SimpleNamespace(
-            scalar_one_or_none=lambda: user if "FROM users" in str(statement) else None,
-            all=lambda: [(41,)])
+            scalar_one_or_none=lambda: self.user if "FROM users" in str(statement) else None,
+            all=lambda: [(m,) for m in self.meetings])
 
     async def delete(self, _row):
         self.log.append("DELETE user")
@@ -90,46 +87,74 @@ class _Session:
 @pytest.fixture()
 def route(monkeypatch):
     log = []
+    db = _Session(log)
 
     async def session():
-        yield _Session(log)
+        yield db
 
     app = create_app()
     app.dependency_overrides[get_db] = session
 
-    def call(confirm, known=True):
+    def call(confirm=True, method="DELETE", path="/admin/users/7"):
         async def erase(user_id, **_):
             log.append(f"erase {user_id}")
             if not confirm:
-                raise HTTPException(502, detail="not deleted")
-            return known
+                raise HTTPException(502, detail="the account was not deleted")
 
         monkeypatch.setattr(account_erase, "erase_meetings", erase)
-        return TestClient(app).delete("/admin/users/7", headers={"X-Admin-API-Key": ADMIN}), log
+        return TestClient(app).request(method, path, headers={"X-Admin-API-Key": ADMIN})
 
+    call.log, call.db = log, db
     return call
 
 
 def test_the_files_are_erased_before_any_row_that_names_them(route):
-    r, log = route(True)
+    r, log = route(), route.log
     assert r.status_code == 204, r.text
     asked = log.index("erase 7")
     assert log[asked - 1] == "rollback", "no transaction is open while meeting-api erases"
+    assert "commit" in log[:asked], "the request is recorded before anything is erased"
     assert not [step for step in log[:asked] if step.startswith("DELETE")]
     assert "DELETE meetings" in log[asked:] and log[-1] == "commit"
 
 
-def test_unconfirmed_nothing_is_deleted_and_a_retry_goes_through(route):
-    r, log = route(False)
+def test_unconfirmed_no_row_goes_the_failure_is_logged_and_the_request_stays(route, capsys):
+    r = route(confirm=False)
     assert r.status_code == 502
-    assert log[-1] == "erase 7" and not [step for step in log if step.startswith("DELETE")]
-    r, _ = route(True)
-    assert r.status_code == 204
+    assert "was not deleted" in r.json()["detail"] and "/admin/users/7/deletion" in r.json()["detail"]
+    assert not [step for step in route.log if step.startswith("DELETE")]
+    stamp = route.db.user.data["deletion"]
+    assert stamp["attempts"] == 1 and stamp["last_error"] == "the account was not deleted"
+    assert '"event":"account_delete_failed"' in capsys.readouterr().out
+    assert route().status_code == 204
 
 
-def test_the_answer_says_when_the_recording_files_stay(route):
-    r, log = route(True, known=False)
-    assert (r.status_code, r.content) == (204, b"") and log[-1] == "commit"
-    assert r.headers["X-Vexa-Recording-Files"] == "kept"
-    r, _ = route(True)
-    assert "X-Vexa-Recording-Files" not in r.headers
+@pytest.mark.parametrize("meetings", [(41,), ()])
+def test_without_the_address_no_account_is_deleted_and_the_answer_names_the_setting(route, monkeypatch, meetings):
+    monkeypatch.delenv("MEETING_API_URL")
+    route.db.meetings = meetings
+    r = route()
+    assert r.status_code == 503 and "MEETING_API_URL is not set" in r.json()["detail"]
+    assert "erase 7" not in route.log and "commit" not in route.log and route.db.user.data == {}
+
+
+def test_a_deployment_stated_to_have_no_meeting_api_deletes_without_asking(route, monkeypatch):
+    monkeypatch.delenv("MEETING_API_URL")
+    monkeypatch.setenv("VEXA_WITHOUT_MEETINGS", "true")
+    route.db.meetings = ()
+    r = route()
+    assert (r.status_code, r.content) == (204, b"")
+    assert "erase 7" not in route.log and "DELETE user" in route.log
+
+
+def test_an_account_with_meetings_contradicts_that_statement(route, monkeypatch):
+    monkeypatch.delenv("MEETING_API_URL")
+    monkeypatch.setenv("VEXA_WITHOUT_MEETINGS", "true")
+    r = route()
+    assert r.status_code == 503 and "has meetings" in r.json()["detail"]
+    assert route.db.user.data == {}
+
+
+def test_the_statement_changes_nothing_where_the_address_is_set(route, monkeypatch):
+    monkeypatch.setenv("VEXA_WITHOUT_MEETINGS", "true")
+    assert route().status_code == 204 and "erase 7" in route.log

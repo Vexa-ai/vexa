@@ -27,6 +27,8 @@ export interface ScannerOptions {
   diagnostics: Diagnostics;
   /** Called for each participant that carries the voice-level outline. */
   observe: (surface: HTMLElement) => void;
+  /** Told every name of every scan, for as long as the person stays. Never evidence for a voice. */
+  onParticipant?: (name: string) => void;
   /** Told the head count of every scan, changed or not. */
   onRosterScan?: (scan: TeamsRosterScan) => void;
   log: (msg: string) => void;
@@ -40,7 +42,7 @@ export interface Scanner {
    *   2. collapse every selector match onto its canonical surface, each counted once;
    *   3. skip the bot's own tile for names; read every other tile's name, or count it unresolved;
    *   4. observe a surface that has the outline, report `signal-absent` for one that has not;
-   *   5. report each roster name (bounded), `roster-coverage` when it changed, and the head count;
+   *   5. tell onParticipant each roster name, report it as an observation (bounded), `roster-coverage` when it changed, and the head count;
    *   6. let diagnostics check coverage and whether any source of names exists.
    */
   scan(): Coverage;
@@ -62,6 +64,7 @@ export function createScanner(opts: ScannerOptions): Scanner {
   function reportName(name: string, nameContext: TeamsNameCandidateContext): void {
     const trimmed = name.trim();
     if (!isRosterName(trimmed, selfName, nameContext)) return;
+    try { opts.onParticipant?.(trimmed); } catch { log('[TeamsSpeakers] participant-delivery-failed'); }
     const sighting = (sightings.get(trimmed) ?? 0) + 1;
     sightings.set(trimmed, sighting);
     if (sighting > opts.rosterEmitScans) return;

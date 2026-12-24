@@ -20,13 +20,15 @@ INTERNAL = "internal-secret-for-tests"
 class _Session:
     def __init__(self, rows):
         self._rows = rows              # {(key_id, user_id): expires_at}
+        self.account = {}              # the data of the account the key belongs to
         self.commits = 0
 
     async def execute(self, stmt):
         ints = [v for v in stmt.compile().params.values() if isinstance(v, int)]
         key_id, user_id = ints[0], ints[1]
         found = (key_id, user_id) in self._rows
-        row = SimpleNamespace(id=key_id, expires_at=self._rows[(key_id, user_id)]) if found else None
+        row = SimpleNamespace(id=key_id, expires_at=self._rows[(key_id, user_id)],
+                              data=self.account) if found else None
         return SimpleNamespace(first=lambda: row)
 
     async def commit(self):
@@ -66,6 +68,12 @@ def test_the_door_answers_whether_the_key_is_live(client, user_id, key_id, activ
     assert r.status_code == 200, r.text
     assert r.json() == {"active": active}
     assert client.session.commits == 0, "a read: no last-used stamp"
+
+
+def test_a_key_of_an_account_that_is_being_deleted_is_not_live(client):
+    client.session.account = {"deletion": {"requested_at": "2026-12-24T09:00:00.000000Z"}}
+    r = client.get("/internal/users/42/api-keys/5", headers={"X-Internal-Secret": INTERNAL})
+    assert r.json() == {"active": False}
 
 
 def test_the_door_needs_the_internal_secret(client):
