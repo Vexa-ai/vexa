@@ -3,8 +3,10 @@
  *
  * Unlike the static eval UI, this process replays captured CSRC, named Teams hints, and mixed PCM
  * into TeamsCsrcGmeetPipeline on wall clock. Browser rows come only from that pipeline's live
- * onSegment callback. Whisper responses may be read from the exact content-addressed fixture cache;
- * a cache miss fails closed so the witness cannot silently exercise another decoder or model.
+ * onSegment callback. Whisper responses may be read from the fixture cache, keyed by the window's PCM
+ * and prompt alone: a hit is served whatever model or language the run uses. Nothing here clears it:
+ * whoever changes the model or the language empties --cache-dir first. A cache miss fails closed
+ * unless a live client is given.
  */
 import { createHash } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';

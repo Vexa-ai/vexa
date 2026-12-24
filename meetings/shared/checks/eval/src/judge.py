@@ -14,6 +14,7 @@ NATIVE = os.environ.get("NATIVE_ID", "")
 PLATFORM = os.environ.get("PLATFORM", "google_meet")
 TRUTH = os.environ.get("TRUTH_LOG", str(Path(__file__).parent.parent / "truth.jsonl"))
 TBASE = os.environ.get("TRANSCRIPTS_BASE", "http://localhost:8056").rstrip("/")
+WINDOW_S = float(os.environ.get("JUDGE_WINDOW_S", "260"))   # only the last WINDOW_S seconds of the session are scored
 
 turns = [json.loads(l) for l in open(TRUTH) if l.strip()]
 # TRANSCRIPT_FILE → score a `{segments:[…]}` JSON dumped from another source (the STANDALONE bot's
@@ -50,7 +51,7 @@ UNK = ('Speaker','You')
 
 # ---- align GT (startMs ms) to segs (start sec) via lead-name matches → offset L (sec) ----
 maxT = max(t['startMs'] for t in turns)/1000.0
-rsegs = [s for s in segs if s.get('start',0) > maxT - 260]            # this session only
+rsegs = [s for s in segs if s.get('start',0) > maxT - WINDOW_S]       # this session only
 offs=[]
 for s in rsegs:
     nm = lead(s.get('text',''))
@@ -64,8 +65,8 @@ def gtAt(sec):
     ms=(sec-L)*1000; cov=[t for t in turns if t['startMs']-1500<=ms<=t['endMs']+1500]
     return min(cov,key=lambda t:abs(ms-(t['startMs']+t['endMs'])/2))['ru'] if cov else None
 
-rturns=[t for t in turns if t['startMs']/1000 > maxT-260]
-print(f"=== BENCHMARK  (L={L:.1f}s · {len(rturns)} truth turns · {len(rsegs)} segments) ===")
+rturns=[t for t in turns if t['startMs']/1000 > maxT-WINDOW_S]
+print(f"=== BENCHMARK  (L={L:.1f}s · last {WINDOW_S:g}s (JUDGE_WINDOW_S): {len(rturns)} of {len(turns)} truth turns · {len(rsegs)} segments) ===")
 
 # 1) COMPLETENESS — each truth turn covered by SOME segment (any label) in its window
 cov=0

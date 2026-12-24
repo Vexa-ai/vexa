@@ -169,12 +169,18 @@ export function mountTeamsPipelineLive(root, reference, { audioUrl, streamUrl, s
     start.disabled = true;
     start.textContent = 'Pipeline starting…';
     audio.currentTime = 0;
-    const response = await fetch(safeResourceUrl(startUrl));
-    if (!response.ok) {
-      const body = await response.json().catch(() => ({}));
-      throw new Error(body.message || `${startUrl}: HTTP ${response.status}`);
+    try {
+      const response = await fetch(safeResourceUrl(startUrl));
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.message || `${startUrl}: HTTP ${response.status}`);
+      }
+      start.textContent = 'Call in progress';
+    } catch (error) {
+      start.disabled = false;
+      start.textContent = 'Join replayed call';
+      audioState.textContent = error instanceof Error ? error.message : String(error);
     }
-    start.textContent = 'Call in progress';
   });
   raf = requestAnimationFrame(followClock);
   window.addEventListener('beforeunload', () => { stream.close(); if (raf) cancelAnimationFrame(raf); });

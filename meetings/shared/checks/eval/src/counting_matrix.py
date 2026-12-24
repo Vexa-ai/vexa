@@ -58,6 +58,8 @@ def run_one(fx: Path) -> dict:
         f"print(json.dumps(read_feed({MEETING_ID})))")
     res = subprocess.run(["docker", "exec", "-i", MEETING_API_CONTAINER, "python", "-c", script],
                          input="\n".join(payloads), text=True, capture_output=True)
+    if res.returncode:
+        sys.exit(f"docker exec in {MEETING_API_CONTAINER} failed ({res.returncode}): {res.stderr.strip()[-300:]}")
     native_segs = json.loads(res.stdout.strip().splitlines()[-1]) if res.stdout.strip() else []
     got = set(nums_in(" ".join(s["text"] for s in native_segs)))
     stage3 = set(nums_in(" ".join(s["text"] for s in segs)))     # what STT actually produced (the input)
@@ -79,7 +81,8 @@ def main():
     rc = 0
     for fx in fixtures:
         if not fx.exists():
-            print(f"{fx.name:24}  (no fixture)")
+            print(f"{fx.name:24}  (no fixture)  FAIL")
+            rc = 1
             continue
         r = run_one(fx)
         ok = r["downstream_lossless"] and r["speakers_present"]
