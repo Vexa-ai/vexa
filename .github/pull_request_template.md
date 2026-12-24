@@ -1,3 +1,4 @@
+<!-- The text a new pull request starts with. -->
 ## What and why
 
 <!-- What changes for whoever uses it, and why. Link the issue if there is one: Closes #123 -->

@@ -1,2 +1,3 @@
+# Setting of the DCO app: a missing sign-off may be put right by the person who made the commit.
 allowRemediationCommits:
   individual: true

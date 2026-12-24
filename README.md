@@ -337,6 +337,19 @@ we'd love to hear about it.
 
 ---
 
+## 📁 Files at the root
+
+| File | Why it is here |
+|---|---|
+| `VERSION` | the one place where the product's version is written; the checks hold every other place to it |
+| `pnpm-lock.yaml` | every package of the TypeScript workspace by version and hash, so that every install gets the same ones |
+| `tsconfig.base.json` | the TypeScript compiler settings that the workspace's packages extend |
+| `turbo.json` | the order in which the TypeScript packages compile and test |
+| `.claude-plugin/marketplace.json` | makes the repository a Claude Code plugin marketplace with one plugin, `meetings/clients/claude-plugin` |
+| `glama.json` | names the maintainer for the Glama directory of MCP servers |
+
+---
+
 ## 📄 License
 
 [Apache-2.0](LICENSE). Own it, run it, fork it, ship it. It's an investment, not a rental.

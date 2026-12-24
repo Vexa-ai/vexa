@@ -77,3 +77,11 @@ internals, never another domain (`gate:isolation`, `gate:graph`). Services are `
 
 The same bricks compose three ways — desktop (one process), bot (container), cloud (split
 services). That's "microservices, each internally a modular monolith."
+
+## Files that repeat in every part
+
+| File | Why it is there |
+|---|---|
+| `uv.lock` | every Python package of the folder by version and hash, so that every install gets the same ones |
+| `package-lock.json` | the same for the npm packages of a folder that is installed with npm, outside the TypeScript workspace |
+| `tsconfig.json` | how the TypeScript package is compiled: it extends the root's `tsconfig.base.json` and says where the code is and where the output goes. The dashboard, the extension and transcript-rendering are not compiled with the workspace and have settings of their own; a package that differs for another reason says why in its file |
