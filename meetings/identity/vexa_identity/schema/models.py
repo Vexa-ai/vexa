@@ -344,9 +344,9 @@ class Meeting(Base):
         # this index backstops the cross-process race → IntegrityError → DuplicateMeeting.
         #
         # ⚠ PROD ROLLOUT: this CREATE UNIQUE INDEX FAILS on a table that already holds duplicate
-        # active rows, and _sync_indexes swallows that failure silently. The index must be built
-        # out-of-band on prod (dedup + CREATE UNIQUE INDEX CONCURRENTLY) BEFORE this change deploys
-        # — see schema/MIGRATION-0002-meeting-active-dedup-index.md.
+        # active rows, and then _sync_indexes fails closed: the service does not start. Build the
+        # index out-of-band (dedup + CREATE UNIQUE INDEX CONCURRENTLY) before such a deploy — see
+        # schema/MIGRATION-0002-meeting-active-dedup-index.md.
         Index(
             "uq_meeting_active_user_platform_native",
             "user_id", "platform", "platform_specific_id",
