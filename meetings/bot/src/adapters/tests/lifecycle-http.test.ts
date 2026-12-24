@@ -6,7 +6,9 @@
  *     <session token>`, and the body is the lifecycle.v1 event JSON verbatim;
  *   • `token` omitted → no `authorization` header, and never an `x-internal-secret`;
  *   • a transient failure (network throw + non-2xx) is RETRIED with backoff, then succeeds;
- *   • a permanent failure does NOT throw out of `emit` (the bot must not crash).
+ *   • a permanent failure does NOT throw out of `emit` (the bot must not crash);
+ *   • a report from inside the meeting is tried until it is taken, without holding `emit`, and in order;
+ *   • the end sends what waits first, and nothing follows it.
  * Run: npx tsx src/adapters/tests/lifecycle-http.test.ts
  */
 import { createHttpLifecycleSink, type FetchLike } from '../lifecycle-http.js';
@@ -20,6 +22,25 @@ const check = (name: string, cond: boolean, detail = '') => {
 
 interface Recorded { url: string; method: string; headers: Record<string, string>; body: string }
 const noSleep = async (): Promise<void> => {};
+const forever = (): Promise<void> => new Promise(() => { /* a pause nobody cuts */ });
+/** Let every promise that can settle do so. */
+const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 5));
+
+/** A meeting-api that answers with `answer()` and keeps the statuses it was sent and those it took. */
+function fakeApi(answer: (status: string) => number | Error) {
+  const sent: string[] = [];
+  const taken: string[] = [];
+  const fetchImpl: FetchLike = async (_url, init) => {
+    const { status } = JSON.parse(init.body) as LifecycleEvent;
+    sent.push(status);
+    const code = answer(status);
+    if (code instanceof Error) throw code;
+    if (code < 300) taken.push(status);
+    return { ok: code < 300, status: code };
+  };
+  return { sent, taken, fetchImpl };
+}
+const report = (status: LifecycleEvent['status']): LifecycleEvent => ({ connection_id: 'sess-uid', status });
 
 const EVENT: LifecycleEvent = {
   connection_id: 'sess-uid',
@@ -127,10 +148,10 @@ async function main(): Promise<void> {
   {
     const calls: Recorded[] = [];
     const fetchImpl: FetchLike = async (url, init) => { calls.push({ url, ...init }); return { ok: false, status: 503 }; };
-    const sink = createHttpLifecycleSink({ callbackUrl: 'http://cb', fetchImpl, sleep: noSleep });
+    const sink = createHttpLifecycleSink({ callbackUrl: 'http://cb', fetchImpl, sleep: forever });
     const verdict = await sink.emitReachable!(JOINING);
     check('reach-503: verdict=reachable (host answered → channel is up)', verdict === 'reachable', verdict);
-    check('reach-503: returns on the first response (no needless retries)', calls.length === 1, String(calls.length));
+    check('reach-503: returns on the first response (no needless retries)', calls.length <= 2, String(calls.length));
   }
 
   // all-attempts network error (CNI-lag signature) → unreachable, bounded to reachRetries
@@ -138,14 +159,15 @@ async function main(): Promise<void> {
     const calls: Recorded[] = [];
     const sleeps: number[] = [];
     const fetchImpl: FetchLike = async (url, init) => { calls.push({ url, ...init }); throw new Error('ECONNREFUSED'); };
-    const sink = createHttpLifecycleSink({ callbackUrl: 'http://cb', fetchImpl, reachRetries: 4, reachBackoffMs: 100, sleep: async (ms) => { sleeps.push(ms); } });
+    const sink = createHttpLifecycleSink({ callbackUrl: 'http://cb', fetchImpl, reachRetries: 4, reachBackoffMs: 100, sleep: async (ms) => { sleeps.push(ms); if (sleeps.length > 3) await forever(); } });
     let threw = false;
     let verdict: string | undefined;
     try { verdict = await sink.emitReachable!(JOINING); } catch { threw = true; }
     check('reach-down: did NOT throw (never crashes the bot)', threw === false);
     check('reach-down: verdict=unreachable', verdict === 'unreachable', String(verdict));
-    check('reach-down: bounded to reachRetries attempts', calls.length === 4, String(calls.length));
-    check('reach-down: bounded exponential backoff (100,200,400)', JSON.stringify(sleeps) === JSON.stringify([100, 200, 400]), JSON.stringify(sleeps));
+    // The fifth is the first try of the report that now waits.
+    check('reach-down: bounded to reachRetries attempts', calls.length === 5, String(calls.length));
+    check('reach-down: bounded exponential backoff (100,200,400)', JSON.stringify(sleeps.slice(0, 3)) === JSON.stringify([100, 200, 400]), JSON.stringify(sleeps));
   }
 
   // transient: network error then 200 → reachable (rides out a brief programming window)
@@ -155,6 +177,96 @@ async function main(): Promise<void> {
     const sink = createHttpLifecycleSink({ callbackUrl: 'http://cb', fetchImpl, reachRetries: 4, reachBackoffMs: 10, sleep: noSleep });
     const verdict = await sink.emitReachable!(JOINING);
     check('reach-transient: verdict=reachable after one retry', verdict === 'reachable' && n === 2, `${verdict}/${n}`);
+  }
+
+  // ── inside the meeting: tried until it is taken, with a growing bounded pause, and `emit` does not wait ──
+  {
+    let up = false;
+    const api = fakeApi(() => (up ? 200 : new Error('ECONNREFUSED')));
+    const sleeps: number[] = [];
+    const sink = createHttpLifecycleSink({
+      callbackUrl: 'http://cb', fetchImpl: api.fetchImpl,
+      sleep: async (ms) => { sleeps.push(ms); if (sleeps.length === 40) up = true; await Promise.resolve(); },
+    });
+    await sink.emit(report('active'));
+    check('active: emit returns before the report is taken', api.taken.length === 0 && api.sent.length === 1, api.sent.join());
+    await settle();
+    check('active: tried past an outage of 40 tries', api.taken.join() === 'active' && api.sent.length === 41, String(api.sent.length));
+    check('active: the pause grows to its bound', JSON.stringify(sleeps.slice(0, 7)) === JSON.stringify([500, 1000, 2000, 4000, 8000, 10000, 10000]), sleeps.slice(0, 7).join());
+  }
+
+  // ── a POST with no answer is cut, so it cannot hold the report for ever ──
+  {
+    let n = 0;
+    const fetchImpl: FetchLike = (_url, init) => {
+      if (++n > 1) return Promise.resolve({ ok: true, status: 200 });
+      return new Promise((_, reject) => { init.signal!.addEventListener('abort', () => reject(new Error('timed out'))); });
+    };
+    const sink = createHttpLifecycleSink({ callbackUrl: 'http://cb', fetchImpl, sleep: noSleep, timeoutMs: 20 });
+    await sink.emit(report('active'));
+    await new Promise((r) => setTimeout(r, 100));
+    check('hang: the POST is cut and sent again', n === 2, String(n));
+  }
+
+  // ── a `joining` that got an error is sent before what follows it ──
+  {
+    let up = false;
+    const api = fakeApi(() => (up ? 200 : 503));
+    const sink = createHttpLifecycleSink({ callbackUrl: 'http://cb', fetchImpl: api.fetchImpl, sleep: () => settle().then(() => { up = true; }) });
+    await sink.emitReachable!(JOINING);
+    await sink.emit(report('awaiting_admission'));
+    await sink.emit(report('active'));
+    await settle(); await settle(); await settle();
+    check('order: joining, awaiting_admission, active', api.taken.join() === 'joining,awaiting_admission,active', api.taken.join());
+  }
+
+  // ── refused by the state machine or the contract: not sent again, and the next one goes ──
+  for (const code of [409, 422]) {
+    const api = fakeApi((status) => (status === 'awaiting_admission' ? code : 200));
+    const sink = createHttpLifecycleSink({ callbackUrl: 'http://cb', fetchImpl: api.fetchImpl, sleep: noSleep });
+    await sink.emit(report('awaiting_admission'));
+    await sink.emit(report('active'));
+    await settle();
+    check(`refused ${code}: sent once, the next is taken`, api.sent.join() === 'awaiting_admission,active', api.sent.join());
+  }
+
+  // ── the end cuts the pause, sends the waiting `active` first, and closes the queue ──
+  {
+    let up = false;
+    const api = fakeApi(() => (up ? 200 : 503));
+    const sink = createHttpLifecycleSink({ callbackUrl: 'http://cb', fetchImpl: api.fetchImpl, sleep: forever });
+    await sink.emit(report('active'));
+    await settle();
+    up = true;
+    await sink.emit(EVENT);
+    await sink.emit(report('active'));
+    await settle();
+    check('end: active, then completed, then nothing', api.taken.join() === 'active,completed', api.taken.join());
+  }
+
+  // ── the end does not overtake a POST that is on its way ──
+  {
+    const arrived: string[] = [];
+    const fetchImpl: FetchLike = async (_url, init) => {
+      const { status } = JSON.parse(init.body) as LifecycleEvent;
+      if (status === 'active') await settle();
+      arrived.push(status);
+      return { ok: true, status: 200 };
+    };
+    const sink = createHttpLifecycleSink({ callbackUrl: 'http://cb', fetchImpl, sleep: noSleep });
+    await sink.emit(report('active'));
+    await sink.emit(EVENT);
+    check('end: waits for the report on its way', arrived.join() === 'active,completed', arrived.join());
+  }
+
+  // ── an older report that keeps failing does not hold back the end ──
+  {
+    const api = fakeApi((status) => (status === 'active' ? 500 : 200));
+    const sink = createHttpLifecycleSink({ callbackUrl: 'http://cb', fetchImpl: api.fetchImpl, sleep: (ms) => (ms === 1 ? forever() : noSleep()), backoffMs: 1 });
+    await sink.emit(report('active'));
+    await settle();
+    await sink.emit(EVENT);
+    check('end: taken over an older report that fails', api.taken.join() === 'completed', api.taken.join());
   }
 
   if (failed) { console.error(`\n❌ lifecycle-http (L3): ${failed} check(s) FAILED.`); process.exit(1); }
