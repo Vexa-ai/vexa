@@ -7,6 +7,8 @@ import { withBasePath } from "@/lib/base-path";
 interface RuntimeConfig {
   wsUrl: string;
   apiUrl: string;
+  /** The API's public address for people to copy, or "" when the deployment declares none */
+  publicApiUrl?: string;
   decisionListenerUrl: string;
   defaultBotName: string | null;
   authToken?: string | null;
