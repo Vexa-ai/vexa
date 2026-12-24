@@ -1041,7 +1041,7 @@
   ],
   "capabilities": {
     "scheduler": {
-      "description": "the durable schedule.v1 cron (routine jobs, join-retry re-arms) is live",
+      "description": "the durable schedule.v1 cron is live",
       "mode": "all",
       "when_unconfigured": "/schedule answers a typed 503 (honest absence); one-shot workload spawns are unaffected"
     },

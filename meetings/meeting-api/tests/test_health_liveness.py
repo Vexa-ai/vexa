@@ -31,7 +31,7 @@ def test_health_needs_no_user_identity():
 # ──────────────────────────────────────────────────────────────────────────────────────────────
 # #636 · C2/A4 — the UNIFIED meeting-api /health surfaces the collector-group PEL depth, so a
 # crashed replica's orphaned (delivered-but-un-acked) batch is a reportable state, not a silent
-# stall. Drives meeting_api.create_app (the app that carries the #527 `pipeline` section), with the
+# stall. Drives create_app (the app that carries the #527 `pipeline` section), with the
 # pipeline redis wired to a fake exposing xinfo_groups + a bounded XPENDING summary.
 # ──────────────────────────────────────────────────────────────────────────────────────────────
 

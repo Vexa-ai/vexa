@@ -15,11 +15,11 @@ process is failed by the `upload-deadline` loop (`boot/loops_transcript.py`) onc
 ## Front door (`__init__.py`)
 
 - `build_router(store, backend, publish, authority_configured=, client=)` — mounted by
-  `meeting_api.app.create_app`.
+  `vexa_meeting_api.app.create_app`.
 
 ## Depends on
 
-`collector` (the import write, the upload failure writes, the status publish), `bot_accounts.feature`
+`outputs/transcripts` (the import write, the upload failure writes, the status publish), `bot_accounts.feature`
 (the switch), `stt_client` (the service's one speech client), ffmpeg and ffprobe in the image.
 
 ## Verify

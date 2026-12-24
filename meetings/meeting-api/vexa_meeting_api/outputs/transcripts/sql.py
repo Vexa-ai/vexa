@@ -40,7 +40,7 @@ class SqlAlchemyTranscriptStore(
 ):
     """``TranscriptStore`` over a SQLAlchemy-async ``session_factory`` (the ``meetings`` /
     ``transcriptions`` tables; recordings/notes live in ``meeting.data`` JSONB — NO separate
-    table). Carve of ``collector/endpoints.py`` SELECT/merge logic."""
+    table)."""
 
     def __init__(self, session_factory, redis_client=None):
         self._session_factory = session_factory
@@ -139,8 +139,8 @@ class SqlAlchemyTranscriptStore(
         transaction stays scoped to Postgres statements only (#508).
 
         The row fields are copied to a plain dict on purpose: after the session closes, touching an
-        expired ORM attribute raises ``MissingGreenlet`` — the same reason ``bot_spawn/adapters.py``
-        snapshots before returning (``:192-194``)."""
+        expired ORM attribute raises ``MissingGreenlet`` — the same reason ``bots/spawn/sql``
+        snapshots before returning."""
         from sqlalchemy import select
 
         from vexa_meeting_api.outputs.transcripts.models import Transcription
@@ -345,7 +345,7 @@ class SqlAlchemyTranscriptStore(
 
     async def append_segment(self, meeting_id, segment) -> None:
         # Live segments land in the Redis hash (``meeting:{id}:segments``), flushed to Postgres by
-        # the background db-writer (``collector/db_writer.py``) — exactly the parent's
+        # the background db-writer (``db_writer.py``) — exactly the parent's
         # persistence-only path (0.10 ``processors.py``): the same pipeline SADDs the meeting into
         # ``active_meetings`` (the db-writer's sweep set) and re-arms the hash TTL, so an abandoned
         # hash cannot linger forever once its segments were flushed.

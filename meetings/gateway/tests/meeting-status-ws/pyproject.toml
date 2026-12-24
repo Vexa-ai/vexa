@@ -12,7 +12,6 @@ dependencies = [
     "referencing>=0.34,<1",
     "redis>=5,<6",
     "fakeredis>=2.21,<3",
-    "croniter>=2,<4",
     "python-multipart>=0.0.9",
     "pytest>=8",
     "pytest-asyncio>=0.23,<2",

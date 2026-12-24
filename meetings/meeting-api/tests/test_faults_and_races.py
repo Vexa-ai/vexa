@@ -3,7 +3,7 @@
 Injects faults + concurrency into the SHIPPED code paths to assert graceful degradation
 (P18 fail-loud-but-attributable: a fault is SURFACED/logged, not silently swallowed AND not
 fatal to the primary work). Everything runs OFFLINE over the in-process fakes (no DB, no redis,
-no runtime kernel) by driving `meeting_api.create_app`, the bot_spawn `request_bot`, the collector
+no runtime kernel) by driving `create_app`, `request_bot` of bots/spawn, the collector
 `ingest`/`consume_segments`, and the `__main__` background-loop tick bodies directly.
 
 The five scenarios (per the maturity brief):
@@ -202,7 +202,7 @@ def test_ingest_persists_segment_even_when_mutable_publish_raises():
     _assert_ingest_isolates_publish_failure(store_segment_check=persisted)
 
 
-# FIXED (ROB4): collector/ingest.py wraps the :mutable publish in try/except (logs + returns the
+# FIXED (ROB4): outputs/transcripts/ingest.py wraps the :mutable publish in try/except (logs + returns the
 # persisted count), matching the lifecycle callback — a publish blip is surfaced-not-fatal. Regression guard.
 def test_ingest_should_swallow_publish_failure_and_return_count():
     store = InMemoryTranscriptStore()

@@ -1,4 +1,4 @@
-"""Debt minutes of an authority outage over the REAL SQL (bot_spawn/adapters.py): booked once, kept
+"""Debt minutes of an authority outage over the REAL SQL (bots/spawn/sql): booked once, kept
 when the meeting ends, settled once. Opt-in: MEETING_API_TEST_DATABASE_URL."""
 from __future__ import annotations
 

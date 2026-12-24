@@ -1,4 +1,4 @@
-"""``ensure_fts_index`` (``SqlAlchemyTranscriptStore``, collector/adapters.py) built the
+"""``ensure_fts_index`` (``SqlAlchemyTranscriptStore``, outputs/transcripts/sql_search.py) built the
 transcript FTS GIN index and was called from nowhere: defined, dead, the index absent on every
 deployment, and transcript search silently fell back to a sequential scan of ``transcriptions``
 since the day the function shipped.

@@ -92,7 +92,7 @@ class SqlPlannedMeetings:
                                      auto_join_error=None, auto_join_waiting=None,
                                      room_plan=None, upload=None, participants=None) -> dict:
         """Insert a PLANNED row (intent status, no bot). Takes the SAME per-user advisory lock as
-        ``bot_spawn.create_meeting_guarded`` so planned-create serializes with concurrent spawns
+        ``bots.spawn``'s ``create_meeting_guarded`` so planned-create serializes with concurrent spawns
         and calendar sync; the unique partial index remains the DB-level backstop (→ duplicate).
 
         ``auto_join_last_attempt``/``auto_join_error`` seed the row with a backoff already earned

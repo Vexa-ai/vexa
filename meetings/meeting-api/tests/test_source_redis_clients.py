@@ -63,7 +63,7 @@ def scan(root: Path = SRC) -> list[str]:
 
 def test_no_bare_redis_clients():
     """Every Redis client in meeting_api sets socket_timeout + health_check_interval. RED at base
-    (2 findings: __main__.py + collector/adapters.py), GREEN at head. Negative control: dropping the
+    (2 findings: __main__.py + the transcripts' adapters), GREEN at head. Negative control: dropping the
     kwargs from either site re-adds its finding."""
     findings = scan()
     assert findings == [], "bare Redis client construction (see #528):\n" + "\n".join(findings)

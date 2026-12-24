@@ -18,3 +18,5 @@ A signed-in pod is the last one: refused, it ends the meeting. When no bot accou
 guest, and if that guest fails too the meeting's reason names the busy pool. A request that named
 `bot_account: "none"` keeps guest pods. The stop cancels a block that waits. Whatever ends the meeting closes
 the block.
+
+The block stays on the row: no answer, list, shared view or webhook carries it (`meeting/record/projection.py`).

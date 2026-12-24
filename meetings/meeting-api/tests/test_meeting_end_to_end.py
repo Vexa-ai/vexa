@@ -1,14 +1,14 @@
 """DEEP INTEGRATION CASCADE — one meeting driven through the REAL meeting-api app, asserting the full
 multi-module chain fires coherently end to end (not just each seam in isolation).
 
-  POST /bots ─bot_spawn─► (workload spawned, session created)
+  POST /bots ─bots/spawn─► (workload spawned, session created)
             ─lifecycle callback: joining → active → completed─►
                 ├─ sessions/repo: the DB status is durably persisted (rehydrate-safe)
                 ├─ webhooks:      each advance delivers a sealed meeting.status_change (HMAC-signed) to the
                 │                 per-user URL — through the SAME event-filter the gateway config drives
                 └─ ws fan-out:    each advance publishes a 0.10.6 meeting.status frame to bm:{id}:status
 
-Everything runs over ``meeting_api.create_app`` (the SHIPPED handlers of every module) via TestClient,
+Everything runs over ``create_app`` (the SHIPPED handlers of every module) via TestClient,
 faked only at the transports (runtime / redis / webhook). This is the L3-lite seam that proves the
 modules INTEGRATE — a regression in any hop (persist, deliver, publish) breaks the cascade, not just a
 unit test. The recording leg is covered separately (test_recordings) since it carries its own repo.
@@ -152,7 +152,7 @@ def test_full_meeting_lifecycle_cascade():
 def test_stop_cascade_tears_down_a_booting_bot_no_orphan():
     """Spawn → DELETE while the bot is still BOOTING (status `requested`): the stop route cascade marks
     `stopping`, publishes the graceful leave AND directly tears the workload down (ORPH1/B1), so a
-    not-yet-subscribed bot can't orphan. Exercises bot_spawn → stop_router → runtime end to end."""
+    not-yet-subscribed bot can't orphan. Exercises bots/spawn → bots/lifecycle/stop → runtime end to end."""
     from vexa_meeting_api.bots.lifecycle.stop.router import InMemoryCommandPublisher
 
     repo = InMemoryMeetingRepo()

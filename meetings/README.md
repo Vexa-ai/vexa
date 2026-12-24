@@ -21,7 +21,6 @@ meet **only at the gateway**, over published contracts (`transcript.v1`, `api.v1
 |---|---|---|---|
 | produces | agent · dashboard · collector | `meetings/shared/contracts/transcript.v1` | speaker-attributed segments + the live mutable bundle |
 | consumes | runtime kernel | `meetings/shared/contracts/runtime.v1` | the bot is spawned as a `runtime.v1` workload (`POST /bots` → kernel) |
-| consumes | runtime kernel | `meetings/shared/contracts/schedule.v1` | scheduled-meeting triggers into `bot_spawn` |
 | produces | the meeting-bot | `meetings/shared/contracts/invocation.v1` | the bot's constructor (`VEXA_BOT_CONFIG` env, minted at spawn) |
 | consumes | the meeting-bot | `meetings/shared/contracts/lifecycle.v1` | bot domain-status events → `POST /bots/internal/callback/lifecycle` FSM |
 | publishes | the meeting-bot | `meetings/shared/contracts/acts.v1` | control→bot commands over redis `bot_commands:meeting:{id}` |
@@ -47,7 +46,6 @@ meet **only at the gateway**, over published contracts (`transcript.v1`, `api.v1
   [`flagged-issue.v1`](shared/contracts/flagged-issue.v1)
 
 **Consumes:** [`meetings/shared/contracts/runtime.v1`](shared/contracts/runtime.v1) ·
-[`meetings/shared/contracts/schedule.v1`](shared/contracts/schedule.v1) ·
 [`meetings/shared/contracts/api.v1`](shared/contracts/api.v1).
 
 ## Isolated evaluation

@@ -1,7 +1,7 @@
 """``meeting.data`` on the API response: two tiers, decided by WHO is reading.
 
 The meeting row's ``data`` blob is shared. Besides the meeting's own content it carries state other
-parts of the system stamped there — the per-user webhook config (``bot_spawn`` writes it so the
+parts of the system stamped there — the per-user webhook config (``bots/spawn`` writes it so the
 lifecycle callback can deliver), the transcript-share grants and viewer roster, the
 authenticated-session path. The reads that ship ``data`` authorize more than the owner: owner **or**
 transcript-share recipient **or** member of the bound workspace (the access union ``list_meetings``
@@ -435,7 +435,7 @@ def test_webhook_sink_delivers_with_the_row_secret_end_to_end():
 
 def _spawn_client(monkeypatch):
     """The shipped ``POST /bots`` router over the in-memory fakes — same construction as
-    ``test_bot_spawn._client``, offline (no DB, no runtime kernel)."""
+    the spawn tests' client, offline (no DB, no runtime kernel)."""
     from fastapi import FastAPI
 
     from vexa_meeting_api.bots.spawn import build_router
@@ -453,7 +453,7 @@ def _spawn_client(monkeypatch):
 def _spawn(client):
     """Spawn exactly as the gateway drives it: the per-user webhook config arrives as the three
     ``x-user-webhook-*`` headers (gateway app.py — it reads them off identity's
-    ``/internal/validate`` and forwards them so ``bot_spawn`` can persist them on the row)."""
+    ``/internal/validate`` and forwards them so ``bots/spawn`` can persist them on the row)."""
     import json as _json
 
     return client.post(

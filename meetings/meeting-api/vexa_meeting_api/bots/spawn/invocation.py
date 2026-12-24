@@ -18,6 +18,7 @@ continue_meeting / max-bots / join-retry are P3 — NOT here; ``request_bot`` le
 from __future__ import annotations
 
 import json
+import math
 import os
 from pathlib import Path
 from typing import Any, Optional
@@ -278,16 +279,36 @@ def resource_class(platform: Optional[str], user_id: Optional[object] = None,
 #: field for it; the bot takes its longest active time from ``BOT_MAX_ACTIVE_MS``.
 MAX_BOT_TIME = "maxBotTime"
 MAX_ACTIVE_ENV = "BOT_MAX_ACTIVE_MS"
+#: The bot's own longest active time, when the deployment sets none.
+DEFAULT_MAX_ACTIVE_MS = 4 * 60 * 60 * 1000
 #: The bot's timers hold 2^31-1 ms, and its process deadline is 30 min past this time; a longer one
 #: would fire at once.
 MAX_BOT_TIME_CEILING_MS = 2**31 - 1 - 30 * 60 * 1000
 
 
-def max_active_env(automatic_leave: Optional[dict]) -> dict[str, str]:
-    """``max_bot_time`` as the bot reads it, for its workload's environment: over the deployment's own
-    ``BOT_MAX_ACTIVE_MS``, which the runtime gives every bot. Empty when the caller set none."""
+def deployment_max_active_ms() -> int:
+    """The operator's ``BOT_MAX_ACTIVE_MS``, read as the bot reads it: anything but a number above zero
+    gives the four-hour default."""
+    raw = (os.getenv(MAX_ACTIVE_ENV) or "").strip()
+    try:
+        asked = float(raw) if "_" not in raw else 0
+    except ValueError:
+        return DEFAULT_MAX_ACTIVE_MS
+    return max(1, int(asked)) if math.isfinite(asked) and asked > 0 else DEFAULT_MAX_ACTIVE_MS
+
+
+def max_bot_time_ms(automatic_leave: Optional[dict]) -> Optional[int]:
+    """The ``max_bot_time`` that applies: the caller's, held to the deployment's. None when the caller set
+    none. Asked at every start, so a queued or repeated one follows the deployment's value of that moment."""
     asked = (automatic_leave or {}).get(MAX_BOT_TIME)
-    return {MAX_ACTIVE_ENV: str(min(asked, MAX_BOT_TIME_CEILING_MS))} if asked else {}
+    return min(asked, deployment_max_active_ms(), MAX_BOT_TIME_CEILING_MS) if asked else None
+
+
+def max_active_env(automatic_leave: Optional[dict]) -> dict[str, str]:
+    """``max_bot_time`` as the bot reads it, for its workload's environment. Empty when the caller set none:
+    the runtime gives every bot the deployment's own value."""
+    applies = max_bot_time_ms(automatic_leave)
+    return {MAX_ACTIVE_ENV: str(applies)} if applies else {}
 
 
 def build_workload_spec(

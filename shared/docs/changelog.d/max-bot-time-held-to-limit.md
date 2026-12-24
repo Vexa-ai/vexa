@@ -1,0 +1,1 @@
+- **`automatic_leave.max_bot_time` works, up to the deployment's limit.** It shortens how long a bot stays. A value longer than `BOT_MAX_ACTIVE_MS` (4 hours unless the operator sets it) is accepted and held to that limit; `data.max_bot_time` in the answer is the value that applies.

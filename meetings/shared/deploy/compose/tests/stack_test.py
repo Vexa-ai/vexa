@@ -386,23 +386,6 @@ def test_06d_max_bots(stack):
     print(f"\n[6d/max-bots] cap={cap}: at-cap → 429 ; freed slot → active={active} (< cap, admits) ; refilled → 429")
 
 
-# ── 6b. join-retry wiring (backoff proof leans on the offline P3 eval) ────────────────────────────
-
-def test_06b_join_retry_wiring_present(stack):
-    """The join-retry re-spawn path is WIRED in the live meeting-api image; the deterministic backoff
-    proof is the offline P3 test_join_retry.py (forcing a real transient join-failure on a live bot is
-    slow/flaky — documented split). Here we assert the shipped control-plane carries the re-spawn
-    machinery (JoinRetryController + Scheduler) inside the running meeting-api container."""
-    out = stack.exec(
-        "meeting-api", "python", "-c",
-        "import vexa_meeting_api.bots.lifecycle as l, vexa_meeting_api.schedule.jobs as s; "
-        "assert hasattr(l, 'JoinRetryController') and hasattr(l, 'classify_retry'); "
-        "assert hasattr(s, 'Scheduler') and hasattr(s, 'FakeClock'); print('ok')",
-    )
-    assert out.endswith("ok"), f"join-retry wiring not present in meeting-api: {out!r}"
-    print(f"\n[6b/join-retry] re-spawn wiring present (JoinRetryController+Scheduler); backoff proven offline (P3 test_join_retry.py)")
-
-
 # ── 3. real bot spawn → joining (COMPOSE_BOT=1) ──────────────────────────────────────────────────
 
 @pytest.mark.skipif(not COMPOSE_BOT, reason="real bot spawn is opt-in (set COMPOSE_BOT=1)")

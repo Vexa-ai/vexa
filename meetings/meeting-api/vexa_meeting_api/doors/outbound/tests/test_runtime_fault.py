@@ -440,7 +440,7 @@ def test_a_lone_surrogate_in_the_spec_is_still_a_502_and_a_failed_row(answer, ba
 
 
 @pytest.mark.parametrize("bad,status", [(BAD_PASSCODE, 201),
-                                        (BAD_NAME, 500)])  # the 201's own body cannot be encoded, as before
+                                        (BAD_NAME, 201)])  # the answer does not repeat the name
 def test_a_lone_surrogate_and_no_answer_keeps_the_container_id(bad, status, capsys):
     def answer(spec):
         raise httpx.ReadTimeout(f"{MARK}\n{spec}")
@@ -903,7 +903,8 @@ def test_a_hundred_ordinary_rows_are_within_the_budget():
     began = time.process_time()
     shown = [project_list_data(row, viewer_is_owner=True, budget=budget) for row in rows]
     print(f"ORDINARY {(time.process_time() - began) * 1000:.0f} ms, {st.LIST_BUDGET - budget.left} of {st.LIST_BUDGET} taken")
-    assert shown == rows and budget.left > st.LIST_BUDGET // 2
+    assert shown == [{k: v for k, v in row.items() if k != "meet_respawn"} for row in rows]
+    assert budget.left > st.LIST_BUDGET // 2
 
 
 def test_a_late_row_shows_its_ordinary_reason_whatever_the_rows_before_it_hold():

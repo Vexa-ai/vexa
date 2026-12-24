@@ -1,4 +1,4 @@
-"""Transcript search over the REAL SQL (collector/adapters.py): whatever narrows the search, it answers
+"""Transcript search over the REAL SQL (outputs/transcripts/sql.py): whatever narrows the search, it answers
 only from the caller's own meetings. Opt-in: MEETING_API_TEST_DATABASE_URL (an empty Postgres database)."""
 from __future__ import annotations
 

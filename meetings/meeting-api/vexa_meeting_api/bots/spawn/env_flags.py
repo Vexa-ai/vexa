@@ -1,5 +1,5 @@
 """The boolean flags of a bot spawn: a request's own value over the deployment's, and the deployment's
-capture-signal default. How a flag is read from the environment is ``meeting_api/env_flags.py``.
+capture-signal default. How a flag is read from the environment is ``machinery/infra/env_flags.py``.
 """
 
 import os

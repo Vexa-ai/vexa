@@ -27,7 +27,7 @@ class SqlTranscriptImport:
         that made the list read "MEETING · UPCOMING" over a finished call.
 
         ``start_time``/``end_time`` are written NAIVE UTC, matching the columns (an aware datetime is
-        an asyncpg DataError here — see ``bot_spawn.adapters.update_meeting_status``).
+        an asyncpg DataError here — see ``update_meeting_status`` in ``bots/spawn/sql/status_by_session.py``).
         """
         from sqlalchemy import bindparam, func, select, text
         from sqlalchemy.orm.attributes import flag_modified
