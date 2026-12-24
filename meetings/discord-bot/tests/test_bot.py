@@ -288,3 +288,16 @@ def test_only_a_person_disconnecting_the_bot_is_an_eviction():
     _on_voice_closed(dropped, 1006)
     assert kicked.calls == [("stop", "evicted")]
     assert dropped.calls == [("fail", "the Discord voice connection closed (1006)")]
+
+
+def test_the_redis_link_that_dies_without_a_word_ends_in_an_error_within_30_s():
+    # A listener blocked on a read hears no error from a lost node or a split network unless the kernel probes the
+    # link; then the read fails and the command listener listens again.
+    import socket
+
+    from discord_bot.bot import _redis_client
+
+    kwargs = _redis_client("redis://redis:6379").connection_pool.connection_kwargs
+    assert kwargs["socket_keepalive"] is True
+    opts = kwargs["socket_keepalive_options"]
+    assert opts[socket.TCP_KEEPIDLE] + opts[socket.TCP_KEEPINTVL] * opts[socket.TCP_KEEPCNT] <= 30

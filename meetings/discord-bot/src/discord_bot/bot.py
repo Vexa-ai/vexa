@@ -20,6 +20,7 @@ import asyncio
 import logging
 import os
 import signal
+import socket
 from typing import Any, Callable, Optional
 
 import discord
@@ -48,6 +49,10 @@ DEFAULT_MAX_ACTIVE_MS = 4 * 60 * 60 * 1000
 #: Discord closes the voice socket with it when the bot is disconnected from the channel by a person,
 #: moved, or the channel is deleted.
 DISCONNECTED_FROM_CHANNEL = 4014
+#: TCP keepalive on the Redis connection (idle, interval, count): a link that dies without a word, as when Redis's
+#: node is lost, ends in an error after about 25 s, and the command listener then listens again.
+REDIS_KEEPALIVE = {opt: value for name, value in (("TCP_KEEPIDLE", 10), ("TCP_KEEPINTVL", 5), ("TCP_KEEPCNT", 3))
+                   if (opt := getattr(socket, name, None)) is not None}
 
 
 def _log(message: str) -> None:
@@ -72,6 +77,10 @@ async def _name_for(guild: discord.Guild, cache: dict[int, str], user_id: int) -
     name = member.display_name if member else str(user_id)
     cache[user_id] = name
     return name
+
+
+def _redis_client(url: str) -> redis_asyncio.Redis:
+    return redis_asyncio.from_url(url, socket_keepalive=True, socket_keepalive_options=REDIS_KEEPALIVE)
 
 
 def _non_bot_member_count(channel: discord.VoiceChannel, own_id: int) -> int:
@@ -124,7 +133,7 @@ async def run(env: Optional[dict[str, str]] = None) -> int:
         _log("FATAL invocation.v1: nativeMeetingId is required (the Discord voice channel id)")
         return 1
 
-    redis_client = redis_asyncio.from_url(inv["redisUrl"])
+    redis_client = _redis_client(inv["redisUrl"])
     meeting_id = inv.get("meeting_id") or native_meeting_id or inv.get("connectionId") or "session"
     transcript = TranscriptSink(redis_client, meeting_id, native_meeting_id=native_meeting_id,
                                 token=inv.get("token"))
