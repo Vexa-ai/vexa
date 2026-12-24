@@ -64,6 +64,7 @@ export CARVE_EXCLUDE=(
   # [approved A] runbooks that name one person's machines: of no use to anyone else
   meetings/shared/checks/eval/BASELINE.md
   meetings/shared/checks/eval/src/read-redis-transcript.mjs
+  meetings/shared/checks/eval/read-redis-transcript.test.mjs
   meetings/bot/eval/README.md
 )
 
