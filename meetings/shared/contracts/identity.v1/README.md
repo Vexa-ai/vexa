@@ -30,7 +30,7 @@ the internal tier (`X-Internal-Secret` = `INTERNAL_API_SECRET`).
   workspaces the bearer reads through. The gateway signs this answer onward as gateway-identity.v1
   claims.
 - **`admin_account`** — is the bearer the deployment's dedicated **admin account**, the only identity
-  that sets up the instance's flows (admin-api `app/admin_account.py`: a row created as one
+  that sets up the instance's flows (`meetings/identity/vexa_identity/signin/admin_account.py`: a row created as one
   while `VEXA_ADMIN_ACCOUNT` names its address, and still named)? Always stated for an API key, always
   `false` for a delegation token, whose `person_admin_account` asks it of the person instead. It is
   not `is_admin`: the instance admin is a person. The admin

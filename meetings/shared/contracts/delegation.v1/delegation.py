@@ -69,7 +69,8 @@ flow. Absent on every other token.
 VERIFICATION AND REVOCATION. Identity's ``/internal/validate`` verifies the token: signature,
 audience, expiry, then revocation. When a worker's unit ends, the minter writes the token's ``jti``
 to the service Redis for the token's remaining life. Identity refuses a token so written, and refuses
-every delegation token while it cannot read that store (``admin_api/app/delegation_revocation.py``).
+every delegation token while it cannot read that store
+(``vexa_identity/validation/delegation_revocation.py``).
 ``verify_delegation`` also accepts an optional ``revoked`` set of ``jti`` values, for a verifier that
 holds the set itself.
 
