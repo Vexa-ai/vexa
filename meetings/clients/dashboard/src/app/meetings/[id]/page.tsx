@@ -441,7 +441,7 @@ export default function MeetingDetailPage() {
         task: "transcribe",
       });
       setCurrentLanguage(newLanguage);
-      updateMeetingData(currentMeeting.platform, currentMeeting.platform_specific_id, {
+      updateMeetingData(currentMeeting.platform, currentMeeting.platform_specific_id, currentMeeting.id, {
         languages: [newLanguage],
       });
       toast.success("Language updated successfully");
@@ -695,7 +695,7 @@ export default function MeetingDetailPage() {
     // Always refresh transcript/recording artifacts when entering post-meeting flow.
     if ((meetingStatus === "stopping" || meetingStatus === "completed") && meetingPlatform && meetingNativeId) {
       fetchTranscripts(meetingPlatform, meetingNativeId, meetingNumericId);
-      fetchChatMessages(meetingPlatform, meetingNativeId);
+      if (meetingNumericId) fetchChatMessages(meetingPlatform, meetingNativeId, meetingNumericId);
       return;
     }
 
@@ -704,16 +704,16 @@ export default function MeetingDetailPage() {
     // transcripts are invisible after page reload during active meetings.
     if (meetingPlatform && meetingNativeId) {
       fetchTranscripts(meetingPlatform, meetingNativeId, meetingNumericId);
-      fetchChatMessages(meetingPlatform, meetingNativeId);
+      if (meetingNumericId) fetchChatMessages(meetingPlatform, meetingNativeId, meetingNumericId);
     }
   }, [meetingStatus, shouldUseWebSocket, isBrowserSession, meetingPlatform, meetingNativeId, meetingNumericId, fetchTranscripts, fetchChatMessages]);
 
   // Also fetch chat messages for active meetings (WS handles real-time, REST bootstraps)
   useEffect(() => {
-    if (shouldUseWebSocket && meetingPlatform && meetingNativeId) {
-      fetchChatMessages(meetingPlatform, meetingNativeId);
+    if (shouldUseWebSocket && meetingPlatform && meetingNativeId && meetingNumericId) {
+      fetchChatMessages(meetingPlatform, meetingNativeId, meetingNumericId);
     }
-  }, [shouldUseWebSocket, meetingPlatform, meetingNativeId, fetchChatMessages]);
+  }, [shouldUseWebSocket, meetingPlatform, meetingNativeId, meetingNumericId, fetchChatMessages]);
 
   // Recording masters are finalized asynchronously after the bot stops. The
   // status WebSocket can report "completed" before playback_url/audio is ready,
@@ -727,7 +727,7 @@ export default function MeetingDetailPage() {
       if (cancelled) return;
       refreshMeeting(meetingId);
       fetchTranscripts(meetingPlatform, meetingNativeId, meetingNumericId, { silent: true });
-      fetchChatMessages(meetingPlatform, meetingNativeId);
+      if (meetingNumericId) fetchChatMessages(meetingPlatform, meetingNativeId, meetingNumericId);
     };
 
     refreshPostMeetingArtifacts();
@@ -762,7 +762,7 @@ export default function MeetingDetailPage() {
 
     setIsSavingNotes(true);
     try {
-      await updateMeetingData(currentMeeting.platform, currentMeeting.platform_specific_id, {
+      await updateMeetingData(currentMeeting.platform, currentMeeting.platform_specific_id, currentMeeting.id, {
         notes: trimmedNotes,
       });
       setIsEditingNotes(false);
@@ -960,7 +960,7 @@ export default function MeetingDetailPage() {
                   if (e.key === "Enter" && editedTitle.trim()) {
                     setIsSavingTitle(true);
                     try {
-                      await updateMeetingData(currentMeeting.platform, currentMeeting.platform_specific_id, {
+                      await updateMeetingData(currentMeeting.platform, currentMeeting.platform_specific_id, currentMeeting.id, {
                         name: editedTitle.trim(),
                       });
                       setIsEditingTitle(false);
@@ -985,7 +985,7 @@ export default function MeetingDetailPage() {
                     if (!editedTitle.trim()) return;
                     setIsSavingTitle(true);
                     try {
-                      await updateMeetingData(currentMeeting.platform, currentMeeting.platform_specific_id, {
+                      await updateMeetingData(currentMeeting.platform, currentMeeting.platform_specific_id, currentMeeting.id, {
                         name: editedTitle.trim(),
                       });
                       setIsEditingTitle(false);
@@ -1296,7 +1296,7 @@ export default function MeetingDetailPage() {
                       if (e.key === "Enter" && editedTitle.trim()) {
                         setIsSavingTitle(true);
                         try {
-                          await updateMeetingData(currentMeeting.platform, currentMeeting.platform_specific_id, {
+                          await updateMeetingData(currentMeeting.platform, currentMeeting.platform_specific_id, currentMeeting.id, {
                             name: editedTitle.trim(),
                           });
                           setIsEditingTitle(false);
@@ -1320,7 +1320,7 @@ export default function MeetingDetailPage() {
                       if (!editedTitle.trim()) return;
                       setIsSavingTitle(true);
                       try {
-                        await updateMeetingData(currentMeeting.platform, currentMeeting.platform_specific_id, {
+                        await updateMeetingData(currentMeeting.platform, currentMeeting.platform_specific_id, currentMeeting.id, {
                           name: editedTitle.trim(),
                         });
                         setIsEditingTitle(false);

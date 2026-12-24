@@ -11,6 +11,11 @@ import type {
 import { type RawMeeting, mapRawMeeting } from "@/lib/meeting-list";
 import { useAuthStore } from "@/stores/auth-store";
 
+/** Names the one meeting row a call by (platform, native id) is for; a link can hold several. */
+function meetingQuery(meetingId: string): string {
+  return `?meeting_id=${encodeURIComponent(meetingId)}`;
+}
+
 interface TranscribeResult {
   meeting_id: number;
   segments_stored: number;
@@ -263,6 +268,7 @@ export const vexaAPI = {
   async updateMeetingData(
     platform: Platform,
     nativeId: string,
+    meetingId: string,
     data: {
       name?: string;
       notes?: string;
@@ -270,7 +276,7 @@ export const vexaAPI = {
       languages?: string[];
     }
   ): Promise<Meeting> {
-    const response = await fetch(withBasePath(`/api/vexa/meetings/${platform}/${nativeId}`), {
+    const response = await fetch(withBasePath(`/api/vexa/meetings/${platform}/${nativeId}${meetingQuery(meetingId)}`), {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ data }),
@@ -279,8 +285,8 @@ export const vexaAPI = {
     return mapRawMeeting(raw);
   },
 
-  async deleteMeeting(platform: Platform, nativeId: string): Promise<void> {
-    const response = await fetch(withBasePath(`/api/vexa/meetings/${platform}/${nativeId}`), {
+  async deleteMeeting(platform: Platform, nativeId: string, meetingId: string): Promise<void> {
+    const response = await fetch(withBasePath(`/api/vexa/meetings/${platform}/${nativeId}${meetingQuery(meetingId)}`), {
       method: "DELETE",
     });
     if (!response.ok) {
@@ -318,9 +324,10 @@ export const vexaAPI = {
   // Chat messages captured by the bot from the meeting chat
   async getChatMessages(
     platform: Platform,
-    nativeId: string
+    nativeId: string,
+    meetingId: string
   ): Promise<{ messages: Array<{ sender: string; text: string; timestamp: number; is_from_bot: boolean }>; meeting_id: number }> {
-    const response = await fetch(withBasePath(`/api/vexa/bots/${platform}/${nativeId}/chat`));
+    const response = await fetch(withBasePath(`/api/vexa/bots/${platform}/${nativeId}/chat${meetingQuery(meetingId)}`));
     return handleResponse(response);
   },
 

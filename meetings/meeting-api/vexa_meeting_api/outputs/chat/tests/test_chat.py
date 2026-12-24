@@ -362,6 +362,37 @@ def test_get_chat_with_no_chat_is_an_empty_list():
     assert r.json() == {"messages": []}
 
 
+async def test_get_chat_with_meeting_id_reads_that_meeting_not_the_newest_on_the_link():
+    """A link reused for several meetings: the page of an older one reads its own chat."""
+    store = InMemoryTranscriptStore()
+    older = store.seed_meeting(user_id=USER, platform=PLAT, native_meeting_id=NATIVE,
+                               status="completed", created_at="2026-08-02T00:00:00Z")
+    newer = store.seed_meeting(user_id=USER, platform=PLAT, native_meeting_id=NATIVE,
+                               status="completed", created_at="2026-08-03T00:00:00Z")
+    bus = FakeRedisBus(fakeredis.aioredis.FakeRedis())
+    await ingest(store, bus, _message(older, [_chat_segment(1, "Alice", "in the older call")]))
+    await ingest(store, bus, _message(newer, [_chat_segment(2, "Bob", "in the newer call")]))
+    client = _collector(store)
+
+    r_old = client.get(f"/bots/{PLAT}/{NATIVE}/chat?meeting_id={older}", headers=H)
+    r_new = client.get(f"/bots/{PLAT}/{NATIVE}/chat", headers=H)
+
+    assert r_old.status_code == 200, r_old.text
+    assert [m["text"] for m in r_old.json()["messages"]] == ["in the older call"]
+    assert [m["text"] for m in r_new.json()["messages"]] == ["in the newer call"]
+
+
+def test_get_chat_with_a_meeting_id_not_the_callers_on_this_link_is_404():
+    store = InMemoryTranscriptStore()
+    store.seed_meeting(user_id=USER, platform=PLAT, native_meeting_id=NATIVE)
+    theirs = store.seed_meeting(user_id=8, platform=PLAT, native_meeting_id=NATIVE)
+    elsewhere = store.seed_meeting(user_id=USER, platform=PLAT, native_meeting_id="xyz-abcd-efg")
+    client = _collector(store)
+
+    assert client.get(f"/bots/{PLAT}/{NATIVE}/chat?meeting_id={theirs}", headers=H).status_code == 404
+    assert client.get(f"/bots/{PLAT}/{NATIVE}/chat?meeting_id={elsewhere}", headers=H).status_code == 404
+
+
 # ── ingest → va:meeting:{id}:chat (the ws.v1 ChatMessage producer) ──────────────────────────────
 
 
