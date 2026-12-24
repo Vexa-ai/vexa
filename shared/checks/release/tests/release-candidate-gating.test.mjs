@@ -336,7 +336,7 @@ test("stable-tag aliasing still proves the packet map before any tag moves", () 
   // release-images' alias-candidate job is the other place a candidate becomes a stable tag.
   // It must keep refusing on any drift from the committed map.
   assert.match(imagesYaml, /node shared\/checks\/release\/candidate-image-map\.mjs check "\$MAP" "\$VERSION"/);
-  assert.match(imagesYaml, /refusing to overwrite \$stable at \$stable_digest \(packet pins \$digest\)/);
+  assert.match(imagesYaml, /version-tag\.mjs --version "\$VERSION" --digest "\$digest" "\$image"/);
   assert.match(imagesYaml, /readback \$readback != witnessed \$digest/);
   assert.match(imagesYaml, /if: needs\.preflight\.outputs\.reuse_candidate == 'true'/);
 });

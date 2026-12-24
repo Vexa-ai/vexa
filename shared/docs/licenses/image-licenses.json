@@ -57,12 +57,6 @@
       "reason": "Search endpoint the operator pulls DIRECTLY from SearXNG's own registry, unmodified and pinned by digest \u2014 it is not redistributed inside any vexaai/* artifact, so no AGPL source-offer obligation attaches to Vexa's Apache-2.0 images; the obligation rests with the upstream image the operator runs. OFF by default behind the `search` compose profile; it answers WebSearch for the openai-agent harness through VEXA_SEARCH_URL, which accepts any endpoint of that shape. A deliberate, reviewed sidecar allowance (ADR-0004). Not a bundled component, and not a Helm chart component."
     },
     {
-      "name": "litellm/litellm",
-      "license": "MIT",
-      "disposition": "sidecar",
-      "note": "The llm-shim: the Anthropic /v1/messages front door for a deployment running its own OpenAI-dialect model server (meetings/shared/deploy/compose/llm-shim/README.md). OFF by default, behind the `llm-shim` compose profile, and operator-pulled from LiteLLM's own registry \u2014 never redistributed inside a vexaai/* artifact. LiteLLM's LICENSE is MIT with one carve-out: content under `enterprise/` is governed by `enterprise/LICENSE`. We pin, run and vouch for the image as published; we bundle no part of it."
-    },
-    {
       "name": "python",
       "license": "PSF-2.0",
       "disposition": "base-image",

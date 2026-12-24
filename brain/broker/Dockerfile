@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1.27@sha256:4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e
 # credential-broker — the Connections credential broker (credential-broker.v1, ADR-0040).
 # Build context: this directory (pyproject.toml + uv.lock + vexa_broker/). The signer it verifies with is
 # vendored into vexa_broker/ (gate:fact-parity holds it to the contract's canonical copy), so nothing
