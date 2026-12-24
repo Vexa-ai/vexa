@@ -18,7 +18,7 @@ async function deliver(email: string, link: string): Promise<void> {
   }
   const refusal = account.success ? null : await registrationRefusal(email);
   if (refusal) {
-    console.warn(`Sign-in link not sent to ${email}: ${refusal.message}`);
+    console.warn(`Sign-in link not sent: ${refusal.message}`);
     return;
   }
   await sendMagicLinkEmail(email, link);
@@ -27,7 +27,9 @@ async function deliver(email: string, link: string): Promise<void> {
 /** Start one delivery and return at once. */
 export function startDelivery(email: string, link: string): void {
   const work = deliver(email, link)
-    .catch((error: Error) => console.error("Sign-in link not sent:", error.message))
+    // A relay's refusal can quote the recipient, so its words are not logged: only its code.
+    .catch((error: Error & { code?: string; responseCode?: number }) =>
+      console.error("Sign-in link not sent:", error.code ?? error.name, error.responseCode ?? ""))
     .finally(() => running.delete(work));
   running.add(work);
 }

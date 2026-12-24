@@ -136,7 +136,7 @@ export const authOptions: NextAuthOptions = {
             const refusal = await registrationRefusal(user.email);
 
             if (refusal) {
-              console.error(`[NextAuth] Registration blocked for ${user.email}: ${refusal.message}`);
+              console.error(`[NextAuth] ${account.provider} registration refused: ${refusal.message}`);
               return false; // Prevent sign-in
             }
 
@@ -147,14 +147,14 @@ export const authOptions: NextAuthOptions = {
             });
 
             if (!createResult.success || !createResult.data) {
-              console.error(`[NextAuth] Failed to create user for ${user.email}:`, createResult.error);
+              console.error(`[NextAuth] ${account.provider} sign-in could not create the account:`, createResult.error?.code, createResult.error?.message);
               return false;
             }
 
             vexaUser = createResult.data;
             isNewUser = true;
           } else {
-            console.error(`[NextAuth] Error finding user for ${user.email}:`, findResult.error);
+            console.error(`[NextAuth] ${account.provider} sign-in could not look up the account:`, findResult.error?.code, findResult.error?.message);
             return false;
           }
 
@@ -169,7 +169,7 @@ export const authOptions: NextAuthOptions = {
           const tokenResult = await createUserToken(vexaUser.id);
 
           if (!tokenResult.success || !tokenResult.data) {
-            console.error(`[NextAuth] Failed to create token for ${user.email}:`, tokenResult.error);
+            console.error(`[NextAuth] ${account.provider} sign-in could not make a key:`, tokenResult.error?.code, tokenResult.error?.message);
             return false;
           }
 
@@ -192,7 +192,7 @@ export const authOptions: NextAuthOptions = {
 
           return true;
         } catch (error) {
-          console.error(`[NextAuth] Unexpected error during sign-in for ${user.email}:`, error);
+          console.error(`[NextAuth] ${account.provider} sign-in failed:`, error);
           return false;
         }
       }
