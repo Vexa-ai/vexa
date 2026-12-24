@@ -1,6 +1,8 @@
 # discord-bot — the Discord platform lane (#875)
 
-A first-party meeting-bot kind, alongside the TS `bot` (google_meet/zoom/teams/jitsi): joins a Discord voice channel, receives **each speaker as a separate audio stream** (Discord's own per-user RTP — native diarization, no clustering needed), transcribes every utterance on Vexa's Whisper worker, and speaks the same sealed contracts every other meeting-bot kind speaks.
+**Community-contributed: written by a contributor, off until you turn it on.**
+
+A meeting-bot kind of its own, alongside the TS `bot` (google_meet/zoom/teams/jitsi): joins a Discord voice channel, receives **each speaker as a separate audio stream** (Discord's own per-user RTP — native diarization, no clustering needed), transcribes every utterance on Vexa's Whisper worker, and speaks the same sealed contracts every other meeting-bot kind speaks.
 
 Python, not TypeScript, because the hard part is protocol work the rest of the tree has no code for: since March 2026 Discord enforces **E2EE on all voice via the DAVE protocol** (MLS/RFC-9420 group keys, per-sender frame decryption). This service ports the proven, pure-Python DAVE **receive** path from [rennf93/discord-vexa-bridge](https://github.com/rennf93/discord-vexa-bridge) (voice-gateway handshake, MLS group join, per-sender decrypt via the `dave.py` binding) under a written Apache-2.0 license grant from its author for this in-tree contribution — see the per-file provenance headers under `dave_voice/`.
 

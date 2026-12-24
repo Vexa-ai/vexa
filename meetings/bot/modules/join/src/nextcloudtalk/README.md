@@ -1,5 +1,7 @@
 # join/src/nextcloudtalk — Nextcloud Talk join flow
 
+Community-contributed: written by a contributor, off until you turn it on.
+
 The bot joins as a signed-in Nextcloud user: Talk has no guest path into a private room. The
 runtime gives every Talk bot one deployment account (`NEXTCLOUD_BOT_USER`, `NEXTCLOUD_BOT_PASSWORD`
 as an app password) and the hosts it may use (`VEXA_NEXTCLOUD_HOSTS`, https only). Any holder of a

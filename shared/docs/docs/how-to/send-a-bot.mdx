@@ -109,7 +109,7 @@ The only thing that changes between platforms is the `platform` value.
     Vexa and the room is embedded from another host, add its exact name to `VEXA_MEETING_HOST_ALLOW`.
   </Tab>
   <Tab title="Nextcloud Talk">
-    Self-hosted only, off by default. Every Talk bot signs in as one Nextcloud user that you configure on the deployment:
+    **Community-contributed: written by a contributor, off until you turn it on.** Self-hosted only. Every Talk bot signs in as one Nextcloud user that you configure on the deployment:
     `NEXTCLOUD_BOT_USER` + `NEXTCLOUD_BOT_PASSWORD` (an app password) on the runtime, and
     `VEXA_NEXTCLOUD_HOSTS` on the runtime, meeting-api and MCP (compose; on helm set them through
     `extraEnv`, the password as `valueFrom.secretKeyRef`). `NEXTCLOUD_TALK_USERS` on meeting-api names who may send it (user ids, or `*`):
@@ -126,6 +126,7 @@ The only thing that changes between platforms is the `platform` value.
 </Tabs>
 
 A Discord voice channel needs some setup first: see [Discord voice channels](/how-to/discord).
+Community-contributed: written by a contributor, off until you turn it on.
 
 `native_meeting_id` is the id **inside** the join URL (e.g. `abc-defg-hij` for Meet, the room name for
 Jitsi, the room token for Nextcloud Talk), not the whole URL.

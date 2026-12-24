@@ -682,7 +682,8 @@ published; what is left of them is listed here.
   key" on every screen and an empty meetings list. Signing in again restores access.
 
 - **Discord voice channels (#875, #1147).** A bot of its own joins a Discord voice channel and transcribes
-  every speaker by name. Off by default: the operator gives it a Discord login and names who may send it
+  every speaker by name. Community-contributed: written by a contributor, off until you turn it on.
+  The operator gives it a Discord login and names who may send it
   (`DISCORD_BOT_IMAGE`, `DISCORD_TOKEN`, `DISCORD_USERS`). See [Discord voice channels](/how-to/discord).
 
 - **A bot can play your own audio in the meeting (#514).** `POST /bots/{platform}/{native_meeting_id}/speak`
@@ -1603,7 +1604,8 @@ report carries only seconds, never audio or words.
 
 - **Nextcloud Talk: send a bot into a Talk call (`platform: nextcloud_talk`) (#2087).** The bot signs
   in as one deployment-configured Nextcloud user, on `VEXA_NEXTCLOUD_HOSTS` only, and names each
-  speaker from their own audio stream. Off until the operator sets it up and names who may send it
+  speaker from their own audio stream. Community-contributed: written by a contributor, off until you turn it on.
+  The operator sets it up and names who may send it
   (`NEXTCLOUD_TALK_USERS`). See [Send a bot](/how-to/send-a-bot).
 
 - **A finished meeting with a recording and no text can be transcribed from the dashboard (#2089).** The

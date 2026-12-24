@@ -35,11 +35,11 @@ Pass one of these as `platform`:
 | Microsoft Teams | `teams` |
 | Jitsi Meet | `jitsi` * |
 | Nextcloud Talk | `nextcloud_talk` † |
-| Discord voice channel | `discord` (off until [set up](/how-to/discord)) |
+| Discord voice channel | `discord` ‡ |
 | Voice note (no meeting) | `voice_note` |
 | Call (a LiveKit room on this deployment) | `vexa_call` |
 
-The bot joins like any participant — no plugins, no host configuration (except Nextcloud Talk, †, and Discord).
+The bot joins like any participant — no plugins, no host configuration (except Nextcloud Talk, †, and Discord, ‡).
 
 A **`voice_note`** joins nothing: `POST /bots {"platform": "voice_note"}` (no `meeting_url`,
 `passcode` or `teams_base_host`; `native_meeting_id` is minted as `vn-…` when omitted; optional
@@ -64,8 +64,10 @@ production. On Jitsi the bot joins and records audio, but transcripts are not ye
 docker-jitsi-meet where the speaker binder matched **0 of 122** frames and the meeting completed
 with 0 transcript segments. Track [#570](https://github.com/Vexa-ai/vexa/issues/570).
 
-† **Nextcloud Talk is validated live on one self-hosted Nextcloud (Talk with the high-performance
-backend).** It needs deployment configuration: see [Send a bot](/how-to/send-a-bot).
+† **Community-contributed: written by a contributor, off until you turn it on.** Nextcloud Talk is validated live on one self-hosted Nextcloud (Talk with
+the high-performance backend). It needs deployment configuration: see [Send a bot](/how-to/send-a-bot).
+
+‡ **Community-contributed: written by a contributor, off until you turn it on.** See [Discord voice channels](/how-to/discord).
 
 For `teams`, a meeting is addressed either by its **numeric meeting ID** (10–17 digits, the one
 Teams prints beside a passcode) or by its full `…/l/meetup-join/19:meeting_…@thread.v2/0?context=…`

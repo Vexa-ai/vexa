@@ -49,8 +49,8 @@ grep -hE '^DB_PASSWORD=(postgres)?[[:space:]]*$' deploy/compose/.env && echo "ol
 ## What is new
 
 - **Dashboard** at port 13000 on Compose. It takes the place of the terminal as the web page people sign in to.
-- **More platforms**: Nextcloud Talk and [Discord voice channels](/how-to/discord) are off until you name who may
-  use them (`NEXTCLOUD_TALK_USERS`, `DISCORD_USERS`).
+- **More platforms**: Nextcloud Talk and [Discord voice channels](/how-to/discord). Both are community-contributed:
+  written by a contributor, off until you name who may use them (`NEXTCLOUD_TALK_USERS`, `DISCORD_USERS`).
 - **Speak**: a bot can say a text in the meeting, with a speech service you name (`TTS_SERVICE_URL`), or play
   [audio you send](/interactive-bots#speak), without one.
 - **A word to the room**: on Google Meet and Jitsi the bot can [announce itself in the chat and leave when somebody writes a stop

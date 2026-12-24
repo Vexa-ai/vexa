@@ -158,6 +158,13 @@ test("the page says how each kind of ability is turned on, and marks the experim
     assert.ok(page.includes(cell), `${cell} not on the page`);
 });
 
+test("a community ability is marked on the page, and must be off until it is turned on", () => {
+  assert.match(renderPage([{ ...ROW, community: true }]), /\| Wait longer in the waiting room \(\*community-contributed\*\) \|/);
+  assert.deepEqual(errorsOf([{ ...ROW, community: true }]), []);
+  red([{ ...ROW, community: "yes" }], /community is true, or left out/);
+  for (const on of ["always", "default"]) red([{ ...ROW, on, community: true }], /a community ability must be opt-in/);
+});
+
 test("this repository: every row holds, and the page and README are fresh", () => {
   const { errs, rows } = checkCapabilities(REPO);
   assert.deepEqual(errs, []);

@@ -49,6 +49,8 @@ const ON = ["always", "default", "opt-in"];
 const STATUS = ["works", "experimental"];
 const NO_TEST = "no test";
 const FIELDS = ["id", "area", "name", "platforms", "on", "setting", "status", "code", "test", "docs"];
+/** `"community": true` marks an ability written by a contributor; every other row leaves the field out. */
+const OPTIONAL = ["community"];
 
 /** The words of a setting that the code must name: `VEXA_FEATURES: calls` is two of them. */
 const settingWords = (setting) => setting.split(": ");
@@ -73,12 +75,14 @@ function rowErrors(root, row, at) {
   const errs = [];
   const oneOf = (field, list) => { if (!list.includes(row[field])) errs.push(`${at}: ${field} is ${JSON.stringify(row[field])}, not one of ${list.join(", ")}`); };
   for (const f of FIELDS) if (!(f in row)) errs.push(`${at}: ${f} is missing`);
-  for (const f of Object.keys(row)) if (!FIELDS.includes(f)) errs.push(`${at}: unknown field ${f}`);
+  for (const f of Object.keys(row)) if (![...FIELDS, ...OPTIONAL].includes(f)) errs.push(`${at}: unknown field ${f}`);
   if (typeof row.id !== "string" || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(row.id)) errs.push(`${at}: id must be lower-case words joined by "-"`);
   if (typeof row.name !== "string" || !row.name.trim() || /[|<>{}\n]/.test(row.name)) errs.push(`${at}: name must be one plain line`);
   oneOf("area", Object.keys(AREAS));
   oneOf("on", ON);
   oneOf("status", STATUS);
+  if ("community" in row && row.community !== true) errs.push(`${at}: community is true, or left out`);
+  if (row.community && row.on !== "opt-in") errs.push(`${at}: a community ability must be opt-in`);
   if (!Array.isArray(row.platforms)) errs.push(`${at}: platforms must be a list (empty when the ability is not tied to one)`);
   else for (const p of row.platforms) if (!PLATFORMS.includes(p)) errs.push(`${at}: platform ${JSON.stringify(p)} is not one of ${PLATFORMS.join(", ")}`);
   if (row.setting !== null && (typeof row.setting !== "string" || !settingWords(row.setting).every((w) => /^[\w.-]+$/.test(w)))) errs.push(`${at}: setting must be a name, "NAME: value", or null`);
@@ -131,6 +135,7 @@ export function renderPage(rows) {
     "",
     "Abilities marked *experimental* are in the code and can be tried, but are not yet proven in everyday use.",
     "Those marked *no test* have no automatic test of their own.",
+    "Those marked *community-contributed* were written by a contributor and are off until you turn them on.",
     "",
   ];
   for (const [area, title] of Object.entries(AREAS)) {
@@ -139,7 +144,7 @@ export function renderPage(rows) {
     out.push(`## ${title}`, "", "| What | Where | On? | Guide |", "|---|---|---|---|");
     for (const r of mine) {
       const guide = r.docs ? `[Guide](/${r.docs.slice(DOCS_ROOT.length, -".mdx".length)})` : "";
-      const marks = [r.status === "experimental" && "*experimental*", r.test === NO_TEST && "*no test*"].filter(Boolean);
+      const marks = [r.community && "*community-contributed*", r.status === "experimental" && "*experimental*", r.test === NO_TEST && "*no test*"].filter(Boolean);
       out.push(`| ${r.name}${marks.length ? ` (${marks.join(", ")})` : ""} | ${r.platforms.join(", ")} | ${howOn(r)} | ${guide} |`);
     }
     out.push("");

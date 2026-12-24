@@ -70,7 +70,7 @@ internals, never another domain (`gate:isolation`, `gate:graph`). Services are `
 |---|---|---|
 | [bot](bot/) | the meeting worker (TS): joins one meeting, captures, transcribes, then exits | spawned by the runtime kernel from an `invocation.v1` config |
 | [meeting-api](meeting-api/) | the control plane (Python): bot lifecycle, transcript collector, meeting and transcript reads | `POST /bots` → runtime kernel |
-| [discord-bot](discord-bot/) | the meeting worker for Discord voice channels (Python): each speaker's own audio stream, the same contracts | spawned by the runtime kernel from an `invocation.v1` config |
+| [discord-bot](discord-bot/) | the meeting worker for Discord voice channels (Python), community-contributed and off until you turn it on: each speaker's own audio stream, the same contracts | spawned by the runtime kernel from an `invocation.v1` config |
 | [credential-broker](credential-broker/) | holds the credentials a person connects and the bots' saved sign-ins, and uses them without returning them | called by meeting-api over `credential-broker.v1` |
 | [desktop](desktop/) | the all-in-one local host (TS) for the browser extension | ingest WS → `gmeet-pipeline` or `mixed-pipeline` → STT → `/transcripts`, one process |
 | [transcription](transcription/) | the speech-to-text worker (faster-whisper, OpenAI audio API) | deployed on its own (`meetings/transcription/deploy`), reached over `TRANSCRIPTION_SERVICE_URL` |
