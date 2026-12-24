@@ -92,3 +92,35 @@ def test_identical_setup_does_not_invalidate_approved_application(signed, connec
     broker.sql("UPDATE connections SET oauth_app_version=7 WHERE id=?", (cid,))
     assert signed("agent", "POST", f"/api/connections/{cid}/prepare", {"setup": SPEC}).status_code == 200
     assert broker.sql("SELECT oauth_app_version FROM connections WHERE id=?", (cid,), one=True)["oauth_app_version"] == 7
+
+
+def _answer(status, body):
+    conn = MagicMock()
+    conn.getresponse.return_value.status = status
+    conn.getresponse.return_value.read.return_value = body
+    return conn
+
+
+def _exchange(conn, **kw):
+    with patch.object(secret_service, "public_addresses", return_value=["93.184.216.34"]), \
+            patch.object(secret_service, "PinnedHTTPS", return_value=conn):
+        return service_oauth.exchange(SPEC, {"client_id": "id", "client_secret": "private"}, **kw)
+
+
+def test_a_revoked_refresh_token_asks_for_a_reconnect():
+    from credential_broker.reasons import refusal_reason
+    with pytest.raises(secret_service.ServiceError) as e:
+        _exchange(_answer(400, b'{"error": "invalid_grant", "error_description": "Token revoked"}'), refresh="old")
+    assert refusal_reason(str(e.value)) == "reconnect_required"
+
+
+@pytest.mark.parametrize("body,kw", [
+    (b'{"error": "invalid_client"}', {"refresh": "old"}),
+    (b'not json', {"refresh": "old"}),
+    (b'{"error": "invalid_grant"}', {"code": "CODE", "verifier": "v", "redirect": "https://x/cb"}),
+])
+def test_other_token_refusals_keep_the_credentials_sentence(body, kw):
+    from credential_broker.reasons import refusal_reason
+    with pytest.raises(secret_service.ServiceError) as e:
+        _exchange(_answer(400, body), **kw)
+    assert str(e.value).startswith("OAuth exchange failed") and refusal_reason(str(e.value)) == "provider_error"

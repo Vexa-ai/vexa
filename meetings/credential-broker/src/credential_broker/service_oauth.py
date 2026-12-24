@@ -22,7 +22,11 @@ def exchange(spec, app, *, code=None, verifier=None, redirect=None, refresh=None
         response=conn.getresponse()
         if response.status==429 or response.status>=500:
             raise UpstreamFault('service','rate_limited' if response.status==429 else 'bad_answer','OAuth token endpoint is unavailable; try again later')
-        if response.status!=200:raise transport.ServiceError('OAuth exchange failed; check application credentials, registered redirect and consent')
+        if response.status!=200:
+            # RFC 6749 5.2: invalid_grant on a refresh is a refresh token the provider no longer
+            # accepts (revoked or expired). Only a new consent replaces it.
+            if refresh and _error_code(response)=='invalid_grant':raise transport.ServiceError('Authorization expired; reconnect')
+            raise transport.ServiceError('OAuth exchange failed; check application credentials, registered redirect and consent')
         raw=response.read(65537)
         if len(raw)>65536:raise transport.ServiceError('OAuth response too large')
         result=json.loads(raw)
@@ -38,6 +42,15 @@ def exchange(spec, app, *, code=None, verifier=None, redirect=None, refresh=None
     except (http.client.HTTPException,ValueError,TypeError,KeyError):
         raise UpstreamFault('service','bad_answer','OAuth token endpoint answered with an unusable response; try again later') from None
     finally:conn.close()
+
+
+def _error_code(response):
+    """The `error` field of a token endpoint's refusal, or None when the body is not one."""
+    try:
+        body=json.loads(response.read(65536))
+    except (OSError,http.client.HTTPException,ValueError,TypeError):
+        return None
+    return body.get('error') if isinstance(body,dict) else None
 
 
 def authorize(spec, app, redirect, state, challenge):
