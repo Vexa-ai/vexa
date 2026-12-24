@@ -7,7 +7,7 @@
  * fraction of one.
  *
  * It fits a test whose work is done in this process, a server on the loopback address included. It does not fit
- * one that waits for a child process, a worker or the disk: their work takes no turns here.
+ * one that waits for a child process (a browser is one), a worker or the disk: their work takes no turns here.
  */
 const turn = globalThis.setImmediate;
 const RealDate = globalThis.Date;

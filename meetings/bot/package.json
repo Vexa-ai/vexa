@@ -9,7 +9,7 @@
     "build": "tsc && node build-browser-utils.mjs",
     "build:browser-utils": "node build-browser-utils.mjs",
     "start": "tsx src/index.ts",
-    "test": "node scripts/run-tests.mjs src mock side_processes",
+    "test": "node scripts/run-tests.mjs src mock side_processes scripts",
     "replay": "tsx src/transcription/tests/replay.test.ts",
     "bot-hot": "tsx scripts/bot-hot.ts",
     "check:isolation": "node scripts/check-isolation.js",

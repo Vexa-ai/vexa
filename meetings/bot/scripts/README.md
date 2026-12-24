@@ -15,4 +15,4 @@ composition root (`index.ts`). Run by the gate as `node scripts/check-isolation.
 
 [`test-clock.mjs`](test-clock.mjs) — the clock of a test that waits. Imported first, it makes one turn of the
 event loop one millisecond, so the result does not depend on how busy the machine is. A test that waits for a
-child process or the disk keeps real time.
+child process, a browser or the disk keeps real time; [its test](tests/test-clock.test.mjs) refuses one that does both.
