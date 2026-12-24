@@ -15,7 +15,8 @@ from vexa_meeting_api.bots.spawn.ports import MeetingRepo
 from vexa_meeting_api.machinery.infra.declared_settings import START_REFUSING_KINDS, cached_probe_verdict
 from vexa_meeting_api.machinery.infra.logs import log_event
 
-# The same as the probe's own ttl. An older verdict says nothing: it may predate the operator's fix.
+# An older verdict that the start would pass says nothing. A start-refusing one stands until a newer check
+# replaces it: while it stands, /health checks again within three minutes.
 STT_VERDICT_MAX_AGE_S = 60.0
 
 

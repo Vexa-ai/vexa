@@ -255,13 +255,17 @@ class SettingsCheck:
 
         A pure cache READ — it never issues a request, so a REQUEST path may consult it (boot preflight
         seeds the cache, ``/health`` refreshes it; probe I/O stays on those two paths). ``max_age_s``
-        bounds staleness: an older entry reads as None. None means "no verdict" and must never be
-        treated as a failure — an unprobed capability is not a broken one."""
+        bounds staleness: an older entry reads as None, but for a configuration fault. That stands until a
+        newer check replaces it, which ``/health`` runs within ``FAULT_RECHECK_S`` while a fault stands, and at most
+        for the probe's declared life. None means "no verdict" and must never be treated as a failure — an
+        unprobed capability is not a broken one."""
         hit = self._probes.get(name)
         if hit is None:
             return None
-        if max_age_s is not None and (time.monotonic() - hit["at"]) > max_age_s:
-            return None
+        age = time.monotonic() - hit["at"]
+        if max_age_s is not None and age > max_age_s:
+            if not _a_fault(hit) or age >= hit.get("life", 0):
+                return None
         return hit["result"]
 
     def capability_health(self, env: Optional[Mapping[str, str]] = None, force_probe: bool = False) -> dict:
@@ -289,7 +293,7 @@ class SettingsCheck:
         self._probes.clear()
 
     def _probed(self, name: str, spec: dict, env: Mapping[str, str], force: bool = False) -> dict:
-        ttl = float(spec.get("ttl_s") or 60)
+        life = ttl = float(spec.get("ttl_s") or 60)
         http = spec.get("http") or {}
         refresh = http.get("model_refresh")
         hit = self._probes.get(name)
@@ -307,6 +311,9 @@ class SettingsCheck:
             ttl = min(ttl, 60)
             spec = {**spec, "timeout_s": min(float(spec.get("timeout_s") or 2), 3),
                     "http": {**http, "discover_model": model}}
+        # A configuration fault is checked again within three minutes, so one that is over stops refusing starts.
+        if _a_fault(hit):
+            ttl = min(ttl, FAULT_RECHECK_S)
         now = time.monotonic()
         if not force and hit is not None and (now - hit["at"]) < ttl:
             return hit["result"]
@@ -319,8 +326,18 @@ class SettingsCheck:
             redirect = None
         elif redirect and result.get("kind") not in CONFIG_FAULT_KINDS:
             result = redirect
-        self._probes[name] = {"at": now, "result": result, "redirect": redirect}
+        self._probes[name] = {"at": now, "result": result, "redirect": redirect, "life": life}
         return result
+
+
+#: How soon a cached configuration fault is checked again: a fault that is over stops refusing starts this
+#: long after it ends, and a rejected key is sent to the provider at most this often.
+FAULT_RECHECK_S = 180.0
+
+
+def _a_fault(hit: Optional[dict]) -> bool:
+    result = (hit or {}).get("result") or {}
+    return result.get("kind") in CONFIG_FAULT_KINDS and not result.get("ok")
 
 
 def _audio_found_a_fault(hit: Optional[dict]) -> bool:

@@ -105,6 +105,44 @@ def test_a_refused_live_check_lowers_the_capability(tmp_path, endpoint, status, 
     assert settings.cached_probe_verdict("stt")["kind"] == kind
 
 
+def _with_ttl(ttl_s):
+    stt = DECLARATION["capabilities"]["stt"]
+    return {**DECLARATION, "capabilities": {"stt": {**stt, "probe": {**stt["probe"], "ttl_s": ttl_s}}}}
+
+
+def test_a_config_fault_stands_for_its_probe_life_and_an_ok_only_for_max_age(tmp_path, endpoint):
+    endpoint.status = 402
+    settings = check(tmp_path, _with_ttl(900))
+    env = {**SET, "STT_URL": endpoint.url, "STT_KEY": "k"}
+    settings.preflight(env)
+    settings._probes["stt"]["at"] -= 120
+    assert settings.cached_probe_verdict("stt", max_age_s=60)["kind"] == "exhausted"
+    settings._probes["stt"]["at"] -= 900
+    assert settings.cached_probe_verdict("stt", max_age_s=60) is None
+
+    endpoint.status = 200
+    settings.forget_probes()
+    settings.preflight(env)
+    assert settings.cached_probe_verdict("stt", max_age_s=60)["ok"] is True
+    settings._probes["stt"]["at"] -= 120
+    assert settings.cached_probe_verdict("stt", max_age_s=60) is None
+
+
+def test_a_fault_that_is_over_is_cleared_by_the_next_health_check_within_three_minutes(tmp_path, endpoint):
+    endpoint.status = 402
+    settings = check(tmp_path, _with_ttl(900))
+    env = {**SET, "STT_URL": endpoint.url, "STT_KEY": "k"}
+    settings.preflight(env)
+    endpoint.status = 200
+    settings._probes["stt"]["at"] -= 170
+    settings.capability_health(env)
+    assert settings.cached_probe_verdict("stt", max_age_s=60)["kind"] == "exhausted"
+    assert len(endpoint.asked) == 1
+    settings._probes["stt"]["at"] -= 11
+    assert settings.capability_health(env)["stt"]["state"] == CONFIGURED
+    assert settings.cached_probe_verdict("stt", max_age_s=60)["ok"] is True
+
+
 def test_the_live_check_sends_real_audio_once_and_remembers_the_answer(tmp_path, endpoint):
     settings = check(tmp_path)
     env = {**SET, "STT_URL": endpoint.url, "STT_KEY": "k"}
