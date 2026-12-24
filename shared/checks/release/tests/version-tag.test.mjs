@@ -85,6 +85,10 @@ test("the workflow asks before each way it has of setting a version tag", () => 
   assert.doesNotMatch(alias, /2>\/dev\/null/, "a failed read is not an absent tag");
 });
 
-test("no layer comes from an image that was published before", () => {
-  assert.doesNotMatch(code, /cache-from[ :="]+(type=registry|vexaai\/)/);
+test("the workflow reads no cache that another run could have written", () => {
+  assert.doesNotMatch(code, /cache-(from|to)|type=gha|actions\/cache|\bcache: (pnpm|npm|yarn|pip)|enable-cache: true/);
+  for (const [action, off] of [["setup-buildx-action", "cache-binary: false"], ["setup-qemu-action", "cache-image: false"]]) {
+    const steps = code.split(/\n      - /).filter((s) => s.includes(`docker/${action}@`));
+    assert.ok(steps.length > 0 && steps.every((s) => s.includes(off)), `${action} without ${off}`);
+  }
 });

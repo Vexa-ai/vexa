@@ -401,6 +401,15 @@ test("image-licenses RED: a package installed beside the lock, or an old uv, red
   assert.match(r.out, /meetings\/identity\/Dockerfile: uv==0\.9\.22 is older than 0\.11\.15/);
 });
 
+test("image-licenses: hashes that stand in the tree hold an install beside the lock, fetched ones do not", () => {
+  const install = (args) => withEdited(ADMIN_DF, /^RUN pip install --no-cache-dir uv==[\d.]+$/m,
+    (line) => `${line} && uv pip install --system --require-hashes ${args}`, () => runGate("image-licenses"));
+  assert.equal(install("certifi==2026.11.20 --constraint=/tmp/hashes.txt").green, true);
+  for (const args of ["-r https://example.com/r.txt", "--requirement=https://example.com/r.txt", "certifi==2026.11.20 -c https://example.com/c.txt", "-r $FILE"]) {
+    assert.match(install(args).out, /meetings\/identity\/Dockerfile: installs .* beside the lock/, args);
+  }
+});
+
 test("image-licenses RED: a Dockerfile's syntax line that is not pinned by digest reds", () => {
   const r = withEdited(ADMIN_DF, /^# syntax=.*$/m, "# syntax=docker/dockerfile:1", () => runGate("image-licenses"));
   assert.equal(r.green, false);

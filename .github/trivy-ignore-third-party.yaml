@@ -118,7 +118,7 @@ vulnerabilities:
       - "pkg:deb/ubuntu/gpg@2.4.4-2ubuntu17.3?arch=amd64&distro=ubuntu-24.04"
       - "pkg:deb/ubuntu/gpgconf@2.4.4-2ubuntu17.3?arch=amd64&distro=ubuntu-24.04"
       - "pkg:deb/ubuntu/gpgv@2.4.4-2ubuntu17.3?arch=amd64&distro=ubuntu-24.04"
-    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). In GnuPG reading crafted armoured data. Our images take the publisher's fix before they check the signature of the AWS CLI. One use comes before the fix: apt checks the signature of the archive's package lists, fetched over http, with this version, once while an image is made. It needs someone who can change the traffic of the machine that makes the image. Clears with: a rebuild by the publisher."
+    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). In GnuPG reading crafted armoured data. Our images take the publisher's fix before they check the signature of the AWS CLI. One use comes before the fix: apt checks the signature of the archive's package lists with this version, once while an image is made. The lists come over https, so crafted data would have to come from the archive itself. Clears with: a rebuild by the publisher."
     expired_at: 2027-01-22
   - id: CVE-2025-68973
     purls:
@@ -134,7 +134,7 @@ vulnerabilities:
       - "pkg:deb/ubuntu/gpgconf@2.2.27-3ubuntu2.1?arch=amd64&distro=ubuntu-22.04"
       - "pkg:deb/ubuntu/gpgsm@2.2.27-3ubuntu2.1?arch=amd64&distro=ubuntu-22.04"
       - "pkg:deb/ubuntu/gpgv@2.2.27-3ubuntu2.1?arch=amd64&distro=ubuntu-22.04"
-    statement: "nvidia/cuda:12.3.2-cudnn9-runtime-ubuntu22.04 (base of the GPU transcription image the operator makes). In GnuPG reading crafted armoured data. Our images take the publisher's fix before they check the signature of the AWS CLI. One use comes before the fix: apt checks the signature of the archive's package lists, fetched over http, with this version, once while an image is made. It needs someone who can change the traffic of the machine that makes the image. Clears with: a rebuild by the publisher."
+    statement: "nvidia/cuda:12.3.2-cudnn9-runtime-ubuntu22.04 (base of the GPU transcription image the operator makes). In GnuPG reading crafted armoured data. The image we make from it checks no signature of its own. apt does: with this version it checks the signature of the archive's package lists once, before our image takes the fix. The lists come over https, so crafted data would have to come from the archive itself. Clears with: a rebuild by the publisher."
     expired_at: 2027-01-22
   - id: CVE-2026-0994
     purls:

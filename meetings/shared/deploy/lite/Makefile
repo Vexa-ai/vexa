@@ -373,17 +373,19 @@ down:
 ## stt-smoke — prove the local STT actually transcribes: synthesize speech, POST it as the client
 ## does (model=whisper-1, verbose_json), and assert non-empty text. The machine check that the
 ## witness box will transcribe BEFORE a human is asked to speak (validation ladder: machine first).
-## Requires LOCAL_STT to be up (HOST_STT_PORT published). Uses containers for espeak/ffmpeg — no
+## Requires LOCAL_STT to be up (HOST_STT_PORT published). Uses a container for espeak — no
 ## host tools needed.
+SPEECH_IMAGE ?= python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
 stt-smoke:
 	@set -e; \
 	echo "Synthesizing test speech + transcribing via local STT (:$(HOST_STT_PORT), model=whisper-1)..."; \
-	docker run --rm -v /tmp:/out --entrypoint sh $(WHISPER_IMAGE) -c 'exit 0' 2>/dev/null || true; \
 	TMP=$$(mktemp -d); \
-	docker run --rm -v $$TMP:/out debian:stable-slim sh -c \
-		'apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq espeak-ng ffmpeg >/dev/null 2>&1 && \
-		 espeak-ng "the quick brown fox jumps over the lazy dog" -w /tmp/s.wav 2>/dev/null && \
-		 ffmpeg -y -i /tmp/s.wav -ar 16000 -ac 1 /out/speech.wav >/dev/null 2>&1'; \
+	docker run --rm -v $$TMP:/out $(SPEECH_IMAGE) sh -c \
+		'sed -i "s|http://|https://|" /etc/apt/sources.list.d/debian.sources && \
+		 apt-get update -o Acquire::http::AllowRedirect=false -qq >/dev/null && \
+		 apt-get install -o Acquire::http::AllowRedirect=false -y -qq --no-install-recommends espeak-ng >/dev/null 2>&1 && \
+		 espeak-ng "the quick brown fox jumps over the lazy dog" -w /out/speech.wav' \
+		|| { echo "  ✗ no test speech could be made: it needs deb.debian.org"; exit 1; }; \
 	OUT=$$(curl -s --max-time 90 http://localhost:$(HOST_STT_PORT)/v1/audio/transcriptions \
 		-F file=@$$TMP/speech.wav -F model=whisper-1 -F response_format=verbose_json); \
 	rm -rf $$TMP; \

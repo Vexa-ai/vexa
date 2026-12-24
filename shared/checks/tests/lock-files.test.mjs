@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { aptRedirects, check, lockOf, looseInstalls, npmLock, pnpmLock, uvLock } from "../tree/lock-files.mjs";
+import { aptOverHttp, aptRedirects, check, lockOf, looseInstalls, npmLock, pnpmLock, uvLock } from "../tree/lock-files.mjs";
 import { guardTree } from "./test-tree.mjs";
 
 guardTree();
@@ -46,4 +46,12 @@ test("an apt call that would follow a redirect is named", () => {
   assert.deepEqual(aptRedirects(`RUN apt-get update ${no} && apt-get install ${no} -y curl && apt-get clean && rm -rf /var/lib/apt/lists/*\n# apt-get update`), []);
   for (const line of ["RUN apt-get update", `RUN apt-get update ${no} && apt-get install -y curl`, "RUN apt install curl"])
     assert.equal(aptRedirects(line).length, 1, line);
+});
+
+test("a base with an old GnuPG that takes its package lists over http is named", () => {
+  const base = "FROM mcr.microsoft.com/playwright:v1.56.0-noble@sha256:0 AS a\n";
+  const sed = "sed -i 's|http://|https://|' /etc/apt/sources.list.d/ubuntu.sources";
+  assert.deepEqual(aptOverHttp(`${base}RUN ${sed} \\\n && apt-get update\n`), []);
+  assert.deepEqual(aptOverHttp(`${base}COPY a b\nFROM python:3.12-slim\nRUN apt-get update\n`), []);
+  assert.equal(aptOverHttp(`${base}RUN ${sed}\n${base}RUN apt-get update && ${sed}\n`).length, 1);
 });
