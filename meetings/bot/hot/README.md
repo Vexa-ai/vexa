@@ -14,6 +14,8 @@
     only shorten it: meeting-api sends such a launch the smaller of the two in place of this value.
   - `capture.neverHeardWindowMs`: how long a bot that has heard nobody yet waits on Zoom, Teams and Jitsi. A caller's
     `automatic_leave.max_time_left_alone` wins over it. When `capture.maxActiveMs` is shorter, that ends the meeting first.
+  - `removalReads`, `removalMisses`, `notJoinedReads` and `removalGraceMs` of the joining table: how long after its removal,
+    or after the end of the call, a bot still counts itself in the meeting.
 - `keys.json` — the public keys a hot bundle must be signed by, and where bundles may be fetched from.
   Empty in the repository: a stock image runs only its own code.
 - `capture-api.json` — the version of the surface between the bot and the page capture script. Raise it
