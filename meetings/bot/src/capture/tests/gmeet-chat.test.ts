@@ -195,6 +195,22 @@ check('WRITE: an unlanded send logs chat_send_failed with its reason and never "
   botLog.filter((l) => l.includes('chat_send_failed reason=not_landed')).length === 2 && !botLog.some((l) => l.includes('chat_send: sent')),
   JSON.stringify(botLog));
 
+// 2d. Playwright's error for a failed step quotes the text it was typing: the log keeps the first line only.
+botLog.length = 0;
+capture(true);
+const failingPage = {
+  ...(page as object),
+  locator: () => ({ first: () => ({
+    async fill(t: string) { throw new Error(`locator.fill: Timeout 5000ms exceeded.\nCall log:\n  - fill("${t}")`); },
+  }) }),
+} as never;
+const retried = await createChatSender(failingPage, inv('google_meet')).send('words for the room only');
+capture(false);
+check('WRITE: a failed trusted step is logged without the text, and the page-side sender sends it',
+  retried.sent && botLog.some((l) => l.includes('Timeout 5000ms exceeded')) && !botLog.some((l) => l.includes('words for the room')),
+  JSON.stringify(botLog));
+mutate(); tick();
+
 // 3. jitsi + unsupported platforms
 const jitsiSent: string[] = [];
 g.APP = { conference: { _room: { sendTextMessage: (t: string) => jitsiSent.push(t) } } };

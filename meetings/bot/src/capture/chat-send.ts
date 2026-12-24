@@ -14,6 +14,9 @@ export interface ChatSender {
 /** How long a sent line may take to show in Meet's message list before the send is a failure. */
 const GMEET_CHAT_LAND_WAIT_MS = Number(process.env.VEXA_GMEET_CHAT_LAND_WAIT_MS || 8000);
 
+/** What went wrong, without the call log below it: Playwright writes the text it was typing there. */
+const firstLine = (e: unknown): string => String(e).split('\n', 1)[0];
+
 /** google_meet's trusted send: page-side lookup + marks, then Playwright input on the marks, then the
  *  landing check. Resolves the outcome, or null when the trusted path could not put the line out (the
  *  caller falls back to the page-side sender). */
@@ -50,7 +53,7 @@ async function sendGmeetTrusted(page: Page, text: string, landWaitMs: number): P
   } catch (e) {
     // A step threw. If the line is in the list anyway it went out; otherwise the page-side sender retries.
     if (found?.composer && await landed().catch(() => false)) return { sent: true, via: 'trusted (a step threw after the line went out)' };
-    console.error(`[bot] chat_send: trusted path failed, falling back to the page-side sender: ${String(e)}`);
+    console.error(`[bot] chat_send: trusted path failed, falling back to the page-side sender: ${firstLine(e)}`);
     return null;
   }
 }
@@ -97,7 +100,7 @@ export function createChatSender(page: Page, inv: Invocation, opts: { landWaitMs
         return u?.sendJitsiChatMessage && u.sendJitsiChatMessage(text)
           ? { sent: true, via: 'jitsi conference API' } : { sent: false, reason: 'no_chat_api' };
       }, { text, platform, landWaitMs }).catch((e): ChatSendResult => {
-        console.error(`[bot] chat_send: page-side send threw: ${String(e)}`);
+        console.error(`[bot] chat_send: page-side send threw: ${firstLine(e)}`);
         return { sent: false, reason: 'page_error' };
       });
       return report(text, r);
