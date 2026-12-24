@@ -6,11 +6,12 @@
 // a pattern that matches nothing, a pattern that matches twice, a ledger fact that quietly moved.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkParity, asSet, asProse, asHeader, asFlag, loadManifest } from "../parity.mjs";
+import { checkParity, recordLedger, asSet, asProse, asHeader, asFlag, loadManifest } from "../parity.mjs";
 import { guardTree } from "../../tests/test-tree.mjs";
 
 guardTree();
@@ -275,6 +276,35 @@ test("a LEDGER fact reds when a site SWITCHES SIDES, even though the answers are
     assert.match(e[0], /has CHANGED since it was recorded/);
     assert.match(e[0], /b\/y\.py/, "the failure must name the site that moved");
   } finally { rmSync(same, { recursive: true, force: true }); rmSync(switched, { recursive: true, force: true }); }
+});
+
+test("--record skips a LEDGER fact with a site it cannot read, and still records one that changed", () => {
+  const BASE = [{ value: "[^a-z0-9]+", sites: ["b/y.ts"] }, { value: "[^a-zA-Z0-9]+", sites: ["a/x.py"] }];
+  const unreadable = fixture(ledgerFact(BASE), { "a/x.py": 'SLUG = "[^a-zA-Z0-9]+"\n' });
+  const changed = fixture(ledgerFact(BASE), { "a/x.py": 'SLUG = "[^a-zA-Z0-9]+"\n', "b/y.ts": 'SLUG = "[^a-z0-9_]+"\n' });
+  const answers = (root) => JSON.parse(readFileSync(join(root, "shared/checks/parity.json"), "utf8")).facts[0].answers;
+  try {
+    const skippedRun = recordLedger(unreadable);
+    assert.equal(skippedRun.changed, 0);
+    assert.equal(skippedRun.skipped.length, 1, "the skipped fact is reported, so the command line can exit 1");
+    assert.match(skippedRun.skipped[0], /^slug — /);
+    assert.deepEqual(answers(unreadable), BASE, "a missing site must not drop its answer from the ledger");
+    assert.deepEqual(recordLedger(changed), { changed: 1, skipped: [] });
+    assert.deepEqual(answers(changed), [{ value: "[^a-z0-9_]+", sites: ["b/y.ts"] }, { value: "[^a-zA-Z0-9]+", sites: ["a/x.py"] }]);
+  } finally { rmSync(unreadable, { recursive: true, force: true }); rmSync(changed, { recursive: true, force: true }); }
+});
+
+test("--record on the command line exits 1 and names the fact it could not record", () => {
+  const BASE = [{ value: "[^a-z0-9]+", sites: ["b/y.ts"] }, { value: "[^a-zA-Z0-9]+", sites: ["a/x.py"] }];
+  const root = fixture(ledgerFact(BASE), { "a/x.py": 'SLUG = "[^a-zA-Z0-9]+"\n' });
+  try {
+    mkdirSync(join(root, "shared/checks/tree"), { recursive: true });
+    for (const f of ["parity.mjs", "service-layouts.mjs"])
+      copyFileSync(join(REPO, "shared/checks/tree", f), join(root, "shared/checks/tree", f));
+    const r = spawnSync(process.execPath, [join(root, "shared/checks/tree/parity.mjs"), "--record"], { cwd: root, encoding: "utf8" });
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout, /not recorded, a site could not be read: slug/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
 test("an unenforced fact that names no decision is itself an error", () => {

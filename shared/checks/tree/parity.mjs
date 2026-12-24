@@ -36,7 +36,7 @@
  * read one source differently; string equality is the strongest check available without a mechanism
  * that does not exist, and it is strictly better than the nothing that is there today.
  */
-import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { candidates, importsShared } from "./service-layouts.mjs";
@@ -136,14 +136,15 @@ export function readSite(fact, site, root) {
   return { value, line, raw, path: found[0] };
 }
 
-/** Check one fact. Returns {id, errs[], values: Map(value -> [site…]), distinct[]} */
+/** Check one fact. Returns {id, errs[], readErrs[], values: Map(value -> [site…]), distinct[]} */
 export function checkFact(fact, root = DEFAULT_ROOT) {
   const errs = [];
+  const readErrs = [];
   const byValue = new Map();
   for (const site of fact.sites || []) {
     const r = readSite(fact, site, root);
     if (r.shared) continue;
-    if (r.error) { errs.push(`${fact.id}: ${r.error}`); continue; }
+    if (r.error) { errs.push(`${fact.id}: ${r.error}`); readErrs.push(r.error); continue; }
     if (!byValue.has(r.value)) byValue.set(r.value, []);
     byValue.get(r.value).push(`${site.path}:${r.line}`);
   }
@@ -170,7 +171,7 @@ export function checkFact(fact, root = DEFAULT_ROOT) {
       errs.push(`${fact.id} — "${fact.fact}" has CHANGED since it was recorded, and it is a fact nobody has decided yet.\n        recorded:\n${render(fact.answers || []) || "          (nothing)"}\n        found:\n${render(answers)}\n        Either make the sites agree and set "enforced": true, or re-record with \`node shared/checks/tree/parity.mjs --record\` so the ledger still tells the truth — the diff it writes IS the review. Decision pending: ${fact.decision}`);
     }
   }
-  return { id: fact.id, errs, byValue, distinct, answers };
+  return { id: fact.id, errs, readErrs, byValue, distinct, answers };
 }
 
 const short = (v) => {
@@ -274,23 +275,28 @@ export function checkParity(root = DEFAULT_ROOT) {
 export function recordLedger(root = DEFAULT_ROOT) {
   const { manifest, results } = checkParity(root);
   let changed = 0;
+  const skipped = [];
   for (const fact of manifest.facts || []) {
     if (fact.enforced) continue;
     const r = results.find((x) => x.id === fact.id);
     if (!r) continue;
+    // A site that cannot be read gives no answer, so recording now would pin a shorter answer set.
+    if (r.readErrs.length) { skipped.push(`${fact.id} — ${r.readErrs.join("; ")}`); continue; }
     const next = r.answers;
     if (JSON.stringify(next) !== JSON.stringify(fact.answers || [])) { fact.answers = next; delete fact.distinct; changed++; }
   }
   writeFileSync(join(root, MANIFEST_PATH), JSON.stringify(manifest, null, 2) + "\n");
-  return changed;
+  return { changed, skipped };
 }
 
-// CLI: `node shared/checks/tree/parity.mjs [--ledger|--record]`
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+// CLI: `node shared/checks/tree/parity.mjs [--ledger|--record]`, compared by real path so a run under a
+// symlinked directory (macOS's /var) is still a run.
+if (process.argv[1] && realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1])) {
   if (process.argv.includes("--record")) {
-    const n = recordLedger();
-    console.log(`recorded today's answers for ${n} ledger fact(s) in ${MANIFEST_PATH} — read the diff, it is the review`);
-    process.exit(0);
+    const { changed, skipped } = recordLedger();
+    console.log(`recorded today's answers for ${changed} ledger fact(s) in ${MANIFEST_PATH} — read the diff, it is the review`);
+    for (const s of skipped) console.log(`✗ not recorded, a site could not be read: ${s}`);
+    process.exit(skipped.length ? 1 : 0);
   }
   const res = checkParity();
   if (process.argv.includes("--ledger")) {
