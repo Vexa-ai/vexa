@@ -3,6 +3,7 @@
 #   static   every gate that reads the tree, the Helm chart's assertions, the tests of the checks
 #   python   pytest in every package
 #   node     type check, build and tests of every package
+#   clients  the same for the clients that keep a lock file of their own, outside the pnpm workspace
 #   stack    the compose stack built from the tree, driven end to end by a bot whose join and audio are
 #            mocked: lifecycle, failure attribution, transcripts, concurrent bots, access refusals
 #   lite     the Lite image built from the tree, booted, probed, two bots at once
@@ -134,6 +135,25 @@ jobs:
       - run: pnpm build
       - run: pnpm test
 
+  # transcript-rendering comes first: the dashboard takes the package from its `dist`.
+  clients:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 22, cache: npm, cache-dependency-path: meetings/clients/*/package-lock.json }
+      - name: transcript-rendering
+        working-directory: meetings/clients/transcript-rendering
+        run: npm ci && npm run typecheck && npm test && npm run build
+      - name: extension
+        working-directory: meetings/clients/extension
+        run: npm ci && npm run typecheck && npm test && npm run build
+      # The type check reads types that `next build` writes. The address is only written into the pages' rewrites.
+      - name: dashboard
+        working-directory: meetings/clients/dashboard
+        env: { VEXA_API_URL: "http://127.0.0.1:9" }
+        run: npm ci && npm run build && npx tsc --noEmit && npm test
+
   # What a pull request touches decides whether the two stack runs are worth their minutes. Everywhere
   # else, and whenever the diff cannot be read, both run.
   scope:
@@ -244,7 +264,7 @@ jobs:
 
   # One name for all of the above. `if: always()` because a skipped check would read as a passed one.
   gates:
-    needs: [static, python, node, scope, stack, lite]
+    needs: [static, python, node, clients, scope, stack, lite]
     if: always()
     runs-on: ubuntu-latest
     steps:
