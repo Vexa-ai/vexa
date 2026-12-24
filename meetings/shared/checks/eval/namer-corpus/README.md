@@ -63,7 +63,7 @@ never dropped quietly — an unexplained absence from a corpus is how a corpus s
 
 ## Running it
 
-Tapes are not in the repository: they are production and dogfooding signal tapes, and they carry
+Tapes are not in the repository: they are signal tapes of real meetings, and they carry
 audio and real participant names. The harness takes them from wherever the operator has them.
 
 ```bash

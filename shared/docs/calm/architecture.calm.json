@@ -60,7 +60,7 @@
    "description": "deployment + execution-target registry",
    "metadata": [
     {
-     "path": "deploy"
+     "path": "meetings/shared/deploy"
     }
    ]
   },

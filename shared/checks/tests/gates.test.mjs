@@ -340,7 +340,7 @@ test("image-licenses RED: an undeclared Dockerfile FROM pin reds", () => {
 
 // ── The pinned list is discovered, not listed ───────────────────────────────────────────────────
 // pinned-images.mjs read compose's main file, the vexa chart and the Lite Dockerfile only, so the
-// transcription stack, the dogfood rig and every other Dockerfile's base were neither licence-audited
+// transcription stack and every other Dockerfile's base were neither licence-audited
 // nor CVE-scanned. Each plant below was green before.
 
 test("image-licenses RED: an undeclared image in the transcription compose reds", () => {
