@@ -21,6 +21,8 @@ curl -X POST "$API/bots" -H "X-API-Key: $KEY" -H "Content-Type: application/json
 A source this installation does not offer answers `422`. A source that cannot be prepared for this meeting answers `502`
 with one fixed word, such as `jitsi_server_not_declared`.
 
+This source gives a transcript and no recording. `recording_enabled` is accepted and changes nothing here.
+
 ## Tell the people in the meeting
 
 No participant appears and Jitsi shows no notice. You are responsible for telling people that their words are
@@ -30,6 +32,6 @@ in the room, so a request that names them together with this source is refused.
 ## Your own Jitsi server
 
 Set `VEXA_JITSI_SERVERS`, a list of servers with the user each belongs to and the SHA-256 of its secret. The Jitsi
-administrator points the server at Vexa and installs one small module that sends the names. The steps for both are in
-[the bridge's page](https://github.com/Vexa-ai/vexa/tree/main/meetings/meeting-api/vexa_meeting_api/platforms/jitsi_bridge).
+administrator points the server at Vexa and installs one small module that sends the names. The steps for both are in the
+README of the folder `meetings/meeting-api/vexa_meeting_api/platforms/jitsi_bridge` of the Vexa repository.
 End-to-end encrypted rooms cannot be transcribed.
