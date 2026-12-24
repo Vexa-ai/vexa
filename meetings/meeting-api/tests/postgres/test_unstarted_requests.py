@@ -799,10 +799,11 @@ async def _swept_after_a_stop(c, status):
     return await c.status(mid), c.runtime.deleted
 
 
-def test_the_sweep_leaves_a_stopped_bot_that_got_in_to_the_probe():
-    """Only a bot stopped on its way in is deleted unasked."""
+def test_the_sweep_deletes_a_bot_let_in_after_its_stop():
+    """An `active` row with a stop was stopped before it was let in: the stop route writes `stopping` over a bot
+    already in the meeting. Its bot is deleted without a question, and the meeting ends as one that took place."""
     async def body(c):
-        assert await _swept_after_a_stop(c, "active") == ("active", [])
+        assert await _swept_after_a_stop(c, "active") == ("completed", ["w"])
     _run(body)
 
 
