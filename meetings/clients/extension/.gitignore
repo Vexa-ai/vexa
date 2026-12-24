@@ -1,3 +1,4 @@
+# What a run or a compile leaves here and git must not take.
 dist/
 node_modules/
 build-stamp.txt

@@ -1,3 +1,4 @@
+// How the library is compiled into dist/.
 import { defineConfig } from 'tsup';
 
 export default defineConfig({

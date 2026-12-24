@@ -1,3 +1,4 @@
+# What stays out of the image made from `meetings/credential-broker`: what the image does not need, such as local packages and caches.
 .venv
 __pycache__
 .pytest_cache
