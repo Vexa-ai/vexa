@@ -523,6 +523,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       break;
     case 'chat-message':
       // capture.v1 `chat` event — sender + text from the Zoom/Teams chat panel.
+      // Dropped while paused: nothing said or typed during a pause is kept.
+      if (state.paused) break;
       if (ws && ws.readyState === WebSocket.OPEN && (msg.text || msg.sender)) {
         ws.send(encodeEvent({ kind: 'chat', ts: Date.now(), speaker: String(msg.sender || ''), text: String(msg.text || ''), detail: { source: 'meeting-chat' } }));
       }

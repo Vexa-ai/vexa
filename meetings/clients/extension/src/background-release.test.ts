@@ -1,6 +1,6 @@
 /**
  * The background worker releases what a session opened: on a switch-off, a lost connection, a stop,
- * a tab that left the meeting, and a restart of the worker. Drives the shipped background.ts over a
+ * a tab that left the meeting, and a restart of the worker; and it sends nothing taken during a pause. Drives the shipped background.ts over a
  * stub `chrome` and WebSocket.
  * Run: npx tsx src/background-release.test.ts
  */
@@ -198,6 +198,17 @@ async function main() {
   chrome.tabs.onRemoved.fire(ZOOM.id);
   await settle();
   check('closing the tab ends it', last().closed && toExtension.includes('TAB_CAPTURE_STOP'));
+
+  console.log('\n=== paused ===');
+  const paused = await start(ZOOM);
+  say({ type: 'PAUSE' });
+  const before = paused.sent.length;
+  say({ type: 'chat-message', sender: 'Ann', text: 'typed during the pause' }, ZOOM.id);
+  check('a chat line typed while paused is not sent', paused.sent.length === before, `${paused.sent.length - before} sent`);
+  say({ type: 'RESUME' });
+  say({ type: 'chat-message', sender: 'Ann', text: 'typed after Resume' }, ZOOM.id);
+  check('one typed after Resume is', paused.sent.length === before + 1, `${paused.sent.length - before} sent`);
+  await stop();
 
   if (failed) throw new Error(`background-release: ${failed} check(s) failed`);
   console.log('\n✅ background-release: every end of a session releases what it opened.');
