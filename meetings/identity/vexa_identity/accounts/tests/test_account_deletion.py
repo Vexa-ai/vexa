@@ -24,12 +24,14 @@ class MeetingApi:
     """The Meeting API as the erase sees it: which accounts it was asked about, and what it answers."""
 
     def __init__(self):
-        self.asked, self.refuse, self.during = [], None, None
+        self.asked, self.refuse, self.during, self.broken = [], None, None, set()
 
     async def erase(self, user_id):
         self.asked.append(user_id)
         if self.during:
             await asyncio.to_thread(self.during, user_id)
+        if user_id in self.broken:
+            raise RuntimeError("not an answer")
         if self.refuse:
             raise HTTPException(self.refuse, detail="the account was not deleted: down")
 
@@ -128,6 +130,15 @@ def test_one_deletion_that_keeps_failing_does_not_hold_up_another(client, meetin
     meeting_api.asked.clear()
     assert _retry(client) == 2
     assert meeting_api.asked == [first, second]
+
+
+def test_a_deletion_that_breaks_does_not_hold_up_the_ones_after_it(client, meeting_api):
+    first, second = _user(client, "breaks@example.test"), _user(client, "waits@example.test")
+    meeting_api.refuse = 502
+    _delete(client, first), _delete(client, second)
+    meeting_api.refuse, meeting_api.broken = None, {first}
+    assert _retry(client) == 2
+    assert _exists(client, first) and not _exists(client, second)
 
 
 def test_the_account_is_closed_while_its_deletion_is_pending(client, meeting_api):

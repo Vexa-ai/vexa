@@ -77,8 +77,8 @@ async def retry_due(*, now: Optional[datetime] = None) -> int:
             tried += 1
             try:
                 await _attempt(db, user_id, request)
-            except HTTPException:
-                pass   # logged by the attempt; the next one comes in its turn
+            except Exception:  # noqa: BLE001, logged by the attempt; the accounts after this one have their turn too
+                pass
 
 
 async def retry_forever(*, sleep=asyncio.sleep) -> None:
