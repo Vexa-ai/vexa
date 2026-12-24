@@ -50,7 +50,9 @@ for operations, but retry latency makes it invalid for rating.
 
 An additive field on the terminal event, like `stt_fault`; the schema does not change. `kind` is `start_failed` (the
 recorder could not start in the meeting page; `detail` says why) or `nothing_recorded` (the meeting ended without one
-chunk of audio). `reason` then begins `recording_failed:`, unless a transcription fault already gave the reason. A
+chunk of audio); `reason` then begins `recording_failed:`, unless a transcription fault already gave the reason. Or
+`kind` is `not_supported`: recording was asked of a bot that cannot record (a meeting taken by a backend such as the
+Zoom SDK); `detail` names it, and `reason` stays the one the run ended with. A
 recording that has any audio carries no such field: what is missing from it travels with its chunks as `gaps`.
 
 ## `join_evidence` — typed join-failure evidence (#1059, #1058)

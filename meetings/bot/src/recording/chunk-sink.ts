@@ -54,8 +54,20 @@ export interface BotRecordingSink extends RecordingSink {
 
 /** `recording_fault` of the terminal lifecycle event. */
 export interface RecordingFault {
-  kind: 'start_failed' | 'nothing_recorded';
+  kind: 'start_failed' | 'nothing_recorded' | 'not_supported';
   detail?: string;
+}
+
+/** The recording of a session that cannot record: it takes nothing, and says recording was not done. It gives no
+ *  `reason`: the run's own reason (a failed join, a notice that could not be posted) is the one the meeting keeps. */
+export function recordingNotSupported(detail: string): BotRecordingSink {
+  const fault: RecordingFault = { kind: 'not_supported', detail };
+  return {
+    chunk: () => { /* nothing is recorded */ },
+    startFailed: () => { /* nothing is started */ },
+    close: () => { /* nothing to close */ },
+    report: () => ({ recording_fault: fault }),
+  };
 }
 
 /** What the page's recorder knows about a chunk's place in the recording (@vexa/record-chunker). */

@@ -11,6 +11,7 @@ import { unavailableSource } from '../sources/unavailable.js';
 import { createBackendPipeline, pagelessControllers } from './meeting-backend.js';
 import { createSourceEnding } from './source-ending.js';
 import { NOTICE_NOT_POSTED } from './meeting-chat.js';
+import { recordingNotSupported } from '../recording/chunk-sink.js';
 import { engineFor, type SessionParts, type WiredSession } from './session.js';
 
 const SOUNDS: readonly SourceSound[] = ['per_person', 'mix'];
@@ -63,6 +64,8 @@ export function wireBackendMeeting(
       'transcription-language': language.onAct,
     }),
     aloneness: ending.watchAloneness(health.aloneness),
+    // Recording asked for here ends with a recording fault on the meeting, not only this log line.
+    recording: inv.recordingEnabled ? recordingNotSupported(`${backend.name} records nothing`) : undefined,
     maxActiveMs: deriveMaxActiveMs(inv, health.aloneSilenceWindowMs, env),
     onReady(run) {
       stop = (why) => run.stop('stopped', why);

@@ -9,6 +9,8 @@ import { createLanguageControl } from '../../transcription/language.js';
 import { createRemoteAudioActivityTap } from '../../orchestrator/aloneness/index.js';
 import { wireBackendMeeting } from '../backend-meeting.js';
 import type { SessionParts } from '../session.js';
+import { createLifecycleReporter } from '../../orchestrator/lifecycle-reporter.js';
+import type { LifecycleEvent } from '../../config/index.js';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail = '') => {
@@ -84,6 +86,38 @@ function meeting(sound: unknown, more: Partial<Invocation> = {}) {
   await plain.session.pipeline.start();
   await plain.session.pipeline.stop();
   check('without that ask the bot stays', stops.length === 0, JSON.stringify(stops));
+}
+{
+  // A backend records nothing: asked to record, the meeting ends with a recording fault the owner sees.
+  const asked = meeting('per_person', { recordingEnabled: true });
+  const report = asked.session.recording?.report() as { recording_fault?: { kind?: string } } | undefined;
+  check('recording asked for on a backend reports not_supported', report?.recording_fault?.kind === 'not_supported', JSON.stringify(report));
+  check('recording not asked for reports nothing', meeting('per_person').session.recording === undefined);
+}
+{
+  // The terminal event as the bot sends it: the run's own reason, with the recording fault beside it.
+  const lastEvent = async (m: ReturnType<typeof meeting>, steps: Array<[LifecycleEvent['status'], Partial<LifecycleEvent>]>) => {
+    const sent: LifecycleEvent[] = [];
+    const reporter = createLifecycleReporter({ connectionId: 'c-1' } as Invocation, {
+      lifecycle: { emit: async (e: LifecycleEvent) => { sent.push(e); } },
+      degraded: () => m.session.recording?.report(),
+    } as never);
+    for (const [status, extra] of steps) await reporter.emit(status, extra);
+    return sent.at(-1) as LifecycleEvent & { recording_fault?: { kind?: string } };
+  };
+  const failedJoin = meeting('stereo', { recordingEnabled: true });
+  const verdict = await failedJoin.session.join.join(() => { /* */ }) as { reason?: string };
+  const failed = await lastEvent(failedJoin, [['failed', { completion_reason: 'join_failure', failure_stage: 'joining', reason: verdict.reason }]]);
+  check('a failed join with recording asked keeps the join\'s reason, and says recording was not done',
+    failed.reason === 'invented: sound_not_supported' && failed.recording_fault?.kind === 'not_supported', JSON.stringify(failed));
+  const told = meeting('per_person', { recordingEnabled: true, chatNoticeFirst: true });
+  const stops: string[] = [];
+  told.session.onReady?.({ stop: (_k: string, why?: string) => { stops.push(String(why)); }, crash: () => { /* */ } } as never);
+  await told.session.pipeline.start();
+  await told.session.pipeline.stop();
+  const ended = await lastEvent(told, [['active', {}], ['completed', { completion_reason: 'stopped', reason: stops[0] }]]);
+  check('a notice that could not be posted, with recording asked, keeps chat_notice_not_posted as the reason',
+    ended.reason === 'chat_notice_not_posted' && ended.recording_fault?.kind === 'not_supported', JSON.stringify(ended));
 }
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
 console.log('\nbackend-meeting: all passed');
