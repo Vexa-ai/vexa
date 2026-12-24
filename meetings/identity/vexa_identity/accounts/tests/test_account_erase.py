@@ -158,3 +158,41 @@ def test_an_account_with_meetings_contradicts_that_statement(route, monkeypatch)
 def test_the_statement_changes_nothing_where_the_address_is_set(route, monkeypatch):
     monkeypatch.setenv("VEXA_WITHOUT_MEETINGS", "true")
     assert route().status_code == 204 and "erase 7" in route.log
+
+
+def _watched(monkeypatch, answers):
+    """What the watch logs over one round for each entry of ``answers``."""
+    logged, rounds = [], iter(answers)
+    monkeypatch.setattr(account_erase, "log_event", lambda event, **kw: logged.append((event, kw["fields"])))
+
+    def handler(request):
+        assert (request.method, str(request.url)) == ("GET", "http://meeting-api:8080/health")
+        answer = next(rounds)
+        if isinstance(answer, Exception):
+            raise answer
+        return httpx.Response(answer)
+
+    left = [len(answers)]
+
+    async def sleep(_seconds):
+        left[0] -= 1
+        if not left[0]:
+            raise asyncio.CancelledError
+
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(account_erase.watch_meeting_api(transport=httpx.MockTransport(handler), sleep=sleep))
+    return logged
+
+
+def test_reaching_meeting_api_is_logged_at_the_start_and_at_a_change(monkeypatch):
+    down = httpx.ConnectTimeout("refused by the network")
+    assert _watched(monkeypatch, [200, 503, down, down, 200]) == [
+        ("meeting_api_reachable", {}),
+        ("meeting_api_unreachable", {"error_type": "ConnectTimeout"}),
+        ("meeting_api_reachable", {})]
+    assert _watched(monkeypatch, [down])[0][0] == "meeting_api_unreachable"
+
+
+def test_without_an_address_nothing_is_watched(monkeypatch):
+    monkeypatch.delenv("MEETING_API_URL")
+    asyncio.run(account_erase.watch_meeting_api(transport=httpx.MockTransport(lambda r: pytest.fail("asked"))))

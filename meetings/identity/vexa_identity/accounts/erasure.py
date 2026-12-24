@@ -5,17 +5,22 @@ only place that names those files. So meeting-api is asked first, through its ow
 (``POST /internal/users/{id}/erase``), and nothing here is deleted until it has confirmed."""
 from __future__ import annotations
 
+import asyncio
 import os
 
 from fastapi import HTTPException, status
 
 from vexa_identity.callers.internal_secret import internal_secret
 from vexa_identity.declared_settings import settings
+from vexa_identity.logs import log_event
 
 #: meeting-api's address (config.v1 capability ``meeting_data_erase``).
 MEETING_API_URL_ENV = "MEETING_API_URL"
 #: An account with many recordings takes a while; meetings already erased are skipped, so a retry goes on.
 ERASE_TIMEOUT_S = 120.0
+
+#: How often admin-api looks whether it reaches meeting-api.
+REACH_EVERY_S = 60.0
 
 #: The operator's word that this deployment has no Meeting API (config.v1), off unless set.
 WITHOUT_MEETINGS_ENV = "VEXA_WITHOUT_MEETINGS"
@@ -42,6 +47,32 @@ def meeting_api_to_ask(*, has_meetings: bool) -> bool:
     if has_meetings:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=HAS_MEETINGS)
     return False
+
+
+async def _unreachable(transport=None) -> str:
+    """Why meeting-api's `/health` gave no answer, or "" when it gave one, whatever it said."""
+    import httpx  # noqa: PLC0415
+
+    try:
+        async with httpx.AsyncClient(transport=transport, timeout=5.0) as client:
+            await client.get(f"{meeting_api_url()}/health")
+    except (httpx.HTTPError, httpx.InvalidURL) as exc:
+        return type(exc).__name__
+    return ""
+
+
+async def watch_meeting_api(*, transport=None, sleep=asyncio.sleep) -> None:
+    """Log ``meeting_api_reachable`` or ``meeting_api_unreachable`` at the start and at every change. A
+    network that refuses this way is then seen before an account's deletion fails on it."""
+    was = None
+    while meeting_api_url():
+        reason = await _unreachable(transport)
+        if (reason == "") != was:
+            was = reason == ""
+            log_event("meeting_api_reachable" if was else "meeting_api_unreachable", audience="system",
+                      level="info" if was else "error", span="account.delete",
+                      fields={} if was else {"error_type": reason})
+        await sleep(REACH_EVERY_S)
 
 
 def _why(answer) -> str:

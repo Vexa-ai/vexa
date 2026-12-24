@@ -147,7 +147,8 @@ It answers with the account, or `404` when no deletion is pending. Meetings that
 admin-api finds the Meeting API at `MEETING_API_URL`, which compose, Helm and Lite set. If you run
 admin-api yourself, give it the address at which it reaches the Meeting API, such as
 `MEETING_API_URL=http://meeting-api:8080`, and the same `INTERNAL_API_SECRET` as the Meeting API. Without the
-address no account is deleted. If your install has no Meeting API at all, say so with `VEXA_WITHOUT_MEETINGS=true` on
+address no account is deleted. The log of admin-api says at its start, and whenever it changes, whether it reaches the
+Meeting API: `meeting_api_reachable` or `meeting_api_unreachable`. If your install has no Meeting API at all, say so with `VEXA_WITHOUT_MEETINGS=true` on
 admin-api: accounts are then deleted without asking one. An account that has meetings is still refused, because a Meeting
 API has recorded for it. Signed-in bot accounts are kept by the secret store: remove them first
 with `DELETE /bot-accounts/{id}`.

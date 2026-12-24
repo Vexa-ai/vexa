@@ -109,7 +109,7 @@ def build_production_app():
 
     from vexa_identity import boot_checks
     from vexa_identity import db as app_db
-    from vexa_identity.accounts import deletion
+    from vexa_identity.accounts import deletion, erasure
     from vexa_identity.app import create_app
     from vexa_identity.schema.models import Base
     from vexa_identity.schema.sync import ensure_schema
@@ -146,15 +146,16 @@ def build_production_app():
         await _announce_admin_claim()
         await boot_checks.warn_of_stored_open_signin()
         await boot_checks.report_admin_account()
-        app.state.account_deletions = asyncio.create_task(deletion.retry_forever())
+        app.state.account_deletions = [asyncio.create_task(deletion.retry_forever()),
+                                       asyncio.create_task(erasure.watch_meeting_api())]
 
     @app.on_event("shutdown")
     async def _stop_account_deletions() -> None:
         # An attempt cut short is stamped on its account, and the next process makes another one.
-        task = getattr(app.state, "account_deletions", None)
-        if task is not None:
+        tasks = getattr(app.state, "account_deletions", [])
+        for task in tasks:
             task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
+        await asyncio.gather(*tasks, return_exceptions=True)
 
     return app
 
