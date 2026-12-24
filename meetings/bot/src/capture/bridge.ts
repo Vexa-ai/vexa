@@ -30,6 +30,9 @@ import { startJitsiSignals } from './page/jitsi-signals.js';
 import { startRosterWatch } from './page/roster-watch.js';
 import { stopPageCapture } from './page/stop.js';
 
+/** The longest a stopped capture still takes sound from its page. */
+const PAGE_STOP_LIMIT_MS = 5_000;
+
 /**
  * Wire the page's capture to the lane: expose the functions the page calls, start the page capture of the platform's
  * lane, and return the function that stops it.
@@ -173,7 +176,11 @@ export async function startCaptureBridge(
   return async () => {
     if (countersTimer) clearInterval(countersTimer);
     activity?.unavailable();
+    // What the page still sends while it stops is taken. A page that no longer answers is not read for longer than this.
+    const late = setTimeout(stopIntake, PAGE_STOP_LIMIT_MS);
+    late.unref?.();
     await target.evaluate(stopPageCapture).catch(() => { /* page already gone */ });
+    clearTimeout(late);
     stopIntake();
   };
 }

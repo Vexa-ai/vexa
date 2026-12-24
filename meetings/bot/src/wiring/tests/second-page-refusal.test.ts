@@ -65,17 +65,20 @@ async function meeting(refuseOn: 'nowhere' | 'first' | 'second', firstPageAnswer
   if (refuseOn === 'first') say(one);
   const closedAt = gate.state;
   frozen = !firstPageAnswers;
+  let during: ReturnType<typeof moment> | undefined;
   // The second entry needs a call in which no sound came: the marks of the page are given here.
   activity.ready();
   for (let i = 0; i < 60; i++) {
     activity.observeStreamPresence?.(0, false, 0); activity.observeRosterScan?.({ participants: 2, named: 2, selfSeen: true }); activity.observeOtherSpeaking?.();
     mock.timers.tick(1000); await settle();
+    if (!during && two.calls.size > 0) { await settle(); during = moment(two); }
   }
   const moved = seat.secondEntry()?.outcome === 'let_in' && two.calls.size > 0;
   if (refuseOn === 'second') { moment(two); say(two); }
   const after = moved ? moment(two) : undefined;
+  const fromFirst = moment(one).heard;
   mock.timers.reset();
-  return { moved, closedAt, state: gate.state, after, left };
+  return { moved, closedAt, state: gate.state, during, after, fromFirst, left };
 }
 
 const nobody = await meeting('nowhere');
@@ -83,7 +86,8 @@ check('nobody refused: the second page is heard, recorded, and its speakers note
   && JSON.stringify(nobody.after) === '{"heard":1,"kept":1,"speaking":1}', nobody);
 const stuck = await meeting('nowhere', false);
 check('the first page no longer answers: the second is still heard once', stuck.moved
-  && JSON.stringify(stuck.after) === '{"heard":1,"kept":1,"speaking":1}', stuck);
+  && stuck.during?.heard === 1 && stuck.after?.heard === 1, stuck);
+check('… and the first is not read for good', stuck.fromFirst === 0, stuck);
 const first = await meeting('first');
 check('refused on the first page: still refused on the second', first.moved && first.closedAt === 'closed' && first.state === 'closed'
   && JSON.stringify(first.after) === '{"heard":0,"kept":0,"speaking":0}', first);
