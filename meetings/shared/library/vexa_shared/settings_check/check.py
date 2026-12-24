@@ -298,8 +298,11 @@ class SettingsCheck:
         redirect = (hit or {}).get("redirect")
         if redirect:
             ttl = min(ttl, 60)
-        # Boot and explicit checks (``force``) still send audio down the real transcription path.
-        elif refresh and not force and values.text(env, refresh["mode_key"]).lower() == "models":
+        # Boot and explicit checks (``force``) still send audio down the real transcription path. A configuration
+        # fault that audio found stands until audio is sent again: a model list can be read with a token that
+        # cannot pay for audio.
+        elif (refresh and not force and values.text(env, refresh["mode_key"]).lower() == "models"
+              and not _audio_found_a_fault(hit)):
             model = (env.get(refresh["model_key"]) or "").strip() or http.get("payload_model") or "whisper-1"
             ttl = min(ttl, 60)
             spec = {**spec, "timeout_s": min(float(spec.get("timeout_s") or 2), 3),
@@ -318,6 +321,11 @@ class SettingsCheck:
             result = redirect
         self._probes[name] = {"at": now, "result": result, "redirect": redirect}
         return result
+
+
+def _audio_found_a_fault(hit: Optional[dict]) -> bool:
+    result = (hit or {}).get("result") or {}
+    return result.get("kind") in CONFIG_FAULT_KINDS and result.get("check") != "models"
 
 
 def _is_set(env: Mapping[str, str], key: str) -> bool:

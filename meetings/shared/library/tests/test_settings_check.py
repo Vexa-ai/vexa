@@ -551,3 +551,26 @@ def _empty(tmp_path):
     path = tmp_path / "config.v1.json"
     path.write_text(json.dumps({"service": "example", "keys": []}))
     return path
+
+
+def test_a_model_list_refresh_does_not_lift_a_fault_that_audio_found(tmp_path, monkeypatch):
+    declaration = json.loads(json.dumps(DECLARATION))
+    probe = declaration["capabilities"]["stt"]["probe"]
+    probe["ttl_s"] = 900
+    probe["http"]["model_refresh"] = {"mode_key": "MODE", "model_key": "MODEL"}
+    settings = check(tmp_path, declaration)
+    env = {**SET, "STT_URL": "http://a.example", "STT_KEY": "k", "MODE": "models"}
+    now, asked = [1000.0], []
+    monkeypatch.setattr("vexa_shared.settings_check.check.time.monotonic", lambda: now[0])
+
+    def answer(spec, _env):          # the token reads the model list but cannot pay for audio
+        models = "discover_model" in spec["http"]
+        asked.append("models" if models else "audio")
+        return dict(PASSED) if models else {"ok": False, "kind": "exhausted", "reason": "cannot pay"}
+    monkeypatch.setattr("vexa_shared.settings_check.check.run_probe", answer)
+    rows = [settings.preflight(env)["capabilities"]["stt"]]
+    for _ in range(3):
+        now[0] += 61
+        rows.append(settings.capability_health(env)["stt"])
+    assert [r["state"] for r in rows] == [MISCONFIGURED] * 4
+    assert "models" not in asked
