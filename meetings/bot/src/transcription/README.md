@@ -17,6 +17,7 @@ reported on the meeting's last lifecycle event.
 | `language.ts` | The live language setting, and the transcribe call that honours it. |
 | `stop-budget.ts` | A stopping bot waits a bounded time for its lane; the rest is recorded as missing. |
 | `stt-faults.ts` | Collects the speech service's refusals, so an empty transcript says why it is empty. |
+| `empty-transcript.ts` | A call that ends with no words logs one line of counts that says which step brought nothing. |
 | `transcript-gaps.ts` | Collects the stretches of audio that were given up. |
 
 Read `live-pipeline.ts`, `bot-pipeline.ts`, `lane.ts`, one of `lanes/`, then `stt.ts`.

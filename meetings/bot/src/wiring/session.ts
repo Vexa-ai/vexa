@@ -10,7 +10,9 @@ import type { ActsSource, AlonenessSource, JoinDriver, Pipeline } from '../orche
 import type { Orchestrator } from '../orchestrator/index.js';
 import type { HotLaunch } from '../hot/env.js';
 import type { createBotRecordingSink } from '../recording/chunk-sink.js';
-import { createBotPipeline, createTranscribe, type BotPipeline, type Transcribe } from '../transcription/index.js';
+import {
+  createBotPipeline, createTranscribe, EmptyTranscriptWatch, type BotPipeline, type Transcribe,
+} from '../transcription/index.js';
 import type { ControlPlane } from './control-plane.js';
 import type { Telemetry } from './telemetry.js';
 import type { MeetingHealth } from './meeting-health.js';
@@ -52,13 +54,17 @@ export function engineFor(
   } = {},
 ): BotPipeline {
   const { watch = (t: Transcribe) => t, ...rest } = opts;
-  const engine = createBotPipeline(inv, parts.telemetry.transcript, {
-    transcribe: watch(parts.telemetry.tapTranscribe(createTranscribe(inv, parts.language.control))),
+  const empty = new EmptyTranscriptWatch(inv.platform);
+  const lane = createBotPipeline(inv, empty.sink(parts.telemetry.transcript), {
+    transcribe: empty.transcribe(watch(parts.telemetry.tapTranscribe(createTranscribe(inv, parts.language.control)))),
     languageControl: parts.language.control,
     config: parts.laneConfig,
     onError: (e) => { parts.health.sttFaults.record(e); console.error(`[bot] pipeline fault: ${String(e)}`); },
     ...rest,
   });
+  // A meeting that is not transcribed ends without words by design.
+  const transcribing = inv.transcribeEnabled !== false && !!inv.transcriptionServiceUrl;
+  const engine = transcribing ? empty.lane(lane) : lane;
   parts.health.setEngine(engine);
   return engine;
 }
