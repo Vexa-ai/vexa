@@ -252,6 +252,12 @@ These ten changes close doors that stood open or make a hidden fault visible. A 
 - **Better end reasons**: a Google Meet address without a meeting ends as `meeting_not_found`, and a signed-in bot that finds itself signed
   out as `auth_session_missing`.
 - **Expired API keys** are no longer listed.
+- **A sign-in page of your own** that holds the administrator's key can ask whether an address may get an account:
+  `POST /admin/signin-admission` with `{"email": "…"}` answers `{"admitted": true, "list_set": true}`. `list_set` says whether a sign-in list is
+  in force. The answer does not tell whether the address has an account. On an earlier version the route answers `404`.
+- **The database step before the start** (`admin-schema-init` on Compose, the migrations Job on Helm) tries again for about three minutes when
+  something else holds the API keys, such as a running dump. Its last line says `key hashes COMPLETE`, or `INCOMPLETE` with what is left. Incomplete stops
+  nothing and every key works; see [What happens to stored data](#what-happens-to-stored-data).
 - **Calendar feeds** up to 10 MB are read (`CALENDAR_MAX_ICS_BYTES`).
 - **Teams** joins a speaker's pauses up to 800 ms. `VEXA_CSRC_INACTIVE_MS=400` brings the earlier value back.
 - **A Teams bot left alone** leaves after one silent window when the list of participants shows nobody else.
@@ -462,7 +468,7 @@ The bundled database is now PostgreSQL 17.12. Vexa's own indexes need no rebuild
 
 | Data | After the upgrade |
 |---|---|
-| Users, API keys, meetings, transcripts | Stay, and are read as before. 1.0 adds a column for the hash of each API key. |
+| Users, API keys, meetings, transcripts | Stay, and are read as before. 1.0 adds a column for the hash of each API key, and an index on it. If the last line of the database step says `key hashes INCOMPLETE`, admin-api finishes it at its next start, or run `python -m admin_api.migrate` again. |
 | Recordings | Stay in the same volume or bucket. |
 | Agent workspaces (volume `agent-workspaces`), chats (`agent_session*` tables) | Stay on disk and in the database; on Helm if the claim was kept as above. Nothing reads them. |
 | Flows, their runs and reported problems: `reaction`, `effect_receipt`, `flow_version`, `friction_occurrence`, `keyed_schedule`, `sensor`, `signal`, `delivery`, `delivery_send`, `mail_thread`, `mail_cursor`, `mail_seen`, `mail_quarantine`, `mail_turn`, `mail_send`, `mail_test_send`, `mail_outbox_sent` | Stay in the database. Only a flows engine of your own reads them. |
