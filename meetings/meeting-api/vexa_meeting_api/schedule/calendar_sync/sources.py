@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from vexa_meeting_api.schedule.calendar_sync.occurrences import same_occurrence
+from vexa_meeting_api.schedule.calendar_sync.occurrences import as_utc, is_of, parse_iso, same_occurrence
 
 
 def calendar_sources(data: dict) -> list[dict]:
@@ -114,13 +114,17 @@ def is_other_event(row: dict, ev: dict, calendar_id: Optional[str]) -> bool:
 
     Within one calendar the UID decides. Across calendars one meeting may be listed under two UIDs,
     so another calendar's row is another event only when it is also at another time. A row with no
-    calendar identity (planned or started by hand) is never another event: it is adopted."""
+    calendar identity was planned or started by hand: a plan for another time is another meeting, and
+    a plan with no time, or a meeting already started, is this event's."""
     data = row.get("data") if isinstance(row.get("data"), dict) else {}
     sources = calendar_sources(data)
     mine = next((s for s in sources if s.get("id") == calendar_id), None) if calendar_id else None
     if mine is not None:
         return mine.get("uid") != ev["uid"]
     uids = [s.get("uid") for s in sources] or [data.get("calendar_uid")]
-    if not any(uids) or ev["uid"] in uids:
+    if not any(uids):
+        return (row.get("status") == "scheduled" and as_utc(parse_iso(data.get("scheduled_at"))) is not None
+                and not is_of(row, ev))
+    if ev["uid"] in uids:
         return False
     return not calendar_id or not same_occurrence(data.get("scheduled_at"), ev["scheduled_at"])

@@ -108,6 +108,11 @@ still listed, without a link, and `data.auto_join_waiting` says it is waiting
 first poll after that event is over. An event with auto-join off does not hold the link against one
 with auto-join on.
 
+**A meeting you planned yourself on the same link.** When it is for the same time as the event (within
+five minutes), or has no time, the event joins your plan and there is one meeting. When it is for another
+time, your plan keeps its time and the link, also when the event starts first; the event is listed without
+a link, as above, until the time of your plan is over.
+
 The calendar provider controls when an edit appears in its published ICS feed, so the practical
 delay is provider publication time plus up to one Vexa polling interval. Sync now cannot make an
 edit visible before Google or Outlook has published it to the feed.

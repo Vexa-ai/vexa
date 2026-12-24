@@ -141,6 +141,57 @@ async def test_a_meeting_planned_by_hand_keeps_its_link():
     assert rows["Daily Check"]["native_meeting_id"] is None
 
 
+async def _by_hand(store, at):
+    row = await store.create_planned_meeting(
+        USER, platform="google_meet", native_meeting_id=ROOM, title="By hand", scheduled_at=at, auto_join=True)
+    return row["id"]
+
+
+@pytest.mark.parametrize("calendar", ["work", None])
+@pytest.mark.parametrize("at", ["2026-09-23T15:00:00+00:00", "2026-09-30T15:00:00+00:00"])
+async def test_a_meeting_planned_by_hand_for_another_time_keeps_it(calendar, at):
+    """Before the event or after it: the bot goes to the call planned by hand, and the event waits."""
+    store = InMemoryTranscriptStore()
+    plan = await _by_hand(store, at)
+    await _sync(store, PRODUCT, calendar=calendar)
+    rows = await _rows(store)
+    assert (rows["By hand"]["id"], rows["By hand"]["native_meeting_id"]) == (plan, ROOM)
+    assert rows["By hand"]["data"]["scheduled_at"] == at
+    assert "calendar_uid" not in rows["By hand"]["data"]
+    assert [r["id"] for r in due_rows(list(rows.values()), now=datetime.fromisoformat(at))] == [plan]
+    assert rows["PRODUCT"]["native_meeting_id"] is None
+    assert rows["PRODUCT"]["data"]["auto_join_waiting"] == LINK_IN_USE
+
+    again = await _sync(store, PRODUCT, calendar=calendar)
+    assert again["counts"] == {"created": 0, "updated": 0, "cancelled": 0}
+
+
+@pytest.mark.parametrize("minutes, adopted", [(-5, True), (0, True), (5, True), (6, False)])
+async def test_a_meeting_planned_by_hand_for_the_events_time_is_the_event(minutes, adopted):
+    store, start = InMemoryTranscriptStore(), datetime(2026, 9, 24, 14, 0, tzinfo=timezone.utc)
+    plan = await _by_hand(store, (start + timedelta(minutes=minutes)).isoformat())
+    await _sync(store, PRODUCT)
+    assert len(await _rows(store)) == (1 if adopted else 2)
+    assert (store._meetings[plan]["data"].get("calendar_uid") == "product") is adopted
+
+
+@pytest.mark.parametrize("known_before", [True, False])
+async def test_a_plan_by_hand_whose_time_is_over_gives_the_link_up(known_before):
+    """No bot went to it, so it is still planned. It does not keep the link from the calendar for good."""
+    store = InMemoryTranscriptStore()
+    plan = await _by_hand(store, "2026-09-23T09:00:00+00:00")
+    if known_before:
+        await _sync(store, PRODUCT)
+        assert (await _rows(store))["PRODUCT"]["native_meeting_id"] is None
+    await _sync(store, PRODUCT, now=datetime(2026, 9, 23, 9, 16, tzinfo=timezone.utc))
+    rows = await _rows(store)
+    assert rows["PRODUCT"]["native_meeting_id"] == ROOM
+    assert "auto_join_waiting" not in rows["PRODUCT"]["data"]
+    assert rows["By hand"]["id"] == plan and rows["By hand"]["native_meeting_id"] is None
+    assert rows["By hand"]["data"]["scheduled_at"] == "2026-09-23T09:00:00+00:00"
+    assert "auto_join_waiting" not in rows["By hand"]["data"]
+
+
 async def test_a_row_given_a_link_or_whose_event_lost_its_own_no_longer_waits():
     store = InMemoryTranscriptStore()
     await _sync(store, PRODUCT, DAILY)

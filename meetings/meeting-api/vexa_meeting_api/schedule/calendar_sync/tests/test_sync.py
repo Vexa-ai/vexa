@@ -1141,19 +1141,20 @@ async def test_a_nudged_start_keeps_the_attempt():
         assert key not in data
 
 
-async def test_adopting_a_manual_plan_for_another_occurrence_drops_its_attempt():
-    """Adoption writes ``scheduled_at`` too, so it follows the same rule as the by-UID path: a
-    manual plan on the link, stamped for another start, is adopted without those stamps."""
+async def test_adopting_a_plan_for_another_occurrence_drops_its_attempt():
+    """Adoption writes ``scheduled_at`` too, so it follows the same rule as the by-UID path: the
+    event's row from another calendar, stamped for another start, is adopted without those stamps."""
     store = InMemoryTranscriptStore()
     mid = store.seed_meeting(
         user_id=USER, platform="google_meet", native_meeting_id="abc-defg-hij",
         status="scheduled", data={"auto_join": True, "scheduled_at": START.isoformat(),
+                                  "calendar_sources": [{"id": "home", "uid": "uid-1"}],
                                   "auto_join_error": "bot workload failed to start",
                                   "auto_join_last_attempt": START.isoformat()},
     )
 
     result = await sync_user(store, USER, parse_ics(_ics(_event(start="20260715T150000Z")),
-                                                    now=START + timedelta(hours=2)))
+                                                    now=START + timedelta(hours=2)), calendar_id="work")
 
     assert result["counts"]["updated"] == 1
     data = store._meetings[mid]["data"]
