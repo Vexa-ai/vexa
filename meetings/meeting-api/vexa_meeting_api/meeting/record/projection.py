@@ -253,9 +253,10 @@ def project_calendar_sources(data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     if not isinstance(data, dict):
         return {}
     sources = data.get("calendar_sources")
-    if not isinstance(sources, list):
-        return dict(data)
     projected = dict(data)
+    if not isinstance(sources, list):
+        projected.pop("calendar_sources", None)     # no shape of ours, so nothing says what it holds
+        return projected
     projected["calendar_sources"] = [
         {k: v for k, v in source.items() if k in CALENDAR_SOURCE_LIST_KEYS}
         for source in sources
