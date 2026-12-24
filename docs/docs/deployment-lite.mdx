@@ -18,7 +18,7 @@ make lite
 ```
 
 `make lite` (= `make -C deploy/lite all`) writes a minimal `.env` if you don't have one, pulls
-`vexaai/vexa-lite:$IMAGE_TAG` (default `v012`; a locally built `vexa-lite:dev` wins when present),
+`vexaai/vexa-lite:$IMAGE_TAG` (from `deploy/compose/.env.example`; a locally built `vexa-lite:dev` wins when present),
 starts the `vexa-lite-postgres` and `vexa-lite-storage` sidecars on the `vexa-lite-net` Docker
 network, boots the app container, waits on the gateway health endpoint, and probes the three
 front doors, giving each up to two minutes to answer (on first boot the terminal restarts once the
