@@ -8,9 +8,9 @@ what makes replaying a whole corpus cheap and what keeps meeting audio out of th
 Two sources, one output shape:
 
   LOCAL   a directory holding `*csrc.jsonl`, `*observations.jsonl`, `*captured-signal.jsonl`
-          (optionally prefixed by session uid). Dogfooding harvests look like this.
+          (optionally prefixed by session uid). A tape recorded on your own machine looks like this.
 
-  BUCKET  a production tape in object storage. Those are read INSIDE the cluster, by the reducer
+  BUCKET  a tape in object storage. Those are read INSIDE the cluster, by the reducer
           printed by `--emit-remote-reducer`: it streams the object, keeps hints and per-frame
           timestamps, and emits a gzip+base64 blob of the reduction. Audio is never written to
           disk and never leaves the cluster; only the derived namer inputs come out.
@@ -195,7 +195,7 @@ if __name__ == '__main__':
         sys.exit(0)
     out_root, spec_path = sys.argv[1], sys.argv[2]
     os.makedirs(out_root, exist_ok=True)
-    # A spec entry is a path, or {"path", "source"} when a prod tape is being read from a local
+    # A spec entry is a path, or {"path", "source"} when a bucket tape is being read from a local
     # copy — the provenance of a tape is a property of where it was RECORDED, not of which disk it
     # is sitting on now, and the scorecard's corpus table would misreport it otherwise.
     for tid, spec in json.load(open(spec_path)).items():

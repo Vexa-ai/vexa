@@ -1084,7 +1084,7 @@ def prepare(name, line, opts, B, sources, where, release_state, additions=None):
     from .install import unlanded
     folder, files = where[name], sources(name)
     if opts.get("git", True):
-        try:                                            # the boundary (16 Dec): only the packages folder differs from the
+        try:                                            # the boundary: only the packages folder differs from the
             source.packages_only([folder, HERE])        # tree's base; pkg, core, schema, deploy, CI go by PR. No fetch, no main
         except source.NotMain as e:                     # history: HERE too, pkg run from another tree than the packages' is checked
             if not opts.get("dry_run"):
@@ -1382,7 +1382,7 @@ def new_setup_grants(B, setup):
     """why one call would stop, said before it is sent: a Setup is per version (setup:<dir>/<version>), so a new version's is not
     there yet, and the grants and filings its seed names (and its declarations', each at a key of this version) are new to the
     core's apply, which answers access.grants, access.filings and op:grant: keys the install wrapper's --apply-only never allows, so the call
-    stops, writes nothing, and the caller plans the whole install again the dry-run way (every bump on 17 Dec, 12-16 s lost each).
+    stops, writes nothing, and the caller plans the whole install again the dry-run way (12-16 s lost at every bump).
     None when the Setup is there already (the same version again) or names no grant or filing. A read that fails: the dry-run
     way, as before. Only ever sends an install the stricter way"""
     if not isinstance(setup, dict) or not (setup.get("grants") or setup.get("links")):
@@ -1559,7 +1559,7 @@ def combined(client, roots, todo, opts, B, sources, where, kept=None, reuse=None
                 # the installed release, landed (prepare says "unlanded" otherwise), and no recheck flagged it (a flag sets
                 # narrow False: a whole plan): nothing of it changed, so nothing is planned now. The recheck beside still plans
                 # it whole after this run; what it finds (records written since that misfit or are substrate) it flags, and the
-                # next install, flagged, plans it whole and moves them (16 Dec: People "same" planned 101 of 111 s)
+                # next install, flagged, plans it whole and moves them (planning an unchanged package now would take most of the run)
                 line.update(ok=True, planned="not: the installed release, landed")
                 lines.append(line)
                 continue
@@ -2063,7 +2063,7 @@ def kept_plans(client, roots, names, opts):
 def wide_early(B, manifest_of, names, done=lambda: False):
     """under a shared brain lock, install.brain_wide_alone for each named package from its compiled source and its Installed
     record alone, beside the batch's read of the brain: a batch the caller must plan again alone is refused for a compile and two
-    reads, without waiting for the read phase (UI/UX's fixed trial, 17 Dec 2026: 7.3 s lost on a new Type). Its refusal, or None. Anything else
+    reads, without waiting for the read phase (measured: 7.3 s lost on a new Type). Its refusal, or None. Anything else
     it meets (a package that will not compile here, a read that fails) is left to the full plan, which runs the same check;
     so is every package not reached once done() says the read phase has ended: it never holds the batch past that."""
     if brain_lock_mode() != "shared":

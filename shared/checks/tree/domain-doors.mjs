@@ -13,8 +13,8 @@
  * mechanically enforced; the door seam was enforced by nothing, so "identity is the only shared
  * dependency" was a sentence in a plan rather than a property of the tree.
  *
- * THE RULE (ADR-0037 § The design; the ruling that runtime is a
- * primitive):
+ * THE RULE (ADR-0037 § The design; runtime is a primitive, not a
+ * domain):
  *
  *   A DOMAIN (meetings/identity · meetings) may name
  *     - its own door,
@@ -53,7 +53,7 @@
  *
  * THE ALLOWLIST. `shared/checks/settings/domain-doors.allow.json` carries the doors that are open on the line
  * TODAY, each keyed on (file, env-key) — never on a line number, which any edit above it moves —
- * and each naming the ruling that will close it. It exists so the
+ * and each naming what will close it. It exists so the
  * gate is green on the tip on the day it lands and RED the moment a new undeclared door appears —
  * and it is checked in BOTH directions, and by COUNT: an entry that no longer matches a real
  * violation is itself a failure, so the list cannot rot into a permanent exemption. Its length is the migration

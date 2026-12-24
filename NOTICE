@@ -33,6 +33,10 @@ author for in-tree contribution to Vexa (vexa-ai/vexa#875). The upstream
 repository itself remains AGPL-3.0-or-later; the grant covers only the
 in-tree copy. Each file there names its origin.
 
+The dashboard's pictures named icons8-*.png in
+meetings/clients/dashboard/public/icons/ are by Icons8.
+Icons by Icons8 (https://icons8.com)
+
 python-dateutil (flows, meeting-api, runtime) is licensed under the Apache
 License 2.0 for contributions made after 2017-12-01 and under the
 BSD-3-Clause licence for earlier ones, as its LICENSE file states.

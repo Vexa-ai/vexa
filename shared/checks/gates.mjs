@@ -1886,7 +1886,7 @@ function gateLiteMakefile() {
 // domain only through a declared route binding (routes.v1 / mcp.tools.v1). The rule, the scanner
 // and the reasons live in shared/checks/tree/domain-doors.mjs, measured against ADR-0037's figure; the
 // doors already open on the line live
-// in shared/checks/settings/domain-doors.allow.json, each pinned to path:line and each naming the ruling that
+// in shared/checks/settings/domain-doors.allow.json, each pinned to path:line and each naming what
 // closes it — checked in BOTH directions, so a stale entry is a failure and the list cannot rot.
 function gateDomainDoors() {
   let res;

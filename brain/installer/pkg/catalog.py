@@ -1,4 +1,4 @@
-"""catalog.py · the view catalog's generic reader (the UI kinds seam, arch-ui-kinds.md, 17 Dec 2026).
+"""catalog.py · the view catalog's generic reader (the UI kinds seam).
 
 The catalog is one file in the one package that says provides = ["view.catalog"] (the Shell): view.catalog.json,
     {"version": N, "parts": {"<part>": <schema>, ...}}

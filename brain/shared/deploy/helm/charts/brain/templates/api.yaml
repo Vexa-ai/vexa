@@ -153,7 +153,7 @@ spec:
         - {name: DEV_MOCK_SIGNIN, value: "1"}
         - {name: BRAIN_SIGNER_KEY, value: /keys/dev/{{ .Values.devMockSignin.signerKey.key | default "signer.key" }}}
         - {name: WEBAPP_PORT, value: "{{ .Values.devMockSignin.webappPort }}"}
-        # STAND ONLY: the fake Stripe stand-in (billing/) calls this same pod's API as the operator
+        # STAND ONLY: the payment provider's stand-in calls this same pod's API as the operator
         - {name: BRAIN_API, value: "http://127.0.0.1:{{ .Values.api.port }}"}
         {{- with .Values.devMockSignin.webappOrigin }}
         - {name: WEBAPP_ORIGIN, value: {{ . | quote }}}

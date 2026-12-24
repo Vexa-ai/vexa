@@ -254,7 +254,7 @@ def stated(name, parts, B, files_of, compile_package, installed_files, holder=No
     if files is None:
         return said(parts, None)
     from .compiler import GENERATED                     # a release holds the parts the compiler made (the Shell's ui/colors.css),
-    files = {p: c for p, c in files.items() if p not in GENERATED}   # which a compile refuses as sent: 23 Shell installs (18 Dec) said "everything counts"
+    files = {p: c for p, c in files.items() if p not in GENERATED}   # which a compile refuses as sent, and the answer would be "everything counts"
     made = {"facts.json"} | {"tools/%s.json" % h["name"] for h in (body(parts.get("release.json") or "null") or {}).get("held") or []
                              if isinstance(h, dict) and isinstance(h.get("name"), str)}   # held now (a release keeps no
     # release.json among its files); one held before and not now stays, and the compile fails closed as before
