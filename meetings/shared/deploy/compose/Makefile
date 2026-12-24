@@ -249,7 +249,7 @@ _creds_check:
 	 fi
 ## migrate-storage — upgrading a stack that ran MinIO: copy every object from the old MinIO into the
 ## `storage` service and verify each one by SHA-256 (meetings/shared/deploy/storage/migrate-from-minio.sh + s3_copy.py,
-## run with the meeting-api image's Python). Resumable; deletes nothing; the old volume is only read.
+## run with the meeting-api image's Python). Resumable; the copy writes and deletes nothing in the old volume.
 ## It reads through the old `minio` container while Compose still runs it as an orphan, else through a
 ## temporary MinIO started from that container's image, else LEGACY_MINIO_IMAGE if it is on this
 ## machine (nothing is pulled). The new storage uses the .env MINIO_* pair; the old MinIO the pair

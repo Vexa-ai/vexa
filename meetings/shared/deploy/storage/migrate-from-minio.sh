@@ -94,12 +94,12 @@ else
   if ! docker run -d --name "$tmp" --network "$NETWORK" \
       -e MINIO_ROOT_USER="$LEGACY_ACCESS_KEY" -e MINIO_ROOT_PASSWORD="$LEGACY_SECRET_KEY" \
       -v "$LEGACY_VOLUME:/data" "$img" server /data >/dev/null; then
-    say "STOP: the image '$img' did not start a MinIO server on volume '$LEGACY_VOLUME'. Nothing was copied, changed or deleted."
+    say "STOP: the image '$img' did not start a MinIO server on volume '$LEGACY_VOLUME'. Nothing was copied."
     say "  Set LEGACY_MINIO_IMAGE to a MinIO server image that can open this volume and run again. Guide: $DOC"
     exit 3
   fi
   src_host="$tmp"
-  say "started a temporary MinIO '$tmp' ($img) on volume '$LEGACY_VOLUME'; it is removed when the copy ends"
+  say "started a temporary MinIO '$tmp' ($img) on volume '$LEGACY_VOLUME'; it keeps its own files there and is removed when the copy ends"
   for attempt in 1 2 3; do
     sleep 1
     check_temporary_minio
@@ -119,7 +119,8 @@ docker run --rm --user 0:0 --name "${NAME_PREFIX}-storage-copy" --network "$NETW
 rc=$?
 [ "$rc" = 3 ] && check_temporary_minio
 case $rc in
-  0) say "Done. The old volume '$LEGACY_VOLUME' was only read; keep it until you have played recordings back."
+  0) say "Done. The copy wrote and deleted nothing in the old volume '$LEGACY_VOLUME' (the MinIO that served it"
+     say "  keeps its own files there); keep it until you have played recordings back."
      say "  Report: volume '$STORAGE_VOLUME', migration-from-minio/summary.json" ;;
   3) say "STOP: the MinIO on volume '$LEGACY_VOLUME' did not answer with the credentials and bucket given"
      say "  (LEGACY_MINIO_ACCESS_KEY / LEGACY_MINIO_SECRET_KEY / LEGACY_MINIO_BUCKET). Nothing was copied. Guide: $DOC" ;;

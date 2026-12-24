@@ -85,7 +85,7 @@ if [ "${OLD_RECORDINGS:-}" != leave ] && there "$old" && ! there "$new" && ! own
   stopped=1
   echo "STOP: this installation kept its recordings in MinIO (volume '$old'). This release stores recordings in a new, empty volume"
   echo "  ('$new'), so the old ones would not play. Nothing was started or changed in either volume."
-  echo "  Copy them first; the old volume is only read:"
+  echo "  Copy them first; the copy writes and deletes nothing in the old volume:"
   echo "      $copy"
   echo "  If MinIO's container is gone, add LEGACY_MINIO_IMAGE=<its image, such as minio/minio:latest>."
   case "$(value MINIO_ENDPOINT)" in minio:*|minio) echo "  Then set MINIO_ENDPOINT=storage:9000 in $env_file.";; esac
