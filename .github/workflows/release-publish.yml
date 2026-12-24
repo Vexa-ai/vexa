@@ -131,6 +131,7 @@ jobs:
       (needs.candidate.result == 'success' ||
       (needs.candidate.result == 'skipped' && needs.checks.outputs.released_before == 'true')) }}
     # The owner approves in the Actions page, after the witness. A file in the tree cannot stand in for it.
+    # A job names one environment, so this one holds the Docker Hub login beside `release`.
     environment: release-promote
     runs-on: ubuntu-latest
     timeout-minutes: 15

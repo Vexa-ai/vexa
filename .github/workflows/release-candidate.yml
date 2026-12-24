@@ -10,8 +10,9 @@
 #   guarantees         what this run proved and what it did not, written from the results
 #
 # Called by release-images.yml after a build and by release-publish.yml before anything public moves.
-# It can also be dispatched from any branch against a published version, so a fault in these jobs is
-# fixed in minutes without building an image. It never writes to the registry.
+# It can also be dispatched against a published version, so a fault in these jobs is fixed without building an
+# image: from `main` or a version tag, the refs that the environment `release` gives its Docker Hub login to.
+# It never writes to the registry.
 name: release-candidate
 
 on:
@@ -116,6 +117,7 @@ jobs:
   #              window, where the map records digests the build has only just published and so
   #              cannot exist yet. The deferral is rendered in the guarantee block.
   resolve:
+    environment: { name: release, deployment: false }
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -406,6 +408,7 @@ jobs:
     name: scan ${{ matrix.image }}
     needs: resolve
     if: ${{ inputs.validation_leg == 'all' || inputs.validation_leg == 'scan' }}
+    environment: { name: release, deployment: false }
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -449,6 +452,7 @@ jobs:
   image-identity:
     needs: resolve
     if: ${{ inputs.validation_leg == 'all' }}
+    environment: { name: release, deployment: false }
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -563,6 +567,7 @@ jobs:
   validate-compose:
     needs: resolve
     if: ${{ inputs.validation_leg == 'all' || inputs.validation_leg == 'compose' }}
+    environment: { name: release, deployment: false }
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -703,6 +708,7 @@ jobs:
   validate-mock-fsm:
     needs: resolve
     if: ${{ inputs.validation_leg == 'all' }}
+    environment: { name: release, deployment: false }
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -779,6 +785,7 @@ jobs:
   validate-v010-compat:
     needs: resolve
     if: ${{ inputs.validation_leg == 'all' }}
+    environment: { name: release, deployment: false }
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -851,6 +858,7 @@ jobs:
   validate-bot-spawn:
     needs: resolve
     if: ${{ inputs.validation_leg == 'all' }}
+    environment: { name: release, deployment: false }
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -923,6 +931,7 @@ jobs:
   validate-lite:
     needs: resolve
     if: ${{ inputs.validation_leg == 'all' }}
+    environment: { name: release, deployment: false }
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -1025,6 +1034,7 @@ jobs:
   validate-arm64:
     needs: resolve
     if: ${{ inputs.validation_leg == 'all' }}
+    environment: { name: release, deployment: false }
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
     env:
@@ -1106,6 +1116,7 @@ jobs:
   validate-helm-k3s:
     needs: resolve
     if: ${{ inputs.validation_leg == 'all' }}
+    environment: { name: release, deployment: false }
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:

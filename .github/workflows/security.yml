@@ -149,6 +149,7 @@ jobs:
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           version: v0.74.0
+          cache: false
           image-ref: ${{ matrix.image }}
           scanners: vuln
           severity: CRITICAL,HIGH
