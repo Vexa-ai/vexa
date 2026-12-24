@@ -58,7 +58,7 @@ def build_production_app(settings: Optional[Settings] = None):
     storage = build_storage_from_env()
     authority = build_service_authority_from_env()
     bot_accounts = build_bot_accounts_from_env(runtime, redis, authority=authority)
-    bot_redis = _bot_redis_users(settings, redis)
+    bot_redis = _bot_redis_users(settings, redis, meeting_repo)
     # A bot answers on its stream, which one replica reads; whoever sent the command may be on another.
     act_results = ActResults(redis)
     system_webhook_sink = webhooks.build_system_webhook_from_env(redis)
@@ -138,8 +138,9 @@ def _redis_client(redis_url: str):
     )
 
 
-def _bot_redis_users(settings: Settings, redis) -> Optional[BotRedisUsers]:
-    """Each bot connects to Redis as its own session's user. None, with a warning, when the
+def _bot_redis_users(settings: Settings, redis, meeting_repo) -> Optional[BotRedisUsers]:
+    """Each bot connects to Redis as its own session's user; a restore also defines the users of the
+    sessions the meetings table holds as running. None, with a warning, when the
     deployment chose REDIS_WORKLOAD_ACL=shared: every bot then holds the service credential."""
     if settings.redis_workload_acl == "shared":
         log.warning("REDIS_WORKLOAD_ACL=shared — every meeting bot connects to Redis with the "
@@ -147,4 +148,5 @@ def _bot_redis_users(settings: Settings, redis) -> Optional[BotRedisUsers]:
         return None
     return BotRedisUsers(
         redis, settings.stores.redis_url, secret=settings.credentials.bot_redis_secret,
-        max_age_sec=settings.credentials.meeting_token_ttl_s + BOT_REDIS_USER_SLACK_S)
+        max_age_sec=settings.credentials.meeting_token_ttl_s + BOT_REDIS_USER_SLACK_S,
+        running_sessions=meeting_repo.list_running_sessions)

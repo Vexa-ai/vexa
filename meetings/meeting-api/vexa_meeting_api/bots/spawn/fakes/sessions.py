@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Optional
 
 from vexa_meeting_api.bots.spawn.fakes.meeting_rows import MeetingTable
+from vexa_meeting_api.meeting.tables.statuses import BOT_RUNNING_STATUSES
 
 
 class InMemorySessions:
@@ -17,6 +18,11 @@ class InMemorySessions:
 
     async def list_sessions(self, *, meeting_id: int) -> list:
         return [s["session_uid"] for s in self._table.sessions if s["meeting_id"] == meeting_id]
+
+    async def list_running_sessions(self) -> list[tuple[str, int]]:
+        newest = {s["meeting_id"]: s["session_uid"] for s in self._table.sessions}
+        return [(uid, mid) for mid, uid in newest.items()
+                if (self._table.meetings.get(mid) or {}).get("status") in BOT_RUNNING_STATUSES]
 
     async def is_newest_session(self, *, session_uid: str) -> Optional[bool]:
         sess = next((s for s in self._table.sessions if s["session_uid"] == session_uid), None)
