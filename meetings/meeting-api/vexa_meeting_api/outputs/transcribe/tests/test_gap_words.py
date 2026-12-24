@@ -365,3 +365,21 @@ async def test_two_passes_do_not_take_the_same_meeting():
     assert await store.start_gap_fill(mid, now["at"], lease_sec=720)
     assert await store.start_gap_fill(mid, now["at"] + timedelta(minutes=11), lease_sec=720) is None
     assert await store.start_gap_fill(mid, now["at"] + timedelta(minutes=13), lease_sec=720)
+
+
+@needs_ffmpeg
+async def test_a_playable_file_made_again_during_the_copy_gives_the_step_back():
+    """The size and the bytes are two reads; a shorter file made again between them fails the step."""
+    store, mid, one_pass, backend, _ = await world([gap(5, 15)])
+    storage = one_pass.storage
+    ranged = storage.open_range
+
+    async def open_range(key, start, end):
+        if "/master." in key:
+            storage.blobs[key] = storage.blobs[key][: len(storage.blobs[key]) // 2]
+        return await ranged(key, start, end)
+
+    storage.open_range = open_range
+    await one_pass()
+    assert backend.windows == []
+    assert len(data_of(store, mid)["transcript_gaps"]) == 1
