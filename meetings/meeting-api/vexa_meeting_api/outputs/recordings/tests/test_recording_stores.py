@@ -16,6 +16,7 @@ import threading
 import types
 import uuid
 from datetime import datetime, timezone
+from io import BytesIO
 
 import pytest
 
@@ -41,7 +42,7 @@ def _no_storage_settings(monkeypatch):
 async def check_store(store, prefix: str) -> None:
     """What the recordings code relies on, for any store."""
     a, b, other = f"{prefix}/a/000000.wav", f"{prefix}/a/000001.wav", f"{prefix}/b/000000.wav"
-    for key, body in ((b, b"second"), (other, b"other"), (a, b"first"), (a, b"0123456789")):
+    for key, body in ((b, b"second"), (other, b"other"), (a, b"first"), (a, BytesIO(b"0123456789"))):
         await store.upload(key, body, content_type="audio/wav")  # the last one replaces the first
     assert await store.get(a) == b"0123456789"
     assert await store.size(a) == 10
@@ -103,6 +104,7 @@ def azure(monkeypatch):
 
     class Container:
         def upload_blob(self, name, data, overwrite=False, content_settings=None):
+            data = data if isinstance(data, bytes) else data.read()
             seen.threads.add(threading.get_ident())
             if name in seen.blobs and not overwrite:
                 raise RuntimeError("BlobAlreadyExists")
@@ -200,6 +202,9 @@ def gcs(monkeypatch):
             seen.threads.add(threading.get_ident())
             seen.uploads.append((content_type, self.chunk_size, timeout, retry))
             seen.objects[self.name] = bytes(data)
+
+        def upload_from_file(self, file, content_type=None, timeout=60, retry=None):
+            self.upload_from_string(file.read(), content_type, timeout, retry)
 
         def download_as_bytes(self, start=None, end=None):
             return self._body()[start:None if end is None else end + 1]

@@ -6,7 +6,7 @@
  *    deactivation describes a meeting that never happened);
  *  - the self-identifying header is written with the first record, so a stream that saw nothing
  *    leaves no file (an empty file would claim a stream that was never observed);
- *  - every line, header included, is admitted against the session's one size cap.
+ *  - every line, header included, is admitted against the session's one size cap. `last` is the one exception.
  */
 import { mkdirSync } from 'node:fs';
 import { appendFile } from 'node:fs/promises';
@@ -19,6 +19,8 @@ import type { SidecarPart } from './parts.js';
 export interface Sidecar {
   /** Record one line. Never throws; dropped silently once the tape is capped or disabled. */
   write(record: unknown): void;
+  /** Record one line past the size cap: the one that says the tape ends here. Never throws. */
+  last(record: unknown): void;
   /** Records written so far, header excluded. */
   count(): number;
   /** Resolves when every append so far has landed. The upload reads the file right after. */
@@ -53,6 +55,7 @@ export function createSidecar(opts: {
       .catch((e) => { if (faults++ < 5) opts.log(`${part} write failed: ${String(e)}`); });
   };
   const push = opts.writeLine ?? append;
+  const header = (): string => JSON.stringify(sidecarHeader(part, opts.inv, opts.startedAt)) + '\n';
 
   return {
     count: () => count,
@@ -62,12 +65,22 @@ export function createSidecar(opts: {
       try {
         const line = JSON.stringify(record) + '\n';
         if (!headerWritten) {
-          const header = JSON.stringify(sidecarHeader(part, opts.inv, opts.startedAt)) + '\n';
-          if (!cap.admit(header)) return;
+          const first = header();
+          if (!cap.admit(first)) return;
           headerWritten = true;
-          push(header);
+          push(first);
         }
         if (!cap.admit(line)) return;
+        count++;
+        push(line);
+      } catch { /* must never throw into capture */ }
+    },
+    last(record: unknown): void {
+      if (!opts.enabled()) return;
+      try {
+        const line = JSON.stringify(record) + '\n';
+        if (!headerWritten) push(header());
+        headerWritten = true;
         count++;
         push(line);
       } catch { /* must never throw into capture */ }

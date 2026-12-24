@@ -7,7 +7,7 @@
  */
 import { signalEvent } from './events.js';
 
-/** 250 MB, about an hour of tape. */
+/** 250 MiB: about 50 minutes of one sound stream, less with several. */
 export const DEFAULT_MAX_TAPE_BYTES = 250 * 1024 * 1024;
 
 /** One budget shared by the tape and its sidecars. */
@@ -16,6 +16,8 @@ export interface TapeCap {
   admit(line: string): boolean;
   bytes(): number;
   isCapped(): boolean;
+  /** So many bytes were sent and deleted: the budget is for what lies on the disk. */
+  release(bytes: number): void;
 }
 
 /**
@@ -41,6 +43,7 @@ export function createTapeCap(maxBytes: number, onCapped: (bytes: number) => voi
     },
     bytes: () => written,
     isCapped: () => capped,
+    release(bytes) { written = Math.max(0, written - bytes); },
   };
 }
 

@@ -28,8 +28,10 @@ from __future__ import annotations
 from vexa_meeting_api.outputs.recordings.record import apply_chunk_to_recording, new_recording_numeric_id
 from vexa_meeting_api.outputs.recordings.signal_tapes import (
     SIGNAL_MEDIA_TYPE, SIGNAL_PROMOTED_MARKER, SIGNAL_ROOT_PREFIX, SIGNAL_TAPE_PARTS,
-    SIGNAL_TAPE_PART_FORMATS, signal_tape_key, signal_tape_prefix, upload_signal_tape,
+    SIGNAL_TAPE_PART_FORMATS, SIGNAL_OPEN_MARKER, SIGNAL_OPEN_NO_REFUSAL_MARKER, SIGNAL_WITHDRAWN_MARKER,
+    signal_tape_key, signal_tape_prefix, upload_signal_tape,
 )
+from vexa_meeting_api.outputs.recordings.signal_tape_withdrawal import settle_at_end as settle_signal_tape_at_end
 from vexa_meeting_api.outputs.recordings.storage_keys import chunk_storage_key, master_storage_key
 from vexa_meeting_api.outputs.recordings.errors import (
     InvalidSignalTape, MeetingErased, MeetingNotTerminal, SessionNotFound,
@@ -38,6 +40,7 @@ from vexa_meeting_api.outputs.recordings.ports import RecordingRepo, Storage
 from vexa_meeting_api.outputs.recordings.router import build_router
 from vexa_meeting_api.outputs.recordings.finalize import finalize_master
 from vexa_meeting_api.outputs.recordings.upload import upload_chunk
+from vexa_meeting_api.outputs.recordings.signal_tape_doors import build_router as build_signal_tape_router
 from vexa_meeting_api.outputs.recordings.signal_tape_budget import DEFAULT_BUDGET_BYTES, DEFAULT_MIN_AGE_S, sweep_signal_tapes
 
 __all__ = [
@@ -55,11 +58,16 @@ __all__ = [
     "MeetingNotTerminal",
     # captured-signal tapes (O-TEL-1): the upload path + the keep-side budget janitor.
     "upload_signal_tape",
+    "build_signal_tape_router",
+    "settle_signal_tape_at_end",
     "InvalidSignalTape",
     "SIGNAL_MEDIA_TYPE",
     "SIGNAL_TAPE_PARTS",
     "SIGNAL_TAPE_PART_FORMATS",
     "SIGNAL_PROMOTED_MARKER",
+    "SIGNAL_WITHDRAWN_MARKER",
+    "SIGNAL_OPEN_MARKER",
+    "SIGNAL_OPEN_NO_REFUSAL_MARKER",
     "SIGNAL_ROOT_PREFIX",
     "signal_tape_key",
     "signal_tape_prefix",

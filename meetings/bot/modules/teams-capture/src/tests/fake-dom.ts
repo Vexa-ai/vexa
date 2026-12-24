@@ -45,6 +45,10 @@ export class FakeEl {
   parentElement: FakeEl | null = null;
   dataset: Record<string, string> = {};
   isConnected = true;
+  readonly nodeType = 1;
+  clicks = 0;
+  /** What the page does when this element is clicked. */
+  onClick: (() => void) | null = null;
   constructor(tag: string, attrs: Record<string, string> = {}, kids: FakeEl[] = [], text = '') {
     this.tag = tag.toLowerCase(); this.attrs = attrs; this.kids = kids; this.ownText = text;
     for (const k of kids) k.parentElement = this;
@@ -54,11 +58,20 @@ export class FakeEl {
   get childElementCount(): number { return this.kids.length; }
   get textContent(): string { let s = this.ownText; for (const k of this.kids) s += k.textContent; return s; }
   getAttribute(n: string): string | null { return n in this.attrs ? this.attrs[n] : null; }
+  get childNodes(): Array<FakeEl | { nodeType: 3; nodeValue: string }> {
+    return [...(this.ownText ? [{ nodeType: 3 as const, nodeValue: this.ownText }] : []), ...this.kids];
+  }
   set text(value: string) { this.ownText = value; }
   setAttribute(n: string, v: string): void { this.attrs[n] = v; }
   get classList() {
     const s = new Set((this.attrs['class'] || '').split(/\s+/).filter(Boolean));
     return { contains: (c: string) => s.has(c) };
+  }
+  removeAttribute(n: string): void { delete this.attrs[n]; }
+  click(): void { this.clicks++; this.onClick?.(); }
+  remove(): void {
+    if (this.parentElement) this.parentElement.kids = this.parentElement.kids.filter((k) => k !== this);
+    this.parentElement = null;
   }
   append(child: FakeEl): void { child.parentElement = this; this.kids.push(child); }
   matches(sel: string): boolean { return compile(sel)(this); }

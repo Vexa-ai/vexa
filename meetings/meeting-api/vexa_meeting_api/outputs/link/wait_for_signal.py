@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 
 from vexa_meeting_api.doors.inbound.caller import resolve_user_id
 from vexa_meeting_api.doors.inbound.regime import shared_meeting_readable
+from vexa_meeting_api.machinery import read_log
 from vexa_meeting_api.outputs.transcripts.ports import TranscriptStore
 from vexa_meeting_api.outputs.transcripts.read import TranscriptReads
 
@@ -143,10 +144,14 @@ def build_router(store: TranscriptStore, reads: TranscriptReads, *, log_event: C
         notes_from: Optional[int] = None
         notes_ready = False
         noted: list = []
+        read_noted = False
         while True:
             doc, owned = await reads.room_transcript_owned(user_id, platform, native_meeting_id,
                                                       x_user_workspaces, "transcripts.signal")
             shared_meeting_readable(request, doc)
+            if not read_noted:
+                await read_log.note_read(request, read_log.LIVE, read_log.What(doc.get("id")))
+                read_noted = True
             if notes and owned and notes_from is None and doc.get("id") is not None:
                 row = await store.annotate_meeting(user_id, int(doc["id"]), metadata={})
                 meta = ((row or {}).get("data") or {}).get("metadata") or {}

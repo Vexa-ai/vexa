@@ -25,8 +25,7 @@ const ACTS: Record<string, Act> = {
 };
 const NEVER = ['chat_read', 'screen_show', 'screen_stop', 'avatar_set', 'avatar_reset'];
 const REFUSED: Record<Platform | 'backend', string[]> = {
-  google_meet: NEVER, jitsi: NEVER,
-  zoom: [...NEVER, 'chat_send'], teams: [...NEVER, 'chat_send'],
+  google_meet: NEVER, jitsi: NEVER, zoom: NEVER, teams: NEVER,
   nextcloud_talk: [...NEVER, 'chat_send'],
   backend: [...NEVER, 'speak', 'speak_audio', 'chat_send'],
   voice_note: [...NEVER, 'speak', 'speak_audio', 'chat_send', 'reconfigure'],
@@ -40,7 +39,7 @@ function bot(platform: string) {
     report: async (r: { posted: boolean; reason?: string }) => { reported.push(`${r.posted}:${r.reason ?? ''}`); },
   };
   const real = createChatSender({} as never, { platform } as Invocation);
-  const chat = ['google_meet', 'jitsi'].includes(platform)
+  const chat = ['google_meet', 'jitsi', 'zoom', 'teams'].includes(platform)
     ? { async send() { done.push('chat_send'); return { sent: true as const, via: 'test' }; } } : real;
   const controllers = platform === 'backend' ? pagelessControllers(platform, to)
     : ['voice_note', 'vexa_call'].includes(platform) ? pagelessControllers(platform, to, ['reconfigure'])

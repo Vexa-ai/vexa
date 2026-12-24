@@ -32,13 +32,15 @@ class AuthSessionNotConfigured(Exception):
 
 
 class ChatConsentRefused(Exception):
-    """``chat_notice`` or ``chat_stop_words`` for a bot whose signed-in image cannot carry them out — HTTP 422.
+    """``chat_notice``, ``chat_stop_words`` or an option beside them, for a bot whose signed-in image cannot carry
+    them out — HTTP 422.
 
     A caller must not believe the room was told. Raised before anything is written."""
 
     def __init__(self) -> None:
         super().__init__(
-            "chat_notice and chat_stop_words are not available for a bot that joins signed in on this server; "
+            "chat_notice and chat_stop_words, and chat_notice_first and chat_leave_out_words with them, are not "
+            "available for a bot that joins signed in on this server; "
             "leave them out, or ask for a guest bot with bot_account \"none\" where the server allows one")
 
 

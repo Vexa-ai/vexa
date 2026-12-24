@@ -218,6 +218,11 @@ def register(app: FastAPI, meeting_api: MeetingApi) -> None:
     async def transcription_languages(request: Request):
         return await meeting_api.forward(request)
 
+    # Who read which meeting. The Meeting API decides who may search it.
+    @app.get("/read-log")
+    async def search_read_log(request: Request):
+        return await meeting_api.forward(request)
+
     # Recordings.
     @app.get("/recordings")
     async def list_recordings(request: Request):
@@ -284,6 +289,23 @@ def register(app: FastAPI, meeting_api: MeetingApi) -> None:
     async def export_meeting_bundle_with_parts(meeting_id: int, request: Request):
         return await meeting_api.forward_file(request)
 
+    # The raw copies a bot kept of a meeting. The Meeting API shows and marks them for an instance admin only.
+    @app.get("/meetings/{meeting_id}/signal-tapes")
+    async def list_signal_tapes(meeting_id: int, request: Request):
+        return await meeting_api.forward(request)
+
+    @app.put("/meetings/{meeting_id}/signal-tapes/{session_uid}/mark")
+    async def mark_signal_tape(meeting_id: int, session_uid: str, request: Request):
+        return await meeting_api.forward(request)
+
+    @app.delete("/meetings/{meeting_id}/signal-tapes/{session_uid}/mark")
+    async def unmark_signal_tape(meeting_id: int, session_uid: str, request: Request):
+        return await meeting_api.forward(request)
+
+    @app.get("/meetings/{meeting_id}/signal-tapes/{session_uid}/{part}")
+    async def read_signal_tape(meeting_id: int, session_uid: str, part: str, request: Request):
+        return await meeting_api.forward_media(request)
+
     @app.get("/meetings/{meeting_id}/ics")
     async def planned_meeting_ics(meeting_id: int, request: Request):
         return await meeting_api.forward_file(request)
@@ -296,6 +318,11 @@ def register(app: FastAPI, meeting_api: MeetingApi) -> None:
     @app.post("/meetings/{meeting_id}/transcribe")
     async def transcribe_meeting(meeting_id: int, request: Request):
         return await meeting_api.forward(request, timeout=TRANSCRIBE_TIMEOUT_S)
+
+    # Take what one person said out of a finished meeting. The name is in the body, never in the URL.
+    @app.post("/meetings/{meeting_id}/speakers/erase")
+    async def erase_meeting_speaker(meeting_id: int, request: Request):
+        return await meeting_api.forward(request)
 
     @app.delete("/meetings/{meeting_id}", status_code=204)
     async def delete_planned_meeting(meeting_id: int, request: Request):
@@ -332,6 +359,30 @@ def register(app: FastAPI, meeting_api: MeetingApi) -> None:
 
     @app.post("/meetings/{meeting_id}/transcript-import")
     async def import_meeting_transcript(meeting_id: int, request: Request):
+        return await meeting_api.forward(request)
+
+    @app.get("/legal-holds")
+    async def list_legal_holds(request: Request):
+        return await meeting_api.forward(request)
+
+    @app.post("/legal-holds")
+    async def place_legal_hold(request: Request):
+        return await meeting_api.forward(request)
+
+    @app.delete("/legal-holds/{hold_id}")
+    async def lift_legal_hold(hold_id: int, request: Request):
+        return await meeting_api.forward(request)
+
+    @app.get("/retention-policies")
+    async def list_retention_policies(request: Request):
+        return await meeting_api.forward(request)
+
+    @app.put("/retention-policies/{scope}/{target}")
+    async def set_retention_policy(scope: str, target: str, request: Request):
+        return await meeting_api.forward(request)
+
+    @app.delete("/retention-policies/{scope}/{target}")
+    async def remove_retention_policy(scope: str, target: str, request: Request):
         return await meeting_api.forward(request)
 
     @app.post("/meetings/{platform}/{native_meeting_id}/share")

@@ -21,6 +21,10 @@ storage and read back (`previous.py`); `{"restore": true}` swaps them in again, 
 erases them. A failed or empty
 result leaves the old rows. A meeting takes five runs in 24 hours, whatever their outcome.
 
+Once one person's words were taken out of a meeting its recording is not transcribed (`speaker_erased`): the voice is still
+in it, and the row does not say whose. The kept old rows lose the same person (`PreviousTranscripts.remove_speaker`), so
+`restore` stays open.
+
 ## Front door
 - `build_router(store, stt_for, resolve_master, every_master, versions)`: the mountable route (the unified app mounts it).
 - `transcribe_meeting(...)`: the flow core (callable directly in tests): owner-only,

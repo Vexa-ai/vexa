@@ -177,6 +177,16 @@ async function run(retainedContext: () => Pick<LifecycleEvent, 'retained_context
     && !('retained_context' in broken.events[broken.events.length - 1]));
 }
 
+// ── somebody who asked to be left out ──
+{
+  const c = createRetainedContextCollector({ source: 'dom-active-speaker' as never });
+  c.speaking('Ada B', 1_000, false); c.speaking('Bo  C', 2_000, false); c.speaking('Bo  C', 3_000, true); c.seen('Dan', 4_000);
+  c.forget?.('bo c');
+  const said = JSON.stringify(c.report());
+  check('forget takes the person and their speaking times out, however the name is written',
+    !said.includes('Bo') && said.includes('Ada B') && said.includes('Dan') && c.report()?.retained_context.speaker_events.every((e) => JSON.stringify(e).length > 0) === true, said);
+}
+
 // ── gmeet has no hint path, so its page wiring is pinned at the source ──
 {
   const src = readFileSync(new URL('../../capture/page/per-channel.ts', import.meta.url), 'utf8');

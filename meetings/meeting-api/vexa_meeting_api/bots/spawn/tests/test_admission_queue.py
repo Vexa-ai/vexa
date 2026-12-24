@@ -179,6 +179,20 @@ async def test_a_queued_request_is_not_armed_where_bots_have_no_voice(monkeypatc
     assert "voiceAgentEnabled" not in runtime.specs[1]["env"]["BOT_CONFIG"]
 
 
+async def test_a_queued_zoom_start_keeps_its_stop_words_and_reads_the_chat_first(monkeypatch):
+    _context(monkeypatch, _ctx(**ON))
+    repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
+    first = await _spawn(repo, runtime, A, "m-1")
+    queued = await request_bot(repo, runtime, user_id=A, platform="zoom", native_meeting_id="123456789",
+                               redis_url="r", token_secret=SECRET, max_concurrent=1, queue_when_full=True,
+                               key_id=KEY, chat_stop_words=["stop"])
+    assert queued["status"] == "queued"
+    repo.set_status(first["id"], "completed")
+    await admission_queue.admit_tick(repo, await _admit(repo, runtime))
+    invocation = json.loads(runtime.specs[1]["env"]["BOT_CONFIG"])
+    assert invocation["chatStopWords"] == ["stop"] and invocation["chatReadFirst"] is True
+
+
 async def test_the_sweep_admits_in_order_when_a_seat_frees(monkeypatch):
     monkeypatch.setenv("VEXA_BOT_VOICE", "true")
     _context(monkeypatch, _ctx(**ON))

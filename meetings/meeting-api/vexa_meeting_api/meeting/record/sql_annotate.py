@@ -5,6 +5,7 @@ from typing import Optional
 
 from vexa_meeting_api.meeting.record.docs import remove_doc, upsert_doc
 from vexa_meeting_api.meeting.record.retained_context import observed_names, stated_names
+from vexa_meeting_api.meeting.retention.hold import assert_not_held, loses
 from vexa_meeting_api.meeting.sharing.sql import owned_by
 
 
@@ -81,6 +82,8 @@ class SqlMeetingAnnotations:
                 return None
             data = dict(meeting.data) if isinstance(meeting.data, dict) else {}
             docs = mutator(list(data.get("docs", [])))
+            if loses(data.get("docs", []), docs):
+                await assert_not_held(db, meeting)
             data["docs"] = docs
             meeting.data = data
             flag_modified(meeting, "data")
@@ -161,6 +164,8 @@ class SqlMeetingAnnotations:
                     data.pop("notes", None)
 
             if touched:
+                if loses(meeting.data or {}, data):
+                    await assert_not_held(db, meeting)
                 meeting.data = data
                 flag_modified(meeting, "data")
 

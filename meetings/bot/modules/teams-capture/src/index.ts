@@ -5,7 +5,8 @@
  * @vexa/mixed-capture-core); this module provides the WHO signal:
  *   - createTeamsSpeakers: watches Teams' voice-level "blue-square" outline to
  *     detect the active speaker → a mixed-capture.v1 `hint` (kind 'dom-outline').
- *   - createTeamsChat: reads the chat panel (content tier).
+ *   - createTeamsChat: opens and reads the meeting's main chat; prepareTeamsChatSend and
+ *     awaitTeamsChatLanded let the host write a line into it.
  *   - createTeamsCaptions: reads Teams' live closed captions when they are ON —
  *     an ALTERNATIVE speaker-attribution SOURCE (Teams attributes each caption to
  *     a named participant itself). Best-effort and DIAGNOSTIC in this iteration:
@@ -53,8 +54,21 @@ export type {
   TeamsProducerDomTraceTileState,
   TeamsProducerDomTraceNameToken,
 } from './producer-dom-trace/schema.js';
-export { createTeamsChat } from './chat.js';
-export type { TeamsChat, TeamsChatMessage } from './chat.js';
+export {
+  createTeamsChat,
+  openTeamsChatPanel,
+  prepareTeamsChatSend,
+  awaitTeamsChatLanded,
+  TEAMS_CHAT_COMPOSER_MARK,
+  TEAMS_CHAT_SEND_MARK,
+} from './chat/index.js';
+export type {
+  TeamsChat,
+  TeamsChatMessage,
+  TeamsChatOptions,
+  TeamsChatBarrier,
+  TeamsChatSendPrepared,
+} from './chat/index.js';
 export { createTeamsCaptions } from './captions/reader.js';
 export { teamsCaptionSelectors } from './captions/selectors.js';
 export type { TeamsCaptions, TeamsCaptionsOptions } from './captions/reader.js';

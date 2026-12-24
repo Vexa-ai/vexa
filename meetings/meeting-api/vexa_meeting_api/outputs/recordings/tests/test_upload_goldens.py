@@ -5,6 +5,7 @@ The bot's tests hold what it posts to the same files, so a field renamed on eith
 from __future__ import annotations
 
 import json
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import pytest
@@ -31,10 +32,14 @@ class _Api:
         self.repo, self.storage = InMemoryRecordingRepo(), InMemoryStorage()
         self.repo.seed(meeting_id=MEETING, user_id=USER, session_uid=SESSION)
         app = FastAPI()
-        app.include_router(build_router(self.repo, self.storage, token_secret=SECRET))
+        app.include_router(build_router(self.repo, self.storage, token_secret=SECRET, tape_deleting=self.deleting))
         self.client = TestClient(app)
         self.auth = {"Authorization": "Bearer " + mint_meeting_token(
             MEETING, USER, "google_meet", "abc", secret=SECRET, session_uid=SESSION)}
+
+    @asynccontextmanager
+    async def deleting(self, user_id, meeting_id):
+        yield
 
     def post(self, upload, *, fields=True):
         file = upload["file"]
@@ -84,6 +89,14 @@ async def test_a_tape_is_stored_apart_from_the_recording(name):
     assert receipt["storage_path"].endswith("/" + tape["file"]["filename"])
     assert api.storage.blobs[receipt["storage_path"]] == tape["file"]["body"].encode()
     assert await api.repo.get_recordings(MEETING) == []
+
+
+def test_the_last_word_closes_a_tape_sent_in_parts():
+    api, word = _Api(), _golden("settle-tape")
+    api.post(_golden("tape-captured-signal.0001"))
+    assert any(key.endswith("/OPEN") for key in api.storage.blobs)
+    assert api.client.post(word["path"], headers=api.auth, json=word["body"]).json() == {"status": "closed"}
+    assert [key.rsplit("/", 1)[1] for key in api.storage.blobs] == ["captured-signal.0001.jsonl"]
 
 
 def test_there_are_tapes_of_both_formats():

@@ -59,8 +59,8 @@ def chat_the_bot_can_use(ask: SpawnRequest, signed_in: SignIn) -> tuple[SpawnReq
 
     The caller who names them now is refused (``ChatConsentRefused``). A start with nobody waiting for the
     answer (from the queue, a calendar or a respawn) goes on without them, with a warning in the log; the second
-    answer names what it goes without, for the meeting's row. One that asked for the notice first does not start:
-    nobody would be told.
+    answer names what it goes without, for the meeting's row. One that asked for the notice first or for people to be
+    left out does not start: nobody would be told.
     """
     asked = [name for name in ("chat_notice", "chat_stop_words") if getattr(ask, name) is not None]
     if not asked:
@@ -68,7 +68,7 @@ def chat_the_bot_can_use(ask: SpawnRequest, signed_in: SignIn) -> tuple[SpawnReq
     if not on_signed_in_profile(ask.platform, signed_in=signed_in.authenticated):
         return ask, []
     row = ask.admit_queued or ask.respawn_of
-    if ask.chat_notice_first or (row is None and not ask.for_plan):
+    if ask.chat_notice_first or ask.chat_leave_out_words or (row is None and not ask.for_plan):
         raise ChatConsentRefused()
     log_event(
         "bot_spawn_chat_consent_dropped", audience="user", level="warning", span="bots.create",

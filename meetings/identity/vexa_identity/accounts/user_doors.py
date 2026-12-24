@@ -1,6 +1,7 @@
 """The operator's routes over users: create, find, read, change, delete. `X-Admin-API-Key` on every one.
 The rules of finding and creating are in `users`.
 """
+from datetime import datetime, timezone
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -8,7 +9,7 @@ from sqlalchemy import func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
-from vexa_identity.accounts import deletion, users
+from vexa_identity.accounts import deletion, terms, users
 from vexa_identity.accounts.users import UserAdminPatch, UserCreate
 from vexa_identity.callers.admin_key import verify_admin_token
 from vexa_identity.db import get_db
@@ -77,6 +78,23 @@ async def patch_user_by_id(user_id: int, patch: UserAdminPatch,
             **(user.data or {}),
             **patch.data.model_dump(exclude_unset=True),
         }
+    await db.commit()
+    await db.refresh(user)
+    return UserResponse.model_validate(user)
+
+
+@router.post("/admin/users/{user_id}/terms", response_model=UserResponse,
+             dependencies=[Depends(verify_admin_token)])
+async def accept_terms(user_id: int, accepted: terms.TermsAccepted, db: AsyncSession = Depends(get_db)):
+    """Keep that this account accepted a version of the operator's terms, at this instant. Sent again it changes
+    nothing: the first instant stays."""
+    user = (await db.execute(select(User).where(User.id == user_id).with_for_update())).scalar_one_or_none()
+    if not user:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="User not found")
+    try:
+        user.data = terms.with_accepted(user.data, accepted.version, datetime.now(timezone.utc))
+    except terms.TooManyVersions:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="This account holds too many versions of the terms")
     await db.commit()
     await db.refresh(user)
     return UserResponse.model_validate(user)

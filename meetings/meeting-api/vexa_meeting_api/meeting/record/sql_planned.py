@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Optional
 
 from vexa_meeting_api.meeting.record.room_plan import KEYS as ROOM_PLAN_KEYS
+from vexa_meeting_api.meeting.retention.hold import assert_not_held, plan_loses
 from vexa_meeting_api.meeting.sharing.sql import owned_by
 from vexa_meeting_api.outputs.transcripts.segment_time import iso_utc
 
@@ -229,6 +230,8 @@ class SqlPlannedMeetings:
             if meeting.status not in ("idle", "scheduled"):
                 return {"error": "conflict"}
             data = dict(meeting.data) if isinstance(meeting.data, dict) else {}
+            if plan_loses(data, updates):
+                await assert_not_held(db, meeting)
 
             if "native_meeting_id" in updates:
                 new_platform = updates.get("platform") or meeting.platform

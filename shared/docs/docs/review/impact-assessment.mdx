@@ -1,0 +1,55 @@
+---
+title: "Template: impact assessment"
+description: "Questions and known risks of transcribing meetings with Vexa, as a start for a data protection impact assessment. For your lawyer to finish."
+---
+
+<Warning>
+**This is a template and no legal advice.** It is written by engineers. Your lawyer or data protection officer decides whether you
+need an assessment, finishes it, and signs it. A bracket with `…` is a question that only you can answer.
+</Warning>
+
+Fill in the [record of processing](/review/processing-record) first: it describes what is done, with what, for how long.
+
+## 1. Is it needed, and is less enough?
+
+| Question | Your answer |
+|---|---|
+| Which decision or task needs the transcript? | `[…]` |
+| Would notes by hand do? | `[…]` |
+| Is the recording needed besides the transcript? If not, `RECORDING_ENABLED=false` | `[…]` |
+| Which meetings are never transcribed (staff matters, health, works council, legal advice)? | `[…]` |
+| Can somebody say no without a disadvantage? | `[…]` |
+| Were employees or their representatives asked? | `[…]` |
+
+## 2. Risks we know of
+
+What Vexa does is as the code stands. The remaining risk is for you to judge.
+
+| Risk | What Vexa does | What it does not do |
+|---|---|---|
+| Somebody is transcribed without knowing | the bot is a visible participant with the name you give it, and [posts a notice](/how-to/send-a-bot#let-the-room-know-and-let-it-say-stop) when you ask for it | the notice is off by default, can fail where the chat is closed, and is not seen by who dials in by phone |
+| Somebody says no | a stop word in the chat ends it for all; on Google Meet and Zoom [one person can be left out](/how-to/send-a-bot#leave-one-person-out-on-google-meet) (experimental; on Zoom off until the operator sets `VEXA_ZOOM_LEAVE_OUT=true`) | how much of a refused person's sound still gets through has not been measured in live meetings |
+| Words are given to the wrong person | names come from what the meeting shows | they can be wrong, above all when people speak at once or share a microphone. Do not decide about a person by a transcript alone |
+| Words are written down wrongly | the recording, if kept, lets you check | speech-to-text makes mistakes, and more with accents, noise and names |
+| More is kept than people think | [the table of what is stored](/security-compliance#what-is-stored-and-by-what-default) | with Docker Compose and Lite a raw copy of the sound is on by default |
+| It is kept too long | [an age](/how-to/retention#set-an-age) erases by itself | none is set by default; backups are not reached |
+| Somebody inside reads what they should not | a meeting is its owner's until shared; the [read log](/how-to/read-log), once switched on, writes down who opened it | whoever holds `ADMIN_TOKEN` or runs the servers can read everything, and without a row in that log when they read the database or the storage directly |
+| Somebody outside gets in | [how services trust each other](/security-compliance#trust-model) | traffic between the services, and what is stored, is not encrypted by Vexa |
+| The text is used to rate employees | nothing in Vexa rates people | an app or agent you connect can. Decide what may be connected |
+| The rules of the meeting service forbid bots | none | check the terms of Google, Microsoft and Zoom, and those of who hosts the meeting |
+
+## 3. What you will do about it
+
+| Measure | Who | Until when | Done |
+|---|---|---|---|
+| Raw copy off | `[…]` | `[…]` | `[ ]` |
+| Age set to `[…]` days, backups to `[…]` | `[…]` | `[…]` | `[ ]` |
+| Notice with stop words on every bot | `[…]` | `[…]` | `[ ]` |
+| Disks, bucket and backups encrypted | `[…]` | `[…]` | `[ ]` |
+| Speech-to-text inside, or a contract with its provider | `[…]` | `[…]` | `[ ]` |
+| `[…]` | `[…]` | `[…]` | `[ ]` |
+
+## 4. Result
+
+`[The remaining risk is acceptable / is not, because …]`. `[Name, role, date]`. Look at it again when a setting, a purpose or the
+version of Vexa changes, and at the latest on `[date]`.

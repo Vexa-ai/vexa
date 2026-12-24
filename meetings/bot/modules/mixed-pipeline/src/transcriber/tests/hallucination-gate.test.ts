@@ -54,6 +54,7 @@ check('the gate is switchable off', (() => {
 //    take the real speech in the same submission down with it. ──
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const published: string[] = [];
+const logged: string[] = [];
 const suppressed: { text: string; rule: string }[] = [];
 let emit!: (ev: BoundaryEvent) => void;
 const seg = (text: string, start: number, end: number): any =>
@@ -68,7 +69,7 @@ const tc = await ChunkedTranscriber.create({
   clearPending: () => {}, rename: () => {},
   onSuppressed: (s) => suppressed.push({ text: s.text, rule: s.rule }),
   makeSegmenter: (onBoundary) => { emit = onBoundary; return Promise.resolve<BoundarySource>({ appendFrame: async () => {}, reset() {} }); },
-  log: () => {},
+  log: (m) => logged.push(m),
 });
 const a = new Float32Array(16000 * 3); a.fill(0.1);
 emit({ kind: 'silence→speaker', tMs: 0, confidence: 0.9 });
@@ -82,6 +83,9 @@ check('the invented segment never publishes', !published.some((t) => t.includes(
 check('the real segment in the SAME submission still publishes', published.some((t) => t.includes('real words')), JSON.stringify(published));
 check('the suppression is reported to the host, not silent',
   suppressed.length > 0 && suppressed.every((s) => s.rule === 'pattern' || s.rule === 'phrase'), JSON.stringify(suppressed));
+check('the log gives the length of the suppressed text, never the text',
+  logged.some((m) => m.includes('suppressed (') && m.endsWith('26 characters')) && !logged.some((m) => /DimaTorzok|real words/.test(m)),
+  JSON.stringify(logged));
 check('the lane counts it in stats()', tc.stats().suppressed > 0, JSON.stringify(tc.stats()));
 
 if (failed) { console.error(`\n❌ hallucination-gate: ${failed} check(s) FAILED.`); process.exit(1); }

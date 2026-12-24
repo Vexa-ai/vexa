@@ -260,7 +260,7 @@ def _concrete(path: str) -> str:
     return path.replace("{path:path}", "x").replace("{platform}", "google_meet").replace(
         "{", "").replace("}", "").replace(
         "meeting_id", "1").replace("recording_id", "1").replace("media_file_id", "1").replace(
-        "grant_id", "g1").replace("viewer_id", "1")
+        "grant_id", "g1").replace("viewer_id", "1").replace("hold_id", "1")
 
 
 def test_a_delegation_bearer_is_admitted_exactly_where_a_row_says_so():

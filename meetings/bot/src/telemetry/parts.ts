@@ -32,6 +32,10 @@ export function partPath(tapePath: string, part: TapePart): string {
   return tapePath.replace(/\.captured-signal\.jsonl$/, TAPE_PARTS[part].suffix);
 }
 
+/** Every file a session may have left. */
+export const tapeFiles = (tapePath: string): string[] =>
+  (Object.keys(TAPE_PARTS) as TapePart[]).map((part) => partPath(tapePath, part));
+
 /** The transcribe tape beside the frame tape. Kept by name because callers ask for it alone. */
 export function sttTapePath(sessionPath: string): string {
   return partPath(sessionPath, 'stt');

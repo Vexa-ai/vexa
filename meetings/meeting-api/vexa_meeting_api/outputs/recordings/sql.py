@@ -10,13 +10,15 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm.attributes import flag_modified
 
 from vexa_meeting_api.bots.spawn.ports import BOT_WROTE_AT
-from vexa_meeting_api.meeting.tables.models import Meeting, MeetingSession
+from vexa_meeting_api.meeting.retention.hold import assert_not_held
+from vexa_meeting_api.meeting.retention.sql import SqlHoldCheck
+from vexa_meeting_api.meeting.tables.models import Meeting, MeetingSession, Transcription
 from vexa_meeting_api.outputs.recordings.errors import MeetingErased, MeetingNotTerminal
 from vexa_meeting_api.outputs.recordings.shared_access import may_read_shared_recording
 from vexa_meeting_api.outputs.transcripts.ports import meeting_is_erased
 
 
-class SqlAlchemyRecordingRepo:
+class SqlAlchemyRecordingRepo(SqlHoldCheck):
     """Every write of the recordings list happens inside ``mutate_recordings``, under
     ``SELECT ... FOR UPDATE`` on the meeting row."""
 
@@ -67,6 +69,22 @@ class SqlAlchemyRecordingRepo:
             m = (await db.execute(select(Meeting).where(Meeting.id == meeting_id))).scalars().first()
             return m.user_id if m else None
 
+    async def how_it_ended(self, session_uid):
+        async with self._session_factory() as db:
+            session = (await db.execute(
+                select(MeetingSession).where(MeetingSession.session_uid == session_uid))).scalars().first()
+            if session is None:
+                return None
+            newest = (await db.execute(select(func.max(MeetingSession.id)).where(
+                MeetingSession.meeting_id == session.meeting_id))).scalar_one()
+            m = (await db.execute(select(Meeting).where(Meeting.id == session.meeting_id))).scalars().first()
+            if newest != session.id or m is None or m.status not in ("completed", "failed") \
+                    or meeting_is_erased(m.data):
+                return None
+            words = (await db.execute(select(Transcription.id).where(
+                Transcription.meeting_id == m.id).limit(1))).first() is not None
+            return {"status": m.status, "data": dict(m.data) if isinstance(m.data, dict) else {}, "words": words}
+
     async def prepare_recording_deletion(self, user_id, recording_id):
         async with self._session_factory() as db:
             meetings = (await db.execute(
@@ -80,6 +98,7 @@ class SqlAlchemyRecordingRepo:
                     continue
                 if meeting.status not in ("completed", "failed"):
                     raise MeetingNotTerminal()
+                await assert_not_held(db, meeting)
                 prepared = {
                     **recording, "deletion_pending": True, "meeting_id": meeting.id,
                 }

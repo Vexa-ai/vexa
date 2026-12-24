@@ -10,10 +10,15 @@ import { createLivePipeline, serr } from '../transcription/index.js';
 import type { ActControllers } from '../orchestrator/act-dispatch.js';
 import type { RemoteAudioActivityTap } from '../orchestrator/aloneness/index.js';
 import type { BotPipeline, MissingRange } from '../transcription/index.js';
-import type { Pipeline } from '../orchestrator/ports.js';
+import type { JoinDriver, Pipeline } from '../orchestrator/ports.js';
 import type { RefusalGate } from '../refusal/gate.js';
 import type { MeetingBackend, Participant, SourceEnd } from '../sources/port.js';
 import { createMixClock } from './mix-clock.js';
+
+/** The backend's driver for a bot that is stopped before it asks to join: the meeting hears nothing of it. */
+export function neverJoins(join: JoinDriver): JoinDriver {
+  return { ...join, join: () => new Promise(() => { /* the stop ends it */ }), withdraw: async () => { /* nothing asked */ } };
+}
 
 /** The page capture's own gate: a frame counts as somebody's voice when its peak passes this. */
 export const PRESENCE_PEAK = 0.005;

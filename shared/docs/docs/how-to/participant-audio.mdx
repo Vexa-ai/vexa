@@ -13,7 +13,7 @@ off unless you ask for it, per meeting. There is no video.
 |---|---|
 | Google Meet | one stream per displayed name, and unattributed streams where the speaker is not known |
 | Microsoft Teams | not available: Teams gives the bot one mixed sound of the whole meeting, so the request is refused with `422` |
-| Zoom | switched off (`422`): a participant there cannot refuse through the bot yet |
+| Zoom | switched off (`422`): the bot does not check there, while sound goes out, that a participant can still refuse in the chat |
 | Others | not available (`422`) |
 
 <Warning>
@@ -90,6 +90,10 @@ streams; binary messages carry the sound: 16-bit mono at 16 kHz with a 16-byte h
 
 - A participant who writes one of your `chat_stop_words` in the chat ends every stream, not only their own, and the bot
   leaves. A refusal said aloud is not noticed: stop the bot yourself.
+- With [`chat_leave_out_words`](/how-to/send-a-bot#leave-one-person-out-on-google-meet) one participant can end their own
+  sound (*experimental*). Their stream and every unattributed one get `stream_closed`; the others go on under their names.
+  From then on the sound comes more than a second later, and sound whose speaker is in doubt is dropped without a
+  `gap`: place it by the time in its header. That sound is chosen by who Google Meet shows as speaking, which can be wrong.
 - **No sound goes out while the bot cannot read the chat**, for example because the host switched it off. The bot looks about
   every two seconds, so a few seconds of sound can still go out after the chat is gone. Your server gets `sound_state` with
   `chat_unreadable`, and the sound goes on when the chat can be read again. The transcript does not stop.
@@ -165,7 +169,7 @@ asyncio.run(main())
 | Answer | Why |
 |---|---|
 | `422` on `PUT /user/participant-audio` | the address is not `wss://`, carries a key, query or password, or points inside a private network |
-| `422` on `POST /bots` | the feature is switched off on this server; the platform is not Google Meet (Teams has no separate sound, and on Zoom nobody can refuse through the bot yet); `chat_stop_words` or `chat_notice` is missing; no address is saved; or the bot would join signed in on a server that cannot send it |
+| `422` on `POST /bots` | the feature is switched off on this server; the platform is not Google Meet (Teams has no separate sound, and on Zoom the bot does not check that the chat can still be read); `chat_stop_words` or `chat_notice` is missing; no address is saved; or the bot would join signed in on a server that cannot send it |
 | `403` on `POST /bots` | the request came from an agent or a room, not from a person's own API key |
 | `403` on `PUT` or `DELETE /user/participant-audio` | the key does not carry the `bot` scope |
 | `503` on `POST /bots` | the saved address could not be read; try again |

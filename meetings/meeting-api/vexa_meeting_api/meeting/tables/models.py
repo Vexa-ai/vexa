@@ -6,9 +6,11 @@ from datetime import datetime, timezone
 
 from sqlalchemy import case, event, exists, func, inspect
 
-from vexa_shared.meeting_tables import Base, Meeting, MeetingSession, Transcription
+from vexa_shared.meeting_tables import (Base, LegalHold, Meeting, MeetingSession, RetentionPolicy,
+                                        Transcription)
 
-__all__ = ["Base", "Meeting", "MeetingSession", "Transcription", "new_session"]
+__all__ = ["Base", "LegalHold", "Meeting", "MeetingSession", "RetentionPolicy", "Transcription",
+           "new_session"]
 
 
 def new_session(meeting_id: int, session_uid: str) -> MeetingSession:

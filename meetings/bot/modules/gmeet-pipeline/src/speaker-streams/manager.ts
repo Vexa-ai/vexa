@@ -771,7 +771,7 @@ export class SpeakerStreamManager {
 
     // Hallucination filter — drop known junk before it enters the confirmation pipeline
     if (this.junk(buffer, trimmed)) {
-      log(`[SpeakerStreams] [FILTERED] Hallucination for "${buffer.speakerName}": "${trimmed.substring(0, 60)}"`);
+      log(`[SpeakerStreams] [FILTERED] Hallucination for "${buffer.speakerName}": ${trimmed.length} characters`);
       if (buffer.idleSubmitted) {
         // The FINAL submit hallucinated, but earlier pending text was clean —
         // finalize the last good text rather than losing the whole turn.
@@ -843,7 +843,7 @@ export class SpeakerStreamManager {
             const segEndMs = timeAtOffset(seg.end);
             if (!seg.text.trim() || !this.onSegmentConfirmed) continue;
             if (this.junk(buffer, seg.text.trim())) {
-              log(`[SpeakerStreams] [FILTERED] Hallucination segment for "${buffer.speakerName}": "${seg.text.trim().substring(0, 60)}"`);
+              log(`[SpeakerStreams] [FILTERED] Hallucination segment for "${buffer.speakerName}": ${seg.text.trim().length} characters`);
               continue;
             }
             const segmentId = `${buffer.speakerId}:${buffer.sequenceNumber}`;
@@ -1643,12 +1643,12 @@ export class SpeakerStreamManager {
   private emitSegment(buffer: SpeakerBuffer, text: string, endSample?: number): void {
     if (!text || !this.onSegmentConfirmed) return;
     if (this.junk(buffer, text)) {
-      log(`[SpeakerStreams] [FILTERED] Hallucination in emit for "${buffer.speakerName}": "${text.substring(0, 60)}"`);
+      log(`[SpeakerStreams] [FILTERED] Hallucination in emit for "${buffer.speakerName}": ${text.length} characters`);
       return;
     }
     // Dedup: don't re-emit the same text that was just confirmed (acoustic echo / residual audio)
     if (text === buffer.lastConfirmedText) {
-      log(`[SpeakerStreams] Dedup skip for "${buffer.speakerName}": "${text.substring(0, 50)}" (same as last confirmed)`);
+      log(`[SpeakerStreams] Dedup skip for "${buffer.speakerName}": ${text.length} characters (same as last confirmed)`);
       // The text is already confirmed, but a pending draft of it may still be dangling under a
       // DIFFERENT id — clear it so no completed:false lingers (the stale-pending bug's dedup case).
       this.clearStaleDraft(buffer, buffer.windowStartMs);

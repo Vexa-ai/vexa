@@ -156,7 +156,7 @@ export class GmeetCompatibleBuffer {
     const verdict = judgeAnswer(window, text, answerSegments, this.tuningOf(window).confirmThreshold, isHallucination);
     switch (verdict.is) {
       case 'rejected':
-        if (verdict.invented) this.config.log(`[SpeakerStreams] [FILTERED] Hallucination for "${window.speakerName}": "${text.substring(0, 60)}"`);
+        if (verdict.invented) this.config.log(`[SpeakerStreams] [FILTERED] Hallucination for "${window.speakerName}": ${text.length} characters`);
         // The last attempt brought nothing, but the reader has already seen the answer before it.
         if (window.idleSubmitted) this.closeWith(window, window.lastTranscript);
         return false;
@@ -364,7 +364,7 @@ export class GmeetCompatibleBuffer {
       const text = segment.text.trim();
       if (!text || !out.confirmed) continue;
       if (this.config.isHallucination(text)) {
-        this.config.log(`[SpeakerStreams] [FILTERED] Hallucination segment for "${window.speakerName}": "${text.substring(0, 60)}"`);
+        this.config.log(`[SpeakerStreams] [FILTERED] Hallucination segment for "${window.speakerName}": ${text.length} characters`);
         continue;
       }
       publishSpan(window, text, window.windowStartMs, at(segment.end), out);

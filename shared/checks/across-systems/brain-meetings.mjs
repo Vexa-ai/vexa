@@ -155,6 +155,10 @@ function checkWebhook(root, errs) {
       const event = { ...completed, data: { ...completed.data, meeting: { ...completed.data?.meeting, data: golden } } };
       const bad = sent("MeetingData", golden) || sent("Envelope", event) || kept(event);
       if (bad) errs.push(`${at}: the broker's hook does not take a completed meeting that carries it: ${bad}`);
+    } else if (shape === "SpeakerErasedData") {
+      const event = { ...completed, event_type: "transcript.speaker_erased", data: golden };
+      const bad = sent(shape, golden) || sent("Envelope", event) || kept(event);
+      if (bad) errs.push(`${at}: the broker's hook does not take the event that carries it: ${bad}`);
     } else if (shape === "SignatureHeaders") {
       for (const [field, format] of Object.entries(SHA256_TS))
         if (!format.test(header(golden, spec[field]) ?? ""))

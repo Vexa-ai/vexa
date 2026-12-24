@@ -1,0 +1,196 @@
+---
+title: "Read log"
+description: "Keep a log of who opened which meeting, transcript or recording, and when: switch it on, search it, and know what it does not cover."
+---
+
+A deployment you run yourself can write down who opens a meeting, a transcript or a recording. It covers the ways of
+reading in [the table below](#what-a-row-says); lists and a few other answers are [not in it](#not-in-the-log). The log is **off by
+default**: it is personal data about the people who use your deployment, and an upgrade should not start to collect
+it, nor add a write to these reads, before you have decided to.
+
+## Switch it on
+
+| Setting | Helm value | Default | What it does |
+|---|---|---|---|
+| `READ_LOG_ENABLED` | `meetingApi.readLog.enabled` | `false` | writes one row for each read in the table below |
+| `READ_LOG_STRICT` | `meetingApi.readLog.strict` | `false` | refuses such a read when its row cannot be written |
+| `READ_LOG_KEEP_DAYS` | `meetingApi.readLog.keepDays` | empty | removes a row after so many days; empty: never |
+| `READ_LOG_DATABASE_URL` | `secrets.readLogDatabaseUrl` | empty | adds rows with a database login of its own |
+
+The one exception are [raw copies](#raw-copies): they are never shown without a row.
+
+Compose and Lite read them from `.env`. Restart the Meeting API after a change.
+
+**When a row cannot be written.** By default the read is served. The failure is logged as `read_log_write_failed` and
+counted in `vexa_read_log_failures_total` on `/metrics`; watch that counter if you rely on the log. With
+`READ_LOG_STRICT=true` the read is refused with `503` and the code `read_log_unavailable`, so a database that does not
+accept rows stops all of these reads. What is [not in the log](#not-in-the-log) is still answered. A share link that is refused this way has already given its access; opening it again
+writes the row.
+
+**How long a row is kept.** The age is written on each row when it is added. A new value of `READ_LOG_KEEP_DAYS` is for
+later rows only: rows added without an age are never removed, and nobody can shorten the age of a row through Vexa.
+
+## What a row says
+
+| Field | Meaning |
+|---|---|
+| `read_at` | when |
+| `reader_id` | the account that read |
+| `on_behalf_of` | the person, when a workspace's own agent read while answering them |
+| `credential` | `session` (signed in), `key` (an API key) or `delegation` (an assistant acting for the account); empty for a call from inside the deployment |
+| `key_id` | which API key: the number of its row, never the key |
+| `action` | how, see below |
+| `meeting_id`, `recording_id` | what |
+| `owner_id`, `workspace_id` | whose meeting it was, and the workspace it was in, when it was read |
+| `keep_until` | when the row may be removed; empty: never |
+
+| `action` | Written when |
+|---|---|
+| `transcript` | a transcript is fetched, by the meeting's id or by its platform and meeting code. Asking again and again for [only what changed](/api/meetings#poll-only-what-changed) is one read. When the `since` is too old, the whole transcript is returned, and that is a row of its own |
+| `search` | a transcript search finds something: one row for each meeting found |
+| `share_link` | a person opens a share link |
+| `chat` | the meeting's chat is fetched |
+| `meeting` | a meeting's details are fetched |
+| `participants` | a meeting's participants are fetched |
+| `recording` | a recording's details, playlist or media are fetched. All parts and ranges are one read |
+| `export` | a meeting is exported as one file |
+| `live` | a live transcript is followed. The whole subscription is one read |
+| `raw_copy` | an instance admin fetches one file of a [bot's raw copy](#raw-copies) |
+
+A read that arrives in pieces ends when no piece came for 30 minutes; after that the next piece is a new read. One that
+goes on past midnight (UTC) gets a row for the new day too. When Redis does not answer, each piece may get a row of its own.
+
+A row holds no transcript text, no search words, no participant's name and no credential or part of one.
+
+### Not in the log
+
+These are answered without a row, with `READ_LOG_STRICT` too:
+
+- **Lists.** `GET /meetings` shows for each meeting, your own, shared with you or in your workspace, more than its title and
+  time: the names and email addresses of the people invited, the participants of an upload, the notes in full and
+  the `metadata` you or an agent put on it, which may be a summary. `GET /bots` and `GET /bots/status` show the same of
+  your own meetings and of those shared with you; `GET /recordings` shows the recordings, without their sound;
+- who a meeting is shared with, names and email addresses, which its owner reads at `GET /meetings/{id}/access`;
+- **answers to a change.** Whoever creates, changes or annotates a meeting gets the meeting's details back, as from
+  `GET /meetings/{id}`, also when the change is empty. Only the owner can, with any key of theirs that may;
+- a planned meeting's calendar file;
+- which [raw copies](#raw-copies) a meeting has;
+- a read that was refused, and a search that found nothing;
+- what a webhook sends out, or what an assistant does with a transcript it has read;
+- anyone who reads the database, the object storage, Redis or a backup directly, without the API.
+
+## Raw copies
+
+A bot may keep a [raw copy](/configuration#captured-signal-tapes) of what it captured, sound included. The API hands one out to
+an **instance admin** only, and **only with a row**: with the log off the answer is `409` (`read_log_off`), and when the row cannot be
+written `503`, whatever `READ_LOG_STRICT` says.
+
+```bash
+curl "$API_BASE/meetings/42/signal-tapes" -H "X-API-Key: $API_KEY"
+curl -OJ "$API_BASE/meetings/42/signal-tapes/<session_uid>/captured-signal" -H "X-API-Key: $API_KEY"
+```
+
+The first lists the copies of a meeting, with the parts and sizes, and writes no row. The second fetches one part; each fetch is one
+row, also one that broke off. The sound of a long meeting may lie in [numbered parts](/configuration#a-long-meeting-in-parts)
+(`captured-signal.0001`, …), and each is a fetch of its own. The service's own log says which part it was (`signal_tape_read`). Neither tells what happens to a file
+after it was fetched.
+
+### Keep one longer
+
+An instance admin can mark a copy, with a reason and a number of days from now (1 to 366):
+
+```bash
+curl -X PUT "$API_BASE/meetings/42/signal-tapes/<session_uid>/mark" -H "X-API-Key: $API_KEY" \
+  -H "Content-Type: application/json" -d '{"why": "wrong_speaker", "days": 90}'
+curl -X DELETE "$API_BASE/meetings/42/signal-tapes/<session_uid>/mark" -H "X-API-Key: $API_KEY"
+```
+
+While the mark is in force the size budget does not delete the copy, and `SIGNAL_TAPE_PROMOTED_MAX_AGE_DAYS` is its age in place of
+`SIGNAL_TAPE_MAX_AGE_DAYS`. After that, or once the mark is removed, it is an ordinary copy again: if its ordinary age is over, the next
+sweep deletes it. The list shows the reason and the end (`why`, `until`). Deleting the meeting deletes a marked copy too.
+
+| `why` | Meaning | Set by the service itself, with [`SIGNAL_TAPE_FAULT_DAYS`](/configuration#captured-signal-tapes) |
+|---|---|---|
+| `no_words` | The bot was in the call for five minutes or more and there is no transcript | yes |
+| `words_missing` | The speech-to-text service refused sound, or ten seconds or more were lost | yes |
+| `not_let_in` | Nobody let the bot in, or the platform refused it. Not when a host turned it away | yes |
+| `cut_off` | The bot reached its time limit | yes |
+| `ended_badly` | The run failed, and nobody had stopped it | yes |
+| `late_words`, `wrong_speaker` | The transcript came late, or names the wrong person | no |
+| `example` | An ordinary call kept as an example of its kind | no |
+
+The service sets its mark when the copy arrives, right after the call. A bot that dies leaves a copy only when it
+[sends it in parts](/configuration#a-long-meeting-in-parts) and had no stop words; that one is marked when the service learns that the bot is gone. In a meeting
+that was continued with another bot it does not set `words_missing`: the record does not say which bot lost them. The service's log says
+which administrator set or removed a mark (`signal_tape_marked`, `signal_tape_unmarked`).
+
+**Whoever holds a key of the storage bucket can read the copies without a row.** For the log to be whole, give that key to the
+services only, and switch on the access log of the storage itself.
+
+## Search it
+
+`GET /read-log` answers newest first:
+
+```bash
+curl -G "$API_BASE/read-log" -H "X-API-Key: $API_KEY" \
+  -d meeting_id=42 -d since=2026-12-01T00:00:00Z
+```
+
+```json
+{ "enabled": true,
+  "reads": [ { "id": "0f6c…", "read_at": "2026-12-02T09:30:00Z", "reader_id": 7, "on_behalf_of": null,
+               "credential": "key", "key_id": 31, "action": "transcript", "meeting_id": 42, "recording_id": null,
+               "owner_id": 5, "workspace_id": "w1", "keep_until": null } ],
+  "next": null }
+```
+
+Narrow it with `meeting_id`, `person` (a user id: the reader, or the person an agent answered), `workspace_id`, `since` and
+`until`. `limit` is at most 500; when `next` is not empty, pass it as `cursor` for the rows after.
+
+- An **instance admin** searches every row.
+- The **owner of a workspace** has to give its `workspace_id`, and sees the reads of the meetings that were in that
+  workspace when they were read.
+- Everybody else gets `403`, also for their own meetings.
+
+Each search writes a line `read_log_searched` to the service's own log. There is no route that adds, changes or removes a row.
+
+## What protects the rows, and what does not
+
+Two triggers on the table `read_log` refuse every `UPDATE`, and a `DELETE` or `TRUNCATE` of a row before its `keep_until`. This
+holds for every database login, the services' own too, so neither a person using the API nor a fault in a service can
+change the log.
+
+By default the Meeting API adds rows with its usual database login, which is also the owner of the table in Compose, Lite and
+the bundled Postgres of the chart. You can give it a second login that can add rows and do nothing else:
+
+```sql
+CREATE ROLE read_log_writer LOGIN PASSWORD '<a long random value>';
+GRANT USAGE ON SCHEMA public TO read_log_writer;
+GRANT INSERT ON read_log TO read_log_writer;
+```
+
+Then set `READ_LOG_DATABASE_URL=postgresql://read_log_writer:<password>@<host>:5432/<database>`; add `?ssl=require` when the
+database asks for an encrypted connection. The table exists after this release has started once. Each replica opens at most
+three more connections.
+
+The Meeting API still uses its usual login to search and to remove rows past their age. Where that login does not own the
+tables, give it `SELECT` and `DELETE` on `read_log`, and `INSERT` too when you set no second login. It looks for rows past
+their age every hour, with the log switched off as well.
+
+**An administrator of the database can still change the log.** The owner of the table and a superuser can switch the
+triggers off, change or delete rows and switch them on again; they can drop the table, or restore an older backup.
+Nothing in the database will show it. Whoever holds the second login can add rows that never happened. Whoever can set the
+clock or the settings of the service can switch the log off. If the people whose reads are logged also administer the
+database, copy the rows regularly to a system they do not control, and compare.
+
+Deleting a meeting or an account leaves its rows: they hold numbers only, and end with their age.
+
+## Go back
+
+Set `READ_LOG_ENABLED=false`: nothing more is written, and the rows stay and can be searched. An earlier release ignores the
+table. To remove it, export the rows you need first, then run on the database:
+
+```sql
+DROP TABLE IF EXISTS read_log;
+DROP FUNCTION IF EXISTS read_log_keep_rows();
+```

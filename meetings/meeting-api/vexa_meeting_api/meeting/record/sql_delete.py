@@ -3,9 +3,10 @@ from __future__ import annotations
 
 from typing import Optional
 
+from vexa_meeting_api.meeting.retention.hold import assert_not_held
 from vexa_meeting_api.meeting.sharing.sql import deletable, owned_by
 from vexa_meeting_api.outputs.transcripts.ports import (
-    ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, ERASED_FIELDS, deletion_stamp,
+    ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, deletion_stamp,
 )
 
 
@@ -61,6 +62,7 @@ class SqlMeetingDeletion:
             )).scalars().first()
             if meeting is None:
                 return None
+            await assert_not_held(db, meeting)      # before the status: a held call's bot is not asked to leave
             if meeting.status not in ("idle", "scheduled"):
                 return False
             await db.delete(meeting)
@@ -86,6 +88,7 @@ class SqlMeetingDeletion:
                 return None
             if meeting.status not in ("completed", "failed"):
                 return {"error": "conflict"}
+            await assert_not_held(db, meeting)
             data = dict(meeting.data) if isinstance(meeting.data, dict) else {}
             if check_recording is not None:
                 for recording in data.get("recordings") or []:
@@ -156,6 +159,7 @@ class SqlMeetingDeletion:
         from sqlalchemy.orm.attributes import flag_modified
 
         from vexa_meeting_api.outputs.transcripts.models import Meeting, Transcription
+        from vexa_meeting_api.outputs.transcripts.ports import without_erased_fields
 
         async with self._session_factory() as db:
             meeting = (await db.execute(
@@ -166,10 +170,9 @@ class SqlMeetingDeletion:
                 return None
             if meeting.status not in ("completed", "failed"):
                 return False
+            await assert_not_held(db, meeting)
             await db.execute(delete(Transcription).where(Transcription.meeting_id == meeting_id))
-            data = dict(meeting.data) if isinstance(meeting.data, dict) else {}
-            for key in ERASED_FIELDS:
-                data.pop(key, None)
+            data = without_erased_fields(meeting.data if isinstance(meeting.data, dict) else {})
             data[ARTIFACT_DELETION_FIELD] = deletion_stamp(
                 "completed", at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"))
             meeting.data = data

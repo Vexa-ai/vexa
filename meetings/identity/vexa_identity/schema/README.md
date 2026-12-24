@@ -10,7 +10,10 @@ see `MIGRATION-0001-drop-recordings.md`. The org as a first-class object (`orgs`
 each boot) is `MIGRATION-0011-sign-in-credential-expiry.md`. Removing stored Zoom host tokens (`zak`) from `meetings.data` and masking the passcodes stored
 diagnostics quoted, an out-of-band data pass run by an operator, is `MIGRATION-0012-scrub-zoom-host-tokens.md`. Finding keys
 and sessions by a hash (`api_tokens.token_hash`), and the operator command that erases their stored
-values, is `MIGRATION-0013-token-hash.md`.
+values, is `MIGRATION-0013-token-hash.md`. Legal holds and ages after which meetings are erased (`legal_holds`,
+`retention_policies`, and the trigger on `meetings`) are `MIGRATION-0014-retention-and-hold.md`.
+Who read which meeting (`read_log`, with the triggers of
+`read_log_guard.py` that keep its rows) is `MIGRATION-0015-read-log.md`.
 
 `data_steps.py` holds the steps that fill or correct rows after a change of the tables, and `locks.py` how long a
 step waits for a lock before it is tried again. `key_hashes.py` finishes the hashes of the stored keys in the

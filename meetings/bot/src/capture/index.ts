@@ -1,5 +1,6 @@
 /** The capture folder's one door: what crosses between the meeting page and the bot after it is in the meeting. */
 export { startCaptureBridge, restartMixedCapture } from './bridge.js';
+export type { ChatSink } from './bridge.js';
 export { loadCaptureScript, type CaptureScript } from './capture-loader.js';
 export { launchBrowser, type BrowserSession, type LaunchBrowserOptions } from './browser-launch.js';
 export { rmsOf } from './frame-taps.js';

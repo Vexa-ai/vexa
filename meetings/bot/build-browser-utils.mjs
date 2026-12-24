@@ -22,6 +22,8 @@
  *   • createCsrcPoll({ onTransition, … })         — mixed lane transport sensor (CSRC transitions)
  *   • createGmeetChat({ log, onMessage, selfName }) — gmeet chat reader → __vexaChatMessage
  *   • sendGmeetChatMessage(text) / postJitsiChatMessage(text) — the acts.v1 chat_send senders
+ *   • createTeamsChat({ admittedAt, … })         — Teams chat reader → __vexaChatMessage
+ *   • prepareTeamsChatSend / awaitTeamsChatLanded — the same two steps on Teams
  *   • prepareGmeetChatSend(text)                  — marks the Meet composer + send for trusted input
  *   • awaitGmeetChatLanded(text, before, ms)      — a Meet send counts once its line is in the list
  * We additionally expose the rest of the gmeet capture surface
@@ -103,9 +105,17 @@ import {
 import {
   createTeamsSpeakers,
   createTeamsCaptions,
+  createTeamsChat,
+  prepareTeamsChatSend,
+  awaitTeamsChatLanded,
 } from ${JSON.stringify(TEAMS)};
 import {
   createZoomSpeakers,
+  createZoomChat,
+  prepareZoomChatSend,
+  confirmZoomChatSend,
+  awaitZoomChatLanded,
+  sendZoomChatMessage,
   createTrackNameResolver,
 } from ${JSON.stringify(ZOOM)};
 
@@ -142,10 +152,18 @@ const VexaBrowserUtils = {
   createJitsiChat,           // capture/bridge.ts: w.VexaBrowserUtils.createJitsiChat
   postJitsiChatMessage,       // capture/chat-send.ts createChatSender: acts.v1 chat_send on jitsi
   // ── teams lane (voice-level "blue-square" outline → speaker hints) ──
+  createTeamsChat,           // capture/page/teams-chat.ts: opens and reads the chat
+  prepareTeamsChatSend,      // capture/chat-send.ts: marks composer + send for trusted input
+  awaitTeamsChatLanded,      // capture/chat-send.ts: the landing check
   createTeamsSpeakers,       // capture/bridge.ts: w.VexaBrowserUtils.createTeamsSpeakers
   createTeamsCaptions,       // capture/bridge.ts: w.VexaBrowserUtils.createTeamsCaptions (live CC → diagnostics)
   // ── zoom lane (active-speaker DOM watcher → 'dom-active' naming hints) ──
   createZoomSpeakers,        // capture/bridge.ts: w.VexaBrowserUtils.createZoomSpeakers
+  createZoomChat,            // capture/page/zoom-chat.ts: opens the chat panel and reads it, for stop words
+  prepareZoomChatSend,       // capture/chat-send.ts: chooses everyone, marks field + send button for trusted input
+  confirmZoomChatSend,       // capture/chat-send.ts: the last look before the line goes
+  awaitZoomChatLanded,       // capture/chat-send.ts: whether the line shows
+  sendZoomChatMessage,       // capture/chat-send.ts: the whole send from inside the page
   createTrackNameResolver,   // capture/bridge.ts setupPerTrack: the pure channel↔name correlator
 };
 
@@ -194,5 +212,6 @@ console.log('  - createGmeetChat / sendGmeetChatMessage / openGmeetChatPanel / p
 console.log('  - createMixedAudioCapture / installRemoteAudioHook / selectTeamsMixStreams / createCsrcPoll');
 console.log('  - installTeamsCodecGuard / startInboundCodecWatch');
 console.log('  - createJitsiSpeakers / createJitsiChat / postJitsiChatMessage');
-console.log('  - createTeamsSpeakers / createTeamsCaptions / createZoomSpeakers / createTrackNameResolver');
+console.log('  - createTeamsSpeakers / createTeamsCaptions / createZoomSpeakers / createZoomChat / createTrackNameResolver');
+console.log('  - prepareZoomChatSend / confirmZoomChatSend / awaitZoomChatLanded / sendZoomChatMessage');
 console.log('  - window.performLeaveAction');

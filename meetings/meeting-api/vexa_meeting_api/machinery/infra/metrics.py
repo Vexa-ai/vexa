@@ -30,6 +30,8 @@ Metrics:
   (``bots/spawn/admission_queue.py``); absent until the admit sweep first finds the queue on.
 * ``vexa_bot_admission_queue_wait_seconds{outcome}`` — histogram, how long a queued request waited
   before it was admitted, expired or failed.
+* ``vexa_read_log_failures_total{action}`` — reads whose row could not be written to the read log, by the
+  way of reading.
 """
 from __future__ import annotations
 
@@ -203,8 +205,11 @@ QUEUE_WAIT = _SeenHistogram("vexa_bot_admission_queue_wait_seconds",
                        "Seconds a queued bot request waited, by how it left the queue.",
                        ("outcome",), QUEUE_WAIT_BUCKETS)
 
+READ_LOG_FAILURES = Counter("vexa_read_log_failures_total",
+                            "Reads whose row could not be written to the read log, by the way of reading.", ("action",))
+
 FAMILIES = (LAUNCH_REQUESTS, BOT_OUTCOMES_TOTAL, TIME_TO_JOIN, HOT_LAUNCHES, HOT_REVISION, AUTOSTOP_EVENTS_TOTAL,
-            BOOKINGS_WARM, QUEUE_DEPTH, QUEUE_WAIT)
+            BOOKINGS_WARM, QUEUE_DEPTH, QUEUE_WAIT, READ_LOG_FAILURES)
 
 # ── what the call sites use; none of these ever raises into the path that calls it ──
 

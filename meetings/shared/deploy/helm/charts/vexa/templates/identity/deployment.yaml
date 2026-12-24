@@ -53,6 +53,8 @@ spec:
             # diagnostics.captureSignal (default "false"): no captured-signal tape unless turned on.
             - name: VEXA_CAPTURE_SIGNAL_DEFAULT
               value: {{ include "vexa.captureSignalDefault" . | quote }}
+            - name: VEXA_CAPTURE_SIGNAL_TERMS
+              value: {{ (.Values.diagnostics | default dict).captureSignalTerms | default "" | toString | quote }}
             - name: DB_HOST
               value: {{ include "vexa.dbHostEffective" . | quote }}
             - name: DB_PORT

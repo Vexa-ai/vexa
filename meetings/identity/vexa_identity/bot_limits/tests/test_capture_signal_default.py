@@ -6,7 +6,7 @@ so; compose and Lite leave it unset and keep tapes ON. Pure: no docker, no DB.
 """
 import pytest
 
-from vexa_identity.bot_limits.capture_signal import resolve_capture_signal, capture_signal_default
+from vexa_identity.bot_limits.capture_signal import capture_signal_default, capture_signal_terms, resolve_capture_signal
 
 
 def test_the_deployment_default_off_means_nothing_is_taped_when_nothing_is_configured(monkeypatch):
@@ -41,3 +41,29 @@ def test_the_switch_reads_the_boolean_vocabulary(raw, expected):
 def test_a_typo_in_the_switch_is_refused(raw):
     with pytest.raises(ValueError, match="VEXA_CAPTURE_SIGNAL_DEFAULT"):
         capture_signal_default(raw)
+
+
+ACCEPTED = {"terms_accepted": {"2027-01-15": "2027-01-16T09:00:00+00:00"}}
+
+
+@pytest.mark.parametrize("own", ({}, {"diagnostics": {"capture_signal": "true"}}))
+def test_while_a_tape_needs_accepted_terms_an_account_without_them_is_not_taped(monkeypatch, own):
+    monkeypatch.setenv("VEXA_CAPTURE_SIGNAL_DEFAULT", "true")
+    monkeypatch.setenv("VEXA_CAPTURE_SIGNAL_TERMS", "2027-01-15")
+    everyone = {"capture_signal": "true"}
+    assert resolve_capture_signal(own, everyone) is False
+    assert resolve_capture_signal({**own, "terms_accepted": {"2026-01-01": "t"}}, everyone) is False
+    assert resolve_capture_signal({**own, **ACCEPTED}, everyone) is True
+
+
+def test_accepted_terms_switch_nothing_on(monkeypatch):
+    monkeypatch.setenv("VEXA_CAPTURE_SIGNAL_DEFAULT", "false")
+    monkeypatch.setenv("VEXA_CAPTURE_SIGNAL_TERMS", "2027-01-15")
+    assert resolve_capture_signal(ACCEPTED, {}) is False
+    assert resolve_capture_signal({**ACCEPTED, "diagnostics": {"capture_signal": "false"}}, {"capture_signal": "true"}) is False
+
+
+def test_the_version_is_read_strictly():
+    assert capture_signal_terms("") is None and capture_signal_terms(" 2027-01-15 ") == "2027-01-15"
+    with pytest.raises(ValueError, match="VEXA_CAPTURE_SIGNAL_TERMS"):
+        capture_signal_terms("the new terms")

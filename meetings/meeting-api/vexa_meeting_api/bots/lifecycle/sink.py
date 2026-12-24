@@ -19,6 +19,7 @@ from vexa_meeting_api.bots.lifecycle.record import (
     trim_bot_logs,
 )
 from vexa_meeting_api.bots.lifecycle.status import (
+    CHAT_NOT_READABLE,
     PRE_ACTIVE,
     TERMINAL,
     BotStatus,
@@ -157,8 +158,11 @@ class LifecycleSink:
             rec.error_details = f"Bot exited with code {rec.exit_code}; reason: {rec.reason}"
         rec.join_evidence = capture_join_evidence(rec, event, frm)
         if unasked_stop(event.get("completion_reason"), stop_requested=rec.stop_requested,
-                        pre_active=pre_active):
+                        pre_active=pre_active, reason_text=event.get("reason")):
             rec.join_evidence = unasked_stop_evidence(rec.join_evidence)
+        elif event.get("reason") == CHAT_NOT_READABLE and not rec.stop_requested and rec.join_evidence:
+            # The bot calls every stop the user's; this one was its own.
+            rec.join_evidence = {**rec.join_evidence, "reason": "unknown", "attribution": "unknown", "source": "derived"}
 
     @staticmethod
     def _terminal_reason(
@@ -167,7 +171,8 @@ class LifecycleSink:
         """The bot's reason, unless the person stopped the run (`dominant_completion_reason`) or it is
         a stop nobody asked for (`unasked_stop`)."""
         raw = event.get("completion_reason")
-        if unasked_stop(raw, stop_requested=rec.stop_requested, pre_active=pre_active):
+        if unasked_stop(raw, stop_requested=rec.stop_requested, pre_active=pre_active,
+                        reason_text=event.get("reason")):
             raw = CompletionReason.JOIN_FAILURE.value
         raw = dominant_completion_reason(raw, stop_requested=rec.stop_requested)
         return CompletionReason(raw) if raw else None

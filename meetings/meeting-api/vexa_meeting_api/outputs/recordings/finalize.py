@@ -13,7 +13,7 @@ from vexa_meeting_api.outputs.recordings.media_metadata import WEBM_MAGIC, join_
 from vexa_meeting_api.outputs.recordings.ports import RecordingRepo, Storage
 from vexa_meeting_api.outputs.recordings.storage_keys import master_storage_key
 
-_FINALIZED_BY = "recording_finalizer.master"
+FINALIZED_BY = "recording_finalizer.master"
 
 
 def _stamp_is_current(rec: dict, mf: dict, *, master_key: str, assembled_count: int,
@@ -25,7 +25,7 @@ def _stamp_is_current(rec: dict, mf: dict, *, master_key: str, assembled_count: 
         mf.get("storage_path") == master_key
         and mf.get("is_final") is True
         and mf.get("assembled_chunk_count") == assembled_count
-        and mf.get("finalized_by") == _FINALIZED_BY
+        and mf.get("finalized_by") == FINALIZED_BY
         and bool(mf.get("finalized_at"))
         and bool((rec.get("playback_url") or {}).get(media_type))
     )
@@ -49,7 +49,7 @@ def master_is_current(mf: dict) -> bool:
         isinstance(storage_path, str)
         and storage_path == master_storage_key(storage_path, media_format)
         and mf.get("is_final") is True
-        and mf.get("finalized_by") == _FINALIZED_BY
+        and mf.get("finalized_by") == FINALIZED_BY
         and type(assembled) is int and type(folded) is int and assembled == folded
         and (media_format != "webm" or mf.get("seekable_version") == 1)
     )
@@ -184,7 +184,9 @@ async def finalize_master(
         if r is None:
             return recs, None
         m = next((x for x in r.get("media_files", []) if x.get("type") == media_type), None)
-        if m is None:
+        if m is None or m["storage_path"].rsplit("/", 1)[0] != prefix:
+            # The recording was put somewhere else meanwhile: its silenced file took its place. What this call
+            # read has the voice.
             return recs, None
         if normalized:
             m["seekable_version"] = 1
@@ -200,7 +202,7 @@ async def finalize_master(
         m["is_final"] = True
         m["assembled_chunk_count"] = listed_count
         m["finalized_at"] = now_iso()
-        m["finalized_by"] = _FINALIZED_BY
+        m["finalized_by"] = FINALIZED_BY
         existing_pb = r.get("playback_url") or {}
         r["playback_url"] = {
             "audio": existing_pb.get("audio")
@@ -212,7 +214,10 @@ async def finalize_master(
         return others + [r], master_key
 
     try:
-        return await repo.mutate_recordings(meeting_id, _stamp)
+        stamped = await repo.mutate_recordings(meeting_id, _stamp)
+        if stamped is None and master_written:
+            await storage.delete(master_key)
+        return stamped
     except MeetingErased:
         # The meeting's recordings were deleted while this master was being built: nothing is
         # stamped, and a master this call wrote does not outlive the delete.

@@ -94,15 +94,19 @@ def dominant_completion_reason(reason: Any, *, stop_requested: bool) -> Any:
     return USER_STOP_REASON if stop_requested else reason
 
 
-def unasked_stop(reason: Any, *, stop_requested: bool, pre_active: bool) -> bool:
+#: Why a bot that has to read the chat first ended by itself (invocation.v1 `chatReadFirst`).
+CHAT_NOT_READABLE = "chat_not_readable"
+
+
+def unasked_stop(reason: Any, *, stop_requested: bool, pre_active: bool, reason_text: Any = None) -> bool:
     """A `stopped` nobody asked for, on a run that was never admitted (`VEXA_RETRY_UNASKED_STOP`).
 
     A bot ends `stopped` on any termination signal: an eviction, a node drain, a restart. It cannot
     tell those from its user's stop; the row can, because the stop route writes `stop_requested`
     before the bot is told to go. With the setting on, such a run is recorded `join_failure`, which
-    is retryable.
+    is retryable. A bot that would not join without the chat ended by itself: another one would meet the same.
     """
-    return (pre_active and reason == USER_STOP_REASON and not stop_requested
+    return (pre_active and reason_text != CHAT_NOT_READABLE and reason == USER_STOP_REASON and not stop_requested
             and env_flag("VEXA_RETRY_UNASKED_STOP", default=False))
 
 

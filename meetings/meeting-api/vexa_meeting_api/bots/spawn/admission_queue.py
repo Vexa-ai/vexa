@@ -65,7 +65,7 @@ REPLAY_FIELDS = (
     "bot_name", "passcode", "meeting_url", "teams_base_host", "language", "allowed_languages", "task",
     "transcription_tier", "recording_enabled", "transcribe_enabled", "automatic_leave",
     "bot_account_choice", "key_id", "voice_agent_enabled", "chat_notice",
-    "chat_notice_first", "chat_stop_words", "participant_audio",
+    "chat_notice_first", "chat_stop_words", "chat_leave_out_words", "participant_audio",
 )
 
 

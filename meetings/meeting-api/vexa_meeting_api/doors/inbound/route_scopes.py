@@ -82,6 +82,7 @@ OPEN_ROUTES: FrozenSet[RouteKey] = frozenset({
     ("POST", "/bots/internal/hot/launch"),
     ("POST", "/runtime/callback"),
     ("POST", "/internal/recordings/upload"),
+    ("POST", "/internal/recordings/signal/settle"),
     ("POST", "/internal/recordings/hls"),
     ("POST", "/internal/join-evidence/screenshot"),
     ("GET", "/internal/browser-session/{session_uid}"),

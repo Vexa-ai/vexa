@@ -148,7 +148,7 @@ export async function sendGmeetChatMessage(
     how = 'enter';
   }
   const landed = await awaitGmeetChatLanded(text, before, opts.landWaitMs);
-  log(`chat send: composer via ${found.via}, ${how}, ${landed ? 'landed in the message list' : 'NOT in the message list'} (${text.slice(0, 60)})`);
+  log(`chat send: composer via ${found.via}, ${how}, ${landed ? 'landed in the message list' : 'NOT in the message list'} (${text.length} characters)`);
   return landed
     ? { ok: true, composer: found.via, send: how }
     : { ok: false, reason: 'not_landed', composer: found.via, send: how };

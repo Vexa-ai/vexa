@@ -7,10 +7,11 @@ from typing import Optional
 
 from vexa_meeting_api.meeting.record.retained_context import list_fields, observed_names, stated_names
 from vexa_meeting_api.meeting.record.room_plan import KEYS as ROOM_PLAN_KEYS
+from vexa_meeting_api.meeting.retention.hold import loses, plan_loses
 from vexa_meeting_api.meeting.sharing import access_list as share_access
 from vexa_meeting_api.machinery.infra.instants import parse_instant
 from vexa_meeting_api.outputs.transcripts.ports import (
-    ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, ERASED_FIELDS, deletion_stamp,
+    ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, deletion_stamp, without_erased_fields,
 )
 
 
@@ -398,7 +399,7 @@ class InMemoryMeetings:
         m = self._meetings.get(meeting_id)
         if m is None or not share_access.owns(m["user_id"], m.get("data"), user_id):
             return None
-        data = m["data"]
+        data = dict(m["data"])
         # `title` lives in the data blob, NOT as a top-level field — mirrors the adapter and
         # update_planned_meeting. Writing it anywhere else persists nothing.
         if title is not None:
@@ -429,6 +430,9 @@ class InMemoryMeetings:
                 data["notes"] = str(notes)[:200000]
             else:
                 data.pop("notes", None)
+        if loses(m["data"], data):
+            self._assert_not_held(user_id, meeting_id)
+        m["data"] = data
         return self._planned_row(meeting_id)
 
     async def update_planned_meeting(self, user_id, meeting_id, updates):
@@ -438,6 +442,8 @@ class InMemoryMeetings:
         if m["status"] not in ("idle", "scheduled"):
             return {"error": "conflict"}
         data = m["data"]
+        if plan_loses(data, updates):
+            self._assert_not_held(user_id, meeting_id)
         if "native_meeting_id" in updates:
             new_platform = updates.get("platform") or m["platform"]
             new_native = updates["native_meeting_id"]
@@ -548,6 +554,7 @@ class InMemoryMeetings:
         m = self._meetings.get(meeting_id)
         if m is None or not share_access.deletable(m["user_id"], m.get("data"), user_id, account):
             return None
+        self._assert_not_held(user_id, meeting_id)
         if m["status"] not in ("idle", "scheduled"):
             return False
         del self._meetings[meeting_id]
@@ -563,6 +570,7 @@ class InMemoryMeetings:
             return None
         if m["status"] not in ("completed", "failed"):
             return {"error": "conflict"}
+        self._assert_not_held(user_id, meeting_id)
         data = dict(m.get("data") or {})
         if check_recording is not None:
             for recording in data.get("recordings") or []:
@@ -612,10 +620,9 @@ class InMemoryMeetings:
             return None
         if m["status"] not in ("completed", "failed"):
             return False
+        self._assert_not_held(user_id, meeting_id)
         m["segments"] = {}
-        data = dict(m.get("data") or {})
-        for key in ERASED_FIELDS:
-            data.pop(key, None)
+        data = without_erased_fields(m.get("data") or {})
         data[ARTIFACT_DELETION_FIELD] = deletion_stamp(
             "completed", at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"))
         m["data"] = data

@@ -5,9 +5,9 @@
  * A browser that cannot start does not crash the bot: the session falls back to stand-ins and the meeting ends in a
  * clean `failed`.
  */
-import type { Invocation } from '../config/index.js';
+import { readsChatFirst, type Invocation } from '../config/index.js';
 import type { Page } from '@vexa/remote-browser';
-import type { Pipeline } from '../orchestrator/ports.js';
+import type { JoinDriver, Pipeline } from '../orchestrator/ports.js';
 import { deriveMaxActiveMs, teeActs } from '../orchestrator/index.js';
 import { createActDispatch } from '../orchestrator/act-dispatch.js';
 import { createBrowserJoinDriver } from '../join/driver.js';
@@ -24,18 +24,34 @@ import { createLivePipeline, serr, type BotPipeline } from '../transcription/ind
 import { createBotRecordingSink } from '../recording/chunk-sink.js';
 import { startVideoRecording, stopBoth, wantsVideoCapture, type VideoRecording } from '../recording/video-recording.js';
 import { createRefusalGate, type RefusalGate } from '../refusal/gate.js';
+import { createOnePersonFilter } from '../refusal/leave-one-out.js';
+import { createTrackPersonFilter } from '../refusal/leave-one-out-tracks.js';
+import { describeLeftOut, whenDropped } from '../refusal/person-filter.js';
 import { recordingUntilRefused } from '../refusal/after-refusal.js';
 import { createParticipantAudio, type ParticipantAudio } from '../participant-audio/index.js';
 import { chooseWhatToRun } from './hot-choice.js';
 import { pagelessControllers } from './meeting-backend.js';
-import { wireMeetingChat, type MeetingChat } from './meeting-chat.js';
+import { chatPerPage, wireMeetingChat, type MeetingChat } from './meeting-chat.js';
 import { noBrowserJoinDriver, noBrowserPipeline } from './no-browser.js';
 import { createTeamsSeat, type TeamsSeat } from './teams-seat.js';
 import { engineFor, type SessionParts, type WiredSession } from './session.js';
 
 export async function wireBrowserMeeting(inv: Invocation, env: NodeJS.ProcessEnv, parts: SessionParts): Promise<WiredSession> {
   const { plane, telemetry, health, language } = parts;
-  const gate = createRefusalGate({ waiting: inv.chatNoticeFirst === true });
+  const gate = createRefusalGate({
+    waiting: inv.chatNoticeFirst === true || readsChatFirst(inv),
+    stampedWhenFull: inv.platform === 'google_meet',
+    onePersonAtATime: inv.chatLeaveOutWords?.length ? {
+      filter: inv.platform === 'zoom' ? createTrackPersonFilter : createOnePersonFilter,
+      dropped: whenDropped(() => health.deafLane.noteTranscribe()),
+    } : undefined,
+  });
+  telemetry.dropTapeUnlessOpen(gate, !!(inv.chatStopWords?.length || inv.chatLeaveOutWords?.length));
+  // A page that stops reporting must not keep sound waiting: the filter hears the time from here too.
+  const clock = inv.chatLeaveOutWords?.length ? setInterval(() => {
+    try { gate.tick(); } catch (e) { console.error(`[bot] refusal gate: a reader of the sound failed: ${serr(e)}`); }
+  }, 1000) : undefined;
+  clock?.unref?.();
   const upload = inv.recordingEnabled ? createBotRecordingSink({ inv, log: (m) => console.log(`[bot] ${m}`) }) : undefined;
   let recorded = false;
   // A chunk is kept only while nobody refused and the bot is not moving to its second page.
@@ -80,10 +96,12 @@ export async function wireBrowserMeeting(inv: Invocation, env: NodeJS.ProcessEnv
     });
     health.setCaptureRepair(() => restartCapture(page));
     const sender = createChatSender(page, inv);
-    chat = wireMeetingChat(inv, telemetry.transcript, sender, gate);
+    const meetingChat = wireMeetingChat(inv, telemetry.transcript, sender, gate,
+      (name) => health.retainedContext?.forget?.(name), (name) => plane.transcript.participantRefused(name));
+    chat = meetingChat;
     wired = {
-      join,
-      pipeline: livePipelineFor(inv, page, engine, recording, chat, gate, parts, (feed) => { participantAudio = feed; }, codecs, seat),
+      join: tellWhenLetIn(join, meetingChat.letIn),
+      pipeline: livePipelineFor(inv, page, engine, recording, meetingChat, gate, parts, (feed) => { participantAudio = feed; }, codecs, seat),
       acts: teeActs(plane.acts, {
         'in-meeting': createActDispatch({ speak: createSpeakController(page, inv), chat: sender, ...plane.actAnswers }),
         'transcription-language': language.onAct,
@@ -117,15 +135,32 @@ export async function wireBrowserMeeting(inv: Invocation, env: NodeJS.ProcessEnv
       else opened?.page.on('crash', crashed);
     },
     logStats(result) {
-      if (inv.platform !== 'teams' || !opened) return;
-      console.log(`[bot] ${hearingLine({
-        snapshot: health.activity.snapshot(), reason: result.completionReason, image: imageVersion(),
-        pages: codecs, secondEntry: seat?.secondEntry(), mayEnterAgain: !!seat })}`);
+      if (inv.platform === 'teams' && opened) {
+        console.log(`[bot] ${hearingLine({
+          snapshot: health.activity.snapshot(), reason: result.completionReason, image: imageVersion(),
+          pages: codecs, secondEntry: seat?.secondEntry(), mayEnterAgain: !!seat })}`);
+      }
+      const seconds = gate.leftOut();
+      if (seconds) console.log(describeLeftOut(seconds));
+      const measured = gate.measured();
+      if (measured) console.log(measured);
     },
     async close() {
+      clearInterval(clock);
       await participantAudio?.close();
       await opened?.close().catch(() => { /* best-effort */ });
     },
+  };
+}
+
+/** Calls `letIn` the moment the driver says that the bot is in the meeting. */
+function tellWhenLetIn(driver: JoinDriver, letIn: () => void): JoinDriver {
+  return {
+    ...driver,
+    join: (report) => driver.join((status, detail) => {
+      if (status === 'active') letIn();
+      return report(status, detail);
+    }),
   };
 }
 
@@ -146,15 +181,16 @@ function livePipelineFor(
   codecs: Array<CodecSeen | undefined>,
   seat?: TeamsSeat,
 ): Pipeline {
+  const withChat = chatPerPage(chat, inv);
   const attachCapture = (on: BrowserSession['page']): Promise<() => Promise<void>> => {
     const nth = codecs.push(undefined) - 1;
     // One gate for the whole meeting: a refusal on the first page holds on the second.
-    return startCaptureBridge(on, inv, engine, gate, telemetry.sink, chat.onLine, health.activity, health.retainedContext,
-      (source, obs) => { codecs[nth] = codecSeen(source, obs) ?? codecs[nth]; });
+    return withChat((sink) => startCaptureBridge(on, inv, engine, gate, telemetry.sink, sink, health.activity, health.retainedContext,
+      (source, obs) => { codecs[nth] = codecSeen(source, obs) ?? codecs[nth]; }));
   };
   return createLivePipeline({
-    // The chat notice goes out once capture, and so the chat reader, is up. When the meeting has to be told first, the
-    // gate lets nothing through until then, and the recording below waits for it.
+    // The chat notice goes out once capture, and so the chat reader, is up. When the meeting has to be told first, or
+    // its chat has to be readable first, the gate lets nothing through until then, and the recording below waits for it.
     startCapture: async () => {
       const feed = createParticipantAudio(inv, gate, () => isChatRead(page, inv));
       onParticipantAudio(feed);

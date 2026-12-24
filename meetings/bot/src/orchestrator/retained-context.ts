@@ -12,6 +12,7 @@
  * Bounded by the contract: 256 participants, 1,024 events, 128 KiB serialized. What does not fit is
  * counted, never silently lost.
  */
+import { nameKey } from '../refusal/person-filter.js';
 import { randomBytes } from 'node:crypto';
 
 export const RETAINED_MAX_PARTICIPANTS = 256;
@@ -67,6 +68,8 @@ export interface ParticipantObserver {
   seen(name: string, tMs: number): void;
   /** The platform lit (`isEnd` false) or unlit this participant's tile. Repeats are heartbeats. */
   speaking(name: string, tMs: number, isEnd: boolean): void;
+  /** This participant asked to be left out: remember neither the name nor when they spoke. */
+  forget?(name: string): void;
 }
 
 export interface RetainedContextCollector extends ParticipantObserver {
@@ -200,6 +203,13 @@ export function createRetainedContextCollector(opts: {
       }
       transition(p, !isEnd, tMs);
       if (raw.length > RAW_MAX) compact();
+    },
+    forget(rawName) {
+      const key = nameKey(rawName);
+      for (const p of [...people.values()].filter((q) => nameKey(q.name) === key)) {
+        people.delete(p.name);
+        raw = raw.filter((e) => e.person !== p);
+      }
     },
     report() {
       if (people.size === 0) return undefined;

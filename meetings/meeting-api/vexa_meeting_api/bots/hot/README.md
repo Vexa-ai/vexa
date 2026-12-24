@@ -21,7 +21,6 @@ both, and a meeting that is continued keeps those of the runs before in `meeting
 | `launch_config.py` | the launch document a bot receives, and its size limit |
 | `report.py` | the bot's report of what it ran, reduced to what the contract names |
 | `bounds.py` | the bounds tables, loaded by path, and holding values to them |
-| `storable.py` | what text a database row can hold: the one place that knows |
 | `verdict_watch.py` | the automatic stop's verdict kept fresh: one shared look, and what a process holds |
 | `rollout_memory.py` | which launches write `data.bot_hot_used`, so a restart refuses an older rollout |
 | `autostop/` | the automatic stop itself ([README](autostop/README.md)): `thresholds.py` its numbers, `outcome.py` what one launch says, `verdict.py` the judgement on one content, `stopped.py` the verdict on a whole rollout |

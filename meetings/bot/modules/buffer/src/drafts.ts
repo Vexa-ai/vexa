@@ -31,11 +31,11 @@ export function publishSpan(window: SpeakerWindow, text: string, startMs: number
 export function publishConfirmed(window: SpeakerWindow, text: string, out: Publisher): void {
   if (!text || !out.confirmed) return;
   if (out.isHallucination(text)) {
-    out.log(`[SpeakerStreams] [FILTERED] Hallucination in emit for "${window.speakerName}": "${text.substring(0, 60)}"`);
+    out.log(`[SpeakerStreams] [FILTERED] Hallucination in emit for "${window.speakerName}": ${text.length} characters`);
     return;
   }
   if (text === window.lastConfirmedText) {
-    out.log(`[SpeakerStreams] Dedup skip for "${window.speakerName}": "${text.substring(0, 50)}" (same as last confirmed)`);
+    out.log(`[SpeakerStreams] Dedup skip for "${window.speakerName}": ${text.length} characters (same as last confirmed)`);
   } else {
     const endMs = window.totalSamples > 0 ? windowEndMs(window, out.sampleRate) : out.now();
     publishSpan(window, text, window.windowStartMs, endMs, out);

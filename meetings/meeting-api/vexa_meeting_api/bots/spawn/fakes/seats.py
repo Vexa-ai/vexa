@@ -104,6 +104,7 @@ class InMemorySeats:
         ]
         if planned_rows:
             row = max(planned_rows, key=lambda m: m["id"])  # newest, like the real adapter
+            self._table.refuse_lossy_claim(row["data"], data)
             row["status"] = "requested"
             row["end_time"] = None
             row["bot_container_id"] = None
@@ -137,16 +138,18 @@ class InMemorySeats:
         data_patch: Optional[dict] = None,
         session_uid: Optional[str] = None,
     ) -> dict:
+        from vexa_meeting_api.outputs.transcripts.ports import takes_no_more_words   # transcripts imports this package
+
         require_free_seat(self._table, user_id, max_concurrent, meeting_id)
         row = self._table.meetings[meeting_id]
         data = row.get("data") or {}
         if data.get("stop_requested"):
             raise MeetingStopped(stopped_reopen_detail(meeting_id))
-        deletion_pending = data.get("artifact_deletion") or any(
+        closed = takes_no_more_words(data) or any(
             r.get("deletion_pending") for r in (data.get("recordings") or [])
             if isinstance(r, dict)
         )
-        if row.get("status") not in ("completed", "failed") or deletion_pending:
+        if row.get("status") not in ("completed", "failed") or closed:
             raise DuplicateMeeting("Terminal meeting is no longer reusable")
         ended = end_stale_in_room(self._table, user_id, row["platform"], row["native_meeting_id"])
         archive_hot_launch(row["data"], row["status"])

@@ -9,6 +9,9 @@ import os
 from datetime import datetime
 
 import pytest
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import create_async_engine
 
 URL = os.getenv("MEETING_API_TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not URL, reason="set MEETING_API_TEST_DATABASE_URL to an empty Postgres database")
@@ -16,8 +19,7 @@ pytestmark = pytest.mark.skipif(not URL, reason="set MEETING_API_TEST_DATABASE_U
 
 @pytest.fixture
 async def store_and_meeting():
-    from sqlalchemy import text
-    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+    from sqlalchemy.ext.asyncio import async_sessionmaker
 
     from vexa_meeting_api.outputs.transcripts.sql import SqlAlchemyTranscriptStore
     from vexa_meeting_api.meeting.tables.models import Base, Meeting, Transcription
@@ -69,6 +71,14 @@ async def run_of(store, mid):
     return row["data"]["transcription_run"]
 
 
+async def refuse_the_text(words):
+    """Let the database refuse a row with this text, as a write that fails half way."""
+    engine = create_async_engine(URL)
+    async with engine.begin() as conn:
+        await conn.execute(text(f"ALTER TABLE transcriptions ADD CONSTRAINT refused_text CHECK (text <> '{words}')"))
+    await engine.dispose()
+
+
 async def test_one_of_many_starts_takes_the_meeting(store_and_meeting):
     store, mid = store_and_meeting
     starts = await asyncio.gather(*(store.start_transcription_run(7, mid, lease_sec=60) for _ in range(5)))
@@ -91,8 +101,9 @@ async def test_replace_then_a_stale_run_writes_nothing(store_and_meeting):
 async def test_a_write_that_fails_keeps_the_old_rows(store_and_meeting):
     store, mid = store_and_meeting
     run = (await store.start_transcription_run(7, mid, lease_sec=60))["run_id"]
-    with pytest.raises(Exception):
-        await swap(store, mid, run, [segment("n1"), segment("n2", language="x" * 40)])
+    await refuse_the_text("refused")
+    with pytest.raises(IntegrityError):
+        await swap(store, mid, run, [segment("n1"), segment("n2", text="refused")])
     assert await texts(store, mid) == ["link", "old", "older"]
     await store.fail_transcription_run(mid, run, "interrupted")
     latest = await run_of(store, mid)
@@ -108,7 +119,7 @@ async def test_the_kept_rows_go_back_whole_and_the_erasure_takes_them(store_and_
     before = await store.speech_rows(mid)
     assert before["started_at"] == datetime.fromisoformat("2026-06-20T09:00:00+00:00").timestamp()
     storage = InMemoryStorage()
-    versions = PreviousTranscripts(storage)
+    versions = PreviousTranscripts(storage, store.deleting)
     run = (await store.start_transcription_run(7, mid, lease_sec=60))["run_id"]
     await _swap(store, versions, 7, mid, run, before, [segment("n1", speaker="Bo")])
     assert (await store.speech_rows(mid))["rows"][0]["speaker"] == "Bo"

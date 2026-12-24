@@ -4,7 +4,9 @@ from __future__ import annotations
 from datetime import timezone
 from typing import Optional
 
+from vexa_meeting_api.meeting.retention.hold import assert_not_held
 from vexa_meeting_api.meeting.sharing.sql import owned_by
+from vexa_meeting_api.outputs.transcripts.ports import SPEAKERS_ERASED_FIELD
 from vexa_meeting_api.outputs.transcripts.segment_time import iso_utc, utc_now
 from vexa_meeting_api.outputs.transcripts.sql_segments import (
     segment_upsert_rows, speech_rows_of, write_segment_rows,
@@ -67,6 +69,10 @@ class SqlTranscriptImport:
                 }
             if meeting.status in IN_FLIGHT_STATUSES:
                 return {"error": "conflict", "status": meeting.status}
+            if data.get(SPEAKERS_ERASED_FIELD):
+                return {"error": "speaker_erased"}
+            if meeting.status in ("completed", "failed"):
+                await assert_not_held(db, meeting)      # it writes over the words, the start and the end
 
             rows = segment_upsert_rows(mid, segments)
             await write_segment_rows(db, rows)

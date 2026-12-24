@@ -1,7 +1,7 @@
 """``Storage`` over an Azure Blob container."""
 from __future__ import annotations
 
-from typing import Optional
+from typing import BinaryIO, Optional
 
 from vexa_meeting_api.outputs.recordings.storage_cloud import CloudStorage
 
@@ -39,7 +39,7 @@ class AzureBlobStorage(CloudStorage):
 
         return ResourceNotFoundError
 
-    async def upload(self, key: str, data: bytes, *, content_type: str) -> None:
+    async def upload(self, key: str, data: "bytes | BinaryIO", *, content_type: str) -> None:
         from azure.storage.blob import ContentSettings
 
         # overwrite: a bot sends a chunk again when it did not see the answer, and Azure refuses an

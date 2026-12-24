@@ -192,7 +192,7 @@ export class ConfirmLoop {
         const rule = hallucinationRule(s.text);
         if (!rule) return true;
         this.cb.onSuppressed?.({ text: s.text, startMs: s.startMs, endMs: s.endMs, rule });
-        this.log(`suppressed (${rule}) ${Math.round(s.startMs)}..${Math.round(s.endMs)}: ${JSON.stringify(s.text)}`);
+        this.log(`suppressed (${rule}) ${Math.round(s.startMs)}..${Math.round(s.endMs)}: ${s.text.length} characters`);
         this.suppressed++;
         return false;
       });

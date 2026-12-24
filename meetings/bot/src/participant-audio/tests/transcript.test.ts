@@ -1,6 +1,8 @@
 /** The transcript beside the feed: it gets the same frames without the feed and with one whose receiver is never there. */
 import type { Page } from '@vexa/remote-browser';
 import { startCaptureBridge } from '../../capture/bridge.js';
+import { startTeamsChat } from '../../capture/page/teams-chat.js';
+import { startZoomChat } from '../../capture/page/zoom-chat.js';
 import { createRefusalGate } from '../../refusal/gate.js';
 import type { BotPipeline } from '../../transcription/index.js';
 import { createParticipantAudio } from '../index.js';
@@ -19,7 +21,8 @@ async function run(platform: string, feed: 'off' | 'on'): Promise<string[]> {
   const exposed = new Map<string, Call>();
   const page: any = {
     exposeFunction: async (name: string, fn: Call) => { exposed.set(name, fn); },
-    evaluate: async () => undefined, frames: () => [page], mainFrame: () => page, url: () => 'https://meeting.example/',
+    // The chat is there to be read: without it the bot does not start where somebody may refuse.
+    evaluate: async (fn: unknown) => (fn === startZoomChat || fn === startTeamsChat ? true : undefined), frames: () => [page], mainFrame: () => page, url: () => 'https://meeting.example/',
   };
   const show = (kind: string, channel: unknown, name: unknown, pcm: Float32Array, ts?: number) =>
     `${kind} ${channel} ${name} ${ts} ${Array.from(pcm).join(',')}`;

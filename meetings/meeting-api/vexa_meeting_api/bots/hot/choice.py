@@ -10,7 +10,7 @@ from typing import Any, Optional
 from vexa_meeting_api.bots.hot.bounds import is_int
 from vexa_meeting_api.bots.hot.run import resolve
 from vexa_meeting_api.bots.hot.run_shape import IMAGE, IMAGE_RUN, KINDS, Run
-from vexa_meeting_api.bots.hot.storable import text
+from vexa_meeting_api.machinery.infra.storable import text
 
 # why a launch got its run
 REASONS = ("test_room", "user", "workspace", "everyone", "default", "off", "too_large", "stops_unknown", "confirm")

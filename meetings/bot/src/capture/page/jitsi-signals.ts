@@ -20,7 +20,10 @@ export function startJitsiSignals({ botName }: { botName?: string }): void {
   if (w.VexaBrowserUtils?.createJitsiChat && !w.__vexaJitsiChat) {
     w.__vexaJitsiChat = w.VexaBrowserUtils.createJitsiChat({
       log: (m: string) => w.logBot?.('[JitsiChat] ' + m),
-      onMessage: (m: { sender: string; text: string }) => w.__vexaChatMessage?.(m.sender, m.text),
+      onFirstLook: (lines: number) => w.__vexaChatLooked?.(lines),
+      // A line from before the reader came that has a time goes along for a stop word in it, and is not kept.
+      onMessage: (m: { sender: string; text: string; at?: number; standing?: true }) =>
+        w.__vexaChatMessage?.(m.sender, m.text, { at: m.at, standing: m.standing === true, unkept: m.standing === true && m.at !== undefined }),
     });
   }
 }

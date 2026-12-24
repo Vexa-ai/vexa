@@ -25,7 +25,7 @@ any step before active may end in failed
 | `active-cap.ts` | The longest a bot may stay, and the process deadline behind it. |
 | `acts-tee.ts` | One subscription to the commands, several listeners. |
 | `act-dispatch.ts` | Sends each command received in the meeting to the part that performs it, and answers the ones the bot cannot do. |
-| `chat-consent.ts` | Posts a notice in the chat on admission and leaves on a stop word, when the caller asked for them. |
+| `chat-consent.ts` | Posts a notice in the chat on admission and leaves on a stop word, when the caller asked for them. A line from before the bot was let in does not count; one whose time is up to 5 s older does, as clocks differ. |
 | `retained-context.ts` | Who was seen in the meeting and when they spoke, for the last lifecycle event. |
 | `signals.ts` | SIGTERM, SIGINT and SIGHUP: leave the meeting first, exit second. |
 | `aloneness/` | When the bot is alone in the meeting. |

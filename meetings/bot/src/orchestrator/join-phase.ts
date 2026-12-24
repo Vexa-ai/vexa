@@ -28,6 +28,8 @@ export async function joinAndAwaitAdmission(
   reporter: LifecycleReporter,
   deps: JoinDeps,
   aborted: Promise<CompletionReason>,
+  /** Why the bot was stopped, when whoever stopped it said so. */
+  stopText: () => string | undefined = () => undefined,
 ): Promise<MeetingResult | undefined> {
   let raced: { aborted: true } | { aborted: false; result: JoinResult };
   try {
@@ -39,7 +41,7 @@ export async function joinAndAwaitAdmission(
     return failThrownJoin(reporter, deps, String(e));
   }
 
-  if (raced.aborted) return withdrawAndFail(reporter, deps);
+  if (raced.aborted) return withdrawAndFail(reporter, deps, stopText());
 
   await reporter.flushed();
   const { outcome } = raced.result;
@@ -59,12 +61,12 @@ function stageReached(reporter: LifecycleReporter): 'joining' | 'awaiting_admiss
   return reporter.lobbyReported() ? 'awaiting_admission' : 'joining';
 }
 
-/** Withdraw the pending request to join (bounded), then report `failed` as the user's own stop. A bot killed
+/** Withdraw the pending request to join (bounded), then report `failed` as a stop, with the reason it was given. A bot killed
  *  while it still asks stays on the host's screen as someone waiting. */
-async function withdrawAndFail(reporter: LifecycleReporter, deps: JoinDeps): Promise<MeetingResult> {
+async function withdrawAndFail(reporter: LifecycleReporter, deps: JoinDeps, stopText?: string): Promise<MeetingResult> {
   await bounded(deps.join.withdraw('stopped'), WITHDRAW_BOUND_MS);
   const stage = stageReached(reporter);
-  const detail = 'stopped while awaiting admission (withdrew the join request)';
+  const detail = stopText ?? 'stopped while awaiting admission (withdrew the join request)';
   await reporter.emit('failed', {
     failure_stage: stage, completion_reason: 'stopped', reason: detail, exit_code: 0,
     ...withAttempt(joinEvidenceFor(deps.evidence, 'stopped', stage, driverSignals(deps.join), detail), deps.nodeName),

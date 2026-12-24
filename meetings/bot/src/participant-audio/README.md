@@ -20,6 +20,8 @@ joined through a worker's own backend rather than the page has no feed.
 
 **A slow or lost receiver** costs the caller nothing: a frame is placed in a bounded queue and the call returns.
 **A refusal** at the gate empties that queue and ends the streams of whoever is out. If the socket already holds unsent bytes, the connection is ended with them.
+Where one person is left out, the gate hands over only the others' frames, late and under the name the page showed, so
+nothing here has to judge a frame. Every unattributed stream ends at that refusal too, as it may have carried them.
 **Before the notice is in the chat**, and whenever the bot cannot read the chat, frames are dropped here, whatever `chatNoticeFirst`
 says. What waits in the queue at that moment is dropped too, no name is sent, and the receiver is told why (`sound_state`). The transcript goes on.
 **The address** is checked by the outbound URL guard before each connection and again by the lookup the socket uses;

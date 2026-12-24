@@ -1,5 +1,5 @@
 /** Deterministic proof for chat consent: the notice on admission and the chat stop (chat-consent.ts). */
-import { createChatConsent, matchStopWord, normalizeChatLine, CHAT_STOP_REASON_PREFIX } from '../chat-consent.js';
+import { canStop, countsFrom, createChatConsent, matchStopWord, normalizeChatLine, CHAT_STOP_REASON_PREFIX } from '../chat-consent.js';
 import type { ChatSendResult } from '../ports.js';
 
 let failed = 0;
@@ -66,6 +66,37 @@ async function main(): Promise<void> {
     check('stop: a stop line stops, with its word', stops.length === 1 && stops[0] === 'sluta' && c.stoppedBy === 'sluta', JSON.stringify(stops));
     c.onChat('Maria', 'stop');
     check('stop: called at most once', stops.length === 1);
+  }
+  // Which lines count: by their time where they have one, else by whether they stood there at the first look.
+  {
+    const letIn = 1_000_000, slack = letIn - countsFrom(letIn);
+    for (const [what, facts, counts] of [
+      ['written after the bot was let in, though it stood there at the first look', { at: letIn + 1, standing: true }, true],
+      ['written before, though it appeared later', { at: letIn - 60_000 }, false],
+      ['a little older by a clock that differs', { at: letIn - slack }, true],
+      ['older than the clocks may differ', { at: letIn - slack - 1 }, false],
+      ['no time, there at the first look', { standing: true }, false],
+      ['no time, appeared later', {}, true],
+    ] as const) check(`counts: ${what} — ${counts ? 'yes' : 'no'}`, canStop(facts, letIn) === counts);
+    check('counts: the slack is five seconds', slack === 5000, String(slack));
+    check('counts: with no moment to compare to, the place decides', canStop({ at: 1 }, undefined) && !canStop({ at: 1, standing: true }, undefined));
+
+    const stops: string[] = [], logs: string[] = [];
+    const c = createChatConsent({ stopWords: ['stop'], send: async () => ({ sent: true, via: 'fake' }), stop: (w) => stops.push(w), log: (m) => logs.push(m) });
+    c.letIn(letIn);
+    c.letIn(letIn + 60_000);
+    c.onChat('Erik', 'stop', { standing: true });
+    c.onChat('Erik', 'stop', { at: letIn - 60_000 });
+    check('counts: an old stop line changes nothing', stops.length === 0 && c.stoppedBy === undefined);
+    check('counts: and is logged without a name', logs.length === 2 && !logs.join().includes('Erik'));
+    c.onChat('Erik', 'stop', { at: letIn + 1 });
+    check('counts: the first moment is kept', stops.length === 1);
+  }
+  // A notice that the sender may not write is not tried again.
+  {
+    let n = 0;
+    const c = createChatConsent({ notice: 'stop', send: async () => { n++; return { sent: false, reason: 'stop_word' }; }, stop: quiet, log: quiet, sleep: noSleep });
+    check('announce: a notice that is a stop word is not retried', await c.announce() === false && n === 1, `tries ${n}`);
   }
   // After a stop the notice is not posted any more.
   {

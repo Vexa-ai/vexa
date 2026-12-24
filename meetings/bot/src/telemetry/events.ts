@@ -12,7 +12,16 @@ export type SignalEventName =
   | 'tape-uploaded'
   | 'tape-upload-skipped'
   | 'tape-upload-failed'
-  | 'cap-invalid';
+  | 'cap-invalid'
+  | 'part-size-invalid'
+  | 'part-roll-failed'
+  | 'part-uploaded'
+  | 'part-upload-failed'
+  | 'part-delete-failed'
+  | 'tape-withdrawn'
+  | 'tape-withdraw-failed'
+  | 'tape-kept'
+  | 'tape-keep-failed';
 
 /** Print one JSON line: `{ level, msg, event: "capture_signal.<event>", ...fields }`. */
 export function signalEvent(event: SignalEventName, fields: Record<string, unknown> = {}): void {

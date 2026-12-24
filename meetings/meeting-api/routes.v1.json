@@ -390,6 +390,42 @@
     },
     {
       "method": "GET",
+      "path": "/meetings/{meeting_id}/signal-tapes",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
+      "shared": "refuse"
+    },
+    {
+      "method": "PUT",
+      "path": "/meetings/{meeting_id}/signal-tapes/{session_uid}/mark",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
+      "shared": "refuse"
+    },
+    {
+      "method": "DELETE",
+      "path": "/meetings/{meeting_id}/signal-tapes/{session_uid}/mark",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
+      "shared": "refuse"
+    },
+    {
+      "method": "GET",
+      "path": "/meetings/{meeting_id}/signal-tapes/{session_uid}/{part}",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
+      "shared": "refuse"
+    },
+    {
+      "method": "GET",
       "path": "/meetings/{meeting_id}/ics",
       "scopes": [
         "bot",
@@ -446,6 +482,15 @@
     {
       "method": "DELETE",
       "path": "/meetings/{meeting_id}/viewers/{viewer_id}",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
+      "shared": "refuse"
+    },
+    {
+      "method": "POST",
+      "path": "/meetings/{meeting_id}/speakers/erase",
       "scopes": [
         "bot",
         "tx"
@@ -529,6 +574,15 @@
     {
       "method": "POST",
       "path": "/meetings/{platform}/{native_meeting_id}/workspace",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
+      "shared": "refuse"
+    },
+    {
+      "method": "GET",
+      "path": "/read-log",
       "scopes": [
         "bot",
         "tx"
@@ -732,6 +786,60 @@
         "tx"
       ],
       "upstream": "/webhooks/deliveries",
+      "shared": "refuse"
+    },
+    {
+      "method": "DELETE",
+      "path": "/legal-holds/{hold_id}",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
+      "shared": "refuse"
+    },
+    {
+      "method": "GET",
+      "path": "/legal-holds",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
+      "shared": "refuse"
+    },
+    {
+      "method": "POST",
+      "path": "/legal-holds",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
+      "shared": "refuse"
+    },
+    {
+      "method": "GET",
+      "path": "/retention-policies",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
+      "shared": "refuse"
+    },
+    {
+      "method": "PUT",
+      "path": "/retention-policies/{scope}/{target}",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
+      "shared": "refuse"
+    },
+    {
+      "method": "DELETE",
+      "path": "/retention-policies/{scope}/{target}",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
       "shared": "refuse"
     }
   ]

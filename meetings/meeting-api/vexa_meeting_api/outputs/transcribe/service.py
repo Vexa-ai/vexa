@@ -23,7 +23,8 @@ class TranscribeFault(Exception):
 
     ``kind`` is the machine-readable reason the router maps to an HTTP status:
     ``not_found`` · ``not_completed`` · ``no_recording`` · ``already_transcribed`` ·
-    ``already_running`` · ``too_many_runs`` · ``busy`` · ``own_backend`` · ``no_segments`` · ``empty_result`` ·
+    ``already_running`` · ``speaker_erased`` · ``too_many_runs`` · ``busy`` · ``own_backend`` ·
+    ``no_segments`` · ``empty_result`` ·
     ``changed`` · ``not_kept`` · ``no_previous`` ·
     ``provider_rejected`` · ``unavailable`` · ``stt_unconfigured``.
     ``status`` and ``provider_code`` are the backend's HTTP status and error code (``model_not_found``),
@@ -138,6 +139,9 @@ async def transcribe_meeting(
             "recording would be partial and would block the full run; retry after the meeting ends",
         )
 
+    if await store.speaker_was_erased(meeting_id):
+        raise _speaker_erased(meeting_id)
+
     doc = await store.get_transcript_by_id(user_id, meeting_id)
     if doc is None:
         raise TranscribeFault("not_found", f"meeting {meeting_id} not found for this user")
@@ -174,6 +178,11 @@ async def transcribe_meeting(
         _IN_FLIGHT.discard(meeting_id)
 
 
+def _speaker_erased(meeting_id: int) -> TranscribeFault:
+    """The recording still has the voice, and the words of everybody in it would be written down again."""
+    return TranscribeFault("speaker_erased", f"meeting {meeting_id} {_NOT_STARTED['speaker_erased']}")
+
+
 def _speech(doc: dict) -> list:
     """The transcript's spoken segments: captured chat lines are not speech."""
     return [s for s in doc.get("segments") or [] if s.get("source") != "chat"]
@@ -183,6 +192,8 @@ _NOT_STARTED = {
     "not_found": "was not found for this user",
     "not_completed": "is live again; retry after it ends",
     "already_running": "is being transcribed already",
+    "speaker_erased": "had one person's words taken out of its transcript; transcribing the recording again "
+                      "would bring them back",
     "too_many_runs": "was transcribed too often in the last 24 hours; try again later",
     "unsaved": "still has live segments to be stored; retry in a minute",
 }
@@ -297,10 +308,11 @@ async def _transcribe_locked(
         )
 
     segments, lang = _segments_of(await stt.transcribe(audio, language=language), language)
-    if await store.transcript_erased(meeting_id):
-        # Deleted while the backend was working: nothing is written back.
+    if await store.transcript_erased(meeting_id) or await store.upsert_segments(meeting_id, segments) is False:
+        # Deleted, or a person's words taken out, while the backend was working: nothing is written back.
+        if await store.speaker_was_erased(meeting_id):
+            raise _speaker_erased(meeting_id)
         raise TranscribeFault("not_found", f"meeting {meeting_id} was deleted")
-    await store.upsert_segments(meeting_id, segments)
     return {"meeting_id": meeting_id, "segments_stored": len(segments), "language": lang}
 
 

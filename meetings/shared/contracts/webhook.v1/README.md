@@ -63,6 +63,9 @@ this shape.
 - `auth_userdata_path`, where a signed-in browser profile is stored.
 - `transcription_run`, the state of a transcription of the recording, and `transcript_gaps`, the audio the bot captured
   and did not transcribe. The gaps are read with `GET /transcripts/…?include_gaps=true`.
+- `speakers_erased`, when somebody's words were taken out of the transcript. The event of its own says so.
+  `recording_silencing` and `recording_silencing_times`, how far the silencing of that person in the recording is, and the
+  times it needs. `refused_speakers`, who asked in the chat to be left out, until their words are erased.
 - `retained_context`, the names and speaking times of everybody in the meeting. They stay where the owner can erase them.
 - Any other top-level key named like a credential (`…_token`, `…_secret`, `…_password`, `…_api_key`, …), in capital or small
   letters. `metadata` is the caller's and is not searched.
@@ -77,8 +80,12 @@ and expect it back unchanged.
   `JSON.stringify(Envelope)`. `data` is event-type-specific (for `meeting.*`: `{ meeting, status_change? }`).
 - **`MeetingData`** — `data.meeting.data` of a `meeting.*` or `bot.failed` event: the rule above. Open but for the
   keys that are never sent.
+- **`SpeakerErasedData`** — `data` of a `transcript.speaker_erased` event: the meeting's id, platform and native id, the
+  ids of the erased segments, and how many there were. The person's name and words are not in it, so the event is not one
+  more copy of what had to go. A receiver deletes these segments; where `segments_erased` is more than the number of ids,
+  some had none, and it reads the transcript again.
 - **`EventType`** — the delivered event vocabulary (`meeting.started · meeting.status_change ·
-  meeting.completed · bot.failed · recording.ready · transcription.ready`).
+  meeting.completed · bot.failed · recording.ready · transcription.ready · transcript.speaker_erased`).
 - **`SignatureHeaders`** — the headers a verifier recomputes. The signature is
   `sha256=<hmac_sha256(secret, "<X-Webhook-Timestamp>." + raw_body)>` — **timestamp-then-payload**,
   bounding replay. `Authorization: Bearer <secret>` rides alongside for legacy back-compat.

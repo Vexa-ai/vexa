@@ -281,6 +281,27 @@ def remove_viewer(data: dict, viewer_id: int) -> bool:
     return True
 
 
+def forget_viewer(data: dict, viewer_id: int) -> None:
+    """The account of a person who can read this meeting is deleted: their id leaves its sharing, and the address the
+    roster knows leaves its invites. A restricted invite that named only them goes whole, since one with an empty
+    list would name nobody it is for."""
+    roster = list(data.get("share_viewers") or [])
+    addresses = {str(v["email"]).lower() for v in roster if v.get("user_id") == viewer_id and v.get("email")}
+    data["transcript_viewers"] = [u for u in (data.get("transcript_viewers") or []) if u != viewer_id]
+    data["share_viewers"] = [v for v in roster if v.get("user_id") != viewer_id]
+    grants = []
+    for g in data.get("share_grants") or []:
+        named = g.get("allowed_emails") or []
+        others = [e for e in named if str(e).lower() not in addresses]
+        if len(others) != len(named):
+            if not others:
+                continue
+            g = {**g, "allowed_emails": others}
+        grants.append(g)
+    if data.get("share_grants"):
+        data["share_grants"] = grants
+
+
 def stamp_mail(data: dict, grant_id: str) -> bool:
     """Mark the grant whose invite mail was just handed to flows (``mailed_at``). True if found."""
     grants, hit = [], False

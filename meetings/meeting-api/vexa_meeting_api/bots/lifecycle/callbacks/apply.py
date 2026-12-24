@@ -20,7 +20,7 @@ from vexa_meeting_api.bots.lifecycle.sink import StatusChange
 from vexa_meeting_api.bots.lifecycle.status import IllegalTransition, TransitionSource, moves_row_forward
 from vexa_meeting_api.bots.lifecycle.status_webhook import build_status_change_envelope
 from vexa_meeting_api.machinery.infra import metrics
-from vexa_meeting_api.machinery.infra.logs import log_event
+from vexa_meeting_api.machinery.infra.logs import fault_name, log_event
 from vexa_meeting_api.meeting.record.retained_context import with_sanitized_context
 
 SPAN = "lifecycle.callback"
@@ -95,7 +95,7 @@ async def _superseded(parts: CallbackParts, body: dict) -> bool:
     try:
         is_newest = await newest(session_uid=connection_id)
     except Exception as e:  # noqa: BLE001
-        _warn("lifecycle_newest_check_failed", error=str(e))
+        _warn("lifecycle_newest_check_failed", error=fault_name(e))
         return False
     if is_newest is not False:
         return False
@@ -145,7 +145,7 @@ async def _stored_state(parts: CallbackParts, connection_id: str, failed_event: 
     try:
         return await parts.meetings.get_lifecycle_state_by_session(session_uid=connection_id)
     except Exception as e:  # noqa: BLE001
-        _warn(failed_event, error=str(e))
+        _warn(failed_event, error=fault_name(e))
         return None
 
 
@@ -161,7 +161,7 @@ async def _persist(parts: CallbackParts, change: StatusChange) -> tuple[Optional
     try:
         row = await write_record(parts, change, change.record.data, only_over=forward)
     except Exception as e:  # noqa: BLE001
-        _warn("lifecycle_persist_failed", error=str(e))
+        _warn("lifecycle_persist_failed", error=fault_name(e))
         return None, None
     if isinstance(row, dict):
         return row, None
@@ -190,7 +190,7 @@ async def _keep_first_audio_report(parts: CallbackParts, change: StatusChange) -
             session_uid=rec.connection_id, status="active",
             data={"bot_hot_ran": {**rec.bot_hot_ran, "joined": True}}, only_from="active")
     except Exception as e:  # noqa: BLE001
-        _warn("bot_hot_audio_persist_failed", error=str(e))
+        _warn("bot_hot_audio_persist_failed", error=fault_name(e))
 
 
 def illegal(refused: IllegalTransition) -> dict:

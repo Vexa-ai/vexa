@@ -1,15 +1,15 @@
 """What Postgres can store as text: no NUL, no control character in a phrase, no half of a surrogate
-pair. The one place that knows it; a row that breaks it would fail the spawn that writes it."""
+pair. The one place that knows it; a row that breaks it fails the whole statement that writes it."""
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, Optional
 
 _NOT_IN_A_PHRASE = re.compile("[\x00-\x1f\ud800-\udfff]")
 
 
-def text(value: Any, most: int) -> str:
-    """``value`` as text of at most ``most`` characters that a row can hold."""
+def text(value: Any, most: Optional[int] = None) -> str:
+    """``value`` as text that a row can hold, of at most ``most`` characters when that is given."""
     return str(value)[:most].replace("\x00", "").encode("utf-8", "replace").decode()
 
 

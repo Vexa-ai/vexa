@@ -237,7 +237,7 @@ def test_an_open_route_answers_for_itself(client, method, template):
 
 def test_the_open_routes_are_these():
     """One more here is one more door without a user: it needs a reason in `OPEN_ROUTES`."""
-    assert len(route_scopes.OPEN_ROUTES) == 27
+    assert len(route_scopes.OPEN_ROUTES) == 28
     assert route_scopes.OPEN_ROUTES <= set(_SERVED)
 
 

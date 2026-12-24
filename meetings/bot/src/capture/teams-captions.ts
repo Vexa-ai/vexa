@@ -68,7 +68,7 @@ export function makeTeamsCaptionSink(
       }
       // Only a SETTLED caption is evidence: a mid-refinement entry can still change its author.
       if (record.stable && name) { try { consumeName?.(name, t); } catch { /* never break capture */ } }
-      log(`[bot] teams-caption ${record.stable ? 'stable' : 'partial'} ${name}: ${text.slice(0, 80)}`);
+      log(`[bot] teams-caption ${record.stable ? 'stable' : 'partial'} ${name}: ${text.length} characters`);
     },
   };
 }

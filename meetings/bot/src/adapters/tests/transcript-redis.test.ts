@@ -225,6 +225,23 @@ async function main(): Promise<void> {
     check('progress: type, meeting and numbers', p.type === 'transcription_progress' && p.meeting_id === 5 && p.backlog_s === 31.5 && p.silence_s === 0.2 && p.finishing === true, JSON.stringify(p));
   }
 
+  // ── participant_refused: who asked to be left out, signed on the same stream, held until it is taken ──
+  {
+    const { client, xadds, pubs: publishes } = fakeClient();
+    const token = 'eyJhbGciOiJIUzI1NiJ9.eyJtZWV0aW5nX2lkIjo1fQ.c2lnbmF0dXJl';
+    let down = true;
+    const flaky = { ...client, xAdd: async (k: string, i: string, f: Record<string, string>) => {
+      if (down) { down = false; throw new Error('redis is away'); }
+      return client.xAdd(k, i, f);
+    } };
+    const sink = createRedisTranscriptSink({ client: flaky, meetingId: 5, token, outbox: { retryMs: 1, log: () => {} } });
+    await sink.participantRefused('Ada');
+    await sink.settle!(500);
+    check('participant_refused: sent again until taken, signed, as the contract has it', xadds.length === 1 && !!xadds[0].fields.sig
+      && xadds[0].fields.payload === JSON.stringify({ type: 'participant_refused', meeting_id: 5, speaker: 'Ada' }), JSON.stringify(xadds));
+    check('participant_refused: nothing on the live channel', publishes.length === 0, JSON.stringify(publishes));
+  }
+
   // ── chat_send_result: the outcome of one chat send, signed on the same stream, nothing live ──
   {
     const { client, xadds, pubs: publishes } = fakeClient();

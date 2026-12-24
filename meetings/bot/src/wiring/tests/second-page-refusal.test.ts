@@ -14,7 +14,7 @@ import type { BotRecordingSink } from '../../recording/chunk-sink.js';
 import { recordingUntilRefused } from '../../refusal/after-refusal.js';
 import { createRefusalGate } from '../../refusal/gate.js';
 import type { BotPipeline } from '../../transcription/index.js';
-import { wireMeetingChat } from '../meeting-chat.js';
+import { chatPerPage, wireMeetingChat } from '../meeting-chat.js';
 import { createTeamsSeat } from '../teams-seat.js';
 
 let failed = 0;
@@ -25,15 +25,17 @@ const check = (name: string, ok: boolean, detail: unknown = ''): void => {
 const settle = async () => { for (let i = 0; i < 100; i++) await Promise.resolve(); };
 type Call = (...args: unknown[]) => void;
 
-/** The words are given to the bot directly here: a request for a Teams bot may not carry them. */
-async function meeting(refuseOn: 'nowhere' | 'first' | 'second', firstPageAnswers = true) {
+async function meeting(refuseOn: 'nowhere' | 'first' | 'second', firstPageAnswers = true, secondReadsChat = true) {
   mock.timers.enable({ apis: ['Date', 'setInterval', 'setTimeout'], now: 1_000_000 });
   const inv = { platform: 'teams', botName: 'Bot', nativeMeetingId: 'x', chatStopWords: ['stop'] } as unknown as Invocation;
-  const heard: string[] = [], kept: string[] = [], left: string[] = [], speaking: string[] = [];
+  const heard: string[] = [], kept: string[] = [], left: string[] = [], speaking: string[] = [], lines: string[] = [];
   let frozen = false;
   const page = (id: string) => {
     const calls = new Map<string, Call>();
-    return { id, calls, exposeFunction: async (name: string, fn: Call) => { calls.set(name, fn); }, evaluate: async () => { if (frozen && id === 'one') await new Promise(() => {}); }, on() {}, async close() {}, async bringToFront() {} };
+    return { id, calls, exposeFunction: async (name: string, fn: Call) => { calls.set(name, fn); }, evaluate: async () => {
+      if (frozen && id === 'one') await new Promise(() => {});
+      return id === 'one' || secondReadsChat;      // what the chat reader answers
+    }, on() {}, async close() {}, async bringToFront() {} };
   };
   const one = page('one'), two = page('two');
   const driver = { join: async () => 'admitted', onRemoval: () => () => {}, async leave() {}, async withdraw() {} } as unknown as JoinDriver;
@@ -45,12 +47,13 @@ async function meeting(refuseOn: 'nowhere' | 'first' | 'second', firstPageAnswer
   const recording = recordingUntilRefused({
     chunk: (key: string) => { if (!seat.moving()) kept.push(key); }, startFailed() {}, async close() {}, report: () => undefined,
   } as unknown as BotRecordingSink, gate);
-  const chat = wireMeetingChat(inv, { async publish() {} } as never, { async send() { return { sent: false }; } } as never, gate);
+  const chat = wireMeetingChat(inv, { async publish(line: { text: string }) { lines.push(line.text); } } as never, { async send() { return { sent: false }; } } as never, gate);
   chat.onReady({ stop: (_how: string, why?: string) => { left.push(why ?? ''); } } as never);
   const lane = new Proxy({}, { get: (_t, name) => (name === 'feedMixedAudio' ? (pcm: Float32Array) => { heard.push(pcm.length ? 'frame' : ''); }
     : name === 'hintCounters' ? undefined : () => {}) }) as BotPipeline;
   const who = { seen() {}, speaking: (name: string) => { speaking.push(name); } };
-  await seat.startCapture((on) => startCaptureBridge(on, inv, lane, gate, undefined, chat.onLine, activity, who as never));
+  const withChat = chatPerPage(chat, inv);
+  await seat.startCapture((on) => withChat((sink) => startCaptureBridge(on, inv, lane, gate, undefined, sink, activity, who as never)));
 
   /** What one page sends in a moment of the meeting. */
   const moment = (on: typeof one): { heard: number; kept: number; speaking: number } => {
@@ -60,7 +63,9 @@ async function meeting(refuseOn: 'nowhere' | 'first' | 'second', firstPageAnswer
     recording.chunk(on.id, 0, false, 'webm', new Uint8Array([1]));
     return { heard: heard.length - before[0], kept: kept.length - before[1], speaking: speaking.length - before[2] };
   };
-  const say = (on: typeof one) => on.calls.get('__vexaChatMessage')!('Anna', 'stop');
+  const say = (on: typeof one, text = 'stop') => on.calls.get('__vexaChatMessage')!('Anna', text);
+
+  say(one, 'hello');
 
   if (refuseOn === 'first') say(one);
   const closedAt = gate.state;
@@ -74,16 +79,27 @@ async function meeting(refuseOn: 'nowhere' | 'first' | 'second', firstPageAnswer
     if (!during && two.calls.size > 0) { await settle(); during = moment(two); }
   }
   const moved = seat.secondEntry()?.outcome === 'let_in' && two.calls.size > 0;
+  if (moved) {
+    // The second reader reads from when the bot was let in, so it meets the first one's line again.
+    say(two, 'hello'); say(two, 'hello'); say(two, 'and more');
+    one.calls.get('__vexaChatLost')!();      // the page that was left
+  }
+  const readable = gate.state;
   if (refuseOn === 'second') { moment(two); say(two); }
   const after = moved ? moment(two) : undefined;
   const fromFirst = moment(one).heard;
   mock.timers.reset();
-  return { moved, closedAt, state: gate.state, during, after, fromFirst, left };
+  return { moved, closedAt, state: gate.state, during, after, fromFirst, left, lines, readable };
 }
 
 const nobody = await meeting('nowhere');
 check('nobody refused: the second page is heard, recorded, and its speakers noted', nobody.moved && nobody.state === 'open'
   && JSON.stringify(nobody.after) === '{"heard":1,"kept":1,"speaking":1}', nobody);
+check('a line that both pages read is kept once, and a second one like it too', nobody.lines.join() === 'hello,hello,and more', nobody.lines);
+check('the page that was left does not say that the chat is lost', nobody.readable === 'open' && nobody.left.length === 0, nobody);
+const unread = await meeting('nowhere', true, false);
+check('the chat cannot be read on the second page: nothing is kept, and the bot leaves', unread.moved && unread.state === 'closed'
+  && unread.left.join() === 'chat_not_readable' && JSON.stringify(unread.after) === '{"heard":0,"kept":0,"speaking":0}', unread);
 const stuck = await meeting('nowhere', false);
 check('the first page no longer answers: the second is still heard once', stuck.moved
   && stuck.during?.heard === 1 && stuck.after?.heard === 1, stuck);

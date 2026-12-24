@@ -4,13 +4,14 @@
  *
  * Capture never waits on it and never hears from it: frames are buffered and flushed on a size or
  * time threshold, every write fault is logged and dropped, and reaching the size cap stops the
- * tape while the meeting goes on. The sidecars exist because captured-signal.v1 is sealed at
- * three record types; a fourth inside the tape would make stored sessions fail their own contract.
+ * tape while the meeting goes on; the observations then say from when the sound is missing. The
+ * sidecars exist because captured-signal.v1 is sealed at three record types; a fourth inside the
+ * tape would make stored sessions fail their own contract.
  */
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { appendFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Invocation } from '../config/index.js';
+import { isMixedLanePlatform, type Invocation } from '../config/index.js';
 import { rmsOf } from '../capture/frame-taps.js';
 import { type CaptionCapableSink, type TeamsCaptionRecord } from '../capture/teams-captions.js';
 import { type CsrcCapableSink, type CsrcRecord } from '../capture/transport-edges.js';
@@ -20,6 +21,7 @@ import { createTapeCap, resolveMaxTapeBytes } from './cap.js';
 import { signalEvent } from './events.js';
 import { sessionHeader } from './headers.js';
 import { TAPE_PARTS, partPath, sessionName, type SidecarPart } from './parts.js';
+import { rollingSoundWriter, type SoundPart } from './rolling.js';
 import { createSidecar, type Sidecar } from './sidecar.js';
 
 /** Where the tape's lines land. `append` receives whole newline-terminated lines. */
@@ -53,8 +55,12 @@ export interface CaptureSignalRecorder {
   botlogPath: string;
   /** `<session>.transcript.jsonl`: written by `transcript-snapshot.ts`. */
   transcriptPath: string;
-  /** Bytes admitted so far: the header and every recorded line, sidecars included. */
+  /** Bytes admitted and not released: the header and every recorded line, sidecars included. */
   bytesWritten(): number;
+  /** So many recorded bytes were sent and deleted, and the size cap has room for them again. */
+  release(bytes: number): void;
+  /** Write into the closed copy how many files its sound was cut into, and which of them were not sent. */
+  tellParts(sent: { parts: number; missing: string[] }): Promise<void>;
   /** True once the size cap stopped the tape. The meeting is unaffected. */
   isCapped(): boolean;
   /** Flush buffered lines, drain the sidecars, stop the timer. Idempotent; never throws. */
@@ -71,6 +77,8 @@ export interface RecorderOptions {
   maxBufferBytes?: number;
   /** Hard ceiling on tape bytes; past it the writer stops and the meeting continues. */
   maxBytes?: number;
+  /** Cut the sound into numbered files of about this size, and say when one is full. Not with a `writer`. */
+  cut?: { partBytes: number; onPart: (part: SoundPart) => void };
   /** Override the caption sidecar's line writer (tests assert without touching a disk). */
   captionWriter?: (line: string) => void;
   /** Override the CSRC sidecar's line writer (tests assert without touching a disk). */
@@ -108,7 +116,7 @@ export function createCaptureSignalRecorder(inv: Invocation, opts: RecorderOptio
       mkdirSync(dir, { recursive: true });
       // Header lands synchronously so even a zero-frame session leaves an attributable file.
       appendFileSync(path, headerLine, 'utf8');
-      writer = fileSignalWriter(path);
+      writer = opts.cut ? rollingSoundWriter({ path, header: headerLine, ...opts.cut }) : fileSignalWriter(path);
     }
   } catch (e) {
     // A broken writer disables recording for the session — capture is never affected.
@@ -129,6 +137,9 @@ export function createCaptureSignalRecorder(inv: Invocation, opts: RecorderOptio
       path, max_bytes: maxBytes, bytes, frames: seq, hints,
       note: 'tape stopped; the meeting continues unaffected',
     });
+    // The copy says itself that it is partial: no sound, hint, caption, transport edge or observation after `t` is in
+    // it. The transcribe answers, the transcript and the bot's log are outside the cap and go on to the end.
+    aboutTheTape({ kind: 'tape-capped', max_bytes: maxBytes, frames: seq, hints });
   }, writer ? Buffer.byteLength(headerLine) : 0);
 
   const flush = (): Promise<void> => {
@@ -154,6 +165,10 @@ export function createCaptureSignalRecorder(inv: Invocation, opts: RecorderOptio
   const captions = sidecar('captions', opts.captionWriter);
   const csrc = sidecar('csrc', opts.csrcWriter);
   const observations = sidecar('observations', opts.observationWriter);
+
+  const aboutTheTape = (observation: ObservationRecord['observation']): void => observations.last({
+    type: 'observation', t: now(), source: 'tape', lane: isMixedLanePlatform(inv.platform) ? 'mixed' : 'gmeet', observation,
+  } satisfies ObservationRecord);
 
   const sink: CaptureSignalSink = {
     // The mixed lane's speaker hints arrive out-of-band; without them a replay of this session
@@ -206,6 +221,11 @@ export function createCaptureSignalRecorder(inv: Invocation, opts: RecorderOptio
     transcriptPath: partPath(path, 'transcript'),
     bytesWritten: () => cap.bytes(),
     isCapped: () => cap.isCapped(),
+    release: (bytes) => cap.release(bytes),
+    async tellParts({ parts, missing }) {
+      aboutTheTape({ kind: 'tape-parts', parts, missing });
+      await observations.drain();
+    },
     async close(): Promise<void> {
       if (closed) return;
       closed = true;

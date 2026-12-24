@@ -13,6 +13,9 @@ this schema (P4).
   names, for the meeting the entry's token names only. `ActResult` answers an acts.v1 command the bot
   cannot carry out, with the command's name and `not_supported`; a collector that does not know the
   message skips it, and a bot from before it sends none, so its silence means only that it has not said.
+  `ParticipantRefused` names somebody who asked in the chat to be left out: the collector keeps the name until the
+  meeting has ended and what they said before is erased. A collector that does not know the message skips it, and
+  those words stay.
 - **`MutableBundle`** — the live `confirmed`+`pending` bundle the gateway forwards verbatim to the dashboard.
 
 ## The bus entry is signed (`StreamEntry`)

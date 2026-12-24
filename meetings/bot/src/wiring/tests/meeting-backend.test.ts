@@ -7,7 +7,10 @@ import { createRemoteAudioActivityTap } from '../../orchestrator/aloneness/activ
 import { createRefusalGate } from '../../refusal/gate.js';
 import type { Frame } from '../../refusal/gate.js';
 import type { BackendCapture, MeetingBackend } from '../../sources/port.js';
-import { createBackendPipeline, pagelessControllers } from '../meeting-backend.js';
+import { createBackendPipeline, neverJoins, pagelessControllers } from '../meeting-backend.js';
+import { createOrchestrator } from '../../orchestrator/index.js';
+import { noopActs, noopAloneness, noopPipeline } from '../../orchestrator/tests/test-doubles.js';
+import type { Invocation, LifecycleEvent } from '../../config/index.js';
 import type { BotPipeline } from '../../transcription/lane.js';
 
 let failed = 0;
@@ -78,6 +81,24 @@ function harness(startCapture?: MeetingBackend['startCapture'], sound?: 'mix') {
   await h.pipeline.start();
   check('a capture that cannot start never throws out of start, and its text is not recorded',
     JSON.stringify(h.faults) === '[{"source":"capture","kind":"capture_fault","detail":"other: capture_start_failed"}]');
+}
+{
+  let asked = 0;
+  const events: LifecycleEvent[] = [];
+  const join = {
+    async join() { asked++; return 'admitted' as const; }, onRemoval: () => () => { /* */ },
+    async leave() { asked++; }, async withdraw() { asked++; },
+  };
+  const run = createOrchestrator({ platform: 'zoom', connectionId: 'c1' } as Invocation, {
+    lifecycle: { emit: async (e: LifecycleEvent) => { events.push(e); } }, join: neverJoins(join), evidence: () => undefined,
+    pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness(),
+  } as never);
+  run.stop('stopped', 'chat_not_readable');
+  const ended = await run.run();
+  const last = events[events.length - 1];
+  check('stop words on a backend with no chat: it never asks to join', asked === 0, String(asked));
+  check('and the meeting fails as stopped, saying why', ended.status === 'failed' && last.completion_reason === 'stopped'
+    && last.failure_stage === 'joining' && last.reason === 'chat_not_readable', JSON.stringify(last));
 }
 {
   const reports: unknown[] = [], answers: unknown[] = [];

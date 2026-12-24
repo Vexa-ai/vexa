@@ -2,6 +2,7 @@
 import { streamText } from "ai";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createAnthropic } from "@ai-sdk/anthropic";
+import { aiFaultLine } from "@/lib/ai-fault";
 
 export const runtime = "nodejs";
 
@@ -211,13 +212,13 @@ export async function POST(request: Request) {
       system: systemPrompt,
       messages: modelMessages,
       onError({ error }) {
-        console.error("AI streaming error:", error);
+        console.error("AI streaming error:", aiFaultLine(error));
       },
     });
 
     return result.toUIMessageStreamResponse();
   } catch (error) {
-    console.error("Agent API error:", error);
+    console.error("Agent API error:", aiFaultLine(error));
     const message = error instanceof Error ? error.message : "Unknown error";
     return new Response(JSON.stringify({ error: message }), {
       status: 500,

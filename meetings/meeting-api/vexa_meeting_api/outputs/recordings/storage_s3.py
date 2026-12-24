@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Optional
+from typing import BinaryIO, Optional
 
 
 class S3Storage:
@@ -33,7 +33,7 @@ class S3Storage:
         """Run one blocking boto3 call on a worker thread."""
         return await asyncio.to_thread(fn, *args, **kwargs)
 
-    async def upload(self, key: str, data: bytes, *, content_type: str) -> None:
+    async def upload(self, key: str, data: "bytes | BinaryIO", *, content_type: str) -> None:
         await self._run(self._c().put_object, Bucket=self._bucket, Key=key, Body=data, ContentType=content_type)
 
     async def list(self, prefix: str) -> list[str]:

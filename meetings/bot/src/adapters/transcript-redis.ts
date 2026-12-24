@@ -73,6 +73,9 @@ export interface RedisTranscriptSink extends TranscriptSink {
   chatSendResult(r: ChatSendReport): Promise<void>;
   /** Answer a command the bot cannot carry out (transcript.v1 `ActResult`). */
   actResult(r: ActReport): Promise<void>;
+  /** Name somebody who asked to be left out, so that what they said before is erased after the meeting
+   *  (transcript.v1 `ParticipantRefused`). Held and sent again until the stream takes it. */
+  participantRefused(name: string): Promise<void>;
 }
 
 /** Build the live transcript sink. `publish` XADDs the durable feed AND publishes the live
@@ -229,7 +232,15 @@ export function createRedisTranscriptSink(opts: RedisTranscriptSinkOptions): Red
     await client.xAdd(TRANSCRIPTION_STREAM, '*', { payload, ...entryAuth(token, payload) });
   }
 
-  return { publish, retract, progress, chatSendResult, actResult, settle: async (budgetMs) => { await outbox.settle(budgetMs); } };
+  /** On the signed stream only: who asked is nobody's to read. */
+  async function participantRefused(name: string): Promise<void> {
+    const payload = JSON.stringify({ type: 'participant_refused', meeting_id: meetingId, speaker: name });
+    await outbox.write('withdrawal', [`refused:${name}`], async () => {
+      await client.xAdd(TRANSCRIPTION_STREAM, '*', { payload, ...entryAuth(token, payload) });
+    });
+  }
+
+  return { publish, retract, progress, chatSendResult, actResult, participantRefused, settle: async (budgetMs) => { await outbox.settle(budgetMs); } };
 }
 
 /** A live transcript client that also exposes connect/quit so the composition root can
