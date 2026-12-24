@@ -205,7 +205,7 @@ Deny tests:
 
 - **Browser sign-ins end.** A sign-in credential ends with its 30-day limit at admin-api.
 - **Keys stay out of URLs.** A browser connects to `/ws` with the key in the WebSocket subprotocol
-  list. A key in the URL (`?api_key=`) is deprecated: `/ws` still accepts it for clients
+  list. That header, `Sec-WebSocket-Protocol`, carries the key: set your proxy to leave it out of its log. A key in the URL (`?api_key=`) is deprecated: `/ws` still accepts it for clients
   made for 0.12, and a later version will refuse it. Vexa logs each use without the key, and redacts it from the access log.
 - **An OAuth address must be confirmed by the provider** before it opens an account
   ([Who may sign in](/authentication#who-may-sign-in-to-the-dashboard)).
@@ -252,8 +252,8 @@ is the guided read of that table — what each artifact proves, what it does not
 ## Known gaps (honest)
 
 At-rest encryption for transcripts and recordings is **planned, not shipped** — today
-you bring your own disk/volume encryption. Mid-call bot control endpoints are not wired in the
-open-core stack. Track both on the [status page](/roadmap/status).
+you bring your own disk/volume encryption. Mid-call bot control covers the
+transcription language, speech and, on Google Meet and Jitsi, chat, but no screen share or avatar. Track both on the [status page](/roadmap/status).
 
 ## Reporting a vulnerability
 

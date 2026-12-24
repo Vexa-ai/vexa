@@ -7,8 +7,8 @@
 **Open-source meeting bots and real-time transcription — cloud or fully self-hosted.**
 
 A bot joins your Google Meet, Microsoft Teams, and Zoom calls and streams speaker-attributed
-transcripts in real time — through our API or one *you* host. Apache-2.0, ready to run with no egress. (Jitsi: join + capture
-offline-proven, live validation pending — [#883](https://github.com/Vexa-ai/vexa/issues/883).)
+transcripts in real time — through our API or one *you* host. Apache-2.0, ready to run with no egress. (Jitsi: transcripts
+seen with synthetic speakers, not yet with real participants — [#883](https://github.com/Vexa-ai/vexa/issues/883).)
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Version](https://img.shields.io/badge/version-0.15-informational.svg)](#️-status--roadmap)
@@ -31,8 +31,8 @@ Every meeting-AI tool you can buy sends your conversations to *their* cloud and 
 access back. Vexa inverts that: run the stack yourself, point it at your own transcription
 service, own what your meetings produce.
 
-1. **Vexa is *in* the meeting.** A real bot joins Meet, Teams and Zoom — Jitsi offline-proven, live
-   validation pending — and streams speaker-attributed transcripts live. That bot fleet is the
+1. **Vexa is *in* the meeting.** A real bot joins Meet, Teams and Zoom — Jitsi tried live with
+   synthetic speakers only — and streams speaker-attributed transcripts live. That bot fleet is the
    genuinely hard part — every "chat with your docs" tool starts *after* a transcript exists. Vexa
    produces it.
 
@@ -218,7 +218,7 @@ Companion** on the axes they structurally can't move:
 | Speech-to-text | Vendor-hosted, fixed | **Bring your own** — the bundled GPU or CPU unit, or any compatible service |
 | Commercial model | Rented, per-seat subscription | **Owned** — Apache-2.0, no per-seat tax |
 | Adaptable | Generic; no custom vocabulary; vendor roadmap queue | **Your engineers extend it directly** — domain vocabulary, underserved languages, custom workflows |
-| Meeting platforms | Teams-only / Zoom-only | **Meet + Teams + Zoom** (+ Jitsi, live validation pending) |
+| Meeting platforms | Teams-only / Zoom-only | **Meet + Teams + Zoom** (+ Jitsi, tried with synthetic speakers only) |
 | Data control | Transits the vendor's cloud | **Never leaves your perimeter** |
 | Extensibility | Closed black box | Open source, API-first |
 
@@ -278,7 +278,7 @@ Honest state of **Vexa 0.15** (mirrors the [status page](https://docs.vexa.ai/ro
 | Capability | State |
 |---|---|
 | Bot joins **Meet / Teams / Zoom** | ✅ Production |
-| Bot joins **Jitsi Meet** (meet.jit.si + self-hosted) | 🆕 Built & offline-proven; live validation pending |
+| Bot joins **Jitsi Meet** (meet.jit.si + self-hosted) | 🆕 Transcripts seen with synthetic speakers; not yet tried with real participants |
 | Real-time transcription (Whisper) + speaker attribution | ✅ Production — attribution is not guaranteed: the binder publishes an empty speaker rather than guessing (~4–7% of rows under heavy crosstalk) |
 | Redis transcript streaming | ✅ Production |
 | Recordings to your own object storage (S3; versitygw in Lite and Compose) | ✅ Available |

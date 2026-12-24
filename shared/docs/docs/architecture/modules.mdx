@@ -13,7 +13,7 @@ such modules; modules join only through **[sealed contracts](/concepts#contract)
 refuses to let drift. The payoff is debuggability at every scale — a module alone against
 its fixtures, or a chain of modules at the scale a bug lives at — and a verify loop
 (code + adversarial tests + goldens, deterministic ports, fixtures from real meetings)
-simple enough for AI agents to own. The narrative: [What 0.12 is](/roadmap/status#what-012-is).
+simple enough for AI agents to own. The narrative: [What 0.12 is](/roadmap/status#what-0-12-is).
 
 ## The module tree
 
@@ -25,7 +25,7 @@ the services that honour them.
 | **meetings** | [`meetings`](https://github.com/Vexa-ai/vexa/tree/v0.15.0/meetings/README.md) | The **capture domain** — joins a meeting, captures + transcribes it, emits a speaker-attributed `transcript.v1`. The same `modules/` bricks composed three ways. |
 | ↳ bot | [`meetings/bot`](https://github.com/Vexa-ai/vexa/tree/v0.15.0/meetings/bot) | TS realtime capture + browser automation — streams audio to the transcription service, relays the returned segments as `transcript.v1`. |
 | ↳ transcription | [`meetings/transcription`](https://github.com/Vexa-ai/vexa/tree/v0.15.0/meetings/transcription) | The STT service — faster-whisper / CTranslate2 behind an OpenAI-compatible `/v1/audio/transcriptions`. The **GPU workload, deployed separately** (not in `make all`); the bot calls it via `TRANSCRIPTION_SERVICE_URL`. |
-| ↳ meeting-api | [`meetings/meeting-api`](https://github.com/Vexa-ai/vexa/tree/v0.15.0/meetings/meeting-api) | Python control-plane: the REST surface + lifecycle sink; its `collector` ingests the bot's segments; background sweeps run [auto-join](/core/meetings#auto-join--scheduled-means-the-bot-comes) (due scheduled meetings → the same spawn flow) and `calendar_sync` (ICS feeds → planned meetings, SSRF-pinned fetch). |
+| ↳ meeting-api | [`meetings/meeting-api`](https://github.com/Vexa-ai/vexa/tree/v0.15.0/meetings/meeting-api) | Python control-plane: the REST surface + lifecycle sink; its `collector` ingests the bot's segments; background sweeps run [auto-join](/core/meetings#auto-join-—-“scheduled”-means-the-bot-comes) (due scheduled meetings → the same spawn flow) and `calendar_sync` (ICS feeds → planned meetings, SSRF-pinned fetch). |
 | ↳ desktop | [`meetings/desktop`](https://github.com/Vexa-ai/vexa/tree/v0.15.0/meetings/desktop) | Single-process desktop host (same bricks, one process). |
 | **meetings/gateway** | [`meetings/gateway`](https://github.com/Vexa-ai/vexa/tree/v0.15.0/meetings/gateway/README.md) | The world-facing **edge** — resolves `x-api-key` (fail-closed), enforces per-route scopes, proxies the CORE REST surface verbatim, runs the `/ws` multiplex (per-meeting redis channels → one socket); serves the public `GET /status` and stamps `X-Vexa-Maintenance` on every HTTP reply while maintenance is announced. |
 | ↳ gateway | [`meetings/gateway`](https://github.com/Vexa-ai/vexa/tree/v0.15.0/meetings/gateway) | The shipped FastAPI edge (`create_app`, hexagonal). |

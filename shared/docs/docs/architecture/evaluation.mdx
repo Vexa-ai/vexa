@@ -180,12 +180,9 @@ broken node from a refused join. Events also carry `exit_code`, a `bot_logs` rin
 The schema is deliberately liberal (`additionalProperties: true`), so producers can add detail
 (`infra_fault: control_plane_unreachable`, for one) without a reseal.
 
-<Note>
-The enum is fully public and machine-readable in the tree; what does not exist yet is a reference
-page in these docs that enumerates it end to end. [Troubleshooting](/troubleshooting) is
-symptom-shaped and covers the common cases; for the complete set, read the sealed schema linked
-above. Treat that as a documentation gap, not a visibility one.
-</Note>
+The enum is fully public and machine-readable in the tree, and [Completion reasons](/troubleshooting/completion-reasons)
+lists every value, whose side each points at, and the timeouts you control. [Troubleshooting](/troubleshooting) is the
+symptom-shaped companion.
 
 ## 5. Security posture — and what is not claimed
 
@@ -211,7 +208,8 @@ What is **not** claimed, stated plainly so no one has to discover it in a questi
   you can run yourself. If your process requires a certificate, this does not have one.
 - **Encryption at rest is planned, not shipped** — for transcripts and stored tokens.
   Today you bring your own disk or volume encryption.
-- **Mid-call bot control endpoints are not wired** in the open-core stack.
+- **Mid-call bot control is partial**: the transcription language, speech and, on Google Meet and Jitsi, chat are
+  served; screen share and an avatar are not.
 
 Full detail: [Security & compliance](/security-compliance).
 
@@ -240,10 +238,10 @@ licences, listed in the tree.
 | Automated upgrades | none; manual tag bump |
 | Operator hours / total cost of ownership | not measured; we publish an inventory of what runs, not a time or cost figure |
 | Third-party certification | none claimed |
-| Failure-taxonomy reference page | contract is public and sealed; no docs page enumerates it |
-| Mid-call bot control | not wired in the open-core stack |
+| Failure-taxonomy reference page | published: [Completion reasons](/troubleshooting/completion-reasons) |
+| Mid-call bot control | served for the transcription language (`PUT /bots/{platform}/{native_meeting_id}/config`), speech and, on Google Meet and Jitsi, chat; not for screen share or an avatar |
 | `TRANSCRIPTION_MODEL` on Helm | not values-plumbed; inject via `extraEnv` (compose and Lite plumb it) |
-| Jitsi transcripts | built and offline-proven, live-room acceptance open ([#570](https://github.com/Vexa-ai/vexa/issues/570), [#883](https://github.com/Vexa-ai/vexa/issues/883)) — Meet, Teams and Zoom are production |
+| Jitsi transcripts | seen on 2026-08-20 with two synthetic speakers ([#883](https://github.com/Vexa-ai/vexa/issues/883)), not yet with real participants — Meet, Teams and Zoom are production |
 | LLM + webhook egress | real, operator-configured, not yet covered by the egress gate |
 
 Capability-by-capability status, kept against the tree:

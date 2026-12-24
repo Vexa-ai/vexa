@@ -43,7 +43,7 @@ grep -hE '^DB_PASSWORD=(postgres)?[[:space:]]*$' deploy/compose/.env && echo "ol
 | 0.12.x | The same. There is no version to install in between. |
 | Any version, if one of the two commands above printed a line | The same, unless you have copied the recordings out of MinIO already and set a password of your own. |
 | 0.13.2 or later, as a release candidate or from images of your own | Follow this page. |
-| 0.14 pre-release | Follow this page, and read [From the 0.14 pre-release](#from-the-014-pre-release). |
+| 0.14 pre-release | Follow this page, and read [From the 0.14 pre-release](#from-the-0-14-pre-release). |
 | 0.10.x | Use [Upgrading from 0.10](/upgrade-from-0-10): one command, `python -m admin_api.upgrade_from_0_10`, prepares the database. There is no version to install in between. |
 
 ## What is new
@@ -355,7 +355,7 @@ first: most services name the settings to correct there. Change 5 says which do 
 - **On Teams** the bot presses **Join now** once more when the first press did nothing.
 - **`GET /bots/status`** also lists a bot that waits for a person's help (`needs_help`).
 - **Repeating calendar events** keep the hour of their own time zone when the clocks change. They were stepped in UTC, so a planned call can
-  move by an hour. To move over at a time you choose, set `VEXA_CALENDAR_LOCAL_TIME_FROM` ([Configuration](/configuration#auto-join--calendar-sync)).
+  move by an hour. To move over at a time you choose, set `VEXA_CALENDAR_LOCAL_TIME_FROM` ([Configuration](/configuration#auto-join-&-calendar-sync)).
 - **On Kubernetes** a bot mounts shared memory of up to 2 GiB, which counts against its memory limit (`workloadResources.meetingBot.memoryMb`).
   `RUNTIME_K8S_BOT_SHM_SIZE` on the runtime sets another size, and `0` mounts none.
 - **On Lite with `LOCAL_STT=1`** the bundled speech server's port 8083 answers on this machine only, and its web page is off. Lite itself is

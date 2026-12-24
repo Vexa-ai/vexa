@@ -181,7 +181,7 @@ published; what is left of them is listed here.
 
 - **One recommended way to send a websocket key.** Send it in the `X-API-Key` header, or from a
   browser in the subprotocol list (`["vexa.v1", "vexa.key.<key>"]`). A key in the URL (`?api_key=`) is
-  deprecated: `/ws` still accepts it until 0.13.6 and logs each use (`ws_query_key_deprecated`); the
+  deprecated: `/ws` still accepts it and logs each use (`ws_query_key_deprecated`); the
   bot-account live view refuses it with an `api_key_query_removed` frame (`changed_in`, `do_instead`,
   `docs`) and close `4401`. See [What changed in 0.13.4: auth](/changes-0-13-4-auth).
 - **The 0.12 compatibility switches are gone.** `VEXA_WS_SCOPE_MODE`, `VEXA_WEBHOOK_STORED_URL_POLICY`
@@ -190,7 +190,7 @@ published; what is left of them is listed here.
   one names it at start (`config_key_removed`); Helm refuses `compat.*`. Upgrade from 0.12 with no
   meeting in flight. See [What changed in 0.13.4: auth](/changes-0-13-4-auth).
 - **The `ws.v1` socket protocol is re-sealed in place.** It adds the `vexa.key.<key>` subprotocol and
-  marks the key in the URL as deprecated, turned off in 0.13.6. Clients already
+  marks the key in the URL as deprecated, to be turned off in a later version. Clients already
   deployed need no change in 0.13.4. See [What changed in 0.13.4: auth](/changes-0-13-4-auth).
 
 - **A recording keeps its first chunks when they arrive together.** First audio and video chunks
@@ -552,7 +552,7 @@ published; what is left of them is listed here.
   (MIGRATION-0011).
 - **Browsers send the websocket key in the subprotocol list.** `new WebSocket(url, ["vexa.v1",
   "vexa.key.<key>"])`. A key in the URL (`/ws?api_key=`) still works for clients built against
-  0.12, deprecated: 0.13.6 turns it off (see [What changed in 0.13.4: auth](/changes-0-13-4-auth)). See
+  0.12, deprecated: a later version turns it off (see [What changed in 0.13.4: auth](/changes-0-13-4-auth)). See
   [Stream a transcript](/how-to/stream-transcript).
 
 - **A sub-millicore CPU size is refused at boot.** `RUNTIME_BOT_CPU` between 0 and 0.001 would have declared a `0m` Pod; the runtime now does not start with it.
@@ -1126,7 +1126,7 @@ report carries only seconds, never audio or words.
   falls back to a password any more: each refuses to boot when `DB_PASSWORD` is unset or is a value
   published in this repository (`postgres`, `password` and the internal-secret placeholders). Compose,
   the Helm chart and Lite already mint one; **if you run either service yourself, set `DB_PASSWORD`**
-  to your database's password. See [Configuration](/configuration#database--storage).
+  to your database's password. See [Configuration](/configuration#database-&-storage).
 
 - **Deleted meetings stay deleted in Redis (#1784).** A transcript segment that arrives after its
   meeting was deleted is now dropped instead of re-creating the meeting's live feed. For meetings
@@ -1212,7 +1212,7 @@ report carries only seconds, never audio or words.
   restart. A Redis that cannot define users can opt out with `REDIS_WORKLOAD_ACL=shared`, which is safe only
   where every person on the instance trusts every other; meeting-api refuses to start on any other value. With
   your own Redis, the services' user needs `ACL SETUSER`, `ACL DELUSER` and `ACL GETUSER`. See
-  [Configuration](/configuration#secrets--identity).
+  [Configuration](/configuration#secrets-&-identity).
 
 - **The route and MCP tool manifests are sealed contracts (#1784).** A private deployment that mounts
   its own `*.mcp.tools.v1.json` now has a published schema to write it against:
@@ -1226,7 +1226,7 @@ report carries only seconds, never audio or words.
   the Helm chart generates one and keeps it across upgrades (with `secrets.existingSecretName`, add a
   `RUNTIME_API_TOKEN` key), and Lite mints one per boot. On Lite the runtime starts from a cleared environment
   and builds each bot's environment from scratch, and spawned Pods no longer mount a ServiceAccount token. See
-  [Configuration](/configuration#secrets--identity).
+  [Configuration](/configuration#secrets-&-identity).
 - **Helm: the runtime and the Pods it spawns are fenced (#1784).** New NetworkPolicies (on with
   `networkPolicy.enabled`) admit only meeting-api to the runtime, give spawned bots no inbound connection, and
   let them reach only DNS, public addresses and their own dependencies, meeting-api and redis. **If your bots
@@ -1563,7 +1563,7 @@ report carries only seconds, never audio or words.
   another machine, set `VEXA_DESKTOP_HOST=0.0.0.0`. A recorded signal tape can no longer be written outside
   its folder, and a failed write no longer stops the desktop.
 - **The browser extension keeps the API key out of its address (#2044).** The key travels in the WebSocket
-  subprotocol list, so no access log or proxy log holds it. The voice-note relay takes a key the same way,
+  subprotocol list, so it is not in a logged URL. Set your proxy to leave the `Sec-WebSocket-Protocol` header out of its log, since it carries the key. The voice-note relay takes a key the same way,
   which lets a browser use it. A classic Teams `meetup-join` link gives the extension the same meeting id as
   the server.
 
@@ -1584,7 +1584,7 @@ report carries only seconds, never audio or words.
   failed to join does not bring back a call whose bot you had switched off. For an install that planned repeating events by
   stepping them in UTC, `VEXA_CALENDAR_LOCAL_TIME_FROM` and `VEXA_CALENDAR_LOCAL_TIME_UNTIL` say from when (and until when) calls
   are planned in the event's own time zone, so no call gets a second bot while it moves over. Unset, a series always
-  keeps its own time zone. See [Configuration](/configuration#auto-join--calendar-sync).
+  keeps its own time zone. See [Configuration](/configuration#auto-join-&-calendar-sync).
 
 - **A bot sent by hand to a recurring meeting no longer cancels the next one (#2068).** The start took the
   row of the next calendar occurrence, and calendar sync then read that occurrence as done, so no bot
@@ -1748,7 +1748,7 @@ mix does is in [Deployment](/deployment#one-time-steps-after-upgrading).
 | The in-product meeting copilot is removed: `POST /api/meeting/start` and `POST /api/meeting/process` answer `404`, and `meeting_model` is gone from `/api/models` and `PUT /user/models`. | Ask about a meeting in the chat. Remove calls to those routes. |
 | `GET /admin/instance` is removed. Whether the instance has an administrator is read at admin-api's internal `GET /internal/instance`. | Nothing in the product called it; remove any script that did. |
 | Workspace swap, import, activate and shared attach no longer return `nested`. | Clients that read the field: stop reading it (it was always `false`). |
-| Sign-in to the terminal admits only existing users, admins and addresses on the sign-in allow-list. | Set `VEXA_SIGNIN_ALLOW` or `VEXA_ADMIN_EMAILS` on admin-api for new people, or add them under Settings → Sign-in. See [Who may sign in](/authentication#who-may-sign-in-to-the-terminal). |
+| Sign-in to the terminal admits only existing users, admins and addresses on the sign-in allow-list. | Set `VEXA_SIGNIN_ALLOW` or `VEXA_ADMIN_EMAILS` on admin-api for new people, or add them under Settings → Sign-in. See [Who may sign in](/authentication#who-may-sign-in-to-the-dashboard). |
 | Every secret value this repository ever published is refused at boot: `ADMIN_TOKEN`, the database password, the object-storage root pair, the dispatch signing key, `NEXTAUTH_SECRET`. | `make up` / `make all` mint new values into `.env`; Helm generates them; Lite mints them. See [One-time steps](/deployment#one-time-steps-after-upgrading). |
 | Docker Compose: Redis requires `REDIS_PASSWORD`. | `make up` mints it; with plain `docker compose`, set one first. |
 | The gateway, admin-api, meeting-api, MCP, terminal and flows images run as uid 10001. | On Kubernetes their pods set `runAsNonRoot` and `fsGroup` 10001; check any volume you mount into them yourself. See [Kubernetes](/deployment-kubernetes). |
@@ -2009,7 +2009,7 @@ probe), not inferred from planning docs.
 | Mid-call bot config — `PUT /bots/{platform}/{id}/config` (change the language live) | served for the transcription language since [#516](https://github.com/Vexa-ai/vexa/issues/516) | Was contract-sealed and `404` in 0.12. `language` and `allowed_languages` change on a running bot (`202`). See the [Meetings API](/api/meetings). |
 | Voice agent — `POST /bots/{platform}/{id}/speak` (TTS into the call) | served since [#1866](https://github.com/Vexa-ai/vexa/issues/1866) | Was contract-sealed and `404` in 0.12. Now served for a bot started with `voice_agent_enabled: true` on a deployment with `TTS_SERVICE_URL`, with `DELETE …/speak` to stop it. See the [Meetings API](/api/meetings). |
 | Interactive bots beyond speak — in-meeting **chat**, **screen share**, **avatar** | chat served since [#1089](https://github.com/Vexa-ai/vexa/issues/1089); the others not wired | `GET` and `POST /bots/{platform}/{id}/chat` are served: reading and writing work on Google Meet and Jitsi, and writing answers `422` on Teams and Zoom. The `screen` and `avatar` endpoints are in the sealed `api.v1`, but the gateway does not mount them (`404`). See [Interactive bots](/interactive-bots). |
-| Transcript **share links** — the 0.10.x public-URL share `GET /public/transcripts/{id}.txt` | not mounted | Verified: sealed in `api.v1`, mounted by no component; a URL of that shape does not resolve on a 0.12 deployment. `POST /transcripts/…/share` **is** served, but as a capability-token mint (`{id, token, mode, expires_at}`) redeemed by another authenticated user at `POST /transcripts/share/accept` — not the 0.10.x public-URL response. See the [api.v1 native-id table](/api/meetings#apiv1-native-id-support-per-route). |
+| Transcript **share links** — the 0.10.x public-URL share `GET /public/transcripts/{id}.txt` | not mounted | Verified: sealed in `api.v1`, mounted by no component; a URL of that shape does not resolve on a 0.12 deployment. `POST /transcripts/…/share` **is** served, but as a capability-token mint (`{id, token, mode, expires_at}`) redeemed by another authenticated user at `POST /transcripts/share/accept` — not the 0.10.x public-URL response. See the [api.v1 native-id table](/api/meetings#api-v1-native-id-support-per-route). |
 | `GET …/participants` — meeting participants endpoint (main PR #453) | post-seal | Merged into `main` after the 1.5.0 seal; **planned back in the 0.12.x line** with the next `api.v1` contract revision. |
 | **`discord`** as a non-bot ingest platform (main PR #452) | post-seal | The 0.12 platform enum is `google_meet` / `zoom` / `teams` — a contract test asserts `DELETE /bots/discord/…` → `422`. **Planned back in the 0.12.x line** with the next `api.v1` contract revision. |
 | Zoom **bring-your-own OBF/ZAK tokens** + native SDK path (main PR #320) | not carried — **planned back in the 0.12.x Zoom track** | Verified: the carved bot joins Zoom via the **web client only** (`buildZoomWebClientUrl` → `app.zoom.us/wc/…/join`); no ZAK/OBF token handling and no native-SDK branch exist yet. Authorized-join (tokens and/or SDK) returns with the 0.12.x Zoom work. |
