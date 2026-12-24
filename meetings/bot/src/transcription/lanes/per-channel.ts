@@ -53,5 +53,9 @@ export function createGmeetBotPipeline(
     recordHint() { /* not the gmeet lane */ },
     missingRanges: () => lane.missingRanges(),
     coverageLine: () => formatCoverage(lane.coverage()),
+    audioLevels: () => {
+      const c = lane.coverage();
+      return { activeRmsP50: c.activeRmsP50, activeRmsP10: c.activeRmsP10, overSilenceSec: c.overSilenceSec, lanes: lane.laneLevels() };
+    },
   };
 }

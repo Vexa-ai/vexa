@@ -42,6 +42,11 @@ pcm.fill(0.05, 0, 1.5 * 16000);                     // speech for 1.5 s, then si
 const r = await new TranscriptionClient({ serviceUrl: url, maxRetries: 0 }).transcribe(pcm, 'ru');
 check('the spoken segment is kept', r.segments.some((s) => s.text === 'семнадцать'), JSON.stringify(r.segments));
 check('the segment over silence is dropped, and so is its text', !r.segments.some((s) => s.text.includes('Thank')) && !r.text.includes('Thank'), JSON.stringify(r));
+check('the answer says where it dropped one, by its times, and holds none of its words',
+  JSON.stringify(r.overSilence) === JSON.stringify([{ start: 2, end: 4 }]), JSON.stringify(r.overSilence));
+const spoken = new Float32Array(4 * 16000).fill(0.05);
+const whole = await new TranscriptionClient({ serviceUrl: url, maxRetries: 0 }).transcribe(spoken, 'ru');
+check('an answer that dropped nothing says nothing of it', whole.overSilence === undefined && whole.segments.length === 2, JSON.stringify(whole));
 
 // A quiet microphone: the first segment averages under the threshold over its own pauses.
 let phase = 0;

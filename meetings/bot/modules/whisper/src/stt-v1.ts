@@ -24,4 +24,7 @@ export interface TranscriptionResult {
   language_probability?: number;
   duration: number;
   segments: TranscriptionSegment[];
+  /** The segments left out because the audio under them is near-silent, by their times (seconds from the start of
+   *  the audio sent). Absent when none was. */
+  overSilence?: { start: number; end: number }[];
 }

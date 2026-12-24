@@ -11,6 +11,7 @@
  * Times are epoch SECONDS, the unit transcript.v1 segments use, plus the canonical ISO stamps, so a
  * reader places a gap on the same axis as the words around it.
  */
+import { VOICE_TEXT_OVER_SILENCE, VOICE_WITHOUT_TEXT } from '@vexa/gmeet-pipeline';
 import type { MissingRange } from './lane.js';
 
 export interface TranscriptGap {
@@ -23,7 +24,8 @@ export interface TranscriptGap {
 }
 
 /** One terminal event is a bounded document: a pathological meeting reports its first 500 gaps
- *  (the total seconds stay countable from them; the log line carries the full count). */
+ *  (the total seconds stay countable from them; the log line carries the full count). Audio never
+ *  transcribed goes first: a stretch answered with no text never pushes a loss out of the report. */
 export const MAX_GAPS_PER_EVENT = 500;
 const REASON_MAX = 200;
 
@@ -31,9 +33,11 @@ const REASON_MAX = 200;
 export function transcriptGapsReport(ranges: readonly MissingRange[] | undefined): Record<string, unknown> | undefined {
   const valid = (ranges ?? []).filter((r) => Number.isFinite(r.startMs) && Number.isFinite(r.endMs) && r.endMs > r.startMs);
   if (valid.length === 0) return undefined;
+  const answered = (r: MissingRange) => (r.reason === VOICE_WITHOUT_TEXT || r.reason === VOICE_TEXT_OVER_SILENCE ? 1 : 0);
   const gaps: TranscriptGap[] = [...valid]
-    .sort((a, b) => a.startMs - b.startMs)
+    .sort((a, b) => answered(a) - answered(b) || a.startMs - b.startMs)
     .slice(0, MAX_GAPS_PER_EVENT)
+    .sort((a, b) => a.startMs - b.startMs)
     .map((r) => ({
       start: r.startMs / 1000,
       end: r.endMs / 1000,
