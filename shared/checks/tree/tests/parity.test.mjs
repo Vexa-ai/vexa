@@ -11,7 +11,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkParity, recordLedger, asSet, asProse, asHeader, asFlag, loadManifest } from "../parity.mjs";
+import { checkParity, recordLedger, asSet, asProse, asHeader, asFlag } from "../parity.mjs";
 import { guardTree } from "../../tests/test-tree.mjs";
 
 guardTree();
@@ -339,19 +339,6 @@ test("this repository's manifest still describes the tree, and the tip is green"
     if (f.enforced) assert.ok(f.canonical || f.sites.length === 1, `${f.id}: an enforced fact names where the truth lives`);
   }
 });
-
-// The two facts the 2026-10-08 architecture pass found written twice with nothing holding them
-// together. Each test copies the REAL sites into a fixture, so it fails if the manifest stops
-// naming a site, and drifts exactly one copy, so it fails if the gate would not notice.
-function realFixture(id, drift) {
-  const fact = loadManifest(REPO).facts.find((f) => f.id === id);
-  assert.ok(fact, `${id} is a fact in shared/checks/parity.json`);
-  assert.equal(fact.enforced, true, `${id} is enforced, not ledgered`);
-  const files = {};
-  for (const s of fact.sites) files[s.path] = readFileSync(join(REPO, s.path), "utf8");
-  return { fact, clean: fixture([fact], files), drifted: fixture([fact], { ...files, ...drift(files) }) };
-}
-
 
 test("forbid_elsewhere sweeps Dockerfiles, which carry no extension", () => {
   const facts = [{
