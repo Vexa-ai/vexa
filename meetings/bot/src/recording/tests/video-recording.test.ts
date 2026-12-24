@@ -63,7 +63,7 @@ async function main(): Promise<void> {
   const text = ['#EXTM3U', '#EXT-X-VERSION:7', '#EXT-X-MAP:URI="init.mp4"', '#EXTINF:15.0,', 'chunk-00000.m4s', '#EXTINF:15.0,', 'chunk-00001.m4s', ''].join('\n');
   fs.writeFileSync(playlist, text);
   const kept: string[] = [], bodies: string[] = [];
-  let answer = (): void => {};
+  let answer: (() => void) | undefined;
   let ended = 0;
   const refused = startVideoRecording(inv, {
     log: () => {}, retryDelayMs: 1,
@@ -76,10 +76,9 @@ async function main(): Promise<void> {
   emit('init.mp4', file('init.mp4'));
   emit('chunk-00000.m4s', file('chunk-00000.m4s'));
   emit('chunk-00001.m4s', file('chunk-00001.m4s'));
-  while (kept.length < 1) await new Promise((r) => setTimeout(r, 2));
-  await new Promise((r) => setTimeout(r, 5));
+  while (!answer) await new Promise((r) => setTimeout(r, 2));     // the first segment is on its way
   const gone = refused.discard();
-  answer();
+  (answer as () => void)();
   await gone;
   await refused.stop();
   check('after a refusal nothing that was not sent goes out', kept.join(' ') === 'init.mp4 chunk-00000.m4s playlist.m3u8!' && ended === 1);
