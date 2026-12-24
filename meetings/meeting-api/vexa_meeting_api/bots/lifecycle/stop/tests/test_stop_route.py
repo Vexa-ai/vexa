@@ -385,3 +385,16 @@ def test_the_answer_names_the_live_meeting_when_a_newer_plan_is_cancelled():
     body = r.json()
     assert body["cancelled"] == [plan["id"]]
     assert body["meeting_id"] == live["id"] and body["also_stopped"] == []
+
+
+def test_a_stopping_announcement_that_fails_is_logged_and_does_not_raise(monkeypatch):
+    from vexa_meeting_api.bots.lifecycle.stop import intent
+
+    class _Refusing:
+        def takes(self, envelope):
+            raise ValueError("the envelope breaks its schema")
+
+    logged = []
+    monkeypatch.setattr(intent, "log_event", lambda event, **kw: logged.append((event, kw["fields"])), raising=False)
+    intent._announce_stopping(_Refusing(), {"id": 5, "user_id": 7, "data": {}}, "sess-5", "active")
+    assert logged == [("meeting_stopping_announce_failed", {"status": "stopping", "error_type": "ValueError"})]
