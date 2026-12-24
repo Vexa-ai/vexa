@@ -205,7 +205,7 @@ Deny tests:
 
 - **Browser sign-ins end.** A sign-in credential ends with its 30-day limit at admin-api.
 - **Keys stay out of URLs.** A browser connects to `/ws` with the key in the WebSocket subprotocol
-  list. A key in the URL (`?api_key=`) is deprecated: `/ws` still accepts it for clients
+  list. That header, `Sec-WebSocket-Protocol`, carries the key: set your proxy to leave it out of its log. A key in the URL (`?api_key=`) is deprecated: `/ws` still accepts it for clients
   made for 0.12, and a later version will refuse it. Vexa logs each use without the key, and redacts it from the access log.
 - **An OAuth address must be confirmed by the provider** before it opens an account
   ([Who may sign in](/authentication#who-may-sign-in-to-the-dashboard)).

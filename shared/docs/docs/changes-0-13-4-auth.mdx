@@ -28,7 +28,7 @@ on 0.12 and on 0.13.
 
 | Socket | `?api_key=<API_KEY>` in the URL |
 |---|---|
-| `/ws` | **Deprecated, still accepted in 1.0**, so clients built on 0.12 keep their live transcript. Each use is logged (`ws_query_key_deprecated`, without the key). A header or subprotocol key, when also sent, is used first. A later version will refuse it. |
+| `/ws` | **Deprecated, still accepted**, so clients built on 0.12 keep their live transcript. Each use is logged (`ws_query_key_deprecated`, without the key). A header or subprotocol key, when also sent, is used first. A later version will refuse it. |
 | the bot-account live view (`/bot-accounts/sessions/{id}/vnc`) | `api_key_query_removed` frame, then close `4401` |
 
 Send the key one of two ways:
@@ -42,6 +42,9 @@ wscat -c "wss://<host>/ws" -H "X-API-Key: <API_KEY>"
 // a browser: the key travels in Sec-WebSocket-Protocol; the server answers "vexa.v1"
 const ws = new WebSocket("wss://<host>/ws", ["vexa.v1", `vexa.key.${API_KEY}`]);
 ```
+
+The `Sec-WebSocket-Protocol` header carries the key. If you run a proxy in front of Vexa, set it to leave this header
+out of its log.
 
 See [Stream a transcript](/how-to/stream-transcript).
 
