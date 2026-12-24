@@ -853,11 +853,13 @@ git checkout <your earlier tag>
 mv meetings/shared/deploy/compose/.env deploy/compose/.env
 sed -i.bak 's/^IMAGE_TAG=.*/IMAGE_TAG=<your earlier tag>/' deploy/compose/.env && rm deploy/compose/.env.bak
 # add back the settings you removed for the terminal, the agent service, flows and CRM: they are in "$B/env"
+# back to a version with MinIO? First change its address and keys, as further down
 make up
 
 # Vexa Lite
 git checkout <your earlier tag>
 sed -i.bak 's/^IMAGE_TAG=.*/IMAGE_TAG=<your earlier tag>/' .env && rm .env.bak
+# back to 0.13.1 or earlier, 0.12 included? First the commands for Lite further down
 make lite
 docker cp - vexa-lite:/ < "$B/agent-workspaces.tar"                                        # your workspaces, back in the new container
 
@@ -873,14 +875,23 @@ kubectl -n vexa rollout resume deploy/<release>-vexa-gateway
 The gateway goes back last. The bundled transcription service goes back the way it came: stop it in `meetings/transcription/deploy`,
 move its `.env` to `deploy/transcription`, and start it there with `docker compose up -d --build`.
 
-**Back to 0.13.1 or earlier**, before the start:
+<a id="back-to-an-earlier-version"></a>
+**Back to 0.13.1 or earlier, 0.12 included**, before the start:
 
-- **Compose:** in `.env` set `MINIO_ENDPOINT=minio:9000`, and `MINIO_ACCESS_KEY` and `MINIO_SECRET_KEY` to the values of the lines
+- **Compose:** if that version kept recordings in MinIO, in `.env` set `MINIO_ENDPOINT=minio:9000`, and `MINIO_ACCESS_KEY` and `MINIO_SECRET_KEY` to the values of the lines
   `LEGACY_MINIO_ACCESS_KEY` and `LEGACY_MINIO_SECRET_KEY`, if they are there. Keep the new `DB_PASSWORD`.
 - **Lite:** 0.12 and 0.13.1 always connect with the password `postgres`, so the database must have it again. It is reachable only inside Docker's network:
 
   ```bash
   docker exec vexa-lite-postgres psql -U postgres -c "ALTER USER postgres PASSWORD 'postgres'"
+  ```
+
+  0.12.28 also uses its own published key pair for the storage, and leaves a storage container that runs as it is. That one has the new
+  pair, so recordings could be neither read nor written. Remove the container; `make lite` starts it again on the same volume,
+  `vexa-lite-storagedata`, which stays with all recordings:
+
+  ```bash
+  docker rm -f vexa-lite-storage          # only the container: never remove the volume
   ```
 
 - **Helm:** the earlier chart falls back to its published password and key. Give it the present ones: `--set database.password=…` and

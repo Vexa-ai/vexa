@@ -546,12 +546,13 @@ on for the fleet or one account. Compose and Lite are unchanged. A value other t
 | Database schema | Yes, with two limits. 0.12.28 runs on the 0.13 database: it ignores the `agent_session*` and `friction_occurrence` tables and the new `flow_version` columns, and a flow it writes takes the `instance` scope. It does not know scopes, so it runs every active flow as an instance flow: before rolling back, list `SELECT scope, name, version FROM flow_version WHERE scope <> 'instance' AND status = 'active'` and set those rows to `status = 'draft'`. |
 | Chats | Partly. 0.12 reads chats only from workspaces, so a chat shows the turns it had before the upgrade; turns taken on 0.13 stay in the session store. After `session_migrate --clean` the old files are gone; after `--clean --retire`, run `session_migrate --restore` before starting 0.12. |
 | Data written by 0.13 (sign-in settings, provider bindings, connections) | Stays where it is; 0.12 does not use it. Connections are unavailable on 0.12. |
-| Rotated passwords and keys | Keep the new values. 0.12 reads the same keys from `.env` and the Helm Secrets. Do not restore the old published defaults. |
+| Rotated passwords and keys | Keep the new values. 0.12 reads the same keys from `.env` on Compose and from the Helm Secrets. Do not restore the old published defaults, except on Lite, where 0.12 knows no others. |
 | Routines | Partly. 0.12 runs `routines/<name>.md` files, and the conversion removed them from the workspaces. There is no restore command: copy the files you want back from `/workspaces/.routines/retired/<subject>/` on agent-api into each workspace’s `routines/` folder (each copy carries a time stamp in its name; drop it), or restore them from the workspace archive you took before the upgrade. Set the converted person flows to `draft` as above. |
 | Meetings in progress | No. A bot started by one version is refused by the other; roll back between meetings. |
 
-To roll back Compose or Lite: check out the 0.12 tag, keep the current `.env` (with
-`IMAGE_TAG` set back to the 0.12 tag), and run `make up` or `make lite`.
+To roll back Compose or Lite, follow [Go back](/upgrade-to-1-0#go-back) on the page for 1.0. Do not only check out the old tag and
+start: Lite of 0.12 connects with the old database password and storage keys, whatever `.env` says, so
+[both must be put back first](/upgrade-to-1-0#back-to-an-earlier-version), and `make lite` removes what is inside the present container.
 
 To roll back Helm, do not use `helm rollback` alone: it restores the 0.12 Secrets, including the
 database password `postgres` and the admin key `CHANGE_ME`, while the database now has a new
