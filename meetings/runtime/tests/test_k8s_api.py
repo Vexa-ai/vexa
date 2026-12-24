@@ -213,6 +213,13 @@ def test_list_refused_is_empty_never_a_crash(monkeypatch):
     assert K8sBackend(namespace="ns").list_workload_containers() == []
 
 
+def test_running_list_tells_a_refusal_from_no_pod(monkeypatch):
+    FakeApi().install(monkeypatch)
+    assert K8sBackend(namespace="ns").list_workload_containers(running_only=True) == []
+    FakeApi(fail={("GET", "pods"): (403, "Forbidden")}).install(monkeypatch)
+    assert K8sBackend(namespace="ns").list_workload_containers(running_only=True) is None
+
+
 # ── verb delete: graceful, forced, after an exit ────────────────────────────────────────────────
 
 def test_terminate_deletes_with_the_stop_grace_and_kill_and_cleanup_with_zero(monkeypatch):

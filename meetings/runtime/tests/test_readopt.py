@@ -65,11 +65,17 @@ class FakeDockerSession:
             entries = []
             label_filter = None
             network_filter = None
+            status_filter = None
             if "filters" in q:
                 filters = json.loads(q["filters"][0])
                 label_filter = filters.get("label", [])
                 network_filter = filters.get("network", [])
+                status_filter = filters.get("status")
             for name, c in self.containers.items():
+                state = "running" if c.get("running") else "exited"
+                # the daemon lists exited containers only when asked for all, and a status filter keeps its states
+                if (state != "running" and not q.get("all")) or (status_filter and state not in status_filter):
+                    continue
                 labels = c.get("labels", {})
                 if label_filter and not all(
                     labels.get(k) == v for k, v in (f.split("=", 1) for f in label_filter)
@@ -123,6 +129,27 @@ def _backend(containers: dict[str, dict]) -> tuple[DockerBackend, FakeDockerSess
 
 
 LABELS = {"runtime.managed": "true", "runtime.workload_id": "mtg-2-d93eee39"}
+
+
+def test_docker_running_listing_asks_for_running_containers_and_inspects_none():
+    containers = {f"vexa-old-{i}": {"labels": {"runtime.managed": "true", "runtime.workload_id": f"old-{i}"},
+                                    "running": False, "exit_code": 0} for i in range(200)}
+    containers["vexa-mtg-2-d93eee39"] = {"labels": dict(LABELS), "running": True}
+    be, fake = _backend(containers)
+    found = be.list_workload_containers(running_only=True)
+    assert [i["workload_id"] for i in found] == ["mtg-2-d93eee39"]
+    assert len(fake.calls) == 2                                     # the two listings, no inspect
+    for _, url in fake.calls:
+        query = parse_qs(urlparse(url).query)
+        assert "all" not in query and json.loads(query["filters"][0])["status"] == ["running"]
+
+
+def test_docker_running_listing_tells_no_answer_from_none_running():
+    be, fake = _backend({})
+    assert be.list_workload_containers(running_only=True) == []
+    fake.request = lambda method, url, **kw: _Resp(500, {"message": "daemon down"})
+    assert be.list_workload_containers(running_only=True) is None
+    assert be.list_workload_containers() == []                    # the boot's listing stays as it was
 
 
 # ── DockerBackend discovery ──────────────────────────────────────────────────────────────────────

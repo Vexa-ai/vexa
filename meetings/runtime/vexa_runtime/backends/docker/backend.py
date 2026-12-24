@@ -115,7 +115,8 @@ class DockerBackend:
             return None  # exists, but it is ANOTHER stack's container — not ours to touch
         return WorkloadHandle(id=workload_id, impl=name)
 
-    def list_workload_containers(self, workload_id: Optional[str] = None) -> list[dict]:
+    def list_workload_containers(self, workload_id: Optional[str] = None,
+                                 running_only: bool = False) -> Optional[list[dict]]:
         """Discover the workload containers THIS backend spawned — running or exited — for boot
         re-adoption (the orphaned-live-bot fix): every ``start()`` stamps ``runtime.managed=true`` +
         ``runtime.workload_id``, so a label filter recovers them after the runtime process was
@@ -127,25 +128,35 @@ class DockerBackend:
         live bots. When the stack network is configured, both passes additionally filter on it —
         only containers attached to THIS stack's compose network are ever adopted.
 
-        Returns ``[{workload_id, name, running, exit_code, annotations}, …]``; never raises."""
+        Returns ``[{workload_id, name, running, exit_code, annotations}, …]``; never raises.
+
+        ``running_only`` asks the daemon for running containers alone and inspects none, and returns
+        None when the daemon did not answer, so an empty list means that none runs."""
         found: dict[str, dict] = {}
         networks = stack_networks(self._network_envs)
+        every = "" if running_only else "all=1&"
         try:
             def _filters(spec: dict) -> str:
                 if networks:
                     spec = {**spec, "network": list(networks)}
+                if running_only:
+                    spec = {**spec, "status": ["running"]}
                 return quote(json.dumps(spec), safe="")
 
-            r = self.engine.request("GET", f"/containers/json?all=1&filters={_filters({'label': [f'{MANAGED_LABEL}=true']})}")
+            r = self.engine.request("GET", f"/containers/json?{every}filters={_filters({'label': [f'{MANAGED_LABEL}=true']})}")
             if r.status_code == 200:
                 for c in r.json():
                     wid = (c.get("Labels") or {}).get(WORKLOAD_ID_LABEL)
                     if wid:
                         found[wid] = self._adoptable(wid, c)
+            elif running_only:
+                return None
             # Fallback: prefix-named containers WITHOUT the labels (spawned before the labels
             # existed). Compose-owned services can share the prefix — exclude anything compose owns.
-            fallback_qs = f"?all=1&filters={_filters({})}" if networks else "?all=1"
+            fallback_qs = f"?{every}filters={_filters({})}" if networks or running_only else "?all=1"
             r = self.engine.request("GET", f"/containers/json{fallback_qs}")
+            if r.status_code != 200 and running_only:
+                return None
             if r.status_code == 200:
                 for c in r.json():
                     labels = c.get("Labels") or {}
@@ -159,6 +170,8 @@ class DockerBackend:
                             break
         except Exception as e:  # noqa: BLE001 — discovery is a boot aid; it must never crash the boot
             logger.warning("workload container discovery failed: %s", e)
+            if running_only:
+                return None
         return [info for wid, info in found.items() if workload_id is None or wid == workload_id]
 
     def _adoptable(self, workload_id: str, c: dict) -> dict:
