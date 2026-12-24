@@ -58,11 +58,9 @@ server answers `503` with `{"error": "calls_not_deployed"}`. See [Calls](/how-to
 A meeting with platform **`upload`** was joined by no bot: it is a recording someone uploaded. See
 [Upload a recording](#upload-a-recording).
 
-\* **Jitsi is join + capture offline-proven; live validation is pending.** Meet, Zoom and Teams are
-production. On Jitsi the bot joins and records audio, but transcripts are not yet proven live —
-[#883](https://github.com/Vexa-ai/vexa/issues/883) reports a witness run on self-hosted
-docker-jitsi-meet where the speaker binder matched **0 of 122** frames and the meeting completed
-with 0 transcript segments. Track [#570](https://github.com/Vexa-ai/vexa/issues/570).
+\* **Jitsi: transcripts seen with synthetic speakers, not yet with real participants.** Meet, Zoom and Teams
+are production. On 2026-08-20 a Jitsi run with two synthetic speakers returned 41 transcript segments, 35 of
+them attributed to a speaker ([#883](https://github.com/Vexa-ai/vexa/issues/883)).
 
 † **Community-contributed: written by a contributor, off until you turn it on.** Nextcloud Talk is validated live on one self-hosted Nextcloud (Talk with
 the high-performance backend). It needs deployment configuration: see [Send a bot](/how-to/send-a-bot).
