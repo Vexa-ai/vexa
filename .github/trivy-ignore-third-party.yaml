@@ -1,71 +1,74 @@
 # Trivy allow list for the THIRD-PARTY images the repository pins, base images included (.github/workflows/security.yml,
 # list from shared/checks/release/pinned-images.mjs). Each entry is a fixed CRITICAL/HIGH advisory inside an upstream image
 # that Vexa cannot patch, scoped by package URL to the package it was found in, with the reason and an expiry:
-# on that date the finding fails the scan again and is re-read. Produced from a Trivy 0.74.0 scan on
-# 2026-10-10; the entries that expire on 2027-03-31 were read against OSV on 2026-12-23, and entries that matched
-# nothing in that day's scan were removed; the entries that expire on 2027-01-22 were read on 2026-12-24, each against the image's
-# configuration and, for Go programs, its source; shared/docs/security/known-advisories.md carries the reasoning. Never used for Vexa's own images.
+# on that date the finding fails the scan again and is re-read. One entry is one advisory in one image, at most 30 days
+# long. Produced from Trivy 0.74.0 scans of 2026-12-23 and read on 2026-12-24, each against the image's configuration and,
+# for Go programs, its source; shared/docs/security/known-advisories.md carries the reasoning. Never used for Vexa's own images.
 vulnerabilities:
   - id: CVE-2024-47867
     purls:
       - "pkg:pypi/gradio@4.44.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In Gradio's share tunnel (share=True). The sidecar mounts its page in its own server and opens no tunnel. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In Gradio's share tunnel (share=True). The sidecar mounts its page in its own server and opens no tunnel. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2024-47870
     purls:
       - "pkg:pypi/gradio@4.44.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). A race in Gradio's page. Lite switches the page off (ENABLE_UI=false). Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). A race in Gradio's page. Lite switches the page off (ENABLE_UI=false). Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2024-47871
     purls:
       - "pkg:pypi/gradio@4.44.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In Gradio's share tunnel (share=True). The sidecar mounts its page in its own server and opens no tunnel. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In Gradio's share tunnel (share=True). The sidecar mounts its page in its own server and opens no tunnel. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2024-47874
     purls:
       - "pkg:pypi/starlette@0.38.6"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In reading an upload's form. Its port answers on this machine only and it takes calls from Lite's own container; nobody else reaches it unless the operator sets HOST_STT_BIND. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In reading an upload's form. Its port answers on this machine only and it takes calls from Lite's own container; nobody else reaches it unless the operator sets HOST_STT_BIND. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2024-53981
     purls:
       - "pkg:pypi/python-multipart@0.0.10"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In reading an upload's form. Its port answers on this machine only and it takes calls from Lite's own container; nobody else reaches it unless the operator sets HOST_STT_BIND. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In reading an upload's form. Its port answers on this machine only and it takes calls from Lite's own container; nobody else reaches it unless the operator sets HOST_STT_BIND. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2025-4565
     purls:
       - "pkg:pypi/protobuf@5.28.2"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In parsing crafted messages. The sidecar parses only the models it holds. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In parsing crafted messages. A caller of the server can name any Hugging Face model, which it then fetches and loads, so a message in a model file can be a stranger's; the effect is denial of service of this server. Its port answers on this machine only and it takes calls from Lite's own container; nobody else reaches it unless the operator sets HOST_STT_BIND. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2025-9900
     purls:
       - "pkg:deb/ubuntu/libtiff5@4.3.0-6ubuntu0.10?arch=amd64&distro=ubuntu-22.04"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). Reads crafted TIFF images. The sidecar takes sound only. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). Reads crafted TIFF images. The sidecar takes sound only. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2025-23042
     purls:
       - "pkg:pypi/gradio@4.44.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). Needs a file system that ignores case. The container's does not. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). Needs a file system that ignores case. The container's does not. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2025-43859
     purls:
       - "pkg:pypi/h11@0.14.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). Needs a proxy in front that reads chunked bodies wrongly in its own way. Lite puts none there. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). Needs a proxy in front that reads chunked bodies wrongly in its own way. Lite puts none there. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2025-47273
     purls:
       - "pkg:pypi/setuptools@75.1.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In Python's packaging tools, which run only while an image is made. Our CPU image removes them; the sidecar never calls them. Clears with: A newer base, or replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In Python's packaging tools, which run only while an image is made. Our CPU image removes them; the sidecar never calls them. Clears with: A newer base, or replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2025-61726
+    paths:
+      - "usr/local/bin/gosu"
     purls:
       - "pkg:golang/stdlib@v1.24.6"
-    statement: "postgres:17-alpine (Compose and Helm database). The finding is Go's standard library inside gosu, which the official image runs once at start to drop from root before exec'ing postgres; gosu reads no network input. It clears when Docker rebuilds gosu with a newer Go, and the digest pin moves with it."
-    expired_at: 2027-03-31
+    statement: "postgres:17-alpine (database of compose and Helm). In gosu, which runs once at the start to leave root and then becomes postgres. It opens no connection and reads nothing from one; a symbol scan finds none of the affected functions in it. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
   - id: CVE-2025-61729
+    paths:
+      - "usr/local/bin/gosu"
     purls:
       - "pkg:golang/stdlib@v1.24.6"
-    statement: "postgres:17-alpine (Compose and Helm database). The finding is Go's standard library inside gosu, which the official image runs once at start to drop from root before exec'ing postgres; gosu reads no network input. It clears when Docker rebuilds gosu with a newer Go, and the digest pin moves with it."
-    expired_at: 2027-03-31
+    statement: "postgres:17-alpine (database of compose and Helm). In gosu, which runs once at the start to leave root and then becomes postgres. It opens no connection and reads nothing from one; a symbol scan finds none of the affected functions in it. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
   - id: CVE-2025-64756
     purls:
       - "pkg:npm/glob@10.4.5"
@@ -74,23 +77,25 @@ vulnerabilities:
   - id: CVE-2025-66418
     purls:
       - "pkg:pypi/urllib3@2.2.3"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In answers of the server that is called. The sidecar calls only Hugging Face, for its model. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In answers of the server that is called. A caller of the server can name any Hugging Face model, which it then fetches and loads: the answers come from Hugging Face and its file servers, over https, for a model a stranger may have published. Its port answers on this machine only and it takes calls from Lite's own container; nobody else reaches it unless the operator sets HOST_STT_BIND. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2025-66471
     purls:
       - "pkg:pypi/urllib3@2.2.3"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In answers of the server that is called. The sidecar calls only Hugging Face, for its model. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In answers of the server that is called. A caller of the server can name any Hugging Face model, which it then fetches and loads: the answers come from Hugging Face and its file servers, over https, for a model a stranger may have published. Its port answers on this machine only and it takes calls from Lite's own container; nobody else reaches it unless the operator sets HOST_STT_BIND. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2025-67221
     purls:
       - "pkg:pypi/orjson@3.10.7"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). Unbounded recursion while writing deeply nested data. Whether a caller's data gets back to it was not shown. Its port answers on this machine only and it takes calls from Lite's own container; nobody else reaches it unless the operator sets HOST_STT_BIND. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). Unbounded recursion while writing deeply nested data. Whether a caller's data gets back to it was not shown. Its port answers on this machine only and it takes calls from Lite's own container; nobody else reaches it unless the operator sets HOST_STT_BIND. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2025-68121
+    paths:
+      - "usr/local/bin/gosu"
     purls:
       - "pkg:golang/stdlib@v1.24.6"
-    statement: "postgres:17-alpine (Compose and Helm database). The finding is Go's standard library inside gosu, which the official image runs once at start to drop from root before exec'ing postgres; gosu reads no network input. It clears when Docker rebuilds gosu with a newer Go, and the digest pin moves with it."
-    expired_at: 2027-03-31
+    statement: "postgres:17-alpine (database of compose and Helm). In gosu, which runs once at the start to leave root and then becomes postgres. It opens no connection and reads nothing from one; a symbol scan finds none of the affected functions in it. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
   - id: CVE-2025-68973
     purls:
       - "pkg:deb/ubuntu/dirmngr@2.2.27-3ubuntu2.1?arch=amd64&distro=ubuntu-22.04"
@@ -104,7 +109,7 @@ vulnerabilities:
       - "pkg:deb/ubuntu/gpgconf@2.2.27-3ubuntu2.1?arch=amd64&distro=ubuntu-22.04"
       - "pkg:deb/ubuntu/gpgsm@2.2.27-3ubuntu2.1?arch=amd64&distro=ubuntu-22.04"
       - "pkg:deb/ubuntu/gpgv@2.2.27-3ubuntu2.1?arch=amd64&distro=ubuntu-22.04"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In GnuPG reading crafted armoured data. The sidecar takes sound only. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In GnuPG reading crafted armoured data. The sidecar takes sound only. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2025-68973
     purls:
@@ -113,7 +118,7 @@ vulnerabilities:
       - "pkg:deb/ubuntu/gpg@2.4.4-2ubuntu17.3?arch=amd64&distro=ubuntu-24.04"
       - "pkg:deb/ubuntu/gpgconf@2.4.4-2ubuntu17.3?arch=amd64&distro=ubuntu-24.04"
       - "pkg:deb/ubuntu/gpgv@2.4.4-2ubuntu17.3?arch=amd64&distro=ubuntu-24.04"
-    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). In GnuPG reading crafted armoured data. The images made from this base take the publisher's fix. Whether a step that makes an image reads such data from outside was not searched for. Clears with: a rebuild by the publisher."
+    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). In GnuPG reading crafted armoured data. Our images take the publisher's fix before they check the signature of the AWS CLI. One use comes before the fix: apt checks the signature of the archive's package lists, fetched over http, with this version, once while an image is made. It needs someone who can change the traffic of the machine that makes the image. Clears with: a rebuild by the publisher."
     expired_at: 2027-01-22
   - id: CVE-2025-68973
     purls:
@@ -129,12 +134,12 @@ vulnerabilities:
       - "pkg:deb/ubuntu/gpgconf@2.2.27-3ubuntu2.1?arch=amd64&distro=ubuntu-22.04"
       - "pkg:deb/ubuntu/gpgsm@2.2.27-3ubuntu2.1?arch=amd64&distro=ubuntu-22.04"
       - "pkg:deb/ubuntu/gpgv@2.2.27-3ubuntu2.1?arch=amd64&distro=ubuntu-22.04"
-    statement: "nvidia/cuda:12.3.2-cudnn9-runtime-ubuntu22.04 (base of the GPU transcription image the operator makes). In GnuPG reading crafted armoured data. The images made from this base take the publisher's fix. Whether a step that makes an image reads such data from outside was not searched for. Clears with: a rebuild by the publisher."
+    statement: "nvidia/cuda:12.3.2-cudnn9-runtime-ubuntu22.04 (base of the GPU transcription image the operator makes). In GnuPG reading crafted armoured data. Our images take the publisher's fix before they check the signature of the AWS CLI. One use comes before the fix: apt checks the signature of the archive's package lists, fetched over http, with this version, once while an image is made. It needs someone who can change the traffic of the machine that makes the image. Clears with: a rebuild by the publisher."
     expired_at: 2027-01-22
   - id: CVE-2026-0994
     purls:
       - "pkg:pypi/protobuf@5.28.2"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In parsing crafted messages. The sidecar parses only the models it holds. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In parsing crafted messages. A caller of the server can name any Hugging Face model, which it then fetches and loads, so a message in a model file can be a stranger's; the effect is denial of service of this server. Its port answers on this machine only and it takes calls from Lite's own container; nobody else reaches it unless the operator sets HOST_STT_BIND. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-9496
     purls:
@@ -171,7 +176,7 @@ vulnerabilities:
   - id: CVE-2026-21441
     purls:
       - "pkg:pypi/urllib3@2.2.3"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In answers of the server that is called. The sidecar calls only Hugging Face, for its model. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In answers of the server that is called. A caller of the server can name any Hugging Face model, which it then fetches and loads: the answers come from Hugging Face and its file servers, over https, for a model a stranger may have published. Its port answers on this machine only and it takes calls from Lite's own container; nobody else reaches it unless the operator sets HOST_STT_BIND. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-23745
     purls:
@@ -182,7 +187,7 @@ vulnerabilities:
   - id: CVE-2026-23949
     purls:
       - "pkg:pypi/jaraco.context@5.3.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In Python's packaging tools, which run only while an image is made. Our CPU image removes them; the sidecar never calls them. Clears with: A newer base, or replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In Python's packaging tools, which run only while an image is made. Our CPU image removes them; the sidecar never calls them. Clears with: A newer base, or replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-23949
     purls:
@@ -198,7 +203,7 @@ vulnerabilities:
   - id: CVE-2026-24049
     purls:
       - "pkg:pypi/wheel@0.43.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In Python's packaging tools, which run only while an image is made. Our CPU image removes them; the sidecar never calls them. Clears with: A newer base, or replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In Python's packaging tools, which run only while an image is made. Our CPU image removes them; the sidecar never calls them. Clears with: A newer base, or replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-24049
     purls:
@@ -208,7 +213,7 @@ vulnerabilities:
   - id: CVE-2026-24486
     purls:
       - "pkg:pypi/python-multipart@0.0.10"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). Only with UPLOAD_KEEP_FILENAME set on the library's own form parser. The sidecar uses Starlette's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). Only with UPLOAD_KEEP_FILENAME set on the library's own form parser. The sidecar uses Starlette's. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-24842
     purls:
@@ -217,14 +222,16 @@ vulnerabilities:
     statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
     expired_at: 2027-01-22
   - id: CVE-2026-25679
+    paths:
+      - "usr/local/bin/gosu"
     purls:
       - "pkg:golang/stdlib@v1.24.6"
-    statement: "postgres:17-alpine (Compose and Helm database). The finding is Go's standard library inside gosu, which the official image runs once at start to drop from root before exec'ing postgres; gosu reads no network input. It clears when Docker rebuilds gosu with a newer Go, and the digest pin moves with it."
-    expired_at: 2027-03-31
+    statement: "postgres:17-alpine (database of compose and Helm). In gosu, which runs once at the start to leave root and then becomes postgres. It opens no connection and reads nothing from one; a symbol scan finds none of the affected functions in it. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
   - id: CVE-2026-25990
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-26960
     purls:
@@ -238,10 +245,12 @@ vulnerabilities:
     statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
     expired_at: 2027-01-22
   - id: CVE-2026-27145
+    paths:
+      - "usr/local/bin/gosu"
     purls:
       - "pkg:golang/stdlib@v1.24.6"
-    statement: "postgres:17-alpine (Compose and Helm database). The finding is Go's standard library inside gosu, which the official image runs once at start to drop from root before exec'ing postgres; gosu reads no network input. It clears when Docker rebuilds gosu with a newer Go, and the digest pin moves with it."
-    expired_at: 2027-03-31
+    statement: "postgres:17-alpine (database of compose and Helm). In gosu, which runs once at the start to leave root and then becomes postgres. It opens no connection and reads nothing from one; a symbol scan finds none of the affected functions in it. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
   - id: CVE-2026-27903
     purls:
       - "pkg:npm/minimatch@9.0.5"
@@ -255,12 +264,12 @@ vulnerabilities:
   - id: CVE-2026-28414
     purls:
       - "pkg:pypi/gradio@4.44.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). Only on Windows. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). Only on Windows. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-28416
     purls:
       - "pkg:pypi/gradio@4.44.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). Needs a page that loads another Gradio app (gr.load). The sidecar's does not. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). Needs a page that loads another Gradio app (gr.load). The sidecar's does not. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-29786
     purls:
@@ -275,20 +284,26 @@ vulnerabilities:
     statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
     expired_at: 2027-01-22
   - id: CVE-2026-32280
+    paths:
+      - "usr/local/bin/gosu"
     purls:
       - "pkg:golang/stdlib@v1.24.6"
-    statement: "postgres:17-alpine (Compose and Helm database). The finding is Go's standard library inside gosu, which the official image runs once at start to drop from root before exec'ing postgres; gosu reads no network input. It clears when Docker rebuilds gosu with a newer Go, and the digest pin moves with it."
-    expired_at: 2027-03-31
+    statement: "postgres:17-alpine (database of compose and Helm). In gosu, which runs once at the start to leave root and then becomes postgres. It opens no connection and reads nothing from one; a symbol scan finds none of the affected functions in it. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
   - id: CVE-2026-32281
+    paths:
+      - "usr/local/bin/gosu"
     purls:
       - "pkg:golang/stdlib@v1.24.6"
-    statement: "postgres:17-alpine (Compose and Helm database). The finding is Go's standard library inside gosu, which the official image runs once at start to drop from root before exec'ing postgres; gosu reads no network input. It clears when Docker rebuilds gosu with a newer Go, and the digest pin moves with it."
-    expired_at: 2027-03-31
+    statement: "postgres:17-alpine (database of compose and Helm). In gosu, which runs once at the start to leave root and then becomes postgres. It opens no connection and reads nothing from one; a symbol scan finds none of the affected functions in it. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
   - id: CVE-2026-32283
+    paths:
+      - "usr/local/bin/gosu"
     purls:
       - "pkg:golang/stdlib@v1.24.6"
-    statement: "postgres:17-alpine (Compose and Helm database). The finding is Go's standard library inside gosu, which the official image runs once at start to drop from root before exec'ing postgres; gosu reads no network input. It clears when Docker rebuilds gosu with a newer Go, and the digest pin moves with it."
-    expired_at: 2027-03-31
+    statement: "postgres:17-alpine (database of compose and Helm). In gosu, which runs once at the start to leave root and then becomes postgres. It opens no connection and reads nothing from one; a symbol scan finds none of the affected functions in it. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
   - id: CVE-2026-33671
     purls:
       - "pkg:npm/picomatch@4.0.2"
@@ -300,20 +315,26 @@ vulnerabilities:
     statement: "node:22-trixie-slim (base of the dashboard and the mock bot). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
     expired_at: 2027-01-22
   - id: CVE-2026-33811
+    paths:
+      - "usr/local/bin/gosu"
     purls:
       - "pkg:golang/stdlib@v1.24.6"
-    statement: "postgres:17-alpine (Compose and Helm database). The finding is Go's standard library inside gosu, which the official image runs once at start to drop from root before exec'ing postgres; gosu reads no network input. It clears when Docker rebuilds gosu with a newer Go, and the digest pin moves with it."
-    expired_at: 2027-03-31
+    statement: "postgres:17-alpine (database of compose and Helm). In gosu, which runs once at the start to leave root and then becomes postgres. It opens no connection and reads nothing from one; a symbol scan finds none of the affected functions in it. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
   - id: CVE-2026-33814
+    paths:
+      - "usr/local/bin/gosu"
     purls:
       - "pkg:golang/stdlib@v1.24.6"
-    statement: "postgres:17-alpine (Compose and Helm database). The finding is Go's standard library inside gosu, which the official image runs once at start to drop from root before exec'ing postgres; gosu reads no network input. It clears when Docker rebuilds gosu with a newer Go, and the digest pin moves with it."
-    expired_at: 2027-03-31
+    statement: "postgres:17-alpine (database of compose and Helm). In gosu, which runs once at the start to leave root and then becomes postgres. It opens no connection and reads nothing from one; a symbol scan finds none of the affected functions in it. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
   - id: CVE-2026-33818
+    paths:
+      - "usr/local/bin/gosu"
     purls:
       - "pkg:golang/stdlib@v1.24.6"
-    statement: "postgres:17-alpine (Compose and Helm database). The finding is Go's standard library inside gosu, which the official image runs once at start to drop from root before exec'ing postgres; gosu reads no network input. It clears when Docker rebuilds gosu with a newer Go, and the digest pin moves with it."
-    expired_at: 2027-03-31
+    statement: "postgres:17-alpine (database of compose and Helm). In gosu, which runs once at the start to leave root and then becomes postgres. It opens no connection and reads nothing from one; a symbol scan finds none of the affected functions in it. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
   - id: CVE-2026-38754
     purls:
       - "pkg:apk/alpine/busybox-binsh@1.37.0-r20?arch=x86_64&distro=3.22.8"
@@ -343,29 +364,37 @@ vulnerabilities:
     statement: "nginx:alpine-slim (load balancer of the transcription stack). The overflow is in how BusyBox's shell splits a crafted script variable. The shell runs only the image's own start script on the operator's settings; no request reaches it. Clears with: a rebuild by the publisher."
     expired_at: 2027-01-22
   - id: CVE-2026-39820
+    paths:
+      - "usr/local/bin/gosu"
     purls:
       - "pkg:golang/stdlib@v1.24.6"
-    statement: "postgres:17-alpine (Compose and Helm database). The finding is Go's standard library inside gosu, which the official image runs once at start to drop from root before exec'ing postgres; gosu reads no network input. It clears when Docker rebuilds gosu with a newer Go, and the digest pin moves with it."
-    expired_at: 2027-03-31
+    statement: "postgres:17-alpine (database of compose and Helm). In gosu, which runs once at the start to leave root and then becomes postgres. It opens no connection and reads nothing from one; a symbol scan finds none of the affected functions in it. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
   - id: CVE-2026-39821
+    paths:
+      - "usr/local/bin/gosu"
     purls:
       - "pkg:golang/stdlib@v1.24.6"
-    statement: "postgres:17-alpine (Compose and Helm database). The finding is Go's standard library inside gosu, which the official image runs once at start to drop from root before exec'ing postgres; gosu reads no network input. It clears when Docker rebuilds gosu with a newer Go, and the digest pin moves with it."
-    expired_at: 2027-03-31
+    statement: "postgres:17-alpine (database of compose and Helm). In gosu, which runs once at the start to leave root and then becomes postgres. It opens no connection and reads nothing from one; a symbol scan finds none of the affected functions in it. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
   - id: CVE-2026-39822
+    paths:
+      - "usr/local/bin/gosu"
     purls:
       - "pkg:golang/stdlib@v1.24.6"
-    statement: "postgres:17-alpine (Compose and Helm database). The finding is Go's standard library inside gosu, which the official image runs once at start to drop from root before exec'ing postgres; gosu reads no network input. It clears when Docker rebuilds gosu with a newer Go, and the digest pin moves with it."
-    expired_at: 2027-03-31
+    statement: "postgres:17-alpine (database of compose and Helm). In gosu, which runs once at the start to leave root and then becomes postgres. It opens no connection and reads nothing from one; a symbol scan finds none of the affected functions in it. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
   - id: CVE-2026-39836
+    paths:
+      - "usr/local/bin/gosu"
     purls:
       - "pkg:golang/stdlib@v1.24.6"
-    statement: "postgres:17-alpine (Compose and Helm database). The finding is Go's standard library inside gosu, which the official image runs once at start to drop from root before exec'ing postgres; gosu reads no network input. It clears when Docker rebuilds gosu with a newer Go, and the digest pin moves with it."
-    expired_at: 2027-03-31
+    statement: "postgres:17-alpine (database of compose and Helm). In gosu, which runs once at the start to leave root and then becomes postgres. It opens no connection and reads nothing from one; a symbol scan finds none of the affected functions in it. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
   - id: CVE-2026-40192
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-41651
     purls:
@@ -373,38 +402,42 @@ vulnerabilities:
       - "pkg:deb/ubuntu/libpackagekit-glib2-18@1.2.5-2ubuntu2?arch=amd64&distro=ubuntu-22.04"
       - "pkg:deb/ubuntu/packagekit-tools@1.2.5-2ubuntu2?arch=amd64&distro=ubuntu-22.04"
       - "pkg:deb/ubuntu/packagekit@1.2.5-2ubuntu2?arch=amd64&distro=ubuntu-22.04"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). PackageKit's service is not started in the sidecar, and the flaw needs a local user. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). PackageKit's service is not started in the sidecar, and the flaw needs a local user. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-42311
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-42499
+    paths:
+      - "usr/local/bin/gosu"
     purls:
       - "pkg:golang/stdlib@v1.24.6"
-    statement: "postgres:17-alpine (Compose and Helm database). The finding is Go's standard library inside gosu, which the official image runs once at start to drop from root before exec'ing postgres; gosu reads no network input. It clears when Docker rebuilds gosu with a newer Go, and the digest pin moves with it."
-    expired_at: 2027-03-31
+    statement: "postgres:17-alpine (database of compose and Helm). In gosu, which runs once at the start to leave root and then becomes postgres. It opens no connection and reads nothing from one; a symbol scan finds none of the affected functions in it. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
   - id: CVE-2026-42504
+    paths:
+      - "usr/local/bin/gosu"
     purls:
       - "pkg:golang/stdlib@v1.24.6"
-    statement: "postgres:17-alpine (Compose and Helm database). The finding is Go's standard library inside gosu, which the official image runs once at start to drop from root before exec'ing postgres; gosu reads no network input. It clears when Docker rebuilds gosu with a newer Go, and the digest pin moves with it."
-    expired_at: 2027-03-31
+    statement: "postgres:17-alpine (database of compose and Helm). In gosu, which runs once at the start to leave root and then becomes postgres. It opens no connection and reads nothing from one; a symbol scan finds none of the affected functions in it. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
   - id: CVE-2026-42561
     purls:
       - "pkg:pypi/python-multipart@0.0.10"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In reading an upload's form. Its port answers on this machine only and it takes calls from Lite's own container; nobody else reaches it unless the operator sets HOST_STT_BIND. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In reading an upload's form. Its port answers on this machine only and it takes calls from Lite's own container; nobody else reaches it unless the operator sets HOST_STT_BIND. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-44431
     purls:
       - "pkg:pypi/urllib3@2.2.3"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In answers of the server that is called. The sidecar calls only Hugging Face, for its model. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In answers of the server that is called. A caller of the server can name any Hugging Face model, which it then fetches and loads: the answers come from Hugging Face and its file servers, over https, for a model a stranger may have published. Its port answers on this machine only and it takes calls from Lite's own container; nobody else reaches it unless the operator sets HOST_STT_BIND. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-45447
     purls:
       - "pkg:deb/ubuntu/libssl3@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04"
       - "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In OpenSSL's PKCS#7 check, which nothing here calls: no S/MIME and no signed attachment is read. Clears with: a rebuild by the publisher."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In OpenSSL's PKCS#7 check, which nothing here calls: no S/MIME and no signed attachment is read. Clears with: a rebuild by the publisher."
     expired_at: 2027-01-22
   - id: CVE-2026-45447
     purls:
@@ -421,7 +454,7 @@ vulnerabilities:
   - id: CVE-2026-48545
     purls:
       - "pkg:pypi/gradio@4.44.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In the proxy to other Gradio apps, open only to addresses a page loaded with gr.load. The sidecar's page loads none. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In the proxy to other Gradio apps, open only to addresses a page loaded with gr.load. The sidecar's page loads none. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-48815
     purls:
@@ -436,97 +469,107 @@ vulnerabilities:
   - id: CVE-2026-48818
     purls:
       - "pkg:pypi/starlette@0.38.6"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). Only on Windows. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). Only on Windows. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-49119
     purls:
       - "pkg:pypi/gradio@4.44.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In the FileExplorer component. The sidecar's page has none, and Lite switches the page off. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In the FileExplorer component. The sidecar's page has none, and Lite switches the page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-53539
     purls:
       - "pkg:pypi/python-multipart@0.0.10"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In reading an upload's form. Its port answers on this machine only and it takes calls from Lite's own container; nobody else reaches it unless the operator sets HOST_STT_BIND. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In reading an upload's form. Its port answers on this machine only and it takes calls from Lite's own container; nobody else reaches it unless the operator sets HOST_STT_BIND. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-54058
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-54059
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-54060
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-54283
     purls:
       - "pkg:pypi/starlette@0.38.6"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In reading an upload's form. Its port answers on this machine only and it takes calls from Lite's own container; nobody else reaches it unless the operator sets HOST_STT_BIND. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In reading an upload's form. Its port answers on this machine only and it takes calls from Lite's own container; nobody else reaches it unless the operator sets HOST_STT_BIND. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-55379
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-55380
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-56853
+    paths:
+      - "usr/local/bin/gosu"
     purls:
       - "pkg:golang/stdlib@v1.24.6"
-    statement: "postgres:17-alpine (Compose and Helm database). The finding is Go's standard library inside gosu, which the official image runs once at start to drop from root before exec'ing postgres; gosu reads no network input. It clears when Docker rebuilds gosu with a newer Go, and the digest pin moves with it."
-    expired_at: 2027-03-31
+    statement: "postgres:17-alpine (database of compose and Helm). In gosu, which runs once at the start to leave root and then becomes postgres. It opens no connection and reads nothing from one; a symbol scan finds none of the affected functions in it. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
   - id: CVE-2026-56858
+    paths:
+      - "usr/local/bin/gosu"
     purls:
       - "pkg:golang/stdlib@v1.24.6"
-    statement: "postgres:17-alpine (Compose and Helm database). The finding is Go's standard library inside gosu, which the official image runs once at start to drop from root before exec'ing postgres; gosu reads no network input. It clears when Docker rebuilds gosu with a newer Go, and the digest pin moves with it."
-    expired_at: 2027-03-31
+    statement: "postgres:17-alpine (database of compose and Helm). In gosu, which runs once at the start to leave root and then becomes postgres. It opens no connection and reads nothing from one; a symbol scan finds none of the affected functions in it. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
   - id: CVE-2026-56859
+    paths:
+      - "usr/local/bin/gosu"
     purls:
       - "pkg:golang/stdlib@v1.24.6"
-    statement: "postgres:17-alpine (Compose and Helm database). The finding is Go's standard library inside gosu, which the official image runs once at start to drop from root before exec'ing postgres; gosu reads no network input. It clears when Docker rebuilds gosu with a newer Go, and the digest pin moves with it."
-    expired_at: 2027-03-31
+    statement: "postgres:17-alpine (database of compose and Helm). In gosu, which runs once at the start to leave root and then becomes postgres. It opens no connection and reads nothing from one; a symbol scan finds none of the affected functions in it. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
   - id: CVE-2026-56860
+    paths:
+      - "usr/local/bin/gosu"
     purls:
       - "pkg:golang/stdlib@v1.24.6"
-    statement: "postgres:17-alpine (Compose and Helm database). The finding is Go's standard library inside gosu, which the official image runs once at start to drop from root before exec'ing postgres; gosu reads no network input. It clears when Docker rebuilds gosu with a newer Go, and the digest pin moves with it."
-    expired_at: 2027-03-31
+    statement: "postgres:17-alpine (database of compose and Helm). In gosu, which runs once at the start to leave root and then becomes postgres. It opens no connection and reads nothing from one; a symbol scan finds none of the affected functions in it. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
   - id: CVE-2026-56862
+    paths:
+      - "usr/local/bin/gosu"
     purls:
       - "pkg:golang/stdlib@v1.24.6"
-    statement: "postgres:17-alpine (Compose and Helm database). The finding is Go's standard library inside gosu, which the official image runs once at start to drop from root before exec'ing postgres; gosu reads no network input. It clears when Docker rebuilds gosu with a newer Go, and the digest pin moves with it."
-    expired_at: 2027-03-31
+    statement: "postgres:17-alpine (database of compose and Helm). In gosu, which runs once at the start to leave root and then becomes postgres. It opens no connection and reads nothing from one; a symbol scan finds none of the affected functions in it. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
   - id: CVE-2026-59197
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-59199
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-59200
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-59204
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-59205
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-59873
     purls:
@@ -543,7 +586,7 @@ vulnerabilities:
   - id: CVE-2026-63374
     purls:
       - "pkg:pypi/anyio@4.6.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). Needs a call to an international host name chosen by someone else. The sidecar calls only Hugging Face. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). Needs a call to an international host name chosen by someone else. The sidecar calls only Hugging Face. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-69152
     purls:
@@ -572,20 +615,24 @@ vulnerabilities:
     statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
     expired_at: 2027-01-22
   - id: CVE-2026-78667
+    paths:
+      - "usr/local/bin/gosu"
     purls:
       - "pkg:golang/stdlib@v1.24.6"
-    statement: "postgres:17-alpine (Compose and Helm database). The finding is Go's standard library inside gosu, which the official image runs once at start to drop from root before exec'ing postgres; gosu reads no network input. It clears when Docker rebuilds gosu with a newer Go, and the digest pin moves with it."
-    expired_at: 2027-03-31
+    statement: "postgres:17-alpine (database of compose and Helm). In gosu, which runs once at the start to leave root and then becomes postgres. It opens no connection and reads nothing from one; a symbol scan finds none of the affected functions in it. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
   - id: CVE-2026-78669
+    paths:
+      - "usr/local/bin/gosu"
     purls:
       - "pkg:golang/stdlib@v1.24.6"
-    statement: "postgres:17-alpine (Compose and Helm database). The finding is Go's standard library inside gosu, which the official image runs once at start to drop from root before exec'ing postgres; gosu reads no network input. It clears when Docker rebuilds gosu with a newer Go, and the digest pin moves with it."
-    expired_at: 2027-03-31
+    statement: "postgres:17-alpine (database of compose and Helm). In gosu, which runs once at the start to leave root and then becomes postgres. It opens no connection and reads nothing from one; a symbol scan finds none of the affected functions in it. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
   - id: CVE-2026-84782
     purls:
       - "pkg:deb/ubuntu/libssl3@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04"
       - "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In DTLS. OpenSSL is used here for TLS over TCP only; the browser brings its own library. Clears with: a rebuild by the publisher."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In DTLS. OpenSSL is used here for TLS over TCP only; the browser brings its own library. Clears with: a rebuild by the publisher."
     expired_at: 2027-01-22
   - id: CVE-2026-84782
     purls:
@@ -617,33 +664,35 @@ vulnerabilities:
   - id: CVE-2026-96637
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-96640
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-96642
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-96644
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-96778
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-97031
+    paths:
+      - "usr/local/bin/gosu"
     purls:
       - "pkg:golang/stdlib@v1.24.6"
-    statement: "postgres:17-alpine (Compose and Helm database). The finding is Go's standard library inside gosu, which the official image runs once at start to drop from root before exec'ing postgres; gosu reads no network input. It clears when Docker rebuilds gosu with a newer Go, and the digest pin moves with it."
-    expired_at: 2027-03-31
+    statement: "postgres:17-alpine (database of compose and Helm). In gosu, which runs once at the start to leave root and then becomes postgres. It opens no connection and reads nothing from one; a symbol scan finds none of the affected functions in it. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
   - id: CVE-2026-97044
     paths:
       - "livekit-server"
@@ -686,7 +735,7 @@ vulnerabilities:
       - "usr/local/bin/versitygw"
     purls:
       - "pkg:golang/stdlib@v1.27.4"
-    statement: "versity/versitygw:v1.12.0 (object storage). In Go's own form and multipart parsing. The gateway serves with fasthttp, reads browser uploads with a parser of its own, and takes headers of at most 8 KB. Clears with: A versitygw release made with Go 1.27.5."
+    statement: "versity/versitygw:v1.12.0 (object storage). In Go's form and multipart parsing. For browser uploads the gateway calls mime.ParseMediaType on the request's content type and on each part's disposition, before the signature is checked and within its limits on size (8 KB of headers); it uses no other of the parsers named, serves with fasthttp, and its port is on 127.0.0.1 and the compose networks. Clears with: A versitygw release made with Go 1.27.5."
     expired_at: 2027-01-22
   - id: CVE-2026-97049
     paths:
@@ -707,7 +756,14 @@ vulnerabilities:
       - "usr/local/bin/versitygw"
     purls:
       - "pkg:golang/stdlib@v1.27.4"
-    statement: "versity/versitygw:v1.12.0 (object storage). In Go's own form and multipart parsing. The gateway serves with fasthttp, reads browser uploads with a parser of its own, and takes headers of at most 8 KB. Clears with: A versitygw release made with Go 1.27.5."
+    statement: "versity/versitygw:v1.12.0 (object storage). In Go's form and multipart parsing. For browser uploads the gateway calls mime.ParseMediaType on the request's content type and on each part's disposition, before the signature is checked and within its limits on size (8 KB of headers); it uses no other of the parsers named, serves with fasthttp, and its port is on 127.0.0.1 and the compose networks. Clears with: A versitygw release made with Go 1.27.5."
+    expired_at: 2027-01-22
+  - id: CVE-2026-97050
+    paths:
+      - "livekit-server"
+    purls:
+      - "pkg:golang/stdlib@v1.27.4"
+    statement: "livekit/livekit-server:v1.14.1 (calls). LiveKit decodes JSON from a caller with Go's encoding/json in two places: the attributes query value of the connect call and the WHIP header X-LiveKit-ClientInfo, each within the 1 MB limit of a request's header. Both are read only after the call's token is checked, so only the holder of a token of one call reaches them. The effect is denial of service only, no data is read; what one request costs was not measured. Calls are off by default. No published release has the fix: v1.14.1 is the newest. Clears with: A LiveKit release made with Go 1.27.5."
     expired_at: 2027-01-22
   - id: CVE-2026-97050
     paths:
@@ -740,12 +796,12 @@ vulnerabilities:
   - id: CVE-2026-97687
     purls:
       - "pkg:pypi/urllib3@2.2.3"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In answers of the server that is called. The sidecar calls only Hugging Face, for its model. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In answers of the server that is called. A caller of the server can name any Hugging Face model, which it then fetches and loads: the answers come from Hugging Face and its file servers, over https, for a model a stranger may have published. Its port answers on this machine only and it takes calls from Lite's own container; nobody else reaches it unless the operator sets HOST_STT_BIND. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-97689
     purls:
       - "pkg:pypi/urllib3@2.2.3"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In answers of the server that is called. The sidecar calls only Hugging Face, for its model. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In answers of the server that is called. A caller of the server can name any Hugging Face model, which it then fetches and loads: the answers come from Hugging Face and its file servers, over https, for a model a stranger may have published. Its port answers on this machine only and it takes calls from Lite's own container; nobody else reaches it unless the operator sets HOST_STT_BIND. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-102276
     purls:
@@ -770,14 +826,20 @@ vulnerabilities:
   - id: CVE-2026-104851
     purls:
       - "pkg:pypi/fsspec@2024.9.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In opening a reference file system from crafted data. The sidecar opens none. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In opening a reference file system from crafted data. The sidecar opens none. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-107494
     purls:
-      - "pkg:apk/alpine/libcrypto3@3.5.9-r0"
-      - "pkg:apk/alpine/libssl3@3.5.9-r0"
-    statement: "edoburu/pgbouncer and alpine:3.22. The finding is in OpenSSL's QUIC, CMS, DANE, AES-GCM-SIV or PEM bundle code; PgBouncer uses OpenSSL for TLS over TCP only. The brain's pooler and edge images, made from alpine:3.22, upgrade the package to its fixed release. Clears when each publisher rebuilds on a newer Alpine."
-    expired_at: 2027-03-31
+      - "pkg:apk/alpine/libcrypto3@3.5.9-r0?arch=x86_64&distro=3.22.8"
+      - "pkg:apk/alpine/libssl3@3.5.9-r0?arch=x86_64&distro=3.22.8"
+    statement: "alpine:3.22 (base of the brain's pooler and edge). In OpenSSL's QUIC code. Nothing here speaks QUIC through OpenSSL; our images made from it take the publisher's fix. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
+  - id: CVE-2026-107494
+    purls:
+      - "pkg:apk/alpine/libcrypto3@3.5.9-r0?arch=x86_64&distro=3.24.4"
+      - "pkg:apk/alpine/libssl3@3.5.9-r0?arch=x86_64&distro=3.24.4"
+    statement: "edoburu/pgbouncer (Helm connection pooler of the meetings chart). In OpenSSL's QUIC code. Nothing here speaks QUIC through OpenSSL; our images made from it take the publisher's fix. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
   - id: CVE-2026-107494
     purls:
       - "pkg:deb/debian/libssl3t64@3.5.7-1~deb13u3?arch=amd64&distro=debian-13.7"
@@ -789,12 +851,30 @@ vulnerabilities:
     purls:
       - "pkg:deb/ubuntu/apt@2.4.13?arch=amd64&distro=ubuntu-22.04"
       - "pkg:deb/ubuntu/libapt-pkg6.0@2.4.13?arch=amd64&distro=ubuntu-22.04"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). apt never runs in the sidecar, and we make no image from it. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). apt never runs in the sidecar, and the image we make from it runs no apt. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
+  - id: CVE-2026-109518
+    purls:
+      - "pkg:deb/ubuntu/apt@2.8.3?arch=amd64&distro=ubuntu-24.04"
+      - "pkg:deb/ubuntu/libapt-pkg6.0t64@2.8.3?arch=amd64&distro=ubuntu-24.04"
+    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). Not in a running container: apt does not run there. The flaw needs apt to follow a redirect. Every step of our Dockerfiles that runs this version sets Acquire::http::AllowRedirect=false from its first call, and shared/checks/tree/lock-files.mjs refuses one that does not. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
+  - id: CVE-2026-109518
+    purls:
+      - "pkg:deb/ubuntu/apt@2.4.11?arch=amd64&distro=ubuntu-22.04"
+      - "pkg:deb/ubuntu/libapt-pkg6.0@2.4.11?arch=amd64&distro=ubuntu-22.04"
+    statement: "nvidia/cuda:12.3.2-cudnn9-runtime-ubuntu22.04 (base of the GPU transcription image the operator makes). Not in a running container: apt does not run there. The flaw needs apt to follow a redirect. Every step of our Dockerfiles that runs this version sets Acquire::http::AllowRedirect=false from its first call, and shared/checks/tree/lock-files.mjs refuses one that does not. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
+  - id: CVE-2026-109518
+    purls:
+      - "pkg:deb/debian/apt@3.0.3?arch=amd64&distro=debian-13.7"
+      - "pkg:deb/debian/libapt-pkg7.0@3.0.3?arch=amd64&distro=debian-13.7"
+    statement: "python:3.10-slim (base of the CPU transcription image the operator makes). Not in a running container: apt does not run there. The flaw needs apt to follow a redirect. Every step of our Dockerfiles that runs this version sets Acquire::http::AllowRedirect=false from its first call, and shared/checks/tree/lock-files.mjs refuses one that does not. Clears with: a rebuild by the publisher."
     expired_at: 2027-01-22
   - id: CVE-2026-111497
     purls:
       - "pkg:deb/ubuntu/libbrotli1@1.0.9-2build6?arch=amd64&distro=ubuntu-22.04"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). A decoder overflow on crafted Brotli data. The library is there for curl and for fonts; no path from a caller's data to it was found by reading, and it was not traced. Its port answers on this machine only and it takes calls from Lite's own container; nobody else reaches it unless the operator sets HOST_STT_BIND. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). A decoder overflow on crafted Brotli data. The library is there for curl and for fonts; no path from a caller's data to it was found by reading, and it was not traced. Its port answers on this machine only and it takes calls from Lite's own container; nobody else reaches it unless the operator sets HOST_STT_BIND. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-111497
     purls:
@@ -802,111 +882,119 @@ vulnerabilities:
     statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). The bot's image and Lite take Ubuntu's fix; the base itself is run by nobody. Clears with: a rebuild by the publisher."
     expired_at: 2027-01-22
   - id: CVE-2026-111943
+    paths:
+      - "usr/local/bin/gosu"
     purls:
       - "pkg:golang/stdlib@v1.24.6"
-    statement: "postgres:17-alpine (Compose and Helm database). The finding is Go's standard library inside gosu, which the official image runs once at start to drop from root before exec'ing postgres; gosu reads no network input and makes no TLS connection, so the crypto/x509 path is not reached. It clears when Docker rebuilds gosu with a newer Go (the 2026-10-26 17-alpine build still carries it), and the digest pin moves with it."
-    expired_at: 2027-03-31
+    statement: "postgres:17-alpine (database of compose and Helm). In gosu, which runs once at the start to leave root and then becomes postgres. It opens no connection and reads nothing from one; a symbol scan finds none of the affected functions in it. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
   - id: CVE-2026-112390
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-112392
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-112393
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-112397
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-112398
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-112399
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-112400
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-112402
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-112403
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-112404
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-112406
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-112892
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-112893
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-112894
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-112895
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-112896
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-112897
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-112900
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-112902
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-124709
     purls:
-      - "pkg:apk/alpine/libcrypto3@3.5.9-r0"
-      - "pkg:apk/alpine/libssl3@3.5.9-r0"
-    statement: "edoburu/pgbouncer and alpine:3.22. The finding is in OpenSSL's QUIC, CMS, DANE, AES-GCM-SIV or PEM bundle code; PgBouncer uses OpenSSL for TLS over TCP only. The brain's pooler and edge images, made from alpine:3.22, upgrade the package to its fixed release. Clears when each publisher rebuilds on a newer Alpine."
-    expired_at: 2027-03-31
+      - "pkg:apk/alpine/libcrypto3@3.5.9-r0?arch=x86_64&distro=3.22.8"
+      - "pkg:apk/alpine/libssl3@3.5.9-r0?arch=x86_64&distro=3.22.8"
+    statement: "alpine:3.22 (base of the brain's pooler and edge). In OpenSSL's QUIC code. Nothing here speaks QUIC through OpenSSL; our images made from it take the publisher's fix. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
+  - id: CVE-2026-124709
+    purls:
+      - "pkg:apk/alpine/libcrypto3@3.5.9-r0?arch=x86_64&distro=3.24.4"
+      - "pkg:apk/alpine/libssl3@3.5.9-r0?arch=x86_64&distro=3.24.4"
+    statement: "edoburu/pgbouncer (Helm connection pooler of the meetings chart). In OpenSSL's QUIC code. Nothing here speaks QUIC through OpenSSL; our images made from it take the publisher's fix. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
   - id: CVE-2026-124709
     purls:
       - "pkg:deb/debian/libssl3t64@3.5.7-1~deb13u3?arch=amd64&distro=debian-13.7"
@@ -916,20 +1004,46 @@ vulnerabilities:
     expired_at: 2027-01-22
   - id: CVE-2026-124747
     purls:
-      - "pkg:apk/alpine/busybox@1.37.0-r20"
-      - "pkg:apk/alpine/busybox-binsh@1.37.0-r20"
-      - "pkg:apk/alpine/ssl_client@1.37.0-r20"
-      - "pkg:apk/alpine/busybox@1.37.0-r31"
-      - "pkg:apk/alpine/busybox-binsh@1.37.0-r31"
-      - "pkg:apk/alpine/ssl_client@1.37.0-r31"
-      - "pkg:apk/alpine/busybox@1.37.0-r32"
-      - "pkg:apk/alpine/busybox-binsh@1.37.0-r32"
-      - "pkg:apk/alpine/ssl_client@1.37.0-r32"
-      - "pkg:apk/alpine/busybox@1.38.0-r9"
-      - "pkg:apk/alpine/busybox-binsh@1.38.0-r9"
-      - "pkg:apk/alpine/ssl_client@1.38.0-r9"
-    statement: "postgres:17-alpine, edoburu/pgbouncer, nginx:alpine-slim, alpine:3.22, versity/versitygw and livekit/livekit-server. The finding is BusyBox wget resuming an FTP download; no entrypoint or healthcheck in these images downloads over FTP. Clears when each publisher rebuilds on a newer Alpine."
-    expired_at: 2027-03-31
+      - "pkg:apk/alpine/busybox-binsh@1.37.0-r20?arch=x86_64&distro=3.22.8"
+      - "pkg:apk/alpine/busybox@1.37.0-r20?arch=x86_64&distro=3.22.8"
+      - "pkg:apk/alpine/ssl_client@1.37.0-r20?arch=x86_64&distro=3.22.8"
+    statement: "alpine:3.22 (base of the brain's pooler and edge). wget over FTP, which nothing here uses. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
+  - id: CVE-2026-124747
+    purls:
+      - "pkg:apk/alpine/busybox-binsh@1.37.0-r31?arch=x86_64&distro=3.24.4"
+      - "pkg:apk/alpine/busybox@1.37.0-r31?arch=x86_64&distro=3.24.4"
+      - "pkg:apk/alpine/ssl_client@1.37.0-r31?arch=x86_64&distro=3.24.4"
+    statement: "edoburu/pgbouncer (Helm connection pooler of the meetings chart). wget over FTP, which nothing here uses. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
+  - id: CVE-2026-124747
+    purls:
+      - "pkg:apk/alpine/busybox-binsh@1.37.0-r32?arch=x86_64&distro=3.24.4"
+      - "pkg:apk/alpine/busybox@1.37.0-r32?arch=x86_64&distro=3.24.4"
+      - "pkg:apk/alpine/ssl_client@1.37.0-r32?arch=x86_64&distro=3.24.4"
+    statement: "livekit/livekit-server:v1.14.1 (calls). wget over FTP, which nothing here uses. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
+  - id: CVE-2026-124747
+    purls:
+      - "pkg:apk/alpine/busybox-binsh@1.37.0-r31?arch=x86_64&distro=3.24.4"
+      - "pkg:apk/alpine/busybox@1.37.0-r31?arch=x86_64&distro=3.24.4"
+      - "pkg:apk/alpine/ssl_client@1.37.0-r31?arch=x86_64&distro=3.24.4"
+    statement: "nginx:alpine-slim (load balancer of the transcription stack). wget over FTP, which nothing here uses. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
+  - id: CVE-2026-124747
+    purls:
+      - "pkg:apk/alpine/busybox-binsh@1.38.0-r9?arch=x86_64&distro=3.25.1"
+      - "pkg:apk/alpine/busybox@1.38.0-r9?arch=x86_64&distro=3.25.1"
+      - "pkg:apk/alpine/ssl_client@1.38.0-r9?arch=x86_64&distro=3.25.1"
+    statement: "postgres:17-alpine (database of compose and Helm). wget over FTP, which nothing here uses. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
+  - id: CVE-2026-124747
+    purls:
+      - "pkg:apk/alpine/busybox-binsh@1.38.0-r9?arch=x86_64&distro=3.25.0"
+      - "pkg:apk/alpine/busybox@1.38.0-r9?arch=x86_64&distro=3.25.0"
+      - "pkg:apk/alpine/ssl_client@1.38.0-r9?arch=x86_64&distro=3.25.0"
+    statement: "versity/versitygw:v1.12.0 (object storage). wget over FTP, which nothing here uses. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
   - id: CVE-2026-124851
     purls:
       - "pkg:deb/debian/libzstd1@1.5.7%2Bdfsg-1?arch=amd64&distro=debian-13.7"
@@ -938,13 +1052,13 @@ vulnerabilities:
   - id: CVE-2026-128067
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). In image and font code. The sidecar reads sound only, and Lite switches its page off. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-136270
     purls:
       - "pkg:deb/ubuntu/libc-bin@2.35-0ubuntu3.8?arch=amd64&distro=ubuntu-22.04"
       - "pkg:deb/ubuntu/libc6@2.35-0ubuntu3.8?arch=amd64&distro=ubuntu-22.04"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). Needs a local user who starts a set-user-id program with a variable of theirs. No user of ours has a shell in the container. Clears with: a rebuild by the publisher."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). Needs a local user who starts a set-user-id program with a variable of theirs. No user of ours has a shell in the container. Clears with: a rebuild by the publisher."
     expired_at: 2027-01-22
   - id: CVE-2026-136270
     purls:
@@ -1212,7 +1326,7 @@ vulnerabilities:
     purls:
       - "pkg:deb/ubuntu/dbus@1.12.20-2ubuntu4.1?arch=amd64&distro=ubuntu-22.04"
       - "pkg:deb/ubuntu/libdbus-1-3@1.12.20-2ubuntu4.1?arch=amd64&distro=ubuntu-22.04"
-    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). Needs a local user beside a system service that calls over D-Bus. The containers run no such service. Clears with: a rebuild by the publisher."
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). Needs a local user beside a system service that calls over D-Bus. The containers run no such service. Clears with: a rebuild by the publisher."
     expired_at: 2027-01-22
   - id: CVE-2026-143951
     purls:
@@ -1224,6 +1338,11 @@ vulnerabilities:
       - "pkg:deb/ubuntu/dbus@1.14.10-4ubuntu4.1?arch=amd64&distro=ubuntu-24.04"
       - "pkg:deb/ubuntu/libdbus-1-3@1.14.10-4ubuntu4.1?arch=amd64&distro=ubuntu-24.04"
     statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). Needs a local user beside a system service that calls over D-Bus. The containers run no such service. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
+  - id: CVE-2026-144304
+    purls:
+      - "pkg:pypi/certifi@2024.8.30"
+    statement: "fedirz/faster-whisper-server (base of Lite's own speech recognition). The pinned image still trusts a certificate authority whose keys leaked. Lite does not run it as it is: meetings/shared/deploy/lite/Dockerfile.stt raises certifi to 2026.11.20, held to its hash, and LOCAL_STT=1 runs that. Clears with: Replacing the unmaintained image."
     expired_at: 2027-01-22
   - id: CVE-2026-150246
     purls:

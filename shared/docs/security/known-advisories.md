@@ -49,7 +49,7 @@ third-party images the repository pins ([`shared/checks/release/pinned-images.mj
 file and Helm chart under `meetings/shared/deploy/`, every tracked Dockerfile's base, `docker run` in `meetings/shared/deploy/` scripts), never for
 Vexa's own images. Each entry is a fixed CRITICAL or HIGH advisory inside an upstream image, scoped by
 package URL to the package it was found in, and expires on the date it carries. Produced from a Trivy 0.74.0 scan
-on 2026-10-10; the entries that expire on 2027-03-31 were read against OSV on 2026-12-23.
+on 2026-10-10, and every entry was read again on 2026-12-24. All end on 2027-01-22.
 
 | Image | Role | Findings | Why it is accepted |
 |---|---|---|---|
@@ -76,25 +76,23 @@ Findings newer than the table above. The reason is in each entry of the allow fi
 |---|---|---|
 | `edoburu/pgbouncer`, `nginx:alpine-slim`, `alpine:3.22`, `livekit/livekit-server` | BusyBox CVE-2026-140044, CVE-2026-38754 | One is in the OpenRC start of BusyBox's `httpd`, which the images do not have; the other needs a crafted variable in a shell script, and the shell runs only the image's own start script. |
 | `postgres:17-alpine` | Go standard library in `gosu` (CVE-2026-97044, 97048, 97049, 97053) | `gosu` runs once at the start and opens no connection. |
-| `versity/versitygw:v1.12.0` | Go standard library 1.27.4 (CVE-2026-97044, 97048, 97049, 97050, 97053), `golang.org/x/net` CVE-2026-97044 | The gateway has its own HTTP server and upload parser, decodes JSON only after the request's signature is checked, and calls no outside host. |
+| `versity/versitygw:v1.12.0` | Go standard library 1.27.4 (CVE-2026-97044, 97048, 97049, 97050, 97053), `golang.org/x/net` CVE-2026-97044 | The gateway has its own HTTP server, uses one of the form parsers within its size limits, decodes JSON only after the request's signature is checked, and calls no outside host. Its port is on `127.0.0.1` and the compose networks. |
 | `livekit/livekit-server:v1.14.1` | Go standard library 1.27.4 (CVE-2026-97044, 97048, 97049, 97053), `golang.org/x/net` CVE-2026-97044 | LiveKit's own source calls none of the affected functions on what a caller sends. Its libraries were not traced. |
 | `mcr.microsoft.com/playwright:v1.56.0-noble`, `node:22-trixie-slim` | npm's `cross-spawn` CVE-2026-137199, `tar`, `http-cache-semantics` | npm runs only while images are made, and none of the images made from them keeps it. |
 | `mcr.microsoft.com/playwright:v1.56.0-noble`, `python:3.10-slim`, `nvidia/cuda:12.3.2-cudnn9-runtime-ubuntu22.04` | Ubuntu and Debian OpenSSL, glibc, dbus, shadow, zlib, zstd, brotli | The images made from them take the publisher's fixes. |
-| `fedirz/faster-whisper-server:latest-cpu` | Pillow CVE-2026-128067, Ubuntu apt, glibc, dbus, brotli | The sidecar takes sound only and never runs apt. Its port answers on this machine only. |
+| `fedirz/faster-whisper-server:latest-cpu` | Pillow CVE-2026-128067, Ubuntu apt, glibc, dbus, brotli | The server takes sound only and never runs apt. Its port answers on this machine only. |
 
 The entries that ended on 2026-12-31 were read again on the same day, one by one, and end on 2027-01-22 too: npm's bundled
 packages in the Playwright and Node bases, Ubuntu's OpenSSL and GnuPG in the Playwright and CUDA bases, and the Python and Ubuntu
 packages of `fedirz/faster-whisper-server`. Lite publishes that server's port on this machine only and switches its web page off.
 
-### Open: fixed upstream, not accepted
+### Accepted with a change of ours, until 2027-01-22
 
-These are in no allow file, so the image scan fails on them until the pin moves or they are accepted.
-
-| Image | Findings | What clears it |
+| Image | Finding | What we do, and what is left |
 |---|---|---|
-| `livekit/livekit-server:v1.14.1` | Go standard library CVE-2026-97050 (high) | A LiveKit release made with Go 1.27.5; v1.14.1 is the latest. |
-| `fedirz/faster-whisper-server:latest-cpu` | `certifi` CVE-2026-144304 (critical) | Replacing the unmaintained image: a decision. |
-| `mcr.microsoft.com/playwright:v1.56.0-noble`, `python:3.10-slim`, `nvidia/cuda:12.3.2-cudnn9-runtime-ubuntu22.04` | apt CVE-2026-109518 (high) | A rebuild by the publisher. The images made from them upgrade apt. |
+| `fedirz/faster-whisper-server:latest-cpu` | `certifi` CVE-2026-144304 (critical) | Lite runs an image of its own made from it (`meetings/shared/deploy/lite/Dockerfile.stt`) with `certifi` 2026.11.20. The pinned base keeps the finding. |
+| `mcr.microsoft.com/playwright:v1.56.0-noble`, `python:3.10-slim`, `nvidia/cuda:12.3.2-cudnn9-runtime-ubuntu22.04` | apt CVE-2026-109518 (high) | Every step of our Dockerfiles that runs apt refuses redirects from its first call (`shared/checks/tree/lock-files.mjs` holds them to it). |
+| `livekit/livekit-server:v1.14.1` | Go standard library CVE-2026-97050 (high) | No release has the fix; v1.14.1 is the newest. Only the holder of a call's token reaches the code, and the effect is denial of service. Calls are off by default. |
 
 `valkey/valkey` and `python:3.12-slim` had no fixed CRITICAL or HIGH finding.
 
