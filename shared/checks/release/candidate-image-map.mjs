@@ -456,10 +456,7 @@ export function candidateBuildPlanFromChangedImages(doc, changedImages) {
     changed_images: selected,
     build_matrix: selected
       .filter((image) => image !== "vexaai/vexa-bot")
-      .map((image) => ({
-        ...BUILD_MATRIX_BY_IMAGE[image],
-        use_registry_cache: exactFull,
-      })),
+      .map((image) => ({ ...BUILD_MATRIX_BY_IMAGE[image] })),
     build_bot: selected.includes("vexaai/vexa-bot"),
     base_candidate_tag: doc?.candidate_tag || null,
     // The base candidate's service images under the names it was frozen with (schema 1-3:

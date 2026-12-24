@@ -815,9 +815,11 @@ export function dockerfileSupplyChain(root) {
       if (/\b(curl|wget)\b[^|;&]*\|\s*(env\s+[^|;&]*?)?\b(ba|z|da)?sh\b/.test(line))
         errs.push(`${f}: a RUN pipes a download into a shell — fetch a pinned artifact and check its SHA-256, or copy it from a digest-pinned image`);
       for (const m of line.matchAll(/\b(?:uv\s+pip|pip3?)\s+install\b([^&;|]*)/g)) {
-        const pkgs = m[1].split(/\s+/).filter((t) => t && !t.startsWith("-") && !t.startsWith("/"));
-        const others = pkgs.filter((t) => !/^["']?uv==/.test(t));
-        if (others.length && !/\s--require-hashes\b/.test(m[1])) errs.push(`${f}: installs ${others.join(" ")} beside the lock — put it in the project's uv.lock (a dependency group) and \`uv sync\` it`);
+        const fetched = /:\/\/|git\+|\$/.test(m[1]);   // a list from elsewhere brings its own hashes; a variable does not say what it is
+        const pkgs = m[1].split(/\s+/).filter((t) => t && (fetched || !t.startsWith("-")) && !t.startsWith("/"));
+        const others = pkgs.filter((t) => !/^["']?uv==/.test(t) && t !== "--no-cache-dir");
+        const held = /(^|\s)--require-hashes(\s|$)/.test(m[1]) && !fetched;
+        if (others.length && !held) errs.push(`${f}: installs ${others.join(" ")} beside the lock — put it in the project's uv.lock (a dependency group) and \`uv sync\` it`);
         for (const t of pkgs) {
           const uv = t.match(/^["']?uv==([\d.]+)/);
           if (uv && !versionAtLeast(uv[1], UV_FLOOR)) errs.push(`${f}: uv==${uv[1]} is older than ${UV_FLOOR.join(".")}, which fixed its advisories`);

@@ -174,7 +174,6 @@ test("schema 3 names the credential broker as the twelfth; schema 2 stays eleven
     legacy_repository: "v012-credential-broker",
     context: "meetings/credential-broker",
     dockerfile: "meetings/credential-broker/Dockerfile",
-    use_registry_cache: true,
   });
   assert.deepEqual(RUNTIME_INPUTS_BY_IMAGE[CREDENTIAL_BROKER_IMAGE], ["meetings/credential-broker"]);
 });
@@ -304,7 +303,6 @@ test("the replacement build plan is bounded to Bot and Lite", () => {
   assert.deepEqual(plan.build_matrix.map(({ repository }) => repository), [
     "vexa-lite",
   ]);
-  assert.equal(plan.build_matrix[0].use_registry_cache, false);
   assert.equal(JSON.stringify(plan.build_matrix).includes("vexaai"), false);
   assert.equal(plan.build_bot, true);
   assert.equal(plan.base_candidate_tag, doc.candidate_tag);
@@ -385,7 +383,6 @@ test("a release with no prior candidate map retains the full current (eleven-ima
   assert.equal(plan.mode, "full");
   assert.equal(plan.changed_images.length, CURRENT_REQUIRED_IMAGES.length);
   assert.equal(plan.build_matrix.length, CURRENT_REQUIRED_IMAGES.length - 1);
-  assert.ok(plan.build_matrix.every(({ use_registry_cache }) => use_registry_cache));
   assert.equal(plan.build_bot, true);
   assert.equal(plan.base_candidate_tag, null);
 });

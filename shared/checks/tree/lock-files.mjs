@@ -49,6 +49,14 @@ export function aptRedirects(text) {
     .map(([line, n]) => `line ${n}: ${line.trim()}: use \`apt-get <what> -o Acquire::http::AllowRedirect=false …\``);
 }
 
+/** The stages on a base whose own GnuPG is old (CVE-2025-68973) that fetch their first package lists over http. */
+export function aptOverHttp(text) {
+  return text.replace(/^\s*#.*\n/gm, "").replace(/\\\n/g, " ").split(/^(?=FROM )/m)
+    .filter((stage) => /^FROM (--\S+ )?(mcr\.microsoft\.com\/playwright|nvidia\/cuda):/.test(stage) && /\bapt-get update\b/.test(stage))
+    .filter((stage) => !/\bsed -i 's\|http:\/\/\|https:\/\/\|' \/etc\/apt\/sources\.list/.test(stage.slice(0, stage.search(/\bapt-get update\b/))))
+    .map((stage) => `${stage.split("\n")[0]}: take the package lists over https: sed -i 's|http://|https://|' /etc/apt/sources.list… before the first \`apt-get update\``);
+}
+
 /** A lock kept beside another folder's package.json must still name what that package.json asks for. */
 export function lockOf(manifest, lock) {
   const [want, have] = [JSON.parse(manifest), JSON.parse(lock).packages?.[""] ?? {}];
@@ -71,7 +79,7 @@ export function check(root) {
     if (read !== looseInstalls) locks++;
     const text = readFileSync(join(root, f), "utf8");
     wrong.push(...read(text).map((w) => `${f}: ${w}`));
-    if (name.startsWith("Dockerfile")) wrong.push(...aptRedirects(text).map((w) => `${f}: ${w}`));
+    if (name.startsWith("Dockerfile")) wrong.push(...[...aptRedirects(text), ...aptOverHttp(text)].map((w) => `${f}: ${w}`));
     if (APART[f]) wrong.push(...lockOf(readFileSync(join(root, APART[f]), "utf8"), text).map((w) => `${f}: ${w}`));
   }
   return { locks, wrong };

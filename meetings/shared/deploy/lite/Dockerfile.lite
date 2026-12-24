@@ -88,7 +88,9 @@ ARG VALKEY_VERSION=8.1.13
 # not just the version. `sha256sum -c` fails LOUD on any mismatch — a tampered or drifted tarball stops
 # the build rather than baking silently. Update this hash in lockstep whenever VALKEY_VERSION changes.
 ARG VALKEY_SHA256=a7209703940c745f2b687c41d6f0b902e07037da2ba32093e9c5f29fa1fb9ccc
-RUN apt-get update -o Acquire::http::AllowRedirect=false && apt-get install -o Acquire::http::AllowRedirect=false -y --no-install-recommends \
+# The base's own apt and GnuPG read the first package lists, so these come over https.
+RUN sed -i 's|http://|https://|' /etc/apt/sources.list.d/ubuntu.sources \
+ && apt-get update -o Acquire::http::AllowRedirect=false && apt-get install -o Acquire::http::AllowRedirect=false -y --no-install-recommends \
       build-essential ca-certificates curl \
  && rm -rf /var/lib/apt/lists/*
 RUN curl -fsSL "https://github.com/valkey-io/valkey/archive/refs/tags/${VALKEY_VERSION}.tar.gz" -o /tmp/valkey.tar.gz \
@@ -116,7 +118,9 @@ ENV DEBIAN_FRONTEND=noninteractive
 # the build cache. ADD keys the cache on the security pocket's index, so the layer is rebuilt whenever
 # Ubuntu publishes a security update.
 ADD https://security.ubuntu.com/ubuntu/dists/noble-security/InRelease /var/lib/apt/noble-security.InRelease
-RUN apt-get update -o Acquire::http::AllowRedirect=false && apt-get upgrade -o Acquire::http::AllowRedirect=false -y --no-install-recommends && apt-get install -o Acquire::http::AllowRedirect=false -y --no-install-recommends \
+# The base's own apt and GnuPG read the first package lists, so these come over https.
+RUN sed -i 's|http://|https://|' /etc/apt/sources.list.d/ubuntu.sources \
+ && apt-get update -o Acquire::http::AllowRedirect=false && apt-get upgrade -o Acquire::http::AllowRedirect=false -y --no-install-recommends && apt-get install -o Acquire::http::AllowRedirect=false -y --no-install-recommends \
       python3 python3-pip python3-venv python3-dev build-essential \
       supervisor postgresql-client \
       xvfb fluxbox \
