@@ -302,7 +302,7 @@ How many abilities each area has. The full list, with settings and guides, is on
 
 | Area | Works | Experimental |
 |---|---|---|
-| Meeting platforms | 13 | 6 |
+| Meeting platforms | 13 | 7 |
 | The meeting bot | 19 | 6 |
 | Recording | 9 | 3 |
 | Transcription | 19 | 0 |

@@ -9,7 +9,7 @@ const root = join(__dirname, "..");
 
 describe("the icon of a platform", () => {
   it.each([
-    ["google_meet", "Google Meet"], ["teams", "Microsoft Teams"], ["zoom", "Zoom"], ["voice_note", "voice_note"],
+    ["google_meet", "Google Meet"], ["teams", "Microsoft Teams"], ["zoom", "Zoom"], ["voice_note", "Voice note"], ["other", "other"],
   ])("of %s is drawn and named %s", (platform, name) => {
     const drawn = renderToStaticMarkup(createElement(PlatformIcon, { platform }));
     expect(drawn).toMatch(/^<svg/);

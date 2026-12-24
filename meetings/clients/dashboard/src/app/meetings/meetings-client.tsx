@@ -25,7 +25,7 @@ import { getWebappUrl } from "@/lib/docs/webapp-url";
 import { Input } from "@/components/ui/input";
 import { cn, parseUTCTimestamp } from "@/lib/utils";
 import { usePendingMeeting } from "@/hooks/use-pending-meeting";
-import type { InitialMeetingsPage } from "@/lib/meeting-list";
+import { meetingTitle, type InitialMeetingsPage } from "@/lib/meeting-list";
 
 function StatusDot({ status }: { status: string }) {
   return (
@@ -330,7 +330,7 @@ export default function MeetingsClient({ initialPage }: MeetingsClientProps) {
 function MeetingRow({ meeting }: { meeting: Meeting }) {
   const router = useRouter();
   const statusConfig = getDetailedStatus(meeting.status, meeting.data);
-  const displayTitle = meeting.data?.name || meeting.data?.title || meeting.platform_specific_id;
+  const displayTitle = meetingTitle(meeting);
   const participants = meeting.data?.participants || [];
 
   return (

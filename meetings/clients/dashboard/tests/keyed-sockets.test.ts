@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const ID = "0123456789abcdef0123456789abcdef";
 const SOCKET = `/bot-accounts/sessions/${ID}/vnc`;
+const NOTE = "/voice-notes/vn-0123456789ab/stream";
 const OWN = "https://dashboard.example.com";
 const savedEnv = { ...process.env };
 const logged = vi.fn();
@@ -45,7 +46,7 @@ function expectRefused(res: Response) {
   expect(JSON.stringify([...res.headers])).not.toContain("key-of-");
 }
 
-describe("the live view's socket", () => {
+describe.each([["the live view's socket", SOCKET], ["a voice note's socket", NOTE]])("%s", (_name, SOCKET) => {
   it("goes to the gateway with the key of the person whose session it is", async () => {
     const res = await open(SOCKET);
     expect(target(res)).toBe(`http://gateway.test${SOCKET}`);
@@ -93,6 +94,12 @@ describe("the live view's socket", () => {
     `/bot-accounts/sessions/${ID.toUpperCase()}/vnc`,
     `/BOT-ACCOUNTS/sessions/${ID}/vnc`,
     `/%62ot-accounts/sessions/${ID}/vnc`,
+    "/voice-notes",
+    "/voice-notes/recorder",
+    "/voice-notes/vn-0123456789ab",
+    "/voice-notes/vn-0123456789ab/stream/more",
+    "/voice-notes/vn-0123456789AB/stream",
+    "/Voice-notes/vn-0123456789ab/stream",
   ])("is the only one under its address: %s", async (path) => {
     expectRefused(await open(path));
   });
