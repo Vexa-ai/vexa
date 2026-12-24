@@ -41,6 +41,10 @@ def test_the_edges_own_access_line_has_no_room_in_it():
 
     with TestClient(server).websocket_connect("/jitsi-bridge/office/stream?room=weekly", headers=BEARER) as ws:
         ws.receive_json()
+        ws.send_text('{"type": "stop"}')
+        ws.receive_json()
+        with pytest.raises(WebSocketDisconnect):  # read to its end: leaving earlier cancels the relay at work
+            ws.receive_json()
     assert lines == [b""]
 
 
