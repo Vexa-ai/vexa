@@ -15,12 +15,12 @@ export async function POST() {
   try {
     const current = await getUserWebhook();
     const newSecret = generateWebhookSecret();
-    await putUserWebhook({
+    const saved = await putUserWebhook({
       webhook_url: current.webhook_url || "",
       webhook_secret: newSecret,
       ...(current.webhook_events ? { webhook_events: current.webhook_events } : {}),
     });
-    return NextResponse.json({ signing_secret: newSecret });
+    return NextResponse.json({ signing_secret: newSecret, signing_secret_masked: saved.webhook_secret });
   } catch (error) {
     if (error instanceof UserWebhookError) {
       return NextResponse.json({ error: error.message }, { status: error.status });

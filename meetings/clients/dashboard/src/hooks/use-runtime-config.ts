@@ -14,6 +14,7 @@ interface RuntimeConfig {
   authToken?: string | null;
   hostedMode?: boolean;
   webappUrl?: string;
+  canTranscribe?: boolean;
   canRetranscribe?: boolean;
   botAccounts?: boolean;
 }

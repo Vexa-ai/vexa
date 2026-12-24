@@ -55,12 +55,13 @@ import { AIChatPanel } from "@/components/ai";
 import { useMeetingsStore } from "@/stores/meetings-store";
 import { useAuthStore } from "@/stores/auth-store";
 import { useLiveTranscripts } from "@/hooks/use-live-transcripts";
-import { PLATFORM_CONFIG, getDetailedStatus } from "@/types/vexa";
-import type { MeetingStatus, Meeting, RecordingData } from "@/types/vexa";
+import { PLATFORM_CONFIG, getDetailedStatus, needsHelp } from "@/types/vexa";
+import type { MeetingStatus, Meeting, Platform, RecordingData } from "@/types/vexa";
 import { StatusHistory } from "@/components/meetings/status-history";
 import { cn, parseUTCTimestamp } from "@/lib/utils";
 import { vexaAPI } from "@/lib/api";
 import { withBasePath } from "@/lib/base-path";
+import { audioDownloads } from "@/lib/audio-download";
 import { toast } from "sonner";
 import { LanguagePicker } from "@/components/language-picker";
 import { WHISPER_LANGUAGE_CODES, getLanguageDisplayName } from "@/lib/languages";
@@ -395,7 +396,7 @@ export default function MeetingDetailPage() {
   // Handle meeting status change from WebSocket
   const handleStatusChange = useCallback((status: MeetingStatus) => {
     // Refetch when status changes so we get latest data and post-meeting artifacts.
-    if (status === "active" || status === "needs_human_help" || status === "stopping" || status === "completed" || status === "failed") {
+    if (status === "active" || needsHelp(status) || status === "stopping" || status === "completed" || status === "failed") {
       fetchMeeting(meetingId);
     }
     if (
@@ -618,7 +619,7 @@ export default function MeetingDetailPage() {
   const isBrowserSession = currentMeeting?.platform === "browser_session" || currentMeeting?.data?.mode === "browser_session";
   const shouldUseWebSocket =
     !isBrowserSession &&
-    (currentMeeting?.status === "active" || isEarlyState || isStoppingState);
+    (currentMeeting?.status === "active" || needsHelp(currentMeeting?.status) || isEarlyState || isStoppingState);
   
   const {
     isConnecting: wsConnecting,
@@ -1136,21 +1137,20 @@ export default function MeetingDetailPage() {
                     <ClipboardCopy className="h-4 w-4 mr-2" />
                     Copy to clipboard
                   </DropdownMenuItem>
-                  {hasRecordingAudio && (
+                  {audioDownloads(recordingFragments, String(currentMeeting?.data?.name || currentMeeting?.data?.title || "recording")).map((item) => (
                     <DropdownMenuItem
+                      key={item.href}
                       onClick={() => {
-                        if (recordingFragments.length > 0) {
-                          const link = document.createElement("a");
-                          link.href = recordingFragments[0].src;
-                          link.download = `${currentMeeting?.data?.name || currentMeeting?.data?.title || "recording"}.webm`;
-                          link.click();
-                        }
+                        const link = document.createElement("a");
+                        link.href = item.href;
+                        link.download = item.filename;
+                        link.click();
                       }}
                     >
                       <Download className="h-4 w-4 mr-2" />
-                      Download audio
+                      {item.label}
                     </DropdownMenuItem>
-                  )}
+                  ))}
                 </DropdownMenuContent>
               </DropdownMenu>
               <DocsLink href="/docs/cookbook/share-transcript-url" />
@@ -1458,21 +1458,20 @@ export default function MeetingDetailPage() {
                       <ClipboardCopy className="h-4 w-4 mr-2" />
                       Copy to clipboard
                     </DropdownMenuItem>
-                    {hasRecordingAudio && (
+                    {audioDownloads(recordingFragments, String(currentMeeting?.data?.name || currentMeeting?.data?.title || "recording")).map((item) => (
                       <DropdownMenuItem
+                        key={item.href}
                         onClick={() => {
-                          if (recordingFragments.length > 0) {
-                            const link = document.createElement("a");
-                            link.href = recordingFragments[0].src;
-                            link.download = `${currentMeeting?.data?.name || currentMeeting?.data?.title || "recording"}.webm`;
-                            link.click();
-                          }
+                          const link = document.createElement("a");
+                          link.href = item.href;
+                          link.download = item.filename;
+                          link.click();
                         }}
                       >
                         <Download className="h-4 w-4 mr-2" />
-                        Download audio
+                        {item.label}
                       </DropdownMenuItem>
-                    )}
+                    ))}
                 </DropdownMenuContent>
               </DropdownMenu>
               <DocsLink href="/docs/cookbook/share-transcript-url" />
@@ -1561,9 +1560,9 @@ export default function MeetingDetailPage() {
         </div>
       )}
 
-      {/* Collapsible AI Prompt Section - Mobile Only */}
+      {/* Collapsible AI Prompt Section, opened from the export menu on any screen */}
       {isChatgptPromptExpanded && (
-        <div className="lg:hidden sticky top-0 z-50 bg-card text-card-foreground rounded-lg border shadow-sm overflow-hidden animate-in slide-in-from-top-2 duration-200">
+        <div className="sticky top-0 z-50 bg-card text-card-foreground rounded-lg border shadow-sm overflow-hidden animate-in slide-in-from-top-2 duration-200">
           <div className="p-3 space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium">AI Prompt</span>
@@ -1624,7 +1623,7 @@ export default function MeetingDetailPage() {
           )}
 
           {/* Show escalation banner when bot needs human help */}
-          {currentMeeting.status === "needs_human_help" && (
+          {needsHelp(currentMeeting.status) && (
             <Card className="border-orange-500/50 bg-orange-500/5">
               <CardContent className="pt-6 pb-6">
                 <div className="flex flex-col items-center text-center">
@@ -1714,6 +1713,11 @@ export default function MeetingDetailPage() {
               playbackAbsoluteTime={playbackAbsoluteTime}
               isPlaybackActive={isPlaybackActive}
               onSegmentClick={canUseSegmentPlayback ? handleSegmentClick : undefined}
+              canTranscribe={
+                runtimeConfig?.canTranscribe === true &&
+                (currentMeeting.status === "completed" || currentMeeting.status === "failed") &&
+                hasRecordingAudio
+              }
               canRetranscribe={
                 runtimeConfig?.canRetranscribe === true &&
                 (currentMeeting.status === "completed" || currentMeeting.status === "failed") &&
@@ -2067,7 +2071,7 @@ function MeetingDetailSkeleton() {
   );
 }
 
-function TtsSpeakCard({ platform, nativeId }: { platform: string; nativeId: string }) {
+function TtsSpeakCard({ platform, nativeId }: { platform: Platform; nativeId: string }) {
   const [text, setText] = useState("");
   const [isSpeaking, setIsSpeaking] = useState(false);
   const speakTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -2080,12 +2084,7 @@ function TtsSpeakCard({ platform, nativeId }: { platform: string; nativeId: stri
     if (speakTimeoutRef.current) clearTimeout(speakTimeoutRef.current);
     speakTimeoutRef.current = setTimeout(() => setIsSpeaking(false), estimatedMs);
     try {
-      const response = await fetch(`/api/vexa/bots/${platform}/${nativeId}/speak`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: text.trim(), voice: "alloy" }),
-      });
-      if (!response.ok) throw new Error(await response.text());
+      await vexaAPI.speak(platform, nativeId, text.trim(), "alloy");
       setText("");
     } catch (error) {
       toast.error("Speak failed: " + (error as Error).message);
@@ -2096,8 +2095,11 @@ function TtsSpeakCard({ platform, nativeId }: { platform: string; nativeId: stri
 
   async function handleStop() {
     try {
-      await fetch(`/api/vexa/bots/${platform}/${nativeId}/speak`, { method: "DELETE" });
-    } catch {}
+      await vexaAPI.stopSpeaking(platform, nativeId);
+    } catch (error) {
+      toast.error("Stop failed: " + (error as Error).message);
+      return;
+    }
     setIsSpeaking(false);
     if (speakTimeoutRef.current) clearTimeout(speakTimeoutRef.current);
   }

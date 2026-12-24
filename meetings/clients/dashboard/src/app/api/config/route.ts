@@ -81,6 +81,7 @@ export async function GET(request: NextRequest) {
     defaultBotName,
     hostedMode,
     webappUrl,
+    canTranscribe: featureOn("recording_transcribe", process.env.VEXA_FEATURES),
     // meeting-api serves a second transcription only with both on.
     canRetranscribe: ["recording_transcribe", "recording_retranscribe"].every((name) =>
       featureOn(name, process.env.VEXA_FEATURES)

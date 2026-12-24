@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy } from "lucide-react";
-import type { MeetingStatus } from "@/types/vexa";
+import { botIsLive, type MeetingStatus } from "@/types/vexa";
 import { useRuntimeConfig } from "@/hooks/use-runtime-config";
 
 const PLACEHOLDER_API_URL = "https://your-api-address";
@@ -81,8 +81,8 @@ function buildEvents(
 
   const currentStep = STATUS_ORDER[status] ?? -1;
 
-  // 1. Connection
-  if (wsConnected || wsConnecting || currentStep >= 0) {
+  // 1. Connection: only while this page's own socket is open or opening
+  if (wsConnected || wsConnecting) {
     events.push({
       direction: "out",
       type: "connect",
@@ -92,7 +92,7 @@ function buildEvents(
   }
 
   // 2. Subscribe
-  if (wsConnected || currentStep >= 0) {
+  if (wsConnected) {
     events.push({
       direction: "out",
       type: "subscribe",
@@ -316,7 +316,7 @@ export function WsEventLog({
     }
   }, [events.length]);
 
-  const isLive = status === "requested" || status === "joining" || status === "awaiting_admission" || status === "active";
+  const isLive = botIsLive(status);
 
   return (
     <div className="rounded-[16px] border border-border overflow-hidden shadow-lg bg-[#111111]">
@@ -328,7 +328,7 @@ export function WsEventLog({
           <span className="w-[11px] h-[11px] rounded-full bg-[#28c840]" />
         </div>
         <span className="text-[11px] text-gray-500 font-mono">
-          WebSocket · {api.host}/ws
+          Example events · {api.host}/ws
         </span>
         {isLive && (
           <div className="flex items-center gap-1.5">

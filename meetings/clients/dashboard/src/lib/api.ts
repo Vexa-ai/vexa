@@ -298,6 +298,23 @@ export const vexaAPI = {
     }
   },
 
+  // The bot speaks text in the meeting, and stops speaking
+  async speak(platform: Platform, nativeId: string, text: string, voice: string): Promise<void> {
+    const response = await fetch(withBasePath(`/api/vexa/bots/${platform}/${nativeId}/speak`), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, voice }),
+    });
+    // A refusal throws with the server's own reason.
+    if (!response.ok) await handleResponse<unknown>(response);
+  },
+
+  async stopSpeaking(platform: Platform, nativeId: string): Promise<void> {
+    const response = await fetch(withBasePath(`/api/vexa/bots/${platform}/${nativeId}/speak`), { method: "DELETE" });
+    // A refusal throws with the server's own reason.
+    if (!response.ok) await handleResponse<unknown>(response);
+  },
+
   // Chat messages captured by the bot from the meeting chat
   async getChatMessages(
     platform: Platform,

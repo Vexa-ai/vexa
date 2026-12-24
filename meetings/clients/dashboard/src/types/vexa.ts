@@ -10,6 +10,8 @@ export type MeetingStatus =
   | "joining"
   | "awaiting_admission"
   | "active"
+  | "needs_help"
+  /** The name older rows still carry for needs_help. */
   | "needs_human_help"
   | "stopping"
   | "completed"
@@ -343,6 +345,7 @@ export const MEETING_STATUS_CONFIG: Record<MeetingStatus, { label: string; color
   joining: { label: "Joining", color: "text-blue-600 dark:text-blue-400", bgColor: "bg-blue-100 dark:bg-blue-950/50" },
   awaiting_admission: { label: "Waiting", color: "text-amber-600 dark:text-amber-400", bgColor: "bg-amber-100 dark:bg-amber-950/50" },
   active: { label: "Active", color: "text-green-600 dark:text-green-400", bgColor: "bg-green-100 dark:bg-green-950/50" },
+  needs_help: { label: "Needs Help", color: "text-orange-600 dark:text-orange-400", bgColor: "bg-orange-100 dark:bg-orange-950/50" },
   needs_human_help: { label: "Needs Help", color: "text-orange-600 dark:text-orange-400", bgColor: "bg-orange-100 dark:bg-orange-950/50" },
   stopping: { label: "Stopping", color: "text-slate-600 dark:text-slate-400", bgColor: "bg-slate-100 dark:bg-slate-900/50" },
   completed: { label: "Completed", color: "text-green-600 dark:text-green-400", bgColor: "bg-green-100 dark:bg-green-950/50" },
@@ -355,6 +358,16 @@ export interface DetailedStatusInfo {
   color: string;
   bgColor: string;
   description?: string;
+}
+
+/** A bot blocked in the meeting that waits for a person: needs_help, or the name older rows still carry. */
+export function needsHelp(status: string | null | undefined): boolean {
+  return status === "needs_help" || status === "needs_human_help";
+}
+
+/** A bot that is in the meeting or on its way in, and can be stopped. */
+export function botIsLive(status: string | null | undefined): boolean {
+  return status === "requested" || status === "joining" || status === "awaiting_admission" || status === "active" || needsHelp(status);
 }
 
 export function getDetailedStatus(status: MeetingStatus, data?: MeetingData): DetailedStatusInfo {
@@ -436,7 +449,7 @@ export function getDetailedStatus(status: MeetingStatus, data?: MeetingData): De
   }
 
   // For escalated meetings
-  if (status === "needs_human_help") {
+  if (needsHelp(status)) {
     return {
       label: "Needs Help",
       color: "text-orange-600 dark:text-orange-400",

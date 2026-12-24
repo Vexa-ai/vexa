@@ -5,7 +5,6 @@ import {
   UserWebhookError,
   generateWebhookSecret,
   getUserWebhook,
-  maskWebhookSecret,
   putUserWebhook,
   type UserWebhookUpdate,
 } from "@/lib/user-webhook";
@@ -51,18 +50,14 @@ export async function PUT(request: NextRequest) {
       body.events || current.webhook_events || DEFAULT_WEBHOOK_EVENTS;
 
     const update: UserWebhookUpdate = { webhook_url: endpointUrl, webhook_events: events };
-    let maskedSecret = current.webhook_secret_set ? current.webhook_secret : null;
     const newSecret = signingSecret || (!current.webhook_secret_set && endpointUrl ? generateWebhookSecret() : "");
-    if (newSecret) {
-      update.webhook_secret = newSecret;
-      maskedSecret = maskWebhookSecret(newSecret);
-    }
+    if (newSecret) update.webhook_secret = newSecret;
 
-    await putUserWebhook(update);
+    const saved = await putUserWebhook(update);
 
     return NextResponse.json({
       endpoint_url: endpointUrl,
-      signing_secret_masked: maskedSecret,
+      signing_secret_masked: saved.webhook_secret_set ? saved.webhook_secret : null,
       events,
     });
   } catch (error) {
