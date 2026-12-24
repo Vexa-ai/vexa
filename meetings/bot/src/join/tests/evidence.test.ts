@@ -249,6 +249,14 @@ check(
   });
   check('its evidence block says the caller\'s, not the host\'s', block?.attribution === 'user_action', JSON.stringify(block));
 }
+{
+  // Teams showed its own "Connection failed" a few seconds into the waiting room.
+  const block = buildJoinEvidence('error', 'awaiting_admission', {
+    detail: 'teams_join_failed: Teams showed that the join failed', reachedLobby: true, timeInLobbyMs: 5_000, lobbyBudgetMs: 600_000,
+  });
+  check('Teams\' own failed join is no host\'s refusal in the evidence',
+    block?.reason === 'unknown' && block?.attribution === 'unknown', JSON.stringify(block));
+}
 check(
   'a refused Meet knock classifies as a rejection, whatever the timing',
   classifyJoinFailure('rejected', { detail: 'google_meet_join_refused: Google Meet refused the join on 3 of 3 knocks', reachedLobby: false }) === 'awaiting_admission_rejected',

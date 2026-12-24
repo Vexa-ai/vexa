@@ -46,24 +46,28 @@ export const teamsRejectionIndicators: string[] = [
   'text=Request denied',
   'text="Admission denied"',
   'text=Admission denied',
-  'text="Unable to join"',
-  'text=Unable to join',
-  'text="Connection failed"',
-  'text=Connection failed',
-  'text="Join failed"',
-  'text=Join failed',
 
   // Rejection dialog elements
   '[role="dialog"]:has-text("denied")',
   '[role="alertdialog"]:has-text("denied")',
-  '[role="dialog"]:has-text("failed")',
-  '[role="alertdialog"]:has-text("failed")',
 
   // Rejection button patterns that indicate failure/retry scenarios
   // NOTE: Be very specific here — broad selectors like button:has-text("OK"),
   // button[data-tid*="retry"], or [class*="error"] cause false positives on
   // Teams pre-join/lobby screens. Only include text-based denied indicators.
   'button[aria-label*="denied"]'
+];
+
+// Teams' own failed join (a network or service fault): no host said no, so the join may be tried again.
+export const teamsJoinFailureIndicators: string[] = [
+  'text="Unable to join"',
+  'text=Unable to join',
+  'text="Connection failed"',
+  'text=Connection failed',
+  'text="Join failed"',
+  'text=Join failed',
+  '[role="dialog"]:has-text("failed")',
+  '[role="alertdialog"]:has-text("failed")',
 ];
 
 // Teams removal/error state indicators

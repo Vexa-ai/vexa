@@ -170,6 +170,10 @@ const PLATFORM_POLICY_MARKERS = [
  *  launch did not give). No host decided it. */
 const USER_ACTION_MARKERS = ['passcode_required'];
 
+/** Markers that identify the platform's own failed join (@vexa/join: Teams showed "Connection failed" or the like).
+ *  Nobody refused, and when it came says nothing of who did: what failed is not known. */
+const PLATFORM_JOIN_FAILED_MARKERS = ['teams_join_failed'];
+
 /** Markers that identify a meeting that does not admit a guest from a browser at all (@vexa/join
  *  GOOGLE_GUEST_BLOCKED): Meet's own answer to every knock, on the meeting's own setting. */
 const GUEST_BLOCKED_MARKERS = ['cannot resolve this meeting due to the client'];
@@ -252,6 +256,8 @@ export function classifyJoinFailure(
     // The join layer's own typed verdict that the page was not in English: every reading it made
     // on that page (a timeout, a "rejection") is untrusted, so this outranks the outcome.
     if (matches(detail, [UI_LOCALE_MISMATCH_MARKER])) return 'ui_locale_mismatch';
+    // The platform said its own join failed: no timing below can make that a host's refusal.
+    if (matches(detail, PLATFORM_JOIN_FAILED_MARKERS)) return 'unknown';
 
     // Refused before any host was asked, and no knock can pass: the platform's refusal, never a host's.
     if (outcome === 'rejected' && matches(detail, GUEST_BLOCKED_MARKERS)) return 'platform_join_refused';

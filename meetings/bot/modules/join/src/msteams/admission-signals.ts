@@ -1,38 +1,45 @@
 /**
- * The four things the page can say about admission, each read once: a Leave button (in), the
- * lobby text (waiting), the pre-join "Join now" button (not through yet), a denial (refused).
+ * The things the page can say about admission, each read once: a Leave button (in), the lobby
+ * text (waiting), the pre-join "Join now" button (not through yet), a denial (refused), and
+ * Teams' own failed join.
  *
  * These only read the page. They send nothing to the host and decide nothing; admission.ts
  * turns them into a verdict.
  */
 import { Page } from "playwright";
 import { log } from "../_host";
+import { type AdmissionOutcome } from "../shared/admission";
 import {
-  teamsRejectionIndicators, teamsInitialAdmissionIndicators, teamsLobbyTextSelector,
+  teamsRejectionIndicators, teamsJoinFailureIndicators, teamsInitialAdmissionIndicators, teamsLobbyTextSelector,
   teamsJoinButtonSelectors,
 } from "./selectors";
 
-// Function to check if bot has been rejected from the meeting
-export async function checkForTeamsRejection(page: Page): Promise<boolean> {
-  try {
-    // Check for rejection indicators
-    for (const selector of teamsRejectionIndicators) {
-      try {
-        const element = await page.locator(selector).first();
-        if (await element.isVisible()) {
-          log(`🚨 Teams admission rejection detected: Found rejection indicator "${selector}"`);
-          return true;
-        }
-      } catch (e) {
-        // Continue checking other selectors
-        continue;
-      }
-    }
-    return false;
-  } catch (error: any) {
-    log(`Error checking for Teams rejection: ${error.message}`);
-    return false;
+/** The first of `selectors` on screen, or null. A selector that cannot be read counts as absent. */
+async function firstShown(page: Page, selectors: string[]): Promise<string | null> {
+  for (const selector of selectors) {
+    try {
+      if (await page.locator(selector).first().isVisible()) return selector;
+    } catch { /* the next one */ }
   }
+  return null;
+}
+
+/**
+ * Whether the page refuses the bot: 'denial' when the host said no, 'join_failure' when Teams itself says the
+ * join failed, null when neither shows.
+ */
+export async function checkForTeamsRejection(page: Page): Promise<Extract<AdmissionOutcome, "denial" | "join_failure"> | null> {
+  const denied = await firstShown(page, teamsRejectionIndicators);
+  if (denied) {
+    log(`🚨 Teams admission rejection detected: Found rejection indicator "${denied}"`);
+    return "denial";
+  }
+  const failed = await firstShown(page, teamsJoinFailureIndicators);
+  if (failed) {
+    log(`Teams join failure detected: Found failure indicator "${failed}"`);
+    return "join_failure";
+  }
+  return null;
 }
 
 // Helper function to check for any visible and enabled Leave button

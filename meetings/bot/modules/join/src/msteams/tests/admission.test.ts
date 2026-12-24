@@ -88,6 +88,19 @@ async function main() {
       got === "AdmissionError:denial", got);
   }
 
+  console.log("\n=== Teams says the join failed → a join failure, not the host's refusal ===");
+  for (const shown of ["Connection failed", "Unable to join", "Join failed"]) {
+    resetEscalation();
+    let polls = 0;
+    const page = makePage((sel) => {
+      const ended = polls > 6;
+      if (textMatches(sel, LOBBY)) { polls++; return !ended; }
+      return ended && textMatches(sel, shown);
+    });
+    const got = await outcomeOf(waitForTeamsMeetingAdmission(page, 60_000, cfg));
+    check(`"${shown}" → AdmissionError('join_failure'), which may be tried again`, got === "AdmissionError:join_failure", got);
+  }
+
   console.log("\n=== lobby forever → typed TRANSIENT lobby_timeout ===");
   {
     resetEscalation();
