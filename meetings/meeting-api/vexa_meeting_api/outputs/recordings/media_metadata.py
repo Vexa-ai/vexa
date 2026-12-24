@@ -18,6 +18,13 @@ from vexa_meeting_api.outputs.recordings.errors import MediaMetadataFault
 REMUX_TIMEOUT_S = 120
 PROBE_TIMEOUT_S = 30
 
+#: The first bytes of every WebM file (the EBML header).
+WEBM_MAGIC = b"\x1a\x45\xdf\xa3"
+#: A recording is read as WebM, from a local file.
+_READ_WEBM = ["-protocol_whitelist", "file", "-format_whitelist", "matroska", "-f", "matroska"]
+#: The list of a recording's parts, each of them WebM.
+_READ_LIST = ["-protocol_whitelist", "file", "-format_whitelist", "concat,matroska", "-f", "concat", "-safe", "0"]
+
 
 def _fault(source: str, kind: str) -> MediaMetadataFault:
     log_event("recording_metadata_fault", audience="operator", level="warning",
@@ -40,11 +47,10 @@ def seekable_webm(data: bytes) -> tuple[bytes, float]:
     with tempfile.TemporaryDirectory(prefix="vexa-media-") as directory:
         source, target = Path(directory) / "source.webm", Path(directory) / "master.webm"
         source.write_bytes(data)
-        # Restrict protocols: a recording is local media, never a network playlist.
-        _run("ffmpeg", ["ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file,pipe",
+        _run("ffmpeg", ["ffmpeg", "-nostdin", "-v", "error", *_READ_WEBM,
                         "-i", str(source), "-map", "0", "-c", "copy", "-y", str(target)],
              timeout=REMUX_TIMEOUT_S, stdout=subprocess.DEVNULL)
-        probe = _run("ffprobe", ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+        probe = _run("ffprobe", ["ffprobe", "-v", "error", *_READ_WEBM, "-show_entries", "format=duration",
                                  "-of", "json", str(target)], timeout=PROBE_TIMEOUT_S, stdout=subprocess.PIPE)
         try:
             duration = float(json.loads(probe.stdout)["format"]["duration"])
@@ -66,8 +72,8 @@ def _silence(target: Path, seconds: float, channels: int) -> None:
 
 
 def _channels(source: Path) -> int:
-    probe = _run("ffprobe", ["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries",
-                             "stream=channels", "-of", "json", str(source)],
+    probe = _run("ffprobe", ["ffprobe", "-v", "error", *_READ_WEBM, "-select_streams", "a:0",
+                             "-show_entries", "stream=channels", "-of", "json", str(source)],
                  timeout=PROBE_TIMEOUT_S, stdout=subprocess.PIPE)
     try:
         return int(json.loads(probe.stdout)["streams"][0]["channels"])
@@ -82,15 +88,17 @@ def join_webm_parts(parts: list) -> tuple[bytes, float, list]:
     its offset is where it belongs in the recording. The time between two parts becomes silence, so a
     position in the result is a position in the meeting. Nothing recorded is re-encoded.
 
-    Returns ``(bytes, duration, unreadable)``. A part ffmpeg cannot read is left out rather than
-    losing the rest, and described in ``unreadable`` in the shape of a recording's ``gaps``; when no
-    part can be read, the fault is raised.
+    Returns ``(bytes, duration, unreadable)``. A part that is not WebM, or that ffmpeg cannot read,
+    is left out rather than losing the rest, and described in ``unreadable`` in the shape of a
+    recording's ``gaps``; when no part can be read, the fault is raised.
     """
     with tempfile.TemporaryDirectory(prefix="vexa-media-") as directory:
         root = Path(directory)
         pieces, unreadable, cursor, channels, fault = [], [], 0.0, None, None
         for index, (data, offset) in enumerate(parts):
             try:
+                if not data.startswith(WEBM_MAGIC):
+                    raise _fault("ffmpeg", "failed")
                 body, duration = seekable_webm(data)
             except MediaMetadataFault as e:
                 if e.kind not in ("failed", "invalid_duration"):
@@ -115,8 +123,8 @@ def join_webm_parts(parts: list) -> tuple[bytes, float, list]:
         listing = root / "parts.txt"
         listing.write_text("".join(f"file '{piece.name}'\n" for piece in pieces))
         joined = root / "joined.webm"
-        _run("ffmpeg", ["ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file,pipe",
-                        "-f", "concat", "-safe", "0", "-i", str(listing), "-map", "0:a", "-c", "copy",
+        _run("ffmpeg", ["ffmpeg", "-nostdin", "-v", "error", *_READ_LIST,
+                        "-i", str(listing), "-map", "0:a", "-c", "copy",
                         "-y", str(joined)], timeout=REMUX_TIMEOUT_S, stdout=subprocess.DEVNULL)
         body, duration = seekable_webm(joined.read_bytes())
         return body, duration, unreadable

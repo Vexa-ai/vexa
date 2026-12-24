@@ -9,7 +9,7 @@ from vexa_meeting_api.outputs.recordings.record import mark_gaps, now_iso
 from vexa_meeting_api.outputs.recordings.codec import build_recording_master
 from vexa_meeting_api.outputs.recordings.errors import MeetingErased
 from vexa_meeting_api.outputs.recordings.media import RECORDING_MEDIA_TYPES, content_type_of
-from vexa_meeting_api.outputs.recordings.media_metadata import join_webm_parts, seekable_webm
+from vexa_meeting_api.outputs.recordings.media_metadata import WEBM_MAGIC, join_webm_parts, seekable_webm
 from vexa_meeting_api.outputs.recordings.ports import RecordingRepo, Storage
 from vexa_meeting_api.outputs.recordings.storage_keys import master_storage_key
 
@@ -163,7 +163,7 @@ async def finalize_master(
                 master_bytes = build_recording_master(chunks, media_format)
         else:
             master_bytes = await storage.get(master_key)
-        if not normalized and media_format == "webm" and master_bytes.startswith(b"\x1a\x45\xdf\xa3"):
+        if not normalized and media_format == "webm" and master_bytes.startswith(WEBM_MAGIC):
             master_bytes, duration = await asyncio.to_thread(seekable_webm, master_bytes)
             normalized = True
         await storage.upload(master_key, master_bytes, content_type=content_type_of(media_format))
