@@ -342,6 +342,9 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> A
 
         participants: list[dict] = []
         for entry in found.get("invited") or []:
+            # An invitee given through the API is stored as its address alone.
+            if isinstance(entry, str):
+                entry = {"email": entry}
             if not isinstance(entry, dict):
                 continue
             email = entry.get("email")

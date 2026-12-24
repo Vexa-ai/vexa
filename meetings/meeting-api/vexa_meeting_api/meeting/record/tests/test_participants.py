@@ -260,4 +260,6 @@ def test_malformed_attendees_do_not_break_the_read():
     client2, store2 = _client()
     store2.seed_meeting(user_id=USER, platform=PLAT, native_meeting_id=NATIVE,
                         data={"attendees": ["alice@example.com", None, 7]})
-    assert client2.get(PATH, headers=H).json()["participants"] == []
+    # An address string is how the API stores an invitee; the junk beside it is dropped.
+    assert client2.get(PATH, headers=H).json()["participants"] == [
+        {"name": None, "email": "alice@example.com", "source": "invite"}]

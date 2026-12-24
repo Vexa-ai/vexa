@@ -80,7 +80,9 @@ def attendees(payload: dict) -> "tuple[Optional[list], Optional[str]]":
     if not isinstance(raw, list) or len(raw) > 100 or not all(isinstance(a, str) and _EMAIL.match(a.strip())
                                                               for a in raw):
         return None, "'attendees' must be a list of email addresses"
-    return [a.strip().lower() for a in dict.fromkeys(raw)], None
+    # Once per address, whatever its case. Kept as address strings: that is the shape the meeting's
+    # data carries out (webhooks among others); its readers take it beside calendar sync's objects.
+    return list(dict.fromkeys(x.strip().lower() for x in raw)), None
 
 
 def _dt(value) -> Optional[datetime]:
