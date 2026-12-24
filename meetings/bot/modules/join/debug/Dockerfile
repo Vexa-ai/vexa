@@ -15,8 +15,10 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 # The base image already ships the browsers at /ms-playwright — don't let
 # npm's postinstall re-download them (saved several minutes).
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
-COPY package.json package-lock.json* tsconfig.json ./
-RUN --mount=type=cache,target=/root/.npm npm install --no-audit --no-fund
+# The workspace locks this package with pnpm; debug/package-lock.json is the same package.json locked for npm:
+#   npm install --package-lock-only --ignore-scripts   (beside a copy of package.json)
+COPY package.json tsconfig.json debug/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 COPY src ./src
 COPY debug ./debug
 

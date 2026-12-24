@@ -15,10 +15,10 @@ ENV DEBIAN_FRONTEND=noninteractive \
 
 # `apt-get upgrade` takes Ubuntu's security updates since the base image was made, from Ubuntu's own
 # archive only, so NVIDIA's packages stay as the base pins them.
-RUN apt-get update \
-    && apt-get upgrade -y --no-install-recommends \
+RUN apt-get update -o Acquire::http::AllowRedirect=false \
+    && apt-get upgrade -o Acquire::http::AllowRedirect=false -y --no-install-recommends \
          -o Dir::Etc::sourcelist=/etc/apt/sources.list -o Dir::Etc::sourceparts=/dev/null \
-    && apt-get install -y --no-install-recommends \
+    && apt-get install -o Acquire::http::AllowRedirect=false -y --no-install-recommends \
         python3 python3-pip curl libsndfile1 ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 RUN pip3 install --no-cache-dir uv==0.13.4

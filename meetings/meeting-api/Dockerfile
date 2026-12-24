@@ -22,8 +22,8 @@ FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0
 
 # Finalized WebM duration/cues; stream-copy only, no re-encoding. The same RUN upgrades the base's
 # Debian packages to their current security fixes (apt, libapt-pkg, zlib1g).
-RUN apt-get update && apt-get upgrade -y --no-install-recommends \
- && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
+RUN apt-get update -o Acquire::http::AllowRedirect=false && apt-get upgrade -o Acquire::http::AllowRedirect=false -y --no-install-recommends \
+ && apt-get install -o Acquire::http::AllowRedirect=false -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app \

@@ -28,6 +28,8 @@ const ROOT_BY_DESIGN = {
     "self-built image whose model cache volume existing installs hold as root",
   "meetings/shared/deploy/lite/Dockerfile.lite":
     "one container for the whole stack: supervisord runs as root and starts every child as a distinct non-root uid",
+  "meetings/shared/deploy/lite/Dockerfile.stt":
+    "the speech server as its publisher ships it, whose files root owns; its port is on this machine only",
   "meetings/bot/modules/join/Dockerfile.env":
     "the join debug harness's base environment, never shipped",
   "meetings/bot/modules/join/debug/Dockerfile":

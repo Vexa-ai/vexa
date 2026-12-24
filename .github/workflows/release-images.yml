@@ -601,12 +601,11 @@ jobs:
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0 — version comes from package.json "packageManager"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: 22, cache: pnpm } # pnpm 11.7 requires Node >= 22.13
-      # Tolerate minor lockfile drift, exactly as the image builds do (Dockerfiles install with
-      # --frozen-lockfile=false) — the SBOM must reflect the same tree the images were built from.
+      # From the lock file as it is, as the images do: the SBOM must reflect the tree they were made from.
       # --ignore-scripts: the SBOM reads dependency METADATA (pnpm's licence index + lockfiles),
       # never postinstall artifacts — and postinstalls are where concurrent onnxruntime-node
       # versions race over one /tmp extraction dir and kill the install.
-      - run: pnpm install --frozen-lockfile=false --ignore-scripts
+      - run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Generate SPDX SBOM
         run: node shared/checks/release/sbom.mjs --version "$VERSION" --output "$SBOM_FILE"
       - name: Sanity-check the SBOM (SPDX-2.3, carries the baked model + a populated dep tree)

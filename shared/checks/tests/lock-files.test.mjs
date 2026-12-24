@@ -1,0 +1,49 @@
+import assert from "node:assert/strict";
+import { dirname, join } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { aptRedirects, check, lockOf, looseInstalls, npmLock, pnpmLock, uvLock } from "../tree/lock-files.mjs";
+import { guardTree } from "./test-tree.mjs";
+
+guardTree();
+
+test("every lock file of the tree names its packages by hash, and every install takes it", () => {
+  const { locks, wrong } = check(join(dirname(fileURLToPath(import.meta.url)), "..", "..", ".."));
+  assert.deepEqual(wrong, []);
+  assert.ok(locks >= 20, `only ${locks} lock files were read`);
+});
+
+test("an npm entry from the registry without a sha512 is named; a link, a bundled one and the root are not", () => {
+  const lock = (p) => JSON.stringify({ packages: { "": { name: "x" }, ...p } });
+  assert.equal(npmLock(lock({ "node_modules/a": { version: "1.0.0" } })).length, 1);
+  assert.equal(npmLock(lock({ "node_modules/a": { version: "1.0.0", integrity: "sha1-abc=" } })).length, 1);
+  assert.deepEqual(npmLock(lock({ "node_modules/a": { version: "1.0.0", integrity: "sha512-abc==" }, "node_modules/l": { link: true },
+    "node_modules/a/node_modules/b": { version: "2.0.0", inBundle: true } })), []);
+});
+
+test("the same for pnpm and uv", () => {
+  assert.equal(pnpmLock("  a@1.0.0:\n    resolution: {tarball: https://example.com/a.tgz}\n").length, 1);
+  assert.deepEqual(pnpmLock("  a@1.0.0:\n    resolution: {integrity: sha512-abc==}\n"), []);
+  assert.equal(uvLock('    { url = "https://example.com/a.whl", size = 1 },\n').length, 1);
+  assert.deepEqual(uvLock(`    { url = "https://example.com/a.whl", hash = "sha256:${"a".repeat(64)}", size = 1 },\n`), []);
+});
+
+test("an install that chooses its own versions is named", () => {
+  for (const line of ["RUN npm install --no-audit", "RUN npm i", "RUN pnpm install", "RUN pnpm install --frozen-lockfile=false"])
+    assert.equal(looseInstalls(line).length, 1, line);
+  for (const line of ["RUN npm ci", "RUN pnpm install --frozen-lockfile", "RUN pnpm install --frozen-lockfile --ignore-scripts", "# npm install"])
+    assert.deepEqual(looseInstalls(line), [], line);
+});
+
+test("a lock kept apart from its package.json is held to it", () => {
+  const lock = JSON.stringify({ packages: { "": { dependencies: { a: "^1" } } } });
+  assert.deepEqual(lockOf(JSON.stringify({ dependencies: { a: "^1" } }), lock), []);
+  assert.equal(lockOf(JSON.stringify({ dependencies: { a: "^2" } }), lock).length, 1);
+});
+
+test("an apt call that would follow a redirect is named", () => {
+  const no = "-o Acquire::http::AllowRedirect=false";
+  assert.deepEqual(aptRedirects(`RUN apt-get update ${no} && apt-get install ${no} -y curl && apt-get clean && rm -rf /var/lib/apt/lists/*\n# apt-get update`), []);
+  for (const line of ["RUN apt-get update", `RUN apt-get update ${no} && apt-get install -y curl`, "RUN apt install curl"])
+    assert.equal(aptRedirects(line).length, 1, line);
+});
