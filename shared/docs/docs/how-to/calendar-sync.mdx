@@ -393,9 +393,9 @@ Block lists:
 1. The person's list is stored by admin-api in their identity record (`auto_join_block`) and returned
    on `GET /user/calendar` and on the internal `GET /internal/users/{id}/bot-context`.
 2. The operator's list is `VEXA_AUTO_JOIN_BLOCK`, parsed by meeting-api at start.
-3. Each auto-join sweep (`bot_spawn/auto_join.py`) checks every due meeting against the operator's
+3. Each auto-join sweep (`bots/spawn/auto_join/sweep.py`) checks every due meeting against the operator's
    list first, then, with the bot context it already fetches for the per-person cap, against the
-   person's list (`bot_spawn/auto_join_block.py`). A match stamps the reason on the meeting and spawns
+   person's list (`bots/spawn/auto_join/block_list.py`). A match stamps the reason on the meeting and spawns
    nothing.
 
 Ownership: identity (admin-api) is the only writer of a person's list; the operator's settings live

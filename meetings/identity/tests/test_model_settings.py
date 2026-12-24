@@ -1,5 +1,5 @@
 """Settings → Models (identity side) — /user/models + /user/transcription self-serve, the
-platform_settings internal CRUD, and the resolution edges dispatch/bot_spawn consume.
+platform_settings internal CRUD, and the resolution edges the bot spawn consumes.
 
 Secrets (api_key, transcription token) are masked on every user-facing read and cross in the
 clear ONLY over the X-Internal-Secret edges (`/internal/users/{id}/model-config`, bot-context).
@@ -165,7 +165,7 @@ def test_a_persons_own_endpoint_never_inherits_the_platform_credential(client):
 
 def test_bot_context_carries_effective_transcription(client):
     uid, tok = _user_token(client, email="stt@vexa.ai")
-    # nothing configured → no transcription key at all (bot_spawn keeps its env)
+    # nothing configured → no transcription key at all (the bot spawn keeps its env)
     r = client.get(f"/internal/users/{uid}/bot-context", headers=_internal())
     assert "transcription" not in r.json()
 

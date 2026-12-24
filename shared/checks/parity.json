@@ -1049,7 +1049,7 @@
       "enforced": true,
       "canonical": "meetings/meeting-api/vexa_meeting_api/outputs/transcripts/stream_worker.py — STREAM_NAME",
       "how_to_agree": "rename it in the bot, the collector and the grant in one change",
-      "why": "The bot's Redis user is granted exactly this key (bot_spawn/workload_redis.py). A rename on one side is a NOPERM at runtime or an empty collector, and each side's tests check only themselves.",
+      "why": "The bot's Redis user is granted exactly this key (bots/spawn/workload_redis.py). A rename on one side is a NOPERM at runtime or an empty collector, and each side's tests check only themselves.",
       "sites": [
         {
           "path": "meetings/meeting-api/vexa_meeting_api/outputs/transcripts/stream_worker.py",

@@ -68,7 +68,7 @@ function render() {
     `**Modularity verdict: ${allOk ? "all of these checks are green" : "RED — a modularity gate is failing"}.**`,
     "",
     "Per-service module structure (each a front-doored brick, independently testable): `meeting-api` =",
-    "`{lifecycle · bot_spawn · collector · recordings · webhooks · scheduling · sessions · obs}`; `runtime` =",
+    "`{boot · doors · bots · meeting · outputs · schedule · events · machinery · maintenance}`; `runtime` =",
     "the kernel (imports nothing above); `gateway`/`identity` per their domains. The test lane is",
     "gated too (`gate:test-isolation`) — a test cannot reach across a module boundary where prod imports can't.",
     "",

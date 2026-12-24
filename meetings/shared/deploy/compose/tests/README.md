@@ -52,7 +52,7 @@ on the live stack now spawns a real `vexa-mtg-…` container (verified end-to-en
 1. **meeting-api `ADMIN_TOKEN`** — fixed. `../docker-compose.yml` sets `ADMIN_TOKEN` on the meeting-api
    service, and `__main__.py` resolves `token_secret = os.getenv("ADMIN_TOKEN")` with a fail-fast
    `_require_config(("ADMIN_TOKEN",))` that refuses to boot without it, so `POST /bots` returns `201`
-   (no more 500 on mint). (`bot_spawn` still relies on the `ADMIN_TOKEN` env fallback inside
+   (no more 500 on mint). (The spawn still relies on the `ADMIN_TOKEN` env fallback inside
    `mint_meeting_token` rather than an explicitly-threaded `token_secret`, but the fail-fast guarantees
    it is present.)
 2. **`updated_at` tz mismatch** — fixed. The repo writes tz-naive (`datetime.now(timezone.utc).replace(tzinfo=None)`)

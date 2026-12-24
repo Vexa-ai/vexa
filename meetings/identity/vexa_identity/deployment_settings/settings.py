@@ -32,7 +32,7 @@ from vexa_identity.schema.models import PlatformSetting
 # rides and the model id that service expects. Per-user copies live in users.data["model_prefs"] / ["transcription_prefs"]; the
 # platform defaults live in platform_settings rows "models" / "transcription". Effective config
 # resolves FIELD-BY-FIELD user > platform; the process env stays the bottom fallback downstream
-# (dispatch/bot_spawn only override what is set here).
+# (the bot spawn only overrides what is set here).
 MODEL_MODES = ("subscription", "custom")
 # extra_body: server-specific request fields the OpenAI dialect cannot express, as a JSON string.
 # Load-bearing for self-hosted vLLM/Qwen, which returns NO valid JSON unless thinking is disabled

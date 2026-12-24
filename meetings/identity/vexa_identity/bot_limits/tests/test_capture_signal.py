@@ -94,7 +94,7 @@ def test_bot_context_carries_capture_signal_and_honors_the_kill_switch(client):
     uid = client.post("/admin/users", headers=_admin(),
                       json={"email": "capture@vexa.ai"}).json()["id"]
 
-    # Default ON, and ALWAYS present — bot_spawn must not have to distinguish "absent" from
+    # Default ON, and ALWAYS present — the bot spawn must not have to distinguish "absent" from
     # "identity unreachable", so the key is stated rather than omitted (unlike `transcription`).
     body = client.get(f"/internal/users/{uid}/bot-context", headers=_internal()).json()
     assert body["capture_signal"] is True

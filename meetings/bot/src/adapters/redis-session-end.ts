@@ -2,7 +2,7 @@
  * When the bot's Redis clients stop reconnecting.
  *
  * Each bot connects as a Redis user of its own session, and meeting-api removes that user on the
- * terminal callback (`bot_spawn/workload_redis.py` `revoke`). From then on every reconnect is refused
+ * terminal callback (`bots/spawn/workload_redis.py` `revoke`). From then on every reconnect is refused
  * with WRONGPASS. node-redis v4 reconnects forever by default, so a finished bot sat in that loop:
  * a pending command never settled, `quit()` queued a QUIT that could never be sent, teardown never
  * finished and the process never exited.

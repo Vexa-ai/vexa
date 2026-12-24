@@ -1,7 +1,7 @@
 """#1186 · a UNIQUE index that cannot be created must FAIL CLOSED.
 
 Prod evidence (2026-08-17): `uq_meeting_active_user_platform_native` — the DB backstop the spawn
-path documents relying on (meeting-api `bot_spawn/adapters.py`) — had NEVER existed. Four stale
+path documents relying on (meeting-api `bots/spawn/sql/seats.py`) — had NEVER existed. Four stale
 duplicate active rows blocked it, `_sync_indexes` caught the failure, logged one WARNING and
 continued, every restart repeated the cycle, and the WARNING log-rotated away inside a day. The
 service reported itself healthy the entire time.

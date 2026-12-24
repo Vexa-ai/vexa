@@ -122,7 +122,7 @@ The raw audio exists only in the note's Redis stream, and only as long as the bo
 | **P18** fail loud | every refusal is a typed close with a reason | meeting-api `test_voice_note.py`, gateway `test_voice_relay.py` |
 | **P20** authorize every access | the gateway checks the key and its scope at the upgrade; meeting-api checks the signed identity owns the note | the deny tests below |
 | **P22** guaranteed teardown | Stop ends the note; a vanished client ends it on the idle timeout; the bot cannot outlive the cap by more than a minute | bot `voice-note.test.ts` |
-| **P23** one writer per carrier | meeting-api alone writes the audio stream; the bot alone reads it | `bot_spawn.workload_redis` ACL rules |
+| **P23** one writer per carrier | meeting-api alone writes the audio stream; the bot alone reads it | `bots.spawn.workload_redis` ACL rules |
 
 ### Security
 
