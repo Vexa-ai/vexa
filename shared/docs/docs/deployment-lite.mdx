@@ -63,7 +63,7 @@ make -C meetings/shared/deploy/lite stt-smoke   # synthesizes speech in a contai
 
 The sidecar runs `fedirz/faster-whisper-server:latest-cpu`, pinned by digest in `meetings/shared/deploy/lite/Makefile`
 (`WHISPER_IMAGE`). That project no longer publishes images, so the pin is its last CPU build; its
-known findings are listed in [`shared/docs/security/known-advisories.md`](https://github.com/Vexa-ai/vexa/blob/main/shared/docs/security/known-advisories.md).
+known findings are listed in [`shared/docs/security/known-advisories.md`](https://github.com/Vexa-ai/vexa/blob/v1.0.0/shared/docs/security/known-advisories.md).
 
 Without a transcription backend, bots join and capture but produce no text — a default
 `POST /bots` answers `503` unless the spawn opts out
