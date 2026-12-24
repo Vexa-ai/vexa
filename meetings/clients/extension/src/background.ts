@@ -498,7 +498,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       // into a REC1 frame HERE (the offscreen tee pre-encodes; this lane doesn't).
       if (sender.tab && sender.tab.id !== state.tabId) break;
       sendRecordingChunk(msg.seq, msg.isFinal, msg.mimeType, msg.base64); break;
+    // Names, hints, chat and page diagnostics belong to the session of the captured tab only, as its
+    // audio does; a message with no tab comes from the extension's own pages.
     case 'speakers':
+      if (sender.tab && sender.tab.id !== state.tabId) break;
       Object.assign(lastSpeakerMap, msg.speakers || {});
       if (ws && ws.readyState === WebSocket.OPEN) {
         const ts = Date.now(); // capture.v1: index→name map → speaker-joined events
@@ -507,16 +510,19 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       }
       break;
     case 'diag':
+      if (sender.tab && sender.tab.id !== state.tabId) break;
       if (msg.diag) pageDiags[`${msg.diag.top ? 'top' : 'sub'}:${msg.diag.frame || '?'}`] = msg.diag;
       break;
     case 'dom_probe':
       // RESEARCH: route the audio↔tile co-location probe to the desktop for logging.
+      if (sender.tab && sender.tab.id !== state.tabId) break;
       if (msg.probe && ws && ws.readyState === WebSocket.OPEN) ws.send(encodeEvent({ kind: 'dom-probe', ts: Date.now(), speaker: '', detail: { probe: msg.probe } } as any));
       break;
     case 'speaker_activity':
       // Timestamped DOM hint for the server-side cluster↔name binder.
       // Dropped while paused — hints must not describe un-shipped audio.
       if (state.paused) break;
+      if (sender.tab && sender.tab.id !== state.tabId) break;
       if (ws && ws.readyState === WebSocket.OPEN) {
         ws.send(encodeEvent({ kind: 'active-speaker', ts: Date.now(), speaker: msg.name || '', detail: { hint: msg.kind || 'dom-active', isEnd: !!msg.isEnd } }));
       }
@@ -525,11 +531,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       // capture.v1 `chat` event — sender + text from the Zoom/Teams chat panel.
       // Dropped while paused: nothing said or typed during a pause is kept.
       if (state.paused) break;
+      if (sender.tab && sender.tab.id !== state.tabId) break;
       if (ws && ws.readyState === WebSocket.OPEN && (msg.text || msg.sender)) {
         ws.send(encodeEvent({ kind: 'chat', ts: Date.now(), speaker: String(msg.sender || ''), text: String(msg.text || ''), detail: { source: 'meeting-chat' } }));
       }
       break;
     case 'capture-started':
+      if (sender.tab && sender.tab.id !== state.tabId) break;
       state.streams = msg.streams || 0; broadcastStatus(); break;
     case 'capture-stopped':
       break;

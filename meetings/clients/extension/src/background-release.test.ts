@@ -210,6 +210,21 @@ async function main() {
   check('one typed after Resume is', paused.sent.length === before + 1, `${paused.sent.length - before} sent`);
   await stop();
 
+  console.log('\n=== another meeting tab ===');
+  const own = await start(ZOOM);
+  const sentBy = (tab: number | undefined, m: any) => { const n = own.sent.length; say(m, tab); return own.sent.length - n; };
+  const hint = { type: 'speaker_activity', name: 'Bob', kind: 'dom-active' };
+  const chat = { type: 'chat-message', sender: 'Bob', text: 'from the other call' };
+  const names = { type: 'speakers', speakers: { 2: 'Bob' } };
+  check('a speaker hint from another tab is not sent', sentBy(99, hint) === 0);
+  check('nor its chat', sentBy(99, chat) === 0);
+  check('nor its speaker names', sentBy(99, names) === 0);
+  say({ type: 'capture-started', streams: 5 }, 99);
+  check('nor does it set the stream count', (await new Promise<any>((r) => chrome.runtime.onMessage.fire({ type: 'STATUS' }, {}, r))).state.streams === 0);
+  check('the captured tab\'s hint, chat and names are sent', sentBy(ZOOM.id, hint) === 1 && sentBy(ZOOM.id, chat) === 1 && sentBy(ZOOM.id, names) === 1);
+  check('a hint from the extension\'s own pages (no tab) is sent', sentBy(undefined, hint) === 1);
+  await stop();
+
   if (failed) throw new Error(`background-release: ${failed} check(s) failed`);
   console.log('\n✅ background-release: every end of a session releases what it opened.');
 }
