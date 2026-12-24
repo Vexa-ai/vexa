@@ -7,5 +7,5 @@ internal-words | fast | node shared/checks/words/internal-words.mjs
 lock-files     | fast | node shared/checks/tree/lock-files.mjs
 changed-files  | fast | node shared/checks/tree/changed-files.mjs --since {since}
 checks-tests   | full | node --test shared/checks/**/*.test.mjs
-brain-seal     | full | python3 brain/shared/checks/gates/seal check
+brain-seal     | full | uv run --no-project --with-requirements brain/core/api/requirements.txt python brain/shared/checks/gates/seal check
 suites         | full | node shared/checks/gates.mjs all
