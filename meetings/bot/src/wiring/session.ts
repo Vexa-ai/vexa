@@ -11,6 +11,8 @@ import type { Orchestrator } from '../orchestrator/index.js';
 import type { HotLaunch } from '../hot/env.js';
 import type { createBotRecordingSink } from '../recording/chunk-sink.js';
 import { createBotPipeline, createTranscribe, type BotPipeline, type Transcribe } from '../transcription/index.js';
+import type { RefusalGate } from '../refusal/gate.js';
+import { transcribeUntilRefused } from '../refusal/after-refusal.js';
 import type { ControlPlane } from './control-plane.js';
 import type { Telemetry } from './telemetry.js';
 import type { MeetingHealth } from './meeting-health.js';
@@ -49,11 +51,14 @@ export function engineFor(
   opts: Pick<NonNullable<Parameters<typeof createBotPipeline>[2]>, 'onObservation' | 'channelKey'> & {
     /** Wraps the speech-to-text call (the deaf-lane watch). */
     watch?: (t: Transcribe) => Transcribe;
+    /** When it closes, nothing more is sent to be transcribed. */
+    gate?: RefusalGate;
   } = {},
 ): BotPipeline {
-  const { watch = (t: Transcribe) => t, ...rest } = opts;
+  const { watch = (t: Transcribe) => t, gate, ...rest } = opts;
+  const transcribe = watch(parts.telemetry.tapTranscribe(createTranscribe(inv, parts.language.control)));
   const engine = createBotPipeline(inv, parts.telemetry.transcript, {
-    transcribe: watch(parts.telemetry.tapTranscribe(createTranscribe(inv, parts.language.control))),
+    transcribe: gate ? transcribeUntilRefused(transcribe, gate) : transcribe,
     languageControl: parts.language.control,
     config: parts.laneConfig,
     onError: (e) => { parts.health.sttFaults.record(e); console.error(`[bot] pipeline fault: ${String(e)}`); },

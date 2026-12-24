@@ -12,7 +12,7 @@ import type { BotPipeline } from '../transcription/index.js';
 import type { ParticipantObserver } from '../orchestrator/retained-context.js';
 import type { TelemetrySink } from '../orchestrator/ports.js';
 import type { RemoteAudioActivityTap, RosterScan } from '../orchestrator/aloneness/index.js';
-import { createRefusalGate, type RefusalGate } from '../refusal/gate.js';
+import type { RefusalGate } from '../refusal/gate.js';
 import { createFrameIntake } from './frame-intake.js';
 import { makeRemoteAudioEnergyTap, makeTelemetryTap } from './frame-taps.js';
 import { makeSpeakerHintSink } from './speaker-hints.js';
@@ -38,6 +38,8 @@ export async function startCaptureBridge(
   page: Page,
   inv: Invocation,
   pipeline: BotPipeline,
+  /** Decides which sound may go on. Whoever else wants sound reads it from here (refusal/README.md). */
+  gate: RefusalGate,
   telemetry?: TelemetrySink,
   /** In-meeting chat sink (google_meet + jitsi) — each captured chat message crosses here;
    *  the composition root publishes it as a transcript.v1 `source:'chat'` segment. */
@@ -46,8 +48,6 @@ export async function startCaptureBridge(
   activity?: RemoteAudioActivityTap,
   /** Who is in the room and who the platform shows speaking, for the meeting record. */
   participants?: ParticipantObserver,
-  /** Decides which sound may go on. Whoever else wants sound reads it from here (refusal/README.md). */
-  gate: RefusalGate = createRefusalGate(),
 ): Promise<() => Promise<void>> {
   const mixed = isMixedLanePlatform(inv.platform);
   const useMix = mixed && !isPerTrackLanePlatform(inv.platform);   // Zoom and Nextcloud Talk: per-track, through the per-channel lane
@@ -55,9 +55,13 @@ export async function startCaptureBridge(
   const target = await meetingFrame(page, inv);
 
   // Every frame passes the gate before the tape (captured-signal.v1, for replay), the lane or any other copy.
-  const { onPerSpeakerAudio, onNamedAudio } = createFrameIntake({
+  const { onPerSpeakerAudio, onNamedAudio, stop: stopIntake } = createFrameIntake({
     gate, pipeline, useMix, observe: makeRemoteAudioEnergyTap(activity), tape: makeTelemetryTap(lane, telemetry),
   });
+  // Names, captions and speaking times are no sound, but they too say who said what: they end with the gate.
+  const whileOpen = <A extends unknown[]>(sink: (...args: A) => void) => (...args: A): void => {
+    if (gate.state !== 'closed') sink(...args);
+  };
   // mixed lane "who is lit" hint (Zoom/Teams active-speaker → the namer's time window).
   // Epoch-clock-guarded + counted; see makeSpeakerHintSink for the clock contract.
   const { sink: onSpeakerHint, crossed: hintsBridgeCrossed } = makeSpeakerHintSink(
@@ -103,18 +107,18 @@ export async function startCaptureBridge(
     if (!String(e.message).includes('already registered')) throw e;
   });
   await page.exposeFunction('__vexaNamedAudioData', onNamedAudio).catch(() => { /* optional */ });
-  await page.exposeFunction('__vexaSpeakerHint', onSpeakerHint).catch(() => { /* optional */ });
+  await page.exposeFunction('__vexaSpeakerHint', whileOpen(onSpeakerHint)).catch(() => { /* optional */ });
   // The meeting record's observations: who the page shows in the room (every platform), and gmeet's tile
   // glow. Neither reaches the pipeline, so what is recorded never changes how a voice is named.
-  await page.exposeFunction('__vexaParticipantSeen', (name: string): void => {
+  await page.exposeFunction('__vexaParticipantSeen', whileOpen((name: string): void => {
     participants?.seen(name, Date.now());
-  }).catch(() => { /* optional */ });
-  await page.exposeFunction('__vexaParticipantSpeaking', (name: string, isEnd: boolean): void => {
+  })).catch(() => { /* optional */ });
+  await page.exposeFunction('__vexaParticipantSpeaking', whileOpen((name: string, isEnd: boolean): void => {
     participants?.speaking(name, Date.now(), isEnd === true);
-  }).catch(() => { /* optional */ });
-  await page.exposeFunction('__vexaTeamsCaption', onTeamsCaption).catch(() => { /* optional */ });
-  await page.exposeFunction('__vexaCsrc', onCsrc).catch(() => { /* optional */ });
-  await page.exposeFunction('__vexaObservation', onObservation).catch(() => { /* optional */ });
+  })).catch(() => { /* optional */ });
+  await page.exposeFunction('__vexaTeamsCaption', whileOpen(onTeamsCaption)).catch(() => { /* optional */ });
+  await page.exposeFunction('__vexaCsrc', whileOpen(onCsrc)).catch(() => { /* optional */ });
+  await page.exposeFunction('__vexaObservation', whileOpen(onObservation)).catch(() => { /* optional */ });
   await page.exposeFunction('__vexaRemoteAudioReady', (): void => activity?.ready()).catch((e: Error) => {
     if (!String(e.message).includes('already registered')) throw e;
   });
@@ -155,6 +159,7 @@ export async function startCaptureBridge(
     if (countersTimer) clearInterval(countersTimer);
     activity?.unavailable();
     await target.evaluate(stopPageCapture).catch(() => { /* page already gone */ });
+    stopIntake();
   };
 }
 

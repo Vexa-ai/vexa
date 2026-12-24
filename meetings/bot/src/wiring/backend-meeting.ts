@@ -5,6 +5,7 @@
 import type { Invocation } from '../config/index.js';
 import { deriveMaxActiveMs, teeActs } from '../orchestrator/index.js';
 import { createActDispatch } from '../orchestrator/act-dispatch.js';
+import { createRefusalGate } from '../refusal/gate.js';
 import { createBackendPipeline, pagelessControllers, type MeetingBackend } from './meeting-backend.js';
 import { engineFor, type SessionParts, type WiredSession } from './session.js';
 
@@ -15,7 +16,9 @@ export function wireBackendMeeting(
   backend: MeetingBackend,
 ): WiredSession {
   const { plane, health, language } = parts;
+  const gate = createRefusalGate();
   const engine = engineFor(inv, parts, {
+    gate,
     watch: (t) => health.deafLane.watch(t),
     channelKey: (channel) => backend.channelKey(channel),
   });
@@ -24,7 +27,7 @@ export function wireBackendMeeting(
   return {
     join: backend.join,
     pipeline: createBackendPipeline({
-      backend, engine, activity: health.activity, recordFault: (f) => health.sttFaults.record(f),
+      backend, engine, gate, activity: health.activity, recordFault: (f) => health.sttFaults.record(f),
     }),
     acts: teeActs(plane.acts, {
       'in-meeting': createActDispatch(pagelessControllers(backend.name, plane.actAnswers)),

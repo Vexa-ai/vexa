@@ -25,6 +25,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { startCaptureBridge } from '../bridge.js';
+import { createRefusalGate } from '../../refusal/gate.js';
 import { makeTeamsCaptionSink, type TeamsCaptionRecord, type CaptionCapableSink } from '../teams-captions.js';
 import { runTeamsCaptionEnable } from '../teams-caption-enable.js';
 import type { Invocation } from '../../config/index.js';
@@ -145,7 +146,7 @@ const telemetry: CaptionCapableSink = { captureFrame() { /* unused */ }, capture
 const inv = { platform: 'teams', botName: 'Vexa Bot', connectionId: 'test' } as unknown as Invocation;
 
 const t0 = Date.now();
-const stop = await startCaptureBridge(page, inv, pipeline, telemetry);
+const stop = await startCaptureBridge(page, inv, pipeline, createRefusalGate(), telemetry);
 const tick = (n: number) => { for (const cb of [...intervals]) for (let i = 0; i < n; i++) cb(); };
 
 tick(2);

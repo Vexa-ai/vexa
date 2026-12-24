@@ -37,6 +37,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchPersistentBrowser, type BrowserContext } from '@vexa/remote-browser';
 import { startCaptureBridge } from '../../bridge.js';
+import { createRefusalGate } from '../../../refusal/gate.js';
 import type { BotPipeline, HintCounters } from '../../../transcription/lane.js';
 import type { Invocation } from '../../../config/index.js';
 
@@ -107,7 +108,7 @@ async function main(): Promise<void> {
     // page.evaluate-serialized functions; shim it page-side so the REAL bridge code runs
     // unmodified under the test runner.
     await page.evaluate('globalThis.__name = globalThis.__name || ((t, v) => t);');
-    const stop = await startCaptureBridge(page, inv, pipeline);
+    const stop = await startCaptureBridge(page, inv, pipeline, createRefusalGate());
 
     // The voice bar animates: 10 inline-style updates at 150ms, exactly as a
     // real Teams voice-level outline does. Nothing else about the DOM changes.

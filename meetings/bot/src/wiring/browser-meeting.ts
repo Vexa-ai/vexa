@@ -18,6 +18,8 @@ import {
 import { createLivePipeline, serr, type BotPipeline } from '../transcription/index.js';
 import { createBotRecordingSink } from '../recording/chunk-sink.js';
 import { startVideoRecording, stopBoth, wantsVideoCapture } from '../recording/video-recording.js';
+import { createRefusalGate, type RefusalGate } from '../refusal/gate.js';
+import { recordingUntilRefused } from '../refusal/after-refusal.js';
 import { chooseWhatToRun } from './hot-choice.js';
 import { pagelessControllers } from './meeting-backend.js';
 import { wireMeetingChat, type MeetingChat } from './meeting-chat.js';
@@ -26,7 +28,9 @@ import { engineFor, type SessionParts, type WiredSession } from './session.js';
 
 export async function wireBrowserMeeting(inv: Invocation, env: NodeJS.ProcessEnv, parts: SessionParts): Promise<WiredSession> {
   const { plane, telemetry, health, language } = parts;
-  const recording = inv.recordingEnabled ? createBotRecordingSink({ inv, log: (m) => console.log(`[bot] ${m}`) }) : undefined;
+  const gate = createRefusalGate();
+  const recording = inv.recordingEnabled
+    ? recordingUntilRefused(createBotRecordingSink({ inv, log: (m) => console.log(`[bot] ${m}`) }), gate) : undefined;
   let session: BrowserSession | null = null;
   let chat: MeetingChat | null = null;
   let wired: Pick<WiredSession, 'join' | 'pipeline' | 'acts'>;
@@ -38,16 +42,17 @@ export async function wireBrowserMeeting(inv: Invocation, env: NodeJS.ProcessEnv
     const join = withNavigationRefusal(
       createBrowserJoinDriver(page, inv, Date.now, await hot.joinModule, await hot.joinPolicy), session.navigation);
     const engine = engineFor(inv, parts, {
+      gate,
       watch: (t) => health.deafLane.watch(t),
       // Which turn spine the lane runs on and why that changed: a transcript carries no trace of it.
       onObservation: (source, obs, tMs) => telemetry.observe(source, obs, { lane: 'mixed', tMs }),
     });
     health.setCaptureRepair(() => restartCapture(page));
     const sender = createChatSender(page, inv);
-    chat = wireMeetingChat(inv, telemetry.transcript, sender);
+    chat = wireMeetingChat(inv, telemetry.transcript, sender, gate);
     wired = {
       join,
-      pipeline: livePipelineFor(inv, page, engine, recording, chat, parts),
+      pipeline: livePipelineFor(inv, page, engine, recording, chat, gate, parts),
       acts: teeActs(plane.acts, {
         'in-meeting': createActDispatch({ speak: createSpeakController(page, inv), chat: sender, ...plane.actAnswers }),
         'transcription-language': language.onAct,
@@ -93,21 +98,24 @@ function livePipelineFor(
   engine: BotPipeline,
   recording: WiredSession['recording'],
   chat: MeetingChat,
+  gate: RefusalGate,
   { telemetry, health }: SessionParts,
 ): Pipeline {
   return createLivePipeline({
     // The chat notice goes out once capture, and so the chat reader, is up.
     startCapture: async () => {
-      const stop = await startCaptureBridge(page, inv, engine, telemetry.sink, chat.onLine, health.activity, health.retainedContext);
+      const stop = await startCaptureBridge(page, inv, engine, gate, telemetry.sink, chat.onLine, health.activity, health.retainedContext);
       chat.announce();
       return stop;
     },
     startRecording: recording ? async () => {
+      if (gate.state === 'closed') return async () => {};
       const stopAudio = await startRecording(page, inv, recording);
       if (!wantsVideoCapture(inv)) return stopAudio;
       let stopVideo: (() => Promise<void>) | undefined;
       try { stopVideo = startVideoRecording(inv, { log: (m) => console.log(`[bot] ${m}`) }); }
       catch (e) { console.error(`[bot] video: not started (the audio recording goes on): ${serr(e)}`); }
+      if (stopVideo) gate.onRefusal(() => { void stopVideo?.(); });
       return () => stopBoth(stopAudio, stopVideo);
     } : undefined,
     engine,

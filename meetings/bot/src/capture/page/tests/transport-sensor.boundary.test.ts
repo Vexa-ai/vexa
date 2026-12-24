@@ -33,6 +33,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchPersistentBrowser, type BrowserContext } from '@vexa/remote-browser';
 import { startCaptureBridge } from '../../bridge.js';
+import { createRefusalGate } from '../../../refusal/gate.js';
 import { createCaptureSignalRecorder } from '../../../telemetry/recorder.js';
 import type { BotPipeline, HintCounters } from '../../../transcription/lane.js';
 import type { Invocation } from '../../../config/index.js';
@@ -131,7 +132,7 @@ async function main(): Promise<void> {
       await page.evaluate('(window.__vexa_peer_connections || []).length') === 1);
 
     const t0 = Date.now();
-    const stop = await startCaptureBridge(page, inv, pipeline, recorder.sink);
+    const stop = await startCaptureBridge(page, inv, pipeline, createRefusalGate(), recorder.sink);
 
     await sleep(400);                                    // several 100ms polls over silence
     const silent = recorder.sink as unknown as Record<string, unknown>;
@@ -180,7 +181,7 @@ async function main(): Promise<void> {
       captureCsrc: (r: unknown) => emptyTransitions.push(r),
       captureObservation: (o: Record<string, unknown>) => emptyObservations.push(o),
     };
-    const stopEmpty = await startCaptureBridge(empty, inv, pipeline, emptySink);
+    const stopEmpty = await startCaptureBridge(empty, inv, pipeline, createRefusalGate(), emptySink);
     await sleep(700);
     await stopEmpty();
     check('a page with NO peer connections produces zero transitions',

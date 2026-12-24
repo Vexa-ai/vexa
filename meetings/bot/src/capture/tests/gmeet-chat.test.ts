@@ -24,6 +24,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { startCaptureBridge } from '../bridge.js';
+import { createRefusalGate } from '../../refusal/gate.js';
 import { createChatSender } from '../chat-send.js';
 import type { Invocation } from '../../config/index.js';
 import type { BotPipeline } from '../../transcription/lane.js';
@@ -129,7 +130,7 @@ const pipeline: BotPipeline = {
 const inv = (platform: string) => ({ platform, botName: 'Vexa Bot', connectionId: 'test' }) as unknown as Invocation;
 
 const chats: Array<{ sender: string; text: string }> = [];
-const stop = await startCaptureBridge(page, inv('google_meet'), pipeline, undefined, (sender, text) => chats.push({ sender, text }));
+const stop = await startCaptureBridge(page, inv('google_meet'), pipeline, createRefusalGate(), undefined, (sender, text) => chats.push({ sender, text }));
 check('the gmeet branch started the chat reader from the bundle', !!g.__vexaGmeetChat);
 check('history on screen at start is not delivered', chats.length === 0, JSON.stringify(chats));
 

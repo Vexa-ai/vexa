@@ -18,8 +18,8 @@ export interface FrameIntakeDeps {
 
 /** The two functions the page calls with a frame. PCM crosses as plain numbers and is restored here. */
 export function createFrameIntake({ gate, pipeline, useMix, observe, tape }: FrameIntakeDeps) {
-  gate.onPass(({ channel, pcm, tsMs, name }) => tape(channel, pcm, tsMs, name));
-  gate.onPass(({ channel, pcm, tsMs, name }) => {
+  const offTape = gate.onPass(({ channel, pcm, tsMs, name }) => tape(channel, pcm, tsMs, name));
+  const offLane = gate.onPass(({ channel, pcm, tsMs, name }) => {
     if (useMix) pipeline.feedMixedAudio(pcm, tsMs);
     else pipeline.feedAudio(channel, name, pcm, tsMs);
   });
@@ -29,6 +29,8 @@ export function createFrameIntake({ gate, pipeline, useMix, observe, tape }: Fra
     gate.offer({ channel, name, nameSource: 'inferred', pcm, tsMs });
   };
   return {
+    /** The capture ended: the tape and the lane read no more, so a second capture does not feed them twice. */
+    stop: (): void => { offTape(); offLane(); },
     /** A frame with no name. In the per-channel lane an unnamed track opens the turn unknown, and is named once
      *  the page has resolved it. */
     onPerSpeakerAudio: (channel: number, samples: number[], tsMs?: number): void => take(channel, undefined, samples, tsMs),

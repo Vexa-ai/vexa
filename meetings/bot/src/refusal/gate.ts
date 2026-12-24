@@ -1,9 +1,9 @@
 /**
  * The one place that decides whether a piece of a meeting's sound may go on.
  *
- * Every captured frame is offered here and nowhere else. The transcription lane, the captured-signal tape and
- * anything else that copies, sends or stores sound reads it from `onPass`, so what is stopped here reaches none
- * of them. The gate hands frames on itself instead of answering yes or no, because a later version has to keep
+ * Every frame of a meeting's capture is offered here. The transcription lane, the captured-signal tape and any
+ * stream of single speakers read it from `onPass`, so what is stopped here reaches none of them. What does not
+ * pass here is listed in README.md. The gate hands frames on itself instead of answering yes or no, because a later version has to keep
  * a frame for a moment before it can decide.
  *
  * Today it passes everything, at once and unchanged, until it is closed.
