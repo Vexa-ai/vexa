@@ -7,7 +7,7 @@
  */
 import '../../../../../scripts/test-clock.mjs';
 import { startZoomRemovalMonitor } from '../removal';
-import { zoomLeaveButtonSelector } from '../selectors';
+import { zoomLeaveButtonSelector, zoomMeetingEndedModalSelector } from '../selectors';
 
 const out = console.log;
 console.log = () => {};
@@ -62,6 +62,12 @@ async function removedAfter(page: any, forMs = 90_000): Promise<number | null> {
   return at;
 }
 
+/** Playwright's own wait for an element's text when no time limit is given. */
+const PLAYWRIGHT_DEFAULT_MS = 30_000;
+/** A text read that never answers: it fails when its time limit runs out, as Playwright's does. */
+const stalledText = (o?: { timeout?: number }) =>
+  new Promise<string>((_, reject) => setTimeout(() => reject(new Error('Timeout exceeded')), o?.timeout ?? PLAYWRIGHT_DEFAULT_MS));
+
 const noLeaveButton = (url: string) => pageOf({ url, elements: { [zoomLeaveButtonSelector]: { visible: () => false } } });
 
 (async () => {
@@ -75,6 +81,18 @@ const noLeaveButton = (url: string) => pageOf({ url, elements: { [zoomLeaveButto
     (await removedAfter(noLeaveButton('https://app.zoom.us/wc/70000000001/meeting'))) === null);
   check('a page off Zoom without the Leave button is a removal',
     (await removedAfter(noLeaveButton('https://elsewhere.example/'))) !== null);
+
+  // A modal with the end modal's title class shows (Zoom uses it for other notices too) and its text cannot be read.
+  check('an end modal whose text cannot be read is not a removal',
+    (await removedAfter(pageOf({ url: 'https://app.zoom.us/wc/70000000001/meeting', elements: {
+      [zoomLeaveButtonSelector]: { visible: () => true },
+      [zoomMeetingEndedModalSelector]: { visible: () => true, text: stalledText },
+    } }))) === null);
+  check('an end modal that says the host ended the meeting is a removal',
+    (await removedAfter(pageOf({ url: 'https://app.zoom.us/wc/70000000001/meeting', elements: {
+      [zoomLeaveButtonSelector]: { visible: () => true },
+      [zoomMeetingEndedModalSelector]: { visible: () => true, text: async () => 'This meeting has been ended by host' },
+    } }))) !== null);
 
   out(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

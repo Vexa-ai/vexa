@@ -99,7 +99,7 @@ export function startZoomRemovalMonitor(
       const modalEl = page.locator(zoomMeetingEndedModalSelector).first();
       const modalVisible = await modalEl.isVisible({ timeout: 300 }).catch(() => false);
       if (modalVisible) {
-        const modalText = await modalEl.textContent() ?? '';
+        const modalText = (await modalEl.textContent({ timeout: 300 }).catch(() => '')) ?? '';
         const trimmed = modalText.trim();
         const isRemoval = zoomRemovalTexts.some(t => trimmed.includes(t));
         if (isRemoval) {
