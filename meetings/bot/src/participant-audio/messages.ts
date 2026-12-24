@@ -13,9 +13,11 @@ export interface Hello {
 /** `platform`: the platform says whose sound it is. `inferred`: the bot concluded it. */
 export type NameSource = 'inferred' | 'platform';
 
-/** Why no sound goes out: the notice is not in the chat yet, could not be posted, or the bot cannot read the chat; or
- *  the meeting's sound ended for everybody. */
-export type SoundOff = 'notice_pending' | 'notice_not_posted' | 'chat_unreadable' | 'participant_refused' | 'permission_withdrawn';
+/** Why no sound goes out: the notice is not in the chat yet, could not be posted, or the bot cannot read the chat;
+ *  somebody joined and a new notice is not in the chat yet, or the bot cannot see whether somebody joined; or the meeting's
+ *  sound ended for everybody. */
+export type SoundOff = 'notice_pending' | 'notice_not_posted' | 'chat_unreadable' | 'somebody_joined' | 'joinings_unseen'
+  | 'participant_refused' | 'permission_withdrawn';
 
 /** Whether sound goes out at all: after each `hello`, and whenever it changes. */
 export interface SoundState {

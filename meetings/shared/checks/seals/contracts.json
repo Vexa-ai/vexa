@@ -34,7 +34,7 @@
   "meetings/shared/contracts/mcp.tools.v1": "e529d70ed78d922104d4fd4a9406ad605e212c4a9c337d8a0441f4e729edcf5b",
   "meetings/shared/contracts/meeting-bundle.v1": "33671451bae2f8360f7bbcf3c6293030b111abe03043ee5d6e244ce1964502c1",
   "meetings/shared/contracts/outbound-url.v1": "83bfd49215aac994bee333b0b3ea7dc6cfd105e7278ab5d1f0730eb0a39def81",
-  "meetings/shared/contracts/participant-audio.v1": "64f77d7440d56e3fc6e84b115759838a0c4a1a9578365b07a0292da195d8536f",
+  "meetings/shared/contracts/participant-audio.v1": "1a2b0001e1b852b3b05fb87ee2091f54579cd1fb17b536b6d264ba2d827ee496",
   "meetings/shared/contracts/routes.v1": "b4a0592a75429d92620b70c8dd63e05ef42d77fb150d22bde84c8f0e9c5d739a",
   "meetings/shared/contracts/runtime.v1": "e421496d456c7ebf0f0b7d284e4c09b3e08238e825bf63c7bfeaabe489f26fd8",
   "meetings/shared/contracts/schedule.v1": "6f2c0277d3d186ca2a9333342930f135ea66bfd931135c451bd12b05ff862648",

@@ -271,6 +271,7 @@ On Google Meet and Jitsi (the platforms whose bot can write in the meeting chat)
 
 - **`chat_notice`** (at most 2,000 characters) is posted into the meeting chat once, the moment the bot is
   admitted. If the chat panel is not ready yet the bot tries again, three times in all.
+  With [live audio](/how-to/participant-audio#pauses) it is posted again when somebody joins.
 - **`chat_notice_first`** (`true` or `false`, needs `chat_notice`): nothing that is said or written before the notice is in
   the chat is transcribed, recorded or kept. If the notice cannot be posted, the bot leaves, and the meeting completes
   with `reason: chat_notice_not_posted`. Without it the bot starts at once and posts the notice when it can.

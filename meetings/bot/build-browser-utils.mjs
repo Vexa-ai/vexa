@@ -18,6 +18,7 @@
  * THE CONTRACT (what capture/bridge.ts calls on window.VexaBrowserUtils):
  *   • createGmeetCapture({ log, onAudio })        — gmeet lane per-channel PCM
  *   • createGmeetSpeakers({ log })                — gmeet lane glow → litNames()
+ *   • createGmeetPeople({ log, onChange })        — whether somebody joined → __vexaPeople
  *   • createMixedAudioCapture(stream, onPcm)      — mixed lane (zoom/teams)
  *   • createCsrcPoll({ onTransition, … })         — mixed lane transport sensor (CSRC transitions)
  *   • createGmeetChat({ log, onMessage, selfName }) — gmeet chat reader → __vexaChatMessage
@@ -68,6 +69,7 @@ const entryContents = `
 import {
   createGmeetCapture,
   createGmeetSpeakers,
+  createGmeetPeople,
   createGmeetCaptureV1,
   pickBoundName,
   GmeetChannelBinder,
@@ -113,6 +115,7 @@ const VexaBrowserUtils = {
   // ── gmeet lane (per-participant capture + glow attribution) ──
   createGmeetCapture,        // capture/bridge.ts: w.VexaBrowserUtils.createGmeetCapture
   createGmeetSpeakers,       // capture/bridge.ts: w.VexaBrowserUtils.createGmeetSpeakers (litNames())
+  createGmeetPeople,         // capture/page/per-channel.ts: whether somebody joined (participant-audio)
   createGmeetCaptureV1,      // the v1 producer (source-bound glow name)
   pickBoundName,
   GmeetChannelBinder,
@@ -188,7 +191,7 @@ await build({
 const bytes = fs.statSync(OUT).size;
 console.log(`✅ Browser utilities bundle created: ${OUT} (${bytes} bytes)`);
 console.log('📦 window.VexaBrowserUtils exposes:');
-console.log('  - createGmeetCapture / createGmeetSpeakers / createGmeetCaptureV1 / pickBoundName');
+console.log('  - createGmeetCapture / createGmeetSpeakers / createGmeetPeople / createGmeetCaptureV1 / pickBoundName');
 console.log('  - GmeetChannelBinder / createPcmCaptureNode');
 console.log('  - createGmeetChat / sendGmeetChatMessage / openGmeetChatPanel / prepareGmeetChatSend / awaitGmeetChatLanded');
 console.log('  - createMixedAudioCapture / installRemoteAudioHook / selectTeamsMixStreams / createCsrcPoll');

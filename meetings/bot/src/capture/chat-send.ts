@@ -14,6 +14,9 @@ export interface ChatSender {
 /** How long a sent line may take to show in the message list before the send is a failure. */
 const GMEET_CHAT_LAND_WAIT_MS = Number(process.env.VEXA_GMEET_CHAT_LAND_WAIT_MS || 8000);
 
+/** The longest one line may take. The next one waits for it, since all of them go through the page's one text field. */
+const LINE_LIMIT_MS = 45_000;
+
 /** What went wrong, without the call log below it: Playwright writes the text it was typing there. */
 const firstLine = (e: unknown): string => String(e).split('\n', 1)[0];
 
@@ -75,7 +78,7 @@ async function sendGmeetTrusted(page: Page, text: string, landWaitMs: number): P
  * `chat_send_failed reason=<ChatSendFailure>`) and returned; the act handler (act-dispatch.ts) reports
  * it to meeting-api when the act carried an `id`.
  */
-export function createChatSender(page: Page, inv: Invocation, opts: { landWaitMs?: number } = {}): ChatSender {
+export function createChatSender(page: Page, inv: Invocation, opts: { landWaitMs?: number; lineLimitMs?: number } = {}): ChatSender {
   const platform = inv.platform;
   const landWaitMs = opts.landWaitMs ?? GMEET_CHAT_LAND_WAIT_MS;
   const report = (text: string, r: ChatSendResult): ChatSendResult => {
@@ -83,29 +86,41 @@ export function createChatSender(page: Page, inv: Invocation, opts: { landWaitMs
     else console.error(`[bot] chat_send_failed reason=${r.reason} platform=${platform} chars=${text.length}`);
     return r;
   };
+  const sendNow = async (text: string): Promise<ChatSendResult> => {
+    if (platform !== 'google_meet' && platform !== 'jitsi') return report(text, { sent: false, reason: 'unsupported_platform' });
+    const trusted = platform === 'google_meet' ? await sendGmeetTrusted(page, text, landWaitMs) : null;
+    if (trusted) return report(text, trusted);
+    // Runs IN THE BROWSER; the platform's sender lives on the injected bundle.
+    const r = await (await meetingFrame(page, inv)).evaluate(async ({ text, platform, landWaitMs }): Promise<ChatSendResult> => {
+      const u = (globalThis as any).VexaBrowserUtils;
+      const log = (m: string) => (globalThis as any).logBot?.('[ChatSend] ' + m);
+      if (platform === 'google_meet') {
+        if (!u?.sendGmeetChatMessage) return { sent: false, reason: 'no_chat_api' };
+        const res = await u.sendGmeetChatMessage(text, { log, landWaitMs });
+        return res.ok ? { sent: true, via: `page-side ${res.send} (composer via ${res.composer})` } : { sent: false, reason: res.reason };
+      }
+      const post = u?.postJitsiChatMessage ? await u.postJitsiChatMessage(text, landWaitMs) : 'no_chat_api';
+      if (post === 'shown') return { sent: true, via: 'jitsi conference API' };
+      if (post === 'unseen') return { sent: true, via: 'jitsi conference API, not seen in the chat', unseen: true };
+      return { sent: false, reason: post };
+    }, { text, platform, landWaitMs }).catch((e): ChatSendResult => {
+      console.error(`[bot] chat_send: page-side send threw: ${firstLine(e)}`);
+      return { sent: false, reason: 'page_error' };
+    });
+    return report(text, r);
+  };
+  let last: Promise<unknown> = Promise.resolve();
   return {
-    async send(text: string): Promise<ChatSendResult> {
-      if (platform !== 'google_meet' && platform !== 'jitsi') return report(text, { sent: false, reason: 'unsupported_platform' });
-      const trusted = platform === 'google_meet' ? await sendGmeetTrusted(page, text, landWaitMs) : null;
-      if (trusted) return report(text, trusted);
-      // Runs IN THE BROWSER; the platform's sender lives on the injected bundle.
-      const r = await (await meetingFrame(page, inv)).evaluate(async ({ text, platform, landWaitMs }): Promise<ChatSendResult> => {
-        const u = (globalThis as any).VexaBrowserUtils;
-        const log = (m: string) => (globalThis as any).logBot?.('[ChatSend] ' + m);
-        if (platform === 'google_meet') {
-          if (!u?.sendGmeetChatMessage) return { sent: false, reason: 'no_chat_api' };
-          const res = await u.sendGmeetChatMessage(text, { log, landWaitMs });
-          return res.ok ? { sent: true, via: `page-side ${res.send} (composer via ${res.composer})` } : { sent: false, reason: res.reason };
-        }
-        const post = u?.postJitsiChatMessage ? await u.postJitsiChatMessage(text, landWaitMs) : 'no_chat_api';
-        if (post === 'shown') return { sent: true, via: 'jitsi conference API' };
-        if (post === 'unseen') return { sent: true, via: 'jitsi conference API, not seen in the chat', unseen: true };
-        return { sent: false, reason: post };
-      }, { text, platform, landWaitMs }).catch((e): ChatSendResult => {
-        console.error(`[bot] chat_send: page-side send threw: ${firstLine(e)}`);
-        return { sent: false, reason: 'page_error' };
+    send(text) {
+      const sent = last.then(async () => {
+        let timer: NodeJS.Timeout | undefined;
+        const late = new Promise<ChatSendResult>((resolve) => {
+          timer = setTimeout(() => resolve(report(text, { sent: false, reason: 'page_error' })), opts.lineLimitMs ?? LINE_LIMIT_MS);
+        });
+        try { return await Promise.race([sendNow(text), late]); } finally { clearTimeout(timer); }
       });
-      return report(text, r);
+      last = sent.catch(() => { /* its caller hears of it */ });
+      return sent;
     },
   };
 }

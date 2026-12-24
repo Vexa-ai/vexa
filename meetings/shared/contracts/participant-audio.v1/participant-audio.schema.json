@@ -30,7 +30,7 @@
       "properties": {
         "type": { "const": "sound_state" },
         "on": { "type": "boolean" },
-        "reason": { "enum": ["notice_pending", "notice_not_posted", "chat_unreadable", "participant_refused", "permission_withdrawn", null] },
+        "reason": { "enum": ["notice_pending", "notice_not_posted", "chat_unreadable", "somebody_joined", "joinings_unseen", "participant_refused", "permission_withdrawn", null] },
         "at_ms": { "type": "integer", "minimum": 0 }
       },
       "if": { "properties": { "on": { "const": true } } },
