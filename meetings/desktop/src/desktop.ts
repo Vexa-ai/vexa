@@ -25,7 +25,7 @@ import { join, resolve as resolvePath, sep } from 'node:path';
 import { WebSocketServer, WebSocket } from 'ws';
 import { TranscriptionClient } from '@vexa/transcribe-whisper';
 import { createGmeetPipeline, type TranscriptSegment } from '@vexa/gmeet-pipeline';
-import { ChunkedTranscriber, type ChunkSegment, type HintKind } from '@vexa/mixed-pipeline';
+import { ChunkedTranscriber, type ChunkedTranscriberCallbacks, type ChunkSegment, type HintKind } from '@vexa/mixed-pipeline';
 import { decodeAudioFrame, decodeRecordingChunk } from '@vexa/capture-codec';
 import { createRecordingSink, type RecordingMaster } from './recording-sink.js';
 import { mayAsk, ownerOnly, type CanAccess } from './access.js';
@@ -86,15 +86,22 @@ export function upsertSegment(segments: TranscriptSegment[], seg: TranscriptSegm
 }
 /** Lanes of the mixed platforms. The mix and the local mic each run their OWN
  *  ChunkedTranscriber, and both number turns from `turn:0:0`, so the mic lane carries a
- *  prefix to keep its segment_ids distinct in the one per-meeting store. */
+ *  prefix to keep its segment_ids distinct in the one per-meeting store. Every ingest
+ *  connection starts both lanes again from `turn:0:0`, so the connection's run number
+ *  leads the id: a second connection to the same meeting adds turns, never replaces them. */
 export type MixedLane = 'mix' | 'mic';
-export function mixedLaneSegment(c: ChunkSegment, speaker: string, completed: boolean, lane: MixedLane = 'mix'): TranscriptSegment {
+export function mixedLaneSegment(c: ChunkSegment, speaker: string, completed: boolean, lane: MixedLane = 'mix', run?: number): TranscriptSegment {
+  const id = lane === 'mic' ? `mic:${c.segmentId}` : c.segmentId;
   return {
-    segment_id: lane === 'mic' ? `mic:${c.segmentId}` : c.segmentId,
+    segment_id: run === undefined ? id : `run${run}:${id}`,
     speaker, text: c.text, start: c.startMs / 1000, end: c.endMs / 1000, language: c.language, completed,
   };
 }
+/** What the host drives of a mixed-lane transcriber. */
+export type MixedTranscriber = Pick<ChunkedTranscriber, 'feedAudio' | 'recordHint' | 'dispose'>;
 export interface DesktopOptions { ingestPort?: number; gatewayPort?: number; txUrl?: string; txToken?: string; quiet?: boolean; recordingsDir?: string; noSignalMs?: number; canAccess?: CanAccess;
+  /** Makes each mixed-lane transcriber. Default ChunkedTranscriber.create. */
+  mixedTranscriber?: (cb: ChunkedTranscriberCallbacks) => Promise<MixedTranscriber>;
   /** Interface both servers bind. Default `VEXA_DESKTOP_HOST`, else 127.0.0.1 (loopback only:
    *  /ingest has no auth and the default canAccess is allow-all). '0.0.0.0' exposes them on the LAN. */
   host?: string; }
@@ -110,6 +117,8 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
   // In-memory store (single-process; sqlite is a later refinement).
   const meetings = new Map<string, Meeting>();
   let nextId = 1;
+  let ingestRuns = 0;   // numbers every ingest connection; it leads the mixed lanes' segment ids
+  const makeMixed = opts.mixedTranscriber ?? ((cb: ChunkedTranscriberCallbacks) => ChunkedTranscriber.create(cb));
   const keyOf = (p: string, n: string) => `${p}/${n}`;
   // What a /ws open with the key in the URL is told (ws.v1 api_key_query_removed), then close 4401.
   const QUERY_KEY_REFUSAL = {
@@ -371,6 +380,7 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
     const native = url.searchParams.get('native_meeting_id') || '?';
     const language = url.searchParams.get('language');
     const key = keyOf(platform, native);
+    const run = ++ingestRuns;
     resolve(platform, native);
     const lang = language && language !== 'auto' ? language : undefined;
     const transcribe = async (pcm: Float32Array, prompt?: string) => { if (!txClient) throw new Error('no STT (set TRANSCRIPTION_SERVICE_URL)'); return txClient.transcribe(pcm, lang, prompt); };
@@ -411,7 +421,7 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
     // ── MIXED lane (zoom/teams/youtube): one mixed remote stream (ch 999) + the local "You" mic
     //    (ch 1000), each its OWN ChunkedTranscriber. pyannote cuts; the speaker is the max-overlap
     //    active-speaker HINT (event frames → recordHint). No per-channel streams, no diarization. ──
-    let tc: ChunkedTranscriber | null = null, micTc: ChunkedTranscriber | null = null;
+    let tc: MixedTranscriber | null = null, micTc: MixedTranscriber | null = null;
     // ── GMEET lane (per-channel): the glow name rides the audio frame; the pipeline routes by channel. ──
     let pipe: ReturnType<typeof createGmeetPipeline> | null = null;
 
@@ -423,19 +433,19 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
     const showSp = (sp: string) => (platform !== 'youtube' && /^seg_\d+$/.test(sp)) ? '' : sp;
 
     if (isMixed && txClient) {
-      tc = await ChunkedTranscriber.create({
+      tc = await makeMixed({
         language: lang, transcribe,
-        publish: (sp, conf, pend) => { const s = showSp(sp); broadcastBatch(key, s, conf.map((c) => mixedLaneSegment(c, s, true)), pend.map((c) => mixedLaneSegment(c, s, false))); },
-        publishPending: (sp, pend) => { const s = showSp(sp); broadcastBatch(key, s, [], pend.map((c) => mixedLaneSegment(c, s, false))); },
+        publish: (sp, conf, pend) => { const s = showSp(sp); broadcastBatch(key, s, conf.map((c) => mixedLaneSegment(c, s, true, 'mix', run)), pend.map((c) => mixedLaneSegment(c, s, false, 'mix', run))); },
+        publishPending: (sp, pend) => { const s = showSp(sp); broadcastBatch(key, s, [], pend.map((c) => mixedLaneSegment(c, s, false, 'mix', run))); },
         clearPending: (sp) => broadcastBatch(key, showSp(sp), [], []),
-        rename: (_old, next, segs) => { const s = showSp(next); broadcastBatch(key, s, segs.map((c) => mixedLaneSegment(c, s, true)), []); },
+        rename: (_old, next, segs) => { const s = showSp(next); broadcastBatch(key, s, segs.map((c) => mixedLaneSegment(c, s, true, 'mix', run)), []); },
         log: (m) => log(`  ${m}`),
         onError: (e) => reportFault(key, e),   // P18: STT/engine fault → observable health frame
       });
-      micTc = await ChunkedTranscriber.create({
+      micTc = await makeMixed({
         language: lang, transcribe,
-        publish: (_s, conf, pend) => broadcastBatch(key, 'You', conf.map((c) => mixedLaneSegment(c, 'You', true, 'mic')), pend.map((c) => mixedLaneSegment(c, 'You', false, 'mic'))),
-        publishPending: (_s, pend) => broadcastBatch(key, 'You', [], pend.map((c) => mixedLaneSegment(c, 'You', false, 'mic'))),
+        publish: (_s, conf, pend) => broadcastBatch(key, 'You', conf.map((c) => mixedLaneSegment(c, 'You', true, 'mic', run)), pend.map((c) => mixedLaneSegment(c, 'You', false, 'mic', run))),
+        publishPending: (_s, pend) => broadcastBatch(key, 'You', [], pend.map((c) => mixedLaneSegment(c, 'You', false, 'mic', run))),
         clearPending: () => broadcastBatch(key, 'You', [], []),
         rename: () => { /* the local mic is always "You" */ },
         log: () => { /* quiet */ },
