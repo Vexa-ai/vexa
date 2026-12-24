@@ -19,6 +19,7 @@ from vexa_meeting_api.bots.spawn.steps.spawn_request import SpawnRequest, may_qu
 class Admitted:
     record: dict         # data.service_authority: the decision, mode, provider, billing treatment
     account_full: bool   # refused for concurrency alone, and this request may wait in the queue
+    minutes_left: Optional[int] = None   # what the account may still use, for the answer; not kept on the row
 
 
 async def ask_authority(repo: MeetingRepo, authority: Any, ask: SpawnRequest, *, session_uid: str,
@@ -50,7 +51,8 @@ async def ask_authority(repo: MeetingRepo, authority: Any, ask: SpawnRequest, *,
         raise ServiceAuthorityDenied(
             decision.reason, decision.decision_id,
             message=decision.message, action_url=decision.action_url)
-    return Admitted(record=_record(authority, request, decision), account_full=refused)
+    return Admitted(record=_record(authority, request, decision), account_full=refused,
+                    minutes_left=decision.minutes_left)
 
 
 def _waits_for_a_seat(decision: Any, ask: SpawnRequest, reused: Optional[dict], bot_context: Any,

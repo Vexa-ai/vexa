@@ -8,8 +8,11 @@ from vexa_meeting_api.bots.spawn.steps.spawn_request import SpawnRequest
 from vexa_meeting_api.machinery.infra.logs import log_event
 
 
-async def started_response(repo: MeetingRepo, ask: SpawnRequest, row: dict, *, continued: bool) -> dict:
-    """The meeting whose bot was started, with every session that ran on it."""
+async def started_response(repo: MeetingRepo, ask: SpawnRequest, row: dict, *, continued: bool,
+                           minutes_left: Optional[int] = None) -> dict:
+    """The meeting whose bot was started, with every session that ran on it. ``data.minutes_left`` is there
+    when the service authority stated it: the minutes the account may still use, shared by all its running
+    bots. It is true at the start only, so it is answered here and kept nowhere."""
     sessions = await repo.list_sessions(meeting_id=row["id"])
     log_event(
         "bot_join_requested", audience="user", span="bots.create",
@@ -20,7 +23,10 @@ async def started_response(repo: MeetingRepo, ask: SpawnRequest, row: dict, *, c
             "respawn": ask.respawn_of is not None,
         },
     )
-    return meeting_response(row, sessions=sessions)
+    response = meeting_response(row, sessions=sessions)
+    if minutes_left is not None:
+        response["data"]["minutes_left"] = minutes_left
+    return response
 
 
 def meeting_response(row: dict, *, sessions: Optional[list] = None) -> dict:

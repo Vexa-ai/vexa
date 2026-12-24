@@ -33,5 +33,11 @@ so a downstream ledger rates a meeting by its admission. A value the consumer do
 not know is ignored (reported as absent), never a reason to refuse service. A
 denied decision carries none.
 
+An allowed admission may carry an optional `minutes_left`: how many whole minutes of this service the
+account may still use, shared by all its running services. The consumer passes it to the caller that
+started the service (`data.minutes_left` in the answer to `POST /bots`), keeps it nowhere and never acts
+on it. It is absent when nothing limits the service; a malformed value is dropped, and a denied decision
+carries none (`golden/Decision.allow-minutes.json`).
+
 `service-authority.schema.json` is sealed by `meetings/shared/checks/seals/contracts.json`. Goldens are
 the wire specification and are validated by `validate.mjs`.

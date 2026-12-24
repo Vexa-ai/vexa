@@ -97,6 +97,11 @@
           "description": "Optional, allowed decisions only: how the deciding service bills the service it admits (metered from prepaid credit, included in a plan, or under a commitment contract). The consumer freezes the admission's value and reports it on its terminal system webhook; it never interprets it.",
           "type": ["string", "null"],
           "enum": ["metered", "included", "commitment", null]
+        },
+        "minutes_left": {
+          "description": "Optional, allowed admissions only: whole minutes of this service the account may still use, shared by all its running services. Absent when nothing limits it. The consumer tells it to the caller that started the service and never acts on it.",
+          "type": ["integer", "null"],
+          "minimum": 0
         }
       },
       "allOf": [
@@ -115,7 +120,10 @@
             "required": ["allow"]
           },
           "then": {
-            "properties": { "billing_treatment": { "type": "null" } }
+            "properties": {
+              "billing_treatment": { "type": "null" },
+              "minutes_left": { "type": "null" }
+            }
           }
         }
       ]

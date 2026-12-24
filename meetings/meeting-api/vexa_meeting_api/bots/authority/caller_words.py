@@ -1,4 +1,4 @@
-"""The words a refusal carries for the person refused. The deciding service owns them: the reason code
+"""What a decision carries for the caller: the words of a refusal, and the minutes left of an admission. The deciding service owns them: the reason code
 says which gate closed, the message what a person can do about it. They are carried, never authored or
 read here, and a malformed one is dropped so that a clear refusal never becomes "authority unavailable"."""
 from __future__ import annotations
@@ -35,6 +35,14 @@ def clean_action_url(value: Any) -> Optional[str]:
     if parsed.scheme != "https" or not parsed.netloc:
         return None
     return text
+
+
+def clean_minutes_left(value: Any, *, allow: Any) -> Optional[int]:
+    """The whole minutes an admitted account may still use, or None. A malformed value is dropped, and a
+    denied decision carries none."""
+    if allow is not True or isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return None
+    return value
 
 
 def caller_fields(message: Optional[str], action_url: Optional[str]) -> dict[str, Any]:

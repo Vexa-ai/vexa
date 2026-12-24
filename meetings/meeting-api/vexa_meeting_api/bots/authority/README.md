@@ -10,7 +10,7 @@ or customers; with no authority configured every session is allowed.
 | `contract.py` | the contract's version and closed sets, each written once |
 | `request.py` | `ServiceAuthorityRequest`: admit, probe, continuation |
 | `decision.py` | `ServiceAuthorityDecision`: parsed, bound to its request, fresh; and the two decisions the service writes itself |
-| `caller_words.py` | the message and link a refusal carries for the person refused |
+| `caller_words.py` | what a decision carries for the caller: the message and link of a refusal, the minutes left of an admission |
 | `billing_treatment.py` | the billing treatment an admission fixes, carried and never interpreted |
 | `wire_time.py` | timestamps on the wire, always UTC |
 | `sweep.py` | `run_service_authority_sweep`: decide the due minutes, then carry out the stops |

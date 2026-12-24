@@ -56,7 +56,8 @@ Read `request_bot.py` first: its body is the flow.
   ([bot_accounts](../bot_accounts/README.md)). `BOT_AUTHENTICATED` signs in every bot that has no account.
 - **The service authority.** `VEXA_SERVICE_AUTHORITY_CONFIG` names a service of the operator that allows or
   denies each run before any row. No configuration allows all; once set, a bad answer refuses the start
-  ([authority](../authority/README.md)).
+  ([authority](../authority/README.md)). When it states how many minutes the account may still use, the
+  answer to a started bot carries them as `data.minutes_left`.
 - **Block lists.** `VEXA_AUTO_JOIN_BLOCK` and the owner's own list keep the calendar's bots out of a
   meeting. `POST /bots` is not affected.
 

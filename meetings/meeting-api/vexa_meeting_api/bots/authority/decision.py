@@ -9,7 +9,12 @@ from datetime import datetime
 from typing import Any, Mapping, Optional
 
 from vexa_meeting_api.bots.authority.billing_treatment import clean_billing_treatment
-from vexa_meeting_api.bots.authority.caller_words import caller_fields, clean_action_url, clean_message
+from vexa_meeting_api.bots.authority.caller_words import (
+    caller_fields,
+    clean_action_url,
+    clean_message,
+    clean_minutes_left,
+)
 from vexa_meeting_api.bots.authority.contract import (
     AUTHORITY_VERSION,
     BILLING_TREATMENTS,
@@ -22,7 +27,7 @@ from vexa_meeting_api.bots.authority.wire_time import parse_time, utc, wire_time
 _log = logging.getLogger("meeting_api.service_authority.models")
 
 # Every key this service reads off a decision. A key outside it is ignored, not refused.
-OPTIONAL_KEYS = frozenset({"stop_scope", "message", "action_url", "billing_treatment"})
+OPTIONAL_KEYS = frozenset({"stop_scope", "message", "action_url", "billing_treatment", "minutes_left"})
 REQUIRED_KEYS = frozenset({
     "authority_version", "decision_id", "request_id", "service_identity", "allow", "reason", "decided_at",
 })
@@ -48,6 +53,8 @@ class ServiceAuthorityDecision:
     message: Optional[str] = None
     action_url: Optional[str] = None
     billing_treatment: Optional[BillingTreatment] = None
+    # An allowed admission: how many more minutes the account may use, told to the caller and never read here.
+    minutes_left: Optional[int] = None
 
     def __post_init__(self) -> None:
         """Raises ValueError for a decision the contract does not allow: an allowed one carries no stop
@@ -119,6 +126,7 @@ class ServiceAuthorityDecision:
             billing_treatment=clean_billing_treatment(
                 fields.get("billing_treatment"), allow=fields.get("allow")
             ),
+            minutes_left=clean_minutes_left(fields.get("minutes_left"), allow=fields.get("allow")),
         )
         _answers(decision, request)
         return decision

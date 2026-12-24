@@ -81,7 +81,8 @@ async def request_bot(repo: MeetingRepo, runtime: RuntimeClient, *, authority: A
     row, workload_id = await launch_workload(repo, runtime, workload, meeting_id=meeting_id, user_id=ask.user_id)
     await tear_down_if_stopped(repo, runtime, meeting_id, session_uid=session_uid, workload_id=workload_id,
                                user_id=ask.user_id)
-    return await started_response(repo, ask, row, continued=reused is not None)
+    return await started_response(repo, ask, row, continued=reused is not None,
+                                  minutes_left=admitted.minutes_left)
 
 
 async def admit_queued_request(repo: MeetingRepo, runtime: RuntimeClient, row: dict, *,
