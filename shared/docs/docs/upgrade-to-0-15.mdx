@@ -1255,7 +1255,7 @@ at the first error nothing is written and `psql` ends with exit code 3.
    container `vexa-lite`, on Helm every workload but the database, scaled to 0. With Argo CD or Flux, suspend its sync first and resume it after
    step 3, or it starts the services again and they make an empty schema before the restore. While anything is still
    connected, the `DROP` below refuses with `database "vexa" is being accessed by other users` and changes nothing.
-2. Define `pg` with the one line for the way you run Vexa, then restore:
+2. Define `pg` with the one line for the way you run Vexa, look at both copies, and only then restore:
 
    | Way | The line |
    |---|---|
@@ -1264,13 +1264,18 @@ at the first error nothing is written and `psql` ends with exit code 3.
    | Helm | `pg() { kubectl -n vexa exec -i statefulset/<release>-vexa-postgres -- "$@"; }` |
 
    ```bash
-   pg pg_dump -U postgres vexa > "$B/vexa-damaged.sql"; grep -c 'PostgreSQL database dump complete' "$B/vexa-damaged.sql"
+   grep -c 'PostgreSQL database dump complete' "$B/vexa.sql"      # the copy you restore: must print 1
+   pg pg_dump -U postgres vexa > "$B/vexa-damaged.sql"
+   grep -c 'PostgreSQL database dump complete' "$B/vexa-damaged.sql"
+   ```
+
+   If the first number is not `1`, stop: that copy is not whole, and the next step deletes the database. The last number is `1` when
+   the dump of the damaged database is whole. If it is `0` and you need what was written since the upgrade, stop here too.
+
+   ```bash
    pg psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c 'DROP DATABASE vexa' -c 'CREATE DATABASE vexa'
    pg psql -U postgres -d vexa -v ON_ERROR_STOP=1 -1 -q < "$B/vexa.sql" >/dev/null && echo restored
    ```
-
-   The first line prints `1` when the dump of the damaged database is whole. If it prints `0` and you need what was written since
-   the upgrade, stop here: the second line deletes it.
 3. Start the services again.
 
 If the recordings are damaged, stop the storage container, put the copy into its empty volume, and start it again. The copy and the volume belong
