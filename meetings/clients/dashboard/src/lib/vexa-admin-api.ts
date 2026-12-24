@@ -129,11 +129,11 @@ async function adminRequest<T>(
   }
 
   const url = `${VEXA_ADMIN_API_URL}${path}`;
+  // The limit holds until the body is read, not only until the headers come.
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeout);
 
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), timeout);
-
     const response = await fetch(url, {
       ...options,
       headers: {
@@ -143,8 +143,6 @@ async function adminRequest<T>(
       },
       signal: controller.signal,
     });
-
-    clearTimeout(timeoutId);
 
     if (!response.ok) {
       const error = await parseErrorResponse(response);
@@ -221,6 +219,8 @@ async function adminRequest<T>(
         status: 0,
       },
     };
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 
