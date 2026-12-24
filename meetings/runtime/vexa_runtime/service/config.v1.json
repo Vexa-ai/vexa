@@ -856,6 +856,17 @@
       ]
     },
     {
+      "key": "VEXA_TEAMS_SECOND_ENTRY",
+      "class": "defaulted",
+      "default": "(unset — on)",
+      "description": "off: a guest bot in a Microsoft Teams call that gives it no sound stream does not ask once more to enter on a second page; forwarded to spawned bots",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
       "key": "VEXA_CSRC_INACTIVE_MS",
       "type": "integer",
       "minimum": 100,

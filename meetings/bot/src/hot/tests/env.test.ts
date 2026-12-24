@@ -3,6 +3,7 @@
  * stops a bot. Run: tsx src/hot/tests/env.test.ts
  */
 import { execFileSync } from 'node:child_process';
+import { secondEntryWaitMs } from '../../join/second-entry.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -84,6 +85,7 @@ const code = [join(HERE, '..', '..'), ...['mixed-pipeline', 'gmeet-pipeline', 'w
     BOT_ALONE_SILENCE_WINDOW_MS: 10 * 60 * 1000, BOT_NEVER_HEARD_WINDOW_MS: NEVER_HEARD_WINDOW_MS.default,
     BOT_MAX_ACTIVE_MS: DEFAULT_MAX_ACTIVE_MS, BOT_STT_CONFIDENCE_FILTER: 'off',
     BOT_LANGUAGE_RECHECK_SEC: languageRecheckMsFromEnv({}) / 1000, VEXA_JITSI_HINT_CUTS: hintIsVerdictFor('jitsi', {}) ? 'on' : 'off',
+    VEXA_TEAMS_SECOND_ENTRY: secondEntryWaitMs({ platform: 'teams' }, {}) === undefined ? 'off' : 'on',
     VEXA_CSRC_INACTIVE_MS: Number(/CSRC_DEFAULT_INACTIVE_MS = (\d+)/.exec(code)?.[1]),
   };
   const wrong: string[] = [];

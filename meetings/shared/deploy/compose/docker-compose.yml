@@ -344,6 +344,8 @@ services:
       # Teams CSRC transport-sensor inactivity window (ms). Empty keeps the bot's measured 800 ms;
       # runtime forwards a set value to spawned bots (see shared/docs/configuration).
       - VEXA_CSRC_INACTIVE_MS=${VEXA_CSRC_INACTIVE_MS:-}
+      # off = no second request to enter a Teams call that gives no sound stream.
+      - VEXA_TEAMS_SECOND_ENTRY=${VEXA_TEAMS_SECOND_ENTRY:-}
       - BOT_HIDE_AUTOMATION=${BOT_HIDE_AUTOMATION:-}
       - RECORD_VIDEO=${RECORD_VIDEO:-}
       - RECORD_VIDEO_CODEC=${RECORD_VIDEO_CODEC:-}

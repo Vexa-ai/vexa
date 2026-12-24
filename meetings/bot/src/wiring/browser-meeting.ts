@@ -6,6 +6,7 @@
  * clean `failed`.
  */
 import type { Invocation } from '../config/index.js';
+import type { Page } from '@vexa/remote-browser';
 import type { Pipeline } from '../orchestrator/ports.js';
 import { deriveMaxActiveMs, teeActs } from '../orchestrator/index.js';
 import { createActDispatch } from '../orchestrator/act-dispatch.js';
@@ -15,6 +16,10 @@ import {
   createChatSender, createSpeakController, isChatRead, launchBrowser, restartMixedCapture, startCaptureBridge, startRecording,
   type BrowserSession,
 } from '../capture/index.js';
+import { codecSeen, hearingLine, type CodecSeen } from '../capture/teams-hearing.js';
+import { freeMemory } from '../join/free-memory.js';
+import { SECOND_LOBBY_WAIT_MS, secondEntryWaitMs } from '../join/second-entry.js';
+import { imageVersion } from '../telemetry/headers.js';
 import { createLivePipeline, serr, type BotPipeline } from '../transcription/index.js';
 import { createBotRecordingSink } from '../recording/chunk-sink.js';
 import { startVideoRecording, stopBoth, wantsVideoCapture, type VideoRecording } from '../recording/video-recording.js';
@@ -25,13 +30,19 @@ import { chooseWhatToRun } from './hot-choice.js';
 import { pagelessControllers } from './meeting-backend.js';
 import { wireMeetingChat, type MeetingChat } from './meeting-chat.js';
 import { noBrowserJoinDriver, noBrowserPipeline } from './no-browser.js';
+import { createTeamsSeat, type TeamsSeat } from './teams-seat.js';
 import { engineFor, type SessionParts, type WiredSession } from './session.js';
 
 export async function wireBrowserMeeting(inv: Invocation, env: NodeJS.ProcessEnv, parts: SessionParts): Promise<WiredSession> {
   const { plane, telemetry, health, language } = parts;
   const gate = createRefusalGate({ waiting: inv.chatNoticeFirst === true });
-  const recording = inv.recordingEnabled
-    ? recordingUntilRefused(createBotRecordingSink({ inv, log: (m) => console.log(`[bot] ${m}`) }), gate) : undefined;
+  const upload = inv.recordingEnabled ? createBotRecordingSink({ inv, log: (m) => console.log(`[bot] ${m}`) }) : undefined;
+  let recorded = false;
+  // A chunk is kept only while nobody refused and the bot is not moving to its second page.
+  const recording = upload && recordingUntilRefused(
+    { ...upload, chunk: ((...c) => { if (seat?.moving()) return; recorded = true; upload.chunk(...c); }) as typeof upload.chunk }, gate);
+  const codecs: Array<CodecSeen | undefined> = [];
+  let seat: TeamsSeat | undefined;
   let session: BrowserSession | null = null;
   let chat: MeetingChat | null = null;
   let participantAudio: ParticipantAudio | undefined;
@@ -40,9 +51,27 @@ export async function wireBrowserMeeting(inv: Invocation, env: NodeJS.ProcessEnv
     const { signIn } = plane;
     const hot = chooseWhatToRun(inv, parts.hotLaunch, plane.hot.ran);
     session = await launchBrowser(inv, { signInEvidence: signIn.evidence, captureScript: hot.captureScript });
-    const page = session.page;
-    const join = withNavigationRefusal(
-      createBrowserJoinDriver(page, inv, Date.now, await hot.joinModule, await hot.joinPolicy), session.navigation);
+    const { context, navigation } = session;
+    const joinModule = await hot.joinModule, joinPolicy = await hot.joinPolicy;
+    const driverFor = (page: Page, asked: Invocation) => withNavigationRefusal(
+      createBrowserJoinDriver(page, asked, Date.now, joinModule, joinPolicy), navigation);
+    const first = driverFor(session.page, inv);
+    const waitMs = secondEntryWaitMs(inv, env);
+    seat = waitMs === undefined ? undefined : createTeamsSeat({
+      waitMs, first: session.page, driver: first,
+      openPage: async () => {
+        const next = await context.newPage();
+        await next.addInitScript('window.__vexaTeamsKeepCodecs = true;');
+        return next;
+      },
+      driverFor: (page) => driverFor(page, withLobbyWait(inv, SECOND_LOBBY_WAIT_MS)),
+      snapshot: () => health.activity.snapshot(),
+      recorded: () => recorded,
+      freeMemory: () => freeMemory(),
+    });
+    health.setSecondEntry(() => seat?.secondEntry());
+    const page = seat?.page ?? session.page;
+    const join = seat?.join ?? first;
     const engine = engineFor(inv, parts, {
       gate,
       watch: (t) => health.deafLane.watch(t),
@@ -54,7 +83,7 @@ export async function wireBrowserMeeting(inv: Invocation, env: NodeJS.ProcessEnv
     chat = wireMeetingChat(inv, telemetry.transcript, sender, gate);
     wired = {
       join,
-      pipeline: livePipelineFor(inv, page, engine, recording, chat, gate, parts, (feed) => { participantAudio = feed; }),
+      pipeline: livePipelineFor(inv, page, engine, recording, chat, gate, parts, (feed) => { participantAudio = feed; }, codecs, seat),
       acts: teeActs(plane.acts, {
         'in-meeting': createActDispatch({ speak: createSpeakController(page, inv), chat: sender, ...plane.actAnswers }),
         'transcription-language': language.onAct,
@@ -80,10 +109,18 @@ export async function wireBrowserMeeting(inv: Invocation, env: NodeJS.ProcessEnv
     maxActiveMs: deriveMaxActiveMs(inv, health.aloneSilenceWindowMs, env),
     onReady(run) {
       chat?.onReady(run);
-      opened?.page.on('crash', () => {
+      const crashed = (): void => {
         console.error('[bot] the meeting page crashed');
         run.crash('the meeting page crashed (the browser tab died, usually out of memory)');
-      });
+      };
+      if (seat) seat.onCrash(crashed);
+      else opened?.page.on('crash', crashed);
+    },
+    logStats(result) {
+      if (inv.platform !== 'teams' || !opened) return;
+      console.log(`[bot] ${hearingLine({
+        snapshot: health.activity.snapshot(), reason: result.completionReason, image: imageVersion(),
+        pages: codecs, secondEntry: seat?.secondEntry(), mayEnterAgain: !!seat })}`);
     },
     async close() {
       await participantAudio?.close();
@@ -106,7 +143,15 @@ function livePipelineFor(
   gate: RefusalGate,
   { telemetry, health }: SessionParts,
   onParticipantAudio: (feed: ParticipantAudio | undefined) => void,
+  codecs: Array<CodecSeen | undefined>,
+  seat?: TeamsSeat,
 ): Pipeline {
+  const attachCapture = (on: BrowserSession['page']): Promise<() => Promise<void>> => {
+    const nth = codecs.push(undefined) - 1;
+    // One gate for the whole meeting: a refusal on the first page holds on the second.
+    return startCaptureBridge(on, inv, engine, gate, telemetry.sink, chat.onLine, health.activity, health.retainedContext,
+      (source, obs) => { codecs[nth] = codecSeen(source, obs) ?? codecs[nth]; });
+  };
   return createLivePipeline({
     // The chat notice goes out once capture, and so the chat reader, is up. When the meeting has to be told first, the
     // gate lets nothing through until then, and the recording below waits for it.
@@ -115,7 +160,7 @@ function livePipelineFor(
       onParticipantAudio(feed);
       let heard = false;
       try {
-        const stop = await startCaptureBridge(page, inv, engine, gate, telemetry.sink, chat.onLine, health.activity, health.retainedContext);
+        const stop = await (seat ? seat.startCapture(attachCapture) : attachCapture(page));
         heard = true;
         // The feed ends first, while the page still reads the chat; the session's close waits for its goodbye.
         return async () => { void feed?.close(); await stop(); };
@@ -123,7 +168,8 @@ function livePipelineFor(
     },
     startRecording: recording ? async () => {
       if (gate.state !== 'open') return async () => {};
-      const stopAudio = await startRecording(page, inv, recording);
+      const attach = (on: BrowserSession['page']) => startRecording(on, inv, recording);
+      const stopAudio = await (seat ? seat.startRecording(attach) : attach(page));
       // Attaching waits for the first sound: somebody may have said no meanwhile.
       if (!wantsVideoCapture(inv) || gate.state !== 'open') return stopAudio;
       let video: VideoRecording | undefined;
@@ -137,6 +183,12 @@ function livePipelineFor(
       console.error(`[bot] live-pipeline: ${stage} failed (non-fatal, bot stays seated): ${serr(e)}`);
     },
   });
+}
+
+/** The invocation with a lobby wait of at most `ms`. */
+function withLobbyWait(inv: Invocation, ms: number): Invocation {
+  const asked = inv.automaticLeave?.waitingRoomTimeout;
+  return { ...inv, automaticLeave: { ...inv.automaticLeave, waitingRoomTimeout: Math.min(asked || ms, ms) } } as Invocation;
 }
 
 function restartCapture(page: BrowserSession['page']): void {

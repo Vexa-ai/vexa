@@ -707,6 +707,8 @@ runtime:
   googleMeetAcceptRecordingNotice: ""
   # Teams CSRC transport-sensor inactivity window (ms). Empty uses the bot's measured 800 ms.
   csrcInactiveMs: ""
+  # "off" = a guest bot in a Teams call that gives it no sound stream does not ask once more to enter, on a second page.
+  teamsSecondEntry: ""
   # "false" = the bot's browser does not hide from meeting pages that it is automated. Empty: it does.
   hideAutomation: ""
   # Screen recording: "true" = every meeting that is recorded also gets its picture. Off by default.

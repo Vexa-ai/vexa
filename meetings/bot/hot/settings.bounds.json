@@ -96,6 +96,8 @@
     "teamsMainAudioGraceMs": { "env": "VEXA_TEAMS_MAIN_AUDIO_GRACE_MS", "type": "int", "default": 15000, "min": 2000, "max": 120000 },
     "teamsMainAudioSilenceMs": { "env": "VEXA_TEAMS_MAIN_AUDIO_SILENCE_MS", "type": "int", "default": 20000, "min": 5000, "max": 300000 },
     "teamsMainAudioEnergyRms": { "env": "VEXA_TEAMS_MAIN_AUDIO_ENERGY_RMS", "type": "number", "default": 0.006, "min": 0.0005, "max": 0.05 },
+    "teamsSecondEntry": { "env": "VEXA_TEAMS_SECOND_ENTRY", "type": "enum", "default": "on", "values": ["on", "off"] },
+    "teamsSecondEntrySec": { "env": "VEXA_TEAMS_SECOND_ENTRY_SEC", "type": "int", "default": 45, "min": 20, "max": 600 },
     "csrcHysteresisMs": { "env": "VEXA_CSRC_HYSTERESIS_MS", "type": "int", "default": 600, "min": 100, "max": 5000 },
     "csrcDeathMs": { "env": "VEXA_CSRC_DEATH_MS", "type": "int", "default": 45000, "min": 5000, "max": 600000 },
     "csrcInactiveMs": { "env": "VEXA_CSRC_INACTIVE_MS", "type": "int", "default": 800, "min": 200, "max": 3000 },

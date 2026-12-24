@@ -5,6 +5,7 @@
  * It is built before the browser and the lane exist, so the one capture repair and the engine are given later.
  */
 import type { Invocation } from '../config/index.js';
+import type { SecondEntryReport } from '../join/second-entry.js';
 import type { AlonenessSource } from '../orchestrator/ports.js';
 import {
   captureFaultLeaveFault, createDeafLaneMonitor, createRemoteAudioActivityTap, createSilenceAlonenessSource,
@@ -29,6 +30,8 @@ export interface MeetingHealth {
   setEngine(engine: BotPipeline): void;
   /** Give the aloneness monitor its one repair: restart the page's capture. */
   setCaptureRepair(restart: () => void): void;
+  /** Where to read whether the bot entered the call a second time, and why. */
+  setSecondEntry(read: () => SecondEntryReport | undefined): void;
   /** What degraded the meeting, for the terminal event: a recording that holds nothing, the speech-to-text faults, and
    *  every stretch of audio a lane will never transcribe. */
   degraded(recording?: { report(): Record<string, unknown> | undefined }): Record<string, unknown> | undefined;
@@ -45,6 +48,7 @@ export function wireMeetingHealth(inv: Invocation, env: NodeJS.ProcessEnv): Meet
   const activity = createRemoteAudioActivityTap();
   let engine: BotPipeline | undefined;
   let restartCapture: (() => void) | undefined;
+  let secondEntry: () => SecondEntryReport | undefined = () => undefined;
 
   const aloneSilenceWindowMs = resolveAloneSilenceWindowMs(inv.automaticLeave?.everyoneLeftTimeout, env);
   const neverHeardWindowMs = resolveNeverHeardWindowMs(
@@ -72,11 +76,14 @@ export function wireMeetingHealth(inv: Invocation, env: NodeJS.ProcessEnv): Meet
     activity, aloneness, aloneSilenceWindowMs, deafLane, sttFaults, retainedContext,
     setEngine(e) { engine = e; },
     setCaptureRepair(restart) { restartCapture = restart; },
+    setSecondEntry(read) { secondEntry = read; },
     degraded(recording) {
       const ranges = engine?.missingRanges?.() ?? [];
       const line = describeGaps(ranges);
       if (line) console.error(line);
-      return mergeDegraded(recording?.report(), sttFaults.report(), transcriptGapsReport(ranges));
+      const again = secondEntry();
+      return mergeDegraded(recording?.report(), sttFaults.report(), transcriptGapsReport(ranges),
+        again ? { second_entry: again } : undefined);
     },
     stop: stopDeafLane,
   };

@@ -11,7 +11,7 @@ from vexa_meeting_api.bots.spawn import mint_meeting_token
 from vexa_meeting_api.outputs.recordings import build_router, finalize, finalize_master, upload_chunk
 from vexa_meeting_api.outputs.recordings.fakes import InMemoryRecordingRepo, InMemoryStorage
 from vexa_meeting_api.outputs.recordings.record import valid_gaps, valid_parts
-from vexa_meeting_api.outputs.recordings.media_metadata import MediaMetadataFault, join_webm_parts
+from vexa_meeting_api.outputs.recordings.media_metadata import MediaMetadataFault, join_webm_parts, seekable_webm
 
 SECRET = "test-admin-token"
 USER, MEETING, SESSION = 7, 1, "conn-parts"
@@ -174,3 +174,15 @@ def test_an_unreadable_part_does_not_lose_the_others():
     assert unreadable == [{"start_ms": 1000, "end_ms": 3000, "reason": "part_unreadable"}]
     with pytest.raises(MediaMetadataFault):
         join_webm_parts([(b"no container", 0.0)])
+
+
+@needs_ffmpeg
+def test_a_part_in_another_format():
+    """A part in another format is left out and reported."""
+    wav = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=d=2", "-f", "wav", "pipe:1"],
+                         check=True, stdout=subprocess.PIPE).stdout
+    with pytest.raises(MediaMetadataFault):
+        seekable_webm(wav)
+    body, _, unreadable = join_webm_parts([(_tone(1), 0.0), (wav, 1.0), (_tone(1.5), 3.0)])
+    assert _loud_seconds(body)[:4] == [True, False, False, True]
+    assert unreadable == [{"start_ms": 1000, "end_ms": 3000, "reason": "part_unreadable"}]

@@ -13,6 +13,8 @@ export interface RosterScan {
   participants: number;
   named: number;
   selfSeen: boolean;
+  /** Surfaces of the others on which the page could show speech; absent where it does not say. */
+  observable?: number;
 }
 
 /** Does this scan show nobody but the bot?

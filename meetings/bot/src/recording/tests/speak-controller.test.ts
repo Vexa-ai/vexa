@@ -3,7 +3,7 @@
  *
  * Pins #1866 C3: one utterance at a time (FIFO), at most MAX_PENDING waiting and the next dropped,
  * speak_stop clears the queue and kills playback, the meeting-UI mic is read before it is clicked
- * (never a blind toggle), an unverifiable mic means no audio, Zoom's mic is left as its join set it,
+ * (never a blind toggle), an unverifiable mic means no audio, on Zoom a line is `done` only when its mic was read as on,
  * and every line names the utterance's id — never its text.
  * Run: npx tsx src/recording/tests/speak-controller.test.ts
  */
@@ -181,8 +181,60 @@ function setup(o: { platform?: string; mic?: ReturnType<typeof fakeMic>; enabled
   const { speak, tts, lines } = setup({ platform: 'zoom', mic });
   const p = speak.speak('hi', undefined, 'z1');
   await tick(); await tick(); tts.finish(); await p;
-  check('on Zoom the UI mic is left as the join set it', mic.clicks === 0 && tts.plays.length === 1, `clicks ${mic.clicks}`);
-  check('…and the line says so', lines.some((l) => l.startsWith('[bot] speak id=z1 mic=zoom_ui_left_on')), lines.join(' | '));
+  check('on Zoom a mic that is on stays on after the line', mic.clicks === 0 && mic.state === 'on' && tts.plays.length === 1, `clicks ${mic.clicks}`);
+  check('…and the line is done', lines.includes('[bot] speak id=z1 done ms=1200'), lines.join(' | '));
+}
+{
+  const mic = fakeMic('off');
+  const { speak, tts, lines } = setup({ platform: 'zoom', mic });
+  const p = speak.speak('hi', undefined, 'z2');
+  for (let i = 0; i < 5; i++) await tick();
+  tts.finish(); await p;
+  check('on Zoom a mic found off is clicked once, before the line', mic.clicks === 1 && tts.plays[0]?.micDuring === 'on', `clicks ${mic.clicks}`);
+  check('…and the line is done, the mic left on', mic.state === 'on' && lines.includes('[bot] speak id=z2 done ms=1200'), lines.join(' | '));
+}
+{
+  const mic = fakeMic('off', { stuck: true });
+  const { speak, tts, lines } = setup({ platform: 'zoom', mic });
+  await speak.speak('hi', undefined, 'z3');
+  check('on Zoom a mic that stays off means no play', tts.plays.length === 0 && mic.clicks === 1
+    && lines.includes('[bot] speak id=z3 failed reason=mic_unverified'), lines.join(' | '));
+}
+{
+  const mic = fakeMic('unknown');
+  const { speak, tts, lines } = setup({ platform: 'zoom', mic });
+  const p = speak.speak('hi', undefined, 'z4');
+  await tick(); await tick(); tts.finish(); await p;
+  check('on Zoom a mic that cannot be read still lets the line play', tts.plays.length === 1 && mic.clicks === 0);
+  check('…and the line says so, and is never done', lines.includes('[bot] speak id=z4 played ms=1200 mic_before=unreadable mic_after=unreadable')
+    && !lines.some((l) => l.includes(' done ')), lines.join(' | '));
+}
+{
+  const mic = fakeMic('on');
+  const { speak, tts, lines } = setup({ platform: 'zoom', mic });
+  const p = speak.speak('hi', undefined, 'z5');
+  await tick(); await tick(); mic.state = 'off'; tts.finish(); await p;
+  check('on Zoom a mic that went off during the line is named', lines.includes('[bot] speak id=z5 played ms=1200 mic_before=on mic_after=off'), lines.join(' | '));
+}
+
+{
+  // The first read finds no button, the next one would: the line plays on what was read.
+  const mic = fakeMic('unknown');
+  const { speak, tts, lines } = setup({ platform: 'zoom', mic });
+  const p = speak.speak('hi', undefined, 'z6');
+  await tick(); await tick(); mic.state = 'on'; tts.finish(); await p;
+  check('on Zoom a button that appears during the line is named, and the line is not done', tts.plays.length === 1
+    && lines.includes('[bot] speak id=z6 played ms=1200 mic_before=unreadable mic_after=on'), lines.join(' | '));
+}
+{
+  const mic = fakeMic('off');
+  mic.toggle = async () => { mic.clicks++; mic.state = 'unknown'; };
+  const { speak, tts, lines } = setup({ platform: 'zoom', mic });
+  const p = speak.speak('hi', undefined, 'z7');
+  for (let i = 0; i < 12; i++) await tick();
+  tts.finish(); await p;
+  check('on Zoom a button read as off and then gone after the click is named so', tts.plays.length === 1 && mic.clicks === 1
+    && lines.includes('[bot] speak id=z7 played ms=1200 mic_before=off_then_unreadable mic_after=unreadable'), lines.join(' | '));
 }
 
 // ── the PulseAudio source: muted at rest, open before the mic control is looked for ──

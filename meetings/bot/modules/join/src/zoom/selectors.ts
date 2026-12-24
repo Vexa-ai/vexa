@@ -1,9 +1,9 @@
 // Zoom Web Client (browser-based) selectors — verified from live DOM inspection
 // Navigate to: https://app.zoom.us/wc/MEETING_ID/join?pwd=PASSWORD
 //
-// NOTE vs the monolith: chat-panel, speaker-tile and footer audio/video selectors
-// are RECORDING/observe concerns and stay in vexa-bot. This brick keeps only what
-// join / admission / leave / removal read.
+// NOTE vs the monolith: chat-panel and speaker-tile selectors are RECORDING/observe
+// concerns and stay in vexa-bot. This brick keeps what join / admission / leave /
+// removal read, and the bot's own microphone button.
 
 // ---- Pre-join page ----
 
@@ -41,6 +41,14 @@ export const zoomPermissionDismissSelector = 'button:has-text("Continue without 
 // Leave button: most reliable signal that bot is inside the meeting
 // <button aria-label="Leave" class="footer-button-base__button ax-outline footer-button__button">
 export const zoomLeaveButtonSelector = 'button[aria-label="Leave"]';
+
+// The footer's own microphone button, for a bot that speaks. Its aria-label names what a click does: "mute my
+// microphone" while it is on, "unmute my microphone" while it is off, "Join Audio" while the call has no audio.
+// The participants panel has "Mute" buttons for other people, so no selector matches the bare word.
+export const zoomMicButtonSelectors = [
+  'button.join-audio-container__btn',
+  'button[aria-label*="mute my microphone" i]',
+];
 
 // The meeting app container
 export const zoomMeetingAppSelector = '.meeting-app';
@@ -160,3 +168,6 @@ export const zoomBotBlockTexts = [
 // Verified from live DOM: the "Leave Meeting" button has class leave-meeting-options__btn--danger
 // aria-label is empty so text-based selectors are unreliable; use the CSS class directly
 export const zoomLeaveConfirmSelector = 'button.leave-meeting-options__btn--danger';
+
+// Run inside the page as plain CSS; the validity check reads this list.
+export const browserContextSelectorArrays: string[] = ['zoomMicButtonSelectors'];

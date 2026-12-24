@@ -86,6 +86,8 @@ default_service_settings() {
   export VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE="${VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE:-}"
   # Teams CSRC transport-sensor inactivity window (ms); empty keeps the bot's measured 800 ms.
   export VEXA_CSRC_INACTIVE_MS="${VEXA_CSRC_INACTIVE_MS:-}"
+  # off = no second request to enter a Teams call that gives no sound stream.
+  export VEXA_TEAMS_SECOND_ENTRY="${VEXA_TEAMS_SECOND_ENTRY:-}"
   # false = the bot's browser does not hide that it is automated.
   export BOT_HIDE_AUTOMATION="${BOT_HIDE_AUTOMATION:-}"
   # Screen recording, off by default.

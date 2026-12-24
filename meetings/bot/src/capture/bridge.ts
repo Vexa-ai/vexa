@@ -48,6 +48,8 @@ export async function startCaptureBridge(
   activity?: RemoteAudioActivityTap,
   /** Who is in the room and who the platform shows speaking, for the meeting record. */
   participants?: ParticipantObserver,
+  /** Hears every typed observation of the page, beside the tape. */
+  onPageObservation?: (source: string, observation: unknown) => void,
 ): Promise<() => Promise<void>> {
   const mixed = isMixedLanePlatform(inv.platform);
   const useMix = mixed && !isPerTrackLanePlatform(inv.platform);   // Zoom and Nextcloud Talk: per-track, through the per-channel lane
@@ -67,7 +69,12 @@ export async function startCaptureBridge(
   // Epoch-clock-guarded + counted; see makeSpeakerHintSink for the clock contract.
   const { sink: onSpeakerHint, crossed: hintsBridgeCrossed } = makeSpeakerHintSink(
     pipeline, undefined, telemetry,
-    (name, tMs, isEnd) => { if (gate.state === 'open') participants?.speaking(name, tMs, isEnd); },
+    (name, tMs, isEnd) => {
+      if (gate.state === 'open') participants?.speaking(name, tMs, isEnd);
+      // Teams adds to a guest's name ("Name (Unverified)"), so whatever begins with the bot's name counts as the bot.
+      const own = name.trim().toLowerCase().startsWith((inv.botName ?? '').trim().toLowerCase());
+      if (inv.platform === 'teams' && !isEnd && !own) activity?.observeOtherSpeaking?.();
+    },
   );
   // Teams live captions: Teams' own ASR names the speaker, which is a second, independent naming
   // source beside the voice-level outline. The AUTHOR (never the text) is now offered to the lane
@@ -122,7 +129,10 @@ export async function startCaptureBridge(
     if (gate.state === 'open') onTeamsCaption(...args);
   }).catch(() => { /* optional */ });
   await page.exposeFunction('__vexaCsrc', untilClosed(onCsrc)).catch(() => { /* optional */ });
-  await page.exposeFunction('__vexaObservation', onObservation).catch(() => { /* optional */ });
+  await page.exposeFunction('__vexaObservation', untilClosed((source: string, observation: unknown, tMs?: number): void => {
+    observe(source, observation, tMs);
+    try { onPageObservation?.(source, observation); } catch { /* never breaks capture */ }
+  })).catch(() => { /* optional */ });
   await page.exposeFunction('__vexaRemoteAudioReady', (): void => activity?.ready()).catch((e: Error) => {
     if (!String(e.message).includes('already registered')) throw e;
   });
@@ -130,8 +140,8 @@ export async function startCaptureBridge(
   // arrival alone cannot separate an emptied room and a dead capture chain; this is the bit that
   // separates them, and it exists only on the page. Optional by design — the gmeet lane never
   // calls it, so its aloneness behaviour is unchanged.
-  await page.exposeFunction('__vexaStreamPresence', (count: number, quiet = false): void => {
-    activity?.observeStreamPresence?.(count, inv.platform === 'teams' && quiet === true);
+  await page.exposeFunction('__vexaStreamPresence', (count: number, quiet = false, held?: number): void => {
+    activity?.observeStreamPresence?.(count, inv.platform === 'teams' && quiet === true, held);
   }).catch((e: Error) => {
     if (!String(e.message).includes('already registered')) throw e;
   });

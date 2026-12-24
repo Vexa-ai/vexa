@@ -91,12 +91,14 @@ export function createScanner(opts: ScannerOptions): Scanner {
       const nameContext: TeamsNameCandidateContext = { rosterNames: panel.names };
       const namesThisScan = new Set<string>();
       let observable = 0;
+      let othersObservable = 0;
       let unresolvedSurfaces = 0;
       let selfSeen = panel.entries.some((name) => !!name && isSelfDisplayName(name, selfName));
 
       const surfaces = participantSurfacesIn(document);
       for (const surface of surfaces) {
-        if (isSelfParticipantSurface(surface, selfName)) selfSeen = true;
+        const isSelf = isSelfParticipantSurface(surface, selfName);
+        if (isSelf) selfSeen = true;
         else {
           const name = extractTeamsSpeakerName(surface, { nameContext });
           if (name) namesThisScan.add(name);
@@ -104,6 +106,7 @@ export function createScanner(opts: ScannerOptions): Scanner {
         }
         if (detector.hasRequiredSignal(surface)) {
           observable++;
+          if (!isSelf) othersObservable++;
           opts.observe(surface);
         } else {
           diagnostics.signalAbsent(surface);
@@ -116,7 +119,7 @@ export function createScanner(opts: ScannerOptions): Scanner {
         namesThisScan, unresolvedSurfaces, panelEntries: panel.entries, selfName, nameContext,
       });
       reportRosterCoverage(count);
-      deliverRosterScan({ participants: count.participants, named: count.named, selfSeen });
+      deliverRosterScan({ participants: count.participants, named: count.named, selfSeen, observable: othersObservable });
 
       const found = surfaces.length;
       coverage = { found, observable, roster: sightings.size };

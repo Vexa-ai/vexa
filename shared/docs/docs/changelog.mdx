@@ -31,6 +31,18 @@ published; what is left of them is listed here.
   database's idle limit; a repeated call skips the meetings already erased; and a meeting added meanwhile
   answers `409` and keeps the account. Give each install its own recordings bucket: files go by account number.
 
+- **Zoom: a spoken line is called done only when the microphone was seen on.** The bot never looked at Zoom's own
+  microphone button, so its log said `done` even when Zoom had it off. It now reads the button before and after each line,
+  switches it on when it is off, and plays nothing if it stays off. When the button cannot be read, the line plays and the
+  log says `played` with what was read.
+
+- **Teams: a bot that gets no sound asks once more to enter.** In some calls Teams gives a guest bot no sound stream, and
+  the transcript stays empty. When others are shown speaking for 45 seconds and no stream has come, the bot asks to enter
+  on a second page. It keeps its first seat until it is let in, and asks once per meeting, so people may see a second
+  request with the bot's name. It needs 900 MiB of free memory in the bot's container. Not yet seen to help in a real call.
+  `VEXA_TEAMS_SECOND_ENTRY=off` turns it off (Helm: `runtime.teamsSecondEntry`). The bot's log has one `teams-hearing`
+  line for each Teams meeting.
+
 - **The Google Meet admission dump no longer logs participants' names.** With `DEBUG_ADMISSION` set it now logs how many
   tiles it saw.
 

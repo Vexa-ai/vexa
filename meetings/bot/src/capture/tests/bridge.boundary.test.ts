@@ -98,11 +98,13 @@ async function main(): Promise<void> {
     let readyCalls = 0;
     let unavailableCalls = 0;
     const rosterScans: RosterScan[] = [];
+    let othersSpeaking = 0;
     const activity = {
       ready() { readyCalls++; },
       unavailable() { unavailableCalls++; },
       observeRemoteEnergy() { /* unused — empty-room latch must not need energy */ },
       observeRosterScan(scan: RosterScan) { rosterScans.push(scan); },
+      observeOtherSpeaking() { othersSpeaking++; },
       snapshot() { return { available: readyCalls > 0 }; },
     };
     const stop = await startCaptureBridge(page, inv, pipeline, createRefusalGate(), undefined, undefined, activity);
@@ -145,6 +147,10 @@ async function main(): Promise<void> {
       rosterScans[0]?.participants === 2 && rosterScans[0]?.named === 2, JSON.stringify(rosterScans));
     check('an emptied room crosses as the bot alone, on every scan and not only on change',
       rosterScans.filter(isBotOnlyRoster).length >= 2, JSON.stringify(rosterScans));
+
+    check('a voice mark crosses as somebody else speaking; its end, and a tile that never lights, do not',
+      othersSpeaking > 0 && othersSpeaking === hints.filter((h) => !h.isEnd).length, String(othersSpeaking));
+    check('the scan says on how many of the others speech could be seen', rosterScans[0]?.observable === 1, JSON.stringify(rosterScans[0]));
 
     // ── 4) the per-track lane (Zoom) reports ready in an empty room too, and zero streams ──
     const zoomPage = await context.newPage();

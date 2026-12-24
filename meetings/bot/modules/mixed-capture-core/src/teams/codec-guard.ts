@@ -10,6 +10,8 @@
  * Install at document start, before Teams fetches its config and before the remote-audio hook. Every
  * other request passes untouched, and any failure while rewriting hands Teams the original response.
  *
+ * A page whose `window.__vexaTeamsKeepCodecs` is true reads its config as Teams sent it; the guard only counts.
+ *
  * The mechanism was reported in Vexa-ai/vexa#2084 (finding credited there to
  * attendee-labs/attendee#1208).
  */
@@ -123,6 +125,7 @@ export function installTeamsCodecGuard(opts: TeamsCodecGuardOptions = {}): boole
     const pending = original.apply(this, arguments as unknown as [RequestInfo | URL, RequestInit?]);
     if (!isTeamsCallingConfigUrl(input) || !pending || typeof (pending as any).then !== 'function') return pending;
     return pending.then(async (res) => {
+      if (win.__vexaTeamsKeepCodecs === true) { stats.configsSeen++; return res; }
       const { response, disabled } = await rewriteTeamsConfigResponse(res);
       stats.configsSeen++;
       if (disabled.length) {

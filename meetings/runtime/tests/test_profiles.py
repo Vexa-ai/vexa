@@ -121,6 +121,7 @@ def test_meeting_bot_forwards_speaker_stream_tuning(monkeypatch):
     monkeypatch.setenv("BOT_SPEAKER_MIN_AUDIO_SEC", "1")
     monkeypatch.setenv("BOT_SPEAKER_CONFIRM_THRESHOLD", "1")
     monkeypatch.setenv("VEXA_CSRC_INACTIVE_MS", "1200")
+    monkeypatch.setenv("VEXA_TEAMS_SECOND_ENTRY", "off")
     monkeypatch.setenv("BOT_HIDE_AUTOMATION", "false")
     monkeypatch.setenv("RECORD_VIDEO", "true")
     monkeypatch.setenv("VIDEO_HWACCEL", "")
@@ -140,6 +141,7 @@ def test_meeting_bot_forwards_speaker_stream_tuning(monkeypatch):
         # the CSRC window override must actually reach the spawned bot's process env —
         # capture-bridge guards the value; the kernel's job is only to carry it
         "VEXA_CSRC_INACTIVE_MS": "1200",
+        "VEXA_TEAMS_SECOND_ENTRY": "off",
         "BOT_HIDE_AUTOMATION": "false",
         "RECORD_VIDEO": "true",
         "RETAIN_PARTICIPANTS": "true",

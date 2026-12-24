@@ -17,6 +17,7 @@ from typing import Awaitable, Callable, Optional
 import httpx
 
 from vexa_meeting_api.machinery.infra import stt_client
+from vexa_meeting_api.machinery.infra.media_tools import media_tool_env
 from vexa_meeting_api.machinery.infra.stt_client import Backend, Patience, SttError
 
 SAMPLE_RATE = 16_000
@@ -46,7 +47,8 @@ class UploadFault(RuntimeError):
 
 def _run(tool: str, args: list, timeout: int) -> bytes:
     try:
-        return subprocess.run([tool, *args], check=True, capture_output=True, timeout=timeout).stdout
+        return subprocess.run([tool, *args], check=True, capture_output=True, timeout=timeout,
+                              env=media_tool_env()).stdout
     except subprocess.TimeoutExpired:
         raise UploadFault(tool, "timeout") from None
     except subprocess.CalledProcessError:
