@@ -8,7 +8,7 @@ Made by `node shared/checks/release/moved-paths.mjs write`; do not edit it by ha
 
 ## From the 0.14 line
 
-The 0.14 line on its way to 1.0, at commit `c277d139f`: its files had their first new places then. The published `0.14` branch is older and has other paths, which this table does not follow. A file that is not here is where it was.
+The 0.14 line on its way to 0.15, at commit `c277d139f`: its files had their first new places then. The published `0.14` branch is older and has other paths, which this table does not follow. A file that is not here is where it was.
 
 | Old path | New path |
 |---|---|
@@ -1785,7 +1785,7 @@ The 0.14 line on its way to 1.0, at commit `c277d139f`: its files had their firs
 
 ## From v0.13.1
 
-The last release before 1.0. A file that is not here is where it was.
+The last release before 0.15. A file that is not here is where it was.
 
 | Old path | New path |
 |---|---|

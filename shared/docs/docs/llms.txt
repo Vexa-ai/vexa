@@ -57,7 +57,7 @@ Filter to your contributor's lane(s), then to the Human bar and Setup they can a
 issue number) are declared direction: ask about them before starting. Issues labelled `good first issue`
 suit a newcomer. Comment on the issue before a large change, then send a pull request that says what it does,
 why, and how to check it, with signed-off commits:
-https://github.com/Vexa-ai/vexa/blob/v1.0.0/.github/CONTRIBUTING.md
+https://github.com/Vexa-ai/vexa/blob/v0.15.0/.github/CONTRIBUTING.md
 
 In a checkout, start at https://github.com/Vexa-ai/vexa/blob/main/AGENTS.md (read natively by
 most coding agents).
@@ -77,9 +77,9 @@ most coding agents).
 - [Deployment](https://docs.vexa.ai/deployment.md): compose · [Vexa Lite](https://docs.vexa.ai/deployment-lite.md) · [Kubernetes](https://docs.vexa.ai/deployment-kubernetes.md)
 - [Configuration](https://docs.vexa.ai/configuration.md): every env var and capability
 - [Upgrade from MinIO](https://docs.vexa.ai/upgrade-from-minio.md): move recordings from an older Lite or Compose install into the versitygw storage, verified by SHA-256
-- [What changed between 0.12 and 0.13](https://docs.vexa.ai/upgrade-from-0-12.md): what someone who comes from 0.12, 0.13.0 or 0.13.1 must know and change; the steps are in Upgrading to 1.0
+- [What changed between 0.12 and 0.13](https://docs.vexa.ai/upgrade-from-0-12.md): what someone who comes from 0.12, 0.13.0 or 0.13.1 must know and change; the steps are in Upgrading to 0.15
 - [Upgrading from 0.10](https://docs.vexa.ai/upgrade-from-0-10.md): one command, run by hand, that takes a 0.10 database straight to this release
-- [Image names](https://docs.vexa.ai/upgrade-image-names.md): the service images of 1.0 are vexaai/vexa-<service>, a new name for who comes from 0.13.1 or earlier; what to change on upgrade and in a registry mirror
+- [Image names](https://docs.vexa.ai/upgrade-image-names.md): the service images of 0.15 are vexaai/vexa-<service>, a new name for who comes from 0.13.1 or earlier; what to change on upgrade and in a registry mirror
 - [What changed in 0.13.4: auth](https://docs.vexa.ai/changes-0-13-4-auth.md): one way to send a websocket key (header or subprotocol, never the URL), no compatibility switches, and the refusal an old-style call gets
 - [Troubleshooting](https://docs.vexa.ai/troubleshooting.md)
 

@@ -25,14 +25,14 @@ test("a clean run passes", () => {
 });
 
 const repo = "https://github.com/Vexa-ai/vexa";
-const judged = (text) => judgeRepoLinks([{ path: "a.mdx", text }], (p) => p === "here.md" || p === "dir", "1.0.0");
+const judged = (text) => judgeRepoLinks([{ path: "a.mdx", text }], (p) => p === "here.md" || p === "dir", "0.15.0");
 
 test("a link to a file of this tree passes, at main, at this release and at a coming one", () => {
-  assert.deepEqual(judged(`[a](${repo}/blob/main/here.md#part) [b](${repo}/tree/v1.0.0/dir/)\n[c](${repo}/blob/v1.1.0/here.md)`), []);
+  assert.deepEqual(judged(`[a](${repo}/blob/main/here.md#part) [b](${repo}/tree/v0.15.0/dir/)\n[c](${repo}/blob/v0.16.0/here.md)`), []);
 });
 
 test("a link to a file this tree does not hold fails, with its line", () => {
-  assert.match(judged(`x\n[a](${repo}/blob/v1.0.0/gone.md)`)[0], /^a\.mdx:2 .*v1\.0\.0\/gone\.md/);
+  assert.match(judged(`x\n[a](${repo}/blob/v0.15.0/gone.md)`)[0], /^a\.mdx:2 .*v0\.15\.0\/gone\.md/);
   assert.equal(judged(`[a](${repo}/tree/main/gone)`).length, 1);
 });
 

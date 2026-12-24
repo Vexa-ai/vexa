@@ -1,5 +1,5 @@
 {{- /*
-THE WORKSPACES CLAIM OF AN EARLIER RELEASE. Releases before 1.0 kept people's workspace files on the
+THE WORKSPACES CLAIM OF AN EARLIER RELEASE. Releases before 0.15 kept people's workspace files on the
 claim <release>-vexa-agent-workspaces. Nothing in this chart mounts it, and Helm deletes a claim that
 leaves the chart, so:
 
@@ -30,5 +30,5 @@ spec:
   {{- toYaml $claim.spec | nindent 2 }}
 {{- end }}
 {{- else if not $say }}
-{{- fail (printf "\n\nThis render cannot ask the cluster whether an earlier release left people's workspace files on the claim %s, and an upgrade that does not know would delete it.\n  If the claim exists, run once:\n    kubectl -n %s annotate pvc %s helm.sh/resource-policy=keep\n  and set agentWorkspaces.claim: kept\n  If there is none (a new install, or agentApi was off), set agentWorkspaces.claim: none\nhttps://docs.vexa.ai/upgrade-to-1-0\n" $name .Release.Namespace $name) }}
+{{- fail (printf "\n\nThis render cannot ask the cluster whether an earlier release left people's workspace files on the claim %s, and an upgrade that does not know would delete it.\n  If the claim exists, run once:\n    kubectl -n %s annotate pvc %s helm.sh/resource-policy=keep\n  and set agentWorkspaces.claim: kept\n  If there is none (a new install, or agentApi was off), set agentWorkspaces.claim: none\nhttps://docs.vexa.ai/upgrade-to-0-15\n" $name .Release.Namespace $name) }}
 {{- end }}

@@ -184,7 +184,7 @@ anyone who read the repo can mint an API key for any account. Generate each with
 
 ### Replacing a leaked key
 
-An installation that was upgraded to 1.0 keeps old values in the new keys, so that bots in a meeting are not cut off. Whoever has the old
+An installation that was upgraded to 0.15 keeps old values in the new keys, so that bots in a meeting are not cut off. Whoever has the old
 `ADMIN_TOKEN` can then also make a bot's token and its Redis password. Replace them together:
 
 | Leaked | Replace |
@@ -192,7 +192,7 @@ An installation that was upgraded to 1.0 keeps old values in the new keys, so th
 | `ADMIN_TOKEN` | `ADMIN_TOKEN`, `MEETING_TOKEN_SECRET` and `BOT_REDIS_PASSWORD_SECRET` |
 | `RUNTIME_API_TOKEN` | `RUNTIME_API_TOKEN` and `RUNTIME_CALLBACK_SECRET` |
 
-An installation that began with 1.0 has a value of its own in each, and needs only the leaked one replaced.
+An installation that began with 0.15 has a value of its own in each, and needs only the leaked one replaced.
 
 **What it does to bots that are in a meeting.** With a new `MEETING_TOKEN_SECRET` their status reports and recording uploads are refused, and
 what they transcribe is dropped, until you send them again. With a new `BOT_REDIS_PASSWORD_SECRET` they can lose their connection to Redis. A new
@@ -433,7 +433,7 @@ On Helm set `flows.apiUrl` and the key ([External flows engine](/deployment-kube
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `IMAGE_TAG` | the release, e.g. `v1.0.0` | Tag of the service images (`vexaai/vexa-<service>`). `make dev` builds `dev`. See [Image names](/upgrade-image-names). |
+| `IMAGE_TAG` | the release, e.g. `v0.15.0` | Tag of the service images (`vexaai/vexa-<service>`). `make dev` builds `dev`. See [Image names](/upgrade-image-names). |
 | `BROWSER_IMAGE` | `vexaai/vexa-bot:${IMAGE_TAG}` | Browser/bot container the runtime spawns per meeting. `make up` / `make all` pull it at `IMAGE_TAG` (release-validated); `make bot` builds it from source as `vexa/vexa-bot:dev` for development. The published `vexaai/vexa-bot:dev` is the old 0.10 line and is incompatible. |
 | `DOCKER_GID` | `0` | The Docker socket's group: the runtime runs as uid 10001 and reaches the socket through it. `mint-dev-env.sh` sets it on Linux; `0` is the socket's group on Docker Desktop. |
 | `LOG_LEVEL` | `info` | Log verbosity. |

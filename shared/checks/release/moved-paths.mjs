@@ -18,8 +18,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 export const TABLE = "shared/docs/moved-paths.md";
 const HAND = "shared/checks/settings/moved-paths.json";
 const FROM = [
-  { ref: "c277d139f", heading: "From the 0.14 line", says: "The 0.14 line on its way to 1.0, at commit `c277d139f`: its files had their first new places then. The published `0.14` branch is older and has other paths, which this table does not follow." },
-  { ref: "v0.13.1", heading: "From v0.13.1", says: "The last release before 1.0." },
+  { ref: "c277d139f", heading: "From the 0.14 line", says: "The 0.14 line on its way to 0.15, at commit `c277d139f`: its files had their first new places then. The published `0.14` branch is older and has other paths, which this table does not follow." },
+  { ref: "v0.13.1", heading: "From v0.13.1", says: "The last release before 0.15." },
 ];
 
 /** The hand list's first rule that matches one of the names a file had. */

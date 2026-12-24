@@ -1,1 +1,0 @@
-- **The waits of a join are settings.** How long the bot waits at each step of a join, how often it reads the page, and how many reads show that it was removed are now fields of the join policy, for Google Meet, Teams, Zoom, Jitsi and Nextcloud Talk. The defaults are the numbers used before, so nothing changes until a value is set.

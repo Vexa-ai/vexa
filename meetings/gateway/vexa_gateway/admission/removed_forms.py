@@ -41,7 +41,7 @@ QUERY_KEY_REFUSAL = refusal("api_key_query_removed", WS_KEY_HOW)
 
 #: A subscribe that names the transcript signals, a stream 0.14 had; the socket stays open.
 SIGNALS_REFUSAL = {**refusal("invalid_subscribe_payload", "leave 'streams' out, or send [\"transcript\"]",
-                             changed_in="1.0", docs="https://docs.vexa.ai/upgrade-to-1-0"),
+                             changed_in="0.15", docs="https://docs.vexa.ai/upgrade-to-0-15"),
                    "details": "the 'signals' stream was removed; nothing was subscribed"}
 
 

@@ -4,20 +4,20 @@ description: "What an operator who comes from 0.12, 0.13.0 or 0.13.1 must know a
 ---
 
 This page lists what changed after 0.12, for everyone who comes from 0.12.x, 0.13.0 or 0.13.1. It holds no steps: those are in
-[Upgrading to Vexa 1.0](/upgrade-to-1-0#from-an-earlier-version), which goes there directly. Read this page before you start: some
+[Upgrading to Vexa 0.15](/upgrade-to-0-15#from-an-earlier-version), which goes there directly. Read this page before you start: some
 changes must be made before the new images start, or a service refuses to.
 
 0.13.2, 0.13.3 and 0.13.4 were never published as releases, so there is nothing to install in between. Where this page names v0.13.3,
-the change is in 1.0. Three things to keep in mind:
+the change is in 0.15. Three things to keep in mind:
 
-- The paths are those of that time. In 1.0 `deploy/compose` is `meetings/shared/deploy/compose`, `deploy/lite` is `meetings/shared/deploy/lite`, and the
+- The paths are those of that time. In 0.15 `deploy/compose` is `meetings/shared/deploy/compose`, `deploy/lite` is `meetings/shared/deploy/lite`, and the
   chart is in `meetings/shared/deploy/helm/charts/vexa`.
-- The agent service, the terminal, chats, routines and flows are not in 1.0. Leave out what concerns only them.
+- The agent service, the terminal, chats, routines and flows are not in 0.15. Leave out what concerns only them.
 - `agent-api`, `flows-*` and the agent worker in a list of services are gone too.
 
 ## Before you start
 
-Make the [backups](/upgrade-to-1-0#before-you-start), and pick a time with no meeting.
+Make the [backups](/upgrade-to-0-15#before-you-start), and pick a time with no meeting.
 
 ## Required changes
 
@@ -37,7 +37,7 @@ not send. The newer side refuses what it does not find.
   admin-api, MCP, flows-api, flows-worker, flows-mailbox, credential-broker and terminal to the new release
   in one step. `make up`, `make lite` and `helm upgrade` move the services, but not an image you pinned. The Compose `.env` of 0.12.0 to
   0.12.6 pins the bot: it has the line `BROWSER_IMAGE=vexaai/vexa-bot:v012`. Set it to `BROWSER_IMAGE=vexaai/vexa-bot:${IMAGE_TAG}`; the
-  [steps](/upgrade-to-1-0#from-an-earlier-version) do so.
+  [steps](/upgrade-to-0-15#from-an-earlier-version) do so.
 
 **Upgrade with no meeting in flight.** A deploy does not restart bots, so a 0.12 bot can still be in
 its meeting when the services around it are 0.13. meeting-api stores a transcript entry only when it
@@ -47,7 +47,7 @@ upgrade between meetings. For a bot that is still in a call:
 
 - **Status.** The 0.12 bot's lifecycle callbacks carry `x-internal-secret`, which 0.13 accepts. Keep
   `INTERNAL_API_SECRET` unchanged across the upgrade, and keep meeting-api's Service name, which is in
-  the callback URL the bot was given. The published value `vexa-internal-secret` cannot be kept: 1.0 refuses it.
+  the callback URL the bot was given. The published value `vexa-internal-secret` cannot be kept: 0.15 refuses it.
 - **Tracking.** A 0.13 runtime re-adopts bot Pods a 0.12 runtime spawned (they carry no
   `runtime.instance` label; `RUNTIME_K8S_ADOPT_UNLABELLED`, default `true`), so meeting-api does not
   fail a live meeting as untracked.
@@ -60,13 +60,13 @@ after the last 0.12 bot has left, or in a window with no meeting in flight.
 
 The service images are now `vexaai/vexa-<service>`; they were `vexaai/v012-<service>`. The bot
 (`vexaai/vexa-bot`) and Lite (`vexaai/vexa-lite`) keep their names. 0.12, 0.13.0 and 0.13.1 are published under the
-old names, 1.0 only under the new ones.
+old names, 0.15 only under the new ones.
 
 - **Hits:** Compose `.env` that sets `AGENT_IMAGE` or `AGENT_WORKER_IMAGE`; Helm values that
   override a component's `image.repository`, `runtime.agentImage` or `runtime.agentWorkerImage`;
   registry mirrors, pull-through caches and admission or scanning policies that list images by name;
   builds from source that name the MCP service's directory.
-- **If you skip it:** the images of 1.0 are not found.
+- **If you skip it:** the images of 0.15 are not found.
 - **Do:** change those names to `vexaai/vexa-*` and add the new repositories to a mirror's
   allow-list. The MCP service's source moved from `core/meetings/services/mcp` to
   `core/gateway/services/mcp`. The full table is in [Image names](/upgrade-image-names).
@@ -118,7 +118,7 @@ It copies each chat's pointer, turn records and harness transcript into the stor
 prints counts (`people`, `threads`, `copied`, `skipped`, `verified`, `mismatched`, `empty`). It skips
 a chat the store already holds, so it is safe to run again, and exits `1` if any read-back differs.
 `--clean` also deletes the old files of every chat whose read-back matched; leave it until you no
-longer need to [go back](/upgrade-to-1-0#go-back). `--clean --retire` deletes nothing: it moves every old chat file,
+longer need to [go back](/upgrade-to-0-15#go-back). `--clean --retire` deletes nothing: it moves every old chat file,
 including a copy that differs from the store's, to `<workspaces>/.sessions-retired/<run>/`, and
 `--restore` moves them back. Neither runs on its own; deploys and the Helm chart never run them.
 
@@ -340,8 +340,8 @@ docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml exec agent-api 
 ```
 
 `/api/routines` stays for one release as a deprecated adapter onto flows (it answers
-`Deprecation: true`) and is removed in 0.14.0. Move callers to the flows routes. 1.0 ships no
-flows service: see [Upgrading to 1.0](/upgrade-to-1-0).
+`Deprecation: true`) and is removed in 0.14.0. Move callers to the flows routes. 0.15 ships no
+flows service: see [Upgrading to 0.15](/upgrade-to-0-15).
 
 ### Unproven features are off by default
 
@@ -526,11 +526,11 @@ on for the fleet or one account. Compose and Lite are unchanged. A value other t
 
 ## Verify
 
-See [Check that it works](/upgrade-to-1-0#check-that-it-works) on the page for 1.0, and play a recording made before the upgrade.
+See [Check that it works](/upgrade-to-0-15#check-that-it-works) on the page for 0.15, and play a recording made before the upgrade.
 
 ## Rollback
 
-The way back is described in one place, for Compose, Lite and Helm: [Go back](/upgrade-to-1-0#go-back) on the page for 1.0.
+The way back is described in one place, for Compose, Lite and Helm: [Go back](/upgrade-to-0-15#go-back) on the page for 0.15.
 
 ## Why it complies
 
@@ -538,6 +538,6 @@ The way back is described in one place, for Compose, Lite and Helm: [Go back](/u
 |---|---|
 | An existing caller that the upgrade refuses is told how to fix its call | `POST /bots` reads 0.12 `language` values; `PUT /user/webhook` keeps the 0.12 record; a `/ws` refusal carries `changed_in`, `do_instead` and `docs` |
 | A transcript entry is stored only when it is signed; 0.12 bot Pods are re-adopted | an unsigned entry is refused; the runtime adopts unlabelled bot Pods |
-| One mechanism per concern ([ADR-0046](https://github.com/Vexa-ai/vexa/blob/v1.0.0/shared/docs/adr/0046-flows-absorb-routines-flows-own-time-flows-are-scoped.md)) | routine files are converted once, retired with a copy outside every mount, and never read again |
+| One mechanism per concern ([ADR-0046](https://github.com/Vexa-ai/vexa/blob/v0.15.0/shared/docs/adr/0046-flows-absorb-routines-flows-own-time-flows-are-scoped.md)) | routine files are converted once, retired with a copy outside every mount, and never read again |
 | Unproven features are not on by default | the release default of `VEXA_FEATURES` is empty: every switch off, data kept |
 | No published defaults, no hidden store | the chart refuses to render without your own S3 bucket and refuses a leftover `minio.enabled` |

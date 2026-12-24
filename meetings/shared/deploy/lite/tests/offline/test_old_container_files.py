@@ -91,10 +91,10 @@ def test_a_failed_or_cut_copy_stops_and_leaves_nothing_that_looks_like_one(box, 
     assert not list((box / "home").iterdir())
 
 
-@pytest.mark.parametrize("case", ["no container", "a 1.0 container", "a volume of your own"])
+@pytest.mark.parametrize("case", ["no container", "a 0.15 container", "a volume of your own"])
 def test_there_is_nothing_to_copy(box, case):
     if case != "no container":
-        _container(box, workspaces=case != "a 1.0 container")
+        _container(box, workspaces=case != "a 0.15 container")
     if case == "a volume of your own":
         (box / "mounts").write_text("/workspaces\n")
     r = _run(box)

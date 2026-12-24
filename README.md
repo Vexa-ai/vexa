@@ -11,7 +11,7 @@ transcripts in real time — through our API or one *you* host. Apache-2.0, read
 offline-proven, live validation pending — [#883](https://github.com/Vexa-ai/vexa/issues/883).)
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.0-informational.svg)](#️-status--roadmap)
+[![Version](https://img.shields.io/badge/version-0.15-informational.svg)](#️-status--roadmap)
 [![Deploy](https://img.shields.io/badge/deploy-cloud%20or%20self--hosted-success.svg)](#-quickstart)
 [![Discord](https://img.shields.io/badge/chat-Discord-5865F2.svg)](https://discord.gg/Ga9duGkVz9)
 
@@ -143,7 +143,7 @@ Single container (`make lite` — the all-in-one Vexa Lite image) or the full Co
 (`make all`). You get the full service: bots, transcripts, recordings and the dashboard.
 
 **2. Cloud — Helm on Kubernetes / OpenShift, scalable to thousands of users.**
-The chart in [`meetings/shared/deploy/helm`](https://github.com/Vexa-ai/vexa/tree/v1.0.0/meetings/shared/deploy/helm) deploys the same control plane with
+The chart in [`meetings/shared/deploy/helm`](https://github.com/Vexa-ai/vexa/tree/v0.15.0/meetings/shared/deploy/helm) deploys the same control plane with
 `RUNTIME_BACKEND=k8s`: **every bot is its own Kubernetes workload** (a bare Pod), so capacity is your
 cluster's scheduler, not a bigger box — multi-tenant and multiuser from the start. K8s backend status is
 tracked honestly in [Status](#️-status--roadmap).
@@ -273,7 +273,7 @@ transcripts, meeting status and chat. See [Interactive bots](https://docs.vexa.a
 
 ## 🗺️ Status & roadmap
 
-Honest state of **Vexa 1.0** (mirrors the [status page](https://docs.vexa.ai/roadmap/status) — never aspirational):
+Honest state of **Vexa 0.15** (mirrors the [status page](https://docs.vexa.ai/roadmap/status) — never aspirational):
 
 | Capability | State |
 |---|---|

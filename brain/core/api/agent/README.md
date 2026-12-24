@@ -47,5 +47,5 @@ The image's `api` role does the same when `LIVE_AGENT_PEOPLE` is set (`shared/de
 
 ## Where turn.py comes from
 
-`turn.py` is taken from `core/agent/llm/ports.py`, a file this repository held before 1.0, under the same Apache License 2.0; the file says
+`turn.py` is taken from `core/agent/llm/ports.py`, a file this repository held before 0.15, under the same Apache License 2.0; the file says
 what was changed. The rest of that harness (mounts, git, commits) is not used here and is not copied.

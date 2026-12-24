@@ -357,7 +357,7 @@ async def test_a_client_that_asks_for_the_removed_signals_is_told_so(streams):
     redis, auth = _redis_and_auth()
     await _run_multiplex(ws, auth, redis)
     refused, pong = ws.sent
-    assert (refused["error"], refused["changed_in"]) == ("invalid_subscribe_payload", "1.0")
+    assert (refused["error"], refused["changed_in"]) == ("invalid_subscribe_payload", "0.15")
     assert "'signals' stream was removed" in refused["details"] and "streams" in refused["do_instead"]
     assert pong == {"type": "pong"}
 

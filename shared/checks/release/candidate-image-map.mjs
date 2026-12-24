@@ -51,7 +51,7 @@ export const REQUIRED_IMAGES_V3 = [...REQUIRED_IMAGES_V2, CREDENTIAL_BROKER_IMAG
 const RENAME = new Map(FROZEN_SERVICES.map((s) => [legacyImageFor(s), imageFor(s)]));
 export const REQUIRED_IMAGES_V4 = REQUIRED_IMAGES_V3.map((i) => RENAME.get(i) || i);
 
-// schema_version 5 (v1.0.0+): exactly the images this tree makes, as image-names.mjs lists them.
+// schema_version 5 (v0.15.0+): exactly the images this tree makes, as image-names.mjs lists them.
 export const REQUIRED_IMAGES_V5 = [...SERVICE_IMAGES, ...UNPREFIXED_IMAGES];
 export const CURRENT_SCHEMA_VERSION = 5;
 export const CURRENT_REQUIRED_IMAGES = REQUIRED_IMAGES_V5;

@@ -229,14 +229,14 @@ function witness(r, version) {
 test("on a push it reads what the push added, and on a version tag everything since the last one that shipped", (t) => {
   const r = repo(t);
   r.commit(ADA, "before the first version, unsigned");
-  r.run(["tag", "v1.0.0"]);
-  const early = r.commit(ADA, "after v1.0.0, unsigned");
-  const before = witness(r, "v1.0.0");
+  r.run(["tag", "v0.15.0"]);
+  const early = r.commit(ADA, "after v0.15.0, unsigned");
+  const before = witness(r, "v0.15.0");
   const after = r.commit(ADA, "this push", signoff(ADA));
   const branch = push(r, "refs/heads/main", before, after);
   assert.equal(branch.status, 0, branch.stdout + branch.stderr);
   assert.match(branch.stdout, /1 commits checked/);
-  const tag = pushTag(r, "v1.0.1");
+  const tag = pushTag(r, "v0.15.1");
   assert.equal(tag.status, 1);
   assert.match(tag.stdout, new RegExp(`${early.slice(0, 12)}.*FAIL`));
   assert.match(tag.stdout, /3 commits checked/);
@@ -245,22 +245,22 @@ test("on a push it reads what the push added, and on a version tag everything si
 test("a commit refused in a release candidate stays refused in the next one, in the stable version and in the one after", (t) => {
   const r = repo(t);
   r.commit(ADA, "first", signoff(ADA));
-  r.run(["tag", "v0.9.0"]);
-  witness(r, "v0.9.0");
+  r.run(["tag", "v0.13.1"]);
+  witness(r, "v0.13.1");
   const bad = r.commit(ADA, "unsigned");
   const refused = (tag) => {
     const run = pushTag(r, tag);
     assert.equal(run.status, 1, `${tag}: ${run.stdout}${run.stderr}`);
     assert.match(run.stdout, new RegExp(`${bad.slice(0, 12)}.*FAIL`), tag);
   };
-  refused("v1.0.0-rc.1");
+  refused("v0.15.0-rc.1");
   r.commit(ADA, "signed", signoff(ADA));
-  refused("v1.0.0-rc.2");
-  refused("v1.0.0"); // on the same commit as rc.2
+  refused("v0.15.0-rc.2");
+  refused("v0.15.0"); // on the same commit as rc.2
   r.commit(ADA, "signed too", signoff(ADA));
-  refused("v1.0.1"); // v1.0.0 was tagged and never shipped
+  refused("v0.15.1"); // v0.15.0 was tagged and never shipped
   r.commit(ADA, "remediation", remediation(ADA, bad), signoff(ADA));
-  const fixed = pushTag(r, "v1.0.2");
+  const fixed = pushTag(r, "v0.15.2");
   assert.equal(fixed.status, 0, fixed.stdout + fixed.stderr);
 });
 

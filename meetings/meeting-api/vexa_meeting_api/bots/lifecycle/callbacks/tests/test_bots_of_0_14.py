@@ -1,4 +1,4 @@
-"""A bot of release 0.14 is still in its call when the services become 1.0: its callbacks are accepted.
+"""A bot of release 0.14 is still in its call when the services become 0.15: its callbacks are accepted.
 
 Its token and the runtime's signature are made here by hand, the way 0.14 makes them, and its bodies are 0.14's own.
 None of it goes through this release's signing code, so a change there cannot make the test agree with itself.

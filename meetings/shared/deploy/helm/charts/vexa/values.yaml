@@ -1106,7 +1106,7 @@ flows:
   existingSecret: ""
 
 # ── The workspaces claim of an earlier release ──
-# Releases before 1.0 kept workspace files on the claim <release>-vexa-agent-workspaces. `helm upgrade`
+# Releases before 0.15 kept workspace files on the claim <release>-vexa-agent-workspaces. `helm upgrade`
 # finds it and keeps it by itself. A render with no cluster (helm template, GitOps) cannot look, and
 # stops until this says:
 #   none   there is no such claim (a new install, or the agent service was off)

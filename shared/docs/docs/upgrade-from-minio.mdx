@@ -79,7 +79,7 @@ failures; it can include conflicts. Review the report and play old recordings be
 
 From the repository root, after checking out the new release, clear `S3_ENDPOINT` in `.env`
 if it points at the old MinIO (`S3_ENDPOINT=`), and set `IMAGE_TAG` to the new release. `make lite` replaces the old
-container, and with it the agent workspaces inside: [copy them out](/upgrade-to-1-0#before-you-start) first. Then copy the
+container, and with it the agent workspaces inside: [copy them out](/upgrade-to-0-15#before-you-start) first. Then copy the
 recordings, and start when it ends with `VERIFIED` or with `nothing to migrate`:
 
 ```bash
@@ -204,5 +204,5 @@ storage never propagate back to the old volume.
 
 ## Roll back to the previous release
 
-See [Go back](/upgrade-to-1-0#go-back) on the page for 1.0. Until you are sure you will not, keep the old volume and the MinIO images on your
+See [Go back](/upgrade-to-0-15#go-back) on the page for 0.15. Until you are sure you will not, keep the old volume and the MinIO images on your
 machine: they can no longer be downloaded.

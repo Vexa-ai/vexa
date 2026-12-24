@@ -59,6 +59,7 @@ export const SURFACES = [
   { file: "meetings/shared/deploy/compose/.env.example", re: /^IMAGE_TAG=v(\S+)$/m },
   { file: "meetings/shared/deploy/helm/charts/vexa/Chart.yaml", re: /^version:\s*(\S+)$/m },
   { file: "meetings/shared/deploy/helm/charts/vexa/Chart.yaml", re: /^appVersion:\s*"([^"]+)"$/m },
+  { file: "meetings/clients/dashboard/src/app/settings/page.tsx", re: /<span className="font-medium">(\d[^<]*)<\/span>/ },
   { file: "shared/docs/docs/changelog.mdx", re: /docs-reflects:\s*([0-9A-Za-z.\-]+)/ },
   { file: "shared/docs/docs/changelog.mdx", re: /These docs reflect Vexa `v([^`]+)`/ },
   { file: "shared/docs/docs/configuration.mdx", re: /\| `IMAGE_TAG` \| the release, e\.g\. `v([^`]+)`/ },

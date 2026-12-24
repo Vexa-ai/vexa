@@ -81,7 +81,7 @@ test("nothing is validated as a candidate or released before the labels are read
 });
 
 const hex = (c) => `sha256:${c.repeat(64)}`;
-const WANT = { revision: "a".repeat(40), source: "https://github.com/Vexa-ai/vexa", version: "v1.0.0-rc.1" };
+const WANT = { revision: "a".repeat(40), source: "https://github.com/Vexa-ai/vexa", version: "v0.15.0-rc.1" };
 const labels = (over = {}) => Object.fromEntries(Object.entries({ ...WANT, ...over }).filter(([, v]) => v).map(([k, v]) => [LABELS[k], v]));
 
 /** A registry with one image of two platforms; `arm` and `amd` are their labels. */
@@ -149,12 +149,12 @@ test("a label that is absent, or a base image's, on either platform is a fault",
 
 test("a candidate map's images are read by digest, a repaired one against its own build", () => {
   const map = {
-    build_source: "a".repeat(40), candidate_tag: "v1.0.0-rc.1",
-    images: { one: { digest: hex("1") }, two: { digest: hex("2"), build_source: "b".repeat(40), candidate_tag: "v1.0.0-rc.2" } },
+    build_source: "a".repeat(40), candidate_tag: "v0.15.0-rc.1",
+    images: { one: { digest: hex("1") }, two: { digest: hex("2"), build_source: "b".repeat(40), candidate_tag: "v0.15.0-rc.2" } },
   };
   assert.deepEqual(fromCandidateMap(map, "s"), [
-    { image: "one", reference: hex("1"), want: { revision: "a".repeat(40), version: "v1.0.0-rc.1", source: "s" } },
-    { image: "two", reference: hex("2"), want: { revision: "b".repeat(40), version: "v1.0.0-rc.2", source: "s" } },
+    { image: "one", reference: hex("1"), want: { revision: "a".repeat(40), version: "v0.15.0-rc.1", source: "s" } },
+    { image: "two", reference: hex("2"), want: { revision: "b".repeat(40), version: "v0.15.0-rc.2", source: "s" } },
   ]);
 });
 

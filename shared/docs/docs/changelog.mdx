@@ -3,22 +3,22 @@ title: "Changelog & migration"
 description: "Release notes and what changes between major versions."
 ---
 
-{/* docs-reflects: 1.0.0 — the version these docs describe. Its one source is the root VERSION
+{/* docs-reflects: 0.15.0 — the version these docs describe. Its one source is the root VERSION
     file; `node shared/checks/release/version.mjs set <version>` writes it there, here, to the banner below and to
     every other surface, and gate:docs-version fails if any of them differs. */}
 
-> 📌 **These docs reflect Vexa `v1.0.0`**, the version this tree builds. Older self-hosts
+> 📌 **These docs reflect Vexa `v0.15.0`**, the version this tree builds. Older self-hosts
 > should read against their pinned version.
 
 The authoritative, per-release changelog is on **GitHub Releases**:
 [github.com/Vexa-ai/vexa/releases](https://github.com/Vexa-ai/vexa/releases). This page summarizes the
 notable line and the migration notes between majors.
 
-## 1.0 — the meeting product
+## 0.15 — the meeting product
 
-Vexa 1.0 is the meeting product: bots that join, record and transcribe, the API, the MCP server, the dashboard, the
+Vexa 0.15 is the meeting product: bots that join, record and transcribe, the API, the MCP server, the dashboard, the
 browser extension and the desktop app. The agent service, the terminal, the CRM and the built-in flows engine are no
-longer part of it. [Upgrading to Vexa 1.0](/upgrade-to-1-0) has every step for an existing installation.
+longer part of it. [Upgrading to Vexa 0.15](/upgrade-to-0-15) has every step for an existing installation.
 
 This section lists what changed since 0.13.1, the last published 0.13 release. 0.13.2, 0.13.3 and 0.13.4 were never
 published; what is left of them is listed here.
@@ -85,7 +85,7 @@ published; what is left of them is listed here.
   and no speech turn is open, the bot opens one from where that sound began. `VEXA_MISSED_OPEN_MS` changes the wait.
 
 - **`deploy/dogfood` is gone.** It described one stack the project ran for itself. Compose, Helm and Lite in
-  [`meetings/shared/deploy/`](https://github.com/Vexa-ai/vexa/tree/v1.0.0/meetings/shared/deploy) are the ways to run Vexa.
+  [`meetings/shared/deploy/`](https://github.com/Vexa-ai/vexa/tree/v0.15.0/meetings/shared/deploy) are the ways to run Vexa.
 
 - **Services that state a version now state the release's.** The runtime, meeting-api and the transcription
   service give the release's number in their OpenAPI document, where they answered `0.12.0`, `0.13.3`, `0.1.0`
@@ -604,7 +604,7 @@ published; what is left of them is listed here.
 - **The CRM and the flows engine are removed.** The CRM (`/crm/*`, its MCP tools, its panel data and its
   outbox) and the services flows-api, flows-worker and flows-mailbox are gone from Compose, Lite and the
   Helm chart, with the settings that served only them. No table or column is dropped. Helm refuses
-  `flows.enabled`, `crm.enabled` and `adoptionPanel.enabled`. See [Upgrading to 1.0](/upgrade-to-1-0).
+  `flows.enabled`, `crm.enabled` and `adoptionPanel.enabled`. See [Upgrading to 0.15](/upgrade-to-0-15).
 - **An external flows engine can still be connected.** Give its address (`flows.apiUrl` on Helm,
   `VEXA_FLOWS_API_URL` and `FLOWS_API_URL` elsewhere): events, its MCP tools and the gateway's service door
   work as before. See [External flows engine](/configuration#external-flows-engine).
@@ -985,7 +985,7 @@ published; what is left of them is listed here.
   Nextcloud Talk, voice notes and calls); when the bot stops it retries everything still owed before the
   meeting completes, and logs any range it could not transcribe with its capture times. On Jitsi it is sent up
   to three more times and then recorded as a gap; on Discord it is not sent again. See
-  [Upgrading to Vexa 1.0](/upgrade-to-1-0).
+  [Upgrading to Vexa 0.15](/upgrade-to-0-15).
 - `BOT_TRANSCRIPTION_LATENCY=low` turns on the low-latency profile (end-of-utterance finals,
   single-answer confirm, windows under 10 s, pipelined drafts on per-participant tracks).
 
@@ -1641,7 +1641,7 @@ report carries only seconds, never audio or words.
   [Configuration](/configuration#hot-bots).
 
 - **Change how meeting bots join, transcribe and name speakers without a new image.** The join module and the
-  script bots inject into the meeting page can be published as signed bundles, and about 75 joining,
+  script bots inject into the meeting page can be published as signed bundles, and about 140 joining,
   transcription, naming and capture values can be set within bounds, for test rooms, chosen people or
   workspaces, a share of launches, or everyone; one language can have its own transcription window. A bot
   checks every bundle against keys in its image and runs its own code when anything does not check out; a
@@ -1709,15 +1709,22 @@ report carries only seconds, never audio or words.
   `auto_join_next_retry` left by the previous one; a start nudged within the occurrence match keeps
   them. See [Auto-join](/api/meetings#auto-join).
 
-## 1.0.x maintenance fixes
+- **The waits of a join are settings.** How long the bot waits at each step of a join, how often it reads the page, and how many reads show that it was removed are now fields of the join policy, for Google Meet, Teams, Zoom, Jitsi and Nextcloud Talk. The defaults are the numbers used before, so nothing changes until a value is set.
 
-Changes after 1.0.0. The release collector adds the pending fragments from `shared/docs/changelog.d/` here.
+- **More of a meeting bot's transcription can be tuned without a new image.** A signed rollout may now also set how long a
+  speech request may take, how a refused one is retried, how repeated and quiet speech is judged, how the first turn, the
+  prompt and turn changes are handled, and how long Teams holds a silent speaker active. On Jitsi, cutting a turn at the speaker
+  hint can be switched off. Every default is the number used before.
+
+## 0.15.x maintenance fixes
+
+Changes after 0.15.0. The release collector adds the pending fragments from `shared/docs/changelog.d/` here.
 
 ## 0.13 — Minutes
 
 0.13.0 and 0.13.1 are the published releases of the Minutes line. This section was written for 0.13.2, which was never
 published. It is kept as a record of that line: the agent service, the terminal, the CRM and the flows engine it speaks
-of are not in 1.0.
+of are not in 0.15.
 
 ### Upgrading from 0.12
 
@@ -1909,7 +1916,7 @@ done for you.
 Run these against the database **before** you deploy 0.12.x, as standalone `psql` statements (not
 wrapped in a `BEGIN`). The runbooks with full SQL, policy notes, and rollback live beside the schema
 in the repo:
-[`core/identity/services/admin-api/src/admin_api/schema/`](https://github.com/Vexa-ai/vexa/tree/v1.0.0/meetings/identity/vexa_identity/schema).
+[`core/identity/services/admin-api/src/admin_api/schema/`](https://github.com/Vexa-ai/vexa/tree/v0.15.0/meetings/identity/vexa_identity/schema).
 
 **1 · Pre-flight the active-meeting dedup index — do this first.** 0.12.x adds a partial UNIQUE index
 over `meetings (user_id, platform, platform_specific_id)` for non-terminal rows. If the table already
@@ -1932,7 +1939,7 @@ ORDER BY active_dups DESC;
 
 Zero rows → go straight to building the index. Rows returned → retire the stale duplicates to a
 terminal status first (policy and the exact statement are in
-[`MIGRATION-0002`](https://github.com/Vexa-ai/vexa/blob/v1.0.0/meetings/identity/vexa_identity/schema/MIGRATION-0002-meeting-active-dedup-index.md)),
+[`MIGRATION-0002`](https://github.com/Vexa-ai/vexa/blob/v0.15.0/meetings/identity/vexa_identity/schema/MIGRATION-0002-meeting-active-dedup-index.md)),
 re-run the query until it is empty, then build the index out of band so the build does not lock
 writes on the hot spawn table:
 
@@ -1950,7 +1957,7 @@ name and no-ops.
 additive column sync neither changes the column default nor backfills existing rows, so on an
 upgraded database every existing user stays on their old value. Raise-only, so it never lowers an
 account already granted more
-([`MIGRATION-0003`](https://github.com/Vexa-ai/vexa/blob/v1.0.0/meetings/identity/vexa_identity/schema/MIGRATION-0003-default-max-concurrent-bots-3.md)):
+([`MIGRATION-0003`](https://github.com/Vexa-ai/vexa/blob/v0.15.0/meetings/identity/vexa_identity/schema/MIGRATION-0003-default-max-concurrent-bots-3.md)):
 
 ```sql
 ALTER TABLE users ALTER COLUMN max_concurrent_bots SET DEFAULT 3;
@@ -1961,7 +1968,7 @@ UPDATE users SET max_concurrent_bots = 3 WHERE max_concurrent_bots < 3;
 so the additive `ADD COLUMN` leaves them empty, and an empty scope set is a `403` on every core
 route. `ensure_schema` backfills them at startup; left unbackfilled, an empty scope set is an
 invisible revocation of every existing customer key
-([`MIGRATION-0004`](https://github.com/Vexa-ai/vexa/blob/v1.0.0/meetings/identity/vexa_identity/schema/MIGRATION-0004-backfill-token-scopes.md)).
+([`MIGRATION-0004`](https://github.com/Vexa-ai/vexa/blob/v0.15.0/meetings/identity/vexa_identity/schema/MIGRATION-0004-backfill-token-scopes.md)).
 Empty rows converge to the full valid-scope set; already-scoped tokens are never widened.
 
 <Note>
@@ -2823,7 +2830,7 @@ docs: redirect five guessed paths onto the pages that already answer them — `/
   [Deployment](/deployment-kubernetes).
 
 - **Interactive meeting capabilities get one API home — and the status page stops overstating speak (#1089).**
-  [ADR-0035](https://github.com/Vexa-ai/vexa/blob/v1.0.0/shared/docs/adr/0035-interactive-capabilities-live-behind-one-act-endpoint.md)
+  [ADR-0035](https://github.com/Vexa-ai/vexa/blob/v0.15.0/shared/docs/adr/0035-interactive-capabilities-live-behind-one-act-endpoint.md)
   settles where speak / chat / screen / avatar live: a single `POST /bots/{platform}/{native_meeting_id}/acts`
   endpoint carrying an `acts.v1` act, with `POST`/`DELETE …/speak` and `POST …/chat` kept as aliases for
   callers already coding against them; `…/screen` and `…/avatar` retire from `api.v1`. The

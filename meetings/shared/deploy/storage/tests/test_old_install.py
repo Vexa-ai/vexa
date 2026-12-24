@@ -71,8 +71,8 @@ def test_an_image_from_before_0_14_stops_with_the_line_to_set(start, line, fix):
 
 
 @pytest.mark.parametrize("line", [
-    f"IMAGE_TAG={RELEASE}", "IMAGE_TAG=dev", "IMAGE_TAG=v0.14.0", "IMAGE_TAG=v1.0.0", "IMAGE_TAG=v0.130.0",
-    BOT + "${IMAGE_TAG}", BOT + "v1.0.0", BOT + RELEASE, "BROWSER_IMAGE=vexa/vexa-bot:dev",
+    f"IMAGE_TAG={RELEASE}", "IMAGE_TAG=dev", "IMAGE_TAG=v0.14.0", "IMAGE_TAG=v0.15.0", "IMAGE_TAG=v0.130.0",
+    BOT + "${IMAGE_TAG}", BOT + "v0.15.0", BOT + RELEASE, "BROWSER_IMAGE=vexa/vexa-bot:dev",
     "BROWSER_IMAGE=registry.example.com/vexa-bot:v0.12.5",
 ])
 def test_this_release_and_an_image_of_your_own_start(start, line):
@@ -82,7 +82,7 @@ def test_this_release_and_an_image_of_your_own_start(start, line):
 
 def test_the_shell_wins_over_the_file_as_it_does_for_compose(start):
     assert start("IMAGE_TAG=v012\n", IMAGE_TAG="dev").returncode == 0
-    assert start("IMAGE_TAG=v1.0.0\n", IMAGE_TAG="v012").returncode == 1
+    assert start("IMAGE_TAG=v0.15.0\n", IMAGE_TAG="v012").returncode == 1
 
 
 def test_lite_reads_the_file_alone_and_starts_no_bot_image(start):

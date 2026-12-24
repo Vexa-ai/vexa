@@ -40,10 +40,10 @@ IMAGE_TAG=$TAG BANK_CLUSTER=bank-profile meetings/shared/deploy/helm/tests/harde
 On one test host (2026-10-23) a full run took 24 minutes, about 10 of them loading ~6 GB of images into the
 node; the node held 9.7 GB of images and idled at 1.4 GiB of memory, capped at 8 CPUs and 24 GiB.
 
-**Not proven for 1.0 yet.** That run was of an earlier release. With 1.0 only the chart's render with these values was
+**Not proven for 0.15 yet.** That run was of an earlier release. With 0.15 only the chart's render with these values was
 checked (values-openshift.yaml with values.yaml: 40 objects, no refusal). `install`, `check`, `journey` and `uninstall`
 have not run: the last attempt, on a busy host, stopped at `up`, because kind needs free inotify instances and root had
-none left (`fs.inotify.max_user_instances`). Until `run.sh all` is green, 1.0 is not shown to install under this profile,
+none left (`fs.inotify.max_user_instances`). Until `run.sh all` is green, 0.15 is not shown to install under this profile,
 to work without internet reach, or to need no more rights than the table above.
 
 `run.sh` with no argument lists the steps (`up`, `db`, `install`, `check`, `journey`,

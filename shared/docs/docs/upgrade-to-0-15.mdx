@@ -1,6 +1,6 @@
 ---
-title: "Upgrading to Vexa 1.0"
-description: "What a person who runs Vexa must do to move to 1.0 from 0.13, from the 0.14 pre-release or from 0.12, on Docker Compose, Vexa Lite and Helm."
+title: "Upgrading to Vexa 0.15"
+description: "What a person who runs Vexa must do to move to 0.15 from 0.13, from the 0.14 pre-release or from 0.12, on Docker Compose, Vexa Lite and Helm."
 ---
 
 Read this page to the end before you start. Some steps must be done before the new services start, or a service will
@@ -8,7 +8,7 @@ refuse to start.
 
 ## In short
 
-- Vexa 1.0 is the meeting product: bots that join, record and transcribe, the API, the MCP server, the dashboard, the
+- Vexa 0.15 is the meeting product: bots that join, record and transcribe, the API, the MCP server, the dashboard, the
   browser extension and the desktop app.
 - The agent service, the terminal, transcript signals, the old flows engine and the CRM are no longer in the repository.
 - Your meetings, transcripts, users and API keys stay where they are, and so do recordings, unless you come from
@@ -16,7 +16,7 @@ refuse to start.
 - On Vexa Lite the agent workspaces live inside the container that the upgrade removes. [Copy them out](#before-you-start) first.
 - The folders of the repository moved. The API, the settings that are left and the image names did not. Python modules that
   jobs of your own may name did: see [Commands your own jobs may run](#commands-your-own-jobs-may-run). If you keep a fork, the
-  [table of moved files](https://github.com/Vexa-ai/vexa/blob/v1.0.0/shared/docs/moved-paths.md) gives the new place of each old path.
+  [table of moved files](https://github.com/Vexa-ai/vexa/blob/v0.15.0/shared/docs/moved-paths.md) gives the new place of each old path.
 - The project's Compose name stays `vexa-v012`. Do not change it: under another name Compose makes new, empty volumes.
 
 ## Which way to go
@@ -183,7 +183,7 @@ first: most services name the settings to correct there. Change 5 says which do 
 
 - **Who notices:** everyone who sets keys by hand. Until now some keys did two jobs:
 
-  | Key today | Its two jobs | In 1.0 |
+  | Key today | Its two jobs | In 0.15 |
   |---|---|---|
   | `RUNTIME_API_TOKEN` | lets the Meeting API start bots; signs the runtime's events | `RUNTIME_CALLBACK_SECRET` signs the events. The runtime, the Meeting API and any receiver of yours hold the same value. At least 32 bytes is advice, not a condition: with a shorter one the runtime starts and logs a warning |
   | `ADMIN_TOKEN` | the administrator's key; the root of each bot's meeting token and Redis password | `MEETING_TOKEN_SECRET` and `BOT_REDIS_PASSWORD_SECRET`, both for the Meeting API, which no longer reads `ADMIN_TOKEN` |
@@ -202,7 +202,7 @@ first: most services name the settings to correct there. Change 5 says which do 
 
   On Helm with a Secret of your own (`secrets.existingSecretName`), the chart reads the three from the keys that are already in it.
 - **If the runtime and the Meeting API do not change at the same moment:** keep `RUNTIME_CALLBACK_SECRET` equal to `RUNTIME_API_TOKEN` on both
-  until both run 1.0. The earlier version signs and checks the runtime's events with the second, 1.0 with the first. With two different
+  until both run 0.15. The earlier version signs and checks the runtime's events with the second, 0.15 with the first. With two different
   values the Meeting API answers `401` to every event, and a bot that ended is noticed late.
 - **To go back:** keep the old keys in place, and make `RUNTIME_CALLBACK_SECRET` equal to `RUNTIME_API_TOKEN` again if you changed it. The
   earlier version runs as before and ignores the new ones.
@@ -267,7 +267,7 @@ first: most services name the settings to correct there. Change 5 says which do 
   such as `p%40ss` for `p@ss`, because the services did not connect otherwise. The admin API and the Meeting API now encode it themselves,
   so the encoded one is refused by the database. A complete address in `DATABASE_URL` is used as it is, and stays encoded.
 - **Before you upgrade:** see whether there is a `%` in it. If you put it there to encode a character, write the plain password when you
-  start 1.0, not before.
+  start 0.15, not before.
 
   ```bash
   grep -E '^DB_(USER|PASSWORD)=.*%' deploy/compose/.env | cut -d= -f1
@@ -311,7 +311,7 @@ first: most services name the settings to correct there. Change 5 says which do 
 - **A browser signed in to the dashboard holds an ordinary API key** named `dashboard-login`, valid for 30 days. 0.14 gave the browser a kind of
   key of its own, for decisions in the parts that left; every meeting route takes both. The dashboard's key list leaves it out, and the
   operator's list marks it `sign_in`. Signing out removes it from the browser; to end it before its 30 days, delete it with
-  `DELETE /admin/tokens/{id}`. 0.14 also ended a person's older sign-ins beyond the last few; 1.0 lets each run its 30 days.
+  `DELETE /admin/tokens/{id}`. 0.14 also ended a person's older sign-ins beyond the last few; 0.15 lets each run its 30 days.
 
 - **`automatic_leave.max_bot_time` works.** It was accepted and ignored; now it sets how long the bot stays in the meeting, up to
   the deployment's `BOT_MAX_ACTIVE_MS` (4 hours by default) and never less than the bot's other timeouts plus a minute. A longer value is
@@ -420,14 +420,14 @@ leaks, replacing it alone is not enough: [replace the new ones too](/configurati
 
    Run the check again: it must say that there is a key. If a line was missing from a file, add it by hand.
 2. **Pick a time with no meeting** ([why](#upgrading-while-bots-run)).
-3. **Export what belongs to a part that leaves.** Nothing in 1.0 reads it, and on Helm the workspaces need a mark ([Helm](#helm)).
+3. **Export what belongs to a part that leaves.** Nothing in 0.15 reads it, and on Helm the workspaces need a mark ([Helm](#helm)).
 4. **Back up, and check the copies.** You need the old settings to go back. On Lite the copy of the agent workspaces is the only one that
    will be left.
 
 The backups hold keys, transcripts and recordings. Keep them outside the checkout, in a folder that only you can open:
 
 ```bash
-B="$HOME/vexa-before-1.0"                       # set it again when you open a new shell
+B="$HOME/vexa-before-0.15"                       # set it again when you open a new shell
 (umask 077 && mkdir -p "$B") && chmod 700 "$B"
 ```
 
@@ -487,7 +487,7 @@ for f in "$B"/*.t*; do echo "$f: $(tar -tf "$f" | wc -l) entries"; done      # o
 
 The recordings must have at least as many entries as you have recordings, and the workspaces their files. If not, stop here and repeat the copy.
 
-Keep the folder until 1.0 runs well. Never repeat these commands into it once 1.0 has started: they would write over the good copies.
+Keep the folder until 0.15 runs well. Never repeat these commands into it once 0.15 has started: they would write over the good copies.
 
 ## Upgrade
 
@@ -496,7 +496,7 @@ Do you come from 0.13.1, 0.13.0 or 0.12? Then set the tag here and go on with [F
 Name the release tag first, in the shell you will use. The commands on this page read it, and `$B` from above:
 
 ```bash
-TAG=v1.0.0
+TAG=v0.15.0
 ```
 
 ### Docker Compose
@@ -518,9 +518,9 @@ make up                                                                        #
 make -C meetings/shared/deploy/compose signin-link EMAIL=you@example.com       # your way into the dashboard
 ```
 
-`BROWSER_IMAGE` is the meeting bot. A line with a tag of its own, such as `vexaai/vexa-bot:v012`, keeps the old bot under the new services, and 1.0
+`BROWSER_IMAGE` is the meeting bot. A line with a tag of its own, such as `vexaai/vexa-bot:v012`, keeps the old bot under the new services, and 0.15
 drops what that bot sends: the meeting runs and its transcript stays empty. The second `sed` line ties it to `IMAGE_TAG`. If you run a bot image
-of your own, make it again from 1.0.
+of your own, make it again from 0.15.
 
 Then open `http://localhost:13000`. Start with `make up`, not with a plain `docker compose up`: only `make up` adds the missing keys first.
 
@@ -611,7 +611,7 @@ curl -H "X-API-Key: $VEXA_API_KEY" http://localhost:18056/meetings            # 
 
 Send a bot to a test meeting, read its transcript, and play a recording made before the upgrade.
 
-Once you are sure you will not go back, and on Lite that nobody needs the workspaces, delete the backups: `rm -rf "$HOME/vexa-before-1.0"`.
+Once you are sure you will not go back, and on Lite that nobody needs the workspaces, delete the backups: `rm -rf "$HOME/vexa-before-0.15"`.
 
 The bundled database is now PostgreSQL 17.12. Vexa's own indexes need no rebuild; ones you added may:
 [the check](/deployment#postgresql-17-12) only reads.
@@ -620,17 +620,17 @@ The bundled database is now PostgreSQL 17.12. Vexa's own indexes need no rebuild
 
 | Data | After the upgrade |
 |---|---|
-| Users, API keys, meetings, transcripts | Stay, and are read as before. 1.0 adds a column for the hash of each API key, and an index on it. If the last line of the database step says `key hashes INCOMPLETE`, admin-api finishes it at its next start, or run `python -m admin_api.migrate` again. |
+| Users, API keys, meetings, transcripts | Stay, and are read as before. 0.15 adds a column for the hash of each API key, and an index on it. If the last line of the database step says `key hashes INCOMPLETE`, admin-api finishes it at its next start, or run `python -m admin_api.migrate` again. |
 | Recordings | Stay in the same volume or bucket. Those kept in MinIO, by 0.13.1 and earlier, stay in the old volume and play only after [the copy](#from-an-earlier-version). |
-| Agent workspaces | Compose: stay in the volume `vexa-v012_agent-workspaces`. Helm: stay on their claim if it was kept as above. **Lite: deleted with the old container.** What is left is [your copy](#before-you-start). Nothing in 1.0 reads them. |
+| Agent workspaces | Compose: stay in the volume `vexa-v012_agent-workspaces`. Helm: stay on their claim if it was kept as above. **Lite: deleted with the old container.** What is left is [your copy](#before-you-start). Nothing in 0.15 reads them. |
 | Chats (`agent_session*` tables) | Stay in the database. Nothing reads them. |
 | Flows, their runs and reported problems: `reaction`, `effect_receipt`, `flow_version`, `friction_occurrence`, `keyed_schedule`, `sensor`, `signal`, `delivery`, `delivery_send`, `mail_thread`, `mail_cursor`, `mail_seen`, `mail_quarantine`, `mail_turn`, `mail_send`, `mail_test_send`, `mail_outbox_sent` | Stay in the database. Only a flows engine of your own reads them. |
 | CRM records | The `crm_*` tables, the role `vexa_crm` and the column `orgs.crm_org_id` stay in the database. Nothing reads them. The other columns of `orgs`, and `org_members`, are still used. |
-| Saved bot accounts and connections | Stay with the credential broker, which 1.0 still ships and starts. |
+| Saved bot accounts and connections | Stay with the credential broker, which 0.15 still ships and starts. |
 
-Deleting an account in 1.0 does not reach the workspaces, flows and CRM rows above: a person's rows there are yours to delete.
+Deleting an account in 0.15 does not reach the workspaces, flows and CRM rows above: a person's rows there are yours to delete.
 
-**The CRM, if you ran it.** Before 1.0, deleting a person who had a CRM of their own asked the CRM to erase it. 1.0 asks nobody. Such a CRM is in
+**The CRM, if you ran it.** Before 0.15, deleting a person who had a CRM of their own asked the CRM to erase it. 0.15 asks nobody. Such a CRM is in
 the instance's database, in the rows of the `crm_*` tables whose `org_id` is `p-<user id>`. The function the CRM used is still in the
 database. Take the person's id before you delete the account, then run it yourself, on Compose:
 
@@ -653,14 +653,14 @@ docker volume rm vexa-v012_agent-workspaces      # cannot be undone
 
 ### Settings that changed their name
 
-| Before | In 1.0 |
+| Before | In 0.15 |
 |---|---|
 | `TERMINAL_PORT` (Compose) | `DASHBOARD_PORT`, 13000 unless you set it |
 | `HOST_TERMINAL_PORT` (Lite) | `HOST_DASHBOARD_PORT`, 3001 unless you set it. Give it to the command, it is not read from `.env`: `make lite HOST_DASHBOARD_PORT=3999`. While the old one is still set, the start prints a warning |
 | `terminal.*` in the Helm values | `dashboard.*` |
 | `VEXA_MAIL_SMTP_HOST`, `_PORT`, `_FROM`, `_USER`, `_PASSWORD`, `_SECURE`, `GOOGLE_*`, `MICROSOFT_*` | Same names in `.env`; Compose hands them to the dashboard. For mail see [The mail relay](#the-mail-relay). `VEXA_MAIL_SMTP_TLS`, `_TLS_INSECURE` and `_CA_FILE` have no effect any more |
 | `MINIO_HOST_PORT`, `MINIO_CONSOLE_HOST_PORT` (Compose) | `STORAGE_HOST_PORT`, 18900 unless you set it. There is no console |
-| `DASHBOARD_PORT` of the earlier, optional dashboard | Same name, now the port of the 1.0 dashboard. A line `DASHBOARD_PORT=13001` moves it to 13001 |
+| `DASHBOARD_PORT` of the earlier, optional dashboard | Same name, now the port of the 0.15 dashboard. A line `DASHBOARD_PORT=13001` moves it to 13001 |
 | `DASHBOARD_ALLOW_REGISTRATIONS` | `ALLOW_REGISTRATIONS`, `false` unless you set it. The earlier dashboard let anyone register unless you said otherwise, so if you never set this, nobody new can sign up now: set `ALLOW_REGISTRATIONS=true` to keep it open |
 | `DASHBOARD_URL` | `NEXTAUTH_URL`. Until you set it, sign-in links and the return from Google or Microsoft lead to `localhost` |
 | `DASHBOARD_PUBLIC_API_URL`, `DASHBOARD_PUBLIC_WS_URL` | `VEXA_PUBLIC_API_URL` alone; the address of the live transcript is made from it. Until you set it, the browser calls `localhost` |
@@ -685,10 +685,10 @@ New, for who may sign in: `ALLOW_REGISTRATIONS` (`false`), `ALLOWED_EMAIL_DOMAIN
 The dashboard mails the sign-in link, and nothing else. A relay without a login keeps working: `VEXA_MAIL_SMTP_HOST` and a sender are enough.
 What to check before you upgrade:
 
-| Setting | In 1.0 |
+| Setting | In 0.15 |
 |---|---|
 | `VEXA_MAIL_SMTP_FROM` | Set it if `VEXA_MAIL_SMTP_USER` is empty. The earlier default sender, `Vexa <no-reply@vexa.ai>`, is gone, because your relay has no right to send for that domain. Without `_FROM` the sender is `_USER`; without either no mail is sent |
-| `VEXA_MAIL_SMTP_USER`, `_PASSWORD` | Both, or neither. With only one the earlier version sent without a login; 1.0 sends nothing |
+| `VEXA_MAIL_SMTP_USER`, `_PASSWORD` | Both, or neither. With only one the earlier version sent without a login; 0.15 sends nothing |
 | `VEXA_MAIL_SMTP_PORT` | Empty, it is 587 with a login and 25 without; it was 25. Write `25` if your relay takes a login there. A port in your `.env` stays as it is |
 | `VEXA_MAIL_SMTP_PASSWORD_REF` | No effect. The dashboard does not ask the credential broker for the password: write it into `VEXA_MAIL_SMTP_PASSWORD` |
 | `VEXA_MAIL_RELAY`, `VEXA_MAIL_CAPTURE_SMTP` | No effect. With `capture`, mail went to a test mailbox; now it goes to `VEXA_MAIL_SMTP_HOST`. To keep a test mailbox, name it there |
@@ -727,13 +727,13 @@ grep -E '^(AGENT_|ANTHROPIC_|OPENAI_|CODEX_|CLAUDE_|HOST_C|SEARXNG_|TERMINAL_|VE
 
 ### Images
 
-| Image | In 1.0 |
+| Image | In 0.15 |
 |---|---|
 | `vexaai/vexa-admin-api`, `-gateway`, `-meeting-api`, `-runtime`, `-mcp`, `-bot`, `-lite`, `-credential-broker` | Same names |
 | `vexaai/vexa-dashboard` | New |
-| `vexaai/vexa-terminal`, `-agent-api`, `-agent-worker`, `-signals`, `-flows`, `-crm` | No 1.0 image. Earlier tags stay. |
+| `vexaai/vexa-terminal`, `-agent-api`, `-agent-worker`, `-signals`, `-flows`, `-crm` | No 0.15 image. Earlier tags stay. |
 
-0.13.1 and earlier have names with `v012-`; 1.0 has not. If a mirror still copies those, see [Image names](/upgrade-image-names).
+0.13.1 and earlier have names with `v012-`; 0.15 has not. If a mirror still copies those, see [Image names](/upgrade-image-names).
 
 ```bash
 for i in admin-api gateway meeting-api runtime mcp bot dashboard credential-broker; do docker pull vexaai/vexa-$i:$TAG; done
@@ -756,7 +756,7 @@ docker compose -p vexa-v012 -f meetings/shared/deploy/compose/docker-compose.yml
 
 A cron job, a Helm hook or a script of yours may name a Python module.
 
-| Module | In 1.0 |
+| Module | In 0.15 |
 |---|---|
 | `admin_api.migrate`, `admin_api.prune_expired_keys`, `admin_api.erase_key_values`, `admin_api.upgrade_from_0_10` | Same names |
 | `meeting_api.collector.erased_feed_sweep` | `vexa_meeting_api.maintenance.erased_feed_sweep` |
@@ -776,7 +776,7 @@ A script that names a file of the repository needs its new path. Git finds it: `
 
 ## Keep a flows engine you already run
 
-1.0 has no flows engine but can still talk to one. It is off unless you give an address.
+0.15 has no flows engine but can still talk to one. It is off unless you give an address.
 
 ```bash
 # Compose: meetings/shared/deploy/compose/.env
@@ -788,10 +788,10 @@ VEXA_FLOWS_SERVICE_KEY=<the engine's one key into Vexa; opens the gateway's serv
 On Helm: `flows.apiUrl`, `flows.apiKey` or `flows.existingSecret`, `secrets.flowsServiceKey`; and where network policies are on,
 `networkPolicy.flows.peers` (who may connect) and `networkPolicy.postgres.extraFrom` (who may reach the bundled Postgres).
 
-Run the engine from its 0.13 images, in a project of its own, with the database it has now. It gets no fixes from 1.0.
+Run the engine from its 0.13 images, in a project of its own, with the database it has now. It gets no fixes from 0.15.
 The two have not been tried together.
 
-The credential broker needs nothing: 1.0 starts it as before. To use one of your own, set `VEXA_BOT_ACCOUNTS_BROKER_URL`; an empty value
+The credential broker needs nothing: 0.15 starts it as before. To use one of your own, set `VEXA_BOT_ACCOUNTS_BROKER_URL`; an empty value
 turns saved bot accounts off.
 
 ## From the 0.14 pre-release
@@ -807,7 +807,7 @@ turns saved bot accounts off.
   back, so take a dump of it first.
 - If you run the brain from scripts or a chart of your own, these names changed, and nothing keeps the old ones:
 
-  | What | In the pre-release | In 1.0 |
+  | What | In the pre-release | In 0.15 |
   |---|---|---|
   | The brain's Helm chart | `core/brain/deploy/chart` | `brain/shared/deploy/helm/charts/brain` |
   | Commands in the core's image | `/app/deploy/bin/entry`, `migrate`, `verify` | `/app/shared/deploy/run/entry`, `migrate`, `verify` |
@@ -831,7 +831,7 @@ turns saved bot accounts off.
 
 ### Services of your own that the brain calls
 
-The brain's broker calls an outside service only when its list of allowed calls names that connection. The list in the image of 1.0 holds only
+The brain's broker calls an outside service only when its list of allowed calls names that connection. The list in the image of 0.15 holds only
 what the product itself uses: Gmail, Google Calendar, the browser profile and Vexa's own meetings. If your brain has a connection of your own,
 give the broker your list **before** you upgrade. Your list replaces the one in the image, so it must hold the product's entries too.
 
@@ -841,7 +841,7 @@ give the broker your list **before** you upgrade. Your list replaces the one in 
    kubectl exec deploy/<your broker> -- cat /app/src/credential_broker/connection_pins.v1.json > connection_pins.v1.json
    ```
 
-2. Compare its product entries with `brain/broker/vexa_broker/connection_pins.v1.json` of 1.0, and take those of 1.0 where they differ.
+2. Compare its product entries with `brain/broker/vexa_broker/connection_pins.v1.json` of 0.15, and take those of 0.15 where they differ.
 3. Give the list to the chart. Without the chart, mount the file and name it in `VEXA_CONNECTIONS_PINS_FILE`.
 
    ```bash
@@ -854,17 +854,17 @@ refused as `undeclared_connection` before anything is sent.
 
 ## From an earlier version
 
-For 0.13.1, 0.13.0 and 0.12. These things differ from later versions, and each needs a step before 1.0 starts:
+For 0.13.1, 0.13.0 and 0.12. These things differ from later versions, and each needs a step before 0.15 starts:
 
-- **Recordings are in MinIO**, in a volume that 1.0 does not read. Until they are copied they stay whole and do not play. 0.12.28 already keeps
+- **Recordings are in MinIO**, in a volume that 0.15 does not read. Until they are copied they stay whole and do not play. 0.12.28 already keeps
   them in the new storage, unless you came to it from an earlier version and never copied them.
-- **The database password is `postgres`** unless you changed it. 1.0 refuses a password that is published in the repository.
+- **The database password is `postgres`** unless you changed it. 0.15 refuses a password that is published in the repository.
 - **The settings of 0.12 can name the old bot and a published secret.** The steps below correct both.
 
 Read the [changes between 0.12 and 0.13](/upgrade-from-0-12#required-changes) as well: sign-in, file owners and removed routes apply to you
 too. Leave out what it says about the agent service, chats, routines and flows. Make the [backups](#before-you-start) first, with the names for
-MinIO. A whole upgrade from these versions straight to 1.0 has not been tried by us: try it on a copy if you can. The tables for people, keys,
-meetings and transcripts are the same in 0.12.28 and 0.13.1, and what earlier 0.12 releases lack there are indexes, which 1.0 adds.
+MinIO. A whole upgrade from these versions straight to 0.15 has not been tried by us: try it on a copy if you can. The tables for people, keys,
+meetings and transcripts are the same in 0.12.28 and 0.13.1, and what earlier 0.12 releases lack there are indexes, which 0.15 adds.
 
 <Warning>
 Do not run `docker image prune` before the copy is done. It needs the MinIO image on your machine, and that image can no longer be
@@ -899,9 +899,9 @@ grep -E '^(IMAGE_TAG|BROWSER_IMAGE|MINIO_ENDPOINT|S3_ENDPOINT|BOT_S3_ENDPOINT)='
 
 Two of the lines it corrects are only in the `.env` of some versions, and each would spoil the upgrade:
 
-- **`BROWSER_IMAGE=vexaai/vexa-bot:v012`**, from 0.12.0 to 0.12.6, names the bot of 0.12. 1.0 drops every line of transcript that bot sends.
+- **`BROWSER_IMAGE=vexaai/vexa-bot:v012`**, from 0.12.0 to 0.12.6, names the bot of 0.12. 0.15 drops every line of transcript that bot sends.
   The line must end with `${IMAGE_TAG}`, letter for letter, not with a number.
-- **`INTERNAL_API_SECRET=vexa-internal-secret`**, from 0.12.0 to 0.12.26, is a published value. The services of 1.0 refuse to start with it. The
+- **`INTERNAL_API_SECRET=vexa-internal-secret`**, from 0.12.0 to 0.12.26, is a published value. The services of 0.15 refuse to start with it. The
   next command makes a new one when the line is empty.
 
 `IMAGE_TAG` must be there: add the line if it is not. If a line still says `minio:9000`, for example with a comment behind it, correct it by
@@ -939,7 +939,7 @@ make lite
 docker exec vexa-lite vexa-signin-link you@example.com
 ```
 
-The two emptied lines held values that are published in the repository. The first stops the services of 1.0. With the second, anyone could sign a
+The two emptied lines held values that are published in the repository. The first stops the services of 0.15. With the second, anyone could sign a
 sign-in cookie for your dashboard. Lite makes its own when they are empty.
 
 If `S3_ENDPOINT` names the old MinIO, empty it before the copy (`S3_ENDPOINT=`). If you gave MinIO keys or a bucket of your own on the
@@ -952,7 +952,7 @@ The chart no longer runs an object store. It stops before it changes anything wh
 1. [Copy the recordings to a bucket of your own](/deployment-kubernetes#upgrading-from-the-built-in-minio) while the old release still runs,
    and once more right before the upgrade.
 2. Start from the values you set, not from a copy of the old chart's `values.yaml`: `helm get values vexa -n vexa -o yaml > my-values.yaml`. A
-   full copy also holds the old image names, tags and defaults, which 1.0 would then use.
+   full copy also holds the old image names, tags and defaults, which 0.15 would then use.
    - Set `storage.s3.endpoint`, `storage.s3.bucket` and `storage.s3.existingSecret`, and remove the `minio` block.
    - Remove `database.password` if it is `postgres`, and `secrets.adminApiToken` if it is `CHANGE_ME`.
    - Set `secrets.internalApiSecret` to a value of your own (`openssl rand -hex 32`) if you never did, or if it is `vexa-internal-secret`, which the
@@ -976,10 +976,10 @@ meeting running: a bot that one version started is refused by the other.
 
 | What | On the way back |
 |---|---|
-| Database | The earlier version runs on it. 1.0 only adds to it: `api_tokens.token_hash` and its index. After you run `python -m admin_api.erase_key_values --apply`, which is your choice, there is no way back. |
-| PostgreSQL in Compose | 1.0 runs 17.12, the versions before it 17.11 or older. They run on the same data. Restore only the dump you made before the upgrade: one made after going back may hold a line (`pg_attver`) that 17.11 refuses. To make new dumps, keep the 17.12 image. |
-| Meetings and recordings made on 1.0 | Stay in the same tables and storage. Reading them with the earlier version has not been tried. |
-| Recordings, back to a version with MinIO | The old ones are in its volume, untouched. Those made on 1.0 are only in the new storage: that version does not play them. |
+| Database | The earlier version runs on it. 0.15 only adds to it: `api_tokens.token_hash` and its index. After you run `python -m admin_api.erase_key_values --apply`, which is your choice, there is no way back. |
+| PostgreSQL in Compose | 0.15 runs 17.12, the versions before it 17.11 or older. They run on the same data. Restore only the dump you made before the upgrade: one made after going back may hold a line (`pg_attver`) that 17.11 refuses. To make new dumps, keep the 17.12 image. |
+| Meetings and recordings made on 0.15 | Stay in the same tables and storage. Reading them with the earlier version has not been tried. |
+| Recordings, back to a version with MinIO | The old ones are in its volume, untouched. Those made on 0.15 are only in the new storage: that version does not play them. |
 | Workspaces, chats, flows, CRM | As you left them, if you kept their volumes and tables. On Lite put the workspaces back from your copy, as below. |
 | Passwords and keys | Keep the present ones. Do not put old published defaults back, but where 0.13.1 and earlier leave no choice, as below. |
 
@@ -990,7 +990,7 @@ need `minio/minio:latest` and `minio/mc:latest` still on this machine:
 docker image ls | grep -E 'minio/(minio|mc)'
 ```
 
-If they are not there, such a version cannot start its storage. Stay on 1.0, or find a copy of the images on another machine first.
+If they are not there, such a version cannot start its storage. Stay on 0.15, or find a copy of the images on another machine first.
 
 ### Back with Docker Compose
 
@@ -1091,13 +1091,13 @@ kubectl -n vexa rollout resume deploy/<release>-vexa-gateway    # also if a comm
 ```
 
 `secrets.nextauthSecret` and `secrets.dispatchSigningKey` matter as much as the others: without them the earlier chart uses values that are published
-in the repository, and anyone who can reach it could sign in as someone else. The second is made new here, because 1.0 has none.
+in the repository, and anyone who can reach it could sign in as someone else. The second is made new here, because 0.15 has none.
 
 With a database of your own or a Secret of your own (`secrets.existingSecretName`), leave out the part for it: your values already name them. Such a
 Secret needs values of your own for `NEXTAUTH_SECRET` and `VEXA_DISPATCH_SIGNING_KEY` as well.
 
-The gateway goes back last because a gateway of 0.13.1 or earlier does not sign who is calling, and the services of 1.0 answer that with `401`. If
-Argo CD or Flux moves everything at once, callers get `401` until the last service of 1.0 is gone. The bundled PostgreSQL and Redis restart, and for
+The gateway goes back last because a gateway of 0.13.1 or earlier does not sign who is calling, and the services of 0.15 answer that with `401`. If
+Argo CD or Flux moves everything at once, callers get `401` until the last service of 0.15 is gone. The bundled PostgreSQL and Redis restart, and for
 about 30 seconds requests get `503`.
 
 To a version with MinIO, the chart asks for MinIO's images, which the cluster can no longer download. Unless a registry of yours has them, let the

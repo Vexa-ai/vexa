@@ -15,7 +15,7 @@ guardTree();
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const sha = "a".repeat(40);
-const run = (n, over = {}) => ({ head_sha: sha, head_branch: "v1.0.0", event: "push", status: "completed", conclusion: "success", run_number: n, html_url: `run/${n}`, ...over });
+const run = (n, over = {}) => ({ head_sha: sha, head_branch: "v0.15.0", event: "push", status: "completed", conclusion: "success", run_number: n, html_url: `run/${n}`, ...over });
 
 test("the newest run counts, a cancelled one and a pull request's do not", () => {
   const at = { sha };
@@ -29,8 +29,8 @@ test("the newest run counts, a cancelled one and a pull request's do not", () =>
 });
 
 test("with a tag, a branch's run on the same commit does not stand in for the tag's", () => {
-  assert.equal(verdict([run(1, { head_branch: "main" })], { sha, tag: "v1.0.0" }).state, "missing");
-  assert.equal(verdict([run(1), run(2, { head_branch: "main", conclusion: "failure" })], { sha, tag: "v1.0.0" }).state, "green");
+  assert.equal(verdict([run(1, { head_branch: "main" })], { sha, tag: "v0.15.0" }).state, "missing");
+  assert.equal(verdict([run(1), run(2, { head_branch: "main", conclusion: "failure" })], { sha, tag: "v0.15.0" }).state, "green");
 });
 
 test("only all green passes; a failure is told apart from no verdict", () => {
@@ -56,7 +56,7 @@ test("the command reads the runs through gh and exits by the verdict", (t) => {
   const go = (...args) => spawnSync(process.execPath, [join(HERE, "..", "release-checks-gate.mjs"), ...args], {
     encoding: "utf8", env: { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH}`, GITHUB_REPOSITORY: "o/r" } });
   gh(`echo '${JSON.stringify([run(1)])}'`);
-  assert.equal(go("--sha", sha, "--tag", "v1.0.0").status, 0);
+  assert.equal(go("--sha", sha, "--tag", "v0.15.0").status, 0);
   gh(`case "$2" in *security.yml*) echo '${JSON.stringify([run(1, { conclusion: "failure" })])}';; *) echo '${JSON.stringify([run(1)])}';; esac`);
   const red = go("--sha", sha);
   assert.equal(red.status, 1);

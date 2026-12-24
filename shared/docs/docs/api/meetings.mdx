@@ -759,7 +759,7 @@ curl -OJ -H "X-API-Key: $API_KEY" "$API_BASE/meetings/42/export"
 the meeting, `403` when they see it through a share or a workspace but do not own it, `409` while a
 bot is in it, `502` when a recording cannot be read (the export is refused, never produced without it).
 `media=false` leaves recordings out. `POST` the same path with a parts archive as the body
-to have those parts placed in the bundle ([`meeting-bundle.v1`](https://github.com/Vexa-ai/vexa/tree/v1.0.0/meetings/shared/contracts/meeting-bundle.v1)).
+to have those parts placed in the bundle ([`meeting-bundle.v1`](https://github.com/Vexa-ai/vexa/tree/v0.15.0/meetings/shared/contracts/meeting-bundle.v1)).
 
 ```bash Import — POST /meetings/import[?dry_run=true]
 curl -H "X-API-Key: $API_KEY" -H "Content-Type: application/zip" \

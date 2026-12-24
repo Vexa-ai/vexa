@@ -4,11 +4,11 @@ release, so a values file that still switches it on is refused: an upgrade would
 that workload without a word. This file renders no manifest.
 */ -}}
 {{- if (.Values.flows | default dict).enabled -}}
-{{- fail "flows.enabled is set, and this chart runs no flows engine. An upgrade would delete flows-api, flows-worker and flows-mailbox. Run the engine from its own release and set flows.apiUrl to its address, or remove flows.enabled to run without one. Its tables stay in the database. https://docs.vexa.ai/upgrade-to-1-0" -}}
+{{- fail "flows.enabled is set, and this chart runs no flows engine. An upgrade would delete flows-api, flows-worker and flows-mailbox. Run the engine from its own release and set flows.apiUrl to its address, or remove flows.enabled to run without one. Its tables stay in the database. https://docs.vexa.ai/upgrade-to-0-15" -}}
 {{- end -}}
 {{- if (.Values.crm | default dict).enabled -}}
-{{- fail "crm.enabled is set, and this chart has no CRM. Remove crm.* from your values to upgrade without it. Its tables stay in the database. https://docs.vexa.ai/upgrade-to-1-0" -}}
+{{- fail "crm.enabled is set, and this chart has no CRM. Remove crm.* from your values to upgrade without it. Its tables stay in the database. https://docs.vexa.ai/upgrade-to-0-15" -}}
 {{- end -}}
 {{- if (.Values.adoptionPanel | default dict).enabled -}}
-{{- fail "adoptionPanel.enabled is set, and this chart has no adoption panel. Remove adoptionPanel.* from your values; keep a copy of its dashboard ConfigMap first if you use it. https://docs.vexa.ai/upgrade-to-1-0" -}}
+{{- fail "adoptionPanel.enabled is set, and this chart has no adoption panel. Remove adoptionPanel.* from your values; keep a copy of its dashboard ConfigMap first if you use it. https://docs.vexa.ai/upgrade-to-0-15" -}}
 {{- end -}}

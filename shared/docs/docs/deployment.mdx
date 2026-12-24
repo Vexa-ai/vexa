@@ -88,8 +88,8 @@ absent).
 
 Speech-to-text is the one **GPU workload**, so it is **carved out** of the main stack: `make all`
 runs GPU-free and anywhere, and the STT service is its own deploy unit at
-[`meetings/transcription/deploy`](https://github.com/Vexa-ai/vexa/tree/v1.0.0/meetings/transcription/deploy)
-([`meetings/transcription`](https://github.com/Vexa-ai/vexa/tree/v1.0.0/meetings/transcription)
+[`meetings/transcription/deploy`](https://github.com/Vexa-ai/vexa/tree/v0.15.0/meetings/transcription/deploy)
+([`meetings/transcription`](https://github.com/Vexa-ai/vexa/tree/v0.15.0/meetings/transcription)
 is the brick — faster-whisper / CTranslate2 behind an OpenAI-compatible `/v1/audio/transcriptions`).
 Language is detected per transcription window and stamped on each segment; force a single language
 via the bot request's `language` (see [Send a bot](/how-to/send-a-bot)). After-the-fact
@@ -302,7 +302,7 @@ procurement review can hold us to is self-hosted with no egress, not a certified
 ## One-time steps after upgrading
 
 Run these once on an existing install when you move to this release. They are safe to repeat.
-Coming from any earlier version, start with [Upgrading to Vexa 1.0](/upgrade-to-1-0).
+Coming from any earlier version, start with [Upgrading to Vexa 0.15](/upgrade-to-0-15).
 
 **Upgrade every component to this release together.** Several connections between Vexa's own
 components now carry a signature or credential that an older peer does not send, and the newer side

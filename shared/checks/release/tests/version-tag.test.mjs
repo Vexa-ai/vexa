@@ -12,7 +12,7 @@ import { parse, versionTag } from "../version-tag.mjs";
 guardTree();
 
 const hex = (c) => `sha256:${c.repeat(64)}`;
-const version = "v1.0.0-rc.1";
+const version = "v0.15.0-rc.1";
 const want = { revision: "a".repeat(40), source: "https://github.com/Vexa-ai/vexa" };
 
 /** A registry that has the tag on the images of `tags`, each { digest, revision }; `status` answers every read of a tag. */

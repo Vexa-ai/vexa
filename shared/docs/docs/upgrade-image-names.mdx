@@ -3,7 +3,7 @@ title: "Image names"
 description: "The service images are now vexaai/vexa-SERVICE. What to change on upgrade, and how to mirror them."
 ---
 
-1.0 publishes its service images as `vexaai/vexa-<service>:<version>`. In 0.12, 0.13.0 and 0.13.1 they are
+0.15 publishes its service images as `vexaai/vexa-<service>:<version>`. In 0.12, 0.13.0 and 0.13.1 they are
 `vexaai/v012-<service>`. The bot (`vexaai/vexa-bot`) and Lite (`vexaai/vexa-lite`) keep their names.
 
 | Before | New name |
@@ -20,21 +20,21 @@ description: "The service images are now vexaai/vexa-SERVICE. What to change on 
 | none | `vexaai/vexa-credential-broker` |
 | none | `vexaai/vexa-dashboard` |
 
-1.0 publishes no `vexa-agent-api`, `vexa-agent-worker`, `vexa-terminal` or `vexa-flows`
-([Upgrading to 1.0](/upgrade-to-1-0)).
+0.15 publishes no `vexa-agent-api`, `vexa-agent-worker`, `vexa-terminal` or `vexa-flows`
+([Upgrading to 0.15](/upgrade-to-0-15)).
 
-1.0 is published under the new names only.
+0.15 is published under the new names only.
 
 ## Upgrade
 
-This is one part of [Upgrading to Vexa 1.0](/upgrade-to-1-0): follow that page, and do this in it.
+This is one part of [Upgrading to Vexa 0.15](/upgrade-to-0-15): follow that page, and do this in it.
 
-- **Compose.** Set `IMAGE_TAG` in `.env` to the release, such as `v1.0.0` (the old default, `v012`, does not exist under the
+- **Compose.** Set `IMAGE_TAG` in `.env` to the release, such as `v0.15.0` (the old default, `v012`, does not exist under the
   new names). Remove `AGENT_IMAGE` and `AGENT_WORKER_IMAGE`.
 - **Helm.** Leave `global.imageTag` empty: the chart then installs its own release, `v<appVersion>`. If you had pinned it, remove it or set it to
   the new release, or the new chart starts old images. If your values override a component's `image.repository`, change it to the new name.
 - **Lite.** The name does not change. Set `IMAGE_TAG` in `.env` to the release.
-- **A registry mirror or pull-through cache.** Add the `vexaai/vexa-*` repositories of the images 1.0 has to its
+- **A registry mirror or pull-through cache.** Add the `vexaai/vexa-*` repositories of the images 0.15 has to its
   allow-list before upgrading. A mirror that copies by repository needs the new names.
 - **Policy that pins images by name** (admission control, scanning, signature policy): add the new
   names.

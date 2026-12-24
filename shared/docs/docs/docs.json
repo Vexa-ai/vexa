@@ -92,7 +92,7 @@
           "configuration",
           "connections",
           "upgrade-from-minio",
-          "upgrade-to-1-0",
+          "upgrade-to-0-15",
           "upgrade-from-0-12",
           "upgrade-from-0-10",
           "upgrade-image-names",
@@ -588,11 +588,11 @@
     },
     {
       "source": "/how-to/daily-brief",
-      "destination": "/upgrade-to-1-0"
+      "destination": "/upgrade-to-0-15"
     },
     {
       "source": "/how-to/daily-brief.md",
-      "destination": "/upgrade-to-1-0.md"
+      "destination": "/upgrade-to-0-15.md"
     },
     {
       "source": "/how-to/email-triage",
@@ -708,11 +708,11 @@
     },
     {
       "source": "/minutes/admin-account",
-      "destination": "/upgrade-to-1-0"
+      "destination": "/upgrade-to-0-15"
     },
     {
       "source": "/minutes/admin-account.md",
-      "destination": "/upgrade-to-1-0.md"
+      "destination": "/upgrade-to-0-15.md"
     },
     {
       "source": "/roadmap/approach",
@@ -764,99 +764,99 @@
     },
     {
       "source": "/flows/authoring",
-      "destination": "/upgrade-to-1-0"
+      "destination": "/upgrade-to-0-15"
     },
     {
       "source": "/flows/authoring.md",
-      "destination": "/upgrade-to-1-0.md"
+      "destination": "/upgrade-to-0-15.md"
     },
     {
       "source": "/flows/developing",
-      "destination": "/upgrade-to-1-0"
+      "destination": "/upgrade-to-0-15"
     },
     {
       "source": "/flows/developing.md",
-      "destination": "/upgrade-to-1-0.md"
+      "destination": "/upgrade-to-0-15.md"
     },
     {
       "source": "/flows/examples",
-      "destination": "/upgrade-to-1-0"
+      "destination": "/upgrade-to-0-15"
     },
     {
       "source": "/flows/examples.md",
-      "destination": "/upgrade-to-1-0.md"
+      "destination": "/upgrade-to-0-15.md"
     },
     {
       "source": "/flows/mail-design",
-      "destination": "/upgrade-to-1-0"
+      "destination": "/upgrade-to-0-15"
     },
     {
       "source": "/flows/mail-design.md",
-      "destination": "/upgrade-to-1-0.md"
+      "destination": "/upgrade-to-0-15.md"
     },
     {
       "source": "/flows/mailbox",
-      "destination": "/upgrade-to-1-0"
+      "destination": "/upgrade-to-0-15"
     },
     {
       "source": "/flows/mailbox.md",
-      "destination": "/upgrade-to-1-0.md"
+      "destination": "/upgrade-to-0-15.md"
     },
     {
       "source": "/flows/operations",
-      "destination": "/upgrade-to-1-0"
+      "destination": "/upgrade-to-0-15"
     },
     {
       "source": "/flows/operations.md",
-      "destination": "/upgrade-to-1-0.md"
+      "destination": "/upgrade-to-0-15.md"
     },
     {
       "source": "/flows/overview",
-      "destination": "/upgrade-to-1-0"
+      "destination": "/upgrade-to-0-15"
     },
     {
       "source": "/flows/overview.md",
-      "destination": "/upgrade-to-1-0.md"
+      "destination": "/upgrade-to-0-15.md"
     },
     {
       "source": "/flows/routines",
-      "destination": "/upgrade-to-1-0"
+      "destination": "/upgrade-to-0-15"
     },
     {
       "source": "/flows/routines.md",
-      "destination": "/upgrade-to-1-0.md"
+      "destination": "/upgrade-to-0-15.md"
     },
     {
       "source": "/flows/sensors",
-      "destination": "/upgrade-to-1-0"
+      "destination": "/upgrade-to-0-15"
     },
     {
       "source": "/flows/sensors.md",
-      "destination": "/upgrade-to-1-0.md"
+      "destination": "/upgrade-to-0-15.md"
     },
     {
       "source": "/flows/vocabulary",
-      "destination": "/upgrade-to-1-0"
+      "destination": "/upgrade-to-0-15"
     },
     {
       "source": "/flows/vocabulary.md",
-      "destination": "/upgrade-to-1-0.md"
+      "destination": "/upgrade-to-0-15.md"
     },
     {
       "source": "/minutes/crm",
-      "destination": "/upgrade-to-1-0"
+      "destination": "/upgrade-to-0-15"
     },
     {
       "source": "/minutes/crm.md",
-      "destination": "/upgrade-to-1-0.md"
+      "destination": "/upgrade-to-0-15.md"
     },
     {
       "source": "/minutes/orgs",
-      "destination": "/upgrade-to-1-0"
+      "destination": "/upgrade-to-0-15"
     },
     {
       "source": "/minutes/orgs.md",
-      "destination": "/upgrade-to-1-0.md"
+      "destination": "/upgrade-to-0-15.md"
     }
   ]
 }

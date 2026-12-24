@@ -2,8 +2,8 @@
 /**
  * A published version tag never changes.
  *
- *   version-tag.mjs --version v1.0.0-rc.1 --revision <commit> --source <repository address> <image...>
- *   version-tag.mjs --version v1.0.0 --digest sha256:<digest> <image>
+ *   version-tag.mjs --version v0.15.0-rc.1 --revision <commit> --source <repository address> <image...>
+ *   version-tag.mjs --version v0.15.0 --digest sha256:<digest> <image>
  *
  * Prints `absent` when none of the images has the tag: it may be pushed. Prints `present` when every one of them has it
  * and it is already what this run would publish: by the first form an image whose labels name this version, commit and

@@ -27,7 +27,7 @@ SDKs, and any client build against.
 - **Streams:** `streams` on a `SubscribeRequest` is optional. Absent means `["transcript"]`, the one there
   is: the transcript, the bot's status and chat. Any other name, or an empty list, is answered with
   `invalid_subscribe_payload` and subscribes nothing; the socket stays open. `signals`, a stream 0.14 had, was
-  removed in 1.0, and the answer says so in `details`, `changed_in`, `do_instead` and `docs`.
+  removed in 0.15, and the answer says so in `details`, `changed_in`, `do_instead` and `docs`.
 - **Live re-authorization:** access is re-checked while the socket is open, not only at subscribe.
   Every ~15 s the gateway asks `POST /ws/authorize-subscribe` again for the meetings this socket is
   subscribed to; a meeting that no longer passes (the owner removed the reader, turned a share link
@@ -79,5 +79,5 @@ of a second protocol opening beside it. 0.13.4 adds the `vexa.key.<key>` subprot
 deprecated, so no client already deployed breaks; 0.13.6 turns it off.
 See [What changed in 0.13.4: auth](https://docs.vexa.ai/changes-0-13-4-auth).
 
-**Re-sealed in place in 1.0.** The transcript signals went with the service that wrote them: `MeetingSignals` and the
+**Re-sealed in place in 0.15.** The transcript signals went with the service that wrote them: `MeetingSignals` and the
 `signals` stream name. A client that never named `signals` sees no change.

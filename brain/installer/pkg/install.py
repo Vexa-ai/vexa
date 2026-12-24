@@ -1885,7 +1885,7 @@ def broker_of(B):
     broker = B.broker()
     if broker is None:
         raise Refused("this package gives the broker sight, and this brain names no broker: set broker.identity in the chart, or the "
-                      "core setting broker_identity, to the broker's id, then install again. A core older than 1.0 answers only the setting")
+                      "core setting broker_identity, to the broker's id, then install again. A core older than 0.15 answers only the setting")
     return broker
 
 

@@ -2,7 +2,7 @@
 /**
  * Every published image names the commit it was made from.
  *
- *   image-labels.mjs --version v1.0.0-rc.1 --revision <commit> --source <repository address> [--out FILE] <image...>
+ *   image-labels.mjs --version v0.15.0-rc.1 --revision <commit> --source <repository address> [--out FILE] <image...>
  *   image-labels.mjs --candidate-map FILE --source <repository address>
  *
  * The first form reads each image's tag once, then everything else by digest: the image of every platform must

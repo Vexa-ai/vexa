@@ -4,7 +4,7 @@
 #   keep-old-files.sh <container>        the Makefile's `up` and `down` run it just before `docker rm -f`
 #
 # Up to 0.14 Lite kept the agent's workspaces in /workspaces and Valkey's store in /var/lib/redis, both inside
-# the container and in no volume: removing the container deletes them for good. 1.0 has no /workspaces, so a
+# the container and in no volume: removing the container deletes them for good. 0.15 has no /workspaces, so a
 # container without one is left alone. The container is stopped first, so that nothing is copied half-written.
 #
 # The copies are tar files (owners, modes and links stay as they were) in a new folder, vexa-lite-files-<UTC time>,
@@ -64,5 +64,5 @@ else
   echo "  no file in /workspaces"
 fi
 if [ -e "$folder/redis.tar" ]; then echo "  ✓ Redis store (/var/lib/redis):    $folder/redis.tar"; fi
-[ -z "$(ls "$folder")" ] || echo "  Vexa 1.0 reads neither. They hold people's files and keys: keep the folder to yourself, and delete it when you need it no more."
+[ -z "$(ls "$folder")" ] || echo "  Vexa 0.15 reads neither. They hold people's files and keys: keep the folder to yourself, and delete it when you need it no more."
 exit 0

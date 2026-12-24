@@ -27,7 +27,7 @@ def test_an_unnamed_release_is_unknown_never_a_constant(monkeypatch):
 
 def test_the_release_is_read_on_every_request(monkeypatch):
     client = _client()
-    for tag in ("0.13.4", "1.0.0-rc.1", "vnext"):
+    for tag in ("0.13.4", "0.15.0-rc.1", "vnext"):
         monkeypatch.setenv("VEXA_VERSION", tag)
         assert client.get("/version").json()["version"] == tag
 

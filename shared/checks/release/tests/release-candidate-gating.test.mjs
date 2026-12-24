@@ -270,8 +270,8 @@ test("release-publish keeps its own reviewed map identity, fail-closed on unknow
 test("release-publish takes a stable version only", () => {
   const body = extractRunBlock(publishYaml, "A stable version?");
   const run = (VERSION) => spawnSync("bash", ["-c", body], { env: { ...process.env, VERSION } }).status;
-  assert.equal(run("v1.0.0"), 0);
-  for (const bad of ["v1.0.0-rc.1", "1.0.0", "v1.0", "v1.0.0; true", ""]) assert.notEqual(run(bad), 0, bad);
+  assert.equal(run("v0.15.0"), 0);
+  for (const bad of ["v0.15.0-rc.1", "0.15.0", "v0.15", "v0.15.0; true", ""]) assert.notEqual(run(bad), 0, bad);
 });
 
 test("release-publish goes back to a released 0.12 version by name, and holds every other one to its checks", (t) => {
@@ -298,10 +298,10 @@ test("release-publish goes back to a released 0.12 version by name, and holds ev
   }
   assert.notEqual(run("v0.12.28", { release: "echo true" }).status, 0, "a draft is not a released version");
   assert.notEqual(run("v0.12.28", { release: "exit 1" }).status, 0, "no release at all");
-  for (const v of ["v0.12.29", "v0.12.280", "v0.13.1", "v1.0.0"]) {
+  for (const v of ["v0.12.29", "v0.12.280", "v0.13.1", "v0.15.0"]) {
     assert.deepEqual(run(v), { status: 1, asked: true, out: "released_before=false" }, v);
   }
-  assert.deepEqual(run("v1.0.0", { gate: 0 }), { status: 0, asked: true, out: "released_before=false" });
+  assert.deepEqual(run("v0.15.0", { gate: 0 }), { status: 0, asked: true, out: "released_before=false" });
   // Only a listed version may skip the candidate, and its GitHub release is left alone.
   assert.match(publishJob, /needs\.candidate\.result == 'skipped' && needs\.checks\.outputs\.released_before == 'true'/);
   assert.match(publishYaml.slice(publishYaml.indexOf("\n  release:")), /released_before == 'false'/);

@@ -63,9 +63,9 @@ for (const [what, file, body, version] of [
 }
 
 test("a second version on a surface file, off the line the release tool writes, goes red", () => {
-  const errs = check({ "server.json": (t) => t.replace(/^\{$/m, '{\n  "image": "vexaai/vexa-mcp:v1.0.0",') });
+  const errs = check({ "server.json": (t) => t.replace(/^\{$/m, '{\n  "image": "vexaai/vexa-mcp:v0.15.0",') });
   assert.equal(errs.length, 1, errs.join("\n"));
-  assert.match(errs[0], /^server\.json:2 writes the version v1\.0\.0/);
+  assert.match(errs[0], /^server\.json:2 writes the version v0\.15\.0/);
 });
 
 test("prose about an old release, a contract name, a lock file and a test are not declarations", () => {
