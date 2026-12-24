@@ -2,9 +2,9 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import Image from "next/image";
 import { signIn } from "next-auth/react";
 import { Mail, Loader2, CheckCircle, ArrowLeft, AlertTriangle, XCircle, ArrowRight, Plus } from "lucide-react";
+import { PlatformIcon } from "@/components/meetings/platform-icon";
 import { Logo } from "@/components/ui/logo";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -231,16 +231,7 @@ export default function LoginPage() {
             {/* Platform icon inside input */}
             {parsedInput && isSupportedPlatform && (
               <div className="absolute left-4 top-1/2 -translate-y-1/2 z-10">
-                <Image
-                  src={parsedInput.platform === "google_meet"
-                    ? "/icons/icons8-google-meet-96.png"
-                    : "/icons/icons8-teams-96.png"
-                  }
-                  alt={parsedInput.platform === "google_meet" ? "Google Meet" : "Microsoft Teams"}
-                  width={24}
-                  height={24}
-                  className="rounded"
-                />
+                <PlatformIcon platform={parsedInput.platform} className="h-6 w-6" />
               </div>
             )}
             <input
@@ -283,23 +274,11 @@ export default function LoginPage() {
         {/* Platform chips */}
         <div className="flex flex-wrap items-center justify-center gap-3 mt-8">
           <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-full border border-border bg-card text-sm text-muted-foreground">
-            <Image
-              src="/icons/icons8-google-meet-96.png"
-              alt="Google Meet"
-              width={20}
-              height={20}
-              className="rounded-sm"
-            />
+            <PlatformIcon platform="google_meet" />
             Google Meet
           </div>
           <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-full border border-border bg-card text-sm text-muted-foreground">
-            <Image
-              src="/icons/icons8-teams-96.png"
-              alt="Microsoft Teams"
-              width={20}
-              height={20}
-              className="rounded-sm"
-            />
+            <PlatformIcon platform="teams" />
             Microsoft Teams
           </div>
           <a

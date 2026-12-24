@@ -1,10 +1,10 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
-import { CalendarDays, Loader2, Plus, RefreshCw, Trash2, Video } from "lucide-react";
+import { CalendarDays, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { PlatformIcon } from "@/components/meetings/platform-icon";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -25,19 +25,6 @@ function SyncStatus({ stamp }: { stamp?: CalendarSyncStamp }) {
       {counts ? ` · ${counts.created} imported, ${counts.updated} updated` : ""}
     </span>
   );
-}
-
-function PlatformIcon({ platform }: { platform: string }) {
-  if (platform === "google_meet") {
-    return <Image src="/icons/icons8-google-meet-96.png" alt="Google Meet" width={20} height={20} className="rounded" />;
-  }
-  if (platform === "teams") {
-    return <Image src="/icons/icons8-teams-96.png" alt="Microsoft Teams" width={20} height={20} className="rounded" />;
-  }
-  if (platform === "zoom") {
-    return <Image src="/icons/icons8-zoom-96.png" alt="Zoom" width={20} height={20} className="rounded" />;
-  }
-  return <Video className="h-5 w-5 text-muted-foreground" aria-label={platform} />;
 }
 
 export default function CalendarPage() {
