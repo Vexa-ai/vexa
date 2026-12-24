@@ -333,6 +333,74 @@ async def test_concurrent_second_run_is_refused_while_first_transcribes():
     assert result["segments_stored"] == 2
 
 
+async def test_two_replicas_asked_at_once_transcribe_the_meeting_once(monkeypatch):
+    import asyncio
+
+    from vexa_meeting_api.outputs.transcribe import service
+
+    class OwnProcess(set):
+        """Each request on a replica of its own: no process sees the other's run."""
+
+        def add(self, meeting_id):
+            pass
+
+    monkeypatch.setattr(service, "_IN_FLIGHT", OwnProcess())
+    release, calls = asyncio.Event(), []
+
+    class SlowStt:
+        async def transcribe(self, audio, *, language=None):
+            calls.append(audio)
+            await release.wait()
+            return VERBOSE_JSON_LANGUAGE_ENGLISH
+
+    store, mid = seeded_store()
+    first = asyncio.create_task(run(store, mid, SlowStt()))
+    while not calls:
+        await asyncio.sleep(0)
+    second = asyncio.create_task(run(store, mid, SlowStt()))
+    for _ in range(20):
+        await asyncio.sleep(0)
+    release.set()
+    results = await asyncio.gather(first, second, return_exceptions=True)
+
+    assert len(calls) == 1
+    assert isinstance(results[1], TranscribeFault) and results[1].kind == "already_running"
+    assert len((await store.get_transcript_by_id(7, mid))["segments"]) == 2
+
+
+async def test_a_first_run_ends_within_its_hold(monkeypatch):
+    import asyncio
+
+    from vexa_meeting_api.outputs.transcribe import service
+    from vexa_meeting_api.outputs.transcripts import transcription_run
+
+    monkeypatch.setattr(service, "TOTAL_SEC", 0.05)
+
+    async def slow_master(meeting_id):
+        await asyncio.sleep(1)
+        return WAV
+
+    store, mid = seeded_store()
+    with pytest.raises(TranscribeFault) as ei:
+        await run(store, mid, make_stt(lambda r: httpx.Response(200, json=VERBOSE_JSON_LANGUAGE_ENGLISH)),
+                  resolver=slow_master)
+    assert ei.value.kind == "unavailable"
+    assert store._meetings[mid]["data"][transcription_run.FIELD]["state"] == "failed"
+    assert (await store.get_transcript_by_id(7, mid))["segments"] == []
+
+
+async def test_a_failed_first_run_leaves_the_missing_words_step_its_words():
+    from datetime import datetime, timezone
+
+    store, mid = seeded_store(data={"transcript_gaps": [{"start": 1.0, "end": 2.0}], "recordings": [{"id": 1}],
+                                    "transcription_provider": "vexa"})
+    step = await store.start_gap_fill(mid, datetime.now(timezone.utc), lease_sec=720)
+    with pytest.raises(TranscribeFault):
+        await run(store, mid, make_stt(lambda r: httpx.Response(500)))
+    row = {"segment_id": "gap:1", "start": 1.0, "end": 2.0, "text": "found", "source": "recording"}
+    assert await store.save_gap_fill(mid, step["run_id"], {"done": True}, rows=[row], gaps=[], heard_in=[1])
+
+
 async def test_second_transcription_is_refused_as_conflict():
     # As in 0.10, a meeting that has a transcript is not transcribed again.
     store, mid = seeded_store(segments=[

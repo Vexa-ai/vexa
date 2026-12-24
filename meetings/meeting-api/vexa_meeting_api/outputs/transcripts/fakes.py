@@ -167,13 +167,15 @@ class InMemoryTranscriptStore(InMemoryShares, InMemoryMeetings):
         return dict(self._retracted.get(int(meeting_id), {}))
 
     async def authorize_subscribe(self, user_id, platform, native_meeting_id, member_workspaces=None) -> Optional[int]:
-        mid = self._find(user_id, platform, native_meeting_id)
-        if mid is not None:
-            return mid  # (a) owner
-        for m_id, m in self._meetings.items():
-            if not (m.get("platform") == platform and m.get("native_meeting_id") == native_meeting_id
-                    and isinstance(m.get("data"), dict)):
-                continue
+        newest_first = sorted(self._meetings.items(), key=lambda kv: (kv[1].get("created_at") or "", kv[0]),
+                              reverse=True)
+        on_link = [(m_id, m) for m_id, m in newest_first
+                   if m.get("platform") == platform and m.get("native_meeting_id") == native_meeting_id
+                   and isinstance(m.get("data"), dict) and not share_access.deleted(m["data"])]
+        for m_id, m in on_link:
+            if share_access.owns(m.get("user_id"), m["data"], user_id):
+                return m_id  # (a) owner
+        for m_id, m in on_link:
             data = m["data"]
             if member_workspaces and data.get("workspace_id") in member_workspaces:
                 return m_id  # (b) member of the bound workspace
@@ -318,7 +320,6 @@ class InMemoryTranscriptStore(InMemoryShares, InMemoryMeetings):
             from vexa_meeting_api.outputs.transcripts.db_writer import segments_hash_key
 
             await self._redis.hdel(segments_hash_key(meeting_id), *ids)
-            return
         segs = self._row_or_placeholder(meeting_id)["segments"]
         for sid in ids:
             segs.pop(sid, None)
@@ -436,14 +437,6 @@ class InMemoryTranscriptStore(InMemoryShares, InMemoryMeetings):
         after = datetime.fromtimestamp(moment, timezone.utc)
         return any(s.get("source") == "deferred" and (s.get("created_at") or after) >= after
                    for s in self._meetings[int(meeting_id)]["segments"].values())
-
-    async def store_transcription(self, meeting_id, segments) -> Optional[str]:
-        if await self.transcript_erased(meeting_id):
-            return "not_found"
-        if any(s.get("source") == "recording" for s in self._row_or_placeholder(meeting_id)["segments"].values()):
-            return "already_transcribed"
-        await self.upsert_segments(meeting_id, segments)
-        return None
 
     async def fail_gap_fill(self, meeting_id, run_id) -> None:
         from vexa_meeting_api.outputs.transcripts import gap_fill

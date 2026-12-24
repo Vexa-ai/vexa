@@ -274,6 +274,71 @@ async def test_legacy_mixed_lane_confirmed_segment_keeps_the_hold(store, bus, re
     assert await redis_c.hlen(segments_hash_key(1)) == 1
 
 
+async def test_a_segment_rewritten_while_it_is_stored_is_stored_in_its_new_text(store, bus, redis_c):
+    await signed_xadd(bus, json.loads(_message(1, [_seg("s1", 1.0, "draft")])["payload"]))
+    await consume_segments(store, bus)
+    key = segments_hash_key(1)
+
+    class RewrittenMeanwhile:
+        """The store, and a new text of the segment that reaches the hash while the old one is written."""
+
+        def __getattr__(self, name):
+            return getattr(store, name)
+
+        async def upsert_segments(self, meeting_id, segments):
+            await store.upsert_segments(meeting_id, segments)
+            seg = json.loads(await redis_c.hget(key, "s1"))
+            await redis_c.hset(key, "s1", json.dumps({**seg, "text": "final"}))
+
+    assert await flush_meeting_segments(redis_c, RewrittenMeanwhile(), 1, now=later()) == 1
+    assert _durable_texts(store) == ["draft"]
+    kept = await redis_c.hget(key, "s1")
+    assert kept is not None and json.loads(kept)["text"] == "final"
+
+    assert await flush_meeting_segments(redis_c, store, 1, now=later()) == 1
+    assert _durable_texts(store) == ["final"]
+    assert await redis_c.hlen(key) == 0
+
+
+async def test_a_draft_withdrawn_while_it_is_stored_is_not_kept(store, bus, redis_c):
+    await signed_xadd(bus, json.loads(_message(1, [_seg("s1", 1.0, "draft", completed=False)])["payload"]))
+    await consume_segments(store, bus)
+
+    class WithdrawnMeanwhile:
+        """The store, and the bot's withdrawal of the draft, which runs while the flush holds its copy."""
+
+        def __getattr__(self, name):
+            return getattr(store, name)
+
+        async def upsert_segments(self, meeting_id, segments):
+            await store.delete_segments(meeting_id, ["s1"])
+            await store.upsert_segments(meeting_id, segments)
+
+    await flush_meeting_segments(redis_c, WithdrawnMeanwhile(), 1, immutability_threshold=0)
+    assert _durable_texts(store) == []
+
+
+async def test_a_withdrawn_draft_whose_delete_failed_in_the_flush_is_deleted_by_the_next(store, bus, redis_c):
+    await signed_xadd(bus, json.loads(_message(1, [_seg("s1", 1.0, "draft", completed=False)])["payload"]))
+    await consume_segments(store, bus)
+    store._remember_withdrawn(1, ["s1"])  # withdrawn, but its removal from the hash did not happen
+
+    class DeleteFails:
+        def __getattr__(self, name):
+            return getattr(store, name)
+
+        async def delete_segments(self, meeting_id, segment_ids):
+            raise ConnectionError("the database is away")
+
+    with pytest.raises(ConnectionError):
+        await flush_meeting_segments(redis_c, DeleteFails(), 1, immutability_threshold=0)
+    assert await redis_c.hlen(segments_hash_key(1)) == 1
+
+    await flush_meeting_segments(redis_c, store, 1, immutability_threshold=0)
+    assert _durable_texts(store) == []
+    assert await redis_c.hlen(segments_hash_key(1)) == 0
+
+
 async def test_finalize_still_flushes_everything_including_other_lanes(store, bus, redis_c):
     """threshold_for never RAISES a caller's threshold — finalize (threshold 0) still takes the
     whole tail, mixed pendings and gmeet rows included."""

@@ -6,7 +6,8 @@ added, and while a step runs ``{id, started_at, expires_at}``. Both transcript s
 under the lock that writes the row.
 
 A step is not a transcription that a person asked for (``transcription_run``): it shows on no answer and stands in
-nobody's way. When a person starts one meanwhile, the step's words are dropped and it is due again later.
+nobody's way. When a person starts one meanwhile and it does not fail, the step's words are dropped and it is due
+again later.
 """
 from __future__ import annotations
 
@@ -62,9 +63,9 @@ def begun(status: str, data: dict, now: datetime, lease_sec: int) -> Optional[di
 
 def _holds(status: str, data: dict, run_id: str) -> bool:
     """Whether the step ``run_id`` may still write: the meeting is neither deleted nor live again, and no person
-    started a transcription since the step began."""
+    started a transcription since the step began that did not fail: a failed one wrote no words."""
     run = (data.get(FIELD) or {}).get("run") or {}
-    asked = _asked_for(data).get("started_at")
+    asked = _asked_for(data).get("started_at") if _asked_for(data).get("state") != "failed" else None
     return (run.get("id") == run_id and status in transcription_run.TERMINAL_STATUSES
             and not data.get("artifact_deletion") and not (asked and _at(asked) >= _at(run["started_at"])))
 

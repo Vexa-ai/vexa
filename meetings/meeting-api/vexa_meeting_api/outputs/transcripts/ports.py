@@ -388,7 +388,8 @@ class TranscriptStore(Protocol):
         ``{"run_id": ...}``, or ``{"refused": kind}`` (``not_found``, ``not_completed``,
         ``already_running``, ``too_many_runs``, ``unsaved``: live segments are still to be stored). The
         hold ends with the run, or after ``lease_sec`` when its process died (``transcription_run``).
-        ``counted`` False: the run sends nothing to the speech backend, and is outside the daily bound."""
+        ``counted`` False: the run is outside the daily bound: one that sends nothing to the speech backend, and
+        a meeting's first transcript, which was never bounded."""
         ...
 
     async def speech_rows(self, meeting_id: int) -> dict:
@@ -427,12 +428,6 @@ class TranscriptStore(Protocol):
 
     async def transcribed_since(self, meeting_id: int, moment: float) -> bool:
         """Whether a transcript made on request from the recording was stored after ``moment`` (epoch seconds)."""
-        ...
-
-    async def store_transcription(self, meeting_id: int, segments: list) -> Optional[str]:
-        """Store a transcription made on request for a meeting that had no words. None when done. Nothing is written
-        and a reason returned when the meeting was deleted (``not_found``) or a step added words from the
-        recording meanwhile (``already_transcribed``): both take the meeting's row, one after the other."""
         ...
 
     async def fail_transcription_run(self, meeting_id: int, run_id: str, reason: str) -> None:
