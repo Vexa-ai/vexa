@@ -16,4 +16,4 @@ class NoConnections(Declaration):
     value = {"answer": {"status": 200, "body": {"connections": []}}, "signed_out": {"status": 200, "body": {"connections": []}}}
 
 
-package = Package("Stand", "1.0.0", uses={"Base": "^1.4.0"})
+package = Package("Stand", "1.0.0", uses={"Base": "^1.0.0"})
