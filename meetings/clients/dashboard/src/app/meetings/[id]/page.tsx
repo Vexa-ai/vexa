@@ -56,7 +56,7 @@ import { useMeetingsStore } from "@/stores/meetings-store";
 import { useAuthStore } from "@/stores/auth-store";
 import { useLiveTranscripts } from "@/hooks/use-live-transcripts";
 import { PLATFORM_CONFIG, getDetailedStatus, needsHelp } from "@/types/vexa";
-import type { MeetingStatus, Meeting, RecordingData } from "@/types/vexa";
+import type { MeetingStatus, Meeting, Platform, RecordingData } from "@/types/vexa";
 import { StatusHistory } from "@/components/meetings/status-history";
 import { cn, parseUTCTimestamp } from "@/lib/utils";
 import { vexaAPI } from "@/lib/api";
@@ -2067,7 +2067,7 @@ function MeetingDetailSkeleton() {
   );
 }
 
-function TtsSpeakCard({ platform, nativeId }: { platform: string; nativeId: string }) {
+function TtsSpeakCard({ platform, nativeId }: { platform: Platform; nativeId: string }) {
   const [text, setText] = useState("");
   const [isSpeaking, setIsSpeaking] = useState(false);
   const speakTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -2080,12 +2080,7 @@ function TtsSpeakCard({ platform, nativeId }: { platform: string; nativeId: stri
     if (speakTimeoutRef.current) clearTimeout(speakTimeoutRef.current);
     speakTimeoutRef.current = setTimeout(() => setIsSpeaking(false), estimatedMs);
     try {
-      const response = await fetch(`/api/vexa/bots/${platform}/${nativeId}/speak`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: text.trim(), voice: "alloy" }),
-      });
-      if (!response.ok) throw new Error(await response.text());
+      await vexaAPI.speak(platform, nativeId, text.trim(), "alloy");
       setText("");
     } catch (error) {
       toast.error("Speak failed: " + (error as Error).message);
@@ -2096,8 +2091,11 @@ function TtsSpeakCard({ platform, nativeId }: { platform: string; nativeId: stri
 
   async function handleStop() {
     try {
-      await fetch(`/api/vexa/bots/${platform}/${nativeId}/speak`, { method: "DELETE" });
-    } catch {}
+      await vexaAPI.stopSpeaking(platform, nativeId);
+    } catch (error) {
+      toast.error("Stop failed: " + (error as Error).message);
+      return;
+    }
     setIsSpeaking(false);
     if (speakTimeoutRef.current) clearTimeout(speakTimeoutRef.current);
   }
