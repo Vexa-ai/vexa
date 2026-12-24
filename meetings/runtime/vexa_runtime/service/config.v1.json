@@ -80,7 +80,9 @@
       "class": "defaulted",
       "default": "5",
       "description": "scheduler tick-loop interval (s)",
-      "targets": []
+      "targets": [
+        "compose"
+      ]
     },
     {
       "key": "POD_NAMESPACE",
@@ -113,35 +115,45 @@
       "class": "defaulted",
       "default": "(backend default)",
       "description": "shm-size for spawned browser-bot containers",
-      "targets": []
+      "targets": [
+        "compose"
+      ]
     },
     {
       "key": "VEXA_WORKSPACE_MOUNT_SOURCE",
       "class": "defaulted",
       "default": "(unset — no store backing: in-store workspace mounts are not bound)",
       "description": "what backs a workload's workspace store on the substrate — a host path or named volume (docker backend), the PVC claim name (k8s backend); the process backend shares the filesystem and needs none. The RUNTIME's own value: a workload spec's VEXA_WORKSPACE_MOUNT_* keys are discarded, and this is injected into every spec that declares a mount set. `emptyDir:` = the s3 workspace backend: nothing backs the store on the substrate; a k8s worker gets a private emptyDir at the target and a docker worker its own filesystem, and hydrates its own mounts",
-      "targets": []
+      "targets": [
+        "compose"
+      ]
     },
     {
       "key": "VEXA_WORKSPACE_MOUNT_TARGET",
       "class": "defaulted",
       "default": "/workspaces",
       "description": "where the workspace store sits inside a workload. Every mount a spec declares must sit strictly under it, or the create is refused (400); on the process backend it is also the root the POSIX tenant isolation seals",
-      "targets": []
+      "targets": [
+        "compose"
+      ]
     },
     {
       "key": "RUNTIME_WORKSPACE_CACHE_SIZE",
       "class": "defaulted",
       "default": "(no limit)",
       "description": "s3 workspace backend on k8s: the sizeLimit of a worker's emptyDir workspace cache (e.g. 2Gi)",
-      "targets": []
+      "targets": [
+        "compose"
+      ]
     },
     {
       "key": "RUNTIME_EXTRA_MOUNT_SOURCES",
       "class": "defaulted",
       "default": "(unset — no out-of-store mount source is served)",
       "description": "comma-separated absolute host paths, outside the workspace store, that a workload's mount set may name as a mount source; any other source is refused. Unset ⇒ none",
-      "targets": []
+      "targets": [
+        "compose"
+      ]
     },
     {
       "key": "RUNTIME_STOP_GRACE_SEC",
@@ -149,7 +161,9 @@
       "class": "defaulted",
       "default": "30",
       "description": "grace (s) a stopping workload gets between SIGTERM and force-kill",
-      "targets": []
+      "targets": [
+        "compose"
+      ]
     },
     {
       "key": "RUNTIME_RECLAIM_CONFIRM_SEC",
@@ -158,7 +172,9 @@
       "class": "defaulted",
       "default": "10",
       "description": "how long (s) a docker reclaim that lost to a concurrent remover waits for the container's confirmed absence before failing; clamped to 1..120",
-      "targets": []
+      "targets": [
+        "compose"
+      ]
     },
     {
       "key": "RUNTIME_STOPPED_RETENTION_SEC",
@@ -176,7 +192,9 @@
       "class": "defaulted",
       "default": "60",
       "description": "seconds between two sweeps for finished meeting bots; read only when RUNTIME_STOPPED_RETENTION_SEC is set",
-      "targets": []
+      "targets": [
+        "compose"
+      ]
     },
     {
       "key": "RUNTIME_K8S_TOLERATIONS",
@@ -210,6 +228,7 @@
       "default": "(unset — the meeting-bot class declares no cpu, preserving runtime.v1's optional resources)",
       "description": "k8s backend: CPU cores every SPAWNED meeting-bot Pod declares. runtime.v1 carries one value per dimension, so it sets BOTH the container's request and its limit (Guaranteed QoS) — the declaration a namespace ResourceQuota admits on (#1005) — unless RUNTIME_BOT_CPU_LIMIT sets a higher limit. Unset/empty ⇒ no cpu declared (the pre-#1005 unbounded spawn); a non-numeric value, or one between 0 and 0.001 (it would be declared 0m), is fatal at boot",
       "targets": [
+        "compose",
         "helm"
       ]
     },
@@ -220,6 +239,7 @@
       "default": "(unset — the meeting-bot CPU limit equals RUNTIME_BOT_CPU)",
       "description": "k8s backend: CPU limit (cores) of every SPAWNED meeting-bot Pod, above its RUNTIME_BOT_CPU request, so a bot bursts onto a node's idle cores while the scheduler still packs on the request. The Pod's QoS becomes Burstable. Must be a positive number no lower than RUNTIME_BOT_CPU, which must be set; anything else is fatal at boot",
       "targets": [
+        "compose",
         "helm"
       ]
     },
@@ -230,6 +250,7 @@
       "default": "(unset — the meeting-bot class declares no memory, preserving runtime.v1's optional resources)",
       "description": "k8s backend: memory (MiB) every SPAWNED meeting-bot Pod declares, as BOTH request and limit. A HARD ceiling — a bot exceeding it is OOM-killed mid-meeting — so size it for real meetings, not for the smallest node. Unset/empty ⇒ no memory declared; a non-numeric value is fatal at boot (#1005)",
       "targets": [
+        "compose",
         "helm"
       ]
     },
@@ -239,7 +260,9 @@
       "class": "defaulted",
       "default": "(unset: a google_meet bot takes RUNTIME_BOT_CPU)",
       "description": "k8s backend: RUNTIME_BOT_CPU for a meeting-bot spawn whose WorkloadSpec resourceClass is google_meet (meeting-api sends its platform when VEXA_BOT_RESOURCES_BY_PLATFORM is on). Each key falls back on its own to RUNTIME_BOT_CPU, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
-      "targets": []
+      "targets": [
+        "compose"
+      ]
     },
     {
       "key": "RUNTIME_BOT_CPU_LIMIT_GOOGLE_MEET",
@@ -247,7 +270,9 @@
       "class": "defaulted",
       "default": "(unset: a google_meet bot takes RUNTIME_BOT_CPU_LIMIT)",
       "description": "k8s backend: RUNTIME_BOT_CPU_LIMIT for a meeting-bot spawn whose WorkloadSpec resourceClass is google_meet (meeting-api sends its platform when VEXA_BOT_RESOURCES_BY_PLATFORM is on). Each key falls back on its own to RUNTIME_BOT_CPU_LIMIT, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
-      "targets": []
+      "targets": [
+        "compose"
+      ]
     },
     {
       "key": "RUNTIME_BOT_MEMORY_MB_GOOGLE_MEET",
@@ -255,7 +280,9 @@
       "class": "defaulted",
       "default": "(unset: a google_meet bot takes RUNTIME_BOT_MEMORY_MB)",
       "description": "k8s backend: RUNTIME_BOT_MEMORY_MB for a meeting-bot spawn whose WorkloadSpec resourceClass is google_meet (meeting-api sends its platform when VEXA_BOT_RESOURCES_BY_PLATFORM is on). Each key falls back on its own to RUNTIME_BOT_MEMORY_MB, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
-      "targets": []
+      "targets": [
+        "compose"
+      ]
     },
     {
       "key": "RUNTIME_BOT_CPU_TEAMS",
@@ -263,7 +290,9 @@
       "class": "defaulted",
       "default": "(unset: a teams bot takes RUNTIME_BOT_CPU)",
       "description": "k8s backend: RUNTIME_BOT_CPU for a meeting-bot spawn whose WorkloadSpec resourceClass is teams (meeting-api sends its platform when VEXA_BOT_RESOURCES_BY_PLATFORM is on). Each key falls back on its own to RUNTIME_BOT_CPU, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
-      "targets": []
+      "targets": [
+        "compose"
+      ]
     },
     {
       "key": "RUNTIME_BOT_CPU_LIMIT_TEAMS",
@@ -271,7 +300,9 @@
       "class": "defaulted",
       "default": "(unset: a teams bot takes RUNTIME_BOT_CPU_LIMIT)",
       "description": "k8s backend: RUNTIME_BOT_CPU_LIMIT for a meeting-bot spawn whose WorkloadSpec resourceClass is teams (meeting-api sends its platform when VEXA_BOT_RESOURCES_BY_PLATFORM is on). Each key falls back on its own to RUNTIME_BOT_CPU_LIMIT, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
-      "targets": []
+      "targets": [
+        "compose"
+      ]
     },
     {
       "key": "RUNTIME_BOT_MEMORY_MB_TEAMS",
@@ -279,7 +310,9 @@
       "class": "defaulted",
       "default": "(unset: a teams bot takes RUNTIME_BOT_MEMORY_MB)",
       "description": "k8s backend: RUNTIME_BOT_MEMORY_MB for a meeting-bot spawn whose WorkloadSpec resourceClass is teams (meeting-api sends its platform when VEXA_BOT_RESOURCES_BY_PLATFORM is on). Each key falls back on its own to RUNTIME_BOT_MEMORY_MB, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
-      "targets": []
+      "targets": [
+        "compose"
+      ]
     },
     {
       "key": "RUNTIME_BOT_CPU_ZOOM",
@@ -287,7 +320,9 @@
       "class": "defaulted",
       "default": "(unset: a zoom bot takes RUNTIME_BOT_CPU)",
       "description": "k8s backend: RUNTIME_BOT_CPU for a meeting-bot spawn whose WorkloadSpec resourceClass is zoom (meeting-api sends its platform when VEXA_BOT_RESOURCES_BY_PLATFORM is on). Each key falls back on its own to RUNTIME_BOT_CPU, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
-      "targets": []
+      "targets": [
+        "compose"
+      ]
     },
     {
       "key": "RUNTIME_BOT_CPU_LIMIT_ZOOM",
@@ -295,7 +330,9 @@
       "class": "defaulted",
       "default": "(unset: a zoom bot takes RUNTIME_BOT_CPU_LIMIT)",
       "description": "k8s backend: RUNTIME_BOT_CPU_LIMIT for a meeting-bot spawn whose WorkloadSpec resourceClass is zoom (meeting-api sends its platform when VEXA_BOT_RESOURCES_BY_PLATFORM is on). Each key falls back on its own to RUNTIME_BOT_CPU_LIMIT, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
-      "targets": []
+      "targets": [
+        "compose"
+      ]
     },
     {
       "key": "RUNTIME_BOT_MEMORY_MB_ZOOM",
@@ -303,7 +340,9 @@
       "class": "defaulted",
       "default": "(unset: a zoom bot takes RUNTIME_BOT_MEMORY_MB)",
       "description": "k8s backend: RUNTIME_BOT_MEMORY_MB for a meeting-bot spawn whose WorkloadSpec resourceClass is zoom (meeting-api sends its platform when VEXA_BOT_RESOURCES_BY_PLATFORM is on). Each key falls back on its own to RUNTIME_BOT_MEMORY_MB, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
-      "targets": []
+      "targets": [
+        "compose"
+      ]
     },
     {
       "key": "RUNTIME_BOT_CPU_TEST_ROOM_GOOGLE_MEET",
@@ -311,7 +350,9 @@
       "class": "defaulted",
       "default": "(unset: a test_room_google_meet bot takes RUNTIME_BOT_CPU)",
       "description": "k8s backend: RUNTIME_BOT_CPU for a meeting-bot spawn whose WorkloadSpec resourceClass is test_room_google_meet (meeting-api names it only for the user VEXA_TEST_ROOM_USER_ID names). Each key falls back on its own to RUNTIME_BOT_CPU, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
-      "targets": []
+      "targets": [
+        "compose"
+      ]
     },
     {
       "key": "RUNTIME_BOT_CPU_LIMIT_TEST_ROOM_GOOGLE_MEET",
@@ -319,7 +360,9 @@
       "class": "defaulted",
       "default": "(unset: a test_room_google_meet bot takes RUNTIME_BOT_CPU_LIMIT)",
       "description": "k8s backend: RUNTIME_BOT_CPU_LIMIT for a meeting-bot spawn whose WorkloadSpec resourceClass is test_room_google_meet (meeting-api names it only for the user VEXA_TEST_ROOM_USER_ID names). Each key falls back on its own to RUNTIME_BOT_CPU_LIMIT, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
-      "targets": []
+      "targets": [
+        "compose"
+      ]
     },
     {
       "key": "RUNTIME_BOT_MEMORY_MB_TEST_ROOM_GOOGLE_MEET",
@@ -327,7 +370,9 @@
       "class": "defaulted",
       "default": "(unset: a test_room_google_meet bot takes RUNTIME_BOT_MEMORY_MB)",
       "description": "k8s backend: RUNTIME_BOT_MEMORY_MB for a meeting-bot spawn whose WorkloadSpec resourceClass is test_room_google_meet (meeting-api names it only for the user VEXA_TEST_ROOM_USER_ID names). Each key falls back on its own to RUNTIME_BOT_MEMORY_MB, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
-      "targets": []
+      "targets": [
+        "compose"
+      ]
     },
     {
       "key": "RUNTIME_BOT_CPU_TEST_ROOM_TEAMS",
@@ -335,7 +380,9 @@
       "class": "defaulted",
       "default": "(unset: a test_room_teams bot takes RUNTIME_BOT_CPU)",
       "description": "k8s backend: RUNTIME_BOT_CPU for a meeting-bot spawn whose WorkloadSpec resourceClass is test_room_teams (meeting-api names it only for the user VEXA_TEST_ROOM_USER_ID names). Each key falls back on its own to RUNTIME_BOT_CPU, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
-      "targets": []
+      "targets": [
+        "compose"
+      ]
     },
     {
       "key": "RUNTIME_BOT_CPU_LIMIT_TEST_ROOM_TEAMS",
@@ -343,7 +390,9 @@
       "class": "defaulted",
       "default": "(unset: a test_room_teams bot takes RUNTIME_BOT_CPU_LIMIT)",
       "description": "k8s backend: RUNTIME_BOT_CPU_LIMIT for a meeting-bot spawn whose WorkloadSpec resourceClass is test_room_teams (meeting-api names it only for the user VEXA_TEST_ROOM_USER_ID names). Each key falls back on its own to RUNTIME_BOT_CPU_LIMIT, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
-      "targets": []
+      "targets": [
+        "compose"
+      ]
     },
     {
       "key": "RUNTIME_BOT_MEMORY_MB_TEST_ROOM_TEAMS",
@@ -351,7 +400,9 @@
       "class": "defaulted",
       "default": "(unset: a test_room_teams bot takes RUNTIME_BOT_MEMORY_MB)",
       "description": "k8s backend: RUNTIME_BOT_MEMORY_MB for a meeting-bot spawn whose WorkloadSpec resourceClass is test_room_teams (meeting-api names it only for the user VEXA_TEST_ROOM_USER_ID names). Each key falls back on its own to RUNTIME_BOT_MEMORY_MB, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
-      "targets": []
+      "targets": [
+        "compose"
+      ]
     },
     {
       "key": "RUNTIME_BOT_CPU_TEST_ROOM_ZOOM",
@@ -359,7 +410,9 @@
       "class": "defaulted",
       "default": "(unset: a test_room_zoom bot takes RUNTIME_BOT_CPU)",
       "description": "k8s backend: RUNTIME_BOT_CPU for a meeting-bot spawn whose WorkloadSpec resourceClass is test_room_zoom (meeting-api names it only for the user VEXA_TEST_ROOM_USER_ID names). Each key falls back on its own to RUNTIME_BOT_CPU, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
-      "targets": []
+      "targets": [
+        "compose"
+      ]
     },
     {
       "key": "RUNTIME_BOT_CPU_LIMIT_TEST_ROOM_ZOOM",
@@ -367,7 +420,9 @@
       "class": "defaulted",
       "default": "(unset: a test_room_zoom bot takes RUNTIME_BOT_CPU_LIMIT)",
       "description": "k8s backend: RUNTIME_BOT_CPU_LIMIT for a meeting-bot spawn whose WorkloadSpec resourceClass is test_room_zoom (meeting-api names it only for the user VEXA_TEST_ROOM_USER_ID names). Each key falls back on its own to RUNTIME_BOT_CPU_LIMIT, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
-      "targets": []
+      "targets": [
+        "compose"
+      ]
     },
     {
       "key": "RUNTIME_BOT_MEMORY_MB_TEST_ROOM_ZOOM",
@@ -375,7 +430,9 @@
       "class": "defaulted",
       "default": "(unset: a test_room_zoom bot takes RUNTIME_BOT_MEMORY_MB)",
       "description": "k8s backend: RUNTIME_BOT_MEMORY_MB for a meeting-bot spawn whose WorkloadSpec resourceClass is test_room_zoom (meeting-api names it only for the user VEXA_TEST_ROOM_USER_ID names). Each key falls back on its own to RUNTIME_BOT_MEMORY_MB, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
-      "targets": []
+      "targets": [
+        "compose"
+      ]
     },
     {
       "key": "RUNTIME_K8S_TEST_ROOM_BOT_NODE_SELECTOR",
@@ -442,6 +499,7 @@
       "default": "(unset — the Discord bot declares no cpu)",
       "description": "k8s backend: CPU cores every SPAWNED Discord bot Pod declares, as BOTH request and limit. It runs no browser, so it is sized apart from the meeting bot. Unset/empty ⇒ no cpu declared; a non-numeric value, or one between 0 and 0.001, is fatal at boot",
       "targets": [
+        "compose",
         "helm"
       ]
     },
@@ -452,6 +510,7 @@
       "default": "(unset — the Discord bot declares no memory)",
       "description": "k8s backend: memory (MiB) every SPAWNED Discord bot Pod declares, as BOTH request and limit. Unset/empty ⇒ no memory declared; a non-numeric value is fatal at boot",
       "targets": [
+        "compose",
         "helm"
       ]
     },
@@ -573,14 +632,18 @@
       "key": "SIGNED_IN_BROWSER_IMAGE",
       "class": "defaulted",
       "default": "(unset: no meeting-bot-signed-in profile; every bot runs BROWSER_IMAGE)",
-      "targets": [],
+      "targets": [
+        "compose"
+      ],
       "description": "the image of the meeting-bot-signed-in profile (profiles.py): the bot a company bot account signs in as, and the browser session it is signed in through. Unset, that profile does not exist and meeting-api never asks for it (VEXA_SIGNED_IN_BOT_PROFILE unset)."
     },
     {
       "key": "RUNTIME_BOT_SECRET_FILE",
       "class": "defaulted",
       "default": "(unset: nothing is mounted into a meeting bot)",
-      "targets": [],
+      "targets": [
+        "compose"
+      ],
       "description": "docker backend: absolute path, on the Docker host, of one file mounted read-only at /run/secrets/vexa-bot in the meeting-bot container of a Zoom meeting (no other platform, never the signed-in profile). For an operator's private bot image that needs a secret of its own; the stock image reads nothing there. The file must be readable by the bot's uid (10002). A missing file fails the spawn. The k8s and process backends do not use it."
     },
     {
@@ -944,7 +1007,9 @@
       "class": "defaulted",
       "default": "(unset — off)",
       "description": "1 or true: a meeting bot that fails sends its last console lines (at most 50 KiB, link secrets and its own credentials masked) with its terminal callback, kept at meeting.data.bot_logs; the lines can name what the meeting page showed. Forwarded to spawned bots",
-      "targets": []
+      "targets": [
+        "compose"
+      ]
     },
     {
       "key": "BOT_STT_CONFIDENCE_FILTER",
@@ -1056,18 +1121,5 @@
       "when_unconfigured": "a nextcloud_talk bot fails its join as auth_session_missing"
     }
   },
-  "surface_only": [
-    {
-      "key": "MEETING_TOKEN_SECRET",
-      "reason": "compose blanks it here, because the env_file hands every service the whole .env; it is meeting-api's key and this service reads none"
-    },
-    {
-      "key": "BOT_REDIS_PASSWORD_SECRET",
-      "reason": "compose blanks it here, because the env_file hands every service the whole .env; it is meeting-api's key and this service reads none"
-    },
-    {
-      "key": "LIVEKIT_API_SECRET",
-      "reason": "compose blanks it on the runtime (LIVEKIT_API_SECRET= in its environment block) so the whole-.env env_file does not hand the runtime the LiveKit API secret; the runtime reads no LiveKit key"
-    }
-  ]
+  "surface_only": []
 }

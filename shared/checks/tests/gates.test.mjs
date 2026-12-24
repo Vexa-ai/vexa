@@ -204,6 +204,12 @@ test("a declared mail-family key missing from a dashboard surface is RED", () =>
   assert.match(r.out, /dashboard: SMTP_FROM declared for helm but absent/);
 });
 
+test("a name in .env.example that nothing reads is RED", () => {
+  const r = withEdited("meetings/shared/deploy/compose/.env.example", /$/, "\nVEXA_PHANTOM_SETTING=\n", () => runGate("config-contract"));
+  assert.equal(r.green, false, `a setting nothing reads passed:\n${r.out}`);
+  assert.match(r.out, /\.env\.example offers VEXA_PHANTOM_SETTING/);
+});
+
 const COMPOSE = "meetings/shared/deploy/compose/docker-compose.yml";
 const VALUES = "meetings/shared/deploy/helm/charts/vexa/values.yaml";
 const LITE = "meetings/shared/deploy/lite/Dockerfile.lite";

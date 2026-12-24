@@ -117,7 +117,7 @@ class ProcessBackend:
         if len(mounts) > 1:
             log.info("workload %s: %d active workspace mounts: %s",
                      workload_id, len(mounts), ", ".join(m.get("slug", "?") for m in mounts))
-        # The child's environment is built from scratch (workload_env.child_environment): host
+        # The child's environment is built from scratch (spec.env.child_environment): host
         # plumbing, the profile's forward list, and the workload's own env. The runtime's own
         # environment — its caller token, and whatever service secrets the host process was started
         # with — never reaches a child.
