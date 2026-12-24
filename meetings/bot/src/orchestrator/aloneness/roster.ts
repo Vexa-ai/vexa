@@ -3,7 +3,7 @@
  */
 import type { RemoteAudioActivitySnapshot } from './activity-tap.js';
 
-/** How long a page-side roster scan stays trustworthy. Teams rescans every 5 s, so beyond this the scan
+/** How long a page-side roster scan stays trustworthy. Teams and Google Meet rescan every 5 s, so beyond this the scan
  *  loop is dead and the roster is UNKNOWN, not empty. */
 export const DEFAULT_ROSTER_STALENESS_MS = 30_000;
 

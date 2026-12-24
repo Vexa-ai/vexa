@@ -148,8 +148,8 @@ export async function startCaptureBridge(
   }).catch((e: Error) => {
     if (!String(e.message).includes('already registered')) throw e;
   });
-  // The Teams roster's head count, once per scan. Optional like stream presence: a lane with no
-  // roster never calls it, and its aloneness decision then rests on audio alone.
+  // The page's head count, once per scan (Teams' roster, Google Meet's tiles). Optional like stream
+  // presence: a lane with no count never calls it, and its aloneness decision then rests on audio alone.
   await page.exposeFunction('__vexaRosterScan', (scan: RosterScan): void => activity?.observeRosterScan?.(scan)).catch((e: Error) => {
     if (!String(e.message).includes('already registered')) throw e;
   });

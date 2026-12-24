@@ -695,7 +695,7 @@ runtime:
   # bot's 15-minute default.
   neverHeardWindowMs: ""
   # How long silence may last, in milliseconds as a quoted string, while the meeting page names somebody besides the bot
-  # (Teams). Empty or "0" keeps it off; when on, from 600000 to 7200000.
+  # (Teams, Google Meet). Empty or "0" keeps it off; when on, from 600000 to 7200000.
   peopleStillHereWindowMs: ""
   # Longest time a bot stays in one meeting, in milliseconds, as a quoted string. Empty uses the bot's 4-hour default.
   maxActiveMs: ""

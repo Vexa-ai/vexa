@@ -130,6 +130,31 @@ expectLeft('on: a deployment silence window longer than the value still decides'
 check('on, the leave says the value', meeting('teams', silentWithPeople(), { env: ON }).logs
   .some((l) => l.includes(`people_still_here_window_ms=${30 * MINUTE}`)));
 
+// Google Meet: no mix and no stream reports; a channel delivers frames only while somebody sounds.
+{
+  const meetRoom = (scan: (m: number) => Scan | null): Room => {
+    let lastScanAt = -Infinity;
+    return (m, a) => {
+      if (m <= 1) a.observeRemoteEnergy(0.02);
+      if (m * MINUTE - lastScanAt < SCAN_EVERY) return;
+      lastScanAt = m * MINUTE;
+      const s = scan(m);
+      if (s) a.observeRosterScan?.(s);
+    };
+  };
+  const tiles = (count: Scan) => meetRoom(() => count);
+  expectLeft('google_meet off: named tiles, silent after minute 1, leaves at 11', meeting('google_meet', tiles(PEOPLE)), 11);
+  expectLeft('google_meet on: named tiles hold, and the meeting ends 30 min after the last sound',
+    meeting('google_meet', tiles(PEOPLE), { env: ON }), 31);
+  expectLeft('google_meet on: another note-taker\'s named tile holds', meeting('google_meet', tiles(NOTE_TAKER), { env: ON }), 31);
+  expectLeft('google_meet on: unnamed tiles alone do not hold', meeting('google_meet', tiles(UNNAMED), { env: ON }), 11);
+  expectLeft('google_meet on: the room empties at minute 3, ends at 11',
+    meeting('google_meet', meetRoom((m) => (m < 3 ? PEOPLE : NOBODY)), { env: ON }), 11);
+  expectLeft('google_meet on: the tiles stop being counted at minute 2, ends at 11',
+    meeting('google_meet', meetRoom((m) => (m < 2 ? PEOPLE : null)), { env: ON }), 11);
+  expectLeft('google_meet on: the caller\'s own 5 min win', meeting('google_meet', tiles(PEOPLE), { env: ON, everyoneLeftTimeout: 5 * MINUTE }), 6);
+}
+
 // the setting
 expectLeft('a launch\'s value is used', meeting('teams', silentWithPeople(), { hot: { peopleStillHereWindowMs: 20 * MINUTE } }), 21);
 expectLeft('a launch\'s value goes over the deployment\'s',

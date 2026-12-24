@@ -15,7 +15,7 @@
   - `capture.neverHeardWindowMs`: how long a bot that has heard nobody yet waits on Zoom, Teams and Jitsi. A caller's
     `automatic_leave.max_time_left_alone` wins over it. When `capture.maxActiveMs` is shorter, that ends the meeting first.
   - `capture.peopleStillHereWindowMs`: how long silence may last while the meeting page names somebody besides the bot
-    (on Teams, whose page gives that count). 0, the image's value, is off; when on, from 600000 to 7200000. A
+    (Teams and Google Meet count the page's people). 0, the image's value, is off; when on, from 600000 to 7200000. A
     caller's `automatic_leave.max_time_left_alone` wins over it, and `capture.maxActiveMs` still ends the meeting.
   - `removalReads`, `removalMisses`, `notJoinedReads` and `removalGraceMs` of the joining table: how long after its removal,
     or after the end of the call, a bot still counts itself in the meeting.
