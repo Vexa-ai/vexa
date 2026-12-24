@@ -1,6 +1,6 @@
 """Run the API with the cloud agent beside it, for the people named in LIVE_AGENT_PEOPLE.
 
-  PYTHONPATH=core/api python -m agent      from the image's /app, or core/brain in a checkout
+  PYTHONPATH=core/api python -m agent      from the image's /app, or brain/ in a checkout
 """
 import os
 from pathlib import Path

@@ -16,7 +16,7 @@ resolves against in planning, before execution (ADR-0020).
 | spawns-over | infra | `valkey/valkey:8-alpine` · `postgres:17-alpine` · `versity/versitygw` (+ `storage-init`, [`meetings/shared/deploy/storage`](storage/)) | the backing stores every service `depends_on: service_healthy` |
 | spawns-over | bot | `runtime` → `/var/run/docker.sock`, `BROWSER_IMAGE=vexaai/vexa-bot:v012` | on-demand per-meeting bot container (published image, never built here) |
 | produces | `shared/checks/gates.mjs` (`gate:execution-env`) + planning preflight | `execution-targets.v1` JSON (`deploy/execution-targets.json`, gitignored) | the resolved targets[]/resources[] registry; `secret_ref` references only (P14) |
-| calls | host secret store | `secret_ref: vexa-secrets:<path>` / `env:<NAME>` | references to credentials — never inline secret values |
+| calls | host secret store | `secret_ref: my-secrets:<path>` / `env:<NAME>` | references to credentials — never inline secret values |
 
 ## Contracts
 

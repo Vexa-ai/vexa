@@ -10,16 +10,16 @@ composed three ways (desktop process · bot container · split cloud services). 
 
 **This domain is about:** joining meetings, capturing + transcribing them, the meeting row + bot
 lifecycle, meeting status, and the **transcript** — it is the *single writer* of the transcript carrier
-(P23). **It is never about:** chat, the agent's workspace, or what gets *extracted* from a
-transcript — that is the **agent** domain. `meetings ⊥ agent`: the two domains never call each other; they
-meet **only at the gateway**, over published contracts (`transcript.v1`, `api.v1`). See
+(P23). **It is never about:** chat, or what gets *extracted* from a transcript — that is the work of an
+agent or of the [Brain](../brain/README.md), outside this domain. They reach it **only at the gateway**, over
+published contracts (`transcript.v1`, `api.v1`). See
 [`shared/docs/docs/architecture/modules.mdx`](../shared/docs/docs/architecture/modules.mdx).
 
 ## Seams
 
 | Direction | Neighbour | Via | What crosses |
 |---|---|---|---|
-| produces | agent · dashboard · collector | `meetings/shared/contracts/transcript.v1` | speaker-attributed segments + the live mutable bundle |
+| produces | dashboard · collector · a client of the API | `meetings/shared/contracts/transcript.v1` | speaker-attributed segments + the live mutable bundle |
 | consumes | runtime kernel | `meetings/shared/contracts/runtime.v1` | the bot is spawned as a `runtime.v1` workload (`POST /bots` → kernel) |
 | produces | the meeting-bot | `meetings/shared/contracts/invocation.v1` | the bot's constructor (`VEXA_BOT_CONFIG` env, minted at spawn) |
 | consumes | the meeting-bot | `meetings/shared/contracts/lifecycle.v1` | bot domain-status events → `POST /bots/internal/callback/lifecycle` FSM |
@@ -70,6 +70,8 @@ internals, never another domain (`gate:isolation`, `gate:graph`). Services are `
 |---|---|---|
 | [bot](bot/) | the meeting worker (TS): joins one meeting, captures, transcribes, then exits | spawned by the runtime kernel from an `invocation.v1` config |
 | [meeting-api](meeting-api/) | the control plane (Python): bot lifecycle, transcript collector, meeting and transcript reads | `POST /bots` → runtime kernel |
+| [discord-bot](discord-bot/) | the meeting worker for Discord voice channels (Python): each speaker's own audio stream, the same contracts | spawned by the runtime kernel from an `invocation.v1` config |
+| [credential-broker](credential-broker/) | holds the credentials a person connects and the bots' saved sign-ins, and uses them without returning them | called by meeting-api over `credential-broker.v1` |
 | [desktop](desktop/) | the all-in-one local host (TS) for the browser extension | ingest WS → `gmeet-pipeline` or `mixed-pipeline` → STT → `/transcripts`, one process |
 | [transcription](transcription/) | the speech-to-text worker (faster-whisper, OpenAI audio API) | deployed on its own (`meetings/transcription/deploy`), reached over `TRANSCRIPTION_SERVICE_URL` |
 

@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1.27@sha256:4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e
 #
 # mock-bot:dev — the tiny Lane A instrument image (A:V0). Swapped in as BROWSER_IMAGE for the
 # MOCK_BOT=1 gate:compose run: the runtime spawns it EXACTLY like the real bot — the meeting-bot
@@ -19,8 +19,8 @@ WORKDIR /app
 # redis for the transcript/acts adapters) + tsx to run the TS worker directly. A local install puts
 # them at /app/node_modules, resolvable from the copied source below. The mock runs `node` and nothing
 # else, so the base's package managers and the dependencies npm bundles go once that is done.
-RUN printf '{"name":"mock-bot","private":true,"type":"module","dependencies":{"ajv":"^8.17.0","ajv-formats":"^3.0.1","redis":"^4.7.0"},"devDependencies":{"tsx":"^4.19.0"}}' > package.json \
- && npm install --no-audit --no-fund --loglevel=error \
+COPY meetings/bot/mock/install/package.json meetings/bot/mock/install/package-lock.json ./
+RUN npm ci --no-audit --no-fund --loglevel=error \
  && rm -rf /usr/local/lib/node_modules /opt/yarn-* /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
 
 # The mock source + the bot src it reuses + the sealed schemas it loads BY PATH

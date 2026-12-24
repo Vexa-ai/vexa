@@ -28,7 +28,7 @@
     {
       "name": "speaker-tokens",
       "kind": "credential-set",
-      "secret_ref": "vexa-secrets:throwaway/test-users.enc.env",
+      "secret_ref": "my-secrets:throwaway/test-users.enc.env",
       "env": ["TOK_A", "TOK_B", "TOK_V", "TOK_C", "TOK_D"],
       "notes": "one test-account token per synthetic speaker; N tokens ⇒ an N-speaker meeting. Decrypt at run-time from the secret store; NEVER paste values here."
     },
@@ -36,7 +36,7 @@
       "name": "stt",
       "kind": "service",
       "endpoint": "https://transcription.vexa.ai",
-      "secret_ref": "vexa-secrets:prod/transcription.enc.env#TRANSCRIPTION_SERVICE_TOKEN",
+      "secret_ref": "my-secrets:prod/transcription.enc.env#TRANSCRIPTION_SERVICE_TOKEN",
       "env": ["TRANSCRIPTION_SERVICE_URL", "TRANSCRIPTION_SERVICE_TOKEN"],
       "validate": "POST a ~1s WAV to /v1/audio/transcriptions with the token (the config.v1 audio probe / the wizard Test do exactly this) → require HTTP 200. NEVER grade by /balance: balance_minutes is 0.0 BOTH for an exhausted token (every request 402s) and for a billing-exempt service account (transcribes fine) — the 2026-07-19 recurrence was a green balance-style check over a token that 402'd every segment. /balance only NAMES the account.",
       "notes": "the bot's STT at transcription.vexa.ai (OpenAI-compatible /v1/audio/transcriptions; /balance·/purchase·/admin/user-tokens). The deployment token comes from the secret_ref above — per-account; which account (and whether it is billing-exempt) is the secret store's knowledge, never this file's."

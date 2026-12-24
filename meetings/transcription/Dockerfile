@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1.27@sha256:4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e
 # Transcription worker (GPU) — faster-whisper / CTranslate2 on CUDA. CTranslate2 ships its own
 # CUDA support (no PyTorch); the cuda-cudnn runtime base provides the libs. Build context is the
 # carve root (compose `context: ../..`) to match the other core services.
@@ -15,10 +15,10 @@ ENV DEBIAN_FRONTEND=noninteractive \
 
 # `apt-get upgrade` takes Ubuntu's security updates since the base image was made, from Ubuntu's own
 # archive only, so NVIDIA's packages stay as the base pins them.
-RUN apt-get update \
-    && apt-get upgrade -y --no-install-recommends \
+RUN apt-get update -o Acquire::http::AllowRedirect=false \
+    && apt-get upgrade -o Acquire::http::AllowRedirect=false -y --no-install-recommends \
          -o Dir::Etc::sourcelist=/etc/apt/sources.list -o Dir::Etc::sourceparts=/dev/null \
-    && apt-get install -y --no-install-recommends \
+    && apt-get install -o Acquire::http::AllowRedirect=false -y --no-install-recommends \
         python3 python3-pip curl libsndfile1 ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 RUN pip3 install --no-cache-dir uv==0.13.4

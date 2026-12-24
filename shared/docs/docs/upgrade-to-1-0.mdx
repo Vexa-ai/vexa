@@ -15,7 +15,8 @@ refuse to start.
   [0.13.1 or earlier](#from-an-earlier-version): those are copied. No step of the upgrade drops a table.
 - On Vexa Lite the agent workspaces live inside the container that the upgrade removes. [Copy them out](#before-you-start) first.
 - The folders of the repository moved. The API, the settings that are left and the image names did not. Python modules that
-  jobs of your own may name did: see [Commands your own jobs may run](#commands-your-own-jobs-may-run).
+  jobs of your own may name did: see [Commands your own jobs may run](#commands-your-own-jobs-may-run). If you keep a fork, the
+  [table of moved files](https://github.com/Vexa-ai/vexa/blob/main/shared/docs/moved-paths.md) gives the new place of each old path.
 - The project's Compose name stays `vexa-v012`. Do not change it: under another name Compose makes new, empty volumes.
 
 ## Which way to go
@@ -115,14 +116,15 @@ These ten changes close doors that stood open or make a hidden fault visible. A 
 
 ### 3. No developer mode lets anyone in without signing in
 
-- **Who notices:** you, if you set `DEV_MODE=true` on `admin-api` and left `INTERNAL_API_SECRET` empty.
+- **Who notices:** you, if you set `DEV_MODE=true` on `admin-api` and left `INTERNAL_API_SECRET` empty, or kept the published value
+  `vexa-internal-secret`, which the `.env` of 0.12.0 to 0.12.26 has.
   `DEV_MODE` is gone: remove it. `INTERNAL_API_SECRET` is still required, and the service does not start without it.
   On the dashboard, `VEXA_ALLOW_DIRECT_LOGIN=true` signs anyone in as any address: never set it where others can reach the page.
 - **Before you upgrade:** give the services a secret, and sign in with a link instead.
 
   ```bash
-  grep -q '^INTERNAL_API_SECRET=.' deploy/compose/.env || \
-    sed -i.bak "s/^INTERNAL_API_SECRET=.*/INTERNAL_API_SECRET=$(openssl rand -hex 32)/" deploy/compose/.env
+  sed -i.bak -E "s/^INTERNAL_API_SECRET=(vexa-internal-secret.*|[[:space:]]*)$/INTERNAL_API_SECRET=$(openssl rand -hex 32)/" deploy/compose/.env
+  rm deploy/compose/.env.bak
   # after the upgrade
   make -C meetings/shared/deploy/compose signin-link EMAIL=you@example.com
   ```
@@ -442,11 +444,17 @@ docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml down          #
 git fetch --tags && git checkout "$TAG"
 mv deploy/compose/.env meetings/shared/deploy/compose/.env
 rm -f deploy/compose/.env.bak                                                  # a copy that sed made holds keys too
-sed -i.bak "s/^IMAGE_TAG=.*/IMAGE_TAG=$TAG/" meetings/shared/deploy/compose/.env && rm meetings/shared/deploy/compose/.env.bak
-grep '^IMAGE_TAG=' meetings/shared/deploy/compose/.env                         # the new tag? No line at all: add it
+sed -i.bak -e "s/^IMAGE_TAG=.*/IMAGE_TAG=$TAG/" \
+  -e 's|^BROWSER_IMAGE=vexaai/vexa-bot:.*|BROWSER_IMAGE=vexaai/vexa-bot:${IMAGE_TAG}|' meetings/shared/deploy/compose/.env
+rm meetings/shared/deploy/compose/.env.bak
+grep -E '^(IMAGE_TAG|BROWSER_IMAGE)=' meetings/shared/deploy/compose/.env      # the new tag? No IMAGE_TAG at all: add it
 make up                                                                        # adds missing keys, updates the database
 make -C meetings/shared/deploy/compose signin-link EMAIL=you@example.com       # your way into the dashboard
 ```
+
+`BROWSER_IMAGE` is the meeting bot. A line with a tag of its own, such as `vexaai/vexa-bot:v012`, keeps the old bot under the new services, and 1.0
+drops what that bot sends: the meeting runs and its transcript stays empty. The second `sed` line ties it to `IMAGE_TAG`. If you run a bot image
+of your own, make it again from 1.0.
 
 Then open `http://localhost:13000`. Start with `make up`, not with a plain `docker compose up`: only `make up` adds the missing keys first.
 
@@ -584,9 +592,19 @@ docker volume rm vexa-v012_agent-workspaces      # cannot be undone
 | `TERMINAL_PORT` (Compose) | `DASHBOARD_PORT`, 13000 unless you set it |
 | `HOST_TERMINAL_PORT` (Lite) | `HOST_DASHBOARD_PORT`, 3001 unless you set it. Give it to the command, it is not read from `.env`: `make lite HOST_DASHBOARD_PORT=3999`. While the old one is still set, the start prints a warning |
 | `terminal.*` in the Helm values | `dashboard.*` |
-| `VEXA_MAIL_SMTP_*`, `GOOGLE_*`, `MICROSOFT_*` | Same names in `.env`; Compose hands them to the dashboard |
+| `VEXA_MAIL_SMTP_HOST`, `_PORT`, `_FROM`, `_USER`, `_PASSWORD`, `_SECURE`, `GOOGLE_*`, `MICROSOFT_*` | Same names in `.env`; Compose hands them to the dashboard. `VEXA_MAIL_SMTP_TLS`, `_TLS_INSECURE` and `_CA_FILE` have no effect any more |
+| `MINIO_HOST_PORT`, `MINIO_CONSOLE_HOST_PORT` (Compose) | `STORAGE_HOST_PORT`, 18900 unless you set it. There is no console |
+| `DASHBOARD_PORT` of the earlier, optional dashboard | Same name, now the port of the 1.0 dashboard. A line `DASHBOARD_PORT=13001` moves it to 13001 |
+| `DASHBOARD_ALLOW_REGISTRATIONS` | `ALLOW_REGISTRATIONS`, `false` unless you set it. The earlier dashboard let anyone register unless you said otherwise, so if you never set this, nobody new can sign up now: set `ALLOW_REGISTRATIONS=true` to keep it open |
+| `DASHBOARD_URL` | `NEXTAUTH_URL`. Until you set it, sign-in links and the return from Google or Microsoft lead to `localhost` |
+| `DASHBOARD_PUBLIC_API_URL`, `DASHBOARD_PUBLIC_WS_URL` | `VEXA_PUBLIC_API_URL` alone; the address of the live transcript is made from it. Until you set it, the browser calls `localhost` |
+| `DASHBOARD_IMAGE` | Gone. The dashboard follows `IMAGE_TAG` |
+| `TERMINAL_BOT_NAME` | `DEFAULT_BOT_NAME`, `Vexa` unless you set it |
 | — | New: `MEETING_TOKEN_SECRET`, `BOT_REDIS_PASSWORD_SECRET`, `RUNTIME_CALLBACK_SECRET` ([their values](#upgrading-while-bots-run)) |
 | `DEV_MODE` | Gone |
+
+`make up` names the lines of this kind that it finds in your `.env`, and `make up` and `make lite` name those that left with the agent. These are
+notes, never values, and the start goes on.
 
 New, on Helm only: `runtime.botKeysConfigMap`, empty by default. A meeting bot runs a signed bundle only when it trusts the key that signed
 it, and the published image trusts none. To trust keys of your own, put a list in the form of `meetings/bot/hot/keys.json` as the only file in
@@ -600,12 +618,16 @@ New, for who may sign in: `ALLOW_REGISTRATIONS` (`false`), `ALLOWED_EMAIL_DOMAIN
 `AGENT_API_PORT`, `ANTHROPIC_*`, `OPENAI_API_KEY`, `CODEX_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `HOST_CLAUDE_*`, `HOST_CODEX_*`,
 `SEARXNG_*`, `TERMINAL_*`, `GA_MEASUREMENT_ID`, `VEXA_AGENT_*`, `VEXA_LLM_*`, `VEXA_MODEL_*`, `VEXA_RUNNER`, `VEXA_SEARCH_*`,
 `VEXA_GIT_*`, `VEXA_DISPATCH_SIGNING_KEY`, `VEXA_SECRETS_KEY`, `VEXA_SESSIONS_*`,
-`VEXA_SIGNALS_MODEL_ALLOW`, `VEXA_SIGNIN_METHODS`, `VEXA_MIDTURN_INJECT`.
+`VEXA_SIGNALS_MODEL_ALLOW`, `VEXA_SIGNIN_METHODS`, `VEXA_MIDTURN_INJECT`, `MEETINGS_DB_URL`, `FLOWS_API_HOST_PORT`, `CRM_*`, `VEXA_CRM_*`,
+`VEXA_MEETING_API_URL`, `VEXA_MEETING_MODEL`, `VEXA_ADMIN_API_TOKEN`, `VEXA_BEHAVIOR_DIR`, `VEXA_BUILD_SHA`, `VEXA_CODEX_MODEL`,
+`VEXA_GRAPH_*`, `VEXA_MAILPIT_*`, `VEXA_NOTIFY_CHANNEL`, `VEXA_TIMELINE_SCAN_ROWS`, `VEXA_UI_URL`, `VEXA_GLOBAL_SYSTEM_WORKSPACE_*`. On Lite also
+`HOST_AGENT_PORT`.
 `VEXA_MAIL_*` and `VEXA_FLOWS_*` have none either, but for `VEXA_MAIL_SMTP_*` and the three of a
-[flows engine of your own](#keep-a-flows-engine-you-already-run). `VEXA_CONNECTIONS_*` stay: the credential broker reads them.
+[flows engine of your own](#keep-a-flows-engine-you-already-run). `VEXA_CONNECTIONS_*` stay, but for
+`VEXA_CONNECTIONS_PUBLIC_ORIGIN`: the credential broker reads them.
 
 **Sign-in with your own OIDC provider left with the terminal.** The dashboard signs people in with an emailed link, Google or Microsoft.
-`VEXA_OIDC_ISSUER` and `VEXA_OIDC_CLIENT_ID` are now read only for profile photos.
+`VEXA_OIDC_ISSUER`, `VEXA_OIDC_CLIENT_ID` and `VEXA_OIDC_CA_FILE` are now read only for profile photos, the other `VEXA_OIDC_*` not at all.
 
 They may stay in `.env`, but a key that is no longer used is better removed. To see which you set:
 
@@ -743,11 +765,12 @@ refused as `undeclared_connection` before anything is sent.
 
 ## From an earlier version
 
-For 0.13.1, 0.13.0 and 0.12. Two things differ from later versions, and both need a step before 1.0 starts:
+For 0.13.1, 0.13.0 and 0.12. These things differ from later versions, and each needs a step before 1.0 starts:
 
 - **Recordings are in MinIO**, in a volume that 1.0 does not read. Until they are copied they stay whole and do not play. 0.12.28 already keeps
   them in the new storage, unless you came to it from an earlier version and never copied them.
 - **The database password is `postgres`** unless you changed it. 1.0 refuses a password that is published in the repository.
+- **The settings of 0.12 can name the old bot and a published secret.** The steps below correct both.
 
 Read the [changes between 0.12 and 0.13](/upgrade-from-0-12#required-changes) as well: sign-in, file owners and removed routes apply to you
 too. Leave out what it says about the agent service, chats, routines and flows. Make the [backups](#before-you-start) first, with the names for
@@ -756,12 +779,15 @@ meetings and transcripts are the same in 0.12.28 and 0.13.1, and what earlier 0.
 
 <Warning>
 Do not run `docker image prune` before the copy is done. It needs the MinIO image on your machine, and that image can no longer be
-downloaded. Never delete the old MinIO volume before the copy ended with `VERIFIED` and old recordings play.
+downloaded. [Going back](#go-back) needs it too. Never delete the old MinIO volume before the copy ended with `VERIFIED` and old recordings play.
 </Warning>
 
-If you forget one of the two, `make up` stops before anything starts, with `STOP:` and the command to run; `make lite` does so for the
-recordings. To start without the old recordings on purpose: `make up OLD_RECORDINGS=leave`, or `make lite OLD_RECORDINGS=leave`. A plain
-`docker compose up` does not look, so use `make up`. The check speaks only until the new storage has been made once.
+If you forget one of these steps, `make up` stops before anything starts, with `STOP:` and what to do. It looks for recordings in MinIO, a
+published database password, an old image in `IMAGE_TAG` or `BROWSER_IMAGE`, and a published `INTERNAL_API_SECRET`. `make lite` does the same for the
+recordings, `IMAGE_TAG`, `INTERNAL_API_SECRET` and `NEXTAUTH_SECRET`; it changes the database password itself.
+
+To start without the old recordings on purpose: `make up OLD_RECORDINGS=leave`, or `make lite OLD_RECORDINGS=leave`. A plain
+`docker compose up` does not look, so use `make up`. The check for recordings speaks only until the new storage has been made once.
 
 ### Docker Compose, from an earlier version
 
@@ -776,9 +802,18 @@ E=meetings/shared/deploy/compose/.env
 mv deploy/compose/.env "$E" && rm -f deploy/compose/.env.bak
 sed -i.bak -e "s/^IMAGE_TAG=.*/IMAGE_TAG=$TAG/" \
   -e 's/^MINIO_ENDPOINT=minio:9000[[:space:]]*$/MINIO_ENDPOINT=storage:9000/' \
-  -e 's|^BOT_S3_ENDPOINT=http://minio:9000[[:space:]]*$|BOT_S3_ENDPOINT=http://storage:9000|' "$E" && rm "$E.bak"
-grep -E '^(IMAGE_TAG|MINIO_ENDPOINT|S3_ENDPOINT|BOT_S3_ENDPOINT)=' "$E"        # the new tag, and no address with minio:9000
+  -e 's|^BOT_S3_ENDPOINT=http://minio:9000[[:space:]]*$|BOT_S3_ENDPOINT=http://storage:9000|' \
+  -e 's|^BROWSER_IMAGE=vexaai/vexa-bot:.*|BROWSER_IMAGE=vexaai/vexa-bot:${IMAGE_TAG}|' \
+  -e 's/^INTERNAL_API_SECRET=vexa-internal-secret.*/INTERNAL_API_SECRET=/' "$E" && rm "$E.bak"
+grep -E '^(IMAGE_TAG|BROWSER_IMAGE|MINIO_ENDPOINT|S3_ENDPOINT|BOT_S3_ENDPOINT)=' "$E"   # the new tag, no minio:9000
 ```
+
+Two of the lines it corrects are only in the `.env` of some versions, and each would spoil the upgrade:
+
+- **`BROWSER_IMAGE=vexaai/vexa-bot:v012`**, from 0.12.0 to 0.12.6, names the bot of 0.12. 1.0 drops every line of transcript that bot sends.
+  The line must end with `${IMAGE_TAG}`, letter for letter, not with a number.
+- **`INTERNAL_API_SECRET=vexa-internal-secret`**, from 0.12.0 to 0.12.26, is a published value. The services of 1.0 refuse to start with it. The
+  next command makes a new one when the line is empty.
 
 `IMAGE_TAG` must be there: add the line if it is not. If a line still says `minio:9000`, for example with a comment behind it, correct it by
 hand. An address of your own S3 stays as it is; then your recordings are there, and you leave out the copy.
@@ -788,7 +823,8 @@ meetings/shared/deploy/compose/mint-dev-env.sh "$E"                            #
 make -C meetings/shared/deploy/compose migrate-storage LEGACY_MINIO_IMAGE="$(cat "$B/minio-image")"
 ```
 
-Go on only when the copy ends with `VERIFIED`. If it stops, nothing is lost: it says why, and you can run it again
+Go on only when the copy ends with `VERIFIED`, or with `nothing to migrate`: that is the answer when there is no MinIO volume, as on an installation
+that began with 0.12.28. There the `docker inspect` above also finds nothing, which is no fault. If it stops, nothing is lost: it says why, and you can run it again
 ([more about the copy](/upgrade-from-minio#copy-the-old-recordings)). Then:
 
 ```bash
@@ -805,13 +841,17 @@ make -C meetings/shared/deploy/compose signin-link EMAIL=you@example.com
 ```bash
 tar -tf "$B/agent-workspaces.tar" | head                       # your last look: these files leave with the old container
 git fetch --tags && git checkout "$TAG"
-sed -i.bak "s/^IMAGE_TAG=.*/IMAGE_TAG=$TAG/" .env && rm .env.bak
+sed -i.bak -e "s/^IMAGE_TAG=.*/IMAGE_TAG=$TAG/" -e 's/^INTERNAL_API_SECRET=vexa-internal-secret.*/INTERNAL_API_SECRET=/' \
+  -e 's/^NEXTAUTH_SECRET=dev-nextauth-secret.*/NEXTAUTH_SECRET=/' .env && rm .env.bak
 grep -E '^(IMAGE_TAG|S3_ENDPOINT)=' .env                       # the new tag; add the line if there is none
 docker image ls vexa-lite:dev                                  # one listed? docker image rm -f vexa-lite:dev
-make -C meetings/shared/deploy/lite migrate-storage            # go on only when it ends with VERIFIED
+make -C meetings/shared/deploy/lite migrate-storage            # go on only after VERIFIED, or "nothing to migrate"
 make lite
 docker exec vexa-lite vexa-signin-link you@example.com
 ```
+
+The two emptied lines held values that are published in the repository. The first stops the services of 1.0. With the second, anyone could sign a
+sign-in cookie for your dashboard. Lite makes its own when they are empty.
 
 If `S3_ENDPOINT` names the old MinIO, empty it before the copy (`S3_ENDPOINT=`). If you gave MinIO keys or a bucket of your own on the
 `make` command, name them for the copy too: `LEGACY_MINIO_ACCESS_KEY`, `LEGACY_MINIO_SECRET_KEY`, `LEGACY_MINIO_BUCKET`.
@@ -822,9 +862,16 @@ The chart no longer runs an object store. It stops before it changes anything wh
 
 1. [Copy the recordings to a bucket of your own](/deployment-kubernetes#upgrading-from-the-built-in-minio) while the old release still runs,
    and once more right before the upgrade.
-2. In your values set `storage.s3.endpoint`, `storage.s3.bucket` and `storage.s3.existingSecret`. Remove the `minio` block, `database.password`
-   if it is `postgres`, and `secrets.adminApiToken` if it is `CHANGE_ME`. The chart then makes keys of its own and gives the bundled database a new
-   password. If you render with `helm template`, Argo CD or Flux, it cannot make them:
+2. Start from the values you set, not from a copy of the old chart's `values.yaml`: `helm get values vexa -n vexa -o yaml > my-values.yaml`. A
+   full copy also holds the old image names, tags and defaults, which 1.0 would then use.
+   - Set `storage.s3.endpoint`, `storage.s3.bucket` and `storage.s3.existingSecret`, and remove the `minio` block.
+   - Remove `database.password` if it is `postgres`, and `secrets.adminApiToken` if it is `CHANGE_ME`.
+   - Set `secrets.internalApiSecret` to a value of your own (`openssl rand -hex 32`) if you never did, or if it is `vexa-internal-secret`, which the
+     charts up to 0.12.26 used by default. A value of your own stays.
+   - Remove `redis.maxmemoryPolicy: allkeys-lru`, if it is there: the chart refuses it.
+   - Remove every `image.repository` that names an old image, and a `dashboard` block that is not the one of [Helm](#helm), step 3.
+
+   The chart then makes the other keys itself and gives the bundled database a new password. If you render with `helm template`, Argo CD or Flux, it cannot make them:
    [supply them](/deployment#one-time-steps-after-upgrading).
 3. Go on with the steps under [Helm](#helm), all five. The old MinIO volume stays; delete it only when old recordings play.
 
@@ -835,7 +882,8 @@ on Lite `docker rm -f vexa-lite-minio`, which keeps its volume.
 
 ## Go back
 
-You can go back to the version you came from. Do it with no meeting running.
+This is the only description of the way back, for every version and every way of running Vexa. It leads to the version you came from. Do it with no
+meeting running: a bot that one version started is refused by the other.
 
 | What | On the way back |
 |---|---|
@@ -846,47 +894,137 @@ You can go back to the version you came from. Do it with no meeting running.
 | Workspaces, chats, flows, CRM | As you left them, if you kept their volumes and tables. On Lite put the workspaces back from your copy, as below. |
 | Passwords and keys | Keep the present ones. Do not put old published defaults back, but where 0.13.1 and earlier leave no choice, as below. |
 
+**MinIO.** 0.13.1, 0.13.0 and every 0.12 before 0.12.28 keep recordings in MinIO, whose images can no longer be downloaded. On Compose and Lite you
+need `minio/minio:latest` and `minio/mc:latest` still on this machine:
+
 ```bash
-# Docker Compose
-docker compose -p vexa-v012 -f meetings/shared/deploy/compose/docker-compose.yml down      # never add -v
-git checkout <your earlier tag>
-mv meetings/shared/deploy/compose/.env deploy/compose/.env
-sed -i.bak 's/^IMAGE_TAG=.*/IMAGE_TAG=<your earlier tag>/' deploy/compose/.env && rm deploy/compose/.env.bak
-# add back the settings you removed for the terminal, the agent service, flows and CRM: they are in "$B/env"
-make up
-
-# Vexa Lite
-git checkout <your earlier tag>
-sed -i.bak 's/^IMAGE_TAG=.*/IMAGE_TAG=<your earlier tag>/' .env && rm .env.bak
-make lite
-docker cp - vexa-lite:/ < "$B/agent-workspaces.tar"                                        # your workspaces, back in the new container
-
-# Helm: the earlier chart with your earlier values and the present passwords
-git checkout <your earlier tag>
-kubectl -n vexa rollout pause deploy/<release>-vexa-gateway
-helm upgrade vexa deploy/helm/charts/vexa -n vexa -f "$B/values.yaml"
-kubectl -n vexa rollout status deploy/<release>-vexa-meeting-api
-kubectl -n vexa rollout status deploy/<release>-vexa-admin-api
-kubectl -n vexa rollout resume deploy/<release>-vexa-gateway
+docker image ls | grep -E 'minio/(minio|mc)'
 ```
 
-The gateway goes back last. The bundled transcription service goes back the way it came: stop it in `meetings/transcription/deploy`,
+If they are not there, such a version cannot start its storage. Stay on 1.0, or find a copy of the images on another machine first.
+
+### Back with Docker Compose
+
+```bash
+docker compose -p vexa-v012 -f meetings/shared/deploy/compose/docker-compose.yml down      # never add -v
+OLD=<your earlier tag>                                                                     # such as v0.12.28, not v012
+git checkout "$OLD"
+mv meetings/shared/deploy/compose/.env deploy/compose/.env
+sed -i.bak "s/^IMAGE_TAG=.*/IMAGE_TAG=$OLD/" deploy/compose/.env && rm deploy/compose/.env.bak
+grep -E '^(IMAGE_TAG|BROWSER_IMAGE)=' deploy/compose/.env       # the earlier tag, and a bot that follows it: ${IMAGE_TAG}
+# add back the settings you removed for the terminal, the agent service, flows and CRM: they are in "$B/env"
+```
+
+Keep the present `DB_PASSWORD`, whatever `$B/env` says: the database has it. Then, to 0.12.28 or a version after 0.13.1:
+
+```bash
+make up
+```
+
+To a version with MinIO, first change these lines in `deploy/compose/.env`:
+
+- `MINIO_ENDPOINT=minio:9000`, and `BOT_S3_ENDPOINT=http://minio:9000` if it now names `storage:9000`.
+- `MINIO_ACCESS_KEY` and `MINIO_SECRET_KEY`: the values of the lines `LEGACY_MINIO_ACCESS_KEY` and `LEGACY_MINIO_SECRET_KEY`, if they are there.
+
+Then start without `make up`, which would try to download MinIO and stop. The names of that version's images begin with `v012-`, but for the bot's:
+
+```bash
+old() { docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml "$@"; }
+old pull --ignore-pull-failures                                 # only the two MinIO images may fail
+old --profile build-only pull agent-worker
+docker pull "vexaai/vexa-bot:$OLD"
+old up -d --no-build --pull never
+```
+
+The bundled transcription service goes back the way it came: stop it in `meetings/transcription/deploy`,
 move its `.env` to `deploy/transcription`, and start it there with `docker compose up -d --build`.
 
-**Back to 0.13.1 or earlier**, before the start:
+### Back with Vexa Lite
 
-- **Compose:** in `.env` set `MINIO_ENDPOINT=minio:9000`, and `MINIO_ACCESS_KEY` and `MINIO_SECRET_KEY` to the values of the lines
-  `LEGACY_MINIO_ACCESS_KEY` and `LEGACY_MINIO_SECRET_KEY`, if they are there. Keep the new `DB_PASSWORD`.
-- **Lite:** 0.12 and 0.13.1 always connect with the password `postgres`, so the database must have it again. It is reachable only inside Docker's network:
+<a id="back-to-an-earlier-version"></a>
+To 0.13.1 or earlier, 0.12 included, first give the database its old password. These versions always connect with the password `postgres`. The
+database is reachable only inside Docker's network:
 
-  ```bash
-  docker exec vexa-lite-postgres psql -U postgres -c "ALTER USER postgres PASSWORD 'postgres'"
-  ```
+```bash
+docker exec vexa-lite-postgres psql -U postgres -c "ALTER USER postgres PASSWORD 'postgres'"
+```
 
-- **Helm:** the earlier chart falls back to its published password and key. Give it the present ones: `--set database.password=…` and
-  `--set secrets.adminApiToken=…`.
+To 0.12.28, also remove the storage container. That version uses its own published key pair for the storage and leaves a running container as it is,
+with the new pair, so recordings could be neither read nor written. `make lite` starts it again on the same volume, `vexa-lite-storagedata`, which
+stays with all recordings:
 
-On Helm, do not use `helm rollback` alone if you changed a password: it brings back the old Secret, not the old password in the database.
+```bash
+docker rm -f vexa-lite-storage          # only the container: never remove the volume
+```
+
+Then, to any version:
+
+```bash
+OLD=<your earlier tag>
+git checkout "$OLD"
+sed -i.bak "s/^IMAGE_TAG=.*/IMAGE_TAG=$OLD/" .env && rm .env.bak
+for k in INTERNAL_API_SECRET NEXTAUTH_SECRET; do                # a value of your own where there is none
+  grep -q "^$k=[^[:space:]#]" .env || { sed -i.bak "/^$k=/d" .env; printf '\n%s=%s\n' "$k" "$(openssl rand -hex 32)" >> .env; }
+done; rm -f .env.bak
+make lite                                                       # with the MinIO keys you gave on the command before, if you did
+docker cp - vexa-lite:/ < "$B/agent-workspaces.tar"             # your workspaces, back in the new container
+```
+
+Do not leave those two empty. An earlier Lite then signs people in with a secret that is published in the repository, and up to 0.12.26 it takes a
+published `INTERNAL_API_SECRET` too: anyone who can reach it could sign in as someone else.
+
+### Back with Helm
+
+Do not use `helm rollback` alone. It brings back the old Secret with the old password and keys, while the database has the new password. Use the
+earlier chart with your earlier values and the present password and keys. Put those in a file that only you can open, not on the command line,
+where other users of the machine can see them:
+
+```bash
+git checkout <your earlier tag>
+K="$B/present-keys.yaml"; rm -f "$K"; (umask 077 && : > "$K")
+{
+  kubectl -n vexa get secret postgres-credentials -o go-template='database:
+  password: {{printf "%q" (base64decode .data.POSTGRES_PASSWORD)}}
+'
+  kubectl -n vexa get secret <release>-vexa-secrets -o go-template='secrets:
+  adminApiToken: {{printf "%q" (base64decode .data.ADMIN_API_TOKEN)}}
+  internalApiSecret: {{printf "%q" (base64decode .data.INTERNAL_API_SECRET)}}
+  nextauthSecret: {{printf "%q" (base64decode .data.NEXTAUTH_SECRET)}}
+'
+  echo "  dispatchSigningKey: \"$(openssl rand -hex 32)\""
+} > "$K"
+grep -c ': "[^"]' "$K"                                          # must print 5: no value is missing
+kubectl -n vexa rollout pause deploy/<release>-vexa-gateway
+helm upgrade vexa deploy/helm/charts/vexa -n vexa -f "$B/values.yaml" -f "$K"
+kubectl -n vexa rollout status deploy/<release>-vexa-meeting-api
+kubectl -n vexa rollout status deploy/<release>-vexa-admin-api
+kubectl -n vexa rollout resume deploy/<release>-vexa-gateway    # also if a command above failed
+```
+
+`secrets.nextauthSecret` and `secrets.dispatchSigningKey` matter as much as the others: without them the earlier chart uses values that are published
+in the repository, and anyone who can reach it could sign in as someone else. The second is made new here, because 1.0 has none.
+
+With a database of your own or a Secret of your own (`secrets.existingSecretName`), leave out the part for it: your values already name them. Such a
+Secret needs values of your own for `NEXTAUTH_SECRET` and `VEXA_DISPATCH_SIGNING_KEY` as well.
+
+The gateway goes back last because a gateway of 0.13.1 or earlier does not sign who is calling, and the services of 1.0 answer that with `401`. If
+Argo CD or Flux moves everything at once, callers get `401` until the last service of 1.0 is gone. The bundled PostgreSQL and Redis restart, and for
+about 30 seconds requests get `503`.
+
+To a version with MinIO, the chart asks for MinIO's images, which the cluster can no longer download. Unless a registry of yours has them, let the
+earlier version use the bucket you copied the recordings to. Add this to `$B/values.yaml` first. We have not tried it on a cluster:
+
+```yaml
+minio: {enabled: false}
+meetingApi:
+  extraEnv:                            # keep the entries you already have
+    - {name: S3_ENDPOINT, value: "https://s3.eu-central-1.amazonaws.com"}
+    - {name: MINIO_BUCKET, value: "<your bucket>"}
+    - {name: S3_ACCESS_KEY, valueFrom: {secretKeyRef: {name: vexa-s3, key: AWS_ACCESS_KEY_ID}}}
+    - {name: S3_SECRET_KEY, valueFrom: {secretKeyRef: {name: vexa-s3, key: AWS_SECRET_ACCESS_KEY}}}
+```
+
+### Restore a damaged database or recordings
 
 If the database itself is damaged, restore the copy you made before the upgrade into an empty database. What was written since is then lost, so
 make a dump of the damaged one first if it still answers:
@@ -895,10 +1033,18 @@ make a dump of the damaged one first if it still answers:
 docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml exec -T postgres psql -U postgres vexa < "$B/vexa.sql"
 ```
 
-If the recordings are damaged, stop the storage container, put the copy into its empty volume, and start it again:
+If the recordings are damaged, stop the storage container, put the copy into its empty volume, and start it again. The copy and the volume belong
+together:
+
+| Where the recordings were | Copy in `$B` | Volume |
+|---|---|---|
+| Compose | `storage-data.tgz` | `vexa-v012_storage-data` |
+| Compose, in MinIO | `minio-data.tgz` | `vexa-v012_minio-data` |
+| Lite | `vexa-lite-storagedata.tgz` | `vexa-lite-storagedata` |
+| Lite, in MinIO | `vexa-lite-miniodata.tgz` | `vexa-lite-miniodata` |
 
 ```bash
-docker run --rm -v vexa-v012_storage-data:/data -v "$B":/in:ro debian:stable-slim tar --xattrs -xzf /in/storage-data.tgz -C /data
+docker run --rm -v <volume>:/data -v "$B":/in:ro debian:stable-slim tar --xattrs -xzf /in/<copy> -C /data
 ```
 
 When the earlier version works again and your workspaces and recordings are there, delete the folder of backups.

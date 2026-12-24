@@ -45,10 +45,9 @@ every door id brain-api serves, derived from its own tables (`ROUTES`, `ROOT`, `
 
 ## Why `ip` starts as `hint`
 
-The public path is Cloudflare, then a Linode cloud front, then the brain's Caddy, then brain-api. Nothing yet proves a request came
-through Cloudflare, so `CF-Connecting-IP` can be set by any caller that reaches that cloud front directly. Until the edge requires
-Cloudflare's client certificate (chart value `edge.clientIp.trust`), refusing by ip would let a stranger get someone else refused. So
-per-ip checks are logged only, and the refusing work is done by what a caller cannot forge (the bearer's subject, the body's own checks)
+The caller's address comes from a header. Behind a proxy that is not proven, any caller can set that header, and refusing by ip would
+let a stranger get someone else refused. Keep `ip` at `hint` until the edge checks the proxy's client certificate (chart value
+`edge.clientIp.trust`): per-ip checks are then logged only, and the refusing work is done by what a caller cannot forge (the bearer's subject, the body's own checks)
 and by `total`. Turning `ip` to `proven` is one record write by the operator after the edge switch is on.
 
 ## Failure mode

@@ -37,6 +37,17 @@ def test_the_stt_server_serves_no_web_page():
     assert "-e ENABLE_UI=false" in dry
 
 
+def _stt(*args):
+    dry = subprocess.run(["make", "-n", "-C", str(LITE), "up", "LOCAL_STT=1", *args], capture_output=True, text=True, check=True).stdout
+    return re.search(r'STT_IMAGE="([^"]*)"', dry).group(1), re.search(r'- < "([^"]+)"', dry).group(1)
+
+
+def test_the_stt_image_is_made_from_the_repositorys_file_unless_one_is_named():
+    named, made_from = _stt()
+    assert named == "" and Path(made_from) == LITE / "Dockerfile.stt" and Path(made_from).is_file()
+    assert _stt("WHISPER_IMAGE=example/stt:1")[0] == "example/stt:1"
+
+
 def _retired(env_file, *args):
     return subprocess.run(["make", "--no-print-directory", "-C", str(LITE), "retired-settings", f"ENV_FILE={env_file}", *args],
                           capture_output=True, text=True, check=True).stdout

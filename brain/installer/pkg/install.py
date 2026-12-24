@@ -1583,8 +1583,8 @@ def release_body(manifest, parts, B=None):
     body["files"] = {path: content.decode() for path, content in parts.items() if path not in seeded and path != "release.json"}
     leaks = release_leaks(body["files"])
     if leaks:                                           # a release is readable by everyone signed in (see all), and sign-in may be open
-        raise Refused("%s %s: its release would publish %s; use a reserved domain (name@x.example, .test, .invalid) or a made-up "
-                      "name instead (17 Dec 2026: real customer names shipped in released files)" % (
+        raise Refused("%s %s: its release would publish %s; use a reserved domain (name@x.example, .test, .invalid) or an invented "
+                      "name instead: a release is readable by everyone signed in" % (
                           manifest["package"], manifest["version"], "; ".join(leaks[:5])))
     base = base_release(B, manifest) if B is not None else None
     if base:
@@ -1621,7 +1621,7 @@ def unpublish_superseded(B, manifest, keep, rep):
     environment's PKG_UNPUBLISH_ALL (comma-separated), on every older release of the package too: a one-time sweep, since it reads
     them all. A release is history, kept for good; the installer reads the installed release and its base as the operator
     (base_release, installed_files), the Shell only the release an Installed names, so no reader needs an older one seen by
-    everyone, and sign-in may be open (17 Dec 2026: older releases held real names). Ending a grant is its writer's,
+    everyone, and sign-in may be open, so an old one is not left readable by all. Ending a grant is its writer's,
     the operator. Never ends anything else; a release with no live "all" see gives no op"""
     keep = {k for k in keep if k}
     name = manifest["package"].lower()
@@ -1715,7 +1715,7 @@ def base_release(B, manifest):
     name = manifest["package"].lower()
     if name in {n.strip().lower() for n in os.environ.get("PKG_RELEASE_WHOLE", "").split(",") if n.strip()}:
         return None                                     # written whole on purpose: no file of an older release is read again
-    installed = B.read("installed:" + name)             # (17 Dec 2026: Shell 2.5.28 scrubs names an older release's files hold)
+    installed = B.read("installed:" + name)             # the release this install replaces
     if not installed:
         return None
     key = "release:" + (as_dict(installed["body"]).get("release") or "")

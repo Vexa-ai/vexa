@@ -12,12 +12,19 @@ single transition release that also pushes each service image under its old `v01
 name in the same push (one digest); `LEGACY_DUAL_PUSH_ENDS_AFTER` stops it from v0.13.4.
 `image-names.test.mjs` fails any surface that still writes an old name outside the frozen records.
 
+`moved-paths.mjs` makes `shared/docs/moved-paths.md`, the table of old and new paths for someone who keeps a fork, from the
+renames in the history and the hand list `shared/checks/settings/moved-paths.json`. Without `write` it only checks that every
+new path exists.
+
 `stable-needs-map.mjs` stops a stable version that has no candidate map once a pre-release of it is on Docker Hub, before
 anything is made or pushed.
 
 `image-labels.mjs` proves that every published image names the commit it was made from, its repository and its
 version, on each platform and read by digest. `release-images.yml` sets the labels and runs it after the push; the
 file it leaves (`published-images-<version>`) holds the digests in the shape of a candidate map's `images`.
+
+`version-tag.mjs` keeps a published version tag on the image it names: `release-images.yml` asks it before every push of a
+version tag, and another image under that tag stops the run.
 
 `candidate-image-map.mjs` validates a frozen candidate map (twelve images under schema 4 with the
 `vexa-` names, twelve under schema 3, eleven under schema 2, ten under schema 1, the last three with the

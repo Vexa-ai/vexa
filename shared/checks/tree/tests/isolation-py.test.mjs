@@ -57,6 +57,32 @@ for (const service of SERVICES) {
   });
 }
 
+test("the Brain and meetings import nothing of each other, in the code and in the tests", (t) => {
+  const plant = (file, line, mode, named) => {
+    const root = skeleton(t);
+    for (const [path, text] of [["brain/broker/pyproject.toml", "[project]\n"], ["brain/broker/vexa_broker/__init__.py", ""],
+      ["brain/core/api/server.py", ""], ["brain/installer/pkg/engine.py", "import server\n"]]) {
+      mkdirSync(join(root, dirname(path)), { recursive: true });
+      writeFileSync(join(root, path), text);
+    }
+    assert.equal(run(root, mode).status, 0, "without the planted line");
+    mkdirSync(join(root, dirname(file)), { recursive: true });
+    writeFileSync(join(root, file), `${line}\n`);
+    const answer = run(root, mode);
+    assert.equal(answer.status, 1, `${file}: ${line}`);
+    assert.match(answer.stderr, named);
+  };
+  const gateway = "meetings/gateway/vexa_gateway";
+  for (const mode of ["isolation", "graph"]) {
+    plant("brain/core/api/planted.py", "from vexa_gateway.app import create_app", mode, /brain → vexa_gateway/);
+    plant("brain/shared/deploy/planted.py", "import vexa_runtime", mode, /brain → vexa_runtime/);
+    plant("brain/broker/vexa_broker/planted.py", "import vexa_identity", mode, /vexa_broker → vexa_identity/);
+    for (const name of ["pkg", "server", "vexa_broker", "brain"]) plant(`${gateway}/part/planted.py`, `import ${name}`, mode, new RegExp(`vexa_gateway → ${name}`));
+  }
+  plant("brain/core/tests/test_planted.py", "import vexa_meeting_api", "test-isolation", /brain → vexa_meeting_api/);
+  plant(`${gateway}/part/tests/test_planted.py`, "from pkg import engine", "test-isolation", /vexa_gateway → pkg/);
+});
+
 test("a project whose code the check cannot find is named, not skipped", (t) => {
   const root = skeleton(t);
   mkdirSync(join(root, "meetings/hidden/code"), { recursive: true });

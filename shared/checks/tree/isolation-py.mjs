@@ -14,14 +14,12 @@
  *
  * GREEN-ON-EMPTY: no Python packages → green (mirrors the other gates).
  *
- * The v0.12 Python packages and their src/ module names. A package is a pyproject.toml over a src/,
- * and a package may hold MORE THAN ONE top-level module — every one of them is a sibling name:
- *   vexa_runtime · vexa_transcription · vexa_shared · vexa_gateway · conformance · meeting_api ·
- *   vexa_identity · identity_core ·
- * (P2 folded the standalone transcription_collector INTO meeting_api — that package is gone.)
+ * A package is a folder with a pyproject.toml, its code in src/ or in the folder itself, and may hold
+ * MORE THAN ONE top-level module — every one of them is a sibling name. The Brain outside its broker has
+ * no project file: PLAIN names its folder, and the modules its programs import by bare name.
  *
  * Why a curated allowed-edges table instead of reading pyproject `dependencies`: the only legit
- * cross-package edges (conformance → vexa_gateway, conformance → meeting_api) are wired
+ * cross-package edges (conformance → vexa_gateway, conformance → vexa_meeting_api) are wired
  * via pytest `pythonpath`, NOT declared as pip dependencies — so the table is the authority.
  * vexa_runtime must import NOTHING from the others but the shared library, which imports none of them.
  */
@@ -36,28 +34,20 @@ const SKIP = new Set(["node_modules", "dist", ".turbo", "__pycache__", ".venv"])
 const skippable = (n) => n.startsWith(".") || SKIP.has(n);
 
 // The trees that may hold Python packages (not services/).
-const ROOTS = ["meetings"];
+const ROOTS = ["meetings", "brain"];
 
 // ── allowed cross-package edges ───────────────────────────────────────────────────────────────
 // importer-module → set of sibling modules it MAY import (src→src). Each edge carries a reason so
 // the table reads as the seam contract. Everything not listed is forbidden.
 const ALLOWED_EDGES = {
   // The gateway behavioural conformance harness (test lane) drives the SHIPPED apps: it imports the
-  // production gateway + the production (now UNIFIED) meeting-api to assert against real code,
-  // one-way. P2 folded the standalone transcription-collector INTO meeting-api, so the harness now
-  // drives meeting_api.create_app (its collector module) one hop downstream of the gateway.
+  // production gateway and the production Meeting API to assert against real code, one-way.
   conformance: {
     vexa_gateway: "test→prod: conformance drives the shipped vexa_gateway.create_app / run_multiplex / logs",
-    vexa_meeting_api: "test→prod: the same meeting-api under its package's name",
-    meeting_api: "test→prod: conformance drives the shipped, unified meeting_api.create_app (folded-in collector, one hop downstream)",
+    vexa_meeting_api: "test→prod: conformance drives the shipped vexa_meeting_api.create_app, one hop downstream of the gateway",
   },
-  // PRE-ALLOWED shared-DB-models edge: meeting-api MAY re-export vexa_identity.schema.models (the
-  // SQLAlchemy source-of-truth). Kept declared so the gate stays green should that edge land, but
-  // meeting-api currently does NOT take it — it mirrors the models in meeting_api.sessions.models
-  // (the self-contained per-service mirror, like obs.py), so no real meeting_api → vexa_identity edge
-  // exists today (gate:graph reports zero such edge).
-  meeting_api: {
-    vexa_identity: "shared SQLAlchemy models — vexa_identity.schema.models is the DB source-of-truth (pre-allowed; currently mirrored, not imported)",
+  brain: {
+    vexa_broker: "test→prod: a proof of the Brain's deployment starts the shipped broker beside the core",
   },
 };
 
@@ -115,11 +105,25 @@ const NOT_MODULES = new Set(["tests", "doubles"]);
 // Projects that hold tests and scripts and no module of a service.
 const NO_MODULES = new Set(["meetings/shared/deploy/compose/tests",
   "meetings/shared/deploy/lite", "meetings/shared/deploy/storage", "meetings/gateway/tests/meeting-status-ws",
-  "meetings/gateway/tests/webhook-signing"]);
+  "meetings/gateway/tests/webhook-signing", "brain/shared/deploy"]);
 const unread = [];        // projects found with no module to read: a gate that skips one in silence proves nothing
 // A test harness whose files stand in its own folder: it is one module, by this name.
 const HARNESSES = { "meetings/gateway/tests/conformance": "conformance" };
-const isTest = (path) => /(^|\/)(tests|doubles)\//.test(path) || /(^|\/)(conftest|test_[^/]*)\.py$/.test(path);
+// Code that is no project: the folder, the name its edges are reported by, and the folders its programs put on the path.
+const PLAIN = [{ dir: "brain", module: "brain", paths: ["brain/core/api", "brain/installer"] }];
+// A project that only lists what its scripts install: they are read with the folder around it.
+const WITH_PARENT = new Set(["brain/shared/deploy"]);
+// The core's folder `mcp` has the name of the public MCP library: an import of it says nothing.
+const AMBIGUOUS = new Set(["mcp"]);
+const isTest = (path) => /(^|\/)(tests?|doubles)\//.test(path) || /(^|\/)(conftest|test_[^/]*|[^/]*_test)\.py$/.test(path);
+
+/** The names a folder on Python's path gives: its files, and its folders that hold Python. */
+function namesIn(dir) {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true }).filter((e) => !skippable(e.name) && !NOT_MODULES.has(e.name))
+    .filter((e) => (e.isDirectory() ? readdirSync(join(dir, e.name)).some((n) => n.endsWith(".py")) : e.name.endsWith(".py")))
+    .map((e) => e.name.replace(/\.py$/, "")).filter((n) => !isTest(`${n}.py`) && !AMBIGUOUS.has(n));
+}
 
 function discover() {
   const pkgs = [];
@@ -141,6 +145,11 @@ function discover() {
       pkgs.push({ dir: d, modules, srcDir, flat, harness: flat && !!harness, testsDir: flat ? d : join(d, "tests"), deps: declaredDeps(d) });
     }
   }
+  for (const { dir, module, paths } of PLAIN) {
+    const d = join(ROOT, dir);
+    if (!existsSync(d)) continue;
+    pkgs.push({ dir: d, modules: [module, ...paths.flatMap((p) => namesIn(join(ROOT, p)))], srcDir: d, flat: true, harness: false, testsDir: d, deps: new Set() });
+  }
   return pkgs;
 }
 
@@ -150,7 +159,7 @@ function* pyFiles(dir) {
     if (skippable(e.name)) continue;
     const p = join(dir, e.name);
     // A package inside another's folder (gateway/tests/conformance) is scanned as its own.
-    if (e.isDirectory()) { if (!existsSync(join(p, "pyproject.toml"))) yield* pyFiles(p); }
+    if (e.isDirectory()) { if (WITH_PARENT.has(relative(ROOT, p).split(sep).join("/")) || !existsSync(join(p, "pyproject.toml"))) yield* pyFiles(p); }
     else if (e.name.endsWith(".py")) yield p;
   }
 }

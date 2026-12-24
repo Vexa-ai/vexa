@@ -2,7 +2,7 @@
   "$id": "https://vexa.ai/contracts/execution-targets.v1",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "execution-targets.v1",
-  "description": "The host/user-specific execution-target & resource registry (ADR-0020). Where each plan stage may run and what external resources it needs. Secrets are NEVER inline (P14) — only references (vexa-secrets:/env:). The committed *.example.json is the template; the gitignored deploy/execution-targets.json is the real one.",
+  "description": "The host/user-specific execution-target & resource registry (ADR-0020). Where each plan stage may run and what external resources it needs. Secrets are NEVER inline (P14) — only references (my-secrets:/env:). The committed *.example.json is the template; the gitignored deploy/execution-targets.json is the real one.",
   "type": "object",
   "required": ["version", "targets"],
   "additionalProperties": false,
@@ -42,8 +42,8 @@
         "endpoint": { "type": "string", "description": "a non-secret URL/address" },
         "secret_ref": {
           "type": "string",
-          "description": "a REFERENCE to the secret, never the value (P14)",
-          "pattern": "^(vexa-secrets:|env:)"
+          "description": "a REFERENCE to the secret, never the value (P14): the name of your secret store, ending in `-secrets`, and a path in it, or `env:` and a variable's name",
+          "pattern": "^([a-z]+-secrets:|env:)"
         },
         "env": { "type": "array", "items": { "type": "string" }, "description": "the env-var names this resource populates" },
         "validate": { "type": "string", "description": "the CHEAP PREFLIGHT that proves this resource actually works (reachable · authenticates · funded/in-balance) — run in planning to surface the failure model before execution, not after (Learning #28)" },

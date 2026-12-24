@@ -35,6 +35,9 @@
  *   domain and the `base_url_env` being read. A client may always name the edge; that is what an
  *   edge is for.
  *
+ *   The BRAIN (brain/) is a system of its own beside meetings. It reaches meetings at the edge alone,
+ *   as any program with a key does, and nothing in meetings names a door of the brain.
+ *
  * WHAT COUNTS AS A DOOR SITE: a production line in a unit's own source that NAMES another unit's
  * door. Two spellings, scanned in production source only (tests, evals and fixtures are out of
  * scope — they stand up doubles by design):
@@ -74,7 +77,7 @@ const SCANNED_EXT = /\.(py|ts|tsx|js|jsx|mjs|cjs)$/;
 
 // ── the units that own source, longest prefix wins ───────────────────────────────────────────
 // kind: "domain" (owns state) · "edge" (exposes domains, owns nothing) · "client" (renders)
-//       · "primitive" (runtime: spawns what it is told)
+//       · "primitive" (runtime: spawns what it is told) · "system" (the brain: outside, a caller of the edge)
 export const UNITS = [
   // the MCP service lives under meetings today but is an EDGE (one MCP server,
   // assembled at the gateway from domain-owned manifests, ADR-0037). Listed BEFORE meetings so the
@@ -85,6 +88,7 @@ export const UNITS = [
   // The flows engine runs outside this repository: a domain others name, with no source here to read.
   { unit: "flows", kind: "domain", root: null },
   { unit: "gateway", kind: "edge", root: "meetings/gateway" },
+  { unit: "brain", kind: "system", root: "brain" },
   { unit: "runtime", kind: "primitive", root: "meetings/runtime" },
   { unit: "extension", kind: "client", root: "meetings/clients/extension" },
   { unit: "slim", kind: "client", root: "meetings/clients/python" },
@@ -100,6 +104,8 @@ const UNSCANNED = ["meetings/clients/dashboard/", "meetings/clients/transcript-r
 // match wins, and the compound names (VEXA_FLOWS_ADMIN_API_URL) resolve to the service they NAME,
 // never to the service that reads them.
 export const DOOR_TOKENS = [
+  // The brain has a broker of its own: its keys are read before the tokens of meetings.
+  [/(^|_)BRAIN(_|$)|(^|_)BROKER_CORE(_|$)/, "brain"],
   [/(^|_)ADMIN_API(_|$)|(^|_)IDENTITY_API(_|$)/, "identity"],
   [/(^|_)MEETING_API(_|$)|(^|_)MEETINGS_API(_|$)|(^|_)TRANSCRIPTION_SERVICE(_|$)/, "meetings"],
   [/(^|_)AGENT_API(_|$)|(^|_)AGENTS_API(_|$)/, "agent"],
@@ -133,6 +139,7 @@ export const LITERAL_SERVICES = {
   "flows-api": "flows",
   "runtime": "runtime",
   gateway: "gateway",
+  "brain-api": "brain",
   mcp: "mcp",
   terminal: "terminal",
 };
@@ -299,6 +306,7 @@ export function routeBindings(root = DEFAULT_ROOT) {
     }
   };
   walk(join(root, "meetings"));
+  walk(join(root, "brain"));
   return byDomain;
 }
 
@@ -323,6 +331,10 @@ const EXTERNAL = new Set(UNITS.filter((u) => !u.root).map((u) => u.unit));
 export function judge(site, ctx) {
   const { from, to, kind, door } = site;
   if (from === to) return null;
+  if (kind === "system")
+    return KINDS[to] === "edge" ? null : `the brain is a system of its own: it reaches meetings only through the gateway's public API, never ${to} itself`;
+  if (KINDS[to] === "system")
+    return `nothing in meetings names a door of the brain (${door}): hand it a fact through a webhook the brain asked for`;
   if (to === "runtime") return null;                          // the primitive: *→runtime, like *→identity
 
   if (kind === "domain") {

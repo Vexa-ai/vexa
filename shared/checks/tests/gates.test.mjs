@@ -407,6 +407,12 @@ test("image-licenses RED: a package installed beside the lock, or an old uv, red
   assert.match(r.out, /meetings\/identity\/Dockerfile: uv==0\.9\.22 is older than 0\.11\.15/);
 });
 
+test("image-licenses RED: a Dockerfile's syntax line that is not pinned by digest reds", () => {
+  const r = withEdited(ADMIN_DF, /^# syntax=.*$/m, "# syntax=docker/dockerfile:1", () => runGate("image-licenses"));
+  assert.equal(r.green, false);
+  assert.match(r.out, /meetings\/identity\/Dockerfile: # syntax=docker\/dockerfile:1 is not pinned by digest/);
+});
+
 test("image-licenses RED: libvips back in the dashboard's npm lock reds", () => {
   const r = withEdited("meetings/clients/dashboard/package-lock.json", `    "node_modules/sharp": {`,
     `    "node_modules/@img/sharp-libvips-linux-x64": {\n      "version": "1.3.4",\n      "license": "LGPL-3.0-or-later",\n      "optional": true\n    },\n    "node_modules/sharp": {`,

@@ -7,7 +7,7 @@ COPY shared/deploy/pyproject.toml shared/deploy/uv.lock /src/
 RUN UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT=/opt/venv uv sync --project /src --frozen --no-install-project --no-dev --no-cache
 
 FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
-RUN apt-get update && apt-get install -y --no-install-recommends postgresql-client \
+RUN apt-get update -o Acquire::http::AllowRedirect=false && apt-get install -o Acquire::http::AllowRedirect=false -y --no-install-recommends postgresql-client \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --uid 10001 --create-home brain
 COPY --from=packages /opt/venv /opt/venv

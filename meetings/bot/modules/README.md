@@ -1,7 +1,7 @@
 # meetings/bot/modules — the bricks
 
 The meetings-domain bricks: one concern each, behind a contract, composed by
-`meetings/services/`. A brick imports **contracts** and other bricks' **published
+the bot and the desktop host. A brick imports **contracts** and other bricks' **published
 packages** (`@vexa/*`, never their `src/`) and third-party deps — never `meetings/`,
 never another brick's internals (`gate:isolation`, P2). Services import bricks.
 

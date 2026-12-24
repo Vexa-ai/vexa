@@ -15,6 +15,7 @@ backend therefore sees prod-identical lifecycle.v1 emission, and the mock **cann
 - `scenarios.ts` — the scenario registry + the two fake ports. Scenario via env `MOCK_SCENARIO`.
 - `main.ts` — the mock composition root (real adapters + the fakes); the worker entrypoint baked into
   `mock-bot:dev` (swapped in via `BROWSER_IMAGE` for the `MOCK_BOT=1` `gate:compose` run).
+- `install/` — the packages the image installs, locked by hash (`npm ci`).
 - `mock.test.ts` — the L2 fidelity test (offline; `npx tsx mock/tests/mock.test.ts`).
 
 **Scenarios:** `normal · join-timeout · reject · crash · immediate-stop · continue · speak-ack ·

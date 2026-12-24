@@ -80,7 +80,7 @@ failures; it can include conflicts. Review the report and play old recordings be
 From the repository root, after checking out the new release, clear `S3_ENDPOINT` in `.env`
 if it points at the old MinIO (`S3_ENDPOINT=`), and set `IMAGE_TAG` to the new release. `make lite` replaces the old
 container, and with it the agent workspaces inside: [copy them out](/upgrade-to-1-0#before-you-start) first. Then copy the
-recordings, and start when it ends with `VERIFIED`:
+recordings, and start when it ends with `VERIFIED` or with `nothing to migrate`:
 
 ```bash
 make -C meetings/shared/deploy/lite migrate-storage
@@ -100,16 +100,16 @@ use the same overrides as your Lite startup.
 ### Compose
 
 From the repository root, after checking out the new release, update the old endpoint before
-starting. These edits work with both BSD and GNU `sed`; the original `.env` is kept for rollback:
+starting. These edits work with both BSD and GNU `sed`:
 
 ```bash
 cd meetings/shared/deploy/compose
-cp -p .env .env.before-storage-switch
 sed -i.bak 's/^MINIO_ENDPOINT=minio:9000[[:space:]]*$/MINIO_ENDPOINT=storage:9000/' .env
 sed -i.bak 's|^BOT_S3_ENDPOINT=http://minio:9000[[:space:]]*$|BOT_S3_ENDPOINT=http://storage:9000|' .env
 grep -E '^(MINIO_ENDPOINT|S3_ENDPOINT|BOT_S3_ENDPOINT)=' .env
 ./mint-dev-env.sh .env      # adds the keys the new storage needs
-make migrate-storage        # go on when it ends with VERIFIED
+make migrate-storage        # go on when it ends with VERIFIED, or with "nothing to migrate"
+rm -f .env.bak              # a copy that sed made holds keys too
 make up
 ```
 
@@ -204,14 +204,5 @@ storage never propagate back to the old volume.
 
 ## Roll back to the previous release
 
-Keep the old MinIO volume, its compatible image, and your previous configuration. Stop new
-recording activity and stop the current app with this release's volume-preserving `make down`
-(Compose) or `make -C meetings/shared/deploy/lite down` (Lite). Check out the previous release and start it
-against the old volume, using the locally retained MinIO image. For Compose restore the previous
-`.env` (including `MINIO_ENDPOINT=minio:9000` and any old bot endpoint), then use
-`docker compose -p vexa-v012 up -d --no-build --pull never`. For Lite restore the previous app
-image tag and run `make lite`.
-
-The previous release can read the recordings still in the old volume. Recordings created after
-the switch exist only in the new volume unless you copy them back separately. Keep the new
-storage volume too. Do not use an older release's destructive shutdown command during rollback.
+See [Go back](/upgrade-to-1-0#go-back) on the page for 1.0. Until you are sure you will not, keep the old volume and the MinIO images on your
+machine: they can no longer be downloaded.
