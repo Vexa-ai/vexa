@@ -55,17 +55,13 @@ type SpeakerTranscriptMessage = WebSocketIncomingMessage & {
 const PING_INTERVAL = 25000; // 25 seconds
 const RECONNECT_DELAY = 3000; // 3 seconds
 
-// Cache the config to avoid repeated API calls
-let cachedConfig: { wsUrl: string; authToken: string | null } | null = null;
-
-async function fetchConfig(): Promise<{ wsUrl: string; authToken: string | null }> {
-  if (cachedConfig) return cachedConfig;
-
+/** Where the socket connects and with whose key, read at each connect from the runtime config, which takes
+ *  the key from the sign-in cookie: the person signed in now, never an earlier one. */
+export async function socketAddress(): Promise<{ wsUrl: string; authToken: string | null }> {
   try {
     const response = await fetch(withBasePath("/api/config"));
     const config = await response.json();
-    cachedConfig = { wsUrl: config.wsUrl, authToken: config.authToken };
-    return cachedConfig;
+    return { wsUrl: config.wsUrl, authToken: config.authToken || null };
   } catch {
     console.error("[WS] Failed to fetch config for WebSocket URL");
     if (typeof window === "undefined") {
@@ -247,7 +243,7 @@ export function useVexaWebSocket(
     // Bootstrap transcripts from REST API before connecting
     await bootstrapFromRest();
 
-    const { wsUrl, authToken } = await fetchConfig();
+    const { wsUrl, authToken } = await socketAddress();
     console.log("WebSocket: Connecting to", wsUrl);
 
     try {
