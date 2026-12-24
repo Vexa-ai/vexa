@@ -4,7 +4,12 @@
  * model and no speech-to-text service are needed: the test drives the lane's callbacks itself.
  * Run: npx tsx src/tests/ingest-session.test.ts
  */
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { WebSocket } from 'ws';
+import { encodeRecordingChunk } from '@vexa/capture-codec';
+import { buildRecordingMaster } from '@vexa/recording';
 import type { ChunkedTranscriberCallbacks, ChunkSegment } from '@vexa/mixed-pipeline';
 import { startDesktop, type DesktopOptions } from '../desktop.js';
 
@@ -24,6 +29,16 @@ function standIn() {
   };
   return { lanes, make };
 }
+/** A 44-byte WAV header + payload (16 kHz mono s16le), the recording.v1 `wav` format. */
+function wavChunk(payload: number[]): Uint8Array {
+  const buf = Buffer.alloc(44 + payload.length);
+  buf.write('RIFF', 0, 'ascii'); buf.writeUInt32LE(36 + payload.length, 4); buf.write('WAVE', 8, 'ascii');
+  buf.write('fmt ', 12, 'ascii'); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22);
+  buf.writeUInt32LE(16000, 24); buf.writeUInt32LE(32000, 28); buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34);
+  buf.write('data', 36, 'ascii'); buf.writeUInt32LE(payload.length, 40); Buffer.from(payload).copy(buf, 44);
+  return new Uint8Array(buf);
+}
+const rec = (seq: number, isFinal: boolean, bytes: Uint8Array) => Buffer.from(encodeRecordingChunk(seq, isFinal, 'wav', bytes));
 const turn = (segmentId: string, text: string, startMs: number): ChunkSegment => ({ segmentId, text, startMs, endMs: startMs + 1000, language: 'en' });
 
 async function connect(port: number, platform: string, native: string): Promise<WebSocket> {
@@ -61,6 +76,52 @@ async function main(): Promise<void> {
     check('every segment id is distinct', new Set(ids).size === ids.length, JSON.stringify(ids));
     await closed(b);
     await desk.close();
+  }
+
+  console.log('\n=== two recorded sessions of one meeting ===');
+  {
+    const dir = mkdtempSync(join(tmpdir(), 'vexa-rec-runs-'));
+    const desk = await startDesktop({ ingestPort: 0, gatewayPort: 0, quiet: true, recordingsDir: dir });
+    const platform = 'google_meet', native = 'rec-two-sessions';
+    const first = wavChunk([1, 2, 3, 4]), second = wavChunk([5, 6, 7, 8]);
+    const a = await connect(desk.ingestPort, platform, native);
+    a.send(rec(0, false, first));
+    await sleep(100);
+    await closed(a);                                   // a close with no is_final still finishes the master
+    const b = await connect(desk.ingestPort, platform, native);
+    b.send(rec(0, false, second));
+    b.send(rec(1, true, new Uint8Array(0)));
+    await sleep(200);
+    const base = `http://localhost:${desk.gatewayPort}/recordings/${platform}/${native}`;
+    const get = async (q: string) => { const r = await fetch(base + q); return { status: r.status, parts: r.headers.get('x-recording-parts'), bytes: Buffer.from(await r.arrayBuffer()) }; };
+    const one = await get('?part=1'), two = await get('?part=2'), newest = await get('');
+    check('the first session\'s recording is served whole', one.status === 200 && Buffer.compare(one.bytes, buildRecordingMaster('wav', [Buffer.from(first)])) === 0, `status ${one.status}, ${one.bytes.length}B`);
+    check('the second session\'s recording is served whole', two.status === 200 && Buffer.compare(two.bytes, buildRecordingMaster('wav', [Buffer.from(second)])) === 0, `status ${two.status}, ${two.bytes.length}B`);
+    check('the newest is served with no part named, and two parts are counted', Buffer.compare(newest.bytes, two.bytes) === 0 && newest.parts === '2', `parts ${newest.parts}`);
+    const expose = (await fetch(base)).headers.get('access-control-expose-headers') || '';
+    check('a page may read the count', /X-Recording-Parts/i.test(expose), expose);
+    const player = await (await fetch(`${base}/player?part=1`)).text();
+    check('the player plays the part it is given', player.includes(`src="/recordings/${platform}/${native}?part=1"`), player.slice(0, 0));
+    await closed(b);
+    await desk.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+
+  console.log('\n=== two meetings whose numbers read alike on disk ===');
+  {
+    const dir = mkdtempSync(join(tmpdir(), 'vexa-rec-names-'));
+    const desk = await startDesktop({ ingestPort: 0, gatewayPort: 0, quiet: true, recordingsDir: dir });
+    const x = wavChunk([9, 9, 9, 9]), y = wavChunk([7, 7, 7, 7]);
+    for (const [native, bytes] of [['a b', x], ['a_b', y]] as const) {
+      const ws = await connect(desk.ingestPort, 'zoom', encodeURIComponent(native));
+      ws.send(rec(0, false, bytes)); ws.send(rec(1, true, new Uint8Array(0)));
+      await sleep(150);
+      await closed(ws);
+    }
+    const got = Buffer.from(await (await fetch(`http://localhost:${desk.gatewayPort}/recordings/zoom/${encodeURIComponent('a b')}`)).arrayBuffer());
+    check('each meeting is served its own recording', Buffer.compare(got, buildRecordingMaster('wav', [Buffer.from(x)])) === 0, `${got.length}B`);
+    await desk.close();
+    rmSync(dir, { recursive: true, force: true });
   }
 
   if (failed) { console.error(`\n❌ ingest-session (L3): ${failed} check(s) FAILED.`); process.exit(1); }

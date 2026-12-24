@@ -156,7 +156,11 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
   // the file (recordingsDir, env-configurable) + remember its path for the gateway GET.
   const recordingsDir = opts.recordingsDir ?? process.env.VEXA_RECORDINGS_DIR ?? join(process.cwd(), '.recordings');
   try { mkdirSync(recordingsDir, { recursive: true }); } catch { /* best-effort */ }
-  const recordings = new Map<string, { path: string; format: string }>();   // key → on-disk master
+  // key → every on-disk master of the meeting, oldest first. Each master gets a file of its own (the
+  // name carries the time and a counter), so a second session never overwrites an earlier recording,
+  // and two keys that sanitize to the same name never share a file.
+  const recordings = new Map<string, Array<{ path: string; format: string }>>();
+  let mastersWritten = 0;
   // Active ingest sessions by meeting key → a finalizer the gateway's
   // POST /extension/sessions/end can invoke to end the session NOW (dispose the
   // pipeline, flush the recording, mark completed) without waiting for the WS to
@@ -166,9 +170,14 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
     log,
     onMaster: (m: RecordingMaster) => {
       const safe = m.key.replace(/[^a-zA-Z0-9._-]/g, '_');   // platform/native → filesystem-safe name
-      const path = join(recordingsDir, `${safe}.${m.format}`);
-      try { writeFileSync(path, m.bytes); recordings.set(m.key, { path, format: m.format }); log(`[desktop] ⏹ recording master → ${path} (${m.bytes.length}B)`); }
-      catch (e: any) { log(`[desktop] recording write FAILED for ${m.key}: ${e?.message || e}`); }
+      const path = join(recordingsDir, `${safe}.${Date.now()}-${++mastersWritten}.${m.format}`);
+      try {
+        writeFileSync(path, m.bytes, { flag: 'wx' });
+        const parts = recordings.get(m.key) ?? [];
+        parts.push({ path, format: m.format });
+        recordings.set(m.key, parts);
+        log(`[desktop] ⏹ recording master → ${path} (${m.bytes.length}B)`);
+      } catch (e: any) { log(`[desktop] recording write FAILED for ${m.key}: ${e?.message || e}`); }
     },
   });
   const resolve = (p: string, n: string): Meeting => {
@@ -230,7 +239,7 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
   };
 
   // ── gateway (control plane + history + live WS) ──
-  const CORS_COMMON: Record<string, string> = { 'Vary': 'Origin', 'Access-Control-Allow-Headers': 'X-API-Key, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
+  const CORS_COMMON: Record<string, string> = { 'Vary': 'Origin', 'Access-Control-Allow-Headers': 'X-API-Key, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Expose-Headers': 'X-Recording-Parts' };
   const readBody = (req: http.IncomingMessage): Promise<any> => new Promise((r) => { let b = ''; req.on('data', (c) => (b += c)); req.on('end', () => { try { r(b ? JSON.parse(b) : {}); } catch { r({}); } }); });
   const pageMayAsk = (req: http.IncomingMessage): boolean => mayAsk(req.headers.origin, req.headers.host, host);
   const gateway = http.createServer(async (req, res) => {
@@ -313,21 +322,28 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
       const p = decodeURIComponent(play[1]);
       const n = decodeURIComponent(play[2]);
       if (!canAccess(subjectOf(req), keyOf(p, n), 'read')) return send({ error: 'forbidden' }, 403);   // P20
-      const entry = recordings.get(keyOf(p, n));
-      const src = `/recordings/${encodeURIComponent(p)}/${encodeURIComponent(n)}`;
+      const parts = recordings.get(keyOf(p, n)) ?? [];
+      const part = url.searchParams.get('part');
+      const named = part !== null && /^[1-9]\d*$/.test(part);   // ?part=N plays that part, as on the bytes route
+      const entry = named ? parts[Number(part) - 1] : parts[parts.length - 1];
+      const src = `/recordings/${encodeURIComponent(p)}/${encodeURIComponent(n)}${named ? `?part=${part}` : ''}`;
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', ...CORS });
       return res.end(recordingPlayerPage(p, n, src, entry?.format));
     }
     // GET /recordings/{p}/{n} — serve the assembled recording.v1 master (the disk
     // ADAPTER's read side; the all-in-one path's equivalent of meeting-api's file serve).
+    // A meeting recorded in several sessions has one master per session: the newest is served,
+    // ?part=N (1 = oldest) serves any one, and X-Recording-Parts says how many there are.
     const rec = url.pathname.match(/^\/recordings\/([^/]+)\/([^/]+)/);
     if (req.method === 'GET' && rec) {
       const p = decodeURIComponent(rec[1]), n = decodeURIComponent(rec[2]);
       if (!canAccess(subjectOf(req), keyOf(p, n), 'read')) return send({ error: 'forbidden' }, 403);   // P20
-      const entry = recordings.get(keyOf(p, n));
+      const parts = recordings.get(keyOf(p, n)) ?? [];
+      const part = url.searchParams.has('part') ? Number(url.searchParams.get('part')) : parts.length;
+      const entry = Number.isInteger(part) && part >= 1 ? parts[part - 1] : undefined;
       if (!entry || !existsSync(entry.path)) return send({ error: 'no recording', platform: p, native_meeting_id: n }, 404);
       const body = readFileSync(entry.path);
-      res.writeHead(200, { 'Content-Type': REC_CONTENT_TYPE[entry.format] || 'application/octet-stream', 'Content-Length': body.length, ...CORS });
+      res.writeHead(200, { 'Content-Type': REC_CONTENT_TYPE[entry.format] || 'application/octet-stream', 'Content-Length': body.length, 'X-Recording-Parts': String(parts.length), ...CORS });
       return res.end(body);
     }
     send({ error: 'not found', path: url.pathname }, 404);
