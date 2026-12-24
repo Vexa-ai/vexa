@@ -43,6 +43,11 @@ def _flows_base() -> str:
     return (os.getenv("VEXA_FLOWS_API_URL") or "").rstrip("/")
 
 
+def events_api_configured() -> bool:
+    """Whether this deployment names an events API to publish to."""
+    return bool(_flows_base())
+
+
 def _flows_key() -> str:
     return (os.getenv("VEXA_FLOWS_API_KEY") or "").strip()
 
@@ -82,11 +87,9 @@ async def publish(event_type: str, source_event_id: str, refs: dict,
             r = await client.post(f"{base}/events", content=body, headers=headers)
         return 200 <= r.status_code < 300
     except Exception:  # noqa: BLE001 — see the module docstring: a publish is not a dependency
-        # SWALLOWED, NOT SILENT. The old shape returned False from a bare `except` and left no
-        # trace anywhere, so a flows address that had been wrong since a deploy looked exactly like
-        # a deployment with no flows domain. DEBUG, not warning: this fires per meeting lifecycle
-        # transition, and a deployment that has flows down does not need one line per meeting at
-        # warning level to be told so twice.
+        # Swallowed, not silent: the trace goes to debug here and the caller reads the False. The
+        # lifecycle callback writes the one warning per meeting start or end that did not land
+        # (`events_api_publish_failed`), so this line stays at debug and the warning is not doubled.
         log.debug("flows publish %s did not land (base=%s)", event_type, base, exc_info=True)
         return False
 
