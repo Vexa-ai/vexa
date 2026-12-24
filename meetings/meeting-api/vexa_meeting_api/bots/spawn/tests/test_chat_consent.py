@@ -131,6 +131,7 @@ def test_post_bots_forwards_chat_consent(monkeypatch):
     assert r.status_code == 201, r.text
     inv = json.loads(runtime.specs[0]["env"]["BOT_CONFIG"])
     assert inv["chatNotice"] == NOTICE and inv["chatStopWords"] == WORDS and inv["chatNoticeFirst"] is True
+    assert repo._meetings[r.json()["id"]]["data"]["chat_notice_first"] is True
 
 
 def test_post_bots_without_chat_consent_sends_neither(monkeypatch):
@@ -142,6 +143,7 @@ def test_post_bots_without_chat_consent_sends_neither(monkeypatch):
     assert r.status_code == 201, r.text
     inv = json.loads(runtime.specs[0]["env"]["BOT_CONFIG"])
     assert "chatNotice" not in inv and "chatStopWords" not in inv
+    assert "chat_notice_first" not in repo._meetings[r.json()["id"]]["data"]
 
 
 def test_post_bots_bad_chat_consent_is_422_and_spawns_nothing(monkeypatch):
@@ -151,3 +153,16 @@ def test_post_bots_bad_chat_consent_is_422_and_spawns_nothing(monkeypatch):
         "platform": "google_meet", "native_meeting_id": "abc-defg-hij", "chat_stop_words": "stop"})
     assert r.status_code == 422
     assert runtime.specs == []
+
+
+async def test_a_continued_run_says_again_whether_the_notice_came_first():
+    from vexa_meeting_api.bots.spawn import request_bot
+
+    repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
+    start = dict(user_id=USER, platform="google_meet", native_meeting_id="abc-defg-hij", redis_url="r",
+                 token_secret=SECRET, meeting_api_url="http://meeting-api:8080", chat_notice=NOTICE)
+    first = await request_bot(repo, runtime, chat_notice_first=True, **start)
+    assert first["data"]["chat_notice_first"] is True
+    repo.set_status(first["id"], "completed")
+    again = await request_bot(repo, runtime, continue_meeting=True, **start)
+    assert again["id"] == first["id"] and not again["data"].get("chat_notice_first")

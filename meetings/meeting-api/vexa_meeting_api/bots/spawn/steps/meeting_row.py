@@ -68,6 +68,8 @@ def new_row(ask: SpawnRequest, facts: RunFacts, constructed_url: Optional[str]) 
         data["workspace_id"] = ask.workspace_id
     if ask.voice_agent_enabled:      # the speak route's consent gate reads it; an unarmed row has no field
         data["voice_agent_enabled"] = True
+    if ask.chat_notice_first:        # who asked for it, countable before a release that does not know it is put back
+        data["chat_notice_first"] = True
     if facts.chat_unavailable:
         data["chat_unavailable"] = facts.chat_unavailable
     if ask.room_principal:
@@ -119,6 +121,7 @@ def continued_row(ask: SpawnRequest, facts: RunFacts, reused: dict) -> dict:
         "leave_times": recorded_leave_times(ask),
         "max_bot_time": _longest(ask),
         "leave_times_held": facts.leave_times_held,
+        "chat_notice_first": ask.chat_notice_first or None,
         "chat_unavailable": facts.chat_unavailable,
         "bot_hot": facts.hot_record,
         "bot_hot_ran": None,
