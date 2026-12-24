@@ -61,6 +61,7 @@ import { StatusHistory } from "@/components/meetings/status-history";
 import { cn, parseUTCTimestamp } from "@/lib/utils";
 import { vexaAPI } from "@/lib/api";
 import { withBasePath } from "@/lib/base-path";
+import { audioDownloads } from "@/lib/audio-download";
 import { toast } from "sonner";
 import { LanguagePicker } from "@/components/language-picker";
 import { WHISPER_LANGUAGE_CODES, getLanguageDisplayName } from "@/lib/languages";
@@ -1136,21 +1137,20 @@ export default function MeetingDetailPage() {
                     <ClipboardCopy className="h-4 w-4 mr-2" />
                     Copy to clipboard
                   </DropdownMenuItem>
-                  {hasRecordingAudio && (
+                  {audioDownloads(recordingFragments, String(currentMeeting?.data?.name || currentMeeting?.data?.title || "recording")).map((item) => (
                     <DropdownMenuItem
+                      key={item.href}
                       onClick={() => {
-                        if (recordingFragments.length > 0) {
-                          const link = document.createElement("a");
-                          link.href = recordingFragments[0].src;
-                          link.download = `${currentMeeting?.data?.name || currentMeeting?.data?.title || "recording"}.webm`;
-                          link.click();
-                        }
+                        const link = document.createElement("a");
+                        link.href = item.href;
+                        link.download = item.filename;
+                        link.click();
                       }}
                     >
                       <Download className="h-4 w-4 mr-2" />
-                      Download audio
+                      {item.label}
                     </DropdownMenuItem>
-                  )}
+                  ))}
                 </DropdownMenuContent>
               </DropdownMenu>
               <DocsLink href="/docs/cookbook/share-transcript-url" />
@@ -1458,21 +1458,20 @@ export default function MeetingDetailPage() {
                       <ClipboardCopy className="h-4 w-4 mr-2" />
                       Copy to clipboard
                     </DropdownMenuItem>
-                    {hasRecordingAudio && (
+                    {audioDownloads(recordingFragments, String(currentMeeting?.data?.name || currentMeeting?.data?.title || "recording")).map((item) => (
                       <DropdownMenuItem
+                        key={item.href}
                         onClick={() => {
-                          if (recordingFragments.length > 0) {
-                            const link = document.createElement("a");
-                            link.href = recordingFragments[0].src;
-                            link.download = `${currentMeeting?.data?.name || currentMeeting?.data?.title || "recording"}.webm`;
-                            link.click();
-                          }
+                          const link = document.createElement("a");
+                          link.href = item.href;
+                          link.download = item.filename;
+                          link.click();
                         }}
                       >
                         <Download className="h-4 w-4 mr-2" />
-                        Download audio
+                        {item.label}
                       </DropdownMenuItem>
-                    )}
+                    ))}
                 </DropdownMenuContent>
               </DropdownMenu>
               <DocsLink href="/docs/cookbook/share-transcript-url" />
