@@ -781,8 +781,8 @@ Go on only when the copy ends with `VERIFIED`. If it stops, nothing is lost: it 
 ([more about the copy](/upgrade-from-minio#copy-the-old-recordings)). Then:
 
 ```bash
-grep -E '^DB_PASSWORD=(postgres)?[[:space:]]*$' "$E" && \
-  make -C meetings/shared/deploy/compose rotate-db-password                    # only with the old password: gives the database a new one
+# gives the database a new password, unless your old .env had one of your own
+grep '^DB_PASSWORD=' "$B/env" | grep -qvE '=(postgres)?[[:space:]]*$' || make -C meetings/shared/deploy/compose rotate-db-password
 make up
 make -C meetings/shared/deploy/compose signin-link EMAIL=you@example.com
 ```
@@ -831,8 +831,9 @@ You can go back to the version you came from. Do it with no meeting running.
 | Database | The earlier version runs on it. 1.0 only adds to it: `api_tokens.token_hash` and its index. After you run `python -m admin_api.erase_key_values --apply`, which is your choice, there is no way back. |
 | PostgreSQL in Compose | 1.0 runs 17.12, the versions before it 17.11 or older. They run on the same data. Restore only the dump you made before the upgrade: one made after going back may hold a line (`pg_attver`) that 17.11 refuses. To make new dumps, keep the 17.12 image. |
 | Meetings and recordings made on 1.0 | Stay in the same tables and storage. Reading them with the earlier version has not been tried. |
-| Workspaces, chats, flows, CRM | As you left them, if you kept their volumes and tables. |
-| Passwords and keys | Keep the present ones. Do not put old published defaults back. |
+| Recordings, back to a version with MinIO | The old ones are in its volume, untouched. Those made on 1.0 are only in the new storage: that version does not play them. |
+| Workspaces, chats, flows, CRM | As you left them, if you kept their volumes and tables. On Lite put the workspaces back from your copy, as below. |
+| Passwords and keys | Keep the present ones. Do not put old published defaults back, but where 0.13.1 and earlier leave no choice, as below. |
 
 ```bash
 # Docker Compose
@@ -847,6 +848,7 @@ make up
 git checkout <your earlier tag>
 sed -i.bak 's/^IMAGE_TAG=.*/IMAGE_TAG=<your earlier tag>/' .env && rm .env.bak
 make lite
+docker cp - vexa-lite:/ < "$B/agent-workspaces.tar"                                        # your workspaces, back in the new container
 
 # Helm: the earlier chart with your earlier values and the present passwords
 git checkout <your earlier tag>
@@ -858,10 +860,25 @@ kubectl -n vexa rollout resume deploy/<release>-vexa-gateway
 ```
 
 The gateway goes back last. The bundled transcription service goes back the way it came: stop it in `meetings/transcription/deploy`,
-move its `.env` to `deploy/transcription`, and start it there.
+move its `.env` to `deploy/transcription`, and start it there with `docker compose up -d --build`.
+
+**Back to 0.13.1 or earlier**, before the start:
+
+- **Compose:** in `.env` set `MINIO_ENDPOINT=minio:9000`, and `MINIO_ACCESS_KEY` and `MINIO_SECRET_KEY` to the values of the lines
+  `LEGACY_MINIO_ACCESS_KEY` and `LEGACY_MINIO_SECRET_KEY`, if they are there. Keep the new `DB_PASSWORD`.
+- **Lite:** 0.12 and 0.13.1 always connect with the password `postgres`, so the database must have it again. It is reachable only inside Docker's network:
+
+  ```bash
+  docker exec vexa-lite-postgres psql -U postgres -c "ALTER USER postgres PASSWORD 'postgres'"
+  ```
+
+- **Helm:** the earlier chart falls back to its published password and key. Give it the present ones: `--set database.password=…` and
+  `--set secrets.adminApiToken=…`.
+
 On Helm, do not use `helm rollback` alone if you changed a password: it brings back the old Secret, not the old password in the database.
 
-If the database itself is damaged, restore the copy you made before the upgrade into an empty database:
+If the database itself is damaged, restore the copy you made before the upgrade into an empty database. What was written since is then lost, so
+make a dump of the damaged one first if it still answers:
 
 ```bash
 docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml exec -T postgres psql -U postgres vexa < "$B/vexa.sql"
@@ -873,4 +890,4 @@ If the recordings are damaged, stop the storage container, put the copy into its
 docker run --rm -v vexa-v012_storage-data:/data -v "$B":/in:ro debian:stable-slim tar --xattrs -xzf /in/storage-data.tgz -C /data
 ```
 
-When the earlier version works again, delete the folder of backups.
+When the earlier version works again and your workspaces and recordings are there, delete the folder of backups.
