@@ -28,7 +28,11 @@
 //        RELEASE_PREV_TAG=vA.B.C  — override the baseline explicitly (escape hatch; logged loudly)
 
 import { execSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+// Compared by real path, so a run through a symlinked checkout still runs the script.
+const IS_MAIN = Boolean(process.argv[1]) && realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1]);
 
 // A release compare carries every file patch, so the payload scales with the batch, not with
 // what these scripts read from it. v0.12.18...v0.12.22 returned 1.51 MB and blew execSync's 1 MB
@@ -37,7 +41,7 @@ const MAX_GH_BYTES = 256 * 1024 * 1024;
 
 const REPO = process.env.GITHUB_REPOSITORY;
 const VERSION = process.env.RELEASE_VERSION;
-if (!REPO || !VERSION) { console.error("release-witness-script: RELEASE_VERSION + GITHUB_REPOSITORY required"); process.exit(2); }
+if (IS_MAIN && (!REPO || !VERSION)) { console.error("release-witness-script: RELEASE_VERSION + GITHUB_REPOSITORY required"); process.exit(2); }
 
 const ROOT = execSync("git rev-parse --show-toplevel", { encoding: "utf8" }).trim();
 const hasReceipt = (tag) => existsSync(`${ROOT}/shared/docs/releases/${tag}/witness.json`);
@@ -81,7 +85,7 @@ const PLATFORM = [
   [/modules\/join\/src\/msteams\//, "ms-teams"], [/modules\/join\/src\/jitsi\//, "jitsi"],
   [/modules\/join\/src\/googlemeet\//, "google-meet"], [/modules\/join\/src\/zoom\//, "zoom"],
 ];
-function classify(files) {
+export function classify(files) {
   const paths = files.map((f) => f.filename);
   const evidence = paths.filter((p) => /(^|\/)(test_[^/]+\.py|[^/]+\.test\.ts)$|(^|\/)tests?\//.test(p));
   // gate/seal signals count as named evidence too (a gate IS the standing proof).
@@ -98,9 +102,8 @@ function classify(files) {
   for (const [re, name] of PLATFORM) if (paths.some((p) => re.test(p))) { platform = name; break; }
 
   // user-visible signals
-  const botBehavior = nonTest.some((p) => /modules\/join\/src\/|meetings\/bot\/src\//.test(p));
+  const botBehavior = nonTest.some((p) => /^meetings\/bot\/|^meetings\/clients\/(dashboard|extension|transcript-rendering)\/|^meetings\/desktop\//.test(p));
   const recordings = nonTest.some((p) => /recordings\//.test(p));
-  const terminalUi = nonTest.some((p) => /^clients\/terminal\//.test(p));
   const docs = nonTest.some((p) => /^shared\/docs\//.test(p));
   // ci-governance: touches ONLY tooling/gates/workflows/seals (no runtime source)
   const onlyCi = nonTest.length > 0 && nonTest.every((p) => /^shared\/checks\/|^\.github\/|\.seal\.json$|\/checks\/seals\/|^package\.json$|^meetings\/shared\/deploy\/db-budget\.json$/.test(p));
@@ -108,7 +111,7 @@ function classify(files) {
   const bootConfig = nonTest.some((p) => /config_preflight\.py$|config\.v1\.json$/.test(p));
 
   let visibility;
-  if (botBehavior || recordings || terminalUi) visibility = "user-visible";
+  if (botBehavior || recordings) visibility = "user-visible";
   else if (bootConfig) visibility = "user-visible";        // operator observes the fail-closed boot
   else if (onlyCi) visibility = "ci-governance";
   else if (docs && nonTest.every((p) => /^shared\/docs\//.test(p))) visibility = "docs";
@@ -117,6 +120,9 @@ function classify(files) {
   return { visibility, platform, evidence: [...new Set(evidence)] };
 }
 
+if (IS_MAIN) main();
+
+function main() {
 const prev = prevTag();
 if (!prev) { console.error(`::error ::no prior release tag < ${VERSION}; cannot bound the batch`); process.exit(1); }
 const prs = batchPRs(prev);
@@ -163,3 +169,4 @@ console.error(`release-witness-script — ${values.length} value(s) from ${prev}
   `${values.filter((v) => v.witnessed === false).length} user-visible (walk live), ` +
   `${values.filter((v) => v.witnessed === "by-proxy").length} by-proxy.`);
 console.log(JSON.stringify(receipt, null, 2));
+}
