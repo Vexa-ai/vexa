@@ -30,8 +30,9 @@ PLATFORM_POLICY_MARKERS = (
     "unusual traffic",
     "teams_anonymous_join_refused",
 )
-#: The meeting asks for something the caller's launch did not give (a Zoom passcode): no host decided that.
-USER_ACTION_MARKERS = ("passcode_required",)
+#: The meeting asks for something the caller's launch did not give (a Zoom passcode), or does not take what it gave
+#: (a Jitsi room password): no host decided that.
+USER_ACTION_MARKERS = ("passcode_required", "password_wrong")
 #: The bot could not read the platform's state at all: the host never got the chance to decline.
 ADMISSION_FLOW_FAULT_MARKERS = (
     "no meeting indicators found",

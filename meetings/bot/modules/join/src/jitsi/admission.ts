@@ -214,6 +214,10 @@ export async function waitForJitsiMeetingAdmission(
       log("[Jitsi] Password dialog appeared during admission wait — submitted passcode");
       continue; // re-check admission promptly after the submit
     }
+    if (pwResult === "wrong") {
+      // The same passcode can never open the room, so this ends the join for good rather than in a retry.
+      throw new AdmissionError("denial", "[Jitsi] password_wrong: the room did not take the password the bot was given");
+    }
 
     // Track unknown state (neither admitted, nor lobby, nor terminal)
     const inLobbyNow = await isInLobby(page);

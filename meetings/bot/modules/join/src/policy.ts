@@ -119,7 +119,8 @@ export interface JitsiJoinPolicy {
   guestEntryTimeoutMs: number;
   /** How long the pre-join name field may take to appear. */
   prejoinTimeoutMs: number;
-  /** How long to look for the room-password prompt right after the join; the admission wait looks on. */
+  /** How long to look for the room-password prompt right after the join; the admission wait looks on. Also how long
+   *  the prompt may stay up after the password was submitted before the room counts as refusing it (password_wrong). */
   passwordPromptTimeoutMs: number;
   /** How often the page is read while the bot waits to be let in. */
   admissionPollMs: number;

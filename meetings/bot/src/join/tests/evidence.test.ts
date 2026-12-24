@@ -249,6 +249,13 @@ check(
   });
   check('its evidence block says the caller\'s, not the host\'s', block?.attribution === 'user_action', JSON.stringify(block));
 }
+check(
+  'a Jitsi room that does not take the password the launch gave is the caller\'s, not the host declining',
+  attributeJoinFailure(
+    'awaiting_admission_rejected',
+    '[Jitsi] password_wrong: the room did not take the password the bot was given',
+  ) === 'user_action',
+);
 {
   // Teams showed its own "Connection failed" a few seconds into the waiting room.
   const block = buildJoinEvidence('error', 'awaiting_admission', {
