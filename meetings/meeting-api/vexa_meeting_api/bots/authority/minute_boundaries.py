@@ -145,15 +145,16 @@ async def _ask(
     *,
     live: bool,
 ) -> Optional[ServiceAuthorityDecision]:
-    """The decision on one minute. Without a trustworthy one a running session is denied, unless the
-    authority is only unreachable and the deployment keeps its bots through that: then None, and the
-    session is not asked about again in this sweep. An ended session always gets None."""
+    """The decision on one minute. Without a trustworthy one a running session in enforce mode is
+    denied, unless the authority is only unreachable and the deployment keeps its bots through that.
+    Otherwise None: the minute is booked as debt and the session is not asked about again in this
+    sweep. An ended session, and any session in observe mode, gets None."""
     try:
         decision = await authority.decide(request)
     except ServiceAuthorityUnavailable as exc:
         done.faults += 1                 # one per meeting and sweep, not one per minute
         reached = not isinstance(exc, ServiceAuthorityUnreachable)
-        if live and (reached or not authority.continue_when_unavailable):
+        if live and authority.mode == "enforce" and (reached or not authority.continue_when_unavailable):
             return ServiceAuthorityDecision.unavailable(request, observed_at)
         done.unreachable = 0 if reached else done.unreachable + 1
         return None
