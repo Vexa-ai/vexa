@@ -392,6 +392,8 @@ def create_app(
                                                meeting_stopper=stop_router.stop_meeting,
                                                meeting_deleted=_announce_deleted)
     _deferred_delete.append(collector_router.complete_deferred_delete)
+    # The retry of a delete that the meeting's end did not finish (boot/loops_transcript.deferred_deletes).
+    app.state.complete_left_deferred = collector_router.complete_left_deferred
     app.include_router(collector_router)
 
     # --- account delete: identity has this service erase what it stores for the person, first ---

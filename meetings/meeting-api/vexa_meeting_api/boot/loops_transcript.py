@@ -26,6 +26,7 @@ UPLOAD_DEADLINE_INTERVAL_S = 60
 #: How long past its deadline an upload is left alone: a job finishing on another replica's clock is
 #: not raced.
 UPLOAD_DEADLINE_SLACK = timedelta(minutes=10)
+DEFERRED_DELETES_INTERVAL_S = 60
 
 
 def segment_consumer(parts: BootParts) -> Optional[Pass]:
@@ -99,6 +100,19 @@ def upload_deadline(parts: BootParts) -> Optional[Pass]:
             await publish_user_meeting_status(
                 parts.redis, user_id=row["user_id"], meeting_id=row["id"], native_id=row["native_meeting_id"],
                 status="failed", when=row["end_time"], log_event=log_event)
+
+    return one_pass
+
+
+def deferred_deletes(parts: BootParts) -> Optional[Pass]:
+    """Finish a delete asked for while a meeting's bot ran, when the try at the meeting's end failed or no
+    bot reported the end."""
+    finish = getattr(parts.app.state, "complete_left_deferred", None)
+    if finish is None or not hasattr(parts.transcript_store, "deferred_deletes_left"):
+        return None
+
+    async def one_pass() -> None:
+        await finish()
 
     return one_pass
 

@@ -49,6 +49,8 @@ LOOPS: tuple[Loop, ...] = (
     Loop("db-writer", loops_transcript.db_writer, lambda s: s.db_writer_interval, heartbeat=True),
     Loop("upload-deadline", loops_transcript.upload_deadline, lambda s: loops_transcript.UPLOAD_DEADLINE_INTERVAL_S,
          failed="upload deadline sweep failed"),
+    Loop("deferred-deletes", loops_transcript.deferred_deletes,
+         lambda s: loops_transcript.DEFERRED_DELETES_INTERVAL_S, failed="deferred delete retry failed"),
     Loop("gap-words", loops_transcript.gap_words, lambda s: s.gap_words_interval,
          failed="gap words tick failed"),
     Loop("ensure-fts-index", loops_transcript.ensure_fts_index, None,

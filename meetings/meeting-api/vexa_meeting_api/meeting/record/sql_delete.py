@@ -149,6 +149,30 @@ class SqlMeetingDeletion:
             )).scalars().first()
             return bool(isinstance(data, dict) and data.get(DELETE_WHEN_ENDED_FIELD))
 
+    async def deferred_deletes_left(self) -> "list[tuple[int, int]]":
+        from sqlalchemy import select
+
+        from vexa_meeting_api.outputs.transcripts.models import Meeting
+        from sqlalchemy import func, or_, text
+
+        from vexa_meeting_api.outputs.transcripts.ports import (
+            DEFERRED_DELETE_SETTLE_S, DEFERRED_DELETES_READ, DELETE_WHEN_ENDED_FIELD,
+        )
+
+        # Both key tests are served by the `data` GIN index. The clock is the database's, which writes
+        # updated_at.
+        settled = func.now() - text(f"interval '{int(DEFERRED_DELETE_SETTLE_S)} seconds'")
+        async with self._session_factory() as db:
+            rows = (await db.execute(
+                select(Meeting.user_id, Meeting.id)
+                .where(Meeting.data.has_key(DELETE_WHEN_ENDED_FIELD),
+                       ~Meeting.data.contains({ARTIFACT_DELETION_FIELD: {"state": "completed"}}),
+                       Meeting.status.in_(("completed", "failed")),
+                       or_(Meeting.updated_at.is_(None), Meeting.updated_at < settled))
+                .order_by(Meeting.id).limit(DEFERRED_DELETES_READ)
+            )).all()
+        return [(r.user_id, r.id) for r in rows]
+
     async def finalize_completed_artifact_deletion(self, user_id, meeting_id, *, account=False) -> "Optional[bool]":
         from datetime import datetime, timezone
 

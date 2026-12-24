@@ -43,6 +43,7 @@ class MeetingDeletion:
         self.fixture_object_deleter = fixture_object_deleter
         self.meeting_stopper = meeting_stopper
         self.meeting_deleted = meeting_deleted
+        self._failed_before: set = set()      # deletions the last pass of the retry could not finish
 
     async def _delete_when_ended(self, user_id: int, meeting_id: int) -> Optional[dict]:
         """The bot is still running or finishing: ask it to leave and record the deletion, which
@@ -169,3 +170,26 @@ class MeetingDeletion:
         if not await self.store.delete_when_ended_requested(user_id, meeting_id):
             return None
         return await self.delete(user_id, meeting_id, may_defer=False)
+
+    async def complete_left_deferred(self) -> int:
+        """Retry every deletion asked for while a bot ran whose meeting has ended and is not deleted yet:
+        the try at the end failed, or the meeting ended with no bot to report it (a stop ended the row).
+        At most ``DEFERRED_DELETES_PER_PASS`` are tried; those that failed in the pass before go after the
+        rest, so deletions that keep failing never hold up the others. Returns how many finished."""
+        from vexa_meeting_api.outputs.transcripts.ports import DEFERRED_DELETES_PER_PASS
+
+        left = await self.store.deferred_deletes_left()
+        line = [m for m in left if m not in self._failed_before] + [m for m in left if m in self._failed_before]
+        done, failed = 0, set()
+        for user_id, meeting_id in line[:DEFERRED_DELETES_PER_PASS]:
+            try:
+                await self.complete_deferred(user_id, meeting_id)
+                done += 1
+            except Exception as e:  # noqa: BLE001 — a later pass tries it again
+                failed.add((user_id, meeting_id))
+                self.log_event("meeting_delete_on_end_retry_failed", audience="system", level="warning",
+                               span="meetings.artifacts.delete", user_id=user_id, meeting_id=str(meeting_id),
+                               fields={"error_type": type(e).__name__})
+        untried = set(line[DEFERRED_DELETES_PER_PASS:])
+        self._failed_before = failed | (self._failed_before & untried)
+        return done
