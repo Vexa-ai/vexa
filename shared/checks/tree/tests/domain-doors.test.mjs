@@ -7,7 +7,8 @@
 // the tip is green.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -183,6 +184,30 @@ test("an edit ABOVE a door does not stale its allowlist entry (the #1473 shape)"
       assert.equal(checkDomainDoors(gone).stale.length, 1, "the list still cannot rot");
     } finally { rmSync(gone, { recursive: true, force: true }); }
   } finally { rmSync(before, { recursive: true, force: true }); rmSync(after, { recursive: true, force: true }); }
+});
+
+test("the command line names a stale entry by its file and door, and exits 1, also run through a symlinked path", () => {
+  const root = fixture({
+    "shared/checks/settings/domain-doors.allow.json": JSON.stringify({
+      contract: "domain-doors.allow.v1", dated: "2026-09-03",
+      entries: [{ path: "meetings/identity/vexa_identity/steps.py", door: "MEETING_API_URL", line: 3,
+                  from: "identity", to: "meetings", ruling: "a ruling long enough to name what closes it" }],
+    }),
+    [CONTRACT_PATH]: CONTRACT,
+    "meetings/identity/vexa_identity/steps.py": "import os\n",
+  });
+  try {
+    mkdirSync(join(root, "shared/checks/tree"), { recursive: true });
+    for (const f of ["domain-doors.mjs", "service-layouts.mjs"])
+      copyFileSync(join(REPO, "shared/checks/tree", f), join(root, "shared/checks/tree", f));
+    symlinkSync(root, `${root}-link`);
+    for (const at of [root, `${root}-link`]) {
+      const r = spawnSync(process.execPath, [join(at, "shared/checks/tree/domain-doors.mjs")], { cwd: at, encoding: "utf8" });
+      assert.equal(r.status, 1, at);
+      assert.match(r.stdout, /STALE allowlist entry meetings\/identity\/vexa_identity\/steps\.py \(MEETING_API_URL\)/);
+      assert.doesNotMatch(r.stdout, /undefined/);
+    }
+  } finally { rmSync(`${root}-link`, { force: true }); rmSync(root, { recursive: true, force: true }); }
 });
 
 test("the edge forwards only through a declared route binding", () => {
