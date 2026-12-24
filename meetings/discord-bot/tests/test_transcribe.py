@@ -53,6 +53,42 @@ async def test_a_refused_connection_is_tried_again_and_a_timeout_is_not():
     assert len(calls) == 1
 
 
+@pytest.mark.parametrize("status, headers, pauses", [
+    (429, {"retry-after": "3"}, [3.0]), (429, {}, [2.0]), (503, {"retry-after": "Wed, 21 Oct 2026 07:28:00 GMT"}, [2.0]),
+    (500, {}, [2.0]),
+])
+async def test_a_busy_service_is_asked_again(status, headers, pauses):
+    calls, slept = [], []
+
+    def handler(req):
+        calls.append(req)
+        return httpx.Response(200, json={"text": "ok"}) if len(calls) > 1 else httpx.Response(status, headers=headers)
+
+    async def sleep(s):
+        slept.append(s)
+
+    assert await transcribe(b"", url="http://stt", client=_client(handler), sleep=sleep) == "ok"
+    assert slept == pauses
+
+
+@pytest.mark.parametrize("status, headers, calls_made", [
+    (503, {}, 3), (429, {"retry-after": "10"}, 2), (429, {"retry-after": "3600"}, 1), (429, {"retry-after": "nan"}, 3),
+    (401, {}, 1), (404, {}, 1),
+])
+async def test_it_gives_up_before_it_holds_the_next_utterance_long(status, headers, calls_made):
+    calls, slept, logs = [], [], []
+
+    def handler(req):
+        calls.append(req)
+        return httpx.Response(status, headers=headers)
+
+    async def sleep(s):
+        slept.append(s)
+
+    assert await transcribe(b"", url="http://stt", client=_client(handler), sleep=sleep, log=logs.append) is None
+    assert len(calls) == calls_made and sum(slept) <= 15 and f"HTTP {status}" in logs[-1]
+
+
 @pytest.mark.parametrize("addresses", [["10.0.0.5"], ["169.254.169.254"], ["127.0.0.1"], ["::ffff:10.0.0.5"],
                                        ["64:ff9b::a00:5"], ["64:ff9b:1::a00:5"], ["2002:a00:5::1"],
                                        ["93.184.216.34", "10.0.0.5"], []])

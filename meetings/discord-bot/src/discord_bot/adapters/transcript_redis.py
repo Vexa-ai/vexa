@@ -66,6 +66,17 @@ class TranscriptSink:
                 "segments": [segment],
             }
         )
-        await self._client.xadd(TRANSCRIPTION_STREAM, {"payload": payload, **entry_auth(self._token, payload)})
+        await self._add(payload)
         msg = json.dumps({"type": "transcript", "meeting": {"id": self._meeting_id}, "segment": segment})
         await self._client.publish(self._channel, msg)
+
+    async def not_supported(self, action: str, act_id: Any = None) -> None:
+        """The answer to a command this bot cannot carry out, on the same signed stream. A chat send that
+        carried an ``id`` is told as that send's outcome."""
+        body = ({"type": "chat_send_result", "id": act_id, "posted": False, "reason": "unsupported_platform"}
+                if action == "chat_send" and isinstance(act_id, str) and act_id
+                else {"type": "act_result", "action": action, "outcome": "not_supported"})
+        await self._add(json.dumps({**body, "meeting_id": self._meeting_id}))
+
+    async def _add(self, payload: str) -> None:
+        await self._client.xadd(TRANSCRIPTION_STREAM, {"payload": payload, **entry_auth(self._token, payload)})

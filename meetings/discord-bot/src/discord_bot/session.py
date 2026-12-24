@@ -24,6 +24,11 @@ TranscribeFn = Callable[[bytes, Optional[str]], Awaitable[Optional[str]]]
 NameForFn = Callable[[int], Awaitable[str]]
 
 
+#: The acts.v1 commands this bot cannot carry out.
+CANNOT = frozenset({"speak", "speak_audio", "chat_send", "chat_read", "screen_show", "screen_stop",
+                    "avatar_set", "avatar_reset"})
+
+
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
@@ -196,16 +201,20 @@ class MeetingSession:
     # ---- acts.v1 ------------------------------------------------------------------------------
 
     async def handle_act(self, act: dict) -> None:
-        """Core control acts.v1 promises to always honor. Voice-agent commands (speak/chat/screen/
-        avatar) need ``voiceAgentEnabled`` + TTS/avatar infra this platform lane does not implement
-        yet; they parse (contract-valid) but are deliberately no-ops here.
-        """
+        """Leave, and the transcription language. A command that needs a voice, a chat or a screen this bot
+        does not have is answered as not supported."""
         action = act.get("action")
         if action == "leave":
             self.request_stop("stopped")
         elif action == "reconfigure":
             if "language" in act:
                 self._language = act["language"]
+        elif action in CANNOT:
+            print(f"[discord-bot] act_not_supported action={action}", flush=True)
+            try:
+                await self._transcript.not_supported(action, act.get("id"))
+            except Exception as e:  # noqa: BLE001 — an answer lost is no reason to leave the call
+                print(f"[discord-bot] act_result not reported: {type(e).__name__}", flush=True)
 
     def on_stop_requested(self, callback: Callable[[], None]) -> None:
         self._on_stop_requested = callback

@@ -2,6 +2,8 @@
 lifecycle.v1 transitions, transcript.v1 segment emission (silence-gap → transcribe → publish),
 acts.v1 handling, and leave-on-empty-channel (left_alone)."""
 
+import pytest
+
 from discord_bot.contracts import conforms_lifecycle_event, conforms_transcript_segment
 from discord_bot.session import MeetingSession
 
@@ -30,9 +32,13 @@ class FakeLifecycle:
 class FakeTranscript:
     def __init__(self):
         self.segments: list[dict] = []
+        self.refused: list[tuple] = []
 
     async def publish(self, segment):
         self.segments.append(segment)
+
+    async def not_supported(self, action, act_id=None):
+        self.refused.append((action, act_id))
 
 
 def _session(*, invocation=None, transcribe_text="hello", clock=None, **kwargs) -> tuple[MeetingSession, FakeLifecycle, FakeTranscript]:
@@ -202,9 +208,31 @@ async def test_reconfigure_act_updates_language():
     assert transcript.segments[0]["language"] == "fr"
 
 
+@pytest.mark.parametrize("act", [
+    {"action": "speak", "text": "hi"}, {"action": "speak_audio", "audioBase64": "AA=="}, {"action": "chat_send", "text": "hi"},
+    {"action": "chat_send", "text": "hi", "id": "r1"}, {"action": "chat_read"}, {"action": "screen_stop"},
+    {"action": "avatar_reset"},
+])
+async def test_a_command_this_bot_cannot_carry_out_is_answered(act):
+    session, _, transcript = _session()
+    await session.handle_act(act)
+    assert transcript.refused == [(act["action"], act.get("id"))] and session.stopping is False
+
+
+async def test_an_answer_that_is_lost_does_not_end_the_call():
+    session, _, transcript = _session()
+
+    async def lost(action, act_id=None):
+        raise ConnectionError("redis")
+    transcript.not_supported = lost
+    await session.handle_act({"action": "speak", "text": "hi"})
+    assert session.stopping is False
+
+
 async def test_unrelated_act_is_a_harmless_no_op():
-    session, _, _ = _session()
+    session, _, transcript = _session()
     await session.handle_act({"action": "speak_stop"})
+    assert transcript.refused == []
     assert session.stopping is False
 
 
