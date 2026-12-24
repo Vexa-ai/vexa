@@ -40,10 +40,9 @@ async function proxyRequest(
   const { path } = await params;
   const pathString = path.join("/");
 
-  // /meetings list: primary source is GET /bots (meeting-api DB — all statuses).
-  // Fallback to /bots/status (running containers only) if /bots fails.
+  // /meetings list: GET /bots (meeting-api DB — all statuses). When it cannot answer, the page is
+  // told so: no other source holds the person's meetings.
   if (pathString === "meetings" && method === "GET") {
-    // Try GET /bots first — returns all meetings from DB (active + completed)
     try {
       const searchParams = request.nextUrl.searchParams;
       const qs = new URLSearchParams();
@@ -62,37 +61,21 @@ async function proxyRequest(
         return NextResponse.json({ meetings: data.meetings || [], has_more: data.has_more ?? false });
       }
       if (botsResp.status === 401) return signInEnded(cookieStore);
-    } catch (e) {
-      console.error("[proxy] GET /bots failed, falling back to /bots/status:", e);
-    }
-
-    // Fallback: running containers only (no history)
-    const meetings: Array<Record<string, unknown>> = [];
-    try {
-      const statusResp = await fetch(`${VEXA_API_URL}/bots/status`, {
-        headers: { "X-API-Key": userToken },
-      });
-      if (statusResp.ok) {
-        const data = await statusResp.json();
-        for (const b of data.running_bots || []) {
-          if (!b.platform || !b.native_meeting_id) continue;
-          const id = b.meeting_id_from_name || b.container_name;
-          meetings.push({
-            id: parseInt(id) || 0,
-            platform: b.platform,
-            native_meeting_id: b.native_meeting_id,
-            status: b.meeting_status || "active",
-            start_time: b.start_time || b.created_at,
-            end_time: null,
-            data: b.data || {},
-            created_at: b.created_at,
-          });
-        }
+      // A refusal (402 when a subscription is needed) reaches the page as it is.
+      if (botsResp.status < 500) {
+        return NextResponse.json(await botsResp.json().catch(() => ({})), {
+          status: botsResp.status,
+          headers: { "Cache-Control": "no-store" },
+        });
       }
+      console.error(`[proxy] GET /bots answered ${botsResp.status}`);
     } catch (e) {
-      console.error("[proxy] /bots/status failed:", e);
+      console.error("[proxy] GET /bots failed:", e);
     }
-    return NextResponse.json({ meetings });
+    return NextResponse.json(
+      { error: "Your meetings could not be loaded: the meeting service is unavailable (503). Please try again." },
+      { status: 503, headers: { "Cache-Control": "no-store" } }
+    );
   }
 
   // Everything else: proxy through api-gateway (handles /transcripts, /recordings, /bots, etc.)

@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { calendarAPI, type CalendarConnection, type CalendarSyncStamp } from "@/lib/calendar-api";
-import { groupMeetingsByCalendar, isUpcomingAutoJoin, meetingParticipantCount, waitsForLink } from "@/lib/calendar-view";
+import { groupMeetingsByCalendar, isUpcomingAutoJoin, meetingParticipantCount, plannedMeetingsOrNone, waitsForLink } from "@/lib/calendar-view";
 import { vexaAPI } from "@/lib/api";
 import type { Meeting } from "@/types/vexa";
 
@@ -44,7 +44,8 @@ export default function CalendarPage() {
     try {
       const [items, scheduled] = await Promise.all([
         calendarAPI.list(),
-        vexaAPI.getMeetings({ status: "scheduled", limit: 100 }),
+        plannedMeetingsOrNone(vexaAPI.getMeetings({ status: "scheduled", limit: 100 }), (error) =>
+          toast.error("Could not load planned meetings", { description: error.message })),
       ]);
       setCalendars(items);
       setCalendarBotNames(Object.fromEntries(items.map((calendar) => [calendar.id, calendar.bot_name || "Vexa"])));
