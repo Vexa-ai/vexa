@@ -35,7 +35,8 @@ denied decision carries none.
 
 An allowed admission may carry an optional `minutes_left`: how many whole minutes of this service the
 account may still use, shared by all its running services. The consumer passes it to the caller that
-started the service (`data.minutes_left` in the answer to `POST /bots`), keeps it nowhere and never acts
+started the service (`data.minutes_left` in the answer to `POST /bots`; not to a room
+whose bot another account pays for, and in no webhook), keeps it nowhere and never acts
 on it. It is absent when nothing limits the service; a malformed value is dropped, and a denied decision
 carries none (`golden/Decision.allow-minutes.json`).
 

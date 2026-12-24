@@ -12,7 +12,8 @@ async def started_response(repo: MeetingRepo, ask: SpawnRequest, row: dict, *, c
                            minutes_left: Optional[int] = None) -> dict:
     """The meeting whose bot was started, with every session that ran on it. ``data.minutes_left`` is there
     when the service authority stated it: the minutes the account may still use, shared by all its running
-    bots. It is true at the start only, so it is answered here and kept nowhere."""
+    bots. It is true at the start only, so it is answered here and kept nowhere. A room's bot is paid for by
+    somebody else than who asked, and the payer's money is not told to the room."""
     sessions = await repo.list_sessions(meeting_id=row["id"])
     log_event(
         "bot_join_requested", audience="user", span="bots.create",
@@ -24,7 +25,7 @@ async def started_response(repo: MeetingRepo, ask: SpawnRequest, row: dict, *, c
         },
     )
     response = meeting_response(row, sessions=sessions)
-    if minutes_left is not None:
+    if minutes_left is not None and ask.room_principal is None:
         response["data"]["minutes_left"] = minutes_left
     return response
 

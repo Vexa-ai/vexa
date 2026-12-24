@@ -18,6 +18,8 @@ INTERNAL_DATA_KEYS = frozenset({
     "bot_container_id", "container_name",
     # An internal rating input: a receiver gets the `service_provenance` made at the meeting's end.
     "transcription_provider",
+    # The account's money, answered to who started the bot: a notice made from that answer drops it.
+    "minutes_left",
     # For readers that ask the API.
     "transcript_gaps",
     # When a stop was first asked for, and the bot's last write after it: read by the sweeps only.

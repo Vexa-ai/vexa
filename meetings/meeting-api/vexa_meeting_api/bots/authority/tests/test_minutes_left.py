@@ -10,6 +10,7 @@ from doubles.pytest_fixtures import _repo_root
 from vexa_meeting_api.bots.authority import ServiceAuthorityDecision, ServiceAuthorityRequest
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
 from vexa_meeting_api.bots.spawn.request_bot import request_bot
+from vexa_meeting_api.events.webhooks.envelope import clean_meeting_data
 
 GOLDEN = _repo_root() / "meetings" / "shared" / "contracts" / "service-authority.v1" / "golden"
 BODY = json.loads((GOLDEN / "Decision.allow-minutes.json").read_text())
@@ -68,7 +69,7 @@ class _Authority:
         )
 
 
-async def _start(minutes_left):
+async def _start(minutes_left, **asked):
     repo = InMemoryMeetingRepo()
     answer = await request_bot(
         repo,
@@ -80,6 +81,7 @@ async def _start(minutes_left):
         transcribe_enabled=False,
         recording_enabled=False,
         token_secret="fixture-token-secret",
+        **asked,
     )
     return repo._meetings[answer["id"]]["data"], answer["data"]
 
@@ -97,3 +99,15 @@ async def test_the_answer_to_a_start_says_them_and_the_row_does_not_keep_them(mi
 async def test_nothing_is_said_when_the_authority_states_none():
     _stored, answered = await _start(None)
     assert "minutes_left" not in answered
+
+
+@pytest.mark.asyncio
+async def test_a_room_is_not_told_the_minutes_of_the_account_that_pays():
+    _stored, answered = await _start(48, room_principal={"principal": "7", "principal_workspace": "w1"})
+    assert "minutes_left" not in answered
+
+
+@pytest.mark.asyncio
+async def test_no_webhook_carries_them():
+    _stored, answered = await _start(48)
+    assert "minutes_left" not in clean_meeting_data(answered)
