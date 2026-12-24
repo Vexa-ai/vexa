@@ -410,6 +410,44 @@ class InMemoryTranscriptStore(InMemoryShares, InMemoryMeetings):
     async def fail_transcription_run(self, meeting_id, run_id, reason) -> None:
         self._finish_transcription_run(meeting_id, run_id, state="failed", reason=reason)
 
+    async def meetings_with_gaps(self, ended_after, now, *, most=20) -> list:
+        from vexa_meeting_api.outputs.transcripts import gap_fill
+
+        return [{"id": mid, "user_id": m["user_id"]} for mid, m in self._meetings.items()
+                if gap_fill.wanted(m["status"], m.get("data") or {}, now)][:most]
+
+    async def start_gap_fill(self, meeting_id, now, *, lease_sec) -> Optional[dict]:
+        from vexa_meeting_api.outputs.transcripts import gap_fill
+        from vexa_meeting_api.outputs.transcripts.db_writer import segments_hash_key
+
+        if self._redis is not None and await self._redis.hlen(segments_hash_key(meeting_id)):
+            return None
+        m = self._meetings.get(int(meeting_id))
+        data = gap_fill.begun(m["status"], dict(m["data"]), now, lease_sec) if m else None
+        if data is None:
+            return None
+        m["data"] = data
+        return {"run_id": data["gap_fill"]["run"]["id"], "gaps": data["transcript_gaps"], "fill": data["gap_fill"]}
+
+    async def fail_gap_fill(self, meeting_id, run_id) -> None:
+        from vexa_meeting_api.outputs.transcripts import gap_fill
+
+        m = self._meetings.get(int(meeting_id))
+        data = gap_fill.failed(m["status"], dict(m["data"]), run_id) if m else None
+        if data is not None:
+            m["data"] = data
+
+    async def save_gap_fill(self, meeting_id, run_id, fill, *, rows, gaps, heard_in) -> bool:
+        from vexa_meeting_api.outputs.transcripts import gap_fill
+
+        m = self._meetings.get(int(meeting_id))
+        data = gap_fill.filled(m["status"], dict(m["data"]), run_id, fill, gaps, heard_in) if m else None
+        if data is None:
+            return False
+        m["segments"].update({r["segment_id"]: dict(r) for r in rows})
+        m["data"] = data
+        return True
+
     async def fail_upload(self, meeting_id, fault):
         from datetime import datetime, timezone
 

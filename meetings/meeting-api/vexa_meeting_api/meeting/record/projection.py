@@ -151,6 +151,8 @@ OPT_IN_KEYS = frozenset({
     # Captured audio the bot never transcribed: the lifecycle receiver persists the
     # bot's report here; the transcript routes render it on request (``outputs.transcripts.gaps``).
     "transcript_gaps",
+    # How far the words of such audio were taken from the recording (``outputs.transcripts.gap_fill``).
+    "gap_fill",
     # When a stop was asked for and when the stopping bot last wrote: read by the sweeps (``bots.spawn.ports``).
     "stop_requested_at", "bot_wrote_at",
     # A runtime workload still to be deleted (``bots.spawn.ports``).

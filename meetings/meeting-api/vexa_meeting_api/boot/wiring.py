@@ -85,13 +85,14 @@ def build_production_app(settings: Optional[Settings] = None):
         lag_alarm=settings.loops.pipeline_lag_alarm,
         pending_alarm=settings.loops.pipeline_pending_alarm)
 
+    recording_repo = SqlAlchemyRecordingRepo(session_factory)
     app = create_app(
         transcript_store=transcript_store,
         redis=segment_bus,
         meeting_repo=meeting_repo,
         runtime=runtime,
         service_authority=authority,
-        recording_repo=SqlAlchemyRecordingRepo(session_factory),
+        recording_repo=recording_repo,
         storage=storage,
         token_secret=creds.token_secret,
         command_publisher=redis,    # the Redis client is the command publisher: it has publish()
@@ -120,8 +121,8 @@ def build_production_app(settings: Optional[Settings] = None):
     attach_background_loops(BootParts(
         settings=settings, app=app, watch=watch, redis=redis,
         transcript_store=transcript_store, segment_bus=segment_bus, session_factory=session_factory,
-        meeting_repo=meeting_repo, runtime=runtime, storage=storage, service_authority=authority,
-        system_webhook_sink=system_webhook_sink, bot_accounts=bot_accounts, bot_redis=bot_redis,
+        meeting_repo=meeting_repo, runtime=runtime, storage=storage, recording_repo=recording_repo,
+        service_authority=authority, system_webhook_sink=system_webhook_sink, bot_accounts=bot_accounts, bot_redis=bot_redis,
         act_results=act_results,
     ))
     return app
