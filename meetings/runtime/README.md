@@ -33,7 +33,10 @@ Beside that it keeps scheduled jobs: an HTTP call that waits until it is due and
    removes the backend's resources. `workload/limits.py` stops a workload that has been idle or alive longer than its
    spec or its profile allows, checked every five seconds. No route reports activity yet, so an idle limit counts from
    the start. With `RUNTIME_STOPPED_RETENTION_SEC` set, finished meeting bots are removed after that time.
-7. After a restart, `adopt` records again the workloads still found on Docker or Kubernetes.
+7. After a restart, `adopt` records again the workloads still found on Docker or Kubernetes. The profile, the
+   `callbackUrl`, the limits and the start come from a record that each workload carries (the container label or Pod
+   annotation `runtime.launch`, with no env in it), so its events and its limits go on. While two runtimes serve during
+   a rolling update, both may report the same end.
 8. **Scheduler** is separate from workloads: `POST /schedule` stores a job, a ticker fires each due job's HTTP
    request, retries with backoff, and arms a cron job again. It needs Redis; without it the schedule routes answer 503.
 

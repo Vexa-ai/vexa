@@ -326,6 +326,7 @@ class K8sBackend:
                     "workload_id": wid,
                     "name": meta.get("name", self._pname(wid)),
                     "running": running,
+                    "annotations": meta.get("annotations") or {},
                     "exit_code": exit_code,
                     "oom": oom,
                 })

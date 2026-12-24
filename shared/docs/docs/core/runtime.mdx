@@ -64,7 +64,8 @@ deliberate:
   downward API (`POD_NAMESPACE`). When that is not a valid DNS-1123 name of at most 63 characters, it is lowercased, reduced to `[a-z0-9-]`, cut, and suffixed
   with a 10-character hash of the id, so two ids never share a name. Ids that were already valid keep
 their names. The id itself rides the Pod's `runtime.workload_id` annotation, which a restarted runtime
-reads when it re-adopts its Pods. Pod phase drives the backend's exit check (`Pending`/`Running` → still
+reads when it re-adopts its Pods. The annotation `runtime.launch` holds the profile, the callback address, the limits and
+the start, so the restarted runtime goes on sending the workload's events and enforcing its limits. Pod phase drives the backend's exit check (`Pending`/`Running` → still
   running; `Succeeded` → exit 0; `Failed` → the container's terminated exit code), which the kernel turns
   into the terminal state `stopped` with reason `completed` (exit 0) or `failed` (nonzero).
 

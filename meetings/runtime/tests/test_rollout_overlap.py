@@ -6,8 +6,8 @@ Neither instance acts on a Pod on its own (no reaper, no watch): each acts only 
 so what can go wrong is what the two answer and send. Before the fix, B knew only the Pods it adopted
 at boot: a bot A spawned after that was a 404 on B (meeting-api's reconcile reads that as "untracked",
 and its DELETE could never confirm a teardown once A was gone), and a keep-alive create of it routed to
-B made a second record with the callbackUrl, so B re-sent `starting`/`running` and both instances sent
-the bot's exit. The kind run of the same scenario: ~/ci/l5-runtime-gate-1116/kind/rollout_overlap.py."""
+B made a second record, so B re-sent `starting`/`running`. Both instances report the bot's exit when a
+call makes them look: the receiver takes the same end twice. The kind run of the same scenario: ~/ci/l5-runtime-gate-1116/kind/rollout_overlap.py."""
 from __future__ import annotations
 
 from collections import Counter
@@ -62,20 +62,22 @@ def test_both_instances_serve_and_one_owner_acts_on_each_bot(cluster):
     # B answers for the bot A spawned after B booted: no 404.
     r = b.get("/workloads/mtg-late")
     assert r.status_code == 200 and r.json()["state"] == "running"
-    # meeting-api's keep-alive create lands on B: the same Pod, no second record with the callbackUrl.
+    # meeting-api's keep-alive create lands on B: the same Pod, and nothing is told again.
     before = len(posted)
     r = _spawn(b, "mtg-late")
     assert r.status_code == 201 and r.json()["state"] == "running"
     assert len(posted) == before, "the keep-alive on B re-sent lifecycle callbacks"
     assert cluster.pods["vexa-mtg-late"]["metadata"]["uid"] == uid["mtg-late"]
 
-    # The bot exits; meeting-api's polls reach A, then B.
+    # The bot exits; meeting-api's polls reach A, then B. Each tells the end once: B cannot know that A did,
+    # and finds the Pod gone, which it reports as an end too.
     _exit(cluster, "mtg-late", 5)
     assert a.get("/workloads/mtg-late").json()["state"] == "stopped"
     assert b.get("/workloads/mtg-late").json()["state"] == "stopped"
     exits = [e for e in posted if e["workloadId"] == "mtg-late" and e["state"] == "stopped"]
-    assert [(e["exitCode"], e["stopReason"]) for e in exits] == [(5, "failed")]
-    assert Counter((e["workloadId"], e["state"]) for e in posted).most_common(1)[0][1] == 1
+    assert len(exits) == 2 and (exits[0]["exitCode"], exits[0]["stopReason"]) == (5, "failed")
+    assert all(n == 1 for (_, state), n in Counter((e["workloadId"], e["state"]) for e in posted).items()
+               if state != "stopped")
 
     # A goes; B alone accounts for every bot, lists it, and can stop it. No live Pod was touched.
     assert cluster.pods["vexa-mtg-early"]["metadata"]["uid"] == uid["mtg-early"]

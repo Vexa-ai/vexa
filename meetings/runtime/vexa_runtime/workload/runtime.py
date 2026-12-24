@@ -15,6 +15,7 @@ the runtime may set, its mount set checked against the runtime's own workspace s
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Callable, Optional
 
@@ -28,6 +29,7 @@ from vexa_runtime.spec.env import StoreConfig, workload_env
 from vexa_runtime.spec.shapes import RuntimeEvent, RuntimeState, StopReason, WorkloadSpec, WorkloadStatus
 from vexa_runtime.workload.clock import Clock, SystemClock
 from vexa_runtime.workload.errors import QuotaExceeded, StartFailed
+from vexa_runtime.workload.launch_record import launch_annotation, read_launch
 from vexa_runtime.workload.states import exit_reason
 from vexa_runtime.workload.store import InMemoryStore, OwnerResolver, WorkloadRecord, WorkloadStore, default_owner
 
@@ -76,9 +78,9 @@ class Runtime:
         first: during a rollout two runtime instances serve at once (maxSurge 1), so a bot the old
         instance spawned after the new one booted, or a keep-alive create the Service routes to the
         other instance, is a Pod this process never saw. Adopting it here, instead of answering 404
-        or creating a second record over it, keeps one sender of its callbacks (the instance that
-        created it: an adopted record carries no callbackUrl), and leaves the new instance
-        accounting for it once the old one is gone."""
+        or creating a second record over it, leaves the new instance accounting for it once the old
+        one is gone. While both serve, both may report its end: a receiver of runtime events takes
+        the same end twice (`events.py`)."""
         record = self.store.get(workload_id)
         if record is None and self.adopt(workload_id):
             record = self.store.get(workload_id)
@@ -112,7 +114,9 @@ class Runtime:
 
         A still-running container re-registers as ``running``; an exited one as ``stopped`` with
         its real exit code (EVIDENCE the control plane's lifecycle decisions can act on). Records
-        a durable store kept only get their handle re-attached. Returns the number of records
+        a durable store kept only get their handle re-attached. The profile, the callback address,
+        the limits and the start come from the launch record the workload carries; its env does not
+        come back. No event is sent for what is found. Returns the number of records
         re-registered. Never raises — adoption must not block the boot.
 
         ``workload_id`` narrows it to that one workload (the lookup of an id this process holds no
@@ -133,10 +137,10 @@ class Runtime:
             self._handles.setdefault(wid, WorkloadHandle(id=wid, impl=name))
             if self.store.get(wid) is not None:
                 continue                       # durable store kept the record — handle was the gap
-            spec = WorkloadSpec(workloadId=wid, profile="adopted", env={})
+            spec, started_at = read_launch(wid, info.get("annotations"))
             status = WorkloadStatus(
                 workloadId=wid, profile=spec.profile,
-                state=RuntimeState.running, backend=self.backend.name,
+                state=RuntimeState.running, backend=self.backend.name, startedAt=started_at,
             )
             if not info.get("running"):
                 code = info.get("exit_code")
@@ -205,7 +209,8 @@ class Runtime:
             if shapes.is_test_room_class(spec.resourceClass):
                 placement["test_room"] = True
             self._handles[spec.workloadId] = self.backend.start(
-                spec.workloadId, runnable, effective_env, effective_resources, **placement,
+                spec.workloadId, replace(runnable, annotations=launch_annotation(spec, self._now())),
+                effective_env, effective_resources, **placement,
             )
         except Exception as exc:
             # Record the honest terminal state (persist + emit) FIRST — GET /workloads and the

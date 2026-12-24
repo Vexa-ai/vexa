@@ -51,6 +51,9 @@ class Runnable:
     command: Optional[list[str]] = None
     #: Labels the workload carries on its substrate.
     labels: Mapping[str, str] = field(default_factory=dict)
+    #: Texts a container workload carries on its substrate for the runtime to read back, of any shape:
+    #: Pod annotations, container labels. A process-backend child carries none.
+    annotations: Mapping[str, str] = field(default_factory=dict)
     #: The runtime setting naming the container network this workload joins. Unset, or empty in the
     #: runtime's environment ⇒ ``DOCKER_NETWORK``.
     network_env: Optional[str] = None
