@@ -1,0 +1,13 @@
+{
+  "name": "mock-bot",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "ajv": "^8.17.0",
+    "ajv-formats": "^3.0.1",
+    "redis": "^4.7.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.0"
+  }
+}

@@ -44,7 +44,7 @@ COPY meetings/shared/contracts ./meetings/shared/contracts
 COPY meetings/transcription ./meetings/transcription
 COPY shared/checks ./shared/checks
 RUN --mount=type=cache,id=pnpm-store-lite,target=/pnpm/store \
-    pnpm install --frozen-lockfile=false
+    pnpm install --frozen-lockfile
 # Build the page-side capture bricks first (browser bundles, not bot deps), then @vexa/bot + deps.
 RUN pnpm --filter "@vexa/capture-codec" --filter "@vexa/gmeet-capture" --filter "@vexa/mixed-capture-core" --filter "@vexa/record-chunker" --filter "@vexa/jitsi-capture" --filter "@vexa/telemost-capture" --filter "@vexa/teams-capture" --filter "@vexa/zoom-capture" run build
 RUN pnpm --filter "@vexa/bot..." run build

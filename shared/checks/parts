@@ -3,6 +3,7 @@
 gates          | fast | node shared/checks/gates.mjs fast --times
 sign-off       | fast | node shared/checks/release/dco-range.mjs {commits}
 secrets        | fast | node shared/checks/words/secret-scan.mjs --since {since}
+lock-files     | fast | node shared/checks/tree/lock-files.mjs
 changed-files  | fast | node shared/checks/tree/changed-files.mjs --since {since}
 checks-tests   | full | node --test shared/checks/**/*.test.mjs
 suites         | full | node shared/checks/gates.mjs all
