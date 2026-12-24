@@ -15,7 +15,6 @@ updates:
   - package-ecosystem: uv
     directories:
       - /brain/broker
-      - /deploy/dogfood/rehearse
       - /meetings/clients/mcp
       - /meetings/clients/python
       - /meetings/credential-broker
