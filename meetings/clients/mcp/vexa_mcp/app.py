@@ -146,8 +146,8 @@ two names. Feed one tool's output straight into the next.
 
 Signed-in bots: a meeting that admits only signed-in users needs a bot account. \
 bot_accounts_list shows the saved ones; pass a usable `id` as request_meeting_bot's `bot_account`. \
-To add or repair one, browser_session_open opens a live browser in which the PERSON signs in \
-themselves; never ask for or type a password.
+To add or repair one, the PERSON signs in themselves in a live browser: on the dashboard's "Bot accounts" \
+page, or through browser_session_open where your client shows that browser; never ask for or type a password.
 
 Make the data yours: annotate_meeting attaches a title and arbitrary metadata — a CRM id, a \
 ticket, tags, your own summary — to a meeting, DURING it or after it ended. Anything you put \

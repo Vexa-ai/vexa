@@ -592,8 +592,13 @@ def register(app: FastAPI, gateway: Gateway, get_api_key) -> None:
         `account_id` to sign it in again). The person types their own credentials in the live view;
         you never ask for, receive or type a password, and you never try to drive the sign-in.
 
+        Call it only when the client you run in shows the live view itself. Otherwise do not call
+        it: send the person to the "Bot accounts" page of the Vexa dashboard, which starts the
+        sign-in and shows the browser. A person has one open browser at a time, so a session
+        opened here and not shown would make the dashboard refuse theirs until it ends.
+
         The result carries `ui_action: "open_browser_session"` and the session fields
-        (`session_id`, `vnc_password`, `platform`, `view_path`, `ws_path`, `expires_at`): a Vexa
+        (`session_id`, `vnc_password`, `platform`, `view_path`, `ws_path`, `expires_at`): the
         client opens the live view from them. Tell the person a browser window has opened for them
         to sign in. When they are done the account is saved; call bot_accounts_list to see it, then
         pass its `id` as `bot_account` to request_meeting_bot.
