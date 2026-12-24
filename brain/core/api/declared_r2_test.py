@@ -4,8 +4,10 @@ only when the caller sent that id or the tool is vouched; every other step on it
 import os, sys, uuid
 sys.path.insert(0, os.path.dirname(__file__))
 from client import Checks
-import server, declared_call   # server is declared_call's parent module: it must be loaded
+import server
+import declared_call
 M = declared_call.M   # its parent, whose step_limits runs a declared tool's steps
+assert M.S is server   # the parent and server import each other: server comes first
 
 C = Checks()
 me, other = str(uuid.uuid4()), str(uuid.uuid4())
