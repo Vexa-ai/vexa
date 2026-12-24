@@ -8,12 +8,20 @@
 # show. This script is that missing check, runnable against the PUBLISHED
 # image on a clean host (the stranger's own path):
 #
+#   echo VEXA_MEETING_HOST_ALLOW=silent-meeting.test >> .env   # the stand-in's name, see below
 #   IMAGE_TAG=v0.12.0 make lite          # bring the stack up from the Hub image
 #   meetings/shared/deploy/lite/tests/live/concurrent-bots.sh # then prove N bots launch concurrently
 #
 # PASS = all N bots reach `joining` and their browsers stay alive through the
 # window, each on its OWN profile dir and its OWN X display (no bot can capture
 # another's screen), zero SingletonLock signatures.
+#
+# THE MEETINGS: a made-up Google Meet code no longer holds a bot, because the bot
+# reads that no such meeting exists and ends at once. So the bots go to a stand-in on
+# Lite's own network, a Jitsi host that takes each connection and never answers:
+# both browsers stay open on their way into the meeting for the whole window, and the
+# test needs no outside service. Lite lets a bot go to an inside host only when the
+# operator names it, hence VEXA_MEETING_HOST_ALLOW above.
 #
 # Posting the attestation (optional, from a checkout with `gh` authed):
 #   POST_STATUS=1 GIT_SHA=<released sha> meetings/shared/deploy/lite/tests/live/concurrent-bots.sh
@@ -29,6 +37,9 @@ APP="${APP_CONTAINER:-vexa-lite}"
 GATEWAY="${GATEWAY_URL:-http://localhost:8056}"
 POST_STATUS="${POST_STATUS:-0}"
 REPO="${REPO:-Vexa-ai/vexa}"
+
+MEETING_HOST="silent-meeting.test"     # .test is reserved: no such host exists outside
+STANDIN="$APP-silent-meeting"
 
 X() { docker exec "$APP" "$@"; }
 die() { echo "FAIL: $*"; post_status failure "$*"; exit 1; }
@@ -86,17 +97,29 @@ done
 # a user hits with the default transcribe_enabled=true is a product issue, #502/#504.)
 X bash -c 'rm -f /var/lib/vexa-runtime/logs/*.log 2>/dev/null; true'
 ids=()
-SPAWNED="$(mktemp -d)"; trap 'rm -rf "$SPAWNED"' EXIT
+SPAWNED="$(mktemp -d)"; trap 'rm -rf "$SPAWNED"; docker rm -f "$STANDIN" >/dev/null 2>&1' EXIT
+
+# ── the silent meeting host. It closes each connection after 25 s, which the bot answers with its next
+#    try (four in all), so a bot stays on its way in for well over the window and its checks. ──
+network=$(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{"\n"}}{{end}}' "$APP" | head -1)
+docker rm -f "$STANDIN" >/dev/null 2>&1
+docker run -d --rm --name "$STANDIN" --network "$network" --network-alias "$MEETING_HOST" --entrypoint python3 \
+  "$(docker inspect -f '{{.Image}}' "$APP")" -c '
+import socketserver, time
+class Silent(socketserver.BaseRequestHandler):
+    def handle(self): time.sleep(25)
+socketserver.ThreadingTCPServer.daemon_threads = True
+socketserver.ThreadingTCPServer(("", 443), Silent).serve_forever()' >/dev/null || die "could not start the silent meeting host"
 for i in $(seq 1 "$N_BOTS"); do
-  mid=$(printf 'aaa-smk%02d-bot' "$i")
+  mid=$(printf 'smoke%02d' "$i")
   curl -s -X POST "$GATEWAY/bots" -H "X-API-Key: $TOKEN" -H "Content-Type: application/json" \
-    -d "{\"platform\":\"google_meet\",\"native_meeting_id\":\"$mid\",\"bot_name\":\"Smoke-$i\",\"transcribe_enabled\":false}" -o /dev/null -w '%{http_code}' > "$SPAWNED/$mid" &
+    -d "{\"platform\":\"jitsi\",\"native_meeting_id\":\"$mid\",\"meeting_url\":\"https://$MEETING_HOST/$mid\",\"bot_name\":\"Smoke-$i\",\"transcribe_enabled\":false}" -o /dev/null -w '%{http_code}' > "$SPAWNED/$mid" &
   ids+=("$mid")
 done
 wait
 for mid in "${ids[@]}"; do
   code="$(cat "$SPAWNED/$mid")"
-  case "$code" in 2*) ;; *) die "POST /bots for $mid → ${code:-none}";; esac
+  case "$code" in 2*) ;; *) die "POST /bots for $mid → ${code:-none} (4xx: is VEXA_MEETING_HOST_ALLOW=$MEETING_HOST in Lite's .env?)";; esac
 done
 echo "launched $N_BOTS bots; observing ${WINDOW}s"
 sleep "$WINDOW"
@@ -139,7 +162,7 @@ echo "the live stream shows its owner every bot ✓"
 
 # ── stop them: the route a person stops a bot by ──
 for mid in "${ids[@]}"; do
-  code=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE "$GATEWAY/bots/google_meet/$mid" -H "X-API-Key: $TOKEN" || true)
+  code=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE "$GATEWAY/bots/jitsi/$mid" -H "X-API-Key: $TOKEN" || true)
   case "$code" in 2*) ;; *) die "DELETE /bots for $mid → ${code:-none}";; esac
 done
 

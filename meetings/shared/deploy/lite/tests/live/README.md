@@ -17,7 +17,8 @@ and `bot_displays.py` and `bot_browsers.py` by `concurrent-bots.sh`.
 - `concurrent-bots.sh` — the release smoke test and the **sole issuer** of the
   `release/vm-validated` commit status: ≥2 concurrent bots must reach `joining`
   on per-bot profile dirs with zero Chromium SingletonLock signatures (the #478
-  failure class fires at browser launch, so no meeting admission is needed), and,
+  failure class fires at browser launch, so no meeting admission is needed; the bots go to a stand-in
+  host that never answers, `silent-meeting.test`, which `VEXA_MEETING_HOST_ALLOW` in Lite's `.env` has to name), and,
   through `bot_displays.py` run inside while they are up, each on its own X display
   that no other bot can open or capture, and through `bot_browsers.py`, each browser
   sandboxed and holding none of the bot's environment, with user namespaces refused to
