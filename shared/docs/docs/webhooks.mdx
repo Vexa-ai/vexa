@@ -18,7 +18,7 @@ curl -X PUT "$API_BASE/user/webhook" \
 
 <ParamField body="webhook_url" type="string" required>Destination URL. Pass `""` to clear it — `null` is rejected with `422`. A URL naming a loopback, private, link-local or metadata address, or a host name only this deployment resolves, is refused with `422`.</ParamField>
 <ParamField body="webhook_secret" type="string">Shared secret used to sign each payload. Omit to leave the stored secret unchanged.</ParamField>
-<ParamField body="webhook_events" type="object">A map of event name to boolean, e.g. `{"meeting.completed": true}`. An array is rejected with `422`. Omit to leave the stored selection unchanged; when no selection is stored, the default events fire.</ParamField>
+<ParamField body="webhook_events" type="object">A map of event name to boolean, e.g. `{"meeting.completed": true}`. An array is rejected with `422`. Omit to leave the stored selection unchanged; with no selection stored, only `meeting.completed` is sent, and an event the stored map does not name follows that default.</ParamField>
 
 Every delivery passes the same outbound URL guard as calendar feeds: the
 address is checked where a connection to it lands, and the connection goes to the checked address.

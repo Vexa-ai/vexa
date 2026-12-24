@@ -118,7 +118,8 @@ you send `{"replace": true}` to [transcribe it again](/api/meetings#transcribe-a
 Speech-to-text was down or refused some sound for only a part of the meeting? Set `TRANSCRIPT_GAP_WORDS_INTERVAL_S` on
 the meeting API to a number of seconds, such as `300`. It then looks that often at the meetings of the last day, has only
 the missed stretches transcribed from the recording, and adds their words. It leaves out a meeting that was
-transcribed by a user's own speech service, and gives up on a meeting after four failed tries in a row. Off by default; experimental.
+transcribed by a user's own speech service, and gives up on a meeting after four failed tries in a row. Off by default; experimental. Compose and Helm do not pass it
+from `.env` or the chart's values: set it in meeting-api's own environment.
 
 ## Where it's stored
 

@@ -116,8 +116,8 @@ its bot, delete it or change who has access.
 owner routes (scopes `bot` · `tx`; ownership decides). `ws.v1` carries the `subscription_revoked` error code and its golden. The API reference is in
 [Meetings API › Share a meeting](/api/meetings#share-a-meeting).
 
-**Configuration.** None. The `/ws` re-check interval (15 s), the hourly email cap (30) and the 30-day limit
-on a grant's lifetime are constants in the gateway and in meeting-api.
+**Configuration.** The `/ws` re-check interval is the gateway's `WS_REAUTH_INTERVAL_SEC` (default 15 s, at most 300).
+The hourly email cap (30) and the 30-day limit on a grant's lifetime are constants in meeting-api.
 
 ## Why it complies
 
