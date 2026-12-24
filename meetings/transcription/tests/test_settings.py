@@ -106,3 +106,12 @@ def test_every_log_line_names_the_worker(worker):
     line = logging.Formatter(start.log_format(worker)).format(
         logging.LogRecord("vexa_transcription.app", logging.INFO, "", 0, "Received transcription request", (), None))
     assert line.endswith(f" - INFO - Worker {worker} - Received transcription request")
+
+
+@pytest.mark.parametrize("name", ["MAX_ACTIVE_REQUESTS", "MAX_CONCURRENT_TRANSCRIPTIONS", "MAX_QUEUE_SIZE",
+                                  "TRANSCRIPTION_TIMEOUT_S"])
+def test_a_load_setting_of_zero_stops_the_start(name):
+    """With any of them at 0 the worker refuses every request while its /health says it is well."""
+    with pytest.raises(ConfigError, match=f"{name} must be 1 or more"):
+        settings_of(**{name: "0"})
+    settings_of(**{name: "1"})

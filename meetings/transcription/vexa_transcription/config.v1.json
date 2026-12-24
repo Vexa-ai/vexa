@@ -198,6 +198,7 @@
   {
    "key": "MAX_ACTIVE_REQUESTS",
    "type": "integer",
+   "minimum": 1,
    "class": "defaulted",
    "default": "(20 on cuda, 2 elsewhere)",
    "description": "requests transcribed at once; unset: 20 on cuda, 2 elsewhere",
@@ -206,6 +207,7 @@
   {
    "key": "MAX_CONCURRENT_TRANSCRIPTIONS",
    "type": "integer",
+   "minimum": 1,
    "class": "defaulted",
    "default": "(the default of MAX_ACTIVE_REQUESTS)",
    "description": "the earlier name of MAX_ACTIVE_REQUESTS, read when that one is unset",
@@ -214,6 +216,7 @@
   {
    "key": "MAX_QUEUE_SIZE",
    "type": "integer",
+   "minimum": 1,
    "class": "defaulted",
    "default": "10",
    "description": "requests that may wait for a slot",
@@ -246,6 +249,7 @@
   {
    "key": "TRANSCRIPTION_TIMEOUT_S",
    "type": "number",
+   "minimum": 1,
    "former_values": {"inf": "inf"},
    "class": "defaulted",
    "default": "120.0",
