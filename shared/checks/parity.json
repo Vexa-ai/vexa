@@ -42,7 +42,7 @@
       "library": "vexa_shared.settings_check",
       "canonical": "meetings/shared/contracts/config.v1/preflight.py",
       "how_to_agree": "vendor the canonical file VERBATIM into the service package",
-      "why": "THE CONTROL CASE. Seven vendored copies, md5 628e79b499… on every one, no drift since the gate landed. It is listed here so the manifest states the whole rule rather than only its exceptions — and so the mechanism that works is described in the same place as the facts that need it. gate:config-contract check 2 enforces this independently; the duplication is deliberate and cheap.",
+      "why": "THE CONTROL CASE. One vendored copy, the credential broker's, byte-identical to the contract's file. brain/broker/vexa_broker/config_preflight.py is a copy that has diverged and is not a site: its files are sealed (brain/shared/checks/seals/broker.seal.json). It is listed here so the manifest states the whole rule rather than only its exceptions — and so the mechanism that works is described in the same place as the facts that need it. gate:config-contract check 2 enforces this independently; the duplication is deliberate and cheap.",
       "sites": [
         {
           "path": "meetings/shared/contracts/config.v1/preflight.py"
@@ -788,7 +788,12 @@
         {
           "path": "meetings/shared/library/vexa_shared/meeting_tables/index_texts.py",
           "pattern": "LISTED_FIRST_STATUSES = \\(([^)]*)\\)",
-          "note": "the same predicate; the indexes and the list query take its text from here"
+          "note": "the same predicate; the shared library's table declarations take the index text from here, while Identity's schema step writes it by hand and the list query builds its own from LIST_PIN_STATUSES"
+        },
+        {
+          "path": "meetings/meeting-api/vexa_meeting_api/meeting/record/projection.py",
+          "pattern": "LIST_PIN_STATUSES = frozenset\\(\\{([^}]*)\\}",
+          "note": "the list query's ORDER BY writes its pin from this set; its text must equal the index predicate's, or the list loses its index walk"
         }
       ],
       "answers": [
@@ -802,6 +807,7 @@
           "value": "active · awaiting_admission · joining · requested · scheduled · stopping",
           "sites": [
             "meetings/identity/vexa_identity/schema/models.py",
+            "meetings/meeting-api/vexa_meeting_api/meeting/record/projection.py",
             "meetings/shared/library/vexa_shared/meeting_tables/index_texts.py"
           ]
         }
