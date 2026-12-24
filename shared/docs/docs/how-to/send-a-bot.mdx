@@ -151,7 +151,7 @@ curl -X POST "$API_BASE/bots" \
 A URL that isn't a recognizable meeting link is refused with a `422` naming the missing
 `native_meeting_id`; if you supply both `platform` and `meeting_url` and they disagree, that's a
 `422` too. An explicit `native_meeting_id` always wins — the URL never overrides it. A passcode
-already in the URL's query also wins over a separate `passcode` field.
+already in the URL's query is used when you send no separate `passcode`; a separate `passcode` wins, except on a Teams `/meet/` link, where the URL's `p` stays.
 
 The passcode field is spelled **`passcode`**. `password`, `meeting_password` and the other
 near-misses are refused with a `422` naming the field to use — a passcode we cannot read is a
@@ -218,12 +218,12 @@ curl -H "X-API-Key: $API_KEY" \
 {
   "segments": [
     { "speaker": "Jane Liu", "text": "Let's lock the renewal pricing by July 1.",
-      "start": 12.4, "end": 15.1, "language": "en", "completed": true, "confidence": 0.93 }
+      "start": 12.4, "end": 15.1, "language": "en", "completed": true }
   ]
 }
 ```
 
-Each segment is diarized (who said what) with word-level timestamps. Live drafts arrive as
+Each segment is diarized (who said what), with its start and end time. Live drafts arrive as
 `completed: false` and are replaced by `completed: true` confirmations. For live, per-segment push instead
 of polling, subscribe over **WebSocket** — see the [Meetings API](/api/meetings#get-the-transcript).
 
@@ -249,7 +249,7 @@ The audio **recording** lands in your object storage — retrieve it via `GET /r
 
 ## Authenticated mode
 
-When `authenticated: true` is set in the request, the bot uses a persistent browser profile to join
+When the request names a `bot_account` (or the deployment sets `BOT_AUTHENTICATED` with a stored session), the bot uses a persistent browser profile to join
 the call as your Google account. If the profile is signed out (session expired, cookies cleared), the
 bot **refuses to join** with an `auth_session_missing` error — it never silently degrades to an anonymous
 join. Re-authenticate the browser profile and retry.
