@@ -353,7 +353,8 @@ async def _teardown(
     1. Stop the DAVE receive pipeline BEFORE the final drain: PCM keeps arriving via on_pcm until
        dave_client.stop() returns, so draining first leaves a window whose audio is never flushed.
     2. flush_all() then emit_completed(): the final lifecycle event must postdate the last segment. The
-       flush gets STOP_TRANSCRIBE_BUDGET_S at most, so a stalled speech service cannot hold back the end.
+       flush gets STOP_TRANSCRIBE_BUDGET_S at most, so a stalled speech service cannot hold back the end, and the
+       poll loops end before the end is reported, so a tick the budget cut short publishes nothing after it.
     3. Every redis USER dies before redis closes: the flush/alone poll loops AND the acts.v1
        pubsub listener (RedisPubSubClient's _listen task; missing it left the identical
        ConnectionError in the post-fix live-witness log). Each step is best-effort so a raising
@@ -363,6 +364,11 @@ async def _teardown(
         await _best_effort("dave_client.stop", dave_client.stop())
     if session is not None:
         await _best_effort("flush_all", asyncio.wait_for(session.flush_all(), STOP_TRANSCRIBE_BUDGET_S))
+    for task in background_tasks:
+        task.cancel()
+    if background_tasks:
+        await asyncio.gather(*background_tasks, return_exceptions=True)
+    if session is not None:
         if session.failure is not None:
             await _best_effort("emit_failed", session.emit_failed(failure_stage="active", reason=session.failure))
         else:
@@ -372,10 +378,6 @@ async def _teardown(
     await _best_effort("client.close", client.close())
     if connect_task is not None:
         connect_task.cancel()
-    for task in background_tasks:
-        task.cancel()
-    if background_tasks:
-        await asyncio.gather(*background_tasks, return_exceptions=True)
     if acts_client is not None:
         await _best_effort("acts listener close", acts_client.close())
     await _best_effort("redis close", redis_client.aclose())
@@ -387,6 +389,8 @@ async def _flush_loop(session: MeetingSession, stop_event: asyncio.Event) -> Non
             await asyncio.wait_for(stop_event.wait(), timeout=FLUSH_POLL_S)
         except asyncio.TimeoutError:
             pass
+        if stop_event.is_set():
+            return  # the final flush in _teardown takes what is left
         await session.flush_ready()
 
 

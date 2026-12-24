@@ -415,3 +415,123 @@ def test_the_speech_timeout_is_the_deployments_setting_as_for_the_browser_bot(ra
     from discord_bot.bot import _stt_timeout_s
 
     assert _stt_timeout_s({} if raw is None else {"BOT_STT_TIMEOUT_SEC": raw}) == seconds
+
+
+# ---- a stop while an utterance is being transcribed -----------------------------------------
+
+
+async def test_an_utterance_in_transcription_at_stop_is_published_once_before_completed(monkeypatch):
+    import discord_bot.bot as bot_mod
+    from discord_bot.audio import BYTES_PER_SEC
+    from discord_bot.session import MeetingSession
+
+    monkeypatch.setattr(bot_mod, "FLUSH_POLL_S", 0.01)
+    t = [0.0]
+    order = []
+    in_transcription = asyncio.Event()
+    answer = asyncio.Event()
+
+    class _Lifecycle:
+        async def emit(self, event):
+            order.append(event["status"])
+
+    class _Transcript:
+        async def publish(self, segment):
+            order.append(segment["speaker_key"])
+
+    async def slow_transcribe(wav, language):
+        in_transcription.set()
+        await answer.wait()
+        return "hello"
+
+    async def name_for(uid):
+        return f"user-{uid}"
+
+    session = MeetingSession(
+        invocation={"platform": "discord", "connectionId": "c-1"}, lifecycle=_Lifecycle(),
+        transcript=_Transcript(), transcribe=slow_transcribe, name_for=name_for, now=lambda: t[0],
+    )
+    stop_event = asyncio.Event()
+    loop_task = asyncio.create_task(bot_mod._flush_loop(session, stop_event))
+    session.on_pcm(1, b"\x00\x00" * (BYTES_PER_SEC // 2))
+    t[0] = 10.0
+    async with asyncio.timeout(2):
+        await in_transcription.wait()
+
+    session.request_stop("stopped")
+    stop_event.set()
+    asyncio.get_running_loop().call_later(0.1, answer.set)
+
+    class _Closer:
+        async def close(self):
+            pass
+
+        async def aclose(self):
+            pass
+
+    async with asyncio.timeout(3):
+        await bot_mod._teardown(
+            session=session, dave_client=None, voice_protocol=None, client=_Closer(),
+            connect_task=None, background_tasks=[loop_task], acts_client=None, redis_client=_Closer(),
+        )
+    assert order == ["discord:1", "completed"]
+
+
+async def test_an_utterance_answered_after_the_stop_budget_never_follows_completed(monkeypatch):
+    import discord_bot.bot as bot_mod
+    from discord_bot.audio import BYTES_PER_SEC
+    from discord_bot.session import MeetingSession
+
+    monkeypatch.setattr(bot_mod, "FLUSH_POLL_S", 0.01)
+    monkeypatch.setattr(bot_mod, "STOP_TRANSCRIBE_BUDGET_S", 0.1)
+    t = [0.0]
+    order = []
+    in_transcription = asyncio.Event()
+    answer = asyncio.Event()
+
+    class _Lifecycle:
+        async def emit(self, event):
+            order.append(event["status"])
+
+    class _Transcript:
+        async def publish(self, segment):
+            order.append(segment["speaker_key"])
+
+    async def slow_transcribe(wav, language):
+        in_transcription.set()
+        await answer.wait()
+        return "hello"
+
+    async def name_for(uid):
+        return f"user-{uid}"
+
+    session = MeetingSession(
+        invocation={"platform": "discord", "connectionId": "c-1"}, lifecycle=_Lifecycle(),
+        transcript=_Transcript(), transcribe=slow_transcribe, name_for=name_for, now=lambda: t[0],
+    )
+    stop_event = asyncio.Event()
+    loop_task = asyncio.create_task(bot_mod._flush_loop(session, stop_event))
+    session.on_pcm(1, b"\x00\x00" * (BYTES_PER_SEC // 2))
+    t[0] = 10.0
+    async with asyncio.timeout(2):
+        await in_transcription.wait()
+
+    session.request_stop("stopped")
+    stop_event.set()
+    asyncio.get_running_loop().call_later(0.3, answer.set)  # after the budget, while the bot disconnects
+
+    class _SlowClient:
+        async def close(self):
+            await asyncio.sleep(0.5)
+
+    class _Redis:
+        async def aclose(self):
+            pass
+
+    async with asyncio.timeout(3):
+        await bot_mod._teardown(
+            session=session, dave_client=None, voice_protocol=None, client=_SlowClient(),
+            connect_task=None, background_tasks=[loop_task], acts_client=None, redis_client=_Redis(),
+        )
+    await asyncio.sleep(0.4)
+    assert order == ["completed"]
