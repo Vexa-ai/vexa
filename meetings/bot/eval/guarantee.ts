@@ -138,8 +138,12 @@ const TILE_LAG_MS = platform === 'jitsi' ? 250 : 1000;
 const TILE_REPEAT_MS = 2000;
 /** A transport source is seen at the next poll, stamped with the time it was heard. */
 const SOURCE_POLL_MS = 100;
-/** A transport source counts as quiet only after this much silence, stamped when that is concluded. */
+/** A transport source counts as quiet only after this much silence, stamped at the poll that concludes it. */
 const SOURCE_QUIET_MS = 800;
+/** From the change in the voice to the stamp: the silence above and up to a poll and a half on top. */
+const sourceLagMs = (nth: number) => SOURCE_QUIET_MS + (nth * 67) % 152;
+/** `--late-marks true`: the start of a voice is stamped as late as its end. */
+const lateMarks = arg('late-marks') === 'true';
 
 /** When a voice is audible, with pauses shorter than `joinMs` closed. */
 const stretchesOf = (speaker: string, joinMs: number) => {
@@ -162,10 +166,13 @@ const sourceEvents = (speaker: string) => {
   const csrc = 1000 + chan(speaker);
   const say = (t: number, active: boolean, tMs: number) =>
     evs.push({ t, run: () => lane.recordTransportEvent?.({ csrc, active, tMs: T0 + tMs } as never) });
-  for (const { startMs, endMs } of stretchesOf(speaker, SOURCE_QUIET_MS)) {
-    say(startMs + SOURCE_POLL_MS, true, startMs);
-    say(endMs + SOURCE_QUIET_MS, false, endMs + SOURCE_QUIET_MS);
-  }
+  stretchesOf(speaker, SOURCE_QUIET_MS).forEach(({ startMs, endMs }, nth) => {
+    const onMs = lateMarks ? startMs + sourceLagMs(nth + 1) : startMs;
+    const offMs = endMs + sourceLagMs(nth);
+    if (onMs >= offMs) return;
+    say(onMs + SOURCE_POLL_MS, true, onMs);
+    say(offMs, false, offMs);
+  });
 };
 
 if (platform === 'teams' || platform === 'jitsi' || platform === 'voice_note') {
