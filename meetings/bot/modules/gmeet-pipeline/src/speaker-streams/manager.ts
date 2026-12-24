@@ -38,7 +38,8 @@ interface PendingRequest {
   superseded: boolean;
   /** Sent again beside a stalled request. A stream has at most one of these owed at a time. */
   duplicate?: boolean;
-  /** Under the level gates: sent only because a voice was heard in it (see `quietVoice`). */
+  /** Under the level gates, or a short stretch: sent only because a voice was heard in it (see
+   *  `quietVoice`, `minFinalAudioSec`). */
   quietVoiceOnly: boolean;
 }
 
@@ -85,9 +86,10 @@ interface SpeakerBuffer {
   /** Samples already confirmed and emitted — next submission starts here */
   confirmedSamples: number;
   lastTranscript: string;
-  /** The answer being handled now is to a request sent only for a quiet voice (see `quietVoice`)… */
+  /** The answer being handled now is to a request sent only because a voice was heard in it… */
   answerQuiet: boolean;
-  /** …and that request carried this many samples from `confirmedSamples`. */
+  /** …and that request carried this many samples from `confirmedSamples` (all of them when the answer
+   *  belongs to no recorded request). */
   answerSamples: number;
   confirmCount: number;
   /** Word-level prefix confirmation: words from previous Whisper submission */
@@ -202,10 +204,12 @@ export interface SpeakerStreamManagerConfig {
    *  hard cap, the window up to its quietest late frame is finalized from its own request and the
    *  audio after that cut stays buffered. Opt-in; default false keeps every other feeder's behaviour. */
   callbackStampedFrames?: boolean;
-  /** A stretch whose whole audio is shorter than this is not submitted as a final window (turn close,
-   *  idle, input-gap detach; the sub-second tail of a longer turn is always sent): STT
-   *  answers sub-second fragments with phrases like "Thank you." that the hallucination filter then
-   *  discards anyway. The skipped seconds are counted as `shortSec`, never silently. Default: 1 */
+  /** A stretch whose whole audio is shorter than this goes out as a final window (turn close, idle,
+   *  input-gap detach; the sub-second tail of a longer turn is always sent) only when it holds a quarter
+   *  second (or speechGateSec, if longer) of a voice, judged by pitch, and has no text yet. STT invents
+   *  phrases like "Thank you." for sub-second fragments, so its request is marked and its answer judged
+   *  as a quiet voice's is (`quietVoice`), whether or not that is on. The seconds not sent are counted
+   *  as `shortSec`, never silently. Default: 1 */
   minFinalAudioSec?: number;
   /** Bound on the unconfirmed audio one speaker may hold while its request is in flight (seconds).
    *  Slow STT never drops audio below it; past it new frames are dropped and logged loudly with the
@@ -289,7 +293,7 @@ export interface CoverageStats {
 
 type Outcome = 'transcribed' | 'no-speech' | 'short' | 'dropped' | 'moved';
 
-/** The least voice a quiet window must hold to be sent (see `quietVoice`). */
+/** The least voice a quiet window or a short stretch must hold to be sent (see `quietVoice`, `minFinalAudioSec`). */
 const QUIET_VOICE_SEC = Number((typeof process !== 'undefined' && process.env?.VEXA_QUIET_VOICE_SEC) || 0.25);
 
 /** Root-mean-square energy of a PCM window in [-1,1]; the near-silent oracle (#617). */
@@ -377,8 +381,8 @@ export class SpeakerStreamManager {
   /** Audio carried forward from a flushed short segment — prepended to the next feedAudio call */
   private carryForward: Float32Array[] = [];
 
-  /** Called when unconfirmed audio needs transcription. `quietVoiceOnly`: the level gates would have
-   *  held this final window back; only text with times and a good score may be taken from its answer. */
+  /** Called when unconfirmed audio needs transcription. `quietVoiceOnly`: the level gates or its length
+   *  would have held this final window back; only text with times and a good score may be taken from its answer. */
   onSegmentReady: ((speakerId: string, speakerName: string, audioBuffer: Float32Array, requestId: number, quietVoiceOnly: boolean) => void) | null = null;
 
   /** Called when a segment is confirmed and should be published. `quietVoiceOnly`: one segment of the
@@ -811,11 +815,12 @@ export class SpeakerStreamManager {
         if (confirmedSegCount > 0) {
           const baseWindowMs = buffer.windowStartMs;
           const baseSample = buffer.confirmedSamples;
-          // Whisper offsets count submitted samples; a callback-stamped buffer maps them through each
-          // frame's stamp, every other buffer through its gapless window.
+          const sentSec = buffer.answerSamples > 0 ? buffer.answerSamples / this.sampleRate : Infinity;
+          // Whisper offsets count submitted samples, and can run past the last one; a callback-stamped
+          // buffer maps them through each frame's stamp, every other buffer through its gapless window.
           const timeAtOffset = (sec: number): number => this.callbackStampedFrames
-            ? this.captureTimeAt(buffer, baseSample + Math.floor(sec * this.sampleRate))
-            : baseWindowMs + Math.floor(sec * 1000);
+            ? this.captureTimeAt(buffer, baseSample + Math.floor(Math.min(sec, sentSec) * this.sampleRate))
+            : baseWindowMs + Math.floor(Math.min(sec, sentSec) * 1000);
           for (let i = 0; i < confirmedSegCount; i++) {
             const seg = segments[i];
             buffer.windowStartMs = timeAtOffset(seg.start);
@@ -832,8 +837,9 @@ export class SpeakerStreamManager {
             buffer.lastConfirmedText = seg.text.trim();
           }
           const lastConfirmedSeg = segments[confirmedSegCount - 1];
+          const nextWindowMs = timeAtOffset(lastConfirmedSeg.end);
           this.advanceOffset(buffer, lastConfirmedSeg.end);
-          if (!this.callbackStampedFrames) buffer.windowStartMs = baseWindowMs + Math.floor(lastConfirmedSeg.end * 1000);
+          if (!this.callbackStampedFrames) buffer.windowStartMs = nextWindowMs;
           return true;
         }
       }
@@ -849,11 +855,12 @@ export class SpeakerStreamManager {
       buffer.lastTranscript = trimmed;
       buffer.confirmCount = 1;
     }
-    buffer.lastTranscriptEndSample = buffer.submittedEndSample;
+    buffer.lastTranscriptEndSample = buffer.submittedEndSample === undefined ? undefined
+      : buffer.confirmedSamples + buffer.answerSamples;
 
     if (buffer.confirmCount >= this.tuningOf(buffer).confirmThreshold) {
       // CONFIRMED — emit and advance offset to Whisper's segment boundary.
-      this.emitSegment(buffer, trimmed);
+      this.emitSegment(buffer, trimmed, this.answeredEnd(buffer, segmentEndSec));
       this.advanceOffset(buffer, segmentEndSec);
     } else if (this.onSegmentPending) {
       // Still forming — emit the whole draft as pending (no per-segment timing here).
@@ -1048,18 +1055,15 @@ export class SpeakerStreamManager {
     buffer.capCutSample = undefined;
   }
 
-  /** Submit the buffer's owned audio as its FINAL window. A window under `minFinalAudioSec` is not
-   *  sent (STT answers such fragments with filtered phrases); a silent one is not sent either. Both
-   *  finish the window and are counted, never silently lost. */
+  /** Submit the buffer's owned audio as its FINAL window. A stretch under `minFinalAudioSec` is sent
+   *  only for a voice heard in it (STT answers such fragments with filtered phrases); a silent window is
+   *  not sent. What is not sent finishes the window and is counted, never silently lost. */
   private async finalSubmit(buffer: SpeakerBuffer, why: string): Promise<void> {
     const held = this.unconfirmedSamples(buffer);
     if (held <= 0) { this.fullReset(buffer, 'moved'); return; }
-    // Only a stretch that is short AS A WHOLE is skipped: the sub-second tail of a longer turn (left
-    // after its confirmed prefix) is real speech with context and is always sent.
-    const stretch = buffer.absBase + buffer.totalSamples;
-    if (stretch / this.sampleRate < this.tuningOf(buffer).minFinalAudioSec) {
+    if (this.isShortStretch(buffer) && (this.hasText(buffer) || !this.hasVoice(this.windowAudio(buffer, buffer.totalSamples)))) {
       log(`[SpeakerStreams] [SHORT-SKIP] "${buffer.speakerName}" ${(held / this.sampleRate).toFixed(1)}s final window (${why}) ` +
-          `under ${this.tuningOf(buffer).minFinalAudioSec}s — not submitting (sub-second fragments only produce filtered phrases)`);
+          `under ${this.tuningOf(buffer).minFinalAudioSec}s — not submitting (${this.hasText(buffer) ? 'it has text already' : 'no voice in it'})`);
       if (buffer.lastTranscript) this.emitSegment(buffer, buffer.lastTranscript);
       this.finalizePendingDraft(buffer);
       this.fullReset(buffer, buffer.lastTranscript ? 'transcribed' : 'short');
@@ -1071,6 +1075,21 @@ export class SpeakerStreamManager {
       this.finalizePendingDraft(buffer);
       this.fullReset(buffer, buffer.lastTranscript ? 'transcribed' : 'no-speech');
     }
+  }
+
+  /** Whether the stretch is short AS A WHOLE: the sub-second tail of a longer turn (left after its
+   *  confirmed prefix) is real speech with context and is sent as any other window. */
+  private isShortStretch(buffer: SpeakerBuffer): boolean {
+    return (buffer.absBase + buffer.totalSamples) / this.sampleRate < this.tuningOf(buffer).minFinalAudioSec;
+  }
+
+  private hasText(buffer: SpeakerBuffer): boolean {
+    return !!(buffer.lastTranscript || buffer.pendingDraftText);
+  }
+
+  /** Does this window hold enough of a voice, judged by pitch and not by loudness? */
+  private hasVoice(pcm: Float32Array): boolean {
+    return voicedSeconds(pcm, this.sampleRate, this.silenceRmsThreshold) >= Math.max(QUIET_VOICE_SEC, this.speechGateSec);
   }
 
   /** Move the live buffer's audio into a detached stretch that finishes on its own, and continue the
@@ -1284,6 +1303,7 @@ export class SpeakerStreamManager {
       if (requestId !== undefined) return 'stale';   // superseded by a reset, then forgotten
       // Nothing recorded (a caller driving the manager by hand): the generation guard alone.
       buffer.answerQuiet = false;
+      buffer.answerSamples = this.unconfirmedSamples(buffer);
       this.syncInFlight(buffer);
       const submitGen = buffer.submitGeneration;
       return submitGen !== undefined && submitGen < buffer.generation ? 'stale' : 'ok';
@@ -1470,18 +1490,9 @@ export class SpeakerStreamManager {
     }
   }
 
-  /**
-   * Submit only the UNCONFIRMED portion of the buffer to Whisper.
-   * Audio before confirmedSamples has already been transcribed and emitted.
-   * Near-silent windows (RMS < silenceRmsThreshold) are NOT submitted (#617) — silence yields
-   * hallucinated boilerplate, so it never reaches Whisper.
-   */
-  private async submitBuffer(buffer: SpeakerBuffer, endSample?: number): Promise<boolean> {
-    const end = Math.min(endSample ?? buffer.totalSamples, buffer.totalSamples);
+  /** The unconfirmed audio up to buffered sample `end`, in one piece. */
+  private windowAudio(buffer: SpeakerBuffer, end: number): Float32Array {
     const unconfirmed = end - buffer.confirmedSamples;
-    if (unconfirmed <= 0 || !this.onSegmentReady) return false;
-
-    // Build audio from confirmedSamples up to `end` (the whole buffer unless a cut is given)
     const combined = new Float32Array(unconfirmed);
     let dstOffset = 0;
     let samplesToSkip = buffer.confirmedSamples;
@@ -1498,6 +1509,22 @@ export class SpeakerStreamManager {
       combined.set(chunk.subarray(start, start + toCopy), dstOffset);
       dstOffset += toCopy;
     }
+    return combined;
+  }
+
+  /**
+   * Submit only the UNCONFIRMED portion of the buffer to Whisper.
+   * Audio before confirmedSamples has already been transcribed and emitted.
+   * Near-silent windows (RMS < silenceRmsThreshold) are NOT submitted (#617) — silence yields
+   * hallucinated boilerplate, so it never reaches Whisper.
+   */
+  private async submitBuffer(buffer: SpeakerBuffer, endSample?: number): Promise<boolean> {
+    const end = Math.min(endSample ?? buffer.totalSamples, buffer.totalSamples);
+    const unconfirmed = end - buffer.confirmedSamples;
+    if (unconfirmed <= 0 || !this.onSegmentReady) return false;
+
+    // Build audio from confirmedSamples up to `end` (the whole buffer unless a cut is given)
+    const combined = this.windowAudio(buffer, end);
 
     // #617: near-silent guard. faster-whisper emits "YouTube-outro" boilerplate on silence
     // (ご視聴… / Abone… / "thanks for watching"), which then rides a phantom speaker with
@@ -1505,12 +1532,13 @@ export class SpeakerStreamManager {
     // it was never implemented. Skip the submission (never set inFlight): the buffer stays, so a
     // later louder window submits normally, and the idle path (trySubmit) still emits any earlier
     // lastTranscript and resets. The phrase-list filter remains the language-agnostic backstop.
-    const quietVoiceOnly = rms(combined) < this.silenceRmsThreshold || !this.hasSpeech(buffer.speakerId, combined);
+    // A short stretch goes out on the same terms, however loud it is (see `minFinalAudioSec`).
+    const short = buffer.idleSubmitted && this.isShortStretch(buffer);
+    const quietVoiceOnly = short || rms(combined) < this.silenceRmsThreshold || !this.hasSpeech(buffer.speakerId, combined);
     // A quiet voice goes out only in a final, and only when none of the window has text yet: a window
     // with drafts keeps them, as before, and no quiet text is ever compared with or replaces another.
     const final = buffer.idleSubmitted || endSample !== undefined;
-    const quietSent = quietVoiceOnly && this.quietVoice && final && !buffer.lastTranscript && !buffer.pendingDraftText
-      && voicedSeconds(combined, this.sampleRate, this.silenceRmsThreshold) >= Math.max(QUIET_VOICE_SEC, this.speechGateSec);
+    const quietSent = quietVoiceOnly && (this.quietVoice || short) && final && !this.hasText(buffer) && this.hasVoice(combined);
     // Held for its final, not skipped: the final sends it, or logs the skip and its level below.
     if (quietVoiceOnly && this.quietVoice && !final) return false;
     if (quietVoiceOnly && !quietSent) {
@@ -1553,10 +1581,22 @@ export class SpeakerStreamManager {
     return true;
   }
 
+  /** Buffered-sample index up to which the answer being handled confirms audio: its last segment's end,
+   *  or the end of the audio its request carried when it marks none or one past that. Audio fed since the
+   *  request went out was heard by nobody. */
+  private answeredEnd(buffer: SpeakerBuffer, segmentEndSec?: number): number {
+    const sent = segmentEndSec === undefined ? buffer.answerSamples
+      : Math.min(Math.floor(segmentEndSec * this.sampleRate), buffer.answerSamples);
+    return Math.min(buffer.confirmedSamples + sent, buffer.totalSamples);
+  }
+
   /**
    * Emit a confirmed segment. Does NOT reset the buffer — just publishes.
+   *
+   * @param endSample - buffered-sample index the text ends at when the buffer goes on after it. Without
+   *                    it the text closes the buffer and ends where the buffered audio does.
    */
-  private emitSegment(buffer: SpeakerBuffer, text: string): void {
+  private emitSegment(buffer: SpeakerBuffer, text: string, endSample?: number): void {
     if (!text || !this.onSegmentConfirmed) return;
     if (this.junk(buffer, text)) {
       log(`[SpeakerStreams] [FILTERED] Hallucination in emit for "${buffer.speakerName}": "${text.substring(0, 60)}"`);
@@ -1573,7 +1613,11 @@ export class SpeakerStreamManager {
     // Audio-time end via the buffer's gapless timeline — NOT Date.now(),
     // which is submit/commit ARRIVAL time and overstates the span by the
     // whole commit lag (segments then visually overlap their successors).
-    const endMs = buffer.totalSamples > 0 ? this.audioEndMs(buffer) : Date.now();
+    const endMs = buffer.totalSamples <= 0 ? Date.now()
+      : endSample === undefined || endSample >= buffer.totalSamples ? this.audioEndMs(buffer)
+      // Just past the text's last sample: the next one may be stamped a capture gap later.
+      : this.callbackStampedFrames ? this.captureTimeAt(buffer, endSample - 1) + 1000 / this.sampleRate
+      : buffer.windowStartMs + ((endSample - buffer.confirmedSamples) / this.sampleRate) * 1000;
     const segmentId = `${buffer.speakerId}:${buffer.sequenceNumber}`;
     this.publishConfirmed(buffer, text, buffer.windowStartMs, endMs, segmentId);
     buffer.sequenceNumber++;
@@ -1604,26 +1648,15 @@ export class SpeakerStreamManager {
    * The buffer continues — audio after the segment boundary stays for next submission.
    *
    * @param segmentEndSec - Whisper's last segment end time (seconds relative to
-   *                        submitted audio start). If undefined, trims the full
-   *                        unconfirmed window (fallback, loses boundary context).
+   *                        submitted audio start). If undefined, everything that
+   *                        was submitted is confirmed (loses boundary context).
    */
   private advanceOffset(buffer: SpeakerBuffer, segmentEndSec?: number): void {
-    if (segmentEndSec !== undefined) {
-      // Advance to Whisper's segment boundary — preserves audio context
-      // after the boundary for the next submission
-      const samplesToAdvance = Math.floor(segmentEndSec * this.sampleRate);
-      const advanced = Math.min(samplesToAdvance, this.unconfirmedSamples(buffer));
-      this.account(buffer, 'transcribed', advanced);
-      buffer.confirmedSamples += advanced;
-
-      // Keep remaining unconfirmed audio — it may contain real speech that
-      // Whisper transcribed but wasn't confirmed yet. It will accumulate with
-      // new audio until long enough for the next submission.
-    } else {
-      // Fallback: trim everything (old behavior, loses boundary words)
-      this.account(buffer, 'transcribed', this.unconfirmedSamples(buffer));
-      buffer.confirmedSamples = buffer.totalSamples;
-    }
+    // Audio past the boundary stays unconfirmed — it may contain real speech. It will accumulate
+    // with new audio until long enough for the next submission.
+    const end = this.answeredEnd(buffer, segmentEndSec);
+    this.account(buffer, 'transcribed', end - buffer.confirmedSamples);
+    buffer.confirmedSamples = end;
 
     // The retained audio starts exactly after the samples removed, independent
     // of when STT finished. Clamp to actual buffered audio, including on fallback.

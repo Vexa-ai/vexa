@@ -3,7 +3,8 @@
  * as a DRAFT (completed:false); when the speaker pauses (or ~10 s accumulate) the group's audio is
  * transcribed again with context and ONE confirmed segment replaces the drafts — under the first
  * draft's id, the other draft ids withdrawn. Under STT back-pressure the reconfirmation waits; if it
- * cannot happen the drafts are confirmed as they are (never lost).
+ * cannot happen, or its answer leaves out words already shown, the drafts are confirmed as they are
+ * (never lost).
  *   npx tsx src/reconfirm.test.ts
  */
 import '../../../../../scripts/test-clock.mjs';
@@ -22,7 +23,8 @@ const FRAGS = ['AT&T Bell…', '…and IBM…', '…Watson…', 'Labs.'];
 
 function speech(n: number): Float32Array { const a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = 0.1 * Math.sin(i * 0.07) * (1 + 0.3 * Math.sin(i * 0.003)); return a; }
 
-async function run(opts: { pressure?: { backingOff(): boolean }; failReconfirm?: boolean }) {
+async function run(opts: { pressure?: { backingOff(): boolean }; failReconfirm?: boolean; frags?: string[]; full?: string }) {
+  const FRAG = opts.frags ?? FRAGS, WHOLE = opts.full ?? FULL;
   const state = new Map<string, { text: string; completed: boolean }>();
   let firstDraftAt: number | undefined; const t0 = Date.now();
   const sink = {
@@ -42,9 +44,9 @@ async function run(opts: { pressure?: { backingOff(): boolean }; failReconfirm?:
     if (sec >= 3) {                       // the reconfirmation: the whole group, with context
       longCalls++;
       if (opts.failReconfirm) throw new Error('stt refused');
-      return { text: FULL, language: 'en', duration: sec, segments: [{ start: 0, end: sec, text: FULL }] } as never;
+      return { text: WHOLE, language: 'en', duration: sec, segments: [{ start: 0, end: sec, text: WHOLE }] } as never;
     }
-    const t = FRAGS[Math.min(frag++, FRAGS.length - 1)];
+    const t = FRAG[Math.min(frag++, FRAG.length - 1)];
     return { text: t, language: 'en', duration: sec, segments: [{ start: 0, end: sec, text: t }] } as never;
   };
   const lane = createGmeetPipeline({ transcribe, sink, config: LOW, reconfirmSec: 10, reconfirmIdleMs: 800, reconfirmHoldMs: 1500,
@@ -83,6 +85,16 @@ async function run(opts: { pressure?: { backingOff(): boolean }; failReconfirm?:
   const rows = [...r.state.values()];
   check('a failed reconfirmation confirms the drafts as they are (never dropped)',
     rows.length >= 2 && rows.every((s) => s.completed) && rows.some((s) => s.text === 'Labs.'), JSON.stringify(rows));
+}
+{
+  const frags = ['We ship it on Monday.', 'But only if legal agrees to it.', 'Then we tell the team.', 'That is the plan.'];
+  const r = await run({ frags, full: 'We ship it on Monday. Then we tell the team. That is the plan.' });
+  const rows = [...r.before.values()];
+  check('a reconfirmation that leaves out a phrase already shown confirms the drafts as they are',
+    r.longCalls === 1 && rows.every((s) => s.completed) && frags.every((f) => rows.some((s) => s.text === f)), JSON.stringify(rows));
+  const full = 'We ship on Monday, but only if Legal agrees to it. Then we tell the team that is the plan.';
+  const c = [...(await run({ frags, full })).before.values()];
+  check('… and one that only corrects them replaces them', c.length === 1 && c[0].completed && c[0].text === full, JSON.stringify(c));
 }
 if (failed) { console.error(`\n❌ reconfirm: ${failed} check(s) FAILED.`); process.exit(1); }
 console.log('✅ reconfirm: drafts show fast, one reconfirmed segment replaces them, back-pressure and faults never lose words');
