@@ -1,0 +1,23 @@
+{
+  "path": "/internal/recordings/upload",
+  "fields": {
+    "chunk_seq": "0",
+    "is_final": "false"
+  },
+  "metadata": {
+    "meeting_id": 1,
+    "session_uid": "conn-abc",
+    "format": "webm",
+    "sample_rate": 16000,
+    "channels": 1,
+    "file_size_bytes": 5,
+    "capture_started_at_ms": 1791460000000,
+    "chunk_seq": 0,
+    "is_final": false
+  },
+  "file": {
+    "filename": "recording.0.webm",
+    "content_type": "audio/webm",
+    "body": "CHUNK"
+  }
+}

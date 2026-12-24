@@ -22,6 +22,9 @@ Two transports carry the same frame, one per deployment:
 - **desktop** — a `REC1`-magic binary frame over the ingest WS → `vexa-desktop`
   (`encodeRecordingChunk` / `decodeRecordingChunk` in `@vexa/capture-codec`).
 
+The bot's uploads are held field for field to `golden/uploads/`, on both sides: a chunk, the last chunk with
+its `parts` and `gaps`, one file of a screen recording, and the signal tapes that share the route.
+
 ## Architecture — one pure core, thin per-deployment adapters
 
 ```
