@@ -6,6 +6,7 @@ import zlib
 from typing import Optional
 
 from vexa_meeting_api.meeting.record.retained_context import list_fields, observed_names, stated_names
+from vexa_meeting_api.meeting.record.planned_time import set_time
 from vexa_meeting_api.meeting.record.room_plan import KEYS as ROOM_PLAN_KEYS
 from vexa_meeting_api.meeting.sharing import access_list as share_access
 from vexa_meeting_api.machinery.infra.instants import parse_instant
@@ -277,10 +278,7 @@ class InMemoryMeetings:
         prev_at = data.get("scheduled_at")
         new_at = scheduled_at if status == "scheduled" else None
         m["status"] = status
-        if status == "scheduled":
-            data["scheduled_at"] = new_at
-        else:
-            data.pop("scheduled_at", None)
+        set_time(data, new_at, by_user=True)
         changed = (prev_status != status) or (prev_at != new_at)
         return {
             "id": mid,
@@ -460,12 +458,8 @@ class InMemoryMeetings:
             else:
                 data.pop("title", None)
         if "scheduled_at" in updates:
-            if updates["scheduled_at"]:
-                data["scheduled_at"] = updates["scheduled_at"]
-                m["status"] = "scheduled"
-            else:
-                data.pop("scheduled_at", None)
-                m["status"] = "idle"
+            set_time(data, updates["scheduled_at"], by_user=bool(updates.get("scheduled_at_user_set")))
+            m["status"] = "scheduled" if updates["scheduled_at"] else "idle"
         if "workspace_id" in updates:
             if updates["workspace_id"]:
                 data["workspace_id"] = updates["workspace_id"]

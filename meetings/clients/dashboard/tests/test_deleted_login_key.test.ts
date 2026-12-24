@@ -81,6 +81,18 @@ describe("the key the dashboard signed in with is deleted", () => {
     expect((await meetings()).status).toBe(200);
   });
 
+  it.each([[429, 429], [500, 503], [503, 503]])("a gateway that answers %i leaves the sign-in alone", async (answer, seen) => {
+    expect((await login()).status).toBe(200);
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ detail: "busy" }, { status: answer })));
+    expect((await me()).status).toBe(seen);
+    expect(jar.has("vexa-token")).toBe(true);
+
+    useAuthStore.setState({ user: { ...USER, id: "42" } as never, token: "key-0", isAuthenticated: true, isLoading: false });
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "busy" }, { status: seen })));
+    await useAuthStore.getState().checkAuth();
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+  });
+
   it("a refused call makes the app ask who is signed in, which sends the person to sign in", async () => {
     useAuthStore.setState({ user: { ...USER, id: "42" } as never, token: "key-0", isAuthenticated: true, isLoading: false });
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ detail: "expired" }, { status: 401 })));

@@ -58,7 +58,7 @@ export function makeTeamsCaptionSink(
       let t = tMs ?? Date.now();
       const skew = Math.abs(t - Date.now());
       if (skew > HINT_MAX_SKEW_MS) {
-        warn(`[bot] caption-clock-skew: caption tMs=${t} is ${Math.round(skew / 1000)}s off the epoch audio clock — page emitted a non-epoch timestamp; re-stamping (name=${name})`);
+        warn(`[bot] caption-clock-skew: caption tMs=${t} is ${Math.round(skew / 1000)}s off the epoch audio clock — page emitted a non-epoch timestamp; re-stamping`);
         t = Date.now();
       }
       const record: TeamsCaptionRecord = { type: 'caption', t, platform: 'teams', name, text, stable: stable !== false, lane: 'mixed' };
@@ -68,7 +68,7 @@ export function makeTeamsCaptionSink(
       }
       // Only a SETTLED caption is evidence: a mid-refinement entry can still change its author.
       if (record.stable && name) { try { consumeName?.(name, t); } catch { /* never break capture */ } }
-      log(`[bot] teams-caption ${record.stable ? 'stable' : 'partial'} ${name}: ${text.slice(0, 80)}`);
+      log(`[bot] teams-caption ${record.stable ? 'stable' : 'partial'} author=${name ? 'named' : 'unnamed'} chars=${text.length}`);
     },
   };
 }

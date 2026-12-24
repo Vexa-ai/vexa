@@ -276,3 +276,5 @@ export const teamsMicButtonSelectors: string[] = [
   'button[aria-label*="mute mic" i]',
   'button[aria-label*="Ctrl+Shift+M" i]',
 ];
+// The same toggle while the microphone is off.
+export const teamsMicOffSelector = 'button[aria-label*="unmute" i]';

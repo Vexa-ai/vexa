@@ -22,7 +22,8 @@ async function main() {
     { id: "m1", displayName: "Alice", message: "hello from before the bot joined", messageType: "remote", timestamp: 1 },
   ];
   const got: Array<{ sender: string; text: string }> = [];
-  const chat = createJitsiChat({ pollMs: 10, onMessage: (m) => got.push(m) });
+  const lines: string[] = [];
+  const chat = createJitsiChat({ pollMs: 10, onMessage: (m) => got.push(m), log: (l) => lines.push(l) });
   await sleep(40);
   check("pre-join history is primed, not emitted", got.length === 0, JSON.stringify(got));
 
@@ -35,6 +36,8 @@ async function main() {
   ];
   await sleep(40);
   check("new message emitted", got.some((m) => m.sender === "Bob" && m.text === "agenda is in the doc"), JSON.stringify(got));
+  check("the log tells of the line, not who or what",
+    lines.length > 0 && !lines.some((l) => l.includes("Bob") || l.includes("agenda")), JSON.stringify(lines));
   check("missing displayName → Unknown", got.some((m) => m.sender === "Unknown" && m.text === "anonymous ping"), JSON.stringify(got));
   check("error-type messages filtered", !got.some((m) => m.text === "boom"), JSON.stringify(got));
   check("the bot's own (local) messages never echo back", !got.some((m) => m.text === "sent by the bot itself"), JSON.stringify(got));

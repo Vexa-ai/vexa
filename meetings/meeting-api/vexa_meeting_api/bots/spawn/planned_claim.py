@@ -47,4 +47,5 @@ def claimed_plan_data(planned: dict, spawn_data: dict, *, claimed_at: Optional[s
     scheduled_at, until = _parse_utc(planned.get("scheduled_at")), _parse_utc(preserve_schedule_until)
     if claimed_at and scheduled_at is not None and until is not None and scheduled_at > until:
         result["scheduled_at"] = claimed_at
+        result.pop("calendar_scheduled_at", None)
     return result

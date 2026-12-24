@@ -221,6 +221,32 @@ def test_a_live_meeting_is_not_exported(a):
 
 
 # ── import deny ─────────────────────────────────────────────────────────────────────────────────
+def _add_media(d, *files):
+    d.repo._meetings[d.mid]["recordings"][0]["media_files"] += files
+
+
+PLAYLIST = {"id": 2, "type": "hls", "format": "m3u8", "storage_path": f"recordings/{OWNER}/555000111222/sess-1/hls/playlist.m3u8"}
+
+
+def test_a_screen_recording_kept_only_as_a_playlist_is_refused_with_what_to_do(a):
+    _add_media(a, PLAYLIST)
+    r = _export(a, a.mid)
+    assert r.status_code == 409 and "media=false" in r.json()["detail"]
+    without = _export(a, a.mid, media="false")
+    assert without.status_code == 200 and not [n for n in _parts(without.content) if n.startswith("media/")]
+
+
+def test_a_playlist_beside_the_same_picture_in_one_file_is_left_out(a):
+    key = f"recordings/{OWNER}/555000111222/sess-1/video/master.mp4"
+    a.storage.blobs[key] = b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 64
+    _add_media(a, PLAYLIST, {"id": 3, "type": "video", "format": "mp4", "storage_path": key,
+                             "duration_seconds": 450.0, "chunk_count": 0, "is_final": True})
+    r = _export(a, a.mid)
+    assert r.status_code == 200, r.text
+    assert sorted(n for n in _parts(r.content) if n.startswith("media/")) == [
+        "media/recording-1-audio.wav", "media/recording-2-video.mp4"]
+
+
 def test_an_import_grants_access_to_nobody_but_the_importer(a, b):
     new_id = _import(b, _export(a, a.mid).content).json()["meeting_id"]
     row = b.store._meetings[new_id]

@@ -49,6 +49,27 @@ const speakerTile = (name: string) =>
   sp.destroy();
 }
 
+{
+  // The log tells people apart by number and never carries a name, in the forensic dump included.
+  setDoc(e('body', {}, [ speakerTile('Alice') ]));
+  const lines: string[] = [];
+  const sp = createZoomSpeakers({ pollMs: 10, log: (l) => lines.push(l), onName: () => {} });
+  sp.reportTrackAudio(0);
+  tickN(4);
+  setDoc(e('body', {}, [ speakerTile('Bob') ]));
+  tickN(2);
+  setDoc(e('body', {}, [
+    e('div', { class: 'gallery-tile' }, [
+      e('div', { class: 'video-avatar__avatar-footer' }, [ t('span', 'Carol') ]),
+    ]),
+  ]));
+  tickN(700);                                       // long enough without a speaker for the dump
+  check('log: a start names its person by number', lines.includes('SPEAKER_START: person 1') && lines.includes('SPEAKER_START: person 2'));
+  check('log: the forensic dump is written', lines.some((l) => l.startsWith('[DIAG]')));
+  check('log: no name in any line', !lines.some((l) => /Alice|Bob|Carol/.test(l)));
+  sp.destroy();
+}
+
 // ── The fixture range (view layouts + edges): the watcher's predicate per layout ──
 {
   // Gallery/speaker-bar layout: the active tile is marked by the

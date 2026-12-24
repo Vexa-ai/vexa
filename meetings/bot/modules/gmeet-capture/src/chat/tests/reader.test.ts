@@ -21,7 +21,8 @@ const check = (name: string, cond: boolean, detail?: string) => {
   const list = e('div', { jsname: 'xySENc' }, [history.el]);
   const { area } = composerArea();
   setDoc(e('body', {}, [toolbar(true), e('aside', {}, [list, area])]));
-  const chat = createGmeetChat({ onMessage: (m) => got.push(m) });
+  const lines: string[] = [];
+  const chat = createGmeetChat({ onMessage: (m) => got.push(m), log: (l) => lines.push(l) });
 
   check('history on screen when the panel opens is primed, not emitted', got.length === 0, JSON.stringify(got));
   check('the reader reports itself primed on the matched container',
@@ -33,6 +34,8 @@ const check = (name: string, cond: boolean, detail?: string) => {
   check('a new message from another participant emits once',
     got.length === 1 && got[0].sender === 'Bob' && got[0].text === 'hello bot', JSON.stringify(got));
   mutate(); tick();
+  check('the log tells of the line, not who or what',
+    lines.length > 0 && !lines.some((l) => l.includes('Bob') || l.includes('hello bot')), JSON.stringify(lines));
   check('a repeated mutation / poll does not re-emit it', got.length === 1, JSON.stringify(got));
 
   bob.list.append(message('m3', 'second line'));

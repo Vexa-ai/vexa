@@ -34,7 +34,7 @@ ANSWERS: dict[type[ExportError], int] = {
     MeetingNotFound: 404,
     NotTheOwner: 403,
     MeetingStillLive: 409,
-    MediaNotCarried: 500,
+    MediaNotCarried: 409,
     NoPlayableMaster: 502,
     MasterUnreadable: 502,
 }

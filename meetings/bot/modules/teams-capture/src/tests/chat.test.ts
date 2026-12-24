@@ -7,8 +7,11 @@ installStillPage();
 function firstChatMessage(root: FakeEl): { sender: string; text: string } | undefined {
   setDoc(root);
   const out: { sender: string; text: string }[] = [];
-  const chat = createTeamsChat({ onMessage: (m) => out.push(m) });
+  const lines: string[] = [];
+  const chat = createTeamsChat({ onMessage: (m) => out.push(m), log: (l) => lines.push(l) });
   chat.destroy();
+  check('chat: the log tells of the line, not who or what',
+    lines.length > 0 && !lines.some((l) => out.some((m) => l.includes(m.sender) || l.includes(m.text))));
   return out[0];
 }
 

@@ -147,7 +147,7 @@ export function createTeamsChat(opts: TeamsChatOptions): TeamsChat {
     seenHashes.add(hash);
     recent.push(msg);
     if (recent.length > 30) recent.shift();
-    log(`chat ${msg.sender}: ${msg.text.slice(0, 60)}`);
+    log(`chat: a line of ${msg.text.length} characters`);
     try { opts.onMessage(msg); } catch { /* never break capture */ }
   };
 

@@ -152,7 +152,7 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
     (404 for an OpenAI-compatible transcriptions path) ⇒ ``invalid_endpoint``, the URL shape is
     wrong · a redirect that leads to no answer (another host, a loop, a place that is no web address, a lost key or body) ⇒
     ``redirected``, and so is a refusal by the place a redirect led to, and every answer but a 2xx once a redirect
-    from http to https left the key behind: it says nothing of the key. Any OTHER status proves reachability + accepted auth ⇒ ok.
+    from http to https left the key behind: it says nothing of the key · 5xx ⇒ ``unreachable``. Any OTHER status proves reachability + accepted auth ⇒ ok.
 
     ``discover_model`` (set by ``SettingsCheck`` for a routine refresh under ``model_refresh``) asks
     ``GET /v1/models`` instead: only a 200 that lists that exact model passes.
@@ -248,6 +248,9 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
         return {"ok": False, "status": status, "kind": "redirected",
                 "reason": f"the address {_shown(url)} redirects and no service answers there (HTTP {status}). "
                           f"Set the address of the service itself"}
+    if status >= 500:
+        return {"ok": False, "status": status, "kind": "unreachable",
+                "reason": f"the service answers with a fault of its own (HTTP {status})"}
     if expected and status != 200:
         return {"ok": False, "status": status, "kind": "unreachable",
                 "reason": f"model list returned HTTP {status}"}

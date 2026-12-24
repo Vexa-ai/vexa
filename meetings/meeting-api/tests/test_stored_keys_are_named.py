@@ -26,6 +26,7 @@ SHOWN = frozenset({
     "workspace_id", "workspace_source", "workspace_unbound",
     # the calendar it came from, and whether a bot joins by itself
     "calendar_sources", "calendar_uid", "calendar_connection_id", "calendar_name", "calendar_managed",
+    "calendar_scheduled_at",
     "auto_join", "auto_join_user_set", "auto_join_waiting", "auto_join_error", "auto_join_last_attempt",
     "auto_join_next_retry",
     # what the run was asked for, and under what terms and account

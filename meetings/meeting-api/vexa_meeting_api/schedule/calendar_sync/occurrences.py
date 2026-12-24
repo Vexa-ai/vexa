@@ -110,3 +110,12 @@ def same_occurrence(left: Any, right: Any) -> bool:
     if a is None or b is None:
         return False
     return abs((a - b).total_seconds()) <= OCCURRENCE_MATCH_S
+
+
+def is_of(row: dict, ev: dict) -> bool:
+    """Is the row's date the event's occurrence? While a deployment changes over, at either of the
+    occurrence's times (``also_at``). A row the user gave another time is still of its event's occurrence
+    (``calendar_scheduled_at``)."""
+    data = row.get("data") if isinstance(row.get("data"), dict) else {}
+    return any(same_occurrence(data.get(planned), ev.get(key))
+               for planned in ("scheduled_at", "calendar_scheduled_at") for key in ("scheduled_at", "also_at"))

@@ -108,6 +108,13 @@ export function createZoomSpeakers(opts: ZoomSpeakersOptions = {}): ZoomSpeakers
   const nameToTrack = new Map<string, number>();             // name → index (1:1)
   const AUDIO_RECENT_MS = 400;
 
+  // The log says "person 2", never a name: each name gets a number when it is first seen.
+  const people = new Map<string, number>();
+  function person(name: string): string {
+    if (!people.has(name)) people.set(name, people.size + 1);
+    return `person ${people.get(name)}`;
+  }
+
   function now(): number { return (globalThis.performance?.now?.() ?? 0) || +new Date(); }
 
   function voteOnce(): void {
@@ -127,7 +134,7 @@ export function createZoomSpeakers(opts: ZoomSpeakersOptions = {}): ZoomSpeakers
     if (c >= lockVotes) {
       lockedTrack.set(index, active);
       nameToTrack.set(active, index);
-      log(`LOCK track ${index} → "${active}"`);
+      log(`LOCK track ${index} → ${person(active)}`);
       try { opts.onName?.(index, active); } catch { /* consumer error */ }
     }
   }
@@ -179,7 +186,7 @@ export function createZoomSpeakers(opts: ZoomSpeakersOptions = {}): ZoomSpeakers
   let _diagNullPolls = 0;
   const _DIAG_EVERY = Math.max(1, Math.round(6000 / pollMs));
   function _diagDump(): void {
-    try { log('[DIAG] no active speaker — ' + JSON.stringify(getState())); } catch { /* never throw */ }
+    try { log('[DIAG] no active speaker — ' + JSON.stringify(loggableState())); } catch { /* never throw */ }
   }
 
   // One poll cycle: read the lit speaker; emit on change, or periodically re-assert.
@@ -192,9 +199,9 @@ export function createZoomSpeakers(opts: ZoomSpeakersOptions = {}): ZoomSpeakers
       // so a single flicker poll can't emit a hint (and can't hijack attribution).
       if (name === candidate) candidateCount++; else { candidate = name; candidateCount = 1; }
       if (candidateCount >= CONFIRM_POLLS) {
-        if (active) log(`SPEAKER_END: ${active}`);
+        if (active) log(`SPEAKER_END: ${person(active)}`);
         active = candidate;
-        if (active) log(`SPEAKER_START: ${active}`);
+        if (active) log(`SPEAKER_START: ${person(active)}`);
         candidateCount = 0; sinceEmit = 0;
         try { opts.onSpeakerChange?.(active); } catch { /* consumer error */ }
       }
@@ -265,6 +272,18 @@ export function createZoomSpeakers(opts: ZoomSpeakersOptions = {}): ZoomSpeakers
       }
     }
     return { active, matchedSelector: matched, probe, tiles, nameFooterSelector: NAME_FOOTER_SELECTOR, survey };
+  }
+
+  /** getState() without anything the page shows about people: names by number, survey texts by length. */
+  function loggableState() {
+    const s = getState();
+    return {
+      ...s,
+      active: s.active && person(s.active),
+      probe: s.probe.map((p) => ({ ...p, name: p.name && person(p.name) })),
+      tiles: s.tiles.map((tile) => ({ ...tile, name: person(tile.name) })),
+      survey: s.survey?.map((n) => ({ cls: n.cls, aria: n.aria.length, text: n.text.length })),
+    };
   }
 
   return {

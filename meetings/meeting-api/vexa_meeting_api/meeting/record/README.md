@@ -5,7 +5,7 @@ A meeting as a row in a person's list: planned, annotated, read and deleted.
 | File | What it holds |
 |---|---|
 | `router.py` | the routes for the lists, one meeting, what is noted on it, who was there and its documents |
-| `router_planned.py`, `planned.py` | the routes for planned meetings; the changes to a planned meeting's row |
+| `router_planned.py`, `planned.py`, `planned_time.py` | the routes for planned meetings; the changes to a planned meeting's row; whose time it has |
 | `delete.py`, `account_erase.py` | deleting one meeting; erasing everything stored for an account |
 | `projection.py` | what a stored row looks like to each reader, and the order and size of a list |
 | `row_selection.py`, `meeting_link.py` | which row a write by platform and native id is for; a meeting link as those two |

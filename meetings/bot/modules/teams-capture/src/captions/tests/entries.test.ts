@@ -110,6 +110,8 @@ check('text candidates lead with [data-tid="closed-caption-text"]',
   h.tick(1000); h.tick(1000);
   check('caption self filtering is exact and preserves Vexa Petrova',
     h.captions.length === 1 && h.captions[0]?.speaker === 'Vexa Petrova', JSON.stringify(h.captions));
+  check('the log tells of the caption, not who or what',
+    h.logs.some((l) => l.includes('CAPTION')) && !h.logs.some((l) => /Petrova|human/.test(l)), JSON.stringify(h.logs));
   h.destroy();
 }
 

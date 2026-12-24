@@ -170,7 +170,7 @@ def test_without_a_changeover_a_series_has_its_own_times(name):
     feed, calls = SERIES[name]
     assert _walk(feed, None) == [own for _, own in calls if own]
     parsed = parse_ics(feed, now=START)
-    assert set(parsed) == {"events", "cancelled_uids"} and "also_at" not in parsed["events"][0]
+    assert set(parsed) == {"events", "cancelled_uids", "since"} and "also_at" not in parsed["events"][0]
 
 
 @pytest.mark.parametrize("tzid", ["Europe/Madrid", "America/Santiago"])
