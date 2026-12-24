@@ -46,6 +46,8 @@ def _data() -> dict:
                                "source": "bot", "reason": f"{ALICE} removed the bot"}],
         "join_evidence": {"reason": "denied", "page_text": ALICE,
                           "platform_response": {"status": 403, "codes": ["E1"], "body": ALICE}},
+        "transcript_gaps": [{"start": 1.0, "end": 2.0, "speaker": ALICE, "reason": f"refused {ALICE}"}],
+        "gap_fill": {"done": True, "segments": 1},
         "stt_fault": {"total": 1, "kinds": [{"kind": "http", "count": 1, "detail": ALICE}]},
     }
 
@@ -77,6 +79,7 @@ def test_no_name_address_or_text_stays_and_what_others_read_does():
         {"id": "cal-1", "name": "Work", "uid": "uid-1", "auto_join": True, "bot_name": "Vexa"}]
     assert data["status_transition"][0]["to"] == "completed"
     assert data["join_evidence"] == {"reason": "denied", "platform_response": {"status": 403, "codes": ["E1"]}}
+    assert data["transcript_gaps"] == [{"start": 1.0, "end": 2.0}] and "gap_fill" not in data
 
 
 def test_a_second_erase_changes_nothing():
