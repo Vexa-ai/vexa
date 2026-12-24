@@ -4,7 +4,9 @@
  * placed over silence, for the call and for each speaker lane. A quiet microphone is then told apart from a lane
  * that lost words after the call has ended. The level is no voice check: steady noise above it counts too.
  * Numbers only: no audio, no words, no names (a lane is `ch-<channel>`, its capture channel number, or `mixed`
- * where the call comes as one mixed stream). A lane's `active_s` is about how long that channel was heard.
+ * where the call comes as one mixed stream; a channel past four digits is `ch-?`). A lane's `active_s` is about how
+ * long that channel was heard. On the per-channel lane the seconds cut count every final, each second once; on a
+ * mixed stream (Teams, mixed audio) they count each turn's last answer only.
  */
 import type { HeardLevels } from '@vexa/transcribe-whisper';
 import type { AudioLevels } from './lane.js';
@@ -30,7 +32,7 @@ export function audioLevelsReport(levels: AudioLevels | undefined): Record<strin
       active_rms_p10: num(levels.activeRmsP10),
       over_silence_s: num(levels.overSilenceSec),
       lanes: lanes.slice(0, MAX_LANES_PER_EVENT).map((l) => ({
-        lane: /^(ch-\d+|mixed)$/.test(String(l.lane)) ? String(l.lane) : 'ch-?',
+        lane: /^(ch-\d{1,4}|mixed)$/.test(String(l.lane)) ? String(l.lane) : 'ch-?',
         active_s: num(l.activeSec),
         active_rms_p50: num(l.activeRmsP50),
         active_rms_p10: num(l.activeRmsP10),

@@ -80,6 +80,15 @@ export interface LifecycleEvent {
     speaker?: string;
     reason: string;
   }>;
+  /** How loud the call was, on the TERMINAL event only: numbers and lane names (`ch-<n>`, `ch-?`, `mixed`) only.
+   *  Additive on lifecycle.v1; meeting-api keeps it at `meeting.data.audio_levels` and sends it in no answer and
+   *  no webhook. See `transcription/audio-levels.ts`. */
+  audio_levels?: {
+    active_rms_p50: number;
+    active_rms_p10: number;
+    over_silence_s: number;
+    lanes: Array<{ lane: string; active_s: number; active_rms_p50: number; active_rms_p10: number; over_silence_s: number }>;
+  };
   join_evidence?: {
     reason: string;
     attribution: string;

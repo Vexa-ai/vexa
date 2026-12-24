@@ -51,7 +51,7 @@ export function transcriptGapsReport(ranges: readonly MissingRange[] | undefined
   return { transcript_gaps: gaps };
 }
 
-/** Merge the degraded fragments the terminal event carries (stt_fault + transcript_gaps). */
+/** Merge the fragments the terminal event carries (stt_fault, transcript_gaps, audio_levels). */
 export function mergeDegraded(
   ...parts: Array<Record<string, unknown> | undefined>
 ): Record<string, unknown> | undefined {

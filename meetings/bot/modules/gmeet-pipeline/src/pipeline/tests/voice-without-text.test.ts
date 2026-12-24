@@ -40,7 +40,7 @@ type Answer = (sec: number) => Record<string, unknown>;
 const published: unknown[] = [];
 
 /** One turn per signal, each on its own channel, every request answered by `answer`. */
-async function call(turns: [(n: number) => number, number][], answer: Answer | ((pcm: Float32Array, hint?: { quietVoiceOnly?: boolean }) => Promise<unknown>), quietVoice = false) {
+async function call(turns: [(n: number) => number, number][], answer: Answer | ((pcm: Float32Array, hint?: { quietVoiceOnly?: boolean }) => Promise<unknown>), quietVoice = false, settleMs = 0) {
   const texts: string[] = [];
   const pipe = createGmeetPipeline({
     transcribe: async (pcm, _prompt, hint) => (answer.length === 2 ? await (answer as (p: Float32Array, h?: { quietVoiceOnly?: boolean }) => Promise<unknown>)(pcm, hint) : (answer as Answer)(pcm.length / SR)) as never,
@@ -60,6 +60,7 @@ async function call(turns: [(n: number) => number, number][], answer: Answer | (
       if (n % 4 === 0) await new Promise((r) => setTimeout(r, 5));
     }
   }
+  if (settleMs) await new Promise((r) => setTimeout(r, settleMs));
   await pipe.dispose();
   const c = pipe.coverage();
   const lanes = (pipe as { laneLevels?: () => { lane: string; activeSec: number; activeRmsP50: number; activeRmsP10: number; overSilenceSec: number }[] }).laneLevels?.() ?? [];
@@ -153,6 +154,16 @@ for (const [name, answer] of [['no text', empty], ['text cut as over silence', c
   check('through the real client, a quiet voice whose text it cut is reported with that reason',
     r.missing.length === 1 && r.missing[0].reason === CUT && sec(r.missing) >= 1 && r.texts.length === 0, JSON.stringify(r));
   check('  …and the seconds it cut are counted', r.c.overSilenceSec >= 1, r.line);
+}
+
+{
+  // The drafts were heard as text; the last answer, the final, came back with every segment cut as over silence.
+  // The draft is published for that audio, so none of it counts as cut and nothing is reported.
+  let calls = 0;
+  const r = await call([[speech(0.05), 4]], async (pcm: Float32Array, _hint?: unknown) =>
+    (++calls === 1 ? spoken(pcm.length / SR) : cutOverSilence(pcm.length / SR)), false, 20_000);
+  check('an empty final over a standing draft: the draft is published', r.texts.length > 0, JSON.stringify(r.texts));
+  check('  …and no second of it is counted as cut, nor reported', r.c.overSilenceSec === 0 && r.missing.length === 0, `${r.line} ${JSON.stringify(r.missing)}`);
 }
 
 console.log(`published ${createHash('sha256').update(JSON.stringify(published)).digest('hex')}`);

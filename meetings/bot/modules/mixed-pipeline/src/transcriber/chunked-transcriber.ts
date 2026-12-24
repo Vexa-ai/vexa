@@ -310,6 +310,7 @@ export class ChunkedTranscriber {
     if (this.turn) await this.closeOpenTurn();   // else the turn is open before the next frame or hint
     this.turn = this.confirm.begin(item, this.turns++);
     this.missed.turnOpened(this.turn.coverFromMs);
+    this.retry.takeBackUnsent(this.turn.coverFromMs, VOICE_UNDER_SEND_LEVEL);
     this.naming.turnOpened(this.turn);
   }
 

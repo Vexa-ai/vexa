@@ -11,6 +11,8 @@ import { speakerOf, type Turn } from './turn.js';
 const RETRY = { baseMs: 30_000, max: 3, holdSec: 120 } as const;
 
 const seconds = (ms: number): string => (ms / 1000).toFixed(1);
+/** The most stretches of voice without text one call keeps. */
+const MAX_HEARD_RANGES = 1000;
 
 export class SttRetry {
   /** Turns whose closing window is at speech-to-text right now. */
@@ -21,6 +23,8 @@ export class SttRetry {
   abandoned = false;
   private deferred: { turn: Turn; dueAt: number }[] = [];
   private missing: MissingRange[] = [];
+  /** Stretches of voice without text among `missing`. */
+  private heardCount = 0;
 
   constructor(
     private readonly cb: ChunkedTranscriberCallbacks,
@@ -99,10 +103,19 @@ export class SttRetry {
     if (same) {
       same.startMs = Math.min(same.startMs, startMs);
       same.endMs = Math.max(same.endMs, endMs);
-    } else {
+    } else if (this.heardCount < MAX_HEARD_RANGES) {
+      this.heardCount++;
       this.missing.push({ speakerName: PROVISIONAL_SPEAKER, startMs, endMs, reason });
     }
     this.log(`[VOICE-NO-TEXT] ${seconds(endMs - startMs)}s (${Math.round(startMs)}..${Math.round(endMs)}) — ${reason}`);
+  }
+
+  /** A turn sends its audio from `fromMs` on: a stretch recorded as too quiet to send that reaches into it is
+   *  taken back, since part of it is sent now. */
+  takeBackUnsent(fromMs: number, reason: string): void {
+    const kept = this.missing.filter((r) => !(r.reason === reason && r.endMs > fromMs));
+    this.heardCount -= this.missing.length - kept.length;
+    this.missing = kept;
   }
 
   missingRanges(): MissingRange[] { return this.missing.map((range) => ({ ...range })); }

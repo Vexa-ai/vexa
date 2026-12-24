@@ -1326,6 +1326,8 @@ export class SpeakerStreamManager {
       || req.baseAbs !== buffer.absBase + buffer.confirmedSamples) return;
     const final = (buffer.idleSubmitted || buffer.capCutSample !== undefined || req.quietVoiceOnly) && !buffer.pendingFinal;
     if (!final) return;
+    // An empty final over a standing draft publishes the draft: that audio got text, so nothing is counted as cut.
+    if (!textLeft && buffer.idleSubmitted && buffer.capCutSample === undefined && buffer.lastTranscript) return;
     buffer.overSilenceSeq = requestId;
     const sent = Math.min(Math.round(req.audioSec * this.sampleRate), this.unconfirmedSamples(buffer));
     const counted = buffer.overSilenceCounted ?? [];
