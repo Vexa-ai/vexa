@@ -448,32 +448,43 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
     // only; seg_N stays the internal key for late re-resolution / repaint.
     const showSp = (sp: string) => (platform !== 'youtube' && /^seg_\d+$/.test(sp)) ? '' : sp;
 
-    if (isMixed && txClient) {
-      tc = await makeMixed({
-        language: lang, transcribe,
-        publish: (sp, conf, pend) => { const s = showSp(sp); broadcastBatch(key, s, conf.map((c) => mixedLaneSegment(c, s, true, 'mix', run)), pend.map((c) => mixedLaneSegment(c, s, false, 'mix', run))); },
-        publishPending: (sp, pend) => { const s = showSp(sp); broadcastBatch(key, s, [], pend.map((c) => mixedLaneSegment(c, s, false, 'mix', run))); },
-        clearPending: (sp) => broadcastBatch(key, showSp(sp), [], []),
-        rename: (_old, next, segs) => { const s = showSp(next); broadcastBatch(key, s, segs.map((c) => mixedLaneSegment(c, s, true, 'mix', run)), []); },
-        log: (m) => log(`  ${m}`),
-        onError: (e) => reportFault(key, e),   // P18: STT/engine fault → observable health frame
-      });
-      micTc = await makeMixed({
-        language: lang, transcribe,
-        publish: (_s, conf, pend) => broadcastBatch(key, 'You', conf.map((c) => mixedLaneSegment(c, 'You', true, 'mic', run)), pend.map((c) => mixedLaneSegment(c, 'You', false, 'mic', run))),
-        publishPending: (_s, pend) => broadcastBatch(key, 'You', [], pend.map((c) => mixedLaneSegment(c, 'You', false, 'mic', run))),
-        clearPending: () => broadcastBatch(key, 'You', [], []),
-        rename: () => { /* the local mic is always "You" */ },
-        log: () => { /* quiet */ },
-        onError: (e) => reportFault(key, e),   // P18
-      });
-    } else if (txClient) {
-      pipe = createGmeetPipeline({
-        transcribe,
-        config: { sampleRate: SAMPLE_RATE, minAudioDuration: 2, submitInterval: 1.5, confirmThreshold: 3, maxBufferDuration: 30, idleTimeoutSec: 15 },
-        sink: { segment: (t) => broadcast(key, t), draft: (t) => { if (t.text.trim()) broadcast(key, t); }, finalize: () => { /* live */ } },
-        onError: (e) => reportFault(key, e),   // P18: STT/engine fault → observable health frame
-      });
+    // A transcriber that cannot start (a model that does not load) ends this connection with a
+    // fault on the observable channels; it never takes the process and its stored meetings down.
+    try {
+      if (isMixed && txClient) {
+        tc = await makeMixed({
+          language: lang, transcribe,
+          publish: (sp, conf, pend) => { const s = showSp(sp); broadcastBatch(key, s, conf.map((c) => mixedLaneSegment(c, s, true, 'mix', run)), pend.map((c) => mixedLaneSegment(c, s, false, 'mix', run))); },
+          publishPending: (sp, pend) => { const s = showSp(sp); broadcastBatch(key, s, [], pend.map((c) => mixedLaneSegment(c, s, false, 'mix', run))); },
+          clearPending: (sp) => broadcastBatch(key, showSp(sp), [], []),
+          rename: (_old, next, segs) => { const s = showSp(next); broadcastBatch(key, s, segs.map((c) => mixedLaneSegment(c, s, true, 'mix', run)), []); },
+          log: (m) => log(`  ${m}`),
+          onError: (e) => reportFault(key, e),   // P18: STT/engine fault → observable health frame
+        });
+        micTc = await makeMixed({
+          language: lang, transcribe,
+          publish: (_s, conf, pend) => broadcastBatch(key, 'You', conf.map((c) => mixedLaneSegment(c, 'You', true, 'mic', run)), pend.map((c) => mixedLaneSegment(c, 'You', false, 'mic', run))),
+          publishPending: (_s, pend) => broadcastBatch(key, 'You', [], pend.map((c) => mixedLaneSegment(c, 'You', false, 'mic', run))),
+          clearPending: () => broadcastBatch(key, 'You', [], []),
+          rename: () => { /* the local mic is always "You" */ },
+          log: () => { /* quiet */ },
+          onError: (e) => reportFault(key, e),   // P18
+        });
+      } else if (txClient) {
+        pipe = createGmeetPipeline({
+          transcribe,
+          config: { sampleRate: SAMPLE_RATE, minAudioDuration: 2, submitInterval: 1.5, confirmThreshold: 3, maxBufferDuration: 30, idleTimeoutSec: 15 },
+          sink: { segment: (t) => broadcast(key, t), draft: (t) => { if (t.text.trim()) broadcast(key, t); }, finalize: () => { /* live */ } },
+          onError: (e) => reportFault(key, e),   // P18: STT/engine fault → observable health frame
+        });
+      }
+    } catch (e: any) {
+      reportFault(key, { source: 'engine', kind: 'transcriber-start', detail: e?.message || String(e) });
+      try { await tc?.dispose(); } catch { /* */ }
+      tape?.end();
+      const m = meetings.get(key); if (m && !activeSessions.has(key)) m.status = 'completed';   // unless another connection runs it
+      ws.close(1011, 'transcriber failed to start');
+      return;
     }
     let mixF = 0, micF = 0, evHints = 0, recF = 0;
     const hb = isMixed ? setInterval(() => log(`  [hb ${key}] ch999=${mixF}f ch1000=${micF}f hints=${evHints} rec=${recF}`), 5000) : null;

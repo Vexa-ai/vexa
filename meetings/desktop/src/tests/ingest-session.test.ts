@@ -124,6 +124,31 @@ async function main(): Promise<void> {
     rmSync(dir, { recursive: true, force: true });
   }
 
+  console.log('\n=== a transcriber that cannot start ===');
+  {
+    const desk = await startDesktop({ ingestPort: 0, gatewayPort: 0, quiet: true, txUrl: 'http://stt.test',
+      mixedTranscriber: async () => { throw new Error('segmentation model did not load'); } });
+    const platform = 'teams', native = 'no-model';
+    const live = new WebSocket(`ws://localhost:${desk.gatewayPort}/ws`, ['vexa.v1']);
+    const health: any[] = [];
+    await new Promise<void>((r) => live.on('open', () => r()));
+    live.on('message', (d) => { try { const m = JSON.parse(d.toString()); if (m.type === 'health') health.push(m); } catch { /* */ } });
+    live.send(JSON.stringify({ action: 'subscribe', meetings: [{ platform, native_meeting_id: native }] }));
+    await sleep(50);
+    const ws = new WebSocket(`ws://localhost:${desk.ingestPort}/ingest?platform=${platform}&native_meeting_id=${native}`);
+    const code = await new Promise<number>((r) => { ws.on('close', (c) => r(c)); ws.on('error', () => { /* */ }); });
+    await sleep(50);
+    check('the connection is closed with a server error', code === 1011, String(code));
+    check('a health frame names the fault', health.some((h) => h.kind === 'transcriber-start' && /did not load/.test(h.detail)), JSON.stringify(health));
+    const res = await fetch(`http://localhost:${desk.gatewayPort}/health`);
+    check('the host still answers', res.status === 200, String(res.status));
+    const bots = await (await fetch(`http://localhost:${desk.gatewayPort}/bots`)).json() as any;
+    const status = bots.meetings.find((m: any) => m.native_meeting_id === native)?.status;
+    check('the meeting is not left active', status === 'completed', String(status));
+    live.close();
+    await desk.close();
+  }
+
   if (failed) { console.error(`\n❌ ingest-session (L3): ${failed} check(s) FAILED.`); process.exit(1); }
   console.log('\n✅ ingest-session (L3): several connections to one meeting keep each other\'s data.');
   process.exit(0);
