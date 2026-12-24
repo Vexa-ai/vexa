@@ -10,6 +10,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startCaptureBridge } from '../bridge.js';
+import { createRefusalGate } from '../../refusal/gate.js';
 import { createRetainedContextCollector } from '../../orchestrator/retained-context.js';
 import type { BotPipeline } from '../../transcription/lane.js';
 import type { Invocation } from '../../config/index.js';
@@ -82,7 +83,7 @@ async function attendance(platform: string): Promise<string[]> {
   const inv = {
     platform, meetingUrl: 'https://fixture.test/m', botName: BOT, redisUrl: 'redis://localhost:6379', transcribeEnabled: false,
   } as Invocation;
-  const stop = await startCaptureBridge(page, inv, pipeline, undefined, undefined, undefined, collector);
+  const stop = await startCaptureBridge(page, inv, pipeline, createRefusalGate(), undefined, undefined, undefined, collector);
   await sleep(700);
   show(['Silent Sam', 'Brief Bo']);
   await sleep(2_600);
