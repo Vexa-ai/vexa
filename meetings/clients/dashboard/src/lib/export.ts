@@ -1,4 +1,5 @@
 import type { Meeting, TranscriptSegment } from "@/types/vexa";
+import { PLATFORM_CONFIG } from "@/types/vexa";
 import { format } from "date-fns";
 import { parseUTCTimestamp } from "@/lib/utils";
 
@@ -47,7 +48,9 @@ export function exportToTxt(meeting: Meeting, segments: TranscriptSegment[]): st
   output += "=".repeat(60) + "\n\n";
 
   output += `Meeting ID: ${meeting.platform_specific_id}\n`;
-  output += `Platform: ${meeting.platform === "google_meet" ? "Google Meet" : "Microsoft Teams"}\n`;
+  // A platform this dashboard does not know yet has no entry; it is named as the API names it.
+  const platformName = (PLATFORM_CONFIG as Record<string, { name: string }>)[meeting.platform]?.name ?? meeting.platform;
+  output += `Platform: ${platformName}\n`;
 
   if (meeting.start_time) {
     output += `Date: ${format(parseUTCTimestamp(meeting.start_time), "PPPp")}\n`;
