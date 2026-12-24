@@ -5,6 +5,7 @@ room once it exists, so whoever reads the room's metadata finds its meeting.
 """
 from __future__ import annotations
 
+import asyncio
 import re
 import secrets
 from dataclasses import dataclass
@@ -15,6 +16,7 @@ from vexa_meeting_api.meeting.calls.errors import CallRequestRefused, CallsNotDe
 from vexa_meeting_api.meeting.calls.limits import CallLimits
 from vexa_meeting_api.meeting.calls.livekit_tokens import listener_token
 from vexa_meeting_api.meeting.calls.notice import room_notice
+from vexa_meeting_api.machinery.infra.logs import log_event
 
 SESSION_ID_RE = re.compile(r"^s-[0-9a-f]{8,64}$")
 #: The listener's token outlives the call's longest duration by this much (joining late, reconnecting).
@@ -59,11 +61,28 @@ async def prepare_call(calls: Optional[Calls], *, user_id: int, session_id: Opti
     )
 
 
-async def record_meeting(calls: Calls, prepared: PreparedCall, meeting_id: int) -> None:
+#: Tries at naming the meeting row in its room, and the pause between two of them.
+RECORD_MEETING_TRIES = 2
+RECORD_MEETING_PAUSE_S = 0.5
+
+
+async def record_meeting(calls: Calls, prepared: PreparedCall, meeting_id: int) -> bool:
     """Name the meeting row in the room's metadata once it exists: agent-api binds a call to its
-    session only when the row it is told matches this one."""
-    await calls.rooms.update_metadata(prepared.native_meeting_id,
-                                      {**prepared.notice, "meeting_id": int(meeting_id)})
+    session only when the row it is told matches this one. Answers whether the room is named. Never
+    raises: the meeting and its listener already exist, so a room that could not be named is logged,
+    the caller is told, and the call goes on."""
+    metadata = {**prepared.notice, "meeting_id": int(meeting_id)}
+    for attempt in range(RECORD_MEETING_TRIES):
+        if attempt:
+            await asyncio.sleep(RECORD_MEETING_PAUSE_S)
+        try:
+            await calls.rooms.update_metadata(prepared.native_meeting_id, metadata)
+            return True
+        except Exception as exc:  # noqa: BLE001 — any failure of the room service
+            error = type(exc).__name__
+    log_event("call_room_not_named", audience="system", level="warning", span="calls.start",
+              meeting_id=str(meeting_id), fields={"room": prepared.native_meeting_id, "error": error})
+    return False
 
 
 def new_room_name() -> str:

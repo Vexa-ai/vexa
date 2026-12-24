@@ -6,12 +6,12 @@
         "description": "One of the person's settings, changed \u2014 the body behind `settings_set`.",
         "properties": {
           "setting": {
-            "description": "The setting: timezone, mail_minutes, mail_join, mail_rsvp, mail_prep or presence.",
+            "description": "The setting: timezone, mail_minutes, mail_join, mail_rsvp, mail_prep, guest_prelobby_failure or presence.",
             "title": "Setting",
             "type": "string"
           },
           "value": {
-            "description": "Its new value \u2014 an IANA zone for timezone; on/off for the rest.",
+            "description": "Its new value \u2014 an IANA zone for timezone; retry_signed_in, guest_retry, fail or empty for guest_prelobby_failure; on/off for the rest.",
             "title": "Value",
             "type": "string"
           }

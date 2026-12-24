@@ -13,7 +13,7 @@ from vexa_meeting_api.doors.outbound.meeting_url import strip_host_tokens
 from vexa_meeting_api.meeting.record import room_plan as _room_plan
 from vexa_meeting_api.meeting.record.delete import MeetingDeletion, scheduled_body
 from vexa_meeting_api.meeting.record.meeting_link import parse_meeting_url
-from vexa_meeting_api.meeting.record.planned import patch_planned_row
+from vexa_meeting_api.meeting.record.planned import patch_planned_row, stored_planned_time
 from vexa_meeting_api.meeting.record.projection import own_row
 from vexa_meeting_api.meeting.record.row_selection import resolve_owned_native, selected_row
 from vexa_meeting_api.meeting.record.status_publish import publish_user_meeting_status
@@ -61,9 +61,7 @@ def build_router(store: TranscriptStore, redis: RedisBus, deletion: MeetingDelet
             raise HTTPException(status_code=422, detail="'title' must be a string")
         title = (title or "").strip()[:512] or None
 
-        scheduled_at = payload.get("scheduled_at")
-        if scheduled_at is not None and not isinstance(scheduled_at, str):
-            raise HTTPException(status_code=422, detail="'scheduled_at' must be an ISO8601 string")
+        scheduled_at = stored_planned_time(payload.get("scheduled_at"), "scheduled_at")
 
         meeting_url = payload.get("meeting_url")
         if meeting_url is not None and not isinstance(meeting_url, str):
@@ -134,7 +132,8 @@ def build_router(store: TranscriptStore, redis: RedisBus, deletion: MeetingDelet
         if not isinstance(body, dict) or not isinstance(body.get("event_id"), str) or body.get("status") not in ("updated", "cancelled"):
             raise HTTPException(status_code=422, detail="event_id and status (updated|cancelled) are required")
         synced, changes = [], []
-        for row in await store.list_meetings(user_id):
+        # Only a planned row takes an update (update_planned_meeting refuses any other status).
+        for row in await store.list_meetings(user_id, status=tuple(sorted(_INTENT_STATUSES))):
             updates = _room_plan.sync_updates(row, event_id=body["event_id"], status=body["status"],
                                               start=body.get("start"), end=body.get("end"))
             if not updates:
@@ -160,7 +159,7 @@ def build_router(store: TranscriptStore, redis: RedisBus, deletion: MeetingDelet
         user_id = resolve_user_id(x_user_id)
         if not _room_plan.switched_on(headers=request.headers):
             raise HTTPException(status_code=403, detail=_room_plan.refusal())
-        row = next((m for m in await store.list_meetings(user_id)
+        row = next((m for m in await store.list_meetings(user_id, meeting_id=meeting_id)
                     if m.get("id") == meeting_id and not m.get("shared")), None)
         if row is None:
             raise HTTPException(status_code=404, detail="Meeting not found")
@@ -198,7 +197,7 @@ def build_router(store: TranscriptStore, redis: RedisBus, deletion: MeetingDelet
         user_id = resolve_user_id(x_user_id)
         receipt = await deletion.delete(user_id, meeting_id)
         if receipt["kind"] == "deferred":
-            return JSONResponse(status_code=202, content=scheduled_body(meeting_id))
+            return JSONResponse(status_code=202, content=scheduled_body(meeting_id, bot=receipt["bot"]))
         return Response(status_code=204)
 
     # --- native-keyed PATCH/DELETE /meetings/{platform}/{native_meeting_id} (#579 C1) — the sealed
@@ -250,7 +249,8 @@ def build_router(store: TranscriptStore, redis: RedisBus, deletion: MeetingDelet
         receipt = await deletion.delete(user_id, meeting_id)
         if receipt["kind"] == "deferred":
             return JSONResponse(status_code=202, content={
-                **scheduled_body(meeting_id), "platform": platform, "native_meeting_id": native_meeting_id})
+                **scheduled_body(meeting_id, bot=receipt["bot"]),
+                "platform": platform, "native_meeting_id": native_meeting_id})
         body = {
             "status": "deleted", "id": meeting_id,
             "platform": platform, "native_meeting_id": native_meeting_id,
@@ -297,9 +297,8 @@ def build_router(store: TranscriptStore, redis: RedisBus, deletion: MeetingDelet
                 status_code=422,
                 detail="'intent' must be one of: idle, scheduled",
             )
-        scheduled_at = payload.get("at")
-        if scheduled_at is not None and not isinstance(scheduled_at, str):
-            raise HTTPException(status_code=422, detail="'at' must be an ISO8601 string")
+        # `at` is read only for `scheduled`: going idle clears the time whatever `at` says.
+        scheduled_at = stored_planned_time(payload.get("at"), "at") if intent == "scheduled" else None
         if intent == "scheduled" and not scheduled_at:
             raise HTTPException(status_code=422, detail="'at' is required when intent is 'scheduled'")
 

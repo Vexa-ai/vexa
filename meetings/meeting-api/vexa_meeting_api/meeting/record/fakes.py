@@ -74,7 +74,9 @@ class InMemoryMeetings:
         if meeting_id is None:
             return self._find(user_id, platform, native_meeting_id)
         row = self._meetings.get(meeting_id)
-        return meeting_id if row and row["user_id"] == user_id and row["platform"] == platform and row["native_meeting_id"] == native_meeting_id else None
+        return meeting_id if (row and share_access.owns(row["user_id"], row.get("data"), user_id)
+                              and row["platform"] == platform
+                              and row["native_meeting_id"] == native_meeting_id) else None
 
     async def listen_calls(self, user_id, *, member_workspaces=None, held_ids=(),
                            statuses=()) -> "list[dict]":

@@ -95,6 +95,8 @@ def test_bot_name_is_not_a_person_setting_here_either(client):
     r = client.put("/user/settings", json={"setting": "bot_name", "value": "Notes"})
     assert r.status_code == 422
     assert r.json()["detail"]["refused"] == "bot_name is not a person setting"
+    # It lists what the door does accept, guest_prelobby_failure included.
+    assert "guest_prelobby_failure" in r.json()["detail"]["the_settings_that_exist"]
 
 
 # ── workspace regime ───────────────────────────────────────────────────────────────────────────

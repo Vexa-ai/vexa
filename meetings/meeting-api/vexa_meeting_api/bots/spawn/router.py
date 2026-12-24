@@ -274,7 +274,9 @@ def build_router(
                 raise
             if prepared_call is not None:
                 from vexa_meeting_api.meeting.calls import record_meeting
-                await record_meeting(calls, prepared_call, int(meeting["id"]))
+                # Whether the room carries its meeting's id: a caller that binds the call by it can
+                # tell an unnamed room from a named one.
+                meeting = {**meeting, "room_named": await record_meeting(calls, prepared_call, int(meeting["id"]))}
             if room_principal is not None:
                 logging.getLogger(__name__).info(
                     "room bot: meeting=%s keyed to payer=%s for principal=%s workspace=%s",

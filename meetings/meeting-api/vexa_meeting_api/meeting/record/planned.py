@@ -7,6 +7,7 @@ from fastapi import HTTPException
 
 from vexa_meeting_api.doors.inbound.workspace_write import require_writable
 from vexa_meeting_api.doors.outbound.meeting_url import strip_host_tokens
+from vexa_meeting_api.machinery.infra.instants import iso, parse_instant
 from vexa_meeting_api.meeting.record import room_plan as _room_plan
 from vexa_meeting_api.meeting.record.meeting_link import parse_meeting_url
 from vexa_meeting_api.meeting.record.projection import own_row
@@ -14,6 +15,23 @@ from vexa_meeting_api.meeting.record.status_publish import publish_user_meeting_
 
 if TYPE_CHECKING:
     from vexa_meeting_api.outputs.transcripts.ports import RedisBus, TranscriptStore
+
+
+def stored_planned_time(value, field: str):
+    """A planned meeting's time as stored: an ISO-8601 instant in UTC, or None for no time.
+
+    The auto-join sweep reads only ISO-8601, so a time it could not read is refused here (422)
+    rather than kept on a row whose bot would never come."""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise HTTPException(status_code=422, detail=f"'{field}' must be an ISO8601 string")
+    if not value.strip():
+        return None
+    at = parse_instant(value)
+    if at is None:
+        raise HTTPException(status_code=422, detail=f"'{field}' must be an ISO8601 string")
+    return iso(at)
 
 
 async def patch_planned_row(store: TranscriptStore, redis: RedisBus, log_event: Callable[..., dict], user_id: int, meeting_id: int, payload, headers) -> dict:
@@ -27,10 +45,7 @@ async def patch_planned_row(store: TranscriptStore, redis: RedisBus, log_event: 
             raise HTTPException(status_code=422, detail="'title' must be a string")
         updates["title"] = (title or "").strip()[:512] or None
     if "scheduled_at" in payload:
-        scheduled_at = payload["scheduled_at"]
-        if scheduled_at is not None and not isinstance(scheduled_at, str):
-            raise HTTPException(status_code=422, detail="'scheduled_at' must be an ISO8601 string")
-        updates["scheduled_at"] = scheduled_at
+        updates["scheduled_at"] = stored_planned_time(payload["scheduled_at"], "scheduled_at")
         # The person's own time: calendar sync keeps it until the event itself gets another one.
         updates["scheduled_at_user_set"] = True
     if "meeting_url" in payload:

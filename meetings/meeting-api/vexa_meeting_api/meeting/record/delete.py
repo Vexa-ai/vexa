@@ -22,10 +22,20 @@ def delete_live_mode() -> str:
     return "stop" if (os.environ.get(DELETE_LIVE_ENV) or "").strip().lower() == "stop" else "refuse"
 
 
-def scheduled_body(meeting_id: int) -> dict:
-    """The answer to a delete while the bot is still running: accepted, finished when it ends."""
-    return {"status": "deletion_scheduled", "id": meeting_id,
-            "detail": "The bot is leaving this meeting; its transcript and recordings are deleted when it ends."}
+_LEAVE_DETAIL = {
+    "asked": "The bot is leaving this meeting; its transcript and recordings are deleted when it ends.",
+    "shutting_down": "The leave command could not be sent; the bot is being shut down. This meeting's "
+                     "transcript and recordings are deleted when it ends.",
+    "not_asked": "The bot could not be asked to leave now; this meeting's transcript and recordings are "
+                 "deleted when it ends.",
+}
+
+
+def scheduled_body(meeting_id: int, *, bot: str = "asked") -> dict:
+    """The answer to a delete while the bot is still running: accepted, finished when it ends.
+    ``bot`` says what became of the bot: ``asked`` to leave, ``shutting_down`` (the leave command
+    could not be sent, so its container is being stopped) or ``not_asked``."""
+    return {"status": "deletion_scheduled", "id": meeting_id, "detail": _LEAVE_DETAIL[bot]}
 
 
 class MeetingDeletion:
@@ -54,17 +64,21 @@ class MeetingDeletion:
             raise HTTPException(status_code=404, detail="Meeting not found")
         if marked.get("terminal"):
             return None
+        bot = "asked"
         try:
             await self.meeting_stopper(user_id, marked["platform"], marked["native_meeting_id"])
         except HTTPException as e:
-            # 404 = no bot left to ask, or it is already leaving: the end it reaches does the delete.
-            if e.status_code != 404:
+            # The deletion is recorded above and completes at the end whatever the stop answers.
+            # 404 = no bot left to ask, or it is already leaving. 503 = the command bus is down and
+            # the stop has begun shutting the bot down. 422 = no stop for the platform: not asked.
+            if e.status_code not in (404, 422, 503):
                 raise
+            bot = {404: "asked", 503: "shutting_down"}.get(e.status_code, "not_asked")
         self.log_event(
             "meeting_delete_scheduled", audience="user", span="meetings.artifacts.delete",
-            user_id=user_id, meeting_id=str(meeting_id), fields={},
+            user_id=user_id, meeting_id=str(meeting_id), fields={"bot": bot},
         )
-        return {"kind": "deferred"}
+        return {"kind": "deferred", "bot": bot}
 
     async def _owned_row(self, user_id: int, meeting_id: int) -> Optional[dict]:
         """The caller's OWN row by id, read before a delete so its announcement can name the meeting (a

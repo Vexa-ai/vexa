@@ -73,12 +73,38 @@ async def _run(engine, step, *args):
         return None
 
 
+#: An index of that name that no try here can make unique: only an operator can replace it.
+NOT_UNIQUE = "valid but not unique"
+
+
+def _replace_by_hand() -> str:
+    """The statements that replace the index, each run on its own (CONCURRENTLY runs in no transaction).
+    The new index is built before the old one goes, so lookups never lose an index; a duplicate hash
+    would make the build fail, so it is counted first, without printing any hash."""
+    name, table = INDEX.name, INDEX.table.name
+    columns = ", ".join(c.name for c in INDEX.columns)
+    return (f"run each statement on its own, in this order: "
+            f"(1) SELECT count(*) FROM (SELECT {columns} FROM {table} WHERE {columns} IS NOT NULL "
+            f"GROUP BY {columns} HAVING count(*) > 1) d; -- go on only if it is 0 "
+            f"(2) CREATE UNIQUE INDEX CONCURRENTLY {name}_new ON {table} ({columns}); "
+            f"(3) DROP INDEX CONCURRENTLY {name}; "
+            f"(4) ALTER INDEX {name}_new RENAME TO {name};")
+
+
 async def finish_key_hashes(engine, *, sleep=asyncio.sleep, clock=time.monotonic) -> KeyHashes:
-    """Try again until every key has its hash and the index is usable, or the time is up. Never raises."""
+    """Try again until every key has its hash and the index is usable, or the time is up. Never raises.
+
+    An index that is valid but not unique stays so whatever is tried: it is reported once with the
+    statements that replace it, and the tries go on only while keys are left without a hash."""
     until = clock() + TRY_FOR_S
+    reported = False
     while True:
         left = await _run(engine, _read) or KeyHashes(None, "unknown")
-        if left.complete or clock() + PAUSE_S > until:
+        if left.index == NOT_UNIQUE and not reported:
+            logger.error("schema-sync: index %s exists but is not unique, and no convergence makes it so; "
+                         "by hand: %s", INDEX.name, _replace_by_hand())
+            reported = True
+        if left.complete or (left.index == NOT_UNIQUE and left.rows_left == 0) or clock() + PAUSE_S > until:
             return left
         logger.warning("schema-sync: %s; trying again in %d s", left, PAUSE_S)
         await sleep(PAUSE_S)

@@ -176,6 +176,13 @@ def test_the_internal_door_ignores_ids_that_are_not_ids(client):
     assert r.json() == {"presence": {"47": None, "48": False}}
 
 
+def test_the_internal_door_ignores_digits_that_are_no_user_id(client):
+    r = client.get("/internal/presence", params={"ids": "47,\u00b2,99999999999999999999,2147483648"},
+                   headers={"X-Internal-Secret": SECRET})
+    assert r.status_code == 200, r.text
+    assert r.json() == {"presence": {"47": None}}
+
+
 @pytest.mark.parametrize("headers", [{}, {"X-Internal-Secret": "wrong"}])
 def test_the_internal_door_needs_the_secret(client, headers):
     assert client.get("/internal/presence", params={"ids": "48"}, headers=headers).status_code in (401, 403)

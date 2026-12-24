@@ -32,8 +32,8 @@ _MCP_MANIFEST = Path(__file__).resolve().parents[1] / "mcp.tools.v1.json"
 class UserSettingChange(BaseModel):
     """One of the person's settings, changed — the body behind `settings_set`."""
     model_config = ConfigDict(extra="forbid")
-    setting: str = Field(..., description="The setting: timezone, mail_minutes, mail_join, mail_rsvp, mail_prep or presence.")
-    value: str = Field(..., description="Its new value — an IANA zone for timezone; on/off for the rest.")
+    setting: str = Field(..., description="The setting: timezone, mail_minutes, mail_join, mail_rsvp, mail_prep, guest_prelobby_failure or presence.")
+    value: str = Field(..., description="Its new value — an IANA zone for timezone; retry_signed_in, guest_retry, fail or empty for guest_prelobby_failure; on/off for the rest.")
 
 
 class WorkspaceRegimeChange(BaseModel):
@@ -90,7 +90,7 @@ def build_router(get_current_user: Callable, get_current_user_for_update: Callab
                 "refused": "bot_name is not a person setting",
                 "why": "a bot default is a fact about the bot; update_bot_config and the bot's own "
                        "settings carry it",
-                "the_settings_that_exist": person_settings_mod.read_person_facts({}),
+                "the_settings_that_exist": person_settings_mod.PERSON_MEANINGS,
             })
         if change.setting in person_settings_mod.PERSON_ONLY and _delegated(request):
             raise HTTPException(status.HTTP_403_FORBIDDEN, detail={
@@ -220,7 +220,10 @@ async def get_presence_internal(request: Request, ids: str = "",
     wanted = []
     for part in (ids or "").split(","):
         part = part.strip()
-        if part.isdigit() and int(part) not in wanted:
+        # An id is a users.id: ASCII digits that fit a 32-bit integer column.
+        if not (part.isascii() and part.isdigit() and len(part) <= 10 and int(part) < 2**31):
+            continue
+        if int(part) not in wanted:
             wanted.append(int(part))
     if len(wanted) > PRESENCE_IDS_MAX:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -262,7 +265,7 @@ async def put_user_settings_internal(user_id: str, payload: dict, request: Reque
             "refused": "bot_name is not a person setting",
             "why": ("a bot default is a fact about the bot; meetings owns it and resolves it "
                     "on every spawn path through /internal/users/{id}/bot-context"),
-            "the_settings_that_exist": person_settings_mod.read_person_facts({}),
+            "the_settings_that_exist": person_settings_mod.PERSON_MEANINGS,
         })
     from sqlalchemy.orm import attributes
 

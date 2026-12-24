@@ -18,12 +18,9 @@ if TYPE_CHECKING:
     from vexa_meeting_api.outputs.transcripts.ports import TranscriptStore
 
 # A planned meeting belongs to schedule/preparation surfaces until a bot run claims it.
-# Keep the set explicit so list pagination can exclude plans in SQL rather than making
-# clients discard rows after a page has already been cut.
-NOT_PLANNED_STATUSES = (
-    "requested", "joining", "awaiting_admission", "active", "needs_human_help",
-    "stopping", "completed", "failed",
-)
+# Every status a bot run can be in, so list pagination can exclude plans in SQL rather than
+# making clients discard rows after a page has already been cut.
+NOT_PLANNED_STATUSES = tuple(sorted(BOT_RUNNING_STATUSES | {"completed", "failed"}))
 
 
 def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> APIRouter:
@@ -345,6 +342,9 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> A
 
         participants: list[dict] = []
         for entry in found.get("invited") or []:
+            # An invitee given through the API is stored as its address alone.
+            if isinstance(entry, str):
+                entry = {"email": entry}
             if not isinstance(entry, dict):
                 continue
             email = entry.get("email")

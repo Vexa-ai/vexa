@@ -21,17 +21,12 @@ def refuse_ambiguous_writes() -> bool:
 
 
 # --- native-id → owned ROW resolver (#579 C1). Resolve (platform, native) to the caller's
-# NEWEST OWNED row, exactly the rule the native transcript/authorize paths use (list_meetings is
-# created_at-desc). OWNER-scoped: `shared` rows (a workspace/transcript-share grant) are excluded
-# so a viewer can never mutate/delete someone else's meeting via the native path. None → 404. ---
+# NEWEST OWNED row (created_at desc, id desc). OWNER-scoped: a row shared with the caller (a
+# workspace/transcript-share grant) is never one, so a viewer can never mutate/delete someone
+# else's meeting via the native path. Reads only that link's rows, by id and status. None → 404. ---
 async def resolve_owned_native(store: TranscriptStore, user_id: int, platform: str, native_meeting_id: str):
-    meetings = await store.list_meetings(user_id, platform=platform)
-    for m in meetings:  # newest-first
-        if (not m.get("shared")
-                and m.get("platform") == platform
-                and m.get("native_meeting_id") == native_meeting_id):
-            return m.get("id")
-    return None
+    rows = await store.find_owned_native_meetings(user_id, platform, native_meeting_id)
+    return rows[0]["id"] if rows else None
 
 
 async def selected_row(store: TranscriptStore, user_id: int, platform: str, native_meeting_id: str,

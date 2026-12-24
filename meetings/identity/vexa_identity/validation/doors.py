@@ -4,7 +4,8 @@ Every resolver asks here (the gateway, flows, the terminal's server), so none of
 table or the delegation key. Two kinds of bearer answer the same shape, `ValidatedIdentity`:
 
   * an API key (`vxa_…`): the account behind it, its scopes (`["legacy"]` for an unscoped row) and
-    THE admin test (`admin_claim.is_admin`). An expired key is 401; every hit bumps `last_used_at`.
+    THE admin test (`admin_claim.is_admin`). An expired key is 401; a hit stamps `last_used_at`, at
+    most once a minute (`api_keys.LAST_USED_RESOLUTION`).
   * a delegation token (`vxd_…`, delegation.v1), minted per dispatch by a service that holds the
     same key and verified with `VEXA_MCP_DELEGATION_SECRET`. It
     says WHO the worker acts for and the ceiling the dispatch was granted. The account must still
