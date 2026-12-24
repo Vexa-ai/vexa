@@ -188,6 +188,38 @@ def test_a_delegation_bearer_opens_no_identity_read_and_no_socket():
         assert ws.receive_json() == {"type": "error", "error": "invalid_api_key"}
 
 
+def test_the_mcp_of_the_version_before_is_told_that_a_persons_key_has_nothing_to_mark():
+    """During an upgrade an older MCP server asks this row before it hands out a tool's answer, and again
+    with the labels it found. A person's own key has no session to mark, whatever the labels are."""
+    client, downstream = _client(user={"user_id": 7, "scopes": ["bot", "tx"], "max_concurrent": 3},
+                                 key=VALID_KEY)
+    for sources in ([], ["unlabelled"], ["mail"]):
+        r = client.post("/internal/mcp/taint", headers={"X-API-Key": VALID_KEY}, json={"sources": sources})
+        assert (r.status_code, r.json()) == (200, {"marked": False, "state": "none"})
+    assert downstream.last is None
+
+
+def test_a_worker_is_never_told_that_its_session_was_marked():
+    """Nothing is marked here, so a delegation is refused, on the MCP's signed re-entry too, and the older
+    MCP server withholds the answer."""
+    client, downstream = _client()
+    for headers in ({}, {"X-Vexa-Internal-Mcp-Identity": _reentry()}):
+        r = client.post("/internal/mcp/taint", headers={"X-API-Key": DELEGATED, **headers},
+                        json={"sources": ["unlabelled"]})
+        assert r.status_code == 403
+        assert "marked" not in r.json()
+    # The token's prefix is enough, even when identity's answer lost the delegation.
+    bare, _ = _client(user={"user_id": 42, "scopes": ["bot", "tx"], "max_concurrent": 3})
+    assert bare.post("/internal/mcp/taint", headers={"X-API-Key": DELEGATED}, json={}).status_code == 403
+    assert downstream.last is None
+
+
+def test_the_mark_row_refuses_a_caller_without_a_valid_key():
+    client, _ = _client(user={"user_id": 7, "scopes": ["bot"], "max_concurrent": 3}, key=VALID_KEY)
+    assert client.post("/internal/mcp/taint", json={}).status_code == 401
+    assert client.post("/internal/mcp/taint", headers={"X-API-Key": "vxa_unknown"}, json={}).status_code == 401
+
+
 def test_api_key_mcp_traffic_reaches_the_same_server():
     client, downstream = _client(user={"user_id": 7, "scopes": ["bot", "tx"], "max_concurrent": 3},
                                  key=VALID_KEY)

@@ -6,7 +6,7 @@ route that matches it, so the order is part of the behaviour.
 | File | Why it exists |
 |---|---|
 | `__init__.py` | says how the modules are used |
-| `own.py` | the rows the gateway answers itself: `/health`, `/status`, `/version`, `/auth/me` |
+| `own.py` | the rows the gateway answers itself: `/health`, `/status`, `/version`, `/auth/me`, and `/internal/mcp/taint` for an MCP server of the version before |
 | `meetings.py` | bots, bot accounts, transcripts, recordings, meetings and chat, forwarded to the Meeting API |
 | `connect.py` | `POST /connect`, the one route forwarded with no key |
 | `user.py` | `/user/*`: a person's own settings |

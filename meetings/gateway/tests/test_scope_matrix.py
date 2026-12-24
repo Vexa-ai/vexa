@@ -338,10 +338,10 @@ def test_matrix_covers_every_declared_route():
 
 def test_unscoped_routes_are_identity_only():
     """The escape hatch stays small and deliberate: only /health (the LB probe), /status (the
-    public maintenance read, #1964), /version (the running release, #1136), /auth/me (who am I) and /connect (its bearer is an account setup token, which identity
-    answers) may carry no scope."""
+    public maintenance read, #1964), /version (the running release, #1136), /auth/me (who am I), /internal/mcp/taint (an MCP server of the version before; it marks nothing) and
+    /connect (its bearer is an account setup token, which identity answers) may carry no scope."""
     assert UNSCOPED_ROUTES == frozenset({("GET", "/health"), ("GET", "/status"), ("GET", "/version"), ("GET", "/auth/me"),
-                                         ("POST", "/connect")})
+                                         ("POST", "/connect"), ("POST", "/internal/mcp/taint")})
 
 
 def test_scope_lookup_denies_when_the_matched_route_is_unknowable():

@@ -16,10 +16,11 @@ still fail. Check the bot's live state:
 curl -H "X-API-Key: $API_KEY" "$API_BASE/bots/status"
 ```
 
-- **Bot image not built (self-host)** — the meeting bot is **built from source** (`make bot`), not
-  pulled. If it's missing, the bot can't spawn and the meeting sticks at `requested`; if you're on the
-  stale published `vexaai/vexa-bot:dev` (the old 0.10 line) the bot reaches `joining` then fails the
-  `lifecycle.v1` handshake. Fix: `make bot`, and point `BROWSER_IMAGE` at the built tag.
+- **Bot image missing (self-host)** — `make all` pulls the published bot that `BROWSER_IMAGE` names. If
+  it's missing, the bot can't spawn and the meeting sticks at `requested`; if you're on the stale
+  `vexaai/vexa-bot:dev` (the old 0.10 line) the bot reaches `joining` then fails the `lifecycle.v1`
+  handshake. Fix: set `BROWSER_IMAGE=vexaai/vexa-bot:${IMAGE_TAG}` in `.env`, as `.env.example` has it, and
+  run `make all` again. For a bot you build yourself: `make bot`, and point `BROWSER_IMAGE` at the built tag.
 - **Bad meeting id** — `native_meeting_id` is the id *inside* the join URL (e.g. `abc-defg-hij`), not the
   whole URL. Wrong platform value also fails: use `google_meet`, `zoom`, or `teams`.
 - **Waiting room / admission** — on Meet and Teams the bot may be parked in a lobby until a host admits
@@ -363,8 +364,8 @@ The [runtime](/core/runtime) spawns bot containers via the Docker socket.
 - The runtime runs as uid 10001 and reaches the host Docker socket through the socket's group,
   `DOCKER_GID`. `mint-dev-env.sh` sets it on Linux; check it equals `stat -c %g /var/run/docker.sock`.
   A `permission denied` on the socket in the runtime's log means the group is wrong.
-- The meeting bot (`BROWSER_IMAGE`) is **built from source** (`make bot`) and the runtime spawns it
-  **without pulling** — it must exist locally first. Confirm it's there (`docker image inspect "$BROWSER_IMAGE"`);
+- `make all` pulls the meeting bot (`BROWSER_IMAGE`), and the runtime spawns it **without pulling** — it
+  must exist locally first. Confirm it's there (`docker image inspect "$BROWSER_IMAGE"`);
   the published `vexaai/vexa-bot:dev` is the old 0.10 line and is incompatible.
 
 ## Leftover chrome/node processes after a bot ends (Lite)

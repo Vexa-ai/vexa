@@ -24,17 +24,17 @@ curl -fsSL https://get.docker.com | sh
 git clone https://github.com/Vexa-ai/vexa.git && cd vexa
 
 make all      # full stack via Docker Compose — each service in its own container
-make bot      # build the meeting bot FROM SOURCE — required before a bot can join a meeting
 ```
 
 `make all` seeds `.env` from `.env.example`, mints the secrets the services refuse to boot without
 (`INTERNAL_API_SECRET`, `RUNTIME_API_TOKEN`, `NEXTAUTH_SECRET` and the rest of the keys
 `meetings/shared/deploy/compose/mint-dev-env.sh` names — a value you already set is kept),
 brings the stack up, and **prints an API key plus the
-service URLs** when it's done. The **meeting bot is built from source** (`make bot`), **not pulled** —
-the published `vexaai/vexa-bot:dev` on Docker Hub is the older 0.10 line and is **not compatible** with
-this stack's `lifecycle.v1` (bots reach `joining` then fail). `make all` warns loudly if the bot image
-is missing. For a transcript, set a **transcription (STT) token** in `.env`
+service URLs** when it's done. It also **pulls the meeting bot** that `BROWSER_IMAGE` names, the published
+`vexaai/vexa-bot` at this release's `IMAGE_TAG`, and warns loudly if that image is missing. Do not set
+`vexaai/vexa-bot:dev`: it is the older 0.10 line and is **not compatible** with this stack's `lifecycle.v1`
+(bots reach `joining` then fail). `make bot` is for work on the bot itself: it builds
+`vexa/vexa-bot:dev` from source. For a transcript, set a **transcription (STT) token** in `.env`
 (`TRANSCRIPTION_SERVICE_TOKEN`) — get one at `vexa.ai/account`, or self-host the transcription service on
 a GPU so the audio path never calls out. The API is then at `http://localhost:18056` (the gateway) and the
 dashboard at `http://localhost:13000`.
@@ -56,9 +56,8 @@ Self-hosted: `make all` prints a key when the stack comes up.
 
 The **bot is not a long-running service** — the [runtime](/core/runtime) spawns a browser container per
 meeting (`BROWSER_IMAGE`), then reaps it. The
-`BROWSER_IMAGE` is **built from source** here (`make bot`) and the runtime spawns it **without pulling**
-— so it must exist locally before any bot can join (build it once; `make all` checks and warns if it's
-absent).
+runtime spawns it **without pulling**, so the image must exist locally before any bot can join: `make all`
+pulls the published one, then checks and warns if it's absent.
 
 ## Configuration
 

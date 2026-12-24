@@ -12,7 +12,8 @@ route is the only one that can say what the route is and what it costs.
     meetings/identity/routes.v1.json                   12
     meetings/clients/mcp/vexa_mcp/routes.v1.json      12
     meetings/gateway/account/routes.v1.json   the hosted account door   ← present only where its URL is set
-    meetings/gateway/vexa_gateway/routes.v1.json    4   the edge's OWN /health, /status, /version and /auth/me
+    meetings/gateway/vexa_gateway/routes.v1.json    5   the edge's OWN /health, /status, /version, /auth/me and
+                                                          /internal/mcp/taint
 
 WHAT THIS MODULE REFUSES, and why each is a boot failure rather than a log line — every one of them
 is otherwise found by a person hitting a route that answers wrongly:
@@ -73,7 +74,7 @@ SCOPES = frozenset({"bot", "tx", "browser"})
 METHODS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"})
 
 RouteKey = Tuple[str, str]
-#: The domain whose manifest declares the edge's OWN routes (`/health`, `/status`, `/version`, `/auth/me`). Its handlers
+#: The domain whose manifest declares the edge's OWN routes (`/health`, `/status`, `/version`, `/auth/me`, `/internal/mcp/taint`). Its handlers
 #: read their policy from the table themselves, so it alone may flag an unscoped row.
 EDGE_DOMAIN = "gateway"
 

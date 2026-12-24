@@ -7,7 +7,7 @@ which proves install, seed, tests, upgrade, rollback in a local, resource-limite
 
 | Piece | What it is |
 |---|---|
-| `Dockerfile` | Python 3.12 slim + postgresql-client; psycopg 3.3.9, psycopg-pool 3.3.3, cryptography 44.0.0 pinned. Non-root (uid 10001). No secret inside. One entry (`run/entry`) with roles `api` (default; the worker is a thread inside it, core/api/worker.py), `migrate`, `verify`. Nothing in the image runs code from the brain. |
+| `Dockerfile` | Python 3.12 slim + postgresql-client; psycopg 3.3.9, psycopg-pool 3.3.3, cryptography 51.0.1 pinned. Non-root (uid 10001). No secret inside. One entry (`run/entry`) with roles `api` (default; the worker is a thread inside it, core/api/worker.py), `migrate`, `verify`. Nothing in the image runs code from the brain. |
 | `run/migrate` + `sql/bookkeeping.sql` + `SCHEMA_SEQ` + `migrations/` | Installs `core/sql` on an empty database, or moves it forward. Bookkeeping is a table `brain_deploy.schema_version(seq, sql_sha, build, applied_at)` in its own schema, not in core/sql; the app role may only read it. The image carries `SCHEMA_SEQ` (integer step) and `SQL_SHA` (hash of core/sql, computed at build). Refuses: a database ahead of the image (no downgrade), the same step with another core/sql hash (core/sql changed without a new step), a core installed without a record, a missing `migrations/<n>.sql`. |
 | `run/verify` | Runs every `public.core_*_check()` present in the database at run time (today `core_closure_check`, `core_cgrant_check`, `core_search_check`; each returns the count of rows that differ from a rebuild). Non-zero exit and a named FAULT on any non-zero count or error. |
 | `helm/charts/brain/` | Generic. `brain-api` Deployment (2 replicas, rolling update maxUnavailable 0, preStop drain, `/healthz` liveness, `/readyz` readiness), Service, `brain-migrate` Job as pre-install/pre-upgrade hook, `brain-verify` CronJob. No worker Deployment: the worker is a thread inside brain-api, off until the core setting `worker_on` is true (`POST /v1/setting`, schema step 54). Only references to Secrets; requests and limits on everything; read-only root filesystem, no privileges. |
@@ -183,13 +183,13 @@ brain-api shows both at `GET /ops/counters` (operator only; core/api/README.md �
 base backup: each module owns its own database on the shared server, and a logical dump is per database, portable across
 servers and Postgres minor versions, and can be restored into a fresh server and checked. Point-in-time recovery: § Point-in-time recovery.
 
-## Commands (on a build host, from the repository root)
+## Commands (on a build host, from `brain/`)
 
     shared/deploy/proofs/prove.sh          # whole proof; results in results/deploy/ (prove.json, logs)
     shared/deploy/proofs/ops.sh all        # images, backup, upgrade, rollback, restart, fault (results/deploy/ops.json)
     shared/deploy/proofs/prove.sh down     # delete kind cluster core-state-1120-k8s and the proof's images
 
-Build alone: `docker build -f shared/deploy/Dockerfile --build-arg BRAIN_BUILD=<label> -t brain:<label> .` from the repository root.
+Build alone: `docker build -f shared/deploy/Dockerfile --build-arg BRAIN_BUILD=<label> -t brain:<label> .` from `brain/`.
 
 ## Broker R2 · OAuth from the Connection (calendar as data)
 
