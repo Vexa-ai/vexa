@@ -10,6 +10,8 @@ bot.py needs a live Discord gateway, per its own module docstring, and is not co
 
 import asyncio
 
+import pytest
+
 from discord_bot.bot import _on_connect_task_done
 from discord_bot.contracts import conforms_lifecycle_event
 from discord_bot.session import failed_event
@@ -359,3 +361,57 @@ async def test_a_failed_publish_does_not_end_the_flush_loop(monkeypatch):
         stop_event.set()
         await asyncio.gather(loop_task, return_exceptions=True)
     assert [s["speaker_key"] for s in transcript.segments] == ["discord:2"]
+
+
+# ---- _teardown: a speech service that never answers does not hold back the end --------------
+
+
+async def test_teardown_reports_completed_when_the_transcriber_never_answers(monkeypatch):
+    import discord_bot.bot as bot_mod
+    from discord_bot.audio import BYTES_PER_SEC
+    from discord_bot.session import MeetingSession
+
+    monkeypatch.setattr(bot_mod, "STOP_TRANSCRIBE_BUDGET_S", 0.2, raising=False)
+    events = []
+
+    class _Lifecycle:
+        async def emit(self, event):
+            events.append(event)
+
+    class _Transcript:
+        async def publish(self, segment):
+            pass
+
+    async def transcribe_never(wav, language):
+        await asyncio.Event().wait()
+
+    async def name_for(uid):
+        return f"user-{uid}"
+
+    session = MeetingSession(
+        invocation={"platform": "discord", "connectionId": "c-1"}, lifecycle=_Lifecycle(),
+        transcript=_Transcript(), transcribe=transcribe_never, name_for=name_for,
+    )
+    session.on_pcm(1, b"\x00\x00" * (BYTES_PER_SEC // 2))
+    session.request_stop("stopped")
+
+    class _Closer:
+        async def close(self):
+            pass
+
+        async def aclose(self):
+            pass
+
+    async with asyncio.timeout(3):
+        await bot_mod._teardown(
+            session=session, dave_client=None, voice_protocol=None, client=_Closer(),
+            connect_task=None, background_tasks=[], acts_client=None, redis_client=_Closer(),
+        )
+    assert [(e["status"], e.get("completion_reason")) for e in events] == [("completed", "stopped")]
+
+
+@pytest.mark.parametrize("raw, seconds", [(None, 90.0), ("180", 180.0), ("10", 90.0), ("slow", 90.0)])
+def test_the_speech_timeout_is_the_deployments_setting_as_for_the_browser_bot(raw, seconds):
+    from discord_bot.bot import _stt_timeout_s
+
+    assert _stt_timeout_s({} if raw is None else {"BOT_STT_TIMEOUT_SEC": raw}) == seconds

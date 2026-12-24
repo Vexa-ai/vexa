@@ -94,6 +94,12 @@ def test_discord_bot_forwards_token_into_base_env(monkeypatch):
     assert reg.get("discord-bot").base_env == {"DISCORD_TOKEN": "test-discord-token"}
 
 
+def test_discord_bot_is_given_the_speech_timeout(monkeypatch):
+    monkeypatch.setenv("BOT_STT_TIMEOUT_SEC", "180")
+    reg = default_registry()
+    assert reg.get("discord-bot").base_env.get("BOT_STT_TIMEOUT_SEC") == "180"
+
+
 def test_discord_bot_base_env_empty_when_token_unset(monkeypatch):
     monkeypatch.delenv("DISCORD_TOKEN", raising=False)
     reg = default_registry()
