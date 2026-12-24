@@ -113,7 +113,7 @@ async def test_permanent_failure_exhausts_schedule(receiver, fake_redis):
     assert await queue.depth() == 0  # exhausted → dropped, not stuck forever
 
 
-def test_a_body_carries_the_callers_metadata_and_the_recording_but_no_raw_event():
+def test_a_body_carries_the_callers_metadata_the_recording_and_the_raw_event():
     from vexa_meeting_api.events.webhooks import clean_meeting_data
 
     body = clean_meeting_data({
@@ -122,6 +122,6 @@ def test_a_body_carries_the_callers_metadata_and_the_recording_but_no_raw_event(
         "recordings": [{"id": 5, "media_files": [{"type": "audio", "storage_path": "recordings/7/5/master.webm"}]}],
     })
     assert body["metadata"] == {"ticket": "A-1", "crm": {"api_key": "x", "id": 7}}
-    assert body["calendar_sources"] == [{"id": "c1"}]
+    assert body["calendar_sources"] == [{"id": "c1", "event": {"attendees": ["someone@example.test"]}}]
     assert body["recordings"] == [{"id": 5, "media_files": [
         {"type": "audio", "storage_path": "recordings/7/5/master.webm"}]}]

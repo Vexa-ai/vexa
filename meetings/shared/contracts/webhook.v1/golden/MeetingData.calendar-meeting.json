@@ -25,7 +25,27 @@
       "name": "Work",
       "uid": "weekly-sync@example.test",
       "auto_join": true,
-      "bot_name": "Notes"
+      "bot_name": "Notes",
+      "event": {
+        "resolved_start": "2026-06-18T10:00:00+00:00",
+        "calendar": {
+          "name": "VCALENDAR",
+          "properties": {
+            "VERSION": [{ "value": "2.0" }]
+          }
+        },
+        "component": {
+          "name": "VEVENT",
+          "properties": {
+            "UID": [{ "value": "weekly-sync@example.test" }],
+            "SUMMARY": [{ "value": "Weekly sync" }],
+            "DTSTART": [{ "value": "20260618T100000Z" }],
+            "ATTENDEE": [
+              { "value": "mailto:ana@example.test", "parameters": { "CN": "Ana" } }
+            ]
+          }
+        }
+      }
     }
   ],
   "recordings": [

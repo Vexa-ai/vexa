@@ -78,7 +78,7 @@
         },
         "calendar_sources": {
           "type": "array",
-          "description": "the connected calendars the meeting came from; `event`, the raw calendar event, is never sent",
+          "description": "the connected calendars the meeting came from",
           "items": {
             "type": "object",
             "properties": {
@@ -87,7 +87,10 @@
               "uid": { "type": "string", "description": "the event's UID in that calendar" },
               "auto_join": { "type": "boolean" },
               "bot_name": { "type": "string" },
-              "event": false
+              "event": {
+                "type": "object",
+                "description": "the raw calendar event, as the calendar service wrote it; its fields are that service's"
+              }
             }
           }
         },

@@ -51,12 +51,12 @@ this shape.
 - `attendees`: the people the calendar invitation names, **with their email addresses**. It is the account's own
   calendar, sent to the account's own webhook.
 - `calendar_sources`: which connected calendars the meeting came from, each with `id`, `name`, `uid`, `auto_join`,
-  `bot_name`.
+  `bot_name`, and `event`: the raw calendar event with every property the calendar service put on it, such as the
+  description, the organiser and the attendees. Its fields are that service's and this contract does not state them.
+  A Zoom host's token and the calendar's own secret address are taken out before the event is stored.
 - `bot_logs` of a failed bot, and error texts, with credentials masked.
 
 **Never sent:**
-- `calendar_sources[].event`, the raw calendar event: an unfiltered copy of another service's object, whose fields
-  this contract cannot state.
 - The webhook's own configuration and history: `webhook_url`, `webhook_secret`, `webhook_events`, `webhook_delivery`.
 - `share_grants` (share-link hashes), and the people a transcript is or was shared with: `transcript_viewers`,
   `share_viewers`, `share_removed`.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -18,6 +19,7 @@ from vexa_meeting_api.meeting.record.projection import (
 from vexa_meeting_api.events.webhooks.sink import DeliveryResult
 from vexa_meeting_api.events.webhooks import WebhookSink, clean_meeting_data
 from vexa_meeting_api.events.webhooks.envelope import build_envelope
+from vexa_meeting_api.schedule.calendar_sync.ics import parse_ics
 
 URL = "https://hooks.example.com/vexa"
 CONTENT = {"name": "Weekly sync", "notes": "kept", "completion_reason": "stopped"}
@@ -56,19 +58,20 @@ def test_a_recording_comes_whole_with_its_storage_path():
     assert clean_meeting_data({"recordings": recordings}) == {"recordings": recordings}
 
 
-def test_a_calendar_source_comes_as_stored_but_without_its_raw_event():
+def test_a_calendar_source_comes_as_stored_with_its_raw_event():
     source = {"id": "c1", "name": "Work", "uid": "weekly@example.test", "auto_join": True, "bot_name": "Notes"}
-    stored = {"calendar_sources": [{**source, "event": {"summary": "LEAK"}}]}
-    assert clean_meeting_data(stored) == {"calendar_sources": [source]}
-    assert "event" in stored["calendar_sources"][0], "the stored row must keep its event"
-
-
-def test_calendar_sources_that_are_not_a_list_of_sources_are_left_out():
-    event = {"event": {"summary": "LEAK"}}
-    for stored in (event, {"c1": event}, "LEAK", None):
-        assert clean_meeting_data({"title": "Weekly", "calendar_sources": stored}) == {"title": "Weekly"}
-    assert clean_meeting_data({"calendar_sources": [[event], "LEAK", {"id": "c1", **event}]}) == {
-        "calendar_sources": [{"id": "c1"}]}
+    feed = ("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:x\r\nBEGIN:VEVENT\r\nUID:weekly@example.test\r\n"
+            "DTSTART:20260618T100000Z\r\nSUMMARY:Weekly sync\r\nATTENDEE;CN=Ana:mailto:ana@example.test\r\n"
+            "LOCATION:https://zoom.us/s/98765432101?zak=HOST_TOKEN\r\n"
+            "X-FEED:https://calendar.example.test/private-FEED/basic.ics\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
+    (event,) = parse_ics(feed, now=datetime(2026, 6, 18, 9, tzinfo=timezone.utc),
+                         redact_values=("https://calendar.example.test/private-FEED/basic.ics",))["events"]
+    stored = {"calendar_sources": [{**source, "event": event["metadata"]}]}
+    sent = clean_meeting_data(stored)
+    assert sent == stored
+    assert sent["calendar_sources"][0]["event"]["component"]["properties"]["SUMMARY"] == [{"value": "Weekly sync"}]
+    # Taken out before the event is stored: a Zoom host's token and the calendar's secret address.
+    assert "HOST_TOKEN" not in json.dumps(sent) and "private-FEED" not in json.dumps(sent)
 
 
 def _contract():
@@ -82,7 +85,6 @@ def _contract():
 def test_the_contracts_example_is_what_a_webhook_sends():
     check, example = _contract()
     stored = {**example, **WITHHELD, **{k: "x" for k in RESPONSE_OMIT_KEYS - {"bot_logs", "bot_logs_truncated"}}}
-    stored["calendar_sources"] = [{**s, "event": {"summary": "LEAK"}} for s in example["calendar_sources"]]
     assert not check.is_valid(stored)
     assert clean_meeting_data(stored) == example
     check.validate(example)

@@ -64,7 +64,8 @@ grants, the list of people a transcript is shared with, or a stored browser sign
 
 For a meeting from a connected calendar, `attendees` lists the people the invitation names, **with their email
 addresses**: whoever receives your webhook receives them. `calendar_sources` names the calendar and the event's
-`uid`, without the raw calendar event, which is an unfiltered copy of the calendar service's own object.
+`uid`, and holds in `event` the raw calendar event, with everything the calendar service put on it, such as the
+description and the organiser.
 
 A recording's `storage_path` names where the file lies in this deployment's storage and opens nothing by itself:
 read the audio through the [recordings API](/api/meetings).
