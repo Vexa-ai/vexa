@@ -135,6 +135,8 @@ spec:
               value: {{ .Values.runtime.googleMeetAcceptRecordingNotice | default "" | quote }}
             - name: VEXA_CSRC_INACTIVE_MS
               value: {{ .Values.runtime.csrcInactiveMs | default "" | quote }}
+            - name: VEXA_TEAMS_SECOND_ENTRY
+              value: {{ .Values.runtime.teamsSecondEntry | toString | quote }}
             - name: BOT_HIDE_AUTOMATION
               value: {{ .Values.runtime.hideAutomation | toString | quote }}
             - name: RECORD_VIDEO

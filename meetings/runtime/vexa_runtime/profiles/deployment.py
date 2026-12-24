@@ -141,6 +141,8 @@ def default_registry() -> ProfileRegistry:
             "VEXA_BOT_FAILURE_LOGS",
                 # How long the Teams speaker sensor holds a silent source active, in ms.
             "VEXA_CSRC_INACTIVE_MS",
+            # off = a bot in a Teams call without a sound stream does not ask to enter a second time.
+            "VEXA_TEAMS_SECOND_ENTRY",
             # false = the bot's browser does not hide that it is automated.
             "BOT_HIDE_AUTOMATION",
             "RECORD_VIDEO", "RECORD_VIDEO_CODEC", "VIDEO_HWACCEL",
