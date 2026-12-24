@@ -39,7 +39,7 @@ export interface GoogleMeetJoinPolicy {
   joinButtonTimeoutMs: number;
   /** Render time of the signed-in lobby before it is read. */
   signedInLobbySettleMs: number;
-  /** How long «Join now», «Switch here» or «Ask to join» may take to appear in the signed-in lobby. */
+  /** How long "Join now", "Switch here" or "Ask to join" may take to appear in the signed-in lobby. */
   signedInJoinButtonTimeoutMs: number;
   /** The diagnostic CTA scan runs every Nth selector poll: it is a full-document walk. */
   ctaScanEveryPolls: number;
