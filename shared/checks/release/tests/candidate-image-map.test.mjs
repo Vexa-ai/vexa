@@ -545,3 +545,20 @@ test("v0.13.1 canonical packet binds the alpha.2 train candidate (schema 2, elev
     21,
   );
 });
+
+test("everything a Dockerfile copies from the repository is an input of its image", () => {
+  const file = {
+    ...Object.fromEntries(["admin-api:identity", "runtime", "meeting-api", "gateway", "mcp:clients/mcp", "dashboard:clients/dashboard"]
+      .map((x) => x.split(":")).map(([image, folder]) => [`vexaai/vexa-${image}`, `meetings/${folder ?? image}/Dockerfile`])),
+    "vexaai/vexa-bot": "meetings/bot/Dockerfile",
+    "vexaai/vexa-lite": "meetings/shared/deploy/lite/Dockerfile.lite",
+  };
+  for (const [image, dockerfile] of Object.entries(file)) {
+    const inputs = RUNTIME_INPUTS_BY_IMAGE[image];
+    const copied = readFileSync(dockerfile, "utf8").split("\n").filter((l) => /^COPY\s/.test(l) && !l.includes("--from="))
+      .flatMap((l) => l.trim().split(/\s+/).slice(1, -1).filter((w) => !w.startsWith("--")));
+    assert.ok(copied.length > 2, dockerfile);
+    const missing = copied.filter((p) => !inputs.some((i) => p === i || p.startsWith(`${i}/`)));
+    assert.deepEqual(missing, [], `${image} copies what its inputs do not name`);
+  }
+});

@@ -88,6 +88,7 @@ const RUNTIME_INPUTS_BY_SERVICE = {
   "meeting-api": [
     ".dockerignore",
     "meetings/meeting-api",
+    "meetings/shared/library",
     "meetings/shared/contracts/invocation.v1/invocation.schema.json",
     "meetings/bot/modules/join/src/join-policy.bounds.json",
     "meetings/bot/hot/settings.bounds.json",
@@ -95,15 +96,18 @@ const RUNTIME_INPUTS_BY_SERVICE = {
     "meetings/shared/contracts/lifecycle.v1/lifecycle.schema.json",
     "meetings/shared/contracts/webhook.v1/webhook.schema.json",
     "meetings/shared/contracts/runtime.v1/runtime.schema.json",
+    "meetings/shared/contracts/transcription-language.v1/catalog.json",
   ],
   "gateway": [
     ".dockerignore",
     "meetings/gateway",
+    "meetings/shared/library",
     "meetings/meeting-api/routes.v1.json",
     "meetings/clients/mcp/vexa_mcp/routes.v1.json",
     "meetings/identity/routes.v1.json",
   ],
   "mcp": [
+    ".dockerignore",
     "meetings/clients/mcp",
     "meetings/shared/library",
   ],

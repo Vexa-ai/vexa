@@ -25,7 +25,7 @@ const table = readSettingBounds();
 const BEFORE: Record<string, Record<string, number | string>> = {
   transcription: {
     sttMinTimeoutMs: 30_000, sttTimeoutPerAudioSec: 3, sttMinUploadBytesPerSec: 16_384, languageRecheckSec: 0,
-    quietVoiceRms: 0.0025, quietVoiceSec: 0.25, repeatLoopMin: 3,
+    quietVoiceRms: 0.0025, quietVoiceSec: 0.25, repeatLoopMin: 3, reconfirmLostWords: 4,
     sttBreakerThreshold: 3, sttOverloadPauseBaseMs: 2000, sttOverloadPauseMaxMs: 30_000,
   },
   teams: { sttRetryBaseMs: 5000, sttRetryMaxMs: 60_000 },
