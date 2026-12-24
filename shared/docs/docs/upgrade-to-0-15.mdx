@@ -1048,6 +1048,9 @@ make lite
 docker exec vexa-lite vexa-signin-link you@example.com
 ```
 
+The old version runs until `make lite` replaces it, and what it records meanwhile goes to the old MinIO only. If a meeting ran between the copy
+and `make lite`, run the copy again: it skips what it already copied.
+
 The two emptied lines held values that are published in the repository. The first stops the services of 0.15. With the second, anyone could sign a
 sign-in cookie for your dashboard. Lite makes its own when they are empty.
 
