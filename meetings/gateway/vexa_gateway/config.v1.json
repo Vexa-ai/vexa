@@ -211,7 +211,7 @@
         "none": "false",
         "null": "false"
       },
-      "targets": []
+      "targets": ["compose"]
     },
     {
       "key": "GATEWAY_RATE_LIMIT_BURST",
@@ -224,7 +224,7 @@
         "inf": "inf",
         "infinity": "inf"
       },
-      "targets": []
+      "targets": ["compose"]
     },
     {
       "key": "GATEWAY_RATE_LIMIT_RPS",
@@ -237,7 +237,7 @@
         "inf": "inf",
         "infinity": "inf"
       },
-      "targets": []
+      "targets": ["compose"]
     },
     {
       "key": "GUARD_ENABLED",
@@ -501,7 +501,7 @@
       "class": "defaulted",
       "default": "vexa:guard:",
       "description": "Redis key prefix for the guard's rate-limit/ban buckets",
-      "targets": []
+      "targets": ["compose"]
     },
     {
       "key": "WS_REAUTH_INTERVAL_SEC",

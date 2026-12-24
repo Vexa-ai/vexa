@@ -175,7 +175,7 @@
    "type": "integer",
    "default": "5",
    "description": "SQLAlchemy async-engine pool_size (persistent connections per pod) applied at every engine site via vexa_meeting_api.machinery.infra.db.build_engine. Pure runtime override — reconcile with meetings/shared/deploy/db-budget.json (Σ replicas × (pool_size + max_overflow) + reserved ≤ max_connections) on managed Postgres. #635.",
-   "targets": []
+   "targets": ["compose"]
   },
   {
    "key": "DB_MAX_OVERFLOW",
@@ -183,7 +183,7 @@
    "type": "integer",
    "default": "10",
    "description": "SQLAlchemy async-engine max_overflow (burst connections above pool_size per pod). Pure runtime override — reconcile with meetings/shared/deploy/db-budget.json. #635.",
-   "targets": []
+   "targets": ["compose"]
   },
   {
    "key": "VEXA_BOT_LIMITS_REQUIRED",
@@ -221,7 +221,7 @@
    "class": "defaulted",
    "default": "per-workload",
    "description": "what a spawned meeting bot connects to Redis as. `per-workload`: a Redis user of its own — append to transcription_segments, its own meeting's live-update and command channels — defined at spawn and removed when it ends; the service connection never reaches it. `shared`: the service connection, for a Redis that cannot define users (some managed services); every meeting bot can then read and write every other's keys, so it is safe only where every person on the instance trusts every other. The service's own Redis user needs ACL SETUSER/DELUSER for `per-workload`.",
-   "targets": []
+   "targets": ["compose"]
   },
   {
    "key": "RUNTIME_API_URL",
@@ -913,7 +913,7 @@
    ],
    "default": "900",
    "description": "lobby budget (s) issued to every spawned bot as automatic_leave.waitingRoomTimeout — how long it may wait for admission before reporting awaiting_admission_timeout. 15 min so an auto-joined bot outwaits a late host (#1208); the reconcile pre-active grace derives from it, so raising it never leaves a waiter reaped by a shorter watchdog. An explicit automatic_leave.max_wait_for_admission on POST /bots still wins.",
-   "targets": []
+   "targets": ["compose"]
   },
   {
    "key": "RECONCILE_END_OLD_UNSTARTED",
@@ -1019,7 +1019,7 @@
    },
    "default": "15",
    "description": "poll cadence for due one-minute active-service decisions; boundary timestamps remain admitted_at + N minutes regardless of polling cadence",
-   "targets": []
+   "targets": ["compose"]
   },
   {
    "key": "VEXA_SYSTEM_WEBHOOK_URL",
@@ -1254,7 +1254,7 @@
    },
    "default": "30",
    "description": "auto-join sweep cadence (s) — how often scheduled meetings are checked for a due start",
-   "targets": []
+   "targets": ["compose"]
   },
   {
    "key": "VEXA_MEET_RESPAWN_PODS",
@@ -1321,7 +1321,7 @@
    "minimum": 0,
    "default": "120",
    "description": "auto-join lead (s) — the bot is sent this long before data.scheduled_at, so it is standing in the lobby at the scheduled start rather than setting out then (#1208). Deploy values may override.",
-   "targets": []
+   "targets": ["compose"]
   },
   {
    "key": "AUTO_JOIN_GRACE_S",
@@ -1330,7 +1330,7 @@
    "minimum": 0,
    "default": "600",
    "description": "auto-join grace (s) — a scheduled meeting older than this is never auto-joined (no hours-late joins)",
-   "targets": []
+   "targets": ["compose"]
   },
   {
    "key": "AUTO_JOIN_RETRY_BACKOFF_S",
@@ -1339,7 +1339,7 @@
    "minimum": 0,
    "default": "300",
    "description": "backoff (s) before an auto-join that failed loudly (cap/quota/spawn) is retried",
-   "targets": []
+   "targets": ["compose"]
   },
   {
    "key": "AUTO_JOIN_ALLOW_UNCAPPED",
@@ -1363,7 +1363,7 @@
    },
    "default": "300",
    "description": "calendar-sync sweep cadence (s) — how often connected ICS feeds are re-fetched and upserted into planned meetings",
-   "targets": []
+   "targets": ["compose"]
   },
   {
    "key": "CALENDAR_MAX_ICS_BYTES",
@@ -1385,14 +1385,14 @@
    "key": "VEXA_CALENDAR_LOCAL_TIME_FROM",
    "class": "defaulted",
    "default": "(empty — always the event's own timezone)",
-   "targets": [],
+   "targets": ["compose"],
    "description": "for a deployment that planned repeating calendar events by stepping them in UTC: an ISO-8601 time with an offset (2027-01-01T04:00:00Z). The dates of a series before it keep the time stepping in UTC gives them, the dates from it on have their time in the event's own timezone; of a date's two times the earlier one counts. The date decides, not the clock, so replicas agree as long as the setting reaches all of them before that time, with a sync interval and the auto-join lead to spare (ten minutes at the defaults). A planned meeting that ended at a date's other time counts as that date and is not planned again. Do not change a time that has passed, except to move over again once VEXA_CALENDAR_LOCAL_TIME_UNTIL is two days past. Anything but a time with an offset refuses the boot."
   },
   {
    "key": "VEXA_CALENDAR_LOCAL_TIME_UNTIL",
    "class": "defaulted",
    "default": "(empty — for good)",
-   "targets": [],
+   "targets": ["compose"],
    "description": "the way back from VEXA_CALENDAR_LOCAL_TIME_FROM: the dates of a series from this time on are stepped in UTC again. An ISO-8601 time with an offset that every replica has the setting by, with the same ten minutes to spare. It may be earlier than VEXA_CALENDAR_LOCAL_TIME_FROM: every date is then stepped in UTC. Without VEXA_CALENDAR_LOCAL_TIME_FROM, or when it is anything else, it refuses the boot."
   },
   {

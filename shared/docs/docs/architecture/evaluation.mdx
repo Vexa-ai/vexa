@@ -122,9 +122,9 @@ Expected / Actual / Verdict. It runs against all three surfaces (`make probe`,
 `make probe SURFACE=lite`, `make probe SURFACE=helm`). Every long-running service answers
 `GET /health`; compose gates bring-up on `service_healthy` rather than sleeping.
 
-**Upgrades** are a tag bump and a re-run — `IMAGE_TAG` for Lite and compose,
-`--set global.imageTag=…` for Helm. Schema migrations converge in-process on service start; there
-is no separate migration step.
+**Upgrades** are a checkout of the release and a re-run: `IMAGE_TAG` in `.env` and `make up` or `make lite`, or
+`helm upgrade` with the chart of that release. The database step runs by itself before the services start. Moving to 0.15
+from an earlier version takes more steps, a backup first: [Upgrading to Vexa 0.15](/upgrade-to-0-15).
 
 ### What operability does not include yet
 
@@ -165,7 +165,7 @@ what we do not ship.
 
 Failure reasons are not prose. They are a **sealed contract** —
 [`lifecycle.v1`](https://github.com/Vexa-ai/vexa/tree/v0.15.0/meetings/shared/contracts/lifecycle.v1/lifecycle.schema.json),
-one of the 16 frozen in `meetings/shared/checks/seals/contracts.json`, with a sha256 that CI refuses to let drift, and
+one of the contracts frozen in `meetings/shared/checks/seals/contracts.json`, with a sha256 that CI refuses to let drift, and
 golden fixtures beside it.
 
 `BotStatus`: `joining · awaiting_admission · active · needs_help · completed · failed`.
@@ -236,7 +236,7 @@ licences, listed in the tree.
 |---|---|
 | Encryption at rest | planned, not shipped |
 | Backup / restore / DR | not documented; operator-owned |
-| Automated upgrades | none; manual tag bump |
+| Automated upgrades | none; [manual steps](/upgrade-to-0-15) |
 | Operator hours / total cost of ownership | not measured; we publish an inventory of what runs, not a time or cost figure |
 | Third-party certification | none claimed |
 | Failure-taxonomy reference page | published: [Completion reasons](/troubleshooting/completion-reasons) |

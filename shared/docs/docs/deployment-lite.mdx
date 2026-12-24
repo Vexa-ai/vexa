@@ -18,7 +18,7 @@ make lite
 ```
 
 `make lite` (= `make -C meetings/shared/deploy/lite all`) writes a minimal `.env` if you don't have one, pulls
-`vexaai/vexa-lite:$IMAGE_TAG` (default `v012`; a locally built `vexa-lite:dev` wins when present),
+`vexaai/vexa-lite:$IMAGE_TAG` (by default the release of your checkout, such as `v0.15.0`; a locally built `vexa-lite:dev` wins when present),
 starts the `vexa-lite-postgres` and `vexa-lite-storage` sidecars on the `vexa-lite-net` Docker
 network, boots the app container, waits on the gateway health endpoint, and probes the two
 front doors, giving each up to two minutes to answer:
@@ -165,7 +165,7 @@ sidecars and their volumes untouched. Schema converges in-process on service sta
 separate migration step.
 
 **Coming from a Lite that ran MinIO**: old recordings stay in `vexa-lite-miniodata` and do not
-play back until copied. `make lite` starts on the new storage without inspecting the old volume.
+play back until copied. `make lite` stops with `STOP:` while recordings are only in the old volume.
 Run `make -C meetings/shared/deploy/lite migrate-storage` to copy and verify objects by SHA-256; it never deletes
 the old volume. [Where your recordings live now](/upgrade-from-minio) covers the copy and rollback.
 

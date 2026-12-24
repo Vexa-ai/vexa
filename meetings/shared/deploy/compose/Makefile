@@ -314,7 +314,7 @@ _access:
 	 echo "    API gateway : http://localhost:$$GW"; \
 	 if [ -n "$$KEY" ]; then echo "    API key     : $$KEY"; \
 	 else echo "    API key     : admin-api not ready — mint later with:"; \
-	      echo "                  make -s provision-token ADMIN_TOKEN=<your ADMIN_TOKEN>"; fi; \
+	      echo "                  make -s -C meetings/shared/deploy/compose provision-token ADMIN_TOKEN=<your ADMIN_TOKEN>"; fi; \
 	 echo "    Sign in     : make -C meetings/shared/deploy/compose signin-link EMAIL=$(EMAIL)"; \
 	 STT=1; [ -n "$$(_envv TRANSCRIPTION_SERVICE_URL)" ] && [ -n "$$(_envv TRANSCRIPTION_SERVICE_TOKEN)" ] && STT=0; \
 	 if [ $$STT -eq 1 ]; then echo "    ⚠ transcription: not configured — bots record, NO transcript"; fi; \

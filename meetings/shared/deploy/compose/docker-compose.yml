@@ -234,6 +234,8 @@ services:
       # refuses a vxd_ bearer it cannot check against it (API keys never read it).
       - REDIS_URL=redis://:${REDIS_PASSWORD:-}@redis:6379/0
       - LOG_LEVEL=${LOG_LEVEL:-info}
+      - DB_POOL_SIZE=${DB_POOL_SIZE:-}
+      - DB_MAX_OVERFLOW=${DB_MAX_OVERFLOW:-}
       # Who admin-api lets sign in, besides existing users and admins: comma-separated exact
       # addresses and @domain entries ("@example.com,alice@example.org"). Empty = nobody new once an
       # admin exists. The platform setting `signin` adds more; the effective list is both. See .env.example.
@@ -577,6 +579,18 @@ services:
       - BOT_HOT_S3_BOT_ENDPOINT=${BOT_HOT_S3_BOT_ENDPOINT:-}
       - BOT_HOT_S3_REGION=${BOT_HOT_S3_REGION:-us-east-1}
       - LOG_LEVEL=${LOG_LEVEL:-info}
+      - AUTO_JOIN_SWEEP_INTERVAL_S=${AUTO_JOIN_SWEEP_INTERVAL_S:-}
+      - AUTO_JOIN_LEAD_S=${AUTO_JOIN_LEAD_S:-}
+      - AUTO_JOIN_GRACE_S=${AUTO_JOIN_GRACE_S:-}
+      - AUTO_JOIN_RETRY_BACKOFF_S=${AUTO_JOIN_RETRY_BACKOFF_S:-}
+      - VEXA_LOBBY_BUDGET_S=${VEXA_LOBBY_BUDGET_S:-}
+      - REDIS_WORKLOAD_ACL=${REDIS_WORKLOAD_ACL:-per-workload}
+      - CALENDAR_SYNC_INTERVAL_S=${CALENDAR_SYNC_INTERVAL_S:-}
+      - VEXA_CALENDAR_LOCAL_TIME_FROM=${VEXA_CALENDAR_LOCAL_TIME_FROM:-}
+      - VEXA_CALENDAR_LOCAL_TIME_UNTIL=${VEXA_CALENDAR_LOCAL_TIME_UNTIL:-}
+      - SERVICE_AUTHORITY_SWEEP_INTERVAL_S=${SERVICE_AUTHORITY_SWEEP_INTERVAL_S:-}
+      - DB_POOL_SIZE=${DB_POOL_SIZE:-}
+      - DB_MAX_OVERFLOW=${DB_MAX_OVERFLOW:-}
       # Bot accounts (ADR-0049): saved signed-in browser profiles, kept in the credential broker.
       # meeting-api signs as the broker's `bots` role (credential-broker.v1); the key is generated
       # by `connections-keys`. Set VEXA_BOT_ACCOUNTS_BROKER_URL= (empty) to run without them.
@@ -662,6 +676,10 @@ services:
       - VEXA_REVISION=${VEXA_REVISION:-}
       - VEXA_NEXTCLOUD_HOSTS=${VEXA_NEXTCLOUD_HOSTS:-}
       - LOG_LEVEL=${LOG_LEVEL:-info}
+      - GATEWAY_RATE_LIMIT_DISABLED=${GATEWAY_RATE_LIMIT_DISABLED:-}
+      - GATEWAY_RATE_LIMIT_BURST=${GATEWAY_RATE_LIMIT_BURST:-}
+      - GATEWAY_RATE_LIMIT_RPS=${GATEWAY_RATE_LIMIT_RPS:-}
+      - GUARD_REDIS_PREFIX=${GUARD_REDIS_PREFIX:-vexa:guard:}
       # fastapi-guard edge layer (edge_guard.py): per-IP throttle + auto-ban at the edge.
       # ON by default with generous limits (protection that ships dark protects
       # nobody). Opt out with GUARD_ENABLED=false in .env; all keys interpolate from .env.

@@ -78,7 +78,7 @@ pulls the published one, then checks and warns if it's absent.
   or pass `{"transcribe_enabled": false}` on the spawn. See
   [Configuration](/configuration#transcription-stt).
 - **Object storage** — the `storage` service runs versitygw (`versity/versitygw`, Apache-2.0,
-  v1.9.0, pinned by tag and digest), an S3 server whose POSIX backend keeps every recording as a plain file
+  v1.12.0, pinned by tag and digest), an S3 server whose POSIX backend keeps every recording as a plain file
   in the `storage-data` volume. meeting-api reaches it over S3 with the `MINIO_*` settings (the
   variable names are unchanged): `MINIO_ENDPOINT=storage:9000`, and `MINIO_ACCESS_KEY` /
   `MINIO_SECRET_KEY` are the server's root credentials, so change both before exposing the stack.
@@ -249,6 +249,8 @@ Name the instance's administrators in `VEXA_ADMIN_EMAILS` (admin-api reads it; r
 server (Apache-2.0), an unmodified upstream image pinned by digest. It is off by default, behind the
 `calls` profile.
 
+Run the commands below in `meetings/shared/deploy/compose`, where the Compose file and its `.env` are.
+
 1. In `.env`, set:
    - `LIVEKIT_URL`, the `wss://` address browsers join;
    - `LIVEKIT_INTERNAL_URL=ws://livekit:7880`;
@@ -353,9 +355,9 @@ published one with a generated one. An explicit published value refuses the rend
 the old default `CHANGE_ME`, which `helm upgrade --reuse-values` carries over: pass
 `--set secrets.adminApiToken=` (or a value of your own). Read the new value with
 `kubectl -n <namespace> get secret <release>-vexa-secrets -o jsonpath='{.data.ADMIN_API_TOKEN}' | base64 -d`.
-With `secrets.existingSecretName`, put a real `ADMIN_API_TOKEN` in that Secret. **Lite** mints one per
-boot unless you set one. Anything that called the admin API with the old value (provisioning scripts,
-`make provision-token`) needs the new one; API keys already minted keep working.
+With `secrets.existingSecretName`, put a real `ADMIN_API_TOKEN` in that Secret. **Lite:** `make lite` writes
+one into `.env`; with your own `docker run` Lite makes a new one at each start unless you set one. Anything that called the admin API with the old value (provisioning scripts,
+`make -C meetings/shared/deploy/compose provision-token`) needs the new one; API keys already minted keep working.
 
 **Object storage: the root credentials need values of their own.** The bundled storage refuses to
 start on an unset `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` or on the old defaults `vexa-access-key` /

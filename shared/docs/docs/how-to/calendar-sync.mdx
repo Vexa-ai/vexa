@@ -292,7 +292,7 @@ can show:
 Every calendar connection has its own **Auto-join** switch and **Default bot name**. A meeting
 shared by multiple connected feeds auto-joins when at least one source has auto-join enabled; the
 first auto-joining source in stable source order supplies its bot name. You can still override
-auto-join per meeting in its prep view. Connections created without an explicit bot name default
+auto-join per meeting with [`PATCH /meetings/{id}`](/how-to/plan-a-meeting#2-change-the-plan) and `"auto_join": false`. Connections created without an explicit bot name default
 to the legacy user-wide setting, then `Vexa`.
 
 ## Push meetings from your own calendar system
