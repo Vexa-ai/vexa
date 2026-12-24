@@ -9,6 +9,11 @@ Docker Compose from 0.12.18 onward**, on **Kubernetes**, and on the **hosted ser
 
 Every deployment serves the meeting tools below. Your client's `tools/list` is always the exact list for your key.
 
+## Fastest path on the hosted service
+
+Open [vexa.ai/connect](https://vexa.ai/connect), sign in, and copy the prompt for your agent (Claude Code or Codex). It
+carries the command that adds the Vexa MCP server with your API key already in it; paste it into your agent.
+
 ## What it is
 
 An MCP client — Claude Desktop, an IDE, any MCP-compatible agent — gets Vexa's meeting capabilities
@@ -82,11 +87,15 @@ Point the client at the **gateway**, not at the MCP service's own port — the g
 authenticated front door.
 
 **Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
-account and copy your key from [your account page](https://vexa.ai/account).
-Self-hosted: `make all` prints a key when the stack comes up.
+account and copy your key from [your account page](https://vexa.ai/account) — free credit, no card
+required. Self-hosted: `make all` prints a key when the stack comes up.
 
-**Claude Code** takes one command. Self-hosted, use your gateway's address, such as
-`http://localhost:18056/mcp`:
+The clients in the first group take the address and the key directly. The examples use the hosted address;
+self-hosted, put your gateway's `/mcp` in its place, such as `http://localhost:18056/mcp` on Docker Compose.
+A client's configuration file then holds your key, so do not commit it. If the file already lists other
+servers, add `vexa` beside them.
+
+### Claude Code
 
 ```bash
 claude mcp add --scope user --transport http vexa https://api.cloud.vexa.ai/mcp \
@@ -97,15 +106,76 @@ Start a new session, then `/mcp` shows whether it connected. The command stores 
 configuration file, so keep `--scope user`: `--scope project` writes it to `.mcp.json`, a file you may
 commit.
 
-**Claude Desktop and other clients** take a configuration file:
+Or install the plugin instead. It adds the server and two skills, one for working with meetings and one for
+setup. It asks for your key and, for a self-hosted Vexa, the address:
+
+```text
+/plugin marketplace add Vexa-ai/vexa
+/plugin install vexa@vexa
+```
+
+### Codex
+
+```bash
+export VEXA_API_KEY=<your key>
+codex mcp add vexa --url https://api.cloud.vexa.ai/mcp --bearer-token-env-var VEXA_API_KEY
+```
+
+Codex reads the key from `VEXA_API_KEY` each time it starts, so set the variable in your shell profile. Or
+write the key into `~/.codex/config.toml`:
+
+```toml ~/.codex/config.toml
+[mcp_servers.vexa]
+url = "https://api.cloud.vexa.ai/mcp"
+http_headers = { Authorization = "Bearer <your key>" }
+```
+
+### Cursor
+
+```json .cursor/mcp.json
+{
+  "mcpServers": {
+    "vexa": {
+      "url": "https://api.cloud.vexa.ai/mcp",
+      "headers": { "Authorization": "Bearer <your key>" }
+    }
+  }
+}
+```
+
+### Gemini CLI
+
+```bash
+gemini mcp add -s user -t http -H "Authorization: Bearer $VEXA_API_KEY" vexa https://api.cloud.vexa.ai/mcp
+```
+
+### Windsurf
+
+Windsurf names the address `serverUrl`:
+
+```json mcp_config.json
+{
+  "mcpServers": {
+    "vexa": {
+      "serverUrl": "https://api.cloud.vexa.ai/mcp",
+      "headers": { "Authorization": "Bearer <your key>" }
+    }
+  }
+}
+```
+
+### Claude Desktop, and clients that cannot send a header
+
+These connect through the `mcp-remote` bridge, which needs Node.js:
 
 ```json Hosted
 {
   "mcpServers": {
-    "Vexa": {
+    "vexa": {
       "command": "npx",
       "args": ["-y", "mcp-remote", "https://api.cloud.vexa.ai/mcp",
-               "--header", "Authorization: Bearer ${VEXA_API_KEY}"]
+               "--header", "Authorization:${AUTH_HEADER}"],
+      "env": { "AUTH_HEADER": "Bearer <your key>" }
     }
   }
 }
@@ -114,14 +184,20 @@ commit.
 ```json Self-hosted compose
 {
   "mcpServers": {
-    "Vexa": {
+    "vexa": {
       "command": "npx",
       "args": ["-y", "mcp-remote", "http://localhost:18056/mcp",
-               "--header", "Authorization: Bearer ${VEXA_API_KEY}"]
+               "--header", "Authorization:${AUTH_HEADER}"],
+      "env": { "AUTH_HEADER": "Bearer <your key>" }
     }
   }
 }
 ```
+
+Keep the header in this form, with no space after `Authorization:` and the value in `env`. Some clients break
+an argument that contains a space, and the key then never arrives.
+
+### What every client needs
 
 Self-hosted compose requires **0.12.18 or later** — that is the release in which the gateway began
 fronting `/mcp`. `18056` is the compose `API_GATEWAY_HOST_PORT`.

@@ -10,6 +10,20 @@ description: "Open-source meeting bots & real-time transcription API — Apache-
 
 A bot joins Google Meet, Zoom or Teams; you get the transcript live over the API. Apache-2.0 all the way down. (Jitsi: transcripts seen with synthetic speakers, not yet with real participants — [#883](https://github.com/Vexa-ai/vexa/issues/883).)
 
+## Start here
+
+<Columns cols={3}>
+  <Card title="Connect your agent" icon="plug" color="#0D9373" href="https://vexa.ai/connect" horizontal arrow cta="Open the door">
+    Claude Code or Codex. Sign in, copy one prompt, paste it in your agent.
+  </Card>
+  <Card title="Get an API key" icon="key" color="#0D9373" href="https://vexa.ai/start" horizontal arrow cta="Open the door">
+    Hosted API. Send a bot with one call. Free credit, no card required.
+  </Card>
+  <Card title="Self-host the stack" icon="server" color="#0D9373" href="/deployment" horizontal arrow cta="Deployment">
+    `git clone` and `make all` on one Linux host. The full stack, on your own servers.
+  </Card>
+</Columns>
+
 ## Explore
 
 <CardGroup cols={2}>
@@ -44,6 +58,10 @@ A bot joins Google Meet, Zoom or Teams; you get the transcript live over the API
 
 ## Try it
 
+**Hosted, no install** — [connect your agent](https://vexa.ai/connect) or [get an API key](https://vexa.ai/start), then [send a bot](/how-to/send-a-bot).
+
+**Self-hosted, the full stack:**
+
 ```bash
 git clone https://github.com/Vexa-ai/vexa.git && cd vexa
 make all      # full stack via Docker Compose — seeds .env, pulls the published images
@@ -57,8 +75,8 @@ storage — in [Deployment](/deployment).
 **Prefer not to run it yourself?** Hosted [vexa.ai](https://vexa.ai) runs meeting bots and transcription as a service.
 
 **Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
-account and copy your key from [your account page](https://vexa.ai/account).
-Self-hosted: `make all` prints a key when the stack comes up.
+account and copy your key from [your account page](https://vexa.ai/account) — free credit, no card
+required. Self-hosted: `make all` prints a key when the stack comes up.
 
 ## Why Vexa
 
