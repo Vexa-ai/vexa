@@ -37,6 +37,10 @@ interface Call {
   pause?: [number, number];
   /** Where the segmenter cuts: it hears the pause and closes the turn in it. */
   cut?: boolean;
+  /** The pause was never captured, as the capture side skips silence. */
+  skipped?: boolean;
+  /** Speech-to-text has no answer once the turn is over: the draft is all there is. */
+  mute?: boolean;
   /** Words to a segment. */
   perSegment?: number;
   /** The words as the service writes them in the text, where that is not how it writes them one by one. */
@@ -46,17 +50,21 @@ interface Call {
   env?: Record<string, string>;
 }
 
-async function run({ words, pause = [0, 0], cut = false, hints, verdict = true, wordTimes = true, perSegment = words, written = (w) => w, live = false, env = {} }: Call) {
+async function run({ words, pause = [0, 0], cut = false, skipped = false, mute = false, hints, verdict = true, wordTimes = true, perSegment = words, written = (w) => w, live = false, env = {} }: Call) {
   Object.assign(process.env, env);
   let emit!: (ev: BoundaryEvent) => void;
   const rows = new Map<string, { name: string; text: string; startMs: number; endMs: number }>();
   let renames = 0;
+  let over = false;
   const lane = await ChunkedTranscriber.create({
     language: 'en',
     hintIsVerdict: verdict,
     transcribe: async (pcm) => {
+      if (mute && over) return { text: '', language: 'en', language_probability: 0.99, duration: pcm.length / 16000, segments: [] } as any;
       const from = timeOf(pcm[0]);
-      const to = from + pcm.length / 16;
+      const to = timeOf(pcm[pcm.length - 1]) + 1 / 16;
+      /** How far into the window the instant `tMs` lies: sound that was skipped takes no room in it. */
+      const into = (tMs: number) => { let n = 0; while (n < pcm.length && timeOf(pcm[n]) < tMs - 1) n += 16; return n / 16000; };
       const heard = script(words).map((word, i) => ({ word, i, start: START + i * WORD_MS, end: START + (i + 1) * WORD_MS }))
         .filter((w) => (w.i < pause[0] || w.i >= pause[1]) && w.start >= from - 2 && w.end <= to + 2);
       const segments = [];
@@ -65,8 +73,8 @@ async function run({ words, pause = [0, 0], cut = false, hints, verdict = true, 
         const part = heard.slice(i, until < 0 ? undefined : until);
         i += part.length;
         segments.push({
-          text: part.map((w) => written(w.word, w.i)).join(' '), start: (part[0].start - from) / 1000, end: (part.at(-1)!.end - from) / 1000,
-          ...(wordTimes ? { words: part.map((w) => ({ word: ` ${w.word}`, start: (w.start - from) / 1000, end: (w.end - from) / 1000 })) } : {}),
+          text: part.map((w) => written(w.word, w.i)).join(' '), start: into(part[0].start), end: into(part.at(-1)!.end),
+          ...(wordTimes ? { words: part.map((w) => ({ word: ` ${w.word}`, start: into(w.start), end: into(w.end) })) } : {}),
         });
       }
       return { text: segments.map((s) => s.text).join(' '), language: 'en', language_probability: 0.99, duration: pcm.length / 16000, segments } as any;
@@ -85,9 +93,10 @@ async function run({ words, pause = [0, 0], cut = false, hints, verdict = true, 
     if (cut && t === quietFrom) emit({ tMs: t, kind: 'speaker→silence', confidence: 0.9 });
     if (cut && t === quietTo) emit({ tMs: t, kind: 'silence→speaker', confidence: 0.9 });
     while (due.length && due[0].tMs <= t) { const h = due.shift()!; lane.recordHint(h.name, 'dom-active', h.tMs, h.isEnd); }
-    lane.feedAudio(frameAt(t, t >= quietFrom && t < quietTo), t);
+    if (!(skipped && t >= quietFrom && t < quietTo)) lane.feedAudio(frameAt(t, t >= quietFrom && t < quietTo), t);
     if (live) await sleep(100);
   }
+  over = true;
   emit({ tMs: end, kind: 'speaker→silence', confidence: 0.9 });
   await sleep(300);
   for (const h of due) lane.recordHint(h.name, 'dom-active', h.tMs, h.isEnd);
@@ -154,6 +163,15 @@ for (const late of [300, 700, 1100]) {
   const cut = await run({ words: 15, pause: [10, 12], cut: true, hints });
   check(`… and so is a reply of three words in a turn of its own`,
     cut.of('Anna') === range(0, 10) && cut.of('Boris') === range(12, 15), cut.said);
+}
+{
+  const hints = [...lit('Anna', 1000, 5000).slice(0, -1), { name: 'Anna', tMs: 6700, isEnd: true }, { name: 'Boris', tMs: 6700 }, { name: 'Boris', tMs: 8700 }];
+  const gap = await run({ words: 20, pause: [10, 12], skipped: true, hints });
+  check('silence that was never captured does not move the words after it to the speaker before',
+    gap.of('Anna') === range(0, 10) && gap.of('Boris') === range(12, 20), gap.said);
+  const draft = await run({ words: 20, pause: [10, 12], live: true, mute: true, hints });
+  check('a draft that is all there is when the turn closes is split between its speakers too',
+    draft.of('Anna') === range(0, 10) && draft.of('Boris').startsWith('w12') && !draft.all.includes('w10'), draft.said);
 }
 {
   // Anna to w9, a pause, Boris w12-w14, and Clara takes over from him without one, 0.9 s after his hint
