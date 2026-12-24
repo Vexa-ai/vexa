@@ -69,6 +69,10 @@ review. Until it is done, the candidate has no reviewed identity — which is ex
    - the canonical-packet assertion in
      [`shared/checks/release/tests/candidate-image-map.test.mjs`](../../checks/release/tests/candidate-image-map.test.mjs).
 
+   The run that made the images leaves their digests, configs and platforms as the artifact
+   `published-images-<version>`, read back from the registry together with the commit each image names.
+   The map's `images` are those rows, each with its `class` and `evidence`; its `build_source` is that commit.
+
    ```bash
    REF=vexaai/vexa-lite:vX.Y.Z-rc.N
    docker buildx imagetools inspect "$REF" --format '{{json .}}' | jq '.manifest'   # top + platforms
@@ -87,6 +91,10 @@ review. Until it is done, the candidate has no reviewed identity — which is ex
    and re-pin the new `EXPECTED_MAP_SHA256` in the same two places (writing the fields changes the
    map, so the hash changes with them). Commit as
    `release: freeze <candidate> validation identity (run <id>, all legs green)`.
+
+**If the map is forgotten**, `release-images` for the stable version stops in `preflight`, before any image is made or
+pushed, as long as a pre-release of that version is on Docker Hub (`shared/checks/release/stable-needs-map.mjs`). Commit the
+map and run the version again.
 
 **Where the identity check stays fail-closed** — a deferral is only ever the freeze window:
 any stable (non-prerelease) version, and any version a committed

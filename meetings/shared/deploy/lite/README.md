@@ -132,7 +132,8 @@ The repo-root `.env` (auto-seeded from `meetings/shared/deploy/compose/.env` if 
 | `BOT_REDIS_PASSWORD_SECRET` | the given admin token, else minted | each bot's own Redis password is derived from it; minted and held like the one above |
 
 `make` variables (not `.env`) for the bundled local STT: `LOCAL_STT=1` (off by default),
-`WHISPER_MODEL` (`Systran/faster-whisper-tiny.en`), `WHISPER_IMAGE`, `HOST_STT_PORT` (`8083`). When
+`WHISPER_MODEL` (`Systran/faster-whisper-tiny.en`), `WHISPER_IMAGE`, `HOST_STT_PORT` (`8083`),
+`HOST_STT_BIND` (`127.0.0.1`: the server has no login, so its port answers on this machine only; `0.0.0.0` opens it). When
 `LOCAL_STT=1`, the bundled server overrides `TRANSCRIPTION_SERVICE_URL` for you.
 
 

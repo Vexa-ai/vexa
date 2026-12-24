@@ -61,6 +61,8 @@ make -C meetings/shared/deploy/lite up LOCAL_STT=1
 make -C meetings/shared/deploy/lite stt-smoke   # synthesizes speech in a container, asserts a transcript comes back
 ```
 
+The sidecar has no login, so its port answers on this machine only. `HOST_STT_BIND=0.0.0.0` opens it to other machines.
+
 The sidecar runs `fedirz/faster-whisper-server:latest-cpu`, pinned by digest in `meetings/shared/deploy/lite/Makefile`
 (`WHISPER_IMAGE`). That project no longer publishes images, so the pin is its last CPU build; its
 known findings are listed in [`shared/docs/security/known-advisories.md`](https://github.com/Vexa-ai/vexa/blob/main/shared/docs/security/known-advisories.md).

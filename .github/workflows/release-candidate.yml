@@ -461,6 +461,14 @@ jobs:
       - name: Every published image contains what its name promises
         run: |
           set -euo pipefail
+          pull() {   # a rate limit is waited out; the fourth refusal is the answer
+            local wait
+            for wait in 15 45 90 0; do
+              docker pull -q "$@" && return 0
+              [ "$wait" = 0 ] || sleep "$wait"
+            done
+            return 1
+          }
           probe() {  # probe <ref> <cmd...> — run the identity one-liner with the entrypoint cleared
             local ref="$1"; shift
             docker run --rm --entrypoint "" "$ref" "$@" \
@@ -469,7 +477,7 @@ jobs:
           for img in $ALL_IMAGES; do
             ref="$img:$VERSION"
             echo "== $ref"
-            docker pull -q "$ref"
+            pull "$ref"
             case "$img" in
               vexaai/vexa-admin-api)    probe "$ref" python -c "import vexa_identity, admin_api" ;;
               vexaai/vexa-runtime)      probe "$ref" python -c "import vexa_runtime" ;;
@@ -503,9 +511,17 @@ jobs:
       - name: Profile commands resolve inside their target images (#675)
         run: |
           set -euo pipefail
+          pull() {   # a rate limit is waited out; the fourth refusal is the answer
+            local wait
+            for wait in 15 45 90 0; do
+              docker pull -q "$@" && return 0
+              [ "$wait" = 0 ] || sleep "$wait"
+            done
+            return 1
+          }
           RUNTIME_REF="vexaai/vexa-runtime:$VERSION"
           BOT_REF="vexaai/vexa-bot:$VERSION"
-          docker pull -q "$RUNTIME_REF"
+          pull "$RUNTIME_REF"
           # Emit {profile: command-argv-or-null} from the deployment-shaped registry (post BOT_COMMAND
           # override — container backends do not set it, so these are the defaults).
           PROFILES_JSON="$(docker run --rm --entrypoint "" \
@@ -520,7 +536,7 @@ jobs:
               *) echo "::error title=profile-conformance::profile '$1' has no image mapping in this gate — add one (#675)"; exit 1 ;;
             esac
           }
-          docker pull -q "$BOT_REF"
+          pull "$BOT_REF"
           for name in $(echo "$PROFILES_JSON" | jq -r 'keys[]'); do
             ref="$(image_for "$name")"
             len="$(echo "$PROFILES_JSON" | jq -r --arg n "$name" '.[$n] | if . == null then 0 else length end')"
@@ -578,14 +594,23 @@ jobs:
             if [ -n "${PULL_MIRROR:-}" ]; then
               case "$ref" in */*) mref="$PULL_MIRROR/$ref" ;; *) mref="$PULL_MIRROR/library/$ref" ;; esac
             fi
-            if [ -n "$mref" ] && docker pull -q "$@" "$mref" >/dev/null; then
-              docker tag "$mref" "$ref"
-              echo "   ✓ $ref ← $mref @ $(docker image inspect --format '{{index .RepoDigests 0}}' "$mref" 2>/dev/null | sed 's/.*@//')"
-              return 0
-            fi
-            [ -z "$mref" ] || echo "::warning title=pull-mirror::$mref could not be pulled — falling back to Docker Hub for $ref (#715)"
-            docker pull -q "$@" "$ref" >/dev/null
-            echo "   ✓ $ref ← Docker Hub"
+            # The mirror may not have an image pushed minutes ago, and both sides limit how often they are asked.
+            local wait
+            for wait in 15 45 90 0; do
+              if [ -n "$mref" ] && docker pull -q "$@" "$mref" >/dev/null; then
+                docker tag "$mref" "$ref"
+                echo "   ✓ $ref ← $mref @ $(docker image inspect --format '{{index .RepoDigests 0}}' "$mref" 2>/dev/null | sed 's/.*@//')"
+                return 0
+              fi
+              [ -z "$mref" ] || echo "::warning title=pull-mirror::$mref could not be pulled — falling back to Docker Hub for $ref (#715)"
+              if docker pull -q "$@" "$ref" >/dev/null; then
+                echo "   ✓ $ref ← Docker Hub"
+                return 0
+              fi
+              if [ "$wait" != 0 ]; then echo "   · $ref: again in $wait s"; sleep "$wait"; fi
+            done
+            echo "::error title=pull::$ref could not be pulled from the mirror or from Docker Hub in four tries"
+            return 1
           }
           RED_NAME="vexa-bot-preload-red-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           GREEN_NAME="vexa-bot-preload-green-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
@@ -635,14 +660,23 @@ jobs:
             if [ -n "${PULL_MIRROR:-}" ]; then
               case "$ref" in */*) mref="$PULL_MIRROR/$ref" ;; *) mref="$PULL_MIRROR/library/$ref" ;; esac
             fi
-            if [ -n "$mref" ] && docker pull -q "$@" "$mref" >/dev/null; then
-              docker tag "$mref" "$ref"
-              echo "   ✓ $ref ← $mref @ $(docker image inspect --format '{{index .RepoDigests 0}}' "$mref" 2>/dev/null | sed 's/.*@//')"
-              return 0
-            fi
-            [ -z "$mref" ] || echo "::warning title=pull-mirror::$mref could not be pulled — falling back to Docker Hub for $ref (#715)"
-            docker pull -q "$@" "$ref" >/dev/null
-            echo "   ✓ $ref ← Docker Hub"
+            # The mirror may not have an image pushed minutes ago, and both sides limit how often they are asked.
+            local wait
+            for wait in 15 45 90 0; do
+              if [ -n "$mref" ] && docker pull -q "$@" "$mref" >/dev/null; then
+                docker tag "$mref" "$ref"
+                echo "   ✓ $ref ← $mref @ $(docker image inspect --format '{{index .RepoDigests 0}}' "$mref" 2>/dev/null | sed 's/.*@//')"
+                return 0
+              fi
+              [ -z "$mref" ] || echo "::warning title=pull-mirror::$mref could not be pulled — falling back to Docker Hub for $ref (#715)"
+              if docker pull -q "$@" "$ref" >/dev/null; then
+                echo "   ✓ $ref ← Docker Hub"
+                return 0
+              fi
+              if [ "$wait" != 0 ]; then echo "   · $ref: again in $wait s"; sleep "$wait"; fi
+            done
+            echo "::error title=pull::$ref could not be pulled from the mirror or from Docker Hub in four tries"
+            return 1
           }
           for img in $(node shared/checks/release/image-names.mjs service-images); do
             mirror_pull "$img:$VERSION"
@@ -695,14 +729,23 @@ jobs:
             if [ -n "${PULL_MIRROR:-}" ]; then
               case "$ref" in */*) mref="$PULL_MIRROR/$ref" ;; *) mref="$PULL_MIRROR/library/$ref" ;; esac
             fi
-            if [ -n "$mref" ] && docker pull -q "$@" "$mref" >/dev/null; then
-              docker tag "$mref" "$ref"
-              echo "   ✓ $ref ← $mref @ $(docker image inspect --format '{{index .RepoDigests 0}}' "$mref" 2>/dev/null | sed 's/.*@//')"
-              return 0
-            fi
-            [ -z "$mref" ] || echo "::warning title=pull-mirror::$mref could not be pulled — falling back to Docker Hub for $ref (#715)"
-            docker pull -q "$@" "$ref" >/dev/null
-            echo "   ✓ $ref ← Docker Hub"
+            # The mirror may not have an image pushed minutes ago, and both sides limit how often they are asked.
+            local wait
+            for wait in 15 45 90 0; do
+              if [ -n "$mref" ] && docker pull -q "$@" "$mref" >/dev/null; then
+                docker tag "$mref" "$ref"
+                echo "   ✓ $ref ← $mref @ $(docker image inspect --format '{{index .RepoDigests 0}}' "$mref" 2>/dev/null | sed 's/.*@//')"
+                return 0
+              fi
+              [ -z "$mref" ] || echo "::warning title=pull-mirror::$mref could not be pulled — falling back to Docker Hub for $ref (#715)"
+              if docker pull -q "$@" "$ref" >/dev/null; then
+                echo "   ✓ $ref ← Docker Hub"
+                return 0
+              fi
+              if [ "$wait" != 0 ]; then echo "   · $ref: again in $wait s"; sleep "$wait"; fi
+            done
+            echo "::error title=pull::$ref could not be pulled from the mirror or from Docker Hub in four tries"
+            return 1
           }
           for img in $(node shared/checks/release/image-names.mjs service-images); do
             mirror_pull "$img:$VERSION"
@@ -759,14 +802,23 @@ jobs:
             if [ -n "${PULL_MIRROR:-}" ]; then
               case "$ref" in */*) mref="$PULL_MIRROR/$ref" ;; *) mref="$PULL_MIRROR/library/$ref" ;; esac
             fi
-            if [ -n "$mref" ] && docker pull -q "$@" "$mref" >/dev/null; then
-              docker tag "$mref" "$ref"
-              echo "   ✓ $ref ← $mref @ $(docker image inspect --format '{{index .RepoDigests 0}}' "$mref" 2>/dev/null | sed 's/.*@//')"
-              return 0
-            fi
-            [ -z "$mref" ] || echo "::warning title=pull-mirror::$mref could not be pulled — falling back to Docker Hub for $ref (#715)"
-            docker pull -q "$@" "$ref" >/dev/null
-            echo "   ✓ $ref ← Docker Hub"
+            # The mirror may not have an image pushed minutes ago, and both sides limit how often they are asked.
+            local wait
+            for wait in 15 45 90 0; do
+              if [ -n "$mref" ] && docker pull -q "$@" "$mref" >/dev/null; then
+                docker tag "$mref" "$ref"
+                echo "   ✓ $ref ← $mref @ $(docker image inspect --format '{{index .RepoDigests 0}}' "$mref" 2>/dev/null | sed 's/.*@//')"
+                return 0
+              fi
+              [ -z "$mref" ] || echo "::warning title=pull-mirror::$mref could not be pulled — falling back to Docker Hub for $ref (#715)"
+              if docker pull -q "$@" "$ref" >/dev/null; then
+                echo "   ✓ $ref ← Docker Hub"
+                return 0
+              fi
+              if [ "$wait" != 0 ]; then echo "   · $ref: again in $wait s"; sleep "$wait"; fi
+            done
+            echo "::error title=pull::$ref could not be pulled from the mirror or from Docker Hub in four tries"
+            return 1
           }
           for img in $(node shared/checks/release/image-names.mjs service-images); do
             mirror_pull "$img:$VERSION"
@@ -823,14 +875,23 @@ jobs:
             if [ -n "${PULL_MIRROR:-}" ]; then
               case "$ref" in */*) mref="$PULL_MIRROR/$ref" ;; *) mref="$PULL_MIRROR/library/$ref" ;; esac
             fi
-            if [ -n "$mref" ] && docker pull -q "$@" "$mref" >/dev/null; then
-              docker tag "$mref" "$ref"
-              echo "   ✓ $ref ← $mref @ $(docker image inspect --format '{{index .RepoDigests 0}}' "$mref" 2>/dev/null | sed 's/.*@//')"
-              return 0
-            fi
-            [ -z "$mref" ] || echo "::warning title=pull-mirror::$mref could not be pulled — falling back to Docker Hub for $ref (#715)"
-            docker pull -q "$@" "$ref" >/dev/null
-            echo "   ✓ $ref ← Docker Hub"
+            # The mirror may not have an image pushed minutes ago, and both sides limit how often they are asked.
+            local wait
+            for wait in 15 45 90 0; do
+              if [ -n "$mref" ] && docker pull -q "$@" "$mref" >/dev/null; then
+                docker tag "$mref" "$ref"
+                echo "   ✓ $ref ← $mref @ $(docker image inspect --format '{{index .RepoDigests 0}}' "$mref" 2>/dev/null | sed 's/.*@//')"
+                return 0
+              fi
+              [ -z "$mref" ] || echo "::warning title=pull-mirror::$mref could not be pulled — falling back to Docker Hub for $ref (#715)"
+              if docker pull -q "$@" "$ref" >/dev/null; then
+                echo "   ✓ $ref ← Docker Hub"
+                return 0
+              fi
+              if [ "$wait" != 0 ]; then echo "   · $ref: again in $wait s"; sleep "$wait"; fi
+            done
+            echo "::error title=pull::$ref could not be pulled from the mirror or from Docker Hub in four tries"
+            return 1
           }
           mirror_pull "vexaai/vexa-bot:$VERSION"
           for img in $(node shared/checks/release/image-names.mjs service-images); do
@@ -885,14 +946,23 @@ jobs:
             if [ -n "${PULL_MIRROR:-}" ]; then
               case "$ref" in */*) mref="$PULL_MIRROR/$ref" ;; *) mref="$PULL_MIRROR/library/$ref" ;; esac
             fi
-            if [ -n "$mref" ] && docker pull -q "$@" "$mref" >/dev/null; then
-              docker tag "$mref" "$ref"
-              echo "   ✓ $ref ← $mref @ $(docker image inspect --format '{{index .RepoDigests 0}}' "$mref" 2>/dev/null | sed 's/.*@//')"
-              return 0
-            fi
-            [ -z "$mref" ] || echo "::warning title=pull-mirror::$mref could not be pulled — falling back to Docker Hub for $ref (#715)"
-            docker pull -q "$@" "$ref" >/dev/null
-            echo "   ✓ $ref ← Docker Hub"
+            # The mirror may not have an image pushed minutes ago, and both sides limit how often they are asked.
+            local wait
+            for wait in 15 45 90 0; do
+              if [ -n "$mref" ] && docker pull -q "$@" "$mref" >/dev/null; then
+                docker tag "$mref" "$ref"
+                echo "   ✓ $ref ← $mref @ $(docker image inspect --format '{{index .RepoDigests 0}}' "$mref" 2>/dev/null | sed 's/.*@//')"
+                return 0
+              fi
+              [ -z "$mref" ] || echo "::warning title=pull-mirror::$mref could not be pulled — falling back to Docker Hub for $ref (#715)"
+              if docker pull -q "$@" "$ref" >/dev/null; then
+                echo "   ✓ $ref ← Docker Hub"
+                return 0
+              fi
+              if [ "$wait" != 0 ]; then echo "   · $ref: again in $wait s"; sleep "$wait"; fi
+            done
+            echo "::error title=pull::$ref could not be pulled from the mirror or from Docker Hub in four tries"
+            return 1
           }
           mirror_pull "vexaai/vexa-lite:$VERSION"
           for ref in postgres:17-alpine; do
@@ -964,6 +1034,14 @@ jobs:
       - name: Image-identity probes on arm64 (matrix images; skip bot)
         run: |
           set -euo pipefail
+          pull() {   # a rate limit is waited out; the fourth refusal is the answer
+            local wait
+            for wait in 15 45 90 0; do
+              docker pull -q "$@" && return 0
+              [ "$wait" = 0 ] || sleep "$wait"
+            done
+            return 1
+          }
           ARCH="$(uname -m)"
           [ "$ARCH" = "aarch64" ] || { echo "::error ::validate-arm64 must run on native aarch64 (got $ARCH)"; exit 1; }
           echo "✓ runner arch=$ARCH"
@@ -979,7 +1057,7 @@ jobs:
             fi
             ref="$img:$VERSION"
             echo "== $ref"
-            docker pull -q --platform linux/arm64 "$ref"
+            pull --platform linux/arm64 "$ref"
             case "$img" in
               vexaai/vexa-admin-api)    probe "$ref" python -c "import vexa_identity, admin_api" ;;
               vexaai/vexa-runtime)      probe "$ref" python -c "import vexa_runtime" ;;
