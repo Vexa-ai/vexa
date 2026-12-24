@@ -69,7 +69,7 @@ Pass `automatic_leave` on `POST /bots` (all values in milliseconds):
 |---|---|
 | `max_wait_for_admission` | how long the bot waits in the lobby → `awaiting_admission_timeout` |
 | `max_time_left_alone` | how long it tolerates silence before leaving → `left_alone` |
-| `max_bot_time` | how long it stays in the meeting at most, in place of the deployment's `BOT_MAX_ACTIVE_MS` → `max_bot_time_exceeded` |
+| `max_bot_time` | how long it stays in the meeting at most → `max_bot_time_exceeded`. The deployment's `BOT_MAX_ACTIVE_MS` (4 hours by default) is the limit: a longer value is accepted and held to it, and `data.max_bot_time` in the answer is the value that applies. It never cuts the other timeouts short: the bot allows the longest of them plus a minute |
 
 `no_one_joined_timeout` is accepted for older clients but sets no clock of its own: a meeting nobody joins ends by the
 silence window above.

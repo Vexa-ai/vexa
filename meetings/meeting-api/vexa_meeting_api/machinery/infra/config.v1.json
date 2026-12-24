@@ -565,6 +565,17 @@
    "targets": []
   },
   {
+   "key": "BOT_MAX_ACTIVE_MS",
+   "class": "defaulted",
+   "default": "14400000",
+   "description": "longest time a bot stays active in one meeting (ms), the same value the runtime gives every bot. A request's automatic_leave.max_bot_time is held to it: a longer one is accepted and shortened",
+   "targets": [
+    "compose",
+    "helm",
+    "lite"
+   ]
+  },
+  {
    "key": "VOICE_NOTE_MAX_DURATION_SEC",
    "class": "defaulted",
    "type": "integer",

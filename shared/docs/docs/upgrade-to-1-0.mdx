@@ -179,8 +179,9 @@ These eight changes close doors that stood open or make a hidden fault visible. 
 
 ## Other changes you may notice
 
-- **`automatic_leave.max_bot_time` works.** It was accepted and ignored; now it sets how long the bot stays in the meeting, in place of
-  the deployment's `BOT_MAX_ACTIVE_MS`, and never less than the bot's other timeouts plus a minute. A value that is not a positive whole
+- **`automatic_leave.max_bot_time` works.** It was accepted and ignored; now it sets how long the bot stays in the meeting, up to
+  the deployment's `BOT_MAX_ACTIVE_MS` (4 hours by default) and never less than the bot's other timeouts plus a minute. A longer value is
+  accepted and held to the deployment's; `data.max_bot_time` in the answer is the value that applies. A value that is not a positive whole
   number of milliseconds is refused with `422`. `no_one_joined_timeout` still ends no meeting by itself.
 - **Webhook bodies are narrower.** They no longer carry `share_grants`, `transcript_viewers`, `auth_userdata_path` or the raw
   calendar event. Your own `metadata` and a recording's `storage_path` come as before.

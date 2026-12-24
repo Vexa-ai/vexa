@@ -197,6 +197,9 @@ spec:
             # diagnostics.captureSignal (default "false"): no captured-signal tape unless turned on.
             - name: VEXA_CAPTURE_SIGNAL_DEFAULT
               value: {{ include "vexa.captureSignalDefault" . | quote }}
+            # The runtime's own value: a request's max_bot_time is held to it.
+            - name: BOT_MAX_ACTIVE_MS
+              value: {{ .Values.runtime.maxActiveMs | default "" | quote }}
             - name: VOICE_NOTE_MAX_DURATION_SEC
               value: {{ .Values.meetingApi.voiceNoteMaxDurationSeconds | default "1800" | quote }}
             - name: VOICE_NOTE_IDLE_TIMEOUT_SEC

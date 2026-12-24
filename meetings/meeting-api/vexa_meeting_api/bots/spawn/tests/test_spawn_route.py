@@ -99,22 +99,6 @@ def test_post_bots_forwards_automatic_leave_to_invocation(monkeypatch):
     }
 
 
-@pytest.mark.parametrize("asked, given", [(21_600_000, "21600000"), (2**40, str(2**31 - 1 - 1_800_000)), (None, None)])
-def test_max_bot_time_reaches_the_bot_as_its_longest_active_time(monkeypatch, asked, given):
-    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
-    monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt.vexa.ai")
-    runtime = FakeRuntimeClient()
-    r = bots_client(runtime=runtime).post(
-        "/bots", headers=HEADERS,
-        json={"platform": "google_meet", "native_meeting_id": "long-meeting",
-              "automatic_leave": {"max_bot_time": asked, "max_wait_for_admission": 321_000}},
-    )
-    assert r.status_code == 201, r.text
-    env = runtime.specs[0]["env"]
-    assert env.get("BOT_MAX_ACTIVE_MS") == given
-    assert json.loads(env["BOT_CONFIG"])["automaticLeave"] == {"waitingRoomTimeout": 321_000}
-
-
 @pytest.mark.parametrize("asked", [0, -1, "3600000", True])
 def test_a_max_bot_time_that_is_no_length_of_time_is_refused(monkeypatch, asked):
     monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)

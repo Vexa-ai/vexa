@@ -54,7 +54,7 @@ async def take_seat(repo: MeetingRepo, runtime: RuntimeClient, ask: SpawnRequest
         (ask.automatic_leave or {}).get("waitingRoomTimeout"), lobby_budget_ms())
     try:
         if ask.respawn_of is not None:      # already one of the person's bots: not counted again
-            await repo.merge_meeting_data(ask.respawn_of["id"], respawned_row(facts, ask.respawn_of))
+            await repo.merge_meeting_data(ask.respawn_of["id"], respawned_row(ask, facts, ask.respawn_of))
             row = ask.respawn_of
         elif reused is not None:
             row = await repo.reopen_meeting(

@@ -30,7 +30,7 @@ SHOWN = frozenset({
     "auto_join_next_retry",
     # what the run was asked for, and under what terms and account
     "constructed_meeting_url", "transcribe_enabled", "recording_enabled", "transcription_language",
-    "voice_agent_enabled", "call", "voice_note", "room_principal", "admission_queue", "service_authority",
+    "voice_agent_enabled", "max_bot_time", "call", "voice_note", "room_principal", "admission_queue", "service_authority",
     "bot_account_id", "bot_account_verified_at",
     # how it went
     "status_transition", "stop_requested", "completion_reason", "completion_history", "failure_reason",
