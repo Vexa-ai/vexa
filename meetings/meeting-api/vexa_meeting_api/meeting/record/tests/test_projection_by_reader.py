@@ -123,14 +123,14 @@ def _assert_owner_private_absent(data: dict, *, where: str):
     assert STOP_CODE not in repr(data), f"{where}: why the owner's call was stopped reached a non-owner"
 
 
-def _assert_owner_private_present(data: dict, *, where: str):
+def _assert_owner_private_present(data: dict, *, where: str, stopped: str | None = STOP_CODE):
     """TIER 2, owner view — the v0.10 contract. This is the assertion #1243 broke."""
     assert data.get("webhook_url") == HOOK, (
         f"{where}: the owner lost their own webhook_url — this is the v0.10 REST contract "
         f"(compat test_10_user_webhook_config_flow reads it back off the meeting row)"
     )
     assert data.get("webhook_events") == EVENTS, f"{where}: the owner lost their own webhook_events"
-    assert data.get("stopped_by_authority") == STOP_CODE, f"{where}: the owner is not told why the call was stopped"
+    assert data.get("stopped_by_authority") == stopped, f"{where}: the owner is not told why the call was stopped"
 
 
 # ── TIER 2 · the owner keeps their own configuration, on every edge (the v0.10 regression) ───────
@@ -489,7 +489,7 @@ def test_the_spawn_response_still_carries_the_owners_own_webhook_config(monkeypa
     The fix must be a strip of tier 1, not a blanket erasure of ``data`` on this route."""
     _repo, client = _spawn_client(monkeypatch)
     data = _spawn(client).json()["data"]
-    _assert_owner_private_present(data, where="POST /bots (spawn response)")
+    _assert_owner_private_present(data, where="POST /bots (spawn response)", stopped=None)
 
 
 def test_the_spawn_response_still_carries_the_meetings_own_content(monkeypatch):
