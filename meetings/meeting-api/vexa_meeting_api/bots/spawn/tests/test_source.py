@@ -6,7 +6,8 @@ from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeeting
 from vexa_meeting_api.bots.spawn.invocation import build_invocation
 from vexa_meeting_api.bots.spawn.source import SourceRefused, read_source
 from vexa_meeting_api.bots.spawn.steps.spawn_request import SpawnRequest, may_queue
-from vexa_meeting_api.bots.spawn.tests.bots_client import SECRET, USER
+from vexa_meeting_api.bots.spawn.tests.bots_client import (
+    HEADERS, SECRET, USER, bots_client, spawn_env, spawned_invocation)
 
 SOURCES = {"jitsi_bridge": "jitsi"}
 
@@ -25,17 +26,26 @@ def test_a_source_of_this_platform_is_taken():
     assert read_source("jitsi_bridge", "jitsi", SOURCES) == "jitsi_bridge"
 
 
-@pytest.mark.parametrize("value, platform", [
-    ("jitsi_bridge", "teams"), ("nobody_knows", "jitsi"), ("", "jitsi"), (7, "jitsi"), ({"kind": "jitsi_bridge"}, "jitsi")])
-def test_anything_else_is_refused(value, platform):
+@pytest.mark.parametrize("platform, sources", [("teams", SOURCES), ("jitsi", {})])
+def test_an_official_source_that_cannot_be_used_is_refused(platform, sources):
     with pytest.raises(SourceRefused):
-        read_source(value, platform, SOURCES)
+        read_source("jitsi_bridge", platform, sources)
 
 
-def test_a_refusal_does_not_repeat_what_was_sent():
-    with pytest.raises(SourceRefused) as refused:
-        read_source("secret-looking-word", "jitsi", SOURCES)
-    assert "secret-looking-word" not in str(refused.value)
+@pytest.mark.parametrize("value", ["secret-looking-word", "", 7, ["jitsi_bridge"], {"kind": "jitsi_bridge"}])
+def test_a_value_that_names_no_official_source_is_ignored_and_not_written_down(value, caplog):
+    caplog.set_level("INFO")
+    assert read_source(value, "jitsi", SOURCES) is None
+    assert "is ignored" in caplog.text and "secret-looking-word" not in caplog.text
+
+
+def test_a_start_with_a_source_of_the_callers_own_still_sends_a_browser_bot(monkeypatch):
+    spawn_env(monkeypatch)
+    runtime = FakeRuntimeClient()
+    sent = bots_client(runtime=runtime).post("/bots", headers=HEADERS, json={
+        "platform": "google_meet", "native_meeting_id": "abc-defg-hij", "source": "my-own-label"})
+    assert sent.status_code == 201, sent.text
+    assert "source" not in spawned_invocation(runtime)
 
 
 def test_a_launch_without_a_source_is_as_before():

@@ -78,10 +78,10 @@ is refused with `422` — never silently dropped.
 | Scope | Grants |
 |---|---|
 | `bot` | every API route — bots, meetings, transcripts, recordings, calendar, settings, `/mcp` — limited to what the key's user owns or was given a share of |
-| `tx` | the same as `bot`: every route takes either one |
+| `tx` | the same as `bot`, but for saving or deleting the address of [participants' live audio](/how-to/participant-audio): those two calls take `bot` only |
 | `browser` | browser-tool capabilities. **Reaches no API route today** — a browser-only key can call [`/auth/me`](/api/settings#identity) and nothing else |
 
-`bot` and `tx` are equivalent: one key sends a bot, reads and streams its transcript, and deletes
+But for those two calls, `bot` and `tx` are equivalent: one key sends a bot, reads and streams its transcript, and deletes
 the meetings and recordings its user owns. Ownership and shares decide which records a
 key reaches, not its scope. The default mint (no scope named) gives `bot`, which is enough for
 everything. The `/user/*` routes are the [Settings API](/api/settings) — model credentials,

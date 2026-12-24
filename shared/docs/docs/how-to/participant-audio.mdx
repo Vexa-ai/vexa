@@ -6,6 +6,9 @@ description: "Have a bot send every participant's sound to your server while a G
 A bot can send you the live sound of each participant separately, over a WebSocket it opens to your server. It is
 off unless you ask for it, per meeting. There is no video.
 
+**Not available on Vexa's hosted service yet:** a request there is refused with `422`. On your own server it is switched off until
+[you switch it on](#on-your-own-server).
+
 | Platform | What you get |
 |---|---|
 | Google Meet | one stream per displayed name, and unattributed streams where the speaker is not known |
@@ -15,9 +18,17 @@ off unless you ask for it, per meeting. There is no video.
 
 <Warning>
 **The name on a stream is Vexa's inference, never the platform's statement.** Google Meet moves its audio tracks
-between speakers and does not tell the bot whose sound a track carries. How often a Google Meet name is wrong has
-not been measured yet. Do not use a stream as proof of who said something. Two people with the same displayed name in
+between speakers and does not tell the bot whose sound a track carries. Names are least reliable while
+people talk over each other. In our test in Google Meet the name was wrong on 3 of 1,347 named pieces of sound (0.2%) while one person
+spoke, and on **31 of 74 (42%) while two spoke at once**. A piece is a quarter of a second. The test had three synthetic voices in
+a quiet room; a real meeting can be worse. Do not use a stream as proof of who said something. Two people with the same displayed name in
 Google Meet share one stream.
+</Warning>
+
+<Warning>
+**People who join later are not told.** The bot posts your notice once, when it is let in, and sends the sound of later joiners too.
+In our test in Google Meet ten bots joined after the notice was posted, and none of them saw it in the chat. Do not switch this on
+for a meeting that people can join late, unless you tell them yourself.
 </Warning>
 
 You decide where the sound goes, so telling the people in the meeting, and having the right to receive their sound,
@@ -55,7 +66,8 @@ is yours to take care of.
           "chat_notice":"This call is transcribed and its sound is passed on. Write \"stop recording\" to end it."}'
    ```
 
-Any of your account's `bot` or `tx` keys can change the saved address, as with webhooks, so keep them on your server.
+Saving or deleting the address takes a key with the `bot` scope. A key with only `tx` can read it, with the secret masked. Keep
+your keys on your server.
 Bots that join from your calendar do not send sound. A bot that waited in the queue or was restarted checks all of this again:
 if something is missing by then, it joins without the sound, and your server gets no connection.
 
@@ -67,7 +79,8 @@ streams; binary messages carry the sound: 16-bit mono at 16 kHz with a 16-byte h
 
 - A stream keeps its number and its `participant_id` for the whole meeting. The id means nothing in another meeting.
 - `attribution: "person"` is one participant. `attribution: "unattributed"` is a track whose speaker is not known at
-  that moment; it has no name and can carry different people over time.
+  that moment; it has no name and can carry different people over time. In the test above that was 28% of the sound
+  (656 of 2,317 pieces).
 - `sound_state` says whether sound goes out at all, and if not, why. It comes right after the connection is made, and whenever it
   changes.
 - `stream_closed` means no more sound comes on that stream, because a participant refused. The message does not say who.
@@ -82,7 +95,7 @@ streams; binary messages carry the sound: 16-bit mono at 16 kHz with a 16-byte h
   `chat_unreadable`, and the sound goes on when the chat can be read again. The transcript does not stop.
 - If the notice could not be posted, no sound comes in this meeting (`notice_not_posted`). The bot stays for the transcript,
   unless you set `chat_notice_first`: then it leaves.
-- The notice is posted once, when the bot is let in. Somebody who joins later may not see it: tell them yourself. Vexa does not check
+- The notice is posted once, when the bot is let in. Somebody who joins later does not get it: tell them yourself. Vexa does not check
   that your notice speaks of the sound or names a stop word.
 - A line that was already in the chat when the bot first opened it does not count as a refusal.
 - If sound was still on its way at that moment, the bot cuts the connection instead of sending `stream_closed`. A new
@@ -96,7 +109,8 @@ libraries answer pings on their own. The meeting and the transcript never wait f
 ## On your own server
 
 It is switched off. Set `VEXA_PARTICIPANT_AUDIO=true` on the meetings API (Helm: `meetingApi.participantAudio`) once every
-service and the bot image are of a version that has it.
+service and the bot image are of a version that has it. People who join a meeting later are not told of the sound: read the warning at the
+top first.
 
 Switch it off again before you go back to an earlier version. New requests are then refused with `422`, and a bot that was
 queued or is restarted joins without the sound. A bot already in a meeting goes on sending until it leaves; stop it to end
@@ -153,4 +167,5 @@ asyncio.run(main())
 | `422` on `PUT /user/participant-audio` | the address is not `wss://`, carries a key, query or password, or points inside a private network |
 | `422` on `POST /bots` | the feature is switched off on this server; the platform is not Google Meet (Teams has no separate sound, and on Zoom nobody can refuse through the bot yet); `chat_stop_words` or `chat_notice` is missing; no address is saved; or the bot would join signed in on a server that cannot send it |
 | `403` on `POST /bots` | the request came from an agent or a room, not from a person's own API key |
+| `403` on `PUT` or `DELETE /user/participant-audio` | the key does not carry the `bot` scope |
 | `503` on `POST /bots` | the saved address could not be read; try again |

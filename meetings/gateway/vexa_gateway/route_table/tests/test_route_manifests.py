@@ -149,20 +149,26 @@ _REAL_ROOT = routes_manifest._repo_root()
 
 # --- one key does everything its owner may do (#1922, one_key_scope) ------------------------------
 
-def test_every_scoped_row_in_every_carried_manifest_takes_exactly_bot_and_tx():
-    """The bot/tx split must not come back: every scoped row declares exactly ["bot","tx"]."""
+#: The only rows that take ``bot`` alone. Every other scoped row takes either key.
+BOT_ONLY = {("PUT", "/user/participant-audio"), ("DELETE", "/user/participant-audio")}
+
+
+def test_every_scoped_row_in_every_carried_manifest_takes_bot_and_tx_but_for_the_named_two():
+    """The bot/tx split must not come back: every scoped row but BOT_ONLY declares exactly ["bot","tx"]."""
     import json
     carried = {d: p for d, p in routes_manifest.manifest_paths(_REAL_ROOT).items() if p.is_file()}
     assert {"meetings", "identity"} <= set(carried), carried
     wrong = [(domain, row.get("method"), row.get("path"), row["scopes"])
              for domain, path in carried.items()
              for row in json.loads(path.read_text()).get("routes", [])
-             if row.get("scopes") and sorted(row["scopes"]) != ["bot", "tx"]]
+             if row.get("scopes") and sorted(row["scopes"]) != (
+                 ["bot"] if (row.get("method"), row.get("path")) in BOT_ONLY else ["bot", "tx"])]
     assert not wrong, wrong
 
 
-def test_the_assembled_table_has_one_scope_set():
-    assert {v for v in ROUTE_SCOPES.values() if v} == {frozenset({"bot", "tx"})}
+def test_the_assembled_table_has_one_scope_set_but_for_the_named_two():
+    assert {k for k, v in ROUTE_SCOPES.items() if v == frozenset({"bot"})} == BOT_ONLY
+    assert {v for k, v in ROUTE_SCOPES.items() if v and k not in BOT_ONLY} == {frozenset({"bot", "tx"})}
 
 
 def _cut(tmp_path, domains):

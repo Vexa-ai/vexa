@@ -254,6 +254,13 @@ def test_bot_scope_still_runs_the_bot_lifecycle():
     assert client.get("/bots/status", headers=AUTH).status_code == 200
 
 
+def test_saving_and_deleting_the_sound_address_takes_the_bot_scope():
+    """A ``tx`` key reads the address, with its secret masked; a ``bot`` key changes it."""
+    path = "/user/participant-audio"
+    assert [_request(_client(["tx"]), method, path).status_code for method in ("GET", "PUT", "DELETE")] == [200, 403, 403]
+    assert [_request(_client(["bot"]), method, path).status_code for method in ("GET", "PUT", "DELETE")] == [200, 200, 200]
+
+
 def test_a_bot_and_tx_key_reaches_every_route():
     """The shape every real key has (the docs' own mint example is bot+tx) is unaffected end to end — no route in the matrix regresses to 403."""
     client = _client(["bot", "tx"])

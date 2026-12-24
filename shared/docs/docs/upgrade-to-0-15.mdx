@@ -62,13 +62,14 @@ planned meeting whose time you had changed back to the event's own time.
 ## From 0.15.1 to 0.15.2
 
 The database, the volumes and the image names stay as they are, and no setting has to change. The new features are off until a
-request or a setting asks for them. Three things change by themselves:
+request or a setting asks for them. Two things change by themselves:
 
 - A [stop word](/how-to/send-a-bot#let-the-room-know-and-let-it-say-stop) in the chat ends the capture at once.
 - On Jitsi, a chat line counts as `posted` only when it shows in the chat. The bot waits up to 8 seconds; then the line's status is
   `failed`, with `not_landed`.
-- `POST /bots` used to ignore a field named `source`. It now refuses it with `422`, unless this installation offers
-  [that source](/how-to/official-sources).
+
+`POST /bots` now reads a field named `source`, but only the exact name of [an official source](/how-to/official-sources) means
+anything there. Any other value of yours is ignored, as before.
 
 Take a [copy](#before-you-start) first, as before any upgrade. Then check out `v0.15.2`, set `IMAGE_TAG` or `global.imageTag` to it, and
 run what you ran for 0.15.1.
@@ -81,7 +82,7 @@ To go back to 0.15.1, do this first, while 0.15.2 still runs:
 3. Let the meetings that use these features end, or stop them.
 
 Then do the same as above with `v0.15.1`. To go back to 0.15.0 or older, also delete every saved address for
-[participants' live audio](/how-to/participant-audio) before you leave 0.15.2, each with its owner's key:
+[participants' live audio](/how-to/participant-audio) before you leave 0.15.2, each with a `bot` key of its owner:
 `DELETE /user/participant-audio`. Those versions show the address's secret when an administrator reads an account.
 
 ## From 0.15.0 to 0.15.1

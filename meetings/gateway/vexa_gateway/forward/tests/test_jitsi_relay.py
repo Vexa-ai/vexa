@@ -41,11 +41,12 @@ def test_the_edges_own_access_line_has_no_room_in_it():
 
     with TestClient(server).websocket_connect("/jitsi-bridge/office/stream?room=weekly", headers=BEARER) as ws:
         ws.receive_json()
+        # Ended by the server: leaving an open socket cancels the app inside the test client.
         ws.send_text('{"type": "stop"}')
-        ws.receive_json()
-        with pytest.raises(WebSocketDisconnect):  # read to its end: leaving earlier cancels the relay at work
+        assert ws.receive_json() == {"type": "stopped"}
+        with pytest.raises(WebSocketDisconnect) as gone:
             ws.receive_json()
-    assert lines == [b""]
+    assert gone.value.code == 1000 and lines == [b""]
 
 
 @pytest.mark.parametrize("path, headers", [
