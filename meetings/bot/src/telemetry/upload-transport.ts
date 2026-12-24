@@ -10,14 +10,28 @@ import https from 'node:https';
 import type { Invocation } from '../config/index.js';
 import { TAPE_PARTS, type TapePart } from './parts.js';
 
+/** The slowest link a tape part is still given time for: 256 KiB/s. */
+export const MIN_UPLOAD_BYTES_PER_SEC = 256 * 1024;
+
+/** How long one upload of `size` bytes may take from start to answer: `timeoutMs`, and the time the bytes take at
+ *  `minBytesPerSec`. */
+export function uploadDeadlineMs(timeoutMs: number, size: number, minBytesPerSec = MIN_UPLOAD_BYTES_PER_SEC): number {
+  return Math.round(timeoutMs + (size / minBytesPerSec) * 1000);
+}
+
 /** Deliver one file. Rejects on failure; the caller records it and moves on. */
 export type TapeUploader = (part: TapePart, filePath: string, size: number) => Promise<void>;
 
 /**
  * Build the uploader. Authorizes with the session's meeting token, the bot's only credential.
  * `media_type: "signal"` in the metadata routes the file to the tape store, not the recording.
+ * `timeoutMs` bounds a socket that goes quiet; one upload, from start to answer, gets `uploadDeadlineMs`:
+ * a receiver that takes the body slowly cannot hold the teardown open past it, and a large part on a
+ * link of at least `minBytesPerSec` still finishes.
  */
-export function streamingTapeUploader(inv: Invocation, url: string, timeoutMs: number): TapeUploader {
+export function streamingTapeUploader(
+  inv: Invocation, url: string, timeoutMs: number, minBytesPerSec = MIN_UPLOAD_BYTES_PER_SEC,
+): TapeUploader {
   const sessionUid = inv.connectionId ?? '';
   const token = inv.token ?? '';  // the session's MeetingToken — the bot's only credential
   const meetingId = inv.meeting_id ?? 0;
@@ -49,6 +63,7 @@ export function streamingTapeUploader(inv: Invocation, url: string, timeoutMs: n
       return;
     }
     const transport = target.protocol === 'https:' ? https : http;
+    let settled = false;
     const req = transport.request(
       {
         protocol: target.protocol,
@@ -66,19 +81,24 @@ export function streamingTapeUploader(inv: Invocation, url: string, timeoutMs: n
         // Drain the body either way — an undrained response keeps the socket (and the process) alive
         // past the point the teardown expects to be done.
         res.resume();
+        if (settled) return;
+        settled = true;
+        clearTimeout(deadline);
         const status = res.statusCode ?? 0;
         if (status >= 200 && status < 300) resolve();
         else reject(new Error(`upload rejected: HTTP ${status}`));
       },
     );
 
-    let settled = false;
     const fail = (e: Error): void => {
       if (settled) return;
       settled = true;
+      clearTimeout(deadline);
       req.destroy();
       reject(e);
     };
+    const withinMs = uploadDeadlineMs(timeoutMs, size, minBytesPerSec);
+    const deadline = setTimeout(() => fail(new Error(`upload timed out: not done within ${withinMs}ms`)), withinMs);
     req.setTimeout(timeoutMs, () => fail(new Error(`upload timed out after ${timeoutMs}ms`)));
     req.on('error', fail);
 

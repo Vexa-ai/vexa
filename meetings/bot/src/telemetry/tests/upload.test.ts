@@ -24,7 +24,7 @@ import {
   DEFAULT_UPLOAD_TIMEOUT_MS,
   uploadSignalTapes,
 } from '../upload.js';
-import { streamingTapeUploader } from '../upload-transport.js';
+import { streamingTapeUploader, uploadDeadlineMs } from '../upload-transport.js';
 import { sttTapePath, type TapePart } from '../parts.js';
 import { resolveMaxTapeBytes, DEFAULT_MAX_TAPE_BYTES } from '../cap.js';
 import { createCaptureSignalRecorder } from '../recorder.js';
@@ -550,6 +550,36 @@ async function withServer(
     check('a hung receiver times out', msg.includes('timed out'), msg);
     check('the timeout is bounded', Date.now() - t0 < 5_000, `${Date.now() - t0}ms`);
   });
+}
+{
+  // A receiver that takes the body a little at a time keeps the socket busy, so only a deadline on the whole
+  // upload ends it.
+  const dir = tmp();
+  const path = join(dir, 't.captured-signal.jsonl');
+  const size = 32 * 1024 * 1024;
+  writeFileSync(path, Buffer.alloc(size, 0x78));
+  const server: Server = createServer((req, res) => {
+    req.on('data', () => { req.pause(); setTimeout(() => req.resume(), 20); });
+    req.on('end', () => { res.writeHead(200); res.end('{}'); });
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/internal/recordings/upload`;
+  try {
+    const upload = streamingTapeUploader(inv({ recordingUploadUrl: url }), url, 1_000, Infinity);
+    const t0 = Date.now();
+    const outcome = await Promise.race([
+      upload('captured-signal', path, size).then(() => 'uploaded', (e) => String(e)),
+      new Promise<string>((r) => setTimeout(() => r('still uploading'), 5_000)),
+    ]);
+    check('a trickling receiver fails the upload at its deadline', outcome.includes('timed out'), outcome);
+    check('the deadline holds', Date.now() - t0 < 2_500, `${Date.now() - t0}ms`);
+    // A large part on a slow but steady link is given the time its bytes take, not only the fixed bound.
+    check('a part\'s deadline grows with its size', uploadDeadlineMs(60_000, 0) === 60_000
+      && uploadDeadlineMs(60_000, 250 * 1024 * 1024) === 60_000 + 1_000_000, String(uploadDeadlineMs(60_000, 250 * 1024 * 1024)));
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise<void>((r) => server.close(() => r()));
+  }
 }
 {
   // A malformed URL must fail as a rejected upload, not as an uncaught throw out of the constructor.

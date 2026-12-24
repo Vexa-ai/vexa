@@ -29,7 +29,8 @@ export interface TapeUploadSummary {
   skipped: TapePart[];
 }
 
-/** 60 s: enough for tens of MB on a slow link, inside the stop grace period. */
+/** 60 s with no bytes moving ends a part's upload; a whole part gets this plus the time its size takes at the
+ *  slowest link allowed for (upload-transport.ts). */
 export const DEFAULT_UPLOAD_TIMEOUT_MS = 60_000;
 
 const PARTS = Object.keys(TAPE_PARTS) as TapePart[];
