@@ -59,5 +59,13 @@ check("speech that talks about subtitles is kept",
 check("speech about an editor is kept",
   isHallucination("Редактор сказал, что статья выйдет в пятницу", { voiced: true }) === false);
 
+// Short replies people really give: kept when a voice was heard, dropped when none was.
+for (const reply of ["Yes.", "Yeah.", "Okay.", "OK.", "No."]) {
+  check(`"${reply}" said aloud → kept`, isHallucination(reply, { voiced: true }) === false);
+  check(`"${reply}" on a silent window → dropped`, isHallucination(reply, { voiced: false }) === true);
+}
+// The model writes this one over noise far more often than people say it on its own.
+check('"Thank you." → dropped, with a voice too', isHallucination("Thank you.", { voiced: true }) === true);
+
 if (failed) { console.error(`\n❌ hallucination-filter: ${failed} checks FAILED.`); process.exit(1); }
 console.log(`\n✅ hallucination-filter: all checks pass — phrase-list + short/repetition junk dropped, real speech kept.`);
