@@ -1,6 +1,6 @@
 /**
  * What one person said is published once, under the source that said it, and words with nothing to hear
- * under them are not published. A phrase only one lane has is never dropped for either reason.
+ * under them are not published. A word only one lane has is never dropped as another lane's.
  */
 import { heardRow, ownText, timedWords, type HeardRow, type MixLoudness, type Stretch } from '../doubled-words.js';
 import { TeamsCsrcGmeetPipeline, type TeamsCsrcTranscriptSegment } from '../index.js';
@@ -70,6 +70,14 @@ const heard = (csrc: number, parts: Array<[string, number, number]>, mix = loud)
     startMs: parts[0][1], endMs: parts.at(-1)![2], completed: true };
   return heardRow(row, [timedWords(segments, (ms) => ms)], mix);
 };
+/** The positions of the words a row is published with. */
+const keptPositions = (heardRow: HeardRow, rows: HeardRow[], sounding: (csrc: number) => Stretch[]): Set<number> =>
+  new Set(heardRow.words.flatMap((_, i) => {
+    // The same row with this one word marked: it is there exactly when the word is kept.
+    const parts = heardRow.row.text.split(' ');
+    parts[i] = parts[i].toUpperCase();
+    return ownText({ ...heardRow, row: { ...heardRow.row, text: parts.join(' ') } }, rows, sounding).match(/[A-Z]/) ? [i] : [];
+  }));
 const marks = (bySource: Record<number, Stretch[]>) => (csrc: number): Stretch[] => bySource[csrc] ?? [];
 
 {
@@ -91,9 +99,72 @@ const marks = (bySource: Record<number, Stretch[]>) => (csrc: number): Stretch[]
 {
   const first = heard(1, [['who will talk to the landlord tomorrow morning?', 1000, 5000]]);
   const second = heard(2, [['I will call the landlord tomorrow morning.', 2600, 5000]]);
-  const sounding = marks({ 1: [{ startMs: 1000, endMs: 5200 }], 2: [{ startMs: 2600, endMs: 5000 }] });
-  check('a sentence its own source began keeps its beginning when its end is on the other lane',
-    ownText(second, [first], sounding).startsWith('I will call'), ownText(second, [first], sounding));
+  for (const [when, bySource] of [
+    ['both sounding', { 1: [{ startMs: 1000, endMs: 5200 }], 2: [{ startMs: 2600, endMs: 5000 }] }],
+    ['the second marked late', { 1: [{ startMs: 1000, endMs: 5200 }], 2: [{ startMs: 5000, endMs: 5200 }] }],
+  ] as Array<[string, Record<number, Stretch[]>]>) {
+    const read = [ownText(first, [first, second], marks(bySource)), ownText(second, [first, second], marks(bySource))];
+    check(`two sentences that share words but not all are not one phrase, ${when}`,
+      read[0] === first.row.text && read[1] === second.row.text, read);
+  }
+}
+{
+  const first = heard(1, [['the numbers are finally here', 1000, 5000]]);
+  const second = heard(2, [['No, wait please.', 3600, 4550]]);
+  const sounding = marks({ 1: [{ startMs: 1000, endMs: 5000 }], 2: [{ startMs: 4551, endMs: 5351 }] });
+  check('a short sentence marked 951 ms late is kept when no other lane has it',
+    ownText(second, [first, second], sounding) === 'No, wait please.', ownText(second, [first, second], sounding));
+}
+{
+  const first = heard(1, [['The report is ready.', 1000, 3000], ['Then the last question.', 3200, 5000]]);
+  const second = heard(2, [['the last question.', 3650, 5000], ['I know her well.', 5200, 7000]]);
+  const sounding = marks({ 1: [{ startMs: 1000, endMs: 3000 }], 2: [{ startMs: 3200, endMs: 7000 }] });
+  check('a word beside a shared phrase stays with the only lane that has it',
+    ownText(first, [first, second], sounding).includes('Then') && ownText(second, [first, second], sounding) === second.row.text,
+    [ownText(first, [first, second], sounding), ownText(second, [first, second], sounding)]);
+}
+{
+  // Each lane would leave the phrase to the next one round.
+  const lanes = [1, 2, 3].map((csrc) => heard(csrc, [['please call the landlord tomorrow', 1000, 4000]]));
+  const sounding = marks({ 1: [{ startMs: 0, endMs: 900 }], 2: [{ startMs: 1000, endMs: 4000 }], 3: [{ startMs: 1000, endMs: 4000 }] });
+  const read = lanes.map((lane) => ownText(lane, lanes, sounding));
+  check('a phrase three lanes have is published once', read.filter(Boolean).length === 1, read);
+}
+{
+  const first = heard(1, [['Yes.', 1000, 1300], ['Yes.', 1500, 1800]]);
+  const second = heard(2, [['Yes.', 1450, 1750]]);
+  const sounding = marks({ 1: [{ startMs: 5000, endMs: 6000 }], 2: [{ startMs: 1000, endMs: 2000 }] });
+  check('one word on another lane stands for one word, not for two', ownText(first, [first, second], sounding) === 'Yes.',
+    ownText(first, [first, second], sounding));
+}
+{
+  // Any rows, any marks: a word left out as another lane's is always held by a row that keeps it.
+  let seed = 7;
+  const random = (below: number): number => { seed = (seed * 48271) % 2147483647; return seed % below; };
+  const vocabulary = 'the water pipe landlord tomorrow morning yes no report meeting'.split(' ');
+  let leftOut = 0;
+  const lost: unknown[] = [];
+  for (let round = 0; round < 3000; round++) {
+    const spoken = Array.from({ length: 8 }, () => vocabulary[random(vocabulary.length)]);
+    const rows = [1, 2, 3, 4].map((id) => {
+      const from = random(5), count = 1 + random(8 - from);
+      const words = spoken.slice(from, from + count).map((word) => (random(9) === 0 ? vocabulary[random(vocabulary.length)] : word));
+      const text = words.map((word) => word + (random(4) === 0 ? '.' : '')).join(' ');
+      const startMs = from * 400 + random(300);
+      const row = heard(id, [[text, startMs, startMs + count * 400]]);
+      return { ...row, row: { ...row.row, csrc: 1 + id % 3 } };
+    });
+    const sounding = marks(Object.fromEntries([1, 2, 3].map((csrc) => { const startMs = random(3000); return [csrc, [{ startMs, endMs: startMs + random(3000) }]]; })));
+    const kept = rows.map((row) => keptPositions(row, rows, sounding));
+    rows.forEach((row, n) => row.words.forEach((word, i) => {
+      if (kept[n].has(i)) return;
+      leftOut++;
+      const isHeld = rows.some((other, m) => other.row.csrc !== row.row.csrc && other.words.some((copy, j) => kept[m].has(j)
+        && copy!.normalized === word!.normalized && Math.abs(copy!.startMs + copy!.endMs - word!.startMs - word!.endMs) <= 1400));
+      if (!isHeld) lost.push([rows.map(({ row: { csrc, text } }) => [csrc, text]), word]);
+    }));
+  }
+  check(`no word leaves every lane (${leftOut} words left out in 3000 made-up moments)`, leftOut > 100 && lost.length === 0, lost.slice(0, 2));
 }
 {
   const both = 'people for the heavy work. We should also check the water pipe.';

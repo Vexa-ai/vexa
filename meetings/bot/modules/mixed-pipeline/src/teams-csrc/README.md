@@ -62,18 +62,24 @@ teams-csrc/
 A lane gets the sound of others: all of it during overlap, 600 ms before its own source began, and
 until Teams reports the source quiet, 800 ms after its last sound. The sound is the same on every lane,
 so its loudness cannot tell whose it is. `doubled-words.ts` decides by when each source sounded and by
-the time of each word. A word is left out of a confirmed row only when:
+the time of each word.
 
-1. its source was not sounding, another was, and that lane has words over the same sound;
-2. both sounded, both lanes have the phrase at the same time, and its sentence began with the other
-   source: that lane has more of the sentence before the phrase, or its mark begins nearer to it;
-3. the mix was near-silent under it, or the row holds more than anyone says in the sound it had.
+A lost word is worse than a doubled one. So a word is left out of a confirmed row as another lane's only
+when that lane's row holds the same word at the same time, and itself keeps it. Two rows share a phrase
+when a sentence of each holds the same words at the same times for as long as both go on; one word heard
+differently there, and they are two sentences and both stay. A shared phrase is left out when
 
-A run of four words or more that no other lane has around that time stays, whatever the marks say, and
-so does a word without a time. The decision is made again when a neighbouring row or a mark changes, so
-a row can shrink, be withdrawn, and come back, always under its own id.
+1. its source was not sounding and the other was; or
+2. both sounded, and the sentence began with the other source: that lane has more of the sentence before
+   the phrase, or its mark begins nearer to it.
 
-When two people talk at once, one lane's answer may hold words of both, or the words of the wrong one.
+A word without a time stays. Apart from this, a word is left out when the mix was near-silent under it,
+or when its row holds more than anyone says in the sound it had.
+
+The decision is made again when a neighbouring row or a mark changes, so a row can shrink, be withdrawn,
+and come back, always under its own id. A name changes no word: rows are only sent again with it.
+
+What stays doubled is a sentence the two lanes heard differently. When two people talk at once, one lane's answer may hold words of both, or the words of the wrong one.
 The marks cannot tell that apart; it needs the voices.
 
 ## Contested words

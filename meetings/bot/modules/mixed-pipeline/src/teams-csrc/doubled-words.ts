@@ -4,14 +4,18 @@
  * Every audible lane gets the same mixed sound, and a lane also gets some of the sound before its
  * source began and after it stopped. So a phrase of one person can be transcribed on two lanes.
  * Loudness cannot settle whose it was: it is the same sound on both. What can is when each source
- * sounded and when each word was heard. A word is left out of a row only when
- *   1. its own source was not sounding then, another source was, and that source's lane has words
- *      there; or
- *   2. both sources were sounding, both lanes have the same phrase at the same time, and the
- *      sentence it belongs to began with the other source; or
- *   3. the mix was near-silent under it, or the row holds far more than the sound under it had time for.
- * In 1 and 2 the other lane's copy stays, so a phrase is never lost this way. A word with no known
- * time is always kept.
+ * sounded and when each word was heard.
+ *
+ * Two rows have the same phrase when a sentence of the one and a sentence of the other hold the same words
+ * at the same times, for as long as both go on. One word heard differently there, and they are two
+ * sentences: two people may have said them, and both stay. A shared phrase is left out of a row when
+ *   1. the row's source was not sounding then and the other row's was; or
+ *   2. both were sounding, and the sentence began with the other source.
+ * And only when the other row itself keeps it. A lost word is worse than a doubled one, so whatever is
+ * in doubt stays, and so does a word with no known time.
+ *
+ * Apart from that, a word is left out when the mix was near-silent under it, or when its row holds far
+ * more than the sound under it had time for.
  */
 import type { TranscriptionSegment } from '@vexa/transcribe-whisper';
 import { longestCommonContiguous, type TeamsContestRow } from './contested-words.js';
@@ -33,20 +37,15 @@ export interface MixLoudness {
 const MARK_SLACK_MS = 250;
 /** The least a source must have sounded during a row for the row to be its speech. */
 const MIN_OWN_MS = 150;
-/** Two lanes' words this close are over the same sound. */
-const SAME_SOUND_MS = 500;
 /** The same word on two lanes, at most this far apart, is the same utterance of it. */
 const SAME_WORD_MS = 700;
-/** Words of one sentence on two lanes are at most this far apart, badly placed ones included. */
-const SAME_SENTENCE_MS = 1500;
-/** Fewer words, heard differently on two lanes, may share no word at all. */
-const LONG_ENOUGH_TO_COMPARE = 4;
-/** Between two shared words, at most this many may have been heard differently. */
-const MISHEARD_BETWEEN = 2;
 /** A lane with this many more words of the sentence before the phrase heard how the sentence began. */
 const HEARD_THE_START = 2;
+/** Two people who both sound may well say the same short thing at once: "yes", "thank you". */
 const MIN_PHRASE_WORDS = 2;
 const MIN_PHRASE_CHARACTERS = 10;
+/** Rows further apart than this share no sound. */
+const NEIGHBOUR_MS = 2000;
 /** Below this rms the mix is near silence: the level the transcription client uses for a whole segment. */
 const NEAR_SILENCE_RMS = 0.004;
 /** A row over less sound than `SCRAP_MS` with more letters than anyone says in that time was not heard:
@@ -77,12 +76,14 @@ export function timedWords(segments: TranscriptionSegment[], clock: (offsetMs: n
     .map((word) => ({ normalized: word.normalized, startMs: clock(word.start * 1000), endMs: clock(word.end * 1000) }));
 }
 
+/** The positions of a sentence's first and last word. */
+interface Sentence { first: number; last: number }
+
 /** A row and the time of each of its words, by position; undefined where no answer placed it. */
 export interface HeardRow {
   row: TeamsContestRow;
   words: Array<TimedWord | undefined>;
-  /** For each word, the position of the first and the last word of its sentence. */
-  sentences: Array<{ first: number; last: number }>;
+  sentences: Sentence[];
   /** Positions of the words with near-silence under them. */
   unheard: Set<number>;
 }
@@ -118,139 +119,121 @@ function placedWords(tokens: Token[], answers: TimedWord[][]): HeardRow['words']
   return tokens.map(() => undefined);
 }
 
-function sentencesOf(text: string, tokens: Token[]): HeardRow['sentences'] {
-  const sentences: HeardRow['sentences'] = [];
+function sentencesOf(text: string, tokens: Token[]): Sentence[] {
+  const sentences: Sentence[] = [];
   let first = 0;
   tokens.forEach((token, i) => {
     if (i < tokens.length - 1 && !/[.!?…。！？]\s/u.test(text.slice(token.end, tokens[i + 1].start))) return;
-    const sentence = { first, last: i };
-    for (let at = first; at <= i; at++) sentences.push(sentence);
+    sentences.push({ first, last: i });
     first = i + 1;
   });
   return sentences;
 }
 
-/** The row's text without the words that are not its own. Unchanged when all of them are. */
-export function ownText(heard: HeardRow, others: HeardRow[], sounding: Sounding): string {
-  const leftOut = wordsLeftOut(heard, others, sounding);
+/** Whether what one row holds can depend on the other. */
+export const areNeighbours = (a: Stretch, b: Stretch): boolean =>
+  a.startMs <= b.endMs + NEIGHBOUR_MS && b.startMs <= a.endMs + NEIGHBOUR_MS;
+
+/** A row's text without the words that are not its own. Unchanged when all of them are. `rows` are the
+ *  meeting's rows around it, their neighbours included. */
+export function ownText(heard: HeardRow, rows: HeardRow[], sounding: Sounding): string {
+  const leftOut = new Set([...heard.unheard, ...wordsKeptElsewhere(heard, rows, sounding)]);
   if (leftOut.size === 0) return heard.row.text;
   const { text } = heard.row;
   const tokens = tokenize(text);
   return tokens.map((token, i) => leftOut.has(i) ? '' : text.slice(token.start, tokens[i + 1]?.start ?? text.length)).join('').trim();
 }
 
-function wordsLeftOut(heard: HeardRow, others: HeardRow[], sounding: Sounding): Set<number> {
-  const { row, words } = heard;
-  const own = sounding(row.csrc);
-  const leftOut = new Set(heard.unheard);
-  const ownMs = own.reduce((ms, s) => ms + Math.max(0, Math.min(s.endMs, row.endMs) - Math.max(s.startMs, row.startMs)), 0);
-  const isOwn = (word: TimedWord | undefined): boolean => !!word && soundingAt(own, middle(word), MARK_SLACK_MS);
-
-  /** Words that by the marks are another source's. */
-  const foreign = new Set<number>();
-  for (const other of others) {
-    const theirs = sounding(other.row.csrc);
-    const isTheirs = (word: TimedWord | undefined, i: number): word is TimedWord =>
-      !!word && !other.unheard.has(i) && soundingAt(theirs, middle(word), MARK_SLACK_MS);
-    const kept = other.words.filter(isTheirs);
-    if (kept.length === 0) continue;
-    words.forEach((word, i) => {
-      if (!word) return;
-      // The end of a turn, after its source stopped: whatever is there is the next source beginning.
-      const isAfterwards = ownMs < MIN_OWN_MS && kept.some((copy) => copy.startMs < row.endMs && copy.endMs > row.startMs);
-      const isElsewhere = !isOwn(word) && soundingAt(theirs, middle(word))
-        && kept.some((copy) => Math.abs(middle(copy) - middle(word)) <= SAME_SOUND_MS);
-      if (isAfterwards || isElsewhere) foreign.add(i);
-    });
-    const shared = phrasesShared(heard, other, (i, j) => isOwn(words[i]) && isTheirs(other.words[j], j));
-    for (const phrase of shared.flatMap((whole) => bySentence(whole, heard, other))) {
-      const [here, there] = [sentenceOf(heard, phrase.first, phrase.last), sentenceOf(other, phrase.otherFirst, phrase.otherLast)];
-      const sentence = { startMs: Math.min(here.startMs, there.startMs), endMs: Math.max(here.endMs, there.endMs) };
-      const headStart = (phrase.first - heard.sentences[phrase.first].first) - (phrase.otherFirst - other.sentences[phrase.otherFirst].first);
-      const isMine = Math.abs(headStart) >= HEARD_THE_START ? headStart > 0 : isWhose(sentence, own, theirs) ?? row.csrc < other.row.csrc;
-      if (isMine) continue;
-      // A lane that came in on the middle of the sentence has its beginning misheard. One whose source began
-      // with this sentence said that beginning itself.
-      const cameInLate = headStart <= -HEARD_THE_START && !own.some((s) => Math.abs(s.startMs - here.startMs) <= SAME_WORD_MS);
-      const from = cameInLate ? heard.sentences[phrase.first].first : phrase.first;
-      for (let at = from; at <= phrase.last; at++) leftOut.add(at);
-    }
-  }
-  for (const i of withoutSoleCopies(foreign, heard, others)) leftOut.add(i);
-  return leftOut;
-}
-
-/** `foreign` without the runs of words, long enough to compare, of which other lanes have almost
- *  nothing around that time: those are not a second hearing, whatever the marks say. */
-function withoutSoleCopies(foreign: Set<number>, { words }: HeardRow, others: HeardRow[]): number[] {
-  const elsewhere = others.flatMap((other) => other.words.filter((word, i) => word && !other.unheard.has(i)) as TimedWord[]);
-  const runs: number[][] = [];
-  for (const i of [...foreign].sort((a, b) => a - b)) {
-    if (runs.at(-1)?.at(-1) === i - 1) runs.at(-1)!.push(i);
-    else runs.push([i]);
-  }
-  return runs.filter((run) => {
-    const shared = run.filter((i) => elsewhere.some((other) =>
-      isSameWord(other.normalized, words[i]!.normalized) && Math.abs(middle(other) - middle(words[i]!)) <= SAME_SENTENCE_MS));
-    return run.length < LONG_ENOUGH_TO_COMPARE || shared.length / run.length > 0.25;
-  }).flat();
-}
-
-/** The same word, or one cut short: "train" for "training". */
-const isSameWord = (a: string, b: string): boolean =>
-  a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
-
-interface SharedPhrase { first: number; last: number; otherFirst: number; otherLast: number }
-
-/** `sharedPhrases`, looked for from the same side whichever row asks, so that both rows see the same ones. */
-function phrasesShared(heard: HeardRow, other: HeardRow, comparable: (i: number, j: number) => boolean): SharedPhrase[] {
-  if (heard.row.csrc < other.row.csrc) return sharedPhrases(heard.words, other.words, comparable);
-  return sharedPhrases(other.words, heard.words, (j, i) => comparable(i, j))
-    .map(({ first, last, otherFirst, otherLast }) => ({ first: otherFirst, last: otherLast, otherFirst: first, otherLast: last }));
-}
-
-/** Phrases both rows hold at the same time, in order, allowing a word or two heard differently inside. */
-function sharedPhrases(
-  words: HeardRow['words'], others: HeardRow['words'], comparable: (i: number, j: number) => boolean,
-): SharedPhrase[] {
-  const phrases: Array<SharedPhrase & { count: number; characters: number }> = [];
-  let next = 0;
-  words.forEach((word, i) => {
-    if (!word) return;
-    const j = others.findIndex((other, at) => at >= next && !!other && isSameWord(other.normalized, word.normalized)
-      && Math.abs(middle(other) - middle(word)) <= SAME_WORD_MS && comparable(i, at));
-    if (j < 0) return;
-    next = j + 1;
-    const open = phrases.at(-1);
-    if (open && i - open.last - 1 <= MISHEARD_BETWEEN && j - open.otherLast - 1 <= MISHEARD_BETWEEN) {
-      Object.assign(open, { last: i, otherLast: j, count: open.count + 1, characters: open.characters + word.normalized.length });
-    } else {
-      phrases.push({ first: i, last: i, otherFirst: j, otherLast: j, count: 1, characters: word.normalized.length });
-    }
+/**
+ * The words that another row holds in this row's place and itself keeps. A row keeps every word it gives
+ * up to nobody, so asking that of the other row is enough: no word can leave both. One word stands for
+ * one word of a lane, the nearest: someone who says "yes" twice is not heard once.
+ */
+function wordsKeptElsewhere(heard: HeardRow, rows: HeardRow[], sounding: Sounding): number[] {
+  const rivals = (of: HeardRow): HeardRow[] => rows.filter(({ row }) => row.csrc !== of.row.csrc && areNeighbours(row, of.row));
+  return rivals(heard).flatMap((other) => {
+    const copies = copiesIn(other, heard, sounding);
+    if (copies.length === 0) return [];
+    const givenUp = new Set(rivals(other).flatMap((third) => copiesIn(third, other, sounding).map(({ mine }) => mine)));
+    const claims = rivals(other).filter(({ row }) => row.csrc === heard.row.csrc && row.segmentId !== heard.row.segmentId)
+      .flatMap((sibling) => copiesIn(other, sibling, sounding));
+    const isNearest = (copy: Copy): boolean =>
+      ![...copies, ...claims].some((claim) => claim !== copy && claim.theirs === copy.theirs && claim.apartMs <= copy.apartMs);
+    return copies.filter((copy) => !givenUp.has(copy.theirs) && isNearest(copy)).map(({ mine }) => mine);
   });
-  return phrases.filter((phrase) => phrase.count >= MIN_PHRASE_WORDS && phrase.characters >= MIN_PHRASE_CHARACTERS);
 }
 
-/** One part per sentence: the next sentence of a shared phrase may be another person's. */
-function bySentence(phrase: SharedPhrase, heard: HeardRow, other: HeardRow): SharedPhrase[] {
-  for (let i = phrase.first; i < phrase.last; i++) {
-    if (heard.sentences[i].last !== i) continue;
-    for (let j = phrase.otherFirst; j < phrase.otherLast; j++) {
-      const [mine, copy] = [heard.words[i], other.words[j]];
-      if (other.sentences[j].last !== j || !mine || !copy || Math.abs(middle(mine) - middle(copy)) > SAME_WORD_MS) continue;
-      return [
-        { ...phrase, last: i, otherLast: j },
-        ...bySentence({ ...phrase, first: i + 1, otherFirst: j + 1 }, heard, other),
-      ];
+/** A word of a row, by position, that another row holds too and has the better claim to. */
+interface Copy { mine: number; theirs: number; apartMs: number }
+
+/** The words of `heard` that `other` holds too, and that the marks give to `other`'s source. */
+function copiesIn(other: HeardRow, heard: HeardRow, sounding: Sounding): Copy[] {
+  const { row, words } = heard;
+  const [own, theirs] = [sounding(row.csrc), sounding(other.row.csrc)];
+  const ownMs = own.reduce((ms, s) => ms + Math.max(0, Math.min(s.endMs, row.endMs) - Math.max(s.startMs, row.startMs)), 0);
+  const isOwn = (word: TimedWord): boolean => ownMs >= MIN_OWN_MS && soundingAt(own, middle(word), MARK_SLACK_MS);
+  return heard.sentences.flatMap((mine) => other.sentences.flatMap((copy) => {
+    const pairs = samePhrase(heard, mine, other, copy)
+      .filter(({ theirs: at }) => !other.unheard.has(at) && soundingAt(theirs, middle(other.words[at]!), MARK_SLACK_MS));
+    const contested = pairs.filter((pair) => isOwn(words[pair.mine]!));
+    const isPhrase = contested.length >= MIN_PHRASE_WORDS
+      && contested.reduce((letters, pair) => letters + words[pair.mine]!.normalized.length, 0) >= MIN_PHRASE_CHARACTERS;
+    if (isPhrase && !isMine()) return pairs;
+    return pairs.filter((pair) => !contested.includes(pair));
+
+    function isMine(): boolean {
+      const headStart = (pairs[0].mine - mine.first) - (pairs[0].theirs - copy.first);
+      if (Math.abs(headStart) >= HEARD_THE_START) return headStart > 0;
+      const [here, there] = [spanOf(heard, mine), spanOf(other, copy)];
+      const sentence = { startMs: Math.min(here.startMs, there.startMs), endMs: Math.max(here.endMs, there.endMs) };
+      return isWhose(sentence, own, theirs) ?? row.csrc < other.row.csrc;
     }
-  }
-  return [phrase];
+  }));
 }
 
-/** From the first to the last word of the sentence around words [first, last] of a row. By the middle of
- *  a word: the service often begins a word early, in the pause before it. */
-function sentenceOf({ words, sentences }: HeardRow, first: number, last: number): Stretch {
-  const placed = words.slice(sentences[first].first, sentences[last].last + 1).filter((word) => word !== undefined);
+/** The words two sentences share, when they are one phrase: a run of the same words at the same times.
+ *  One lane may have heard more before it, and one more after it. When both have other words on the same
+ *  side, they are two sentences, and nothing is shared. */
+function samePhrase(heard: HeardRow, mine: Sentence, other: HeardRow, copy: Sentence): Copy[] {
+  let longest: Copy[] = [];
+  for (let i = mine.first; i <= mine.last; i++) for (let j = copy.first; j <= copy.last; j++) {
+    const run: Copy[] = [];
+    for (let k = 0; i + k <= mine.last && j + k <= copy.last; k++) {
+      const [word, twin] = [heard.words[i + k], other.words[j + k]];
+      if (!word || !twin || !isCopyOf(word.normalized, twin.normalized)) break;
+      const apartMs = Math.abs(middle(word) - middle(twin));
+      if (apartMs > SAME_WORD_MS) break;
+      run.push({ mine: i + k, theirs: j + k, apartMs });
+    }
+    if (run.length > longest.length) longest = run;
+  }
+  const [start, end] = [longest[0], longest.at(-1)];
+  if (!start || !end) return [];
+  const isOther = (start.mine > mine.first && start.theirs > copy.first) || (end.mine < mine.last && end.theirs < copy.last);
+  return isOther ? [] : longest;
+}
+
+/** The same word, the end or the beginning of it cut off, or one letter heard differently in a longer one. */
+function isCopyOf(word: string, kept: string): boolean {
+  if (word === kept) return true;
+  if (/\p{N}/u.test(word + kept)) return false;
+  if (word.length >= 4 && (kept.startsWith(word) || kept.endsWith(word))) return true;
+  return Math.min(word.length, kept.length) >= 5 && isOneLetterOff(word, kept);
+}
+
+/** One letter replaced, missing or added. */
+function isOneLetterOff(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let same = 0;
+  while (same < Math.min(a.length, b.length) && a[same] === b[same]) same++;
+  const [longer, shorter] = a.length >= b.length ? [a, b] : [b, a];
+  return longer.slice(same + 1) === shorter.slice(a.length === b.length ? same + 1 : same);
+}
+
+/** From the first to the last word of a sentence. By the middle of a word: the service often begins a
+ *  word early, in the pause before it. */
+function spanOf({ words }: HeardRow, { first, last }: Sentence): Stretch {
+  const placed = words.slice(first, last + 1).filter((word) => word !== undefined);
   return { startMs: Math.min(...placed.map(middle)), endMs: Math.max(...placed.map(middle)) };
 }
 
