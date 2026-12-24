@@ -305,7 +305,8 @@ silence window will also be left; increase the window when silent attendance is 
 change the deployment fallback with `BOT_ALONE_SILENCE_WINDOW_MS`, and the 15 minutes with
 `BOT_NEVER_HEARD_WINDOW_MS`; an explicit per-meeting value wins over both. They can
 change the four-hour cap with `BOT_MAX_ACTIVE_MS`; `automatic_leave.max_bot_time` shortens it for one meeting.
-A time in `automatic_leave` above that cap is refused with `422`.
+A time in `automatic_leave` above that cap is shortened to it, and `data.leave_times_held` in the answer shows the
+value that applies.
 
 ## Next
 

@@ -94,6 +94,8 @@ SENSITIVE_OMIT_KEYS = frozenset({
     "bot_hot_ran",
     "bot_hot_used",
     "bot_hot_before",
+    # The leave times the bot was started with (bots.spawn): kept so the operator can count what callers ask for.
+    "leave_times",
     # The booking stamp the auto-join sweep writes for the capacity reserve (bots.spawn.booking): the
     # operator's capacity bookkeeping, not the meeting's content.
     "booking",

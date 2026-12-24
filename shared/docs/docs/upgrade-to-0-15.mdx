@@ -327,10 +327,12 @@ first: most services name the settings to correct there. Change 5 says which do 
 
 - **`automatic_leave.max_bot_time` works.** It was accepted and ignored; now it sets how long the bot stays in the meeting, up to
   the deployment's `BOT_MAX_ACTIVE_MS` (4 hours by default) and never less than the bot's other timeouts plus a minute.
-  `data.max_bot_time` in the answer is the value that applies. A value that is not a whole number of milliseconds, or is under `60000`, is
-  refused with `422`.
-- **A time in `automatic_leave` above `BOT_MAX_ACTIVE_MS` is refused** with `422`, and the answer names the limit: `max_bot_time`,
-  `max_wait_for_admission`, `max_time_left_alone` and `no_one_joined_timeout`, in their old names too. `no_one_joined_timeout` ends a meeting by itself only on Discord.
+  `data.max_bot_time` in the answer is the value that applies. It is in milliseconds: `3600` is not an hour.
+  A value that is not a positive whole number is refused with `422`.
+- **A time in `automatic_leave` above `BOT_MAX_ACTIVE_MS` is shortened to it**: `max_bot_time`, `max_wait_for_admission`,
+  `max_time_left_alone` and `no_one_joined_timeout`, in their old names too. The bot starts, and `data.leave_times_held` in the answer
+  names each time that was shortened, with the value that applies. The last three are also held to 24 hours. To allow longer
+  times, raise `BOT_MAX_ACTIVE_MS`. `no_one_joined_timeout` ends a meeting by itself only on Discord.
 - **Webhook bodies are narrower.** They no longer carry `share_grants`, `transcript_viewers` or `auth_userdata_path`.
   Your own `metadata`, a recording's `storage_path`, a calendar source with its `uid` and raw calendar event, and the
   meeting's `attendees`, with their email addresses, come as before. The service's own notes on a meeting are left out of answers and
