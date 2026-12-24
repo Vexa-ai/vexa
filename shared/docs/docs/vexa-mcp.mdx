@@ -65,7 +65,7 @@ one: `record_voice_note` asks the client to open its own recorder.
 A meeting that admits only signed-in users needs a **bot account**: a saved, signed-in browser
 profile for Google, Microsoft or Zoom. `browser_session_open` answers with
 `ui_action: "open_browser_session"` and the session's fields; your client opens the live view from
-them ([Bot accounts](/how-to/bot-accounts)) and the person signs in there themselves — no tool takes or types a password. Once saved, the
+them, or the person uses the dashboard's page ([Bot accounts](/how-to/bot-accounts)), and the person signs in there themselves — no tool takes or types a password. Once saved, the
 account appears in `bot_accounts_list`, and its `id` goes to `request_meeting_bot` as `bot_account`.
 
 ### Tools the deployed domains add

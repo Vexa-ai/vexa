@@ -1,17 +1,40 @@
 ---
 title: "Bot accounts"
-description: "Sign a Google, Microsoft or Zoom account in once, in a browser session you open over the API, and let your meeting bots join signed in as it."
+description: "Sign a Google, Microsoft or Zoom account in once, in a browser shown in the dashboard, and let your meeting bots join signed in as it."
 ---
 
 A **bot account** is a signed-in browser your meeting bots can join as. Instead of knocking on the lobby as a
 guest, a bot that uses one joins as that account, so meetings that refuse anonymous participants open to it.
-You sign the account in yourself, in a **browser session**: a short-lived browser you watch and control over
-noVNC. When the sign-in is confirmed, it is saved as a bot account.
+You sign the account in yourself, in a **browser session**: a short-lived browser shown live in the dashboard, or
+in a page of your own. When the sign-in is confirmed, it is saved as a bot account.
 
 Bot accounts are off until the operator adds `browser_bots` to [`VEXA_FEATURES`](/configuration#feature-switches).
-There is no screen for this in the dashboard; the routes below are the whole feature.
 
-## Sign in an account
+## In the dashboard
+
+### Sign in a bot account
+
+Open **Bot accounts** in the dashboard's menu. Pick **Google**, **Microsoft** or **Zoom** and press **Sign in a
+bot account**. A window opens with a live browser on that platform's sign-in page. Sign in as you normally would,
+including any second factor. The status line reads *Starting a secure browser…*, then *Sign in below.*, and
+finally **Signed in — saved as a bot account**. Press **Done**.
+
+You have one open browser at a time: a session that an agent or a script of yours opened makes the dashboard
+refuse another until it is closed or runs out. **Close** ends a session before it saves anything. One that is not
+signed in before it times out ends with *Sign-in did not complete.* and the reason: start a new one.
+
+### See your accounts
+
+Each row shows the account's name, its platform, whose it is (**Me** or **Company**) and its state: **OK**, or
+**Signed out** when the platform ended the sign-in. Company accounts are visible to everyone who may use them.
+Only the deployment's admin account (`VEXA_ADMIN_ACCOUNT`) and, unless `VEXA_BROWSER_BOTS_WHO` is `admin_account`,
+instance admins change them. They pick **Me** or **Company** before signing a new one in: it starts at **Company**
+for the admin account and at **Me** for an instance admin. Everyone else's accounts are their own.
+
+**Sign in again** on a **Signed out** account opens a browser session for that same account; signing in replaces
+its saved sign-in. **Delete** destroys the saved sign-in, and bots stop joining as it.
+
+## Over the API
 
 1. **Open a session.**
 
@@ -52,8 +75,8 @@ The socket closes with `4401` (not authenticated), `4403` (not allowed), `4404` 
 | `POST /bot-accounts/{id}/verify` | Checks the saved sign-in still works (`202`; read the result from the list) |
 | `DELETE /bot-accounts/{id}` | Destroys the saved sign-in; bots stop joining as it |
 
-An account the platform has signed out shows as signed out. Open a new session for that same account to
-replace its saved sign-in. [Authenticated bots](/authenticated-bots) covers how a bot uses an account when it
+An account the platform has signed out shows as signed out. Open a new session with its id as `account_id`
+to replace its saved sign-in. [Authenticated bots](/authenticated-bots) covers how a bot uses an account when it
 joins.
 
 ## How it works
@@ -73,7 +96,12 @@ joins.
 ### Configuration
 
 Bot accounts need the credential broker's `bots` key on meeting-api; see [Connections](/connections). Without
-it the routes answer that bot accounts are not available on this deployment.
+it the routes answer that bot accounts are not available on this deployment. The dashboard needs the same
+`VEXA_FEATURES`; Compose, Helm and Lite pass one value to both.
+
+The dashboard's live view opens only on the address people use for the dashboard. Behind a proxy that does not
+forward the host and scheme, set `NEXTAUTH_URL` to that address. The proxy must set `X-Forwarded-Host` itself and
+never pass on a caller's own.
 
 The sign-in browser reaches only the platform's own sign-in hosts. If your account signs in through a
 company identity provider (ADFS, Okta), name its host in `VEXA_BOT_SIGNIN_EXTRA_HOSTS` on meeting-api

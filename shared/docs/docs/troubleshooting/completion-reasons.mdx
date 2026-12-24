@@ -69,10 +69,13 @@ Pass `automatic_leave` on `POST /bots` (all values in milliseconds):
 |---|---|
 | `max_wait_for_admission` | how long the bot waits in the lobby → `awaiting_admission_timeout` |
 | `max_time_left_alone` | how long it tolerates silence before leaving → `left_alone` |
-| `max_bot_time` | how long it stays in the meeting at most, in place of the deployment's `BOT_MAX_ACTIVE_MS` → `max_bot_time_exceeded` |
+| `max_bot_time` | how long it stays in the meeting at most, up to the deployment's `BOT_MAX_ACTIVE_MS` (4 hours by default) → `max_bot_time_exceeded` |
 
-`no_one_joined_timeout` is accepted for older clients but sets no clock of its own: a meeting nobody joins ends by the
-silence window above.
+A longer `max_bot_time` is accepted and held to the deployment's: `data.max_bot_time` in the answer is the value that
+applies. It is never less than the bot's other timeouts plus a minute.
+
+Only the [Discord bot](/how-to/discord) obeys `no_one_joined_timeout`. On the other platforms a meeting nobody joins
+ends by the silence window above.
 
 ```bash
 curl -X POST "$API_BASE/bots" \
@@ -213,6 +216,11 @@ meeting where the capture path failed and the bot genuinely heard nothing. If yo
 `left_alone` on a call you know was busy, check whether any transcript segments were produced;
 zero segments points at capture, not at an empty room. Tracked in
 [`Vexa-ai/vexa#1192`](https://github.com/Vexa-ai/vexa/issues/1192) — open.
+
+### A meeting that recorded nothing
+
+When recording was on and the bot recorded nothing, the meeting says so in `data.recording_fault`: `kind` is
+`start_failed` or `nothing_recorded`, and `detail`, where the cause is known, tells it.
 
 ### `completed` is not proof of a transcript
 
