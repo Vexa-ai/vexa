@@ -32,6 +32,7 @@ def test_each_format_is_read(tmp_path, name, options, through_ffmpeg):
         assert rate == 16000 and len(samples) / rate == pytest.approx(2.0, abs=0.15)
     else:
         samples = audio.decode(body)
+        assert len(samples) / 16000 == pytest.approx(2.0, abs=0.15)
     assert abs(samples).max() > 0.05
 
 
