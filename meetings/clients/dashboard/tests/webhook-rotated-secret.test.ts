@@ -7,7 +7,7 @@ describe("rotating the webhook signing secret", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("keeps the new secret in the clear for the page to show once", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ signing_secret: ROTATED })));
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ signing_secret: ROTATED, signing_secret_masked: "********0001" })));
     useWebhookStore.setState({
       config: { endpoint_url: "https://receiver.example.test/hook", signing_secret_masked: "whsec_••••old1", events: {} },
     });

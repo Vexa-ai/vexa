@@ -108,12 +108,6 @@ interface WebhookState {
   setTimeRange: (range: "24h" | "7d" | "30d") => void;
 }
 
-function maskSecret(secret: string): string {
-  if (!secret) return "";
-  if (secret.length <= 8) return "••••••••";
-  return secret.slice(0, 6) + "••••" + secret.slice(-4);
-}
-
 export const useWebhookStore = create<WebhookState>((set, get) => ({
   deliveries: [],
   stats: { total: 0, delivered: 0, retrying: 0, failed: 0 },
@@ -247,7 +241,7 @@ export const useWebhookStore = create<WebhookState>((set, get) => ({
     const { config } = get();
     set({
       revealedSecret: data.signing_secret,
-      ...(config ? { config: { ...config, signing_secret_masked: maskSecret(data.signing_secret) } } : {}),
+      ...(config ? { config: { ...config, signing_secret_masked: data.signing_secret_masked } } : {}),
     });
     return data.signing_secret;
   },
