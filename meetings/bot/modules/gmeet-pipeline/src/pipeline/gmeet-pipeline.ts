@@ -486,7 +486,7 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
       // A channel-turn ends on EITHER a silence gap OR a confident glow-name CHANGE.
       // The glow-change case is the one overlap breaks: a channel rotates to a new
       // speaker mid-stream with NO silence gap, so the gap alone would hold the stale
-      // name (the Галина→Зоя mislabel). A different single glow IS the rotation signal.
+      // name (the wrong-name case). A different single glow IS the rotation signal.
       const gapOnset = !!st && tsMs - st.lastMs > ONSET_GAP;
       const glowRotation = !!st && !!glowName && st.name !== UNKNOWN && glowName !== st.name;
       if (!st || gapOnset || glowRotation) {
