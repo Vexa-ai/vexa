@@ -71,12 +71,14 @@ def test_only_one_of_two_writers_at_the_same_moment_stores_its_words():
                 return await _fill(store, mid, run, start)
 
             async def asked():
+                held = await store.start_transcription_run(7, mid, lease_sec=720, counted=False)
                 await asyncio.sleep(0.002 * (i // 3 % 3))
-                return await store.store_transcription(mid, [_row("deferred", 1.0)])
+                return await store.replace_transcript(mid, held["run_id"], [_row("deferred", 1.0)],
+                                                      replaced=[], outcome={})
 
             filled, refused = await asyncio.gather(fill(), asked())
             assert await _sources(store, mid) == (["recording"] if filled else ["deferred"])
-            assert refused == ("already_transcribed" if filled else None)
+            assert refused == ("changed" if filled else None)
             won.add(filled)
         assert won == {True, False}
 
@@ -111,8 +113,8 @@ def test_a_deleted_meeting_gets_no_transcription():
             await db.execute(text("UPDATE meetings SET data = jsonb_build_object('artifact_deletion', "
                                   "jsonb_build_object('state', 'running')) WHERE id = :mid"), {"mid": mid})
             await db.commit()
-        assert await store.store_transcription(mid, [_row("deferred", 1.0)]) == "not_found"
-        assert await store.store_transcription(mid + 1, [_row("deferred", 1.0)]) == "not_found"
+        assert await store.start_transcription_run(7, mid, lease_sec=720, counted=False) == {"refused": "not_found"}
+        assert await store.start_transcription_run(7, mid + 1, lease_sec=720, counted=False) == {"refused": "not_found"}
         assert await _sources(store, mid) == []
 
     asyncio.run(_with_meeting(check))

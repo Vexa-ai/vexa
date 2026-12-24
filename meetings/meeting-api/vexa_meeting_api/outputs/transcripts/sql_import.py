@@ -241,24 +241,6 @@ class SqlTranscriptImport:
         async with self._session_factory() as db:
             return await transcribed_since(db, int(meeting_id), moment)
 
-    async def store_transcription(self, meeting_id, segments) -> "Optional[str]":
-        from sqlalchemy import select
-
-        from vexa_meeting_api.outputs.transcripts.models import Meeting, Transcription
-
-        async with self._session_factory() as db:
-            data = (await db.execute(
-                select(Meeting.data).where(Meeting.id == int(meeting_id)).with_for_update())).first()
-            if data is None or (data[0] or {}).get("artifact_deletion"):
-                return "not_found"
-            if (await db.execute(select(Transcription.id).where(
-                    Transcription.meeting_id == int(meeting_id), Transcription.source == "recording",
-            ).limit(1))).first():
-                return "already_transcribed"
-            await write_segment_rows(db, segment_upsert_rows(meeting_id, segments))
-            await db.commit()
-            return None
-
     async def start_gap_fill(self, meeting_id, now, *, lease_sec) -> "Optional[dict]":
         from vexa_meeting_api.outputs.transcripts import gap_fill
         from vexa_meeting_api.outputs.transcripts.db_writer import segments_hash_key

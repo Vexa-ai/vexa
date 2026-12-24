@@ -101,10 +101,10 @@ async def test_without_the_request_or_the_setting_a_transcript_is_refused_as_eve
     assert stt.calls == 0 and transcription_run.FIELD not in store._meetings[mid]["data"]
 
 
-async def test_with_the_setting_off_a_first_run_leaves_no_record():
+async def test_with_the_setting_off_a_first_run_frees_the_meeting_and_is_not_counted():
     store, mid = seeded(segments=[])
     await run(store, mid, Stt(heard("new")), replace=False, every_master=None)
-    assert transcription_run.FIELD not in store._meetings[mid]["data"]
+    assert (record(store, mid)["state"], record(store, mid)["recent"]) == ("done", [])
 
 
 @pytest.mark.parametrize("answer, kind", [

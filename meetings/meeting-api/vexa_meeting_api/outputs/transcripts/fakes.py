@@ -437,14 +437,6 @@ class InMemoryTranscriptStore(InMemoryShares, InMemoryMeetings):
         return any(s.get("source") == "deferred" and (s.get("created_at") or after) >= after
                    for s in self._meetings[int(meeting_id)]["segments"].values())
 
-    async def store_transcription(self, meeting_id, segments) -> Optional[str]:
-        if await self.transcript_erased(meeting_id):
-            return "not_found"
-        if any(s.get("source") == "recording" for s in self._row_or_placeholder(meeting_id)["segments"].values()):
-            return "already_transcribed"
-        await self.upsert_segments(meeting_id, segments)
-        return None
-
     async def fail_gap_fill(self, meeting_id, run_id) -> None:
         from vexa_meeting_api.outputs.transcripts import gap_fill
 

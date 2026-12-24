@@ -85,7 +85,7 @@ def _rows(segments: list, language: Optional[str], offset: float, first: int) ->
     return rows
 
 
-# Per process: two replicas asked for one meeting at the same moment can both run it.
+# Per process; across processes the store holds the meeting (``_held``).
 _IN_FLIGHT: set[int] = set()
 #: A run holds a whole recording in memory, so a process takes this many at once.
 MAX_IN_FLIGHT = 2
@@ -166,8 +166,8 @@ async def transcribe_meeting(
                 store=store, stt=stt, every_master=every_master, versions=versions, user_id=user_id,
                 meeting_id=meeting_id, language=language, replace=replace,
             )
-        return await _transcribe_locked(
-            store=store, stt=stt, resolve_master=resolve_master,
+        return await _transcribe_first(
+            store=store, stt=stt, resolve_master=resolve_master, user_id=user_id,
             meeting_id=meeting_id, language=language,
         )
     finally:
@@ -281,26 +281,40 @@ async def _swap(store: Any, versions: Versions, user_id: int, meeting_id: int, r
         await versions.drop(user_id, meeting_id, old["id"])
 
 
-async def _transcribe_locked(
+async def _transcribe_first(
     *,
     store: Any,
     stt: SttTranscriber,
     resolve_master: Callable[[int], Awaitable[Optional[bytes]]],
+    user_id: int,
     meeting_id: int,
     language: Optional[str],
 ) -> dict:
-    audio = await resolve_master(meeting_id)
-    if audio is None:
-        raise TranscribeFault(
-            "no_recording",
-            f"meeting {meeting_id} has no finalized master recording (recording disabled or empty)",
-        )
-
-    segments, lang = _segments_of(await stt.transcribe(audio, language=language), language)
-    refused = await store.store_transcription(meeting_id, segments)
-    if refused:
-        # Deleted while the backend was working, or the step that fills silent parts (gap_words) stored these words.
-        raise TranscribeFault(refused, f"meeting {meeting_id} was deleted or got a transcript meanwhile")
+    """The transcript of a meeting that has none. The meeting is held across every process while the run lasts,
+    so a second request meanwhile sends nothing to the backend. The run is outside the daily bound, as the first
+    transcript always was; one that found no words, or failed, may be asked for again."""
+    async with _held(store, user_id, meeting_id, counted=False) as run_id:
+        if (await store.speech_rows(meeting_id))["rows"]:
+            raise TranscribeFault("already_transcribed", f"meeting {meeting_id} has a transcript already")
+        try:
+            # Within the hold's lease, so no second run can start while this one may still write.
+            async with asyncio.timeout(TOTAL_SEC):
+                audio = await resolve_master(meeting_id)
+                if audio is None:
+                    raise TranscribeFault(
+                        "no_recording",
+                        f"meeting {meeting_id} has no finalized master recording (recording disabled or empty)",
+                    )
+                segments, lang = _segments_of(await stt.transcribe(audio, language=language), language)
+        except TimeoutError:
+            raise TranscribeFault(
+                "unavailable", f"the recording was not transcribed within {TOTAL_SEC}s",
+            ) from None
+        refused = await store.replace_transcript(meeting_id, run_id, segments, replaced=[], outcome={})
+        if refused:
+            # Deleted while the backend was working, or the step that fills silent parts (gap_words) stored words.
+            raise TranscribeFault("already_transcribed" if refused == "changed" else refused,
+                                  f"meeting {meeting_id} was deleted or got a transcript meanwhile")
     return {"meeting_id": meeting_id, "segments_stored": len(segments), "language": lang}
 
 
