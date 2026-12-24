@@ -55,7 +55,7 @@ env:
 jobs:
   # These workflows run on the same tag beside this one and do not wait for it.
   checks:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 125
     permissions:
       contents: read
@@ -74,7 +74,7 @@ jobs:
 
   # ──────────────────────────────────────────────────────────────────────────────────────────
   preflight:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -260,7 +260,7 @@ jobs:
     name: "build ${{ matrix.name }}"
     needs: [checks, preflight]
     if: needs.preflight.outputs.reuse_candidate != 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 150
     strategy:
       fail-fast: false
@@ -351,7 +351,7 @@ jobs:
         needs.preflight.outputs.reuse_candidate != 'true' &&
         needs.preflight.outputs.build_bot == 'true'
       }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 150
     env:
       VERSION: ${{ needs.preflight.outputs.version }}
@@ -411,7 +411,7 @@ jobs:
   labels:
     needs: [preflight, build, build-bot]
     if: ${{ !cancelled() && needs.build.result == 'success' && needs.build-bot.result == 'success' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       VERSION: ${{ needs.preflight.outputs.version }}
@@ -444,7 +444,7 @@ jobs:
     name: publish exact witnessed candidate as stable
     needs: [checks, preflight]
     if: needs.preflight.outputs.reuse_candidate == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       VERSION: ${{ needs.preflight.outputs.version }}
@@ -618,7 +618,7 @@ jobs:
   # without an SBOM in the run's artifacts.
   sbom:
     needs: preflight
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       VERSION: ${{ needs.preflight.outputs.version }}
@@ -665,7 +665,7 @@ jobs:
         needs.build-bot.result == 'success' &&
         needs.sbom.result == 'success'
       }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
       VERSION: ${{ needs.preflight.outputs.version }}
@@ -783,7 +783,7 @@ jobs:
         needs.build-bot.result == 'success' &&
         needs.sbom.result == 'success'
       }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       VERSION: ${{ needs.preflight.outputs.version }}
@@ -978,7 +978,7 @@ jobs:
         needs.validate-lite-delta-amd64.result == 'success' &&
         needs.validate-lite-delta-arm64.result == 'success'
       }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       VERSION: ${{ needs.preflight.outputs.version }}
@@ -1131,7 +1131,7 @@ jobs:
   scan-delta:
     needs: [preflight, build, build-bot]
     if: ${{ !cancelled() && needs.preflight.outputs.build_mode == 'bot-lite-delta' && needs.build.result == 'success' && needs.build-bot.result == 'success' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -1198,7 +1198,7 @@ jobs:
         needs.sbom.result == 'success' &&
         (needs.candidate.result == 'success' || needs.candidate-delta-receipt.result == 'success')
       }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write                 # create the release and attach the SBOM

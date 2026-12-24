@@ -40,7 +40,7 @@ env:
 
 jobs:
   secrets:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
@@ -51,7 +51,7 @@ jobs:
 
   code:
     name: code (${{ matrix.language }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       actions: read
       contents: read
@@ -120,7 +120,7 @@ jobs:
       security-events: write
 
   pinned-images:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     outputs:
@@ -134,7 +134,7 @@ jobs:
 
   third-party-images:
     needs: pinned-images
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     strategy:
@@ -161,7 +161,7 @@ jobs:
   security:
     needs: [secrets, code, dependencies, dependencies-pr, pinned-images, third-party-images]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions: {}
     steps:
       - name: Every part green?

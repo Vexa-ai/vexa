@@ -116,7 +116,7 @@ jobs:
   #              window, where the map records digests the build has only just published and so
   #              cannot exist yet. The deferral is rendered in the guarantee block.
   resolve:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -406,7 +406,7 @@ jobs:
     name: scan ${{ matrix.image }}
     needs: resolve
     if: ${{ inputs.validation_leg == 'all' || inputs.validation_leg == 'scan' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -449,7 +449,7 @@ jobs:
   image-identity:
     needs: resolve
     if: ${{ inputs.validation_leg == 'all' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       VERSION: ${{ needs.resolve.outputs.version }}
@@ -563,7 +563,7 @@ jobs:
   validate-compose:
     needs: resolve
     if: ${{ inputs.validation_leg == 'all' || inputs.validation_leg == 'compose' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       VERSION: ${{ needs.resolve.outputs.version }}
@@ -703,7 +703,7 @@ jobs:
   validate-mock-fsm:
     needs: resolve
     if: ${{ inputs.validation_leg == 'all' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       VERSION: ${{ needs.resolve.outputs.version }}
@@ -779,7 +779,7 @@ jobs:
   validate-v010-compat:
     needs: resolve
     if: ${{ inputs.validation_leg == 'all' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       VERSION: ${{ needs.resolve.outputs.version }}
@@ -851,7 +851,7 @@ jobs:
   validate-bot-spawn:
     needs: resolve
     if: ${{ inputs.validation_leg == 'all' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
       VERSION: ${{ needs.resolve.outputs.version }}
@@ -923,7 +923,7 @@ jobs:
   validate-lite:
     needs: resolve
     if: ${{ inputs.validation_leg == 'all' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       VERSION: ${{ needs.resolve.outputs.version }}
@@ -1106,7 +1106,7 @@ jobs:
   validate-helm-k3s:
     needs: resolve
     if: ${{ inputs.validation_leg == 'all' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       VERSION: ${{ needs.resolve.outputs.version }}
@@ -1231,7 +1231,7 @@ jobs:
       - validate-arm64
       - validate-helm-k3s
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:
       VERSION: ${{ needs.resolve.outputs.version }}
