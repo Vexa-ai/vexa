@@ -1,4 +1,4 @@
-"""69_keep_refusal.py · security review (3) (schema step 48, core/sql/59-keep-landing.sql node_end_restrict). The refusal of an end of a
+"""69_keep_refusal.py · (schema step 48, core/sql/59-keep-landing.sql node_end_restrict). The refusal of an end of a
 kept node names only the keeping sources the caller may see. Hostile: a source the caller may not see changes neither the count nor
 the words of the refusal, and its id never reaches the caller."""
 import json, re
@@ -26,4 +26,4 @@ C.add("2 HOSTILE: T2's refusal (one hidden source) reads exactly as T1's (none),
 C.add("2 HOSTILE: no count of sources and no link kind in the words", not re.search(r"\d+ live source|may not see|keeps|110", r2), r2)
 C.add("3 the source Ana may see is named", K2 in r2 and K1 in r1, (r1, r2))
 C.add("3 kept only by a hidden source: refused, naming none (an empty list)", "the ones you may see: {};" in r3, r3)
-finish("69_keep_refusal", C, "review (3): the keep refusal names only sources the caller may see; %s" % ("all hold" if C.ok else "SOME DO NOT HOLD"))
+finish("69_keep_refusal", C, "the keep refusal names only sources the caller may see; %s" % ("all hold" if C.ok else "SOME DO NOT HOLD"))

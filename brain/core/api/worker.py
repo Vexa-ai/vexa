@@ -399,7 +399,7 @@ def resolve(t, ctx, op):
         n = read(ctx.get("run_as") or op, nid)                   # one hop: the node id that node carries in its `via` field
         if n and "by" in t:                                       # rule 19 (27 Nov 2026): only that node's revision by exactly this identity
             if str(n.get("by")) != t["by"]: raise Refused("hop writer: the %s:%s node was last written by another than the named identity" % (t["prefix"], str(v)[:64]))
-        elif n and n.get("by") not in (ctx.get("run_as") or op, op):   # review core-fg #2: a hop only through a node run_as or the operator wrote last
+        elif n and n.get("by") not in (ctx.get("run_as") or op, op):   # a hop only through a node run_as or the operator wrote last
             raise Refused("the %s:%s node was last written by someone else" % (t["prefix"], str(v)[:64]))
         x = body_of(n).get(t["via"]) if n else None
         if not isinstance(x, str) or not A.UUID.match(x): raise Refused("no %s:%s to follow" % (t["prefix"], str(v)[:64]))
@@ -1611,7 +1611,7 @@ class Worker:
         """2 Dec 2026: a due lead {on, field, default}: the whole seconds in field of the node on names (the record, or one it names:
         the same targets as require's on), read as run_as, at most top (the automation's due_lead_seconds, needs applied); the default
         when that node is not named, not readable, or its field has no whole number >= 0. seen: the nodes already read this slot (node
-        -> value). Review 1 (H1): this runs in the tick, so what a record has never raises out of it (a copied id the id pattern lets
+        -> value). This runs in the tick, so what a record has never raises out of it (a copied id the id pattern lets
         through and uuid refuses, e.g. one with a trailing newline, is a ValueError): any such answer is the default"""
         ld = d["lead"]
         try: tid = resolve(ld["on"], {"node": nid, "record": b, "run_as": me}, s.op)
@@ -2017,7 +2017,7 @@ class Worker:
         with CL: C["runs"] += 1; SEEN["run_at"] = now()   # worker-seen
         try:
             if not when_true(ab.get("when"), ctx):                # a false when does nothing, writes nothing
-                if inp.get("next") is not None: record(s.wid, item, {"op": "fanout-next-stopped", "why": "when"}, cause)   # review #7
+                if inp.get("next") is not None: record(s.wid, item, {"op": "fanout-next-stopped", "why": "when"}, cause)   # recorded, not lost in silence: the follow-on stopped
                 return {"ok": True, "when": False}
         except (Refused, S.Fail) as e:
             bump("refused"); s.last_run(aid, ib, item, "refused", e, None, cause); return {"refused": str(e)}
@@ -2474,7 +2474,7 @@ class Worker:
         if st.get("close"):
             # close an open target (25 Nov 2026): only from state open, once; the same answer again writes nothing, any other is
             # refused (never open again, never tallied again). An answer that needs reconciliation keeps the open total (never lower).
-            if got["state"] == A.RECON:                          # review core-fg #4: the target stays open, so a later correct close lands
+            if got["state"] == A.RECON:                          # the target stays open, so a later correct close lands
                 got = {k: v for k, v in got.items() if not k.startswith("total_") and k not in ("state", "reason")}
                 got["reconcile"] = A.RECON
             else:
@@ -2650,7 +2650,7 @@ class Worker:
         # 2 Dec 2026 (a long first read: its 8th piece, of ~2,000 records in all, stopped on one "503" and the whole read failed): a core
         # 503 is busy by name (a statement past the bound, a deadlock with a concurrent write: each rolled back; a dropped database
         # link answers 500 and is not tried again), so one item's write is tried again, at most busy_retries times with a growing pause,
-        # and at most busy_retries_piece retries in one piece (Limits record; review L: a piece never outlasts its lease); any other answer stops as before.
+        # and at most busy_retries_piece retries in one piece (Limits record: a piece never outlasts its lease); any other answer stops as before.
         # Safe: a 503 wrote nothing, the node is keyed (found again), and a fact this request already wrote is skipped (S6).
         tries = [0]
         def act503(ops, pre=None):

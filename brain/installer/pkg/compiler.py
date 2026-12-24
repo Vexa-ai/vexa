@@ -905,7 +905,7 @@ def add_behaviour(packages, package, parts, held_out=None):
 
     # a request on the broker's own key: the broker reads the automation and the mapping that ask for it, and nothing else here.
     # A keyless ("public") request: the broker reads only the automation that asks for it, to check it is the caller its pin names
-    # (19 Dec 2026: trial-site's read refused, undeclared_connection); see only, never change
+    # (19 Dec 2026: a keyless read was refused, undeclared_connection); see only, never change
     service = {c.body.get("name") for c in package.connections.values() if c.body.get("auth") == "service"}
     public = {c.body.get("name") for c in package.connections.values() if c.body.get("auth") == "none"}
     broker_sees = set()

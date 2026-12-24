@@ -13,7 +13,7 @@ import seedkeys
 sys.path.insert(0, os.path.join(ROOT, "core", "api"))
 import seedkeys
 
-OP = "4f889674-9e85-4813-800b-e1ee54a3aa36"
+OP = "99999999-9999-4999-8999-999999999999"
 OK = [0]; BAD = []
 def check(name, c, got=None):
     if c: OK[0] += 1
@@ -53,7 +53,7 @@ class Store:
             elif o["op"] == "link":
                 src = refs.get(o["src"], o["src"])
                 if o.get("kind", "in") in ("in", 5): staged[src]["filed_in"].append(o["dst"])
-                else: staged[src].setdefault("links", []).append((o["dst"], o["kind"]))   # an owner link (kind 6, C7): not a filing
+                else: staged[src].setdefault("links", []).append((o["dst"], o["kind"]))   # an owner link (kind 6): not a filing
                 out.append({})
             elif o["op"] == "node":
                 if o.get("id") != caller: raise Fail(403)
@@ -166,7 +166,7 @@ n_w = len(st.writes); r = put()
 check("put: every copy onto its target, byte for byte", r is None and st.n[T1]["body"] == B1 and st.n[T2]["body"] == B2 and st.n[T1]["rev"] == 6, (r, st.n[T1]))
 check("put: the edits, their put facts, the first put's owner links and the report are one write",
       [o["op"] for o in st.writes[n_w][1]] == ["edit", "fact", "link", "edit", "fact", "link", "fact"], st.writes[n_w])
-check("put: a first put ties each target to run_as with an owner link (kind 6, C7)",
+check("put: a first put ties each target to run_as with an owner link (kind 6)",
       [(o["src"], o["dst"], o["kind"]) for o in st.writes[n_w][1] if o["op"] == "link"] == [(T1, PUTTER, 6), (T2, PUTTER, 6)], st.writes[n_w])
 check("put: {copy, sha256, from_rev, to_rev}, by run_as, source automation:<id>",
       facts(T1, "put")[-1]["body"] == {"kind": "put", "copy": ib["items"][0]["node"], "sha256": h(B1), "from_rev": 5, "to_rev": 6} and facts(T1, "put")[-1]["by"] == PUTTER and facts(T1, "put")[-1]["source"] == "automation:" + PUT_AID)

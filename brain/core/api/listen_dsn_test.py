@@ -62,7 +62,7 @@ z = L.Listener("host=pooler"); z.leader = True; z.pid = 41; z.up = False
 with contextlib.redirect_stderr(io.StringIO()): z.conn = Sess([42]); r = z.alone()
 check(r is False and z.pooled, "alone() with the lock kept: the session answering from another backend drops the leadership")
 
-# Found in a security review (14 Dec 2026): two processes on ONE pooled backend. A pins its tag and takes the lock; B lands on the same
+# Two processes on ONE pooled backend. A pins its tag and takes the lock; B lands on the same
 # backend (same pid), pins its own tag over A's and takes the re-entrant lock too: (True, 604, 'A') then (True, 604, 'B'). The pid
 # alone matches for both; A's next tick or alone() reads B's tag there and A stops leading. One backend shared by two clients:
 class Backend:

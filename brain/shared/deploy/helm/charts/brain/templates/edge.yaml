@@ -39,7 +39,7 @@ data:
             timeouts {
                 read_header 10s
                 {{- if .Values.broker.enabled }}
-                read_body 30s # a body trickled slower than this is cut (the internet-facing /hooks/* door; review r3 #2)
+                read_body 30s # a body trickled slower than this is cut (the internet-facing /hooks/* door)
                 {{- end }}
                 idle 5m
             }

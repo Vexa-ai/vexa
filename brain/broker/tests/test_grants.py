@@ -355,7 +355,7 @@ def test_a_grant_written_by_another_person_writes_nothing(flow):
 
 @pytest.mark.parametrize("auth", ["none", "service"])
 def test_a_sign_in_whose_key_call_an_install_changed_keeps_nothing_whatever_auth_says(flow, auth):
-    """security review: the image pin decides, not the body's auth; the id token goes to no unpinned call"""
+    """the image pin decides, not the body's auth; the id token goes to no unpinned call"""
     s, svc, core, keys, who = flow
     conn = copy.deepcopy(CONN)
     conn["auth"] = auth
@@ -370,7 +370,7 @@ def test_a_sign_in_whose_key_call_an_install_changed_keeps_nothing_whatever_auth
 
 @pytest.mark.parametrize("kind", ["service", "public", "no calls"])
 def test_a_sign_in_on_a_connection_whose_pin_is_not_a_persons_starts_nothing(flow, monkeypatch, kind):
-    """security review: a sign_in block an install puts on a service Connection sends nobody's id token there"""
+    """a sign_in block an install puts on a service Connection sends nobody's id token there"""
     s, svc, core, keys, who = flow
     pin = {k: v for k, v in cx.PINS["example-feed"].items() if k != "calls"}
     if kind != "no calls":

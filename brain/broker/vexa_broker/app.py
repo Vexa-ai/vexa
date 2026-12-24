@@ -15,7 +15,7 @@ the routes (`routes_connections.py`, `routes_sensors.py`, `routes_hooks.py`, `ro
 the shared state and checks are `broker.py`, the request bodies `models.py`. The app it builds
 serves exactly the owned routes of `broker-routes.v1.json` (`route_table.py`) or is refused: every send or
 credential hand-out route nothing owned (SMTP credential, custom-service calls, Gmail drafts,
-calendar events, Git, bot-account and model-key hand-outs) was deleted on R21 (25 Nov 2026).
+calendar events, Git, bot-account and model-key hand-outs) is deleted.
 
 No route returns a stored credential to its caller, except the signing secret of a hook the person
 just made (`broker-routes.v1.json` names its owner and ruling). Errors are fixed sentences and never echo input. Every refusal and every fault is logged as a typed line — source, kind,

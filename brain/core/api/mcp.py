@@ -1327,8 +1327,8 @@ def tools_list_kept(me, coll=None):
 
 
 def sse(h, me, coll=None, session=None):
-    """open one stream: a fresh starting list (built no longer than SSE_POLL_S ago at the listener's current counter; independent review
-    27 Nov: a stale start could hide a later change from it for good), the headers and ": open", then the socket goes to the hub and
+    """open one stream: a fresh starting list (built no longer than SSE_POLL_S ago at the listener's current counter:
+    a stale start could hide a later change from it for good), the headers and ": open", then the socket goes to the hub and
     this thread returns"""
     hb = _hub(); key = _key(me, coll); L = _listener(); now = time.monotonic(); mine = None
     with _HLK:

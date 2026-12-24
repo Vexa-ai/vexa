@@ -426,7 +426,7 @@ def fenced(caller):
 
 
 def session_class(caller):
-    """write-rule-seat (core/sql/76-write-rules.sql): the one class of the session writing as caller, for core.class; tx() alone sets
+    """The declared write rules (core/sql/76-write-rules.sql): the one class of the session writing as caller, for core.class; tx() alone sets
     it. Read only from what brain-api itself established (the worker's thread, the verified credential), never from a body, a header,
     a tool or a package. An open person's MCP connector is "connector" only while it passes
     connector_files (the step-up test: invited or named by the operator, holding the operator's role); one that fails it is "open"
@@ -1000,7 +1000,7 @@ OPEN_OUT = "an open person shares, joins and files only within its own (itself a
 
 
 def open_guard(c, me, a, refs):
-    """Security HIGH 27 Nov (open sign-in): an open session writing as itself puts nothing of its own in anyone else's sight.
+    """Open sign-in: an open session writing as itself puts nothing of its own in anyone else's sight.
     A see or change grant (added or renewed) and a member link take as their holder (src) only the person or its own group (the
     Group sign-in writes at the person's key, signin.own_nodes); filing (in) only into a collection whose live see or change
     holders, on it and on every collection it is in, are all the person or that group, each judged with change (so every grant on
@@ -1247,7 +1247,7 @@ def kind_locks(c, ops):
             except ValueError: pass                                    # a $ref: a node this write creates, with no contents yet
     kinds &= {1, 5, 110}
     if not (kinds or grants): return
-    # pool-leader C (14 Dec 2026, run/brain-api-pool-1214.md cause 2): the brain-wide locks wait at most KIND_LOCK_MS, not the
+    # the brain-wide locks wait at most KIND_LOCK_MS, not the
     # request's whole bound (~29 s). A write that cannot get 7001/7005/7110 or its grant buckets that fast answers 503 lock_wait and
     # gives back its pool slot and its pooler server connection at once, instead of keeping both while it queues. The FROM subquery
     # (volatile, so not pulled up) sets the 3 s bound before core_kind_locks runs; the request's own bound comes back after it.
@@ -2467,7 +2467,7 @@ class H(BaseHTTPRequestHandler):
         hd = [("Content-Security-Policy", "sandbox allow-scripts")] + ([("Content-Security-Policy", csp)] if csp else [])
         if own and who is not None:              # a person's own read: only a raster image is shown inline, scripts never run;
             hd[0] = ("Content-Security-Policy", hd[0][1].split()[0])       # anything else is an attachment, never shown in place
-            ct = ct.split(";")[0].strip().lower()                           # review MEDIUM: the canonical type, never the stored string
+            ct = ct.split(";")[0].strip().lower()                           # the canonical type, never the stored string
             if ct not in BYTES_INLINE: ct = "application/octet-stream"; hd.append(("Content-Disposition", "attachment"))
             hd.append(("Cache-Control", "private, no-store"))
         return s.send(200, raw=b, ctype=ct, headers=hd)
@@ -3155,7 +3155,7 @@ def readyz():
             "pooled": L.pooled,                  # F: why the listener's session is pooled (then never leader), else None
             "worker_phase_errors": worker.phase_errors(),   # worker-priority: failures a tick's phase caught, by phase (never silent)
             "write_rules": writerules.seen(),
-            "write_rules_coverage": writerules.coverage(),   # lifts-rows: how often the rules were asked beside the open fence, each side    # write-rule-seat: where the declared write rules would answer otherwise (a shadow)
+            "write_rules_coverage": writerules.coverage(),   # lifts-rows: how often the rules were asked beside the open fence, each side    # where the declared write rules would answer otherwise (a shadow)
             "worker": dict(worker.seen(), leader=bool(L.leader)),   # worker-seen: the worker's own counters and timings, from memory (no query)
             "search_queue": L.search_queue}   # step 98: the leader's last drain: pairs queued (read up to 10000), oldest age in s; from memory
     if not want: return 200, dict({"ok": True}, **seen)

@@ -119,7 +119,7 @@ is live, their own group may see that one record, and nothing else (sight that f
   starts or ends with a space; and it sends only when the URL path the client will send is the one it checked. No
   argument, fixed value or body or query key is `sendUpdates` or `sendNotifications` (any case): a call never asks the service to mail
   people.
-- `credential` (G45): the key is one of the person's own OAuth grants, kept under the opaque store name `provider`; the broker adds
+- `credential`: the key is one of the person's own OAuth grants, kept under the opaque store name `provider`; the broker adds
   `account` to each request, so no call declares it. Only with `auth: person`, never with `key_header` or `sign_in`.
   `credential.oauth2` says how the grant is made, as data a package may declare:
   - `client` names a client whose id and secret the broker keeps; neither is ever in the brain or a package. The contract lists the

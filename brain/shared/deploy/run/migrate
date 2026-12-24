@@ -10,7 +10,7 @@
 #   BOOTSTRAP_FIXTURE=1   STAND ONLY, instead of FIRST_OPERATOR_EMAIL: load shared/stand/fixtures/core-company (its `root` is "all" and the admin).
 #   APP_CONN_LIMIT, DB_CONN_LIMIT   optional integers: the CONNECTION LIMIT of APP_ROLE and of this database, set on every run
 #                 (idempotent) right after the schema steps, before the new API pods start. Unset: left as they are. Production:
-#                 12 and 15 (shared/deploy/values-production-shared.yaml cap.core_app, cap.database).
+#                 12 and 15 (your values file's cap.core_app and cap.database).
 # Steps: this image carries SCHEMA_SEQ (an integer) and SQL_SHA (hash of core/sql). Recorded step:
 #   none, no core tables     -> install core/sql, record (seq, sha)
 #   none, core tables exist  -> refuse (an install this tool did not record; adopt by hand)

@@ -22,7 +22,7 @@ SETUP = {"provider": "acme_cal", "label": "Calendar"}
 
 
 def test_a_workers_credential_use_is_audited_under_its_signed_session(signed, broker, capsys):
-    # an agent-role action (a setup; the custom-service request route was deleted on R21)
+    # an agent-role action (a setup; the custom-service request route is gone)
     r = signed("agent", "POST", "/api/setup", SETUP, session=UNIT,
                identity=_worker(), headers={"X-Trace-Id": "turn-trace-7"})
     assert r.status_code == 200, r.text

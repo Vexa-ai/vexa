@@ -11,7 +11,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 sys.path.insert(0, os.path.join(ROOT, "core", "api"))
 import seedkeys
 
-OP = "4f889674-9e85-4813-800b-e1ee54a3aa36"; ME = "11111111-1111-4111-8111-111111111111"; OTHER = "22222222-2222-4222-8222-222222222222"
+OP = "99999999-9999-4999-8999-999999999999"; ME = "11111111-1111-4111-8111-111111111111"; OTHER = "22222222-2222-4222-8222-222222222222"
 BROKER = "b0000000-0000-4000-8000-000000000001"; CONN = "svc-x"; KEY = "records"
 OK = [0]; BAD = []
 def check(name, c, got=None):

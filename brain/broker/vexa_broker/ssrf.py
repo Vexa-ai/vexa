@@ -16,8 +16,8 @@ reads that host from the core, so it must never let one reach this deployment's 
 
 Cut down to the three things the code here uses: ``SSRFError``, ``revalidate_at_connect``
 (feed.py) and ``build_pinned_sync_transport`` (declared_call.py). No allowance, no async transport, no URL
-validator: nothing here may be widened by data. R21 deleted the routes nothing owned that this
-file once served; this file serves no route. Stdlib only; ``httpx`` is imported inside the transport builder.
+validator: nothing here may be widened by data. The routes this file
+once served are deleted; it serves no route. Stdlib only; ``httpx`` is imported inside the transport builder.
 """
 from __future__ import annotations
 

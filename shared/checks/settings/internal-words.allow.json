@@ -2,7 +2,6 @@
   "note": "Places shared/checks/words/internal-words.mjs may find a match in, each with its reason. A key ending in \"/\" covers the folder.",
   "allow": {
     "shared/docs/releases/": "Frozen release records: a published record is kept as it was written.",
-    "brain/": "Not reworded yet: cleaned by the change that owns this folder, which then removes this entry.",
     "shared/docs/changelog.d/": "Not reworded yet: cleaned by the change that owns this folder, which then removes this entry.",
     "shared/docs/adr/0025-repo-boundaries-and-bidirectional-sync.md": "Not reworded yet: cleaned or deleted by the change that owns this file, which then removes this entry.",
     "shared/checks/release/sync-carve.sh": "Not reworded yet: cleaned or deleted by the change that owns this file, which then removes this entry.",
@@ -11,6 +10,7 @@
     "glama.json": "Public contact or identity of the project's maintainer, stated on purpose.",
     "shared/docs/calm/architecture.calm.json": "Sealed architecture chart: its text changes only with a reseal, in the change that next edits the chart.",
     "meetings/shared/contracts/identity.v1/identity.schema.json": "Sealed contract schema: its text changes only with a reseal, in the change that next edits the contract.",
+    "brain/shared/contracts/credential-broker.v1/credential-broker.schema.json": "Sealed contract schema: its text changes only with a reseal, in the change that next edits the contract.",
     "meetings/shared/contracts/signin.v1/signin.schema.json": "Sealed contract schema: its text changes only with a reseal, in the change that next edits the contract.",
     "meetings/shared/checks/eval/namer-corpus/": "A corpus keyed by the number of each source tape; the numbers are how a row is traced to its tape.",
     ".github/security-insights.yml": "Public contact or identity of the project's maintainers, stated on purpose."

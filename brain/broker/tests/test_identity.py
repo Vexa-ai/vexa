@@ -64,7 +64,7 @@ def test_unconfigured_role_is_refused(broker, client, keys):
 
 
 def test_a_role_whose_routes_were_deleted_is_refused_everywhere(signed):
-    # R21: the git, bots and signals roles' routes are gone and their keys are not read
+    # the git, bots and signals roles' routes are gone and their keys are not read
     for role in ("git", "bots", "signals"):
         assert signed(role, "GET", "/api/connections", actor="2").status_code == 401
 

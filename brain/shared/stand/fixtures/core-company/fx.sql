@@ -8,7 +8,7 @@ CREATE FUNCTION fx.id(n bigint) RETURNS uuid LANGUAGE sql IMMUTABLE AS
 CREATE FUNCTION fx.all_id() RETURNS uuid LANGUAGE sql IMMUTABLE AS $$ SELECT '00000000-0000-0000-0000-000000000001'::uuid $$;
 -- fx.as_(id): act as this caller for the rest of the transaction (what the API does after it has checked who is calling)
 CREATE FUNCTION fx.as_(caller uuid) RETURNS void LANGUAGE sql AS $$ SELECT set_config('core.caller', caller::text, true) $$;
--- fx.join(owner, person, grp): TEST-DATA STAND-IN, not the design (A16 finding 1). A member link needs change on both ends and
+-- fx.join(owner, person, grp): TEST-DATA STAND-IN, not the design. A member link needs change on both ends and
 -- nobody holds both on a person and a group; the two-press join is built later. Here the group's owner lends the person
 -- `change` on the group for an hour, the person adds the link, the owner takes the loan back. All three go through the rules.
 CREATE FUNCTION fx.join(owner uuid, person uuid, grp uuid) RETURNS void LANGUAGE plpgsql AS $$

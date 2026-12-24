@@ -120,7 +120,7 @@ Automation { kind:"Automation", name, run_as:<its own identity>, scope:<collecti
    ceilings. With no valid record the worker starts nothing.
 4. **A request names a person only under that person's grant** naming this `run_as` (broker.v1 `grant`); otherwise the step is
    refused before anything is sent.
-5. **Every request's answer is written back** as an `answer` fact on the run's work item, the worker's own (W3), ok or not. The
+5. **Every request's answer is written back** as an `answer` fact on the run's work item, the worker's own, ok or not. The
    answer's body is not stored; only what the mapping writes is kept. `on` names a node run_as may change, which a per_person mapping
    names in its fields. Only holders of change on the work item read the answer: the operator and the worker. So a fact trigger
    on `fact_kind` answer fires nothing: run_as reads neither the work item nor its answer.
@@ -269,7 +269,7 @@ Automation { kind:"Automation", name, run_as:<its own identity>, scope:<collecti
     copied `of` in rule 23, or `{on: fact, fact_kind: mapped}` when every grant step copies exactly `fact.fields.person` (added 30
     Nov 2026). Before it writes, all of these hold or the step is refused, nothing written: run_as
     sees the target, holds `change` on it, and wrote its current revision; the target is a record, never a Collection or a Group
-    (28 Nov 2026, security review); the group exists and is a Group (read as the operator). The target checks run again in the
+    ; the group exists and is a Group (read as the operator). The target checks run again in the
     write's own transaction, its row locked.
     A live `see` or `change` the group already holds on it: the step is done and writes nothing. It is the one grant an automation
     gives; `member`, `change` and `in` stay never an automation's to give, and nothing ends a grant.

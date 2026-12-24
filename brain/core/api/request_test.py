@@ -217,7 +217,7 @@ C.add("12 grant_ended, 403 not 404, for a caller whose own see grant ended (G7)"
 # that ended identity still answers. The ended caller is an operator-made automation identity (automation-identity:<aid>, by the
 # operator), the one caller core_end can end that also signs: core_end refuses a person (core_identity), and a sealed identity
 # signs nothing (401 before not_ended). H.caller's other two returns (the sign-in cookie's and the bearer's) always name a person, so
-# no ended caller reaches them on a live stand; 65_ended.py check 16 reads that H.caller calls not_ended on all three (slice-C16).
+# no ended caller reaches them on a live stand; 65_ended.py check 16 reads that H.caller calls not_ended on all three.
 ALL = "00000000-0000-0000-0000-000000000001"
 st, r = call("POST", "/v1/node", {"key": "automation-identity:c16-" + uuid.uuid4().hex[:8], "body": {"kind": "Identity", "automation": "c16"}}, tok=top)
 assert st == 201, (st, r)

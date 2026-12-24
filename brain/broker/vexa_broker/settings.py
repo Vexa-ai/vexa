@@ -54,7 +54,7 @@ class Settings:
 
 
 ALLOW_ENV = "VEXA_OAUTH_CLIENTS_FILE"
-#: the retired oauth_pins.v1 file's env (a pin per Connection name, before G45): never read as pins, only to refuse a boot that still
+#: the retired oauth_pins.v1 file's env (a pin per Connection name, in older images): never read as pins, only to refuse a boot that still
 #: sets it without ALLOW_ENV, so an image rolled ahead of its env and ConfigMap stops instead of running with OAuth off
 RETIRED_ENV = "VEXA_OAUTH_PINS_FILE"
 CLIENT_ENV = ("VEXA_OAUTH_CLIENT_<NAME>_ID", "VEXA_OAUTH_CLIENT_<NAME>_SECRET_FILE")

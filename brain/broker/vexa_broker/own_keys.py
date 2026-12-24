@@ -316,7 +316,7 @@ def _holds(key: str, raw: bytes, answer: Any, *, partial=False) -> bool:
 
 
 def wrong_host(spec: dict, key: str) -> str:
-    """a key whose shape says whose it is, sent anywhere else: refused before it leaves (UI/UX review 2)"""
+    """a key whose shape says whose it is, sent anywhere else: refused before it leaves"""
     for start in sorted(SHAPES, key=len, reverse=True):
         if key.startswith(start):
             hosts = SHAPES[start]

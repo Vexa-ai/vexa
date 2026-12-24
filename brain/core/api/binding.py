@@ -12,7 +12,7 @@ A row counts only when (1) the person may see the record (the query runs as the 
 revision and (3) the link itself were written by a writer the caller's `trusted` accepts. connections passes server.vouches, the
 one writer check the core has: the operator (a holder of change on, or a member of, the operator group the settings name) or the
 self-held identity of a current sealed automation. The cut-off tool writes as the operator, so its records count; so does
-anything an agent writes as the operator (found in a security review): that closes only when the shared design names one
+anything an agent writes as the operator: that closes only when the shared design names one
 writer identity, and then `trusted` is the one thing to change. The field's writer IS the record's last writer: the core keeps
 one writer per revision (node.by, stamped by the database), not one per field, so "who wrote the field" is answered by (2) for
 the current value and cannot be answered for an earlier revision here.
