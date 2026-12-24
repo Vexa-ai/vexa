@@ -36,7 +36,7 @@
     {
       "name": "speaker-tokens",
       "kind": "credential-set",
-      "secret_ref": "vexa-secrets:throwaway/test-users.enc.env",
+      "secret_ref": "my-secrets:throwaway/test-users.enc.env",
       "env": ["TOK_A", "TOK_B", "TOK_V", "TOK_C", "TOK_D", "TOK_E", "TOK_F", "TOK_G", "TOK_H"],
       "notes": "one service test-account token per synthetic speaker; N tokens ⇒ an N-speaker meeting."
     },

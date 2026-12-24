@@ -349,7 +349,15 @@
       "left": "the licence of a part of the terminal client"
     },
     {
-      "from": "^docs/changelog\\.d/",
+      "from": "sync-carve",
+      "left": "a script that published a part of the tree elsewhere; nothing called it"
+    },
+    {
+      "from": "flow-dispatch-flow",
+      "left": "a drawing of the agent's dispatch"
+    },
+    {
+      "from": "^(shared/)?docs/changelog\\.d/",
       "left": "a changelog entry that went into the changelog of its release"
     },
     {

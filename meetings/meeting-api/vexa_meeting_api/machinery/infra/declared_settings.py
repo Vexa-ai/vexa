@@ -19,8 +19,8 @@ cached_probe_verdict = settings.cached_probe_verdict
 forget_probes = settings.forget_probes
 
 #: The faults of the speech service's setting that refuse a bot's start: its words could never arrive. A
-#: redirect is shown on /health and refuses nothing: it can pass (a maintenance page), and the bot asks itself.
-START_REFUSING_KINDS = CONFIG_FAULT_KINDS - {"redirected"}
+#: redirect is none of them. It is shown on /health and can pass (a maintenance page), and the bot asks itself.
+START_REFUSING_KINDS = CONFIG_FAULT_KINDS
 
 __all__ = [
     "CONFIGURED",

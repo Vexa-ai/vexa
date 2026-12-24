@@ -1360,13 +1360,14 @@ The `0.14` branch before 1.0, at commit `c277d139f`. A file that is not here is 
 | `shared/checks/seals/README.md` | left: a page of a folder that is gone; the README of the folder above it says what is there now |
 | `shared/checks/seals/contracts.seal.json` | `meetings/shared/checks/seals/contracts.json` |
 | `shared/checks/seals/schema.seal.json` | `meetings/shared/checks/seals/schema.json` |
-| `shared/checks/sync-carve.sh` | `shared/checks/release/sync-carve.sh` |
+| `shared/checks/sync-carve.sh` | left: a script that published a part of the tree elsewhere; nothing called it |
 | `shared/checks/test-tree.mjs` | `shared/checks/tests/test-tree.mjs` |
 | `shared/checks/test-tree.test.mjs` | `shared/checks/tests/test-tree.test.mjs` |
 | `shared/checks/workflows.test.mjs` | `shared/checks/release/tests/workflows.test.mjs` |
 | `shared/docs/CONTROL-PLANE.md` | left: a page about the agent, the terminal or the signals, which left |
 | `shared/docs/WORKSPACES.md` | left: a page about the agent, the terminal or the signals, which left |
 | `shared/docs/assets/architecture.svg` | left: a drawing of an earlier architecture; `shared/docs/ARCHITECTURE.md` has the present one |
+| `shared/docs/changelog.d/qb5-fast-intent-router.md` | left: a changelog entry that went into the changelog of its release |
 | `shared/docs/docs/agent-tool-calls.mdx` | left: a page about the agent, the terminal or the signals, which left |
 | `shared/docs/docs/agent-web-search.mdx` | left: a page about the agent, the terminal or the signals, which left |
 | `shared/docs/docs/api/agent.mdx` | left: a page about the agent, the terminal or the signals, which left |
@@ -1425,6 +1426,7 @@ The `0.14` branch before 1.0, at commit `c277d139f`. A file that is not here is 
 | `shared/docs/licenses/mediapipe-selfie-segmenter.LICENSE.txt` | left: the licence of a part of the terminal client |
 | `shared/docs/licenses/valkey-8.1.9.COPYING.txt` | `shared/docs/licenses/valkey-8.1.13.COPYING.txt` |
 | `shared/docs/test-scenarios/terminal-seams.md` | left: a page about the agent, the terminal or the signals, which left |
+| `shared/docs/views/flow-dispatch-flow.mmd` | left: a drawing of the agent's dispatch |
 
 ## From v0.13.1
 
@@ -2577,7 +2579,14 @@ The last release before 1.0. A file that is not here is where it was.
 | `docs/test-scenarios/README.md` | `shared/docs/test-scenarios/README.md` |
 | `docs/test-scenarios/meeting-seams.md` | `shared/docs/test-scenarios/meeting-seams.md` |
 | `docs/test-scenarios/terminal-seams.md` | left: a page about the agent, the terminal or the signals, which left |
-| `docs/views/` | `shared/docs/views/` |
+| `docs/views/README.md` | `shared/docs/views/README.md` |
+| `docs/views/architecture.dsl` | `shared/docs/views/architecture.dsl` |
+| `docs/views/containers.mmd` | `shared/docs/views/containers.mmd` |
+| `docs/views/deployment.mmd` | `shared/docs/views/deployment.mmd` |
+| `docs/views/egress.mmd` | `shared/docs/views/egress.mmd` |
+| `docs/views/flow-dispatch-flow.mmd` | left: a drawing of the agent's dispatch |
+| `docs/views/flow-live-transcript-flow.mmd` | `shared/docs/views/flow-live-transcript-flow.mmd` |
+| `docs/views/ownership.mmd` | `shared/docs/views/ownership.mmd` |
 | `image-licenses.json` | `shared/docs/licenses/image-licenses.json` |
 | `integrations/` | left: a page of a folder that is gone; the README of the folder above it says what is there now |
 | `license-exceptions.json` | `shared/docs/licenses/license-exceptions.json` |
@@ -2675,7 +2684,7 @@ The last release before 1.0. A file that is not here is where it was.
 | `scripts/sbom.mjs` | `shared/checks/release/sbom.mjs` |
 | `scripts/sbom.test.mjs` | `shared/checks/release/tests/sbom.test.mjs` |
 | `scripts/schema_digest.py` | `shared/checks/tree/schema_digest.py` |
-| `scripts/sync-carve.sh` | `shared/checks/release/sync-carve.sh` |
+| `scripts/sync-carve.sh` | left: a script that published a part of the tree elsewhere; nothing called it |
 | `sdks/README.md` | left: a page of a folder that is gone; the README of the folder above it says what is there now |
 | `security-insights.yml` | `.github/security-insights.yml` |
 | `security/` | `shared/docs/security/` |

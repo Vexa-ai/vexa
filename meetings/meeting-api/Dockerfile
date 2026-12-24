@@ -2,7 +2,7 @@
 # meeting-api: the service that owns a meeting. The process serves the HTTP app and runs the background
 # loops (transcript intake, webhook retries, calendar sync, sweeps) beside it.
 #
-# Build context: the v0.12 carve root (compose `context: ../..`). Wider than the other three
+# Build context: the repository's root. Wider than the other three
 # services because the service validates AT THE SEAM (P8): it loads the sealed invocation.v1 /
 # lifecycle.v1 / webhook.v1 / runtime.v1 schemas BY PATH at import (walking up from
 # the module to find `meetings/shared/contracts/...`), so those frozen

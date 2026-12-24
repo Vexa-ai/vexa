@@ -274,3 +274,18 @@ test("this repository is green — no undeclared door outside the allowlist", ()
   const { violations } = checkDomainDoors(REPO);
   assert.deepEqual(violations.map((v) => `${v.site} ${v.from}→${v.to}`), []);
 });
+
+test("the brain and meetings name no door of each other but the gateway", () => {
+  const root = fixture({
+    "brain/core/api/to_meetings.py": 'BASE = "http://meeting-api:8080"\n',
+    "brain/broker/vexa_broker/to_identity.py": 'import os\nBASE = os.environ["ADMIN_API_URL"]\n',
+    "brain/core/api/own.py": 'import os\nBASE = os.environ["BRAIN_BROKER_URL"]\nEDGE = os.environ["VEXA_GATEWAY_URL"]\n',
+    "meetings/gateway/vexa_gateway/to_brain.py": 'import os\nBASE = os.environ["BRAIN_API_URL"]\n',
+    "meetings/meeting-api/vexa_meeting_api/to_brain.py": 'BASE = "http://brain-api:8000"\n',
+  });
+  try {
+    assert.deepEqual(checkDomainDoors(root).violations.map((v) => `${v.site} ${v.from}→${v.to}`).sort(), [
+      "brain/broker/vexa_broker/to_identity.py:2 brain→identity", "brain/core/api/to_meetings.py:1 brain→meetings",
+      "meetings/gateway/vexa_gateway/to_brain.py:2 gateway→brain", "meetings/meeting-api/vexa_meeting_api/to_brain.py:1 meetings→brain"]);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});

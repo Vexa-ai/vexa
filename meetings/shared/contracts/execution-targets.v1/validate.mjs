@@ -3,7 +3,7 @@
  * gate:schema (L1) for execution-targets.v1 — validate the registry goldens (and, with `--file PATH`,
  * the deploy/execution-targets[.example].json files that live outside golden/) against
  * execution-targets.schema.json. The goldens are the spec (P8). Secrets are NEVER inline — the schema's
- * `secret_ref` pattern enforces a reference (`vexa-secrets:`/`env:`) only (P14).
+ * `secret_ref` pattern enforces a reference (`my-secrets:`/`env:`) only (P14).
  * Run: node validate.mjs [--check] [--file PATH]...
  */
 import Ajv2020 from "ajv/dist/2020.js";

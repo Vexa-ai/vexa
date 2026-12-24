@@ -6,8 +6,8 @@ The checks that read the whole tree and need no service: who may import whom, wh
 | File | What it holds |
 |---|---|
 | `import-graph.mjs` | TypeScript: which part may import which, by `../settings/.dependency-cruiser.cjs` |
-| `isolation-py.mjs` | Python: a package imports itself, what it declares, or an allowed edge; no circles; tests keep the same border |
-| `domain-doors.mjs` | a call from one part to another goes through a door that is allowed |
+| `isolation-py.mjs` | Python of `meetings/` and `brain/`: a package imports itself, what it declares, or an allowed edge; no circles; tests keep the same border |
+| `domain-doors.mjs` | a call from one part to another goes through a door that is allowed; the brain and meetings meet only at the gateway |
 | `parity.mjs` | a fact written in several places is the same in all of them (`../parity.json`) |
 | `library_copies.py` | the shared library and the contracts' copies of the same rules say the same |
 | `service-layouts.mjs` | no check: where a service keeps the file another check names |

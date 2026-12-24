@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # ==============================================================================
-# @vexa/bot — the v0.12 carved meetings WORKER (P7 ephemeral container).
+# @vexa/bot — the meetings worker (P7, a container per meeting).
 #
 # Boots from VEXA_BOT_CONFIG (invocation.v1), joins a meeting via @vexa/join over
 # a @vexa/remote-browser page, captures → @vexa/{gmeet,mixed}-pipeline →

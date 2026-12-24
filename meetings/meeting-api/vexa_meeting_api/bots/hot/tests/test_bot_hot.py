@@ -854,10 +854,10 @@ def test_a_meeting_made_a_plan_again_is_judged_by_each_launch_that_claims_it(mon
     now = [0.0]
     monkeypatch.setattr(deployment, "_default", bots({"rollout.json": sign(d)}, clock=lambda: now[0]))
     repo, runtime, fingerprint = InMemoryMeetingRepo(), FakeRuntimeClient(), resolve(d, d["variants"][0]).fingerprint
-    variants = []
+    variants, row = [], None
     for n, events in enumerate([("joining", "active", "completed")] + [("joining", "failed")] * 4):
         now[0] += 61
-        if n:
+        if row:
             row["status"] = "idle"                                                               # what set_intent writes
         m = spawn(repo, runtime)
         row = repo._meetings[m["id"]]

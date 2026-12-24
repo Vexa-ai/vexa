@@ -1,9 +1,11 @@
 # credential-broker — the Connections credential broker (Python)
 
-> **Home and license.** This is the brain's broker (moved from Vexa-ai/vexa `core/agent/services/credential-broker` at
-> `2f0c8360a`). It is covered by the repository's Apache-2.0 `LICENSE`. The folder is self-contained: it builds from this
-> directory alone and holds no secrets. Its tests use the contract and seal vendored here (`shared/contracts/credential-broker.v1`,
-> `schema.seal.json`). Relative links below (`docs/adr/…`, `core/…`) point into the place it was moved from.
+> This is the Brain's broker. It began as a copy of the meetings side's
+> [`credential-broker`](../../meetings/credential-broker/README.md), and the text below still names that broker's callers:
+> `agent-api` and the `terminal` are the assistant and the panel it was written for, neither of which is in this repository.
+> Here the Brain's core calls it, for the person who signed in to the core. The folder is self-contained: its image is made
+> from this directory alone. Its tests use the contract and seal kept here (`../shared/contracts/credential-broker.v1`,
+> `schema.seal.json`).
 
 ## Purpose
 
@@ -12,7 +14,7 @@ API key or OAuth application for a custom service, a saved Git token — and use
 person's behalf without returning them. The agent asks for a connection, a human consents or pastes
 the secret in the terminal's Connections panel, and from then on the agent receives results (mail,
 events, a service response, a Git credential for agent-api's own Git operations), never the
-credential. Decision record: [ADR-0040](../../../../docs/adr/0040-connections-credential-broker-is-a-product-service.md).
+credential. Decision record: [ADR-0040](../../shared/docs/adr/0040-connections-credential-broker-is-a-product-service.md).
 
 A separate service rather than an agent-api module (P10) because its force is trust isolation:
 agent-api runs next to the worker containers that execute model-chosen tool calls, and the broker's

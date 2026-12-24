@@ -16,7 +16,7 @@
 - `clients/terminal/src/app/api/auth/adminApi.ts`
     L3: *  Mirrors the dashboard's pattern (clients/dashboard/src/lib/vexa-admin-api.ts) WITHOUT importing it
 - `clients/terminal/src/app/api/auth/[...nextauth]/authOptions.ts`
-0.12:clients/terminal/src/app/api/auth/[...nextauth]/authOptions.ts:10: *  (the email debug login still works). Credentials come from vexa-secrets (see .env.local).
+0.12:clients/terminal/src/app/api/auth/[...nextauth]/authOptions.ts:10: *  (the email debug login still works). Credentials come from the environment (see .env.local).
 - `clients/terminal/src/app/api/auth/[...nextauth]/README.md`
 0.12:clients/terminal/src/app/api/auth/[...nextauth]/README.md:7:parent `README.md` and the repo `.env.local`). Mirrors the production webapp's nextauth route.
 - `clients/terminal/src/surfaces/meetingId.ts`

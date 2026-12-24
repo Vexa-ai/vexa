@@ -41,11 +41,11 @@ and the core's signing key for it (`BRAIN_BROKER_URL`, `BRAIN_BROKER_SIGNING_KEY
 
 ## Run it
 
-    LIVE_AGENT_PEOPLE=<person id> PYTHONPATH=core/api python3 -m agent      # from core/brain, with the API's own settings
+    LIVE_AGENT_PEOPLE=<person id> PYTHONPATH=core/api python3 -m agent      # from brain/, with the API's own settings
 
 The image's `api` role does the same when `LIVE_AGENT_PEOPLE` is set (`shared/deploy/run/entry`).
 
 ## Where turn.py comes from
 
-`turn.py` is taken from `core/agent/llm/ports.py` of this repository, under the same Apache License 2.0; the file says
+`turn.py` is taken from `core/agent/llm/ports.py`, a file this repository held before 1.0, under the same Apache License 2.0; the file says
 what was changed. The rest of that harness (mounts, git, commits) is not used here and is not copied.
