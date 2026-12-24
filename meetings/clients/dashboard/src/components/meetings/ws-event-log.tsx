@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy } from "lucide-react";
-import type { MeetingStatus } from "@/types/vexa";
+import { botIsLive, type MeetingStatus } from "@/types/vexa";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_VEXA_PUBLIC_API_URL || "https://your-api-address";
 
@@ -286,7 +286,7 @@ export function WsEventLog({
     }
   }, [events.length]);
 
-  const isLive = status === "requested" || status === "joining" || status === "awaiting_admission" || status === "active";
+  const isLive = botIsLive(status);
 
   return (
     <div className="rounded-[16px] border border-border overflow-hidden shadow-lg bg-[#111111]">

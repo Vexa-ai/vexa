@@ -55,7 +55,7 @@ import { AIChatPanel } from "@/components/ai";
 import { useMeetingsStore } from "@/stores/meetings-store";
 import { useAuthStore } from "@/stores/auth-store";
 import { useLiveTranscripts } from "@/hooks/use-live-transcripts";
-import { PLATFORM_CONFIG, getDetailedStatus } from "@/types/vexa";
+import { PLATFORM_CONFIG, getDetailedStatus, needsHelp } from "@/types/vexa";
 import type { MeetingStatus, Meeting, RecordingData } from "@/types/vexa";
 import { StatusHistory } from "@/components/meetings/status-history";
 import { cn, parseUTCTimestamp } from "@/lib/utils";
@@ -395,7 +395,7 @@ export default function MeetingDetailPage() {
   // Handle meeting status change from WebSocket
   const handleStatusChange = useCallback((status: MeetingStatus) => {
     // Refetch when status changes so we get latest data and post-meeting artifacts.
-    if (status === "active" || status === "needs_human_help" || status === "stopping" || status === "completed" || status === "failed") {
+    if (status === "active" || needsHelp(status) || status === "stopping" || status === "completed" || status === "failed") {
       fetchMeeting(meetingId);
     }
     if (
@@ -618,7 +618,7 @@ export default function MeetingDetailPage() {
   const isBrowserSession = currentMeeting?.platform === "browser_session" || currentMeeting?.data?.mode === "browser_session";
   const shouldUseWebSocket =
     !isBrowserSession &&
-    (currentMeeting?.status === "active" || isEarlyState || isStoppingState);
+    (currentMeeting?.status === "active" || needsHelp(currentMeeting?.status) || isEarlyState || isStoppingState);
   
   const {
     isConnecting: wsConnecting,
@@ -1624,7 +1624,7 @@ export default function MeetingDetailPage() {
           )}
 
           {/* Show escalation banner when bot needs human help */}
-          {currentMeeting.status === "needs_human_help" && (
+          {needsHelp(currentMeeting.status) && (
             <Card className="border-orange-500/50 bg-orange-500/5">
               <CardContent className="pt-6 pb-6">
                 <div className="flex flex-col items-center text-center">
