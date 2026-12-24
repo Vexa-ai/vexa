@@ -147,7 +147,8 @@ const main = async () => {
   const wait = (env: NodeJS.ProcessEnv, inv = { platform: 'teams' } as { platform: string; authenticated?: boolean }) =>
     secondEntryWaitMs(inv, env, (m) => warned.push(m));
   check('settings: 45 s unless told otherwise', wait({}) === 45_000 && wait({ VEXA_TEAMS_SECOND_ENTRY_SEC: '90' }) === 90_000);
-  check('settings: off is off', wait({ VEXA_TEAMS_SECOND_ENTRY: 'off' }) === undefined && wait({ VEXA_TEAMS_SECOND_ENTRY: 'OFF' }) === undefined);
+  check('settings: off is off', wait({ VEXA_TEAMS_SECOND_ENTRY: 'off' }) === undefined && wait({ VEXA_TEAMS_SECOND_ENTRY: 'OFF' }) === undefined
+    && wait({ VEXA_TEAMS_SECOND_ENTRY: 'false' }) === undefined && wait({ VEXA_TEAMS_SECOND_ENTRY: 'on' }) === 45_000);
   check('settings: a value out of bounds is said and ignored', wait({ VEXA_TEAMS_SECOND_ENTRY_SEC: '5' }) === 45_000 && warned.length === 1, warned);
   check('only a guest bot in Teams', wait({}, { platform: 'zoom' }) === undefined && wait({}, { platform: 'teams', authenticated: true }) === undefined);
   process.exit(failed ? 1 : 0);

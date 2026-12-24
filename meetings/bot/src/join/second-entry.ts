@@ -42,7 +42,8 @@ export function secondEntryWaitMs(
 ): number | undefined {
   // A signed-in account that enters twice is one person on two devices, which Teams treats differently.
   if (inv.platform !== 'teams' || inv.authenticated) return undefined;
-  if (env.VEXA_TEAMS_SECOND_ENTRY?.trim().toLowerCase() === 'off') return undefined;
+  // An unquoted `off` in a YAML file arrives as `false`.
+  if (['off', 'false'].includes(env.VEXA_TEAMS_SECOND_ENTRY?.trim().toLowerCase() ?? '')) return undefined;
   return wholeSeconds(env, 'VEXA_TEAMS_SECOND_ENTRY_SEC', 45, warn) * 1000;
 }
 
