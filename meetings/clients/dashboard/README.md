@@ -14,7 +14,7 @@ The product answers calls and has no page. A person who writes no code needs one
 2. It calls the app's own `/api/*` routes. Each forwards to the Gateway with the person's token, which lies in a cookie.
 3. `/ws`, live updates, goes to the Gateway without a route. So does the live view of a bot account's sign-in browser,
    `/bot-accounts/sessions/<id>/vnc`: `src/proxy.ts` adds the person's key to it, since the viewer cannot, and only for a
-   page of this dashboard.
+   page of this dashboard. A proxy in front must set `X-Forwarded-Host` itself, never pass on a caller's.
 4. `src/proxy.ts` runs before every request, routes and the rewrite included, and lets none through without the session
    it needs.
 
@@ -108,6 +108,7 @@ All gateway requests from the browser go through Next.js server-side proxies —
 |---|---|---|
 | `/api/vexa/*` | `${VEXA_API_URL}/*` | `src/app/api/vexa/[...path]/route.ts` |
 | `/ws` | `${VEXA_API_URL}/ws` | `next.config.ts` rewrites |
+| `/bot-accounts/sessions/<id>/vnc` | the same path of `${VEXA_API_URL}`, with the session's key | `src/proxy.ts` |
 
 **Rule:** Components must use relative paths (`/api/vexa/meetings`) for fetch calls. The public gateway URL (`publicApiUrl` from `/api/config`) is only for display.
 
@@ -145,6 +146,7 @@ Zoom meeting joins require additional setup in the Vexa backend (Zoom Meeting SD
 | Magic-link email | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` |
 | Google OAuth | `ENABLE_GOOGLE_AUTH`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`; for the calendar `GOOGLE_OAUTH_STATE_SECRET` |
 | Zoom OAuth | `ZOOM_OAUTH_CLIENT_ID`, `ZOOM_OAUTH_CLIENT_SECRET`, `ZOOM_OAUTH_REDIRECT_URI`, `ZOOM_OAUTH_STATE_SECRET` |
+| Features | `VEXA_FEATURES`, the deployment's own value: `browser_bots` shows the page of bot accounts; `recording_transcribe` with `recording_retranscribe` shows "transcribe again" |
 | AI assistant | `AI_MODEL`, `AI_API_KEY`, `AI_BASE_URL` |
 | Registration policy | `ALLOW_REGISTRATIONS`, `ALLOWED_EMAIL_DOMAINS` |
 | Bot defaults | `DEFAULT_BOT_NAME` |

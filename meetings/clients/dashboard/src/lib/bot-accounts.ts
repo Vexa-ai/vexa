@@ -17,7 +17,12 @@ export interface BotAccountList {
   accounts: BotAccount[];
   /** Whether this person may sign in and delete the company's accounts. */
   managesCompany: boolean;
+  /** Whether this is the deployment's admin account, which signs accounts in for the company unless told otherwise. */
+  adminAccount: boolean;
 }
+
+/** Whose a new account is. */
+export type Owner = "me" | "company";
 
 export interface SignInSession {
   id: string;
@@ -35,15 +40,40 @@ export const isCompany = (account: BotAccount) => account.owner === "company";
 export const canManage = (account: BotAccount, managesCompany: boolean) =>
   isCompany(account) ? managesCompany : account.mine !== false;
 
+/**
+ * Whose a new account is: what was chosen, else the company's for the admin
+ * account and the person's own for anybody else. Only who manages the company's
+ * accounts can choose the company.
+ */
+export function newAccountOwner(
+  { managesCompany, adminAccount }: Pick<BotAccountList, "managesCompany" | "adminAccount">,
+  chosen?: Owner
+): Owner {
+  if (!managesCompany) return "me";
+  return chosen ?? (adminAccount ? "company" : "me");
+}
+
+/** Unknown reads as no: an account then stays private to the person. */
+async function isAdminAccount(): Promise<boolean> {
+  try {
+    const response = await fetch(withBasePath("/api/vexa/auth/me"), { cache: "no-store" });
+    return response.ok && (await response.json())?.admin_account === true;
+  } catch {
+    return false;
+  }
+}
+
 /** The list, or null when this deployment does not answer for bot accounts. */
 export async function listBotAccounts(): Promise<BotAccountList | null> {
   try {
     const response = await fetch(api(), { cache: "no-store" });
     if (!response.ok) return null;
     const data = await response.json();
+    const managesCompany = data?.manages_company === true;
     return {
       accounts: Array.isArray(data?.accounts) ? data.accounts : [],
-      managesCompany: data?.manages_company === true,
+      managesCompany,
+      adminAccount: managesCompany && (await isAdminAccount()),
     };
   } catch {
     return null;
@@ -55,20 +85,18 @@ export async function deleteBotAccount(id: string): Promise<void> {
   if (!response.ok) throw new Error("Could not delete this bot account. Please try again.");
 }
 
-/**
- * Open a browser to sign an account in: `again`, or a new one. A new one is the
- * company's when the person manages the company's accounts, else their own.
- */
+/** Open a browser to sign in a new account of `owner`, or `again` one that keeps its own owner. */
 export async function startSignIn(
   platform: BotPlatform,
-  managesCompany: boolean,
+  owner: Owner,
   again?: BotAccount
 ): Promise<SignInSession> {
-  const company = again ? isCompany(again) : managesCompany;
   const response = await fetch(api("/sessions"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ platform, owner: company ? "company" : "me", ...(again ? { account_id: again.id } : {}) }),
+    body: JSON.stringify(
+      again ? { platform, owner: isCompany(again) ? "company" : "me", account_id: again.id } : { platform, owner }
+    ),
   });
   const data = await response.json().catch(() => null);
   const failed = "Could not start a sign-in browser. Please try again.";

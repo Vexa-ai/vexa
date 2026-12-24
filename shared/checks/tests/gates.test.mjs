@@ -774,10 +774,10 @@ test("contract-version GREEN: a contract README edit is not a contract change", 
 // ── gate:config-contract — a declared key a deployment stops setting ─────────────────────────────
 
 test("gateway Helm: a declared key the chart stops setting is RED", () => {
-  const r = withEdited("meetings/shared/deploy/helm/charts/vexa/templates/deployment-gateway.yaml",
+  const r = withEdited("meetings/shared/deploy/helm/charts/vexa/templates/gateway/deployment.yaml",
     "- name: FLOWS_API_URL\n", "- name: FLOWS_API_URL_RENAMED\n", () => runGate("config-contract"));
   assert.equal(r.green, false, `a declared key missing from the chart passed:\n${r.out}`);
-  assert.match(r.out, /gateway: FLOWS_API_URL declared for helm but absent from deployment-gateway\.yaml/);
+  assert.match(r.out, /gateway: FLOWS_API_URL declared for helm but absent from (gateway\/)?deployment\.yaml/);
   assert.match(r.out, /gateway: helm sets FLOWS_API_URL_RENAMED but the declaration does not carry it/);
 });
 
