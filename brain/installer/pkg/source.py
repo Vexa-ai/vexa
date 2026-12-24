@@ -114,13 +114,14 @@ def packages_only(roots):
 
 
 def released(roots):
-    """packages_only() for a released copy: pkg's own tree is what its release names, and every package lies outside it"""
+    """packages_only() for a released copy: the whole tree is what its release names, file by file. The packages are the tree's
+    own (packages/ at its top, named by that same list, so a changed one is refused too) or lie outside the tree"""
     try:
         release.check(OPEN)
     except release.Differs as e:
         raise NotMain(str(e))
-    if packages_prefix(OPEN) is not None:
-        raise NotMain("the packages folder lies inside %s: keep packages outside the released tree" % OPEN)
+    if packages_prefix(OPEN) not in (None, "packages/"):
+        raise NotMain("the packages folder lies inside %s: use the packages/ released there, or keep packages outside the released tree" % OPEN)
     held, own = os.path.realpath(packages_root()) + os.sep, os.path.realpath(OPEN) + os.sep
     for root in roots:
         at = os.path.realpath(root) + os.sep

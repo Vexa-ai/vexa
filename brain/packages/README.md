@@ -36,6 +36,8 @@ Then open the brain's address and sign in.
 
 To write your own package, copy `2_starter` under a new name with a number above 1, change it and install it.
 Its lists appear in the sidebar at the next load of the page.
+In a released copy without git, a changed or added file is refused: copy the whole `packages` folder to a place outside the copy,
+work there and point `PKG_PACKAGES` at it.
 
 ## Check a change
 

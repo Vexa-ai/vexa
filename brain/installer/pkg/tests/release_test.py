@@ -1,5 +1,5 @@
-"""installer/pkg/release.py: a released copy of the installer, with no git history, installs packages that stand outside it and only while its
-own files are the released ones. Run: python3 installer/pkg/tests/release_test.py"""
+"""installer/pkg/release.py: a released copy of the installer, with no git history, installs the packages released with it or packages that
+stand outside it, and only while its own files are the released ones. Run: python3 installer/pkg/tests/release_test.py"""
 import json
 import os
 import shutil
@@ -41,9 +41,11 @@ with tempfile.TemporaryDirectory() as d:
     os.makedirs(os.path.join(brain, "core", "api"))
     with open(os.path.join(brain, "core", "api", "feature.py"), "w") as f:
         f.write("def feature(): pass\n")
-    os.makedirs(one)
-    with open(os.path.join(one, "package.py"), "w") as f:
-        f.write("x = 1\n")
+    shipped, other = os.path.join(brain, "packages"), os.path.join(brain, "shared", "packages")     # the tree's own, and another inside it
+    for folder in (packages, shipped, other):
+        os.makedirs(os.path.join(folder, "1_one"))
+        with open(os.path.join(folder, "1_one", "package.py"), "w") as f:
+            f.write("x = 1\n")
     bare = os.path.join(d, "bin")                          # a PATH with no git on it
     os.makedirs(bare)
 
@@ -76,6 +78,26 @@ with tempfile.TemporaryDirectory() as d:
     check("a folder outside the packages folder: refused", "outside the packages folder" in ask(folder=d)["said"])
     inside = os.path.join(brain, "core")
     check("a packages folder inside the tree: refused", "outside the released tree" in ask(folder=inside, packages=inside)["said"])
+    linked = os.path.join(d, "linked")
+    os.symlink(other, linked)
+    for words, folder in (("another folder of packages inside the tree", other), ("a link outside that leads to one", linked)):
+        check(words + ": refused", "outside the released tree" in ask(folder=os.path.join(folder, "1_one"), packages=folder)["said"])
+    mine = dict(folder=os.path.join(shipped, "1_one"), packages=shipped)
+    for words, path in (("outside a work tree", None), ("git not installed", bare)):
+        check(words + ": the tree's own packages folder installs", ask(path=path, **mine)["said"] == "")
+    with open(os.path.join(shipped, "1_one", "package.py"), "a") as f:
+        f.write("y = 2\n")
+    check("a package of the tree changed: refused by name", "packages/1_one/package.py" in ask(**mine)["said"])
+    os.rename(shipped, os.path.join(d, "kept"))
+    os.symlink(os.path.join("shared", "packages"), shipped)
+    check("the tree's own packages folder made a link: refused", "differ from the release" in ask(**mine)["said"])
+    done = run("-m", "pkg.release", "v1")
+    check("and released as a link to another folder inside: refused", done.returncode == 0 and "outside the released tree" in ask(**mine)["said"])
+    os.remove(shipped)
+    os.rename(os.path.join(d, "kept"), shipped)
+    with open(os.path.join(shipped, "1_one", "package.py"), "w") as f:
+        f.write("x = 1\n")
+    check("and put back: installs", run("-m", "pkg.release", "v1").returncode == 0 and ask(**mine)["said"] == "")
     check("a packages folder that holds the tree: refused", "PKG_PACKAGES" in ask(packages=d)["said"])
 
     feature = os.path.join(brain, "core", "api", "feature.py")
@@ -83,6 +105,7 @@ with tempfile.TemporaryDirectory() as d:
     with open(feature, "a") as f:
         f.write("# edited\n")
     check("a file of the tree edited: refused by name", "core/api/feature.py" in ask()["said"])
+    check("and with the tree's own packages folder too", "core/api/feature.py" in ask(**mine)["said"])
     with open(feature, "w") as f:
         f.write("def feature(): pass\n")
     check("and put back: installs", ask()["said"] == "")
