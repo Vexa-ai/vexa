@@ -186,8 +186,8 @@ Notes:
   `data.scheduled_at`. They MUST reject any target value other than `idle`/`scheduled`
   (and the `requested` send-now trigger), so the dropdown can never bypass the FSM.
 - **Send now** from `scheduled` is the **scheduler/user hand-off**: it either (a) calls
-  the existing spawn directly, or (b) is what the meeting-api `scheduling/scheduler.py`
-  fires when `scheduled_at` arrives (`tick`/`_process`, `scheduler.py:145-185`). Same
+  the existing spawn directly, or (b) is what the meeting-api auto-join
+  sweep (`bots/spawn/auto_join/`) starts when `scheduled_at` arrives. Same
   spawn path either way — no duplicate logic.
 - **Stop** and **Re-send** reuse the **existing** agent-api endpoints unchanged
   (`api.py:201-254`); only the trigger UI changes.
@@ -320,9 +320,9 @@ Suggested order: **G + M in parallel first** (transport + producer), then **T**,
    `api.py:283`). Surface it as a distinct "Awaiting admission" chip (Stop-only) or fold
    into "live"? Recommend distinct — it's the highest-signal state for the user.
 2. **`scheduled → requested` hand-off timing.** Who fires it — the user's "Send now", or
-   the meeting-api scheduler at `scheduled_at` (`scheduler.py:145-185`)? Both must converge
+   the meeting-api auto-join sweep at `scheduled_at`? Both must converge
    on the *same* spawn path and the *same* publish, with a guard so a manual Send-now plus a
-   scheduler fire don't double-spawn (the partial unique index `models.py:82-87` already
+   sweep's start don't double-spawn (the partial unique index `models.py:82-87` already
    blocks a second non-terminal row → second spawn 409s → benign).
 3. **Idempotency.** The bot publish is already `no_op`-gated (`app.py:251`,
    `lifecycle/sink.py`). The intent endpoint must be idempotent too: `PUT intent` to the

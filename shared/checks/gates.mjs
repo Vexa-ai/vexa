@@ -1015,7 +1015,7 @@ function gateEval() {
     ["identity-access",   /^test_access\.py$/,                          ["meetings/identity"]],
     ["meeting-lifecycle", /^test_.*(lifecycle|machine|receiver).*\.py$/, ["meetings/meeting-api"]],
     ["webhooks",          /^test_.*webhook.*\.py$/,                     ["meetings/meeting-api"]],
-    ["scheduling",        /^test_.*schedul.*\.py$/,                     ["meetings/meeting-api"]],
+    ["scheduling",        /^test_sync.*\.py$/,                         ["meetings/meeting-api/vexa_meeting_api/schedule"]],
     ["api-surface",       /^test_api.*\.py$/,                           ["meetings/gateway/tests/conformance"]],
     ["ws-protocol",       /^test_.*ws.*\.py$/,                          ["meetings/gateway/tests/conformance"]],
     ["agents",            /^test_.*\.py$/,                              ["core/agent/tests"]],

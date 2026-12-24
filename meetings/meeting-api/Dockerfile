@@ -4,7 +4,7 @@
 #
 # Build context: the v0.12 carve root (compose `context: ../..`). Wider than the other three
 # services because the service validates AT THE SEAM (P8): it loads the sealed invocation.v1 /
-# lifecycle.v1 / webhook.v1 / runtime.v1 / schedule.v1 schemas BY PATH at import (walking up from
+# lifecycle.v1 / webhook.v1 / runtime.v1 schemas BY PATH at import (walking up from
 # the module to find `meetings/shared/contracts/...`), so those frozen
 # contract files must be vendored into the image alongside the package.
 # uv is a build tool only: it resolves the venv in this stage (uv via PyPI, ghcr.io is unreachable in this
@@ -51,7 +51,6 @@ COPY meetings/shared/contracts/lifecycle.v1/lifecycle.schema.json     ./meetings
 COPY meetings/shared/contracts/webhook.v1/webhook.schema.json         ./meetings/shared/contracts/webhook.v1/webhook.schema.json
 COPY meetings/shared/contracts/transcription-language.v1/catalog.json ./meetings/shared/contracts/transcription-language.v1/catalog.json
 COPY meetings/shared/contracts/runtime.v1/runtime.schema.json          ./meetings/shared/contracts/runtime.v1/runtime.schema.json
-COPY meetings/shared/contracts/schedule.v1/schedule.schema.json        ./meetings/shared/contracts/schedule.v1/schedule.schema.json
 # The meetings domain's route manifest: route_scopes.py reads, per route, the key scopes of the
 # edge rows that reach it, from the same walk-up.
 COPY meetings/meeting-api/routes.v1.json                                   ./meetings/meeting-api/routes.v1.json

@@ -1312,23 +1312,23 @@ def test_user_stop_of_a_never_admitted_bot_is_failed_not_completed():
 
 def test_user_stop_before_admission_is_never_retried():
     """The reason must be the USER-terminal one. `awaiting_admission_timeout` is TRANSIENT
-    (retry.py), so attributing a deliberate cancellation to it would re-spawn the bot three times
+    (occurrence.py), so attributing a deliberate cancellation to it would re-spawn the bot three times
     against a meeting the user already walked away from — spending their quota to do it."""
-    from vexa_meeting_api.bots.lifecycle.retry import RetryClass, classify_retry
+    from vexa_meeting_api.bots.lifecycle.occurrence import TRANSIENT_REASONS
     from vexa_meeting_api.bots.lifecycle.status import CompletionReason
 
     for stage in ("requested", "joining", "awaiting_admission"):
         row = _stop_then_destroy(stage)
         reason = row["data"].get("completion_reason")
         assert reason == "stopped", f"{stage}: expected the user-terminal reason, got {reason!r}"
-        assert classify_retry(CompletionReason(reason)) is RetryClass.PERMANENT
+        assert CompletionReason(reason) not in TRANSIENT_REASONS
         assert row["data"].get("stop_requested") is True
 
 
 def test_a_timed_out_admission_is_still_transient_and_still_retried():
     """No-regression: without a user stop, an admission wait that dies on its own keeps the
     TRANSIENT reason — the retry behaviour this fix must not disturb."""
-    from vexa_meeting_api.bots.lifecycle.retry import RetryClass, classify_retry
+    from vexa_meeting_api.bots.lifecycle.occurrence import TRANSIENT_REASONS
     from vexa_meeting_api.bots.lifecycle.status import CompletionReason
 
     repo = _ReconcileRepo()
@@ -1340,7 +1340,7 @@ def test_a_timed_out_admission_is_still_transient_and_still_retried():
     row = repo._meetings[m["id"]]
     assert row["status"] == "failed"
     assert row["data"].get("completion_reason") == "awaiting_admission_timeout"
-    assert classify_retry(CompletionReason("awaiting_admission_timeout")) is RetryClass.TRANSIENT
+    assert CompletionReason("awaiting_admission_timeout") in TRANSIENT_REASONS
 
 
 def test_user_stop_of_a_live_bot_still_completes():
@@ -1452,7 +1452,7 @@ def test_dead_lobby_workload_is_attributed_to_the_admission_wait_with_evidence()
     (workload state + exit code). No more manufactured `left_alone`/"bot gone while …", which was
     written with zero liveness evidence AND is `_PERMANENT` — it cancelled the legitimate re-spawn."""
     from vexa_meeting_api.bots.lifecycle.status import CompletionReason
-    from vexa_meeting_api.bots.lifecycle.retry import RetryClass, classify_retry
+    from vexa_meeting_api.bots.lifecycle.occurrence import TRANSIENT_REASONS
 
     repo = InMemoryMeetingRepo()
     m = _seed(repo, status="awaiting_admission")
@@ -1471,7 +1471,7 @@ def test_dead_lobby_workload_is_attributed_to_the_admission_wait_with_evidence()
         f"a never-admitted bot cannot have been 'left alone'; got {reason_code!r}"
     )
     # the row is RETRY-ELIGIBLE again (left_alone is _PERMANENT; this reason is TRANSIENT)
-    assert classify_retry(CompletionReason(reason_code)) is RetryClass.TRANSIENT
+    assert CompletionReason(reason_code) in TRANSIENT_REASONS
     note = _terminal_reason(repo, m["id"])
     assert "state=stopped" in note and "137" in note, f"reason must carry the probe evidence: {note!r}"
     assert "bot gone" not in note, f"the manufactured phrase must be gone: {note!r}"
@@ -1482,7 +1482,7 @@ def test_dead_joining_workload_is_attributed_to_join_failure():
     """The earlier pre-active stages never reached the waiting room → `join_failure` (also
     TRANSIENT), not the admission-timeout reason and not `left_alone`."""
     from vexa_meeting_api.bots.lifecycle.status import CompletionReason
-    from vexa_meeting_api.bots.lifecycle.retry import RetryClass, classify_retry
+    from vexa_meeting_api.bots.lifecycle.occurrence import TRANSIENT_REASONS
 
     repo = InMemoryMeetingRepo()
     m = _seed(repo, status="joining")
@@ -1497,7 +1497,7 @@ def test_dead_joining_workload_is_attributed_to_join_failure():
     assert row["status"] == "failed"
     assert row["data"].get("completion_reason") == "join_failure"
     assert row["data"].get("failure_stage") == "joining"
-    assert classify_retry(CompletionReason("join_failure")) is RetryClass.TRANSIENT
+    assert CompletionReason("join_failure") in TRANSIENT_REASONS
     assert "state=stopped" in _terminal_reason(repo, m["id"])
 
 
@@ -1506,7 +1506,7 @@ def test_user_stopped_pre_active_reap_is_never_retried():
     seals as the PERMANENT `stopped`, so the re-spawn machinery never spends the user's quota
     re-joining a meeting they walked away from."""
     from vexa_meeting_api.bots.lifecycle.status import CompletionReason
-    from vexa_meeting_api.bots.lifecycle.retry import RetryClass, classify_retry
+    from vexa_meeting_api.bots.lifecycle.occurrence import TRANSIENT_REASONS
 
     repo = InMemoryMeetingRepo()
     m = _seed(repo, status="awaiting_admission")
@@ -1521,7 +1521,7 @@ def test_user_stopped_pre_active_reap_is_never_retried():
     row = repo._meetings[m["id"]]
     assert row["status"] == "failed"
     assert row["data"].get("completion_reason") == "stopped"
-    assert classify_retry(CompletionReason("stopped")) is RetryClass.PERMANENT
+    assert CompletionReason("stopped") not in TRANSIENT_REASONS
 
 
 # ── negative controls: the behaviours this change must NOT disturb ───────────────────────────────

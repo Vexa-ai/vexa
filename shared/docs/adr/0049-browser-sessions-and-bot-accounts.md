@@ -24,7 +24,7 @@ What already existed, checked in the tree on 2026-10-13:
   (`AuthSessionBusy`).
 - **Signed-out detection.** The join layer recognises a signed-out profile
   (`auth_session_missing`, `modules/join/src/shared/admission.ts`, `googlemeet/join.ts`), the bot
-  ends `failed` with that completion reason, and it is not retried (`lifecycle/retry.py`). Nobody is
+  ends `failed` with that completion reason, and it is not retried (`bots/lifecycle/occurrence.py`). Nobody is
   told: the reason lands in `meeting.data` only, and `get_bot_status` lists running bots only.
 - **`browser_session` as a platform.** api.v1 and the gateway's `MeetingPlatform` name it; meeting-api
   excludes it from the bot cap and refuses to spawn it ("its 0.12 runtime path is not yet restored",

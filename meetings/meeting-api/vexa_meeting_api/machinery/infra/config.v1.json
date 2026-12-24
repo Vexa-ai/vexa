@@ -854,7 +854,7 @@
    "key": "SCHEDULER_TICK_INTERVAL",
    "class": "defaulted",
    "default": "1",
-   "description": "tick interval (s) of the schedule.v1 job loop (drives join-retry re-spawns)",
+   "description": "read by nothing: the job loop it timed is gone. Still accepted, so a deployment that sets it starts",
    "targets": []
   },
   {
