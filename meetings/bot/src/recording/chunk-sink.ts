@@ -161,11 +161,20 @@ export function createBotRecordingSink(opts: RecordingSinkOptions): BotRecording
     };
   };
 
+  const knownPart = (part: NonNullable<ChunkInfo['part']>): boolean =>
+    restarted && parts.some((p) => p.chunk_seq === part.firstSeq);
+
+  /** Whether a chunk opens the part it is marked with: it starts a WebM file, and the part begins after
+   *  every chunk already taken. */
+  const opensPart = (seq: number, bytes: Uint8Array, part: NonNullable<ChunkInfo['part']>): boolean =>
+    isWebmHeader(bytes) && Number.isInteger(part.firstSeq) && part.firstSeq > maxSeq && part.firstSeq <= seq
+    && Number.isFinite(part.startedAtMs) && Number.isFinite(part.stoppedAtMs);
+
   /** Account for one data chunk; returns the time its audio covers from. */
   const arrive = (seq: number, at: number, part?: ChunkInfo['part']): number => {
     const known = parts[parts.length - 1];
     let from = lastDataAt ?? recordingStartedAtMs ?? at - timesliceMs;
-    if (part && !(restarted && known?.chunk_seq === part.firstSeq)) {
+    if (part && !knownPart(part)) {
       restarted = true;
       parts.push({ chunk_seq: part.firstSeq, started_at_ms: Math.round(part.startedAtMs) });
       gap(part.stoppedAtMs, part.startedAtMs, part.reason);
@@ -228,6 +237,10 @@ export function createBotRecordingSink(opts: RecordingSinkOptions): BotRecording
 
   return {
     chunk: (_key, seq, isFinal, format, bytes, startedAtMs, info) => {
+      if (bytes.length > 0 && info?.part && !knownPart(info.part) && !opensPart(seq, bytes, info.part)) {
+        log(`recording: chunk ${Number(seq)} (${bytes.length}B) does not start a new part — not taken`);
+        return;
+      }
       if (Number.isFinite(startedAtMs) && startedAtMs! > 0 && recordingStartedAtMs === undefined) recordingStartedAtMs = startedAtMs;
       enqueue(seq, isFinal, format, bytes, info);
     },
