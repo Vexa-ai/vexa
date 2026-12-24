@@ -331,7 +331,9 @@ class Triggers:
             lo, t = changes.mark(s.op); p = s.kept_place()
             s.win = {"lo": p if p and int(p) <= int(lo) else lo, "t": t, "hi": None}
         w = s.win
-        if w["hi"] is None:   # begin the window: its top, the automations as of it, the identities
+        # "reading" is set last of what begins a window. A beginning that failed leaves none: the next turn begins the window again from the
+        # same place, and tick() has the automations read again.
+        if "reading" not in w:   # begin the window: its top, the automations as of it, the identities
             tq = time.monotonic()
             # about LIM facts a window, so a backlog is read window by window
             w["hi"], w["th"], w["full"] = changes.top(s.op, w["lo"], runs_state.LIM)
@@ -359,7 +361,7 @@ class Triggers:
         if s.held is None: f = s.newest(records_keys.key_id(s.op, "worker:stops"), "window_held", lambda f: f["source"] == "worker" and f.get("by") == s.wid, s.op); s.held = bool(f and f["body"].get("held") is True)
         if hooks and s.broker() is None:   # A hook cannot be judged without the hook writer's identity: the window is held.
             if not s.held and s.say_held(True, w["lo"]): s.held = True; print("worker: window held at %s: a hook automation is live and the hook writer's identity is unset" % w["lo"], flush=True); [s.last_run(a["id"], {"automation_rev": a["rev"]}, a["id"], "refused", "held: the hook writer's identity is unset; hook events wait", None, runs_chain.item_cause(a["id"], a["rev"], a["id"], 1, chain=s.fresh("held:%s" % a["id"], s.op))) for a in hooks]
-            w["hi"] = None; return False   # not closed: lo stays, said once; when the identity is set it goes on from here
+            w["hi"] = None; w.pop("reading"); return False   # not closed: lo stays, said once; when the identity is set it goes on from here
         if s.held and s.say_held(False, w["lo"]): s.held = False   # a failed write is tried again on the next turn
         figures.trig_ms(s.tc, "held", tq)
         keys, always = s.fidx()
