@@ -353,7 +353,7 @@ export default function MeetingsClient({ initialPage }: MeetingsClientProps) {
 
 function MeetingRow({ meeting }: { meeting: Meeting }) {
   const router = useRouter();
-  const statusConfig = getDetailedStatus(meeting.status, meeting.data);
+  const statusConfig = getDetailedStatus(meeting.status, meeting.data, meeting.shared);
   const displayTitle = meeting.data?.name || meeting.data?.title || meeting.platform_specific_id;
   const participants = meeting.data?.participants || [];
 

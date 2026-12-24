@@ -11,6 +11,8 @@ from vexa_meeting_api.meeting.tables.statuses import PRE_ACTIVE_STATUSES
 
 #: ``data`` key: when the user's stop was recorded, beside ``stop_requested``.
 STOP_REQUESTED_AT = "stop_requested_at"
+#: The service authority's reason code, on a call that its denial stopped. Written once, with the stop.
+STOPPED_BY_AUTHORITY = "stopped_by_authority"
 
 #: ``data`` key: when the stopping bot last wrote to its row itself (a recording chunk).
 BOT_WROTE_AT = "bot_wrote_at"

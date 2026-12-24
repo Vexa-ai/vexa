@@ -133,6 +133,9 @@ OWNER_ONLY_KEYS = frozenset({
     # A failed bot's own console lines: they can name what the meeting page showed.
     "bot_logs",
     "bot_logs_truncated",
+    # What the service authority decided of the account, and why it stopped the call: the account's money.
+    "service_authority",
+    "stopped_by_authority",
     # The latest transcription of the recording: only the owner may start one (``transcription_run``).
     "transcription_run",
 })

@@ -18,7 +18,7 @@ from vexa_meeting_api.meeting.record.projection import (
 )
 from vexa_meeting_api.events.webhooks.sink import DeliveryResult
 from vexa_meeting_api.events.webhooks import WebhookSink, clean_meeting_data
-from vexa_meeting_api.events.webhooks.envelope import build_envelope
+from vexa_meeting_api.events.webhooks.envelope import OWNER_SENT_KEYS, build_envelope
 from vexa_meeting_api.schedule.calendar_sync.ics import parse_ics
 
 URL = "https://hooks.example.com/vexa"
@@ -35,10 +35,10 @@ WITHHELD = {
 
 
 def test_every_key_withheld_from_another_reader_is_withheld_from_a_webhook():
-    logs = {"bot_logs": ["x"], "bot_logs_truncated": True}     # the owner's own, and so is the endpoint
-    data = {**CONTENT, **{k: "x" for k in RESPONSE_OMIT_KEYS}, **WITHHELD, **logs}
+    own = {k: "x" for k in OWNER_SENT_KEYS}     # the owner's own, and so is the endpoint
+    data = {**CONTENT, **{k: "x" for k in RESPONSE_OMIT_KEYS}, **WITHHELD, **own}
     before = json.loads(json.dumps(data))
-    assert clean_meeting_data(data) == {**CONTENT, **logs}
+    assert clean_meeting_data(data) == {**CONTENT, **own}
     assert data == before, "the stored row must keep its keys"
 
 
@@ -84,7 +84,7 @@ def _contract():
 
 def test_the_contracts_example_is_what_a_webhook_sends():
     check, example = _contract()
-    stored = {**example, **WITHHELD, **{k: "x" for k in RESPONSE_OMIT_KEYS - {"bot_logs", "bot_logs_truncated"}}}
+    stored = {**example, **WITHHELD, **{k: "x" for k in RESPONSE_OMIT_KEYS - OWNER_SENT_KEYS}}
     assert not check.is_valid(stored)
     assert clean_meeting_data(stored) == example
     check.validate(example)
@@ -101,10 +101,9 @@ def test_every_key_the_contract_refuses_is_left_out():
 
 def test_the_contract_names_every_key_that_only_some_readers_get():
     check, _ = _contract()
-    sent = {"bot_logs", "bot_logs_truncated"}
-    for key in OWNER_ONLY_KEYS - sent | {"transcript_gaps", "retained_context"}:
+    for key in OWNER_ONLY_KEYS - OWNER_SENT_KEYS | {"transcript_gaps", "retained_context"}:
         assert not check.is_valid({key: "x"}), key
-    for key in sent:
+    for key in OWNER_SENT_KEYS:
         assert check.is_valid({key: "x"}), key
 
 

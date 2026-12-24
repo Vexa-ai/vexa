@@ -1,35 +1,35 @@
 import { describe, expect, it } from "vitest";
+import { mapRawMeeting, type RawMeeting } from "../src/lib/meeting-list";
 import { getDetailedStatus, type MeetingData } from "../src/types/vexa";
 
-const denied = { allow: false, enforced: true, stop_scope: "billable_service", reason: "insufficient_balance" };
-const shown = (service_authority?: unknown) =>
-  getDetailedStatus("completed", { completion_reason: "stopped", service_authority } as MeetingData);
+const shown = (stopped_by_authority?: string, shared?: boolean) =>
+  getDetailedStatus("completed", { completion_reason: "stopped", stopped_by_authority } as MeetingData, shared);
 
 describe("a stopped call", () => {
-  it("says that the credit ran out, not that a person stopped it", () => {
-    expect(shown(denied)).toMatchObject({
+  it("says to the owner why the service stopped it, and what to do next", () => {
+    expect(shown("insufficient_balance")).toMatchObject({
       label: "Stopped: out of credit",
-      description: "The account ran out of credit during the call",
+      description: "The account ran out of credit during the call. Add credit, then send the bot again.",
     });
-    expect(shown({ ...denied, reason: "spend_cap_reached" }).label).toBe("Stopped: spend cap");
-    expect(shown({ ...denied, reason: "payment_past_due" }).label).toBe("Stopped: payment due");
+    expect(shown("spend_cap_reached").label).toBe("Stopped: spend cap");
+    expect(shown("payment_past_due").label).toBe("Stopped: payment due");
   });
 
   it("blames no person for a reason it does not know", () => {
-    for (const reason of ["service_authority_unavailable", "toString", undefined]) {
-      expect(shown({ ...denied, reason })).toMatchObject({
-        label: "Stopped",
-        description: "Stopped by the service, not by a person",
-      });
+    for (const code of ["service_authority_unavailable", "toString"]) {
+      expect(shown(code)).toMatchObject({ label: "Stopped", description: "Stopped by the service, not by a person" });
     }
   });
 
-  it("stays a person's stop when the service stopped nothing", () => {
-    for (const decision of [
-      undefined, null, { ...denied, allow: true }, { ...denied, enforced: false },
-      { ...denied, stop_scope: "none" }, { ...denied, teardown_skipped: "meeting_not_live" },
-    ]) {
-      expect(shown(decision)).toMatchObject({ label: "Stopped", description: "Manually stopped by user" });
-    }
+  it("stays a person's stop when no reason was stored", () => {
+    expect(shown()).toMatchObject({ label: "Stopped", description: "Manually stopped by user" });
+  });
+
+  it("reads the same to everybody it is shared with, whoever stopped it", () => {
+    const neutral = { label: "Stopped", description: "Stopped before the meeting ended" };
+    expect(shown(undefined, true)).toMatchObject(neutral);
+    expect(shown("insufficient_balance", true)).toMatchObject(neutral);
+    expect(mapRawMeeting({ id: 1, shared: true } as RawMeeting).shared).toBe(true);
+    expect(mapRawMeeting({ id: 1 } as RawMeeting).shared).toBe(false);
   });
 });

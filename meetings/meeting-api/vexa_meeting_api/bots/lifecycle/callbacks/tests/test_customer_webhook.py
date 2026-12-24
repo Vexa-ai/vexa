@@ -148,40 +148,19 @@ def test_meeting_completed_emitted_with_post_meeting_envelope(goldens):
     assert "webhook_url" not in m["data"]
 
 
-def _completed_after(goldens, decision, **end):
-    """`meeting.completed`'s meeting, for a run whose last authority decision was `decision`."""
+def test_a_call_the_authority_stopped_says_why(goldens):
+    """The code was stored with the stop; the end event's own words stay beside it."""
     repo, sink = InMemoryMeetingRepo(), _CaptureSink()
     _seed(repo, session_uid="sess-uid", data={
         "webhook_url": "https://hook.example/x", "webhook_events": dict(_ALL_EVENTS),
-        "service_authority": decision,
+        "stopped_by_authority": "insufficient_balance",
     })
     client = TestClient(create_app(open_callbacks=True, meeting_repo=repo, webhook_sink=sink))
-    _post(client, goldens["joining"])
-    _post(client, goldens["active"])
-    _post(client, {**goldens["completed-stopped"], **end})
+    for event in ("joining", "active", "completed-stopped"):
+        _post(client, goldens[event])
     assert sink.calls[-1]["event_type"] == "meeting.completed"
-    return sink.calls[-1]["envelope"]["data"]["meeting"]
-
-
-_OUT_OF_CREDIT = {"allow": False, "enforced": True, "stop_scope": "billable_service", "reason": "insufficient_balance"}
-
-
-def test_a_call_the_authority_stopped_says_why(goldens):
-    meeting = _completed_after(goldens, _OUT_OF_CREDIT)
-    assert (meeting["completion_reason"], meeting["data"]["reason"]) == ("stopped", "insufficient_balance")
-    # The usual end: the runtime confirms that the workload is gone. Its words stay in the history.
-    gone = "stopped (workload destroyed, confirmed by runtime)"
-    data = _completed_after(goldens, _OUT_OF_CREDIT, reason=gone)["data"]
-    assert (data["reason"], data["status_transition"][-1]["reason"]) == ("insufficient_balance", gone)
-    # Nothing to say when the authority stopped nothing.
-    for decision in (
-        {**_OUT_OF_CREDIT, "allow": True, "reason": "allowed"},
-        {**_OUT_OF_CREDIT, "enforced": False},
-        {**_OUT_OF_CREDIT, "stop_scope": "none"},
-        {**_OUT_OF_CREDIT, "teardown_skipped": "meeting_not_live"},
-        {},
-    ):
-        assert "reason" not in _completed_after(goldens, decision)["data"]
+    meeting = sink.calls[-1]["envelope"]["data"]["meeting"]
+    assert (meeting["completion_reason"], meeting["data"]["stopped_by_authority"]) == ("stopped", "insufficient_balance")
 
 
 def test_meeting_completed_exposes_frozen_privacy_safe_service_provenance():

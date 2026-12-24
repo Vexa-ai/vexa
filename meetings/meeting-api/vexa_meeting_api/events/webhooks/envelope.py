@@ -35,7 +35,8 @@ INTERNAL_DATA_KEYS = frozenset({
     "retained_context",
 })
 
-_OWNER_LOG_KEYS = frozenset({"bot_logs", "bot_logs_truncated"})
+# The owner's alone, and sent: the endpoint is the owner's too.
+OWNER_SENT_KEYS = frozenset({"bot_logs", "bot_logs_truncated", "service_authority", "stopped_by_authority"})
 
 
 def build_envelope(event_type: str, data: Dict[str, Any], event_id: Optional[str] = None) -> Dict[str, Any]:
@@ -66,5 +67,5 @@ def clean_meeting_data(data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     return {
         k: v for k, v in safe_row_data(data).items()
         if k not in INTERNAL_DATA_KEYS and not is_sensitive_key(k)
-        and (k not in RESPONSE_OMIT_KEYS or k in _OWNER_LOG_KEYS)
+        and (k not in RESPONSE_OMIT_KEYS or k in OWNER_SENT_KEYS)
     }

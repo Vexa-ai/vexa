@@ -396,6 +396,7 @@ async def test_active_boundary_deny_tears_down_once_and_restart_replays_none() -
     assert len(runtime.deleted) == 1
     persisted = row["data"]["service_authority"]
     assert persisted["last_decision_id"] == "decision-stop-41"
+    assert row["data"]["stopped_by_authority"] == persisted["reason"] != "allowed"
     assert persisted["last_boundary_at"] == (
         ADMITTED_AT + timedelta(minutes=1)
     ).isoformat()

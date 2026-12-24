@@ -299,6 +299,7 @@ async def test_meeting_ended_during_outage_still_settles_debt() -> None:
     assert persisted["debt_open"] is False
     assert persisted["debt_settled_count"] == 2
     assert persisted["teardown_skipped"] == "meeting_not_live"
+    assert "stopped_by_authority" not in row["data"]
     assert row["status"] == "completed"
     assert not row["data"].get("stop_requested")
     assert runtime.deleted == []

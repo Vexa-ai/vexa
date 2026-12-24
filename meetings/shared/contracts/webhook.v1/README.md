@@ -55,8 +55,8 @@ this shape.
   description, the organiser and the attendees. Its fields are that service's and this contract does not state them.
   A Zoom host's token and the calendar's own secret address are taken out before the event is stored.
 - `bot_logs` of a failed bot, and error texts, with credentials masked.
-- `reason`: the text given for the end. When the service authority stopped the call it is the authority's reason code,
-  such as `insufficient_balance`; `completion_reason` is then `stopped`.
+- `stopped_by_authority`, on a call that the service authority stopped: its reason code, such as
+  `insufficient_balance`. `completion_reason` is then `stopped`, as for a person's own stop.
 
 **Never sent:**
 - The webhook's own configuration and history: `webhook_url`, `webhook_secret`, `webhook_events`, `webhook_delivery`.

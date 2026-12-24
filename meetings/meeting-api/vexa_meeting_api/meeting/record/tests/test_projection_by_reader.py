@@ -57,6 +57,7 @@ PLAT, NID = "google_meet", "xyz-abcd-efg"
 SECRET = "whsec-owner-signing-key"
 HOOK = "https://hooks.example.com/owner-endpoint"
 EVENTS = {"meeting.status_change": True}
+STOP_CODE = "insufficient_balance"
 USERDATA = "s3://vexa-bot-userdata/owner/session.tar"
 
 # What a spawned meeting's row actually holds: real content next to both tiers of operational state.
@@ -68,6 +69,8 @@ ROW_DATA = {
     # tier 2 — the owner's own configuration
     "webhook_url": HOOK,
     "webhook_events": EVENTS,
+    "service_authority": {"allow": False, "reason": STOP_CODE},
+    "stopped_by_authority": STOP_CODE,
     # tier 1 — credential material, nobody's to read
     "webhook_secret": SECRET,
     "auth_userdata_path": USERDATA,
@@ -117,6 +120,7 @@ def _assert_owner_private_absent(data: dict, *, where: str):
     for key in OWNER_ONLY_KEYS:
         assert key not in data, f"{where}: owner-private {key} rode the response to a non-owner"
     assert HOOK not in repr(data), f"{where}: the owner's endpoint URL reached a non-owner"
+    assert STOP_CODE not in repr(data), f"{where}: why the owner's call was stopped reached a non-owner"
 
 
 def _assert_owner_private_present(data: dict, *, where: str):
@@ -126,6 +130,7 @@ def _assert_owner_private_present(data: dict, *, where: str):
         f"(compat test_10_user_webhook_config_flow reads it back off the meeting row)"
     )
     assert data.get("webhook_events") == EVENTS, f"{where}: the owner lost their own webhook_events"
+    assert data.get("stopped_by_authority") == STOP_CODE, f"{where}: the owner is not told why the call was stopped"
 
 
 # ── TIER 2 · the owner keeps their own configuration, on every edge (the v0.10 regression) ───────

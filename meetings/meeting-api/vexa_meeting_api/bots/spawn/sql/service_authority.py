@@ -9,7 +9,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from vexa_meeting_api.bots.spawn.debt import book_debt_entry, settle_debt_entry
 from vexa_meeting_api.bots.spawn.sql.meeting_rows import _row_to_dict
-from vexa_meeting_api.bots.spawn.stop_timing import STOP_REQUESTED_AT
+from vexa_meeting_api.bots.spawn.stop_timing import STOP_REQUESTED_AT, STOPPED_BY_AUTHORITY
 from vexa_meeting_api.meeting.tables.models import Meeting
 
 
@@ -93,6 +93,7 @@ class SqlServiceAuthority:
                     metadata["teardown_confirmed"] = False
                     data["stop_requested"] = True
                     data[STOP_REQUESTED_AT] = datetime.now(timezone.utc).isoformat()
+                    data[STOPPED_BY_AUTHORITY] = decision.reason
                     row.status = "stopping"
                 else:
                     # A replayed debt minute of a row that is no longer live:

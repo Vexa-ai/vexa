@@ -25,6 +25,8 @@ export interface Meeting {
   data: MeetingData;
   created_at: string;
   updated_at?: string;
+  /** Somebody else's meeting, shared with this reader. */
+  shared?: boolean;
 }
 
 // Status transition record from Vexa API
@@ -52,6 +54,8 @@ export interface MeetingData {
   failure_reason?: string;
   // Completion details
   completion_reason?: string;
+  /** The reason code of the service authority that stopped the call; the owner's only. */
+  stopped_by_authority?: string;
   // Status history
   status_transition?: StatusTransition[];
   // The meeting's EVENT time (ISO-8601) — set on planned/calendar-managed rows; the list
@@ -356,27 +360,35 @@ export interface DetailedStatusInfo {
   description?: string;
 }
 
-/** What to show for a call the service authority stopped, by its reason code. */
+/** What to show for a call the service authority stopped, by the reason code the service stored with the stop. */
 const AUTHORITY_STOPS: Record<string, { label: string; description: string }> = {
-  insufficient_balance: { label: "Stopped: out of credit", description: "The account ran out of credit during the call" },
-  spend_cap_reached: { label: "Stopped: spend cap", description: "The account reached its spend cap during the call" },
-  payment_past_due: { label: "Stopped: payment due", description: "The account has a payment that did not go through" },
+  insufficient_balance: {
+    label: "Stopped: out of credit",
+    description: "The account ran out of credit during the call. Add credit, then send the bot again.",
+  },
+  spend_cap_reached: {
+    label: "Stopped: spend cap",
+    description: "The account reached its spend cap during the call. Raise the cap, then send the bot again.",
+  },
+  payment_past_due: {
+    label: "Stopped: payment due",
+    description: "A payment of the account did not go through. Pay it, then send the bot again.",
+  },
 };
 
-/** The same rule as `authority_stop_reason` in meeting-api: a decision that ended this run, or null. */
-function authorityStop(data: MeetingData): { label: string; description: string } | null {
-  const decision = data.service_authority as Record<string, unknown> | null | undefined;
-  if (
-    !decision || decision.allow !== false || decision.enforced !== true
-    || decision.stop_scope !== "billable_service" || decision.teardown_skipped
-  ) return null;
-  const known = typeof decision.reason === "string" && Object.hasOwn(AUTHORITY_STOPS, decision.reason);
-  return known
-    ? AUTHORITY_STOPS[decision.reason as string]
-    : { label: "Stopped", description: "Stopped by the service, not by a person" };
+/** Who stopped the call, for this reader. Why the service did it is the owner's business: the API leaves it out for
+ *  anybody else, so to them a stopped call says neither. */
+function stoppedDescription(data: MeetingData, shared: boolean): { label?: string; description: string } {
+  if (shared) return { description: "Stopped before the meeting ended" };
+  const code = data.stopped_by_authority;
+  if (!code) return { description: "Manually stopped by user" };
+  return Object.hasOwn(AUTHORITY_STOPS, code)
+    ? AUTHORITY_STOPS[code]
+    : { description: "Stopped by the service, not by a person" };
 }
 
-export function getDetailedStatus(status: MeetingStatus, data?: MeetingData): DetailedStatusInfo {
+/** `shared`: the reader is not the meeting's owner. */
+export function getDetailedStatus(status: MeetingStatus, data?: MeetingData, shared = false): DetailedStatusInfo {
   const baseConfig = MEETING_STATUS_CONFIG[status];
 
   // Fallback config in case status is invalid or config is missing
@@ -395,8 +407,7 @@ export function getDetailedStatus(status: MeetingStatus, data?: MeetingData): De
           label: "Stopped",
           color: "text-gray-600 dark:text-gray-400",
           bgColor: "bg-gray-100 dark:bg-gray-800/50",
-          description: "Manually stopped by user",
-          ...authorityStop(data),
+          ...stoppedDescription(data, shared),
         };
       case "meeting_ended":
         return {

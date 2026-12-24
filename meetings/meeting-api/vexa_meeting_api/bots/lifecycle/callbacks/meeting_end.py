@@ -7,7 +7,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from vexa_meeting_api.bots.lifecycle.authority_stop import authority_stop_reason
 from vexa_meeting_api.bots.lifecycle.callbacks.meeting_row import write_record
 from vexa_meeting_api.bots.lifecycle.callbacks.ports import CallbackParts
 from vexa_meeting_api.bots.lifecycle.provenance import build_service_provenance, partial_outcome_enabled
@@ -22,7 +21,6 @@ async def close_meeting(parts: CallbackParts, change: StatusChange, row: dict) -
     await _drop_voice_note_stream(parts, row)
     await _end_call_room(parts, row)
     await _revoke_bot_redis_user(parts, change, row)
-    row = await _say_why_stopped(parts, change, row)
     row = await _stamp_service_provenance(parts, change, row)
     row = await _settle_bot_account(parts, change, row)
     # The last of the writes. Each one above merges the row it read, and would put back what a delete removed.
@@ -87,22 +85,6 @@ async def _revoke_bot_redis_user(parts: CallbackParts, change: StatusChange, row
         await parts.bot_redis.revoke(change.record.connection_id)
     except Exception as e:  # noqa: BLE001
         _warn("bot_redis_revoke_failed", error=type(e).__name__)
-
-
-async def _say_why_stopped(parts: CallbackParts, change: StatusChange, row: dict) -> dict:
-    """Put the service authority's reason in `data.reason` when it stopped the run. What the end event said, most
-    often only that the workload is gone, stays on its `status_transition` entry."""
-    data = dict(row.get("data") or {})
-    reason = authority_stop_reason(data)
-    if reason is None:
-        return row
-    data["reason"] = reason
-    stated = {**row, "data": data}
-    try:
-        return _taken(await write_record(parts, change, data), stated)
-    except Exception as e:  # noqa: BLE001
-        _warn("stop_reason_persist_failed", meeting_id=stated.get("id"), error=type(e).__name__)
-        return stated
 
 
 async def _stamp_service_provenance(parts: CallbackParts, change: StatusChange, row: dict) -> dict:

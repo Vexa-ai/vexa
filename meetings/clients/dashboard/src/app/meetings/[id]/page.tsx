@@ -849,7 +849,7 @@ export default function MeetingDetailPage() {
   const platformConfig = PLATFORM_CONFIG[currentMeeting.platform] as
     (typeof PLATFORM_CONFIG)[keyof typeof PLATFORM_CONFIG] | undefined;
   const platformName = platformConfig?.name ?? "Recording";
-  const statusConfig = getDetailedStatus(currentMeeting.status, currentMeeting.data);
+  const statusConfig = getDetailedStatus(currentMeeting.status, currentMeeting.data, currentMeeting.shared);
 
   // Safety check: ensure statusConfig is always defined
   if (!statusConfig) {

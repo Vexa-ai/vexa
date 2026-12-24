@@ -20,7 +20,8 @@ pytestmark = pytest.mark.skipif(not URL, reason="set MEETING_API_TEST_DATABASE_U
 @pytest.mark.parametrize("ended,answer,status,deleted", [
     (True, _decision(allow=True, action="continue"), "completed", 0),
     (True, _decision(allow=False, action="continue", stop_scope="billable_service"), "completed", 0),
-    (False, _decision(allow=False, action="continue", stop_scope="billable_service"), "stopping", 1),
+    (False, _decision(allow=False, action="continue", stop_scope="billable_service",
+                       reason="insufficient_balance"), "stopping", 1),
 ])
 def test_debt_minutes_survive_the_meeting_and_are_settled_once(ended, answer, status, deleted):
     async def go():
@@ -82,6 +83,7 @@ def test_debt_minutes_survive_the_meeting_and_are_settled_once(ended, answer, st
             assert now == status and len(runtime.deleted) == deleted
             assert (kept["debt_open"], kept["debt_boundaries"], kept["debt_settled_count"]) == (False, [], 2)
             assert bool(data.get("stop_requested")) is (not ended)
+            assert data.get("stopped_by_authority") == (None if ended else "insufficient_balance")
         finally:
             async with engine.begin() as c:
                 await c.run_sync(Base.metadata.drop_all)

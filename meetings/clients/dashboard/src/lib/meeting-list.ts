@@ -15,6 +15,7 @@ export interface RawMeeting {
   data: Record<string, unknown>;
   created_at: string;
   updated_at?: string;
+  shared?: boolean;
 }
 
 export type InitialMeetingsPage = {
@@ -35,6 +36,7 @@ export function mapRawMeeting(raw: RawMeeting): Meeting {
     data: raw.data as Meeting["data"],
     created_at: raw.created_at,
     updated_at: raw.updated_at,
+    shared: raw.shared === true,
   };
 }
 

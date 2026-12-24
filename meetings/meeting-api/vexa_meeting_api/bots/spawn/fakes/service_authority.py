@@ -6,7 +6,7 @@ from typing import Any, Optional
 
 from vexa_meeting_api.bots.spawn.debt import book_debt_entry, settle_debt_entry
 from vexa_meeting_api.bots.spawn.fakes.meeting_rows import MeetingTable
-from vexa_meeting_api.bots.spawn.stop_timing import STOP_REQUESTED_AT
+from vexa_meeting_api.bots.spawn.stop_timing import STOP_REQUESTED_AT, STOPPED_BY_AUTHORITY
 
 
 class InMemoryServiceAuthority:
@@ -69,6 +69,7 @@ class InMemoryServiceAuthority:
                 metadata["teardown_confirmed"] = False
                 row["data"]["stop_requested"] = True
                 row["data"][STOP_REQUESTED_AT] = datetime.now(timezone.utc).isoformat()
+                row["data"][STOPPED_BY_AUTHORITY] = decision.reason
                 row["status"] = "stopping"
             else:
                 # Replayed debt minute of a row that is no longer live.
