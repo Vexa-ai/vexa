@@ -676,7 +676,8 @@ mv deploy/transcription/.env meetings/transcription/deploy/.env
    kubectl -n vexa annotate pvc <release>-vexa-agent-workspaces argocd.argoproj.io/sync-options=Prune=false --overwrite
    ```
 
-   `helm upgrade` against the cluster also finds the claim and keeps it by itself. `helm template`, a dry run, Argo CD and Flux cannot look:
+   `helm upgrade` against the cluster also finds the claim and keeps it by itself, and so does Flux, which runs one. `helm template`, a dry
+   run and Argo CD cannot look:
    they stop until your values say `agentWorkspaces.claim: kept`, or `none` if there is no such claim. Never say `none` without having looked.
 5. Upgrade. Do not use `--reuse-values`: it brings back the values of the parts that left. With Argo CD or Flux, change the chart's version and
    the values in your repository only now, after the mark.
@@ -685,6 +686,11 @@ mv deploy/transcription/.env meetings/transcription/deploy/.env
    git fetch --tags && git checkout "$TAG"
    helm upgrade vexa meetings/shared/deploy/helm/charts/vexa -n vexa -f my-values.yaml
    ```
+
+   If the bundled database still has the password `postgres`, the old chart's default, do not add `--wait` or `--atomic` to this upgrade.
+   The admin API of 0.15 refuses that password at start and is never ready, and the chart gives the database a new password in a step that
+   runs only after the upgrade: an upgrade that waits for the services times out before that step, and `--atomic` then takes the upgrade
+   back. Flux waits by default: set `spec.upgrade.disableWait: true` in the HelmRelease for this one upgrade, and remove it afterwards.
 
 ### Check that it works
 
@@ -1059,7 +1065,7 @@ The chart no longer runs an object store. It stops before it changes anything wh
    - Remove `redis.maxmemoryPolicy: allkeys-lru`, if it is there: the chart refuses it.
    - Remove every `image.repository` that names an old image, and a `dashboard` block that is not the one of [Helm](#helm), step 3.
 
-   The chart then makes the other keys itself and gives the bundled database a new password. If you render with `helm template`, Argo CD or Flux, it cannot make them:
+   The chart then makes the other keys itself and gives the bundled database a new password. Flux runs `helm upgrade`, so this holds for it too. If you render with `helm template` or Argo CD, it cannot make them:
    [supply them](/deployment#one-time-steps-after-upgrading).
 3. Go on with the steps under [Helm](#helm), all five. The old MinIO volume stays; delete it only when old recordings play.
 
