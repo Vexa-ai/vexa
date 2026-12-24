@@ -113,8 +113,6 @@ export class TeamsCsrcGmeetPipeline {
   /** The requests not yet answered, by turn. */
   private readonly inFlightOf = new Map<string, Set<Promise<void>>>();
   private readonly closing = new Set<Promise<void>>();
-  /** The turn of each request not yet answered. */
-  private readonly unanswered: string[] = [];
   /** How loud the routed frames were: numbers only. */
   private readonly levels: LevelCount;
   /** Each open turn's last answer. */
@@ -231,14 +229,9 @@ export class TeamsCsrcGmeetPipeline {
     for (const sourceKey of [...this.lastAnswer.keys()]) this.noteVoiceWithoutText(sourceKey);
   }
 
-  /** The host will wait no longer: every window still without an answer is recorded as missing with `reason`.
-   *  Idempotent. Answers that still arrive are published. */
-  abandon(reason: string): void {
-    this.outage.abandon(reason, [...new Set(this.unanswered)].map((sourceKey) => {
-      const { csrc, audioEndMs = 0 } = this.rows.turn(sourceKey) ?? {};
-      return { speakerName: `CSRC ${csrc ?? sourceKey}`, startMs: this.window.getBufferStartMs(sourceKey), endMs: audioEndMs };
-    }));
-  }
+  /** The host will wait no longer: speech that no answer covers yet is recorded as missing with `reason`.
+   *  Idempotent. An answer that still arrives is published. */
+  abandon(reason: string): void { this.outage.abandon(reason, this.window.unheardSpans()); }
 
   /** Sources that have had a lane. */
   activeCsrcs(): number[] { return [...this.lanes.keys()]; }
@@ -301,7 +294,6 @@ export class TeamsCsrcGmeetPipeline {
     sourceKey: string, audio: Float32Array, prompt: string | undefined, bufferTrigger: GmeetCompatibleSubmissionTrigger,
   ): Promise<void> {
     const csrc = this.rows.turn(sourceKey)?.csrc;
-    this.unanswered.push(sourceKey);
     try {
       if (csrc === undefined) throw new Error(`unknown CSRC source ${sourceKey}`);
       const trigger = triggerKind(bufferTrigger);
@@ -323,8 +315,6 @@ export class TeamsCsrcGmeetPipeline {
       }
       this.outage.recordGivenUp(`CSRC ${csrc ?? sourceKey}`, endMs - msOf(audio), endMs, error);
       this.window.handleTranscriptionResult(sourceKey, '');
-    } finally {
-      this.unanswered.splice(this.unanswered.indexOf(sourceKey), 1);
     }
   }
 

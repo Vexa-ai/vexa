@@ -25,6 +25,9 @@ export interface SpeakerWindow {
   // Audio
   chunks: AudioChunk[];
   totalSamples: number;
+  /** Counts every sample added, never reset: a position in the speaker's audio that dropping confirmed audio
+   *  does not move. */
+  fedSamples: number;
 
   // Time (ms)
   /** When the audio held now started. */
@@ -36,6 +39,8 @@ export interface SpeakerWindow {
 
   // Agreement between answers
   lastTranscript: string;
+  /** Position up to which lastTranscript heard the audio. */
+  heardTo: number;
   lastWords: string[];
   /** Answers in a row equal to lastTranscript. */
   confirmCount: number;
@@ -46,6 +51,8 @@ export interface SpeakerWindow {
 
   // Requests
   inFlight: boolean;
+  /** Position up to which the last request carries the audio. */
+  sentTo: number;
   /** The last attempt of this turn has been sent; its answer is published as it is. */
   idleSubmitted: boolean;
   /** The turn was closed while a request was in flight: that answer covers audio cut off since, so it
@@ -69,14 +76,17 @@ export function newSpeakerWindow(speakerId: string, speakerName: string, nowMs: 
     speakerName,
     chunks: [],
     totalSamples: 0,
+    fedSamples: 0,
     windowStartMs: nowMs,
     lastAudioTimestamp: nowMs,
     nextManualSubmitAtMs: nowMs,
     lastTranscript: '',
+    heardTo: 0,
     lastWords: [],
     confirmCount: 0,
     lastConfirmedText: '',
     inFlight: false,
+    sentTo: 0,
     idleSubmitted: false,
     pendingFinal: false,
     generation: 0,
@@ -93,6 +103,7 @@ export function appendAudio(window: SpeakerWindow, samples: Float32Array, startM
   if (!last) window.windowStartMs = chunk.startMs;
   window.chunks.push(chunk);
   window.totalSamples += samples.length;
+  window.fedSamples += samples.length;
 }
 
 function chunkEndMs(chunk: AudioChunk, sampleRate: number): number {
@@ -108,6 +119,12 @@ export function windowAudio(window: SpeakerWindow): Float32Array {
     offset += samples.length;
   }
   return audio;
+}
+
+/** The audio held that was added after `position`, as one array. */
+export function audioAfter(window: SpeakerWindow, position: number): Float32Array {
+  const audio = windowAudio(window);
+  return audio.subarray(Math.max(0, audio.length - Math.max(0, window.fedSamples - position)));
 }
 
 /** When the audio held ends (ms), by its length: the arrival time of an answer would overstate it. */

@@ -18,7 +18,8 @@
  *   STT_URL=… STT_TOKEN=… npx tsx eval/guarantee.ts --fixture <dir> --platform google_meet --fault none
  *
  * Faults: none · hang (the 3rd request never answers for 120 s) · slow3x (every answer takes 3× as
- * long) · outage60 (every request fails from t=20 s to t=80 s) · loss5 (5% of requests fail).
+ * long) · late4, late8 (every answer comes at least 4 or 8 s after its request) · outage60 (every
+ * request fails from t=20 s to t=80 s) · loss5 (5% of requests fail).
  * Fixture: <dir>/fixture.json {sampleRate, durationMs, utterances:[{speaker,text,startMs,endMs,file}]}
  * with each utterance's mono f32le PCM in <dir>/<file>. Generated from synthetic voices, never from a
  * real meeting.
@@ -75,6 +76,8 @@ globalThis.fetch = (async (url: string, init: RequestInit & { body?: Buffer }) =
     const t = Date.now();
     const r = await realFetch(url, init);
     sttSec += (Date.now() - t) / 1000;
+    const lateMs = ({ late4: 4000, late8: 8000 } as Record<string, number>)[fault] ?? 0;
+    if (lateMs) { const text = await r.text(); await sleep(Math.max(0, lateMs - (Date.now() - t)), init.signal); return new Response(text, { status: r.status, headers: r.headers }); }
     if (fault === 'slow3x') { const text = await r.text(); await sleep(2 * (Date.now() - t), init.signal); return new Response(text, { status: r.status, headers: r.headers }); }
     return r;
   } finally { inFlight--; }

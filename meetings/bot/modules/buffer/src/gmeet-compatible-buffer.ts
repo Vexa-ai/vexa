@@ -4,10 +4,13 @@
  * It holds audio and decides; it never calls Whisper and never publishes. The caller sets the three
  * callbacks and hands each Whisper answer back through handleTranscriptionResult. Its behaviour is the
  * Google Meet transcription window's; the parity test in the Google Meet pipeline holds the two together.
+ *
+ * Whisper may answer long after it was asked. Audio added meanwhile is in no answer yet, so nothing that
+ * closes a window may take the last answer for all of its audio.
  */
 import { tuningOf, type GmeetCompatibleBufferConfig, type ResolvedConfig, type WindowTuning } from './config.js';
 import {
-  appendAudio, dropConfirmedAudio, fullReset, newSpeakerWindow, trimTailAfter, windowAudio, windowEndMs,
+  appendAudio, audioAfter, dropConfirmedAudio, fullReset, newSpeakerWindow, trimTailAfter, windowAudio, windowEndMs,
   type SpeakerWindow, type WhisperSegment,
 } from './speaker-window.js';
 import { dueOnInterval, dueOnRequest, rms, type GmeetCompatibleSubmissionTrigger } from './submit.js';
@@ -149,6 +152,8 @@ export class GmeetCompatibleBuffer {
     }
 
     const text = transcript?.trim();
+    // A caller that transcribes without having been asked has read all the audio held.
+    const answeredTo = window.sentTo || window.fedSamples;
     const answerSegments = segments ?? [];
     const { isHallucination } = this.config;
     const out = this.publisher();
@@ -171,11 +176,13 @@ export class GmeetCompatibleBuffer {
 
       case 'whole-text-confirmed':
         publishConfirmed(window, text, out);
-        this.advance(window, segmentEndSec);
+        // Audio added since the request is not in this answer and stays.
+        this.advance(window, segmentEndSec ?? (window.totalSamples - (window.fedSamples - answeredTo)) / this.config.sampleRate);
         return true;
 
       case 'draft':
         window.lastTranscript = text;
+        window.heardTo = answeredTo;
         window.confirmCount = verdict.confirmCount;
         if (answerSegments.length > 0) window.lastWords = wordsOf(answerSegments);
         // The draft is always the whole text still forming, so that it only grows on screen.
@@ -187,8 +194,9 @@ export class GmeetCompatibleBuffer {
   // ── Closing a window ────────────────────────────────────────────────────────
 
   /**
-   * Close a speaker's turn: publish the last answer as final or, when there is none yet, submit the
-   * audio one last time and publish that answer.
+   * Close a speaker's turn. The last answer is published as final when it heard all the audio held. Otherwise
+   * all of it is submitted one last time, once a request in flight has answered. When Whisper is slow, the end
+   * of a turn is in no answer yet at the moment the turn closes.
    *
    * @param force    kept for callers; a turn is flushed whatever its length
    * @param trimAtMs end of the turn; the audio after it belongs to the next window and is dropped here
@@ -203,7 +211,7 @@ export class GmeetCompatibleBuffer {
       fullReset(window, this.config.now());
       return;
     }
-    if (window.lastTranscript) {
+    if (window.lastTranscript && this.heardAll(window, window.heardTo)) {
       this.closeWith(window, window.lastTranscript);
       return;
     }
@@ -214,8 +222,8 @@ export class GmeetCompatibleBuffer {
       return;
     }
     window.idleSubmitted = true;
-    this.config.log(`[SpeakerStreams] Flush-submit for ${speakerInLog(window.speakerName)} (${held}, no transcript yet)`);
-    await this.submit(window, 'forced');
+    this.config.log(`[SpeakerStreams] Flush-submit for ${speakerInLog(window.speakerName)} (${held}, not all of it heard yet)`);
+    await this.submitLast(window, 'forced');
   }
 
   /**
@@ -246,6 +254,17 @@ export class GmeetCompatibleBuffer {
   /** The speaker's last confirmed text: the prompt for the next Whisper call. */
   getLastConfirmedText(speakerId: string): string {
     return this.windows.get(speakerId)?.lastConfirmedText ?? '';
+  }
+
+  /** The audio no answer has covered yet, by speaker and by when it was spoken (ms). */
+  unheardSpans(): { speakerId: string; speakerName: string; startMs: number; endMs: number }[] {
+    return [...this.windows.values()].flatMap((window) => {
+      const heardTo = window.lastTranscript ? window.heardTo : 0;
+      if (window.totalSamples === 0 || this.heardAll(window, heardTo)) return [];
+      const { speakerId, speakerName } = window;
+      const endMs = windowEndMs(window, this.config.sampleRate);
+      return [{ speakerId, speakerName, startMs: endMs - audioAfter(window, heardTo).length / this.config.sampleRate * 1000, endMs }];
+    });
   }
 
   // ── Inside ──────────────────────────────────────────────────────────────────
@@ -298,8 +317,18 @@ export class GmeetCompatibleBuffer {
         if (window.lastTranscript) {
           this.config.log(`[SpeakerStreams] Hard cap force-flush for ${speakerInLog(window.speakerName)} (${this.seconds(window)}s > ${tuning.maxBufferDuration}s, no confirmation)`);
         }
-        this.closeWith(window, window.lastTranscript);
+        this.closeHeardPart(window);
     }
+  }
+
+  /** Whether nothing audible was added after `position`. */
+  private heardAll(window: SpeakerWindow, position: number): boolean {
+    return rms(audioAfter(window, position)) < this.config.silenceRmsThreshold;
+  }
+
+  /** The turn's last request. When there is nothing to send, the last answer is all there is. */
+  private async submitLast(window: SpeakerWindow, trigger: GmeetCompatibleSubmissionTrigger): Promise<void> {
+    if (!await this.submit(window, trigger) && window.lastTranscript) this.closeWith(window, window.lastTranscript);
   }
 
   /** Hand the window's audio to the caller, unless there is none or it is silent. True when handed out. */
@@ -314,6 +343,7 @@ export class GmeetCompatibleBuffer {
     }
 
     window.inFlight = true;
+    window.sentTo = window.fedSamples;
     this.submittedGeneration.set(window.speakerId, window.generation);
     try {
       // The answer may come back before this returns (a cached one in replay), so the result is that
@@ -337,7 +367,7 @@ export class GmeetCompatibleBuffer {
     }
     window.idleSubmitted = true;
     this.config.log(`[SpeakerStreams] Final resubmit for ${speakerInLog(window.speakerName)} after deferred close (${this.seconds(window)}s audio)`);
-    void this.submit(window, 'deferred-final');
+    void this.submitLast(window, 'deferred-final');
   }
 
   /** Finish the audio before a jump on a copy of the window, and start the window itself afresh. */
@@ -351,6 +381,18 @@ export class GmeetCompatibleBuffer {
   private closeWith(window: SpeakerWindow, text: string): void {
     publishConfirmed(window, text, this.publisher());
     fullReset(window, this.config.now());
+  }
+
+  /** The window is too long: publish the last answer for the audio Whisper has had, and go on with the audio
+   *  that came while it was answering. */
+  private closeHeardPart(window: SpeakerWindow): void {
+    const heardSec = (window.totalSamples - (window.fedSamples - window.sentTo)) / this.config.sampleRate;
+    if (window.sentTo === 0 || heardSec <= 0) {
+      this.closeWith(window, window.lastTranscript);
+      return;
+    }
+    publishConfirmed(window, window.lastTranscript, this.publisher(), window.windowStartMs + heardSec * 1000);
+    this.advance(window, heardSec);
   }
 
   /** Publish each segment under its own times and go on after the last one. */

@@ -4,6 +4,8 @@
 
 Each speaker has one window of audio. The window is submitted again on a fixed interval; the words that stay the same from one answer to the next are confirmed and their audio is cut off the front of the window, and the rest stays as a draft the reader can already see. The module holds audio and decides; it never calls Whisper and never publishes. The caller plugs in three callbacks.
 
+Whisper may answer long after it was asked. When a turn closes while audio is held that no answer covers, the turn is submitted once more and its text is that answer.
+
 ```
 feedAudio ──▶ speaker window ──(interval, enough audio, not silent)──▶ onSegmentReady(audio)
                     ▲                                                        │ caller asks Whisper
@@ -25,7 +27,7 @@ src/
   drafts.ts                     the draft on screen: replaced by its final or cleared, never left dangling
   speaker-in-log.ts             a speaker in a log line: the length of the name, never the name
   local-agreement.ts            the pure rule: words stable across N answers may confirm
-  tests/                        the rule against its golden cases, and the times a window keeps
+  tests/                        the rule against its golden cases, the times a window keeps, and answers that come late
 ```
 
 Read `gmeet-compatible-buffer.ts` first: its public methods, top to bottom, are the whole life of a window. `submit.ts` and `confirm.ts` hold its two decisions, each a function from a window to a verdict; the buffer carries the verdict out.

@@ -80,12 +80,12 @@ export class SttOutagePolicy {
     for (const wake of [...this.sleeping]) wake();
   }
 
-  /** The host waits no longer: record `owed`, the windows without an answer, with `reason`. An answer that still
+  /** The host waits no longer: record `owed`, the speech without an answer, with `reason`. An answer that still
    *  comes is published; a later failure is not recorded again. */
   abandon(reason: string, owed: Omit<MissingRange, 'reason'>[]): void {
     if (this.abandoned) return;
     this.abandoned = true;
-    this.missing.push(...owed.filter((range) => range.endMs > range.startMs).map((range) => ({ ...range, reason })));
+    this.missing.push(...owed.filter((range) => range.endMs > range.startMs).map(({ speakerName, startMs, endMs }) => ({ speakerName, startMs, endMs, reason })));
   }
 
   /** A window was given up. Reported, and recorded by capture time, with the refusal's kind and HTTP status,

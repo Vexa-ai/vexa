@@ -29,7 +29,7 @@ teams-csrc/
   pipeline.ts         the path itself: inputs, wiring, lifecycle
   channelizer.ts      mixed frames onto the lanes of the sources audible at that moment
   ownership.ts        when each source was audible, and why a row's time does not fit inside it
-  stt-outage.ts       a failed transcription request is kept and sent again; what is given up is recorded
+  stt-outage.ts       a failed transcription request is kept and sent again; what is given up, or unanswered when the bot stops, is recorded
   transcript-rows.ts  the public rows: stable ids, draft → confirmed, timeout promotion, repaint
   contested-words.ts  detect one phrase transcribed on two lanes (pure)
   contest-ledger.ts   the evidence the detector needs, bounded, and the count of open pairs
