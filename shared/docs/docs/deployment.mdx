@@ -79,7 +79,7 @@ pulls the published one, then checks and warns if it's absent.
   `.vexa-storage-init/` before meeting-api starts. The storage S3 port is published on loopback only, at
   `STORAGE_HOST_PORT` (default `18900`). To keep recordings in your own S3 instead, point
   `S3_ENDPOINT` (or `MINIO_ENDPOINT`) at it; the same readiness check applies
-  ([Configuration](/configuration#database-storage)). Back the volume up
+  ([Configuration](/configuration#database-&-storage)). Back the volume up
   with an attribute-preserving copy ([Recordings → Backups](/how-to/recordings#backups)).
   Upgrading a stack that ran MinIO: old recordings stay in the old volume and do not play back
   from the new storage until copied with `make -C meetings/shared/deploy/compose migrate-storage`. Update the old

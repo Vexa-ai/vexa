@@ -58,7 +58,7 @@ is active.
 - `DELETE /bots/{platform}/{native_meeting_id}` → `200` with a body
   (`{"status":"stopping","meeting_id":…}`), not `204`.
 - A bot that fails to join surfaces in `GET /bots/status` rather than as an HTTP error on `POST /bots`
-  — see [Troubleshooting](/troubleshooting#bot-wont-join-the-meeting).
+  — see [Troubleshooting](/troubleshooting#bot-won’t-join-the-meeting).
 
 <Warning>
 **The concurrency refusal does not match this contract today.** Past your concurrency limit
