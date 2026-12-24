@@ -1,11 +1,11 @@
 """credential-broker.v1 assertion — the ONE Python signer and verifier.
 
-This is the core's copy of shared/contracts/credential-broker.v1/assertion.py, with one role more:
-`billing`, and that role's published fixture key. A server press is signed as the role the operator's
-declaration names (press.server), and an installation with a billing service of its own names this
-one; that service verifies it. The credential broker in this repository has no route for the role and
-refuses it, so its copy does not list it. Everything else is the same code: press_test.py compares
-the two files, and any other difference fails.
+This is the core's copy of shared/contracts/credential-broker.v1/assertion.py, with one role more,
+the last of ROLES, and that role's published fixture key. A server press is signed as the role the
+operator's declaration names (press.server), and an installation that runs a service of its own for
+that role names this one; that service verifies it. The credential broker in this repository has no
+route for it and refuses it, so its copy does not list it. All other code is the same: a check
+compares the two files and fails on any other difference.
 
 Wire: one request header,
 

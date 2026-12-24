@@ -89,12 +89,11 @@ def conf(**kw):
 
 
 # ---- 1. the role and the key ----------------------------------------------------------------------------------------------------
-C.add("the core's signer knows role billing, for an installation whose press is verified by a billing service of its own", "billing" in BA.ROLES)
+C.add("the core's signer knows role billing, for an installation that verifies the press with a service of its own", "billing" in BA.ROLES)
 code_of = lambda path: open(path).read().split("from __future__", 1)[1]              # all but the opening text, which says how the two differ
-CONTRACT = os.path.join(os.path.dirname(os.path.abspath(BA.__file__)), "..", "..", "shared", "contracts", "credential-broker.v1", "assertion.py")
-C.add("the core's signer is the contract's code, with that role and its fixture key added and nothing else",
-      code_of(BA.__file__).replace(', "billing")', ")", 1).replace('    b"fixture-billing-key-not-a-deployment-secret-01",\n', "", 1) == code_of(CONTRACT)
-      and code_of(BA.__file__) != code_of(CONTRACT))
+own = code_of(BA.__file__); its = code_of(os.path.abspath(BA.__file__ + "/../../../shared/contracts/credential-broker.v1/assertion.py"))
+C.add("the core's signer is the contract's code, with the last role and its fixture key added and nothing else",
+      own.replace(', "%s")' % BA.ROLES[-1], ")", 1).replace('    b"fixture-%s-key-not-a-deployment-secret-01",\n' % BA.ROLES[-1], "", 1) == its != own)
 C.add("billing's published fixture key is refused", b"fixture-billing-key-not-a-deployment-secret-01" in BA.PUBLISHED_KEYS)
 cfg = conf()
 C.add("on: the press key read (stripped), the token key derived", isinstance(cfg, dict) and cfg["keys"]["press"] == open(KP).read().strip().encode()

@@ -36,6 +36,9 @@ class Core:
     def __init__(self):
         self.records, self.grants, self.links, self.ended, self.batches = {}, {}, set(), set(), []
 
+    def broker(self):
+        return "b0000000-0000-4000-8000-000000000001"           # an invented one
+
     def fork(self):
         return self
 
