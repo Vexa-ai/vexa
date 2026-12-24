@@ -25,6 +25,7 @@
   wrong order both take the image's own values:
   - `teams.sttRetryBaseMs` may not exceed `teams.sttRetryMaxMs`;
   - `transcription.sttMinTimeoutMs` may not exceed `transcription.sttTimeoutSec`;
+  - `transcription.sttOverloadPauseBaseMs` may not exceed `transcription.sttOverloadPauseMaxMs`;
   - `transcription.quietVoiceRms` may not exceed `transcription.silentSegmentRms`.
 - `mixed.jitsiHintCuts: "off"` stops the speaker hint from cutting a turn on Jitsi. Such turns are then also named by the
   rules of a platform whose hint is only a tile that lights.
