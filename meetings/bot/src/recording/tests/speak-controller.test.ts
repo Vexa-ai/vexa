@@ -265,6 +265,11 @@ function setup(o: { platform?: string; mic?: ReturnType<typeof fakeMic>; enabled
   check('a stop with nothing playing leaves them so', mic.state === 'off' && source.at(-1) === true, JSON.stringify(source));
 }
 {
+  const { speak, source } = setup({ platform: 'zoom', mic: fakeMic('on') });
+  await speak.stop();
+  check('Zoom: a stop with nothing playing never opens the source', !source.includes(false) && source.at(-1) === true, JSON.stringify(source));
+}
+{
   const { speak, mic, source, lines } = setup({ mic: fakeMic('unknown') });
   await speak.speak('hi', undefined, 'src3');
   check('a control that never comes back ends the line with the source muted', source.at(-1) === true && mic.clicks === 0

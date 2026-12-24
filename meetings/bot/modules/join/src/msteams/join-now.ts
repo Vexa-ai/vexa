@@ -12,7 +12,7 @@ import {
   dismissTeamsAvConfirmModal, clearAvConfirmModalAndRejoin, isTeamsAvConfirmModalVisible,
 } from "./modals";
 import { TeamsPreJoinBlockedError } from "./prejoin-blocked";
-import { teamsJoinButtonSelectors, teamsLobbyTextSelector } from "./selectors";
+import { teamsJoinButtonSelectors, teamsLobbyTextSelector, teamsMicOffSelector } from "./selectors";
 
 /** In-page read of Teams' own pre-join validation text (plain string: runs in the browser). */
 const READ_TEAMS_PREJOIN_VALIDATION = `(() => {
@@ -143,14 +143,28 @@ export async function clearAvConfirmAfterJoinNow(page: Page): Promise<void> {
   }
 }
 
-/** Mute the microphone. A bot that speaks unmutes only while it speaks. */
+/** True when the meeting toolbar shows the microphone switched off. */
+function micShownOff(page: Page): Promise<boolean> {
+  return page.locator(teamsMicOffSelector).first().isVisible().catch(() => false);
+}
+
+/**
+ * Mute the microphone. A bot that speaks unmutes only while it speaks.
+ *
+ * The shortcut is a toggle, so it is not pressed on a microphone the toolbar shows as off. A page without
+ * that button (the lobby) gets the press. The button is read again and the log says what it showed.
+ */
 export async function muteMicrophone(page: Page): Promise<void> {
-  log("Step 6b: Muting mic...");
+  if (await micShownOff(page)) {
+    log("Step 6b: mic is already off, shortcut not pressed");
+    return;
+  }
   try {
     await page.keyboard.press("Control+Shift+M");
     await page.waitForTimeout(200);
-    log("✅ Mic muted via Ctrl+Shift+M");
-  } catch (error) {
-    log("ℹ️ Could not mute mic via keyboard shortcut");
+  } catch {
+    log("Step 6b: could not press the mute shortcut");
+    return;
   }
+  log(`Step 6b: mute shortcut pressed; ${await micShownOff(page) ? "mic shown off" : "mic not shown off"}`);
 }
