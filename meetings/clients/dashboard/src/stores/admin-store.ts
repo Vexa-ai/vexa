@@ -1,3 +1,4 @@
+// What the operator's pages show: users and keys.
 import { create } from "zustand";
 import { adminAPI } from "@/lib/admin-api";
 import type {

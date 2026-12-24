@@ -1,3 +1,4 @@
+// Says who is signed in, asking only the gateway.
 import { cookies } from "next/headers";
 import { getAuthCookieName } from "@/lib/auth-cookies";
 import { checkSessionToken, type SessionUser } from "@/lib/session";

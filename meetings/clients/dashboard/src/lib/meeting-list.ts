@@ -1,3 +1,4 @@
+// Orders the list of meetings exactly as the server does, and leaves deleted ones out.
 import type { Meeting, Platform } from "@/types/vexa";
 
 export const MEETINGS_PAGE_SIZE = 50;

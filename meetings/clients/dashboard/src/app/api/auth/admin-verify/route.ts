@@ -1,3 +1,4 @@
+// Checks the operator's key and gives a signed session cookie.
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import crypto from "crypto";

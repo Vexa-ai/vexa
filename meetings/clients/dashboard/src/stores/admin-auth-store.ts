@@ -1,3 +1,4 @@
+// Whether the operator is signed in, for the pages.
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { withBasePath } from "@/lib/base-path";

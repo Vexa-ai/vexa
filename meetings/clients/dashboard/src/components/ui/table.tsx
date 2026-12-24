@@ -1,3 +1,4 @@
+// The pages' shared table, taken from shadcn/ui, so that all look and behave alike.
 "use client"
 
 import * as React from "react"

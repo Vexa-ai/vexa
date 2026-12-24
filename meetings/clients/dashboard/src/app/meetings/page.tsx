@@ -1,3 +1,4 @@
+// Loads the first page of meetings on the server and hands it to the list.
 import MeetingsClient from "./meetings-client";
 import { loadInitialMeetingsPage } from "@/lib/meetings-page.server";
 

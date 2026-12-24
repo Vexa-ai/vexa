@@ -1,3 +1,4 @@
+// Operator's page of one user: bot limit and API keys.
 "use client";
 
 import { useEffect, useState } from "react";

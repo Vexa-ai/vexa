@@ -1,3 +1,4 @@
+// Who is signed in, for the pages.
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { VexaUser } from "@/types/vexa";

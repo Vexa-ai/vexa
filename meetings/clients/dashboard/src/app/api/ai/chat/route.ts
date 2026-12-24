@@ -1,3 +1,4 @@
+// Answers questions about a transcript with the model the deployment names in AI_MODEL.
 import { streamText } from "ai";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createAnthropic } from "@ai-sdk/anthropic";

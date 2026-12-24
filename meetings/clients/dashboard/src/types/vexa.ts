@@ -1,3 +1,4 @@
+// The shapes of the API's answers, as the dashboard reads them.
 // Vexa API Types
 
 export type Platform = "google_meet" | "teams" | "zoom" | "jitsi" | "nextcloud_talk" | "discord" | "browser_session";

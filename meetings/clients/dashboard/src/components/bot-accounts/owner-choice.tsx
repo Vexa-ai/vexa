@@ -1,3 +1,4 @@
+// The choice of whose a new bot account will be.
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { newAccountOwner, type BotAccountList, type Owner } from "@/lib/bot-accounts";
 

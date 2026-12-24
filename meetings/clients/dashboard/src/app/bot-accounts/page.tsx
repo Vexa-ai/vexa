@@ -1,3 +1,4 @@
+// The page of bot accounts: see, sign in and remove them.
 "use client";
 
 import { useCallback, useEffect, useState } from "react";

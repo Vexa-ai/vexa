@@ -1,3 +1,4 @@
+// Plays a meeting's video in step with the transcript.
 "use client";
 
 import { useRef, useState, useEffect, useImperativeHandle, forwardRef } from "react";

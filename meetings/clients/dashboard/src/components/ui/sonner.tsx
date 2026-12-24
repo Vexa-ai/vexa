@@ -1,3 +1,4 @@
+// The pages' shared short messages in the page's corner, taken from shadcn/ui, so that all look and behave alike.
 "use client"
 
 import {

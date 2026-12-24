@@ -1,3 +1,4 @@
+// Sends the bot to the meeting a person pasted before signing in.
 "use client";
 
 import { useEffect, useRef } from "react";

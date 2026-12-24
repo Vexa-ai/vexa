@@ -1,3 +1,4 @@
+// Where Google sends the person back after a calendar consent.
 "use client";
 
 import { Suspense, useEffect, useState } from "react";

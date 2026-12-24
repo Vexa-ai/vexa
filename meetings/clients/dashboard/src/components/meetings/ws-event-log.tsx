@@ -1,3 +1,4 @@
+// Shows a developer the live events and API answers of a meeting.
 "use client";
 
 import { useEffect, useRef, useState } from "react";

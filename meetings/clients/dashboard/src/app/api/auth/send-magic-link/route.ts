@@ -1,3 +1,4 @@
+// Mails a sign-in link; with no mail relay set it signs in at once where VEXA_ALLOW_DIRECT_LOGIN allows it.
 import { NextRequest, NextResponse } from "next/server";
 import { registrationRefusal } from "@/lib/registration";
 import { findUserByEmail, createUser, createUserToken } from "@/lib/vexa-admin-api";

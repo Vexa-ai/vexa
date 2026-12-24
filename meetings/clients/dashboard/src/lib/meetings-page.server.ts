@@ -1,3 +1,4 @@
+// Loads the first page of meetings on the server.
 import "server-only";
 
 import { cookies } from "next/headers";

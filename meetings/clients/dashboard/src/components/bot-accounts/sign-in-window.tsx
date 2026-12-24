@@ -1,3 +1,4 @@
+// The window with a live browser in which a person signs a bot account in.
 "use client";
 
 import { useEffect, useState } from "react";

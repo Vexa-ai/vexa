@@ -1,3 +1,4 @@
+// The button that transcribes a finished meeting's recording, for the first time or again.
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";

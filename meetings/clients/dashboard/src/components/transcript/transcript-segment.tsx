@@ -1,3 +1,4 @@
+// One line of a transcript: speaker, time, text.
 "use client";
 
 import { cn, parseUTCTimestamp } from "@/lib/utils";

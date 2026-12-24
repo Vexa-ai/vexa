@@ -1,3 +1,4 @@
+// The bar at the top of the pages.
 "use client";
 
 import Link from "next/link";

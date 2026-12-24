@@ -1,3 +1,4 @@
+// The pages' shared block that folds, taken from shadcn/ui, so that all look and behave alike.
 "use client"
 
 import * as CollapsiblePrimitive from "@radix-ui/react-collapsible"

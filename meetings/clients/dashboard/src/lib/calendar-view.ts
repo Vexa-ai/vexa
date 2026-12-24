@@ -1,3 +1,4 @@
+// Sorts planned meetings under their calendars for the calendar page.
 import type { Meeting } from "@/types/vexa";
 import type { CalendarConnection } from "@/lib/calendar-api";
 

@@ -1,3 +1,4 @@
+// Shows the notices of Vexa's blog, or of the site NEXT_PUBLIC_BLOG_URL names, at the top of the pages.
 "use client";
 
 import { useState, useEffect } from "react";

@@ -1,3 +1,4 @@
+// The form that sends a bot to a meeting, on the join page.
 "use client";
 
 import { useState, useMemo } from "react";

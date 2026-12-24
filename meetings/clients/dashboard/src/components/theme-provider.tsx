@@ -1,3 +1,4 @@
+// Holds the light or dark theme for the pages.
 "use client";
 
 import * as React from "react";

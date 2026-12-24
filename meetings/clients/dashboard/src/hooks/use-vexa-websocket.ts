@@ -1,3 +1,4 @@
+// For the join page: keeps the WebSocket to the gateway open and puts what it says into the live store.
 "use client";
 
 import { useEffect, useRef, useCallback } from "react";

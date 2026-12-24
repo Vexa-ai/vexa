@@ -1,3 +1,4 @@
+// Finishes connecting a Google calendar for the person who started it.
 import { NextRequest, NextResponse } from "next/server";
 import { createHmac, timingSafeEqual } from "crypto";
 import { getAuthenticatedUserId } from "@/lib/auth-utils";

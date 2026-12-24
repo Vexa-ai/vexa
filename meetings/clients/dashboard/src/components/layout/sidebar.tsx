@@ -1,3 +1,4 @@
+// The menu at the side of the pages.
 "use client";
 
 import { useState, useEffect } from "react";

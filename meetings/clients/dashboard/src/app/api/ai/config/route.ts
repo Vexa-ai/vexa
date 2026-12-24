@@ -1,3 +1,4 @@
+// Says whether a model is set, without showing its key.
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";

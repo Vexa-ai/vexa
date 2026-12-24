@@ -1,3 +1,4 @@
+// Reads the platform and meeting from a pasted link.
 import type { Platform } from "@/types/vexa";
 
 export interface ParsedMeetingInput {

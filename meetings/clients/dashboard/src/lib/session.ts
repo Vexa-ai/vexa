@@ -1,3 +1,4 @@
+// Asks the gateway whose a session token is.
 export type SessionUser = {
   /** Numeric user id, as a string. */
   id: string;

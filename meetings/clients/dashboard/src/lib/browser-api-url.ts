@@ -1,3 +1,4 @@
+// Picks the API address a browser can reach.
 type BrowserApiUrlInput = {
   internalApiUrl: string;
   configuredPublicApiUrl?: string;

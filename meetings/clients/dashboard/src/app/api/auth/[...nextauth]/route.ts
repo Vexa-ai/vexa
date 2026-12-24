@@ -1,3 +1,4 @@
+// Sign-in with Google or Microsoft (NextAuth).
 import NextAuth, { NextAuthOptions } from "next-auth";
 import GoogleProvider from "next-auth/providers/google";
 import AzureADProvider from "next-auth/providers/azure-ad";

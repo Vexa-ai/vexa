@@ -1,3 +1,4 @@
+// How an error looks on a page, whole or in one line.
 "use client";
 
 import { AlertCircle, RefreshCw, WifiOff, ServerCrash, FileQuestion, CreditCard } from "lucide-react";
