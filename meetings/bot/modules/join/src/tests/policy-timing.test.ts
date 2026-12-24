@@ -11,6 +11,7 @@ import '../../../../scripts/test-clock.mjs';
 import { DEFAULT_JOIN_POLICY, JOIN_POLICY_BOUNDS, normalizeJoinPolicy } from '../policy';
 import { setJoinPolicy } from '../_host';
 import { resetEscalation } from '../shared/escalation';
+import { startDebugView } from '../shared/debug-view';
 import { passGuestLobby } from '../googlemeet/guest-lobby';
 import { passSignedInLobby } from '../googlemeet/signed-in-lobby';
 import { waitForLobbyCta } from '../googlemeet/lobby-wait';
@@ -131,6 +132,7 @@ const zoomPage = (shot: object, shows?: World['shows']) => pageOf({ url: ZOOM, s
   evaluate: (fn) => (fn === snapshotZoomPreJoin ? zoomShot(shot) : true) });
 /** The limit given to the wait for Join, the last one of the join. */
 const zoomJoinLimit = async (shows?: World['shows']) => { const p = zoomPage({ nameField: true }, shows); await zoomJoin(p); return p.limits.at(-1)!; };
+const captcha = (s: string) => s === 'iframe[src*="recaptcha"]';
 /** The page leaves the platform `ms` after the join: is that a removal? */
 const leaves = (start: any, page: () => any) => async (ms: number) => {
   const p = page();
@@ -190,7 +192,7 @@ const TODAY: Record<string, Record<string, Row>> = {
     appOnlySettleMs: { today: 8000, launch: 20000, near: 1100, seen: () => elapsed(() => zoomJoin(zoomPage({ text: zoomAppOnlyTexts.join(' ') }))) },
     signedOutAfterMs: { today: 8000, launch: 20000, near: 600, seen: () => elapsed(() => zoomJoin(zoomPage({ url: 'https://zoom.us/signin' }), ZOOM, { authenticated: true })) },
     joinEnableTimeoutMs: { today: 8000, launch: 20000, seen: () => zoomJoinLimit() },
-    humanGateTimeoutMs: { today: 900000, launch: 300000, seen: () => zoomJoinLimit((s) => s === 'iframe[src*="recaptcha"]') },
+    humanGateTimeoutMs: { today: 900000, launch: 300000, seen: async () => { await startDebugView(); return zoomJoinLimit(captcha); } },
     admissionPollMs: { today: 2000, launch: 3500, seen: async () => { const p = pageOf({ url: ZOOM }); await message(() => waitForZoomMeetingAdmission(p, 100, bot)); return p.waits[0]; } },
     removalMisses: { today: 3, launch: 8, seen: async () => { const gone = after(GONE_FROM);
       return reads(await removedAfter(startZoomRemovalMonitor, pageOf({ url: 'https://app.zoom.us/wc/7/meeting', title: 'Zoom', shows: (s) => s === zoomLeaveButtonSelector && !gone() })), 3000); } },
@@ -239,6 +241,8 @@ const ORDERED: [string, string, string][] = [
   const names = (t: Record<string, object>) => Object.entries(t).flatMap(([p, f]) => Object.keys(f).map((n) => `${p}.${n}`)).sort().join();
   const listed = Object.fromEntries(Object.keys(table).map((p) => [p, { ...Object.fromEntries((EARLIER[p] ?? []).map((n) => [n, 1])), ...TODAY[p] }]));
   check('every row of the table is held here or was there before', names(table) === names(listed), `${names(table)} / ${names(listed)}`);
+
+  check('zoom: with a captcha and nobody who can reach the page, the wait for Join is the plain one', (await zoomJoinLimit(captcha)) === 8000);
 
   for (const [platform, fields] of Object.entries(TODAY)) {
     for (const [name, row] of Object.entries(fields)) {

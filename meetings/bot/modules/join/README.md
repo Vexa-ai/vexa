@@ -120,7 +120,7 @@ rollout that names it, so update meeting-api before publishing one:
 | | `appOnlySettleMs` | 8000 | how long the page must offer only the desktop app before the join gives up |
 | | `signedOutAfterMs` | 8000 | how long the sign-in page must stand before the saved session counts as ended |
 | | `joinEnableTimeoutMs` | 8000 | wait for "Join" to become usable |
-| | `humanGateTimeoutMs` | 900000 | the same while a captcha or passcode waits for a person |
+| | `humanGateTimeoutMs` | 900000 | the same in a debug session while a captcha or a sign-in wall waits for a person; without its live view nobody can clear it, and the wait above applies |
 | | `admissionPollMs` | 2000 | time between two reads of the page while waiting to be let in (`zoom/admission.ts`) |
 | | `removalMisses` | 3 | reads in a row without the meeting that count as removed (`zoom/removal.ts`) |
 | | `removalGraceMs` | 20000 | time after the start of the watch in which nothing counts as removed |
