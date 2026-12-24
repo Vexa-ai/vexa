@@ -25,6 +25,8 @@ never reaches into other services directly.
 
 ## Tools
 
+An agent starts a session with `list_meetings`: a meeting that is `requested` or `active` has a bot in it now.
+
 The server has 18 tools of its own; the three bot-account tools at the end of the table are listed only
 when `VEXA_FEATURES` turns on `browser_bots`. `get_bot_status`, `get_recording` and `record_voice_note`
 come from the meeting service. There are also four prompts (`vexa.meeting_prep` · `vexa.during_meeting` ·

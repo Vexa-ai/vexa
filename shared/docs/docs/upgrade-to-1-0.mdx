@@ -257,6 +257,8 @@ These ten changes close doors that stood open or make a hidden fault visible. A 
 - **A Teams bot left alone** leaves after one silent window when the list of participants shows nobody else.
 - **Google Meet notices**: the bot clicks **Join now** on a notice that notes are being taken. On one that only says the call is recorded
   or transcribed it asks for a person, unless you set `VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE=1`.
+- **Join bundles you sign yourself** for hot bots must be made for join API 3. A bot refuses one made for an earlier number and joins with the
+  code of its own image.
 - **On Teams** the bot presses **Join now** once more when the first press did nothing.
 - **`GET /bots/status`** also lists a bot that waits for a person's help (`needs_help`).
 - **Repeating calendar events** keep the hour of their own time zone when the clocks change. They were stepped in UTC, so a planned call can
