@@ -66,8 +66,10 @@ test("a wrong call is refused", () => {
   }
 });
 
-const yaml = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../../../.github/workflows/release-images.yml"), "utf8");
-const code = yaml.split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
+const workflows = join(dirname(fileURLToPath(import.meta.url)), "../../../../.github/workflows");
+// The text of a workflow without its comments.
+const workflow = (name) => readFileSync(join(workflows, name), "utf8").split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
+const code = workflow("release-images.yml");
 const job = (name) => new RegExp(`\\n  ${name}:\\n([\\s\\S]*?)(?=\\n  [a-z][a-z0-9-]*:\\n|$)`).exec(code)[1];
 
 test("the workflow asks before each way it has of setting a version tag", () => {
@@ -85,10 +87,39 @@ test("the workflow asks before each way it has of setting a version tag", () => 
   assert.doesNotMatch(alias, /2>\/dev\/null/, "a failed read is not an absent tag");
 });
 
-test("the workflow reads no cache that another run could have written", () => {
-  assert.doesNotMatch(code, /cache-(from|to)|type=gha|actions\/cache|\bcache: (pnpm|npm|yarn|pip)|enable-cache: true/);
-  for (const [action, off] of [["setup-buildx-action", "cache-binary: false"], ["setup-qemu-action", "cache-image: false"]]) {
-    const steps = code.split(/\n      - /).filter((s) => s.includes(`docker/${action}@`));
-    assert.ok(steps.length > 0 && steps.every((s) => s.includes(off)), `${action} without ${off}`);
+// Every action the release runs use, at its major version, with the input that turns off a cache it
+// has on by default, or null when its input list has no such cache. A new action or a new major
+// version is read first and then added here.
+const ACTIONS = {
+  "actions/attest-build-provenance v2": null,
+  "actions/checkout v4": null,
+  "actions/download-artifact v4": null,
+  "actions/setup-node v4": null,
+  "actions/upload-artifact v4": null,
+  "aquasecurity/trivy-action v0": "cache: false",
+  "astral-sh/setup-uv v5": "enable-cache: false",
+  "docker/build-push-action v6": null,
+  "docker/login-action v3": null,
+  "docker/setup-buildx-action v3": "cache-binary: false",
+  "docker/setup-qemu-action v3": "cache-image: false",
+  "jlumbroso/free-disk-space v1": null,
+  "pnpm/action-setup v4": null,
+};
+
+test("the release runs read no cache that another run could have written", () => {
+  for (const file of ["images", "candidate", "publish", "verify"]) {
+    const text = workflow(`release-${file}.yml`);
+    assert.doesNotMatch(text, /cache-(from|to)|type=gha|actions\/cache|\bcache: (?!false)|enable-cache: (?!false)/, file);
+    for (const step of text.split(/\n      - /).slice(1)) {
+      const used = step.match(/uses: ([^.\s@][^\s@]*)@[0-9a-f]{40} # (v\d+)/);
+      if (!used) {
+        assert.doesNotMatch(step, /^(\s*)uses: [^.]/m, `${file}: an action without a commit and a version`);
+        continue;
+      }
+      const name = `${used[1]} ${used[2]}`;
+      assert.ok(name in ACTIONS, `${file}: ${name} is not in the list`);
+      const off = ACTIONS[name];
+      assert.ok(!off || new RegExp(`[\\s{]${off}\\b`).test(step), `${file}: ${name} without ${off}`);
+    }
   }
 });
