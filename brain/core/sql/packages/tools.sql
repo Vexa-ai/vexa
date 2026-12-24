@@ -92,7 +92,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET j
             AND (n.body LIKE '%"Tool"%' OR n.body LIKE '%"Setup"%' OR n.body LIKE '%"Collection"%'))
         OR (((f.k = '5' AND f.side = 'src') OR (f.k IN ('2', '3') AND f.side = 'dst'))
             AND (n.body LIKE '%"Tool"%' OR n.body LIKE '%"Setup"%'
-                 OR EXISTS (SELECT 1 FROM (SELECT h.node AS id FROM public.record_head h WHERE h.kind IN ('Tool', 'Setup') OFFSET 0) t
+                 OR EXISTS (SELECT 1 FROM (SELECT t.id FROM public.node t WHERE t.body LIKE '%"Tool"%'
+                                           UNION ALL SELECT t.id FROM public.node t WHERE t.body LIKE '%"Setup"%' OFFSET 0) t
                              WHERE EXISTS (SELECT 1 FROM public.closure c WHERE c.node = t.id AND c.kind = 5 AND c.anc = f.node)))))
 $$;
 

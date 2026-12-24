@@ -2,7 +2,8 @@
 MCP tool list. Each act below runs alone in its own window (the stream's hi before and after, as the change listener reads it), and
 the function must say yes for every act that can change a tool list (core/api/mcp.py DECLARED, core_landed_tools) and no for the
 everyday writes that cannot (a plain node, a fact, a grant on a leaf node, filing a leaf in a plain node). Then the cost: a window of
-2,000 everyday writes is answered from the window's facts alone."""
+2,000 everyday writes is answered from the window's facts alone. Then the same while no record has a head yet: every act that can change
+a tool list still says yes, and a window of edits does not look through the Tools and Setups once for each edit."""
 import json, time
 from lib import *
 
@@ -75,6 +76,44 @@ t0 = time.monotonic(); r = w.run(None, "SELECT core_tools_moved(%s::numeric, %s:
 C.add("a window of 2,000 everyday writes: no, in under 100 ms", r is False and ms < 100, "%.1f ms" % ms)
 t0 = time.monotonic(); w.run(None, "SELECT core_tools_moved(%s::numeric, %s::numeric)", (h, hi())); ms0 = (time.monotonic() - t0) * 1000
 C.add("an idle window costs next to nothing (under 10 ms)", ms0 < 10, "%.2f ms" % ms0)
+# while the heads are missing (a database whose older records have none, until the fill has made them)
+def unheaded(act):
+    """window(act), with no record's head there when the function is asked"""
+    time.sleep(0.05); lo = hi(); act(); time.sleep(0.05); h = hi(); su.execute("DELETE FROM node_head")
+    return w.run(None, "SELECT core_tools_moved(%s::numeric, %s::numeric)", (lo, h))[0][0]
+
+su.execute("DELETE FROM core_setting WHERE key = 'node_head_filled'")
+new = lambda kind, **more: mk(A, {"kind": kind, "name": "older", **more})
+T, S, K, G2 = new("Tool", calls=[]), new("Setup", version=1), new("Collection"), mk(A, {"kind": "Group"})
+BOX, CARD, CARD2, EMPTY = (new("Card") for _ in range(4))
+again = {T: {"calls": []}, S: {"version": 1}, K: {}}
+LATER = [("a %s is edited" % k, lambda n=n, k=k: edit(A, n, {"kind": k, "name": "older 2", **again[n]})) for n, k in ((T, "Tool"), (S, "Setup"), (K, "Collection"))]
+LATER += [("a %s is ended" % k, lambda n=n: w.run(A, "SELECT core_end(%s, 'person')", (n,))) for n, k in ((T, "Tool"), (S, "Setup"), (K, "Collection"))]
+LATER += [("a %s is brought back" % k, lambda n=n: w.run(A, "SELECT core_unend(%s, 'person')", (n,))) for n, k in ((T, "Tool"), (S, "Setup"), (K, "Collection"))]
+LATER += [
+    ("a membership", lambda: w.join(A, B, G2)), ("a landing", lambda: w.link(A, G2, S, 110)),
+    ("a Tool is filed in a Setup", lambda: w.link(A, T, S, IN)), ("a Setup that holds a Tool is filed", lambda: w.link(A, S, BOX, IN)),
+    ("what holds a Tool, two deep, is filed", lambda: w.link(A, BOX, K, IN)),
+    ("a see grant on a Tool", lambda: w.link(A, B, T, SEE)), ("a change grant on a Setup", lambda: w.link(A, G2, S, CHANGE)),
+    ("a see grant on what holds a Tool, two deep", lambda: w.link(A, G2, BOX, SEE)),
+    ("that grant is taken back", lambda: w.unlink(A, G2, BOX, SEE)), ("a Tool leaves its Setup", lambda: w.unlink(A, T, S, IN)),
+    ("a plain node is edited into a Tool", lambda: edit(A, CARD, {"kind": "Tool", "name": "was a card", "calls": []})),
+    ("that Tool is edited into a plain node", lambda: edit(A, CARD, {"kind": "Card", "name": "a card again"})),
+]
+for what, act in LATER:
+    r = unheaded(act); C.add("no heads yet, yes: " + what, r is True, r)
+for what, act in (("a plain node is edited", lambda: edit(A, CARD2, {"kind": "Card", "name": "older 2"})),
+                  ("a leaf is filed in a plain node", lambda: w.link(A, CARD2, EMPTY, IN)), ("a see grant on a plain container", lambda: w.link(A, B, EMPTY, SEE))):
+    r = unheaded(act); C.add("no heads yet, no: " + what, r is False, r)
+lo = hi()
+for i in range(100): edit(A, CARD2, {"kind": "Card", "name": "edit %d" % i})
+time.sleep(0.05); h = hi(); su.execute("DELETE FROM node_head")
+reads = "SELECT seq_scan + idx_scan FROM pg_stat_xact_user_tables WHERE relname = 'node_head'"
+with su.transaction():
+    n0 = su.execute(reads).fetchone()[0] or 0
+    r = su.execute("SELECT core_tools_moved(%s::numeric, %s::numeric)", (lo, h)).fetchone()[0]
+    n = (su.execute(reads).fetchone()[0] or 0) - n0
+C.add("no heads yet: a window of 100 edits says no and does not look through the Tools and Setups for each", r is False and n < 20, (r, n))
 su.close(); app.close()
 finish("tools_moved", C, "tool changes: core_tools_moved says yes for every act that can change a tool list and no for everyday writes; 2,000 writes in %.1f ms, idle %.2f ms" % (ms, ms0),
        {"window_ms": round(ms, 2), "idle_ms": round(ms0, 2)}, "core/sql; acts run as core_app, the stand superuser only reads")

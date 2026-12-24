@@ -3414,26 +3414,6 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
    GROUP BY t.id, t.body, t.rev, s.id, t.by
 $$;
 
-CREATE OR REPLACE FUNCTION core_tools_moved(lo numeric, hi numeric) RETURNS boolean
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET jit = off AS $$
-  WITH f AS MATERIALIZED (
-    SELECT f.node, f.body->>'op' AS op, f.body->>'kind' AS k, f.body->>'side' AS side,
-           CASE WHEN f.body->>'op' = 'node.edit' THEN f.body->>'prev' END AS prev
-      FROM public.fact f
-     WHERE lo IS NOT NULL AND hi IS NOT NULL AND f.tx >= lo::text::xid8 AND f.tx < hi::text::xid8 AND f.source = 'core')
-  SELECT EXISTS (
-    SELECT 1 FROM f LEFT JOIN public.node n ON n.id = f.node
-     WHERE f.k IN ('1', '110')
-        OR (f.op = 'node.edit'
-            AND (n.body LIKE '%"Tool"%' OR n.body LIKE '%"Setup"%' OR n.body LIKE '%"Collection"%'
-                 OR f.prev LIKE '%"Tool"%' OR f.prev LIKE '%"Setup"%' OR f.prev LIKE '%"Collection"%'))
-        OR (f.op IN ('node.end', 'node.unend')
-            AND (n.body LIKE '%"Tool"%' OR n.body LIKE '%"Setup"%' OR n.body LIKE '%"Collection"%'))
-        OR (((f.k = '5' AND f.side = 'src') OR (f.k IN ('2', '3') AND f.side = 'dst'))
-            AND (n.body LIKE '%"Tool"%' OR n.body LIKE '%"Setup"%'
-                 OR EXISTS (SELECT 1 FROM (SELECT h.node AS id FROM public.record_head h WHERE h.kind IN ('Tool', 'Setup') OFFSET 0) t
-                             WHERE EXISTS (SELECT 1 FROM public.closure c WHERE c.node = t.id AND c.kind = 5 AND c.anc = f.node)))))
-$$;
 
 CREATE OR REPLACE FUNCTION core_vouch(n uuid, r int) RETURNS int LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN   -- the vouch names the revision the operator saw; a node already at another revision is refused
