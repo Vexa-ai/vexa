@@ -90,6 +90,21 @@ export class SttRetry {
     this.log(`[AUDIO-DROPPED] turn ${turn.turnId}: ${seconds(endMs - startMs)}s no longer held (${startMs}..${endMs}) — ${reason}`);
   }
 
+  /** A voice was heard in `[startMs, endMs)` and no text came of it (`reason`). One mixed stream, so no speaker is
+   *  claimed. Stretches of one reason that touch or overlap become one range. It asks for nothing again. */
+  recordHeard(startMs: number, endMs: number, reason: string): void {
+    if (!(endMs > startMs)) return;
+    const same = this.missing.find((r) => r.reason === reason && r.speakerName === PROVISIONAL_SPEAKER
+      && startMs - r.endMs <= 50 && r.startMs - endMs <= 50);
+    if (same) {
+      same.startMs = Math.min(same.startMs, startMs);
+      same.endMs = Math.max(same.endMs, endMs);
+    } else {
+      this.missing.push({ speakerName: PROVISIONAL_SPEAKER, startMs, endMs, reason });
+    }
+    this.log(`[VOICE-NO-TEXT] ${seconds(endMs - startMs)}s (${Math.round(startMs)}..${Math.round(endMs)}) — ${reason}`);
+  }
+
   missingRanges(): MissingRange[] { return this.missing.map((range) => ({ ...range })); }
 
   private giveUp(turn: Turn, reason: string): false {

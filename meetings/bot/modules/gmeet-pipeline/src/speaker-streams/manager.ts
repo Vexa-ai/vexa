@@ -1,6 +1,8 @@
 import { log } from '../log.js';
 import { isHallucination } from '../hallucinations/filter.js';
-import { voicedSeconds } from '@vexa/transcribe-whisper';
+import {
+  LEVEL_STEPS, VOICE_TEXT_OVER_SILENCE, VOICE_WITHOUT_TEXT, VOICE_WITHOUT_TEXT_SEC, levelAt, levelStep, voicedSeconds,
+} from '@vexa/transcribe-whisper';
 import { longestCommonWordPrefix } from '@vexa/transcribe-buffer';
 
 /**
@@ -314,12 +316,7 @@ export interface LaneLevels {
   overSilenceSec: number;
 }
 
-/** Why a stretch is recorded as missing when it was sent and answered: a voice was heard in it and no text
- *  was kept from the answer, or the text that came back was cut as placed over silence. Not the reasons of audio never sent. */
-export const VOICE_WITHOUT_TEXT = 'voice heard, no text kept';
-export const VOICE_TEXT_OVER_SILENCE = 'voice heard, its text cut as over silence';
-/** The least voice (seconds, by pitch) a stretch must hold to be recorded so. */
-const VOICE_WITHOUT_TEXT_SEC = 1;
+export { VOICE_TEXT_OVER_SILENCE, VOICE_WITHOUT_TEXT };
 /** The words a speech model writes, alone or in brackets, for music it heard. */
 const MUSIC_WORDS = new Set(['music', 'musique', 'música', 'musica', 'musik', 'muziek', 'muzyka', 'музыка', 'müzik', '音楽', '音乐', '음악']);
 /** Whether an answer only marks music ("[Music]", "(музыка)", "♪ ♪"): a melody passes the pitch check. */
@@ -328,20 +325,6 @@ export function isMusicMarker(text: string): boolean {
   return core ? MUSIC_WORDS.has(core) : /[♪♫♬]/u.test(text);
 }
 
-/** Frame levels are counted in steps of 1/100 of a decade from 1e-4 to 1: numbers only, no audio kept. */
-const LEVEL_STEPS = 400, LEVEL_FLOOR_LOG = -4;
-const levelStep = (level: number) => Math.min(LEVEL_STEPS - 1, Math.max(0, Math.floor((Math.log10(level) - LEVEL_FLOOR_LOG) * 100)));
-/** The level under which `share` of the counted samples lie (the middle of its step), to four decimals; 0 when none. */
-function levelAt(steps: Float64Array, share: number): number {
-  const total = steps.reduce((n, v) => n + v, 0);
-  if (total <= 0) return 0;
-  let seen = 0;
-  for (let i = 0; i < steps.length; i++) {
-    seen += steps[i];
-    if (seen >= share * total) return Math.round(10 ** ((i + 0.5) / 100 + LEVEL_FLOOR_LOG) * 1e4) / 1e4;
-  }
-  return 0;
-}
 
 type Outcome = 'transcribed' | 'no-speech' | 'short' | 'dropped' | 'moved';
 

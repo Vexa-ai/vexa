@@ -71,5 +71,5 @@ export interface BotPipeline extends Pipeline {
   /** One line on where the captured audio went so far (seconds sent, skipped, lost; loudest level). */
   coverageLine?(): string;
   /** How loud the call was (see AudioLevels). Read after stop() for the terminal lifecycle event. */
-  audioLevels?(): AudioLevels;
+  audioLevels?(): AudioLevels | undefined;
 }

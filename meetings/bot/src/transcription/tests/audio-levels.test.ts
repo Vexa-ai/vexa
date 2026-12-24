@@ -4,7 +4,7 @@
  *
  *   tsx src/transcription/tests/audio-levels.test.ts
  */
-import { audioLevelsReport, MAX_LANES_PER_EVENT } from '../audio-levels.js';
+import { audioLevelsReport, MAX_LANES_PER_EVENT, mixedLevels } from '../audio-levels.js';
 import { MAX_GAPS_PER_EVENT, mergeDegraded, transcriptGapsReport } from '../transcript-gaps.js';
 
 let failed = 0;
@@ -47,6 +47,13 @@ check('no voiced audio: no fragment', audioLevelsReport({ activeRmsP50: 0, activ
   const gaps = (transcriptGapsReport([...heard, lost]) as { transcript_gaps: { reason: string; start: number }[] }).transcript_gaps;
   check('the cap keeps a loss ahead of stretches answered with no text', gaps.length === MAX_GAPS_PER_EVENT && gaps.some((g) => g.reason === 'held-audio bound'), String(gaps.length));
   check('  …and the report stays in time order', gaps.every((g, i) => i === 0 || gaps[i - 1].start <= g.start));
+}
+{
+  const r = audioLevelsReport(mixedLevels({ activeSec: 30, activeRmsP50: 0.02, activeRmsP10: 0.004, overSilenceSec: 2 })) as
+    { audio_levels: { lanes: { lane: string; active_s: number }[] } };
+  check('a call heard as one mixed stream has one lane, mixed', r.audio_levels.lanes.length === 1 && r.audio_levels.lanes[0].lane === 'mixed'
+    && r.audio_levels.lanes[0].active_s === 30, JSON.stringify(r));
+  check('no levels from the lane: no fragment', audioLevelsReport(mixedLevels(undefined)) === undefined);
 }
 
 console.log(failed === 0 ? '\n✅ audio-levels: all checks passed' : `\n❌ audio-levels: ${failed} check(s) failed`);
