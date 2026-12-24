@@ -128,12 +128,13 @@ Honest status.
 
 ## Data at rest (encryption)
 
-Two stores hold sensitive data at rest (data **in transit** is encrypted with TLS — the standard that
+Three stores hold sensitive data at rest (data **in transit** is encrypted with TLS — the standard that
 secures HTTPS connections). State and plan:
 
 | Store | What is in it | Today | Plan |
 |---|---|---|---|
-| **Transcripts** | The durable source of truth: the meetings **Postgres** `transcriptions` table (what `GET /transcripts` reads). The redis `transcription_segments` / `tc:…:mutable` stream is the live carrier; nothing else holds a copy | persisted in Postgres; carried in redis | Encrypt at rest in the **meetings database** (the SSOT); protect the redis carrier (auth/TLS, restricted ACLs) |
+| **Transcripts** | The durable source of truth: the meetings **Postgres** `transcriptions` table (what `GET /transcripts` reads). The redis `transcription_segments` / `tc:…:mutable` stream is the live carrier. The raw copy in the next row holds the sound and captions the text was made from | persisted in Postgres; carried in redis | Encrypt at rest in the **meetings database** (the SSOT); protect the redis carrier (auth/TLS, restricted ACLs) |
+| **Raw copy of the meeting** | The sound, captions and speaker events as the bot captured them, in the storage bucket under `signal/`. A bot writes it **with recording off too**. It is on by default in Compose and Lite, and off in the Helm chart. `VEXA_CAPTURE_SIGNAL_DEFAULT=false` [switches it off](/configuration#captured-signal-tapes) | stored as your bucket stores it; deleted with the meeting | Encrypt at rest in the **bucket**; switch the copy off where you do not need it |
 | **User API tokens** | The keys in `api_tokens.token` that unlock an account | matched by a **SHA-256 hash** (`api_tokens.token_hash`). The value also stays stored, so the previous release can still be put back, until an operator runs `python -m admin_api.erase_key_values --apply` in the admin-api container. That has no way back | Run the erase on each deployment once the release has proven itself. Only then does a database leak yield no usable keys |
 
 These are tracked in the [roadmap status](/roadmap/status).

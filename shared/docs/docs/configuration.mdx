@@ -365,9 +365,18 @@ when `meetingApi.extraEnv` also sets one of them.
 
 ### Captured-signal tapes
 
+A bot also keeps a raw copy of its meeting, the sound, captions and speaker events as it captured them, so that a
+transcription fault can be replayed. **It writes the sound even when recording is off** (`recording_enabled: false`). The
+copy lies in the storage bucket under `signal/`, and is deleted with the meeting, or earlier when all copies together
+pass 50 GiB: the oldest go first.
+
+It is on by default in Compose and Lite, and off in the Helm chart. To switch it off, set `VEXA_CAPTURE_SIGNAL_DEFAULT=false`:
+in `.env` for Compose, with `-e` for Lite. An administrator's setting and an account's own setting come before it. Bots
+already in a meeting go on as they started, and copies already in the bucket stay until you delete them or their meeting.
+
 | Variable | Default | Purpose |
 |---|---|---|
-| `VEXA_CAPTURE_SIGNAL_DEFAULT` | `true` (unset); the Helm chart sets `false` | Whether a bot tapes its raw captured signal (audio, captions, speaker events) to the bucket under `signal/`, when neither the account nor the platform setting `diagnostics.capture_signal` says otherwise. Read by admin-api (the last tier of its answer) and by meeting-api (its fallback when identity gives no answer). Accepts `true`/`1`/`yes`/`on` and `false`/`0`/`no`/`off`; anything else stops both services at boot. Compose and Lite leave it unset, so taping stays on. Helm: `diagnostics.captureSignal` (default `"false"`). See [Captured-signal tapes](/deployment-kubernetes#captured-signal-tapes-off-by-default). |
+| `VEXA_CAPTURE_SIGNAL_DEFAULT` | `true` (unset); the Helm chart sets `false` | Whether a bot tapes its raw captured signal (audio, captions, speaker events) to the bucket under `signal/`, when neither the account nor the platform setting `diagnostics.capture_signal` says otherwise. Read by admin-api (the last tier of its answer) and by meeting-api (its fallback when identity gives no answer). Accepts `true`/`1`/`yes`/`on` and `false`/`0`/`no`/`off`; anything else stops both services at boot. Empty or unset, as in Compose and Lite, means `true`. Helm: `diagnostics.captureSignal` (default `"false"`). See [Captured-signal tapes](/deployment-kubernetes#captured-signal-tapes-off-by-default). |
 | `VEXA_CAPTURE_SIGNAL_MAX_BYTES` | `262144000` (250 MiB) | The size at which a bot stops writing its tape. Forwarded to spawned bots. Helm: `runtime.captureSignalMaxBytes`. |
 
 ## Auto-join & calendar sync

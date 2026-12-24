@@ -32,6 +32,13 @@ def test_the_readiness_proof_pins_every_port_a_default_service_publishes():
     assert published <= set(conftest._stack_env()), published - set(conftest._stack_env())
 
 
+def test_the_switch_of_the_raw_copy_reaches_both_services_that_decide_and_is_in_the_example_file():
+    """admin-api answers whether a bot keeps the raw sound, and meeting-api decides when admin-api does not answer."""
+    for service in ("admin-api", "meeting-api"):
+        assert "      - VEXA_CAPTURE_SIGNAL_DEFAULT=${VEXA_CAPTURE_SIGNAL_DEFAULT:-}\n" in _service(service), service
+    assert "\nVEXA_CAPTURE_SIGNAL_DEFAULT=\n" in (COMPOSE.parent / ".env.example").read_text()
+
+
 def test_the_transcription_hints_reach_the_runtime_and_default_to_nothing():
     runtime = _service("runtime")
     for name in ("BOT_STT_HOTWORDS", "BOT_STT_PROMPT"):

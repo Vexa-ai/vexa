@@ -222,6 +222,9 @@ services:
       # The second secret of POST /internal/sessions: only its holder may mint the `session`
       # credential. Unset = no sessions.
       - VEXA_TERMINAL_SESSION_SECRET=${VEXA_TERMINAL_SESSION_SECRET:-}
+      # Whether a bot also keeps the raw sound, captions and speaker events of its meeting in the bucket,
+      # recorded or not (see .env.example). Empty = it does.
+      - VEXA_CAPTURE_SIGNAL_DEFAULT=${VEXA_CAPTURE_SIGNAL_DEFAULT:-}
       # Unproven features (VEXA_FEATURES): identity answers `public_profiles` (by name only; `all` does not).
       - VEXA_FEATURES=${VEXA_FEATURES:-}
       # identity resolves a delegation token (vxd_, delegation.v1) in /internal/validate, so the gateway
@@ -452,6 +455,9 @@ services:
       # The bot's display name in the meeting. A join that omits bot_name uses it, so this is what
       # participants see; set DEFAULT_BOT_NAME in .env and restart meeting-api (no image rebuild).
       - DEFAULT_BOT_NAME=${DEFAULT_BOT_NAME:-Vexa}
+      # As on admin-api: whether a bot also keeps the raw sound, captions and speaker events of its meeting in the bucket,
+      # recorded or not (see .env.example). Empty = it does.
+      - VEXA_CAPTURE_SIGNAL_DEFAULT=${VEXA_CAPTURE_SIGNAL_DEFAULT:-}
       # The background sweeps' internal lookups: auto-join fetches per-user spawn context
       # (/internal/users/{id}/bot-context) and calendar sync discovers connected ICS feeds
       # (/internal/calendar-configs). Unset -> calendar sync no-ops, auto-join spawns uncapped.
