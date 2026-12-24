@@ -23,10 +23,10 @@ Errors every door can answer, in `{"error": "..."}`: 400 malformed, 401 no or ba
 - **One table per origin** (`core/api/server.py`: `ROUTES`, `V1`, `ROOT`; `WROUTES`, `WROOT` for the stand-only second origin). The server dispatches from these rows and from nothing else.
 - **The core is closed.** `core.seal.json` holds the sha256 of every file of the core: every non-test file of `core/api`, all of
   `core/sql`, `core/bootstrap.sql`, `core/install.sh`, `core/build-schema.sh`, this contract directory (goldens and READMEs too),
-  `shared/deploy/migrations`, `shared/deploy/sql`, `shared/deploy/SCHEMA_*`, `shared/deploy/bin` (the gate scripts), `shared/deploy/Dockerfile`, `shared/deploy/imagecheck.sh`,
-  `shared/deploy/seal`, `shared/checks` and `schema.seal.json`. `contracts.seal.json` pins `core.seal.json`. ANY changed, added or removed byte in
+  `shared/deploy/migrations`, `shared/deploy/sql`, `shared/deploy/SCHEMA_*`, `shared/deploy/run` (the gate scripts), `shared/deploy/Dockerfile`, `shared/deploy/proofs/imagecheck.sh`,
+  `shared/checks/seals`, `shared/checks/check` and `schema.seal.json`. `contracts.seal.json` pins `core.seal.json`. ANY changed, added or removed byte in
   that set is red, naming the file, before every other gate.
-- **`shared/deploy/bin/seal check`** runs FIRST in `shared/checks`, in `shared/deploy/imagecheck.sh` and in the image build (`shared/deploy/Dockerfile`: the image
+- **`shared/checks/gates/seal check`** runs FIRST in `shared/checks/check`, in `shared/deploy/proofs/imagecheck.sh` and in the image build (`shared/deploy/Dockerfile`: the image
   does not build otherwise). It runs these gates; the later ones say in plain words WHAT changed:
   - **core-bytes**: every file of the core equals `core.seal.json`.
   - **contract-version**: `contracts.seal.json` pins this directory by the contract rule (sha256 over the sorted `*.schema.json` and
@@ -35,12 +35,12 @@ Errors every door can answer, in `{"error": "..."}`: 400 malformed, 401 no or ba
     and every contract entry is served. Pins: the source of each /v1 door's handler, each ledger row's handlers, and the 17 dispatch
     functions (listeners in `main`, the token check, the MCP switch). The contract files must be exactly what their rows make. Goldens
     must fit the declared answer fields.
-  - **words**: the product words listed in `shared/deploy/seal/words.json` in `core/sql`, `core/api` and `shared/deploy/migrations`, counted per file,
-    must equal `shared/deploy/seal/words.json`; and the clean gate: the words in its `clean` list appear nowhere in the core's code or
+  - **words**: the product words listed in `shared/checks/seals/words.json` in `core/sql`, `core/api` and `shared/deploy/migrations`, counted per file,
+    must equal `shared/checks/seals/words.json`; and the clean gate: the words in its `clean` list appear nowhere in the core's code or
     contracts (zero, never a baseline), and the core reads only the environment names listed there. **What it does not catch:** a
     synonym of a listed word, and words in other directories (packages, fixtures, the chart). The core-bytes seal is what catches any change at all.
-- **The schema seal**: `shared/deploy/imagecheck.sh` installs a fresh database the real way (`migrate` with a first admin) and digests it
-  (`shared/deploy/bin/schemadigest`, pg_catalog only): tables, columns and their grants, owners, row-level security on and forced, every
+- **The schema seal**: `shared/deploy/proofs/imagecheck.sh` installs a fresh database the real way (`migrate` with a first admin) and digests it
+  (`shared/checks/gates/schemadigest`, pg_catalog only): tables, columns and their grants, owners, row-level security on and forced, every
   function's signature, settings, SECURITY DEFINER, volatility, owner, grants and the sha256 of its BODY, every trigger, policy
   (USING, WITH CHECK, roles), constraint, index, sequence, type, schema, role and default privilege. The digest must equal
   `schema.seal.json`. It digests the fresh-install path, not the upgrade path; sqlguard and the upgrade proof hold the steps to each other.
@@ -51,11 +51,11 @@ by hand in the table.
 
 ## Changing it
 
-A back-compatible change: `shared/deploy/bin/seal write`, then `shared/deploy/bin/seal seal`, in a pull request. The reviewer reads `shared/deploy/bin/seal diff origin/main` (plain words: "ADDS door …", "CHANGES door … query: adds …") and the one-line hash change in `contracts.seal.json`. A breaking change adds `api.v2` beside this one.
+A back-compatible change: `shared/checks/gates/seal write`, then `shared/checks/gates/seal seal`, in a pull request. The reviewer reads `shared/checks/gates/seal diff origin/main` (plain words: "ADDS door …", "CHANGES door … query: adds …") and the one-line hash change in `contracts.seal.json`. A breaking change adds `api.v2` beside this one.
 
 ## Tripwire or lock
 
-Today this is a **loud tripwire**: any change to any byte of the core fails `shared/checks` and the image build, naming the file, until someone re-seals. A re-seal is a visible change to `core.seal.json` and `contracts.seal.json`. It is **not a lock** by itself: anyone able to push can re-seal. It becomes a lock when the repository requires a code owner's review of the two seal files, with no bypass, so that only a code owner's approval merges a seal change.
+Today this is a **loud tripwire**: any change to any byte of the core fails `shared/checks/check` and the image build, naming the file, until someone re-seals. A re-seal is a visible change to `core.seal.json` and `contracts.seal.json`. It is **not a lock** by itself: anyone able to push can re-seal. It becomes a lock when the repository requires a code owner's review of the two seal files, with no bypass, so that only a code owner's approval merges a seal change.
 
 ## A note on the members doors
 

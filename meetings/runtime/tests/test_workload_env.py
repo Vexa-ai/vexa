@@ -10,24 +10,18 @@ import sys
 
 import pytest
 
-from runtime_kernel import Runtime
-from runtime_kernel.api import create_app
-from runtime_kernel.k8s_backend import build_pod
-from runtime_kernel.mounts import workspace_binds
-from runtime_kernel.process_backend import ProcessBackend
+from vexa_runtime import Runtime
+from vexa_runtime.app import create_app
+from vexa_runtime.backends.k8s.pod import build_pod
+from vexa_runtime.spec.mounts import workspace_binds
+from vexa_runtime.backends.process.backend import ProcessBackend
 from dataclasses import replace
 
-from runtime_kernel.profiles import Runnable
-from runtime_kernel.workload_env import (
-    MountRefused,
-    StoreConfig,
-    child_environment,
-    forwarded_env,
-    workload_env,
-)
+from vexa_runtime.profiles.runnable import Runnable
+from vexa_runtime.spec.env import MountRefused, StoreConfig, child_environment, forwarded_env, workload_env
 
 import _profiles
-from _caller import TOKEN, caller_client
+from _caller import KEYS, caller_client
 
 STORE = StoreConfig(source="vexa_agent-workspaces", target="/workspaces",
                     extra_sources=("/srv/vexa-global",))
@@ -77,7 +71,7 @@ def test_a_spec_cannot_add_runtime_scheduling_or_secret_mounts_to_a_pod():
     env = workload_env({"RUNTIME_K8S_SECRET_MOUNTS": '[{"secret": "vexa-secrets", "mountPath": "/s"}]'},
                        STORE)
     pod = build_pod(name="vexa-agent-x", workload_id="agent-x", namespace=None, resources=None,
-                    runnable=_profiles.agent("img"), env=env)
+                    runnable=_profiles.worker("img"), env=env)
     assert "volumes" not in pod["spec"]
 
 
@@ -163,7 +157,7 @@ class _RecordingBackend:
         self.started = []
 
     def start(self, workload_id, runnable, env, resources=None):
-        from runtime_kernel.backend import WorkloadHandle
+        from vexa_runtime.backends.port import WorkloadHandle
 
         self.started.append(env)
         return WorkloadHandle(workload_id, object())
@@ -178,10 +172,10 @@ class _RecordingBackend:
 
 def test_a_refused_mount_is_a_400_that_reaches_nothing():
     backend = _RecordingBackend()
-    rt = Runtime(backend=backend, profiles={"agent": replace(_profiles.agent(), command=["true"])},
+    rt = Runtime(backend=backend, profiles={"worker": replace(_profiles.worker(), command=["true"])},
                  workspace_store=STORE)
-    client = caller_client(create_app(rt, caller_token=TOKEN))
-    r = client.post("/workloads", json={"workloadId": "agent-1", "profile": "agent", "env": {
+    client = caller_client(create_app(rt, **KEYS))
+    r = client.post("/workloads", json={"workloadId": "worker-1", "profile": "worker", "env": {
         "VEXA_MOUNTS": _mounts(_mount("/var/run/docker.sock"))}})
     assert r.status_code == 400
     assert backend.started == [] and rt.store.get("agent-1") is None
@@ -189,10 +183,10 @@ def test_a_refused_mount_is_a_400_that_reaches_nothing():
 
 def test_the_backend_receives_the_runtime_owned_env():
     backend = _RecordingBackend()
-    rt = Runtime(backend=backend, profiles={"agent": replace(_profiles.agent(), command=["true"])},
+    rt = Runtime(backend=backend, profiles={"worker": replace(_profiles.worker(), command=["true"])},
                  workspace_store=STORE)
-    client = caller_client(create_app(rt, caller_token=TOKEN))
-    r = client.post("/workloads", json={"workloadId": "agent-1", "profile": "agent", "env": {
+    client = caller_client(create_app(rt, **KEYS))
+    r = client.post("/workloads", json={"workloadId": "worker-1", "profile": "worker", "env": {
         "VEXA_MOUNTS": _mounts(_mount("/workspaces/57")),
         "VEXA_WORKSPACE_MOUNT_SOURCE": "/", "RUNTIME_K8S_SECRET_MOUNTS": "[]"}})
     assert r.status_code == 201
@@ -209,6 +203,7 @@ _RUNTIME_ENV = {
     "DISPLAY": ":99",
     "PLAYWRIGHT_BROWSERS_PATH": "/ms-playwright",
     "RUNTIME_API_TOKEN": "x" * 40,
+    "RUNTIME_CALLBACK_SECRET": "y" * 40,
     "INTERNAL_API_SECRET": "x" * 40,
     "ADMIN_API_TOKEN": "x" * 40,
     "DB_PASSWORD": "x" * 40,
@@ -226,7 +221,7 @@ def _leaks(env: dict) -> list[str]:
                                      or k.startswith("ADMIN_")) and k in _RUNTIME_ENV)
 
 
-_WORKER_FORWARD = _profiles.agent().forward_env
+_WORKER_FORWARD = _profiles.worker().forward_env
 _BOT_FORWARD = _profiles.bot().forward_env
 
 
@@ -240,8 +235,7 @@ def test_no_service_secret_reaches_a_child_process():
 
 
 def test_no_model_credential_or_route_reaches_any_workload():
-    """H5/W1: a worker's model route and credential are the dispatch's (a turn token to the model
-    proxy); nothing of the runtime's own reaches a worker or a bot."""
+    """Nothing of the runtime's own reaches a worker or a bot."""
     worker = child_environment({}, forward=_WORKER_FORWARD, parent=_RUNTIME_ENV)
     bot = child_environment({}, forward=_BOT_FORWARD, parent=_RUNTIME_ENV)
     for env in (worker, bot):
@@ -249,9 +243,9 @@ def test_no_model_credential_or_route_reaches_any_workload():
 
 
 def test_a_dispatch_stamped_value_wins_over_the_forwarded_one():
-    parent = {**_RUNTIME_ENV, "VEXA_AGENT_MAX_TOOL_CALLS": "40"}
-    env = child_environment({"VEXA_AGENT_MAX_TOOL_CALLS": "12"}, forward=_WORKER_FORWARD, parent=parent)
-    assert env["VEXA_AGENT_MAX_TOOL_CALLS"] == "12"
+    parent = {**_RUNTIME_ENV, "TEST_WORKER_BUDGET": "40"}
+    env = child_environment({"TEST_WORKER_BUDGET": "12"}, forward=_WORKER_FORWARD, parent=parent)
+    assert env["TEST_WORKER_BUDGET"] == "12"
 
 
 def test_an_explicitly_empty_dispatch_value_is_never_refilled():
@@ -282,7 +276,7 @@ def test_a_real_child_sees_none_of_the_runtimes_secrets(monkeypatch, tmp_path):
         os.chmod(d, 0o755)
     out = drop / "env.json"
     code = f"import json, os; json.dump(dict(os.environ), open({str(out)!r}, 'w'))"
-    for name, profile in (("worker", _profiles.agent()), ("bot", _profiles.bot())):
+    for name, profile in (("worker", _profiles.worker()), ("bot", _profiles.bot())):
         b = ProcessBackend()
         h = b.start(f"w-{name}", replace(profile, command=[sys.executable, "-c", code]), {"MARKER": "1"})
         h._impl.wait(timeout=20)
@@ -293,7 +287,7 @@ def test_a_real_child_sees_none_of_the_runtimes_secrets(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize("raw", ["agent-1-chat\n", "agent-1-chat\nx", "\nagent"])
 def test_a_name_component_never_keeps_a_newline(raw):
-    from runtime_kernel.workload_env import name_component
+    from vexa_runtime.spec.names import name_component
 
     out = name_component(raw)
     assert "\n" not in out and "/" not in out and not out.startswith(".")

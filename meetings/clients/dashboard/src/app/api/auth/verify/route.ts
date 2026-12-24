@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import jwt from "jsonwebtoken";
-import { getRegistrationConfig, validateEmailForRegistration } from "@/lib/registration";
+import { registrationRefusal } from "@/lib/registration";
 import { findUserByEmail, createUser, createUserToken, type ApiError } from "@/lib/vexa-admin-api";
 import { getAuthCookieName, getUserInfoCookieName } from "@/lib/auth-cookies";
 import { JWT_SECRET_NOT_CONFIGURED, getJwtSecret } from "@/lib/jwt-secret";
@@ -145,11 +145,12 @@ export async function POST(request: NextRequest) {
     // Step 3: Create new user if needed
     if (isNewUser) {
       // Check registration restrictions
-      const config = getRegistrationConfig();
-      const validationError = validateEmailForRegistration(email, false, config);
+      const refusal = await registrationRefusal(email);
 
-      if (validationError) {
-        return errorResponse(validationError, 403, "REGISTRATION_BLOCKED");
+      if (refusal) {
+        return refusal.status === 403
+          ? errorResponse(refusal.message, 403, "REGISTRATION_BLOCKED")
+          : errorResponse(refusal.message, 503, "SERVICE_UNAVAILABLE", undefined, true);
       }
 
       // Create the user

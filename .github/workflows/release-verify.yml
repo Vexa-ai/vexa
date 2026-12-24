@@ -66,10 +66,10 @@ jobs:
       # Exit 1 is a breach; anything else that is not 0 is "no verdict" and takes nothing back.
       - id: gates
         run: |
-          witness=0; node shared/checks/release-witness-gate.mjs >> "$GITHUB_STEP_SUMMARY" 2>&1 || witness=$?
+          witness=0; node shared/checks/release/release-witness-gate.mjs >> "$GITHUB_STEP_SUMMARY" 2>&1 || witness=$?
           checks=0
           if SHA="$(git rev-parse --verify "refs/tags/$RELEASE_VERSION^{commit}")"; then
-            node shared/checks/release-checks-gate.mjs --sha "$SHA" --tag "$RELEASE_VERSION" >> "$GITHUB_STEP_SUMMARY" 2>&1 || checks=$?
+            node shared/checks/release/release-checks-gate.mjs --sha "$SHA" --tag "$RELEASE_VERSION" >> "$GITHUB_STEP_SUMMARY" 2>&1 || checks=$?
           else checks=3; fi
           { echo "witness=$witness"; echo "checks=$checks"; } | tee -a "$GITHUB_OUTPUT"
       - name: Back to draft on a breach

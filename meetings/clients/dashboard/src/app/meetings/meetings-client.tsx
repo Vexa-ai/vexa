@@ -24,8 +24,6 @@ import { getWebappUrl } from "@/lib/docs/webapp-url";
 import { Input } from "@/components/ui/input";
 import { cn, parseUTCTimestamp } from "@/lib/utils";
 import { usePendingMeeting } from "@/hooks/use-pending-meeting";
-import { toast } from "sonner";
-import { withBasePath } from "@/lib/base-path";
 import type { InitialMeetingsPage } from "@/lib/meeting-list";
 
 function PlatformIcon({ platform }: { platform: string }) {
@@ -100,7 +98,6 @@ interface MeetingsClientProps {
 
 export default function MeetingsClient({ initialPage }: MeetingsClientProps) {
   usePendingMeeting();
-  const router = useRouter();
   const {
     meetings,
     isLoadingMeetings,
@@ -117,7 +114,6 @@ export default function MeetingsClient({ initialPage }: MeetingsClientProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [platformFilter, setPlatformFilter] = useState<Platform | "all">("all");
   const [statusFilter, setStatusFilter] = useState<MeetingStatus | "all">("all");
-  const [isCreatingBrowser, setIsCreatingBrowser] = useState(false);
   const [isUsingInitialPage, setIsUsingInitialPage] = useState(
     initialPage.state !== "fallback",
   );
@@ -135,37 +131,6 @@ export default function MeetingsClient({ initialPage }: MeetingsClientProps) {
       exclude_planned: true,
     });
   }, [fetchMeetings]);
-
-  async function handleStartBrowserSession() {
-    setIsCreatingBrowser(true);
-    try {
-      const body: Record<string, string> = { mode: "browser_session" };
-      // Read git workspace config from localStorage
-      try {
-        const git = JSON.parse(localStorage.getItem("vexa-browser-git") || "{}");
-        if (git.repo && git.token) {
-          body.workspaceGitRepo = git.repo;
-          body.workspaceGitToken = git.token;
-          body.workspaceGitBranch = git.branch || "main";
-        }
-      } catch {}
-      const response = await fetch(withBasePath("/api/vexa/bots"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      if (!response.ok) {
-        const err = await response.json().catch(() => ({ detail: "Failed" }));
-        throw new Error(err.detail || "Failed to create session");
-      }
-      const meeting = await response.json();
-      // Navigate to the session
-      setTimeout(() => router.push(`/meetings/${meeting.id}`), 2000);
-    } catch (error) {
-      toast.error((error as Error).message);
-      setIsCreatingBrowser(false);
-    }
-  }
 
   // Render the server-loaded first page immediately. Only a failed preload
   // uses the existing client request path.

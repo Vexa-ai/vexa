@@ -5,7 +5,6 @@ most meeting bots (a preferred pod affinity), and ``RUNTIME_K8S_BOT_DRAIN_WEIGHT
 nodes without the draining label (a preferred node affinity). These tests hold that:
 
 * with neither set, every Pod is byte-identical to a runtime without them;
-* agent workers never get either term, whatever is set;
 * a join retry keeps its avoid-nodes term and the drain term, but gets no packing term;
 * a test-room Pod packs only by its own setting;
 * every term is preferred, never required, and a malformed value stops the boot by name.
@@ -18,12 +17,12 @@ import os
 import pytest
 
 from k8s_fake import FakeApi
-from runtime_kernel import Runtime
-from runtime_kernel.k8s_backend import K8sBackend
-from runtime_kernel.models import WorkloadSpec
-from runtime_kernel.pod_scheduling import BotPlacement, bot_placement_from_env
-from runtime_kernel.profiles import default_registry
-from runtime_kernel.workload_env import StoreConfig
+from vexa_runtime import Runtime
+from vexa_runtime.backends.k8s.backend import K8sBackend
+from vexa_runtime.spec.shapes import WorkloadSpec
+from vexa_runtime.backends.k8s.placement import BotPlacement, bot_placement_from_env
+from vexa_runtime.profiles.deployment import default_registry
+from vexa_runtime.spec.env import StoreConfig
 
 BOT_ENV = {"RUNTIME_K8S_BOT_PACKING_WEIGHT": "100", "RUNTIME_K8S_BOT_DRAIN_WEIGHT": "50"}
 PACK_TERM = {"weight": 100, "podAffinityTerm": {"labelSelector": {"matchLabels": {"vexa.role": "bot"}},
@@ -38,7 +37,6 @@ SPAWNS = [  # (profile, resourceClass, avoidNodes)
     ("meeting-bot", "google_meet", ["lke-test-node-1"]),
     ("meeting-bot", "test_room_zoom", None),
     ("meeting-bot-signed-in", "teams", None),
-    ("agent", None, None),
 ]
 
 
@@ -49,7 +47,6 @@ def _clean(monkeypatch):
             monkeypatch.delenv(key)
     monkeypatch.setenv("BROWSER_IMAGE", "bot:test")
     monkeypatch.setenv("SIGNED_IN_BROWSER_IMAGE", "bot-signed-in:test")
-    monkeypatch.setenv("AGENT_IMAGE", "vexaai/vexa-agent-api:test")
     monkeypatch.setenv("RUNTIME_BOT_CPU", "1")
     monkeypatch.setenv("RUNTIME_BOT_MEMORY_MB", "2560")
 
@@ -92,11 +89,6 @@ def test_a_bot_packs_and_avoids_draining_nodes(monkeypatch, profile, platform):
         "nodeAffinity": {"preferredDuringSchedulingIgnoredDuringExecution": [DRAIN_TERM]},
         "podAffinity": {"preferredDuringSchedulingIgnoredDuringExecution": [PACK_TERM]}}
     assert "requiredDuringScheduling" not in json.dumps(affinity)
-
-
-def test_an_agent_worker_gets_neither_term(monkeypatch):
-    _set(monkeypatch, BOT_ENV)
-    assert "affinity" not in _spawn(monkeypatch, "agent")["spec"]
 
 
 def test_a_retry_keeps_avoid_and_drain_but_does_not_pack(monkeypatch):

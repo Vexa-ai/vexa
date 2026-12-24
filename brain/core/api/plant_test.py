@@ -1,6 +1,6 @@
 """core/api/plant_test.py plant|check <state.json> · old-style data written through the API of the previous schema step (an independent run:
 F1 filings that outlived a revocation, F4 a Group filed, F5 look-alike sources, F3 a consent by an editor), checked after the
-migration to step 17 (shared/deploy/plantproof.sh runs both sides). BRAIN_API and BRAIN_SIGNER_KEY as for the other API tests."""
+migration to step 17 (shared/deploy/proofs/plantproof.sh runs both sides). BRAIN_API and BRAIN_SIGNER_KEY as for the other API tests."""
 import json, os, sys, uuid
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from client import call, token

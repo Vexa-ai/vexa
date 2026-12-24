@@ -10,7 +10,7 @@
     ".": "./src/index.cjs"
   },
   "scripts": {
-    "test": "node --test src/index.test.cjs",
+    "test": "node ../../scripts/run-tests.mjs src",
     "check:isolation": "node scripts/check-isolation.js"
   }
 }

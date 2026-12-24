@@ -71,7 +71,7 @@ if __name__ == "__main__":
     w.mk(BOSS, "INSERT INTO node (id, body) SELECT x, 'account' FROM unnest(%s::uuid[]) x", ([A1, A2, A3, NOLIM, HOT] + MANY,))
     w.must(BOSS, "INSERT INTO link (src, dst, kind) SELECT %s, x, 3 FROM unnest(%s::uuid[]) x", (GRP, [A1, A2, A3, NOLIM, HOT] + MANY))
     use = lambda caller, n, a: w.run(caller, USE, dict(n=n, a=a))
-    setlim = lambda n, l: w.run_owner(P, LIMIT, dict(n=n, l=l))   # SETUP: a limit is the operator's since step 15 (R4); here the owner sets it
+    setlim = lambda n, l: w.run_owner(P, LIMIT, dict(n=n, l=l))   # SETUP: a limit is the operator's since step 15; here the owner sets it
     facts = lambda n: su.execute("SELECT coalesce(sum((body->>'use')::bigint), 0), count(*) FROM fact WHERE node = %s AND body ? 'use'", (n,)).fetchone()
     meter = lambda n: su.execute("SELECT used, lim FROM meter WHERE node = %s AND key = 'bot'", (n,)).fetchone()
 
@@ -112,7 +112,7 @@ if __name__ == "__main__":
     setlim(A1, 20001)
     C.add("raising the limit by 1 lets exactly one more through", len(use(P, A1, 1)) == 1 and meter(A1) == (20001, 20001))
     C.refused("...and the next is refused", lambda: use(P, A1, 1), "over limit")
-    C.refused("a release (use -1) by a holder who is not the operator is refused since step 15 (R4)", lambda: use(P, A1, -1), "operator group only")
+    C.refused("a release (use -1) by a holder who is not the operator is refused since step 15", lambda: use(P, A1, -1), "operator group only")
     C.add("a release by the operator (here the owner) lowers usage", len(w.run_owner(P, USE, dict(n=A1, a=-1))) == 1 and meter(A1)[0] == 20000)
     try: use(P, A1, 5); st = None
     except psycopg.Error as e: st = e.sqlstate
@@ -120,7 +120,7 @@ if __name__ == "__main__":
 
     # ---------- time (numbers only; no line)
     setlim(HOT, 10**12)
-    w.run_owner(P, "INSERT INTO fact (node, body, source) SELECT x, '{\"meter\":\"bot\",\"limit\":1000000000000}', 'meter' FROM unnest(%s::uuid[]) x", (MANY,))   # SETUP: limits are the operator's (R4)
+    w.run_owner(P, "INSERT INTO fact (node, body, source) SELECT x, '{\"meter\":\"bot\",\"limit\":1000000000000}', 'meter' FROM unnest(%s::uuid[]) x", (MANY,))   # SETUP: limits are the operator's
     def shape(accts, conc, seconds=4):
         lat, secs = fan("timed", (accts, seconds), P, conc)
         return dict(callers=conc, seconds=seconds, calls=len(lat), ops_per_s=round(len(lat) / secs), p50=round(pct(lat, .5), 3), p95=round(pct(lat, .95), 3), max=round(max(lat) * 1000, 1))

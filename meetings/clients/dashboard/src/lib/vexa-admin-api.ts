@@ -262,6 +262,15 @@ export async function createUser(data: {
   });
 }
 
+/**
+ * May this address get an account by signing in? admin-api decides by its sign-in list; `list_set` says whether one is set.
+ */
+export async function askSigninAdmission(
+  email: string
+): Promise<ApiResult<{ admitted: boolean; list_set: boolean }>> {
+  return adminRequest("/admin/signin-admission", { method: "POST", body: JSON.stringify({ email }) });
+}
+
 /** The name of the key a sign-in puts in the browser's cookie. */
 export const LOGIN_KEY_NAME = "dashboard-login";
 

@@ -12,7 +12,6 @@ retry/backoff policy and an idempotency key. Derived from 0.11 `runtime-api`'s r
 Served by the runtime at `POST /schedule`, `GET /schedule` and `DELETE /schedule/{job_id}`, each behind
 the runtime caller credential (`Authorization: Bearer <RUNTIME_API_TOKEN>`, runtime.v1
 `CallerCredential`); errors are runtime.v1 `Error`. The runtime treats a job's `request` as opaque: the
-headers a target requires (agent-api's `X-Vexa-Dispatch-Signature` on a routine's `/invocations`) are
-the scheduling caller's to put there.
+headers a target requires are the scheduling caller's to put there.
 
-Sealed in `shared/checks/seals/contracts.seal.json` (gate:contract-version).
+Sealed in `meetings/shared/checks/seals/contracts.json` (gate:contract-version).

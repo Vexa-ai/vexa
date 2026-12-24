@@ -215,7 +215,8 @@ async function proxyRequest(
       });
     }
 
-    if (contentType.includes("audio") || contentType.includes("video") || contentType.includes("octet-stream")) {
+    // Bytes, not text: media, and the pictures and fonts of the sign-in browser's view.
+    if (/^(image|font)\//.test(contentType) || contentType.includes("audio") || contentType.includes("video") || contentType.includes("octet-stream")) {
       const mediaHeaders = new Headers({ "Cache-Control": "no-store" });
       for (const header of [
         "content-type",

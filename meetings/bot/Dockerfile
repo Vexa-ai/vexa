@@ -24,7 +24,7 @@
 
 # ------------------------------------------------------------------------------
 # The Ed25519 keys this image accepts a hot bundle signed by, and where it may fetch one from
-# (src/signed-bundle.ts). The repository's file is empty: such an image runs only its own code.
+# (src/hot/signed-bundle.ts). The repository's file is empty: such an image runs only its own code.
 # A deployment brings its own without touching the tree:
 #   docker build --build-context hotkeys=<dir holding keys.json> …
 # ------------------------------------------------------------------------------
@@ -59,7 +59,6 @@ COPY pnpm-workspace.yaml pnpm-lock.yaml package.json tsconfig.base.json turbo.js
 # deps all live under meetings/bot/modules/*). The browser, dashboard and
 # Python clients are intentionally
 # NOT copied: the bot depends on none of them.
-COPY core ./core
 COPY brain ./brain
 COPY meetings/bot ./meetings/bot
 COPY meetings/clients/mcp ./meetings/clients/mcp
@@ -76,7 +75,7 @@ COPY meetings/transcription ./meetings/transcription
 
 # Install the whole workspace from pnpm-lock.yaml as it is (--frozen-lockfile): the bot carries native
 # modules, and the image runs exactly the versions the lockfile pins. A stale lockfile fails the build;
-# refresh it with `pnpm install` at the repo root and commit it (shared/checks/image-lockfile.test.mjs).
+# refresh it with `pnpm install` at the repo root and commit it (shared/checks/release/tests/image-lockfile.test.mjs).
 # allowBuilds in pnpm-workspace.yaml lets esbuild/onnxruntime-node/sharp/protobufjs
 # run their native postinstall; the playwright postinstall no-ops (SKIP flag above).
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
@@ -86,7 +85,7 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
 # (gate:isolation — they are a BROWSER bundle, not a Node import), so the
 # `@vexa/bot...` selector below does NOT pull them. The bot's own `build` script
 # runs build-browser-utils.mjs, which esbuild-bundles these bricks' dist into
-# window.VexaBrowserUtils (the global capture-bridge.ts injects via addInitScript) —
+# window.VexaBrowserUtils (the global capture/bridge.ts injects via addInitScript) —
 # so their dist/ must already exist when the bot build runs.
 RUN pnpm --filter "@vexa/capture-codec" --filter "@vexa/gmeet-capture" --filter "@vexa/mixed-capture-core" --filter "@vexa/record-chunker" --filter "@vexa/jitsi-capture" --filter "@vexa/telemost-capture" --filter "@vexa/teams-capture" --filter "@vexa/zoom-capture" run build
 
@@ -106,7 +105,7 @@ RUN test -f /build/meetings/bot/dist/index.js \
 # into an image-resident HF cache so the Zoom/Teams lane loads it OFFLINE at
 # runtime — no HuggingFace download stall mid-meeting (prep for O6). The builder
 # has network, so this downloads + caches into /opt/hf-cache; the runtime stage
-# copies that dir and points VEXA_HF_CACHE at it (chunked-transcriber.ts reads it).
+# copies that dir and points VEXA_HF_CACHE at it (mixed-pipeline transcriber/settings.ts reads it).
 ENV VEXA_HF_CACHE=/opt/hf-cache
 # The script self-resolves @huggingface/transformers via the mixed-pipeline
 # package (the bot doesn't list it as a direct dep — it's transitive), so CWD
@@ -121,7 +120,7 @@ FROM vexa/meet-join-env:dev AS runtime
 
 # The bot's OWN runtime deps NOT in the meet-join env: PulseAudio (the speak/TTS
 # + capture audio chain), fluxbox (a WM for the X11 session), and the aws CLI —
-# the authenticated-bot session store (@vexa/remote-browser session-store.ts)
+# the authenticated-bot session store (@vexa/remote-browser session/profile.ts)
 # shells out to `aws s3` to restore the signed-in profile before launch and write
 # it back on clean teardown; without the binary every authenticated spawn fails
 # at session-restore. The Playwright + humanized-X11 stack (xvfb·xdotool·xclip·
@@ -146,7 +145,6 @@ RUN --mount=type=bind,source=meetings/shared/deploy/aws-cli,target=/mnt/aws-cli 
        pulseaudio \
        ffmpeg \
        fluxbox \
-       socat \
        ca-certificates \
        curl \
        unzip \
@@ -187,7 +185,7 @@ WORKDIR /app
 COPY --from=builder /build /app
 COPY --from=hotkeys /keys.json /app/meetings/bot/hot/keys.json
 
-# The page-side capture bundle, at the EXACT path capture-bridge.ts injects via
+# The page-side capture bundle, at the EXACT path capture/bridge.ts injects via
 # addInitScript: BROWSER_UTILS_PATH = '/app/browser-utils.global.js'. It is already
 # in the tree above (meetings/bot/dist/), but the bot resolves it from
 # /app, so place it there explicitly so window.VexaBrowserUtils is present on every
@@ -202,12 +200,15 @@ ENV VEXA_HF_CACHE=/opt/hf-cache
 # License hygiene: the baked weights are onnx-community/pyannote-segmentation-3.0
 # (MIT). MIT requires the copyright + permission notice travel with the software,
 # so ship it next to the cache. Recorded in repo shared/docs/licenses/THIRD_PARTY_LICENSES.md + the
-# per-release SPDX SBOM (shared/checks/sbom.mjs); model weights sit outside gate:licenses.
+# per-release SPDX SBOM (shared/checks/release/sbom.mjs); model weights sit outside gate:licenses.
 COPY shared/docs/licenses/onnx-community-pyannote-segmentation-3.0.LICENSE.txt /opt/hf-cache/LICENSE.pyannote-segmentation-3.0
 
 # Entrypoint: bring up Xvfb + PulseAudio (the env the browser/capture/speak path
 # expects), then run the worker. Boot → validate config → launch browser → join.
 COPY meetings/bot/entrypoint.sh /app/entrypoint.sh
+# Where the host lets no sandbox start, Chromium runs with --no-sandbox and shows a warning bar over the
+# meeting page, which a screen recording keeps. This managed policy turns the bar off and nothing else.
+COPY meetings/bot/browser-policy.json /etc/chromium/policies/managed/vexa.json
 RUN chmod +x /app/entrypoint.sh
 
 # A WRITABLE HOME, because the UID is not ours to choose. Under OpenShift's `restricted-v2`

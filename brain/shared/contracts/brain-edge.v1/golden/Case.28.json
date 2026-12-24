@@ -1,1 +1,1 @@
-{"method": "GET", "target": "http://brain.vexa.ai/ops/counters", "expect": "edge-404", "why": "absolute-form, a refused path"}
+{"method": "GET", "target": "http://brain.example.com/ops/counters", "expect": "edge-404", "why": "absolute-form, a refused path"}

@@ -11,7 +11,7 @@
   "files": ["dist"],
   "scripts": {
     "build": "tsc",
-    "test": "tsx src/chunker.smoke.test.ts && tsx src/init-segment.smoke.test.ts && tsx src/late-stream.smoke.test.ts && tsx src/mirrored-track.smoke.test.ts && tsx src/restart.smoke.test.ts",
+    "test": "node ../../scripts/run-tests.mjs src",
     "check:isolation": "node scripts/check-isolation.js"
   },
   "dependencies": {},

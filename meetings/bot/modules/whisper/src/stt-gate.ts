@@ -30,7 +30,7 @@ export interface SttGateConfig {
  * overload answer (429, 503, a 5xx relaying an upstream 429) it pauses ALL submissions — for the
  * Retry-After the STT gave, else a jittered exponential backoff — instead of each request retrying on
  * its own schedule. After `breakerThreshold` consecutive overloads the breaker opens: once the pause
- * ends a single probe goes out, and the rest follow only when it succeeds. Held requests leave in the
+ * ends a single probe goes out, and the rest follow only when the STT serves it or refuses just its form. Held requests leave in the
  * order they arrived, so no window is lost or reordered while it waits.
  */
 export class SttGate implements SttPressure {
@@ -73,19 +73,22 @@ export class SttGate implements SttPressure {
     return { inFlight: this.inFlight, queued: this.queue.length, maxInFlight: this.peak, overloads: this.overloads, breakerOpen: this.open };
   }
 
-  /** Wait for a slot; resolves with the release function the caller must call once its request ends. */
-  acquire(): Promise<() => void> {
+  /** Wait for a slot; resolves with the release function the caller must call once its request ends. It says whether
+   *  the request was the probe: every request waits until a probe's end is reported by one of the calls below. */
+  acquire(): Promise<() => boolean> {
     return new Promise((resolve) => {
       let released = false;
       const grant = () => {
         this.inFlight++;
         this.peak = Math.max(this.peak, this.inFlight);
-        if (this.open) this.probing = true;
+        const probe = this.open;
+        if (probe) this.probing = true;
         resolve(() => {
-          if (released) return;
+          if (released) return probe;
           released = true;
           this.inFlight--;
           this.pump();
+          return probe;
         });
       };
       if (this.queue.length === 0 && this.canGrant()) { grant(); return; }

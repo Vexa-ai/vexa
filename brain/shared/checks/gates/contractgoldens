@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""shared/checks/gates/contractgoldens [ROOT] · every golden of a data contract (<name>.vN/golden/{accept,refuse}-*.json under
+shared/contracts) is checked against the schema it names: an accept golden must validate, a refuse golden must not. The
+goldens of api.v1 (shared/checks/gates/seal), brain-edge.v1 and credential-broker.v1 (their own validate) carry no verdict and are skipped here. Exit 1 names every golden that is wrong."""
+import contextlib, datetime, glob, inspect, json, os, sys, types, uuid
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import livepkgs   # the live packages compiled (PKG_PACKAGES), never the dev stand's seed tree
+
+from jsonschema import Draft202012Validator
+
+CONTRACTS = (("shared", "contracts"),)   # the core's, the edge's and the broker's; the image carries the core's alone
+
+
+def check(root):
+    bad, n = [], 0
+    for d in [d for c in CONTRACTS for d in sorted(glob.glob(os.path.join(root, *c, "*.v*")))]:
+        for g in sorted(glob.glob(os.path.join(d, "golden", "*.json"))):
+            doc = json.load(open(g))
+            if "verdict" not in doc: continue
+            n += 1
+            f, _, ref = doc["schema"].partition("#")
+            full = json.load(open(os.path.join(d, f)))
+            Draft202012Validator.check_schema(full)
+            schema = dict(full, **{"$ref": "#" + ref}) if ref else full
+            errs = list(Draft202012Validator(schema).iter_errors(doc["value"]))
+            rel = os.path.relpath(g, root)
+            if doc["verdict"] == "accept" and errs:
+                bad.append("%s: should be accepted, refused: %s" % (rel, errs[0].message[:200]))
+            elif doc["verdict"] == "refuse" and not errs:
+                bad.append("%s: should be refused, accepted" % rel)
+            elif doc["verdict"] not in ("accept", "refuse"):
+                bad.append("%s: verdict must be accept or refuse" % rel)
+    return n, bad
+
+
+# C14 (census row 40): the checker the worker runs agrees with the schema on every whole automation and mapping
+def split(root):
+    sys.path.insert(0, os.path.join(root, "core", "api"))
+    import automations
+    pairs = (("automation.v1", "automation.schema.json", automations.check_automation, "Automation"),
+             ("mapping.v1", "mapping.schema.json", automations.check_mapping, "Mapping"))
+    bad, n = [], 0
+    for d, f, checker, kind in pairs:
+        v = Draft202012Validator(json.load(open(os.path.join(root, "shared", "contracts", d, f))))
+        bodies = [(g, json.load(open(g))) for g in glob.glob(os.path.join(root, "shared", "contracts", d, "golden", "*.json"))]
+        bodies = [(g, x["value"]) for g, x in bodies if x.get("schema") == f + "#"]          # whole bodies only
+        bodies += livepkgs.of_kind(root, kind)
+        for p, x in bodies:
+            n += 1
+            s_ok, c_ok = not list(v.iter_errors(x)), not checker(x)
+            if s_ok != c_ok: bad.append("%s: schema %s, checker %s" % (p if p.startswith("packages/") else os.path.relpath(p, root), s_ok, c_ok))
+    return n, bad
+
+
+# toolstep.v1: core/api/toolsession.py tool_step_problems is the schema in code; both judge every golden step and every step of
+# every Tool the live packages compile, and must agree on each
+def tool_steps(root):
+    sys.path.insert(0, os.path.join(root, "core", "api"))
+    import toolsession
+    d = os.path.join(root, "shared", "contracts", "toolstep.v1")
+    v = Draft202012Validator(dict(json.load(open(os.path.join(d, "toolstep.schema.json"))), **{"$ref": "#/$defs/step"}))
+    steps = [(g, json.load(open(g))["value"]) for g in sorted(glob.glob(os.path.join(d, "golden", "*.json")))]
+    steps += [(p, step) for p, x in livepkgs.of_kind(root, "Tool") for step in (x.get("calls") if isinstance(x.get("calls"), list) else [])]
+    bad = []
+    for p, step in steps:
+        s_ok, c_ok = not list(v.iter_errors(step)), not toolsession.tool_step_problems([step])
+        if s_ok != c_ok: bad.append("%s: step %s: schema %s, toolsession %s" % (p if p.startswith("packages/") else os.path.relpath(p, root), json.dumps(step)[:120], s_ok, c_ok))
+    return len(steps), bad
+
+
+# worker.v1: core/api/flow.py mark, window and top take the arguments the schema names, and turn database rows into the answers it states:
+# each accept golden's answer, handed to flow.py as the rows of a stand-in connection, must come back as it stands
+def stream_calls(root):
+    sys.path.insert(0, os.path.join(root, "core", "api"))
+    import flow
+    d = os.path.join(root, "shared", "contracts", "worker.v1")
+    defs = json.load(open(os.path.join(d, "worker.schema.json")))["$defs"]
+    at = datetime.datetime.fromisoformat
+    rows = {"mark": lambda v: [(v[0], at(v[1]))], "top": lambda v: [(v[0], at(v[1]), v[2])],
+            "window": lambda v: [(e["id"], uuid.UUID(e["node"]), e["body"], e["source"], uuid.UUID(e["by"]), at(e["at"])) for e in v]}
+    bad, n = [], 0
+    for call in rows:
+        n += 1
+        takes, names = list(inspect.signature(getattr(flow, call)).parameters), defs[call + "_call"]
+        if takes != list(names["properties"]) or takes != names["required"]: bad.append("worker.v1 %s_call: flow.%s takes %s" % (call, call, ", ".join(takes)))
+    for g in sorted(glob.glob(os.path.join(d, "golden", "accept-*.json"))):
+        doc = json.load(open(g)); call, _, side = doc["schema"].rsplit("/", 1)[1].partition("_")
+        if side != "answer": continue
+        n += 1
+        rs = rows[call](doc["value"])
+        cn = types.SimpleNamespace(execute=lambda sql, args=(), rs=rs: types.SimpleNamespace(fetchone=lambda: rs[0], fetchall=lambda: rs))
+        flow.S = types.SimpleNamespace(tx=lambda caller, cn=cn: contextlib.nullcontext(cn))
+        got = json.loads(json.dumps(getattr(flow, call)(*[None] * len(defs[call + "_call"]["required"]))))
+        if got != doc["value"]: bad.append("%s: flow.%s answers %s" % (os.path.relpath(g, root), call, json.dumps(got)[:200]))
+    return n, bad
+
+
+# and the link names: the compiled LinkKinds record names each code the way every Kind/2 the live packages compile names it
+def link_names(root):
+    lk = livepkgs.of_kind(root, "LinkKinds")
+    if not lk: return 0, []                            # no live packages in this tree (the image)
+    names = lk[0][1]["names"]
+    bad, n = [], 0
+    for p, x in livepkgs.of_kind(root, "Kind"):
+        if x.get("shape") != "Kind/2": continue
+        for code, l in sorted((x.get("links") or {}).items()):
+            n += 1
+            if names.get(code) != l.get("name"):
+                bad.append("%s: link %s is named %r here, %r in %s" % (p, code, l.get("name"), names.get(code), lk[0][0]))
+    return n, bad
+
+
+if __name__ == "__main__":
+    root, red = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."), 0
+    for p, why in livepkgs.compiled(root)[1]: print("  FINDING %s does not compile alone: %s" % (p, why))
+    for what, run in (("contract goldens", check), ("checker and schema splits", split), ("tool steps: toolsession and schema", tool_steps), ("stream calls: flow and schema", stream_calls), ("link names", link_names)):
+        n, bad = run(root)
+        for b in bad: print("  RED " + b)
+        print("%s: %d checked, %d wrong" % (what, n, len(bad)))
+        red += len(bad)
+    sys.exit(1 if red else 0)

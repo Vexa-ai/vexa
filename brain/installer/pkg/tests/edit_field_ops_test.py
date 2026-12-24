@@ -3,7 +3,7 @@ written as a dict literal over field(...) and arg.x and passes through set and e
 compiles to the edit's first patch entry {check, say}. The compiled step is one the core accepts (toolsession.tool_step_problems),
 and the tool is held until the live core runs computed values (tools.held, COMPUTED).
 
-    PKG_PACKAGES=<packages> python3 pkg/tests/edit_field_ops_test.py
+    PKG_PACKAGES=<packages> python3 installer/pkg/tests/edit_field_ops_test.py
 """
 import json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)

@@ -1,6 +1,6 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
- "$id": "urn:vexa-brain:contract:broker.v1",
+ "$id": "urn:brain:contract:broker.v1",
  "title": "broker.v1 · the only way out of the brain and the only way in from outside",
  "description": "Between brain-api (the core and its worker) and brain-broker. Out: a request the core signs; back: an answer. In: an outside event (a webhook) the broker writes as a fact. A grant says which automation may act for which person on which connection. The broker holds every outside credential; the core never sends a URL or a secret; nobody holds a cookie or a browser session.",
  "$defs": {

@@ -2,19 +2,19 @@
   "why": "every tool states which credential its door reads; there is no default",
   "manifest": {
     "contract": "mcp.tools.v1",
-    "domain": "agent",
+    "domain": "meetings",
     "source": "oss",
     "depends_on": [
       "identity"
     ],
-    "base_url_env": "AGENT_API_URL",
+    "base_url_env": "MEETING_API_URL",
     "tools": [
       {
         "name": "t",
         "identity": "user",
         "requires": [
           "identity",
-          "agent"
+          "meetings"
         ],
         "route": {
           "method": "GET",

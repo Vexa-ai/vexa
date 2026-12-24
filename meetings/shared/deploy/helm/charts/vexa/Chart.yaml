@@ -1,6 +1,6 @@
 apiVersion: v2
 name: vexa
-description: Vexa — self-hostable real-time meeting transcription + agent control plane
+description: Vexa — self-hostable real-time meeting transcription
 type: application
 # Chart version (SemVer) and appVersion, the image tag the chart deploys. Both are the repository's VERSION,
 # written by `node shared/checks/release/version.mjs set`.
@@ -13,6 +13,5 @@ keywords:
   - vexa
   - meeting-bot
   - transcription
-  - agent
 maintainers:
   - name: Vexa community

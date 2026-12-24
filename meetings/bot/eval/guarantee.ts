@@ -20,7 +20,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createBotPipeline } from '../src/pipeline.js';
+import { createBotPipeline } from '../src/transcription/bot-pipeline.js';
 import { TranscriptionClient } from '@vexa/transcribe-whisper';
 
 const arg = (k: string, d?: string) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };

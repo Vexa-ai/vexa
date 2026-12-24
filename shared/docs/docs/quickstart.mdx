@@ -1,6 +1,6 @@
 ---
 title: "Quickstart"
-description: "From zero to your first transcript and your first agent — hosted in one API call, or self-hosted in about five minutes."
+description: "From zero to your first transcript — hosted in one API call, or self-hosted in about five minutes."
 ---
 
 ## Just want a bot in a meeting?
@@ -17,13 +17,12 @@ curl -X POST "https://api.cloud.vexa.ai/bots" \
 `native_meeting_id` is the id inside the join URL — `abc-defg-hij` in
 `https://meet.google.com/abc-defg-hij`. More calls: [Send a bot](/how-to/send-a-bot).
 
-The rest of this page self-hosts the whole stack, which is how you get the agent plane as well.
+The rest of this page self-hosts the whole stack.
 
 ---
 
-This walkthrough takes you from a clean machine to **two first wins**: a bot capturing a live
-meeting transcript, and an agent answering from your workspace. You'll self-host the whole stack
-with one command.
+This walkthrough takes you from a clean machine to a bot capturing a live meeting transcript. You'll
+self-host the whole stack with one command.
 
 ## Prerequisites
 
@@ -67,13 +66,12 @@ make all          # full Docker Compose stack — pulls the published images (bo
 <Note>
 `make all` seeds `.env` from `.env.example` on first run and mints a self-host API key for you
 (via `meetings/shared/deploy/compose/bin/provision-token`). **The seeded `.env` ships with every credential empty**
-— `make all` prints a warning box (and ⚠ lines in the banner) until you fill them: the STT pair for
-win 1 (transcripts), one model credential for win 2 (agent chat) — either in `.env` or under
-**Settings → Models** in the Terminal. To mint additional scoped keys yourself, see
+— `make all` prints a warning box (and ⚠ lines in the banner) until you fill in the STT pair, which
+transcripts need, in `.env`. To mint additional scoped keys yourself, see
 [Authentication](/authentication).
 </Note>
 
-## 2. First win — capture a meeting (UI)
+## 2. Capture a meeting (UI)
 
 <Steps>
   <Step title="Open the dashboard">
@@ -111,21 +109,7 @@ curl -H "X-API-Key: $API_KEY" \
 Full surface — translation, WebSocket streaming, recordings, stopping the bot — in the
 [Meetings API](/api/meetings).
 
-## 3. Second win — ask your workspace a question
-
-Every captured meeting compiles into your **workspace** — a Markdown knowledge base an agent reads
-and writes like a developer in a repo. Chat with it:
-
-```bash
-curl -N -X POST "$API_BASE/agent/chat" \
-  -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
-  -d '{"prompt":"What did we decide in my last meeting?"}'
-```
-
-The response streams back as Server-Sent Events — `message-delta` frames carry the reply, `commit`
-frames mark anything the agent recorded. See the [Agent API](/api/agent).
-
-## 4. Third win — connect your calendar
+## 3. Connect your calendar
 
 Stop pasting links: give Vexa your calendar's **secret ICS address** (Google Calendar → Settings →
 your calendar → *Integrate calendar* → **Secret address in iCal format**, the `…/private-…/basic.ics`
@@ -148,13 +132,13 @@ cycle. Full walkthrough: [Calendar sync](/how-to/calendar-sync). Complete endpoi
 
 <CardGroup cols={2}>
   <Card title="Plan and share a meeting" icon="calendar-check" href="/how-to/plan-a-meeting">
-    Prepare a shared knowledge space and invite the people you're meeting.
+    Plan it ahead, invite the people you're meeting, and the bot joins at start.
   </Card>
-  <Card title="Get a report after every meeting" icon="file-lines" href="/how-to/post-meeting-report">
-    A routine that writes notes, decisions, and follow-ups when a call ends.
+  <Card title="React when a meeting ends" icon="bolt" href="/webhooks">
+    Signed webhooks for every status change, sent to your URL.
   </Card>
-  <Card title="Brief me every morning" icon="sun" href="/how-to/daily-brief">
-    An unattended agent on a cron schedule.
+  <Card title="Connect your agent" icon="plug" href="/vexa-mcp">
+    The meeting tools over MCP, with the key you already have.
   </Card>
   <Card title="Authentication" icon="key" href="/authentication">
     Mint, scope, and rotate API keys for the full stack.

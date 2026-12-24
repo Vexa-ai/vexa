@@ -11,7 +11,7 @@ function isSecureRequest(): boolean {
          process.env.DASHBOARD_URL?.startsWith("https://") ||
          false;
 }
-import { getRegistrationConfig, validateEmailForRegistration } from "@/lib/registration";
+import { registrationRefusal } from "@/lib/registration";
 
 // Check if Google OAuth is enabled
 const isGoogleAuthEnabled = () => {
@@ -121,11 +121,10 @@ export const authOptions: NextAuthOptions = {
             vexaUser = findResult.data;
           } else if (findResult.error?.code === "NOT_FOUND") {
             // Check registration restrictions
-            const config = getRegistrationConfig();
-            const validationError = validateEmailForRegistration(user.email, false, config);
+            const refusal = await registrationRefusal(user.email);
 
-            if (validationError) {
-              console.error(`[NextAuth] Registration blocked for ${user.email}: ${validationError}`);
+            if (refusal) {
+              console.error(`[NextAuth] Registration blocked for ${user.email}: ${refusal.message}`);
               return false; // Prevent sign-in
             }
 
@@ -210,7 +209,7 @@ export const authOptions: NextAuthOptions = {
   session: {
     strategy: "jwt",
   },
-  secret: process.env.NEXTAUTH_SECRET || process.env.VEXA_ADMIN_API_KEY,
+  secret: process.env.NEXTAUTH_SECRET,
 };
 
 const handler = NextAuth(authOptions);

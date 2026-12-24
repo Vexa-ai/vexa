@@ -60,7 +60,7 @@
           "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$" },
           "uniqueItems": true,
           "minItems": 1,
-          "description": "The carriers this service hands over this edge (required for class=publish-edge; each must be registered in core/flows/contracts/flows.v1/carriers.json, owned by THIS service's domain — gate:config-contract checks both). A PUBLISH EDGE IS NOT A DEPENDENCY, and this field is where the difference is written down: a dependency is a call whose answer the caller needs, a publish is a fact handed over best-effort and swallowed. Without the distinction the only declaration available for a publish target is one of the classes meaning `this service needs this value`, so the sanctioned way for two domains to couple would fail the very gate that exists to keep them apart, and the only way to satisfy it would be to stop telling anyone anything."
+          "description": "The carriers this service hands over this edge (required for class=publish-edge; each must be registered in meetings/shared/contracts/flows.v1/carriers.json, owned by THIS service's domain — gate:config-contract checks both). A PUBLISH EDGE IS NOT A DEPENDENCY, and this field is where the difference is written down: a dependency is a call whose answer the caller needs, a publish is a fact handed over best-effort and swallowed. Without the distinction the only declaration available for a publish target is one of the classes meaning `this service needs this value`, so the sanctioned way for two domains to couple would fail the very gate that exists to keep them apart, and the only way to satisfy it would be to stop telling anyone anything."
         },
         "secret": {
           "type": "boolean",
@@ -78,9 +78,27 @@
           "uniqueItems": true,
           "minItems": 1,
           "description": "Values this key must NEVER hold in a running deploy — the published placeholder literals a stock compose/helm/lite once supplied. The boot preflight raises ConfigError on a match, so a deployment nobody configured refuses to start instead of coming up green holding a secret every reader of this repository knows (F95: INTERNAL_API_SECRET shipped as `vexa-internal-secret`, the exact value the internal tier compared against). Compared on the stripped value; the refusal names the KEY, never the value."
+        },
+        "type": {
+          "enum": ["integer", "number", "boolean", "address"],
+          "description": "What a set value must be; an empty one counts as unset. boolean: 1, true, yes, y, on or 0, false, no, n, off, in any case. address: begins with http:// or https:// and names a host. A value of another kind refuses the start, and the message names every such key at once, never a value."
+        },
+        "minimum": { "type": "number", "description": "The least an integer or a number may be." },
+        "maximum": { "type": "number", "description": "The most an integer or a number may be." },
+        "former_values": {
+          "oneOf": [
+            { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true, "minItems": 1 },
+            { "type": "object", "propertyNames": { "pattern": "\\S" }, "additionalProperties": { "type": ["string", "null"], "minLength": 1 }, "minProperties": 1 }
+          ],
+          "description": "Values an earlier release read otherwise than `type` and the range do. Each still means what it meant there, with a warning at the start. A list: every one means the default. An object: value to meaning, a text this key's type reads (a number may also mean inf, an address itself), or null for the default."
         }
       },
+      "dependentRequired": { "minimum": ["type"], "maximum": ["type"], "former_values": ["type"] },
       "allOf": [
+        {
+          "if": { "anyOf": [{ "required": ["minimum"] }, { "required": ["maximum"] }] },
+          "then": { "properties": { "type": { "enum": ["integer", "number"] } } }
+        },
         {
           "if": { "properties": { "class": { "const": "defaulted" } }, "required": ["class"] },
           "then": { "required": ["default"] }

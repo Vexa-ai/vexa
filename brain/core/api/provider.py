@@ -124,6 +124,13 @@ def bare(iss):
     return iss.split("://")[-1].rstrip("/").lower()
 
 
+def _check_domains(d):
+    if not isinstance(d["domains"], list) or any(not isinstance(x, str) or not DOMAIN.fullmatch(x) for x in d["domains"]):
+        raise ValueError("domains is a list of domains, lower-case (no wildcard, no address)")
+    if d["domain_claim"] != "" and (not isinstance(d["domain_claim"], str) or not WORD.fullmatch(d["domain_claim"])): raise ValueError("domain_claim is a claim name")
+    if d["domain_claim"] and not d["domains"]: raise ValueError("domain_claim needs domains")
+
+
 def _entry(d, readable):
     """one entry of the operator's list -> Added, or ValueError"""
     if not isinstance(d, dict): raise ValueError("a provider is one JSON object")
@@ -136,10 +143,7 @@ def _entry(d, readable):
         if "?" in https(d[k], k) or len(d[k]) > 512: raise ValueError("%s has no query and at most 512 characters" % k)
     if not isinstance(d["client_id"], str) or not re.fullmatch(r"[!-~]{1,512}", d["client_id"]): raise ValueError("client_id is 1-512 plain characters")
     if not isinstance(d["secret_file"], str) or not d["secret_file"] or not readable(d["secret_file"]): raise ValueError("secret_file must name a readable file")
-    if not isinstance(d["domains"], list) or any(not isinstance(x, str) or not DOMAIN.fullmatch(x) for x in d["domains"]):
-        raise ValueError("domains is a list of domains, lower-case (no wildcard, no address)")
-    if d["domain_claim"] != "" and (not isinstance(d["domain_claim"], str) or not WORD.fullmatch(d["domain_claim"])): raise ValueError("domain_claim is a claim name")
-    if d["domain_claim"] and not d["domains"]: raise ValueError("domain_claim needs domains")
+    _check_domains(d)
     p = P(id=d["id"], name=d["name"], type="oauth", auth_url=d["auth_url"], token_url=d["token_url"], jwks_uri="", issuers=(d["issuer"],),
           scope=d["scope"], env="", domain_claim=d["domain_claim"], domain_hint="", picture_host="")
     return Added(p, d["client_id"], d["secret_file"], tuple(d["domains"]))

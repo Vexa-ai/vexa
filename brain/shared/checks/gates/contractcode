@@ -1,0 +1,210 @@
+#!/usr/bin/env python3
+"""shared/checks/gates/contractcode [ROOT] · sql.v1 and record.v1 against the code, offline, both ways. No database: it reads schema.seal.json
+(the digest of a fresh install, which shared/deploy/proofs/imagecheck.sh compares with a real one: `seal check-schema`) and core/sql.
+
+  sql.v1 (shared/contracts/sql.v1/sql.schema.json):
+    * functions: exactly those whose grants in schema.seal.json give core_app EXECUTE, each by name and argument types, with the
+      result schema.seal.json records; its live body (the last CREATE [OR REPLACE] FUNCTION of that name and those argument types
+      in core/sql, in file order: an overload is matched by its own argument types, never by name alone) hashes to the body
+      schema.seal.json records; `refuses` = the SQLSTATEs its own RAISE EXCEPTION statements name (none named: P0001; a statement
+      ends at its first ; outside a string literal);
+      `writes` = the node, link and fact statements in it; `caller` = worker when it refuses a caller who is not the worker; operator when it refuses a caller who is not the operator (not a member of the operator's group);
+      `sql` = the number of the file with the live body. A body made by a DO block from a template is matched by the template, not hashed.
+    * tables: exactly the tables and views of schema public on which schema.seal.json gives core_app a privilege: read, the insert
+      and update columns, delete, row-level security; for node, link and fact, `refuses` per statement = the SQLSTATEs of the triggers
+      that fire on it and of the functions those call.
+    * sequences: exactly those core_app may use.
+  record.v1 (shared/contracts/record.v1/record.schema.json):
+    * every function with a live body that inserts into fact is the `x-writer` of a shape, and every `x-writer` is such a function;
+      a writer's body names the shape's source, its op and every key the shape requires; every key a writer's jsonb_build_object
+      names is a property of one of its shapes; `cause` is the object fact_cause adds (each of its forms), and fact_cause checks each key any form requires.
+Exit 1 names every difference."""
+import glob, hashlib, json, os, re, sys
+
+ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..")
+SQLV1 = "shared/contracts/sql.v1/sql.schema.json"
+RECV1 = "shared/contracts/record.v1/record.schema.json"
+HDR = re.compile(r"CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(?:public\.)?([a-z_0-9]+(?:%\d\$s[a-z_0-9]*)?)\s*\(")
+
+
+TYPES = {"int": "integer", "int4": "integer", "int8": "bigint", "int2": "smallint", "bool": "boolean", "timestamptz": "timestamp with time zone",
+         "float8": "double precision", "varchar": "character varying"}
+
+
+def sig(name, args):
+    """name(argument types), the key sql.v1 gives a function: each argument without its name, mode or default, its type as
+    schema.seal.json spells it (int -> integer, timestamptz -> timestamp with time zone); OUT arguments are not part of it"""
+    ts = []
+    for a in re.split(r",(?![^(]*\))", args):
+        a = re.split(r"\s+DEFAULT\s+|\s*=", a.strip(), maxsplit=1, flags=re.I)[0].split()
+        if not a or a[0].upper() == "OUT": continue
+        if a[0].upper() in ("IN", "INOUT"): a = a[1:]
+        t = " ".join(a[1:]).lower(); b = t.rstrip("[]")
+        ts.append(TYPES.get(b, b) + t[len(b):])
+    return "%s(%s)" % (name, ", ".join(ts))
+
+
+def bodies(root):
+    """{"name(argument types)": (file number, body, template)}: the live body of each function in core/sql, by name and argument
+    types, comments kept (the seal hashes them)"""
+    out = {}
+    for f in sorted(glob.glob(os.path.join(root, "core", "sql", "*.sql"))):
+        src, num = open(f, encoding="utf-8").read(), int(os.path.basename(f).split("-")[0])
+        for m in HDR.finditer(src):
+            i, depth = m.end(), 1
+            while depth: depth += {"(": 1, ")": -1}.get(src[i], 0); i += 1
+            t = re.compile(r"AS\s+(\$[a-z]*\$)").search(src, i)
+            body = src[t.end():src.find(t.group(1), t.end())]
+            out[sig(m.group(1), src[m.end():i - 1])] = (num, body, "%" in m.group(1))
+    return out
+
+
+def named(fns, name):
+    """every live body of that name, one per argument types; a body a DO block makes from a template matches by the template"""
+    return [v for k, v in fns.items() if re.fullmatch(re.sub(r"%\d\$s", "[a-z_]+", k.split("(", 1)[0]), name)]
+
+
+def live(fns, key):
+    """the live body of the function keyed name(argument types)"""
+    if key in fns: return fns[key]
+    name, args = key.split("(", 1)
+    return next((v for k, v in fns.items() if v[2] and k.split("(", 1)[1] == args and v in named(fns, name)), None)
+
+
+def nocomment(b): return re.sub(r"--[^\n]*", "", b)
+RAISE = re.compile(r"RAISE\s+EXCEPTION((?:'(?:[^']|'')*'|[^';])*);", re.S)   # up to the first ; outside a string literal
+def own(b): return sorted({(re.search(r"ERRCODE\s*=\s*'([0-9A-Z]{5})'", r) or [None, "P0001"])[1] for r in RAISE.findall(nocomment(b))})
+def writes(b):
+    b, w = nocomment(b), []
+    for t in ("node", "link", "fact"):
+        for verb, rx in (("insert", r"INSERT\s+INTO\s+(?:public\.)?%s\b"), ("update", r"UPDATE\s+(?:public\.)?%s\s+SET\b"), ("delete", r"DELETE\s+FROM\s+(?:public\.)?%s\b")):
+            if re.search(rx % t, b): w.append("%s %s" % (t, verb))
+    return w
+def operator_only(b): return bool(re.search(r"core_caller\(\)\s+IS\s+DISTINCT\s+FROM\s+(?:public\.core_operator\(\)|op\b)"
+                                             r"|NOT\s+public\.core_is_operator\(public\.core_caller\(\)\)", nocomment(b)))   # a member of the operator's group
+def worker_only(b): return bool(re.search(r"core_caller\(\)\s+IS\s+DISTINCT\s+FROM\s+public\.core_worker\(\)", nocomment(b)))
+
+
+def calls_closure(fns, name, seen=None):
+    """the SQLSTATEs of every body of that name and of the functions it calls, by name: a trigger or a call names no argument types"""
+    seen = set() if seen is None else seen
+    vs = named(fns, name)
+    if not vs or name in seen: return set()
+    seen.add(name); s = set()
+    for v in vs:
+        b = nocomment(v[1]); s |= set(own(v[1]))
+        for n in sorted({k.split("(", 1)[0] for k in fns if "%" not in k}):
+            if n != name and re.search(r"(?<![a-z_])%s\s*\(" % re.escape(n), b): s |= calls_closure(fns, n, seen)
+    return s
+
+
+def read_code(root):
+    seal, fns = json.load(open(os.path.join(root, "shared", "checks", "seals", "schema.seal.json"))), bodies(root)
+    out = {"functions": {}, "tables": {}, "sequences": [], "bad": []}
+    for k, v in sorted(seal["functions"].items()):
+        grants = v.split(" | grants ")[1].split(" | body ")[0].split()
+        if not k.startswith("public.") or not any(g.startswith("core_app=") and "X" in g.split("=")[1].split("/")[0] for g in grants): continue
+        key = sig(*k[7:-1].split("(", 1))
+        lv = live(fns, key)
+        if lv is None: out["bad"].append("%s: no body in core/sql" % key); continue
+        if not lv[2] and hashlib.sha256(lv[1].encode()).hexdigest() != v.rsplit("body ", 1)[1]:
+            out["bad"].append("%s: its last body in core/sql is not the body schema.seal.json records" % key)
+        out["functions"][key] = {"returns": v.split(" | ")[0][len("returns "):], "caller": "worker" if worker_only(lv[1]) else "operator" if operator_only(lv[1]) else "any",
+                                 "refuses": own(lv[1]), "writes": writes(lv[1]), "sql": lv[0]}
+    trig = {}
+    for k, v in seal["triggers"].items():
+        tab = k.split(".")[1]
+        if not k.startswith("public."): continue
+        head = re.match(r"CREATE (?:CONSTRAINT )?TRIGGER \S+ (?:BEFORE|AFTER|INSTEAD OF) (.*?) ON ", v).group(1)
+        for e in head.split(" OR "): trig.setdefault((tab, e.split()[0].lower()), set()).add(re.search(r"EXECUTE FUNCTION (\w+)", v).group(1))
+    for k, cols in sorted(seal["tables"].items()):
+        if not k.startswith("public."): continue
+        name, t = k[7:], cols["(table)"]
+        tg = [g for g in t.split(" grants ")[1].split(" rls ")[0].split() if g.startswith("core_app=")]
+        tp = tg[0].split("=")[1].split("/")[0] if tg else ""
+        cg = {c: [g.split("=")[1].split("/")[0] for g in v.split(" GRANT ")[1].split() if g.startswith("core_app=")] for c, v in cols.items() if " GRANT " in v}
+        cg = {c: g[0] for c, g in cg.items() if g}
+        if not tp and not cg: continue
+        e = {"read": "r" in tp, "insert": sorted(c for c, p in cg.items() if "a" in p) or ("all" if "a" in tp else []),
+             "update": sorted(c for c, p in cg.items() if "w" in p) or ("all" if "w" in tp else []), "delete": "d" in tp,
+             "rls": t.split(" rls ")[1]}
+        if name in ("node", "link", "fact"):
+            e["refuses"] = {verb: sorted(set().union(*[calls_closure(fns, f) for f in trig.get((name, verb), ())]))
+                            for verb in ("insert", "update", "delete") if verb in ("insert", "delete") and e[verb] or verb == "update" and e["update"]}
+        out["tables"][name] = e
+    out["sequences"] = sorted(k[7:] for k, v in seal["sequences"].items() if k.startswith("public.") and "core_app=" in v)
+    return out, fns
+
+
+def keys_built(b):
+    """the keys of every jsonb_build_object(...) in a body: its even arguments that are string literals"""
+    out, b = set(), nocomment(b)
+    for m in re.finditer(r"jsonb_build_object\(", b):
+        i, depth, args, cur, q = m.end(), 1, [], "", False
+        while i < len(b) and depth:
+            c = b[i]
+            if c == "'": q = not q
+            if not q and c == "(": depth += 1
+            if not q and c == ")": depth -= 1
+            if not q and c == "," and depth == 1: args.append(cur.strip()); cur = ""
+            elif depth: cur += c
+            i += 1
+        args.append(cur.strip())
+        out |= {a[1:-1] for a in args[0::2] if re.fullmatch(r"'[a-z_0-9]+'", a)}
+    return out
+
+
+def props(s, acc):
+    if isinstance(s, dict):
+        for k, v in (s.get("properties") or {}).items(): acc.add(k); props(v, acc)
+        for k in ("items", "additionalProperties"): props(s.get(k), acc)
+    return acc
+
+
+def check(root):
+    bad = []
+    code, fns = read_code(root); bad += code.pop("bad")
+    con = json.load(open(os.path.join(root, SQLV1)))
+    for part in ("functions", "tables"):
+        a, b = con.get("x-" + part, {}), code[part]
+        bad += ["sql.v1 %s lists %s, which core_app has no grant on (schema.seal.json)" % (part, k) for k in sorted(set(a) - set(b))]
+        bad += ["sql.v1 %s lacks %s, which core_app has a grant on (schema.seal.json)" % (part, k) for k in sorted(set(b) - set(a))]
+        for k in sorted(set(a) & set(b)):
+            for f in sorted(set(a[k]) | set(b[k])):
+                if a[k].get(f) != b[k].get(f): bad.append("sql.v1 %s %s: %s says %s, the code %s" % (part, k, f, json.dumps(a[k].get(f)), json.dumps(b[k].get(f))))
+    if con.get("x-sequences") != code["sequences"]: bad.append("sql.v1 sequences: %s, the code %s" % (con.get("x-sequences"), code["sequences"]))
+    rec = json.load(open(os.path.join(root, RECV1)))
+    shapes = {n: d for n, d in rec["$defs"].items() if "x-writer" in d}
+    inserting = {n.split("(", 1)[0] for n, v in fns.items() if not v[2] and re.search(r"INSERT\s+INTO\s+(?:public\.)?fact\b", nocomment(v[1]))}
+    writers = {d["x-writer"] for d in shapes.values()}
+    bad += ["record.v1: %s inserts into fact and writes no shape of record.v1" % n for n in sorted(inserting - writers)]
+    bad += ["record.v1: %s is no function of core/sql that writes a fact" % n for n in sorted(writers - inserting)]
+    cause = rec["$defs"].get("cause") or {}
+    fc = "\n".join(nocomment(v[1]) for v in named(fns, "fact_cause"))
+    if cause.get("x-added-by") != "fact_cause" or not fc: bad.append("record.v1: the cause is not the one fact_cause adds")
+    else: bad += ["record.v1 cause: fact_cause never checks the key %s" % k for k in cause.get("required", []) + [k for f in cause.get("anyOf", [])
+                                                                                                          for k in f.get("required", [])] if "'%s'" % k not in fc]
+    for n, d in sorted(shapes.items()):
+        b = "\n".join(nocomment(v[1]) for v in named(fns, d["x-writer"]))   # every body of the writer's name
+        if not b: continue
+        src, body = d["properties"].get("source", {}), d["properties"].get("body", d)
+        lit = src.get("const") or (re.match(r"\^([a-z:-]+)", src.get("pattern", "")) or [None, None])[1]
+        if lit and "'%s" % lit not in b: bad.append("record.v1 %s: %s never names its source %s" % (n, d["x-writer"], lit))
+        op = (body.get("properties") or {}).get("op", {})
+        for o in ([op["const"]] if "const" in op else op.get("enum", [])):
+            if "'%s'" % o not in b: bad.append("record.v1 %s: %s never writes op %s" % (n, d["x-writer"], o))
+        for k in body.get("required", []):
+            if "'%s'" % k not in b and '"%s"' % k not in b: bad.append("record.v1 %s: %s never writes the key %s" % (n, d["x-writer"], k))
+    for w in sorted(writers):
+        if not named(fns, w): continue
+        known = set().union(*[props(d, set()) for d in shapes.values() if d["x-writer"] == w])
+        built = set().union(*[keys_built(v[1]) for v in named(fns, w)])
+        bad += ["record.v1: %s writes the key %s, which none of its shapes has" % (w, k) for k in sorted(built - known)]
+    return len(code["functions"]), len(code["tables"]), len(shapes), bad
+
+
+if __name__ == "__main__":
+    nf, nt, ns, bad = check(ROOT)
+    for b in bad: print("  RED " + b)
+    print("contract code: sql.v1 %d functions, %d tables; record.v1 %d shapes; %d wrong" % (nf, nt, ns, len(bad)))
+    sys.exit(1 if bad else 0)

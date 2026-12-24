@@ -44,7 +44,7 @@
  *  - anything else that already installed the remote-audio hook (the extension) — it reuses that
  *    hook's peer-connection registry rather than patching RTCPeerConnection a second time.
  */
-import { observedPeerConnections } from './webrtc-audio-hook.js';
+import { observedPeerConnections } from './remote-audio-hook.js';
 
 /** One entry of `RTCRtpReceiver.getContributingSources()`, structurally (webrtc-pc
  *  RTCRtpContributingSource). Structural rather than the DOM lib's type so a test can hand in a

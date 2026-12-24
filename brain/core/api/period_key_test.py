@@ -1,6 +1,6 @@
 """period_key_test.py · automation.v1 rule 28 (19 Dec 2026): a create keyed by {period} gets the start of its schedule slot, read
 from the work item and not the clock, in one fixed form; the checker accepts it only as a create's key under every() of whole
-minutes. Run: python3 core/api/period_key_test.py (shared/checks runs it)."""
+minutes. Run: python3 core/api/period_key_test.py (shared/checks/check runs it)."""
 import datetime, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import automations as A

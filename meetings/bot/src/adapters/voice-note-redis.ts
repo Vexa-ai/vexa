@@ -10,10 +10,9 @@
  * one with the transcript writer or the acts subscriber. The bot's Redis user may read this one key
  * and no other (meeting-api `workload_redis.acl_rules`).
  */
-import { commandOptions, createClient } from 'redis';
-import type { AudioStreamReader, StreamEntry } from '../voice-note.js';
-import { makeLazyConnect } from './redis-lazy-connect.js';
-import { botReconnectStrategy, type BotRedisOptions } from './redis-terminal.js';
+import { commandOptions } from 'redis';
+import type { AudioStreamReader, StreamEntry } from '../recording/voice-note.js';
+import { openBotRedis, type BotRedisOptions } from './redis-client.js';
 
 /** The XREAD reply shape node-redis v4 returns (with returnBuffers, ids and values are Buffers). */
 export type XReadReply = Array<{ name: unknown; messages: Array<{ id: unknown; message: Record<string, unknown> }> }> | null;
@@ -55,13 +54,9 @@ export function createRedisAudioStreamReader(opts: { client: RedisStreamClient; 
 export type LiveRedisStreamClient = RedisStreamClient & { quit(): Promise<void> };
 
 /** A dedicated node-redis v4 connection for the reader, connected on first read. It stops
- *  reconnecting once the session is over (`redis-terminal.ts`), so a revoked credential ends it. */
+ *  reconnecting once the session is over (`adapters/redis-session-end.ts`), so a revoked credential ends it. */
 export function redisStreamClientFrom(redisUrl: string, opts: BotRedisOptions = {}): LiveRedisStreamClient {
-  const client = createClient({ url: redisUrl, socket: { reconnectStrategy: botReconnectStrategy(opts.session) } });
-  client.on('error', (err: unknown) => {
-    console.error(`[bot] redis (voice note) error: ${(err as Error)?.message ?? String(err)}`);
-  });
-  const lazy = makeLazyConnect(client);
+  const { client, lazy } = openBotRedis(redisUrl, 'voice note', opts);
   return {
     async xReadBuffers(key, afterId, blockMs, count) {
       await lazy.ensure();

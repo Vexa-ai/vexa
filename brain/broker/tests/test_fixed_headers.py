@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from credential_broker import connections as cx, declared_call, own_keys
+from vexa_broker import connections as cx, declared_call, own_keys
 
 BASE = {"kind": "Connection", "name": "calcom", "host": "api.cal.com", "auth": "service",
         "calls": {"bookings.list": {"method": "GET", "path": "/v2/bookings", "args": ["skip"], "money": False}}}

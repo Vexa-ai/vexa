@@ -11,15 +11,11 @@ vi.mock("@/lib/vexa-admin-api", () => ({
   getUserById: (...args: unknown[]) => getUserById(...args),
   updateUser: (...args: unknown[]) => updateUser(...args),
 }));
-vi.mock("next/headers", () => ({
-  cookies: async () => ({ get: () => ({ value: "session-token" }) }),
-}));
 
 const fetchMock = vi.fn();
 const savedEnv = { ...process.env };
 
 beforeEach(() => {
-  process.env.AGENT_API_URL = "http://agent.test";
   process.env.GOOGLE_CLIENT_ID = process.env.ZOOM_OAUTH_CLIENT_ID = "client";
   process.env.GOOGLE_CLIENT_SECRET = process.env.ZOOM_OAUTH_CLIENT_SECRET = "client-secret";
   process.env.GOOGLE_OAUTH_STATE_SECRET = process.env.ZOOM_OAUTH_STATE_SECRET = "state-secret";
@@ -32,86 +28,6 @@ afterEach(() => {
   process.env = { ...savedEnv };
   vi.unstubAllGlobals();
   vi.clearAllMocks();
-});
-
-type Method = "GET" | "POST" | "PUT" | "DELETE";
-
-async function agent(method: Method, path: string[], { query = "", body }: { query?: string; body?: unknown } = {}) {
-  const route = await import("@/app/api/agent/[...path]/route");
-  const req = new NextRequest(`https://dashboard.example.com/api/agent/x${query}`, {
-    method,
-    body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
-  });
-  return route[method](req, { params: Promise.resolve({ path }) });
-}
-
-function sent() {
-  expect(fetchMock).toHaveBeenCalledTimes(1);
-  const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-  return { url: new URL(url), method: init.method, body: init.body ? JSON.parse(String(init.body)) : undefined };
-}
-
-describe("/api/agent", () => {
-  const methods: Method[] = ["GET", "POST", "PUT", "DELETE"];
-
-  it.each(methods)("%s sends the session's user when the request names none", async (method) => {
-    const body = method === "GET" ? undefined : { name: "Notes" };
-    expect((await agent(method, ["sessions", "s 1"], { query: "?name=a%26b", body })).status).toBe(200);
-    const call = sent();
-    expect(call.method).toBe(method);
-    expect(call.url.pathname).toBe("/api/sessions/s%201");
-    expect([...call.url.searchParams]).toEqual([["name", "a&b"], ["user_id", "42"]]);
-    expect(call.body).toEqual(body && { name: "Notes", user_id: "42" });
-  });
-
-  it.each(["42", 42])("accepts the session's own user id (%j)", async (userId) => {
-    await agent("PUT", ["workspace", "file"], { query: "?user_id=42", body: { user_id: userId, path: "a" } });
-    const call = sent();
-    expect(call.url.searchParams.getAll("user_id")).toEqual(["42"]);
-    expect(call.body).toEqual({ user_id: "42", path: "a" });
-  });
-
-  it.each(methods)("%s refuses another user in the query", async (method) => {
-    for (const query of ["?user_id=7", "?user_id=42&user_id=7", "?user_id="]) {
-      expect((await agent(method, ["sessions"], { query })).status).toBe(403);
-    }
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it.each(["POST", "PUT", "DELETE"] as const)("%s refuses another user in the body", async (method) => {
-    for (const userId of ["7", 7, "default", "", ["42"], { id: "42" }]) {
-      expect((await agent(method, ["chat"], { body: { user_id: userId } })).status).toBe(403);
-    }
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it("refuses a body that is not a JSON object", async () => {
-    for (const body of ["user_id=7", "[]", "null", '{"user_id": NaN}']) {
-      expect((await agent("POST", ["sessions"], { body })).status).toBe(400);
-    }
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it("keeps the path under the agent API", async () => {
-    for (const path of [["..", "x"], ["."], ["a/b"], ["a\\b"]]) {
-      expect((await agent("GET", path)).status).toBe(400);
-    }
-    expect(fetchMock).not.toHaveBeenCalled();
-    await agent("GET", ["sessions?user_id=7"]);
-    expect(sent().url.searchParams.getAll("user_id")).toEqual(["42"]);
-  });
-
-  it("streams a chat answer and sends the session's token with it", async () => {
-    const res = await agent("POST", ["chat"], { body: { message: "hi", bot_token: "other" } });
-    expect(res.headers.get("content-type")).toBe("text/event-stream");
-    expect(sent().body).toEqual({ message: "hi", user_id: "42", bot_token: "session-token" });
-  });
-
-  it.each(methods)("%s refuses a request without a session", async (method) => {
-    getAuthenticatedUserId.mockResolvedValue(null);
-    expect((await agent(method, ["sessions"])).status).toBe(401);
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
 });
 
 describe.each([

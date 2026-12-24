@@ -2,7 +2,7 @@
 self-held identity, run for real in worker.py against an in-memory stand-in of brain-api's get_node (grants, filed_in, facts by
 kind, per-caller sight and change) and write (keyed nodes, `in` links, the caller's own id, edits at the revision read, facts; a
 whole write applies or nothing). The database's own check (nobody else may change a handed-over node, the operator's token
-included) is proven on the image by shared/deploy/test/worker_test.py (J1..J14).
+included) is proven on the image by shared/deploy/proofs/test/worker_test.py (J1..J14).
 
   python3 core/tests/states/worker_sealed_test.py"""
 import copy, hashlib, itertools, json, os, sys, types
@@ -83,7 +83,7 @@ S = types.SimpleNamespace(get_node=st.get_node, write=st.write, Fail=Fail, seedk
 import automations as A
 import worker as W
 import json as _json, limits as LM   # the Limits record a fresh install writes: the values the core had in code
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/)
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared", "stand"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/stand/)
 W.LIMS, W.CEILS, _ = LM.check(limits_record())
 W.S = S
 w = W.Worker(OP)
@@ -96,7 +96,7 @@ VERS = {"action": "verify", "list": {"of": {"copy": "fact.index"}, "field": "ite
 auto = lambda run_as, steps: {"kind": "Automation", "name": "a", "run_as": run_as, "scope": SCOPE, "trigger": {"on": "fact", "kind": "Set", "fact_kind": "request"}, "steps": steps}
 w.autos = {SN_AID: {"id": SN_AID, "rev": 1, "by": OP, "body": json.dumps(auto(SNAP, [SNS]))}, PUT_AID: {"id": PUT_AID, "rev": 1, "by": OP, "body": json.dumps(auto(PUTTER, [PUTS, VERS]))}}
 w.load = lambda: None
-for _aid, _me in ((SN_AID, SNAP), (PUT_AID, PUTTER)): st.add(_aid, w.autos[_aid]["body"], grants={OP: "change", _me: "see"})   # its identity sees it (C7: the owner link needs it)
+for _aid, _me in ((SN_AID, SNAP), (PUT_AID, PUTTER)): st.add(_aid, w.autos[_aid]["body"], grants={OP: "change", _me: "see"})   # its identity sees it (the owner link needs it)
 CS = lambda aid: {"automation": aid, "rev": 1, "item": ITEM, "depth": 1}
 
 
@@ -164,7 +164,7 @@ check("put: one target the operator still changes -> refused, no target written,
 del st.n[T2]["grants"][OP]
 n_w = len(st.writes); r = put()
 check("put: every copy onto its target, byte for byte", r is None and st.n[T1]["body"] == B1 and st.n[T2]["body"] == B2 and st.n[T1]["rev"] == 6, (r, st.n[T1]))
-check("put: the edits, their put facts, the first put's owner links (C7) and the report are one write",
+check("put: the edits, their put facts, the first put's owner links and the report are one write",
       [o["op"] for o in st.writes[n_w][1]] == ["edit", "fact", "link", "edit", "fact", "link", "fact"], st.writes[n_w])
 check("put: a first put ties each target to run_as with an owner link (kind 6, C7)",
       [(o["src"], o["dst"], o["kind"]) for o in st.writes[n_w][1] if o["op"] == "link"] == [(T1, PUTTER, 6), (T2, PUTTER, 6)], st.writes[n_w])

@@ -10,7 +10,7 @@ Discriminating red→green (on HEAD 563e582 this file is RED):
 """
 from __future__ import annotations
 
-from admin_api.app import db as app_db
+from vexa_identity import db as app_db
 
 FAKE_URL = "postgresql+asyncpg://u:p@localhost:5432/vexa"
 
@@ -36,7 +36,7 @@ def test_boot_reads_db_pool_size_env(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", FAKE_URL)
     monkeypatch.setenv("DB_POOL_SIZE", "7")
     monkeypatch.setenv("DB_MAX_OVERFLOW", "3")
-    from admin_api.__main__ import build_production_app
+    from vexa_identity.__main__ import build_production_app
 
     build_production_app()
     engine = app_db.get_engine()

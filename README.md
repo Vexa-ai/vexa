@@ -299,7 +299,7 @@ Honest state of **Vexa 1.0** (mirrors the [status page](https://docs.vexa.ai/roa
 How many abilities each area has. The full list, with settings and guides, is on the
 [capabilities page](https://docs.vexa.ai/capabilities).
 
-<!-- capabilities:start (written by shared/checks/check-capabilities.mjs) -->
+<!-- capabilities:start (written by shared/checks/tree/capabilities.mjs) -->
 
 | Area | Works | Experimental |
 |---|---|---|
@@ -311,7 +311,7 @@ How many abilities each area has. The full list, with settings and guides, is on
 | Calendar | 7 | 0 |
 | API and integrations | 20 | 0 |
 | Users and access | 11 | 1 |
-| Dashboard, extension and desktop | 11 | 0 |
+| Dashboard, extension and desktop | 12 | 0 |
 | Brain | 0 | 26 |
 | Installing and running | 17 | 0 |
 

@@ -10,7 +10,9 @@ this schema (P4).
 - **Bus stream** (bot → collector): `SessionStart` → `Transcription` (confirmed batches) → `SessionEnd`.
   Beside them, `ChatSendResult` — the outcome of one acts.v1 `chat_send` that carried an `id`
   (`posted`, or not with the bot's `ChatSendFailure` reason); the collector settles the chat send it
-  names, for the meeting the entry's token names only.
+  names, for the meeting the entry's token names only. `ActResult` answers an acts.v1 command the bot
+  cannot carry out, with the command's name and `not_supported`; a collector that does not know the
+  message skips it, and a bot from before it sends none, so its silence means only that it has not said.
 - **`MutableBundle`** — the live `confirmed`+`pending` bundle the gateway forwards verbatim to the dashboard.
 
 ## The bus entry is signed (`StreamEntry`)
@@ -48,8 +50,7 @@ the end marker of a transcript it stored. Each entry is `{payload}`, the JSON of
   before is not read as ended;
 - **`SessionEnd`** — `{type: "session_end", session_uid}`: the meeting is over.
 
-agent-api's transcription watcher registers and ends meetings from this feed, and the terminal's live
-view reads it through agent-api, so a reader may act on what it finds here without re-checking it.
+A reader may register and end meetings from this feed and show them live, so it may act on what it finds here without re-checking it.
 
 ## Deliberately **not** in this contract
 - **The payloads carry no credential.** The bus message (`payload`) names the meeting and nothing

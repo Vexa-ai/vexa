@@ -14,13 +14,13 @@ from vexa_mcp import manifest as m
 
 
 def _tool(name, path="/api/read", arguments=("message_id",), **kw):
-    return {"name": name, "identity": "user", "auth": "subject", "requires": ["identity", "agent"],
+    return {"name": name, "identity": "user", "auth": "subject", "requires": ["identity", "meetings"],
             "route": {"method": "POST", "path": path}, "arguments": list(arguments), **kw}
 
 
 def _doc(*tools):
-    return {"contract": "mcp.tools.v1", "domain": "agent", "source": "oss", "owner": "core/agent",
-            "base_url_env": "AGENT_API_URL", "served_at": "/.well-known/mcp-tools.json",
+    return {"contract": "mcp.tools.v1", "domain": "meetings", "source": "oss", "owner": "meetings/meeting-api",
+            "base_url_env": "MEETING_API_URL", "served_at": "/.well-known/mcp-tools.json",
             "depends_on": ["identity"], "tools": list(tools)}
 
 
@@ -42,14 +42,3 @@ def test_a_declared_alias_is_accepted():
 def test_an_alias_names_a_tool_on_the_same_route_with_the_same_arguments(alias):
     with pytest.raises(m.ManifestError, match="alias_of"):
         m.validate(_doc(_tool("gmail_read"), alias))
-
-
-def test_the_shipped_agent_manifest_declares_its_alias():
-    import json
-    import pathlib
-
-    root = next(p for p in pathlib.Path(__file__).resolve().parents if (p / "core" / "agent").is_dir())
-    doc = json.loads((root / "core" / "agent" / "mcp.tools.v1.json").read_text())
-    m.validate(doc)
-    aliases = {t["name"]: t["alias_of"] for t in doc["tools"] if "alias_of" in t}
-    assert aliases == {"mail_read": "gmail_read"}

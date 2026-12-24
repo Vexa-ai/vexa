@@ -15,6 +15,7 @@ the connection goes to the loc that was checked (no second lookup), with the cer
 at most REDIRECTS redirects (each one guarded again), at most MAX_BYTES read, TIMEOUT seconds a socket wait and DEADLINE seconds the whole fetch (every hop, headers and body), no cookie, no key, no
 credential of any kind, one fixed User-Agent. Deterministic: the same answer for the same bytes."""
 import base64, html.parser, ipaddress, json, re, socket, ssl, threading, time, io, http.client, urllib.parse
+import public_addr
 
 MAX_BYTES = 1 << 20
 REDIRECTS = 2
@@ -30,8 +31,6 @@ ANCHORS = 200
 AGENT = "Mozilla/5.0 (compatible; fetch/1.0)"
 KEEP_TYPES = ("image/png", "image/jpeg", "image/webp", "image/gif", "image/x-icon", "application/pdf", "text/plain")
 KEEP_DEFAULT = ("image/png", "image/jpeg", "image/webp", "image/gif")
-EXTRA_BLOCKED = [ipaddress.ip_network(n) for n in ("100.64.0.0/10", "192.0.0.0/24", "198.18.0.0/15", "169.254.0.0/16", "fd00::/8",
-                                                    "fe80::/10", "fc00::/7", "64:ff9b::/96", "2001:db8::/32")]
 
 
 class Blocked(Exception):
@@ -39,11 +38,8 @@ class Blocked(Exception):
 
 
 def public(ip):
-    """True only for an loc on the open internet"""
-    a = ipaddress.ip_address(ip)
-    if isinstance(a, ipaddress.IPv6Address) and a.ipv4_mapped: a = a.ipv4_mapped
-    if not a.is_global or a.is_multicast or a.is_reserved or a.is_loopback or a.is_link_local or a.is_private or a.is_unspecified: return False
-    return not any(a in n for n in EXTRA_BLOCKED if n.version == a.version)
+    """True only for an loc on the open internet (public_addr)"""
+    return public_addr.public(ip)
 
 
 def _resolve(host):

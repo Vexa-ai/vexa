@@ -1,4 +1,4 @@
-"""The chart's postgres-password hook (runtime_kernel.pg_password_rotate), offline: the API calls it
+"""The chart's postgres-password hook (vexa_runtime.ops.pg_password_rotate), offline: the API calls it
 makes (Secret get/patch, Deployment restart), the exec it runs in the postgres Pod (the password on
 stdin only), and that every step can run again after a failure."""
 from __future__ import annotations
@@ -8,8 +8,8 @@ import json
 
 import pytest
 
-from runtime_kernel import k8s_backend
-from runtime_kernel import pg_password_rotate as rot
+from vexa_runtime.backends.k8s import api_server
+from vexa_runtime.ops import pg_password_rotate as rot
 
 NS, SECRET, POD = "vexa", "postgres-credentials", "vexa-vexa-postgres-0"
 SECRET_PATH = f"/api/v1/namespaces/{NS}/secrets/{SECRET}"
@@ -53,7 +53,7 @@ class Cluster:
 @pytest.fixture
 def cluster(monkeypatch):
     c = Cluster({"POSTGRES_PASSWORD": "postgres", "POSTGRES_USER": "vexa", "POSTGRES_DB": "vexa"})
-    monkeypatch.setattr(k8s_backend, "_api", c)
+    monkeypatch.setattr(api_server, "call", c)
     monkeypatch.setattr(rot.time, "sleep", lambda s: None)
     return c
 
@@ -134,7 +134,7 @@ class FakeWs:
 def sa(tmp_path, monkeypatch):
     (tmp_path / "token").write_text("tok")
     (tmp_path / "ca.crt").write_text("ca")
-    monkeypatch.setattr(k8s_backend, "SA_DIR", str(tmp_path))
+    monkeypatch.setattr(api_server, "SA_DIR", str(tmp_path))
     monkeypatch.setenv("KUBERNETES_SERVICE_HOST", "10.96.0.1")
     monkeypatch.setenv("KUBERNETES_SERVICE_PORT", "443")
     return tmp_path

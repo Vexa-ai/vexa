@@ -1,6 +1,6 @@
 # captured-signal.v1
 
-The **raw capture signal** teed at the bot's capture bridge (`meetings/bot/src/capture-bridge.ts`)
+The **raw capture signal** teed at the bot's capture bridge (`meetings/bot/src/capture/bridge.ts`)
 **BEFORE** the pipeline consumes it (O-TEL-1) — the exact stream a live bug rides on, stored so it
 **replays through the same pipeline OFFLINE** (O-TEL-2, `eval/src/replay.mjs`). It turns a live
 meeting bug into a reproducible offline test.
@@ -10,9 +10,9 @@ the topology to pick the lane) followed by N **`CapturedFrame`** lines. Each fra
 [`@vexa/capture-codec`](../../../bot/modules/capture-codec) binary frame shape — `pcm` is base64 of the
 Float32 PCM bytes (little-endian), exactly what the codec puts on the wire — so a frame
 **round-trips** through `encodeAudioFrame`→`decodeAudioFrame` to the same PCM (asserted in
-`meetings/bot/src/telemetry.test.ts`).
+`meetings/bot/src/telemetry/tests/telemetry.test.ts`).
 
-The `TelemetrySink` port (`meetings/bot/src/ports.ts`) is the optional dual-sink the bridge tees
+The `TelemetrySink` port (`meetings/bot/src/orchestrator/ports.ts`) is the optional dual-sink the bridge tees
 frames into; when unset the tap is a single truthiness check — **zero-overhead**, the proven O6
 capture path is never altered.
 
@@ -23,5 +23,5 @@ meeting it was captured under, and a [flagged-issue.v1](../flagged-issue.v1) wit
 `trace_id` ties the bug record, the raw signal, and the cross-system trace into one repro key
 (asserted in `eval/flag.test.mjs`).
 
-`gate:schema` validates goldens ≡ schema. Sealed in the root `shared/checks/seals/contracts.seal.json`
+`gate:schema` validates goldens ≡ schema. Sealed in `meetings/shared/checks/seals/contracts.json`
 (`gate:contract-version`).

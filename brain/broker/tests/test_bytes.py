@@ -14,7 +14,7 @@ import httpx
 import pytest
 
 from conftest import PQ_KEY, pq_header
-from credential_broker import connections, connections as cx, declared_call, routes_bytes
+from vexa_broker import connections, connections as cx, declared_call, routes_bytes
 from test_declared_connection import FEED, GRANT, GRANT_OTHER, KEY, OTHER, PERSON, _pinned, world  # noqa: F401 — the shared world (and its pins)
 
 AUDIO = bytes(range(256)) * 1024          # 256 KiB
@@ -60,7 +60,7 @@ def files(world, monkeypatch):  # noqa: F811
     bd = routes_bytes.BytesDoor(send.door)
     send.door.bytes = bd
     from fastapi.testclient import TestClient
-    from credential_broker.app import create_app
+    from vexa_broker.app import create_app
     client = TestClient(create_app(send.door.b, routes="brain", door=send.door))
 
     def post(args=None, grant=GRANT, person=PERSON, call="file.raw", rng=None, pq=False, **extra):
@@ -88,7 +88,7 @@ def test_a_bad_signature_is_401_and_nothing_is_sent(files):
     from fastapi.testclient import TestClient  # noqa: F401
     seen.clear()
     send = files[4]
-    from credential_broker.app import create_app
+    from vexa_broker.app import create_app
     from fastapi.testclient import TestClient as TC
     c = TC(create_app(send.door.b, routes="brain", door=send.door))
     assert c.post("/bytes", content=b"{}", headers={"Brain-Signature": "ed25519=AAAA"}).status_code == 401 and seen == []
@@ -229,7 +229,7 @@ class _E2EGuard:
         self.seen, self.refuse = [], set(refuse)
 
     def guard(self, req):
-        from credential_broker.grants import Refused
+        from vexa_broker.grants import Refused
         self.seen.append(req["call"])
         if req["call"] in self.refuse:
             raise Refused("e2e_call_refused")

@@ -19,7 +19,6 @@ const routes = (readdirSync(APP_DIR, { recursive: true }) as string[])
 const isPublic = (route: string) => Object.hasOwn(PUBLIC_ROUTES, route);
 const guarded = [
   ...routes.filter(({ route }) => !isPublic(route)),
-  { route: "/b/:path*", sample: "/b/some/path" },
   { route: "/ws", sample: "/ws" },
 ];
 
@@ -130,13 +129,13 @@ describe("public paths", () => {
     "/api/new-route",
     "/api/auth/new-route",
     "/api/health/more",
-    "/API/agent/x",
-    "/%61pi/agent/x",
+    "/API/vexa/x",
+    "/%61pi/vexa/x",
     "/api/%68ealth",
-    "/api%2fagent/x",
-    "/%2561pi/agent/x",
+    "/api%2fvexa/x",
+    "/%2561pi/vexa/x",
     "/api/%",
-    "/B/x",
+    "/WS/x",
     "/%77s",
   ])("%s needs a session", (pathname) => {
     expect(requiredAccess(pathname)).toBe("user");
@@ -186,7 +185,7 @@ describe("session check", () => {
   it("does not take a user session for the admin API, or the reverse", async () => {
     expect((await call("/api/admin/users", { cookie: "vexa-token=good" })).status).toBe(401);
     const admin = `${ADMIN_COOKIE_NAME}=${createAdminSessionValue()}`;
-    expect((await call("/api/agent/sessions", { cookie: admin })).status).toBe(401);
+    expect((await call("/api/vexa/bots", { cookie: admin })).status).toBe(401);
   });
 
   it("sends a refused WebSocket upgrade to a route of the app, not to the service", async () => {

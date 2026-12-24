@@ -1,7 +1,6 @@
 """Focused unit tests for the REST proxy half of ``create_app`` (with injected fakes).
 
-Proves, in isolation from the conformance contract layer, the load-bearing carve of
-``main.forward_request``:
+Proves, in isolation from the conformance contract layer, what every forward keeps:
   * fail-closed auth (no key → 401; bad key → 401),
   * scope 403 (a token lacking the route scope is rejected),
   * verbatim body + status passthrough on success,
@@ -13,8 +12,8 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from gateway import create_app
-from gateway.ports import AuthUnavailable
+from vexa_gateway import create_app
+from vexa_gateway.ports import AuthUnavailable
 from conftest import VALID_KEY, FakeAuthorizer, FakeDownstream, FakeRedis
 
 AUTH = {"x-api-key": VALID_KEY}
@@ -76,9 +75,8 @@ def test_auth_me_unavailable_is_503_not_401():
 
 
 def test_auth_unavailable_names_vexa_as_the_source_in_a_typed_body():
-    """2026-10-13: a deploy restarted admin-api, a Gmail read answered this 503, and the agent told
-    the person "Gmail is saying your account is temporarily unavailable … a problem on Google's
-    side". The words were ours. The body now says whose service failed, as typed fields a tool
+    """A restart of admin-api answers a tool call with this 503, and a reader must not take it for a
+    fault of the connected service. The body says whose service failed, as typed fields a tool
     result renders first (`reason: message`), and keeps the old `detail` for existing clients."""
     client, _ = _client(authorizer=UnavailableAuthorizer())
     for r in (client.get("/bots/status", headers=AUTH), client.get("/auth/me", headers=AUTH)):
@@ -165,7 +163,7 @@ def test_downstream_429_keeps_its_retry_after():
 def test_rate_limit_returns_429_past_the_per_user_cap():
     """WS-6: with a per-user limiter injected, requests up to the bucket pass (verbatim), the next is
     throttled with 429 + Retry-After — closing the unlimited-requests-on-a-valid-key DoS gap."""
-    from gateway.ratelimit import PerUserRateLimiter
+    from vexa_gateway.admission.ratelimit import PerUserRateLimiter
 
     now = {"t": 0.0}
     limiter = PerUserRateLimiter(capacity=2, refill_per_sec=0, clock=lambda: now["t"])
@@ -203,12 +201,8 @@ def test_identity_headers_injected_and_spoof_stripped():
 def test_internal_tier_header_is_stripped_from_a_public_request():
     """The internal tier is not reachable from the public edge.
 
-    `/agent/{path}` maps to agent-api `/api/{path}`, and agent-api's `_internal_caller` (with
-    admin-api's `_check_internal`, and the meeting room's gate 0, which the code itself calls the
-    trust boundary on who is in the room) is gated SOLELY on `x-internal-secret`. The strip used to
-    be an eight-name list of `x-user-*` spellings, so a request carrying `x-internal-secret` — the
-    compose default was a literal in a public repository, and the exact value the comparison used —
-    arrived at agent-api and was believed.
+    admin-api's `_check_internal` is gated SOLELY on `x-internal-secret`, so a request that carried
+    one through the edge would be believed by the service behind it.
 
     The header must not reach the downstream at all, whatever value it carries."""
     client, downstream = _client()
@@ -231,14 +225,14 @@ def test_internal_tier_header_is_stripped_from_a_public_request():
 
 def test_authority_header_families_are_recognised_by_prefix():
     """The oracle behind the strip, stated directly — a list of eight names is what failed."""
-    from gateway.app import _is_authority_header
+    from vexa_gateway.admission import is_authority_header
 
     for name in ("x-internal-secret", "X-Internal-Secret", "x-internal-anything-new",
                  "x-vexa-internal-api-secret", "x-user-id", "x-user-invented-tomorrow",
                  "x-admin-api-key", "x-vexa-identity"):
-        assert _is_authority_header(name), name
+        assert is_authority_header(name), name
     for name in ("x-api-key", "content-type", "x-trace-id", "authorization", "mcp-session-id"):
-        assert not _is_authority_header(name), name
+        assert not is_authority_header(name), name
 
 
 def test_meeting_intent_put_forwards_to_meeting_api():

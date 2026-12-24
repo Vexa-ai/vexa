@@ -1,11 +1,11 @@
 """A StepTemplate is a named list of steps with parameters: one package declares it, any package that uses it imports it the way it
 imports a Type and writes do.use(T, <param>=<value>), and the load puts T's steps there, filled in, before any reader sees them.
-Refused: an unknown parameter, a missing one, a template that uses itself. python3 pkg/tests/step_template_test.py"""
+Refused: an unknown parameter, a missing one, a template that uses itself. python3 installer/pkg/tests/step_template_test.py"""
 import json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [os.path.dirname(os.path.dirname(HERE)), HERE]
 from pkg import load as L
 from pkg.load import Refused
-from pkg.corepath import packages_root
+from where import FULL as ROOT
 
 failed = 0
 def check(name, ok, *why):
@@ -105,7 +105,6 @@ check("12 a load with no resolver (one that needs only the Package line) leaves 
 # The real packages: Jobs' MakeAgentJob in Calls' recap_again compiles to the job it wrote by hand, role any.
 from pkg.compiler import compile_package
 from pkg.disk import from_disk
-ROOT = packages_root()
 parts = compile_package(from_disk(ROOT), "calls")
 tool = json.loads(next(v for k, v in parts.items() if k.endswith("recap_again.json") and not k.endswith(".seed.json")))
 calls = tool.get("calls") or tool.get("body", {}).get("calls")
@@ -113,7 +112,7 @@ create = next(c for c in calls if c["op"] == "node")
 check("13 Calls' recap_again: MakeAgentJob's create, its role meetings passed through, the practice how as it was typed",
       create == {"op": "node", "as": "job", "body": {"kind": "AgentJob", "title": "Recap this call", "role": "meetings", "stage": "waiting",
                                                        "about": {"$in": "meeting"},
-                                                       "how": "Follow your practice: find kind JobPractice whose job is Recap this call and read it with job_rules; do what its base says, and its rules in use, which win over the base where they disagree, for the Meeting this Job is About."}},
+                                                       "how": "Read the JobPractice whose job is Recap this call and do what it says, for the Meeting this Job is About."}},
       create)
 check("13a then its About link", [c["op"] for c in calls] == ["node", "link"], calls)
 # Jobs' own MakeAgentJob: role is a Param, "any" when left out, the value given when given
@@ -124,7 +123,7 @@ def made(extra):
     return a.tools["Go"].steps[0].args["body"]["role"]
 check("14 MakeAgentJob's role defaults to any", made("") == "any")
 check("14a a role given flows through", made(', role="meetings"') == "meetings")
-# An automation's shape (row 44): handle and link left out leave out the create's as and the link step; in_, key, a **fields
+# An automation's shape : handle and link left out leave out the create's as and the link step; in_, key, a **fields
 # spread before the how, and about left out (neither in the body nor linked)
 import ast
 from pkg import templates as T
@@ -132,30 +131,29 @@ host = pkg("app", app('[do.create(as_="x", body={"kind": "X"})]', imports="from 
 def automation_use(extra):
     use = ast.parse('do.use(MakeAgentJob, title="T", practice="M", role="r", in_=C, key=K%s)' % extra).body[0].value
     return [ast.unparse(x) for x in T.expand([use], host, lambda folder, cls: jobs.templates.get(cls), "test", ())]
-HOW = "Follow your practice: find kind JobPractice whose job is T and read it with job_rules; do what its base says, and its rules in use, which win over the base where they disagree, for the M this Job is About."
+HOW = "Read the JobPractice whose job is T and do what it says, for the M this Job is About."
 st = automation_use(', fields={"vexa_id": V}')
 check("15 handle and link left out: one create, no as, no link; about left out, the fields spread before the how",
       st == ["do.create(in_=C, key=K, body={'kind': 'AgentJob', 'title': 'T', 'role': 'r', 'stage': 'waiting', 'vexa_id': V, 'how': %r})" % HOW], st)
 check("15a fields left out adds nothing",
       automation_use("") == ["do.create(in_=C, key=K, body={'kind': 'AgentJob', 'title': 'T', 'role': 'r', 'stage': 'waiting', 'how': %r})" % HOW])
-# The real automations: Calls' RecapWhenDone and Meetings' RecapFromHook compile to the job they wrote by hand
-how = ("Follow your practice: find kind JobPractice whose job is Recap this call and read it with job_rules; do what its base says, "
-       "and its rules in use, which win over the base where they disagree, for the Meeting this Job is About.")
+# The real automations: Calls' RecapWhenDone and Recorder's RecapFromHook compile to the job they would write by hand
+how = "Read the JobPractice whose job is Recap this call and do what it says, for the Meeting this Job is About."
 auto = json.loads(next(v for k, v in parts.items() if k.endswith("automations/recap-when-done.json")))
 check("16 Calls' RecapWhenDone: one keyed create in CallRecords, About in its body, no link",
-      auto["steps"] == [{"action": "create", "in": "@seed:collection:calls/call-records", "key": {"copy": "node"},
+      auto["steps"] == [{"action": "create", "in": "@seed:collection:calls/call-records", "key": {"copy": "record.id"},
                          "body": {"kind": "AgentJob", "title": "Recap this call", "role": "meetings", "stage": "waiting",
-                                  "about": {"copy": "node"}, "how": how}}], auto["steps"])
-mparts = compile_package(from_disk(ROOT), "meetings")
-for name in ("recap-from-hook", "recap-from-sweep", "recap-from-history"):
+                                  "about": {"copy": "record.id"}, "how": how}}], auto["steps"])
+mparts = compile_package(from_disk(ROOT), "recorder")
+for name in ("recap-from-hook",):
     steps = json.loads(next(v for k, v in mparts.items() if k.endswith("automations/%s.json" % name)))["steps"]
     create, link = steps[-2], steps[-1]
-    check("17 Meetings' %s: the keyed recap create (vexa_id, the practice how) then its own About link" % name,
-          create["action"] == "create" and list(create) == ["action", "in", "key", "body"] and create["key"]["prefix"] == "vexa_recap"
-          and list(create["body"]) == ["kind", "title", "role", "stage", "vexa_id", "how"] and create["body"]["how"] == how
+    check("17 Recorder's %s: the keyed recap create (call_id, the practice how) then its own About link" % name,
+          create["action"] == "create" and list(create) == ["action", "in", "key", "body"] and create["key"]["prefix"] == "recorder_recap"
+          and list(create["body"]) == ["kind", "title", "role", "stage", "call_id", "how"] and create["body"]["how"] == how
           and link["action"] == "link" and link["kind"] == 103 and link["src"] == create["key"], steps[-2:])
-check("18 a load with no resolver leaves an automation unread whose own template uses another package's",
-      "RecapFromSweep" in L.load("meetings", from_disk(ROOT)("meetings")).unexpanded)
+check("18 a load with no resolver leaves an automation that uses another package's template unread",
+      "RecapFromHook" in L.load("recorder", from_disk(ROOT)("recorder")).unexpanded)
 
 # None leaves out only a Param(default=None). A step whose positional argument is a parameter left out is
 # dropped only when that parameter defaults to None; a required one missing, or None given where None is not the default, is refused.
@@ -179,19 +177,16 @@ check("20b refused: None given where the default is not None (kept defaults to A
       "kept given None, and None is not its default (About)" in why, why)
 why = refused(lambda: go(', must=About, handle=None')) or ""
 check("20c refused the same for a keyword it fills (handle defaults to job)", "handle given None, and None is not its default ('job')" in why, why)
-# A default that names a parameter declared before it, and more how text: Meetings' FollowFromHook
+# A default that names a parameter declared before it, and more how text: Recorder's FollowFromHook
 use = ast.parse('do.use(MakeAgentJob, title="Follow this call", job="Follow a live call", practice="Meeting", more=" Then X.", in_=C, key=K)').body[0].value
 st = [ast.unparse(x) for x in T.expand([use], host, lambda folder, cls: jobs.templates.get(cls), "test", ())]
 check("21 job names the practice when it is not the title, and more follows the practice sentence",
       "'title': 'Follow this call'" in st[0] and "whose job is Follow a live call and" in st[0] and "this Job is About. Then X.'" in st[0], st)
 ff = json.loads(next(v for k, v in mparts.items() if k.endswith("automations/follow-from-hook.json")))["steps"]
-pp = json.loads(next(v for k, v in mparts.items() if k.endswith("automations/participants-from-sweep.json")))["steps"]
-check("22 Meetings' FollowFromHook and ParticipantsFromSweep: the keyed create (vexa_id, the practice how), then their own About link",
-      [s["action"] for s in ff] == ["create", "link"] and ff[0]["key"]["prefix"] == "vexa_follow" and ff[1]["src"] == ff[0]["key"]
-      and list(ff[0]["body"]) == ["kind", "title", "role", "stage", "vexa_id", "how"] and ff[0]["body"]["title"] == "Follow this call"
-      and ff[0]["body"]["how"].startswith("Follow your practice: find kind JobPractice whose job is Follow a live call and read it with job_rules;")
-      and pp[4]["action"] == "create" and pp[4]["key"]["prefix"] == "vexa_people" and pp[5]["src"] == pp[4]["key"]
-      and pp[4]["body"]["how"] == how.replace("Recap this call", "Link this call's people"), ff, pp[4:6])
+check("22 Recorder's FollowFromHook: the keyed create (call_id, the practice how), then its own About link",
+      [s["action"] for s in ff] == ["create", "link"] and ff[0]["key"]["prefix"] == "recorder_follow" and ff[1]["src"] == ff[0]["key"]
+      and list(ff[0]["body"]) == ["kind", "title", "role", "stage", "call_id", "how"] and ff[0]["body"]["title"] == "Follow this call"
+      and ff[0]["body"]["how"].startswith("Read the JobPractice whose job is Follow a live call and do what it says,"), ff)
 # A Param(default=None, tool=True) is left out by an automation, but a Tool's do.use must give it: MakeAgentJob's
 # handle and link, so a tool that forgets link=About fails at compile instead of making an unlinked job
 def tool_use(extra):
@@ -207,7 +202,7 @@ check("23c given both, it compiles", [s.action for s in tool_use(', handle="job"
 check("23d an automation still leaves them out (the same expand as 15)", len(automation_use("")) == 1)
 why = refused(lambda: pkg("lib", LIB.replace('note = Param(default=None)', 'note = Param(default=None, tool="yes")'))) or ""
 check("23e Param(..., tool=True) is the only tool= form", "tool=True) is the only tool= form" in why, why)
-# Audit row 50: a job About a record its own tool made. That record has no id a body can hold, so link_to names it by its handle and
+# A job About a record its own tool made. That record has no id a body can hold, so link_to names it by its handle and
 # about is left out: no about in the body, the link to the handle. Left out, link_to is about (every other use, unchanged)
 def made_here(extra):
     return pkg("app", app('[do.create(as_="t", body={"kind": "X"}), do.use(MakeAgentJob, title="T", practice="M", handle="job", link=About%s)]' % extra,

@@ -83,12 +83,12 @@ host stays public. Over plain `http` the person's key crosses the deployment's o
 ## Contracts
 
 **Owns:** [`core/agent/contracts/credential-broker.v1`](../../contracts/credential-broker.v1) — the
-signed role assertion and every route's body. `src/credential_broker/assertion.py` is the
+signed role assertion and every route's body. `vexa_broker/assertion.py` is the
 contract's canonical signer, vendored byte-for-byte (`gate:fact-parity`).
 **Consumes:** [`meetings/shared/contracts/gateway-identity.v1`](../../../gateway/contracts/gateway-identity.v1)
-— the gateway's signed identity; `src/credential_broker/identity_token.py` is its verifier, vendored
+— the gateway's signed identity; `vexa_broker/identity_token.py` is its verifier, vendored
 byte-for-byte.
-**Config:** `src/credential_broker/config.v1.json` (`gate:config-contract`; compose and helm).
+**Config:** `vexa_broker/config.v1.json` (`gate:config-contract`; compose and helm).
 
 ## Isolated evaluation
 

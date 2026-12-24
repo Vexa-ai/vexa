@@ -67,20 +67,20 @@ grant is recorded on the flow version (``params.grants``), capped by ``_global/P
 flow. Absent on every other token.
 
 VERIFICATION AND REVOCATION. Identity's ``/internal/validate`` verifies the token: signature,
-audience, expiry, then revocation. When a worker's unit ends, agent-api writes the token's ``jti``
-to the service Redis for the token's remaining life (``control_plane/delegation_revocation.py``), and
-identity refuses a token so written, and refuses every delegation token while it cannot read that
-store (``admin_api/app/delegation_revocation.py``). ``verify_delegation`` also accepts an optional
-``revoked`` set of ``jti`` values, for a verifier that holds the set itself.
+audience, expiry, then revocation. When a worker's unit ends, the minter writes the token's ``jti``
+to the service Redis for the token's remaining life. Identity refuses a token so written, and refuses
+every delegation token while it cannot read that store (``admin_api/app/delegation_revocation.py``).
+``verify_delegation`` also accepts an optional ``revoked`` set of ``jti`` values, for a verifier that
+holds the set itself.
 
-THE SECRET is symmetric and lives in the environment of the minter (agent-api) and the verifier
+THE SECRET is symmetric and lives in the environment of the minter and the verifier
 (admin-api) as ``VEXA_MCP_DELEGATION_SECRET``; this module never reads it — callers pass it in, which
 keeps the module pure, testable, and out of the config.v1 undeclared-read scan. An EMPTY secret is
 fatal on both mint and verify: a zero-length HMAC key would "work" and authenticate anyone who guessed
 the format.
 
 This file is the canonical copy in ``meetings/shared/contracts/delegation.v1/``, vendored byte for byte
-into agent-api and admin-api (gate:fact-parity, fact ``delegation-token``).
+into admin-api (gate:fact-parity, fact ``delegation-token``).
 """
 from __future__ import annotations
 
@@ -173,8 +173,7 @@ def ceiling_allows(workspaces: "str | Iterable[str] | None", workspace: object, 
 
     ``"*"`` is bounded by the account alone. An empty id, or the subject's own id, is the subject's
     own workspace and always in scope: the uid decides it, not the caller. Any other id must be in
-    the list. THE ONE DEFINITION of the ceiling, called by agent-api's resolvers
-    (``control_plane/ceiling.py``) and, through :func:`ceiling_reads`, by identity's answer for a
+    the list. THE ONE DEFINITION of the ceiling, called through :func:`ceiling_reads` by identity's answer for a
     delegation token (``/internal/validate`` narrows the person's memberships with it)."""
     w = str(workspace or "").strip()
     own = str(subject or "").strip()
@@ -233,8 +232,8 @@ def is_shared(scope: object) -> bool:
     return isinstance(scope, dict) and scope.get("shared") is True
 
 
-#: A shared turn read by people from outside the org (``scope.audience``): crm-api answers its reads
-#: with each record's public fields only.
+#: A shared turn read by people from outside the org (``scope.audience``): a service that
+#: knows the ceiling answers its reads with public fields only.
 AUDIENCE_CROSS_ORG = "cross_org"
 
 
@@ -349,7 +348,7 @@ def mint_delegation(
         scope["shared"] = True
     if audience:
         # WHO READS THE ANSWER, BEYOND "OTHER PEOPLE" (rooms): ``cross_org`` when some
-        # of them are outside the org whose CRM the turn reads. A narrowing, so it is part of the
+        # of them are outside the org whose data the turn reads. A narrowing, so it is part of the
         # ceiling; only beside ``shared`` (a private turn has one reader, from its own org).
         if audience != AUDIENCE_CROSS_ORG:
             raise ValueError(f"audience is {AUDIENCE_CROSS_ORG!r} or absent, got {audience!r}")

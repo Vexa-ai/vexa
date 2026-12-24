@@ -17,7 +17,7 @@
  *
  * O-TEL hook: a 'mis-attribution'/'oversegment' issue carrying a captured-signal.v1 `signal` link
  * reproduces OFFLINE + deterministically through the REAL gmeet pipeline — the gate:replay path
- * (`pnpm --filter @vexa/bot run replay`, meetings/bot/src/replay.test.ts). No live meeting, no STT
+ * (`pnpm --filter @vexa/bot run replay`, meetings/bot/src/transcription/tests/replay.test.ts). No live meeting, no STT
  * model, no server — the exact module is debugged in isolation.
  */
 import { readFileSync } from 'node:fs';

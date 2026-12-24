@@ -7,8 +7,8 @@ import httpx
 import pytest
 
 from conftest import ACME_OAUTH2
-from credential_broker import brain_gmail as g, providers
-from credential_broker.provider_base import DRAFT_SCOPE, READ_SCOPE
+from vexa_broker import brain_gmail as g, providers
+from vexa_broker.provider_base import DRAFT_SCOPE, READ_SCOPE
 
 CLIENT = {"client_id": "fixture-client", "client_secret": "fixture-secret"}
 BOX = g.Mailbox("gmail-info", "info@example.test", "support")

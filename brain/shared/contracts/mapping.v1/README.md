@@ -131,4 +131,4 @@ Mapping { kind:"Mapping", name?,
 Exact decimals and scale, `lower`/`email_address`/`domain`/`base64url`/first-URL converters, `[field=value]` filters,
 links between mapped nodes, a page cursor beside the sync cursor, a status that resets the cursor.
 
-A published `.vN` is frozen. Back-compatible change: `shared/deploy/bin/seal seal` in a reviewed pull request. Breaking: `mapping.v2`.
+A published `.vN` is frozen. Back-compatible change: `shared/checks/gates/seal seal` in a reviewed pull request. Breaking: `mapping.v2`.

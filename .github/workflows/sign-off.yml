@@ -1,5 +1,5 @@
 # DCO: every commit that reaches main, a version branch or a version tag carries its author's
-# Signed-off-by. The same rule, by the same script (shared/checks/dco-range.mjs), is a part of fast.yml
+# Signed-off-by. The same rule, by the same script (shared/checks/release/dco-range.mjs), is a part of fast.yml
 # on a pull request and in the merge queue; here it is read from the branch itself, so a commit that
 # came another way is caught too. A tag is checked from the last stable version that shipped, never from
 # a release candidate.
@@ -28,6 +28,6 @@ jobs:
           filter: tree:0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: 22 }
-      - run: node shared/checks/dco-range.mjs
+      - run: node shared/checks/release/dco-range.mjs
         env:
           GH_TOKEN: ${{ github.token }}

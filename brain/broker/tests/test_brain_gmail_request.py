@@ -14,8 +14,8 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 
-from credential_broker import brain_gmail as g, routes_request as rr
-from credential_broker.app import create_app
+from vexa_broker import brain_gmail as g, routes_request as rr
+from vexa_broker.app import create_app
 from conftest import PQ_KEY, PQ_NEXT, PQ_OTHER, pq_header, pq_pem
 from fake_gmail import FakeGmail
 

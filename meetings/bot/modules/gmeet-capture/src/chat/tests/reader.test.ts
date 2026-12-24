@@ -1,0 +1,134 @@
+/**
+ * The chat reader against an in-memory Meet page: history on screen when the panel opens is not emitted, a new
+ * line is emitted once however often it is rendered, a run of lines takes its group's sender, the bot's own
+ * lines are skipped, and a closed panel is opened.
+ */
+import { createGmeetChat, type GmeetChatMessage } from '../reader.js';
+import { sendGmeetChatMessage } from '../send.js';
+import { openGmeetChatPanel } from '../lookups.js';
+import { composerArea, e, group, message, mutate, onClick, setDoc, t, tick, toolbar } from './fake-dom.js';
+
+let failed = 0;
+const check = (name: string, cond: boolean, detail?: string) => {
+  console.log(`  ${cond ? '✅' : '❌'} ${name}${cond || !detail ? '' : ` — ${detail}`}`);
+  if (!cond) failed++;
+};
+
+// ── Reader: prime, emit-once, grouped attribution, self + just-sent skipped ──
+{
+  const got: GmeetChatMessage[] = [];
+  const history = group('Alice', [['m1', 'from before the bot joined']]);
+  const list = e('div', { jsname: 'xySENc' }, [history.el]);
+  const { area } = composerArea();
+  setDoc(e('body', {}, [toolbar(true), e('aside', {}, [list, area])]));
+  const chat = createGmeetChat({ onMessage: (m) => got.push(m) });
+
+  check('history on screen when the panel opens is primed, not emitted', got.length === 0, JSON.stringify(got));
+  check('the reader reports itself primed on the matched container',
+    chat.getState().primed && chat.getState().matchedContainer === '[jsname="xySENc"]', JSON.stringify(chat.getState()));
+
+  const bob = group('Bob', [['m2', 'hello bot']]);
+  list.append(bob.el);
+  mutate();
+  check('a new message from another participant emits once',
+    got.length === 1 && got[0].sender === 'Bob' && got[0].text === 'hello bot', JSON.stringify(got));
+  mutate(); tick();
+  check('a repeated mutation / poll does not re-emit it', got.length === 1, JSON.stringify(got));
+
+  bob.list.append(message('m3', 'second line'));
+  mutate();
+  check('a second line under the same sender header is attributed to that sender',
+    got.length === 2 && got[1].sender === 'Bob' && got[1].text === 'second line', JSON.stringify(got));
+
+  // Meet re-renders the list (panel reopened): same ids, fresh nodes → nothing new.
+  bob.el.remove();
+  list.append(group('Bob', [['m2', 'hello bot'], ['m3', 'second line']]).el);
+  mutate();
+  check('a re-render under the same data-message-id does not re-emit', got.length === 2, JSON.stringify(got));
+
+  // The id is the identity: the same words sent twice are two messages.
+  list.append(group('Bob', [['m5', 'ok']]).el);
+  mutate();
+  list.append(group('Bob', [['m6', 'ok']]).el);
+  mutate();
+  check('the same text sent twice (distinct data-message-id) emits twice', got.length === 4, JSON.stringify(got));
+
+  list.append(group('You', [['m4', 'my own message']]).el);
+  mutate();
+  check('the bot\'s own "You" message is skipped', got.length === 4, JSON.stringify(got));
+
+  chat.destroy();
+}
+
+// ── The text the bot just sent is never echoed back, even under a non-"You" label ──
+{
+  const got: GmeetChatMessage[] = [];
+  const list = e('div', { jsname: 'xySENc' }, []);
+  const { area, send } = composerArea();
+  setDoc(e('body', {}, [toolbar(true), e('aside', {}, [list, area])]));
+  const chat = createGmeetChat({ onMessage: (m) => got.push(m) });
+  // Meet renders the sent line (under a label that is not "You") when the send button is clicked.
+  onClick((el) => { if (el === send) { list.append(group('Vexa Notetaker', [['s1', 'auto reply']]).el); mutate(); } });
+  const ok = await sendGmeetChatMessage('auto reply');
+  onClick(null);
+  check('the just-sent text is skipped by the reader', ok.ok && got.length === 0, `${JSON.stringify(ok)} ${JSON.stringify(got)}`);
+  list.append(group('Carol', [['c1', 'auto reply']]).el);
+  mutate();
+  check('the recent-sent entry is consumed — the same words from a person later still emit',
+    got.length === 1 && got[0].sender === 'Carol', JSON.stringify(got));
+  chat.destroy();
+
+  const named: GmeetChatMessage[] = [];
+  const list2 = e('div', { jsname: 'xySENc' }, []);
+  setDoc(e('body', {}, [toolbar(true), e('aside', {}, [list2, composerArea().area])]));
+  const chat2 = createGmeetChat({ selfName: 'Vexa Notetaker', onMessage: (m) => named.push(m) });
+  list2.append(group('Vexa Notetaker', [['n1', 'typed by hand into the bot']]).el);
+  mutate();
+  check('a message under the bot\'s own display name (selfName) is skipped', named.length === 0, JSON.stringify(named));
+  chat2.destroy();
+}
+
+// ── Live Meet renders the bot's OWN line with no sender header (right-aligned, time only), and
+//    may render it more than once — a pending node, then the confirmed one under a new
+//    data-message-id. Every render of it is the bot's own; a person typing the same words is not. ──
+{
+  const got: GmeetChatMessage[] = [];
+  const list = e('div', { jsname: 'xySENc' }, []);
+  const { area, send, textarea } = composerArea();
+  const ownLine = (id: string, text: string) => e('div', { class: 'Ss4fHf' }, [t('div', '9:47 PM', { class: 'MuzmKe' }), e('div', { class: 'beTDc' }, [message(id, text)])]);
+  setDoc(e('body', {}, [toolbar(true), e('aside', {}, [list, area])]));
+  const chat = createGmeetChat({ selfName: 'Vexa B', onMessage: (m) => got.push(m) });
+  onClick((el) => { if (el === send) { const pending = ownLine('tmp-1', textarea.value); list.append(pending); mutate(); pending.remove(); list.append(ownLine('srv-9', textarea.value)); mutate(); } });
+  const ok = await sendGmeetChatMessage('car22d-B-plain-run1');
+  onClick(null);
+  tick();
+  check('the bot\'s own unlabelled line, rendered twice under two ids, is never emitted', ok.ok && got.length === 0, `${JSON.stringify(ok)} ${JSON.stringify(got)}`);
+  list.append(group('Carol', [['c9', 'car22d-B-plain-run1']]).el);
+  mutate();
+  check('a person typing the same words afterwards is still emitted', got.length === 1 && got[0].sender === 'Carol', JSON.stringify(got));
+  chat.destroy();
+}
+
+// ── A closed panel is opened; an empty panel primes without swallowing the first message ──
+{
+  const got: GmeetChatMessage[] = [];
+  const bar = toolbar(false);
+  const toggle = bar.querySelector('button[aria-label*="Chat with everyone" i]')!;
+  const aside = e('aside', {}, []);
+  const list = e('div', { jsname: 'xySENc' }, []);
+  onClick((el) => { if (el === toggle) { el.setAttribute('aria-pressed', 'true'); aside.append(list); aside.append(composerArea().area); } });
+  setDoc(e('body', {}, [bar, aside]));
+  const chat = createGmeetChat({ onMessage: (m) => got.push(m) });
+  check('the reader clicks the "Chat with everyone" toggle when the panel is closed', toggle.clicks === 1, `clicks=${toggle.clicks}`);
+  tick();
+  check('the opened (empty) panel primes on the next poll', chat.getState().primed && chat.getState().panelOpen, JSON.stringify(chat.getState()));
+  list.append(group('Dana', [['d1', 'first message after open']]).el);
+  mutate();
+  check('the first message into an empty, primed panel is emitted', got.length === 1 && got[0].sender === 'Dana', JSON.stringify(got));
+  check('openGmeetChatPanel does not click a toggle that is already pressed', openGmeetChatPanel() && toggle.clicks === 1, `clicks=${toggle.clicks}`);
+  onClick(null);
+  chat.destroy();
+}
+
+console.log(failed ? `\n❌ ${failed} check(s) failed` : '\n✅ gmeet chat reader: all checks passed');
+process.exit(failed ? 1 : 0);

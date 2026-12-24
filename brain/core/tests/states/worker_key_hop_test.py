@@ -8,7 +8,7 @@ group's key space takes the Entries whose domain passes its condition, and nothi
 import copy, json, os, sys, types
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
-sys.path[:0] = [ROOT, os.path.join(ROOT, "core", "api")]
+sys.path[:0] = [os.path.join(ROOT, "shared", "stand"), os.path.join(ROOT, "core", "api")]
 import automations as A, limits as LM, seedkeys, worker as W
 from fixtures.limits import limits_record
 

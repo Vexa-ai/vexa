@@ -1,0 +1,59 @@
+# Text the mixed lane never publishes: subtitle credits and video outros, which nobody says in a meeting.
+#
+# Every exact phrase here is also in the Google Meet lane's lists
+# (gmeet-pipeline/src/hallucinations/*.txt). Those also hold short replies such as "Yeah.", which people
+# really say: they must not come here, because a phrase dropped on this lane is gone.
+#
+# A line that starts with `re:` is a case-insensitive pattern: credits come in endless variants. JavaScript's
+# \b knows only ASCII, so a Cyrillic pattern ends in (\s|$). Every other line is an exact match, final
+# punctuation ignored.
+
+# ── ru — subtitle credits + the stock silence filler ──
+ Продолжение следует...
+ ДИНАМИЧНАЯ МУЗЫКА
+re:^\s*(субтитры|субтитрами|добавил субтитры|редактор субтитров|корректор)(\s|$)
+re:dimatorzok
+re:дима\s*торзок
+re:^\s*продолжение следует
+re:спасибо за субтитры
+
+# ── en ──
+ Thanks for watching!
+ Thanks for watching.
+ Thanks for watching, and I'll see you next time.
+ We'll be right back.
+re:^\s*(thanks|thank you) for watching\b
+re:^\s*subscribe to (my|the) channel\b
+
+# ── es ──
+ ¡Gracias por ver el vídeo!
+ Gracias por ver este video.
+ Gracias por ver el video.
+ ¡Suscríbete al canal!
+ ¡Suscríbete al canal y dale a like!
+ Y eso es todo por hoy.
+ Y eso es todo por hoy, nos vemos en el próximo video, chau.
+ y nos vemos en el próximo video.
+re:suscr[íi]bete al canal
+
+# ── pt ──
+re:inscreva-se no canal
+
+# ── ja ──
+ご視聴ありがとうございました
+ご視聴ありがとうございます
+次の動画でお会いしましょう
+チャンネル登録をお願いします
+チャンネル登録よろしくお願いします
+高評価とチャンネル登録をお願いします
+また次回の動画でお会いしましょう
+最後までご視聴いただきありがとうございました
+
+# ── tr ──
+Abone olmayı unutmayın
+Abone olmayı unutmayınız
+Beni takip etmeyi unutmayın
+İzlediğiniz için teşekkür ederim
+İzlediğiniz için teşekkürler
+Bir sonraki videoda görüşmek üzere
+Kanalıma abone olmayı unutmayın

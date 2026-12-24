@@ -2,7 +2,7 @@
 
 Brings up the whole v0.12 control plane as one ordered, health-gated stack: the infra
 (`postgres:17` · `valkey:8` · `storage` (versitygw) + `storage-init`) and the four long-running Python
-services — **admin-api · runtime · agent-api · meeting-api · gateway** — each building its own
+services — **admin-api · runtime · meeting-api · gateway** — each building its own
 slim `uv` image, plus the dev hot-reload overlay and the dashboard overlay. This is the
 *composition* layer (it owns no service code); it also owns the **`execution-targets.v1`**
 contract — the machine-readable "where can work run, and what does it need?" registry a plan
@@ -22,7 +22,7 @@ resolves against in planning, before execution (ADR-0020).
 
 **Owns:** [`meetings/shared/contracts/execution-targets.v1`](../contracts/execution-targets.v1/) — the
 host/user-specific execution-target & resource registry (sealed in
-[`shared/checks/seals/contracts.seal.json`](../../../shared/checks/seals/contracts.seal.json); a leaf contract, depends on nothing).
+[`meetings/shared/checks/seals/contracts.json`](../checks/seals/contracts.json); a leaf contract, depends on nothing).
 **Consumes:** none — the compose files *reference* the sealed service/invocation/lifecycle/
 runtime/schedule schemas indirectly (each service vendors and validates its own by path); deploy
 itself reads no `*.v1`.
@@ -31,7 +31,7 @@ itself reads no `*.v1`.
 
 [`meetings/shared/deploy/lite`](lite/) is the all-in-one alternative to this compose stack: the SAME service code
 in ONE container, with the runtime on the **process backend** (`RUNTIME_BACKEND=process`) so bots
-and agent workers run as child processes instead of socket-spawned containers. `make lite` (root)
+run as child processes instead of socket-spawned containers. `make lite` (root)
 provisions postgres + storage (versitygw) sidecars and runs the rest in a single image — quick evaluation /
 small teams; use this compose stack for dev / production. See [`meetings/shared/deploy/lite/README.md`](lite/README.md).
 

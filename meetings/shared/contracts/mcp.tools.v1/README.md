@@ -2,7 +2,7 @@
 
 The MCP (`meetings/clients/mcp`) is an edge, like the gateway: it asks each deployed domain what
 it serves and presents the union as one tool surface (`vexa_mcp/manifest.py`). A domain declares its
-tools in an `mcp.tools.v1.json` beside its service (`core/agent/`, `core/flows/`). A private deployment
+tools in an `mcp.tools.v1.json` beside its service (`meetings/meeting-api/`, `meetings/identity/`). A private deployment
 mounts more as `*.mcp.tools.v1.json`; the loader stamps those `mounted`, and they compete for names with
 no precedence.
 

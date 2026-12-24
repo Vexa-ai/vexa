@@ -1,0 +1,115 @@
+"""The routes, and the steps of one request in order."""
+from __future__ import annotations
+
+import logging
+import time
+from contextlib import asynccontextmanager
+from datetime import datetime
+from typing import List, Optional
+
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse
+
+from vexa_transcription.audio import decode
+from vexa_transcription.authorisation import token_check
+from vexa_transcription.best_attempt import best_attempt
+from vexa_transcription.model import Transcriber
+from vexa_transcription.settings import Settings
+from vexa_transcription.slots import Slots, read_tier
+from vexa_transcription.version import VERSION
+
+logger = logging.getLogger(__name__)
+
+
+def create_app(settings: Settings, transcriber: Transcriber, *, slots: Optional[Slots] = None) -> FastAPI:
+    """The service on the transcriber given. `lifespan` loads the model; until then `/health` is 503.
+    The API pages (`/docs`, `/redoc`, `/openapi.json`) are off when `VEXA_ENV` is `production`."""
+    slots = slots or Slots(settings.load)
+    model = settings.model
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        await transcriber.load()
+        yield
+
+    app = FastAPI(
+        title="Vexa Transcription Service",
+        description="OpenAI Whisper API compatible transcription service",
+        version=VERSION,
+        docs_url="/docs" if settings.public_docs else None,
+        redoc_url="/redoc" if settings.public_docs else None,
+        openapi_url="/openapi.json" if settings.public_docs else None,
+        lifespan=lifespan,
+    )
+
+    @app.get("/")
+    async def root() -> dict:
+        """What runs here. Open: it carries no audio and no text."""
+        return {
+            "service": "Vexa Transcription Service",
+            "worker_id": model.worker_id,
+            "model": model.size,
+            "device": model.device,
+            "status": "ready" if transcriber.loaded else "initializing",
+            "endpoints": {"transcribe": "/v1/audio/transcriptions", "health": "/health"},
+        }
+
+    @app.get("/health")
+    async def health_check():
+        """200 once the model is loaded, 503 before. Open: the load balancer asks."""
+        body = {
+            "status": "healthy" if transcriber.loaded else "unhealthy",
+            "worker_id": model.worker_id,
+            "timestamp": datetime.utcnow().isoformat(),
+            "model": model.size,
+            "device": model.device,
+            "gpu_available": model.device == "cuda",
+        }
+        if model.device == "cuda":
+            body["compute_type"] = model.compute_type
+        return body if transcriber.loaded else JSONResponse(content=body, status_code=503)
+
+    @app.post("/v1/audio/transcriptions", dependencies=[Depends(token_check(settings.api_token))])
+    async def transcribe_audio(
+        request: Request,
+        file: UploadFile = File(...),
+        requested_model: str = Form(..., alias="model"),
+        temperature: str = Form("0"),
+        language: Optional[str] = Form(None),
+        prompt: Optional[str] = Form(None),
+        hotwords: Optional[str] = Form(None),
+        response_format: str = Form("verbose_json"),
+        timestamp_granularities: str = Form("segment"),
+        # The OpenAI API's own spelling: a repeated field.
+        timestamp_granularities_array: List[str] = Form([], alias="timestamp_granularities[]"),
+        max_speech_duration_s: Optional[str] = Form(None),
+        min_silence_duration_ms: Optional[str] = Form(None),
+        transcription_tier: Optional[str] = Form(None),
+        task: str = Form("transcribe"),
+    ) -> dict:
+        """`{text, language, language_probability, duration, segments}`. The loaded model answers whatever
+        `model` names. 400 for audio it cannot read, 503 with `Retry-After` when busy, 504 past the time limit."""
+        if not requested_model:
+            raise HTTPException(status_code=400, detail="Model parameter is required")
+        tier = read_tier(transcription_tier or request.headers.get("X-Transcription-Tier"))
+        async with slots.take(tier):
+            started = time.time()
+            logger.info(f"Received transcription request - tier={tier}, filename: {file.filename}, "
+                        f"content_type: {file.content_type}")
+            try:
+                audio = decode(await file.read())
+                answer = await best_attempt(
+                    transcriber, audio, settings.decoding, time_limit_s=settings.load.time_limit_s,
+                    temperature=temperature, language=language, prompt=prompt, hotwords=hotwords, task=task,
+                    words="word" in timestamp_granularities or "word" in timestamp_granularities_array,
+                    max_speech_s=max_speech_duration_s, min_silence_ms=min_silence_duration_ms)
+            except HTTPException:
+                raise
+            except Exception as e:
+                logger.error(f"Transcription failed: {e}", exc_info=True)
+                raise HTTPException(status_code=500, detail=str(e))
+            logger.info(f"Completed in {time.time() - started:.2f}s - Duration: {answer['duration']:.2f}s, "
+                        f"Segments: {len(answer['segments'])}, Language: {answer['language']}")
+            return answer
+
+    return app

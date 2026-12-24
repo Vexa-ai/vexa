@@ -2,7 +2,7 @@
 records. Every other tool, and every automation and mapping of any package, that makes, edits, ends or unends one is refused at
 compile, so no release that does it builds. A person's own consent (Meetings' AgentReadsMyCalls) is the first such Type.
 
-    python3 pkg/tests/written_by_test.py
+    python3 installer/pkg/tests/written_by_test.py
 """
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)

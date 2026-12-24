@@ -1,4 +1,4 @@
-"""python3 pkg/tests/group_automation_test.py · a Group's members = ["@automation"]: the package's own automation identity is a
+"""python3 installer/pkg/tests/group_automation_test.py · a Group's members = ["@automation"]: the package's own automation identity is a
 member of its own Group. Accepted on the package's own Group, with the core's member link
 written by the install and said in the plan (members_added, and access); refused on a person's id, another token, a core access
 group, a package with no automation identity, and a Group another installed package owns; the link is taken away when the token

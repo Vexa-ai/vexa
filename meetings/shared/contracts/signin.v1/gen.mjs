@@ -17,7 +17,7 @@ const ROOT = join(HERE, "..", "..", "..", "..");
 const SCHEMA = join(HERE, "signin.schema.json");
 
 export const TARGETS = {
-  python: join(ROOT, "meetings/identity/src/admin_api/app/signin_wire.py"),
+  python: join(ROOT, "meetings/identity/vexa_identity/signin/wire.py"),
 };
 
 const VOCABS = [

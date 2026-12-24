@@ -5,9 +5,15 @@ A bare Pod name resolves to nothing, so the k8s backend gives a ``bs-`` workload
 ``hostname`` = its name and ``subdomain`` = the chart's headless Service, plus the label that Service
 selects on. Meeting bots, checks (``bc-``) and agent workers get none of it.
 """
-from runtime_kernel import default_registry
-from runtime_kernel.k8s_backend import (DEFAULT_SUBDOMAIN, SUBDOMAIN_ENV, SUBDOMAIN_LABEL,
-                                        browser_session_subdomain, build_pod, k8s_name)
+from vexa_runtime import default_registry
+from vexa_runtime.backends.k8s.pod import (
+    DEFAULT_SUBDOMAIN,
+    SUBDOMAIN_ENV,
+    SUBDOMAIN_LABEL,
+    browser_session_subdomain,
+    build_pod,
+    k8s_name,
+)
 
 
 def _pod(workload_id: str, profile: str = "meeting-bot") -> dict:
@@ -27,7 +33,7 @@ def test_a_browser_session_pod_gets_its_name_as_hostname_under_the_headless_serv
 
 def test_other_workloads_get_no_address():
     for wid, profile in (("bc-0123", "meeting-bot"), ("meeting-bot-1234", "meeting-bot"),
-                         ("agent-58-chat", "agent"), ("xbs-1", "meeting-bot")):
+                         ("xbs-1", "meeting-bot")):
         pod = _pod(wid, profile)
         assert "hostname" not in pod["spec"] and "subdomain" not in pod["spec"], wid
         assert SUBDOMAIN_LABEL not in pod["metadata"]["labels"], wid

@@ -1,4 +1,4 @@
-"""python3 pkg/tests/account_new_cap_test.py · install refuses a release whose account.new keys, with the ones other packages
+"""python3 installer/pkg/tests/account_new_cap_test.py · install refuses a release whose account.new keys, with the ones other packages
 have landed on the brain, would pass the core's NEW_ACCOUNT_MAX: past it the core gives every new account nothing (calendars and
 meetings included). The cap is read from the pinned core, never copied; today's core has none, so the checks below
 run with one of 8. One line; exit 1 on any failure."""

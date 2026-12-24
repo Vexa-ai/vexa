@@ -346,7 +346,7 @@ with su.transaction():                                           # as core_erase
 C.add("a record deleted takes its entries with it (node_order_idx on delete)", n_gone > 0
       and w.run_owner(OP, "SELECT count(*) FROM order_idx WHERE node = %s", (gone,))[0][0] == 0, n_gone)
 # an orphan entry (its node gone with no delete trigger run: a TRUNCATE or a replica-mode restore) is never a candidate nor an answer,
-# and shared/deploy/bin/verify's check counts it
+# and shared/deploy/run/verify's check counts it
 ORPHAN = "00000000-0000-4000-8000-00000000f00d"
 oc = {"all": [{"path": "record.last", "op": "past"}]}
 with su.transaction():

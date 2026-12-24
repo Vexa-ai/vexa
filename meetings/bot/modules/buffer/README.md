@@ -1,48 +1,45 @@
-# @vexa/transcribe-buffer — shared confirmation core and GMeet-compatible window
+# @vexa/transcribe-buffer
 
-_meetings/ · module · deterministic agreement plus the reusable continuous Whisper window._
+**One idea:** audio keeps arriving, Whisper keeps being asked about the part not yet settled, and text is published as final only once Whisper has said the same thing twice.
 
-As a turn's unconfirmed window is re-submitted to Whisper, only the **words stable
-across N consecutive passes** (default 3) are safe to confirm; the still-forming
-tail stays pending. This brick is that decision — **pure, deterministic, no audio,
-no I/O**. The driver owns the buffer, the cut, the turn lifecycle, naming, and
-publishing; it calls `localAgreement(...)` to decide how many leading **whole**
-segments confirm and carries the returned history.
+Each speaker has one window of audio. The window is submitted again on a fixed interval; the words that stay the same from one answer to the next are confirmed and their audio is cut off the front of the window, and the rest stays as a draft the reader can already see. The module holds audio and decides; it never calls Whisper and never publishes. The caller plugs in three callbacks.
 
-- Never confirms a **partial** segment, and never past the **read audio window**.
-- N=3 because live-mixed audio (Teams/Zoom AGC + jitter) makes a 2-pass agreement
-  commit not-yet-settled text; the driver pairs it with a TTL idle-finalize so the
-  stricter threshold never strands pending words.
+```
+feedAudio ──▶ speaker window ──(interval, enough audio, not silent)──▶ onSegmentReady(audio)
+                    ▲                                                        │ caller asks Whisper
+                    │ confirmed audio cut off the front                      ▼
+onSegmentConfirmed ◀── confirm ◀──────────────────────────── handleTranscriptionResult(text, segments)
+onSegmentPending   ◀── draft (the text still forming)
+```
 
-`GmeetCompatibleBuffer` is the separate stateful surface reconstructed from Google Meet's
-`SpeakerStreamManager`: per-speaker unconfirmed PCM, a two-second minimum call interval,
-confirmed-text prompt feedback, segment-prefix LocalAgreement, identical-full-text fallback,
-pending/final lifecycle, silence gate, hard cap, idle/terminal flush, and stale-response handling.
+## Files
 
-Its defaults are behaviorally parity-locked against the still-untouched Google Meet source by
-[`src/gmeet-compatible-buffer.parity.test.ts`](src/gmeet-compatible-buffer.parity.test.ts). Teams
-imports the shared class now. Google Meet deliberately keeps its pipeline-local class for this
-release; after Teams wins on diverse fixtures, a later release can switch Google Meet to this
-package and delete the duplicate source.
+```
+src/
+  index.ts                      the front door: everything a caller may import
+  gmeet-compatible-buffer.ts    the buffer: speakers in, audio in, Whisper answers in, three callbacks out
+  config.ts                     every setting with its default, and the values one language may override
+  speaker-window.ts             one speaker's window: its audio, its state, and the cuts made to it
+  submit.ts                     when a window goes to Whisper, and when it is closed instead
+  confirm.ts                    what one Whisper answer means: rejected, final, a stable prefix, or a draft
+  drafts.ts                     the draft on screen: replaced by its final or cleared, never left dangling
+  local-agreement.ts            the pure rule: words stable across N answers may confirm
+  tests/                        the rule against its golden cases
+```
 
-Teams may adapt only caller-owned seams:
+Read `gmeet-compatible-buffer.ts` first: its public methods, top to bottom, are the whole life of a window. `submit.ts` and `confirm.ts` hold its two decisions, each a function from a window to a verdict; the buffer carries the verdict out.
 
-- timer scheduling is disabled in deterministic replay, while calls still pass through the same
-  two-second manual interval seam;
-- the post-prefix tail remains visible as pending;
-- the timestamped batch-input gap guard is disabled because the CSRC adapter already owns and
-  closes discontinuous virtual turns. This prevents `feedAudio` becoming an off-timer Whisper
-  trigger. The default remains enabled for exact Google Meet parity.
+No file imports Node, a network library or another module of the bot.
 
-## Surface
+## Who uses what
 
-`GmeetCompatibleBuffer` · `gmeetCompatibleRms` · `localAgreement` · `words` ·
-`longestCommonWordPrefix` · `commonWordPrefix` · types `GmeetCompatibleBufferConfig`,
-`AgreementSegment`, `AgreementResult`. Front door: [`src/index.ts`](src/index.ts).
+- **`GmeetCompatibleBuffer`** is the window of the Teams lane in [`mixed-pipeline`](../mixed-pipeline). It behaves as the Google Meet window does: [`gmeet-compatible-buffer.parity.test.ts`](../gmeet-pipeline/src/speaker-streams/tests/gmeet-compatible-buffer.parity.test.ts) in the Google Meet pipeline compares the two. Teams changes three settings: the draft after a confirmed prefix is published at once (`publishTrailingDraftAfterPrefix`), a jump in the input does not close a window because Teams cuts its turns itself (`flushOnInputGap`), and replay runs without the timer (`scheduleSubmissions`).
+- **`localAgreement`** is the rule alone, for the lane that owns its window: the chunked transcriber of `mixed-pipeline`. It asks for three equal answers, because on mixed meeting audio two still confirm text that later changes.
 
 ## Verify
+
 ```bash
 pnpm --filter @vexa/transcribe-buffer build
-pnpm --filter @vexa/transcribe-buffer test   # LocalAgreement + live-window parity locks
+pnpm --filter @vexa/transcribe-buffer test
+pnpm --filter @vexa/gmeet-pipeline test    # holds the parity test
 ```
-Covered by `gate:node` (build + test), `gate:isolation`, `gate:exports`, `gate:readme`.

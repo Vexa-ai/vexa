@@ -1,0 +1,57 @@
+/**
+ * The per-channel lane (Google Meet, Zoom, Nextcloud Talk, a call): each channel is one speaker, named when the turn
+ * starts.
+ */
+import { createGmeetPipeline, formatCoverage, type SpeakerStreamManagerConfig } from '@vexa/gmeet-pipeline';
+import { languageRecheckMsFromEnv } from '../../config/index.js';
+import type { TranscriptSink } from '../../orchestrator/ports.js';
+import type { BotPipeline, Transcribe } from '../lane.js';
+import { laneSink } from '../segments.js';
+import { boundedDispose, STOP_TRANSCRIBE_BUDGET_MS } from '../stop-budget.js';
+
+/** Build the gmeet (per-channel) BotPipeline. The lane is lazy — it begins on the first fed
+ *  frame (post-admission), so start() is a no-op and stop() disposes (flush every turn → finalize). */
+export function createGmeetBotPipeline(
+  transcribe: Transcribe,
+  sink: TranscriptSink,
+  config?: SpeakerStreamManagerConfig,
+  onError?: (e: unknown) => void,
+  onsetGapMs?: number,
+  stopBudgetMs: number = STOP_TRANSCRIBE_BUDGET_MS,
+  reconfirmSec = 0,
+  channelKey?: (channel: number) => string,
+): BotPipeline {
+  // Progress → the meeting's feed: a viewer sees "catching up (Ns behind)" while transcription is
+  // behind capture, and "finishing" while the final pass runs after stop.
+  let finishing = false;
+  const report = (p: { backlog_s: number; silence_s: number | null }) => {
+    void sink.progress?.({ backlog_s: p.backlog_s, silence_s: p.silence_s, finishing })
+      .catch((e) => (onError ?? (() => {}))(e));
+  };
+  const lane = createGmeetPipeline({
+    transcribe, sink: laneSink(sink, onError), config, onError, onsetGapMs, reconfirmSec,
+    // A channel with an identity of its own was not named by the page's speaking indicator.
+    ...(channelKey ? { channelKey, speakerSource: null } : {}),
+    languageRecheckMs: languageRecheckMsFromEnv(),
+    // Under overload a reconfirmation waits; it must still end inside the stop budget.
+    reconfirmHoldMs: Math.min(15_000, Math.max(1_000, stopBudgetMs - 10_000)),
+    // The final pass ends inside the stop budget, so the terminal report goes out with what is left.
+    finalPassMs: Math.max(0, stopBudgetMs - 5_000),
+    onProgress: sink.progress ? (p) => report(p) : undefined,
+  });
+  return {
+    async start() { /* lane is lazy — begins on the first fed frame */ },
+    async stop() {
+      finishing = true;
+      const now = lane.progress();
+      report({ backlog_s: now.backlogSec, silence_s: now.silentForSec < 0 ? null : now.silentForSec });
+      await boundedDispose(() => lane.dispose(), stopBudgetMs, () => lane.abandon());
+      finishing = false;
+    },
+    feedAudio: (channel, glowName, pcm, tsMs) => lane.feedAudio(channel, glowName, pcm, tsMs),
+    feedMixedAudio() { /* not the gmeet lane */ },
+    recordHint() { /* not the gmeet lane */ },
+    missingRanges: () => lane.missingRanges(),
+    coverageLine: () => formatCoverage(lane.coverage()),
+  };
+}

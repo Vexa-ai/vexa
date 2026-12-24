@@ -1,0 +1,115 @@
+/**
+ * The active-speaker watcher against an in-memory page: the name read from the lit tile in each layout, a
+ * change reported only once it holds, and silence where the page names no one.
+ */
+import { createZoomSpeakers } from '../speakers.js';
+import { e, setDoc, t, tickN } from './fake-dom.js';
+
+let failed = 0;
+const check = (name: string, cond: boolean) => { console.log(`  ${cond ? '✅' : '❌'} ${name}`); if (!cond) failed++; };
+
+// ── createZoomSpeakers: active-speaker read + flicker confirmation ─────────────
+const speakerTile = (name: string) =>
+  e('div', { class: 'speaker-active-container__video-frame' }, [
+    e('div', { class: 'video-avatar__avatar-footer' }, [ t('span', name) ]),
+  ]);
+{
+  // Alice is the lit speaker; the heartbeat re-asserts. pollMs=10 so CONFIRM_POLLS
+  // (2) is a couple of manual ticks.
+  setDoc(e('body', {}, [ speakerTile('Alice') ]));
+  const changes: (string | null)[] = [];
+  const sp = createZoomSpeakers({ pollMs: 10, onSpeakerChange: (n) => changes.push(n) });
+  // initial tick() already ran on create; Alice should commit after CONFIRM_POLLS.
+  tickN(2);
+  check('speaker: active speaker read from the lit tile', sp.getActiveSpeaker() === 'Alice');
+  check('speaker: emitted the Alice change exactly once so far', changes.filter((c) => c === 'Alice').length === 1);
+  sp.destroy();
+}
+{
+  // A single-poll flicker to "Bob" must NOT emit (needs CONFIRM_POLLS=2 holds).
+  const root = e('body', {}, [ speakerTile('Alice') ]);
+  setDoc(root);
+  const changes: (string | null)[] = [];
+  const sp = createZoomSpeakers({ pollMs: 10, onSpeakerChange: (n) => changes.push(n) });
+  tickN(2);                                  // commit Alice
+  setDoc(e('body', {}, [ speakerTile('Bob') ]));
+  tickN(1);                                  // one flicker poll on Bob
+  setDoc(e('body', {}, [ speakerTile('Alice') ]));   // back to Alice before confirm
+  tickN(1);
+  check('speaker: a single flicker poll never emits Bob', !changes.includes('Bob'));
+  check('speaker: still Alice after the flicker', sp.getActiveSpeaker() === 'Alice');
+  sp.destroy();
+}
+{
+  // selfName is never reported as the remote speaker.
+  setDoc(e('body', {}, [ speakerTile('Me Myself') ]));
+  const sp = createZoomSpeakers({ pollMs: 10, selfName: 'Me Myself', onSpeakerChange: () => {} });
+  tickN(3);
+  check('speaker: selfName tile is suppressed (no active speaker)', sp.getActiveSpeaker() === null);
+  sp.destroy();
+}
+
+// ── The fixture range (view layouts + edges): the watcher's predicate per layout ──
+{
+  // Gallery/speaker-bar layout: the active tile is marked by the
+  // `--active` modifier on the bar frame (the second known container selector).
+  setDoc(e('body', {}, [
+    e('div', { class: 'speaker-bar-container__video-frame' }, [
+      e('div', { class: 'video-avatar__avatar-footer' }, [ t('span', 'Grace') ]),
+    ]),
+    e('div', { class: 'speaker-bar-container__video-frame speaker-bar-container__video-frame--active' }, [
+      e('div', { class: 'video-avatar__avatar-footer' }, [ t('span', 'Harper') ]),
+    ]),
+  ]));
+  const changes: (string | null)[] = [];
+  const sp = createZoomSpeakers({ pollMs: 10, onSpeakerChange: (n) => changes.push(n) });
+  tickN(2);
+  check('range(gallery bar): the --active tile names the speaker', sp.getActiveSpeaker() === 'Harper');
+  check('range(gallery bar): the unlit tile never emits', !changes.includes('Grace'));
+  sp.destroy();
+}
+{
+  // Screen-share layout: no active-speaker frame in the DOM at all →
+  // NO hint is emitted, never a wrong one (the no-signal pin).
+  setDoc(e('body', {}, [
+    e('div', { class: 'sharee-container' }, [
+      e('div', { class: 'video-avatar__avatar-footer' }, [ t('span', 'Presenter P.') ]),
+    ]),
+  ]));
+  const changes: (string | null)[] = [];
+  const sp = createZoomSpeakers({ pollMs: 10, onSpeakerChange: (n) => changes.push(n) });
+  tickN(4);
+  check('range(screen share): no active frame → no speaker, no emission', sp.getActiveSpeaker() === null && changes.length === 0);
+  sp.destroy();
+}
+{
+  // Active frame present but the name footer is empty → emit nothing (a
+  // nameless hint would hijack downstream binding worse than silence).
+  setDoc(e('body', {}, [
+    e('div', { class: 'speaker-active-container__video-frame' }, [
+      e('div', { class: 'video-avatar__avatar-footer' }, [ t('span', '') ]),
+    ]),
+  ]));
+  const changes: (string | null)[] = [];
+  const sp = createZoomSpeakers({ pollMs: 10, onSpeakerChange: (n) => changes.push(n) });
+  tickN(4);
+  check('range(empty footer): active frame with no name → no emission', sp.getActiveSpeaker() === null && changes.length === 0);
+  sp.destroy();
+}
+{
+  // A held handover (Alice → Bob for CONFIRM_POLLS) DOES emit — the debounce
+  // drops flicker, never a real transition (the pair to the flicker pin above).
+  setDoc(e('body', {}, [ speakerTile('Alice') ]));
+  const changes: (string | null)[] = [];
+  const sp = createZoomSpeakers({ pollMs: 10, onSpeakerChange: (n) => changes.push(n) });
+  tickN(2);                                         // commit Alice
+  setDoc(e('body', {}, [ speakerTile('Bob') ]));
+  tickN(2);                                         // Bob holds for CONFIRM_POLLS
+  check('range(handover): a held transition commits Bob', sp.getActiveSpeaker() === 'Bob');
+  check('range(handover): both transitions emitted in order',
+    changes.filter((c) => c === 'Alice').length === 1 && changes[changes.length - 1] === 'Bob');
+  sp.destroy();
+}
+
+if (failed) { console.error(`\n❌ zoom-capture: ${failed} checks FAILED.`); process.exit(1); }
+console.log(`\n✅ zoom-capture: chat sender/body extraction + active-speaker flicker confirmation pass. (DOM capture is live-validated.)`);

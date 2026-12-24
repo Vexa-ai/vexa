@@ -8,7 +8,7 @@
 #
 IMAGE := meet-join-debug
 ENV_IMAGE := vexa/meet-join-env:dev
-SRC_MOUNT := -v $(CURDIR)/src:/pkg/src -v $(CURDIR)/scripts:/pkg/scripts
+SRC_MOUNT := -v $(CURDIR)/src:/pkg/src -v $(CURDIR)/debug:/pkg/debug
 CLOUD_HOST ?=
 COUNT ?= 10
 GAP ?= 30
@@ -24,7 +24,7 @@ env:
 # Build the debug image (inherits env). Builds env first if missing.
 image: 
 	@docker image inspect $(ENV_IMAGE) >/dev/null 2>&1 || $(MAKE) env
-	docker build -f Dockerfile.debug -t $(IMAGE) .
+	docker build -f debug/Dockerfile -t $(IMAGE) .
 
 # Hot watch: build image if missing, then run with LIVE host source mounted.
 # Source is executed via tsx — a host edit + `make debug` again is instant.
@@ -44,11 +44,11 @@ debug-cloud:
 	@test -n "$(CLOUD_HOST)" || { echo "set CLOUD_HOST=<ssh host>"; exit 2; }
 	ssh $(CLOUD_HOST) 'mkdir -p /tmp/meet-join-debug'
 	rsync -az --delete --exclude node_modules --exclude dist ./ $(CLOUD_HOST):/tmp/meet-join-debug/
-	ssh $(CLOUD_HOST) 'cd /tmp/meet-join-debug && docker build -f Dockerfile.debug -t $(IMAGE) . >/dev/null'
+	ssh $(CLOUD_HOST) 'cd /tmp/meet-join-debug && docker build -f debug/Dockerfile -t $(IMAGE) . >/dev/null'
 	@echo ""
 	@echo "  Watch live (tunneled) →  http://localhost:6080/vnc.html"
 	@echo ""
-	ssh -t -L 6080:localhost:6080 $(CLOUD_HOST) 'cd /tmp/meet-join-debug && docker run --rm -p 6080:6080 -v /tmp/meet-join-debug/src:/pkg/src -v /tmp/meet-join-debug/scripts:/pkg/scripts -e MEETING_URL="$(URL)" $(IMAGE)'
+	ssh -t -L 6080:localhost:6080 $(CLOUD_HOST) 'cd /tmp/meet-join-debug && docker run --rm -p 6080:6080 -v /tmp/meet-join-debug/src:/pkg/src -v /tmp/meet-join-debug/debug:/pkg/debug -e MEETING_URL="$(URL)" $(IMAGE)'
 
 # Rate-limit probe — repeated joins at a controlled cadence from THIS egress,
 # logging outcomes, to find where the platform throttles the IP. Fresh URLs in
@@ -56,7 +56,7 @@ debug-cloud:
 # run there. Reliable auto block-detect = #444; until then also watch noVNC.
 debug-rate:
 	@docker image inspect $(IMAGE) >/dev/null 2>&1 || $(MAKE) image
-	URLS="$(URLS)" COUNT="$(COUNT)" GAP="$(GAP)" bash scripts/debug-rate.sh
+	URLS="$(URLS)" COUNT="$(COUNT)" GAP="$(GAP)" bash debug/rate.sh
 
 check:
 	node scripts/check-isolation.js

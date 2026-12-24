@@ -1,12 +1,11 @@
-"""python3 pkg/tests/unreconciled_test.py · fields a record holds that its Type does not declare, and a package's rules"""
+"""python3 installer/pkg/tests/unreconciled_test.py · fields a record holds that its Type does not declare, and a package's rules"""
 import os, sys, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import where  # noqa: F401
+from where import FULL
 from pkg.fits import unreconciled
 from pkg.load import check_rules, RULES_MAX, Refused
 from pkg.compiler import compile_package
 from pkg.disk import from_disk
-from pkg.corepath import packages_root
 
 T = {"kind": "Type", "name": "Person", "fields": {"name": {}, "title": {}}}      # loose: no strict, every record live
 
@@ -34,8 +33,7 @@ def test_rules_are_plain_sentences_within_what_agents_see():
 
 
 def test_people_setup_carries_its_rule_as_declares_rules():
-    root = packages_root()
-    setup = json.loads(compile_package(from_disk(root), "people")["setup.json"])
+    setup = json.loads(compile_package(from_disk(FULL), "people")["setup.json"])
     assert setup["declares"]["rules"] and "unreconciled" in setup["declares"]["rules"][0]
 
 

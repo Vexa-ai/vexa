@@ -73,6 +73,11 @@ fi
 # unit-testable outside the image (entrypoint.test.ts drives a stub worker through it), and so an
 # image an operator derives from this one can name a worker entry of its own.
 cd "${BOT_APP_DIR:-/app/meetings/bot}" || exit 1
+# side_processes/ was called runtime/ before 1.0: a derived image that names its worker by the old folder starts it.
+case "${BOT_WORKER_ENTRY:-}" in
+  runtime/*)
+    [ -e "${BOT_WORKER_ENTRY}" ] || BOT_WORKER_ENTRY="side_processes/${BOT_WORKER_ENTRY#runtime/}" ;;
+esac
 echo "[entrypoint] Starting @vexa/bot worker (node ${BOT_WORKER_ENTRY:-dist/index.js}, DISPLAY=${DISPLAY})..."
 
 # SIGNAL FORWARDING (the exit-137 fix): this script is PID 1, and a PID-1 bash neither dies on

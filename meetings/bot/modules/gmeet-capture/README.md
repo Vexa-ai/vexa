@@ -1,30 +1,48 @@
-# @vexa/gmeet-capture — the gmeet capture layer (browser)
+# gmeet-capture
 
-_meetings/ · module · Meet page → `capture.v1` (per-channel audio + glow name bound at the source)._
+**One idea:** inside a Google Meet page, turn what the page gives (one audio element per participant, a glow on the tile of whoever speaks, a chat panel) into one `capture.v1` stream, with the speaker's name stamped on each audio chunk at the moment it is captured.
 
-Runs **inside the meeting page**. Google Meet renders each participant's audio as a separate
-`<audio>` element (a live `MediaStream`); this wires each into an `AudioContext`, resamples to
-16 kHz, and emits per-channel PCM — **stamping each chunk with the glow name lit at that instant**.
-That binds identity to the *audio* at the source: Meet's remote channels are an anonymous rotating
-pool (channel ≠ speaker), but the glow names the live speaker, so the downstream
-[`gmeet-pipeline`](../gmeet-pipeline/) transcribes per-name with no diarizer.
+Page code: no Node, no Playwright. The only dependency is `@vexa/capture-codec` (the `capture.v1` model). Two hosts load it: the bot (injected into the page) and the browser extension.
 
-**Two hosts, one brick** — the [extension](../../../clients/) wires the `capture.v1` sink to the WS
-codec (live); the [bot](../../../) wires it to its in-process sink (container). The `capture.v1`
-model + wire codec is [`@vexa/capture-codec`](../capture-codec/) (the SSOT).
+## Layout (the same in every capture module)
 
-## Surface
-`createGmeetCaptureV1` (the producer) · `createGmeetCapture` · `createGmeetSpeakers` ·
-`createPcmCaptureNode` · `GmeetChannelBinder` · `pickBoundName` · the in-call chat:
-`createGmeetChat` (reader — opens the panel, emits other participants' new lines) ·
-`sendGmeetChatMessage` (composer sender) · `prepareGmeetChatSend` (marks the composer + send button for the
-bot's trusted Playwright input) · `openGmeetChatPanel` · the `findGmeetChat*` lookups. The chat lookups are
-language-independent (stable attributes, structure, icon ligatures, then a multilingual label set) and report
-which layer matched. Front door: [`src/index.ts`](src/index.ts).
+| Role | File | What it holds |
+|---|---|---|
+| door | `src/index.ts` | the names other packages may import |
+| capture | `src/capture.ts` | the composition: audio + speakers → `capture.v1` |
+| audio | `src/audio.ts` | one 16 kHz PCM stream per participant |
+| | `src/pcm-worklet.ts` | the audio-thread node that cuts PCM into fixed blocks |
+| speakers | `src/speakers.ts` | who Meet shows as speaking right now |
+| naming | `src/naming.ts` | channel ↔ name by energy and glow (pure logic) |
+| chat | `src/chat/index.ts` | the chat's door |
+| | `src/chat/selectors.ts` | the four lookup layers as tables |
+| | `src/chat/text.ts` | how two chat texts are compared |
+| | `src/chat/visible.ts` | "could a person see and type into this?" |
+| | `src/chat/lookups.ts` | find the message list, composer, send button, toggle |
+| | `src/chat/own-lines.ts` | the lines this page sent, so the reader skips their echo |
+| | `src/chat/reader.ts` | emit each new line from another participant |
+| | `src/chat/send.ts` | write a line; it counts only once it shows in the list |
+
+## Reading order
+`capture.ts` → `audio.ts` → `speakers.ts` → `naming.ts`; then `chat/reader.ts` → `chat/lookups.ts` → `chat/send.ts`.
+
+## Dependencies point inward
+`capture.ts` imports `audio.ts` and `speakers.ts`; neither imports it. `naming.ts` and `chat/text.ts` import nothing. In `chat/`, `reader.ts` and `send.ts` import `lookups.ts`, `own-lines.ts`; `lookups.ts` imports `selectors.ts`, `visible.ts`.
+
+## Tests (each folder's own `tests/`)
+
+- `src/tests/capture.test.ts`
+- `src/tests/naming.test.ts`
+- `src/tests/speakers.test.ts`
+- `src/chat/tests/reader.test.ts`, `src/chat/tests/send.test.ts`
+- `src/chat/tests/locales.test.ts`
+
+Audio wiring and the glow read need a real Meet page; they are checked live, not in these tests.
 
 ## Verify
-`pnpm --filter @vexa/gmeet-capture test` — `gmeet-capture.test.ts` pins the **pure cores** (no DOM):
-`pickBoundName` (a name only when exactly one tile is lit) + `GmeetChannelBinder` (energy↔glow
-correlation). The DOM capture itself (`pcm`/`audio`/`glow` scraping) is validated **live** in a real
-Meet (extension/bot) — consistent with how the lane has always been tested. `tsconfig` adds the `DOM`
-lib. Covered by `gate:node`, `gate:isolation`, `gate:exports`, `gate:readme`.
+
+```bash
+pnpm --filter @vexa/gmeet-capture build
+pnpm --filter @vexa/gmeet-capture test
+node scripts/check-isolation.js    # imports only what it declares
+```

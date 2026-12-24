@@ -9,10 +9,10 @@ import uuid
 
 import pytest
 
-from runtime_kernel import Runtime
-from runtime_kernel.docker_backend import DockerBackend
-from runtime_kernel.models import RuntimeState, WorkloadSpec
-from runtime_kernel.profiles import Runnable
+from vexa_runtime import Runtime
+from vexa_runtime.backends.docker.backend import DockerBackend
+from vexa_runtime.spec.shapes import RuntimeState, WorkloadSpec
+from vexa_runtime.profiles.runnable import Runnable
 
 
 def _docker_ok() -> bool:
@@ -69,8 +69,8 @@ def test_docker_reclaim_races_a_real_concurrent_remover(caplog):
     # reliably overlaps.
     import threading
 
-    from runtime_kernel.backend import WorkloadHandle
-    from runtime_kernel.docker_backend import DockerBackend
+    from vexa_runtime.backends.port import WorkloadHandle
+    from vexa_runtime.backends.docker.backend import DockerBackend
 
     name = f"vexa-rt-reclaimtest-{os.getpid()}-{uuid.uuid4().hex[:6]}"
     subprocess.run(["docker", "rm", "-f", name], capture_output=True)  # clean slate
@@ -97,7 +97,7 @@ def test_docker_reclaim_races_a_real_concurrent_remover(caplog):
         # cleanup's own DELETE arrives mid-removal and takes the 409 confirm-absence path —
         # the fat layer keeps the removal window open far longer than this delay
         time.sleep(0.5)
-        with caplog.at_level("WARNING", logger="runtime_kernel.docker_backend"):
+        with caplog.at_level("WARNING", logger="vexa_runtime.backends.docker.backend"):
             DockerBackend().cleanup(WorkloadHandle(name, name))  # must not raise, whoever wins
         remover.join(timeout=60)
         assert not _exists(name)                              # absence, the only success condition

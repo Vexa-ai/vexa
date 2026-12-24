@@ -1,11 +1,10 @@
-"""O-RT-1 profiles eval — the real registry resolves the two control-plane workload kinds, and the
+"""Profiles eval — the real registry resolves the control-plane workload kinds, and the
 env each one carries conforms to the sealed contracts (by path):
 
   • meeting-bot — its constructor is one env var VEXA_BOT_CONFIG, a JSON-encoded Invocation that must
-                 validate against meetings/shared/contracts/invocation.v1 (ADR-0002).
-  • agent      — its env must match the keys in runtime.v1 golden spec-agent.json.
+                 validate against meetings/shared/contracts/invocation.v1.
 
-The kernel never sees these images/commands (P11 — profile is opaque); this test exercises the
+The kernel never sees these images/commands (a profile is opaque); this test exercises the
 config that maps profile → Runnable and proves the env shapes are contract-faithful."""
 import json
 import os
@@ -15,15 +14,13 @@ import jsonschema
 from referencing import Registry, Resource
 
 import pytest
-from runtime_kernel import default_registry
-from runtime_kernel.profiles import Runnable, apply_command_overrides, worker_image_for
+from vexa_runtime import default_registry
+from vexa_runtime.profiles.runnable import Runnable
+from vexa_runtime.profiles.deployment import apply_command_overrides
 
 MEETINGS = Path(__file__).resolve().parents[2]
 INVOCATION_SCHEMA = json.loads(
     (MEETINGS / "shared" / "contracts" / "invocation.v1" / "invocation.schema.json").read_text()
-)
-SPEC_AGENT_GOLDEN = json.loads(
-    (Path(__file__).resolve().parents[2] / "shared" / "contracts" / "runtime.v1" / "golden" / "spec-agent.json").read_text()
 )
 
 _INV_REGISTRY = Registry().with_resource(
@@ -37,17 +34,15 @@ def _conforms_invocation(obj: dict) -> None:
     ).validate(obj)
 
 
-def test_registry_resolves_meeting_bot_and_agent():
+def test_registry_resolves_the_meeting_bot():
     reg = default_registry()
-    assert set(reg.names()) == {"meeting-bot", "nextcloud-talk-bot", "agent", "discord-bot"}
-    for name in ("meeting-bot", "agent", "discord-bot"):
-        runnable = reg.resolve(name)
-        assert isinstance(runnable, Runnable)
-    # The agent carries an explicit launch argv; the meeting-bot deliberately carries NO command so
+    assert set(reg.names()) == {"meeting-bot", "nextcloud-talk-bot", "discord-bot"}
+    for name in ("meeting-bot", "discord-bot"):
+        assert isinstance(reg.resolve(name), Runnable)
+    # The meeting-bot deliberately carries NO command so
     # every container backend execs the shipped bot image's own ENTRYPOINT (#675).
-    assert reg.resolve("agent").command == ["python", "-m", "worker"]
     assert reg.resolve("meeting-bot").command is None
-    # discord-bot (#875) is a plain Python entrypoint like "agent" — no externally-built image
+    # discord-bot (#875) is a plain Python entrypoint — no externally-built image
     # ENTRYPOINT to lean on — so it carries an explicit launch argv too.
     assert reg.resolve("discord-bot").command == ["python", "-m", "discord_bot"]
     assert reg.resolve("does-not-exist") is None
@@ -55,8 +50,8 @@ def test_registry_resolves_meeting_bot_and_agent():
 
 def test_every_bot_profile_is_swept_when_it_has_ended(monkeypatch):
     monkeypatch.setenv("SIGNED_IN_BROWSER_IMAGE", "signed-in:1")
-    from runtime_kernel.profiles import MEETING_BOT_PROFILES
-    assert set(MEETING_BOT_PROFILES) == set(default_registry().names()) - {"agent"}
+    from vexa_runtime.profiles.deployment import MEETING_BOT_PROFILES
+    assert set(MEETING_BOT_PROFILES) == set(default_registry().names())
 
 
 def test_meeting_bot_uses_browser_image_from_env(monkeypatch):
@@ -176,33 +171,6 @@ def test_meeting_bot_forwards_the_tts_settings_so_a_voice_bot_can_speak(monkeypa
         "TTS_API_TOKEN": "tts-token-0123",
         "TTS_VOICE": "af_bella",
     }
-    # An agent worker never speaks in a meeting and is never handed the TTS credential.
-    assert "TTS_API_TOKEN" not in reg.get("agent").base_env
-
-
-def test_meeting_bot_without_tts_settings_carries_none(monkeypatch):
-    for key in ("TTS_SERVICE_URL", "TTS_API_TOKEN", "TTS_VOICE"):
-        monkeypatch.setenv(key, "  ")
-    reg = default_registry()
-    assert not {"TTS_SERVICE_URL", "TTS_API_TOKEN", "TTS_VOICE"} & set(reg.get("meeting-bot").base_env)
-
-
-def test_meeting_bot_forwards_the_tts_settings_so_a_voice_bot_can_speak(monkeypatch):
-    """#1866 C6: an armed bot synthesises speech with the deployment's OpenAI-compatible TTS. The
-    three settings reach every spawned bot when set, and are absent (not empty) when not."""
-    for key in ("BOT_ALONE_SILENCE_WINDOW_MS", "BOT_SPEAKER_MIN_AUDIO_SEC", "BOT_SPEAKER_CONFIRM_THRESHOLD"):
-        monkeypatch.delenv(key, raising=False)
-    monkeypatch.setenv("TTS_SERVICE_URL", "http://tts:8880")
-    monkeypatch.setenv("TTS_API_TOKEN", "tts-token-0123")
-    monkeypatch.setenv("TTS_VOICE", "af_bella")
-    reg = default_registry()
-    assert reg.get("meeting-bot").base_env == {
-        "TTS_SERVICE_URL": "http://tts:8880",
-        "TTS_API_TOKEN": "tts-token-0123",
-        "TTS_VOICE": "af_bella",
-    }
-    # An agent worker never speaks in a meeting and is never handed the TTS credential.
-    assert "TTS_API_TOKEN" not in reg.get("agent").base_env
 
 
 def test_meeting_bot_without_tts_settings_carries_none(monkeypatch):
@@ -239,93 +207,26 @@ def test_meeting_bot_env_rejects_a_bad_invocation():
         pass
 
 
-def test_agent_env_matches_spec_agent_golden(monkeypatch):
-    """The agent profile's env mirrors runtime.v1 golden spec-agent.json. Assert the golden's env
-    keys are exactly the identity+workspace contract the agent expects, and that an env built from
-    that golden carries only string values (runtime.v1 env is map<string,string>)."""
-    monkeypatch.setenv("AGENT_IMAGE", "registry.example.com/agent:0.12")
-    monkeypatch.delenv("AGENT_WORKER_IMAGE", raising=False)
-    reg = default_registry()
-    agent = reg.get("agent")
-    # Workers run a DISTINCT image name (the agent-api bytes aliased), not the agent-api name itself.
-    assert agent.runnable.image == "registry.example.com/agent:0.12"  # repo has no agent-api suffix → kept
-    assert agent.idle_timeout_sec == 300
-    assert agent.max_lifetime_sec == 3600
-
-    golden_env = SPEC_AGENT_GOLDEN["env"]
-    assert set(golden_env) == {
-        "VEXA_AGENT_IDENTITY_TOKEN",
-        "VEXA_WORKSPACE_REPO",
-        "VEXA_WORKSPACE_REF",
-        "VEXA_WORKSPACE_PATH",
-    }
-    # runtime.v1 env is map<string,string> — every value must already be a string.
-    assert all(isinstance(v, str) for v in golden_env.values())
-
-
-# ── worker image name (distinct from the agent-api service image) ───────────────────────────────
-
-def test_worker_image_derives_distinct_name_from_agent_api(monkeypatch):
-    monkeypatch.delenv("AGENT_WORKER_IMAGE", raising=False)
-    assert worker_image_for("vexaai/vexa-agent-api:dev") == "vexaai/vexa-agent-worker:dev"
-    # tag is preserved through the swap
-    assert worker_image_for("vexaai/vexa-agent-api:0.12-rc1") == "vexaai/vexa-agent-worker:0.12-rc1"
-    # bare 'agent-api' repo (no -api dash prefix) still rewrites
-    assert worker_image_for("agent-api:dev") == "agent-worker:dev"
-
-
-def test_worker_image_override_env_wins(monkeypatch):
-    monkeypatch.setenv("AGENT_WORKER_IMAGE", "registry.example.com/custom-worker:x")
-    assert worker_image_for("vexaai/vexa-agent-api:dev") == "registry.example.com/custom-worker:x"
-
-
-def test_worker_image_falls_back_when_not_derivable(monkeypatch):
-    monkeypatch.delenv("AGENT_WORKER_IMAGE", raising=False)
-    # repo with no agent-api substring → keep the agent image (fail-safe, distinct name impossible)
-    assert worker_image_for("registry.example.com/something:1") == "registry.example.com/something:1"
-    assert worker_image_for("") == ""
-
-
-def test_agent_profile_uses_distinct_worker_image(monkeypatch):
-    monkeypatch.setenv("AGENT_IMAGE", "vexaai/vexa-agent-api:dev")
-    monkeypatch.delenv("AGENT_WORKER_IMAGE", raising=False)
-    reg = default_registry()
-    assert reg.get("agent").runnable.image == "vexaai/vexa-agent-worker:dev"
-
-
-def test_agent_profile_honors_worker_image_override(monkeypatch):
-    """build_production_app pins AGENT_WORKER_IMAGE to the alias's resolved name (or the agent-api
-    fallback); the registry must honor it so a tag-failure fallback reaches dispatch."""
-    monkeypatch.setenv("AGENT_IMAGE", "vexaai/vexa-agent-api:dev")
-    monkeypatch.setenv("AGENT_WORKER_IMAGE", "vexaai/vexa-agent-api:dev")  # simulated fallback
-    reg = default_registry()
-    assert reg.get("agent").runnable.image == "vexaai/vexa-agent-api:dev"
-
-
 # ── command overrides (process-backend / lite) ────────────────────────────────────────────────────
 def test_command_overrides_noop_without_env(monkeypatch):
-    """No BOT_COMMAND / AGENT_WORKER_COMMAND / DISCORD_BOT_COMMAND set ⇒ the image entrypoints
-    (or explicit launch argv) are untouched (docker/k8s)."""
+    """No BOT_COMMAND / DISCORD_BOT_COMMAND set ⇒ the image entrypoint (or explicit launch argv) is
+    untouched (docker/k8s)."""
     monkeypatch.delenv("BOT_COMMAND", raising=False)
-    monkeypatch.delenv("AGENT_WORKER_COMMAND", raising=False)
     monkeypatch.delenv("DISCORD_BOT_COMMAND", raising=False)
     reg = apply_command_overrides(default_registry())
     assert reg.resolve("meeting-bot").command is None  # image ENTRYPOINT is authoritative (#675)
-    assert reg.resolve("agent").command == ["python", "-m", "worker"]
     assert reg.resolve("discord-bot").command == ["python", "-m", "discord_bot"]
 
 
 def test_command_overrides_replace_commands(monkeypatch):
     """A process-backend deployment points the commands at in-container launchers (shlex-parsed);
     images + timeouts are preserved (only the command is replaced)."""
-    monkeypatch.setenv("BOT_COMMAND", "/usr/local/bin/vexa-bot-launch")
-    monkeypatch.setenv("AGENT_WORKER_COMMAND", "/usr/local/bin/vexa-agent-worker --flag")
+    monkeypatch.setenv("BOT_COMMAND", "/usr/local/bin/vexa-bot-launch --flag")
     monkeypatch.setenv("DISCORD_BOT_COMMAND", "/usr/local/bin/vexa-discord-bot-launch")
     reg = apply_command_overrides(default_registry())
-    assert reg.resolve("meeting-bot").command == ["/usr/local/bin/vexa-bot-launch"]
-    assert reg.resolve("agent").command == ["/usr/local/bin/vexa-agent-worker", "--flag"]
+    assert reg.resolve("meeting-bot").command == ["/usr/local/bin/vexa-bot-launch", "--flag"]
     assert reg.resolve("discord-bot").command == ["/usr/local/bin/vexa-discord-bot-launch"]
-    assert reg.get("agent").idle_timeout_sec == 300  # untouched
+    assert reg.get("meeting-bot").idle_timeout_sec == 0  # untouched
     assert reg.get("discord-bot").idle_timeout_sec == 0  # untouched
 
 
@@ -333,18 +234,16 @@ def test_command_overrides_ignore_blank_env(monkeypatch):
     """A SET-but-blank override (an env surface that defaults vars to "" — e.g. an image ENV list)
     must behave like an unset one: never replace a profile command with an empty argv."""
     monkeypatch.setenv("BOT_COMMAND", "")
-    monkeypatch.setenv("AGENT_WORKER_COMMAND", "   ")
     monkeypatch.setenv("DISCORD_BOT_COMMAND", "")
     reg = apply_command_overrides(default_registry())
     assert reg.resolve("meeting-bot").command is None  # image ENTRYPOINT is authoritative (#675)
-    assert reg.resolve("agent").command == ["python", "-m", "worker"]
     assert reg.resolve("discord-bot").command == ["python", "-m", "discord_bot"]
 
 
 @pytest.mark.parametrize("invocation, given", [
     ('{"voiceAgentEnabled": true}', True), ('{"voiceAgentEnabled": false}', False), ("{}", False), ("not json", False), ("[]", False)])
 def test_only_a_bot_that_speaks_is_given_the_speech_credential(invocation, given):
-    from runtime_kernel.workload_env import StoreConfig, workload_env
+    from vexa_runtime.spec.env import StoreConfig, workload_env
 
     env = workload_env({"VEXA_BOT_CONFIG": invocation, "TTS_API_TOKEN": "tts-token-0123", "TTS_VOICE": "alloy"}, StoreConfig())
     assert ("TTS_API_TOKEN" in env) is given and env["TTS_VOICE"] == "alloy"

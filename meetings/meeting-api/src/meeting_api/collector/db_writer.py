@@ -59,7 +59,7 @@ IMMUTABILITY_THRESHOLD = float(os.environ.get("IMMUTABILITY_THRESHOLD", "30"))
 
 # ── the hold is a per-LANE guarantee, not a global one (M21, 2026-08-13) ────────────────────────
 # WHAT THE 30 s IS FOR. A lane that REFINES A ROW IN PLACE — the gmeet lane — can publish a draft,
-# then republish the confirmed text under a DIFFERENT segment id (``speaker-streams.ts`` rotates
+# then republish the confirmed text under a DIFFERENT segment id (``speaker-streams/manager.ts`` rotates
 # ``windowStartMs`` at :350/:364/:739) and withdraw the old draft by emitting EMPTY TEXT under the
 # old id. Empty text is never stored and never deletes an already-flushed row, so a draft that
 # reached postgres before its id rotated is orphaned there for good. The hold is what keeps those

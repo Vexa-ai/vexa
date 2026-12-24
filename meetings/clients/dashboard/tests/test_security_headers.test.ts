@@ -1,5 +1,4 @@
-// #1969: the dashboard refuses to be framed by other sites, except the /b/ proxy
-// (the dashboard frames its own noVNC page there when the runtime apiUrl is empty).
+// #1969: the dashboard refuses to be framed by other sites, on every path.
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 // Next's own vendored path-to-regexp: the same compiler Next uses for headers() sources.
 import { pathToRegexp } from "next/dist/compiled/path-to-regexp";
@@ -42,8 +41,8 @@ function effectiveHeaders(rules: HeaderRule[], path: string, basePath = "") {
   return out;
 }
 
-const FRAMED_PATHS = ["/", "/meetings", "/meetings/123", "/api/config", "/billing", "/browser-x", "/login", "/ws"];
-const PROXY_PATHS = ["/b", "/b/", "/b/tok/vnc/vnc.html", "/b/tok/cdp", "/B/tok/vnc/vnc.html"];
+const FRAMED_PATHS = ["/", "/meetings", "/meetings/123", "/api/config", "/billing", "/browser-x", "/login", "/ws", "/b", "/b/tok/vnc/vnc.html", "/bot-accounts",
+  "/api/vexa/bot-accounts", "/api/vexa/bot-accounts/sessions/x/view/vnc.html"];
 
 beforeEach(() => {
   for (const k of ENV_KEYS) saved[k] = process.env[k];
@@ -60,8 +59,9 @@ afterEach(() => {
 describe("dashboard anti-framing headers (#1969)", () => {
   it("every rule carries exactly the two anti-framing headers with exact values", async () => {
     const { rules } = await loadConfig();
-    expect(rules.length).toBeGreaterThan(0);
-    for (const r of rules) {
+    const antiFraming = rules.filter((r) => !r.source.includes("/view/"));
+    expect(antiFraming.length).toBe(rules.length - 1);
+    for (const r of antiFraming) {
       expect(r.headers).toEqual([
         { key: "X-Frame-Options", value: "DENY" },
         { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
@@ -78,12 +78,17 @@ describe("dashboard anti-framing headers (#1969)", () => {
     expect(h.size).toBe(2);
   });
 
-  it.each(PROXY_PATHS)("%s (the /b/ noVNC proxy) matches no anti-framing rule", async (p) => {
-    const { rules } = await loadConfig();
-    expect(matchingRules(rules, p)).toEqual([]);
+  it.each(["", "/x"])("the sign-in browser's view may be framed by the dashboard itself, base path '%s'", async (base) => {
+    const { rules } = await loadConfig(base || undefined);
+    const path = `${base}/api/vexa/bot-accounts/sessions/${"a".repeat(32)}/view/app/ui.js`;
+    const h = effectiveHeaders(rules, path, base);
+    expect(h.get("x-frame-options")).toBe("SAMEORIGIN");
+    const policy = h.get("content-security-policy")!.split("; ");
+    expect(policy).toContain("frame-ancestors 'self'");
+    expect(policy).toContain("script-src 'self'");
   });
 
-  it("basePath /x keeps the same sources, and Next's prefixing gives the same split", async () => {
+  it("basePath /x keeps the same sources, and Next's prefixing covers the same paths", async () => {
     const { rules: plain } = await loadConfig();
     const { config, rules } = await loadConfig("/x");
     expect(config.basePath).toBe("/x");
@@ -94,9 +99,6 @@ describe("dashboard anti-framing headers (#1969)", () => {
       const h = effectiveHeaders(rules, full, "/x");
       expect(h.get("x-frame-options"), full).toBe("DENY");
       expect(h.get("content-security-policy"), full).toBe("frame-ancestors 'none'");
-    }
-    for (const p of PROXY_PATHS) {
-      expect(matchingRules(rules, `/x${p}`, "/x"), `/x${p}`).toEqual([]);
     }
   });
 });

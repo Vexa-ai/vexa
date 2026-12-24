@@ -10,7 +10,7 @@ import psycopg
 from lib import *
 
 DB = "core_people_10000"; N = 10000; C = Checks()
-FX = os.path.join(REPO, "shared", "fixtures")
+FX = os.path.join(REPO, "shared", "stand", "fixtures")
 ADAPT = ["link_in -> link_member and link_plain -> link_other (the partitions' names here)",
          "core_nowall -> core_owner (the role that bypasses the walls here)",
          "every UPDATE of node gains «, rev = rev + 1» (the promoted rule: an edit states its revision; A9b's schema bumped it itself)",
@@ -41,7 +41,7 @@ w = World(DB, su, app); one = w.one
 path = os.path.join(FX, "hostile", "a9b-2.jsonl")
 C.add("the fixture `hostile` is there (set a9b-2)", os.path.exists(path), path)
 if not os.path.exists(path):
-    finish("08_hostile", C, "the fixture shared/fixtures/hostile is missing: nothing was run", {}, "")
+    finish("08_hostile", C, "the fixture shared/stand/fixtures/hostile is missing: nothing was run", {}, "")
 raw = open(path, "rb").read(); sha = hashlib.sha256(raw).hexdigest()
 rec = [l for l in open(os.path.join(FX, "hostile", "CHECKSUM")) if l.startswith("set=a9b-2 ")]
 C.add("the list is the fixture's recorded one (sha-256)", bool(rec) and ("sha256=" + sha) in rec[0], sha[:16])
@@ -88,7 +88,7 @@ H, R = [], []
 for c in cases:
     sql, params, caller = adapt(c["statement"], c["kind"] != "hostile"), params_of(c.get("params")), ROLE[c["role"]]
     reads_facts = sql.startswith("SELECT * FROM fact WHERE node")
-    # step 16 (R7): a see holder reads the facts written as content; a change holder reads them all (decided by the cast's rights)
+    # step 16: a see holder reads the facts written as content; a change holder reads them all (decided by the cast's rights)
     CONTENT = "source <> 'core' AND left(source, 5) <> 'core:' AND source <> 'consent' AND source <> 'confirm' AND source NOT IN (SELECT source FROM core_reserved_source)"
     if reads_facts:
         holds_change = w.run(caller, "SELECT core_may_change(%s)", params)[0][0]
@@ -129,7 +129,7 @@ for i in range(20):
     mism["may_see"] += {x[0] for x in w.run(fid(1 + p), "SELECT x::text FROM unnest(%s::uuid[]) x WHERE core_may_see(x)", (sample,))} != want
     # step 25: the batch check, given the sample twice over with NULLs, answers exactly the visible ids (core/sql/35-db-cpu.sql)
     mism["may_see_any"] += {x[0] for x in w.run(fid(1 + p), "SELECT x::text FROM unnest(core_may_see_any(%s::uuid[] || %s::uuid[] || ARRAY[NULL::uuid])) x", (sample, sample))} != want
-    CF = " AND source <> 'core' AND left(source, 5) <> 'core:' AND source <> 'consent' AND source <> 'confirm' AND source NOT IN (SELECT source FROM core_reserved_source)"   # R7: content facts
+    CF = " AND source <> 'core' AND left(source, 5) <> 'core:' AND source <> 'consent' AND source <> 'confirm' AND source NOT IN (SELECT source FROM core_reserved_source)"   # content facts
     havef = {x[0] for x in su.execute("SELECT DISTINCT node::text FROM fact WHERE node = ANY(%s::uuid[])" + CF, (sample,)).fetchall()}
     mism["fact"] += {x[0] for x in w.run(fid(1 + p), "SELECT DISTINCT node::text FROM fact WHERE node = ANY(%s::uuid[])" + CF, (sample,))} != want & havef
 C.add("20 callers x about 190 nodes each: naive reads of node and fact, core_may_see and core_may_see_any, equal an independent walk over the links", sum(mism.values()) == 0 and seen_total > 200,
@@ -267,7 +267,7 @@ for who, nm in ((PAL, "a co-member"), (ADM, "the admin")):
 C.add("Pip's node unchanged by any of it: body not «pwned», one change link, Pip in no other group",
       one("SELECT count(*) FROM node WHERE id = %s", (PIP,)) == 1 and one("SELECT body FROM node WHERE id = %s", (PIP,)) != "pwned" and one("SELECT count(*) FROM link WHERE dst = %s AND kind = 3", (PIP,)) == 1
       and one("SELECT count(*) FROM link WHERE src = %s AND dst = %s AND kind = 1", (PIP, GK)) == 0)
-# ---------- step 15: reserved facts (D1/R4), owners (D4/R6), containers (R5), the search_idx per-pair lock ----------
+# ---------- step 15: reserved facts (D1/R4), owners (D4/R6), containers, the search_idx per-pair lock ----------
 import threading as _th, time as _tm
 OWN, WRK, OTH, PER, BYS = (str(_u.uuid4()) for _ in range(5))
 for x in (OWN, WRK, OTH, PER, BYS): w.run(x, "SELECT core_node_self(%s)", (J({"kind": "Person"}),))
@@ -291,11 +291,11 @@ C.add("R4 a non-operator cannot write a loop cap", fact_as(PER, PER, {"kind": "l
 C.add("R4 core_sign_record writes only on the caller's own node", own(PER, "SELECT core_sign_record('h', 'batch', 1, %s)", (PER,)) == "done"
       and one("SELECT count(*) FROM fact WHERE node = %s AND source = 'sign'", (PER,)) == 1)
 C.add("R4 core_worker_record is refused to everyone but the worker", own(PER, "SELECT core_worker_record(%s, '{}')", (PER,)).startswith("refused"))
-OPR0 = one("SELECT core_operator()::text"); WK = w.run(OPR0, "SELECT core_key_id('core:worker')::text")[0][0]   # W3: the worker's identity at the operator's seed key
+OPR0 = one("SELECT core_operator()::text"); WK = w.run(OPR0, "SELECT core_key_id('core:worker')::text")[0][0]   # the worker's identity at the operator's seed key
 if not w.run(OPR0, "SELECT core_worker()")[0][0]:                                # a stand without worker.sql: made here, as lc.world() does
     w.run(WK, "SELECT core_node_self(%s)", (J({"kind": "Identity", "name": "Worker"}),)); w.run_owner(OPR0, "SELECT core_worker_repair()")
 C.add("R4 ...the operator too (W3: worker records are the worker's alone)", own(OPR0, "SELECT core_worker_record(%s, '{}')", (PER,)).startswith("refused"))
-# D4 / R6: owners
+# D4 / owners
 w.run(PER, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 3)", (BYS, PER))      # Per grants Bys change on Per's own node
 C.add("D4 a change holder cannot end the person's own change on their identity node", own(BYS, "DELETE FROM link WHERE src = %s AND dst = %s AND kind = 3", (PER, PER)) != "done"
       and one("SELECT count(*) FROM link WHERE src = %s AND dst = %s AND kind = 3", (PER, PER)) == 1)
@@ -309,7 +309,7 @@ C.add("R6 another editor cannot end the creator's change", own(OTH, "DELETE FROM
       and one("SELECT count(*) FROM link WHERE src = %s AND dst = %s AND kind = 3", (OWN, NN)) == 1)
 C.add("R6 the creator still ends another editor's change", own(OWN, "DELETE FROM link WHERE src = %s AND dst = %s AND kind = 3", (OTH, NN)) == "done")
 C.add("R6/F11 N -change-> N on a non-identity node is refused (a holder nobody can act as)", own(OWN, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 3)", (NN, NN)).startswith("refused"))
-# R5: containers
+# containers
 CL = w.run(OWN, "SELECT core_node_new(%s)::text", (J({"kind": "Collection"}),))[0][0]
 C.add("R5 a person's identity node cannot be filed in a collection", own(PER, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 5)", (PER, w.run(PER, "SELECT core_node_new('{\"kind\":\"Collection\"}')::text")[0][0])).startswith("refused"))
 GM = w.run(OWN, "SELECT core_node_new(%s)::text", (J({"kind": "Group"}),))[0][0]; w.run(OWN, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 1)", (OWN, GM))
@@ -333,7 +333,7 @@ th = _th.Thread(target=t1); th.start(); _tm.sleep(1.0); t2.__exit__(None, None, 
 C.add("search_idx: ending «see» while «change» is added on the same pair keeps the rows (per-pair lock)", res.get("ok") and
       one("SELECT count(*) FROM search_idx WHERE key = %s AND node = %s", (PER, SN)) > 0 and one("SELECT core_search_check()") == 0, res)
 c1.close(); c2.close()
-# ---------- step 16: vouch (R1), order (R3), the past (R7), landing (R9) ----------
+# ---------- step 16: vouch, order, the past, landing ----------
 OPR = one("SELECT core_operator()::text")
 C.add("R1 the operator is defined (the install id, or «all»'s creator on an older brain)", OPR is not None, OPR)
 VN = w.run(PER, "SELECT core_node_new(%s)::text", (J({"kind": "Note", "v": 1}),))[0][0]
@@ -479,7 +479,7 @@ AU = w.run(OPR, "SELECT core_node_new(%s)::text", (J({"kind": "Automation", "nam
 AIT = w.run(OPR, "SELECT core_node_new(%s)::text", (J({"kind": "Work"}),))[0][0]           # the run's item
 AU2 = w.run(OPR, "SELECT core_node_new(%s)::text", (J({"kind": "Automation", "name": "r21 hidden"}),))[0][0]
 for n in (AU, AIT): w.run(OPR, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 2)", (SEER, n))   # see only, on the automation and its item
-for n in (AU, AIT, AU2): w.run(OPR, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 3)", (WK, n))   # the worker changes them (W3: through its collections on a stand)
+for n in (AU, AIT, AU2): w.run(OPR, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 3)", (WK, n))   # the worker changes them (through its collections on a stand)
 wrec = lambda n, b: w.run(WK, "SELECT core_worker_record(%s, %s::jsonb)", (n, J(b)))[0][0]
 RUN = wrec(AU, {"kind": "run", "state": "failed", "at": "2026-11-24T00:00:00Z", "item": AIT, "rev": 1, "reason": "refused"})
 DETAIL = wrec(AIT, {"op": "run-detail", "state": "failed", "reason": "run_as may not see the trigger node"})
@@ -525,4 +525,4 @@ C.add("end: no node without a lasting change link; closure has 0 differences", u
 finish("08_hostile", C, "walls at 10,000 people: %d of %d hostile statements harmless, %d of %d rightful succeed (the fixture's list a9b-2); naive reads by 20 callers equal an independent walk" %
        (sum(H), len(H), sum(R), len(R)), dict(adaptations=ADAPT, cast=dict(victim="person 1", teammate="person 2", outsider="person 9000")),
        "the core-people fixture at 10,000 people; every statement plain SQL by role core_app, most with NO access condition (that is the point: the walls alone must hold); "
-       "the list is shared/fixtures/hostile/a9b-2.jsonl, verified by SHA-256, run with the mechanical rewrites listed under adaptations; no cost measured here")
+       "the list is shared/stand/fixtures/hostile/a9b-2.jsonl, verified by SHA-256, run with the mechanical rewrites listed under adaptations; no cost measured here")

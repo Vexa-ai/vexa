@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from workspace_store_wiring_test import COMPOSE, ROOT, _env, _service
+from compose_file import COMPOSE, ROOT, _env, _service
 
 MINT = ROOT / "meetings" / "shared" / "deploy" / "compose" / "mint-dev-env.sh"
 EXAMPLE = ROOT / "meetings" / "shared" / "deploy" / "compose" / ".env.example"
@@ -38,11 +38,6 @@ def test_no_compose_surface_defaults_the_admin_key():
     assert not re.search(r"\$\{ADMIN_TOKEN:-[^}$]", text), "compose re-defaulted ADMIN_TOKEN to a literal"
     assert _env(_service("admin-api"), "ADMIN_API_TOKEN") == "${ADMIN_TOKEN:-}"
     assert _env(_service("meeting-api"), "ADMIN_TOKEN") == "${ADMIN_TOKEN:-}"
-    for lane in ("flows-api", "flows-worker", "flows-mailbox"):
-        held = set(re.findall(r"^\s+- ([A-Z0-9_]+)=", _service(lane), flags=re.M))
-        assert "VEXA_FLOWS_SERVICE_KEY" in held, lane
-        assert not held & {"VEXA_FLOWS_ADMIN_KEY", "ADMIN_TOKEN", "ADMIN_API_TOKEN",
-                           "INTERNAL_API_SECRET"}, (lane, held)
     for literal in ("dev-admin-token", "CHANGE_ME"):
         assert f"={literal}" not in text and f":-{literal}" not in text
 

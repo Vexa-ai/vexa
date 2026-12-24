@@ -67,7 +67,7 @@ C.add("state db: memory shown as missing when BRAIN_PG_MEMORY is unset, or a rat
 marker = "obs-marker-" + uuid.uuid4().hex
 st, r = c("POST", "/v1/node", {"body": {"kind": "Note", "title": marker}}, tok=tmem)
 node = r.get("id")
-c("POST", "/v1/link", {"src": OP, "dst": node, "kind": "change"}, tok=tmem)      # step 15 (R4): a limit is the operator's to write
+c("POST", "/v1/link", {"src": OP, "dst": node, "kind": "change"}, tok=tmem)      # step 15: a limit is the operator's to write
 c("POST", "/v1/fact", {"node": node, "body": {"meter": "obs", "limit": 4}, "source": "obs_test"}, tok=top)
 codes = [c("POST", "/v1/fact", {"node": node, "body": {"meter": "obs", "use": 1, "note": marker}, "source": "obs_test"}, tok=tmem)[0] for _ in range(5)]
 C.add("the gate took 4 and refused the 5th (429)", codes == [201] * 4 + [429], codes)

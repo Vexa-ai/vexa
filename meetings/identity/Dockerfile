@@ -1,10 +1,10 @@
 # syntax=docker/dockerfile:1
-# Admin-api — the identity service: user/token CRUD + /internal/validate (the gateway's
-# authz oracle). Runs ensure_schema() on startup to converge the identity + meeting tables.
-# Build context: meetings/identity (pyproject.toml + uv.lock + src/).
+# Identity: accounts, keys and sessions, and `POST /internal/validate`, which the Gateway asks for every
+# request. It brings the identity and meeting tables up to date when it starts.
+# Context: the repository root (what is sent is listed in Dockerfile.dockerignore).
 FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
 
-# uv via PyPI (ghcr.io is unreachable in this build env) — pinned for deterministic resolves.
+# uv from PyPI, pinned so that every resolve is the same.
 RUN pip install --no-cache-dir uv==0.13.4
 
 ENV UV_LINK_MODE=copy \
@@ -15,11 +15,13 @@ ENV UV_LINK_MODE=copy \
 
 WORKDIR /app
 
-COPY pyproject.toml uv.lock ./
+COPY meetings/identity/pyproject.toml meetings/identity/uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-install-project --no-dev --group production
 
-COPY src ./src
+COPY meetings/identity/vexa_identity ./src/vexa_identity
+COPY meetings/identity/admin_api ./src/admin_api
+COPY meetings/shared/library/vexa_shared ./src/vexa_shared
 
 # An unprivileged user runs the service: it writes nothing outside /tmp, and reads its mounted keys
 # through the group the deploy surfaces give it (compose's key one-shot, the chart's fsGroup).
@@ -28,5 +30,4 @@ RUN groupadd --system --gid 10001 vexa \
 USER 10001:10001
 
 EXPOSE 8001
-# python -m admin_api → create_app() + DB-from-DB_* env + ensure_schema() on startup.
-CMD ["python", "-m", "admin_api"]
+CMD ["python", "-m", "vexa_identity"]

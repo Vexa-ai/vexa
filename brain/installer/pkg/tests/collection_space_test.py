@@ -1,4 +1,4 @@
-"""python3 pkg/tests/collection_space_test.py · a Collection keyed in a Group's key space: `space = <a Group>` on it.
+"""python3 installer/pkg/tests/collection_space_test.py · a Collection keyed in a Group's key space: `space = <a Group>` on it.
 The install makes it there (the core's node op with space, id core_space_key_id(<the Group's id>, <key>)), and every automation
 scope, Connection filing and Setup hold that names it resolves to that id, so no package writes the id. A second install writes
 nothing; a space that names no Group declared here or imported is refused, by name, and nothing is planned."""

@@ -26,12 +26,12 @@ composition root (`src/index.ts`).
 | consumes | meeting-api (spawner) | `VEXA_BROWSER_SESSION` env (JSON), instead of `VEXA_BOT_CONFIG` | a browser-session workload: `signin` or `verify` of a bot account (below) |
 | produces | meeting-api | HTTP PUT → `save_url` (signin) · GET `restore_url` + POST `result_url` (verify), `Authorization: Bearer <token>` | the signed-in profile as a `WritebackBody` · `{logged_in, detail}` |
 | serves | meeting-api (live-view relay) | websockify on `:6080` (noVNC web client + VNC WebSocket), signin only | the browser display, behind a per-session VNC password |
-| consumes | gateway (commands) | redis pub/sub `bot_commands:meeting:{id}` | `acts.v1` commands (e.g. `speak` / `speak_stop`, `chat_send`, `reconfigure` of the transcription language — see [src/README.md](src/README.md#transcription-language)) |
+| consumes | gateway (commands) | redis pub/sub `bot_commands:meeting:{id}` | `acts.v1` commands (e.g. `speak` / `speak_stop`, `chat_send`, `reconfigure` of the transcription language — see [src/transcription/README.md](src/transcription/README.md#transcription-language)) |
 
 **A backend that is not a page.** `main` takes an optional meeting-backend factory
-([`src/meeting-backend.ts`](src/meeting-backend.ts)): it supplies the join and the per-participant audio,
+([`src/wiring/meeting-backend.ts`](src/wiring/meeting-backend.ts)): it supplies the join and the per-participant audio,
 and everything after that stays the bot's own. The stock entry passes none. The one that does is an
-operator's own image ([native meeting process](runtime/native-meeting/README.md)).
+operator's own image ([native meeting process](side_processes/native-meeting/README.md)).
 
 ### Pre-join reachability gate (#530)
 
@@ -58,17 +58,17 @@ join** and terminate fast with a typed, attributed outcome instead of an opaque 
 [`acts.v1`](../shared/contracts/acts.v1) (inbound commands),
 [`lifecycle.v1`](../shared/contracts/lifecycle.v1) (status it produces),
 [`transcript.v1`](../shared/contracts/transcript.v1) (segments it publishes). All four are TS-mirrored
-in `src/contracts.ts` and validated against the sealed registry goldens (`shared/checks/seals/contracts.seal.json`).
+in `src/config/contracts.ts` and validated against the sealed registry goldens (`meetings/shared/checks/seals/contracts.json`).
 In authenticated mode it also follows [`session-profile.v1`](../shared/contracts/session-profile.v1): what
 it restores and the write-back body it sends, through `@vexa/remote-browser`, which reads that
-contract's profile ([`src/session-writeback.ts`](src/session-writeback.ts)).
+contract's profile ([`src/session/writeback.ts`](src/session/writeback.ts)).
 
 ## Browser-session mode (bot accounts)
 
 A **bot account** is a saved signed-in browser profile a meeting bot can join as. A person creates
 one through a **browser session**: a short-lived workload of this same image that meeting-api spawns
 with the `meeting-bot` runtime profile and `VEXA_BROWSER_SESSION` (JSON) instead of `VEXA_BOT_CONFIG`.
-`main()` sees the variable and runs [`src/browser-session.ts`](src/browser-session.ts) instead of a
+`main()` sees the variable and runs [`src/session/browser-session.ts`](src/session/browser-session.ts) instead of a
 meeting:
 
 ```jsonc
@@ -97,7 +97,7 @@ and `{logged_in, detail}` is POSTed to `result_url`; exit 0. A check that cannot
 launch failed) exits 1 and posts nothing — it is not evidence that the account is signed out.
 
 **A meeting bot that joins as a bot account** gets `sessionRestoreUrl` in its invocation
-([`src/session-restore.ts`](src/session-restore.ts)): it GETs the profile from meeting-api with its
+([`src/session/restore.ts`](src/session/restore.ts)): it GETs the profile from meeting-api with its
 MeetingToken before launch, writes only profile paths, and writes the rotated session back on clean
 teardown exactly as a store-restored bot does. Any restore failure is the same typed
 `SessionSyncError('session-restore')`, so the bot never joins signed out.
@@ -125,8 +125,8 @@ so removing it early would refuse every viewer.
 ## Isolated evaluation
 
 Unit/integration: `pnpm test` (chained `tsx` runs — no build step). Browser-session mode and the HTTP
-restore are offline-tested with fakes and a loopback meeting-api (`src/browser-session.test.ts`,
-`src/session-restore.test.ts`). Levels:
+restore are offline-tested with fakes and a loopback meeting-api (`src/session/tests/browser-session.test.ts`,
+`src/session/tests/restore.test.ts`). Levels:
 **L1** config ajv goldens · **L2** orchestrator `lifecycle.v1` state machine (fake ports) — incl. the
 #530 reachability gate (both-channels-down ⇒ no join, exit 3, `control_plane_unreachable`; either-channel
 up ⇒ proceed) · **L3** transport adapters (lifecycle-http `emitReachable` reachability verdict ·

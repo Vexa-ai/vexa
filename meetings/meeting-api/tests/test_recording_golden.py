@@ -3,7 +3,7 @@
 The cloud meeting-api's ``build_recording_master`` must reproduce the SHARED
 recording.v1 golden vectors byte-for-byte. These are the SAME vectors the Node twin
 (``@vexa/recording``) is tested against in
-``meetings/bot/modules/recording/src/golden.test.ts`` — a pass on BOTH = the two
+``meetings/bot/modules/recording/src/tests/golden.test.ts`` — a pass on BOTH = the two
 deliberate implementations are provably in sync (no drift).
 
 Source of truth: ``meetings/bot/modules/recording/src/contracts/golden/``. The vectors

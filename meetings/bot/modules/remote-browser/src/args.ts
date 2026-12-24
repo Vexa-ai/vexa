@@ -1,35 +1,21 @@
 /**
- * args — Chromium launch flags for the persistent-context (authenticated /
- * interactive) browser. Carved verbatim from vexa-bot/constans.ts.
+ * The Chromium launch flags of a browser that runs on a profile, and why some are left out.
  *
- * NOTE the deliberate restraint: NO --disable-web-security / --ignore-certificate-errors
- * here. Those are detectable by Google's bot layer and trigger "You can't join this
- * video call" on datacenter egress. Persistent-context mode uses the minimal clean set
- * plus --disable-blink-features=AutomationControlled. This is NOT --incognito — incognito
- * wipes the stored cookies that make an authenticated join work.
- *
- * (The *meeting* args — getBrowserArgs / browserArgs / userAgent, built on the join
- * brick's JOIN_BROWSER_ARGS — stay in vexa-bot/constans.ts; those are a bot concern.)
- *
- * No set here turns Chromium's sandbox off: launchPersistentBrowser keeps it on wherever it can
- * start, and drops it, saying why, only where it cannot (sandbox.ts).
+ * Left out on purpose: `--disable-web-security` and `--ignore-certificate-errors` (the meeting
+ * platforms detect them and refuse the join), `--incognito` (an incognito window does not read the
+ * profile's cookies, so the sign-in would be lost), and every flag that turns Chromium's sandbox
+ * off (the launch decides that, in sandbox.ts).
  */
 
-// CDP debug args — let an agent attach over the gateway /b/{token}/cdp proxy to clear
-// captcha/blocking states. Chrome binds 9222 on 127.0.0.1; the entrypoint socat relay
-// re-exposes it on 0.0.0.0:9223 for the gateway to reach across the docker network.
+/** Flags that let a program attach to the browser over the Chrome DevTools Protocol, from the same
+ *  machine only: whoever attaches holds everything the browser is signed in to. No origin is allowed
+ *  either: a web page always names its origin and is refused, a program such as Playwright names none. */
 export const CDP_DEBUG_ARGS = [
   '--remote-debugging-port=9222',
-  '--remote-debugging-address=0.0.0.0',
-  '--remote-allow-origins=*',
+  '--remote-debugging-address=127.0.0.1',
 ];
 
-/**
- * Browser args for authenticated bot mode (persistent context with stored cookies).
- * Minimal, clean flags — aggressive flags like --disable-web-security and
- * --ignore-certificate-errors trigger Google's bot detection and cause "You can't
- * join this video call" blocks.
- */
+/** Flags for a bot that joins a meeting on a stored session: a minimal set with fake media and no automation marker. */
 export function getAuthenticatedBrowserArgs(): string[] {
   return [
     '--disable-blink-features=AutomationControlled',
@@ -45,10 +31,7 @@ export function getAuthenticatedBrowserArgs(): string[] {
   ];
 }
 
-/**
- * Browser args for interactive browser-session mode (VNC + CDP).
- * No incognito, no fake media — a human interacts via VNC, an agent via CDP.
- */
+/** Flags for a browser a person drives over VNC and an agent over CDP: a full-size window, no fake media, CDP_DEBUG_ARGS included. */
 export function getBrowserSessionArgs(): string[] {
   return [
     '--disable-blink-features=AutomationControlled',

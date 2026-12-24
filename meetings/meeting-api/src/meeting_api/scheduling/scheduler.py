@@ -1,6 +1,6 @@
 """A synchronous, Clock-gated job scheduler for compiled `schedule.v1` jobs.
 
-A faithful, minimal MIRROR of the runtime kernel's `runtime/src/runtime_kernel/scheduler.py`
+A faithful, minimal MIRROR of the runtime kernel's `runtime/vexa_runtime/scheduler/scheduler.py`
 (sorted-set by `execute_at`, idempotency dedup, injectable `dispatch`, cron re-arm, explicit
 `tick()` driven by a `Clock`). We mirror rather than import it for the same reason as the Clock
 port: the runtime is outside meeting-api's import graph, and the SSOT is the `schedule.v1`

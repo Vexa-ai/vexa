@@ -23,11 +23,11 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 
-from admin_api.app import db as app_db
-from admin_api.app import events as events_mod
-from admin_api.app.main import create_app
-from admin_api.schema.models import Base
-from admin_api.schema.sync import ensure_schema_sync
+from vexa_identity import db as app_db
+from vexa_identity import events as events_mod
+from vexa_identity.app import create_app
+from vexa_identity.schema.models import Base
+from vexa_identity.schema.sync import ensure_schema_sync
 
 from conftest import requires_docker
 from test_stack_admin_api import ADMIN_TOKEN, INTERNAL_SECRET, _admin, _dispose_async_engine
@@ -59,7 +59,6 @@ def client(pg_url, pg_async_url, monkeypatch):
     sync_engine.dispose()
     monkeypatch.setenv("ADMIN_API_TOKEN", ADMIN_TOKEN)
     monkeypatch.setenv("INTERNAL_API_SECRET", INTERNAL_SECRET)
-    monkeypatch.setenv("DEV_MODE", "false")
     app_db.configure(pg_async_url)
     with TestClient(create_app()) as c:
         yield c
@@ -163,7 +162,7 @@ def test_the_carrier_the_route_publishes_is_the_one_identity_owns_in_the_census(
     drift from the registry through a path no gate reads."""
     import json as _json
     import pathlib as _pathlib
-    census = _pathlib.Path(__file__).resolve().parents[3] / "core/flows/contracts/flows.v1/carriers.json"
+    census = _pathlib.Path(__file__).resolve().parents[3] / "meetings/shared/contracts/flows.v1/carriers.json"
     owners = {c["event"]: c for c in _json.loads(census.read_text())["carriers"]}
     _create(client, "census@vexa.ai")
     event = published[0]["event_type"]

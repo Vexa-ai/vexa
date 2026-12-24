@@ -2,8 +2,8 @@
 import pytest
 
 import _profiles
-from runtime_kernel import profiles
-from test_worker_image import TARGET, FakeResp, _backend, _create_payload
+from vexa_runtime.profiles import deployment as profiles
+from test_docker_create import TARGET, FakeResp, _backend, _create_payload
 
 MOUNT = {"Type": "bind", "Source": "/etc/vexa/bot-secret", "Target": "/run/secrets/vexa-bot", "ReadOnly": True}
 
@@ -40,7 +40,7 @@ def test_the_file_reaches_the_meeting_bot_only(monkeypatch):
         assert "Mounts" not in _create_payload(monkeypatch, reg.get("meeting-bot").runnable, "mtg-2-abcdef12", other)["HostConfig"]
     signed = _create_payload(monkeypatch, reg.get(profiles.SIGNED_IN_PROFILE).runnable, "mtg-1-abcdef13", ZOOM)
     assert "Mounts" not in signed["HostConfig"]
-    worker = _create_payload(monkeypatch, _profiles.agent(TARGET), "agent-foo-chat")
+    worker = _create_payload(monkeypatch, _profiles.worker(TARGET), "agent-foo-chat")
     assert MOUNT not in worker["HostConfig"].get("Mounts", [])
 
 

@@ -4,13 +4,13 @@ Tests for the tools a session is offered by the node it has open (`on`, `when`, 
 `core/api/toolsession.py`, its use in `core/api/mcp.py`, and the session table in `core/sql/60-tool-session.sql`.
 
 They live here, not in `core/api/`. What that changes: they are outside the words gate's scope (`core/api`, tests
-included), so product words in them are not counted. Not `core/api/tests/` either: `shared/deploy/bin/codegate` refuses any
+included), so product words in them are not counted. Not `core/api/tests/` either: `shared/checks/gates/codegate` refuses any
 Python file in a subdirectory of `core/api`, a `*_test.py` included (its subdirectory glob has no test exception).
 
 | File | Needs | Run |
 |---|---|---|
-| `toolsession_test.py` | nothing (no database, no server) | `python3 core/tests/mcp/toolsession_test.py` (also in `shared/checks`) |
-| `tool_door_test.py` | nothing (no database, no server) | `python3 core/tests/mcp/tool_door_test.py` (also in `shared/checks`): POST /v1/tool, offline |
+| `toolsession_test.py` | nothing (no database, no server) | `python3 core/tests/mcp/toolsession_test.py` (also in `shared/checks/check`) |
+| `tool_door_test.py` | nothing (no database, no server) | `python3 core/tests/mcp/tool_door_test.py` (also in `shared/checks/check`): POST /v1/tool, offline |
 | `mcp_open_test.py` | a seeded stand | see below |
 | `../71_tool_session.py` | the stand's Postgres | like every numbered test in `core/tests` |
 
@@ -23,4 +23,4 @@ BRAIN_API=http://127.0.0.1:18640 BRAIN_SIGNER_KEY=results/api-keys/signer.key BR
 ```
 
 Block 8 (a restart or a second replica keeps the open node) runs only with `BRAIN_RESTART_CMD` or `BRAIN_API_REPLICA`.
-Each run writes the fixture `shared/fixtures/dev-stand/tools-open.json` as the operator and shows it only to that run's fresh people.
+Each run writes the fixture `shared/stand/fixtures/dev-stand/tools-open.json` as the operator and shows it only to that run's fresh people.

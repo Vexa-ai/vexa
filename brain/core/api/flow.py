@@ -92,7 +92,7 @@ def stream(caller, q):
             if ev or left <= 0 or S.LEAVING[0]: return {"events": ev, "cursor": _seal(c)}
             # term-exit: a stopping process answers its waits (no events, the cursor) instead of being cut in them: looked at once a second
             while not (w.ev.wait(max(0.0, min(1.0, end - time.monotonic()))) or S.LEAVING[0] or time.monotonic() >= end): pass
-            # at most one read per REREAD_S per waiting request, however often it is woken (review A2: a stream on every node is
+            # at most one read per REREAD_S per waiting request, however often it is woken (a stream on every node is
             # woken by every write, also by writes it may not see); the first wake after a quiet spell reads at once
             time.sleep(max(0.0, min(REREAD_S - (time.monotonic() - t_read), end - time.monotonic())))
     finally:

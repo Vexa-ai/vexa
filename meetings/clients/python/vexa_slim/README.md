@@ -1,3 +1,5 @@
 # vexa_slim
 
-The slim client package — a curated, minimal verb surface over the Vexa API for scripting and cookbook flows. Modules: `client` (HTTP client), `cli`/`__main__` (CLI entry), `config`, `cookbook` (L0–L3 verbs), `harvest`, `models`.
+The slim client package — a small verb surface over the Vexa API for scripts. Modules: `client` (HTTP
+client), `cli`/`__main__` (CLI entry), `config`, `cookbook` (composed verbs), `scenarios` (the live
+transcript check).

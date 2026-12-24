@@ -1,5 +1,5 @@
 {
-  "_comment": "Packaging-side licence manifest (P17 / ADR-0004, #653), the complement to license-exceptions.json. gate:licenses scans the npm/py DEPENDENCY tree; it is blind to what our IMAGES ship. This file declares the two surfaces it cannot see, and gate:image-licenses (shared/checks/gates.mjs) audits them: `images` = third-party container images the repository pins (shared/checks/pinned-images.mjs: every compose file and Helm chart under meetings/shared/deploy/, every tracked Dockerfile's FROM, `docker run` in meetings/shared/deploy/ scripts and Makefiles, and Makefile `*_IMAGE` variables) (an undeclared pin fails; a non-permissive one needs a logged `reason`); `bundled` = components baked INTO a published vexaai/* image (redistribution \u2014 Cat A or Cat-B-with-reason only, Cat X always fails). `name` matches an image ref with its :tag stripped. The per-release SPDX SBOM inventories every package name installed by the Lite final stage; because Docker source cannot resolve Ubuntu package versions or licences, those fields stay NOASSERTION until an image-level scanner enriches them.",
+  "_comment": "Packaging-side licence manifest (P17 / ADR-0004, #653), the complement to license-exceptions.json. gate:licenses scans the npm/py DEPENDENCY tree; it is blind to what our IMAGES ship. This file declares the two surfaces it cannot see, and gate:image-licenses (shared/checks/gates.mjs) audits them: `images` = third-party container images the repository pins (shared/checks/release/pinned-images.mjs: every compose file and Helm chart under meetings/shared/deploy/, every tracked Dockerfile's FROM, `docker run` in meetings/shared/deploy/ scripts and Makefiles, and Makefile `*_IMAGE` variables) (an undeclared pin fails; a non-permissive one needs a logged `reason`); `bundled` = components baked INTO a published vexaai/* image (redistribution \u2014 Cat A or Cat-B-with-reason only, Cat X always fails). `name` matches an image ref with its :tag stripped. The per-release SPDX SBOM inventories every package name installed by the Lite final stage; because Docker source cannot resolve Ubuntu package versions or licences, those fields stay NOASSERTION until an image-level scanner enriches them.",
   "images": [
     {
       "name": "openbao/openbao",
@@ -90,7 +90,7 @@
       "name": "caddy",
       "license": "Apache-2.0",
       "disposition": "base-image",
-      "note": "Base of brain-edge (brain/shared/deploy/edge/Dockerfile), pinned by tag and digest. Caddy is Apache-2.0, Category A."
+      "note": "Base of brain-edge (brain/edge/Dockerfile), pinned by tag and digest. Caddy is Apache-2.0, Category A."
     },
     {
       "name": "alpine",

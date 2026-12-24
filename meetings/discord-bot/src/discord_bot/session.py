@@ -149,7 +149,7 @@ class MeetingSession:
             "end": end,
             "completed": True,
             # Stamp the canonical ISO absolute time HERE, at the single producer chokepoint,
-            # mirroring the TS parity reference's toBotSegment (meetings/clients/bot/src/pipeline.ts).
+            # mirroring the TS parity reference's toBotSegment (meetings/bot/src/transcription/segments.ts).
             # The live pub/sub ingest path (meeting_api/collector/ingest.py) passes segments
             # straight through with no backfill; only the REST read path backfills. Without this,
             # a live Discord meeting renders nothing until a page reload hits the REST path.

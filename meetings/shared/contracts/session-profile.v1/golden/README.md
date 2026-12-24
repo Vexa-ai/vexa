@@ -10,7 +10,7 @@ Checked by [`../validate.mjs`](../validate.mjs) against [`../session-profile.sch
 - `Refused.<case>.json` — `{why, body}`: the body must be refused, for the reason `why` gives
   (`too-many-files` is one entry past the limit).
 - `PathVectors.<case>.json` — paths every matcher must answer `inProfile`. The same files drive the
-  TypeScript matcher (`@vexa/remote-browser` `src/session-store.test.ts`) and the Python one
+  TypeScript matcher (`@vexa/remote-browser` `src/session/tests/profile.test.ts`) and the Python one
   (meeting-api `tests/test_session_profile.py`), which also parses every `WritebackBody` and refuses
   every `Refused` body.
 

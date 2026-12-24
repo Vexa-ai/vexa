@@ -1,4 +1,4 @@
-"""python3 pkg/tests/wire_test.py · pkg.wire and the one install loop, against brains kept in memory.
+"""python3 installer/pkg/tests/wire_test.py · pkg.wire and the one install loop, against brains kept in memory.
 
 An HTTP fake checks the sign-in (register, PKCE authorize, token, refresh) and the /mcp endpoint (whoami, get_node pages, find
 cursors, batch all or none). A second fake, an MCP client over records in memory, runs the whole loop: plan, write, plan again.
@@ -153,7 +153,7 @@ for u, okk in (("https://brain.example", True), ("http://10.0.0.1:8", False), ("
 
 # the one loop: plan against the brain, write one batch, plan again and find nothing to write
 from pkg.__main__ import install
-from where import PACKAGES, SAMPLES
+from where import FULL as PACKAGES, SAMPLES
 
 
 class BrainOverMcp:
@@ -277,7 +277,7 @@ def stalled(answers, tool, arguments):
         sent.append(body)
         a = left.pop(0)
         if a == "ok":
-            return 200, {}, json.dumps({"jsonrpc": "2.0", "id": body["id"], "result": {"structuredContent": {"fine": True}}}).encode()
+            return 200, {}, json.dumps({"jsonrpc": "2.0", "id": (json.loads(body) if isinstance(body, bytes) else body)["id"], "result": {"structuredContent": {"fine": True}}}).encode()
         if isinstance(a, bytes):
             return 200, {}, a
         return a, {}, b"<html>error code: %d</html>" % a

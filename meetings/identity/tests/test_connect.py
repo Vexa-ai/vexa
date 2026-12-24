@@ -1,4 +1,4 @@
-"""The connect route (app/connect.py, signin.v1 ConnectRequest/ConnectResponse).
+"""The connect route (signin/connect.py, signin.v1 ConnectRequest/ConnectResponse).
 
 A verified sign-in elsewhere (the brain's Google sign-in, through the credential broker) gets its
 Vexa user and that user's own key, once. The raw ID token is the only credential: no admin key, no
@@ -22,15 +22,15 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
-from admin_api import obs
-from admin_api.app import admin_account
-from admin_api.app import connect as connect_mod
-from admin_api.app import db as app_db
-from admin_api.app import idp_tokens
-from admin_api.app import signin_links
-from admin_api.app.main import create_app
-from admin_api.schema.models import Base
-from admin_api.schema.sync import ensure_schema_sync
+from vexa_identity import logs as obs
+from vexa_identity.signin import admin_account
+from vexa_identity.signin import connect as connect_mod
+from vexa_identity import db as app_db
+from vexa_identity.signin import idp_tokens
+from vexa_identity.signin import links as signin_links
+from vexa_identity.app import create_app
+from vexa_identity.schema.models import Base
+from vexa_identity.schema.sync import ensure_schema_sync
 
 from conftest import requires_docker
 from test_stack_admin_api import ADMIN_TOKEN, INTERNAL_SECRET, _admin, _dispose_async_engine
@@ -106,7 +106,6 @@ def client(pg_url, pg_async_url, monkeypatch, counter):
     sync_engine.dispose()
     monkeypatch.setenv("ADMIN_API_TOKEN", ADMIN_TOKEN)
     monkeypatch.setenv("INTERNAL_API_SECRET", INTERNAL_SECRET)
-    monkeypatch.setenv("DEV_MODE", "false")
     monkeypatch.setenv("GOOGLE_CLIENT_ID", TERMINAL_CLIENT)
     monkeypatch.setenv("VEXA_CONNECT_GOOGLE_CLIENT_IDS", f"555555555555-anotherlisted001.apps.googleusercontent.com, {BRAIN_CLIENT}")
     monkeypatch.setenv("VEXA_SIGNIN_ALLOW", "@corp.example")

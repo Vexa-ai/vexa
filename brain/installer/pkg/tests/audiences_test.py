@@ -3,7 +3,7 @@ the path a sign-in lands in it by and who runs it; what load and the compiler re
 is a core Group, and a person is in it by the core's member link; the Members entry lists them to whoever runs one."""
 import json, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from where import PACKAGES
+from where import FULL as PACKAGES
 from pkg.disk import from_disk
 from pkg.compiler import compile_package
 from pkg.load import Refused

@@ -449,7 +449,7 @@ def test_a_durable_transcriptions_row_reads_back_its_source():
 def test_both_schema_models_declare_the_transcriptions_source_column():
     """admin-api's models own the table (its schema sync adds the column); meeting-api's mirror must
     match it byte-for-byte or the db-writer's INSERT names a column the mirror does not know."""
-    for rel in ("meetings/identity/src/admin_api/schema/models.py",
+    for rel in ("meetings/identity/vexa_identity/schema/models.py",
                 "meetings/meeting-api/src/meeting_api/sessions/models.py"):
         for parent in Path(__file__).resolve().parents:
             if (parent / rel).is_file():

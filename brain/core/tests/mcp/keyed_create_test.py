@@ -93,7 +93,7 @@ SCHEMA = {"type": "object", "properties": {"a": {"type": "string"}, "b": {"type"
 FakeServer.records.update({R1: {"kind": "Thing", "url": "https://m/1", "at": {"day": "mon"}},
                            R2: {"kind": "Thing", "url": "https://m/1"},          # another record, the same url
                            R3: {"kind": "Thing", "url": "https://m/3"}})
-FakeServer.seen |= {(ANA, R1), (ANA, R2), (BEN, R1)}                              # R3: no one sees it; BEN does not see R2
+FakeServer.seen |= {(ANA, R1), (ANA, R2), (BEN, R1)}                              # no one sees it; BEN does not see R2
 
 
 def tool(key, more=(), schema=SCHEMA):

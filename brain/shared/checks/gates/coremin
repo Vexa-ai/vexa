@@ -1,0 +1,316 @@
+#!/usr/bin/env python3
+"""shared/checks/gates/coremin · the core is minimal: the core names no package, no package's record kind
+and no product. No database, no docker; runs from the repository root, next to codegate and sqlguard in shared/checks/check.
+
+The denylist is derived, never typed, except the product words (PRODUCT below, a typed list):
+  * every package's name: Package('<Name>', ...) in packages/*/package.py and $PKG_PACKAGES/*/package.py (the live ones) and "name" in packages/*/package.json, matched as
+    declared (case kept), and its folder as a path (packages/<folder>);
+  * every kind the packages declare: a class of packages/*/package.py that is a Node or a Kind (through any chain of the
+    package's own classes; a Kind's `name = "..."` is its kind), and the "name" of every JSON record under packages/ whose
+    "kind" is "Type" or "Kind"; matched with case kept (a kind is spelled Person, not person);
+  * PRODUCT: brands in any case and also as a snake/kebab part (google_token), nouns capitalized as a kind is.
+A word matches as a whole identifier, or a whole word inside a string literal. Comments (and docstrings, README text) count
+too and are reported apart from code.
+
+Scope: core/api/*.py (not *_test.py), core/sql, shared/deploy/migrations, and every file of the core seal set (core.seal.json) except
+tests, goldens are kept; the gate's own word lists (this file, shared/checks/seals/coremin.json, shared/checks/seals/words.json) are not read.
+
+shared/checks/seals/coremin.json:
+  allow   [{word, why[, files][, comments_only]}]: a word that is the core's own (its own schema needs it) and only collides
+          with a package's; one reason per entry; files (prefixes) narrows it; comments_only: only where it is prose (an English
+          verb or noun at a sentence's start, not the kind); shape: a regular expression the line must match (the HTTP header
+          ("Connection", "close"), a schema "Step 42"), so the word is allowed only in that use.
+  outside [{path, why}]: not the core's words (vendored from the broker, or its frozen published contract).
+  leaks   {"<file>": {"<word>": n}}: real leaks not cleaned yet, frozen; each names its follow-up in follow_ups. A count above
+          the frozen one is a NEW leak (red); below it, lower the frozen count with it (red until lowered).
+
+  shared/checks/gates/coremin            the gate: file:line of every red hit, exit 1 on any
+  shared/checks/gates/coremin --all      every hit, allowed and frozen ones included, by file:line, then the counts
+  shared/checks/gates/coremin --self-test   a fixture with a planted package word and kind must fail; a clean one must pass
+"""
+import ast, fnmatch, glob, io, json, os, re, sys, tempfile, tokenize
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+CONFIG = "shared/checks/seals/coremin.json"
+SELF = ("shared/checks/gates/coremin", CONFIG, "shared/checks/seals/words.json")
+BRANDS = ["Vexa", "Gmail", "Google", "Stripe", "PostHog", "Slack", "Zoom"]            # any case, also a snake/kebab part
+NOUNS = ["Meet", "Teams", "Calendar", "Transcript", "Meeting", "Deal", "Company", "Person"]   # capitalized, as a kind
+RECORD_BASES = {"Node", "Kind"}
+
+
+def P(*a): return os.path.join(ROOT, *a)
+
+
+# ---- the denylist ---------------------------------------------------------------------------------------------------------------
+def package_roots():
+    """[(label, folder)]: the live packages (<layer>_<name>/), the folder the caller names in PKG_PACKAGES (pkg.corepath's
+    packages_root); none when unset or missing. Never the dev stand's seed tree."""
+    p = os.environ.get("PKG_PACKAGES")
+    return [("packages", os.path.abspath(p))] if p and os.path.isdir(p) else []
+
+
+def derive(root):
+    """{word: why it is denied}"""
+    out, trees = {}, []
+    for pr, top in package_roots():
+        for f in sorted(glob.glob(os.path.join(top, "*", "package.py"))):
+            try: trees.append((pr, os.path.basename(os.path.dirname(f)), ast.parse(open(f, encoding="utf-8").read(), f)))
+            except SyntaxError: continue
+    every = {}                                         # a class a package imports from another (from base import Named)
+    for pr, folder, tree in trees:
+        for n in tree.body:
+            if isinstance(n, ast.ClassDef): every.setdefault(n.name, n)
+    for pr, folder, tree in trees:
+        out.setdefault(pr + "/" + folder, "package folder")
+        classes = {n.name: n for n in tree.body if isinstance(n, ast.ClassDef)}
+
+        def is_record(name, seen=()):
+            c = classes.get(name) or every.get(name)
+            if c is None or name in seen: return False
+            for b in c.bases:
+                b = b.id if isinstance(b, ast.Name) else getattr(b, "attr", None)
+                if b in RECORD_BASES or is_record(b, seen + (name,)): return True
+            return False
+
+        for name, c in classes.items():
+            if not is_record(name): continue
+            kind = name
+            for st in c.body:
+                if (isinstance(st, ast.Assign) and [getattr(t, "id", None) for t in st.targets] == ["name"]
+                        and isinstance(st.value, ast.Constant) and isinstance(st.value.value, str)
+                        and any((getattr(b, "id", None) == "Kind") for b in c.bases)):
+                    kind = st.value.value                    # a Kind's own name (CollectionKind is "Collection")
+            out.setdefault(kind, "kind declared in %s/%s/package.py" % (pr, folder))
+        for n in ast.walk(tree):
+            if (isinstance(n, ast.Call) and getattr(n.func, "id", None) == "Package" and n.args
+                    and isinstance(n.args[0], ast.Constant) and isinstance(n.args[0].value, str)):
+                out.setdefault(n.args[0].value, "package declared in %s/%s/package.py" % (pr, folder))
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import livepkgs                                    # the Types and Kinds the live packages compile
+    for p, t in livepkgs.compiled(root)[0]:
+        if t.get("kind") in ("Type", "Kind") and isinstance(t.get("name"), str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", t["name"]):
+            out.setdefault(t["name"], "kind declared in %s" % p)
+    for w in NOUNS: out.setdefault(w, "product word")
+    for w in BRANDS: out.setdefault(w, "product brand")
+    return out
+
+
+def matcher(words):
+    brands = {w.lower() for w in BRANDS}
+    parts = []
+    for w in sorted(words, key=len, reverse=True):
+        if w.lower() in brands: parts.append(r"(?i:(?<![A-Za-z0-9])%s(?![A-Za-z0-9]))" % re.escape(w))
+        elif "/" in w: parts.append(r"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_\-])" % re.escape(w))
+        else: parts.append(r"(?<![A-Za-z0-9_.\-])%s(?![A-Za-z0-9_\-])" % re.escape(w))   # Content-Type, urllib.request.Request: not a kind
+    return re.compile("|".join(parts))
+
+
+def canon(words, hit):
+    for w in words:
+        if w == hit or (w.lower() == hit.lower() and w in BRANDS): return w
+    return hit
+
+
+# ---- the scope --------------------------------------------------------------------------------------------------------------------
+def is_test(rel):
+    b = os.path.basename(rel)
+    return b.endswith("_test.py") or b.startswith("test_") or "/tests/" in "/" + rel
+
+
+def scope(root, cfg=None):
+    files = set()
+    files |= {os.path.relpath(f, root) for f in glob.glob(os.path.join(root, "core", "api", "*.py"))}
+    for d in ("core/sql", "shared/deploy/migrations"):
+        for dp, dn, fn in os.walk(os.path.join(root, d)):
+            files |= {os.path.relpath(os.path.join(dp, f), root) for f in fn}
+    try: files |= set(json.load(open(os.path.join(root, "shared", "checks", "seals", "core.seal.json"))).get("files", {}))
+    except (OSError, ValueError): pass
+    out = [o["path"] for o in (cfg or {}).get("outside", [])]
+    return sorted(f for f in files if not is_test(f) and f not in SELF and "__pycache__" not in f and os.path.isfile(os.path.join(root, f))
+                  and not any(is_outside(f, o) for o in out))
+
+
+def is_outside(f, o):
+    """an outside path: a file, a folder (ending in /), or a glob in one folder (shared/deploy/signin/*.json: only that folder's files whose
+    name matches; a .py or prose beside them is still scanned)"""
+    if any(c in o for c in "*?["): return os.path.dirname(f) == os.path.dirname(o) and fnmatch.fnmatchcase(os.path.basename(f), os.path.basename(o))
+    return f == o or (o.endswith("/") and f.startswith(o))
+
+
+# ---- comments ---------------------------------------------------------------------------------------------------------------------
+def comment_mask(rel, text):
+    """[(line, col_from, col_to)] of comment text; a whole line is (line, 0, None)"""
+    lines = text.splitlines()
+    ext = os.path.splitext(rel)[1]
+    first = lines[0] if lines else ""
+    if ext == ".md" or ext == ".txt": return [(i, 0, None) for i in range(1, len(lines) + 1)]
+    if ext == ".py" or (not ext and "python" in first):
+        spans = []
+        try:
+            for t in tokenize.generate_tokens(io.StringIO(text).readline):
+                if t.type == tokenize.COMMENT: spans.append((t.start[0], t.start[1], None))
+            tree = ast.parse(text)
+            for n in ast.walk(tree):
+                if isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant) and isinstance(n.value.value, str):
+                    spans += [(i, 0, None) for i in range(n.lineno, n.end_lineno + 1)]   # a docstring is documentation
+        except (SyntaxError, tokenize.TokenError): pass
+        return spans
+    spans = []
+    if ext == ".sql":
+        block = False
+        for i, line in enumerate(lines, 1):
+            if block:
+                e = line.find("*/")
+                spans.append((i, 0, None if e < 0 else e + 2)); block = e < 0
+                if block: continue
+            q = False
+            for j, ch in enumerate(line):
+                if ch == "'": q = not q
+                elif not q and line.startswith("--", j): spans.append((i, j, None)); break
+                elif not q and line.startswith("/*", j):
+                    e = line.find("*/", j + 2)
+                    if e < 0: spans.append((i, j, None)); block = True; break
+        return spans
+    if ext in (".sh", "") or os.path.basename(rel) == "Dockerfile" or first.startswith("#!"):
+        for i, line in enumerate(lines, 1):
+            q = None
+            for j, ch in enumerate(line):
+                if ch in "'\"" and (q is None or q == ch): q = None if q else ch
+                elif ch == "#" and q is None and (j == 0 or line[j - 1] in " \t;"):
+                    spans.append((i, j, None)); break
+        return spans
+    return spans
+
+
+def in_comment(spans, line, col):
+    return any(l == line and col >= a and (b is None or col < b) for l, a, b in spans)
+
+
+# ---- the scan -------------------------------------------------------------------------------------------------------------------------
+def scan(root, cfg=None):
+    words = derive(root)
+    rx = matcher(words)
+    hits = []
+    for rel in scope(root, cfg):
+        try: text = open(os.path.join(root, rel), encoding="utf-8").read()
+        except (UnicodeDecodeError, OSError): continue
+        spans = comment_mask(rel, text)
+        for i, line in enumerate(text.splitlines(), 1):
+            for m in rx.finditer(line):
+                hits.append((rel, i, canon(words, m.group(0)), in_comment(spans, i, m.start()), line.strip()))
+    return words, hits
+
+
+def allowed(cfg, rel, word, comment=False, text=""):
+    for a in cfg.get("allow", []):
+        if a.get("comments_only") and not comment: continue
+        if a.get("shape") and not re.search(a["shape"], text): continue
+        if a["word"] == word and (not a.get("files") or any(rel == f or rel.startswith(f) for f in a["files"])): return a
+    return None
+
+
+def judge(root, cfg):
+    words, hits = scan(root, cfg)
+    red, ok_allow, ok_frozen, counts = [], [], [], {}
+    for h in hits:
+        rel, line, word, com, text = h
+        if allowed(cfg, rel, word, com, text): ok_allow.append(h); continue
+        counts.setdefault(rel, {}).setdefault(word, []).append(h)
+    frozen = cfg.get("leaks", {})
+    for rel in sorted(set(counts) | set(frozen)):
+        for word in sorted(set(counts.get(rel, {})) | set(frozen.get(rel, {}))):
+            now, was = counts.get(rel, {}).get(word, []), frozen.get(rel, {}).get(word, 0)
+            if len(now) > was: red += [(h, "NEW" if was == 0 else "MORE THAN FROZEN %d" % was) for h in now]
+            elif len(now) < was: red.append(((rel, 0, word, False, ""), "fell to %d from %d: lower leaks in %s" % (len(now), was, CONFIG)))
+            else: ok_frozen += now
+    for a in cfg.get("allow", []):
+        if not a.get("why"): red.append((("<allow>", 0, a.get("word"), False, ""), "an allow entry without its reason"))
+    for o in cfg.get("outside", []):
+        if not o.get("why"): red.append((("<outside>", 0, o.get("path"), False, ""), "an outside entry without its reason"))
+    return words, hits, red, ok_allow, ok_frozen
+
+
+def show(h, note=""):
+    rel, line, word, com, text = h
+    return "%s:%d  «%s»%s%s  %s" % (rel, line, word, " (comment)" if com else "", (" " + note) if note else "", text[:120])
+
+
+def main(argv):
+    root = ROOT
+    if "--root" in argv: root = argv[argv.index("--root") + 1]
+    if "--self-test" in argv: return self_test()
+    try: cfg = json.load(open(os.path.join(root, CONFIG)))
+    except OSError: cfg = {}
+    words, hits, red, ok_allow, ok_frozen = judge(root, cfg)
+    if "--all" in argv:
+        for h in hits: print(show(h, "[allowed]" if allowed(cfg, h[0], h[2], h[3], h[4]) else ""))
+    if "--counts" in argv:
+        c = {}
+        for rel, line, word, com, text in hits:
+            if not allowed(cfg, rel, word, com, text): c.setdefault(rel, {}).setdefault(word, 0); c[rel][word] += 1
+        print(json.dumps(c, indent=1, sort_keys=True)); return 0
+    code = [r for r in red if not r[0][3]]; com = [r for r in red if r[0][3]]
+    for h, why in code: print("coremin: RED %s" % show(h, why))
+    for h, why in com: print("coremin: RED %s" % show(h, why))
+    print("coremin: %s · %d word(s) denied (derived from packages/), %d hit(s): %d allowed (core's own), %d frozen leak(s), %d red (%d in code, %d in comments)"
+          % ("FAIL" if red else "PASS", len(words), len(hits), len(ok_allow), len(ok_frozen), len(red), len(code), len(com)))
+    return 1 if red else 0
+
+
+def self_test():
+    """a fixture tree: one package (Acme, kind Widget), a core file naming it in code and in a comment -> red; the same core clean
+    -> green; and the real tree's allow list must not allow a planted package name"""
+    fails, env = [], os.environ.get("PKG_PACKAGES")
+    with tempfile.TemporaryDirectory() as d:
+        os.environ["PKG_PACKAGES"] = os.path.join(d, "live")   # the fixture's packages, where a deployment names its own
+        def w(rel, text):
+            os.makedirs(os.path.dirname(os.path.join(d, rel)), exist_ok=True); open(os.path.join(d, rel), "w").write(text)
+        w("live/acme/package.py", "from brainapp import Node, Package\nclass Widget(Node):\n    pass\npackage = Package('Acme', '0.1.0')\n")
+        w("core/api/plain.py", "def f(node):\n    return node.get('kind')\n")
+        w("core/sql/01-x.sql", "CREATE TABLE t (id int); -- a plain table\n")
+        if judge(d, {})[2]: fails.append("a clean fixture core is red")
+        w("core/api/leak.py", "def f(node):\n    # the Acme case\n    return node.get('kind') == 'Widget'\n")
+        red = judge(d, {})[2]
+        got = {(h[0], h[1], h[2], h[3]) for h, _ in red}
+        if ("core/api/leak.py", 3, "Widget", False) not in got: fails.append("a planted kind in code is not red")
+        if ("core/api/leak.py", 2, "Acme", True) not in got: fails.append("a planted package name in a comment is not red")
+        w("core/sql/02-y.sql", "SELECT 'Stripe' AS s; -- the vexa account\n")
+        got = {(h[0], h[2], h[3]) for h, _ in judge(d, {})[2]}
+        if ("core/sql/02-y.sql", "Stripe", False) not in got or ("core/sql/02-y.sql", "Vexa", True) not in got:
+            fails.append("a product word in SQL (code and comment) is not red")
+        w("live/2_gizmos/package.py", "from pkg import Node, Package\nfrom base import Named\nclass Gizmo(Named):\n    pass\npackage = Package('Gizmos', '0.1.0')\n")
+        w("live/0_base/package.py", "from pkg import Node\nclass Named(Node):\n    pass\n")
+        w("core/api/live.py", "K = 'Gizmo'  # Gizmos\n")
+        got = {(h[0], h[2], h[3]) for h, _ in judge(d, {})[2]}
+        if ("core/api/live.py", "Gizmo", False) not in got or ("core/api/live.py", "Gizmos", True) not in got:
+            fails.append("a live package's (PKG_PACKAGES) kind, through an imported base, or its name is not red")
+        os.remove(os.path.join(d, "core/api/live.py"))
+        if judge(d, {"leaks": {"core/api/leak.py": {"Widget": 1, "Acme": 1}, "core/sql/02-y.sql": {"Stripe": 1, "Vexa": 1}}})[2]:
+            fails.append("frozen leaks at their counts are red")
+        if not judge(d, {"leaks": {"core/api/leak.py": {"Widget": 2, "Acme": 1}, "core/sql/02-y.sql": {"Stripe": 1, "Vexa": 1}}})[2]:
+            fails.append("a frozen count above the leaks is not red (it must be lowered)")
+    try: real = json.load(open(P(CONFIG)))
+    except OSError: real = {}
+    with tempfile.TemporaryDirectory() as d:   # the real outside list: only the declarations (shared/deploy/signin/*.json) skip the scan
+        os.environ["PKG_PACKAGES"] = os.path.join(d, "live")
+        def w(rel, text):
+            os.makedirs(os.path.dirname(os.path.join(d, rel)), exist_ok=True); open(os.path.join(d, rel), "w").write(text)
+        w("live/acme/package.py", "from brainapp import Node, Package\nclass Widget(Node):\n    pass\npackage = Package('Acme', '0.1.0')\n")
+        w("shared/deploy/signin/acme.json", '{"name": "Acme"}\n'); w("shared/deploy/signin/leak.py", "K = 'Acme'\n"); w("shared/deploy/signin/notes.md", "Acme\n")
+        w("shared/deploy/signin/sub/x.json", '{"name": "Acme"}\n')
+        w("shared/checks/seals/core.seal.json", json.dumps({"files": {r: "" for r in ("shared/deploy/signin/acme.json", "shared/deploy/signin/leak.py", "shared/deploy/signin/notes.md", "shared/deploy/signin/sub/x.json")}}))
+        got = {h[0] for h, _ in judge(d, {"outside": real.get("outside", [])})[2]}
+        if "shared/deploy/signin/acme.json" in got: fails.append("a provider declaration (shared/deploy/signin/*.json) is scanned")
+        for r in ("shared/deploy/signin/leak.py", "shared/deploy/signin/notes.md", "shared/deploy/signin/sub/x.json"):
+            if r not in got: fails.append("%s planted beside the declarations skips the scan" % r)
+    if env is None: os.environ.pop("PKG_PACKAGES", None)
+    else: os.environ["PKG_PACKAGES"] = env
+    for a in real.get("allow", []):
+        if not a.get("why"): fails.append("allow «%s» has no reason" % a.get("word"))
+    for f in fails: print("coremin self-test: FAIL %s" % f)
+    print("coremin self-test: %s" % ("FAIL" if fails else "PASS (a planted package name and kind are red, a clean core is green)"))
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

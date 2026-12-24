@@ -2,7 +2,7 @@
   "contract": "mcp.tools.v1",
   "domain": "meetings",
   "source": "oss",
-  "owner": "core/meetings",
+  "owner": "meetings/meeting-api",
   "base_url_env": "MEETING_API_URL",
   "served_at": "/.well-known/mcp-tools.json",
   "depends_on": [

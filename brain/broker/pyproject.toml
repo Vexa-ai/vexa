@@ -21,7 +21,7 @@ dev = ["pytest>=9.0.3", "jsonschema>=4,<5", "pytest-cov>=7,<8"]
 package = false
 
 [tool.coverage.run]
-source = ["credential_broker"]
+source = ["vexa_broker"]
 data_file = "../results/.broker-coverage"   # outside broker/: the broker seal hashes every file in it
 
 [tool.coverage.report]
@@ -29,4 +29,4 @@ fail_under = 85   # the floor: 85.11% on Linux, 85.16% on macOS (13 Dec 2026); C
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["."]

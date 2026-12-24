@@ -9,8 +9,8 @@ import json
 import httpx
 import pytest
 
-from credential_broker import e2e_runner as er
-from credential_broker.grants import Failed, Refused
+from vexa_broker import e2e_runner as er
+from vexa_broker.grants import Failed, Refused
 
 NS = "vexa-test-accounts-io"
 TP = "22222222-2222-4222-8222-222222222222"

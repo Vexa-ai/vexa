@@ -64,9 +64,8 @@ def _require_config(env: "os._Environ | dict | None" = None) -> None:
     preflight(env, capability_rows)
 
 
-# What a meeting bot connects to Redis as. The accepted values are the ones agent-api's settings
-# validate (`redis_workload_acl`, pattern ^(per-workload|shared)$ in core/agent/shared/config.py) —
-# one switch across both services, held equal by the parity fact `redis-workload-acl-modes`.
+# What a meeting bot connects to Redis as. `per-workload`: an ACL user of its own, limited to
+# its meeting's keys. `shared`: the service's own login.
 _REDIS_WORKLOAD_ACL = re.compile(r"^(per-workload|shared)$")
 
 

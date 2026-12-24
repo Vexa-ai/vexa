@@ -15,18 +15,14 @@ updates:
   - package-ecosystem: uv
     directories:
       - /brain/broker
-      - /core/agent
-      - /core/agent/services/agent-api
-      - /core/agent/services/credential-broker
-      - /core/crm
-      - /core/flows
-      - /core/seam/meeting-status-ws
-      - /core/signals
-      - /deploy/dogfood/rehearse
       - /meetings/clients/mcp
       - /meetings/clients/python
+      - /meetings/credential-broker
+      - /meetings/discord-bot
       - /meetings/gateway
       - /meetings/gateway/tests/conformance
+      - /meetings/gateway/tests/meeting-status-ws
+      - /meetings/gateway/tests/webhook-signing
       - /meetings/identity
       - /meetings/identity/identity-core
       - /meetings/meeting-api
@@ -34,6 +30,7 @@ updates:
       - /meetings/shared/deploy/compose/tests
       - /meetings/shared/deploy/lite
       - /meetings/shared/deploy/storage
+      - /meetings/shared/library
       - /meetings/transcription
     schedule: { interval: weekly }
     open-pull-requests-limit: 0

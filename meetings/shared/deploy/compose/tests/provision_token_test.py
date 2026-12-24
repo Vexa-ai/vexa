@@ -7,10 +7,8 @@ it CREATES A USER AND MINTS A SCOPED TOKEN. So the failure is not a wrong answer
 account with a live `bot,tx` token on somebody else's stack, and the operator is handed the token
 as though it were theirs.
 
-The same defect is why flows deleted every host-port default it had
-(`core/flows/tests/test_flows_doors.py`): *"a door that is not configured must REFUSE, so the
-operator (or the test) is told which deployment it is missing rather than being handed somebody
-else's"*. A deployment default may name a SERVICE and lives in the deploy surface — here, the
+A door that is not configured must refuse, so the operator is told which deployment it is missing
+rather than being handed somebody else's. A deployment default may name a SERVICE and lives in the deploy surface — here, the
 Makefile, which reads the port out of its own `.env` — never in the script.
 
 NO DOCKER, NO NETWORK. The behavioural row runs the script with a `curl` that records being called
@@ -33,8 +31,7 @@ _HOST_PORT = re.compile(r"//(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(:\d+)?",
 
 
 def test_the_script_carries_no_host_port_default():
-    """The same regex `test_flows_doors.py` runs over flows' declaration table, over the one file
-    that turns an unset door into a live token on a neighbouring stack."""
+    """The one file that turns an unset door into a live token on a neighbouring stack."""
     offenders = [ln.strip() for ln in SCRIPT.read_text().splitlines()
                  if _HOST_PORT.search(ln) and not ln.lstrip().startswith("#")]
     assert offenders == [], f"host-port default(s) in provision-token: {offenders}"

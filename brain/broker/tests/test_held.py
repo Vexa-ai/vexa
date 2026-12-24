@@ -19,8 +19,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 from jsonschema import Draft202012Validator
 
-from credential_broker import connections as cx, routes_held as rh
-from credential_broker.app import create_app
+from vexa_broker import connections as cx, routes_held as rh
+from vexa_broker.app import create_app
 from conftest import PQ_KEY, PQ_NEXT, PQ_OTHER, pq_header, pq_pem
 
 OWNER = "11111111-1111-4111-8111-111111111111"
@@ -398,7 +398,7 @@ def test_list_follows_a_new_grant_and_the_follower_erases_an_ended_one(held):
 def test_the_follower_erases_nothing_when_the_core_does_not_answer(held):
     call, make, grants, *_ = held
     make()
-    from credential_broker import grants as gr
+    from vexa_broker import grants as gr
 
     def down(gid):
         raise gr.Failed("core_unavailable", 30)
@@ -502,7 +502,7 @@ def test_list_by_requester_across_owners_and_a_widened_grant(held):
 
 
 def test_a_broker_v1_grant_check_still_refuses_for(held):
-    from credential_broker import grants as gr
+    from vexa_broker import grants as gr
     g = {"id": GRANT, "by": OWNER, "at": "2026-12-01T00:00:00+00:00",
          "body": {"kind": "Grant", "connection": "x", "person": OWNER, "automation": AUTO, "expires": "2026-12-20T00:00:00+00:00",
                   "for": [ME]}}

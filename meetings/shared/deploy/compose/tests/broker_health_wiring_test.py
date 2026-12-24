@@ -6,7 +6,7 @@ credential store does not. Compose's healthcheck gates `depends_on: service_heal
 """
 from __future__ import annotations
 
-from workspace_store_wiring_test import _service
+from compose_file import _service
 
 
 def test_the_brokers_healthcheck_reads_readiness():

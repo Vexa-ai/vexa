@@ -1,4 +1,4 @@
-"""python3 pkg/tests/install_retires_test.py · an upgrade ends, and never deletes, the automations its release no longer
+"""python3 installer/pkg/tests/install_retires_test.py · an upgrade ends, and never deletes, the automations its release no longer
 declares (pkg/install.py retire_automations), on the fake brain: the dry run (the plan, written nowhere) lists exactly those, the
 install ends exactly those with a "retired by" fact, nothing of another package or a person is touched, a reinstall is a no-op,
 a release that drops nothing ends nothing, and a later release that declares one again un-ends it. What the installed release
@@ -15,7 +15,7 @@ import tempfile
 import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from where import PACKAGES, SAMPLES
+from where import FULL as PACKAGES, SAMPLES
 
 import pkg.install
 from pkg.disk import from_disk

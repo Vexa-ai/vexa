@@ -1,0 +1,109 @@
+{
+ "_README": "An invented list, in the form a deployment writes its own: Connections that run on the deployment's own key, one that reads another's key, and a page read with no key. The tests read it as VEXA_CONNECTIONS_PINS_FILE would name it.",
+ "contract": "connection_pins.v1",
+ "installer": "00000001-0000-4000-8000-000000000000",
+ "connections": {
+  "example-site": {
+   "host": "www.example.com",
+   "key_header": null,
+   "public": {
+    "methods": [
+     "GET"
+    ],
+    "paths": [
+     "/robots.txt"
+    ],
+    "keep": "status",
+    "callers": [
+     "00000002-0000-4000-8000-000000000000"
+    ]
+   }
+  },
+  "example-accounts": {
+   "host": "accounts.example.com",
+   "key_header": "X-Example-Key",
+   "service": {
+    "calls": {
+     "users.list": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "weeks.list": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "run_as": "00000003-0000-4000-8000-000000000000",
+    "callers": {
+     "00000011-0000-4000-8000-000000000000": {
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "mapping": "00000111-0000-4000-8000-000000000000",
+      "mapping_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     },
+     "00000012-0000-4000-8000-000000000000": {
+      "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "mapping": "00000112-0000-4000-8000-000000000000",
+      "mapping_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+     }
+    }
+   }
+  },
+  "example-payments": {
+   "host": "payments.example.com",
+   "key_header": null,
+   "hook": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "service": {
+    "calls": {
+     "payments.list": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "customers.list": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    },
+    "key": "rk_live_",
+    "run_as": "00000003-0000-4000-8000-000000000000",
+    "callers": {
+     "00000013-0000-4000-8000-000000000000": {
+      "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "mapping": "00000113-0000-4000-8000-000000000000",
+      "mapping_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+     },
+     "00000014-0000-4000-8000-000000000000": {
+      "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "mapping": "00000114-0000-4000-8000-000000000000",
+      "mapping_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "run_as": "00000004-0000-4000-8000-000000000000"
+     }
+    }
+   }
+  },
+  "example-repository": {
+   "host": "code.example.com",
+   "key_header": null,
+   "service": {
+    "calls": {
+     "repository.get": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    },
+    "key": "example_pat_",
+    "run_as": "00000003-0000-4000-8000-000000000000",
+    "callers": {
+     "00000015-0000-4000-8000-000000000000": {
+      "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "mapping": "00000115-0000-4000-8000-000000000000",
+      "mapping_sha256": "2222222222222222222222222222222222222222222222222222222222222222"
+     }
+    }
+   }
+  },
+  "example-visits": {
+   "host": "code.example.com",
+   "key_header": null,
+   "service": {
+    "calls": {
+     "visits.list": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    "key": "example_pat_",
+    "key_from": "example-repository",
+    "run_as": "00000005-0000-4000-8000-000000000000",
+    "callers": {
+     "00000016-0000-4000-8000-000000000000": {
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "mapping": "00000116-0000-4000-8000-000000000000",
+      "mapping_sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+     }
+    }
+   }
+  }
+ }
+}

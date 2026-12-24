@@ -6,7 +6,7 @@ import time
 import pytest
 
 from conftest import CONTRACT
-from credential_broker import assertion
+from vexa_broker import assertion
 
 VECTORS = sorted((CONTRACT / "golden").glob("SignedAssertionVector.*.json"))
 

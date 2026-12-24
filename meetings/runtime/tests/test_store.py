@@ -1,11 +1,11 @@
-"""O-RT-1 store eval — the WorkloadStore port. ONE shared contract suite runs against BOTH adapters
+"""The WorkloadStore port. ONE shared contract suite runs against BOTH adapters
 (InMemoryStore and a fakeredis-backed RedisStore), proving they are behaviourally interchangeable. The
 restart test proves Redis persistence: a fresh Runtime built over the same Redis re-reads the
 workloads after the in-process handle map is gone."""
 import fakeredis
 import pytest
 
-from runtime_kernel import (
+from vexa_runtime import (
     InMemoryStore,
     RedisStore,
     Runtime,
@@ -14,7 +14,7 @@ from runtime_kernel import (
     WorkloadSpec,
     WorkloadStatus,
 )
-from runtime_kernel.models import BackendKind
+from vexa_runtime.spec.shapes import BackendKind
 
 
 def _record(workload_id: str, owner: str = "", state: RuntimeState = RuntimeState.running) -> WorkloadRecord:

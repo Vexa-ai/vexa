@@ -1,9 +1,9 @@
-"""python3 pkg/tests/viewwords_test.py · Seeded and ViewWords (Packages' musts 2 and 4): a package seeds a ViewWords into
+"""python3 installer/pkg/tests/viewwords_test.py · Seeded and ViewWords (Packages' musts 2 and 4): a package seeds a ViewWords into
 its own Collection, `on` compiles to the key of a Type a package it uses declares, pkg stamps package and layer (the Shell's merge
 order), and anything but words and the Waits only / not_on is refused at compile."""
 import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from where import PACKAGES, SAMPLES, tree_range
+from where import FULL as PACKAGES, SAMPLES, tree_range
 from pkg.disk import from_disk
 from pkg.compiler import compile_package
 from pkg.load import Refused
@@ -19,7 +19,7 @@ class Thing(Node):
     """A thing."""
     name = Field(max=80)
 class Things(Collection): pass
-package = Package("Owner", "1.0.0", uses={"Base": "^1.1", "Shell": "''' + tree_range("shell") + '''"})
+package = Package("Owner", "1.0.0", uses={"Base": "^1.1", "Shell": "''' + tree_range("shell", PACKAGES) + '''"})
 '''
 OTHER = '''"""Other · a test package nobody here uses: one Type, Gadget."""
 from pkg import Node, Field, Package
@@ -80,7 +80,7 @@ check("must 2: a Type through a dependency (Words uses Mid, Mid uses Owner) reso
 # ── must 2: on is a Type of a package it uses ──────────────────────────────────────────────────────────────────────────
 check("must 2: on a Type of a package it does not use is refused", "no Type of a package Words uses" in (refused(dict(BODY, on="Gadget")) or ""))
 check("must 2: on a Type nobody declares (a rename) is refused", "no Type of a package Words uses" in (refused(dict(BODY, on="Session")) or ""))
-check("must 2: on a Type of its own is refused (not a Type it uses)", "no Type of a package" in (refused(dict(BODY, on="Thing"), uses='{"Base": "^1.1", "Shell": "%s"}' % tree_range("shell")) or ""))
+check("must 2: on a Type of its own is refused (not a Type it uses)", "no Type of a package" in (refused(dict(BODY, on="Thing"), uses='{"Base": "^1.1", "Shell": "%s"}' % tree_range("shell", PACKAGES)) or ""))
 check("must 2: on an abstract base is refused", "no Type of a package" in (refused(dict(BODY, on="Node")) or ""))
 check("package and layer are pkg's to write", "names no package or layer" in (refused(dict(BODY, layer=0)) or "") and "names no package or layer" in (refused(dict(BODY, package="Base")) or ""))
 

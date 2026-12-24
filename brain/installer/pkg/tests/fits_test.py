@@ -1,4 +1,4 @@
-"""python3 pkg/tests/fits_test.py (or python3 -m pytest pkg/tests/fits_test.py) · does a record fit its Type, and the 10% gate"""
+"""python3 installer/pkg/tests/fits_test.py (or python3 -m pytest installer/pkg/tests/fits_test.py) · does a record fit its Type, and the 10% gate"""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import where  # noqa: F401

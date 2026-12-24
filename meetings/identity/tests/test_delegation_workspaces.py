@@ -12,11 +12,12 @@ No database: `get_db` is overridden with a session that knows one user.
 import pytest
 from fastapi.testclient import TestClient
 
-from admin_api import delegation
-from admin_api.app import validate as validate_mod
-from admin_api.app.db import get_db
-from admin_api.app.main import create_app
-from admin_api.schema.models import User
+from vexa_identity import delegation
+from vexa_identity.validation import answer
+from vexa_identity.validation import doors as validate_mod
+from vexa_identity.db import get_db
+from vexa_identity.app import create_app
+from vexa_identity.schema.models import User
 
 INTERNAL = "internal-secret-for-tests"
 DLG = "delegation-secret-for-tests"
@@ -51,7 +52,6 @@ class _Session:
 def client(monkeypatch):
     monkeypatch.setenv("INTERNAL_API_SECRET", INTERNAL)
     monkeypatch.setenv("VEXA_MCP_DELEGATION_SECRET", DLG)
-    monkeypatch.setenv("DEV_MODE", "false")
     user = User(id=42, email="ada@example.com", max_concurrent_bots=2,
                 data={"memberships": [{"workspace_id": w, "role": "contributor"} for w in MEMBERSHIPS]})
     app = create_app()
@@ -98,7 +98,7 @@ def test_an_api_key_is_not_narrowed():
     membership, as before."""
     user = User(id=7, email="b@example.com", max_concurrent_bots=1,
                 data={"memberships": [{"workspace_id": w} for w in MEMBERSHIPS]})
-    assert validate_mod.identity_of(user, scopes=["bot", "tx"], is_admin=False)["workspaces"] == MEMBERSHIPS
+    assert answer.identity_of(user, scopes=["bot", "tx"], is_admin=False)["workspaces"] == MEMBERSHIPS
 
 
 @pytest.mark.parametrize("ceiling,workspace,subject,expected", [

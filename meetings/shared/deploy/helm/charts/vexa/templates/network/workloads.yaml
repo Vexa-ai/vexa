@@ -1,0 +1,116 @@
+{{- if and .Values.networkPolicy.enabled .Values.runtime.enabled }}
+{{- /*
+THE RUNTIME AND THE PODS IT SPAWNS.
+
+  runtime (8090)
+    meeting-api   spawns, probes and tears down meeting bots
+  Nothing else: the runtime starts Pods on its caller's word, so no workload and no other component
+  may reach it (it also requires its caller credential, RUNTIME_API_TOKEN).
+
+  Spawned workloads (runtime.managed=true) take no inbound connection at all, and reach only what
+  a meeting bot needs:
+             meeting-api (lifecycle callbacks, recording uploads), redis (transcript stream, commands),
+             the LiveKit server when calls are on, DNS, and addresses outside the private ranges
+             (meeting platforms and their media, STT)
+  In-cluster dependencies this chart does not
+  render (an in-cluster STT, LLM endpoint or S3) are added with
+  networkPolicy.workloads.bot.extraEgress, as NetworkPolicy egress rules.
+
+  All of this is inert without a CNI that enforces NetworkPolicy.
+*/}}
+{{- $sel := include "vexa.selectorLabels" . }}
+{{- $wl := .Values.networkPolicy.workloads }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "vexa.componentName" (list . "runtime-ingress") }}
+  labels:
+    {{- include "vexa.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- $sel | nindent 6 }}
+      app.kubernetes.io/component: runtime
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - port: 8090
+          protocol: TCP
+      from:
+        - podSelector:
+            matchLabels:
+              {{- $sel | nindent 14 }}
+              app.kubernetes.io/component: meeting-api
+        {{- with .Values.networkPolicy.runtime.extraFrom }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "vexa.componentName" (list . "workloads-ingress") }}
+  labels:
+    {{- include "vexa.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      runtime.managed: "true"
+  policyTypes: [Ingress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "vexa.componentName" (list $ "bot-egress") }}
+  labels:
+    {{- include "vexa.labels" $ | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      runtime.managed: "true"
+  policyTypes: [Egress]
+  egress:
+    # name resolution: the cluster DNS Pods (networkPolicy.dns)
+    {{- include "vexa.dnsEgress" $ | nindent 4 }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- $sel | nindent 14 }}
+              app.kubernetes.io/component: redis
+      ports:
+        - port: 6379
+          protocol: TCP
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- $sel | nindent 14 }}
+              app.kubernetes.io/component: meeting-api
+      ports:
+        - port: 8080
+          protocol: TCP
+    {{- if $.Values.livekit.enabled }}
+    # a call's listener joins its room on the LiveKit server (signalling, then media). With
+    # livekit.hostNetwork the server is on its node's address instead: add a /32 rule for that
+    # node's IP and the server's ports to networkPolicy.workloads.bot.extraEgress (never the whole
+    # node range).
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- $sel | nindent 14 }}
+              app.kubernetes.io/component: livekit
+    {{- end }}
+    # everything outside the private ranges: no cluster Pod, Service, node or metadata endpoint
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              {{- toYaml $wl.privateCidrs.ipv4 | nindent 14 }}
+        {{- if $wl.ipv6 }}
+        - ipBlock:
+            cidr: ::/0
+            except:
+              {{- toYaml $wl.privateCidrs.ipv6 | nindent 14 }}
+        {{- end }}
+    {{- with $wl.bot.extraEgress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+{{- end }}

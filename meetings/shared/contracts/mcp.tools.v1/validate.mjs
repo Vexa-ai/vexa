@@ -6,7 +6,7 @@
  *   Refused.*  → its `manifest` is refused, by the schema or by a cross-tool rule.
  * Then every `mcp.tools.v1.json` (or `*.mcp.tools.v1.json`) under core/ is validated as a Manifest,
  * and across all of them no tool name is claimed twice and at most one entitlement hook exists.
- * The cross-tool rules restate `meetings/clients/mcp/src/vexa_mcp/manifest.py`, which refuses
+ * The cross-tool rules restate `meetings/clients/mcp/vexa_mcp/manifest.py`, which refuses
  * the same at boot:
  *   - `requires` names only the domain and identity, unless the manifest declares `composes: true`;
  *   - no argument, trimmed and lower-cased, is a #/$defs/CredentialArgument;
@@ -69,7 +69,7 @@ for (const f of readdirSync(join(HERE, "golden")).filter((n) => n.endsWith(".jso
 }
 
 const manifests = [];
-for (const top of ["core", "meetings"]) (function walk(dir) {
+for (const top of ["meetings"]) (function walk(dir) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     if (e.name.startsWith(".") || ["node_modules", "dist", "__pycache__"].includes(e.name)) continue;
     const p = join(dir, e.name);

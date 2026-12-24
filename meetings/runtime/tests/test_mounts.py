@@ -1,4 +1,4 @@
-"""L2: the runtime's workspace MOUNT-SET plumbing (WP-A1.1) — the ONE env-driven mount computation the
+"""The runtime's workspace MOUNT-SET plumbing — the ONE env-driven mount computation the
 docker/k8s/process backends share, proven offline (no docker, no kubectl).
 
 STRICT isolation (default): one bind PER MOUNT — the worker's filesystem contains ONLY the dispatch's
@@ -12,10 +12,10 @@ import os
 
 import pytest
 
-from runtime_kernel.mounts import MountBind, k8s_volume_mounts, mount_set, workspace_binds
-from runtime_kernel.docker_backend import DockerBackend  # for the docker bind-string shape
-from runtime_kernel.k8s_backend import build_pod, pod_overrides
-from runtime_kernel.profiles import Runnable
+from vexa_runtime.spec.mounts import MountBind, k8s_volume_mounts, mount_set, workspace_binds
+from vexa_runtime.backends.docker.backend import DockerBackend
+from vexa_runtime.backends.k8s.pod import build_pod, pod_overrides
+from vexa_runtime.profiles.runnable import Runnable
 
 import _profiles
 
@@ -247,7 +247,7 @@ def test_k8s_start_overlays_runtime_process_scheduling_env(monkeypatch):
     """start() overlays the runtime's OWN process env (RUNTIME_K8S_* set by the chart on the runtime
     Deployment) onto the spawn override — spec.env, built per-workload by meeting-api/agent-api, cannot
     carry these. Proven via _runtime_scheduling_env without a cluster."""
-    from runtime_kernel.k8s_backend import _runtime_scheduling_env
+    from vexa_runtime.backends.k8s.pod import runtime_scheduling_env as _runtime_scheduling_env
     monkeypatch.setenv("RUNTIME_K8S_TOLERATIONS", json.dumps(_TOL))
     monkeypatch.setenv("RUNTIME_K8S_NODE_SELECTOR", json.dumps(_SEL))
     overlay = _runtime_scheduling_env()
@@ -265,8 +265,8 @@ def test_process_backend_reads_the_mount_set_without_binding(tmp_path):
     plan is unavailable and the spawn degrades loudly to shared-trust, which is exactly this path.
     Under a ROOT runtime the same spawn names no subject, so it is refused (test_isolation_root.py
     covers the isolated spawn)."""
-    from runtime_kernel.isolation import IsolationRefused
-    from runtime_kernel.process_backend import ProcessBackend
+    from vexa_runtime.backends.process.errors import IsolationRefused
+    from vexa_runtime.backends.process.backend import ProcessBackend
     mounts = [
         {"slug": "seed", "path": str(tmp_path / "u1"), "primary": True, "write": True},
         {"slug": "shared-x", "path": str(tmp_path / "shared"), "write": True},
@@ -322,7 +322,7 @@ def test_k8s_secret_mounts_never_reach_bot_pods():
     {"secret": "model-keys", "file": "VEXA_MODEL_SECRET_OPENROUTER", "mountPath": "/s/k"},
 ])
 def test_k8s_never_mounts_a_model_credential_or_a_whole_secret_into_a_worker(entry):
-    """H5/W1: a whole Secret puts every key it holds into the worker, and the model's shell reads what
+    """A whole Secret puts every key it holds into the worker, and the model's shell reads what
     the worker holds; a model API key, the proxy's sealing key and the internal tier's secret live with
     agent-api and the model proxy alone. Each is refused, and the spawn fails loudly."""
     import json
@@ -348,12 +348,12 @@ def test_k8s_submitted_container_survives_the_mount_overlay():
     env = {**_env(source="vexa-agent-workspaces"), "VEXA_UNIT_ID": "u-1", "FOO": "bar", **_SUB}
     pod = build_pod(
         name="w", workload_id="w", namespace=None, resources=None,
-        runnable=_profiles.agent("img:1"),
+        runnable=_profiles.worker("img:1"),
         env=env,
         overlay_env={**env, "RUNTIME_K8S_SECRET_MOUNTS": _SM},
     )
     c = pod["spec"]["containers"][0]
-    assert c["image"] == "img:1" and c["command"] == ["python", "-m", "worker"]
+    assert c["image"] == "img:1" and c["command"] == ["true"]
     env_names = {e["name"] for e in c["env"]}
     assert "FOO" in env_names and "RUNTIME_K8S_SECRET_MOUNTS" not in env_names
     paths = {vm["mountPath"] for vm in c["volumeMounts"]}
@@ -390,7 +390,7 @@ def _content_check(tmp_path, content: str) -> int:
     import subprocess
     env = {**_env(source="vexa-agent-workspaces"), "VEXA_UNIT_ID": "u-1", **_SUB}
     pod = build_pod(name="w", workload_id="w", namespace=None, resources=None,
-                    runnable=_profiles.agent("img:1"), env=env,
+                    runnable=_profiles.worker("img:1"), env=env,
                     overlay_env={**env, "RUNTIME_K8S_SECRET_MOUNTS": _SM})
     checks = [c for c in pod["spec"].get("initContainers", []) if c["name"] == "vexa-secret-mount-check"]
     assert checks, "a Pod with a Secret mount runs the mount check before the worker starts"
@@ -421,7 +421,7 @@ def _content_check(tmp_path, content: str) -> int:
     json.dumps({"apiKey": "sk-or-v1-" + "z" * 40}),                            # any sk- key, any field
 ])
 def test_k8s_a_model_key_under_another_key_name_is_refused_by_content(tmp_path, content):
-    """H5/W1 by CONTENT: the runtime has no right to read Secrets, so a key name like ``auth.json``
+    """By content: the runtime has no right to read Secrets, so a key name like ``auth.json``
     says nothing about what it holds. The Pod's first init container reads the mounted key and stops
     the Pod when it holds a model-provider API key or a control-plane secret; the worker never starts."""
     assert _content_check(tmp_path, content) != 0
@@ -445,13 +445,13 @@ def test_k8s_a_subscription_file_passes_the_mount_check(tmp_path, content):
 def test_k8s_no_secret_mount_no_mount_check():
     env = {**_env(source="vexa-agent-workspaces"), "VEXA_UNIT_ID": "u-1", **_SUB}
     pod = build_pod(name="w", workload_id="w", namespace=None, resources=None,
-                    runnable=_profiles.agent("img:1"), env=env)
+                    runnable=_profiles.worker("img:1"), env=env)
     assert "initContainers" not in pod["spec"]
 
 
 # ── WS-S3: the s3 workspace backend — nothing backs the store on the substrate ──────────────────
 def test_the_s3_backend_binds_nothing_on_docker_and_a_private_emptydir_on_k8s(monkeypatch):
-    from runtime_kernel.mounts import EMPTYDIR_SOURCE
+    from vexa_runtime.spec.mounts import EMPTYDIR_SOURCE
 
     env = _env([{"slug": "u1", "path": "/workspaces/u1", "write": True}], source=EMPTYDIR_SOURCE)
     assert workspace_binds(env) == []

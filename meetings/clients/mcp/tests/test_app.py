@@ -566,7 +566,7 @@ def test_report_issue_meeting_absent_from_callers_meetings_does_not_resolve(
 def test_report_issue_has_no_url_shaped_field_and_fetches_nothing(client, gateway: FakeGateway, auth, monkeypatch):
     """SSRF closed by construction: no field the server dereferences, and the only URL opened is
     the operator's env-configured sink."""
-    from vexa_mcp.app import ReportIssue
+    from vexa_mcp.tool_models import ReportIssue
 
     fields = set(ReportIssue.model_fields)
     assert not [f for f in fields if "url" in f.lower() or "uri" in f.lower() or "link" in f.lower()]

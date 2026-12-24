@@ -1,21 +1,79 @@
-# @vexa/join — the isolated meeting-joining layer
+# @vexa/join: get a bot into a meeting
 
-_meetings/ · module (brick) · Google Meet + MS Teams + Zoom **web client** + Jitsi Meet + Nextcloud Talk + Yandex Telemost._
+**One idea:** drive a browser page into a meeting and report the admission verdict: admitted, turned away, or timed out. Nothing else. The module does not record, transcribe or call any service. The embedder hands in a Playwright `Page`, as a guest or signed in, and watches through hooks; `src/_host.ts` is the only seam.
 
-**One concern:** drive a browser into a meeting and report its **admission verdict** —
-nothing else. The embedder hands in a logged-in (or guest) Playwright `Page`; the brick
-runs the platform's join flow and resolves once **admitted / rejected / timed-out**. It
-**never** records, transcribes, talks to redis, or calls the meeting-api — those live
-outside this boundary (`_host.ts` is the only seam, and it imports nothing but Node
-builtins, so the package is provably standalone).
+Platforms: Google Meet, Microsoft Teams, the Zoom web client, Jitsi Meet, Nextcloud Talk, Yandex Telemost. One more backend joins Zoom through a native SDK session the host injects.
 
-## Surface (front door — `src/index.ts`, P6)
+## Surface (`src/index.ts`)
 - `joinMeeting(page, opts): Promise<{admitted, state}>` — the main entry; infers platform from the URL or takes `opts.platform`.
 - `resolvePlatform(url)`, per-platform `join*/waitFor*Admission/leave*/start*RemovalMonitor`.
 - `JOIN_BROWSER_ARGS` / `getJoinBrowserArgs()` — the canonical launch flags (so join↔bot flags never drift), including the English pin (`--lang=en-US`, `--accept-lang=en-US,en`).
 - `PINNED_UI_LOCALE`, `checkUiLocale`, `UiLocaleMismatchError` (`UI_LOCALE_MISMATCH`) — the bot's UI is pinned to English and checked after the meeting page loads; a failed join on a non-English page is typed `ui_locale_mismatch` (`src/shared/ui-locale.ts`).
 - `setHooks`, `startDebugView`; types `BotConfig`, `Hooks`, `JoinState`, `JoinOptions`, `JoinResult`.
 - `DEFAULT_JOIN_POLICY`, `normalizeJoinPolicy`, `setJoinPolicy`, `joinPolicy`, `JOIN_API_VERSION`, `JOIN_BUNDLE_VERSION` — the join_policy and bundle surface below.
+
+## The tree
+
+```
+join/
+  package.json            three entry points: ".", "./node", "./url-redaction"
+  Dockerfile.env          the environment a join runs in (browser, display, input); the bot's image builds FROM it
+  Makefile                watch a real join live: make debug / debug-cloud / debug-rate / check
+  debug/                  the live debug harness, never shipped
+    Dockerfile  entrypoint.sh   the environment image plus this module; starts a display and runs one join
+    join.ts               one real join against a meeting link, browser kept open to watch
+    rate.sh               repeated joins at a fixed gap: where does the platform start refusing this address?
+  scripts/check-isolation.js    fails when a file in src/ imports anything but the declared dependencies
+  src/
+    index.ts              the public surface, and its version
+    node.ts               the public surface of the native backend
+    join-meeting.ts       joinMeeting: one page, one meeting, one verdict
+    platforms.ts          which platform a URL names, and each platform's join-then-wait flow
+    _host.ts              the contract with the embedder: config, hooks, state reports, logger
+    policy.ts             join_policy: every retry, wait and timeout, merged over bounded defaults
+    join-policy.bounds.json   its fields, defaults and bounds (also read by the meetings API)
+    browser-args.ts       the browser launch flags a join needs
+    shared/               what more than one platform uses
+      admission.ts          AdmissionError and its outcomes
+      escalation.ts         when a join looks stuck, ask for a person, once
+      debug-view.ts         the live view of the bot's browser (VNC, noVNC, CDP), for debug sessions only
+      navigation.ts         open the meeting page, again when only the network failed
+      checkpoint.ts         the pictures a Google Meet join takes; one that fails never ends a join
+      screenshot-dir.ts     where they go: VEXA_SCREENSHOT_DIR
+      leave-click.ts        the one leave click that runs inside the page
+      ui-locale.ts          the English pin and the check that the page obeyed it
+      url-redaction.ts      a meeting link with its secrets masked, for logs and errors
+      meeting-url-redaction-vectors.json   the cases it and its Python twin must both pass
+    googlemeet/           see googlemeet/README.md
+    msteams/              see msteams/README.md
+    zoom/                 the Zoom web client, see zoom/README.md
+    jitsi/                Jitsi Meet on whatever host the link names, see jitsi/README.md
+    nextcloudtalk/        Nextcloud Talk as a signed-in user, see nextcloudtalk/README.md
+    telemost/             Yandex Telemost, see telemost/README.md
+    zoom-sdk/session.ts   admission, leave and removal over a native Zoom session the host injects
+```
+
+Every browser platform has the same five parts, read in this order: `join.ts` (reach the lobby), `admission.ts` (wait for the verdict), `leave.ts`, `removal.ts` (watch once inside), `selectors.ts` or a `selectors/` folder (everything read off the page, as tables). A file beyond these is something that platform alone needs.
+
+Each folder's tests are in its own `tests/`, named for the file they test. `scripts/run-tests.mjs` of the bot finds them: a new test cannot be left out.
+
+## Reading order
+
+`src/index.ts` → `src/join-meeting.ts` → `src/platforms.ts` → `src/_host.ts` → `src/shared/admission.ts` (how a join fails) → one platform folder. Jitsi is the shortest.
+
+## How a join ends
+
+`joinMeeting` resolves `{ admitted: true, state: "admitted" }`, or throws. A typed `AdmissionError` carries an outcome, and the embedder decides from the outcome, never from the message:
+
+| Outcome | Meaning | Retry later? |
+|---|---|---|
+| `denial` | a host turned the bot away, or the platform refused it | no |
+| `lobby_timeout` | the bot asked to join and nobody answered in time | yes |
+| `join_failure` | the bot never reached the lobby | yes |
+| `auth_session_missing` | a signed-in join found a signed-out browser profile | no |
+| `meeting_not_found` | the platform knows no meeting behind the link | no |
+
+A join that fails on a page rendered in another language is thrown as `UiLocaleMismatchError` (`join_failure`, reason `ui_locale_mismatch`): the English detectors cannot read that page, so their verdict is not reported as the host's.
 
 ## join_policy — every retry and timeout in one object
 The module reads its knobs from ONE object and nothing else — no module constants, no env.
@@ -31,10 +89,10 @@ meeting-api too, which checks a rollout against it):
 | | `reknockBackoffMs` | `[]` | extra wait before re-knock *n* (each ≤ 120 s, total ≤ 600 s) |
 | | `reknockWipe` | false | wipe site data between knocks |
 | | `maxRequests` | 1 | requests a host may see per join: above 1 the bot asks again after Meet ends an unanswered request (about 10 min), while the lobby budget lasts; 1 = off |
-| | `selectorPollMs` | 300 | pre-join selector poll (`googlemeet/join.ts`) |
+| | `selectorPollMs` | 300 | pre-join selector poll (`googlemeet/lobby-wait.ts`) |
 | | `ctaScanGraceMs` | 8000 | grace for the join CTA scan |
 | | `nameInputTimeoutMs` | 120000 | wait for the guest name input |
-| `teams` | `avModalTries` | 6 | audio/video modal dismiss attempts (`msteams/join.ts`) |
+| `teams` | `avModalTries` | 6 | audio/video modal dismiss attempts (`msteams/join-now.ts`) |
 | `zoom` | `permissionDialogTries` | 3 | permission dialog attempts (`zoom/join.ts`) |
 | | `admissionCheckTries` | 3 | admission checks (`zoom/admission.ts`) |
 | | `hostNotStartedMaxWaitMs` | 600000 | wait for a host who has not started |
@@ -47,38 +105,34 @@ Rows marked **meeting-api** are the control plane's joining retries, carried in 
 policy states every retry of a launch; the bot receives them and ignores them. meeting-api reads them
 from the policy recorded on the meeting (`meetings.data.bot_hot.join_policy`), then its env, then
 the default. The bot maps an admission verdict to the reason these retries key on
-(`admissionOutcomeToJoinOutcome`, `meetings/bot/src/join-driver.ts`): `denial` → rejected (permanent),
+(`admissionOutcomeToJoinOutcome`, `meetings/bot/src/join/`): `denial` → rejected (permanent),
 `lobby_timeout` → timeout (transient), `join_failure` → error (transient), `auth_session_missing` →
 permanent, `meeting_not_found` → permanent.
 
 ## Hot bundle
 This module also ships as a signed bundle a bot loads at start, so a join fix reaches bots without an
 image build. `JOIN_API_VERSION` (`src/index.ts`) versions the surface the bot relies on: raise it when an
-export the bot uses changes shape or goes away. Publishing, trust and rollout:
+export the bot uses changes shape or goes away, or when an older bundle would take joining behaviour away.
+It is 3 since Vexa 1.0: a bundle signed for 1 or 2 is refused (`api_mismatch`) and the bot runs its own code. Publishing, trust and rollout:
 [`bot-hot.v1`](../../../shared/contracts/bot-hot.v1/README.md).
 
 ## Depends on
-`playwright` (the `Page`/automation) + Node builtins only. `playwright-extra` +
-`puppeteer-extra-plugin-stealth` are used by the debug harness (`scripts/`); `jsdom` is
-test-only (real CSS engine for the no-browser fixtures + the selector-validity gate).
-Verified by `pnpm --filter @vexa/join check:isolation` (gate:isolation, P2). CommonJS by
-design — see `tsconfig.json`; ESM consumers import it via Node interop.
 
-## Selector conventions
-Selector validity is **per execution context**, not per engine: Playwright engines
-(`text=`, `:has-text()`) exist only on the locator side; anything shipped into
-`page.evaluate` runs through `document.querySelector` and must be **plain CSS**. Declare
-browser-context arrays in `browserContextSelectorArrays` (per-platform `selectors.ts`) so
-`src/shared/selector-validity.test.ts` CSS-parses them; text-labelled buttons are
-`{ text: … }` matcher fields, matched in-page against `textContent`. The one canonical
-in-page leave clicker (`src/shared/leave-click.ts`, `leaveBrowserClick`) is shared across
-platforms — Google Meet and MS Teams both serialize it through `page.evaluate` — so the
-walker cannot drift between the injected hook and the direct leave.
+`playwright` and Node builtins. `playwright-extra` and its stealth plugin are used by `debug/` only, `jsdom` by tests only. CommonJS by design (see `tsconfig.json`); ESM consumers import it through Node interop.
 
-## Prove it
-- `pnpm --filter @vexa/join build` · `pnpm --filter @vexa/join test` (L1/L2 admission oracle — DOM fixtures, no browser)
-- Live smoke (on a VM): `Dockerfile.debug` + noVNC — see `scripts/` and the `Makefile`.
+## Selectors: two kinds
+
+A selector handed to Playwright may use its text engines (`text=`, `:has-text()`). A selector sent into the page runs through `document.querySelector` and must be plain CSS; there, a button known by its label is a `{ text: … }` matcher. Declare in-page lists in `browserContextSelectorArrays` of the platform's `selectors.ts`, so `src/shared/tests/selector-validity.test.ts` parses them as CSS.
 
 ## Native backend
 
 `@vexa/join/node` exports `createSdkJoinSession(runtime, config, options)` and its port/types. Inject a `NativeJoinPort` from the host. The module resolves admission only on `in_meeting`, observes waiting/failure/removal, applies the admission deadline and supports cancellation and idempotent leave. It owns no native process and never disposes the shared session. The host stops capture, leaves through join, then disposes its runtime. SDK capture is a separate responsibility and is not implemented here. The existing browser API remains compatible.
+
+## Verify
+
+```bash
+pnpm --filter @vexa/join build
+pnpm --filter @vexa/join test
+```
+
+A real join, watched live, on a machine with Docker: `make debug URL=…` in this folder.

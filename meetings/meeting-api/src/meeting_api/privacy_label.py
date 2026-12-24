@@ -1,7 +1,7 @@
 """privacy_label.py — meeting-api's answers say whether they carry the person's meeting data (D6).
 
-The gateway marks a worker's session from ``X-Vexa-Privacy`` on what it read (`core/agent/shared/
-taint.py`); an answer with no label is private there. Transcripts, meetings and their participants,
+``X-Vexa-Privacy`` tells a caller that acts for a person what it just read; an answer with no label
+is to be taken as private. Transcripts, meetings and their participants,
 recordings and a bot's in-call chat are ``private; class=transcript``. Everything else here is an act
 on a bot or an account (``none``).
 """

@@ -1,4 +1,4 @@
-"""python3 pkg/tests/kind_shape_test.py · every compiled Kind/2 against the core's own shape checker.
+"""python3 installer/pkg/tests/kind_shape_test.py · every compiled Kind/2 against the core's own shape checker.
 
 The core checks every write against a Kind/2 with b2_kind_bad (the Kind itself, at landing) and b2_shape (each body). Both are
 plain SQL functions; this test lifts them word for word out of the core's sql (brain/core/sql when materialised, else core/sql),
@@ -11,7 +11,7 @@ So a Field kind_field compiles to the wrong type (W1/W1b: ViewWords.layer as a s
 Without Postgres binaries (initdb, pg_ctl, psql) the core half is skipped, said so, and the pure checks still run."""
 import json, os, re, shutil, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from where import OPEN, PACKAGES
+from where import OPEN, FULL as PACKAGES
 from pkg.disk import from_disk, folders
 from pkg.compiler import compile_package
 

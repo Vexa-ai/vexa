@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHmac } from "crypto";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
+import { googleStateSecret } from "@/lib/oauth-state-secret";
 import { getUserById } from "@/lib/vexa-admin-api";
 
 type CalendarOAuthStatePayload = {
@@ -14,15 +15,6 @@ type CalendarOAuthStatePayload = {
 
 function getGoogleClientId(): string {
   return process.env.GOOGLE_CLIENT_ID || "";
-}
-
-function getStateSecret(): string {
-  return (
-    process.env.GOOGLE_OAUTH_STATE_SECRET ||
-    process.env.NEXTAUTH_SECRET ||
-    process.env.VEXA_ADMIN_API_KEY ||
-    ""
-  );
 }
 
 function toBase64Url(value: string): string {
@@ -52,7 +44,7 @@ export async function POST(req: NextRequest) {
     };
 
     const clientId = getGoogleClientId();
-    const secret = getStateSecret();
+    const secret = googleStateSecret();
     if (!clientId || !secret) {
       return NextResponse.json(
         { error: "Google Calendar OAuth is not configured" },

@@ -2,7 +2,7 @@
 came through a Calendar add-on — it lives in conferenceData). The account-read route that also answered it was deleted on
 R21; the calendar sensor's `CalendarChange.video_url` is the one path left. The broker names no platform: the hosts here are
 neutral ones a fake declaration would name (test_link_hosts.py)."""
-from credential_broker.calendar_sync import normalise
+from vexa_broker.calendar_sync import normalise
 
 HOSTS = ("example-meet.test", "example-call.test")
 ADDON = {

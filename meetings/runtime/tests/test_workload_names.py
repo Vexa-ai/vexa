@@ -15,11 +15,13 @@ import re
 
 import pytest
 
-import runtime_kernel.k8s_backend as k8s_backend
+from vexa_runtime.backends.k8s import pod as k8s_pod
 from k8s_fake import FakeApi
-from runtime_kernel.docker_backend import DockerBackend, docker_name
-from runtime_kernel.k8s_backend import K8sBackend, k8s_label_value, k8s_name
-from runtime_kernel.profiles import Runnable
+from vexa_runtime.backends.docker.backend import DockerBackend
+from vexa_runtime.backends.docker.container import docker_name
+from vexa_runtime.backends.k8s.backend import K8sBackend
+from vexa_runtime.backends.k8s.pod import k8s_label_value, k8s_name
+from vexa_runtime.profiles.runnable import Runnable
 
 DNS1123 = re.compile(r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?$")
 LABEL_VALUE = re.compile(r"^[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$")
@@ -42,7 +44,7 @@ def _k8s_valid(pod: dict) -> None:
     assert len(name) <= 63 and DNS1123.match(name), name
     container = pod["spec"]["containers"][0]["name"]
     assert len(container) <= 63 and DNS1123.match(container), container
-    label = pod["metadata"]["labels"][k8s_backend.WORKLOAD_ID_LABEL]
+    label = pod["metadata"]["labels"][k8s_pod.WORKLOAD_ID_LABEL]
     assert len(label) <= 63 and LABEL_VALUE.match(label), label
 
 
@@ -50,8 +52,8 @@ def _k8s_valid(pod: dict) -> None:
 def test_every_submitted_name_is_one_kubernetes_accepts(monkeypatch, workload_id):
     pod = _submit(monkeypatch, workload_id)
     _k8s_valid(pod)
-    assert pod["metadata"]["annotations"] == {k8s_backend.WORKLOAD_ID_LABEL: workload_id,
-                                              k8s_backend.SAFE_TO_EVICT_ANNOTATION: "false"}
+    assert pod["metadata"]["annotations"] == {k8s_pod.WORKLOAD_ID_LABEL: workload_id,
+                                              k8s_pod.SAFE_TO_EVICT_ANNOTATION: "false"}
 
 
 @pytest.mark.parametrize("workload_id", VALID)
@@ -59,7 +61,7 @@ def test_an_id_kubernetes_already_accepts_keeps_its_names(monkeypatch, workload_
     pod = _submit(monkeypatch, workload_id)
     assert pod["metadata"]["name"] == f"vexa-{workload_id}"
     assert pod["spec"]["containers"][0]["name"] == f"vexa-{workload_id}"
-    assert pod["metadata"]["labels"][k8s_backend.WORKLOAD_ID_LABEL] == workload_id
+    assert pod["metadata"]["labels"][k8s_pod.WORKLOAD_ID_LABEL] == workload_id
     assert k8s_name(f"vexa-{workload_id}") == f"vexa-{workload_id}"
 
 
@@ -109,7 +111,7 @@ def test_adoption_reads_the_id_from_the_annotation(monkeypatch):
 def test_docker_keeps_every_name_it_already_accepts():
     for raw in ["vexa-" + SCAFFOLD, "vexa-" + LONG, "vexa-worker-58-chat", "vexa-mtg-9"]:
         assert docker_name(raw) == raw
-    assert DockerBackend()._cname(SCAFFOLD) == "vexa-worker-7-chat-scaffold-" + SCAFFOLD.split("scaffold-")[1]
+    assert DockerBackend()._cname(SCAFFOLD) == "vexa-" + SCAFFOLD
 
 
 @pytest.mark.parametrize("session", ["a b", "a/b", "x:y", "émoji", "../up"])
@@ -127,7 +129,7 @@ def test_docker_names_an_id_it_would_refuse_validly_and_distinctly(session):
 def test_the_process_backend_logs_inside_its_log_dir(monkeypatch, tmp_path, workload_id):
     import sys
 
-    from runtime_kernel.process_backend import ProcessBackend
+    from vexa_runtime.backends.process.backend import ProcessBackend
 
     log_dir = tmp_path / "logs"
     monkeypatch.setenv("PROCESS_LOG_DIR", str(log_dir))

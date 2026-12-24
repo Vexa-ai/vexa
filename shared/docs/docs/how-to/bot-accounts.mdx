@@ -1,0 +1,94 @@
+---
+title: "Bot accounts"
+description: "Sign a Google, Microsoft or Zoom account in once, in a browser session you open over the API, and let your meeting bots join signed in as it."
+---
+
+A **bot account** is a signed-in browser your meeting bots can join as. Instead of knocking on the lobby as a
+guest, a bot that uses one joins as that account, so meetings that refuse anonymous participants open to it.
+You sign the account in yourself, in a **browser session**: a short-lived browser you watch and control over
+noVNC. When the sign-in is confirmed, it is saved as a bot account.
+
+Bot accounts are off until the operator adds `browser_bots` to [`VEXA_FEATURES`](/configuration#feature-switches).
+There is no screen for this in the dashboard; the routes below are the whole feature.
+
+## Sign in an account
+
+1. **Open a session.**
+
+   ```bash
+   curl -X POST "$API_BASE/bot-accounts/sessions" \
+     -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+     -d '{"platform":"google"}'
+   ```
+
+   `platform` is `google`, `microsoft` or `zoom`. The `201` answer carries the session id and a one-time view
+   password.
+2. **Show it.** `GET /bot-accounts/sessions/{id}/view/vnc.html` serves the session's noVNC client, and
+   `WS /bot-accounts/sessions/{id}/vnc` is its live view. Your page passes the view password in the URL
+   **fragment**, which a browser never sends to a server.
+3. **Sign in** on the platform's own page, including any second factor.
+4. **Watch the state** with `GET /bot-accounts/sessions/{id}`: `starting` → `ready` → `saved`, or `failed` with
+   the reason, or `closed`. `DELETE /bot-accounts/sessions/{id}` ends a session before it saves anything.
+
+### Connecting the live view from a browser
+
+A browser cannot set headers on a WebSocket, and your API key does not belong in a page. Ask for a ticket on
+your server and give the page only that:
+
+- `POST /bot-accounts/sessions/{id}/ticket` returns a ticket for one connection, valid for at most 120 seconds.
+  The page opens the socket with the subprotocol `vexa.ticket.<ticket>`.
+- A ticket is accepted only from an origin the operator lists in `VEXA_VNC_TICKET_ORIGINS`.
+- A server-side client may use the key itself, in the `x-api-key` header or as `vexa.key.<key>`.
+
+The socket closes with `4401` (not authenticated), `4403` (not allowed), `4404` (no such session of yours),
+`4503` (the key could not be checked) or `1011` (the live view failed).
+
+## Manage accounts
+
+| Route | What it does |
+|---|---|
+| `GET /bot-accounts` | Your accounts and the company's: name, platform, whose it is and its state |
+| `PUT /bot-accounts/{id}/default` | `{"on": true}` makes it the account your bots use on that platform; `false` stops that |
+| `POST /bot-accounts/{id}/verify` | Checks the saved sign-in still works (`202`; read the result from the list) |
+| `DELETE /bot-accounts/{id}` | Destroys the saved sign-in; bots stop joining as it |
+
+An account the platform has signed out shows as signed out. Open a new session for that same account to
+replace its saved sign-in. [Authenticated bots](/authenticated-bots) covers how a bot uses an account when it
+joins.
+
+## How it works
+
+1. **Open.** meeting-api starts a browser workload and records the session.
+2. **View.** The gateway authorizes each request and the socket, signs your identity onto the hop and relays
+   it to meeting-api, which serves only the person who opened the session.
+3. **Save.** When the workload confirms you are signed in, it hands the browser's sign-in files to meeting-api,
+   which stores them in the [credential broker](/connections) as the bot account, sealed to its owner.
+4. **Use.** A bot sent with a bot account restores those files before it joins.
+
+| Data | Single writer | Where |
+|---|---|---|
+| Browser sessions | meeting-api | its own session records |
+| Bot accounts (metadata and sign-in files) | meeting-api, as the broker's `bots` role | the credential broker, encrypted |
+
+### Configuration
+
+Bot accounts need the credential broker's `bots` key on meeting-api; see [Connections](/connections). Without
+it the routes answer that bot accounts are not available on this deployment.
+
+The sign-in browser reaches only the platform's own sign-in hosts. If your account signs in through a
+company identity provider (ADFS, Okta), name its host in `VEXA_BOT_SIGNIN_EXTRA_HOSTS` on meeting-api
+(Helm `credentialBroker.botSigninExtraHosts`): comma-separated exact hosts, https only, for example
+`adfs.example.com,login.example.okta.com`. Name every host the sign-in passes through: wildcards
+(`*.example.com`), IP addresses, single labels and `localhost` are refused at start, and a host that
+resolves to an internal address is left out.
+
+## Security
+
+- The password is typed into the platform's own page inside the workload's browser; Vexa has no field for it.
+- The view password belongs in the URL fragment only, never in a query string, a request or a log.
+- Only the person who opened a session may view, read or close it.
+- Saved sign-ins are encrypted in the credential broker and sealed to their owner.
+
+## Related
+
+- [Authenticated bots](/authenticated-bots) · [Connections](/connections) · [Send a bot](/how-to/send-a-bot)

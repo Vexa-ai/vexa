@@ -1,6 +1,6 @@
 """79_setup_conformance.py · done-lines that a fresh database can prove, for the nightly full run and for any
 roll that touches core/api/worker.py or the install path. 78_install_landing.py already proves done 7 (landing only by install);
-shared/deploy/test/worker_test.py proves done 5 end to end with brain-api and the worker thread. This file proves them against the real
+shared/deploy/proofs/test/worker_test.py proves done 5 end to end with brain-api and the worker thread. This file proves them against the real
 schema in-process, in seconds, so a regression shows without the image:
   5  only a live Setup's automations run: the worker's listing reads the Setups landed on "all" and not ended; an Automation whose
      run_as no live Setup holds is unfit ("not installed"); ending the Setup takes it back; an Automation filed `in` a live Setup is
@@ -27,7 +27,7 @@ S.pool = ConnectionPool(dsn(DB, "core_app", APP_PW), min_size=1, max_size=1, ope
 S.seedkeys.OPERATOR = OP
 W.S = S
 import limits as L
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "shared"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/)
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "shared", "stand"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/stand/)
 W.LIMS, W.CEILS, _ = L.check(limits_record())   # the golden Limits record
 assert W.LIMS, "the golden Limits record is invalid"
 r_ = S.write(OP, [{"op": "node", "key": "operator:limits", "as": "l", "body": limits_record()},

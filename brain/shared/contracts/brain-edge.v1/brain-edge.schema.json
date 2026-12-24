@@ -40,7 +40,8 @@
    ],
    "properties": {
     "host": {
-     "const": "brain.vexa.ai"
+     "type": "string",
+     "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$"
     },
     "upstream": {
      "type": "object",
@@ -51,7 +52,8 @@
      ],
      "properties": {
       "service": {
-       "const": "brain-api.vexa-production.svc.cluster.local"
+       "type": "string",
+       "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$"
       },
       "port": {
        "const": 8080

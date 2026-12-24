@@ -11,5 +11,8 @@ bucket creation, verified probe I/O, failures that prevent startup, and probes o
 attached bucket policy: the grant reaches only `person-photos/`, one policy holds both the photos and
 the bots' grants, a leaky store or a root-reused pair stops the start, and stored photos stay readable.
 
+`test_storage_init_sessions.py` drives the session store's step the same way: its key reaches its own bucket
+only. It belongs to agent-api, and goes with it.
+
 Run from the repository root with `python -m pytest -q meetings/shared/deploy/storage/tests`.
 CI runs the suite through `gate:python`.

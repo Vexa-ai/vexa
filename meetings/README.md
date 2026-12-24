@@ -13,7 +13,7 @@ lifecycle, meeting status, and the **transcript** — it is the *single writer* 
 (P23). **It is never about:** chat, the agent's workspace, or what gets *extracted* from a
 transcript — that is the **agent** domain. `meetings ⊥ agent`: the two domains never call each other; they
 meet **only at the gateway**, over published contracts (`transcript.v1`, `api.v1`). See
-[`shared/docs/docs/architecture/control-plane.mdx`](../shared/docs/docs/architecture/control-plane.mdx).
+[`shared/docs/docs/architecture/modules.mdx`](../shared/docs/docs/architecture/modules.mdx).
 
 ## Seams
 
@@ -32,7 +32,7 @@ meet **only at the gateway**, over published contracts (`transcript.v1`, `api.v1
 
 ## Contracts
 
-**Owns**, each sealed in the root `shared/checks/seals/contracts.seal.json`:
+**Owns**, each sealed in `meetings/shared/checks/seals/contracts.json`:
 
 - the bot: [`invocation.v1`](shared/contracts/invocation.v1) · [`lifecycle.v1`](shared/contracts/lifecycle.v1) ·
   [`acts.v1`](shared/contracts/acts.v1) · [`bot-hot.v1`](shared/contracts/bot-hot.v1) ·

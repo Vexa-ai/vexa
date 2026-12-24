@@ -6,9 +6,9 @@ import { PINNED_UI_LOCALE } from "./shared/ui-locale";
  *
  * Who consumes this (so it never drifts):
  *  - the `vexa-bot` service builds its real meeting launches on top of these
- *    (services/vexa-bot/core/src/constans.ts → baseBrowserArgs), then layers on
+ *    (meetings/bot/src), then layers on
  *    bot-only concerns (voice-agent audio, CDP debug exposure);
- *  - the standalone debug harness (scripts/debug-join.ts) launches with these
+ *  - the standalone debug harness (debug/join.ts) launches with these
  *    verbatim, so the hot-debug container reproduces production exactly.
  *
  * The isolation law (modules never import services) makes this the only place the

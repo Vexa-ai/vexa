@@ -2,7 +2,7 @@
   1 session_class: each class from what brain-api established, and the order when two hold;
   2 tx() sets core.class to "<class>:<caller>" in the statement that sets the caller; as nobody it is empty;
   3 nothing a caller, a tool or a package sends sets it: ops, a tool's name, its arguments and the session header leave it as it was;
-    shared/deploy/bin/codegate is red on any other place in brain-api that names the setting, and no core/sql function sets it;
+    shared/checks/gates/codegate is red on any other place in brain-api that names the setting, and no core/sql function sets it;
   4 heard(): only the shadow's own notice is counted; one line the first time, then only the count; seen() for /readyz;
   5 open_guard's refusal: the same 403 whatever the rules answer, also when the question itself fails; counted only when the rules
     would let the link through;
@@ -93,7 +93,7 @@ state(limited=P, cred=COOKIE, tool="elevated", session="elevated:" + P)
 C.add("3 a tool's name and the tool session leave the class as it was", said(P) == was, said(P))
 fields = {f for v in S.OP_FIELDS.values() for f in (v if not isinstance(v, dict) else v)}
 C.add("3 no write operation has a field for the class", not {"class", "core.class", "session_class"} & {str(f) for f in fields}, sorted(map(str, fields)))
-loader = importlib.machinery.SourceFileLoader("codegate", os.path.join(ROOT, "shared", "deploy", "bin", "codegate"))
+loader = importlib.machinery.SourceFileLoader("codegate", os.path.join(ROOT, "shared/checks/gates/codegate"))
 spec = importlib.util.spec_from_loader("codegate", loader); G = importlib.util.module_from_spec(spec); loader.exec_module(G)
 own = G.own_modules()
 hit = lambda path: [w for _, w in G.scan(path, own) if "core.class" in w]

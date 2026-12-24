@@ -3,7 +3,7 @@ meetings are called the same). The agent copies `ref` into its reply,
 where it renders as a badge with the meeting time; the id is never read out."""
 from __future__ import annotations
 
-from vexa_mcp.app import with_meeting_refs
+from vexa_mcp.builtin_tools import with_meeting_refs
 
 
 def test_every_meeting_row_carries_its_reference():
