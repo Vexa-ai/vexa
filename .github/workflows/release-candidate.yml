@@ -537,13 +537,18 @@ jobs:
           # here (need-style: a new, unmapped profile fails the gate rather than shipping unchecked).
           image_for() {
             case "$1" in
-              meeting-bot) echo "$BOT_REF" ;;
-              *) echo "::error title=profile-conformance::profile '$1' has no image mapping in this gate — add one (#675)"; exit 1 ;;
+              meeting-bot|nextcloud-talk-bot) echo "$BOT_REF" ;;
+              discord-bot) echo "none" ;;   # the operator's own image; the release publishes none
+              *) echo "::error title=profile-conformance::profile '$1' has no image mapping in this gate — add one (#675)" >&2; exit 1 ;;
             esac
           }
           pull "$BOT_REF"
           for name in $(echo "$PROFILES_JSON" | jq -r 'keys[]'); do
             ref="$(image_for "$name")"
+            if [ "$ref" = "none" ]; then
+              echo "   – $name: runs an image the release does not publish; nothing to check"
+              continue
+            fi
             len="$(echo "$PROFILES_JSON" | jq -r --arg n "$name" '.[$n] | if . == null then 0 else length end')"
             if [ "$len" = "0" ]; then
               echo "   ✓ $name: no command → image ENTRYPOINT of $ref is authoritative"
