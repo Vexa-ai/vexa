@@ -258,7 +258,7 @@ export default function MeetingsClient({ initialPage }: MeetingsClientProps) {
 
       {/* Meetings table */}
       {error ? (
-        <ErrorState error={error} onRetry={fetchMeetings} />
+        <ErrorState error={error} onRetry={handleRefresh} />
       ) : visibleSubscriptionRequired && visibleMeetings.length === 0 ? (
         <ErrorState
           type="subscription"
