@@ -39,7 +39,8 @@ The product answers calls and has no page. A person who writes no code needs one
 - Each cookie has its own signing secret: `NEXTAUTH_SECRET` for Google and Microsoft sign-in, `JWT_SECRET` for emailed links
   and the admin session, at least 32 bytes long. The key to Identity signs nothing.
 - An emailed link (`src/lib/sign-in-link`) works once, for 15 minutes, in the browser that asked for it. Identity keeps the record of
-  used links and counts the requests, so several replicas act as one.
+  used links and counts the requests, so several replicas act as one. A browser that signed in with one before keeps a cookie that
+  gives it its own count (`rate-limit.ts`).
 
 ## The tree
 

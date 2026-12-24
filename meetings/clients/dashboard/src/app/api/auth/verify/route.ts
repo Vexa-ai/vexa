@@ -5,7 +5,9 @@ import { findUserByEmail, createUser, createUserToken, type ApiError } from "@/l
 import { getAuthCookieName, getUserInfoCookieName } from "@/lib/auth-cookies";
 import { JWT_SECRET_NOT_CONFIGURED } from "@/lib/jwt-secret";
 import { refuseOtherOrigin } from "@/lib/same-origin";
-import { BROWSER_COOKIE, browserCookieOptions, spendLink, type LinkRefusal } from "@/lib/sign-in-link/token";
+import {
+  BROWSER_COOKIE, KNOWN_COOKIE, browserCookieOptions, knownCookieOptions, knownValue, spendLink, type LinkRefusal,
+} from "@/lib/sign-in-link/token";
 
 function isSecureRequest(): boolean {
   return process.env.NEXTAUTH_URL?.startsWith("https://") ||
@@ -212,6 +214,9 @@ export async function POST(request: NextRequest) {
     // Drop the browser's mark, in the same store: when a route uses both `cookies()` and the answer's own
     // cookies, Next writes the answer's lines anew and leaves out a Max-Age of 0.
     cookieStore.set(BROWSER_COOKIE, "", { ...browserCookieOptions(isSecureRequest()), maxAge: 0 });
+
+    const known = knownValue(email);
+    if (known) cookieStore.set(KNOWN_COOKIE, known, knownCookieOptions(isSecureRequest()));
 
     // Step 6: Return success with user info
     return NextResponse.json({

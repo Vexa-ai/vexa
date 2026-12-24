@@ -192,7 +192,9 @@ sign-in page, the dashboard's log and `/api/health` name the missing setting. Re
 An emailed link:
 
 - works once, for 15 minutes, and only in the browser that asked for it. Several may wait there; the first one that signs in ends the others;
-- goes to at most 5 requests per email address and 20 per client in 15 minutes. All replicas of the dashboard share the count. Behind
+- is mailed at most 25 times to one address in 15 minutes, at most 5 of them asked for by one client. One client may ask 20 times. A client
+  is one IPv4 address or one IPv6 network (/64). So that nobody can use up your links for you, a browser in which you signed in with a link
+  before has 5 of its own. All replicas of the dashboard share the count. Behind
   a proxy name it in `DASHBOARD_TRUSTED_PROXIES` ([Configuration](/configuration)), or everybody behind it counts as one client;
 - is announced with the same words for every address. If no mail arrives, the dashboard's log says why.
 
