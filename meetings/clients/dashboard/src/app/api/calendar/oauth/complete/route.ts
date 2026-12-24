@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createHmac } from "crypto";
+import { createHmac, timingSafeEqual } from "crypto";
 import { getAuthenticatedUserId } from "@/lib/auth-utils";
 import { googleStateSecret } from "@/lib/oauth-state-secret";
 import { getUserById, updateUser } from "@/lib/vexa-admin-api";
@@ -34,8 +34,12 @@ function parseAndVerifyState(state: string, secret: string): CalendarOAuthStateP
     throw new Error("Invalid state format");
   }
 
-  const expectedSig = createHmac("sha256", secret).update(data).digest("base64url");
-  if (signature !== expectedSig) {
+  const expectedSig = Buffer.from(
+    createHmac("sha256", secret).update(data).digest("base64url"),
+    "utf8"
+  );
+  const givenSig = Buffer.from(signature, "utf8");
+  if (givenSig.length !== expectedSig.length || !timingSafeEqual(givenSig, expectedSig)) {
     throw new Error("Invalid state signature");
   }
 

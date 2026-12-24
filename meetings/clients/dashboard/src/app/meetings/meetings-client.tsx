@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState, useRef, useCallback } from "react";
-import { Plus, RefreshCw, CreditCard, Video, Loader2, Search, Monitor } from "lucide-react";
-import Image from "next/image";
+import { Plus, RefreshCw, CreditCard, Video, Loader2, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { format, formatDistanceToNow } from "date-fns";
 import { Card } from "@/components/ui/card";
+import { PlatformIcon } from "@/components/meetings/platform-icon";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -25,31 +25,6 @@ import { Input } from "@/components/ui/input";
 import { cn, parseUTCTimestamp } from "@/lib/utils";
 import { usePendingMeeting } from "@/hooks/use-pending-meeting";
 import type { InitialMeetingsPage } from "@/lib/meeting-list";
-
-function PlatformIcon({ platform }: { platform: string }) {
-  if (platform === "google_meet") {
-    return <Image src="/icons/icons8-google-meet-96.png" alt="Google Meet" width={20} height={20} className="rounded" />;
-  }
-  if (platform === "teams") {
-    return <Image src="/icons/icons8-teams-96.png" alt="Teams" width={20} height={20} className="rounded" />;
-  }
-  if (platform === "browser_session") {
-    return <Monitor className="h-5 w-5 text-muted-foreground" />;
-  }
-  if (platform === "jitsi") {
-    return <Video className="h-5 w-5 text-blue-500" aria-label="Jitsi Meet" />;
-  }
-  if (platform === "zoom") {
-    return <Image src="/icons/icons8-zoom-96.png" alt="Zoom" width={20} height={20} className="rounded" />;
-  }
-  if (platform === "nextcloud_talk") {
-    return <Video className="h-5 w-5 text-blue-500" aria-label="Nextcloud Talk" />;
-  }
-  if (platform === "discord") {
-    return <Video className="h-5 w-5 text-indigo-500" aria-label="Discord" />;
-  }
-  return <Video className="h-5 w-5 text-muted-foreground" aria-label="Recording" />;
-}
 
 function StatusDot({ status }: { status: string }) {
   return (

@@ -4,7 +4,6 @@ import { DEFAULT_ASSISTANT_PROMPT, assistantLink } from "@/lib/assistant-link";
 import { useEffect, useState, useRef, useCallback, useMemo, type CSSProperties } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import Image from "next/image";
 import { format } from "date-fns";
 import {
   ArrowLeft,
@@ -34,6 +33,8 @@ import {
   Send,
   Bot,
   AlertTriangle,
+  MessageSquare,
+  Search,
 } from "lucide-react";
 import { AudioPlayer, type AudioPlayerHandle, type AudioFragment } from "@/components/recording/audio-player";
 import { VideoPlayer, type VideoPlayerHandle } from "@/components/recording/video-player";
@@ -47,6 +48,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ErrorState } from "@/components/ui/error-state";
 import { TranscriptViewer } from "@/components/transcript/transcript-viewer";
 import { BotStatusIndicator, BotFailedIndicator } from "@/components/meetings/bot-status-indicator";
+import { PlatformIcon } from "@/components/meetings/platform-icon";
 import { WsEventLog, RestTranscriptsPreview, RestRecordingsPreview } from "@/components/meetings/ws-event-log";
 // ChatPanel removed — chat messages now render inline in TranscriptViewer
 import { AIChatPanel } from "@/components/ai";
@@ -846,9 +848,8 @@ export default function MeetingDetailPage() {
   }
 
   // A meeting no bot joined (an upload, a voice note) has a platform this table does not name.
-  const platformConfig = PLATFORM_CONFIG[currentMeeting.platform] as
-    (typeof PLATFORM_CONFIG)[keyof typeof PLATFORM_CONFIG] | undefined;
-  const platformName = platformConfig?.name ?? "Recording";
+  const platformName =
+    (PLATFORM_CONFIG[currentMeeting.platform] as { name: string } | undefined)?.name ?? "Recording";
   const statusConfig = getDetailedStatus(currentMeeting.status, currentMeeting.data);
 
   // Safety check: ensure statusConfig is always defined
@@ -1073,11 +1074,11 @@ export default function MeetingDetailPage() {
                   </div>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem onClick={() => handleOpenInProvider("chatgpt")}>
-                    <Image src="/icons/icons8-chatgpt-100.png" alt="ChatGPT" width={16} height={16} className="object-contain mr-2 invert dark:invert-0" />
+                    <MessageSquare className="h-4 w-4 mr-2" />
                     Open in ChatGPT
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => handleOpenInProvider("perplexity")}>
-                    <Image src="/icons/icons8-perplexity-ai-100.png" alt="Perplexity" width={16} height={16} className="object-contain mr-2" />
+                    <Search className="h-4 w-4 mr-2" />
                     Open in Perplexity
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
@@ -1395,11 +1396,11 @@ export default function MeetingDetailPage() {
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
                     <DropdownMenuItem onClick={() => handleOpenInProvider("chatgpt")} disabled={transcripts.length === 0}>
-                      <Image src="/icons/icons8-chatgpt-100.png" alt="ChatGPT" width={16} height={16} className="object-contain mr-2 invert dark:invert-0" />
+                      <MessageSquare className="h-4 w-4 mr-2" />
                       Open in ChatGPT
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => handleOpenInProvider("perplexity")} disabled={transcripts.length === 0}>
-                      <Image src="/icons/icons8-perplexity-ai-100.png" alt="Perplexity" width={16} height={16} className="object-contain mr-2" />
+                      <Search className="h-4 w-4 mr-2" />
                       Open in Perplexity
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
@@ -1768,21 +1769,7 @@ export default function MeetingDetailPage() {
               {/* Platform & Meeting ID */}
               <div className="flex items-center gap-3">
                 <div className="h-8 w-8 rounded-lg flex items-center justify-center overflow-hidden bg-background">
-                  {!platformConfig || currentMeeting.platform === "jitsi" || currentMeeting.platform === "nextcloud_talk" || currentMeeting.platform === "discord" || currentMeeting.platform === "browser_session" ? (
-                    <Video className="h-5 w-5 text-muted-foreground" aria-label={platformName} />
-                  ) : (
-                    <Image
-                      src={currentMeeting.platform === "google_meet"
-                        ? "/icons/icons8-google-meet-96.png"
-                        : currentMeeting.platform === "teams"
-                        ? "/icons/icons8-teams-96.png"
-                        : "/icons/icons8-zoom-96.png"}
-                      alt={platformName}
-                      width={32}
-                      height={32}
-                      className="object-contain"
-                    />
-                  )}
+                  <PlatformIcon platform={currentMeeting.platform} className="h-6 w-6" />
                 </div>
                 <div>
                   <p className="text-sm font-medium">{platformName}</p>

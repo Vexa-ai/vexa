@@ -69,7 +69,7 @@ async def test_a_key_in_the_url_still_connects_and_each_use_is_counted(monkeypat
         assert not [f for f in ws.sent if f.get("type") == "error"]
         logged = _deprecated(events)
         assert len(logged) == n and logged[-1]["count"] == n
-    assert logged[-1]["removed_in"] == changed.COMPAT_REMOVED_IN == "0.13.6"
+    assert logged[-1]["removed_in"] == changed.COMPAT_REMOVED_IN == "a later version"
     assert API_KEY not in repr(events)               # the key itself is never in a log line
 
 

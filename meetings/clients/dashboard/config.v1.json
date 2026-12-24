@@ -3,6 +3,60 @@
   "service": "dashboard",
   "keys": [
     {
+      "key": "VEXA_API_URL",
+      "class": "required-explicit",
+      "description": "The gateway's address as the dashboard's server reaches it. The image holds the same address in its /ws rewrite.",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
+      "key": "VEXA_ADMIN_API_URL",
+      "class": "required-explicit",
+      "description": "admin-api's address: accounts, keys, used sign-in links.",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
+      "key": "VEXA_ADMIN_API_KEY",
+      "class": "required-explicit",
+      "secret": true,
+      "description": "admin-api's ADMIN_API_TOKEN. The examples of the documentation are refused at the start.",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
+      "key": "NEXTAUTH_SECRET",
+      "class": "required-explicit",
+      "secret": true,
+      "description": "Signs the cookies of Google and Microsoft sign-in and the round trip to Zoom and Google Calendar. Under 32 bytes, as every value this repository published is, the start is refused.",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
+      "key": "JWT_SECRET",
+      "class": "defaulted",
+      "default": "(unset — no emailed sign-in link and no admin page)",
+      "secret": true,
+      "description": "Signs the emailed sign-in links and the admin session. Under 32 bytes the start is refused. Every deployment passes NEXTAUTH_SECRET's value.",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
       "key": "SMTP_HOST",
       "class": "defaulted",
       "default": "(unset — no sign-in link is mailed)",

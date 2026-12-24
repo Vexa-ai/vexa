@@ -19,3 +19,9 @@ describe("a bot's browser", () => {
     expect(rewrites).toEqual([{ source: "/ws", destination: "http://gateway.test/ws" }]);
   });
 });
+
+describe("the Git workspace", () => {
+  it("is asked for nowhere: no service answers under /user/workspace-git", () => {
+    expect(files.filter((f) => readFileSync(join(src, f), "utf8").includes("workspace-git"))).toEqual([]);
+  });
+});

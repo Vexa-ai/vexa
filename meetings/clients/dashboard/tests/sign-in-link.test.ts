@@ -152,10 +152,13 @@ describe("a mailed link", () => {
     const answer = await asking.open(token);
     expect(answer.status).toBe(200);
     const lines = answer.headers.getSetCookie();
-    expect(lines.map((line) => line.split("=")[0]).sort()).toEqual(["vexa-signin-bind", "vexa-token", "vexa-user-info"]);
+    expect(lines.map((line) => line.split("=")[0]).sort()).toEqual(["vexa-signin-bind", "vexa-signin-known", "vexa-token", "vexa-user-info"]);
+    // What is left for the limits names the address to nobody, and goes to the sign-in routes only.
+    const known = lines.find((line) => line.startsWith("vexa-signin-known="))!;
+    expect(known).toMatch(/^vexa-signin-known=[A-Za-z0-9_-]{43}; Path=\/api\/auth;.*HttpOnly/);
     // The browser drops its mark: the same path, and an end that has passed.
     expect(lines.find((line) => line.startsWith("vexa-signin-bind="))).toMatch(/^vexa-signin-bind=; Path=\/api\/auth;.*Max-Age=0/);
-    for (const line of lines.filter((line) => !line.startsWith("vexa-signin-bind="))) {
+    for (const line of lines.filter((line) => !line.startsWith("vexa-signin-"))) {
       expect(line).toMatch(/Path=\/;.*Max-Age=2592000/);
     }
   });
@@ -259,7 +262,7 @@ describe("the answer to a request for a link", () => {
     await note((await askFor(MEMBER)).answer);
     mail.sent.mockReset();
 
-    counts.set(`link-to:${MEMBER}`, 5);
+    counts.set(`link-to:${MEMBER}`, 25);
     await note((await askFor(MEMBER)).answer);
     expect(mail.sent).not.toHaveBeenCalled();
     expect(seen.size).toBe(1);
@@ -284,25 +287,56 @@ describe("the answer to a request for a link", () => {
 });
 
 describe("the limits", () => {
-  it("are 5 for an email address and 20 for a client", async () => {
+  it("are 5 for an email address from one client, and 20 for a client", async () => {
     for (let i = 0; i < 5; i++) expect(await takeLinkRequest("192.0.2.1", MEMBER)).toBe("ok");
     expect(await takeLinkRequest("192.0.2.1", MEMBER)).toBe("email-limited");
+    expect(await takeLinkRequest("192.0.2.9", MEMBER)).toBe("ok"); // the person, elsewhere
     for (let i = 6; i < 20; i++) expect(await takeLinkRequest("192.0.2.1", `p${i}@example.com`)).toBe("ok");
     expect(await takeLinkRequest("192.0.2.1", "p20@example.com")).toBe("client-limited");
     expect(await takeLinkRequest("192.0.2.2", "p20@example.com")).toBe("ok");
   });
 
+  it("stop a flood of mails to one address from many clients", async () => {
+    let mailed = 0;
+    for (let i = 0; i < 100; i++) if ((await takeLinkRequest(`192.0.2.${i}`, MEMBER)) === "ok") mailed++;
+    expect(mailed).toBe(25);
+    expect(await takeLinkRequest("192.0.2.200", "else@example.com")).toBe("ok");
+  });
+
+  it("count the addresses of one IPv6 network as one client", async () => {
+    for (let i = 0; i < 5; i++) expect(await takeLinkRequest(`2001:db8:1:2::${i}`, MEMBER)).toBe("ok");
+    expect(await takeLinkRequest("2001:db8:1:2:aaaa:bbbb:cccc:dddd", MEMBER)).toBe("email-limited");
+    expect(await takeLinkRequest("2001:db8:1:3::1", MEMBER)).toBe("ok");
+  });
+
+  it("let a browser that signed in to the address before ask, whatever strangers asked for", async () => {
+    const own = new Browser();
+    expect((await own.open((await own.askFor(MEMBER)).token)).status).toBe(200);
+    counts.set("link-ip:unknown", 20);
+    counts.set(`link-to:${MEMBER}`, 25);
+
+    expect((await askFor(MEMBER)).answer.status).toBe(429); // a browser without the mark
+    for (let i = 0; i < 5; i++) expect((await own.askFor(MEMBER)).token).not.toBe("");
+    const sixth = await own.askFor(MEMBER);
+    expect([sixth.answer.status, sixth.token]).toEqual([200, ""]);
+    expect((await own.askFor("else@example.com")).answer.status).toBe(429); // the mark names one address
+  });
+
   it("hold in this process while the shared count cannot answer, over a sliding window", async () => {
     down = true;
-    for (let i = 0; i < 5; i++) expect(await takeLinkRequest("192.0.2.1", MEMBER, NOW + i * 1000)).toBe("ok");
-    expect(await takeLinkRequest("192.0.2.1", MEMBER, NOW + 6000)).toBe("email-limited");
-    expect(await takeLinkRequest("192.0.2.1", MEMBER, NOW + 900_001)).toBe("ok");
-    expect(await takeLinkRequest("192.0.2.1", MEMBER, NOW + 900_002)).toBe("email-limited");
+    for (let i = 0; i < 5; i++) expect(await takeLinkRequest("192.0.2.1", MEMBER, false, NOW + i * 1000)).toBe("ok");
+    expect(await takeLinkRequest("192.0.2.1", MEMBER, false, NOW + 6000)).toBe("email-limited");
+    expect(await takeLinkRequest("192.0.2.1", MEMBER, false, NOW + 900_001)).toBe("ok");
+    expect(await takeLinkRequest("192.0.2.1", MEMBER, false, NOW + 900_002)).toBe("email-limited");
   });
 
   it("ask with a key that admin-api takes", async () => {
     await takeLinkRequest("2001:db8::1", "o'neil{x}@example.com");
-    expect([...counts.keys()]).toEqual(["link-ip:2001:db8::1", "link-to:o_neil_x_@example.com"]);
+    expect([...counts.keys()]).toEqual([
+      "link-ip:2001:db8:0:0::",
+      expect.stringMatching(/^link-pair:[0-9a-f]{64}$/),
+      "link-to:o_neil_x_@example.com",
+    ]);
   });
 });
 

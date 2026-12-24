@@ -50,7 +50,7 @@ const postBuild = {
       cpSync('src/offscreen.html', `${outdir}/offscreen.html`);
       cpSync('src/mic-permission.html', `${outdir}/mic-permission.html`);
       cpSync('assets', `${outdir}/assets`, { recursive: true });
-      // Ship the PCM AudioWorklet as a real file (a web_accessible_resource), so
+      // Ship the PCM AudioWorklet as a real file of the extension, so
       // the offscreen mic path can load it via chrome.runtime.getURL — MV3's CSP
       // forbids the blob: URL the brick uses in non-extension contexts. SSOT: the
       // WORKLET_SRC template literal in @vexa/gmeet-capture's pcm-worklet.ts; we

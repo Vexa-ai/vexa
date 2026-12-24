@@ -52,7 +52,7 @@ describe("configured auth cookie names", () => {
       }),
     );
     expect(response.status).toBe(200);
-    expect([...jar.keys()].sort()).toEqual(["custom-token", "custom-user-info"]);
+    expect([...jar.keys()].sort()).toEqual(["custom-token", "custom-user-info", "vexa-signin-known"]);
   });
 
   it("an OAuth sign-in does too", async () => {

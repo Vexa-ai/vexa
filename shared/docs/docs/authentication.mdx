@@ -115,7 +115,8 @@ credentials of sign-ins, so you cannot delete one there by mistake.
 curl -X DELETE "$ADMIN/admin/users/1" -H "X-Admin-API-Key: $ADMIN_TOKEN"
 ```
 
-`204` means the account is gone, with its meetings, transcripts, recordings and keys. The meetings service
+`204` means the account is gone, with its meetings, transcripts, recordings and keys. If the answer carries the header
+`X-Vexa-Recording-Files: kept`, the recording files are still in your object store (see below). The meetings service
 erases the recording files first and confirms; only then are the rows deleted. It cannot be undone, and
 copies in your own backups expire by your backup policy.
 
@@ -126,8 +127,11 @@ copies in your own backups expire by your backup policy.
 | `502` | The meetings service did not confirm. The account stays. Meetings and recordings may already be erased; calling again finishes the rest. |
 
 admin-api finds the meetings service at `MEETING_API_URL`, which compose, Helm and Lite set. If you run
-admin-api without it, the rows are deleted but the recording files stay in your object store, and each
-delete logs a warning that says so. Signed-in bot accounts are kept by the secret store: remove them first
+admin-api yourself, give it the address at which it reaches the Meeting API, such as
+`MEETING_API_URL=http://meeting-api:8080`, and the same `INTERNAL_API_SECRET` as the Meeting API. Without the
+address the rows are deleted but the recording files stay in your object store: the answer says so with
+`X-Vexa-Recording-Files: kept`, and so does a warning in the log. Those files are under `recordings/<id>/` and
+`signal/<id>/`, where `<id>` is the account's number. Signed-in bot accounts are kept by the secret store: remove them first
 with `DELETE /bot-accounts/{id}`.
 
 <Warning>
@@ -181,14 +185,16 @@ The login page offers a provider only when both its id and its secret are set (`
 `GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID` + `MICROSOFT_CLIENT_SECRET`), and the emailed link only
 when a mail relay is set up (`VEXA_MAIL_SMTP_*`): its host, a sender, and the user and password together if it asks
 for a login. The link starts with the dashboard's public address (Compose `NEXTAUTH_URL`, Lite
-`DASHBOARD_PUBLIC_URL`, Helm `dashboard.publicUrl`). With half a login, no sender or no address no link is mailed, and the
-sign-in page, the dashboard's log and `/api/health` name the missing setting. Register the redirect URIs
+`DASHBOARD_PUBLIC_URL`, Helm `dashboard.publicUrl`). With half a login, no sender or no address the
+dashboard does not start, and its log names the missing setting. Register the redirect URIs
 `<public URL>/api/auth/callback/google` and `<public URL>/api/auth/callback/azure-ad`.
 
 An emailed link:
 
 - works once, for 15 minutes, and only in the browser that asked for it. Several may wait there; the first one that signs in ends the others;
-- goes to at most 5 requests per email address and 20 per client in 15 minutes. All replicas of the dashboard share the count. Behind
+- is mailed at most 25 times to one address in 15 minutes, at most 5 of them asked for by one client. One client may ask 20 times. A client
+  is one IPv4 address or one IPv6 network (/64). So that nobody can use up your links for you, a browser in which you signed in with a link
+  before has 5 of its own. All replicas of the dashboard share the count. Behind
   a proxy name it in `DASHBOARD_TRUSTED_PROXIES` ([Configuration](/configuration)), or everybody behind it counts as one client;
 - is announced with the same words for every address. If no mail arrives, the dashboard's log says why.
 

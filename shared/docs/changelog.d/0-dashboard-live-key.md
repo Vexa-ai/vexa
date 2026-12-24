@@ -1,0 +1,2 @@
+- **The dashboard's live view keeps the API key out of the address.** The page opens `/ws` with the key in the list of WebSocket subprotocols, so a proxy's access log no longer holds it. A proxy of your own must pass `Sec-WebSocket-Protocol` on, as proxies do by default.
+- **The key in the address of `/ws` (`?api_key=`) still works and stays deprecated.** The documentation named a version that would refuse it and does not. It now says that a later version will.

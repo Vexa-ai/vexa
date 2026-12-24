@@ -1,0 +1,1 @@
+- **Connecting Zoom or Google Calendar always returns to the dashboard.** The page to return to must be a path of the dashboard itself; an address such as `//other.example.net` leads to the meetings list instead.

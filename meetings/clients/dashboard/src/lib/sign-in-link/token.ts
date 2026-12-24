@@ -10,6 +10,10 @@ import { LINK_SECONDS, linkKey, mintLinkToken, sign } from "./mint.mjs";
 /** The cookie that ties a link to the browser that asked for it. The verify route checks it, and the route that
  *  mails a link reads it, so that a browser keeps one value for all its links. */
 export const BROWSER_COOKIE = "vexa-signin-bind";
+/** The cookie a browser keeps after an emailed sign-in. It signs nobody in: it only gives the browser its own
+ *  count of requests for that address (`rate-limit.ts`). */
+export const KNOWN_COOKIE = "vexa-signin-known";
+const KNOWN_SECONDS = 180 * 24 * 60 * 60;
 const BROWSER_VALUE = /^[A-Za-z0-9_-]{43}$/;
 
 export function browserCookieOptions(secure: boolean) {
@@ -21,6 +25,10 @@ export function browserCookieOptions(secure: boolean) {
     // Longer than a link, so that an old link is called expired and not another browser's.
     maxAge: 60 * 60,
   };
+}
+
+export function knownCookieOptions(secure: boolean) {
+  return { ...browserCookieOptions(secure), maxAge: KNOWN_SECONDS };
 }
 
 /** The value this browser already holds, so that every link it asked for stays good, or a new one. */
@@ -36,6 +44,19 @@ function claimOf(browser: string): string {
 function same(a: string, b: string): boolean {
   const [x, y] = [Buffer.from(a, "utf8"), Buffer.from(b, "utf8")];
   return x.length === y.length && timingSafeEqual(x, y);
+}
+
+/** What KNOWN_COOKIE holds for `email`: a signature, which names the address to nobody. Null: no usable secret. */
+export function knownValue(email: string): string | null {
+  const key = linkKey(process.env);
+  // A link's payload is base64url and holds no colon, so neither signature can pass for the other.
+  return key && sign(`known-browser:${email}`, key);
+}
+
+/** Whether this browser signed in to `email` with a link before. */
+export function knowsBrowser(email: string, cookie: string | undefined): boolean {
+  const value = knownValue(email);
+  return !!value && !!cookie && same(value, cookie);
 }
 
 /** A link's token for `email`, good only in the browser that holds `browser`. Null: no usable secret. */

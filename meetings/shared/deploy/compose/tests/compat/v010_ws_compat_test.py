@@ -209,11 +209,11 @@ def test_22_ws_no_unsolicited_frames(stack):
         )
 
 
-# ── 3 · the 0.10/0.12 query-param handshake still works, deprecated until 0.13.6 ──────────────────
+# ── 3 · the 0.10/0.12 query-param handshake still works, deprecated ──────────────────
 
 def test_31_ws_query_param_key_is_still_accepted(stack):
     """A client that authenticates with `?api_key=` (the 0.10 dashboard, clients built from the 0.12
-    docs) still gets a working socket until 0.13.6: a ping is answered, no error frame."""
+    docs) still gets a working socket: a ping is answered, no error frame."""
     api_key = _api_key(stack)
     with WS(f"{_ws_base(stack)}/ws?api_key={api_key}", timeout=15) as ws:
         ws.send_text(json.dumps({"action": "ping"}))

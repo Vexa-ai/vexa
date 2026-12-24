@@ -1,0 +1,1 @@
+- **The browser extension opens none of its files to web pages.** A web site can no longer load its inner pages, or tell by them that the extension is installed.

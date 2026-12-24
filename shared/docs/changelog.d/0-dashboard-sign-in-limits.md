@@ -1,0 +1,1 @@
+- **A stranger can no longer use up your sign-in mails.** The limit of 5 emailed sign-in links in 15 minutes now holds for one client and one address together. One address gets at most 25 from all clients, and a browser that signed in with a link before has 5 of its own beside them. The answer on the page is the same as before for every address.

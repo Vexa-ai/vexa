@@ -9,7 +9,9 @@ import { refuseOtherOrigin } from "@/lib/same-origin";
 import { clientAddressOf } from "@/lib/sign-in-link/client-address";
 import { startDelivery } from "@/lib/sign-in-link/delivery";
 import { takeLinkRequest } from "@/lib/sign-in-link/rate-limit";
-import { BROWSER_COOKIE, browserCookieOptions, browserValue, mintForBrowser } from "@/lib/sign-in-link/token";
+import {
+  BROWSER_COOKIE, KNOWN_COOKIE, browserCookieOptions, browserValue, knowsBrowser, mintForBrowser,
+} from "@/lib/sign-in-link/token";
 import { smtpSettings } from "@/lib/smtp-settings";
 
 function isDirectLoginAllowed(_request: NextRequest): boolean {
@@ -179,7 +181,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(JWT_SECRET_NOT_CONFIGURED, { status: 503 });
     }
 
-    const verdict = await takeLinkRequest(clientAddressOf(request.headers), address);
+    const known = knowsBrowser(address, request.cookies.get(KNOWN_COOKIE)?.value);
+    const verdict = await takeLinkRequest(clientAddressOf(request.headers), address, known);
     if (verdict === "client-limited") {
       return NextResponse.json(
         { error: "Too many sign-in requests. Try again in a few minutes.", code: "RATE_LIMITED" },

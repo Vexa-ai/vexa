@@ -10,6 +10,7 @@ import type {
 import { useLiveStore } from "@/stores/live-store";
 import { vexaAPI } from "@/lib/api";
 import { withBasePath } from "@/lib/base-path";
+import { openLiveSocket } from "@/lib/live-socket";
 
 interface UseVexaWebSocketOptions {
   platform: Platform;
@@ -76,12 +77,6 @@ async function fetchConfig(): Promise<{ wsUrl: string; authToken: string | null 
       authToken: null
     };
   }
-}
-
-function buildWsUrl(baseUrl: string, authToken: string | null): string {
-  if (!authToken) return baseUrl;
-  const separator = baseUrl.includes("?") ? "&" : "?";
-  return `${baseUrl}${separator}api_key=${encodeURIComponent(authToken)}`;
 }
 
 export function useVexaWebSocket(
@@ -251,12 +246,11 @@ export function useVexaWebSocket(
     // Bootstrap transcripts from REST API before connecting
     await bootstrapFromRest();
 
-    const config = await fetchConfig();
-    const wsUrl = buildWsUrl(config.wsUrl, config.authToken);
-    console.log("WebSocket: Connecting to", wsUrl.replace(/api_key=([^&]+)/, "api_key=***"));
+    const { wsUrl, authToken } = await fetchConfig();
+    console.log("WebSocket: Connecting to", wsUrl);
 
     try {
-      const ws = new WebSocket(wsUrl);
+      const ws = openLiveSocket(wsUrl, authToken);
       wsRef.current = ws;
 
       ws.onopen = () => {

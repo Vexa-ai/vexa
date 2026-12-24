@@ -1,10 +1,11 @@
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import tls from "node:tls";
 import { NextRequest } from "next/server";
+import { build } from "vite";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined, set: vi.fn() }) }));
@@ -233,6 +234,39 @@ describe("a relay with a login", () => {
     expect(seen.connections).toBe(1);
     expectNoPassword(seen);
   });
+});
+
+describe("a relay whose certificate comes from an authority of its own", () => {
+  /** Send a mail from a process of its own, which reads NODE_EXTRA_CA_CERTS when it starts. */
+  async function sendFromNewProcess(seen: Relay, env: Record<string, string>) {
+    await build({
+      configFile: false, logLevel: "silent", root: path.join(__dirname, ".."),
+      resolve: { alias: { "@": path.join(__dirname, "../src") } }, ssr: { noExternal: true },
+      build: { ssr: "src/lib/email.ts", outDir: dir, emptyOutDir: false, rollupOptions: { output: { entryFileNames: "email.mjs" } } },
+    });
+    const script = `const { sendEmail } = await import(${JSON.stringify(path.join(dir, "email.mjs"))});
+      await sendEmail(${JSON.stringify(mail)});`;
+    return new Promise<{ failed: boolean; said: string }>((resolve) =>
+      execFile(process.execPath, ["--input-type=module", "-e", script], {
+        env: {
+          PATH: process.env.PATH, NODE_ENV: "production", NEXTAUTH_URL: ADDRESS,
+          SMTP_HOST: "localhost", SMTP_PORT: String(seen.port), SMTP_USER: USER, SMTP_PASS: PASS, ...env,
+        },
+      }, (error, _out, said) => resolve({ failed: !!error, said })));
+  }
+
+  it("is trusted when NODE_EXTRA_CA_CERTS names it, and not without", async () => {
+    const seen = await relay({ startTls: true, login: true });
+
+    const refused = await sendFromNewProcess(seen, { NODE_EXTRA_CA_CERTS: "" });
+    expect(refused.failed).toBe(true);
+    expect(refused.said).toMatch(/certificate/i);
+    expectNoPassword(seen);
+
+    const sent = await sendFromNewProcess(seen, { NODE_EXTRA_CA_CERTS: path.join(dir, "cert.pem") });
+    expect(sent).toEqual({ failed: false, said: "" });
+    expect(seen.lines).toContainEqual({ text: `MAIL FROM:<${USER}>`, encrypted: true });
+  }, 60_000);
 });
 
 describe("a missing setting", () => {

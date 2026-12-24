@@ -115,7 +115,7 @@
       "properties": {
         "user_id": { "type": "integer", "description": "becomes gateway-identity.v1 `sub`" },
         "scopes": { "type": "array", "items": { "enum": ["bot", "tx", "browser", "legacy"] } },
-        "max_concurrent": { "type": "integer", "minimum": 0, "description": "max concurrent bots" },
+        "max_concurrent": { "type": ["integer", "null"], "minimum": 0, "description": "max concurrent bots; null means no cap" },
         "email": { "type": "string" },
         "is_admin": { "type": "boolean" },
         "webhook_url": { "type": "string" },

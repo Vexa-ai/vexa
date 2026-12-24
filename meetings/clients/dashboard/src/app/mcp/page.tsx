@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Copy, Check, Code, Settings } from "lucide-react";
+import { Copy, Check, Settings } from "lucide-react";
 import Image from "next/image";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,6 @@ export default function MCPPage() {
   const [config, setConfig] = useState<RuntimeConfig | null>(null);
   const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [mcpIconError, setMcpIconError] = useState(false);
 
   useEffect(() => {
     async function fetchConfig() {
@@ -154,24 +153,6 @@ export default function MCPPage() {
       description: "Save the downloaded mcp.json to ~/.vscode/mcp.json (or merge into existing file).",
       duration: 10000,
     });
-  };
-
-  const MCPIcon = () => {
-    if (mcpIconError) {
-      return <Code className="h-5 w-5" />;
-    }
-    return (
-      <div className="h-5 w-5 relative flex items-center justify-center">
-        <img
-          src="/icons/icons8-mcp-96 (1).png"
-          alt="MCP"
-          width={20}
-          height={20}
-          className="object-contain dark:invert"
-          onError={() => setMcpIconError(true)}
-        />
-      </div>
-    );
   };
 
   return (

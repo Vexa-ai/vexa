@@ -1,6 +1,6 @@
 """The bot-account live view refuses a key in the URL WHATEVER ELSE the request carries (fix #5).
 
-`/ws` takes `?api_key=` again for 0.12 clients until 0.13.6, and `ws_auth.ws_credential` reads the
+`/ws` takes `?api_key=` again for 0.12 clients, and `ws_auth.ws_credential` reads the
 header and the subprotocol first. The VNC relay must not inherit that: a request to
 `/bot-accounts/sessions/{id}/vnc?api_key=…` is refused with `api_key_query_removed` and close 4401,
 even when it also carries a valid key in the header or the subprotocol list, and nothing is opened

@@ -8,8 +8,8 @@ and fails on v0.13.4-rc.1 (negative control: `COMPOSE_NO_BUILD=1 IMAGE_TAG=v0.13
 refused both of the first two below.
 
   1. `/ws?api_key=<key>` (the hosted dashboard live view, ASWF DNA, clients built from the 0.12
-     docs) opens, answers a ping and subscribes to the caller's own meeting. Deprecated; 0.13.6
-     turns it off, announced in the release notes ahead.
+     docs) opens, answers a ping and subscribes to the caller's own meeting. Deprecated; a later
+     version turns it off, announced in the release notes ahead.
   2. A key minted with only `bot` (the webapp's key type) subscribes to its own meeting over `/ws`:
      one valid key sends bots and reads what it owns (one_key_scope, 30 Oct 2026).
   3. The boundary is ownership: that key gets nothing for another user's meeting.

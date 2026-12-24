@@ -149,7 +149,7 @@ first: most services name the settings to correct there. Change 5 says which do 
 
 - **To go back:** set `VEXA_DESKTOP_HOST=0.0.0.0`, or start the earlier version. For the debug port, only the earlier version.
 
-### 5. In five services, a setting that cannot be read stops the start
+### 5. In six services, a setting that cannot be read stops the start
 
 - **Who notices:** you, if a setting holds something that cannot be read, such as `BEAM_SIZE=five` or `STOP_RECONCILE_MAX_S=2m`. Until now
   the default was used, with a warning at most. An empty setting still means the default. This holds for the Meeting API, the admin
@@ -157,12 +157,18 @@ first: most services name the settings to correct there. Change 5 says which do 
   `meeting-api is misconfigured and refuses to boot — DB_POOL_SIZE must be a whole number.`
   A known value that an earlier release replaced by the default, and a name that looks misspelt, only write a warning.
 - **Not yet:** the MCP server and the credential broker stop for a required setting that is missing, and name it, but do not check whether a
-  number is a number. The MCP server with a wrong `PORT` stops without naming it. The dashboard does not check its settings at the start.
+  number is a number. The MCP server with a wrong `PORT` stops without naming it.
+- **The dashboard** stops when `VEXA_API_URL`, `VEXA_ADMIN_API_URL`, `VEXA_ADMIN_API_KEY` or `NEXTAUTH_SECRET` is missing, when `NEXTAUTH_SECRET`
+  or `JWT_SECRET` is shorter than 32 bytes, when `SMTP_PORT` is no port, and when a mail relay is named without what it needs: half a login, no
+  sender or no public address. Its log names each one. Compose, Helm and Lite set the first four themselves.
 - **Still replaced by the default:** some settings of the bots, also in the five services. `BOT_MAX_ACTIVE_MS` that is not a number means
-  four hours, `VEXA_MEET_RESPAWN_DELAYS_S` that cannot be read means `30,60`, and an unknown word in `VEXA_BOT_ADMISSION_MODE` means `off`,
-  with a warning. Check these yourself.
+  four hours, and `VEXA_MEET_RESPAWN_DELAYS_S` that cannot be read means `30,60`. Check these yourself.
+- **One of a few words:** `VEXA_BOT_ADMISSION_MODE` on the admin API is `off`, `shadow` or `on`. Any other word stops the start; it used to
+  mean `off`, with a warning.
 - **Yes or no:** a word that is neither, such as `WARMUP=enabled` in the transcription service or `RUNTIME_K8S_ADOPT_UNLABELLED=enabled` in
   the runtime, stops the start too. Write `true` or `false`.
+- **`VEXA_BOT_LIMITS` in any letter case:** `OFF` and `Off` now switch the bot limit off, as `off` does; they used to leave it on. Switched
+  off, it lifts the bot cap of pay-as-you-go accounts. If you wrote it in capitals and want the cap, take the setting out.
 - **Before you upgrade:** look for warnings in the services you run now, and correct what they name:
 
   ```bash
@@ -280,8 +286,8 @@ first: most services name the settings to correct there. Change 5 says which do 
 ### 11. Sign-in mail needs the site address
 
 - **Who notices:** you, if you set a mail relay and never told the dashboard its own public address. 0.14 asked for the address already, so
-  this concerns installations that come from an earlier version, or whose setting got lost on the way. Without it no sign-in mail goes out;
-  the sign-in page, the log and `/api/health` name the setting.
+  this concerns installations that come from an earlier version, or whose setting got lost on the way. Without it
+  the dashboard does not start, and its log names the setting.
 - **Before you upgrade:** set the address people open in the browser, such as `https://vexa.example.com`:
 
   | You run | Setting | If you leave it empty |
@@ -296,14 +302,15 @@ first: most services name the settings to correct there. Change 5 says which do 
 ### 12. Sign-in needs a signing secret of 32 bytes
 
 - **Who notices:** you, if you come from the earlier, optional dashboard and wrote a short `NEXTAUTH_SECRET` yourself. 0.14 asked for 32 bytes
-  already, and `make all`, Lite and Helm make a long one. With a shorter one there is no emailed link, no printed link and no admin page.
+  already, and `make all`, Lite and Helm make a long one. With a shorter one, or with a value that an earlier version published, the dashboard does not
+  start and its log says so.
 - **Before you upgrade:** `openssl rand -hex 32` makes one. Put it into `NEXTAUTH_SECRET`; whoever is signed in stays signed in.
 - **To go back:** nothing to undo.
 
 ## Other changes you may notice
 
-- **An emailed sign-in link** works as in 0.14: once, for 15 minutes, in the browser that asked for it, at most 5 per email address and 20 per
-  client in 15 minutes, with the same answer for every address. This is new for you if you come from the earlier, optional dashboard. If no
+- **An emailed sign-in link** works as in 0.14: once, for 15 minutes, in the browser that asked for it, with [a limit on how often one may be
+  asked for](/authentication#who-may-sign-in-to-the-dashboard), and with the same answer for every address. This is new for you if you come from the earlier, optional dashboard. If no
   mail arrives, the dashboard's log says why. A link mailed before the upgrade, or before going back, no longer works: ask for a new one.
 - **Google and Microsoft sign-in** ties an account to the provider's own id of the person at the first sign-in, as 0.14 did. Accounts tied
   under 0.14 go on. This is new for you if you come from the earlier, optional dashboard: a later sign-in with the same address and another
@@ -368,9 +375,10 @@ first: most services name the settings to correct there. Change 5 says which do 
   `streams` out, or send `["transcript"]`.
 - **A meter of your own** (service authority): the default has changed. While it cannot be reached, a bot already in its meeting now stays;
   it used to be stopped. The minutes that pass meanwhile are asked about once the meter answers, so they can be charged later. In
-  1.0.0 a bot may still be stopped when the meter recovers, if it answered later than `timeout_ms` for more than about
-  `response_max_age_seconds` (30 by default) or its answer was lost; from 1.0.1 it stays. To keep the old behaviour, add `"continuation_on_unavailable": "stop"` to `VEXA_SERVICE_AUTHORITY_CONFIG`. New bots are refused while it is down, as before.
+  0.15.0 a bot may still be stopped when the meter recovers, if it answered later than `timeout_ms` for more than about
+  `response_max_age_seconds` (30 by default) or its answer was lost; from 0.15.1 it stays. To keep the old behaviour, add `"continuation_on_unavailable": "stop"` to `VEXA_SERVICE_AUTHORITY_CONFIG`. New bots are refused while it is down, as before.
 - **Deleting an account** with `MEETING_API_URL` set answers `409` or `502` when its recordings could not be removed, and keeps the account.
+  Without `MEETING_API_URL` the recording files stay, and the `204` carries `X-Vexa-Recording-Files: kept`.
 
 ## Upgrading while bots run
 
@@ -658,7 +666,7 @@ docker volume rm vexa-v012_agent-workspaces      # cannot be undone
 | `TERMINAL_PORT` (Compose) | `DASHBOARD_PORT`, 13000 unless you set it |
 | `HOST_TERMINAL_PORT` (Lite) | `HOST_DASHBOARD_PORT`, 3001 unless you set it. Give it to the command, it is not read from `.env`: `make lite HOST_DASHBOARD_PORT=3999`. While the old one is still set, the start prints a warning |
 | `terminal.*` in the Helm values | `dashboard.*` |
-| `VEXA_MAIL_SMTP_HOST`, `_PORT`, `_FROM`, `_USER`, `_PASSWORD`, `_SECURE`, `GOOGLE_*`, `MICROSOFT_*` | Same names in `.env`; Compose hands them to the dashboard. For mail see [The mail relay](#the-mail-relay). `VEXA_MAIL_SMTP_TLS`, `_TLS_INSECURE` and `_CA_FILE` have no effect any more |
+| `VEXA_MAIL_SMTP_HOST`, `_PORT`, `_FROM`, `_USER`, `_PASSWORD`, `_SECURE`, `GOOGLE_*`, `MICROSOFT_*` | Same names in `.env`; Compose hands them to the dashboard. For mail see [The mail relay](#the-mail-relay). `VEXA_MAIL_SMTP_TLS` and `_TLS_INSECURE` have no effect any more, and `_CA_FILE` is now a path on the host |
 | `MINIO_HOST_PORT`, `MINIO_CONSOLE_HOST_PORT` (Compose) | `STORAGE_HOST_PORT`, 18900 unless you set it. There is no console |
 | `DASHBOARD_PORT` of the earlier, optional dashboard | Same name, now the port of the 0.15 dashboard. A line `DASHBOARD_PORT=13001` moves it to 13001 |
 | `DASHBOARD_ALLOW_REGISTRATIONS` | `ALLOW_REGISTRATIONS`, `false` unless you set it. The earlier dashboard let anyone register unless you said otherwise, so if you never set this, nobody new can sign up now: set `ALLOW_REGISTRATIONS=true` to keep it open |
@@ -687,9 +695,10 @@ What to check before you upgrade:
 
 | Setting | In 0.15 |
 |---|---|
-| `VEXA_MAIL_SMTP_FROM` | Set it if `VEXA_MAIL_SMTP_USER` is empty. The earlier default sender, `Vexa <no-reply@vexa.ai>`, is gone, because your relay has no right to send for that domain. Without `_FROM` the sender is `_USER`; without either no mail is sent |
-| `VEXA_MAIL_SMTP_USER`, `_PASSWORD` | Both, or neither. With only one the earlier version sent without a login; 0.15 sends nothing |
+| `VEXA_MAIL_SMTP_FROM` | Set it if `VEXA_MAIL_SMTP_USER` is empty. The earlier default sender, `Vexa <no-reply@vexa.ai>`, is gone, because your relay has no right to send for that domain. Without `_FROM` the sender is `_USER`; without either the dashboard does not start |
+| `VEXA_MAIL_SMTP_USER`, `_PASSWORD` | Both, or neither. With only one the earlier version sent without a login; now the dashboard does not start and names the other |
 | `VEXA_MAIL_SMTP_PORT` | Empty, it is 587 with a login and 25 without; it was 25. Write `25` if your relay takes a login there. A port in your `.env` stays as it is |
+| `VEXA_MAIL_SMTP_CA_FILE` | Set it if the relay's certificate comes from an authority of your own: the certificate is always checked. On Compose it is the absolute path, on the host, of a PEM file with that authority; it was a path in the container. Lite and Helm take the file [another way](#a-relay-with-a-certificate-authority-of-your-own) |
 | `VEXA_MAIL_SMTP_PASSWORD_REF` | No effect. The dashboard does not ask the credential broker for the password: write it into `VEXA_MAIL_SMTP_PASSWORD` |
 | `VEXA_MAIL_RELAY`, `VEXA_MAIL_CAPTURE_SMTP` | No effect. With `capture`, mail went to a test mailbox; now it goes to `VEXA_MAIL_SMTP_HOST`. To keep a test mailbox, name it there |
 | `VEXA_MAIL_RECIPIENT_ALLOW` | No effect: a sign-in link goes to every address that may sign in. Limit those with [`VEXA_SIGNIN_ALLOW`](/authentication#who-may-sign-in-to-the-dashboard) |
@@ -698,6 +707,19 @@ What to check before you upgrade:
 As before, a login is sent only over TLS, and a relay that offers none is refused. When a setting is missing, the dashboard's log and
 `/api/health` name it, with what it is called on Compose, Lite and Helm. The relay is not enough by itself:
 [sign-in mail needs the site address](#11-sign-in-mail-needs-the-site-address).
+
+#### A relay with a certificate authority of your own
+
+A relay whose certificate no public authority signed is refused, and the dashboard's log says `self-signed certificate` or `unable to
+verify the first certificate`. Give the dashboard the authority's certificate, as a PEM file:
+
+- **Compose**: `VEXA_MAIL_SMTP_CA_FILE=/etc/ssl/our-ca.pem` in `.env`, the path on the host. Then `make up`.
+- **Helm**: `global.extraCA.configMap` or `global.extraCA.secret`. Every Vexa Pod then trusts it.
+- **Lite**: copy the file into the state volume with `docker cp our-ca.pem vexa-lite:/var/lib/vexa/state/our-ca.pem` (`vexa-lite` is the
+  container's name), write `NODE_EXTRA_CA_CERTS=/var/lib/vexa/state/our-ca.pem` into `.env`, and run `make lite`. Every Node.js process in
+  the container then trusts it.
+
+The dashboard reads it once, when it starts. No setting turns the check of the certificate off.
 
 ### Settings that have no effect any more
 
@@ -708,7 +730,7 @@ As before, a login is sent only over TLS, and a relay that offers none is refuse
 `VEXA_MEETING_API_URL`, `VEXA_MEETING_MODEL`, `VEXA_ADMIN_API_TOKEN`, `VEXA_BEHAVIOR_DIR`, `VEXA_BUILD_SHA`, `VEXA_CODEX_MODEL`,
 `VEXA_GRAPH_*`, `VEXA_MAILPIT_*`, `VEXA_NOTIFY_CHANNEL`, `VEXA_TIMELINE_SCAN_ROWS`, `VEXA_UI_URL`, `VEXA_GLOBAL_SYSTEM_WORKSPACE_*`. On Lite also
 `HOST_AGENT_PORT`.
-`VEXA_MAIL_*` and `VEXA_FLOWS_*` have none either, but for the six of [the mail relay](#the-mail-relay) and the three of a
+`VEXA_MAIL_*` and `VEXA_FLOWS_*` have none either, but for the seven of [the mail relay](#the-mail-relay) and the three of a
 [flows engine of your own](#keep-a-flows-engine-you-already-run). `VEXA_CONNECTIONS_*` stay, but for
 `VEXA_CONNECTIONS_PUBLIC_ORIGIN`: the credential broker reads them.
 

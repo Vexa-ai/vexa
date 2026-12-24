@@ -16,6 +16,8 @@ logger = logging.getLogger("admin_api")
 
 #: meeting-api's address (config.v1 capability ``meeting_data_erase``).
 MEETING_API_URL_ENV = "MEETING_API_URL"
+#: The header field an account delete answers with when the recording files stay. A 204 has no body to say it in.
+FILES_KEPT = {"X-Vexa-Recording-Files": "kept"}
 #: An account with many recordings takes a while; meetings already erased are skipped, so a retry goes on.
 ERASE_TIMEOUT_S = 120.0
 
@@ -31,17 +33,17 @@ def _why(answer) -> str:
     return detail if isinstance(detail, str) and detail else "meeting-api refused; try again"
 
 
-async def erase_meetings(user_id: int, *, transport=None) -> None:
-    """Return once meeting-api has confirmed the erasure; otherwise raise, and the caller deletes nothing.
+async def erase_meetings(user_id: int, *, transport=None) -> bool:
+    """True once meeting-api has confirmed the erasure; otherwise raise, and the caller deletes nothing.
     It can take minutes, so the caller holds no open transaction.
 
     409 with meeting-api's reason (a bot still in a meeting, or a meeting added meanwhile), 502 for every other failure. Without
-    ``MEETING_API_URL`` nothing is asked: the files stay in the object store, and the log says so."""
+    ``MEETING_API_URL`` nothing is asked and the answer is False: the files stay in the object store."""
     base = (os.environ.get(MEETING_API_URL_ENV) or "").strip().rstrip("/")
     if not base:
         logger.warning("account delete: %s is not set, so the recording files of user %s stay in the "
                        "object store", MEETING_API_URL_ENV, user_id)
-        return
+        return False
     import httpx  # noqa: PLC0415
 
     try:
@@ -54,3 +56,4 @@ async def erase_meetings(user_id: int, *, transport=None) -> None:
         raise HTTPException(status.HTTP_409_CONFLICT, detail=f"the account was not deleted: {_why(r)}")
     if r.status_code != status.HTTP_200_OK:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail=NOT_CONFIRMED)
+    return True

@@ -50,7 +50,7 @@ curl "$API_BASE/auth/me" -H "X-API-Key: $API_KEY"
 | `user_id` | The account this key resolves to. |
 | `email` | The account's email address. |
 | `scopes` | The scopes carried by *this key*, not by the account. |
-| `max_concurrent` | How many bots this account may run at once. Changing it is an [admin operation](#account-limits-admin-tier). |
+| `max_concurrent` | How many bots this account may run at once; `null` means no cap. Changing it is an [admin operation](#account-limits-admin-tier). |
 
 This is the cheapest way to check that a key is live and which scopes it holds. A key with only the
 `browser` scope can call this route and nothing else.

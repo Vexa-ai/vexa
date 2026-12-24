@@ -50,9 +50,16 @@ def test_request_bounds():
             bl.RaiseRequest(**{**ok, **bad})
 
 
-def test_without_raise_keeps_every_other_key():
-    data = {"x": 1, "bot_limits": {"raise": {"max": 9}, "other": 2}}
-    assert bl.without_raise(data) == {"x": 1, "bot_limits": {"other": 2}}
+def test_an_ended_raise_stays_on_the_account_with_who_ended_it_and_lifts_nothing():
+    held = _data(12, "2026-12-19T00:00:00Z")["bot_limits"]["raise"]
+    data = {"x": 1, "bot_limits": {"raise": held, "other": 2}}
+    ended = bl.without_raise(data, bl.ClearRequest(set_by="ops", reason="load is over"), NOW)
+    last = {**held, "cleared_at": "2026-12-18T12:00:00Z", "cleared_by": "ops", "clear_reason": "load is over"}
+    assert ended == {"x": 1, "bot_limits": {"other": 2, "last_raise": last}}
+    assert bl.effective_cap(5, ended, NOW) == 5
+    assert bl.without_raise(ended, now=NOW) == ended                        # nothing held: the record stays
+    unnamed = bl.without_raise(data, now=NOW)["bot_limits"]["last_raise"]   # a caller that says neither
+    assert unnamed["cleared_by"] is None and unnamed["clear_reason"] is None
     assert bl.without_raise({"x": 1, "bot_limits": {"raise": {}}}) == {"x": 1}
 
 
@@ -81,6 +88,66 @@ def test_raise_lifts_the_cap_and_clear_ends_it(client):
     assert _caps(client, uid) == (own + 4, own + 4)
     assert client.delete(f"/admin/users/{uid}/bot-limits/raise", headers=_admin()).status_code == 200
     assert _caps(client, uid) == (own, own)
+
+
+@pytest.fixture()
+def cleared(monkeypatch):
+    """Ends a raise through the route, on a scripted session: what it answered, stored and logged."""
+    from types import SimpleNamespace
+
+    from fastapi.testclient import TestClient
+    from sqlalchemy.orm import attributes
+
+    from vexa_identity.app import create_app
+    from vexa_identity.db import get_db
+    from vexa_identity.schema.models import User
+
+    monkeypatch.setenv("ADMIN_API_TOKEN", "an-admin-token")
+    monkeypatch.setattr(attributes, "flag_modified", lambda *_: None)
+    user = User(id=7, email="p@example.com", max_concurrent_bots=5, created_at=NOW,
+                data=_data(12, _iso(7)))
+
+    class Session:
+        async def execute(self, _statement):
+            return SimpleNamespace(scalar_one_or_none=lambda: user)
+
+        async def commit(self):
+            pass
+
+        async def refresh(self, _row):
+            pass
+
+    async def session():
+        yield Session()
+
+    app = create_app()
+    app.dependency_overrides[get_db] = session
+
+    def call(**kwargs):
+        answer = TestClient(app).request("DELETE", "/admin/users/7/bot-limits/raise",
+                                         headers={"X-Admin-API-Key": "an-admin-token"}, **kwargs)
+        return answer, user.data["bot_limits"]
+
+    return call
+
+
+def test_clearing_a_raise_logs_who_and_why(cleared, caplog):
+    with caplog.at_level("INFO", logger="admin_api"):
+        answer, limits = cleared(json={"set_by": "ops", "reason": "load is over"})
+    assert answer.status_code == 200, answer.text
+    assert "raise" not in limits and limits["last_raise"]["cleared_by"] == "ops"
+    assert "user=7" in caplog.text and "'ops'" in caplog.text and "'load is over'" in caplog.text
+
+
+def test_clearing_a_raise_without_a_body_still_works(cleared):
+    answer, limits = cleared()
+    assert answer.status_code == 200, answer.text
+    assert "raise" not in limits and limits["last_raise"]["max"] == 12
+
+
+def test_clearing_a_raise_takes_no_unknown_field(cleared):
+    answer, limits = cleared(json={"set_by": "ops", "why": "x"})
+    assert answer.status_code == 422 and "raise" in limits
 
 
 @requires_docker

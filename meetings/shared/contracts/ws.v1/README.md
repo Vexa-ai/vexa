@@ -13,7 +13,7 @@ SDKs, and any client build against.
   `new WebSocket(url, ["vexa.v1", "vexa.key.<token>"])`; the server answers `vexa.v1`. The key then
   rides in `Sec-WebSocket-Protocol`, never in the URL. The `?api_key=<token>` query is
   **deprecated**: still accepted, taken after the header and the subprotocol, logged as
-  `ws_query_key_deprecated` (never the key), and removed in 0.13.6, after which it is refused with
+  `ws_query_key_deprecated` (never the key), and removed in a later version, after which it is refused with
   `{type:"error", error:"api_key_query_removed", changed_in, do_instead, docs}` and close `4401`.
   Missing key → `{type:"error", error:"missing_api_key"}` then close `4401`; a key that
   resolves to nobody → `invalid_api_key`, close `4401`; the key cannot be resolved now →
@@ -76,7 +76,7 @@ on its own pull request, read by a person; a breaking change opens `ws.v2`, leav
 **Re-sealed in place in 0.13.4.** There is one socket protocol, so `ws.v1` changed in place instead
 of a second protocol opening beside it. 0.13.4 adds the `vexa.key.<key>` subprotocol, and the `api_key_query_removed` code and the
 `changed_in` / `do_instead` / `docs` fields on `Error`. It keeps the URL key 0.12 clients rely on as
-deprecated, so no client already deployed breaks; 0.13.6 turns it off.
+deprecated, so no client already deployed breaks; a later version turns it off.
 See [What changed in 0.13.4: auth](https://docs.vexa.ai/changes-0-13-4-auth).
 
 **Re-sealed in place in 0.15.** The transcript signals went with the service that wrote them: `MeetingSignals` and the

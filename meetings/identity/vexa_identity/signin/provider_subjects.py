@@ -1,7 +1,7 @@
 """provider_subjects.py — an account is bound to the OAuth identity that first signed in to it.
 
 Accounts here are keyed by email. An OAuth sign-in may use the provider's email only when the
-provider verified it (the terminal's ``providerIdentity.ts``), but inside one Microsoft tenant the
+provider verified it (the dashboard's ``src/lib/oauth-email.ts``), but inside one Microsoft tenant the
 tenant's administrator decides what ``email`` says for any of its users, and Google's ``sub`` is the
 only stable thing about a Google account. So the first OAuth sign-in to an account records the
 provider's stable subject on it, and every later one through that provider must carry the same:
@@ -29,7 +29,7 @@ from typing import Literal
 DATA_KEY = "provider_subjects"
 
 _GUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
-#: The subjects the terminal's providerIdentity.ts produces, and nothing else.
+#: The subjects a sign-in client produces (the dashboard's ``src/lib/provider-subject.ts``), and nothing else.
 SUBJECT_RE = re.compile(rf"^(?:google:[A-Za-z0-9._-]{{1,255}}|microsoft:{_GUID}:{_GUID}|oidc:[0-9a-f]{{64}})$")
 
 
@@ -44,7 +44,7 @@ def provider_of(subject: str) -> str:
 def bind(data: dict, subject: str) -> tuple[dict, Literal["first", "same"]]:
     """The user's ``data`` with ``subject`` bound, and whether this was the first binding for its
     provider. Raises :class:`Mismatch` when that provider is bound to another subject, and
-    ``ValueError`` for a subject that is not one the terminal produces."""
+    ``ValueError`` for a subject that is not one of these."""
     if not isinstance(subject, str) or not SUBJECT_RE.match(subject):
         raise ValueError("not a provider subject")
     current = data.get(DATA_KEY) if isinstance(data.get(DATA_KEY), dict) else {}

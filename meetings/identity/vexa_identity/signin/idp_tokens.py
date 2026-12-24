@@ -103,8 +103,8 @@ def connect_client_ids() -> list:
 
 
 def bound_subject(provider: str, claims: dict) -> str:
-    """The binding subject this verified token stands for — the shape the terminal's
-    ``providerIdentity.ts`` records in ``provider_subjects``."""
+    """The binding subject this verified token stands for — the shape
+    ``provider_subjects.py`` keeps in ``provider_subjects``."""
     sub = str(claims.get("sub") or "")
     if provider == "google":
         return f"google:{sub}"
