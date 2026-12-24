@@ -4,7 +4,8 @@ Three kinds of setting: one that must be set, or the service refuses to start wi
 every missing key; one with a default; and one that belongs to a capability, which is configured, not
 configured or misconfigured, and the service runs either way. A placeholder once shipped in an example
 file refuses the start like a missing key, and so does a set value that its declared `type`, `minimum`,
-`maximum` or the service's list of words for it does not allow. The message names every mistake at once and quotes no value. An empty value is unset.
+`maximum` or the service's list of words for it does not allow. The message names every mistake at once
+and quotes no value. An empty value is unset.
 
 The settings are read at each call, never kept from the start.
 """

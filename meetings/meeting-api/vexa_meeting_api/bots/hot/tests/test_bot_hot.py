@@ -142,7 +142,7 @@ def test_a_value_out_of_bounds_is_dropped_and_named(table, bad):
 def test_two_values_in_the_wrong_order_are_refused_and_not_reported_as_run(group, wrong, right):
     """The bot runs its image's values in place of such a pair."""
     def rollout_with(values):
-        return {"schema": "bot-hot.v1", "rev": 1, "default": {"settings": {group: values}}, "variants": [], "artifacts": {}}
+        return doc(default={"join": "image", "capture": "image", "settings": {group: values}})
     with pytest.raises(ValueError, match="above"):
         usable(rollout_with(wrong))
     usable(rollout_with(right))
