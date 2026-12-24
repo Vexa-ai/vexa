@@ -71,8 +71,9 @@ Pass `automatic_leave` on `POST /bots` (all values in milliseconds):
 | `max_time_left_alone` | how long it tolerates silence before leaving → `left_alone` |
 | `max_bot_time` | how long it stays in the meeting at most, up to the deployment's `BOT_MAX_ACTIVE_MS` (4 hours by default) → `max_bot_time_exceeded` |
 
-A longer `max_bot_time` is accepted and held to the deployment's: `data.max_bot_time` in the answer is the value that
-applies. It is never less than the bot's other timeouts plus a minute.
+A time longer than the deployment's longest is refused with `422`, and the answer names the limit. So is a `max_bot_time`
+under `60000`, one minute: it is usually a time in seconds. `data.max_bot_time` in the answer is the value that applies.
+It is never less than the bot's other timeouts plus a minute.
 
 Only the [Discord bot](/how-to/discord) obeys `no_one_joined_timeout`. On the other platforms a meeting nobody joins
 ends by the silence window above, on Zoom, Teams and Jitsi after 15 minutes (`BOT_NEVER_HEARD_WINDOW_MS`).

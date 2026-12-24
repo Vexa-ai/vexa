@@ -27,6 +27,7 @@ import jsonschema
 from referencing import Registry, Resource
 
 from vexa_meeting_api.doors.inbound.meeting_token import mint_meeting_token  # noqa: F401 — re-exported for the spawn flow
+from vexa_meeting_api.machinery.infra.declared_settings import settings
 
 # ── sealed-schema loaders (the seam, P8 — by path, not import) ──────────────────────────────────
 
@@ -286,14 +287,8 @@ START_ROOM_MS = 15 * 60 * 1000
 
 
 def deployment_max_active_ms() -> int:
-    """The operator's ``BOT_MAX_ACTIVE_MS``, read as the bot reads it: anything but a number above zero
-    gives the four-hour default."""
-    raw = (os.getenv(MAX_ACTIVE_ENV) or "").strip()
-    try:
-        asked = float(raw) if "_" not in raw else 0
-    except ValueError:
-        return DEFAULT_MAX_ACTIVE_MS
-    return max(1, int(asked)) if math.isfinite(asked) and asked > 0 else DEFAULT_MAX_ACTIVE_MS
+    """The operator's ``BOT_MAX_ACTIVE_MS``; four hours when it is unset. The start refuses what is no such time."""
+    return int(settings.number(MAX_ACTIVE_ENV, DEFAULT_MAX_ACTIVE_MS))
 
 
 def max_bot_time_ms(automatic_leave: Optional[dict], hot_ms: Optional[int] = None) -> Optional[int]:
@@ -312,13 +307,12 @@ def max_active_env(automatic_leave: Optional[dict], hot_ms: Optional[int] = None
 
 
 def token_seconds(automatic_leave: Optional[dict], hot_ms: Optional[int], configured: int) -> int:
-    """How long the MeetingToken of a launch lives. ``configured`` is the deployment's; with a hot longest
-    active time, no less than the bot can run: its start, the waiting room, the time in the meeting (raised as
-    the bot raises it, a minute past its longest leave timer) and its process deadline."""
-    if hot_ms is None:
-        return configured
+    """How long the MeetingToken of a launch lives: ``configured``, the deployment's, and no less than the bot can
+    run: its start, the waiting room, the time in the meeting (raised as the bot raises it, a minute past its
+    longest leave timer) and its process deadline. ``hot_ms`` is the launch's hot longest active time."""
     leave = {k: v for k, v in (automatic_leave or {}).items() if k != MAX_BOT_TIME}
-    active = max(max_bot_time_ms(automatic_leave, hot_ms) or hot_ms, max(leave.values(), default=0) + 60_000)
+    active = max(max_bot_time_ms(automatic_leave, hot_ms) or hot_ms or deployment_max_active_ms(),
+                 max(leave.values(), default=0) + 60_000)
     run_ms = START_ROOM_MS + leave.get("waitingRoomTimeout", 0) + active + PROCESS_DEADLINE_MARGIN_MS
     return max(configured, math.ceil(run_ms / 1000))
 

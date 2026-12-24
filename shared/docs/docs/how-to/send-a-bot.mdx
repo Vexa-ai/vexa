@@ -265,7 +265,9 @@ On Google Meet and Jitsi (the platforms whose bot can write in the meeting chat)
   stop from the room from one of your own.
 - The bot's own lines never count: the chat readers skip what the bot wrote.
 - On a server that runs signed-in bots on an image of their own (`VEXA_SIGNED_IN_BOT_PROFILE`), a request for a
-  signed-in bot that names either field is a `422`: that image cannot carry them out.
+  signed-in bot that names either field is a `422`: that image cannot carry them out. A bot that turns out to be
+  signed in later (from the queue, or after Google Meet refused the guest) joins without them, and
+  `data.chat_unavailable` on the meeting names what was asked for and not done, so you can tell the room yourself.
 - A malformed value is a `422`, and so is either field on a platform other than Google Meet and Jitsi. Leave both
   out and nothing changes.
 
@@ -303,6 +305,7 @@ silence window will also be left; increase the window when silent attendance is 
 change the deployment fallback with `BOT_ALONE_SILENCE_WINDOW_MS`, and the 15 minutes with
 `BOT_NEVER_HEARD_WINDOW_MS`; an explicit per-meeting value wins over both. They can
 change the four-hour cap with `BOT_MAX_ACTIVE_MS`; `automatic_leave.max_bot_time` shortens it for one meeting.
+A time in `automatic_leave` above that cap is refused with `422`.
 
 ## Next
 

@@ -130,6 +130,10 @@ def resolve_voice_agent_enabled(value: Optional[object]) -> bool:
     raise HTTPException(status_code=422, detail="voice_agent_enabled must be true or false")
 
 
+#: The least ``max_bot_time``: a smaller one is a length of time given in seconds.
+SHORTEST_BOT_TIME_MS = 60_000
+
+
 def resolve_automatic_leave(value: Optional[object]) -> dict:
     """The leave timers in the names the bot reads. The lobby wait defaults to ``lobby_budget_ms()``; a
     timer the caller did not set is left out, so the bot's own default applies."""
@@ -161,6 +165,9 @@ def resolve_automatic_leave(value: Optional[object]) -> dict:
     if everyone_left is not None:
         resolved["everyoneLeftTimeout"] = everyone_left
     max_bot_time = timeout("max_bot_time")
+    if max_bot_time is not None and max_bot_time < SHORTEST_BOT_TIME_MS:
+        raise HTTPException(status_code=422, detail="automatic_leave.max_bot_time is in milliseconds and must be "
+                                                    f"{SHORTEST_BOT_TIME_MS} (one minute) or more")
     if max_bot_time is not None:
         resolved[MAX_BOT_TIME] = max_bot_time      # not in invocation.v1: the bot reads it as BOT_MAX_ACTIVE_MS
     return resolved

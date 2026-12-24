@@ -108,6 +108,16 @@ def test_a_guest_keeps_both():
     assert profile == "meeting-bot" and _has_chat(invocation) == (True, True)
 
 
+async def test_a_later_bot_that_can_use_the_chat_clears_the_note():
+    repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
+    ask = dict(user_id=USER, platform="google_meet", native_meeting_id="abc-defg-hij", **CHAT, **KW)
+    m = await request_bot(repo, runtime, for_plan=True, bot_account=ACCOUNT, **ask)
+    assert m["data"]["chat_unavailable"] == list(CHAT)
+    repo.set_status(m["id"], "completed")
+    again = await request_bot(repo, runtime, continue_meeting=True, **ask)
+    assert again["id"] == m["id"] and not again["data"].get("chat_unavailable")
+
+
 def test_a_signed_in_bot_without_them_starts_as_before():
     repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
     assert _post(repo, runtime, ACCOUNT).status_code == 201
@@ -159,6 +169,7 @@ async def test_a_queued_guest_that_became_signed_in_starts_without_them(monkeypa
     profile, invocation = _started(runtime)
     assert repo._meetings[queued["id"]]["status"] == "requested"
     assert profile == PROFILE and _has_chat(invocation) == (False, False)
+    assert repo._meetings[queued["id"]]["data"]["chat_unavailable"] == list(CHAT)
     assert _dropped(capsys) == ["warning"]
 
 
@@ -168,6 +179,7 @@ async def test_a_calendars_start_goes_on_without_them(monkeypatch, capsys):
     m = await request_bot(repo, runtime, user_id=USER, platform="google_meet",
                           native_meeting_id="abc-defg-hij", for_plan=True, **CHAT, **KW)
     profile, invocation = _started(runtime)
+    assert m["data"]["chat_unavailable"] == list(CHAT), "the meeting says what its bot could not do"
     assert m["status"] == "requested" and profile == PROFILE and _has_chat(invocation) == (False, False)
     assert _dropped(capsys) == ["warning"]
 
@@ -189,6 +201,7 @@ async def test_a_respawn_drops_them_only_when_it_joins_signed_in(capsys, account
     assert await respawn_due(repo, runtime, now=now + timedelta(seconds=1), resolve_account=resolve, **KW) == 1
     got, invocation = _started(runtime)
     assert len(runtime.specs) == 2 and got == profile and _has_chat(invocation) == (has, has)
+    assert row["data"].get("chat_unavailable") == (None if has else list(CHAT))
     assert _dropped(capsys) == ([] if has else ["warning"])
     kept = row["data"][decision.KEY]["spawn"]
     assert {k: kept[k] for k in CHAT} == CHAT, "a later guest attempt still tells the room"
