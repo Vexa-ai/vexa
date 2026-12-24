@@ -398,6 +398,13 @@ function gateContractVersion() {
   return true;
 }
 
+// A skipped test is green without having run, so the skips are counted aloud, with pytest's own reasons.
+function pytestSkips(out) {
+  const reasons = new Map();
+  for (const [, n, reason] of out.matchAll(/^SKIPPED \[(\d+)\] (?:\S+?:(?:\d+:)? )?(.*)$/gm)) reasons.set(reason, (reasons.get(reason) || 0) + Number(n));
+  return { count: [...reasons.values()].reduce((a, b) => a + b, 0), reasons };
+}
+
 // gate:python — pytest in every Python package (a dir with pyproject.toml + tests/)
 //
 // `catch (e) { return fail(...) }` used to sit INSIDE this loop, so the first red package
@@ -410,15 +417,20 @@ function gatePython() {
   const pkgs = walkDirs().filter((d) => existsSync(join(d, "pyproject.toml")) && existsSync(join(d, "tests")));
   if (!pkgs.length) { console.log("  ✓ gate:python — no Python packages yet (green-on-empty)"); return true; }
   const failures = [];
+  let skipped = 0;
   for (const d of pkgs) {
     // A service's `production` group holds its database and storage clients. Without it the tests that import
     // them stop at collection, or skip and are never run here.
     const group = /^production = /m.test(readFileSync(join(d, "pyproject.toml"), "utf8")) ? "--group production " : "";
-    try { execSync(`uv run ${group}pytest -q`, { cwd: d, stdio: "pipe" }); }
+    try {
+      const skips = pytestSkips(execSync(`uv run ${group}pytest -q -rs`, { cwd: d, stdio: "pipe", maxBuffer: 64 * 1024 * 1024 }).toString());
+      if (skips.count) console.log([`  ⚠ ${rel(d)}: ${skips.count} test(s) skipped`, ...[...skips.reasons].map(([why, n]) => `      ${n} × ${why}`)].join("\n"));
+      skipped += skips.count;
+    }
     catch (e) { failures.push(`pytest ${rel(d)}:\n${errText(e)}`); }
   }
   if (failures.length) return fail([`${failures.length}/${pkgs.length} package(s) failed pytest:`, ...failures]);
-  console.log(`  ✓ gate:python — ${pkgs.length} package(s) · pytest green`);
+  console.log(`  ✓ gate:python — ${pkgs.length} package(s) · pytest green${skipped ? `, ${skipped} test(s) skipped` : ""}`);
   return true;
 }
 

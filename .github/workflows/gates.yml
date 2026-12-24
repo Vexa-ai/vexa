@@ -118,7 +118,20 @@ jobs:
       # the runtime docker-backend lifecycle test creates containers via the docker socket API,
       # which (unlike `docker run`) does NOT implicit-pull — pre-pull its fixture image
       - run: docker pull alpine
+      # The runner image holds PostgreSQL's server programs off the PATH. The Meeting API's database tests need
+      # two empty databases; without them they skip.
+      - name: an empty PostgreSQL for the Meeting API's database tests
+        run: |
+          bin=$(ls -d /usr/lib/postgresql/*/bin | tail -1)
+          data="$RUNNER_TEMP/postgres"
+          "$bin/initdb" -D "$data" -U postgres --auth=trust -E UTF8 --locale=C.UTF-8
+          "$bin/pg_ctl" -D "$data" -l "$RUNNER_TEMP/postgres.log" -w \
+            -o "-c listen_addresses=127.0.0.1 -c port=55432 -c unix_socket_directories=''" start
+          for name in meetings_a meetings_b; do "$bin/createdb" -h 127.0.0.1 -p 55432 -U postgres "$name"; done
       - run: pnpm gate:python
+        env:
+          MEETING_API_TEST_DATABASE_URL: postgresql+asyncpg://postgres@127.0.0.1:55432/meetings_a
+          MEETING_API_TEST_DATABASE_URL_B: postgresql+asyncpg://postgres@127.0.0.1:55432/meetings_b
       - run: node shared/checks/gates.mjs brain-packages
       # the runner image holds PostgreSQL's server programs off the PATH; without them the gate would skip
       - run: PG_BIN=$(ls -d /usr/lib/postgresql/*/bin | tail -1) node shared/checks/gates.mjs brain-install
