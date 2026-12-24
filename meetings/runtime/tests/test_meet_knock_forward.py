@@ -1,6 +1,6 @@
-"""The Google Meet join settings reach every meeting bot from the runtime environment (2 Nov 2026).
+"""The Google Meet join settings reach every meeting bot from the runtime environment.
 
-Meet refuses a share of anonymous knocks at random, so how many knocks a bot takes, the extra wait
+Meet refuses some anonymous knocks at random, so how many knocks a bot takes, the extra wait
 between them and the guest-state wipe are deployment settings: set on the runtime (chart
 `vexa.runtime.extraEnv`), forwarded into each new meeting-bot Pod, read by the bot at join time. A
 change needs no new image; it applies to bots spawned after the runtime restarts with it.

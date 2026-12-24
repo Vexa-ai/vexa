@@ -1,4 +1,4 @@
-"""shared/stand/fixtures/dev-stand/seed.py <seed.json> · what is NOT yet a seed file (20 Nov 2026, after seeds became code).
+"""shared/stand/fixtures/dev-stand/seed.py <seed.json> · what is NOT yet a seed file.
 
 Everything the operator lands (global and its declarations, the operator's group, Starter and Operator tools, the declared
 tools, sidebar entries, the sidebar, the template index, the real templates, the stand-ins, the kit, the panel frame and the
@@ -9,8 +9,8 @@ node with the id the stand-in identity gives them; so does the broker's identity
 (setup, operator_group, global, declarations, template_index, frame, tools), from the loader's deterministic ids.
 Order on a fresh stand: $PKG_SEED/load.py --out results/seed.json, then this.
 
-Then the packages that declare what brain-api serves, installed as production installs them (schema step 54): since core 7.6
-(9 Dec 2026) the server reads /panel from the declarations landed on "all" (web.shell, core_declarations()) alone, so
+Then the packages that declare what brain-api serves, installed as a deployment installs them (schema step 54): since core 7.6
+the server reads /panel from the declarations landed on "all" (web.shell, core_declarations()) alone, so
 a stand seeded by the loader alone answers 404 on every /panel path (the loader no longer seeds the old shell:paths copy). Base and the
 Shell ($PKG_PACKAGES/0_base, 1_shell) go in through pkg.hot.everything (pkg install --all), the same compile, plan, batch and landing as `python3 -m pkg
 install`, as the operator; the Shell's install lands web.shell. A second run plans nothing and writes nothing.

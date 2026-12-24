@@ -5,9 +5,3 @@
 - **The bot-account sign-in browser stays on the platform's sign-in hosts.** A navigation anywhere
   else, including an internal service, `file://` or `chrome://`, is refused. A company identity
   provider can be added with `VEXA_BOT_SIGNIN_EXTRA_HOSTS`. See [Bot accounts](/minutes/bot-accounts).
-- **Analytics never receives a query string.** GA's `page_location` and `page_referrer` carry the
-  origin and path only, so a `/join?i=` invite never reaches it.
-- **Helm: agent-api and the CRM start on a default install.** The agent-api session-schema
-  initContainer and Job, the workspaces S3 migration Job and the CRM images fall back to
-  `v<appVersion>`, like every other image. The `crm-schema` Job is a release resource, so it runs on
-  `helm install`.
