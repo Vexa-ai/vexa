@@ -224,8 +224,8 @@ Companion** on the axes they structurally can't move:
 
 What that means in practice:
 
-- **No meeting data goes to us** — your infrastructure, your transcription service. Small calls still go out, such as these two: the dashboard asks blog.vexa.ai for news, and sign-in looks up
-  a photo at Gravatar (`VEXA_PERSON_GRAVATAR=false` stops it).
+- **No meeting data goes to us** — your infrastructure, your transcription service. Small calls still go out, such as this one: sign-in
+  looks up a photo at Gravatar (`VEXA_PERSON_GRAVATAR=false` stops it).
 - **Adaptive** — your engineers implement requirements directly: domain vocabulary, underserved
   languages, custom workflows. No vendor feature queue.
 - **Owned, not rented** — deploy once, extend without asking permission. No per-seat tax.

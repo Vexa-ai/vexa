@@ -4,6 +4,7 @@
 import { useState, useEffect } from "react";
 import { Bell, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useRuntimeConfig } from "@/hooks/use-runtime-config";
 
 interface Notification {
   id: string;
@@ -52,11 +53,14 @@ const typeConfig = {
   },
 } as const;
 
+/** News about the hosted service, from its blog. The browser of an installation of your own asks nobody for it. */
 export function NotificationBanner() {
+  const hosted = useRuntimeConfig().config?.hostedMode === true;
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [dismissed, setDismissed] = useState<string[]>([]);
 
   useEffect(() => {
+    if (!hosted) return;
     setDismissed(getDismissedIds());
 
     async function fetchNotifications() {
@@ -78,7 +82,7 @@ export function NotificationBanner() {
       }
     }
     fetchNotifications();
-  }, []);
+  }, [hosted]);
 
   function dismiss(id: string) {
     const updated = [...dismissed, id];
