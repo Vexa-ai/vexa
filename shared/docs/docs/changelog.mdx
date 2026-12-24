@@ -382,7 +382,7 @@ published; what is left of them is listed here.
 - **Meeting bots no longer lose speech when the transcription backend is slow.** On Google Meet
   and Zoom, a bot used to transcribe only part of a meeting when the STT took longer than a few
   seconds to answer: turns closed while a request was in flight, and audio that arrived across an
-  input gap, were thrown away. Buffered audio is now always transcribed, however long the STT takes.
+  input gap, were thrown away. Buffered audio is now kept while the STT is slow, up to five minutes of it for a speaker.
   The default per-request timeout is 90 s (`BOT_STT_TIMEOUT_SEC`). Turns shorter than a second are no
   longer sent (`BOT_SPEAKER_MIN_FINAL_AUDIO_SEC`), because they only came back as "Thank
   you.". Each bot logs a `[COVERAGE]` line with seconds captured, transcribed and dropped. See
@@ -983,15 +983,17 @@ published; what is left of them is listed here.
   `stop_bot` tool) answers as soon as the stop is recorded and the leave command is sent. A bot that
   was still starting is torn down after the answer, so a stop that worked no longer reports a `504`.
 
-### Transcription keeps up and never gives up captured audio (#1783)
+### Transcription keeps up, and audio that failed is tried again (#1783)
 
 - One slow transcription request no longer holds up the rest of a speaker's audio: a stalled request
   is sent again beside it, answers are used in order, and a late answer is dropped.
 - Audio is uploaded as lossless FLAC (WAV when a backend refuses it), no request carries more than
   30 s, and each request's timeout follows its size.
-- A window that fails is kept and retried with backoff while the meeting runs (Meet, Zoom, voice
-  notes, calls and Teams); when the bot stops it retries everything still owed before the meeting
-  completes, and logs any range it could not transcribe with its capture times.
+- A window that fails is kept and retried with backoff while the meeting runs (Google Meet, Zoom, Teams,
+  Nextcloud Talk, voice notes and calls); when the bot stops it retries everything still owed before the
+  meeting completes, and logs any range it could not transcribe with its capture times. On Jitsi and Yandex
+  Telemost it is sent up to three more times and then recorded as a gap; on Discord it is not sent again. See
+  [Upgrading to Vexa 1.0](/upgrade-to-1-0).
 - `BOT_TRANSCRIPTION_LATENCY=low` turns on the low-latency profile (end-of-utterance finals,
   single-answer confirm, windows under 10 s, pipelined drafts on per-participant tracks).
 
