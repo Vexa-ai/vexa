@@ -1,0 +1,8 @@
+{
+  "max_concurrent": 2,
+  "bot_name": "Vexa",
+  "auto_join_block": [],
+  "guest_prelobby_failure": "retry_signed_in",
+  "capture_signal": true,
+  "bot_limits": {"version": 1, "max_concurrent_bots": 2, "admission": {"mode": "off"}}
+}

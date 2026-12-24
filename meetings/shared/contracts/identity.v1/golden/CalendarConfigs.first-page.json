@@ -1,0 +1,23 @@
+{
+  "configs": [
+    {
+      "user_id": 41,
+      "calendar_id": "work",
+      "calendar_name": "Work",
+      "bot_name": "Scribe",
+      "legacy": true,
+      "ics_url": "https://calendar.example.com/work.ics",
+      "auto_join": false
+    },
+    {
+      "user_id": 41,
+      "calendar_id": "home",
+      "calendar_name": "Home",
+      "bot_name": "Vexa",
+      "deleted": false,
+      "paused": true
+    },
+    {"user_id": 41, "calendar_id": "old", "calendar_name": "Old", "bot_name": "Vexa", "deleted": true}
+  ],
+  "next_cursor": "djE6NDE"
+}

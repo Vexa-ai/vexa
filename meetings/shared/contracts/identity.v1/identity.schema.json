@@ -133,6 +133,165 @@
       },
       "dependentRequired": { "delegation": ["person_is_admin"], "person_is_admin": ["delegation"], "person_admin_account": ["delegation"], "webhook_secret": ["webhook_url"], "webhook_events": ["webhook_url"] }
     },
+    "InternalPaths": {
+      "description": "The internal GET routes another service asks identity (X-Internal-Secret), each by the name of the shape it answers. In a path, `{name}` stands for one segment. A person nobody knows is 404 on every route that names one, except PersonApiKey, which answers `false`.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["BotContext", "CalendarConfigs", "PersonAdmin", "PersonApiKey", "PersonEmail", "PersonIdentity", "PersonMemberships"],
+      "properties": {
+        "BotContext": {"const": "/internal/users/{user_id}/bot-context"},
+        "CalendarConfigs": {"const": "/internal/calendar-configs"},
+        "PersonAdmin": {"const": "/internal/users/{user_id}/is-admin"},
+        "PersonApiKey": {"const": "/internal/users/{user_id}/api-keys/{key_id}"},
+        "PersonEmail": {"const": "/internal/users/{user_id}/email"},
+        "PersonIdentity": {"const": "/internal/users/{user_id}/identity"},
+        "PersonMemberships": {"const": "/internal/users/{user_id}/memberships"}
+      }
+    },
+    "BotAdmission": {
+      "description": "The deployment's admission settings. `mode` is always stated; every other field only when the deployment set it, and an absent one means the reader's own default.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode"],
+      "properties": {
+        "mode": {"enum": ["off", "shadow", "on"]},
+        "queue": {"enum": ["off", "on"]},
+        "floor": {"type": "integer", "minimum": 1},
+        "peak_factor": {"type": "number", "minimum": 1},
+        "peak_window_days": {"type": "integer", "minimum": 1},
+        "booking_min_lead_s": {"type": "integer", "minimum": 0},
+        "max_booked_per_slot": {"type": "integer", "minimum": 1},
+        "bookings_per_hour": {"type": "integer", "minimum": 1}
+      }
+    },
+    "BotLimits": {
+      "description": "An account's bot limits: its own cap and the deployment's admission settings. Identity states them, meeting-api enforces them. A reader that finds no version 1 object with a readable cap has no limits to read, which is not the same as no limit.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "max_concurrent_bots", "admission"],
+      "properties": {"version": {"const": 1}, "max_concurrent_bots": {"type": "integer", "minimum": 0}, "admission": {"$ref": "#/$defs/BotAdmission"}}
+    },
+    "BotContext": {
+      "description": "What identity says about a person's bots, read by meeting-api on every start. The required fields are always stated, so a reader that misses one has not read this answer.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_concurrent", "bot_name", "auto_join_block", "guest_prelobby_failure", "capture_signal", "bot_limits"],
+      "properties": {
+        "max_concurrent": {"type": ["integer", "null"], "minimum": 0, "description": "max concurrent bots; null means no cap. The number ValidateResponse states"},
+        "bot_name": {"type": "string", "minLength": 1, "description": "the person's default bot name"},
+        "auto_join_block": {"type": "array", "items": {"type": "string"}, "description": "domains and addresses whose meetings the calendar bot never joins on its own"},
+        "guest_prelobby_failure": {"enum": ["retry_signed_in", "guest_retry", "fail"], "description": "what follows when a guest bot is turned away before the lobby"},
+        "capture_signal": {"type": "boolean", "description": "whether the person's bots record the raw captured signal"},
+        "bot_limits": {"$ref": "#/$defs/BotLimits"},
+        "webhook_url": {"type": "string"},
+        "webhook_secret": {"type": "string", "description": "present only with webhook_url"},
+        "webhook_events": {"type": "object", "additionalProperties": {"type": "boolean"}, "description": "present only with webhook_url"},
+        "transcription_language": {
+          "description": "The person's own language fields (transcription-language.v1 UserPreference). Present only when they set one.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["language", "allowed_languages"],
+          "properties": {"language": {"type": ["string", "null"]}, "allowed_languages": {"type": "array", "items": {"type": "string"}}}
+        },
+        "transcription": {
+          "description": "The transcription service this person's bots use: their own, or the one the deployment saved. Absent when neither is set. `provider` says whose it is; with `customer`, no field of the deployment's is filled in.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["provider"],
+          "properties": {"url": {"type": "string"}, "token": {"type": "string"}, "model": {"type": "string"}, "provider": {"enum": ["customer", "vexa"]}}
+        }
+      },
+      "dependentRequired": {"webhook_secret": ["webhook_url"], "webhook_events": ["webhook_url"]}
+    },
+    "CalendarConnection": {
+      "description": "One calendar of one person as the calendar sync reads it. A live one carries `ics_url` (a credential: internal tier only) and `auto_join`. A paused or deleted one carries `deleted` and no feed; its planned meetings are retired.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["user_id", "calendar_id", "calendar_name", "bot_name"],
+      "properties": {
+        "user_id": {"type": "integer"},
+        "calendar_id": {"type": "string", "minLength": 1},
+        "calendar_name": {"type": "string"},
+        "bot_name": {"type": "string"},
+        "legacy": {"const": true, "description": "this connection owns the meetings imported before calendars had ids; at most one of a person's"},
+        "deleted": {"type": "boolean"},
+        "paused": {"const": true},
+        "ics_url": {"type": "string"},
+        "auto_join": {"type": "boolean"}
+      },
+      "oneOf": [
+        {"required": ["ics_url", "auto_join"], "not": {"required": ["deleted"]}},
+        {"required": ["deleted"], "not": {"anyOf": [{"required": ["ics_url"]}, {"required": ["auto_join"]}]}}
+      ],
+      "dependentRequired": {"paused": ["deleted"]}
+    },
+    "CalendarConfigs": {
+      "description": "One page of the connected calendars, in user id order. With the query field `limit` a page holds that many people, each with all their calendars; `next_cursor`, sent back as `cursor`, asks for the next page and is null on the last.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["configs", "next_cursor"],
+      "properties": {"configs": {"type": "array", "items": {"$ref": "#/$defs/CalendarConnection"}}, "next_cursor": {"type": ["string", "null"], "minLength": 1}}
+    },
+    "PersonEmail": {
+      "description": "A person's address. 404 when the account has none.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "email"],
+      "properties": {"id": {"type": "integer"}, "email": {"type": "string", "minLength": 1}}
+    },
+    "PersonAdmin": {
+      "description": "Whether a person is the instance admin, and whether they are the deployment's admin account: two questions, as in ValidateResponse.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["user_id", "email", "is_admin", "admin_account"],
+      "properties": {"user_id": {"type": "integer"}, "email": {"type": "string"}, "is_admin": {"type": "boolean"}, "admin_account": {"type": "boolean"}}
+    },
+    "PersonApiKey": {
+      "description": "Whether one API key of a person (ValidateResponse `key_id`) is still live. A key that is gone, expired or someone else's is `false`.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["active"],
+      "properties": {"active": {"type": "boolean"}}
+    },
+    "PersonMemberships": {
+      "description": "The shared workspaces a person belongs to and their role in each. `contributor` and `owner` may write.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["memberships"],
+      "properties": {
+        "memberships": {
+          "type": "array",
+          "items": {
+            "description": "One membership.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["workspace_id", "role"],
+            "properties": {"workspace_id": {"type": "string", "minLength": 1}, "role": {"type": "string"}, "added_at": {"type": ["string", "null"]}}
+          }
+        }
+      }
+    },
+    "PersonIdentity": {
+      "description": "Who a person is, by id: the ValidateResponse fields that describe the person and no credential, with `scopes` empty. The gateway's service door adds the scopes it grants and signs the result.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["user_id", "scopes", "max_concurrent", "email", "is_admin", "admin_account", "email_verified"],
+      "properties": {
+        "user_id": {"$ref": "#/$defs/ValidateResponse/properties/user_id"},
+        "max_concurrent": {"$ref": "#/$defs/ValidateResponse/properties/max_concurrent"},
+        "email": {"$ref": "#/$defs/ValidateResponse/properties/email"},
+        "is_admin": {"$ref": "#/$defs/ValidateResponse/properties/is_admin"},
+        "admin_account": {"$ref": "#/$defs/ValidateResponse/properties/admin_account"},
+        "email_verified": {"$ref": "#/$defs/ValidateResponse/properties/email_verified"},
+        "webhook_url": {"$ref": "#/$defs/ValidateResponse/properties/webhook_url"},
+        "webhook_secret": {"$ref": "#/$defs/ValidateResponse/properties/webhook_secret"},
+        "webhook_events": {"$ref": "#/$defs/ValidateResponse/properties/webhook_events"},
+        "workspaces": {"$ref": "#/$defs/ValidateResponse/properties/workspaces"},
+        "writable_workspaces": {"$ref": "#/$defs/ValidateResponse/properties/writable_workspaces"},
+        "scopes": {"type": "array", "maxItems": 0}
+      },
+      "dependentRequired": {"webhook_secret": ["webhook_url"], "webhook_events": ["webhook_url"]}
+    },
     "AccessDecision": {
       "description": "The verdict canAccess(subject, resource, action) returns. Default-deny: `allow=false` unless a policy explicitly grants. `reason` is a stable machine code, not free text.",
       "type": "object",
