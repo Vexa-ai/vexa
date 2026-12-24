@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkPythonLicenses, lockClosure, markerApplies, parseUvLock, pythonInstalls, resolveLockDir, spdxFromPyPI, installKey } from "../python-licenses.mjs";
+import { checkPythonLicenses, shippedPython, lockClosure, markerApplies, parseUvLock, pythonInstalls, resolveLockDir, spdxFromPyPI, installKey } from "../python-licenses.mjs";
 import { guardTree } from "../../tests/test-tree.mjs";
 
 guardTree();
@@ -152,6 +152,21 @@ test("a copied lock is found from the repository top, else from a build context 
     assert.equal(resolveLockDir(root, "core/app/deploy/Dockerfile", "deploy"), "core/app/deploy");
     assert.equal(resolveLockDir(root, "core/app/deploy/Dockerfile", "gone"), "gone", "a lock that is nowhere stays unresolved");
     assert.equal(resolveLockDir(root, "core/app/deploy/Dockerfile", null), null);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("recipes named <name>.Dockerfile, Dockerfile.<x>, Dockerfile-<x> and Dockerfile_<x> are all read", () => {
+  const root = mkdtempSync(join(tmpdir(), "lic-"));
+  const names = ["svc/worker.Dockerfile", "svc/Dockerfile.lite", "svc/Dockerfile-dev", "svc/Dockerfile_x"];
+  try {
+    execFileSync("git", ["init", "-q", root]);
+    mkdirSync(join(root, "svc"), { recursive: true });
+    for (const n of names) writeFileSync(join(root, n), "FROM python:3.12\nRUN uv sync\n");
+    writeFileSync(join(root, "svc/Dockerfile-notes.md"), "RUN uv sync\n");
+    execFileSync("git", ["-C", root, "add", "."]);
+    const errs = shippedPython(root, {}).errs.join("\n");
+    for (const n of names) assert.ok(errs.includes(`${n}: \`uv sync\` with no \`COPY …/uv.lock\``), n);
+    assert.ok(!errs.includes("Dockerfile-notes.md"), "a markdown file is not a recipe");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
