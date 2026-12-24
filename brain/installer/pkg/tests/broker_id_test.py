@@ -59,9 +59,6 @@ none = refused(lambda: sight(brain(None)))
 check("a brain that names no broker: refused, saying what to set", none and "names no broker" in none and "broker.identity" in none, none)
 no = refused(lambda: sight(brain("only the operator reads a core setting", 403)))
 check("a caller who may not read it: refused with the brain's own words", no and "only the operator reads a core setting" in no, no)
-person = [refused(lambda: sight(brain("sign in", status))) for status in (401, 403)]
-check("whoever is not the operator is told whose token an install needs, and where that is written",
-      all(p and "the operator's token" in p and "packages/README.md" in p for p in person), person)
 odd = refused(lambda: sight(brain("not an id")))
 check("an answer that is no id: refused", odd and "not an id" in odd, odd)
 quiet = brain(None)

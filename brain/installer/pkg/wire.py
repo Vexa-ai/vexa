@@ -566,8 +566,7 @@ class Mcp:
         try: answer = json.loads(body)
         except ValueError: answer = None
         if status != 200 or not isinstance(answer, dict):
-            hint = ". Installing this package needs the operator's token (--token-file), which signing in does not give: see packages/README.md" if status in (401, 403) else ""
-            raise Refused("the brain did not say which broker it runs with: %s %s%s" % (status, answer.get("error", "") if isinstance(answer, dict) else "", hint))
+            raise Refused("the brain did not say which broker it runs with: %s %s" % (status, answer.get("error", "") if isinstance(answer, dict) else ""))
         value = answer.get("value")
         if value is not None and not (isinstance(value, str) and re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", value)):
             raise Refused("the brain names a broker that is not an id")
