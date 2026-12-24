@@ -87,6 +87,9 @@ export interface TeamsRosterScan {
   /** Whether a surface was recognised as the bot's own. False means one of the unnamed surfaces may
    *  be the bot itself. */
   selfSeen: boolean;
+  /** Surfaces, the bot's own excluded, on which the page could show somebody speaking. None means that nobody is
+   *  seen speaking whoever speaks. */
+  observable: number;
 }
 
 /** The watcher has no way to name anybody: no observable tile, no roster name. Once per window. */

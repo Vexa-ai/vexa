@@ -88,7 +88,12 @@ export async function startCaptureBridge(
   // Epoch-clock-guarded + counted; see makeSpeakerHintSink for the clock contract.
   const { sink: onSpeakerHint, crossed: hintsBridgeCrossed } = makeSpeakerHintSink(
     pipeline, undefined, telemetry,
-    (name, tMs, isEnd) => participants?.speaking(name, tMs, isEnd),
+    (name, tMs, isEnd) => {
+      participants?.speaking(name, tMs, isEnd);
+      // Teams adds to a guest's name ("Name (Unverified)"), so whatever begins with the bot's name counts as the bot.
+      const own = name.trim().toLowerCase().startsWith((inv.botName ?? '').trim().toLowerCase());
+      if (inv.platform === 'teams' && !isEnd && !own) activity?.observeOtherSpeaking?.();
+    },
   );
   // Teams live captions: Teams' own ASR names the speaker, which is a second, independent naming
   // source beside the voice-level outline. The AUTHOR (never the text) is now offered to the lane

@@ -117,11 +117,11 @@ import { frame, g, settle, makeTile, start, ofType } from './page.js';
   const same = (scans: any[], want: object): boolean => JSON.stringify(scans[0]) === JSON.stringify(want);
   const withSelf = await scansOf([
     makeTile('self', 'Vexa (Unverified)', { outline: true }).tile, makeTile('p1', 'Alpha Example', { outline: true }).tile]);
-  check('roster scan: own tile recognised beside a participant', same(withSelf, { participants: 1, named: 1, selfSeen: true }), JSON.stringify(withSelf));
+  check('roster scan: own tile recognised beside a participant', same(withSelf, { participants: 1, named: 1, selfSeen: true, observable: 1 }), JSON.stringify(withSelf));
   const lone = await scansOf([makeTile('p1', 'mic_off', { outline: false }).tile]);
-  check('roster scan: a lone unnamed surface is 1/0 with the bot unrecognised', same(lone, { participants: 1, named: 0, selfSeen: false }), JSON.stringify(lone));
+  check('roster scan: a lone unnamed surface is 1/0 with the bot unrecognised', same(lone, { participants: 1, named: 0, selfSeen: false, observable: 0 }), JSON.stringify(lone));
   const panel = await scansOf([], [new FakeEl('div', { role: 'treeitem' }, [new FakeEl('span', {}, [], 'Vexa (Guest)')])]);
-  check('roster scan: own panel row counts as recognised', same(panel, { participants: 0, named: 0, selfSeen: true }), JSON.stringify(panel));
+  check('roster scan: own panel row counts as recognised', same(panel, { participants: 0, named: 0, selfSeen: true, observable: 0 }), JSON.stringify(panel));
 }
 {
   // Roster corroboration end-to-end: a participant whose display name is genuinely bare lowercase

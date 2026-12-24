@@ -6,7 +6,7 @@
  */
 import type { CompletionReason } from '../config/index.js';
 import type { RemoteAudioActivitySnapshot } from '../orchestrator/aloneness/activity-tap.js';
-import type { SecondEntryReport } from '../join/second-entry.js';
+import { whyNotTriggered, type SecondEntryReport } from '../join/second-entry.js';
 
 const VERDICTS = ['decoding', 'proprietary-codec', 'no-samples', 'no-inbound-audio'];
 const count = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
@@ -36,6 +36,8 @@ export function hearingLine(o: {
   /** One for each page the bot listened on. */
   pages: Array<CodecSeen | undefined>;
   secondEntry?: SecondEntryReport;
+  /** The bot may enter a second time at all: not switched off, and a guest. */
+  mayEnterAgain?: boolean;
 }): string {
   const s = o.snapshot;
   const since = (at: number | undefined): number | 'never' =>
@@ -45,7 +47,7 @@ export function hearingLine(o: {
     first_sound_ms: since(s.firstRemoteAudioAt),
     pages: o.pages.map((p) => p ?? { codec: 'unknown' }),
     most_others: s.mostOthers ?? null,
-    second_entry: o.secondEntry ?? null,
+    second_entry: o.secondEntry ?? (o.mayEnterAgain ? whyNotTriggered(s) : undefined) ?? null,
     left: whyLeft(o.reason, s),
     image: o.image,
   })}`;

@@ -86,7 +86,7 @@ async function main(): Promise<void> {
     await context.addInitScript('globalThis.__name = globalThis.__name || ((t) => t);');
     await installPageScripts(context, page, inv, Promise.resolve({ path: BUNDLE }));
     const activity = createRemoteAudioActivityTap();
-    roster = setInterval(() => activity.observeRosterScan?.({ participants: 1, named: 1, selfSeen: true }), 1000);
+    roster = setInterval(() => { activity.observeRosterScan?.({ participants: 1, named: 1, selfSeen: true }); activity.observeOtherSpeaking?.(); }, 1000);
     // The stand-in page lists nobody, so the list is given above and the page's own scan is left out.
     const heard = { ...activity, observeRosterScan: undefined };
     let frames = 0;

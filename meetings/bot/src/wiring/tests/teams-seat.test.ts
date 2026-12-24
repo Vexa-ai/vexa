@@ -44,7 +44,7 @@ function setup() {
   const part = (name: string) => async () => { const id = on(); events.push(`${id}: ${name} on`); return async () => { events.push(`${id}: ${name} off`); }; };
   const seconds = async (n: number) => {
     for (let i = 0; i < n; i++) {
-      activity.observeStreamPresence?.(0, false, 0); activity.observeRosterScan?.({ participants: 2, named: 2, selfSeen: true });
+      activity.observeStreamPresence?.(0, false, 0); activity.observeRosterScan?.({ participants: 2, named: 2, selfSeen: true }); activity.observeOtherSpeaking?.();
       mock.timers.tick(1000); await settle();
     }
   };
@@ -119,6 +119,9 @@ const main = async () => {
   const line = hearingLine({ snapshot: { ...base, firstTrackAt: 1900, mostOthers: 3 }, reason: 'stopped', image: '0.0.1', pages: [codec, undefined] });
   check('one line, of counts and fixed words', !line.includes('\n') && line === 'teams-hearing {"first_stream_ms":900,"first_sound_ms":"never",'
     + '"pages":[{"codec":"decoding","configs_seen":2,"configs_rewritten":1},{"codec":"unknown"}],"most_others":3,"second_entry":null,"left":"stopped","image":"0.0.1"}', line);
+  const noStream = { snapshot: { ...base, mostOthers: 2, speakingReadable: true }, image: 'x', pages: [] };
+  check('the line says why it did not enter again, where it may', hearingLine({ ...noStream, mayEnterAgain: true }).includes('"second_entry":"not triggered: nobody shown speaking"')
+    && hearingLine(noStream).includes('"second_entry":null'));
   process.exit(failed ? 1 : 0);
 };
 void main();

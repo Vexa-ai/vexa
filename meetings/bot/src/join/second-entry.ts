@@ -8,7 +8,7 @@
  *
  * Knows no browser: opening the page, asking and taking over are given to it.
  */
-import type { RemoteAudioActivitySnapshot } from '../orchestrator/aloneness/activity-tap.js';
+import { SPEAKING_PAUSE_MS, type RemoteAudioActivitySnapshot } from '../orchestrator/aloneness/activity-tap.js';
 import type { JoinOutcome } from '../orchestrator/ports.js';
 
 /** `capture.teamsSecondEntrySec` in hot/settings.bounds.json: its bounds. */
@@ -53,16 +53,27 @@ export function soundStreamCame(s: RemoteAudioActivitySnapshot): boolean {
 }
 
 /**
- * Whether to enter again now: the page has shown another person, and no sound stream, for `waitMs`.
+ * Whether to enter again now: for `waitMs` the page has shown another person, has marked others as speaking, and has
+ * given no sound stream.
  *
- * Anything unknown means no. Whether Teams gives a stream to a bot that is alone is not known, so an empty or unread
- * participant list is never a reason.
+ * Anything unknown means no. A room in which everybody is muted may give no stream at all, and the page has no sign for
+ * "unmuted" that the bot can read; the voice mark on the tiles is the sign it reads. So a quiet room, or one whose
+ * marks cannot be read, is never a reason, nor is an empty or unread participant list.
  */
 export function secondEntryDue(s: RemoteAudioActivitySnapshot, now: number, waitMs: number): boolean {
   if (!s.available || s.firstReadyAt === undefined || soundStreamCame(s)) return false;
   if (s.tracksHeld !== 0 || s.streamsObservedAt === undefined || now - s.streamsObservedAt > FRESH_MS) return false;
   if (s.othersSince === undefined || s.rosterObservedAt === undefined || now - s.rosterObservedAt > FRESH_MS) return false;
-  return now - Math.max(s.firstReadyAt, s.othersSince) >= waitMs;
+  if (s.othersSpeakingSince === undefined || now - (s.othersSpokeAt ?? 0) > SPEAKING_PAUSE_MS) return false;
+  return now - Math.max(s.firstReadyAt, s.othersSince, s.othersSpeakingSince) >= waitMs;
+}
+
+/** Why a call without a sound stream gave no reason to enter again; undefined where a stream came. */
+export function whyNotTriggered(s: RemoteAudioActivitySnapshot): string | undefined {
+  if (s.firstReadyAt === undefined || soundStreamCame(s)) return undefined;
+  if (!s.mostOthers) return 'not triggered: nobody else shown';
+  if (s.othersSpokeAt !== undefined) return 'not triggered: others spoke too briefly';
+  return s.speakingReadable ? 'not triggered: nobody shown speaking' : 'not triggered: speaking not readable';
 }
 
 export type SecondEntryOutcome =
@@ -180,7 +191,7 @@ export function createSecondEntry(options: {
       report ??= { why: 'no_sound_stream', asked_after_ms: at - s.firstReadyAt!, outcome: 'not_enough_memory', took_ms: 0 };
       return;                                               // looked at again: memory may come free
     }
-    log(`no sound stream for ${Math.round(options.waitMs / 1000)}s with other people in the call; asking to enter on a second page`);
+    log(`no sound stream for ${Math.round(options.waitMs / 1000)}s while others are shown speaking; asking to enter on a second page`);
     running = enterAgain(at, at - s.firstReadyAt!).finally(() => { clearInterval(timer); timer = undefined; });
   };
 

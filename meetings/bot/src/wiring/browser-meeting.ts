@@ -112,7 +112,7 @@ export async function wireBrowserMeeting(inv: Invocation, env: NodeJS.ProcessEnv
       if (inv.platform !== 'teams' || !opened) return;
       console.log(`[bot] ${hearingLine({
         snapshot: health.activity.snapshot(), reason: result.completionReason, image: imageVersion(),
-        pages: codecs, secondEntry: seat?.secondEntry() })}`);
+        pages: codecs, secondEntry: seat?.secondEntry(), mayEnterAgain: !!seat })}`);
     },
     async close() { await opened?.close().catch(() => { /* best-effort */ }); },
   };

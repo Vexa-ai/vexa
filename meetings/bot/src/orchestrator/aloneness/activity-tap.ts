@@ -23,6 +23,9 @@ import { DEFAULT_ROSTER_STALENESS_MS, isBotOnlyRoster, type RosterScan } from '.
  *  carrying no energy at all is silence here; anything the capture gate delivered is someone. */
 export const REMOTE_AUDIO_ENERGY_FLOOR = 0;
 
+/** A pause in the page's speaking marks longer than this ends a stretch of speech. */
+export const SPEAKING_PAUSE_MS = 15_000;
+
 export interface RemoteAudioActivitySnapshot {
   available: boolean;
   /** When capture first became ready. Kept across capture restarts and failures. */
@@ -58,6 +61,12 @@ export interface RemoteAudioActivitySnapshot {
   othersSince?: number;
   /** The most people other than the bot that one scan counted. */
   mostOthers?: number;
+  /** When the page last marked somebody other than the bot as speaking, and since when it has done so without a pause
+   *  over SPEAKING_PAUSE_MS. A mark on the page, not sound. */
+  othersSpokeAt?: number;
+  othersSpeakingSince?: number;
+  /** The page has had a place to show the others speaking, so that no mark means nobody spoke. */
+  speakingReadable?: boolean;
   /** When the last roster scan arrived. `undefined` means the lane has no roster: unknown, not empty. */
   rosterObservedAt?: number;
   /** Since when every scan has shown nobody but the bot; `undefined` while anybody else may be there. */
@@ -85,6 +94,8 @@ export interface RemoteAudioActivityTap extends RemoteAudioActivitySource {
   observeStreamPresence?(count: number, quiet?: boolean, held?: number): void;
   /** Page-side report: the head count of one roster scan. Optional for the same reasons. */
   observeRosterScan?(scan: RosterScan): void;
+  /** Page-side report: somebody other than the bot is marked as speaking now. Optional for the same reasons. */
+  observeOtherSpeaking?(): void;
 }
 
 export function createRemoteAudioActivityTap(options: {
@@ -139,6 +150,9 @@ export function createRemoteAudioActivityTap(options: {
         firstTrackAt: state.firstTrackAt,
         othersSince: state.othersSince,
         mostOthers: state.mostOthers,
+        othersSpokeAt: state.othersSpokeAt,
+        othersSpeakingSince: state.othersSpeakingSince,
+        speakingReadable: state.speakingReadable,
       };
     },
     observeStreamPresence(count: number, quiet = false, held?: number): void {
@@ -166,8 +180,14 @@ export function createRemoteAudioActivityTap(options: {
         rosterObservedAt: at,
         othersSince: scan.named > 0 ? (continuous ? state.othersSince ?? at : at) : undefined,
         mostOthers: Math.max(state.mostOthers ?? 0, scan.participants),
+        speakingReadable: state.speakingReadable || (scan.observable ?? 0) > 0 || undefined,
         rosterEmptySince: !empty ? undefined : (continuous ? state.rosterEmptySince ?? at : at),
       };
+    },
+    observeOtherSpeaking(): void {
+      const at = now();
+      const goesOn = state.othersSpokeAt !== undefined && at - state.othersSpokeAt <= SPEAKING_PAUSE_MS;
+      state = { ...state, othersSpokeAt: at, othersSpeakingSince: goesOn ? state.othersSpeakingSince : at, speakingReadable: true };
     },
     snapshot(): RemoteAudioActivitySnapshot {
       return { ...state };
