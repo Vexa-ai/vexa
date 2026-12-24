@@ -22,7 +22,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..
 
 /** Images that run as root, each with the reason it must. */
 const ROOT_BY_DESIGN = {
-  "brain/shared/deploy/edge/Dockerfile":
+  "brain/edge/Dockerfile":
     "Caddy as its publisher ships it, with the binary's file capability taken off; the deployment sets the user it runs as",
   "meetings/transcription/Dockerfile":
     "self-built GPU image whose model cache volume existing installs hold as root",

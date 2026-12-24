@@ -60,5 +60,5 @@ A name is added in one change with the code that reads it: its line in this tabl
 **What the schema cannot say,** and core/api/limits.py `check()` does: every name in the table is present and at or above its floor; a ceiling is on a raisable name and at or above its value. `mapping_items_default` is at most `mapping_items`, and `schedule_min_seconds` at most `schedule_max_seconds`.
 
 **Goldens.**
-- `golden/accept-*.json`, `golden/refuse-*.json`: shared/deploy/bin/contractgoldens checks each against the schema, and the offline check of limits.py in shared/checks runs each through `check()`.
+- `golden/accept-*.json`, `golden/refuse-*.json`: shared/checks/gates/contractgoldens checks each against the schema, and the offline check of limits.py in shared/checks/check runs each through `check()`.
 - The offline check reads each golden's `values` over every name in the table at its floor, so a golden states the shape whichever names the core reads. The verdicts only `check()` can give (a name in the table missing or below its floor, a ceiling on a name that may not be raised or below its value) are checked against the seeded record, from the first name on.

@@ -81,6 +81,11 @@ CREATE POLICY landed_kind_see ON landed_kind FOR SELECT
 
 CREATE FUNCTION b2_json(t text) RETURNS jsonb LANGUAGE sql IMMUTABLE AS
 $$ SELECT CASE WHEN left(ltrim(t), 1) = '{' THEN CASE WHEN pg_input_is_valid(t, 'jsonb') THEN t::jsonb END END $$;   -- cheap test first: a plain-text body is never parsed
+-- step 116: the nodes of a kind, by the kind their body names (b2_land_kinds and core_apply_diff read the nodes with no head through
+-- it), in built-ins only: the index runs as the writing role, and the gate admits no index calling a function of the core. A body
+-- that is a JSON object is in it under its kind (a superset of b2_json's: every reader checks b2_json again); one holding a u0000
+-- or surrogate escape (backslash-u), which json->> may not read, is under '' instead, and every lookup reads '' too
+CREATE INDEX node_b2_kind ON node ((CASE WHEN body IS JSON OBJECT AND body !~* '[[.backslash.]]u(0000|d[89a-f])' THEN body::json->>'kind' WHEN body IS JSON OBJECT THEN '' END)) WHERE (CASE WHEN body IS JSON OBJECT AND body !~* '[[.backslash.]]u(0000|d[89a-f])' THEN body::json->>'kind' WHEN body IS JSON OBJECT THEN '' END) IS NOT NULL;
 
 -- the versioned shapes the evaluator understands; anything else in a setup is refused at landing
 CREATE FUNCTION b2_shape_known(s text) RETURNS boolean LANGUAGE sql IMMUTABLE AS
@@ -239,7 +244,7 @@ END$$;
 -- scope where every node of the kind passes; its refusal counts and names only what the caller may see (step 48)
 CREATE FUNCTION b2_land_kinds(sc uuid, st uuid, was uuid, nm text) RETURNS void LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
-DECLARE d record; bad text; prev jsonb; todo text[]; headless boolean;
+DECLARE d record; bad text; prev jsonb; todo text[];
 BEGIN
   FOR d IN SELECT public.b2_json(n.body) AS b FROM public.link l, public.node n
            WHERE n.id = l.src AND l.dst = st AND l.kind = 5 LOOP
@@ -291,22 +296,17 @@ BEGIN
                  ORDER BY lk.kname);
   IF cardinality(todo) = 0 THEN RETURN; END IF;
   -- step 105: the records of those kinds in two arms: nodes whose head (node_head, step 103) names one of them, through
-  -- node_head_kind_at; and, while any node has no head (written before step 103 and not yet filled), those nodes by step 85's
-  -- filter, as before. One check per call; a NULL here (not checked) reads both arms.
-  headless := EXISTS (SELECT 1 FROM public.node n WHERE NOT EXISTS (SELECT 1 FROM public.node_head h WHERE h.node = n.id));
-  -- one read of the records, whatever the number of refuse-mode kinds (step 61): each body is parsed once (OFFSET 0 keeps the parse
-  -- inside the read) and met with the kinds by name; the first kind by name with a miss is the one refused. A body that does not
-  -- carry one of those names in quotes cannot be of that kind, and is not parsed (step 85)
+  -- node_head_kind_at; and the nodes with no head (written before step 103) whose kind is one of them, through node_b2_kind
+  -- (step 116: an index lookup, not a read of every such body). One read of the records, whatever the number of refuse-mode kinds
+  -- (step 61): each body is parsed once (OFFSET 0 keeps the parse inside the read) and met with the kinds by name; the first kind
+  -- by name with a miss is the one refused.
   SELECT lk.kname, count(*) FILTER (WHERE public.core_may_see(x.id)) AS vis,
          (array_agg(x.id ORDER BY x.id) FILTER (WHERE public.core_may_see(x.id)))[1:5] AS ids INTO d
     FROM (SELECT n.id, public.b2_json(n.body) AS b FROM public.node n WHERE n.id IN (SELECT h.node FROM public.node_head h WHERE h.kind = ANY (todo))
           UNION ALL SELECT n.id, public.b2_json(n.body) FROM public.node n
-           WHERE headless IS NOT FALSE AND NOT EXISTS (SELECT 1 FROM public.node_head h WHERE h.node = n.id)
-             AND ((cardinality(todo) > 4   -- step 115: past a few names, parsing each such body costs less than searching it for every name;
-                    AND NOT EXISTS (SELECT 1 FROM unnest(todo) t WHERE pg_input_is_valid(t, 'jsonb')))   -- not for a name a bare value spells (5, true)
-              OR NOT (todo <@ ARRAY(SELECT t FROM unnest(todo) t WHERE t ~ '^[A-Za-z0-9_]+$'))   -- a name JSON may escape: read all
-              OR strpos(n.body, chr(92) || 'u') > 0                                        -- a name it may spell escaped: read it
-              OR EXISTS (SELECT 1 FROM unnest(todo) t WHERE strpos(n.body, '"' || t || '"') > 0)) OFFSET 0) x
+           WHERE (CASE WHEN n.body IS JSON OBJECT AND n.body !~* '[[.backslash.]]u(0000|d[89a-f])' THEN n.body::json->>'kind' WHEN n.body IS JSON OBJECT THEN '' END) = ANY (todo || ''::text)   -- step 116: node_b2_kind, then b2_json
+             AND public.b2_json(n.body)->>'kind' = ANY (todo)
+             AND NOT EXISTS (SELECT 1 FROM public.node_head h WHERE h.node = n.id) OFFSET 0) x
     JOIN public.landed_kind lk ON lk.kname = x.b->>'kind'
    WHERE lk.scope = sc AND lk.setup = st AND lk.mode = 'refuse' AND lk.spec IS NOT NULL AND lk.kname = ANY (todo)
      AND (sc = '00000000-0000-0000-0000-000000000001'

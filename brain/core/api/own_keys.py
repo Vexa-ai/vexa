@@ -1,5 +1,5 @@
 """own_keys.py · the two parts of a service a person connects themself that a package cannot be. The record, the tools and their words are the
-Connections package's (KeyConnection); the key and every call out are the broker's (broker/src/credential_broker/own_keys.py).
+Connections package's (KeyConnection); the key and every call out are the broker's (own_keys.py there).
 
   the page, /panel/connect/<record id>: a package page runs in the panel's script, and a declared press carries no text, so the key
     is taken here: no script, a form that posts only to this site. Its owner (the record's writer, who alone may change it) sees

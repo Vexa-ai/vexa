@@ -1,0 +1,72 @@
+{
+ "core/tests/40_lc_f1_stranded.py": {
+  "owner": "C11",
+  "finding": "F1",
+  "since": "T0"
+ },
+ "core/tests/41_lc_f2_landing.py": {
+  "owner": "C11",
+  "finding": "F2",
+  "since": "T0"
+ },
+ "core/tests/42_lc_f3_records.py": {
+  "owner": "C11",
+  "finding": "F3 (database)",
+  "since": "T0"
+ },
+ "core/tests/43_lc_f4_creator.py": {
+  "owner": "C11",
+  "finding": "F4",
+  "since": "T0"
+ },
+ "core/tests/44_lc_f5_meter.py": {
+  "owner": "C11",
+  "finding": "F5",
+  "since": "T0"
+ },
+ "core/tests/46_lc_f9_hooks.py": {
+  "owner": "C11",
+  "finding": "F9",
+  "since": "T0"
+ },
+ "core/tests/47_lc_f11a_upgrade.py": {
+  "owner": "P7",
+  "finding": "F11 (a)",
+  "since": "T0"
+ },
+ "core/tests/48_lc_f12a_expired.py": {
+  "owner": "C8",
+  "finding": "F12 (a)",
+  "since": "T0"
+ },
+ "core/tests/48_lc_f12b_expired.py": {
+  "owner": "C11",
+  "finding": "F12 (b)",
+  "since": "T0"
+ },
+ "core/tests/49_lc_f13_by_key.py": {
+  "owner": "C11",
+  "finding": "F13 (a), F13 (b)",
+  "since": "T0"
+ },
+ "core/tests/50_lc_f14_tombstone.py": {
+  "owner": "C11",
+  "finding": "F14",
+  "since": "T0"
+ },
+ "core/tests/51_lc_f15_account_rights.py": {
+  "owner": "P7",
+  "finding": "F15",
+  "since": "T0"
+ },
+ "core/tests/52_lc_f17_lapse.py": {
+  "owner": "C6",
+  "finding": "F17",
+  "since": "T0"
+ },
+ "core/tests/53_lc_f18_stream_gap.py": {
+  "owner": "C11",
+  "finding": "F18",
+  "since": "T0"
+ }
+}

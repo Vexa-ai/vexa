@@ -181,7 +181,7 @@ try:
                     ({"all": [op("http", g(P))]}, False), ({"all": [{"path": P, "op": "eq", "args": [1]}]}, False)):
         check("schema: when %s %s" % (json.dumps(x)[:60], "accepted" if want else "refused"), v.is_valid(x) == want)
 except ImportError:
-    print("skip schema checks: no jsonschema here (shared/deploy/bin/contractgoldens runs them in shared/checks)")
+    print("skip schema checks: no jsonschema here (shared/checks/gates/contractgoldens runs them in shared/checks/check)")
 
 print("%s: %d failed" % ("PASS" if not failed else "FAIL", failed))
 sys.exit(1 if failed else 0)

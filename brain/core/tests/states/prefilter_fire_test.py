@@ -11,7 +11,7 @@ import json, os, sys, threading, types, uuid
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "api")); sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import worker as W, listen_standin
 import limits as LM   # the Limits record a fresh install writes
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/)
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared", "stand"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/stand/)
 W.LIMS, W.CEILS, _ = LM.check(limits_record())
 
 U = lambda i: str(uuid.UUID(int=i))

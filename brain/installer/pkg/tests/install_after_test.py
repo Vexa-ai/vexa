@@ -1,4 +1,4 @@
-"""python3 pkg/tests/install_after_test.py · install speed (17 Dec 2026), with no brain:
+"""python3 installer/pkg/tests/install_after_test.py · install speed (17 Dec 2026), with no brain:
 - the unpublish ops (an unlink of "all"'s see) leave the install's batch (wire.deferred, the tail moved to match) and are written
   after it, one a batch (wire.write_after): each fits the core's bound alone, a link already gone counts as done, a failure is
   said and never raised;

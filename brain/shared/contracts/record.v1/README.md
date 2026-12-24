@@ -6,7 +6,7 @@ This contract gives each its source and body, and the function that writes it.
 | File | What is in it |
 |---|---|
 | `record.schema.json` | one shape per fact (`$defs`, each with `x-writer` and `x-sql`), and `cause` |
-| `golden/accept-*.json`, `golden/refuse-*.json` | examples that must validate and must not, checked by `shared/deploy/bin/contractgoldens` |
+| `golden/accept-*.json`, `golden/refuse-*.json` | examples that must validate and must not, checked by `shared/checks/gates/contractgoldens` |
 
 ## The shapes
 
@@ -38,5 +38,5 @@ instead (fact_cause, 66). Source `core` is written by the role `core_rec` only (
 
 ## How it is checked
 
-`shared/deploy/bin/contractcode`: every function of core/sql that inserts a fact is the writer of a shape, and every writer is such a
+`shared/checks/gates/contractcode`: every function of core/sql that inserts a fact is the writer of a shape, and every writer is such a
 function; a writer's body names the shape's source, op and required keys; every key a writer builds is in one of its shapes.

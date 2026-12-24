@@ -142,9 +142,9 @@ try:
     check("schema: mapping op field accepted", vm.is_valid(M))
     check("schema: mapping object arg refused", not vm.is_valid(dict(M, fields={"f": op("coalesce", {"value": "x"})})))
 except ImportError:
-    print("skip schema checks: no jsonschema here (shared/deploy/bin/contractgoldens runs them in shared/checks)")
+    print("skip schema checks: no jsonschema here (shared/checks/gates/contractgoldens runs them in shared/checks/check)")
 
-# ---- review 1: the value guard, unique in one pass, keys, fingerprints ----
+# ---- the value guard, unique in one pass, keys, fingerprints ----
 import time
 L = "a" * 120
 sq = op("replace", L, "a", L)                                  # 120 -> 14,400 characters
@@ -190,7 +190,7 @@ if W:
     check("stable: an op tree without the clock fingerprints its value", W.stable(op("lower", g("record.who.name")), "ana", ctx) == "ana")
     check("stable: a body with a clock tree field keeps the other fields' values", W.stable({"kind": "E", "t": T}, {"kind": "E", "t": "z"}, ctx)["kind"] == "E")
 
-# ---- review 2: unique under colliding ints, the work budget, {now} inside a tree ----
+# ---- unique under colliding ints, the work budget, {now} inside a tree ----
 P61 = 2 ** 61 - 1
 coll = [k * P61 for k in range(1, 10001)]                     # every one hashes alike as an int
 t0 = time.time(); got = V(op("unique", coll))

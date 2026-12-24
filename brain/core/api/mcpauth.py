@@ -23,7 +23,8 @@ callbacks and ChatGPT's one) or a loopback http redirect (RFC 8252, a native cli
 key derived from the sign-in key (signin.configure k_mcp); ending every connector at once = a new BRAIN_MCP_EPOCH or a new key. Nothing
 here logs a code, state, token, cookie, secret or address.
 """
-import hashlib, hmac, http.client, ipaddress, json, re, secrets, socket, ssl, threading, time, urllib.parse, uuid
+import hashlib, hmac, http.client, json, re, secrets, socket, ssl, threading, time, urllib.parse, uuid
+import public_addr
 
 S = None          # the server module
 CFG = None        # configure()'s answer; None: off (it needs Google sign-in)
@@ -130,11 +131,8 @@ def is_cimd(cid):
 
 
 def public(a):
-    try: ip = ipaddress.ip_address(a)
-    except ValueError: return False
-    if ip.version == 6 and ip.ipv4_mapped: ip = ip.ipv4_mapped
-    if ip.version == 6 and ip in ipaddress.ip_network("64:ff9b::/96"): ip = ipaddress.ip_address(int(ip) & 0xFFFFFFFF)
-    return ip.is_global and not ip.is_multicast and not ip.is_reserved and not (ip.version == 4 and ip in ipaddress.ip_network("100.64.0.0/10"))
+    """True only for an address on the open internet (public_addr)"""
+    return public_addr.public(a)
 
 
 def pinned_get(url, addr):

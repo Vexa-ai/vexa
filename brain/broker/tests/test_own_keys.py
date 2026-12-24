@@ -17,7 +17,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 
 from conftest import PQ_KEY, PQ_OTHER, pq_header
-from credential_broker import declared_call, own_keys as ok, routes_request as rr
+from vexa_broker import declared_call, own_keys as ok, routes_request as rr
 
 ME, YOU = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
 TEAM = "33333333-3333-4333-8333-333333333333"
@@ -524,7 +524,7 @@ def test_models_refusal_reserves_and_hides_body(world, service):
 
 
 def test_meeting_spend_across_months(world, monkeypatch):
-    from credential_broker.inference import reserve, Refused
+    from vexa_broker.inference import reserve, Refused
     monkeypatch.delenv("INFERENCE_QUOTAS", raising=False)
     store = world.own_keys.b.store
     def hold(month, job, amount):

@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 import httpx
 import pytest
 
-from credential_broker import own_keys as ok, own_oauth as oo
+from vexa_broker import own_keys as ok, own_oauth as oo
 from test_own_keys import ME, YOU, Core, Service, service, world  # noqa: F401 — the own-keys world, reused
 
 SECRET = "GOCSPX-made-up-client-secret-0123"

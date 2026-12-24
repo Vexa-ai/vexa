@@ -1,1 +1,1 @@
-{"method": "GET", "target": "http://brain.vexa.ai/healthz", "expect": "brain", "why": "absolute-form, an allowed path"}
+{"method": "GET", "target": "http://brain.example.com/healthz", "expect": "brain", "why": "absolute-form, an allowed path"}

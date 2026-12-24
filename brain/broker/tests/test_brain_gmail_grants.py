@@ -9,8 +9,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from credential_broker import brain_gmail as g
-from credential_broker.provider_base import DRAFT_SCOPE, READ_SCOPE
+from vexa_broker import brain_gmail as g
+from vexa_broker.provider_base import DRAFT_SCOPE, READ_SCOPE
 
 PERSON = "11111111-1111-4111-8111-111111111111"
 READER = "22222222-2222-4222-8222-222222222222"

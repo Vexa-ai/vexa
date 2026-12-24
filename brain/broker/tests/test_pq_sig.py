@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from conftest import GATEWAY_KEY, PQ_KEY, PQ_OTHER, pq_header, pq_pem
 
-from credential_broker import identity_token, pq_sig
+from vexa_broker import identity_token, pq_sig
 
 BODY = b'{"sent_at":"x"}'
 

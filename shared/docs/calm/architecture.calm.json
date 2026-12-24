@@ -1538,7 +1538,7 @@
    "unique-id": "brain-api.v1",
    "node-type": "contract",
    "name": "api.v1",
-   "description": "api.v1 \u2014 the state core's HTTP API: routes, bodies and refusals, pinned by brain/core.seal.json",
+   "description": "api.v1 \u2014 the state core's HTTP API: routes, bodies and refusals, pinned by brain/shared/checks/seals/core.seal.json",
    "metadata": [
     {
      "path": "brain/shared/contracts/api.v1",
@@ -1670,7 +1670,7 @@
    "unique-id": "brain-credential-broker.v1",
    "node-type": "contract",
    "name": "credential-broker.v1",
-   "description": "credential-broker.v1 \u2014 the brain broker's copy of credential-broker.v1 (a later revision of the same wire; the contract's README says why two copies exist), pinned by brain/broker.seal.json",
+   "description": "credential-broker.v1 \u2014 the brain broker's copy of credential-broker.v1 (a later revision of the same wire; the contract's README says why two copies exist), pinned by brain/shared/checks/seals/broker.seal.json",
    "metadata": [
     {
      "path": "brain/shared/contracts/credential-broker.v1",

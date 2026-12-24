@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from credential_broker import connections as cx, declared_call
-from credential_broker.grants import Refused
+from vexa_broker import connections as cx, declared_call
+from vexa_broker.grants import Refused
 from conftest import nodes
 from test_credential_account import Conns, refused, world  # noqa: F401  (world: the request door over a made-up upstream)
 from test_declared_connection import GRANT, PERSON
@@ -372,7 +372,7 @@ def test_a_microsoft_consent_that_does_not_echo_offline_access_is_kept(monkeypat
     """Microsoft's token answer names the Graph scopes and leaves out offline_access (and openid, profile, email): those are the
     client's `unechoed`, so they are not required back; anything granted still has to lie within the ceiling"""
     import httpx
-    from credential_broker import providers
+    from vexa_broker import providers
     o = OUTLOOK["credential"]["oauth2"]
     answer = {"access_token": "a", "refresh_token": "r", "token_type": "Bearer", "expires_in": 3600,
               "scope": "https://graph.microsoft.com/Mail.ReadWrite https://graph.microsoft.com/User.Read"}

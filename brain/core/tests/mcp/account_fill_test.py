@@ -88,7 +88,7 @@ ans, f = run(ANA, FILE, {"title": "a"})
 w = FakeServer.written
 C.add("fills the caller's own: the in link's dst is space_key_id(key_id(me, account-group:me), key)",
       f is None and len(w) == 1 and w[0][0] == ANA and w[0][1][1]["dst"] == own(ANA), (f and f.msg, w))
-C.add("the filled node passes step_limits (R2) as the caller's own", f is None and ans["results"], f and (f.status, f.msg, f.extra))
+C.add("the filled node passes step_limits as the caller's own", f is None and ans["results"], f and (f.status, f.msg, f.extra))
 ans, f = run(BEN, FILE, {"title": "b"})
 C.add("another caller gets its own, never the first one's", f is None and FakeServer.written[0][1][1]["dst"] == own(BEN) != own(ANA),
       FakeServer.written)

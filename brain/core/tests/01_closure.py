@@ -58,7 +58,7 @@ while ops < 10000:
     if live and (len(live) > 2400 or rnd.random() < 0.4):
         e = rnd.choice(sorted(live)); app.execute(DEL, e); live.discard(e); out[e[2]][e[0]].discard(e[1]); ops += 1
     else:
-        k = rnd.choice((MEMBER, IN)); P_ = M[:len(M) // 2] if k == MEMBER else M[len(M) // 2:]   # groups and filed nodes kept apart (R5)
+        k = rnd.choice((MEMBER, IN)); P_ = M[:len(M) // 2] if k == MEMBER else M[len(M) // 2:]   # groups and filed nodes kept apart
         s, d = rnd.choice(P_), rnd.choice(P_)
         if (s, d, k) in live: continue
         expect_cycle = s == d or reaches(k, d, s)
@@ -88,7 +88,7 @@ def writer(seed):
         if mine and r.random() < 0.45:
             c.execute(DEL, mine.pop())
         else:
-            k_ = r.choice((MEMBER, IN)); o_ = 0 if k_ == MEMBER else 200   # groups and filed nodes kept apart (R5)
+            k_ = r.choice((MEMBER, IN)); o_ = 0 if k_ == MEMBER else 200   # groups and filed nodes kept apart
             e = (M[o_ + r.randrange(200)], M[o_ + r.randrange(200)], k_)
             try: c.execute(ADD, e); mine.add(e)
             except (psycopg.errors.CheckViolation, psycopg.errors.UniqueViolation): pass

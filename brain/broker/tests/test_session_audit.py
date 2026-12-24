@@ -7,7 +7,7 @@ continues the caller's ``X-Trace-Id``.
 """
 from conftest import GATEWAY_KEY
 
-from credential_broker import identity_token, obs
+from vexa_broker import identity_token, obs
 
 UNIT = "agent-product-user-chat-main"
 

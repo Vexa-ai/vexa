@@ -1,14 +1,14 @@
 """STAND ONLY: drive a REAL brain broker process (the
-image built from this branch, `credential_broker.main:app`, every setting from env) against the
+image built from this branch, `vexa_broker.main:app`, every setting from env) against the
 fakes (tests/stand/fakes.py): four Grant consents, reads and a draft through broker.v1 POST /request,
-a revoke ended by the follower, the recording of everything that left for "Google", and (R21) every
+a revoke ended by the follower, the recording of everything that left for "Google", and every
 deleted send or hand-out route missing, the owned routes answering, and the boot refusing a missing
 route list or an unowned send route. Prints one JSON line per check and a summary; exit 1 on any failed check.
 """
 import base64, datetime, json, os, sys, time, urllib.error, urllib.request, uuid
 
-sys.path.insert(0, "/app/src")
-from credential_broker import assertion  # noqa: E402
+sys.path.insert(0, "/app")
+from vexa_broker import assertion  # noqa: E402
 
 DIR = sys.argv[1]
 BROKER = "http://127.0.0.1:8100"
@@ -151,7 +151,7 @@ check("a lapsed token is refreshed; Google's invalid_grant ends the Grant expire
 #    it holds (404, the framework's own), in every method and with a trailing slash; unsigned, and as
 #    a role whose key it no longer reads, 401. Owned routes still answer.
 import hashlib, hmac  # noqa: E402
-from credential_broker import identity_token  # noqa: E402
+from vexa_broker import identity_token  # noqa: E402
 KEYS = {r: open(os.path.join(DIR, "keys", r + ".key"), "rb").read().strip() for r in
         ("agent", "human", "sensors", "git", "bots", "signals")}
 GW = serialization.load_pem_private_key(open(os.path.join(DIR, "gateway.key"), "rb").read(), None)
@@ -207,13 +207,13 @@ st, b = as_role("human", "POST", "/api/setup", {"provider": "google_calendar", "
 cal = json.loads(b).get("connection_id", "")
 check("owned: a calendar setup", st == 200 and len(cal) == 32, st)
 st, b = as_role("human", "POST", "/api/setup", {"provider": "custom_secret", "label": "Bot"})
-check("a custom-service setup is refused (R21)", st == 409, st)
+check("a custom-service setup is refused", st == 409, st)
 st, b = as_role("human", "POST", "/api/connections/%s/authorize" % cal, {})
 url = json.loads(b).get("authorize_url", "")
 check("owned: the calendar consent starts read-only, no extra grant",
       st == 200 and "calendar.events.readonly" in url and "include_granted_scopes" not in url and "gmail" not in url, st)
 st, b = as_role("human", "POST", "/api/connections/%s/authorize" % cal, {"grant": "calendar_write"})
-check("the calendar write grant is refused (R21)", st == 409, st)
+check("the calendar write grant is refused", st == 409, st)
 st, b = as_role("human", "GET", "/api/sensor-grants")
 check("owned: the person lists sensor grants", st == 200, st)
 st, b = as_role("human", "POST", "/api/hooks", {"label": "stand", "scheme": "vexa"})
@@ -267,16 +267,16 @@ check("every drafts POST used a compose token, every mail read a readonly token"
 #    never starts (the same code as the image, run here with the stand's env)
 import shutil, subprocess  # noqa: E402
 env = {k: v for k, v in os.environ.items() if k != "VEXA_CONNECTIONS_ROUTES"}
-probe = ("import sys; from credential_broker import main; from credential_broker.config_preflight import ConfigError\n"
+probe = ("import sys; from vexa_broker import main; from vexa_broker.config_preflight import ConfigError\n"
          "try:\n main.build_app()\nexcept ConfigError as e:\n print(e); sys.exit(7)\nsys.exit(0)")
-r = subprocess.run([sys.executable, "-c", probe], env={**env, "PYTHONPATH": "/app/src",
+r = subprocess.run([sys.executable, "-c", probe], env={**env, "PYTHONPATH": "/app",
                    "VEXA_CONNECTIONS_STATE_DIR": DIR + "/probe1"}, capture_output=True, text=True)
 check("the boot refuses without VEXA_CONNECTIONS_ROUTES", r.returncode == 7 and "VEXA_CONNECTIONS_ROUTES" in r.stdout,
       r.stdout.strip()[-160:] or r.stderr.strip()[-160:])
 tampered = os.path.join(DIR, "tampered")
 shutil.rmtree(tampered, ignore_errors=True)
-shutil.copytree("/app/src", tampered)
-f = os.path.join(tampered, "credential_broker", "broker-routes.v1.json")
+shutil.copytree("/app/vexa_broker", os.path.join(tampered, "vexa_broker"))
+f = os.path.join(tampered, "vexa_broker", "broker-routes.v1.json")
 spec = json.load(open(f))
 next(x for x in spec["routes"] if x["path"] == "/request")["owner"] = None
 json.dump(spec, open(f, "w"))

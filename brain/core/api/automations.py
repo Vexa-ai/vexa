@@ -9,12 +9,12 @@
   apply_mapping(m, answer)-> (cursor, items)  items: [(key, fields, skipped)], copied and converted, never computed; with nodes: + (ats, {nodes, item})
   tally(table, start, end, inputs, only) -> fields  a total from a table node's data (the one arithmetic action, below)
 
-The validators are checked against every golden of the three contracts by automations_test.py (shared/checks): the schema and this code
+The validators are checked against every golden of the three contracts by automations_test.py (shared/checks/check): the schema and this code
 must give the same verdict, so the implementation cannot drift from what was sealed. No library: the image carries none for it."""
 import datetime, re
 import automations_check, automations_mapping, automations_ops, automations_reduce, automations_steps, automations_tally
 
-UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\Z")   # \Z, not $: $ also matches before a trailing newline (review 2)
+UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\Z")   # \Z, not $: $ also matches before a trailing newline
 SEED = re.compile(r"^@seed:[a-z0-9][a-z0-9:_.-]{0,127}$")
 NAME = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
 CALL = NAME
@@ -595,7 +595,7 @@ def grants_to(b):
             if isinstance(st, dict) and st.get("action") == "grant" and isinstance((st.get("to") or {}).get("account_group"), dict)}
 
 
-MAPPED_PERSON = "fact.fields.person"   # R23 (30 Nov 2026): the Person a per_person row carries, written by the worker, never the answer
+MAPPED_PERSON = "fact.fields.person"   # the Person a per_person row carries, written by the worker, never the answer
 
 
 def own_person_slot(b):
@@ -611,13 +611,13 @@ def own_person_slot(b):
 
 
 def copied_ins(b):
-    """the `in` of every create (steps or on_fail) whose `in` is an account with a copied `of` (R23)"""
+    """the `in` of every create (steps or on_fail) whose `in` is an account with a copied `of`"""
     return [st["in"] for k in ("steps", "on_fail") for st in (b.get(k) or [])
             if isinstance(st, dict) and st.get("action") == "create" and is_account(st.get("in")) and is_copy(st["in"].get("of"))]
 
 
 def copied_of(b, only=None):
-    """the automation has a create (steps or on_fail) whose `in` has a copied `of` (R23); only: and every such copy
+    """the automation has a create (steps or on_fail) whose `in` has a copied `of`; only: and every such copy
     is exactly that path"""
     ofs = [x["of"] for x in copied_ins(b)]
     if only is not None: return bool(ofs) and all(o == {"copy": only} for o in ofs)
@@ -765,7 +765,7 @@ CHECKS = {"automation.schema.json#": _automation, "automation.schema.json#/$defs
           "broker.schema.json#/$defs/answer": _answer, "broker.schema.json#/$defs/event": _event, "broker.schema.json#/$defs/grant": _grant,
           "broker.schema.json#/$defs/grant_state": _grant_state, "broker.schema.json#/$defs/stream": _stream,
           "broker.schema.json#/$defs/bytes": _bytes}
-# broker.v1 connection declarations live in the broker and are never read by the core: shared/deploy/bin/contractgoldens checks their goldens
+# broker.v1 connection declarations live in the broker and are never read by the core: shared/checks/gates/contractgoldens checks their goldens
 
 
 def check(ref, x):
@@ -989,7 +989,7 @@ def _met(when, ctx, t):
 def fact_only(when):
     """a when the trigger fact alone decides: every leaf reads a `fact.` path with a literal comparison, never past or future (they
     read the clock). An op-tree condition: every path it reads is a `fact.` one and nothing else decides it (_paths_only). A fact is
-    never edited, so its answer is the same at the event and at the run, and the worker reads it before any work item exists (W1). An
+    never edited, so its answer is the same at the event and at the run, and the worker reads it before any work item exists. An
     absent when: False (nothing to decide)."""
     if not when: return False
     (j, items), = when.items()
@@ -1234,7 +1234,7 @@ def within(b, lim, ceil):
     if "every" in t and not lim["schedule_min_seconds"] <= t["every"] <= lim["schedule_max_seconds"]:
         return "every is %d seconds, outside %d to %d (the Limits record)" % (t["every"], lim["schedule_min_seconds"], lim["schedule_max_seconds"])
     d = (t.get("for_each") or {}).get("due")
-    if d and lead_default(d) > e["due_lead_seconds"]: return "for_each due lead %d is above due_lead_seconds %d" % (lead_default(d), e["due_lead_seconds"])   # review 2: the same top the worker caps a read lead at
+    if d and lead_default(d) > e["due_lead_seconds"]: return "for_each due lead %d is above due_lead_seconds %d" % (lead_default(d), e["due_lead_seconds"])   # the same top the worker caps a read lead at
     for x in _nows([b.get("steps"), b.get("on_fail")]):
         why = now_too_far(x, lim)
         if why: return why

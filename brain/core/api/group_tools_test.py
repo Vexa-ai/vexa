@@ -43,7 +43,7 @@ st, r = land(ta, ana, "ana's" + tag, point("ana_fixed_", shelf))
 C.add("setup: ana lands her own tool on herself", st in (200, 201), (st, r))
 
 e, a = mcp(ta, "op_fixed_" + tag, {}); C.add("ana runs the operator's tool: its fixed node stands", not e, a)
-e, a = mcp(ta, "ana_fixed_" + tag, {}); C.add("ana's own tool with the same fixed node: refused (R2)", e and a.get("status") == 403 and "R2" in json.dumps(a), a)
+e, a = mcp(ta, "ana_fixed_" + tag, {}); C.add("ana's own tool with the same fixed node: refused", e and a.get("status") == 403 and "R2" in json.dumps(a), a)
 e, a = mcp(ta, "op_private_" + tag, {}); C.add("the operator's tool gives ana no right she lacks: a node she may not see is refused", e and "R2" not in json.dumps(a), a)
 e, a = mcp(ta, "op_fact_" + tag, {"n": ana}); C.add("R2 stands for the operator's tool too: not the caller's own identity node", e and a.get("status") == 403 and "own identity node" in json.dumps(a), a)
 e, a = mcp(ta, "op_fact_" + tag, {"n": shelf}); C.add("...nor a write where ana has no change (the walls)", e, a)

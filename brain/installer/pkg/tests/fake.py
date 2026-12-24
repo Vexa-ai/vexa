@@ -4,7 +4,7 @@ import uuid
 
 
 class FakeBrain:
-    """The core, as the install sees it: records by id, links as (src, dst, kind), facts per record, ends by id (C6)."""
+    """The core, as the install sees it: records by id, links as (src, dst, kind), facts per record, ends by id."""
     caller = "op"
 
     def __init__(self):

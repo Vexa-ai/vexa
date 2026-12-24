@@ -1,8 +1,8 @@
 # guard.v1 · request screening policy as data · UNSEALED (12 Dec 2026), for review
 
 One owner signs the words, another signs where it lives. When both agree it moves to `shared/contracts/guard.v1/` and is sealed there. Its
-prose avoids the words in shared/deploy/seal/words.json; the door ids repeat brain-api's own paths and the schema uses JSON Schema's `$ref`, so the move needs a
-reviewed `shared/deploy/bin/seal words` baseline for these files, as the core's other contracts have.
+prose avoids the words in shared/checks/seals/words.json; the door ids repeat brain-api's own paths and the schema uses JSON Schema's `$ref`, so the move needs a
+reviewed `shared/checks/gates/seal words` baseline for these files, as the core's other contracts have.
 
 ## What it is
 
@@ -10,7 +10,7 @@ One record, the node at the operator's key `operator:guard`, kind `Guard`, trust
 operator (as `limits.read` does). It tells the screening step in front of brain-api's route table what to refuse, log or
 count, door by door. `guard.schema.json` fixes its shape; `default.json` is the first record (every door in shadow); `routes.json` is
 every door id brain-api serves, derived from its own tables (`ROUTES`, `ROOT`, `WROUTES`, `CROUTES`, `V1`).
-`golden/` holds records the schema must accept and records it must refuse; `shared/deploy/bin/contractgoldens` checks them.
+`golden/` holds records the schema must accept and records it must refuse; `shared/checks/gates/contractgoldens` checks them.
 
 ## Door ids
 

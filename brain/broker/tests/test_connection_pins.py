@@ -12,6 +12,9 @@ from __future__ import annotations
 import base64
 import copy
 import json
+import os
+import subprocess
+import sys
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -21,8 +24,11 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 
-from credential_broker import brain_gmail as g, connections as cx, declared_call, grants as gr, routes_request as rr
-from credential_broker.app import create_app
+from vexa_broker import brain_gmail as g, connections as cx, declared_call, grants as gr, routes_request as rr
+from vexa_broker.app import create_app
+
+#: an invented list in the form a deployment writes its own
+EXAMPLE = Path(__file__).with_name("connection_pins.example.json")
 
 PERSON = "11111111-1111-4111-8111-111111111111"
 AUTO = "33333333-3333-4333-8333-333333333333"
@@ -40,7 +46,7 @@ MEETINGS = {
     },
 }
 #: broker.v1's own example of a calendar Connection, with a hook
-CALENDAR = {**json.loads((Path(__file__).resolve().parents[2] / "core" / "contracts" / "broker.v1" / "golden" / "accept-17-a-google-calendar-connection-whose-person-s-grant-is-made-with-t.json").read_text())["value"],
+CALENDAR = {**json.loads((Path(__file__).resolve().parents[2] / "shared" / "contracts" / "broker.v1" / "golden" / "accept-17-a-google-calendar-connection-whose-person-s-grant-is-made-with-t.json").read_text())["value"],
             "hook": {"scheme": "token", "spec": {"token_header": "x-goog-channel-token", "id_headers": ["x-goog-channel-id"],
                                                  "keep_headers": ["x-goog-channel-id", "x-goog-resource-state"]}}}
 
@@ -105,62 +111,39 @@ def test_the_image_pins_each_connection_to_the_host_and_header_it_uses():
     assert cx.PINS == pins
 
 
-def test_each_key_of_our_own_goes_to_one_host_for_the_reads_listed():
-    pins = {n: p for n, p in cx.load_pins().items() if "service" in p}
+def test_the_image_ships_no_service_of_an_installation_s_own():
+    assert not [n for n, p in cx.load_pins().items() if "service" in p or "public" in p]
+
+
+def test_a_deployment_s_own_list_is_read_instead_of_the_image_s():
+    """VEXA_CONNECTIONS_PINS_FILE, read once at the boot; a file that is not there stops it"""
+    ask = [sys.executable, "-c", "from vexa_broker import connections as cx; print(sorted(cx.PINS))"]
+    env = {**os.environ, "PYTHONPATH": str(Path(cx.__file__).resolve().parents[1])}
+    named = subprocess.run(ask, env={**env, "VEXA_CONNECTIONS_PINS_FILE": str(EXAMPLE)}, capture_output=True, text=True)
+    assert named.stdout.strip() == str(sorted(cx.load_pins(EXAMPLE))), named.stderr
+    gone = subprocess.run(ask, env={**env, "VEXA_CONNECTIONS_PINS_FILE": str(EXAMPLE) + ".gone"}, capture_output=True, text=True)
+    assert gone.returncode != 0 and "FileNotFoundError" in gone.stderr
+
+
+def test_each_service_key_goes_to_one_host_for_the_reads_listed():
+    pins = {n: p for n, p in cx.load_pins(EXAMPLE).items() if "service" in p}
     assert {n: (p["host"], p["key_header"], p["service"].get("key"), sorted(p["service"]["calls"])) for n, p in pins.items()} == {
-        "vexa-accounts": ("vexa.ai", "X-Brain-Key", None, ["bots.list", "users.list", "weeks.list"]),
-        "posthog": ("us.posthog.com", None, None, ["pageviews.list"]),
-        "stripe-payments": ("api.stripe.com", None, "rk_live_", ["customers.list", "invoices.list", "payments.list", "subscription_items.list",
-                                                                 "subscriptions.list"]),
-        "github-repository": ("api.github.com", None, "github_pat_", ["repository.get"]),
-        "github-traffic": ("api.github.com", None, "github_pat_", ["visits.list"]),
-        "github-people": ("api.github.com", None, "github_pat_", ["forks.page", "stars.page"])}
-    # the paths and fields are the packages' (test_declared_pins.py recomputes each hash); the pin file holds none of them
-    # the People automations, except the site's page views (Website 0.1.0) and the repository's stars and forks (GitHub 0.1.1)
-    assert {n: p["service"]["run_as"] for n, p in pins.items() if p["service"]["run_as"] != "756fd1b5-e384-80b8-a0a9-7ce7ef7822de"} == {
-        "posthog": "07c3be2f-b39e-88b8-a770-fabc8cea0210", "github-people": "08b21ce0-979a-8324-976e-49ba940f06fc"}
-    # a caller's own run_as: only Billing's Stripe readers (subscriptions and their items) run as Billing's identity
+        "example-accounts": ("accounts.example.com", "X-Example-Key", None, ["users.list", "weeks.list"]),
+        "example-payments": ("payments.example.com", None, "rk_live_", ["customers.list", "payments.list"]),
+        "example-repository": ("code.example.com", None, "example_pat_", ["repository.get"]),
+        "example-visits": ("code.example.com", None, "example_pat_", ["visits.list"])}
+    # a caller's own run_as stands beside the pin's
     assert {(n, c["run_as"]) for n, p in pins.items() for c in p["service"]["callers"].values() if "run_as" in c} == {
-        ("stripe-payments", "be919aac-0f03-8c62-a47a-348aed9a7053")}
+        ("example-payments", "00000004-0000-4000-8000-000000000000")}
 
 
+def test_one_connection_reads_another_s_key_and_each_caller_has_its_own_mapping():
+    pins = cx.load_pins(EXAMPLE)
+    assert pins["example-visits"]["service"]["key_from"] == "example-repository"
+    assert "key_from" not in pins["example-repository"]["service"]
+    callers = [(a, c["mapping"]) for p in pins.values() if "service" in p for a, c in p["service"]["callers"].items()]
+    assert len({m for _, m in callers}) == len({a for a, _ in callers}) == len(callers) == 6
 
-def test_github_traffic_reads_github_repository_s_key_for_its_one_reader():
-    """. Traffic is its own private source (People 1.43.3), on the same read-only
-    key as github-repository (key_from, the pin file only); stars and forks stay with github-repository, which no longer reads traffic"""
-    pins = cx.load_pins()
-    assert pins["github-traffic"]["service"]["key_from"] == "github-repository"
-    assert "key_from" not in pins["github-repository"]["service"]
-    assert {a: c["mapping"] for a, c in pins["github-traffic"]["service"]["callers"].items()} == {
-        "fc2da401-e81a-8d7d-a153-c8867c98dd23": "12f17d3e-d108-8c74-b34b-d337fbb643b3"}       # read-visits, every day
-    assert {a: c["mapping"] for a, c in pins["github-repository"]["service"]["callers"].items()} == {
-        "4076ed23-e7be-807e-a2e1-ecefc0eb085f": "c17ad462-c88f-8724-92d4-2a821cd10fd3"}       # read-repository, every day
-
-
-def test_the_site_s_page_views_are_read_by_website_s_one_reader():
-    """website analytics leave People (1.46.2 drops views.week and visits.week and their two readers); posthog's key serves only Website 0.1.0's ReadAllPageviews, with its AllPageviews mapping"""
-    svc = cx.load_pins()["posthog"]["service"]
-    assert {a: c["mapping"] for a, c in svc["callers"].items()} == {
-        "02479499-e449-8353-a9be-ed3b164c2d2b": "d837853d-d475-8877-8400-f1f6a82f47fa"}       # read-all-pageviews, every hour
-    assert "key_from" not in svc
-
-
-def test_github_people_reads_github_repository_s_key_for_stars_and_forks():
-    """GitHub 0.1.1: who starred and who forked the open repository, on github-repository's read-only key (key_from)"""
-    svc = cx.load_pins()["github-people"]["service"]
-    assert svc["key_from"] == "github-repository"
-    assert {a: c["mapping"] for a, c in svc["callers"].items()} == {
-        "732b6477-c8b1-85be-9af2-bb9a68c5cd0c": "b7695b76-ab5d-8ba3-a7c1-630fc661f871",       # read-stars
-        "56275907-a40f-8806-a6d6-bc22758dae41": "a527f760-2ff3-8ca7-a3b7-d7eda038ff03"}       # read-forks
-
-def test_the_product_accounts_key_is_used_by_people_s_readers_only():
-    """Each caller is pinned with its own mapping; no other automation may use the key."""
-    callers = cx.load_pins()["vexa-accounts"]["service"]["callers"]
-    assert {a: c["mapping"] for a, c in callers.items()} == {
-        "034aa6bb-d081-809b-810b-05eabdac76f5": "79977957-2ec1-8e7b-a9b3-677ea1a69485",    # users.list, every minute
-        "d78c5da3-a274-8249-af73-6c3da942e16d": "b404eae6-7e22-8ef0-8691-dde2885f69b0",    # users.list, every day
-        "a94cbdec-2270-888a-84ff-055a666fbc0a": "b58b2298-3a6f-8f32-bb6f-8da0957a29fe",    # weeks.list, every day
-        "c79184a2-2485-8a9f-8109-cf55e0f542cf": "6dca525b-58d0-882d-845a-3c8125df36d8"}    # bots.list, every day
 
 def test_the_pinned_values_pass(tmp_path):
     assert cx.fits(MEETINGS) == "" and cx.pinned(MEETINGS) == ""
@@ -303,7 +286,7 @@ def test_a_person_pin_with_no_calls_runs_no_call(made_up):
     assert cx.call_pinned(MEETINGS, "nope") == "call_unpinned"
     for auth in ("service", "none"):                     # the image pin decides, not the body's auth, which the install writes
         assert cx.call_pinned({**MEETINGS, "auth": auth}, "account.wipe") == "call_unpinned"
-    assert cx.call_pinned({"name": "vexa-accounts", "auth": "service", "calls": {}}, "x") == ""   # a service pin: service_key.py's own pins
+    assert cx.call_pinned({"name": "example-accounts", "auth": "service", "calls": {}}, "x", pins=cx.load_pins(EXAMPLE)) == ""   # a service pin: service_key.py's own pins
 
 
 def test_declared_call_refuses_an_unpinned_person_call_itself(made_up):

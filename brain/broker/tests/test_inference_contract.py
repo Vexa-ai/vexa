@@ -3,6 +3,7 @@ answered, every refused one is refused as its example says, and all that is answ
 from __future__ import annotations
 
 import base64
+import inspect
 import json
 import re
 from datetime import datetime, timezone
@@ -13,7 +14,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from jsonschema import Draft202012Validator
 
-from credential_broker import grants, inference, own_keys as ok
+from vexa_broker import grants, inference, own_keys as ok
 from test_own_keys import KEY, model_setup, service, world  # noqa: F401  (fixtures)
 
 CONTRACT = Path(__file__).resolve().parents[2] / "shared" / "contracts" / "inference.v1"
@@ -143,10 +144,13 @@ def test_a_broken_stream_ends_with_a_reason(ask, service):  # noqa: F811
 
 
 def test_every_reason_of_a_model_call_is_in_the_contract():
-    source = Path(inference.__file__).read_text()
+    keys = ok.OwnKeys     # what a model call passes of the module that keeps the keys
+    source = "".join(inspect.getsource(part) for part in (
+        inference, keys._kept, keys._take, keys._check_tool_consent, keys._tool_stream, keys.call))
     refused, failed = (set(re.findall(name + r'\("(\w+)"', source)) for name in ("Refused", "Failed"))
     reasons = SCHEMA["$defs"]
-    assert refused <= set(reasons["refused_reason"]["enum"]) and failed <= set(reasons["failed_reason"]["enum"])
+    assert refused - {"not_found"} <= set(reasons["refused_reason"]["enum"])     # not_found has a status of its own, 404
+    assert failed <= set(reasons["failed_reason"]["enum"])
 
 
 def test_the_contract_names_no_one_who_serves_a_model():

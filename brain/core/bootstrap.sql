@@ -1,6 +1,6 @@
 -- core/bootstrap.sql · the first operator, named by email at install: it becomes the first member
 -- of operator:group (this replaces the earlier identity id).
--- Run once by core/install.sh and deploy/bin/migrate on a fresh install, right after core/sql, with psql -v email=<address>.
+-- Run once by core/install.sh and shared/deploy/run/migrate on a fresh install, right after core/sql, with psql -v email=<address>.
 -- Creates exactly the owner, "all", the operator's group (operator rights are that group's) and the operator's Limits record:
 -- the operator's person node (a new id, made here), "all", and the operator's node at key operator:group
 -- (core_key_id('operator:group') with the operator as caller), the operator their creator (the database writes the creator's

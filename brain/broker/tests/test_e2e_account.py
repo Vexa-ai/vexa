@@ -10,9 +10,9 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from credential_broker import e2e_account as e2e
-from credential_broker import grants as gr
-from credential_broker.grants import Refused
+from vexa_broker import e2e_account as e2e
+from vexa_broker import grants as gr
+from vexa_broker.grants import Refused
 
 from conftest import FakeStore
 

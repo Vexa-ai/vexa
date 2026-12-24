@@ -1,4 +1,4 @@
-"""python3 pkg/tests/origin_test.py · wire.brain_origin, the one place a tool learns which brain: --brain, else $VEXA_BRAIN,
+"""python3 installer/pkg/tests/origin_test.py · wire.brain_origin, the one place a tool learns which brain: --brain, else $VEXA_BRAIN,
 else the origin kept with the one pkg sign-in. No built-in default: with none it stops and says how to set one."""
 import json, os, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

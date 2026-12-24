@@ -42,7 +42,7 @@ import { fileURLToPath } from "node:url";
 const DEFAULT_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
 export const MEETINGS_HOST = "api.cloud.vexa.ai";
-export const PINS = "brain/broker/src/credential_broker/connection_pins.v1.json";
+export const PINS = "brain/broker/vexa_broker/connection_pins.v1.json";
 export const API = "meetings/shared/contracts/api.v1/api.schema.json";
 export const WS = "meetings/shared/contracts/ws.v1/ws.schema.json";
 export const BROKER = "brain/shared/contracts/credential-broker.v1";

@@ -2005,7 +2005,7 @@ function gateHostDemands() {
 // only what the page can draw, and the page reads records as the installer's reference reader does. No brain, no service.
 const BRAIN_PYTHON = ["uv", "run", "--no-project", "--with-requirements", "brain/core/api/requirements.txt", "python"];
 function gateBrainPackages() {
-  for (const [cmd, ...args] of [[...BRAIN_PYTHON, "packages-example/tests/test_packages.py"], ["node", "--test", "packages-example/1_shell/tests/read_test.mjs"]]) {
+  for (const [cmd, ...args] of [[...BRAIN_PYTHON, "brain/packages/tests/test_packages.py"], ["node", "--test", "brain/packages/1_shell/tests/read_test.mjs"]]) {
     const r = spawnSync(cmd, args, { cwd: ROOT, encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
     if (r.status !== 0) return fail([`gate:brain-packages — ${args.at(-1)}:\n${`${r.stdout || ""}${r.stderr || r.error || ""}`.slice(-2000)}`]);
   }
@@ -2014,15 +2014,15 @@ function gateBrainPackages() {
 }
 
 // gate:brain-install — the documented install, run as written on a brain made for it: a PostgreSQL of its own on a
-// free loopback port, core/install.sh, brain-api, then packages-example/README.md's commands from a git clone and
+// free loopback port, core/install.sh, brain-api, then brain/packages/README.md's commands from a git clone and
 // from a released copy without git, then every tool of the packages. GREEN-OR-SKIP: needs PostgreSQL's server
 // programs on the PATH, or their folder in PG_BIN.
 function gateBrainInstall() {
   const found = [process.env.PG_BIN, ...(process.env.PATH || "").split(":")].some((d) => d && existsSync(join(d, "initdb")));
   if (!found) { console.log("  ⚠ gate:brain-install — SKIPPED: no PostgreSQL server programs (PATH or PG_BIN)"); return true; }
-  const r = spawnSync(BRAIN_PYTHON[0], [...BRAIN_PYTHON.slice(1), "packages-example/tests/fresh_brain_test.py"],
+  const r = spawnSync(BRAIN_PYTHON[0], [...BRAIN_PYTHON.slice(1), "brain/packages/tests/fresh_brain_test.py"],
     { cwd: ROOT, encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
-  if (r.status !== 0) return fail([`gate:brain-install — packages-example/tests/fresh_brain_test.py:\n${`${r.stdout || ""}${r.stderr || r.error || ""}`.slice(-3000)}`]);
+  if (r.status !== 0) return fail([`gate:brain-install — brain/packages/tests/fresh_brain_test.py:\n${`${r.stdout || ""}${r.stderr || r.error || ""}`.slice(-3000)}`]);
   console.log("  ✓ gate:brain-install — the documented install and every tool of the packages work on a new brain");
   return true;
 }

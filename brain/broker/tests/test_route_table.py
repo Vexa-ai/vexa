@@ -21,8 +21,8 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI
 
-from credential_broker import route_table
-from credential_broker.app import create_app
+from vexa_broker import route_table
+from vexa_broker.app import create_app
 
 SRC = Path(route_table.__file__).parent
 CID = "0123456789abcdef0123456789abcdef"
@@ -151,6 +151,10 @@ SENDERS = re.compile(r"(?i)(smtplib|smtp[-_]credential|sendMessage|api\.telegram
 #: Lines that keep reading data the deleted routes left behind (the sealed metadata schema, the
 #: contract's provider names). A line that says the sender was "deleted on R21" is a record, not code.
 ALLOWED = {
+    # the start-up probe every service shares: the name of the setting that holds a model's name, not a sender's key
+    "config_preflight.py": {'key = spec.get("payload_model_key")',
+                            "The audio asks for the model the consumer will ask for: ``payload_model_key``'s value when set,",
+                            'model = (env.get(refresh["model_key"]) or "").strip() or http.get("payload_model") or "whisper-1"'},
     "metadata.py": {"(\"provider\", \"TEXT NOT NULL DEFAULT 'custom_secret'\"),"},
     # the meetings service's own bot-account calls (the person's saved meeting sign-ins, not a sender), pinned by sha256
     "connection_pins.v1.json": {l.strip() for l in (SRC / "connection_pins.v1.json").read_text().splitlines()

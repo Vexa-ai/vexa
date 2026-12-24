@@ -20,11 +20,11 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import mldsa
 from fastapi.testclient import TestClient
 
-from credential_broker import assertion, connections as cx, identity_token
-from credential_broker.app import create_app
-from credential_broker.broker import Broker
-from credential_broker.settings import Settings
-from credential_broker.store import Record, StoreUnavailable
+from vexa_broker import assertion, connections as cx, identity_token
+from vexa_broker.app import create_app
+from vexa_broker.broker import Broker
+from vexa_broker.settings import Settings
+from vexa_broker.store import Record, StoreUnavailable
 
 CONTRACT = Path(__file__).resolve().parents[2] / "shared" / "contracts" / "credential-broker.v1"
 GOOGLE = {"client_id": "fixture-client.apps.googleusercontent.com", "client_secret": "fixture-client-secret"}
@@ -301,5 +301,5 @@ def _acme_in_the_contract(monkeypatch):
 def _no_owner_read(monkeypatch):
     """Offline by default: the consent and list paths make the Connection's declared owner call
     (providers.owner_of); a test that cares patches it itself."""
-    from credential_broker import providers
+    from vexa_broker import providers
     monkeypatch.setattr(providers, "owner_of", lambda node, o, value, person: "")

@@ -90,7 +90,7 @@
       "name": "caddy",
       "license": "Apache-2.0",
       "disposition": "base-image",
-      "note": "Base of brain-edge (brain/shared/deploy/edge/Dockerfile), pinned by tag and digest. Caddy is Apache-2.0, Category A."
+      "note": "Base of brain-edge (brain/edge/Dockerfile), pinned by tag and digest. Caddy is Apache-2.0, Category A."
     },
     {
       "name": "alpine",

@@ -8,7 +8,7 @@ import json
 import httpx
 import pytest
 
-from credential_broker import brain_gmail as g
+from vexa_broker import brain_gmail as g
 from fake_gmail import FakeGmail
 
 DRAFTER = {"access_token": "fake-access", "scope": "https://www.googleapis.com/auth/gmail.compose"}

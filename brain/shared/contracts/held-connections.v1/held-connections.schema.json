@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "urn:brain:contract:held-connections.v1",
  "title": "held-connections.v1 · list, secret, state and tickets of a held Connection",
- "$comment": "The bodies of the five routes of broker/src/credential_broker/routes_held.py. x-routes: each route's request shapes and, per status, its answer shapes. broker/tests/test_held.py checks both ways that the code and this file agree.",
+ "$comment": "The bodies of the five routes of broker/vexa_broker/routes_held.py. x-routes: each route's request shapes and, per status, its answer shapes. broker/tests/test_held.py checks both ways that the code and this file agree.",
  "x-routes": [
   {
    "method": "POST",

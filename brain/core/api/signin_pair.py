@@ -13,7 +13,7 @@ def pair_take(cfg, h, t, gone):
             a = signin.pair_read(c, nid, "pair-approved", t["h"])
             if signin.pair_read(c, nid, "pair-used", t["h"]): h.send(200, {"status": "expired"}, headers=signin.OWN + gone); return None
             add = t.get("a") if isinstance(t.get("a"), dict) else None
-            if (add or {}).get("k") != a.get("k") or (add and not signin.attach_bind(cfg, add, a)):   # C17: one sign-in, named on both sides
+            if (add or {}).get("k") != a.get("k") or (add and not signin.attach_bind(cfg, add, a)):   # one sign-in, named on both sides
                 h.send(200, {"status": "expired"}, headers=signin.OWN + gone); return None
             c.execute("INSERT INTO fact (node, body, source) VALUES (%s, %s, 'signin')", (nid, json.dumps({"kind": "pair-used", "h": t["h"]})))
     except Exception: h.send(200, {"status": "pending"}, headers=signin.OWN); return None   # busy: the browser polls again in 2 s

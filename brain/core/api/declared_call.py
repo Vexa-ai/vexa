@@ -1,4 +1,4 @@
-"""declared_call.py · a declared tool's call: the offer it declares, what a call leaves open or leased in its session, and the refusals of its write steps (R2). M is the parent, and every global of it is read as M.NAME at call time, because the offline checks reassign them."""
+"""declared_call.py · a declared tool's call: the offer it declares, what a call leaves open or leased in its session, and the refusals of its write steps. M is the parent, and every global of it is read as M.NAME at call time, because the offline checks reassign them."""
 import uuid
 import mcp as M
 

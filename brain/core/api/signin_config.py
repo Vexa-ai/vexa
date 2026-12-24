@@ -15,16 +15,21 @@ def cfg_origin(E, name):
     return origin, u.scheme == "https", loop
 
 
+def names(text):
+    """a comma-separated setting -> its entries, lower-case, blanks dropped"""
+    return [x.strip().lower() for x in (text or "").split(",") if x.strip()]
+
+
 def cfg_lists(E, V):
     """-> (secret file, domains, allow-list). Both lists may be empty only where the operator says sign-in is open (BRAIN_OPEN_SIGNIN
     1 or invited): then nobody signs in through the allow-list, and no domain is this site's own"""
     opened = (E("BRAIN_OPEN_SIGNIN") or "0").strip() in ("1", "invited")
     sf = E(V("SECRET_FILE")) or ""
     if not sf or not os.access(sf, os.R_OK): raise SystemExit("refused: %s must name a readable file (the client secret)" % V("SECRET_FILE"))
-    hd = [x.strip().lower() for x in (E(V("HD")) or "").split(",") if x.strip()]
+    hd = names(E(V("HD")))
     if not (hd or opened) or any(not re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", x) for x in hd):
         raise SystemExit("refused: %s holds one or more domains (no wildcard, no address)" % V("HD"))
-    allow = [x.strip().lower() for x in (E(V("ALLOW")) or "").split(",") if x.strip()]
+    allow = names(E(V("ALLOW")))
     if not (allow or opened): raise SystemExit("refused: %s is empty (no one could sign in)" % V("ALLOW"))
     for a in allow:
         if a.count("@") != 1 or "*" in a or a.split("@")[1] not in hd:

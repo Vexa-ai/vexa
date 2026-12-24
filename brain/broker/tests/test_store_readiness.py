@@ -10,9 +10,9 @@ import json
 import httpx
 import pytest
 
-from credential_broker.app import create_app
-from credential_broker.broker import Broker
-from credential_broker.store import OpenBaoStore, StoreUnavailable
+from vexa_broker.app import create_app
+from vexa_broker.broker import Broker
+from vexa_broker.store import OpenBaoStore, StoreUnavailable
 from fastapi.testclient import TestClient
 
 

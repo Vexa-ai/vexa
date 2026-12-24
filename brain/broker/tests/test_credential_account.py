@@ -18,10 +18,10 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from conftest import OWNER, SENDERS, STRIPE, STRIPE_SPEC, VEXA_SPEC
-from credential_broker import brain_gmail as g, connections as cx, declared_call, grants as gr, hook_specs, providers
-from credential_broker import routes_hooks, routes_request as rr
-from credential_broker.connection_hooks import ConnectionHooks
-from credential_broker.faults import UpstreamFault
+from vexa_broker import brain_gmail as g, connections as cx, declared_call, grants as gr, hook_specs, providers
+from vexa_broker import routes_hooks, routes_request as rr
+from vexa_broker.connection_hooks import ConnectionHooks
+from vexa_broker.faults import UpstreamFault
 from test_declared_connection import AUTO, BROKER_ID, FakeCore, GRANT, OTHER, PERSON, Upstream
 from test_hooks import STRIPE_SECRET, events, stripe_event, stripe_header, vexa_event, vexa_headers
 
@@ -438,8 +438,8 @@ def test_the_account_must_be_the_persons_ready_account_of_the_connections_provid
 
 def test_the_grant_route_answers_the_state_and_the_fixed_reason(world, broker, keys, tmp_path):
     from fastapi.testclient import TestClient
-    from credential_broker import assertion
-    from credential_broker.app import create_app
+    from vexa_broker import assertion
+    from vexa_broker.app import create_app
     cid = world.account()
     client = TestClient(create_app(broker, routes="brain", door=world.door))
     human = Path(keys["human"]).read_bytes().strip()
@@ -694,7 +694,7 @@ def test_a_request_signed_the_old_way_still_verifies_and_its_row_is_never_rewrit
 
 
 def test_no_boot_step_rewrites_hook_rows():
-    from credential_broker import main
+    from vexa_broker import main
     import inspect
     assert "UPDATE hooks SET scheme" not in inspect.getsource(main) and not hasattr(main, "migrate_hook_rows")
 

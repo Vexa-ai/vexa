@@ -4,7 +4,7 @@ credential-broker image) that the caller started on loopback with the same role 
   BRAIN_DSN=... BRAIN_SIGNER_KEY=results/api-keys/signer.key BRAIN_PUBKEY=results/api-keys/signer.pub \
   BROKER_URL=http://127.0.0.1:<port> BROKER_KEYS=<dir with human.key, sensors.key> .venv/bin/python core/api/connections_test.py
 The broker runs with BROKER_KEYS' human and sensors keys, a placeholder Google client (its consent URL is built, its token exchange
-is refused by Google) and VEXA_CONNECTIONS_PRODUCT_REDIRECT=https://brain.vexa.ai/api/auth/callback/google. Without BRAIN_DSN and
+is refused by Google) and VEXA_CONNECTIONS_PRODUCT_REDIRECT=https://brain.example.com/api/auth/callback/google. Without BRAIN_DSN and
 BROKER_URL only the offline part runs (and it says so: not a pass of the flow)."""
 import base64, http.client, http.server, json, os, socket, subprocess, sys, tempfile, threading, time, urllib.parse
 sys.path.insert(0, os.path.dirname(__file__))
@@ -55,8 +55,8 @@ if not hasattr(FakeServer, "AGENT"): FakeServer.AGENT = types.SimpleNamespace(v=
 if not hasattr(FakeServer, "long_lived"): FakeServer.long_lived = staticmethod(lambda: None); FakeServer.unheld = staticmethod(lambda h: None)   # C3b: a feed gives up the request bound
 TMP = tempfile.mkdtemp(prefix="connections-test-")
 SECRET = os.path.join(TMP, "client_secret"); open(SECRET, "w").write("s3cret-for-test\n")
-G = {"BRAIN_GOOGLE_CLIENT_ID": "cid.apps.googleusercontent.com", "BRAIN_GOOGLE_SECRET_FILE": SECRET, "BRAIN_GOOGLE_ALLOW": "operator@vexa.ai",
-     "BRAIN_GOOGLE_HD": "vexa.ai", "BRAIN_GOOGLE_OPERATOR": "operator@vexa.ai", "BRAIN_OPERATOR": fid(1), "PANEL_ORIGIN": "https://brain.vexa.ai"}
+G = {"BRAIN_GOOGLE_CLIENT_ID": "cid.apps.googleusercontent.com", "BRAIN_GOOGLE_SECRET_FILE": SECRET, "BRAIN_GOOGLE_ALLOW": "operator@example.com",
+     "BRAIN_GOOGLE_HD": "example.com", "BRAIN_GOOGLE_OPERATOR": "operator@example.com", "BRAIN_OPERATOR": fid(1), "PANEL_ORIGIN": "https://brain.example.com"}
 signin.CFG = signin.configure(G)
 KH, KS = os.path.join(TMP, "h.key"), os.path.join(TMP, "s.key")
 open(KH, "w").write(os.urandom(32).hex() + "\n"); open(KS, "w").write(os.urandom(32).hex())
@@ -105,8 +105,8 @@ for m, p in (("GET", "/api/connections/setup"), ("POST", "/api/connections/../x"
     C.add("no door %s %s" % (m, p), connections.door_of(m, p) is None)
 _ss = ("p", "s", "a@b", "")
 _u = signin.AUTH_URL + "?state=vxc_abc&prompt=%s"
-C.add("consent refused unless Google prompts (C2)", connections.consent(cfg, _ss, {"authorize_url": _u % "select_account"}, False) is None)
-C.add("consent kept when prompt has consent (C2)", connections.consent(cfg, _ss, {"authorize_url": _u % "select_account%20consent"}, False) is not None)
+C.add("consent refused unless Google prompts", connections.consent(cfg, _ss, {"authorize_url": _u % "select_account"}, False) is None)
+C.add("consent kept when prompt has consent", connections.consent(cfg, _ss, {"authorize_url": _u % "select_account%20consent"}, False) is not None)
 C.add("a group's actor at the broker is in its own namespace (never a bare uuid, as a person's is)",
       connections.GROUP == "group:" and not __import__("re").fullmatch(connections.UUID, connections.GROUP + fid(1)))
 C.add("the group doors are the hooks' three, and only them", connections.HOOK_MAKE == "/api/hooks" and connections.HOOK_READ ==
@@ -341,7 +341,7 @@ threading.Thread(target=raw_srv.serve_forever, daemon=True).start()
 
 def raw_get(path, headers):
     x = socket.create_connection(("127.0.0.1", raw_srv.server_port), timeout=5)
-    x.sendall(("GET %s HTTP/1.1\r\nHost: brain.vexa.ai\r\n%s\r\n" % (path, "".join("%s: %s\r\n" % kv for kv in headers.items()))).encode())
+    x.sendall(("GET %s HTTP/1.1\r\nHost: brain.example.com\r\n%s\r\n" % (path, "".join("%s: %s\r\n" % kv for kv in headers.items()))).encode())
     got = b""
     while True:
         try: c = x.recv(65536)
@@ -365,7 +365,7 @@ SAME_SITE_NAV = dict(NAV, **{"Sec-Fetch-Site": "same-site"})
 NO_PRESS = dict(NAV); NO_PRESS.pop("Sec-Fetch-User")
 CASES = (("a token plus the session cookie", dict(NAV, Authorization="Bearer x.y"), b"403"),
          ("a CORS fetch from a sibling site", CORS, b"403"),
-         ("a same-site navigation (another *.vexa.ai site) without the press: the press view", SAME_SITE_NAV, b"200"),
+         ("a same-site navigation (another *.example.com site) without the press: the press view", SAME_SITE_NAV, b"200"),
          ("a typed or native-app link (Sec-Fetch-Site none): the press view", dict(NAV, **{"Sec-Fetch-Site": "none"}), b"200"),
          ("a same-origin navigation the person did not make (no Sec-Fetch-User): the press view", NO_PRESS, b"200"))
 for nm in ("docs", "events"):
@@ -622,7 +622,7 @@ try:
     C.add("2 opened_ok: a started open return, open sign-in on", connections.opened_ok(sc6, {"o": True, "e": "carol@gmail.com", "u": "g"}) is True)
     C.add("2 opened_ok: not started here -> refused", not connections.opened_ok(sc6, {"e": "carol@gmail.com", "u": "g"}))
     C.add("2 opened_ok: open sign-in off -> refused", not connections.opened_ok(signin.CFG, {"o": True, "e": "carol@gmail.com", "u": "g"}))
-    C.add("2 opened_ok: one of our own domains -> refused", not connections.opened_ok(sc6, {"o": True, "e": "eve@vexa.ai", "u": "g"}))
+    C.add("2 opened_ok: one of our own domains -> refused", not connections.opened_ok(sc6, {"o": True, "e": "eve@example.com", "u": "g"}))
 finally:
     connections.call, connections.CFG = _call6, _cfg6
 # step 2b: the press's door
@@ -650,12 +650,12 @@ class Heads6(dict):
 SENT6 = []
 real6 = (connections.call, connections.door_session, connections.the_session, signin.same_site_write, signin.strict, connections.CFG)
 connections.call = lambda cfg_, role, actor, session, m, path, data=b"", key=None, timeout=20: (SENT6.append((role, actor, session, path)), (200, {"authorize_url": signin.AUTH_URL + "?state=vxc_p&prompt=consent&scope=openid"}))[1]
-connections.door_session = lambda h: (PERSON6, "sess-o", "carol@gmail.com", "", ("g-c",)) if h.headers.get("X-Open") else ((fid(2), "sess-a", "ana@vexa.ai", "vexa.ai", None) if h.headers.get("X-List") else None)
-connections.the_session = lambda h: (fid(2), "sess-a", "ana@vexa.ai", "vexa.ai") if h.headers.get("X-List") else None
-signin.same_site_write = lambda c, h: h.headers.get("Origin") == "https://brain.vexa.ai"
+connections.door_session = lambda h: (PERSON6, "sess-o", "carol@gmail.com", "", ("g-c",)) if h.headers.get("X-Open") else ((fid(2), "sess-a", "ana@example.com", "example.com", None) if h.headers.get("X-List") else None)
+connections.the_session = lambda h: (fid(2), "sess-a", "ana@example.com", "example.com") if h.headers.get("X-List") else None
+signin.same_site_write = lambda c, h: h.headers.get("Origin") == "https://brain.example.com"
 signin.strict = lambda h: None
 connections.CFG = cfg
-O6 = {"Origin": "https://brain.vexa.ai"}
+O6 = {"Origin": "https://brain.example.com"}
 try:
     h = _H6(dict(O6, **{"X-Open": "1"})); connections.answer(h, "POST", GP, {})
     ck = [v for k, v in h.sent[2] if k == "Set-Cookie"]
@@ -768,8 +768,8 @@ try:
     C.add("4 (c) two records: not found (many)", connections.node_owner(READ7, TID7, d7) == (None, "many")); W7["bound"][OWN7] = ("one", "42")
     connections.door_session = lambda h: ((OWN7, "s", "o@x", "", None) if h.headers.get("X-Own") else (READ7, "s", "r@x", "", ("g",)) if h.headers.get("X-Read")
                                           else (OTHER7, "s", "x@x", "", None) if h.headers.get("X-Other") else None)
-    signin.same_site_write = lambda cfg_, h: h.headers.get("Origin") == "https://brain.vexa.ai"
-    O7 = {"Origin": "https://brain.vexa.ai"}
+    signin.same_site_write = lambda cfg_, h: h.headers.get("Origin") == "https://brain.example.com"
+    O7 = {"Origin": "https://brain.example.com"}
     def d7h(hd, body, path="/api/connections/svc-a"):
         h = _H6(dict(hd), json.dumps(body).encode(), path=path); h.command = "POST"; connections.answer(h, "POST", path, {}); return h.sent
     # the broker.v1 key unset or a missing file: the door answers the fixed refusal (409), nothing crashes
@@ -850,7 +850,7 @@ try:
     connections.FEED_RECHECK_S = 0.3
     class _SH:
         def __init__(s, who):
-            s.headers = Heads6({"X-" + who: "1", "Origin": "https://brain.vexa.ai", "Content-Length": "0"}); s.out = _io7.BytesIO(); s.wfile = s
+            s.headers = Heads6({"X-" + who: "1", "Origin": "https://brain.example.com", "Content-Length": "0"}); s.out = _io7.BytesIO(); s.wfile = s
             s.close_connection = False; s.st = None; s.sent = None; s.path = "/api/connections/svc-a/stream"; s.command = "POST"
         def write(s, b): s.out.write(b)
         def flush(s): pass
@@ -993,7 +993,7 @@ class Google(http.server.BaseHTTPRequestHandler):      # the sign-in's token doo
 threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", GPORT), Google).serve_forever, daemon=True).start()
 K = os.environ["BROKER_KEYS"]
 env = dict(os.environ, API_PORT=str(APORT), BRAIN_OPERATOR=op, BRAIN_GOOGLE_CLIENT_ID=CID, BRAIN_GOOGLE_SECRET_FILE=SECRET,
-           BRAIN_GOOGLE_ALLOW="operator@vexa.ai,holder@vexa.ai,member@vexa.ai,stranger@vexa.ai,erin@vexa.ai", BRAIN_GOOGLE_HD="vexa.ai", BRAIN_GOOGLE_OPERATOR="operator@vexa.ai",
+           BRAIN_GOOGLE_ALLOW="operator@example.com,holder@example.com,member@example.com,stranger@example.com,erin@example.com", BRAIN_GOOGLE_HD="example.com", BRAIN_GOOGLE_OPERATOR="operator@example.com",
            PANEL_ORIGIN=ORIGIN, BRAIN_GOOGLE_TEST="1", BRAIN_GOOGLE_TOKEN_URL="http://127.0.0.1:%d/token" % GPORT, WEBAPP_PORT="0",
            BRAIN_BROKER=os.environ["BROKER_URL"], BRAIN_BROKER_HUMAN_KEY_FILE=os.path.join(K, "human.key"),
            BRAIN_BROKER_SENSORS_KEY_FILE=os.path.join(K, "sensors.key"))
@@ -1018,11 +1018,11 @@ def hget(hs, name): return [v for k, v in hs if k.lower() == name.lower()]
 def jar(hs): return {v.split("=", 1)[0]: v.split("=", 1)[1].split(";")[0] for v in hget(hs, "Set-Cookie")}
 
 
-def sign_in(addr="operator@vexa.ai", sub="g-operator"):
+def sign_in(addr="operator@example.com", sub="g-operator"):
     _, _, hs = req("GET", "/api/auth/signin/google")
     q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(hget(hs, "Location")[0]).query)); sc = jar(hs)["brain-signin"]
     NEXT[:] = [{"iss": "https://accounts.google.com", "aud": CID, "sub": sub, "email": addr, "email_verified": True,
-                "hd": "vexa.ai", "nonce": q["nonce"], "exp": int(time.time()) + 600}]
+                "hd": "example.com", "nonce": q["nonce"], "exp": int(time.time()) + 600}]
     s, _, hs = req("GET", "/api/auth/callback/google?state=%s&code=c0de" % urllib.parse.quote(q["state"]), {"Cookie": "brain-signin=" + sc})
     return s, jar(hs).get("brain-session")
 
@@ -1049,7 +1049,7 @@ try:
     url = j.get("authorize_url") if isinstance(j, dict) else ""
     q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url or "").query))
     C.add("authorize: Google's consent URL, calendar read scope, the one callback", st == 200 and url.startswith(signin.AUTH_URL + "?")
-          and "calendar.events.readonly" in q.get("scope", "") and q.get("redirect_uri") == "https://brain.vexa.ai/api/auth/callback/google"
+          and "calendar.events.readonly" in q.get("scope", "") and q.get("redirect_uri") == "https://brain.example.com/api/auth/callback/google"
           and q.get("state", "").startswith("vxc_"), (st, j))
     cc = jar(hs).get("brain-connect")
     C.add("authorize: a Lax connect cookie, 600 s, HttpOnly", cc and any(v.startswith("brain-connect=") and "SameSite=Lax" in v and "Max-Age=600" in v
@@ -1080,7 +1080,7 @@ try:
     req("GET", "/api/connections", CK)   # the broker's list itself may add a pending setup on a fresh state: read it settled
     before = _conns(req("GET", "/api/connections", CK)[1])
     # anything but his same-origin press: this origin's press page, nothing set up (a chat, an email, a native app, typed, a
-    # sandboxed brain page, another *.vexa.ai page, a script-started navigation without a user activation)
+    # sandboxed brain page, another *.example.com page, a script-started navigation without a user activation)
     for name, over in (("same-site", {"Sec-Fetch-Site": "same-site"}), ("cross-site", {"Sec-Fetch-Site": "cross-site"}),
                        ("typed or a native app", {"Sec-Fetch-Site": "none"}), ("same-origin without a user press", {"Sec-Fetch-User": None})):
         hd = dict(CK, **NAV); hd.update(over); hd = {k: v for k, v in hd.items() if v is not None}
@@ -1093,7 +1093,7 @@ try:
     C.add("connect link, signed out from elsewhere: the press page, no cookie", st == 200 and not hget(hs, "Set-Cookie"), st)
     st, j, _ = req("GET", "/api/connections", CK)
     C.add("a press page set nothing up (the connections are as before)", st == 200 and _conns(j) == before, (st, _conns(j), before))
-    # review connect-confirm-1123 C1: only a document load, never an iframe, a prefetch or a prerender
+    # only a document load, never an iframe, a prefetch or a prerender
     for name, over in (("an iframe", {"Sec-Fetch-Dest": "iframe"}), ("a prefetch", {"Sec-Purpose": "prefetch"}),
                        ("a prerender", {"Sec-Purpose": "prefetch;prerender"}), ("a legacy prefetch", {"Purpose": "prefetch"})):
         C.add("connect link as %s: 403, nothing set up" % name, req("GET", CON, {**CK, **NAV, **over})[0] == 403)
@@ -1143,8 +1143,8 @@ try:
             return req(m, path, h, json.dumps(body))
         def person(name):
             # a test person who signs in (their node is made at sign-in): id, a token for /v1, status, the session's cookie
-            s_, ss_ = sign_in(name + "@vexa.ai", "g-" + name)
-            pid = signin.person_of(signin.CFG, name + "@vexa.ai", "g-" + name, op)
+            s_, ss_ = sign_in(name + "@example.com", "g-" + name)
+            pid = signin.person_of(signin.CFG, name + "@example.com", "g-" + name, op)
             return pid, T(pid), (201 if s_ == 302 and ss_ else s_), {"Cookie": "brain-session=" + str(ss_)}
         HOOKS = "/api/connections/hooks"
         def make(t, owner, scheme="hmac", **kw):
@@ -1173,7 +1173,7 @@ try:
         C.add("(a) a person cannot make a hook owned by themselves through the group door (not a Group): 403", make(SX, stranger)[0] == 403)
         C.add("(a) the operator cannot make a group hook for a node that is not a Group: 403", make(CK, NOTE)[0] == 403)
         st, j, _ = jr("POST", "/v1/node", {"body": {"kind": "Group", "name": "mine"}}, tx_); OWN = j.get("id")
-        C.add("(a) a stranger's own Group (they hold change, as every creator): no hook from it, 403 (review #1)", OWN and make(SX, OWN)[0] == 403, (st, j))
+        C.add("(a) a stranger's own Group (they hold change, as every creator): no hook from it, 403", OWN and make(SX, OWN)[0] == 403, (st, j))
         st, j, _ = jr("POST", "/v1/node", {"body": {"kind": "Note"}}, tx_); RK = j.get("id")
         st2 = jr("PUT", "/v1/node/%s" % RK, {"body": {"kind": "Group"}, "rev": 1}, tx_)[0]
         C.add("(a) a node re-kinded to Group by a person: no hook from it, 403", st2 == 200 and make(SX, RK)[0] == 403, (st, st2))
@@ -1181,9 +1181,9 @@ try:
         jr("POST", "/v1/link", {"src": holder, "dst": OE, "kind": "change"}, tok)
         st2 = jr("PUT", "/v1/node/%s" % OE, {"body": {"kind": "Group", "name": "edited by the holder"}, "rev": 1}, th)[0]
         C.add("(a) an operator Group last written by someone else no longer qualifies: 403", st2 == 200 and make(SH, OE)[0] == 403, st2)
-        C.add("(a) a worker token (agent claim) cannot make a group hook, even the operator's: 403 (review #2)",
+        C.add("(a) a worker token (agent claim) cannot make a group hook, even the operator's: 403",
               make(testsigner.issue(testsigner.load_key(os.environ["BRAIN_SIGNER_KEY"]), op, 600, agent="worker"), G)[0] == 403)
-        C.add("(a) an empty Authorization header with the session cookie still needs this site's Origin: 403 (review #3)",
+        C.add("(a) an empty Authorization header with the session cookie still needs this site's Origin: 403",
               req("POST", HOOKS, dict(CK, **{"Content-Type": "application/json", "Authorization": ""}),
                   json.dumps({"label": "x", "scheme": "hmac", "spec": HSPEC, "owner": G}))[0] == 403)
         C.add("(a) a token with no agent claim cannot make a group hook, the operator's or a change holder's: 403 (re-review)",
@@ -1243,7 +1243,7 @@ try:
         st, j, _ = jr("POST", "/api/connections/hooks/%s/revoke" % hid, {"owner": G}, th)
         C.add("revoke: the holder of change revokes it: 200", st == 200 and isinstance(j, dict) and j.get("hook_id") == hid, (st, j))
         C.add("after revoke its events are gone for the member too: 404", events(tm, G, hid)[0] == 404)
-        # review #4: a group re-kinded after its hooks were made: still revocable by the operator (any kind), never stranded
+        # a group re-kinded after its hooks were made: still revocable by the operator (any kind), never stranded
         st, j, _ = jr("POST", "/v1/node", {"body": {"kind": "Group", "name": "re-kinded later"}}, tok); RG = j.get("id")
         st, j, _ = make(CK, RG); rh = j.get("hook_id") if isinstance(j, dict) else None
         jr("PUT", "/v1/node/%s" % RG, {"body": {"kind": "Note"}, "rev": 1}, tok)
@@ -1323,7 +1323,7 @@ try:
     c2 = jar(hs).get("brain-connect")
     C.add("connect link, signed in: 302 straight to Google's consent (calendar read, the one callback, a broker state)", st == 302
           and loc.startswith(signin.AUTH_URL + "?") and "calendar.events.readonly" in lq.get("scope", "")
-          and lq.get("redirect_uri") == "https://brain.vexa.ai/api/auth/callback/google" and lq.get("state", "").startswith("vxc_"), (st, loc[:80]))
+          and lq.get("redirect_uri") == "https://brain.example.com/api/auth/callback/google" and lq.get("state", "").startswith("vxc_"), (st, loc[:80]))
     C.add("connect link: a Lax connect cookie", c2 and any(v.startswith("brain-connect=") and "SameSite=Lax" in v for v in hget(hs, "Set-Cookie")))
     st, j, _ = req("GET", "/api/auth/callback/google?state=%s&code=4/fake" % urllib.parse.quote(lq.get("state", "")), {"Cookie": "brain-connect=" + (c2 or "")})
     C.add("connect link's callback: forwarded as the person (Google refuses the placeholder client: 403, no grant tried)", st == 403, st)

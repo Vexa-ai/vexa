@@ -48,7 +48,7 @@ class FakeServer:
     def tx(caller): yield Rows(caller)
 
 
-import connections, provider, signin
+import connections, signin
 signin.S = connections.S = FakeServer
 TMP = tempfile.mkdtemp(prefix="providers-test-")
 

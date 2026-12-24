@@ -1,7 +1,7 @@
 {
- "host": "brain.vexa.ai",
+ "host": "brain.example.com",
  "upstream": {
-  "service": "brain-api.vexa-production.svc.cluster.local",
+  "service": "brain-api.brain.svc.cluster.local",
   "port": 8080
  },
  "tls": {

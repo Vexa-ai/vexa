@@ -15,7 +15,8 @@ for ip, want in (("8.8.8.8", True), ("1.1.1.1", True), ("2606:4700:4700::1111", 
                  ("127.0.0.1", False), ("10.0.0.5", False), ("172.16.3.4", False), ("192.168.1.1", False), ("169.254.169.254", False),
                  ("100.64.0.1", False), ("0.0.0.0", False), ("224.0.0.1", False), ("255.255.255.255", False), ("198.18.0.1", False),
                  ("::1", False), ("fe80::1", False), ("fd00::1", False), ("fc00::1", False), ("::ffff:127.0.0.1", False),
-                 ("::ffff:169.254.169.254", False), ("::", False), ("2001:db8::1", False), ("64:ff9b::a9fe:a9fe", False)):
+                 ("::ffff:169.254.169.254", False), ("::", False), ("2001:db8::1", False), ("64:ff9b::a9fe:a9fe", False),
+                 ("2002:7f00:1::", False), ("fec0::1", False), ("not-an-ip", False)):
     check("public(%s) is %s" % (ip, want), F.public(ip) is want)
 
 real_resolve, real_get = F._resolve, F._get
