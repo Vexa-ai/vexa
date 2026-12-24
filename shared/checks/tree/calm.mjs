@@ -18,7 +18,8 @@
  *      alone, not against the meta-schema. `judgeCalmOutput` fails on any error and on any
  *      control-requirement output whatever its severity; other warnings are reported, not fatal.
  */
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, normalize, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
 
@@ -99,14 +100,20 @@ export function judgeCalmOutput(label, status, stdout) {
   return { errs, warnings };
 }
 
+// The report goes to a file: calm-cli exits before a pipe has taken a long one, and what is left of it is no
+// JSON, so a model with many faults named none.
 export function runCalmCli(root) {
+  const dir = mkdtempSync(join(tmpdir(), "vexa-calm-"));
   const cli = ["-y", `@finos/calm-cli@${CALM_CLI_VERSION}`, "validate", "-f", "json"];
   const runs = [["model", [...cli, "-a", ARCH_FILE]], ["pattern", [...cli, "-p", PATTERN_FILE, "-a", ARCH_FILE]]];
   const errs = [], warnings = [];
   for (const [label, args] of runs) {
-    const r = spawnSync("npx", args, { cwd: root, encoding: "utf8", maxBuffer: 64 << 20 });
-    const j = judgeCalmOutput(label, r.status, r.stdout || "");
+    const report = join(dir, `${label}.json`);
+    const r = spawnSync("npx", [...args, "-o", report], { cwd: root, encoding: "utf8", maxBuffer: 64 << 20 });
+    const j = judgeCalmOutput(label, r.status, existsSync(report) ? readFileSync(report, "utf8") : "");
     errs.push(...j.errs); warnings.push(...j.warnings.map((w) => `${label}: ${w}`));
+    if (!existsSync(report) && r.stderr) errs.push(`${label}: ${r.stderr.trim().split("\n").slice(-3).join(" · ")}`);
   }
+  rmSync(dir, { recursive: true, force: true });
   return { errs, warnings };
 }
