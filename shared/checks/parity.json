@@ -1205,6 +1205,45 @@
           "path": "meetings/runtime/vexa_runtime/version.py"
         }
       ]
+    },
+    {
+      "id": "browser-profile-folder",
+      "fact": "the folder of a signed-in browser's files, under a profile's root in the object store",
+      "kind": "literal",
+      "enforced": true,
+      "canonical": "meetings/meeting-api/vexa_meeting_api/bots/session_profile/profile.py — BROWSER_DATA_DIR",
+      "how_to_agree": "change both sites in one change, and move what is stored",
+      "why": "meeting-api writes a bot's sign-in there and the bot restores it from there, in two images with no shared module. A name that differs on one side starts every signed-in bot signed out, with no error: an empty folder reads as an account with nothing stored.",
+      "sites": [
+        {
+          "path": "meetings/meeting-api/vexa_meeting_api/bots/session_profile/profile.py",
+          "pattern": "^BROWSER_DATA_DIR = \"([^\"]+)\""
+        },
+        {
+          "path": "meetings/bot/modules/remote-browser/src/session/s3-store.ts",
+          "pattern": "`\\$\\{config\\.userdataS3Path\\}/([^`]+)`",
+          "all": true
+        }
+      ]
+    },
+    {
+      "id": "join-screenshot-route",
+      "fact": "the route a bot whose join failed uploads its screenshot to",
+      "kind": "literal",
+      "enforced": true,
+      "canonical": "meetings/meeting-api/vexa_meeting_api/outputs/join_screenshots/router.py",
+      "how_to_agree": "add the new route beside the old one, since a running bot keeps its image's path",
+      "why": "The upload is best effort: a path that differs on one side loses every screenshot of a failed join and nothing fails.",
+      "sites": [
+        {
+          "path": "meetings/meeting-api/vexa_meeting_api/outputs/join_screenshots/router.py",
+          "pattern": "@router\\.post\\(\"([^\"]+)\""
+        },
+        {
+          "path": "meetings/bot/src/join/screenshot.ts",
+          "pattern": "^const SCREENSHOT_UPLOAD_PATH = '([^']+)'"
+        }
+      ]
     }
   ]
 }
