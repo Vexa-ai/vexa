@@ -584,8 +584,12 @@ function gateLicenses() {
   // pull request does without (dependency review judges the packages the pull request adds, gates.yml
   // the whole tree). The npm lockfiles and the Python half need no install and always run.
   const tree = process.env.GATE_LICENSES_TREE !== "0";
-  if (tree) try { raw = execSync("pnpm licenses list --json", { cwd: ROOT, stdio: ["ignore", "pipe", "ignore"] }).toString(); }
-  catch (e) { raw = (e.stdout || "").toString(); }
+  // A failed command with a report on stdout is judged by that report below; one with none has read nothing.
+  if (tree) try { raw = execSync("pnpm licenses list --json", { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 }).toString(); }
+  catch (e) {
+    raw = (e.stdout || "").toString();
+    if (!raw.trim()) return fail([`\`pnpm licenses list --json\` failed and reported nothing (${errText(e).trim().slice(-400)}) — run \`pnpm install\` first`]);
+  }
   // No resolved npm tree yet is green-on-empty for the npm half only; the Python half still runs.
   if (!raw.trim()) raw = "{}";
   let data; try { data = JSON.parse(raw); } catch { return fail(["`pnpm licenses list --json` returned non-JSON — run `pnpm install` first"]); }
@@ -1722,7 +1726,7 @@ function gateDbSchema() {
   for (const k of Object.keys(old)) if (!(k in cur)) errs.push(`REMOVED  ${k}`);
   for (const k of Object.keys(cur)) if (k in old && cur[k] !== old[k]) errs.push(`CHANGED  ${k}: ${old[k]}  →  ${cur[k]}`);
   if (errs.length) return fail([
-    "db-schema — the DB schema drifted from meetings/shared/checks/seals/schema.json. A deliberate change needs `pnpm seal:schema` + human review (lane:schema):",
+    "db-schema — the DB schema drifted from meetings/shared/checks/seals/schema.json. A deliberate change needs `pnpm seal:schema` + human review:",
     ...errs.map((e) => "   " + e),
   ]);
   const tables = new Set(Object.keys(cur).map((k) => k.split(".")[0]));
