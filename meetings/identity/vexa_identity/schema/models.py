@@ -261,7 +261,7 @@ class APIToken(Base):
     # operator runs `python -m admin_api.erase_key_values`; NULL from then on. A database made before
     # MIGRATION-0013 keeps NOT NULL here until that command.
     token = Column(String(255), unique=True, index=True, nullable=True)
-    # MIGRATION-0013: what every lookup goes by (`token_hash.token_hash`). NULL only on a row the
+    # MIGRATION-0013: what every lookup goes by (`people/key_hash.py`). NULL only on a row the
     # previous release wrote and nothing has hashed yet.
     token_hash = Column(String(64), nullable=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)

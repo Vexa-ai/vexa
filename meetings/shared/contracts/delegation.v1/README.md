@@ -21,7 +21,7 @@ base64url is unpadded.
 | | |
 |---|---|
 | **Minter** | a service that dispatches agent work, per dispatch. None ships in this repository: a deployment that has one shares the key with admin-api |
-| **Verifier** | identity's `/internal/validate` (`admin_api/delegation.py`): the gateway resolves a `vxd_` bearer through it like any other. Its answer is identity.v1 `ValidateResponse` with `delegation` and `person_is_admin` |
+| **Verifier** | identity's `/internal/validate` (`meetings/identity/vexa_identity/validation/delegation_tokens.py`): the gateway resolves a `vxd_` bearer through it like any other. Its answer is identity.v1 `ValidateResponse` with `delegation` and `person_is_admin` |
 | **Key** | `VEXA_MCP_DELEGATION_SECRET`, symmetric, held by the minting service and admin-api only. Empty is refused on mint and verify; unset on admin-api means every `vxd_` bearer is refused |
 | **Where it is accepted** | the gateway admits a `vxd_` bearer on `/mcp` and on the MCP's re-entry (gateway-identity.v1 § Re-entry); every other route answers 403 |
 
@@ -105,7 +105,7 @@ token expires; it is the only writer of every `vexa:delegation:*` key, and ident
 does not, and answers `401 Invalid delegation: revoked` otherwise — so a key the store evicted, or a
 token the minting service never recorded, is refused rather than admitted — and `503` when it cannot read the
 store, so an unreadable store never reads as "not revoked"; API keys never touch it
-(`admin_api/app/delegation_revocation.py`). The key names are the two services' agreement. `verify_delegation(…, revoked=…)` remains the
+(`meetings/identity/vexa_identity/validation/delegation_revocation.py`). The key names are the two services' agreement. `verify_delegation(…, revoked=…)` remains the
 in-module form.
 
 **Refresh.** A unit still running when half of its token's life has passed is handed a new token:

@@ -32,7 +32,7 @@ import os
 import re
 import secrets
 import time
-from typing import Any, Iterable, Mapping, Optional, Tuple
+from typing import Any, Callable, Iterable, Mapping, Optional, Tuple
 
 from vexa_identity.person.profile.company_verification import (PROFILE_KEY, VERIFY_KEY, Refused,
                                                                verified_domain)
@@ -211,9 +211,13 @@ def search(rows: Iterable[Tuple[Any, Mapping[str, Any]]], q: str) -> list:
 class RateLimiter:
     """At most ``per_minute`` directory reads per person per minute (in this process)."""
 
-    def __init__(self, per_minute: int = 30):
-        self.per_minute = per_minute
+    def __init__(self, per_minute: int | Callable[[], int] = 30):
+        self._per_minute = per_minute
         self._hits: dict = {}
+
+    @property
+    def per_minute(self) -> int:
+        return self._per_minute() if callable(self._per_minute) else self._per_minute
 
     def reset(self) -> None:
         self._hits.clear()

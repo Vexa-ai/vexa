@@ -13,7 +13,8 @@ and sessions by a hash (`api_tokens.token_hash`), and the operator command that 
 values, is `MIGRATION-0013-token-hash.md`.
 
 `data_steps.py` holds the steps that fill or correct rows after a change of the tables, and `locks.py` how long a
-step waits for a lock before it is tried again.
+step waits for a lock before it is tried again. `key_hashes.py` finishes the hashes of the stored keys in the
+migration step, trying again for a few minutes.
 
 **Upgrade path:** the 0.10 → 0.12 convergence is validated against a full production migration
 (July 2026), together with the out-of-band steps in `MIGRATION-0002` and `MIGRATION-0005`. The

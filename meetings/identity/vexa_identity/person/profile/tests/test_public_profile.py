@@ -226,6 +226,14 @@ def test_the_directory_door_refuses_enumeration(doors):
     assert c.get("/user/directory/profiles", params={"q": "ines"}).status_code == 429
 
 
+def test_the_directory_limit_is_read_when_it_is_needed(monkeypatch):
+    """Read at import, a bad value would stop the service before the check that names every bad setting."""
+    monkeypatch.setenv("VEXA_DIRECTORY_READS_PER_MINUTE", "7")
+    assert profile_doors.LIMITER.per_minute == 7
+    monkeypatch.setenv("VEXA_DIRECTORY_READS_PER_MINUTE", "8")
+    assert profile_doors.LIMITER.per_minute == 8
+
+
 def test_the_internal_link_door_counts_and_takes_the_secret(doors):
     c, _, others = doors
     handle = others[1].data[pp.DATA_KEY]["handle"]
