@@ -96,8 +96,9 @@ verification, two kinds:
 
 - **`http`** — one authenticated request (`Authorization: Bearer <auth_key>`) to
   `<url_key><path>`. An `unauthorized_statuses` answer (default 401/403) or a network
-  failure/timeout ⇒ **misconfigured** with a reason, and so does a 5xx in the shared check; ANY other status (400/404/405/…) proves the
-  endpoint is reachable and the credential accepted ⇒ ok.
+  failure/timeout ⇒ **misconfigured** with a reason. A 5xx is unhealthy in the shared check
+  (`shared/library`); the identity service's own copy still reads it as ok. ANY other status (400/404/405/…)
+  proves the endpoint is reachable and the credential accepted ⇒ ok.
 - **`file`** — a credentials file as visible to THIS service: the `path_key`'s own path, then any
   `fallback_paths` (in-container mirror mounts of a docker-HOST path — see the runtime's
   `HOST_CLAUDE_CREDENTIALS`). A regular, readable, non-empty JSON file ⇒ ok; a DIRECTORY (docker's

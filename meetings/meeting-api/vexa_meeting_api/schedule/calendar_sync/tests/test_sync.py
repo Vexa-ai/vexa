@@ -886,6 +886,18 @@ async def test_a_time_the_user_set_stays_until_the_event_moves(calendar, at):
     assert "calendar_scheduled_at" not in row["data"]
 
 
+async def test_a_second_calendar_minutes_off_keeps_the_time_the_user_set():
+    """Within the few minutes in which two times name one occurrence, the event has not moved."""
+    store = InMemoryTranscriptStore()
+    await sync_user(store, USER, parse_ics(_ics(_event()), now=NOW), **WORK)
+    (row,) = await store.list_meetings(USER)
+    _patch_time(store, row["id"], LATER)
+    await sync_user(store, USER, parse_ics(_ics(_event(start="20260708T150200Z")), now=NOW), **WORK)
+    await sync_user(store, USER, parse_ics(_ics(_event(uid="uid-2", start="20260708T150300Z")), now=NOW), calendar_id="home")
+    (row,) = await store.list_meetings(USER)
+    assert row["data"]["scheduled_at"] == LATER
+
+
 async def test_a_time_set_as_an_intent_stays_too():
     store = InMemoryTranscriptStore()
     await sync_user(store, USER, parse_ics(_ics(_event()), now=NOW), **WORK)

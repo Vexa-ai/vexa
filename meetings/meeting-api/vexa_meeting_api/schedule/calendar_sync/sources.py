@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Optional
 
-from vexa_meeting_api.schedule.calendar_sync.occurrences import as_utc, is_of, parse_iso
+from vexa_meeting_api.schedule.calendar_sync.occurrences import as_utc, is_of, parse_iso, same_occurrence
 
 
 def calendar_sources(data: dict) -> list[dict]:
@@ -35,8 +35,8 @@ def switched_off(data: dict) -> bool:
 
 def at_the_users_time(ev: dict, data: dict) -> dict:
     """``ev`` at the time the USER set on its row with a PATCH. ``calendar_scheduled_at`` is the event's time
-    they replaced: once the event has another one, the event's holds again."""
-    if data.get("calendar_scheduled_at") != ev["scheduled_at"]:
+    they replaced: once the event moves to another occurrence (``same_occurrence``), the event's holds again."""
+    if not same_occurrence(data.get("calendar_scheduled_at"), ev["scheduled_at"]):
         return ev
     return {**ev, "scheduled_at": data.get("scheduled_at")}
 
