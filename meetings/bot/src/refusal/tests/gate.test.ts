@@ -43,5 +43,22 @@ const frame = (tsMs: number): Frame => ({ channel: 1, name: 'Ada', nameSource: '
   gate.offer(frame(2));
   check('a listener that throws neither keeps the others from hearing nor leaves the gate open', reached === 2 && gate.state === 'closed');
 }
+{
+  const gate = createRefusalGate({ waiting: true });
+  const got: number[] = [];
+  gate.onPass((f) => got.push(f.channel));
+  const frame = (channel: number) => ({ channel, pcm: new Float32Array(1), tsMs: 1, nameSource: 'platform' as const });
+  gate.offer(frame(1));
+  gate.open();
+  gate.offer(frame(2));
+  check('waiting: what is offered is dropped, not kept for later', got.join() === '2' && gate.state === 'open', got.join());
+  gate.closeAll('participant_refused');
+  gate.open();
+  gate.offer(frame(3));
+  let late = 0;
+  gate.onRefusal(() => { late++; });
+  check('who asks to be told after the gate closed is told at once', late === 1);
+  check('a closed gate does not open again', got.join() === '2' && gate.state === 'closed');
+}
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
 console.log('\nrefusal gate: all passed');

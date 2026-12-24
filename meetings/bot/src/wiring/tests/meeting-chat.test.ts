@@ -10,11 +10,12 @@ const check = (name: string, cond: boolean, detail = ''): void => {
   console.log(`  ${cond ? '✅' : '❌'} ${name}${cond ? '' : `  — ${detail}`}`); if (!cond) failed++;
 };
 const inv = { platform: 'google_meet', chatStopWords: ['stop'] } as Invocation;
+const toldFirst = { ...inv, chatNotice: 'Taking notes.', chatNoticeFirst: true } as Invocation;
 
-function harness() {
-  const published: string[] = [], stops: string[] = [], gate = createRefusalGate();
+function harness(launch = inv, sent: () => Promise<unknown> = async () => ({ sent: true })) {
+  const published: string[] = [], stops: string[] = [], gate = createRefusalGate({ waiting: launch.chatNoticeFirst === true });
   const transcript = { publish: async (s: { speaker: string; text: string }) => { published.push(`${s.speaker}: ${s.text}`); } } as unknown as TranscriptSink;
-  const chat = wireMeetingChat(inv, transcript, {} as ChatSender, gate);
+  const chat = wireMeetingChat(launch, transcript, { send: sent } as unknown as ChatSender, gate);
   return { chat, gate, published, stops, run: { stop: (_r?: string, why?: string) => { stops.push(`${why} ${gate.state}`); } } };
 }
 {
@@ -40,6 +41,38 @@ function harness() {
   h.chat.onReady(h.run);
   h.chat.onLine('Bo', 'stop');
   check('a listener that fails does not keep the bot in the meeting', h.stops.length === 1);
+}
+{
+  const h = harness(toldFirst);
+  h.chat.onReady(h.run);
+  h.chat.onLine('Ada', 'hello');
+  check('told first: nothing passes and no line is kept before the notice', h.gate.state === 'waiting' && h.published.length === 0);
+  await h.chat.announce();
+  h.chat.onLine('Ada', 'hello again');
+  check('told first: the posted notice opens the gate', h.gate.state === 'open' && h.published.length === 1 && h.stops.length === 0);
+}
+{
+  const h = harness(toldFirst, async () => ({ sent: false, reason: 'unsupported_platform' }));
+  await h.chat.announce();
+  check('told first: a notice that cannot be posted closes the gate', h.gate.closedFor === 'notice_not_posted');
+  h.chat.onReady(h.run);
+  check('told first: and the bot leaves, saying why', h.stops.join() === 'chat_notice_not_posted closed', h.stops.join());
+}
+{
+  let post = (): void => {};
+  const h = harness(toldFirst, () => new Promise((r) => { post = () => r({ sent: true }); }));
+  h.chat.onReady(h.run);
+  const announcing = h.chat.announce();
+  h.chat.onLine('Bo', 'stop');
+  post();
+  await announcing;
+  check('told first: a stop word written before the notice is up is final', h.gate.closedFor === 'participant_refused' && h.stops.length === 1);
+}
+{
+  const h = harness({ ...toldFirst, chatNotice: undefined } as Invocation);
+  h.chat.onReady(h.run);
+  await h.chat.announce();
+  check('told first without a notice: nothing is captured and the bot leaves', h.gate.state === 'closed' && h.stops.length === 1);
 }
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
 console.log('\nmeeting chat: all passed');

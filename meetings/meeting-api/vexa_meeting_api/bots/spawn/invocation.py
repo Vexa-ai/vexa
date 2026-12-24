@@ -134,6 +134,7 @@ def build_invocation(
     session_restore_url: Optional[str] = None,
     meeting_host_allow: Optional[list[str]] = None,
     chat_notice: Optional[str] = None,
+    chat_notice_first: Optional[bool] = None,
     chat_stop_words: Optional[list[str]] = None,
     voice_agent_enabled: Optional[bool] = None,
 ) -> dict:
@@ -215,6 +216,7 @@ def build_invocation(
         # lines that make the bot leave. Sent only when the caller set them (an older bot refuses the
         # fields).
         "chatNotice": chat_notice or None,
+        "chatNoticeFirst": chat_notice_first or None,
         "chatStopWords": list(chat_stop_words) if chat_stop_words else None,
         # Arms the bot's SpeakController (#1866): it acts on `speak` only when spawned with
         # `voice_agent_enabled: true`. None (absent) is stripped, so an unarmed bot's invocation is

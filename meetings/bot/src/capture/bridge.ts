@@ -58,8 +58,9 @@ export async function startCaptureBridge(
   const { onPerSpeakerAudio, onNamedAudio, stop: stopIntake } = createFrameIntake({
     gate, pipeline, useMix, observe: makeRemoteAudioEnergyTap(activity), tape: makeTelemetryTap(lane, telemetry),
   });
-  // Names, captions and speaking times are no sound, but they too say who said what: they end with the gate.
-  const whileOpen = <A extends unknown[]>(sink: (...args: A) => void) => (...args: A): void => {
+  // Names, captions and speaking times are no sound, but they too say who said what: they end with the gate. Names pass
+  // while it waits, as the page reports some of them only once; what was said does not.
+  const untilClosed = <A extends unknown[]>(sink: (...args: A) => void) => (...args: A): void => {
     if (gate.state !== 'closed') sink(...args);
   };
   // mixed lane "who is lit" hint (Zoom/Teams active-speaker → the namer's time window).
@@ -87,11 +88,12 @@ export async function startCaptureBridge(
   // Every typed observation the capture path produces, teed to the fixture instead of dying with
   // the pod. Page-side producers call __vexaObservation alongside their existing log line; the
   // Node-side ones (the caption-enable outcome) call this sink directly.
-  const { sink: onObservation, crossed: obsBridgeCrossed } = makeObservationSink(
+  const { sink: observe, crossed: obsBridgeCrossed } = makeObservationSink(
     lane, telemetry, undefined,
     mixed ? (name, tMs) => pipeline.recordRosterName?.(name, tMs) : undefined,
     mixed ? (named, participants, tMs) => pipeline.recordRosterCoverage?.(named, participants, tMs) : undefined,
   );
+  const onObservation = untilClosed(observe);
   // C1: the four hint hops on one periodic, cumulative counter line —
   // page-emitted lives in the page console ([TeamsSpeakers]/[JitsiSpeakers] logs);
   // bridge-crossed / pipeline-received / binder matched|missed are Node-side.
@@ -107,18 +109,20 @@ export async function startCaptureBridge(
     if (!String(e.message).includes('already registered')) throw e;
   });
   await page.exposeFunction('__vexaNamedAudioData', onNamedAudio).catch(() => { /* optional */ });
-  await page.exposeFunction('__vexaSpeakerHint', whileOpen(onSpeakerHint)).catch(() => { /* optional */ });
+  await page.exposeFunction('__vexaSpeakerHint', untilClosed(onSpeakerHint)).catch(() => { /* optional */ });
   // The meeting record's observations: who the page shows in the room (every platform), and gmeet's tile
   // glow. Neither reaches the pipeline, so what is recorded never changes how a voice is named.
-  await page.exposeFunction('__vexaParticipantSeen', whileOpen((name: string): void => {
+  await page.exposeFunction('__vexaParticipantSeen', untilClosed((name: string): void => {
     participants?.seen(name, Date.now());
   })).catch(() => { /* optional */ });
-  await page.exposeFunction('__vexaParticipantSpeaking', whileOpen((name: string, isEnd: boolean): void => {
+  await page.exposeFunction('__vexaParticipantSpeaking', untilClosed((name: string, isEnd: boolean): void => {
     participants?.speaking(name, Date.now(), isEnd === true);
   })).catch(() => { /* optional */ });
-  await page.exposeFunction('__vexaTeamsCaption', whileOpen(onTeamsCaption)).catch(() => { /* optional */ });
-  await page.exposeFunction('__vexaCsrc', whileOpen(onCsrc)).catch(() => { /* optional */ });
-  await page.exposeFunction('__vexaObservation', whileOpen(onObservation)).catch(() => { /* optional */ });
+  await page.exposeFunction('__vexaTeamsCaption', (...args: Parameters<typeof onTeamsCaption>): void => {
+    if (gate.state === 'open') onTeamsCaption(...args);
+  }).catch(() => { /* optional */ });
+  await page.exposeFunction('__vexaCsrc', untilClosed(onCsrc)).catch(() => { /* optional */ });
+  await page.exposeFunction('__vexaObservation', onObservation).catch(() => { /* optional */ });
   await page.exposeFunction('__vexaRemoteAudioReady', (): void => activity?.ready()).catch((e: Error) => {
     if (!String(e.message).includes('already registered')) throw e;
   });

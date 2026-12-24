@@ -205,6 +205,18 @@ def chat_consent_fields(
     return notice, words
 
 
+def chat_notice_first_field(value: Optional[object], notice: Optional[str]) -> Optional[bool]:
+    """``chat_notice_first``: keep nothing before ``chat_notice`` is in the chat, and leave if it cannot be posted.
+    ``None`` when not asked for, so that nothing is stored or sent for it."""
+    if value is None:
+        return None
+    if not isinstance(value, bool):
+        raise HTTPException(status_code=422, detail="chat_notice_first must be true or false")
+    if value and notice is None:
+        raise HTTPException(status_code=422, detail="chat_notice_first needs a chat_notice to post")
+    return value or None
+
+
 def lobby_budget_ms() -> int:
     """The lobby budget in ms: ``VEXA_LOBBY_BUDGET_S``, default 900. Read at call time, so every window
     derived from it sees the value the bot was given. An unreadable or non-positive value gives the

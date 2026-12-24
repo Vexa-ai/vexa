@@ -60,6 +60,7 @@ def bot_invocation(ask: SpawnRequest, *, meeting_id: int, session_uid: str, redi
         task=ask.task,
         voice_agent_enabled=True if ask.voice_agent_enabled else None,
         chat_notice=None if ask.no_browser else ask.chat_notice,
+        chat_notice_first=None if ask.no_browser else ask.chat_notice_first,
         chat_stop_words=None if ask.no_browser else ask.chat_stop_words,
         meeting_host_allow=None if ask.no_page else (allowance_entries() or None),
         # no everyoneLeftTimeout unless the caller set one: the bot has its own default for silence

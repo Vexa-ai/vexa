@@ -58,6 +58,9 @@ export interface TranscriptionClientConfig {
   /** The bot's shared gate: pass one to every client of a bot. Without it the client makes its own from the
    *  four options below. */
   gate?: SttGate;
+  /** Asked right before each request leaves, also a retry or one that waited its turn. When it says no, the audio is
+   *  not sent and the call answers with no speech. Default: always yes. */
+  maySend?: () => boolean;
   /** Requests at the service at once. Default 8. */
   maxConcurrent?: number;
   /** Consecutive overload answers that open the breaker. Default 3. */

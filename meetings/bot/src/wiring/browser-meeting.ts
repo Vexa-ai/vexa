@@ -28,7 +28,7 @@ import { engineFor, type SessionParts, type WiredSession } from './session.js';
 
 export async function wireBrowserMeeting(inv: Invocation, env: NodeJS.ProcessEnv, parts: SessionParts): Promise<WiredSession> {
   const { plane, telemetry, health, language } = parts;
-  const gate = createRefusalGate();
+  const gate = createRefusalGate({ waiting: inv.chatNoticeFirst === true });
   const recording = inv.recordingEnabled
     ? recordingUntilRefused(createBotRecordingSink({ inv, log: (m) => console.log(`[bot] ${m}`) }), gate) : undefined;
   let session: BrowserSession | null = null;
@@ -102,16 +102,18 @@ function livePipelineFor(
   { telemetry, health }: SessionParts,
 ): Pipeline {
   return createLivePipeline({
-    // The chat notice goes out once capture, and so the chat reader, is up.
+    // The chat notice goes out once capture, and so the chat reader, is up. When the meeting has to be told first, the
+    // gate lets nothing through until then, and the recording below waits for it.
     startCapture: async () => {
-      const stop = await startCaptureBridge(page, inv, engine, gate, telemetry.sink, chat.onLine, health.activity, health.retainedContext);
-      chat.announce();
-      return stop;
+      try {
+        return await startCaptureBridge(page, inv, engine, gate, telemetry.sink, chat.onLine, health.activity, health.retainedContext);
+      } finally { await chat.announce(); }
     },
     startRecording: recording ? async () => {
-      if (gate.state === 'closed') return async () => {};
+      if (gate.state !== 'open') return async () => {};
       const stopAudio = await startRecording(page, inv, recording);
-      if (!wantsVideoCapture(inv)) return stopAudio;
+      // Attaching waits for the first sound: somebody may have said no meanwhile.
+      if (!wantsVideoCapture(inv) || gate.state !== 'open') return stopAudio;
       let stopVideo: (() => Promise<void>) | undefined;
       try { stopVideo = startVideoRecording(inv, { log: (m) => console.log(`[bot] ${m}`) }); }
       catch (e) { console.error(`[bot] video: not started (the audio recording goes on): ${serr(e)}`); }

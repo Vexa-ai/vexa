@@ -37,6 +37,7 @@ class SpawnRequest:
     voice_agent_enabled: bool = False       # the bot may speak in the call
     automatic_leave: Optional[dict] = None
     chat_notice: Optional[str] = None       # posted in the chat when the bot is let in
+    chat_notice_first: Optional[bool] = None  # True: keep nothing before the notice is posted
     chat_stop_words: Optional[list] = None  # chat lines that make it leave
     speaker_name: Optional[str] = None      # who a voice note's words are attributed to
     call_invocation: Optional[dict] = None  # a call's invocation block and its row data; its room exists already

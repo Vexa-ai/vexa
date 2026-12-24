@@ -56,9 +56,11 @@ export function engineFor(
   } = {},
 ): BotPipeline {
   const { watch = (t: Transcribe) => t, gate, ...rest } = opts;
-  const transcribe = watch(parts.telemetry.tapTranscribe(createTranscribe(inv, parts.language.control)));
+  // The gate stands inside the tape's tap, so an answer that comes after a refusal is not taped either.
+  const send = createTranscribe(inv, parts.language.control, undefined, process.env, gate && (() => gate.state !== 'closed'));
+  const transcribe = gate ? transcribeUntilRefused(send, gate) : send;
   const engine = createBotPipeline(inv, parts.telemetry.transcript, {
-    transcribe: gate ? transcribeUntilRefused(transcribe, gate) : transcribe,
+    transcribe: watch(parts.telemetry.tapTranscribe(transcribe)),
     languageControl: parts.language.control,
     config: parts.laneConfig,
     onError: (e) => { parts.health.sttFaults.record(e); console.error(`[bot] pipeline fault: ${String(e)}`); },

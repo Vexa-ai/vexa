@@ -1,4 +1,7 @@
 /** What ends beside the frames when the gate closes. Run: npx tsx src/refusal/tests/after-refusal.test.ts */
+import { createServer, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { TranscriptionClient } from '@vexa/transcribe-whisper';
 import { createBotRecordingSink } from '../../recording/chunk-sink.js';
 import { createGmeetBotPipeline } from '../../transcription/lanes/per-channel.js';
 import type { Invocation } from '../../config/index.js';
@@ -25,8 +28,8 @@ const answer = (text: string): Awaited<ReturnType<Transcribe>> => ({ text, langu
   check('open: the answer passes', (await first).text === 'secret');
   const underway = guarded(new Float32Array(16));
   gate.closeAll('participant_refused');
+  check('a call under way when the gate closes ends at once, with nothing', (await underway).text === '');
   release();
-  check('an answer on its way when the gate closes is thrown away', (await underway).text === '');
   check('after closing nothing is sent', (await guarded(new Float32Array(16))).text === '' && calls === 2, `calls ${calls}`);
 }
 {
@@ -70,6 +73,28 @@ const answer = (text: string): Awaited<ReturnType<Transcribe>> => ({ text, langu
   recording.close('k');
   await new Promise((r) => setTimeout(r, 20));
   check('refused before the first chunk: nothing is stored and it is no fault', uploads.length === 0 && recording.report() === undefined);
+}
+{
+  // The real client against a real server: what waits for its turn or for a retry must not leave after the refusal.
+  const gate = createRefusalGate();
+  let requests = 0;
+  const held: ServerResponse[] = [];
+  const server = createServer((req, res) => { requests++; req.resume(); held.push(res); });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const { port } = server.address() as AddressInfo;
+  const client = new TranscriptionClient({
+    serviceUrl: `http://127.0.0.1:${port}`, maxConcurrent: 1, retryDelayMs: 30, maySend: () => gate.state !== 'closed',
+  });
+  const audio = new Float32Array(1600).fill(0.1);
+  const retried = client.transcribe(audio), queued = client.transcribe(audio);
+  while (!held.length) await new Promise((r) => setTimeout(r, 5));
+  gate.closeAll('participant_refused');
+  held[0]!.writeHead(500).end();
+  const answers = await Promise.all([retried, queued]);
+  await new Promise((r) => setTimeout(r, 60));
+  check('neither the retry nor the queued request leaves after the refusal', requests === 1, `requests ${requests}`);
+  check('both answer with no speech', answers.every((a) => a.text === ''));
+  server.close();
 }
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
 console.log('\nafter a refusal: all passed');

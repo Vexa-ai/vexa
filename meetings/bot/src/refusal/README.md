@@ -14,10 +14,16 @@ meeting without one. A third place that takes sound must offer it here too.
 closes for the rest of the meeting, before the bot leaves:
 
 - no frame reaches the transcription lane or the captured-signal tape;
-- speech waiting to be transcribed is dropped, and an answer still on its way is thrown away;
+- speech the lane still holds, or that waits for its turn or a retry, is not sent (`after-refusal.ts` for the lane, and
+  the speech client's `maySend` right before each request); an answer still on its way is thrown away, untaped;
 - the recording keeps the chunks it had; the one being recorded is dropped whole;
 - names, captions and speaking times are no longer noted;
 - the stop line itself, and any line after it, is not published.
+
+**When the meeting has to be told first** (`chat_notice_first`) the gate starts `waiting`. The capture is attached, so
+that a stop word is read from the first moment, but its sound and captions and the chat are dropped, and no recording
+starts. The gate opens when the notice is in the meeting's chat. If it cannot be posted, the gate closes and the bot
+leaves. Who is in the meeting may be noted while it waits.
 
 What was already sent before the stop word stays. The meeting's owner can delete it with the meeting.
 

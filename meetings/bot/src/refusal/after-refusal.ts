@@ -6,25 +6,23 @@ import type { BotRecordingSink } from '../recording/chunk-sink.js';
 import type { Transcribe } from '../transcription/index.js';
 import type { RefusalGate } from './gate.js';
 
-type Gate = Pick<RefusalGate, 'state'>;
-
-/** Once the gate is closed, no more speech is sent, and an answer still on its way counts as no speech. */
-export function transcribeUntilRefused(transcribe: Transcribe, gate: Gate): Transcribe {
+/** Once the gate is closed, a call answers at once with no speech, also one that waits for its turn or for an answer.
+ *  The caller sends nothing more either: the speech client asks the gate before each request (`maySend`). */
+export function transcribeUntilRefused(transcribe: Transcribe, gate: Pick<RefusalGate, 'state' | 'onRefusal'>): Transcribe {
   const nothing: Awaited<ReturnType<Transcribe>> = { text: '', language: '', duration: 0, segments: [] };
-  const closed = (): boolean => gate.state === 'closed';
-  const guarded: Transcribe = async (...args) => {
-    if (closed()) return nothing;
-    const answer = await transcribe(...args);
-    return closed() ? nothing : answer;                  // it may have closed during the call
-  };
+  const guarded: Transcribe = (...args) => new Promise((resolve, reject) => {
+    if (gate.state === 'closed') { resolve(nothing); return; }
+    const forget = gate.onRefusal(() => resolve(nothing));
+    transcribe(...args).then(resolve, reject).finally(forget);
+  });
   return Object.assign(guarded, transcribe);             // the lane reads properties of the function
 }
 
-/** Once the gate is closed, no chunk is kept. The chunk then being recorded is lost whole, as part of it may be sound
+/** Only while the gate is open is a chunk kept. The chunk then being recorded is lost whole, as part of it may be sound
  *  from after the refusal. `close` still marks the recording as complete. */
-export function recordingUntilRefused(recording: BotRecordingSink, gate: Gate): BotRecordingSink {
+export function recordingUntilRefused(recording: BotRecordingSink, gate: Pick<RefusalGate, 'state'>): BotRecordingSink {
   return {
-    chunk: (...args) => { if (gate.state !== 'closed') recording.chunk(...args); },
+    chunk: (...args) => { if (gate.state === 'open') recording.chunk(...args); },
     startFailed: (error) => recording.startFailed(error),
     close: (key) => recording.close(key),
     // An empty recording is no fault when somebody asked for the end before the first chunk.

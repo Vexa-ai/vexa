@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from vexa_meeting_api.bots.spawn import build_invocation, build_router, mint_meeting_token
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
 from vexa_meeting_api.bots.spawn.invocation import conforms_invocation
-from vexa_meeting_api.bots.spawn.request_options import chat_consent_fields
+from vexa_meeting_api.bots.spawn.request_options import chat_consent_fields, chat_notice_first_field
 
 SECRET = "test-admin-token"
 USER = 7
@@ -70,11 +70,24 @@ def test_a_platform_without_a_chat_sender_is_422(platform):
     assert e.value.status_code == 422
 
 
+def test_notice_first_is_off_unless_asked_for():
+    assert chat_notice_first_field(None, None) is None
+    assert chat_notice_first_field(False, None) is None
+    assert chat_notice_first_field(True, NOTICE) is True
+
+
+@pytest.mark.parametrize("value,notice", [(True, None), ("true", NOTICE), (1, NOTICE)])
+def test_notice_first_without_a_notice_or_not_a_boolean_is_422(value, notice):
+    with pytest.raises(HTTPException) as e:
+        chat_notice_first_field(value, notice)
+    assert e.value.status_code == 422
+
+
 def test_a_queued_or_respawned_start_keeps_both_fields():
     from vexa_meeting_api.bots.spawn.admission_queue import replay_of
     from vexa_meeting_api.bots.lifecycle.meet_respawn.decision import SPAWN_FIELDS
 
-    fields = {"chat_notice": NOTICE, "chat_stop_words": WORDS}
+    fields = {"chat_notice": NOTICE, "chat_notice_first": True, "chat_stop_words": WORDS}
     assert replay_of(fields) == fields
     assert set(fields) <= set(SPAWN_FIELDS)
 
@@ -86,6 +99,13 @@ def test_invocation_carries_both_and_conforms():
     conforms_invocation(inv)
     assert inv["chatNotice"] == NOTICE
     assert inv["chatStopWords"] == WORDS
+
+
+def test_invocation_carries_notice_first_only_when_true():
+    inv = build_invocation(**_base(), chat_notice=NOTICE, chat_notice_first=True)
+    conforms_invocation(inv)
+    assert inv["chatNoticeFirst"] is True
+    assert "chatNoticeFirst" not in build_invocation(**_base(), chat_notice=NOTICE)
 
 
 def test_invocation_omits_both_when_unset():
@@ -107,10 +127,10 @@ def test_post_bots_forwards_chat_consent(monkeypatch):
     repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
     r = _client(repo, runtime).post("/bots", headers=HEADERS, json={
         "platform": "google_meet", "native_meeting_id": "abc-defg-hij",
-        "chat_notice": NOTICE, "chat_stop_words": WORDS})
+        "chat_notice": NOTICE, "chat_notice_first": True, "chat_stop_words": WORDS})
     assert r.status_code == 201, r.text
     inv = json.loads(runtime.specs[0]["env"]["BOT_CONFIG"])
-    assert inv["chatNotice"] == NOTICE and inv["chatStopWords"] == WORDS
+    assert inv["chatNotice"] == NOTICE and inv["chatStopWords"] == WORDS and inv["chatNoticeFirst"] is True
 
 
 def test_post_bots_without_chat_consent_sends_neither(monkeypatch):

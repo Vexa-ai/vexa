@@ -72,15 +72,26 @@ export function createLivePipeline(deps: LivePipelineDeps): Pipeline {
     }
   };
 
+  /** Take down what is attached. Called again when the session ended while a start was under way: stop() ran before
+   *  there was anything to take down, and nothing more may start. */
+  const detach = async (): Promise<void> => {
+    const sc = stopCapture; stopCapture = null;
+    if (sc) await sc().catch(() => { /* best-effort — page may be closing */ });
+    const sr = stopRecording; stopRecording = null;
+    if (sr) await sr().catch(() => { /* best-effort — flush the final chunk → master assembly */ });
+  };
+
   return {
     async start(): Promise<void> {
       // capture-start — best-effort (a page media Event / exposeFunction reject must not evict).
       try { stopCapture = await startCapture(); }
       catch (e) { onFault('capture-start', e); }
+      if (stopped) return detach();
       // recording-start — best-effort.
       if (startRecording) {
         try { stopRecording = await startRecording(); }
         catch (e) { onFault('recording-start', e); }
+        if (stopped) return detach();
       }
       // engine-start — non-fatal degrade + bounded retry (the pyannote model load; #593 root cause).
       await tryEngineStart(1);
@@ -89,10 +100,7 @@ export function createLivePipeline(deps: LivePipelineDeps): Pipeline {
     async stop(): Promise<void> {
       stopped = true;
       if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
-      const sc = stopCapture; stopCapture = null;
-      if (sc) await sc().catch(() => { /* best-effort — page may be closing */ });
-      const sr = stopRecording; stopRecording = null;
-      if (sr) await sr().catch(() => { /* best-effort — flush the final chunk → master assembly */ });
+      await detach();
       await engine.stop().catch(() => { /* best-effort; idempotent across double-stop */ });
     },
   };

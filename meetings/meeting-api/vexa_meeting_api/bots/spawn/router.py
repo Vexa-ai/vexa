@@ -48,6 +48,7 @@ from vexa_meeting_api.bots.transcription_language import LanguageRefused, legacy
 from vexa_meeting_api.bots.spawn.request_bot import request_bot
 from vexa_meeting_api.bots.spawn.request_options import (
     chat_consent_fields,
+    chat_notice_first_field,
     read_bot_account_choice, read_bot_name, read_caller, read_webhook_events, read_workspace,
     resolve_automatic_leave, resolve_max_concurrent, resolve_recording_enabled, resolve_transcribe_enabled,
     resolve_voice_agent_enabled,
@@ -176,6 +177,7 @@ def build_router(
         transcribe_enabled = resolve_transcribe_enabled(body.get("transcribe_enabled"))
         chat_notice, chat_stop_words = chat_consent_fields(
             body.get("chat_notice"), body.get("chat_stop_words"), platform)
+        chat_notice_first = chat_notice_first_field(body.get("chat_notice_first"), chat_notice)
         voice_agent_enabled = resolve_voice_agent_enabled(body.get("voice_agent_enabled"))
         if prepared_call is not None:
             # A call's transcription is the room's notice: one source, set when the room was made.
@@ -247,6 +249,7 @@ def build_router(
                     queue_when_full=not identity_token.is_delegated(request.headers),
                     key_id=identity_token.key_id_of(request.headers),
                     chat_notice=chat_notice,
+                    chat_notice_first=chat_notice_first,
                     chat_stop_words=chat_stop_words,
                 )
             except Exception:

@@ -114,7 +114,7 @@ export function createGmeetChat(opts: GmeetChatOptions): GmeetChat {
       }
       recent.push(got.msg);
       if (recent.length > 30) recent.shift();
-      log(`chat ${got.msg.sender}: ${got.msg.text.slice(0, 60)}`);
+      log(`chat: a line of ${got.msg.text.length} characters`);   // not who wrote it, nor what
       try { opts.onMessage(got.msg); } catch { /* never break capture */ }
     }
   };

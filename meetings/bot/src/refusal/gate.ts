@@ -3,10 +3,11 @@
  *
  * Every frame of a meeting's capture is offered here. The transcription lane, the captured-signal tape and any
  * stream of single speakers read it from `onPass`, so what is stopped here reaches none of them. What does not
- * pass here is listed in README.md. The gate hands frames on itself instead of answering yes or no, because a later version has to keep
- * a frame for a moment before it can decide.
+ * pass here is listed in README.md. The gate hands frames on itself instead of answering yes or no, because a later
+ * version has to keep a frame for a moment before it can decide.
  *
- * Today it passes everything, at once and unchanged, until it is closed.
+ * It passes everything, at once and unchanged, from when it is open until it is closed. A meeting that has to be told
+ * first starts `waiting`: what is offered then is dropped, not kept for later.
  */
 export interface Frame {
   /** The capture's channel: a track, a participant or the one mix. */
@@ -25,19 +26,22 @@ export interface Frame {
 /** A person or a channel, by whatever the asker knows of it. */
 export interface Who { key?: string; name?: string; channel?: number }
 
-export type CloseReason = 'participant_refused' | 'permission_withdrawn';
+export type CloseReason = 'participant_refused' | 'permission_withdrawn' | 'notice_not_posted';
 
 export interface RefusalGate {
   offer(frame: Frame): void;
   /** Read the sound that may go on. Consumers are called in the order they subscribed. Returns the unsubscribe. */
   onPass(consumer: (frame: Frame) => void): () => void;
-  /** Called when sound that passed so far may no longer be kept in memory or sent: drop what `isOut` names. */
+  /** Called when sound that passed so far may no longer be kept in memory or sent: drop what `isOut` names. On a
+   *  closed gate the listener is called at once. */
   onRefusal(listener: () => void): () => void;
   /** Whether sound of this person or channel has to go. */
   isOut(who: Who): boolean;
+  /** The meeting was told: sound passes from now on. Does nothing once the gate is closed. */
+  open(): void;
   /** Nothing passes any more in this meeting. The first reason stands. */
   closeAll(reason: CloseReason): void;
-  readonly state: 'open' | 'closed';
+  readonly state: 'waiting' | 'open' | 'closed';
   readonly closedFor: CloseReason | undefined;
 }
 
@@ -50,30 +54,33 @@ function callAll<A extends unknown[]>(called: Iterable<(...args: A) => void>, ..
   if (failed) throw first;
 }
 
-export function createRefusalGate(): RefusalGate {
+export function createRefusalGate({ waiting = false }: { waiting?: boolean } = {}): RefusalGate {
   const consumers = new Set<(frame: Frame) => void>();
   const listeners = new Set<() => void>();
   let closedFor: CloseReason | undefined;
+  let told = !waiting;
 
   return {
     offer(frame) {
-      if (!closedFor) callAll(consumers, frame);
+      if (told && !closedFor) callAll(consumers, frame);
     },
     onPass(consumer) {
       consumers.add(consumer);
       return () => { consumers.delete(consumer); };
     },
     onRefusal(listener) {
+      if (closedFor) { listener(); return () => {}; }
       listeners.add(listener);
       return () => { listeners.delete(listener); };
     },
     isOut: () => closedFor !== undefined,
+    open() { told = true; },
     closeAll(reason) {
       if (closedFor) return;
       closedFor = reason;             // before the listeners: a frame offered meanwhile is stopped
       callAll(listeners);
     },
-    get state() { return closedFor ? 'closed' : 'open'; },
+    get state() { return closedFor ? 'closed' : told ? 'open' : 'waiting'; },
     get closedFor() { return closedFor; },
   };
 }

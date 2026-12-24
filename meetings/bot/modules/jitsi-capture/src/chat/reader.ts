@@ -59,7 +59,7 @@ export function createJitsiChat(opts: JitsiChatOptions): JitsiChat {
     seenKeys.add(key);
     recent.push(msg);
     if (recent.length > 30) recent.shift();
-    log(`chat ${msg.sender}: ${msg.text.slice(0, 60)}`);
+    log(`chat: a line of ${msg.text.length} characters`);   // not who wrote it, nor what
     try { opts.onMessage(msg); } catch { /* never break capture */ }
   };
 

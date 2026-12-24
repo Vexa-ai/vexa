@@ -145,6 +145,8 @@ export interface Invocation {
   // ── chat consent (chat-consent.ts; google_meet and jitsi, the platforms with a chat sender) ──
   /** posted once into the meeting chat the moment the bot is admitted */
   chatNotice?: string;
+  /** keep nothing before `chatNotice` is in the chat, and leave if it cannot be posted (reason `chat_notice_not_posted`) */
+  chatNoticeFirst?: boolean;
   /** whole chat lines from another participant that make the bot leave (`completed`, reason `chat_stop:<word>`) */
   chatStopWords?: string[];
 }
