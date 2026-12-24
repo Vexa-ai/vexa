@@ -213,7 +213,8 @@ other backups; those residuals expire under the operator's deployment retention 
 A recurring link gives you several meetings with the same `(platform, native_meeting_id)`. A write to
 `/meetings/{platform}/{native_meeting_id}` (`PATCH`, `DELETE`, and `POST`/`PUT`/`DELETE` on `annotate`, `workspace`,
 `share`, `docs` and `intent`) changes the newest. Add `?meeting_id=<id>` to change another one; an id
-that is not yours, or not on that link, is `404`.
+that is not yours, or not on that link, is `404`. `GET /bots/{platform}/{native_meeting_id}/chat` reads the
+newest meeting's chat and takes the same `?meeting_id=<id>`, with the same `404`.
 
 With `VEXA_NATIVE_WRITES_AMBIGUOUS=refuse` on meeting-api, such a write without `meeting_id` answers
 `409` and changes nothing; `detail.candidates` lists each meeting's `id`, `created_at` and `status`.

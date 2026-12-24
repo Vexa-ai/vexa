@@ -104,8 +104,8 @@ interface MeetingsState {
   fetchMeeting: (id: string, options?: { silent?: boolean }) => Promise<void>;
   refreshMeeting: (id: string) => Promise<void>;
   fetchTranscripts: (platform: Platform, nativeId: string, meetingId?: string, options?: { silent?: boolean }) => Promise<void>;
-  updateMeetingData: (platform: Platform, nativeId: string, data: MeetingDataUpdate) => Promise<void>;
-  deleteMeeting: (platform: Platform, nativeId: string, meetingId?: string) => Promise<void>;
+  updateMeetingData: (platform: Platform, nativeId: string, meetingId: string, data: MeetingDataUpdate) => Promise<void>;
+  deleteMeeting: (platform: Platform, nativeId: string, meetingId: string) => Promise<void>;
   setCurrentMeeting: (meeting: Meeting | null) => void;
   clearCurrentMeeting: () => void;
 
@@ -117,7 +117,7 @@ interface MeetingsState {
   updateMeetingStatus: (meetingId: string, status: MeetingStatus) => void;
 
   // Chat
-  fetchChatMessages: (platform: Platform, nativeId: string) => Promise<void>;
+  fetchChatMessages: (platform: Platform, nativeId: string, meetingId: string) => Promise<void>;
   addChatMessage: (message: ChatMessage) => void;
 
   // Utilities
@@ -333,14 +333,14 @@ export const useMeetingsStore = create<MeetingsState>((set, get) => ({
   },
 
   // Update meeting data (title, notes, etc.)
-  updateMeetingData: async (platform: Platform, nativeId: string, data: MeetingDataUpdate) => {
+  updateMeetingData: async (platform: Platform, nativeId: string, meetingId: string, data: MeetingDataUpdate) => {
     set({ isUpdatingMeeting: true });
     try {
-      const updatedMeeting = await vexaAPI.updateMeetingData(platform, nativeId, data);
+      const updatedMeeting = await vexaAPI.updateMeetingData(platform, nativeId, meetingId, data);
 
       // Update current meeting if it matches
       const { currentMeeting, meetings } = get();
-      if (currentMeeting?.platform_specific_id === nativeId) {
+      if (currentMeeting && String(currentMeeting.id) === String(meetingId)) {
         set({
           currentMeeting: updatedMeeting,
           recordings: recordingsFromMeeting(updatedMeeting),
@@ -349,7 +349,7 @@ export const useMeetingsStore = create<MeetingsState>((set, get) => ({
 
       // Update in meetings list
       const updatedMeetings = meetings.map((m) =>
-        m.platform_specific_id === nativeId ? updatedMeeting : m
+        String(m.id) === String(meetingId) ? updatedMeeting : m
       );
       set({ meetings: updatedMeetings, isUpdatingMeeting: false });
     } catch (error) {
@@ -358,8 +358,8 @@ export const useMeetingsStore = create<MeetingsState>((set, get) => ({
     }
   },
 
-  deleteMeeting: async (platform: Platform, nativeId: string, meetingId?: string) => {
-    await vexaAPI.deleteMeeting(platform, nativeId);
+  deleteMeeting: async (platform: Platform, nativeId: string, meetingId: string) => {
+    await vexaAPI.deleteMeeting(platform, nativeId, meetingId);
 
     const targetId = meetingId ? String(meetingId) : null;
     const { meetings, currentMeeting } = get();
@@ -461,14 +461,16 @@ export const useMeetingsStore = create<MeetingsState>((set, get) => ({
   },
 
   // Fetch chat messages via REST API (bootstrap)
-  fetchChatMessages: async (platform: Platform, nativeId: string) => {
+  fetchChatMessages: async (platform: Platform, nativeId: string, meetingId: string) => {
     if (isChatRouteUnavailable) {
       return;
     }
 
+    // An answer that arrives after the page moved to another meeting is not this page's chat.
+    const stillOnPage = () => String(get().currentMeeting?.id) === String(meetingId);
     try {
-      const result = await vexaAPI.getChatMessages(platform, nativeId);
-      set({ chatMessages: result.messages });
+      const result = await vexaAPI.getChatMessages(platform, nativeId, meetingId);
+      if (stillOnPage()) set({ chatMessages: result.messages });
     } catch (error) {
       if (error instanceof VexaAPIError && error.status === 404) {
         // Backward compatibility: older backends do not expose this endpoint.
@@ -482,7 +484,7 @@ export const useMeetingsStore = create<MeetingsState>((set, get) => ({
         }
 
         // Non-fatal: chat may not exist for this meeting.
-        set({ chatMessages: [] });
+        if (stillOnPage()) set({ chatMessages: [] });
         return;
       }
 
