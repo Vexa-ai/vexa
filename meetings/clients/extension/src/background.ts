@@ -493,7 +493,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       state.paused = true; broadcastStatus(); shipTelemetry('pause');
       sendResponse({ ok: true }); break;
     case 'RESUME':
-      state.paused = false; broadcastStatus(); shipTelemetry('resume');
+      // The pause was silent on purpose: the no-signal grace runs again from now.
+      state.paused = false; lastFrameAt = Date.now(); broadcastStatus(); shipTelemetry('resume');
       sendResponse({ ok: true }); break;
     case 'RELOAD_NOW':
       // Dev escape hatch: force the deferred reload even mid-capture so a stale

@@ -61,7 +61,8 @@ class Socket {
 g.chrome = chrome;
 g.WebSocket = Socket;
 g.fetch = async () => ({ text: async () => 'stamp' });
-g.setInterval = () => 0;
+const intervals: (() => void)[] = [];
+g.setInterval = (f: () => void) => { intervals.push(f); return 0; };
 const timers: (() => void)[] = [];
 g.setTimeout = (f: () => void) => { timers.push(f); return 0; };
 
@@ -255,6 +256,24 @@ async function main() {
     check('a recording paused from its start until Stop sends nothing', recs(sock).length === 0, JSON.stringify(recs(sock).map((r) => r!.seq)));
     await stop();
   }
+
+  console.log('\n=== Resume after a quiet pause ===');
+  const realNow = Date.now;
+  let shift = 0;
+  Date.now = () => realNow() + shift;
+  const status = () => new Promise<any>((r) => chrome.runtime.onMessage.fire({ type: 'STATUS' }, {}, r)).then((x) => x.state.status);
+  await start(MEET);
+  voice(1, MEET.id);
+  say({ type: 'PAUSE' });
+  shift += 10_000;
+  say({ type: 'RESUME' });
+  intervals.forEach((f) => f());
+  check('a session resumed after a 10 s pause is not reported stalled', (await status()) === 'capturing', await status());
+  shift += 7_000;
+  intervals.forEach((f) => f());
+  check('a real stall after Resume still is', (await status()) === 'no-signal', await status());
+  Date.now = realNow;
+  await stop();
 
   if (failed) throw new Error(`background-release: ${failed} check(s) failed`);
   console.log('\n✅ background-release: every end of a session releases what it opened.');
