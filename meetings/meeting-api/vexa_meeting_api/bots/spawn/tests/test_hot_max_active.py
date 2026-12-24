@@ -41,11 +41,12 @@ def _env(monkeypatch):
         monkeypatch.delenv(name, raising=False)
 
 
-def _rollout(monkeypatch, *, rev=1, **settings):
-    """A signed rollout in force whose default has ``settings``."""
+def _rollout(monkeypatch, *, rev=1, join_policy=None, **settings):
+    """A signed rollout in force whose default has ``settings`` and ``join_policy``."""
     payload = json.dumps({
         "schema": "bot-hot-rollout.v1", "rev": rev, "off": False, "artifacts": {}, "variants": [], "test_rooms": [],
-        "default": {"join": "image", "capture": "image", **({"settings": settings} if settings else {})}})
+        "default": {"join": "image", "capture": "image", **({"settings": settings} if settings else {}),
+                    **({"join_policy": join_policy} if join_policy else {})}})
     signature = base64.b64encode(KEY.sign(b"bot-hot-rollout.v1\n" + payload.encode())).decode()
     body = json.dumps({"payload": payload, "key_id": "k", "signature": signature}).encode()
     monkeypatch.setattr(deployment, "_default",
@@ -209,6 +210,19 @@ async def test_a_bot_with_the_deployment_s_longer_time_keeps_its_redis_user(monk
     clock.now += timedelta(milliseconds=900_000 + 12 * HOUR + PROCESS_DEADLINE_MARGIN_MS)
     await _start(native="later-meet-one", repo=repo, redis_grant=users.grant)
     assert user in redis.users
+
+
+@pytest.mark.parametrize("wait_ms", [None, 0, HOUR])
+async def test_the_token_outlives_the_wait_for_a_zoom_host(monkeypatch, wait_ms):
+    """A host who starts at the last moment, a waiting room to its end, and the longest time in the meeting."""
+    policy = None if wait_ms is None else {"zoom": {"hostNotStartedMaxWaitMs": wait_ms}}
+    _rollout(monkeypatch, join_policy=policy, capture={"maxActiveMs": 8 * HOUR})
+    leave = {"max_wait_for_admission": HOUR}
+    env, _ = await _start(leave, platform="zoom", native="89012345678")
+    waited = 600_000 if wait_ms is None else wait_ms
+    assert _token_seconds(env) * 1000 == 900_000 + waited + HOUR + 8 * HOUR + PROCESS_DEADLINE_MARGIN_MS
+    env, _ = await _start(leave)
+    assert _token_seconds(env) * 1000 == 900_000 + HOUR + 8 * HOUR + PROCESS_DEADLINE_MARGIN_MS
 
 
 async def test_the_token_is_never_shorter_than_the_deployment_s(monkeypatch):

@@ -80,6 +80,20 @@ def test_a_time_over_the_limit_is_refused_and_the_answer_names_the_limit(monkeyp
     assert ask(limit).status_code == 201
 
 
+@pytest.mark.parametrize("field", ["max_time_left_alone", "no_one_joined_timeout", "max_wait_for_admission"])
+def test_a_leave_timer_has_a_ceiling_whatever_the_deployments_longest_time(monkeypatch, field):
+    """Each of them lengthens the life of the bot's token and its Redis user."""
+    monkeypatch.setenv("BOT_MAX_ACTIVE_MS", str(72 * HOUR))
+
+    def ask(leave):
+        return bots_client(InMemoryMeetingRepo(), FakeRuntimeClient()).post("/bots", headers=HEADERS, json={
+            "platform": "google_meet", "native_meeting_id": "long-meeting", "automatic_leave": leave})
+
+    r = ask({field: 24 * HOUR + 1})
+    assert r.status_code == 422 and f"automatic_leave.{field} must be {24 * HOUR} ms or less" in r.json()["detail"]
+    assert ask({field: 24 * HOUR, "max_bot_time": 72 * HOUR}).status_code == 201
+
+
 @pytest.mark.parametrize("asked", [1, 3600, 59_999])
 def test_a_longest_time_that_looks_like_seconds_is_refused(asked):
     repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()

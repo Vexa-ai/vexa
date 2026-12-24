@@ -17,6 +17,7 @@ class HotChoice:
     used: dict = field(default_factory=dict)   # what the row remembers of the variant, for the next launch
     env: dict = field(default_factory=dict)    # beside the invocation, never inside it: an older bot ignores it
     max_active_ms: Optional[int] = None        # the rollout's longest time in the meeting, when it names one
+    join_policy: dict = field(default_factory=dict)  # the rollout's own joining waits and retries
     _hot_bots: Any = None
     _variant: Any = None
     _user_id: Optional[int] = None
@@ -50,4 +51,5 @@ async def choose_hot_launch(repo: MeetingRepo, ask: SpawnRequest) -> HotChoice:
         value = without_setting(value, "capture", "maxActiveMs")
     return HotChoice(record=variant.record(), used=hot_bots.to_remember(variant, ask.user_id) or {},
                      env={ENV_VAR: value} if value else {}, max_active_ms=longest,
+                     join_policy=variant.run.join_policy,
                      _hot_bots=hot_bots, _variant=variant, _user_id=ask.user_id)

@@ -282,8 +282,10 @@ DEFAULT_MAX_ACTIVE_MS = 4 * 60 * 60 * 1000
 PROCESS_DEADLINE_MARGIN_MS = 30 * 60 * 1000
 #: The bot's timers hold 2^31-1 ms, the process deadline's too; a longer one would fire at once.
 MAX_BOT_TIME_CEILING_MS = 2**31 - 1 - PROCESS_DEADLINE_MARGIN_MS
-#: Room for a pod to be placed and started before the bot runs.
+#: Room for a pod to be placed and started, and for the bot to reach the waiting room.
 START_ROOM_MS = 15 * 60 * 1000
+#: The longest a caller's own leave timer may be. Each of them lengthens the life of the bot's credentials.
+LEAVE_TIMER_CEILING_MS = 24 * 60 * 60 * 1000
 
 
 def deployment_max_active_ms() -> int:
@@ -306,14 +308,14 @@ def max_active_env(automatic_leave: Optional[dict], hot_ms: Optional[int] = None
     return {MAX_ACTIVE_ENV: str(applies)} if applies else {}
 
 
-def token_seconds(automatic_leave: Optional[dict], hot_ms: Optional[int], configured: int) -> int:
+def token_seconds(automatic_leave: Optional[dict], hot_ms: Optional[int], configured: int, host_wait_ms: int = 0) -> int:
     """How long the MeetingToken of a launch lives: ``configured``, the deployment's, and no less than the bot can
-    run: its start, the waiting room, the time in the meeting (raised as the bot raises it, a minute past its
+    run: its start, the wait for a host (``host_wait_ms``), the waiting room, the time in the meeting (raised as the bot raises it, a minute past its
     longest leave timer) and its process deadline. ``hot_ms`` is the launch's hot longest active time."""
     leave = {k: v for k, v in (automatic_leave or {}).items() if k != MAX_BOT_TIME}
     active = max(max_bot_time_ms(automatic_leave, hot_ms) or hot_ms or deployment_max_active_ms(),
                  max(leave.values(), default=0) + 60_000)
-    run_ms = START_ROOM_MS + leave.get("waitingRoomTimeout", 0) + active + PROCESS_DEADLINE_MARGIN_MS
+    run_ms = START_ROOM_MS + host_wait_ms + leave.get("waitingRoomTimeout", 0) + active + PROCESS_DEADLINE_MARGIN_MS
     return max(configured, math.ceil(run_ms / 1000))
 
 

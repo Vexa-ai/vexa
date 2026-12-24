@@ -27,7 +27,17 @@ def meeting_token_seconds(ask: SpawnRequest, hot: HotChoice) -> int:
     if ask.no_page:         # a call and a voice note end by limits of their own
         return configured
     leave = ask.automatic_leave or {"waitingRoomTimeout": lobby_budget_ms()}
-    return token_seconds(leave, hot.max_active_ms, configured)
+    return token_seconds(leave, hot.max_active_ms, configured, _host_wait_ms(ask.platform, hot))
+
+
+def _host_wait_ms(platform: str, hot: HotChoice) -> int:
+    """How long the bot waits for a host who has not started the meeting, before the waiting room: Zoom's only."""
+    if platform != "zoom":
+        return 0
+    from vexa_meeting_api.bots.hot import BOUNDS
+
+    name = "hostNotStartedMaxWaitMs"
+    return hot.join_policy.get("zoom", {}).get(name, BOUNDS["zoom"][name]["default"])
 
 
 def bot_invocation(ask: SpawnRequest, *, meeting_id: int, session_uid: str, redis_url: str, link: MeetingLink,
