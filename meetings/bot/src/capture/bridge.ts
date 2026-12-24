@@ -1,9 +1,9 @@
 /**
  * Connects the meeting page's capture to the transcription lane.
  *
- * What the page sends goes to a sink in a file of its own (frame-taps, speaker-hints, transport-edges, observations,
- * teams-captions), so that each is proven without a page. What runs inside the page is in page/. Frames cross as plain
- * numbers over `exposeFunction`: the capture code itself is the page's script, and the bot imports none of it.
+ * What the page sends goes to a sink in a file of its own (frame-intake, frame-taps, speaker-hints, transport-edges,
+ * observations, teams-captions), so that each is proven without a page. What runs inside the page is in page/. Frames
+ * cross as plain numbers over `exposeFunction`: the capture code itself is the page's script, and the bot imports none of it.
  */
 import type { Page } from '@vexa/remote-browser';
 import { askFrame, framesOf, talkTileNameSelector, talkTileSelector } from '@vexa/join';
@@ -12,6 +12,8 @@ import type { BotPipeline } from '../transcription/index.js';
 import type { ParticipantObserver } from '../orchestrator/retained-context.js';
 import type { TelemetrySink } from '../orchestrator/ports.js';
 import type { RemoteAudioActivityTap, RosterScan } from '../orchestrator/aloneness/index.js';
+import { createRefusalGate, type RefusalGate } from '../refusal/gate.js';
+import { createFrameIntake } from './frame-intake.js';
 import { makeRemoteAudioEnergyTap, makeTelemetryTap } from './frame-taps.js';
 import { makeSpeakerHintSink } from './speaker-hints.js';
 import { CSRC_RESOLVED_INACTIVE_MS, makeCsrcSink } from './transport-edges.js';
@@ -44,44 +46,18 @@ export async function startCaptureBridge(
   activity?: RemoteAudioActivityTap,
   /** Who is in the room and who the platform shows speaking, for the meeting record. */
   participants?: ParticipantObserver,
+  /** Decides which sound may go on. Whoever else wants sound reads it from here (refusal/README.md). */
+  gate: RefusalGate = createRefusalGate(),
 ): Promise<() => Promise<void>> {
   const mixed = isMixedLanePlatform(inv.platform);
   const useMix = mixed && !isPerTrackLanePlatform(inv.platform);   // Zoom and Nextcloud Talk: per-track, through the per-channel lane
   const lane: 'gmeet' | 'mixed' = mixed ? 'mixed' : 'gmeet';
   const target = await meetingFrame(page, inv);
 
-  // ── O-TEL-1 raw-signal tap (a DUAL-sink) ──────────────────────────────────────────────────
-  // When a TelemetrySink is wired, tee each raw frame to it BEFORE the pipeline consumes it, so a
-  // live bug's exact signal is stored as captured-signal.v1 and replays offline (O-TEL-2). The tap
-  // is OPTIONAL + zero-overhead when unset (makeTelemetryTap short-circuits to a single truthiness
-  // check), so the proven capture path is byte-for-byte unchanged. captureFrame is fire-and-forget.
-  const tee = makeTelemetryTap(lane, telemetry);
-  const observeRemoteAudio = makeRemoteAudioEnergyTap(activity);
-
-  // ── Node-side frame sink: one capture.v1 frame crossing the Playwright boundary. ──
-  // The page serializes PCM as a plain number[] (Array.from(Float32Array)); we restore the
-  // Float32Array and stamp the capture time if the page didn't supply one (production stamps
-  // Date.now() on the Node side — index.ts:1598–1605).
-  const onPerSpeakerAudio = (speakerIndex: number, samples: number[], tsMs?: number): void => {
-    const pcm = new Float32Array(samples);
-    const ts = tsMs ?? Date.now();
-    observeRemoteAudio(pcm);
-    tee(speakerIndex, pcm, ts);                                 // O-TEL-1: tap BEFORE the pipeline
-    // Teams/Jitsi (useMix): one combined stream → the pyannote mixed lane. Zoom + gmeet: per-channel —
-    // an unbound track (name not yet resolved) arrives with no name → the per-channel lane opens the
-    // turn UNKNOWN and upgrades it the moment the resolver binds (gmeet-pipeline onset-adopt); the
-    // named path is __vexaNamedAudioData.
-    if (useMix) pipeline.feedMixedAudio(pcm, ts);
-    else pipeline.feedAudio(speakerIndex, undefined, pcm, ts);
-  };
-  // gmeet: the v1 producer stamps the glow name page-side; this named variant carries it through.
-  const onNamedAudio = (channel: number, glowName: string | undefined, samples: number[], tsMs?: number): void => {
-    const pcm = new Float32Array(samples);
-    const ts = tsMs ?? Date.now();
-    observeRemoteAudio(pcm);
-    tee(channel, pcm, ts, glowName);                            // O-TEL-1: tap BEFORE the pipeline
-    pipeline.feedAudio(channel, glowName, pcm, ts);
-  };
+  // Every frame passes the gate before the tape (captured-signal.v1, for replay), the lane or any other copy.
+  const { onPerSpeakerAudio, onNamedAudio } = createFrameIntake({
+    gate, pipeline, useMix, observe: makeRemoteAudioEnergyTap(activity), tape: makeTelemetryTap(lane, telemetry),
+  });
   // mixed lane "who is lit" hint (Zoom/Teams active-speaker → the namer's time window).
   // Epoch-clock-guarded + counted; see makeSpeakerHintSink for the clock contract.
   const { sink: onSpeakerHint, crossed: hintsBridgeCrossed } = makeSpeakerHintSink(

@@ -5,6 +5,7 @@
 import { createActDispatch } from '../../orchestrator/act-dispatch.js';
 import { createRemoteAudioActivityTap } from '../../orchestrator/aloneness/activity-tap.js';
 import { createBackendPipeline, pagelessControllers, type BackendCapture, type MeetingBackend } from '../meeting-backend.js';
+import { createRefusalGate } from '../../refusal/gate.js';
 import type { BotPipeline } from '../../transcription/lane.js';
 
 let failed = 0;
@@ -26,8 +27,9 @@ function harness(startCapture?: MeetingBackend['startCapture']) {
     name: 'other', join: {} as MeetingBackend['join'], channelKey: String,
     startCapture: startCapture ?? (async (c: BackendCapture) => { capture = c; return async () => { order.push('capture-stop'); }; }),
   };
-  const pipeline = createBackendPipeline({ backend, engine, activity, recordFault: (f) => faults.push(f), log: quiet });
-  return { fed, faults, order, activity, pipeline, capture: () => capture! };
+  const gate = createRefusalGate();
+  const pipeline = createBackendPipeline({ backend, engine, activity, gate, recordFault: (f) => faults.push(f), log: quiet });
+  return { gate, fed, faults, order, activity, pipeline, capture: () => capture! };
 }
 
 {
@@ -43,6 +45,17 @@ function harness(startCapture?: MeetingBackend['startCapture']) {
     h.fed[1][0] === 2 && h.fed[1][1] === undefined && h.activity.snapshot().firstRemoteAudioAt !== undefined);
   await h.pipeline.stop();
   check('capture stops before the lane flushes', h.order.join() === 'engine-start,capture-stop,engine-stop', h.order.join());
+}
+{
+  const h = harness();
+  await h.pipeline.start();
+  const heard: unknown[] = [];
+  h.gate.onPass((f) => heard.push([f.name, f.key, f.nameSource]));
+  h.capture().audio(3, 'Ada', new Float32Array(320).fill(0.2), 1000);
+  check('another reader of the gate gets the platform\'s name and key', JSON.stringify(heard) === '[["Ada","3","platform"]]', JSON.stringify(heard));
+  h.gate.closeAll('participant_refused');
+  h.capture().audio(3, 'Ada', new Float32Array(320).fill(0.2), 1020);
+  check('a closed gate stops sound before the lane and before every other reader', h.fed.length === 1 && heard.length === 1);
 }
 {
   const h = harness();

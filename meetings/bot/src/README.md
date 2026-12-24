@@ -11,6 +11,7 @@ container starts (`main`).
 | [`wiring/`](wiring/README.md) | where ports get their real implementation |
 | [`join/`](join/README.md) | getting into the meeting, and why not when it failed |
 | [`capture/`](capture/README.md) | audio, speakers and chat between the page and the bot |
+| [`refusal/`](refusal/README.md) | which captured sound may go on to anything that copies, sends or stores it |
 | [`transcription/`](transcription/README.md) | audio in, transcript segments out |
 | [`recording/`](recording/README.md) | the meeting's recording, voice notes, and speech played into a meeting |
 | [`session/`](session/README.md) | a bot account's signed-in browser profile |

@@ -12,6 +12,7 @@ import type { ActControllers } from '../orchestrator/act-dispatch.js';
 import type { RemoteAudioActivityTap } from '../orchestrator/aloneness/index.js';
 import type { BotPipeline } from '../transcription/index.js';
 import type { JoinDriver, Pipeline } from '../orchestrator/ports.js';
+import { createRefusalGate, type RefusalGate } from '../refusal/gate.js';
 
 /** What a backend's capture reports to the bot. */
 export interface BackendCapture {
@@ -50,14 +51,17 @@ export function createBackendPipeline(deps: {
   engine: BotPipeline;
   activity: RemoteAudioActivityTap;
   recordFault: (fault: { source: 'capture'; kind: 'capture_fault'; detail: string }) => void;
+  /** Decides which sound may go on. Whoever else wants sound reads it from here (refusal/README.md). */
+  gate?: RefusalGate;
   log?: (m: string) => void;
 }): Pipeline {
-  const { backend, engine, activity } = deps;
+  const { backend, engine, activity, gate = createRefusalGate() } = deps;
   const log = deps.log ?? ((m: string) => console.error(m));
   const fault = (code: string): void => {
     log(`[bot] ${backend.name}: capture failed (${code}); the bot stays seated without audio`);
     deps.recordFault({ source: 'capture', kind: 'capture_fault', detail: `${backend.name}: ${code}` });
   };
+  gate.onPass(({ channel, name, pcm, tsMs }) => engine.feedAudio(channel, name, pcm, tsMs));
   return createLivePipeline({
     startCapture: async () => {
       activity.ready();
@@ -67,7 +71,7 @@ export function createBackendPipeline(deps: {
           for (const sample of pcm) peak = Math.max(peak, Math.abs(sample));
           if (peak <= 1 / 32768) return;      // digital silence: the lane sees the gap, as in a call
           if (peak > PRESENCE_PEAK) activity.observeRemoteEnergy(peak);
-          engine.feedAudio(channel, name, pcm, tsMs);
+          gate.offer({ channel, name, nameSource: 'platform', key: backend.channelKey(channel), pcm, tsMs });
         },
         fault,
       });

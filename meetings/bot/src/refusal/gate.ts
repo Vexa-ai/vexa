@@ -1,0 +1,79 @@
+/**
+ * The one place that decides whether a piece of a meeting's sound may go on.
+ *
+ * Every captured frame is offered here and nowhere else. The transcription lane, the captured-signal tape and
+ * anything else that copies, sends or stores sound reads it from `onPass`, so what is stopped here reaches none
+ * of them. The gate hands frames on itself instead of answering yes or no, because a later version has to keep
+ * a frame for a moment before it can decide.
+ *
+ * Today it passes everything, at once and unchanged, until it is closed.
+ */
+export interface Frame {
+  /** The capture's channel: a track, a participant or the one mix. */
+  channel: number;
+  /** Mono PCM. Shared by every consumer: read it, never write to it. */
+  pcm: Float32Array;
+  /** Start of the frame, epoch ms. */
+  tsMs: number;
+  name?: string;
+  /** `platform`: the source says whose sound it is. `inferred`: the bot concluded it. */
+  nameSource: 'platform' | 'inferred';
+  /** Steady for one person in this meeting, when the source has such a key. */
+  key?: string;
+}
+
+/** A person or a channel, by whatever the asker knows of it. */
+export interface Who { key?: string; name?: string; channel?: number }
+
+export type CloseReason = 'participant_refused' | 'permission_withdrawn';
+
+export interface RefusalGate {
+  offer(frame: Frame): void;
+  /** Read the sound that may go on. Consumers are called in the order they subscribed. Returns the unsubscribe. */
+  onPass(consumer: (frame: Frame) => void): () => void;
+  /** Called when sound that passed so far may no longer be kept in memory or sent: drop what `isOut` names. */
+  onRefusal(listener: () => void): () => void;
+  /** Whether sound of this person or channel has to go. */
+  isOut(who: Who): boolean;
+  /** Nothing passes any more in this meeting. The first reason stands. */
+  closeAll(reason: CloseReason): void;
+  readonly state: 'open' | 'closed';
+  readonly closedFor: CloseReason | undefined;
+}
+
+/** Call each one even when an earlier one throws; then throw the first error, as a direct call would. */
+function callAll<A extends unknown[]>(called: Iterable<(...args: A) => void>, ...args: A): void {
+  let failed = false, first: unknown;
+  for (const call of [...called]) {
+    try { call(...args); } catch (e) { if (!failed) { failed = true; first = e; } }
+  }
+  if (failed) throw first;
+}
+
+export function createRefusalGate(): RefusalGate {
+  const consumers = new Set<(frame: Frame) => void>();
+  const listeners = new Set<() => void>();
+  let closedFor: CloseReason | undefined;
+
+  return {
+    offer(frame) {
+      if (!closedFor) callAll(consumers, frame);
+    },
+    onPass(consumer) {
+      consumers.add(consumer);
+      return () => { consumers.delete(consumer); };
+    },
+    onRefusal(listener) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    isOut: () => closedFor !== undefined,
+    closeAll(reason) {
+      if (closedFor) return;
+      closedFor = reason;             // before the listeners: a frame offered meanwhile is stopped
+      callAll(listeners);
+    },
+    get state() { return closedFor ? 'closed' : 'open'; },
+    get closedFor() { return closedFor; },
+  };
+}
