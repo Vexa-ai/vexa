@@ -255,7 +255,9 @@ These ten changes close doors that stood open or make a hidden fault visible. A 
   number of milliseconds is refused with `422`. `no_one_joined_timeout` ends a meeting by itself only on Discord.
 - **Webhook bodies are narrower.** They no longer carry `share_grants`, `transcript_viewers`, `auth_userdata_path` or the raw
   calendar event. Your own `metadata`, a recording's `storage_path`, a calendar source's `uid` and the
-  meeting's `attendees`, with their email addresses, come as before.
+  meeting's `attendees`, with their email addresses, come as before. The service's own notes on a meeting are left out of answers and
+  webhooks, and the operator's events for `requested`, `queued`, `stopping`, `failed` and `deleted` no longer carry the webhook secret, the
+  share links or a queued request's passcode.
 - **Status `needs_help` can follow `joining` directly**, and there is a new end reason, `meeting_not_found`. Accept both in your client.
 - **A bot whose page crashes ends its meeting at once**, as `completed`, and `reason` names the crash.
 - **A meeting that recorded nothing** although recording was on says so in `data.recording_fault`: a `kind` (`start_failed` or `nothing_recorded`)
@@ -264,6 +266,12 @@ These ten changes close doors that stood open or make a hidden fault visible. A 
 - **Better end reasons**: a Google Meet address without a meeting ends as `meeting_not_found`, and a signed-in bot that finds itself signed
   out as `auth_session_missing`.
 - **Expired API keys** are no longer listed.
+- **A sign-in page of your own** that holds the administrator's key can ask whether an address may get an account:
+  `POST /admin/signin-admission` with `{"email": "…"}` answers `{"admitted": true, "list_set": true}`. `list_set` says whether a sign-in list is
+  in force. The answer does not tell whether the address has an account. On an earlier version the route answers `404`.
+- **The database step before the start** (`admin-schema-init` on Compose, the migrations Job on Helm) tries again for about three minutes when
+  something else holds the API keys, such as a running dump. Its last line says `key hashes COMPLETE`, or `INCOMPLETE` with what is left. Incomplete stops
+  nothing and every key works; see [What happens to stored data](#what-happens-to-stored-data).
 - **Calendar feeds** up to 10 MB are read (`CALENDAR_MAX_ICS_BYTES`).
 - **Teams** joins a speaker's pauses up to 800 ms. `VEXA_CSRC_INACTIVE_MS=400` brings the earlier value back.
 - **A Teams bot left alone** leaves after one silent window when the list of participants shows nobody else.
@@ -277,14 +285,14 @@ These ten changes close doors that stood open or make a hidden fault visible. A 
   move by an hour. To move over at a time you choose, set `VEXA_CALENDAR_LOCAL_TIME_FROM` ([Configuration](/configuration#auto-join--calendar-sync)).
 - **On Kubernetes** a bot mounts shared memory of up to 2 GiB, which counts against its memory limit (`workloadResources.meetingBot.memoryMb`).
   `RUNTIME_K8S_BOT_SHM_SIZE` on the runtime sets another size, and `0` mounts none.
+- **On Lite with `LOCAL_STT=1`** the bundled speech server's port 8083 answers on this machine only, and its web page is off. Lite itself is
+  not affected. To call it from another machine, start with `HOST_STT_BIND=0.0.0.0`: the server has no login. One that is already running keeps
+  its old address until `make -C meetings/shared/deploy/lite down` and `up`.
 - **The dashboard** cannot be shown inside a frame of another site.
 - **Signing in to the dashboard** follows the sign-in list of the admin API (`VEXA_SIGNIN_ALLOW`, and what an administrator added to it):
   an address on the list gets an account even with `ALLOW_REGISTRATIONS=false`, any other new address is refused even with `true`. Existing
   accounts sign in as before. Without a list `ALLOW_REGISTRATIONS` and `ALLOWED_EMAIL_DOMAINS` decide as before, but a dashboard you
   start yourself without `ALLOW_REGISTRATIONS`, or with a mistyped value, now makes no accounts.
-  The dashboard asks the admin API first, on a new route, `POST /admin/signin-admission` (admin key in `X-Admin-API-Key`, body
-  `{"email": "..."}`). It answers `{"admitted": true or false, "list_set": true or false}`: may this address get an account by signing in, and
-  is there a list. It changes nothing and does not tell whether the account exists. An earlier admin API answers `404`, so upgrade the two together.
 - **A speech address that redirects** to a place where no speech service answers shows as `misconfigured` on `/health`, with the reason. Bots
   start as before. A redirect that carries the audio along (307 or 308 on the same host, or from http to https where no key is needed)
   is fine.
@@ -435,11 +443,12 @@ git fetch --tags && git checkout "$TAG"
 mv deploy/compose/.env meetings/shared/deploy/compose/.env
 rm -f deploy/compose/.env.bak                                                  # a copy that sed made holds keys too
 sed -i.bak "s/^IMAGE_TAG=.*/IMAGE_TAG=$TAG/" meetings/shared/deploy/compose/.env && rm meetings/shared/deploy/compose/.env.bak
+grep '^IMAGE_TAG=' meetings/shared/deploy/compose/.env                         # the new tag? No line at all: add it
 make up                                                                        # adds missing keys, updates the database
 make -C meetings/shared/deploy/compose signin-link EMAIL=you@example.com       # your way into the dashboard
 ```
 
-Then open `http://localhost:13000`.
+Then open `http://localhost:13000`. Start with `make up`, not with a plain `docker compose up`: only `make up` adds the missing keys first.
 
 ### Vexa Lite
 
@@ -449,6 +458,7 @@ Is the copy of `/workspaces` made and [checked](#before-you-start)? `make lite` 
 tar -tf "$B/agent-workspaces.tar" | head                       # your last look: these files leave with the container
 git fetch --tags && git checkout "$TAG"
 sed -i.bak "s/^IMAGE_TAG=.*/IMAGE_TAG=$TAG/" .env && rm .env.bak
+grep '^IMAGE_TAG=' .env                                        # the new tag? No line at all: add it, or an old image starts
 docker image ls vexa-lite:dev                                  # an image you made yourself is used in place of the release:
                                                                # if one is listed, docker image rm -f vexa-lite:dev
 make lite
@@ -529,7 +539,7 @@ The bundled database is now PostgreSQL 17.12. Vexa's own indexes need no rebuild
 
 | Data | After the upgrade |
 |---|---|
-| Users, API keys, meetings, transcripts | Stay, and are read as before. 1.0 adds a column for the hash of each API key. |
+| Users, API keys, meetings, transcripts | Stay, and are read as before. 1.0 adds a column for the hash of each API key, and an index on it. If the last line of the database step says `key hashes INCOMPLETE`, admin-api finishes it at its next start, or run `python -m admin_api.migrate` again. |
 | Recordings | Stay in the same volume or bucket. Those kept in MinIO, by 0.13.1 and earlier, stay in the old volume and play only after [the copy](#from-an-earlier-version). |
 | Agent workspaces | Compose: stay in the volume `vexa-v012_agent-workspaces`. Helm: stay on their claim if it was kept as above. **Lite: deleted with the old container.** What is left is [your copy](#before-you-start). Nothing in 1.0 reads them. |
 | Chats (`agent_session*` tables) | Stay in the database. Nothing reads them. |
@@ -724,17 +734,93 @@ give the broker your list **before** you upgrade. Your list replaces the one in 
 If you forget, nothing stops at the start. The broker's log has a warning `connection_not_run` with the connection's name, and a call to it is
 refused as `undeclared_connection` before anything is sent.
 
-## From 0.12
+## From an earlier version
 
-Go through the last 0.13 release. It turns old passwords into strong ones, changes the owner of files and updates the database, and
-its guide says how to undo each step.
+For 0.13.1, 0.13.0 and 0.12. Two things differ from later versions, and both need a step before 1.0 starts:
+
+- **Recordings are in MinIO**, in a volume that 1.0 does not read. Until they are copied they stay whole and do not play. 0.12.28 already keeps
+  them in the new storage, unless you came to it from an earlier version and never copied them.
+- **The database password is `postgres`** unless you changed it. 1.0 refuses a password that is published in the repository.
+
+Read the [changes between 0.12 and 0.13](/upgrade-from-0-12#required-changes) as well: sign-in, file owners and removed routes apply to you
+too. Leave out what it says about the agent service, chats, routines and flows. Make the [backups](#before-you-start) first, with the names for
+MinIO. A whole upgrade from these versions straight to 1.0 has not been tried by us: try it on a copy if you can. The tables for people, keys,
+meetings and transcripts are the same in 0.12.28 and 0.13.1, and what earlier 0.12 releases lack there are indexes, which 1.0 adds.
+
+<Warning>
+Do not run `docker image prune` before the copy is done. It needs the MinIO image on your machine, and that image can no longer be
+downloaded. Never delete the old MinIO volume before the copy ended with `VERIFIED` and old recordings play.
+</Warning>
+
+### Docker Compose, from an earlier version
+
+Set `TAG` as [above](#upgrade), then, from the root of your checkout:
 
 ```bash
-git fetch --tags && git checkout v0.13.4
+docker inspect -f '{{.Image}}' vexa-v012-minio-1 > "$B/minio-image"            # before the down: the copy needs this image
+docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml down          # never add -v: it deletes your data
+# do you run the bundled transcription service? Stop it now, as described above
+git fetch --tags && git checkout "$TAG"
+E=meetings/shared/deploy/compose/.env
+mv deploy/compose/.env "$E" && rm -f deploy/compose/.env.bak
+sed -i.bak -e "s/^IMAGE_TAG=.*/IMAGE_TAG=$TAG/" \
+  -e 's/^MINIO_ENDPOINT=minio:9000[[:space:]]*$/MINIO_ENDPOINT=storage:9000/' \
+  -e 's|^BOT_S3_ENDPOINT=http://minio:9000[[:space:]]*$|BOT_S3_ENDPOINT=http://storage:9000|' "$E" && rm "$E.bak"
+grep -E '^(IMAGE_TAG|MINIO_ENDPOINT|S3_ENDPOINT|BOT_S3_ENDPOINT)=' "$E"        # the new tag, and no address with minio:9000
 ```
 
-Follow [Upgrading from 0.12](/upgrade-from-0-12), but leave out the steps for routines and chats if you do not use the agent service:
-1.0 does not read them.
+`IMAGE_TAG` must be there: add the line if it is not. If a line still says `minio:9000`, for example with a comment behind it, correct it by
+hand. An address of your own S3 stays as it is; then your recordings are there, and you leave out the copy.
+
+```bash
+meetings/shared/deploy/compose/mint-dev-env.sh "$E"                            # adds missing keys, replaces published ones
+make -C meetings/shared/deploy/compose migrate-storage LEGACY_MINIO_IMAGE="$(cat "$B/minio-image")"
+```
+
+Go on only when the copy ends with `VERIFIED`. If it stops, nothing is lost: it says why, and you can run it again
+([more about the copy](/upgrade-from-minio#copy-the-old-recordings)). Then:
+
+```bash
+grep -E '^DB_PASSWORD=(postgres)?[[:space:]]*$' "$E" && \
+  make -C meetings/shared/deploy/compose rotate-db-password                    # only with the old password: gives the database a new one
+make up
+make -C meetings/shared/deploy/compose signin-link EMAIL=you@example.com
+```
+
+### Vexa Lite, from an earlier version
+
+`make lite` changes the database password itself. The copy reads through the old MinIO container, so leave that one running.
+
+```bash
+tar -tf "$B/agent-workspaces.tar" | head                       # your last look: these files leave with the old container
+git fetch --tags && git checkout "$TAG"
+sed -i.bak "s/^IMAGE_TAG=.*/IMAGE_TAG=$TAG/" .env && rm .env.bak
+grep -E '^(IMAGE_TAG|S3_ENDPOINT)=' .env                       # the new tag; add the line if there is none
+docker image ls vexa-lite:dev                                  # one listed? docker image rm -f vexa-lite:dev
+make -C meetings/shared/deploy/lite migrate-storage            # go on only when it ends with VERIFIED
+make lite
+docker exec vexa-lite vexa-signin-link you@example.com
+```
+
+If `S3_ENDPOINT` names the old MinIO, empty it before the copy (`S3_ENDPOINT=`). If you gave MinIO keys or a bucket of your own on the
+`make` command, name them for the copy too: `LEGACY_MINIO_ACCESS_KEY`, `LEGACY_MINIO_SECRET_KEY`, `LEGACY_MINIO_BUCKET`.
+
+### Helm, from an earlier version
+
+The chart no longer runs an object store. It stops before it changes anything while `storage.s3` is missing or `minio.enabled` is set.
+
+1. [Copy the recordings to a bucket of your own](/deployment-kubernetes#upgrading-from-the-built-in-minio) while the old release still runs,
+   and once more right before the upgrade.
+2. In your values set `storage.s3.endpoint`, `storage.s3.bucket` and `storage.s3.existingSecret`. Remove the `minio` block, `database.password`
+   if it is `postgres`, and `secrets.adminApiToken` if it is `CHANGE_ME`. The chart then makes keys of its own and gives the bundled database a new
+   password. If you render with `helm template`, Argo CD or Flux, it cannot make them:
+   [supply them](/deployment#one-time-steps-after-upgrading).
+3. Go on with the steps under [Helm](#helm), all five. The old MinIO volume stays; delete it only when old recordings play.
+
+### Check the earlier version's recordings
+
+Do what [Check that it works](#check-that-it-works) says, and play a recording made **before** the upgrade. Only then stop what is left of MinIO:
+on Lite `docker rm -f vexa-lite-minio`, which keeps its volume.
 
 ## Go back
 
