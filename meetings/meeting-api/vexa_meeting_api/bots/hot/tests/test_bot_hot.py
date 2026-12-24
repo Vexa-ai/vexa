@@ -170,7 +170,8 @@ def test_a_floor_alone_is_held_to_no_timeout_the_deployment_may_have_raised():
 def test_a_rollout_may_carry_the_speech_and_capture_settings(group, name):
     b = SETTING_BOUNDS[group][name]
     good, bad = (b["values"], ["maybe"]) if b["type"] == "enum" else ([b["min"], b["max"]], [b["min"] - 1, b["max"] + 1, "1", True])
-    room = {"silentSegmentRms": 0.05} if name == "quietVoiceRms" else {}     # it may not exceed that one
+    # The other of an ordered pair, where the image's own value of it would leave no room.
+    room = {"quietVoiceRms": {"silentSegmentRms": 0.05}, "sttOverloadPauseMaxMs": {"sttOverloadPauseBaseMs": 250}}.get(name, {})
     for value in good:
         d = doc(default={"join": "image", "capture": "image", "settings": {group: {name: value, **room}}})
         usable(d)
