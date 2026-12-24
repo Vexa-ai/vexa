@@ -119,6 +119,12 @@ spec:
         {{- with $g.operator }}
         - {name: BRAIN_GOOGLE_OPERATOR, value: {{ . | quote }}}
         {{- end }}
+        {{- with $g.stepUp }}
+        {{- range . }}
+        {{- if not (regexMatch "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" (toString .)) }}{{ fail "googleSignin.stepUp: a list of Person ids (lower-case uuids)" }}{{ end }}
+        {{- end }}
+        - {name: BRAIN_GOOGLE_STEPUP, value: {{ join "," . | quote }}}   # core/api/signin/config.py cfg_stepup: the members of the operators' group who may step up from an open sign-in
+        {{- end }}
         - {name: BRAIN_GOOGLE_SECRET_FILE, value: /keys/google/{{ $g.clientSecret.key }}}
         - {name: BRAIN_SESSION_KEY_FILE, value: /keys/session/{{ $g.sessionKey.key }}}
         - {name: BRAIN_SESSION_EPOCH, value: {{ required "googleSignin.epoch: one value per release (Argo renders Release.Revision as 1)" $g.epoch | quote }}}

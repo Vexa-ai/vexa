@@ -270,5 +270,28 @@ class OpenSignin(unittest.TestCase):
             self.assertIn('BRAIN_GOOGLE_HD, value: "example.com"', out)
 
 
+class StepUp(unittest.TestCase):
+    ANN, BEN = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
+
+    def test_nobody_is_named_by_default(self):
+        out, ok = render(BASE, BROKER, only="api.yaml")
+        self.assertTrue(ok, out)
+        self.assertNotIn("BRAIN_GOOGLE_STEPUP", out)
+
+    def test_the_named_persons_are_the_only_line_added(self):
+        without, _ = render(BASE, BROKER, only="api.yaml")
+        out, ok = render(BASE, BROKER, {"googleSignin.stepUp[0]": self.ANN, "googleSignin.stepUp[1]": self.BEN}, only="api.yaml")
+        self.assertTrue(ok, out)
+        added = [line for line in out.splitlines() if line not in without.splitlines()]
+        self.assertEqual(len(added), 1, added)
+        self.assertIn('BRAIN_GOOGLE_STEPUP, value: "%s,%s"' % (self.ANN, self.BEN), added[0])
+
+    def test_anything_but_a_person_id_stops_the_render(self):
+        for named in ("ann@example.com", "*", self.ANN + "x"):
+            out, ok = render(BASE, BROKER, {"googleSignin.stepUp[0]": named}, only="api.yaml")
+            self.assertFalse(ok, named)
+            self.assertIn("googleSignin.stepUp", out)
+
+
 if __name__ == "__main__":
     unittest.main()

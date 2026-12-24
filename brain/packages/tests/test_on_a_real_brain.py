@@ -73,7 +73,10 @@ class Install(unittest.TestCase):
         self.assertEqual(looked.splitlines(), written.splitlines()[1:])
         moves = [line for line in looked.splitlines() if re.search(" (gains|loses|joins|leaves) ", line)]
         self.assertTrue(moves)                           # whose access moves, each named: everyone, the operators, or a name in quotes
-        self.assertEqual([line for line in moves if not re.match(r'(everyone|the operators. group|".*" \(\w+ \S+\)) (gains|loses|joins|leaves) .*"', line)], [])
+        nameless = [line for line in moves if not re.match(r'(everyone|the operators. group|".*" \(\w+ \S+\)) (gains|loses|joins|leaves) .*"', line)]
+        self.assertEqual([re.sub(r"linkkinds:base/\d+\.\d+\.\d+\)$", "linkkinds:base/<version>)", line) for line in nameless],
+                         ["everyone gains the right to see a record (LinkKinds linkkinds:base/<version>)",       # the one record without a name
+                          "the operators' group gains the right to change a record (LinkKinds linkkinds:base/<version>)"])
         with open(brain.path("home", "operator.token"), encoding="utf-8") as f:
             operator = Agent(brain.origin, f.read().strip())
         for name in ("base", "shell", "starter"):        # each install is noted on its record, with or without a commit to name

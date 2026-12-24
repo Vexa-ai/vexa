@@ -47,6 +47,9 @@ googleSignin:
   allow: ""                                             # BRAIN_GOOGLE_ALLOW: exact addresses, comma-separated; required unless open is "1" or "invited"
   hd: ""                                                # BRAIN_GOOGLE_HD: Workspace domains; required unless open is "1" or "invited"
   operator: ""                                          # BRAIN_GOOGLE_OPERATOR: the one address that signs in as the operator
+  # BRAIN_GOOGLE_STEPUP: the ids of the persons who may step up to the operator's rights from an open sign-in; each must also be a member
+  # of the operators' group. [] (default): the image's own list, shared/deploy/stepup/persons.json, which is empty as published.
+  stepUp: []
   clientSecret: {name: "", key: client_secret}          # Secret holding the Google client secret (BRAIN_GOOGLE_SECRET_FILE)
   sessionKey: {name: "", key: state.key}                # Secret holding >= 32 random bytes (BRAIN_SESSION_KEY_FILE), one for every pod
   sessionSeconds: 43200

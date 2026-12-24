@@ -1,0 +1,1 @@
+- **The chart names who may step up to the operator's rights: `googleSignin.stepUp`.** It is a list of Person ids. Each must also be a member of the operators' group, and signs in again at each step-up. Left out, nothing changes.
