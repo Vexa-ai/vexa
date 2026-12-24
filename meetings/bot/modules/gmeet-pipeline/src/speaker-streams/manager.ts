@@ -344,7 +344,7 @@ export class SpeakerStreamManager {
   private heardLanguage: string | undefined;
   private timerMs: Map<string, number> = new Map();
   private sampleRate: number;
-  private silenceRmsThreshold: number;
+  readonly silenceRmsThreshold: number;
   private callbackStampedFrames: boolean;
   private maxHeldAudioSec: number;
   private sttStallMinMs: number;
@@ -1107,7 +1107,7 @@ export class SpeakerStreamManager {
   }
 
   /** Does this window hold enough of a voice, judged by pitch and not by loudness? */
-  private hasVoice(pcm: Float32Array): boolean {
+  hasVoice(pcm: Float32Array): boolean {
     return voicedSeconds(pcm, this.sampleRate, this.silenceRmsThreshold) >= Math.max(QUIET_VOICE_SEC, this.speechGateSec);
   }
 
