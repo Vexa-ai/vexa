@@ -6,6 +6,7 @@ vi.mock("next/headers", () => ({ cookies: vi.fn(async () => ({ set: vi.fn(), get
 vi.mock("@/lib/vexa-admin-api", () => ({
   findUserByEmail,
   createUser: vi.fn(),
+  bindProviderSubject: vi.fn(async () => ({ success: true, data: { bound: "same" } })),
   createUserToken: vi.fn(async () => ({ success: true, data: { token: "t" } })),
 }));
 
@@ -57,8 +58,8 @@ describe("the OAuth sign-in", () => {
   });
 
   it("signs a confirmed address in", async () => {
-    expect(await signIn("google", { email_verified: true })).toBe(true);
-    expect(await signIn("azure-ad", { xms_edov: true })).toBe(true);
+    expect(await signIn("google", { sub: "1001", email_verified: true })).toBe(true);
+    expect(await signIn("azure-ad", { tid: "t", oid: "o", xms_edov: true })).toBe(true);
   });
 
   it.each([

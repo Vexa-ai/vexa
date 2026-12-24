@@ -305,6 +305,13 @@ first: most services name the settings to correct there. Change 5 says which do 
 - **An emailed sign-in link** works as in 0.14: once, for 15 minutes, in the browser that asked for it, at most 5 per email address and 20 per
   client in 15 minutes, with the same answer for every address. This is new for you if you come from the earlier, optional dashboard. If no
   mail arrives, the dashboard's log says why. A link mailed before the upgrade, or before going back, no longer works: ask for a new one.
+- **Google and Microsoft sign-in** ties an account to the provider's own id of the person at the first sign-in, as 0.14 did. Accounts tied
+  under 0.14 go on. This is new for you if you come from the earlier, optional dashboard: a later sign-in with the same address and another
+  Google or Microsoft account is refused, and the login page says so. An emailed link still works.
+- **A browser signed in to the dashboard holds an ordinary API key** named `dashboard-login`, valid for 30 days. 0.14 gave the browser a kind of
+  key of its own, for decisions in the parts that left; every meeting route takes both. The dashboard's key list leaves it out, and the
+  operator's list marks it `sign_in`. Signing out removes it from the browser; to end it before its 30 days, delete it with
+  `DELETE /admin/tokens/{id}`. 0.14 also ended a person's older sign-ins beyond the last few; 1.0 lets each run its 30 days.
 
 - **`automatic_leave.max_bot_time` works.** It was accepted and ignored; now it sets how long the bot stays in the meeting, up to
   the deployment's `BOT_MAX_ACTIVE_MS` (4 hours by default) and never less than the bot's other timeouts plus a minute. A longer value is

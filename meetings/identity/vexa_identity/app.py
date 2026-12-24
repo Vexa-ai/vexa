@@ -57,7 +57,7 @@ def create_app() -> FastAPI:
     app.include_router(links.router)                  # /internal/ and /admin/: signin-links/redeem, rate/take
     app.include_router(principals.build_router())     # /internal/principals…
     app.include_router(sessions.build_router())       # /internal/sessions
-    app.include_router(signin_doors.router)           # /internal/instance, admission, the administrator claim
+    app.include_router(signin_doors.router)           # /internal/instance, admission, the administrator claim, provider-subject
     # Open by design: the ID token in the request is the proof, and the route checks it.
     app.include_router(connect.build_router(find_or_create=users.find_or_create,
                                             admission=admission.admit, load_user=load_user,

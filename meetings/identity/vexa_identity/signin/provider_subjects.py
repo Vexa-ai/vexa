@@ -15,8 +15,9 @@ within its issuer and an ADFS ``sub`` is base64; the hash gives one fixed alphab
 issuer never produces the same subject.
 
 One subject per provider. A sign-in carrying a different subject for an already-bound provider is
-refused (signin.v1 ``ProviderSubjectBindRequest``; the door is ``PUT
-/internal/users/{id}/provider-subject`` in ``doors.py``). The emailed link does not pass through here:
+refused (signin.v1 ``ProviderSubjectBindRequest``; the doors are ``PUT
+/internal/users/{id}/provider-subject`` and, with the admin key, ``PUT
+/admin/users/{id}/provider-subject`` in ``doors.py``). The emailed link does not pass through here:
 holding the mailbox is its proof.
 """
 from __future__ import annotations

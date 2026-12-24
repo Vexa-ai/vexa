@@ -21,6 +21,7 @@ vi.mock("@/lib/vexa-admin-api", () => ({
   findUserByEmail: async () => ({ success: true, data: USER }),
   createUser: async () => ({ success: false }),
   createUserToken: async () => ({ success: true, data: { token: "user-token" } }),
+  bindProviderSubject: async () => ({ success: true, data: { bound: "same" } }),
   redeemSigninLink: async () => ({ success: true, data: { first: true } }),
 }));
 
@@ -58,7 +59,7 @@ describe("configured auth cookie names", () => {
     const allowed = await authOptions.callbacks!.signIn!({
       user: { id: "g", email: USER.email },
       account: { provider: "google", type: "oauth", providerAccountId: "g" },
-      profile: { email: USER.email, email_verified: true },
+      profile: { sub: "1001", email: USER.email, email_verified: true },
     } as never);
     expect(allowed).toBe(true);
     expect([...jar.keys()]).toEqual(["custom-token"]);

@@ -32,6 +32,7 @@ function adminApi(admission: Answer) {
     }
     if (path === "/admin/signin-links/redeem") return answer({ first: true });
     if (path === "/admin/rate/take") return answer({ allowed: true, count: 1 });
+    if (path.endsWith("/provider-subject")) return answer({ bound: "first" });
     if (path.endsWith("/tokens")) return answer({ token: "a-token" });
     if (path === "/admin/users" && init?.method === "POST") {
       made.push(JSON.parse(String(init.body)).email);
@@ -57,7 +58,7 @@ const DOORS: Record<string, (email: string) => Promise<boolean>> = {
   },
   "a provider": async (email) =>
     (await authOptions.callbacks!.signIn!({
-      user: { id: "g", email }, account: { provider: "google" }, profile: { email, email_verified: true },
+      user: { id: "g", email }, account: { provider: "google" }, profile: { sub: "1001", email, email_verified: true },
     } as never)) === true,
 };
 

@@ -56,7 +56,7 @@ routes that serve them. The tests of a folder's files lie in its own `tests/` su
 |---|---|---|
 | in | The Gateway and other services ask who a key or token belongs to: `POST /internal/validate` | [`identity.v1`](../shared/contracts/identity.v1); a delegation token follows [`delegation.v1`](../shared/contracts/delegation.v1) |
 | in | The Gateway forwards a person's own routes (`/user/...`) and `POST /connect` | the rows of `routes.v1.json` |
-| in | Sign-in pages ask before anyone is created: admission (`POST /admin/signin-admission` answers a caller with the admin key, and only about a new account), the administrator claim, one-time links and how often one may be asked for (both also with the admin key), the binding to a provider's identity | [`signin.v1`](../shared/contracts/signin.v1) |
+| in | Sign-in pages ask before anyone is created: admission (`POST /admin/signin-admission` answers a caller with the admin key, and only about a new account), the administrator claim, one-time links, how often one may be asked for, and the binding to a provider's identity (all three also with the admin key) | [`signin.v1`](../shared/contracts/signin.v1) |
 | in | The Meeting API reads an account's limits and bot settings before a bot starts, and calendar connections for its calendar sync: `/internal/...` | the internal secret guards it |
 | in | Other services read and set the deployment-wide defaults: `GET` and `PUT /internal/settings/{key}` | the internal secret guards it |
 | in | The operator creates, changes and deletes users and keys: `/admin/...` | the operator's key guards it |

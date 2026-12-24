@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import { getAuthCookieName } from "@/lib/auth-cookies";
 import { findUserByEmail, createUser, createUserToken } from "@/lib/vexa-admin-api";
 import { EMAIL_NOT_CONFIRMED, oauthEmailIsConfirmed } from "@/lib/oauth-email";
+import { providerSubject, providerSubjectRefusal } from "@/lib/provider-subject";
 
 function isSecureRequest(): boolean {
   return process.env.NEXTAUTH_URL?.startsWith("https://") ||
@@ -116,6 +117,11 @@ export const authOptions: NextAuthOptions = {
           console.error(`[NextAuth] ${account.provider} did not confirm the email address of a sign-in`);
           return buildAppPath(`/login?error=${EMAIL_NOT_CONFIRMED}`);
         }
+        const subject = providerSubject(account.provider, profile as Record<string, unknown> | undefined);
+        if (!subject) {
+          console.error(`[NextAuth] ${account.provider} sent no id of the person who signs in`);
+          return buildAppPath(`/login?error=${EMAIL_NOT_CONFIRMED}`);
+        }
         try {
           // Step 1: Find or create user in Vexa Admin API
           let vexaUser;
@@ -149,6 +155,13 @@ export const authOptions: NextAuthOptions = {
           } else {
             console.error(`[NextAuth] Error finding user for ${user.email}:`, findResult.error);
             return false;
+          }
+
+          // Before any key is made: the account must be this person's at the provider.
+          const refusal = await providerSubjectRefusal(vexaUser.id, subject);
+          if (refusal) {
+            console.error(`[NextAuth] ${account.provider} sign-in refused: ${refusal}`);
+            return buildAppPath(`/login?error=${refusal}`);
           }
 
           // Step 2: Create API token for the user
