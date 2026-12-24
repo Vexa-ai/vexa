@@ -507,8 +507,8 @@ leaks, replacing it alone is not enough: [replace the new ones too](/configurati
    Run the check again: it must say that there is a key. If a line was missing from a file, add it by hand.
 2. **Pick a time with no meeting** ([why](#upgrading-while-bots-run)).
 3. **Export what belongs to a part that leaves.** Nothing in 0.15 reads it, and on Helm the workspaces need a mark ([Helm](#helm)).
-4. **Back up, and check the copies.** You need the old settings to go back. On Lite the copy of the agent workspaces is the only one that
-   will be left.
+4. **Back up, and check the copies.** You need the old settings to go back. On Lite `make lite` also copies the agent workspaces
+   out of the old container, but check your own copy: it is the one you read before the container goes.
 
 The backups hold keys, transcripts and recordings. Keep them outside the checkout, in a folder that only you can open:
 
@@ -536,8 +536,9 @@ docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml start $STORE
 If you save bot accounts or connections, copy each volume that `docker volume ls --format '{{.Name}}' | grep vexa-v012_connections-` lists in
 the same way, `connections-store-key` above all: without that key nobody can read the rest.
 
-**Vexa Lite.** Up to now `/workspaces` is a folder inside the container `vexa-lite`, on no volume. `make lite` replaces the container, and
-the `down` of the old version removes it: the files are then gone for good.
+**Vexa Lite.** Up to now `/workspaces` is a folder inside the container `vexa-lite`, on no volume. `make lite` of 0.15 replaces the container,
+and first copies `/workspaces` and the Redis store out of it, into a new folder `vexa-lite-files-<UTC time>` in your home or in `KEEP_IN`. The `down` of the old
+version removes the container with no copy: the files are then gone for good.
 
 ```bash
 STORE=vexa-lite-storage; DATA=vexa-lite-storagedata   # recordings in MinIO? STORE=vexa-lite-minio; DATA=vexa-lite-miniodata
@@ -626,7 +627,7 @@ docker exec vexa-lite vexa-signin-link you@example.com
 ```
 
 `make lite` also makes a copy itself before it removes a container of an earlier version: `workspaces.tar` and `redis.tar`, in a new folder
-`vexa-lite-files-<time>` in your home, or in the folder you name with `KEEP_IN=/an/absolute/path`. If it cannot, it says `STOP` and leaves the old
+`vexa-lite-files-<UTC time>` in your home, or in the folder you name with `KEEP_IN=/an/absolute/path`. If it cannot, it says `STOP` and leaves the old
 container there, stopped. Your own `docker rm` and the `down` of the earlier version make no copy. Delete that folder, too, when you need it no
 more: it holds people's files and keys.
 
@@ -703,7 +704,8 @@ curl -H "X-API-Key: $VEXA_API_KEY" http://localhost:18056/meetings            # 
 
 Send a bot to a test meeting, read its transcript, and play a recording made before the upgrade.
 
-Once you are sure you will not go back, and on Lite that nobody needs the workspaces, delete the backups: `rm -rf "$HOME/vexa-before-0.15"`.
+Once you are sure you will not go back, and on Lite that nobody needs the workspaces, delete the backups: `rm -rf "$HOME/vexa-before-0.15"`, and
+on Lite the folder `vexa-lite-files-<UTC time>` in your home or in `KEEP_IN` too.
 
 The bundled database is now PostgreSQL 17.12. Vexa's own indexes need no rebuild; ones you added may:
 [the check](/deployment#postgresql-17-12) only reads.
@@ -714,7 +716,7 @@ The bundled database is now PostgreSQL 17.12. Vexa's own indexes need no rebuild
 |---|---|
 | Users, API keys, meetings, transcripts | Stay, and are read as before. 0.15 adds a column for the hash of each API key, and an index on it. If the last line of the database step says `key hashes INCOMPLETE`, admin-api finishes it at its next start, or run `python -m admin_api.migrate` again. |
 | Recordings | Stay in the same volume or bucket. Those kept in MinIO, by 0.13.1 and earlier, stay in the old volume and play only after [the copy](#from-an-earlier-version). |
-| Agent workspaces | Compose: stay in the volume `vexa-v012_agent-workspaces`. Helm: stay on their claim if it was kept as above. **Lite: deleted with the old container.** What is left is [your copy](#before-you-start). Nothing in 0.15 reads them. |
+| Agent workspaces | Compose: stay in the volume `vexa-v012_agent-workspaces`. Helm: stay on their claim if it was kept as above. **Lite: the old container is removed.** What is left is [your copy](#before-you-start), and the one `make lite` makes in `vexa-lite-files-<UTC time>` in your home or in `KEEP_IN`. Nothing in 0.15 reads them. |
 | Chats (`agent_session*` tables) | Stay in the database. Nothing reads them. |
 | Flows, their runs and reported problems: `reaction`, `effect_receipt`, `flow_version`, `friction_occurrence`, `keyed_schedule`, `sensor`, `signal`, `delivery`, `delivery_send`, `mail_thread`, `mail_cursor`, `mail_seen`, `mail_quarantine`, `mail_turn`, `mail_send`, `mail_test_send`, `mail_outbox_sent` | Stay in the database. Only a flows engine of your own reads them. |
 | CRM records | The `crm_*` tables, the role `vexa_crm` and the column `orgs.crm_org_id` stay in the database. Nothing reads them. The other columns of `orgs`, and `org_members`, are still used. |
@@ -1035,7 +1037,7 @@ make -C meetings/shared/deploy/compose signin-link EMAIL=you@example.com
 `make lite` changes the database password itself. The copy reads through the old MinIO container, so leave that one running.
 
 ```bash
-tar -tf "$B/agent-workspaces.tar" | head                       # your last look: these files leave with the old container
+tar -tf "$B/agent-workspaces.tar" | head                       # make lite also copies them to ~/vexa-lite-files-<UTC time>
 git fetch --tags && git checkout "$TAG"
 sed -i.bak -e "s/^IMAGE_TAG=.*/IMAGE_TAG=$TAG/" -e 's/^INTERNAL_API_SECRET=vexa-internal-secret.*/INTERNAL_API_SECRET=/' \
   -e 's/^NEXTAUTH_SECRET=dev-nextauth-secret.*/NEXTAUTH_SECRET=/' .env && rm .env.bak
