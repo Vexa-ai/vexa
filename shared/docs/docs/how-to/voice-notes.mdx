@@ -67,7 +67,9 @@ of it was paused. A voice note counts toward your number of concurrent bots.
    speech-to-text service and transcript and lifecycle sinks a meeting's audio takes. It joins
    nothing and launches no browser.
 5. **Stop.** Stop appends an end marker. The bot drains what is left, flushes the last words and
-   reports the meeting `completed`, as at the end of a meeting.
+   reports the meeting `completed`, as at the end of a meeting. It waits at most 25 seconds for a
+   speech-to-text service that is behind; audio still without text is then recorded as missing
+   (`gaps`, on `GET /transcripts/…?include_gaps=true`).
 
 ### The socket
 

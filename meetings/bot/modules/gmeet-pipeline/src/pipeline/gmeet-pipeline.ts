@@ -326,9 +326,10 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
     audio.set(g.key, kept);
     if (pcm.length < 16000 * 0.5) { promote(g, 'audio too short to reconfirm'); return; }
     const holdUntil = Date.now() + RECONFIRM_HOLD;
-    while (sttPressure?.backingOff() && Date.now() < holdUntil && !g.settled) await new Promise((r) => setTimeout(r, 250));
+    const overloaded = () => sttPressure?.backingOff() || mgr.finalsWait();
+    while (overloaded() && Date.now() < holdUntil && !g.settled) await new Promise((r) => setTimeout(r, 250));
     if (g.settled) return;
-    if (sttPressure?.backingOff()) { promote(g, 'stt backing off'); return; }
+    if (overloaded()) { promote(g, 'stt backing off'); return; }
     try {
       reconfirmCalls++;
       const prompt = lastReconfirmed.get(channelOf(g.key));
@@ -511,16 +512,16 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
     },
     dispose: async () => {
       for (const st of chan.values()) await mgr.flushSpeaker(st.key, true);
-      await settle();
-      // The final pass: nothing captured is given up while there is time to transcribe it.
+      // The final pass: nothing captured is given up while there is time to transcribe it. A window that fails is
+      // sent again without waiting for the answers to the others; the client paces what an overloaded service gets.
       const deadline = Date.now() + (opts.finalPassMs ?? 120_000);
       let pass = 0;
       while (mgr.hasUnfinished() && Date.now() < deadline) {
         if (pass++ === 0) log(`[gmeet-pipeline] final pass: audio still owed a transcript — retrying until it lands`);
         mgr.retryNow();
         await new Promise((r) => setTimeout(r, 100));
-        await settle();
       }
+      await settle();                            // past the deadline nothing is sent again; what is out may still land
       mgr.removeAll();
       // Every open group is reconfirmed now (or confirmed as it is) before the lane completes.
       for (const key of [...groups.keys()]) closeGroup(key);

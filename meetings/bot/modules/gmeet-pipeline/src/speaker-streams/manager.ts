@@ -109,6 +109,8 @@ interface SpeakerBuffer {
   orderGroup: string;
   /** A detached stretch whose final window failed: when it is sent again. The audio is kept. */
   retryAtMs?: number;
+  /** The final window waits for its retry because the service said it is overloaded. */
+  refused?: boolean;
   /** Failed final attempts so far (drives the backoff). */
   finalFailures: number;
   /** Detached at (ms): bounds how long later speech waits behind this stretch. */
@@ -224,8 +226,8 @@ export interface SpeakerStreamManagerConfig {
   /** Bound on requests one buffer may have owed at once (stalled ones included). Default 3. */
   maxInFlightPerSpeaker?: number;
   /** A final window that fails (after the client's own retries) is KEPT and sent again after
-   *  finalRetryBaseMs, doubling up to finalRetryMaxMs, for as long as the lane runs. Defaults
-   *  5000 / 60000. */
+   *  finalRetryBaseMs, doubling up to finalRetryMaxMs, for as long as the lane runs; one that an overloaded
+   *  service refused does not double. Defaults 5000 / 60000. */
   finalRetryBaseMs?: number;
   finalRetryMaxMs?: number;
   /** How long later speech of a speaker waits, unpublished, behind an earlier stretch still being
@@ -448,6 +450,20 @@ export class SpeakerStreamManager {
     return false;
   }
 
+  /** True while an overloaded service keeps a finished window waiting: it refused the window, or the client held
+   *  requests after the window was due. Drafts and second recognitions then stay back, for what they would say
+   *  comes with a finished window anyway and each takes a slot that one needs. */
+  finalsWait(): boolean {
+    for (const b of this.routes.values()) {
+      if (b.retryAtMs !== undefined && b.refused) return true;
+      if (!b.inFlight || !(b.idleSubmitted || b.pendingFinal)) continue;
+      if (this.sttPressure?.backingOff()) return true;
+      const heldUntil = this.sttPressure?.lastBackoffEndMs() ?? 0;
+      for (const r of b.outstanding.values()) if (!r.superseded && heldUntil > r.sentAtMs) return true;
+    }
+    return false;
+  }
+
   /** Send every window waiting for a retry now (the final pass at the end of a note or meeting). */
   retryNow(): void {
     for (const b of Array.from(this.routes.values())) {
@@ -634,7 +650,7 @@ export class SpeakerStreamManager {
     this.noiseFloor.set(speakerId, floor === undefined ? Math.min(level, 0.003) : level < floor ? level : floor + 0.002 * (level - floor));
     // Bounded hold: a request that never answers must not grow the buffer without limit. Past the
     // cap the new frame is dropped — loudly, with the seconds lost (P18).
-    if (buffer.inFlight && (this.unconfirmedSamples(buffer) + audioData.length) / this.sampleRate > this.maxHeldAudioSec) {
+    if ((this.unconfirmedSamples(buffer) + audioData.length) / this.sampleRate > this.maxHeldAudioSec && (buffer.inFlight || this.finalsWait())) {
       this.stats.dropped += audioData.length;
       this.capLossSinceLog += audioData.length;
       const fromMs = atMs ?? this.bufferedEndMs(buffer);
@@ -1042,7 +1058,10 @@ export class SpeakerStreamManager {
       const stretch = buffer.retired ? buffer : this.detach(buffer);
       stretch.idleSubmitted = false;
       stretch.finalFailures++;
-      const delay = Math.min(this.finalRetryMaxMs, this.finalRetryBaseMs * 2 ** (stretch.finalFailures - 1));
+      stretch.refused = (fault as { overloaded?: boolean } | undefined)?.overloaded === true;
+      // The client already paces requests to an overloaded service, and drafts wait for this window: no backoff on top.
+      const delay = stretch.refused ? this.finalRetryBaseMs
+        : Math.min(this.finalRetryMaxMs, this.finalRetryBaseMs * 2 ** (stretch.finalFailures - 1));
       stretch.retryAtMs = Date.now() + delay;
       log(`[SpeakerStreams] [STT-RETRY] final window for "${stretch.speakerName}" ` +
           `(${(this.unconfirmedSamples(stretch) / this.sampleRate).toFixed(1)}s) failed (${kind}, attempt ${stretch.finalFailures}) ` +
@@ -1412,7 +1431,7 @@ export class SpeakerStreamManager {
     if (buffer.inFlight) {
       this.resendIfStalled(buffer);
       // Pipelined drafts: a newer window goes out beside the one in flight when audio has grown.
-      if (this.pipelineDrafts && !this.sttPressure?.backingOff() && !buffer.idleSubmitted && !buffer.pendingFinal && buffer.capCutSample === undefined
+      if (this.pipelineDrafts && !this.sttPressure?.backingOff() && !this.finalsWait() && !buffer.idleSubmitted && !buffer.pendingFinal && buffer.capCutSample === undefined
           && buffer.outstanding.size < this.maxInFlight && (buffer.submittedEndSample ?? 0) < buffer.totalSamples
           && this.unconfirmedSamples(buffer) / this.sampleRate >= tuning.minAudioDuration
           && this.unconfirmedSamples(buffer) <= cap) {
@@ -1442,6 +1461,10 @@ export class SpeakerStreamManager {
       }
       return;
     }
+
+    // Finished windows go first: this audio stays buffered, and leaves as one itself (a pause, the turn's end,
+    // or the split above).
+    if (this.finalsWait()) return;
 
     // Buffer too large — force-flush or trim
     if (totalSec > tuning.maxBufferDuration) {
@@ -1550,13 +1573,17 @@ export class SpeakerStreamManager {
 
     buffer.submittedEndSample = end;
     buffer.lastSubmitVoiced = rms(combined) >= VOICED_RMS;
-    // A final (turn close, idle, deferred close) or a hard-cap window replaces every earlier request:
-    // their answers describe a window this one finishes.
-    if (buffer.idleSubmitted || endSample !== undefined) this.supersedeAll(buffer);
+    // A final (turn close, idle, deferred close) or a hard-cap window replaces every earlier request for
+    // another window: their answers describe audio this one finishes. One for the same window stays owed,
+    // and the first answer of the two is used.
+    const baseAbs = buffer.absBase + buffer.confirmedSamples, audioSec = unconfirmed / this.sampleRate;
+    if (buffer.idleSubmitted || endSample !== undefined) {
+      for (const r of buffer.outstanding.values()) if (r.baseAbs !== baseAbs || r.audioSec !== audioSec) r.superseded = true;
+    }
     const seq = ++this.requestSeq;
     buffer.outstanding.set(seq, {
-      seq, generation: buffer.generation, baseAbs: buffer.absBase + buffer.confirmedSamples,
-      sentAtMs: Date.now(), audioSec: unconfirmed / this.sampleRate, superseded: false,
+      seq, generation: buffer.generation, baseAbs,
+      sentAtMs: Date.now(), audioSec, superseded: false,
       duplicate: buffer.markNextDuplicate === true, quietVoiceOnly,
     });
     buffer.markNextDuplicate = false;
