@@ -130,5 +130,35 @@ const check = (name: string, cond: boolean, detail?: string) => {
   chat.destroy();
 }
 
+// ── Whether a line written now would be read ──
+{
+  const list = e('div', { jsname: 'xySENc' }, []);
+  const bar = toolbar(true), { area } = composerArea(), aside = e('aside', {}, [list, area]);
+  setDoc(e('body', {}, [bar, aside]));
+  const toggle = bar.querySelector('button[aria-label*="Chat with everyone" i]')!;
+  const chat = createGmeetChat({ onMessage: () => { /* not looked at here */ } });
+  check('an open chat in which no line was found yet is not known to be readable', !chat.getState().reading);
+  list.append(group('You', [['n1', 'the notice']]).el);
+  mutate();
+  check('a chat whose lines are found is read', chat.getState().reading, JSON.stringify(chat.getState()));
+  toggle.setAttribute('aria-pressed', 'false'); area.remove(); list.remove();
+  tick();
+  check('a closed panel is not', !chat.getState().reading);
+  toggle.setAttribute('aria-pressed', 'true'); aside.append(list);
+  tick();
+  check('nor is a chat nobody can write in', !chat.getState().reading);
+  aside.append(area);
+  tick();
+  check('open again: read', chat.getState().reading, JSON.stringify(chat.getState()));
+  list.remove();
+  check('a list that left the page is not read, before the next look too', !chat.getState().reading);
+  aside.append(list);
+  const now = Date.now;
+  Date.now = () => now() + 60_000;
+  check('a reader that stopped looking does not read', !chat.getState().reading);
+  Date.now = now;
+  chat.destroy();
+}
+
 console.log(failed ? `\n❌ ${failed} check(s) failed` : '\n✅ gmeet chat reader: all checks passed');
 process.exit(failed ? 1 : 0);

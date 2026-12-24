@@ -23,6 +23,20 @@
         }
       }
     },
+    "SoundState": {
+      "description": "whether sound goes out at all: after each hello, and whenever it changes",
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "on", "reason", "at_ms"],
+      "properties": {
+        "type": { "const": "sound_state" },
+        "on": { "type": "boolean" },
+        "reason": { "enum": ["notice_pending", "notice_not_posted", "chat_unreadable", "participant_refused", "permission_withdrawn", null] },
+        "at_ms": { "type": "integer", "minimum": 0 }
+      },
+      "if": { "properties": { "on": { "const": true } } },
+      "then": { "properties": { "reason": { "type": "null" } } },
+      "else": { "properties": { "reason": { "type": "string" } } }
+    },
     "StreamOpened": {
       "type": "object", "additionalProperties": false,
       "required": ["type", "stream", "attribution", "participant_id", "name", "name_source"],

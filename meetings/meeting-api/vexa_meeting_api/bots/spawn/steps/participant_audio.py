@@ -47,6 +47,9 @@ def _receiver(ask: SpawnRequest, bot_context: dict, signed_in: SignIn) -> dict:
         raise ParticipantAudioRefused("participant_audio needs chat_stop_words: without them nobody in the meeting "
                                       "can refuse through the bot. Add the words that end it, such as "
                                       "\"chat_stop_words\": [\"stop recording\"]")
+    if not ask.chat_notice:
+        raise ParticipantAudioRefused("participant_audio needs chat_notice: no sound goes out before the meeting was "
+                                      "told in its chat. Add the line the bot posts, and name a stop word in it")
     if not bot_context:      # identity always states something, so an empty answer is no answer
         raise ParticipantAudioUnknown()
     saved = bot_context.get("participant_audio")

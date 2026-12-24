@@ -23,10 +23,14 @@ const PCM = new Float32Array(4096).fill(0.25);
 /** Zoom's own behaviour is tested as if it were switched on. */
 const ALL_ON = new Set<string>();
 
-interface Got { texts: any[]; frames: Buffer[]; sockets: WebSocket[]; connections: number }
+/** What a launch with the feed always has: the meeting is told, and somebody can say no. */
+const TOLD = { chatNotice: 'Write stop to end it.', chatStopWords: ['stop'] };
+const chatIsRead = async () => true;
+
+interface Got { texts: any[]; states: any[]; frames: Buffer[]; sockets: WebSocket[]; connections: number }
 
 async function receiver(proof: (challenge: string) => string | undefined, onSocket?: (s: WebSocket) => void) {
-  const got: Got = { texts: [], frames: [], sockets: [], connections: 0 };
+  const got: Got = { texts: [], states: [], frames: [], sockets: [], connections: 0 };
   const server = new WebSocketServer({ port: 0, host: '127.0.0.1' });
   await new Promise((r) => server.once('listening', r));
   server.on('connection', (socket, request) => {
@@ -36,7 +40,9 @@ async function receiver(proof: (challenge: string) => string | undefined, onSock
     const signed = h['x-vexa-signature'] === hmac(`${h['x-vexa-timestamp']}.participant-audio.v1.${h['x-vexa-challenge']}`);
     if (!signed) check('the bot signs each connection', false, h);
     socket.on('message', (data, binary) => {
-      if (binary) got.frames.push(data as Buffer); else got.texts.push(JSON.parse(data.toString()));
+      if (binary) { got.frames.push(data as Buffer); return; }
+      const message = JSON.parse(data.toString());
+      (message.type === 'sound_state' ? got.states : got.texts).push(message);
     });
     const answer = proof(h['x-vexa-challenge']);
     if (answer) socket.send(JSON.stringify({ type: 'accept', proof: answer }));
@@ -59,12 +65,14 @@ function testGate() {
     closeAll() { /* not used here */ }, state: 'open' as const, closedFor: undefined,
   };
 }
-function feedTo(url: string, now?: () => number, platform = 'google_meet') {
-  const inv = { platform, meeting_id: 7, nativeMeetingId: 'abc-defg-hij', connectionId: 'c1',
+async function feedTo(url: string, now?: () => number, platform = 'google_meet') {
+  const inv = { platform, meeting_id: 7, nativeMeetingId: 'abc-defg-hij', connectionId: 'c1', ...TOLD,
     participantAudio: { url, secret: SECRET } } as unknown as Invocation;
   const gate = testGate();
-  const feed = createParticipantAudio(inv, gate, {
+  const feed = createParticipantAudio(inv, gate, chatIsRead, {
     dial: async (u, headers) => new WebSocket(u, { headers, perMessageDeflate: false }), retryMs: 20, log: () => { /* quiet */ }, now, off: ALL_ON })!;
+  feed.notice(true);
+  await sleep(0);
   return {
     frame: (channel: number, name: string | undefined, pcm: Float32Array, tsMs: number) =>
       gate.offer({ channel, name, nameSource: 'inferred', pcm, tsMs }),
@@ -72,27 +80,99 @@ function feedTo(url: string, now?: () => number, platform = 'google_meet') {
     close: () => feed.close(),
   };
 }
-const stop = async (feed: ParticipantAudio, server: WebSocketServer) => {
+const stop = async (feed: Pick<ParticipantAudio, 'close'>, server: WebSocketServer) => {
   await feed.close();
   for (const c of server.clients) c.terminate();
   await new Promise((r) => server.close(r));
 };
 
+/** Nobody is sent before the meeting was told and somebody there can say no. */
+async function toldFirst(): Promise<void> {
+  for (const [what, launch] of [['no notice', { ...TOLD, chatNotice: undefined }], ['a blank notice', { ...TOLD, chatNotice: ' ' }],
+    ['no word to refuse with', { ...TOLD, chatStopWords: [] }]] as const) {
+    const inv = { platform: 'google_meet', ...launch, participantAudio: { url: 'wss://sound.example.com/', secret: SECRET } } as unknown as Invocation;
+    check(`${what} in the launch: no feed`, createParticipantAudio(inv, createRefusalGate(), chatIsRead) === undefined);
+  }
+  // `chatNoticeFirst` is off, so the gate itself is open from the start.
+  const open = async () => {
+    const r = await receiver(honest);
+    let read = true;
+    const inv = { platform: 'google_meet', ...TOLD, chatNoticeFirst: false, participantAudio: { url: r.url, secret: SECRET } } as unknown as Invocation;
+    const gate = createRefusalGate();
+    const feed = createParticipantAudio(inv, gate, async () => read, {
+      dial: async (u, headers) => new WebSocket(u, { headers }), log: () => { /* quiet */ }, askChatEveryMs: 10 })!;
+    await until(() => r.got.states.length > 0);
+    const say = (name: string) => gate.offer({ channel: 0, name, nameSource: 'inferred', pcm: PCM, tsMs: 1000 });
+    return { ...r, feed, say, chat: (is: boolean) => { read = is; } };
+  };
+  {
+    const { got, server, feed, say, chat } = await open();
+    say('Anna');
+    await sleep(50);
+    check('before the notice: no sound and no name, and the receiver is told why',
+      got.frames.length === 0 && got.texts.length === 1 && got.states.length === 1 && got.states[0].reason === 'notice_pending', got.texts);
+    feed.notice(true);
+    await until(() => got.states.at(-1)?.on === true);
+    await sleep(50);
+    check('what was said before the notice is not sent after it', got.frames.length === 0, got.frames.length);
+    say('Anna');
+    await until(() => got.frames.length === 1);
+    check('after the notice the sound goes out', got.frames.length === 1 && got.texts.at(-1)?.name === 'Anna', got.texts);
+    chat(false);
+    await until(() => got.states.at(-1)?.on === false);
+    say('Anna'); say('Bo');
+    await sleep(50);
+    check('the chat cannot be read any more: the sound stops, and why is said',
+      got.frames.length === 1 && got.states.at(-1).reason === 'chat_unreadable' && !JSON.stringify(got.texts).includes('Bo'), got.states);
+    chat(true);
+    await until(() => got.states.at(-1)?.on === true);
+    say('Anna');
+    await until(() => got.frames.length === 2);
+    check('the chat is read again: the sound goes on, on the same stream',
+      got.frames.length === 2 && got.frames[0].readUInt16BE(2) === got.frames[1].readUInt16BE(2));
+    await stop(feed, server);
+  }
+  {
+    const { got, server, feed, say } = await open();
+    feed.notice(false);
+    await until(() => got.states.length === 2);
+    say('Anna');
+    feed.notice(true);
+    await sleep(50);
+    say('Anna');
+    await sleep(50);
+    check('a notice that could not be posted: no sound in this meeting, and why is said',
+      got.frames.length === 0 && got.texts.length === 1 && got.states.at(-1).reason === 'notice_not_posted', got.states);
+    await stop(feed, server);
+  }
+  { // The notice stands, but the chat cannot be read from the start.
+    const { got, server, feed, say, chat } = await open();
+    chat(false);
+    feed.notice(true);
+    await until(() => got.states.length === 2);
+    say('Anna');
+    await sleep(50);
+    check('a chat that is never read: no sound', got.frames.length === 0 && got.states.at(-1).reason === 'chat_unreadable', got.states);
+    await stop(feed, server);
+  }
+}
+
 async function main(): Promise<void> {
-  check('off: without the launch field there is no feed', createParticipantAudio({ platform: 'zoom' } as Invocation, createRefusalGate()) === undefined);
+  await toldFirst();
+  check('off: without the launch field there is no feed', createParticipantAudio({ platform: 'zoom' } as Invocation, createRefusalGate(), chatIsRead) === undefined);
   for (const platform of ['teams', 'jitsi'] as const) {
-    const inv = { platform, participantAudio: { url: 'wss://sound.example.com/', secret: SECRET } } as unknown as Invocation;
-    check(`${platform}: a mix is never sent as somebody's sound`, createParticipantAudio(inv, createRefusalGate()) === undefined);
+    const inv = { platform, ...TOLD, participantAudio: { url: 'wss://sound.example.com/', secret: SECRET } } as unknown as Invocation;
+    check(`${platform}: a mix is never sent as somebody's sound`, createParticipantAudio(inv, createRefusalGate(), chatIsRead) === undefined);
   }
 
   {
-    const inv = { platform: 'zoom', participantAudio: { url: 'wss://sound.example.com/', secret: SECRET } } as unknown as Invocation;
-    check('zoom is switched off: a launch that asks for it gets no feed', createParticipantAudio(inv, createRefusalGate()) === undefined);
+    const inv = { platform: 'zoom', ...TOLD, participantAudio: { url: 'wss://sound.example.com/', secret: SECRET } } as unknown as Invocation;
+    check('zoom is switched off: a launch that asks for it gets no feed', createParticipantAudio(inv, createRefusalGate(), chatIsRead) === undefined);
   }
 
   { // The order of things on a good connection.
     const { got, server, url } = await receiver(honest);
-    const feed = feedTo(url);
+    const feed = await feedTo(url);
     await until(() => got.texts.length > 0);
     feed.frame(0, 'Anna', PCM, 1000);
     feed.frame(1, undefined, PCM, 1000);
@@ -107,7 +187,7 @@ async function main(): Promise<void> {
   }
   for (const [what, proof] of [['a wrong proof', () => `sha256=${'0'.repeat(64)}`], ['another connection\'s proof', () => honest('00')]] as const) {
     const { got, server, url } = await receiver(proof);
-    const feed = feedTo(url);
+    const feed = await feedTo(url);
     feed.frame(0, 'Anna', PCM, 1000);
     await until(() => got.connections === 3);
     await sleep(300);
@@ -117,7 +197,7 @@ async function main(): Promise<void> {
   }
   { // No answer at all: silence towards the receiver while it waits.
     const { got, server, url } = await receiver(() => undefined);
-    const feed = feedTo(url);
+    const feed = await feedTo(url);
     feed.frame(0, 'Anna', PCM, 1000);
     await until(() => got.connections === 1);
     await sleep(100);
@@ -126,7 +206,7 @@ async function main(): Promise<void> {
   }
   { // The connection is lost in the middle.
     const { got, server, url } = await receiver(honest);
-    const feed = feedTo(url);
+    const feed = await feedTo(url);
     await until(() => got.texts.length > 0);
     feed.frame(0, 'Anna', PCM, 1000);
     await until(() => got.frames.length === 1);
@@ -165,7 +245,7 @@ async function main(): Promise<void> {
   { // Sound lost while the receiver was away is said after the greeting.
     let clock = 0;
     const { got, server, url } = await receiver(honest);
-    const feed = feedTo(url, () => clock);
+    const feed = await feedTo(url, () => clock);
     await until(() => got.texts.length > 0);
     feed.frame(0, 'Anna', PCM, 1000);
     await until(() => got.frames.length === 1);
@@ -183,7 +263,7 @@ async function main(): Promise<void> {
   }
   for (const [platform, time] of [['google_meet', 10_000 - 256], ['zoom', 10_000]] as const) {
     const { got, server, url } = await receiver(honest);
-    const feed = feedTo(url, undefined, platform);
+    const feed = await feedTo(url, undefined, platform);
     feed.frame(0, 'Anna', PCM, 10_000);
     await until(() => got.frames.length === 1);
     check(`${platform}: the header has the time of the first sample`, Number(got.frames[0].readBigUInt64BE(8)) === time, got.frames[0].readBigUInt64BE(8).toString());
@@ -191,7 +271,7 @@ async function main(): Promise<void> {
   }
   { // A receiver that finds our signature wrong just closes, as the guide's example does.
     const { got, server, url } = await receiver(() => undefined, (socket) => socket.close());
-    const feed = feedTo(url);
+    const feed = await feedTo(url);
     await until(() => got.connections === 3);
     await sleep(300);
     check('closing without an answer: three connections, then no more', got.connections === 3, got.connections);
@@ -200,7 +280,7 @@ async function main(): Promise<void> {
   { // A receiver that stops reading.
     let clock = 0;
     const { got, server, url } = await receiver(honest);
-    const feed = feedTo(url, () => clock);
+    const feed = await feedTo(url, () => clock);
     await until(() => got.texts.length > 0);
     (got.sockets[0] as unknown as { _socket: { pause(): void; resume(): void } })._socket.pause();
     const started = performance.now();
@@ -219,7 +299,7 @@ async function main(): Promise<void> {
   }
   { // Somebody refuses while sound is waiting for a stalled receiver.
     const { got, server, url } = await receiver(honest);
-    const feed = feedTo(url);
+    const feed = await feedTo(url);
     await until(() => got.texts.length > 0);
     feed.frame(1, 'Bo', PCM, 0);
     await until(() => got.frames.length === 1);
@@ -241,9 +321,10 @@ async function main(): Promise<void> {
   { // The real gate closes for everybody.
     const { got, server, url } = await receiver(honest);
     const gate = createRefusalGate();
-    const inv = { platform: 'google_meet', participantAudio: { url, secret: SECRET } } as unknown as Invocation;
-    const feed = createParticipantAudio(inv, gate, { dial: async (u, headers) => new WebSocket(u, { headers }), log: () => { /* quiet */ } })!;
-    await until(() => got.texts.length > 0);
+    const inv = { platform: 'google_meet', ...TOLD, participantAudio: { url, secret: SECRET } } as unknown as Invocation;
+    const feed = createParticipantAudio(inv, gate, chatIsRead, { dial: async (u, headers) => new WebSocket(u, { headers }), log: () => { /* quiet */ } })!;
+    feed.notice(true);
+    await until(() => got.states.at(-1)?.on === true);
     const offer = (name: string | undefined, channel: number) => gate.offer({ channel, name, nameSource: 'inferred', pcm: PCM, tsMs: 1000 });
     offer('Anna', 0); offer(undefined, 1);
     await until(() => got.frames.length === 2);
@@ -255,6 +336,7 @@ async function main(): Promise<void> {
     check('a closed gate ends every stream and says why, not who',
       closed.length === 2 && closed.every((c) => c.reason === 'participant_refused' && c.at_ms > 0 && !('name' in c)), closed);
     check('no sound follows', got.frames.length === 2, got.frames.length);
+    check('and the receiver is told why', got.states.at(-1)?.on === false && got.states.at(-1).reason === 'participant_refused', got.states);
     await feed.close();
     for (const c of server.clients) c.terminate();
     await new Promise((r) => server.close(r));
@@ -266,8 +348,8 @@ async function main(): Promise<void> {
     const port = (trap.address() as { port: number }).port;
     for (const url of [`wss://127.0.0.1:${port}/`, `wss://localhost:${port}/`, `wss://[::1]:${port}/`, `wss://2130706433:${port}/`, 'wss://169.254.169.254/', `ws://127.0.0.1:${port}/`]) {
       const lines: string[] = [];
-      const inv = { platform: 'zoom', participantAudio: { url, secret: SECRET } } as unknown as Invocation;
-      const feed = createParticipantAudio(inv, createRefusalGate(), { off: ALL_ON, log: (l) => lines.push(l), retryMs: 60_000 })!;
+      const inv = { platform: 'zoom', ...TOLD, participantAudio: { url, secret: SECRET } } as unknown as Invocation;
+      const feed = createParticipantAudio(inv, createRefusalGate(), chatIsRead, { off: ALL_ON, log: (l) => lines.push(l), retryMs: 60_000 })!;
       await until(() => lines.length > 0);
       check(`refused: ${url.replace(String(port), 'port')}`, lines[0]?.startsWith('not connected'), lines);
       check('the log names neither address nor secret', !lines.join().includes(SECRET) && !lines.join().includes('127.0.0.1'));
@@ -276,8 +358,8 @@ async function main(): Promise<void> {
     { // A name that is public when checked and inside our network when the socket looks it up.
       const lines: string[] = [];
       let asked = 0;
-      const inv = { platform: 'zoom', participantAudio: { url: `wss://turns.example.com:${port}/`, secret: SECRET } } as unknown as Invocation;
-      const feed = createParticipantAudio(inv, createRefusalGate(), {
+      const inv = { platform: 'zoom', ...TOLD, participantAudio: { url: `wss://turns.example.com:${port}/`, secret: SECRET } } as unknown as Invocation;
+      const feed = createParticipantAudio(inv, createRefusalGate(), chatIsRead, {
         off: ALL_ON, resolver: async () => [asked++ === 0 ? '93.184.215.14' : '127.0.0.1'], log: (l) => lines.push(l), retryMs: 60_000 })!;
       await until(() => lines.length > 0);
       check('a name that turns inward after the check is refused by the socket', asked === 2 && lines[0] === 'connection error: EVEXAREFUSED', { asked, lines });

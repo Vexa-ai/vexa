@@ -86,5 +86,19 @@ function harness(launch = inv, sent: () => Promise<unknown> = async () => ({ sen
   await h.chat.announce(false);
   check('told first: with no chat reader to hear a no, the gate closes', h.gate.state === 'closed' && h.stops.length === 1);
 }
+for (const [what, launch, sent, heard, seen] of [
+  ['posted', inv, async () => ({ sent: true }), true, true],
+  ['not posted', inv, async () => ({ sent: false, reason: 'unsupported_platform' }), true, false],
+  ['posted, not seen in the chat', inv, async () => ({ sent: true, via: 'test', unseen: true }), true, false],
+  ['posted, with nobody reading the chat', inv, async () => ({ sent: true }), false, false],
+  ['posted first', toldFirst, async () => ({ sent: true }), true, true],
+  ['posted first, with nobody reading the chat', toldFirst, async () => ({ sent: true }), false, false],
+] as const) {
+  const h = harness({ ...launch, chatNotice: 'Taking notes.' } as Invocation, sent);
+  const said: boolean[] = [];
+  await h.chat.announce(heard, (s) => said.push(s));
+  await new Promise((r) => setTimeout(r, 0));
+  check(`the notice is ${what}: whoever waits for it is told ${seen}`, said.join() === String(seen), said.join());
+}
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
 console.log('\nmeeting chat: all passed');

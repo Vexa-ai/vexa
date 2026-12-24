@@ -12,7 +12,7 @@ import { createActDispatch } from '../orchestrator/act-dispatch.js';
 import { createBrowserJoinDriver } from '../join/driver.js';
 import { withNavigationRefusal } from '../join/navigation-guard.js';
 import {
-  createChatSender, createSpeakController, launchBrowser, restartMixedCapture, startCaptureBridge, startRecording,
+  createChatSender, createSpeakController, isChatRead, launchBrowser, restartMixedCapture, startCaptureBridge, startRecording,
   type BrowserSession,
 } from '../capture/index.js';
 import { createLivePipeline, serr, type BotPipeline } from '../transcription/index.js';
@@ -111,13 +111,14 @@ function livePipelineFor(
     // The chat notice goes out once capture, and so the chat reader, is up. When the meeting has to be told first, the
     // gate lets nothing through until then, and the recording below waits for it.
     startCapture: async () => {
-      onParticipantAudio(createParticipantAudio(inv, gate));
+      const feed = createParticipantAudio(inv, gate, () => isChatRead(page, inv));
+      onParticipantAudio(feed);
       let heard = false;
       try {
         const stop = await startCaptureBridge(page, inv, engine, gate, telemetry.sink, chat.onLine, health.activity, health.retainedContext);
         heard = true;
         return stop;
-      } finally { await chat.announce(heard); }
+      } finally { await chat.announce(heard, (seen) => feed?.notice(seen)); }
     },
     startRecording: recording ? async () => {
       if (gate.state !== 'open') return async () => {};

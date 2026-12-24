@@ -24,7 +24,8 @@ from vexa_meeting_api.meeting.record.projection import project_response_data
 HEADERS = {"x-user-id": "7"}
 SAVED = {"url": "wss://sound.example.com/in", "secret": "s" * 43}
 CONTEXT = {"bot_name": "Vexa", "participant_audio": SAVED}
-MEET = {"platform": "google_meet", "native_meeting_id": "abc-defg-hij", "chat_stop_words": ["stop recording"]}
+MEET = {"platform": "google_meet", "native_meeting_id": "abc-defg-hij", "chat_stop_words": ["stop recording"],
+        "chat_notice": "Write stop recording to end it."}
 ZOOM = {"platform": "zoom", "native_meeting_id": "81234567890", "meeting_url": "https://zoom.us/j/81234567890"}
 
 
@@ -72,6 +73,8 @@ def test_a_saved_address_switches_nothing_on(post, asked):
     ({"platform": "jitsi", "native_meeting_id": "room", "meeting_url": "https://meet.jit.si/room"}, CONTEXT, 422, "not available on jitsi"),
     (ZOOM, CONTEXT, 422, "cannot refuse"),
     ({**MEET, "chat_stop_words": None}, CONTEXT, 422, "Add the words that end it"),
+    ({**MEET, "chat_notice": None}, CONTEXT, 422, "needs chat_notice"),
+    ({**MEET, "chat_notice": None, "chat_notice_first": False}, CONTEXT, 422, "needs chat_notice"),
     (MEET, {"bot_name": "Vexa"}, 422, "PUT /user/participant-audio"),
     (MEET, {}, 503, "try again"),
 ])
@@ -102,7 +105,7 @@ def test_a_queued_or_respawned_start_keeps_only_that_it_was_asked():
 
 def test_a_repeated_start_without_the_address_goes_on_without_the_sound():
     ask = dict(user_id=7, platform="google_meet", native_meeting_id="abc-defg-hij", participant_audio=True,
-               chat_stop_words=["stop recording"])
+               chat_stop_words=["stop recording"], chat_notice="Write stop recording to end it.")
     with pytest.raises(ParticipantAudioRefused):
         participant_audio(SpawnRequest(**ask), {"bot_name": "Vexa"}, SignIn())
     again = SpawnRequest(**ask, respawn_of={"id": 1})
@@ -110,6 +113,7 @@ def test_a_repeated_start_without_the_address_goes_on_without_the_sound():
     assert participant_audio(again, {}, SignIn()) is None
     assert participant_audio(again, CONTEXT, SignIn()) == SAVED
     assert participant_audio(replace(again, chat_stop_words=None), CONTEXT, SignIn()) is None
+    assert participant_audio(replace(again, chat_notice=None), CONTEXT, SignIn()) is None
 
 
 @pytest.mark.parametrize("value", [None, "", "false"])
@@ -123,7 +127,7 @@ def test_switched_off_a_request_is_refused_and_a_waiting_bot_still_starts(post, 
     r, runtime = post(MEET)
     assert r.status_code == 201 and len(runtime.specs) == 1
     ask = dict(user_id=7, platform="google_meet", native_meeting_id="abc-defg-hij", participant_audio=True,
-               chat_stop_words=["stop recording"])
+               chat_stop_words=["stop recording"], chat_notice="Write stop recording to end it.")
     for waiting in ({"respawn_of": {"id": 1}}, {"admit_queued": {"id": 1}}):
         assert participant_audio(SpawnRequest(**ask, **waiting), CONTEXT, SignIn()) is None
 
@@ -131,7 +135,7 @@ def test_switched_off_a_request_is_refused_and_a_waiting_bot_still_starts(post, 
 def test_a_signed_in_image_that_does_not_know_the_field_is_refused(monkeypatch):
     monkeypatch.setenv("VEXA_SIGNED_IN_BOT_PROFILE", "meeting-bot-signed-in")
     ask = SpawnRequest(user_id=7, platform="google_meet", native_meeting_id="abc-defg-hij", participant_audio=True,
-                       chat_stop_words=["stop recording"])
+                       chat_stop_words=["stop recording"], chat_notice="Write stop recording to end it.")
     with pytest.raises(ParticipantAudioRefused):
         participant_audio(ask, CONTEXT, SignIn(authenticated=True))
 

@@ -37,6 +37,9 @@ export interface GmeetChat {
     matchedComposer: string | null;
     panelOpen: boolean;
     primed: boolean;
+    /** Whether a line somebody writes now would be read: the panel is open, a line can be written in it, lines were
+     *  found in it before, and the last look was a moment ago. */
+    reading: boolean;
     seen: number;
     recent: GmeetChatMessage[];
     candidates: Array<{ sel: string; count: number }>;
@@ -55,6 +58,8 @@ export function createGmeetChat(opts: GmeetChatOptions): GmeetChat {
   let panelOpen = false;
   let primed = false;
   let lastOpenAttempt = -Infinity;
+  let lastLook = -Infinity;
+  const pollMs = opts.pollMs ?? 2000;
 
   const textOf = (el: Element | null): string => normalize(el?.textContent || '');
 
@@ -147,11 +152,12 @@ export function createGmeetChat(opts: GmeetChatOptions): GmeetChat {
       log(`chat container matched: ${matchedContainer}`);
     }
     scan();
+    lastLook = Date.now();
     if (!primed) { primed = true; log(`chat primed (${seenKeys.size} message(s) already on screen; composer via ${matchedComposer ?? 'none'})`); }
   };
 
   tick();
-  const poll = setInterval(tick, opts.pollMs ?? 2000);
+  const poll = setInterval(tick, pollMs);
 
   return {
     destroy() { clearInterval(poll); observer.disconnect(); },
@@ -161,6 +167,8 @@ export function createGmeetChat(opts: GmeetChatOptions): GmeetChat {
         matchedComposer,
         panelOpen,
         primed,
+        reading: panelOpen && primed && matchedComposer !== null && seenKeys.size > 0
+          && (container === null || container.isConnected) && Date.now() - lastLook <= 2 * pollMs,
         seen: seenKeys.size,
         recent: recent.slice(-10),
         candidates: gmeetChatContainerSelectors.map((sel) => ({ sel, count: document.querySelectorAll(sel).length })),

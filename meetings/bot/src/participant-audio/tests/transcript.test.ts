@@ -29,10 +29,12 @@ async function run(platform: string, feed: 'off' | 'on'): Promise<string[]> {
     feedMixedAudio: (pcm: Float32Array, ts: number) => { transcript.push(show('mix', '-', '-', pcm, ts)); },
   } as unknown as BotPipeline;
   const inv = { platform, meetingUrl: 'https://meeting.example/', botName: 'Vexa', redisUrl: 'redis://x', transcribeEnabled: true,
+    chatNotice: 'Write stop to end it.', chatStopWords: ['stop'],
     ...(feed === 'on' && { participantAudio: { url: 'wss://sound.example.com/', secret: 'x'.repeat(32) } }) } as Invocation;
   const gate = createRefusalGate();
-  const sound = createParticipantAudio(inv, gate, { dial: async () => { throw new Error('nobody there'); }, off: new Set(), log: () => { /* quiet */ } });
+  const sound = createParticipantAudio(inv, gate, async () => true, { dial: async () => { throw new Error('nobody there'); }, off: new Set(), log: () => { /* quiet */ } });
   if (feed === 'on') check(`${platform}: the feed ${platform === 'teams' ? 'does not run' : 'runs'}`, !!sound === (platform !== 'teams'));
+  sound?.notice(true);
   const stop = await startCaptureBridge(page as Page, inv, pipeline, gate);
   exposed.get('__vexaPerSpeakerAudioData')!(0, [0.1, 0.2], 1000);
   exposed.get('__vexaNamedAudioData')!(1, 'Anna', [0.3, 0.4], 1256);

@@ -13,6 +13,18 @@ export interface Hello {
 /** `platform`: the platform says whose sound it is. `inferred`: the bot concluded it. */
 export type NameSource = 'inferred' | 'platform';
 
+/** Why no sound goes out: the notice is not in the chat yet, could not be posted, or the bot cannot read the chat; or
+ *  the meeting's sound ended for everybody. */
+export type SoundOff = 'notice_pending' | 'notice_not_posted' | 'chat_unreadable' | 'participant_refused' | 'permission_withdrawn';
+
+/** Whether sound goes out at all: after each `hello`, and whenever it changes. */
+export interface SoundState {
+  type: 'sound_state';
+  on: boolean;
+  reason: SoundOff | null;
+  at_ms: number;
+}
+
 export interface StreamOpened {
   type: 'stream_opened';
   stream: number;
@@ -47,4 +59,4 @@ export interface Gap {
 
 export interface Bye { type: 'bye' }
 
-export type Message = Hello | StreamOpened | StreamNamed | StreamClosed | Gap | Bye;
+export type Message = Hello | SoundState | StreamOpened | StreamNamed | StreamClosed | Gap | Bye;

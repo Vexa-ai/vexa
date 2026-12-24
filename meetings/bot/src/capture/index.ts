@@ -6,6 +6,7 @@ export { rmsOf } from './frame-taps.js';
 export { startRecording } from './recording-tap.js';
 export { createSpeakController, type SpeakController } from './speak.js';
 export { createChatSender, type ChatSender } from './chat-send.js';
+export { isChatRead } from './chat-reading.js';
 export type { CsrcRecord, CsrcCapableSink } from './transport-edges.js';
 export type { ObservationRecord, ObservationCapableSink } from './observations.js';
 export type { TeamsCaptionRecord, CaptionCapableSink } from './teams-captions.js';

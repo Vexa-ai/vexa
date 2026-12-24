@@ -92,7 +92,8 @@ async def test_the_live_sound_goes_to_the_persons_receiver_only_when_asked(ident
     identity("BotContext.full")
     invocation, _ = await _started()
     assert "participantAudio" not in invocation
-    invocation, _ = await _started(participant_audio=True, chat_stop_words=["stop recording"])
+    invocation, _ = await _started(participant_audio=True, chat_stop_words=["stop recording"],
+                                   chat_notice="Write stop recording to end it.")
     assert invocation["participantAudio"] == _golden("BotContext.full")["participant_audio"]
 
 

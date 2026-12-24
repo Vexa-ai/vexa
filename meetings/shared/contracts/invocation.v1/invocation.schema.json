@@ -105,7 +105,7 @@
             "url": { "type": "string", "pattern": "^wss://", "description": "the receiver the account's owner saved" },
             "secret": { "type": "string", "minLength": 32, "description": "SECRET; both sides prove it on every connection; placeholder in goldens" }
           },
-          "description": "send each participant's live sound to this receiver (participant-audio.v1). Google Meet only: on Zoom, where nobody can refuse through the bot yet, the bot sends nothing. Sent only when the caller asked with `participant_audio: true`; a bot that predates the field refuses an invocation that carries it"
+          "description": "send each participant's live sound to this receiver (participant-audio.v1). Google Meet only: on Zoom, where nobody can refuse through the bot yet, the bot sends nothing. It also sends nothing without `chatNotice` and `chatStopWords`, before the notice is in the chat, or while the bot cannot read the chat, whatever `chatNoticeFirst` says. Sent only when the caller asked with `participant_audio: true`; a bot that predates the field refuses an invocation that carries it"
         },
         "s3Endpoint": { "type": "string" },
         "s3Bucket": { "type": "string" },

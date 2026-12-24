@@ -2,16 +2,19 @@
  * The live sound of each participant, sent to the address its owner saved (participant-audio.v1). The folder's one door.
  *
  * It reads the sound the refusal gate lets through and keeps no second capture. Without `participantAudio` in the launch
- * nothing here runs.
+ * nothing here runs. No sound goes out before the people in the meeting were told and can refuse (told.ts).
  */
 import type { Invocation } from '../config/index.js';
 import type { Frame, RefusalGate } from '../refusal/gate.js';
-import type { Message } from './messages.js';
+import type { Message, SoundOff, SoundState } from './messages.js';
 import { Sender, type SenderOptions } from './sender.js';
 import { ParticipantStreams } from './streams.js';
+import { Told } from './told.js';
 import { soundFrame, VERSION } from './wire.js';
 
 export interface ParticipantAudio {
+  /** Whether the notice was seen in the meeting's chat. Until this is called with true, no sound goes out. */
+  notice(seen: boolean): void;
   close(): Promise<void>;
 }
 
@@ -25,7 +28,10 @@ const OFF: ReadonlySet<string> = new Set(['zoom']);
 export function createParticipantAudio(
   inv: Invocation,
   gate: RefusalGate,
-  overrides: Partial<Pick<SenderOptions, 'dial' | 'resolver' | 'now' | 'retryMs' | 'log'>> & { off?: ReadonlySet<string> } = {},
+  /** Whether the bot reads the meeting's chat right now. */
+  isChatRead: () => Promise<boolean>,
+  overrides: Partial<Pick<SenderOptions, 'dial' | 'resolver' | 'now' | 'retryMs' | 'log'>>
+    & { off?: ReadonlySet<string>; askChatEveryMs?: number } = {},
 ): ParticipantAudio | undefined {
   const target = inv.participantAudio;
   if (!target) return undefined;
@@ -37,11 +43,26 @@ export function createParticipantAudio(
     console.error(`[bot] participant audio: not sent, nobody in a ${inv.platform} meeting could refuse it`);
     return undefined;
   }
+  if (!inv.chatNotice?.trim() || !inv.chatStopWords?.length) {
+    console.error('[bot] participant audio: not sent, the launch has no notice or no word to refuse with');
+    return undefined;
+  }
   const now = overrides.now ?? Date.now;
   /** The time of the frame's first sample. The Google Meet page stamps a frame when it is full, the Zoom page when it began. */
   const began = ({ tsMs, pcm, nameSource }: Frame): number =>
     inv.platform === 'google_meet' && nameSource === 'inferred' ? tsMs - pcm.length / SAMPLES_PER_MS : tsMs;
   const streams = new ParticipantStreams(inv.platform === 'google_meet');
+  let said: SoundOff | null = 'notice_pending';
+  const soundState = (): SoundState => ({ type: 'sound_state', on: said === null, reason: said, at_ms: now() });
+  const told = new Told(isChatRead, () => {
+    if (gate.closedFor) return;
+    said = told.off;
+    console.log(`[bot] participant audio: ${said ? `no sound (${said})` : 'sound goes out'}`);
+    if (said) sender.forget();
+    sender.message(soundState());
+    // What was forgotten may have named a stream.
+    if (said) for (const message of streams.open()) sender.message(message);
+  }, overrides.askChatEveryMs);
   const greeting = (): Message[] => [{
     type: 'hello',
     version: VERSION,
@@ -50,7 +71,7 @@ export function createParticipantAudio(
     native_meeting_id: inv.nativeMeetingId ?? null,
     connection_id: inv.connectionId ?? null,
     format: { encoding: 'pcm_s16le', sample_rate: 16000, channels: 1 },
-  }, ...streams.open()];
+  }, soundState(), ...streams.open()];
   const sender = new Sender({
     log: (line) => console.log(`[bot] participant audio: ${line}`),
     ...overrides,
@@ -58,6 +79,7 @@ export function createParticipantAudio(
     greeting,
   });
   const stopReading = gate.onPass((frame: Frame) => {
+    if (told.off) return;
     try {
       const beganMs = began(frame);
       const { stream, sequence, news } = streams.place(frame);
@@ -71,8 +93,10 @@ export function createParticipantAudio(
     sender.forget();
     for (const message of streams.closeOut(gate, now())) sender.message(message);
     for (const message of streams.open()) sender.message(message);
+    if (gate.closedFor && gate.closedFor !== said) { said = gate.closedFor; sender.message(soundState()); }
   });
   return {
-    close: () => { stopReading(); stopListening(); return sender.close(); },
+    notice: (seen) => told.notice(seen),
+    close: () => { told.end(); stopReading(); stopListening(); return sender.close(); },
   };
 }
