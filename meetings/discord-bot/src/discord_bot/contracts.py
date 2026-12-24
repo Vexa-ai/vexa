@@ -1,6 +1,6 @@
 """Sealed-contract loaders + validators (the seam, P8 — by path, not import).
 
-Mirrors meeting-api's ``bot_spawn/invocation.py`` loader pattern: walk up from this file to find
+Mirrors meeting-api's ``bots/spawn/invocation.py`` loader pattern: walk up from this file to find
 each ``meetings/shared/contracts/<name>.v1/<name>.schema.json``, so this package can never drift from the
 contracts it speaks — without a forbidden cross-package ``src`` import (gate:isolation-py forbids
 importing another service's package directly; loading its published schema BY PATH is the seam).
@@ -35,7 +35,7 @@ _REGISTRIES = {
 }
 
 # The spawnable-platform set this package must accept — read from the schema itself (mirrors
-# bot_spawn/invocation.py's SPAWNABLE_PLATFORMS) so it can never drift from the sealed enum.
+# bots/spawn/invocation.py's SPAWNABLE_PLATFORMS) so it can never drift from the sealed enum.
 SPAWNABLE_PLATFORMS = frozenset(_INVOCATION_SCHEMA["$defs"]["Platform"]["enum"])
 
 # The known acts.v1 verbs, read from the schema itself (mirrors SPAWNABLE_PLATFORMS above) so

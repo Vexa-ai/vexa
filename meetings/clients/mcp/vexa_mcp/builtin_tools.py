@@ -134,7 +134,7 @@ def register(app: FastAPI, gateway: Gateway, get_api_key) -> None:
             elif parsed.platform == "zoom":
                 # A Zoom join URL carries its host (us05web.zoom.us, a hosted front door such as
                 # zoom-lfx…), so meeting-api cannot construct one from the id and REFUSES a zoom
-                # request without meeting_url (bot_spawn/router.py → 422). The parser keeps
+                # request without meeting_url (bots/spawn/request_target.py → 422). The parser keeps
                 # meeting_url only for long Teams links and Jitsi; for Zoom, forward the caller's
                 # URL verbatim (#1630 — prod 2026-09-06: every Zoom request from an agent 422'd).
                 payload["meeting_url"] = meeting_url

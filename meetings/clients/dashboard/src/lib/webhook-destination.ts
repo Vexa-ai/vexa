@@ -1,7 +1,7 @@
 /**
  * Outbound webhook destinations: validation and delivery.
  *
- * Mirrors the meeting-api webhook guard (`meeting_api/webhooks/ssrf.py`) so a
+ * Mirrors the meeting-api webhook guard (`meetings/shared/library/vexa_shared/outbound_url`) so a
  * test delivery from the dashboard is accepted or refused exactly where a real
  * delivery would be:
  *

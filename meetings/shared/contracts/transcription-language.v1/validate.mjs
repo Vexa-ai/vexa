@@ -5,14 +5,14 @@
  *   <Shape>.*  → conforms to #/$defs/<Shape> AND passes the membership rule below;
  *   Refused.*  → `{shape, value, reason}`: `value` is refused as `shape`, by the schema or the rule.
  * The membership rule (the one the schema cannot say): when `language` is a code and the list is
- * non-empty, the code is in the list. meeting-api (`bot_spawn/transcription_language.py`) and
+ * non-empty, the code is in the list. meeting-api (`bots/transcription_language.py`) and
  * identity's admin-api read these same goldens in their tests, so this is one of three readings.
  * And the contract holds together: every x-routes row names shapes that exist.
  * catalog.json (the languages each model can transcribe) is held to itself: unique codes, every code
  * an entry names is one of `languages`, every `match` compiles. Its reading — model id → list — is
  * pinned by the ModelLookup.* goldens, and a LanguageCatalog golden lists exactly what its model
  * reads to (all of `languages` when `source` is assumed). meeting-api's
- * `bot_spawn/language_catalog.py` reads the same file and the same goldens.
+ * `bots/spawn/language_catalog.py` reads the same file and the same goldens.
  * Run: node validate.mjs [--check]
  */
 import Ajv2020 from "ajv/dist/2020.js";

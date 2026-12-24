@@ -70,8 +70,8 @@ model reads to.
 
 | Reader | Uses |
 |---|---|
-| meeting-api `bot_spawn/transcription_language.py` | validates every tier, resolves, stores, publishes |
-| meeting-api `bot_spawn/language_catalog.py` | `catalog.json`; answers `GET /transcription/languages` |
+| meeting-api `bots/transcription_language.py` | validates every tier, resolves, stores, publishes |
+| meeting-api `bots/spawn/language_catalog.py` | `catalog.json`; answers `GET /transcription/languages` |
 | identity admin-api | validates and stores the user tier |
 | meeting bot `src/transcription/language.ts` | applies the setting and every `reconfigure` |
 | terminal, MCP `request_meeting_bot` / `update_bot_config` | write the meeting tier |

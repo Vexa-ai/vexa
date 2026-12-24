@@ -2,7 +2,7 @@
  "_README": "the broker is sealed: sha256 of every file of the broker (shared/checks/gates/seal BROKER); pinned in contracts.seal.json",
  "files": {
   "broker/.dockerignore": "65093cb3ea4dd0f9311279242e46b5e71fe53c034f504a7c920c7b3e91e68865",
-  "broker/Dockerfile": "eacdc4d3de900fc5a61290cfb48533d7835087e22b508d25164863c15f97560d",
+  "broker/Dockerfile": "f1e3fceecc65c4873f0df37f3a3eb634c8a049f321907caac50678f88c9be185",
   "broker/README.md": "f611bc07abfafd63752b83b025599a22ab0fa6a69bfbf39de5718a95262cb5f9",
   "broker/guard.v1.json": "bf8600ba05803061fd893972260f92143db84c7c99ae0679d95473b106f113aa",
   "broker/pyproject.toml": "7990d8be89396351350b6f8cc7b44a0c493f90f44b5d1fe961b87f399d877808",

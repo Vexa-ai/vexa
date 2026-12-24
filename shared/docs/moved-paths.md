@@ -1367,6 +1367,8 @@ The `0.14` branch before 1.0, at commit `c277d139f`. A file that is not here is 
 | `shared/docs/CONTROL-PLANE.md` | left: a page about the agent, the terminal or the signals, which left |
 | `shared/docs/WORKSPACES.md` | left: a page about the agent, the terminal or the signals, which left |
 | `shared/docs/assets/architecture.svg` | left: a drawing of an earlier architecture; `shared/docs/ARCHITECTURE.md` has the present one |
+| `shared/docs/changelog.d/1783-credits.md` | left: a changelog entry that went into the changelog of its release |
+| `shared/docs/changelog.d/1783-router-v0.md` | left: a changelog entry that went into the changelog of its release |
 | `shared/docs/changelog.d/qb5-fast-intent-router.md` | left: a changelog entry that went into the changelog of its release |
 | `shared/docs/docs/agent-tool-calls.mdx` | left: a page about the agent, the terminal or the signals, which left |
 | `shared/docs/docs/agent-web-search.mdx` | left: a page about the agent, the terminal or the signals, which left |

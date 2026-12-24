@@ -88,7 +88,7 @@ def validate_ics_url(value: str) -> str:
 # ── auto-join block list: domains and addresses the calendar bot must never auto-join ──────────
 # Identity stores the owner's list; meeting-api's auto-join sweep enforces it (with the deployment's
 # own VEXA_AUTO_JOIN_BLOCK) and reads it from /internal/users/{id}/bot-context. The entry grammar is
-# the sweep's (meeting_api/bot_spawn/auto_join_block.py); this side refuses what it would refuse.
+# the sweep's (vexa_meeting_api/bots/spawn/auto_join/block_list.py); this side refuses what it would refuse.
 MAX_AUTO_JOIN_BLOCK = 200
 _LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 _LOCAL = re.compile(r"[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}")
