@@ -1,6 +1,6 @@
 # Carve contribution proposal
 
-**Source:** `/home/dima/vexa-0.12@0.12` (79bca4b)  
+**Source:** `~/vexa@0.12` (79bca4b)  
 **Target:** `https://github.com/Vexa-ai/vexa-core.git`  
 **Candidates:** 986 files · **Removed:** 11 · **Flagged for review:** 15
 
