@@ -128,7 +128,8 @@ export class TranscriptionClient {
         granularities === 'array' ? 'sending it as an array' : 'leaving it out'} for this and later requests`);
       return true;
     }
-    if (this.shape.responseFormat === 'verbose_json' && /verbose_json/i.test(detail)) {
+    if (sent.responseFormat === 'verbose_json' && /verbose_json/i.test(detail)) {
+      if (this.shape.responseFormat === 'json') return true;
       log('[TranscriptionClient] backend rejected verbose_json; falling back to json for this and later requests');
       this.shape = { ...this.shape, responseFormat: 'json' };
       return true;

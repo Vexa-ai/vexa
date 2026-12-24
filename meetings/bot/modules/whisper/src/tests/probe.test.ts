@@ -71,9 +71,9 @@ const noFlac = unknown(/audio\/flac/, 'cannot decode flac');
 
 console.log('a probe refused for how it is written goes again in the next form:');
 await probeEnds('timestamp_granularities, then its array', noTimes, 4, { wordTimestamps: true }, true);
-await probeEnds('verbose_json', noVerbose, 1, {}, true);
+await probeEnds('verbose_json', noVerbose, 4, {}, true);
 await probeEnds('FLAC', noFlac, 4, { audioFormat: 'flac' }, true);
-await probeEnds('all three, one after another', (f, res) => noTimes(f, res) || noVerbose(f, res) || noFlac(f, res), 1, { wordTimestamps: true, audioFormat: 'flac' }, true);
+await probeEnds('all three, one after another', (f, res) => noTimes(f, res) || noVerbose(f, res) || noFlac(f, res), 4, { wordTimestamps: true, audioFormat: 'flac' }, true);
 
 console.log('every other end of a probe frees the requests behind it:');
 await probeEnds('an answer', () => false, 4);
