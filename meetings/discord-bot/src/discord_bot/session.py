@@ -163,7 +163,10 @@ class MeetingSession:
         }
         if self._language:
             segment["language"] = self._language
-        await self._transcript.publish(segment)
+        try:
+            await self._transcript.publish(segment)
+        except Exception as e:  # noqa: BLE001 — one segment lost, not the segments after it
+            print(f"[discord-bot] transcript segment not published: {type(e).__name__}", flush=True)
 
     async def flush_ready(self) -> None:
         """Poll tick: flush + transcribe + emit every user who has gone silent long enough."""

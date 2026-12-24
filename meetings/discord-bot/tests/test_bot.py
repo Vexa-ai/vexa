@@ -301,3 +301,61 @@ def test_the_redis_link_that_dies_without_a_word_ends_in_an_error_within_30_s():
     assert kwargs["socket_keepalive"] is True
     opts = kwargs["socket_keepalive_options"]
     assert opts[socket.TCP_KEEPIDLE] + opts[socket.TCP_KEEPINTVL] * opts[socket.TCP_KEEPCNT] <= 30
+
+
+# ---- _flush_loop: one failed publish loses one segment, not the rest of the call ------------
+
+
+class _TranscriptThatFailsOnce:
+    def __init__(self):
+        self.calls = 0
+        self.segments = []
+
+    async def publish(self, segment):
+        self.calls += 1
+        if self.calls == 1:
+            raise ConnectionError("Connection reset by peer")
+        self.segments.append(segment)
+
+
+async def test_a_failed_publish_does_not_end_the_flush_loop(monkeypatch):
+    import discord_bot.bot as bot_mod
+    from discord_bot.audio import BYTES_PER_SEC
+    from discord_bot.session import MeetingSession
+
+    monkeypatch.setattr(bot_mod, "FLUSH_POLL_S", 0.01)
+    t = [0.0]
+    transcript = _TranscriptThatFailsOnce()
+
+    async def transcribe(wav, language):
+        return "hello"
+
+    async def name_for(uid):
+        return f"user-{uid}"
+
+    class _Lifecycle:
+        async def emit(self, event):
+            pass
+
+    session = MeetingSession(
+        invocation={"platform": "discord", "connectionId": "c-1"}, lifecycle=_Lifecycle(),
+        transcript=transcript, transcribe=transcribe, name_for=name_for, now=lambda: t[0],
+    )
+    one_second = b"\x00\x00" * (BYTES_PER_SEC // 2)
+    stop_event = asyncio.Event()
+    loop_task = asyncio.create_task(bot_mod._flush_loop(session, stop_event))
+    try:
+        session.on_pcm(1, one_second)
+        t[0] = 10.0
+        async with asyncio.timeout(2):
+            while transcript.calls < 1:
+                await asyncio.sleep(0.01)
+        session.on_pcm(2, one_second)
+        t[0] = 20.0
+        async with asyncio.timeout(2):
+            while not transcript.segments:
+                await asyncio.sleep(0.01)
+    finally:
+        stop_event.set()
+        await asyncio.gather(loop_task, return_exceptions=True)
+    assert [s["speaker_key"] for s in transcript.segments] == ["discord:2"]
