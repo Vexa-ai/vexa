@@ -42,6 +42,14 @@ export const zoomPermissionDismissSelector = 'button:has-text("Continue without 
 // <button aria-label="Leave" class="footer-button-base__button ax-outline footer-button__button">
 export const zoomLeaveButtonSelector = 'button[aria-label="Leave"]';
 
+// The footer's own microphone button, for a bot that speaks. Its aria-label names what a click does: "mute my
+// microphone" while it is on, "unmute my microphone" while it is off, "Join Audio" while the call has no audio.
+// The participants panel has "Mute" buttons for other people, so no selector matches the bare word.
+export const zoomMicButtonSelectors = [
+  'button.join-audio-container__btn',
+  'button[aria-label*="mute my microphone" i]',
+];
+
 // The meeting app container
 export const zoomMeetingAppSelector = '.meeting-app';
 

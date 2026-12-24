@@ -7,6 +7,7 @@
 import { googleMicButtonSelectors } from "./googlemeet/selectors";
 import { teamsMicButtonSelectors } from "./msteams/selectors";
 import { jitsiMicButtonSelectors } from "./jitsi/selectors";
+import { zoomMicButtonSelectors } from "./zoom/selectors";
 
 // The one call most embedders need.
 export { joinMeeting, defaultBotName } from "./join-meeting";
@@ -98,11 +99,12 @@ export const JOIN_BUNDLE_VERSION: string =
   typeof __JOIN_BUNDLE_VERSION__ === "string" ? __JOIN_BUNDLE_VERSION__ : "baked";
 
 /** The in-meeting microphone control's selectors on `platform` (#1866), for a voice bot that READS
- *  the mic's state before it clicks it. Zoom has none on purpose: its join leaves a voice bot's mic
- *  on (Zoom grants audio only then) and the bot does not touch it. */
+ *  the mic's state before it clicks it. Zoom's join leaves a voice bot's mic on (Zoom grants audio only
+ *  then), and its toolbar is hidden most of the time: read its button whether or not it is visible. */
 export function micButtonSelectors(platform: string): string[] {
   if (platform === "google_meet") return [...googleMicButtonSelectors];
   if (platform === "teams") return [...teamsMicButtonSelectors];
   if (platform === "jitsi") return [...jitsiMicButtonSelectors];
+  if (platform === "zoom") return [...zoomMicButtonSelectors];
   return [];
 }

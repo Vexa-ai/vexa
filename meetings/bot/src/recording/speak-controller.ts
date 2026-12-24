@@ -16,8 +16,10 @@
  *     source is muted at rest regardless).
  *   • The PulseAudio source is open only from before the mic is read until it is off again: Meet can hide
  *     the mic control of a muted source, and brings it back a moment after the source opens.
- *   • Zoom: the join leaves the UI mic on for a voice bot (Zoom grants audio only then), so the bot
- *     leaves it as it is and relies on the PulseAudio mute; the line says so.
+ *   • Zoom: the join leaves the UI mic on for a voice bot (Zoom grants audio only then), and it stays on
+ *     between lines; the PulseAudio mute keeps the bot silent. Before a line the mic is read: found off, it
+ *     is clicked once, and nothing plays if it stays off. Zoom's button cannot always be read; the line then
+ *     plays, and ends as `played` with what was read before and after it. `done` means read as on both times.
  *   • Every line names the utterance's id (the `request_id` meeting-api answered with); none carries
  *     the spoken text, which is meeting content.
  */
@@ -98,15 +100,18 @@ export function createSpeakQueue(o: SpeakQueueOptions): SpeakController {
   // Bumped by stop(): an utterance started before the stop ends as `stopped`, whatever its playback said.
   let generation = 0;
 
+  const readMic = (): Promise<MicState> => o.mic.read().catch((): MicState => 'unknown');
+  const shown = (state: MicState): string => (state === 'unknown' ? 'unreadable' : state);
+
   const ensureMic = async (want: 'on' | 'off'): Promise<boolean> => {
-    let state = await o.mic.read().catch((): MicState => 'unknown');
+    let state = await readMic();
     if (state === want) return true;
     if (state === 'unknown') return false;
     await o.mic.toggle().catch(() => { /* the reads below decide */ });
     // Meet sometimes relabels the toggle well after the click: re-read (never re-click) for ~2 s.
     for (let i = 0; i < 5 && state !== want; i++) {
       await settle();
-      state = await o.mic.read().catch((): MicState => 'unknown');
+      state = await readMic();
     }
     return state === want;
   };
@@ -115,7 +120,7 @@ export function createSpeakQueue(o: SpeakQueueOptions): SpeakController {
   const openSource = async (): Promise<void> => {
     o.muteSource(false);
     if (leaveUiMic) return;
-    for (let i = 0; i < 10 && (await o.mic.read().catch((): MicState => 'unknown')) === 'unknown'; i++) await settle();
+    for (let i = 0; i < 10 && (await readMic()) === 'unknown'; i++) await settle();
   };
 
   const micOff = async (id: string): Promise<void> => {
@@ -127,9 +132,9 @@ export function createSpeakQueue(o: SpeakQueueOptions): SpeakController {
     const gen = generation;
     log(`[bot] speak id=${u.id} started ${u.size}`);
     await openSource();
-    if (leaveUiMic) {
-      log(`[bot] speak id=${u.id} mic=zoom_ui_left_on (Zoom grants a voice bot audio only with its mic on; tts_sink is muted at rest)`);
-    } else if (!(await ensureMic('on'))) {
+    const micOn = await ensureMic('on');
+    const before = micOn ? 'on' : await readMic();
+    if (!micOn && !(leaveUiMic && before === 'unknown')) {
       log(`[bot] speak id=${u.id} failed reason=mic_unverified`);
       const labels = await o.mic.describe?.().catch(() => [] as string[]);
       if (labels) log(`[bot] speak id=${u.id} mic_controls=${JSON.stringify(labels)}`);
@@ -143,7 +148,11 @@ export function createSpeakQueue(o: SpeakQueueOptions): SpeakController {
     }
     const outcome = await u.play().catch((): TtsOutcome => ({ ok: false, reason: 'playback_failed' }));
     if (gen !== generation && outcome.ok) log(`[bot] speak id=${u.id} failed reason=stopped`);
-    else if (outcome.ok) log(`[bot] speak id=${u.id} done ms=${outcome.ms}`);
+    else if (outcome.ok) {
+      const after = leaveUiMic ? await readMic() : 'on';
+      if (before === 'on' && after === 'on') log(`[bot] speak id=${u.id} done ms=${outcome.ms}`);
+      else log(`[bot] speak id=${u.id} played ms=${outcome.ms} mic_before=${shown(before)} mic_after=${shown(after)}`);
+    }
     else log(`[bot] speak id=${u.id} failed reason=${outcome.reason}`);
     await micOff(u.id);
   };

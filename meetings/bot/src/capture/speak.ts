@@ -20,9 +20,11 @@ import { meetingFrame } from './meeting-frame.js';
  */
 export function createSpeakController(page: Page, inv: Invocation): SpeakController {
   const selectors = micButtonSelectors(inv.platform);
+  // Zoom hides its toolbar a few seconds after the pointer stops; the hidden button still says the mic's state.
+  const hidden = inv.platform === 'zoom';
   // Runs IN THE BROWSER; reach the DOM via globalThis (no DOM types in this Node-typed file). Every
-  // visible control the selectors match, in a stable order, with what its label says.
-  const controls = async () => (await meetingFrame(page, inv)).evaluate((sels: string[]) => {
+  // control the selectors match (only visible ones, but on Zoom), in a stable order, with what its label says.
+  const controls = async () => (await meetingFrame(page, inv)).evaluate(({ sels, hidden }: { sels: string[]; hidden: boolean }) => {
     const doc = (globalThis as any).document;
     const seen = new Set<unknown>();
     const out: { label: string; pressed: string | null }[] = [];
@@ -31,13 +33,13 @@ export function createSpeakController(page: Page, inv: Invocation): SpeakControl
         if (seen.has(el)) continue;
         seen.add(el);
         const r = el.getBoundingClientRect?.();
-        if (r && (r.width === 0 || r.height === 0)) continue;
+        if (!hidden && r && (r.width === 0 || r.height === 0)) continue;
         out.push({ label: el.getAttribute('aria-label') || el.getAttribute('data-tooltip') || '',
                    pressed: el.getAttribute('aria-pressed') });
       }
     }
     return out;
-  }, selectors).catch(() => [] as { label: string; pressed: string | null }[]);
+  }, { sels: selectors, hidden }).catch(() => [] as { label: string; pressed: string | null }[]);
 
   // The mic toggle is the first control whose label says on or off (Meet's device-settings button
   // also mentions the microphone and says neither).
@@ -53,7 +55,7 @@ export function createSpeakController(page: Page, inv: Invocation): SpeakControl
       const states = (await controls()).map((c) => micStateFromControl(c.label, c.pressed));
       const index = states.findIndex((s) => s !== 'unknown');
       if (index < 0) return;
-      await (await meetingFrame(page, inv)).evaluate(({ sels, index }: { sels: string[]; index: number }) => {
+      await (await meetingFrame(page, inv)).evaluate(({ sels, index, hidden }: { sels: string[]; index: number; hidden: boolean }) => {
         const doc = (globalThis as any).document;
         const seen = new Set<unknown>();
         const visible: any[] = [];
@@ -62,12 +64,12 @@ export function createSpeakController(page: Page, inv: Invocation): SpeakControl
             if (seen.has(el)) continue;
             seen.add(el);
             const r = el.getBoundingClientRect?.();
-            if (r && (r.width === 0 || r.height === 0)) continue;
+            if (!hidden && r && (r.width === 0 || r.height === 0)) continue;
             visible.push(el);
           }
         }
         visible[index]?.click();
-      }, { sels: selectors, index }).catch(() => { /* the next read decides */ });
+      }, { sels: selectors, index, hidden }).catch(() => { /* the next read decides */ });
     },
     // Every visible button that mentions the mic, audio or mute — wider than the selectors, so a
     // relabelled toggle still shows up in the log.
