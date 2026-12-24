@@ -47,6 +47,7 @@ test("with no --root it checks its own repository, wherever it is run from", () 
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const read = Number(/(\d+) files read/.exec(r.stdout)?.[1]);
   assert.ok(read > 100, r.stdout);
+  assert.match(r.stdout, /no supplied list: only the built-in shapes were checked/);
 });
 
 test("a run that reads no file stops instead of passing", (t) => {

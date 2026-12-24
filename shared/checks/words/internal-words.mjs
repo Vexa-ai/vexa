@@ -26,7 +26,7 @@
  *                <git dir>/info/internal-words
  *              The list is never part of the repository: a file git tracks is refused, and output
  *              names a supplied expression only by its line number, never its text or what it matched.
- *              With no list, only the built-in shapes are checked.
+ *              With no list, only the built-in shapes are checked, and the result says so.
  *
  * ALLOWED PLACES — shared/checks/settings/internal-words.allow.json maps a file, or a folder ending in "/", to the
  * reason it may match. An entry that no longer matches anything is harmless and can be removed.
@@ -167,5 +167,6 @@ if (found.length) {
   console.error(`  Say what the code does, or use a neutral example value. A place that has to stay goes in ${ALLOW} with its reason.`);
   process.exit(1);
 }
-console.log(`  ✓ internal-words — ${scanned} files read, ${BUILT_IN.length} built-in and ${supplied.length} supplied patterns`
+console.log(`  ✓ internal-words — ${scanned} files read, ${BUILT_IN.length} built-in patterns, `
+  + (supplied.length ? `${supplied.length} supplied` : "no supplied list: only the built-in shapes were checked")
   + (process.argv.includes("--all") ? `, ${covered} match(es) in allowed places` : ""));

@@ -44,7 +44,7 @@ check("real Russian speech that merely contains the words is kept",
 check("real Spanish speech still kept (no over-filter)",
   isHallucination("empecemos con el bounded context de facturacion") === false);
 
-// Credit lines with names in them (a real call, 2026-10-14: "Редактор субтитров А.Семкин Корректор
+// Credit lines with names in them (in a call: "Редактор субтитров А.Семкин Корректор
 // А.Егорова" mid-meeting). Never speech, whatever the audio did.
 check('ru credits with names → dropped', isHallucination("Редактор субтитров А.Семкин Корректор А.Егорова", { voiced: true }) === true);
 check('ru "Субтитры сделал <name>" → dropped', isHallucination("Субтитры сделал Иван Петров", { voiced: true }) === true);
