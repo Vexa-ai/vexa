@@ -220,7 +220,10 @@ async def get_presence_internal(request: Request, ids: str = "",
     wanted = []
     for part in (ids or "").split(","):
         part = part.strip()
-        if part.isdigit() and int(part) not in wanted:
+        # An id is a users.id: ASCII digits that fit a 32-bit integer column.
+        if not (part.isascii() and part.isdigit() and len(part) <= 10 and int(part) < 2**31):
+            continue
+        if int(part) not in wanted:
             wanted.append(int(part))
     if len(wanted) > PRESENCE_IDS_MAX:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
