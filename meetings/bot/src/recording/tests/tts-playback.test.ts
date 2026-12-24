@@ -58,9 +58,8 @@ function harness(env: Record<string, string>, status = 200, opts: { fail?: boole
 }
 
 {
-  // #1866 live: a muted virtual_mic shows in Meet as "Microphone problem" in place of the mic toggle,
-  // so the bot can never read (or switch on) its mic. Silence comes from muting tts_sink alone.
-  check('muting touches tts_sink only, never the virtual_mic source',
+  // The virtual_mic source is the speak queue's: it stays open until the mic control is off again.
+  check('the player mutes tts_sink only, never the virtual_mic source',
     pactlMuteCommand(true) === 'pactl set-sink-mute tts_sink 1' && pactlMuteCommand(false) === 'pactl set-sink-mute tts_sink 0',
     pactlMuteCommand(true));
 }

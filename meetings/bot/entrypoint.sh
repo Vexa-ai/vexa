@@ -39,9 +39,11 @@ case "${RECORD_VIDEO:-}" in 1|true|yes|on)
     sink_properties=device.description="RecordSink" 2>/dev/null || true
   pactl set-default-sink record_sink 2>/dev/null || true;;
 esac
-# Mute the sink only, which already silences the microphone. A muted source delivers no frames, and
-# Google Meet then shows "Microphone problem" in place of the mute button the bot has to press.
+# Silent at rest: the sink keeps the browser's own audio out (#819), and the source is muted before the
+# browser starts, because Google Meet covers the lobby's buttons with a dialog when the microphone is live.
+# Meet can hide the call's microphone button while the source is muted, so the bot opens it while it speaks (#1866).
 pactl set-sink-mute tts_sink 1 2>/dev/null || true
+pactl set-source-mute virtual_mic 1 2>/dev/null || true
 
 # CORPORATE TLS INSPECTION (chart global.extraCA → VEXA_EXTRA_CA_FILE): Chromium on Linux trusts
 # only its NSS store, never SSL_CERT_FILE, so a page re-signed by the operator's root CA fails with

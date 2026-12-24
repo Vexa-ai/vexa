@@ -4,7 +4,7 @@
 import type { Page } from '@vexa/remote-browser';
 import { micButtonSelectors } from '@vexa/join';
 import type { Invocation } from '../config/index.js';
-import { createTtsPlayback } from '../recording/tts-playback.js';
+import { createTtsPlayback, setMicSourceMuted } from '../recording/tts-playback.js';
 import { createSpeakQueue, micStateFromControl, type MicPort, type MicState, type SpeakController } from '../recording/speak-controller.js';
 import { meetingFrame } from './meeting-frame.js';
 
@@ -85,6 +85,7 @@ export function createSpeakController(page: Page, inv: Invocation): SpeakControl
     enabled: !!inv.voiceAgentEnabled,
     platform: inv.platform,
     mic,
+    muteSource: (muted) => setMicSourceMuted(muted, (m) => console.log(`[bot] ${m}`)),
     tts: createTtsPlayback((m) => console.log(`[bot] ${m}`)),
   });
 }

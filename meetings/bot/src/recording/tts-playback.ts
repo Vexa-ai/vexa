@@ -6,9 +6,10 @@
  * OpenAI-compatible TTS and play the returned PCM through the container's PulseAudio `tts_sink`
  * (→ `virtual_mic`, which Chromium captures as its mic). The `tts_sink → virtual_mic` graph is
  * created by entrypoint.sh (and Lite's vexa-bot-launch); here we only unmute `tts_sink` during
- * playback, stream PCM to `paplay`, and re-mute it after. `virtual_mic` itself is never muted: Meet
- * shows a muted source as "Microphone problem" in place of the mic toggle, and a muted tts_sink
- * already feeds it silence (and keeps the browser's own audio, which also lands in tts_sink, out — #819).
+ * playback, stream PCM to `paplay`, and re-mute it after. A muted tts_sink keeps the browser's own
+ * audio, which also lands in it, out of the call (#819). `virtual_mic` is muted at rest too, and the
+ * speak queue opens it with `setMicSourceMuted` around each utterance: Meet can show a muted source as
+ * "Microphone problem" in place of the mic toggle.
  *
  * Config is infrastructure, read from env (forwarded to every spawned bot by the runtime's
  * meeting-bot profile, #1866 C6), NOT the sealed invocation.v1:
@@ -37,8 +38,16 @@ const TTS_IDLE_MS = 30_000;
 /** How long one line may take from its request to its last sound. A line is at most 500 characters. */
 const PLAY_DEADLINE_MS = 120_000;
 
-/** Mutes the sink, never `virtual_mic`: Google Meet reports a muted source as a broken microphone. */
 export const pactlMuteCommand = (muted: boolean): string => `pactl set-sink-mute tts_sink ${muted ? '1' : '0'}`;
+
+/** Mute or open `virtual_mic`, the source the browser captures. */
+export function setMicSourceMuted(muted: boolean, log: (m: string) => void = () => { /* */ }): void {
+  try {
+    execSync(`pactl set-source-mute virtual_mic ${muted ? '1' : '0'}`, { stdio: 'pipe' });
+  } catch (err) {
+    log(`[tts] pactl source ${muted ? 'mute' : 'unmute'} failed: ${(err as Error).message}`);
+  }
+}
 
 /** POSTs the synthesis request; resolves with the status and the (streamed) body. Rejects when the
  *  server cannot be reached. */

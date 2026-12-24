@@ -61,11 +61,13 @@ function setup(o: { platform?: string; mic?: ReturnType<typeof fakeMic>; enabled
   const mic = o.mic ?? fakeMic('off');
   const tts = fakeTts();
   tts.micRef = mic;
+  /** Every time the PulseAudio source was opened (false) or muted (true). */
+  const source: boolean[] = [];
   const speak = createSpeakQueue({
-    enabled: o.enabled ?? true, platform: o.platform ?? 'google_meet', mic, tts,
+    enabled: o.enabled ?? true, platform: o.platform ?? 'google_meet', mic, tts, muteSource: (muted) => source.push(muted),
     log: (l) => lines.push(l), settleMs: 0,
   });
-  return { speak, mic, tts, lines };
+  return { speak, mic, tts, lines, source };
 }
 
 // ── serialisation: two acts → two sequential plays, never overlapping ──
@@ -181,6 +183,48 @@ function setup(o: { platform?: string; mic?: ReturnType<typeof fakeMic>; enabled
   await tick(); await tick(); tts.finish(); await p;
   check('on Zoom the UI mic is left as the join set it', mic.clicks === 0 && tts.plays.length === 1, `clicks ${mic.clicks}`);
   check('…and the line says so', lines.some((l) => l.startsWith('[bot] speak id=z1 mic=zoom_ui_left_on')), lines.join(' | '));
+}
+
+// ── the PulseAudio source: muted at rest, open before the mic control is looked for ──
+{
+  // Meet hides the control of a muted source and brings it back a few reads after the source opens.
+  const mic = fakeMic('off');
+  let open = false, hidden = 3, readMuted = false;
+  const read = mic.read;
+  mic.read = async () => { if (!open) readMuted = true; return open && hidden-- <= 0 ? read() : 'unknown'; };
+  const tts = fakeTts(); tts.micRef = mic;
+  const speak = createSpeakQueue({ enabled: true, platform: 'google_meet', mic, tts, log: () => {}, settleMs: 0,
+    muteSource: (muted) => { open = !muted; } });
+  const p = speak.speak('hi', undefined, 'src1');
+  for (let i = 0; i < 10; i++) await tick();
+  check('the source is open before the mic control is looked for', !readMuted);
+  check('a control that comes back late is waited for, and the line plays', tts.plays[0]?.micDuring === 'on' && mic.clicks === 1);
+  check('the source is open while the line plays', open);
+  tts.finish(); await p;
+  check('after the line the mic is off and the source muted', mic.state === 'off' && !open);
+}
+{
+  const { speak, tts, mic, source } = setup({ mic: fakeMic('on') });
+  const p = speak.speak('hi', undefined, 'src2');
+  await tick(); await tick();
+  await speak.stop(); await p;
+  check('a line cut short leaves the mic off and the source muted', mic.state === 'off' && source.at(-1) === true && tts.stops === 1, JSON.stringify(source));
+  await speak.stop();
+  check('a stop with nothing playing leaves them so', mic.state === 'off' && source.at(-1) === true, JSON.stringify(source));
+}
+{
+  const { speak, mic, source, lines } = setup({ mic: fakeMic('unknown') });
+  await speak.speak('hi', undefined, 'src3');
+  check('a control that never comes back ends the line with the source muted', source.at(-1) === true && mic.clicks === 0
+    && lines.includes('[bot] speak id=src3 failed reason=mic_unverified'), lines.join(' | '));
+}
+{
+  const { speak, tts, source } = setup({ platform: 'zoom', mic: fakeMic('on') });
+  const p = speak.speak('hi', undefined, 'src4');
+  await tick(); await tick();
+  check('Zoom: the source is open while the line plays', tts.plays.length === 1 && source.at(-1) === false, JSON.stringify(source));
+  tts.finish(); await p;
+  check('Zoom: and muted after it', source.at(-1) === true, JSON.stringify(source));
 }
 
 // ── typed TTS failures reach the line ──

@@ -14,6 +14,8 @@
  *     on, nothing plays (`mic_unverified`): the audio would not be heard anyway. After every utterance
  *     the bot confirms it is off again, and says when it cannot (`mic_off_unverified`; the PulseAudio
  *     source is muted at rest regardless).
+ *   • The PulseAudio source is open only from before the mic is read until it is off again: Meet can hide
+ *     the mic control of a muted source, and brings it back a moment after the source opens.
  *   • Zoom: the join leaves the UI mic on for a voice bot (Zoom grants audio only then), so the bot
  *     leaves it as it is and relies on the PulseAudio mute; the line says so.
  *   • Every line names the utterance's id (the `request_id` meeting-api answered with); none carries
@@ -58,6 +60,8 @@ export interface SpeakQueueOptions {
   enabled: boolean;
   platform: string;
   mic: MicPort;
+  /** Mute or open the PulseAudio source the browser captures. */
+  muteSource(muted: boolean): void;
   tts: TtsPort;
   log?: (line: string) => void;
   /** How long a clicked mic control gets to show its new state before it is read again. */
@@ -107,6 +111,13 @@ export function createSpeakQueue(o: SpeakQueueOptions): SpeakController {
     return state === want;
   };
 
+  /** Open the source and give the page up to ~4 s to show its mic control again. */
+  const openSource = async (): Promise<void> => {
+    o.muteSource(false);
+    if (leaveUiMic) return;
+    for (let i = 0; i < 10 && (await o.mic.read().catch((): MicState => 'unknown')) === 'unknown'; i++) await settle();
+  };
+
   const micOff = async (id: string): Promise<void> => {
     if (leaveUiMic) return;
     log((await ensureMic('off')) ? `[bot] speak id=${id} mic=off` : `[bot] speak id=${id} mic_off_unverified`);
@@ -115,6 +126,7 @@ export function createSpeakQueue(o: SpeakQueueOptions): SpeakController {
   const run = async (u: Utterance): Promise<void> => {
     const gen = generation;
     log(`[bot] speak id=${u.id} started ${u.size}`);
+    await openSource();
     if (leaveUiMic) {
       log(`[bot] speak id=${u.id} mic=zoom_ui_left_on (Zoom grants a voice bot audio only with its mic on; tts_sink is muted at rest)`);
     } else if (!(await ensureMic('on'))) {
@@ -140,7 +152,7 @@ export function createSpeakQueue(o: SpeakQueueOptions): SpeakController {
     while (pending.length) {
       const u = pending.shift()!;
       current = u;
-      try { await run(u); } finally { current = null; u.done(); }
+      try { await run(u); } finally { current = null; o.muteSource(true); u.done(); }
     }
   };
 
@@ -175,7 +187,11 @@ export function createSpeakQueue(o: SpeakQueueOptions): SpeakController {
       log(`[bot] speak_stop cleared=${cleared.length}`);
       o.tts.stop();
       // Nothing playing: still leave the mic off. Something playing: its own run does that.
-      if (current === null) await micOff('none');
+      if (current === null) {
+        await openSource();
+        if (current === null) await micOff('none');
+        if (current === null) o.muteSource(true);       // a line that started meanwhile closes it itself
+      }
     },
   };
 }

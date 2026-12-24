@@ -120,19 +120,32 @@ export async function passGuestLobby(
   await checkpoint(page, "0-after-ask-to-join");
 }
 
-/** Switch off the microphone and the camera when the lobby shows their toggles; absent is fine. */
-export async function muteInLobby(page: Page, input: LobbyInput, timeoutMs: number): Promise<void> {
-  try {
-    const micHandle = await page.waitForSelector(googleMicrophoneButtonSelectors[0], { timeout: timeoutMs });
-    if (micHandle) { await input.click(micHandle, "microphone"); log("Microphone muted."); }
-  } catch (e) {
-    log("Microphone already muted or not found.");
-  }
+/** How long a pressed toggle gets to show that it is off. */
+const TOGGLE_SETTLE_MS = 1000;
 
-  try {
-    const cameraHandle = await page.waitForSelector(googleCameraButtonSelectors[0], { timeout: timeoutMs });
-    if (cameraHandle) { await input.click(cameraHandle, "camera"); log("Camera turned off."); }
-  } catch (e) {
-    log("Camera already off or not found.");
-  }
+/**
+ * Switch off the microphone and the camera when the lobby shows their toggles; absent is fine, and so
+ * is a toggle that stays on: the join goes on, with a warning when it is the microphone.
+ */
+export async function muteInLobby(page: Page, input: LobbyInput, timeoutMs: number): Promise<void> {
+  // Meet labels a toggle by what it does next, so "Turn off ..." is gone once the device is off.
+  const switchOff = async (selector: string, label: string): Promise<"off" | "absent" | "on"> => {
+    const handle = await page.waitForSelector(selector, { timeout: timeoutMs }).catch(() => null);
+    if (!handle) return "absent";
+    try {
+      await input.toggle(handle, label);
+      await page.waitForSelector(selector, { state: "hidden", timeout: TOGGLE_SETTLE_MS });
+      return "off";
+    } catch {
+      return "on";
+    }
+  };
+
+  const mic = await switchOff(googleMicrophoneButtonSelectors[0], "microphone");
+  log({ off: "Microphone muted.", absent: "Microphone already muted or not found.", on: "Microphone still shows on after the press." }[mic]);
+
+  const camera = await switchOff(googleCameraButtonSelectors[0], "camera");
+  log({ off: "Camera turned off.", absent: "Camera already off or not found.", on: "Camera still shows on after the press." }[camera]);
+
+  if (await firstVisibleSelector(page, [googleMicrophoneButtonSelectors[0]])) log("WARNING: the bot asks to join with its microphone on.");
 }

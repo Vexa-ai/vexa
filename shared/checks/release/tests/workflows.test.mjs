@@ -3,7 +3,9 @@
 import test from "node:test";
 import { guardTree } from "../../tests/test-tree.mjs";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -75,4 +77,52 @@ test("the checks a release waits for keep no scanner or uv cache between runs", 
     }
   }
   assert.deepEqual(kept, []);
+});
+
+// GitHub empties a job output that holds a secret's value. The account's name is the value of DOCKERHUB_USERNAME,
+// so an output with "vexaai" in it arrives empty: the scan job then has no list to start from, and the run ends
+// "failure" with no failed job.
+const ACCOUNT = "vexaai";
+/** Run lines of a workflow as its shell would, and read what they write to $GITHUB_OUTPUT. */
+function outputsOf(script, env) {
+  const dir = mkdtempSync(join(tmpdir(), "outputs-"));
+  try {
+    const file = join(dir, "out");
+    writeFileSync(file, "");
+    const r = spawnSync("bash", ["-euo", "pipefail", "-c", script], { encoding: "utf8", env: { ...process.env, ...env, GITHUB_OUTPUT: file } });
+    assert.equal(r.status, 0, r.stderr);
+    return Object.fromEntries(readFileSync(file, "utf8").trim().split("\n").map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+const allImages = () => {
+  const r = spawnSync("node", [join(ROOT, "shared/checks/release/image-names.mjs"), "images"], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout.trim().split(/\s+/);
+};
+
+test("the list of images to scan reaches the scan job, and names every image there", () => {
+  const yaml = read("release-candidate.yml");
+  const line = yaml.match(/^ +(\{ echo "version=\$VERSION".*>> "\$GITHUB_OUTPUT")$/m)?.[1];
+  assert.ok(line, "the line that writes the outputs of resolve");
+  const out = outputsOf(line, { VERSION: "v1.2.3-rc.1", PRE: "true", ALL_IMAGES: allImages().join(" ") });
+  for (const [name, value] of Object.entries(out)) assert.ok(!value.includes(ACCOUNT), `output ${name} holds "${ACCOUNT}"`);
+  const ref = yaml.match(/^ +image-ref: (\S*)\$\{\{ matrix\.image \}\}:/m)?.[1];
+  assert.deepEqual(JSON.parse(out.images).map((name) => ref + name), allImages());
+});
+
+test("the base candidate's service images reach the bot's delta validation under their full names", () => {
+  const yaml = read("release-images.yml");
+  const line = yaml.match(/^ +(echo "base_service_images=.*")$/m)?.[1];
+  assert.ok(line, "the line that writes base_service_images");
+  const images = [`${ACCOUNT}/v012-gateway`, `${ACCOUNT}/vexa-runtime`];
+  const out = outputsOf(`${line} >> "$GITHUB_OUTPUT"`, { PLAN: JSON.stringify({ base_service_images: images }) });
+  assert.ok(!out.base_service_images.includes(ACCOUNT), out.base_service_images);
+  const loop = yaml.match(/^ +for name in \$BASE_SERVICE_IMAGES; do\n +(img=.*)$/m)?.[1];
+  assert.ok(loop, "the line that puts the account back");
+  const back = spawnSync("bash", ["-c", `for name in $BASE_SERVICE_IMAGES; do ${loop}; echo "$img"; done`], {
+    encoding: "utf8", env: { ...process.env, BASE_SERVICE_IMAGES: out.base_service_images },
+  });
+  assert.deepEqual(back.stdout.trim().split("\n"), images);
 });
