@@ -130,7 +130,7 @@ by your own policy.
 | `502` | The Meeting API did not confirm, or files are still in the object store. Some meetings may already be erased. The deletion is pending. |
 | `503` | admin-api has no `MEETING_API_URL`, so the recordings cannot be erased. Nothing was changed: set the address and call again. |
 
-**A pending deletion is tried again** about every 5 minutes until it succeeds, also after a restart. You can call the
+**A pending deletion is tried again** every 5 to 10 minutes until it succeeds, also after a restart. You can call the
 delete again to try at once. Meanwhile the account is closed: its keys and dashboard sessions are refused, it cannot sign
 in, and its calendars start no bots. `GET /admin/users/1` shows the request under `data.deletion`: `requested_at`,
 `attempts`, `last_attempt_at` and `last_error`. To see failures without asking, alert on the admin-api log event
