@@ -5,7 +5,8 @@ the runtime spawned. Exits 1 with the offending programs named; never prints a v
 
 Stdlib only; reads /proc as root (the container's own processes). A process the kernel will not show
 (a bot that dropped to its own uid is not dumpable) is skipped: the runtime builds every child's
-environment from scratch, which meetings/runtime's tests prove offline.
+environment from scratch, which meetings/runtime's tests prove offline. What Docker gives every `docker exec`
+and health check, all of .env, is outside what this looks at.
 """
 import os
 import re
@@ -21,6 +22,7 @@ HOLDERS = {
 }
 PROGRAMS = set().union(*HOLDERS.values())
 CONF = "/etc/supervisor/conf.d/vexa.conf"
+PROC = "/proc"
 
 
 def programs() -> dict[int, str]:
@@ -31,12 +33,12 @@ def programs() -> dict[int, str]:
 
 
 def parent(pid: int) -> int:
-    with open(f"/proc/{pid}/stat", "rb") as f:
+    with open(f"{PROC}/{pid}/stat", "rb") as f:
         return int(f.read().rsplit(b")", 1)[1].split()[1])
 
 
 def held(pid: int) -> set[str]:
-    with open(f"/proc/{pid}/environ", "rb") as f:
+    with open(f"{PROC}/{pid}/environ", "rb") as f:
         return {entry.split(b"=", 1)[0].decode("ascii", "replace") for entry in f.read().split(b"\0")} & set(HOLDERS)
 
 
@@ -53,7 +55,7 @@ def main() -> int:
 
     held_by = {key: set() for key in HOLDERS}
     offenders = {key: set() for key in HOLDERS}
-    for entry in os.listdir("/proc"):
+    for entry in os.listdir(PROC):
         if not entry.isdigit():
             continue
         pid = int(entry)
@@ -67,6 +69,8 @@ def main() -> int:
                     owner = progs[node]
                     break
                 node = parent(node)
+            if node == 0:
+                continue                               # began outside the container: `docker exec`, the health check
         except (FileNotFoundError, ProcessLookupError, PermissionError):
             continue                                   # exited while we looked
         for key in keys:

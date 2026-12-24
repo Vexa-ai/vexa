@@ -13,6 +13,12 @@ COMPOSE  = docker compose -p $(PROJECT) -f docker-compose.yml
 # source build can never shadow the published pointer (#569).
 REPO_ROOT := $(abspath ../../../..)
 BOT_IMAGE ?= vexa/vexa-bot:dev
+# Shell that sets _bi to the bot image .env names, with ${IMAGE_TAG} filled in as Compose fills it in: the shell's
+# value wins over .env's. `up` pulls this image and `_bot_check` looks for it.
+SET_BOT_IMAGE_OF_ENV = \
+  _of() { grep -E "^$$1=" $$2 2>/dev/null | head -1 | cut -d= -f2- | sed -E 's/[[:space:]]+\#.*$$//; s/[[:space:]]+$$//'; }; \
+  _tag=$${IMAGE_TAG:-$$(_of IMAGE_TAG .env)}; _tag=$${_tag:-$$(_of IMAGE_TAG .env.example)}; \
+  _bi=$$(_of BROWSER_IMAGE .env | sed "s/\$${IMAGE_TAG}/$$_tag/; s/\$$IMAGE_TAG/$$_tag/")
 
 .PHONY: signin-link stack-test stack-test-bot stack-test-mock stack-test-v010 provision-token up dev digest-audit down destroy help build ps logs bot _preflight _bot_check _creds_check _access _storage_note _old_install migrate-storage rotate-db-password
 
@@ -102,10 +108,8 @@ up:
 	@./mint-dev-env.sh .env
 	@$(MAKE) --no-print-directory _old_install
 	$(COMPOSE) pull
-	@_tag=$$(grep -E '^IMAGE_TAG=' .env | head -1 | cut -d= -f2- | tr -d '[:space:]'); _tag=$${_tag:-$$(grep -E '^IMAGE_TAG=' .env.example | head -1 | cut -d= -f2-)}; \
-	 echo "→ pulling the spawn-time bot image"; \
-	 _bi=$$(grep -E '^BROWSER_IMAGE=' .env | head -1 | cut -d= -f2- | sed -E 's/[[:space:]]+#.*$$//; s/[[:space:]]+$$//'); \
-	 _bi=$$(printf '%s' "$$_bi" | sed "s/\$${IMAGE_TAG}/$$_tag/; s/\$$IMAGE_TAG/$$_tag/"); \
+	@echo "→ pulling the spawn-time bot image"; \
+	 $(SET_BOT_IMAGE_OF_ENV); \
 	 case "$$_bi" in vexaai/*) docker pull "$$_bi";; esac
 	$(COMPOSE) up -d --no-build || { $(MAKE) --no-print-directory _storage_note; exit 1; }
 	@$(MAKE) --no-print-directory _storage_note
@@ -125,7 +129,7 @@ dev:
 	@# Every remaining step must RUN and the target must exit non-zero naming EVERY gap. A missing
 	@# bot image must not hide behind a stack that came up "healthy" (#718 C4).
 	@fail=""; \
-	 $(MAKE) --no-print-directory _bot_check BOT_CHECK_STRICT=1 || fail="$$fail bot-image-missing"; \
+	 IMAGE_TAG=dev $(MAKE) --no-print-directory _bot_check BOT_CHECK_STRICT=1 || fail="$$fail bot-image-missing"; \
 	 $(MAKE) --no-print-directory _creds_check; \
 	 $(MAKE) --no-print-directory _access; \
 	 if [ -n "$$fail" ]; then \
@@ -211,7 +215,7 @@ bot:
 ## image is pulled elsewhere), so the shared default stays a warning. Check-and-instruct only — it prints
 ## the `make bot` / `docker pull` line and NEVER forces a 3.6GB pull mid-`make dev`.
 _bot_check:
-	@_bi=$$(grep -E '^BROWSER_IMAGE=' .env 2>/dev/null | head -1 | cut -d= -f2- | sed -E 's/[[:space:]]+#.*$$//; s/[[:space:]]+$$//'); \
+	@$(SET_BOT_IMAGE_OF_ENV); \
 	 if [ -n "$$_bi" ] && ! docker image inspect "$$_bi" >/dev/null 2>&1; then \
 	   echo ""; \
 	   echo "═══════════════════════════════════════════════════════════"; \

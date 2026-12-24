@@ -4,6 +4,9 @@
 It checks copy verification, pagination, adoption, reruns after edits and deletions, and failures.
 Dependencies: pytest and the copy tool's boto3/botocore; no S3 service or Docker is used.
 
+`test_migrate_from_minio.py` runs the copy's script with a stand-in for `docker`: the copy runs as root,
+who owns the storage volume, with the images of Compose and Lite, and its failure is the step's failure.
+
 `test_storage_init.py` drives the initializer with an in-memory S3 client: endpoint resolution,
 bucket creation, verified probe I/O, failures that prevent startup, and probes outside recordings.
 
