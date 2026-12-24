@@ -15,7 +15,9 @@ from vexa_meeting_api.bots.spawn.hot_launches import mark_trail, merge_data
 from vexa_meeting_api.bots.spawn.planned_claim import claimed_plan_data
 from vexa_meeting_api.bots.spawn.ports.seats import SEAT_STATUSES
 from vexa_meeting_api.bots.spawn.sql.meeting_rows import _row_to_dict
-from vexa_meeting_api.bots.spawn.sql.seats import account_lock, end_stale_in_room, require_free_seat
+from vexa_meeting_api.bots.spawn.sql.seats import (
+    account_lock, end_stale_in_room, refuse_busy_sign_in, require_free_seat,
+)
 from vexa_meeting_api.bots.spawn.stop_timing import STOP_REQUESTED_AT
 from vexa_meeting_api.meeting.tables.models import Meeting, new_session
 
@@ -103,7 +105,8 @@ class SqlAdmissionQueue:
         session_uid: Optional[str] = None,
     ) -> dict:
         """Move a ``queued`` row to ``requested`` if its account has a free seat, counted under the
-        per-account lock as a start is. ``MaxBotsExceeded`` leaves it queued; a row that is no longer
+        per-account lock as a start is, and the stored sign-in it names free (``AuthSessionBusy``, as
+        for a start). ``MaxBotsExceeded`` leaves it queued; a row that is no longer
         queued (stopped, expired) is a ``DuplicateMeeting``, a stopped one ``MeetingStopped``."""
         if max_concurrent is not None and max_concurrent <= 0:
             raise MaxBotsExceeded(user_id, max_concurrent)
@@ -117,8 +120,10 @@ class SqlAdmissionQueue:
             if data.get("stop_requested"):
                 raise MeetingStopped(stopped_reopen_detail(meeting_id))
             await require_free_seat(db, user_id, max_concurrent, exclude_meeting_id=meeting_id)
+            merged = merge_data(data, data_patch)
+            await refuse_busy_sign_in(db, merged, exclude_meeting_id=meeting_id)
             m.status = "requested"
-            m.data = mark_trail(merge_data(data, data_patch))
+            m.data = mark_trail(merged)
             flag_modified(m, "data")
             if session_uid:
                 db.add(new_session(m.id, session_uid))
