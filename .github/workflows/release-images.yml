@@ -19,10 +19,10 @@
 # Nothing here moves a public tag: :v012 and :latest are release-publish.yml's, and no workflow moves
 # vexaai/vexa-bot:latest or any :dev tag.
 #
-# The Docker Hub login is two secrets of the GitHub environment `release`: DOCKERHUB_USERNAME, the account `vexaai`,
-# and DOCKERHUB_TOKEN, its Read & Write token. The environment admits `main`, the release branch and tags `v*`, so a
-# run from any other branch cannot read them. It has no reviewer: the owner's approval is release-publish.yml's,
-# whose environment `release-promote` holds the same two secrets.
+# The Docker Hub login is two secrets: DOCKERHUB_USERNAME, the account `vexaai`, and DOCKERHUB_TOKEN, its Read & Write
+# token. Every job that reads them names the GitHub environment `release`, so they can be kept there, under that
+# environment's rules for branches and tags. It has no reviewer: the owner's approval is release-publish.yml's, in the
+# environment `release-promote`.
 # Image names come from shared/checks/release/image-names.mjs. A Docker Hub repository must exist and be public
 # before its first push: the validation jobs and users pull without signing in.
 name: release-images
@@ -98,7 +98,7 @@ jobs:
           DH_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
           if [ -z "$DH_USER" ] || [ -z "$DH_TOKEN" ]; then
-            echo "::error title=Docker Hub secrets missing::release-images cannot publish. Add the secrets DOCKERHUB_USERNAME (an account with push rights to the vexaai org) and DOCKERHUB_TOKEN (a Read & Write access token) under Settings → Environments → release, then re-run. Failing fast before any build starts."
+            echo "::error title=Docker Hub secrets missing::release-images cannot publish. Add the secrets DOCKERHUB_USERNAME (an account with push rights to the vexaai org) and DOCKERHUB_TOKEN (a Read & Write access token) under Settings → Secrets and variables → Actions, or in the environment release, then re-run. Failing fast before any build starts."
             exit 1
           fi
           echo "✓ Docker Hub credentials configured"

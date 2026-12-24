@@ -29,8 +29,8 @@ test("every image a workflow step names in `with: image:` is pinned by digest", 
   assert.deepEqual(unpinned, []);
 });
 
-// The Docker Hub login may push the images people run. It is a secret of GitHub environments that admit
-// `main` and version tags only, so a job that reads it names one of them.
+// The Docker Hub login may push the images people run. A job that reads it names one of the
+// GitHub environments below, so the login can be kept there, under their rules for branches and tags.
 const LOGIN = /secrets\.DOCKERHUB_/;
 const LOGIN_ENVIRONMENTS = ["release", "release-promote"];
 function jobsOf(yaml) {

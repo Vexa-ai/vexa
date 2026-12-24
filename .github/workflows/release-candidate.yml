@@ -11,7 +11,7 @@
 #
 # Called by release-images.yml after a build and by release-publish.yml before anything public moves.
 # It can also be dispatched against a published version, so a fault in these jobs is fixed without building an
-# image: from `main` or a version tag, the refs that the environment `release` gives its Docker Hub login to.
+# image: from a ref that the environment `release` admits.
 # It never writes to the registry.
 name: release-candidate
 
