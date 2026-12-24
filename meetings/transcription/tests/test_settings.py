@@ -115,3 +115,34 @@ def test_a_load_setting_of_zero_stops_the_start(name):
     with pytest.raises(ConfigError, match=f"{name} must be 1 or more"):
         settings_of(**{name: "0"})
     settings_of(**{name: "1"})
+
+
+@pytest.mark.parametrize("set_to,level,uvicorn_level", [
+    ("debug", logging.DEBUG, "debug"), (" WARNING ", logging.WARNING, "warning"), ("trace", logging.DEBUG, "trace"),
+    ("", logging.INFO, "info"), (None, logging.INFO, "info"),
+])
+def test_log_level_reaches_the_service_and_uvicorn(monkeypatch, set_to, level, uvicorn_level):
+    import uvicorn
+
+    seen = {}
+    if set_to is None:
+        monkeypatch.delenv("LOG_LEVEL", raising=False)
+    else:
+        monkeypatch.setenv("LOG_LEVEL", set_to)
+    monkeypatch.setattr(start, "production_app", lambda: "app")
+    monkeypatch.setattr(start.logging, "basicConfig", lambda **kw: seen.update(basic=kw["level"]))
+    monkeypatch.setattr(uvicorn, "run", lambda app, **kw: seen.update(uvicorn=kw["log_level"]))
+    start.main()
+    basic = seen["basic"]
+    assert (basic if isinstance(basic, int) else logging.getLevelName(basic)) == level
+    assert seen["uvicorn"] == uvicorn_level
+
+
+def test_a_log_level_it_does_not_know_is_named_at_the_start(monkeypatch):
+    import uvicorn
+
+    monkeypatch.setenv("LOG_LEVEL", "verbose")
+    monkeypatch.setattr(start, "production_app", lambda: "app")
+    monkeypatch.setattr(uvicorn, "run", lambda app, **kw: None)
+    with pytest.raises(ConfigError, match="LOG_LEVEL must be one of critical, error, warning, info, debug, trace"):
+        start.main()
