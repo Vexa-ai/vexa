@@ -23,6 +23,9 @@ import { DEFAULT_ROSTER_STALENESS_MS, isBotOnlyRoster, type RosterScan } from '.
  *  carrying no energy at all is silence here; anything the capture gate delivered is someone. */
 export const REMOTE_AUDIO_ENERGY_FLOOR = 0;
 
+/** A pause in the page's speaking marks longer than this ends a stretch of speech. */
+export const SPEAKING_PAUSE_MS = 15_000;
+
 export interface RemoteAudioActivitySnapshot {
   available: boolean;
   /** When capture first became ready. Kept across capture restarts and failures. */
@@ -50,6 +53,20 @@ export interface RemoteAudioActivitySnapshot {
    *  remote track legitimately flaps `muted` between talk spurts (DTX): a bot must not conclude the
    *  room emptied because it sampled the gap. */
   streamsPresentAt?: number;
+  /** Remote audio tracks the page holds, muted ones included; `undefined` where the page does not say. */
+  tracksHeld?: number;
+  /** When the page first held a remote audio track, muted or not. */
+  firstTrackAt?: number;
+  /** Since when every scan has named somebody other than the bot; `undefined` while none is shown. */
+  othersSince?: number;
+  /** The most people other than the bot that one scan counted. */
+  mostOthers?: number;
+  /** When the page last marked somebody other than the bot as speaking, and since when it has done so without a pause
+   *  over SPEAKING_PAUSE_MS. A mark on the page, not sound. */
+  othersSpokeAt?: number;
+  othersSpeakingSince?: number;
+  /** The page has had a place to show the others speaking, so that no mark means nobody spoke. */
+  speakingReadable?: boolean;
   /** When the last roster scan arrived. `undefined` means the lane has no roster: unknown, not empty. */
   rosterObservedAt?: number;
   /** Since when every scan has shown nobody but the bot; `undefined` while anybody else may be there. */
@@ -74,9 +91,11 @@ export interface RemoteAudioActivityTap extends RemoteAudioActivitySource {
    *  data (#1192). OPTIONAL by design, on both sides: the gmeet lane never calls it (presence stays
    *  unknown), and a tap that does not implement it — a test double, an embedder's own — keeps
    *  compiling and keeps today's behaviour. */
-  observeStreamPresence?(count: number, quiet?: boolean): void;
+  observeStreamPresence?(count: number, quiet?: boolean, held?: number): void;
   /** Page-side report: the head count of one roster scan. Optional for the same reasons. */
   observeRosterScan?(scan: RosterScan): void;
+  /** Page-side report: somebody other than the bot is marked as speaking now. Optional for the same reasons. */
+  observeOtherSpeaking?(): void;
 }
 
 export function createRemoteAudioActivityTap(options: {
@@ -127,9 +146,16 @@ export function createRemoteAudioActivityTap(options: {
         streamsPresentAt: state.streamsPresentAt,
         rosterObservedAt: state.rosterObservedAt,
         rosterEmptySince: state.rosterEmptySince,
+        tracksHeld: state.tracksHeld,
+        firstTrackAt: state.firstTrackAt,
+        othersSince: state.othersSince,
+        mostOthers: state.mostOthers,
+        othersSpokeAt: state.othersSpokeAt,
+        othersSpeakingSince: state.othersSpeakingSince,
+        speakingReadable: state.speakingReadable,
       };
     },
-    observeStreamPresence(count: number, quiet = false): void {
+    observeStreamPresence(count: number, quiet = false, held?: number): void {
       if (!Number.isFinite(count) || count < 0) return;
       const at = now();
       state = {
@@ -138,6 +164,8 @@ export function createRemoteAudioActivityTap(options: {
         streamsConnected: count,
         streamsObservedAt: at,
         streamsPresentAt: count > 0 ? at : state.streamsPresentAt,
+        tracksHeld: held,
+        firstTrackAt: state.firstTrackAt ?? (count > 0 || (held ?? 0) > 0 ? at : undefined),
       };
     },
     observeRosterScan(scan: RosterScan): void {
@@ -150,8 +178,16 @@ export function createRemoteAudioActivityTap(options: {
       state = {
         ...state,
         rosterObservedAt: at,
+        othersSince: scan.named > 0 ? (continuous ? state.othersSince ?? at : at) : undefined,
+        mostOthers: Math.max(state.mostOthers ?? 0, scan.participants),
+        speakingReadable: state.speakingReadable || (scan.observable ?? 0) > 0 || undefined,
         rosterEmptySince: !empty ? undefined : (continuous ? state.rosterEmptySince ?? at : at),
       };
+    },
+    observeOtherSpeaking(): void {
+      const at = now();
+      const goesOn = state.othersSpokeAt !== undefined && at - state.othersSpokeAt <= SPEAKING_PAUSE_MS;
+      state = { ...state, othersSpokeAt: at, othersSpeakingSince: goesOn ? state.othersSpeakingSince : at, speakingReadable: true };
     },
     snapshot(): RemoteAudioActivitySnapshot {
       return { ...state };

@@ -19,6 +19,8 @@ contain. Values cross as plain data through functions named `__vexa*`.
 | `teams-caption-enable.ts` | Switches Teams captions on, only when a setting asks. |
 | `browser-launch.ts` | Launches the browser the bot joins through, and closes it. |
 | `meeting-frame.ts` | The frame a meeting really runs in. |
+| `page-in-use.ts` | The page the bot is seated on, for a Teams meeting in which it may change once. |
+| `teams-hearing.ts` | The one line per Teams meeting that says whether the bot could hear, and why it left. |
 | `recording-tap.ts` | Recording chunks from the page to the recording sink. |
 | `speak.ts` | The bot speaks: the microphone button and the player. |
 | `chat-send.ts` | The bot writes a chat line, confirmed once it shows. |

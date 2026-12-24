@@ -7,6 +7,7 @@
 import type { SpeakerStreamManagerConfig } from '@vexa/gmeet-pipeline';
 import type { Invocation } from '../config/index.js';
 import type { ActsSource, AlonenessSource, JoinDriver, Pipeline } from '../orchestrator/ports.js';
+import type { MeetingResult } from '../orchestrator/run.js';
 import type { Orchestrator } from '../orchestrator/index.js';
 import type { HotLaunch } from '../hot/env.js';
 import type { createBotRecordingSink } from '../recording/chunk-sink.js';
@@ -36,8 +37,8 @@ export interface WiredSession {
   maxActiveMs: number;
   /** What this session may end by itself, given once the orchestrator exists. */
   onReady?(run: Pick<Orchestrator, 'stop' | 'crash'>): void;
-  /** Log what the kind counted. */
-  logStats?(): void;
+  /** Log what the kind counted, once the meeting has ended. */
+  logStats?(result: MeetingResult): void;
   /** Close what the kind opened. Best-effort. */
   close?(): Promise<void>;
 }

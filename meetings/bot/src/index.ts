@@ -78,7 +78,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
   try {
     const { maxActiveMs } = session;
     const result = await orchestrator.run({ maxActiveMs, onActive: processDeadline(maxActiveMs) });
-    session.logStats?.();
+    session.logStats?.(result);
     return result.exitCode;
   } finally {
     await closeEverything({ plane, telemetry, health, session });
