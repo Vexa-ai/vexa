@@ -899,7 +899,6 @@
     },
     {
       "key": "BOT_TRANSCRIPTION_LATENCY",
-      "type": "word", "words": ["standard", "low"],
       "class": "defaulted",
       "default": "(unset — fast drafts + reconfirmation)",
       "description": "unset = one pipeline, show fast then reconfirm (fast drafts: end-of-utterance finals, single-answer confirm, windows under 10 s, pipelined drafts on per-participant tracks; replaced by reconfirmed segments); standard = the confirm-on-agreement lane; low = the fast tuning even with reconfirmation off; forwarded to spawned bots",
@@ -1062,7 +1061,6 @@
     },
     {
       "key": "BOT_STT_CONFIDENCE_FILTER",
-      "type": "word", "words": ["off", "strict"],
       "class": "defaulted",
       "default": "(unset — the always-on low-confidence rule only)",
       "description": "strict = spawned bots also drop STT segments Whisper decoded with an average log-probability under -1.0 (invented text over noise or music); unset keeps the always-on rule; forwarded to spawned bots",

@@ -517,10 +517,11 @@ def test_a_former_value_that_is_not_text_is_a_bug_that_names_the_setting(tmp_pat
         former(tmp_path, "boolean", listed)
 
 
-def worded(tmp_path, **more):
-    return check(tmp_path, {"service": "example", "keys": [
-        {"key": "MODE", "class": "defaulted", "default": "keep", "description": "x", "type": "word",
-         "words": ["keep", "drop"], **more}]})
+def worded(tmp_path, words=("keep", "drop"), **more):
+    path = tmp_path / "config.v1.json"
+    path.write_text(json.dumps({"service": "example", "keys": [
+        {"key": "MODE", "class": "defaulted", "default": "keep", "description": "x", **more}]}))
+    return SettingsCheck(path, words={"MODE": words})
 
 
 @pytest.mark.parametrize("value", ["keep", "DROP", " Drop ", ""])
@@ -534,16 +535,18 @@ def test_another_word_stops_the_start_and_the_message_names_the_words_and_not_th
     assert "forget" not in str(refused.value)
 
 
-def test_a_former_word_keeps_its_meaning(tmp_path, caplog):
-    settings = worded(tmp_path, former_values={"discard": "drop"})
-    settings.preflight({"MODE": "discard"})
-    assert "MODE holds a value only earlier releases accepted" in caplog.text
-    assert settings.text("MODE", "keep", {"MODE": "discard"}) == "drop"
-
-
-@pytest.mark.parametrize("entry", [{"type": "word"}, {"type": "word", "words": []}, {"type": "word", "words": ["Keep"]},
-                                   {"words": ["keep"]}, {"type": "integer", "words": ["keep"]}])
-def test_a_word_setting_without_its_words_is_a_bug(tmp_path, entry):
+@pytest.mark.parametrize("words", [[], ["Keep"], [""]])
+def test_words_that_no_value_can_be_are_a_bug(tmp_path, words):
     with pytest.raises(ConfigError, match="'MODE' .*words"):
-        check(tmp_path, {"service": "example", "keys": [
-            {"key": "MODE", "class": "defaulted", "default": "", "description": "x", **entry}]})
+        worded(tmp_path, words=words)
+
+
+def test_words_for_a_setting_that_is_not_declared_are_a_bug(tmp_path):
+    with pytest.raises(ConfigError, match="'MODEL' is not declared"):
+        SettingsCheck(_empty(tmp_path), words={"MODEL": ["keep"]})
+
+
+def _empty(tmp_path):
+    path = tmp_path / "config.v1.json"
+    path.write_text(json.dumps({"service": "example", "keys": []}))
+    return path

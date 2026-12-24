@@ -97,8 +97,8 @@ def former_mistake(entry: Mapping[str, Any]) -> Optional[str]:
 
 
 def words_mistake(entry: Mapping[str, Any]) -> Optional[str]:
-    """What is wrong with the words a declaration lists; None when nothing is. Letter case never matters in a
-    value, so the listed words are in lower case."""
+    """What is wrong with the words a service lists for a setting; None when nothing is. Letter case never matters
+    in a value, so the listed words are in lower case."""
     words = entry.get("words")
     if (entry.get("type") == "word") != (words is not None):
         return "needs both the type word and its list of words, or neither"

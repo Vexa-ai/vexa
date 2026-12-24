@@ -289,11 +289,6 @@
   },
   {
    "key": "TRANSCRIPTION_HEALTH_PROBE",
-   "type": "word",
-   "words": [
-    "audio",
-    "models"
-   ],
    "class": "defaulted",
    "default": "audio",
    "description": "Set models on self-hosted OpenAI-compatible endpoints to check model discovery on routine health refreshes. Boot still sends audio.",
@@ -502,13 +497,6 @@
   },
   {
    "key": "STORAGE_BACKEND",
-   "type": "word",
-   "words": [
-    "minio",
-    "s3",
-    "azure",
-    "gcs"
-   ],
    "class": "defaulted",
    "default": "minio",
    "description": "where recordings are stored, stamped on each recording: azure is Azure Blob Storage, gcs is Google Cloud Storage, minio and s3 are the S3-compatible store of the MINIO_*/S3_* keys; helm sets it from storage.backend",
@@ -839,11 +827,6 @@
   },
   {
    "key": "VEXA_MEETING_DELETE_LIVE",
-   "type": "word",
-   "words": [
-    "refuse",
-    "stop"
-   ],
    "class": "defaulted",
    "default": "refuse",
    "description": "what DELETE /meetings/... does while the meeting's bot is still in it or finishing. refuse (default) = the 0.12 contract: 409, nothing stopped or scheduled. stop = ask the bot to leave, answer 202 deletion_scheduled, and delete the transcript and recordings when the lifecycle is terminal.",
@@ -851,11 +834,6 @@
   },
   {
    "key": "VEXA_NATIVE_WRITES_AMBIGUOUS",
-   "type": "word",
-   "words": [
-    "newest",
-    "refuse"
-   ],
    "class": "defaulted",
    "default": "newest",
    "description": "what a write addressed by /meetings/{platform}/{native_meeting_id} does when several of the caller's meetings share that link and no ?meeting_id= names one. newest (default) = the newest is changed. refuse = 409 with the candidates, unless exactly one has not ended yet; a delete is refused even then.",
@@ -1620,13 +1598,6 @@
   },
   {
    "key": "VEXA_COMPANY_BOT_USE",
-   "type": "word",
-   "words": [
-    "all",
-    "admins",
-    "admin_account",
-    "none"
-   ],
    "class": "defaulted",
    "default": "admins",
    "description": "who may send a meeting bot as a COMPANY bot account: `all`, `admins` (the instance admins and the admin account), `admin_account` (that account alone) or `none`. The company's statement of this rule is `_global/POLICIES.md` `company_bot_use`; this env carries it to meeting-api until meeting-api reads policies. Creating and deleting company accounts is the admin account's alone, whatever this says",
@@ -1634,12 +1605,6 @@
   },
   {
    "key": "VEXA_BROWSER_BOTS_WHO",
-   "type": "word",
-   "words": [
-    "all",
-    "admins",
-    "admin_account"
-   ],
    "class": "defaulted",
    "default": "all",
    "targets": [],
