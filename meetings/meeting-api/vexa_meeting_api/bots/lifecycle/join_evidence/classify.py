@@ -30,6 +30,8 @@ PLATFORM_POLICY_MARKERS = (
     "unusual traffic",
     "teams_anonymous_join_refused",
 )
+#: The meeting asks for something the caller's launch did not give (a Zoom passcode): no host decided that.
+USER_ACTION_MARKERS = ("passcode_required",)
 #: The bot could not read the platform's state at all: the host never got the chance to decline.
 ADMISSION_FLOW_FAULT_MARKERS = (
     "no meeting indicators found",
@@ -121,6 +123,10 @@ def attribute_join_failure(
             marker in text for marker in PLATFORM_POLICY_MARKERS
         ):
             return JoinFailureAttribution.EXOGENOUS_PLATFORM
+        if reason is JoinFailureReason.AWAITING_ADMISSION_REJECTED and any(
+            marker in text for marker in USER_ACTION_MARKERS
+        ):
+            return JoinFailureAttribution.USER_ACTION
         if reason is JoinFailureReason.AWAITING_ADMISSION_TIMEOUT and any(
             marker in text for marker in ADMISSION_FLOW_FAULT_MARKERS
         ):

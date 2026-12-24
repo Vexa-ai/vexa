@@ -166,6 +166,10 @@ const PLATFORM_POLICY_MARKERS = [
   'teams_anonymous_join_refused',
 ];
 
+/** Markers that identify a refusal the caller's own launch caused (@vexa/join: the meeting asks for a passcode the
+ *  launch did not give). No host decided it. */
+const USER_ACTION_MARKERS = ['passcode_required'];
+
 /** Markers that identify a meeting that does not admit a guest from a browser at all (@vexa/join
  *  GOOGLE_GUEST_BLOCKED): Meet's own answer to every knock, on the meeting's own setting. */
 const GUEST_BLOCKED_MARKERS = ['cannot resolve this meeting due to the client'];
@@ -291,6 +295,9 @@ export function attributeJoinFailure(
     if (!text) return base;
     if (reason === 'awaiting_admission_rejected' && matches(text, PLATFORM_POLICY_MARKERS)) {
       return 'exogenous_platform';
+    }
+    if (reason === 'awaiting_admission_rejected' && matches(text, USER_ACTION_MARKERS)) {
+      return 'user_action';
     }
     if (reason === 'platform_join_refused' && matches(text, GUEST_BLOCKED_MARKERS)) {
       return 'exogenous_platform';

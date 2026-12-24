@@ -67,7 +67,7 @@ function snap(markup: string, url = WPK_URL): ZoomPreJoinSnapshot {
 }
 
 /** `signIn`: the page Zoom sends a signed-out account to, for its first `ms` after the shell. */
-interface PageOpts { redirectMs: number; holdMs: number; held?: string; signIn?: { url: string; ms: number } }
+interface PageOpts { redirectMs: number; holdMs: number; held?: string; signIn?: { url: string; ms: number }; prejoin?: string }
 
 /**
  * A page that plays Zoom's sequence on the virtual clock: the shell at the first URL, the `?wpk=`
@@ -81,7 +81,7 @@ function zoomPage(opts: PageOpts) {
     if (t < opts.redirectMs) return { markup: SHELL, url: FIRST_URL };
     if (opts.signIn && t < opts.redirectMs + opts.signIn.ms) return { markup: '<title>Sign In - Zoom</title><body>Sign In</body>', url: opts.signIn.url };
     if (t < opts.redirectMs + opts.holdMs) return { markup: opts.held ?? HOLD, url: WPK_URL };
-    return { markup: PREJOIN, url: WPK_URL };
+    return { markup: opts.prejoin ?? PREJOIN, url: WPK_URL };
   };
   const doc = () => { const c = current(); return new JSDOM(c.markup, { url: c.url }).window; };
   const typed: string[] = [];
@@ -209,6 +209,15 @@ async function run(opts: PageOpts, meetingUrl = FIRST_URL, config: object = {}) 
       String(r.error?.message));
     check('the message does not carry the passcode', !String(r.error?.message).includes('FakeTestPass'), String(r.error?.message));
     check('it gave up at ~30 s', r.elapsedMs >= 30_000 && r.elapsedMs < 40_000, `${r.elapsedMs}ms`);
+  }
+
+  realConsoleLog('\n=== a meeting that asks for a passcode the bot was not given ends for good ===');
+  {
+    const asks = PREJOIN.replace('id="input-for-name"', 'placeholder="Meeting Passcode" type="password" value=""><input id="input-for-name"');
+    const r = await run({ redirectMs: 0, holdMs: 0, prejoin: asks }, 'https://app.zoom.us/wc/70000000001/join', { passcode: '' });
+    check('outcome denial (permanent, never retried)', r.error instanceof AdmissionError && r.error.outcome === 'denial', String(r.error));
+    check('the message leads with passcode_required', String(r.error?.message).includes('passcode_required:'), String(r.error?.message));
+    check('it typed no name and did not click Join', !r.typed.includes('Vexa') && !r.joined, JSON.stringify(r.typed));
   }
 
   realConsoleLog('\n=== a meeting only the Zoom app may enter (end-to-end encryption) ends at once, for good ===');
