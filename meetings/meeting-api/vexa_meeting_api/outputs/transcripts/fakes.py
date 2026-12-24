@@ -410,6 +410,32 @@ class InMemoryTranscriptStore(InMemoryShares, InMemoryMeetings):
     async def fail_transcription_run(self, meeting_id, run_id, reason) -> None:
         self._finish_transcription_run(meeting_id, run_id, state="failed", reason=reason)
 
+    async def meetings_with_gaps(self, ended_after, now, *, most=20) -> list:
+        from vexa_meeting_api.outputs.transcripts import gap_fill
+
+        stamp = now.isoformat().replace("+00:00", "Z")
+        return [{"id": mid, "user_id": m["user_id"]} for mid, m in self._meetings.items()
+                if gap_fill.wanted(m["status"], m.get("data") or {}, stamp)][:most]
+
+    async def gaps_of(self, meeting_id) -> dict:
+        from vexa_meeting_api.outputs.transcripts import gap_fill
+
+        return gap_fill.read(self._meetings[int(meeting_id)]["data"])
+
+    async def save_gap_fill(self, meeting_id, run_id, fill, *, rows=None, gaps=None) -> bool:
+        from datetime import datetime, timezone
+
+        from vexa_meeting_api.outputs.transcripts import gap_fill
+
+        m = self._meetings.get(int(meeting_id))
+        data = gap_fill.saved(m["status"], dict(m["data"]), run_id, datetime.now(timezone.utc), fill, rows, gaps
+                              ) if m else None
+        if data is None:
+            return False
+        m["segments"].update({r["segment_id"]: dict(r) for r in rows or []})
+        m["data"] = data
+        return True
+
     async def fail_upload(self, meeting_id, fault):
         from datetime import datetime, timezone
 

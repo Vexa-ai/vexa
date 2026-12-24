@@ -1,0 +1,226 @@
+"""Sound that was never transcribed live gets its words from the recording: that sound only, once, and for nobody's account."""
+from __future__ import annotations
+
+import io
+import math
+import shutil
+import struct
+import wave
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from vexa_meeting_api.outputs.recordings.fakes import InMemoryRecordingRepo, InMemoryStorage
+from vexa_meeting_api.outputs.transcribe import gap_ranges, gap_words
+from vexa_meeting_api.outputs.transcribe.gap_words import GapWords
+from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
+from vexa_meeting_api.outputs.upload.audio import UploadFault
+
+needs_ffmpeg = pytest.mark.skipif(not (shutil.which("ffmpeg") and shutil.which("ffprobe")),
+                                  reason="cuts a real recording: needs ffmpeg + ffprobe")
+
+START = 1_800_000_000.0        # when the recording began, by the bot's clock
+
+
+def gap(a, b, speaker="Ann", reason="stt refused the window at stop"):
+    return {"start": START + a, "end": START + b, "speaker": speaker, "reason": reason}
+
+
+def said(a, b, text="live words", speaker="Ben"):
+    return {"segment_id": f"s{a}", "start": START + a, "end": START + b, "text": text, "speaker": speaker,
+            "source": "audio", "language": "de"}
+
+
+# --- the arithmetic
+
+def test_overlapping_gaps_are_one_stretch_and_a_long_one_is_taken_in_parts():
+    gaps = [gap(10, 20), gap(15, 30, "Ben"), gap(100, 1000)]
+    first, upto = gap_ranges.next_stretches(gaps, 0, 120)
+    assert first == [(START + 10, START + 30), (START + 100, START + 200)]
+    second, _ = gap_ranges.next_stretches(gaps, upto, 120)
+    assert second == [(START + 200, START + 320)]
+
+
+def test_what_was_heard_leaves_the_gaps_and_the_rest_stays():
+    left = gap_ranges.without([gap(0, 10), gap(20, 30)], [(START + 0, START + 10), (START + 24, START + 26)])
+    assert [(g["start"] - START, g["end"] - START) for g in left] == [(20, 24), (26, 30)]
+    assert left[0]["reason"] and left[0]["absolute_end_time"].endswith("Z")
+
+
+def test_a_name_is_given_only_when_one_person_was_missing():
+    gaps = [gap(0, 10), gap(8, 20, "Ben"), gap(30, 40, "Speaker")]
+    assert gap_ranges.speaker_in(gaps, START + 1, START + 5) == "Ann"
+    assert gap_ranges.speaker_in(gaps, START + 7, START + 12) is None
+    assert gap_ranges.speaker_in(gaps, START + 31, START + 35) is None
+
+
+def test_words_the_transcript_has_are_not_added_again():
+    spoken = [(START + 2, START + 6, "Ben")]
+    segments = [{"start": START + 2.1, "end": START + 5.9, "text": "Ben again"},
+                {"start": START + 7, "end": START + 9, "text": "Ann, missing"},
+                {"start": START + 30, "end": START + 31, "text": "outside"}]
+    assert [s["text"] for s in gap_ranges.new_words(segments, (START, START + 10), spoken)] == ["Ann, missing"]
+
+
+# --- the pass
+
+def tone(seconds) -> bytes:
+    out = io.BytesIO()
+    with wave.open(out, "wb") as w:
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(16000)
+        w.writeframes(b"".join(struct.pack("<h", int(8000 * math.sin(i / 20))) for i in range(int(seconds * 16000))))
+    return out.getvalue()
+
+
+class Backend:
+    """Answers every window with one segment over all of it."""
+
+    def __init__(self, fails=None):
+        self.windows, self.languages, self.fails = [], [], fails
+
+    def __call__(self, language):
+        async def ask(pcm):
+            if self.fails:
+                raise self.fails
+            seconds = len(pcm) / 32000
+            self.windows.append(round(seconds, 1))
+            self.languages.append(language)
+            return [{"start": 0.0, "end": seconds, "text": f"words {len(self.windows)}", "language": "de"}]
+        return ask
+
+
+async def world(gaps, *, rows=(), seconds=60, clock=START, backend=None, **data):
+    store = InMemoryTranscriptStore()
+    media = {"id": 1, "type": "audio", "format": "wav", "storage_path": "recordings/7/1/audio/000000.wav",
+             "chunk_count": 1}
+    if clock:
+        media["capture_started_at_ms"] = clock * 1000
+    recordings = [{"id": 1, "media_files": [media], "created_at": "2027-01-15T08:00:00Z"}] if seconds else []
+    mid = store.seed_meeting(user_id=7, platform="google_meet", native_meeting_id="abc", segments=list(rows),
+                             status="completed", data={"transcript_gaps": gaps, "recordings": recordings,
+                                                       "transcription_provider": "vexa", **data})
+    repo, storage = InMemoryRecordingRepo(), InMemoryStorage()
+
+    async def get_recordings(meeting_id):
+        return recordings
+
+    async def mutate_recordings(meeting_id, change):
+        return change(recordings)[1]
+
+    repo.get_recordings, repo.mutate_recordings = get_recordings, mutate_recordings
+    if seconds:
+        await storage.upload(media["storage_path"], tone(seconds), content_type="audio/wav")
+    clock_now = {"at": datetime.now(timezone.utc)}
+    backend = backend or Backend()
+    one_pass = GapWords(store, repo, storage, backend, now=lambda: clock_now["at"])
+    return store, mid, one_pass, backend, clock_now
+
+
+def rows_of(store, mid):
+    return store._meetings[mid]["segments"]
+
+
+def data_of(store, mid):
+    return store._meetings[mid]["data"]
+
+
+@needs_ffmpeg
+async def test_the_missing_sound_and_nothing_else_is_transcribed_and_added():
+    live = said(20, 25)
+    store, mid, one_pass, backend, _ = await world([gap(5, 15), gap(40, 45, "Ben")], rows=[live])
+    await one_pass()
+    assert backend.windows == [10.0, 5.0] and backend.languages == ["de", "de"]
+    rows = rows_of(store, mid)
+    assert rows["s20"]["text"] == "live words"
+    new = sorted((r for r in rows.values() if r["source"] == "recording"), key=lambda r: r["start"])
+    assert [(r["start"] - START, r["end"] - START, r["speaker"]) for r in new] == [(5, 15, "Ann"), (40, 45, "Ben")]
+    assert data_of(store, mid)["transcript_gaps"] == []
+    assert data_of(store, mid)["gap_fill"]["seconds"] == 15.0
+
+
+@needs_ffmpeg
+async def test_a_filled_meeting_is_never_sent_again():
+    store, mid, one_pass, backend, now = await world([gap(5, 15)])
+    await one_pass()
+    now["at"] += timedelta(hours=1)
+    await one_pass()
+    assert backend.windows == [10.0]
+
+
+@needs_ffmpeg
+async def test_a_long_outage_goes_on_where_it_stopped(monkeypatch):
+    monkeypatch.setattr(gap_words, "STEP_SEC", 20)
+    store, mid, one_pass, backend, _ = await world([gap(0, 50)])
+    await one_pass()
+    assert data_of(store, mid)["transcript_gaps"][0]["start"] == START + 20
+    await one_pass()
+    await one_pass()
+    await one_pass()
+    assert sum(backend.windows) == 50.0 and data_of(store, mid)["gap_fill"]["done"] is True
+
+
+@pytest.mark.parametrize("change", [
+    {"transcript_gaps": []}, {"recordings": []}, {"transcription_provider": "customer"},
+    {"transcription_provider": "none"}, {"artifact_deletion": {"state": "done"}}, {"gap_fill": {"done": True}},
+])
+async def test_a_meeting_without_missing_sound_or_not_ours_to_send_is_not_touched(change):
+    store, mid, one_pass, backend, _ = await world([gap(5, 15)])
+    data_of(store, mid).update(change)
+    before = dict(data_of(store, mid))
+    await one_pass()
+    assert backend.windows == [] and data_of(store, mid) == before
+
+
+async def test_a_refusing_backend_is_asked_again_later_and_not_for_ever():
+    backend = Backend(fails=UploadFault("stt", "unavailable"))
+    store, mid, one_pass, _, now = await world([gap(5, 15)], backend=backend)
+    await one_pass()
+    assert data_of(store, mid)["gap_fill"]["tries"] == 1 and rows_of(store, mid) == {}
+    await one_pass()
+    assert data_of(store, mid)["gap_fill"]["tries"] == 1        # not due yet
+    for _ in range(6):
+        now["at"] += timedelta(minutes=11)
+        await one_pass()
+    assert data_of(store, mid)["gap_fill"] == {**data_of(store, mid)["gap_fill"], "tries": 4, "done": True}
+    assert data_of(store, mid)["transcript_gaps"] == [gap(5, 15)]
+
+
+@needs_ffmpeg
+async def test_a_step_that_failed_once_succeeds_later():
+    backend = Backend(fails=UploadFault("stt", "unavailable"))
+    store, mid, one_pass, _, now = await world([gap(5, 15)], backend=backend)
+    await one_pass()
+    backend.fails = None
+    now["at"] += timedelta(minutes=11)
+    await one_pass()
+    assert len(rows_of(store, mid)) == 1 and "tries" not in data_of(store, mid)["gap_fill"]
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("world_of", [{"clock": None}, {"seconds": 3}])
+async def test_sound_the_recording_does_not_hold_stays_reported_as_missing(world_of):
+    store, mid, one_pass, backend, _ = await world([gap(5, 15)], **world_of)
+    await one_pass()
+    assert backend.windows == [] and data_of(store, mid)["transcript_gaps"] == [gap(5, 15)]
+    assert data_of(store, mid)["gap_fill"]["done"] is True
+
+
+async def test_a_meeting_deleted_meanwhile_gets_no_words():
+    store, mid, one_pass, backend, _ = await world([gap(5, 15)])
+
+    def delete_and_answer(language):
+        async def ask(pcm):
+            data_of(store, mid)["artifact_deletion"] = {"state": "running"}
+            return [{"start": 0.0, "end": 10.0, "text": "gone", "language": "de"}]
+        return ask
+
+    one_pass.ask_in = delete_and_answer
+    await one_pass()
+    assert rows_of(store, mid) == {}
+
+
+async def test_somebody_elses_run_is_left_alone():
+    store, mid, one_pass, backend, _ = await world([gap(5, 15)])
+    await store.start_transcription_run(7, mid, lease_sec=600)
+    await one_pass()
+    assert backend.windows == [] and "gap_fill" not in data_of(store, mid)

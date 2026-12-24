@@ -21,6 +21,10 @@ storage and read back (`previous.py`); `{"restore": true}` swaps them in again, 
 erases them. A failed or empty
 result leaves the old rows. A meeting takes five runs in 24 hours, whatever their outcome.
 
+Sound that was captured and never transcribed live is filled in without being asked, where
+`TRANSCRIPT_GAP_WORDS_INTERVAL_S` is above 0 (`gap_words.py`, `gap_ranges.py`). It takes only the stretches the bot
+reported as missing, adds rows with the source `recording`, changes no other row and is charged to nobody.
+
 ## Front door
 - `build_router(store, stt_for, resolve_master, every_master, versions)`: the mountable route (the unified app mounts it).
 - `transcribe_meeting(...)`: the flow core (callable directly in tests): owner-only,

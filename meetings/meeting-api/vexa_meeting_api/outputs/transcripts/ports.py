@@ -288,6 +288,22 @@ class TranscriptStore(Protocol):
         (``changed``)."""
         ...
 
+    async def meetings_with_gaps(self, ended_after, now, *, most: int = 20) -> list:
+        """``[{"id", "user_id"}]`` of the meetings that ended after ``ended_after`` with sound that was never
+        transcribed (``gap_fill.wanted``) and whose next step is due, the longest ended first."""
+        ...
+
+    async def gaps_of(self, meeting_id: int) -> dict:
+        """``{"gaps", "fill"}``: the sound still missing, and how far filling it has come (``gap_fill``)."""
+        ...
+
+    async def save_gap_fill(self, meeting_id: int, run_id: str, fill: dict, *, rows: Optional[list] = None,
+                            gaps: Optional[list] = None) -> bool:
+        """Write ``fill``. With ``rows`` the run is over: they are added, no other row is touched, and ``gaps``
+        are what is still missing, all in one transaction. False, and nothing written, when the run no longer
+        holds the meeting."""
+        ...
+
     async def fail_transcription_run(self, meeting_id: int, run_id: str, reason: str) -> None:
         """Mark the run ``failed``; the transcript is not touched. A run that no longer holds the meeting
         writes nothing."""

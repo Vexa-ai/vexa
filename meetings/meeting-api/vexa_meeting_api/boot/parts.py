@@ -28,6 +28,7 @@ class BootParts:
     meeting_repo: Optional[object] = None
     runtime: Optional[object] = None
     storage: Optional[object] = None
+    recording_repo: Optional[object] = None
     service_authority: Optional[object] = None
     system_webhook_sink: Optional[object] = None
     bot_accounts: Optional[object] = None

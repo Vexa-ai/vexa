@@ -10,10 +10,15 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
+import httpx
+
 from vexa_meeting_api.boot.parts import BootParts, Pass
+from vexa_meeting_api.bots.spawn.language_catalog import transcription_backend
 from vexa_meeting_api.machinery.infra.logs import log_event
+from vexa_meeting_api.outputs.transcribe.gap_words import GapWords
 from vexa_meeting_api.outputs.transcripts import publish_user_meeting_status, stream_worker
 from vexa_meeting_api.outputs.transcripts.db_writer import db_writer_tick
+from vexa_meeting_api.outputs.upload.audio import asker
 
 log = logging.getLogger("meeting_api.entrypoint")
 
@@ -96,6 +101,19 @@ def upload_deadline(parts: BootParts) -> Optional[Pass]:
                 status="failed", when=row["end_time"], log_event=log_event)
 
     return one_pass
+
+
+def gap_words(parts: BootParts) -> Optional[Pass]:
+    """Add the words of sound that was never transcribed live, from the meeting's recording. None when it is
+    switched off, or without a recording store or a speech backend of this deployment."""
+    # Asked for nobody: a person's own endpoint and credential never come into it.
+    url, token, model, _ = transcription_backend({})
+    if parts.settings.loops.gap_words_interval <= 0 or not url or parts.storage is None or (
+            parts.recording_repo is None):
+        return None
+    client = httpx.AsyncClient()
+    return GapWords(parts.transcript_store, parts.recording_repo, parts.storage,
+                    lambda language: asker(client, url, token, model, language))
 
 
 def ensure_fts_index(parts: BootParts) -> Optional[Pass]:

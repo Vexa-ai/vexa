@@ -73,6 +73,7 @@ class LoopSettings:
     segment_reclaim_every_n_ticks: int      # SEGMENT_RECLAIM_EVERY_N_TICKS
     db_writer_interval: float               # DB_WRITER_INTERVAL_S, else BACKGROUND_TASK_INTERVAL
     db_writer_reconcile_interval: float     # DB_WRITER_RECONCILE_INTERVAL_S
+    gap_words_interval: float               # TRANSCRIPT_GAP_WORDS_INTERVAL_S; 0 leaves the gaps
     fts_boot_index: bool                    # MEETING_API_FTS_BOOT_INDEX
     webhook_drain_interval: float           # WEBHOOK_DRAIN_INTERVAL
     system_webhook_drain_on_shutdown: float  # SYSTEM_WEBHOOK_DRAIN_ON_SHUTDOWN_S
@@ -308,6 +309,7 @@ def loop_settings(env: Mapping[str, str] = os.environ) -> LoopSettings:
         segment_reclaim_every_n_ticks=max(1, integer("SEGMENT_RECLAIM_EVERY_N_TICKS", 120)),
         db_writer_interval=number("DB_WRITER_INTERVAL_S", number("BACKGROUND_TASK_INTERVAL", 10)),
         db_writer_reconcile_interval=number("DB_WRITER_RECONCILE_INTERVAL_S", 300),
+        gap_words_interval=number("TRANSCRIPT_GAP_WORDS_INTERVAL_S", 0),
         fts_boot_index=boolean("MEETING_API_FTS_BOOT_INDEX", True),
         webhook_drain_interval=number("WEBHOOK_DRAIN_INTERVAL", 5),
         system_webhook_drain_on_shutdown=number("SYSTEM_WEBHOOK_DRAIN_ON_SHUTDOWN_S", 5),

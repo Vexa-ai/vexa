@@ -20,6 +20,8 @@ INTERNAL_DATA_KEYS = frozenset({
     "transcription_provider",
     # For readers that ask the API.
     "transcript_gaps",
+    # The service's own bookkeeping (`outputs.transcripts.gap_fill`).
+    "gap_fill",
     # When a stop was first asked for, and the bot's last write after it: read by the sweeps only.
     "stop_requested_at", "bot_wrote_at",
     # A runtime workload still to be deleted, and what a start heard of its workload (`bots.spawn`).

@@ -84,6 +84,13 @@ def decode(source: Path, target: Path, max_sec: int) -> float:
     return target.stat().st_size / 2 / SAMPLE_RATE
 
 
+def cut(source: Path, target: Path, start: float, seconds: float) -> float:
+    """``seconds`` of ``source`` from ``start`` on, as ``decode`` writes it; how many of them it held."""
+    _run("ffmpeg", ["-nostdin", "-v", "error", *_READ, "-ss", f"{start:.3f}", "-i", str(source), "-vn", "-ac", "1",
+                    "-ar", str(SAMPLE_RATE), "-t", f"{seconds:.3f}", "-f", "s16le", "-y", str(target)], 900)
+    return target.stat().st_size / 2 / SAMPLE_RATE
+
+
 def _wav(pcm: bytes) -> bytes:
     buf = io.BytesIO()
     with wave.open(buf, "wb") as w:

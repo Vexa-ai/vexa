@@ -781,6 +781,15 @@
    "targets": []
   },
   {
+   "key": "TRANSCRIPT_GAP_WORDS_INTERVAL_S",
+   "class": "defaulted",
+   "type": "number",
+   "minimum": 0,
+   "default": "0",
+   "description": "how often (seconds) meetings of the last day are looked through for sound that was captured and never transcribed because the speech backend refused it or did not answer. Where the meeting has a recording, that sound is transcribed from it by this deployment's own backend and the words are added. 0, the default, leaves the gaps as they are",
+   "targets": []
+  },
+  {
    "key": "IMMUTABILITY_THRESHOLD",
    "class": "defaulted",
    "type": "number",
