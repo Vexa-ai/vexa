@@ -10,7 +10,7 @@ from vexa_meeting_api.meeting.record.room_plan import KEYS as ROOM_PLAN_KEYS
 from vexa_meeting_api.meeting.sharing import access_list as share_access
 from vexa_meeting_api.machinery.infra.instants import parse_instant
 from vexa_meeting_api.outputs.transcripts.ports import (
-    ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, deletion_stamp,
+    ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, ERASED_FIELDS, deletion_stamp,
 )
 
 
@@ -528,9 +528,12 @@ class InMemoryMeetings:
         return self._planned_row(meeting_id)
 
     async def account_meetings(self, user_id):
+        from datetime import datetime
+
         return [{"id": mid, "status": m["status"], "platform": m["platform"],
                  "native_meeting_id": m["native_meeting_id"],
-                 "erased": bool((m.get("data") or {}).get(ACCOUNT_ERASED_FIELD))}
+                 "erased": bool((m.get("data") or {}).get(ACCOUNT_ERASED_FIELD)),
+                 "created_at": datetime.fromisoformat(m["created_at"].replace("Z", "+00:00")).timestamp()}
                 for mid, m in sorted(self._meetings.items()) if m.get("user_id") == user_id]
 
     async def mark_account_erased(self, user_id, meeting_id):
@@ -611,8 +614,7 @@ class InMemoryMeetings:
             return False
         m["segments"] = {}
         data = dict(m.get("data") or {})
-        for key in ("recordings", "processed", "notes", "share_grants", "transcript_viewers", "transcription_run",
-                    "retained_context", "participants"):
+        for key in ERASED_FIELDS:
             data.pop(key, None)
         data[ARTIFACT_DELETION_FIELD] = deletion_stamp(
             "completed", at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"))

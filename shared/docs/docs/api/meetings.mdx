@@ -173,8 +173,9 @@ curl -X DELETE "$API_BASE/meetings/12345" -H "X-API-Key: $API_KEY"
 - For an `idle`/`scheduled` plan, it deletes the plan row.
 - For a `completed`/`failed` meeting, it deletes durable transcript rows, transcript-derived
   notes/shares, the retained participants and speaker events, recording objects from primary object
-  storage, and recording metadata. The terminal
-  meeting row remains as lifecycle evidence, but transcript reads return `404`.
+  storage, recording metadata, and the kept log of a failed bot, which can name people. The files are
+  read back: while one is still there the answer is `502`, the entry stays, and the same call can be
+  made again. The terminal meeting row remains as lifecycle evidence, but transcript reads return `404`.
 
 Both answer an owner-indistinguishable `404` for an unknown or unowned record.
 

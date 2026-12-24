@@ -1,0 +1,1 @@
+- **Deleting a meeting or a recording is read back too.** `DELETE /meetings/{id}` and `DELETE /recordings/{id}` answer `502` while a file is still in the object store, and keep the entry, so the same call can be made again.

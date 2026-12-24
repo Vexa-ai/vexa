@@ -15,10 +15,14 @@ USER, OTHER = 7, 70   # 7 is also how "70" begins: a prefix without its slash wo
 
 class FlakyStorage(InMemoryStorage):
     fail_on = None
+    #: A delete of such a key is answered as done and the object stays.
+    keeps = None
 
     async def delete(self, key):
         if self.fail_on and self.fail_on in key:
             raise RuntimeError("object store is down")
+        if self.keeps and self.keeps in key:
+            return
         await super().delete(key)
 
 
@@ -55,8 +59,9 @@ def _of(storage, user, meetings=()):
 
 def test_every_file_and_transcript_goes_and_another_persons_stay(world):
     client, store, storage = world
-    _add(store, storage, 41)
-    _add(store, storage, 42, status="failed")
+    who = {"retained_context": {"participants": [{"display_name": "Alice Example"}], "speaker_events": []}}
+    _add(store, storage, 41, **who)
+    _add(store, storage, 42, status="failed", bot_logs=["observing Alice Example"], **who)
     _add(store, storage, 43, status="scheduled")
     _add(store, storage, 44, room_principal={"principal": "ws:team", "principal_workspace": "team"})
     _add(store, storage, 50, user=OTHER)
@@ -68,6 +73,7 @@ def test_every_file_and_transcript_goes_and_another_persons_stay(world):
     assert (r.status_code, r.json()) == (200, {"status": "erased", "meetings": 4})
     assert storage.blobs == theirs
     assert all(not store._meetings[m]["segments"] and "recordings" not in store._meetings[m]["data"] for m in (41, 42, 44))
+    assert "Alice Example" not in str([store._meetings[m] for m in (41, 42)])
     assert 43 not in store._meetings
     assert store._meetings[50]["segments"]["s1"]["text"] == "said aloud"
 
@@ -77,7 +83,7 @@ def test_a_storage_failure_confirms_nothing_and_a_retry_finishes_what_is_left(wo
     for m in (41, 42, 43):
         _add(store, storage, m)
     storage.fail_on = "sess-42/audio/master.wav"
-    assert _erase(client).status_code == 500
+    assert _erase(client).status_code == 502
     assert not _of(storage, USER, [41]) or "sess-41" not in " ".join(storage.blobs)
     half = store._meetings[42]
     assert half["data"]["recordings"] and half["segments"], "what names the files left is still there"
@@ -87,6 +93,70 @@ def test_a_storage_failure_confirms_nothing_and_a_retry_finishes_what_is_left(wo
     assert _erase(client).json() == {"status": "erased", "meetings": 3}
     assert storage.blobs == {}
     assert _erase(client).status_code == 200, "asking again once done is no error"
+
+
+@pytest.mark.parametrize("kept", [
+    "recordings/7/420/sess-42/audio/000000.wav", "signal/7/42/", "previous-transcripts/7/42/", "join-evidence/42/",
+    "recordings/7/999/"])
+def test_a_file_the_store_still_lists_is_never_answered_as_erased(world, capsys, kept):
+    client, store, storage = world
+    _add(store, storage, 42)
+    storage.blobs[f"recordings/{USER}/999/sess-lost/audio/000000.wav"] = b"named by no row"
+    storage.keeps = kept
+    r = _erase(client)
+    assert r.status_code == 502 and kept not in r.text
+    log = capsys.readouterr().out
+    assert "account_erase_failed" in log and "stored_files_left" in log and "sess-42" not in log
+    storage.keeps = None
+    assert _erase(client).json() == {"status": "erased", "meetings": 1}
+    assert storage.blobs == {}
+
+
+def test_a_file_a_recording_names_elsewhere_is_not_deleted_and_not_called_erased(world):
+    client, store, storage = world
+    _add(store, storage, 42)
+    foreign = "recordings/999/1/conn-xyz/audio/000000.wav"
+    storage.blobs[foreign] = b"theirs"
+    store._meetings[42]["data"]["recordings"][0]["media_files"].append({"type": "video", "storage_path": foreign})
+    assert _erase(client).status_code == 502
+    assert storage.blobs[foreign] == b"theirs" and store._meetings[42]["data"]["recordings"]
+    del storage.blobs[foreign]
+    assert _erase(client).status_code == 200, "a path that names nothing any more holds nobody up"
+
+
+def test_files_older_than_the_accounts_first_meeting_are_an_earlier_accounts_and_stay(world, capsys):
+    client, store, storage = world
+    _add(store, storage, 42)   # created 2026-06-20
+    earlier = [f"recordings/{USER}/1/sess-old/audio/master.wav", f"signal/{USER}/3/sess-old/tape",
+               f"previous-transcripts/{USER}/3/run.json"]
+    for key in earlier:
+        storage.blobs[key] = b"another person's"
+        storage.touch(key, 1_700_000_000.0)
+    mine = f"recordings/{USER}/999/sess-lost/audio/000000.wav"
+    storage.blobs[mine] = b"named by no row"
+    storage.touch(mine, 1_800_000_000.0)
+    assert _erase(client).status_code == 200
+    assert sorted(storage.blobs) == sorted(earlier)
+    assert '"earlier_objects_kept":3' in capsys.readouterr().out.replace(" ", "")
+
+
+def test_an_account_that_never_had_a_meeting_sweeps_nothing(world):
+    client, _, storage = world
+    storage.blobs[f"recordings/{USER}/1/sess-old/audio/master.wav"] = b"another person's"
+    assert _erase(client).json() == {"status": "erased", "meetings": 0}
+    assert len(storage.blobs) == 1
+
+
+def test_deleting_one_meeting_is_read_back_too(world):
+    client, store, storage = world
+    _add(store, storage, 41)
+    storage.keeps = "signal/"
+    r = client.delete("/meetings/41", headers={"x-user-id": str(USER)})
+    assert r.status_code == 502 and "still there" in r.json()["detail"]
+    assert store._meetings[41]["segments"], "the meeting stays, so the delete can be asked for again"
+    storage.keeps = None
+    assert client.delete("/meetings/41", headers={"x-user-id": str(USER)}).status_code == 204
+    assert storage.blobs == {}
 
 
 def test_a_repeated_call_goes_on_where_the_last_one_stopped(world, monkeypatch):
@@ -107,7 +177,7 @@ def test_a_repeated_call_goes_on_where_the_last_one_stopped(world, monkeypatch):
     monkeypatch.setattr(store, "finalize_completed_artifact_deletion", count_finalize)
     monkeypatch.setattr(storage, "list", count_list)
     storage.fail_on = "sess-110/audio/master.wav"
-    assert _erase(client).status_code == 500
+    assert _erase(client).status_code == 502
     assert finalized == list(range(100, 110))
 
     storage.fail_on = None
@@ -117,7 +187,8 @@ def test_a_repeated_call_goes_on_where_the_last_one_stopped(world, monkeypatch):
 
     listed.clear()
     assert _erase(client).status_code == 200
-    assert len(finalized) == 20 and listed == [f"recordings/{USER}/", f"signal/{USER}/", f"previous-transcripts/{USER}/"]
+    assert len(finalized) == 20
+    assert set(listed) == {f"recordings/{USER}/", f"signal/{USER}/", f"previous-transcripts/{USER}/"}
 
 
 def test_a_meeting_the_person_deleted_before_is_walked_once_too(world):

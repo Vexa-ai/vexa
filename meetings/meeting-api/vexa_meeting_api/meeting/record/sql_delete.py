@@ -5,7 +5,7 @@ from typing import Optional
 
 from vexa_meeting_api.meeting.sharing.sql import deletable, owned_by
 from vexa_meeting_api.outputs.transcripts.ports import (
-    ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, deletion_stamp,
+    ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, ERASED_FIELDS, deletion_stamp,
 )
 
 
@@ -13,17 +13,21 @@ class SqlMeetingDeletion:
     """The deletion part of the store. Uses the session factory of the class it is mixed into."""
 
     async def account_meetings(self, user_id):
+        from datetime import timezone
+
         from sqlalchemy import select
 
         from vexa_meeting_api.outputs.transcripts.models import Meeting
 
         async with self._session_factory() as db:
             rows = (await db.execute(
-                select(Meeting.id, Meeting.status, Meeting.platform, Meeting.platform_specific_id,
+                select(Meeting.id, Meeting.status, Meeting.platform, Meeting.platform_specific_id, Meeting.created_at,
                        Meeting.data.has_key(ACCOUNT_ERASED_FIELD).label("erased"))
                 .where(Meeting.user_id == user_id).order_by(Meeting.id))).all()
         return [{"id": r.id, "status": r.status, "platform": r.platform,
-                 "native_meeting_id": r.platform_specific_id, "erased": bool(r.erased)} for r in rows]
+                 "native_meeting_id": r.platform_specific_id, "erased": bool(r.erased),
+                 "created_at": r.created_at.replace(tzinfo=timezone.utc).timestamp() if r.created_at else None}
+                for r in rows]
 
     async def mark_account_erased(self, user_id, meeting_id) -> None:
         from datetime import datetime, timezone
@@ -164,8 +168,7 @@ class SqlMeetingDeletion:
                 return False
             await db.execute(delete(Transcription).where(Transcription.meeting_id == meeting_id))
             data = dict(meeting.data) if isinstance(meeting.data, dict) else {}
-            for key in ("recordings", "processed", "notes", "share_grants", "transcript_viewers", "transcription_run",
-                        "retained_context", "participants"):
+            for key in ERASED_FIELDS:
                 data.pop(key, None)
             data[ARTIFACT_DELETION_FIELD] = deletion_stamp(
                 "completed", at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"))

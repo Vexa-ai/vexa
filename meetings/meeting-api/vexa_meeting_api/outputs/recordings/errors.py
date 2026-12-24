@@ -14,6 +14,15 @@ class MeetingErased(Exception):
     its transcript and recordings are deleted or being deleted."""
 
 
+class ObjectsLeft(Exception):
+    """A delete was carried out and the store still lists objects it was for. The message counts them and
+    names none: a key holds the account's number and the session."""
+
+    def __init__(self, count: int) -> None:
+        super().__init__(f"{count} stored file(s) are still there after the delete; ask again to delete the rest")
+        self.count = count
+
+
 class MediaMetadataFault(RuntimeError):
     """A WebM master could not be made seekable.
 

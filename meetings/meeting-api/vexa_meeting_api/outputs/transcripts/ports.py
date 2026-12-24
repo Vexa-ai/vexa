@@ -42,6 +42,12 @@ _DELETION_BACKUP_RESIDUALS = "expire_under_deployment_retention_policy"
 DELETE_WHEN_ENDED_FIELD = "delete_when_ended"
 
 
+#: The ``meeting.data`` keys that go with a deleted meeting: what was recorded, said and derived, who may read
+#: it, and who was there. ``bot_logs`` and ``speaker_events`` name the people in the room too.
+ERASED_FIELDS = ("recordings", "processed", "notes", "share_grants", "transcript_viewers", "transcription_run",
+                 "retained_context", "participants", "bot_logs", "speaker_events")
+
+
 def deletion_stamp(state: str, *, at: str, prior: "Optional[dict]" = None) -> dict:
     """The ``ArtifactDeletion`` value for ``state`` (``pending`` while the delete runs, ``completed``
     once it is done), at time ``at`` (ISO-8601, Z). A pending stamp keeps the first request time."""
@@ -555,9 +561,9 @@ class TranscriptStore(Protocol):
         ...
 
     async def account_meetings(self, user_id: int) -> list[dict]:
-        """``{id, status, platform, native_meeting_id, erased}`` of EVERY meeting keyed to this account, a
+        """``{id, status, platform, native_meeting_id, erased, created_at}`` of EVERY meeting keyed to this account, a
         room's included: what deleting the account erases. ``erased``: ``mark_account_erased`` was called
-        for it. The three deletion methods below reach the same rows
+        for it. ``created_at``: epoch seconds. The three deletion methods below reach the same rows
         with ``account=True``; without it they stay owner-scoped."""
         ...
 

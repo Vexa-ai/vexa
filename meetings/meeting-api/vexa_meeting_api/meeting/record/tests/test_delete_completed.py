@@ -48,6 +48,7 @@ def _fixture(*, status: str = "completed", storage_cls=InMemoryStorage):
             "share_grants": [{"id": "share"}],
             "transcript_viewers": [OTHER],
             "retained_context": {"participants": [{"display_name": "Alice Example"}], "speaker_events": []},
+            "bot_logs": ["observing Alice Example"],
         },
         segments=[{
             "segment_id": "s1", "start": 0, "end": 1,
