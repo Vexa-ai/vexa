@@ -25,7 +25,7 @@ import { createBotRecordingSink } from '../recording/chunk-sink.js';
 import { startVideoRecording, stopBoth, wantsVideoCapture, type VideoRecording } from '../recording/video-recording.js';
 import { createRefusalGate, type RefusalGate } from '../refusal/gate.js';
 import { recordingUntilRefused } from '../refusal/after-refusal.js';
-import { createParticipantAudio, type ParticipantAudio } from '../participant-audio/index.js';
+import { createParticipantAudio, type MeetingChatAccess, type ParticipantAudio } from '../participant-audio/index.js';
 import { chooseWhatToRun } from './hot-choice.js';
 import { pagelessControllers } from './meeting-backend.js';
 import { wireMeetingChat, type MeetingChat } from './meeting-chat.js';
@@ -134,7 +134,7 @@ export async function wireBrowserMeeting(inv: Invocation, env: NodeJS.ProcessEnv
  * page. Started at launch they would attach to a blank page that the navigation then destroys. A part that fails to
  * start is logged and the bot stays in the meeting (#593).
  */
-function livePipelineFor(
+export function livePipelineFor(
   inv: Invocation,
   page: BrowserSession['page'],
   engine: BotPipeline,
@@ -146,6 +146,8 @@ function livePipelineFor(
   onParticipantAudio: (feed: ParticipantAudio | undefined) => void,
   codecs: Array<CodecSeen | undefined>,
   seat?: TeamsSeat,
+  /** Makes the live sound feed; its tests give one that dials no address. */
+  feedFor: (inv: Invocation, gate: RefusalGate, chat: MeetingChatAccess) => ParticipantAudio | undefined = createParticipantAudio,
 ): Pipeline {
   let feed: ParticipantAudio | undefined;
   const attachCapture = (on: BrowserSession['page']): Promise<() => Promise<void>> => {
@@ -159,7 +161,7 @@ function livePipelineFor(
     // The chat notice goes out once capture, and so the chat reader, is up. When the meeting has to be told first, the
     // gate lets nothing through until then, and the recording below waits for it.
     startCapture: async () => {
-      feed = createParticipantAudio(inv, gate, {
+      feed = feedFor(inv, gate, {
         isRead: () => isChatRead(page, inv),
         postNotice: async () => { const posted = await sender.send(inv.chatNotice!.trim()); return posted.sent && !posted.unseen; },
       });
