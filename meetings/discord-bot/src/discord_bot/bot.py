@@ -131,21 +131,28 @@ async def run(env: Optional[dict[str, str]] = None) -> int:
         _log(f"FATAL {e}")
         return 1
 
+    lifecycle = LifecycleSink(inv.get("meetingApiCallbackUrl") or "", token=inv.get("token"), post=_http_post, log=_log)
+
+    async def refuse(fault: str, *, reason: str, completion_reason: str) -> int:
+        """Log the fault for the operator; report a reason the meeting's owner can read."""
+        _log(f"FATAL {fault}")
+        await lifecycle.emit(failed_event(inv.get("connectionId") or "", failure_stage="requested",
+                                          completion_reason=completion_reason, reason=reason))
+        return 1
+
     discord_token = env.get("DISCORD_TOKEN")
     if not discord_token:
-        _log("FATAL DISCORD_TOKEN is not set (forwarded by the discord-bot runtime profile)")
-        return 1
+        return await refuse("DISCORD_TOKEN is not set (forwarded by the discord-bot runtime profile)",
+                            reason="this deployment has no Discord bot token", completion_reason="join_failure")
     native_meeting_id = inv.get("nativeMeetingId")
     if not native_meeting_id:
-        _log("FATAL invocation.v1: nativeMeetingId is required (the Discord voice channel id)")
-        return 1
+        return await refuse("invocation.v1: nativeMeetingId is required (the Discord voice channel id)",
+                            reason="the meeting names no Discord voice channel", completion_reason="validation_error")
 
     redis_client = _redis_client(inv["redisUrl"])
     meeting_id = inv.get("meeting_id") or native_meeting_id or inv.get("connectionId") or "session"
     transcript = TranscriptSink(redis_client, meeting_id, native_meeting_id=native_meeting_id,
                                 token=inv.get("token"))
-
-    lifecycle = LifecycleSink(inv.get("meetingApiCallbackUrl") or "", token=inv.get("token"), post=_http_post, log=_log)
 
     transcription_url = inv.get("transcriptionServiceUrl") if inv.get("transcribeEnabled", True) else None
     stt_client = httpx.AsyncClient()

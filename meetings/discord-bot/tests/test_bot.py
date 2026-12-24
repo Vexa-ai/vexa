@@ -535,3 +535,40 @@ async def test_an_utterance_answered_after_the_stop_budget_never_follows_complet
         )
     await asyncio.sleep(0.4)
     assert order == ["completed"]
+
+
+# ---- run(): a setting the bot cannot start without is reported -------------------------------
+
+
+@pytest.mark.parametrize("missing", ["DISCORD_TOKEN", "nativeMeetingId"])
+async def test_a_missing_start_setting_is_reported_as_failed(monkeypatch, missing):
+    import json
+
+    import discord_bot.bot as bot_mod
+
+    posted = []
+
+    async def post(url, headers, body):
+        posted.append(json.loads(body))
+        return True, 200
+
+    monkeypatch.setattr(bot_mod, "_http_post", post)
+    config = {
+        "platform": "discord", "meetingUrl": "https://discord.com/channels/1/2", "botName": "Vexa",
+        "nativeMeetingId": "2", "redisUrl": "redis://redis:6379", "connectionId": "c-1",
+        "meetingApiCallbackUrl": "http://meeting-api:8080/runtime/callback",
+    }
+    env = {"DISCORD_TOKEN": "x"}
+    if missing == "DISCORD_TOKEN":
+        env = {}
+    else:
+        del config["nativeMeetingId"]
+    env["VEXA_BOT_CONFIG"] = json.dumps(config)
+
+    assert await bot_mod.run(env) == 1
+    # A deployment without its token is our fault, not the request's; the reason is read by the meeting's owner.
+    expected = {"DISCORD_TOKEN": ("join_failure", "this deployment has no Discord bot token"),
+                "nativeMeetingId": ("validation_error", "the meeting names no Discord voice channel")}[missing]
+    assert [(e["status"], e["failure_stage"], e["completion_reason"], e["reason"]) for e in posted] == [
+        ("failed", "requested", *expected)]
+    conforms_lifecycle_event(posted[0])
