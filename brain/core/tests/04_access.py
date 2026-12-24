@@ -186,7 +186,7 @@ app.execute("RESET row_security")
 r = w.act(O, "CREATE TEMP TABLE closure (node uuid, kind smallint, anc uuid, paths bigint); INSERT INTO closure VALUES ('%s', 1, '%s', 1); SELECT 1 / (core_may_see('%s')::int)" % (O, cast["dept_eng"], cast["dept_page_0_0"]))
 C.add("function: a temporary table named closure does not fool the check (every table is named with its schema, the search path is pinned)", "division by zero" in r, r)
 app.execute("DROP TABLE IF EXISTS pg_temp.closure")
-# changing the caller mid-transaction is the application's power, not a hole in the database: stated, as A9 finding 5
+# changing the caller mid-transaction is the application's power, not a hole in the database: stated here
 with app.transaction():
     app.execute("SELECT set_config('core.caller', %s, true)", (O,)); a = app.execute(shapes.SEE, (X,)).fetchall()
     app.execute("SELECT set_config('core.caller', %s, true)", (cast["member_10"],)); b = app.execute(shapes.SEE, (X,)).fetchall()

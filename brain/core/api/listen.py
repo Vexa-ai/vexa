@@ -45,7 +45,7 @@ kept in search_queue for /readyz (no query of its own). A backlog drains at abou
 fails is said in last_error and tried again after DRAIN_BACK_S; the tick goes on (readiness and wakes do not wait on it). Each call
 also marks the drain live in the database; with no call for 30 s the writers write the index themselves again (88: code before 98).
 
-Off the pooler (pool-leader B, 14 Dec 2026, run/brain-api-pool-1214.md cause 3): the leader lock is a SESSION lock, so it is only one
+Off the pooler (on purpose): the leader lock is a SESSION lock, so it is only one
 process's while this connection is a session of its own. Through PgBouncer in transaction mode it is not: the lock stays on one server
 connection that the pooler lends to every client, any pod whose query runs there reads "true", and several pods lead at once. So the
 listener opens its session on BRAIN_LISTEN_DSN when it is set (the chart sets it to the direct core_app DSN when brain-api goes through the

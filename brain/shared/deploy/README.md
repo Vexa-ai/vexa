@@ -195,7 +195,7 @@ Build alone: `docker build -f shared/deploy/Dockerfile --build-arg BRAIN_BUILD=<
 
 The broker no longer carries a provider catalog: a person's grant is made, refreshed and named only from the running Connection
 whose `credential.provider` is the row's store name, by its `credential.oauth2` block, held to its client's allow-list in
-`deploy/oauth-clients.v1.json` (G45, 7 Dec 2026: OAuth as data a package declares, per client rather than a pin per Connection).
+`deploy/oauth-clients.v1.json` (OAuth as data a package declares, per client rather than a pin per Connection).
 
 Env the broker must get (the chart does not render these yet; `broker.calendarClient` is what it renders today):
 
@@ -206,7 +206,7 @@ Env the broker must get (the chart does not render these yet; `broker.calendarCl
 | `VEXA_OAUTH_CLIENT_GOOGLE_ID` | the client id of the pair that made today's stored grants: the `broker.calendarClient` Secret's `client_id` when that is set, else `googleSignin.clientId`. Another client cannot refresh them. |
 | `VEXA_OAUTH_CLIENT_GOOGLE_SECRET_FILE` | a file holding that pair's secret (the same Secret key, mounted as a file, never env). |
 
-Another client (G45 slice c: `microsoft`, Microsoft Graph for Outlook mail and calendar) needs no code: its pair as
+Another client (`microsoft`, Microsoft Graph for Outlook mail and calendar) needs no code: its pair as
 `VEXA_OAUTH_CLIENT_MICROSOFT_ID` and `VEXA_OAUTH_CLIENT_MICROSOFT_SECRET_FILE`, its entry in `deploy/oauth-clients.v1.json` (the
 `common`, `organizations` or `consumers` endpoints of login.microsoftonline.com; `unechoed`: those of `offline_access`, `openid`,
 `profile`, `email` it lists, each within its `scopes`), an entry under `connections` for each Connection name (its scopes and paths), and a host pin in

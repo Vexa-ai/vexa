@@ -75,7 +75,7 @@ def test_every_agent_route_needs_the_signature(signed, method, path, body):
 
 def test_the_human_role_does_not_carry_a_gateway_signature(signed):
     """The terminal resolves the human role's person from the sign-in cookie. (The git role, also
-    bound to the gateway's signature, was deleted with its route on R21.)"""
+    bound to the gateway's signature, was deleted with its route.)"""
     assert signed("human", "GET", "/api/connections", actor="u1").status_code == 200
 
 

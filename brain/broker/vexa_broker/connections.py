@@ -68,7 +68,7 @@ OAUTH2_POINTS = ("authorize", "token")   # broker.v1 `oauth2`: its two https end
 OAUTH2_KEYS = {"client", "scopes", "params", "account", *OAUTH2_POINTS}   # params alone may be left out
 #: where each endpoint sits in a client's allow-list (oauth_clients.v1 names the exchange endpoint `exchange`)
 PIN_POINT = dict(zip(OAUTH2_POINTS, ("authorize", "exchange"), strict=False))
-#: broker.v1's own allow-list per client (G45; the same as broker.schema.json#/$defs/oauth2's allOf): the endpoints a Connection
+#: broker.v1's own allow-list per client (the same as broker.schema.json#/$defs/oauth2's allOf): the endpoints a Connection
 #: may name for that client and the scopes it may ask for, enumerated (an allow-list, never a deny-list: a scope not named here is
 #: refused, so gmail.modify, gmail.settings.*, gmail.insert, chat.*, MailboxSettings.*, Chat.* and *.Shared never run). A
 #: deployment's oauth_clients.v1 file narrows this further (its endpoints and scopes are subsets of these); it can never widen it.

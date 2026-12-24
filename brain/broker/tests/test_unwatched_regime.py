@@ -4,7 +4,7 @@ A worker dispatched without a person (a delegated identity whose regime is not `
 connections and grants, and revoke, and nothing else: no setup, no grant, no hook. agent-api refuses
 the same verbs; the broker checks the gateway's signed identity itself, so the rule holds without
 it. (The read, draft, call, prepare, request and preferences verbs these tests once covered were
-deleted with their routes on R21.)
+deleted with their routes.)
 """
 import pytest
 

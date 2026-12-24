@@ -58,7 +58,7 @@
        at boot (a bad pin file or half a pair refuses the boot), so a bad value stops the render instead */ -}}
 {{- /* chart 0.2.23 · oauth_pins.v1 is retired. The broker reads oauth_clients.v1 (per client its endpoints, scope ceiling, params,
        and per Connection name its scopes and paths); an image from then on refuses to boot with the pins env and no clients file */ -}}
-{{- if or .Values.broker.oauthPins .Values.broker.oauthPinsJson }}{{ fail "broker.oauthPins / broker.oauthPinsJson: retired in chart 0.2.23 (G45); set broker.oauthClientsJson, the oauth_clients.v1 document" }}{{ end }}
+{{- if or .Values.broker.oauthPins .Values.broker.oauthPinsJson }}{{ fail "broker.oauthPins / broker.oauthPinsJson: retired in chart 0.2.23; set broker.oauthClientsJson, the oauth_clients.v1 document" }}{{ end }}
 {{- $pins := dict }}
 {{- with .Values.broker.connectionPinsJson }}{{ $pins = fromJson . }}
 {{- if or (hasKey $pins "Error") (ne (toString $pins.contract) "connection_pins.v1") (not (kindIs "map" $pins.connections)) }}{{ fail "broker.connectionPinsJson: the connection_pins.v1 document (contract: connection_pins.v1, connections: {...})" }}{{ end }}{{ end }}
@@ -205,7 +205,7 @@ spec:
         - {name: VEXA_CONNECTIONS_PINS_FILE, value: /connection-pins/connection_pins.v1.json}
         {{- end }}
         {{- if $op }}
-        # the OAuth engine (chart 0.2.23, G45): the per-client allow-list a Connection's credential.oauth2 is held to
+        # the OAuth engine (chart 0.2.23): the per-client allow-list a Connection's credential.oauth2 is held to
         - {name: VEXA_OAUTH_CLIENTS_FILE, value: /oauth-allow/oauth-clients.v1.json}
         {{- end }}
         {{- range $n, $c := $oc }}

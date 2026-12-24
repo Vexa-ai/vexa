@@ -55,7 +55,7 @@ def test_every_key_settings_reads_is_declared():
     ({"VEXA_OAUTH_CLIENTS_FILE": "/nonexistent/oauth-clients.v1.json"}, "VEXA_OAUTH_CLIENTS_FILE must name an oauth_clients.v1 file"),
     ({"VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE": None}, "VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE"),
     ({"VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE": "/nonexistent/identity.pem"}, "VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE"),
-    # R21: the route list is required; no default mounts anything (the old default was every route)
+    # the route list is required; no default mounts anything (the old default was every route)
     ({"VEXA_CONNECTIONS_ROUTES": None}, "VEXA_CONNECTIONS_ROUTES"),
     ({"VEXA_CONNECTIONS_ROUTES": "all"}, "VEXA_CONNECTIONS_ROUTES"),
     # the screen's policy file: missing, or not fastapi-guard's config

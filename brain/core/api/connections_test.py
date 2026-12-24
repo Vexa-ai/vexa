@@ -386,7 +386,7 @@ FakeServer.settings = classmethod(lambda cls: {})
 C.add("answer(): nothing declared -> 404", door("GET", "/api/connections/docs/connect", dict(NAV, Cookie=COOKIE)).status == 404 and len(SEEN2) == n)
 stub.shutdown()
 cfg = conf()
-# ---- 2d. the binding read (binding.py, from live-core-1126): a service user's record about the person ---------------------
+# ---- 2d. the binding read (binding.py): a service user's record about the person ---------------------
 SV = "vexa"     # a service name, as the settings will name it: the core's code names none
 import uuid as _uuid
 import binding
@@ -1111,7 +1111,7 @@ try:
     C.add("meetings link as an iframe: 403", req("GET", MEET, {**CK, **NAV, "Sec-Fetch-Dest": "iframe"})[0] == 403)
     st, j, hs = req("GET", MEET, {k: v for k, v in {**CK, **NAV}.items() if k != "Sec-Fetch-User"})
     C.add("meetings link same-origin without a user press: the press page, no hook", st == 200 and "href='%s'" % MEET in str(j), st)
-    if os.environ.get("BROKER_HOOKS"):            # a broker with routes_hooks (credential-broker brain/broker-hooks-1123)
+    if os.environ.get("BROKER_HOOKS"):            # a broker with routes_hooks (credential-broker)
         st, j, hs = req("GET", MEET, dict(CK, **NAV))
         import re as _re
         m1 = _re.search(r"/hooks/(hk_[0-9a-f]{32})</code>", str(j)); s1 = _re.search(r"<code>([0-9a-f]{64})</code>", str(j))

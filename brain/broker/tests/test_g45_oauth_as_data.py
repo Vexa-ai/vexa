@@ -1,4 +1,4 @@
-"""G45: a package declares a person's OAuth account as data, `credential.oauth2`, for any client in broker.v1's allow-list;
+"""A package declares a person's OAuth account as data, `credential.oauth2`, for any client in broker.v1's allow-list;
 the broker holds it to that client's allow-list on this deployment (oauth_clients.v1) instead of a pin per Connection.
 
 Google Calendar and Gmail run on the same Google client, each with its own scopes; the live google-calendar node (as the
