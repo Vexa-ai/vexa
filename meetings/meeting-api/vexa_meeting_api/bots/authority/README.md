@@ -36,10 +36,11 @@ or customers; with no authority configured every session is allowed.
 another request, or any other status that is not 2xx) stops it as before. A meeting whose requests
 always end in a 5xx keeps its bot, its minutes unsettled, for as long as that lasts.
 
-The limit of `"continue"`: when the authority answers later than `timeout_ms` for more than about
-`response_max_age_seconds` (30 by default), or its answer is lost, it has decided the minute and stored the
-decision. Asked again with the same `request_id`, it returns that decision with its first `decided_at`, which is
-then too old. That is a stale answer, so the bot may still be stopped once the authority recovers.
+An authority that answers later than `timeout_ms`, or whose answer is lost, has decided the minute and stored
+the decision. Asked again with the same `request_id`, it returns that decision with its first `decided_at`. A
+decision on a minute is therefore in time from the start of that minute on, however late it arrives; one from
+before its minute, or from the future, is stale. The tolerance is `response_max_age_seconds` (30 by default). An
+admission or a probe is decided now: its answer is stale once it is older than that.
 
 While it is unreachable, in `enforce` and `observe` mode, no decision is recorded,
 `last_boundary_at` stays put, the minute is booked in `data.service_authority.debt_boundaries` (`record_service_authority_debt`),
