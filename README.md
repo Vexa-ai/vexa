@@ -316,6 +316,9 @@ How many abilities each area has. The full list, with settings and guides, is on
 
 <!-- capabilities:end -->
 
+**Brain** (experimental) keeps what a group knows, its meetings included, as records, and decides in the
+database who may see each one. What it is and how to install it: [`brain/README.md`](brain/README.md).
+
 ---
 
 ## 🤝 Community & contributing

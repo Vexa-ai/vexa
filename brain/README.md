@@ -23,6 +23,16 @@ The image is `shared/deploy/Dockerfile` and the chart `shared/deploy/helm/charts
 says what an install provides: a Postgres server, its two logins, the public key that callers' tokens are checked with, and the
 panel's address. Then install the example packages as [`packages/README.md`](packages/README.md) shows.
 
+No image of the brain is published yet. Build the two you need here, in `brain/`, and push them to a registry your cluster can
+pull from; the chart takes the broker's by the digest it has there (`broker.image.digest`):
+
+    docker build -f shared/deploy/Dockerfile --build-arg BRAIN_BUILD=<label> -t brain:<label> .
+    docker build -t brain-broker:<label> broker
+
+Sign-in is off by default. To turn it on (`googleSignin.enabled`), the chart needs an https address (`api.panelOrigin`) and a Google
+OAuth client with the redirect address `<api.panelOrigin>/api/auth/callback/google`, also when you add other
+[providers](shared/deploy/signin/README.md). The broker needs sign-in on.
+
 ## Check a change
 
     shared/checks/check
