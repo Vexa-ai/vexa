@@ -26,14 +26,6 @@ from vexa_meeting_api.bots.lifecycle.occurrence import (
     may_dispatch_again,
 )
 from vexa_meeting_api.bots.lifecycle.provenance import LIFECYCLE_CONTRACT_VERSION
-from vexa_meeting_api.bots.lifecycle.retry import (
-    JoinRetryController,
-    RetryClass,
-    RetryOutcome,
-    RetryPolicy,
-    classify_retry,
-    is_transient,
-)
 from vexa_meeting_api.bots.lifecycle.stop.user_stop import (
     classify_user_stop,
     leave_command_channel,
@@ -60,16 +52,10 @@ __all__ = [
     "attribute_join_failure",
     "build_join_evidence",
     "classify_join_failure",
-    "JoinRetryController",
-    "RetryClass",
-    "RetryOutcome",
-    "RetryPolicy",
     "build_status_change_envelope",
     "build_typed_envelope",
     "typed_event_type",
-    "classify_retry",
     "classify_user_stop",
-    "is_transient",
     "leave_command_channel",
     "leave_command_payload",
     "request_stop",

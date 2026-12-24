@@ -1,4 +1,4 @@
-"""The waiting row of two events on one link over the REAL SQL (collector/adapters.py): marked in the
+"""The waiting row of two events on one link over the REAL SQL (outputs/transcripts/sql.py): marked in the
 INSERT and in a patch, unmarked with the link. Opt-in: MEETING_API_TEST_DATABASE_URL."""
 from __future__ import annotations
 

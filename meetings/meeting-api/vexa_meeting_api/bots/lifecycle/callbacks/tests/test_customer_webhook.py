@@ -1,7 +1,7 @@
 """Per-user webhook wiring — config rides on meeting.data; the lifecycle callback delivers.
 
 The principled 0.12 path (vs main's monolith users-table read): identity owns the config; the gateway
-forwards it; bot_spawn persists it into meeting.data; the lifecycle callback delivers the sealed
+forwards it; bots/spawn persists it into meeting.data; the lifecycle callback delivers the sealed
 ``meeting.status_change`` envelope via the injected WebhookSink — meeting-api never reads the users table.
 """
 from __future__ import annotations
@@ -32,7 +32,7 @@ class _CaptureSink:
         return DeliveryResult(status="delivered", status_code=200)
 
 
-# ── config storage (bot_spawn → meeting.data) ────────────────────────────────────────────────────
+# ── config storage (bots/spawn → meeting.data) ────────────────────────────────────────────────────
 
 def test_request_bot_stores_webhook_in_meeting_data():
     repo, rt = InMemoryMeetingRepo(), FakeRuntimeClient()

@@ -10,7 +10,7 @@ written down in between — so it is asserted here rather than remembered.
 
 The vocabulary MIRRORS ``vexa_mcp.identity`` (the input-side gate lives there, against the MCP
 tool schemas). The two services have separate dependency trees and cannot import each other, so
-this is a deliberate mirror in the same style as the ``sessions/models.py`` ↔ admin-api schema
+this is a deliberate mirror in the same style as the ``meeting/tables/models.py`` ↔ admin-api schema
 mirror. If you change one, change both — and the constants below are tiny precisely so that stays
 cheap.
 """

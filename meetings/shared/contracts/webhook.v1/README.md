@@ -66,7 +66,8 @@ this shape.
 - `retained_context`, the names and speaking times of everybody in the meeting. They stay where the owner can erase them.
 - Any other top-level key named like a credential (`…_token`, `…_secret`, `…_password`, `…_api_key`, …), in capital or small
   letters. `metadata` is the caller's and is not searched.
-- The service's own bookkeeping, such as container names and dispatch state.
+- The service's own bookkeeping, such as container names, dispatch state and `meet_respawn` (the pods a Google Meet bot
+  was tried on). This holds for the operator's system targets as well.
 
 `golden/MeetingData.calendar-meeting.json` is an example; the producer's tests send it with every withheld key added
 and expect it back unchanged.

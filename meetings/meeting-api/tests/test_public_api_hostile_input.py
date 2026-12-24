@@ -2,7 +2,7 @@
 
 The public api.v1 surface (sealed: ``meetings/shared/contracts/api.v1/api.schema.json``, "Vexa API
 Gateway" 1.5.0) is served by the gateway and proxied verbatim to meeting-api. These tests drive
-the SHIPPED meeting-api handlers (via ``meeting_api.create_app(...)`` over the in-memory fakes,
+the SHIPPED meeting-api handlers (via ``create_app(...)`` over the in-memory fakes,
 TestClient, fully offline) and hammer them with bad / hostile input to assert:
 
   * validation errors → 422 with a sensible shape (never 500),
@@ -492,7 +492,7 @@ def test_delete_unknown_bot_is_404():
 
 def test_get_meeting_after_post_reflects_it():
     """GET /meetings reflects a just-POSTed bot (read-after-write through the shared repo? — NO: the
-    collector reads its OWN transcript_store, not the bot_spawn repo). This documents that GET
+    collector reads its OWN transcript_store, not the repo of bots/spawn). This documents that GET
     /meetings and POST /bots are backed by SEPARATE stores in the fake wiring, so a POSTed bot is
     NOT visible via GET /meetings here. In prod both hit the same Postgres; the fakes are isolated."""
     repo = InMemoryMeetingRepo()

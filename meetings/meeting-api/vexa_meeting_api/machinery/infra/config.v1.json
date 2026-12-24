@@ -174,7 +174,7 @@
    "class": "defaulted",
    "type": "integer",
    "default": "5",
-   "description": "SQLAlchemy async-engine pool_size (persistent connections per pod) applied at every engine site via meeting_api.db.build_engine. Pure runtime override — reconcile with meetings/shared/deploy/db-budget.json (Σ replicas × (pool_size + max_overflow) + reserved ≤ max_connections) on managed Postgres. #635.",
+   "description": "SQLAlchemy async-engine pool_size (persistent connections per pod) applied at every engine site via vexa_meeting_api.machinery.infra.db.build_engine. Pure runtime override — reconcile with meetings/shared/deploy/db-budget.json (Σ replicas × (pool_size + max_overflow) + reserved ≤ max_connections) on managed Postgres. #635.",
    "targets": []
   },
   {
@@ -194,7 +194,7 @@
     "y": "false"
    },
    "default": "off",
-   "description": "on: a spawn whose bot-context carries no bot_limits (identity too old, or unreachable) is refused with 503 instead of being counted against the caller's cap (bot_spawn/admission.py). Off keeps the caller's cap; admission itself is switched by admin-api's VEXA_BOT_ADMISSION_MODE, stated on the bot-context",
+   "description": "on: a spawn whose bot-context carries no bot_limits (identity too old, or unreachable) is refused with 503 instead of being counted against the caller's cap (bots/spawn/admission.py). Off keeps the caller's cap; admission itself is switched by admin-api's VEXA_BOT_ADMISSION_MODE, stated on the bot-context",
    "targets": []
   },
   {
@@ -228,7 +228,7 @@
    "class": "defaulted",
    "type": "address",
    "default": "http://runtime:8090",
-   "description": "the runtime kernel's runtime.v1 surface bot_spawn creates workloads on"
+   "description": "the runtime kernel's runtime.v1 surface bots.spawn creates workloads on"
   },
   {
    "key": "MEETING_API_URL",
@@ -301,7 +301,7 @@
    "key": "TRANSCRIPTION_MODEL",
    "class": "defaulted",
    "default": "(unset — the whisper client sends whisper-1)",
-   "description": "STT model id bot_spawn threads into the invocation (the OpenAI-compatible `model` form part), and the one the stt probe's audio asks for — required by backends that validate model ids (Groq, vLLM); ignored by the bundled meetings/transcription/deploy unit. Helm plumbing is a declared follow-up (meetings/shared/deploy/helm/README.md) — use extraEnv there for now",
+   "description": "STT model id bots.spawn threads into the invocation (the OpenAI-compatible `model` form part), and the one the stt probe's audio asks for — required by backends that validate model ids (Groq, vLLM); ignored by the bundled meetings/transcription/deploy unit. Helm plumbing is a declared follow-up (meetings/shared/deploy/helm/README.md) — use extraEnv there for now",
    "targets": [
     "compose",
     "lite"
@@ -563,6 +563,17 @@
    "default": "18000",
    "description": "MeetingToken lifetime — must outlive the bot's max active time (default 4h) or transcription dies mid-meeting",
    "targets": []
+  },
+  {
+   "key": "BOT_MAX_ACTIVE_MS",
+   "class": "defaulted",
+   "default": "14400000",
+   "description": "longest time a bot stays active in one meeting (ms), the same value the runtime gives every bot. A request's automatic_leave.max_bot_time is held to it: a longer one is accepted and shortened",
+   "targets": [
+    "compose",
+    "helm",
+    "lite"
+   ]
   },
   {
    "key": "VOICE_NOTE_MAX_DURATION_SEC",
@@ -843,7 +854,7 @@
    "key": "SCHEDULER_TICK_INTERVAL",
    "class": "defaulted",
    "default": "1",
-   "description": "tick interval (s) of the schedule.v1 job loop (drives join-retry re-spawns)",
+   "description": "read by nothing: the job loop it timed is gone. Still accepted, so a deployment that sets it starts",
    "targets": []
   },
   {
@@ -1148,7 +1159,7 @@
     "y": "false"
    },
    "default": "off",
-   "description": "on: planned meetings are bookings (bot_spawn/booking.py): the auto-join sweep marks each start time when first seen and each booked start, for the warm-up count and the no-show count. A booked bot is admitted like any other bot of its account. off: none of this runs",
+   "description": "on: planned meetings are bookings (bots/spawn/booking.py): the auto-join sweep marks each start time when first seen and each booked start, for the warm-up count and the no-show count. A booked bot is admitted like any other bot of its account. off: none of this runs",
    "targets": []
   },
   {
@@ -1174,7 +1185,7 @@
     "-1"
    ],
    "default": "900",
-   "description": "Seconds a bot request may wait in the admission queue before it fails (bot_spawn/admission_queue.py). The queue itself is switched by admin-api's VEXA_BOT_ADMISSION_QUEUE, stated on the bot-context",
+   "description": "Seconds a bot request may wait in the admission queue before it fails (bots/spawn/admission_queue.py). The queue itself is switched by admin-api's VEXA_BOT_ADMISSION_QUEUE, stated on the bot-context",
    "targets": []
   },
   {
@@ -1187,7 +1198,7 @@
     "-1"
    ],
    "default": "",
-   "description": "The most bot requests one account may have waiting in the admission queue; past it a start is refused with 429 as without the queue (bot_spawn/admission_queue.py). Unset: no limit",
+   "description": "The most bot requests one account may have waiting in the admission queue; past it a start is refused with 429 as without the queue (bots/spawn/admission_queue.py). Unset: no limit",
    "targets": []
   },
   {
@@ -1613,14 +1624,14 @@
    },
    "default": "(unset: a bot's workload spec carries no resourceClass)",
    "targets": [],
-   "description": "set to true: every bot's runtime.v1 WorkloadSpec names its platform as its resourceClass (bot_spawn/invocation.py build_workload_spec), so the runtime sizes it by platform where its RUNTIME_BOT_CPU_<PLATFORM>, RUNTIME_BOT_CPU_LIMIT_<PLATFORM> or RUNTIME_BOT_MEMORY_MB_<PLATFORM> is set. Turn it on only after the runtime knows the field: an older runtime refuses a spec that carries it."
+   "description": "set to true: every bot's runtime.v1 WorkloadSpec names its platform as its resourceClass (bots/spawn/invocation.py build_workload_spec), so the runtime sizes it by platform where its RUNTIME_BOT_CPU_<PLATFORM>, RUNTIME_BOT_CPU_LIMIT_<PLATFORM> or RUNTIME_BOT_MEMORY_MB_<PLATFORM> is set. Turn it on only after the runtime knows the field: an older runtime refuses a spec that carries it."
   },
   {
    "key": "VEXA_TEST_ROOM_USER_ID",
    "class": "defaulted",
    "default": "(unset: no bot is a test-room bot)",
    "targets": [],
-   "description": "the id of the one user whose bots are test-room bots: their runtime.v1 WorkloadSpec names test_room_<platform> as its resourceClass (bot_spawn/invocation.py resource_class), so the runtime sizes and places them by its test_room_* settings only. Independent of VEXA_BOT_RESOURCES_BY_PLATFORM, which decides every other bot's class. Set it only once the runtime knows resourceClass: an older runtime refuses a spec that carries it."
+   "description": "the id of the one user whose bots are test-room bots: their runtime.v1 WorkloadSpec names test_room_<platform> as its resourceClass (bots/spawn/invocation.py resource_class), so the runtime sizes and places them by its test_room_* settings only. Independent of VEXA_BOT_RESOURCES_BY_PLATFORM, which decides every other bot's class. Set it only once the runtime knows resourceClass: an older runtime refuses a spec that carries it."
   },
   {
    "key": "VEXA_SIGNED_IN_BOT_PROFILE",
@@ -1636,7 +1647,7 @@
    "targets": [
     "compose"
    ],
-   "description": "who may send a bot into a Discord voice channel (bot_spawn/shared_login.py): user ids, comma-separated, or * for everybody. The bot joins with the deployment's one Discord login (the runtime's DISCORD_TOKEN), so each of these people can bring it into any voice channel of any server that login was added to."
+   "description": "who may send a bot into a Discord voice channel (bots/spawn/shared_login.py): user ids, comma-separated, or * for everybody. The bot joins with the deployment's one Discord login (the runtime's DISCORD_TOKEN), so each of these people can bring it into any voice channel of any server that login was added to."
   },
   {
    "key": "NEXTCLOUD_TALK_USERS",
@@ -1645,7 +1656,7 @@
    "targets": [
     "compose"
    ],
-   "description": "who may send a bot into a Nextcloud Talk call (bot_spawn/shared_login.py): user ids, comma-separated, or * for everybody. The bot signs in as the deployment's one Nextcloud user (the runtime's NEXTCLOUD_BOT_USER), so each of these people can bring it into every room that user is a member of."
+   "description": "who may send a bot into a Nextcloud Talk call (bots/spawn/shared_login.py): user ids, comma-separated, or * for everybody. The bot signs in as the deployment's one Nextcloud user (the runtime's NEXTCLOUD_BOT_USER), so each of these people can bring it into every room that user is a member of."
   },
   {
    "key": "VEXA_BOT_ACCOUNTS_SESSION_TIMEOUT_S",
@@ -1830,7 +1841,7 @@
    "when_unconfigured": "POST /bots {\"platform\": \"vexa_call\"} answers 503 calls_not_deployed; every other platform is unaffected"
   },
   "stt": {
-   "description": "spawned bots can transcribe (the STT service bot_spawn threads into the invocation.v1 payload)",
+   "description": "spawned bots can transcribe (the STT service bots.spawn threads into the invocation.v1 payload)",
    "mode": "all",
    "when_unconfigured": "POST /bots with transcribe_enabled=true answers a typed 503 naming the unset key(s) — bots must opt out explicitly (transcribe_enabled=false / TRANSCRIBE_ENABLED=false) to spawn capture-only",
    "probe": {

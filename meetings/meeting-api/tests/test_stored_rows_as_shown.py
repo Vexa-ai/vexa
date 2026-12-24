@@ -19,7 +19,9 @@ from fastapi.testclient import TestClient
 from vexa_meeting_api import create_app
 from vexa_meeting_api.doors.outbound import stored_text as st
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
-from vexa_meeting_api.meeting.record.projection import OWNER_ONLY_KEYS, project_list_data, project_response_data
+from vexa_meeting_api.meeting.record.projection import (
+    OWNER_ONLY_KEYS, SENSITIVE_OMIT_KEYS, project_list_data, project_response_data,
+)
 from vexa_meeting_api.bots.lifecycle.stop.router import InMemoryCommandPublisher
 from vexa_meeting_api.outputs.recordings.fakes import InMemoryRecordingRepo
 from vexa_meeting_api.events.webhooks.envelope import clean_meeting_data
@@ -322,6 +324,9 @@ def test_each_key_is_masked_for_every_reader_and_the_row_is_kept(key):
     whole = {"stt_fault": 0}.get(key, before.count("prose about"))       # a transcription fault is a fixed sentence
     views = [project_response_data(data, viewer_is_owner=True), project_response_data(data, viewer_is_owner=False),
              clean_meeting_data(data)]
+    if key in SENSITIVE_OMIT_KEYS:    # shown to nobody; masked all the same wherever the row's text is read
+        assert views == [{"title": "t"}] * 3
+        views = [st.safe_row_data(data)]
     if key in OWNER_ONLY_KEYS:        # not masked for another reader: absent
         assert views.pop(1) == {"title": "t"}
     for shown in views:
@@ -383,12 +388,13 @@ def test_a_planned_meetings_answer_is_projected(monkeypatch):
 
 
 def _announced(envelope):
-    """The envelope is masked; what a named target is sent is also without the row's own marks and secret."""
+    """The envelope is masked and without the row's own marks and secret; so is what a named target is sent."""
     from vexa_meeting_api.events.webhooks.system.envelope import minimal_terminal_envelope
 
     text = json.dumps(envelope, default=str)
     assert "prose about failure_reason" in text
-    _plain(text.replace(WEBHOOK_SECRET, "").replace("planted-mark", ""))
+    _plain(text)
+    assert "meet_respawn" not in text
     _plain(json.dumps(minimal_terminal_envelope(envelope), default=str))
 
 
@@ -471,5 +477,5 @@ def test_whatever_text_a_bot_reports_lands_under_a_masked_key():
     assert r.status_code == 200, r.text
     held = {k for k, v in repo._meetings[LIVE]["data"].items() if "planted" in json.dumps(v)}
     assert {"failure_reason", "bot_logs"} <= held | {"failure_reason"}, held
-    new = held - set(st.TEXT_KEYS) - set(AS_REPORTED) - {"transcript_gaps"}      # masked where it is read: collector/gaps.py
+    new = held - set(st.TEXT_KEYS) - set(AS_REPORTED) - {"transcript_gaps"}      # masked where it is read: transcripts/gaps.py
     assert not new, f"mask each new free-text key (TEXT_KEYS), or say in AS_REPORTED why it is shown as it is: {sorted(new)}"

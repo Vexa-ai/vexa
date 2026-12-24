@@ -2,7 +2,7 @@
 
 A2 (value · meeting-api). Deterministic: assert the kwargs vexa_meeting_api.machinery.infra.db.engine_pool_kwargs hands
 to create_async_engine (env → dict), no Postgres needed. build_engine spreads exactly this dict at
-all four engine sites (__main__ + bot_spawn/collector/recordings runners).
+every engine site.
 
 Discriminating red→green (on HEAD 563e582 this file is RED): there is no vexa_meeting_api.machinery.infra.db helper and
 __main__.py:79 passes only pool_pre_ping=True, so env has no effect.

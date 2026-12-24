@@ -14,7 +14,7 @@ on one production account and OOM-killed the pod). Only a caller that genuinely 
 
 Drives the SHIPPED meeting-api handlers over the in-memory fakes (TestClient, offline) and the store
 directly. The fake mirrors the real ``SqlAlchemyTranscriptStore`` (both share
-``collector/projection.py``), so the list-shape behaviour proven here is the shipped behaviour.
+``meeting/record/projection.py``), so the list-shape behaviour proven here is the shipped behaviour.
 """
 from __future__ import annotations
 

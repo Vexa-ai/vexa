@@ -187,11 +187,11 @@ no owner, so a person cannot have a flow of their own, and a routine cannot reac
 | agent-api `routers/routines.py` | `POST /api/routines` armed a job | **no longer calls the scheduler** (2026-10-13): a deprecated adapter onto flows (`Deprecation: true`) until 0.14.0, then removed; `501 routines_need_flows` without flows; `confirm` answers `410 routine_files_retired` |
 | agent-api `routines.py`, `workspace_routines.py`, `routine_resign.py` | compiled routines to jobs, reconciled `routines/*.md`, re-signed old jobs | **removed** (2026-10-13) |
 | agent-api one-time migration | lists the remaining routine jobs and cancels each once its flow exists | the **only** remaining agent-api use of the scheduler; ends when the migration completes |
-| meeting-api `scheduling/`, `lifecycle/retry.py` | validate against the shape; an in-process mirror scheduler | wired only in tests — moves to flows or is deleted, not yet decided |
+| meeting-api `scheduling/`, `lifecycle/retry.py` | validate against the shape; an in-process mirror scheduler | **removed** in 1.0: nothing called it |
 | runtime `POST/GET/DELETE /schedule` | the scheduler itself | retires once the list above is empty |
 
-After 2026-10-13 the remaining `schedule.v1` users are the runtime scheduler itself and
-meeting-api's unwired scheduling code.
+After 2026-10-13 the remaining `schedule.v1` user is the runtime scheduler itself; meeting-api's
+unwired scheduling code was removed in 1.0.
 
 `schedule_digest.py` reads the meeting schedule into a prompt block. It is not a user.
 
@@ -199,8 +199,8 @@ meeting-api's unwired scheduling code.
 
 - **Shared-workspace events.** A user flow reacts only to its owner's events. Whether a member's
   flow should also see events from a workspace they share is not decided; until it is, it does not.
-- **meeting-api's scheduled bots** use the `schedule.v1` shape in code that is not wired. Whether
-  scheduled and retried bots become flows or that code is deleted is a separate decision.
+- **meeting-api's scheduled bots** (decided in 1.0): the unwired code is deleted. A planned meeting gets its
+  bot from the auto-join sweep.
 
 ## Alternatives
 
