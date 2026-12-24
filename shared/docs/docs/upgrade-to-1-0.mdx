@@ -90,7 +90,8 @@ Do you use one of them every day? Stay on your version until you have a replacem
 
 ## What you must do
 
-These ten changes close doors that stood open or make a hidden fault visible. A service that is not set up right stops at the start, and its last lines name every setting to correct.
+These ten changes close doors that stood open or make a hidden fault visible. If a service stops at the start, look at its last lines
+first: most services name the settings to correct there. Change 5 says which do not yet.
 
 ### 1. Transcription does not start without a key
 
@@ -114,12 +115,13 @@ These ten changes close doors that stood open or make a hidden fault visible. A 
 
 - **To go back:** start the earlier images. There is no switch.
 
-### 3. No developer mode lets anyone in without signing in
+### 3. `DEV_MODE` is gone
 
 - **Who notices:** you, if you set `DEV_MODE=true` on `admin-api` and left `INTERNAL_API_SECRET` empty, or kept the published value
   `vexa-internal-secret`, which the `.env` of 0.12.0 to 0.12.26 has.
   `DEV_MODE` is gone: remove it. `INTERNAL_API_SECRET` is still required, and the service does not start without it.
-  On the dashboard, `VEXA_ALLOW_DIRECT_LOGIN=true` signs anyone in as any address: never set it where others can reach the page.
+- **What stays:** the dashboard's `VEXA_ALLOW_DIRECT_LOGIN`. It is off unless you set it. `VEXA_ALLOW_DIRECT_LOGIN=true` signs anyone in
+  as any address, without a check: never set it where others can reach the page.
 - **Before you upgrade:** give the services a secret, and sign in with a link instead.
 
   ```bash
@@ -131,25 +133,34 @@ These ten changes close doors that stood open or make a hidden fault visible. A 
 
 - **To go back:** start the earlier images. The secret does no harm there.
 
-### 4. The desktop app answers on this machine only
+### 4. The desktop app and the sign-in browser's debug port answer on this machine only
 
 - **Who notices:** you, if another machine reads the desktop app at port 8056 or 9099. Both listen on
   `127.0.0.1` now. An empty `VEXA_DESKTOP_HOST` means the same. A web page of another site cannot read it either.
+- **The debug port:** the browser that the `@vexa/remote-browser` module opens to sign an account in by hand has a debug port, 9222. Whoever
+  attaches to it holds everything the browser is signed in to. It asked for every address and let any web page attach. Now it accepts only
+  programs on the same machine or in the same container, and no web page. No setting opens it: run a program that attaches to it there.
+  The browser of a [bot account](/how-to/bot-accounts) sign-in on the dashboard opens no debug port.
 - **Before you upgrade:** to open the desktop app to your network on purpose:
 
   ```bash
   export VEXA_DESKTOP_HOST=0.0.0.0      # anyone on the network can then read its transcripts
   ```
 
-- **To go back:** set `VEXA_DESKTOP_HOST=0.0.0.0`, or start the earlier version.
+- **To go back:** set `VEXA_DESKTOP_HOST=0.0.0.0`, or start the earlier version. For the debug port, only the earlier version.
 
-### 5. A mistake in a setting stops the start, and the message names it
+### 5. In five services, a setting that cannot be read stops the start
 
 - **Who notices:** you, if a setting holds something that cannot be read, such as `BEAM_SIZE=five` or `STOP_RECONCILE_MAX_S=2m`. Until now
   the default was used, with a warning at most. An empty setting still means the default. This holds for the Meeting API, the admin
-  API, the gateway, the runtime and the transcription service. The message names all mistakes at once and quotes no value:
+  API, the gateway, the runtime and the transcription service. The message names every mistake it finds and quotes no value:
   `meeting-api is misconfigured and refuses to boot — DB_POOL_SIZE must be a whole number.`
   A known value that an earlier release replaced by the default, and a name that looks misspelt, only write a warning.
+- **Not yet:** the MCP server and the credential broker stop for a required setting that is missing, and name it, but do not check whether a
+  number is a number. The MCP server with a wrong `PORT` stops without naming it. The dashboard does not check its settings at the start.
+- **Still replaced by the default:** some settings of the bots, also in the five services. `BOT_MAX_ACTIVE_MS` that is not a number means
+  four hours, `VEXA_MEET_RESPAWN_DELAYS_S` that cannot be read means `30,60`, and an unknown word in `VEXA_BOT_ADMISSION_MODE` means `off`,
+  with a warning. Check these yourself.
 - **Yes or no:** a word that is neither, such as `WARMUP=enabled` in the transcription service or `RUNTIME_K8S_ADOPT_UNLABELLED=enabled` in
   the runtime, stops the start too. Write `true` or `false`.
 - **Before you upgrade:** look for warnings in the services you run now, and correct what they name:
@@ -194,12 +205,15 @@ These ten changes close doors that stood open or make a hidden fault visible. A 
 - **To go back:** keep the old keys in place, and make `RUNTIME_CALLBACK_SECRET` equal to `RUNTIME_API_TOKEN` again if you changed it. The
   earlier version runs as before and ignores the new ones.
 
-### 7. The runtime repeats events and keeps its time limits
+### 7. The runtime repeats events and applies time limits, until it restarts
 
 - **Who notices:** you, if you start workloads through the runtime yourself. An event your service did not accept now comes again
   every five seconds, for up to an hour, so the same event may arrive twice. `idleTimeoutSec` and `maxLifetimeSec`, which were accepted and not acted on, now stop a workload. Nothing
   reports activity to the runtime yet, so `idleTimeoutSec` counts from the start and can stop a workload that is busy.
   Meeting bots run without an idle limit, as before.
+- **After a restart of the runtime:** it finds the workloads that still run, but no longer knows their limits or where to send their events.
+  Neither limit stops such a workload, and its later events are not sent: stop it yourself. Events that were already waiting are still
+  repeated if the runtime uses Redis. A meeting bot also ends by its own time limit (`BOT_MAX_ACTIVE_MS`), which a restart does not change.
 - **Before you upgrade:** make your receiver ignore an event it has already handled. Look for limits you set and never saw act,
   and raise or remove them:
 
@@ -209,22 +223,34 @@ These ten changes close doors that stood open or make a hidden fault visible. A 
 
 - **To go back:** start the earlier images, or remove the two fields from your request.
 
-### 8. A piece of a transcript that could not be stored is tried again
+### 8. More of a transcript is tried again before it is lost
 
-- **Who notices:** nobody has to act. A piece that the server could not store because of its own error used to be dropped. It now waits
-  and is tried again about once a minute, for up to an hour or 60 tries, so text may arrive late instead of never. After that it is dropped
-  and the log says `segment_entry_given_up`. A piece with a bad signature or form is still refused.
+- **Who notices:** nobody has to act. Text may arrive late instead of never.
+- **Storing:** on every platform, a piece that the server could not store because of its own error used to be dropped. It now waits
+  and is tried again about once a minute, for up to an hour or 60 tries. After that it is dropped and the log says
+  `segment_entry_given_up`. A piece with a bad signature or form is still refused.
+- **The speech service:** what happens to audio that it refused or did not answer depends on the platform:
+
+  | Platform | What the bot does |
+  |---|---|
+  | Google Meet, Zoom, Microsoft Teams, Nextcloud Talk | keeps the audio and sends it again until the meeting ends. What still fails then is recorded as a gap |
+  | Jitsi, Yandex Telemost | sends it up to three more times, after 30, 60 and 120 seconds, and holds at most two minutes of audio. Then it is recorded as a gap |
+  | Discord | does not send it again: what was said is missing. Only when it cannot connect to the service does it try three times in all |
+
+  On Google Meet, Zoom and Nextcloud Talk a speaker's new audio is dropped, and recorded as a gap, once five minutes of it wait behind a
+  request without an answer.
 - **Before you upgrade:** nothing to set. Give Redis some spare memory if it runs near its limit.
 - **To go back:** start the earlier images. Pieces still waiting may then be dropped.
 
-### 9. A command the bot cannot do answers "not supported"
+### 9. A command a meeting bot cannot do answers "not supported"
 
 - **Who notices:** you, if you send a bot, through its command channel, `chat_read`, `screen_show`, `screen_stop`, `avatar_set` or
-  `avatar_reset`. They were accepted and nothing happened. Now the bot answers on its own
+  `avatar_reset`. They were accepted and nothing happened. Now the meeting bot answers on its own
   transcript stream with an `act_result` that holds the name (`action`) and `"outcome": "not_supported"`. It answers the same to `speak`
   and `speak_audio` where it has no voice, to `speak_audio` with only a link, and to a `chat_send` without an `id` where it cannot
   write to the chat. The Meeting API keeps the newest answer to each command for an hour, in Redis under
   `acts:result:<meeting id>:<action>`. No public route sends the five commands above or reads the answer.
+- **Not on Discord:** the Discord bot obeys `leave` and `reconfigure`. It ignores every other command and does not answer.
 - **Before you upgrade:** find these commands in your code and treat the answer as final; do not send them again.
 
   ```bash
