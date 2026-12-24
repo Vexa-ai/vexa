@@ -1,0 +1,9 @@
+{
+  "mode": "signin",
+  "session_id": "0123456789abcdef0123456789abcdef",
+  "platform": "google",
+  "token": "BROWSER_SESSION_TOKEN_PLACEHOLDER",
+  "timeout_ms": 900000,
+  "vnc_password": "VNC_PASSWORD_PLACEHOLDER",
+  "save_url": "http://meeting-api:8080/internal/bot-accounts/sessions/0123456789abcdef0123456789abcdef/profile"
+}

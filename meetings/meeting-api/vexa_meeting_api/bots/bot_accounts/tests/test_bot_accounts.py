@@ -11,6 +11,7 @@ import asyncio
 
 import base64
 import json
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import fakeredis.aioredis
@@ -31,6 +32,15 @@ ADMIN_ACCOUNT = 99
 PERSON_ADMIN = 50
 PROFILE = {"Default/Cookies": b"cookie-bytes", "Local State": b"{}"}
 BASE = "http://meeting-api:8080"
+INVOCATION = next(p for p in Path(__file__).resolve().parents if (p / "shared" / "contracts").is_dir()
+                  ) / "shared" / "contracts" / "invocation.v1" / "golden"
+
+
+def _golden(name, sid=None, **minted):
+    """An invocation.v1 golden, which the bot's tests read too, with what each session mints put in."""
+    text = (INVOCATION / f"{name}.json").read_text()
+    golden = json.loads(text)
+    return {**json.loads(text.replace(golden["session_id"], sid)), **minted} if sid else golden
 
 
 def _files_body(files=PROFILE):
@@ -139,10 +149,7 @@ def test_opening_a_session_spawns_a_signin_workload(rig):
     assert spec["profile"] == "meeting-bot" and spec["workloadId"] == f"bs-{sid}"
     assert set(spec["env"]) == {"VEXA_BROWSER_SESSION"}  # no BOT_CONFIG
     env = rig.last_env()
-    assert env["mode"] == "signin" and env["platform"] == "google" and env["session_id"] == sid
-    assert env["vnc_password"] == body["vnc_password"]
-    assert env["save_url"] == f"{BASE}/internal/bot-accounts/sessions/{sid}/profile"
-    assert env["timeout_ms"] == 900_000
+    assert env == _golden("BrowserSession.signin", sid, token=env["token"], vnc_password=body["vnc_password"])
     # The token is stored hashed, never in clear.
     import asyncio
     raw = asyncio.run(rig.redis.get(f"botsession:{sid}"))
@@ -171,7 +178,9 @@ def test_no_extra_hosts_by_default(rig):
 def test_extra_public_hosts_reach_the_signin_browser(rig):
     r = _extra_rig("ADFS.bank.example, login.okta.bank.example")
     assert r.open().status_code == 201, r.client
-    assert r.last_env()["extra_hosts"] == ["adfs.bank.example", "login.okta.bank.example"]
+    env = r.last_env()
+    assert env == _golden("BrowserSession.signin-extra-hosts", env["session_id"], token=env["token"],
+                          vnc_password=env["vnc_password"])
 
 
 @pytest.mark.parametrize("entry", ["*.okta.bank.example", "*.bank.example", "*adfs.bank.example", "adfs.*.example"])
@@ -367,16 +376,14 @@ def test_verify_restores_checks_and_flips_the_state(rig):
     cid = r.json()["check_id"]
     assert r.json() == {"account_id": acct["id"], "check_id": cid, "status": "checking"}
     env = rig.last_env()
-    assert env["mode"] == "verify" and env["session_id"] == cid
-    assert env["restore_url"] == f"{BASE}/internal/browser-session-check/{cid}"
-    assert env["result_url"] == f"{BASE}/internal/bot-accounts/checks/{cid}"
+    assert env == _golden("BrowserSession.verify", cid, token=env["token"])
     auth = {"Authorization": f"Bearer {env['token']}"}
     assert rig.client.get(f"/internal/browser-session-check/{cid}",
                           headers={"Authorization": "Bearer wrong"}).status_code == 401
     files = rig.client.get(f"/internal/browser-session-check/{cid}", headers=auth).json()["files"]
     assert {f["path"]: base64.b64decode(f["data"]) for f in files} == PROFILE
     r = rig.client.post(f"/internal/bot-accounts/checks/{cid}", headers=auth,
-                        json={"logged_in": False, "detail": "sign-in page"})
+                        json=_golden("BrowserVerdict.signed-out"))
     assert r.json() == {"account_id": acct["id"], "state": "signed_out"}
     assert rig.broker.accounts[acct["id"]]["state"] == "signed_out"
     assert f"bc-{cid}" in rig.runtime.deleted

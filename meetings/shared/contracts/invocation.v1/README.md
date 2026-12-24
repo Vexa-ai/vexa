@@ -79,4 +79,10 @@ refuses an invocation that carries it, so upgrade bots and meeting-api together 
 `Invocation` (`$defs`): required `platform · meetingUrl · botName · redisUrl`; everything else optional.
 `automaticLeave` defaults the three timeouts. No tenancy fields (deferred, ADR-0003).
 
-Goldens (`Invocation.<case>.json`) validated by `gate:schema`.
+`BrowserSession`: the other thing a bot image is started for, with no meeting: `VEXA_BROWSER_SESSION` in place of
+`VEXA_BOT_CONFIG`. `signin` opens a private live view in which a person signs a bot account in, and PUTs the
+profile to `save_url`. `verify` restores a saved profile from `restore_url` and POSTs a `BrowserVerdict` to
+`result_url`. meeting-api writes it (`bots/bot_accounts/`), the bot reads it (`src/session/browser-session-config.ts`),
+and both are held to the goldens.
+
+Goldens (`<Shape>.<case>.json`) validated by `gate:schema`.
