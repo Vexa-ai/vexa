@@ -274,7 +274,8 @@ On Google Meet and Jitsi (the platforms whose bot can write in the meeting chat)
 - **`chat_notice_first`** (`true` or `false`, needs `chat_notice`): nothing that is said or written before the notice is in
   the chat is transcribed, recorded or kept. If the notice cannot be posted, the bot leaves, and the meeting completes
   with `reason: chat_notice_not_posted`. Without it the bot starts at once and posts the notice when it can.
-  The meeting's `data.chat_notice_first` says that it was asked for.
+  The meeting's `data.chat_notice_first` says that it was asked for. It needs the bot image of 0.15.2 or later: an older
+  bot refuses its whole start configuration when it holds this field, so no bot joins.
 - **`chat_stop_words`** (1 to 20 entries, each at most 64 characters): when another participant writes a line
   that **is** one of them — compared lower-cased, with punctuation dropped, so `Stop!` matches `stop` but
   `don't stop` does not — the bot leaves at once. The meeting completes with `completion_reason: stopped` and
