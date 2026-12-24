@@ -3,4 +3,3 @@
 - **The nginx examples keep a port in the address.** Behind a proxy on a port other than 443 the dashboard and the API now see the
   host and port that the browser used (`$http_host`). See [Deployment](/deployment).
 - **The brain's edge image** is compiled with `klauspost/compress` 1.20.2.
-- **The installer of the brain's packages** says that an install needs the operator's token when the brain refuses the caller.
