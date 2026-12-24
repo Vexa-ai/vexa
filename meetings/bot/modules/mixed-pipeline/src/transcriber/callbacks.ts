@@ -55,7 +55,8 @@ export interface ChunkedTranscriberCallbacks {
    *  noise (Teams). A segment that crosses a change of speaker is then split where the hint moved, and a short turn
    *  by a new name is a quick reply rather than a tile that flipped. Default off. */
   hintIsVerdict?: boolean;
-  /** How far behind the speech such a hint arrives; a segment is split that much before it. Default 250. */
+  /** How far such a hint comes behind a speaker who took over without a pause; after a pause the sound says where
+   *  they began. Default 1000. */
   hintCutLagMs?: number;
   /** The bot's own display name, so the namer never gives it to a person. */
   selfName?: string;

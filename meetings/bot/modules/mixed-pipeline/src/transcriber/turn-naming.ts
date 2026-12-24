@@ -84,7 +84,7 @@ export class TurnNaming {
 
   /** Who the platform's hints show as speaking at `tMs`, or null. */
   shownAt(tMs: number): string | null {
-    const name = this.binder.nameAt(tMs, this.cb.hintCutLagMs ?? this.settings.hintCutLagMs);
+    const name = this.binder.nameAt(tMs);
     return name && this.tracks.canonicalCase(name);
   }
 
@@ -182,9 +182,9 @@ export class TurnNaming {
   // ── a hint arrives ──────────────────────────────────────────────────────────
 
   /** A tile lit or went dark. It is evidence for tracks and for turns: it may name the open turn or a turn that
-   *  closed without a name. */
-  recordHint(name: string, kind: HintKind, tMs: number, isEnd: boolean): void {
-    this.binder.recordHint({ name, tMs, kind, isEnd });
+   *  closed without a name. `sinceMs`: when that person began to speak, where the platform's verdict moved to them. */
+  recordHint(name: string, kind: HintKind, tMs: number, isEnd: boolean, sinceMs?: number): void {
+    this.binder.recordHint({ name, tMs, kind, isEnd, sinceMs });
     this.tracks.recordHint(name, tMs, isEnd);
     if (!name) return;
     const turn = this.openTurn();

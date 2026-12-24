@@ -34,8 +34,9 @@ export class WordOwner {
   constructor(
     private readonly namer: TrackNamer,
     private readonly settings: LaneSettings,
-    /** Who the platform showed as speaking at an instant, or null; null for a platform whose hint is no verdict. */
-    private readonly shownAt: ((tMs: number) => string | null) | null,
+    /** Who the platform showed as speaking `ms` into the window that starts at `windowStart`, or null; null for a
+     *  platform whose hint is no verdict. */
+    private readonly shownAt: ((windowStart: number, ms: number) => string | null) | null,
   ) {}
 
   /** Cut `segment`, heard in the window that starts at `windowStart`, where its owner changes. */
@@ -55,7 +56,7 @@ export class WordOwner {
     }
     const text = textPerWord(segment.text, words);
     if (!text) return whole(turnName);
-    const shown = joined(timed(text, (tMs) => this.shownAt!(tMs) ?? turnName));
+    const shown = joined(timed(text, (tMs) => this.shownAt!(windowStart, tMs - windowStart) ?? turnName));
     const pieces = joined(shown.map((piece) => (this.mayTake(piece, turnName) ? piece : { ...piece, name: turnName })));
     if (pieces.length === 1) return whole(pieces[0].name);
     this.hintSplits++;

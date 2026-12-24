@@ -27,6 +27,20 @@ export class AudioRing {
   /** `tMs`, but no later than the newest audio. */
   upToLatest(tMs: number): number { return Math.min(tMs, this.latestAudioMs || tMs); }
 
+  /** The audio time of what lies `ms` into a cut from `t0`: later than `t0 + ms` when silence before it was never
+   *  captured. */
+  timeInCut(t0: number, ms: number): number {
+    let left = ms;
+    for (const { pcm, tMs } of this.frames) {
+      const from = Math.max(t0, tMs);
+      const held = tMs + durationMs(pcm) - from;
+      if (held <= 0) continue;
+      if (left <= held) return from + left;
+      left -= held;
+    }
+    return t0 + ms;
+  }
+
   /** The samples of `[t0, t1)`. What the ring no longer holds is missing from the result, not padded. */
   cut(t0: number, t1: number): Float32Array {
     const parts: Float32Array[] = [];

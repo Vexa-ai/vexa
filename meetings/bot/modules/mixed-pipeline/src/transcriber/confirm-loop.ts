@@ -90,15 +90,11 @@ export class ConfirmLoop {
   /** The turn is over: confirm a draft the last pass did not, clear it, and settle the name. */
   closeOut(turn: Turn): void {
     this.confirmTo(Math.max(turn.t1, turn.confirmedUpToMs));
-    if (turn.pendingTail.length > 0) {
-      const name = this.naming.resolve(turn, true);
-      const promoted = turn.pendingTail.map((s) => ({ ...s, segmentId: this.nextId(turn) }));
-      const endMs = promoted[promoted.length - 1].endMs;
-      this.cb.publish(name, promoted, []);
-      this.naming.published.noteSpeaker(name, endMs);
-      this.naming.published.remember(turn.clusterId, name, promoted);
-      turn.confirmedAny = true;
-      this.confirmTo(endMs);   // a draft may reach past the turn's end
+    if (turn.pendingTail.length > 0 && turn.pendingHeard) {
+      const { heard, windowStart } = turn.pendingHeard;
+      // Transport tracks own confirmed text only: a draft stays with its turn.
+      const promoted = this.publishByOwner(turn, this.naming.resolve(turn, true), heard, windowStart, [], !!this.cb.hintIsVerdict);
+      this.confirmTo(promoted[promoted.length - 1].endMs);   // a draft may reach past the turn's end
       turn.pendingTail = [];
       this.log(`turn ${turn.turnId}: promoted ${promoted.length} draft segment(s) on close`);
     }
@@ -235,13 +231,28 @@ export class ConfirmLoop {
       turn.pendingName = null;
     }
     turn.pendingTail = draft;
+    turn.pendingHeard = { heard: heard.slice(confirmCount), windowStart: window.startMs };
   }
 
   private publishConfirmed(turn: Turn, name: string, heard: TimedText[], windowStart: number, draft: ChunkSegment[]): void {
+    const confirmed = this.publishByOwner(turn, name, heard, windowStart, draft);
+
+    // The next window starts after the last confirmed word. A segment often ends before the audio of its last
+    // word does, and that audio would be transcribed, and published, again.
+    const { relEnd, words } = heard[heard.length - 1];
+    turn.confirmedUpToMs = windowStart + Math.max(relEnd, words?.at(-1)?.end ?? 0) * 1000;
+    this.confirmTo(turn.confirmedUpToMs);
+    const text = confirmed.map((s) => s.text).join(' ');
+    this.confirmedTail = text.slice(-this.settings.tailDedupChars);
+    this.promptText = `${this.promptText} ${text}`.slice(-this.settings.promptTailChars * 2);
+  }
+
+  /** `heard` goes out as confirmed, each part under the name of who said it. Returns what went out. */
+  private publishByOwner(turn: Turn, name: string, heard: TimedText[], windowStart: number, draft: ChunkSegment[], split = true): ChunkSegment[] {
     // One segment may hold two people's words. Each run of one name goes out as one bundle, the draft with the
     // last: a draft replaces the one before it, so an earlier bundle's would be taken back by the next.
     const runs: { name: string; segments: ChunkSegment[] }[] = [];
-    for (const { name: owner, text, startMs, endMs, language } of heard.flatMap((s) => this.splitByOwner(s, windowStart, name))) {
+    for (const { name: owner, text, startMs, endMs, language } of heard.flatMap((s) => (split ? this.splitByOwner(s, windowStart, name) : [{ ...s, name }]))) {
       if (runs.at(-1)?.name !== owner) runs.push({ name: owner, segments: [] });
       runs.at(-1)!.segments.push({ text, startMs, endMs, language, segmentId: this.nextId(turn) });
     }
@@ -252,15 +263,7 @@ export class ConfirmLoop {
     // A later name for this turn repaints only what went out under the turn's own name.
     this.naming.published.remember(turn.clusterId, name, runs.filter((run) => run.name === name).flatMap((run) => run.segments));
     turn.confirmedAny = true;
-
-    // The next window starts after the last confirmed word. A segment often ends before the audio of its last
-    // word does, and that audio would be transcribed, and published, again.
-    const { relEnd, words } = heard[heard.length - 1];
-    turn.confirmedUpToMs = windowStart + Math.max(relEnd, words?.at(-1)?.end ?? 0) * 1000;
-    this.confirmTo(turn.confirmedUpToMs);
-    const text = confirmed.map((s) => s.text).join(' ');
-    this.confirmedTail = text.slice(-this.settings.tailDedupChars);
-    this.promptText = `${this.promptText} ${text}`.slice(-this.settings.promptTailChars * 2);
+    return confirmed;
   }
 
   private confirmTo(ms: number): void { this.confirmedToMs = Math.max(this.confirmedToMs, ms); }
