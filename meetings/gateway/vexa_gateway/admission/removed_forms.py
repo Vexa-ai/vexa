@@ -49,8 +49,8 @@ SIGNALS_REFUSAL = {**refusal("invalid_subscribe_payload", "leave 'streams' out, 
 #
 # /ws still takes a key in the URL (``?api_key=``), as 0.12.28 did, so a client already deployed keeps
 # its live transcript; each use is logged ``ws_query_key_deprecated`` (never the key; logs/scrub.py
-# keeps it out of the access log). Fixed behaviour, not a setting; this release turns it off:
-COMPAT_REMOVED_IN = "0.13.6"
+# keeps it out of the access log). Fixed behaviour, not a setting. The release that turns it off is not named yet:
+COMPAT_REMOVED_IN = "a later version"
 
 #: Running count of each kept behaviour's use since this process started. The gateway has no metrics
 #: backend; the count rides on every log line, so a pod's last line of an event is its total.

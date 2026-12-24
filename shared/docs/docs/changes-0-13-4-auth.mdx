@@ -1,11 +1,11 @@
 ---
 title: "What changed in 0.13.4: auth"
-description: "How to send an API key, what is deprecated until 0.13.6, and no compatibility switches. What a refused call is told, and what to send instead."
+description: "How to send an API key, what is deprecated, and no compatibility switches. What a refused call is told, and what to send instead."
 ---
 
 From 0.13.4 there is one recommended way to authenticate and one behaviour per concern. A call in an
 older form is either refused with an answer that says what to do, or, where clients already deployed
-depend on it, still served until 0.13.6 and logged so its users can be found.
+depend on it, still served and logged so its users can be found.
 
 ## A refused call says what to do
 
@@ -28,7 +28,7 @@ on 0.12 and on 0.13.
 
 | Socket | `?api_key=<API_KEY>` in the URL |
 |---|---|
-| `/ws` | **Deprecated, still accepted until 0.13.6**, so clients built on 0.12 keep their live transcript. Each use is logged (`ws_query_key_deprecated`, without the key). A header or subprotocol key, when also sent, is used first. Removed in 0.13.6. |
+| `/ws` | **Deprecated, still accepted in 1.0**, so clients built on 0.12 keep their live transcript. Each use is logged (`ws_query_key_deprecated`, without the key). A header or subprotocol key, when also sent, is used first. A later version will refuse it. |
 | the bot-account live view (`/bot-accounts/sessions/{id}/vnc`) | `api_key_query_removed` frame, then close `4401` |
 
 Send the key one of two ways:
