@@ -7,17 +7,17 @@
 # the container and in no volume: removing the container deletes them for good. 1.0 has no /workspaces, so a
 # container without one is left alone. The container is stopped first, so that nothing is copied half-written.
 #
-# The copies are tar files (owners, modes and links stay as they were) in a new folder that only you can open:
-# KEEP_IN, or ~/vexa-lite-files-<UTC time>. Exit 1, with the container still there, when a copy fails.
+# The copies are tar files (owners, modes and links stay as they were) in a new folder, vexa-lite-files-<UTC time>,
+# in KEEP_IN or your home. Only you can open the folder and the files, from the moment they are made. A copy has
+# the name *.part until it is whole and was read back. Exit 1, with the container still there, when one fails.
 set -uo pipefail
 app="${1:?usage: keep-old-files.sh <container>}"
-folder="${KEEP_IN:-$HOME/vexa-lite-files-$(date -u +%Y%m%dT%H%M%SZ)}"
+folder="${KEEP_IN:-$HOME}/vexa-lite-files-$(date -u +%Y%m%dT%H%M%SZ)"
 
 stop() {
   echo "STOP: $*" >&2
   echo "  The container '$app' was not removed and nothing in it was changed. Start it again with: docker start $app" >&2
   echo "  Free some space or name another folder, and run the same command again with KEEP_IN=<folder>." >&2
-  [ -z "${made:-}" ] || rmdir "$folder" 2>/dev/null
   exit 1
 }
 
@@ -28,27 +28,31 @@ grep -qxF -- "$app" <<< "$names" || exit 0
 mounts="$(docker inspect -f '{{range .Mounts}}{{println .Destination}}{{end}}' "$app")" || stop "cannot read the mounts of '$app'."
 mounted() { grep -qxF -- "$1" <<< "$mounts"; }
 
-gone() { case "$1" in *"Could not find"*|*"No such container:path"*|*"no such file or directory"*) return 0;; esac; return 1; }
+# Docker's own words for a path that is not in the container. Any other failure stops: it may have files behind it.
+gone() { case "$1" in *"Could not find the file"*|*"No such container:path"*) return 0;; esac; return 1; }
 
 # copy <path> <tar>: 0 copied, 2 no such path in the container.
 copy() {
   local said
   if ! said="$(docker cp "$app:$1" - 2>&1 >"$2.part")"; then
-    rm -f "$2.part"
     gone "$said" && return 2
     stop "could not copy $1 out of '$app' to $2: $said"
   fi
-  tar -tf "$2.part" >/dev/null 2>&1 || { rm -f "$2.part"; stop "the copy of $1 at $2 cannot be read back."; }
+  whole "$2.part" || stop "the copy of $1 is not whole: it cannot be read back."
   mv "$2.part" "$2" || stop "could not write $2."
 }
+# An archive cut between two files still lists; only a whole one ends in two empty blocks.
+whole() { tar -tf "$1" >/dev/null 2>&1 && [ "$(tail -c 1024 "$1" | tr -d '\0' | wc -c)" -eq 0 ]; }
 holds_files() { tar -tf "$1" | grep -qv '/$'; }
 
 mounted /workspaces && exit 0
 said="$(docker cp "$app:/workspaces" - 2>&1 >/dev/null)" || ! gone "$said" || exit 0       # not an older Lite
 umask 077
-made=""; [ -d "$folder" ] || made=1
-mkdir -p "$folder" || stop "cannot make the folder $folder."
-[ ! -e "$folder/workspaces.tar" ] && [ ! -e "$folder/redis.tar" ] || stop "$folder already holds a copy."
+mkdir -p "$(dirname "$folder")" && mkdir "$folder" || stop "cannot make the folder $folder."
+folder="$(cd "$folder" && pwd)" || stop "cannot open the folder $folder."
+# However it ends: no part of a copy stays, nor a folder with nothing in it.
+trap 'rm -f "$folder"/*.part; rmdir "$folder" 2>/dev/null' EXIT
+trap 'exit 1' INT TERM HUP
 echo "'$app' is an older Lite that keeps files in itself: stopping it to copy them out before it is removed"
 docker stop "$app" >/dev/null || stop "could not stop '$app'."
 copy /workspaces "$folder/workspaces.tar" || stop "/workspaces was gone when '$app' had stopped."
@@ -59,6 +63,6 @@ else
   rm -f "$folder/workspaces.tar"
   echo "  no file in /workspaces"
 fi
-if [ -e "$folder/redis.tar" ]; then echo "  ✓ Redis store (/var/lib/redis):    $folder/redis.tar"; else rmdir "$folder" 2>/dev/null; fi
-[ ! -d "$folder" ] || echo "  Vexa 1.0 reads neither. They hold people's files and keys: keep the folder to yourself, and delete it when you need it no more."
+if [ -e "$folder/redis.tar" ]; then echo "  ✓ Redis store (/var/lib/redis):    $folder/redis.tar"; fi
+[ -z "$(ls "$folder")" ] || echo "  Vexa 1.0 reads neither. They hold people's files and keys: keep the folder to yourself, and delete it when you need it no more."
 exit 0

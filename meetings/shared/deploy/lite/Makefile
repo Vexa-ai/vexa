@@ -34,7 +34,7 @@ PG_VOLUME         ?= vexa-lite-pgdata
 # on first boot when .env sets none, and the gateway's identity key pair, so re-creating the container
 # keeps sign-in cookies valid and the same signing key.
 STATE_VOLUME      ?= vexa-lite-state
-# Where `up` and `down` put what only an older container holds (keep-old-files.sh). Empty: a new folder in your home.
+# Where `up` and `down` put what only an older container holds (keep-old-files.sh). A new folder is made in it; empty: in your home.
 KEEP_IN           ?=
 HOST_GATEWAY_PORT   ?= 8056
 HOST_DASHBOARD_PORT  ?= 3001

@@ -23,9 +23,12 @@ case "$1" in
   stop) touch "$BOX/stopped";;
   cp)
     path="${2#vexa-lite:}"
+    [ ! -e "$BOX/refused" ] || { echo "Error response from daemon: lstat /var/lib/docker/x: no such file or directory" >&2; exit 1; }
     [ -e "$BOX/root$path" ] || { echo "Error response from daemon: Could not find the file $path in container vexa-lite" >&2; exit 1; }
-    [ ! -e "$BOX/broken" ] || [ ! -e "$BOX/stopped" ] || { echo "unexpected EOF" >&2; exit 1; }
-    tar -C "$BOX/root$(dirname "$path")" -cf - "$(basename "$path")";;
+    [ ! -e "$BOX/broken" ] || [ ! -e "$BOX/stopped" ] || { printf half; echo "write /dev/stdout: no space left on device" >&2; exit 1; }
+    stat -c %a "$BOX"/home/* "$BOX"/home/*/* >> "$BOX/modes" 2>/dev/null || stat -f %Lp "$BOX"/home/* "$BOX"/home/*/* >> "$BOX/modes" 2>/dev/null
+    cut=cat; [ ! -e "$BOX/cut" ] || cut="head -c 1536"      # a header, one file block, and no end
+    tar -C "$BOX/root$(dirname "$path")" -cf - "$(basename "$path")" | $cut;;
 esac
 """
 
@@ -64,22 +67,27 @@ def test_the_files_are_copied_out_and_their_place_is_named(box):
         assert copied.extractfile("workspaces/7/notes.md").read() == b"a person's notes"
     assert (folder / "redis.tar").stat().st_mode & 0o077 == 0
     assert str(folder / "workspaces.tar") in r.stdout and str(folder / "redis.tar") in r.stdout
+    modes = set((box / "modes").read_text().split())
+    assert modes == {"700", "600"}, "they are private while they are written, not only afterwards"
+    assert not list(folder.glob("*.part"))
     assert (box / "stopped").exists(), "nothing is copied while the container still writes"
 
 
-def test_a_folder_of_your_own(box):
+def test_a_folder_of_your_own_gets_a_private_one_inside(box):
     _container(box)
+    (box / "mine").mkdir(mode=0o755)
     assert _run(box, KEEP_IN=str(box / "mine")).returncode == 0
-    assert (box / "mine" / "workspaces.tar").exists() and not list((box / "home").iterdir())
-    again = _run(box, KEEP_IN=str(box / "mine"))
-    assert again.returncode == 1 and "already holds a copy" in again.stderr, "an earlier copy is never written over"
+    [folder] = (box / "mine").iterdir()
+    assert (folder / "workspaces.tar").exists() and folder.stat().st_mode & 0o077 == 0
+    assert (box / "mine").stat().st_mode & 0o777 == 0o755 and not list((box / "home").iterdir())
 
 
-def test_a_failed_copy_stops_and_leaves_no_half_file(box):
+@pytest.mark.parametrize("fault, said", [("broken", "no space left on device"), ("cut", "is not whole"), ("refused", "lstat")])
+def test_a_failed_or_cut_copy_stops_and_leaves_nothing_that_looks_like_one(box, fault, said):
     _container(box)
-    (box / "broken").touch()
+    (box / fault).touch()
     r = _run(box)
-    assert r.returncode == 1 and "STOP: could not copy /workspaces" in r.stderr and "was not removed" in r.stderr
+    assert r.returncode == 1 and "STOP: " in r.stderr and said in r.stderr and "was not removed" in r.stderr
     assert not list((box / "home").iterdir())
 
 
