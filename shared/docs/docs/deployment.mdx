@@ -232,7 +232,7 @@ the host and the gateway in Docker, the address is the Docker bridge's, such as 
 `127.0.0.1`:
 
 ```bash
-docker network inspect <project>_default --format '{{(index .IPAM.Config 0).Gateway}}'
+docker network inspect vexa-v012_vexa --format '{{(index .IPAM.Config 0).Gateway}}'   # the gateway's network: <project>_vexa
 ```
 
 See [Configuration → Gateway edge protection](/configuration#gateway-edge-protection). For the
