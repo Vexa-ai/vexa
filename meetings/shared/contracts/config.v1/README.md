@@ -173,5 +173,7 @@ at three seconds.
 
 Boot and forced preflight still send an audio sample. Discovery cannot prove
 that inference works or that a metered account has credit. Leave the default
-`audio` for providers that need continuous end-to-end checks. In the default
-mode nothing changes: an HTTP 5xx answer counts as it did before.
+`audio` for providers that need continuous end-to-end checks.
+
+An HTTP 5xx answer to the audio sample is `unreachable`: `/health` shows the
+capability as misconfigured, and bots are still accepted.

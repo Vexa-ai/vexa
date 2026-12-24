@@ -248,6 +248,9 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
         return {"ok": False, "status": status, "kind": "redirected",
                 "reason": f"the address {_shown(url)} redirects and no service answers there (HTTP {status}). "
                           f"Set the address of the service itself"}
+    if status >= 500:
+        return {"ok": False, "status": status, "kind": "unreachable",
+                "reason": f"the service answers with a fault of its own (HTTP {status})"}
     if expected and status != 200:
         return {"ok": False, "status": status, "kind": "unreachable",
                 "reason": f"model list returned HTTP {status}"}

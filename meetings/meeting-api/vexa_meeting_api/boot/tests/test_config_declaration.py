@@ -673,14 +673,15 @@ def test_failed_discovery_never_submits_audio(status, body):
 
 
 @pytest.mark.parametrize("status", [500, 502, 503])
-def test_audio_server_errors_count_as_before(status):
-    """The default mode is unchanged: a status the declaration does not name still passes."""
+def test_an_audio_server_error_is_unreachable_and_refuses_no_bot(status):
+    """A service that answers with a fault of its own is not healthy, and may be back before the next bot asks."""
     with _ProbeServer({_STT_PATH: status}) as srv:
         env = _discovery_env(srv.base)
         del env["TRANSCRIPTION_HEALTH_PROBE"]
         row = cp.capability_health(env)["stt"]
-        assert row["state"] == cp.CONFIGURED
-        assert row["probe"] == {"ok": True, "status": status}
+        assert row["state"] == cp.MISCONFIGURED
+        assert (row["probe"]["kind"], row["probe"]["status"]) == ("unreachable", status)
+        assert "unreachable" not in cp.START_REFUSING_KINDS
         assert b"RIFF" in srv.audio
 
 

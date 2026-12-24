@@ -93,7 +93,8 @@ def test_a_capability_the_declaration_lacks_is_a_bug(tmp_path):
         check(tmp_path, {"keys": [{"key": "A", "class": "capability", "capability": "none"}]})
 
 
-@pytest.mark.parametrize("status, kind", [(401, "unauthorized"), (402, "exhausted"), (404, "invalid_endpoint")])
+@pytest.mark.parametrize("status, kind", [(401, "unauthorized"), (402, "exhausted"), (404, "invalid_endpoint"),
+                                          (500, "unreachable"), (503, "unreachable")])
 def test_a_refused_live_check_lowers_the_capability(tmp_path, endpoint, status, kind):
     endpoint.status = status
     settings = check(tmp_path)
