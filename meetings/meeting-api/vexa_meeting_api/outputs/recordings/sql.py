@@ -69,8 +69,12 @@ class SqlAlchemyRecordingRepo:
 
     async def prepare_recording_deletion(self, user_id, recording_id):
         async with self._session_factory() as db:
+            # Only the meeting that holds the recording is locked; the containment test is served by the
+            # `data` GIN index.
             meetings = (await db.execute(
-                select(Meeting).where(Meeting.user_id == user_id).with_for_update()
+                select(Meeting).where(Meeting.user_id == user_id,
+                                      Meeting.data.contains({"recordings": [{"id": recording_id}]}))
+                .with_for_update()
             )).scalars().all()
             for meeting in meetings:
                 data = dict(meeting.data) if isinstance(meeting.data, dict) else {}
