@@ -50,8 +50,11 @@ transcripts and authenticated-bot browser profiles: see [what is stored](/securi
 
 The repository models its own egress as machine-checkable architecture. In
 [`shared/docs/calm/architecture.calm.json`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/shared/docs/calm/architecture.calm.json) every
-edge that carries tenant data to another system declares its egress posture: `bot → transcription`
-(audio) and `meeting-api → customer webhook` (meeting metadata). A CI gate (`pnpm gate:dataflow`,
+edge that carries tenant data to another system declares its egress posture: `bot → transcription`,
+`discord-bot → transcription` and `meeting-api → transcription` (audio; the last carries a meeting's recording sent for
+deferred transcription, and uploaded recordings),
+`bot → customer audio receiver` (each participant's live sound, sent to the `wss` address a customer saved, only
+for a meeting whose request asked for it) and `meeting-api → customer webhook` (meeting metadata). A CI gate (`pnpm gate:dataflow`,
 `gate:calm`) fails the build if that changes. The rendered view is
 [`shared/docs/views/egress.mmd`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/shared/docs/views/egress.mmd).
 
